@@ -13,11 +13,11 @@
 --desk:#E4E7EC;--chrome:#FAFBFC;--chrome-2:#F0F2F5;--chrome-3:#E5E8ED;--line:#D9DDE3;--line-2:#C4CAD3;
 --ink:#1E2430;--ink-2:#566072;--ink-3:#868FA0;--accent:#2E5BD8;--accent-2:#244BB8;--accent-soft:rgba(46,91,216,.12);--on-accent:#fff;
 --hl:#F5D547;--hl-ink:#1E2430;--danger:#C23A2E;--on-danger:#fff;--page:#fff;--scrim:rgba(14,17,23,.42);
---page-shadow:0 0 0 1px rgba(30,36,48,.07),0 1px 2px rgba(30,36,48,.1),0 8px 22px rgba(30,36,48,.09);
---pop-shadow:0 0 0 1px rgba(30,36,48,.08),0 12px 32px rgba(30,36,48,.18);
+--page-shadow:0 0 0 1px rgba(30,36,48,.08),0 1px 3px rgba(30,36,48,.07);
+--pop-shadow:0 0 0 1px rgba(30,36,48,.08),0 6px 16px rgba(30,36,48,.12);--hair:0 0 0 1px rgba(30,36,48,.12);
 --r-s:6px;--r-m:9px;--r-l:14px;--top-h:50px;--strip-h:46px;--rail-w:68px;--side-w:236px;--insp-w:292px;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.55);--pop-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 40px rgba(0,0,0,.6);color-scheme:dark}}
-:root[data-theme="dark"]{--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.55);--pop-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 40px rgba(0,0,0,.6);color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.06),0 1px 3px rgba(0,0,0,.45);--pop-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 20px rgba(0,0,0,.45);--hair:0 0 0 1px rgba(255,255,255,.1);color-scheme:dark}}
+:root[data-theme="dark"]{--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.06),0 1px 3px rgba(0,0,0,.45);--pop-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 20px rgba(0,0,0,.45);--hair:0 0 0 1px rgba(255,255,255,.1);color-scheme:dark}
 
 /* ===== Base ===== */
 *,*::before,*::after{box-sizing:border-box}
@@ -112,6 +112,8 @@ button:disabled{cursor:default}
 /* ===== Desk and pages ===== */
 #desk{grid-area:desk;position:relative;overflow:auto;background:var(--desk);min-width:0;min-height:0;touch-action:pan-x pan-y;overscroll-behavior:contain;outline:none}
 #pages{display:flex;flex-direction:column;align-items:center;gap:22px;padding:28px 28px 64px;width:max-content;min-width:100%}
+.thumb .pw{box-shadow:var(--hair)}
+#pages>.pw{content-visibility:auto}
 .pw{position:relative;flex:none;width:calc(var(--dw)*var(--z)*1px);height:calc(var(--dh)*var(--z)*1px);background:var(--page);box-shadow:var(--page-shadow)}
 .pr{position:absolute;left:50%;top:50%;width:calc(var(--cw)*var(--z)*1px);height:calc(var(--ch)*var(--z)*1px);transform:translate(-50%,-50%) rotate(var(--rot))}
 .pc{position:absolute;inset:0;overflow:hidden}
@@ -150,8 +152,10 @@ button:disabled{cursor:default}
 .sheet .mark .i{width:44px;height:44px}
 .sheet h1{font-size:27px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:24px 0 10px;max-width:14ch}
 .sheet .lede{font-size:15px;line-height:1.5;color:var(--ink-2);margin:0 0 28px;max-width:34ch}
-.sheet .acts{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.sheet .alt{display:flex;flex-wrap:wrap;gap:4px;margin-left:-12px}
+.sheet .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,360px)}
+.sheet .acts .btn{width:100%;height:38px}
+.sheet .acts .lg{grid-column:1/-1;height:42px}
+@media (max-width:520px){.sheet .acts{grid-template-columns:1fr}}
 .sheet .hint{margin:auto 0 0;padding-top:20px;color:var(--ink-3);font-size:12.5px}
 
 /* ===== Inspector ===== */
@@ -253,11 +257,11 @@ button:disabled{cursor:default}
 .ig.sorting .ig-card{cursor:grabbing}
 .ig-card.dragging{opacity:.3}
 .ig-frame{position:relative;width:136px;height:176px;display:grid;place-items:center}
-.ig-page{position:relative;background:var(--page);box-shadow:var(--page-shadow);overflow:hidden}
+.ig-page{position:relative;background:var(--page);box-shadow:var(--hair);overflow:hidden}
 .ig-img{position:absolute;transform-origin:50% 50%}
 .ig-img img{display:block;width:100%;height:100%;-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none;pointer-events:none}
 .ig-card.loading .ig-page::after{content:"Reading…";position:absolute;inset:0;display:grid;place-items:center;color:#868FA0;font-size:12px}
-.ig-tools{position:absolute;top:4px;right:2px;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--chrome);box-shadow:var(--pop-shadow);opacity:0;transition:opacity .12s}
+.ig-tools{position:absolute;top:4px;right:2px;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--chrome);border:1px solid var(--line);opacity:0;transition:opacity .12s}
 .ig-card:hover .ig-tools,.ig-card:focus-within .ig-tools{opacity:1}
 @media (hover:none){.ig-tools{opacity:1}}
 .ig-b{width:28px;height:28px;display:grid;place-items:center;border-radius:6px;color:var(--ink-2)}
@@ -328,10 +332,8 @@ button:disabled{cursor:default}
     <p class="lede">Everything runs in your browser. Your files never leave this device.</p>
     <div class="acts">
      <button class="btn primary lg" data-act="open" data-i="open">Open PDF</button>
-     <div class="alt">
-      <button class="btn ghost" data-act="blank" data-i="filePlus">Blank document</button>
-      <button class="btn ghost" data-act="images" data-i="image">Images to PDF</button>
-     </div>
+     <button class="btn" data-act="blank" data-i="filePlus">Blank document</button>
+     <button class="btn" data-act="images" data-i="image">Images to PDF</button>
     </div>
     <p class="hint">Or drop files anywhere on this page.</p>
    </div>
@@ -347,7 +349,6 @@ button:disabled{cursor:default}
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="f-open" accept=".pdf,application/pdf,image/*" multiple hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script>
 "use strict";
 /* ===== Utilities ===== */
@@ -630,6 +631,16 @@ function syncObjs(view){
 
 /* ===== PDF.js setup ===== */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+/* One shared engine for every open file. PDF.js runs it in a background worker when the
+   page allows it, and falls back to the main thread by itself when it doesn't. */
+let PDFW=null;
+function pdfWorker(){
+  if(!PDFW){
+    PDFW=new pdfjsLib.PDFWorker();
+    PDFW.promise.then(()=>console.info('Folio: PDF engine running '+(PDFW._webWorker?'in a background worker':'on the main thread'))).catch(()=>{});
+  }
+  return PDFW;
+}
 
 async function paintPage(page,scale,holder){
   const vp=page.getViewport({scale,rotation:0});
@@ -667,14 +678,20 @@ class PageView extends FrameView{
     if(px>MAXPX) s=Math.sqrt(MAXPX/(this.p.w*this.p.h));
     return s;
   }
-  needs(){return this.p.src!=null&&(!this.canvas||Math.abs(this.rs-this.target())/this.target()>0.02);}
+  needs(){
+    if(this.p.src==null) return false;
+    if(!this.canvas) return true;
+    const t=this.target();
+    return this.rs<t*0.97||this.rs>t*2;
+  }
   prio(){return this.visible?Math.abs(this.index-App.cur):Infinity;}
   async render(){
     const p=this.p,src=App.sources.get(p.src);
     if(!src) return;
-    const s=this.target();
     const page=await src.pdf.getPage(p.si+1);
     if(!this.alive) return;
+    if(performance.now()<Render.until){Render.q.add(this);return;}
+    const s=this.target();
     const c=await paintPage(page,s,this);
     if(!this.alive) return;
     this.setCanvas(c);this.rs=s;
@@ -759,19 +776,29 @@ class ThumbView extends FrameView{
 
 /* ===== Render queue (main-thread PDF.js, one job at a time) ===== */
 const Render={
-  q:new Set(),busy:false,
+  q:new Set(),busy:false,until:0,active:null,
   want(v){if(v.alive&&v.needs()){this.q.add(v);if(!this.busy) this.loop();}},
+  /* While a zoom gesture is live: cancel the page being drawn and wait until it settles */
+  hold(ms){
+    this.until=performance.now()+ms;
+    const a=this.active;
+    if(a instanceof PageView&&a.task){try{a.task.cancel();}catch(e){}}
+  },
   async loop(){
     this.busy=true;
     try{
       while(this.q.size){
+        const wait=this.until-performance.now();
+        if(wait>0){await sleep(wait+5);continue;}
         let best=null,bs=Infinity;
         for(const v of this.q){const s=v.alive?v.prio():Infinity;if(s<bs){bs=s;best=v;}}
         if(!best){this.q.clear();break;}
         this.q.delete(best);
         if(!best.needs()) continue;
+        this.active=best;
         try{await best.render();}
         catch(e){if(e?.name!=='RenderingCancelledException') console.warn('render',e);}
+        finally{this.active=null;}
         this.trim();
         await sleep(0);
       }
@@ -930,10 +957,11 @@ function nativeAt(cx,cy){
   }
   return best?{v:best,...clientToNative(best,cx,cy)}:null;
 }
-const rerender=debounce(()=>{for(const v of Viewer.views.values()) if(v.visible) Render.want(v);},140);
+const rerender=debounce(()=>{for(const v of Viewer.views.values()) if(v.visible) Render.want(v);},160);
 function setZoom(z,o={}){
   if(!App.pages.length) return;
   z=clamp(z,ZMIN,ZMAX);
+  if(o.live) Render.hold(220);
   const d=$('#desk'),r=d.getBoundingClientRect();
   const ax=o.at?o.at.x:r.left+d.clientWidth/2,ay=o.at?o.at.y:r.top+d.clientHeight/2;
   const anchor=o.anchor||(o.keep===false?null:nativeAt(ax,ay));
@@ -1137,7 +1165,7 @@ function errMsg(e,name){
 }
 async function loadSource(bytes,name){
   let pw=null,aborted=false;
-  const task=pdfjsLib.getDocument({data:bytes.slice(),isEvalSupported:false,useSystemFonts:true,enableXfa:false});
+  const task=pdfjsLib.getDocument({data:bytes.slice(),worker:pdfWorker(),isEvalSupported:false,useSystemFonts:true,enableXfa:false});
   task.onPassword=(update,reason)=>{
     const wrong=reason===pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
     Dialog.prompt({title:wrong?'Incorrect password':'Password required',label:wrong?`That password didn't work. Try again for ${name}.`:`${name} is protected. Enter its password to open it.`,type:'password',ok:'Open'})
@@ -1346,11 +1374,13 @@ function boot(){
   let sraf=0;
   desk.addEventListener('scroll',()=>{if(!sraf) sraf=requestAnimationFrame(()=>{sraf=0;trackScroll();});},{passive:true});
   ['wheel','touchstart','keydown'].forEach(t=>desk.addEventListener(t,()=>{Viewer.jump=null;},{passive:true}));
+  let wf=1,wat=null,wraf=0;
   desk.addEventListener('wheel',e=>{
     if(!(e.ctrlKey||e.metaKey)||!App.pages.length) return;
     e.preventDefault();
     const dy=clamp(e.deltaMode===1?e.deltaY*20:e.deltaY,-50,50);
-    setZoom(App.z*Math.exp(-dy*0.0025),{at:{x:e.clientX,y:e.clientY}});
+    wf*=Math.exp(-dy*0.0025);wat={x:e.clientX,y:e.clientY};
+    if(!wraf) wraf=requestAnimationFrame(()=>{wraf=0;const f=wf;wf=1;setZoom(App.z*f,{at:wat,live:true});});
   },{passive:false});
   desk.addEventListener('pointerdown',e=>{
     if(!App.pages.length) return;
@@ -1852,7 +1882,7 @@ Boot.push(()=>{
     if(e.cancelable) e.preventDefault();
     const [a,b]=e.touches;
     last={z:pin.z0*dist(a,b)/pin.d0,at:mid(a,b)};
-    if(!raf) raf=requestAnimationFrame(()=>{raf=0;if(pin&&last) setZoom(last.z,{anchor:pin.anchor,at:last.at});});
+    if(!raf) raf=requestAnimationFrame(()=>{raf=0;if(pin&&last) setZoom(last.z,{anchor:pin.anchor,at:last.at,live:true});});
   },{passive:false});
   const endPin=e=>{if(pin&&e.touches.length<2){pin=null;last=null;setTimeout(()=>{App.pinching=false;},50);}};
   desk.addEventListener('touchend',endPin);desk.addEventListener('touchcancel',endPin);
