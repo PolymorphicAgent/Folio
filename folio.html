@@ -571,6 +571,41 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
 .stamp-pick .chk{display:flex;align-items:center;gap:8px;padding:2px}
 .stamp-pick .st-saved{display:flex;align-items:center;gap:6px}
 .stamp-pick .st-saved .st-it{flex:1}
+/* ===== Stage 4 part 1: Organize, sidebar reordering ===== */
+#org{grid-area:desk;position:relative;display:none;overflow:auto;min-width:0;min-height:0;background:var(--desk);outline:none;overscroll-behavior:contain;--og-w:150px}
+#app.organizing:not(.no-doc) #org{display:block}
+#app.organizing #desk{visibility:hidden}
+#app.organizing{--side-w:0px}
+#app.organizing #side{display:none}
+#app.dragging.organizing #org{box-shadow:inset 0 0 0 2px var(--accent)}
+.og{position:relative;display:grid;grid-template-columns:repeat(auto-fill,calc(var(--og-w) + 20px));justify-content:center;gap:16px 12px;padding:24px 20px 80px}
+.og-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 10px 8px;border-radius:var(--r-m);cursor:pointer;outline:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.og-card:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.og-card.sel{background:var(--accent-soft)}
+.og-card.sel .pw{outline:2px solid var(--accent);outline-offset:3px}
+.og-card:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.og.sorting .og-card{cursor:grabbing}
+.og-card.dragging{opacity:.3}
+.og-card.ghost,.thumb.ghost{background:var(--chrome)}
+.og-frame{position:relative;width:var(--og-w);height:calc(var(--og-w) * 1.3);display:grid;place-items:center}
+.og-n{font-size:12px;line-height:16px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.og-card.sel .og-n{color:var(--accent);font-weight:600}
+.og-tools{position:absolute;top:2px;right:2px;z-index:12;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--chrome);box-shadow:var(--pop-shadow);opacity:0;transition:opacity .12s}
+.og-card:hover .og-tools,.og-card:focus-visible .og-tools{opacity:1}
+.og.sorting .og-tools{opacity:0!important}
+@media (hover:none){.og-tools{opacity:1}}
+.og-b{width:28px;height:28px;display:grid;place-items:center;border-radius:6px;color:var(--ink-2)}
+.og-b:hover{background:var(--chrome-2);color:var(--ink)}
+.og-mark{position:absolute;z-index:3;width:3px;border-radius:2px;background:var(--accent);pointer-events:none;display:none}
+.og-size{display:inline-flex;align-items:center;gap:8px;padding:0 6px;color:var(--ink-2);flex:none}
+.og-size input{width:110px;accent-color:var(--accent)}
+.og-count{padding:0 6px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.thumbs{position:relative}
+.thumb.sel{background:var(--accent-soft)}
+.thumb.dragging{opacity:.3}
+.thumbs.sorting .thumb{cursor:grabbing}
+.th-mark{position:absolute;z-index:3;border-radius:2px;background:var(--accent);pointer-events:none;display:none}
+@media (max-width:759px){.og{padding:14px 8px 40px;gap:10px 4px}.og-size input{width:80px}}
 /* @@CSS */
 </style>
 </head>
@@ -634,6 +669,7 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
    </div>
   </section>
  </main>
+ <section id="org" aria-label="Organize pages"></section>
  <aside id="insp" aria-label="Properties">
   <div class="insp-top"><span>Properties</span><button class="ib" data-act="toggle-insp" data-i="x" aria-label="Close properties"></button></div>
   <div id="insp-body"></div>
@@ -707,6 +743,7 @@ const ICONS={
   x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   comment:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/>',
+  annotate:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/><path d="M8 11.4c1-1.45 1.9-1.45 2.7 0s1.75 1.45 2.7 0 1.75-1.45 2.6 0"/>',
   pen:'<path d="M4.5 19.5l.9-4.1L15.8 5a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.6 18.6z"/><path d="M14 6.8l3.2 3.2"/>',
   sign:'<path d="M3.5 16.5c2.2-.5 3.6-7.5 5.6-7.5 1.9 0 .2 7.3 2.2 7.3 1.5 0 2-3.6 3.6-3.6 1.3 0 1 2.6 2.6 2.6.8 0 1.5-.5 3-.8"/><path d="M3.5 20.5h17"/>',
   forms:'<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.2"/><path d="M12 16.75h8.5"/>',
@@ -1385,7 +1422,7 @@ const Tools={m:{},add(t){this.m[t.id]=t;},get(id){return this.m[id];}};
 const Actions={m:{},add(a){this.m[a.id]=a;},run(id,...x){const a=this.m[id];if(a&&(!a.on||a.on())) return a.run(...x);}};
 const Groups=[
   {id:'view',label:'View',icon:'eye',items:[]},
-  {id:'comment',label:'Comment',icon:'comment',items:[],note:'Comment tools arrive in stage 2.'},
+  {id:'comment',label:'Annotate',icon:'annotate',items:[],note:''},
   {id:'edit',label:'Edit',icon:'pen',items:[],note:'Text and image editing arrive in stage 2.'},
   {id:'sign',label:'Sign',icon:'sign',items:[],note:'Fill & Sign tools arrive in stages 2 and 3.'},
   {id:'forms',label:'Forms',icon:'forms',items:[],note:'Form field tools arrive in stage 3.'},
@@ -1404,7 +1441,7 @@ function renderRail(){
 function renderStrip(){
   const s=$('#strip');s.textContent='';
   const g=group(App.group);
-  const items=[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];
+  const items=g.bare?[...g.items]:[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];
   for(const it of items){
     if(it==='|'){s.append(h('span','sep'));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
@@ -1700,7 +1737,7 @@ function onKeyDown(e){
     return;
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
-    const t=Object.values(Tools.m).find(t=>t.key===k&&(UNIVERSAL.includes(t.id)||group(App.group).items.includes(t.id)));
+    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||g.items.includes(t.id)));
     if(t){e.preventDefault();setTool(t.id);}
   }
 }
@@ -2525,7 +2562,7 @@ ObjTypes.image={
 };
 
 /* ===== Sortable grid: mouse drags after a small move, touch after press-and-hold =====
-   Reused by the Organize view in stage 4 (dragSet supports multi-select). */
+   Also used by the sidebar thumbnails (axis 'y') and the Organize grid; dragSet supports multi-select. */
 function sortable(host,o){
   let s=null;
   const els=()=>$$(o.item,host);
@@ -2534,16 +2571,19 @@ function sortable(host,o){
   host.addEventListener('pointerdown',e=>{
     if(s||e.button!==0) return;
     const el=e.target.closest(o.item);
-    if(!el||!host.contains(el)||e.target.closest('button,input,select,textarea,a')) return;
+    if(!el||!host.contains(el)) return;
+    const ctl=e.target.closest('button,input,select,textarea,a');
+    if(ctl&&ctl!==el) return;
     const touch=e.pointerType==='touch';
     const st=s={el,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,to:-1,from:[],ghost:null,raf:0,timer:0};
     const track=()=>{
       st.ghost.style.transform=`translate(${st.x-st.gx}px,${st.y-st.gy}px) rotate(1.5deg)`;
       const list=els();
       let best=-1,bd=Infinity,after=false;
+      const vert=o.axis==='y';
       list.forEach((c,i)=>{
-        const r=c.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,d=Math.abs(st.y-cy)*3+Math.abs(st.x-cx);
-        if(d<bd){bd=d;best=i;after=st.x>cx;}
+        const r=c.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,d=vert?Math.abs(st.y-cy):Math.abs(st.y-cy)*3+Math.abs(st.x-cx);
+        if(d<bd){bd=d;best=i;after=vert?st.y>cy:st.x>cx;}
       });
       let to=best<0?-1:best+(after?1:0);
       const f=st.from,ins=to-f.filter(i=>i<to).length;
@@ -2552,9 +2592,14 @@ function sortable(host,o){
       const m=o.marker;
       if(!m) return;
       if(to<0){m.style.display='none';return;}
-      const hr=host.getBoundingClientRect(),gap=parseFloat(getComputedStyle(host).columnGap)||0;
-      const rr=list[Math.min(to,list.length-1)].getBoundingClientRect(),x=to>=list.length?rr.right+gap/2:rr.left-gap/2;
-      Object.assign(m.style,{display:'block',left:(x-hr.left-1.5)+'px',top:(rr.top-hr.top)+'px',height:rr.height+'px'});
+      const hr=host.getBoundingClientRect(),cs=getComputedStyle(host),rr=list[best].getBoundingClientRect();/* beside the card under the pointer */
+      if(vert){
+        const gap=parseFloat(cs.rowGap)||0,y=after?rr.bottom+gap/2:rr.top-gap/2;
+        Object.assign(m.style,{display:'block',left:(rr.left-hr.left)+'px',top:(y-hr.top-1.5)+'px',width:rr.width+'px',height:'3px'});
+      }else{
+        const gap=parseFloat(cs.columnGap)||0,x=after?rr.right+gap/2:rr.left-gap/2;
+        Object.assign(m.style,{display:'block',left:(x-hr.left-1.5)+'px',top:(rr.top-hr.top)+'px',height:rr.height+'px'});
+      }
     };
     const tick=()=>{
       if(s!==st) return;
@@ -2574,7 +2619,9 @@ function sortable(host,o){
       const list=els(),r=el.getBoundingClientRect();
       st.from=o.dragSet?o.dragSet(el,list):[list.indexOf(el)];
       st.gx=st.x0-r.left;st.gy=st.y0-r.top;
-      const g=el.cloneNode(true);
+      const g=el.cloneNode(true),c0=$$('canvas',el),c1=$$('canvas',g);
+      c0.forEach((c,i)=>{const d=c1[i];if(d&&c.width&&c.height){d.width=c.width;d.height=c.height;d.getContext('2d').drawImage(c,0,0);}});/* clones come out blank */
+      o.ghost?.(g,el);
       g.classList.add('ghost');g.removeAttribute('tabindex');g.setAttribute('aria-hidden','true');
       Object.assign(g.style,{position:'fixed',left:'0',top:'0',width:r.width+'px',height:r.height+'px',margin:'0',zIndex:'2000',pointerEvents:'none'});
       if(st.from.length>1) g.append(h('span','ghost-n',String(st.from.length)));
@@ -3172,7 +3219,8 @@ const Drag={
         if(!begin(ev)) return;
         const P=clientToNative(v,ev.clientX,ev.clientY),[lx,ly]=rotVec(P.x-c0.x,P.y-c0.y,-th);
         let w=sx?Math.max(MIN,sx*(lx-A.x)):w0,hh=sy?Math.max(MIN,sy*(ly-A.y)):h0,g=[],snX=false,snY=false;
-        const keep=(ObjTypes[o.type]?.keepAspect?.(o)??false)!==ev.shiftKey;
+        /* Corners keep proportions for types that ask for it; on types with freeEdges an edge stretches. Shift inverts both. */
+        const T=ObjTypes[o.type],keep=((T?.keepAspect?.(o)??false)&&!!(sx&&sy||!T?.freeEdges))!==ev.shiftKey;
         if(normDeg(th)===0&&!(ev.ctrlKey||ev.metaKey)){
           const S=Snap.cands(p,new Set([o])),t=Snap.th(),ax=c0.x+A.x,ay=c0.y+A.y;
           if(sx){const m=Snap.near(ax+sx*w,S.xs,t);if(m){w=Math.max(MIN,sx*(m.v-ax));snX=true;g.push({axis:'x',v:m.v});}}
@@ -3478,7 +3526,7 @@ Object.assign(ICONS,{
   back:'<rect x="10.5" y="10.5" width="10" height="10" rx="1.5"/><rect x="3.5" y="3.5" width="10" height="10" rx="1.5" fill="currentColor"/>',
   warn:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.01"/>'
 });
-Object.assign(ObjTypes.image,{label:'image',keepAspect:()=>true,dbl:()=>Crop.start()});
+Object.assign(ObjTypes.image,{label:'image',keepAspect:()=>true,freeEdges:true,dbl:()=>Crop.start()});
 
 /* ===== Modes: one temporary editing mode at a time (crop now; text editing in 2b) ===== */
 const Mode={
@@ -5853,9 +5901,11 @@ const FileCm={
     CmList.render();
   },
   byPage(){
-    const m=new Map();
+    /* The page a comment of the file belongs to; if that page was deleted, the first copy of it that's left */
+    const m=new Map(),live=new Set(),first=new Map();
+    for(const p of App.pages){live.add(p.id);if(p.src!=null&&!first.has(p.src+':'+p.si)) first.set(p.src+':'+p.si,p.id);}
     for(const e of this.list){
-      const pid=App.sources.get(e.src)?.pids?.[e.si];
+      const p0=App.sources.get(e.src)?.pids?.[e.si],pid=live.has(p0)?p0:first.get(e.src+':'+e.si);
       if(!pid) continue;
       if(!m.has(pid)) m.set(pid,[]);
       m.get(pid).push(e);
@@ -5915,7 +5965,7 @@ const CmList={
       }
       if(rows.length){box.append(h('div','cm-pg',`Page ${i+1}`),...rows);n+=rows.length;}
     });
-    if(!n) box.append(h('p','empty',q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Comment tools to add notes, highlights, shapes and drawings.'));
+    if(!n) box.append(h('p','empty',q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Annotate tools to add notes, highlights, shapes and drawings.'));
   },
   row(d){
     return h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),role:'listitem','data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
@@ -7712,6 +7762,457 @@ Tools.add({id:'stamp',label:'Stamp',icon:'stamp',key:'m',
   const C=group('comment').items;
   C.splice(C.indexOf('note')+1,0,'stamp');
 }
+
+/* ===== Stage 4 part 1: Organize pages, and page actions in the sidebar ===== */
+Object.assign(ICONS,{
+  selpg:'<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3.2 2.6"/><path d="M8.5 12.25l2.4 2.4 4.6-4.9"/>'
+});
+
+/* ===== Page operations (pure, unit-tested) ===== */
+/* New order (as old indices) after moving the pages at `from` (ascending) to the insertion point `to` of the old order */
+function moveIdx(n,from,to){
+  const set=new Set(from),rest=[];
+  for(let i=0;i<n;i++) if(!set.has(i)) rest.push(i);
+  rest.splice(to-from.filter(i=>i<to).length,0,...from);
+  return rest;
+}
+/* A copy of a page with fresh ids. Links between its objects follow the copy; an image that was taken
+   from another page's content becomes a plain image, as duplicated objects do. `hid` is copied as is. */
+function clonePage(p){
+  const c=JSON.parse(JSON.stringify(p)),ids=new Map();
+  c.id=uid('p');
+  for(const o of c.objs){const n=uid('o');ids.set(o.id,n);o.id=n;for(const r of o.ann?.re||[]) r.id=uid('r');}
+  for(const o of c.objs){
+    if(o.patch) o.patch=ids.get(o.patch)||o.patch;
+    if(o.from){
+      if(o.from.p===p.id){o.from.p=c.id;if(o.from.patch) o.from.patch=ids.get(o.from.patch)||o.from.patch;}
+      else delete o.from;
+    }
+  }
+  return c;
+}
+/* ===== end of page operations ===== */
+
+/* Pages selected in the sidebar or the Organize grid (page ids). The sidebar marks them only when there are several. */
+const PageSel={
+  ids:new Set(),anchor:null,
+  has(id){return this.ids.has(id);},
+  list(){return App.pages.filter(p=>this.ids.has(p.id));},
+  idx(){const out=[];App.pages.forEach((p,i)=>{if(this.ids.has(p.id)) out.push(i);});return out;},
+  set(ids,anchor){this.ids=new Set(ids);if(anchor!==undefined) this.anchor=anchor;this.paint();},
+  clear(){this.set([],null);},
+  toggle(id){const s=new Set(this.ids);if(s.has(id)) s.delete(id);else s.add(id);this.set([...s],id);},
+  range(id){
+    this.anchor||=App.pages[App.cur]?.id||id;
+    const a=App.pages.findIndex(p=>p.id===this.anchor),b=App.pages.findIndex(p=>p.id===id);
+    if(a<0||b<0){this.set([id],id);return;}
+    this.set(App.pages.slice(Math.min(a,b),Math.max(a,b)+1).map(p=>p.id));
+  },
+  /* the pages a drag carries: the selection if it includes this page, otherwise just this page */
+  grab(p){if(!this.has(p.id)) this.set([p.id],p.id);return this.idx();},
+  prune(){
+    const live=new Set(App.pages.map(p=>p.id));
+    if(this.anchor&&!live.has(this.anchor)) this.anchor=null;
+    this.set([...this.ids].filter(id=>live.has(id)));
+  },
+  /* what a page action applies to: the selection, or else the current page */
+  target(){const l=this.list();return l.length?l:App.pages[App.cur]?[App.pages[App.cur]]:[];},
+  paint(){
+    const multi=this.ids.size>1;
+    for(const v of Thumbs.views.values()) v.btn.classList.toggle('sel',multi&&this.ids.has(v.p.id));
+    Org.paintSel();
+  }
+};
+
+/* ===== Page changes: each one is an undo step, then a rebuild ===== */
+const Pages={
+  keep:null,
+  label:(n,verb)=>n===1?verb+' page':`${verb} ${n} pages`,
+  /* Before a change: the undo step, and where the current page sits on screen */
+  begin(label){
+    History.push(label);
+    const p=App.pages[App.cur],v=viewOf(p);
+    this.keep=p?{id:p.id,i:App.cur,off:v?v.wrap.offsetTop-$('#desk').scrollTop:0}:null;
+  },
+  /* After it: rebuild and make page `cur` current. If the current page stays current, it stays put on screen. */
+  done(cur){
+    const k=this.keep,d=$('#desk');
+    this.keep=null;markDirty();
+    let i=cur?App.pages.findIndex(p=>p.id===cur):-1;
+    if(i<0&&k) i=App.pages.findIndex(p=>p.id===k.id);
+    if(i<0) i=k?k.i:0;
+    App.cur=clamp(i,0,Math.max(0,App.pages.length-1));
+    Viewer.build();
+    const p=App.pages[App.cur],v=viewOf(p);
+    if(v){
+      Viewer.jump=App.cur;clearTimeout(Viewer.jumpT);Viewer.jumpT=setTimeout(()=>{Viewer.jump=null;},400);
+      d.scrollTop=k&&k.id===p.id?v.wrap.offsetTop-k.off:Math.max(0,v.wrap.offsetTop-14);
+    }
+    updatePager();Thumbs.mark(App.cur);bus.emit('cur',App.cur);
+    Org.reveal(p?.id);
+  },
+  move(from,to){
+    if(!from.length) return;
+    const order=moveIdx(App.pages.length,from,to);
+    if(order.every((v,i)=>v===i)) return;
+    const moving=from.map(i=>App.pages[i]);
+    this.begin(this.label(moving.length,'Move'));
+    App.pages=order.map(i=>App.pages[i]);
+    PageSel.set(moving.map(p=>p.id),moving[0].id);
+    this.done();
+  },
+  rotate(list,deg){
+    if(!list.length) return;
+    this.begin(this.label(list.length,'Rotate'));
+    for(const p of list){
+      p.rot=((((p.rot||0)+deg)%360)+360)%360;
+      const R=rotOf(p);
+      for(const o of p.objs) if(o.type==='note') o.rot=R?360-R:0;/* notes stay upright */
+    }
+    this.done();
+  },
+  remove(list){
+    if(!list.length) return;
+    if(list.length>=App.pages.length){toast('A document needs at least one page.');return;}
+    const ids=new Set(list.map(p=>p.id)),first=App.pages.findIndex(p=>ids.has(p.id));
+    this.begin(this.label(list.length,'Delete'));
+    const gone=ids.has(this.keep?.id);
+    App.pages=App.pages.filter(p=>!ids.has(p.id));
+    const next=App.pages[Math.min(first,App.pages.length-1)];
+    PageSel.set([next.id],next.id);
+    this.done(Org.on||gone?next.id:null);
+    toast(list.length===1?'Page deleted':`${list.length} pages deleted`,{action:{label:'Undo',run:()=>History.undoNow()}});
+  },
+  duplicate(list){
+    if(!list.length) return;
+    this.begin(this.label(list.length,'Duplicate'));
+    const copies=list.map(clonePage),last=Math.max(...list.map(p=>App.pages.indexOf(p)));
+    App.pages.splice(last+1,0,...copies);
+    PageSel.set(copies.map(p=>p.id),copies[0].id);
+    this.done(copies[0].id);
+  },
+  /* A blank page shaped like the page before it (as that page is shown, rotation included) */
+  insertBlank(at){
+    at=clamp(at,0,App.pages.length);
+    const r=App.pages[at-1]||App.pages[at],d=r&&dispSize(r),[w,hh]=d?[d.w,d.h]:PAPER[defaultPaper()];
+    this.begin('Insert blank page');
+    const p=blankPage(w,hh);
+    App.pages.splice(at,0,p);
+    PageSel.set([p.id],p.id);
+    this.done(p.id);
+  },
+  pick(at){
+    const inp=$('#f-open');
+    inp.accept='.pdf,application/pdf,image/*,.heic,.heif,.avif,.svg';
+    inp.onchange=()=>{const f=[...inp.files];inp.value='';this.insertFiles(f,at);};
+    inp.click();
+  },
+  async insertFiles(files,at){
+    const kinds=await Promise.all(files.map(f=>sniff(f).catch(()=>null)));
+    const pdfs=files.filter((f,i)=>kinds[i]==='pdf'),imgs=files.filter((f,i)=>kinds[i]==='image'),skip=files.length-pdfs.length-imgs.length;
+    if(skip) toast(`${skip===1?'1 file was':skip+' files were'} skipped. Folio inserts PDFs and images.`);
+    const before=new Set(App.pages.map(p=>p.id));
+    at=clamp(at,0,App.pages.length);
+    for(const f of pdfs) at=await insertPdf(f,at);
+    if(imgs.length) await imagesIn(imgs,at);
+    const added=App.pages.filter(p=>!before.has(p.id));
+    if(added.length){PageSel.set(added.map(p=>p.id),added[0].id);Org.reveal(added[0].id);}
+  },
+  /* Insertion point after the selection, or after the current page */
+  after(){const L=PageSel.list();return L.length?App.pages.indexOf(L[L.length-1])+1:App.cur+1;},
+  insertMenu(at){
+    const i=this.after();
+    Menu.open(at,[
+      {label:`Blank page after page ${i}`,icon:'filePlus',run:()=>this.insertBlank(i)},
+      {label:`PDF or images after page ${i}…`,icon:'open',run:()=>this.pick(i)}
+    ]);
+  },
+  /* The page menu shared by the sidebar and the Organize grid */
+  menu(){
+    const L=PageSel.target(),n=L.length,first=App.pages.indexOf(L[0]),last=App.pages.indexOf(L[n-1]),s=n>1?` ${n} pages`:' page';
+    return [
+      {label:'Rotate clockwise',icon:'rotR',kbd:Org.on?'R':'',run:()=>this.rotate(L,90)},
+      {label:'Rotate counterclockwise',icon:'rotL',kbd:Org.on?'Shift+R':'',run:()=>this.rotate(L,-90)},
+      {label:'Duplicate'+s,icon:'dup',kbd:Org.on?MOD+'D':'',run:()=>this.duplicate(L)},
+      '-',
+      {label:'Insert blank page before',run:()=>this.insertBlank(first)},
+      {label:'Insert blank page after',run:()=>this.insertBlank(last+1)},
+      {label:'Insert PDF or images after…',icon:'filePlus',run:()=>this.pick(last+1)},
+      '-',
+      {label:'Delete'+s,icon:'trash',kbd:'Del',disabled:n>=App.pages.length,run:()=>this.remove(L)},
+      ...(Org.on?[]:['-',{label:'Organize pages',icon:'grid',run:()=>setGroup('organize')}])
+    ];
+  }
+};
+
+/* ===== Organize: every page in a grid ===== */
+class OrgView extends FrameView{
+  constructor(p){
+    super(p);
+    this.rs=0;
+    const b=(ic,label,act)=>h('button',{type:'button',class:'og-b',tabindex:'-1',title:label,'aria-label':label,html:icon(ic,'i s'),
+      onclick:e=>{e.stopPropagation();Org.act(this,act);}});
+    this.num=h('span','og-n');
+    this.card=h('div',{class:'og-card',role:'option',tabindex:'-1','aria-selected':'false'},
+      h('div','og-frame',this.wrap,h('div','og-tools',b('rotL','Rotate left','rotl'),b('rotR','Rotate right','rotr'),b('trash','Delete','del'))),this.num);
+    this.card._v=this;
+  }
+  zoom(){return this.z;}
+  geom(){super.geom();const d=dispSize(this.p),S=Org.size;this.z=Math.min(S/d.w,S*1.3/d.h);this.wrap.style.setProperty('--z',this.z);}
+  scale(){return this.z*Math.min(2,devicePixelRatio||1);}
+  needs(){return Org.on&&this.p.src!=null&&(!this.canvas||this.rs<this.scale()*0.8||(this.hk||'')!==hidKey(this.p));}
+  prio(){return Org.on&&this.visible?50+Math.abs(this.index-App.cur):Infinity;}
+  release(){super.release();this.rs=0;}
+  async render(){
+    const src=App.sources.get(this.p.src);
+    if(!src) return;
+    const page=await src.pdf.getPage(this.p.si+1);
+    if(!this.alive||!this.needs()) return;
+    const s=this.scale(),hk=hidKey(this.p),c=await paintPage(page,s,this,this.p.hid);
+    if(!this.alive) return;
+    this.setCanvas(c);this.setOver(c._over);this.rs=s;this.hk=hk;
+    if(hk!==hidKey(this.p)) Render.q.add(this);
+  }
+  /* Borrow pixels from another view of the same source page while this one renders */
+  seed(v){
+    const c=v?.canvas;
+    if(this.canvas||!c||!c.width||hidKey(this.p)||v.p.src!==this.p.src||v.p.si!==this.p.si) return;
+    const s=Math.min(this.scale(),c.width/this.p.w),w=Math.max(1,Math.round(this.p.w*s)),hh=Math.max(1,Math.round(this.p.h*s));
+    const n=document.createElement('canvas');n.width=w;n.height=hh;
+    const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,hh);
+    this.setCanvas(n);this.rs=s;
+  }
+}
+const Org={
+  on:false,views:new Map(),size:clamp(Prefs.get('orgSize',150)|0,90,320),prev:'view',host:null,grid:null,
+  init(){
+    const host=this.host=$('#org'),g=this.grid=h('div',{class:'og',role:'listbox','aria-label':'Pages','aria-multiselectable':'true'}),mark=h('div','og-mark');
+    g.append(mark);host.append(g);
+    host.style.setProperty('--og-w',this.size+'px');
+    IO.org=new IntersectionObserver(es=>{for(const en of es){const v=en.target._v;if(!v) continue;v.visible=en.isIntersecting;if(v.visible) Render.want(v);}},{root:host,rootMargin:'400px 0px'});
+    sortable(g,{item:'.og-card',marker:mark,scroller:host,dragSet:el=>PageSel.grab(el._v.p),onDrop:(f,t)=>Pages.move(f,t),
+      ghost:gh=>gh.style.setProperty('--og-w',this.size+'px')});
+    host.addEventListener('click',e=>{
+      const c=e.target.closest('.og-card');
+      if(c) this.click(e,c._v);
+      else if(!e.target.closest('button')) PageSel.clear();
+    });
+    g.addEventListener('dblclick',e=>{const c=e.target.closest('.og-card');if(c&&!e.target.closest('.og-b')) this.open(c._v.index);});
+    g.addEventListener('keydown',e=>this.key(e));
+    g.addEventListener('contextmenu',e=>{
+      const c=e.target.closest('.og-card');
+      if(!c||g.classList.contains('sorting')) return;
+      e.preventDefault();
+      const v=c._v;
+      if(!PageSel.has(v.p.id)){PageSel.set([v.p.id],v.p.id);setCur(v.index);}
+      this.focus(v,false);
+      Menu.open({x:e.clientX,y:e.clientY},Pages.menu());
+    });
+  },
+  show(){
+    if(this.on||!App.pages.length) return;
+    this.on=true;
+    Sel.clear();Menu.close();CmPop.close();SelBar.hide();getSelection()?.removeAllRanges();
+    $('#app').classList.add('organizing');
+    const p=App.pages[App.cur];
+    if(PageSel.ids.size<=1&&p) PageSel.set([p.id],p.id);
+    this.build();
+    this.reveal(p?.id,'center');
+  },
+  hide(){
+    if(!this.on) return;
+    this.on=false;
+    $('#app').classList.remove('organizing');
+    for(const [id,v] of this.views) this.drop(v,id);
+    if(App.pages.length){goToPage(App.cur);Thumbs.mark(App.cur);}/* the sidebar shows where you are */
+    for(const V of [Viewer.views,Thumbs.views]) for(const v of V.values()) if(v.visible) Render.want(v);
+  },
+  /* Open a page in the group you came from */
+  open(i){App.cur=clamp(i,0,App.pages.length-1);setGroup(this.prev||'view');},
+  build(){
+    if(!this.on) return;
+    const g=this.grid,seen=new Set();
+    for(const p of App.pages){const v=this.views.get(p.id);if(v&&(v.p.src!==p.src||v.p.si!==p.si)) this.drop(v,p.id);}
+    let ref=g.firstChild;
+    App.pages.forEach((p,i)=>{
+      let v=this.views.get(p.id);
+      if(!v){v=new OrgView(p);this.views.set(p.id,v);IO.org.observe(v.card);}
+      v.p=p;v.index=i;v.geom();syncObjs(v);
+      if(!v.canvas){
+        v.seed(Viewer.views.get(p.id));v.seed(Thumbs.views.get(p.id));
+        for(const o of this.views.values()){if(v.canvas) break;if(o!==v) v.seed(o);}
+      }
+      v.num.textContent=i+1;v.card.setAttribute('aria-label','Page '+(i+1));
+      if(v.card===ref) ref=ref.nextSibling;else g.insertBefore(v.card,ref);
+      seen.add(p.id);
+    });
+    for(const [id,v] of this.views) if(!seen.has(id)) this.drop(v,id);
+    this.paintSel();
+    for(const v of this.views.values()) if(v.visible) Render.want(v);
+    const a=document.activeElement;/* moving a focused card in the DOM drops its focus */
+    if(!a||a===document.body){const v=this.views.get(App.pages[App.cur]?.id);if(v) this.focus(v,false);}
+  },
+  drop(v,id){IO.org.unobserve(v.card);v.destroy();v.card.remove();this.views.delete(id);},
+  paintSel(){
+    if(!this.on) return;
+    for(const v of this.views.values()){
+      const on=PageSel.has(v.p.id);
+      if(v.card.classList.contains('sel')!==on){v.card.classList.toggle('sel',on);v.card.setAttribute('aria-selected',String(on));}
+    }
+    const n=PageSel.ids.size,c=$('#strip .og-count');
+    if(c) c.textContent=n?`${n} of ${App.pages.length} selected`:plural(App.pages.length,'page');
+    for(const b of $$('#strip [data-need]')) b.disabled=!n;
+  },
+  reveal(id,block='nearest'){
+    if(!this.on||!id) return;
+    const v=this.views.get(id);
+    if(!v) return;
+    v.card.scrollIntoView({block});
+    this.focus(v,false);
+  },
+  /* One card is in the Tab order at a time */
+  focus(v,scroll=true){
+    for(const x of this.views.values()) if(x!==v&&x.card.tabIndex!==-1) x.card.tabIndex=-1;
+    v.card.tabIndex=0;v.card.focus({preventScroll:true});
+    if(scroll) v.card.scrollIntoView({block:'nearest'});
+  },
+  click(e,v){
+    const id=v.p.id;
+    if(e.shiftKey) PageSel.range(id);
+    else if(e.ctrlKey||e.metaKey) PageSel.toggle(id);
+    else PageSel.set([id],id);
+    setCur(v.index);this.focus(v,false);
+  },
+  /* Card buttons act on their own page unless it's part of the selection */
+  act(v,what){
+    const L=v&&!PageSel.has(v.p.id)?[v.p]:this.on?PageSel.list():PageSel.target();
+    if(!L.length) return;
+    if(what==='rotl') Pages.rotate(L,-90);
+    else if(what==='rotr') Pages.rotate(L,90);
+    else if(what==='dup') Pages.duplicate(L);
+    else if(what==='del') Pages.remove(L);
+  },
+  cols(){
+    let n=0,t=null;
+    for(const p of App.pages){const v=this.views.get(p.id);if(!v) break;const y=v.card.offsetTop;if(t==null) t=y;else if(y!==t) break;n++;}
+    return Math.max(1,n);
+  },
+  key(e){
+    const v=e.target.closest?.('.og-card')?._v,k=e.key,mod=e.ctrlKey||e.metaKey,n=App.pages.length;
+    if(mod&&!e.altKey&&(k==='a'||k==='A')){e.preventDefault();PageSel.set(App.pages.map(p=>p.id));return;}
+    if(mod&&!e.altKey&&(k==='d'||k==='D')){e.preventDefault();this.act(null,'dup');return;}
+    if(!v) return;
+    if(k==='Delete'||k==='Backspace'){e.preventDefault();this.act(null,'del');return;}
+    if((k==='r'||k==='R')&&!mod&&!e.altKey){e.preventDefault();this.act(null,e.shiftKey?'rotl':'rotr');return;}
+    if(k==='Escape'){if(PageSel.ids.size){e.preventDefault();PageSel.clear();}return;}
+    if(k==='Enter'){e.preventDefault();this.open(v.index);return;}
+    if(k===' '){e.preventDefault();PageSel.toggle(v.p.id);return;}
+    const i=v.index,cols=this.cols(),j={ArrowRight:i+1,ArrowLeft:i-1,ArrowDown:i+cols,ArrowUp:i-cols,Home:0,End:n-1}[k];
+    if(j==null) return;
+    e.preventDefault();
+    if(mod){/* move the selected pages one step */
+      const from=PageSel.has(v.p.id)?PageSel.idx():[i],a=from[0],b=from[from.length-1];
+      Pages.move(from,clamp({ArrowRight:b+2,ArrowLeft:a-1,ArrowDown:b+1+cols,ArrowUp:a-cols,Home:0,End:n}[k],0,n));
+      return;
+    }
+    const t=clamp(j,0,n-1),id=App.pages[t].id;
+    if(e.shiftKey) PageSel.range(id);else PageSel.set([id],id);
+    setCur(t);this.focus(this.views.get(id));
+  },
+  /* Extras at the end of the Organize strip: thumbnail size and the selection count */
+  strip(){
+    for(const id of ['org-rotl','org-rotr','org-dup','org-del']) $(`#strip [data-act="${id}"]`)?.setAttribute('data-need','sel');
+    const r=h('input',{type:'range',min:'90',max:'320',step:'10',value:String(this.size),'aria-label':'Thumbnail size'});
+    r.addEventListener('input',()=>this.resize(+r.value));
+    $('#strip').append(h('span','sep'),h('label',{class:'og-size',title:'Thumbnail size',html:icon('grid','i s')},r),h('span',{class:'og-count','aria-live':'polite'}));
+    this.paintSel();
+  },
+  resize(px){
+    this.size=px;Prefs.set('orgSize',px);this.host.style.setProperty('--og-w',px+'px');
+    for(const v of this.views.values()) v.geom();
+    this.rerender();
+  },
+  rerender:debounce(()=>{for(const v of Org.views.values()) if(v.visible) Render.want(v);},150),
+  selectMenu(at){
+    const pick=f=>{const L=App.pages.filter(f);PageSel.set(L.map(p=>p.id),L[0]?.id??null);if(L[0]) this.reveal(L[0].id);};
+    const wide=p=>{const d=dispSize(p);return d.w>d.h;},tall=p=>{const d=dispSize(p);return d.h>d.w;};
+    Menu.open(at,[
+      {label:'All pages',kbd:MOD+'A',run:()=>pick(()=>true)},
+      {label:'Odd pages',run:()=>pick((p,i)=>i%2===0)},
+      {label:'Even pages',run:()=>pick((p,i)=>i%2===1)},
+      {label:'Portrait pages',run:()=>pick(tall)},
+      {label:'Landscape pages',run:()=>pick(wide)},
+      '-',
+      {label:'Invert selection',run:()=>pick(p=>!PageSel.has(p.id))},
+      {label:'Select none',disabled:!PageSel.ids.size,run:()=>PageSel.clear()}
+    ]);
+  }
+};
+
+/* ===== Wiring ===== */
+[
+  {id:'org-insert',label:'Insert',icon:'filePlus',run:()=>Pages.insertMenu($('#strip [data-act="org-insert"]'))},
+  {id:'org-rotl',label:'Rotate left',icon:'rotL',kbd:'Shift+R',run:()=>Org.act(null,'rotl')},
+  {id:'org-rotr',label:'Rotate right',icon:'rotR',kbd:'R',run:()=>Org.act(null,'rotr')},
+  {id:'org-dup',label:'Duplicate',icon:'dup',kbd:MOD+'D',run:()=>Org.act(null,'dup')},
+  {id:'org-del',label:'Delete',icon:'trash',kbd:'Del',run:()=>Org.act(null,'del')},
+  {id:'org-select',label:'Select',icon:'selpg',run:()=>Org.selectMenu($('#strip [data-act="org-select"]'))}
+].forEach(a=>Actions.add(a));
+Object.assign(group('organize'),{items:['org-insert','|','org-rotl','org-rotr','org-dup','org-del','|','org-select'],note:'',bare:true});
+{
+  const rs0=renderStrip;
+  renderStrip=function(){rs0();if(App.group==='organize') Org.strip();};
+  const ref0=Viewer.refresh;
+  Viewer.refresh=function(p){ref0.call(this,p);const v=Org.on&&Org.views.get(p.id);if(v){v.geom();syncObjs(v);}};
+  const prio0=PageView.prototype.prio;
+  PageView.prototype.prio=function(){return Org.on?Infinity:prio0.call(this);};/* the page view waits while the grid is up */
+  const trim0=Render.trim;
+  Render.trim=function(){
+    trim0.call(this);
+    if(!Org.on) return;
+    const L=[...Org.views.values()].filter(v=>v.canvas&&!v.visible);
+    if(L.length>240){L.sort((a,b)=>Math.abs(b.index-App.cur)-Math.abs(a.index-App.cur));L.slice(0,L.length-240).forEach(v=>v.release());}
+  };
+  const find0=Find.open;
+  Find.open=function(...a){if(Org.on) setGroup(Org.prev||'view');return find0.apply(this,a);};
+  const menu0=Hooks.pageMenu;
+  Hooks.pageMenu=(L,hit)=>{
+    menu0?.(L,hit);
+    L.push('-',{label:'Rotate page clockwise',icon:'rotR',run:()=>Pages.rotate([hit.p],90)},
+      {label:'Rotate page counterclockwise',icon:'rotL',run:()=>Pages.rotate([hit.p],-90)},
+      {label:'Delete page',icon:'trash',disabled:App.pages.length<2,run:()=>Pages.remove([hit.p])});
+  };
+}
+bus.on('group',id=>{if(id==='organize') Org.show();else{Org.prev=id;Org.hide();}});
+bus.on('pages',()=>{PageSel.prune();Org.build();});
+bus.on('reset',()=>{PageSel.ids=new Set();PageSel.anchor=null;for(const [id,v] of Org.views) Org.drop(v,id);});
+Boot.push(()=>{
+  Org.init();
+  /* Sidebar: drag to reorder; Ctrl or Shift+click to select several; right-click for page actions; Delete */
+  const th=$('#thumbs'),mark=h('div','th-mark');
+  th.append(mark);
+  sortable(th,{item:'.thumb',axis:'y',marker:mark,scroller:$('#tp-pages'),dragSet:el=>PageSel.grab(el._v.p),onDrop:(f,t)=>Pages.move(f,t)});
+  th.addEventListener('click',e=>{
+    const b=e.target.closest('.thumb'),p=b?._v?.p;
+    if(!p) return;
+    if(e.shiftKey||e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();if(e.shiftKey) PageSel.range(p.id);else PageSel.toggle(p.id);return;}
+    PageSel.set([p.id],p.id);
+  },true);
+  th.addEventListener('contextmenu',e=>{
+    const b=e.target.closest('.thumb'),p=b?._v?.p;
+    if(!p||th.classList.contains('sorting')) return;
+    e.preventDefault();
+    if(!PageSel.has(p.id)) PageSel.set([p.id],p.id);
+    Menu.open({x:e.clientX,y:e.clientY},Pages.menu());
+  });
+  th.addEventListener('keydown',e=>{
+    const p=e.target.closest('.thumb')?._v?.p;
+    if(!p||e.ctrlKey||e.metaKey||e.altKey||(e.key!=='Delete'&&e.key!=='Backspace')) return;
+    e.preventDefault();
+    if(!PageSel.has(p.id)) PageSel.set([p.id],p.id);
+    Pages.remove(PageSel.target());
+  });
+});
 /* @@JS */
 boot();
 </script>
