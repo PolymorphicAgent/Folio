@@ -1597,7 +1597,7 @@ function errMsg(e,name){
 }
 async function loadSource(bytes,name){
   let pw=null,aborted=false;
-  const task=pdfjsLib.getDocument({data:bytes.slice(),worker:pdfWorker(),isEvalSupported:false,useSystemFonts:true,enableXfa:false});
+  const task=pdfjsLib.getDocument({data:bytes.slice(),worker:pdfWorker(),isEvalSupported:false,useSystemFonts:true,enableXfa:false,fontExtraProperties:true,disableFontFace:!!globalThis.__folioPathFonts});/* font tables for edits in the PDF's own fonts (pdffonts.js); the switch draws fonts as paths, for tests */
   task.onPassword=(update,reason)=>{
     const wrong=reason===pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
     Dialog.prompt({title:wrong?'Incorrect password':'Password required',label:wrong?`That password didn't work. Try again for ${name}.`:`${name} is protected. Enter its password to open it.`,type:'password',ok:'Open'})
@@ -4245,7 +4245,7 @@ const FONTS={
   serif:{label:'Serif',css:'Tinos, "Times New Roman", Times, "Liberation Serif", serif',A:0.891,D:0.216},
   mono:{label:'Mono',css:'Cousine, "Courier New", Courier, "Liberation Mono", monospace',A:0.833,D:0.3}
 };
-const fontOf=o=>FONTS[o.font]||FONTS.sans;
+const fontOf=o=>(o?.pf&&PdfFonts.face(o))||FONTS[o?.font]||FONTS.sans;/* a PDF font (pdffonts.js) first */
 const Measure={
   ctx:null,last:'',cache:new Map(),am0:new Map(),
   spec(o){return `${o.italic?'italic ':''}${o.bold?700:400} 100px ${fontOf(o).css}`;},
@@ -4256,6 +4256,7 @@ const Measure={
   },
   w(str,o){
     if(!str) return 0;
+    if(o.pf){const I=PdfFonts.of(o);if(I) return pfWidth(I,str,o.size,ch=>this.w(ch,{...o,pf:undefined}));}/* the PDF's own widths */
     const f=this.spec(o),k=f+'\u0001'+str;
     let v=this.cache.get(k);
     if(v===undefined){
@@ -4396,10 +4397,10 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const key=L.lines.join('\n');
+    const I=PdfFonts.of(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
-      for(const l of L.lines) tx.append(h('div','ln',l.replace(/\s+$/,'')||'\u200b'));
+      for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
     }
     el.style.opacity=o.opacity!=null&&o.opacity<1?String(o.opacity):'';
     Fonts.need(o,o.text);
@@ -4473,11 +4474,13 @@ const TextStyle={
 };
 const styleKey=o=>JSON.stringify([o.font,o.size,!!o.bold,!!o.italic,o.color,o.align,o.lh,o.bg||null]);
 function setTextProp(list,p,k,v,from){
+  if(k==='font'&&v==='pdf') return;/* already in the PDF's own font */
   const S=TextEdit.on;
   if(!S) History.push('Format text',{merge:true});
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
+    if(o.pf&&(k==='font'||k==='bold'||k==='italic')) delete o.pf;/* another family or weight: a standard font */
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
@@ -4536,7 +4539,7 @@ function textBar(b,list,p){
   const sizes=SIZES.includes(o.size)?SIZES:[...SIZES,o.size].sort((a,b)=>a-b);
   const ai=Math.max(0,ALIGNS.findIndex(a=>a[0]===(o.align||'left'))),next=ALIGNS[(ai+1)%3];
   b.append(
-    sel('Font',Object.entries(FONTS).map(([k,f])=>[k,f.label]),o.font||'sans',v=>setTextProp(list,p,'font',v,'bar')),
+    sel('Font',fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>setTextProp(list,p,'font',v,'bar')),
     sel('Font size',sizes.map(s=>[s,s+' pt']),o.size,v=>setTextProp(list,p,'size',+v,'bar')),
     tb('bold','Bold',o.bold,()=>setTextProp(list,p,'bold',!o.bold,'bar')),
     tb('italic','Italic',o.italic,()=>setTextProp(list,p,'italic',!o.italic,'bar')),
@@ -4566,7 +4569,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
   const set=(k,v)=>setTextProp([o],p,k,v,'panel');
   const s=h('section','sec',h('h2',null,'Text'));
   const lock=el=>{if(lk) el.setAttribute('aria-disabled','true');return el;};
-  s.append(h('div','op-row',h('span','lab','Font'),lock(seg(Object.entries(FONTS).map(([k,f])=>[k,f.label]),o.font||'sans',v=>set('font',v)))));
+  s.append(h('div','op-row',h('span','lab','Font'),lock(seg(fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>set('font',v)))));
   const size=ObjPanel.num('Size','pt',()=>o.size,v=>set('size',clamp(Math.round(v*10)/10,2,400)),()=>1,v=>String(Math.round(v*10)/10),parseNum,lk);
   const tg=(ic,label,k)=>{
     const b=h('button',{type:'button',class:'ib sm','aria-pressed':String(!!o[k]),title:label,'aria-label':label,disabled:lk||null,html:icon(ic,'i s')});
@@ -9930,7 +9933,7 @@ function onBase(B,x,y){
 }
 const coverCount=o=>(o.base||[]).reduce((n,b)=>n+(b[5]||0),0);
 /* A cover can be see-through only once every glyph of its lines was left out (paths and Type3 glyphs aren't caught), so nothing of the original shows */
-const seeThrough=(o,m)=>!!m&&!!o.base?.length&&(m.get(o.id)||0)>=Math.max(1,coverCount(o));
+const seeThrough=(o,m)=>!!m&&!!o.base?.length&&gateN(m.get(o.id))>=Math.max(1,coverCount(o));
 /* The standard 14 font that a base font name means, or null: Arial is Helvetica's twin and Times New Roman is Times */
 function stdFontName(n){
   const s=String(n||'').replace(/^[A-Z]{6}\+/,'').replace(/[\s_-]+/g,''),b=/bold|black|heavy/i.test(s),it=/italic|oblique/i.test(s);
@@ -9951,6 +9954,21 @@ function editSpan(t0,t1){
   let b=0;while(b<n-a&&b<m-a&&t0[n-1-b]===t1[m-1-b]) b++;
   return [a,b];
 }
+/* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
+   and small images drawn there (fonts PDF.js draws as paths, Type3 glyphs). count gets each cover's glyph origins once. */
+function textGate(ctx,covers,s,count){
+  const hit=(X,Y)=>{for(const o of covers) if(onBase(o.base,X,Y)) return o;return null;};
+  const note=(o,X,Y)=>{if(!count) return;let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
+  for(const k of ['fillText','strokeText']){
+    const f=ctx[k];
+    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
+  }
+  for(const k of ['fill','stroke','drawImage']){
+    const f=ctx[k];
+    ctx[k]=function(...a){const m=this.getTransform(),X=m.e/s,Y=m.f/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.apply(this,a);};
+  }
+}
+const gateN=n=>n instanceof Set?n.size:(n||0);
 /* ===== end of content streams ===== */
 
 Object.assign(PdfWriter.prototype,{
@@ -10085,16 +10103,6 @@ Object.assign(PdfWriter.prototype,{
 /* ===== Stage 4 part 5b follow-up: text edits on close lines =====
    A text edit's own glyphs (on its lines' baselines) are left out of the page image as it renders, and the cover turns
    see-through once that worked, so a line whose box overlaps the edited one isn't cut, and the real background shows. */
-function textGate(ctx,covers,s,count){
-  for(const k of ['fillText','strokeText']){
-    const f=ctx[k];
-    ctx[k]=function(t,x,y,...r){
-      const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s;
-      for(const o of covers) if(onBase(o.base,X,Y)){if(count&&k==='fillText') count.set(o.id,(count.get(o.id)||0)+1);return;}
-      return f.call(this,t,x,y,...r);
-    };
-  }
-}
 const coverKey=p=>{let k='';for(const o of p?.objs||[]) if(o.type==='patch'&&o.base) k+='|cv:'+o.id+':'+o.base.map(b=>b.join(',')).join(';');return k;};
 FrameView.prototype.seeCovers=function(c){
   for(const o of this.p.objs) if(o.type==='patch'&&o.base){const el=this.pg.querySelector(`.ob[data-oid="${CSS.escape(o.id)}"]`);if(el) el.classList.toggle('see',seeThrough(o,c?._covers));}
@@ -10234,8 +10242,9 @@ function charColors(v,l,C){
   const er1=editRuns;
   editRuns=async function(p,v,runs,click){
     const pre=[];
+    let m=null;
     try{
-      const m=await TextModel.get(p);
+      m=await TextModel.get(p);
       if(m&&v?.canvas) for(const run of runs){
         const l=run[0];
         if(run.length!==1||Math.abs(normDeg(l.ang||0))>0.5) continue;
@@ -10245,6 +10254,8 @@ function charColors(v,l,C){
     }catch(e){}
     const r=await er1.call(this,p,v,runs,click);
     for(const x of pre){const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===x.key),o=pt&&p.objs.find(o=>o.type==='text'&&o.patch===pt.id);if(o) EditKeep.set(o,x);}
+    /* the edit keeps the PDF's own font when it has the line's characters (pdffonts.js) */
+    if(m) for(const run of runs){const keys=run.map(l=>l.key).join(),pt=p.objs.find(o=>o.type==='patch'&&o.lines?.join()===keys),o=pt&&p.objs.find(o=>o.type==='text'&&o.patch===pt.id);if(o) PdfFonts.adopt(o,p.src,run[0].font,m.page);}
     return r;
   };
 }
@@ -10257,7 +10268,8 @@ function keepLine(o,p,t0){
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
   const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
   let mid=t1.slice(a,t1.length-b);
-  const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?Measure.w(mid,st):0;
+  const PF=PdfFonts.load(p.src,it?.font,m.page),wOf=x=>PF&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,st)):Measure.w(x,st);
+  const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?wOf(mid):0;
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
@@ -10268,6 +10280,7 @@ function keepLine(o,p,t0){
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
+  PdfFonts.adopt(o,p.src,it?.font,m.page);/* the characters it replaces were in that font */
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});
   objsChanged(p);
@@ -10388,6 +10401,115 @@ const Exp={
   {id:'allimgs',label:'Images',icon:'images',on:()=>App.pages.length>0,run:()=>Exp.images()}
 ].forEach(a=>Actions.add(a));
 Object.assign(group('export'),{items:['save','|','extract','split','|','pageimgs','exptext','allimgs'],note:''});
+
+/* ===== Stage 4 part 8: the PDF's own fonts for edited text =====
+   PDF.js loads each embedded font as a FontFace named by its loadedName, and (with fontExtraProperties) gives its tables:
+   the PDF's character codes to Unicode (toUnicode), to the glyphs in that FontFace (toFontChar), and widths. An edit of
+   the PDF's text keeps its font (o.pf = {src, ln, bn}): it's shown with that FontFace, measured with the PDF's own
+   widths, and saved with the file's own font resource, so nothing new is embedded and copying text still works. A
+   character the font lacks (subset fonts hold only what the document used) falls back to the object's standard family,
+   character by character. */
+
+/* ===== PDF font tables (pure, unit-tested) ===== */
+/* A font's characters: Unicode character → {c (the PDF's code), f (the glyph's character in PDF.js's FontFace), w (width
+   per unit size)}; null for fonts that can't be reused (Type3, not embedded, vertical, CMaps other than Identity-H) */
+function pfMake(f){
+  if(!f||f.isType3Font||f.missingFile||f.vertical||!f.toFontChar||!f.toUnicode||!f.loadedName) return null;
+  if(f.composite&&String(f.cMap?.name||'')!=='Identity-H') return null;
+  const tu=f.toUnicode,fc=f.toFontChar,W=f.widths||{},dw=+f.defaultWidth||0,map=new Map(),T=tu._map||tu;
+  const id=tu.firstChar!=null&&tu.lastChar!=null&&!tu._map;
+  const codes=id?Array.from({length:Math.max(0,Math.min(65536,tu.lastChar-tu.firstChar+1))},(_,i)=>tu.firstChar+i):Object.keys(T).map(Number).filter(Number.isFinite);
+  for(const c of codes){
+    const u=id?String.fromCharCode(c):T[c];
+    if(typeof u!=='string'||[...u].length!==1||map.has(u)) continue;
+    const g=fc[c];
+    if(!(g>=0)) continue;
+    map.set(u,{c,f:String.fromCodePoint(g),w:(+(W[c]??dw)||0)/1000});
+  }
+  if(map.size<2) return null;
+  const bn=String(f.name||''),nm=bn.replace(/^[A-Z]{6}\+/,'').replace(/(PS)?MT$/,'').replace(/[-,_]+/g,' ').trim();
+  return {ln:f.loadedName,bn,label:nm||'PDF font',map,two:!!f.composite,A:f.ascent>0&&f.ascent<2?f.ascent:null,D:f.descent<0&&f.descent>-1?-f.descent:null};
+}
+/* What a string shows in PDF.js's FontFace: the font's glyph characters, other characters as they are (for the standard family) */
+const pfShow=(I,s)=>{let t='';for(const ch of s){const m=I.map.get(ch);t+=m?m.f:ch;}return t;};
+/* A string's width: the PDF's widths for the font's characters, fb(ch) for the others */
+const pfWidth=(I,s,size,fb)=>{let w=0;for(const ch of s){const m=I.map.get(ch);w+=m?m.w*size:fb(ch);}return w;};
+/* How much of a string (spaces aside) the font has, 0 to 1 */
+const pfCover=(I,s)=>{const C=[...String(s)].filter(ch=>/\S/.test(ch));return C.length?C.filter(ch=>I.map.has(ch)).length/C.length:1;};
+/* A line as runs for saving: [{own (in the PDF font), s, w}] */
+function pfRuns(I,s,size,fb){
+  const out=[];
+  for(const ch of s){
+    const own=I.map.has(ch),w=own?I.map.get(ch).w*size:fb(ch),r=out[out.length-1];
+    if(r&&r.own===own){r.s+=ch;r.w+=w;}else out.push({own,s:ch,w});
+  }
+  return out;
+}
+/* ===== end of PDF font tables ===== */
+
+const PdfFonts={
+  cache:new Map(),
+  /* From PDF.js's shared objects, which hold a font once a page using it has rendered */
+  load(src,ln,page){
+    const k=src+'|'+ln;
+    if(this.cache.has(k)) return this.cache.get(k);
+    let I=null;
+    try{if(ln&&page?.commonObjs?.has(ln)) I=pfMake(page.commonObjs.get(ln));}catch(e){}
+    if(I) this.cache.set(k,I);
+    return I;
+  },
+  of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
+  /* fontOf for an object in a PDF font: that FontFace first, the object's own family for the characters it lacks */
+  face(o){
+    const I=this.of(o);
+    if(!I) return null;
+    const k=o.font||'sans',fb=FONTS[k]||FONTS.sans,F=I._f||(I._f={});
+    if(!F[k]){
+      /* the ascent and descent the browser lays this FontFace's lines out with, so the baseline lands where the layout puts it */
+      let A=I.A,D=I.D;
+      try{const c=this.cv||(this.cv=document.createElement('canvas').getContext('2d'));c.font=`100px "${I.ln}"`;const m=c.measureText(pfShow(I,'H'));if(m.fontBoundingBoxAscent>0&&m.fontBoundingBoxDescent>=0){A=m.fontBoundingBoxAscent/100;D=m.fontBoundingBoxDescent/100;}}catch(e){}
+      F[k]={label:I.label,css:`"${I.ln}", ${fb.css}`,A:A??fb.A,D:D??fb.D};
+    }
+    return F[k];
+  },
+  /* A text object takes the PDF's font when the font has nearly all of its characters */
+  adopt(o,src,ln,page){
+    const I=src!=null&&ln?this.load(src,ln,page):null;
+    if(I&&pfCover(I,o.text||'')>=0.9) o.pf={src,ln,bn:I.bn};else delete o.pf;
+  }
+};
+const fontChoices=o=>[...(PdfFonts.face(o)?[['pdf',PdfFonts.face(o).label]]:[]),...Object.entries(FONTS).map(([k,f])=>[k,f.label])];
+bus.on('reset',()=>PdfFonts.cache.clear());
+
+/* Saving: the file's own font resource for a PDF font, found by its base font name on the page being written */
+PageOps.prototype.pdfFont=function(I){
+  const {PDFDict,PDFRef}=PDFLib,ctx=this.w.doc.context,res=pLook(ctx,this.pg.node.get(pNm('Resources')),PDFDict),F=res&&pLook(ctx,res.get(pNm('Font')),PDFDict);
+  for(const [,r] of F?F.entries():[]){const d=pLook(ctx,r,PDFDict);if(d&&r instanceof PDFRef&&pName(d.get(pNm('BaseFont')))===I.bn) return this.res('f',r,()=>this.R.font(r));}
+  return null;
+};
+{
+  const t0=PageOps.prototype.text;
+  PageOps.prototype.text=async function(o,v){
+    const I=PdfFonts.of(o),pr=I&&this.pdfFont(I);
+    if(!pr) return t0.call(this,o,v);
+    const L=layoutText(o),f=await this.w.font(o),sz=o.size,fb=ch=>Measure.w(ch,{...o,pf:undefined});
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
+    s+='BT\n'+pdfFill(o.color||'#000');
+    L.lines.forEach((line,i)=>{
+      const t=line.replace(/\s+$/,'');
+      if(!t) return;
+      const R=pfRuns(I,t,sz,fb),lw=R.reduce((a,r)=>a+r.w,0),y=nf(baselineOf(o,i));
+      let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+      for(const r of R){
+        if(r.own) s+=`${pr} ${nf(sz)} Tf 1 0 0 -1 ${nf(x)} ${y} Tm <${[...r.s].map(ch=>I.map.get(ch).c.toString(16).padStart(I.two?4:2,'0')).join('')}> Tj\n`;
+        else{const c=this.w.clean(f,r.s);if(c.trim()) s+=`${this.font(f)} ${nf(sz)} Tf 1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(c).toString()} Tj\n`;}
+        x+=r.w;
+      }
+    });
+    this.s+=s+'ET\nQ\n';
+  };
+}
 /* @@JS */
 boot();
 </script>
