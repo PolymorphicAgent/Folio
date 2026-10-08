@@ -631,6 +631,11 @@ body[data-group="forms"] .pf::after{content:attr(data-name);position:absolute;le
 body[data-group="forms"] .pf:is(.pf-check,.pf-radio)::after{left:100%;bottom:auto;top:50%;transform:translateY(-50%);margin-left:3px;border-radius:4px}
 /* Required fields that are empty, listed before saving */
 .req-list{margin:0;padding-left:20px;line-height:1.55}
+/* A text edit's cover, see-through once its line's own glyphs are left out of the page image */
+.ob-patch.see{visibility:hidden}
+/* An applied redaction: a black box that can't be selected */
+.ob-redbox{pointer-events:none}.ob-redbox svg{display:block;width:100%;height:100%;overflow:visible}.ob-redbox polygon{fill:#000;stroke:#000;stroke-width:.5px;vector-effect:non-scaling-stroke}
+.textLayer span.red-x{display:none}
 /* @@CSS */
 </style>
 </head>
@@ -1002,7 +1007,7 @@ function pdfWorker(){
 /* Images that became objects are listed in p.hid (their corners in page units). Rendering skips their draw calls,
    recognized by where they land on the canvas. Everything painted after the first skipped image goes to a second,
    transparent canvas (c._over) that sits above those objects, so text printed over a photo stays on top. */
-const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p);/* views re-render when this changes */
+const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p)+coverKey(p);/* views re-render when this changes */
 function hidBox(q,s){const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];return [Math.min(...xs)*s,Math.min(...ys)*s,Math.max(...xs)*s,Math.max(...ys)*s];}
 /* phase 0 paints up to the first skipped image, phase 1 only after it */
 function gateCtx(ctx,boxes,phase){
@@ -1040,9 +1045,12 @@ function pageData(v,x,y,w,hh){
 }
 async function paintPage(page,scale,holder,hid,amode){
   const vp=page.getViewport({scale,rotation:0}),boxes=(hid||[]).map(e=>hidBox(e.q,scale));
+  /* text edits: their lines' own glyphs are left out (textGate, streams.js); c._covers counts them per cover */
+  const covers=(holder?.p?.objs||[]).filter(o=>o.type==='patch'&&o.base?.length),seen=new Map();
   const mk=()=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));return c;};
   const run=async(c,phase,mode)=>{
     const ctx=c.getContext('2d',{alpha:phase===1}),st=boxes.length?gateCtx(ctx,boxes,phase):null;
+    if(covers.length) textGate(ctx,covers,scale,phase?null:seen);
     const task=page.render({canvasContext:ctx,viewport:vp,annotationMode:mode});
     if(holder) holder.task=task;
     try{await task.promise;}finally{if(holder) holder.task=null;}
@@ -1054,6 +1062,7 @@ async function paintPage(page,scale,holder,hid,amode){
   const c=mk(),st=await run(c,0,M);
   c._over=null;
   if(st?.hits){const o=mk(),s2=await run(o,1,M);if(s2.drew) c._over=o;else o.width=o.height=0;}
+  c._covers=seen;
   return c;
 }
 
@@ -1105,7 +1114,7 @@ class PageView extends FrameView{
     const s=this.target(),hk=hidKey(p);
     const c=await paintPage(page,s,this,p.hid);
     if(!this.alive) return;
-    this.setCanvas(c);this.setOver(c._over);this.rs=s;this.hk=hk;
+    this.setCanvas(c);this.setOver(c._over);this.seeCovers(c);this.rs=s;this.hk=hk;
     if(hk!==hidKey(this.p)) Render.q.add(this);/* left-out images changed while drawing */
     Thumbs.seed(this);
     if(!this.textDone) this.text(page);
@@ -1178,7 +1187,7 @@ class ThumbView extends FrameView{
     const page=await src.pdf.getPage(this.p.si+1);
     if(!this.alive||!this.needs()) return;
     const hk=hidKey(this.p),c=await paintPage(page,this.scale(),this,this.p.hid);
-    if(this.alive){this.setCanvas(c);this.setOver(c._over);this.hk=hk;if(hk!==hidKey(this.p)) Render.q.add(this);}
+    if(this.alive){this.setCanvas(c);this.setOver(c._over);this.seeCovers(c);this.hk=hk;if(hk!==hidKey(this.p)) Render.q.add(this);}
   }
   seedFrom(src){
     if(this.canvas||!src||hidKey(this.p)) return;
@@ -4915,7 +4924,9 @@ async function editRuns(p,v,runs,click){
     const R=run.map((l,i)=>{const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size;return [r.x-mx,r.y-my,r.w+2*mx,r.h+2*my,colors[i].bg];});
     const bx=Math.min(...R.map(r=>r[0])),by=Math.min(...R.map(r=>r[1])),bw=Math.max(...R.map(r=>r[0]+r[2]))-bx,bh=Math.max(...R.map(r=>r[1]+r[3]))-by;
     const [pcx,pcy]=rotVec(bx+bw/2,by+bh/2,ang);
-    const patch={id:uid('o'),type:'patch',x:pcx-bw/2,y:pcy-bh/2,w:bw,h:bh,rot:normDeg(ang),rects:R.map(r=>[r[0]-bx,r[1]-by,r[2],r[3],r[4]]),lines:run.map(l=>l.key)};
+    const patch={id:uid('o'),type:'patch',x:pcx-bw/2,y:pcy-bh/2,w:bw,h:bh,rot:normDeg(ang),rects:R.map(r=>[r[0]-bx,r[1]-by,r[2],r[3],r[4]]),lines:run.map(l=>l.key),
+      /* each line's baseline (start, end, size, glyphs): its own glyphs are left out of the page image and of saved files, so close lines aren't cut */
+      base:run.map(l=>[...rotVec(l.ux0,l.uy,l.ang),...rotVec(l.ux1,l.uy,l.ang),l.size,(String(l.text).match(/\S/g)||[]).length].map(n=>Math.round(n*100)/100))};
     o.patch=patch.id;
     const k=p.objs.findIndex(x=>x.type!=='patch');
     p.objs.splice(k<0?p.objs.length:k,0,patch);
@@ -7092,7 +7103,7 @@ const Find={
       const T=m._ft||(m._ft=pageText(m.items));
       for(const [a,b] of findIn(T,q,this.opt)){
         const Q=quadsOf(m.items,rangeSegs(T,a,b));
-        if(Q.quads.length) this.hits.push({p,quads:Q.quads,text:Q.text});
+        if(Q.quads.length&&!redHit(p,Q.quads)) this.hits.push({p,quads:Q.quads,text:Q.text});/* redacted text isn't found */
       }
       if(this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
       if(i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
@@ -7336,7 +7347,7 @@ const Redact={
       const S=Math.min(250/72,Math.sqrt(24e6/(p.w*p.h))),c=await paintPage(page,S,{p},p.hid),x=c.getContext('2d');/* {p}: comments deleted from the file stay out */
       for(const o of p.objs) if(o.type==='image'&&o.from) await drawImgObj(x,o,S);
       if(c._over){x.drawImage(c._over,0,0);c._over.width=c._over.height=0;}
-      for(const o of p.objs) if(o.type==='patch'){
+      for(const o of p.objs) if(o.type==='patch'&&!seeThrough(o,c._covers)){
         x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate((o.rot||0)*D2R);
         for(const [rx,ry,rw,rh,col] of o.rects||[]){x.fillStyle=col;x.fillRect((rx-o.w/2)*S,(ry-o.h/2)*S,rw*S,rh*S);}
         x.restore();
@@ -8587,7 +8598,7 @@ function sweepDoc(doc){
 
 /* ===== Drawing Folio's objects into a page ===== */
 const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
-const drawable=o=>!o.ann&&['patch','image','text','shape','mark'].includes(o.type);
+const drawable=o=>!o.ann&&['patch','image','text','shape','mark','redbox'].includes(o.type);
 /* Where drawing resources go: a page's /Resources, or an appearance stream's own */
 class PageRes{
   constructor(pg){this.pg=pg;pg.node.normalize();}
@@ -8728,6 +8739,11 @@ class PageOps{
     this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
       +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
   }
+  redact(o,v){/* an applied redaction: black */
+    let s='q 0 0 0 rg\n';
+    for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
+    this.s+=s+'Q\n';
+  }
   done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
@@ -8810,11 +8826,12 @@ class PdfWriter{
     for(const o of p.objs){
       if(o.ann) continue;/* comments become annotations */
       if(o.type==='field') continue;/* fields become form fields (formsave.js) */
-      if(o.type==='patch'){if(!o.under) g.patch(o,v);}
+      if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
       else if(o.type==='image'){if(!o.from) await g.image(o,v);}
       else if(o.type==='text') await g.text(o,v);
       else if(o.type==='shape') g.shape(o,v);
       else if(o.type==='mark') g.mark(o,v);
+      else if(o.type==='redbox') g.redact(o,v);
     }
     g.done();
   }
@@ -8865,11 +8882,14 @@ class PdfWriter{
       if(clean.js) pg.node.delete(pNm('AA'));
       let ras=null,skip=null;
       /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
-      if(s.kind!=='raster'&&(p.hid?.length||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
-      if(s.kind==='raster'||(p.hid?.length&&!skip)){
+      const red=redOut(p).length>0;
+      if(s.kind!=='raster'&&(p.hid?.length||red||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
+      if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
         ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
+        if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
       }
@@ -9821,7 +9841,7 @@ function csText(ops,fontOf){
   const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
   const show=(i,parts)=>{
     const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
-    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],lost,known:!!F,items:[]};
+    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],lost,known:!!F,items:[]};
     for(const p of parts){
       if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
       const s=p?.str;
@@ -9831,7 +9851,8 @@ function csText(ops,fontOf){
       for(let k=0;k+step<=s.length;k+=step){
         const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
         const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
-        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5]});
+        const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
+        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
         Tm=mmul(Tm,[1,0,0,1,adv,0]);
       }
     }
@@ -9897,6 +9918,18 @@ function coverAt(covers,x,y){
   }
   return -1;
 }
+/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs]:
+   within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
+function onBase(B,x,y){
+  for(const b of B||[]){
+    const dx=b[2]-b[0],dy=b[3]-b[1],L=Math.hypot(dx,dy)||1e-9,px=x-b[0],py=y-b[1],u=(px*dx+py*dy)/L,d=Math.abs(px*dy-py*dx)/L,s=b[4]||10;
+    if(d<=0.4*s&&u>=-0.3*s&&u<=L+0.3*s) return true;
+  }
+  return false;
+}
+const coverCount=o=>(o.base||[]).reduce((n,b)=>n+(b[5]||0),0);
+/* A cover can be see-through once most of its line's glyphs were left out (paths and Type3 glyphs aren't caught) */
+const seeThrough=(o,m)=>!!m&&!!o.base?.length&&(m.get(o.id)||0)>=Math.max(1,0.6*coverCount(o));
 /* The standard 14 font that a base font name means, or null: Arial is Helvetica's twin and Times New Roman is Times */
 function stdFontName(n){
   const s=String(n||'').replace(/^[A-Z]{6}\+/,'').replace(/[\s_-]+/g,''),b=/bold|black|heavy/i.test(s),it=/italic|oblique/i.test(s);
@@ -9982,21 +10015,54 @@ Object.assign(PdfWriter.prototype,{
         if(o.from.patch) skip.add(o.from.patch);
       }
     }
-    if(covers.length){
-      const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),hit=new Set();
+    /* applied redactions (redbox objects): what's under them leaves the file */
+    const MQ=redOut(p),hitsM=q=>MQ.some(m=>quadsHit(q,m));
+    let clip='';
+    if(MQ.length){
+      const used=new Set(edits.map(e=>e[0])),under=q=>MQ.some(m=>[0,2,4,6].every(k=>inQuad(m,{x:q[k],y:q[k+1]})));
+      /* an image under a mark goes; one only partly under a mark can't be cut here, so the page is saved as a picture */
+      for(const d of csImages(ops,isImg)){
+        if(used.has(d.i)) continue;
+        const q=csQuad(d.C,v);
+        if(!hitsM(q)) continue;
+        if(!under(q)) return null;
+        edits.push([d.i,'']);used.add(d.i);
+      }
+      /* nor can a form XObject's content: one touching a mark makes the page a picture too */
+      const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
+      for(const d of csImages(ops,isForm)){
+        if(d.name==null) continue;
+        const x=ctx.lookup(xo0.get(pNm(d.name))),B=(pLook(ctx,x.dict.get(pNm('BBox')),PDFArray)?.asArray()||[]).map(N),Mx=(pLook(ctx,x.dict.get(pNm('Matrix')),PDFArray)?.asArray()||[]).map(N);
+        if(B.length<4) return null;
+        const C=Mx.length===6?mmul(d.C,Mx):d.C,P=(u,w)=>[C[0]*u+C[2]*w+C[4]-v[0],v[3]-(C[1]*u+C[3]*w+C[5])];
+        if(hitsM([...P(B[0],B[3]),...P(B[2],B[3]),...P(B[0],B[1]),...P(B[2],B[1])])) return null;
+      }
+      /* nothing drawn shows inside the marks: an even-odd clip per mark (so overlapping marks stay out too), around everything */
+      for(const m of MQ){const P=k=>`${nf(m[k]+v[0])} ${nf(v[3]-m[k+1])}`;clip+=`-100000 -100000 200000 200000 re ${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h W* n\n`;}
+    }
+    if(covers.length||MQ.length){
+      const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),cnt=new Map(),bump=(c,n)=>cnt.set(c.id,(cnt.get(c.id)||0)+n);
       const fontOf=nm=>{if(!memo.has(nm)) memo.set(nm,this.fontWidths(pLook(ctx,fonts?.get(pNm(nm)),PDFDict)));return memo.get(nm);};
-      const at=(x,y)=>coverAt(covers,x-v[0],v[3]-y);
+      /* a cover's own glyphs: on its lines' baselines (older covers: their middle inside its rects) */
+      const pick=(ox,oy,mx,my)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
+      const nq=q=>[q[0]-v[0],v[3]-q[1],q[2]-v[0],v[3]-q[3],q[4]-v[0],v[3]-q[5],q[6]-v[0],v[3]-q[7]];
+      const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
       for(const rec of csText(ops,fontOf)){
         const o=ops[rec.i];
         let t=null;
-        if(rec.known) t=csDropText(o,rec,it=>{const k=at(it.x,it.y);if(k<0) return false;hit.add(k);return true;});
-        else if(!rec.lost){const k=at(...rec.start);if(k>=0&&csSafe(ops,rec.i)){hit.add(k);t=csLead(o).trim();}}
+        if(rec.known) t=csDropText(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y):null;if(c){bump(c,1);return true;}return MQ.length>0&&hitsM(nq(it.q));});
+        else{
+          /* text in a font without widths that could reach a mark (same band, starting before its right edge): picture */
+          if(MQ.length){const sx=rec.o0[0]-v[0],sy=v[3]-rec.o0[1],e=3*Math.abs(rec.fs||12);if(rec.lost||band.some(b=>sx<=b[2]+e&&sy>=b[1]-e&&sy<=b[3]+e)) return null;}
+          if(!rec.lost){const c=pick(rec.o0[0],rec.o0[1],...rec.start);if(c&&csSafe(ops,rec.i)){bump(c,o.args.reduce((n,a)=>n+(a?.str?.length||0),0)||1);t=csLead(o).trim();}}
+        }
         if(t!=null) edits.push([rec.i,t]);
       }
-      this.notes.under+=covers.length-hit.size;/* text in a form XObject, or in a font whose widths aren't known */
+      /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
+      for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,0.6*coverCount(c))) skip.add(c.id);}
     }
-    if(!edits.length) return skip;
-    const out='q\n'+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    if(!edits.length&&!clip) return skip;
+    const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
@@ -10007,6 +10073,116 @@ Object.assign(PdfWriter.prototype,{
     return skip;
   }
 });
+
+/* ===== Stage 4 part 5b follow-up: text edits on close lines =====
+   A text edit's own glyphs (on its lines' baselines) are left out of the page image as it renders, and the cover turns
+   see-through once that worked, so a line whose box overlaps the edited one isn't cut, and the real background shows. */
+function textGate(ctx,covers,s,count){
+  for(const k of ['fillText','strokeText']){
+    const f=ctx[k];
+    ctx[k]=function(t,x,y,...r){
+      const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s;
+      for(const o of covers) if(onBase(o.base,X,Y)){if(count&&k==='fillText') count.set(o.id,(count.get(o.id)||0)+1);return;}
+      return f.call(this,t,x,y,...r);
+    };
+  }
+}
+const coverKey=p=>{let k='';for(const o of p?.objs||[]) if(o.type==='patch'&&o.base) k+='|cv:'+o.id;return k;};
+FrameView.prototype.seeCovers=function(c){
+  for(const o of this.p.objs) if(o.type==='patch'&&o.base){const el=this.pg.querySelector(`.ob[data-oid="${CSS.escape(o.id)}"]`);if(el) el.classList.toggle('see',seeThrough(o,c?._covers));}
+};
+/* a page re-renders when its text edits change (hidKey includes coverKey) */
+{
+  const r0=Viewer.refresh;
+  Viewer.refresh=function(p,...a){const r=r0.call(this,p,...a);if(p&&(coverKey(p)||(viewOf(p)?.hk||'').includes('|cv:'))) FileCm.repaint();return r;};
+}
+
+/* ===== Stage 4 part 5c: true redaction =====
+   Applying redactions keeps pages as they are: each mark becomes a redbox (a black box, never selectable), objects
+   touching a mark are deleted, and the file's own annotations touching one (comments, links, form fields) are left out
+   (App.clean.gone). Find, text selection, Edit text and Edit image skip what's under the boxes. Saving takes it out of
+   the file (inPlace: glyphs touching a mark dropped, images under one dropped, everything clipped out of the marks);
+   a page where that can't be done is saved as a picture with the boxes burned in. */
+const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
+const redHit=(p,quads)=>{const M=redOut(p);return M.length>0&&quads.some(q=>M.some(m=>quadsHit(q,m)));};
+ObjTypes.redbox={
+  label:'redaction',noSelect:true,fixed:true,
+  make(){return h('div','ob ob-redbox');},
+  paint(o,el){
+    place(el,o);
+    const s=svgIn(el,1,1),k=JSON.stringify(o.q||0);
+    if(s._k===k) return;
+    s._k=k;
+    s.innerHTML=(o.q||FULLQ).map(q=>`<polygon points="${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}"/>`).join('');
+  }
+};
+Object.assign(Redact,{
+  async apply(){
+    const {n,pg}=this.count();
+    if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted.`,'Apply','danger');
+    if(!ok) return;
+    Busy.start('Applying redactions');
+    let done=0;
+    try{
+      History.push('Apply redactions');
+      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,marks);done++;}
+    }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
+    finally{Busy.end();}
+    Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
+    toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
+  },
+  async mark(p,marks){
+    const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
+    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!hit(objQuad(o)))
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{})}:o);
+    if(p.src==null) return;
+    let anns=[];
+    try{anns=await (await App.sources.get(p.src).pdf.getPage(p.si+1)).getAnnotations({intent:'display'});}catch(e){}
+    const v=p.view,G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
+    for(const a of anns){
+      if(!a.rect||!a.id) continue;
+      const [x1,y1,x2,y2]=a.rect,X0=Math.min(x1,x2)-v[0],X1=Math.max(x1,x2)-v[0],Y0=v[3]-Math.max(y1,y2),Y1=v[3]-Math.min(y1,y2),id=p.src+':'+a.id;
+      if(have.has(id)||!hit([X0,Y0,X1,Y0,X0,Y1,X1,Y1])) continue;
+      have.add(id);G.push({id,src:p.src,si:p.si,rect:a.subtype==='Widget'?null:a.rect,...(a.subtype==='Widget'?{field:true}:{})});
+    }
+  }
+});
+/* What's under the boxes can't be selected, edited or taken out of the page */
+function redactText(v){
+  const M=redOut(v?.p),L=v?.layers?.text;
+  if(!L) return;
+  for(const sp of L.querySelectorAll('span')){
+    let hit=false;
+    if(M.length){
+      sp.classList.remove('red-x');
+      const r=sp.getBoundingClientRect();
+      if(r.width){const C=[[r.left,r.top],[r.right,r.top],[r.left,r.bottom],[r.right,r.bottom]].flatMap(([x,y])=>{const n=clientToNative(v,x,y);return [n.x,n.y];});hit=M.some(m=>quadsHit(C,m));}
+    }
+    sp.classList.toggle('red-x',hit);
+  }
+}
+const redactAll=()=>{for(const v of Viewer.views.values()) redactText(v);};
+bus.on('text',v=>redactText(v));
+bus.on('restore',()=>requestAnimationFrame(redactAll));
+{
+  const er0=editRuns;
+  editRuns=async function(p,v,runs,click){
+    const M=redOut(p);
+    if(M.length){
+      const lq=l=>{const r=lineRect(l);return [[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]].flatMap(([x,y])=>rotVec(x,y,l.ang));};
+      runs=runs.filter(run=>!run.some(l=>M.some(m=>quadsHit(lq(l),m))));
+      if(!runs.length){toast('That text was redacted.');return;}
+    }
+    return er0.call(this,p,v,runs,click);
+  };
+  const at0=ImgEdit.at;
+  ImgEdit.at=async function(hit,quiet){
+    const M=redOut(hit?.p);
+    if(M.length){const m=await ImgModel.get(hit.p),g=m&&imgAt(m,hit,hit.p);if(g&&M.some(q=>quadsHit(g.q,q))){if(!quiet) toast('That image was redacted.');return false;}}
+    return at0.call(this,hit,quiet);
+  };
+}
 /* @@JS */
 boot();
 </script>
