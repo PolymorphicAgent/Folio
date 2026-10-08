@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Folio PDF editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 3h11l7 7v19H8z' fill='%23FAFBFC' stroke='%231E2430' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M19 3v7h7' fill='none' stroke='%231E2430' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 17h10' stroke='%23F5D547' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M12 23h7' stroke='%232E5BD8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Arimo:ital,wght@0,400;0,700;1,400;1,700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=Cousine:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@600&family=Dancing+Script:wght@600&family=Great+Vibes&display=swap">
@@ -8248,7 +8249,7 @@ function ellipseOps(cx,cy,rx,ry){
   return `${P(cx+rx,cy)} m ${P(cx+rx,cy+b)} ${P(cx+a,cy+ry)} ${P(cx,cy+ry)} c ${P(cx-a,cy+ry)} ${P(cx-rx,cy+b)} ${P(cx-rx,cy)} c `+
     `${P(cx-rx,cy-b)} ${P(cx-a,cy-ry)} ${P(cx,cy-ry)} c ${P(cx+a,cy-ry)} ${P(cx+rx,cy-b)} ${P(cx+rx,cy)} c h\n`;
 }
-/* SVG path data (M L H V C S Q Z, absolute or relative; arcs are skipped) as PDF path operators, scaled by k and moved by (ox, oy) */
+/* SVG path data (M L H V C S Q A Z, absolute or relative) as PDF path operators, scaled by k and moved by (ox, oy) */
 function svgPathOps(d,k=1,ox=0,oy=0){
   const t=String(d||'').match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[a-zA-Z]/g)||[],isCmd=s=>/^[a-zA-Z]$/.test(s);
   const P=(x,y)=>nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
@@ -8271,6 +8272,10 @@ function svgPathOps(d,k=1,ox=0,oy=0){
     }else if(C==='Q'){
       const cx=bx+num(),cy=by+num(),ex=bx+num(),ey=by+num();
       out+=`${P(x+2/3*(cx-x),y+2/3*(cy-y))} ${P(ex+2/3*(cx-ex),ey+2/3*(cy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;qx=cx;qy=cy;continue;
+    }else if(C==='A'){
+      const rx=num(),ry=num(),ph=num()*Math.PI/180,fa=num()?1:0,fs=num()?1:0,ex=bx+num(),ey=by+num();
+      for(const c of arcToCubics(x,y,rx,ry,ph,fa,fs,ex,ey)) out+=`${P(c[0],c[1])} ${P(c[2],c[3])} ${P(c[4],c[5])} c\n`;
+      x=ex;y=ey;
     }else{i++;continue;}
     qx=x;qy=y;
   }
@@ -8308,6 +8313,49 @@ function splitRanges(n,cuts){
   out.push([a,n-1]);
   return out;
 }
+/* An SVG elliptical arc as cubic Béziers: [[c1x, c1y, c2x, c2y, x, y], ...] (SVG implementation notes, F.6.5) */
+function arcToCubics(x1,y1,rx,ry,phi,fa,fs,x2,y2){
+  if(!rx||!ry||(x1===x2&&y1===y2)) return [[x1,y1,x2,y2,x2,y2]];
+  rx=Math.abs(rx);ry=Math.abs(ry);
+  const s=Math.sin(phi),c=Math.cos(phi),dx=(x1-x2)/2,dy=(y1-y2)/2,xp=c*dx+s*dy,yp=-s*dx+c*dy,lam=xp*xp/(rx*rx)+yp*yp/(ry*ry);
+  if(lam>1){rx*=Math.sqrt(lam);ry*=Math.sqrt(lam);}
+  const den=rx*rx*yp*yp+ry*ry*xp*xp,co=(fa===fs?-1:1)*Math.sqrt(Math.max(0,(rx*rx*ry*ry-den)/den));
+  const cxp=co*rx*yp/ry,cyp=-co*ry*xp/rx,cx=c*cxp-s*cyp+(x1+x2)/2,cy=s*cxp+c*cyp+(y1+y2)/2;
+  const ang=(ux,uy,vx,vy)=>Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy),t1=ang(1,0,(xp-cxp)/rx,(yp-cyp)/ry);
+  let dt=ang((xp-cxp)/rx,(yp-cyp)/ry,(-xp-cxp)/rx,(-yp-cyp)/ry);
+  if(!fs&&dt>0) dt-=2*Math.PI;else if(fs&&dt<0) dt+=2*Math.PI;
+  const n=Math.max(1,Math.ceil(Math.abs(dt)/(Math.PI/2)-1e-9)),d=dt/n,k=4/3*Math.tan(d/4),P=(ex,ey)=>[cx+rx*ex*c-ry*ey*s,cy+rx*ex*s+ry*ey*c],out=[];
+  for(let i=0;i<n;i++){
+    const a=t1+i*d,b=a+d,p1=P(Math.cos(a)-k*Math.sin(a),Math.sin(a)+k*Math.cos(a)),p2=P(Math.cos(b)+k*Math.sin(b),Math.sin(b)-k*Math.cos(b)),e=P(Math.cos(b),Math.sin(b));
+    out.push([...p1,...p2,...e]);
+  }
+  return out;
+}
+function roundRectOps(x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));
+  const k=r*0.4477152502,P=(a,b)=>nf(a)+' '+nf(b);
+  return `${P(x+r,y)} m ${P(x+w-r,y)} l ${P(x+w-k,y)} ${P(x+w,y+k)} ${P(x+w,y+r)} c ${P(x+w,y+h-r)} l ${P(x+w,y+h-k)} ${P(x+w-k,y+h)} ${P(x+w-r,y+h)} c `+
+    `${P(x+r,y+h)} l ${P(x+k,y+h)} ${P(x,y+h-k)} ${P(x,y+h-r)} c ${P(x,y+r)} l ${P(x,y+k)} ${P(x+k,y)} ${P(x+r,y)} c h\n`;
+}
+/* Line endings, the same shapes as headSvg: at (x, y), pointing along +x (dir 1) or -x (dir -1) */
+function headOps(kind,x,y,dir,sw){
+  if(!kind||kind==='none') return '';
+  const L=sw*3+4,W=L*0.45,r=sw*1.2+1.5,bx=x-dir*L,P=(a,b)=>nf(a)+' '+nf(b);
+  if(kind==='open') return `${P(bx,y-W)} m ${P(x,y)} l ${P(bx,y+W)} l S\n`;
+  if(kind==='closed') return `${P(bx,y-W)} m ${P(x,y)} l ${P(bx,y+W)} l h B\n`;
+  if(kind==='circle') return ellipseOps(x,y,r,r)+'f\n';
+  if(kind==='square') return `${P(x-r,y-r)} ${nf(2*r)} ${nf(2*r)} re f\n`;
+  if(kind==='diamond'){const d=r*1.3;return `${P(x-d,y)} m ${P(x,y-d)} l ${P(x+d,y)} l ${P(x,y+d)} l h f\n`;}
+  return '';
+}
+/* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
+function annRect(o,v,pad=0){
+  const M=boxCM(o,v),xs=[],ys=[],lo=n=>Math.floor(n*100)/100,hi=n=>Math.ceil(n*100)/100;
+  for(const [x,y] of [[-pad,-pad],[o.w+pad,-pad],[-pad,o.h+pad],[o.w+pad,o.h+pad]]){xs.push(M[0]*x+M[2]*y+M[4]);ys.push(M[1]*x+M[3]*y+M[5]);}
+  return [lo(Math.min(...xs)),lo(Math.min(...ys)),hi(Math.max(...xs)),hi(Math.max(...ys))];
+}
+/* The note icon, as ObjTypes.note paints it (20 x 20) */
+const NOTE_D=['M3 3.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H9.5l-4 3.5V15H3a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 3 3.5z','M5.5 7.6h9M5.5 10.6h6'];
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -8482,12 +8530,32 @@ function sweepDoc(doc){
 /* ===== Drawing Folio's objects into a page ===== */
 const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
 const drawable=o=>!o.ann&&['patch','image','text','shape','mark'].includes(o.type);
+/* Where drawing resources go: a page's /Resources, or an appearance stream's own */
+class PageRes{
+  constructor(pg){this.pg=pg;pg.node.normalize();}
+  xo(r){return this.pg.node.newXObject('FIm',r);}
+  font(r){return this.pg.node.newFontDictionary('FF',r);}
+  gs(r){return this.pg.node.newExtGState('FGs',r);}
+}
+class FormRes{
+  constructor(){this.d={};this.n=0;}
+  add(kind,r){const k=kind[0]+(++this.n);(this.d[kind]||={})[k]=r;return PDFLib.PDFName.of(k);}
+  xo(r){return this.add('XObject',r);}
+  font(r){return this.add('Font',r);}
+  gs(r){return this.add('ExtGState',r);}
+}
+const annSub=o=>({note:'Text',line:'Line',ink:'Ink',text:'FreeText',stamp:'Stamp',shape:o.shape==='ellipse'?'Circle':'Square',markup:({hl:'Highlight',ul:'Underline',so:'StrikeOut'})[o.kind]||'Highlight'})[o.type];
+function annSubj(o){const L=ObjTypes[o.type]?.label,t=String((typeof L==='function'?L(o):L)||o.type);return t[0].toUpperCase()+t.slice(1);}
 class PageOps{
-  constructor(w,pg){this.w=w;this.pg=pg;this.s='';this.names=new Map();pg.node.normalize();}
+  constructor(w,pg,R){this.w=w;this.pg=pg;this.R=R||new PageRes(pg);this.s='';this.names=new Map();}
   res(kind,ref,mk){const k=kind+ref.tag;let n=this.names.get(k);if(!n){n=mk().toString();this.names.set(k,n);}return n;}
-  xo(ref){return this.res('x',ref,()=>this.pg.node.newXObject('FIm',ref));}
-  font(f){return this.res('f',f.ref,()=>this.pg.node.newFontDictionary('FF',f.ref));}
-  alpha(op){if(op==null||!(op<1)) return '';const r=this.w.gs(Math.max(0,op));return this.res('g',r,()=>this.pg.node.newExtGState('FGs',r))+' gs\n';}
+  xo(ref){return this.res('x',ref,()=>this.R.xo(ref));}
+  font(f){return this.res('f',f.ref,()=>this.R.font(f.ref));}
+  alpha(op,bm){
+    if((op==null||!(op<1))&&!bm) return '';
+    const r=this.w.gs(op==null?1:clamp(op,0,1),bm);
+    return this.res('g',r,()=>this.R.gs(r))+' gs\n';
+  }
   /* A canvas of the page's content, covering its view box */
   async picture(c,p,png){
     const jpg=!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
@@ -8540,12 +8608,71 @@ class PageOps{
     else s+=pdfStroke(c)+`${nf(3*k)} w 1 J 1 j\n`+svgPathOps(MARKS[o.kind]?.[2],k,ox,oy)+'S\n';
     this.s+=s+'Q\n';
   }
+  /* ===== Comment appearances (stage 4 part 3): drawn as on screen, into each annotation's own stream ===== */
+  note(o,v){
+    const k=o.w/NOTE;
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfFill(o.color||CM_DEF.note.color)+svgPathOps(NOTE_D[0],k)+'f\n'
+      +'q '+this.alpha(0.5)+`0 0 0 RG ${nf(0.9*k)} w 1 j\n`+svgPathOps(NOTE_D[0],k)+'S Q\n'
+      +'q '+this.alpha(0.45)+`0 0 0 RG ${nf(1.1*k)} w 1 J\n`+svgPathOps(NOTE_D[1],k)+'S Q\nQ\n';
+  }
+  /* Highlights multiply with the page, as on screen; underline and strikeout lines sit 86% and 54% down each quad */
+  markup(o,v){
+    const c=o.color||CM_DEF[o.kind]?.color||CM_DEF.hl.color,P=(a,b)=>nf(a)+' '+nf(b);
+    let s='q\n'+this.alpha(o.opacity,o.kind==='hl'?'Multiply':null)+cmOp(boxCM(o,v));
+    for(const q of o.q||[]){
+      if(o.kind==='hl'){s+=pdfFill(c)+`${P(q[0],q[1])} m ${P(q[2],q[3])} l ${P(q[6],q[7])} l ${P(q[4],q[5])} l h f\n`;continue;}
+      const t=o.kind==='ul'?0.86:0.54,ht=Math.hypot(q[4]-q[0],q[5]-q[1]);
+      s+=pdfStroke(c)+`${nf(Math.max(0.5,ht/13))} w ${P(q[0]+(q[4]-q[0])*t,q[1]+(q[5]-q[1])*t)} m ${P(q[2]+(q[6]-q[2])*t,q[3]+(q[7]-q[3])*t)} l S\n`;
+    }
+    this.s+=s+'Q\n';
+  }
+  line(o,v){
+    const c=o.color||CM_DEF.line.color,sw=o.sw||1,y=o.h/2;
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+(o.dash?`[${nf(sw*3)} ${nf(sw*2)}] 0 d\n`:'')
+      +`0 ${nf(y)} m ${nf(o.w)} ${nf(y)} l S\n[] 0 d\n`+headOps(o.a0,0,y,-1,sw)+headOps(o.a1,o.w,y,1,sw)+'Q\n';
+  }
+  ink(o,v){
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(o.color||CM_DEF.ink.color)+`${nf(o.sw||1)} w 1 J 1 j\n`;
+    for(const a of o.paths||[]) s+=svgPathOps(smoothPath(a,o.w,o.h))+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* Rectangle and ellipse comments: the stroke sits inside the box */
+  shapeCm(o,v){
+    const sw=o.stroke?o.sw||1:0,W=Math.max(0,o.w-sw),H=Math.max(0,o.h-sw);
+    const path=o.shape==='ellipse'?ellipseOps(o.w/2,o.h/2,W/2,H/2):`${nf(sw/2)} ${nf(sw/2)} ${nf(W)} ${nf(H)} re\n`;
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(rgbOf(o.fill)) s+=pdfFill(o.fill)+path+'f\n';
+    if(sw&&rgbOf(o.stroke)) s+=pdfStroke(o.stroke)+`${nf(sw)} w\n`+(o.dash?`[${nf(sw*3)} ${nf(sw*2)}] 0 d\n`:'')+path+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* Text boxes: background, then the border inside the box, then the text */
+  async textBox(o,v){
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
+    if(rgbOf(o.bd)){const bw=o.bw||1;s+=pdfStroke(o.bd)+`${nf(bw)} w ${nf(bw/2)} ${nf(bw/2)} ${nf(Math.max(0,o.w-bw))} ${nf(Math.max(0,o.h-bw))} re S\n`;}
+    this.s+=s+'Q\n';
+    await this.text({...o,bg:null},v);
+  }
+  /* Text stamps as stampSvg draws them: a rounded border, then lines squeezed to fit as SVG textLength does (Tz) */
+  async stamp(o,v){
+    if(o.kind==='image') return this.image({...o,crop:null,flipH:false,flipV:false},v);
+    const W=o.w,H=o.h,c=o.color||'#C62828',sw=Math.max(0.8,H*0.055),two=!!o.sub,pad=H*0.24,fs=two?H*0.42:H*0.56,ss=H*0.2;
+    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'});
+    const line=(f,size,text,base,len)=>{
+      const t=this.w.clean(f,text||'');
+      if(!t) return '';
+      const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
+      return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+    };
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
+      +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
+  }
   done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
 class PdfWriter{
-  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,skipped:0};}
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,skipped:0,filled:0};}
   async open(src){
     if(!src||src.encrypted) return null;
     try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
@@ -8561,11 +8688,48 @@ class PdfWriter{
     if(!r){const b=new Uint8Array(await a.blob.arrayBuffer());r=a.kind==='jpeg'?await this.doc.embedJpg(b):await this.doc.embedPng(b);this.imgs.set(a.id,r);}
     return r;
   }
-  gs(op){
-    const k=nf(op),ctx=this.doc.context;
+  gs(op,bm){
+    const k=nf(op)+(bm||''),ctx=this.doc.context;
     let r=this.gss.get(k);
-    if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+k,CA:+k}));this.gss.set(k,r);}
+    if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+nf(op),CA:+nf(op),...(bm?{BM:bm}:{})}));this.gss.set(k,r);}
     return r;
+  }
+  blankAP(){const ctx=this.doc.context;return this.blank||=ctx.register(ctx.flateStream('',{Type:'XObject',Subtype:'Form',BBox:[0,0,1,1]}));}
+  /* Comments become annotations with their own appearance streams, so other viewers show them as Folio does.
+     Replies are Text annotations in reply to them (IRT), with nothing to draw. */
+  async comments(pg,p){
+    const list=p.objs.filter(o=>o.ann);
+    if(!list.length) return;
+    const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),D=t=>PDFString.fromDate(new Date(t||Date.now()));
+    let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
+    for(const o of list){
+      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
+      if(!draw) continue;
+      await g[draw](o,v);
+      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?sw:o.type==='note'||o.type==='markup'?1:0);
+      const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
+        CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
+      const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};
+      if(c&&o.type!=='text') A.C=c;
+      if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;/* also drawn into the appearance, which is what viewers show */
+      if(o.type==='note') Object.assign(A,{Name:'Comment',Open:false});
+      else if(o.type==='markup') A.QuadPoints=(o.q||[]).flatMap(q=>[0,2,4,6].flatMap(i=>at(q[i],q[i+1])));
+      else if(o.type==='line'){
+        const E={open:'OpenArrow',closed:'ClosedArrow',circle:'Circle',square:'Square',diamond:'Diamond'};
+        Object.assign(A,{L:[...at(0,o.h/2),...at(o.w,o.h/2)],LE:[E[o.a0]||'None',E[o.a1]||'None'],BS:bs});
+        if(c) A.IC=c;
+      }else if(o.type==='ink') Object.assign(A,{InkList:(o.paths||[]).map(a=>{const out=[];for(let i=0;i+1<a.length;i+=2) out.push(...at(a[i]*o.w,a[i+1]*o.h));return out;}),BS:bs});
+      else if(o.type==='shape'){A.BS=o.stroke?bs:{W:0};const f=rgbOf(o.fill);if(f) A.IC=f.map(fx);}
+      else if(o.type==='text'){
+        const k=(rgbOf(o.color||'#000')||[0,0,0]).map(fx);
+        Object.assign(A,{DA:PDFString.of(`/Helv ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
+        if(o.bd) A.BS={W:o.bw||1};
+      }
+      const ref=ctx.register(ctx.obj(A));
+      arr.push(ref);
+      for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:D(r.at),M:D(r.at),AP:{N:this.blankAP()}})));
+    }
   }
   /* Text the standard fonts can encode; anything else becomes '?' */
   clean(f,s){
@@ -8575,7 +8739,7 @@ class PdfWriter{
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
   async draw(pg,p,ras){
-    if(!ras&&!p.objs.some(drawable)){this.notes.skipped+=p.objs.filter(o=>o.ann||o.type==='field').length;return;}
+    if(!ras&&!p.objs.some(drawable)){this.notes.skipped+=p.objs.filter(o=>o.type==='field').length;return;}
     const g=new PageOps(this,pg),v=p.view;
     if(ras) await g.picture(ras,p,false);
     /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
@@ -8583,7 +8747,8 @@ class PdfWriter{
     for(const o of p.objs) if(o.type==='image'&&o.from) await g.image(o,v);
     if(ras?._over) await g.picture(ras._over,p,true);
     for(const o of p.objs){
-      if(o.ann||o.type==='field'){this.notes.skipped++;continue;}
+      if(o.ann) continue;/* comments become annotations */
+      if(o.type==='field'){this.notes.skipped++;continue;}
       if(o.type==='patch'){if(!o.under) g.patch(o,v);}
       else if(o.type==='image'){if(!o.from) await g.image(o,v);}
       else if(o.type==='text') await g.text(o,v);
@@ -8596,6 +8761,7 @@ class PdfWriter{
     const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
+    this.notes.filled=Object.keys(App.fields||{}).filter(k=>ids.includes(k.slice(0,k.indexOf(':')))).length;
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
     let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
     for(const [id,n] of tally) if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
@@ -8635,7 +8801,7 @@ class PdfWriter{
       if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
       if(clean.js) pg.node.delete(pNm('AA'));
       let ras=null;
-      /* Until the content-stream parser (part 4), pages with images taken out of the PDF are saved as pictures */
+      /* Until the content-stream parser (part 5), pages with images taken out of the PDF are saved as pictures */
       if(s.kind==='raster'||p.hid?.length){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         ras=await paintPage(page,Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),null,p.hid,s.kind==='raster'?1:0);
@@ -8656,6 +8822,7 @@ class PdfWriter{
       const src=s.p.src,num=n=>src!=null?outRef(src+':'+n):null,ref=r=>keep.has(r.tag)?r:origIdx.has(r.tag)?outRef(base+':'+origIdx.get(r.tag)):null;
       for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean})) if(r instanceof PDFRef) annots.add(r.tag);
     }
+    for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
     if(base){
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));}
       if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
@@ -8691,7 +8858,7 @@ const Out={
   },
   report(n,what){
     const bits=[];
-    if(n.skipped) bits.push('comments and form fields you added aren’t in the file yet');
+    if(n.skipped||n.filled) bits.push('form fields you added or filled in aren’t in the file yet');
     if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
     if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
     if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
@@ -8787,7 +8954,7 @@ const Out={
   {id:'split',label:'Split',icon:'split',on:()=>App.pages.length>1,run:()=>Out.split()}
 ].forEach(a=>Actions.add(a));
 Keys.bind('mod+s',()=>{if(App.pages.length) Actions.run('save');},{inInput:true});
-Object.assign(group('export'),{items:['save','|','extract','split'],note:'Page images, text and image export arrive in stage 4 part 5.'});
+Object.assign(group('export'),{items:['save','|','extract','split'],note:'Page images, text and image export arrive in stage 4 part 6.'});
 group('organize').items.push('|','extract','split');
 /* @@JS */
 boot();
