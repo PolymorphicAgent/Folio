@@ -551,7 +551,7 @@ body:not([data-group="forms"]):not([data-group="sign"]) .ob-field .ff-sig{displa
 .ob-field:is([data-kind="check"],[data-kind="radio"]) .ff-name{left:100%;bottom:auto;top:50%;transform:translateY(-50%);margin-left:3px;border-radius:4px}
 .thumb .ob-field .ff-name,.thumb .ob-field .ff-sig{display:none!important}
 body[data-group="sign"] #desk[data-tool="select"] .ly-objs .ob-field{cursor:text}
-body[data-group="sign"] #desk[data-tool="select"] .ly-objs .ob-field:is([data-kind="check"],[data-kind="radio"],[data-kind="choice"],[data-kind="sig"]){cursor:pointer}
+body[data-group="sign"] #desk[data-tool="select"] .ly-objs .ob-field:is([data-kind="check"],[data-kind="radio"],[data-kind="choice"],[data-kind="sig"],[data-kind="init"]){cursor:pointer}
 body[data-group="sign"] #desk[data-tool="select"] .ly-objs .ob-field.ro{cursor:not-allowed}
 body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--accent)}
 .ob-field.editing{box-shadow:0 0 0 2px var(--accent);background:#fff}
@@ -6826,15 +6826,15 @@ const Sign={
       h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{Pop.close();const s=await sigDialog(kind);if(s) pick(s);}}));
     Pop.open(anchor||$('#strip'),box);
   },
-  /* The PDF's own signature field: the signature is fitted inside it */
-  async intoField(p,f){
-    const el=[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
+  /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it */
+  async intoField(p,f,kind='sig',anchor){
+    const el=anchor||[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
     const go=async s=>{
       const a=await sigAsset(s),[fw,fh]=rotOf(p)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
-      this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,'sig');
+      this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,kind);
     };
-    if(Sigs.list('sig').length) this.picker('sig',el,go);
-    else{const s=await sigDialog('sig');if(s) go(s);}
+    if(Sigs.list(kind).length) this.picker(kind,el,go);
+    else{const s=await sigDialog(kind);if(s) go(s);}
   }
 };
 for(const [id,kind,key] of [['sign','sig','s'],['initials','init','i']]){
@@ -7329,15 +7329,17 @@ Object.assign(ICONS,{
   fCheck:'<rect x="4.5" y="4.5" width="15" height="15" rx="2"/><path d="M8 12.2l2.8 2.8 5.2-6"/>',
   fRadio:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',
   fChoice:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M14.5 11l2 2 2-2"/>',
+  fInit:'<rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M7.5 15V9M10.5 15l2-6 2 6M11.2 13h2.6"/>',
   fSig:'<rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M6 14c1.2-.4 2-4 3.2-4 1 0 .1 3.8 1.2 3.8.9 0 1.1-1.9 2-1.9.7 0 .6 1.4 1.4 1.4M15.5 15.5h3"/>',
   stamp:'<path d="M9.5 11.5V9a2.5 2.5 0 1 1 5 0v2.5"/><path d="M5 15.5h14v2.5H5zM6.5 11.5h11l1.5 4H5z"/><path d="M5 20.5h14"/>'
 });
 
 /* ===== Form fields you create (`field` objects) =====
-   {kind: text|multi|check|radio|choice|sig, name, value, on (check and radio), opts (choice), tip, req, ro,
+   {kind: text|multi|check|radio|choice|sig|init, name, value, on (check and radio), opts (choice), tip, req, ro,
     size (0 = auto), align, font (sans|serif|mono), color, bd, bg, max}. Fields with the same name share their value. */
 const FKIND={text:['Text field','fText','Text',[180,22]],multi:['Multi-line text','fMulti','Text',[240,64]],check:['Checkbox','fCheck','Check',[14,14]],
-  radio:['Radio button','fRadio','Group',[14,14]],choice:['Dropdown','fChoice','Dropdown',[150,22]],sig:['Signature field','fSig','Signature',[180,40]]};
+  radio:['Radio button','fRadio','Group',[14,14]],choice:['Dropdown','fChoice','Dropdown',[150,22]],sig:['Signature field','fSig','Signature',[180,40]],
+  init:['Initials field','fInit','Initials',[60,30]]};
 const FFONT={sans:'Helv',serif:'TiRo',mono:'Cour'};
 const fv=o=>o.value??(o.kind==='check'||o.kind==='radio'?'Off':'');
 const fAdapt=o=>({size:o.size||0,multi:o.kind==='multi',h:o.h,w:o.w,font:FFONT[o.font||'sans']});
@@ -7360,10 +7362,12 @@ ObjTypes.field={
     });
     return el;
   },
-  paint(o,el){
+  paint(o,el,v){
     place(el,o);
     el.dataset.kind=o.kind;el.classList.toggle('ro',!!o.ro);
-    const k=JSON.stringify([o.kind,o.name,o.value,o.on,o.bd,o.bg,o.color,o.size,o.align,o.font,o.opts,o.w,o.h]);
+    /* A signature or initials field that already holds one (its center inside the field) drops its hint */
+    const signed=(o.kind==='sig'||o.kind==='init')&&!!v?.p?.objs.some(x=>x.sig&&Math.abs(x.x+x.w/2-(o.x+o.w/2))<o.w/2&&Math.abs(x.y+x.h/2-(o.y+o.h/2))<o.h/2);
+    const k=JSON.stringify([o.kind,o.name,o.value,o.on,o.bd,o.bg,o.color,o.size,o.align,o.font,o.opts,o.w,o.h,o.x,o.y,signed]);
     if(el._k===k||el._ed) return;
     el._k=k;el.textContent='';
     const box=h('div','ff-box'),c=o.color||'#000000';
@@ -7373,7 +7377,7 @@ ObjTypes.field={
     if(o.kind==='check'||o.kind==='radio'){
       if(fv(o)===o.on) el.append(h('div',{class:'ff-mark',html:o.kind==='check'?`<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="${esc(c)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
         :`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="${esc(c)}"/></svg>`}));
-    }else if(o.kind==='sig') el.append(h('div','ff-sig','Sign here'));
+    }else if(o.kind==='sig'||o.kind==='init'){if(!signed) el.append(h('div','ff-sig',o.kind==='init'?'Initials':'Sign here'));}
     else{
       const s=String(fv(o)),val=h('div','ff-val'+(o.kind==='multi'?' ml':''));
       Object.assign(val.style,{color:c,fontFamily:ffam(FFONT[o.font||'sans']),fontSize:zpx(fieldSize(fAdapt(o),s)),justifyContent:['flex-start','center','flex-end'][o.align||0],textAlign:['left','center','right'][o.align||0]});
@@ -7396,7 +7400,7 @@ const FormFill={
     if(o.ro){flash('This field can’t be changed');return;}
     if(o.kind==='check'){this.set(o.name,fv(o)===o.on?'Off':o.on);return;}
     if(o.kind==='radio'){this.set(o.name,o.on);return;}
-    if(o.kind==='sig'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h});return;}
+    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h},o.kind,el);return;}
     if(el._ed) return;
     const cur=String(fv(o));
     let inp;
@@ -7441,7 +7445,7 @@ const FormFill={
 
 /* ===== Field tools (Forms group): click for a standard size, or drag to size it ===== */
 const FormTool={radio:null};
-for(const [kind,key] of [['text','t'],['multi','m'],['check','c'],['radio','r'],['choice','d'],['sig','s']]){
+for(const [kind,key] of [['text','t'],['multi','m'],['check','c'],['radio','r'],['choice','d'],['sig','s'],['init','i']]){
   const K=FKIND[kind],small=kind==='check'||kind==='radio';
   Tools.add({id:'f'+kind,label:K[0],icon:K[1],key,compact:kind!=='text',
     enter(){
@@ -7526,17 +7530,17 @@ ObjTypes.field.panel=(o,p,lk)=>{
     d.addEventListener('change',()=>ed('Change default',()=>{for(const e of sameName(o.name)) e.o.value=d.value;}));
     f.append(h('label','nf-wrap ff-row',h('span','nf-l','Default'),d));
   }
-  if(k==='sig') f.append(h('p','op-note','People sign here in Fill & Sign.'));
+  if(k==='sig'||k==='init') f.append(h('p','op-note',k==='init'?'People add their initials here in Fill & Sign.':'People sign here in Fill & Sign.'));
   if(sameName(o.name).length>1&&k!=='radio') f.append(h('p','op-note',`${plural(sameName(o.name).length,'field')} share this name, so they share their value.`));
   const look=h('section','sec',h('h2',null,'Appearance'),
     colorRow('Border',o.bd||'',c=>ed('Change border',()=>{o.bd=c||undefined;}),lk,true),
     colorRow('Fill',o.bg||'',c=>ed('Change fill',()=>{o.bg=c||undefined;}),lk,true),
-    k==='sig'?null:colorRow(k==='check'||k==='radio'?'Mark':'Text',o.color||'',c=>ed('Change color',()=>{o.color=c||'#000000';}),lk,false),
+    k==='sig'||k==='init'?null:colorRow(k==='check'||k==='radio'?'Mark':'Text',o.color||'',c=>ed('Change color',()=>{o.color=c||'#000000';}),lk,false),
     k==='text'||k==='multi'||k==='choice'?h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],o.font||'sans',v=>ed('Change font',()=>{o.font=v==='sans'?undefined:v;}))):null);
   return h('div',null,f,look);
 };
 Actions.add({id:'formpreview',label:'Fill in',icon:'sign',run:()=>{setGroup('sign');flash('Fill in your form here. Go back to Forms to keep editing it.');}});
-group('forms').items=['ftext','fmulti','fcheck','fradio','fchoice','fsig','|','formpreview'];
+group('forms').items=['ftext','fmulti','fcheck','fradio','fchoice','fsig','finit','|','formpreview'];
 group('forms').note='';
 bus.on('doc',async()=>{
   const S=new Set();
