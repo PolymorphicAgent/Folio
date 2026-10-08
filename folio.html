@@ -607,6 +607,18 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
 .thumbs.sorting .thumb{cursor:grabbing}
 .th-mark{position:absolute;z-index:3;border-radius:2px;background:var(--accent);pointer-events:none;display:none}
 @media (max-width:759px){.og{padding:14px 8px 40px;gap:10px 4px}.og-size input{width:80px}}
+/* ===== Stage 4 part 3 follow-ups ===== */
+.fc-tip{position:fixed;z-index:960;max-width:min(320px,calc(100vw - 16px));padding:8px 10px;border-radius:var(--r-m);background:var(--chrome);color:var(--ink);box-shadow:var(--pop-shadow);font-size:13px;line-height:1.4}
+.fc-tip[hidden]{display:none}
+.fc-hd{display:flex;gap:8px;align-items:baseline;margin-bottom:2px}.fc-hd span{color:var(--ink-3);font-size:12px}
+.fc-tx{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+.fc-re{color:var(--ink-3);font-size:12px;margin-top:2px}
+.fc-ac{display:flex;gap:6px;margin-top:8px}
+#desk.fc-hover .pw,#desk.fc-hover .textLayer span{cursor:pointer}
+.cm-me-row{display:flex;align-items:center;gap:4px;padding:4px 10px 8px;color:var(--ink-3);font-size:12px}
+.cm-name{color:var(--accent);font-weight:600;font-size:12px;padding:2px 5px;border-radius:6px}.cm-name:hover{background:var(--accent-soft)}
+button.cm-who{font:inherit;font-weight:600;color:inherit;padding:0 3px;margin:0 -3px;border-radius:5px;cursor:pointer}button.cm-who:hover{background:var(--accent-soft);color:var(--accent)}
+.cm-it.flash{animation:cmflash 1.3s ease}@keyframes cmflash{0%,45%{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}}
 /* @@CSS */
 </style>
 </head>
@@ -978,7 +990,7 @@ function pdfWorker(){
 /* Images that became objects are listed in p.hid (their corners in page units). Rendering skips their draw calls,
    recognized by where they land on the canvas. Everything painted after the first skipped image goes to a second,
    transparent canvas (c._over) that sits above those objects, so text printed over a photo stays on top. */
-const hidKey=p=>p.hid?.length?JSON.stringify(p.hid):'';
+const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p);/* views re-render when this changes */
 function hidBox(q,s){const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];return [Math.min(...xs)*s,Math.min(...ys)*s,Math.max(...xs)*s,Math.max(...ys)*s];}
 /* phase 0 paints up to the first skipped image, phase 1 only after it */
 function gateCtx(ctx,boxes,phase){
@@ -1017,16 +1029,24 @@ function pageData(v,x,y,w,hh){
 async function paintPage(page,scale,holder,hid,amode){
   const vp=page.getViewport({scale,rotation:0}),boxes=(hid||[]).map(e=>hidBox(e.q,scale));
   const mk=()=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));return c;};
-  const run=async(c,phase)=>{
+  const run=async(c,phase,mode)=>{
     const ctx=c.getContext('2d',{alpha:phase===1}),st=boxes.length?gateCtx(ctx,boxes,phase):null;
-    const task=page.render({canvasContext:ctx,viewport:vp,annotationMode:amode??Viewer.annotationMode});
+    const task=page.render({canvasContext:ctx,viewport:vp,annotationMode:mode});
     if(holder) holder.task=task;
     try{await task.promise;}finally{if(holder) holder.task=null;}
     return st;
   };
-  const c=mk(),st=await run(c,0);
+  const M=amode??Viewer.annotationMode,c=mk(),st=await run(c,0,M);
   c._over=null;
-  if(st?.hits){const o=mk(),s2=await run(o,1);if(s2.drew) c._over=o;else o.width=o.height=0;}
+  if(st?.hits){const o=mk(),s2=await run(o,1,M);if(s2.drew) c._over=o;else o.width=o.height=0;}
+  /* Comments deleted from the file: paint their spots again from a render without annotations (they're clipped to their rects) */
+  const gone=M?goneRects(holder?.p):[];
+  if(gone.length){
+    const R=gone.map(r=>{const q=vp.convertToViewportRectangle(r);return [Math.floor(Math.min(q[0],q[2]))-2,Math.floor(Math.min(q[1],q[3]))-2,Math.ceil(Math.abs(q[2]-q[0]))+4,Math.ceil(Math.abs(q[3]-q[1]))+4];});
+    const fix=async(dst,phase)=>{const k=mk();await run(k,phase,0);const x=dst.getContext('2d');for(const [a,b,w,hh] of R){if(phase) x.clearRect(a,b,w,hh);x.drawImage(k,a,b,w,hh,a,b,w,hh);}k.width=k.height=0;};
+    await fix(c,0);
+    if(c._over) await fix(c._over,1);
+  }
   return c;
 }
 
@@ -5624,7 +5644,7 @@ const CmPop={
     ta.value=a.txt||'';
     const reps=h('div','cm-reps'),rin=h('textarea',{class:'cm-ta cm-rin',rows:'1',placeholder:'Reply','aria-label':'Reply',maxlength:'20000'});
     const el=h('div',{class:'cm-pop',role:'dialog','aria-label':cap(objLabel(o))},
-      h('div','cm-ph',h('span',{class:'cm-dot',style:{background:cmColor(o)}}),h('span','cm-who',a.by||'Guest'),h('span',{class:'cm-when',title:fmtFull(a.at)},fmtWhen(a.at)),
+      h('div','cm-ph',h('span',{class:'cm-dot',style:{background:cmColor(o)}}),h('button',{type:'button',class:'cm-who',title:'Change your name',onclick:async e=>{const b=e.currentTarget;await Author.ask();b.textContent=a.by||'Guest';}},a.by||'Guest'),h('span',{class:'cm-when',title:fmtFull(a.at)},fmtWhen(a.at)),
         h('button',{type:'button',class:'ib sm',title:'Close','aria-label':'Close',html:icon('x','i s'),onclick:()=>this.close(true)})),
       ta,reps,rin);
     for(const t of ['pointerdown','dblclick','contextmenu']) el.addEventListener(t,e=>e.stopPropagation());
@@ -5970,7 +5990,7 @@ const CmList={
   },
   row(d){
     return h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),role:'listitem','data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
-      title:d.ext?'This comment was already in the file. It can’t be edited here.':null},
+      title:d.ext?'This comment was already in the file, so it can’t be edited here. Press Delete or right-click to delete it.':null},
       h('span',{class:'cm-ic',style:{background:`color-mix(in srgb, ${d.color} 30%, transparent)`},html:icon(d.ic,'i s')}),
       h('span','cm-bd',
         h('span','cm-hd',h('span','cm-who',d.by||'Guest'),h('span',{class:'cm-when',title:fmtFull(d.at)},fmtWhen(d.at))),
@@ -8425,11 +8445,24 @@ function destsToIdx(d){
     }
   }
 }
+const annKey=(id,r)=>`${id}:${r.objectNumber}R${r.generationNumber||''}`;/* PDF.js's annotation id, with the source */
+function annGone(ctx,r,isG){
+  if(isG(r)) return true;
+  const a=pLook(ctx,r,PDFLib.PDFDict);
+  return !!a&&(isG(a.get(pNm('IRT')))||pName(a.get(pNm('Subtype')))==='Popup'&&isG(a.get(pNm('Parent'))));
+}
+/* Comments of the file that were deleted in Folio, before copying pages out of it */
+function dropGone(d,id,gone){
+  if(!gone.size) return;
+  const {PDFArray,PDFRef}=PDFLib,ctx=d.context,isG=r=>r instanceof PDFRef&&gone.has(annKey(id,r));
+  for(const pg of d.getPages()){const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);if(arr) pg.node.set(pNm('Annots'),ctx.obj(arr.asArray().filter(r=>!annGone(ctx,r,isG))));}
+}
 /* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
-function fixAnnots(ctx,pg,{num,ref,names,clean={}}){
+function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
   const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray),kept=[];
   if(!arr) return kept;
   for(const r of arr.asArray()){
+    if(isGone&&annGone(ctx,r,isGone)) continue;
     const a=pLook(ctx,r,PDFDict);
     if(!a) continue;
     const sub=pName(a.get(pNm('Subtype')));
@@ -8779,11 +8812,11 @@ class PdfWriter{
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
-    const prepped=new Set(),prep=d=>{if(!prepped.has(d)){destsToIdx(d);prepped.add(d);}};
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone);destsToIdx(d);prepped.add(d);}};
     for(const id of ids){
       const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
       if(!list.length) continue;
-      const d=docs.get(id);prep(d);
+      const d=docs.get(id);prep(d,id);
       (await doc.copyPages(d,list.map(s=>s.p.si))).forEach((pg,k)=>{list[k].pg=pg;});
     }
     for(const s of plan){
@@ -8791,7 +8824,7 @@ class PdfWriter{
       if(s.kind==='base') s.pg=orig[p.si];
       else if(s.kind==='repeat'){/* each repeat gets its own copy, annotations included */
         const d=p.src===base?(this.again||=await this.open(App.sources.get(base))):docs.get(p.src);
-        prep(d);s.pg=(await doc.copyPages(d,[p.si]))[0];
+        prep(d,p.src);s.pg=(await doc.copyPages(d,[p.si]))[0];
       }else if(!s.pg){s.pg=doc.addPage([p.w,p.h]);s.pg.setMediaBox(p.view[0],p.view[1],p.w,p.h);}
     }
     for(let i=0;i<plan.length;i++){
@@ -8804,7 +8837,7 @@ class PdfWriter{
       /* Until the content-stream parser (part 5), pages with images taken out of the PDF are saved as pictures */
       if(s.kind==='raster'||p.hid?.length){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
-        ras=await paintPage(page,Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),null,p.hid,s.kind==='raster'?1:0);
+        ras=await paintPage(page,Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),{p},p.hid,s.kind==='raster'?1:0);
         if(s.kind==='raster') this.notes.locked++;
         else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
       }
@@ -8820,7 +8853,7 @@ class PdfWriter{
     const names=base?namedDests(ctx,cat):null,annots=new Set();
     for(const s of plan){
       const src=s.p.src,num=n=>src!=null?outRef(src+':'+n):null,ref=r=>keep.has(r.tag)?r:origIdx.has(r.tag)?outRef(base+':'+origIdx.get(r.tag)):null;
-      for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean})) if(r instanceof PDFRef) annots.add(r.tag);
+      for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean,isGone:s.kind==='base'&&gone.size?r=>r instanceof PDFRef&&gone.has(annKey(base,r)):null})) if(r instanceof PDFRef) annots.add(r.tag);
     }
     for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
     if(base){
@@ -8956,6 +8989,167 @@ const Out={
 Keys.bind('mod+s',()=>{if(App.pages.length) Actions.run('save');},{inInput:true});
 Object.assign(group('export'),{items:['save','|','extract','split'],note:'Page images, text and image export arrive in stage 4 part 6.'});
 group('organize').items.push('|','extract','split');
+
+/* ===== Stage 4 part 3 follow-ups: the file's own comments (hover, find in the list, delete), your name, a favicon that follows the theme ===== */
+
+/* Deleted file comments are App.clean.gone = [{id, src, si, rect (PDF space; null for replies)}], so History undoes them */
+function goneKey(p){
+  const g=App.clean?.gone;
+  if(!g?.length||p?.src==null) return '';
+  const ids=g.filter(x=>x.src===p.src&&x.si===p.si).map(x=>x.id);
+  return ids.length?'|gone:'+ids.join(','):'';
+}
+function goneRects(p){return p?.src==null?[]:(App.clean?.gone||[]).filter(x=>x.src===p.src&&x.si===p.si&&x.rect).map(x=>x.rect);}
+{
+  const by0=FileCm.byPage;
+  FileCm.byPage=function(){
+    const m=by0.call(this),g=new Set((App.clean?.gone||[]).map(x=>x.id));
+    if(g.size) for(const [k,L] of m) if(Array.isArray(L)) m.set(k,L.filter(e=>!g.has(e.id)));
+    return m;
+  };
+}
+Object.assign(FileCm,{
+  del(id){
+    const e=this.list.find(x=>x.id===id);
+    if(!e) return;
+    History.push('Delete comment');
+    App.clean.gone=[...(App.clean.gone||[]),{id:e.id,src:e.src,si:e.si,rect:e.rect},...(e.re||[]).map(r=>({id:r.id,src:r.src,si:r.si,rect:null}))];
+    markDirty();FcTip.hide();FileCm.repaint();CmList.render();
+    toast('Comment deleted',{action:{label:'Undo',run:()=>History.undoNow()}});
+  },
+  /* Re-render every view whose page key changed (a delete, or an undo) */
+  repaint(){
+    for(const V of [Viewer.views,Thumbs.views,Org.views]) for(const v of V.values()) if(v.alive&&(v.hk||'')!==hidKey(v.p)) Render.want(v);
+  },
+  /* Open the Comments panel at this comment */
+  reveal(id){
+    if(!$('#app').classList.contains('side-on')) Layout.side(true);
+    setSideTab('comments');CmList.render();
+    requestAnimationFrame(()=>{
+      const box=CmList.box,it=box?.querySelector(`.cm-it[data-x="${CSS.escape(id)}"]`);
+      if(!it) return;
+      for(const b of box.querySelectorAll('.cm-it.ext.sel')) b.classList.remove('sel');
+      it.classList.add('sel','flash');it.scrollIntoView({block:'nearest'});it.focus({preventScroll:true});
+      setTimeout(()=>it.classList.remove('flash'),1300);
+    });
+  }
+});
+bus.on('restore',()=>FileCm.repaint());
+bus.on('doc',()=>setTimeout(()=>{if(!FileCm.state&&App.sources.size) FileCm.load();},1200));/* so hovering works before the panel opens */
+
+/* Hovering a file comment shows its text; clicking it finds it in the list. Hit-tested on the desk, so selecting text still works. */
+const FcTip={
+  el:null,cur:null,t:0,hideT:0,raf:0,
+  init(){
+    this.el=h('div',{class:'fc-tip',role:'tooltip',hidden:true});
+    this.el.addEventListener('pointerenter',()=>clearTimeout(this.hideT));
+    this.el.addEventListener('pointerleave',()=>this.later());
+    document.body.append(this.el);
+    const d=$('#desk');
+    d.addEventListener('pointermove',e=>{
+      if(e.pointerType==='touch'||e.buttons){this.hide();return;}
+      if(!this.raf) this.raf=requestAnimationFrame(()=>{this.raf=0;this.move(e);});
+    });
+    d.addEventListener('pointerleave',()=>this.later());
+    d.addEventListener('pointerdown',()=>this.hide());
+    d.addEventListener('scroll',()=>this.hide(),{passive:true});
+    d.addEventListener('click',e=>this.click(e));
+  },
+  usable(e){return (App.tool==='select'||App.tool==='hand')&&!e.target.closest?.('.ob,.pf,button,a,input,textarea,select')&&!Dialog.stack.length;},
+  at(e){
+    const v=e.target.closest?.('.pw')?._v;
+    if(!(v instanceof PageView)) return null;
+    const L=FileCm.byPage().get(v.p.id);
+    if(!L?.length) return null;
+    const n=clientToNative(v,e.clientX,e.clientY),V=v.p.view;
+    for(let i=L.length-1;i>=0;i--){const r=L[i].rect;if(r&&n.x>=r[0]-V[0]&&n.x<=r[2]-V[0]&&n.y>=V[3]-r[3]&&n.y<=V[3]-r[1]) return L[i];}
+    return null;
+  },
+  move(e){
+    if(!FileCm.state&&App.sources.size) FileCm.load();
+    const hit=this.usable(e)?this.at(e):null,show=hit&&(hit.txt||hit.re?.length)?hit:null;
+    $('#desk').classList.toggle('fc-hover',!!hit);
+    if(show===this.cur) return;
+    clearTimeout(this.t);
+    if(!show){this.later();return;}
+    this.cur=show;clearTimeout(this.hideT);
+    const x=e.clientX,y=e.clientY;
+    this.t=setTimeout(()=>this.open(show,x,y),this.el.hidden?350:0);
+  },
+  open(c,x,y){
+    const el=this.el;
+    el.textContent='';
+    el.append(...[h('div','fc-hd',h('b',null,c.by||'Unknown author'),c.at?h('span',{title:fmtFull(c.at)},fmtWhen(c.at)):null),
+      c.txt?h('div','fc-tx',c.txt):null,
+      c.re?.length?h('div','fc-re',c.re.length===1?'1 reply':`${c.re.length} replies`):null,
+      h('div','fc-ac',h('button',{type:'button',class:'btn sm',onclick:()=>{this.hide();FileCm.reveal(c.id);}},'Show in list'),
+        h('button',{type:'button',class:'btn sm',onclick:()=>FileCm.del(c.id)},'Delete'))].filter(Boolean));/* DOM append turns null into "null" */
+    el.hidden=false;
+    const W=el.offsetWidth,H=el.offsetHeight;
+    let L=x+14,T=y+16;
+    if(L+W>innerWidth-8) L=Math.max(8,x-W-14);
+    if(T+H>innerHeight-8) T=Math.max(8,y-H-16);
+    el.style.left=L+'px';el.style.top=T+'px';
+  },
+  later(){clearTimeout(this.t);clearTimeout(this.hideT);this.hideT=setTimeout(()=>this.hide(),300);},
+  hide(){clearTimeout(this.t);clearTimeout(this.hideT);if(this.el) this.el.hidden=true;this.cur=null;},
+  click(e){
+    if(!this.usable(e)||!getSelection().isCollapsed) return;
+    const c=this.at(e);
+    if(c){this.hide();FileCm.reveal(c.id);}
+  }
+};
+Boot.push(()=>FcTip.init());
+/* In the Comments panel: right-click or Delete on a comment from the file */
+document.addEventListener('contextmenu',e=>{
+  const it=e.target.closest?.('.cm-it.ext');
+  if(!it) return;
+  e.preventDefault();
+  Menu.open({x:e.clientX,y:e.clientY},[{label:'Go to comment',run:()=>CmList.go(it)},{label:'Delete comment',icon:'trash',run:()=>FileCm.del(it.dataset.x)}]);
+});
+document.addEventListener('keydown',e=>{
+  const it=e.target.closest?.('.cm-it.ext');
+  if(!it||(e.key!=='Delete'&&e.key!=='Backspace')||e.ctrlKey||e.metaKey||e.altKey) return;
+  e.preventDefault();FileCm.del(it.dataset.x);
+},true);
+
+/* Your name: shown atop the Comments panel; changing it re-signs comments made under the old name (undoable) */
+Author.ask=async function(){
+  const old=Author.get(),v=await Dialog.prompt({title:'Your name',label:'New comments and replies are signed with this name.',value:Prefs.get('author',''),ok:'Save'});
+  if(v==null) return;
+  Prefs.set('author',v.replace(/\s+/g,' ').trim().slice(0,80));
+  const now=Author.get(),mine=[];
+  if(now!==old) for(const p of App.pages) for(const o of p.objs) if(o.ann){if(o.ann.by===old) mine.push(o.ann);for(const r of o.ann.re||[]) if(r.by===old) mine.push(r);}
+  if(mine.length){History.push('Change your name');for(const a of mine) a.by=now;markDirty();}
+  CmList.render();
+  toast(mine.length?`Comments are now signed ${now}. ${plural(mine.length,'earlier comment')} updated.`:`Comments are now signed ${now}`);
+};
+{
+  const r0=CmList.render;
+  CmList.render=function(...a){
+    /* re-rendering replaces the rows: keep the focused and selected comment from the file */
+    const f=document.activeElement?.closest?.('.cm-it.ext')?.dataset.x,sel=[...(this.box?.querySelectorAll('.cm-it.ext.sel')||[])].map(b=>b.dataset.x);
+    const out=r0.apply(this,a),b=this.box;
+    if(b){
+      for(const x of sel) b.querySelector(`.cm-it[data-x="${CSS.escape(x)}"]`)?.classList.add('sel');
+      if(f) b.querySelector(`.cm-it[data-x="${CSS.escape(f)}"]`)?.focus({preventScroll:true});
+    }
+    if(b&&!b.querySelector('.cm-me-row')) b.prepend(h('div','cm-me-row',h('span',null,'Signed as'),h('button',{type:'button',class:'cm-name',title:'Change your name',onclick:()=>Author.ask()},Author.get())));
+    return out;
+  };
+}
+
+/* The favicon (for standalone use) follows the theme */
+const favSvg=dark=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M8 3h11l7 7v19H8z" fill="${dark?'#1C2027':'#FAFBFC'}" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M19 3v7h7" fill="none" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M12 17h10" stroke="#F5D547" stroke-width="4" stroke-linecap="round"/><path d="M12 23h7" stroke="${dark?'#7EA2FF':'#2E5BD8'}" stroke-width="2" stroke-linecap="round"/></svg>`);
+function syncFavicon(){
+  const t=document.documentElement.dataset.theme,dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches),l=$('link[rel="icon"]');
+  if(l&&l._dark!==dark){l._dark=dark;l.href=favSvg(dark);}
+}
+Boot.push(()=>{
+  syncFavicon();
+  new MutationObserver(syncFavicon).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',syncFavicon);
+});
 /* @@JS */
 boot();
 </script>
