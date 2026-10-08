@@ -460,6 +460,10 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .cm-tx.none{color:var(--ink-3)}
 .cm-sub{font-size:12px;color:var(--ink-3)}
 .cm-it.ext .cm-who{font-weight:500}
+.cm-res{display:flex;flex-direction:column;gap:6px;margin-top:3px;padding-left:8px;border-left:2px solid var(--line-2)}
+.cm-r{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:12.5px}
+.cm-r .cm-who{font-weight:500}
+.cm-r .cm-tx{-webkit-line-clamp:4}
 .cm-flash{position:absolute;border-radius:2px;outline:2px solid var(--accent);background:var(--accent-soft);pointer-events:none;animation:cmf 1.9s ease-out forwards}
 @keyframes cmf{0%,55%{opacity:1}to{opacity:0}}
 /* Comment properties */
@@ -612,7 +616,9 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
 .fc-tip[hidden]{display:none}
 .fc-hd{display:flex;gap:8px;align-items:baseline;margin-bottom:2px}.fc-hd span{color:var(--ink-3);font-size:12px}
 .fc-tx{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
-.fc-re{color:var(--ink-3);font-size:12px;margin-top:2px}
+.fc-res{max-height:min(260px,42vh);overflow:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+.fc-r{margin-top:7px;padding-top:6px;border-top:1px solid var(--line)}
+.fc-r .fc-tx{-webkit-line-clamp:6}
 .fc-ac{display:flex;gap:6px;margin-top:8px}
 #desk.fc-hover .pw,#desk.fc-hover .textLayer span{cursor:pointer}
 .cm-me-row{display:flex;align-items:center;gap:4px;padding:4px 10px 8px;color:var(--ink-3);font-size:12px}
@@ -1036,17 +1042,12 @@ async function paintPage(page,scale,holder,hid,amode){
     try{await task.promise;}finally{if(holder) holder.task=null;}
     return st;
   };
-  const M=amode??Viewer.annotationMode,c=mk(),st=await run(c,0,M);
+  let M=amode??Viewer.annotationMode;
+  /* Comments deleted from the file: PDF.js skips just those annotations (see hideGone) */
+  if(M===1&&hideGone(holder?.p)) M=pdfjsLib.AnnotationMode?.ENABLE_STORAGE??3;
+  const c=mk(),st=await run(c,0,M);
   c._over=null;
   if(st?.hits){const o=mk(),s2=await run(o,1,M);if(s2.drew) c._over=o;else o.width=o.height=0;}
-  /* Comments deleted from the file: paint their spots again from a render without annotations (they're clipped to their rects) */
-  const gone=M?goneRects(holder?.p):[];
-  if(gone.length){
-    const R=gone.map(r=>{const q=vp.convertToViewportRectangle(r);return [Math.floor(Math.min(q[0],q[2]))-2,Math.floor(Math.min(q[1],q[3]))-2,Math.ceil(Math.abs(q[2]-q[0]))+4,Math.ceil(Math.abs(q[3]-q[1]))+4];});
-    const fix=async(dst,phase)=>{const k=mk();await run(k,phase,0);const x=dst.getContext('2d');for(const [a,b,w,hh] of R){if(phase) x.clearRect(a,b,w,hh);x.drawImage(k,a,b,w,hh,a,b,w,hh);}k.width=k.height=0;};
-    await fix(c,0);
-    if(c._over) await fix(c._over,1);
-  }
   return c;
 }
 
@@ -5917,7 +5918,12 @@ const FileCm={
         if(si%25===24){await sleep(0);if(tok!==this.tok) return;}
       }
     }
-    for(const e of out){const par=e.irt&&byId.get(e.irt);if(!par) continue;e.child=true;if(e.txt) par.re.push(e);}
+    /* Replies (and replies to replies) belong to the comment at the top of their thread. re: the ones with text, shown
+       oldest first; kids: all of them, deleted with it. */
+    const root=e=>{let r=e;for(let i=0;i<64&&r.irt&&byId.get(r.irt)&&byId.get(r.irt)!==e;i++) r=byId.get(r.irt);return r;};
+    for(const e of out) if(e.irt&&byId.get(e.irt)) e.child=true;
+    for(const e of out){if(!e.child) continue;const top=root(e);if(top===e||top.child) continue;(top.kids||=[]).push(e);if(e.txt) top.re.push(e);}
+    for(const e of out) if(e.re.length>1) e.re.sort((a,b)=>(a.at||0)-(b.at||0));
     this.list=out.filter(e=>!e.child);this.state='done';
     CmList.render();
   },
@@ -5978,11 +5984,11 @@ const CmList={
         const quote=ObjTypes[o.type]?.cmQuote?.(o)??(o.type==='markup'?o.sel:o.type==='text'?o.text:'');
         if(!has([a.by,a.txt,quote,...re.flatMap(r=>[r.by,r.txt])])) continue;
         rows.push(this.row({ic:cmIcon(o),color:cmColor(o),by:a.by,at:a.mod||a.at,quote,
-          txt:o.type==='text'?'':a.txt,label:cap(objLabel(o)),nre:re.length,pid:p.id,oid:o.id,sel:Sel.page===p.id&&Sel.ids.has(o.id)}));
+          txt:o.type==='text'?'':a.txt,label:cap(objLabel(o)),re,pid:p.id,oid:o.id,sel:Sel.page===p.id&&Sel.ids.has(o.id)}));
       }
       for(const e of ext.get(p.id)||[]){
         if(!has([e.by,e.txt,e.type,...e.re.flatMap(r=>[r.by,r.txt])])) continue;
-        rows.push(this.row({ic:e.ic,color:e.color||'#868FA0',by:e.by||'Unknown author',at:e.at,quote:'',txt:e.txt,label:e.type,nre:e.re.length,pid:p.id,ext:e.id}));
+        rows.push(this.row({ic:e.ic,color:e.color||'#868FA0',by:e.by||'Unknown author',at:e.at,quote:'',txt:e.txt,label:e.type,re:e.re,pid:p.id,ext:e.id}));
       }
       if(rows.length){box.append(h('div','cm-pg',`Page ${i+1}`),...rows);n+=rows.length;}
     });
@@ -5996,7 +6002,10 @@ const CmList={
         h('span','cm-hd',h('span','cm-who',d.by||'Guest'),h('span',{class:'cm-when',title:fmtFull(d.at)},fmtWhen(d.at))),
         d.quote?h('span','cm-qt',d.quote):null,
         d.txt?h('span','cm-tx',d.txt):d.quote?null:h('span','cm-tx none',d.label),
-        d.nre?h('span','cm-sub',d.nre===1?'1 reply':`${d.nre} replies`):null,
+        /* the replies themselves, oldest first (the file's own comments have no pop-up to show them) */
+        d.re?.length?h('span',{class:'cm-res','aria-label':d.re.length===1?'1 reply':`${d.re.length} replies`},...d.re.map(r=>h('span','cm-r',
+          h('span','cm-hd',h('span','cm-who',r.by||(d.ext?'Unknown author':'Guest')),h('span',{class:'cm-when',title:fmtFull(r.at)},fmtWhen(r.at))),
+          h('span','cm-tx',r.txt)))):null,
         d.ext?h('span','cm-sub','In the original file'):null));
   },
   go(it){
@@ -7314,7 +7323,7 @@ const Redact={
     Object.assign(np,{rot0:p.rot0,rot:p.rot,crop:p.crop?{...p.crop}:null});
     if(p.src!=null){
       const src=App.sources.get(p.src),page=await src.pdf.getPage(p.si+1);
-      const S=Math.min(250/72,Math.sqrt(24e6/(p.w*p.h))),c=await paintPage(page,S,null,p.hid),x=c.getContext('2d');
+      const S=Math.min(250/72,Math.sqrt(24e6/(p.w*p.h))),c=await paintPage(page,S,{p},p.hid),x=c.getContext('2d');/* {p}: comments deleted from the file stay out */
       for(const o of p.objs) if(o.type==='image'&&o.from) await drawImgObj(x,o,S);
       if(c._over){x.drawImage(c._over,0,0);c._over.width=c._over.height=0;}
       for(const o of p.objs) if(o.type==='patch'){
@@ -8705,7 +8714,7 @@ class PageOps{
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
 class PdfWriter{
-  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,skipped:0,filled:0};}
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0};}
   async open(src){
     if(!src||src.encrypted) return null;
     try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
@@ -8772,7 +8781,7 @@ class PdfWriter{
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
   async draw(pg,p,ras){
-    if(!ras&&!p.objs.some(drawable)){this.notes.skipped+=p.objs.filter(o=>o.type==='field').length;return;}
+    if(!ras&&!p.objs.some(drawable)) return;
     const g=new PageOps(this,pg),v=p.view;
     if(ras) await g.picture(ras,p,false);
     /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
@@ -8781,7 +8790,7 @@ class PdfWriter{
     if(ras?._over) await g.picture(ras._over,p,true);
     for(const o of p.objs){
       if(o.ann) continue;/* comments become annotations */
-      if(o.type==='field'){this.notes.skipped++;continue;}
+      if(o.type==='field') continue;/* fields become form fields (formsave.js) */
       if(o.type==='patch'){if(!o.under) g.patch(o,v);}
       else if(o.type==='image'){if(!o.from) await g.image(o,v);}
       else if(o.type==='text') await g.text(o,v);
@@ -8794,7 +8803,6 @@ class PdfWriter{
     const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
-    this.notes.filled=Object.keys(App.fields||{}).filter(k=>ids.includes(k.slice(0,k.indexOf(':')))).length;
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
     let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
     for(const [id,n] of tally) if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
@@ -8837,8 +8845,9 @@ class PdfWriter{
       /* Until the content-stream parser (part 5), pages with images taken out of the PDF are saved as pictures */
       if(s.kind==='raster'||p.hid?.length){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
-        ras=await paintPage(page,Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),{p},p.hid,s.kind==='raster'?1:0);
-        if(s.kind==='raster') this.notes.locked++;
+        const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
+        ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
       }
       await this.draw(pg,p,ras);
@@ -8856,6 +8865,7 @@ class PdfWriter{
       for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean,isGone:s.kind==='base'&&gone.size?r=>r instanceof PDFRef&&gone.has(annKey(base,r)):null})) if(r instanceof PDFRef) annots.add(r.tag);
     }
     for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
+    await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));}
       if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
@@ -8864,6 +8874,8 @@ class PdfWriter{
       if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
       pruneFields(ctx,cat,annots,clean);
     }
+    await this.fillFields();
+    await this.newFields(plan);
     cleanDoc(ctx,cat);
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
     writeInfo(doc,base?App.sources.get(base):null);
@@ -8891,7 +8903,6 @@ const Out={
   },
   report(n,what){
     const bits=[];
-    if(n.skipped||n.filled) bits.push('form fields you added or filled in aren’t in the file yet');
     if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
     if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
     if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
@@ -8968,6 +8979,7 @@ const Out={
         const pgs=await part.copyPages(full,idx),refs=new Set(pgs.map(pg=>pg.ref.tag));
         pgs.forEach(pg=>part.addPage(pg));
         for(const pg of pgs) fixAnnots(part.context,pg,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>refs.has(x.tag)?x:null});
+        partFields(full,part,pgs);
         const pi=part.getInfoDict();
         for(const [k,v] of info.entries()) pi.set(k,v);
         await part.flush();sweepDoc(part);
@@ -8999,7 +9011,19 @@ function goneKey(p){
   const ids=g.filter(x=>x.src===p.src&&x.si===p.si).map(x=>x.id);
   return ids.length?'|gone:'+ids.join(','):'';
 }
-function goneRects(p){return p?.src==null?[]:(App.clean?.gone||[]).filter(x=>x.src===p.src&&x.si===p.si&&x.rect).map(x=>x.rect);}
+/* PDF.js leaves exactly the deleted comments out of the page render, so other comments overlapping them stay:
+   their annotationStorage entries say noView (PDF.js 4 and later; earlier builds read hidden), and paintPage renders
+   in ENABLE_STORAGE mode while any are deleted. True when this page's file has deleted comments. */
+const GoneSet=new WeakMap();
+function hideGone(p){
+  const src=p?.src==null?null:App.sources.get(p.src),S=src?.pdf?.annotationStorage;
+  if(!S) return false;
+  const pre=src.id+':',want=new Set((App.clean?.gone||[]).filter(x=>x.src===src.id).map(x=>x.id.slice(pre.length))),had=GoneSet.get(src.pdf)||new Set();
+  for(const k of had) if(!want.has(k)){if(S.remove) S.remove(k);else S.setValue(k,{noView:undefined,hidden:undefined});}
+  for(const k of want) if(!had.has(k)) S.setValue(k,{noView:true,hidden:true});
+  GoneSet.set(src.pdf,want);
+  return want.size>0;
+}
 {
   const by0=FileCm.byPage;
   FileCm.byPage=function(){
@@ -9013,7 +9037,7 @@ Object.assign(FileCm,{
     const e=this.list.find(x=>x.id===id);
     if(!e) return;
     History.push('Delete comment');
-    App.clean.gone=[...(App.clean.gone||[]),{id:e.id,src:e.src,si:e.si,rect:e.rect},...(e.re||[]).map(r=>({id:r.id,src:r.src,si:r.si,rect:null}))];
+    App.clean.gone=[...(App.clean.gone||[]),{id:e.id,src:e.src,si:e.si,rect:e.rect},...(e.kids||e.re||[]).map(r=>({id:r.id,src:r.src,si:r.si,rect:null}))];
     markDirty();FcTip.hide();FileCm.repaint();CmList.render();
     toast('Comment deleted',{action:{label:'Undo',run:()=>History.undoNow()}});
   },
@@ -9079,9 +9103,10 @@ const FcTip={
   open(c,x,y){
     const el=this.el;
     el.textContent='';
-    el.append(...[h('div','fc-hd',h('b',null,c.by||'Unknown author'),c.at?h('span',{title:fmtFull(c.at)},fmtWhen(c.at)):null),
+    const hd=e=>h('div','fc-hd',h('b',null,e.by||'Unknown author'),e.at?h('span',{title:fmtFull(e.at)},fmtWhen(e.at)):null);
+    el.append(...[hd(c),
       c.txt?h('div','fc-tx',c.txt):null,
-      c.re?.length?h('div','fc-re',c.re.length===1?'1 reply':`${c.re.length} replies`):null,
+      c.re?.length?h('div',{class:'fc-res','aria-label':c.re.length===1?'1 reply':`${c.re.length} replies`},...c.re.map(r=>h('div','fc-r',hd(r),h('div','fc-tx',r.txt)))):null,
       h('div','fc-ac',h('button',{type:'button',class:'btn sm',onclick:()=>{this.hide();FileCm.reveal(c.id);}},'Show in list'),
         h('button',{type:'button',class:'btn sm',onclick:()=>FileCm.del(c.id)},'Delete'))].filter(Boolean));/* DOM append turns null into "null" */
     el.hidden=false;
@@ -9150,6 +9175,342 @@ Boot.push(()=>{
   new MutationObserver(syncFavicon).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',syncFavicon);
 });
+
+/* ===== Stage 4 part 4: form fields in saved PDFs =====
+   The PDF's own fields keep their form and get the values typed into them. Fields on pages from other files and on
+   repeated pages join the saved file's form (a field of another file with a taken name is renamed name_2). Fields made
+   in Folio become real fields. Appearances are drawn as Folio shows them, so every viewer agrees. */
+
+/* ===== Field appearance math (pure, unit-tested) ===== */
+const cmykRgb=(c,m,y,k)=>[1-Math.min(1,c+k),1-Math.min(1,m+k),1-Math.min(1,y+k)];
+/* Color components (gray, RGB or CMYK) as RGB, or null for none */
+function compsRgb(a){a=(a||[]).map(Number);return a.length===1?[a[0],a[0],a[0]]:a.length===3?a:a.length===4?cmykRgb(...a):null;}
+/* A default appearance string (DA): font resource name, size (0 = auto) and text color */
+function parseDA(da){
+  const s=String(da||''),f=s.match(/\/([^\s\/<>\[\]()]+)\s+(-?[\d.]+)\s+Tf/),N='(-?[\\d.]+)\\s+';
+  const out={font:f?f[1]:'Helv',size:f?Math.max(0,+f[2]||0):0,color:[0,0,0]};
+  let m;
+  if((m=s.match(new RegExp(N+N+N+N+'k\\b')))) out.color=cmykRgb(+m[1],+m[2],+m[3],+m[4]);
+  else if((m=s.match(new RegExp(N+N+N+'rg\\b')))) out.color=[+m[1],+m[2],+m[3]];
+  else if((m=s.match(new RegExp(N+'g\\b')))) out.color=[+m[1],+m[1],+m[1]];
+  return out;
+}
+/* The standard family nearest a field's font, from its resource and base font names (as on screen, ffam) */
+function fieldFamily(...names){
+  const s=names.filter(Boolean).join(' ');
+  return /cour|mono/i.test(s)?'mono':/sans|helv|arial/i.test(s)?'sans':/tiro|times|serif|roman|georgia|garamond|cambria|minion/i.test(s)?'serif':'sans';
+}
+/* An appearance's /Matrix for a widget turned r degrees counterclockwise (MK /R): its w×h box lands at the origin */
+function apMatrix(r,w,h){
+  const a=((Math.round((r||0)/90)%4)+4)%4,c=[1,0,-1,0][a],s=[0,1,0,-1][a],xs=[0,c*w,-s*h,c*w-s*h],ys=[0,s*w,c*h,s*w+c*h];
+  return [c,s,-s,c,-Math.min(...xs)+0,-Math.min(...ys)+0];
+}
+/* A field object's widget: its rotation in quarter turns as MK /R (counterclockwise) and its Rect in PDF space */
+function widgetBox(o,view){
+  const q=((Math.round((o.rot||0)/90)%4)+4)%4,cx=o.x+o.w/2,cy=o.y+o.h/2,W=q%2?o.h:o.w,H=q%2?o.w:o.h;
+  return {R:(4-q)%4*90,rect:[cx-W/2+view[0],view[3]-cy-H/2,cx+W/2+view[0],view[3]-cy+H/2]};
+}
+/* Font size for a value: the field's own, or for auto (0) as large as fits, up to 12 pt (as on screen, fieldSize). w1 = the value's width at size 1 */
+function apSize(size,multi,w,h,w1){
+  if(size>0) return size;
+  if(multi) return Math.min(10,Math.max(4,h*0.4));
+  let z=Math.min(12,Math.max(4,h*0.72));
+  if(w1>0&&w1*z>w-4) z=Math.max(4,(w-4)/w1);
+  return z;
+}
+/* The lines of a multi-line value that fit width: breaks at spaces, and anywhere inside words too long for a line */
+function wrapField(text,width,wOf){
+  const out=[];
+  for(const para of String(text??'').split(/\r\n|\r|\n/)){
+    let line='';
+    const put=tk=>{
+      if(line&&wOf((line+tk).trimEnd())>width){out.push(line.trimEnd());line='';}
+      if(!line&&wOf(tk.trimEnd())>width){for(const ch of tk){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
+      line+=tk;
+    };
+    for(const tk of para.match(/\S+\s*|\s+/g)||[]) put(tk);
+    out.push(line.trimEnd());
+  }
+  return out;
+}
+/* Baseline below the middle of a 1.15 line box, per em (Arimo, Tinos and Cousine, the fonts on screen) */
+const FIELD_BASE={sans:0.345,serif:0.338,mono:0.267};
+/* Where a value's lines go in a w×h field (y up, baselines): padding 2 and line height 1.15 as on screen. One line is
+   centered vertically, several start at the top, and comb fields put one character in each cell. wOf(s) = width at size 1.
+   o: {w, h, bw (drawn border), size, align (0 left, 1 center, 2 right), multi, comb, max, fam} */
+function fieldLines(t,o,wOf){
+  t=String(t??'');
+  const pad=Math.max(2,(o.bw||0)+1),comb=o.comb&&o.max>0&&!o.multi,z=apSize(o.size||0,o.multi,o.w,o.h,o.multi||comb?0:wOf(t));
+  const b=FIELD_BASE[o.fam]??FIELD_BASE.sans,lh=1.15*z,out=[],xOf=s=>{const tw=wOf(s)*z;return o.align===1?(o.w-tw)/2:o.align===2?o.w-pad-tw:pad;};
+  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;[...t].slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
+  else if(o.multi) wrapField(t,o.w-2*pad,s=>wOf(s)*z).forEach((s,i)=>out.push({s,x:xOf(s),y:o.h-pad-lh/2-b*z-i*lh}));
+  else out.push({s:t,x:xOf(t),y:o.h/2-b*z});
+  return {size:z,lines:out};
+}
+/* ===== end of field appearance math ===== */
+
+/* Form trees: a field's inherited entries, its full name, and the terminal fields under a node */
+const fDict=(ctx,r)=>pLook(ctx,r,PDFLib.PDFDict);
+function fInh(ctx,d,k){for(let i=0;d&&i<32;i++){const v=d.get(pNm(k));if(v!==undefined) return ctx.lookup(v);d=fDict(ctx,d.get(pNm('Parent')));}return undefined;}
+function fName(ctx,d){const L=[];for(let i=0;d&&i<32;i++){const t=d.get(pNm('T'));if(t!==undefined) L.unshift(pTxt(ctx.lookup(t)));d=fDict(ctx,d.get(pNm('Parent')));}return L.join('.');}
+/* [{name, d (the field), ref, w (its widgets' refs)}]; a field without kids is merged with its one widget */
+function fTerms(ctx,r,pre='',out=[],depth=0){
+  const d=fDict(ctx,r);
+  if(!d||depth>30) return out;
+  const t=d.get(pNm('T')),name=t!==undefined?(pre?pre+'.':'')+pTxt(ctx.lookup(t)):pre;
+  const kids=pLook(ctx,d.get(pNm('Kids')),PDFLib.PDFArray)?.asArray()||[],sub=kids.filter(k=>fDict(ctx,k)?.has(pNm('T')));
+  for(const k of sub) fTerms(ctx,k,name,out,depth+1);
+  const w=kids.filter(k=>!sub.includes(k));
+  if(w.length||!kids.length) out.push({name,d,ref:r,w:kids.length?w:[r]});
+  return out;
+}
+/* Entries that belong to a field rather than to its widget */
+const FIELD_KEYS=['FT','Parent','T','TU','TM','Ff','V','DV','Opt','TI','I','MaxLen','Lock','SV','DS','RV'];
+const fCol=c=>c.map(nf).join(' ');
+function addAnnot(ctx,pg,r){let a=pLook(ctx,pg.node.get(pNm('Annots')),PDFLib.PDFArray);if(!a){a=ctx.obj([]);pg.node.set(pNm('Annots'),a);}a.push(r);}
+
+Object.assign(PdfWriter.prototype,{
+  /* The saved file's AcroForm and its Fields array, made when needed */
+  acroForm(){
+    const {PDFDict,PDFArray}=PDFLib,ctx=this.doc.context,cat=this.doc.catalog;
+    let af=pLook(ctx,cat.get(pNm('AcroForm')),PDFDict);
+    if(!af){af=ctx.obj({Fields:[]});cat.set(pNm('AcroForm'),ctx.register(af));}
+    let F=pLook(ctx,af.get(pNm('Fields')),PDFArray);
+    if(!F){F=ctx.obj([]);af.set(pNm('Fields'),F);}
+    return {af,F};
+  },
+  async std(k){let f=this.fonts.get(k);if(!f){f=await this.doc.embedFont(k);this.fonts.set(k,f);}return f;},
+  /* The form's own fonts (DR), for viewers that redraw fields as they're filled in */
+  async formFonts(){
+    const {PDFDict}=PDFLib,ctx=this.doc.context,{af}=this.acroForm();
+    let dr=pLook(ctx,af.get(pNm('DR')),PDFDict);if(!dr){dr=ctx.obj({});af.set(pNm('DR'),dr);}
+    let F=pLook(ctx,dr.get(pNm('Font')),PDFDict);if(!F){F=ctx.obj({});dr.set(pNm('Font'),F);}
+    for(const [n,b] of [['Helv','Helvetica'],['TiRo','Times-Roman'],['Cour','Courier'],['ZaDb','ZapfDingbats']]) if(!F.has(pNm(n))) F.set(pNm(n),(await this.std(b)).ref);
+    if(!af.has(pNm('DA'))) af.set(pNm('DA'),PDFLib.PDFString.of('/Helv 0 Tf 0 g'));
+    return F;
+  },
+  /* Fields on pages copied from other files, and on repeated pages, join the saved file's form. A repeat's widgets become
+     more widgets of the same field, so they share its value as on screen. this.fk: 'source:full name' → the field. */
+  async joinFields(plan,base,docs){
+    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),seen=new Set(),drDone=new Set();
+    const af0=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict);
+    if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){byKey.set(base+':'+f.name,f);names.add(f.name);seen.add(f.d);}
+    /* the other file's form fonts, so its fields' DA names resolve */
+    const dr=async id=>{
+      if(drDone.has(id)) return;
+      drDone.add(id);
+      const sd=docs.get(id),sc=sd?.context,saf=sd&&pLook(sc,sd.catalog.get(pNm('AcroForm')),PDFDict),sF=saf&&pLook(sc,pLook(sc,saf.get(pNm('DR')),PDFDict)?.get(pNm('Font')),PDFDict);
+      if(!sF||!PDFObjectCopier) return;
+      const F=await this.formFonts(),cp=PDFObjectCopier.for(sc,ctx);
+      for(const [k,v] of sF.entries()) if(!F.has(k)) F.set(k,cp.copy(v));
+    };
+    for(const s of plan){
+        if(s.kind!=='copy'&&s.kind!=='repeat') continue;
+        for(const wr of pLook(ctx,s.pg.node.get(pNm('Annots')),PDFArray)?.asArray()||[]){
+          const W=fDict(ctx,wr);
+          if(!W||pName(W.get(pNm('Subtype')))!=='Widget') continue;
+          const T=W.has(pNm('T'))?W:fDict(ctx,W.get(pNm('Parent')));
+          if(!T||seen.has(T)) continue;
+          const E=byKey.get(s.p.src+':'+fName(ctx,T));
+          if(E){this.adopt(E,wr,W);continue;}
+          /* a field tree that came with this page: its root joins the form, renamed if a field of another file has its name */
+          let rr=W.has(pNm('T'))?wr:W.get(pNm('Parent')),R=T;
+          for(let i=0;i<32&&R?.has(pNm('Parent'));i++){rr=R.get(pNm('Parent'));R=fDict(ctx,rr);}
+          if(!R?.has(pNm('T'))) continue;
+          const T0=pTxt(ctx.lookup(R.get(pNm('T')))),terms=fTerms(ctx,rr);
+          let pre=T0;
+          for(let n=2;terms.some(f=>names.has(pre+f.name.slice(T0.length)));n++) pre=`${T0}_${n}`;
+          if(pre!==T0) R.set(pNm('T'),PDFHexString.fromText(pre));
+          this.acroForm().F.push(rr);
+          await dr(s.p.src);
+          for(const f of terms){const nm=pre+f.name.slice(T0.length);byKey.set(s.p.src+':'+f.name,{...f,name:nm});names.add(nm);seen.add(f.d);}
+        }
+    }
+  },
+  /* A widget joins field E as one more of its widgets (a field merged with its only widget is split in two first) */
+  adopt(E,wr,W){
+    const {PDFArray}=PDFLib,ctx=this.doc.context,t=E.d;
+    if(!pLook(ctx,t.get(pNm('Kids')),PDFArray)){
+      const P=ctx.obj({}),pr=ctx.register(P);
+      for(const k of FIELD_KEYS){const v=t.get(pNm(k));if(v!==undefined){P.set(pNm(k),v);t.delete(pNm(k));}}
+      for(const k of ['DA','Q']){const v=t.get(pNm(k));if(v!==undefined) P.set(pNm(k),v);}
+      const up=fDict(ctx,P.get(pNm('Parent'))),arr=up?pLook(ctx,up.get(pNm('Kids')),PDFArray):this.acroForm().F,i=arr?arr.asArray().findIndex(x=>x===E.ref):-1;
+      if(i>=0) arr.set(i,pr);else this.acroForm().F.push(pr);
+      t.set(pNm('Parent'),pr);P.set(pNm('Kids'),ctx.obj([E.ref]));
+      E.d=P;E.ref=pr;
+    }
+    for(const k of FIELD_KEYS) W.delete(pNm(k));
+    W.set(pNm('Parent'),E.ref);
+    pLook(ctx,E.d.get(pNm('Kids')),PDFArray).push(wr);
+    E.w=[...E.w,wr];
+  },
+  /* Values typed into the PDF's own fields (App.fields) */
+  async fillFields(){
+    let n=0;
+    for(const [k,v] of Object.entries(App.fields||{})){const E=this.fk?.get(k);if(E){await this.setValue(E,v);n++;}}
+    /* a hybrid XFA form would show its own copy of the data in Acrobat, not these values */
+    if(n){const af=pLook(this.doc.context,this.doc.catalog.get(pNm('AcroForm')),PDFLib.PDFDict);if(af?.has(pNm('XFA'))){af.delete(pNm('XFA'));this.doc.catalog.delete(pNm('NeedsRendering'));}}
+  },
+  async setValue(E,v){
+    const {PDFArray,PDFName,PDFHexString,PDFDict}=PDFLib,ctx=this.doc.context,d=E.d,ft=pName(fInh(ctx,d,'FT')),ff=fInh(ctx,d,'Ff')?.asNumber?.()||0,H=x=>PDFHexString.fromText(String(x));
+    if(ft==='Btn'){
+      if(ff&65536) return;/* push button */
+      const on=String(v||'Off');
+      d.set(pNm('V'),PDFName.of(on));
+      for(const wr of E.w){const W=fDict(ctx,wr),N=W&&pLook(ctx,pLook(ctx,W.get(pNm('AP')),PDFDict)?.get(pNm('N')),PDFDict);if(W) W.set(pNm('AS'),PDFName.of(N?.has(PDFName.of(on))?on:'Off'));}
+      return;
+    }
+    if(ft==='Tx') d.set(pNm('V'),H(v??''));
+    else if(ft==='Ch'){
+      const L=[].concat(v??[]).map(String),opts=this.chOpts(d),I=L.map(x=>opts.findIndex(o=>o.v===x)).filter(i=>i>=0).sort((a,b)=>a-b);
+      if(!L.length) d.delete(pNm('V'));else d.set(pNm('V'),L.length===1?H(L[0]):ctx.obj(L.map(H)));
+      if(I.length&&(!(ff&131072)||ff&2097152)) d.set(pNm('I'),ctx.obj(I));else d.delete(pNm('I'));
+    }else return;
+    for(const wr of E.w) await this.fieldAP(wr,d);
+  },
+  /* A choice field's options: [{v (export value), l (shown)}] */
+  chOpts(d){
+    const {PDFArray}=PDFLib,ctx=this.doc.context,a=fInh(ctx,d,'Opt');
+    return (a instanceof PDFArray?a.asArray():[]).map(x=>{x=ctx.lookup(x);if(x instanceof PDFArray){const v=pTxt(ctx.lookup(x.get(0)));return {v,l:x.size()>1?pTxt(ctx.lookup(x.get(1))):v};}const s=pTxt(x);return {v:s,l:s};});
+  },
+  /* A text or choice widget of the PDF's own form, drawn for its new value */
+  async fieldAP(wr,T){
+    const {PDFDict,PDFArray}=PDFLib,ctx=this.doc.context,W=fDict(ctx,wr);
+    if(!W||pName(W.get(pNm('Subtype')))!=='Widget') return;
+    const N=x=>{x=ctx.lookup(x);return x?.asNumber?x.asNumber():0;},A=x=>pLook(ctx,x,PDFArray)?.asArray().map(N)||[],r=A(W.get(pNm('Rect')));
+    if(r.length<4) return;
+    const af=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict),mk=pLook(ctx,W.get(pNm('MK')),PDFDict),bs=pLook(ctx,W.get(pNm('BS')),PDFDict);
+    const R=((Math.round(N(mk?.get(pNm('R')))/90)*90%360)+360)%360,rw=Math.abs(r[2]-r[0]),rh=Math.abs(r[3]-r[1]),daO=fInh(ctx,W,'DA')??ctx.lookup(af?.get(pNm('DA'))),da=parseDA(daO?pTxt(daO):'');
+    const fd=pLook(ctx,pLook(ctx,pLook(ctx,af?.get(pNm('DR')),PDFDict)?.get(pNm('Font')),PDFDict)?.get(pNm(da.font)),PDFDict);
+    const ft=pName(fInh(ctx,T,'FT')),ff=N(fInh(ctx,T,'Ff')),V=fInh(ctx,T,'V');
+    const p={w:R%180?rh:rw,h:R%180?rw:rh,R,bg:compsRgb(A(mk?.get(pNm('BG')))),bd:compsRgb(A(mk?.get(pNm('BC')))),bw:bs?.has(pNm('W'))?N(bs.get(pNm('W'))):A(W.get(pNm('Border')))[2]??1,
+      bst:pName(bs?.get(pNm('S'))),dash:A(bs?.get(pNm('D'))),fam:fieldFamily(da.font,pName(fd?.get(pNm('BaseFont')))),size:da.size,color:da.color,
+      align:N(fInh(ctx,W,'Q')??af?.get(pNm('Q'))),multi:ft==='Tx'&&!!(ff&4096),comb:ft==='Tx'&&!!(ff&16777216),max:N(fInh(ctx,T,'MaxLen'))};
+    if(ft==='Ch'){
+      const opts=this.chOpts(T),vals=(V instanceof PDFArray?V.asArray():V!=null?[V]:[]).map(x=>pTxt(ctx.lookup(x)));
+      if(ff&131072) p.text=vals.length?opts.find(o=>o.v===vals[0])?.l??vals[0]:'';
+      else p.list={items:opts.map(o=>o.l),sel:new Set(vals.map(x=>opts.findIndex(o=>o.v===x))),top:N(fInh(ctx,T,'TI'))};
+    }else p.text=V!=null?pTxt(V):'';
+    W.set(pNm('AP'),ctx.obj({N:await this.apText(p)}));
+  },
+  /* Background and border of a w×h widget (inside its box, as on screen) */
+  apBox(p){
+    const {w,h}=p,k=p.bd?p.bw||0:0;
+    let s='';
+    if(p.round){
+      if(p.bg) s+=`${fCol(p.bg)} rg ${ellipseOps(w/2,h/2,w/2,h/2)}f\n`;
+      if(k) s+=`${fCol(p.bd)} RG ${nf(k)} w ${ellipseOps(w/2,h/2,(w-k)/2,(h-k)/2)}S\n`;
+      return s;
+    }
+    if(p.bg) s+=`${fCol(p.bg)} rg 0 0 ${nf(w)} ${nf(h)} re f\n`;
+    if(k) s+=`${fCol(p.bd)} RG ${nf(k)} w ${p.dash?.length?`[${p.dash.map(nf).join(' ')}] 0 d `:''}`+(p.bst==='U'?`0 ${nf(k/2)} m ${nf(w)} ${nf(k/2)} l S\n`:`${nf(k/2)} ${nf(k/2)} ${nf(w-k)} ${nf(h-k)} re S\n`);
+    return s;
+  },
+  apForm(s,p,fonts){
+    const ctx=this.doc.context;
+    return ctx.register(ctx.flateStream(s,{Type:'XObject',Subtype:'Form',BBox:[0,0,+nf(p.w),+nf(p.h)],Matrix:apMatrix(p.R,p.w,p.h).map(v=>+nf(v)),Resources:fonts?{Font:fonts}:{}}));
+  },
+  /* A text, dropdown or list widget: box, then the value between /Tx BMC and EMC (where viewers put their own when editing) */
+  async apText(p){
+    const f=await this.font({font:p.fam}),wOf=s=>f.widthOfTextAtSize(s,1),k=p.bd?p.bw||0:0,E=s=>f.encodeText(s).toString();
+    let body='';
+    if(p.list){
+      const z=p.size>0?p.size:12,lh=1.15*z,b=FIELD_BASE[p.fam]??FIELD_BASE.sans;
+      let hl='',tx='',y=p.h-2;
+      for(let i=p.list.top||0;i<p.list.items.length&&y>0;i++,y-=lh){
+        if(p.list.sel.has(i)) hl+=`0.6 0.75 0.86 rg ${nf(k)} ${nf(y-lh)} ${nf(p.w-2*k)} ${nf(lh)} re f\n`;
+        tx+=`1 0 0 1 ${nf(2+k)} ${nf(y-lh/2-b*z)} Tm ${E(this.clean(f,p.list.items[i]))} Tj\n`;
+      }
+      body=hl+(tx?`BT /F0 ${nf(z)} Tf ${fCol(p.color)} rg\n${tx}ET\n`:'');
+    }else{
+      const t=p.multi?String(p.text??'').split(/\r\n|\r|\n/).map(x=>this.clean(f,x)).join('\n'):this.clean(f,String(p.text??'').replace(/[\r\n]+/g,' '));
+      const L=fieldLines(t,{...p,bw:k},wOf);
+      let tx='';
+      for(const l of L.lines) if(l.s) tx+=`1 0 0 1 ${nf(l.x)} ${nf(l.y)} Tm ${E(l.s)} Tj\n`;
+      if(tx) body=`BT /F0 ${nf(L.size)} Tf ${fCol(p.color)} rg\n${tx}ET\n`;
+    }
+    return this.apForm(`${this.apBox(p)}/Tx BMC\nq ${nf(k)} ${nf(k)} ${nf(p.w-2*k)} ${nf(p.h-2*k)} re W n\n${body}Q\nEMC\n`,p,{F0:f.ref});
+  },
+  /* A checkbox or radio button: its on and off appearances (the mark as on screen: inside 84% of the box) */
+  apButton(p,on){
+    const off=this.apBox(p),m=Math.min(p.w,p.h)*0.84/24,cx=p.w/2,cy=p.h/2,c=fCol(p.color);
+    const mark=p.round?`${c} rg ${ellipseOps(cx,cy,6*m,6*m)}f\n`:`q ${nf(m)} 0 0 ${nf(-m)} ${nf(cx-12*m)} ${nf(cy+12*m)} cm ${c} RG 3 w 1 J 1 j 5 12.5 m 9.5 17 l 19 7.5 l S Q\n`;
+    return {[on]:this.apForm(off+mark,p),Off:this.apForm(off,p)};
+  },
+  /* The field dict for a full name, under existing or new parent fields (a name with dots is a hierarchy) */
+  fieldNode(name){
+    const {PDFArray,PDFHexString}=PDFLib,ctx=this.doc.context,parts=name.split('.').map(x=>x||'_');
+    let kids=this.acroForm().F,up=null;
+    for(let i=0;i<parts.length;i++){
+      const last=i===parts.length-1;
+      let r=last?null:kids.asArray().find(x=>{const d=fDict(ctx,x),t=d?.get(pNm('T')),K=d&&pLook(ctx,d.get(pNm('Kids')),PDFArray);return t&&K&&pTxt(ctx.lookup(t))===parts[i]&&(!K.size()||fDict(ctx,K.get(0))?.has(pNm('T')));});
+      if(!r){const d=ctx.obj({T:PDFHexString.fromText(parts[i])});if(!last) d.set(pNm('Kids'),ctx.obj([]));if(up) d.set(pNm('Parent'),up);r=ctx.register(d);kids.push(r);}
+      if(last) return {ref:r,d:fDict(ctx,r)};
+      up=r;kids=pLook(ctx,fDict(ctx,r).get(pNm('Kids')),PDFArray);
+    }
+  },
+  /* Fields made in Folio become real fields; objects with the same name are one field with a widget each */
+  async newFields(plan){
+    const groups=new Map();
+    for(const s of plan) for(const o of s.p.objs) if(o.type==='field'&&o.name){if(!groups.has(o.name)) groups.set(o.name,[]);groups.get(o.name).push({s,o});}
+    if(!groups.size) return;
+    const {PDFName,PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,H=t=>PDFHexString.fromText(String(t??'')),fx=v=>+nf(v);
+    await this.formFonts();
+    for(const [name,L] of groups){
+      const o0=L[0].o,k=o0.kind,{ref:Tr,d:T}=this.fieldNode(name),val=fv(o0);
+      const ft=k==='text'||k==='multi'?'Tx':k==='check'||k==='radio'?'Btn':k==='choice'?'Ch':'Sig';
+      const ff=(o0.ro?1:0)|(o0.req?2:0)|(k==='multi'?4096:0)|(k==='radio'?49152:0)|(k==='choice'?131072:0);
+      T.set(pNm('FT'),PDFName.of(ft));
+      if(ff) T.set(pNm('Ff'),ctx.obj(ff));
+      if(o0.tip) T.set(pNm('TU'),H(o0.tip));
+      if(ft==='Tx'){if(val!=='') T.set(pNm('V'),H(val));if(o0.max>0) T.set(pNm('MaxLen'),ctx.obj(o0.max|0));}
+      else if(ft==='Btn') T.set(pNm('V'),PDFName.of(val||'Off'));
+      else if(ft==='Ch'){T.set(pNm('Opt'),ctx.obj((o0.opts||[]).map(H)));if(val!=='') T.set(pNm('V'),H(val));}
+      const kids=ctx.obj([]);
+      T.set(pNm('Kids'),kids);
+      for(const {s,o} of L){
+        const {R,rect}=widgetBox(o,s.p.view),color=rgbOf(o.color||'#000000')||[0,0,0],signed=ft==='Sig'&&s.p.objs.some(x=>x.sig&&Math.abs(x.x+x.w/2-(o.x+o.w/2))<o.w/2&&Math.abs(x.y+x.h/2-(o.y+o.h/2))<o.h/2);
+        const p={w:o.w,h:o.h,R,bg:signed?null:rgbOf(o.bg),bd:rgbOf(o.bd),bw:1,fam:o.font||'sans',size:o.size||0,color,align:o.align||0,multi:k==='multi',max:o.max|0,round:k==='radio'};
+        const W={Type:'Annot',Subtype:'Widget',Rect:rect.map(fx),F:4,P:s.pg.ref,Parent:Tr,MK:{},BS:{W:p.bd?1:0,S:'S'}};
+        if(R) W.MK.R=R;
+        if(p.bd) W.MK.BC=p.bd.map(fx);
+        if(p.bg) W.MK.BG=p.bg.map(fx);
+        if(ft==='Btn'){
+          const on=o.on||'Yes';
+          Object.assign(W,{DA:PDFString.of(`/ZaDb 0 Tf ${fCol(color)} rg`),AS:PDFName.of(fv(o)===on?on:'Off'),AP:{N:this.apButton(p,on)}});
+          W.MK.CA=PDFString.of(k==='radio'?'l':'4');
+        }else if(ft==='Sig') W.AP={N:this.apForm(this.apBox(p),p)};
+        else{
+          Object.assign(W,{DA:PDFString.of(`/${FFONT[o.font||'sans']} ${nf(o.size||0)} Tf ${fCol(color)} rg`),Q:o.align||0});
+          W.AP={N:await this.apText({...p,text:fv(o)})};
+        }
+        const wr=ctx.register(ctx.obj(W));
+        kids.push(wr);addAnnot(ctx,s.pg,wr);
+      }
+      if(ft==='Tx'||ft==='Ch') T.set(pNm('DA'),PDFString.of(`/${FFONT[o0.font||'sans']} ${nf(o0.size||0)} Tf ${fCol(rgbOf(o0.color||'#000000')||[0,0,0])} rg`));
+    }
+  }
+});
+
+/* A split part keeps the form fields on its pages: their trees came along with the pages, so they join a form of its own */
+function partFields(full,part,pgs){
+  const {PDFDict,PDFArray,PDFRef,PDFObjectCopier}=PDFLib,ctx=part.context,fa=pLook(full.context,full.catalog.get(pNm('AcroForm')),PDFDict);
+  if(!fa) return;
+  const roots=new Map(),annots=new Set();
+  for(const pg of pgs) for(const r of pLook(ctx,pg.node.get(pNm('Annots')),PDFArray)?.asArray()||[]){
+    let d=fDict(ctx,r),rr=r;
+    if(!d||pName(d.get(pNm('Subtype')))!=='Widget') continue;
+    if(r instanceof PDFRef) annots.add(r.tag);
+    if(!d.has(pNm('T'))&&!d.has(pNm('Parent'))) continue;
+    for(let i=0;i<32&&d?.has(pNm('Parent'));i++){rr=d.get(pNm('Parent'));d=fDict(ctx,rr);}
+    if(d&&rr instanceof PDFRef) roots.set(rr.tag,rr);
+  }
+  if(!roots.size) return;
+  const af=ctx.obj({Fields:[...roots.values()]});
+  if(PDFObjectCopier){const cp=PDFObjectCopier.for(full.context,ctx);for(const k of ['DR','DA','Q']){const v=fa.get(pNm(k));if(v!==undefined) af.set(pNm(k),cp.copy(v));}}
+  part.catalog.set(pNm('AcroForm'),ctx.register(af));
+  pruneFields(ctx,part.catalog,annots,{});
+}
 /* @@JS */
 boot();
 </script>
