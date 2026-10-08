@@ -625,6 +625,10 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
 .cm-name{color:var(--accent);font-weight:600;font-size:12px;padding:2px 5px;border-radius:6px}.cm-name:hover{background:var(--accent-soft)}
 button.cm-who{font:inherit;font-weight:600;color:inherit;padding:0 3px;margin:0 -3px;border-radius:5px;cursor:pointer}button.cm-who:hover{background:var(--accent-soft);color:var(--accent)}
 .cm-it.flash{animation:cmflash 1.3s ease}@keyframes cmflash{0%,45%{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}}
+/* ===== Stage 4 part 4 follow-ups: the PDF's own fields in Forms, outlined and named like yours; pressing one makes it editable ===== */
+body[data-group="forms"] .pf{outline:1px dashed rgba(46,91,216,.6);outline-offset:-1px;background:rgba(46,91,216,.1);cursor:move}
+body[data-group="forms"] .pf::after{content:attr(data-name);position:absolute;left:0;bottom:100%;max-width:220px;padding:1px 5px;border-radius:4px 4px 0 0;background:#2E5BD8;color:#fff;font:600 10px/1.35 "IBM Plex Sans",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+body[data-group="forms"] .pf:is(.pf-check,.pf-radio)::after{left:100%;bottom:auto;top:50%;transform:translateY(-50%);margin-left:3px;border-radius:4px}
 /* @@CSS */
 </style>
 </head>
@@ -6583,7 +6587,7 @@ const FieldModel={
         fields.push({id:a.id,name:a.fieldName,t,x:Math.min(x1,x2)-vb[0],y:vb[3]-Math.max(y1,y2),w:Math.abs(x2-x1),h:Math.abs(y2-y1),orig,
           on:t==='check'?a.exportValue:t==='radio'?a.buttonValue:null,ro:!!a.readOnly,multi:!!a.multiLine,max:a.maxLen||0,comb:!!a.comb&&a.maxLen>0,
           align:a.textAlignment||0,size:da.fontSize||0,color:col(da.fontColor)||'#000000',font:da.fontName||'',bg:col(a.backgroundColor),bd:col(a.borderColor),
-          bw:a.borderStyle?.width??1,opts:(a.options||[]).map(o=>({v:String(o.exportValue??o.displayValue),l:String(o.displayValue??o.exportValue)})),tip:a.alternativeText||''});
+          bw:a.borderStyle?.width??1,req:!!a.required,rot:Number.isFinite(a.rotation)?a.rotation:null,opts:(a.options||[]).map(o=>({v:String(o.exportValue??o.displayValue),l:String(o.displayValue??o.exportValue)})),tip:a.alternativeText||''});
       }
       const m={page,fields};
       this.cache.set(k,m);
@@ -6591,7 +6595,8 @@ const FieldModel={
     }catch(e){console.warn('fields',e);return null;}
   }
 };
-const fkey=(p,f)=>p.src+':'+f.name;
+const fkey=(p,f)=>p.src+':'+f.name+(p.fdup?'@'+p.fdup:'');/* a duplicated page's fields are its own */
+const goneIds=()=>new Set((App.clean?.gone||[]).map(x=>x.id));/* the PDF's fields taken over by field objects are left out */
 const fval=(p,f)=>Object.hasOwn(App.fields,fkey(p,f))?App.fields[fkey(p,f)]:f.orig;
 const sameVal=(a,b)=>JSON.stringify(a??'')===JSON.stringify(b??'');
 const emptyVal=v=>v==null||v===''||v==='Off'||(Array.isArray(v)&&!v.length);
@@ -6613,15 +6618,18 @@ const Fields={
     const m=await FieldModel.get(v.p);
     if(!v.alive||!m?.fields.length) return;
     let L=v.layers.fields;
-    if(!L||L._m!==m){
-      L=v.layer('fields');L.textContent='';L._m=m;
+    const gk=goneKey(v.p),G=goneIds();
+    if(!L||L._m!==m||L._gk!==gk){
+      L=v.layer('fields');L.textContent='';L._m=m;L._gk=gk;
       for(const f of m.fields){
-        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':'textbox','aria-label':f.tip||f.name,
+        if(G.has(v.p.src+':'+f.id)) continue;
+        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':'textbox','aria-label':f.tip||f.name,'data-name':f.t==='radio'?f.on||f.name:f.name,
           style:{left:zpx(f.x),top:zpx(f.y),width:zpx(f.w),height:zpx(f.h)}});
         el._f=f;
         el.addEventListener('pointerdown',e=>{
           if(App.tool!=='select'||e.button!==0||App.space) return;
           e.stopPropagation();e.preventDefault();
+          if(App.group==='forms'){Hooks.pdfField?.(e,v.p,f);return;}/* in Forms they're edited as fields (formedit.js) */
           this.edit(v.p,el);
         });
         L.append(el);
@@ -6701,8 +6709,8 @@ const Fields={
   },
   /* Tab order: the PDF's widget order on each page, pages in document order */
   next(p,f,dir){
-    const all=[];
-    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice')) all.push({q,i,g});});
+    const all=[],G=goneIds();
+    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
     const at=all.findIndex(x=>x.q===p&&x.g===f),n=all[at+dir];
     if(at<0||!n) return;
     const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(el) this.edit(n.q,el);};
@@ -7423,7 +7431,8 @@ const FKIND={text:['Text field','fText','Text',[180,22]],multi:['Multi-line text
 const FFONT={sans:'Helv',serif:'TiRo',mono:'Cour'};
 const fv=o=>o.value??(o.kind==='check'||o.kind==='radio'?'Off':'');
 const fAdapt=o=>({size:o.size||0,multi:o.kind==='multi',h:o.h,w:o.w,font:FFONT[o.font||'sans']});
-const FormNames={pdf:new Set()};
+/* The PDF's own field names; ids: name → the widgets' 'source:annotation id', so a name taken over by field objects is free again (live) */
+const FormNames={pdf:new Set(),ids:new Map(),live(n){if(!this.pdf.has(n)) return false;const L=this.ids.get(n);if(!L?.length) return true;const G=goneIds();return L.some(id=>!G.has(id));}};
 function fieldNames(){const s=new Set(FormNames.pdf);for(const p of App.pages) for(const o of p.objs) if(o.type==='field') s.add(o.name);return s;}
 function freshName(stem){const S=fieldNames();let i=1;while(S.has(stem+i)) i++;return stem+i;}
 const sameName=name=>App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'&&o.name===name).map(o=>({p,o})));
@@ -7579,7 +7588,7 @@ ObjTypes.field.panel=(o,p,lk)=>{
   const rename=(v,i)=>{
     v=v.trim();
     if(!v||v===o.name){i.value=o.name;return;}
-    if(FormNames.pdf.has(v)||App.pages.some(q=>q.objs.some(x=>x.type==='field'&&x.name===v&&x.kind!==k))){toast('Another kind of field already uses that name.');i.value=o.name;return;}
+    if(FormNames.live(v)||App.pages.some(q=>q.objs.some(x=>x.type==='field'&&x.name===v&&x.kind!==k))){toast('Another kind of field already uses that name.');i.value=o.name;return;}
     const join=sameName(v).length>0,old=o.name;
     ed(k==='radio'?'Rename group':'Rename field',()=>{
       if(k==='radio'&&!join){for(const e of sameName(old)) e.o.name=v;}
@@ -7623,11 +7632,11 @@ Actions.add({id:'formpreview',label:'Fill in',icon:'sign',run:()=>{setGroup('sig
 group('forms').items=['ftext','fmulti','fcheck','fradio','fchoice','fsig','finit','|','formpreview'];
 group('forms').note='';
 bus.on('doc',async()=>{
-  const S=new Set();
-  for(const s of [...App.sources.values()]){try{for(const n in (await s.pdf.getFieldObjects())||{}) S.add(n);}catch(e){}}
-  FormNames.pdf=S;
+  const S=new Set(),I=new Map();
+  for(const s of [...App.sources.values()]){try{const F=(await s.pdf.getFieldObjects())||{};for(const n in F){S.add(n);if(!I.has(n)) I.set(n,[]);for(const x of F[n]||[]) if(x?.id&&!x.kidIds) I.get(n).push(s.id+':'+x.id);}}catch(e){}}
+  FormNames.pdf=S;FormNames.ids=I;
 });
-bus.on('reset',()=>{FormNames.pdf=new Set();FormTool.radio=null;});
+bus.on('reset',()=>{FormNames.pdf=new Set();FormNames.ids=new Map();FormTool.radio=null;});
 /* In Fill & Sign your fields are for filling: keep them out of the selection, whose box would cover them */
 {
   const drop=()=>{
@@ -7808,9 +7817,12 @@ function moveIdx(n,from,to){
 }
 /* A copy of a page with fresh ids. Links between its objects follow the copy; an image that was taken
    from another page's content becomes a plain image, as duplicated objects do. `hid` is copied as is. */
+/* A name for a copy: name_2, name_3… (a name ending in _N counts on from N), not in taken */
+function dupName(n,taken){const m=String(n).match(/^(.*)_(\d+)$/),st=m?m[1]:String(n);let i=m?+m[2]+1:2;while(taken.has(`${st}_${i}`)) i++;return `${st}_${i}`;}
 function clonePage(p){
   const c=JSON.parse(JSON.stringify(p)),ids=new Map();
   c.id=uid('p');
+  if(c.src!=null) c.fdup=uid('d');/* the copy's own PDF form fields: their values are keyed apart (fkey) */
   for(const o of c.objs){const n=uid('o');ids.set(o.id,n);o.id=n;for(const r of o.ann?.re||[]) r.id=uid('r');}
   for(const o of c.objs){
     if(o.patch) o.patch=ids.get(o.patch)||o.patch;
@@ -7916,7 +7928,9 @@ const Pages={
   duplicate(list){
     if(!list.length) return;
     this.begin(this.label(list.length,'Duplicate'));
-    const copies=list.map(clonePage),last=Math.max(...list.map(p=>App.pages.indexOf(p)));
+    const copies=list.map(clonePage),last=Math.max(...list.map(p=>App.pages.indexOf(p))),taken=fieldNames();
+    /* fields you made get new names on each copy (Text1 → Text1_2), so the copies don't share values */
+    for(const c of copies){const m=new Map();for(const o of c.objs) if(o.type==='field'&&o.name){if(!m.has(o.name)){const n=dupName(o.name,taken);m.set(o.name,n);taken.add(n);}o.name=m.get(o.name);}}
     App.pages.splice(last+1,0,...copies);
     PageSel.set(copies.map(p=>p.id),copies[0].id);
     this.done(copies[0].id);
@@ -8605,13 +8619,16 @@ class PageOps{
     this.s+=`q ${nf(p.w)} 0 0 ${nf(p.h)} ${nf(v[0])} ${nf(v[1])} cm ${this.xo(im.ref)} Do Q\n`;
   }
   /* The box clips; inside it the upright image is flipped, placed so its crop fills the box, and turned upright from its EXIF orientation */
+  imgOps(o,v,draw,orient){/* draw paints the unit square: an image's Do, or an inline image */
+    const c=o.crop||{x:0,y:0,w:1,h:1},w=o.w,hh=o.h;
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+`0 0 ${nf(w)} ${nf(hh)} re W n\n`;
+    if(o.flipH||o.flipV) s+=cmOp([o.flipH?-1:1,0,0,o.flipV?-1:1,o.flipH?w:0,o.flipV?hh:0]);
+    return s+cmOp([w/c.w,0,0,hh/c.h,-c.x*w/c.w,-c.y*hh/c.h])+cmOp(ORIENT[orient]||ORIENT[1])+draw+'\nQ\n';
+  }
   async image(o,v){
     const a=App.assets.get(o.asset);
     if(!a) return;
-    const im=await this.w.image(a),c=o.crop||{x:0,y:0,w:1,h:1},w=o.w,hh=o.h;
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+`0 0 ${nf(w)} ${nf(hh)} re W n\n`;
-    if(o.flipH||o.flipV) s+=cmOp([o.flipH?-1:1,0,0,o.flipV?-1:1,o.flipH?w:0,o.flipV?hh:0]);
-    this.s+=s+cmOp([w/c.w,0,0,hh/c.h,-c.x*w/c.w,-c.y*hh/c.h])+cmOp(ORIENT[a.orient]||ORIENT[1])+this.xo(im.ref)+' Do\nQ\n';
+    this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
   /* Lines and baselines come from layoutText, as on screen; never re-wrapped */
   async text(o,v){
@@ -8780,13 +8797,13 @@ class PdfWriter{
     try{f.encodeText(s);return s;}
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
-  async draw(pg,p,ras){
+  async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
     if(!ras&&!p.objs.some(drawable)) return;
-    const g=new PageOps(this,pg),v=p.view;
+    const g=new PageOps(this,pg),v=p.view,sk=o=>!!skip?.has(o.id);
     if(ras) await g.picture(ras,p,false);
     /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
-    for(const o of p.objs) if(o.type==='patch'&&o.under) g.patch(o,v);
-    for(const o of p.objs) if(o.type==='image'&&o.from) await g.image(o,v);
+    for(const o of p.objs) if(o.type==='patch'&&o.under&&!sk(o)) g.patch(o,v);
+    for(const o of p.objs) if(o.type==='image'&&o.from&&!sk(o)) await g.image(o,v);
     if(ras?._over) await g.picture(ras._over,p,true);
     for(const o of p.objs){
       if(o.ann) continue;/* comments become annotations */
@@ -8812,11 +8829,14 @@ class PdfWriter{
       const n=pNm(k);
       if(!pg.node.has(n)){const val=pg.node.getInheritableAttribute(n);if(val) pg.node.set(n,val);}
     }
+    /* The file's own page goes to its first copy that isn't a duplicate (p.fdup), else to its first copy */
+    const prim=new Map();
+    pages.forEach((p,i)=>{if(p.src==null) return;const k=p.src+':'+p.si,j=prim.get(k);if(j==null||(pages[j].fdup&&!p.fdup)) prim.set(k,i);});
     const first=new Map(),plan=pages.map((p,i)=>{
       const d=p.src!=null?docs.get(p.src):null;
       if(p.src==null) return {p,kind:'blank'};
       if(!d||p.si>=d.getPageCount()) return {p,kind:'raster'};
-      const key=p.src+':'+p.si,rep=first.has(key);
+      const key=p.src+':'+p.si,rep=prim.get(key)!==i;
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
@@ -8841,16 +8861,17 @@ class PdfWriter{
       pg.setRotation(degrees(rotOf(p)));
       if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
       if(clean.js) pg.node.delete(pNm('AA'));
-      let ras=null;
-      /* Until the content-stream parser (part 5), pages with images taken out of the PDF are saved as pictures */
-      if(s.kind==='raster'||p.hid?.length){
+      let ras=null,skip=null;
+      /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
+      if(s.kind!=='raster'&&p.hid?.length) skip=await this.inPlace(pg,p);
+      if(s.kind==='raster'||(p.hid?.length&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
         ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
       }
-      await this.draw(pg,p,ras);
+      await this.draw(pg,p,ras,skip);
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
     }
     /* A flat page tree in the new order */
@@ -9267,6 +9288,8 @@ function fTerms(ctx,r,pre='',out=[],depth=0){
 /* Entries that belong to a field rather than to its widget */
 const FIELD_KEYS=['FT','Parent','T','TU','TM','Ff','V','DV','Opt','TI','I','MaxLen','Lock','SV','DS','RV'];
 const fCol=c=>c.map(nf).join(' ');
+/* A terminal field's widgets */
+const fWidgets=(ctx,E)=>{const K=pLook(ctx,E.d.get(pNm('Kids')),PDFLib.PDFArray);return K?K.asArray().filter(k=>!fDict(ctx,k)?.has(pNm('T'))):[E.ref];};
 function addAnnot(ctx,pg,r){let a=pLook(ctx,pg.node.get(pNm('Annots')),PDFLib.PDFArray);if(!a){a=ctx.obj([]);pg.node.set(pNm('Annots'),a);}a.push(r);}
 
 Object.assign(PdfWriter.prototype,{
@@ -9289,12 +9312,14 @@ Object.assign(PdfWriter.prototype,{
     if(!af.has(pNm('DA'))) af.set(pNm('DA'),PDFLib.PDFString.of('/Helv 0 Tf 0 g'));
     return F;
   },
-  /* Fields on pages copied from other files, and on repeated pages, join the saved file's form. A repeat's widgets become
-     more widgets of the same field, so they share its value as on screen. this.fk: 'source:full name' → the field. */
+  /* Every saved page's widgets belong to fields of the saved form. Pages copied from other files bring their field
+     trees, which join the form (renamed name_2… when a name is taken). Each page's fields are its own: a duplicated
+     page keys its values 'source:name@fdup' and its fields get new names, so copies don't share values.
+     this.fk: 'source:name' (+ '@fdup') → {name, d (the terminal field), ref}. */
   async joinFields(plan,base,docs){
-    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),seen=new Set(),drDone=new Set();
+    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set();
     const af0=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict);
-    if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){byKey.set(base+':'+f.name,f);names.add(f.name);seen.add(f.d);}
+    if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){orig.set(f.d,f);names.add(f.name);}
     /* the other file's form fonts, so its fields' DA names resolve */
     const dr=async id=>{
       if(drDone.has(id)) return;
@@ -9305,15 +9330,15 @@ Object.assign(PdfWriter.prototype,{
       for(const [k,v] of sF.entries()) if(!F.has(k)) F.set(k,cp.copy(v));
     };
     for(const s of plan){
-        if(s.kind!=='copy'&&s.kind!=='repeat') continue;
-        for(const wr of pLook(ctx,s.pg.node.get(pNm('Annots')),PDFArray)?.asArray()||[]){
-          const W=fDict(ctx,wr);
-          if(!W||pName(W.get(pNm('Subtype')))!=='Widget') continue;
-          const T=W.has(pNm('T'))?W:fDict(ctx,W.get(pNm('Parent')));
-          if(!T||seen.has(T)) continue;
-          const E=byKey.get(s.p.src+':'+fName(ctx,T));
-          if(E){this.adopt(E,wr,W);continue;}
-          /* a field tree that came with this page: its root joins the form, renamed if a field of another file has its name */
+      if(s.kind!=='base'&&s.kind!=='copy'&&s.kind!=='repeat') continue;
+      const sfx=s.p.fdup?'@'+s.p.fdup:'';
+      for(const wr of pLook(ctx,s.pg.node.get(pNm('Annots')),PDFArray)?.asArray()||[]){
+        const W=fDict(ctx,wr);
+        if(!W||pName(W.get(pNm('Subtype')))!=='Widget') continue;
+        const T=W.has(pNm('T'))?W:fDict(ctx,W.get(pNm('Parent')));
+        if(!T) continue;
+        if(!orig.has(T)&&s.kind!=='base'){
+          /* a field tree that came with this page: its root joins the form, renamed if its names are taken */
           let rr=W.has(pNm('T'))?wr:W.get(pNm('Parent')),R=T;
           for(let i=0;i<32&&R?.has(pNm('Parent'));i++){rr=R.get(pNm('Parent'));R=fDict(ctx,rr);}
           if(!R?.has(pNm('T'))) continue;
@@ -9323,26 +9348,48 @@ Object.assign(PdfWriter.prototype,{
           if(pre!==T0) R.set(pNm('T'),PDFHexString.fromText(pre));
           this.acroForm().F.push(rr);
           await dr(s.p.src);
-          for(const f of terms){const nm=pre+f.name.slice(T0.length);byKey.set(s.p.src+':'+f.name,{...f,name:nm});names.add(nm);seen.add(f.d);}
+          for(const f of terms){orig.set(f.d,f);names.add(pre+f.name.slice(T0.length));}
         }
+        const f0=orig.get(T);
+        if(!f0) continue;/* a widget whose field isn't in the form */
+        const K=s.p.src+':'+f0.name+sfx,E=byKey.get(K);
+        if(E){if(E.d!==T) this.adopt(E,wr,W);continue;}
+        if(!claim.has(T)){claim.set(T,K);byKey.set(K,{name:fName(ctx,T),d:T,ref:f0.ref});continue;}
+        /* the field belongs to another copy of this page already: this widget gets a field of its own */
+        const D=this.detach(T,wr,W,dupName(fName(ctx,T),names));
+        if(D){names.add(D.name);claim.set(D.d,K);byKey.set(K,D);}
+      }
     }
   },
   /* A widget joins field E as one more of its widgets (a field merged with its only widget is split in two first) */
   adopt(E,wr,W){
-    const {PDFArray}=PDFLib,ctx=this.doc.context,t=E.d;
+    const {PDFArray}=PDFLib,ctx=this.doc.context,t=E.d,F=this.acroForm().F;
     if(!pLook(ctx,t.get(pNm('Kids')),PDFArray)){
       const P=ctx.obj({}),pr=ctx.register(P);
       for(const k of FIELD_KEYS){const v=t.get(pNm(k));if(v!==undefined){P.set(pNm(k),v);t.delete(pNm(k));}}
       for(const k of ['DA','Q']){const v=t.get(pNm(k));if(v!==undefined) P.set(pNm(k),v);}
-      const up=fDict(ctx,P.get(pNm('Parent'))),arr=up?pLook(ctx,up.get(pNm('Kids')),PDFArray):this.acroForm().F,i=arr?arr.asArray().findIndex(x=>x===E.ref):-1;
-      if(i>=0) arr.set(i,pr);else this.acroForm().F.push(pr);
+      const up=fDict(ctx,P.get(pNm('Parent'))),arr=up?pLook(ctx,up.get(pNm('Kids')),PDFArray):F,i=arr?arr.asArray().findIndex(x=>x===E.ref):-1;
+      if(i>=0) arr.set(i,pr);else F.push(pr);
       t.set(pNm('Parent'),pr);P.set(pNm('Kids'),ctx.obj([E.ref]));
       E.d=P;E.ref=pr;
     }
+    const j=F.asArray().findIndex(x=>x===wr);if(j>=0) F.remove(j);/* it was a field of its own at the top */
     for(const k of FIELD_KEYS) W.delete(pNm(k));
     W.set(pNm('Parent'),E.ref);
     pLook(ctx,E.d.get(pNm('Kids')),PDFArray).push(wr);
-    E.w=[...E.w,wr];
+  },
+  /* A widget leaves field T for a new field of its own, named nm, with T's settings and value */
+  detach(T,wr,W,nm){
+    if(W===T) return null;
+    const {PDFArray,PDFHexString}=PDFLib,ctx=this.doc.context,D=ctx.obj({});
+    for(const k of FIELD_KEYS){if(k==='Parent'||k==='T') continue;const v=fInh(ctx,T,k);if(v!==undefined) D.set(pNm(k),v);}
+    for(const k of ['DA','Q']) if(!W.has(pNm(k))){const v=fInh(ctx,T,k);if(v!==undefined) D.set(pNm(k),v);}
+    D.set(pNm('T'),PDFHexString.fromText(nm));
+    const ref=ctx.register(D),K=pLook(ctx,T.get(pNm('Kids')),PDFArray),i=K?K.asArray().findIndex(x=>x===wr):-1;
+    if(i>=0) K.remove(i);
+    D.set(pNm('Kids'),ctx.obj([wr]));W.set(pNm('Parent'),ref);
+    this.acroForm().F.push(ref);
+    return {name:nm,d:D,ref};
   },
   /* Values typed into the PDF's own fields (App.fields) */
   async fillFields(){
@@ -9357,7 +9404,7 @@ Object.assign(PdfWriter.prototype,{
       if(ff&65536) return;/* push button */
       const on=String(v||'Off');
       d.set(pNm('V'),PDFName.of(on));
-      for(const wr of E.w){const W=fDict(ctx,wr),N=W&&pLook(ctx,pLook(ctx,W.get(pNm('AP')),PDFDict)?.get(pNm('N')),PDFDict);if(W) W.set(pNm('AS'),PDFName.of(N?.has(PDFName.of(on))?on:'Off'));}
+      for(const wr of fWidgets(ctx,E)){const W=fDict(ctx,wr),N=W&&pLook(ctx,pLook(ctx,W.get(pNm('AP')),PDFDict)?.get(pNm('N')),PDFDict);if(W) W.set(pNm('AS'),PDFName.of(N?.has(PDFName.of(on))?on:'Off'));}
       return;
     }
     if(ft==='Tx') d.set(pNm('V'),H(v??''));
@@ -9366,7 +9413,7 @@ Object.assign(PdfWriter.prototype,{
       if(!L.length) d.delete(pNm('V'));else d.set(pNm('V'),L.length===1?H(L[0]):ctx.obj(L.map(H)));
       if(I.length&&(!(ff&131072)||ff&2097152)) d.set(pNm('I'),ctx.obj(I));else d.delete(pNm('I'));
     }else return;
-    for(const wr of E.w) await this.fieldAP(wr,d);
+    for(const wr of fWidgets(ctx,E)) await this.fieldAP(wr,d);
   },
   /* A choice field's options: [{v (export value), l (shown)}] */
   chOpts(d){
@@ -9511,6 +9558,255 @@ function partFields(full,part,pgs){
   part.catalog.set(pNm('AcroForm'),ctx.register(af));
   pruneFields(ctx,part.catalog,annots,{});
 }
+
+/* ===== Stage 4 part 4 follow-ups: the PDF's own form fields in Forms =====
+   Pressing one of the PDF's own fields in Forms turns it into field objects (each of its widgets, on every copy of its
+   pages), selected and moving with the drag like the fields you make. Its widgets are left out of the page image and of
+   saved files through App.clean.gone, as deleted comments are; undo brings them back. A duplicated page's copy gets a
+   name of its own (name_2), so it keeps its own value. */
+const FormTake={
+  busy:false,hinted:false,
+  /* The widgets of a field, [{q (page), g (FieldModel entry)}], skipping ones already taken; null while a page's model isn't loaded */
+  now(src,name){
+    const G=goneIds(),out=[];
+    for(const q of App.pages){
+      if(q.src!==src) continue;
+      const m=FieldModel.peek(q);
+      if(!m) return null;
+      for(const g of m.fields) if(g.name===name&&!G.has(src+':'+g.id)) out.push({q,g});
+    }
+    return out;
+  },
+  async load(src,name){for(const q of App.pages) if(q.src===src&&!FieldModel.peek(q)) await FieldModel.get(q);return this.now(src,name)||[];},
+  /* Models load in the background in Forms, so pressing a field can start dragging it right away */
+  async warm(){for(const q of [...App.pages]){if(App.group!=='forms') return;if(q.src!=null&&!FieldModel.peek(q)){await FieldModel.get(q);await sleep(0);}}},
+  /* A field object for one widget, upright as on screen: a turned page's widgets are taken as turned with it (MK /R), as Folio and Acrobat make them */
+  obj(q,g,name){
+    const val=fval(q,g),fam=fieldFamily(g.font),R=((Math.round((Number.isFinite(g.rot)?g.rot:rotOf(q))/90)*90)%360+360)%360,turn=R%180!==0;
+    const w=turn?g.h:g.w,hh=turn?g.w:g.h,o={id:uid('o'),type:'field',kind:'text',name,x:g.x+g.w/2-w/2,y:g.y+g.h/2-hh/2,w,h:hh,rot:R?360-R:0,color:g.color||'#000000'};
+    if(g.bd) o.bd=g.bd;
+    if(g.bg) o.bg=g.bg;
+    if(g.size) o.size=g.size;
+    if(g.align) o.align=g.align;
+    if(fam!=='sans') o.font=fam;
+    if(g.tip) o.tip=g.tip;
+    if(g.ro) o.ro=true;
+    if(g.req) o.req=true;
+    if(g.t==='text'){o.kind=g.multi?'multi':'text';o.value=String(Array.isArray(val)?val[0]??'':val??'');if(g.max) o.max=g.max;}
+    else if(g.t==='check') Object.assign(o,{kind:'check',on:g.on||'Yes',value:val===g.on?g.on:'Off'});
+    else if(g.t==='radio') Object.assign(o,{kind:'radio',on:g.on||'Choice1',value:val&&val!=='Off'?String(val):'Off'});
+    else if(g.t==='choice'){const v0=[].concat(val??[])[0],L=g.opts.map(x=>x.l);Object.assign(o,{kind:'choice',opts:L.length?L:['Option 1'],value:v0==null?'':g.opts.find(x=>x.v===v0)?.l??String(v0)});}
+    else o.kind=/^init/i.test(name)?'init':'sig';
+    return o;
+  },
+  async take(e,p,f){
+    if(this.busy) return;
+    const v=viewOf(p),src=p.src,name=f.name;
+    let L=this.now(src,name);
+    const quick=!!L;
+    this.busy=true;
+    try{
+      L??=await this.load(src,name);
+      if(!L.length||!App.pages.includes(p)) return;
+      History.push('Edit form field');
+      const taken=fieldNames(),as=new Map(),G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id)),pages=new Set();
+      let mine=null;
+      for(const {q,g} of L){
+        const ns=q.fdup||'';
+        if(!as.has(ns)){const n=ns?dupName(name,taken):name;as.set(ns,n);taken.add(n);}
+        const o=this.obj(q,g,as.get(ns));
+        q.objs.push(o);pages.add(q);
+        if(q===p&&g===f) mine=o;
+        const id=src+':'+g.id;
+        if(!have.has(id)){have.add(id);G.push({id,src,si:q.si,rect:null,field:true});}
+      }
+      for(const k of Object.keys(App.fields)) if(k===src+':'+name||k.startsWith(src+':'+name+'@')) delete App.fields[k];
+      markDirty();
+      for(const q of pages) objsChanged(q);
+      FileCm.repaint();
+      for(const w of Viewer.views.values()) Fields.sync(w);
+      if(!this.hinted){this.hinted=true;toast('This field now moves and edits like your own. Undo brings back the original.');}
+      if(!mine) return;
+      if(quick&&v){const n=clientToNative(v,e.clientX,e.clientY);objDown(e,{v,p,x:n.x,y:n.y},mine.id);}
+      else Sel.set(p.id,[mine.id]);
+    }finally{this.busy=false;}
+  }
+};
+Hooks.pdfField=(e,p,f)=>{FormTake.take(e,p,f);};
+bus.on('group',()=>{if(App.group==='forms') FormTake.warm();});
+bus.on('doc',()=>{if(App.group==='forms') setTimeout(()=>FormTake.warm(),300);});
+
+/* ===== Stage 4 part 5: content streams =====
+   A tokenizer and operation parser for page content (binary strings, one character per byte, so untouched bytes are
+   copied exactly), with the transform followed through q, Q and cm. Saving uses it so a page with images taken out of
+   the PDF keeps its own content: each image's Do (or inline image) is found by where it lands, then dropped, or drawn
+   again in place for the object it became, so it keeps its stacking. */
+
+/* ===== Content streams (pure, unit-tested) ===== */
+const CSW=c=>c===0||c===9||c===10||c===12||c===13||c===32;
+const CSD=c=>c===40||c===41||c===60||c===62||c===91||c===93||c===123||c===125||c===47||c===37;
+/* One token at i: {k: 'v' (value) | 'o' (operator) | '[' | ']' | '<<' | '>>' | 'x' (stray delimiter), v, s, e}, or null at the end.
+   Values: numbers, booleans, null, {name}, {str} (bytes as characters; hex: true for <…>) */
+function csTok(src,i){
+  const n=src.length;
+  for(;;){
+    while(i<n&&CSW(src.charCodeAt(i))) i++;
+    if(i>=n) return null;
+    if(src.charCodeAt(i)!==37) break;
+    while(i<n&&src.charCodeAt(i)!==10&&src.charCodeAt(i)!==13) i++;
+  }
+  const s=i,c=src.charCodeAt(i);
+  if(c===40){/* a literal string: balanced parentheses, backslash escapes */
+    let d=1,out='';i++;
+    while(i<n){
+      const ch=src[i];
+      if(ch==='\\'){
+        const x=src[i+1],E={n:'\n',r:'\r',t:'\t',b:'\b',f:'\f'};
+        if(x===undefined){i++;break;}
+        if(E[x]){out+=E[x];i+=2;}
+        else if(x>='0'&&x<='7'){let k=i+1,o='';while(k<i+4&&src[k]>='0'&&src[k]<='7') o+=src[k++];out+=String.fromCharCode(parseInt(o,8)&255);i=k;}
+        else if(x==='\r') i+=src[i+2]==='\n'?3:2;
+        else if(x==='\n') i+=2;
+        else{out+=x;i+=2;}
+        continue;
+      }
+      if(ch==='(') d++;
+      else if(ch===')'&&!--d){i++;break;}
+      out+=ch;i++;
+    }
+    return {k:'v',v:{str:out},s,e:i};
+  }
+  if(c===60&&src.charCodeAt(i+1)===60) return {k:'<<',s,e:i+2};
+  if(c===62&&src.charCodeAt(i+1)===62) return {k:'>>',s,e:i+2};
+  if(c===60){
+    const j=src.indexOf('>',i),hx=src.slice(i+1,j<0?n:j).replace(/[^0-9a-fA-F]/g,'');
+    let out='';for(let k=0;k<hx.length;k+=2) out+=String.fromCharCode(parseInt(hx[k]+(hx[k+1]||'0'),16));
+    return {k:'v',v:{str:out,hex:true},s,e:j<0?n:j+1};
+  }
+  if(c===91) return {k:'[',s,e:i+1};
+  if(c===93) return {k:']',s,e:i+1};
+  if(c===47){
+    let k=i+1;while(k<n&&!CSW(src.charCodeAt(k))&&!CSD(src.charCodeAt(k))) k++;
+    return {k:'v',v:{name:src.slice(i+1,k).replace(/#([0-9a-fA-F]{2})/g,(_,x)=>String.fromCharCode(parseInt(x,16)))},s,e:k};
+  }
+  if(CSD(c)) return {k:'x',s,e:i+1};
+  let k=i;while(k<n&&!CSW(src.charCodeAt(k))&&!CSD(src.charCodeAt(k))) k++;
+  const w=src.slice(i,k);
+  if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) return {k:'v',v:+w,s,e:k};
+  if(w==='true'||w==='false') return {k:'v',v:w==='true',s,e:k};
+  if(w==='null') return {k:'v',v:null,s,e:k};
+  return {k:'o',v:w,s,e:k};
+}
+function csDict(a){const d={};for(let k=0;k+1<a.length;k+=2) d[a[k]?.name??String(a[k])]=a[k+1];return d;}
+/* The operations of a stream: [{op, args, s, e}], s…e spanning the operands and the operator. An inline image is one
+   operation, 'BI', with args [its dictionary] and the whole BI … ID … EI block in s…e. */
+function csOps(src){
+  const ops=[],st=[];
+  let args=[],a0=-1,i=0;
+  const put=v=>{if(st.length) st[st.length-1].push(v);else args.push(v);};
+  for(let t;(t=csTok(src,i));){
+    i=t.e;
+    if(!st.length&&a0<0) a0=t.s;
+    if(t.k==='v') put(t.v);
+    else if(t.k==='['||t.k==='<<'){const a=[];a.d=t.k==='<<';st.push(a);}
+    else if(t.k===']'||t.k==='>>'){const a=st.pop();if(a) put(a.d?csDict(a):a);}
+    else if(t.k==='o'){
+      if(st.length){st[st.length-1].push({op:t.v});continue;}
+      if(t.v==='BI'){
+        const D=[];
+        let u;
+        while((u=csTok(src,i))&&!(u.k==='o'&&u.v==='ID')){i=u.e;D.push(u.k==='o'?{name:u.v}:u.v);}
+        let e=src.length;
+        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again */
+          const re=/[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g;re.lastIndex=u.e;
+          for(let m;(m=re.exec(src));) if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+3,m.index+40))){e=m.index+3;break;}
+        }
+        ops.push({op:'BI',args:[csDict(D)],s:a0,e});i=e;
+      }else ops.push({op:t.v,args,s:a0,e:t.e});
+      args=[];a0=-1;
+    }
+  }
+  return ops;
+}
+/* Where each image is painted: [{i (operation index), name (XObject name; null for an inline image), C (the transform)}] */
+function csImages(ops,isImage){
+  const out=[],st=[];
+  let C=[1,0,0,1,0,0];
+  ops.forEach((o,i)=>{
+    if(o.op==='q') st.push(C);
+    else if(o.op==='Q'){if(st.length) C=st.pop();}
+    else if(o.op==='cm'){if(o.args.length===6&&o.args.every(x=>typeof x==='number')) C=mmul(C,o.args);}
+    else if(o.op==='Do'){const nm=o.args[0]?.name;if(nm!=null&&isImage(nm)) out.push({i,name:nm,C});}
+    else if(o.op==='BI') out.push({i,name:null,C});
+  });
+  return out;
+}
+/* The unit square under C, as an image's corners in page units (top-left, top-right, bottom-left, bottom-right) */
+function csQuad(C,view){
+  const P=(u,w)=>[C[0]*u+C[2]*w+C[4]-view[0],view[3]-(C[1]*u+C[3]*w+C[5])];
+  return [...P(0,1),...P(1,1),...P(0,0),...P(1,0)];
+}
+function quadNear(a,b){
+  if(!a||!b||a.length!==8||b.length!==8) return false;
+  const t=Math.max(1,0.012*Math.max(Math.hypot(a[2]-a[0],a[3]-a[1]),Math.hypot(a[4]-a[0],a[5]-a[1])));
+  return a.every((x,k)=>Math.abs(x-b[k])<=t);
+}
+function minv(M){const [a,b,c,d,e,f]=M,D=a*d-b*c;if(!(Math.abs(D)>1e-12)) return null;return [d/D,-b/D,-c/D,a/D,(c*f-d*e)/D,(b*e-a*f)/D];}
+/* The stream with some operations replaced: edits = [[operation index, new text]] */
+function csReplace(src,ops,edits){
+  let out='',at=0;
+  for(const [i,txt] of [...edits].sort((x,y)=>ops[x[0]].s-ops[y[0]].s)){const o=ops[i];if(o.s<at) continue;out+=src.slice(at,o.s)+txt;at=o.e;}
+  return out+src.slice(at);
+}
+const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
+/* ===== end of content streams ===== */
+
+Object.assign(PdfWriter.prototype,{
+  /* A page whose images were taken out keeps its own content (see the banner). Returns the ids of objects and covers
+     drawn in place, so draw() leaves them out; null when an image can't be found at the top level of the page's
+     content (inside a form XObject, say): the page is then saved as a picture. */
+  async inPlace(pg,p){
+    const {PDFArray,PDFDict,PDFRawStream,decodePDFRawStream}=PDFLib,ctx=this.doc.context,v=p.view;
+    let src;
+    try{
+      const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      src=L.map(r=>{const st=ctx.lookup(r);return latin1(st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getUnencodedContents?st.getUnencodedContents():st.getContents());}).join('\n');
+    }catch(e){console.warn('Folio: can’t read a page’s content',e);return null;}
+    const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+    const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
+    const draws=csImages(ops,isImg),used=new Set(),hits=[];
+    for(const e of p.hid){
+      const k=draws.findIndex((d,j)=>!used.has(j)&&quadNear(csQuad(d.C,v),e.q));
+      if(k<0) return null;
+      used.add(k);hits.push({e,d:draws[k]});
+    }
+    /* this page's own resources, so unused images can go without touching pages that share them */
+    const res=res0?res0.clone(ctx):ctx.obj({}),xo=xo0?xo0.clone(ctx):null;
+    if(xo) res.set(pNm('XObject'),xo);
+    pg.node.set(pNm('Resources'),res);
+    const g=new PageOps(this,pg),skip=new Set(),edits=[];
+    for(const {e,d} of hits){
+      const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
+      if(!o){edits.push([d.i,'']);continue;}/* deleted, or moved to another page and drawn there */
+      const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
+      if(!Ci) return null;
+      const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
+      if(!draw){edits.push([d.i,'']);continue;}
+      edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+      skip.add(o.id);
+      if(o.from.patch) skip.add(o.from.patch);
+    }
+    const out='q\n'+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
+    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
+    /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
+    if(xo){
+      const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+      for(const [k] of xo.entries()){const n=k.decodeText();if(!keep.has(n)&&isImg(n)) xo.delete(k);}
+    }
+    return skip;
+  }
+});
 /* @@JS */
 boot();
 </script>
