@@ -9922,14 +9922,15 @@ function coverAt(covers,x,y){
    within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
 function onBase(B,x,y){
   for(const b of B||[]){
-    const dx=b[2]-b[0],dy=b[3]-b[1],L=Math.hypot(dx,dy)||1e-9,px=x-b[0],py=y-b[1],u=(px*dx+py*dy)/L,d=Math.abs(px*dy-py*dx)/L,s=b[4]||10;
-    if(d<=0.4*s&&u>=-0.3*s&&u<=L+0.3*s) return true;
+    const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
+    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s;/* b[6]: how far past its ends, in em */
+    if(d<=0.4*s&&u>=-e&&u<=L+e) return true;
   }
   return false;
 }
 const coverCount=o=>(o.base||[]).reduce((n,b)=>n+(b[5]||0),0);
-/* A cover can be see-through once most of its line's glyphs were left out (paths and Type3 glyphs aren't caught) */
-const seeThrough=(o,m)=>!!m&&!!o.base?.length&&(m.get(o.id)||0)>=Math.max(1,0.6*coverCount(o));
+/* A cover can be see-through only once every glyph of its lines was left out (paths and Type3 glyphs aren't caught), so nothing of the original shows */
+const seeThrough=(o,m)=>!!m&&!!o.base?.length&&(m.get(o.id)||0)>=Math.max(1,coverCount(o));
 /* The standard 14 font that a base font name means, or null: Arial is Helvetica's twin and Times New Roman is Times */
 function stdFontName(n){
   const s=String(n||'').replace(/^[A-Z]{6}\+/,'').replace(/[\s_-]+/g,''),b=/bold|black|heavy/i.test(s),it=/italic|oblique/i.test(s);
@@ -9943,6 +9944,13 @@ function stdFontName(n){
 /* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
 const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
 const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
+/* Where an edit changed a line: [a, b] = how many characters at the start and at the end stayed the same */
+function editSpan(t0,t1){
+  const n=t0.length,m=t1.length;
+  let a=0;while(a<n&&a<m&&t0[a]===t1[a]) a++;
+  let b=0;while(b<n-a&&b<m-a&&t0[n-1-b]===t1[m-1-b]) b++;
+  return [a,b];
+}
 /* ===== end of content streams ===== */
 
 Object.assign(PdfWriter.prototype,{
@@ -10059,7 +10067,7 @@ Object.assign(PdfWriter.prototype,{
         if(t!=null) edits.push([rec.i,t]);
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
-      for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,0.6*coverCount(c))) skip.add(c.id);}
+      for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
     }
     if(!edits.length&&!clip) return skip;
     const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
@@ -10087,7 +10095,7 @@ function textGate(ctx,covers,s,count){
     };
   }
 }
-const coverKey=p=>{let k='';for(const o of p?.objs||[]) if(o.type==='patch'&&o.base) k+='|cv:'+o.id;return k;};
+const coverKey=p=>{let k='';for(const o of p?.objs||[]) if(o.type==='patch'&&o.base) k+='|cv:'+o.id+':'+o.base.map(b=>b.join(',')).join(';');return k;};
 FrameView.prototype.seeCovers=function(c){
   for(const o of this.p.objs) if(o.type==='patch'&&o.base){const el=this.pg.querySelector(`.ob[data-oid="${CSS.escape(o.id)}"]`);if(el) el.classList.toggle('see',seeThrough(o,c?._covers));}
 };
@@ -10183,6 +10191,203 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
     return at0.call(this,hit,quiet);
   };
 }
+
+/* ===== Stage 4 part 5c follow-ups: a text edit keeps the rest of its line =====
+   When an edit of the PDF's text closes, the unchanged start and end of the line stay the PDF's own glyphs (colors,
+   fonts and bold kept): the cover shrinks to the characters that changed (tight baseline ends, base[6]) and the text
+   object keeps only the new characters, in the font and color of the ones they replace. When the new characters are
+   wider or narrower, the rest of the line is replaced too, so nothing overlaps. One-line edits of level text only. */
+const EditKeep=new WeakMap();
+const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
+/* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
+function lineChars(m,l){
+  const [a,b]=String(l.key).split('-').map(Number),lo=Math.min(a,b),hi=Math.max(a,b);
+  const its=m.items.filter(it=>it.idx>=lo&&it.idx<=hi&&it.str&&Math.abs(it.uy-l.uy)<0.5*l.size&&it.ux>=l.ux0-0.5&&it.ux<=l.ux1+0.5).sort((p,q)=>p.ux-q.ux);
+  if(its.some(it=>it.dir==='rtl')) return null;
+  const out=[];
+  let end=null;
+  for(const it of its){
+    if(end!=null&&it.ux-end>0.18*it.size&&!(out.length&&/\s/.test(out[out.length-1].ch))&&!/^\s/.test(it.str)) out.push({ch:' ',x0:end,x1:it.ux,it:null});
+    for(let k=0;k<it.str.length;k++){
+      const x0=uAt(it,k),x1=uAt(it,k+1),L=LIG_SPLIT[it.str[k]]||it.str[k];
+      for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:x0+(x1-x0)*j/L.length,x1:x0+(x1-x0)*(j+1)/L.length,it});
+    }
+    end=it.ux+it.w;
+  }
+  while(out.length&&/\s/.test(out[out.length-1].ch)) out.pop();
+  return out.map(c=>c.ch).join('')===l.text?out:null;
+}
+/* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
+function charColors(v,l,C){
+  const c=v?.canvas;
+  if(!c||!C.length) return null;
+  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
+  if(X1<=X0||Y1<=Y0) return null;
+  const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
+  return C.map(ch=>{
+    let best=null,bd=60;
+    for(let x=Math.max(0,Math.floor(ch.x0*s)-X0);x<Math.min(W,Math.ceil(ch.x1*s)-X0);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;best=[d[k],d[k+1],d[k+2]];}}
+    return best?hex(best):null;
+  });
+}
+{
+  const er1=editRuns;
+  editRuns=async function(p,v,runs,click){
+    const pre=[];
+    try{
+      const m=await TextModel.get(p);
+      if(m&&v?.canvas) for(const run of runs){
+        const l=run[0];
+        if(run.length!==1||Math.abs(normDeg(l.ang||0))>0.5) continue;
+        const C=lineChars(m,l),cols=C&&charColors(v,l,C);
+        if(cols) pre.push({key:l.key,l,C,cols,m,text:l.text});
+      }
+    }catch(e){}
+    const r=await er1.call(this,p,v,runs,click);
+    for(const x of pre){const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===x.key),o=pt&&p.objs.find(o=>o.type==='text'&&o.patch===pt.id);if(o) EditKeep.set(o,x);}
+    return r;
+  };
+}
+function keepLine(o,p,t0){
+  const I=EditKeep.get(o),pt=o.patch&&p.objs.find(x=>x.id===o.patch),t1=o.text||'';
+  if(!I||!pt||t1===t0||/\n/.test(t1)||I.text!==t0) return;
+  const {l,C,cols,m}=I,n=t0.length;
+  let [a,b]=editSpan(t0,t1);
+  if(!a&&!b) return;/* all of it changed: the whole line stays one edit */
+  const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
+  const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
+  let mid=t1.slice(a,t1.length-b);
+  const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?Measure.w(mid,st):0;
+  if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
+  if(n-b>a){
+    const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
+    Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15].map(v=>Math.round(v*100)/100)]});
+  }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
+  if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
+  if(!o.bold) delete o.bold;
+  if(!o.italic) delete o.italic;
+  const Lt=layoutText(o);
+  Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});
+  objsChanged(p);
+}
+{
+  const d0=TextEdit.done;
+  TextEdit.done=function(...a){
+    const S=this.on,r=d0.apply(this,a);
+    const after=()=>{if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&styleKey(S.o)===S.style0) keepLine(S.o,S.p,S.text0);};
+    if(r&&typeof r.then==='function') r.then(after);else after();
+    return r;
+  };
+}
+
+/* ===== Stage 4 part 6: more export =====
+   Page images (PNG or JPEG at a chosen resolution: one file, or a zip), the document's text (.txt) and every image in
+   it (a zip). All three read the PDF as Save PDF would write it, so edits, redactions and added objects are included. */
+Object.assign(ICONS,{
+  pageImg:'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="9.5" cy="9" r="1.6"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 19"/>',
+  textFile:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15.5h6M9 19h4"/>',
+  images:'<rect x="3" y="6" width="14" height="12" rx="1.5"/><path d="M7 3h13a1 1 0 0 1 1 1v11"/><circle cx="8" cy="10" r="1.4"/><path d="M3 16l4-4 3 3 2-2 5 5"/>'
+});
+const hasAlphaC=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4) if(d[i]<250) return true;return false;};
+const canvasBytes=async(c,png,q=0.92)=>{const b=await new Promise(r=>c.toBlob(r,png?'image/png':'image/jpeg',q));return b?new Uint8Array(await b.arrayBuffer()):null;};
+const Exp={
+  /* The PDF as it would be saved, opened with PDF.js */
+  async doc(pages,label){
+    if(!(await Out.redactFirst(pages))) return null;
+    const r=await Out.build(pages,label);
+    if(!r) return null;
+    try{return await pdfjsLib.getDocument({data:r.bytes.slice(),worker:pdfWorker(),isEvalSupported:false}).promise;}
+    catch(e){console.error(e);toast('The pages couldn’t be read back for export.',{kind:'err'});return null;}
+  },
+  async pageImages(){
+    if(!App.pages.length||Out.busy) return;
+    const T=PageSel.target(),some=T.length&&T.length<App.pages.length,st={which:some&&PageSel.ids.size>1?'these':'all',fmt:Prefs.get('expFmt','png'),dpi:String(Prefs.get('expDpi',150))};
+    const body=h('div',null,
+      h('div','fld',h('span',null,'Pages'),seg([['all','All pages'],...(some?[['these',T.length===1?'This page':`${T.length} selected`]]:[])],st.which,v=>{st.which=v;})),
+      h('div','fld',h('span',null,'Format'),seg([['png','PNG'],['jpeg','JPEG']],st.fmt,v=>{st.fmt=v;})),
+      h('div','fld',h('span',null,'Resolution'),seg([['72','72 dpi'],['150','150 dpi'],['300','300 dpi']],st.dpi,v=>{st.dpi=v;})),
+      h('p',{class:'op-note',style:{margin:'10px 0 0'}},'PNG keeps text sharp; JPEG makes smaller files of photos.'));
+    if(!(await Dialog.open({title:'Save pages as images',body,actions:[{label:'Cancel',value:false},{label:'Save',kind:'primary',value:true}]}))) return;
+    Prefs.set('expFmt',st.fmt);Prefs.set('expDpi',+st.dpi);
+    const pages=st.which==='these'?T:App.pages,nums=pages.map(p=>App.pages.indexOf(p)+1),png=st.fmt==='png',ext=png?'png':'jpg';
+    const pdf=await this.doc(pages,'Saving images');
+    if(!pdf) return;
+    Out.busy=true;Busy.start('Saving images…');
+    try{
+      const files=[],base=baseName(App.docName);
+      for(let i=1;i<=pdf.numPages;i++){
+        status(`Page ${i} of ${pdf.numPages}`);
+        const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),S=Math.min(+st.dpi/72,Math.sqrt(36e6/(v1.width*v1.height))),vp=page.getViewport({scale:S}),c=document.createElement('canvas');
+        c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
+        const x=c.getContext('2d');
+        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+        await page.render({canvasContext:x,viewport:vp,annotationMode:1}).promise;
+        files.push({name:`${base} page ${nums[i-1]}.${ext}`,data:await canvasBytes(c,png)});
+        c.width=c.height=0;page.cleanup();await sleep(0);
+      }
+      await pdf.destroy();
+      const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
+        :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
+      if(ok) toast(files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
+    }catch(e){console.error(e);toast(`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
+    finally{Out.busy=false;Busy.end();}
+  },
+  async text(){
+    if(!App.pages.length||Out.busy) return;
+    const pdf=await this.doc(App.pages,'Saving text');
+    if(!pdf) return;
+    Out.busy=true;Busy.start('Saving text…');
+    try{
+      const parts=[];
+      for(let i=1;i<=pdf.numPages;i++){
+        const tc=await (await pdf.getPage(i)).getTextContent();
+        let s='';
+        for(const it of tc.items){if(it.str===undefined) continue;s+=it.str;if(it.hasEOL) s+='\n';}
+        parts.push(s.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim());
+      }
+      await pdf.destroy();
+      const txt=parts.join('\n\n');
+      if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) toast('Text saved');
+    }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
+    finally{Out.busy=false;Busy.end();}
+  },
+  async images(){
+    if(!App.pages.length||Out.busy) return;
+    const pdf=await this.doc(App.pages,'Collecting images');
+    if(!pdf) return;
+    Out.busy=true;Busy.start('Collecting images…');
+    try{
+      const files=[],seen=new Set(),base=baseName(App.docName);
+      for(let i=1;i<=pdf.numPages;i++){
+        status(`Page ${i} of ${pdf.numPages}`);
+        const page=await pdf.getPage(i),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
+        let k=0;
+        for(const g of imagePlacements(ol.fnArray,ol.argsArray,pdfjsLib.OPS)){
+          if(g.id){if(seen.has(g.id)) continue;seen.add(g.id);}
+          const c=await imgCanvas(page,g);
+          if(!c) continue;
+          const png=hasAlphaC(c)||flatColors(c);
+          files.push({name:`${base} page ${i} image ${++k}.${png?'png':'jpg'}`,data:await canvasBytes(c,png,0.95)});
+          c.width=c.height=0;
+        }
+        await sleep(0);
+      }
+      await pdf.destroy();
+      if(!files.length){toast('There are no images in this document.');return;}
+      if(await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} images.zip`)) toast(`${plural(files.length,'image')} saved`);
+    }catch(e){console.error(e);toast(`The images couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
+    finally{Out.busy=false;Busy.end();}
+  }
+};
+[
+  {id:'pageimgs',label:'Page images',icon:'pageImg',on:()=>App.pages.length>0,run:()=>Exp.pageImages()},
+  {id:'exptext',label:'Text',icon:'textFile',on:()=>App.pages.length>0,run:()=>Exp.text()},
+  {id:'allimgs',label:'Images',icon:'images',on:()=>App.pages.length>0,run:()=>Exp.images()}
+].forEach(a=>Actions.add(a));
+Object.assign(group('export'),{items:['save','|','extract','split','|','pageimgs','exptext','allimgs'],note:''});
 /* @@JS */
 boot();
 </script>
