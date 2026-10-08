@@ -629,6 +629,8 @@ button.cm-who{font:inherit;font-weight:600;color:inherit;padding:0 3px;margin:0 
 body[data-group="forms"] .pf{outline:1px dashed rgba(46,91,216,.6);outline-offset:-1px;background:rgba(46,91,216,.1);cursor:move}
 body[data-group="forms"] .pf::after{content:attr(data-name);position:absolute;left:0;bottom:100%;max-width:220px;padding:1px 5px;border-radius:4px 4px 0 0;background:#2E5BD8;color:#fff;font:600 10px/1.35 "IBM Plex Sans",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 body[data-group="forms"] .pf:is(.pf-check,.pf-radio)::after{left:100%;bottom:auto;top:50%;transform:translateY(-50%);margin-left:3px;border-radius:4px}
+/* Required fields that are empty, listed before saving */
+.req-list{margin:0;padding-left:20px;line-height:1.55}
 /* @@CSS */
 </style>
 </head>
@@ -8731,7 +8733,7 @@ class PageOps{
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
 class PdfWriter{
-  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0};}
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0};}
   async open(src){
     if(!src||src.encrypted) return null;
     try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
@@ -8863,7 +8865,7 @@ class PdfWriter{
       if(clean.js) pg.node.delete(pNm('AA'));
       let ras=null,skip=null;
       /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
-      if(s.kind!=='raster'&&p.hid?.length) skip=await this.inPlace(pg,p);
+      if(s.kind!=='raster'&&(p.hid?.length||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
       if(s.kind==='raster'||(p.hid?.length&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
@@ -8926,6 +8928,7 @@ const Out={
     const bits=[];
     if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
     if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
+    if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
     if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
     toast(bits.length?`${what}. Note: ${bits.join('; ')}.`:what,{ms:bits.length?9000:3400});
   },
@@ -9636,6 +9639,53 @@ Hooks.pdfField=(e,p,f)=>{FormTake.take(e,p,f);};
 bus.on('group',()=>{if(App.group==='forms') FormTake.warm();});
 bus.on('doc',()=>{if(App.group==='forms') setTimeout(()=>FormTake.warm(),300);});
 
+/* Required fields: Save PDF warns about ones still empty (yours and the PDF's own; read-only ones can't be filled, so
+   they're left out) and can show the first in Fill & Sign. A signature or initials field is empty until one sits inside. */
+async function emptyRequired(pages){
+  const out=[],seen=new Set(),G=goneIds(),blank=v=>emptyVal(v)||(typeof v==='string'&&!v.trim());
+  const signed=(p,b)=>p.objs.some(x=>x.sig&&Math.abs(x.x+x.w/2-(b.x+b.w/2))<b.w/2&&Math.abs(x.y+x.h/2-(b.y+b.h/2))<b.h/2);
+  for(const [i,p] of pages.entries()){
+    const add=(key,empty,label,box)=>{if(seen.has(key)) return;seen.add(key);if(empty) out.push({p,i,label,box});};/* fields sharing a value count once */
+    for(const o of p.objs) if(o.type==='field'&&o.req&&!o.ro){
+      const sig=o.kind==='sig'||o.kind==='init';
+      add(sig?'o:'+o.id:'o:'+o.name,sig?!signed(p,o):blank(fv(o)),o.tip||o.name,objAABB(o));
+    }
+    const m=p.src!=null?await FieldModel.get(p):null;
+    for(const f of m?.fields||[]) if(f.req&&!f.ro&&!G.has(p.src+':'+f.id))
+      add(f.t==='sig'?'w:'+p.id+':'+f.id:'f:'+fkey(p,f),f.t==='sig'?!signed(p,f):blank(fval(p,f)),f.tip||f.name,{x:f.x,y:f.y,w:f.w,h:f.h});
+  }
+  return out;
+}
+async function requiredFirst(pages){
+  const L=await emptyRequired(pages),one=L.length===1;
+  if(!L.length) return true;
+  const v=await Dialog.open({title:one?'A required field is empty':`${L.length} required fields are empty`,
+    body:h('div',null,h('p',{style:{margin:'0 0 8px'}},`The form asks for ${one?'this':'these'} before it’s complete:`),
+      h('ul','req-list',...L.slice(0,6).map(x=>h('li',null,`${x.label} (page ${x.i+1})`)),L.length>6?h('li',null,`and ${L.length-6} more`):null)),
+    actions:[{label:'Cancel',value:null},{label:'Save anyway',value:'save'},{label:one?'Go to the field':'Go to the first',value:'go',kind:'primary'}]});
+  if(v==='save') return true;
+  if(v==='go') showField(L[0]);
+  return false;
+}
+function showField(x){
+  if(App.group!=='sign') setGroup('sign');
+  goToPage(x.i,rotOf(x.p)?{}:{y:Math.max(0,x.box.y-80)});
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const v=viewOf(x.p),b=x.box;
+    if(!v) return;
+    const f=h('div',{class:'cm-flash',style:{left:zpx(b.x),top:zpx(b.y),width:zpx(b.w),height:zpx(b.h)}});
+    v.layer('guides').append(f);setTimeout(()=>f.remove(),1900);
+  }));
+}
+{
+  const save0=Out.save;
+  Out.save=async function(...a){
+    if(!App.pages.length||this.busy) return;
+    if(!(await requiredFirst(App.pages))) return;
+    return save0.apply(this,a);
+  };
+}
+
 /* ===== Stage 4 part 5: content streams =====
    A tokenizer and operation parser for page content (binary strings, one character per byte, so untouched bytes are
    copied exactly), with the transform followed through q, Q and cm. Saving uses it so a page with images taken out of
@@ -9759,43 +9809,193 @@ function csReplace(src,ops,edits){
   return out+src.slice(at);
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
+/* ===== Text in content streams (stage 4 part 5b) =====
+   Glyphs are placed as the PDF places them: text state (Tc, Tw, Tz, TL, Tf, Ts) is part of the graphics state, Tm and the
+   line matrix live between BT and ET, and each glyph advances by (w0·Tfs + Tc + Tw for a one-byte space)·Th. */
+/* Each text operation's pieces: [{i, F, fs, th, start (PDF point), lost (positions unknown after a font without widths), known,
+   items: [{s (code bytes), adv (text-space advance), x, y (the glyph's middle, PDF space)} | {n (a TJ number)}]}].
+   fontOf(name) → {two (two-byte codes), w(code) (width per unit size)} or null when its widths are unknown. */
+function csText(ops,fontOf){
+  const out=[],st=[];
+  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0},Tm=null,Tlm=null,lost=false;
+  const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
+  const show=(i,parts)=>{
+    const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
+    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],lost,known:!!F,items:[]};
+    for(const p of parts){
+      if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
+      const s=p?.str;
+      if(s==null) continue;
+      if(!F){lost=true;continue;}
+      const step=F.two?2:1;
+      for(let k=0;k+step<=s.length;k+=step){
+        const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
+        const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
+        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5]});
+        Tm=mmul(Tm,[1,0,0,1,adv,0]);
+      }
+    }
+    out.push(rec);
+  };
+  ops.forEach((o,i)=>{
+    const a=o.args,n=k=>typeof a[k]==='number'?a[k]:0;
+    switch(o.op){
+      case 'q':st.push({C,T:{...T}});break;
+      case 'Q':{const g=st.pop();if(g){C=g.C;T=g.T;}break;}
+      case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
+      case 'BT':Tm=Tlm=[1,0,0,1,0,0];lost=false;break;
+      case 'ET':Tm=Tlm=null;break;
+      case 'Tc':T.c=n(0);break;
+      case 'Tw':T.w=n(0);break;
+      case 'Tz':T.h=n(0)/100;break;
+      case 'TL':T.l=n(0);break;
+      case 'Ts':T.r=n(0);break;
+      case 'Tf':T.f=a[0]?.name??null;T.fs=n(1);break;
+      case 'Td':if(Tlm) move(n(0),n(1));break;
+      case 'TD':if(Tlm){T.l=-n(1);move(n(0),n(1));}break;
+      case 'Tm':if(Tlm&&a.length>=6){Tm=Tlm=[0,1,2,3,4,5].map(n);lost=false;}break;
+      case 'T*':if(Tlm) move(0,-T.l);break;
+      case 'Tj':if(Tm) show(i,[a[0]]);break;
+      case 'TJ':if(Tm) show(i,Array.isArray(a[0])?a[0]:[]);break;
+      case "'":if(Tm){move(0,-T.l);show(i,[a[0]]);}break;
+      case '"':if(Tm){T.w=n(0);T.c=n(1);move(0,-T.l);show(i,[a[2]]);}break;
+    }
+  });
+  return out;
+}
+const csHex=s=>{let h='';for(let k=0;k<s.length;k++) h+=s.charCodeAt(k).toString(16).padStart(2,'0');return '<'+h+'>';};
+/* A text operation without the glyphs drop(item) picks, as TJ: each dropped glyph becomes a TJ offset of its advance,
+   so the rest of the line keeps its place. null when nothing is dropped. */
+function csDropText(o,rec,drop){
+  if(rec.lost||!rec.known||!rec.fs||!rec.th) return null;
+  const parts=[];
+  let run='',gap=0,any=false;
+  const flush=()=>{if(run){parts.push(csHex(run));run='';}};
+  for(const it of rec.items){
+    if(it.n!=null){flush();gap+=it.n;continue;}
+    if(drop(it)){any=true;flush();gap-=it.adv/(rec.fs*rec.th)*1000;continue;}
+    if(gap){parts.push(nf(gap));gap=0;}
+    run+=it.s;
+  }
+  if(!any) return null;
+  flush();
+  if(gap) parts.push(nf(gap));
+  return csLead(o)+'['+parts.join(' ')+'] TJ';
+}
+/* What a ' or " operation does besides showing text */
+const csLead=o=>o.op==="'"?'T* ':o.op==='"'?`${nf(+o.args[0]||0)} Tw ${nf(+o.args[1]||0)} Tc T* `:'';
+/* Whether dropping text operation i whole leaves the rest in place: the next text shown is placed afresh first */
+function csSafe(ops,i){
+  for(let k=i+1;k<ops.length;k++){const op=ops[k].op;if(op==='Tj'||op==='TJ') return false;if(['Td','TD','Tm','T*',"'",'"','ET','BT'].includes(op)) return true;}
+  return true;
+}
+/* The cover (an Edit text patch: a box with rects in it, turned by rot) that point x, y (page units) falls in, or -1 */
+function coverAt(covers,x,y){
+  for(let k=0;k<covers.length;k++){
+    const c=covers[k],[lx,ly]=rotVec(x-(c.x+c.w/2),y-(c.y+c.h/2),-(c.rot||0)),u=lx+c.w/2,w=ly+c.h/2;
+    if((c.rects||[]).some(r=>u>=r[0]&&u<=r[0]+r[2]&&w>=r[1]&&w<=r[1]+r[3])) return k;
+  }
+  return -1;
+}
+/* The standard 14 font that a base font name means, or null: Arial is Helvetica's twin and Times New Roman is Times */
+function stdFontName(n){
+  const s=String(n||'').replace(/^[A-Z]{6}\+/,'').replace(/[\s_-]+/g,''),b=/bold|black|heavy/i.test(s),it=/italic|oblique/i.test(s);
+  if(/^(helvetica|arial)/i.test(s)) return 'Helvetica'+(b||it?'-'+(b?'Bold':'')+(it?'Oblique':''):'');
+  if(/^times/i.test(s)) return b&&it?'Times-BoldItalic':b?'Times-Bold':it?'Times-Italic':'Times-Roman';
+  if(/^courier/i.test(s)) return 'Courier'+(b||it?'-'+(b?'Bold':'')+(it?'Oblique':''):'');
+  if(/^symbol/i.test(s)) return 'Symbol';
+  if(/^zapfdingbats/i.test(s)) return 'ZapfDingbats';
+  return null;
+}
+/* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
+const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
+const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
 /* ===== end of content streams ===== */
 
 Object.assign(PdfWriter.prototype,{
-  /* A page whose images were taken out keeps its own content (see the banner). Returns the ids of objects and covers
-     drawn in place, so draw() leaves them out; null when an image can't be found at the top level of the page's
-     content (inside a form XObject, say): the page is then saved as a picture. */
+  /* Widths of a page font, per unit size: {two, w(code)}; null when they can't be known (vertical or unusual CMaps) */
+  fontWidths(fd){
+    if(!fd) return null;
+    const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,N=x=>{x=ctx.lookup(x);return x?.asNumber?x.asNumber():undefined;},A=x=>pLook(ctx,x,PDFArray)?.asArray()||[];
+    const sub=pName(fd.get(pNm('Subtype')));
+    if(sub==='Type0'){
+      if(pName(fd.get(pNm('Encoding')))!=='Identity-H') return null;
+      const df=pLook(ctx,A(fd.get(pNm('DescendantFonts')))[0],PDFDict);
+      if(!df) return null;
+      const dw=N(df.get(pNm('DW')))??1000,W=A(df.get(pNm('W'))),R=[];/* [first, last, width] or [first, [widths]] */
+      for(let k=0;k<W.length;){const c=N(W[k]),nx=ctx.lookup(W[k+1]);if(c==null) break;if(nx instanceof PDFArray){R.push([c,nx.asArray().map(N)]);k+=2;}else{R.push([c,N(nx),N(W[k+2])]);k+=3;}}
+      const memo=new Map();
+      return {two:true,w:code=>{
+        if(!memo.has(code)){let w=dw;for(const r of R){if(Array.isArray(r[1])){if(code>=r[0]&&code<r[0]+r[1].length){w=r[1][code-r[0]]??dw;break;}}else if(code>=r[0]&&code<=r[1]){w=r[2]??dw;break;}}memo.set(code,w/1000);}
+        return memo.get(code);
+      }};
+    }
+    const first=N(fd.get(pNm('FirstChar')))??0,Ws=A(fd.get(pNm('Widths'))).map(N),desc=pLook(ctx,fd.get(pNm('FontDescriptor')),PDFDict),miss=N(desc?.get(pNm('MissingWidth')))??0;
+    const scale=sub==='Type3'?(A(fd.get(pNm('FontMatrix'))).map(N)[0]??0.001):0.001;
+    if(Ws.length) return {two:false,w:code=>(Ws[code-first]??miss)*scale};
+    const std=stdFontName(pName(fd.get(pNm('BaseFont'))));
+    let E=null;
+    try{E=std&&PDFLib.StandardFontEmbedder?.for(std);}catch(e){}
+    if(!E) return null;
+    const memo=new Map();
+    return {two:false,w:code=>{if(!memo.has(code)){let w=0.5;try{w=E.widthOfTextAtSize(winChar(code),1);}catch(e){}memo.set(code,w);}return memo.get(code);}};
+  },
+  /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
+     lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
+     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
+     null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
+     the page is then saved as a picture. */
   async inPlace(pg,p){
-    const {PDFArray,PDFDict,PDFRawStream,decodePDFRawStream}=PDFLib,ctx=this.doc.context,v=p.view;
+    const {PDFArray,PDFDict,PDFRawStream,decodePDFRawStream}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
+    const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
       src=L.map(r=>{const st=ctx.lookup(r);return latin1(st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getUnencodedContents?st.getUnencodedContents():st.getContents());}).join('\n');
-    }catch(e){console.warn('Folio: can’t read a page’s content',e);return null;}
+    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length?null:new Set();}
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
-    const draws=csImages(ops,isImg),used=new Set(),hits=[];
-    for(const e of p.hid){
-      const k=draws.findIndex((d,j)=>!used.has(j)&&quadNear(csQuad(d.C,v),e.q));
-      if(k<0) return null;
-      used.add(k);hits.push({e,d:draws[k]});
+    const skip=new Set(),edits=[];
+    let xo=null;
+    if(hid.length){
+      const draws=csImages(ops,isImg),used=new Set(),hits=[];
+      for(const e of hid){
+        const k=draws.findIndex((d,j)=>!used.has(j)&&quadNear(csQuad(d.C,v),e.q));
+        if(k<0) return null;
+        used.add(k);hits.push({e,d:draws[k]});
+      }
+      /* this page's own resources, so unused images can go without touching pages that share them */
+      const res=res0?res0.clone(ctx):ctx.obj({});
+      xo=xo0?xo0.clone(ctx):null;
+      if(xo) res.set(pNm('XObject'),xo);
+      pg.node.set(pNm('Resources'),res);
+      const g=new PageOps(this,pg);
+      for(const {e,d} of hits){
+        const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
+        if(!o){edits.push([d.i,'']);continue;}/* deleted, or moved to another page and drawn there */
+        const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
+        if(!Ci) return null;
+        const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
+        if(!draw){edits.push([d.i,'']);continue;}
+        edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        skip.add(o.id);
+        if(o.from.patch) skip.add(o.from.patch);
+      }
     }
-    /* this page's own resources, so unused images can go without touching pages that share them */
-    const res=res0?res0.clone(ctx):ctx.obj({}),xo=xo0?xo0.clone(ctx):null;
-    if(xo) res.set(pNm('XObject'),xo);
-    pg.node.set(pNm('Resources'),res);
-    const g=new PageOps(this,pg),skip=new Set(),edits=[];
-    for(const {e,d} of hits){
-      const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
-      if(!o){edits.push([d.i,'']);continue;}/* deleted, or moved to another page and drawn there */
-      const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
-      if(!Ci) return null;
-      const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
-      if(!draw){edits.push([d.i,'']);continue;}
-      edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
-      skip.add(o.id);
-      if(o.from.patch) skip.add(o.from.patch);
+    if(covers.length){
+      const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),hit=new Set();
+      const fontOf=nm=>{if(!memo.has(nm)) memo.set(nm,this.fontWidths(pLook(ctx,fonts?.get(pNm(nm)),PDFDict)));return memo.get(nm);};
+      const at=(x,y)=>coverAt(covers,x-v[0],v[3]-y);
+      for(const rec of csText(ops,fontOf)){
+        const o=ops[rec.i];
+        let t=null;
+        if(rec.known) t=csDropText(o,rec,it=>{const k=at(it.x,it.y);if(k<0) return false;hit.add(k);return true;});
+        else if(!rec.lost){const k=at(...rec.start);if(k>=0&&csSafe(ops,rec.i)){hit.add(k);t=csLead(o).trim();}}
+        if(t!=null) edits.push([rec.i,t]);
+      }
+      this.notes.under+=covers.length-hit.size;/* text in a form XObject, or in a font whose widths aren't known */
     }
+    if(!edits.length) return skip;
     const out='q\n'+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
