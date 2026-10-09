@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Folio PDF editor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 3h11l7 7v19H8z' fill='%23FAFBFC' stroke='%231E2430' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M19 3v7h7' fill='none' stroke='%231E2430' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 17h10' stroke='%23F5D547' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M12 23h7' stroke='%232E5BD8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -40,9 +41,9 @@ button:disabled{cursor:default}
 #app:not(.side-on){--side-w:0px}
 #app:not(.side-on) #side,#app:not(.insp-on) #insp{display:none}
 #app:not(.insp-on){--insp-w:0px}
-#app.no-doc{grid-template-rows:var(--top-h) 0 minmax(0,1fr)}
-#app.no-doc :is(#rail,#strip,#side,#insp,.doc-only){display:none}
-#app.no-doc #desk{grid-area:2/1/4/5}
+#app:is(.no-doc,.home){grid-template-rows:var(--top-h) 0 minmax(0,1fr)}
+#app:is(.no-doc,.home) :is(#rail,#strip,#side,#insp,.doc-only){display:none}
+#app:is(.no-doc,.home) #desk{grid-area:2/1/4/5}
 
 /* ===== Buttons ===== */
 .ib{width:34px;height:34px;display:inline-grid;place-items:center;border-radius:var(--r-s);color:var(--ink-2);flex:none}
@@ -145,8 +146,8 @@ button:disabled{cursor:default}
 
 /* ===== Welcome ===== */
 #welcome{position:absolute;inset:0;display:none;overflow:auto;padding:28px 20px}
-#app.no-doc #welcome{display:flex}
-#app.no-doc #pages{display:none}
+#app:is(.no-doc,.home) #welcome{display:flex}
+#app:is(.no-doc,.home) #pages{display:none}
 .sheet{--ink:#1E2430;--ink-2:#566072;--ink-3:#868FA0;--line:#D9DDE3;--chrome:#FAFBFC;--chrome-2:#F0F2F5;--accent:#2E5BD8;--accent-2:#244BB8;--on-accent:#fff;position:relative;width:min(470px,100%);aspect-ratio:8.5/11;background:var(--page);color:var(--ink);box-shadow:var(--page-shadow);margin:auto;padding:56px 52px 40px;display:flex;flex-direction:column}
 @media (max-width:520px){.sheet{padding:36px 26px 28px}}
 @media (max-height:640px){.sheet{aspect-ratio:auto}}
@@ -203,15 +204,16 @@ button:disabled{cursor:default}
 /* ===== Small screens ===== */
 @media (max-width:759px){
 #app{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--top-h) var(--strip-h) minmax(0,1fr) auto;grid-template-areas:"top" "strip" "desk" "rail"}
-#app.no-doc{grid-template-rows:var(--top-h) 0 minmax(0,1fr) 0}
-#app.no-doc #desk{grid-area:desk}
+#app:is(.no-doc,.home){grid-template-rows:var(--top-h) 0 minmax(0,1fr) 0}
+#app:is(.no-doc,.home) #desk{grid-area:desk}
 #rail{flex-direction:row;gap:0;padding:4px;border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
 .grp{flex:1 0 60px;padding:6px 2px 5px}
 #side{position:fixed;z-index:880;top:0;bottom:0;left:0;width:min(300px,86vw);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:var(--pop-shadow);border-right:0}
 #insp{position:fixed;z-index:880;left:0;right:0;bottom:0;max-height:62%;border-left:0;border-radius:var(--r-l) var(--r-l) 0 0;box-shadow:var(--pop-shadow);padding-bottom:env(safe-area-inset-bottom,0px)}
 .insp-top{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 0 16px;font-weight:600}
 #app:is(.side-on,.insp-on) #scrim{display:block}
-.brand,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
+.brand .bn,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
+.brand{padding:0 6px}
 .zoomer{margin-left:4px;padding-left:4px}
 .icon-m span{display:none}.btn.icon-m{padding:0 9px}
 #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
@@ -371,9 +373,9 @@ button:disabled{cursor:default}
 .op-note{margin:10px 0 0;font-size:12px;line-height:1.45;color:var(--ink-3)}
 /* ===== Stage 2b part 1: text ===== */
 .ob-text .tx{position:absolute;inset:0;white-space:pre;font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPrecision}
-.ob-text .ln{white-space:pre}
+.ob-text .ln{white-space:pre;position:relative;top:var(--bl,0px)}
 .ob-text.editing .tx{visibility:hidden}
-.tx-edit{position:absolute;top:0;height:100%;margin:0;border:0;border-radius:0;outline:none;resize:none;overflow:hidden;background:transparent;box-sizing:border-box;min-width:0;
+.tx-edit{position:absolute;top:var(--bl,0px);height:100%;margin:0;border:0;border-radius:0;outline:none;resize:none;overflow:hidden;background:transparent;box-sizing:border-box;min-width:0;
 font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPrecision;caret-color:var(--accent);-webkit-user-select:text;user-select:text;cursor:text;pointer-events:auto}
 .ly-objs .ob-patch{pointer-events:none}
 .ob-patch i{position:absolute;display:block}
@@ -578,7 +580,7 @@ body[data-group="sign"] .ob-field:not(.ro):hover{box-shadow:0 0 0 1.5px var(--ac
 .stamp-pick .st-saved .st-it{flex:1}
 /* ===== Stage 4 part 1: Organize, sidebar reordering ===== */
 #org{grid-area:desk;position:relative;display:none;overflow:auto;min-width:0;min-height:0;background:var(--desk);outline:none;overscroll-behavior:contain;--og-w:150px}
-#app.organizing:not(.no-doc) #org{display:block}
+#app.organizing:not(.no-doc):not(.home) #org{display:block}
 #app.organizing #desk{visibility:hidden}
 #app.organizing{--side-w:0px}
 #app.organizing #side{display:none}
@@ -650,6 +652,25 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .hf-dlg .op-row>.lab:first-child{min-width:52px}
 .hf-dlg .op-row>.field:only-of-type{flex:1}
 .hf-dlg .field{min-width:0}
+/* ===== Stage 5 part 1: home, palettes ===== */
+.brand{height:34px;border-radius:var(--r-s);color:var(--ink)}
+.brand:hover{background:var(--chrome-2)}
+.brand:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#app.home #scrim{display:none}
+#app.home #org{display:none}
+.sheet .resume-wrap{margin-top:26px;width:min(100%,360px)}
+.sheet .rs-lab{font-size:12.5px;font-weight:600;color:var(--ink-3);margin-bottom:6px}
+.sheet .resume{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--chrome);text-align:left}
+.sheet .resume:hover{border-color:var(--accent);background:var(--chrome-2)}
+.sheet .resume:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sheet .rs-ic{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:var(--r-s);background:var(--chrome-2);color:var(--accent)}
+.sheet .rs-ic .i{width:18px;height:18px}
+.sheet .rs-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sheet .rs-tx b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .rs-tx small{color:var(--ink-3);font-size:12.5px}
+.sheet .rs-go{flex:none;color:var(--accent);font-weight:600;font-size:13px}
+.menu .mh{padding:6px 10px 3px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
 /* @@CSS */
 </style>
 </head>
@@ -658,7 +679,7 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
  <header id="top">
   <div class="t-l">
    <button class="ib doc-only" data-act="toggle-side" data-i="sideL" aria-label="Show or hide the sidebar" title="Sidebar"></button>
-   <div class="brand"><span data-i="logo"></span><span>Folio</span></div>
+   <button class="brand" id="b-home" type="button" title="Home" aria-label="Folio home"><span data-i="logo"></span><span class="bn">Folio</span></button>
    <div class="docname doc-only" id="docname"></div>
    <div class="hist doc-only"><button class="ib" data-act="undo" data-i="undo" aria-label="Undo" disabled></button><button class="ib" data-act="redo" data-i="redo" aria-label="Redo" disabled></button></div>
    <span id="status" aria-live="polite"></span>
@@ -4291,7 +4312,7 @@ const Measure={
     }
     return m;
   },
-  reset(){this.cache.clear();this.am0.clear();this.last='';LayoutCache.clear();}
+  reset(){this.cache.clear();this.am0.clear();this.last='';LayoutCache.clear();if(typeof BaseFix!=='undefined') BaseFix.m.clear();}
 };
 const Fonts={
   pending:new Set(),
@@ -4368,6 +4389,54 @@ function layoutText(o){
 }
 /* Distance from the top of the box to the baseline of line i (same model the browser uses) */
 function baselineOf(o,i){const L=layoutText(o),{A,D}=Measure.am(o);return L.pad+i*L.lh+(L.lh-(A+D)*o.size)/2+A*o.size;}
+/* Where the browser really puts a line's baseline. Blink rounds a font's ascent and descent to whole pixels at the size
+   shown and floors the half-leading (on Linux it can also move a pixel from ascent to descent), so a line can sit up to
+   about a pixel above where baselineOf, and the saved file, put it: one edited letter then stood out from the line.
+   Each text object's lines (and its editor) are shifted by the difference (--bl on the object), measured once per font,
+   pixel size and line height, and measured again when the zoom settles (zoom only changes --z). */
+const BaseFix={
+  m:new Map(),probe:null,q:new Set(),raf:0,
+  /* the baseline's distance from the top of a line box, in px, as laid out; null while its font is still loading */
+  of(cs){
+    const k=[cs.fontFamily,cs.fontWeight,cs.fontStyle,cs.fontSize,cs.lineHeight].join('|');
+    if(this.m.has(k)) return this.m.get(k);
+    if(!this.probe){
+      const pin=h('span'),ln=h('div','ln',pin),tx=h('div','tx',ln),el=h('div','ob ob-text',tx);
+      pin.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+      el.style.cssText='position:fixed;left:-9999px;top:0;width:40px;height:40px;visibility:hidden;pointer-events:none;contain:strict';
+      this.probe={el,tx,ln,pin};
+    }
+    const P=this.probe;
+    if(!P.el.isConnected) document.body.append(P.el);
+    Object.assign(P.tx.style,{fontFamily:cs.fontFamily,fontWeight:cs.fontWeight,fontStyle:cs.fontStyle,fontSize:cs.fontSize,lineHeight:cs.lineHeight,padding:'0'});
+    const v=P.pin.getBoundingClientRect().top-P.ln.getBoundingClientRect().top;
+    let ready=true;
+    try{ready=!document.fonts||document.fonts.check(`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`);}catch(e){}
+    if(!Number.isFinite(v)) return null;
+    if(ready){if(this.m.size>400) this.m.clear();this.m.set(k,v);}
+    return v;
+  },
+  /* after painting: tx's model baseline, as a fraction of the size, from the top of its first line */
+  want(tx,o,L){tx._bw=(baselineOf(o,0)-L.pad)/o.size;this.q.add(tx);this.kick();},
+  kick(){if(!this.raf) this.raf=requestAnimationFrame(()=>{this.raf=0;const Q=[...this.q];this.q.clear();this.fix(Q);});},
+  fix(Q){
+    /* read every style first, then measure, then write, so the page is laid out once rather than once per object */
+    const R=[];
+    for(const tx of Q){
+      if(tx._bw==null||!tx.isConnected||!tx.parentNode) continue;
+      const cs=getComputedStyle(tx),fs=parseFloat(cs.fontSize);
+      if(fs>0&&parseFloat(cs.lineHeight)>0) R.push({tx,fs,cs:{fontFamily:cs.fontFamily,fontWeight:cs.fontWeight,fontStyle:cs.fontStyle,fontSize:cs.fontSize,lineHeight:cs.lineHeight}});
+    }
+    for(const r of R) r.got=this.of(r.cs);
+    for(const {tx,fs,got} of R){
+      const el=tx.parentNode,d=got==null?0:Math.round((tx._bw*fs-got)*100)/100;
+      if(el._bl!==d){el._bl=d;el.style.setProperty('--bl',d+'px');}
+    }
+  },
+  all(){for(const tx of $$('.ob-text > .tx')) if(tx._bw!=null) this.q.add(tx);this.kick();}
+};
+if(typeof bus!=='undefined') bus.on('zoom',debounce(()=>BaseFix.all(),160));
+if(typeof document!=='undefined'&&document.fonts) try{document.fonts.addEventListener('loadingdone',()=>{BaseFix.m.clear();BaseFix.all();});}catch(e){}
 /* Resize the box while keeping one of its local points (fractions ax, ay) fixed on the page */
 function keepAnchor(o,W,H,ax,ay){
   const r=o.rot||0,[px,py]=rotVec((ax-0.5)*o.w,(ay-0.5)*o.h,r),A={x:o.x+o.w/2+px,y:o.y+o.h/2+py};
@@ -4417,6 +4486,7 @@ ObjTypes.text={
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
     }
     el.style.opacity=o.opacity!=null&&o.opacity<1?String(o.opacity):'';
+    BaseFix.want(tx,o,L);
     Fonts.need(o,o.text);
   },
   dbl(o,p){
@@ -9230,14 +9300,15 @@ Author.ask=async function(){
 }
 
 /* The favicon (for standalone use) follows the theme */
-const favSvg=dark=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M8 3h11l7 7v19H8z" fill="${dark?'#1C2027':'#FAFBFC'}" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M19 3v7h7" fill="none" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M12 17h10" stroke="#F5D547" stroke-width="4" stroke-linecap="round"/><path d="M12 23h7" stroke="${dark?'#7EA2FF':'#2E5BD8'}" stroke-width="2" stroke-linecap="round"/></svg>`);
+const favSvg=(dark,acc)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M8 3h11l7 7v19H8z" fill="${dark?'#1C2027':'#FAFBFC'}" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M19 3v7h7" fill="none" stroke="${dark?'#E6E9EF':'#1E2430'}" stroke-width="2" stroke-linejoin="round"/><path d="M12 17h10" stroke="#F5D547" stroke-width="4" stroke-linecap="round"/><path d="M12 23h7" stroke="${acc||(dark?'#7EA2FF':'#2E5BD8')}" stroke-width="2" stroke-linecap="round"/></svg>`);
 function syncFavicon(){
   const t=document.documentElement.dataset.theme,dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches),l=$('link[rel="icon"]');
-  if(l&&l._dark!==dark){l._dark=dark;l.href=favSvg(dark);}
+  const acc=(getComputedStyle(document.documentElement).getPropertyValue('--accent')||'').trim(),k=dark+'|'+acc;/* the accent line follows the palette */
+  if(l&&l._dark!==k){l._dark=k;l.href=favSvg(dark,/^#[0-9a-f]{3,8}$/i.test(acc)?acc:null);}
 }
 Boot.push(()=>{
   syncFavicon();
-  new MutationObserver(syncFavicon).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  new MutationObserver(syncFavicon).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-palette']});
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',syncFavicon);
 });
 
@@ -10483,9 +10554,17 @@ const TWIN_DATA={
 /* ===== PDF font tables (pure, unit-tested) ===== */
 /* A font's characters: Unicode character → {c (the PDF's code), f (the glyph's character in PDF.js's FontFace), w (width
    per unit size)}; null for fonts that can't be reused (Type3, not embedded, vertical, CMaps other than Identity-H) */
+/* Whether a composite font's CMap is Identity-H. PDF.js leaves its built-in Identity CMaps unnamed, so an unnamed CMap that
+   maps nothing and has the one two-byte code space 0000–FFFF counts too (Chrome and Edge write all text in such fonts) */
+function cmapIdH(cm){
+  if(!cm||cm.vertical) return false;
+  if(String(cm.name||'')==='Identity-H') return true;
+  const R=cm.codespaceRanges,n=x=>Array.isArray(x)?x.length:0;
+  return !cm.name&&!cm.useCMap&&!n(cm._map)&&Array.isArray(R)&&!n(R[0])&&n(R[1])===2&&R[1][0]===0&&R[1][1]===0xffff&&!n(R[2])&&!n(R[3]);
+}
 function pfMake(f){
   if(!f||f.isType3Font||f.missingFile||f.vertical||!f.toFontChar||!f.toUnicode||!f.loadedName) return null;
-  if(f.composite&&String(f.cMap?.name||'')!=='Identity-H') return null;
+  if(f.composite&&!cmapIdH(f.cMap)) return null;
   const tu=f.toUnicode,fc=f.toFontChar,W=f.widths||{},dw=+f.defaultWidth||0,map=new Map(),T=tu._map||tu;
   const id=tu.firstChar!=null&&tu.lastChar!=null&&!tu._map;
   const codes=id?Array.from({length:Math.max(0,Math.min(65536,tu.lastChar-tu.firstChar+1))},(_,i)=>tu.firstChar+i):Object.keys(T).map(Number).filter(Number.isFinite);
@@ -10506,6 +10585,32 @@ const pfShow=(I,s)=>{let t='';for(const ch of s){const m=I.map.get(ch);t+=m?m.f:
 const pfWidth=(I,s,size,fb)=>{let w=0;for(const ch of s){const m=I.map.get(ch);w+=m?m.w*size:fb(ch);}return w;};
 /* How much of a string (spaces aside) the font has, 0 to 1 */
 const pfCover=(I,s)=>{const C=[...String(s)].filter(ch=>/\S/.test(ch));return C.length?C.filter(ch=>I.map.has(ch)).length/C.length:1;};
+/* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
+function tuParse(src){
+  const M=new Map(),hx=t=>parseInt(t,16),u16=t=>{let r='';for(let i=0;i+4<=t.length;i+=4) r+=String.fromCharCode(hx(t.slice(i,i+4)));return r;};
+  for(const B of String(src).matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for(const m of B[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) M.set(hx(m[1]),u16(m[2]));
+  for(const B of String(src).matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for(const m of B[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(?:<([0-9a-fA-F]+)>|\[([^\]]*)\])/g)){
+    const a=hx(m[1]),b=hx(m[2]);
+    if(!(b>=a)||b-a>0xffff) continue;
+    if(m[3]!=null){const head=u16(m[3].slice(0,-4)),last=hx(m[3].slice(-4));for(let c=a;c<=b;c++) M.set(c,head+String.fromCharCode(last+c-a));}
+    else [...m[4].matchAll(/<([0-9a-fA-F]*)>/g)].forEach((d,i)=>{if(a+i<=b) M.set(a+i,u16(d[1]));});
+  }
+  return M;
+}
+/* Which of several font resources (sharing one base font name) shows text s as font I's codes: each candidate is
+   {T (its ToUnicode, or null when it has none), own (the text operation's own font)}. A candidate whose ToUnicode maps
+   a code s needs to other text, or lacks it, can't (another subset of the font); checked ones come first, then the
+   operation's own. The index of the best, or -1. */
+function pfPick(I,s,C){
+  const need=[...new Set([...String(s||'')])].filter(ch=>I.map.has(ch));
+  let best=-1,bs=-1;
+  C.forEach((c,i)=>{
+    if(c.T&&!need.every(ch=>c.T.get(I.map.get(ch).c)===ch)) return;
+    const sc=(c.T?2:0)+(c.own?1:0);
+    if(sc>bs){bs=sc;best=i;}
+  });
+  return best;
+}
 /* A line as runs for saving: [{own (in the PDF font), s, w}] */
 function pfRuns(I,s,size,fb){
   const out=[];
@@ -10620,11 +10725,28 @@ const Twin={
 const fontChoices=o=>[...(PdfFonts.face(o)?[['pdf',PdfFonts.face(o).label]]:[]),...Object.entries(FONTS).map(([k,f])=>[k,f.label])];
 bus.on('reset',()=>PdfFonts.cache.clear());
 
-/* Saving: the file's own font resource for a PDF font, found by its base font name on the page being written */
-PageOps.prototype.pdfFont=function(I){
-  const {PDFDict,PDFRef}=PDFLib,ctx=this.w.doc.context,res=pLook(ctx,this.pg.node.get(pNm('Resources')),PDFDict),F=res&&pLook(ctx,res.get(pNm('Font')),PDFDict);
-  for(const [,r] of F?F.entries():[]){const d=pLook(ctx,r,PDFDict);if(d&&r instanceof PDFRef&&pName(d.get(pNm('BaseFont')))===I.bn) return this.res('f',r,()=>this.R.font(r));}
-  return null;
+/* Saving: the file's own font resource for a PDF font, found by its base font name on the page being written. Files
+   can hold several subsets under one name (Chrome writes one per part of a page), so the one that has the characters s
+   needs is used (pfPick), preferring own, the name of the font of the text operation an edit is written into. */
+PageOps.prototype.pdfFont=function(I,s,own){
+  const {PDFDict,PDFRef}=PDFLib,ctx=this.w.doc.context,res=pLook(ctx,this.pg.node.get(pNm('Resources')),PDFDict),F=res&&pLook(ctx,res.get(pNm('Font')),PDFDict),C=[];
+  for(const [k,r] of F?F.entries():[]){const d=pLook(ctx,r,PDFDict);if(d&&r instanceof PDFRef&&pName(d.get(pNm('BaseFont')))===I.bn) C.push({r,T:this.w.toUni(r,d),own:own!=null&&k.decodeText()===String(own)});}
+  const i=pfPick(I,s,C);
+  return i<0?null:this.res('f',C[i].r,()=>this.R.font(C[i].r));
+};
+/* A font's ToUnicode mappings (tuParse), read once per file; null when it has none */
+PdfWriter.prototype.toUni=function(r,d){
+  const M=this.tus||(this.tus=new Map());
+  if(M.has(r.tag)) return M.get(r.tag);
+  let T=null;
+  try{
+    const {PDFRawStream,decodePDFRawStream}=PDFLib,st=pLook(this.doc.context,d.get(pNm('ToUnicode')));
+    if(st instanceof PDFRawStream) T=tuParse(latin1(decodePDFRawStream(st).decode()));
+    else if(st?.getContents) T=tuParse(latin1(st.getContents()));
+  }catch(e){T=null;}
+  if(T&&!T.size) T=null;
+  M.set(r.tag,T);
+  return T;
 };
 /* One run of a line: PDF-font codes, twin glyph ids (2 bytes) or standard-font text. c: {I, pr (PDF font resource), T, f (standard font), fs} */
 PageOps.prototype.runShow=function(r,c){
@@ -10641,7 +10763,7 @@ PageOps.prototype.runShow=function(r,c){
 {
   const t0=PageOps.prototype.text;
   PageOps.prototype.text=async function(o,v){
-    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0),I=pr?I0:null,T=PdfFonts.twinOf(o);
+    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o);
     if(!I&&!T) return t0.call(this,o,v);
     const L=layoutText(o),f=await this.w.font(o),sz=o.size,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
     let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
@@ -10660,7 +10782,7 @@ PageOps.prototype.runShow=function(r,c){
 /* An edit written into the text operation it replaces, so viewers read (and copy) it with its line: the new characters
    in the operation's size and spacing, switching fonts as needed and leaving the operation's font as it was. rec from csText. */
 PageOps.prototype.inline=async function(o,rec){
-  const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,std=ch=>Measure.w(ch,{...o,size:1,pf:undefined,tw:undefined});
+  const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text,rec.fn),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,std=ch=>Measure.w(ch,{...o,size:1,pf:undefined,tw:undefined});
   let ops='',adv=0;
   for(const r of txRuns(String(o.text||''),1,I,T,std)){
     ops+=this.runShow(r,{I,pr,T,f,fs});
@@ -10912,6 +11034,151 @@ PdfWriter.prototype.hfDraw=async function(pg,p){
   g.s+=ops+'ET\nQ\n';g.done();
 };
 group('edit').items.push('|','link','crop','uncrop','hf');
+
+/* ===== Stage 5 part 1: the look (home, color palettes, Chrome's Force Dark) =====
+   The logo goes to the home page and keeps the open document: the page shows it under "Open now", and Continue (or
+   Escape) goes back to it where it was. Palettes recolor the interface on top of light and dark with their own
+   attribute (data-palette), so data-theme keeps the values the hosting rules expect; their CSS is made here from
+   PALETTES. For Chrome's "Force Dark Mode for Web Contents", head.html declares a dark theme (<meta name="color-scheme">)
+   and :root's color-scheme follows the theme shown. */
+
+/* ===== Palettes (pure, unit-tested) ===== */
+const PAL_KEYS=['desk','chrome','chrome-2','chrome-3','line','line-2','ink','ink-2','ink-3','accent','accent-2','accent-soft','on-accent'];
+const PAL_SHEET=['ink','ink-2','ink-3','line','chrome','chrome-2','accent','accent-2','on-accent'];/* the home page's paper sheet stays light */
+const PALETTES={
+  pencil:{label:'Blue pencil',base:true,/* the tokens in head.html */
+    light:{desk:'#E4E7EC',chrome:'#FAFBFC','chrome-2':'#F0F2F5','chrome-3':'#E5E8ED',line:'#D9DDE3','line-2':'#C4CAD3',ink:'#1E2430','ink-2':'#566072','ink-3':'#868FA0',accent:'#2E5BD8','accent-2':'#244BB8','accent-soft':'rgba(46,91,216,.12)','on-accent':'#fff'},
+    dark:{desk:'#14171C',chrome:'#1C2027','chrome-2':'#252A33','chrome-3':'#2D333D',line:'#2C323C','line-2':'#3A414D',ink:'#E7EAEF','ink-2':'#A8B0BD','ink-3':'#77808F',accent:'#7B9BFF','accent-2':'#97B0FF','accent-soft':'rgba(123,155,255,.16)','on-accent':'#0E1320'}},
+  graphite:{label:'Graphite',
+    light:{desk:'#E5E5E5',chrome:'#FAFAFA','chrome-2':'#F0F0F0','chrome-3':'#E4E4E4',line:'#D8D8D8','line-2':'#C2C2C2',ink:'#1F1F1F','ink-2':'#575757','ink-3':'#868686',accent:'#3A3F47','accent-2':'#25292F','accent-soft':'rgba(58,63,71,.12)','on-accent':'#fff'},
+    dark:{desk:'#121212',chrome:'#1B1B1B','chrome-2':'#242424','chrome-3':'#2C2C2C',line:'#2A2A2A','line-2':'#3A3A3A',ink:'#ECECEC','ink-2':'#ADADAD','ink-3':'#7B7B7B',accent:'#D0D4DA','accent-2':'#E2E5EA','accent-soft':'rgba(208,212,218,.14)','on-accent':'#16181B'}},
+  forest:{label:'Forest',
+    light:{desk:'#E2E8E3',chrome:'#FAFCFA','chrome-2':'#EEF3EF','chrome-3':'#E2E9E3',line:'#D3DDD5','line-2':'#BCC9BF',ink:'#1C2620','ink-2':'#4F6156','ink-3':'#7F9086',accent:'#2F7D4F','accent-2':'#256841','accent-soft':'rgba(47,125,79,.12)','on-accent':'#fff'},
+    dark:{desk:'#111814',chrome:'#19211C','chrome-2':'#222C26','chrome-3':'#2A352E',line:'#28332C','line-2':'#36433A',ink:'#E5EEE8','ink-2':'#A6B6AB','ink-3':'#75867B',accent:'#6BCB8F','accent-2':'#8AD9A6','accent-soft':'rgba(107,203,143,.16)','on-accent':'#0C1A11'}},
+  ocean:{label:'Ocean',
+    light:{desk:'#E0E8EB',chrome:'#F9FCFD','chrome-2':'#EDF3F5','chrome-3':'#E0E9EC',line:'#D1DDE1','line-2':'#B9C9CF',ink:'#172429','ink-2':'#4B6068','ink-3':'#7C9098',accent:'#0F7C8C','accent-2':'#0B6774','accent-soft':'rgba(15,124,140,.12)','on-accent':'#fff'},
+    dark:{desk:'#0F171A',chrome:'#172024','chrome-2':'#1F2A2F','chrome-3':'#273338',line:'#253136','line-2':'#334147',ink:'#E3EDF0','ink-2':'#A2B4BA','ink-3':'#718489',accent:'#4FC6D6','accent-2':'#74D4E1','accent-soft':'rgba(79,198,214,.16)','on-accent':'#061A1D'}},
+  plum:{label:'Plum',
+    light:{desk:'#E8E4EE',chrome:'#FCFBFD','chrome-2':'#F2F0F6','chrome-3':'#E8E4EF',line:'#DCD7E4','line-2':'#C7C0D3',ink:'#231E30','ink-2':'#5C5470','ink-3':'#8C849F',accent:'#7A4CC2','accent-2':'#653CA8','accent-soft':'rgba(122,76,194,.12)','on-accent':'#fff'},
+    dark:{desk:'#16131C',chrome:'#1E1A26','chrome-2':'#282230','chrome-3':'#312A3B',line:'#2E2838','line-2':'#3E3649',ink:'#ECE8F2','ink-2':'#B1A8C0','ink-3':'#81778F',accent:'#B79CFF','accent-2':'#C9B4FF','accent-soft':'rgba(183,156,255,.16)','on-accent':'#170F26'}},
+  rose:{label:'Rose',
+    light:{desk:'#EDE4E8',chrome:'#FDFAFB','chrome-2':'#F5EFF1','chrome-3':'#ECE3E7',line:'#E0D5DA','line-2':'#CDBDC4',ink:'#2A1D23','ink-2':'#66545C','ink-3':'#97858D',accent:'#B83A62','accent-2':'#9C2F52','accent-soft':'rgba(184,58,98,.12)','on-accent':'#fff'},
+    dark:{desk:'#1A1315',chrome:'#231A1E','chrome-2':'#2D2227','chrome-3':'#362A30',line:'#33272D','line-2':'#44353C',ink:'#F1E7EB','ink-2':'#BEAAB3','ink-3':'#8D7A83',accent:'#FF8FB1','accent-2':'#FFA9C3','accent-soft':'rgba(255,143,177,.16)','on-accent':'#2A0A15'}},
+  paper:{label:'Paper',
+    light:{desk:'#E9E2D6',chrome:'#FCFAF5','chrome-2':'#F4EFE5','chrome-3':'#EAE3D6',line:'#DDD4C4','line-2':'#C9BDA8',ink:'#2B241A','ink-2':'#65584A','ink-3':'#93877A',accent:'#A2561F','accent-2':'#874616','accent-soft':'rgba(162,86,31,.12)','on-accent':'#fff'},
+    dark:{desk:'#181512',chrome:'#211D18','chrome-2':'#2A251F','chrome-3':'#332D26',line:'#312B24','line-2':'#413930',ink:'#EFE8DD','ink-2':'#B9AE9E','ink-3':'#887D6E',accent:'#E59A5C','accent-2':'#F0B07C','accent-soft':'rgba(229,154,92,.16)','on-accent':'#1F1206'}}
+};
+/* WCAG relative luminance of #rgb or #rrggbb, and the contrast ratio of two colors */
+function lumOf(c){
+  let x=String(c).trim().replace('#','');
+  if(x.length===3) x=[...x].map(d=>d+d).join('');
+  const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16)/255).map(u=>u<=0.03928?u/12.92:Math.pow((u+0.055)/1.055,2.4));
+  return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2];
+}
+const contrast=(a,b)=>{const p=lumOf(a),q=lumOf(b);return (Math.max(p,q)+0.05)/(Math.min(p,q)+0.05);};
+/* The palettes' CSS: light tokens on :root[data-palette], dark ones wherever the dark theme applies (the system's, or
+   chosen), and the home page's sheet in the light ones */
+function paletteCss(P){
+  const v=(t,K)=>K.filter(n=>t[n]).map(n=>`--${n}:${t[n]}`).join(';');
+  let s='';
+  for(const [k,p] of Object.entries(P)){
+    if(p.base) continue;
+    const r=`:root[data-palette="${k}"]`;
+    s+=`${r}{${v(p.light,PAL_KEYS)}}\n@media (prefers-color-scheme:dark){${r}:not([data-theme="light"]){${v(p.dark,PAL_KEYS)}}}\n${r}[data-theme="dark"]{${v(p.dark,PAL_KEYS)}}\n${r} .sheet{${v(p.light,PAL_SHEET)}}\n`;
+  }
+  return s;
+}
+/* ===== end of palettes ===== */
+
+const Palette={
+  set(k){
+    if(!PALETTES[k]) k='pencil';
+    App.palette=k;
+    const r=document.documentElement;
+    if(PALETTES[k].base) r.removeAttribute('data-palette');else r.setAttribute('data-palette',k);
+    Prefs.set('palette',k);
+  }
+};
+/* The CSS goes in right away, before the first paint */
+document.head.append(h('style',{id:'palettes',text:paletteCss(PALETTES)}));
+Palette.set(Prefs.get('palette','pencil'));
+const darkShown=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);};
+/* The theme button's menu: light or dark, then the palettes, each with a swatch of its colors as they'd show now */
+Theme.menu=function(btn){
+  const md=darkShown()?'dark':'light';
+  Menu.open(btn,[...[['system','Match system'],['light','Light'],['dark','Dark']].map(([m,l])=>({label:l,checked:App.theme===m,run:()=>this.set(m)})),'-',{head:'Colors'},
+    ...Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:[p[md].chrome,p[md].accent],run:()=>Palette.set(k)}))]);
+};
+/* Menu items may also be a heading ({head}) or carry a swatch (two colors) */
+{
+  const open0=Menu.open;
+  Menu.open=function(at,items){
+    const r=open0.call(this,at,items.map(it=>it&&it.head?{label:it.head,disabled:true,_head:true}:it));
+    const m=this.cur?.m;
+    if(m){
+      const bs=$$('button',m);
+      items.forEach((it,i)=>{
+        const b=bs[i-items.slice(0,i).filter(x=>x==='-').length];
+        if(!b||!it||it==='-') return;
+        if(it.head){const d=h('div',{class:'mh',role:'presentation'},it.head);b.replaceWith(d);}
+        else if(it.swatch){const s=h('span','sw');s.style.background=`linear-gradient(135deg,${it.swatch[0]} 50%,${it.swatch[1]} 50%)`;b.querySelector('.ck')?.after(s);}
+      });
+    }
+    return r;
+  };
+}
+
+/* ===== Home: the logo goes to the home page, keeping the open document ===== */
+const Home={
+  on:false,at:null,
+  show(){
+    if(!App.pages.length||this.on) return;
+    const d=$('#desk');
+    this.at={x:d.scrollLeft,y:d.scrollTop,title:document.title};
+    Mode.cur?.commit?.();
+    this.on=true;
+    $('#app').classList.add('home');
+    this.card();
+    document.title='Folio';
+    bus.emit('home',true);
+    $('#welcome .resume')?.focus({preventScroll:true});
+  },
+  hide(){
+    if(!this.on) return;
+    this.on=false;
+    $('#app').classList.remove('home');
+    $('#welcome .resume-wrap')?.remove();
+    const a=this.at,d=$('#desk');
+    /* back where it was: right away, then again once the page views are laid out and rendering settles */
+    if(a){document.title=a.title;const put=()=>{if(!this.on){d.scrollLeft=a.x;d.scrollTop=a.y;}};put();requestAnimationFrame(()=>{put();setTimeout(put,250);});}
+    bus.emit('home',false);
+  },
+  /* the open document, under "Open now" */
+  card(){
+    $('#welcome .resume-wrap')?.remove();
+    const n=App.pages.length,meta=[plural(n,'page'),App.dirty?'unsaved changes':''].filter(Boolean).join(' · ');
+    const b=h('button',{type:'button',class:'resume',onclick:()=>this.hide()},h('span','rs-ic',...[]),h('span','rs-tx',h('b',null,App.docName||'Untitled'),h('small',null,meta)),h('span','rs-go','Continue'));
+    b.firstChild.innerHTML=icon('file');
+    $('#welcome .acts').after(h('div','resume-wrap',h('div','rs-lab','Open now'),b));
+  }
+};
+Object.assign(ICONS,{home:'<path d="M4 11.5L12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/>'});
+if(!ICONS.file) ICONS.file='<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/>';
+Actions.add({id:'home',label:'Home',icon:'home',run:()=>Home.on?Home.hide():Home.show()});
+bus.on('doc',()=>Home.hide());
+bus.on('reset',()=>{Home.on=false;$('#app').classList.remove('home');$('#welcome .resume-wrap')?.remove();});
+Boot.push(()=>{
+  const b=$('#b-home');
+  if(b) b.addEventListener('click',()=>Home.on?Home.hide():Home.show());
+  /* at home, keys don't reach the hidden document: Escape goes back, Ctrl+O and Ctrl+S still work */
+  window.addEventListener('keydown',e=>{
+    if(!Home.on||Dialog.stack.length||Menu.cur) return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();Home.hide();return;}
+    const k=comboKey(e);
+    if(k==='mod+o'||k==='mod+s') return;
+    e.stopPropagation();
+  },true);
+});
 /* @@JS */
 boot();
 </script>
