@@ -671,6 +671,24 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .sheet .rs-go{flex:none;color:var(--accent);font-weight:600;font-size:13px}
 .menu .mh{padding:6px 10px 3px;font-size:12px;font-weight:600;color:var(--ink-3)}
 .menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
+/* ===== Stage 5 part 2: a browser forcing dark pages (FD in look.js) ===== */
+html.fd-l{background:#000}
+html.fd-l body{background:var(--desk);filter:invert(1) hue-rotate(180deg)}
+html.fd-l :is(.pw,:is(canvas,img,video):not(.pw *)){filter:invert(1) hue-rotate(180deg)}
+html.fd-d :is(.sheet,.tool[aria-pressed="true"],.sheet .btn.primary){filter:invert(1) hue-rotate(180deg)}
+html.fd .fdx{filter:invert(1)}
+.fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
+/* ===== Stage 5 part 2: watermarks ===== */
+.ly-wm{z-index:8;pointer-events:none;overflow:hidden}
+.ly-wm.behind{mix-blend-mode:multiply}
+.ly-wm>*{position:absolute;transform-origin:50% 50%}
+.wm-t{white-space:pre}
+.wm-i{max-width:none;display:block}
+.wm-dlg .wm-rows{display:contents}
+.wm-dlg .wm-rows[hidden]{display:none}
+.wm-dlg input[type=range]{width:130px;accent-color:var(--accent)}
+.wm-dlg .wm-op{min-width:38px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.wm-dlg .wm-img{color:var(--ink-3);font-size:12.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* @@CSS */
 </style>
 </head>
@@ -11045,28 +11063,49 @@ group('edit').items.push('|','link','crop','uncrop','hf');
 /* ===== Palettes (pure, unit-tested) ===== */
 const PAL_KEYS=['desk','chrome','chrome-2','chrome-3','line','line-2','ink','ink-2','ink-3','accent','accent-2','accent-soft','on-accent'];
 const PAL_SHEET=['ink','ink-2','ink-3','line','chrome','chrome-2','accent','accent-2','on-accent'];/* the home page's paper sheet stays light */
+/* The top bar and the rail can have colors of their own: inside them the usual tokens are redefined from these */
+const BAR_KEYS=['bar','bar-2','bar-3','bar-line','bar-ink','bar-ink-2','bar-ink-3','bar-accent','bar-on-accent'];
+const barMap=t=>({chrome:t.bar,'chrome-2':t['bar-2'],'chrome-3':t['bar-3'],line:t['bar-line'],'line-2':t['bar-line'],ink:t['bar-ink'],'ink-2':t['bar-ink-2'],'ink-3':t['bar-ink-3'],accent:t['bar-accent'],'accent-2':t['bar-accent'],'accent-soft':hexA(t['bar-accent'],0.2),'on-accent':t['bar-on-accent']});
+const hexA=(c,a)=>{const x=String(c).replace('#','');return `rgba(${parseInt(x.slice(0,2),16)},${parseInt(x.slice(2,4),16)},${parseInt(x.slice(4,6),16)},${a})`;};
 const PALETTES={
   pencil:{label:'Blue pencil',base:true,/* the tokens in head.html */
     light:{desk:'#E4E7EC',chrome:'#FAFBFC','chrome-2':'#F0F2F5','chrome-3':'#E5E8ED',line:'#D9DDE3','line-2':'#C4CAD3',ink:'#1E2430','ink-2':'#566072','ink-3':'#868FA0',accent:'#2E5BD8','accent-2':'#244BB8','accent-soft':'rgba(46,91,216,.12)','on-accent':'#fff'},
     dark:{desk:'#14171C',chrome:'#1C2027','chrome-2':'#252A33','chrome-3':'#2D333D',line:'#2C323C','line-2':'#3A414D',ink:'#E7EAEF','ink-2':'#A8B0BD','ink-3':'#77808F',accent:'#7B9BFF','accent-2':'#97B0FF','accent-soft':'rgba(123,155,255,.16)','on-accent':'#0E1320'}},
-  graphite:{label:'Graphite',
-    light:{desk:'#E5E5E5',chrome:'#FAFAFA','chrome-2':'#F0F0F0','chrome-3':'#E4E4E4',line:'#D8D8D8','line-2':'#C2C2C2',ink:'#1F1F1F','ink-2':'#575757','ink-3':'#868686',accent:'#3A3F47','accent-2':'#25292F','accent-soft':'rgba(58,63,71,.12)','on-accent':'#fff'},
-    dark:{desk:'#121212',chrome:'#1B1B1B','chrome-2':'#242424','chrome-3':'#2C2C2C',line:'#2A2A2A','line-2':'#3A3A3A',ink:'#ECECEC','ink-2':'#ADADAD','ink-3':'#7B7B7B',accent:'#D0D4DA','accent-2':'#E2E5EA','accent-soft':'rgba(208,212,218,.14)','on-accent':'#16181B'}},
-  forest:{label:'Forest',
-    light:{desk:'#E2E8E3',chrome:'#FAFCFA','chrome-2':'#EEF3EF','chrome-3':'#E2E9E3',line:'#D3DDD5','line-2':'#BCC9BF',ink:'#1C2620','ink-2':'#4F6156','ink-3':'#7F9086',accent:'#2F7D4F','accent-2':'#256841','accent-soft':'rgba(47,125,79,.12)','on-accent':'#fff'},
-    dark:{desk:'#111814',chrome:'#19211C','chrome-2':'#222C26','chrome-3':'#2A352E',line:'#28332C','line-2':'#36433A',ink:'#E5EEE8','ink-2':'#A6B6AB','ink-3':'#75867B',accent:'#6BCB8F','accent-2':'#8AD9A6','accent-soft':'rgba(107,203,143,.16)','on-accent':'#0C1A11'}},
-  ocean:{label:'Ocean',
-    light:{desk:'#E0E8EB',chrome:'#F9FCFD','chrome-2':'#EDF3F5','chrome-3':'#E0E9EC',line:'#D1DDE1','line-2':'#B9C9CF',ink:'#172429','ink-2':'#4B6068','ink-3':'#7C9098',accent:'#0F7C8C','accent-2':'#0B6774','accent-soft':'rgba(15,124,140,.12)','on-accent':'#fff'},
-    dark:{desk:'#0F171A',chrome:'#172024','chrome-2':'#1F2A2F','chrome-3':'#273338',line:'#253136','line-2':'#334147',ink:'#E3EDF0','ink-2':'#A2B4BA','ink-3':'#718489',accent:'#4FC6D6','accent-2':'#74D4E1','accent-soft':'rgba(79,198,214,.16)','on-accent':'#061A1D'}},
-  plum:{label:'Plum',
-    light:{desk:'#E8E4EE',chrome:'#FCFBFD','chrome-2':'#F2F0F6','chrome-3':'#E8E4EF',line:'#DCD7E4','line-2':'#C7C0D3',ink:'#231E30','ink-2':'#5C5470','ink-3':'#8C849F',accent:'#7A4CC2','accent-2':'#653CA8','accent-soft':'rgba(122,76,194,.12)','on-accent':'#fff'},
-    dark:{desk:'#16131C',chrome:'#1E1A26','chrome-2':'#282230','chrome-3':'#312A3B',line:'#2E2838','line-2':'#3E3649',ink:'#ECE8F2','ink-2':'#B1A8C0','ink-3':'#81778F',accent:'#B79CFF','accent-2':'#C9B4FF','accent-soft':'rgba(183,156,255,.16)','on-accent':'#170F26'}},
-  rose:{label:'Rose',
-    light:{desk:'#EDE4E8',chrome:'#FDFAFB','chrome-2':'#F5EFF1','chrome-3':'#ECE3E7',line:'#E0D5DA','line-2':'#CDBDC4',ink:'#2A1D23','ink-2':'#66545C','ink-3':'#97858D',accent:'#B83A62','accent-2':'#9C2F52','accent-soft':'rgba(184,58,98,.12)','on-accent':'#fff'},
-    dark:{desk:'#1A1315',chrome:'#231A1E','chrome-2':'#2D2227','chrome-3':'#362A30',line:'#33272D','line-2':'#44353C',ink:'#F1E7EB','ink-2':'#BEAAB3','ink-3':'#8D7A83',accent:'#FF8FB1','accent-2':'#FFA9C3','accent-soft':'rgba(255,143,177,.16)','on-accent':'#2A0A15'}},
-  paper:{label:'Paper',
-    light:{desk:'#E9E2D6',chrome:'#FCFAF5','chrome-2':'#F4EFE5','chrome-3':'#EAE3D6',line:'#DDD4C4','line-2':'#C9BDA8',ink:'#2B241A','ink-2':'#65584A','ink-3':'#93877A',accent:'#A2561F','accent-2':'#874616','accent-soft':'rgba(162,86,31,.12)','on-accent':'#fff'},
-    dark:{desk:'#181512',chrome:'#211D18','chrome-2':'#2A251F','chrome-3':'#332D26',line:'#312B24','line-2':'#413930',ink:'#EFE8DD','ink-2':'#B9AE9E','ink-3':'#887D6E',accent:'#E59A5C','accent-2':'#F0B07C','accent-soft':'rgba(229,154,92,.16)','on-accent':'#1F1206'}}
+  harbor:{label:'Harbor',
+    light:{desk:'#DCE3F0',chrome:'#FFFFFF','chrome-2':'#F1F4FA','chrome-3':'#E3E9F4',line:'#D3DBE8','line-2':'#B9C4D6',ink:'#121A2B','ink-2':'#45536B','ink-3':'#75829A',accent:'#A15F00','accent-2':'#874F00','on-accent':'#FFFFFF','accent-soft':'rgba(161,95,0,.12)'},
+    bar:{bar:'#14213D','bar-2':'#1F2F52','bar-3':'#2A3D66','bar-line':'#2A3A5E','bar-ink':'#F2F5FA','bar-ink-2':'#B7C2D9','bar-ink-3':'#8593B0','bar-accent':'#FCA311','bar-on-accent':'#1A1300'},
+    dark:{desk:'#0B111E',chrome:'#121A2B','chrome-2':'#1A2438','chrome-3':'#223047',line:'#223047','line-2':'#2F3F5C',ink:'#E8EEF8','ink-2':'#A9B6CE','ink-3':'#7584A0',accent:'#FCA311','accent-2':'#FFB940','on-accent':'#1A1300','accent-soft':'rgba(252,163,17,.16)'},
+    darkBar:{bar:'#070C17','bar-2':'#121A2B','bar-3':'#1A2438','bar-line':'#1A2438','bar-ink':'#E8EEF8','bar-ink-2':'#A9B6CE','bar-ink-3':'#7584A0','bar-accent':'#FCA311','bar-on-accent':'#1A1300'}},
+  evergreen:{label:'Evergreen',
+    light:{desk:'#D8E0CF',chrome:'#FBFAF4','chrome-2':'#F1F0E6','chrome-3':'#E5E5D6',line:'#D8D8C6','line-2':'#BDBEA6',ink:'#1B261C','ink-2':'#4A5A4B','ink-3':'#7A8A7B',accent:'#2E7D32','accent-2':'#256A29','on-accent':'#FFFFFF','accent-soft':'rgba(46,125,50,.12)'},
+    bar:{bar:'#1E3A2B','bar-2':'#2A4D3A','bar-3':'#366049','bar-line':'#2E4A3A','bar-ink':'#F1F6EE','bar-ink-2':'#B9CCB9','bar-ink-3':'#8FA78F','bar-accent':'#A3E635','bar-on-accent':'#142600'},
+    dark:{desk:'#0E1510',chrome:'#141E17','chrome-2':'#1C2920','chrome-3':'#243328',line:'#213026','line-2':'#2E4234',ink:'#E6EFE4','ink-2':'#A7BBA7','ink-3':'#74897A',accent:'#A3E635','accent-2':'#BEF264','on-accent':'#142600','accent-soft':'rgba(163,230,53,.16)'},
+    darkBar:{bar:'#0A120C','bar-2':'#141E17','bar-3':'#1C2920','bar-line':'#1C2920','bar-ink':'#E6EFE4','bar-ink-2':'#A7BBA7','bar-ink-3':'#74897A','bar-accent':'#A3E635','bar-on-accent':'#142600'}},
+  lagoon:{label:'Lagoon',
+    light:{desk:'#CFE4E6',chrome:'#F7FCFC','chrome-2':'#EAF4F5','chrome-3':'#DCECEE',line:'#CFE0E2','line-2':'#B2CACD',ink:'#0E2A2F','ink-2':'#3E5D63','ink-3':'#6F8D92',accent:'#C2410C','accent-2':'#A3360A','on-accent':'#FFFFFF','accent-soft':'rgba(194,65,12,.12)'},
+    bar:{bar:'#0F4C5C','bar-2':'#17606F','bar-3':'#1F7383','bar-line':'#1A5E6D','bar-ink':'#F0FAFB','bar-ink-2':'#B5D9DE','bar-ink-3':'#8BBEC5','bar-accent':'#FF8C69','bar-on-accent':'#2A0D00'},
+    dark:{desk:'#071A1E',chrome:'#0C2429','chrome-2':'#123036','chrome-3':'#183C43',line:'#163940','line-2':'#214C54',ink:'#E3F4F6','ink-2':'#A1C4C9','ink-3':'#6E9298',accent:'#FF8C69','accent-2':'#FFA488','on-accent':'#2A0D00','accent-soft':'rgba(255,140,105,.16)'},
+    darkBar:{bar:'#05272F','bar-2':'#0C343D','bar-3':'#12414B','bar-line':'#0F3A43','bar-ink':'#E3F4F6','bar-ink-2':'#A1C4C9','bar-ink-3':'#6E9298','bar-accent':'#FF8C69','bar-on-accent':'#2A0D00'}},
+  orchid:{label:'Orchid',
+    light:{desk:'#E4DDF0',chrome:'#FCFAFF','chrome-2':'#F3EFFA','chrome-3':'#E8E1F4',line:'#DDD5EA','line-2':'#C4B8D9',ink:'#22163A','ink-2':'#57487A','ink-3':'#8677A6',accent:'#B5179E','accent-2':'#960F83','on-accent':'#FFFFFF','accent-soft':'rgba(181,23,158,.12)'},
+    bar:{bar:'#3C1A6E','bar-2':'#4B2585','bar-3':'#5A319B','bar-line':'#4A2780','bar-ink':'#F6F1FF','bar-ink-2':'#CDBDEB','bar-ink-3':'#A897CF','bar-accent':'#FF6FD8','bar-on-accent':'#2B0024'},
+    dark:{desk:'#120A1F',chrome:'#1A1029','chrome-2':'#241836','chrome-3':'#2E2043',line:'#2B1E3F','line-2':'#3B2B54',ink:'#F1EAFB','ink-2':'#BBA9D8','ink-3':'#8775A6',accent:'#FF6FD8','accent-2':'#FF8FE1','on-accent':'#2B0024','accent-soft':'rgba(255,111,216,.16)'},
+    darkBar:{bar:'#1E0B3A','bar-2':'#2A144C','bar-3':'#361D5E','bar-line':'#2E1752','bar-ink':'#F1EAFB','bar-ink-2':'#BBA9D8','bar-ink-3':'#8775A6','bar-accent':'#FF6FD8','bar-on-accent':'#2B0024'}},
+  sunset:{label:'Sunset',
+    light:{desk:'#F2DDCB',chrome:'#FFFBF6','chrome-2':'#FBF1E7','chrome-3':'#F3E3D4',line:'#EBD7C4','line-2':'#D9BDA3',ink:'#2E1A10','ink-2':'#6A4A38','ink-3':'#9A7864',accent:'#B4381C','accent-2':'#962E17','on-accent':'#FFFFFF','accent-soft':'rgba(180,56,28,.12)'},
+    bar:{bar:'#7C2A1D','bar-2':'#93362A','bar-3':'#A84436','bar-line':'#8F3426','bar-ink':'#FFF4EC','bar-ink-2':'#F2C9B5','bar-ink-3':'#D9A48C','bar-accent':'#FFC857','bar-on-accent':'#2A1A00'},
+    dark:{desk:'#1A0F0A',chrome:'#24150F','chrome-2':'#2F1D15','chrome-3':'#3A251B',line:'#36231A','line-2':'#4A3123',ink:'#FBEDE4','ink-2':'#D3B3A0','ink-3':'#A08371',accent:'#FFB347','accent-2':'#FFC46B','on-accent':'#2A1600','accent-soft':'rgba(255,179,71,.16)'},
+    darkBar:{bar:'#2D0F0A','bar-2':'#3D1710','bar-3':'#4C2016','bar-line':'#3F1A12','bar-ink':'#FBEDE4','bar-ink-2':'#D3B3A0','bar-ink-3':'#A08371','bar-accent':'#FFB347','bar-on-accent':'#2A1600'}},
+  library:{label:'Library',
+    light:{desk:'#E2D3B6',chrome:'#FBF6EC','chrome-2':'#F3EBDB','chrome-3':'#E9DEC8',line:'#E0D3BB','line-2':'#C9B595',ink:'#2A1E14','ink-2':'#5F4B3A','ink-3':'#8E7864',accent:'#8E1B26','accent-2':'#74151F','on-accent':'#FFFFFF','accent-soft':'rgba(142,27,38,.12)'},
+    bar:{bar:'#3B2A20','bar-2':'#4B372B','bar-3':'#5B4436','bar-line':'#4A3629','bar-ink':'#FBF1E4','bar-ink-2':'#D8C4AC','bar-ink-3':'#B39C82','bar-accent':'#E9B872','bar-on-accent':'#2A1A08'},
+    dark:{desk:'#15100C',chrome:'#1D1611','chrome-2':'#271E17','chrome-3':'#31261D',line:'#2E241B','line-2':'#3F3226',ink:'#F3E9DC','ink-2':'#C4B19C','ink-3':'#94806C',accent:'#E9B872','accent-2':'#F0C98E','on-accent':'#2A1A08','accent-soft':'rgba(233,184,114,.16)'},
+    darkBar:{bar:'#0F0B08','bar-2':'#1D1611','bar-3':'#271E17','bar-line':'#231A13','bar-ink':'#F3E9DC','bar-ink-2':'#C4B19C','bar-ink-3':'#94806C','bar-accent':'#E9B872','bar-on-accent':'#2A1A08'}},
+  mono:{label:'Mono',
+    light:{desk:'#D4D4D4',chrome:'#FFFFFF','chrome-2':'#F2F2F2','chrome-3':'#E6E6E6',line:'#D0D0D0','line-2':'#A8A8A8',ink:'#000000','ink-2':'#3D3D3D','ink-3':'#6E6E6E',accent:'#D00000','accent-2':'#A80000','on-accent':'#FFFFFF','accent-soft':'rgba(208,0,0,.12)'},
+    bar:{bar:'#000000','bar-2':'#1C1C1C','bar-3':'#2E2E2E','bar-line':'#262626','bar-ink':'#FFFFFF','bar-ink-2':'#C8C8C8','bar-ink-3':'#9A9A9A','bar-accent':'#FF3B30','bar-on-accent':'#000000'},
+    dark:{desk:'#0A0A0A',chrome:'#141414','chrome-2':'#1F1F1F','chrome-3':'#2A2A2A',line:'#262626','line-2':'#3A3A3A',ink:'#FFFFFF','ink-2':'#C4C4C4','ink-3':'#8C8C8C',accent:'#FF453A','accent-2':'#FF6961','on-accent':'#000000','accent-soft':'rgba(255,69,58,.16)'},
+    darkBar:{bar:'#000000','bar-2':'#141414','bar-3':'#1F1F1F','bar-line':'#1F1F1F','bar-ink':'#FFFFFF','bar-ink-2':'#C4C4C4','bar-ink-3':'#8C8C8C','bar-accent':'#FF453A','bar-on-accent':'#000000'}}
 };
 /* WCAG relative luminance of #rgb or #rrggbb, and the contrast ratio of two colors */
 function lumOf(c){
@@ -11079,12 +11118,17 @@ const contrast=(a,b)=>{const p=lumOf(a),q=lumOf(b);return (Math.max(p,q)+0.05)/(
 /* The palettes' CSS: light tokens on :root[data-palette], dark ones wherever the dark theme applies (the system's, or
    chosen), and the home page's sheet in the light ones */
 function paletteCss(P){
-  const v=(t,K)=>K.filter(n=>t[n]).map(n=>`--${n}:${t[n]}`).join(';');
+  const v=(t,K)=>K.filter(n=>t[n]).map(n=>`--${n}:${t[n]}`).join(';'),BK=Object.keys(barMap({}));
   let s='';
   for(const [k,p] of Object.entries(P)){
     if(p.base) continue;
-    const r=`:root[data-palette="${k}"]`;
-    s+=`${r}{${v(p.light,PAL_KEYS)}}\n@media (prefers-color-scheme:dark){${r}:not([data-theme="light"]){${v(p.dark,PAL_KEYS)}}}\n${r}[data-theme="dark"]{${v(p.dark,PAL_KEYS)}}\n${r} .sheet{${v(p.light,PAL_SHEET)}}\n`;
+    const r=`:root[data-palette="${k}"]`,dk=`@media (prefers-color-scheme:dark){${r}:not([data-theme="light"])`,bars=':is(#top,#rail)';
+    s+=`${r}{${v(p.light,PAL_KEYS)}}\n${dk}{${v(p.dark,PAL_KEYS)}}}\n${r}[data-theme="dark"]{${v(p.dark,PAL_KEYS)}}\n${r} .sheet{${v(p.light,PAL_SHEET)}}\n`;
+    if(p.bar){
+      s+=`${r} ${bars}{${v(barMap(p.bar),BK)};color:var(--ink)}\n${dk} ${bars}{${v(barMap(p.darkBar),BK)};color:var(--ink)}}\n${r}[data-theme="dark"] ${bars}{${v(barMap(p.darkBar),BK)};color:var(--ink)}\n${r} #rail .grp[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}\n`;
+      /* a browser forcing dark pages: Folio's light theme is inverted back (FD below), but dark bars should stay dark */
+      if(lumOf(p.bar.bar)<0.4) s+=`:root.fd-l[data-palette="${k}"] ${bars}{filter:invert(1) hue-rotate(180deg)}\n`;
+    }
   }
   return s;
 }
@@ -11106,8 +11150,8 @@ const darkShown=()=>{const t=document.documentElement.dataset.theme;return t==='
 /* The theme button's menu: light or dark, then the palettes, each with a swatch of its colors as they'd show now */
 Theme.menu=function(btn){
   const md=darkShown()?'dark':'light';
-  Menu.open(btn,[...[['system','Match system'],['light','Light'],['dark','Dark']].map(([m,l])=>({label:l,checked:App.theme===m,run:()=>this.set(m)})),'-',{head:'Colors'},
-    ...Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:[p[md].chrome,p[md].accent],run:()=>Palette.set(k)}))]);
+  Menu.open(btn,[...(FD.on?[{head:'Your browser is darkening pages'}]:[]),...[['system','Match system'],['light','Light'],['dark','Dark']].map(([m,l])=>({label:l,checked:App.theme===m,run:()=>this.set(m)})),'-',{head:'Colors'},
+    ...Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:[(md==='dark'?p.darkBar:p.bar)?.bar||p[md].chrome,p[md].accent],run:()=>Palette.set(k)}))]);
 };
 /* Menu items may also be a heading ({head}) or carry a swatch (two colors) */
 {
@@ -11179,6 +11223,265 @@ Boot.push(()=>{
     e.stopPropagation();
   },true);
 });
+
+/* ===== Stage 5 part 2: browsers that force dark pages (Chrome's flag, Opera's "Force dark pages") =====
+   Such a browser repaints pages itself, darkening light backgrounds and lightening dark text, and no page can switch
+   that off. It can be seen, though: it also makes every element's used color scheme dark, so light-dark() takes its
+   dark side even under color-scheme: only light. Folio then counters it with an inversion that undoes the darkening.
+   In the light theme it covers the whole interface, with canvases and images (which the browser leaves alone) inverted
+   back; in the dark theme it covers the pages, whose items the browser would otherwise recolor, and the few light parts
+   of the interface. Match system follows the browser and shows the dark theme. */
+const FD={
+  on:false,el:null,ready:false,
+  check(){
+    if(!document.body) return;
+    let el=this.el;
+    if(!el){el=this.el=h('div');el.style.cssText='position:fixed;left:-99px;top:0;width:1px;height:1px;pointer-events:none;color-scheme:only light;color:light-dark(rgb(1, 2, 3),rgb(4, 5, 6));background-color:Canvas';document.body.append(el);}
+    const cs=getComputedStyle(el),bg=(cs.backgroundColor.match(/\d+/g)||[255,255,255]).map(Number);
+    const on=cs.color==='rgb(4, 5, 6)'||(bg[0]+bg[1]+bg[2]<240*3&&bg[0]<128);
+    if(on===this.on) return;
+    this.on=on;
+    if(this.ready){Theme.set(App.theme||'system');FDX.all();}/* before boot, boot's own Theme.set applies it */
+  },
+  apply(){
+    const r=document.documentElement;
+    if(this.on&&App.theme==='system') r.setAttribute('data-theme','dark');
+    const dk=darkShown();
+    r.classList.toggle('fd',this.on);r.classList.toggle('fd-l',this.on&&!dk);r.classList.toggle('fd-d',this.on&&dk);
+  }
+};
+{
+  const set0=Theme.set;
+  Theme.set=function(m){set0.call(this,m);FD.apply();};
+}
+FD.check();
+Boot.push(()=>{
+  FD.ready=true;FD.check();
+  const again=()=>FD.check();
+  window.addEventListener('focus',again);document.addEventListener('visibilitychange',again);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{FD.check();FD.apply();});
+});
+/* Items on pages, exactly: a color the browser would change (a light fill, dark text) is painted inverted and its
+   element inverted back (.fdx), and the browser leaves the inverted color alone. Its thresholds are on brightness
+   0–255: it darkens fills brighter than about 205 and lightens text darker than 150. Text between 105 and 150 can't be
+   kept exactly either way. */
+const fdRGB=c=>{const m=String(c||'').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);if(!m) return null;let x=m[1];if(x.length===3) x=[...x].map(d=>d+d).join('');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16));return {v,y:(v[0]*299+v[1]*587+v[2]*114)/1000};};
+const fdInv=c=>{const q=fdRGB(c);return q?'#'+q.v.map(n=>(255-n).toString(16).padStart(2,'0')).join(''):c;};
+const fdFg=c=>{const q=fdRGB(c);return !!q&&q.y<128;};
+const fdBg=c=>{const q=fdRGB(c);return !!q&&q.y>150;};
+const FDX={
+  all(){
+    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){}
+    try{HF.all();}catch(e){}
+    try{WM.all();}catch(e){}
+  }
+};
+{
+  const T=ObjTypes.text,p0=T.paint;
+  T.paint=function(o,el,v){
+    p0.call(this,o,el,v);
+    const tx=el.firstChild,c=o.color||'#000';
+    if(!tx) return;
+    const on=FD.on&&fdFg(c);
+    tx.classList.toggle('fdx',on);
+    if(on){tx.style.color=fdInv(c);if(o.bg) tx.style.background=fdInv(o.bg);}
+  };
+  const S=ObjTypes.shape,s0=S.paint;
+  S.paint=function(o,el,v){
+    s0.call(this,o,el,v);
+    const on=FD.on&&!o.ann&&fdBg(o.fill);/* whiteout and plain shapes; comment shapes draw in SVG */
+    el.classList.toggle('fdx',on);
+    if(on){el.style.background=fdInv(o.fill);if(o.stroke) el.style.borderColor=fdInv(o.stroke);}
+  };
+  const P=ObjTypes.patch,q0=P.paint;
+  P.paint=function(o,el,v){
+    q0.call(this,o,el,v);
+    [...el.children].forEach((i,k)=>{const c=(o.rects||[])[k]?.[4]||'#fff',on=FD.on&&fdBg(c);i.classList.toggle('fdx',on);if(on) i.style.background=fdInv(c);});
+  };
+  const M=ObjTypes.markup,m0=M.paint;
+  /* the browser recolors SVG fills its own way, so under it a highlight's quads are boxes cut to shape (clip-path),
+     whose fill it treats like any background; the SVG stays, invisible, for clicking */
+  M.paint=function(o,el,v){
+    m0.call(this,o,el,v);
+    const c=o.color||CM_DEF.hl.color,on=FD.on&&o.kind==='hl'&&fdBg(c),svg=el.querySelector('svg');
+    el.classList.toggle('fdx',on);
+    let box=el.querySelector('.fd-q');
+    if(!on){if(box) box.remove();if(svg) svg.style.opacity='';return;}
+    if(svg) svg.style.opacity='0';
+    if(!box){box=h('div','fd-q');el.prepend(box);}
+    const k=[c,o.w,o.h,JSON.stringify(o.q)].join('|');
+    if(box._k===k) return;
+    box._k=k;box.textContent='';
+    const W=o.w||1,H=o.h||1,P=(x,y)=>`${(x/W*100).toFixed(3)}% ${(y/H*100).toFixed(3)}%`;
+    for(const q of o.q||[]) box.append(h('i',{style:{background:fdInv(c),clipPath:`polygon(${P(q[0],q[1])}, ${P(q[2],q[3])}, ${P(q[6],q[7])}, ${P(q[4],q[5])})`}}));
+  };
+  const hp=HF.paint;
+  HF.paint=function(v){
+    hp.call(this,v);
+    const c=App.hf?.color||'#000',on=FD.on&&fdFg(c);
+    for(const e of v?.layers?.hf?.children||[]){e.classList.toggle('fdx',on);if(on) e.style.color=fdInv(c);}
+  };
+  const ts=TextEdit.style;
+  if(typeof ts==='function') TextEdit.style=function(...a){
+    const r=ts.apply(this,a),S=this.on,c=S?.o?.color||'#000',on=FD.on&&fdFg(c);
+    if(S?.ta){S.ta.classList.toggle('fdx',on);if(on) S.ta.style.color=fdInv(c);}
+    return r;
+  };
+}
+
+/* ===== Stage 5 part 2: watermarks =====
+   A document setting (App.wm), like the header and footer: text or an image in the middle of the pages it applies to,
+   at an angle and see-through. "Behind the content" multiplies with the page, on screen and in saved files, so it sits
+   under the page's ink and still shows where a page paints a white background over the whole sheet (as Chrome's
+   printed pages do); "Above the content" lies over it. Saved files mark it as a watermark artifact, so text extraction
+   and screen readers can tell it from the page's own text. */
+Object.assign(ICONS,{wm:'<path d="M12 3.5c3.2 4.2 5.5 7.2 5.5 10.2a5.5 5.5 0 0 1-11 0c0-3 2.3-6 5.5-10.2z"/><path d="M9.4 14.2a2.7 2.7 0 0 0 2.6 2.7"/>'});
+
+/* ===== Watermark geometry (pure, unit-tested) ===== */
+/* The size that makes a line w1 wide (per point of size) span most of a W×H page along its angle (degrees) */
+function wmFit(w1,W,H,deg){
+  const a=deg*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),I=Infinity;
+  const chord=Math.min(c>1e-6?W/c:I,s>1e-6?H/s:I),perp=Math.min(s>1e-6?W/s:I,c>1e-6?H/c:I);
+  return Math.max(6,Math.min(0.72*chord/Math.max(w1,1e-6),0.45*perp/1.2,600));
+}
+/* A line centred on (cx, cy) in PDF space, at deg anticlockwise: the text matrix its baseline starts with. w: its width,
+   sz: size, A, D: the font's ascent and descent in em (the middle of the line box, as on screen) */
+function wmTm(cx,cy,deg,w,sz,A,D){
+  const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),up=(A-D)/2*sz;
+  return [c,s,-s,c,cx-c*w/2+s*up,cy-s*w/2-c*up];
+}
+/* ===== end of watermark geometry ===== */
+
+App.wm=null;
+{
+  const snap0=History.snap,rest0=History.restore;
+  History.snap=label=>({...snap0(label),wm:JSON.stringify(App.wm)});
+  History.restore=s=>{App.wm=s.wm?JSON.parse(s.wm):null;rest0(s);WM.all();};
+}
+const WM_COLORS=[['#666666','Gray'],['#C62828','Red'],['#1F4FBF','Blue'],['#000000','Black']];
+const pickOne=accept=>new Promise(res=>{
+  const i=h('input',{type:'file',accept});i.style.display='none';document.body.append(i);
+  const end=f=>{res(f);i.remove();};
+  i.addEventListener('change',()=>end(i.files[0]||null));i.addEventListener('cancel',()=>end(null));
+  i.click();
+});
+const WM={
+  on(i){const w=App.wm;return !!w&&i>=0&&hfPages(w.pages,App.pages.length).includes(i);},
+  fam(w){return FONTS[w.font]||FONTS.sans;},
+  /* in points, on the page as shown: the size given, or one that fits the page */
+  textSize(w,p){
+    if(+w.size>0) return +w.size;
+    const d=dispSize(p),w1=Measure.w(w.text||'',{font:w.font||'sans',bold:!!w.bold,size:1});
+    return wmFit(w1,d.w,d.h,+w.rot||0);
+  },
+  imgBox(w,p){
+    const a=App.assets.get(w.asset);
+    if(!a) return null;
+    const d=dispSize(p),W=d.w*clamp(+w.scale||0.5,0.05,1),r=(a.h||a.rh||1)/(a.w||a.rw||1);
+    return {a,w:W,h:W*r};
+  },
+  paint(v){
+    if(!(v instanceof PageView)||!v.alive) return;
+    const p=v.p,i=App.pages.indexOf(p),w=App.wm;
+    let el=v.layers.wm;
+    if(!this.on(i)){if(el){el.remove();delete v.layers.wm;}return;}
+    el=v.layer('wm');el.textContent='';el.className='ly ly-wm'+(w.mode==='above'?'':' behind');
+    const d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),turn=-(+w.rot||0)-rotOf(p);
+    const at={left:zpx(n.x),top:zpx(n.y),transform:`translate(-50%,-50%) rotate(${turn}deg)`,opacity:String(clamp(+w.opacity||0.25,0.02,1))};
+    if(w.kind==='image'){
+      const B=this.imgBox(w,p);
+      if(B) el.append(h('img',{class:'wm-i',src:B.a.url,alt:'',draggable:'false',style:{...at,width:zpx(B.w),height:zpx(B.h)}}));
+    }else{
+      const F=this.fam(w),sz=this.textSize(w,p);
+      el.append(h('div',{class:'wm-t',style:{...at,fontFamily:F.css,fontWeight:w.bold?'700':'400',fontSize:zpx(sz),lineHeight:zpx(sz*1.2),color:w.color||'#666666'}},w.text||''));
+    }
+  },
+  all(){for(const v of Viewer.views.values()) this.paint(v);},
+  async dialog(){
+    if(!App.pages.length) return;
+    const st={kind:'text',text:'DRAFT',font:'sans',bold:true,size:0,color:'#666666',scale:0.5,opacity:0.25,rot:45,mode:'behind',pages:'',...(App.wm||{})};
+    const fld=(a)=>h('input',{class:'field',...a});
+    const text=fld({value:st.text||'','aria-label':'Watermark text',spellcheck:'false'});
+    const size=fld({type:'number',min:'6',max:'400',value:st.size>0?String(st.size):'',placeholder:'Auto',style:{width:'84px'},'aria-label':'Size'});
+    const rot=fld({type:'number',min:'-180',max:'180',value:String(st.rot??45),style:{width:'76px'},'aria-label':'Angle in degrees'});
+    const opv=h('span','wm-op',Math.round(st.opacity*100)+'%'),op=h('input',{type:'range',min:'5',max:'100',value:String(Math.round(st.opacity*100)),'aria-label':'Opacity'});
+    op.addEventListener('input',()=>{opv.textContent=op.value+'%';});
+    const scale=fld({type:'number',min:'5',max:'100',value:String(Math.round((st.scale||0.5)*100)),style:{width:'76px'},'aria-label':'Width as a percent of the page'});
+    const pages=fld({value:st.pages||'',placeholder:'All pages, or like 1-3, 5','aria-label':'Pages'});
+    const nm=h('span','wm-img',App.assets.get(st.asset)?.name||'No image chosen');
+    const pick=h('button',{type:'button',class:'btn sm',onclick:async()=>{
+      const f=await pickOne('image/*');
+      if(!f) return;
+      try{const a=await Img.load(f);if(!App.assets.has(a.id)){if(typeof Img.adopt==='function') Img.adopt(a);if(!App.assets.has(a.id)) App.assets.set(a.id,a);}st.asset=a.id;nm.textContent=a.name||f.name;}
+      catch(e){toast(e?.message||'That image could not be opened.');}
+    }},'Choose image…');
+    const tRows=h('div','wm-rows',h('div','op-row',h('span','lab','Text'),text),
+      h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],st.font||'sans',v=>{st.font=v;}),seg([['b','Bold'],['n','Regular']],st.bold?'b':'n',v=>{st.bold=v==='b';}),h('span','lab','Size'),size),
+      h('div','op-row',h('span','lab','Color'),seg(WM_COLORS,st.color||'#666666',v=>{st.color=v;})));
+    const iRows=h('div','wm-rows',h('div','op-row',h('span','lab','Image'),pick,nm),h('div','op-row',h('span','lab','Width'),scale,h('span','lab','% of the page')));
+    const show=()=>{tRows.hidden=st.kind==='image';iRows.hidden=st.kind!=='image';};
+    const body=h('div','hf-dlg wm-dlg',
+      h('div','op-row',h('span','lab','Kind'),seg([['text','Text'],['image','Image']],st.kind,v=>{st.kind=v;if(v==='image'&&!App.wm&&rot.value==='45') rot.value='0';show();})),
+      tRows,iRows,
+      h('div','op-row',h('span','lab','Angle'),rot,h('span','lab','Opacity'),op,opv),
+      h('div','op-row',h('span','lab','Place'),seg([['behind','Behind the content'],['above','Above the content']],st.mode==='above'?'above':'behind',v=>{st.mode=v;})),
+      h('div','op-row',h('span','lab','Pages'),pages));
+    show();
+    const v=await Dialog.open({title:'Watermark',body,actions:[{label:'Cancel',value:null},...(App.wm?[{label:'Remove',value:'off',cls:'danger'}]:[]),{label:'Apply',kind:'primary',value:'on'}],init:()=>text.focus()});
+    if(!v) return;
+    if(v==='on'&&st.kind==='image'&&!App.assets.get(st.asset)){toast('Choose an image for the watermark.');return;}
+    if(v==='on'&&st.kind==='text'&&!text.value.trim()){toast('Type the watermark’s text.');return;}
+    History.push(v==='off'?'Remove watermark':'Watermark');
+    App.wm=v==='off'?null:{kind:st.kind==='image'?'image':'text',text:text.value.replace(/\s+/g,' ').trim(),font:st.font||'sans',bold:!!st.bold,size:clamp(parseFloat(size.value)||0,0,400),
+      color:st.color||'#666666',asset:st.kind==='image'?st.asset:null,scale:clamp((parseFloat(scale.value)||50)/100,0.05,1),opacity:clamp((parseFloat(op.value)||25)/100,0.05,1),
+      rot:clamp(parseFloat(rot.value)||0,-180,180),mode:st.mode==='above'?'above':'behind',pages:pages.value.trim()};
+    markDirty();this.all();
+    toast(App.wm?'Watermark applied':'Watermark removed',{action:{label:'Undo',run:()=>History.undoNow()}});
+  }
+};
+Actions.add({id:'wm',label:'Watermark',icon:'wm',compact:true,on:()=>App.pages.length>0,run:()=>WM.dialog()});
+group('edit').items.push('wm');
+{
+  const r0=PageView.prototype.render;
+  PageView.prototype.render=async function(...a){const r=await r0.apply(this,a);WM.paint(this);return r;};
+}
+bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
+/* Saving: after the page's content and Folio's objects, before the header and footer */
+PdfWriter.prototype.wmDraw=async function(pg,p){
+  const i=App.pages.indexOf(p),w=App.wm;
+  if(!this.wmOk(i)) return;
+  const g=new PageOps(this,pg),v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
+  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),w.mode==='above'?null:'Multiply');
+  if(w.kind==='image'){
+    const B=WM.imgBox(w,p);
+    if(!B) return;
+    /* drawn as an image object would be (crop, flips and the photo's EXIF orientation), centred and turned */
+    const o={type:'image',asset:B.a.id,x:n.x-B.w/2,y:n.y-B.h/2,w:B.w,h:B.h,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
+    const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.image(o,v);s+=g2.s;
+  }else{
+    const f=await this.font({font:w.font||'sans',bold:!!w.bold}),sz=WM.textSize(w,p),t=this.clean(f,w.text||'');
+    if(!t) return;
+    const F=WM.fam(w),M=wmTm(cx,cy,deg,f.widthOfTextAtSize(t,sz),sz,F.A,F.D);
+    s+='BT\n'+pdfFill(w.color||'#666666')+`${g.font(f)} ${nf(sz)} Tf\n${M.map(nf).join(' ')} Tm ${f.encodeText(t).toString()} Tj\nET\n`;
+  }
+  g.s+=s+'EMC\nQ\n';g.done();
+};
+PdfWriter.prototype.wmOk=function(i){return WM.on(i);};
+{
+  const hf0=PdfWriter.prototype.hfDraw;
+  PdfWriter.prototype.hfDraw=async function(pg,p){await this.wmDraw(pg,p);return hf0?hf0.call(this,pg,p):undefined;};
+}
+/* A browser forcing dark pages (look.js): watermark text the browser would lighten is painted inverted, then inverted back */
+{
+  const wp=WM.paint;
+  WM.paint=function(v){
+    wp.call(this,v);
+    const w=App.wm,e=v?.layers?.wm?.firstChild;
+    if(!w||!e||w.kind==='image') return;
+    const c=w.color||'#666666',on=FD.on&&fdFg(c);
+    e.classList.toggle('fdx',on);if(on) e.style.color=fdInv(c);
+  };
+}
 /* @@JS */
 boot();
 </script>
