@@ -17,7 +17,7 @@
 --hl:#F5D547;--hl-ink:#1E2430;--danger:#C23A2E;--on-danger:#fff;--page:#fff;--scrim:rgba(14,17,23,.42);
 --page-shadow:0 0 0 1px rgba(30,36,48,.08),0 1px 3px rgba(30,36,48,.07);
 --pop-shadow:0 0 0 1px rgba(30,36,48,.08),0 6px 16px rgba(30,36,48,.12);--hair:0 0 0 1px rgba(30,36,48,.12);
---r-s:6px;--r-m:9px;--r-l:14px;--top-h:50px;--strip-h:46px;--rail-w:68px;--side-w:236px;--insp-w:292px;color-scheme:light}
+--r-s:6px;--r-m:9px;--r-l:14px;--top-h:50px;--strip-h:46px;--rail-w:68px;--side-w:236px;--insp-w:292px;--hl-inv:#0A2AB8;--hl-ink-inv:#E1DBCF;color-scheme:only light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.06),0 1px 3px rgba(0,0,0,.45);--pop-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 20px rgba(0,0,0,.45);--hair:0 0 0 1px rgba(255,255,255,.1);color-scheme:dark}}
 :root[data-theme="dark"]{--desk:#14171C;--chrome:#1C2027;--chrome-2:#252A33;--chrome-3:#2D333D;--line:#2C323C;--line-2:#3A414D;--ink:#E7EAEF;--ink-2:#A8B0BD;--ink-3:#77808F;--accent:#7B9BFF;--accent-2:#97B0FF;--accent-soft:rgba(123,155,255,.16);--on-accent:#0E1320;--danger:#FF7A6E;--on-danger:#1E0D0B;--scrim:rgba(0,0,0,.55);--page-shadow:0 0 0 1px rgba(255,255,255,.06),0 1px 3px rgba(0,0,0,.45);--pop-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 20px rgba(0,0,0,.45);--hair:0 0 0 1px rgba(255,255,255,.1);color-scheme:dark}
 
@@ -672,10 +672,8 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .menu .mh{padding:6px 10px 3px;font-size:12px;font-weight:600;color:var(--ink-3)}
 .menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
 /* ===== Stage 5 part 2: a browser forcing dark pages (FD in look.js) ===== */
-html.fd-l{background:#000}
-html.fd-l body{background:var(--desk);filter:invert(1) hue-rotate(180deg)}
-html.fd-l :is(.pw,:is(canvas,img,video):not(.pw *)){filter:invert(1) hue-rotate(180deg)}
-html.fd-d :is(.sheet,.tool[aria-pressed="true"],.sheet .btn.primary){filter:invert(1) hue-rotate(180deg)}
+html.fd-d :is(.sheet,.sheet .btn.primary){filter:invert(1) hue-rotate(180deg)}
+html.fd .tool[aria-pressed="true"]{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */
@@ -689,6 +687,21 @@ html.fd .fdx{filter:invert(1)}
 .wm-dlg input[type=range]{width:130px;accent-color:var(--accent)}
 .wm-dlg .wm-op{min-width:38px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .wm-dlg .wm-img{color:var(--ink-3);font-size:12.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ===== Stage 5 part 3: moved images, the shortcut sheet ===== */
+.ly-objs>.ob.from.moved{z-index:7}
+.hf-dlg.wm-dlg .op-row>input.field[type=number]{flex:none}
+.wm-dlg .wm-hint{color:var(--ink-3);font-weight:400}
+.dlg:has(.ks){width:min(800px,94vw);max-width:none}
+.ks-q{width:100%}
+.ks-cols{columns:2 300px;column-gap:28px;max-height:min(60vh,560px);overflow:auto;margin-top:12px;padding-right:4px}
+.ks-sec{break-inside:avoid;margin:0 0 16px}
+.ks-sec[hidden],.ks-row[hidden]{display:none}
+.ks-sec h3{font-size:12.5px;font-weight:600;color:var(--ink-3);margin:0 0 4px}
+.ks-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+.ks-l{min-width:0}
+.ks-k{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;flex:none;max-width:60%}
+.ks kbd{font:inherit;font-size:12px;line-height:1.5;padding:0 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;background:var(--chrome-2);color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ks-or{color:var(--ink-3);font-size:11.5px}
 /* @@CSS */
 </style>
 </head>
@@ -716,6 +729,7 @@ html.fd .fdx{filter:invert(1)}
    </div>
   </div>
   <div class="t-r">
+   <button class="ib hide-m" data-act="keys" data-i="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
    <button class="ib" id="b-theme" aria-label="Theme"></button>
    <button class="btn ghost icon-m" data-act="open" data-i="open"><span>Open</span></button>
    <button class="btn primary icon-m doc-only" data-act="save" data-i="save" title="Save PDF"><span>Save</span></button>
@@ -748,7 +762,7 @@ html.fd .fdx{filter:invert(1)}
      <button class="btn" data-act="blank" data-i="filePlus">Blank document</button>
      <button class="btn" data-act="images" data-i="image">Images to PDF</button>
     </div>
-    <p class="hint">Or drop files anywhere on this page.</p>
+    <p class="hint">Or drop files anywhere on this page. Press ? for keyboard shortcuts.</p>
    </div>
   </section>
  </main>
@@ -6245,6 +6259,18 @@ function inQuad(q,P){
   return s>=0&&s<=1&&t>=0&&t<=1;
 }
 const sameQuad=(a,b)=>a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<0.5);
+/* Whether an image taken from the PDF has left its original's place: moved, resized or turned. A crop or a flip in place
+   doesn't count (the whole image, uncropped, is compared). A moved image comes to the front, on screen and in saved
+   files; one in place keeps its place among the page's content, so text printed on it stays on top. */
+function movedOut(o){
+  if(!o?.from?.q) return false;
+  const R=placeOf(o.from.q),c=o.crop,fw=c?o.w/(c.w||1):o.w,fh=c?o.h/(c.h||1):o.h;
+  let dx=c?(0.5-(c.x+c.w/2))*fw:0,dy=c?(0.5-(c.y+c.h/2))*fh:0;
+  if(o.flipH) dx=-dx;
+  if(o.flipV) dy=-dy;
+  const a=(o.rot||0)*D2R,cx=o.x+o.w/2+dx*Math.cos(a)-dy*Math.sin(a),cy=o.y+o.h/2+dx*Math.sin(a)+dy*Math.cos(a),dr=Math.abs(normDeg((o.rot||0)-R.rot));
+  return Math.hypot(cx-(R.x+R.w/2),cy-(R.y+R.h/2))>0.75||Math.abs(fw-R.w)>0.75||Math.abs(fh-R.h)>0.75||Math.min(dr,360-dr)>0.1;
+}
 /* ===== end of image placements ===== */
 
 /* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
@@ -6493,6 +6519,11 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
+/* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
+{
+  const I=ObjTypes.image,p0=I.paint;
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&movedOut(o));};
+}
 
 /* ===== Stage 3 part 1: saving files, copying images, Fill & Sign ===== */
 Object.assign(ICONS,{
@@ -10163,7 +10194,8 @@ Object.assign(PdfWriter.prototype,{
       const g=new PageOps(this,pg);
       for(const {e,d} of hits){
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
-        if(!o){edits.push([d.i,'']);continue;}/* deleted, or moved to another page and drawn there */
+        /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
+        if(!o||movedOut(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
@@ -11066,6 +11098,7 @@ const PAL_SHEET=['ink','ink-2','ink-3','line','chrome','chrome-2','accent','acce
 /* The top bar and the rail can have colors of their own: inside them the usual tokens are redefined from these */
 const BAR_KEYS=['bar','bar-2','bar-3','bar-line','bar-ink','bar-ink-2','bar-ink-3','bar-accent','bar-on-accent'];
 const barMap=t=>({chrome:t.bar,'chrome-2':t['bar-2'],'chrome-3':t['bar-3'],line:t['bar-line'],'line-2':t['bar-line'],ink:t['bar-ink'],'ink-2':t['bar-ink-2'],'ink-3':t['bar-ink-3'],accent:t['bar-accent'],'accent-2':t['bar-accent'],'accent-soft':hexA(t['bar-accent'],0.2),'on-accent':t['bar-on-accent']});
+const invHex=c=>'#'+String(c).replace('#','').match(/../g).map(x=>(255-parseInt(x,16)).toString(16).padStart(2,'0')).join('');
 const hexA=(c,a)=>{const x=String(c).replace('#','');return `rgba(${parseInt(x.slice(0,2),16)},${parseInt(x.slice(2,4),16)},${parseInt(x.slice(4,6),16)},${a})`;};
 const PALETTES={
   pencil:{label:'Blue pencil',base:true,/* the tokens in head.html */
@@ -11119,15 +11152,15 @@ const contrast=(a,b)=>{const p=lumOf(a),q=lumOf(b);return (Math.max(p,q)+0.05)/(
    chosen), and the home page's sheet in the light ones */
 function paletteCss(P){
   const v=(t,K)=>K.filter(n=>t[n]).map(n=>`--${n}:${t[n]}`).join(';'),BK=Object.keys(barMap({}));
+  /* the active tool's chip takes the bars' accent (the inverted pair is for a browser forcing dark pages) */
+  const hl=b=>b?`;--hl:${b['bar-accent']};--hl-ink:${b['bar-on-accent']};--hl-inv:${invHex(b['bar-accent'])};--hl-ink-inv:${invHex(b['bar-on-accent'])}`:'';
   let s='';
   for(const [k,p] of Object.entries(P)){
     if(p.base) continue;
     const r=`:root[data-palette="${k}"]`,dk=`@media (prefers-color-scheme:dark){${r}:not([data-theme="light"])`,bars=':is(#top,#rail)';
-    s+=`${r}{${v(p.light,PAL_KEYS)}}\n${dk}{${v(p.dark,PAL_KEYS)}}}\n${r}[data-theme="dark"]{${v(p.dark,PAL_KEYS)}}\n${r} .sheet{${v(p.light,PAL_SHEET)}}\n`;
+    s+=`${r}{${v(p.light,PAL_KEYS)}${hl(p.bar)}}\n${dk}{${v(p.dark,PAL_KEYS)}${hl(p.darkBar)}}}\n${r}[data-theme="dark"]{${v(p.dark,PAL_KEYS)}${hl(p.darkBar)}}\n${r} .sheet{${v(p.light,PAL_SHEET)}}\n`;
     if(p.bar){
       s+=`${r} ${bars}{${v(barMap(p.bar),BK)};color:var(--ink)}\n${dk} ${bars}{${v(barMap(p.darkBar),BK)};color:var(--ink)}}\n${r}[data-theme="dark"] ${bars}{${v(barMap(p.darkBar),BK)};color:var(--ink)}\n${r} #rail .grp[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}\n`;
-      /* a browser forcing dark pages: Folio's light theme is inverted back (FD below), but dark bars should stay dark */
-      if(lumOf(p.bar.bar)<0.4) s+=`:root.fd-l[data-palette="${k}"] ${bars}{filter:invert(1) hue-rotate(180deg)}\n`;
     }
   }
   return s;
@@ -11150,7 +11183,7 @@ const darkShown=()=>{const t=document.documentElement.dataset.theme;return t==='
 /* The theme button's menu: light or dark, then the palettes, each with a swatch of its colors as they'd show now */
 Theme.menu=function(btn){
   const md=darkShown()?'dark':'light';
-  Menu.open(btn,[...(FD.on?[{head:'Your browser is darkening pages'}]:[]),...[['system','Match system'],['light','Light'],['dark','Dark']].map(([m,l])=>({label:l,checked:App.theme===m,run:()=>this.set(m)})),'-',{head:'Colors'},
+  Menu.open(btn,[...(FD.on?[{head:'Your browser darkens pages, so Folio shows its dark theme'}]:[]),...[['system','Match system'],['light','Light'],['dark','Dark']].map(([m,l])=>({label:l,checked:App.theme===m,run:()=>this.set(m)})),'-',{head:'Colors'},
     ...Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:[(md==='dark'?p.darkBar:p.bar)?.bar||p[md].chrome,p[md].accent],run:()=>Palette.set(k)}))]);
 };
 /* Menu items may also be a heading ({head}) or carry a swatch (two colors) */
@@ -11219,18 +11252,17 @@ Boot.push(()=>{
     if(!Home.on||Dialog.stack.length||Menu.cur) return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();Home.hide();return;}
     const k=comboKey(e);
-    if(k==='mod+o'||k==='mod+s') return;
+    if(k==='mod+o'||k==='mod+s'||k==='shift+?'||k==='?') return;
     e.stopPropagation();
   },true);
 });
 
 /* ===== Stage 5 part 2: browsers that force dark pages (Chrome's flag, Opera's "Force dark pages") =====
-   Such a browser repaints pages itself, darkening light backgrounds and lightening dark text, and no page can switch
-   that off. It can be seen, though: it also makes every element's used color scheme dark, so light-dark() takes its
-   dark side even under color-scheme: only light. Folio then counters it with an inversion that undoes the darkening.
-   In the light theme it covers the whole interface, with canvases and images (which the browser leaves alone) inverted
-   back; in the dark theme it covers the pages, whose items the browser would otherwise recolor, and the few light parts
-   of the interface. Match system follows the browser and shows the dark theme. */
+   Such a browser repaints pages itself, darkening light backgrounds and lightening dark text. Folio's light theme
+   declares color-scheme: only light (on :root and in the meta tag), which blocks that in browsers that honor it. A
+   browser that darkens pages anyway shows it: every element's used color scheme turns dark, so light-dark() takes its
+   dark side even under only light. Then Folio shows its own dark theme, which such a browser leaves alone, and paints
+   the items on its pages so their colors come out exact (the wrappers below). */
 const FD={
   on:false,el:null,ready:false,
   check(){
@@ -11245,9 +11277,11 @@ const FD={
   },
   apply(){
     const r=document.documentElement;
-    if(this.on&&App.theme==='system') r.setAttribute('data-theme','dark');
-    const dk=darkShown();
-    r.classList.toggle('fd',this.on);r.classList.toggle('fd-l',this.on&&!dk);r.classList.toggle('fd-d',this.on&&dk);
+    if(this.on) r.setAttribute('data-theme','dark');/* the browser darkens pages whatever they declare: Folio's own dark theme */
+    r.classList.toggle('fd',this.on);r.classList.toggle('fd-d',this.on);
+    /* light declares only light, which blocks forced dark in browsers that honor it; dark declares dark */
+    const m=$('meta[name="color-scheme"]');
+    if(m) m.content=darkShown()?'dark':'only light';
   }
 };
 {
@@ -11416,7 +11450,8 @@ const WM={
       catch(e){toast(e?.message||'That image could not be opened.');}
     }},'Choose image…');
     const tRows=h('div','wm-rows',h('div','op-row',h('span','lab','Text'),text),
-      h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],st.font||'sans',v=>{st.font=v;}),seg([['b','Bold'],['n','Regular']],st.bold?'b':'n',v=>{st.bold=v==='b';}),h('span','lab','Size'),size),
+      h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],st.font||'sans',v=>{st.font=v;}),seg([['b','Bold'],['n','Regular']],st.bold?'b':'n',v=>{st.bold=v==='b';})),
+      h('div','op-row',h('span','lab','Size'),size,h('span','lab wm-hint','points, or empty to fit the page')),
       h('div','op-row',h('span','lab','Color'),seg(WM_COLORS,st.color||'#666666',v=>{st.color=v;})));
     const iRows=h('div','wm-rows',h('div','op-row',h('span','lab','Image'),pick,nm),h('div','op-row',h('span','lab','Width'),scale,h('span','lab','% of the page')));
     const show=()=>{tRows.hidden=st.kind==='image';iRows.hidden=st.kind!=='image';};
@@ -11482,6 +11517,63 @@ PdfWriter.prototype.wmOk=function(i){return WM.on(i);};
     e.classList.toggle('fdx',on);if(on) e.style.color=fdInv(c);
   };
 }
+
+/* ===== Stage 5 part 3: the shortcut sheet =====
+   Every keyboard shortcut in one dialog, opened with ? or the top bar's keyboard button: the tools of each group (a
+   tool's key works while its group is open), then keys for the document, selections, text, Organize, forms and the home
+   page. A row whose keys aren't bound in this build is left out (Keys.m knows), and the search box filters the rows. */
+Object.assign(ICONS,{keys:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10 10h1M13.5 10h1M17 10h1M8 14h8"/>'});
+const Help={
+  /* [title, [[label, [keys shown], combos that must be bound (null: handled elsewhere)]]] */
+  sections(){
+    const M=k=>MOD+k,bound=c=>!c||c.some(x=>Keys.m.has(x)),U=s=>String(s).toUpperCase();
+    const out=[],uni=['select','hand'].filter(x=>Tools.m[x]?.key);
+    /* Select and Hand work in every group but Organize, so they're listed once */
+    if(uni.length) out.push(['All groups except Organize',uni.map(x=>[Tools.m[x].label,[U(Tools.m[x].key)],null])]);
+    for(const g of Groups){
+      const T=(g.items||[]).filter(x=>typeof x==='string'&&Tools.m[x]&&!uni.includes(x)).map(x=>Tools.m[x]).filter(t=>t.key);
+      if(T.length) out.push([`${g.label} tools`,T.map(t=>[t.label,[U(t.key)],null])]);
+    }
+    const S=[
+      ['Document',[['Open a file',[M('O')],['mod+o']],['Save PDF',[M('S')],['mod+s']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
+        ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
+        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
+      ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
+        ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
+        ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
+      ['Text',[['Bold, italic',[M('B'),M('I')],['mod+b','mod+i']],['Finish editing',['Escape',M('Enter')],null],['Add a bookmark (nothing selected)',[M('B')],['mod+b']]]],
+      ['Organize',[['Rotate right, left',['R','Shift+R'],null],['Duplicate pages',[M('D')],null],['Delete pages',['Delete'],null],['Move pages',[M('Arrows')],null],['Open the page',['Enter'],null]]],
+      ['Forms and Fill & Sign',[['Next and previous field',['Tab','Shift+Tab'],null],['Leave the field',['Escape'],null]]],
+      ['Home',[['Back to the document',['Escape'],null]]]
+    ];
+    const seen=new Set(S.flatMap(([,r])=>r.flatMap(x=>x[1])));
+    for(const [t,rows] of S) out.push([t,rows.filter(r=>bound(r[2]))]);
+    const more=Object.values(Actions.m).filter(a=>a.kbd&&a.label&&!seen.has(a.kbd)).map(a=>[a.label,[a.kbd],null]);
+    if(more.length) out.push(['More',more]);
+    return out.filter(([,r])=>r.length);
+  },
+  open(){
+    if(Dialog.stack.length) return;
+    const q=h('input',{class:'field ks-q',type:'search',placeholder:'Search shortcuts','aria-label':'Search shortcuts',spellcheck:'false',autocomplete:'off'}),list=h('div','ks-cols');
+    for(const [title,rows] of this.sections()){
+      const sec=h('section','ks-sec',h('h3',null,title));
+      for(const [label,keys] of rows) sec.append(h('div','ks-row',h('span','ks-l',label),h('span','ks-k',...keys.flatMap((k,i)=>[...(i?[h('span','ks-or','or')]:[]),h('kbd',null,k)]))));
+      list.append(sec);
+    }
+    q.addEventListener('input',()=>{
+      const t=q.value.trim().toLowerCase();
+      for(const sec of list.children){
+        const head=sec.firstChild.textContent.toLowerCase().includes(t);
+        let any=false;
+        for(const r of sec.querySelectorAll('.ks-row')){const on=!t||head||r.textContent.toLowerCase().includes(t);r.hidden=!on;any=any||on;}
+        sec.hidden=!any;
+      }
+    });
+    Dialog.open({title:'Keyboard shortcuts',body:h('div','ks',q,list),actions:[{label:'Close',kind:'primary',value:null}],init:()=>q.focus()});
+  }
+};
+Actions.add({id:'keys',label:'Keyboard shortcuts',icon:'keys',kbd:'?',run:()=>Help.open()});
+Keys.bind(['shift+?','?'],()=>{Help.open();});
 /* @@JS */
 boot();
 </script>
