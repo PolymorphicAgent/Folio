@@ -715,6 +715,25 @@ html.fd .fdx{filter:invert(1)}
 .hf-dlg.ms-dlg .op-row>select.field{width:84px;flex:none}
 .hf-dlg.ms-dlg .op-row>input.field[type=number]{flex:none}
 .ms-note{color:var(--ink-3);font-size:12.5px;margin:6px 0 0}
+/* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
+.ly-objs>.ob.back{mix-blend-mode:multiply}
+#strip .ovf{display:none!important}
+#strip.tight .tool.cmp .lbl{display:none}
+#strip.tight .tool.cmp{padding:0 9px}
+#strip .tool.more{margin-left:auto}
+#desk[data-tool="select"] .ob-ms .mlab{pointer-events:all;cursor:move}
+/* ===== Stage 5 part 4: fonts ===== */
+.dlg:has(.uf-dlg){width:min(520px,94vw);max-width:none}
+.uf-dlg{min-width:0}
+.uf-lede{margin:0 0 12px;color:var(--ink-2);line-height:1.45}
+.uf-list{display:flex;flex-direction:column;gap:6px;max-height:min(40vh,320px);overflow-y:auto}
+.uf-row{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--chrome-2)}
+.uf-n{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.uf-n b{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uf-n small{color:var(--ink-3);font-size:12.5px}
+.uf-empty{color:var(--ink-3);margin:4px 0}
+.uf-acts{margin-top:10px}
+.uf-note{color:var(--ink-3);font-size:12.5px;line-height:1.45;margin:12px 0 0}
 /* @@CSS */
 </style>
 </head>
@@ -1062,6 +1081,7 @@ function syncObjs(view){
     let el=map.get(o.id);
     if(!el||el._type!==o.type){el?.remove();el=T.make(o,view);el._type=o.type;el.dataset.oid=o.id;map.set(o.id,el);}
     T.paint(o,el,view);
+    el.classList.toggle('back',o.z==='back'&&!o.from);/* behind the page's content: multiplied under its ink */
     const ly=view.layer(T.layer||'objs');
     if(!order.has(ly)) order.set(ly,[]);
     order.get(ly).push(el);
@@ -1584,7 +1604,7 @@ function renderStrip(){
     const t=Tools.get(it),a=!t&&Actions.m[it];
     if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
-    else if(a) s.append(h('button',{type:'button',class:'tool','data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
+    else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
   if(g.note) s.append(h('span','sep'),h('span','note',g.note));
@@ -3503,18 +3523,34 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
+/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
+   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
 function arrange(mode){
   const p=Sel.p;
   if(!p||!Sel.ids.size) return;
-  const S=Sel.ids,a=p.objs.slice();
+  const S=Sel.ids,a=p.objs.slice(),sel=a.filter(o=>S.has(o.id));
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
+  /* past either end of the objects' own order lies the page's content */
+  let cross=0;
+  const behind=o=>o.from?!fromFront(o):o.z==='back',lowest=o=>!a.some(x=>x!==o&&!S.has(x.id)&&selectable(x)&&!x.ann&&!!x.from===!!o.from&&!behind(x)&&a.indexOf(x)<a.indexOf(o));
+  for(const o of sel){
+    if(!zOk(o)) continue;
+    if(mode==='front'||(mode==='forward'&&behind(o))){if(behind(o)) cross=1;if(o.from) o.z='front';else delete o.z;if(mode==='forward') o._stay=1;}
+    else if(mode==='back'||(mode==='backward'&&!behind(o)&&lowest(o))){if(!behind(o)) cross=-1;o.z='back';if(mode==='backward') o._stay=1;}
+  }
+  if(cross) toast(cross>0?'In front of the page’s content':o1Behind(sel));
+  const stay=o=>{const k=!!o._stay;delete o._stay;return k;};
+  if(mode==='forward'||mode==='backward'){const kept=new Set(sel.filter(stay).map(o=>o.id));if(kept.size===sel.length){p.objs=[...a.filter(o=>!selectable(o)),...a.filter(selectable)];objsChanged(p);return;}for(const id of kept) S.delete(id);}
   if(mode==='front') p.objs=[...a.filter(o=>!S.has(o.id)),...a.filter(o=>S.has(o.id))];
   else if(mode==='back') p.objs=[...a.filter(o=>S.has(o.id)),...a.filter(o=>!S.has(o.id))];
   else if(mode==='forward'){for(let i=a.length-2;i>=0;i--) if(S.has(a[i].id)&&!S.has(a[i+1].id)) [a[i],a[i+1]]=[a[i+1],a[i]];p.objs=a;}
   else{for(let i=1;i<a.length;i++) if(S.has(a[i].id)&&!S.has(a[i-1].id)) [a[i],a[i-1]]=[a[i-1],a[i]];p.objs=a;}
   p.objs=[...p.objs.filter(o=>!selectable(o)),...p.objs.filter(selectable)];
+  for(const o of sel) S.add(o.id);
   objsChanged(p);
 }
+const o1Behind=sel=>sel.some(o=>o.from)&&!sel.some(o=>!o.from&&zOk(o))?'Back in its place among the page’s content':'Behind the page’s content';
 function toggleLock(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;
@@ -6557,10 +6593,12 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
+/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
+const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
 /* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
 {
   const I=ObjTypes.image,p0=I.paint;
-  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&movedOut(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
 }
 
 /* ===== Stage 3 part 1: saving files, copying images, Fill & Sign ===== */
@@ -8796,6 +8834,7 @@ class PageOps{
   xo(ref){return this.res('x',ref,()=>this.R.xo(ref));}
   font(f){return this.res('f',f.ref,()=>this.R.font(f.ref));}
   alpha(op,bm,force){/* force: say it even at 1 (an image whose original was painted see-through, now opaque) */
+    bm=bm||this._bm;
     if(!force&&(op==null||!(op<1))&&!bm) return '';
     const r=this.w.gs(op==null?1:clamp(op,0,1),bm);
     return this.res('g',r,()=>this.R.gs(r))+' gs\n';
@@ -9000,6 +9039,7 @@ class PdfWriter{
     if(ras?._over) await g.picture(ras._over,p,true);
     for(const o of p.objs){
       if(o.ann||sk(o)) continue;/* comments become annotations; skip: drawn in place */
+      g._bm=o.z==='back'&&!o.from?'Multiply':null;/* behind the page's content, as on screen */
       if(o.type==='field') continue;/* fields become form fields (formsave.js) */
       if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
       else if(o.type==='image'){if(!o.from) await g.image(o,v);}
@@ -10234,7 +10274,7 @@ Object.assign(PdfWriter.prototype,{
       for(const {e,d} of hits){
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
         /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
-        if(!o||movedOut(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
+        if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
@@ -10791,7 +10831,8 @@ const PdfFonts={
 };
 /* The bundled twins (twins.js), each style parsed once and registered as a FontFace named 'Folio Carlito' and so on */
 const TWINS={carlito:{name:'Carlito',like:/calibri|carlito/i,css:'"Folio Carlito"'},caladea:{name:'Caladea',like:/cambria|caladea/i,css:'"Folio Caladea"'}};
-const twinFor=n=>{for(const [k,t] of Object.entries(TWINS)) if(t.like.test(String(n||''))) return k;return null;};
+/* the user's own fonts (fonts.js) come first, then the bundled twins */
+const twinFor=n=>{const u=typeof UserFonts!=='undefined'?UserFonts.keyFor(n):null;if(u) return u;for(const [k,t] of Object.entries(TWINS)) if(t.like.test(String(n||''))) return k;return null;};
 const Twin={
   faces:new Map(),
   get(k,bold,italic){
@@ -10799,8 +10840,11 @@ const Twin={
     if(this.faces.has(key)) return this.faces.get(key);
     let F=null;
     try{
-      const b64=typeof TWIN_DATA!=='undefined'&&TWIN_DATA[k]?.[st];
-      if(b64){
+      const U=TWINS[k]?.user&&typeof UserFonts!=='undefined'?UserFonts.bytes(k,st):null,b64=!U&&typeof TWIN_DATA!=='undefined'&&TWIN_DATA[k]?.[st];
+      if(U){
+        F={k,st,bytes:U.bytes,t:ttfParse(U.bytes),name:U.ps||TWINS[k].name.replace(/\s+/g,'')};
+        try{const ff=new FontFace(TWINS[k].face,U.bytes,{weight:U.st.includes('b')?'700':'400',style:U.st.includes('i')?'italic':'normal'});document.fonts.add(ff);ff.load().catch(()=>{});}catch(e){}
+      }else if(b64){
         const bin=atob(b64),bytes=new Uint8Array(bin.length);
         for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
         F={k,st,bytes,t:ttfParse(bytes),name:TWINS[k].name+({r:'',b:'-Bold',i:'-Italic',bi:'-BoldItalic'})[st]};
@@ -11402,6 +11446,41 @@ const FDX={
   };
 }
 
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
+   don't fit go in a More menu. Re-fitted whenever the strip's width changes (window, side panels) and when it's rebuilt; More shows the highlighter
+   when the tool in use is inside it. */
+const StripFit={
+  fit(){
+    const s=$('#strip');
+    if(!s) return;
+    s.querySelector(':scope>.more')?.remove();
+    const kids=[...s.children].filter(k=>k.matches('.tool,.sep,.note'));
+    for(const k of kids) k.classList.remove('ovf');
+    s.classList.remove('tight');
+    if(s.scrollWidth<=s.clientWidth+1) return;
+    /* first the compact tools show their icons only, then what still doesn't fit goes into More */
+    s.classList.add('tight');
+    if(s.scrollWidth<=s.clientWidth+1) return;
+    const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
+    s.append(more);
+    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) kids[i].classList.add('ovf');
+    for(let i=kids.length-1;i>=0;i--){if(kids[i].classList.contains('ovf')) continue;if(kids[i].matches('.sep')) kids[i].classList.add('ovf');else break;}
+    more.addEventListener('click',()=>{
+      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool'));
+      Menu.open(more,H.map(b=>{const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
+        return {label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()};}));
+    });
+    this.mark();
+  },
+  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.tool.ovf[aria-pressed="true"]')));}
+};
+{
+  const rs0=renderStrip;
+  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();return r;};
+}
+bus.on('tool',()=>StripFit.mark());
+Boot.push(()=>{const s=$('#strip');if(s&&window.ResizeObserver) new ResizeObserver(debounce(()=>StripFit.fit(),60)).observe(s);StripFit.fit();});
+
 /* ===== Stage 5 part 2: watermarks =====
    A document setting (App.wm), like the header and footer: text or an image in the middle of the pages it applies to,
    at an angle and see-through. "Behind the content" multiplies with the page, on screen and in saved files, so it sits
@@ -11653,16 +11732,18 @@ function mLabelAt(kind,P){
   if(kind==='area'&&n>=3){
     let A=0,cx=0,cy=0;
     for(let i=0;i<n;i++){const j=(i+1)%n,c=P[2*i]*P[2*j+1]-P[2*j]*P[2*i+1];A+=c;cx+=(P[2*i]+P[2*j])*c;cy+=(P[2*i+1]+P[2*j+1])*c;}
-    if(Math.abs(A)>1e-9) return {x:cx/(3*A),y:cy/(3*A)};
-    let sx=0,sy=0;for(let i=0;i<n;i++){sx+=P[2*i];sy+=P[2*i+1];}return {x:sx/n,y:sy/n};
+    if(Math.abs(A)>1e-9) return {x:cx/(3*A),y:cy/(3*A),ax:cx/(3*A),ay:cy/(3*A)};
+    let sx=0,sy=0;for(let i=0;i<n;i++){sx+=P[2*i];sy+=P[2*i+1];}return {x:sx/n,y:sy/n,ax:sx/n,ay:sy/n};
   }
   let b=0,bl=-1;
   for(let i=0;i+1<n;i++){const l=Math.hypot(P[2*i+2]-P[2*i],P[2*i+3]-P[2*i+1]);if(l>bl){bl=l;b=i;}}
   const x0=P[2*b],y0=P[2*b+1],x1=P[2*b+2]??x0,y1=P[2*b+3]??y0,L=Math.hypot(x1-x0,y1-y0)||1;
   let nx=(y1-y0)/L,ny=-(x1-x0)/L;
   if(ny>0||(ny===0&&nx<0)){nx=-nx;ny=-ny;}
-  return {x:(x0+x1)/2+nx*10,y:(y0+y1)/2+ny*10};
+  return {x:(x0+x1)/2+nx*10,y:(y0+y1)/2+ny*10,ax:(x0+x1)/2,ay:(y0+y1)/2};
 }
+/* The label where it was dragged to (lab: its offset from where it goes by itself), and the point its leader starts at */
+const mLabel=(kind,P,lab)=>{const d=mLabelAt(kind,P);return {...d,x:d.x+(lab?.[0]||0),y:d.y+(lab?.[1]||0),moved:Math.hypot(lab?.[0]||0,lab?.[1]||0)>1};};
 const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
 /* ===== end of measurement math ===== */
 
@@ -11674,7 +11755,7 @@ App.mscale={...M_DEF};
   History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.repaint(false);};
 }
 /* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
-function mSvg(kind,P,c,sw,t){
+function mSvg(kind,P,c,sw,t,lab){
   const r=v=>Math.round(v*100)/100,n=Math.floor(P.length/2),pts=[];
   for(let i=0;i<n;i++) pts.push(`${r(P[2*i])},${r(P[2*i+1])}`);
   let s=kind==='area'&&n>=3?`<polygon class="q" points="${pts.join(' ')}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"/>`
@@ -11684,8 +11765,9 @@ function mSvg(kind,P,c,sw,t){
     for(const i of [0,2]) s+=`<line x1="${r(P[i]-nx)}" y1="${r(P[i+1]-ny)}" x2="${r(P[i]+nx)}" y2="${r(P[i+1]+ny)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
   }else for(let i=0;i<n;i++) s+=`<circle cx="${r(P[2*i])}" cy="${r(P[2*i+1])}" r="${r(sw+0.9)}" fill="${c}"/>`;
   if(t&&n>=2){
-    const L=mLabelAt(kind,P),fs=9,w=Measure.w(t,{font:'sans',size:fs})+8,hh=fs+5;
-    s+=`<rect x="${r(L.x-w/2)}" y="${r(L.y-hh/2)}" width="${r(w)}" height="${r(hh)}" rx="2" fill="#fff" stroke="${c}" stroke-width=".75"/><text x="${r(L.x)}" y="${r(L.y+fs*0.35)}" text-anchor="middle" font-size="${fs}" font-family="Arimo, Arial, Helvetica, sans-serif" fill="#1E2430">${esc(t)}</text>`;
+    const L=mLabel(kind,P,lab),fs=9,w=Measure.w(t,{font:'sans',size:fs})+8,hh=fs+5;
+    if(L.moved) s+=`<line x1="${r(L.ax)}" y1="${r(L.ay)}" x2="${r(L.x)}" y2="${r(L.y)}" stroke="${c}" stroke-width=".75" stroke-dasharray="2.5 1.5"/>`;
+    s+=`<g class="mlab"><rect x="${r(L.x-w/2)}" y="${r(L.y-hh/2)}" width="${r(w)}" height="${r(hh)}" rx="2" fill="#fff" stroke="${c}" stroke-width=".75"/><text x="${r(L.x)}" y="${r(L.y+fs*0.35)}" text-anchor="middle" font-size="${fs}" font-family="Arimo, Arial, Helvetica, sans-serif" fill="#1E2430">${esc(t)}</text></g>`;
   }
   return s;
 }
@@ -11695,9 +11777,9 @@ ObjTypes.measure={
   make(){return h('div','ob ob-ms');},
   paint(o,el){
     place(el,o);cmClass(el,o);opac(el,o);
-    const P=o.pts||[],c=esc(o.color||M_COLOR),sw=o.sw||1.5,t=mText(o.kind,P,App.mscale),s=svgIn(el,o.w,o.h),k=[o.kind,c,sw,o.w,o.h,P.join(),t].join('|');
+    const P=o.pts||[],c=esc(o.color||M_COLOR),sw=o.sw||1.5,t=mText(o.kind,P,App.mscale),s=svgIn(el,o.w,o.h),k=[o.kind,c,sw,o.w,o.h,P.join(),t,o.lab?.join()].join('|');
     if(s._k===k) return;
-    s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t);
+    s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t,o.lab);
   },
   cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
   cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
@@ -11822,7 +11904,8 @@ PageOps.prototype.measure=async function(o,P,t){
   }else for(let i=0;i<n;i++){const x=P[2*i],y=P[2*i+1],r=sw+0.9;s+=`${nf(x+r)} ${nf(y)} m ${nf(x+r)} ${nf(y+k*r)} ${nf(x+k*r)} ${nf(y+r)} ${nf(x)} ${nf(y+r)} c ${nf(x-k*r)} ${nf(y+r)} ${nf(x-r)} ${nf(y+k*r)} ${nf(x-r)} ${nf(y)} c ${nf(x-r)} ${nf(y-k*r)} ${nf(x-k*r)} ${nf(y-r)} ${nf(x)} ${nf(y-r)} c ${nf(x+k*r)} ${nf(y-r)} ${nf(x+r)} ${nf(y-k*r)} ${nf(x+r)} ${nf(y)} c f\n`;}
   /* the label, upright, where the screen puts it (mLabelAt works y down, so in PDF space with y turned) */
   const Y=[];for(let i=0;i<n;i++) Y.push(P[2*i],-P[2*i+1]);
-  const La=mLabelAt(o.kind,Y),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  if(La.moved) s+=`q 0.75 w [2.5 1.5] 0 d ${nf(La.ax)} ${nf(-La.ay)} m ${nf(lx)} ${nf(ly)} l S Q\n`;
   s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
   this.s+=s;
   const B=mBounds([...P,lx-bw/2,ly-bh/2,lx+bw/2,ly+bh/2]),m=sw+6;
@@ -11854,6 +11937,211 @@ PageOps.prototype.measure=async function(o,P,t){
     }
   };
 }
+/* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures) */
+Boot.push(()=>{
+  $('#desk').addEventListener('pointerdown',e=>{
+    const g=e.target.closest?.('.ob-ms .mlab');
+    if(!g||e.button!==0||App.tool!=='select') return;
+    const el=g.closest('.ob'),v=[...Viewer.views.values()].find(V=>V.pg?.contains(el)),p=v?.p,o=p?.objs.find(x=>x.id===el?.dataset.oid);
+    if(!o||o.locked) return;
+    e.preventDefault();e.stopPropagation();
+    if(!(Sel.page===p.id&&Sel.ids.size===1&&Sel.ids.has(o.id))) Sel.set(p.id,[o.id]);
+    const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
+    let moved=false;
+    const mv=ev=>{
+      const q=clientToNative(v,ev.clientX,ev.clientY);
+      if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');}
+      o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];objsChanged(p);
+    };
+    const up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+  },true);
+});
+
+/* ===== Stage 5 part 4: Add fonts… =====
+   The user's own fonts (TrueType .ttf files, or the fonts in a .ttc collection), picked once and kept in this browser
+   (IndexedDB). They work like the bundled twins, and ahead of them: an edit of PDF text in a font of the same family
+   uses the user's font for characters the PDF's own copy lacks (subsets hold only what the document used), and for
+   all of them when the PDF's font isn't embedded; on screen as a FontFace, and embedded in saved files by the twins'
+   embedder. Fonts with PostScript (CFF) outlines, or whose licence forbids embedding, are turned away with a reason. */
+Object.assign(ICONS,{fonts:'<path d="M3.5 19L8 5h1.6l4.5 14M5.3 13.6h7"/><path d="M15.5 19v-6a2.6 2.6 0 0 1 5.2 0v6M15.5 15.6h5.2"/>'});
+
+/* ===== Font files (pure, unit-tested) ===== */
+const sfU16=(b,o)=>(b[o]<<8)|b[o+1],sfU32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
+const sfTag=(b,o)=>String.fromCharCode(b[o],b[o+1],b[o+2],b[o+3]);
+/* A font's tables, tag → bytes (off: where its table directory starts, for a font in a collection) */
+function sfTables(b,off=0){
+  const n=sfU16(b,off+4),T={};
+  for(let k=0;k<n;k++){const r=off+12+16*k,o=sfU32(b,r+8),l=sfU32(b,r+12);if(o+l<=b.length) T[sfTag(b,r)]=b.subarray(o,o+l);}
+  return T;
+}
+/* A TrueType file from tables, with their checksums and head's checkSumAdjustment */
+function sfBuild(T){
+  const tags=Object.keys(T).sort(),n=tags.length,pad=l=>(l+3)&~3;
+  let size=12+16*n;
+  for(const t of tags) size+=pad(T[t].length);
+  const out=new Uint8Array(size),dv=new DataView(out.buffer);
+  let es=0;
+  while((1<<(es+1))<=n) es++;
+  dv.setUint32(0,0x00010000);dv.setUint16(4,n);dv.setUint16(6,16<<es);dv.setUint16(8,es);dv.setUint16(10,n*16-(16<<es));
+  const sum=(o,l)=>{let s=0;for(let i=0;i<l;i+=4) s=(s+(((out[o+i]<<24)|(out[o+i+1]<<16)|(out[o+i+2]<<8)|out[o+i+3])>>>0))>>>0;return s;};
+  let at=12+16*n,head=-1;
+  tags.forEach((t,k)=>{
+    const d=T[t],r=12+16*k;
+    for(let i=0;i<4;i++) out[r+i]=t.charCodeAt(i);
+    out.set(d,at);
+    if(t==='head'&&d.length>=12){head=at;out.fill(0,at+8,at+12);}
+    dv.setUint32(r+4,sum(at,pad(d.length)));dv.setUint32(r+8,at);dv.setUint32(r+12,d.length);
+    at+=pad(d.length);
+  });
+  if(head>=0) dv.setUint32(head+8,(0xB1B0AFBA-sum(0,size))>>>0);
+  return out;
+}
+/* The fonts in a file: the one in a .ttf, or each of a .ttc collection's as a .ttf of its own */
+function sfFonts(b){
+  if(sfTag(b,0)!=='ttcf') return [b];
+  const out=[];
+  for(let i=0;i<sfU32(b,8);i++) out.push(sfBuild(sfTables(b,sfU32(b,12+4*i))));
+  return out;
+}
+/* What Folio needs to know of a font: family and style, PostScript name, outlines, and whether it may be embedded */
+function sfInfo(b){
+  const T=sfTables(b),nm=T.name,os=T['OS/2'],hd=T.head,N={};
+  if(nm){
+    const so=sfU16(nm,4);
+    for(let k=0;k<sfU16(nm,2);k++){
+      const r=6+12*k,pid=sfU16(nm,r),eid=sfU16(nm,r+2),lid=sfU16(nm,r+4),id=sfU16(nm,r+6),len=sfU16(nm,r+8),o=so+sfU16(nm,r+10);
+      if(o+len>nm.length) continue;
+      let s='';
+      if(pid===3&&(eid===1||eid===10)){if(lid!==0x409&&N[id]) continue;for(let i=0;i+1<len;i+=2) s+=String.fromCharCode(sfU16(nm,o+i));}
+      else if(pid===1&&eid===0){if(N[id]) continue;for(let i=0;i<len;i++) s+=String.fromCharCode(nm[o+i]);}
+      else continue;
+      N[id]=s;
+    }
+  }
+  const sel=os?.length>63?sfU16(os,62):0,mac=hd?.length>45?sfU16(hd,44):0,fs=os?.length>9?sfU16(os,8):0,wt=os?.length>5?sfU16(os,4):400;
+  const bold=!!(sel&0x20)||!!(mac&1)||wt>=600,italic=!!(sel&1)||!!(mac&2);
+  return {family:N[16]||N[1]||'',sub:N[17]||N[2]||'',ps:(N[6]||'').replace(/[^\x21-\x7e]/g,''),bold,italic,st:(bold?'b':'')+(italic?'i':'')||'r',
+    glyf:!!T.glyf&&!!T.loca,cff:!!T['CFF ']||!!T.CFF2,embed:!(fs&2)||!!(fs&12),bitmap:!!(fs&0x200)};
+}
+/* Tables a saved file and the screen don't need: OpenType layout, kerning, hinting caches, bitmaps and signatures */
+const SF_DROP=new Set(['GSUB','GPOS','GDEF','BASE','JSTF','MATH','kern','DSIG','hdmx','LTSH','VDMX','PCLT','STAT','meta','morx','feat','trak','EBDT','EBLC','EBSC','CBDT','CBLC','sbix','SVG ']);
+function sfTrim(b){const T=sfTables(b);for(const t of Object.keys(T)) if(SF_DROP.has(t)) delete T[t];return sfBuild(T);}
+/* A family's key for matching: lower case, letters and digits only, MT and PS endings dropped */
+const sfKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/(psmt|mt|ps)$/,'');
+/* A PDF base font name's family key and style: ABCDEF+Calibri,Bold, Consolas-BoldItalic, TimesNewRomanPS-BoldMT */
+function pdfFam(bn){
+  let s=String(bn||'').replace(/^[A-Z]{6}\+/,'');
+  const m=s.match(/^(.*?)[,-]([A-Za-z]+)$/),st=m&&/bold|italic|oblique|black|heavy|semibold|demi/i.test(m[2])?m[2]:'';
+  if(st) s=m[1];
+  return {key:sfKey(s),bold:/bold|black|heavy|semibold|demi/i.test(st),italic:/italic|oblique/i.test(st)};
+}
+/* ===== end of font files ===== */
+
+const pickMany=accept=>new Promise(res=>{
+  const i=h('input',{type:'file',accept,multiple:true});i.style.display='none';document.body.append(i);
+  const end=f=>{res(f);i.remove();};
+  i.addEventListener('change',()=>end([...i.files]));i.addEventListener('cancel',()=>end([]));
+  i.click();
+});
+const UserFonts={
+  list:[],/* {id, key, family, st, ps, name (the file's), size, bytes} */
+  db:null,
+  open(){
+    if(this.db) return Promise.resolve(this.db);
+    return new Promise((res,rej)=>{
+      const r=indexedDB.open('folio-fonts',1);
+      r.onupgradeneeded=()=>r.result.createObjectStore('fonts',{keyPath:'id'});
+      r.onsuccess=()=>res(this.db=r.result);r.onerror=()=>rej(r.error);
+    });
+  },
+  async tx(mode,fn){
+    try{const db=await this.open();return await new Promise((res,rej)=>{const t=db.transaction('fonts',mode),s=t.objectStore('fonts'),r=fn(s);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error);});}
+    catch(e){console.warn('Folio: fonts',e);return null;}
+  },
+  async load(){
+    const all=await this.tx('readonly',s=>s.getAll());
+    if(!all?.length) return;
+    this.list=all.map(x=>({...x,bytes:new Uint8Array(x.bytes)}));
+    this.changed();
+  },
+  put(x){const b=x.bytes;return this.tx('readwrite',s=>s.put({...x,bytes:b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)}));},
+  del(id){return this.tx('readwrite',s=>s.delete(id));},
+  keyFor(bn){const k=pdfFam(bn).key;return k&&this.list.some(x=>x.key===k)?'u:'+k:null;},
+  /* the file for a style: that style, else the nearest one there is */
+  bytes(k,st){
+    const F=this.list.filter(x=>'u:'+x.key===k);
+    return F.find(x=>x.st===st)||F.find(x=>x.st===(st.includes('b')?'b':'r'))||F.find(x=>x.st===(st.includes('i')?'i':'r'))||F.find(x=>x.st==='r')||F[0]||null;
+  },
+  /* the twins' tables follow the list, and what's shown is laid out again */
+  changed(){
+    for(const k of Object.keys(TWINS)) if(TWINS[k].user) delete TWINS[k];
+    for(const x of this.list) TWINS['u:'+x.key]={name:x.family,like:/$^/,css:`"Folio U ${x.family}"`,face:`Folio U ${x.family}`,user:true};
+    for(const k of [...Twin.faces.keys()]) if(k.startsWith('u:')) Twin.faces.delete(k);
+    for(const I of PdfFonts.cache.values()) I.tw=twinFor(I.bn);
+    PdfFonts.faces?.clear();
+    Measure.reset();
+    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){}
+  },
+  async add(files){
+    let n=0;
+    const bad=[];
+    for(const f of files){
+      try{
+        for(const b of sfFonts(new Uint8Array(await f.arrayBuffer()))){
+          const I=sfInfo(b),nm=I.family||f.name;
+          if(!I.glyf){bad.push(`${nm} has PostScript outlines, which Folio can’t embed yet`);continue;}
+          if(!I.embed||I.bitmap){bad.push(`${nm}’s licence doesn’t allow embedding`);continue;}
+          const key=sfKey(I.family);
+          if(!key) continue;
+          const bytes=sfTrim(b),old=this.list.find(x=>x.key===key&&x.st===I.st),x={id:old?.id||uid('f'),key,family:I.family,st:I.st,ps:I.ps,name:f.name,size:bytes.length,bytes};
+          this.list=[...this.list.filter(y=>y!==old),x];
+          await this.put(x);n++;
+        }
+      }catch(e){bad.push(`${f.name} isn’t a font Folio can read`);}
+    }
+    if(n) this.changed();
+    toast([n?`${plural(n,'font')} added.`:'',...bad.map(t=>t+'.')].filter(Boolean).join(' ')||'No fonts added.',bad.length?{kind:'err'}:undefined);
+  },
+  async dialog(){
+    const list=h('div','uf-list');
+    const draw=()=>{
+      list.textContent='';
+      const fams=new Map();
+      for(const x of this.list){if(!fams.has(x.key)) fams.set(x.key,[]);fams.get(x.key).push(x);}
+      if(!fams.size) list.append(h('p','uf-empty','No fonts added yet.'));
+      for(const [k,F] of fams){
+        F.sort((a,b)=>['r','b','i','bi'].indexOf(a.st)-['r','b','i','bi'].indexOf(b.st));
+        const styles=F.map(x=>({r:'Regular',b:'Bold',i:'Italic',bi:'Bold italic'})[x.st]).join(', '),size=F.reduce((a,x)=>a+(x.size||x.bytes.length),0);
+        list.append(h('div','uf-row',h('div','uf-n',h('b',{style:{fontFamily:`"Folio U ${F[0].family}", var(--font)`}},F[0].family),h('small',null,`${styles} · ${fmtBytes(size)}`)),
+          h('button',{type:'button',class:'btn sm','aria-label':'Remove '+F[0].family,onclick:async()=>{for(const x of F) await this.del(x.id);this.list=this.list.filter(x=>x.key!==k);this.changed();draw();}},'Remove')));
+      }
+    };
+    draw();
+    const add=h('button',{type:'button',class:'btn primary-t',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await this.add(fs);draw();}}},'Add fonts…');
+    const body=h('div','uf-dlg',
+      h('p','uf-lede','Fonts you add stay in this browser. When you edit PDF text in one of their families, Folio uses them for the characters the PDF’s own copy of the font lacks, on screen and in saved files.'),
+      list,h('div','uf-acts',add),
+      h('p','uf-note','On Windows, your fonts are in C:\\Windows\\Fonts. Saved PDFs include the fonts their edits use, so share them only where those fonts’ licences allow it.'));
+    await Dialog.open({title:'Fonts',body,actions:[{label:'Done',kind:'primary',value:null}]});
+  }
+};
+Actions.add({id:'fonts',label:'Fonts',icon:'fonts',compact:true,run:()=>UserFonts.dialog()});
+group('edit').items.push('fonts');
+Boot.push(()=>{UserFonts.load();});
+
+/* Right-clicking one of the file's own comments offers what its hover card does, rather than the page's menu (or the
+   browser's, over text); Folio's own objects there come first */
+Boot.push(()=>{
+  $('#desk').addEventListener('contextmenu',e=>{
+    if(!App.pages.length||App.tool!=='select'||e.target.closest('input,textarea,select,#selo .so-box,.ly-objs .ob')) return;
+    const c=FcTip.at(e);
+    if(!c) return;
+    e.preventDefault();e.stopPropagation();
+    FcTip.hide?.();
+    Menu.open({x:e.clientX,y:e.clientY},[{label:'Show in comments',run:()=>FileCm.reveal(c.id)},{label:'Delete comment',icon:'trash',run:()=>FileCm.del(c.id)}]);
+  },true);
+});
 /* @@JS */
 boot();
 </script>
