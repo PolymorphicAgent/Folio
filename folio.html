@@ -734,6 +734,27 @@ html.fd .fdx{filter:invert(1)}
 .uf-empty{color:var(--ink-3);margin:4px 0}
 .uf-acts{margin-top:10px}
 .uf-note{color:var(--ink-3);font-size:12.5px;line-height:1.45;margin:12px 0 0}
+/* ===== Stage 5 part 4 follow-ups: the font chooser ===== */
+.dlg:has(.fp){width:min(580px,94vw);max-width:none}
+.fp-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.fp-q{flex:1;min-width:0}
+.fp-list{max-height:min(52vh,460px);overflow-y:auto;padding-right:6px}
+.fp-h{font-size:12.5px;font-weight:600;color:var(--ink-3);margin:12px 0 4px}
+.fp-row{display:flex;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid var(--line)}
+.fp-star{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:var(--r-s);color:var(--ink-3)}
+.fp-star:hover{background:var(--chrome-2);color:var(--ink)}
+.fp-star.on{color:var(--warn)}.fp-star.on .i{fill:currentColor}
+.fp-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.fp-name{text-align:left;font-size:16px;line-height:1.3;padding:2px 6px;border-radius:var(--r-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp-name:hover{background:var(--chrome-2)}
+.fp-row.cur .fp-name{color:var(--accent);font-weight:600}
+.fp-main small{color:var(--ink-3);font-size:12px;padding-left:6px}
+.fp-st{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:64%}
+.fp-chip{height:26px;padding:0 9px;border-radius:13px;border:1px solid var(--line-2);font-size:12.5px;color:var(--ink-2)}
+.fp-chip:hover{border-color:var(--accent);color:var(--ink)}
+.fp-empty{color:var(--ink-3)}
+.fp-foot{display:flex;align-items:center;gap:10px;margin-top:10px}.fp-foot small{color:var(--ink-3)}
+.fdrop{outline:2px dashed var(--accent);outline-offset:-6px}
 /* @@CSS */
 </style>
 </head>
@@ -1952,7 +1973,7 @@ function boot(){
 
   let depth=0;
   const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
-  window.addEventListener('dragenter',e=>{if(!hasFiles(e)) return;e.preventDefault();depth++;$('#app').classList.add('dragging');});
+  window.addEventListener('dragenter',e=>{if(!hasFiles(e)) return;e.preventDefault();depth++;if(!Dialog.stack.length) $('#app').classList.add('dragging');});/* not behind a dialog (fonts dropped on the Fonts dialog) */
   window.addEventListener('dragover',e=>{if(!hasFiles(e)) return;e.preventDefault();e.dataTransfer.dropEffect='copy';});
   window.addEventListener('dragleave',e=>{if(!hasFiles(e)) return;if(--depth<=0){depth=0;$('#app').classList.remove('dragging');}});
   window.addEventListener('drop',e=>{
@@ -3533,13 +3554,16 @@ function arrange(mode){
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
   /* past either end of the objects' own order lies the page's content */
   let cross=0;
+  const no=[];/* asked to go behind the page's content but can't */
   const behind=o=>o.from?!fromFront(o):o.z==='back',lowest=o=>!a.some(x=>x!==o&&!S.has(x.id)&&selectable(x)&&!x.ann&&!!x.from===!!o.from&&!behind(x)&&a.indexOf(x)<a.indexOf(o));
   for(const o of sel){
-    if(!zOk(o)) continue;
+    if(!zOk(o)){if(mode==='back'||(mode==='backward'&&lowest(o))) no.push(o);continue;}
     if(mode==='front'||(mode==='forward'&&behind(o))){if(behind(o)) cross=1;if(o.from) o.z='front';else delete o.z;if(mode==='forward') o._stay=1;}
     else if(mode==='back'||(mode==='backward'&&!behind(o)&&lowest(o))){if(!behind(o)) cross=-1;o.z='back';if(mode==='backward') o._stay=1;}
   }
   if(cross) toast(cross>0?'In front of the page’s content':o1Behind(sel));
+  else if(no.length){const w=no.find(o=>o.whiteout),c=no.find(o=>o.ann),f=no.find(o=>o.type==='field');
+    toast(w?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.':c?'Comments stay in front of the page’s content.':f?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.');}
   const stay=o=>{const k=!!o._stay;delete o._stay;return k;};
   if(mode==='forward'||mode==='backward'){const kept=new Set(sel.filter(stay).map(o=>o.id));if(kept.size===sel.length){p.objs=[...a.filter(o=>!selectable(o)),...a.filter(selectable)];objsChanged(p);return;}for(const id of kept) S.delete(id);}
   if(mode==='front') p.objs=[...a.filter(o=>!S.has(o.id)),...a.filter(o=>S.has(o.id))];
@@ -4659,13 +4683,14 @@ const TextStyle={
 };
 const styleKey=o=>JSON.stringify([o.font,o.size,!!o.bold,!!o.italic,o.color,o.align,o.lh,o.bg||null]);
 function setTextProp(list,p,k,v,from){
+  if(k==='font'&&v==='more'){if(typeof FontPick!=='undefined') FontPick.open(list,p,from);return;}/* the font chooser (fonts.js) */
   if(k==='font'&&v==='pdf') return;/* already in the PDF's own font */
   const S=TextEdit.on;
   if(!S) History.push('Format text',{merge:true});
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
-    if(k==='font'){delete o.pf;delete o.tw;}/* another family: a standard font */
+    if(k==='font'){if(o.pf) o.pf0=o.pf;delete o.pf;delete o.tw;}/* another family: a standard font (pf0 remembers the PDF's, for the chooser) */
     else if(o.pf&&(k==='bold'||k==='italic')){const t=PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
     fitText(o);
   }
@@ -4725,7 +4750,7 @@ function textBar(b,list,p){
   const sizes=SIZES.includes(o.size)?SIZES:[...SIZES,o.size].sort((a,b)=>a-b);
   const ai=Math.max(0,ALIGNS.findIndex(a=>a[0]===(o.align||'left'))),next=ALIGNS[(ai+1)%3];
   b.append(
-    sel('Font',fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>setTextProp(list,p,'font',v,'bar')),
+    sel('Font',[...fontChoices(o),['more','More fonts…']],PdfFonts.face(o)?'pdf':o.font||'sans',v=>setTextProp(list,p,'font',v,'bar')),
     sel('Font size',sizes.map(s=>[s,s+' pt']),o.size,v=>setTextProp(list,p,'size',+v,'bar')),
     tb('bold','Bold',o.bold,()=>setTextProp(list,p,'bold',!o.bold,'bar')),
     tb('italic','Italic',o.italic,()=>setTextProp(list,p,'italic',!o.italic,'bar')),
@@ -4755,7 +4780,8 @@ ObjTypes.text.panel=(o,p,lk)=>{
   const set=(k,v)=>setTextProp([o],p,k,v,'panel');
   const s=h('section','sec',h('h2',null,'Text'));
   const lock=el=>{if(lk) el.setAttribute('aria-disabled','true');return el;};
-  s.append(h('div','op-row',h('span','lab','Font'),lock(seg(fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>set('font',v)))));
+  s.append(h('div','op-row',h('span','lab','Font'),lock(seg(fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>set('font',v)))),
+    h('div','op-row',h('span','lab',''),lock(h('button',{type:'button',class:'btn sm','data-fp':'1',onclick:()=>{if(!lk) FontPick.open([o],p,'panel');}},'More fonts…'))));
   const size=ObjPanel.num('Size','pt',()=>o.size,v=>set('size',clamp(Math.round(v*10)/10,2,400)),()=>1,v=>String(Math.round(v*10)/10),parseNum,lk);
   const tg=(ic,label,k)=>{
     const b=h('button',{type:'button',class:'ib sm','aria-pressed':String(!!o[k]),title:label,'aria-label':label,disabled:lk||null,html:icon(ic,'i s')});
@@ -11744,6 +11770,8 @@ function mLabelAt(kind,P){
 }
 /* The label where it was dragged to (lab: its offset from where it goes by itself), and the point its leader starts at */
 const mLabel=(kind,P,lab)=>{const d=mLabelAt(kind,P);return {...d,x:d.x+(lab?.[0]||0),y:d.y+(lab?.[1]||0),moved:Math.hypot(lab?.[0]||0,lab?.[1]||0)>1};};
+/* The scale from a line drawn along something of known length: L page units long stand for value ru (1 pu = rv ru) */
+const mCalib=(L,value,ru,pu)=>({pv:1,pu,rv:value/(L/(M_UNITS[pu]||72)),ru});
 const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
 /* ===== end of measurement math ===== */
 
@@ -11853,6 +11881,7 @@ const MeasureT={
   },
   make(p,kind,P){
     if(!App.pages.includes(p)) return;
+    if(this.cal&&kind==='dist'){this.cal=false;status('');this.calAsk(mLen(P));return null;}/* drawing a known length for the scale */
     const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;
     const o={id:uid('o'),type:'measure',kind,x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,rot:0,color:M_COLOR,sw:1.5,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*100)/100),ann:mkAnn()};
     History.push(M_KIND[kind]);
@@ -11860,6 +11889,21 @@ const MeasureT={
     return o;
   },
   repaint(dirty=true){for(const p of App.pages) if(p.objs.some(o=>o.type==='measure')){if(dirty) objsChanged(p);else for(const V of [Viewer.views.get(p.id),Thumbs.views.get(p.id)]) if(V) try{syncObjs(V);}catch(e){}}},
+  /* the length the drawn line stands for */
+  async calAsk(L){
+    if(!(L>0.5)) return;
+    const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
+    const val=h('input',{class:'field',type:'number',min:'0',step:'any',value:'1',style:{width:'110px'},'aria-label':'The line’s real length'});
+    const un=h('select',{class:'field','aria-label':'Its unit'});for(const u of U) un.append(h('option',{value:u,selected:u===sc.ru||null},u));
+    const body=h('div','hf-dlg ms-dlg',h('p','ms-note',`The line you drew is ${mNum(L/(M_UNITS[sc.pu]||72),3)} ${sc.pu} long on the page. How long is it really?`),h('div','op-row',h('span','lab','It is'),val,un));
+    const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>{val.focus();val.select();}});
+    const n=parseFloat(val.value);
+    if(v!=='on'||!(n>0)) return;
+    const S={...mCalib(L,n,un.value,sc.pu),prec:sc.prec??2};
+    History.push('Measurement scale');
+    App.mscale=S;markDirty();this.repaint();
+    toast(`Scale: ${mScaleStr(S)}`);
+  },
   async dialog(){
     if(!App.pages.length) return;
     const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
@@ -11871,7 +11915,8 @@ const MeasureT={
       h('div','op-row',h('span','lab','Stands for'),rv,ru),
       h('div','op-row',h('span','lab','Decimals'),seg([[0,'0'],[1,'1'],[2,'2'],[3,'3']],st.prec,v=>{st.prec=+v;})),
       h('p','ms-note','Every measurement in this document uses this scale.'));
-    const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
+    const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Draw a known length…',value:'draw'},{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
+    if(v==='draw'){this.cal=true;setTool('mdist');status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
     const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec};
     History.push('Measurement scale');
@@ -11880,11 +11925,11 @@ const MeasureT={
   }
 };
 for(const [id,kind,label,key,hint] of [
-  ['mdist','dist','Distance','d','Drag from one point to another. Shift keeps it level, upright or at 45°.'],
+  ['mdist','dist','Distance','d','Drag from one point to another. Shift keeps it level, upright or at 45°.'],/* also draws the known length for Scale */
   ['mperim','perim','Perimeter',null,'Click each corner; double-click or press Enter to finish. Backspace takes back a corner.'],
   ['marea','area','Area',null,'Click each corner of the area; double-click or press Enter to finish.']])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
-    enter(){status(hint);},leave(){status('');MeasureT.clear();},
+    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);},leave(){status('');MeasureT.clear();MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
@@ -12117,7 +12162,7 @@ const UserFonts={
           h('button',{type:'button',class:'btn sm','aria-label':'Remove '+F[0].family,onclick:async()=>{for(const x of F) await this.del(x.id);this.list=this.list.filter(x=>x.key!==k);this.changed();draw();}},'Remove')));
       }
     };
-    draw();
+    draw();this._redraw=draw;
     const add=h('button',{type:'button',class:'btn primary-t',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await this.add(fs);draw();}}},'Add fonts…');
     const body=h('div','uf-dlg',
       h('p','uf-lede','Fonts you add stay in this browser. When you edit PDF text in one of their families, Folio uses them for the characters the PDF’s own copy of the font lacks, on screen and in saved files.'),
@@ -12142,6 +12187,120 @@ Boot.push(()=>{
     Menu.open({x:e.clientX,y:e.clientY},[{label:'Show in comments',run:()=>FileCm.reveal(c.id)},{label:'Delete comment',icon:'trash',run:()=>FileCm.del(c.id)}]);
   },true);
 });
+
+/* ===== Stage 5 part 4 follow-ups: More fonts… (the font chooser) =====
+   Every font a text object can use, one row per family with its styles: the font detected in the PDF (kept when another
+   is chosen, so it can come back), the user's fonts, the bundled twins and the standard families. Favourites come first,
+   then recently used ones (or A to Z), and a search box filters them. A user font or twin is applied as the object's
+   tw (shown, measured and saved in it); a standard family as its font. Fonts can be added, or dropped, here too. */
+Object.assign(ICONS,{star:'<path d="M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.6l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z"/>'});
+
+/* ===== Font chooser order (pure, unit-tested) ===== */
+/* Families [{id, name, group?}] in the chooser's order: favourites first; then, by recent use, the recently used
+   (newest first) and the rest by group and A to Z; or else everything A to Z */
+const FONT_GROUPS=['This PDF','Your fonts','Built in'];
+function fontOrder(F,mru,fav,mode){
+  const fv=new Set(fav),ri=id=>{const i=mru.indexOf(id);return i<0?1e9:i;},az=(a,b)=>a.name.localeCompare(b.name),gi=f=>{const i=FONT_GROUPS.indexOf(f.group);return i<0?9:i;};
+  const by=mode==='recent'?(a,b)=>ri(a.id)-ri(b.id)||gi(a)-gi(b)||az(a,b):az;
+  return [...F.filter(f=>fv.has(f.id)).sort(by),...F.filter(f=>!fv.has(f.id)).sort(by)];
+}
+const mruPush=(L,id,n=12)=>[id,...(L||[]).filter(x=>x!==id)].slice(0,n);
+/* ===== end of font chooser order ===== */
+
+const FONT_STY={r:'Regular',b:'Bold',i:'Italic',bi:'Bold italic'};
+const isFontFile=f=>/\.(ttf|ttc|otf|otc)$/i.test(f?.name||'');
+/* Font files dropped on el (a dialog) are added; the page behind doesn't take them */
+function fontDrop(el,after){
+  if(!el||el._fdrop) return;
+  el._fdrop=true;
+  const files=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  el.addEventListener('dragover',e=>{if(!files(e)) return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';el.classList.add('fdrop');});
+  el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget)) el.classList.remove('fdrop');});
+  el.addEventListener('drop',async e=>{
+    if(!files(e)) return;
+    e.preventDefault();e.stopPropagation();el.classList.remove('fdrop');
+    const F=[...e.dataTransfer.files].filter(isFontFile);
+    if(!F.length){toast('Drop font files here: .ttf or .ttc.');return;}
+    await UserFonts.add(F);after?.();
+  });
+}
+/* Font files dropped on the page are added as fonts too */
+Drops.push(files=>{const F=files.filter(isFontFile);if(!F.length||F.length!==files.length) return false;UserFonts.add(F);return true;});
+{
+  const d0=UserFonts.dialog;
+  UserFonts.dialog=function(){
+    const r=d0.call(this);
+    requestAnimationFrame(()=>{const b=$('.dlg .uf-dlg');if(b) fontDrop(b.closest('.dlg')||b,()=>this._redraw?.());});
+    return r;
+  };
+}
+const FontPick={
+  cur(o){return o.pf?'pdf':o.tw||'std:'+(o.font||'sans');},
+  families(o){
+    const F=[],pf=o.pf||o.pf0;
+    if(pf){const I=PdfFonts.cache.get(pf.src+'|'+pf.ln);F.push({id:'pdf',name:I?.label||String(pf.bn||'PDF font').replace(/^[A-Z]{6}\+/,''),group:'This PDF',st:[],css:I?`"${I.ln}"`:null,note:'Detected in the PDF'});}
+    const by=new Map();
+    for(const x of UserFonts.list){if(!by.has(x.key)) by.set(x.key,{id:'u:'+x.key,name:x.family,group:'Your fonts',st:[],css:`"Folio U ${x.family}"`});by.get(x.key).st.push(x.st);}
+    for(const f of by.values()){f.st.sort((a,b)=>['r','b','i','bi'].indexOf(a)-['r','b','i','bi'].indexOf(b));F.push(f);}
+    for(const [k,t] of Object.entries(TWINS)) if(!t.user) F.push({id:k,name:t.name,group:'Built in',st:['r','b','i','bi'],css:t.css,note:k==='carlito'?'Spaced like Calibri':k==='caladea'?'Spaced like Cambria':''});
+    const std={sans:'Helvetica in saved files',serif:'Times in saved files',mono:'Courier in saved files'};
+    for(const [k,f] of Object.entries(FONTS)) F.push({id:'std:'+k,name:f.label,group:'Built in',st:['r','b','i','bi'],css:f.css,note:std[k]||''});
+    return F;
+  },
+  apply(list,p,id,st,from){
+    const S=TextEdit.on;
+    if(!S) History.push('Change font');
+    for(const o of list){
+      if(o.locked||o.type!=='text') continue;
+      if(o.pf) o.pf0=o.pf;
+      if(id==='pdf'){if(o.pf0){o.pf=o.pf0;delete o.tw;}}
+      else if(id.startsWith('std:')){delete o.pf;delete o.tw;o.font=id.slice(4);}
+      else{delete o.pf;o.tw=id;}
+      if(st){if(st.includes('b')) o.bold=true;else delete o.bold;if(st.includes('i')) o.italic=true;else delete o.italic;}
+      fitText(o);
+    }
+    Prefs.set('fontMRU',mruPush(Prefs.get('fontMRU',[]),id));
+    objsChanged(p);
+    if(S){TextEdit.style();S.ta?.focus({preventScroll:true});}
+  },
+  open(list,p,from){
+    list=(list||[]).filter(o=>o?.type==='text');
+    if(!list.length||!p) return;
+    const o=list[0],cur=this.cur(o);
+    for(const s of $$('select[aria-label="Font"]')) s.value=PdfFonts.face(o)?'pdf':o.font||'sans';/* the bar's menu shows the font again, not "More fonts…" */
+    for(const x of UserFonts.list) Twin.get('u:'+x.key,x.st.includes('b'),x.st.includes('i'));/* their faces, for the previews */
+    for(const k of Object.keys(TWINS)) if(!TWINS[k].user) Twin.get(k,false,false);
+    let mode=Prefs.get('fontSort','recent');
+    const q=h('input',{class:'field fp-q',type:'search',placeholder:'Search fonts','aria-label':'Search fonts',autocomplete:'off',spellcheck:'false'}),box=h('div','fp-list');
+    let done=null;
+    const pick=(id,st)=>{this.apply(list,p,id,st,from);done?.();};
+    const draw=()=>{
+      const fav=Prefs.get('fontFav',[]),mru=Prefs.get('fontMRU',[]),t=q.value.trim().toLowerCase();
+      const F=fontOrder(this.families(o).filter(f=>!t||f.name.toLowerCase().includes(t)),mru,fav,mode);
+      box.textContent='';
+      let last='';
+      for(const f of F){
+        const fv=fav.includes(f.id),sec=fv?'Favorites':mode!=='recent'?'All fonts':mru.includes(f.id)?'Recent':f.group;
+        if(sec!==last){box.append(h('div','fp-h',sec));last=sec;}
+        const ff=f.css?f.css+', var(--font)':'';
+        box.append(h('div','fp-row'+(f.id===cur?' cur':''),
+          h('button',{type:'button',class:'fp-star'+(fv?' on':''),'aria-pressed':String(fv),'aria-label':(fv?'Remove from favorites: ':'Add to favorites: ')+f.name,title:fv?'Remove from favorites':'Add to favorites',html:icon('star','i s'),
+            onclick:()=>{const L=Prefs.get('fontFav',[]);Prefs.set('fontFav',L.includes(f.id)?L.filter(x=>x!==f.id):[...L,f.id]);draw();}}),
+          h('div','fp-main',h('button',{type:'button',class:'fp-name',style:ff?{fontFamily:ff}:null,title:'Use '+f.name,onclick:()=>pick(f.id,null)},f.name),f.note?h('small',null,f.note):null),
+          h('div','fp-st',...f.st.map(st=>h('button',{type:'button',class:'fp-chip',title:`${f.name} ${FONT_STY[st]}`,style:{fontFamily:ff,fontWeight:st.includes('b')?'700':'400',fontStyle:st.includes('i')?'italic':'normal'},onclick:()=>pick(f.id,st)},FONT_STY[st])))));
+      }
+      if(!F.length) box.append(h('p','fp-empty','No fonts match.'));
+    };
+    q.addEventListener('input',draw);
+    const add=h('button',{type:'button',class:'btn sm',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await UserFonts.add(fs);draw();}}},'Add fonts…');
+    const body=h('div','fp',h('div','fp-top',q,seg([['recent','Recent'],['az','A–Z']],mode,v=>{mode=v;Prefs.set('fontSort',v);draw();})),box,
+      h('div','fp-foot',add,h('small',null,'Or drop font files here.')));
+    draw();
+    const D=Dialog.open({title:'Fonts for this text',body,actions:[{label:'Done',kind:'primary',value:null}],init:()=>{q.focus();fontDrop(body.closest('.dlg')||body,draw);}});
+    done=()=>body.closest('.dlg')?.querySelector('footer .btn.primary')?.click();
+    return D;
+  }
+};
 /* @@JS */
 boot();
 </script>
