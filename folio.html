@@ -758,10 +758,17 @@ html.fd .fdx{filter:invert(1)}
 .uf-pick{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r-m);margin-top:6px;cursor:pointer}
 .uf-pick input{width:16px;height:16px;flex:none;accent-color:var(--accent)}
 /* ===== OCR (stage 6) ===== */
-.ly-ocr{z-index:3}
+.ly-ocr{z-index:8}
+.textLayer.ly-otext{z-index:8}
 .ly-ocr svg{position:absolute;left:0;top:0;overflow:visible}
 .ly-ocr polygon{fill:rgba(46,91,216,.08);stroke:rgba(46,91,216,.85);stroke-width:1;vector-effect:non-scaling-stroke}
 .ly-ocr polygon.lo{fill:rgba(232,140,30,.16);stroke:rgba(214,110,10,.95)}
+#strip .tool[data-act][aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);box-shadow:none}/* a pressed toggle (Show recognized text): the highlighter is for the tool in use */
+.ly-ocr polygon.cur{fill:rgba(46,91,216,.2);stroke:var(--accent);stroke-width:2.5}
+.ocr-check{position:fixed;z-index:250;display:grid;gap:8px;width:min(320px,calc(100vw - 16px));padding:10px 12px;background:var(--chrome);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop-shadow);font-size:13px}
+.ocr-check .oc-head{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.ocr-check .field{width:100%}
+.ocr-check .oc-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .ocr-run{position:fixed;right:16px;bottom:16px;z-index:300;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;background:var(--chrome);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop-shadow);font-size:13px;max-width:calc(100vw - 32px)}
 .ocr-run span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ocr-dlg{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
@@ -1266,7 +1273,7 @@ class PageView extends FrameView{
     return s;
   }
   needs(){
-    if(this.p.src==null) return false;
+    if(this.p.src==null) return !this.textDone&&TextModel.has(this.p);/* a page made from images: the text layer of its recognized words */
     if(!this.canvas||(this.hk||'')!==hidKey(this.p)) return true;
     const t=this.target();
     return this.rs<t*0.97||this.rs>t*2;
@@ -1274,6 +1281,7 @@ class PageView extends FrameView{
   prio(){return this.visible?Math.abs(this.index-App.cur):Infinity;}
   async render(){
     const p=this.p,src=App.sources.get(p.src);
+    if(p.src==null){if(!this.textDone) await this.text(null);return;}
     if(!src) return;
     const page=await src.pdf.getPage(p.si+1);
     if(!this.alive) return;
@@ -1294,16 +1302,18 @@ class PageView extends FrameView{
   async text(page){
     this.textDone=true;
     try{
-      const tc0=await page.getTextContent();
-      TextCache.set(this.p.src+':'+this.p.si,tc0);
+      const tc0=page?await page.getTextContent():{items:[],styles:{}};
+      if(page) TextCache.set(this.p.src+':'+this.p.si,tc0);
       if(!this.alive||!this.textDone) return;
-      const tc=TextModel.merge(tc0,this.p);this.tk=TextModel.key(this.p);/* recognized words join the PDF's own text (ocr.js) */
-      const L=this.layer('text');
+      const tc=TextModel.merge(tc0,this.p),n=tc.main??tc.items.length;this.tk=TextModel.key(this.p);/* recognized words join the PDF's own text (ocr.js) */
+      const vp=page?page.getViewport({scale:App.z,rotation:0}):{scale:App.z,rotation:0,rawDims:{pageWidth:this.p.w,pageHeight:this.p.h,pageX:0,pageY:0}};
+      const L=this.layer('text'),main=n<tc.items.length?{...tc,items:tc.items.slice(0,n)}:tc;
       L.classList.add('textLayer');L.textContent='';
       const divs=[];
-      await pdfjsLib.renderTextLayer({textContentSource:tc,container:L,viewport:page.getViewport({scale:App.z,rotation:0}),textDivs:divs}).promise;
-      for(let i=0,j=0;i<tc.items.length;i++){if(tc.items[i].str===undefined) continue;const d=divs[j++];if(d) d._ti=i;}
+      await pdfjsLib.renderTextLayer({textContentSource:main,container:L,viewport:vp,textDivs:divs}).promise;
+      for(let i=0,j=0;i<main.items.length;i++){if(main.items[i].str===undefined) continue;const d=divs[j++];if(d) d._ti=i;}
       L.append(h('div','endOfContent'));
+      await TextModel.extra?.(this,tc,n,vp);/* recognized words over images: a layer above the objects (ocr.js) */
       bus.emit('text',this);
     }catch(e){this.textDone=false;console.warn('text layer',e);}
   }
@@ -5027,19 +5037,24 @@ Boot.push(()=>{if(document.fonts) for(const f of ['400 16px Arimo','700 16px Ari
 const TextCache=new Map();
 const TextModel={
   cache:new Map(),
-  /* a page's model key and text: the PDF's own (TextCache, per source page); ocr.js adds the recognized words */
-  key(p){return p.src+':'+p.si;},
+  /* a page's model key and text: the PDF's own (TextCache, per source page); ocr.js adds recognized words, also on pages
+     made from images, whose model has no PDF page (has) */
+  key(p){return p.src!=null?p.src+':'+p.si:'p:'+p.id;},
   merge(tc,p){return tc;},
-  peek(p){return p.src!=null?this.cache.get(this.key(p))||null:null;},
+  has(p){return false;},
+  peek(p){return this.cache.get(this.key(p))||null;},
   async get(p){
-    if(p.src==null) return null;
     const k=this.key(p),hit=this.cache.get(k);
     if(hit) return hit;
-    const src=App.sources.get(p.src);
-    if(!src) return null;
-    const page=await src.pdf.getPage(p.si+1),k0=p.src+':'+p.si;
-    let tc=TextCache.get(k0);
-    if(!tc){tc=await page.getTextContent();TextCache.set(k0,tc);}
+    let page=null,tc={items:[],styles:{}};
+    if(p.src!=null){
+      const src=App.sources.get(p.src);
+      if(!src) return null;
+      page=await src.pdf.getPage(p.si+1);
+      const k0=p.src+':'+p.si;
+      tc=TextCache.get(k0);
+      if(!tc){tc=await page.getTextContent();TextCache.set(k0,tc);}
+    }else if(!this.has(p)) return null;
     tc=this.merge(tc,p);
     const items=this.items(tc,p),m={page,items,lines:this.lines(tc,p,items)};
     this.cache.set(k,m);
@@ -5707,7 +5722,7 @@ function markDown(e,hit,kind){
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
   let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
-  if(!m&&p.src!=null) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
+  if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
       if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;
@@ -5743,7 +5758,7 @@ function markTool(id,kind,key){
   Tools.add({id,label:MK[kind],icon:id,key,
     enter(){
       status(kind==='hl'?'Drag across text to highlight it, or drag anywhere else to highlight an area.':`Drag across text to ${kind==='ul'?'underline':'strike through'} it.`);
-      for(const v of Viewer.views.values()) if(v.visible&&v.p.src!=null) TextModel.get(v.p);
+      for(const v of Viewer.views.values()) if(v.visible&&(v.p.src!=null||TextModel.has(v.p))) TextModel.get(v.p);
       const s=getSelection();
       if(selInText(s)) markRange(s.getRangeAt(0),kind);
     },
@@ -7383,7 +7398,7 @@ const Find={
     const pages=[...App.pages];
     for(let i=0;i<pages.length;i++){
       const p=pages[i];
-      if(p.src==null) continue;
+      if(p.src==null&&!TextModel.has(p)) continue;
       const m=await TextModel.get(p);
       if(tok!==this.tok) return;
       if(!m) continue;
@@ -7472,7 +7487,7 @@ function redDown(e,hit,area){
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
   let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
-  if(!area&&!m&&p.src!=null) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
+  if(!area&&!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{({x:x0,y:y0}=pin());
     if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';}
     if(mode==='text'){
@@ -12499,15 +12514,19 @@ const FontPick={
 };
 // @@file ocr.js
 
-/* ===== Stage 6 part 1: OCR with tesseract.js =====
-   Recognized words live on their page (p.ocr, in page units) and join the page's text as ordinary text items after the
-   PDF's own (TextModel.merge): the text layer, selection and copying, Find, highlights and redaction treat them like the
-   PDF's text, and saving writes them as invisible text (3 Tr) that other viewers search and copy. tesseract.js runs in
-   its own worker, loaded from jsDelivr. Folio gets the language data itself (from jsDelivr, or from a file picked once
-   where the page may not download it) and puts it in tesseract.js's own cache, so the worker never downloads it. */
+/* ===== Stage 6: OCR with tesseract.js =====
+   Recognized words live on their page (p.ocr). Words over the page's own content are kept in page units; words over an
+   image (pages made from images, images placed on pages) are kept with that image (p.ocr.g holds its geometry when it
+   was read), so they follow it when it's moved, resized, turned, flipped or cropped, and go with it (ocrLive). They join
+   the page's text as ordinary text items after the PDF's own (TextModel.merge): the text layer, selection and copying,
+   Find, highlights and redaction treat them like the PDF's text; words over images get a text layer of their own above
+   the objects (layer otext), so they can be selected there. Saving writes them as invisible text (3 Tr). tesseract.js
+   runs in its own worker, loaded from jsDelivr; Folio gets the language data itself (from jsDelivr, or from a file
+   picked once where the page may not download it) and puts it in tesseract.js's own cache. */
 Object.assign(ICONS,{
   ocr:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   ocrboxes:'<rect x="3" y="5" width="8" height="5" rx="1"/><rect x="13" y="5" width="8" height="5" rx="1"/><rect x="3" y="14" width="12" height="5" rx="1"/>',
+  ocrcheck:'<rect x="3" y="6" width="12" height="7" rx="1.5"/><path d="M13.5 17.5l3 3 5-6"/>',
   ocrclear:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>'
 });
 
@@ -12545,13 +12564,13 @@ function ocrLines(blocks,S,map){
 /* A word's length with the space after it: up to where the next word starts */
 const ocrSpan=(l,i)=>{const w=l.w[i],n=l.w[i+1];if(!n) return w[3];const a=l.a*Math.PI/180;return Math.max(w[3],(n[1]-w[1])*Math.cos(a)+(n[2]-w[2])*Math.sin(a));};
 /* Stored lines as PDF.js text items (they go after the PDF's own) */
-function ocrItems(ocr,view){
+function ocrItems(lines,view,font='folio-ocr'){
   const out=[];
-  for(const l of ocr?.lines||[]){
+  for(const l of lines||[]){
     const a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),s=l.s;
     l.w.forEach((w,i)=>{
       const last=i===l.w.length-1;
-      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:ocrSpan(l,i),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:'folio-ocr',hasEOL:last});
+      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:ocrSpan(l,i),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:font,hasEOL:last});
     });
   }
   return out;
@@ -12580,7 +12599,71 @@ function ocrCMap(codes){
 }
 /* Whether a file looks like Tesseract language data: gzipped, or a traineddata header (its number of entries) */
 const ocrDataOk=b=>{if(!(b?.length>1000)) return false;if(b[0]===31&&b[1]===139) return true;const n=b[0]+b[1]*256+b[2]*65536+b[3]*16777216;return n>0&&n<=64;};
+/* Whether a point is inside an object's (turned) box */
+function ocrIn(o,x,y){const t=-(o.rot||0)*Math.PI/180,X=x-(o.x+o.w/2),Y=y-(o.y+o.h/2);return Math.abs(X*Math.cos(t)-Y*Math.sin(t))<=o.w/2&&Math.abs(X*Math.sin(t)+Y*Math.cos(t))<=o.h/2;}
+/* Recognized lines split into runs over the same image (the topmost under each word's middle; o = its id) or the page */
+function ocrOwn(lines,imgs){
+  const out=[];
+  for(const l of lines){
+    let run=null;
+    for(const w of l.w){
+      const q=ocrQuad(l,w),cx=(q[0]+q[6])/2,cy=(q[1]+q[7])/2;
+      let o=null;
+      for(let k=imgs.length-1;k>=0;k--) if(ocrIn(imgs[k],cx,cy)){o=imgs[k].id;break;}
+      if(!run||(run.o||null)!==o){run={a:l.a,s:l.s,...(o?{o}:{}),w:[]};out.push(run);}
+      run.w.push(w);
+    }
+  }
+  return out;
+}
+/* An image object's geometry: box, turn, crop, flips and its picture */
+const ocrGeo=o=>{const c=o.crop||{x:0,y:0,w:1,h:1};return [o.x,o.y,o.w,o.h,o.rot||0,c.x,c.y,c.w,c.h,o.flipH?1:0,o.flipV?1:0,o.asset];};
+/* The affine map [a,b,c,d,e,f] (x' = a u + c v + e, y' = b u + d v + f) from the whole picture (u, v from 0 to 1) to the page */
+function ocrAff(g){
+  const [x,y,w,h,r,cx,cy,cw,ch,fh,fv]=g,t=r*Math.PI/180,co=Math.cos(t),si=Math.sin(t);
+  const D1=w*(fh?-1:1)/cw,D2=h*(fv?-1:1)/ch,lx=w*(fh?1+cx/cw:-cx/cw)-w/2,ly=h*(fv?1+cy/ch:-cy/ch)-h/2,X=x+w/2,Y=y+h/2;
+  return [co*D1,si*D1,-si*D2,co*D2,co*lx-si*ly+X,si*lx+co*ly+Y];
+}
+const ocrInv=m=>{const [a,b,c,d,e,f]=m,k=a*d-b*c;return [d/k,-b/k,-c/k,a/k,(c*f-d*e)/k,(b*e-a*f)/k];};
+const ocrMul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];/* m after n */
+/* Stored lines as they are now: those over an image follow it (cur(id) is its geometry now, null once deleted), go when
+   it's deleted or its picture replaced, and lose the words cropped out; li and wi say where each word is stored */
+function ocrLiveLines(lines,g,cur){
+  const out=[];
+  lines.forEach((l,li)=>{
+    const all=l.w.map((_,i)=>i);
+    if(!l.o){out.push({...l,li,wi:all});return;}
+    const G=g?.[l.o],C=cur(l.o);
+    if(!G||!C||C[11]!==G[11]) return;
+    if(C.every((v,i)=>v===G[i])){out.push({...l,li,wi:all});return;}
+    const U=ocrInv(ocrAff(G)),T=ocrMul(ocrAff(C),U),a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+    const ex=T[0]*dx+T[2]*dy,ey=T[1]*dx+T[3]*dy,k=Math.hypot(ex,ey)||1,det=Math.abs(T[0]*T[3]-T[1]*T[2]),w=[],wi=[];
+    l.w.forEach((x,i)=>{
+      const q=ocrQuad(l,x),cx=(q[0]+q[6])/2,cy=(q[1]+q[7])/2,u=U[0]*cx+U[2]*cy+U[4],v=U[1]*cx+U[3]*cy+U[5];
+      if(u<C[5]-1e-6||u>C[5]+C[7]+1e-6||v<C[6]-1e-6||v>C[6]+C[8]+1e-6) return;
+      w.push([x[0],ocrR(T[0]*x[1]+T[2]*x[2]+T[4]),ocrR(T[1]*x[1]+T[3]*x[2]+T[5]),ocrR(x[3]*k),x[4]]);wi.push(i);
+    });
+    if(w.length) out.push({a:ocrR(Math.atan2(ey,ex)*180/Math.PI),s:ocrR(l.s*det/k),o:l.o,w,li,wi});
+  });
+  return out;
+}
 /* ===== end of OCR math ===== */
+/* The page's recognized lines now (cached on the stored object, keyed by its id and its images' geometry) */
+const OCR_LIVE=new WeakMap();
+function ocrLiveKey(p){
+  const O=p.ocr;
+  if(!O?.lines?.length) return '';
+  return O.id+(O.g?'|'+Object.keys(O.g).map(id=>{const o=p.objs.find(x=>x.id===id);return o?ocrGeo(o).join(','):'-';}).join(';'):'');
+}
+function ocrLive(p){
+  const O=p.ocr;
+  if(!O?.lines?.length) return [];
+  const k=ocrLiveKey(p),c=OCR_LIVE.get(O);
+  if(c?.k===k) return c.L;
+  const L=ocrLiveLines(O.lines,O.g,id=>{const o=p.objs.find(x=>x.id===id);return o&&o.type==='image'?ocrGeo(o):null;});
+  OCR_LIVE.set(O,{k,L});
+  return L;
+}
 
 const OCR_LANGS=[['eng','English'],['fra','French'],['deu','German'],['spa','Spanish'],['ita','Italian'],['por','Portuguese'],['nld','Dutch'],['dan','Danish'],['swe','Swedish'],['nor','Norwegian'],['fin','Finnish'],['pol','Polish'],['ces','Czech'],['slk','Slovak'],['hun','Hungarian'],['ron','Romanian'],['hrv','Croatian'],['tur','Turkish'],['ell','Greek'],['rus','Russian'],['ukr','Ukrainian'],['bul','Bulgarian'],['heb','Hebrew'],['ara','Arabic'],['hin','Hindi'],['vie','Vietnamese'],['ind','Indonesian'],['tha','Thai'],['chi_sim','Chinese (Simplified)'],['chi_tra','Chinese (Traditional)'],['jpn','Japanese'],['kor','Korean'],['lat','Latin']];
 const ocrName=k=>OCR_LANGS.find(l=>l[0]===k)?.[1]||k;
@@ -12685,21 +12768,34 @@ async function ocrOwnText(p){
   if(!tc){tc=await (await App.sources.get(p.src).pdf.getPage(p.si+1)).getTextContent();TextCache.set(k,tc);}
   return tc.items.reduce((n,it)=>n+(it.str?it.str.replace(/\s/g,'').length:0),0)>=20;
 }
-/* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in page units */
+/* The page as shown, without its comments: the PDF's drawing (or a white sheet for a page made from images), images taken
+   from the PDF, what the PDF paints after them, then the images added on the page (signatures aside) */
+const ocrImg=o=>o.type==='image'&&!o.sig&&App.assets.has(o.asset);
+async function ocrCanvas(p,S){
+  let c,ov=null;
+  if(p.src!=null){c=await paintPage(await App.sources.get(p.src).pdf.getPage(p.si+1),S,{p},p.hid,0);ov=c._over;}
+  else{c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*S));c.height=Math.max(1,Math.round(p.h*S));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}
+  const x=c.getContext('2d'),imgs=p.objs.filter(ocrImg);
+  for(const o of imgs) if(o.from) await drawImgObj(x,o,S);
+  if(ov){x.drawImage(ov,0,0);ov.width=0;}
+  for(const o of imgs) if(!o.from) await drawImgObj(x,o,S);
+  return {c,imgs};
+}
+/* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
+   page units; words over an image are kept with it */
 async function ocrPage(w,p){
-  const page=await App.sources.get(p.src).pdf.getPage(p.si+1),R=rotOf(p),S=Math.min(300/72,Math.sqrt(30e6/(p.w*p.h)));
-  const c=await paintPage(page,S,{p},p.hid,0),W=c.width,H=c.height,t=document.createElement('canvas');
+  const R=rotOf(p),S=Math.min(300/72,Math.sqrt(30e6/(p.w*p.h))),{c,imgs}=await ocrCanvas(p,S),W=c.width,H=c.height,t=document.createElement('canvas');
   [t.width,t.height]=R%180?[H,W]:[W,H];
   const x=t.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,t.width,t.height);
   x.translate(...(R===90?[H,0]:R===180?[W,H]:R===270?[0,W]:[0,0]));x.rotate(R*Math.PI/180);
-  x.drawImage(c,0,0);if(c._over) x.drawImage(c._over,0,0);
-  if(c._over) c._over.width=0;
+  x.drawImage(c,0,0);
   c.width=0;
   const blob=await new Promise(r=>t.toBlob(r,'image/png'));
   t.width=0;
-  const res=await w.recognize(blob,{},{blocks:true});
-  return ocrLines(res?.data?.blocks,S,ocrMap(R,W,H));
+  const res=await w.recognize(blob,{},{blocks:true}),lines=ocrOwn(ocrLines(res?.data?.blocks,S,ocrMap(R,W,H)),imgs),g={};
+  for(const l of lines) if(l.o&&!g[l.o]) g[l.o]=ocrGeo(imgs.find(o=>o.id===l.o));
+  return {lines,g:Object.keys(g).length?g:null};
 }
 /* A run over some pages, with its progress and a Stop button in a card; one undo step at the end */
 const OcrRun={
@@ -12723,21 +12819,20 @@ const OcrRun={
         i++;
         if(this.stop) break;
         if(!App.pages.includes(p)) continue;
-        if(p.src==null){skip.img++;continue;}
-        if(!opt.all&&await ocrOwnText(p)){skip.text++;continue;}
+        if(p.src==null&&!p.objs.some(ocrImg)){skip.img++;continue;}/* a blank page: nothing to read */
+        if(!opt.all&&p.src!=null&&await ocrOwnText(p)){skip.text++;continue;}
         this.note(msg(null));
         got.push([p,await ocrPage(w,p)]);n++;
       }
-      const live=got.filter(([p,ls])=>App.pages.includes(p)&&ls.length);
+      const live=got.filter(([p,r])=>App.pages.includes(p)&&r.lines.length);
       if(live.length){
         History.push(live.length>1?`Recognize text on ${live.length} pages`:'Recognize text');
-        for(const [p,lines] of live) p.ocr={id:uid('ocr'),lang:l,at:Date.now(),lines};
+        for(const [p,r] of live) p.ocr={id:uid('ocr'),lang:l,at:Date.now(),lines:r.lines,...(r.g?{g:r.g}:{})};
         markDirty();OcrView.sync();
       }
-      const words=live.reduce((s,[,ls])=>s+ls.reduce((t,x)=>t+x.w.length,0),0);
+      const words=live.reduce((s,[,r])=>s+r.lines.reduce((t,x)=>t+x.w.length,0),0);
       let t=live.length?`Recognized ${ocrN(words,'word')}${pages.length>1?` on ${ocrN(live.length,'page')}`:''}`:n?'No text was found':'No page was recognized';
       if(skip.text) t+=`; ${ocrN(skip.text,'page')} already had text`;
-      if(skip.img) t+='; pages made from images aren’t recognized yet';
       toast((this.stop?'Stopped. ':'')+t+'.');
     }catch(e){
       console.warn('Folio OCR',e);
@@ -12775,18 +12870,42 @@ function ocrClear(){
   toast(L.length>1?`Removed the recognized text from ${L.length} pages.`:'Removed the recognized text.');
 }
 
-/* The page's text: the PDF's own, then the recognized words (copies of a page share them, and their model) */
-TextModel.key=p=>p.src+':'+p.si+(p.ocr?.lines?.length?'|'+p.ocr.id:'');
-TextModel.merge=(tc,p)=>p.ocr?.lines?.length?{items:[...tc.items,...ocrItems(p.ocr,p.view)],styles:{...tc.styles,'folio-ocr':OCR_STYLE},lang:tc.lang}:tc;
-/* After recognizing, removing, undo and redo: text layers whose words changed are made again */
+/* The page's text: the PDF's own, then the recognized words over its content, then those over images (copies of a page
+   share them, and their model). Words over images get a text layer above the objects: otext */
+TextModel.key=p=>(p.src!=null?p.src+':'+p.si:'p:'+p.id)+(p.ocr?.lines?.length?'|'+ocrLiveKey(p):'');
+TextModel.has=p=>ocrLive(p).length>0;
+TextModel.merge=(tc,p)=>{
+  const L=ocrLive(p);
+  if(!L.length) return tc;
+  const a=ocrItems(L.filter(l=>!l.o),p.view),b=ocrItems(L.filter(l=>l.o),p.view,'folio-ocr-o');
+  return {items:[...tc.items,...a,...b],styles:{...tc.styles,'folio-ocr':OCR_STYLE,'folio-ocr-o':OCR_STYLE},lang:tc.lang,main:tc.items.length+a.length};
+};
+TextModel.extra=async(v,tc,n,vp)=>{
+  let L=v.layers.otext;
+  if(n>=tc.items.length){if(L){L.remove();delete v.layers.otext;}return;}
+  if(!L){L=v.layer('otext');L.classList.add('textLayer');}
+  L.textContent='';
+  const divs=[];
+  await pdfjsLib.renderTextLayer({textContentSource:{items:tc.items.slice(n),styles:tc.styles},container:L,viewport:vp,textDivs:divs}).promise;
+  divs.forEach((d,j)=>{d._ti=n+j;});
+  L.append(h('div','endOfContent'));
+};
+{const rl0=PageView.prototype.release;PageView.prototype.release=function(){rl0.call(this);if(this.layers.otext){this.layers.otext.remove();delete this.layers.otext;}};}
+/* After recognizing, removing, correcting, undo and redo, and when images move: text layers whose words changed are made again */
 const OcrView={
+  t:0,
+  later(){if(!this.t) this.t=setTimeout(()=>{this.t=0;this.sync();});},
+  drop(v){for(const n of ['text','otext']) if(v.layers[n]){v.layers[n].remove();delete v.layers[n];}v.textDone=false;},
   sync(){
     const keys=new Set(App.pages.map(p=>TextModel.key(p)));
     for(const k of [...TextModel.cache.keys()]) if(k.includes('|')&&!keys.has(k)) TextModel.cache.delete(k);
     for(const v of Viewer.views.values()){
-      if(!v.alive||v.p.src==null) continue;
-      if(v.textDone&&(v.tk||'')!==TextModel.key(v.p)){
-        v.layers.text?.remove();delete v.layers.text;v.textDone=false;
+      if(!v.alive) continue;
+      const k=TextModel.key(v.p);
+      if(v.p.src==null){
+        if((v.tk||'')!==k&&(v.textDone||TextModel.has(v.p))){this.drop(v);v.tk='';if(TextModel.has(v.p)) v.text(null);}
+      }else if(v.textDone&&(v.tk||'')!==k){
+        this.drop(v);
         App.sources.get(v.p.src)?.pdf.getPage(v.p.si+1).then(pg=>{if(v.alive&&!v.textDone&&v.canvas) v.text(pg);});
       }
       OcrShow.paint(v);
@@ -12796,27 +12915,106 @@ const OcrView={
 /* Show recognized text: each word's box, low-confidence words in orange */
 const OcrShow={
   on:false,
+  set(on){if(this.on===on) return;this.on=on;this.all();ocrPressed();},
   paint(v){
-    const p=v.p,want=this.on&&p.ocr?.lines?.length;
+    const p=v.p,L0=this.on?ocrLive(p):[];
     let L=v.layers?.ocr;
-    if(!want){if(L){L.remove();delete v.layers.ocr;}return;}
+    if(!L0.length){if(L){L.remove();delete v.layers.ocr;}return;}
     if(!L) L=v.layer('ocr');
-    if(L._k===p.ocr.id+':'+p.w+':'+p.h) return;
-    L._k=p.ocr.id+':'+p.w+':'+p.h;
+    const cur=OcrCheck.on&&OcrCheck.cur?.p===p?OcrCheck.cur:null,k=ocrLiveKey(p)+':'+p.w+':'+p.h+':'+(cur?cur.li+'.'+cur.wi:'');
+    if(L._k===k) return;
+    L._k=k;
     let s=L._svg;
     if(!s){s=document.createElementNS('http://www.w3.org/2000/svg','svg');L.append(s);L._svg=s;}
     s.setAttribute('viewBox',`0 0 ${p.w} ${p.h}`);Object.assign(s.style,{width:zpx(p.w),height:zpx(p.h)});
     let m='';
-    for(const l of p.ocr.lines) for(const w of l.w){const q=ocrQuad(l,w).map(ocrR);m+=`<polygon${w[4]<60?' class="lo"':''} points="${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}"/>`;}
+    for(const l of L0) l.w.forEach((w,j)=>{
+      const q=ocrQuad(l,w).map(ocrR),c=cur&&l.li===cur.li&&l.wi[j]===cur.wi?'cur':w[4]<60?'lo':'';
+      m+=`<polygon${c?` class="${c}"`:''} points="${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}"/>`;
+    });
     s.innerHTML=m;
   },
   all(){for(const v of Viewer.views.values()) if(v.alive) this.paint(v);}
 };
+/* Check doubtful words: from this page on, each word under 60% certain in turn, in a small card under it; Enter keeps
+   what's typed (a correction or the word as it is), and it isn't doubtful any more */
+const OcrCheck={
+  on:false,list:[],i:0,el:null,inp:null,cur:null,was:false,
+  start(){
+    if(this.on) return;
+    const n=App.pages.length,list=[];
+    for(let k=0;k<n;k++){const p=App.pages[(App.cur+k)%n];for(const l of ocrLive(p)) l.w.forEach((w,j)=>{if(w[4]<60) list.push({p,li:l.li,wi:l.wi[j]});});}
+    if(!list.length){toast(App.pages.some(p=>p.ocr?.lines?.length)?'No doubtful words: every recognized word is at least 60% certain.':'No text has been recognized in this document yet.');return;}
+    this.on=true;this.list=list;this.i=0;this.was=OcrShow.on;
+    this.inp=h('input',{class:'field',type:'text','aria-label':'The recognized word',spellcheck:'true'});
+    this.inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();if(e.shiftKey) this.go(-1);else this.keep();}else if(e.key==='Escape'){e.preventDefault();this.end();}});
+    const B=(t,f,k)=>h('button',{type:'button',class:'btn'+(k?' '+k:''),onclick:f},t);
+    this.el=h('div',{class:'ocr-check',role:'dialog','aria-label':'Check doubtful words'},h('div','oc-head',''),this.inp,
+      h('div','oc-acts',B('Back',()=>this.go(-1)),B('Skip',()=>this.go(1)),B('Keep',()=>this.keep(),'primary'),B('Done',()=>this.end())));
+    document.body.append(this.el);
+    OcrShow.set(true);this.show();
+  },
+  word(){const W=this.list[this.i];return W&&App.pages.includes(W.p)&&W.p.ocr?.lines?.[W.li]?.w?.[W.wi]?W:null;},
+  show(){
+    let W=this.word();
+    while(!W&&this.i<this.list.length-1){this.i++;W=this.word();}
+    if(!W){this.end(true);return;}
+    const {p,li,wi}=W;
+    this.cur={p,li,wi};
+    this.el.firstChild.textContent=`Doubtful word ${this.i+1} of ${this.list.length}`;
+    this.inp.value=p.ocr.lines[li].w[wi][0];
+    const i=App.pages.indexOf(p);
+    if(i!==App.cur) setCur(i);
+    OcrShow.all();
+    const l=ocrLive(p).find(x=>x.li===li),j=l?l.wi.indexOf(wi):-1,v=Viewer.views.get(p.id),D=$('#desk');
+    if(j>=0&&v){
+      const q=ocrQuad(l,l.w[j]),c=nativeToClient(v,(q[0]+q[6])/2,(q[1]+q[7])/2),d=D.getBoundingClientRect();
+      if(c.x<d.left+40||c.x>d.right-40||c.y<d.top+40||c.y>d.bottom-170) D.scrollBy({left:c.x-(d.left+d.width/2),top:c.y-(d.top+d.height/3)});
+      const P=[0,2,4,6].map(k=>nativeToClient(v,q[k],q[k+1])),y=Math.max(...P.map(r=>r.y))+10,x=Math.min(...P.map(r=>r.x));
+      Object.assign(this.el.style,{left:Math.max(8,Math.min(innerWidth-this.el.offsetWidth-8,x))+'px',top:Math.max(8,Math.min(innerHeight-this.el.offsetHeight-8,y))+'px'});
+    }
+    this.inp.focus();this.inp.select();
+  },
+  keep(){
+    const W=this.word();
+    if(!W){this.go(1);return;}
+    const w=W.p.ocr.lines[W.li].w[W.wi],t=this.inp.value.trim();
+    if(!t){this.go(1);return;}
+    History.push(t!==w[0]?'Correct a recognized word':'Keep a recognized word');
+    w[0]=t;w[4]=100;W.p.ocr.id=uid('ocr');
+    markDirty();OcrView.sync();this.go(1);
+  },
+  go(d){this.i=Math.max(0,this.i+d);if(this.i>=this.list.length) this.end(true);else this.show();},
+  end(all){
+    if(!this.on) return;
+    this.on=false;this.cur=null;this.el?.remove();this.el=this.inp=null;
+    if(!this.was) OcrShow.set(false);else OcrShow.all();
+    if(all) toast('Checked the doubtful words.');
+  }
+};
+/* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step) */
+function ocrCut(p,Q){
+  if(!p.ocr?.lines?.length||!Q.length) return;
+  const gone=new Set();
+  for(const l of ocrLive(p)) l.w.forEach((w,j)=>{const q=ocrQuad(l,w);if(Q.some(m=>quadsHit(q,m))) gone.add(l.li+':'+l.wi[j]);});
+  if(!gone.size) return;
+  p.ocr.lines=p.ocr.lines.map((l,li)=>({...l,w:l.w.filter((_,wi)=>!gone.has(li+':'+wi))})).filter(l=>l.w.length);
+  p.ocr.id=uid('ocr');OcrView.later();
+}
+{const mk0=Redact.mark;Redact.mark=async function(p,marks){ocrCut(p,marks.flatMap(redQuads));return mk0.call(this,p,marks);};}
+/* A copy of a page keeps the words of its images (their ids are new) */
+{const cp0=clonePage;clonePage=function(p,...a){
+  const c=cp0(p,...a);
+  if(c?.ocr?.g&&c.objs?.length===p.objs.length){
+    const M={};p.objs.forEach((o,i)=>{M[o.id]=c.objs[i].id;});
+    c.ocr={...c.ocr,g:Object.fromEntries(Object.entries(c.ocr.g).map(([k,v])=>[M[k]||k,v])),lines:c.ocr.lines.map(l=>l.o?{...l,o:M[l.o]||l.o}:l)};
+  }
+  return c;
+};}
 
 /* Saved files: the words as invisible text (3 Tr) in a Type0 font with Identity-H codes and a ToUnicode CMap, so any
    language is kept; not embedded, which PDF/A allows for invisible text. Words under applied redactions, or under a
    text edit's cover (the edit replaces them), are left out. */
-function ocrIn(o,x,y){const [lx,ly]=rotVec(x-(o.x+o.w/2),y-(o.y+o.h/2),-(o.rot||0));return Math.abs(lx)<=o.w/2&&Math.abs(ly)<=o.h/2;}
 PdfWriter.prototype.ocrFont=function(){
   if(this._ocr) return this._ocr;
   const {PDFString}=PDFLib,ctx=this.doc.context,tu=ctx.nextRef();
@@ -12826,8 +13024,8 @@ PdfWriter.prototype.ocrFont=function(){
   return this._ocr;
 };
 PdfWriter.prototype.ocrDraw=function(pg,p){
-  const L=p.ocr?.lines;
-  if(!L?.length) return;
+  const L=ocrLive(p);
+  if(!L.length) return;
   const RQ=redOut(p),cov=p.objs.filter(o=>o.type==='patch'&&o.lines?.length),F=this.ocrFont(),v=p.view;
   let ops='',n=0;
   for(const l of L){
@@ -12854,18 +13052,23 @@ PdfWriter.prototype.ocrDraw=function(pg,p){
 /* The OCR group (before Export) and Recognize text in Organize too */
 Actions.add({id:'ocr',label:'Recognize text',icon:'ocr',on:()=>App.pages.length>0,run:()=>ocrDialog()});
 Actions.add({id:'ocrshow',label:'Show recognized text',icon:'ocrboxes',on:()=>App.pages.length>0,run:()=>{
-  OcrShow.on=!OcrShow.on;OcrShow.all();ocrPressed();
+  OcrShow.set(!OcrShow.on);
   if(OcrShow.on&&!App.pages.some(p=>p.ocr?.lines?.length)) toast('No text has been recognized in this document yet.');
 }});
+Actions.add({id:'ocrcheck',label:'Check doubtful words',icon:'ocrcheck',on:()=>App.pages.length>0,run:()=>OcrCheck.start()});
 Actions.add({id:'ocrclear',label:'Remove recognized text',icon:'ocrclear',on:()=>App.pages.length>0,run:()=>ocrClear()});
-Groups.splice(Groups.findIndex(g=>g.id==='export'),0,{id:'ocr',label:'OCR',icon:'ocr',items:['ocr','ocrshow','ocrclear'],note:''});
+Groups.splice(Groups.findIndex(g=>g.id==='export'),0,{id:'ocr',label:'OCR',icon:'ocr',items:['ocr','ocrshow','ocrcheck','ocrclear'],note:''});
 group('organize').items.push('|','ocr');
 const ocrPressed=()=>$$('#strip [data-act="ocrshow"]').forEach(b=>b.setAttribute('aria-pressed',String(OcrShow.on)));
 {const rs0=renderStrip;renderStrip=function(){rs0();ocrPressed();};}
 bus.on('text',v=>OcrShow.paint(v));
-bus.on('restore',()=>setTimeout(()=>OcrView.sync()));
-bus.on('pages',()=>setTimeout(()=>OcrView.sync()));
-bus.on('reset',()=>{OcrShow.on=false;});
+bus.on('restore',()=>{OcrCheck.end();OcrView.later();});
+bus.on('pages',()=>OcrView.later());
+bus.on('geom',()=>{if(App.pages.some(p=>p.ocr?.g)) OcrView.later();});
+bus.on('reset',()=>{OcrCheck.end();OcrShow.on=false;});
+/* The words' boxes go away on Escape and when another group is picked (user request) */
+bus.on('group',()=>{if(App.group!=='ocr'){OcrCheck.end();OcrShow.set(false);}});
+{const he0=Hooks.escape;Hooks.escape=()=>{const r=he0?.();if(OcrCheck.on){OcrCheck.end();return true;}if(OcrShow.on){OcrShow.set(false);return true;}return r;};}
 /* @@JS */
 boot();
 </script>
