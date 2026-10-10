@@ -776,6 +776,26 @@ html.fd .fdx{filter:invert(1)}
 .ocr-note,.ocr-data p,.ocr-msg{margin:0;color:var(--ink-2);font-size:13px;line-height:1.45;white-space:normal}/* not .note: the strip's notes stay on one line (user report) */
 .ocr-data{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .ocr-data a{color:var(--accent)}
+/* ===== Documents kept in this browser (stage 7 part 1) ===== */
+.lib-st{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:3px 8px 3px 6px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);font:inherit;font-size:12px;line-height:1.2;cursor:pointer;white-space:nowrap}
+.lib-st[hidden]{display:none}
+.lib-st .lib-ic{display:inline-flex}.lib-st svg{width:14px;height:14px}
+.lib-st:hover{background:var(--chrome-2);color:var(--ink-2)}
+.lib-st.save{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.lib-st.err{color:#C0392B}
+.set-dlg{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.set-sec{display:grid;gap:10px}
+.set-sec h3{margin:0;font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.set-note{margin:0;color:var(--ink-2);font-size:12.5px;line-height:1.45;white-space:normal}
+.recent-wrap{margin-top:20px;text-align:left}
+.recent{display:grid;gap:6px}
+.rc{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;background:var(--chrome);padding:5px}
+.rc:hover{border-color:var(--line-2)}
+.rc-open{flex:1;display:flex;align-items:center;gap:12px;min-width:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:2px 4px;border-radius:7px}
+.rc-th{flex:none;width:36px;height:48px;border-radius:3px;background:#fff center/contain no-repeat;box-shadow:0 0 0 1px var(--line)}
+.rc-tx{display:grid;gap:2px;min-width:0}
+.rc-tx b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-tx small{color:var(--ink-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* @@CSS */
 </style>
 </head>
@@ -2360,6 +2380,7 @@ Keys.bind('mod+b',()=>Actions.run('bm-add'));
 
 bus.on('reset',()=>{App.outline=[];App.meta={};Outline.sel=Outline.focusId=null;Outline.token++;DocPanel.el=null;});
 bus.on('doc',async()=>{
+  if(App.fromLib){DocPanel.el=null;Inspector.render();Outline.render();return;}/* reopened from this browser: its own properties and bookmarks (library.js) */
   const src=App.sources.get(App.primary),info=src?.meta?.info||{},md=src?.meta?.metadata;
   let xt='';
   try{xt=md?.get('dc:title')||'';}catch(e){}
@@ -13197,6 +13218,299 @@ bus.on('reset',()=>{OcrCheck.end();OcrShow.on=false;});
 /* The words' boxes go away on Escape and when another group is picked (user request) */
 bus.on('group',()=>{if(App.group!=='ocr'){OcrCheck.end();OcrShow.set(false);}});
 {const he0=Hooks.escape;Hooks.escape=()=>{const r=he0?.();if(OcrCheck.on){OcrCheck.end();return true;}if(OcrShow.on){OcrShow.set(false);return true;}return r;};}
+// @@file library.js
+
+/* ===== Stage 7 part 1: documents kept in this browser =====
+   Lib keeps each document in IndexedDB folio-docs: docs (a small record to list: name, dates, size, pages, a thumbnail),
+   states (Folio's state as History.snap makes it, which modules extend: pages, outline, meta, fields, clean, hf, wm,
+   mscale; with the sources' names and page ids, the images' details, the current page and zoom) and files (each source
+   PDF's bytes and each image's blob, written once, under docId/s/id and docId/a/id). With autosave on (Settings), changes
+   are saved a moment after they're made and when the page is hidden; with it off, Ctrl+S saves, and the discard prompts
+   stay. Reopening restores the state with the same ids; the undo history starts fresh, as in Word. Ctrl+E downloads. */
+Object.assign(ICONS,{
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  libok:'<path d="M5 12.5l4 4 10-10"/>',
+  libwait:'<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  liberr:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>'
+});
+if(!ICONS.download) ICONS.download='<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>';
+const LibDB={
+  db:null,
+  open(){return this.db||=new Promise((res,rej)=>{
+    const r=indexedDB.open('folio-docs',1);
+    r.onupgradeneeded=()=>{const d=r.result;for(const n of ['docs','states','files']) if(!d.objectStoreNames.contains(n)) d.createObjectStore(n,n==='docs'?{keyPath:'id'}:undefined);};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>{this.db=null;rej(r.error);};
+  });},
+  /* one transaction: f gets the stores by name and returns requests (or arrays of them), whose results come back */
+  async tx(names,mode,f){
+    const db=await this.open();
+    return new Promise((res,rej)=>{
+      const t=db.transaction(names,mode),S=Object.fromEntries(names.map(n=>[n,t.objectStore(n)])),v=o=>Array.isArray(o)?o.map(v):o instanceof IDBRequest?o.result:o;
+      let out;
+      try{out=f(S);}catch(e){try{t.abort();}catch(x){}rej(e);return;}
+      t.oncomplete=()=>res(v(out));t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('The save was interrupted.'));
+    });
+  }
+};
+function libWhy(e){
+  if(e?.name==='QuotaExceededError') return 'This browser is out of space for documents, so this one isn’t kept here. Download it (Ctrl+E) to keep your changes.';
+  return 'Folio couldn’t keep this document in the browser: '+String(e?.message||e||'unknown error').slice(0,140);
+}
+const libTime=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+function libAgo(t){
+  const s=(Date.now()-t)/1000,d=new Date(t),y=new Date();
+  y.setHours(0,0,0,0);
+  if(s<60) return 'just now';
+  if(s<3600){const m=Math.round(s/60);return m+(m===1?' minute ago':' minutes ago');}
+  if(t>=y.getTime()){const n=Math.round(s/3600);return n+(n===1?' hour ago':' hours ago');}
+  if(t>=y.getTime()-864e5) return 'yesterday';
+  return d.toLocaleDateString([],{month:'short',day:'numeric',...(d.getFullYear()!==y.getFullYear()?{year:'numeric'}:{})});
+}
+/* An image's details as kept (its blob is a file of its own) */
+const libAsset=a=>Object.fromEntries(Object.entries(a).filter(([k,v])=>k!=='blob'&&k!=='url'&&(v==null||['string','number','boolean'].includes(typeof v))));
+const Lib={
+  t:0,first:0,busy:null,again:false,gen:0,ver:0,saved:0,st:'idle',err:null,warned:false,at:0,
+  stored:new Set(),thumb:null,thumbKey:null,created:0,opened:0,edited:0,inLib:false,
+  on(){return Prefs.get('autosave',true)!==false;},
+  setAuto(v){
+    Prefs.set('autosave',!!v);
+    if(!v){clearTimeout(this.t);this.t=0;this.first=0;}
+    else if(App.pages.length&&this.ver!==this.saved) this.schedule();
+    this.ui();
+  },
+  /* a document just opened or made: a new entry, kept right away when autosave is on */
+  fresh(){
+    this.reset();
+    App.docId=uid('d');this.created=this.opened=this.edited=Date.now();this.ver=1;
+    if(this.on()) this.t=setTimeout(()=>this.save(),400);
+    this.ui();
+  },
+  reset(){clearTimeout(this.t);Object.assign(this,{t:0,first:0,gen:this.gen+1,stored:new Set(),thumb:null,thumbKey:null,ver:0,saved:0,inLib:false,st:'idle',err:null,warned:false});App.docId=null;App.fromLib=false;this.ui();},
+  changed(){this.ver++;this.edited=Date.now();this.schedule();},
+  /* a moment after the last change, and at most 8 s after the first one */
+  schedule(){
+    this.ui();
+    if(!this.on()||!App.pages.length) return;
+    const now=Date.now();
+    if(!this.first) this.first=now;
+    clearTimeout(this.t);
+    this.t=setTimeout(()=>this.save(),Math.max(0,Math.min(1500,this.first+8000-now)));
+  },
+  ok(){return this.ver===this.saved&&this.st!=='error';},
+  flush(){return this.ver!==this.saved||this.busy||this.t?this.save():Promise.resolve(this.ok());},
+  async save(){
+    clearTimeout(this.t);this.t=0;this.first=0;
+    if(!App.pages.length) return true;
+    if(this.busy){this.again=true;await this.busy;return this.ok();}
+    this.busy=this.write();
+    try{await this.busy;}finally{this.busy=null;}
+    if(this.again){this.again=false;if(this.ver!==this.saved) return this.save();}
+    return this.ok();
+  },
+  async write(){
+    const gen=this.gen,ver=this.ver,id=App.docId||(App.docId=uid('d')),now=Date.now();
+    this.st='saving';this.ui();
+    try{
+      /* edits in a PDF's own font keep its base name, to find it again when reopened (PDF.js names fonts anew each time) */
+      for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}
+      const snap=History.snap('Saved'),srcs=[...App.sources.values()];
+      const all=Object.values(snap).map(v=>typeof v==='string'?v:Array.isArray(v)?v.join('\n'):JSON.stringify(v??null)).join('\n');
+      const used=[...App.assets.values()].filter(a=>all.includes(a.id));
+      const state={v:1,snap,docName:App.docName,primary:App.primary,cur:App.cur,z:App.z,zoomMode:App.zoomMode,
+        sources:srcs.map(s=>({id:s.id,name:s.name,pids:s.pids||null,encrypted:!!s.encrypted})),assets:used.map(libAsset)};
+      const K=s=>`${id}/s/${s.id}`,A=a=>`${id}/a/${a.id}`,files=[];
+      for(const s of srcs) if(!this.stored.has(K(s))) files.push([K(s),s.bytes]);
+      for(const a of used) if(!this.stored.has(A(a))&&a.blob) files.push([A(a),a.blob]);
+      const keep=new Set([...srcs.map(K),...used.map(A)]),drop=[...this.stored].filter(k=>!keep.has(k));
+      const size=srcs.reduce((n,s)=>n+(s.bytes?.length||0),0)+used.reduce((n,a)=>n+(a.blob?.size||0),0)+all.length;
+      let thumb=this.thumb;
+      if(this.thumbKey!==snap.pages[0]){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
+      if(gen!==this.gen) return;
+      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+      await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);S.docs.put(meta);});
+      if(gen!==this.gen) return;
+      for(const [k] of files) this.stored.add(k);
+      for(const k of drop) this.stored.delete(k);
+      Object.assign(this,{thumb,thumbKey:snap.pages[0],created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
+      this.saved=Math.max(this.saved,ver);
+      if(this.ver===this.saved&&App.dirty){App.dirty=false;bus.emit('dirty');}
+      Recent.later();
+    }catch(e){
+      console.warn('Folio library',e);
+      if(gen===this.gen){this.st='error';this.err=e;if(!this.warned){this.warned=true;toast(libWhy(e),{kind:'err'});}}
+    }finally{this.ui();}
+  },
+  /* the page and zoom aren't changes, so they're kept in the small record a moment after they move */
+  viewLater(){if(App.docId&&this.inLib){clearTimeout(this.vt);this.vt=setTimeout(()=>this.saveView(),800);}},
+  async saveView(){
+    const id=App.docId,v={cur:App.cur,z:App.z,zoomMode:App.zoomMode};
+    if(!id||!this.inLib) return;
+    try{await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(r.result&&r.result.id===App.docId) S.docs.put({...r.result,view:v});};return r;});}catch(e){}
+  },
+  async makeThumb(){
+    const p=App.pages[0];
+    if(!p) return null;
+    const d=dispSize(p),{t}=await ocrShown(p,Math.min(2,200/Math.max(d.w,d.h)));
+    const b=await new Promise(r=>t.toBlob(r,'image/jpeg',0.82));
+    t.width=0;
+    return b;
+  },
+  async saveNow(){
+    if(!App.pages.length) return;
+    if(await this.save()) toast('Saved in this browser.');
+  },
+  chip(){if(this.ok()&&this.inLib) toast(`Saved in this browser at ${libTime(this.at)}.`);else this.saveNow();},
+  /* the status by the document's name */
+  ui(){
+    const b=$('#lib-st');
+    if(!b) return;
+    if(!App.pages.length){b.hidden=true;return;}
+    const un=this.ver!==this.saved||!this.inLib;
+    let t,c,i,tip;
+    if(this.st==='error'){t='Not saved';c='err';i='liberr';tip=libWhy(this.err)+' Click to try again.';}
+    else if(this.on()){if(un||this.st==='saving'){t='Saving…';c='busy';i='libwait';tip='Saving in this browser';}else{t='Saved';c='ok';i='libok';tip=`Saved in this browser at ${libTime(this.at)}`;}}
+    else if(un){t='Save';c='save';i='libok';tip=`Save in this browser (${MOD}S)`;}
+    else{t='Saved';c='ok';i='libok';tip=`Saved in this browser at ${libTime(this.at)}`;}
+    b.hidden=false;b.className='lib-st '+c;b.title=tip;
+    if(b._i!==i){b.firstChild.innerHTML=icon(i);b._i=i;}
+    b.lastChild.textContent=t;
+  },
+  async list(){return ((await LibDB.tx(['docs'],'readonly',S=>S.docs.getAll()))||[]).sort((a,b)=>Math.max(b.opened,b.edited)-Math.max(a.opened,a.edited));},
+  async remove(id){
+    const r=IDBKeyRange.bound(id+'/',id+'/\uffff');
+    await LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);S.files.delete(r);});
+  },
+  /* Reopening: the sources (a protected PDF asks for its password again), the images, then the state as undo restores it */
+  async open(id){
+    if(id===App.docId&&App.pages.length){Home.hide();return true;}
+    if(!(await confirmDiscard('Opening a saved document'))) return false;
+    Busy.start('Opening');
+    try{
+      const [meta,state]=await LibDB.tx(['docs','states'],'readonly',S=>[S.docs.get(id),S.states.get(id)]);
+      if(!meta||!state) throw new Error('That document is no longer in this browser.');
+      const keys=[...state.sources.map(s=>`${id}/s/${s.id}`),...state.assets.map(a=>`${id}/a/${a.id}`)];
+      const vals=await LibDB.tx(['files'],'readonly',S=>keys.map(k=>S.files.get(k))),srcs=[];
+      for(const [i,s] of state.sources.entries()){
+        const v=vals[i];
+        if(!v) throw new Error(`${s.name} is missing from this browser’s copy.`);
+        const src=await loadSource(v instanceof Uint8Array?v:new Uint8Array(v instanceof Blob?await v.arrayBuffer():v),s.name);
+        src.id=s.id;src.pids=s.pids||src.pids;srcs.push(src);
+      }
+      const as=state.assets.map((a,i)=>{const blob=vals[state.sources.length+i];return blob?{...a,blob,url:URL.createObjectURL(blob)}:null;}).filter(Boolean);
+      resetDoc();
+      for(const s of srcs) App.sources.set(s.id,s);
+      for(const a of as) App.assets.set(a.id,a);
+      App.primary=state.primary;App.docName=state.docName||meta.name;App.docId=id;App.fromLib=true;
+      this.stored=new Set(keys);Object.assign(this,{created:meta.created,opened:Date.now(),edited:meta.edited,thumb:meta.thumb||null,thumbKey:state.snap.pages[0],inLib:true,at:meta.edited,st:'saved',ver:0,saved:0});
+      $('#app').classList.remove('no-doc');$('#docname').textContent=App.docName;document.title=App.docName+' · Folio';
+      History.clear();History.restore(state.snap);History.clear();
+      const vw=meta.view||state,zm=vw.zoomMode||'auto',z=zm==='custom'?vw.z:fitZ(zm);/* setZoom needs the pages */
+      setZoom(z>0&&isFinite(z)?z:fitZ('auto'),{mode:zm,keep:false});
+      App.dirty=false;
+      goToPage(Math.max(0,Math.min(App.pages.length-1,vw.cur||0)));
+      Inspector.render();bus.emit('doc');this.ui();
+      LibDB.tx(['docs'],'readwrite',S=>S.docs.put({...meta,opened:this.opened})).catch(()=>{});
+      return true;
+    }catch(e){
+      if(!isCancel(e)) toast(e?.message?String(e.message):'That document couldn’t be opened.',{kind:'err'});
+      return false;
+    }finally{Busy.end();}
+  },
+  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo) */
+  async refont(v){
+    const p=v.p;
+    if(!App.fromLib||p.src==null||v._refont) return;
+    const todo=p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o));
+    if(!todo.length) return;
+    v._refont=true;
+    try{
+      const page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
+      for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
+      for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
+      let ch=0;
+      for(const o of todo){const n=by.get(o.pf.bn);if(n){o.pf={...o.pf,ln:n};ch++;}}
+      if(ch) Viewer.refresh(p);
+    }catch(e){console.warn('Folio: the fonts of a reopened document',e);}
+  }
+};
+/* The home page's Recent list (the full home page is part 3) */
+const Recent={
+  urls:[],t:0,
+  later(){if((Home.on||!App.pages.length)&&!this.t) this.t=setTimeout(()=>{this.t=0;this.render();},300);},
+  async render(){
+    const sheet=$('#welcome .sheet');
+    if(!sheet) return;
+    let L=[];
+    try{L=(await Lib.list()).filter(d=>d.id!==App.docId);}catch(e){}
+    for(const u of this.urls) URL.revokeObjectURL(u);
+    this.urls=[];
+    let w=$('#welcome .recent-wrap');
+    if(!L.length){w?.remove();return;}
+    if(!w){w=h('div','recent-wrap');(sheet.querySelector('.hint')||sheet.lastChild).before(w);}
+    w.replaceChildren(h('div','rs-lab','Recent'),h('div','recent',...L.slice(0,12).map(d=>this.item(d))));
+  },
+  item(d){
+    const th=h('span','rc-th');
+    if(d.thumb){const u=URL.createObjectURL(d.thumb);this.urls.push(u);th.style.backgroundImage=`url("${u}")`;}
+    return h('div','rc',
+      h('button',{type:'button',class:'rc-open',title:'Open '+d.name,onclick:()=>Lib.open(d.id)},th,
+        h('span','rc-tx',h('b',null,d.name),h('small',null,[`Edited ${libAgo(d.edited)}`,plural(d.pages,'page'),fmtBytes(d.size)].join(' · ')))),
+      h('button',{type:'button',class:'ib rc-x','aria-label':`Remove ${d.name} from this browser`,title:'Remove from this browser',onclick:()=>this.remove(d),html:icon('x')}));
+  },
+  async remove(d){
+    if(!(await Dialog.confirm('Remove from this browser?',`${d.name} and its edits will be removed from this browser. Files on your computer aren’t touched.`,'Remove','danger'))) return;
+    try{await Lib.remove(d.id);}catch(e){toast('It couldn’t be removed: '+(e?.message||e),{kind:'err'});}
+    this.render();
+  }
+};
+/* Settings: every setting Folio keeps (more come with the later parts) */
+const Settings={
+  open(){
+    const sec=(t,...r)=>h('section','set-sec',h('h3',null,t),...r),note=t=>h('p','set-note',t);
+    const tog=(label,on,f)=>{const i=h('input',{type:'checkbox',checked:on});i.addEventListener('change',()=>f(i.checked));return h('label','chk',i,h('span',null,label));};
+    const fld=(label,c)=>h('div','fld',h('span',null,label),c);
+    const au=h('input',{type:'text',class:'field',value:Prefs.get('author',''),placeholder:'Guest','aria-label':'Your name'});
+    au.addEventListener('change',()=>Prefs.set('author',au.value.trim()));
+    const pal=h('select',{class:'field','aria-label':'Palette'},...Object.entries(PALETTES).map(([k,v])=>h('option',{value:k,selected:k===App.palette},v.label||k)));
+    pal.addEventListener('change',()=>Palette.set(pal.value));
+    const lang=h('select',{class:'field','aria-label':'Language'},...OCR_LANGS.map(([k,n])=>h('option',{value:k,selected:k===Prefs.get('ocrLang','eng')},n)));
+    lang.addEventListener('change',()=>Prefs.set('ocrLang',lang.value));
+    const body=h('div','set-dlg',
+      sec('Documents',tog('Save documents automatically',Lib.on(),v=>Lib.setAuto(v)),
+        note('Folio keeps your documents in this browser as you work, so you can reopen them from the home page. With this off, press Ctrl+S to keep a document here, and Folio asks before closing changes you haven’t saved. Ctrl+E downloads a document as a PDF.')),
+      sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
+      sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
+      sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
+      sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
+    return Dialog.open({title:'Settings',body,actions:[{label:'Done',value:true,kind:'primary'}]});
+  }
+};
+/* Wiring: changes, documents opened or made, leaving one, the page going away, fonts once pages render */
+bus.on('dirty',()=>{if(App.dirty&&App.pages.length) Lib.changed();else Lib.ui();});
+bus.on('reset',()=>Lib.reset());
+bus.on('text',v=>Lib.refont(v));
+bus.on('home',on=>{if(on) Recent.render();});
+bus.on('cur',()=>Lib.viewLater());
+bus.on('zoom',()=>Lib.viewLater());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});
+window.addEventListener('pagehide',()=>{if(Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});
+{const ao0=afterOpen;afterOpen=function(...a){const r=ao0.apply(this,a);Lib.fresh();return r;};}
+/* with autosave on nothing is lost by leaving a document, once it's saved; with it off (or a failed save), the prompt as before */
+{const cd0=confirmDiscard;confirmDiscard=async function(next){if(!App.pages.length) return true;if(Lib.on()&&await Lib.flush()) return true;return cd0(next);};}
+Object.assign(Actions.m.save,{label:'Download PDF',kbd:MOD+'E'});
+Actions.add({id:'libsave',label:'Save in this browser',icon:'libok',kbd:MOD+'S',on:()=>App.pages.length>0,run:()=>Lib.saveNow()});
+Actions.add({id:'settings',label:'Settings',icon:'gear',kbd:MOD+',',run:()=>Settings.open()});
+Keys.bind('mod+s',()=>{if(App.pages.length) Lib.saveNow();},{inInput:true});
+Keys.bind('mod+e',()=>{if(App.pages.length) Actions.run('save');},{inInput:true});
+Keys.bind('mod+,',()=>Settings.open(),{inInput:true});
+/* The top bar: Download instead of Save, the status by the name, Settings by the keyboard shortcuts */
+{
+  const sv=$('#top [data-act="save"]');
+  if(sv){sv.dataset.i='download';sv.title=`Download PDF (${MOD}E)`;const s=sv.querySelector('span');if(s) s.textContent='Download';}
+  $('#top [data-act="keys"]')?.before(h('button',{class:'ib',type:'button','data-act':'settings','data-i':'gear','aria-label':'Settings',title:`Settings (${MOD},)`}));
+  $('#docname')?.after(h('button',{id:'lib-st',class:'lib-st',type:'button',hidden:true,onclick:()=>Lib.chip()},h('span','lib-ic'),h('span','lib-tx')));
+}
+Boot.push(()=>{Recent.render();Lib.ui();});
 /* @@JS */
 boot();
 </script>
