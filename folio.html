@@ -796,6 +796,41 @@ html.fd .fdx{filter:invert(1)}
 .rc-tx{display:grid;gap:2px;min-width:0}
 .rc-tx b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rc-tx small{color:var(--ink-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ===== Checkboxes in dialogs and panels, lined up with their text (user report) ===== */
+label.chk{display:flex;align-items:center;gap:9px;cursor:pointer;line-height:1.35}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:16px;height:16px;margin:0;border:1.5px solid var(--line-2);border-radius:4px;background:var(--chrome);display:inline-grid;place-content:center;cursor:pointer;vertical-align:middle;transition:background-color .12s,border-color .12s}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]::before{content:'';width:10px;height:10px;transform:scale(0);transition:transform .12s;background:#fff;clip-path:polygon(12% 50%,0 64%,40% 100%,100% 22%,86% 9%,39% 72%)}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]:checked::before{transform:scale(1)}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]:disabled{opacity:.5;cursor:default}
+label.chk:hover input[type=checkbox]:not(:checked):not(:disabled){border-color:var(--ink-3)}
+#app.home #selo{display:none!important}
+/* ===== Several documents open at once (stage 7 part 2a): the tab row ===== */
+#app{grid-template-rows:var(--top-h) var(--tabs-h,0px) var(--strip-h) minmax(0,1fr);grid-template-areas:"top top top top" "tabs tabs tabs tabs" "rail strip strip strip" "rail side desk insp"}
+#app:is(.no-doc,.home){grid-template-rows:var(--top-h) var(--tabs-h,0px) 0 minmax(0,1fr)}
+#app.tabs-on{--tabs-h:34px}
+#app:is(.no-doc,.home) #desk{grid-area:3/1/5/5}/* the whole width under the tab row (the grid gained a row for it) */
+#tabs{grid-area:tabs;display:none;align-items:flex-end;gap:2px;min-width:0;padding:0 8px;background:var(--chrome-2);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+#app.tabs-on #tabs{display:flex}
+#tabs .dtab{flex:0 1 220px;min-width:96px;display:flex;align-items:center;height:29px;border-radius:8px 8px 0 0;color:var(--ink-2)}
+#tabs .dtab:hover{background:var(--chrome-3)}
+#tabs .dtab.on{background:var(--chrome);color:var(--ink);box-shadow:inset 0 2px 0 var(--accent)}
+.dt-name{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:100%;padding:0 4px 0 12px;border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.dt-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.dt-x{flex:none;width:22px;height:22px;margin-right:4px;border:0;border-radius:5px;background:transparent;color:var(--ink-3);display:grid;place-items:center;cursor:pointer}
+.dt-x svg{width:13px;height:13px}
+.dt-x:hover{background:var(--chrome-3);color:var(--ink)}
+.rs-row{display:flex;align-items:center;gap:4px}
+.rs-row .resume{flex:1;min-width:0}
+.resume-wrap{display:grid;gap:6px}
+@media (max-width:759px){
+ #app{grid-template-rows:var(--top-h) var(--tabs-h,0px) var(--strip-h) minmax(0,1fr) auto;grid-template-areas:"top" "tabs" "strip" "desk" "rail"}
+ #app:is(.no-doc,.home){grid-template-rows:var(--top-h) var(--tabs-h,0px) 0 minmax(0,1fr) 0}
+ #app:is(.no-doc,.home) #desk{grid-area:desk}
+}
 /* @@CSS */
 </style>
 </head>
@@ -2380,7 +2415,7 @@ Keys.bind('mod+b',()=>Actions.run('bm-add'));
 
 bus.on('reset',()=>{App.outline=[];App.meta={};Outline.sel=Outline.focusId=null;Outline.token++;DocPanel.el=null;});
 bus.on('doc',async()=>{
-  if(App.fromLib){DocPanel.el=null;Inspector.render();Outline.render();return;}/* reopened from this browser: its own properties and bookmarks (library.js) */
+  if(App.fromLib||App.resumed){DocPanel.el=null;Inspector.render();Outline.render();return;}/* reopened from this browser, or brought back to the front: its own properties and bookmarks (library.js, docs.js) */
   const src=App.sources.get(App.primary),info=src?.meta?.info||{},md=src?.meta?.metadata;
   let xt='';
   try{xt=md?.get('dc:title')||'';}catch(e){}
@@ -5269,6 +5304,10 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
     if(!hit) return;
     const ob=e.target.closest('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(own?.type==='text'){e.preventDefault();editAt(own,hit.p,e);return;}
+    /* a press on a line already edited but beside its new text (the cover is the old line's width): that edit again (user report) */
+    {const cv=hit.p.objs.find(o=>o.type==='patch'&&o.lines?.length&&!o.under&&hit.x>=o.x&&hit.x<=o.x+o.w&&hit.y>=o.y&&hit.y<=o.y+o.h);
+     const tx=cv&&hit.p.objs.filter(o=>o.type==='text'&&o.x<cv.x+cv.w&&o.x+o.w>cv.x&&o.y<cv.y+cv.h&&o.y+o.h>cv.y).sort((a,b)=>Math.hypot(a.x+a.w/2-hit.x,a.y+a.h/2-hit.y)-Math.hypot(b.x+b.w/2-hit.x,b.y+b.h/2-hit.y))[0];
+     if(tx){e.preventDefault();editAt(tx,hit.p,e);return;}}
     if(hit.p.src==null){noTextHint(hit.p);return;}
     e.preventDefault();
     const v=hit.v,p=hit.p,pin=pinAt(v,e),mp=TextModel.get(p);
@@ -7068,6 +7107,7 @@ FieldModel.peek=p=>p.src!=null?FieldModel.cache.get(p.src+':'+p.si)||null:null;
 bus.on('restore',()=>{for(const v of Viewer.views.values()) Fields.sync(v);});
 bus.on('reset',()=>{App.fields={};FieldModel.cache.clear();FieldModel.busy.clear();});
 bus.on('doc',async()=>{
+  if(App.resumed) return;
   try{
     const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects();
     if(fo&&Object.keys(fo).length&&App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});
@@ -11429,6 +11469,7 @@ const Home={
     const d=$('#desk');
     this.at={x:d.scrollLeft,y:d.scrollTop,title:document.title};
     Mode.cur?.commit?.();
+    Sel.clear();SelBar?.hide?.();CmPop?.close?.();Menu.close?.();/* nothing selected behind the home page (user report) */
     this.on=true;
     $('#app').classList.add('home');
     this.card();
@@ -11468,7 +11509,7 @@ Boot.push(()=>{
     if(!Home.on||Dialog.stack.length||Menu.cur) return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();Home.hide();return;}
     const k=comboKey(e);
-    if(k==='mod+o'||k==='mod+s'||k==='shift+?'||k==='?') return;
+    if(k==='mod+o'||k==='mod+s'||k==='mod+,'||k==='shift+?'||k==='?') return;
     e.stopPropagation();
   },true);
 });
@@ -13441,7 +13482,7 @@ const Recent={
     const sheet=$('#welcome .sheet');
     if(!sheet) return;
     let L=[];
-    try{L=(await Lib.list()).filter(d=>d.id!==App.docId);}catch(e){}
+    try{L=(await Lib.list()).filter(d=>d.id!==App.docId&&!(typeof Docs!=='undefined'&&Docs.has(d.id)));}catch(e){}/* open documents are listed above */
     for(const u of this.urls) URL.revokeObjectURL(u);
     this.urls=[];
     let w=$('#welcome .recent-wrap');
@@ -13494,7 +13535,7 @@ bus.on('cur',()=>Lib.viewLater());
 bus.on('zoom',()=>Lib.viewLater());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});
 window.addEventListener('pagehide',()=>{if(Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});
-{const ao0=afterOpen;afterOpen=function(...a){const r=ao0.apply(this,a);Lib.fresh();return r;};}
+{const ao0=afterOpen;afterOpen=function(...a){Lib.fresh();return ao0.apply(this,a);};}/* its id before doc, which registers it (docs.js) */
 /* with autosave on nothing is lost by leaving a document, once it's saved; with it off (or a failed save), the prompt as before */
 {const cd0=confirmDiscard;confirmDiscard=async function(next){if(!App.pages.length) return true;if(Lib.on()&&await Lib.flush()) return true;return cd0(next);};}
 Object.assign(Actions.m.save,{label:'Download PDF',kbd:MOD+'E'});
@@ -13511,6 +13552,170 @@ Keys.bind('mod+,',()=>Settings.open(),{inInput:true});
   $('#docname')?.after(h('button',{id:'lib-st',class:'lib-st',type:'button',hidden:true,onclick:()=>Lib.chip()},h('span','lib-ic'),h('span','lib-tx')));
 }
 Boot.push(()=>{Recent.render();Lib.ui();});
+// @@file docs.js
+
+/* ===== Stage 7 part 2a: several documents open at once =====
+   Folio's document is the global App, so the other open documents are parked: their state (App's document fields; the
+   sources with their PDF.js documents and the assets, moved out of App rather than copied; the undo history; the library's
+   counters; the scroll) waits in Docs.list until it's brought back (activate), without reading anything from the PDF again
+   (App.resumed). Opening a PDF, a blank document, images or a document from the library parks the open one (confirmDiscard)
+   instead of closing it; if that open fails, the parked one comes back. Closing asks only when work would be lost. The tab
+   row shows the documents when there are two or more, and the home page lists them all. */
+const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib'];
+const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
+const Docs={
+  list:[],pend:null,after:null,w:0,
+  has(id){return this.list.some(e=>e.id===id);},
+  entry(id=App.docId){return id?this.list.find(e=>e.id===id)||null:null;},
+  busy(){
+    if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return true;}
+    if(Busy.n){toast('Wait for the current task to finish.');return true;}
+    return false;
+  },
+  /* the open document into the background; App is left empty and nothing of it is destroyed */
+  async park(){
+    const e=this.entry();
+    if(!e||!App.pages.length) return false;
+    Mode.cur?.commit?.();
+    if(Lib.on()) await Lib.flush();
+    const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
+    for(const k of DOC_KEYS) st[k]=App[k];
+    for(const k of LIB_KEYS) st.lib[k]=Lib[k];
+    e.parked=st;e.name=App.docName;
+    App.sources=new Map();App.assets=new Map();
+    History.undo=[];History.redo=[];History.cache=new Map();
+    Sel.clear();
+    resetDoc();
+    return true;
+  },
+  async activate(id){
+    const e=this.entry(id);
+    if(!e) return;
+    if(!e.parked){Home.hide();return;}
+    if(this.busy()) return;
+    if(App.pages.length&&!(await this.park())) return;
+    const st=e.parked;
+    e.parked=null;
+    App.sources=st.sources;App.assets=st.assets;
+    for(const k of DOC_KEYS) App[k]=st[k];
+    Object.assign(History,{undo:st.hist.undo,redo:st.hist.redo,cache:st.hist.cache,last:st.hist.last});
+    Object.assign(Lib,st.lib);
+    if(Home.on){Home.at=null;Home.hide();}
+    $('#app').classList.remove('no-doc');$('#docname').textContent=App.docName;document.title=App.docName+' · Folio';
+    App.resumed=true;
+    try{
+      Viewer.build();
+      setZoom(st.z>0?st.z:fitZ('auto'),{mode:st.zoomMode||'auto',keep:false});/* after the pages: setZoom needs them */
+      const d=$('#desk'),put=()=>{d.scrollLeft=st.scroll.x;d.scrollTop=st.scroll.y;};
+      put();requestAnimationFrame(()=>{put();setTimeout(put,150);});
+      History.ui();Inspector.render();
+      bus.emit('doc');bus.emit('pages');
+    }finally{App.resumed=false;}
+    Lib.ui();this.render();
+  },
+  /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
+  async close(id){
+    const e=this.entry(id);
+    if(!e) return;
+    if(e.parked){
+      const st=e.parked;
+      if(!Lib.on()&&st.dirty){await this.activate(id);if(App.docId===id) return this.close(id);return;}
+      for(const s of st.sources.values()){try{s.pdf.destroy();}catch(x){}}
+      for(const a of st.assets.values()) URL.revokeObjectURL(a.url);
+      this.list.splice(this.list.indexOf(e),1);
+    }else{
+      if(this.busy()) return;
+      Mode.cur?.commit?.();
+      if(!(await this.closeOk())) return;
+      const i=this.list.indexOf(e);
+      this.list.splice(i,1);
+      resetDoc();/* destroys this document's PDFs and images */
+      const next=this.list[Math.min(i,this.list.length-1)];
+      if(next) await this.activate(next.id);else this.empty();
+    }
+    this.render();
+    if(Home.on) Home.card();
+    Recent.later();
+  },
+  async closeOk(){
+    if(Lib.on()){if(await Lib.flush()) return true;}
+    else if(!App.dirty) return true;
+    const v=await Dialog.open({title:`Close ${App.docName}?`,body:h('p','ocr-msg',Lib.on()?'It couldn’t be saved in this browser.':'It has changes you haven’t saved.'),
+      actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},{label:'Save in this browser',value:'save',kind:'primary'}]});
+    if(v==='save') return await Lib.save();
+    return v==='drop';
+  },
+  empty(){
+    if(Home.on){Home.at=null;Home.hide();}
+    $('#app').classList.add('no-doc');$('#docname').textContent='';document.title='Folio';
+    Lib.ui();Recent.render();
+  },
+  /* the document now open gets its entry (after the one it was opened from) */
+  sync(){
+    const id=App.docId;
+    if(id&&App.pages.length){
+      let e=this.entry(id);
+      if(!e){
+        e={id,name:App.docName,parked:null};
+        const at=this.after?this.list.findIndex(x=>x.id===this.after):-1;
+        this.list.splice(at>=0?at+1:this.list.length,0,e);
+      }
+      e.name=App.docName;this.after=null;this.pend=null;
+    }
+    this.render();
+  },
+  /* if an open fails after parking (a bad file, a cancelled password or dialog), the parked document comes back */
+  watch(){
+    clearTimeout(this.w);
+    const t0=Date.now(),tick=()=>{
+      if(!this.pend) return;
+      if(App.pages.length){this.pend=null;return;}
+      if(!Busy.n&&!Dialog.stack.length&&Date.now()-t0>1200){const id=this.pend;this.pend=null;this.activate(id);return;}
+      this.w=setTimeout(tick,300);
+    };
+    this.w=setTimeout(tick,300);
+  },
+  render(){
+    const n=this.list.length;
+    $('#app').classList.toggle('tabs-on',n>1);
+    let bar=$('#tabs');
+    if(!bar){bar=h('nav',{id:'tabs',role:'tablist','aria-label':'Open documents'});$('#top').after(bar);}
+    bar.replaceChildren(...this.list.map(e=>{
+      const act=!e.parked&&e.id===App.docId,dirty=act?App.dirty:!!e.parked?.dirty,name=act?App.docName:e.name;
+      return h('div',{class:'dtab'+(act?' on':''),role:'tab','aria-selected':String(act),title:name+(dirty?' (unsaved changes)':'')},
+        h('button',{type:'button',class:'dt-name',onclick:()=>act?Home.hide():this.activate(e.id)},h('span',null,name),dirty?h('i','dt-dot'):null),
+        h('button',{type:'button',class:'dt-x','aria-label':'Close '+name,title:'Close',html:icon('x'),onclick:ev=>{ev.stopPropagation();this.close(e.id);}}));
+    }));
+    bar.querySelector('.dtab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }
+};
+/* Opening something parks the open document instead of closing it */
+{const cd1=confirmDiscard;confirmDiscard=async function(next){
+  if(!App.pages.length) return true;
+  if(Docs.busy()) return false;
+  const id=App.docId;
+  if(!(await Docs.park())) return cd1(next);
+  Docs.after=id;Docs.pend=id;Docs.watch();
+  return true;
+};}
+/* A document from the library that's already open: its tab */
+{const lo0=Lib.open.bind(Lib);Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
+/* The home page lists every open document, each with Continue (or Switch) and Close */
+Home.card=function(){
+  $('#welcome .resume-wrap')?.remove();
+  if(!Docs.list.length) return;
+  const card=e=>{
+    const act=!e.parked,P=act?App.pages.length:e.parked.pages.length,dirty=act?App.dirty:e.parked.dirty,name=act?App.docName:e.name;
+    const b=h('button',{type:'button',class:'resume',onclick:()=>act?Home.hide():Docs.activate(e.id)},h('span','rs-ic'),
+      h('span','rs-tx',h('b',null,name||'Untitled'),h('small',null,[plural(P,'page'),dirty?'unsaved changes':''].filter(Boolean).join(' · '))),h('span','rs-go',act?'Continue':'Switch'));
+    b.firstChild.innerHTML=icon('file');
+    return h('div','rs-row',b,h('button',{type:'button',class:'ib rs-x','aria-label':'Close '+name,title:'Close',html:icon('x'),onclick:()=>Docs.close(e.id)}));
+  };
+  $('#welcome .acts').after(h('div','resume-wrap',h('div','rs-lab',Docs.list.length>1?'Open documents':'Open now'),...Docs.list.map(card)));
+};
+bus.on('doc',()=>Docs.sync());
+bus.on('dirty',()=>Docs.render());
+window.addEventListener('beforeunload',e=>{if(Docs.list.some(x=>x.parked?.dirty)){e.preventDefault();e.returnValue='';}});
 /* @@JS */
 boot();
 </script>
