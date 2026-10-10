@@ -183,7 +183,7 @@ button:disabled{cursor:default}
 .dlg.wide{width:min(660px,100%)}
 @keyframes din{from{opacity:0;transform:scale(.98)}}
 .dlg>header{padding:18px 20px 4px;font-size:15.5px;font-weight:600}
-.dlg>.body{padding:8px 20px 6px;overflow:auto;color:var(--ink-2);line-height:1.5}
+.dlg>.body{padding:8px 20px 6px;overflow:auto;min-height:0;overscroll-behavior:contain;color:var(--ink-2);line-height:1.5}
 .dlg>footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:16px 20px 18px}
 .fld{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .fld>span{color:var(--ink-2);font-size:12.5px}
@@ -796,6 +796,9 @@ html.fd .fdx{filter:invert(1)}
 .rc-tx{display:grid;gap:2px;min-width:0}
 .rc-tx b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rc-tx small{color:var(--ink-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A dialog taller than the window scrolls inside (user report: Settings ran off small windows): the backdrop row is as tall as the window, so max-height:100% holds */
+.dlg-back{grid-template-rows:minmax(0,100%)}
+.dlg>header,.dlg>footer{flex:none}
 /* ===== Checkboxes in dialogs and panels, lined up with their text (user report) ===== */
 label.chk{display:flex;align-items:center;gap:9px;cursor:pointer;line-height:1.35}
 :is(.dlg,#insp,.pop,.menu,label.chk) input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:16px;height:16px;margin:0;border:1.5px solid var(--line-2);border-radius:4px;background:var(--chrome);display:inline-grid;place-content:center;cursor:pointer;vertical-align:middle;transition:background-color .12s,border-color .12s}
@@ -5266,6 +5269,38 @@ async function editRuns(p,v,runs,click){
   TextEdit.start(o,p,{noHistory:true,fromPdf:true,caret:click?caretAt(o,click):undefined});
 }
 
+/* An edit of the PDF's text keeps the unchanged start and end of its line as the PDF's own glyphs (keepLine, streams.js),
+   but the line counts as used. A press on those kept glyphs makes the whole line the edit again, the kept text put back
+   around the new (one undo step), and opens it where pressed; the line then stays one edit, as the keep logic's
+   character map no longer matches it (user report). keptKeys: the used lines whose edit kept part of them. */
+function keptKeys(p,m){
+  const out=new Set();
+  for(const pt of p.objs) if(pt.type==='patch'&&pt.lines?.length===1){const l=m.lines.find(x=>x.key===pt.lines[0]);if(l&&pt.w<lineRect(l).w-0.5) out.add(l.key);}
+  return out;
+}
+function unkeepAt(p,hit,e){
+  const m=TextModel.peek(p);
+  if(!m) return false;
+  const kept=keptKeys(p,m);
+  if(!kept.size) return false;
+  const l=lineAt(m,hit,new Set(m.lines.filter(x=>!kept.has(x.key)).map(x=>x.key)));
+  if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
+  const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id),C=o&&lineChars(m,l);
+  if(!C||/\n/.test(o.text||'')) return false;
+  const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
+  if(!pre&&!suf) return false;
+  e.preventDefault();
+  History.push('Edit text');
+  const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
+  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,(String(l.text).match(/\S/g)||[]).length].map(v=>Math.round(v*100)/100)]});
+  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;
+  const Lt=layoutText(o);
+  Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
+  objsChanged(p);
+  editAt(o,p,e);
+  return true;
+}
+
 /* ===== Edit text tool ===== */
 const TeHover={
   el:null,raf:0,ev:null,
@@ -5277,7 +5312,9 @@ const TeHover={
     if(!hit||hit.p.src==null||e.target?.closest?.('.ly-objs .ob')){this.hide();return;}
     const m=TextModel.peek(hit.p);
     if(!m){TextModel.get(hit.p).then(()=>{if(this.ev===e) this.update();});this.hide();return;}
-    const l=lineAt(m,hit,usedLines(hit.p));
+    const used=usedLines(hit.p);
+    for(const k of keptKeys(hit.p,m)) used.delete(k);/* a line an edit kept part of can be pressed again */
+    const l=lineAt(m,hit,used);
     if(!l){this.hide();return;}
     const r=lineRect(l),pad=0.12*l.size,[cx,cy]=rotVec(r.x+r.w/2,r.y+r.h/2,l.ang),c=deskPt(hit.v,cx,cy),z=App.z,W=(r.w+2*pad)*z,H=(r.h+2*pad)*z;
     Object.assign(this.el.style,{left:(c.x-W/2)+'px',top:(c.y-H/2)+'px',width:W+'px',height:H+'px',transform:`rotate(${rotOf(hit.p)+l.ang}deg)`});
@@ -5308,6 +5345,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
     {const cv=hit.p.objs.find(o=>o.type==='patch'&&o.lines?.length&&!o.under&&hit.x>=o.x&&hit.x<=o.x+o.w&&hit.y>=o.y&&hit.y<=o.y+o.h);
      const tx=cv&&hit.p.objs.filter(o=>o.type==='text'&&o.x<cv.x+cv.w&&o.x+o.w>cv.x&&o.y<cv.y+cv.h&&o.y+o.h>cv.y).sort((a,b)=>Math.hypot(a.x+a.w/2-hit.x,a.y+a.h/2-hit.y)-Math.hypot(b.x+b.w/2-hit.x,b.y+b.h/2-hit.y))[0];
      if(tx){e.preventDefault();editAt(tx,hit.p,e);return;}}
+    if(unkeepAt(hit.p,hit,e)) return;
     if(hit.p.src==null){noTextHint(hit.p);return;}
     e.preventDefault();
     const v=hit.v,p=hit.p,pin=pinAt(v,e),mp=TextModel.get(p);
@@ -13641,8 +13679,9 @@ const Docs={
     if(Lib.on()){if(await Lib.flush()) return true;}
     else if(!App.dirty) return true;
     const v=await Dialog.open({title:`Close ${App.docName}?`,body:h('p','ocr-msg',Lib.on()?'It couldn’t be saved in this browser.':'It has changes you haven’t saved.'),
-      actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},{label:'Save in this browser',value:'save',kind:'primary'}]});
+      actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},{label:'Download',value:'dl'},{label:'Save in this browser',value:'save',kind:'primary'}]});
     if(v==='save') return await Lib.save();
+    if(v==='dl'){await Out.save();return !App.dirty;}/* a download that went through clears dirty */
     return v==='drop';
   },
   empty(){
