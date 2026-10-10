@@ -773,7 +773,7 @@ html.fd .fdx{filter:invert(1)}
 .ocr-run span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ocr-dlg{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .ocr-dlg select{width:100%}
-.ocr-dlg .note,.ocr-data p,.ocr-msg{margin:0;color:var(--ink-2);font-size:13px;line-height:1.45}
+.ocr-note,.ocr-data p,.ocr-msg{margin:0;color:var(--ink-2);font-size:13px;line-height:1.45;white-space:normal}/* not .note: the strip's notes stay on one line (user report) */
 .ocr-data{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .ocr-data a{color:var(--accent)}
 /* @@CSS */
@@ -6541,21 +6541,16 @@ const ImgEdit={
     }
     return false;
   },
-  async take(p,g,m){
-    if(this.busy||isHidden(p,g)) return;
-    const R=placeOf(g.q);
-    if(R.skew>0.035){toast('This image is slanted, which can’t be edited yet.');return;}
-    this.busy=true;Busy.start('Reading the image');
+  /* An image of a PDF page as an object in its place, the original left out of the page (Straighten uses it too): push()
+     is called just before the page changes. false when the image can't be read, null when the page or image went meanwhile */
+  async takeObj(p,g,m,push){
+    const R=placeOf(g.q),c=await imgCanvas(m.page,g);
     let a=null,ok=false;
-    try{
-      const c=await imgCanvas(m.page,g);
-      if(c){a=await pdfAsset(c,`${baseName(App.sources.get(p.src)?.name||'PDF')} image ${g.n+1}`);c.width=c.height=0;}
-      if(a) ok=await canSkip(m.page,g.q);
-    }catch(e){console.warn('image',e);}
-    finally{Busy.end();this.busy=false;}
-    if(!a){toast('This image couldn’t be read.',{kind:'err'});return;}
-    if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return;}
-    History.push('Edit image');
+    if(c){a=await pdfAsset(c,`${baseName(App.sources.get(p.src)?.name||'PDF')} image ${g.n+1}`);c.width=c.height=0;}
+    if(a) try{ok=await canSkip(m.page,g.q);}catch(e){ok=false;}
+    if(!a) return false;
+    if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return null;}
+    push();
     const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,asset:aid}};
     if(R.flipV) o.flipV=true;
     /* the opacity and multiply it was painted with (a saved watermark's, say) */
@@ -6570,6 +6565,17 @@ const ImgEdit={
     }
     p.objs.splice(k,0,o);
     (p.hid||=[]).push({q:g.q,id:g.id});
+    return o;
+  },
+  async take(p,g,m){
+    if(this.busy||isHidden(p,g)) return;
+    if(placeOf(g.q).skew>0.035){toast('This image is slanted, which can’t be edited yet.');return;}
+    this.busy=true;Busy.start('Reading the image');
+    let o=null;
+    try{o=await this.takeObj(p,g,m,()=>History.push('Edit image'));}catch(e){console.warn('image',e);o=false;}
+    finally{Busy.end();this.busy=false;}
+    if(o===false){toast('This image couldn’t be read.',{kind:'err'});return;}
+    if(!o) return;
     markDirty();Viewer.refresh(p);rerenderPage(p);
     if(App.tool!=='select') setTool('select');
     Sel.set(p.id,[o.id]);
@@ -12526,6 +12532,7 @@ const FontPick={
 Object.assign(ICONS,{
   ocr:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   ocrboxes:'<rect x="3" y="5" width="8" height="5" rx="1"/><rect x="13" y="5" width="8" height="5" rx="1"/><rect x="3" y="14" width="12" height="5" rx="1"/>',
+  ocrstraight:'<path d="M7.5 4.2l10.6 1.9-2.4 13.6-10.6-1.9z"/><path d="M3 21.5h18"/>',
   ocrcheck:'<rect x="3" y="6" width="12" height="7" rx="1.5"/><path d="M13.5 17.5l3 3 5-6"/>',
   ocrclear:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>'
 });
@@ -12646,6 +12653,38 @@ function ocrLiveLines(lines,g,cur){
     if(w.length) out.push({a:ocrR(Math.atan2(ey,ex)*180/Math.PI),s:ocrR(l.s*det/k),o:l.o,w,li,wi});
   });
   return out;
+}
+/* A threshold between ink and paper (Otsu) from a 256-bin histogram of n pixels */
+function ocrOtsu(hist,n){
+  let sum=0,sB=0,wB=0,best=-1,t=127;
+  for(let i=0;i<256;i++) sum+=i*hist[i];
+  for(let i=0;i<256;i++){
+    wB+=hist[i];
+    if(!wB) continue;
+    const wF=n-wB;
+    if(!wF) break;
+    sB+=i*hist[i];
+    const d=sB/wB-(sum-sB)/wF,v=wB*wF*d*d;
+    if(v>best){best=v;t=i;}
+  }
+  return t;
+}
+/* How far lines of text are turned (degrees, clockwise as seen) in a grey image W×H: the turn that stacks the ink into
+   the sharpest rows (a projection profile), within ±M degrees; 0 when there's too little ink, or too much, to tell */
+function ocrSkew(g,W,H,M=8){
+  const hist=new Uint32Array(256);
+  for(let i=0;i<g.length;i++) hist[g[i]]++;
+  const t=Math.min(ocrOtsu(hist,g.length),200),st=Math.max(1,Math.round(Math.sqrt(W*H/1.5e6))),X=[],Y=[];
+  let all=0;
+  for(let y=0;y<H;y+=st) for(let x=0;x<W;x+=st){all++;if(g[y*W+x]<=t){X.push(x);Y.push(y);}}
+  if(X.length<200||X.length>0.5*all) return 0;
+  const n=X.length,off=Math.ceil((W+H)/st)+2,B=new Float64Array(2*off+2);
+  const score=a=>{const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);B.fill(0);for(let i=0;i<n;i++) B[Math.round((Y[i]*c-X[i]*s)/st)+off]++;let e=0;for(let i=0;i<B.length;i++) e+=B[i]*B[i];return e;};
+  let best=0,be=score(0);
+  for(let k=-4*M;k<=4*M;k++){const a=k/4,e=score(a);if(e>be){be=e;best=a;}}
+  const b0=best;
+  for(let k=-5;k<=5;k++){const a=b0+k/20,e=score(a);if(e>be){be=e;best=a;}}
+  return Math.round(best*100)/100;
 }
 /* ===== end of OCR math ===== */
 /* The page's recognized lines now (cached on the stored object, keyed by its id and its images' geometry) */
@@ -12783,14 +12822,19 @@ async function ocrCanvas(p,S){
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
    page units; words over an image are kept with it */
-async function ocrPage(w,p){
-  const R=rotOf(p),S=Math.min(300/72,Math.sqrt(30e6/(p.w*p.h))),{c,imgs}=await ocrCanvas(p,S),W=c.width,H=c.height,t=document.createElement('canvas');
+/* ...turned as shown (so turned scans read upright); W and H are the unturned drawing's size */
+async function ocrShown(p,S){
+  const R=rotOf(p),{c,imgs}=await ocrCanvas(p,S),W=c.width,H=c.height,t=document.createElement('canvas');
   [t.width,t.height]=R%180?[H,W]:[W,H];
-  const x=t.getContext('2d');
+  const x=t.getContext('2d',{willReadFrequently:true});
   x.fillStyle='#fff';x.fillRect(0,0,t.width,t.height);
   x.translate(...(R===90?[H,0]:R===180?[W,H]:R===270?[0,W]:[0,0]));x.rotate(R*Math.PI/180);
   x.drawImage(c,0,0);
   c.width=0;
+  return {t,W,H,R,imgs};
+}
+async function ocrPage(w,p){
+  const S=Math.min(300/72,Math.sqrt(30e6/(p.w*p.h))),{t,W,H,R,imgs}=await ocrShown(p,S);
   const blob=await new Promise(r=>t.toBlob(r,'image/png'));
   t.width=0;
   const res=await w.recognize(blob,{},{blocks:true}),lines=ocrOwn(ocrLines(res?.data?.blocks,S,ocrMap(R,W,H)),imgs),g={};
@@ -12809,7 +12853,9 @@ const OcrRun={
     const got=[],skip={text:0,img:0};
     let n=0,i=0;
     const msg=pc=>`Recognizing text${pages.length>1?` on page ${i} of ${pages.length}`:''}…${pc==null?'':' '+Math.round(pc*100)+'%'}`;
+    let st=null;
     try{
+      if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages);}
       this.note(`Getting the ${ocrName(l)} language data…`);
       if(!await OcrData.ensure(l)) return;
       this.note('Starting the OCR engine…');
@@ -12831,9 +12877,12 @@ const OcrRun={
         markDirty();OcrView.sync();
       }
       const words=live.reduce((s,[,r])=>s+r.lines.reduce((t,x)=>t+x.w.length,0),0);
-      let t=live.length?`Recognized ${ocrN(words,'word')}${pages.length>1?` on ${ocrN(live.length,'page')}`:''}`:n?'No text was found':'No page was recognized';
-      if(skip.text) t+=`; ${ocrN(skip.text,'page')} already had text`;
-      toast((this.stop?'Stopped. ':'')+t+'.');
+      const parts=[];
+      if(st?.done.length) parts.push(`straightened ${ocrN(st.done.length,'page')}`);
+      parts.push(live.length?`recognized ${ocrN(words,'word')}${pages.length>1?` on ${ocrN(live.length,'page')}`:''}`:n?'no text was found':'no page was recognized');
+      if(skip.text) parts.push(`${ocrN(skip.text,'page')} already had text`);
+      const t=parts.join('; ');
+      toast((this.stop?'Stopped. ':'')+t[0].toUpperCase()+t.slice(1)+'.');
     }catch(e){
       console.warn('Folio OCR',e);
       if(e instanceof OcrErr) Dialog.open({title:'OCR couldn’t start',body:h('p','ocr-msg',e.message),actions:[{label:'OK',value:true,kind:'primary'}]});
@@ -12845,21 +12894,23 @@ async function ocrDialog(){
   if(!App.pages.length) return;
   if(OcrRun.on){toast('Text is already being recognized.');return;}
   const cur=App.pages[App.cur],sel=PageSel.list(),have=new Set(await OcrData.langs());
-  let scope=sel.length>1?'sel':'cur',lang=Prefs.get('ocrLang','eng'),all=false;
+  let scope=sel.length>1?'sel':'cur',lang=Prefs.get('ocrLang','eng'),all=false,straight=Prefs.get('ocrStraight',true)!==false;
   if(!OCR_LANGS.some(x=>x[0]===lang)) lang='eng';
   const opts=[['cur','This page'],...(sel.length>1?[['sel',`Selected (${sel.length})`]]:[]),['doc',`All pages (${App.pages.length})`]];
   const L=h('select',{class:'field','aria-label':'Language'},...OCR_LANGS.map(([k,name])=>h('option',{value:k,selected:k===lang},name+(have.has(k)?' (downloaded)':''))));
   L.addEventListener('change',()=>{lang=L.value;});
-  const cb=h('input',{type:'checkbox'});
+  const cb=h('input',{type:'checkbox'}),sb=h('input',{type:'checkbox',checked:straight});
   cb.addEventListener('change',()=>{all=cb.checked;});
+  sb.addEventListener('change',()=>{straight=sb.checked;});
   const body=h('div','ocr-dlg',
     h('div','fld',h('span',null,'Pages'),seg(opts,scope,v=>{scope=v;})),
     h('label','fld',h('span',null,'Language'),L),
+    h('label','chk',sb,h('span',null,'Straighten tilted pages first')),
     h('label','chk',cb,h('span',null,'Also pages that already have text')),
-    h('p','note','Folio reads the words with Tesseract, here in your browser. The first time, it downloads the engine and the language data (a few megabytes) from jsDelivr.'));
+    h('p','ocr-note','Folio reads the words with Tesseract, here in your browser. The first time, it downloads the engine and the language data (a few megabytes) from jsDelivr.'));
   if(!await Dialog.open({title:'Recognize text',body,actions:[{label:'Cancel',value:null},{label:'Recognize',value:true,kind:'primary'}]})) return;
-  Prefs.set('ocrLang',lang);
-  OcrRun.go(scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur],lang,{all});
+  Prefs.set('ocrLang',lang);Prefs.set('ocrStraight',straight);
+  OcrRun.go(scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur],lang,{all,straight});
 }
 function ocrClear(){
   const L=PageSel.target().filter(p=>p.ocr);
@@ -12868,6 +12919,82 @@ function ocrClear(){
   for(const p of L) delete p.ocr;
   markDirty();OcrView.sync();
   toast(L.length>1?`Removed the recognized text from ${L.length} pages.`:'Removed the recognized text.');
+}
+
+/* ===== Straighten tilted scans (stage 6 part 3) =====
+   A page that is one scanned image (an image covering most of it) is measured as shown (ocrSkew at 100 dpi) and its
+   image turned level: an image object directly, a PDF's image taken out first (ImgEdit.takeObj). Recognized words over
+   the page's content become the image's first (ocrAdopt), so they turn with it. Pages with text of their own are left:
+   that text wouldn't turn. One undo step for a run. */
+function ocrAdopt(p,o){
+  const O=p.ocr;
+  if(!O?.lines?.some(l=>!l.o)) return;
+  const L=[];
+  for(const l of O.lines){if(l.o) L.push(l);else L.push(...ocrOwn([l],[o]));}
+  if(!L.some(l=>l.o===o.id)) return;
+  p.ocr={...O,id:uid('ocr'),lines:L,g:{...(O.g||{}),[o.id]:ocrGeo(o)}};
+}
+const Straight={
+  async scan(p){
+    const A=p.w*p.h,objs=p.objs.filter(o=>ocrImg(o)&&o.w*o.h>=0.6*A).sort((a,b)=>b.w*b.h-a.w*a.h);
+    if(objs.length) return {o:objs[0]};
+    if(p.src==null) return null;
+    const m=await ImgModel.get(p),G=(m?.imgs||[]).filter(g=>!isHidden(p,g)).map(g=>({g,R:placeOf(g.q)})).filter(x=>x.R.skew<=0.035&&x.R.w*x.R.h>=0.6*A).sort((a,b)=>b.R.w*b.R.h-a.R.w*a.R.h);
+    return G.length?{g:G[0].g,m}:null;
+  },
+  async skew(p){
+    const {t}=await ocrShown(p,100/72),d=t.getContext('2d',{willReadFrequently:true}).getImageData(0,0,t.width,t.height).data,g=new Uint8Array(t.width*t.height);
+    for(let i=0,j=0;j<g.length;i+=4,j++) g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+    const a=ocrSkew(g,t.width,t.height);
+    t.width=0;
+    return a;
+  },
+  async run(pages){
+    const r={done:[],level:0,scan:0,text:0};
+    let pushed=false;
+    const push=()=>{if(!pushed){History.push(pages.length>1?'Straighten pages':'Straighten page');pushed=true;}};
+    for(const p of pages){
+      if(!App.pages.includes(p)) continue;
+      try{
+        if(p.src!=null&&await ocrOwnText(p)){r.text++;continue;}
+        const s=await this.scan(p);
+        if(!s){r.scan++;continue;}
+        const a=await this.skew(p);
+        if(Math.abs(a)<0.2){r.level++;continue;}
+        let o=s.o;
+        if(o) push();
+        else{o=await ImgEdit.takeObj(p,s.g,s.m,push);if(!o){r.scan++;continue;}rerenderPage(p);}
+        ocrAdopt(p,o);
+        o.rot=ocrR((((o.rot||0)-a)%360+540)%360-180);
+        r.done.push([p,a]);
+        objsChanged(p);
+      }catch(e){console.warn('Folio straighten',e);r.scan++;}
+    }
+    return r;
+  }
+};
+function straightMsg(r,n){
+  const d=r.done;
+  if(n===1) return d.length?`Straightened the page by ${Math.abs(d[0][1]).toFixed(1)}°`:r.level?'This page is already straight':r.text?'This page has text of its own, which wouldn’t turn with it':'Only a page that is one scanned image can be straightened';
+  const parts=[d.length?`Straightened ${ocrN(d.length,'page')}`:'No page needed straightening'];
+  if(r.level&&d.length) parts.push(`${r.level} ${r.level===1?'was':'were'} already straight`);
+  if(r.scan) parts.push(`${r.scan} ${r.scan===1?'isn’t a scanned image':'aren’t scanned images'}`);
+  if(r.text) parts.push(`${r.text} ${r.text===1?'has text of its own':'have text of their own'}`);
+  return parts.join('; ');
+}
+async function straightDialog(){
+  if(!App.pages.length) return;
+  const cur=App.pages[App.cur],sel=PageSel.list();
+  let scope=sel.length>1?'sel':'cur';
+  const opts=[['cur','This page'],...(sel.length>1?[['sel',`Selected (${sel.length})`]]:[]),['doc',`All pages (${App.pages.length})`]];
+  const body=h('div','ocr-dlg',h('div','fld',h('span',null,'Pages'),seg(opts,scope,v=>{scope=v;})),
+    h('p','ocr-note','Folio turns tilted scans level: pages that are one scanned image, tilted up to 8° either way. Recognized words turn with them.'));
+  if(!await Dialog.open({title:'Straighten pages',body,actions:[{label:'Cancel',value:null},{label:'Straighten',value:true,kind:'primary'}]})) return;
+  const pages=scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur];
+  Busy.start('Straightening');
+  let r=null;
+  try{r=await Straight.run(pages);}finally{Busy.end();}
+  toast(straightMsg(r,pages.length)+'.');
 }
 
 /* The page's text: the PDF's own, then the recognized words over its content, then those over images (copies of a page
@@ -13051,13 +13178,14 @@ PdfWriter.prototype.ocrDraw=function(pg,p){
 
 /* The OCR group (before Export) and Recognize text in Organize too */
 Actions.add({id:'ocr',label:'Recognize text',icon:'ocr',on:()=>App.pages.length>0,run:()=>ocrDialog()});
+Actions.add({id:'ocrstraight',label:'Straighten pages',icon:'ocrstraight',on:()=>App.pages.length>0,run:()=>straightDialog()});
 Actions.add({id:'ocrshow',label:'Show recognized text',icon:'ocrboxes',on:()=>App.pages.length>0,run:()=>{
   OcrShow.set(!OcrShow.on);
   if(OcrShow.on&&!App.pages.some(p=>p.ocr?.lines?.length)) toast('No text has been recognized in this document yet.');
 }});
 Actions.add({id:'ocrcheck',label:'Check doubtful words',icon:'ocrcheck',on:()=>App.pages.length>0,run:()=>OcrCheck.start()});
 Actions.add({id:'ocrclear',label:'Remove recognized text',icon:'ocrclear',on:()=>App.pages.length>0,run:()=>ocrClear()});
-Groups.splice(Groups.findIndex(g=>g.id==='export'),0,{id:'ocr',label:'OCR',icon:'ocr',items:['ocr','ocrshow','ocrcheck','ocrclear'],note:''});
+Groups.splice(Groups.findIndex(g=>g.id==='export'),0,{id:'ocr',label:'OCR',icon:'ocr',items:['ocr','ocrstraight','ocrshow','ocrcheck','ocrclear'],note:''});
 group('organize').items.push('|','ocr');
 const ocrPressed=()=>$$('#strip [data-act="ocrshow"]').forEach(b=>b.setAttribute('aria-pressed',String(OcrShow.on)));
 {const rs0=renderStrip;renderStrip=function(){rs0();ocrPressed();};}
