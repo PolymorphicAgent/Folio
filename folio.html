@@ -964,6 +964,23 @@ select.field.is-open{background-image:linear-gradient(135deg,transparent 50%,var
 .form-ghost{align-items:center;padding:0 6px;border-radius:2px;background:rgba(46,91,216,.12);color:var(--accent);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden}
 .form-ghost.fg-radio{border-radius:50%}
 .wm-fn{color:var(--ink-2);font-size:12.5px}
+/* ===== Stage 7 part 5a: backing everything up ===== */
+.dlg.bk{width:min(560px,100%)}
+.bk-dlg{display:grid;gap:12px}
+.bk-parts{display:grid;gap:2px;padding:4px;border:1px solid var(--line);border-radius:var(--r-m)}
+label.chk.bk-part{align-items:flex-start;gap:11px;padding:9px 10px;border-radius:var(--r-s)}
+label.chk.bk-part:hover{background:var(--chrome-2)}
+label.chk.bk-part input{margin-top:1px}
+label.chk.bk-part.off{cursor:default}
+label.chk.bk-part.off:hover{background:none}
+.bk-t{display:grid;gap:2px;min-width:0}
+.bk-t b{font-weight:600;font-size:13.5px}
+.bk-t small{color:var(--ink-2);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
+.bk-part.off .bk-t b,.bk-part.off .bk-t small{color:var(--ink-3)}
+.bk-warn{margin:0;padding:9px 11px;border-radius:var(--r-s);background:color-mix(in srgb,var(--soon) 15%,transparent);font-size:12.5px;line-height:1.45}
+.bk-tot{margin:0;color:var(--ink-2);font-size:12.5px;font-variant-numeric:tabular-nums}
+.bk-prog{margin:0;color:var(--accent);font-size:12.5px;font-weight:500}
+.bk-prog:empty{display:none}
 /* @@CSS */
 </style>
 </head>
@@ -8928,21 +8945,27 @@ function svgPathOps(d,k=1,ox=0,oy=0){
 }
 const CRC32=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++) c=CRC32[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
-/* A zip of [{name, data}] without compression (PDFs and images are compressed already) */
-function zipStore(files,when=new Date()){
+/* A zip's pieces without compression (PDFs and images are compressed already), for [{name, data}]: data a Uint8Array, or
+   anything a Blob takes (a Blob) with its crc and size given (stage 7 part 5a's backups); gives {parts, size} */
+function zipParts(files,when=new Date()){
   const enc=new TextEncoder(),loc=[],cen=[],dt=(((when.getFullYear()-1980)&127)<<25)|((when.getMonth()+1)<<21)|(when.getDate()<<16)|(when.getHours()<<11)|(when.getMinutes()<<5)|(when.getSeconds()>>1);
   let off=0;
   for(const f of files){
-    const nm=enc.encode(f.name),n=f.data.length,crc=crc32(f.data),L=new DataView(new ArrayBuffer(30)),C=new DataView(new ArrayBuffer(46));
+    const nm=enc.encode(f.name),n=f.size??f.data.length,crc=f.crc??crc32(f.data),L=new DataView(new ArrayBuffer(30)),C=new DataView(new ArrayBuffer(46));
     L.setUint32(0,0x04034b50,true);L.setUint16(4,20,true);L.setUint16(6,0x0800,true);L.setUint32(10,dt,true);L.setUint32(14,crc,true);L.setUint32(18,n,true);L.setUint32(22,n,true);L.setUint16(26,nm.length,true);
     C.setUint32(0,0x02014b50,true);C.setUint16(4,20,true);C.setUint16(6,20,true);C.setUint16(8,0x0800,true);C.setUint32(12,dt,true);C.setUint32(16,crc,true);C.setUint32(20,n,true);C.setUint32(24,n,true);C.setUint16(28,nm.length,true);C.setUint32(42,off,true);
     loc.push(new Uint8Array(L.buffer),nm,f.data);cen.push(new Uint8Array(C.buffer),nm);
     off+=30+nm.length+n;
   }
   const size=cen.reduce((s,a)=>s+a.length,0),E=new DataView(new ArrayBuffer(22));
+  if(files.length>0xFFFF||off+size>0xFFFFFFFF) throw new Error('That’s too much for one zip file (over 4 GB or 65,535 files).');
   E.setUint32(0,0x06054b50,true);E.setUint16(8,files.length,true);E.setUint16(10,files.length,true);E.setUint32(12,size,true);E.setUint32(16,off,true);
-  const all=[...loc,...cen,new Uint8Array(E.buffer)],out=new Uint8Array(off+size+22);
-  let p=0;for(const a of all){out.set(a,p);p+=a.length;}
+  return {parts:[...loc,...cen,new Uint8Array(E.buffer)],size:off+size+22};
+}
+/* A zip of [{name, data}] in one buffer */
+function zipStore(files,when=new Date()){
+  const {parts,size}=zipParts(files,when),out=new Uint8Array(size);
+  let p=0;for(const a of parts){out.set(a,p);p+=a.length;}
   return out;
 }
 /* 0-based page indices as a label: [0,1,2,4] gives '1-3, 5' */
@@ -11475,6 +11498,9 @@ App.hf=null;
   History.snap=label=>({...snap0(label),hf:JSON.stringify(App.hf)});
   History.restore=s=>{App.hf=s.hf?JSON.parse(s.hf):null;rest0(s);HF.all();};
 }
+/* Every view of the pages: the desk's, the sidebar's thumbnails and Organize's grid (after stage 7 part 4, user report:
+   the header and footer and the watermark show in all of them) */
+const allViews=()=>[Viewer.views,Thumbs.views,Org.views].flatMap(M=>[...M.values()]);
 const HF={
   slots:[['top','l'],['top','c'],['top','r'],['bot','l'],['bot','c'],['bot','r']],
   date:()=>new Date().toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}),
@@ -11491,7 +11517,7 @@ const HF={
     return out;
   },
   paint(v){
-    if(!(v instanceof PageView)||!v.alive) return;
+    if(!(v instanceof FrameView)||!v.alive) return;
     const p=v.p,i=App.pages.indexOf(p),L=this.items(p,i);
     let el=v.layers.hf;
     if(!L.length){if(el){el.remove();delete v.layers.hf;}return;}
@@ -11503,7 +11529,7 @@ const HF={
         transform:`rotate(${-R}deg) translateX(${it.al==='c'?'-50%':it.al==='r'?'-100%':'0'})`}},it.t));
     }
   },
-  all(){for(const v of Viewer.views.values()) this.paint(v);},
+  all(V){for(const v of V?V.values():allViews()) this.paint(v);},
   async dialog(){
     if(!App.pages.length) return;
     const hf=App.hf||{top:{},bot:{},size:10,font:'sans',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
@@ -11541,7 +11567,7 @@ Actions.add({id:'hf',label:'Header & footer',icon:'hf',compact:true,on:()=>App.p
   const r0=PageView.prototype.render;
   PageView.prototype.render=async function(...a){const r=await r0.apply(this,a);HF.paint(this);return r;};
 }
-bus.on('pages',()=>HF.all());bus.on('zoom',()=>HF.all());bus.on('reset',()=>{App.hf=null;});
+bus.on('pages',()=>HF.all());bus.on('zoom',()=>HF.all(Viewer.views));bus.on('reset',()=>{App.hf=null;});
 /* Saving: each line as text in a standard font, upright on the page as shown */
 PdfWriter.prototype.hfDraw=async function(pg,p){
   const i=App.pages.indexOf(p),L=i>=0?HF.items(p,i):[];
@@ -11930,7 +11956,7 @@ const WM={
     return {a,w:W,h:W*r};
   },
   paint(v){
-    if(!(v instanceof PageView)||!v.alive) return;
+    if(!(v instanceof FrameView)||!v.alive) return;
     const p=v.p,i=App.pages.indexOf(p),w=App.wm;
     let el=v.layers.wm;
     if(!this.on(i)){if(el){el.remove();delete v.layers.wm;}return;}
@@ -11945,7 +11971,7 @@ const WM={
       el.append(h('div',{class:'wm-t',style:{...at,fontFamily:F.css,fontWeight:w.bold?'700':'400',fontSize:zpx(sz),lineHeight:zpx(sz*1.2),color:w.color||'#666666'}},w.text||''));
     }
   },
-  all(){for(const v of Viewer.views.values()) this.paint(v);},
+  all(){for(const v of allViews()) this.paint(v);},
   async dialog(){
     if(!App.pages.length) return;
     const st={kind:'text',text:'DRAFT',font:'sans',bold:true,size:0,color:'#666666',scale:0.5,opacity:0.25,rot:45,mode:'behind',pages:'',...(App.wm||{})};
@@ -12046,6 +12072,43 @@ PdfWriter.prototype.wmOk=function(i){return WM.on(i);};
     e.classList.toggle('fdx',on);if(on) e.style.color=fdInv(c);
   };
 }
+/* After stage 7 part 4 (user report): the watermark, and the header and footer, show in the sidebar's thumbnails and
+   Organize's grid as on the pages (WM.all and HF.all paint every view; these paint views as they're built or refreshed),
+   and the home page's thumbnails get the watermark drawn in (WM.drawOn, from Lib.makeThumb) */
+{
+  const deco=v=>{HF.paint(v);WM.paint(v);};
+  const tb0=Thumbs.build,tr0=Thumbs.refresh,ob0=Org.build,vr0=Viewer.refresh;
+  Thumbs.build=function(...a){const r=tb0.apply(this,a);for(const v of this.views.values()) deco(v);return r;};
+  Thumbs.refresh=function(p){const r=tr0.call(this,p),v=this.views.get(p.id);if(v) deco(v);return r;};
+  Org.build=function(...a){const r=ob0.apply(this,a);if(this.on) for(const v of this.views.values()) deco(v);return r;};
+  Viewer.refresh=function(p){const r=vr0.call(this,p),v=Org.on&&Org.views.get(p.id);if(v) deco(v);return r;};
+}
+/* The watermark on a picture of the page as shown: ocrShown's canvas t (the unturned drawing W×H at S pixels a point,
+   turned by R). Not in ocrShown itself, which OCR reads. */
+WM.drawOn=async function(t,p,S,R,W,H){
+  const w=App.wm;
+  if(!this.on(App.pages.indexOf(p))) return;
+  const d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),x0=n.x*S,y0=n.y*S,x=t.getContext('2d');
+  const [cx,cy]=R===90?[H-y0,x0]:R===180?[W-x0,H-y0]:R===270?[y0,W-x0]:[x0,y0];
+  let draw;
+  if(w.kind==='image'){
+    const B=this.imgBox(w,p);
+    if(!B?.a?.url) return;
+    const im=new Image();im.src=B.a.url;await im.decode();/* an <img> keeps a photo's EXIF orientation, as on screen */
+    draw=()=>x.drawImage(im,-B.w*S/2,-B.h*S/2,B.w*S,B.h*S);
+  }else{
+    const txt=w.text||'',F=this.fam(w),sz=this.textSize(w,p)*S,font=`${w.bold?700:400} ${sz}px ${F.css}`;
+    if(!txt.trim()) return;
+    try{await document.fonts.load(font,txt);}catch(e){}
+    draw=()=>{x.font=font;x.fillStyle=w.color||'#666666';x.textAlign='center';x.textBaseline='alphabetic';x.fillText(txt,0,(F.A-F.D)/2*sz);};
+  }
+  x.save();
+  x.globalAlpha=clamp(+w.opacity||0.25,0.02,1);
+  if(w.mode!=='above') x.globalCompositeOperation='multiply';/* behind the content, as on screen */
+  x.translate(cx,cy);x.rotate(-(+w.rot||0)*Math.PI/180);
+  draw();
+  x.restore();
+};
 // @@file help.js
 
 /* ===== Stage 5 part 3: the shortcut sheet =====
@@ -13606,15 +13669,15 @@ const Lib={
     this.st='saving';this.ui();
     try{
       const {snap,state,files,drop,size}=this.pack(id,this.stored);
-      let thumb=this.thumb;
-      if(this.thumbKey!==snap.pages[0]){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
+      let thumb=this.thumb;const tk=this.tkey(snap);
+      if(this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
-      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
       await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);return Lib.putMeta(S,meta);});
       if(gen!==this.gen) return;
       for(const [k] of files) this.stored.add(k);
       for(const k of drop) this.stored.delete(k);
-      Object.assign(this,{thumb,thumbKey:snap.pages[0],created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
+      Object.assign(this,{thumb,thumbKey:tk,created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
       this.saved=Math.max(this.saved,ver);
       if(this.ver===this.saved&&App.dirty){App.dirty=false;bus.emit('dirty');}
       Recent.later();
@@ -13633,10 +13696,24 @@ const Lib={
   async makeThumb(){
     const p=App.pages[0];
     if(!p) return null;
-    const d=dispSize(p),{t}=await ocrShown(p,Math.min(2,200/Math.max(d.w,d.h)));
+    const d=dispSize(p),S=Math.min(2,200/Math.max(d.w,d.h)),{t,W,H,R}=await ocrShown(p,S);
+    try{await WM.drawOn(t,p,S,R,W,H);}catch(e){console.warn('Folio: the watermark on a thumbnail',e);}
     const b=await new Promise(r=>t.toBlob(r,'image/jpeg',0.82));
     t.width=0;
     return b;
+  },
+  /* what the thumbnail shows: page 1, and the watermark when page 1 has one */
+  tkey(snap){return snap.pages[0]+(WM.on(0)?'\n'+snap.wm:'');},
+  /* a kept thumbnail drawn before watermarks showed in thumbnails is drawn again, once (after stage 7 part 4) */
+  async reThumb(id){
+    const gen=this.gen;
+    try{
+      const b=await this.makeThumb();
+      if(!b||gen!==this.gen||App.docId!==id) return;
+      this.thumb=b;
+      await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(r.result) S.docs.put({...r.result,thumb:b,thumbV:2});};return r;});
+      Recent.later();
+    }catch(e){}
   },
   async saveNow(){
     if(!App.pages.length) return;
@@ -13683,8 +13760,8 @@ const Lib={
     const id=uid('d'),now=Date.now(),P=this.pack(id,new Set());
     P.state.docName=name;
     let thumb=this.thumb;
-    if(this.thumbKey!==P.snap.pages[0]){try{thumb=(await this.makeThumb())||thumb;}catch(e){}}
-    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+    if(this.thumbKey!==this.tkey(P.snap)){try{thumb=(await this.makeThumb())||thumb;}catch(e){}}
+    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,thumbV:2,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);S.states.put(P.state,id);S.docs.put(meta);});
     return id;
   },
@@ -13724,12 +13801,14 @@ const Lib={
       this.stored=new Set(keys);Object.assign(this,{created:meta.created,opened:Date.now(),edited:meta.edited,thumb:meta.thumb||null,thumbKey:state.snap.pages[0],inLib:true,at:meta.edited,st:'saved',ver:0,saved:0});
       $('#app').classList.remove('no-doc');$('#docname').textContent=App.docName;document.title=App.docName+' · Folio';
       History.clear();History.restore(state.snap);History.clear();
+      this.thumbKey=this.tkey(state.snap);
       const vw=meta.view||state,zm=vw.zoomMode||'auto',z=zm==='custom'?vw.z:fitZ(zm);/* setZoom needs the pages */
       setZoom(z>0&&isFinite(z)?z:fitZ('auto'),{mode:zm,keep:false});
       App.dirty=false;
       goToPage(Math.max(0,Math.min(App.pages.length-1,vw.cur||0)));
       Inspector.render();bus.emit('doc');this.ui();
       LibDB.tx(['docs'],'readwrite',S=>S.docs.put({...meta,opened:this.opened})).catch(()=>{});
+      if(WM.on(0)&&meta.thumbV!==2) this.reThumb(id);
       return true;
     }catch(e){
       if(!isCancel(e)) toast(e?.message?String(e.message):'That document couldn’t be opened.',{kind:'err'});
@@ -13755,6 +13834,7 @@ const Lib={
 };
 /* Settings: every setting Folio keeps (more come with the later parts) */
 const Settings={
+  more:[],/* sections later files add (backup.js): f({sec, note, tog, fld}) gives one, shown after Documents */
   open(){
     const sec=(t,...r)=>h('section','set-sec',h('h3',null,t),...r),note=t=>h('p','set-note',t);
     const tog=(label,on,f)=>{const i=h('input',{type:'checkbox',checked:on});i.addEventListener('change',()=>f(i.checked));return h('label','chk',i,h('span',null,label));};
@@ -13790,11 +13870,12 @@ const Settings={
         note('Folio keeps your documents in this browser as you work, so you can reopen them from the home page. With this off, press Ctrl+S to keep a document here, and Folio asks before closing changes you haven’t saved. Ctrl+E downloads a document as a PDF.'),
         fld('Unload documents in the background after',unl),note('Unloading frees memory. A document reloads from this browser when you go back to it, with its undo history starting over. Documents with unsaved changes stay loaded.'),
         fld('Keep documents in this browser for',keepSel),note('Counted from when you last opened a document. Pinned and open documents are always kept, and the home page warns about others in their last week. A change gives every document at least a week.'),stor,prot),
+      ...this.more.map(f=>f({sec,note,tog,fld})),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
       sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
-    return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}]});
+    return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}],init:(box,close)=>{this.close=close;}});
   }
 };
 /* Wiring: changes, documents opened or made, leaving one, the page going away, fonts once pages render */
@@ -14681,6 +14762,176 @@ Actions.add({id:'tour',label:'Take a tour',run:()=>Tour.open()});
 /* the doodle shows until something is opened */
 bus.on('doc',()=>{if(App.pages.length&&!Prefs.get('tourSeen',false)) Prefs.set('tourSeen',true);});
 {const c0=Home.chrome;Home.chrome=function(){c0.call(this);$('#welcome')?.classList.toggle('tour-new',!Prefs.get('tourSeen',false));};}
+// @@file backup.js
+
+/* ===== Stage 7 part 5a: backing everything up to one file (user request) =====
+   Settings › Back up everything… makes one zip of what Folio keeps in this browser, for moving to another browser or
+   computer, or in case this browser clears its storage: manifest.json (what's inside: each document's record as the
+   home page lists it, with its files and their types; the fonts' details; the languages), README.txt, settings.json
+   (every folio: setting; the saved signatures and stamps are among them), documents/<id>/ (state.json as the library
+   keeps it, the source PDFs and images under their library keys, thumb.jpg), fonts/<id>.ttf or .otf and, when ticked,
+   the text recognition languages (ocr/). Nothing is compressed (PDFs, images and fonts mostly are already); the zip is
+   a Blob of pieces (zipParts, save.js), so a big library isn't copied into one buffer. Part 5b restores it. */
+
+/* ===== Backup files (pure, unit-tested) ===== */
+const BK_V=1;
+const bkSafe=s=>String(s).replace(/[^\w.-]+/g,'_');
+/* the file's name: Folio backup 2026-10-11.zip */
+const bkName=d=>`Folio backup ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;
+/* an image's extension from its type (bin for one the library doesn't keep) */
+function bkExt(type){
+  const t=String(type||'').toLowerCase().split(';')[0].trim();
+  return {'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','image/svg+xml':'svg','image/tiff':'tif','image/bmp':'bmp','image/avif':'avif'}[t]||'bin';
+}
+/* where a library file goes: docId/s/srcId gives documents/docId/s/srcId.pdf (sources are PDFs; images by their type) */
+function bkFile(id,key,type){
+  const rest=String(key).slice(String(id).length+1).split('/').map(bkSafe).join('/');
+  return `documents/${bkSafe(id)}/${rest}.${rest.startsWith('s/')?'pdf':bkExt(type)}`;
+}
+/* a font with PostScript outlines (OTTO) is .otf, TrueType .ttf; gzipped language data keeps .gz */
+const bkFontExt=b=>b?.length>=4&&b[0]===0x4F&&b[1]===0x54&&b[2]===0x54&&b[3]===0x4F?'otf':'ttf';
+const bkOcrName=(l,b)=>`ocr/${bkSafe(l)}.traineddata${b?.length>=2&&b[0]===0x1F&&b[1]===0x8B?'.gz':''}`;
+/* 'a', 'a and b', 'a, b and c' */
+const bkList=L=>L.length<2?L.join(''):L.slice(0,-1).join(', ')+' and '+L[L.length-1];
+/* what a backup holds, in words: 3 documents, 1 font, the settings and 2 languages */
+function bkSummary(c){
+  const n=(k,w)=>c[k]?[c[k]===1?'1 '+w:c[k]+' '+w+'s']:[];
+  return bkList([...n('docs','document'),...n('fonts','font'),...(c.settings?['the settings']:[]),...n('langs','language')])||'nothing';
+}
+/* a record as JSON, without what JSON can't hold (blobs and bytes go in files of their own) */
+const bkJSON=v=>JSON.stringify(v,(k,x)=>(typeof Blob!=='undefined'&&x instanceof Blob)||x instanceof ArrayBuffer||ArrayBuffer.isView(x)?undefined:x);
+/* ===== end of backup files ===== */
+
+Object.assign(ICONS,{backup:'<path d="M4.5 8.5h15v11h-15z"/><path d="M3.5 4.5h17v4h-17z"/><path d="M9.5 12.5h5"/>'});
+const BK_README=['This is a backup of Folio, the PDF editor: the documents, fonts and settings it kept in one browser.','',
+  'To restore it, open Folio, then Settings (Ctrl+,) and Restore from a backup.','',
+  'The files inside are for Folio: a document’s PDFs are as they were when it was opened, and its changes are in its',
+  'state.json. To get a document as a PDF with its changes, open it in Folio and download it (Ctrl+E).',''].join('\r\n');
+/* bytes from what IndexedDB gives back: a Uint8Array, an ArrayBuffer, another view or a Blob */
+async function bkBytes(v){
+  if(v instanceof Uint8Array) return v;
+  if(v instanceof Blob) return new Uint8Array(await v.arrayBuffer());
+  if(v instanceof ArrayBuffer) return new Uint8Array(v);
+  if(ArrayBuffer.isView(v)) return new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+  return new Uint8Array(0);
+}
+const Backup={
+  /* the text recognition languages in tesseract.js's cache, where Folio puts them: [{lang, v}] */
+  async langs(){
+    try{
+      const db=await OcrData.open(),r=IDBKeyRange.bound('folio-ocr/','folio-ocr/\uffff');
+      return await new Promise((res,rej)=>{
+        const t=db.transaction('keyval','readonly'),s=t.objectStore('keyval'),k=s.getAllKeys(r),v=s.getAll(r);
+        t.oncomplete=()=>res(k.result.map((x,i)=>({lang:String(x).slice(10).replace(/\.traineddata$/,''),v:v.result[i]})).filter(x=>x.v));
+        t.onerror=t.onabort=()=>rej(t.error);
+      });
+    }catch(e){return [];}
+  },
+  /* every setting Folio keeps (localStorage folio:…), the saved signatures and stamps among them */
+  prefs(){
+    const o={};
+    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith('folio:')) try{o[k.slice(6)]=JSON.parse(localStorage.getItem(k));}catch(e){}}}catch(e){}
+    return o;
+  },
+  /* what's kept here, for the dialog */
+  async info(){
+    const [docs,langs]=await Promise.all([Lib.list().catch(()=>[]),this.langs()]),sz=v=>v?.byteLength??v?.size??v?.length??0;
+    return {docs,langs,fonts:UserFonts.list.slice(),sigs:Sigs.all().length,stamps:(Prefs.get('stamps',[])||[]).length,
+      dsize:docs.reduce((n,d)=>n+(d.size||0)+(d.thumb?.size||0),0),fsize:UserFonts.list.reduce((n,f)=>n+(f.size||f.bytes?.length||0),0),lsize:langs.reduce((n,l)=>n+sz(l.v),0)};
+  },
+  /* the zip, as a Blob: o says what goes in ({docs, fonts, settings, langs}); note(text) shows how far it's got */
+  async make(o,note=()=>{}){
+    const made=Date.now(),files=[],enc=new TextEncoder(),M={folio:'backup',v:BK_V,made,settings:false,documents:[],fonts:[],ocr:[]};
+    /* each file's checksum now; then only a Blob of it is kept */
+    const put=async(name,v)=>{const u=typeof v==='string'?enc.encode(v):await bkBytes(v);files.push({name,data:v instanceof Blob?v:new Blob([u]),crc:crc32(u),size:u.length});return u.length;};
+    if(o.docs){
+      const L=await Lib.list();
+      for(const [i,d] of L.entries()){
+        note(L.length>1?`Packing document ${i+1} of ${L.length}…`:'Packing the document…');
+        const r=IDBKeyRange.bound(d.id+'/',d.id+'/\uffff');
+        const [rec,state,keys,vals]=await LibDB.tx(['docs','states','files'],'readonly',S=>[S.docs.get(d.id),S.states.get(d.id),S.files.getAllKeys(r),S.files.getAll(r)]);
+        if(!rec||!state) continue;
+        const dir=`documents/${bkSafe(d.id)}/`,fl=[];
+        for(const [j,k] of keys.entries()){
+          const v=vals[j],blob=v instanceof Blob,type=blob?v.type||'':String(k).startsWith(d.id+'/s/')?'application/pdf':'',path=bkFile(d.id,k,type);
+          fl.push({key:String(k).slice(d.id.length+1),path,type,blob,size:await put(path,v)});
+          vals[j]=null;
+        }
+        await put(dir+'state.json',bkJSON(state));
+        const th=rec.thumb instanceof Blob?dir+'thumb.jpg':null;
+        if(th) await put(th,rec.thumb);
+        M.documents.push({...JSON.parse(bkJSON(rec)),thumb:th,state:dir+'state.json',files:fl});
+      }
+    }
+    if(o.fonts){
+      note('Packing your fonts…');
+      for(const x of (await UserFonts.tx('readonly',s=>s.getAll()))||[]){
+        const {bytes,...meta}=x,u=await bkBytes(bytes),path=`fonts/${bkSafe(x.id)}.${bkFontExt(u)}`;
+        await put(path,u);
+        M.fonts.push({...JSON.parse(bkJSON(meta)),path,size:u.length});
+      }
+    }
+    if(o.settings){note('Packing the settings…');await put('settings.json',JSON.stringify(this.prefs(),null,1));M.settings=true;}
+    if(o.langs){
+      note('Packing the text recognition languages…');
+      for(const l of await this.langs()){const u=await bkBytes(l.v),path=bkOcrName(l.lang,u);await put(path,u);M.ocr.push({lang:l.lang,path,size:u.length});}
+    }
+    note('Writing the backup…');
+    const {parts}=zipParts([{name:'manifest.json',data:enc.encode(JSON.stringify(M,null,1))},{name:'README.txt',data:enc.encode(BK_README)},...files],new Date(made));
+    return {blob:new Blob(parts,{type:'application/zip'}),name:bkName(new Date(made)),M};
+  },
+  /* Settings › Back up everything…: what goes in, then the file */
+  async dialog(){
+    if(Docs.busy()) return;
+    if(Lib.on()&&App.pages.length) await Lib.flush();
+    const I=await this.info(),fams=[...new Set(I.fonts.map(f=>f.family))];
+    const part=(title,detail,on,dis)=>{const c=h('input',{type:'checkbox',checked:on&&!dis,disabled:dis||null});return {c,el:h('label','chk bk-part'+(dis?' off':''),c,h('span','bk-t',h('b',null,title),h('small',null,detail)))};};
+    const more=[...(I.sigs?[plural(I.sigs,'signature')]:[]),...(I.stamps?[plural(I.stamps,'stamp')]:[])];
+    const P={
+      docs:part('Documents',I.docs.length?`${plural(I.docs.length,'document')}, ${fmtBytes(I.dsize)}`:'No documents are kept in this browser',true,!I.docs.length),
+      fonts:part('Your fonts',fams.length?`${fams.join(', ')}, ${fmtBytes(I.fsize)}`:'No fonts added',true,!fams.length),
+      settings:part('Settings, signatures and stamps','Theme, palette, your name and more'+(more.length?', plus '+bkList(more):''),true,false),
+      langs:I.langs.length?part('Text recognition languages',`${bkList(I.langs.map(l=>ocrName(l.lang)))}, ${fmtBytes(I.lsize)}. Folio can download these again.`,false,false):null};
+    const L=Object.values(P).filter(Boolean),tot=h('p','bk-tot'),prog=h('p',{class:'bk-prog',role:'status'});
+    const sum=()=>{tot.textContent=`About ${fmtBytes((P.docs.c.checked?I.dsize:0)+(P.fonts.c.checked?I.fsize:0)+(P.langs?.c.checked?I.lsize:0)+2048)}.`;};
+    for(const p of L) p.c.addEventListener('change',sum);
+    sum();
+    /* open documents with changes this browser hasn't kept yet go in as they were last kept */
+    const unk=x=>x&&(x.ver!==x.saved||!x.inLib);
+    const un=(App.pages.length&&unk(Lib))||Docs.list.some(e=>e.parked&&!e.parked.unloaded&&unk(e.parked.lib));
+    const body=h('div','bk-dlg',h('p','set-note','One file with what Folio keeps in this browser, for moving to another browser or computer, or in case this browser clears its storage.'),
+      h('div','bk-parts',...L.map(p=>p.el)),
+      un?h('p','bk-warn','Some open documents have changes this browser hasn’t kept yet, so they go in as last saved. Save them first (Ctrl+S) to include those changes.'):null,
+      tot,prog);
+    const go=async()=>{
+      const o={docs:P.docs.c.checked,fonts:P.fonts.c.checked,settings:P.settings.c.checked,langs:!!P.langs?.c.checked};
+      if(!Object.values(o).some(Boolean)){toast('Choose something to back up.');return false;}
+      const was=L.map(p=>p.c.disabled);
+      for(const p of L) p.c.disabled=true;
+      Busy.start('Backing up');
+      try{
+        const B=await this.make(o,t=>{prog.textContent=t;status(t);});
+        prog.textContent=`Saving ${B.name} (${fmtBytes(B.blob.size)})…`;
+        if(!(await Save.file(B.blob,B.name))){prog.textContent='';return false;}
+        Prefs.set('backupAt',B.M.made);
+        toast(`Backed up to ${B.name}.`);
+        return true;
+      }catch(e){
+        console.warn('Folio backup',e);prog.textContent='';
+        toast('The backup couldn’t be made: '+String(e?.message||e||'unknown error').slice(0,140),{kind:'err'});
+        return false;
+      }finally{Busy.end();L.forEach((p,i)=>{p.c.disabled=was[i];});}
+    };
+    return Dialog.open({title:'Back up everything',body,cls:'bk',actions:[{label:'Cancel',value:null},{label:'Back up',kind:'primary',value:true,guard:go}]});
+  }
+};
+/* Settings: Backup, after Documents */
+Settings.more.push(({sec,note})=>{
+  const last=h('p','set-note bk-last'),show=()=>{const t=+Prefs.get('backupAt',0)||0;last.textContent=t?`Last backed up ${libAgo(t)}.`:'Not backed up from this browser yet.';};
+  show();
+  return sec('Backup',note('Your documents, fonts, settings, signatures and stamps in one file, for moving to another browser or computer, or in case this browser clears its storage.'),
+    h('button',{type:'button',class:'btn',onclick:async()=>{await Backup.dialog();show();}},'Back up everything…'),last);
+});
 /* @@JS */
 boot();
 </script>
