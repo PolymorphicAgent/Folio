@@ -956,6 +956,14 @@ select.field option{background:var(--chrome);color:var(--ink)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) select.field{color-scheme:dark}}
 :root[data-theme="dark"] select.field{color-scheme:dark}
 .menu{z-index:1000}
+/* ===== Stage 7 part 4's fixes (user reports): dropdown arrows turn up while open; the Forms placement ghost; the watermark's font ===== */
+select.field:open{background-image:linear-gradient(135deg,transparent 50%,var(--ink-2) 50%),linear-gradient(45deg,var(--ink-2) 50%,transparent 50%)}
+select.field.is-open{background-image:linear-gradient(135deg,transparent 50%,var(--ink-2) 50%),linear-gradient(45deg,var(--ink-2) 50%,transparent 50%)}
+.pal-chev .i{transition:transform .15s ease}
+.pal-pick[aria-expanded="true"] .pal-chev .i{transform:rotate(180deg)}
+.form-ghost{align-items:center;padding:0 6px;border-radius:2px;background:rgba(46,91,216,.12);color:var(--accent);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden}
+.form-ghost.fg-radio{border-radius:50%}
+.wm-fn{color:var(--ink-2);font-size:12.5px}
 /* @@CSS */
 </style>
 </head>
@@ -1026,7 +1034,7 @@ select.field option{background:var(--chrome);color:var(--ink)}
       <button class="tile t-tour" type="button" data-act="tour"><span class="tl-pg"><span class="tl-cov"><b>Welcome to Folio</b><i></i><i></i><i></i><i></i></span></span><span class="tl-lab">Take a tour</span></button>
       <div class="tour-hint" aria-hidden="true"><svg viewBox="0 0 170 96"><path d="M156 88C150 60 118 74 120 52C122 32 148 36 138 54C124 78 70 22 8 34"/><path class="head" d="M22 23L8 34L22 44"/></svg><span>New to Folio?<br>Take the tour!</span></div>
      </div>
-     <p class="hm-note">Everything runs in your browser. Your files never leave this device.</p>
+     <p class="hm-note">Folio is free to use. Everything runs in your browser, and your files never leave this device.</p>
      <div id="hdocs" class="hd" role="table" aria-label="Documents"></div>
     </div>
    </div>
@@ -8112,10 +8120,12 @@ for(const [kind,key] of [['text','t'],['multi','m'],['check','c'],['radio','r'],
       if(kind==='radio') FormTool.radio=null;
       status(small?`Click to add a ${K[0].toLowerCase()}. The tool stays on${kind==='radio'?'; buttons you add now form one group':''}.`:`Click to add a ${K[0].toLowerCase()}, or drag to set its size.`);
     },
-    leave(){status('');if(kind==='radio') FormTool.radio=null;},
+    leave(){status('');FormGhost.hide();if(kind==='radio') FormTool.radio=null;},
+    hover(e){FormGhost.show(e,K,small,kind);},
     down(e,hit){
       if(e.button!==0||!hit) return;
       e.preventDefault();
+      FormGhost.hide();
       if(TextEdit.on) TextEdit.done();
       const v=hit.v,p=hit.p,pin=pinAt(v,e);
       let box=null,x0=e.clientX,y0=e.clientY;
@@ -8372,6 +8382,25 @@ Tools.add({id:'stamp',label:'Stamp',icon:'stamp',key:'m',
   const C=group('comment').items;
   C.splice(C.indexOf('note')+1,0,'stamp');
 }
+
+/* ===== Stage 7 part 4's fix (user request): with a field tool, a see-through field follows the pointer where a click
+   would put it (checkboxes and radio buttons centred on it, the others with their corner there) ===== */
+const FormGhost={
+  el:null,
+  show(e,K,small,kind){
+    const hit=e.buttons?null:pageAtPoint(e.clientX,e.clientY);
+    if(!hit){this.hide();return;}
+    let [dw,dh]=K[3];
+    if(rotOf(hit.p)%180) [dw,dh]=[dh,dw];
+    const W=dw*App.z,H=dh*App.z;
+    if(!this.el){this.el=h('div','place-ghost form-ghost');document.body.append(this.el);}
+    this.el.className='place-ghost form-ghost fg-'+kind;
+    this.el.textContent=small?'':K[0];
+    Object.assign(this.el.style,{display:'flex',left:(small?e.clientX-W/2:e.clientX)+'px',top:(small?e.clientY-H/2:e.clientY)+'px',width:W+'px',height:H+'px',fontSize:Math.max(9,Math.min(13,11*App.z))+'px'});
+  },
+  hide(){if(this.el) this.el.style.display='none';}
+};
+Boot.push(()=>$('#desk')?.addEventListener('pointerleave',()=>FormGhost.hide()));
 // @@file organize.js
 
 /* ===== Stage 4 part 1: Organize pages, and page actions in the sidebar ===== */
@@ -11836,6 +11865,17 @@ const StripFit={
 }
 bus.on('tool',()=>StripFit.mark());
 Boot.push(()=>{const s=$('#strip');if(s&&window.ResizeObserver) new ResizeObserver(debounce(()=>StripFit.fit(),60)).observe(s);StripFit.fit();});
+
+/* ===== Stage 7 part 4's fix (user nitpick): dropdowns' arrows turn up while their list is open =====
+   CSS :open where the browser has it; elsewhere a class kept by hand (opened on press, closed on a choice, Escape, Enter,
+   Tab or leaving). Menus can also say when they close (Menu.cur.onClose), for the Settings palette picker's chevron. */
+{const mc0=Menu.close.bind(Menu);Menu.close=function(){const c=this.cur;mc0();c?.onClose?.();};}
+if(!(window.CSS?.supports?.('selector(:open)'))){
+  const off=t=>t?.classList?.remove('is-open');
+  document.addEventListener('mousedown',e=>{const s=e.target.closest?.('select.field');for(const x of $$('select.field.is-open')) if(x!==s) off(x);if(s) s.classList.toggle('is-open');},true);
+  for(const t of ['change','focusout']) document.addEventListener(t,e=>{if(e.target.matches?.('select.field')) off(e.target);},true);
+  document.addEventListener('keydown',e=>{if(e.target.matches?.('select.field')&&/^(Escape|Enter|Tab)$/.test(e.key)) off(e.target);},true);
+}
 // @@file watermark.js
 
 /* ===== Stage 5 part 2: watermarks =====
@@ -11876,11 +11916,11 @@ const pickOne=accept=>new Promise(res=>{
 });
 const WM={
   on(i){const w=App.wm;return !!w&&i>=0&&hfPages(w.pages,App.pages.length).includes(i);},
-  fam(w){return FONTS[w.font]||FONTS.sans;},
+  fam(w){if(w.tw){Twin.get(w.tw,!!w.bold,false);return fontOf({type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold});}return FONTS[w.font]||FONTS.sans;},
   /* in points, on the page as shown: the size given, or one that fits the page */
   textSize(w,p){
     if(+w.size>0) return +w.size;
-    const d=dispSize(p),w1=Measure.w(w.text||'',{font:w.font||'sans',bold:!!w.bold,size:1});
+    const d=dispSize(p),w1=Measure.w(w.text||'',{type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1});
     return wmFit(w1,d.w,d.h,+w.rot||0);
   },
   imgBox(w,p){
@@ -11909,6 +11949,12 @@ const WM={
   async dialog(){
     if(!App.pages.length) return;
     const st={kind:'text',text:'DRAFT',font:'sans',bold:true,size:0,color:'#666666',scale:0.5,opacity:0.25,rot:45,mode:'behind',pages:'',...(App.wm||{})};
+    /* stage 7 part 4's fix (user request): More fonts… for the watermark too */
+    const fname=h('span','wm-fn');
+    const fshow=()=>{fname.textContent=st.tw?'Font: '+(FontPick.families({type:'text'}).find(f=>f.id===st.tw)?.name||'your font'):'';};
+    const fseg=seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],st.font||'sans',v=>{st.font=v;delete st.tw;fshow();});
+    const fmore=h('button',{type:'button',class:'btn sm',onclick:()=>FontPick.open([{type:'text',font:st.font||'sans',tw:st.tw,bold:!!st.bold}],App.pages[App.cur],id=>{Prefs.set('fontMRU',mruPush(Prefs.get('fontMRU',[]),id));if(id.startsWith('std:')){st.font=id.slice(4);delete st.tw;}else st.tw=id;fshow();})},'More fonts…');
+    fshow();
     const fld=(a)=>h('input',{class:'field',...a});
     const text=fld({value:st.text||'','aria-label':'Watermark text',spellcheck:'false'});
     const size=fld({type:'number',min:'6',max:'400',value:st.size>0?String(st.size):'',placeholder:'Auto',style:{width:'84px'},'aria-label':'Size'});
@@ -11925,7 +11971,8 @@ const WM={
       catch(e){toast(e?.message||'That image could not be opened.');}
     }},'Choose image…');
     const tRows=h('div','wm-rows',h('div','op-row',h('span','lab','Text'),text),
-      h('div','op-row',h('span','lab','Font'),seg([['sans','Sans'],['serif','Serif'],['mono','Mono']],st.font||'sans',v=>{st.font=v;}),seg([['b','Bold'],['n','Regular']],st.bold?'b':'n',v=>{st.bold=v==='b';})),
+      h('div','op-row',h('span','lab','Font'),fseg,seg([['b','Bold'],['n','Regular']],st.bold?'b':'n',v=>{st.bold=v==='b';})),
+      h('div','op-row',h('span','lab',''),fmore,fname),
       h('div','op-row',h('span','lab','Size'),size,h('span','lab wm-hint','points, or empty to fit the page')),
       h('div','op-row',h('span','lab','Color'),seg(WM_COLORS,st.color||'#666666',v=>{st.color=v;})));
     const iRows=h('div','wm-rows',h('div','op-row',h('span','lab','Image'),pick,nm),h('div','op-row',h('span','lab','Width'),scale,h('span','lab','% of the page')));
@@ -11942,7 +11989,7 @@ const WM={
     if(v==='on'&&st.kind==='image'&&!App.assets.get(st.asset)){toast('Choose an image for the watermark.');return;}
     if(v==='on'&&st.kind==='text'&&!text.value.trim()){toast('Type the watermark’s text.');return;}
     History.push(v==='off'?'Remove watermark':'Watermark');
-    App.wm=v==='off'?null:{kind:st.kind==='image'?'image':'text',text:text.value.replace(/\s+/g,' ').trim(),font:st.font||'sans',bold:!!st.bold,size:clamp(parseFloat(size.value)||0,0,400),
+    App.wm=v==='off'?null:{kind:st.kind==='image'?'image':'text',text:text.value.replace(/\s+/g,' ').trim(),font:st.font||'sans',tw:st.tw||undefined,bold:!!st.bold,size:clamp(parseFloat(size.value)||0,0,400),
       color:st.color||'#666666',asset:st.kind==='image'?st.asset:null,scale:clamp((parseFloat(scale.value)||50)/100,0.05,1),opacity:clamp((parseFloat(op.value)||25)/100,0.05,1),
       rot:clamp(parseFloat(rot.value)||0,-180,180),mode:st.mode==='above'?'above':'behind',pages:pages.value.trim()};
     markDirty();this.all();
@@ -11968,6 +12015,13 @@ PdfWriter.prototype.wmDraw=async function(pg,p){
     /* drawn as an image object would be (crop, flips and the photo's EXIF orientation), centred and turned */
     const o={type:'image',asset:B.a.id,x:n.x-B.w/2,y:n.y-B.h/2,w:B.w,h:B.h,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
     const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.image(o,v);s+=g2.s;
+  }else if(w.tw){
+    /* a twin or one of the user's fonts: written as a text object would be, so its glyphs are embedded (stage 7 part 4) */
+    const txt=(w.text||'').trim();
+    if(!txt) return;
+    const sz=WM.textSize(w,p),tw=Measure.w(txt,{type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1})*sz,hh=sz*1.25;
+    const o={id:'wm',type:'text',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
+    const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.text(o,v);s+=g2.s;
   }else{
     const f=await this.font({font:w.font||'sans',bold:!!w.bold}),sz=WM.textSize(w,p),t=this.clean(f,w.text||'');
     if(!t) return;
@@ -12735,7 +12789,7 @@ const FontPick={
     let mode=Prefs.get('fontSort','recent');
     const q=h('input',{class:'field fp-q',type:'search',placeholder:'Search fonts','aria-label':'Search fonts',autocomplete:'off',spellcheck:'false'}),box=h('div','fp-list');
     let done=null;
-    const pick=(id,st)=>{this.apply(list,p,id,st,from);done?.();};
+    const pick=(id,st)=>{if(typeof from==='function') from(id,st);else this.apply(list,p,id,st,from);done?.();};/* from: a callback for choices that aren't text objects' (the watermark) */
     const draw=()=>{
       const fav=Prefs.get('fontFav',[]),mru=Prefs.get('fontMRU',[]),t=q.value.trim().toLowerCase();
       const F=fontOrder(this.families(o).filter(f=>!t||f.name.toLowerCase().includes(t)),mru,fav,mode);
@@ -13711,7 +13765,7 @@ const Settings={
     const swOf=k=>{const p=PALETTES[k],md=darkShown()?'dark':'light';return [(md==='dark'?p.darkBar:p.bar)?.bar||p[md].chrome,p[md].accent];};
     const pal=h('button',{type:'button',class:'field pal-pick','aria-label':'Palette','aria-haspopup':'menu'});
     const palShow=()=>{const sw=h('span','sw'),c=swOf(App.palette);sw.style.background=`linear-gradient(135deg,${c[0]} 50%,${c[1]} 50%)`;pal.replaceChildren(sw,h('span',null,PALETTES[App.palette]?.label||App.palette),h('span',{class:'pal-chev',html:icon('chevD')}));};
-    pal.addEventListener('click',()=>Menu.open(pal,Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:swOf(k),run:()=>{Palette.set(k);palShow();}}))));
+    pal.addEventListener('click',()=>{Menu.open(pal,Object.entries(PALETTES).map(([k,p])=>({label:p.label,checked:App.palette===k,swatch:swOf(k),run:()=>{Palette.set(k);palShow();}})));if(Menu.cur){pal.setAttribute('aria-expanded','true');Menu.cur.onClose=()=>pal.setAttribute('aria-expanded','false');}});
     palShow();
     const lang=h('select',{class:'field','aria-label':'Language'},...OCR_LANGS.map(([k,n])=>h('option',{value:k,selected:k===Prefs.get('ocrLang','eng')},n)));
     lang.addEventListener('change',()=>Prefs.set('ocrLang',lang.value));
@@ -14405,7 +14459,7 @@ function wrapLines(text,measure,max){
 /* what the standard fonts (WinAnsi) can write */
 const tourText=s=>String(s).replace(/[^\x20-\x7e\xa0-\xff\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u2026]/g,'');
 const TOUR_PAGES=[
-  {t:'Welcome to Folio',i:'Folio edits, signs and organizes PDFs right in your browser. Your files never leave this device.',cover:true},
+  {t:'Welcome to Folio',i:'Folio edits, signs and organizes PDFs right in your browser, and it’s completely free: no account, no subscription, no ads. Your files never leave this device.',cover:true},
   {t:'View',c:'move around, zoom and find words',i:'Move around the document, zoom in and out, and find words.',p:'view',s:[
     'Scroll, or press Page Down and Page Up, to go from page to page. The sidebar on the left shows every page: click one to jump there.',
     'Hold Ctrl and turn the mouse wheel to zoom where the pointer is. Fit width, Fit page and Actual size are in the strip above the page.',
@@ -14453,7 +14507,7 @@ const TOUR_PAGES=[
     'Now select and copy the words, or press Ctrl+F: the pelican in the letter can be found too.',
     'Straighten pages levels scans that went in at an angle, like this one. Check doubtful words shows the words OCR wasn’t sure of.']},
   {t:'Export',c:'download, export, and find your work again',i:'Take your work out of Folio, and find it again later.',p:'export',s:[
-    'Press Ctrl+E to download this document as a PDF, with everything you changed in it.',
+    'Press Ctrl+E to download this document as a PDF, with everything you changed in it. Downloads are free, and nothing is added to them.',
     'In Export, save pages as PNG or JPEG pictures, the text as a .txt file, or every picture as a zip.',
     'Click the Folio logo for the home page. Everything you open is kept in this browser; pin what you use often.',
     'Open Settings (Ctrl+,) to choose how long documents are kept, the colors, your name for comments and more.',
@@ -14544,7 +14598,7 @@ const TOUR_PRACTICE={
     pg.drawText('Signature',{x,y:yy-18,size:11,font:F.r,color:C.ink2});
   },
   ocr(c){const im=c.imgs.scan,w=c.W-2*c.M,hh=w*im.height/im.width,top=c.y-4;c.pg.drawImage(im,{x:c.M,y:top-hh,width:w,height:hh});c.y=top-hh;},
-  export(c){const b=tourBox(c,84,'');c.pg.drawText('That’s the tour. Enjoy Folio!',{x:b.x+16,y:b.top-50,size:20,font:c.F.b,color:c.C.acc});}
+  export(c){const b=tourBox(c,84,'');c.pg.drawText('That’s the tour. Enjoy Folio: it’s free, always.',{x:b.x+16,y:b.top-50,size:18,font:c.F.b,color:c.C.acc});}
 };
 const Tour={
   name:'Folio tour.pdf',
@@ -14572,6 +14626,11 @@ const Tour={
       T(P.t,{size:26,f:'b',lh:32,after:4});
       T(P.i,{size:12,color:C.ink2,after:18});
       if(P.cover){
+        const top=c.y,bh=74;
+        pg.drawRectangle({x:M,y:top-bh,width:W-2*M,height:bh,color:rgb(.914,.937,.992),borderColor:C.acc,borderWidth:1});
+        c.y=top-14;T('Completely free',{x:M+16,size:13,f:'b',color:C.acc,after:2});
+        T('Every tool in this tour is free to use: no trial, no sign-up, no ads, and no limits on how many documents you open or download. Nothing is ever added to your files.',{x:M+16,max:W-2*M-32});
+        c.y=top-bh-20;
         T('How this tour works',{size:13,f:'b',after:4});
         T('Each page covers one group of tools from the rail on the left, with a few things to try right on the page. This copy of the tour is yours to change. To start over, go to the home page (click the Folio logo) and choose Reset tour in this document’s menu.',{after:16});
         T('On these pages',{size:13,f:'b',after:6});
