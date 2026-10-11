@@ -780,8 +780,9 @@ label.chk:hover input[type=checkbox]:not(:checked):not(:disabled){border-color:v
 #app:is(.no-doc,.home){grid-template-rows:var(--top-h) var(--tabs-h,0px) 0 minmax(0,1fr)}
 #app.tabs-on{--tabs-h:34px}
 #app:is(.no-doc,.home) #desk{grid-area:3/1/5/5}/* the whole width under the tab row (the grid gained a row for it) */
-#tabs{grid-area:tabs;display:none;align-items:flex-end;gap:2px;min-width:0;padding:0 8px;background:var(--chrome-2);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
-#tabs::-webkit-scrollbar{display:none}
+#tabs{grid-area:tabs;display:none;align-items:stretch;min-width:0;padding:0 4px 0 8px;background:var(--chrome-2);border-bottom:1px solid var(--line)}
+#tabs .dt-strip{flex:1;min-width:0;display:flex;align-items:flex-end;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+#tabs .dt-strip::-webkit-scrollbar{display:none}
 #app.tabs-on #tabs{display:flex}
 #tabs .dtab{flex:0 1 220px;min-width:96px;display:flex;align-items:center;height:29px;border-radius:8px 8px 0 0;color:var(--ink-2)}
 #tabs .dtab:hover{background:var(--chrome-3)}
@@ -889,6 +890,13 @@ label.chk:hover input[type=checkbox]:not(:checked):not(:disabled){border-color:v
  #hfind{flex:1 1 100%}
  #hnav .hide-m{display:none}
 }
+/* ===== Stage 7 part 2b, second half: the tab row like a browser's ===== */
+#tabs :is(.dt-sc,.dt-all){display:none;align-self:center;width:28px;height:28px}
+#tabs.ovf :is(.dt-sc,.dt-all){display:inline-grid}
+#tabs :is(.dt-sc,.dt-all) .i{width:16px;height:16px}
+.dt-strip.dragging .dtab:not(.drag){transition:transform .15s ease}
+#tabs .dtab.drag{position:relative;z-index:2;background:var(--chrome);color:var(--ink);box-shadow:var(--pop-shadow)}
+#tabs .dtab.on.drag{box-shadow:inset 0 2px 0 var(--accent),var(--pop-shadow)}
 /* @@CSS */
 </style>
 </head>
@@ -11591,7 +11599,7 @@ const Home={
     bus.emit('home',false);
   },
   /* home.js fills these in: the documents, the greeting and Back, Escape in the search */
-  card(){},chrome(){},esc(){return false;}
+  card(){},chrome(){},esc(){return false;},own(){}
 };
 Object.assign(ICONS,{home:'<path d="M4 11.5L12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/>'});
 if(!ICONS.file) ICONS.file='<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/>';
@@ -11606,6 +11614,7 @@ Boot.push(()=>{
     if(!Home.on||Dialog.stack.length||Menu.cur) return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!Home.esc(e)) Home.hide();return;}
     if(Home.keys.includes(comboKey(e))) return;
+    Home.own(e);/* keys the tab row handles itself (docs.js) */
     e.stopPropagation();
   },true);
 });
@@ -11935,6 +11944,7 @@ const Help={
       ['Organize',[['Rotate right, left',['R','Shift+R'],null],['Duplicate pages',[M('D')],null],['Delete pages',['Delete'],null],['Move pages',[M('Arrows')],null],['Open the page',['Enter'],null]]],
       ['Measure',[['Finish a perimeter or an area',['Enter','Double-click'],null],['Take back the last corner',['Backspace'],null],['Keep a side level, upright or at 45°',['Shift'],null],['Stop measuring',['Escape'],null]]],
       ['Forms and Fill & Sign',[['Next and previous field',['Tab','Shift+Tab'],null],['Leave the field',['Escape'],null]]],
+      ['Documents and tabs',[['Next and previous document',[M('Alt+Page Down'),M('Alt+Page Up')],['mod+alt+pagedown','mod+alt+pageup']],['Move the tab right, left',[M('Alt+Shift+Page Down'),M('Alt+Shift+Page Up')],['mod+alt+shift+pagedown','mod+alt+shift+pageup']],['Close a tab',['Middle-click'],null],['Between tabs, when one has the focus',['Arrows','Home','End'],null]]],
       ['Home',[['Back to the document, or clear the search',['Escape'],null]]]
     ];
     const seen=new Set(S.flatMap(([,r])=>r.flatMap(x=>x[1])));
@@ -13654,8 +13664,21 @@ Boot.push(()=>{Recent.render();Lib.ui();});
    instead of closing it; if that open fails, the parked one comes back. Closing asks only when work would be lost. The tab
    row shows the documents when there are two or more, and the home page lists them all.
    Part 2b: an open document's menu (Rename, Duplicate, Download, Show on the home page, Close, Close other tabs, Close tabs
-   to the right), used by the home page's rows; the tab row's own features (dragging, right-click, middle-click, keys,
-   scrolling) come next. */
+   to the right), used by the home page's rows and the tabs, and the tab row like a browser's (TabBar, below). */
+/* ===== Tab math (pure, unit-tested) ===== */
+/* where a dragged tab lands: i is its index, mid its middle now, mids the tabs' middles as laid out */
+function tabSlot(i,mid,mids){
+  let to=i;
+  for(let j=i+1;j<mids.length;j++) if(mid>mids[j]) to=j;
+  for(let j=i-1;j>=0;j--) if(mid<mids[j]) to=j;
+  return to;
+}
+/* how far tab j moves aside while tab i is dragged to slot to (w: the dragged tab's width and the gap) */
+const tabShift=(j,i,to,w)=>i<to&&j>i&&j<=to?-w:to<i&&j>=to&&j<i?w:0;
+const tabMove=(L,i,to)=>{const a=L.slice(),[x]=a.splice(i,1);a.splice(to,0,x);return a;};
+/* the tab a key goes to: d is 1 or -1, wrapping round; -1 when there are none */
+const tabStep=(i,d,n)=>n?((i+d)%n+n)%n:-1;
+/* ===== end of tab math ===== */
 const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib'];
 const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
 const Docs={
@@ -13823,18 +13846,102 @@ const Docs={
   show(id){Recent.flash=id;if(Home.on) Recent.render();else Home.show();},
   /* one after another, stopping at one kept open (Cancel) */
   async closeMany(ids){for(const id of ids){if(!this.has(id)) continue;await this.close(id);if(this.has(id)) break;}},
+  /* the next or previous document, wrapping round; and the front one's tab moved along */
+  step(d){const e=this.entry(),j=tabStep(Math.max(0,this.list.indexOf(e)),d,this.list.length);if(j>=0&&this.list[j]!==e) this.activate(this.list[j].id);},
+  shift(d){const e=this.entry(),i=this.list.indexOf(e),j=i+d;if(i<0||j<0||j>=this.list.length) return;this.list=tabMove(this.list,i,j);this.render();if(Home.on) Recent.render();},
   render(){
+    if(TabBar.drag) return;/* the drop renders */
     const n=this.list.length;
     $('#app').classList.toggle('tabs-on',n>1);
-    let bar=$('#tabs');
-    if(!bar){bar=h('nav',{id:'tabs',role:'tablist','aria-label':'Open documents'});$('#top').after(bar);}
-    bar.replaceChildren(...this.list.map(e=>{
+    const bar=$('#tabs')||TabBar.make(),s=bar.querySelector('.dt-strip');
+    s.replaceChildren(...this.list.map(e=>{
       const act=!e.parked&&e.id===App.docId,dirty=act?App.dirty:!!e.parked?.dirty,name=act?App.docName:e.name;
-      return h('div',{class:'dtab'+(act?' on':''),role:'tab','data-id':e.id,'aria-selected':String(act),title:name+(dirty?' (unsaved changes)':'')},
-        h('button',{type:'button',class:'dt-name',onclick:()=>act?Home.hide():this.activate(e.id)},h('span',null,name),dirty?h('i','dt-dot'):null),
-        h('button',{type:'button',class:'dt-x','aria-label':'Close '+name,title:'Close',html:icon('x'),onclick:ev=>{ev.stopPropagation();this.close(e.id);}}));
+      return h('div',{class:'dtab'+(act?' on':''),role:'tab','aria-selected':String(act),'data-id':e.id,title:name+(dirty?' (unsaved changes)':'')},
+        h('button',{type:'button',class:'dt-name',tabindex:act?null:'-1',onclick:()=>{if(TabBar.moved()) return;act?Home.hide():this.activate(e.id);}},h('span',null,name),dirty?h('i','dt-dot'):null),
+        h('button',{type:'button',class:'dt-x',tabindex:'-1','aria-label':'Close '+name,title:'Close',html:icon('x'),onclick:ev=>{ev.stopPropagation();this.close(e.id);}}));
     }));
-    bar.querySelector('.dtab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+    TabBar.fit();
+    s.querySelector('.dtab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }
+};
+/* ===== Stage 7 part 2b, second half: the tab row, like a browser's =====
+   Drag a tab to move it: past 6 px it follows the pointer and the others slide aside, and the drop reorders Docs.list
+   (a drag doesn't switch documents; renders wait for the drop). Right-click or long-press a tab for Docs.menu;
+   middle-click closes it. Left, Right, Home and End move between tabs while one has the focus. Tabs that don't fit
+   (they shrink to 96 px first) scroll: the wheel, buttons at either end, and a menu of every open document. */
+const TabBar={
+  until:0,drag:null,
+  moved(){return Date.now()<this.until;},
+  make(){
+    const s=h('div',{class:'dt-strip',role:'tablist','aria-label':'Open documents'});
+    const sc=(c,d,ic,t)=>h('button',{type:'button',class:'ib dt-sc '+c,tabindex:'-1','aria-label':t,title:t,html:icon(ic),onclick:()=>s.scrollBy({left:d*Math.max(120,s.clientWidth*0.7),behavior:'smooth'})});
+    const bar=h('nav',{id:'tabs','aria-label':'Documents'},sc('dt-l',-1,'chevL','Scroll the tabs left'),s,sc('dt-r',1,'chevR','Scroll the tabs right'),
+      h('button',{type:'button',class:'ib dt-all','aria-label':'All open documents',title:'All open documents',html:icon('chevD'),onclick:ev=>this.all(ev.currentTarget)}));
+    $('#top').after(bar);
+    s.addEventListener('pointerdown',e=>this.down(e));
+    s.addEventListener('mousedown',e=>{if(e.button===1&&e.target.closest('.dtab')) e.preventDefault();});/* no autoscroll */
+    s.addEventListener('auxclick',e=>{const t=e.target.closest('.dtab');if(e.button===1&&t){e.preventDefault();Docs.close(t.dataset.id);}});
+    s.addEventListener('contextmenu',e=>{const t=e.target.closest('.dtab');if(!t) return;e.preventDefault();Docs.menu(t.dataset.id,e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:t);});
+    onLongPress(s,(t,at)=>Docs.menu(t.dataset.id,at),'.dtab');
+    s.addEventListener('wheel',e=>{
+      if(e.ctrlKey||s.scrollWidth<=s.clientWidth+1) return;
+      const k=e.deltaMode===1?40:e.deltaMode===2?s.clientWidth:1;
+      s.scrollLeft+=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY)*k;e.preventDefault();
+    },{passive:false});
+    s.addEventListener('scroll',()=>this.ends(),{passive:true});
+    s.addEventListener('keydown',e=>this.key(e));
+    if(typeof ResizeObserver==='function') new ResizeObserver(()=>this.fit()).observe(s);
+    return bar;
+  },
+  /* the end buttons and the menu show only when the tabs don't fit */
+  fit(){
+    const bar=$('#tabs'),s=bar?.querySelector('.dt-strip');
+    if(!s) return;
+    bar.classList.toggle('ovf',s.scrollWidth>s.clientWidth+1);
+    this.ends();
+  },
+  ends(){
+    const bar=$('#tabs'),s=bar?.querySelector('.dt-strip');
+    if(!s) return;
+    bar.querySelector('.dt-l').disabled=s.scrollLeft<=1;
+    bar.querySelector('.dt-r').disabled=s.scrollLeft>=s.scrollWidth-s.clientWidth-1;
+  },
+  all(btn){Menu.open(btn,Docs.list.map(e=>{const act=!e.parked;return {label:act?App.docName:e.name,checked:act,run:()=>act?Home.hide():Docs.activate(e.id)};}));},
+  /* Left, Right, Home and End between the tabs (at home the key guard hands them over) */
+  key(e){
+    const b=e.target.closest?.('.dt-name');
+    if(!b) return false;
+    const L=$$('#tabs .dt-name'),i=L.indexOf(b),j={ArrowRight:tabStep(i,1,L.length),ArrowLeft:tabStep(i,-1,L.length),Home:0,End:L.length-1}[e.key];
+    if(j==null||!L[j]) return false;
+    e.preventDefault();e.stopPropagation();L[j].focus();L[j].scrollIntoView({block:'nearest',inline:'nearest'});
+    return true;
+  },
+  down(e){
+    if(e.button!==0||e.pointerType==='touch') return;
+    const t=e.target.closest('.dtab');
+    if(!t||e.target.closest('.dt-x')) return;
+    const s=t.parentNode,tabs=[...s.children],i=tabs.indexOf(t),x0=e.clientX,rs=tabs.map(x=>x.getBoundingClientRect()),sr=s.getBoundingClientRect(),r=rs[i];
+    const mids=rs.map(q=>q.left+q.width/2),gap=parseFloat(getComputedStyle(s).columnGap)||0;
+    let to=i;
+    const move=ev=>{
+      const dx=ev.clientX-x0;
+      if(!this.drag){if(Math.abs(dx)<6) return;this.drag={};t.classList.add('drag');s.classList.add('dragging');}
+      const d=clamp(dx,Math.min(0,sr.left-r.left),Math.max(0,sr.right-r.right));
+      t.style.transform=`translateX(${d}px)`;
+      to=tabSlot(i,r.left+r.width/2+d,mids);
+      tabs.forEach((x,j)=>{if(j!==i){const v=tabShift(j,i,to,r.width+gap);x.style.transform=v?`translateX(${v}px)`:'';}});
+    };
+    const up=()=>{
+      removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
+      if(!this.drag) return;
+      this.drag=null;this.until=Date.now()+350;/* the click that ends a drag doesn't switch */
+      s.classList.remove('dragging');
+      for(const x of tabs){x.style.transform='';x.classList.remove('drag');}
+      if(to!==i) Docs.list=tabMove(Docs.list,i,to);
+      Docs.render();
+      if(Home.on) Recent.render();
+    };
+    addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
   }
 };
 /* Opening something parks the open document instead of closing it */
@@ -13850,6 +13957,12 @@ const Docs={
 {const lo0=Lib.open.bind(Lib);Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
 bus.on('doc',()=>Docs.sync());
 bus.on('dirty',()=>Docs.render());
+/* Ctrl+Alt+Page Down and Page Up: the next and previous document (Chrome keeps Ctrl+Tab and Ctrl+Page Up/Down for its
+   own tabs, so a page never sees them); with Shift the front document's tab moves */
+Keys.bind(['mod+alt+pagedown','mod+alt+pageup'],e=>{if(Docs.list.length<2) return false;Docs.step(e.key==='PageDown'?1:-1);},{inInput:true});
+Keys.bind(['mod+alt+shift+pagedown','mod+alt+shift+pageup'],e=>{if(Docs.list.length<2) return false;Docs.shift(e.key==='PageDown'?1:-1);},{inInput:true});
+Home.keys.push('mod+alt+pagedown','mod+alt+pageup','mod+alt+shift+pagedown','mod+alt+shift+pageup');
+Home.own=e=>{if(e.target.closest?.('#tabs')) TabBar.key(e);};
 window.addEventListener('beforeunload',e=>{if(Docs.list.some(x=>x.parked?.dirty)){e.preventDefault();e.returnValue='';}});
 // @@file home.js
 
