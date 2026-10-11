@@ -899,6 +899,27 @@ label.chk:hover input[type=checkbox]:not(:checked):not(:disabled){border-color:v
 #tabs .dtab.on.drag{box-shadow:inset 0 2px 0 var(--accent),var(--pop-shadow)}
 /* Stage 7 part 2c: a tab whose document is unloaded */
 #tabs .dtab.cold:not(.on){color:var(--ink-3)}
+/* ===== Stage 7 part 3: the rest of the home page; Settings as wide as the window allows (user report) ===== */
+.dlg.set{width:min(clamp(480px,58vw,1000px),100%)}
+.set-dlg{display:block;columns:2 330px;column-gap:32px}
+.set-sec{break-inside:avoid;margin:0 0 20px}
+.set-sec .btn{justify-self:start}
+#hdocs{--soon:#9A5B00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #hdocs{--soon:#F2A74B}}
+:root[data-theme="dark"] #hdocs{--soon:#F2A74B}
+.hd-row{--hd-cols:minmax(0,3fr) minmax(52px,.45fr) minmax(68px,.55fr) minmax(108px,.85fr) minmax(108px,.85fr) 104px}
+@container hd (max-width:780px){.hd-row{--hd-cols:minmax(0,1fr) 52px 72px 112px 104px}}
+@container hd (max-width:560px){.hd-row{--hd-cols:minmax(0,1fr) 104px 104px}}
+@container hd (max-width:380px){.hd-row{--hd-cols:minmax(0,1fr) 104px}}
+.hd-act .ib.hd-pin.on{color:var(--accent)}
+.hd-pin.on .i path:nth-child(2){fill:currentColor}
+@media (hover:hover){.hd-row:not(:hover):not(:focus-within) .hd-pin:not(.on){opacity:0}}
+.hd-tx .hd-warn{font-weight:500}
+.hd-row.w-soon .hd-warn{color:var(--soon)}
+.hd-row.w-now .hd-warn{color:var(--danger)}
+.hd-grp>.hd-row.w-soon{box-shadow:inset 3px 0 0 var(--soon)}
+.hd-grp>.hd-row.w-now{box-shadow:inset 3px 0 0 var(--danger)}
+.hd-foot{margin:14px 10px 0;color:var(--ink-3);font-size:12px}
 /* @@CSS */
 </style>
 </head>
@@ -11963,7 +11984,7 @@ const Help={
       ['Measure',[['Finish a perimeter or an area',['Enter','Double-click'],null],['Take back the last corner',['Backspace'],null],['Keep a side level, upright or at 45°',['Shift'],null],['Stop measuring',['Escape'],null]]],
       ['Forms and Fill & Sign',[['Next and previous field',['Tab','Shift+Tab'],null],['Leave the field',['Escape'],null]]],
       ['Documents and tabs',[['Next and previous document',[M('Alt+Right'),M('Alt+Left')],['mod+alt+arrowright','mod+alt+arrowleft']],['Move the tab right, left',[M('Alt+Shift+Right'),M('Alt+Shift+Left')],['mod+alt+shift+arrowright','mod+alt+shift+arrowleft']],['Close a tab',['Middle-click'],null],['Between tabs, when one has the focus',['Arrows','Home','End'],null]]],
-      ['Home',[['Back to the document, or clear the search',['Escape'],null]]]
+      ['Home',[['Back to the document, or clear the search',['Escape'],null],['Move between documents in the list',['↑','↓','Home','End'],null],['Remove a kept document from this browser',['Delete'],null]]]
     ];
     const seen=new Set(S.flatMap(([,r])=>r.flatMap(x=>x[1])));
     for(const [t,rows] of S) out.push([t,rows.filter(r=>bound(r[2]))]);
@@ -13497,7 +13518,7 @@ const Lib={
       if(this.thumbKey!==snap.pages[0]){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
       const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
-      await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);S.docs.put(meta);});
+      await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);return Lib.putMeta(S,meta);});
       if(gen!==this.gen) return;
       for(const [k] of files) this.stored.add(k);
       for(const k of drop) this.stored.delete(k);
@@ -13550,6 +13571,21 @@ const Lib={
     const r=IDBKeyRange.bound(id+'/',id+'/\uffff');
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);S.files.delete(r);});
   },
+  /* a record written again keeps what isn't the document's own state (pinned) */
+  putMeta(S,meta){const r=S.docs.get(meta.id);r.onsuccess=()=>S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);return r;},
+  /* stage 7 part 3: pinned documents list first and are never removed */
+  async pin(id,on){await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(!r.result) return;const o={...r.result};if(on) o.pinned=true;else delete o.pinned;S.docs.put(o);};return r;});},
+  /* documents unused for longer than Settings says (Prefs keepDays; 0 keeps them) leave this browser; pinned and open ones stay */
+  async purge(){
+    const keep=+Prefs.get('keepDays',90);
+    if(!(keep>0)) return 0;
+    let L=[];try{L=await this.list();}catch(e){return 0;}
+    const open=new Set(Docs.list.map(e=>e.id));if(App.docId) open.add(App.docId);
+    const gone=docExpired(L,keep,Date.now(),open,+Prefs.get('keepFrom',0)||0);
+    for(const d of gone){try{await this.remove(d.id);}catch(e){}}
+    if(gone.length){const t=keep===365?'a year':keep+' days';toast(gone.length===1?`${gone[0].name} wasn’t opened in ${t}, so it was removed from this browser.`:`${gone.length} documents not opened in ${t} were removed from this browser.`);Recent.later();}
+    return gone.length;
+  },
   /* the open document as it is now, kept as a new document under another name (Duplicate); the new one's id */
   async dup(name){
     const id=uid('d'),now=Date.now(),P=this.pack(id,new Set());
@@ -13565,7 +13601,7 @@ const Lib={
     const nid=uid('d'),now=Date.now(),r=IDBKeyRange.bound(id+'/',id+'/\uffff');
     const [meta,state,keys,vals]=await LibDB.tx(['docs','states','files'],'readonly',S=>[S.docs.get(id),S.states.get(id),S.files.getAllKeys(r),S.files.getAll(r)]);
     if(!meta||!state) throw new Error('That document is no longer in this browser.');
-    await LibDB.tx(['docs','states','files'],'readwrite',S=>{keys.forEach((k,i)=>S.files.put(vals[i],nid+String(k).slice(id.length)));S.states.put({...state,docName:name},nid);S.docs.put({...meta,id:nid,name,created:now,opened:now,edited:now});});
+    await LibDB.tx(['docs','states','files'],'readwrite',S=>{keys.forEach((k,i)=>S.files.put(vals[i],nid+String(k).slice(id.length)));S.states.put({...state,docName:name},nid);S.docs.put({...meta,id:nid,name,created:now,opened:now,edited:now,pinned:undefined});});
     return nid;
   },
   /* a kept document's new name, in its record and its state (nothing to do for one that isn't kept) */
@@ -13639,15 +13675,30 @@ const Settings={
     lang.addEventListener('change',()=>Prefs.set('ocrLang',lang.value));
     const unl=h('select',{class:'field','aria-label':'Unload documents after'},...[[2,'2 minutes'],[10,'10 minutes'],[30,'30 minutes'],[0,'Never']].map(([v,l])=>h('option',{value:String(v),selected:+Prefs.get('unloadAfter',10)===v},l)));
     unl.addEventListener('change',()=>{Prefs.set('unloadAfter',+unl.value);Docs.sweep();});
+    const keepSel=h('select',{class:'field','aria-label':'Keep documents for'},...[[30,'30 days'],[90,'90 days'],[365,'A year'],[0,'Forever']].map(([v,l])=>h('option',{value:String(v),selected:+Prefs.get('keepDays',90)===v},l)));
+    keepSel.addEventListener('change',()=>{Prefs.set('keepDays',+keepSel.value);Prefs.set('keepFrom',Date.now());Recent.later();});
+    const stor=h('p','set-note set-stor','Checking how much space Folio uses…'),prot=h('button',{type:'button',class:'btn',hidden:true},'Ask the browser to keep it');
+    const showStore=async()=>{
+      const S=navigator.storage;
+      if(!S?.estimate){stor.textContent='How much space Folio uses shows on a secure (HTTPS) connection.';return;}
+      try{
+        const [e,p]=await Promise.all([S.estimate(),S.persisted?S.persisted():false]);
+        stor.textContent=`Folio uses ${fmtBytes(e.usage||0)} in this browser, of about ${fmtBytes(e.quota||0)} it may use. `+(p?'The browser keeps it even when space runs low.':'The browser may clear it when space runs low.');
+        prot.hidden=!!p||!S.persist;
+      }catch(x){stor.textContent='This browser doesn’t say how much space Folio uses.';}
+    };
+    prot.addEventListener('click',async()=>{let ok=false;try{ok=await navigator.storage.persist();}catch(x){}if(!ok) toast('The browser didn’t agree. Browsers decide by how much you use a site; bookmarking Folio can help.');showStore();});
+    showStore();
     const body=h('div','set-dlg',
       sec('Documents',tog('Save documents automatically',Lib.on(),v=>Lib.setAuto(v)),
         note('Folio keeps your documents in this browser as you work, so you can reopen them from the home page. With this off, press Ctrl+S to keep a document here, and Folio asks before closing changes you haven’t saved. Ctrl+E downloads a document as a PDF.'),
-        fld('Unload documents in the background after',unl),note('Unloading frees memory. A document reloads from this browser when you go back to it, with its undo history starting over. Documents with unsaved changes stay loaded.')),
+        fld('Unload documents in the background after',unl),note('Unloading frees memory. A document reloads from this browser when you go back to it, with its undo history starting over. Documents with unsaved changes stay loaded.'),
+        fld('Keep documents in this browser for',keepSel),note('Counted from when you last opened a document. Pinned and open documents are always kept, and the home page warns about others in their last week. A change gives every document at least a week.'),stor,prot),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
       sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
-    return Dialog.open({title:'Settings',body,actions:[{label:'Done',value:true,kind:'primary'}]});
+    return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}]});
   }
 };
 /* Wiring: changes, documents opened or made, leaving one, the page going away, fonts once pages render */
@@ -13716,6 +13767,7 @@ const Docs={
     const e=this.entry();
     if(!e||!App.pages.length) return false;
     Mode.cur?.commit?.();
+    for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
@@ -13816,6 +13868,47 @@ const Docs={
     };
     this.w=setTimeout(tick,300);
   },
+  /* ===== Stage 7 part 3's fix (user report): turning autosave on saves the documents in the background too =====
+     Their state is taken (Lib.pack) with App, History's cache and the selection lent to them for that one synchronous
+     moment; the write then goes on with nothing borrowed. The thumbnail waits for their next save in front. */
+  async saveParked(e){
+    const st=e.parked;
+    if(!st||st.unloaded) return true;
+    const L=st.lib;
+    if(L.inLib&&L.ver===L.saved&&L.st!=='error') return true;
+    if(e.saving) return e.saving;
+    const run=async()=>{
+      const keep={},was={sources:App.sources,assets:App.assets,cache:History.cache,sp:Sel.page,si:Sel.ids},ver=L.ver;
+      for(const k of DOC_KEYS) keep[k]=App[k];
+      let P;
+      try{
+        for(const k of DOC_KEYS) App[k]=st[k];
+        App.sources=st.sources;App.assets=st.assets;History.cache=st.hist.cache;Sel.page=null;Sel.ids=new Set();
+        P=Lib.pack(st.docId,L.stored);
+      }finally{
+        for(const k of DOC_KEYS) App[k]=keep[k];
+        App.sources=was.sources;App.assets=was.assets;History.cache=was.cache;Sel.page=was.sp;Sel.ids=was.si;
+      }
+      const id=st.docId,now=Date.now();
+      const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:L.thumb||null,view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
+      try{
+        await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);for(const k of P.drop) S.files.delete(k);S.states.put(P.state,id);return Lib.putMeta(S,meta);});
+        for(const [k] of P.files) L.stored.add(k);
+        for(const k of P.drop) L.stored.delete(k);
+        Object.assign(L,{inLib:true,at:Date.now(),st:'saved',err:null,created:meta.created,opened:meta.opened});
+        L.saved=Math.max(L.saved,ver);
+        if(L.ver===L.saved) st.dirty=false;
+        return true;
+      }catch(err){L.st='error';L.err=err;console.warn('Folio library',err);return false;}
+    };
+    e.saving=run().finally(()=>{e.saving=null;});
+    return e.saving;
+  },
+  async saveAll(){
+    for(const e of [...this.list]) if(e.parked&&!e.parked.unloaded) await this.saveParked(e);
+    this.render();
+    Recent.later();
+  },
   /* ===== Stage 7 part 2c: documents unused for a while are unloaded, and reload from this browser when brought back =====
      A document in the background for the time set in Settings (Prefs unloadAfter, minutes; 0 never), fully saved in this
      browser, lets go of its PDFs, images and undo history; its entry keeps a stub (unloaded, its name, page count,
@@ -13857,16 +13950,18 @@ const Docs={
   info(e,rec){
     const front=!e.parked&&e.id===App.docId,st=e.parked||{pages:[],lib:{}},lb=front?Lib:(st.lib||{});
     const srcs=front?App.sources:st.sources,bytes=srcs?[...srcs.values()].reduce((n,s)=>n+(s.bytes?.length||0),0):0;
-    return {id:e.id,front,cold:!!st.unloaded,name:(front?App.docName:e.name)||'Untitled.pdf',pages:front?App.pages.length:st.unloaded?st.n:(st.pages||[]).length,dirty:front?!!App.dirty:!!st.dirty,
+    return {id:e.id,front,cold:!!st.unloaded,pinned:!!rec?.pinned,kept:!!rec,name:(front?App.docName:e.name)||'Untitled.pdf',pages:front?App.pages.length:st.unloaded?st.n:(st.pages||[]).length,dirty:front?!!App.dirty:!!st.dirty,
       size:rec?.size||bytes,edited:lb.edited||rec?.edited||0,opened:lb.opened||rec?.opened||0,thumb:lb.thumb||rec?.thumb||null};
   },
   /* an open document's menu: its tab's, and its row's on the home page */
-  menu(id,at){
+  async menu(id,at){
     const e=this.entry(id);
     if(!e) return;
+    let rec=null;try{rec=await LibDB.tx(['docs'],'readonly',S=>S.docs.get(id));}catch(x){}
+    if(!this.has(id)) return;
     const i=this.list.indexOf(e),n=this.list.length;
     Menu.open(at,[{label:'Rename…',icon:'rename',run:()=>this.rename(id)},{label:'Duplicate',icon:'dup',run:()=>this.duplicate(id)},
-      {label:'Download',icon:'download',kbd:e.parked?null:MOD+'E',run:()=>this.download(id)},...(Home.on?[]:[{label:'Show on the home page',icon:'home',run:()=>this.show(id)}]),'-',
+      {label:'Download',icon:'download',kbd:e.parked?null:MOD+'E',run:()=>this.download(id)},...(rec?[{label:rec.pinned?'Unpin':'Pin to the top',icon:'pin',run:()=>Recent.pin(rec,!rec.pinned)}]:[]),...(Home.on?[]:[{label:'Show on the home page',icon:'home',run:()=>this.show(id)}]),'-',
       {label:'Close',icon:'x',run:()=>this.close(id)},{label:'Close other tabs',disabled:n<2,run:()=>this.closeMany(this.list.filter(x=>x!==e).map(x=>x.id))},
       {label:'Close tabs to the right',disabled:i>=n-1,run:()=>this.closeMany(this.list.slice(i+1).map(x=>x.id))}]);
   },
@@ -14012,6 +14107,8 @@ const TabBar={
   Docs.after=id;Docs.pend=id;Docs.watch();
   return true;
 };}
+/* Turning autosave on saves the documents in the background too (user report after 2c) */
+{const sa0=Lib.setAuto.bind(Lib);Lib.setAuto=function(v){sa0(v);if(v) Docs.saveAll();};}
 /* A document from the library that's already open: its tab */
 {const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
 bus.on('doc',()=>Docs.sync());
@@ -14061,13 +14158,21 @@ function pdfName(s){
   s=String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'-').replace(/\s+/g,' ').trim();
   return !s||/^\.pdf$/i.test(s)?'':/\.pdf$/i.test(s)?s:s+'.pdf';
 }
+/* how many days a kept document has before it goes (keep: days kept, 0 forever; from: when that setting last changed,
+   which gives every document a week at least) */
+const docLeft=(used,keep,now,from=0)=>keep>0?Math.ceil((Math.max(used+keep*864e5,from+7*864e5)-now)/864e5):Infinity;
+const docWarn=left=>left<=1?'now':left<=7?'soon':null;
+const docWarnText=left=>left<=1?'Removed within a day: open or pin it to keep it':`Removed in ${left} days: open or pin it to keep it`;
+/* the documents to remove: unused too long, not pinned, not open */
+const docExpired=(L,keep,now,open,from=0)=>keep>0?L.filter(d=>!d.pinned&&!open.has(d.id)&&docLeft(docUsed(d),keep,now,from)<=0):[];
 /* ===== end of home page lists ===== */
 Object.assign(ICONS,{
   goBack:'<circle cx="12" cy="12" r="8.5"/><path d="M12.5 8.5 9 12l3.5 3.5M9.3 12H16"/>',
   search:'<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/>',
   rename:'<path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="m13 7 4 4"/>',
   arUp:'<path d="M12 18.5v-13M7.5 10 12 5.5l4.5 4.5"/>',
-  arDown:'<path d="M12 5.5v13M7.5 14l4.5 4.5 4.5-4.5"/>'
+  arDown:'<path d="M12 5.5v13M7.5 14l4.5 4.5 4.5-4.5"/>',
+  pin:'<path d="M9 3.5h6"/><path d="M10 3.5v5.2L7.2 12.5h9.6L14 8.7V3.5z"/><path d="M12 12.5v8"/>'
 });
 const HOME_COLS=[['name','Name'],['pages','Pages'],['size','Size'],['edited','Edited'],['opened','Opened']];
 /* a name typed in the Rename dialog ('' when cancelled or empty), the text selected to type over */
@@ -14090,6 +14195,7 @@ const Recent={
     if(this.L) this.paint(host,this.L,false);
     let L=this.L||[];
     try{L=await Lib.list();}catch(e){}
+    try{const es=await navigator.storage?.estimate?.();if(es) this.est=es.usage;}catch(e){}
     if(n!==this.n) return;/* a newer one is on its way */
     this.L=L;this.paint(host,L,true);
   },
@@ -14098,15 +14204,17 @@ const Recent={
     this.urls=[];
     const by=new Map(L.map(d=>[d.id,d])),q=this.q,s=this.sort();
     const open=Docs.list.map(e=>Docs.info(e,by.get(e.id))).filter(d=>docMatch(d.name,q));
-    const rest=docSort(L.filter(d=>!Docs.has(d.id)&&d.id!==App.docId&&docMatch(d.name,q)),s.k,s.d);
+    const kept=L.filter(d=>!Docs.has(d.id)&&d.id!==App.docId&&docMatch(d.name,q)),pins=docSort(kept.filter(d=>d.pinned),s.k,s.d),rest=docSort(kept.filter(d=>!d.pinned),s.k,s.d);
     host.classList.toggle('none',!Docs.list.length&&!L.length);
     if(!Docs.list.length&&!L.length){host.replaceChildren(this.empty());return;}
     const col=([k,l])=>{const on=s.k===k;return h('button',{type:'button',class:`hd-c c-${k} hd-sort`+(on?' on':''),role:'columnheader','aria-sort':on?(s.d>0?'ascending':'descending'):'none',title:`Sort by ${l.toLowerCase()}`,onclick:()=>this.setSort(k)},
       h('span',null,l),on?h('span',{class:'hd-ar',html:icon(s.d>0?'arUp':'arDown','i s')}):null);};
     const out=[h('div',{class:'hd-row hd-head',role:'row'},...HOME_COLS.map(col),h('span',{class:'hd-c c-act',role:'columnheader','aria-label':'Actions'}))];
     if(open.length) out.push(this.group('Open now',open.map(d=>this.row(d,true)),'open'));
+    if(pins.length) out.push(this.group('Pinned',pins.map(d=>this.row(d,false)),'pinned'));
     if(rest.length) out.push(this.group('Recent',rest.map(d=>this.row(d,false)),'recent'));
-    if(!open.length&&!rest.length) out.push(h('p','hd-none',`No documents match “${q.trim()}”.`));
+    if(!open.length&&!pins.length&&!rest.length) out.push(h('p','hd-none',`No documents match “${q.trim()}”.`));
+    out.push(h('p','hd-foot',`${plural(L.length,'document')} kept in this browser`+(this.est?` · ${fmtBytes(this.est)} of storage`:'')));
     host.replaceChildren(...out);
     if(fin&&this.flash){
       const r=$$('.hd-row[data-doc]',host).find(x=>x.dataset.doc===this.flash);
@@ -14121,24 +14229,46 @@ const Recent={
     const sub=[d.front?'Current':'',d.cold?'Unloaded to save memory':'',d.dirty?'Unsaved changes':''].filter(Boolean).join(' · ');
     const meta=[d.pages!=null?plural(d.pages,'page'):'',d.size?fmtBytes(d.size):''].filter(Boolean).join(' · ');
     const at=t=>t?new Date(t).toLocaleString():'',ago=t=>t?libAgo(t):'—',used=docUsed(d);
-    return h('div',{class:'hd-row'+(d.front?' front':''),role:'row','data-doc':d.id,
+    const left=!open&&!d.pinned?docLeft(used,+Prefs.get('keepDays',90),Date.now(),+Prefs.get('keepFrom',0)||0):Infinity,w=docWarn(left);
+    return h('div',{class:'hd-row'+(d.front?' front':'')+(w?' w-'+w:''),role:'row','data-doc':d.id,
         onclick:e=>{if(!e.target.closest('.hd-act')) this.go(d,open);},
         oncontextmenu:e=>{e.preventDefault();this.menu(d,open,e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:e.currentTarget.querySelector('.hd-more'));}},
       h('div',{class:'hd-c c-name',role:'cell'},
         h('button',{type:'button',class:'hd-open',title:open?(d.front?`Back to ${d.name}`:`Switch to ${d.name}`):`Open ${d.name}`},th,
-          h('span','hd-tx',h('b',null,d.name),sub?h('small',null,sub):null,meta?h('small','hd-meta',meta):null))),
+          h('span','hd-tx',h('b',null,d.name),sub?h('small',null,sub):null,w?h('small','hd-warn',docWarnText(left)):null,meta?h('small','hd-meta',meta):null))),
       h('span',{class:'hd-c c-pages',role:'cell'},d.pages!=null?String(d.pages):'—'),
       h('span',{class:'hd-c c-size',role:'cell'},d.size?fmtBytes(d.size):'—'),
       h('span',{class:'hd-c c-edited',role:'cell',title:at(d.edited)},ago(d.edited)),
       h('span',{class:'hd-c c-opened',role:'cell',title:at(used)},ago(used)),
       h('span',{class:'hd-c c-act hd-act',role:'cell'},
+        (open?d.kept:true)?h('button',{type:'button',class:'ib hd-pin'+(d.pinned?' on':''),'aria-pressed':String(!!d.pinned),'aria-label':(d.pinned?'Unpin ':'Pin ')+d.name,title:d.pinned?'Unpin':'Pin to the top',html:icon('pin'),onclick:()=>this.pin(d,!d.pinned)}):null,
         h('button',{type:'button',class:'ib hd-more','aria-label':`More for ${d.name}`,title:'More',html:icon('more'),onclick:e=>this.menu(d,open,e.currentTarget)}),
         open?h('button',{type:'button',class:'ib hd-x','aria-label':`Close ${d.name}`,title:'Close',html:icon('x'),onclick:()=>Docs.close(d.id)}):null));
+  },
+  async pin(d,on){
+    try{await Lib.pin(d.id,on);}catch(e){toast('It couldn’t be pinned: '+(e?.message||e),{kind:'err'});}
+    this.render();
+  },
+  /* the keyboard on the list: arrows, Home and End between documents; Delete asks to remove a kept one */
+  key(e){
+    const b=e.target.closest?.('#hdocs .hd-open');
+    if(!b||e.ctrlKey||e.metaKey||e.altKey) return false;
+    const L=$$('#hdocs .hd-open'),i=L.indexOf(b),r=b.closest('.hd-row');
+    if(e.key==='Delete'){
+      const d=r?.closest('.hd-grp')?.dataset.g!=='open'&&this.L?.find(x=>x.id===r.dataset.doc);
+      if(!d) return false;
+      e.preventDefault();e.stopPropagation();this.remove(d);return true;
+    }
+    const j={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:L.length-1}[e.key];
+    if(j==null) return false;
+    const t=L[clamp(j,0,L.length-1)];
+    e.preventDefault();e.stopPropagation();t.focus();t.scrollIntoView({block:'nearest'});
+    return true;
   },
   go(d,open){if(!open) Lib.open(d.id);else if(d.front) Home.hide();else Docs.activate(d.id);},
   menu(d,open,at){
     if(open) return Docs.menu(d.id,at);
-    Menu.open(at,[{label:'Open',icon:'open',run:()=>Lib.open(d.id)},{label:'Download',icon:'download',run:()=>this.download(d)},
+    Menu.open(at,[{label:'Open',icon:'open',run:()=>Lib.open(d.id)},{label:d.pinned?'Unpin':'Pin to the top',icon:'pin',run:()=>this.pin(d,!d.pinned)},{label:'Download',icon:'download',run:()=>this.download(d)},
       {label:'Rename…',icon:'rename',run:()=>this.rename(d)},{label:'Duplicate',icon:'dup',run:()=>this.duplicate(d)},'-',
       {label:'Remove from this browser',icon:'trash',run:()=>this.remove(d)}]);
   },
@@ -14190,9 +14320,14 @@ Boot.push(()=>{
     f.addEventListener('keydown',e=>{if(!Home.on&&e.key==='Escape'&&f.value){e.preventDefault();e.stopPropagation();Home.esc(e);}});
   }
   $('#hnav .hn-back')?.addEventListener('click',()=>Home.hide());
+  $('#hdocs')?.addEventListener('keydown',e=>Recent.key(e));
+  if(!(+Prefs.get('keepFrom',0)>0)) Prefs.set('keepFrom',Date.now());/* nothing goes in this setting's first week */
+  setTimeout(()=>Lib.purge(),4000);setInterval(()=>Lib.purge(),36e5);
   $('#hnav .hn[aria-current="page"]')?.addEventListener('click',()=>$('#hmain')?.scrollTo({top:0,behavior:'smooth'}));
   Home.chrome();
 });
+/* at home the key guard hands the list its keys */
+{const own0=Home.own;Home.own=e=>{if(e.target.closest?.('#hdocs')) Recent.key(e);else own0(e);};}
 /* @@JS */
 boot();
 </script>
