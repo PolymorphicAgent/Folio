@@ -1013,6 +1013,25 @@ label.chk.bk-doc input{grid-row:1/span 2}
 .wipe-dlg{display:grid;gap:10px}
 .wipe-dlg p{margin:0;line-height:1.45}
 .wipe-ph{font-weight:600;white-space:nowrap}
+/* ===== After stage 7 part 6b: protected documents show a lock, not their first page; printing ===== */
+.hd-th.locked{display:grid;place-items:center;color:var(--ink-3)}
+.hd-th.locked .i{width:20px;height:20px}
+.dlg.print{width:min(460px,100%)}
+.pr-dlg{display:grid;gap:12px}
+.pr-dlg .fld{margin:0}
+.pr-range[hidden]{display:none}
+.pr-range .field{width:min(220px,100%)}
+#print-pages{display:none}
+@media print{
+ html,body{height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important}
+ body>*{display:none!important}
+ body.printing>#print-pages{display:block!important}
+ #print-pages .pp{break-after:page;break-inside:avoid}
+ #print-pages .pp:last-child{break-after:auto}
+ #print-pages img{display:block;max-width:100%;max-height:100vh;object-fit:contain;margin:0 auto}
+ body:not(.printing)::before{content:'To print this document, use Print in Folio (Ctrl+P): it prints the pages as they’d download.';display:block;padding:48pt;font:14pt/1.5 'IBM Plex Sans',Arial,sans-serif;color:#000}
+ @page{margin:0}
+}
 /* @@CSS */
 </style>
 </head>
@@ -13701,10 +13720,10 @@ const Lib={
     this.st='saving';this.ui();
     try{
       const {snap,state,files,drop,size}=this.pack(id,this.stored);
-      let thumb=this.thumb;const tk=this.tkey(snap);
-      if(this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
+      const hide=this.hideThumb();let thumb=hide?null:this.thumb;const tk=this.tkey(snap);
+      if(!hide&&this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
-      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
       await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);return Lib.putMeta(S,meta);});
       if(gen!==this.gen) return;
       for(const [k] of files) this.stored.add(k);
@@ -13735,9 +13754,12 @@ const Lib={
     return b;
   },
   /* what the thumbnail shows: page 1, and the watermark when page 1 has one */
-  tkey(snap){return snap.pages[0]+(WM.on(0)?'\n'+snap.wm:'');},
+  tkey(snap){return snap.pages[0]+(WM.on(0)?'\n'+snap.wm:'')+(this.hideThumb()?'\nlocked':'');},
+  /* whether the document's thumbnail is left out (protect.js: a document that asks for a password) */
+  hideThumb(){return false;},
   /* a kept thumbnail drawn before watermarks showed in thumbnails is drawn again, once (after stage 7 part 4) */
   async reThumb(id){
+    if(this.hideThumb()) return;
     const gen=this.gen;
     try{
       const b=await this.makeThumb();
@@ -13792,8 +13814,9 @@ const Lib={
     const id=uid('d'),now=Date.now(),P=this.pack(id,new Set());
     P.state.docName=name;
     let thumb=this.thumb;
-    if(this.thumbKey!==this.tkey(P.snap)){try{thumb=(await this.makeThumb())||thumb;}catch(e){}}
-    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,thumbV:2,view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+    const hide=this.hideThumb();
+    if(hide) thumb=null;else if(this.thumbKey!==this.tkey(P.snap)){try{thumb=(await this.makeThumb())||thumb;}catch(e){}}
+    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);S.states.put(P.state,id);S.docs.put(meta);});
     return id;
   },
@@ -14098,8 +14121,8 @@ const Docs={
         for(const k of DOC_KEYS) App[k]=keep[k];
         App.sources=was.sources;App.assets=was.assets;History.cache=was.cache;Sel.page=was.sp;Sel.ids=was.si;
       }
-      const id=st.docId,now=Date.now();
-      const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:L.thumb||null,view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
+      const id=st.docId,now=Date.now(),pr=st.sources?.get?.(st.primary),hide=!!(pr?.encrypted&&pr.password!=null);
+      const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:hide?null:L.thumb||null,...(hide?{locked:true}:{}),view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
       try{
         await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);for(const k of P.drop) S.files.delete(k);S.states.put(P.state,id);return Lib.putMeta(S,meta);});
         for(const [k] of P.files) L.stored.add(k);
@@ -14160,7 +14183,7 @@ const Docs={
     const front=!e.parked&&e.id===App.docId,st=e.parked||{pages:[],lib:{}},lb=front?Lib:(st.lib||{});
     const srcs=front?App.sources:st.sources,bytes=srcs?[...srcs.values()].reduce((n,s)=>n+(s.bytes?.length||0),0):0;
     return {id:e.id,front,cold:!!st.unloaded,pinned:!!rec?.pinned,kept:!!rec,name:(front?App.docName:e.name)||'Untitled.pdf',pages:front?App.pages.length:st.unloaded?st.n:(st.pages||[]).length,dirty:front?!!App.dirty:!!st.dirty,
-      size:rec?.size||bytes,edited:lb.edited||rec?.edited||0,opened:lb.opened||rec?.opened||0,thumb:lb.thumb||rec?.thumb||null};
+      size:rec?.size||bytes,edited:lb.edited||rec?.edited||0,opened:lb.opened||rec?.opened||0,thumb:lb.thumb||rec?.thumb||null,locked:!!rec?.locked};
   },
   /* an open document's menu: its tab's, and its row's on the home page */
   async menu(id,at){
@@ -14444,6 +14467,7 @@ const Recent={
   row(d,open){
     const th=h('span','hd-th');
     if(d.thumb){const u=URL.createObjectURL(d.thumb);this.urls.push(u);th.style.backgroundImage=`url("${u}")`;}
+    else if(d.locked){th.classList.add('locked');th.innerHTML=icon('lock');th.title='Protected with a password';}
     const sub=[d.front?'Current':'',d.cold?'Unloaded to save memory':'',d.dirty?'Unsaved changes':''].filter(Boolean).join(' · ');
     const meta=[d.pages!=null?plural(d.pages,'page'):'',d.size?fmtBytes(d.size):''].filter(Boolean).join(' · ');
     const at=t=>t?new Date(t).toLocaleString():'',ago=t=>t?libAgo(t):'—',used=docUsed(d);
@@ -15308,7 +15332,10 @@ Boot.push(()=>{try{if(sessionStorage.getItem('folio-wiped')){sessionStorage.remo
    browser has.)
    Part 6b: protected PDFs are decrypted in Folio (pdfDecrypt: RC4 40 to 128 bits, AES-128, AES-256), in memory only, so
    pdf-lib can read them and their pages keep their text when saved; a document opened from one keeps its protection on
-   downloads, and limits set by the file's author stay until its permissions password is typed. */
+   downloads, and limits set by the file's author stay until its permissions password is typed.
+   After 6b (user request): changing the protection changes Folio's own copy too (Protect.store: the stored file is
+   encrypted anew, or decrypted when the protection goes), so a reopened document asks for exactly the password a download
+   would, and the password typed to open it is used for downloads; a document that asks for a password shows no thumbnail. */
 Object.assign(ICONS,{lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>'});
 
 /* ===== PDF encryption (pure, unit-tested) ===== */
@@ -15465,11 +15492,16 @@ async function secKey(sec,pw,ownerOnly=false){
   }
   const p=pwBytes(pw),U=sec.U.slice(0,48),O=sec.O.slice(0,48),z=new Uint8Array(16);
   const H=sec.R===5?(a,s,u=new Uint8Array(0))=>shaN(256,catB(a,s,u)):hash2B;
-  if(eqB(await H(p,O.slice(32,40),U),O.slice(0,32))) return {key:await aesDecRaw(await H(p,O.slice(40,48),U),z,sec.OE.slice(0,32)),auth:'owner'};
+  if(eqB(await H(p,O.slice(32,40),U),O.slice(0,32))){const key=await aesDecRaw(await H(p,O.slice(40,48),U),z,sec.OE.slice(0,32));return !ownerOnly&&eqB(await H(p,U.slice(32,40)),U.slice(0,32))?{key,auth:'owner',user:String(pw||'')}:{key,auth:'owner'};}
   if(ownerOnly) return null;
   if(eqB(await H(p,U.slice(32,40)),U.slice(0,32))) return {key:await aesDecRaw(await H(p,U.slice(40,48)),z,sec.UE.slice(0,32)),auth:'user'};
   return null;
 }
+/* a file's security as JSON (kept with the document, so locked limits can still be unlocked once Folio's copy is encrypted anew), and back */
+const hexB=t=>new Uint8Array((String(t||'').match(/../g)||[]).map(x=>parseInt(x,16)));
+const SEC_B=['O','U','OE','UE','id0'];
+const secOut=s=>({V:s.V,R:s.R,P:s.P,len:s.len,encMeta:s.encMeta,...Object.fromEntries(SEC_B.map(k=>[k,pdfHex(s[k]||new Uint8Array(0))]))});
+const secIn=c=>({...c,...Object.fromEntries(SEC_B.map(k=>[k,hexB(c[k])]))});
 /* ===== end of PDF decryption ===== */
 
 /* A saved PDF, encrypted: pw {user, owner}, st App.protect */
@@ -15591,7 +15623,7 @@ const Decrypt={
     }));
   },
   /* whether a password is the file's permissions (owner) password */
-  async ownerOk(src,pw){const D=await this.of(src);if(!D?.sec) return false;try{return (await secKey(D.sec,pw,true))?.auth==='owner';}catch(e){return false;}}
+  async ownerOk(src,pw){const c=App.protect?.chk,sec=c?secIn(c):(await this.of(src))?.sec;if(!sec) return false;try{return (await secKey(sec,pw,true))?.auth==='owner';}catch(e){return false;}}
 };
 const rndPw=()=>pdfHex(crypto.getRandomValues(new Uint8Array(18)));
 App.protect=null;App.pw=null;
@@ -15655,15 +15687,17 @@ const Protect={
       h('p','set-note','Downloads, extracted pages and split files are encrypted with AES-256, which current PDF readers open. Folio doesn’t keep the passwords: once this document is reopened, it asks for them again before a download.'));
     const v=await Dialog.open({title:again?'Type the passwords again':'Protect with a password',body,cls:'pw',
       actions:[{label:'Cancel',value:null},...(App.protect?[rm]:[]),act],init:()=>{sync();(tOpen.checked?u1:lock?lp:o1).focus();}});
-    if(v==='off'){History.push('Remove password');App.protect=null;App.pw=null;markDirty();this.ui();toast('Protection removed: downloads open without a password.');return 'off';}
+    if(v==='off'){History.push('Remove password');App.protect=null;App.pw=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
     if(v!=='on') return null;
     const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
-    if(lock){st.lock=true;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
-    const strip=o=>o&&JSON.stringify({...o,from:undefined});
+    if(lock){st.lock=true;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
+    const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
+    const same=strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
     if(strip(st)!==strip(App.protect)){History.push(App.protect?'Change password':'Password');markDirty();}
     App.protect=st;App.pw={user:st.open?u1.value:'',owner:st.restrict?(lock?(App.pw?.owner||rndPw()):(unlocked&&!o1.value?unlocked:o1.value)):u1.value};
     this.ui();
-    if(!again) toast(st.open?'Password set: downloads ask for it.':'Limits set: downloads keep them.');
+    if((!same||again)&&st.from!=='source'&&await this.store()) markDirty();
+    if(!again) toast(st.open?'Password set: this document and its downloads ask for it.':'Limits set: downloads keep them.');
     return 'on';
   },
   /* a document opened from a protected PDF keeps its protection on downloads: the choices now, from what PDF.js reports;
@@ -15677,26 +15711,55 @@ const Protect={
     this.ui();
     Decrypt.of(src).then(()=>this.adopt(src));
   },
-  /* the passwords for a protection that came from the source: the one typed to open it, and for the author's limits a
-     random permissions password, or the file's own when that's what was typed */
+  /* the passwords once the primary file is decrypted: the one typed to open it (the user's, or recovered from the owner's
+     where the encryption allows); the permissions password when that's what was typed, a random one for limits set by
+     the file's author, otherwise asked for before a download */
   adopt(src){
     const D=src?.decd,st=App.protect;
-    if(!D?.auth||App.primary!==src.id||st?.from!=='source'||App.pw) return;
-    const typed=src.password||'';
-    if(D.auth==='owner'){
-      delete st.lock;
-      App.pw=st.open&&D.user==null?null:{user:st.open?D.user:'',owner:typed};/* AES-256: the user password can't be recovered from the owner's */
-    }else App.pw={user:st.open?typed:'',owner:st.restrict?rndPw():typed};
+    if(!D?.auth||App.primary!==src.id||!st||App.pw) return;
+    const typed=src.password||'',own=D.auth==='owner',user=own?(D.user??null):typed;
+    if(own&&st.lock){delete st.lock;delete st.chk;}/* the file's own permissions password: its limits are the user's to change */
+    else if(st.lock&&!st.chk&&D.sec) st.chk=secOut(D.sec);
+    App.pw={user:st.open?user:'',owner:st.restrict?(st.lock?rndPw():own?typed:null):(user??typed)};
     this.ui();
+  },
+  /* what a download still needs typed */
+  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(st.open&&pw.user==null)||(st.restrict&&!st.lock&&!pw.owner));},
+  /* Folio's own copy follows the protection: the primary file stored encrypted with it, or decrypted when there's none
+     (other protected files in the document are stored decrypted, so reopening asks for one password); true when a file
+     changed, for the library to write again */
+  async store(){
+    const prim=App.sources.get(App.primary),st=App.protect;
+    if(!prim) return false;
+    let ch=false;
+    Busy.start('Updating this browser’s copy…');
+    try{
+      await pdfLib();
+      for(const s of App.sources.values()) if(s!==prim&&s.encrypted){const D=await Decrypt.of(s);if(D?.plain){this.reSource(s,D.plain,null);ch=true;}}
+      const plain=prim.encrypted?(await Decrypt.of(prim))?.plain:prim.bytes;
+      if(!plain) return ch;
+      if(!st||(!st.open&&!st.restrict)){if(prim.encrypted){this.reSource(prim,plain,null);ch=true;}return ch;}
+      if(this.missing()) return ch;
+      this.reSource(prim,await pdfEncrypt(plain,App.pw,st),st.open?App.pw.user:'',plain,st.restrict?'user':'owner');/* with limits, the open password isn't the permissions one */
+      return true;
+    }catch(e){console.warn('Folio: this browser’s copy keeps its old protection',e);return ch;}
+    finally{Busy.end();}
+  },
+  /* a source's bytes replaced: plain (pw null), or encrypted, with its plain bytes kept for saving and whose password pw is */
+  reSource(s,bytes,pw,plain,auth){
+    s.bytes=bytes;
+    if(pw==null){s.encrypted=false;s.password=null;s.decd=null;s.decP=null;}
+    else{s.encrypted=true;s.password=pw||null;s.decd={plain,auth,user:pw};s.decP=Promise.resolve(s.decd);}
+    Lib.stored.delete(`${App.docId}/s/${s.id}`);
   },
   /* before a download: the passwords, typed again if they aren't in memory */
   async ready(){
     if(!App.protect) return true;
     if(!this.secure()) return false;
     const src=App.sources.get(App.primary);
-    if(!App.pw&&App.protect.from==='source'&&src?.encrypted){Busy.start('Reading the protected file…');try{await Decrypt.of(src);}finally{Busy.end();}this.adopt(src);}
+    if(!App.pw&&src?.encrypted){Busy.start('Reading the protected file…');try{await Decrypt.of(src);}finally{Busy.end();}this.adopt(src);}
     if(!App.pw&&App.protect.lock&&!App.protect.open) App.pw={user:'',owner:rndPw()};
-    if(App.pw) return true;
+    if(!this.missing()) return true;
     return !!(await this.dialog(true));
   },
   async seal(bytes){
@@ -15744,8 +15807,93 @@ bus.on('reset',()=>{App.protect=null;App.pw=null;Protect.ui();});
   const ao0=afterOpen;
   afterOpen=function(...a){const r=ao0.apply(this,a);try{Protect.fromSource();}catch(e){console.warn(e);}return r;};
 }
-bus.on('doc',()=>{const s=App.sources.get(App.primary);if(App.protect?.from==='source'&&!App.pw&&s?.encrypted) Decrypt.of(s).then(()=>Protect.adopt(s));});
+bus.on('doc',()=>{const s=App.sources.get(App.primary);if(App.protect&&!App.pw&&s?.encrypted) Decrypt.of(s).then(()=>Protect.adopt(s));});
+/* a document that asks for a password shows no thumbnail on the home page (its first page would give it away) */
+Lib.hideThumb=()=>{const s=App.sources.get(App.primary);return !!(s?.encrypted&&s.password!=null);};
 bus.on('doc',()=>Protect.ui());
+// @@file print.js
+
+/* ===== Printing (user request, before stage 8) =====
+   Print (the top bar, Export, Ctrl+P) prints the document as Download saves it: the PDF is built and read back with
+   PDF.js (Exp.doc), each page drawn as an image into a layer only printing shows, each at its own size (named @page
+   rules), then the browser's print dialog. Limits set by a file's author apply: no printing, or low quality only. The
+   browser's own print command prints a note pointing here, rather than Folio's screen. */
+Object.assign(ICONS,{print:'<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="1.5"/><path d="M7.5 13.5h9v6.5h-9z"/>'});
+
+/* ===== Print layout (pure, unit-tested) ===== */
+/* a page size's @page name, and the rules for the sizes used ([[w, h] in points]) */
+const prName=(w,h)=>`fp${Math.round(w*10)}x${Math.round(h*10)}`;
+const prRules=S=>[...new Map(S.map(([w,h])=>[prName(w,h),[w,h]])).entries()].map(([k,[w,h]])=>`@page ${k}{size:${+w.toFixed(2)}pt ${+h.toFixed(2)}pt;margin:0}`).join('\n');
+/* the scale a page is drawn at: the dpi chosen (150 at most when the author allows low quality only), within 36 million pixels */
+const prScale=(dpi,w,h,low)=>Math.min((low?Math.min(dpi,150):dpi)/72,Math.sqrt(36e6/(w*h)));
+/* ===== end of print layout ===== */
+
+const Print={
+  async dialog(){
+    if(!App.pages.length||Out.busy) return;
+    const P=App.protect,limit=P?.lock?P.print:'high';
+    if(limit==='none'){
+      const v=await Dialog.open({title:'Print',body:h('p','set-note','The file’s author doesn’t allow printing it. To lift that, open Password and type the file’s permissions password.'),
+        cls:'print',actions:[{label:'Close',value:null},{label:'Password…',value:'pw',kind:'primary'}]});
+      if(v==='pw') Protect.dialog();
+      return;
+    }
+    const n=App.pages.length,st={which:'all',dpi:limit==='low'?150:(+Prefs.get('printDpi',300)===150?150:300)};
+    const range=h('input',{class:'field',placeholder:'like 1-3, 5','aria-label':'Pages to print',spellcheck:'false'}),rRow=h('div','pr-range',range);
+    const which=seg([['all',n===1?'The page':`All ${n} pages`],...(n>1?[['cur',`Page ${App.cur+1}`],['range','Pages']]:[])],'all',v=>{st.which=v;rRow.hidden=v!=='range';if(v==='range') range.focus();});
+    rRow.hidden=true;
+    const q=seg([['150','Standard'],['300','High']],String(st.dpi),v=>{st.dpi=+v;});
+    if(limit==='low') for(const b of q.children) b.disabled=true;
+    const prog=h('p',{class:'bk-prog',role:'status'});
+    const body=h('div','pr-dlg',
+      h('div','fld',h('span',null,'Pages'),which,rRow),
+      h('div','fld',h('span',null,'Quality'),q,h('p','set-note',limit==='low'?'The file’s author allows low-quality printing only.':'High prints at 300 dpi: sharper, and slower to prepare.')),
+      h('p','set-note','Pages print as they’d download, with everything you’ve added.'),prog);
+    const go=async()=>{
+      const idx=st.which==='cur'?[App.cur]:st.which==='range'?(range.value.trim()?hfPages(range.value,n):[]):App.pages.map((_,i)=>i);
+      if(!idx.length){toast('Type the pages to print, like 1-3, 5.');range.focus();return false;}
+      if(limit!=='low') Prefs.set('printDpi',st.dpi);
+      try{return await this.run(idx.map(i=>App.pages[i]),st.dpi,t=>{prog.textContent=t;status(t);});}
+      finally{prog.textContent='';status('');}
+    };
+    await Dialog.open({title:'Print',body,cls:'print',actions:[{label:'Cancel',value:null},{label:'Print',kind:'primary',value:true,guard:go}]});
+  },
+  async run(pages,dpi,note=()=>{}){
+    document.getElementById('print-pages')?.remove();document.getElementById('print-css')?.remove();
+    const pdf=await Exp.doc(pages,'Preparing to print');
+    if(!pdf) return false;
+    const layer=h('div',{id:'print-pages','aria-hidden':'true'}),urls=[],sizes=[],low=!!(App.protect?.lock&&App.protect.print==='low');
+    Busy.start('Preparing to print…');
+    try{
+      for(let i=1;i<=pdf.numPages;i++){
+        note(pdf.numPages>1?`Preparing page ${i} of ${pdf.numPages}…`:'Preparing the page…');
+        const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),vp=page.getViewport({scale:prScale(dpi,v1.width,v1.height,low)}),c=document.createElement('canvas');
+        c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
+        const x=c.getContext('2d');
+        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+        await page.render({canvasContext:x,viewport:vp,annotationMode:1}).promise;
+        const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.95));
+        c.width=c.height=0;page.cleanup();
+        const u=URL.createObjectURL(b);urls.push(u);sizes.push([v1.width,v1.height]);
+        layer.append(h('div',{class:'pp',style:{page:prName(v1.width,v1.height)}},h('img',{src:u,alt:'',style:{width:v1.width+'pt',height:v1.height+'pt'}})));/* Chromium names pages by blocks, not images */
+        await sleep(0);
+      }
+    }finally{Busy.end();try{await pdf.destroy();}catch(e){}}
+    const css=h('style',{id:'print-css'},prRules(sizes));
+    document.head.append(css);document.body.append(layer);
+    note('Opening the print dialog…');
+    await Promise.all([...layer.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));
+    const done=()=>{layer.remove();css.remove();for(const u of urls) URL.revokeObjectURL(u);document.body.classList.remove('printing');};
+    document.body.classList.add('printing');
+    window.addEventListener('afterprint',done,{once:true});
+    try{window.print();}catch(e){done();toast('This view can’t print. Download the PDF (Ctrl+E) and print it from a PDF reader.',{kind:'err'});return false;}
+    return true;
+  }
+};
+Actions.add({id:'print',label:'Print',icon:'print',kbd:MOD+'P',on:()=>App.pages.length>0,run:()=>Print.dialog()});
+{const it=group('export').items;it.splice(it.indexOf('save')+1,0,'print');}
+Keys.bind('mod+p',()=>{if(App.pages.length) Print.dialog();},{inInput:true});
+$('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button','data-act':'print','data-i':'print','aria-label':'Print',title:`Print (${MOD}P)`}));
 /* @@JS */
 boot();
 </script>
