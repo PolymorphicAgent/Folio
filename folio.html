@@ -897,6 +897,8 @@ label.chk:hover input[type=checkbox]:not(:checked):not(:disabled){border-color:v
 .dt-strip.dragging .dtab:not(.drag){transition:transform .15s ease}
 #tabs .dtab.drag{position:relative;z-index:2;background:var(--chrome);color:var(--ink);box-shadow:var(--pop-shadow)}
 #tabs .dtab.on.drag{box-shadow:inset 0 2px 0 var(--accent),var(--pop-shadow)}
+/* Stage 7 part 2c: a tab whose document is unloaded */
+#tabs .dtab.cold:not(.on){color:var(--ink-3)}
 /* @@CSS */
 </style>
 </head>
@@ -3668,11 +3670,11 @@ Object.assign(Tools.get('select'),{
 });
 
 /* ===== Operations ===== */
-const Clip={items:null,page:null,n:0,stamp:'',loose:false};
+const Clip={items:null,page:null,n:0,stamp:'',loose:false,doc:null,assets:null};
 function copySel(){
   const items=Sel.objs();
   if(!items.length) return false;
-  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,stamp:'folio:objects:'+uid('c'),loose:false});
+  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,stamp:'folio:objects:'+uid('c'),loose:false,doc:App.docId,assets:clipAssets(items)});
   return true;
 }
 function menuCopy(){
@@ -3692,12 +3694,28 @@ function addObjs(p,list,label,offset){
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
 }
+/* Stage 7 part 2c: the clipboard keeps the images its objects use, so they can be pasted into another document */
+function clipAssets(items){
+  const out=[];
+  for(const o of items){const a=o.asset&&App.assets.get(o.asset);if(a&&!out.some(x=>x.id===a.id)) out.push({...a,url:null});}
+  return out;
+}
+/* objects copied in another document: their images join this one; the PDF's own fonts and links to its pages stay behind */
+function clipIn(list){
+  for(const a of Clip.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
+  const pages=new Set(App.pages.map(p=>p.id));
+  let left=0;
+  const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
+    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;return c;});
+  if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
+  return out;
+}
 function pasteObjs(target){
   const p=target||App.pages[App.cur];
   if(!p||!Clip.items?.length) return;
-  const same=p.id===Clip.page;
+  const same=p.id===Clip.page,list=Clip.doc&&Clip.doc!==App.docId?clipIn(Clip.items):Clip.items;
   if(same) Clip.n++;
-  addObjs(p,Clip.items,'Paste',same?12*Clip.n:0);
+  if(list.length) addObjs(p,list,'Paste',same?12*Clip.n:0);
 }
 function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',12);}
 function deleteSel(){
@@ -3850,7 +3868,7 @@ document.addEventListener('paste',e=>{
 });
 
 /* ===== Wiring ===== */
-bus.on('reset',()=>{History.clear();Sel.page=null;Sel.ids=new Set();Clip.items=null;Overlay.custom=null;Overlay.update();});
+bus.on('reset',()=>{History.clear();Sel.page=null;Sel.ids=new Set();Overlay.custom=null;Overlay.update();});/* the clipboard stays: it pastes into other documents (stage 7 part 2c) */
 bus.on('pages',()=>{Sel.prune();Overlay.update();});
 bus.on('zoom',()=>Overlay.update());
 bus.on('tool',()=>Overlay.update());
@@ -11944,7 +11962,7 @@ const Help={
       ['Organize',[['Rotate right, left',['R','Shift+R'],null],['Duplicate pages',[M('D')],null],['Delete pages',['Delete'],null],['Move pages',[M('Arrows')],null],['Open the page',['Enter'],null]]],
       ['Measure',[['Finish a perimeter or an area',['Enter','Double-click'],null],['Take back the last corner',['Backspace'],null],['Keep a side level, upright or at 45°',['Shift'],null],['Stop measuring',['Escape'],null]]],
       ['Forms and Fill & Sign',[['Next and previous field',['Tab','Shift+Tab'],null],['Leave the field',['Escape'],null]]],
-      ['Documents and tabs',[['Next and previous document',[M('Alt+Page Down'),M('Alt+Page Up')],['mod+alt+pagedown','mod+alt+pageup']],['Move the tab right, left',[M('Alt+Shift+Page Down'),M('Alt+Shift+Page Up')],['mod+alt+shift+pagedown','mod+alt+shift+pageup']],['Close a tab',['Middle-click'],null],['Between tabs, when one has the focus',['Arrows','Home','End'],null]]],
+      ['Documents and tabs',[['Next and previous document',[M('Alt+Right'),M('Alt+Left')],['mod+alt+arrowright','mod+alt+arrowleft']],['Move the tab right, left',[M('Alt+Shift+Right'),M('Alt+Shift+Left')],['mod+alt+shift+arrowright','mod+alt+shift+arrowleft']],['Close a tab',['Middle-click'],null],['Between tabs, when one has the focus',['Arrows','Home','End'],null]]],
       ['Home',[['Back to the document, or clear the search',['Escape'],null]]]
     ];
     const seen=new Set(S.flatMap(([,r])=>r.flatMap(x=>x[1])));
@@ -13619,9 +13637,12 @@ const Settings={
     pal.addEventListener('change',()=>Palette.set(pal.value));
     const lang=h('select',{class:'field','aria-label':'Language'},...OCR_LANGS.map(([k,n])=>h('option',{value:k,selected:k===Prefs.get('ocrLang','eng')},n)));
     lang.addEventListener('change',()=>Prefs.set('ocrLang',lang.value));
+    const unl=h('select',{class:'field','aria-label':'Unload documents after'},...[[2,'2 minutes'],[10,'10 minutes'],[30,'30 minutes'],[0,'Never']].map(([v,l])=>h('option',{value:String(v),selected:+Prefs.get('unloadAfter',10)===v},l)));
+    unl.addEventListener('change',()=>{Prefs.set('unloadAfter',+unl.value);Docs.sweep();});
     const body=h('div','set-dlg',
       sec('Documents',tog('Save documents automatically',Lib.on(),v=>Lib.setAuto(v)),
-        note('Folio keeps your documents in this browser as you work, so you can reopen them from the home page. With this off, press Ctrl+S to keep a document here, and Folio asks before closing changes you haven’t saved. Ctrl+E downloads a document as a PDF.')),
+        note('Folio keeps your documents in this browser as you work, so you can reopen them from the home page. With this off, press Ctrl+S to keep a document here, and Folio asks before closing changes you haven’t saved. Ctrl+E downloads a document as a PDF.'),
+        fld('Unload documents in the background after',unl),note('Unloading frees memory. A document reloads from this browser when you go back to it, with its undo history starting over. Documents with unsaved changes stay loaded.')),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
@@ -13699,7 +13720,7 @@ const Docs={
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
-    e.parked=st;e.name=App.docName;
+    e.parked=st;e.name=App.docName;e.at=Date.now();
     App.sources=new Map();App.assets=new Map();
     History.undo=[];History.redo=[];History.cache=new Map();
     Sel.clear();
@@ -13711,6 +13732,7 @@ const Docs={
     if(!e) return;
     if(!e.parked){Home.hide();return;}
     if(this.busy()) return;
+    if(e.parked.unloaded) return this.reload(e);
     if(App.pages.length&&!(await this.park())) return;
     const st=e.parked;
     e.parked=null;
@@ -13738,8 +13760,8 @@ const Docs={
     if(e.parked){
       const st=e.parked;
       if(!Lib.on()&&st.dirty){await this.activate(id);if(App.docId===id) return this.close(id);return;}
-      for(const s of st.sources.values()){try{s.pdf.destroy();}catch(x){}}
-      for(const a of st.assets.values()) URL.revokeObjectURL(a.url);
+      for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
+      for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
       this.list.splice(this.list.indexOf(e),1);
     }else{
       if(this.busy()) return;
@@ -13794,11 +13816,48 @@ const Docs={
     };
     this.w=setTimeout(tick,300);
   },
+  /* ===== Stage 7 part 2c: documents unused for a while are unloaded, and reload from this browser when brought back =====
+     A document in the background for the time set in Settings (Prefs unloadAfter, minutes; 0 never), fully saved in this
+     browser, lets go of its PDFs, images and undo history; its entry keeps a stub (unloaded, its name, page count,
+     thumbnail, dates and scroll), and bringing it back opens it from the library where it was, with a fresh undo
+     history. A document with unsaved changes, a failed save, or not kept in this browser stays loaded. */
+  idle(e){const st=e.parked,L=st?.lib||{};return !!st&&!st.unloaded&&!st.dirty&&!!L.inLib&&L.ver===L.saved&&L.st!=='error';},
+  sweep(){
+    const m=+Prefs.get('unloadAfter',10),now=Date.now();
+    if(!(m>0)) return;
+    for(const e of this.list) if(this.idle(e)&&now-(e.at||now)>=m*60000) this.unload(e);
+  },
+  unload(e){
+    const st=e.parked;
+    if(!this.idle(e)) return;
+    for(const s of st.sources.values()){try{s.pdf.destroy();}catch(x){}}
+    for(const a of st.assets.values()) URL.revokeObjectURL(a.url);
+    e.parked={unloaded:true,docName:st.docName,n:st.pages.length,dirty:false,scroll:st.scroll,lib:{edited:st.lib.edited,opened:st.lib.opened,thumb:st.lib.thumb,inLib:true}};
+    this.render();
+    if(Home.on) Recent.render();
+  },
+  /* back from the library (Lib.open's own path parks the front document); a document gone from this browser loses its tab */
+  async reload(e){
+    const st=e.parked;
+    e.parked=null;
+    let ok=false;
+    try{ok=await this.load(e.id);}catch(x){}
+    if(ok&&App.docId===e.id){
+      const d=$('#desk'),sc=st.scroll||{x:0,y:0},put=()=>{d.scrollLeft=sc.x;d.scrollTop=sc.y;};
+      put();requestAnimationFrame(()=>{put();setTimeout(put,150);});
+      this.render();return;
+    }
+    let gone=false;
+    try{gone=!(await LibDB.tx(['docs'],'readonly',S=>S.docs.get(e.id)));}catch(x){}
+    if(gone){const i=this.list.indexOf(e);if(i>=0) this.list.splice(i,1);}else e.parked=st;
+    this.render();
+    if(Home.on) Recent.render();
+  },
   /* what the home page shows for an open document (rec: its record in this browser, when it's kept there) */
   info(e,rec){
     const front=!e.parked&&e.id===App.docId,st=e.parked||{pages:[],lib:{}},lb=front?Lib:(st.lib||{});
     const srcs=front?App.sources:st.sources,bytes=srcs?[...srcs.values()].reduce((n,s)=>n+(s.bytes?.length||0),0):0;
-    return {id:e.id,front,name:(front?App.docName:e.name)||'Untitled.pdf',pages:front?App.pages.length:(st.pages||[]).length,dirty:front?!!App.dirty:!!st.dirty,
+    return {id:e.id,front,cold:!!st.unloaded,name:(front?App.docName:e.name)||'Untitled.pdf',pages:front?App.pages.length:st.unloaded?st.n:(st.pages||[]).length,dirty:front?!!App.dirty:!!st.dirty,
       size:rec?.size||bytes,edited:lb.edited||rec?.edited||0,opened:lb.opened||rec?.opened||0,thumb:lb.thumb||rec?.thumb||null};
   },
   /* an open document's menu: its tab's, and its row's on the home page */
@@ -13856,7 +13915,7 @@ const Docs={
     const bar=$('#tabs')||TabBar.make(),s=bar.querySelector('.dt-strip');
     s.replaceChildren(...this.list.map(e=>{
       const act=!e.parked&&e.id===App.docId,dirty=act?App.dirty:!!e.parked?.dirty,name=act?App.docName:e.name;
-      return h('div',{class:'dtab'+(act?' on':''),role:'tab','aria-selected':String(act),'data-id':e.id,title:name+(dirty?' (unsaved changes)':'')},
+      return h('div',{class:'dtab'+(act?' on':'')+(e.parked?.unloaded?' cold':''),role:'tab','aria-selected':String(act),'data-id':e.id,title:name+(dirty?' (unsaved changes)':'')+(e.parked?.unloaded?' (unloaded to save memory; it reloads when you open it)':'')},
         h('button',{type:'button',class:'dt-name',tabindex:act?null:'-1',onclick:()=>{if(TabBar.moved()) return;act?Home.hide():this.activate(e.id);}},h('span',null,name),dirty?h('i','dt-dot'):null),
         h('button',{type:'button',class:'dt-x',tabindex:'-1','aria-label':'Close '+name,title:'Close',html:icon('x'),onclick:ev=>{ev.stopPropagation();this.close(e.id);}}));
     }));
@@ -13954,14 +14013,20 @@ const TabBar={
   return true;
 };}
 /* A document from the library that's already open: its tab */
-{const lo0=Lib.open.bind(Lib);Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
+{const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
 bus.on('doc',()=>Docs.sync());
 bus.on('dirty',()=>Docs.render());
-/* Ctrl+Alt+Page Down and Page Up: the next and previous document (Chrome keeps Ctrl+Tab and Ctrl+Page Up/Down for its
-   own tabs, so a page never sees them); with Shift the front document's tab moves */
-Keys.bind(['mod+alt+pagedown','mod+alt+pageup'],e=>{if(Docs.list.length<2) return false;Docs.step(e.key==='PageDown'?1:-1);},{inInput:true});
-Keys.bind(['mod+alt+shift+pagedown','mod+alt+shift+pageup'],e=>{if(Docs.list.length<2) return false;Docs.shift(e.key==='PageDown'?1:-1);},{inInput:true});
-Home.keys.push('mod+alt+pagedown','mod+alt+pageup','mod+alt+shift+pagedown','mod+alt+shift+pageup');
+/* Ctrl+Alt+Right and Left: the next and previous document (the user's choice after testing; Chrome keeps Ctrl+Tab and
+   Ctrl+Page Up/Down for its own tabs); with Shift the front document's tab moves. They're caught before anything else on
+   the page (Organize, the bookmarks tree and a focused tab use arrows with Ctrl or Alt), at home too; the bindings put them
+   in the shortcut sheet. */
+const TAB_KEYS={'mod+alt+arrowright':[1,0],'mod+alt+arrowleft':[-1,0],'mod+alt+shift+arrowright':[0,1],'mod+alt+shift+arrowleft':[0,-1]};
+const tabKey=e=>{const t=TAB_KEYS[comboKey(e)];if(!t||Docs.list.length<2) return false;if(t[0]) Docs.step(t[0]);else Docs.shift(t[1]);};
+window.addEventListener('keydown',e=>{if(e.defaultPrevented||Dialog.stack.length||Menu.cur||!TAB_KEYS[comboKey(e)]||Docs.list.length<2) return;e.preventDefault();e.stopPropagation();tabKey(e);},true);
+Keys.bind(Object.keys(TAB_KEYS),tabKey,{inInput:true});
+Home.keys.push(...Object.keys(TAB_KEYS));
+/* documents unused for a while are unloaded (Settings: Prefs unloadAfter) */
+setInterval(()=>Docs.sweep(),30000);
 Home.own=e=>{if(e.target.closest?.('#tabs')) TabBar.key(e);};
 window.addEventListener('beforeunload',e=>{if(Docs.list.some(x=>x.parked?.dirty)){e.preventDefault();e.returnValue='';}});
 // @@file home.js
@@ -14053,7 +14118,7 @@ const Recent={
   row(d,open){
     const th=h('span','hd-th');
     if(d.thumb){const u=URL.createObjectURL(d.thumb);this.urls.push(u);th.style.backgroundImage=`url("${u}")`;}
-    const sub=[d.front?'Current':'',d.dirty?'Unsaved changes':''].filter(Boolean).join(' · ');
+    const sub=[d.front?'Current':'',d.cold?'Unloaded to save memory':'',d.dirty?'Unsaved changes':''].filter(Boolean).join(' · ');
     const meta=[d.pages!=null?plural(d.pages,'page'):'',d.size?fmtBytes(d.size):''].filter(Boolean).join(' · ');
     const at=t=>t?new Date(t).toLocaleString():'',ago=t=>t?libAgo(t):'—',used=docUsed(d);
     return h('div',{class:'hd-row'+(d.front?' front':''),role:'row','data-doc':d.id,
