@@ -15504,12 +15504,14 @@ const secOut=s=>({V:s.V,R:s.R,P:s.P,len:s.len,encMeta:s.encMeta,...Object.fromEn
 const secIn=c=>({...c,...Object.fromEntries(SEC_B.map(k=>[k,hexB(c[k])]))});
 /* ===== end of PDF decryption ===== */
 
-/* A saved PDF, encrypted: pw {user, owner}, st App.protect */
-async function pdfEncrypt(bytes,pw,st){
+/* A saved PDF, encrypted: pw {user, owner}, st App.protect; or with copy ({key, sec}, a decrypted AES-256 file's), that
+   file's own encryption reused, so the same passwords open it without Folio knowing them (user report after printing) */
+async function pdfEncrypt(bytes,pw,st,copy=null){
   const {PDFDocument,PDFName,PDFNumber,PDFString,PDFHexString,PDFDict,PDFArray,PDFStream,PDFRawStream,PDFWriter}=PDFLib;
   const doc=await PDFDocument.load(bytes,{updateMetadata:false}),ctx=doc.context;
-  const P=st.restrict?permP(st):-4,user=pwBytes(st.open?pw.user:''),owner=pwBytes(st.restrict?pw.owner:pw.user);
-  const K=await r6Keys(user,owner,P),ck=await aesKey(K.key),H=b=>PDFHexString.of(pdfHex(b));
+  const P=copy?copy.sec.P:st.restrict?permP(st):-4;
+  const K=copy?{key:copy.key,O:copy.sec.O,U:copy.sec.U,OE:copy.sec.OE,UE:copy.sec.UE,Perms:copy.sec.Perms}:await r6Keys(pwBytes(st.open?pw.user:''),pwBytes(st.restrict?pw.owner:pw.user),P);
+  const ck=await aesKey(K.key),H=b=>PDFHexString.of(pdfHex(b));
   doc.catalog.set(PDFName.of('Extensions'),ctx.obj({ADBE:{BaseVersion:'1.7',ExtensionLevel:8}}));/* AES-256 as Acrobat X writes it */
   const walk=async o=>{
     if(o instanceof PDFString||o instanceof PDFHexString) return H(await aesStr(ck,o.asBytes()));
@@ -15550,7 +15552,7 @@ async function pdfDecrypt(bytes,password){
   const N=k=>PDFName.of(k),g=k=>E.lookup(N(k)),num=(v,d)=>v instanceof PDFNumber?v.asNumber():d,by=v=>v instanceof PDFString||v instanceof PDFHexString?v.asBytes():new Uint8Array(0);
   if(g('Filter')!==N('Standard')) throw new Error('it’s protected with certificates, which Folio can’t open');
   const ids=T.ID instanceof PDFRef?ctx.lookup(T.ID):T.ID,em=g('EncryptMetadata');
-  const sec={V:num(g('V'),0),R:num(g('R'),2),P:num(g('P'),-4)|0,len:num(g('Length'),40),O:by(g('O')),U:by(g('U')),OE:by(g('OE')),UE:by(g('UE')),
+  const sec={V:num(g('V'),0),R:num(g('R'),2),P:num(g('P'),-4)|0,len:num(g('Length'),40),O:by(g('O')),U:by(g('U')),OE:by(g('OE')),UE:by(g('UE')),Perms:by(g('Perms')),
     encMeta:!(em instanceof PDFBool&&!em.asBoolean()),id0:ids instanceof PDFArray&&ids.size()?by(ids.lookup(0)):new Uint8Array(0)};
   if(sec.R>6) throw new Error('it uses an encryption newer than Folio knows');
   let stm='RC4',str='RC4';
@@ -15609,7 +15611,7 @@ async function pdfDecrypt(bytes,password){
   }
   if(encRef) ctx.delete(encRef);
   delete T.Encrypt;
-  return {plain:await PDFWriter.forContext(ctx,100).serializeToBuffer(),sec,auth:K.auth,user:K.user};
+  return {plain:await PDFWriter.forContext(ctx,100).serializeToBuffer(),sec,key:K.key,auth:K.auth,user:K.user};
 }
 /* each protected source, decrypted once and one at a time (the parse above changes pdf-lib for its own parser while it runs) */
 const Decrypt={
@@ -15720,11 +15722,13 @@ const Protect={
     const typed=src.password||'',own=D.auth==='owner',user=own?(D.user??null):typed;
     if(own&&st.lock){delete st.lock;delete st.chk;}/* the file's own permissions password: its limits are the user's to change */
     else if(st.lock&&!st.chk&&D.sec) st.chk=secOut(D.sec);
-    App.pw={user:st.open?user:'',owner:st.restrict?(st.lock?rndPw():own?typed:null):(user??typed)};
+    /* an AES-256 file's own encryption can serve downloads while the protection is unchanged: no password to ask for */
+    const copy=D.key&&D.sec?.R===6&&D.sec.encMeta&&D.sec.Perms?.length===16?{key:D.key,sec:D.sec}:null;
+    App.pw={user:st.open?user:'',owner:st.restrict?(st.lock&&!copy?rndPw():own?typed:null):(user??typed),copy};
     this.ui();
   },
   /* what a download still needs typed */
-  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(st.open&&pw.user==null)||(st.restrict&&!st.lock&&!pw.owner));},
+  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(!pw.copy&&((st.open&&pw.user==null)||(st.restrict&&!st.lock&&!pw.owner))));},
   /* Folio's own copy follows the protection: the primary file stored encrypted with it, or decrypted when there's none
      (other protected files in the document are stored decrypted, so reopening asks for one password); true when a file
      changed, for the library to write again */
@@ -15740,7 +15744,7 @@ const Protect={
       if(!plain) return ch;
       if(!st||(!st.open&&!st.restrict)){if(prim.encrypted){this.reSource(prim,plain,null);ch=true;}return ch;}
       if(this.missing()) return ch;
-      this.reSource(prim,await pdfEncrypt(plain,App.pw,st),st.open?App.pw.user:'',plain,st.restrict?'user':'owner');/* with limits, the open password isn't the permissions one */
+      this.reSource(prim,await pdfEncrypt(plain,App.pw,st,App.pw.copy||null),st.open?App.pw.user:'',plain,st.restrict?'user':'owner');/* with limits, the open password isn't the permissions one */
       return true;
     }catch(e){console.warn('Folio: this browser’s copy keeps its old protection',e);return ch;}
     finally{Busy.end();}
@@ -15765,7 +15769,7 @@ const Protect={
   async seal(bytes){
     if(!App.protect||!App.pw) return bytes;
     Busy.start('Encrypting…');
-    try{await pdfLib();return await pdfEncrypt(bytes,App.pw,App.protect);}finally{Busy.end();}
+    try{await pdfLib();return await pdfEncrypt(bytes,App.pw,App.protect,App.pw.copy||null);}finally{Busy.end();}
   },
   /* the lock by the document's name */
   ui(){
