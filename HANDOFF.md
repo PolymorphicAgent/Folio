@@ -13,17 +13,17 @@ The user's last test round was all green apart from one report, fixed and publis
 
 **This is a token-reset point.** The conversation that built stage 7 parts 5 and 6 and printing ended with a handoff audit: a fresh unpack of the zip rebuilds the published page byte for byte, the recovery at the end of this file rebuilds it from the published page alone, and both test suites pass. A new conversation starts from this file. Folio will be self-hosted on the user's homelab; the artifact stays where each part is published for testing (docs/hosting.md).
 
-**Stage 8, feedback:** parts 1 (the research, docs/notes/feedback.md), 2 (the form) and 3a (the service and Send) are done and published. server/feedback.js is the custom backend the user chose: Node with no dependencies, one write-only POST, rate limits, a honeypot and a minimum time, one JSON line per report, ntfy, and a list of reports on its own port (hosting.md lists its settings). Folio sends when folio.config.json beside it names the service; without one, as in the artifact, it copies or downloads. Tests: 262 unit, 20 for the service, 350 browser checks, all passing.
+**Stage 8, feedback, is built:** the research (docs/notes/feedback.md), the form, the service and Send, and `deploy/` are done and published. server/feedback.js serves Folio itself (folio.polimorph.dev, through the Cloudflare Tunnel) and takes its reports; its panel, on the LAN behind PANEL_KEY, searches, sorts and pages through them (hosting.md lists the settings; deploy/README.md has the setup and a test checklist). Tests: 262 unit, 29 for the service, 354 browser checks, all passing. Claude can't run Docker, so `deploy/` is checked only by the user's homelab run.
 
-**Next: stage 8 part 3b, `deploy/`** (docs/roadmap.md): the Dockerfile, a compose file and proxy examples, and a README with a homelab test checklist. Ask the user for the Navidrome downloader's compose file first and match its conventions; without it, use plain defaults and say so.
+**Next:** the user's homelab test of stage 8 (deploy/README.md's checklist); fix what it finds, then choose the next work with the user (docs/roadmap.md's follow-ups).
 
 ## Resuming
 
 1. Unzip `folio-handoff.zip` in `/home/claude` (it holds `folio/`).
 2. `bash build.sh` builds `/mnt/user-data/outputs/folio.html` and runs `node --check` and the code-style check.
-3. `python3 tests/run_unit_tests.py`: 262 pass; `node tests/server/test.js` (the feedback service): 20 pass.
-4. The browser test takes longer than one tool call may (300 s), so run it in three parts: `python3 tests/browser/split.py`, then `SMOKE=run1.js bash tests/browser/run.sh`, then `run2.js`, then `run3.js`, one per call (116, 128 and 108 checks; each part adds its own no-page-errors check, so 352 for the 350 distinct checks; the third takes about 175 s). Delete the run files after. docs/testing.md explains the harness.
-5. Publish with the Artifact tool: `url` https://claude.ai/artifact/DETcaxg3dLy61L3MmnyNLs, `file_path` /mnt/user-data/outputs/folio.html, favicon 📄, a label like "Folio, stage 8 part 3b". Leave `capabilities` out, so the stored `{"downloads": true}` carries over. If updating fails, publish without `url` and give the user the new link.
+3. `python3 tests/run_unit_tests.py`: 262 pass; `node tests/server/test.js` (the feedback service): 29 pass.
+4. The browser test takes longer than one tool call may (300 s), so run it in three parts: `python3 tests/browser/split.py`, then `SMOKE=run1.js bash tests/browser/run.sh`, then `run2.js`, then `run3.js`, one per call (116, 128 and 112 checks; each part adds its own no-page-errors check, so 356 for the 354 distinct checks; the third takes about 180 s). Delete the run files after. docs/testing.md explains the harness.
+5. Publish with the Artifact tool: `url` https://claude.ai/artifact/DETcaxg3dLy61L3MmnyNLs, `file_path` /mnt/user-data/outputs/folio.html, favicon 📄, a label naming the part (the last was "Folio, stage 8 part 3b"). Leave `capabilities` out, so the stored `{"downloads": true}` carries over. If updating fails, publish without `url` and give the user the new link.
 6. If the zip is missing, the recovery at the end of this file rebuilds the sources from the published page.
 
 ## Working agreement
@@ -53,7 +53,8 @@ The user's last test round was all green apart from one report, fixed and publis
 | docs/notes/ocr.md | Recognition, OCR on images, straightening. |
 | docs/notes/documents.md | The library, several documents, the home page, the tab row, the tour, thumbnails, backup and restore, Delete all data. |
 | docs/notes/look.md | Browsers that force dark pages. |
-| docs/notes/feedback.md | Stage 8: the feedback backends compared (October 2026), the decision (a custom backend), the report and the form (part 2), the service and Send (3a). |
+| docs/notes/feedback.md | Stage 8: the feedback backends compared (October 2026), the decision (a custom backend), the report and the form (part 2), the service and Send (3a), `deploy/` (3b). |
+| deploy/README.md | Running Folio and its feedback service on the homelab: Docker beside Navidrome, the Cloudflare route, the panel, updating, the test checklist. |
 | docs/recovery.md | The same recovery as below. |
 
 ## Recovery: if the zip is missing
