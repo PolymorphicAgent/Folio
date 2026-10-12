@@ -253,6 +253,7 @@ button:disabled{cursor:default}
 .fbk-priv,.fbk-note{margin:10px 0 0;font-size:12.5px;color:var(--ink-2)}
 .fbk-note{margin-top:4px}
 .dlg>footer .ks-fbk{margin-right:auto}
+.fbk-hp{position:absolute!important;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 .ig-bar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;padding:8px 0 12px;background:var(--chrome);border-bottom:1px solid var(--line)}
 .ig-opt{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--ink-2)}
 .field.sel{height:32px;width:auto;min-width:184px;padding:0 8px}
@@ -15927,7 +15928,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's build as reports name it: update it in every part */
-const FOLIO_BUILD='stage 8 part 2';
+const FOLIO_BUILD='stage 8 part 3a';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -16017,6 +16018,28 @@ function fbText(r){
   return L.join('\n');
 }
 
+/* folio.config.json's feedback part (stage 8 part 3a): where reports go (a path on this server, or http(s)) and who gets them */
+function fbConf(j){
+  const f=j&&typeof j==='object'?j.feedback:null,u=typeof f?.url==='string'?f.url.trim():'';
+  const url=u.length<=500&&/^(?:https?:\/\/[^\s/?#]+\S*|\/\S*|[\w.-][^\s:]*)$/i.test(u)?u:'';
+  return {url,contact:typeof f?.contact==='string'?f.contact.trim().slice(0,80):''};
+}
+/* what Send posts: the report, the hidden field (empty unless a bot filled it) and the seconds the form was open */
+const fbPayload=(r,hp,secs)=>({v:1,kind:r.kind,text:r.text,steps:r.steps,email:r.email,details:r.details||null,website:String(hp||''),elapsed:Math.round(secs*10)/10});
+/* why a send failed, in words (r: fbSend's answer) */
+function fbWhy(r){
+  const s=r?.status||0;
+  if(s===429) return `Too many reports from here just now. Try again in ${Math.max(1,Math.ceil((r.retry||0)/60))} min, or copy the report.`;
+  if(s===413) return 'The report is too long for the feedback server. Copy it or download it instead.';
+  if(s===503) return 'The feedback server is busy. Try again later, or copy the report.';
+  if(s>=500) return 'The feedback server had a problem. Try again later, or copy the report.';
+  if(s>=400) return 'The feedback server didn’t accept the report. Copy it or download it instead.';
+  if(r?.error==='timeout') return 'The feedback server didn’t answer. Copy the report or download it instead.';
+  return 'The feedback server couldn’t be reached. Copy the report or download it instead.';
+}
+/* seconds to wait before another send: one every gap seconds */
+const fbWait=(last,now,gap=30)=>last?Math.max(0,Math.ceil(gap-(now-last)/1000)):0;
+
 /* ===== Feedback (the form) ===== */
 const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e});}};
 async function fbCopy(t){
@@ -16027,8 +16050,23 @@ async function fbCopy(t){
     const ok=document.execCommand('copy');a.remove();return ok;
   }catch(e){return false;}
 }
+/* posts a report; resolves to {ok, status, error, retry} (retry: the server's Retry-After, in seconds) */
+async function fbSend(url,body,ms=10000){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+    let j=null;
+    try{j=await r.json();}catch(e){}
+    return {ok:r.ok,status:r.status,error:j?.error||'',retry:+(r.headers.get('Retry-After')||0)};
+  }catch(e){return {ok:false,status:0,error:e?.name==='AbortError'?'timeout':'network'};}
+  finally{clearTimeout(t);}
+}
+/* folio.config.json beside folio.html names the feedback server; read once at load (missing or unreadable: none) */
+const FbConf={url:'',contact:'',ready:null,
+  load(){return this.ready||(this.ready=fetch('folio.config.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>Object.assign(this,fbConf(j))));}
+};
 const Feedback={
-  cur:null,last:0,
+  cur:null,last:0,lastSend:0,
   env(){
     let names=[];
     try{names=[App.docName,...(Array.isArray(Docs.list)?Docs.list.map(e=>e?.name):[])].filter(Boolean);}catch(e){}
@@ -16043,6 +16081,7 @@ const Feedback={
     const D=Prefs.get('fbDraft',null)||{},had=!!(D.text||D.steps||D.email);
     const st={kind:o.kind||(D.kind==='idea'?'idea':'problem'),details:!!D.details};
     let sent=false,tm=0;
+    const opened=Date.now(),srv=FbConf.url;
     const seg=h('div',{class:'seg fbk-kind',role:'radiogroup','aria-label':'Kind of report'});
     const kb=(k,label)=>h('button',{type:'button',role:'radio','data-k':k,onclick:()=>{st.kind=k;sync();save();}},label);
     seg.append(kb('problem','A problem'),kb('idea','An idea'));
@@ -16054,6 +16093,7 @@ const Feedback={
     const stepsF=h('label','fld',h('span',null,'Steps to make it happen (optional)'),steps);
     const em=h('input',{class:'field fbk-email',type:'email',maxlength:String(FB_LIM.email),autocomplete:'email',spellcheck:'false',oninput:()=>{em.removeAttribute('aria-invalid');save();}});
     em.value=had?D.email||'':'';
+    const hp=h('input',{class:'fbk-hp',type:'text',name:'website',tabindex:'-1',autocomplete:'off','aria-hidden':'true'});
     const ck=h('input',{type:'checkbox',class:'fbk-det',onchange:()=>{st.details=ck.checked;if(ck.checked) show(true);sync();save();}});
     ck.checked=st.details;
     const pre=h('pre',{class:'fbk-pre',tabindex:'0','aria-label':'The report as it would be sent'});
@@ -16065,7 +16105,8 @@ const Feedback={
       ta.value=steps.value=em.value='';ck.checked=st.details=false;this.forget();back.remove();sync();ta.focus();
     }},'Start over');
     const back=h('p','fbk-back',h('span',null,'Your unsent report is back. '),reset);
-    const build=()=>fbText(fbReport({kind:st.kind,text:ta.value,steps:steps.value,email:em.value.trim()},st.details?fbDetails(this.env()):null));
+    const rep=()=>fbReport({kind:st.kind,text:ta.value,steps:steps.value,email:em.value.trim()},st.details?fbDetails(this.env()):null);
+    const build=()=>fbText(rep());
     const show=on=>{
       pre.hidden=!on;tog.setAttribute('aria-expanded',String(on));tog.textContent=on?'Hide what’s sent':'Show what’s sent';
       if(on) pre.textContent=build();
@@ -16089,13 +16130,26 @@ const Feedback={
       return true;
     };
     const body=h('div','fbk',...(had?[back]:[]),seg,h('label','fld',lab,ta),stepsF,
-      h('label','fld',h('span',null,'Your email (optional, only to reply)'),em),
+      h('label','fld',h('span',null,'Your email (optional, only to reply)'),em),hp,
       h('div','fbk-row',h('label','chk',ck,h('span',null,'Include technical details')),tog),
       ...(o.shown?[h('p','fbk-hint','Recommended: they include the error you just saw.')]:[]),
       pre,msg,
       h('p','fbk-priv','Your documents never leave this device. A report holds what you type, your email if you add one, and technical details only if you tick the box.'),
-      h('p','fbk-note','There’s no feedback server for this copy of Folio yet: copy the report or download it, then pass it on.'));
+      h('p','fbk-note',srv?'Reports go to '+(FbConf.contact||'the feedback server this copy of Folio is set up with')+'.':'There’s no feedback server for this copy of Folio yet: copy the report or download it, then pass it on.'));
     this.cur={focus:()=>ta.focus()};
+    const send={label:'Send',kind:'primary',value:'send',guard:async()=>{
+      if(!check()) return false;
+      const w=fbWait(this.lastSend,Date.now());
+      if(w){say(`Wait ${w} s before sending another report.`);return false;}
+      const btn=send._btn;btn.textContent='Sending…';
+      try{
+        const left=3.2-(Date.now()-opened)/1000;
+        if(left>0) await new Promise(r=>setTimeout(r,left*1000));
+        const r=await fbSend(srv,fbPayload(rep(),hp.value,(Date.now()-opened)/1000));
+        if(r.ok){sent=true;this.lastSend=Date.now();return true;}
+        say(fbWhy(r));return false;
+      }finally{btn.textContent='Send';}
+    }};
     Dialog.open({title:'Send feedback',body,wide:true,cls:'fbk-dlg',actions:[
       {label:'Cancel',value:null},
       {label:'Download',value:'dl',guard:async()=>{
@@ -16104,15 +16158,15 @@ const Feedback={
         if(ok) sent=true;
         return ok;
       }},
-      {label:'Copy report',kind:'primary',value:'copy',guard:async()=>{
+      {label:'Copy report',kind:srv?'':'primary',value:'copy',guard:async()=>{
         if(!check()) return false;
         if(!await fbCopy(build())){say('The report couldn’t be copied here. Download it instead.');return false;}
         sent=true;return true;
-      }}],
+      }},...(srv?[send]:[])],
       init:()=>{sync();ta.setSelectionRange(ta.value.length,ta.value.length);}
     }).then(v=>{
       this.cur=null;clearTimeout(tm);
-      if(sent){this.forget();toast(v==='copy'?'Report copied.':'Report downloaded.');}
+      if(sent){this.forget();toast(v==='send'?'Thanks. Your report was sent.':v==='copy'?'Report copied.':'Report downloaded.');}
       else keep();
     });
   },
@@ -16142,6 +16196,7 @@ addEventListener('unhandledrejection',e=>{
   if(fbBenign(r?.name)) return;
   Feedback.caught(r instanceof Error?`${r.name}: ${r.message}`:String(r?.message||r),fbFrames(r?.stack),'');
 });
+FbConf.load();
 /* @@JS */
 boot();
 </script>
