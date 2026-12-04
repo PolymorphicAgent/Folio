@@ -2,8 +2,9 @@
    Builds the test page and PDFs into a temporary folder (page.py), serves it from this process on a free port,
    runs smoke.js with a timeout, and removes the folder afterwards, also after a failure or a Ctrl+C.
    FOLIO_PART=1|2|3 runs one third of smoke.js (cut in memory, for quick loops; each part adds its own no-page-errors
-   check). FOLIO_TIMEOUT (seconds, default 1200), FOLIO_PORT (first of five consecutive ports), FOLIO_PY, FOLIO_FONTS,
-   FOLIO_PDFJS_DIR, SHOTS=1 (screenshots into SHOTS_DIR, default <temp folder>/shots), SMOKE=other.js (another script
+   check). FOLIO_TIMEOUT (seconds, default 1200; on a timeout the whole process tree is killed and the exit code is 124),
+   FOLIO_PORT (the page server's port; smoke.js takes the ones after it, otherwise free ports are asked of the system), FOLIO_PY, FOLIO_FONTS,
+   FOLIO_PDFJS_DIR, SHOTS=1 (screenshots into SHOTS_DIR, default tests/.cache/shots of the main checkout, kept after the run), SMOKE=other.js (another script
    from this folder against the same page). */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,11 +27,11 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 function serve(dir, port) {
   const srv = http.createServer((q, r) => {
     let rel;
-    try { rel = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch (e) { r.writeHead(400).end(); return; }
+    try { rel = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch(e) { r.writeHead(400).end(); return; }
     const f = path.resolve(dir, '.' + rel);
-    if (f !== dir && !f.startsWith(dir + path.sep)) { r.writeHead(403).end(); return; }
+    if(f !== dir && !f.startsWith(dir + path.sep)) { r.writeHead(403).end(); return; }
     fs.readFile(f, (err, data) => {
-      if (err) { r.writeHead(404).end('not found'); return; }
+      if(err) { r.writeHead(404).end('not found'); return; }
       r.writeHead(200, {'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store'});
       r.end(q.method === 'HEAD' ? undefined : data);
     });
@@ -39,9 +40,18 @@ function serve(dir, port) {
 }
 
 /* smoke.js in thirds: head | the first third; head + saving to OCR; head + the saving helpers + OCR to the end */
+/* kills a process and everything it started (feedback.js too): taskkill /T on Windows, the process group elsewhere */
+function killTree(child) {
+  if(!child || !child.pid) return;
+  try {
+    if(process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {stdio: 'ignore'});
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch(e) { try { child.kill(); } catch(e2) {} }
+}
+
 function cutPart(src, n) {
   const L = src.split('\n');
-  const find = t => { const i = L.findIndex(l => l.includes(t)); if (i < 0) throw new Error('smoke.js has no "' + t + '" any more: update FOLIO_PART in run.mjs'); return i; };
+  const find = t => { const i = L.findIndex(l => l.includes(t)); if(i < 0) throw new Error('smoke.js has no "' + t + '" any more: update FOLIO_PART in run.mjs'); return i; };
   const h = find('@@part-head-end') + 1, b = find('Saving PDFs'), k = find('Stage 6 part 1: OCR'), e = find("ok('no page errors'");
   const head = L.slice(0, h), tail = L.slice(e);
   const parts = [L.slice(0, b).concat(tail), head.concat(L.slice(b, k), tail), head.concat(L.slice(b, b + 4), L.slice(k, e), tail)];
@@ -51,26 +61,26 @@ function cutPart(src, n) {
 async function main() {
   const t0 = Date.now();
   const built = path.join(E.ROOT, 'dist', 'folio.html');
-  if (!fs.existsSync(built)) { console.error('dist/folio.html is missing: run bash build.sh first'); return 2; }
+  if(!fs.existsSync(built)) { console.error('dist/folio.html is missing: run bash build.sh first'); return 2; }
   const D = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-browser-'));
   let srv = null, child = null;
   const cleanup = () => {
-    try { child && child.kill(); } catch (e) {}
-    try { srv && srv.close(); } catch (e) {}
-    try { fs.rmSync(D, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); } catch (e) { console.error('could not remove', D, e.message); }
+    killTree(child);
+    try { srv && srv.close(); } catch(e) {}
+    try { fs.rmSync(D, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); } catch(e) { console.error('could not remove', D, e.message); }
   };
   process.on('SIGINT', () => { cleanup(); process.exit(130); });
   process.on('SIGTERM', () => { cleanup(); process.exit(143); });
   try {
     const env = E.childEnv();
     const pg = spawnSync(E.PY, [path.join(here, 'page.py'), D, built], {env, stdio: 'inherit', cwd: here});
-    if (pg.status !== 0) { console.error('page.py failed'); return 1; }
-    const [hp, ...svc] = await free(4);
+    if(pg.status !== 0) { console.error('page.py failed'); return 1; }
+    const [hp] = await free(1);
     srv = await serve(D, hp);
     let script = path.join(here, process.env.SMOKE || 'smoke.js');
     const part = process.env.FOLIO_PART;
-    if (part) {
-      if (!['1', '2', '3'].includes(part)) { console.error('FOLIO_PART is 1, 2 or 3'); return 2; }
+    if(part) {
+      if(!['1', '2', '3'].includes(part)) { console.error('FOLIO_PART is 1, 2 or 3'); return 2; }
       const f = path.join(D, 'smoke-part.js');
       fs.writeFileSync(f, cutPart(fs.readFileSync(script, 'utf8'), +part).split('__dirname').join(JSON.stringify(here)));
       script = f;
@@ -78,8 +88,10 @@ async function main() {
     }
     const secs = +(process.env.FOLIO_TIMEOUT || 1200);
     const code = await new Promise(res => {
-      child = spawn(process.execPath, [script, D], {stdio: 'inherit', cwd: here, env: {...env, FOLIO_HTTP_PORT: String(hp), FOLIO_SVC_PORTS: svc.slice(0, 3).join(',')}});
-      const timer = setTimeout(() => { console.error(`smoke test timed out after ${secs} s`); child.kill(); setTimeout(() => res(124), 500); }, secs * 1000);
+      const cenv = {...env, FOLIO_HTTP_PORT: String(hp)};
+      if(process.env.FOLIO_PORT) cenv.FOLIO_PORT = String(hp + 1);  // smoke.js's own ports follow the page server's
+      child = spawn(process.execPath, [script, D], {stdio: 'inherit', cwd: here, env: cenv, detached: process.platform !== 'win32'});
+      const timer = setTimeout(() => { console.error(`smoke test timed out after ${secs} s`); killTree(child); setTimeout(() => res(124), 500); }, secs * 1000);
       child.on('exit', c => { clearTimeout(timer); res(c === null ? 1 : c); });
     });
     console.log(`browser suite: ${((Date.now() - t0) / 1000).toFixed(0)} s, exit ${code}`);

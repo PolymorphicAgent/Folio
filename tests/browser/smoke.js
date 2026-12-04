@@ -4,18 +4,18 @@ const E=require(path.join(__dirname,'..','testenv'));
 const {chromium}=require(path.join(E.HERE,'node_modules','playwright'));
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
-/* screenshots only with SHOTS=1, into SHOTS_DIR (default: the test's temporary folder) (S-infra-39) */
-const SHOTS_DIR=process.env.SHOTS_DIR||path.join(process.argv[2]||os.tmpdir(),'shots');
+/* screenshots only with SHOTS=1, into SHOTS_DIR (default tests/.cache/shots in the main checkout) (S-infra-39) */
+const SHOTS_DIR=process.env.SHOTS_DIR||path.join(E.commonRoot(),'tests','.cache','shots');/* survives the run; git-ignored */
+if(process.env.SHOTS) console.log('screenshots go to',SHOTS_DIR);
 const SHOT=async(pg,name,o={})=>{if(!process.env.SHOTS) return;fs.mkdirSync(SHOTS_DIR,{recursive:true});await pg.screenshot({path:path.join(SHOTS_DIR,name),...o});};
 const HP=process.env.FOLIO_HTTP_PORT||'8765';
-let pass=0,fail=0,known=0;
+let pass=0,fail=0,known=0;const skips=[];/* sections that could not run here, named in the final line */
 const KNOWN=JSON.parse(fs.readFileSync(path.join(__dirname,'..','known-failures.json'),'utf8'));
 const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
 /* a check listed in known-failures.json is reported as known; if it passes, the list is stale and that fails */
 const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[n]+', but passes now: remove it)',n);}else{known++;console.log('KNOWN',KNOWN[n],n);}return;}
   if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
 (async()=>{
-  const [PS,PP,PN]=process.env.FOLIO_SVC_PORTS?process.env.FOLIO_SVC_PORTS.split(',').map(Number):await require(path.join(__dirname,'..','ports')).free(3);
   const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
@@ -965,7 +965,7 @@ print(json.dumps(out))`);
   ok('Escape closes it, and the top bar’s keyboard button opens it',!k23c&&k23d,[k23c,k23d]);
   /* ----- Stage 5 part 2: a browser forcing dark pages (Chrome's real flag, full Chromium build): detected, compensated ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  let bF=null;try{bF=await chromium.launch({...(E.CHROME?{executablePath:E.CHROME}:{channel:'chromium'}),args:['--enable-features=WebContentsForceDark']});}catch(e){console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
+  let bF=null;try{bF=await chromium.launch({...(E.CHROME?{executablePath:E.CHROME}:{channel:'chromium'}),args:['--enable-features=WebContentsForceDark']});}catch(e){skips.push('forced dark (no full Chromium)');console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
   if(bF){
     const shot=async(pF,nm,sel)=>{const f=path.join(D7,nm+'.png');await pF.screenshot({path:f});const pts=await pF.evaluate(S=>S.map(s=>{const e=typeof s==='string'?document.querySelector(s):null,r=e?e.getBoundingClientRect():null;return r?[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]:s;}),sel);
       return JSON.parse(PYX([`-c`,`import sys,json;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(json.dumps([im.getpixel(tuple(p)) for p in json.loads(sys.argv[2])]))`,`${f}`,`${JSON.stringify(pts)}`]).toString());};
@@ -996,6 +996,26 @@ print(json.dumps(out))`);
     ok('forced dark, Dark: page items keep their exact colors (whiteout white, red red, black black, yellow highlight)',lum(Dk.px[0])<60&&white(Dk.px[1])&&Dk.px[2][0]>170&&Dk.px[2][1]<40&&Dk.px[2][2]<40&&lum(Dk.px[3])<30&&yel(Dk.px[4]),Dk.px);
     await bF.close();
   }
+  /* ----- Forced dark, emulated (every build, in the default headless shell): a browser that darkens pages makes Folio show its own
+     dark theme under Light and paint its page items with inverted inline colors (FDX), which the browser's own inversion turns
+     back into the exact ones. The checks above prove that in a real forcing build only where one exists (Chromium 141 did, 159
+     honors only light); here the detection is set by hand (FD.on) and the DOM and inline styles are checked, not pixels. ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  {const pE=await b.newPage({viewport:{width:1100,height:760}});pE.on('pageerror',e=>errs.push('emulated force dark: '+e.message));
+   await pE.goto('http://127.0.0.1:'+HP+'/index.html');await pE.waitForFunction(()=>window.__f);
+   await pE.evaluate(()=>localStorage.setItem('folio:theme',JSON.stringify('light')));await pE.reload();await pE.waitForFunction(()=>window.__f);
+   const [fcE]=await Promise.all([pE.waitForEvent('filechooser'),pE.click('#hmain .tile[data-act="open"]')]);
+   await fcE.setFiles(path.join(D7,'test.pdf'));await pE.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const preE=await pE.evaluate(()=>({theme:document.documentElement.dataset.theme||'',cls:document.documentElement.className}));
+   await pE.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:360,w:140,h:50,rot:0,fill:'#C00000'},
+     {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.objsChanged(pg);
+     f.FD.on=true;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);});
+   await pE.waitForTimeout(500);
+   const eE=await pE.evaluate(()=>{const r=document.documentElement,o=id=>document.querySelector('.ob[data-oid="'+id+'"]'),q=id=>{const e=o(id);return e?{fdx:e.classList.contains('fdx'),bg:e.style.background,bd:e.style.borderColor}:null;};
+     const h=o('fh');return {theme:r.dataset.theme,cls:r.className,meta:document.querySelector('meta[name="color-scheme"]')?.content,fw:q('fw'),fr:q('fr'),fk:q('fk'),hl:{fdx:!!h&&h.classList.contains('fdx'),boxes:h?h.querySelectorAll('.fd-q i').length:0,fill:h?.querySelector('.fd-q i')?.style.background||''}};});
+   ok('emulated forced dark, Light chosen: Folio shows its own dark theme (data-theme dark, the fd and fd-d classes), not the light one it had',preE.theme!=='dark'&&!/fd-d/.test(preE.cls)&&eE.theme==='dark'&&/\bfd\b/.test(eE.cls)&&/fd-d/.test(eE.cls)&&eE.meta==='dark',[preE,eE.theme,eE.cls,eE.meta]);
+   ok('emulated forced dark: the whiteout and the highlight carry inverted inline colors (the fdx class; the highlight as boxes cut to shape), red and black shapes keep theirs untouched',eE.fw?.fdx&&eE.fw.bg==='rgb(0, 0, 0)'&&eE.fr&&!eE.fr.fdx&&eE.fr.bg==='rgb(192, 0, 0)'&&eE.fk&&!eE.fk.fdx&&eE.fk.bg==='rgb(0, 0, 0)'&&eE.hl.fdx&&eE.hl.boxes===1&&eE.hl.fill==='rgb(0, 42, 176)',[eE.fw,eE.fr,eE.fk,eE.hl]);
+   await pE.close();}
   /* ----- Stage 5 part 3b's response: images Folio saved, taken out again (a watermark image; a moved photo) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p24=await b.newPage({viewport:{width:1300,height:900}});p24.on('pageerror',e=>errs.push(e.message));
@@ -1266,12 +1286,12 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const st30=await e30(()=>[...document.querySelectorAll('#strip [data-act]')].map(x=>x.dataset.act));
   ok('the OCR group: Recognize text, Show recognized text, Remove recognized text',['ocr','ocrshow','ocrclear'].every(a=>st30.includes(a)),st30);
   await p30.click('#strip [data-act="ocr"]');await p30.waitForSelector('.dlg .ocr-dlg');
-  if(process.env.SHOTS){await p30.waitForTimeout(400);await p30.screenshot({path:path.join(__dirname,'shot-ocr-dlg.png')});}
+  if(process.env.SHOTS){await p30.waitForTimeout(400);await SHOT(p30,'shot-ocr-dlg.png');}
   const wr30=await e30(()=>{const n=document.querySelector('.dlg .ocr-note'),d=n?.closest('.dlg');return n&&{ws:getComputedStyle(n).whiteSpace,lines:Math.round(n.getBoundingClientRect().height/parseFloat(getComputedStyle(n).lineHeight)),over:[d,...d.querySelectorAll('*')].some(el=>/auto|scroll/.test(getComputedStyle(el).overflowX)&&el.scrollWidth>el.clientWidth+1)};});
   ok('the Recognize text dialog’s note wraps, with no sideways scrolling (user report)',!!wr30&&wr30.ws==='normal'&&wr30.lines>=2&&!wr30.over,wr30);
   await p30.locator('.dlg footer .btn.primary').click();
   await p30.waitForSelector('.dlg .ocr-data',{timeout:10000}).catch(()=>{});
-  if(process.env.SHOTS){await p30.waitForTimeout(400);await p30.screenshot({path:path.join(__dirname,'shot-ocr-data.png')});}
+  if(process.env.SHOTS){await p30.waitForTimeout(400);await SHOT(p30,'shot-ocr-data.png');}
   const [fc61]=await Promise.all([p30.waitForEvent('filechooser'),p30.locator('.dlg footer .btn.primary').click()]);await fc61.setFiles(path.join(D7,'eng.traineddata'));
   await p30.waitForFunction(()=>__f.App.pages[0].ocr?.lines?.length>0&&!document.querySelector('.ocr-run'),null,{timeout:20000}).catch(()=>{});
   const o30=await e30(()=>({lines:__f.App.pages[0].ocr?.lines?.map(l=>l.w.map(w=>w[0]).join(' ')),w0:__f.App.pages[0].ocr?.lines?.[0]?.w?.[0],p2:!!__f.App.pages[1].ocr,stub:window.__ocrStub}));
@@ -1305,7 +1325,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p30.keyboard.press('Escape');await p30.waitForTimeout(150);
   const esc30=await e30(()=>({n:document.querySelectorAll('.ly-ocr polygon').length,on:document.querySelector('#strip [data-act="ocrshow"]')?.getAttribute('aria-pressed')}));
   await p30.click('#strip [data-act="ocrshow"]');await p30.waitForTimeout(150);
-  if(process.env.SHOTS) await p30.screenshot({path:path.join(__dirname,'shot-ocr-show.png')});
+  if(process.env.SHOTS) await SHOT(p30,'shot-ocr-show.png');
   await p30.click('#rail [data-group="comment"]');await p30.click('#strip [data-tool="highlight"]');
   const grp30=await e30(()=>document.querySelectorAll('.ly-ocr polygon').length);
   ok('Escape, or picking another group, hides the words’ boxes (user request)',esc30.n===0&&esc30.on==='false'&&grp30===0,[esc30,grp30]);
@@ -1332,7 +1352,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p30.click('#rail [data-group="ocr"]');await p30.click('#strip [data-act="ocrcheck"]');
   await p30.waitForSelector('.ocr-check input',{timeout:5000}).catch(()=>{});await p30.waitForTimeout(150);
   const rv1=await e30(()=>({v:document.querySelector('.ocr-check input')?.value,head:document.querySelector('.ocr-check .oc-head')?.textContent,cur:document.querySelectorAll('.ly-ocr polygon.cur').length,foc:!!document.activeElement?.matches?.('.ocr-check input')}));
-  if(process.env.SHOTS) await p30.screenshot({path:path.join(__dirname,'shot-ocr-check.png')});
+  if(process.env.SHOTS) await SHOT(p30,'shot-ocr-check.png');
   await p30.keyboard.press('Enter');await p30.waitForTimeout(200);
   const rv2=await e30(()=>document.querySelector('.ocr-check input')?.value);
   await p30.fill('.ocr-check input','dollars');await p30.keyboard.press('Enter');await p30.waitForTimeout(400);
@@ -1476,7 +1496,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p34.reload();await p34.waitForFunction(()=>window.__f);
   await p34.waitForSelector('#hdocs [data-g="recent"] .hd-open',{timeout:8000}).catch(()=>{});
   const r34=await e34(()=>[...document.querySelectorAll('#hdocs [data-g="recent"] .hd-tx b')].map(b=>b.textContent));
-  if(process.env.SHOTS) await p34.screenshot({path:path.join(__dirname,'shot-recent.png')});
+  if(process.env.SHOTS) await SHOT(p34,'shot-recent.png');
   await p34.click('#hdocs [data-g="recent"] .hd-open');
   await p34.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:15000});
   await p34.waitForTimeout(1500);
@@ -1484,7 +1504,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   ok('after a reload the home page lists it, and opening it brings back its pages, objects, image, properties and zoom; the undo history starts fresh',JSON.stringify(r34)==='["font.pdf"]'&&o34.n===n34&&o34.shape&&o34.img&&o34.title==='Kept in this browser'&&o34.undo===0&&!o34.dirty&&Math.abs(o34.z-z34)<0.01&&o34.name==='font.pdf'&&/Saved/.test(o34.chip),[r34,o34,z34]);
   ok('an edit in the PDF’s own font finds that font again when reopened (PDF.js names fonts anew)',!!pf34?.bn&&o34.font,[tl34,pf34,o34.font]);
   await p34.click('#top [data-act="settings"]');await p34.waitForSelector('.dlg .set-dlg');
-  if(process.env.SHOTS){await p34.waitForTimeout(300);await p34.screenshot({path:path.join(__dirname,'shot-settings.png')});}
+  if(process.env.SHOTS){await p34.waitForTimeout(300);await SHOT(p34,'shot-settings.png');}
   await p34.locator('.dlg .set-dlg label.chk',{hasText:'Save documents automatically'}).locator('input').uncheck();
   await p34.locator('.dlg footer .btn.primary').click();
   await e34(()=>{const p=__f.App.pages[0];__f.History.push('Move');p.objs.find(o=>o.id==='ls1').x+=20;__f.objsChanged(p);});
@@ -1518,7 +1538,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await e35(()=>{const p=__f.App.pages[0];__f.History.push('Add a box');p.objs.push({id:'m2',type:'shape',shape:'rect',fill:'#3333cc',x:150,y:150,w:80,h:40,rot:0});__f.objsChanged(p);});
   await p35.click('#desk',{position:{x:5,y:5}});await p35.keyboard.press('Control+=');await p35.waitForTimeout(300);
   const z35=await e35(()=>__f.App.z);
-  if(process.env.SHOTS) await p35.screenshot({path:path.join(__dirname,'shot-tabs.png')});
+  if(process.env.SHOTS) await SHOT(p35,'shot-tabs.png');
   await p35.click('#tabs .dtab:not(.on) .dt-name');await p35.waitForFunction(()=>__f.App.docName==='test.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:10000});await p35.waitForTimeout(300);
   const a35=await e35(()=>({m1:__f.App.pages[0].objs.some(o=>o.id==='m1'),m2:__f.App.pages.some(p=>p.objs.some(o=>o.id==='m2')),n:__f.App.pages.length,undo:__f.History.undo.length}));
   await p35.click('#desk',{position:{x:5,y:5}});await p35.keyboard.press('Control+z');await p35.waitForTimeout(300);
@@ -1532,7 +1552,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const l35=await e35(async()=>(await __f.Lib.list()).map(d=>d.name).sort());
   ok('and back again: its objects and zoom; each document is kept in the library on its own',c35.m2&&Math.abs(c35.z-z35)<0.01&&JSON.stringify(l35)==='["pages.pdf","test.pdf"]',[c35,z35,l35]);
   await e35(async()=>{__f.Home.show();await __f.Recent.render();});await p35.waitForSelector('#hdocs [data-g="open"] .hd-row');
-  if(process.env.SHOTS){await p35.waitForTimeout(200);await p35.screenshot({path:path.join(__dirname,'shot-home-open.png')});}
+  if(process.env.SHOTS){await p35.waitForTimeout(200);await SHOT(p35,'shot-home-open.png');}
   const h35=await e35(()=>[...document.querySelectorAll('#hdocs [data-g="open"] .hd-tx b')].map(b=>b.textContent));
   await p35.click('#hdocs [data-g="open"] .hd-open');
   await p35.waitForFunction(()=>__f.App.docName==='test.pdf'&&!__f.Home.on,null,{timeout:10000}).catch(()=>{});
@@ -1554,7 +1574,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const s36b=await e35(()=>({ids:__f.Sel.ids.size,box:!!document.querySelector('#selo .so-box')&&getComputedStyle(document.querySelector('#selo')).display!=='none'}));
   await p35.keyboard.press('Control+,');await p35.waitForSelector('.dlg .set-dlg',{timeout:3000}).catch(()=>{});
   const s36d=await e35(()=>{const i=document.querySelector('.dlg .set-dlg label.chk input');if(!i) return null;const cs=getComputedStyle(i),r=i.getBoundingClientRect(),t=i.nextElementSibling.getBoundingClientRect();return {ap:cs.appearance,w:r.width,mid:Math.abs((r.top+r.bottom)/2-(t.top+t.bottom)/2)};});
-  if(process.env.SHOTS){await p35.waitForTimeout(250);await p35.screenshot({path:path.join(__dirname,'shot-chk.png')});}
+  if(process.env.SHOTS){await p35.waitForTimeout(250);await SHOT(p35,'shot-chk.png');}
   await p35.keyboard.press('Escape');await p35.waitForTimeout(200);
   ok('going home clears the selection, Ctrl+, opens Settings there, and dialog checkboxes are styled and centered on their text (user reports)',s36a&&s36b.ids===0&&!s36b.box&&!!s36d&&s36d.ap==="none"&&Math.abs(s36d.w-16)<0.6&&s36d.mid<2,[s36a,s36b,s36d]);
   await e35(()=>__f.Home.hide());
@@ -1593,7 +1613,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
       cols:[...document.querySelectorAll('#hdocs .hd-head .hd-sort')].filter(b=>b.offsetParent).map(b=>b.textContent),
       open:[...document.querySelectorAll('#hdocs [data-g="open"] .hd-tx b')].map(b=>b.textContent),recent:[...document.querySelectorAll('#hdocs [data-g="recent"] .hd-tx b')].map(b=>b.textContent)};});
   ok('the home page fills the window under the tabs: the pane, a greeting with your name, and a table of every document as wide as the page',Math.abs(w38.welcome.l)<1&&Math.abs(w38.welcome.r-w38.vw)<1&&Math.abs(w38.welcome.b-w38.vh)<1&&w38.nav.w>=180&&w38.nav.w<=240&&w38.docs.w>w38.vw-w38.nav.w-100&&/^Good (morning|afternoon|evening), Peter$/.test(w38.hello)&&w38.bg==='rgb(36, 75, 184)'&&w38.cols.join()==='Name,Pages,Size,Edited,Opened'&&JSON.stringify(w38.open)==='["pages.pdf","font.pdf"]'&&JSON.stringify(w38.recent)==='["test.pdf"]',w38);
-  if(process.env.SHOTS) await p35.screenshot({path:path.join(__dirname,'shot-home2b.png')});
+  if(process.env.SHOTS) await SHOT(p35,'shot-home2b.png');
   await more38('test.pdf');await p35.click('.menu button:has-text("Duplicate")');await has38('test (copy).pdf');
   const d38=await names38('recent');
   await more38('test (copy).pdf');await p35.click('.menu button:has-text("Rename")');await ask38('Alpha');await has38('Alpha.pdf');
@@ -1738,7 +1758,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
     const w=n=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent===n);return r&&{cls:r.className,warn:r.querySelector('.hd-warn')?.textContent||''};};
     const before={o1:w('Old 1.pdf'),o2:w('Old 2.pdf')},n=await f.Lib.purge();
     return {before,n,after:(await f.Lib.list()).map(d=>d.name).sort()};});
-  if(process.env.SHOTS) await p41.screenshot({path:path.join(__dirname,'shot-keep.png')});
+  if(process.env.SHOTS) await SHOT(p41,'shot-keep.png');
   ok('documents near their removal date get colored warnings, and ones unused too long leave this browser, pinned and open ones staying',/w-soon/.test(rt41.before.o1?.cls||'')&&/Removed in 5 days/.test(rt41.before.o1?.warn||'')&&/w-now/.test(rt41.before.o2?.cls||'')&&/within a day/.test(rt41.before.o2?.warn||'')&&rt41.n===1&&!rt41.after.includes('Old 3.pdf')&&rt41.after.includes('Old 1.pdf')&&rt41.after.includes('pages.pdf')&&rt41.after.includes('test.pdf'),rt41);
   await e41(async()=>{__f.Prefs.set('keepDays',90);__f.Prefs.set('keepFrom',Date.now());__f.Home.show();await __f.Recent.render();document.querySelector('#hdocs .hd-open').focus();});
   await p41.keyboard.press('ArrowDown');const k41a=await e41(()=>[...document.querySelectorAll('#hdocs .hd-open')].indexOf(document.activeElement));
@@ -2231,15 +2251,20 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
   for(const c of b.contexts()) await c.close();
   const fs90=require('fs'),os90=require('os'),http90=require('http'),spawn90=require('child_process').spawn;
-  const dir90=fs90.mkdtempSync(path.join(os90.tmpdir(),'fbsrv-')),nt90=[],now90=Date.now(),pad90=i=>String(i).padStart(2,'0');
+  const dir90=fs90.mkdtempSync(path.join(process.argv[2]||os90.tmpdir(),'fbsrv-'))/* under the runner's temporary folder, which it removes even after a crash */,nt90=[],now90=Date.now(),pad90=i=>String(i).padStart(2,'0');
   fs90.writeFileSync(path.join(dir90,'reports.jsonl'),Array.from({length:27},(_,k)=>JSON.stringify({id:'seed'+pad90(k+1),at:new Date(now90-(27-k)*864e5).toISOString(),done:null,
     kind:(k+1)%3===0?'idea':'problem',text:'Seeded report '+pad90(k+1)+((k+1)%5===0?' about zooming':''),steps:'',email:k+1===4?'reporter4@example.org':'',details:null})+'\n').join(''));
-  const ntfy90=http90.createServer((q,r)=>{let x='';q.on('data',d=>x+=d);q.on('end',()=>{nt90.push({u:q.url,h:q.headers,b:x});r.end('{}');});}).listen(PN,'127.0.0.1');
-  const srv90=spawn90(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:'ignore',env:{...process.env,PORT:String(PS),PANEL_PORT:String(PP),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',
+  const ntfy90=http90.createServer((q,r)=>{let x='';q.on('data',d=>x+=d);q.on('end',()=>{nt90.push({u:q.url,h:q.headers,b:x});r.end('{}');});});
+  ntfy90.on('error',e=>{console.log('FAIL the ntfy stand-in failed:',e.message);process.exit(1);});
+  await new Promise(res=>ntfy90.listen(0,'127.0.0.1',res));const PN=ntfy90.address().port;/* port 0: the system picks, and it is read back */
+  const [PS,PP]=await require(path.join(__dirname,'..','ports')).free(2);/* taken here, not minutes ahead */
+  const srv90=spawn90(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:['ignore','ignore','pipe'],env:{...process.env,PORT:String(PS),PANEL_PORT:String(PP),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',
     DATA_DIR:dir90,ALLOW_ORIGINS:'http://127.0.0.1:'+HP+'',RATE_MAX:'1',NTFY_SERVER:'http://127.0.0.1:'+PN+'',NTFY_TOPIC:'folio_feedback_alerts',PANEL_KEY:'k-test'}});
+  let err90='';srv90.stderr.on('data',d=>{err90+=d;});srv90.on('exit',c=>{if(c) console.log('feedback.js exited with',c,err90.slice(-400));});
   process.on('exit',()=>{try{srv90.kill();}catch(e){}});
   const api90=u=>fetch('http://127.0.0.1:'+PP+''+u,{headers:{Authorization:'Bearer k-test'}}).then(r=>r.json(),()=>null);
   for(let i=0;i<100&&!(await fetch('http://127.0.0.1:'+PS+'/health').then(r=>r.ok,()=>false));i++) await new Promise(r=>setTimeout(r,50));
+  if(!(await fetch('http://127.0.0.1:'+PS+'/health').then(r=>r.ok,()=>false))){console.log('FAIL the feedback service did not start:',err90.slice(-400));process.exit(1);}
   const p90=await b.newPage({viewport:{width:1400,height:900}});
   p90.on('pageerror',e=>errs.push(e.message));
   const e90=(f,a)=>p90.evaluate(f,a);
@@ -2310,6 +2335,6 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
   ok('no page errors',!errs.length,errs);
-  console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:''));
+  console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skips.length?'; skipped: '+skips.join(', '):''));
   await b.close();process.exit(fail?1:0);
 })().catch(e=>{console.error('CRASH',e);process.exit(1);});
