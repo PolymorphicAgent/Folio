@@ -348,13 +348,14 @@ function setCur(i){
   if(i===App.cur&&$('#pg-in').value==String(i+1)) return;
   App.cur=i;updatePager();Thumbs.mark(i);bus.emit('cur',i);
 }
+/* A y offset is a native height: on a page turned 90 or 270 degrees it runs across the screen, so those pages open at their top */
 function goToPage(i,o={}){
   if(!App.pages.length) return;
   i=clamp(i|0,0,App.pages.length-1);
   const v=Viewer.views.get(App.pages[i].id);
   if(!v) return;
   let y=v.wrap.offsetTop-14;
-  if(o.y!=null){
+  if(o.y!=null&&rotOf(v.p)%180===0){
     const r=v.wrap.getBoundingClientRect(),c=cropOf(v.p);
     y=v.wrap.offsetTop+(nativeToClient(v,c.x+c.w/2,o.y).y-r.top)-14;
   }

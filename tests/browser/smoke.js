@@ -388,6 +388,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('double-click opens the page where you came from',await e6(()=>__f.App.group==='view'&&__f.App.cur===3&&!document.querySelector('#app').classList.contains('organizing')));
   const T3=await tb(3);await p6.mouse.click(T3[0],T3[1],{button:'right'});await w6(100);
   ok('right-click a sidebar page for page actions',await e6(()=>[...document.querySelectorAll('.menu button')].some(b=>b.textContent.includes('Insert blank page after'))));
+  /* an object dragged onto a page with another rotation keeps its place and look on screen (C1-4) */
+  await e6(()=>{const f=__f,p=f.App.pages[3],q=f.App.pages[4];f.Pages.rotate([q],90);f.History.push('Add box');p.objs.push({id:'xr1',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:3,fill:'#9DB8F0',x:60,y:60,w:300,h:300,rot:0});f.objsChanged(p);f.Sel.set(p.id,['xr1']);f.setZoom(0.4);f.goToPage(3);});await w6(1200);
+  const xr=await e6(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[3].id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,110,330),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xr.a);await p6.mouse.down();await p6.mouse.move(xr.a[0]+10,xr.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xr.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xr2=await e6(([bx,by])=>{const f=__f,q=f.App.pages[4],o=q.objs.find(o=>o.id==='xr1');if(!o) return {where:'gone'};const c=f.nativeToClient(f.Viewer.views.get(q.id),o.x+o.w/2,o.y+o.h/2),R=((q.rot0||0)+q.rot)%360;return {dx:c.x-bx,dy:c.y-by,look:((o.rot||0)+R)%360,R};},xr.b);
+  ok('an object dragged onto a turned page keeps its place and look (C1-4)',!!xr2&&Math.abs(xr2.dx-40)<8&&Math.abs(xr2.dy+48)<8&&xr2.look===0,[xr,xr2]);
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!=='xr1');f.objsChanged(q);f.Pages.rotate([q],270);f.setZoom(1);f.goToPage(3);});await w6(300);
   await K6('Escape');
   await e6(async()=>{const c=document.createElement('canvas');c.width=200;c.height=100;c.getContext('2d').fillRect(0,0,200,100);
     const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=await __f.Img.load(new File([bl],'t.png',{type:'image/png'})),p=__f.App.pages[__f.App.cur];
@@ -504,6 +511,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [hl8,ul8,so8,ln8,ik8,sq8,in8,tb8,st8,nt8]=F10.px;
   ok('saved comments look as they do in Folio',hl8[1]>230&&hl8[2]>200&&hl8[3]<150&&ul8[3]>ul8[1]&&ul8[0]<170&&so8[1]>so8[2]&&so8[0]<170&&ln8[1]>ln8[2]&&ik8[0]<150&&sq8[0]<150&&in8[0]>240&&tb8[0]<100&&st8[2]>st8[1]&&nt8[1]>200&&nt8[3]<120,F10.px);
   ok('a note on a turned page is saved with it',F10.annx[2].length===1&&F10.annx[2][0].c==='Upright'&&F10.rot[2]===90,F10.annx[2]);
+  await e8(()=>{__f.goToPage(2,{y:700});});await p8.waitForTimeout(300);
+  ok('a destination with a y offset opens a page turned 90 degrees at its top (C1-3)',await e8(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[2].id);return f.App.pages[2].rot===90&&Math.abs(document.querySelector('#desk').scrollTop-(v.wrap.offsetTop-14))<2;}),await e8(()=>[document.querySelector('#desk').scrollTop,__f.Viewer.views.get(__f.App.pages[2].id).wrap.offsetTop]));
   const [fc11]=await Promise.all([p8.waitForEvent('filechooser'),p8.click('#top [data-act="open"]')]);
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
   await e8(()=>{__f.Layout.side(true);__f.setSideTab('comments');});

@@ -322,11 +322,16 @@ const Drag={
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
-        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id));
+        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        for(const b of base){b.x=tgt.x+(b.o.x-cur.x);b.y=tgt.y+(b.o.y-cur.y);b.o.x=b.x;b.o.y=b.y;}
+        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen */
+        for(const b of base){
+          const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
+          if(dR) o.rot=normDeg((o.rot||0)+dR);
+          b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
+        }
         P0={x:tgt.x,y:tgt.y};U0=unionAABB(items);
       }
       const P=clientToNative(v,ev.clientX,ev.clientY);
