@@ -33,10 +33,10 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 ## Review fixes (second pass)
 - [x] A1-A6 server and server tests (trusted proxies default, sockKey, Limiter.blocked and the Bearer lockout, unwritable, per-kind store-full notices, cookie check)
 - [x] B1-B6 deploy/update.sh and tests/deploy/test-update.sh, 91 checks pass (edited copies, refs/folio/applied, --applied, exit 3, COMPOSE_IGNORE_ORPHANS, new test cases a-h)
-- [ ] C1-C5 docs (.env.example, deploy/README.md, hosting.md, decisions.md, testing.md, CLAUDE.md Deploy bullet)
+- [x] C1-C5 docs (.env.example, deploy/README.md, hosting.md, decisions.md, testing.md, CLAUDE.md Deploy bullet)
 
 ## Next step
-Main session: review, then merge preparation (FOLIO_BUILD, root folio.html, roadmap line, delete this note). Docker files were checked by reading only (Docker not installed).
+Main session: re-review the review fixes, then merge preparation (FOLIO_BUILD, root folio.html, roadmap line, delete this note). Docker files were checked by reading only (Docker not installed).
 
 ## Gotchas
 - Python writes CRLF on Windows: use newline='' when rewriting sources.

@@ -25,8 +25,8 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 
 1. In the compose folder: `git clone <the repository's GitHub address> Folio`.
 2. `bash Folio/deploy/update.sh --no-build` copies `Dockerfile.folio` and `Dockerfile.folio.dockerignore` here and makes `.env` from `.env.example`. Fill in `PANEL_KEY` (16 or more characters; the panel stays off while it is `change-me`) and `CONTACT`.
-3. Make the data folder and give it to the container's user: `sudo mkdir -p /mnt/sata512/folio/data && sudo chown 1000:1000 /mnt/sata512/folio/data`.
-4. The service: either paste the `folio:` service from `Folio/deploy/docker-compose.folio.yml` under `services:` in docker-compose.yml, or, to keep it apart, `cp Folio/deploy/docker-compose.folio.yml .` and update.sh will use that file (with `-f`) and keep it current. In a shared file, `env_file` is `./.env` and `build` is `context: .` with `dockerfile: Dockerfile.folio`.
+3. Make the data folder and give it to the container's user: `sudo mkdir -p /mnt/sata512/folio/data && sudo chown -R 1000:1000 /mnt/sata512/folio/data`.
+4. The service: either paste the `folio:` service from `Folio/deploy/docker-compose.folio.yml` under `services:` in docker-compose.yml, or, to keep it apart, `cp Folio/deploy/docker-compose.folio.yml .` and update.sh will use that file (with `-f`) and keep it current: it never overwrites a copy you edited (see Updating). Compose treats both files as one project, so when you run the shared docker-compose.yml itself it lists `folio` as an orphan: never add `--remove-orphans` there, it would remove Folio (update.sh sets `COMPOSE_IGNORE_ORPHANS=true` for its own calls). In a shared file, `env_file` is `./.env` and `build` is `context: .` with `dockerfile: Dockerfile.folio`.
 5. `bash Folio/deploy/update.sh` builds and starts it. `docker logs folio` should end with `Folio feedback: site serving folio.html from /app/site; reports on port 8080; the panel on 8081 (key set); 0 kept; ntfy on`.
 6. In Cloudflare, add a published application route to the tunnel: `folio.polimorph.dev` with the service `http://172.18.0.1:8383`, like the others. Leave 8384 without one.
 7. Subscribe the phone's ntfy app to `folio_feedback_alerts`.
@@ -34,14 +34,16 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 ### Moving from the old `folio/` folder
 
 1. Rename the old folder out of the way (`mv folio folio-old`), then make the clone as above (`Folio/`).
-2. `cp folio-old/.env .env`: it keeps its values. Run `bash Folio/deploy/update.sh --no-build`: it names the new settings your `.env` doesn't mention (`TRUSTED_PROXIES`, `LOG_CLIENTS`, `MAX_REPORTS`); the defaults suit this homelab.
-3. In the compose file, change the service's `build: ./folio` to `build: {context: ., dockerfile: Dockerfile.folio}`, `env_file` to `./.env`, and add `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]` (the template shows where), or replace the service with the template's. Keep the ports and the data volume: the reports stay where they are.
-4. `bash Folio/deploy/update.sh`. Everyone signs in to the panel once more (sessions are kept by the server now). Then delete `folio-old/`.
+2. `cp -n folio-old/.env .env`: it keeps its values (if the folder already has a `.env`, `cp -n` leaves it alone: merge Folio's settings into it by hand). Run `bash Folio/deploy/update.sh --no-build`: it names the new settings your `.env` doesn't mention (`TRUSTED_PROXIES`, `LOG_CLIENTS`, `MAX_REPORTS`). The defaults suit this homelab: the tunnel arrives from Docker's own network, which is trusted, and the LAN isn't, so a LAN machine can't claim another address.
+3. If `ls -ln /mnt/sata512/folio/data` shows an owner other than 1000, run `sudo chown -R 1000:1000 /mnt/sata512/folio/data` (the container's user must be able to write the reports files, and the service refuses to start if it can't).
+4. In the compose file, change the service's `build: ./folio` to `build: {context: ., dockerfile: Dockerfile.folio}`, `env_file` to `./.env`, and add `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]` (the template shows where), or replace the service with the template's. Keep the ports and the data volume: the reports stay where they are.
+5. `bash Folio/deploy/update.sh`. Everyone signs in to the panel once more (sessions are kept by the server now). Then delete `folio-old/`.
 
 ## Updating
 
 - The user pushes main to GitHub (`git push origin main --tags`, from the development machine; Claude never pushes). Nothing reaches the homelab until then.
-- On the homelab, in the compose folder: `bash Folio/deploy/update.sh`. It runs `git -C Folio pull --ff-only` (it stops if the clone has diverged), copies each changed template over its older copy (saved as `.bak`), shows what changed in the `folio:` service if that lives in a shared compose file, names settings `.env` lacks, checks `docker compose config`, then `docker compose up -d --build folio`. `--no-build` stops before Docker.
+- On the homelab, in the compose folder: `bash Folio/deploy/update.sh`. It runs `git -C Folio pull --ff-only` (it stops if the clone has diverged or has changes of its own), copies a missing template, replaces an unedited copy of any version of a template (the old one saved as `.bak`), names settings `.env` lacks, checks `docker compose config`, then `docker compose up -d --build folio`. `--no-build` stops before Docker.
+- A copy you edited is never overwritten. If its template changed since the folder was last brought up to date, update.sh keeps your file, writes the new template next to it as `<name>.new`, prints what changed in the template and stops with exit code 3 before Docker. Merge each `.new` into its file (and delete it, or leave that to `--applied`), then run `bash Folio/deploy/update.sh --applied`, which goes on to the rebuild. If the service lives in a shared compose file and its template changed, it prints the diff and stops the same way: edit the `folio:` service there, then run `--applied`. Until then a plain rerun shows the same change and stops again, even after a manual `git -C Folio pull`. (`--applied` combines with `--no-build`. Exit codes: 0 ok, 1 error, 2 bad option, 3 changes to apply first.)
 - To skip the rebuild for a new folio.html alone, mount a folder over the site instead (`- /mnt/sata512/folio/site:/app/site:ro` under `volumes:`) and copy folio.html there; the service notices a changed file by itself.
 - The reports are `/mnt/sata512/folio/data/reports.jsonl`, one per line (and `reports.bad.jsonl` if any line couldn't be read): back them up with the rest of /mnt/sata512.
 - To check the Cloudflare setup, put `LOG_CLIENTS=1` in `.env`, restart, send a report and read `docker logs folio`: the line names the socket address (Docker's gateway, 172.18.0.1) and the address it was counted as (the visitor's). If a visitor from outside is counted as the gateway, `CLIENT_IP_HEADER` isn't arriving or the gateway isn't in `TRUSTED_PROXIES`. Remove the setting afterwards.
@@ -60,9 +62,15 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 9. Sign out in the panel, then press Back: the panel asks for the key.
 10. With `LOG_CLIENTS=1`, a report from outside is logged with the visitor's address as the counted address (see Updating); two visitors on different networks aren't limited together.
 11. `docker exec folio touch /app/x` fails (read-only), and `docker inspect folio` shows `CapDrop ALL`, `no-new-privileges` and user 1000.
-12. `docker compose ps` shows folio as healthy, and the build output sends only a few kilobytes of context (the allow-list works).
+12. `docker compose ps` shows folio as healthy, and the build sends about 1.5 MB of context (folio.html and feedback.js), not the whole folder (the allow-list works). `docker exec folio ls -la /app /app/site` lists only feedback.js, data and site/folio.html.
 13. `bash Folio/deploy/update.sh` twice in a row: the second says everything is unchanged and finishes without errors.
 14. Folio opened inside another site's frame is refused.
+15. From a LAN machine, send six reports, each with a different `cf-connecting-ip`, and check that the sixth is refused with 429 (a LAN machine can't claim other addresses); then delete the test reports in the panel. Replace 192.168.1.x with the host's address:
+    ```
+    for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' -H "cf-connecting-ip: 1.2.3.$i" -d '{"kind":"idea","text":"address test","elapsed":5}' http://192.168.1.x:8383/api/feedback; done
+    ```
+    It should print 201 five times, then 429.
+16. Eleven wrong panel keys from a LAN machine reach 429 even with rotated headers, and after that even the right key is refused until the ten minutes pass.
 
 ## Notes
 

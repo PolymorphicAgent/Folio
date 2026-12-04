@@ -2,6 +2,7 @@
 
 ## Running them
 - **Unit:** `python3 tests/run_unit_tests.py` (250). It pulls the pure functions out of `src/*.js` (the blocks between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, and a few named functions) into a Node harness with stubs. New pure logic goes in such a block, registered in `build_harness()`.
+- **Deploy:** `bash tests/deploy/test-update.sh` runs deploy/update.sh against a temporary repository with a docker stand-in; run it when deploy/ changes.
 - **Browser:** `bash tests/browser/run.sh` (336 distinct checks) takes longer than a tool call may (300 s; `run.sh` gives node 600 s). Run it in three parts: `python3 tests/browser/split.py` writes `run1.js` (the first section), `run2.js` (the rest up to OCR) and `run3.js` (OCR onwards); run `SMOKE=runN.js bash tests/browser/run.sh`, one per call (116, 128 and 94 checks, each part adding its own no-page-errors check); delete them after. New sections at the end land in run3.js: keep an eye on its time (143 s before the token reset after printing).
 - **One-off scripts** (screenshots, a quick loop on one section): put them next to smoke.js, run them with `SMOKE=name.js`, delete them after. A trimmed runner is smoke.js's first 11 lines, the 4 helper lines after the `Saving PDFs` banner, the section, and the closing lines. To review several screenshots at once, paste them into one image with PIL and view that.
 

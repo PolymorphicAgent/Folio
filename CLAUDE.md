@@ -30,6 +30,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 
 - **Unit:** `python tests/run_unit_tests.py`. It extracts the pure blocks (code between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, plus a few named functions) into a Node harness with stubs. New pure logic goes in such a block and is registered in `build_harness()`.
 - **Server:** `node tests/server/test.js`.
+- **Deploy:** `bash tests/deploy/test-update.sh` runs deploy/update.sh against a temporary repository with a docker stand-in; run it when deploy/ changes.
 - **Browser:** `tests/browser/` drives the built page in Chromium with Playwright: a PDF.js 5 stand-in for the 3.11 CDN build, reportlab test PDFs, and pikepdf and pdfium checks of saved files. docs/testing.md explains the harness and its quirks.
 - **Windows status (December 2026):** the tests were written for the claude.ai Linux container. The unit and browser tests still expect Linux font paths (`/usr/share/fonts/...`), the `tesseract` binary, global npm packages (playwright, pdfjs-dist 5, pdf-lib 1.17.1) and Python packages (Pillow, reportlab, pikepdf, pypdfium2, fontTools); porting them is the first infrastructure task. The server tests pass except one check that assumes POSIX paths.
 - Touch, Safari, Firefox and the real PDF.js 3.11 build are covered only by the user's own testing: treat their reports as the source of truth.
