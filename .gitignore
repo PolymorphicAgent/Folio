@@ -1,0 +1,14 @@
+# Build output: bash build.sh writes dist/folio.html (the root folio.html is the latest release build)
+dist/
+
+# Secrets for the homelab container (copy deploy/folio/.env.example)
+.env
+
+# Test dependencies and scratch files
+node_modules/
+tests/browser/run[0-9].js
+__pycache__/
+*.pyc
+
+# Local Claude Code settings
+.claude/settings.local.json

@@ -1,0 +1,21 @@
+# Keep every text file LF in the repository and in every checkout (core.autocrlf=true on Windows would
+# otherwise give fresh checkouts and worktrees CRLF, which breaks build.sh's split markers).
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.ttf binary
+*.otf binary
+*.ttc binary
+*.woff binary
+*.woff2 binary
+*.traineddata binary
+# Generated files: no text diffs in logs.
+folio.html -diff linguist-generated
+src/twins.js -diff linguist-generated
