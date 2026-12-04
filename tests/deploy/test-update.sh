@@ -211,7 +211,7 @@ ok "i: --applied shows the newer change and stops again" $([ $rc -eq 3 ] && has 
 ok "i: no docker call, and the applied ref is the commit that was shown" $([ ! -s "$DOCKER_LOG" ] && [ "$(git -C Folio rev-parse refs/folio/applied)" = "$shown" ]; echo $?)
 run --applied
 ok "i: a second --applied builds" $([ $rc -eq 0 ] && [ "$(cat "$DOCKER_LOG")" = "$BUILT" ] && [ ! -e docker-compose.folio.yml.new ]; echo $?)
-ok "i: a clean run drops the pending ref and moves the applied ref to HEAD" $(! git -C Folio rev-parse -q --verify refs/folio/pending >/dev/null && [ "$(git -C Folio rev-parse refs/folio/applied)" = "$(git -C Folio rev-parse HEAD)" ]; echo $?)
+ok "i: the --applied run drops the pending ref and moves the applied ref to HEAD" $(! git -C Folio rev-parse -q --verify refs/folio/pending >/dev/null && [ "$(git -C Folio rev-parse refs/folio/applied)" = "$(git -C Folio rev-parse HEAD)" ]; echo $?)
 
 # --applied on a fresh folder with nothing waiting: a plain update, with one line saying so; missing templates are copied
 mkdir "$tmp/cfresh" && cd "$tmp/cfresh" && git clone -q "$tmp/origin" Folio; echo "PANEL_KEY=my-own-long-key-0123456789" > .env; : > "$DOCKER_LOG"
@@ -232,6 +232,26 @@ ok "older: the old unedited copy is replaced and saved as .bak" $([ $rc -eq 0 ] 
 mk cn "$(git -C "$tmp/origin" rev-parse HEAD)"; cp Folio/$tplfile .; echo stale > docker-compose.folio.yml.new
 run
 ok "stale .new: removed when the file equals the template" $([ $rc -eq 0 ] && [ ! -e docker-compose.folio.yml.new ]; echo $?)
+
+# a clean run drops the pending ref: a stop, the .new merged by hand (here: copied over), then a plain run
+mk ce "$(git -C "$tmp/origin" rev-parse HEAD)"; cp Folio/$tplfile .; echo "# mine" >> docker-compose.folio.yml
+run
+tplchange e1; run
+ok "e1: a template change stops and records the pending ref" $([ $rc -eq 3 ] && git -C Folio rev-parse -q --verify refs/folio/pending >/dev/null; echo $?)
+cp docker-compose.folio.yml.new docker-compose.folio.yml; : > "$DOCKER_LOG"
+run
+ok "e1: a plain run after merging builds" $([ $rc -eq 0 ] && [ "$(cat "$DOCKER_LOG")" = "$BUILT" ]; echo $?)
+ok "e1: the clean run drops the pending ref" $(! git -C Folio rev-parse -q --verify refs/folio/pending >/dev/null; echo $?)
+ok "e1: and moves the applied ref to HEAD" $([ "$(git -C Folio rev-parse refs/folio/applied)" = "$(git -C Folio rev-parse HEAD)" ]; echo $?)
+
+# a version that a later --no-ff merge overrode: default history simplification skips it, --full-history finds it
+( cd "$tmp/origin" && P=$(git rev-parse HEAD) && echo "# Z" >> $tplfile && git commit -qam "template Z" && git rev-parse HEAD > "$tmp/zrev" \
+  && git checkout -q -b side "$P" && echo "# Y" >> $tplfile && git commit -qam "template Y" \
+  && git checkout -q main && { git merge --no-ff --no-commit side >/dev/null 2>&1 || true; } && git checkout side -- $tplfile && git commit -qm "merge side" )
+mk cm "$(cat "$tmp/zrev")"; cp Folio/$tplfile .
+run
+ok "merge: an unedited copy of a version a merge overrode is replaced by the merged template" $([ $rc -eq 0 ] && cmp -s docker-compose.folio.yml Folio/$tplfile && grep -q "# Y" docker-compose.folio.yml && ! grep -q "# Z" docker-compose.folio.yml; echo $?)
+ok "merge: with a .bak holding the old copy, and no .new" $(grep -q "# Z" docker-compose.folio.yml.bak && [ ! -e docker-compose.folio.yml.new ]; echo $?)
 
 # (g) a dirty clone: the pull would overwrite a local change
 ( cd "$tmp/origin" && git rev-parse HEAD > "$tmp/before" && echo "<!-- upstream -->" >> folio.html && git commit -qam "folio.html changed" )

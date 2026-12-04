@@ -75,7 +75,7 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 ## Notes
 
 - The ports are published on IPv4 only (`0.0.0.0:`). Docker passes an IPv6 connection to the container through its proxy from the gateway's address (172.18.0.1), which the server trusts as the tunnel's; an IPv6 client could then claim another address, and all IPv6 panel clients would share one lockout. The tunnel's route is IPv4, so nothing is lost. Keep the binding if you paste the service into another file.
-- The panel listens on every address the server has, so anything on the LAN can reach it, with the key. To narrow it to one address, publish it as `"192.168.1.x:8384:8081"`.
+- The panel listens on every IPv4 address the host has (the ports are published on IPv4 only, see above), so anything on the LAN can reach it, with the key. To narrow it to one address, publish it as `"192.168.1.x:8384:8081"`.
 - On ntfy.sh anyone who knows a topic's name can read what's sent to it, so the example `.env` leaves a report's first line out of notifications (`NTFY_FIRST_LINE=no`): they say only which kind of report arrived. Set it to `yes` for the first line too, ideally with a topic name nobody would guess, or a reserved topic and `NTFY_TOKEN`.
 - If Folio works on the LAN but not through Cloudflare, check that Rocket Loader is off for the domain (it rewrites a page's scripts).
 - Every setting is listed in docs/hosting.md.
