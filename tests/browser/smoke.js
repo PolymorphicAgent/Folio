@@ -1270,7 +1270,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p28.waitForFunction(()=>__f.App.docName==='cff.pdf'&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:20000}).catch(()=>{});
   const r28=await e28(()=>document.querySelector('#pages .pw .textLayer')?.textContent||'');
   ok('the saved file opens again in Folio with that text',/Hello CFF fonts/.test(r28),r28.slice(-80));
-  /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are what the native tesseract reads in scan.png ----- */
+  /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p30=await b.newPage({viewport:{width:1400,height:900}});p30.on('pageerror',e=>errs.push(e.message));
   const e30=(f,a)=>p30.evaluate(f,a),REF30=JSON.parse(require('fs').readFileSync(path.join(D7,'ocr-scan.json'),'utf8')),k30=72/150;

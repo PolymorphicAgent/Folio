@@ -44,7 +44,13 @@ def lines_of(blocks):
 
 
 def from_tesseract(png):
-    hocr = subprocess.run(['tesseract', png, '-', '--dpi', '150', 'hocr'], capture_output=True, text=True, encoding='utf-8').stdout
+    try:
+        run = subprocess.run(['tesseract', png, '-', '--dpi', '150', 'hocr'], capture_output=True, text=True, encoding='utf-8')
+    except FileNotFoundError:
+        sys.exit('tesseract is not installed (winget install UB-Mannheim.TesseractOCR), so the fixtures cannot be regenerated')
+    if run.returncode != 0:
+        sys.exit('tesseract failed (exit %d): %s' % (run.returncode, run.stderr.strip()[-400:]))
+    hocr = run.stdout
     def bbox(t):
         return dict(zip(['x0', 'y0', 'x1', 'y1'], map(int, re.search(r'bbox (\d+) (\d+) (\d+) (\d+)', t).groups())))
     blocks = []
@@ -60,6 +66,9 @@ def from_tesseract(png):
             s_, o_ = (float(bl.group(1)), float(bl.group(2))) if bl else (0.0, 0.0)
             blocks[-1]['paragraphs'][-1]['lines'].append({'bbox': b, 'baseline': {'x0': b['x0'], 'y0': b['y1'] + o_, 'x1': b['x1'], 'y1': b['y1'] + o_ + s_ * (b['x1'] - b['x0'])},
                 'rowAttributes': {'rowHeight': float(xs.group(1)) if xs else b['y1'] - b['y0']}, 'words': []})
+    got = lines_of(blocks)
+    if len(got) != len(TEXT) or any(len(g) < 8 for g in got):
+        sys.exit('tesseract read %d lines (expected %d), refusing to write the fixtures: %r' % (len(got), len(TEXT), got))
     return doubtful(blocks)
 
 

@@ -14,7 +14,7 @@ for fam in ['Carlito', 'Caladea']:
     for st, suf in [('r', 'Regular'), ('b', 'Bold'), ('i', 'Italic'), ('bi', 'BoldItalic')]:
         with tempfile.TemporaryDirectory() as d:
             o = os.path.join(d, 'f.ttf')
-            subprocess.run(['pyftsubset', f'{SRC}/{fam}-{suf}.ttf', f'--unicodes={U}', '--no-hinting', '--drop-tables+=DSIG,GSUB,GPOS,kern,GDEF', '--name-IDs=1,2,4,6', f'--output-file={o}'], check=True, capture_output=True)
+            subprocess.run([testenv.PY, '-m', 'fontTools.subset', f'{SRC}/{fam}-{suf}.ttf', f'--unicodes={U}', '--no-hinting', '--drop-tables+=DSIG,GSUB,GPOS,kern,GDEF', '--name-IDs=1,2,4,6', f'--output-file={o}'], check=True, capture_output=True)
             parts.append(f"{st}:'{base64.b64encode(open(o, 'rb').read()).decode()}'")
     out.append(f"  {fam.lower()}:{{{','.join(parts)}}},")
 out.append('};')
