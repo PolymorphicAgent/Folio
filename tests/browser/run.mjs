@@ -39,16 +39,18 @@ function serve(dir, port) {
   return new Promise((res, rej) => { srv.on('error', rej); srv.listen(port, '127.0.0.1', () => res(srv)); });
 }
 
-/* smoke.js in thirds: head | the first third; head + saving to OCR; head + the saving helpers + OCR to the end */
 /* kills a process and everything it started (feedback.js too): taskkill /T on Windows, the process group elsewhere */
 function killTree(child) {
   if(!child || !child.pid) return;
+  const gone = child.exitCode !== null || child.signalCode !== null;
   try {
-    if(process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {stdio: 'ignore'});
+    // Windows reuses PIDs: once the child has exited, taskkill could hit an unrelated tree. The POSIX group kill still catches a stray feedback.js.
+    if(process.platform === 'win32') { if(!gone) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {stdio: 'ignore'}); }
     else process.kill(-child.pid, 'SIGKILL');
   } catch(e) { try { child.kill(); } catch(e2) {} }
 }
 
+/* smoke.js in thirds: head | the first third; head + saving to OCR; head + the saving helpers + OCR to the end */
 function cutPart(src, n) {
   const L = src.split('\n');
   const find = t => { const i = L.findIndex(l => l.includes(t)); if(i < 0) throw new Error('smoke.js has no "' + t + '" any more: update FOLIO_PART in run.mjs'); return i; };
@@ -91,8 +93,14 @@ async function main() {
       const cenv = {...env, FOLIO_HTTP_PORT: String(hp)};
       if(process.env.FOLIO_PORT) cenv.FOLIO_PORT = String(hp + 1);  // smoke.js's own ports follow the page server's
       child = spawn(process.execPath, [script, D], {stdio: 'inherit', cwd: here, env: cenv, detached: process.platform !== 'win32'});
-      const timer = setTimeout(() => { console.error(`smoke test timed out after ${secs} s`); killTree(child); setTimeout(() => res(124), 500); }, secs * 1000);
-      child.on('exit', c => { clearTimeout(timer); res(c === null ? 1 : c); });
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        console.error(`smoke test timed out after ${secs} s`);
+        killTree(child);
+        setTimeout(() => res(124), 5000);  // in case no exit event comes
+      }, secs * 1000);
+      child.on('exit', c => { clearTimeout(timer); res(timedOut ? 124 : (c === null ? 1 : c)); });
     });
     console.log(`browser suite: ${((Date.now() - t0) / 1000).toFixed(0)} s, exit ${code}`);
     return code;
