@@ -43,3 +43,5 @@ Group 2 (turned pages): C1-3 first.
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
 - Another lane (v1.1.3, fix/audit-data) works in .worktrees/fix-audit-data at the same time: stay in this worktree.
 - Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).
+
+- Check of group 1: all five checks fail on the old code (pointercancel, late bookmark, ghost page, padded box; redo check throws without drop). Added the audit's touch-action:none rule for the link and crop tools (head.html), so touch drags reach dragBox at all. Part 2 passes (138).
