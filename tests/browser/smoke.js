@@ -1772,6 +1772,13 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
   const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
   ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[n41,im41]);
+  const rm41=await e41(async()=>{
+    const L=__f.Lib,id=__f.App.docId,keys=async()=>(await __f.LibDB.tx(['files'],'readonly',S=>S.files.getAllKeys(IDBKeyRange.bound(id+'/',id+'/￿'))))||[];
+    await L.save();const before=(await keys()).length;
+    await L.remove(id);const gone=(await keys()).length;
+    L.changed();await L.save();const after=(await keys()).length;
+    return {before,gone,after,rec:!!(await L.list()).find(d=>d.id===id)};});
+  ok('saving a document that another browser tab removed writes its files again, so it can be opened (audit C4-4)',rm41.before>0&&rm41.gone===0&&rm41.after===rm41.before&&rm41.rec,rm41);
   await e41(async()=>{const id=__f.App.docId;await __f.Docs.close(id);await __f.Lib.remove(id);});await p41.waitForTimeout(300);
   await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
   await e41(async()=>{__f.Home.show();await __f.Recent.render();});

@@ -96,22 +96,22 @@ const Lib={
     const state={v:1,snap,docName:App.docName,primary:App.primary,cur:App.cur,z:App.z,zoomMode:App.zoomMode,
       sources:srcs.map(s=>({id:s.id,name:s.name,pids:s.pids||null,encrypted:!!s.encrypted})),assets:used.map(libAsset)};
     const K=s=>`${id}/s/${s.id}`,A=a=>`${id}/a/${a.id}`,files=[];
-    for(const s of srcs) if(!stored.has(K(s))) files.push([K(s),s.bytes]);
-    for(const a of used) if(!stored.has(A(a))&&a.blob) files.push([A(a),a.blob]);
+    const every=[...srcs.map(s=>[K(s),s.bytes]),...used.filter(a=>a.blob).map(a=>[A(a),a.blob])];
+    for(const f of every) if(!stored.has(f[0])) files.push(f);
     const keep=new Set([...srcs.map(K),...used.map(A)]),drop=[...stored].filter(k=>!keep.has(k));
     const size=srcs.reduce((n,s)=>n+(s.bytes?.length||0),0)+used.reduce((n,a)=>n+(a.blob?.size||0),0)+all.length;
-    return {snap,state,files,drop,size};
+    return {snap,state,files,every,drop,size};
   },
   async write(){
     const gen=this.gen,ver=this.ver,id=App.docId||(App.docId=uid('d')),now=Date.now();
     this.st='saving';this.ui();
     try{
-      const {snap,state,files,drop,size}=this.pack(id,this.stored);
+      const P=this.pack(id,this.stored),{snap,state,files,drop,size}=P;
       const hide=this.hideThumb();let thumb=hide?null:this.thumb;const tk=this.tkey(snap);
       if(!hide&&this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
       const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
-      await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);return Lib.putMeta(S,meta);});
+      await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
       if(gen!==this.gen) return;
       for(const [k] of files) this.stored.add(k);
       for(const k of drop) this.stored.delete(k);
@@ -180,6 +180,18 @@ const Lib={
   async remove(id){
     const r=IDBKeyRange.bound(id+'/',id+'/\uffff');
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);S.files.delete(r);});
+  },
+  /* one save's records. If the document was removed from another browser tab since (no docs record), the files this tab thinks are
+     stored are gone too, so all of them are written again (audit C4-4) */
+  commit(S,id,P,meta){
+    const r=S.docs.get(id);
+    r.onsuccess=()=>{
+      for(const [k,v] of r.result?P.files:P.every) S.files.put(v,k);
+      for(const k of P.drop) S.files.delete(k);
+      S.states.put(P.state,id);
+      S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);
+    };
+    return r;
   },
   /* a record written again keeps what isn't the document's own state (pinned) */
   putMeta(S,meta){const r=S.docs.get(meta.id);r.onsuccess=()=>S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);return r;},

@@ -178,7 +178,7 @@ const Docs={
       const id=st.docId,now=Date.now(),pr=st.sources?.get?.(st.primary),hide=!!(pr?.encrypted&&pr.password!=null);
       const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:hide?null:L.thumb||null,...(hide?{locked:true}:{}),view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
       try{
-        await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);for(const k of P.drop) S.files.delete(k);S.states.put(P.state,id);return Lib.putMeta(S,meta);});
+        await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
         for(const [k] of P.files) L.stored.add(k);
         for(const k of P.drop) L.stored.delete(k);
         Object.assign(L,{inLib:true,at:Date.now(),st:'saved',err:null,created:meta.created,opened:meta.opened});
