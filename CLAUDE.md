@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.11.174 renders, pdf-lib 1.17.1 writes, and everything else is vanilla JS and CSS: no framework, no bundler, no npm runtime dependencies. Claude built it in stages 1 to 8 in claude.ai, and it moved to Claude Code in December 2026. It runs on the user's homelab at folio.polimorph.dev, served by `server/feedback.js`, which also collects reports from the in-app feedback form. Folio is completely free (no account, no ads, nothing added to downloads), and the user wants that said plainly.
+Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.11.174 renders, pdf-lib 1.17.1 writes, and everything else is vanilla JS and CSS: no framework, no bundler, no npm runtime dependencies. Claude built it in stages 1 to 8 in claude.ai, and it moved to Claude Code in December 2026. It runs on the user's homelab at folio.polimorph.dev, served by `server/feedback.js`, which also collects reports from the in-app feedback form. Folio is completely free (no account, no ads, nothing added to downloads), and the user wants that said plainly. The handoff's state is v1.0.0; docs/roadmap.md plans every version up to v2.0.0.
 
 ## Repository map
 
@@ -15,8 +15,8 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | `tests/` | `run_unit_tests.py` (unit), `server/test.js` (server), `browser/` (Playwright smoke test). |
 | `tools/` | `split_html.py` (a built page back into `src/`), `twins.py`. |
 | `docs/` | Reference docs (map below). Read only what a task needs. |
-| `runtime-types/` | Type definitions for the claude.ai artifact runtime (reference only). |
-| `HANDOFF.md` | The last claude.ai handoff (state as of October 2026). Historical: this file supersedes its working agreement. |
+| `runtime-types/` | Type definitions for the retired claude.ai artifact runtime (reference only). |
+| `.progress/` | Progress notes of the branches in flight (below); none on main. |
 
 ## Build and run
 
@@ -43,8 +43,8 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 - **Extending by wrapping:** later files change earlier behavior by wrapping functions and methods, for example `const set0=Theme.set; Theme.set=function(m){set0.call(this,m);FD.apply();};`. Before changing a function's contract, grep its name across `src/` for wrappers.
 - **Document state:** new document-level state goes into History snapshots (as `fields`, `hf`, `wm`, `clean` and `mscale` do) and, if it lives on `App`, into `DOC_KEYS` (docs.js). Then undo, the library, parked documents and backups all keep it.
 - **Registries and hooks:** tools, actions, keys, object types, bar and menu hooks, and bus events are in docs/extending.md; read it before adding any.
-- **Hosting rules** (docs/hosting.md): external scripts only from cdnjs or jsDelivr with exact versions, no other network requests, downloads through `Save.file`. They were written for the claude.ai artifact; whether they still bind is an open question with the user.
-- **Reports:** update `FOLIO_BUILD` in src/feedback.js with each release. Nothing in a feedback report may come from a document: run new details through `fbScrub`.
+- **Hosting** (docs/hosting.md): Folio is a normal web page on the homelab (HTTPS) and localhost. The claude.ai artifact is retired, so new features needn't fit its sandbox. Scripts load from cdnjs or jsDelivr at exact versions; the page fetches nothing but those CDNs, Google Fonts and its own server (no analytics or tracking, and documents never leave the device); downloads go through `Save.file`. Prefer what works offline when it costs nothing.
+- **Reports:** `FOLIO_BUILD` in src/feedback.js names the version (`v1.2.0`); a version's branch sets it before merging. Nothing in a feedback report may come from a document: run new details through `fbScrub`.
 
 ## When a feature lands
 
@@ -59,7 +59,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | File | Read it when |
 |---|---|
 | docs/status.md | You need what works today, by tool group, and the known gaps and limitations. |
-| docs/roadmap.md | Planning: follow-ups, and a line or two per finished part (with what the user's testing found). |
+| docs/roadmap.md | Planning: every version to v2.0.0 with its branch, checkpoints and tests; what comes after; a line or two per finished version (with what the user's testing found). |
 | docs/decisions.md | Before changing behavior: the user's decisions, preferences and requests, Claude's choices they accepted, the design direction. |
 | docs/files.md | Finding code: the build and what each source file holds. |
 | docs/model.md | Touching document state: App, sources, pages, objects, comments, fields, assets, History, palettes, protection. |
@@ -81,9 +81,12 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 - Read docs/decisions.md before changing anything the user has decided on.
 - The user tests in Chromium browsers (Chrome, Opera) on Windows, often in very wide windows. End users' reports arrive through the in-app feedback form (the homelab panel).
 
-## Git and agent workflow
+## Versions, git and agents
 
-- `main` holds only reviewed, tested work. Every task gets its own branch (`feat/…`, `fix/…`, `chore/…`); merge to main only after review and a passing test run. Tag major releases only (`vX.Y.Z`). Commit, never push.
-- Models: Opus only for high-stakes planning and review (effort at most high); Sonnet for implementation and documentation; Haiku for simple, mechanical tasks. The main session does most of the planning.
-- **Progress notes:** an agent working on a branch keeps `.progress/<branch>.md`, named after the branch with `/` as `-` (`feat/eraser` → `.progress/feat-eraser.md`): the goal, a checklist, what's done, the exact next step and any gotchas. It commits the file together with its work after every meaningful step (small WIP commits are fine), so a killed agent's work can be picked up from the branch alone. The file is removed when the branch merges.
+- **Versions** are `v<major>.<minor>.<sub>`. Each version in docs/roadmap.md is one branch (`feat/…`, `fix/…`, `chore/…`, named there), and a big change gets a third-digit version of its own.
+- **Merging:** `main` holds only reviewed, tested work. A branch merges once the unit, server and browser suites all pass, an Opus review (effort at most high) leaves nothing to fix, and the main session has checked the change in the browser. The branch's last commit brings it up to date with main, sets `FOLIO_BUILD`, rebuilds the root `folio.html` (`bash build.sh folio.html`), adds the roadmap line, ticks the audit items it fixed and deletes its progress note; then `git merge --no-ff`, so `git log --first-parent main` reads one merge per version.
+- **Checkpoints** (marked in the roadmap): the work pauses and the user gets a testing checklist of only what Claude couldn't test (touch and stylus, the real PDF.js 3.11 build, Firefox and Safari, other PDF viewers, the homelab). Never ask them to test what the suites or Claude's own browser checks covered. The user tests main in batches; what they find is fixed on a new branch.
+- **Tags** mark major releases only: v1.0.0, the checkpoint releases, v2.0.0. Commit, never push.
+- **Models:** Opus only for high-stakes planning and review (effort at most high); Sonnet for implementation and documentation; Haiku for simple, mechanical tasks. The main session does most of the planning.
+- **Progress notes:** an agent working on a branch keeps `.progress/<branch>.md`, named after the branch with `/` as `-` (`feat/eraser` → `.progress/feat-eraser.md`): the goal, a checklist, what's done, the exact next step and any gotchas. It commits the file together with its work after every meaningful step (small WIP commits are fine), so a killed agent's work can be picked up from the branch alone.
 - Never commit `dist/`, `.env`, `node_modules/` or test scratch files.

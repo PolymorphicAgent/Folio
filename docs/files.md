@@ -1,6 +1,6 @@
 # Folio: the build and the source files
 
-`build.sh` concatenates `src/*.js` in this order (core, viewer, app, view2, images, objects, imgtools, objpanel, text, edittext, comments, pdfimages, fillsign, redact, forms, organize, save, filecomments, formsave, formedit, streams, export, twins, pdffonts, pagetools, look, watermark, help, measure, fonts, ocr, library, docs, home, tour, backup, protect, print) into one inline `<script>`, appends `boot();`, and wraps the result with `src/head.html`. Add new files to the end of `ORDER` in `build.sh`. New CSS goes immediately before the `/* @@CSS */` marker in `head.html`; keep the marker. Each file starts with a line `// @@file name.js` in the built page, so `tools/split_html.py` (recovery.md) splits a page back into `src/` exactly.
+`build.sh` concatenates `src/*.js` in this order (core, viewer, app, view2, images, objects, imgtools, objpanel, text, edittext, comments, pdfimages, fillsign, redact, forms, organize, save, filecomments, formsave, formedit, streams, export, twins, pdffonts, pagetools, look, watermark, help, measure, fonts, ocr, library, docs, home, tour, backup, protect, print, feedback) into one inline `<script>`, appends `boot();`, and wraps the result with `src/head.html`. Add new files to the end of `ORDER` in `build.sh`. New CSS goes immediately before the `/* @@CSS */` marker in `head.html`; keep the marker. Each file starts with a line `// @@file name.js` in the built page, so `tools/split_html.py` splits a page back into `src/` exactly.
 
 | File | Responsibility |
 |---|---|

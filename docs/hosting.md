@@ -1,22 +1,25 @@
 # Folio: hosting rules, libraries and the container
 
-## The published page
+## Where Folio runs, and what it may load
 
-- **External scripts** load only from `https://cdnjs.cloudflare.com` (preferred), `https://cdn.jsdelivr.net/npm/`, `https://cdn.tailwindcss.com` and `https://code.jquery.com`, using UMD builds with exact versions.
-- **Stylesheets and fonts:** stylesheets only from `fonts.googleapis.com`; font files from `fonts.gstatic.com`.
-- **No other network requests.** That includes fetching fonts from JS.
-- **Browser storage works:** localStorage and IndexedDB, each wrapped in try/catch.
+Since December 2026 Folio is a normal web page: the user's homelab over HTTPS (folio.polimorph.dev, below) and localhost for development. The claude.ai artifact where stages 1 to 8 were published is retired, so new features needn't fit its sandbox; the code that served it (the `window.claude` path in `Save.file`) stays.
+
+- **Scripts** load from `https://cdnjs.cloudflare.com` (preferred) or `https://cdn.jsdelivr.net/npm/`, as UMD builds at exact versions, when a feature first needs them (pdf-lib on the first save, tesseract.js on the first recognition).
+- **Network:** besides those CDNs, only Google Fonts (stylesheets from `fonts.googleapis.com`, font files from `fonts.gstatic.com`) and Folio's own server (`folio.config.json` and the feedback form). No analytics or tracking, and documents never leave the device. Prefer what works offline where it costs nothing.
+- **A secure context** (HTTPS or localhost) is needed for password protection (`crypto.subtle`), writing images to the clipboard, `navigator.storage.persist` and Local Font Access. Check for it and say plainly when a feature can't run; IndexedDB and the rest work either way.
+- **Browser storage:** localStorage and IndexedDB, each wrapped in try/catch. IndexedDB `folio-docs` (stage 7) keeps documents, per browser and per address Folio is served from.
 - **No native dialogs:** never use `alert`, `confirm` or `prompt`; use `Dialog`.
-- **Runtime capability types:** `runtime-types/*.d.ts` (from the user's original upload) describe what a published page can ask for (`downloads`, `db`, `files`, `assets`, `user` and more). Folio uses only `downloads`. They're a reference: before using any capability, call the Artifact tool's `capabilities` action for the current contract.
-- **Downloads** must use the runtime `downloads` capability, because plain download links do nothing inside a published page. `Save.file(blob, name)` (fillsign.js) does this: `await window.claude.use('downloads')`, then `save({filename, data})`, where the viewer confirms (`declined` is not an error). Without `window.claude` (a copy opened elsewhere, like the user's local testing) it uses an ordinary download link. Allowed extensions include png, jpg, pdf, zip, csv, json, txt and svg. Use `Save.file` for all stage 4 export.
+- **Downloads** go through `Save.file(blob, name)` (fillsign.js): an ordinary download link, or, where `window.claude` exists (the old artifact), the runtime's `downloads` capability, where the viewer confirms (`declined` is not an error).
 - **PDF.js 3.11.174** (`pdf.min.js` from cdnjs) runs through one shared `PDFWorker` (`pdfWorker()` in viewer.js). It uses a real background worker when the page allows one and falls back to the main thread automatically. The console logs which mode it's in. **Don't** add a `<script>` tag for `pdf.worker.min.js`: that forces main-thread mode and caused the zoom lag.
-- **Planned libraries** (verify the URLs before relying on them):
-  - pdf-lib 1.17.1, in use since stage 4 part 2: loaded on the first save from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js`, verified on cdnjs.com), falling back to jsdelivr. Folio writes zips itself (`zipStore`), so JSZip isn't needed.
-  - (`@pdf-lib/fontkit` was planned for custom fonts but isn't used: Folio embeds its bundled twins itself.)
-  - IndexedDB `folio-docs` (stage 7) keeps documents, per browser and per address Folio is served from; it works in the artifact's frame too.
-  - tesseract.js 7.0.0 (stage 6), from jsDelivr: the script `tesseract.js@7.0.0/dist/tesseract.min.js`, its worker `dist/worker.min.js` and core `tesseract.js-core@7.0.0`, all loaded as scripts, which the hosting rules allow; and the language data `@tesseract.js-data/<lang>/4.0.0_best_int/<lang>.traineddata.gz`, fetched, which the rules probably block in the published page (Folio then asks for the file once). The user confirmed the page may fetch them.
+- **Libraries:**
+  - pdf-lib 1.17.1, loaded on the first save from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js`), falling back to jsDelivr. Folio writes zips itself (`zipStore`), so JSZip isn't needed. `@pdf-lib/fontkit` isn't used: Folio embeds fonts with its own TrueType embedder.
+  - tesseract.js 7.0.0 (stage 6), from jsDelivr: the script `tesseract.js@7.0.0/dist/tesseract.min.js`, its worker `dist/worker.min.js` and core `tesseract.js-core@7.0.0`, and the language data `@tesseract.js-data/<lang>/4.0.0_best_int/<lang>.traineddata.gz` (fetched; where a download fails, Folio asks for the file once).
+- **`runtime-types/*.d.ts`** describe the artifact runtime's capabilities (from the user's original upload); reference only now.
 
-## The container
+## The claude.ai container (until December 2026)
+
+The tests were written for this Linux container; v1.1.0 ports them to Windows (docs/testing.md then describes the new setup). What it had:
+
 
 - `node`, Python with Pillow and reportlab, Playwright with Chromium (`/opt/pw-browsers`) and a global `pdfjs-dist` 5.x are available; that's all the browser test needs.
 - Also available: **pdf-lib 1.17.1**, the exact planned version (`$(npm root -g)/pdf-lib/dist/pdf-lib.min.js`; the smoke test routes the CDN URL to it with `page.route`), fontTools, the Carlito and Caladea fonts (metric twins of Calibri and Cambria) with Liberation, DejaVu and others in `/usr/share/fonts`, and the native `tesseract` binary. Python also has pikepdf and pypdfium2, which `tests/browser/check_pdf.py` uses to inspect saved files. There is no `@pdf-lib/fontkit` here, and Folio doesn't need it: its bundled twin fonts are embedded by its own TrueType embedder (`PdfWriter.twinsDone`).
@@ -24,10 +27,6 @@
 - Bash has no network access, so no npm installs.
 - Background processes don't survive between tool calls. Start servers inside the same command, as `run.sh` does.
 - Use explicit loops, not `{a,b}` brace expansion.
-
-## Self-hosting (the user's plan)
-
-Folio will live on the user's homelab (decisions.md), not as a Claude artifact; the artifact stays where each part is published for testing, so the code must keep working under the rules above too. On the homelab they don't apply: the OCR language data downloads, and downloads go through ordinary links (`Save.file` falls back to them without `window.claude`). Serve it over HTTPS (or localhost): some browser features work only in a secure context, among them `crypto.subtle` (password protection since stage 7 part 6a: without it, Protect says so and downloads aren't encrypted), writing images to the clipboard, and `navigator.storage.persist` (stage 7 part 3); IndexedDB and the rest work either way.
 
 ## Folio and its feedback service on the homelab (stage 8 parts 3a and 3b)
 
