@@ -48,8 +48,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   {const one=[{id:'x',at:'2026-10-12T10:00:00Z',kind:'idea',text:'<script>alert(1)</script>',steps:'',email:'',details:null,done:null}],VW=s=>S.viewOf(new URLSearchParams(s));
    ok('the panel escapes what reporters wrote, and the search it was given',S.esc('<b a="1">&\'')==='&lt;b a=&quot;1&quot;&gt;&amp;&#39;'&&S.listPage(one,VW(''),'N',true).includes('&lt;script&gt;alert(1)&lt;/script&gt;')
      &&S.listPage(one,VW('q=%3Cb%3E'),'N',true).includes('value="&lt;b&gt;"'));}
-  {const tk=S.token('k');
-   ok('the panel’s key: its cookie or the key itself (Bearer); with no key set, open',S.authed({},'')&&S.authed({cookie:'a=1; fbk='+tk},'k')&&!S.authed({cookie:'fbk=nope'},'k')&&S.authed({authorization:'Bearer k'},'k')&&!S.authed({authorization:'Bearer x'},'k')&&!S.authed({},'k'));}
+  {const SS=new S.Sessions(),tk=SS.create();
+   ok('the panel’s key: a signed-in session’s cookie or the key itself (Bearer); with no key set, open',S.authed({},'')&&S.authed({cookie:'a=1; fbk='+tk},'k',SS)&&!S.authed({cookie:'fbk=nope'},'k',SS)&&!S.authed({cookie:'fbk='+tk},'k')&&S.authed({authorization:'Bearer k'},'k',SS)&&!S.authed({authorization:'Bearer x'},'k',SS)&&!S.authed({},'k',SS));}
   {const VW=s=>S.viewOf(new URLSearchParams(s));
    ok('the panel’s view from its address: defaults left out of links, nonsense ignored',S.qs(VW(''))===''&&JSON.stringify(VW(''))===JSON.stringify({show:'open',q:'',sort:'new',per:10,page:1})
      &&S.qs(VW('show=done&q=zoom%20in&sort=ideas&per=25&page=3'))==='?show=done&q=zoom+in&sort=ideas&per=25&page=3'&&S.qs(VW('show=evil&sort=constructor&per=7&page=-2'))===''&&VW('page=abc').page===1);}
