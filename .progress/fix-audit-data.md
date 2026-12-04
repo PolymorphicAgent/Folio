@@ -1,0 +1,40 @@
+# Progress: v1.1.3 The audit's standalone fixes, part 1: data and privacy (fix/audit-data)
+
+Branch `fix/audit-data`, worktree `.worktrees/fix-audit-data`. The plan is this version's section of docs/roadmap.md (copied below as the checklist); the items' causes and fix sketches are in docs/audit-2026-12.md (section "Standalone app bugs"). CLAUDE.md's rules apply.
+
+## Goal
+A third of the audit's standalone list, each fixed with a regression check where the harness can reach it (a unit check for pure logic, otherwise a browser check in tests/browser/smoke.js). An item found not to be a bug moves to the audit's "Refuted" list with the reason, and is unticked here with a note.
+
+## Checklist (from docs/roadmap.md), in the groups the agents take in turn
+Group 1, stored copies:
+- [ ] C4-3 Restore › Replace empties the library before reading the backup (src/backup.js)
+- [ ] C4-5 Undo and redo of a password change and Folio's stored copy (src/protect.js)
+
+Group 2, tabs, parking and saving:
+- [ ] C4-1 Switching tabs during a save can blank the parked document's tab (src/docs.js)
+- [ ] C4-2 Closing a background tab whose last save failed discards the document (src/docs.js)
+- [ ] C4-9 A throw while packing a background document aborts "save all" (src/docs.js)
+- [ ] C1-2 Images to PDF over a clean document leaves a ghost tab (src/images.js)
+
+Group 3, other browser tabs, fonts' storage, a licence:
+- [ ] C4-4 A document removed in one browser tab comes back without its files when another tab saves it (only this part; two tabs saving one document, last save wins, is documented and refuted)
+- [ ] C2-6 Failed font writes reported as saved; one unreadable stored font stops the rest (src/fonts.js)
+- [ ] S-infra-38 Caladea's licence in tools/twins.py's comments
+
+Group 4, feedback privacy:
+- [ ] C4-6 An old unsent draft replaces the error text from "Report this" (src/feedback.js)
+- [ ] C4-7 fbScrub only knows the open documents' current names (src/feedback.js)
+
+Wrap-up (the agent's part; the main session does the merge prep):
+- [ ] Unit, server and browser suites pass (counts below)
+- [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
+
+## Done
+(nothing yet)
+
+## Next step
+Group 1: read the audit entries for C4-3 and C4-5, then fix C4-3.
+
+## Gotchas
+- Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
+- Another lane (v1.1.5, fix/audit-interaction) works in .worktrees/fix-audit-interaction at the same time: stay in this worktree.
