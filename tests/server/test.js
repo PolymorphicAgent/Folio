@@ -129,6 +129,113 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await down();await up();
   const back=(await call('GET',PN+'/api/reports',bearer)).j;
   ok('changes are saved: after a restart the deleted report is gone and the done one still done',back?.length===4&&!back.some(r=>r.id===gone)&&!!back.find(r=>r.id===r1.j.id)?.done,[back?.length]);
+  /* ===== v1.1.2: server and Docker hardening ===== */
+  /* who is asking: the proxies' word is believed only from TRUSTED_PROXIES */
+  {const CF=S.config({CLIENT_IP_HEADER:'cf-connecting-ip'}),Wh=(h,ip,c=CF)=>S.who(Q(h,ip),c),cf=v=>({'cf-connecting-ip':v});
+   ok('CLIENT_IP_HEADER is believed from a trusted proxy (loopback, Docker’s and home ranges by default) and from no one else',Wh(cf('5.5.5.5'),'172.18.0.1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'127.0.0.1')==='5.5.5.5'
+     &&Wh(cf('5.5.5.5'),'192.168.1.9')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'::1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'8.8.8.8')==='8.8.8.8'&&Wh(cf('5.5.5.5'),'172.32.0.1')==='172.32.0.1',
+     [Wh(cf('5.5.5.5'),'8.8.8.8'),Wh(cf('5.5.5.5'),'172.32.0.1')]);
+   ok('in a list the leftmost entry is never simply believed: the first one from the right that isn’t a trusted proxy counts; junk falls back to the socket',Wh(cf('1.1.1.1, 2.2.2.2'),'10.0.0.2')==='2.2.2.2'
+     &&Wh(cf('1.1.1.1, 10.0.0.9'),'10.0.0.2')==='1.1.1.1'&&Wh(cf('abc'),'10.0.0.2')==='10.0.0.2'&&Wh(cf('1.1.1.1, abc'),'10.0.0.2')==='1.1.1.1'&&Wh({},'10.0.0.2')==='10.0.0.2');
+   const T=S.config({CLIENT_IP_HEADER:'cf-connecting-ip',TRUSTED_PROXIES:'203.0.113.0/24, 2001:db8:77::/48'});
+   ok('TRUSTED_PROXIES replaces the defaults (addresses and ranges, IPv4 and IPv6); none trusts no one; a bad entry is named and ignored',Wh(cf('5.5.5.5'),'203.0.113.7',T)==='5.5.5.5'&&Wh(cf('5.5.5.5'),'172.18.0.1',T)==='172.18.0.1'
+     &&Wh(cf('5.5.5.5'),'2001:db8:77:1::9',T)==='5.5.5.5'&&Wh(cf('5.5.5.5'),'127.0.0.1',S.config({CLIENT_IP_HEADER:'cf-connecting-ip',TRUSTED_PROXIES:'none'}))==='127.0.0.1'
+     &&JSON.stringify(S.config({TRUSTED_PROXIES:'10.0.0.0/8, bogus, 1.2.3.4/40'}).trustedBad)==='["bogus","1.2.3.4/40"]'&&S.config({TRUSTED_PROXIES:'10.0.0.0/8, bogus'}).trusted.check('10.1.1.1','ipv4')
+     &&S.isTrusted('::ffff:172.18.0.1',C.trusted)&&!S.isTrusted('not an address',C.trusted));
+   const X=S.config({TRUST_PROXY:'1'});
+   ok('TRUST_PROXY (a count of proxies) also counts only when the socket is a trusted proxy',Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'10.0.0.2',X)==='5.6.7.8'&&Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'8.8.8.8',X)==='8.8.8.8');
+   ok('IPv6 addresses are limited per /64, IPv4-in-IPv6 is plain IPv4',S.limitKey('2001:db8:1:2:aaaa::1')===S.limitKey('2001:DB8:1:2:bbbb:0:0:9')&&S.limitKey('2001:db8:1:2::1')!==S.limitKey('2001:db8:1:3::1')
+     &&S.limitKey('2001:db8:1:2::1')==='2001:0db8:0001:0002::/64'&&S.limitKey('::ffff:1.2.3.4')==='1.2.3.4'&&S.limitKey('1.2.3.4')==='1.2.3.4'&&S.limitKey('::1')==='0000:0000:0000:0000::/64'
+     &&Wh(cf('2001:db8:1:2:aaaa::1'),'10.0.0.2')===Wh(cf('2001:db8:1:2:cccc::7'),'10.0.0.2')&&Wh({},'::ffff:8.8.4.4')==='8.8.4.4',[S.limitKey('2001:db8:1:2::1')]);}
+  /* the panel's key, sessions, HTTPS */
+  ok('the panel’s key: none, the placeholder (refused), a short one (warned about), or fine; the placeholder switches the panel off in the settings',S.keyState('')==='none'&&S.keyState('change-me')==='placeholder'&&S.keyState(' Change-Me ')==='placeholder'
+    &&S.keyState('pw')==='short'&&S.keyState('0123456789abcde')==='short'&&S.keyState('0123456789abcdef')==='ok'&&S.config({PANEL_KEY:'change-me'}).panelRefused===true&&S.config({PANEL_KEY:'pw'}).panelRefused===false&&C.panelRefused===false);
+  {const SS=new S.Sessions(1),a=SS.create(1000),b=SS.create(1000);
+   ok('sessions: random tokens the server remembers; one ends at its expiry or when revoked, not the others',a!==b&&a.length>=40&&SS.has(a,2000)&&SS.has(b,2000)&&SS.revoke(a)&&!SS.has(a,2000)&&SS.has(b,2000)&&!SS.has(b,1000+864e5)&&!SS.has('nope'));}
+  ok('the cookie is Secure for HTTPS: a trusted proxy’s X-Forwarded-Proto, or the socket itself; not a stranger’s header',S.isHttps({headers:{'x-forwarded-proto':'https'},socket:{remoteAddress:'172.18.0.1'}},C)
+    &&!S.isHttps({headers:{'x-forwarded-proto':'https'},socket:{remoteAddress:'8.8.8.8'}},C)&&!S.isHttps({headers:{},socket:{remoteAddress:'172.18.0.1'}},C)&&S.isHttps({headers:{},socket:{remoteAddress:'8.8.8.8',encrypted:true}},C)
+    &&!S.isHttps({headers:{'x-forwarded-proto':'http'},socket:{remoteAddress:'172.18.0.1'}},C));
+  ok('when the store is full, the oldest report marked done goes first (none done: -1)',S.oldestDone([{at:'2026-01-03',done:'x'},{at:'2026-01-01',done:null},{at:'2026-01-02',done:'y'}])===2&&S.oldestDone([{at:'2026-01-01',done:null}])===-1&&S.oldestDone([])===-1);
+  /* the store: a half-written last line, unreadable lines */
+  {const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbstore-')),rp=x=>JSON.stringify({id:x,at:'2026-10-01T00:00:00Z',kind:'idea',text:x,done:null}),f=path.join(d,'reports.jsonl'),bf=path.join(d,'reports.bad.jsonl');
+   fs.writeFileSync(f,rp('a')+'\n'+rp('b')+'\n'+rp('c').slice(0,30));
+   const s1=new S.Store(d).load();
+   ok('a half-written last line is moved to reports.bad.jsonl, not kept in reports.jsonl or lost',s1.list.map(r=>r.id).join()==='a,b'&&s1.bad===1&&fs.readFileSync(bf,'utf8')===rp('c').slice(0,30)+'\n'
+     &&fs.readFileSync(f,'utf8')===rp('a')+'\n'+rp('b')+'\n');
+   s1.add(JSON.parse(rp('d')));
+   const s2=new S.Store(d).load();
+   ok('after the repair a new report starts its own line, and nothing is unreadable the next time',s2.list.map(r=>r.id).join()==='a,b,d'&&s2.bad===0&&fs.readFileSync(f,'utf8').split('\n').filter(Boolean).every(l=>JSON.parse(l).id));
+   fs.writeFileSync(f,rp('a')+'\n{"nope\n[1]\n'+rp('b')+'\n{"id":3}\n');
+   const s3=new S.Store(d).load();s3.save();
+   ok('unreadable lines in the middle (and entries with no id) go to reports.bad.jsonl, and the save that follows keeps the rest',s3.list.map(r=>r.id).join()==='a,b'&&s3.bad===3&&fs.readFileSync(bf,'utf8').split('\n').filter(Boolean).length===4
+     &&fs.readFileSync(f,'utf8').split('\n').filter(Boolean).length===2);
+   fs.writeFileSync(f,rp('a'));
+   const s4=new S.Store(d).load();s4.add(JSON.parse(rp('b')));
+   ok('a complete last line missing its newline is kept, and the next report doesn’t glue to it',new S.Store(d).load().list.map(r=>r.id).join()==='a,b'&&!fs.existsSync(path.join(d,'none')));
+   fs.rmSync(d,{recursive:true,force:true});}
+  /* readBody always settles */
+  {const sv=http.createServer((q,r)=>{S.readBody(q,100).then(()=>r.end('ok'),e=>{rs.push(e.code);r.end(String(e.code));});}),rs=[];
+   await new Promise(r=>sv.listen(0,'127.0.0.1',r));
+   const pt=sv.address().port;
+   const ab=await new Promise(res=>{const q=http.request({method:'POST',hostname:'127.0.0.1',port:pt,path:'/',headers:{'Content-Length':'50'}});q.on('error',()=>{});q.write('abc');setTimeout(()=>{q.destroy();res();},100);});
+   await sleep(200);
+   const big=await call('POST','http://127.0.0.1:'+pt+'/',{},'x'.repeat(20000)).catch(()=>({t:'reset'})),fine=await call('POST','http://127.0.0.1:'+pt+'/',{},'{}');
+   ok('readBody always settles: a connection that breaks mid-body (400), a body too large (413), and a normal one',rs[0]===400&&rs.includes(413)&&fine.t==='ok',[rs,big.t,fine.t]);
+   sv.close();}
+  /* on the running service */
+  {const SA='http://127.0.0.1:18766',PNL='http://127.0.0.1:18767',okp={'Sec-Fetch-Site':'same-origin'};
+   const fr=await call('GET',SA+'/'),fr2=await call('GET',SA+'/nothing-here');
+   ok('the served page can’t be framed',fr.h['x-frame-options']==='DENY'&&/frame-ancestors 'none'/.test(fr.h['content-security-policy']||'')&&fr2.status===404&&fr2.h['x-frame-options']==='DENY',[fr.h['x-frame-options'],fr.h['content-security-policy']]);
+   const sa=await call('POST',PNL+'/login',{...form,...xf('3.1.1.1')},'key=pw'),sb=await call('POST',PNL+'/login',{...form,...xf('3.1.1.1'),'X-Forwarded-Proto':'https'},'key=pw');
+   const ca=(sa.h['set-cookie']||[])[0]||'',cb=(sb.h['set-cookie']||[])[0]||'',ja=ca.split(';')[0],jb=cb.split(';')[0];
+   ok('a sign-in gives a random token (not derived from the key); the cookie is Secure only when the request came over HTTPS',/^fbk=[\w-]{40,}/.test(ca)&&ja!==jb&&!/Secure/.test(ca)&&/; Secure/.test(cb)&&!ca.includes('pw'),[ca,cb]);
+   const o1=await call('GET',PNL+'/api/reports',{Cookie:ja}),lo2=await call('POST',PNL+'/logout',{Cookie:ja,...okp}),o2=await call('GET',PNL+'/api/reports',{Cookie:ja}),o3=await call('GET',PNL+'/api/reports',{Cookie:jb});
+   ok('Sign out revokes that session on the server (the old cookie stops working at once), another session goes on',o1.status===200&&lo2.status===303&&o2.status===401&&o3.status===200,[o1.status,lo2.status,o2.status,o3.status]);
+   const fake=await call('GET',PNL+'/api/reports',{Cookie:'fbk='+S.config({}).panelKey});
+   ok('the cookie can’t be made from the key',fake.status===401);
+   const st=[];for(let i=0;i<12;i++) st.push((await call('GET',PNL+'/api/reports',{Authorization:'Bearer wrong'+i,...xf('3.2.2.2')})).status);
+   const good1=await call('GET',PNL+'/api/reports',{...bearer,...xf('3.2.2.2')}),oth=await call('GET',PNL+'/api/reports',{Authorization:'Bearer wrong',...xf('3.2.2.3')});
+   ok('wrong keys sent as Bearer count against the sign-in limit (10 in ten minutes per address), then 429 with Retry-After; others and the right key are unaffected',st.slice(0,10).every(x=>x===401)&&st[10]===429&&st[11]===429&&good1.status===200&&oth.status===401,[st,good1.status,oth.status]);
+   const l2b=[];for(let i=0;i<11;i++) l2b.push((await call('POST',PNL+'/login',form,'key=nope',)).status);
+   ok('the sign-in page’s own limit still holds',l2b.includes(429));
+   ok('a short PANEL_KEY is warned about in the log',/shorter than 16/.test(out)&&!/from socket/.test(out),[out.slice(0,300)]);}
+  /* other instances of the service on the same ports: the main one steps aside, and comes back at the end */
+  await down();
+  const X=async(extra)=>{
+    const dd=fs.mkdtempSync(path.join(os.tmpdir(),'fbx-')),o={t:''};
+    const p=spawn(process.execPath,[FILE],{env:{...env,DATA_DIR:dd,TRUST_PROXY:'0',...extra},stdio:['ignore','pipe','pipe']});
+    p.stdout.on('data',d=>o.t+=d);p.stderr.on('data',d=>o.t+=d);
+    for(let i=0;i<100;i++){try{if((await call('GET',W+'/health')).status===200) break;}catch(e){}await sleep(50);}
+    return {o,dd,stop:()=>new Promise(r=>{p.once('exit',r);p.kill('SIGTERM');}).then(()=>fs.rmSync(dd,{recursive:true,force:true}))};
+  };
+  {const x=await X({PANEL_KEY:'change-me'});
+   const a=await call('GET',PN+'/'),b=await call('POST',PN+'/login',form,'key=change-me'),c2=await call('GET',PN+'/api/reports',{Authorization:'Bearer change-me'}),f=await call('GET',W+'/');
+   ok('the placeholder key switches the panel off (it says so), while Folio itself is still served',a.status===503&&b.status===503&&c2.status===503&&!b.h['set-cookie']&&/placeholder/.test(a.t)&&f.status===200&&/OFF/.test(x.o.t),[a.status,b.status,c2.status,f.status,x.o.t.slice(0,200)]);
+   await x.stop();}
+  {const x=await X({PANEL_KEY:'a-long-enough-panel-key',CLIENT_IP_HEADER:'cf-connecting-ip',LOG_CLIENTS:'1',RATE_MAX:'1'});
+   const cfh=v=>({'cf-connecting-ip':v}),r1=await call('POST',P,cfh('5.5.5.5'),good),r2=await call('POST',P,cfh('5.5.5.6'),good),r3=await call('POST',P,cfh('5.5.5.5'),good);
+   await sleep(100);
+   ok('behind a trusted proxy each address in CLIENT_IP_HEADER has its own limit',r1.status===201&&r2.status===201&&r3.status===429,[r1.status,r2.status,r3.status]);
+   ok('LOG_CLIENTS=1 logs each report’s socket address and the address used; a long key isn’t warned about',/report \S+ \(problem\) from socket 127\.0\.0\.1, counted as 5\.5\.5\.5/.test(x.o.t)&&/counted as 5\.5\.5\.6/.test(x.o.t)&&!/shorter than 16/.test(x.o.t),[x.o.t.slice(0,400)]);
+   await x.stop();}
+  {const x=await X({PANEL_KEY:'a-long-enough-panel-key',CLIENT_IP_HEADER:'cf-connecting-ip',TRUSTED_PROXIES:'10.0.0.0/8,bogus',RATE_MAX:'1'});
+   const cfh=v=>({'cf-connecting-ip':v}),r1=await call('POST',P,cfh('5.5.5.5'),good),r2=await call('POST',P,cfh('5.5.5.6'),good);
+   await sleep(100);
+   ok('from a socket that isn’t trusted the header is ignored: spoofed addresses share the socket’s limit; no address is logged without LOG_CLIENTS; a bad entry is named',r1.status===201&&r2.status===429&&!/from socket/.test(x.o.t)&&/bogus/.test(x.o.t),[r1.status,r2.status,x.o.t.slice(0,300)]);
+   await x.stop();}
+  {const x=await X({PANEL_KEY:'a-long-enough-panel-key',MAX_REPORTS:'2',RATE_MAX:'50',DAY_MAX:'50'}),A={Authorization:'Bearer a-long-enough-panel-key'};
+   got.length=0;
+   const a=await call('POST',P,{},{...good,text:'one'}),b=await call('POST',P,{},{...good,text:'two'}),c3=await call('POST',P,{},{...good,text:'three'});
+   await sleep(300);
+   const n1=got.filter(g=>g.h.title==='Folio: the store is full');
+   ok('a full store refuses a report (503 full) when none is done, and ntfy says the store is full',a.status===201&&b.status===201&&c3.status===503&&c3.j?.error==='full'&&n1.length===1&&/none is marked done/.test(n1[0].b),[a.status,b.status,c3.status,got.map(g=>g.h.title)]);
+   await call('POST',PN+`/r/${a.j.id}/done`,{...A,'Sec-Fetch-Site':'same-origin'});
+   const d=await call('POST',P,{},{...good,text:'four'});
+   await sleep(200);
+   const list=(await call('GET',PN+'/api/reports',A)).j.map(r=>r.text);
+   ok('when full, the oldest done report goes to make room (the others stay); ntfy says so at most once an hour',d.status===201&&list.join()==='four,two'&&got.filter(g=>g.h.title==='Folio: the store is full').length===1,[d.status,list]);
+   await x.stop();}
+  await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);
 })().catch(e=>{console.error('CRASH',e);process.exit(1);});
