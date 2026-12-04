@@ -28,7 +28,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 
 ## Tests
 
-- **Setup (once per worktree):** `cd tests && npm run setup` (`npm ci`, then `tests/setup.py`: the Python virtual environment and the test fonts, both kept in the main checkout's `tests/` and shared by every worktree, and a copy of Playwright's Chromium for the forced-dark section). Playwright's browsers come from `npx playwright install chromium`, once per user. docs/testing.md has the details.
+- **Setup (once per worktree):** `cd tests && npm run setup` (`npm ci`, `npx playwright install chromium` with the pinned Playwright, then `tests/setup.py`: the Python virtual environment, the test fonts and a copy of Playwright's Chromium for the forced-dark section; those three live in the main checkout's `tests/` and are shared by every worktree). docs/testing.md has the details.
 - **Unit:** `python tests/run_unit_tests.py` (or `npm run unit` in tests/). It extracts the pure blocks (code between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, plus a few named functions) into a Node harness with stubs. New pure logic goes in such a block and is registered in `build_harness()`.
 - **Server:** `node tests/server/test.js` (`npm run server`); it takes free ports.
 - **Browser:** `bash build.sh` first, then `node tests/browser/run.mjs` (`npm run browser`): one run, in the background (it takes several minutes; `FOLIO_PART=1|2|3` runs a third for quick loops). It drives `dist/folio.html` in Chromium with Playwright: a PDF.js 5 stand-in for the 3.11 CDN build, reportlab test PDFs, and pikepdf and pdfium checks of saved files. `npm test` runs all three suites.

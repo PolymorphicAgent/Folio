@@ -53,3 +53,7 @@ Everything on the checklist is done except the OCR fixture regeneration (needs t
 - Heredocs in the Bash tool mangle backslashes: write scripts with the Write tool or use chr(92); avoid backslashes in Python heredocs.
 - Never commit dist/, node_modules/, tests/.venv/, tests/.cache/, smoke-dbg.js, screenshots. Do not touch server/feedback.js or the v1.1.2 block of tests/server/test.js (chore/deploy-git owns them; it keeps my port variables).
 - winget tesseract: 'No applicable installer found' with --scope user: skipped as instructed.
+
+## Review fixes (Opus review, decided by the main session): F1-F15
+Done so far: F1 (setup order), F2 (versioned Chromium copy), F10 (clipboard caveat removed), parts of F11 (testing.md lines, check_pdf usage).
+Open: F3 Unifont sparse CID font, F4 partial-font gating, F5 SHOTS dir + 11 shot-*.png calls, F6 emulated forced-dark check + skipped summary, F7 OCR comments + from_tesseract checks, F8 service ports in smoke feedback section, F9 dir90 under temp + taskkill tree on timeout, F11 files.md rows + timings, F12 pin Carlito/Latin Modern + fetch_fonts continue past mismatch, F13 run.mjs style (if( catch( ), F14 twins.py via python -m fontTools.subset, F15 this note (drop stale asides and the Unifont tick, record triage findings).

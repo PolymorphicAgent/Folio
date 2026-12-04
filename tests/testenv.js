@@ -16,9 +16,11 @@ function venvPython(){
 const PY=process.env.FOLIO_PY||venvPython()||(process.platform==='win32'?'python':'python3');
 const FONTS=process.env.FOLIO_FONTS||path.join(commonRoot(),'tests','.cache','fonts');
 const PDFJS_DIR=process.env.FOLIO_PDFJS_DIR||path.join(HERE,'node_modules','pdfjs-dist');
-/* the full Chromium build for the forced-dark section: FOLIO_CHROMIUM, else the copy setup.py makes in tests/.cache/chrome
-   (on some Windows setups Playwright's own copy under AppData will not start from Node: SxS error, spawn UNKNOWN) */
-const CHROME=process.env.FOLIO_CHROMIUM||(()=>{const d=path.join(commonRoot(),'tests','.cache','chrome','chrome-win64','chrome.exe');return fs.existsSync(d)?d:null;})();
+/* the full Chromium build for the forced-dark section: FOLIO_CHROMIUM, else the copy setup.py makes for the pinned Playwright's
+   revision in tests/.cache/chrome/chromium-<rev> (on Windows Playwright's own copy under AppData will not start from Node here:
+   SxS error, spawn UNKNOWN) */
+const chromiumRev=()=>{try{return JSON.parse(fs.readFileSync(path.join(HERE,'node_modules','playwright-core','browsers.json'),'utf8')).browsers.find(b=>b.name==='chromium').revision;}catch(e){return null;}};
+const CHROME=process.env.FOLIO_CHROMIUM||(()=>{const r=chromiumRev();if(!r) return null;const d=path.join(commonRoot(),'tests','.cache','chrome','chromium-'+r,'chrome-win64','chrome.exe');return fs.existsSync(d)?d:null;})();
 const font=n=>path.join(FONTS,n).split(path.sep).join('/');
 /* the environment child processes get: Python in UTF-8 mode, and the paths above */
 const childEnv=()=>({...process.env,PYTHONUTF8:'1',FOLIO_PY:PY,FOLIO_FONTS:FONTS,FOLIO_PDFJS_DIR:PDFJS_DIR});
