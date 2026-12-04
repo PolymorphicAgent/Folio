@@ -988,7 +988,7 @@ print(json.dumps(out))`);
        newer builds (159 here) honor it. Probe the build once: where it honors it, the same two checks expect no darkening instead. */
     const honors=await (async()=>{const c=await bF.newContext({colorScheme:null}),q=await c.newPage();await q.setContent('<body>x');
       const r=await q.evaluate(()=>{const el=document.createElement('div');el.style.cssText='color-scheme:only light;color:light-dark(rgb(1, 2, 3),rgb(4, 5, 6));background-color:Canvas';document.body.append(el);return getComputedStyle(el).color;});await c.close();return r==='rgb(1, 2, 3)';})();
-    if(honors) console.log('forced dark: this Chromium honors only light, so Folio is not darkened by it (the Opera-style path is not exercised here)');
+    if(honors) console.log('forced dark: this Chromium honors only light, so the full-Chromium section expects no darkening (Opera-style forcing is not exercised by it; the emulated section covers the app side)');
     const lum=c=>(c[0]*299+c[1]*587+c[2]*114)/1000,white=c=>c.every(v=>v>=245),yel=c=>c[0]>200&&c[1]>160&&c[2]<140;
     if(honors) ok('a Chromium that honors only light, with the flag on, is not taken for one that darkens pages: no forced-dark classes under Light, and Dark still shows its own dark theme',!/\bfd\b/.test(L.st.cls)&&L.st.theme==='light'&&!/\bfd\b/.test(Sy.st.cls)&&!/\bfd\b/.test(Dk.st.cls)&&Dk.st.theme==='dark',[L.st,Dk.st,Sy.st]);
     else ok('a browser that darkens pages despite only light is detected: Folio shows its own dark theme, chosen Light included',/\bfd\b/.test(L.st.cls)&&/fd-d/.test(L.st.cls)&&L.st.theme==='dark'&&/fd-d/.test(Dk.st.cls)&&/fd-d/.test(Sy.st.cls)&&Sy.st.theme==='dark',[L.st,Dk.st,Sy.st]);
