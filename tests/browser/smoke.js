@@ -1664,7 +1664,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   ok('the shortcut sheet lists the tab keys, and Ctrl+S and Ctrl+E as they are now',hs39.includes('Next and previous document')&&hs39.includes('Move the tab right, left')&&hs39.includes('Save in this browser')&&hs39.includes('Download PDF'),hs39.filter(x=>/document|tab|Save|Download/i.test(x)));
   /* ----- Stage 7 part 2c: copying between documents; documents unused for a while are unloaded ----- */
   const cp40=await e35(async()=>{const f=__f,p=f.App.pages[0],bl=await (await fetch('tilt.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'tilt.png',{type:'image/png'})));
-    f.History.push('Test');p.objs.push({id:'ci1',type:'image',asset:a,x:60,y:80,w:120,h:155,rot:0},{id:'cs1',type:'shape',shape:'rect',fill:'#22aa55',x:220,y:80,w:90,h:50,rot:0});f.objsChanged(p);f.Sel.set(p.id,['ci1','cs1']);return {a,doc:f.App.docId};});
+    f.History.push('Test');p.objs.push({id:'ci1',type:'image',asset:a,x:60,y:80,w:120,h:155,rot:0},{id:'cs1',type:'shape',shape:'rect',fill:'#22aa55',x:220,y:80,w:90,h:50,rot:0});f.objsChanged(p);if(f.App.tool!=='select') f.setTool('select');/* the line before leaves Edit text on; copying objects needs the Select tool */f.Sel.set(p.id,['ci1','cs1']);return {a,doc:f.App.docId};});
   await e35(()=>document.querySelector('#desk').focus());await p35.keyboard.press('Control+c');await p35.waitForTimeout(150);
   const to40=await e35(()=>__f.Docs.list.find(x=>x.name==='pages (copy).pdf').id);
   await e35(i=>__f.Docs.activate(i),to40);await p35.waitForFunction(i=>__f.App.docId===i&&!!document.querySelector('#pages .pw canvas'),to40,{timeout:10000}).catch(()=>{});
