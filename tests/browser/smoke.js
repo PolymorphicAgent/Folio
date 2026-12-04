@@ -1,14 +1,26 @@
 /* Comment tools and existing edit flows, end to end. Add checks for each new part. */
-const {execSync}=require('child_process'),path=require('path');
-const {chromium}=require(path.join(execSync('npm root -g').toString().trim(),'playwright'));
-let pass=0,fail=0;
+const path=require('path'),fs=require('fs'),os=require('os');
+const E=require(path.join(__dirname,'..','testenv'));
+const {chromium}=require(path.join(E.HERE,'node_modules','playwright'));
+/* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
+const PYX=(a,o)=>E.py(a,o);
+/* screenshots only with SHOTS=1, into SHOTS_DIR (default: the test's temporary folder) (S-infra-39) */
+const SHOTS_DIR=process.env.SHOTS_DIR||path.join(process.argv[2]||os.tmpdir(),'shots');
+const SHOT=async(pg,name,o={})=>{if(!process.env.SHOTS) return;fs.mkdirSync(SHOTS_DIR,{recursive:true});await pg.screenshot({path:path.join(SHOTS_DIR,name),...o});};
+const HP=process.env.FOLIO_HTTP_PORT||'8765';
+let pass=0,fail=0,known=0;
+const KNOWN=JSON.parse(fs.readFileSync(path.join(__dirname,'..','known-failures.json'),'utf8'));
 const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
-const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
+/* a check listed in known-failures.json is reported as known; if it passes, the list is stale and that fails */
+const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[n]+', but passes now: remove it)',n);}else{known++;console.log('KNOWN',KNOWN[n],n);}return;}
+  if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
 (async()=>{
+  const [PS,PP,PN]=process.env.FOLIO_SVC_PORTS?process.env.FOLIO_SVC_PORTS.split(',').map(Number):await require(path.join(__dirname,'..','ports')).free(3);
   const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
-  await pg.goto('http://127.0.0.1:8765/index.html');await pg.waitForFunction(()=>window.__f);
+  await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
+  /* @@part-head-end (run.mjs cuts FOLIO_PART runs here: keep the lines above as the shared head) */
   const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
   await fc.setFiles(path.join(process.argv[2],'test.pdf'));
   await pg.waitForFunction(()=>__f.App.pages.length===2);
@@ -84,7 +96,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p2=await b.newPage({viewport:{width:1400,height:900}});
   p2.on('pageerror',e=>errs.push(e.message));
   const e2=(f,a)=>p2.evaluate(f,a);
-  await p2.goto('http://127.0.0.1:8765/index.html');await p2.waitForFunction(()=>window.__f);
+  await p2.goto('http://127.0.0.1:'+HP+'/index.html');await p2.waitForFunction(()=>window.__f);
   const [fc2]=await Promise.all([p2.waitForEvent('filechooser'),p2.click('#hmain .tile[data-act="open"]')]);
   await fc2.setFiles(path.join(process.argv[2],'images.pdf'));
   await p2.waitForFunction(()=>__f.App.pages.length===1);
@@ -143,7 +155,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p3=await b.newPage({viewport:{width:1400,height:900}});
   p3.on('pageerror',e=>errs.push(e.message));
   const e3=(f,a)=>p3.evaluate(f,a);
-  await p3.goto('http://127.0.0.1:8765/index.html');await p3.waitForFunction(()=>window.__f);
+  await p3.goto('http://127.0.0.1:'+HP+'/index.html');await p3.waitForFunction(()=>window.__f);
   const [fc3]=await Promise.all([p3.waitForEvent('filechooser'),p3.click('#hmain .tile[data-act="open"]')]);
   await fc3.setFiles(path.join(process.argv[2],'form.pdf'));
   await p3.waitForFunction(()=>__f.App.pages.length===1);
@@ -201,7 +213,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p4=await b.newPage({viewport:{width:1400,height:900}});
   p4.on('pageerror',e=>errs.push(e.message));
   const e4=(f,a)=>p4.evaluate(f,a),K4=k=>p4.keyboard.press(k);
-  await p4.goto('http://127.0.0.1:8765/index.html');await p4.waitForFunction(()=>window.__f);
+  await p4.goto('http://127.0.0.1:'+HP+'/index.html');await p4.waitForFunction(()=>window.__f);
   const [fc4]=await Promise.all([p4.waitForEvent('filechooser'),p4.click('#hmain .tile[data-act="open"]')]);
   await fc4.setFiles(path.join(process.argv[2],'test.pdf'));
   await p4.waitForFunction(()=>__f.App.pages.length===2);
@@ -259,7 +271,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p5=await b.newPage({viewport:{width:1400,height:900}});
   p5.on('pageerror',e=>errs.push(e.message));
   const e5=(f,a)=>p5.evaluate(f,a),K5=k=>p5.keyboard.press(k);
-  await p5.goto('http://127.0.0.1:8765/index.html');await p5.waitForFunction(()=>window.__f);
+  await p5.goto('http://127.0.0.1:'+HP+'/index.html');await p5.waitForFunction(()=>window.__f);
   const [fc5]=await Promise.all([p5.waitForEvent('filechooser'),p5.click('#hmain .tile[data-act="open"]')]);
   await fc5.setFiles(path.join(process.argv[2],'test.pdf'));
   await p5.waitForFunction(()=>__f.App.pages.length===2);
@@ -315,7 +327,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p6=await b.newPage({viewport:{width:1400,height:900}});
   p6.on('pageerror',e=>errs.push(e.message));
   const e6=(f,a)=>p6.evaluate(f,a),K6=k=>p6.keyboard.press(k),w6=ms=>p6.waitForTimeout(ms);
-  await p6.goto('http://127.0.0.1:8765/index.html');await p6.waitForFunction(()=>window.__f);
+  await p6.goto('http://127.0.0.1:'+HP+'/index.html');await p6.waitForFunction(()=>window.__f);
   const [fc6]=await Promise.all([p6.waitForEvent('filechooser'),p6.click('#hmain .tile[data-act="open"]')]);
   await fc6.setFiles(path.join(process.argv[2],'pages.pdf'));
   await p6.waitForFunction(()=>__f.App.pages.length===6);
@@ -388,14 +400,14 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   H6=await hd('se');await dragTo(H6,[H6[0]+50,H6[1]+10],[10,2]);await p6.mouse.up();await w6(120);
   const S2=await size();ok('dragging an image corner keeps its proportions',S2[0]>S1[0]+5&&Math.abs(S2[0]/S2[1]-S1[0]/S1[1])<0.01,[S1,S2]);
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
-  const D7=process.argv[2],PL=path.join(execSync('npm root -g').toString().trim(),'pdf-lib/dist/pdf-lib.min.js');
-  const facts=(f,q)=>{try{return JSON.parse(execSync(`python3 ${path.join(__dirname,'check_pdf.py')} "${f}" '${JSON.stringify(q||{})}'`,{stdio:['ignore','pipe','pipe']}).toString());}
+  const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
     catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],info:{},found:[],annots:[]};}};
   const p7=await b.newPage({viewport:{width:1400,height:900}});
   p7.on('pageerror',e=>errs.push(e.message));
   await p7.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e7=(f,a)=>p7.evaluate(f,a),w7=ms=>p7.waitForTimeout(ms);
-  await p7.goto('http://127.0.0.1:8765/index.html');await p7.waitForFunction(()=>window.__f);
+  await p7.goto('http://127.0.0.1:'+HP+'/index.html');await p7.waitForFunction(()=>window.__f);
   const [fc8]=await Promise.all([p7.waitForEvent('filechooser'),p7.click('#hmain .tile[data-act="open"]')]);
   await fc8.setFiles(path.join(D7,'pages.pdf'));await p7.waitForFunction(()=>__f.App.pages.length===6);
   await e7(()=>__f.Pages.pick(1));await p7.setInputFiles('#f-open',path.join(D7,'test.pdf'));
@@ -455,7 +467,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p8.on('pageerror',e=>errs.push(e.message));
   await p8.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e8=(f,a)=>p8.evaluate(f,a);
-  await p8.goto('http://127.0.0.1:8765/index.html');await p8.waitForFunction(()=>window.__f);
+  await p8.goto('http://127.0.0.1:'+HP+'/index.html');await p8.waitForFunction(()=>window.__f);
   ok('favicon for standalone use',await e8(()=>!!document.querySelector('link[rel="icon"]')?.href.startsWith('data:image/svg+xml')));
   const [fc9]=await Promise.all([p8.waitForEvent('filechooser'),p8.click('#hmain .tile[data-act="open"]')]);
   await fc9.setFiles(path.join(D7,'pages.pdf'));await p8.waitForFunction(()=>__f.App.pages.length===6);
@@ -539,7 +551,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p9.on('pageerror',e=>errs.push(e.message));
   await p9.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e9=(f,a)=>p9.evaluate(f,a);
-  await p9.goto('http://127.0.0.1:8765/index.html');await p9.waitForFunction(()=>window.__f);
+  await p9.goto('http://127.0.0.1:'+HP+'/index.html');await p9.waitForFunction(()=>window.__f);
   const [fc12]=await Promise.all([p9.waitForEvent('filechooser'),p9.click('#hmain .tile[data-act="open"]')]);
   await fc12.setFiles(path.join(D7,'form.pdf'));await p9.waitForFunction(()=>__f.App.pages.length===1);
   await e9(async()=>{const b=await (await fetch('form.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'form.pdf',{type:'application/pdf'}),1);});
@@ -586,7 +598,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p10.on('pageerror',e=>errs.push(e.message));
   await p10.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e10=(f,a)=>p10.evaluate(f,a);
-  await p10.goto('http://127.0.0.1:8765/index.html');await p10.waitForFunction(()=>window.__f);
+  await p10.goto('http://127.0.0.1:'+HP+'/index.html');await p10.waitForFunction(()=>window.__f);
   const [fc15]=await Promise.all([p10.waitForEvent('filechooser'),p10.click('#hmain .tile[data-act="open"]')]);
   await fc15.setFiles(path.join(D7,'form.pdf'));await p10.waitForFunction(()=>__f.App.pages.length===1);
   await e10(()=>{const f=__f,p=f.App.pages[0];f.History.push('Fill');f.App.fields[p.src+':name']='Ada';
@@ -620,7 +632,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p11.on('pageerror',e=>errs.push(e.message));
   await p11.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e11=(f,a)=>p11.evaluate(f,a);
-  await p11.goto('http://127.0.0.1:8765/index.html');await p11.waitForFunction(()=>window.__f);
+  await p11.goto('http://127.0.0.1:'+HP+'/index.html');await p11.waitForFunction(()=>window.__f);
   const [fc17]=await Promise.all([p11.waitForEvent('filechooser'),p11.click('#hmain .tile[data-act="open"]')]);
   await fc17.setFiles(path.join(D7,'images.pdf'));await p11.waitForFunction(()=>__f.App.pages.length===1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:10000});
   const tk11=await e11(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);
@@ -649,7 +661,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p12.on('pageerror',e=>errs.push(e.message));
   await p12.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e12=(f,a)=>p12.evaluate(f,a);
-  await p12.goto('http://127.0.0.1:8765/index.html');await p12.waitForFunction(()=>window.__f);
+  await p12.goto('http://127.0.0.1:'+HP+'/index.html');await p12.waitForFunction(()=>window.__f);
   const [fc19]=await Promise.all([p12.waitForEvent('filechooser'),p12.click('#hmain .tile[data-act="open"]')]);
   await fc19.setFiles(path.join(D7,'test.pdf'));await p12.waitForFunction(()=>__f.App.pages.length===2);
   await e12(()=>{const f=__f,p=f.App.pages[0];f.History.push('Edit text');
@@ -668,7 +680,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p13.on('pageerror',e=>errs.push(e.message));
   await p13.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e13=(f,a)=>p13.evaluate(f,a);
-  await p13.goto('http://127.0.0.1:8765/index.html');await p13.waitForFunction(()=>window.__f);
+  await p13.goto('http://127.0.0.1:'+HP+'/index.html');await p13.waitForFunction(()=>window.__f);
   const [fc20]=await Promise.all([p13.waitForEvent('filechooser'),p13.click('#hmain .tile[data-act="open"]')]);
   await fc20.setFiles(path.join(D7,'tight.pdf'));
   await p13.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
@@ -691,7 +703,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p14.on('pageerror',e=>errs.push(e.message));
   await p14.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e14=(f,a)=>p14.evaluate(f,a);
-  await p14.goto('http://127.0.0.1:8765/index.html');await p14.waitForFunction(()=>window.__f);
+  await p14.goto('http://127.0.0.1:'+HP+'/index.html');await p14.waitForFunction(()=>window.__f);
   const [fc21]=await Promise.all([p14.waitForEvent('filechooser'),p14.click('#hmain .tile[data-act="open"]')]);
   await fc21.setFiles(path.join(D7,'test.pdf'));await p14.waitForFunction(()=>__f.App.pages.length===2);
   await e14(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'rd1',type:'redact',x:70,y:136,w:160,h:13,rot:0},{id:'rd2',type:'redact',x:395,y:115,w:30,h:30,rot:0});f.objsChanged(p);f.Redact.apply();});
@@ -710,7 +722,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p15.on('pageerror',e=>errs.push(e.message));
   await p15.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e15=(f,a)=>p15.evaluate(f,a);
-  await p15.goto('http://127.0.0.1:8765/index.html');await p15.waitForFunction(()=>window.__f);
+  await p15.goto('http://127.0.0.1:'+HP+'/index.html');await p15.waitForFunction(()=>window.__f);
   const [fc22]=await Promise.all([p15.waitForEvent('filechooser'),p15.click('#hmain .tile[data-act="open"]')]);
   await fc22.setFiles(path.join(D7,'code.pdf'));
   await p15.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
@@ -732,7 +744,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p16.on('pageerror',e=>errs.push(e.message));
   await p16.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e16=(f,a)=>p16.evaluate(f,a);
-  await p16.goto('http://127.0.0.1:8765/index.html');await p16.waitForFunction(()=>window.__f);
+  await p16.goto('http://127.0.0.1:'+HP+'/index.html');await p16.waitForFunction(()=>window.__f);
   const [fc23]=await Promise.all([p16.waitForEvent('filechooser'),p16.click('#hmain .tile[data-act="open"]')]);
   await fc23.setFiles(path.join(D7,'test.pdf'));await p16.waitForFunction(()=>__f.App.pages.length===2);
   await p16.click('#rail [data-group="export"]');
@@ -755,7 +767,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p17.on('pageerror',e=>errs.push(e.message));
   await p17.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e17=(f,a)=>p17.evaluate(f,a);
-  await p17.goto('http://127.0.0.1:8765/index.html');await p17.waitForFunction(()=>window.__f);
+  await p17.goto('http://127.0.0.1:'+HP+'/index.html');await p17.waitForFunction(()=>window.__f);
   const [fc26]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#hmain .tile[data-act="open"]')]);
   await fc26.setFiles(path.join(D7,'font.pdf'));
   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
@@ -775,7 +787,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   const p18=await b.newPage({viewport:{width:1400,height:900}});
   p18.on('pageerror',e=>errs.push(e.message));
   const e18=(f,a)=>p18.evaluate(f,a);
-  await p18.goto('http://127.0.0.1:8765/index.html');await p18.waitForFunction(()=>window.__f);await e18(()=>{window.__folioPathFonts=true;});
+  await p18.goto('http://127.0.0.1:'+HP+'/index.html');await p18.waitForFunction(()=>window.__f);await e18(()=>{window.__folioPathFonts=true;});
   const [fc27]=await Promise.all([p18.waitForEvent('filechooser'),p18.click('#hmain .tile[data-act="open"]')]);
   await fc27.setFiles(path.join(D7,'tight.pdf'));
   await p18.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
@@ -794,7 +806,7 @@ const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'
   p19.on('pageerror',e=>errs.push(e.message));
   await p19.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e19=(f,a)=>p19.evaluate(f,a);
-  await p19.goto('http://127.0.0.1:8765/index.html');await p19.waitForFunction(()=>window.__f);
+  await p19.goto('http://127.0.0.1:'+HP+'/index.html');await p19.waitForFunction(()=>window.__f);
   const [fc28]=await Promise.all([p19.waitForEvent('filechooser'),p19.click('#hmain .tile[data-act="open"]')]);
   await fc28.setFiles(path.join(D7,'test.pdf'));await p19.waitForFunction(()=>__f.App.pages.length===2);
   await p19.click('#desk',{position:{x:5,y:5}});await p19.keyboard.press('Control+0');await p19.waitForTimeout(500);
@@ -842,7 +854,7 @@ print(json.dumps(out))`);
   const p20=await b.newPage({viewport:{width:1400,height:900}});p20.on('pageerror',e=>errs.push(e.message));
   await p20.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e20=(f,a)=>p20.evaluate(f,a);
-  await p20.goto('http://127.0.0.1:8765/index.html');await p20.waitForFunction(()=>window.__f);
+  await p20.goto('http://127.0.0.1:'+HP+'/index.html');await p20.waitForFunction(()=>window.__f);
   const [fc30]=await Promise.all([p20.waitForEvent('filechooser'),p20.click('#hmain .tile[data-act="open"]')]);
   await fc30.setFiles(path.join(D7,'nb.pdf'));
   await p20.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
@@ -859,13 +871,13 @@ print(json.dumps(out))`);
   await e20(()=>__f.setZoom(1));await p20.waitForTimeout(300);
   const [dl30]=await Promise.all([p20.waitForEvent('download',{timeout:30000}),p20.click('#top [data-act="save"]')]);
   const f30=path.join(D7,'nb-edited.pdf');await dl30.saveAs(f30);
-  let n30={};try{n30=JSON.parse(execSync(`python3 "${path.join(D7,'nchk.py')}" "${f30}"`).toString());}catch(e){console.log('nchk failed',String(e.stderr||e).slice(-300));}
+  let n30={};try{n30=JSON.parse(PYX([`${path.join(D7,'nchk.py')}`,`${f30}`]).toString());}catch(e){console.log('nchk failed',String(e.stderr||e).slice(-300));}
   ok('saved: the new letter is in its line and drawn like its neighbour, from the subset that has it (not Courier)',/scipy\.sinnal/.test(n30.text||'')&&!!n30.ink&&n30.ink[0]>20&&Math.abs(n30.ink[0]-n30.ink[1])<=0.25*n30.ink[1]&&!(n30.fonts||[]).some(x=>/Courier/.test(x)),n30);
   /* ----- Stage 5 part 1: the logo goes home and keeps the document; palettes; the color-scheme declarations ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p21=await b.newPage({viewport:{width:1400,height:900}});p21.on('pageerror',e=>errs.push(e.message));
   const e21=(f,a)=>p21.evaluate(f,a),cls21=()=>e21(()=>document.querySelector('#app').classList.contains('home'));
-  await p21.goto('http://127.0.0.1:8765/index.html');await p21.waitForFunction(()=>window.__f);
+  await p21.goto('http://127.0.0.1:'+HP+'/index.html');await p21.waitForFunction(()=>window.__f);
   await p21.waitForSelector('#hdocs .hd-empty',{timeout:4000}).catch(()=>{});
   const em21=await e21(()=>({empty:document.querySelector('#hdocs .hd-empty')?.textContent||'',back:document.querySelector('#hnav .hn-back').hidden,tiles:[...document.querySelectorAll('#hmain .tile .tl-lab')].map(t=>t.textContent)}));
   ok('a first visit: the tiles, no Back button, and the documents area inviting you to start',/No documents yet/.test(em21.empty)&&em21.back&&JSON.stringify(em21.tiles)==='["Open a file","Blank document","Images to PDF","Take a tour"]',em21);
@@ -912,7 +924,7 @@ print(json.dumps(out))`);
   const p22=await b.newPage({viewport:{width:1400,height:900}});p22.on('pageerror',e=>errs.push(e.message));
   await p22.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e22=(f,a)=>p22.evaluate(f,a);
-  await p22.goto('http://127.0.0.1:8765/index.html');await p22.waitForFunction(()=>window.__f);
+  await p22.goto('http://127.0.0.1:'+HP+'/index.html');await p22.waitForFunction(()=>window.__f);
   const [fc32]=await Promise.all([p22.waitForEvent('filechooser'),p22.click('#hmain .tile[data-act="open"]')]);
   await fc32.setFiles(path.join(D7,'test.pdf'));await p22.waitForFunction(()=>__f.App.pages.length===2);
   await p22.click('#rail [data-group="edit"]');await p22.click('#strip [data-act="wm"]');await p22.waitForSelector('.dlg');
@@ -923,14 +935,14 @@ print(json.dumps(out))`);
   const w22=await e22(()=>({wm:__f.App.wm,n:document.querySelectorAll('#pages .ly-wm.behind .wm-t').length,t:document.querySelector('#pages .ly-wm .wm-t')?.textContent}));
   ok('Watermark: DRAFT by default, behind the content, on every page',d22.text==='DRAFT'&&w22.wm?.mode==='behind'&&w22.wm?.rot===45&&w22.n===2&&w22.t==='DRAFT',[d22,w22]);
   const [dl33]=await Promise.all([p22.waitForEvent('download',{timeout:30000}),p22.click('#top [data-act="save"]')]);
-  const f33=path.join(D7,'wm.pdf');await dl33.saveAs(f33);let W33={};try{W33=JSON.parse(execSync(`python3 "${path.join(D7,'wchk.py')}" "${f33}"`).toString());}catch(e){console.log('wchk failed',String(e.stderr||e).slice(-300));}
+  const f33=path.join(D7,'wm.pdf');await dl33.saveAs(f33);let W33={};try{W33=JSON.parse(PYX([`${path.join(D7,'wchk.py')}`,`${f33}`]).toString());}catch(e){console.log('wchk failed',String(e.stderr||e).slice(-300));}
   ok('saved: a watermark artifact on both pages, tinting the middle of the page, the corner still white',W33.pages?.length===2&&W33.pages.every(x=>x.wm)&&W33.mid&&W33.mid[0]<250&&W33.mid[0]>120&&W33.corner?.every(v=>v>=250),W33);
   await p22.click('#strip [data-act="wm"]');await p22.waitForSelector('.dlg');await p22.click('.dlg button:has-text("Image")');
   const [fc34]=await Promise.all([p22.waitForEvent('filechooser'),p22.click('.dlg button:has-text("Choose image")')]);await fc34.setFiles(path.join(D7,'orient6.jpg'));await p22.waitForTimeout(400);
   await p22.click('.dlg button:has-text("Above the content")');await p22.click('.dlg footer .btn.primary');await p22.waitForTimeout(500);
   const i22=await e22(()=>({k:__f.App.wm?.kind,mode:__f.App.wm?.mode,img:document.querySelectorAll('#pages .ly-wm:not(.behind) img').length}));
   const [dl35]=await Promise.all([p22.waitForEvent('download',{timeout:30000}),p22.click('#top [data-act="save"]')]);
-  const f35=path.join(D7,'wm2.pdf');await dl35.saveAs(f35);let W35={};try{W35=JSON.parse(execSync(`python3 "${path.join(D7,'wchk.py')}" "${f35}"`).toString());}catch(e){}
+  const f35=path.join(D7,'wm2.pdf');await dl35.saveAs(f35);let W35={};try{W35=JSON.parse(PYX([`${path.join(D7,'wchk.py')}`,`${f35}`]).toString());}catch(e){}
   ok('an image watermark above the content, saved as an image on each page',i22.k==='image'&&i22.mode==='above'&&i22.img===2&&W35.pages?.every(x=>x.wm&&x.imgs>=1),[i22,W35]);
   await p22.keyboard.press('Control+z');await p22.waitForTimeout(300);
   const u22=await e22(()=>({k:__f.App.wm?.kind,n:document.querySelectorAll('#pages .ly-wm').length}));
@@ -954,10 +966,10 @@ print(json.dumps(out))`);
   let bF=null;try{bF=await chromium.launch({channel:'chromium',args:['--enable-features=WebContentsForceDark']});}catch(e){console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
   if(bF){
     const shot=async(pF,nm,sel)=>{const f=path.join(D7,nm+'.png');await pF.screenshot({path:f});const pts=await pF.evaluate(S=>S.map(s=>{const e=typeof s==='string'?document.querySelector(s):null,r=e?e.getBoundingClientRect():null;return r?[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]:s;}),sel);
-      return JSON.parse(execSync(`python3 -c "import sys,json;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(json.dumps([im.getpixel(tuple(p)) for p in json.loads(sys.argv[2])]))" "${f}" '${JSON.stringify(pts)}'`).toString());};
+      return JSON.parse(PYX([`-c`,`import sys,json;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(json.dumps([im.getpixel(tuple(p)) for p in json.loads(sys.argv[2])]))`,`${f}`,`${JSON.stringify(pts)}`]).toString());};
     const run=async th=>{
       const cF=await bF.newContext({viewport:{width:1100,height:760},colorScheme:null}),pF=await cF.newPage();pF.on('pageerror',e=>errs.push('force dark: '+e.message));
-      await pF.goto('http://127.0.0.1:8765/index.html');await pF.waitForFunction(()=>window.__f);
+      await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
       await pF.evaluate(t=>localStorage.setItem('folio:theme',JSON.stringify(t)),th);await pF.reload();await pF.waitForFunction(()=>window.__f);
       const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
       await fcF.setFiles(path.join(D7,'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
@@ -981,7 +993,7 @@ print(json.dumps(out))`);
   const p24=await b.newPage({viewport:{width:1300,height:900}});p24.on('pageerror',e=>errs.push(e.message));
   await p24.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e24=(f,a)=>p24.evaluate(f,a);
-  await p24.goto('http://127.0.0.1:8765/index.html');await p24.waitForFunction(()=>window.__f);
+  await p24.goto('http://127.0.0.1:'+HP+'/index.html');await p24.waitForFunction(()=>window.__f);
   const open24=async f=>{await e24(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p24.waitForEvent('filechooser'),p24.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p24.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,path.basename(f),{timeout:15000});await p24.waitForTimeout(700);};
   const save24=async f=>{const [dl]=await Promise.all([p24.waitForEvent('download',{timeout:30000}),p24.click('#top [data-act="save"]')]);await dl.saveAs(f);};
   const take24=(x,y)=>e24(async([x,y])=>{const f=__f,pg=f.App.pages[0],v=f.Viewer.views.get(pg.id);await f.ImgEdit.at({v,p:pg,x,y},true);await new Promise(r=>setTimeout(r,800));const o=pg.objs.find(o=>o.type==='image'&&o.from);return {o:o&&{opacity:o.opacity,blend:o.blend,patch:o.from.patch||null},patches:pg.objs.filter(o=>o.type==='patch').length};},[x,y]);
@@ -1004,7 +1016,7 @@ print(json.dumps(out))`);
   const p25=await b.newPage({viewport:{width:1300,height:900}});p25.on('pageerror',e=>errs.push(e.message));
   await p25.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e25=(f,a)=>p25.evaluate(f,a);
-  await p25.goto('http://127.0.0.1:8765/index.html');await p25.waitForFunction(()=>window.__f);
+  await p25.goto('http://127.0.0.1:'+HP+'/index.html');await p25.waitForFunction(()=>window.__f);
   const [fc39]=await Promise.all([p25.waitForEvent('filechooser'),p25.click('#hmain .tile[data-act="open"]')]);await fc39.setFiles(path.join(D7,'test.pdf'));
   await p25.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
   await p25.click('#desk',{position:{x:5,y:5}});await p25.keyboard.press('Control+0');await p25.waitForTimeout(500);
@@ -1038,7 +1050,7 @@ print(json.dumps(out))`);
   ok('Perimeter (double-click finishes) and Area (Enter finishes); Backspace and Escape leave an unfinished one out',m25b.join()==='dist 20.00 ft,perim 30.00 ft,area 200.00 ft\u00b2'&&live25===0,[m25b,live25]);
   const [dl40]=await Promise.all([p25.waitForEvent('download',{timeout:30000}),p25.click('#top [data-act="save"]')]);
   const f40=path.join(D7,'measures.pdf');await dl40.saveAs(f40);
-  let A40=[];try{A40=JSON.parse(execSync(`python3 -c "import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else ''] for a in P.pages[0].Annots]))" "${f40}"`).toString());}catch(e){}
+  let A40=[];try{A40=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else ''] for a in P.pages[0].Annots]))`,`${f40}`]).toString());}catch(e){}
   const has40=(s,it,t)=>A40.some(a=>a[0]===s&&a[1]===it&&a[2]===t&&a[3]==='1 in = 10 ft');
   ok('saved as Line, PolyLine and Polygon annotations with their values and the scale',has40('/Line','/LineDimension','20.00 ft')&&has40('/PolyLine','/PolyLineDimension','30.00 ft')&&has40('/Polygon','/PolygonDimension','200.00 ft\u00b2'),A40);
   await e25(()=>{for(let i=0;i<4;i++) __f.History.undoNow();});await p25.waitForTimeout(300);
@@ -1054,7 +1066,7 @@ print(json.dumps(out))`);
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
   await p26.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e26=(f,a)=>p26.evaluate(f,a);
-  await p26.goto('http://127.0.0.1:8765/index.html');await p26.waitForFunction(()=>window.__f);
+  await p26.goto('http://127.0.0.1:'+HP+'/index.html');await p26.waitForFunction(()=>window.__f);
   const open26=async f=>{await e26(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p26.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,path.basename(f),{timeout:15000});await p26.waitForTimeout(600);};
   const save26=async f=>{const [dl]=await Promise.all([p26.waitForEvent('download',{timeout:30000}),p26.click('#top [data-act="save"]')]);await dl.saveAs(f);};
   await open26(path.join(D7,'images.pdf'));
@@ -1067,7 +1079,7 @@ print(json.dumps(out))`);
   const b26=await e26(()=>{const f=__f,p=f.App.pages[0];const o={id:'red26',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#FF2020'};p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,['red26']);f.arrange('back');
     const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="red26"]');return {z:o.z,cls:el.classList.contains('back'),mb:getComputedStyle(el).mixBlendMode};});
   await save26(path.join(D7,'behind.pdf'));
-  let B26={};try{B26=JSON.parse(execSync(`python3 -c "import sys,json,pypdfium2 as pd;im=pd.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('RGB');P=[im.getpixel((x,y)) for x in range(72,330) for y in range(118,137)];print(json.dumps({'dark':sum(1 for r,g,b in P if r<90 and g<90),'red':sum(1 for r,g,b in P if r>200 and g<90 and b<90)}))" "${path.join(D7,'behind.pdf')}"`).toString());}catch(e){}
+  let B26={};try{B26=JSON.parse(PYX([`-c`,`import sys,json,pypdfium2 as pd;im=pd.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('RGB');P=[im.getpixel((x,y)) for x in range(72,330) for y in range(118,137)];print(json.dumps({'dark':sum(1 for r,g,b in P if r<90 and g<90),'red':sum(1 for r,g,b in P if r>200 and g<90 and b<90)}))`,`${path.join(D7,'behind.pdf')}`]).toString());}catch(e){}
   ok('Arrange, an added shape: Send to back puts it behind the page’s text (multiplied under its ink), on screen and saved',b26.z==='back'&&b26.cls&&b26.mb==='multiply'&&B26.dark>60&&B26.red>500,[b26,B26]);
   await e26(()=>__f.FileCm.load());await p26.waitForTimeout(500);
   const nc=await e26(()=>{const f=__f,p=f.App.pages[0],r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+410*z,r.top+130*z];});
@@ -1087,7 +1099,7 @@ print(json.dumps(out))`);
   /* ----- Stage 5 part 4: Add fonts… (DejaVu Sans Mono stands in for the user's Consolas) ----- */
   await open26(path.join(D7,'nb.pdf'));
   await p26.click('#rail [data-group="edit"]');await p26.click('#strip [data-act="fonts"]');await p26.waitForSelector('.dlg .uf-dlg');
-  const [fc43]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('.dlg button:has-text("Add fonts")')]);await fc43.setFiles('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf');
+  const [fc43]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('.dlg button:has-text("Add fonts")')]);await fc43.setFiles(E.font('DejaVuSansMono.ttf'));
   await p26.waitForFunction(()=>document.querySelectorAll('.dlg .uf-row').length===1,null,{timeout:10000}).catch(()=>{});
   const u26=await e26(()=>({rows:[...document.querySelectorAll('.dlg .uf-row')].map(r=>r.textContent),n:__f.UserFonts.list.length}));
   await p26.click('.dlg footer .btn.primary');await p26.waitForTimeout(200);
@@ -1099,7 +1111,7 @@ print(json.dumps(out))`);
   const z26=await e26(()=>{const f=__f,p=f.App.pages[0],tx=p.objs.find(o=>o.type==='text'),el=tx&&f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${tx.id}"] .tx`);return {text:tx?.text,pf:!!tx?.pf,twin:f.PdfFonts.twinOf(tx)?.k,fam:el?.style.fontFamily};});
   ok('an edit typing a letter the PDF’s subset lacks uses the added font for it, on screen',z26.text==='Z'&&z26.pf&&/^u:/.test(z26.twin||'')&&/Folio U DejaVu Sans Mono/.test(z26.fam||''),z26);
   await save26(path.join(D7,'nb-userfont.pdf'));
-  let U26={};try{U26=JSON.parse(execSync(`python3 -c "import sys,json,pikepdf,pypdfium2 as pd;P=pikepdf.open(sys.argv[1]);f=[str(v.get('/BaseFont')) for v in P.pages[0].Resources.Font.values()];t=pd.PdfDocument(sys.argv[1])[0].get_textpage().get_text_range();print(json.dumps({'fonts':f,'text':t}))" "${path.join(D7,'nb-userfont.pdf')}"`).toString());}catch(e){}
+  let U26={};try{U26=JSON.parse(PYX([`-c`,`import sys,json,pikepdf,pypdfium2 as pd;P=pikepdf.open(sys.argv[1]);f=[str(v.get('/BaseFont')) for v in P.pages[0].Resources.Font.values()];t=pd.PdfDocument(sys.argv[1])[0].get_textpage().get_text_range();print(json.dumps({'fonts':f,'text':t}))`,`${path.join(D7,'nb-userfont.pdf')}`]).toString());}catch(e){}
   ok('saved: the added font is embedded for that letter, and the line reads right',(U26.fonts||[]).includes('/DejaVuSansMono')&&/scipy\.Zignal/.test(U26.text||''),U26.fonts);
   await p26.reload();await p26.waitForFunction(()=>window.__f);await p26.waitForTimeout(700);
   const r26=await e26(()=>__f.UserFonts.list.map(x=>x.family+' '+x.st));
@@ -1110,10 +1122,10 @@ print(json.dumps(out))`);
   ok('added fonts stay in the browser, and Remove takes one out',r26.join()==='DejaVu Sans Mono r'&&r26b.n===0&&r26b.empty,[r26,r26b]);
   /* ----- Before stage 6: the whiteout message, a scale from a drawn length, dropping fonts, the font chooser ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  require('fs').copyFileSync('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',path.join(D7,'DejaVuSansMono.ttf'));
+  require('fs').copyFileSync(E.font('DejaVuSansMono.ttf'),path.join(D7,'DejaVuSansMono.ttf'));
   const p27=await b.newPage({viewport:{width:1300,height:900}});p27.on('pageerror',e=>errs.push(e.message));
   const e27=(f,a)=>p27.evaluate(f,a);
-  await p27.goto('http://127.0.0.1:8765/index.html');await p27.waitForFunction(()=>window.__f);
+  await p27.goto('http://127.0.0.1:'+HP+'/index.html');await p27.waitForFunction(()=>window.__f);
   const [fc45]=await Promise.all([p27.waitForEvent('filechooser'),p27.click('#hmain .tile[data-act="open"]')]);await fc45.setFiles(path.join(D7,'test.pdf'));
   await p27.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
   await p27.click('#desk',{position:{x:5,y:5}});await p27.keyboard.press('Control+0');await p27.waitForTimeout(400);
@@ -1167,8 +1179,8 @@ print(json.dumps(out))`);
   ok('the font detected for edited PDF text can be overridden, and the chooser brings it back',!o27.a.pf&&o27.a.pf0&&o27.a.font==='serif'&&o27.b.pf&&o27.b.tw===null,o27);
   /* ----- PostScript (CFF) fonts and font collections: added, used for text, embedded as CIDFontType0 with FontFile3 ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  execSync(`python3 -c "from fontTools.ttLib import TTFont;from fontTools.ttLib.ttCollection import TTCollection;lm='/usr/share/texmf/fonts/opentype/public/lm/';c=TTCollection();c.fonts=[TTFont(lm+'lmroman10-regular.otf'),TTFont(lm+'lmroman10-bold.otf')];c.save('${path.join(D7,'lm.otc')}')"`);
-  const UNI='/usr/share/fonts/opentype/unifont/unifont_sample.otf',uniTxt=execSync(`python3 -c "from fontTools.ttLib import TTFont;c=TTFont('${UNI}').getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])"`).toString().trim();
+  PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;from fontTools.ttLib.ttCollection import TTCollection;lm=sys.argv[1]+'/';c=TTCollection();c.fonts=[TTFont(lm+'lmroman10-regular.otf'),TTFont(lm+'lmroman10-bold.otf')];c.save(sys.argv[2])`,`${E.font('')}`,`${path.join(D7,'lm.otc')}`]);
+  const UNI=E.font('unifont_sample.otf'),uniTxt=PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;c=TTFont(sys.argv[1]).getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])`,UNI]).toString().trim();
   require('fs').writeFileSync(path.join(D7,'cffchk.py'),`import sys,json,pikepdf,pypdfium2 as pd
 from PIL import Image,ImageFont,ImageDraw
 f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4
@@ -1193,7 +1205,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const p28=await b.newPage({viewport:{width:1300,height:900}});p28.on('pageerror',e=>errs.push(e.message));
   await p28.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e28=(f,a)=>p28.evaluate(f,a);
-  await p28.goto('http://127.0.0.1:8765/index.html');await p28.waitForFunction(()=>window.__f);
+  await p28.goto('http://127.0.0.1:'+HP+'/index.html');await p28.waitForFunction(()=>window.__f);
   const [fc47]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('#hmain .tile[data-act="open"]')]);await fc47.setFiles(path.join(D7,'test.pdf'));
   await p28.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
   await p28.click('#rail [data-group="edit"]');await p28.click('#strip [data-act="fonts"]');await p28.waitForSelector('.dlg .uf-dlg');
@@ -1212,8 +1224,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
     p.objs.push(a,c);f.objsChanged(p);f.FontPick.apply([a],p,'u:lmroman10',null,'panel');f.FontPick.apply([c],p,'u:'+uk,null,'panel');
     const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="cf1"] .tx');return {wide:Math.round(a.w),fam:el?.style.fontFamily,face:[...document.fonts].filter(x=>/LM Roman 10/.test(x.family)).map(x=>x.status).join(),boxes:[[a.x,a.y,a.w,a.h,a.size],[c.x,c.y,c.w,c.h,c.size]],tw:[a.tw,c.tw]};},[uk28,uniTxt]);
   const [dl50]=await Promise.all([p28.waitForEvent('download',{timeout:60000}),p28.click('#top [data-act="save"]')]);const f50=path.join(D7,'cff.pdf');await dl50.saveAs(f50);
-  const cffChk=(ff,t,B)=>{try{return JSON.parse(execSync(`python3 "${path.join(D7,'cffchk.py')}" "${f50}" "${ff}" "${t}" ${B.join(' ')}`).toString());}catch(e){console.log('cffchk failed',String(e.stderr||e).slice(-300));return {};}};
-  const C1=cffChk('/usr/share/texmf/fonts/opentype/public/lm/lmroman10-regular.otf','Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]);
+  const cffChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.map(String)]).toString());}catch(e){console.log('cffchk failed',String(e.stderr||e).slice(-300));return {};}};
+  const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]);
   const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&x[2]==='/OpenType');
   ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 /OpenType, text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===2&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
   ok('saved, their glyphs are the right ones: drawn like the font files themselves, by glyph names (Latin Modern) and by CID (Unifont)',C1.corr>0.85&&C2.corr>0.85,[C1.corr,C2.corr,uniTxt]);
@@ -1230,7 +1242,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p30.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   let gz30=0,serve30=false;
   await p30.route('**/eng.traineddata.gz',r=>{gz30++;return serve30?r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}):r.abort();});
-  await p30.goto('http://127.0.0.1:8765/index.html');await p30.waitForFunction(()=>window.__f);
+  await p30.goto('http://127.0.0.1:'+HP+'/index.html');await p30.waitForFunction(()=>window.__f);
   const [fc60]=await Promise.all([p30.waitForEvent('filechooser'),p30.click('#hmain .tile[data-act="open"]')]);await fc60.setFiles(path.join(D7,'scan.pdf'));
   await p30.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
   await p30.click('#desk',{position:{x:5,y:5}});await p30.keyboard.press('Control+0');await p30.waitForTimeout(400);
@@ -1299,7 +1311,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
     "R=pg.get('/Resources');FD=R.get('/Font') if R is not None else None;F=[str(v.get('/BaseFont')) for k,v in FD.items()] if FD is not None else []",
     "print(json.dumps({'text':t.get_text_range(),'bounded':[t.get_text_bounded(*b) for b in B],'tr3':b'3 Tr' in data,'fonts':F}))"].join('\n'));
   const Wq30=REF30.blocks.flatMap(x=>x.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words))).find(w=>w.text==='quick'),bq30=[Wq30.bbox.x0*k30-1,792-Wq30.bbox.y1*k30-3,Wq30.bbox.x1*k30+1,792-Wq30.bbox.y0*k30+3];
-  let oc30={};try{oc30=JSON.parse(execSync(`python3 "${path.join(D7,'ochk.py')}" "${f62}" '${JSON.stringify([bq30])}'`).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
+  let oc30={};try{oc30=JSON.parse(PYX([`${path.join(D7,'ochk.py')}`,`${f62}`,`${JSON.stringify([bq30])}`]).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
   ok('saved, the recognized words are invisible text (3 Tr, a Type0 font with ToUnicode) that other viewers read where the scan shows them',oc30.tr3&&(oc30.fonts||[]).includes('/FolioOCR')&&REF30.lines.every(l=>(oc30.text||'').replace(/\s+/g,' ').includes(l))&&/quick/.test((oc30.bounded||[])[0]||''),oc30);
   await p30.click('#rail [data-group="ocr"]');await p30.click('#strip [data-act="ocrcheck"]');
   await p30.waitForSelector('.ocr-check input',{timeout:5000}).catch(()=>{});await p30.waitForTimeout(150);
@@ -1321,7 +1333,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p31=await b.newPage({viewport:{width:1300,height:900}});p31.on('pageerror',e=>errs.push(e.message));
   const e31=(f,a)=>p31.evaluate(f,a),sc31=()=>e31(()=>document.querySelector('#desk').scrollTop);
-  await p31.goto('http://127.0.0.1:8765/index.html');await p31.waitForFunction(()=>window.__f);
+  await p31.goto('http://127.0.0.1:'+HP+'/index.html');await p31.waitForFunction(()=>window.__f);
   const [fc63]=await Promise.all([p31.waitForEvent('filechooser'),p31.click('#hmain .tile[data-act="open"]')]);await fc63.setFiles(path.join(D7,'pages.pdf'));
   await p31.waitForFunction(()=>__f.App.pages.length===6&&!!document.querySelector('#pages .pw canvas'));
   await p31.click('#desk',{position:{x:5,y:5}});await p31.keyboard.press('Control+0');await p31.waitForTimeout(400);
@@ -1349,7 +1361,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p32.route('**/tesseract.min.js',r=>r.fulfill({path:path.join(D7,'tess-stub.js'),contentType:'text/javascript'}));
   await p32.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   await p32.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
-  await p32.goto('http://127.0.0.1:8765/index.html');await p32.waitForFunction(()=>window.__f);
+  await p32.goto('http://127.0.0.1:'+HP+'/index.html');await p32.waitForFunction(()=>window.__f);
   const [fc65]=await Promise.all([p32.waitForEvent('filechooser'),p32.click('#hmain .tile[data-act="open"]')]);await fc65.setFiles(path.join(D7,'pages.pdf'));
   await p32.waitForFunction(()=>__f.App.pages.length===6&&!!document.querySelector('#pages .pw canvas'));
   await e32(async()=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
@@ -1376,7 +1388,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   ok('Find finds them; moving and resizing the image brings its words along',/1 of 1/.test(fd32)&&mv32&&/quick/.test(m32.ot),[fd32,m32,o32.w0]);
   const [dl66]=await Promise.all([p32.waitForEvent('download',{timeout:60000}),p32.click('#top [data-act="save"]')]);const f66=path.join(D7,'ocr-img.pdf');await dl66.saveAs(f66);
   const lq32=await e32(()=>{const l=__f.ocrLive(__f.App.pages[1]).find(l=>l.w.some(w=>w[0]==='quick')),w=l.w.find(w=>w[0]==='quick');return [w[1]-1,792-(w[2]+l.s*0.3),w[1]+w[3]+1,792-(w[2]-l.s*0.9)];});
-  let oc32={};try{oc32=JSON.parse(execSync(`python3 "${path.join(D7,'ochk.py')}" "${f66}" '${JSON.stringify([lq32])}' 1`).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
+  let oc32={};try{oc32=JSON.parse(PYX([`${path.join(D7,'ochk.py')}`,`${f66}`,`${JSON.stringify([lq32])}`,`1`]).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
   ok('saved, the moved image’s words are invisible text where the image now shows them',oc32.tr3&&/quick/.test((oc32.bounded||[])[0]||'')&&REF30.lines.every(l=>(oc32.text||'').replace(/\s+/g,' ').includes(l)),[lq32,oc32]);
   await e32(()=>{const p=__f.App.pages[1];__f.History.push('Delete image');p.objs=p.objs.filter(o=>o.id!=='im1');__f.objsChanged(p);});await p32.waitForTimeout(600);
   const gn32=await e32(async()=>({live:__f.ocrLive(__f.App.pages[1]).length,ot:__f.Viewer.views.get(__f.App.pages[1].id)?.pg.querySelector('.ly-otext')?.textContent||'',m:!!(await __f.TextModel.get(__f.App.pages[1]))}));
@@ -1389,7 +1401,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p33.route('**/tesseract.min.js',r=>r.fulfill({path:path.join(D7,'tess-stub.js'),contentType:'text/javascript'}));
   await p33.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   await p33.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
-  await p33.goto('http://127.0.0.1:8765/index.html');await p33.waitForFunction(()=>window.__f);
+  await p33.goto('http://127.0.0.1:'+HP+'/index.html');await p33.waitForFunction(()=>window.__f);
   const [fc67]=await Promise.all([p33.waitForEvent('filechooser'),p33.click('#hmain .tile[data-act="open"]')]);await fc67.setFiles(path.join(D7,'tilt.pdf'));
   await p33.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
   await p33.click('#desk',{position:{x:5,y:5}});await p33.keyboard.press('Control+0');await p33.waitForTimeout(400);
@@ -1428,7 +1440,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const e34=(f,a)=>p34.evaluate(f,a),st34=()=>e34(()=>({st:__f.Lib.st,ver:__f.Lib.ver,saved:__f.Lib.saved,chip:document.querySelector('#lib-st')?.textContent||'',dirty:__f.App.dirty}));
   const saved34=()=>p34.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
   await p34.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
-  await p34.goto('http://127.0.0.1:8765/index.html');await p34.waitForFunction(()=>window.__f);
+  await p34.goto('http://127.0.0.1:'+HP+'/index.html');await p34.waitForFunction(()=>window.__f);
   const top34=await e34(()=>({set:!!document.querySelector('#top [data-act="settings"] svg'),dl:document.querySelector('#top [data-act="save"]')?.textContent.trim(),tip:document.querySelector('#top [data-act="save"]')?.title}));
   const [fc69]=await Promise.all([p34.waitForEvent('filechooser'),p34.click('#hmain .tile[data-act="open"]')]);await fc69.setFiles(path.join(D7,'font.pdf'));
   await p34.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
@@ -1480,7 +1492,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const tabs35=()=>e35(()=>({on:document.querySelector('#app').classList.contains('tabs-on'),tabs:[...document.querySelectorAll('#tabs .dtab')].map(t=>(t.classList.contains('on')?'*':'')+t.querySelector('.dt-name span').textContent),name:__f.App.docName,open:__f.Docs.list.length}));
   const open35=async(f,sel)=>{const [fc]=await Promise.all([p35.waitForEvent('filechooser'),p35.click(sel||'#top [data-act="open"]')]);await fc.setFiles(path.join(D7,f));await p35.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:15000});await p35.waitForTimeout(300);};
   await p35.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
-  await p35.goto('http://127.0.0.1:8765/index.html');await p35.waitForFunction(()=>window.__f);
+  await p35.goto('http://127.0.0.1:'+HP+'/index.html');await p35.waitForFunction(()=>window.__f);
   await open35('test.pdf','#hmain .tile[data-act="open"]');
   const t1=await tabs35();
   await e35(()=>{const p=__f.App.pages[0];__f.History.push('Add a box');p.objs.push({id:'m1',type:'shape',shape:'rect',fill:'#cc3333',x:100,y:100,w:80,h:40,rot:0});__f.objsChanged(p);});
@@ -1666,7 +1678,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await e35(()=>{__f.Prefs.set('unloadAfter',10);__f.Lib.setAuto(true);});
   await p35.keyboard.press('Control+,');await p35.waitForSelector('.dlg .set-dlg',{timeout:3000}).catch(()=>{});await p35.waitForTimeout(250);
   const se40=await e35(()=>document.querySelector('.dlg select[aria-label="Unload documents after"]')?.value);
-  await p35.screenshot({path:'/tmp/s-2c.png'});
+  await SHOT(p35,'s-2c.png');
   await p35.keyboard.press('Escape');
   ok('a document with unsaved changes stays loaded, and Settings has the time after which to unload',dt40.parked&&!dt40.cold&&dt40.dirty&&se40==='10',[dt40,se40]);
   /* ----- Stage 7 part 3: the rest of the home page; the fixes after 2c (user reports) ----- */
@@ -1674,11 +1686,11 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const p41=await b.newPage({viewport:{width:1400,height:900}});p41.on('pageerror',e=>errs.push(e.message));
   const e41=(f,a)=>p41.evaluate(f,a);
   const open41=async f=>{const [fc]=await Promise.all([p41.waitForEvent('filechooser'),p41.click('#top [data-act="open"]')]);await fc.setFiles(path.join(D7,f));await p41.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:15000});await p41.waitForTimeout(300);};
-  await p41.goto('http://127.0.0.1:8765/index.html');await p41.waitForFunction(()=>window.__f);
+  await p41.goto('http://127.0.0.1:'+HP+'/index.html');await p41.waitForFunction(()=>window.__f);
   await open41('test.pdf');await open41('pages.pdf');
   await p41.keyboard.press('Control+,');await p41.waitForSelector('.dlg.set .set-dlg',{timeout:3000}).catch(()=>{});await p41.waitForTimeout(400);
   const sw41=await e41(()=>{const d=document.querySelector('.dlg.set'),S=[...d.querySelectorAll('.set-sec')].map(s=>Math.round(s.getBoundingClientRect().left));return {w:Math.round(d.getBoundingClientRect().width),cols:new Set(S).size,stor:d.querySelector('.set-stor')?.textContent||'',keep:d.querySelector('select[aria-label="Keep documents for"]')?.value};});
-  await p41.screenshot({path:'/tmp/s-set.png'});
+  await SHOT(p41,'s-set.png');
   await p41.keyboard.press('Escape');
   ok('Settings grows with the window, its sections in two columns when there’s room (user report), with how long documents are kept and the space used',Math.abs(sw41.w-812)<2&&sw41.cols===2&&/ of .+%/.test(sw41.stor)&&sw41.keep==='90',sw41);
   await e41(()=>__f.Lib.setAuto(false));
@@ -1725,16 +1737,16 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const p42=await b.newPage({viewport:{width:1600,height:900}});p42.on('pageerror',e=>errs.push(e.message));
   await p42.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e42=(f,a)=>p42.evaluate(f,a);
-  await p42.goto('http://127.0.0.1:8765/index.html');await p42.waitForFunction(()=>window.__f);await p42.waitForTimeout(2200);
+  await p42.goto('http://127.0.0.1:'+HP+'/index.html');await p42.waitForFunction(()=>window.__f);await p42.waitForTimeout(2200);
   const fv42=await e42(()=>{const t=document.querySelector('.t-tour'),hint=document.querySelector('.tour-hint'),tr=t.getBoundingClientRect(),hr=hint.getBoundingClientRect();return {hint:getComputedStyle(hint).display!=='none',right:hr.left>=tr.right-2&&hr.left-tr.right<90,label:t.textContent};});
-  await p42.screenshot({path:'/tmp/s-tour-home.png'});
+  await SHOT(p42,'s-tour-home.png');
   await p42.click('.t-tour');
   await p42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000}).catch(()=>{});await p42.waitForTimeout(500);
   const tr42=await e42(async()=>{const s=[...__f.App.sources.values()][0],pdf=s.pdf,txt=async n=>(await (await pdf.getPage(n)).getTextContent()).items.map(i=>i.str).join(' ');
     const an5=await (await pdf.getPage(5)).getAnnotations(),an3=await (await pdf.getPage(3)).getAnnotations();
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
-  for(const n of [1,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await p42.screenshot({path:`/tmp/s-tour-p${n}.png`});}
+  for(const n of [1,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
   await e42(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'tz1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
   await p42.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
   const old42=await e42(()=>__f.App.docId);
@@ -1748,7 +1760,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const sp42a=await e42(()=>({sw:!!document.querySelector('.pal-pick .sw'),bar:document.querySelector('.set-stor .stbar-b')?.getAttribute('role'),txt:document.querySelector('.set-stor .stbar-t')?.textContent||'',app:getComputedStyle(document.querySelector('.dlg select.field')).appearance}));
   await p42.click('.pal-pick');await p42.waitForSelector('.menu');
   const sp42b=await e42(()=>document.querySelectorAll('.menu .sw').length);
-  await p42.screenshot({path:'/tmp/s-pal.png'});
+  await SHOT(p42,'s-pal.png');
   await p42.click('.menu button:has-text("Harbor")');await p42.waitForTimeout(200);
   const sp42c=await e42(()=>({pal:document.documentElement.dataset.palette,label:document.querySelector('.pal-pick').textContent}));
   await p42.keyboard.press('Escape');await p42.waitForTimeout(200);
@@ -1776,7 +1788,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p42.click('.dlg button:has-text("More fonts")');await p42.waitForSelector('.fp-list',{timeout:4000});
   await p42.locator('.fp-list').getByText('Carlito',{exact:true}).first().click();await p42.waitForTimeout(300);
   const wf43=await e42(()=>document.querySelector('.dlg .wm-fn')?.textContent||'');
-  await p42.screenshot({path:'/tmp/s-wm.png'});
+  await SHOT(p42,'s-wm.png');
   await p42.click('.dlg footer .btn.primary');await p42.waitForTimeout(600);
   const wv43=await e42(()=>({tw:__f.App.wm?.tw,css:getComputedStyle(document.querySelector('#pages .wm-t')||document.body).fontFamily}));
   const [dl43]=await Promise.all([p42.waitForEvent('download',{timeout:30000}),p42.keyboard.press('Control+e')]);
@@ -1787,7 +1799,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const pr43=await e42(()=>{const r=document.querySelectorAll('#pages .pw')[__f.App.cur].getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+Math.min(r.height,600)/3)};});
   await p42.mouse.move(pr43.x,pr43.y);await p42.mouse.move(pr43.x+5,pr43.y+5);await p42.waitForTimeout(120);
   const gh43=await e42(()=>{const g=document.querySelector('.form-ghost'),r=g?.getBoundingClientRect();return g&&{shown:getComputedStyle(g).display!=='none',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),label:g.textContent};});
-  await p42.screenshot({path:'/tmp/s-ghost.png'});
+  await SHOT(p42,'s-ghost.png');
   await p42.mouse.move(4,300,{steps:3});await p42.waitForTimeout(120);
   const gh43b=await e42(()=>getComputedStyle(document.querySelector('.form-ghost')).display);
   await p42.keyboard.press('Escape');
@@ -1796,7 +1808,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p50=await b.newPage({viewport:{width:1500,height:900}});p50.on('pageerror',e=>errs.push(e.message));
   const e50=(f,a)=>p50.evaluate(f,a);
-  await p50.goto('http://127.0.0.1:8765/index.html');await p50.waitForFunction(()=>window.__f);
+  await p50.goto('http://127.0.0.1:'+HP+'/index.html');await p50.waitForFunction(()=>window.__f);
   const [fc50]=await Promise.all([p50.waitForEvent('filechooser'),p50.click('#hmain .tile[data-act="open"]')]);
   await fc50.setFiles(path.join(D7,'pages.pdf'));
   await p50.waitForFunction(()=>__f.App.pages.length===6&&!!document.querySelector('#pages .pw canvas'),null,{timeout:15000});
@@ -1806,10 +1818,10 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
     f.markDirty();f.WM.all();f.HF.all();});
   await p50.waitForTimeout(600);
   const th50=await e50(()=>({wm:[...document.querySelectorAll('#thumbs .ly-wm .wm-t')].map(e=>e.textContent),hf:document.querySelectorAll('#thumbs .ly-hf .hf-t').length,pg:document.querySelectorAll('#pages .ly-wm .wm-t').length}));
-  await p50.screenshot({path:'/tmp/s-wm-thumbs.png'});
+  await SHOT(p50,'s-wm-thumbs.png');
   await e50(()=>__f.setGroup('organize'));await p50.waitForTimeout(900);
   const og50=await e50(()=>document.querySelectorAll('#org .ly-wm .wm-t').length);
-  await p50.screenshot({path:'/tmp/s-wm-org.png'});
+  await SHOT(p50,'s-wm-org.png');
   await e50(()=>__f.setGroup('view'));await p50.waitForTimeout(300);
   ok('the watermark and the header show in the sidebar’s thumbnails and Organize’s grid, not only on the pages (user report)',th50.wm.length===6&&th50.wm.every(t=>t==='DRAFT')&&th50.hf===6&&th50.pg>=1&&og50===6,[th50,og50]);
   await p50.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
@@ -1824,17 +1836,17 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const tv50=await e50(async id=>(await __f.Lib.list()).find(d=>d.id===id)?.thumbV,id50);
   ok('the home page’s thumbnail has the watermark too, and one made before this fix is drawn again when its document opens',rd50>30&&rd50b===0&&rd50c>30&&tv50===2,[rd50,rd50b,rd50c,tv50]);
   await e50(()=>{__f.UserFonts.dialog();});await p50.waitForSelector('.dlg .uf-dlg');
-  const [fc5a]=await Promise.all([p50.waitForEvent('filechooser'),p50.click('.dlg button:has-text("Add fonts")')]);await fc5a.setFiles('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf');
+  const [fc5a]=await Promise.all([p50.waitForEvent('filechooser'),p50.click('.dlg button:has-text("Add fonts")')]);await fc5a.setFiles(E.font('DejaVuSansMono.ttf'));
   await p50.waitForFunction(()=>__f.UserFonts.list.length===1,null,{timeout:10000}).catch(()=>{});
   await p50.click('.dlg footer .btn.primary');await p50.waitForTimeout(200);
   await e50(async id=>{__f.Prefs.set('author','Ada Lovelace');__f.Sigs.add({kind:'sig',url:'data:image/png;base64,iVBORw0KGgo=',w:120,h:40});
     await __f.OcrData.put('eng',new Uint8Array([0x1f,0x8b,8,0,1,2,3,4,5,6]));await __f.Lib.pin(id,true);},id50);
   await p50.keyboard.press('Control+,');await p50.waitForSelector('.dlg.set button:has-text("Back up everything")');
   const st50=await e50(()=>document.querySelector('.dlg.set .bk-last')?.textContent||'');
-  await p50.screenshot({path:'/tmp/s-set-backup.png'});
+  await SHOT(p50,'s-set-backup.png');
   await p50.click('.dlg.set button:has-text("Back up everything")');await p50.waitForSelector('.dlg.bk .bk-part');await p50.waitForTimeout(200);
   const bd50=await e50(()=>[...document.querySelectorAll('.dlg.bk .bk-part')].map(r=>[r.querySelector('b').textContent,r.querySelector('small').textContent,r.querySelector('input').checked]));
-  await p50.screenshot({path:'/tmp/s-backup.png'});
+  await SHOT(p50,'s-backup.png');
   await p50.click('.dlg.bk .bk-part:has-text("Text recognition") input');
   const [dl5a]=await Promise.all([p50.waitForEvent('download',{timeout:30000}),p50.click('.dlg.bk footer .btn.primary')]);
   const z50=path.join(D7,'backup.zip');await dl5a.saveAs(z50);await p50.waitForTimeout(400);
@@ -1845,7 +1857,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
  'files':[[f['key'][:2],f['type'],z.read(f['path'])[:5].decode('latin1')] for f in d['files']],'thumb':z.read(d['thumb'])[:3].hex(),'wm':json.loads(st['snap']['wm'])['text'],
  'author':s.get('author'),'sigs':len(s.get('sigs',[])),'fonts':[[f['family'],f['path'][-4:],z.read(f['path'])[:4].hex()] for f in m['fonts']],'ocr':[[o['lang'],o['path']] for o in m['ocr']],'readme':z.read('README.txt').decode('utf-8')[:30]}))
 `);
-  const zf50=JSON.parse(execSync(`python3 "${path.join(D7,'bkchk.py')}" "${z50}"`).toString());
+  const zf50=JSON.parse(PYX([`${path.join(D7,'bkchk.py')}`,`${z50}`]).toString());
   ok('Back up everything makes one zip: a manifest, the pinned document with its PDF, state and thumbnail, the font, the settings with the signature, and the language ticked, uncompressed and intact',
     /^Folio backup \d{4}-\d\d-\d\d\.zip$/.test(dl5a.suggestedFilename())&&zf50.first.join()==='manifest.json,README.txt'&&zf50.bad===null&&zf50.stored&&zf50.v===1&&zf50.kind==='backup'&&zf50.n===1&&zf50.name==='pages.pdf'&&zf50.pinned===true&&zf50.files.some(f=>f[0]==='s/'&&f[1]==='application/pdf'&&f[2]==='%PDF-')&&zf50.thumb==='ffd8ff'&&zf50.wm==='DRAFT'&&zf50.author==='Ada Lovelace'&&zf50.sigs===1&&zf50.fonts.length===1&&/DejaVu Sans Mono/.test(zf50.fonts[0][0])&&zf50.fonts[0][1]==='.ttf'&&zf50.fonts[0][2]==='00010000'&&JSON.stringify(zf50.ocr)==='[["eng","ocr/eng.traineddata.gz"]]'&&/backup of Folio/.test(zf50.readme),[dl5a.suggestedFilename(),zf50]);
   ok('the dialog shows what goes in (the languages unticked: Folio can download them again), Settings says when the last backup was, and a toast names the file',
@@ -1866,7 +1878,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p52=await b.newPage({viewport:{width:1500,height:900}});p52.on('pageerror',e=>errs.push(e.message));
   const e52=(f,a)=>p52.evaluate(f,a),saved52=()=>p52.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
-  await p52.goto('http://127.0.0.1:8765/index.html');await p52.waitForFunction(()=>window.__f);await p52.waitForTimeout(300);
+  await p52.goto('http://127.0.0.1:'+HP+'/index.html');await p52.waitForFunction(()=>window.__f);await p52.waitForTimeout(300);
   const emp52=await e52(()=>!!document.querySelector('.hd-empty .hd-e-bk button'));
   const [fc52]=await Promise.all([p52.waitForEvent('filechooser'),p52.click('#hmain .tile[data-act="open"]')]);
   await fc52.setFiles(path.join(D7,'test.pdf'));
@@ -1875,7 +1887,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await e52(()=>__f.setGroup('organize'));await p52.waitForTimeout(500);
   await p52.click('#b-home');await p52.waitForTimeout(400);
   const oh52=await e52(()=>{const t=document.querySelector('#hmain .tile[data-act="open"]'),r=t.getBoundingClientRect(),el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {vis:getComputedStyle(document.querySelector('#welcome')).visibility,hit:!!el&&t.contains(el),home:__f.Home.on};});
-  await p52.screenshot({path:'/tmp/s-org-home.png'});
+  await SHOT(p52,'s-org-home.png');
   await e52(()=>__f.Home.hide());await e52(()=>__f.setGroup('view'));await p52.waitForTimeout(200);
   ok('going home from Organize shows the home page, not a blank desk (user report)',oh52.vis==='visible'&&oh52.hit&&oh52.home,oh52);
   await saved52();
@@ -1887,7 +1899,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     docs:[...document.querySelectorAll('.dlg.rs .bk-doc')].map(r=>[r.querySelector('.bk-dn').textContent,r.querySelector('small').textContent,r.querySelector('input').checked]),set:!!document.querySelector('.dlg.set'),btn:document.querySelector('.dlg.rs footer .btn:last-child').textContent,warn:document.querySelector('.dlg.rs .bk-warn:not([hidden])')?.textContent||'',note:document.querySelector('.dlg.rs .bk-mode .set-note')?.textContent||''}));
   const done52=async()=>{await p52.click('.dlg.rs footer .btn:last-child');await p52.waitForFunction(()=>!document.querySelector('.dlg.rs'),null,{timeout:20000}).catch(()=>{});await p52.waitForTimeout(600);};
   await pick52();const pv52=await seen52();
-  await p52.screenshot({path:'/tmp/s-restore.png'});
+  await SHOT(p52,'s-restore.png');
   await done52();
   const r52=await e52(async a=>{const L=await __f.Lib.list(),pg=L.find(d=>d.name==='pages.pdf'),t=L.find(d=>d.name==='Folio tour.pdf');
     return {n:L.length,ids:L.map(d=>d.id).sort(),local:L.some(d=>d.id===a),pinned:!!pg?.pinned,thumb:!!pg?.thumb,tour:!!t&&__f.Prefs.get('tourId','')===t.id,
@@ -1914,11 +1926,11 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await pick52();
   await p52.click('.dlg.rs button:has-text("Replace what")');await p52.waitForTimeout(150);
   const pv54=await seen52();
-  await p52.screenshot({path:'/tmp/s-restore-replace.png'});
+  await SHOT(p52,'s-restore-replace.png');
   await done52();
   const r54=await e52(async a=>{const L=await __f.Lib.list(),pg=L.find(d=>d.name==='pages.pdf');return {n:L.length,local:L.some(d=>d.id===a),open:__f.Docs.list.length,edit:!!pg&&JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(pg.id))).includes('rz1'),tour:__f.Prefs.get('tourId','')===L.find(d=>d.name==='Folio tour.pdf')?.id};},loc52);
   ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed first/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
-  execSync(`python3 -c "import zipfile,sys;s=zipfile.ZipFile(sys.argv[1]);d=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED);[d.writestr('Folio backup/'+n,s.read(n)) for n in s.namelist()];d.close()" "${z51}" "${path.join(D7,'rezip.zip')}"`);
+  PYX([`-c`,`import zipfile,sys;s=zipfile.ZipFile(sys.argv[1]);d=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED);[d.writestr('Folio backup/'+n,s.read(n)) for n in s.namelist()];d.close()`,`${z51}`,`${path.join(D7,'rezip.zip')}`]);
   const rz52=await e52(async()=>{const f=new File([await (await fetch('rezip.zip')).blob()],'rezip.zip'),B=await __f.Backup.read(f),d=B.M.documents[0],st=JSON.parse(new TextDecoder().decode(await B.get(d.state)));
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
     return {n:B.M.documents.length,pages:st.snap.pages.length,tour:!!B.tour,notBk:await msg(new File([__f.zipStore([{name:'notes.txt',data:new TextEncoder().encode('hi')}])],'x.zip')),notZip:await msg(new File([new Uint8Array(100)],'y.zip'))};});
@@ -1928,7 +1940,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   const p60=await b.newPage({viewport:{width:1500,height:900}});p60.on('pageerror',e=>errs.push(e.message));
   await p60.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e60=(f,a)=>p60.evaluate(f,a);
-  await p60.goto('http://127.0.0.1:8765/index.html');await p60.waitForFunction(()=>window.__f);
+  await p60.goto('http://127.0.0.1:'+HP+'/index.html');await p60.waitForFunction(()=>window.__f);
   const [fc6a]=await Promise.all([p60.waitForEvent('filechooser'),p60.click('#hmain .tile[data-act="open"]')]);
   await fc6a.setFiles(path.join(D7,'test.pdf'));
   await p60.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'),null,{timeout:15000});
@@ -1938,7 +1950,7 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await p60.click('.dlg.pw .pw-t-res input');
   await p60.fill('.dlg.pw input[aria-label="Permissions password"]','Owner pw 2');
   await p60.click('.dlg.pw button:has-text("Low quality only")');await p60.selectOption('.dlg.pw select','comment');await p60.click('.dlg.pw .pw-copy input');
-  await p60.screenshot({path:'/tmp/s-pw.png'});
+  await SHOT(p60,'s-pw.png');
   await p60.click('.dlg.pw footer .btn.primary');await p60.waitForTimeout(200);
   const mm60=await e60(()=>({open:!!document.querySelector('.dlg.pw'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
   await p60.fill('.dlg.pw input[aria-label="Password again"]','Open sesame 1');
@@ -1961,7 +1973,7 @@ if len(sys.argv)>3:
 d=pdfium.PdfDocument(f,password=sys.argv[2]);o['n']=len(d);o['text']=d[0].get_textpage().get_text_range()[:40]
 print(json.dumps(o))
 `);
-  const pw60=JSON.parse(execSync(`python3 "${path.join(D7,'pwchk.py')}" "${f60}" "Open sesame 1" "Owner pw 2"`).toString());
+  const pw60=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f60}`,`Open sesame 1`,`Owner pw 2`]).toString());
   const pj60=await e60(async()=>{const d=new Uint8Array(await (await fetch('protected.pdf')).arrayBuffer());let no='opened';try{await pdfjsLib.getDocument({data:d.slice()}).promise;}catch(e){no=e?.name||'error';}
     const doc=await pdfjsLib.getDocument({data:d.slice(),password:'Open sesame 1'}).promise,t=(await (await doc.getPage(1)).getTextContent()).items.map(i=>i.str).join(' ');return {no,n:doc.numPages,t:/Quarterly review/.test(t)};});
   ok('Protect with a password: mismatched passwords are refused; then the download is AES-256 (qpdf finds no problems): no password, no file; the open password gives the limits (low-quality printing, comments and forms, no copying), the permissions password everything; pdfium and PDF.js read the text',
@@ -1971,7 +1983,7 @@ print(json.dumps(o))
   await e60(()=>{__f.Out.extract([__f.App.pages[1]]);});await p60.waitForSelector('.dlg footer .btn.primary');
   const [dl6a]=await Promise.all([p60.waitForEvent('download',{timeout:30000}),p60.click('.dlg footer .btn.primary')]);
   const f62q=path.join(D7,'extract.pdf');await dl6a.saveAs(f62q);
-  const pw62=JSON.parse(execSync(`python3 "${path.join(D7,'pwchk.py')}" "${f62q}" "Open sesame 1"`).toString());
+  const pw62=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f62q}`,`Open sesame 1`]).toString());
   await e60(()=>{__f.App.pw=null;});
   await p60.keyboard.press('Control+e');await p60.waitForSelector('.dlg.pw .bk-warn');
   const ag60=await e60(()=>({title:document.querySelector('.dlg.pw header').textContent,res:document.querySelector('.dlg.pw .pw-t-res input').checked,print:document.querySelector('.dlg.pw .seg [aria-checked="true"]')?.textContent}));
@@ -1981,13 +1993,13 @@ print(json.dumps(o))
   const rm60=await e60(()=>({prot:__f.App.protect,hidden:document.querySelector('#pw-st').hidden}));
   const [dl61]=await Promise.all([p60.waitForEvent('download',{timeout:30000}),p60.keyboard.press('Control+e')]);
   const f61=path.join(D7,'open.pdf');await dl61.saveAs(f61);
-  const op61=execSync(`python3 -c "import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)" "${f61}"`).toString().trim();
+  const op61=PYX([`-c`,`import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)`,`${f61}`]).toString().trim();
   ok('extracted pages are protected too; after reopening, a download asks for the passwords again with the choices kept; Remove protection makes plain files again',pw62.nopw==='refused'&&pw62.n===1&&ag60.title==='Type the passwords again'&&ag60.res&&ag60.print==='Low quality only'&&rm60.prot===null&&rm60.hidden&&op61==='False',[pw62,ag60,rm60,op61]);
   await e60(async()=>{__f.Prefs.set('author','Wipe Me');const g=new Uint8Array(1500);g[0]=0x1f;g[1]=0x8b;await __f.OcrData.put('eng',g);});
   await p60.keyboard.press('Control+,');await p60.waitForSelector('.dlg.set button:has-text("Delete all data")');
   await p60.click('.dlg.set button:has-text("Delete all data")');await p60.waitForSelector('.dlg.wipe input');await p60.waitForTimeout(150);
   const wp60=await e60(()=>({dis:document.querySelector('.dlg.wipe footer .btn.danger').disabled,text:document.querySelector('.dlg.wipe .body').textContent,set:!!document.querySelector('.dlg.set')}));
-  await p60.screenshot({path:'/tmp/s-wipe.png'});
+  await SHOT(p60,'s-wipe.png');
   await p60.fill('.dlg.wipe input','delete all my folio data');
   const wp60b=await e60(()=>document.querySelector('.dlg.wipe footer .btn.danger').disabled);
   await p60.fill('.dlg.wipe input','');await p60.type('.dlg.wipe input','Delete all my Folio data');
@@ -1998,19 +2010,19 @@ print(json.dumps(o))
   ok('Delete all data (user request): Settings closes, the dialog says what goes, and only the sentence typed exactly (capitals count) deletes every document, setting and language, starting afresh',
     wp60.dis&&!wp60.set&&/1 document/.test(wp60.text)&&/English language data/.test(wp60.text)&&wp60b&&!wp60c&&af60.docs===0&&af60.author===''&&!af60.ocr&&!af60.keys.includes('folio:author')&&/was deleted/.test(af60.toast),[wp60,wp60b,wp60c,af60]);
   /* ----- Stage 7 part 6b: protected PDFs read properly, their protection kept ----- */
-  execSync(`python3 -c "
+  PYX([`-c`,`
 import pikepdf,sys
 d=sys.argv[1];g=pikepdf.ObjectStreamMode.generate
 for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf.ObjectStreamMode.preserve),('prot4',4,True,'u1','o1',dict(extract=False),g),('prot6',6,True,'u1','o1',dict(print_highres=False),g),('lim6',6,True,'','o2',dict(extract=False,modify_other=False,modify_assembly=False),g)]:
   p=pikepdf.open(d+'/test.pdf');p.save(d+'/'+n+'.pdf',encryption=pikepdf.Encryption(user=u,owner=o,R=R,aes=aes,metadata=R>=4,allow=pikepdf.Permissions(**al)),object_stream_mode=om)
-" "${D7}"`);
+`,`${D7}`]);
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p65=await b.newPage({viewport:{width:1500,height:900}});p65.on('pageerror',e=>errs.push(e.message));
   await p65.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e65=(f,a)=>p65.evaluate(f,a);
-  await p65.goto('http://127.0.0.1:8765/index.html');await p65.waitForFunction(()=>window.__f);
+  await p65.goto('http://127.0.0.1:'+HP+'/index.html');await p65.waitForFunction(()=>window.__f);
   const dl65=async name=>{const [d]=await Promise.all([p65.waitForEvent('download',{timeout:30000}),p65.keyboard.press('Control+e')]);const f=path.join(D7,name);await d.saveAs(f);await p65.waitForTimeout(150);return f;};
-  const chk65=(f,pw,pw2)=>JSON.parse(execSync(`python3 "${path.join(D7,'pwchk.py')}" "${f}" "${pw}"${pw2?` "${pw2}"`:''}`).toString());
+  const chk65=(f,pw,pw2)=>JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f}`,`${pw}`,...(pw2?[pw2]:[])]).toString());
   const R65={};
   for(const [f,pw] of [['prot2.pdf','u1'],['prot4.pdf','u1'],['prot6.pdf','u1']]){
     const [fc]=await Promise.all([p65.waitForEvent('filechooser'),p65.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,f));
@@ -2020,7 +2032,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
     const st=await e65(()=>{const s=__f.App.sources.get(__f.App.primary);return {prot:__f.App.protect,auth:s.decd?.auth,err:String(s.decd?.err||''),R:s.decd?.sec?.R,chip:!document.querySelector('#pw-st').hidden};});
     const out=await dl65('out-'+f);
     const toast=await e65(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-    let o1='refused';try{execSync(`python3 -c "import pikepdf,sys;pikepdf.open(sys.argv[1],password='o1')" "${out}"`,{stdio:'ignore'});o1='opened';}catch(e){}
+    let o1='refused';try{PYX([`-c`,`import pikepdf,sys;pikepdf.open(sys.argv[1],password='o1')`,`${out}`],{stdio:'ignore'});o1='opened';}catch(e){}
     R65[f]={st,c:chk65(out,'u1'),o1,pict:/as a picture/.test(toast)};
     await e65(()=>__f.Home.show());await p65.waitForTimeout(150);
   }
@@ -2040,23 +2052,23 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const f67=await dl65('lim-out.pdf'),c67=chk65(f67,'');
   await p65.click('#pw-st');await p65.waitForSelector('.dlg.pw .pw-lock');
   const lk67=await e65(()=>({note:document.querySelector('.dlg.pw .pw-lock .set-note').textContent,res:document.querySelector('.dlg.pw .pw-t-res input').disabled,rm:document.querySelector('.dlg.pw footer button.danger')?.hidden}));
-  await p65.screenshot({path:'/tmp/s-pw-lock.png'});
+  await SHOT(p65,'s-pw-lock.png');
   await p65.fill('.dlg.pw .pw-lock input','wrong');await p65.click('.dlg.pw .pw-lock button');await p65.waitForTimeout(400);
   const lk67b=await e65(()=>({lock:!document.querySelector('.dlg.pw .pw-lock').hidden,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
   await p65.fill('.dlg.pw .pw-lock input','o2');await p65.click('.dlg.pw .pw-lock button');await p65.waitForTimeout(500);
   const lk67c=await e65(()=>({lock:!document.querySelector('.dlg.pw .pw-lock').hidden,rm:document.querySelector('.dlg.pw footer button.danger')?.hidden,res:document.querySelector('.dlg.pw .pw-t-res input').disabled}));
   await p65.click('.dlg.pw footer button:has-text("Remove protection")');await p65.waitForTimeout(200);
   const f68=await dl65('lim-plain.pdf');
-  const pl68=execSync(`python3 -c "import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)" "${f68}"`).toString().trim();
+  const pl68=PYX([`-c`,`import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)`,`${f68}`]).toString().trim();
   ok('a file only limited by its author opens without a password and downloads keep its limits; Protect shows them locked, refuses a wrong permissions password, and after the right one they can be removed',
     c67.nopw==='opened'&&!c67.allow.extract&&!c67.allow.modify_assembly&&!c67.allow.modify_other&&/Quarterly review/.test(c67.text)&&/no copying/.test(lk67.note)&&lk67.res&&lk67.rm&&lk67b.lock&&/isn’t the file’s permissions password/.test(lk67b.toast)&&!lk67c.lock&&!lk67c.rm&&!lk67c.res&&pl68==='False',[c67,lk67,lk67b,lk67c,pl68]);
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
-  execSync(`python3 -c "
+  PYX([`-c`,`
 import pikepdf,sys
 d=sys.argv[1]
 p=pikepdf.open(d+'/test.pdf');p.save(d+'/open7.pdf',encryption=pikepdf.Encryption(user='u7',owner='u7',R=6,aes=True))
 p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encryption(user='',owner='o9',R=6,aes=True,allow=pikepdf.Permissions(print_lowres=False,print_highres=False)))
-" "${D7}"`);
+`,`${D7}`]);
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p70=await b.newPage({viewport:{width:1500,height:900}});p70.on('pageerror',e=>errs.push(e.message));
   await p70.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -2071,7 +2083,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     if(asked&&pw){await p70.fill('.dlg input[type="password"]',pw);await p70.click('.dlg footer .btn.primary');}
     await p70.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0,name,{timeout:15000}).catch(()=>{});
     return asked;};
-  await p70.goto('http://127.0.0.1:8765/index.html');await p70.waitForFunction(()=>window.__f);
+  await p70.goto('http://127.0.0.1:'+HP+'/index.html');await p70.waitForFunction(()=>window.__f);
   await tile70('open7.pdf','u7');
   await p70.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
   await saved70();
@@ -2093,7 +2105,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const st71=await e70(()=>({pw:__f.App.pw?.user,prot:!!__f.App.protect?.open}));
   const [dl71]=await Promise.all([p70.waitForEvent('download',{timeout:30000}),p70.keyboard.press('Control+e')]);
   const f71=path.join(D7,'reopened.pdf');await dl71.saveAs(f71);
-  const c71=JSON.parse(execSync(`python3 "${path.join(D7,'pwchk.py')}" "${f71}" "New pw 9"`).toString());
+  const c71=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f71}`,`New pw 9`]).toString());
   ok('setting a password reaches Folio’s copy too: reopened, it asks for that password, which then serves downloads without asking again',asked71&&st71.pw==='New pw 9'&&st71.prot&&c71.nopw==='refused'&&c71.user&&/Quarterly review/.test(c71.text),[asked71,st71,c71]);
   await p70.click('#pw-st');await p70.waitForSelector('.dlg.pw');
   await p70.click('.dlg.pw .pw-t-res input');await p70.fill('.dlg.pw input[aria-label="Permissions password"]','Perm 8');
@@ -2107,7 +2119,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.waitForSelector('.dlg input[type="password"]',{timeout:10000});await p70.fill('.dlg input[type="password"]','New pw 9');await p70.click('.dlg footer .btn.primary');
   const dl73=await dlP73,f73=path.join(D7,'home-dl.pdf');await dl73.saveAs(f73);
   const pwd73=await e70(()=>!!document.querySelector('.dlg.pw'));
-  const c73=JSON.parse(execSync(`python3 "${path.join(D7,'pwchk.py')}" "${f73}" "New pw 9" "Perm 8"`).toString());
+  const c73=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f73}`,`New pw 9`,`Perm 8`]).toString());
   ok('Download from the home page’s ⋯ menu on a protected document asks only for its password, then downloads it with the same passwords and limits (user report)',!pwd73&&c73.nopw==='refused'&&c73.user&&c73.owner2&&c73.allow.print_lowres&&!c73.allow.print_highres&&/Quarterly review/.test(c73.text),[pwd73,c73]);
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
@@ -2115,16 +2127,16 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await e70(()=>{window.__pr=null;window.print=()=>{const L=[...document.querySelectorAll('#print-pages img')];window.__pr={n:L.length,pages:L.map(i=>i.parentElement.style.page),css:document.getElementById('print-css')?.textContent||'',on:document.body.classList.contains('printing'),loaded:L.every(i=>i.complete&&i.naturalWidth>0)};};});
   await p70.keyboard.press('Control+p');await p70.waitForSelector('.dlg.print');
   const pd70=await e70(()=>({segs:[...document.querySelectorAll('.dlg.print .seg button')].map(b=>b.textContent),q:document.querySelector('.dlg.print .seg button[aria-checked="true"]')?.textContent}));
-  await p70.screenshot({path:'/tmp/s-print.png'});
+  await SHOT(p70,'s-print.png');
   await p70.click('.dlg.print footer .btn.primary');
   await p70.waitForFunction(()=>window.__pr,null,{timeout:60000}).catch(()=>{});
   const pr70=await e70(()=>window.__pr);
   const pdf70=await p70.pdf({preferCSSPageSize:true});require('fs').writeFileSync(path.join(D7,'printed.pdf'),pdf70);
-  const sz70=JSON.parse(execSync(`python3 -c "import pikepdf,json,sys;q=pikepdf.open(sys.argv[1]);print(json.dumps([[round(float(p.mediabox[2])-float(p.mediabox[0])),round(float(p.mediabox[3])-float(p.mediabox[1])),len(list(p.images))] for p in q.pages]))" "${path.join(D7,'printed.pdf')}"`).toString());
+  const sz70=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;q=pikepdf.open(sys.argv[1]);print(json.dumps([[round(float(p.mediabox[2])-float(p.mediabox[0])),round(float(p.mediabox[3])-float(p.mediabox[1])),len(list(p.images))] for p in q.pages]))`,`${path.join(D7,'printed.pdf')}`]).toString());
   await e70(()=>window.dispatchEvent(new Event('afterprint')));await p70.waitForTimeout(150);
   const gone70=await e70(()=>!document.getElementById('print-pages')&&!document.getElementById('print-css')&&!document.body.classList.contains('printing'));
   const own70=await p70.pdf();require('fs').writeFileSync(path.join(D7,'own.pdf'),own70);
-  const tx70=execSync(`python3 -c "import pypdfium2 as p,sys;d=p.PdfDocument(sys.argv[1]);print(d[0].get_textpage().get_text_range())" "${path.join(D7,'own.pdf')}"`).toString();
+  const tx70=PYX([`-c`,`import pypdfium2 as p,sys;d=p.PdfDocument(sys.argv[1]);print(d[0].get_textpage().get_text_range())`,`${path.join(D7,'own.pdf')}`]).toString();
   ok('Print (Ctrl+P) prints the pages as they’d download, each at its own size (the landscape page landscape), then cleans up; the browser’s own print prints a note pointing to it',
     pd70.segs.includes('All 6 pages')&&pd70.segs.includes('Page 1')&&pr70?.n===6&&pr70.on&&pr70.loaded&&pr70.pages[3]==='fp7920x6120'&&/@page fp7920x6120\{size:792pt 612pt/.test(pr70.css)&&sz70.length===6&&sz70[3][0]===792&&sz70[3][1]===612&&sz70[0][0]===612&&sz70[0][1]===792&&sz70.every(x=>x[2]===1)&&gone70&&/usePrintinFolio/.test(tx70.replace(/\s+/g,'')),[pd70,pr70,sz70,gone70,tx70.slice(0,90)]);
   await e70(()=>{window.__pr=null;});
@@ -2144,14 +2156,14 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const p80=await b.newPage({viewport:{width:1400,height:900}});
   p80.on('pageerror',e=>errs.push(e.message));
   const e80=(f,a)=>p80.evaluate(f,a);
-  const SH80=async(n,sel)=>{if(!process.env.SHOTS) return;await p80.waitForTimeout(260);try{if(sel) await p80.locator(sel).last().screenshot({path:`/tmp/fb-${n}.png`});else await p80.screenshot({path:`/tmp/fb-${n}.png`});}catch(e){console.log('shot',n,e.message);}};
+  const SH80=async(n,sel)=>{if(!process.env.SHOTS) return;await p80.waitForTimeout(260);try{if(sel) await SHOT(p80.locator(sel).last(),`fb-${n}.png`);else await SHOT(p80,`fb-${n}.png`);}catch(e){console.log('shot',n,e.message);}};
   const fbd80=()=>e80(()=>{const d=document.querySelector('.dlg.fbk-dlg');if(!d) return null;const q=s=>d.querySelector(s);
     return {title:q('header').textContent,kind:q('.fbk-kind [aria-checked="true"]')?.dataset.k,btns:[...d.querySelectorAll('footer .btn')].map(x=>x.textContent),
       text:q('.fbk-text').value,steps:q('.fbk-steps').value,email:q('.fbk-email').value,stepsOn:!q('.fbk-steps').closest('.fld').hidden,lab:q('.fbk-text').closest('.fld').firstChild.textContent,
       det:q('.fbk-det').checked,pre:q('.fbk-pre').hidden?null:q('.fbk-pre').textContent,msg:q('.fbk-msg').hidden?'':q('.fbk-msg').textContent,
       back:!!q('.fbk-back .fbk-reset'),hint:q('.fbk-hint')?.textContent||'',inv:[...d.querySelectorAll('[aria-invalid="true"]')].map(x=>x.className),
       focus:!!document.activeElement?.classList.contains('fbk-text')};});
-  await p80.goto('http://127.0.0.1:8765/index.html');await p80.waitForFunction(()=>window.__f);
+  await p80.goto('http://127.0.0.1:'+HP+'/index.html');await p80.waitForFunction(()=>window.__f);
   await p80.waitForSelector('.hn[data-act="feedback"]');await SH80('pane');
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');
   const d81=await fbd80();
@@ -2186,8 +2198,8 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const t87=await e80(()=>document.querySelector('#toasts .toast.err button').textContent);
   await p80.click('#toasts .toast.err button');await p80.waitForSelector('.dlg.fbk-dlg');const d87=await fbd80();
   ok('an error message offers Report this, which opens the form about that message',t87==='Report this'&&d87?.text==='Folio showed: “The images couldn’t be made. fb-test.”\n\nWhat I was doing: '&&/Recommended/.test(d87.hint)&&d87.kind==='problem'&&!d87.back&&!d87.det,[t87,d87]);
-  await e80(()=>{setTimeout(()=>{throw new Error('fb-test one at blob:http://127.0.0.1:8765/abc and secret.pdf');},0);});await p80.waitForTimeout(120);
-  await e80(()=>{__f.Feedback.caught('TypeError: fb-test two',['at x (http://127.0.0.1:8765/index.html?q=1:12:34)'],location.href);});
+  await e80(()=>{setTimeout(()=>{throw new Error('fb-test one at blob:http://127.0.0.1:'+HP+'/abc and secret.pdf');},0);});await p80.waitForTimeout(120);
+  await e80(()=>{__f.Feedback.caught('TypeError: fb-test two',['at x (http://127.0.0.1:'+HP+'/index.html?q=1:12:34)'],location.href);});
   await p80.click('.fbk-det');const d88=await fbd80(),t88=await e80(()=>[...document.querySelectorAll('#toasts .toast.err')].map(t=>t.textContent));
   ok('errors are kept for the details with their frames; blob URLs, file names and addresses are left out; an uncaught one in Folio’s code brings up Something went wrong with Report this',
     /\nRecent errors:\n1\. \d\d:\d\d:\d\d Folio showed: The images couldn’t be made\. fb-test\.\n2\. \d\d:\d\d:\d\d Error: fb-test one at \[blob\] and \[file\]\n(?: {3}.*\n)*3\. \d\d:\d\d:\d\d TypeError: fb-test two\n {3}at x \(index\.html:12:34\)$/.test(d88?.pre||'')
@@ -2206,17 +2218,17 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const dir90=fs90.mkdtempSync(path.join(os90.tmpdir(),'fbsrv-')),nt90=[],now90=Date.now(),pad90=i=>String(i).padStart(2,'0');
   fs90.writeFileSync(path.join(dir90,'reports.jsonl'),Array.from({length:27},(_,k)=>JSON.stringify({id:'seed'+pad90(k+1),at:new Date(now90-(27-k)*864e5).toISOString(),done:null,
     kind:(k+1)%3===0?'idea':'problem',text:'Seeded report '+pad90(k+1)+((k+1)%5===0?' about zooming':''),steps:'',email:k+1===4?'reporter4@example.org':'',details:null})+'\n').join(''));
-  const ntfy90=http90.createServer((q,r)=>{let x='';q.on('data',d=>x+=d);q.on('end',()=>{nt90.push({u:q.url,h:q.headers,b:x});r.end('{}');});}).listen(8768,'127.0.0.1');
-  const srv90=spawn90(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:'ignore',env:{...process.env,PORT:'8766',PANEL_PORT:'8767',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',
-    DATA_DIR:dir90,ALLOW_ORIGINS:'http://127.0.0.1:8765',RATE_MAX:'1',NTFY_SERVER:'http://127.0.0.1:8768',NTFY_TOPIC:'folio_feedback_alerts',PANEL_KEY:'k-test'}});
+  const ntfy90=http90.createServer((q,r)=>{let x='';q.on('data',d=>x+=d);q.on('end',()=>{nt90.push({u:q.url,h:q.headers,b:x});r.end('{}');});}).listen(PN,'127.0.0.1');
+  const srv90=spawn90(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:'ignore',env:{...process.env,PORT:String(PS),PANEL_PORT:String(PP),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',
+    DATA_DIR:dir90,ALLOW_ORIGINS:'http://127.0.0.1:'+HP+'',RATE_MAX:'1',NTFY_SERVER:'http://127.0.0.1:'+PN+'',NTFY_TOPIC:'folio_feedback_alerts',PANEL_KEY:'k-test'}});
   process.on('exit',()=>{try{srv90.kill();}catch(e){}});
-  const api90=u=>fetch('http://127.0.0.1:8767'+u,{headers:{Authorization:'Bearer k-test'}}).then(r=>r.json(),()=>null);
-  for(let i=0;i<100&&!(await fetch('http://127.0.0.1:8766/health').then(r=>r.ok,()=>false));i++) await new Promise(r=>setTimeout(r,50));
+  const api90=u=>fetch('http://127.0.0.1:'+PP+''+u,{headers:{Authorization:'Bearer k-test'}}).then(r=>r.json(),()=>null);
+  for(let i=0;i<100&&!(await fetch('http://127.0.0.1:'+PS+'/health').then(r=>r.ok,()=>false));i++) await new Promise(r=>setTimeout(r,50));
   const p90=await b.newPage({viewport:{width:1400,height:900}});
   p90.on('pageerror',e=>errs.push(e.message));
   const e90=(f,a)=>p90.evaluate(f,a);
-  await p90.route('**/folio.config.json',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({feedback:{url:'http://127.0.0.1:8766/api/feedback',contact:'the test server'}})}));
-  await p90.goto('http://127.0.0.1:8765/index.html');await p90.waitForFunction(()=>window.__f&&__f.FbConf.url,null,{timeout:10000}).catch(()=>{});
+  await p90.route('**/folio.config.json',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({feedback:{url:'http://127.0.0.1:'+PS+'/api/feedback',contact:'the test server'}})}));
+  await p90.goto('http://127.0.0.1:'+HP+'/index.html');await p90.waitForFunction(()=>window.__f&&__f.FbConf.url,null,{timeout:10000}).catch(()=>{});
   await p90.click('.hn[data-act="feedback"]');await p90.waitForSelector('.dlg.fbk-dlg');
   const d91=await e90(()=>{const d=document.querySelector('.dlg.fbk-dlg'),hp=d.querySelector('.fbk-hp');
     return {btns:[...d.querySelectorAll('footer .btn')].map(x=>x.textContent),prim:d.querySelector('footer .btn.primary')?.textContent,note:d.querySelector('.fbk-note')?.textContent,hp:!!hp&&hp.value===''&&hp.tabIndex===-1&&hp.getAttribute('aria-hidden')==='true'};});
@@ -2232,9 +2244,9 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     &&/^stage \d+ part \w+$/.test(l92[0].details?.build||'')&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
-  await a93.goto('http://127.0.0.1:8767/');
+  await a93.goto('http://127.0.0.1:'+PP+'/');
   const g93=await a93.evaluate(()=>({key:!!document.querySelector('form[action="/login"] input[name="key"]'),url:location.pathname}));
-  if(process.env.SHOTS) await a93.screenshot({path:'/tmp/fb-login.png'});
+  if(process.env.SHOTS) await SHOT(a93,'fb-login.png');
   await a93.fill('input[name="key"]','wrong');await Promise.all([a93.waitForNavigation(),a93.click('form[action="/login"] button')]);
   const bad93=await a93.evaluate(()=>document.querySelector('.bad')?.textContent||'');
   await a93.fill('input[name="key"]','k-test');await Promise.all([a93.waitForNavigation(),a93.click('form[action="/login"] button')]);
@@ -2242,7 +2254,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     kinds:[...document.querySelectorAll('article.r header b')].map(x=>x.textContent),count:document.querySelector('.count')?.textContent||'',
     pages:[...document.querySelectorAll('.pages a,.pages span')].map(x=>x.textContent),per:document.querySelector('select[name="per"]')?.value}));
   const h93=await pv93();
-  if(process.env.SHOTS) await a93.screenshot({path:'/tmp/fb-admin.png',fullPage:true});
+  if(process.env.SHOTS) await SHOT(a93,'fb-admin.png',{fullPage:true});
   ok('the panel asks for its key (a wrong one is refused), then lists the newest first, ten a page, with page buttons',g93.key&&g93.url==='/login'&&/didn’t work/.test(bad93)
     &&/Open \(28\)/.test(h93.nav)&&h93.cards.length===10&&h93.cards[0]==='Sent for real.\nSecond line.'&&h93.count==='Showing 1–10 of 28'&&h93.per==='10'&&h93.pages.join('|')==='1|2|3|Next ›',[g93,bad93,h93]);
   await Promise.all([a93.waitForNavigation(),a93.click('article.r form.done-f button')]);
@@ -2265,7 +2277,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const h97=await pv93();
   await Promise.all([a93.waitForNavigation(),a93.click('.pages a:text-is("2")')]);
   const h97b=await pv93();
-  if(process.env.SHOTS){await a93.evaluate(()=>scrollTo(0,document.body.scrollHeight));await a93.screenshot({path:'/tmp/fb-admin2.png'});}
+  if(process.env.SHOTS){await a93.evaluate(()=>scrollTo(0,document.body.scrollHeight));await SHOT(a93,'fb-admin2.png');}
   ok('the dropdown at the bottom shows 25 a page, and the page buttons go to the rest',h97.cards.length===25&&h97.per==='25'&&h97.count==='Showing 1–25 of 27'&&h97.pages.join('|')==='1|2|Next ›'
     &&h97b.cards.length===2&&h97b.count==='Showing 26–27 of 27'&&h97b.pages.join('|')==='‹ Previous|1|2',[h97.count,h97.pages,h97b.count,h97b.pages]);
   await e90(()=>{__f.Feedback.lastSend=0;});
@@ -2282,6 +2294,6 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
   ok('no page errors',!errs.length,errs);
-  console.log(`${pass} passed, ${fail} failed`);
+  console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:''));
   await b.close();process.exit(fail?1:0);
 })().catch(e=>{console.error('CRASH',e);process.exit(1);});

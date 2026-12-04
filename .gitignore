@@ -6,7 +6,6 @@ dist/
 
 # Test dependencies and scratch files
 node_modules/
-tests/browser/run[0-9].js
 __pycache__/
 *.pyc
 
