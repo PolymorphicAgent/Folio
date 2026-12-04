@@ -1188,7 +1188,9 @@ print(json.dumps(out))`);
   /* ----- PostScript (CFF) fonts and font collections: added, used for text, embedded as CIDFontType0 with FontFile3 ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;from fontTools.ttLib.ttCollection import TTCollection;lm=sys.argv[1]+'/';c=TTCollection();c.fonts=[TTFont(lm+'lmroman10-regular.otf'),TTFont(lm+'lmroman10-bold.otf')];c.save(sys.argv[2])`,`${E.font('')}`,`${path.join(D7,'lm.otc')}`]);
-  const UNI=E.font('unifont_sample.otf'),uniTxt=PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;c=TTFont(sys.argv[1]).getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])`,UNI]).toString().trim();
+  /* a CID font whose glyph ids differ from its CIDs (tests/mkcidfont.py subsets Unifont's sample; it stops when too few differ) */
+  const UNIFULL=E.font('unifont_sample.otf'),UNI=path.join(D7,'sparse-unifont.otf');PYX([path.join(E.HERE,'mkcidfont.py'),UNI]);
+  const uniTxt=PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;c=TTFont(sys.argv[1]).getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])`,UNI]).toString().trim();
   require('fs').writeFileSync(path.join(D7,'cffchk.py'),`import sys,json,pikepdf,pypdfium2 as pd
 from PIL import Image,ImageFont,ImageDraw
 f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4
@@ -1222,12 +1224,17 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const pk28=await e28(()=>({n:document.querySelectorAll('.dlg .uf-pick').length,title:[...document.querySelectorAll('.dlg h2,.dlg header')].map(x=>x.textContent).join('|')}));
   await p28.locator('.dlg footer .btn.primary').last().click();
   await p28.waitForFunction(()=>__f.UserFonts.list.length===2,null,{timeout:8000}).catch(()=>{});await p28.waitForTimeout(300);
-  const [fc49]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('.dlg button:has-text("Add fonts")')]);await fc49.setFiles(UNI);
+  const [fc49]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('.dlg button:has-text("Add fonts")')]);await fc49.setFiles(UNIFULL);
   await p28.waitForFunction(()=>__f.UserFonts.list.length===3,null,{timeout:20000}).catch(()=>{});await p28.waitForTimeout(400);
   const u28=await e28(()=>({rows:[...document.querySelectorAll('.dlg .uf-row')].map(r=>r.textContent),toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),list:__f.UserFonts.list.map(x=>[x.key,x.st,x.outline])}));
   await p28.locator('.dlg footer .btn.primary').last().click();
   ok('a font collection (.otc) offers its fonts to pick, and PostScript-outline fonts are added; a big one comes with a warning',pk28.n===2&&/Fonts in lm\.otc/.test(pk28.title)&&u28.list.length===3&&u28.list.filter(x=>x[2]==='cff').length===3&&u28.rows.some(r=>/LM Roman 10/.test(r)&&/Regular, Bold/.test(r))&&/Large/.test(u28.toasts),[pk28,u28]);
-  const uk28=u28.list.find(x=>x[0]!=='lmroman10')?.[0];
+  /* the sparse CID font (glyph ids differ from CIDs) joins the full sample, whose size brings the large-font warning above */
+  await p28.click('#rail [data-group="edit"]');await p28.click('#strip [data-act="fonts"]');await p28.waitForSelector('.dlg .uf-dlg');
+  const [fc49b]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('.dlg button:has-text("Add fonts")')]);await fc49b.setFiles(UNI);
+  await p28.waitForFunction(()=>__f.UserFonts.list.length===4,null,{timeout:20000}).catch(()=>{});await p28.waitForTimeout(400);
+  await p28.locator('.dlg footer .btn.primary').last().click();
+  const uk28=await e28(()=>__f.UserFonts.list.find(x=>/sparse/i.test(x.family||''))?.key);
   const o28=await e28(([uk,ut])=>{const f=__f,p=f.App.pages[0];const a={id:'cf1',type:'text',x:80,y:560,w:300,h:40,rot:0,text:'Hello CFF fonts',font:'serif',size:28,color:'#000000',auto:true},c={id:'cf2',type:'text',x:80,y:640,w:200,h:44,rot:0,text:ut,font:'mono',size:32,color:'#000000',auto:true};
     p.objs.push(a,c);f.objsChanged(p);f.FontPick.apply([a],p,'u:lmroman10',null,'panel');f.FontPick.apply([c],p,'u:'+uk,null,'panel');
     const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="cf1"] .tx');return {wide:Math.round(a.w),fam:el?.style.fontFamily,face:[...document.fonts].filter(x=>/LM Roman 10/.test(x.family)).map(x=>x.status).join(),boxes:[[a.x,a.y,a.w,a.h,a.size],[c.x,c.y,c.w,c.h,c.size]],tw:[a.tw,c.tw]};},[uk28,uniTxt]);
@@ -1236,7 +1243,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]);
   const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&x[2]==='/OpenType');
   ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 /OpenType, text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===2&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
-  ok('saved, their glyphs are the right ones: drawn like the font files themselves, by glyph names (Latin Modern) and by CID (Unifont)',C1.corr>0.85&&C2.corr>0.85,[C1.corr,C2.corr,uniTxt]);
+  ok('saved, their glyphs are the right ones: drawn like the font file itself, by glyph names (Latin Modern)',C1.corr>0.85,[C1.corr]);
+  ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (a CID-keyed font whose glyph ids differ from its CIDs)',C2.corr>0.85,[C2.corr,uniTxt]);
   await e28(()=>{__f.App.dirty=false;});
   const [fc51]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('#top [data-act="open"]')]);await fc51.setFiles(f50);
   await p28.waitForFunction(()=>__f.App.docName==='cff.pdf'&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:20000}).catch(()=>{});

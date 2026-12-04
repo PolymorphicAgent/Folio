@@ -467,7 +467,7 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);
    ok('a font rebuilt table by table, and trimmed, still has every glyph',Object.keys(T0).sort().join()===Object.keys(T1).sort().join()&&Object.keys(T0).every(t=>t==='head'||T0[t].length===T1[t].length&&T0[t].every((v,i)=>v===T1[t][i]))&&tr.length<dj.length&&ttfParse(tr).ng===ttfParse(dj).ng&&!sfTables(tr).GSUB&&sfInfo(tr).family==='DejaVu Sans Mono',[dj.length,tr.length]);
    const ttc=process.env.FOLIO_TTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_TTC))):[];
-   ok('each font in a .ttc collection, as a font of its own',ttc.length===2&&sfInfo(ttc[0]).st==='r'&&sfInfo(ttc[1]).st==='b'&&sfInfo(ttc[1]).family==='DejaVu Sans Mono'&&ttfParse(ttc[1]).ng>100,ttc.map(b=>sfInfo(b).st));
+   if(!process.env.FOLIO_TTC) SKIP('a .ttc: DejaVu Sans Mono and Bold, and fontTools'); else ok('each font in a .ttc collection, as a font of its own',ttc.length===2&&sfInfo(ttc[0]).st==='r'&&sfInfo(ttc[1]).st==='b'&&sfInfo(ttc[1]).family==='DejaVu Sans Mono'&&ttfParse(ttc[1]).ng>100,ttc.map(b=>sfInfo(b).st));
    const a=pdfFam('ABCDEF+Calibri,Bold'),b2=pdfFam('TimesNewRomanPS-BoldItalicMT'),c=pdfFam('Calibri-Light'),d=pdfFam('AAAAAA+DejaVuSansMono');
    ok('PDF font names to families and styles, matched like the font’s own family name',a.key==='calibri'&&a.bold&&!a.italic&&b2.key==='timesnewroman'&&b2.bold&&b2.italic&&c.key==='calibrilight'&&!c.bold&&d.key===sfKey('DejaVu Sans Mono')&&sfKey('Times New Roman')==='timesnewroman'&&pdfFam('ArialMT').key==='arial',[a,b2,c,d]);}
   {const F=[{id:'a',name:'Arial'},{id:'c',name:'Consolas'},{id:'g',name:'Georgia'},{id:'b',name:'Bahnschrift'}];
@@ -478,9 +478,9 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
    const cv=cffToCID(sfTables(lm)['CFF ']),ci=cv&&cffCids(cv),T2=sfTables(lm);if(cv) T2['CFF ']=cv;const lm2=sfBuild(T2,0x4F54544F),ng=ttfParse(lm).ng;
    ok('a name-keyed CFF rewritten as CID-keyed: a CID for every glyph, equal to its glyph id, and the font still reads',!!ci&&ci.length===ng&&ci.every((v,i)=>v===i)&&ttfParse(lm2).ng===ng&&sfInfo(lm2).family==='LM Roman 10'&&cffToCID(cv)===cv,[ci&&ci.length,ng]);
    const otc=process.env.FOLIO_OTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_OTC))):[];
-   ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
+   if(!process.env.FOLIO_OTC) SKIP('an .otc: Latin Modern and fontTools'); else ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
    const U=process.env.FOLIO_CIDF?new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)):null,C=U&&cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
-   ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
+   if(!process.env.FOLIO_CIDF) SKIP('the CID test font: Unifont sample and fontTools'); else ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
   {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
    ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
   ok('a watermark fits the page along its angle',near(wmFit(3,612,792,0),146.88,0.01)&&near(wmFit(3,612,792,45),0.72*612*Math.SQRT2/3,0.01)&&near(wmFit(100,612,792,0),6)&&wmFit(0.01,612,792,0)<=0.45*792/1.2+1e-9);
@@ -720,7 +720,7 @@ def main():
             from fontTools.ttLib import TTFont
             from fontTools.ttLib.ttCollection import TTCollection
         except ImportError as e:
-            print('no fontTools, so no collection or CID font tests:', e)
+            print('fontTools is missing, so the .ttc, .otc and CID font checks will skip:', e)
             TTFont = None
         if TTFont and dj and djb:
             col = TTCollection(); col.fonts = [TTFont(dj), TTFont(djb)]
@@ -729,10 +729,11 @@ def main():
             col = TTCollection(); col.fonts = [TTFont(lmr), TTFont(lmb)]
             col.save(os.path.join(d, 'test.otc')); env['FOLIO_OTC'] = os.path.join(d, 'test.otc')
         if TTFont and uni:
-            order = TTFont(uni).getGlyphOrder()
-            pairs = [[i, int(n[3:])] for i, n in enumerate(order) if n.startswith('cid') and n[3:].isdigit()]
+            import mkcidfont  # a CID font whose glyph ids differ from its CIDs; raises when it cannot be made so
+            cf = os.path.join(d, 'sparse-unifont.otf')
+            pairs = mkcidfont.build(cf)
             pairs = [p for p in pairs if p[0] != p[1]][:12] + pairs[:: max(1, len(pairs) // 12)][:12]
-            env['FOLIO_CIDF'] = uni; env['FOLIO_CIDS'] = json.dumps(pairs)
+            env['FOLIO_CIDF'] = cf; env['FOLIO_CIDS'] = json.dumps(pairs)
         r = subprocess.run(['node', harness], env=env)
         sys.exit(r.returncode)
 
