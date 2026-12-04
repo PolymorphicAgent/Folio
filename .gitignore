@@ -1,7 +1,7 @@
 # Build output: bash build.sh writes dist/folio.html (the root folio.html is the latest release build)
 dist/
 
-# Secrets for the homelab container (copy deploy/folio/.env.example)
+# Secrets for the homelab container (copy deploy/.env.example)
 .env
 
 # Test dependencies and scratch files

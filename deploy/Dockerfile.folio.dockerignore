@@ -1,0 +1,5 @@
+# BuildKit reads this file for Dockerfile.folio only (a Dockerfile's own <name>.dockerignore wins over .dockerignore),
+# so other services built from the same folder keep theirs. An allow-list: everything is left out but these two files.
+*
+!Folio/server/feedback.js
+!Folio/folio.html

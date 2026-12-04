@@ -1,26 +1,51 @@
 # Running Folio on the homelab
 
-Folio and its feedback service run as one small container beside Navidrome and the downloader, built the same way as the downloader but on the official Node image (no npm packages). Its public port serves Folio itself (folio.html, and a folio.config.json that points the feedback form back at it) and takes reports; the panel's port lists the reports, for the LAN only.
+Folio and its feedback service run as one small container beside Navidrome and the downloader, on the official Node image (no npm packages). Its public port serves Folio itself (folio.html, and a folio.config.json that points the feedback form back at it) and takes reports; the panel's port lists the reports, for the LAN only. Folio is free: nothing here adds an account, ads or tracking.
 
 | Host port | In the container | What | Reached from |
 |---|---|---|---|
 | 8383 | 8080 | Folio and its feedback API | the Cloudflare Tunnel (folio.polimorph.dev) and the LAN |
 | 8384 | 8081 | the feedback panel | the LAN only (no tunnel route), with `PANEL_KEY` |
 
+## The layout
+
+The compose folder (the one with Navidrome's docker-compose.yml) holds:
+
+```
+docker-compose.yml              the shared one (or docker-compose.folio.yml, Folio's own)
+Dockerfile.folio                copied from Folio/deploy/ by update.sh
+Dockerfile.folio.dockerignore   the same: an allow-list, so the build sees only feedback.js and folio.html
+.env                            yours: never overwritten, never committed
+Folio/                          a git clone of this repository
+```
+
+The container runs as the unprivileged `node` user, read-only (only /tmp and the data folder are writable), with no extra capabilities and `no-new-privileges`.
+
 ## Setting it up
 
-1. Next to the docker-compose.yml that runs Navidrome, make a `folio` folder with four files: `Dockerfile` (from `deploy/folio/`), `feedback.js` (the repository's `server/feedback.js`), `folio.html` (the newest build: the published page's download, or the zip's `folio.html`) and `.env` (a copy of `deploy/folio/.env.example`, with `PANEL_KEY` and `CONTACT` filled in).
-2. Make the data folder and give it to the container's user: `sudo mkdir -p /mnt/sata512/folio/data && sudo chown 1000:1000 /mnt/sata512/folio/data`.
-3. Paste the `folio:` service from `docker-compose.folio.yml` under `services:` in that docker-compose.yml, then run `docker compose up -d --build folio`.
-4. `docker logs folio` should end with `Folio feedback: site serving folio.html from /app/site; reports on port 8080; the panel on 8081 (key set); 0 kept; ntfy on`.
-5. In Cloudflare, add a published application route to the tunnel: `folio.polimorph.dev` with the service `http://172.18.0.1:8383`, like the others. Leave 8384 without one.
-6. Subscribe the phone's ntfy app to `folio_feedback_alerts`.
+1. In the compose folder: `git clone <the repository's GitHub address> Folio`.
+2. `bash Folio/deploy/update.sh --no-build` copies `Dockerfile.folio` and `Dockerfile.folio.dockerignore` here and makes `.env` from `.env.example`. Fill in `PANEL_KEY` (16 or more characters; the panel stays off while it is `change-me`) and `CONTACT`.
+3. Make the data folder and give it to the container's user: `sudo mkdir -p /mnt/sata512/folio/data && sudo chown 1000:1000 /mnt/sata512/folio/data`.
+4. The service: either paste the `folio:` service from `Folio/deploy/docker-compose.folio.yml` under `services:` in docker-compose.yml, or, to keep it apart, `cp Folio/deploy/docker-compose.folio.yml .` and update.sh will use that file (with `-f`) and keep it current. In a shared file, `env_file` is `./.env` and `build` is `context: .` with `dockerfile: Dockerfile.folio`.
+5. `bash Folio/deploy/update.sh` builds and starts it. `docker logs folio` should end with `Folio feedback: site serving folio.html from /app/site; reports on port 8080; the panel on 8081 (key set); 0 kept; ntfy on`.
+6. In Cloudflare, add a published application route to the tunnel: `folio.polimorph.dev` with the service `http://172.18.0.1:8383`, like the others. Leave 8384 without one.
+7. Subscribe the phone's ntfy app to `folio_feedback_alerts`.
+
+### Moving from the old `folio/` folder
+
+1. Rename the old folder out of the way (`mv folio folio-old`), then make the clone as above (`Folio/`).
+2. `cp folio-old/.env .env`: it keeps its values. Run `bash Folio/deploy/update.sh --no-build`: it names the new settings your `.env` doesn't mention (`TRUSTED_PROXIES`, `LOG_CLIENTS`, `MAX_REPORTS`); the defaults suit this homelab.
+3. In the compose file, change the service's `build: ./folio` to `build: {context: ., dockerfile: Dockerfile.folio}`, `env_file` to `./.env`, and add `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]` (the template shows where), or replace the service with the template's. Keep the ports and the data volume: the reports stay where they are.
+4. `bash Folio/deploy/update.sh`. Everyone signs in to the panel once more (sessions are kept by the server now). Then delete `folio-old/`.
 
 ## Updating
 
-- Folio: replace `folio/folio.html` and run `docker compose up -d --build folio`. To skip the rebuild, mount a folder over the site instead (`- /mnt/sata512/folio/site:/app/site:ro` under `volumes:`) and copy folio.html there; the service notices a changed file by itself.
-- The service: replace `folio/feedback.js` and rebuild the same way.
-- The reports are `/mnt/sata512/folio/data/reports.jsonl`, one per line: back it up with the rest of /mnt/sata512.
+- The user pushes main to GitHub (`git push origin main --tags`, from the development machine; Claude never pushes). Nothing reaches the homelab until then.
+- On the homelab, in the compose folder: `bash Folio/deploy/update.sh`. It runs `git -C Folio pull --ff-only` (it stops if the clone has diverged), copies each changed template over its older copy (saved as `.bak`), shows what changed in the `folio:` service if that lives in a shared compose file, names settings `.env` lacks, checks `docker compose config`, then `docker compose up -d --build folio`. `--no-build` stops before Docker.
+- To skip the rebuild for a new folio.html alone, mount a folder over the site instead (`- /mnt/sata512/folio/site:/app/site:ro` under `volumes:`) and copy folio.html there; the service notices a changed file by itself.
+- The reports are `/mnt/sata512/folio/data/reports.jsonl`, one per line (and `reports.bad.jsonl` if any line couldn't be read): back them up with the rest of /mnt/sata512.
+- To check the Cloudflare setup, put `LOG_CLIENTS=1` in `.env`, restart, send a report and read `docker logs folio`: the line names the socket address (Docker's gateway, 172.18.0.1) and the address it was counted as (the visitor's). If a visitor from outside is counted as the gateway, `CLIENT_IP_HEADER` isn't arriving or the gateway isn't in `TRUSTED_PROXIES`. Remove the setting afterwards.
+- `bash tests/deploy/test-update.sh` (in the repository) tests update.sh against a temporary repository with a stand-in for docker.
 
 ## Test checklist
 
@@ -28,9 +53,16 @@ Folio and its feedback service run as one small container beside Navidrome and t
 2. `https://folio.polimorph.dev/` opens Folio from outside too (a phone off Wi-Fi).
 3. Send a problem with technical details from there: Folio says "Thanks. Your report was sent." and the phone's ntfy app shows "Folio: a problem".
 4. `http://192.168.1.x:8384/` asks for the access key, refuses a wrong one and shows the report with the right one. Try the search, the sort, the "Show 10 per page" dropdown at the bottom and the page buttons (they appear once there are more reports than fit a page), then Done, Reopen and Delete.
-5. `docker compose restart folio`: the reports, and which are done, are still there.
+5. `docker compose restart folio`: the reports, and which are done, are still there; the panel asks for the key again.
 6. From outside the LAN, nothing reaches the panel.
 7. A sixth report from the same place within ten minutes is refused with a message to try later (Folio itself waits 30 seconds between sends).
+8. With `PANEL_KEY=change-me` (try it once) the panel says it is off, `docker logs folio` says why, and Folio still opens.
+9. Sign out in the panel, then press Back: the panel asks for the key.
+10. With `LOG_CLIENTS=1`, a report from outside is logged with the visitor's address as the counted address (see Updating); two visitors on different networks aren't limited together.
+11. `docker exec folio touch /app/x` fails (read-only), and `docker inspect folio` shows `CapDrop ALL`, `no-new-privileges` and user 1000.
+12. `docker compose ps` shows folio as healthy, and the build output sends only a few kilobytes of context (the allow-list works).
+13. `bash Folio/deploy/update.sh` twice in a row: the second says everything is unchanged and finishes without errors.
+14. Folio opened inside another site's frame is refused.
 
 ## Notes
 

@@ -1,13 +1,23 @@
 # Folio and its feedback service (deploy/README.md). Paste the folio: service under services: in the
 # docker-compose.yml that runs Navidrome and the downloader; this file also runs on its own.
+# Run next to Dockerfile.folio, .env and Folio/ (the clone); update.sh keeps this file and the others up to date.
 services:
   folio:
-    build: ./folio
+    build:
+      context: .
+      dockerfile: Dockerfile.folio
     container_name: folio
     user: "1000:1000"
     restart: unless-stopped
     env_file:
-      - ./folio/.env
+      - ./.env
+    read_only: true             # the image is never written to: reports go to the data volume
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /mnt/sata512/folio/data:/app/data
     ports:
