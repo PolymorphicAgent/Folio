@@ -582,6 +582,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('saving warns about required fields that are empty',/3 required fields are empty/.test(rq12)&&/Your initials \(page 1\)/.test(rq12)&&/I agree \(page 2\)/.test(rq12)&&/plan \(page 2\)/i.test(rq12),rq12);
   await p9.click('.dlg footer .btn.primary');await p9.waitForTimeout(500);
   ok('“Go to the first” shows it in Fill & Sign',await e9(()=>__f.App.group==='sign'&&!!document.querySelector('.cm-flash')&&!document.querySelector('.dlg')));
+  /* signing into a sig field made in Forms on a page turned 90 degrees fits the signature to the upright box (C3-5) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];f.Sigs.add({kind:'sig',url:'data:image/png;base64,iVBORw0KGgo=',w:120,h:40});
+    c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.setTool('select');f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f10"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h,rot:o.rot};});
+  ok('a signature put into a Forms field on a turned page fits the field as shown (C3-5)',!!sg9&&Math.abs(sg9.w-108)<1&&Math.abs(sg9.h-36)<1,sg9);
+  const gp9=await e9(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[1].id).wrap.getBoundingClientRect();f.setTool('ftext');return [r.left+r.width/2,r.top+r.height/2];});
+  await p9.mouse.move(gp9[0]-30,gp9[1]-30);await p9.mouse.move(...gp9,{steps:3});await p9.waitForTimeout(150);
+  const gh9=await e9(()=>{const f=__f,c=f.App.pages[1],g=document.querySelector('.form-ghost'),b=g&&g.getBoundingClientRect();f.setTool('select');return b&&{w:b.width/f.App.z,h:b.height/f.App.z,rot:((c.rot0||0)+c.rot)%360};});
+  ok('on a turned page the form tool’s preview has the shape of the field it makes (C3-6)',!!gh9&&gh9.rot===90&&Math.abs(gh9.w-180)<1.5&&Math.abs(gh9.h-22)<1.5,gh9);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);f.objsChanged(c);f.History.drop();f.Sigs.remove('data:image/png;base64,iVBORw0KGgo=');f.setTool('select');f.goToPage(0);});
   const dl12=await saveAnyway(p9);
   const f12=path.join(D7,'fields.pdf');await dl12.saveAs(f12);await p9.waitForTimeout(200);
   const t12=await e9(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));

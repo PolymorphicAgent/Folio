@@ -16,8 +16,8 @@ Group 1, pointer, hit boxes and undo history:
 Group 2, turned pages:
 - [x] C1-3 Destinations with a y offset on pages turned 90 or 270 degrees (src/viewer.js)
 - [x] C1-4 Dragging objects onto a page with a different rotation (src/objects.js)
-- [ ] C3-5 Signing into a Forms field on a turned page (src/fillsign.js)
-- [ ] C3-6 The form tool's ghost on turned pages (src/forms.js)
+- [x] C3-5 Signing into a Forms field on a turned page (src/fillsign.js)
+- [x] C3-6 The form tool's ghost on turned pages (src/forms.js)
 
 Group 3, text editing:
 - [ ] C2-4 Re-editing an already edited line ignores rotation (src/edittext.js)
@@ -35,9 +35,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 1 (all five confirmed and fixed): S-measure-26 (`.ly-objs .ob.ob-ms{pointer-events:none}`; line, fill and label keep their own hits); C3-8 (dragBox pointercancel cleanup); C1-5 (History.push keeps the old redo stack on the snapshot as `redoPrev`; new `History.drop()` and `History.revert()` give it back; the five `History.undo.pop();History.ui();` sites now call drop()); C1-6 (inserted handler bookmarks the first of the source's pages still present, none if the insert was undone; it stays outside history, as the undo snapshot already has the old outline); C1-7 (placeMany looks the page up by id, else uses the current page).
 - Test hooks: tests/browser/page.py exports `window.__fi={Outline,bus,placeMany,MeasureT}` on its own line.
 - C1-3: goToPage ignores a y offset on pages turned 90/270 (opens at the page top; native y runs across the screen there). C1-4: a cross-page move turns each object's centre offset by the rotation difference and adds it to o.rot. Checks: smoke part 1 (drag onto a rotated page, with Ctrl held to avoid snapping) and part 2 (goToPage on a turned page); both fail on the old code.
+- C3-5: intoField skips the box swap when the box says upright:true (forms.js passes it for Forms fields; PDF widgets still swap). C3-6: FormGhost no longer swaps (the created field is upright). Checks in smoke part 2 (p9 section), both fail on the old code. Gotcha: in smoke, `document.querySelector('.ob-field')` finds the thumbnail's copy first; use `#pages .ob-field`. Status note added in docs/status.md.
 
 ## Next step
-Group 2: C3-5, then C3-6.
+Group 3 (text editing): C2-4 first.
 
 ## Gotchas
 - NEVER use `git stash` here: the stash is shared by all worktrees, and it mixed in the other lane's changes once (cleaned up). To test without a fix, edit the file and copy it back.
