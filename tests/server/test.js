@@ -63,27 +63,28 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      &&f.rows[0].id==='r1'&&f.rows.length===24&&g2.rows[0].id==='r2'&&g2.rows[1].kind==='problem'&&ids(h)==='r4'&&i.page===3&&i.from===21&&i.to===24&&i.rows.length===4,[a.total,ids(b),ids(c),ids(d),ids(e),g2.rows[0].id,i.page]);}
   ok('page buttons: all of them up to 7, otherwise the ends and the current one’s neighbours, with gaps',JSON.stringify(S.pageLinks(1,3))==='[1,2,3]'&&JSON.stringify(S.pageLinks(5,10))==='[1,0,4,5,6,0,10]'
     &&JSON.stringify(S.pageLinks(1,10))==='[1,2,0,10]'&&JSON.stringify(S.pageLinks(10,10))==='[1,0,9,10]'&&JSON.stringify(S.pageLinks(2,8))==='[1,2,3,0,8]');
-  {const R='/srv/site';
+  {const R=path.resolve('/srv/site');
    ok('the site’s files: / is folio.html; nothing outside the folder, hidden, or badly encoded',S.sitePath(R,'/')===path.join(R,'folio.html')&&S.sitePath(R,'/a/b.txt')===path.join(R,'a','b.txt')
      &&S.sitePath(R,'/../etc/passwd')===null&&S.sitePath(R,'/.env')===null&&S.sitePath(R,'/%2e%2e/x')===null&&S.sitePath(R,'/..%2f..%2fetc')===null&&S.sitePath(R,'/%E0%A4%A')===null&&S.sitePath(R,'/a\\..\\b')===null);}
 
   /* the real service */
+  const [P1,P2,P3]=await require('../ports').free(3);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fbsrv-')),site=fs.mkdtempSync(path.join(os.tmpdir(),'fbsite-')),got=[];
   const page='<!doctype html><title>Folio</title>'+'<p>Folio, a stand-in page.</p>'.repeat(300);
   fs.writeFileSync(path.join(site,'folio.html'),page);fs.writeFileSync(path.join(site,'.env'),'SECRET=1');
-  const nt=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{got.push({url:q.url,h:q.headers,b});r.end('{}');});}).listen(18768,'127.0.0.1');
-  const env={...process.env,PORT:'18766',PANEL_PORT:'18767',BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dir,SITE_DIR:site,CONTACT:'Peter',ALLOW_ORIGINS:'http://folio.test',TRUST_PROXY:'1',RATE_MAX:'3',
-    NTFY_SERVER:'http://127.0.0.1:18768',NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:'http://lan:18767/',PANEL_KEY:'pw'};
+  const nt=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{got.push({url:q.url,h:q.headers,b});r.end('{}');});}).listen(P3,'127.0.0.1');
+  const env={...process.env,PORT:String(P1),PANEL_PORT:String(P2),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',DATA_DIR:dir,SITE_DIR:site,CONTACT:'Peter',ALLOW_ORIGINS:'http://folio.test',TRUST_PROXY:'1',RATE_MAX:'3',
+    NTFY_SERVER:'http://127.0.0.1:'+P3,NTFY_TOPIC:'folio_feedback_alerts',NTFY_CLICK:`http://lan:${P2}/`,PANEL_KEY:'pw'};
   let srv=null,out='';
   const up=async()=>{
     srv=spawn(process.execPath,[FILE],{env,stdio:['ignore','pipe','pipe']});srv.stdout.on('data',d=>out+=d);srv.stderr.on('data',d=>out+=d);
-    for(let i=0;i<100;i++){try{if((await call('GET','http://127.0.0.1:18766/health')).status===200) return;}catch(e){}await sleep(50);}
+    for(let i=0;i<100;i++){try{if((await call('GET',`http://127.0.0.1:${P1}/health`)).status===200) return;}catch(e){}await sleep(50);}
     throw new Error('the service didn’t start: '+out);
   };
   const down=()=>new Promise(r=>{srv.once('exit',r);srv.kill('SIGTERM');});
   process.on('exit',()=>{try{srv?.kill();}catch(e){}});
   await up();
-  const W='http://127.0.0.1:18766',P=W+'/api/feedback',PN='http://127.0.0.1:18767',bearer={Authorization:'Bearer pw'},xf=a=>({'X-Forwarded-For':a}),form={'Content-Type':'application/x-www-form-urlencoded'};
+  const W='http://127.0.0.1:'+P1,P=W+'/api/feedback',PN='http://127.0.0.1:'+P2,bearer={Authorization:'Bearer pw'},xf=a=>({'X-Forwarded-For':a}),form={'Content-Type':'application/x-www-form-urlencoded'};
   const pre=await call('OPTIONS',P,{Origin:'http://folio.test','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'});
   const pre2=await call('OPTIONS',P,{Origin:'http://evil.test','Access-Control-Request-Method':'POST'});
   ok('a preflight from an allowed origin is answered; another origin gets no CORS headers',pre.status===204&&pre.h['access-control-allow-origin']==='http://folio.test'&&/POST/.test(pre.h['access-control-allow-methods']||'')
@@ -95,7 +96,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   ok('a report is kept as one JSON line and answered 201 with its id, with CORS for that origin; no address is kept',r1.status===201&&r1.j?.ok&&r1.j.id&&L1.length===1&&L1[0].id===r1.j.id&&L1[0].text==='It broke.'
     &&L1[0].email==='me@x.org'&&r1.h['access-control-allow-origin']==='http://folio.test'&&/Retry-After/.test(r1.h['access-control-expose-headers']||'')&&!/7\.7\.7\.7/.test(raw()),[r1.status,r1.j,L1]);
   ok('ntfy hears of it on the topic: the kind as the title, the first line, the panel to open; not the email',got.length===1&&got[0].url==='/folio_feedback_alerts'&&got[0].h.title==='Folio: a problem'&&got[0].h.tags==='bug'
-    &&got[0].h.click==='http://lan:18767/'&&got[0].b==='It broke.'&&!/me@x\.org/.test(JSON.stringify(got[0])),got);
+    &&got[0].h.click===`http://lan:${P2}/`&&got[0].b==='It broke.'&&!/me@x\.org/.test(JSON.stringify(got[0])),got);
   const r2=await call('POST',P,xf('7.7.7.8'),{...good,website:'x'}),r3=await call('POST',P,xf('7.7.7.9'),{...good,elapsed:0});
   await sleep(100);
   ok('bots’ reports are answered as if kept, and dropped',r2.status===201&&r3.status===201&&rows().length===1&&got.length===1,[r2.status,r3.status]);
