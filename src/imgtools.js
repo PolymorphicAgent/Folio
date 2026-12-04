@@ -112,7 +112,10 @@ function placeImage(p,a,c,size){
   return o;
 }
 function placeMany(assets,at){
-  const p=at?.p||App.pages[App.cur];
+  /* the page may have been deleted or replaced (undo) while the images loaded: use its current self, or the current page */
+  const live=at?.p&&App.pages.find(q=>q.id===at.p.id);
+  if(at&&!live) at=null;
+  const p=live||App.pages[App.cur];
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
@@ -429,7 +432,7 @@ const Crop={
     if(c&&c.x<1e-4&&c.y<1e-4&&c.w>0.9999&&c.h>0.9999) delete o.crop;
     const same=['x','y','w','h'].every(k=>Math.abs(o[k]-O[k])<1e-6)&&JSON.stringify(o.crop||null)===JSON.stringify(O.crop);
     this.exit();
-    if(same){History.undo.pop();History.ui();}
+    if(same){History.drop();}
     else{markDirty();Viewer.refresh(S.p);bus.emit('geom');}
     Inspector.render();
   },

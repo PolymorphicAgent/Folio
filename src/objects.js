@@ -27,7 +27,9 @@ const History={
   push(label,o={}){
     const now=Date.now(),top=this.undo[this.undo.length-1];
     if(o.merge&&top&&top.label===label&&now-this.last<1200&&!this.redo.length){this.last=now;return;}
-    this.undo.push(this.snap(label));
+    const sn=this.snap(label);
+    if(this.redo.length) sn.redoPrev=this.redo.slice();/* so a push that is dropped or reverted gives the redo stack back */
+    this.undo.push(sn);
     if(this.undo.length>this.max) this.undo.shift();
     this.redo.length=0;this.last=now;this.ui();
   },
@@ -47,7 +49,9 @@ const History={
   },
   undoNow(){this.step(this.undo,this.redo,'Undid');},
   redoNow(){this.step(this.redo,this.undo,'Redid');},
-  revert(){const s=this.undo.pop();if(s){this.restore(s);this.ui();}},
+  revert(){const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo=s.redoPrev;this.ui();}},
+  /* takes back the last push when nothing changed after it (no restore needed) */
+  drop(){const s=this.undo.pop();if(s?.redoPrev) this.redo=s.redoPrev;this.ui();},
   clear(){this.undo=[];this.redo=[];this.cache.clear();this.ui();},
   ui(){
     const u=$('[data-act="undo"]'),r=$('[data-act="redo"]'),U=this.undo.at(-1),R=this.redo.at(-1);

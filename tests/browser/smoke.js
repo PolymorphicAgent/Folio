@@ -827,6 +827,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p19.waitForSelector('.dlg input[type="url"]');await p19.click('.dlg button:has-text("A page here")');await p19.fill('.dlg input[type="number"]','2');await p19.click('.dlg footer .btn.primary');await p19.waitForTimeout(200);
   const ln19=await e19(()=>__f.App.pages[0].objs.filter(o=>o.type==='link').map(o=>o.url||('page'+__f.App.pages.findIndex(p=>p.id===o.page))));
   ok('links made with the Link tool: a web address and a page',ln19.join()==='https://example.com,page1',ln19);
+  await p19.keyboard.press('l');
+  await p19.mouse.move(...at19(70,200));await p19.mouse.down();await p19.mouse.move(...at19(200,240),{steps:4});
+  const zb19a=await e19(()=>document.querySelectorAll('.zbox').length);
+  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
+  await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
+  const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
+  ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
+  await p19.keyboard.press('v');
+  const rd19=await e19(()=>{const H=__f.History;H.clear();H.push('A1');H.push('A2');H.undoNow();const r0=H.redo.length;H.push('A3');const r1=H.redo.length;H.revert();const r2=H.redo.length;H.push('A4');H.drop();return {r0,r1,r2,r3:H.redo.length,u:H.undo.length};});
+  ok('a cancelled drag or an unchanged Crop leaves the redo stack alone (History.revert and drop give it back)',rd19.r0===1&&rd19.r1===0&&rd19.r2===1&&rd19.r3===1&&rd19.u===1,rd19);
+  const ob19=await e19(async()=>{const F=__fi,A=__f.App,id0=A.pages[0].id,load0=F.Outline.load,n0=A.outline.length;
+    F.Outline.load=async()=>[{id:'bz1',title:'Chapter',page:id0,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];
+    const mk=pids=>{const src={id:'zz'+pids.join(),name:'x.pdf',pids};A.sources.set(src.id,src);return src;};
+    F.bus.emit('inserted',{src:mk(['gone-page'])});await new Promise(r=>setTimeout(r,50));const n1=A.outline.length;
+    F.bus.emit('inserted',{src:mk(['gone-page',id0])});await new Promise(r=>setTimeout(r,50));const n2=A.outline.length;
+    F.Outline.load=load0;A.outline.length=n0;return {n0,n1,n2};});
+  ok('an undone insert gets no bookmark group when its outline finishes loading late',ob19.n1===ob19.n0&&ob19.n2===ob19.n0+1,ob19);
+  const pi19=await e19(()=>{const A=__f.App,cur=A.pages[A.cur],ghost={...cur,id:'gone-page',objs:[]},nb=cur.objs.length;
+    const px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    __fi.placeMany([{w:40,h:40,hash:'pi19',url:px,name:'t.png'}],{p:ghost,x:50,y:50});
+    const r={onCur:cur.objs.length-nb,onGhost:ghost.objs.length};__f.History.undoNow();return r;});
+  ok('an image placed on a page that has since gone lands on the current page instead',pi19.onCur===1&&pi19.onGhost===0,pi19);
   await e19(()=>{__f.goToPage(1);});await p19.waitForTimeout(500);
   const pr19b=await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[1].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,z:__f.App.z};});
   await p19.keyboard.press('c');
@@ -1066,6 +1088,11 @@ print(json.dumps(out))`);
    await p25.mouse.move(r[0],r[1]);await p25.mouse.down();await p25.mouse.move(r[0]+20,r[1]-20,{steps:3});await p25.mouse.move(r[0]+30,r[1]-45,{steps:3});await p25.mouse.up();await p25.waitForTimeout(200);}
   const lb25=await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {lab:o?.lab,lead:!!document.querySelector('#pages .ob-ms line[stroke-dasharray]'),pts:o?.pts?.join()};});
   ok('a measurement’s label moves on its own, with a dashed leader back to the line',!!lb25.lab&&lb25.lab[1]<-20&&lb25.lab[0]>10&&lb25.lead,lb25);
+  const bx25=await e25(()=>{__f.Sel.clear();const o=__fi.MeasureT.make(__f.App.pages[0],'dist',[100,600,300,700]);
+    const el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect();let boxHit=0,n=0;
+    for(let i=1;i<10;i++)for(let j=1;j<10;j++){const t=document.elementFromPoint(r.left+r.width*i/10,r.top+r.height*j/10);n++;if(t===el) boxHit++;}
+    __f.History.undoNow();return {boxHit,n,w:Math.round(r.width),h:Math.round(r.height)};});
+  ok('a measurement’s padded box does not catch clicks in Select (only its line, label and fill do)',bx25.n===81&&bx25.boxHit===0,bx25);
   await p25.click('#strip [data-tool="mperim"]');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);

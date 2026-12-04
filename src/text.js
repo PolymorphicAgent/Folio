@@ -477,9 +477,9 @@ const TextEdit={
       const i=p.objs.indexOf(o);
       if(i>=0) p.objs.splice(i,1);
       Sel.clear({quiet:true});
-      if(S.isNew){History.undo.pop();History.ui();Viewer.refresh(p);Overlay.update();Inspector.render();return;}
+      if(S.isNew){History.drop();Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){History.undo.pop();History.ui();}
+    if(!empty&&JSON.stringify(o)===S.orig){History.drop();}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },

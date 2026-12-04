@@ -46,12 +46,13 @@ function dragBox(e,hit,done){
   const unf=scrollFollow(e,mv);
   const up=ev=>{
     unf();({x:x0,y:y0}=pin());
-    document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);box.remove();
+    document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);box.remove();
     const P=[[x0,y0],[ev.clientX,y0],[x0,ev.clientY],[ev.clientX,ev.clientY]].map(([x,y])=>clientToNative(v,x,y)),xs=P.map(q=>q.x),ys=P.map(q=>q.y);
     const x=Math.min(...xs),y=Math.min(...ys);
     done({x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y},Math.abs(ev.clientX-x0)>6&&Math.abs(ev.clientY-y0)>6);
   };
-  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);
+  const cancel=()=>{unf();document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);box.remove();};
+  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',cancel,true);
 }
 
 /* ----- Links ----- */

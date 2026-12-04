@@ -7,11 +7,11 @@ A third of the audit's standalone list, each fixed with a regression check where
 
 ## Checklist (from docs/roadmap.md), in the groups the agents take in turn
 Group 1, pointer, hit boxes and undo history:
-- [ ] S-measure-26 A measurement's whole padded box catches clicks in Select (src/head.html)
-- [ ] C3-8 The rubber band (dragBox) and pointercancel (src/pagetools.js)
-- [ ] C1-5 Redo cleared by an unchanged crop or a cancelled drag (src/imgtools.js)
-- [ ] C1-6 The bookmark group added after an undone insert, outside undo history (src/view2.js)
-- [ ] C1-7 Paste image onto a page that's gone after the await (src/imgtools.js)
+- [x] S-measure-26 A measurement's whole padded box catches clicks in Select (src/head.html)
+- [x] C3-8 The rubber band (dragBox) and pointercancel (src/pagetools.js)
+- [x] C1-5 Redo cleared by an unchanged crop or a cancelled drag (src/imgtools.js)
+- [x] C1-6 The bookmark group added after an undone insert, outside undo history (src/view2.js)
+- [x] C1-7 Paste image onto a page that's gone after the await (src/imgtools.js)
 
 Group 2, turned pages:
 - [ ] C1-3 Destinations with a y offset on pages turned 90 or 270 degrees (src/viewer.js)
@@ -32,11 +32,14 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
-(nothing yet)
+- Group 1 (all five confirmed and fixed): S-measure-26 (`.ly-objs .ob.ob-ms{pointer-events:none}`; line, fill and label keep their own hits); C3-8 (dragBox pointercancel cleanup); C1-5 (History.push keeps the old redo stack on the snapshot as `redoPrev`; new `History.drop()` and `History.revert()` give it back; the five `History.undo.pop();History.ui();` sites now call drop()); C1-6 (inserted handler bookmarks the first of the source's pages still present, none if the insert was undone; it stays outside history, as the undo snapshot already has the old outline); C1-7 (placeMany looks the page up by id, else uses the current page).
+- Test hooks: tests/browser/page.py exports `window.__fi={Outline,bus,placeMany,MeasureT}` on its own line.
 
 ## Next step
-Group 1: read the audit entries for S-measure-26, C3-8, C1-5, C1-6 and C1-7, then fix S-measure-26.
+Group 2 (turned pages): C1-3 first.
 
 ## Gotchas
+- NEVER use `git stash` here: the stash is shared by all worktrees, and it mixed in the other lane's changes once (cleaned up). To test without a fix, edit the file and copy it back.
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
 - Another lane (v1.1.3, fix/audit-data) works in .worktrees/fix-audit-data at the same time: stay in this worktree.
+- Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).

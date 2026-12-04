@@ -236,7 +236,7 @@ function redDown(e,hit,area){
     }
   },()=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.undo.pop();History.ui();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect(),R=rotOf(p);
