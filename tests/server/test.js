@@ -265,8 +265,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const b=S.unwritable(d);
    ok('unwritable names the first reports file that exists and can’t be written (none: null)',a===null&&(process.getuid?.()===0||b===f),[a,b]);
    if(process.getuid?.()!==0){
-     const x=await new Promise(r=>{const p=spawn(process.execPath,[FILE],{env:{...env,DATA_DIR:d},stdio:['ignore','pipe','pipe']});let o='';p.stdout.on('data',c=>o+=c);p.stderr.on('data',c=>o+=c);p.on('exit',code=>r({code,o}));});
-     ok('start exits with a message naming a reports file that can’t be written',x.code!==0&&/reports\.jsonl/.test(x.o)&&/chown -R 1000:1000/.test(x.o),[x.code,x.o]);
+     const x=await new Promise(r=>{const p=spawn(process.execPath,[FILE],{env:{...env,DATA_DIR:d,PORT:'0',PANEL_PORT:'0'},stdio:['ignore','pipe','pipe']});let o='',t=setTimeout(()=>{p.kill();r({code:'timeout',o});},5000);
+       p.stdout.on('data',c=>o+=c);p.stderr.on('data',c=>o+=c);p.on('exit',code=>{clearTimeout(t);r({code,o});});});
+     ok('start exits with a message naming a reports file that can’t be written, with the chown to fix it',typeof x.code==='number'&&x.code!==0&&/reports\.jsonl/.test(x.o)&&x.o.includes(process.getuid?`chown -R ${process.getuid()}:${process.getgid()}`:'chown'),[x.code,x.o]);
    }
    fs.chmodSync(f,0o644);fs.rmSync(d,{recursive:true,force:true});}
   await up();

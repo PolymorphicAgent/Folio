@@ -21,8 +21,10 @@ services:
     volumes:
       - /mnt/sata512/folio/data:/app/data
     ports:
-      - "8383:8080"     # Folio and its feedback API: the tunnel's folio.polimorph.dev route
-      - "8384:8081"     # the feedback panel: the LAN only, no tunnel route
+      # IPv4 only (0.0.0.0): Docker would pass IPv6 connections through its proxy from the gateway's address, which the
+      # server trusts as the tunnel's, so an IPv6 client could claim another address. The tunnel's route is IPv4 anyway.
+      - "0.0.0.0:8383:8080"     # Folio and its feedback API: the tunnel's folio.polimorph.dev route
+      - "0.0.0.0:8384:8081"     # the feedback panel: the LAN only, no tunnel route
     networks:
       - default
 

@@ -2,7 +2,7 @@
 # Updates Folio on the homelab. Run it in the compose folder (the one holding .env and the Folio/ clone):
 #   bash Folio/deploy/update.sh             pull, refresh the templates, rebuild and restart the folio service
 #   bash Folio/deploy/update.sh --no-build  the same without Docker: pull and refresh the files, then stop
-#   bash Folio/deploy/update.sh --applied   after a stop for changes of yours (exit 3): carry on, they are done
+#   bash Folio/deploy/update.sh --applied   after a stop for changes of yours (exit 3): take those as done, then update as usual
 # What it does, in order (deploy/README.md has the picture):
 #   1. git -C Folio pull --ff-only          (the clone pulls from GitHub; it never merges or rewrites anything)
 #   2. Dockerfile.folio, Dockerfile.folio.dockerignore and (if it is in this folder) docker-compose.folio.yml: a missing one is
@@ -12,8 +12,10 @@
 #   3. .env: made from .env.example when missing, never overwritten; settings the example has and .env doesn't mention are named
 #   4. docker compose config -q, then docker compose up -d --build folio (with COMPOSE_IGNORE_ORPHANS=true for Folio's own file,
 #      so Compose never offers to remove the other services of a shared folder)
-# "Brought up to date" is the ref refs/folio/applied in the clone; it moves only when nothing is pending or after --applied,
-# so a plain rerun shows the same change again. Exit codes: 0 ok, 1 error, 2 bad option, 3 changes of yours to apply first.
+# "Brought up to date" is the ref refs/folio/applied in the clone. A stop for changes records the commit it showed (refs/folio/pending)
+# and leaves the ref alone, so a plain rerun shows the same change again. --applied moves the ref to that commit, then runs the
+# normal steps above, so anything newer is shown too. Exit codes: 0 ok, 2 a bad option, 3 changes of yours to apply first;
+# any other non-zero status is an error.
 # The whole script is read before it runs, so the pull can replace this very file safely.
 set -euo pipefail
 
@@ -23,7 +25,7 @@ main(){
     case "$arg" in
       --no-build) build=0;;
       --applied) applied=1;;
-      -h|--help) sed -n '2,17p' "$0"; return 0;;
+      -h|--help) sed -n '2,19p' "$0"; return 0;;
       *) echo "update.sh: unknown option $arg (use --no-build, --applied or --help)" >&2; return 2;;
     esac
   done
@@ -34,20 +36,27 @@ main(){
     return 1
   fi
 
-  local compose=() own=0 pending=0 base head names=(Dockerfile.folio Dockerfile.folio.dockerignore)
+  local compose=() own=0 pending=0 base head names=(Dockerfile.folio Dockerfile.folio.dockerignore) pref=refs/folio/pending
+  head=$(git -C "$clone" rev-parse HEAD)
   if [ -f docker-compose.folio.yml ]; then own=1; compose=(-f docker-compose.folio.yml); names+=(docker-compose.folio.yml); fi
 
   if [ "$applied" = 1 ]; then
-    local n
-    for n in "${names[@]}"; do rm -f "$n.new"; done
-    git -C "$clone" update-ref "$ref" HEAD
-    echo "Taking your changes as applied."
-  else
+    local shown n
+    shown=$(git -C "$clone" rev-parse -q --verify "$pref^{commit}" 2>/dev/null || true)
+    if [ -n "$shown" ]; then
+      git -C "$clone" update-ref "$ref" "$shown"; git -C "$clone" update-ref -d "$pref"
+      for n in "${names[@]}"; do rm -f "$n.new"; done
+      echo "Taking the changes you were shown as applied."
+    else
+      echo "Nothing was waiting for --applied; updating as usual."
+    fi
+  fi
+  if true; then
     local old new
     old=$(git -C "$clone" rev-parse HEAD)
     echo "Pulling Folio (fast-forward only)..."
     if ! git -C "$clone" pull --ff-only; then
-      echo "update.sh: the pull was refused (fast-forward only): Folio/ has changes of its own or has diverged from the repository. Nothing was changed." >&2
+      echo "update.sh: the pull failed (git says why above; it is refused when Folio/ has changes of its own or has diverged, since only a fast-forward is allowed, and it needs GitHub to be reachable). Nothing was changed." >&2
       return 1
     fi
     new=$(git -C "$clone" rev-parse HEAD)
@@ -68,7 +77,7 @@ main(){
     known_copy(){
       local h c
       h=$(git hash-object --no-filters "$1")
-      for c in $(git -C "$clone" rev-list "$head" -- "deploy/$1"); do
+      for c in $(git -C "$clone" rev-list --full-history "$head" -- "deploy/$1"); do
         [ "$(git -C "$clone" rev-parse -q --verify "$c:deploy/$1" 2>/dev/null || true)" = "$h" ] && return 0
       done
       return 1
@@ -112,10 +121,12 @@ main(){
   fi
 
   if [ "$pending" = 1 ]; then
+    git -C "$clone" update-ref "$pref" "$head"
     echo "Stopping before Docker: apply the changes shown (merge each <name>.new into its file; for a shared compose file, edit the folio: service), then run: bash Folio/deploy/update.sh --applied"
     return 3
   fi
   git -C "$clone" update-ref "$ref" HEAD
+  git -C "$clone" update-ref -d "$pref" || true
   if [ "$build" = 0 ]; then echo "--no-build: stopping before Docker."; return 0; fi
   # Folio's own file shares a Compose project with the shared docker-compose.yml: without this Compose would list the other services as orphans
   if [ "$own" = 1 ]; then export COMPOSE_IGNORE_ORPHANS=true; fi

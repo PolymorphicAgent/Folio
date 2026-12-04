@@ -12,7 +12,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | `folio.html` (root) | The latest **release** build, the file the homelab serves. It is refreshed when a release is merged to main; day-to-day builds go to `dist/`. |
 | `server/feedback.js` | Node 18+ server with no dependencies: serves folio.html, takes feedback, and has a LAN-only panel. Not part of the page. |
 | `deploy/` | Docker setup for the homelab; its README has the setup and a test checklist. |
-| `tests/` | `run_unit_tests.py` (unit), `server/test.js` (server), `browser/` (Playwright smoke test). |
+| `tests/` | `run_unit_tests.py` (unit), `server/test.js` (server), `deploy/test-update.sh` (deploy), `browser/` (Playwright smoke test). |
 | `tools/` | `split_html.py` (a built page back into `src/`), `twins.py`. |
 | `docs/` | Reference docs (map below). Read only what a task needs. |
 | `runtime-types/` | Type definitions for the retired claude.ai artifact runtime (reference only). |

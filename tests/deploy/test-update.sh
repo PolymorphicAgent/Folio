@@ -80,11 +80,12 @@ echo "PANEL_KEY=my-own-long-key-0123456789" > .env
 out=$(bash Folio/deploy/update.sh 2>&1); rc=$?
 ok "shared: stops with exit 3" $([ $rc -eq 3 ]; echo $?)
 has "$out" "shared compose file"; ok "shared: says what changed in the service" $?
-has "$out" "+      - \"8385:8081\""; ok "shared: shows the diff" $?
+has "$out" "+      - \"0.0.0.0:8385:8081\""; ok "shared: shows the diff" $?
 has "$out" "--applied"; ok "shared: says how to go on" $?
 ok "shared: no compose file created" $([ ! -e docker-compose.folio.yml ]; echo $?)
 ok "shared: docker not called while pending" $([ ! -s "$DOCKER_LOG" ]; echo $?)
-ok "shared: the applied ref is not moved" $([ "$(git -C Folio rev-parse refs/folio/applied 2>/dev/null)" != "$(git -C Folio rev-parse HEAD)" ]; echo $?)
+ok "shared: the applied ref stays at the commit before the pull (v1.0.0)" $([ "$(git -C Folio rev-parse refs/folio/applied 2>/dev/null)" = "$(git -C Folio rev-parse v1.0.0)" ]; echo $?)
+ok "shared: the pending ref records the commit that was shown" $([ "$(git -C Folio rev-parse refs/folio/pending 2>/dev/null)" = "$(git -C Folio rev-parse HEAD)" ]; echo $?)
 out=$(bash Folio/deploy/update.sh 2>&1); rc=$?
 ok "shared: a rerun stops again" $([ $rc -eq 3 ] && has "$out" "8385:8081"; echo $?)
 out=$(bash Folio/deploy/update.sh --applied 2>&1); rc=$?
@@ -166,7 +167,7 @@ run
 ok "c: first run builds" $rc
 tplchange c
 git -C Folio pull -q --ff-only
-: > "$DOCKER_LOG"; run
+rm -f docker-compose.folio.yml.bak; : > "$DOCKER_LOG"; run
 ok "c: succeeds" $rc
 ok "c: the old copy is replaced by the template" $(cmp -s docker-compose.folio.yml Folio/$tplfile; echo $?)
 ok "c: the old copy is saved as .bak and there is no .new" $([ -e docker-compose.folio.yml.bak ] && [ ! -e docker-compose.folio.yml.new ]; echo $?)
@@ -194,6 +195,43 @@ ok "d: --applied combines with --no-build (no docker)" $([ $rc -eq 0 ] && [ ! -s
 run --no-build
 ok "d: and nothing is pending afterwards" $rc
 ok "e: shared mode doesn't pass COMPOSE_IGNORE_ORPHANS" $(! grep -q "=true" "$DOCKER_ENV"; echo $?)
+
+
+# --applied after a manual pull of another change: that one is shown too (exit 3, no build); a second --applied builds
+mk ci "$(git -C "$tmp/origin" rev-parse HEAD)"; cp Folio/$tplfile .; echo "# mine" >> docker-compose.folio.yml
+run
+ok "i: first run keeps the edited file and builds" $([ $rc -eq 0 ] && [ "$(cat "$DOCKER_LOG")" = "$BUILT" ]; echo $?)
+tplchange i1; run
+ok "i: a template change stops (exit 3)" $([ $rc -eq 3 ]; echo $?)
+shown=$(git -C Folio rev-parse HEAD)
+ok "i: the pending ref records the shown commit, the applied ref stays behind" $([ "$(git -C Folio rev-parse refs/folio/pending)" = "$shown" ] && [ "$(git -C Folio rev-parse refs/folio/applied)" != "$shown" ]; echo $?)
+tplchange i2; git -C Folio pull -q --ff-only; : > "$DOCKER_LOG"
+run --applied
+ok "i: --applied shows the newer change and stops again" $([ $rc -eq 3 ] && has "$out" "+# change i2" && ! has "$out" "+# change i1"; echo $?)
+ok "i: no docker call, and the applied ref is the commit that was shown" $([ ! -s "$DOCKER_LOG" ] && [ "$(git -C Folio rev-parse refs/folio/applied)" = "$shown" ]; echo $?)
+run --applied
+ok "i: a second --applied builds" $([ $rc -eq 0 ] && [ "$(cat "$DOCKER_LOG")" = "$BUILT" ] && [ ! -e docker-compose.folio.yml.new ]; echo $?)
+ok "i: a clean run drops the pending ref and moves the applied ref to HEAD" $(! git -C Folio rev-parse -q --verify refs/folio/pending >/dev/null && [ "$(git -C Folio rev-parse refs/folio/applied)" = "$(git -C Folio rev-parse HEAD)" ]; echo $?)
+
+# --applied on a fresh folder with nothing waiting: a plain update, with one line saying so; missing templates are copied
+mkdir "$tmp/cfresh" && cd "$tmp/cfresh" && git clone -q "$tmp/origin" Folio; echo "PANEL_KEY=my-own-long-key-0123456789" > .env; : > "$DOCKER_LOG"
+run --applied
+ok "fresh: --applied succeeds" $rc
+ok "fresh: says once that nothing was waiting" $([ "$(grep -c "Nothing was waiting" <<<"$out")" = 1 ]; echo $?)
+ok "fresh: the missing templates were copied" $([ -f Dockerfile.folio ] && [ -f Dockerfile.folio.dockerignore ]; echo $?)
+ok "fresh: builds" $([ "$(cat "$DOCKER_LOG")" = "docker compose config -q
+docker compose up -d --build folio" ]; echo $?)
+
+# an unedited copy OLDER than the applied ref is still recognised and replaced (with a .bak)
+mk co "$(git -C "$tmp/origin" rev-parse HEAD)"; git -C Folio show v1.0.0:$tplfile > docker-compose.folio.yml; cp docker-compose.folio.yml old.copy
+git -C Folio update-ref refs/folio/applied v-two
+run
+ok "older: the old unedited copy is replaced and saved as .bak" $([ $rc -eq 0 ] && cmp -s docker-compose.folio.yml Folio/$tplfile && cmp -s docker-compose.folio.yml.bak old.copy; echo $?)
+
+# a .new left beside a file that now equals the template is removed by a plain run
+mk cn "$(git -C "$tmp/origin" rev-parse HEAD)"; cp Folio/$tplfile .; echo stale > docker-compose.folio.yml.new
+run
+ok "stale .new: removed when the file equals the template" $([ $rc -eq 0 ] && [ ! -e docker-compose.folio.yml.new ]; echo $?)
 
 # (g) a dirty clone: the pull would overwrite a local change
 ( cd "$tmp/origin" && git rev-parse HEAD > "$tmp/before" && echo "<!-- upstream -->" >> folio.html && git commit -qam "folio.html changed" )

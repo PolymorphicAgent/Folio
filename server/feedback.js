@@ -553,11 +553,13 @@ function unwritable(dir){
   }
   return null;
 }
+/* the chown that fixes an unwritable data folder, with this process's own ids where there are any */
+const chownHint=()=>process.getuid?`chown -R ${process.getuid()}:${process.getgid()}`:'chown';
 function start(c=config()){
   try{fs.mkdirSync(c.dataDir,{recursive:true});fs.accessSync(c.dataDir,fs.constants.W_OK);}
-  catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (chown) or mount another one.`);process.exit(1);}
+  catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (${chownHint()}) or mount another one.`);process.exit(1);}
   const bad=unwritable(c.dataDir);
-  if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example chown -R 1000:1000 on it.`);process.exit(1);}
+  if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example ${chownHint()} on it.`);process.exit(1);}
   const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
   const sweep=()=>{
     const n=store.list.length;

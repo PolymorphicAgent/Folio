@@ -35,6 +35,8 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 - [x] B1-B6 deploy/update.sh and tests/deploy/test-update.sh, 91 checks pass (edited copies, refs/folio/applied, --applied, exit 3, COMPOSE_IGNORE_ORPHANS, new test cases a-h)
 - [x] C1-C5 docs (.env.example, deploy/README.md, hosting.md, decisions.md, testing.md, CLAUDE.md Deploy bullet)
 
+- [x] Round 2 (D1-D11): IPv4-only ports, --applied via refs/folio/pending then normal flow, --full-history, test additions (105 deploy checks), neutral pull message, exit-code wording, chown hint from real ids, test child ports/timeout, docs
+
 ## Next step
 Main session: re-review the review fixes, then merge preparation (FOLIO_BUILD, root folio.html, roadmap line, delete this note). Docker files were checked by reading only (Docker not installed).
 
