@@ -1,0 +1,633 @@
+
+/* ===== Stage 4 part 5: content streams =====
+   A tokenizer and operation parser for page content (binary strings, one character per byte, so untouched bytes are
+   copied exactly), with the transform followed through q, Q and cm. Saving uses it so a page with images taken out of
+   the PDF keeps its own content: each image's Do (or inline image) is found by where it lands, then dropped, or drawn
+   again in place for the object it became, so it keeps its stacking. */
+
+/* ===== Content streams (pure, unit-tested) ===== */
+const CSW=c=>c===0||c===9||c===10||c===12||c===13||c===32;
+const CSD=c=>c===40||c===41||c===60||c===62||c===91||c===93||c===123||c===125||c===47||c===37;
+/* One token at i: {k: 'v' (value) | 'o' (operator) | '[' | ']' | '<<' | '>>' | 'x' (stray delimiter), v, s, e}, or null at the end.
+   Values: numbers, booleans, null, {name}, {str} (bytes as characters; hex: true for <…>) */
+function csTok(src,i){
+  const n=src.length;
+  for(;;){
+    while(i<n&&CSW(src.charCodeAt(i))) i++;
+    if(i>=n) return null;
+    if(src.charCodeAt(i)!==37) break;
+    while(i<n&&src.charCodeAt(i)!==10&&src.charCodeAt(i)!==13) i++;
+  }
+  const s=i,c=src.charCodeAt(i);
+  if(c===40){/* a literal string: balanced parentheses, backslash escapes */
+    let d=1,out='';i++;
+    while(i<n){
+      const ch=src[i];
+      if(ch==='\\'){
+        const x=src[i+1],E={n:'\n',r:'\r',t:'\t',b:'\b',f:'\f'};
+        if(x===undefined){i++;break;}
+        if(E[x]){out+=E[x];i+=2;}
+        else if(x>='0'&&x<='7'){let k=i+1,o='';while(k<i+4&&src[k]>='0'&&src[k]<='7') o+=src[k++];out+=String.fromCharCode(parseInt(o,8)&255);i=k;}
+        else if(x==='\r') i+=src[i+2]==='\n'?3:2;
+        else if(x==='\n') i+=2;
+        else{out+=x;i+=2;}
+        continue;
+      }
+      if(ch==='(') d++;
+      else if(ch===')'&&!--d){i++;break;}
+      out+=ch;i++;
+    }
+    return {k:'v',v:{str:out},s,e:i};
+  }
+  if(c===60&&src.charCodeAt(i+1)===60) return {k:'<<',s,e:i+2};
+  if(c===62&&src.charCodeAt(i+1)===62) return {k:'>>',s,e:i+2};
+  if(c===60){
+    const j=src.indexOf('>',i),hx=src.slice(i+1,j<0?n:j).replace(/[^0-9a-fA-F]/g,'');
+    let out='';for(let k=0;k<hx.length;k+=2) out+=String.fromCharCode(parseInt(hx[k]+(hx[k+1]||'0'),16));
+    return {k:'v',v:{str:out,hex:true},s,e:j<0?n:j+1};
+  }
+  if(c===91) return {k:'[',s,e:i+1};
+  if(c===93) return {k:']',s,e:i+1};
+  if(c===47){
+    let k=i+1;while(k<n&&!CSW(src.charCodeAt(k))&&!CSD(src.charCodeAt(k))) k++;
+    return {k:'v',v:{name:src.slice(i+1,k).replace(/#([0-9a-fA-F]{2})/g,(_,x)=>String.fromCharCode(parseInt(x,16)))},s,e:k};
+  }
+  if(CSD(c)) return {k:'x',s,e:i+1};
+  let k=i;while(k<n&&!CSW(src.charCodeAt(k))&&!CSD(src.charCodeAt(k))) k++;
+  const w=src.slice(i,k);
+  if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) return {k:'v',v:+w,s,e:k};
+  if(w==='true'||w==='false') return {k:'v',v:w==='true',s,e:k};
+  if(w==='null') return {k:'v',v:null,s,e:k};
+  return {k:'o',v:w,s,e:k};
+}
+function csDict(a){const d={};for(let k=0;k+1<a.length;k+=2) d[a[k]?.name??String(a[k])]=a[k+1];return d;}
+/* The operations of a stream: [{op, args, s, e}], s…e spanning the operands and the operator. An inline image is one
+   operation, 'BI', with args [its dictionary] and the whole BI … ID … EI block in s…e. */
+function csOps(src){
+  const ops=[],st=[];
+  let args=[],a0=-1,i=0;
+  const put=v=>{if(st.length) st[st.length-1].push(v);else args.push(v);};
+  for(let t;(t=csTok(src,i));){
+    i=t.e;
+    if(!st.length&&a0<0) a0=t.s;
+    if(t.k==='v') put(t.v);
+    else if(t.k==='['||t.k==='<<'){const a=[];a.d=t.k==='<<';st.push(a);}
+    else if(t.k===']'||t.k==='>>'){const a=st.pop();if(a) put(a.d?csDict(a):a);}
+    else if(t.k==='o'){
+      if(st.length){st[st.length-1].push({op:t.v});continue;}
+      if(t.v==='BI'){
+        const D=[];
+        let u;
+        while((u=csTok(src,i))&&!(u.k==='o'&&u.v==='ID')){i=u.e;D.push(u.k==='o'?{name:u.v}:u.v);}
+        let e=src.length;
+        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again */
+          const re=/[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g;re.lastIndex=u.e;
+          for(let m;(m=re.exec(src));) if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+3,m.index+40))){e=m.index+3;break;}
+        }
+        ops.push({op:'BI',args:[csDict(D)],s:a0,e});i=e;
+      }else ops.push({op:t.v,args,s:a0,e:t.e});
+      args=[];a0=-1;
+    }
+  }
+  return ops;
+}
+/* Where each image is painted: [{i (operation index), name (XObject name; null for an inline image), C (the transform)}] */
+function csImages(ops,isImage){
+  const out=[],st=[];
+  let C=[1,0,0,1,0,0];
+  ops.forEach((o,i)=>{
+    if(o.op==='q') st.push(C);
+    else if(o.op==='Q'){if(st.length) C=st.pop();}
+    else if(o.op==='cm'){if(o.args.length===6&&o.args.every(x=>typeof x==='number')) C=mmul(C,o.args);}
+    else if(o.op==='Do'){const nm=o.args[0]?.name;if(nm!=null&&isImage(nm)) out.push({i,name:nm,C});}
+    else if(o.op==='BI') out.push({i,name:null,C});
+  });
+  return out;
+}
+/* The unit square under C, as an image's corners in page units (top-left, top-right, bottom-left, bottom-right) */
+function csQuad(C,view){
+  const P=(u,w)=>[C[0]*u+C[2]*w+C[4]-view[0],view[3]-(C[1]*u+C[3]*w+C[5])];
+  return [...P(0,1),...P(1,1),...P(0,0),...P(1,0)];
+}
+function quadNear(a,b){
+  if(!a||!b||a.length!==8||b.length!==8) return false;
+  const t=Math.max(1,0.012*Math.max(Math.hypot(a[2]-a[0],a[3]-a[1]),Math.hypot(a[4]-a[0],a[5]-a[1])));
+  return a.every((x,k)=>Math.abs(x-b[k])<=t);
+}
+function minv(M){const [a,b,c,d,e,f]=M,D=a*d-b*c;if(!(Math.abs(D)>1e-12)) return null;return [d/D,-b/D,-c/D,a/D,(c*f-d*e)/D,(b*e-a*f)/D];}
+/* The stream with some operations replaced: edits = [[operation index, new text]] */
+function csReplace(src,ops,edits){
+  let out='',at=0;
+  for(const [i,txt] of [...edits].sort((x,y)=>ops[x[0]].s-ops[y[0]].s)){const o=ops[i];if(o.s<at) continue;out+=src.slice(at,o.s)+txt;at=o.e;}
+  return out+src.slice(at);
+}
+const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
+/* ===== Text in content streams (stage 4 part 5b) =====
+   Glyphs are placed as the PDF places them: text state (Tc, Tw, Tz, TL, Tf, Ts) is part of the graphics state, Tm and the
+   line matrix live between BT and ET, and each glyph advances by (w0·Tfs + Tc + Tw for a one-byte space)·Th. */
+/* Each text operation's pieces: [{i, F, fs, th, start (PDF point), lost (positions unknown after a font without widths), known,
+   items: [{s (code bytes), adv (text-space advance), x, y (the glyph's middle, PDF space)} | {n (a TJ number)}]}].
+   fontOf(name) → {two (two-byte codes), w(code) (width per unit size)} or null when its widths are unknown. */
+function csText(ops,fontOf){
+  const out=[],st=[];
+  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0},Tm=null,Tlm=null,lost=false;
+  const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
+  const show=(i,parts)=>{
+    const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
+    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,lost,known:!!F,items:[]};
+    for(const p of parts){
+      if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
+      const s=p?.str;
+      if(s==null) continue;
+      if(!F){lost=true;continue;}
+      const step=F.two?2:1;
+      for(let k=0;k+step<=s.length;k+=step){
+        const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
+        const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
+        const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
+        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
+        Tm=mmul(Tm,[1,0,0,1,adv,0]);
+      }
+    }
+    out.push(rec);
+  };
+  ops.forEach((o,i)=>{
+    const a=o.args,n=k=>typeof a[k]==='number'?a[k]:0;
+    switch(o.op){
+      case 'q':st.push({C,T:{...T}});break;
+      case 'Q':{const g=st.pop();if(g){C=g.C;T=g.T;}break;}
+      case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
+      case 'BT':Tm=Tlm=[1,0,0,1,0,0];lost=false;break;
+      case 'ET':Tm=Tlm=null;break;
+      case 'Tc':T.c=n(0);break;
+      case 'Tw':T.w=n(0);break;
+      case 'Tz':T.h=n(0)/100;break;
+      case 'TL':T.l=n(0);break;
+      case 'Ts':T.r=n(0);break;
+      case 'Tf':T.f=a[0]?.name??null;T.fs=n(1);break;
+      case 'Td':if(Tlm) move(n(0),n(1));break;
+      case 'TD':if(Tlm){T.l=-n(1);move(n(0),n(1));}break;
+      case 'Tm':if(Tlm&&a.length>=6){Tm=Tlm=[0,1,2,3,4,5].map(n);lost=false;}break;
+      case 'T*':if(Tlm) move(0,-T.l);break;
+      case 'Tj':if(Tm) show(i,[a[0]]);break;
+      case 'TJ':if(Tm) show(i,Array.isArray(a[0])?a[0]:[]);break;
+      case "'":if(Tm){move(0,-T.l);show(i,[a[0]]);}break;
+      case '"':if(Tm){T.w=n(0);T.c=n(1);move(0,-T.l);show(i,[a[2]]);}break;
+    }
+  });
+  return out;
+}
+const csHex=s=>{let h='';for(let k=0;k<s.length;k++) h+=s.charCodeAt(k).toString(16).padStart(2,'0');return '<'+h+'>';};
+/* A text operation without the glyphs drop(item) picks, as TJ: each dropped glyph becomes a TJ offset of its advance,
+   so the rest of the line keeps its place. null when nothing is dropped. */
+function csDropText(o,rec,drop){
+  if(rec.lost||!rec.known||!rec.fs||!rec.th) return null;
+  const parts=[];
+  let run='',gap=0,any=false;
+  const flush=()=>{if(run){parts.push(csHex(run));run='';}};
+  for(const it of rec.items){
+    if(it.n!=null){flush();gap+=it.n;continue;}
+    if(drop(it)){any=true;flush();gap-=it.adv/(rec.fs*rec.th)*1000;continue;}
+    if(gap){parts.push(nf(gap));gap=0;}
+    run+=it.s;
+  }
+  if(!any) return null;
+  flush();
+  if(gap) parts.push(nf(gap));
+  return csLead(o)+'['+parts.join(' ')+'] TJ';
+}
+/* What a ' or " operation does besides showing text */
+const csLead=o=>o.op==="'"?'T* ':o.op==='"'?`${nf(+o.args[0]||0)} Tw ${nf(+o.args[1]||0)} Tc T* `:'';
+/* Whether dropping text operation i whole leaves the rest in place: the next text shown is placed afresh first */
+function csSafe(ops,i){
+  for(let k=i+1;k<ops.length;k++){const op=ops[k].op;if(op==='Tj'||op==='TJ') return false;if(['Td','TD','Tm','T*',"'",'"','ET','BT'].includes(op)) return true;}
+  return true;
+}
+/* The cover (an Edit text patch: a box with rects in it, turned by rot) that point x, y (page units) falls in, or -1 */
+function coverAt(covers,x,y){
+  for(let k=0;k<covers.length;k++){
+    const c=covers[k],[lx,ly]=rotVec(x-(c.x+c.w/2),y-(c.y+c.h/2),-(c.rot||0)),u=lx+c.w/2,w=ly+c.h/2;
+    if((c.rects||[]).some(r=>u>=r[0]&&u<=r[0]+r[2]&&w>=r[1]&&w<=r[1]+r[3])) return k;
+  }
+  return -1;
+}
+/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs]:
+   within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
+function onBase(B,x,y){
+  for(const b of B||[]){
+    const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
+    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s;/* b[6]: how far past its ends, in em */
+    if(d<=0.4*s&&u>=-e&&u<=L+e) return true;
+  }
+  return false;
+}
+const coverCount=o=>(o.base||[]).reduce((n,b)=>n+(b[5]||0),0);
+/* A cover can be see-through only once every glyph of its lines was left out (paths and Type3 glyphs aren't caught), so nothing of the original shows */
+const seeThrough=(o,m)=>!!m&&!!o.base?.length&&gateN(m.get(o.id))>=Math.max(1,coverCount(o));
+/* The standard 14 font that a base font name means, or null: Arial is Helvetica's twin and Times New Roman is Times */
+function stdFontName(n){
+  const s=String(n||'').replace(/^[A-Z]{6}\+/,'').replace(/[\s_-]+/g,''),b=/bold|black|heavy/i.test(s),it=/italic|oblique/i.test(s);
+  if(/^(helvetica|arial)/i.test(s)) return 'Helvetica'+(b||it?'-'+(b?'Bold':'')+(it?'Oblique':''):'');
+  if(/^times/i.test(s)) return b&&it?'Times-BoldItalic':b?'Times-Bold':it?'Times-Italic':'Times-Roman';
+  if(/^courier/i.test(s)) return 'Courier'+(b||it?'-'+(b?'Bold':'')+(it?'Oblique':''):'');
+  if(/^symbol/i.test(s)) return 'Symbol';
+  if(/^zapfdingbats/i.test(s)) return 'ZapfDingbats';
+  return null;
+}
+/* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
+const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
+const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
+/* Where an edit changed a line: [a, b] = how many characters at the start and at the end stayed the same */
+function editSpan(t0,t1){
+  const n=t0.length,m=t1.length;
+  let a=0;while(a<n&&a<m&&t0[a]===t1[a]) a++;
+  let b=0;while(b<n-a&&b<m-a&&t0[n-1-b]===t1[m-1-b]) b++;
+  return [a,b];
+}
+/* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
+   and small images drawn there (fonts PDF.js draws as paths, Type3 glyphs). count gets each cover's glyph origins once. */
+function textGate(ctx,covers,s,count){
+  const hit=(X,Y)=>{for(const o of covers) if(onBase(o.base,X,Y)) return o;return null;};
+  const note=(o,X,Y)=>{if(!count) return;let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
+  for(const k of ['fillText','strokeText']){
+    const f=ctx[k];
+    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
+  }
+  for(const k of ['fill','stroke','drawImage']){
+    const f=ctx[k];
+    ctx[k]=function(...a){
+      if(k==='drawImage'&&a[0]?._tpass) return f.apply(this,a);const m=this.getTransform(),X=m.e/s,Y=m.f/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.apply(this,a);};
+  }
+}
+const gateN=n=>n instanceof Set?n.size:(n||0);
+/* csDropText that can also put new text where dropped glyphs were: ins(item) → {ops (operators that show it and leave
+   the operation's font as it was), adv (its advance, text space)} for the first dropped glyph of an edit; the rest of
+   the line keeps its place */
+function csSplice(o,rec,drop,ins){
+  if(rec.lost||!rec.known||!rec.fs||!rec.th) return null;
+  const out=[],u=1000/(rec.fs*rec.th);
+  let parts=[],run='',gap=0,any=false;
+  const flush=()=>{if(run){parts.push(csHex(run));run='';}};
+  const close=()=>{flush();if(gap){parts.push(nf(gap));gap=0;}if(parts.length) out.push('['+parts.join(' ')+'] TJ');parts=[];};
+  for(const it of rec.items){
+    if(it.n!=null){flush();gap+=it.n;continue;}
+    if(drop(it)){
+      any=true;flush();
+      const I=ins?.(it);
+      if(I){close();out.push(I.ops);gap+=I.adv*u;}
+      gap-=it.adv*u;
+      continue;
+    }
+    if(gap){parts.push(nf(gap));gap=0;}
+    run+=it.s;
+  }
+  if(!any) return null;
+  close();
+  return csLead(o)+out.join('\n');
+}
+/* ===== end of content streams ===== */
+
+Object.assign(PdfWriter.prototype,{
+  /* Widths of a page font, per unit size: {two, w(code)}; null when they can't be known (vertical or unusual CMaps) */
+  fontWidths(fd){
+    if(!fd) return null;
+    const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,N=x=>{x=ctx.lookup(x);return x?.asNumber?x.asNumber():undefined;},A=x=>pLook(ctx,x,PDFArray)?.asArray()||[];
+    const sub=pName(fd.get(pNm('Subtype')));
+    if(sub==='Type0'){
+      if(pName(fd.get(pNm('Encoding')))!=='Identity-H') return null;
+      const df=pLook(ctx,A(fd.get(pNm('DescendantFonts')))[0],PDFDict);
+      if(!df) return null;
+      const dw=N(df.get(pNm('DW')))??1000,W=A(df.get(pNm('W'))),R=[];/* [first, last, width] or [first, [widths]] */
+      for(let k=0;k<W.length;){const c=N(W[k]),nx=ctx.lookup(W[k+1]);if(c==null) break;if(nx instanceof PDFArray){R.push([c,nx.asArray().map(N)]);k+=2;}else{R.push([c,N(nx),N(W[k+2])]);k+=3;}}
+      const memo=new Map();
+      return {two:true,w:code=>{
+        if(!memo.has(code)){let w=dw;for(const r of R){if(Array.isArray(r[1])){if(code>=r[0]&&code<r[0]+r[1].length){w=r[1][code-r[0]]??dw;break;}}else if(code>=r[0]&&code<=r[1]){w=r[2]??dw;break;}}memo.set(code,w/1000);}
+        return memo.get(code);
+      }};
+    }
+    const first=N(fd.get(pNm('FirstChar')))??0,Ws=A(fd.get(pNm('Widths'))).map(N),desc=pLook(ctx,fd.get(pNm('FontDescriptor')),PDFDict),miss=N(desc?.get(pNm('MissingWidth')))??0;
+    const scale=sub==='Type3'?(A(fd.get(pNm('FontMatrix'))).map(N)[0]??0.001):0.001;
+    if(Ws.length) return {two:false,w:code=>(Ws[code-first]??miss)*scale};
+    const std=stdFontName(pName(fd.get(pNm('BaseFont'))));
+    let E=null;
+    try{E=std&&PDFLib.StandardFontEmbedder?.for(std);}catch(e){}
+    if(!E) return null;
+    const memo=new Map();
+    return {two:false,w:code=>{if(!memo.has(code)){let w=0.5;try{w=E.widthOfTextAtSize(winChar(code),1);}catch(e){}memo.set(code,w);}return memo.get(code);}};
+  },
+  /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
+     lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
+     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
+     null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
+     the page is then saved as a picture. */
+  async inPlace(pg,p){
+    const {PDFArray,PDFDict,PDFRawStream,decodePDFRawStream}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
+    const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
+    let src;
+    try{
+      const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      src=L.map(r=>{const st=ctx.lookup(r);return latin1(st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getUnencodedContents?st.getUnencodedContents():st.getContents());}).join('\n');
+    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length?null:new Set();}
+    const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+    const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
+    const skip=new Set(),edits=[];
+    let xo=null;
+    if(hid.length){
+      const draws=csImages(ops,isImg),used=new Set(),hits=[];
+      for(const e of hid){
+        const k=draws.findIndex((d,j)=>!used.has(j)&&quadNear(csQuad(d.C,v),e.q));
+        if(k<0) return null;
+        used.add(k);hits.push({e,d:draws[k]});
+      }
+      /* this page's own resources, so unused images can go without touching pages that share them */
+      const res=res0?res0.clone(ctx):ctx.obj({});
+      xo=xo0?xo0.clone(ctx):null;
+      if(xo) res.set(pNm('XObject'),xo);
+      pg.node.set(pNm('Resources'),res);
+      const g=new PageOps(this,pg);
+      for(const {e,d} of hits){
+        const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
+        /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
+        if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
+        const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
+        if(!Ci) return null;
+        const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
+        if(!draw){edits.push([d.i,'']);continue;}
+        edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        skip.add(o.id);
+        if(o.from.patch) skip.add(o.from.patch);
+      }
+    }
+    /* applied redactions (redbox objects): what's under them leaves the file */
+    const MQ=redOut(p),hitsM=q=>MQ.some(m=>quadsHit(q,m));
+    let clip='';
+    if(MQ.length){
+      const used=new Set(edits.map(e=>e[0])),under=q=>MQ.some(m=>[0,2,4,6].every(k=>inQuad(m,{x:q[k],y:q[k+1]})));
+      /* an image under a mark goes; one only partly under a mark can't be cut here, so the page is saved as a picture */
+      for(const d of csImages(ops,isImg)){
+        if(used.has(d.i)) continue;
+        const q=csQuad(d.C,v);
+        if(!hitsM(q)) continue;
+        if(!under(q)) return null;
+        edits.push([d.i,'']);used.add(d.i);
+      }
+      /* nor can a form XObject's content: one touching a mark makes the page a picture too */
+      const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
+      for(const d of csImages(ops,isForm)){
+        if(d.name==null) continue;
+        const x=ctx.lookup(xo0.get(pNm(d.name))),B=(pLook(ctx,x.dict.get(pNm('BBox')),PDFArray)?.asArray()||[]).map(N),Mx=(pLook(ctx,x.dict.get(pNm('Matrix')),PDFArray)?.asArray()||[]).map(N);
+        if(B.length<4) return null;
+        const C=Mx.length===6?mmul(d.C,Mx):d.C,P=(u,w)=>[C[0]*u+C[2]*w+C[4]-v[0],v[3]-(C[1]*u+C[3]*w+C[5])];
+        if(hitsM([...P(B[0],B[3]),...P(B[2],B[3]),...P(B[0],B[1]),...P(B[2],B[1])])) return null;
+      }
+      /* nothing drawn shows inside the marks: an even-odd clip per mark (so overlapping marks stay out too), around everything */
+      for(const m of MQ){const P=k=>`${nf(m[k]+v[0])} ${nf(v[3]-m[k+1])}`;clip+=`-100000 -100000 200000 200000 re ${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h W* n\n`;}
+    }
+    if(covers.length||MQ.length){
+      const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),cnt=new Map(),bump=(c,n)=>cnt.set(c.id,(cnt.get(c.id)||0)+n);
+      const fontOf=nm=>{if(!memo.has(nm)) memo.set(nm,this.fontWidths(pLook(ctx,fonts?.get(pNm(nm)),PDFDict)));return memo.get(nm);};
+      /* a cover's own glyphs: on its lines' baselines (older covers: their middle inside its rects) */
+      const pick=(ox,oy,mx,my)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
+      const nq=q=>[q[0]-v[0],v[3]-q[1],q[2]-v[0],v[3]-q[3],q[4]-v[0],v[3]-q[5],q[6]-v[0],v[3]-q[7]];
+      const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
+      /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
+         viewers read it, and copy it, with its line */
+      const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
+      for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
+      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);P.n++;per.set(c.id,P);}}
+      let g2=null;
+      for(const rec of recs){
+        const o=ops[rec.i];
+        let t=null;
+        if(rec.known){
+          const pre=new Map(),used=new Set();
+          for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
+          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y):null;if(c){bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+            it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
+        }
+        else{
+          /* text in a font without widths that could reach a mark (same band, starting before its right edge): picture */
+          if(MQ.length){const sx=rec.o0[0]-v[0],sy=v[3]-rec.o0[1],e=3*Math.abs(rec.fs||12);if(rec.lost||band.some(b=>sx<=b[2]+e&&sy>=b[1]-e&&sy<=b[3]+e)) return null;}
+          if(!rec.lost){const c=pick(rec.o0[0],rec.o0[1],...rec.start);if(c&&csSafe(ops,rec.i)){bump(c,o.args.reduce((n,a)=>n+(a?.str?.length||0),0)||1);t=csLead(o).trim();}}
+        }
+        if(t!=null) edits.push([rec.i,t]);
+      }
+      /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
+      for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
+    }
+    if(!edits.length&&!clip) return skip;
+    const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
+    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
+    /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
+    if(xo){
+      const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+      for(const [k] of xo.entries()){const n=k.decodeText();if(!keep.has(n)&&isImg(n)) xo.delete(k);}
+    }
+    return skip;
+  }
+});
+
+/* ===== Stage 4 part 5b follow-up: text edits on close lines =====
+   A text edit's own glyphs (on its lines' baselines) are left out of the page image as it renders, and the cover turns
+   see-through once that worked, so a line whose box overlaps the edited one isn't cut, and the real background shows. */
+const coverKey=p=>{let k='';for(const o of p?.objs||[]) if(o.type==='patch'&&o.base) k+='|cv:'+o.id+':'+o.base.map(b=>b.join(',')).join(';');return k;};
+FrameView.prototype.seeCovers=function(c){
+  for(const o of this.p.objs) if(o.type==='patch'&&o.base){const el=this.pg.querySelector(`.ob[data-oid="${CSS.escape(o.id)}"]`);if(el) el.classList.toggle('see',seeThrough(o,c?._covers));}
+};
+/* a page re-renders when its text edits change (hidKey includes coverKey) */
+{
+  const r0=Viewer.refresh;
+  Viewer.refresh=function(p,...a){const r=r0.call(this,p,...a);if(p&&(coverKey(p)||(viewOf(p)?.hk||'').includes('|cv:'))) FileCm.repaint();return r;};
+}
+
+/* ===== Stage 4 part 5c: true redaction =====
+   Applying redactions keeps pages as they are: each mark becomes a redbox (a black box, never selectable), objects
+   touching a mark are deleted, and the file's own annotations touching one (comments, links, form fields) are left out
+   (App.clean.gone). Find, text selection, Edit text and Edit image skip what's under the boxes. Saving takes it out of
+   the file (inPlace: glyphs touching a mark dropped, images under one dropped, everything clipped out of the marks);
+   a page where that can't be done is saved as a picture with the boxes burned in. */
+const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
+const redHit=(p,quads)=>{const M=redOut(p);return M.length>0&&quads.some(q=>M.some(m=>quadsHit(q,m)));};
+ObjTypes.redbox={
+  label:'redaction',noSelect:true,fixed:true,
+  make(){return h('div','ob ob-redbox');},
+  paint(o,el){
+    place(el,o);
+    const s=svgIn(el,1,1),k=JSON.stringify(o.q||0);
+    if(s._k===k) return;
+    s._k=k;
+    s.innerHTML=(o.q||FULLQ).map(q=>`<polygon points="${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}"/>`).join('');
+  }
+};
+Object.assign(Redact,{
+  async apply(){
+    const {n,pg}=this.count();
+    if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted.`,'Apply','danger');
+    if(!ok) return;
+    Busy.start('Applying redactions');
+    let done=0;
+    try{
+      History.push('Apply redactions');
+      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,marks);done++;}
+    }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
+    finally{Busy.end();}
+    Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
+    toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
+  },
+  async mark(p,marks){
+    const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
+    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!hit(objQuad(o)))
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{})}:o);
+    if(p.src==null) return;
+    let anns=[];
+    try{anns=await (await App.sources.get(p.src).pdf.getPage(p.si+1)).getAnnotations({intent:'display'});}catch(e){}
+    const v=p.view,G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
+    for(const a of anns){
+      if(!a.rect||!a.id) continue;
+      const [x1,y1,x2,y2]=a.rect,X0=Math.min(x1,x2)-v[0],X1=Math.max(x1,x2)-v[0],Y0=v[3]-Math.max(y1,y2),Y1=v[3]-Math.min(y1,y2),id=p.src+':'+a.id;
+      if(have.has(id)||!hit([X0,Y0,X1,Y0,X0,Y1,X1,Y1])) continue;
+      have.add(id);G.push({id,src:p.src,si:p.si,rect:a.subtype==='Widget'?null:a.rect,...(a.subtype==='Widget'?{field:true}:{})});
+    }
+  }
+});
+/* What's under the boxes can't be selected, edited or taken out of the page */
+function redactText(v){
+  const M=redOut(v?.p),L=v?.layers?.text;
+  if(!L) return;
+  for(const sp of L.querySelectorAll('span')){
+    let hit=false;
+    if(M.length){
+      sp.classList.remove('red-x');
+      const r=sp.getBoundingClientRect();
+      if(r.width){const C=[[r.left,r.top],[r.right,r.top],[r.left,r.bottom],[r.right,r.bottom]].flatMap(([x,y])=>{const n=clientToNative(v,x,y);return [n.x,n.y];});hit=M.some(m=>quadsHit(C,m));}
+    }
+    sp.classList.toggle('red-x',hit);
+  }
+}
+const redactAll=()=>{for(const v of Viewer.views.values()) redactText(v);};
+bus.on('text',v=>redactText(v));
+bus.on('restore',()=>requestAnimationFrame(redactAll));
+{
+  const er0=editRuns;
+  editRuns=async function(p,v,runs,click){
+    const M=redOut(p);
+    if(M.length){
+      const lq=l=>{const r=lineRect(l);return [[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]].flatMap(([x,y])=>rotVec(x,y,l.ang));};
+      runs=runs.filter(run=>!run.some(l=>M.some(m=>quadsHit(lq(l),m))));
+      if(!runs.length){toast('That text was redacted.');return;}
+    }
+    return er0.call(this,p,v,runs,click);
+  };
+  const at0=ImgEdit.at;
+  ImgEdit.at=async function(hit,quiet){
+    const M=redOut(hit?.p);
+    if(M.length){const m=await ImgModel.get(hit.p),g=m&&imgAt(m,hit,hit.p);if(g&&M.some(q=>quadsHit(g.q,q))){if(!quiet) toast('That image was redacted.');return false;}}
+    return at0.call(this,hit,quiet);
+  };
+}
+
+/* ===== Stage 4 part 5c follow-ups: a text edit keeps the rest of its line =====
+   When an edit of the PDF's text closes, the unchanged start and end of the line stay the PDF's own glyphs (colors,
+   fonts and bold kept): the cover shrinks to the characters that changed (tight baseline ends, base[6]) and the text
+   object keeps only the new characters, in the font and color of the ones they replace. When the new characters are
+   wider or narrower, the rest of the line is replaced too, so nothing overlaps. One-line edits of level text only. */
+const EditKeep=new WeakMap();
+/* What has to stay the same for an edit to be written into the text it replaces: place, size, style and font */
+const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o.rot||0,o.font||'',!!o.bold,!!o.italic,o.color||'',o.pf?.ln||'',o.tw||'',o.align||'left',o.patch||'']);
+const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
+/* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
+function lineChars(m,l){
+  const [a,b]=String(l.key).split('-').map(Number),lo=Math.min(a,b),hi=Math.max(a,b);
+  const its=m.items.filter(it=>it.idx>=lo&&it.idx<=hi&&it.str&&Math.abs(it.uy-l.uy)<0.5*l.size&&it.ux>=l.ux0-0.5&&it.ux<=l.ux1+0.5).sort((p,q)=>p.ux-q.ux);
+  if(its.some(it=>it.dir==='rtl')) return null;
+  const out=[];
+  let end=null;
+  for(const it of its){
+    if(end!=null&&it.ux-end>0.18*it.size&&!(out.length&&/\s/.test(out[out.length-1].ch))&&!/^\s/.test(it.str)) out.push({ch:' ',x0:end,x1:it.ux,it:null});
+    for(let k=0;k<it.str.length;k++){
+      const x0=uAt(it,k),x1=uAt(it,k+1),L=LIG_SPLIT[it.str[k]]||it.str[k];
+      for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:x0+(x1-x0)*j/L.length,x1:x0+(x1-x0)*(j+1)/L.length,it});
+    }
+    end=it.ux+it.w;
+  }
+  while(out.length&&/\s/.test(out[out.length-1].ch)) out.pop();
+  return out.map(c=>c.ch).join('')===l.text?out:null;
+}
+/* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
+function charColors(v,l,C){
+  const c=v?.canvas;
+  if(!c||!C.length) return null;
+  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
+  if(X1<=X0||Y1<=Y0) return null;
+  const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
+  return C.map(ch=>{
+    let best=null,bd=60;
+    for(let x=Math.max(0,Math.floor(ch.x0*s)-X0);x<Math.min(W,Math.ceil(ch.x1*s)-X0);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;best=[d[k],d[k+1],d[k+2]];}}
+    return best?hex(best):null;
+  });
+}
+{
+  const er1=editRuns;
+  editRuns=async function(p,v,runs,click){
+    const pre=[];
+    let m=null;
+    try{
+      m=await TextModel.get(p);
+      if(m&&v?.canvas) for(const run of runs){
+        const l=run[0];
+        if(run.length!==1||Math.abs(normDeg(l.ang||0))>0.5) continue;
+        const C=lineChars(m,l),cols=C&&charColors(v,l,C);
+        if(cols) pre.push({key:l.key,l,C,cols,m,text:l.text});
+      }
+    }catch(e){}
+    const r=await er1.call(this,p,v,runs,click);
+    for(const x of pre){const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===x.key),o=pt&&p.objs.find(o=>o.type==='text'&&o.patch===pt.id);if(o) EditKeep.set(o,x);}
+    /* the edit keeps the PDF's own font when it has the line's characters (pdffonts.js) */
+    if(m) for(const run of runs){const keys=run.map(l=>l.key).join(),pt=p.objs.find(o=>o.type==='patch'&&o.lines?.join()===keys),o=pt&&p.objs.find(o=>o.type==='text'&&o.patch===pt.id);if(o) PdfFonts.adopt(o,p.src,run[0].font,m.page);}
+    return r;
+  };
+}
+function keepLine(o,p,t0){
+  const I=EditKeep.get(o),pt=o.patch&&p.objs.find(x=>x.id===o.patch),t1=o.text||'';
+  if(!I||!pt||t1===t0||/\n/.test(t1)||I.text!==t0) return;
+  const {l,C,cols,m}=I,n=t0.length;
+  let [a,b]=editSpan(t0,t1);
+  if(!a&&!b) return;/* all of it changed: the whole line stays one edit */
+  const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
+  const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
+  let mid=t1.slice(a,t1.length-b);
+  const PF=PdfFonts.load(p.src,it?.font,m.page),wOf=x=>PF&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,st)):Measure.w(x,st);
+  const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?wOf(mid):0;
+  if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
+  if(n-b>a){
+    const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
+    Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15].map(v=>Math.round(v*100)/100)]});
+  }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
+  if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
+  if(!o.bold) delete o.bold;
+  if(!o.italic) delete o.italic;
+  PdfFonts.adopt(o,p.src,it?.font,m.page);/* the characters it replaces were in that font */
+  const Lt=layoutText(o);
+  Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});
+  objsChanged(p);
+}
+{
+  const d0=TextEdit.done;
+  TextEdit.done=function(...a){
+    const S=this.on,r=d0.apply(this,a);
+    const after=()=>{
+      if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&styleKey(S.o)===S.style0) keepLine(S.o,S.p,S.text0);
+      /* an edit that stays where its cover is gets written into the text it replaces when saving (inPlace) */
+      const o=S?.o;
+      if(!o||!S.p?.objs.includes(o)||!o.patch||/\n/.test(o.text||'')) return;
+      if(S.fromPdf) o.inlA=[o.x,o.y];
+      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01) o.inl=inlKey(o);
+    };
+    if(r&&typeof r.then==='function') r.then(after);else after();
+    return r;
+  };
+}

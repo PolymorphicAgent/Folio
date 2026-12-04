@@ -1,0 +1,785 @@
+
+/* ===== Stage 4 part 2: saving PDFs with pdf-lib; Extract and Split ===== */
+Object.assign(ICONS,{
+  extract:'<path d="M12.5 20.5H6V2.75h8.5l4.5 4.5V12"/><path d="M14.5 2.75v4.5H19M14.5 17.25h6.75M18.5 14.25l3 3-3 3"/>',
+  split:'<path d="M5.5 9.5v-6h9l4 4v2M5.5 14.5v6h13v-6"/><path d="M3 12h2.2M7.4 12h2.2M11.8 12h2.2M16.2 12h2.2M20.6 12h.4"/>'
+});
+
+/* ===== Writer math (pure, unit-tested) ===== */
+const nf=v=>{const r=Math.round(v*1e4)/1e4;return !isFinite(r)||Object.is(r,-0)?'0':String(r);};
+function rgbOf(c){
+  let s=String(c||'').trim(),m=s.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+  if(m) s='#'+m[1]+m[1]+m[2]+m[2]+m[3]+m[3];
+  m=s.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
+  if(m) return [m[1],m[2],m[3]].map(x=>parseInt(x,16)/255);
+  m=s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.]+)(%?))?/i);
+  if(m&&!(m[4]!=null&&parseFloat(m[4])===0)) return [m[1],m[2],m[3]].map(x=>clamp(+x/255,0,1));
+  return null;
+}
+const pdfFill=c=>{const v=rgbOf(c)||[0,0,0];return v.map(nf).join(' ')+' rg\n';};
+const pdfStroke=c=>{const v=rgbOf(c)||[0,0,0];return v.map(nf).join(' ')+' RG\n';};
+/* A box (x, y, w, h, rot in page units) as a frame: (0,0) at its top-left, y down, mapped into PDF space.
+   [a b c d e f] maps (x, y) to (a x + c y + e, b x + d y + f). */
+function boxCM(o,view){
+  const t=(o.rot||0)*Math.PI/180,c=Math.cos(t),s=Math.sin(t),cx=o.x+o.w/2,cy=o.y+o.h/2;
+  return [c,-s,-s,-c,view[0]+cx-o.w/2*c+o.h/2*s,view[3]-cy+o.w/2*s+o.h/2*c];
+}
+/* A stored JPEG's EXIF orientation: its unit square (y up, as PDF draws images) onto the upright image (0..1, y down) */
+const ORIENT={1:[1,0,0,-1,0,1],2:[-1,0,0,-1,1,1],3:[-1,0,0,1,1,0],4:[1,0,0,1,0,0],5:[0,1,-1,0,1,0],6:[0,1,1,0,0,0],7:[0,-1,1,0,0,1],8:[0,-1,-1,0,1,1]};
+const cmOp=M=>M.map(nf).join(' ')+' cm\n';
+function ellipseOps(cx,cy,rx,ry){
+  const k=0.5522847498,a=rx*k,b=ry*k,P=(x,y)=>nf(x)+' '+nf(y);
+  return `${P(cx+rx,cy)} m ${P(cx+rx,cy+b)} ${P(cx+a,cy+ry)} ${P(cx,cy+ry)} c ${P(cx-a,cy+ry)} ${P(cx-rx,cy+b)} ${P(cx-rx,cy)} c `+
+    `${P(cx-rx,cy-b)} ${P(cx-a,cy-ry)} ${P(cx,cy-ry)} c ${P(cx+a,cy-ry)} ${P(cx+rx,cy-b)} ${P(cx+rx,cy)} c h\n`;
+}
+/* SVG path data (M L H V C S Q A Z, absolute or relative) as PDF path operators, scaled by k and moved by (ox, oy) */
+function svgPathOps(d,k=1,ox=0,oy=0){
+  const t=String(d||'').match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[a-zA-Z]/g)||[],isCmd=s=>/^[a-zA-Z]$/.test(s);
+  const P=(x,y)=>nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
+  let i=0,cmd='',x=0,y=0,sx=0,sy=0,qx=0,qy=0,out='';
+  while(i<t.length){
+    if(isCmd(t[i])) cmd=t[i++];
+    else if(!cmd){i++;continue;}
+    const C=cmd.toUpperCase(),r=cmd!==C,bx=r?x:0,by=r?y:0;
+    if(C==='Z'){out+='h\n';x=sx;y=sy;qx=x;qy=y;cmd='';continue;}
+    if(i>=t.length||isCmd(t[i])){cmd='';continue;}
+    if(C==='M'){x=bx+num();y=by+num();sx=x;sy=y;out+=P(x,y)+' m\n';cmd=r?'l':'L';}
+    else if(C==='L'){x=bx+num();y=by+num();out+=P(x,y)+' l\n';}
+    else if(C==='H'){x=bx+num();out+=P(x,y)+' l\n';}
+    else if(C==='V'){y=by+num();out+=P(x,y)+' l\n';}
+    else if(C==='C'||C==='S'){
+      let x1=2*x-qx,y1=2*y-qy;
+      if(C==='C'){x1=bx+num();y1=by+num();}
+      const x2=bx+num(),y2=by+num();x=bx+num();y=by+num();
+      out+=`${P(x1,y1)} ${P(x2,y2)} ${P(x,y)} c\n`;qx=x2;qy=y2;continue;
+    }else if(C==='Q'){
+      const cx=bx+num(),cy=by+num(),ex=bx+num(),ey=by+num();
+      out+=`${P(x+2/3*(cx-x),y+2/3*(cy-y))} ${P(ex+2/3*(cx-ex),ey+2/3*(cy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;qx=cx;qy=cy;continue;
+    }else if(C==='A'){
+      const rx=num(),ry=num(),ph=num()*Math.PI/180,fa=num()?1:0,fs=num()?1:0,ex=bx+num(),ey=by+num();
+      for(const c of arcToCubics(x,y,rx,ry,ph,fa,fs,ex,ey)) out+=`${P(c[0],c[1])} ${P(c[2],c[3])} ${P(c[4],c[5])} c\n`;
+      x=ex;y=ey;
+    }else{i++;continue;}
+    qx=x;qy=y;
+  }
+  return out;
+}
+const CRC32=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++) c=CRC32[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+/* A zip's pieces without compression (PDFs and images are compressed already), for [{name, data}]: data a Uint8Array, or
+   anything a Blob takes (a Blob) with its crc and size given (stage 7 part 5a's backups); gives {parts, size} */
+function zipParts(files,when=new Date()){
+  const enc=new TextEncoder(),loc=[],cen=[],dt=(((when.getFullYear()-1980)&127)<<25)|((when.getMonth()+1)<<21)|(when.getDate()<<16)|(when.getHours()<<11)|(when.getMinutes()<<5)|(when.getSeconds()>>1);
+  let off=0;
+  for(const f of files){
+    const nm=enc.encode(f.name),n=f.size??f.data.length,crc=f.crc??crc32(f.data),L=new DataView(new ArrayBuffer(30)),C=new DataView(new ArrayBuffer(46));
+    L.setUint32(0,0x04034b50,true);L.setUint16(4,20,true);L.setUint16(6,0x0800,true);L.setUint32(10,dt,true);L.setUint32(14,crc,true);L.setUint32(18,n,true);L.setUint32(22,n,true);L.setUint16(26,nm.length,true);
+    C.setUint32(0,0x02014b50,true);C.setUint16(4,20,true);C.setUint16(6,20,true);C.setUint16(8,0x0800,true);C.setUint32(12,dt,true);C.setUint32(16,crc,true);C.setUint32(20,n,true);C.setUint32(24,n,true);C.setUint16(28,nm.length,true);C.setUint32(42,off,true);
+    loc.push(new Uint8Array(L.buffer),nm,f.data);cen.push(new Uint8Array(C.buffer),nm);
+    off+=30+nm.length+n;
+  }
+  const size=cen.reduce((s,a)=>s+a.length,0),E=new DataView(new ArrayBuffer(22));
+  if(files.length>0xFFFF||off+size>0xFFFFFFFF) throw new Error('That’s too much for one zip file (over 4 GB or 65,535 files).');
+  E.setUint32(0,0x06054b50,true);E.setUint16(8,files.length,true);E.setUint16(10,files.length,true);E.setUint32(12,size,true);E.setUint32(16,off,true);
+  return {parts:[...loc,...cen,new Uint8Array(E.buffer)],size:off+size+22};
+}
+/* A zip of [{name, data}] in one buffer */
+function zipStore(files,when=new Date()){
+  const {parts,size}=zipParts(files,when),out=new Uint8Array(size);
+  let p=0;for(const a of parts){out.set(a,p);p+=a.length;}
+  return out;
+}
+/* 0-based page indices as a label: [0,1,2,4] gives '1-3, 5' */
+function rangeLabel(idx){
+  const s=[...idx].sort((a,b)=>a-b),out=[];
+  for(let i=0;i<s.length;i++){let j=i;while(j+1<s.length&&s[j+1]===s[j]+1) j++;out.push(j>i?`${s[i]+1}-${s[j]+1}`:String(s[i]+1));i=j;}
+  return out.join(', ');
+}
+/* Pages 0..n-1 cut before each index in `cuts`, as [first, last] ranges */
+function splitRanges(n,cuts){
+  const out=[];let a=0;
+  for(const c of [...new Set(cuts)].filter(c=>c>0&&c<n).sort((x,y)=>x-y)){out.push([a,c-1]);a=c;}
+  out.push([a,n-1]);
+  return out;
+}
+/* An SVG elliptical arc as cubic Béziers: [[c1x, c1y, c2x, c2y, x, y], ...] (SVG implementation notes, F.6.5) */
+function arcToCubics(x1,y1,rx,ry,phi,fa,fs,x2,y2){
+  if(!rx||!ry||(x1===x2&&y1===y2)) return [[x1,y1,x2,y2,x2,y2]];
+  rx=Math.abs(rx);ry=Math.abs(ry);
+  const s=Math.sin(phi),c=Math.cos(phi),dx=(x1-x2)/2,dy=(y1-y2)/2,xp=c*dx+s*dy,yp=-s*dx+c*dy,lam=xp*xp/(rx*rx)+yp*yp/(ry*ry);
+  if(lam>1){rx*=Math.sqrt(lam);ry*=Math.sqrt(lam);}
+  const den=rx*rx*yp*yp+ry*ry*xp*xp,co=(fa===fs?-1:1)*Math.sqrt(Math.max(0,(rx*rx*ry*ry-den)/den));
+  const cxp=co*rx*yp/ry,cyp=-co*ry*xp/rx,cx=c*cxp-s*cyp+(x1+x2)/2,cy=s*cxp+c*cyp+(y1+y2)/2;
+  const ang=(ux,uy,vx,vy)=>Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy),t1=ang(1,0,(xp-cxp)/rx,(yp-cyp)/ry);
+  let dt=ang((xp-cxp)/rx,(yp-cyp)/ry,(-xp-cxp)/rx,(-yp-cyp)/ry);
+  if(!fs&&dt>0) dt-=2*Math.PI;else if(fs&&dt<0) dt+=2*Math.PI;
+  const n=Math.max(1,Math.ceil(Math.abs(dt)/(Math.PI/2)-1e-9)),d=dt/n,k=4/3*Math.tan(d/4),P=(ex,ey)=>[cx+rx*ex*c-ry*ey*s,cy+rx*ex*s+ry*ey*c],out=[];
+  for(let i=0;i<n;i++){
+    const a=t1+i*d,b=a+d,p1=P(Math.cos(a)-k*Math.sin(a),Math.sin(a)+k*Math.cos(a)),p2=P(Math.cos(b)+k*Math.sin(b),Math.sin(b)-k*Math.cos(b)),e=P(Math.cos(b),Math.sin(b));
+    out.push([...p1,...p2,...e]);
+  }
+  return out;
+}
+function roundRectOps(x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));
+  const k=r*0.4477152502,P=(a,b)=>nf(a)+' '+nf(b);
+  return `${P(x+r,y)} m ${P(x+w-r,y)} l ${P(x+w-k,y)} ${P(x+w,y+k)} ${P(x+w,y+r)} c ${P(x+w,y+h-r)} l ${P(x+w,y+h-k)} ${P(x+w-k,y+h)} ${P(x+w-r,y+h)} c `+
+    `${P(x+r,y+h)} l ${P(x+k,y+h)} ${P(x,y+h-k)} ${P(x,y+h-r)} c ${P(x,y+r)} l ${P(x,y+k)} ${P(x+k,y)} ${P(x+r,y)} c h\n`;
+}
+/* Line endings, the same shapes as headSvg: at (x, y), pointing along +x (dir 1) or -x (dir -1) */
+function headOps(kind,x,y,dir,sw){
+  if(!kind||kind==='none') return '';
+  const L=sw*3+4,W=L*0.45,r=sw*1.2+1.5,bx=x-dir*L,P=(a,b)=>nf(a)+' '+nf(b);
+  if(kind==='open') return `${P(bx,y-W)} m ${P(x,y)} l ${P(bx,y+W)} l S\n`;
+  if(kind==='closed') return `${P(bx,y-W)} m ${P(x,y)} l ${P(bx,y+W)} l h B\n`;
+  if(kind==='circle') return ellipseOps(x,y,r,r)+'f\n';
+  if(kind==='square') return `${P(x-r,y-r)} ${nf(2*r)} ${nf(2*r)} re f\n`;
+  if(kind==='diamond'){const d=r*1.3;return `${P(x-d,y)} m ${P(x,y-d)} l ${P(x+d,y)} l ${P(x,y+d)} l h f\n`;}
+  return '';
+}
+/* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
+function annRect(o,v,pad=0){
+  const M=boxCM(o,v),xs=[],ys=[],lo=n=>Math.floor(n*100)/100,hi=n=>Math.ceil(n*100)/100;
+  for(const [x,y] of [[-pad,-pad],[o.w+pad,-pad],[-pad,o.h+pad],[o.w+pad,o.h+pad]]){xs.push(M[0]*x+M[2]*y+M[4]);ys.push(M[1]*x+M[3]*y+M[5]);}
+  return [lo(Math.min(...xs)),lo(Math.min(...ys)),hi(Math.max(...xs)),hi(Math.max(...ys))];
+}
+/* The note icon, as ObjTypes.note paints it (20 x 20) */
+const NOTE_D=['M3 3.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H9.5l-4 3.5V15H3a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 3 3.5z','M5.5 7.6h9M5.5 10.6h6'];
+/* ===== end of writer math ===== */
+
+/* pdf-lib loads on the first save */
+const PDFLIB_URLS=['https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js','https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'];
+let libLoad=null;
+function loadScript(src){return new Promise((ok,bad)=>{const s=h('script',{src});s.onload=ok;s.onerror=()=>{s.remove();bad(new Error('load'));};document.head.append(s);});}
+function pdfLib(){
+  if(window.PDFLib) return Promise.resolve(window.PDFLib);
+  return libLoad||=(async()=>{
+    for(const u of PDFLIB_URLS){try{await loadScript(u);if(window.PDFLib) return window.PDFLib;}catch(e){}}
+    libLoad=null;
+    throw new Error('The PDF writer couldn’t be loaded. Check your connection and try again.');
+  })();
+}
+
+/* ===== pdf-lib plumbing ===== */
+const pNm=k=>PDFLib.PDFName.of(k);
+function pLook(ctx,o,T){if(o==null) return undefined;try{const v=ctx.lookup(o);return !T||v instanceof T?v:undefined;}catch(e){return undefined;}}
+const pName=o=>o instanceof PDFLib.PDFName?o.decodeText():'';
+const pTxt=o=>{try{return o.decodeText();}catch(e){return String(o);}};
+/* A link's destination, from /Dest or a GoTo action */
+function linkDest(ctx,a){
+  if(a.has(pNm('Dest'))) return a.get(pNm('Dest'));
+  const A=pLook(ctx,a.get(pNm('A')),PDFLib.PDFDict);
+  return A&&pName(A.get(pNm('S')))==='GoTo'?A.get(pNm('D')):undefined;
+}
+function setLinkDest(a,D){a.set(pNm('Dest'),D);a.delete(pNm('A'));}
+function treeEntries(ctx,node,out=[],depth=0){
+  const {PDFDict,PDFArray}=PDFLib;node=pLook(ctx,node,PDFDict);
+  if(!node||depth>40) return out;
+  const n=pLook(ctx,node.get(pNm('Names')),PDFArray);
+  if(n) for(let i=0;i+1<n.size();i+=2) out.push([n.get(i),n.get(i+1)]);
+  const kids=pLook(ctx,node.get(pNm('Kids')),PDFArray);
+  if(kids) for(const c of kids.asArray()) treeEntries(ctx,c,out,depth+1);
+  return out;
+}
+/* Named destinations: name -> destination */
+function namedDests(ctx,cat){
+  const {PDFDict}=PDFLib,m=new Map(),old=pLook(ctx,cat.get(pNm('Dests')),PDFDict),names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
+  if(old) for(const [k,v] of old.entries()) m.set(pTxt(k),v);
+  const root=names&&pLook(ctx,names.get(pNm('Dests')),PDFDict);
+  if(root) for(const [k,v] of treeEntries(ctx,root)) m.set(pTxt(k),v);
+  return m;
+}
+/* The explicit destination array of a destination (array, reference, dict with /D, or a name) */
+function destArr(ctx,D,names){
+  const {PDFDict,PDFArray,PDFName,PDFString,PDFHexString}=PDFLib;
+  for(let k=0;k<5&&D!=null;k++){
+    if(D instanceof PDFName||D instanceof PDFString||D instanceof PDFHexString){D=names?.get(pTxt(D));continue;}
+    const v=pLook(ctx,D);
+    if(v instanceof PDFArray) return v;
+    if(v instanceof PDFDict){D=v.get(pNm('D'));continue;}
+    return undefined;
+  }
+  return undefined;
+}
+/* Before copying pages out of a document: link destinations become page numbers, so they can point at the copies */
+function destsToIdx(d){
+  const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,ctx=d.context,pages=d.getPages(),idx=new Map(pages.map((pg,i)=>[pg.ref.tag,i])),names=namedDests(ctx,d.catalog);
+  for(const pg of pages){
+    const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(arr) for(const r of arr.asArray()){
+      const a=pLook(ctx,r,PDFDict);
+      if(!a||pName(a.get(pNm('Subtype')))!=='Link') continue;
+      const D=destArr(ctx,linkDest(ctx,a),names),t=D?.get(0);
+      if(t instanceof PDFRef&&idx.has(t.tag)) setLinkDest(a,ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
+    }
+  }
+}
+const annKey=(id,r)=>`${id}:${r.objectNumber}R${r.generationNumber||''}`;/* PDF.js's annotation id, with the source */
+function annGone(ctx,r,isG){
+  if(isG(r)) return true;
+  const a=pLook(ctx,r,PDFLib.PDFDict);
+  return !!a&&(isG(a.get(pNm('IRT')))||pName(a.get(pNm('Subtype')))==='Popup'&&isG(a.get(pNm('Parent'))));
+}
+/* Comments of the file that were deleted in Folio, before copying pages out of it */
+function dropGone(d,id,gone){
+  if(!gone.size) return;
+  const {PDFArray,PDFRef}=PDFLib,ctx=d.context,isG=r=>r instanceof PDFRef&&gone.has(annKey(id,r));
+  for(const pg of d.getPages()){const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);if(arr) pg.node.set(pNm('Annots'),ctx.obj(arr.asArray().filter(r=>!annGone(ctx,r,isG))));}
+}
+/* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
+function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
+  const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray),kept=[];
+  if(!arr) return kept;
+  for(const r of arr.asArray()){
+    if(isGone&&annGone(ctx,r,isGone)) continue;
+    const a=pLook(ctx,r,PDFDict);
+    if(!a) continue;
+    const sub=pName(a.get(pNm('Subtype')));
+    if(clean.annots&&sub!=='Widget'&&sub!=='Link') continue;
+    if(clean.files&&sub==='FileAttachment') continue;
+    if(clean.js){a.delete(pNm('AA'));const A=pLook(ctx,a.get(pNm('A')),PDFDict);if(A&&pName(A.get(pNm('S')))==='JavaScript') a.delete(pNm('A'));}
+    if(a.has(pNm('P'))) a.set(pNm('P'),pg.ref);
+    if(sub==='Link'){
+      const D0=linkDest(ctx,a);
+      if(D0!==undefined){
+        const D=destArr(ctx,D0,names),t=D?.get(0),to=t instanceof PDFNumber?num(t.asNumber()):t instanceof PDFRef?ref(t):null;
+        if(!to) continue;
+        if(to!==t) setLinkDest(a,ctx.obj([to,...D.asArray().slice(1)]));
+      }
+    }
+    kept.push(r);
+  }
+  if(kept.length) pg.node.set(pNm('Annots'),ctx.obj(kept));else pg.node.delete(pNm('Annots'));
+  return kept;
+}
+function pruneNames(ctx,cat,alive){
+  const {PDFDict,PDFRef}=PDFLib,ok=v=>{const t=destArr(ctx,v,null)?.get(0);return t instanceof PDFRef&&alive(t);};
+  const old=pLook(ctx,cat.get(pNm('Dests')),PDFDict),names=pLook(ctx,cat.get(pNm('Names')),PDFDict),root=names&&pLook(ctx,names.get(pNm('Dests')),PDFDict);
+  if(old) for(const [k,v] of old.entries()) if(!ok(v)) old.delete(k);
+  if(root) names.set(pNm('Dests'),ctx.register(ctx.obj({Names:ctx.obj(treeEntries(ctx,root).filter(([,v])=>ok(v)).flat())})));
+}
+/* Form fields whose widgets all went with deleted pages go too */
+function pruneFields(ctx,cat,annots,clean){
+  const {PDFDict,PDFArray,PDFRef}=PDFLib,af=pLook(ctx,cat.get(pNm('AcroForm')),PDFDict);
+  if(!af) return;
+  const keep=(r,depth=0)=>{
+    const f=pLook(ctx,r,PDFDict);
+    if(!f||depth>30) return false;
+    if(clean.js) f.delete(pNm('AA'));
+    const kids=pLook(ctx,f.get(pNm('Kids')),PDFArray);
+    if(kids){const k=kids.asArray().filter(x=>keep(x,depth+1));f.set(pNm('Kids'),ctx.obj(k));return k.length>0;}
+    return r instanceof PDFRef&&annots.has(r.tag);
+  };
+  const F=pLook(ctx,af.get(pNm('Fields')),PDFArray);
+  if(F) af.set(pNm('Fields'),ctx.obj(F.asArray().filter(r=>keep(r))));
+  if(clean.js) af.delete(pNm('CO'));
+}
+function writeOutline(doc,refOf){
+  const {PDFHexString,PDFString,PDFNumber}=PDFLib,ctx=doc.context,cat=doc.catalog;
+  const build=(list,parent)=>{
+    const items=[];
+    for(const b of list){
+      const pr=b.page?refOf(b.page):null,ref=ctx.nextRef(),kids=build(b.kids||[],ref);
+      if(b.page&&!pr&&!kids.items.length) continue;/* its page isn't in this file */
+      const d=ctx.obj({Title:PDFHexString.fromText(String(b.title||'Untitled')),Parent:parent}),p=pr&&App.pages.find(x=>x.id===b.page);
+      if(b.url) d.set(pNm('A'),ctx.obj({S:'URI',URI:PDFString.of(b.url)}));
+      else if(pr) d.set(pNm('Dest'),ctx.obj([pr,'XYZ',null,b.y!=null&&p?PDFNumber.of(p.view[3]-b.y):null,null]));
+      if(b.color) d.set(pNm('C'),ctx.obj(b.color.map(v=>PDFNumber.of(clamp((+v||0)/255,0,1)))));
+      if(b.bold||b.italic) d.set(pNm('F'),PDFNumber.of((b.italic?1:0)|(b.bold?2:0)));
+      if(kids.items.length){d.set(pNm('First'),kids.items[0].ref);d.set(pNm('Last'),kids.items.at(-1).ref);d.set(pNm('Count'),PDFNumber.of(b.open?kids.count:-kids.count));}
+      items.push({ref,d,open:!!b.open,n:kids.count});
+    }
+    items.forEach((it,i)=>{if(i) it.d.set(pNm('Prev'),items[i-1].ref);if(i<items.length-1) it.d.set(pNm('Next'),items[i+1].ref);ctx.assign(it.ref,it.d);});
+    return {items,count:items.reduce((s,it)=>s+1+(it.open?it.n:0),0)};
+  };
+  const root=ctx.nextRef(),top=build(App.outline||[],root);
+  if(!top.items.length){cat.delete(pNm('Outlines'));return;}
+  ctx.assign(root,ctx.obj({Type:'Outlines',First:top.items[0].ref,Last:top.items.at(-1).ref,Count:PDFNumber.of(top.count)}));
+  cat.set(pNm('Outlines'),root);
+}
+const META_KEYS=[['title','Title'],['author','Author'],['subject','Subject'],['keywords','Keywords']];
+function writeInfo(doc,src){
+  const {PDFHexString,PDFString}=PDFLib,info=doc.getInfoDict(),M=App.meta||{},cat=doc.catalog;
+  for(const [k,K] of META_KEYS){const v=String(M[k]||'').trim();if(v) info.set(pNm(K),PDFHexString.fromText(v));else info.delete(pNm(K));}
+  if(App.clean?.meta){for(const [k] of info.entries()) if(!META_KEYS.some(([,K])=>K===k.decodeText())) info.delete(k);cat.delete(pNm('Metadata'));return;}
+  const now=PDFString.fromDate(new Date()),was=src?.meta?.info||{};
+  info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),now);
+  if(!info.has(pNm('CreationDate'))) info.set(pNm('CreationDate'),now);
+  if(!src||META_KEYS.some(([k,K])=>String(M[k]||'').trim()!==String(was[K]||'').trim())) cat.delete(pNm('Metadata'));/* the XMP copy would be stale */
+}
+function cleanDoc(ctx,cat){
+  const {PDFDict}=PDFLib,c=App.clean||{},names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
+  if(c.js){
+    cat.delete(pNm('AA'));names?.delete(pNm('JavaScript'));
+    const oa=pLook(ctx,cat.get(pNm('OpenAction')),PDFDict);
+    if(oa&&pName(oa.get(pNm('S')))==='JavaScript') cat.delete(pNm('OpenAction'));
+  }
+  if(c.files){names?.delete(pNm('EmbeddedFiles'));cat.delete(pNm('AF'));}
+}
+/* Leave out everything nothing points to: deleted pages, replaced content, old bookmarks */
+function sweepDoc(doc){
+  const {PDFRef,PDFDict,PDFArray,PDFStream}=PDFLib,ctx=doc.context,seen=new Set(),todo=[ctx.trailerInfo.Root,ctx.trailerInfo.Info];
+  while(todo.length){
+    const o=todo.pop();
+    if(o instanceof PDFRef){if(!seen.has(o.tag)){seen.add(o.tag);todo.push(ctx.lookup(o));}}
+    else if(o instanceof PDFDict){for(const [,v] of o.entries()) todo.push(v);}
+    else if(o instanceof PDFArray){for(const v of o.asArray()) todo.push(v);}
+    else if(o instanceof PDFStream) todo.push(o.dict);
+  }
+  for(const [r] of ctx.enumerateIndirectObjects()) if(!seen.has(r.tag)) ctx.delete(r);
+}
+
+/* ===== Drawing Folio's objects into a page ===== */
+const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
+const drawable=o=>!o.ann&&['patch','image','text','shape','mark','redbox'].includes(o.type);
+/* Where drawing resources go: a page's /Resources, or an appearance stream's own */
+class PageRes{
+  constructor(pg){this.pg=pg;pg.node.normalize();}
+  xo(r){return this.pg.node.newXObject('FIm',r);}
+  font(r){return this.pg.node.newFontDictionary('FF',r);}
+  gs(r){return this.pg.node.newExtGState('FGs',r);}
+}
+class FormRes{
+  constructor(){this.d={};this.n=0;}
+  add(kind,r){const k=kind[0]+(++this.n);(this.d[kind]||={})[k]=r;return PDFLib.PDFName.of(k);}
+  xo(r){return this.add('XObject',r);}
+  font(r){return this.add('Font',r);}
+  gs(r){return this.add('ExtGState',r);}
+}
+const annSub=o=>({note:'Text',line:'Line',ink:'Ink',text:'FreeText',stamp:'Stamp',shape:o.shape==='ellipse'?'Circle':'Square',markup:({hl:'Highlight',ul:'Underline',so:'StrikeOut'})[o.kind]||'Highlight'})[o.type];
+function annSubj(o){const L=ObjTypes[o.type]?.label,t=String((typeof L==='function'?L(o):L)||o.type);return t[0].toUpperCase()+t.slice(1);}
+class PageOps{
+  constructor(w,pg,R){this.w=w;this.pg=pg;this.R=R||new PageRes(pg);this.s='';this.names=new Map();}
+  res(kind,ref,mk){const k=kind+ref.tag;let n=this.names.get(k);if(!n){n=mk().toString();this.names.set(k,n);}return n;}
+  xo(ref){return this.res('x',ref,()=>this.R.xo(ref));}
+  font(f){return this.res('f',f.ref,()=>this.R.font(f.ref));}
+  alpha(op,bm,force){/* force: say it even at 1 (an image whose original was painted see-through, now opaque) */
+    bm=bm||this._bm;
+    if(!force&&(op==null||!(op<1))&&!bm) return '';
+    const r=this.w.gs(op==null?1:clamp(op,0,1),bm);
+    return this.res('g',r,()=>this.R.gs(r))+' gs\n';
+  }
+  /* A canvas of the page's content, covering its view box */
+  async picture(c,p,png){
+    const jpg=!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
+    const im=jpg?await this.w.doc.embedJpg(bytes):await this.w.doc.embedPng(bytes),v=p.view;
+    this.s+=`q ${nf(p.w)} 0 0 ${nf(p.h)} ${nf(v[0])} ${nf(v[1])} cm ${this.xo(im.ref)} Do Q\n`;
+  }
+  /* The box clips; inside it the upright image is flipped, placed so its crop fills the box, and turned upright from its EXIF orientation */
+  imgOps(o,v,draw,orient){/* draw paints the unit square: an image's Do, or an inline image */
+    const c=o.crop||{x:0,y:0,w:1,h:1},w=o.w,hh=o.h;
+    let s='q\n'+this.alpha(o.opacity,o.blend==='multiply'?'Multiply':null,o.from?.alpha<1)+cmOp(boxCM(o,v))+`0 0 ${nf(w)} ${nf(hh)} re W n\n`;
+    if(o.flipH||o.flipV) s+=cmOp([o.flipH?-1:1,0,0,o.flipV?-1:1,o.flipH?w:0,o.flipV?hh:0]);
+    return s+cmOp([w/c.w,0,0,hh/c.h,-c.x*w/c.w,-c.y*hh/c.h])+cmOp(ORIENT[orient]||ORIENT[1])+draw+'\nQ\n';
+  }
+  async image(o,v){
+    const a=App.assets.get(o.asset);
+    if(!a) return;
+    this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
+  }
+  /* Lines and baselines come from layoutText, as on screen; never re-wrapped */
+  async text(o,v){
+    const L=layoutText(o),f=await this.w.font(o),sz=o.size;
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
+    s+='BT\n'+pdfFill(o.color||'#000')+`${this.font(f)} ${nf(sz)} Tf\n`;
+    L.lines.forEach((line,i)=>{
+      const t=this.w.clean(f,line.replace(/\s+$/,''));
+      if(!t) return;
+      const lw=f.widthOfTextAtSize(t,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+      s+=`1 0 0 -1 ${nf(x)} ${nf(baselineOf(o,i))} Tm ${f.encodeText(t).toString()} Tj\n`;
+    });
+    this.s+=s+'ET\nQ\n';
+  }
+  patch(o,v){
+    let s='q\n'+cmOp(boxCM(o,v));
+    for(const r of o.rects||[]) s+=pdfFill(r[4]||'#fff')+`${nf(r[0])} ${nf(r[1])} ${nf(r[2])} ${nf(r[3])} re f\n`;
+    this.s+=s+'Q\n';
+  }
+  /* Fill the box; a border sits inside it */
+  shape(o,v){
+    const fill=rgbOf(o.fill),st=o.stroke&&rgbOf(o.stroke),sw=o.sw||1;
+    if(!fill&&!st) return;
+    const path=i=>o.shape==='ellipse'?ellipseOps(o.w/2,o.h/2,Math.max(0,o.w/2-i),Math.max(0,o.h/2-i)):`${nf(i)} ${nf(i)} ${nf(Math.max(0,o.w-2*i))} ${nf(Math.max(0,o.h-2*i))} re\n`;
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(fill) s+=pdfFill(o.fill)+path(0)+'f\n';
+    if(st) s+=pdfStroke(o.stroke)+`${nf(sw)} w\n`+path(sw/2)+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* Marks are drawn on a 24 x 24 grid fitted into the box, as on screen */
+  mark(o,v){
+    const k=Math.min(o.w,o.h)/24,ox=(o.w-24*k)/2,oy=(o.h-24*k)/2,c=o.color||'#1A1A1A';
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(o.kind==='dot') s+=pdfFill(c)+ellipseOps(ox+12*k,oy+12*k,6*k,6*k)+'f\n';
+    else s+=pdfStroke(c)+`${nf(3*k)} w 1 J 1 j\n`+svgPathOps(MARKS[o.kind]?.[2],k,ox,oy)+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* ===== Comment appearances (stage 4 part 3): drawn as on screen, into each annotation's own stream ===== */
+  note(o,v){
+    const k=o.w/NOTE;
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfFill(o.color||CM_DEF.note.color)+svgPathOps(NOTE_D[0],k)+'f\n'
+      +'q '+this.alpha(0.5)+`0 0 0 RG ${nf(0.9*k)} w 1 j\n`+svgPathOps(NOTE_D[0],k)+'S Q\n'
+      +'q '+this.alpha(0.45)+`0 0 0 RG ${nf(1.1*k)} w 1 J\n`+svgPathOps(NOTE_D[1],k)+'S Q\nQ\n';
+  }
+  /* Highlights multiply with the page, as on screen; underline and strikeout lines sit 86% and 54% down each quad */
+  markup(o,v){
+    const c=o.color||CM_DEF[o.kind]?.color||CM_DEF.hl.color,P=(a,b)=>nf(a)+' '+nf(b);
+    let s='q\n'+this.alpha(o.opacity,o.kind==='hl'?'Multiply':null)+cmOp(boxCM(o,v));
+    for(const q of o.q||[]){
+      if(o.kind==='hl'){s+=pdfFill(c)+`${P(q[0],q[1])} m ${P(q[2],q[3])} l ${P(q[6],q[7])} l ${P(q[4],q[5])} l h f\n`;continue;}
+      const t=o.kind==='ul'?0.86:0.54,ht=Math.hypot(q[4]-q[0],q[5]-q[1]);
+      s+=pdfStroke(c)+`${nf(Math.max(0.5,ht/13))} w ${P(q[0]+(q[4]-q[0])*t,q[1]+(q[5]-q[1])*t)} m ${P(q[2]+(q[6]-q[2])*t,q[3]+(q[7]-q[3])*t)} l S\n`;
+    }
+    this.s+=s+'Q\n';
+  }
+  line(o,v){
+    const c=o.color||CM_DEF.line.color,sw=o.sw||1,y=o.h/2;
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+(o.dash?`[${nf(sw*3)} ${nf(sw*2)}] 0 d\n`:'')
+      +`0 ${nf(y)} m ${nf(o.w)} ${nf(y)} l S\n[] 0 d\n`+headOps(o.a0,0,y,-1,sw)+headOps(o.a1,o.w,y,1,sw)+'Q\n';
+  }
+  ink(o,v){
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(o.color||CM_DEF.ink.color)+`${nf(o.sw||1)} w 1 J 1 j\n`;
+    for(const a of o.paths||[]) s+=svgPathOps(smoothPath(a,o.w,o.h))+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* Rectangle and ellipse comments: the stroke sits inside the box */
+  shapeCm(o,v){
+    const sw=o.stroke?o.sw||1:0,W=Math.max(0,o.w-sw),H=Math.max(0,o.h-sw);
+    const path=o.shape==='ellipse'?ellipseOps(o.w/2,o.h/2,W/2,H/2):`${nf(sw/2)} ${nf(sw/2)} ${nf(W)} ${nf(H)} re\n`;
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(rgbOf(o.fill)) s+=pdfFill(o.fill)+path+'f\n';
+    if(sw&&rgbOf(o.stroke)) s+=pdfStroke(o.stroke)+`${nf(sw)} w\n`+(o.dash?`[${nf(sw*3)} ${nf(sw*2)}] 0 d\n`:'')+path+'S\n';
+    this.s+=s+'Q\n';
+  }
+  /* Text boxes: background, then the border inside the box, then the text */
+  async textBox(o,v){
+    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    if(rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
+    if(rgbOf(o.bd)){const bw=o.bw||1;s+=pdfStroke(o.bd)+`${nf(bw)} w ${nf(bw/2)} ${nf(bw/2)} ${nf(Math.max(0,o.w-bw))} ${nf(Math.max(0,o.h-bw))} re S\n`;}
+    this.s+=s+'Q\n';
+    await this.text({...o,bg:null},v);
+  }
+  /* Text stamps as stampSvg draws them: a rounded border, then lines squeezed to fit as SVG textLength does (Tz) */
+  async stamp(o,v){
+    if(o.kind==='image') return this.image({...o,crop:null,flipH:false,flipV:false},v);
+    const W=o.w,H=o.h,c=o.color||'#C62828',sw=Math.max(0.8,H*0.055),two=!!o.sub,pad=H*0.24,fs=two?H*0.42:H*0.56,ss=H*0.2;
+    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'});
+    const line=(f,size,text,base,len)=>{
+      const t=this.w.clean(f,text||'');
+      if(!t) return '';
+      const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
+      return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+    };
+    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
+      +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
+  }
+  redact(o,v){/* an applied redaction: black */
+    let s='q 0 0 0 rg\n';
+    for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
+    this.s+=s+'Q\n';
+  }
+  done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
+}
+
+/* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
+class PdfWriter{
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0};}
+  async open(src){
+    if(!src||src.encrypted) return null;
+    try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
+  }
+  async font(o){
+    const k=STD_FONTS[o.font]?.[(o.bold?1:0)+(o.italic?2:0)]||'Helvetica';
+    let f=this.fonts.get(k);
+    if(!f){f=await this.doc.embedFont(k);this.fonts.set(k,f);}
+    return f;
+  }
+  async image(a){
+    let r=this.imgs.get(a.id);
+    if(!r){const b=new Uint8Array(await a.blob.arrayBuffer());r=a.kind==='jpeg'?await this.doc.embedJpg(b):await this.doc.embedPng(b);this.imgs.set(a.id,r);}
+    return r;
+  }
+  gs(op,bm){
+    const k=nf(op)+(bm||''),ctx=this.doc.context;
+    let r=this.gss.get(k);
+    if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+nf(op),CA:+nf(op),...(bm?{BM:bm}:{})}));this.gss.set(k,r);}
+    return r;
+  }
+  blankAP(){const ctx=this.doc.context;return this.blank||=ctx.register(ctx.flateStream('',{Type:'XObject',Subtype:'Form',BBox:[0,0,1,1]}));}
+  /* Comments become annotations with their own appearance streams, so other viewers show them as Folio does.
+     Replies are Text annotations in reply to them (IRT), with nothing to draw. */
+  async comments(pg,p){
+    const list=p.objs.filter(o=>o.ann);
+    if(!list.length) return;
+    const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),D=t=>PDFString.fromDate(new Date(t||Date.now()));
+    let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
+    for(const o of list){
+      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
+      if(!draw) continue;
+      await g[draw](o,v);
+      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?sw:o.type==='note'||o.type==='markup'?1:0);
+      const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
+        CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
+      const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};
+      if(c&&o.type!=='text') A.C=c;
+      if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;/* also drawn into the appearance, which is what viewers show */
+      if(o.type==='note') Object.assign(A,{Name:'Comment',Open:false});
+      else if(o.type==='markup') A.QuadPoints=(o.q||[]).flatMap(q=>[0,2,4,6].flatMap(i=>at(q[i],q[i+1])));
+      else if(o.type==='line'){
+        const E={open:'OpenArrow',closed:'ClosedArrow',circle:'Circle',square:'Square',diamond:'Diamond'};
+        Object.assign(A,{L:[...at(0,o.h/2),...at(o.w,o.h/2)],LE:[E[o.a0]||'None',E[o.a1]||'None'],BS:bs});
+        if(c) A.IC=c;
+      }else if(o.type==='ink') Object.assign(A,{InkList:(o.paths||[]).map(a=>{const out=[];for(let i=0;i+1<a.length;i+=2) out.push(...at(a[i]*o.w,a[i+1]*o.h));return out;}),BS:bs});
+      else if(o.type==='shape'){A.BS=o.stroke?bs:{W:0};const f=rgbOf(o.fill);if(f) A.IC=f.map(fx);}
+      else if(o.type==='text'){
+        const k=(rgbOf(o.color||'#000')||[0,0,0]).map(fx);
+        Object.assign(A,{DA:PDFString.of(`/Helv ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
+        if(o.bd) A.BS={W:o.bw||1};
+      }
+      const ref=ctx.register(ctx.obj(A));
+      arr.push(ref);
+      for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:D(r.at),M:D(r.at),AP:{N:this.blankAP()}})));
+    }
+  }
+  /* Text the standard fonts can encode; anything else becomes '?' */
+  clean(f,s){
+    s=s.replace(/\t/g,' ');
+    for(const ch of unsavable(s)){this.notes.chars+=s.split(ch).length-1;s=s.split(ch).join('?');}
+    try{f.encodeText(s);return s;}
+    catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
+  }
+  async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
+    if(!ras&&!p.objs.some(drawable)) return;
+    const g=new PageOps(this,pg),v=p.view,sk=o=>!!skip?.has(o.id);
+    if(ras) await g.picture(ras,p,false);
+    /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
+    for(const o of p.objs) if(o.type==='patch'&&o.under&&!sk(o)) g.patch(o,v);
+    for(const o of p.objs) if(o.type==='image'&&o.from&&!sk(o)) await g.image(o,v);
+    if(ras?._over) await g.picture(ras._over,p,true);
+    for(const o of p.objs){
+      if(o.ann||sk(o)) continue;/* comments become annotations; skip: drawn in place */
+      g._bm=o.z==='back'&&!o.from?'Multiply':null;/* behind the page's content, as on screen */
+      if(o.type==='field') continue;/* fields become form fields (formsave.js) */
+      if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      else if(o.type==='image'){if(!o.from) await g.image(o,v);}
+      else if(o.type==='text') await g.text(o,v);
+      else if(o.type==='shape') g.shape(o,v);
+      else if(o.type==='mark') g.mark(o,v);
+      else if(o.type==='redbox') g.redact(o,v);
+    }
+    g.done();
+  }
+  async build(pages){
+    const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
+    const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
+    for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
+    for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
+    let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
+    for(const [id,n] of tally) if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
+    const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog;
+    const orig=base?doc.getPages():[],origIdx=new Map(orig.map((pg,i)=>[pg.ref.tag,i]));
+    for(const pg of orig) for(const k of ['Resources','MediaBox','CropBox','Rotate']){
+      const n=pNm(k);
+      if(!pg.node.has(n)){const val=pg.node.getInheritableAttribute(n);if(val) pg.node.set(n,val);}
+    }
+    /* The file's own page goes to its first copy that isn't a duplicate (p.fdup), else to its first copy */
+    const prim=new Map();
+    pages.forEach((p,i)=>{if(p.src==null) return;const k=p.src+':'+p.si,j=prim.get(k);if(j==null||(pages[j].fdup&&!p.fdup)) prim.set(k,i);});
+    const first=new Map(),plan=pages.map((p,i)=>{
+      const d=p.src!=null?docs.get(p.src):null;
+      if(p.src==null) return {p,kind:'blank'};
+      if(!d||p.si>=d.getPageCount()) return {p,kind:'raster'};
+      const key=p.src+':'+p.si,rep=prim.get(key)!==i;
+      if(!rep) first.set(key,i);
+      return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
+    });
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone);destsToIdx(d);prepped.add(d);}};
+    for(const id of ids){
+      const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
+      if(!list.length) continue;
+      const d=docs.get(id);prep(d,id);
+      (await doc.copyPages(d,list.map(s=>s.p.si))).forEach((pg,k)=>{list[k].pg=pg;});
+    }
+    for(const s of plan){
+      const p=s.p;
+      if(s.kind==='base') s.pg=orig[p.si];
+      else if(s.kind==='repeat'){/* each repeat gets its own copy, annotations included */
+        const d=p.src===base?(this.again||=await this.open(App.sources.get(base))):docs.get(p.src);
+        prep(d,p.src);s.pg=(await doc.copyPages(d,[p.si]))[0];
+      }else if(!s.pg){s.pg=doc.addPage([p.w,p.h]);s.pg.setMediaBox(p.view[0],p.view[1],p.w,p.h);}
+    }
+    for(let i=0;i<plan.length;i++){
+      const s=plan[i],p=s.p,pg=s.pg,v=p.view;
+      if(i%4===0){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);}
+      pg.setRotation(degrees(rotOf(p)));
+      if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
+      if(clean.js) pg.node.delete(pNm('AA'));
+      let ras=null,skip=null;
+      /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
+      const red=redOut(p).length>0;
+      if(s.kind!=='raster'&&(p.hid?.length||red||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
+      if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
+        const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
+        const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
+        ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
+        if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
+        if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
+        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
+      }
+      await this.draw(pg,p,ras,skip);
+      await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
+      if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
+    }
+    /* A flat page tree in the new order */
+    const pagesRef=cat.get(pNm('Pages')),root=pLook(ctx,pagesRef,PDFDict);
+    root.set(pNm('Kids'),ctx.obj(plan.map(s=>s.pg.ref)));root.set(pNm('Count'),PDFNumber.of(plan.length));
+    for(const k of ['Resources','MediaBox','CropBox','Rotate']) root.delete(pNm(k));
+    for(const s of plan) s.pg.node.set(pNm('Parent'),pagesRef);
+    const keep=new Set(plan.map(s=>s.pg.ref.tag)),outRef=key=>{const i=first.get(key);return i==null?null:plan[i].pg.ref;};
+    const names=base?namedDests(ctx,cat):null,annots=new Set();
+    for(const s of plan){
+      const src=s.p.src,num=n=>src!=null?outRef(src+':'+n):null,ref=r=>keep.has(r.tag)?r:origIdx.has(r.tag)?outRef(base+':'+origIdx.get(r.tag)):null;
+      for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean,isGone:s.kind==='base'&&gone.size?r=>r instanceof PDFRef&&gone.has(annKey(base,r)):null})) if(r instanceof PDFRef) annots.add(r.tag);
+    }
+    for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
+    for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
+    await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
+    if(base){
+      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));}
+      if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
+      pruneNames(ctx,cat,r=>keep.has(r.tag));
+      const oa=cat.get(pNm('OpenAction')),t=oa&&destArr(ctx,pLook(ctx,oa,PDFDict)?.get(pNm('D'))??oa,names)?.get(0);
+      if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
+      pruneFields(ctx,cat,annots,clean);
+    }
+    await this.fillFields();
+    await this.newFields(plan);
+    this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
+    cleanDoc(ctx,cat);
+    writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
+    writeInfo(doc,base?App.sources.get(base):null);
+    await doc.flush();
+    sweepDoc(doc);
+    return doc.save({useObjectStreams:true,updateFieldAppearances:false});
+  }
+}
+
+/* ===== Save PDF, Extract, Split ===== */
+const Out={
+  busy:false,
+  async build(pages,label){
+    if(this.busy) return null;
+    this.busy=true;Busy.start(label+'…');
+    try{
+      await pdfLib();
+      const w=new PdfWriter(label);
+      return {bytes:await w.build(pages),notes:w.notes};
+    }catch(e){
+      console.error(e);
+      toast(/writer/.test(e?.message||'')?e.message:`The PDF couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});
+      return null;
+    }finally{this.busy=false;Busy.end();}
+  },
+  report(n,what){
+    const bits=[];
+    if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
+    if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
+    if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
+    if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+    toast(bits.length?`${what}. Note: ${bits.join('; ')}.`:what,{ms:bits.length?9000:3400});
+  },
+  /* Marks that aren't applied would leave the content in the file */
+  async redactFirst(pages){
+    const n=pages.reduce((s,p)=>s+p.objs.filter(o=>o.type==='redact').length,0);
+    if(!n) return true;
+    const v=await Dialog.open({title:'Apply redactions first?',body:`${plural(n,'area')} ${n===1?'is':'are'} marked for redaction but not applied yet, so what’s under ${n===1?'it':'them'} would stay in the file.`,
+      actions:[{label:'Cancel',value:null},{label:'Save without applying',value:'skip'},{label:'Apply redactions',value:'apply',kind:'primary'}]});
+    if(v==='skip') return true;
+    if(v!=='apply') return false;
+    await Redact.apply();
+    return !App.pages.some(p=>p.objs.some(o=>o.type==='redact'));
+  },
+  async save(){
+    if(!App.pages.length||this.busy) return;
+    if(!(await this.redactFirst(App.pages))) return;
+    const r=await this.build(App.pages,'Saving');
+    if(!r) return;
+    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){App.dirty=false;bus.emit('dirty');this.report(r.notes,'Saved');}
+  },
+  async extract(list){
+    list=list||PageSel.target();
+    const idx=list.map(p=>App.pages.indexOf(p)).filter(i=>i>=0).sort((a,b)=>a-b);
+    if(!idx.length||this.busy) return;
+    const lab=rangeLabel(idx),one=idx.length===1,all=idx.length>=App.pages.length,del=h('input',{type:'checkbox',disabled:all||null});
+    const ok=await Dialog.open({title:one?'Extract page':`Extract ${idx.length} pages`,
+      body:h('div',null,h('p',{style:{margin:'0 0 12px'}},`${one?'Page':'Pages'} ${lab.replace(/-/g,'–')} will be saved as a new PDF.`),
+        h('label','ff-chk',del,h('span',null,`Delete ${one?'it':'them'} from this document afterwards`))),
+      actions:[{label:'Cancel',value:false},{label:'Extract',kind:'primary',value:true}]});
+    if(!ok||!(await this.redactFirst(idx.map(i=>App.pages[i])))) return;
+    const pages=idx.map(i=>App.pages[i]),r=await this.build(pages,'Extracting');/* redaction may have replaced the pages */
+    if(!r||!(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),`${baseName(App.docName)} ${one?'page':'pages'} ${lab}.pdf`))) return;
+    this.report(r.notes,one?'Page extracted':'Pages extracted');
+    if(del.checked&&!all) Pages.remove(pages);
+  },
+  async split(){
+    const n=App.pages.length;
+    if(this.busy) return;
+    if(n<2){toast('Split needs at least two pages.');return;}
+    const sel=PageSel.idx().filter(i=>i>0),st={mode:sel.length&&PageSel.ids.size>1?'at':'every',every:clamp(Prefs.get('splitEvery',1)|0,1,n-1)};
+    const num=h('input',{class:'field',type:'number',min:'1',max:String(n-1),value:String(st.every),'aria-label':'Pages per file',style:{width:'96px'}});
+    const row=h('label','fld',h('span',null,'Pages per file'),num),info=h('p',{class:'op-note','aria-live':'polite',style:{margin:'10px 0 2px'}});
+    const act={label:'Split',kind:'primary',value:true},modes=seg([['every','Every few pages'],['at','At selected pages']],st.mode,m=>{st.mode=m;upd();});
+    if(!sel.length){modes.lastChild.disabled=true;modes.lastChild.title='Select the pages where new files start, in Organize or the sidebar';}
+    const ranges=()=>splitRanges(n,st.mode==='every'?Array.from({length:Math.ceil(n/st.every)},(_,k)=>k*st.every):sel);
+    const upd=()=>{
+      st.every=clamp(parseInt(num.value,10)||1,1,n);row.hidden=st.mode!=='every';
+      const R=ranges(),list=R.slice(0,5).map(([a,b])=>a===b?`page ${a+1}`:`pages ${a+1}–${b+1}`).join(', ')+(R.length>5?', …':'');
+      info.textContent=R.length<2?'That makes just one file.':`Makes ${R.length} files: ${list}.`;
+      if(act._btn) act._btn.disabled=R.length<2;
+    };
+    num.addEventListener('input',upd);
+    const ok=await Dialog.open({title:'Split into several PDFs',body:h('div',null,modes,row,info),actions:[{label:'Cancel',value:false},act],init:upd});
+    if(!ok) return;
+    Prefs.set('splitEvery',st.every);
+    const R=ranges();
+    if(!(await this.redactFirst(App.pages))) return;
+    const r=await this.build(App.pages,'Splitting');
+    const files=r&&await this.parts(r.bytes,R);
+    if(files&&await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),baseName(App.docName)+' split.zip')) this.report(r.notes,`Split into ${files.length} files`);
+  },
+  /* Parts are copied out of the whole saved document, so each source is read once */
+  async parts(bytes,R){
+    this.busy=true;Busy.start('Splitting…');
+    try{
+      const {PDFDocument}=PDFLib,full=await PDFDocument.load(bytes,{updateMetadata:false}),info=full.getInfoDict(),base=baseName(App.docName),out=[];
+      destsToIdx(full);
+      for(const [a,b] of R){
+        const part=await PDFDocument.create({updateMetadata:false}),idx=[];
+        for(let i=a;i<=b;i++) idx.push(i);
+        const pgs=await part.copyPages(full,idx),refs=new Set(pgs.map(pg=>pg.ref.tag));
+        pgs.forEach(pg=>part.addPage(pg));
+        for(const pg of pgs) fixAnnots(part.context,pg,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>refs.has(x.tag)?x:null});
+        partFields(full,part,pgs);
+        const pi=part.getInfoDict();
+        for(const [k,v] of info.entries()) pi.set(k,v);
+        await part.flush();sweepDoc(part);
+        out.push({name:`${base} ${a===b?'page '+(a+1):`pages ${a+1}-${b+1}`}.pdf`,data:await part.save({useObjectStreams:true})});
+        status(`Splitting: file ${out.length} of ${R.length}`);await sleep(0);
+      }
+      return out;
+    }catch(e){console.error(e);toast(`The PDF couldn’t be split. ${e?.message||''}`.trim(),{kind:'err'});return null;}
+    finally{this.busy=false;Busy.end();}
+  }
+};
+
+/* ===== Wiring ===== */
+[
+  {id:'save',label:'Save PDF',icon:'save',kbd:MOD+'S',on:()=>App.pages.length>0,run:()=>Out.save()},
+  {id:'extract',label:'Extract',icon:'extract',on:()=>App.pages.length>0,run:()=>Out.extract()},
+  {id:'split',label:'Split',icon:'split',on:()=>App.pages.length>1,run:()=>Out.split()}
+].forEach(a=>Actions.add(a));
+Keys.bind('mod+s',()=>{if(App.pages.length) Actions.run('save');},{inInput:true});
+Object.assign(group('export'),{items:['save','|','extract','split'],note:'Page images, text and image export arrive in stage 4 part 6.'});
+group('organize').items.push('|','extract','split');

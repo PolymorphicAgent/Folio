@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Builds the browser test page in a folder: the built folio.html with PDF.js 5.x (the container's global
+pdfjs-dist) standing in for the 3.11 CDN build, a small v3-compatibility shim, and a reportlab test PDF.
+Usage: python3 page.py <folder> [path/to/folio.html]"""
+import os, subprocess, sys
+D = sys.argv[1]
+SRC = sys.argv[2] if len(sys.argv) > 2 else '/mnt/user-data/outputs/folio.html'
+PJ = os.path.join(subprocess.check_output(['npm', 'root', '-g']).decode().strip(), 'pdfjs-dist')
+POLY = '''for(const C of [Map,WeakMap]){
+  if(!C.prototype.getOrInsertComputed) C.prototype.getOrInsertComputed=function(k,f){if(!this.has(k)) this.set(k,f(k));return this.get(k);};
+  if(!C.prototype.getOrInsert) C.prototype.getOrInsert=function(k,v){if(!this.has(k)) this.set(k,v);return this.get(k);};
+}
+'''
+os.makedirs(D, exist_ok=True)
+open(os.path.join(D, 'pdf.mjs'), 'w', encoding='utf-8').write(open(os.path.join(PJ, 'build/pdf.mjs'), encoding='utf-8').read())
+open(os.path.join(D, 'pdf.worker.mjs'), 'w', encoding='utf-8').write(POLY + open(os.path.join(PJ, 'build/pdf.worker.mjs'), encoding='utf-8').read())
+css = open(os.path.join(PJ, 'web/pdf_viewer.css'), encoding='utf-8').read()
+i = css.index('.textLayer{'); j = css.find('.annotationLayer', i)
+tl = css[i:j if j > 0 else len(css)]  # PDF.js 5 positions text-layer spans with these rules
+src = open(SRC, encoding='utf-8').read()
+cdn = '<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>'
+shim = '<script>' + POLY + '''</script><script type="module">
+import * as L from './pdf.mjs';
+const G=L.GlobalWorkerOptions;G.workerSrc='./pdf.worker.mjs';
+window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){return G.workerSrc;}},
+  renderTextLayer({textContentSource,container,viewport,textDivs}){
+    const tl=new L.TextLayer({textContentSource,container,viewport});
+    return {promise:tl.render().then(()=>{if(textDivs) textDivs.push(...tl.textDivs);})};
+  }};
+</script><style>''' + tl + '</style>'
+assert src.count(cdn) == 1
+src = src.replace(cdn, shim)
+k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print};')
+open(os.path.join(D, 'index.html'), 'w', encoding='utf-8').write(src)
+from PIL import Image
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+c = canvas.Canvas(os.path.join(D, 'test.pdf'), pagesize=letter); W, H = letter
+c.setFont('Helvetica-Bold', 20); c.drawString(72, H - 90, 'Quarterly review'); c.setFont('Helvetica', 12)
+for n, l in enumerate(['The quick brown fox jumps over the lazy dog near the river bank.', 'Revenue grew twelve percent compared with the same period last year.',
+                       'Costs stayed flat while the team shipped three new product features.', 'Next quarter we plan to expand into two additional regional markets.']):
+    c.drawString(72, H - 130 - n * 16, l)
+c.textAnnotation('Please double-check these numbers.', Rect=(400, H - 140, 420, H - 120), relative=0)
+c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Second page text.'); c.save()
+c = canvas.Canvas(os.path.join(D, 'pages.pdf'))
+for n in range(1, 7):
+    pw, ph = (H, W) if n == 4 else (W, H)
+    c.setPageSize((pw, ph)); c.setFont('Helvetica-Bold', 48); c.drawString(72, ph - 130, f'Page {n}'); c.showPage()
+c.save()
+raw = Image.new('RGB', (200, 100), (220, 30, 30)); raw.paste((30, 30, 220), (100, 0, 200, 100))
+ex = Image.Exif(); ex[0x0112] = 6  # stored sideways; shown upright with red on top
+raw.save(os.path.join(D, 'orient6.jpg'), exif=ex.tobytes(), quality=95)
+# Images: an upright photo with a caption printed over it, and a rotated graphic
+from PIL import Image
+from reportlab.lib.utils import ImageReader
+g = Image.new('RGB', (160, 100))
+g.putdata([(255 - x * 255 // 159, 60, x * 255 // 159) for y in range(100) for x in range(160)])
+s2 = Image.new('RGB', (120, 80), (40, 160, 70))
+for y in range(30, 50):
+    for x in range(120): s2.putpixel((x, y), (250, 210, 40))
+c = canvas.Canvas(os.path.join(D, 'images.pdf'), pagesize=letter)
+c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with two images.')
+c.drawImage(ImageReader(g), 72, H - 330, 216, 135)
+c.setFillColorRGB(1, 1, 1); c.setFont('Helvetica-Bold', 14); c.drawString(84, H - 322, 'Caption printed over the photo')
+c.setFillColorRGB(0, 0, 0)
+c.saveState(); c.translate(380, 300); c.rotate(30); c.drawImage(ImageReader(s2), 0, 0, 120, 80); c.restoreState()
+c.save()
+# Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
+c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
+c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')
+c.setFont('Helvetica-Bold', 20); c.drawString(72, H - 116, 'Phasors')
+c.save()
+# A line of highlighted code: bold green keywords between plain words
+from reportlab.pdfbase.pdfmetrics import stringWidth
+c = canvas.Canvas(os.path.join(D, 'code.pdf'), pagesize=letter); x = 72
+for word, bold in [('import', 1), (' numpy ', 0), ('as', 1), (' np', 0)]:
+    f = 'Helvetica-Bold' if bold else 'Helvetica'; c.setFont(f, 14)
+    c.setFillColorRGB(0, 0.5, 0) if bold else c.setFillColorRGB(0, 0, 0)
+    c.drawString(x, H - 100, word); x += stringWidth(word, f, 14)
+c.save()
+# A line in an embedded TrueType font (reportlab embeds a subset: only the characters used)
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+pdfmetrics.registerFont(TTFont('Carlito', '/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf'))
+c = canvas.Canvas(os.path.join(D, 'font.pdf'), pagesize=letter); c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Quarterly figures 2024'); c.drawString(72, H - 130, 'Second line here'); c.save()
+# A form: text fields (one pre-filled, one multi-line), a checkbox, a radio pair and a dropdown
+c = canvas.Canvas(os.path.join(D, 'form.pdf'), pagesize=letter); f = c.acroForm
+c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Application form')
+f.textfield(name='name', tooltip='Full name', x=72, y=H - 150, width=220, height=20, fontSize=12, borderWidth=1, forceBorder=True)
+f.textfield(name='city', tooltip='City', value='Paris', x=72, y=H - 180, width=220, height=20, fontSize=12, borderWidth=1, forceBorder=True)
+f.checkbox(name='agree', tooltip='I agree', x=72, y=H - 215, size=16, checked=False, buttonStyle='check', forceBorder=True)
+f.radio(name='plan', tooltip='Plan', value='basic', selected=False, x=72, y=H - 250, size=16, buttonStyle='circle', forceBorder=True)
+f.radio(name='plan', tooltip='Plan', value='pro', selected=False, x=140, y=H - 250, size=16, buttonStyle='circle', forceBorder=True)
+f.choice(name='country', tooltip='Country', value='Canada', options=['Canada', 'France', 'Japan'], x=72, y=H - 290, width=150, height=20, fontSize=12, forceBorder=True)
+f.textfield(name='notes', tooltip='Notes', x=72, y=H - 380, width=300, height=60, fontSize=10, fieldFlags='multiline', borderWidth=1, forceBorder=True)
+c.save()
+
+# ----- Stage 6: OCR. A scanned page (an image of text, no text of its own) and a page with text, what the native
+# tesseract reads in the scan (hOCR turned into tesseract.js's blocks), a stand-in for tesseract.js, language-data files
+import re, html, gzip, json
+from PIL import Image, ImageDraw, ImageFont
+SW, SH = 1275, 1650  # letter at 150 dpi
+im = Image.new('L', (SW, SH), 255); dr = ImageDraw.Draw(im); fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 34)
+for i, t in enumerate(['Folio reads scanned pages', 'The quick brown fox jumps over the lazy dog', 'Invoice 2026 total 1234 dollars', 'Recognized words become searchable text']):
+    dr.text((120, 200 + i * 90), t, fill=0, font=fnt)
+im.save(os.path.join(D, 'scan.png'))
+c = canvas.Canvas(os.path.join(D, 'scan.pdf'), pagesize=letter); c.drawImage(os.path.join(D, 'scan.png'), 0, 0, W, H)
+c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'This second page has text of its own, so OCR skips it.'); c.save()
+hocr = subprocess.run(['tesseract', os.path.join(D, 'scan.png'), '-', '--dpi', '150', 'hocr'], capture_output=True, text=True).stdout
+def bbox(t):
+    return dict(zip(['x0', 'y0', 'x1', 'y1'], map(int, re.search(r'bbox (\d+) (\d+) (\d+) (\d+)', t).groups())))
+blocks = []
+for m in re.finditer(r"<(?:div|p|span) class='(ocr_carea|ocr_par|ocr_line|ocr_header|ocr_textfloat|ocr_caption|ocrx_word)'[^>]*?title=[\"']([^\"']*)[\"'][^>]*>([^<]*)", hocr):
+    k, t, txt = m.groups()
+    if k == 'ocr_carea': blocks.append({'bbox': bbox(t), 'paragraphs': []})
+    elif k == 'ocr_par': blocks[-1]['paragraphs'].append({'bbox': bbox(t), 'lines': []})
+    elif k == 'ocrx_word':
+        cf = re.search(r'x_wconf (\d+)', t)
+        blocks[-1]['paragraphs'][-1]['lines'][-1]['words'].append({'text': html.unescape(txt), 'bbox': bbox(t), 'confidence': int(cf.group(1)) if cf else 90})
+    else:
+        b = bbox(t); bl = re.search(r'baseline (-?[\d.]+) (-?[\d.]+)', t); xs = re.search(r'x_size ([\d.]+)', t)
+        s_, o_ = (float(bl.group(1)), float(bl.group(2))) if bl else (0.0, 0.0)
+        blocks[-1]['paragraphs'][-1]['lines'].append({'bbox': b, 'baseline': {'x0': b['x0'], 'y0': b['y1'] + o_, 'x1': b['x1'], 'y1': b['y1'] + o_ + s_ * (b['x1'] - b['x0'])},
+            'rowAttributes': {'rowHeight': float(xs.group(1)) if xs else b['y1'] - b['y0']}, 'words': []})
+for b_ in blocks:  # two doubtful words for Check doubtful words: one right, one misread
+    for p_ in b_['paragraphs']:
+        for l_ in p_['lines']:
+            for w_ in l_['words']:
+                w_['confidence'] = 55 if w_['text'] == 'brown' else 41 if w_['text'] == 'dollars' else 95
+                if w_['text'] == 'dollars': w_['text'] = 'dol1ars'
+lines = [' '.join(w['text'] for w in l['words']) for b in blocks for p in b['paragraphs'] for l in p['lines'] if l['words']]
+json.dump({'w': SW, 'h': SH, 'blocks': blocks, 'lines': lines}, open(os.path.join(D, 'ocr-scan.json'), 'w'))
+open(os.path.join(D, 'eng.traineddata'), 'wb').write((24).to_bytes(4, 'little') + os.urandom(6000))  # a file the user picks: a traineddata header
+open(os.path.join(D, 'eng.traineddata.gz'), 'wb').write(gzip.compress(os.urandom(4000)))  # what jsDelivr serves, gzipped
+open(os.path.join(D, 'tess-stub.js'), 'w').write("/* Stands in for tesseract.js in the browser test: checks Folio put the language data in tesseract.js's own cache\n   (IndexedDB keyval-store, idb-keyval's layout) as a read-only cache, then answers with what the native tesseract read in scan.png */\nwindow.Tesseract={createWorker:async(langs,oem,o={})=>{\n  const key=(o.cachePath||'.')+'/'+langs+'.traineddata';\n  const db=await new Promise((res,rej)=>{const r=indexedDB.open('keyval-store');r.onupgradeneeded=()=>r.result.createObjectStore('keyval');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});\n  const v=await new Promise(res=>{const q=db.transaction('keyval').objectStore('keyval').get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined);});\n  db.close();\n  const S=window.__ocrStub={langs,oem,opts:{cachePath:o.cachePath,cacheMethod:o.cacheMethod,workerPath:o.workerPath,corePath:o.corePath},seeded:v?v.length:0,calls:0};\n  if(!v){o.errorHandler?.('Error: no language data in the cache');return new Promise(()=>{});}\n  const ref=await (await fetch('ocr-scan.json')).json(),sc=(b,k)=>({x0:b.x0*k,y0:b.y0*k,x1:b.x1*k,y1:b.y1*k});\n  return {\n    async recognize(img,opt,out){\n      const bm=await createImageBitmap(img),k=bm.width/ref.w;\n      S.calls++;S.last={w:bm.width,h:bm.height,blocks:!!out?.blocks};\n      for(let i=1;i<=3;i++){o.logger?.({status:'recognizing text',progress:i/3});await new Promise(r=>setTimeout(r,30));}\n      return {data:{blocks:ref.blocks.map(b=>({...b,bbox:sc(b.bbox,k),paragraphs:b.paragraphs.map(p=>({...p,bbox:sc(p.bbox,k),lines:p.lines.map(l=>({...l,bbox:sc(l.bbox,k),baseline:sc(l.baseline,k),rowAttributes:{rowHeight:l.rowAttributes.rowHeight*k},words:l.words.map(w=>({...w,bbox:sc(w.bbox,k)}))}))}))}))}};\n    },\n    async reinitialize(l){S.langs=l;},\n    async terminate(){}\n  };\n}};\n")
+
+# ----- Stage 6 part 3: a tilted scan (scan.png turned 2.5 degrees clockwise), as a PDF with a page of text after it
+tl = Image.open(os.path.join(D, 'scan.png')).convert('L').rotate(-2.5, resample=Image.BICUBIC, fillcolor=255)
+tl.save(os.path.join(D, 'tilt.png'))
+c = canvas.Canvas(os.path.join(D, 'tilt.pdf'), pagesize=letter); c.drawImage(os.path.join(D, 'tilt.png'), 0, 0, W, H)
+c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with text of its own is left as it is.'); c.save()

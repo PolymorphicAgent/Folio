@@ -1,0 +1,447 @@
+#!/usr/bin/env node
+/* Folio and its feedback service (stage 8 parts 3a and 3b): one file, no dependencies (Node's own http, fs, zlib,
+   crypto and fetch). The public port (PORT, 8080) serves Folio from SITE_DIR (folio.html at /, and a folio.config.json
+   that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. The panel's port
+   (PANEL_PORT, 8081) lists the reports to search, sort, page through, mark done or delete: keep it on the LAN, behind
+   PANEL_KEY. Reports are kept one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs),
+   and addresses stay in memory, for the rate limits. Settings are environment variables (config below; docs/hosting.md
+   lists them, and deploy/ has the Docker files). */
+'use strict';
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
+
+const num=(v,d)=>{const n=Number(v);return v!==undefined&&v!==''&&Number.isFinite(n)?n:d;};
+const yes=(v,d)=>v===undefined||v===''?d:!/^(0|no|false|off)$/i.test(String(v).trim());
+function config(env=process.env){
+  const topic=String(env.NTFY_TOPIC||'').trim();
+  return {
+    port:num(env.PORT,8080),panelPort:num(env.PANEL_PORT,8081),host:env.BIND_HOST||'0.0.0.0',panelHost:env.PANEL_BIND_HOST||'0.0.0.0',
+    dataDir:env.DATA_DIR||'/app/data',siteDir:env.SITE_DIR||'',contact:String(env.CONTACT||'').trim().slice(0,80),
+    origins:String(env.ALLOW_ORIGINS||'').split(',').map(s=>s.trim().replace(/\/+$/,'')).filter(Boolean),
+    trustProxy:Math.max(0,Math.floor(num(env.TRUST_PROXY,0))),ipHeader:String(env.CLIENT_IP_HEADER||'').trim().toLowerCase(),
+    rateMax:num(env.RATE_MAX,5),rateMinutes:num(env.RATE_MINUTES,10),dayMax:num(env.DAY_MAX,20),hourMax:num(env.HOUR_MAX,100),
+    minSeconds:num(env.MIN_SECONDS,3),maxBytes:num(env.MAX_BYTES,65536),maxReports:num(env.MAX_REPORTS,5000),
+    keepDays:num(env.KEEP_DAYS,365),keepDoneDays:num(env.KEEP_DONE_DAYS,30),
+    ntfyUrl:env.NTFY_URL||(topic?String(env.NTFY_SERVER||'https://ntfy.sh').trim().replace(/\/+$/,'')+'/'+encodeURIComponent(topic):''),
+    ntfyToken:env.NTFY_TOKEN||'',ntfyClick:env.NTFY_CLICK||'',ntfyText:yes(env.NTFY_FIRST_LINE,true),
+    panelKey:String(env.PANEL_KEY||'')
+  };
+}
+
+/* ===== The parts tests/server/test.js checks on their own ===== */
+/* who's asking: the socket's address, or with TRUST_PROXY proxies in front, the address the nearest of them saw
+   (X-Forwarded-For grows to the right, so entries a client sends itself come first and don't count) */
+function clientAddr(remote,xff,trust){
+  if(!trust) return String(remote||'');
+  const hops=String(xff||'').split(',').map(s=>s.trim()).filter(Boolean);
+  return hops.length>=trust?hops[hops.length-trust]:String(remote||'');
+}
+/* the address the rate limits go by: CLIENT_IP_HEADER when it's set and sent (cf-connecting-ip behind Cloudflare), else clientAddr */
+function who(q,c){
+  const v=c.ipHeader?q.headers[c.ipHeader]:'';
+  if(typeof v==='string'&&v.trim()) return v.split(',')[0].trim();
+  return clientAddr(q.socket?.remoteAddress,q.headers['x-forwarded-for'],c.trustProxy);
+}
+/* at most rateMax hits in rateMinutes and dayMax a day from one address, and hourMax an hour from everyone */
+class Limiter{
+  constructor(c){this.c=c;this.m=new Map();this.all=[];}
+  hit(key,now=Date.now()){
+    const c=this.c,w=c.rateMinutes*60e3,day=864e5;
+    const a=(this.m.get(key)||[]).filter(t=>now-t<day),recent=a.filter(t=>now-t<w);
+    if(recent.length>=c.rateMax) return {ok:false,why:'rate',retry:Math.ceil((w-(now-recent[0]))/1000)};
+    if(a.length>=c.dayMax) return {ok:false,why:'rate',retry:Math.ceil((day-(now-a[0]))/1000)};
+    this.all=this.all.filter(t=>now-t<36e5);
+    if(this.all.length>=c.hourMax) return {ok:false,why:'busy',retry:Math.ceil((36e5-(now-this.all[0]))/1000)};
+    a.push(now);this.m.set(key,a);this.all.push(now);
+    return {ok:true};
+  }
+  sweep(now=Date.now()){
+    for(const [k,a] of this.m){const b=a.filter(t=>now-t<864e5);if(b.length) this.m.set(k,b);else this.m.delete(k);}
+  }
+}
+const LIM={text:5000,steps:3000,email:200,field:200,errors:5,msg:500,frames:6,frame:300};
+const str=(v,n)=>typeof v==='string'&&v.length<=n;
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/* a report from Folio's form (fbPayload), checked and cut down to the fields it sends; drop: a bot's, answered as if kept */
+function validate(b,c){
+  if(!b||typeof b!=='object'||Array.isArray(b)) return {error:'not-a-report'};
+  if(typeof b.website==='string'&&b.website.trim()) return {drop:'honeypot'};
+  if(!(Number(b.elapsed)>=c.minSeconds)) return {drop:'too-fast'};
+  const kind=b.kind==='idea'||b.kind==='problem'?b.kind:null;
+  if(!kind) return {error:'kind'};
+  const text=typeof b.text==='string'?b.text.trim():'';
+  if(!text) return {error:'text'};
+  if(text.length>LIM.text) return {error:'text-too-long'};
+  const steps=kind==='problem'&&typeof b.steps==='string'?b.steps.trim():'';
+  if(steps.length>LIM.steps) return {error:'steps-too-long'};
+  const email=typeof b.email==='string'?b.email.trim():'';
+  if(email&&(email.length>LIM.email||!EMAIL.test(email))) return {error:'email'};
+  let details=null;
+  if(b.details!=null){
+    const d=b.details;
+    if(typeof d!=='object'||Array.isArray(d)) return {error:'details'};
+    details={};
+    for(const k of ['build','browser','system','window','language','secure','where','touch']){
+      if(d[k]==null) continue;
+      if(!str(d[k],LIM.field)) return {error:'details'};
+      details[k]=d[k];
+    }
+    const E=d.errors==null?[]:d.errors;
+    if(!Array.isArray(E)||E.length>LIM.errors) return {error:'details'};
+    details.errors=[];
+    for(const e of E){
+      const fr=e?.frames==null?[]:e.frames;
+      if(!e||typeof e!=='object'||!str(e.msg,LIM.msg)||(e.at!=null&&!str(e.at,20))||!Array.isArray(fr)||fr.length>LIM.frames||!fr.every(x=>str(x,LIM.frame))) return {error:'details'};
+      details.errors.push({at:e.at||'',kind:e.kind==='shown'?'shown':'uncaught',msg:e.msg,frames:fr,n:Math.max(1,Math.min(1e6,Math.floor(Number(e.n)||1)))});
+    }
+  }
+  return {report:{kind,text,steps,email,details}};
+}
+/* what ntfy is told: the kind, and the first line unless NTFY_FIRST_LINE is no; never the email or the details */
+function notice(r,text=true){
+  const first=(String(r.text||'').split('\n').find(l=>l.trim())||'').trim();
+  return {title:r.kind==='idea'?'Folio: an idea':'Folio: a problem',body:text?(first.length>200?first.slice(0,199)+'…':first):'Open the feedback panel to read it.',tags:r.kind==='idea'?'bulb':'bug'};
+}
+/* the reports to keep: done ones for keepDoneDays after they were marked done, any for keepDays */
+function retain(list,now,c){
+  const D=864e5;
+  return list.filter(r=>{
+    const at=Date.parse(r.at)||0,done=r.done?Date.parse(r.done)||0:0;
+    if(c.keepDays>0&&now-at>c.keepDays*D) return false;
+    if(done&&now-done>c.keepDoneDays*D) return false;
+    return true;
+  });
+}
+/* the Access-Control-Allow-Origin for a request's origin, if it's allowed */
+function cors(origin,c){
+  if(!origin) return null;
+  if(c.origins.includes('*')) return '*';
+  const o=String(origin).replace(/\/+$/,'');
+  return c.origins.includes(o)?o:null;
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const two=n=>String(n).padStart(2,'0');
+const when=iso=>{const d=new Date(iso);return isNaN(d)?'':`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;};
+/* a report's technical details as text, the way Folio's preview shows them */
+function detailsText(d){
+  const L=[];
+  for(const [k,v] of [['Folio','build'],['Browser','browser'],['System','system'],['Window','window'],['Language','language'],['Secure context','secure'],['Running in','where'],['Touch','touch']]) if(d[v]) L.push(k+': '+d[v]);
+  const E=d.errors||[];
+  L.push('Recent errors:'+(E.length?'':' none'));
+  E.forEach((e,i)=>{
+    L.push(`${i+1}. ${e.at} ${e.kind==='shown'?'Folio showed: ':''}${e.msg}${e.n>1?` (${e.n} times)`:''}`);
+    for(const s of e.frames||[]) L.push('   '+s);
+  });
+  return L.join('\n');
+}
+const SORTS={new:'Newest first',old:'Oldest first',problems:'Problems first',ideas:'Ideas first'},PERS=[10,25,50];
+/* the panel's view from its address: show (open, done, all), q (the search), sort, per (page size) and page */
+function viewOf(sp){
+  const g=k=>String(sp.get(k)||'');
+  return {show:['open','done','all'].includes(g('show'))?g('show'):'open',q:g('q').trim().slice(0,200),sort:Object.hasOwn(SORTS,g('sort'))?g('sort'):'new',
+    per:PERS.includes(Number(g('per')))?Number(g('per')):10,page:Math.max(1,Math.floor(Number(g('page')))||1)};
+}
+/* a view's address, leaving out what's as it would be anyway */
+function qs(v){
+  const p=new URLSearchParams();
+  if(v.show!=='open') p.set('show',v.show);
+  if(v.q) p.set('q',v.q);
+  if(v.sort!=='new') p.set('sort',v.sort);
+  if(v.per!==10) p.set('per',String(v.per));
+  if(v.page>1) p.set('page',String(v.page));
+  const s=p.toString();
+  return s?'?'+s:'';
+}
+/* the search's words ("quoted words" stay together), and everything about a report it looks through */
+const terms=q=>[...String(q).toLowerCase().matchAll(/"([^"]*)"|(\S+)/g)].map(m=>(m[1]??m[2]).trim()).filter(Boolean);
+const hay=r=>[r.kind==='idea'?'an idea':'a problem',r.text,r.steps,r.email,r.details?detailsText(r.details):'',when(r.at),r.done?'done '+when(r.done):'',r.id].join('\n').toLowerCase();
+/* the reports a view shows: filtered, searched (every word somewhere), sorted, and the page of them */
+function select(list,v){
+  const T=terms(v.q),at=r=>Date.parse(r.at)||0,newest=(a,b)=>at(b)-at(a),first=k=>(a,b)=>(a.kind===k?0:1)-(b.kind===k?0:1)||newest(a,b);
+  const rows=list.filter(r=>(v.show==='all'||(v.show==='done')===!!r.done)&&(!T.length||(s=>T.every(t=>s.includes(t)))(hay(r))));
+  rows.sort(v.sort==='old'?(a,b)=>at(a)-at(b):v.sort==='problems'?first('problem'):v.sort==='ideas'?first('idea'):newest);
+  const total=rows.length,pages=Math.max(1,Math.ceil(total/v.per)),page=Math.min(v.page,pages);
+  return {rows:rows.slice((page-1)*v.per,page*v.per),total,pages,page,from:total?(page-1)*v.per+1:0,to:Math.min(total,page*v.per)};
+}
+/* the page buttons: all of them up to 7, otherwise the first, the last and the current one's neighbours, with gaps (0) */
+function pageLinks(page,pages){
+  if(pages<=7) return Array.from({length:pages},(_,i)=>i+1);
+  const a=[...new Set([1,pages,page-1,page,page+1].filter(n=>n>=1&&n<=pages))].sort((x,y)=>x-y),out=[];
+  a.forEach((n,i)=>{if(i&&n-a[i-1]>1) out.push(0);out.push(n);});
+  return out;
+}
+/* a file in the site's folder for a path (/ is folio.html), or null: outside it, hidden (a dot name) or badly encoded */
+function sitePath(dir,p){
+  let s;
+  try{s=decodeURIComponent(p);}catch(e){return null;}
+  if(s===''||s==='/') s='/folio.html';
+  if(s.includes('\0')||s.includes('\\')||/(^|\/)\./.test(s)) return null;
+  const root=path.resolve(dir),f=path.resolve(root,'.'+s);
+  return f.startsWith(root+path.sep)?f:null;
+}
+/* the panel's key: a sign-in sets a cookie made from it (changing the key signs everyone out); scripts send it as Bearer */
+const token=k=>crypto.createHmac('sha256',k).update('folio feedback panel').digest('base64url');
+const eq=(a,b)=>crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(),crypto.createHash('sha256').update(String(b)).digest());
+function authed(h,key){
+  if(!key) return true;
+  const m=/(?:^|;\s*)fbk=([^;]+)/.exec(h.cookie||'');
+  if(m&&eq(m[1].trim(),token(key))) return true;
+  const b=/^Bearer\s+(.+)$/i.exec(h.authorization||'');
+  return !!b&&eq(b[1].trim(),key);
+}
+/* a change in the panel must come from its own page: the browser says so (Sec-Fetch-Site), or its Origin is this host */
+function sameSite(q){
+  const s=q.headers['sec-fetch-site'];
+  if(s) return s==='same-origin';
+  const o=q.headers.origin;
+  if(!o) return true;
+  try{return new URL(o).host===q.headers.host;}catch(e){return false;}
+}
+const CSS=`:root{color-scheme:light dark;--ink:#1d2433;--ink-2:#4b5567;--line:#d8dde6;--bg:#f5f6f9;--card:#fff;--accent:#2457d6;--on-accent:#fff;--danger:#b3261e}
+@media (prefers-color-scheme:dark){:root{--ink:#e6e9ef;--ink-2:#a8b0c0;--line:#333b4b;--bg:#13161c;--card:#1b1f28;--accent:#86a8ff;--on-accent:#10131a;--danger:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:20px;margin:0}
+a{color:var(--accent)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.tabs{display:flex;gap:16px;margin:6px 0 12px}
+.tabs a[aria-current]{color:var(--ink);font-weight:600;text-decoration:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar input[type=search]{flex:1 1 240px;min-width:0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+input,select{padding:5px 9px}
+button{padding:4px 12px;cursor:pointer}
+button:hover{border-color:var(--ink-2)}
+label{color:var(--ink-2)}
+.r{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.r.done{opacity:.72}
+.r header{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;color:var(--ink-2);font-size:12.5px}
+.r header b{color:var(--ink);font-size:13.5px}
+.t,.s{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.s{color:var(--ink-2)}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--ink-2)}
+pre{margin:6px 0 0;padding:8px 10px;border-radius:6px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.acts{display:flex;gap:8px;margin-top:10px}
+form{margin:0}
+.del{color:var(--danger)}
+.empty{color:var(--ink-2);margin:24px 0}
+.pager{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+.count{color:var(--ink-2);margin-right:auto}
+.pages{display:flex;flex-wrap:wrap;gap:4px}
+.pages a,.pages span{min-width:32px;padding:3px 9px;border-radius:6px;text-align:center}
+.pages a{border:1px solid var(--line);text-decoration:none}
+.pages span[aria-current]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.pages .gap{color:var(--ink-2)}
+.login{max-width:380px;padding-top:14vh}
+.login form{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.bad{color:var(--danger)}`;
+const head=(nonce,title)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style nonce="${nonce}">${CSS}</style></head>`;
+/* the panel: tabs (open, done, all), search and sort at the top, the reports, and at the bottom the page size and page buttons */
+function listPage(list,v,nonce,keyed){
+  const open=list.filter(r=>!r.done).length,done=list.length-open,s=select(list,v),cur={...v,page:s.page},back=qs(cur).slice(1);
+  const tab=(k,label)=>`<a href="/${qs({...v,show:k,page:1})}"${k===v.show?' aria-current="page"':''}>${label}</a>`;
+  const hid=o=>Object.entries(o).filter(([,x])=>x!==''&&x!=null).map(([k,x])=>`<input type="hidden" name="${k}" value="${esc(x)}">`).join('');
+  const opts=(o,at)=>o.map(([k,l])=>`<option value="${k}"${String(k)===String(at)?' selected':''}>${l}</option>`).join('');
+  const card=r=>`<article class="r${r.done?' done':''}"><header><b>${r.kind==='idea'?'An idea':'A problem'}</b><span>${esc(when(r.at))}</span>`
+    +(r.email?`<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:'<span>no email</span>')+(r.done?`<span>done ${esc(when(r.done))}</span>`:'')+'</header>'
+    +`<p class="t">${esc(r.text)}</p>`+(r.steps?`<p class="s">Steps: ${esc(r.steps)}</p>`:'')
+    +(r.details?`<details><summary>Technical details</summary><pre>${esc(detailsText(r.details))}</pre></details>`:'')
+    +`<div class="acts"><form class="done-f" method="post" action="/r/${esc(r.id)}/${r.done?'undone':'done'}">${hid({back})}<button>${r.done?'Reopen':'Done'}</button></form>`
+    +`<form class="del-f" method="post" action="/r/${esc(r.id)}/delete">${hid({back})}<button class="del">Delete</button></form></div></article>`;
+  const pl=s.total>v.per?pageLinks(s.page,s.pages):[];
+  const pages=pl.length?'<nav class="pages" aria-label="Pages">'+(s.page>1?`<a href="/${qs({...cur,page:s.page-1})}">‹ Previous</a>`:'')
+    +pl.map(n=>n===0?'<span class="gap">…</span>':n===s.page?`<span aria-current="page">${n}</span>`:`<a href="/${qs({...cur,page:n})}">${n}</a>`).join('')
+    +(s.page<s.pages?`<a href="/${qs({...cur,page:s.page+1})}">Next ›</a>`:'')+'</nav>':'';
+  const none=v.q?'Nothing matches that search.':v.show==='done'?'Nothing is marked done.':v.show==='all'?'No reports yet.':'No open reports.';
+  return head(nonce,'Folio feedback')+'<body><main>'
+    +`<header class="top"><h1>Folio feedback</h1>${keyed?'<form method="post" action="/logout"><button>Sign out</button></form>':''}</header>`
+    +`<nav class="tabs">${tab('open',`Open (${open})`)}${tab('done',`Done (${done})`)}${tab('all','All')}</nav>`
+    +`<form class="bar" method="get" action="/" role="search">${hid({show:v.show==='open'?'':v.show,per:v.per===10?'':v.per})}`
+    +`<input type="search" name="q" value="${esc(v.q)}" placeholder="Search everything" aria-label="Search everything">`
+    +`<label>Sort <select name="sort" data-go>${opts(Object.entries(SORTS),v.sort)}</select></label><button>Search</button></form>`
+    +(s.rows.length?s.rows.map(card).join(''):`<p class="empty">${none}</p>`)
+    +`<footer class="pager"><form method="get" action="/">${hid({show:v.show==='open'?'':v.show,sort:v.sort==='new'?'':v.sort,q:v.q})}`
+    +`<label>Show <select name="per" data-go>${opts(PERS.map(n=>[n,String(n)]),v.per)}</select> per page</label><noscript><button>Show</button></noscript></form>`
+    +`<span class="count">${s.total?`Showing ${s.from}–${s.to} of ${s.total}`:''}</span>${pages}</footer></main>`
+    +`<script nonce="${nonce}">document.addEventListener('change',e=>{if(e.target.matches('select[data-go]')) e.target.form.submit();});`
+    +`document.addEventListener('submit',e=>{if(e.target.classList.contains('del-f')&&!confirm('Delete this report?')) e.preventDefault();});</script></body></html>`;
+}
+function loginPage(nonce,bad){
+  return head(nonce,'Folio feedback')+'<body><main class="login"><h1>Folio feedback</h1>'
+    +'<form method="post" action="/login"><label for="key">Access key</label><input id="key" type="password" name="key" autocomplete="current-password" autofocus required><button>Open the panel</button></form>'
+    +(bad?'<p class="bad" role="alert">That key didn’t work.</p>':'')+'</main></body></html>';
+}
+
+/* ===== The service ===== */
+class Store{
+  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.list=[];this.bad=0;}
+  load(){
+    fs.mkdirSync(this.dir,{recursive:true});
+    let s='';
+    try{s=fs.readFileSync(this.file,'utf8');}catch(e){if(e.code!=='ENOENT') throw e;}
+    for(const l of s.split('\n')){
+      if(!l.trim()) continue;
+      try{const r=JSON.parse(l);if(r&&typeof r.id==='string') this.list.push(r);else this.bad++;}catch(e){this.bad++;}
+    }
+    return this;
+  }
+  add(r){fs.appendFileSync(this.file,JSON.stringify(r)+'\n');this.list.push(r);}
+  save(){const t=this.file+'.tmp';fs.writeFileSync(t,this.list.map(r=>JSON.stringify(r)+'\n').join(''));fs.renameSync(t,this.file);}
+}
+const TYPES={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
+  '.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'};
+/* Folio's own files, from SITE_DIR: read again when they change, gzipped once, with an ETag */
+class Site{
+  constructor(c){this.c=c;this.dir=path.resolve(c.siteDir);this.cache=new Map();}
+  file(f){
+    let st;
+    try{st=fs.statSync(f);}catch(e){return null;}
+    if(!st.isFile()) return null;
+    const k=this.cache.get(f);
+    if(k&&k.m===st.mtimeMs&&k.n===st.size) return k;
+    const buf=fs.readFileSync(f),type=TYPES[path.extname(f).toLowerCase()]||'application/octet-stream';
+    const x={m:st.mtimeMs,n:st.size,buf,type,etag:'"'+crypto.createHash('sha1').update(buf).digest('base64url')+'"',
+      gz:/^text\/|json|javascript|svg|manifest/.test(type)&&buf.length>1024?zlib.gzipSync(buf,{level:9}):null};
+    this.cache.set(f,x);
+    return x;
+  }
+  serve(q,res,p){
+    const H={'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Cache-Control':'no-cache'},bare=q.method==='HEAD';
+    if(p==='/folio.config.json'){
+      res.writeHead(200,{...H,'Content-Type':'application/json; charset=utf-8'});
+      return res.end(bare?undefined:JSON.stringify({feedback:{url:'api/feedback',contact:this.c.contact}}));
+    }
+    const f=sitePath(this.dir,p),x=f&&this.file(f);
+    if(!x){
+      res.writeHead(404,{...H,'Content-Type':'text/plain; charset=utf-8'});
+      return res.end(bare?undefined:p==='/'?'Folio isn’t here yet: put folio.html in the site folder.':'Not found.');
+    }
+    const h={...H,'Content-Type':x.type,ETag:x.etag,Vary:'Accept-Encoding'};
+    if(q.headers['if-none-match']===x.etag){res.writeHead(304,h);return res.end();}
+    const gz=!!x.gz&&/\bgzip\b/.test(q.headers['accept-encoding']||''),body=gz?x.gz:x.buf;
+    res.writeHead(200,{...h,'Content-Length':body.length,...(gz?{'Content-Encoding':'gzip'}:{})});
+    res.end(bare?undefined:body);
+  }
+}
+function readBody(q,max){
+  return new Promise((res,rej)=>{
+    let n=0,over=false;
+    const parts=[];
+    q.on('data',d=>{n+=d.length;if(n>max){over=true;parts.length=0;if(n>max*16) q.destroy();}else parts.push(d);});
+    q.on('end',()=>over?rej(Object.assign(new Error('too large'),{code:413})):res(Buffer.concat(parts).toString('utf8')));
+    q.on('error',rej);
+  });
+}
+async function notify(c,r){
+  if(!c.ntfyUrl) return;
+  const n=notice(r,c.ntfyText),h={Title:n.title,Tags:n.tags};
+  if(c.ntfyClick) h.Click=c.ntfyClick;
+  if(c.ntfyToken) h.Authorization='Bearer '+c.ntfyToken;
+  try{
+    const res=await fetch(c.ntfyUrl,{method:'POST',headers:h,body:n.body,signal:AbortSignal.timeout(8000)});
+    if(!res.ok) console.log('ntfy answered',res.status);
+  }catch(e){console.log('ntfy failed:',e?.message||e);}
+}
+function publicHandler(c,store,lim,site){
+  return async(q,res)=>{
+    const u=new URL(q.url,'http://x');
+    if(u.pathname!=='/api/feedback'&&u.pathname!=='/health'){
+      if(site&&(q.method==='GET'||q.method==='HEAD')) return site.serve(q,res,u.pathname);
+      q.resume();res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','X-Content-Type-Options':'nosniff'});return res.end('Not found.');
+    }
+    const allow=cors(q.headers.origin,c);
+    const H={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    if(allow) Object.assign(H,{'Access-Control-Allow-Origin':allow,'Access-Control-Expose-Headers':'Retry-After',Vary:'Origin'});
+    const send=(code,o,x={})=>{res.writeHead(code,{...H,...x});res.end(o==null?undefined:JSON.stringify(o));};
+    if(u.pathname==='/health') return send(200,{ok:true});
+    if(q.method==='OPTIONS'){
+      const x=allow?{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400'}:{};
+      if(allow&&q.headers['access-control-request-private-network']==='true') x['Access-Control-Allow-Private-Network']='true';
+      return send(204,null,x);
+    }
+    if(q.method!=='POST') return send(405,{error:'method'},{Allow:'POST, OPTIONS'});
+    const t=lim.hit(who(q,c));
+    if(!t.ok){q.resume();return send(t.why==='busy'?503:429,{error:t.why},{'Retry-After':String(t.retry)});}
+    let body;
+    try{body=JSON.parse(await readBody(q,c.maxBytes));}
+    catch(e){return e.code===413?send(413,{error:'too-large'}):send(400,{error:'bad-json'});}
+    const v=validate(body,c);
+    if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
+    if(v.error) return send(400,{error:v.error});
+    if(store.list.length>=c.maxReports) return send(503,{error:'full'});
+    const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...v.report};
+    try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
+    console.log('report',r.id,'('+r.kind+')');
+    notify(c,r);
+    send(201,{ok:true,id:r.id});
+  };
+}
+function panelHandler(c,store,tries){
+  return async(q,res)=>{
+    const u=new URL(q.url,'http://x'),nonce=crypto.randomBytes(12).toString('base64'),html='text/html; charset=utf-8',plain='text/plain; charset=utf-8';
+    const H={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin',
+      'Content-Security-Policy':`default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`};
+    const end=(code,type,body,x={})=>{res.writeHead(code,{...H,'Content-Type':type,...x});res.end(body);};
+    const go=(to,x={})=>end(303,plain,'',{Location:to,...x});
+    const form=async()=>new URLSearchParams(await readBody(q,4096).catch(()=>''));
+    if(u.pathname==='/login'){
+      if(!c.panelKey){q.resume();return go('/');}
+      if(q.method==='POST'){
+        const t=tries.hit(who(q,c)),f=await form();
+        if(!t.ok) return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});
+        if(!eq(f.get('key')||'',c.panelKey)) return go('/login?bad=1');
+        return go('/',{'Set-Cookie':`fbk=${token(c.panelKey)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`});
+      }
+      q.resume();
+      return end(200,html,loginPage(nonce,u.searchParams.has('bad')));
+    }
+    if(!authed(q.headers,c.panelKey)){
+      q.resume();
+      return q.method==='GET'&&u.pathname==='/'?go('/login'):end(401,plain,'Sign in to the panel first.');
+    }
+    if(q.method==='GET'&&u.pathname==='/') return end(200,html,listPage(store.list,viewOf(u.searchParams),nonce,!!c.panelKey));
+    if(q.method==='GET'&&u.pathname==='/api/reports') return end(200,'application/json; charset=utf-8',JSON.stringify(store.list.slice().reverse()));
+    const m=q.method==='POST'&&u.pathname.match(/^\/r\/([\w-]{1,40})\/(done|undone|delete)$/);
+    if(m||(q.method==='POST'&&u.pathname==='/logout')){
+      const f=await form();
+      if(!sameSite(q)) return end(403,plain,'Changes have to come from the panel itself.');
+      if(!m) return go('/login',{'Set-Cookie':'fbk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});
+      const r=store.list.find(x=>x.id===m[1]);
+      if(r){
+        if(m[2]==='delete') store.list.splice(store.list.indexOf(r),1);
+        else r.done=m[2]==='done'?new Date().toISOString():null;
+        try{store.save();}catch(e){console.log('the reports couldn’t be saved:',e.message);}
+      }
+      return go('/'+qs(viewOf(f.has('back')?new URLSearchParams(f.get('back')):u.searchParams)));
+    }
+    q.resume();end(404,plain,'Not found.');
+  };
+}
+/* a handler's surprise becomes a 500, not a crash */
+const safe=f=>(q,res)=>Promise.resolve().then(()=>f(q,res)).catch(e=>{console.log('error:',e?.message||e);try{if(!res.headersSent) res.writeHead(500);res.end();}catch(x){}});
+function start(c=config()){
+  try{fs.mkdirSync(c.dataDir,{recursive:true});fs.accessSync(c.dataDir,fs.constants.W_OK);}
+  catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (chown) or mount another one.`);process.exit(1);}
+  const store=new Store(c.dataDir).load(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
+  const sweep=()=>{
+    const n=store.list.length;
+    store.list=retain(store.list,Date.now(),c);
+    if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
+    lim.sweep();tries.sweep();
+  };
+  sweep();
+  const timer=setInterval(sweep,6*36e5);
+  timer.unref();
+  const pub=http.createServer(safe(publicHandler(c,store,lim,site))),pan=http.createServer(safe(panelHandler(c,store,tries)));
+  for(const s of [pub,pan]){s.requestTimeout=15000;s.headersTimeout=10000;s.keepAliveTimeout=5000;}
+  pub.listen(c.port,c.host);pan.listen(c.panelPort,c.panelHost);
+  const where=site?(fs.existsSync(path.join(site.dir,'folio.html'))?'serving folio.html from '+site.dir:'waiting for folio.html in '+site.dir):'off';
+  console.log(`Folio feedback: site ${where}; reports on port ${c.port}; the panel on ${c.panelPort} (${c.panelKey?'key set':'NO KEY: open to the whole network'}); ${store.list.length} kept`
+    +(store.bad?`, ${store.bad} unreadable line(s) skipped`:'')+(c.ntfyUrl?'; ntfy on':''));
+  const stop=()=>{clearInterval(timer);pub.close();pan.close();process.exit(0);};
+  process.on('SIGTERM',stop);process.on('SIGINT',stop);
+  return {pub,pan,store};
+}
+module.exports={config,clientAddr,who,Limiter,validate,notice,retain,cors,esc,detailsText,viewOf,qs,terms,select,pageLinks,sitePath,token,eq,authed,sameSite,listPage,loginPage,Store,Site,start};
+if(require.main===module) start();

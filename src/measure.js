@@ -1,0 +1,285 @@
+
+/* ===== Stage 5 part 3b: Measure =====
+   Three tools in the Annotate group: Distance (drag from one point to another), Perimeter (click each corner, then
+   double-click or press Enter) and Area (the same, closed). Shift keeps a segment level, upright or at 45°. Each
+   measurement is a comment object (type measure) labelled with its value; the document's scale (App.mscale: "1 in on
+   the page = 10 ft", and decimal places) applies to all of them, so changing it relabels every one. Saved files get
+   Line, PolyLine and Polygon annotations with /Measure dictionaries, as Acrobat writes them, and the value as their text. */
+Object.assign(ICONS,{
+  mdist:'<path d="M4.5 17.5l13-13"/><path d="M3 15l3 3M15 3l3 3"/><path d="M8.5 13.5l1.4 1.4M11.5 10.5l1.4 1.4"/>',
+  mperim:'<path d="M5 18l3-11 8 3 3 8"/><circle cx="5" cy="18" r="1.3"/><circle cx="8" cy="7" r="1.3"/><circle cx="16" cy="10" r="1.3"/><circle cx="19" cy="18" r="1.3"/>',
+  marea:'<path d="M5 18l2-12 11 3 1 9z" fill="currentColor" fill-opacity=".16"/>',
+  mscale:'<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 8v3M11 8v4M15 8v3M19 8v2"/>'
+});
+
+/* ===== Measurement math (pure, unit-tested) ===== */
+/* Points per unit */
+const M_UNITS={pt:1,in:72,ft:864,yd:2592,mi:4561920,mm:72/25.4,cm:72/2.54,m:7200/2.54,km:7200000/2.54};
+const M_DEF={pv:1,pu:'in',rv:1,ru:'in',prec:2};
+/* A path's length (page units), and the area it encloses (shoelace) */
+function mLen(P){let L=0;for(let i=0;i+3<P.length;i+=2) L+=Math.hypot(P[i+2]-P[i],P[i+3]-P[i+1]);return L;}
+function mArea(P){const n=Math.floor(P.length/2);let A=0;for(let i=0;i<n;i++){const j=(i+1)%n;A+=P[2*i]*P[2*j+1]-P[2*j]*P[2*i+1];}return Math.abs(A)/2;}
+/* Page units to the scale's real units (lengths; squared for areas) */
+const mK=sc=>(sc.rv/(sc.pv||1))/(M_UNITS[sc.pu]||72);
+/* A number with a fixed count of decimals and thousands separators */
+function mNum(v,prec){const s=(Math.round(v*10**prec)/10**prec).toFixed(prec),[i,d]=s.split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d?'.'+d:'');}
+/* A measurement's value as shown: kind dist, perim or area; P its points in page units */
+function mText(kind,P,sc){
+  const k=mK(sc),pr=sc.prec??2;
+  return kind==='area'?`${mNum(mArea(P)*k*k,pr)} ${sc.ru}²`:`${mNum(mLen(P)*k,pr)} ${sc.ru}`;
+}
+const mScaleStr=sc=>{const t=v=>mNum(v,4).replace(/\.?0+$/,'');return `${t(sc.pv)} ${sc.pu} = ${t(sc.rv)} ${sc.ru}`;};
+/* Shift: b moved onto the nearest level, upright or 45° line from a (how far the pointer went along it) */
+function mSnap(ax,ay,bx,by){const dx=bx-ax,dy=by-ay,a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),c=Math.cos(a),sn=Math.sin(a),L=Math.max(0,dx*c+dy*sn);return [ax+L*c,ay+L*sn];}
+/* Where the label goes (y down): above the middle of a distance, of a perimeter's longest side, or at an area's centroid */
+function mLabelAt(kind,P){
+  const n=Math.floor(P.length/2);
+  if(kind==='area'&&n>=3){
+    let A=0,cx=0,cy=0;
+    for(let i=0;i<n;i++){const j=(i+1)%n,c=P[2*i]*P[2*j+1]-P[2*j]*P[2*i+1];A+=c;cx+=(P[2*i]+P[2*j])*c;cy+=(P[2*i+1]+P[2*j+1])*c;}
+    if(Math.abs(A)>1e-9) return {x:cx/(3*A),y:cy/(3*A),ax:cx/(3*A),ay:cy/(3*A)};
+    let sx=0,sy=0;for(let i=0;i<n;i++){sx+=P[2*i];sy+=P[2*i+1];}return {x:sx/n,y:sy/n,ax:sx/n,ay:sy/n};
+  }
+  let b=0,bl=-1;
+  for(let i=0;i+1<n;i++){const l=Math.hypot(P[2*i+2]-P[2*i],P[2*i+3]-P[2*i+1]);if(l>bl){bl=l;b=i;}}
+  const x0=P[2*b],y0=P[2*b+1],x1=P[2*b+2]??x0,y1=P[2*b+3]??y0,L=Math.hypot(x1-x0,y1-y0)||1;
+  let nx=(y1-y0)/L,ny=-(x1-x0)/L;
+  if(ny>0||(ny===0&&nx<0)){nx=-nx;ny=-ny;}
+  return {x:(x0+x1)/2+nx*10,y:(y0+y1)/2+ny*10,ax:(x0+x1)/2,ay:(y0+y1)/2};
+}
+/* The label where it was dragged to (lab: its offset from where it goes by itself), and the point its leader starts at */
+const mLabel=(kind,P,lab)=>{const d=mLabelAt(kind,P);return {...d,x:d.x+(lab?.[0]||0),y:d.y+(lab?.[1]||0),moved:Math.hypot(lab?.[0]||0,lab?.[1]||0)>1};};
+/* The scale from a line drawn along something of known length: L page units long stand for value ru (1 pu = rv ru) */
+const mCalib=(L,value,ru,pu)=>({pv:1,pu,rv:value/(L/(M_UNITS[pu]||72)),ru});
+const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
+/* ===== end of measurement math ===== */
+
+const M_KIND={dist:'Distance',perim:'Perimeter',area:'Area'},M_COLOR='#D32F2F',SVGNS='http://www.w3.org/2000/svg';
+App.mscale={...M_DEF};
+{
+  const snap0=History.snap,rest0=History.restore;
+  History.snap=label=>({...snap0(label),ms:JSON.stringify(App.mscale)});
+  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.repaint(false);};
+}
+/* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
+function mSvg(kind,P,c,sw,t,lab){
+  const r=v=>Math.round(v*100)/100,n=Math.floor(P.length/2),pts=[];
+  for(let i=0;i<n;i++) pts.push(`${r(P[2*i])},${r(P[2*i+1])}`);
+  let s=kind==='area'&&n>=3?`<polygon class="q" points="${pts.join(' ')}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"/>`
+    :`<polyline points="${pts.join(' ')}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/><polyline class="hit" points="${pts.join(' ')}" fill="none" stroke="transparent" stroke-width="${Math.max(8,sw+6)}"/>`;
+  if(kind==='dist'&&n===2){
+    const L=Math.hypot(P[2]-P[0],P[3]-P[1])||1,nx=-(P[3]-P[1])/L*(3+sw),ny=(P[2]-P[0])/L*(3+sw);
+    for(const i of [0,2]) s+=`<line x1="${r(P[i]-nx)}" y1="${r(P[i+1]-ny)}" x2="${r(P[i]+nx)}" y2="${r(P[i+1]+ny)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  }else for(let i=0;i<n;i++) s+=`<circle cx="${r(P[2*i])}" cy="${r(P[2*i+1])}" r="${r(sw+0.9)}" fill="${c}"/>`;
+  if(t&&n>=2){
+    const L=mLabel(kind,P,lab),fs=9,w=Measure.w(t,{font:'sans',size:fs})+8,hh=fs+5;
+    if(L.moved) s+=`<line x1="${r(L.ax)}" y1="${r(L.ay)}" x2="${r(L.x)}" y2="${r(L.y)}" stroke="${c}" stroke-width=".75" stroke-dasharray="2.5 1.5"/>`;
+    s+=`<g class="mlab"><rect x="${r(L.x-w/2)}" y="${r(L.y-hh/2)}" width="${r(w)}" height="${r(hh)}" rx="2" fill="#fff" stroke="${c}" stroke-width=".75"/><text x="${r(L.x)}" y="${r(L.y+fs*0.35)}" text-anchor="middle" font-size="${fs}" font-family="Arimo, Arial, Helvetica, sans-serif" fill="#1E2430">${esc(t)}</text></g>`;
+  }
+  return s;
+}
+ObjTypes.measure={
+  label:o=>(M_KIND[o?.kind]||'Distance').toLowerCase(),
+  handles:[],noRotate:true,
+  make(){return h('div','ob ob-ms');},
+  paint(o,el){
+    place(el,o);cmClass(el,o);opac(el,o);
+    const P=o.pts||[],c=esc(o.color||M_COLOR),sw=o.sw||1.5,t=mText(o.kind,P,App.mscale),s=svgIn(el,o.w,o.h),k=[o.kind,c,sw,o.w,o.h,P.join(),t,o.lab?.join()].join('|');
+    if(s._k===k) return;
+    s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t,o.lab);
+  },
+  cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
+  cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
+};
+const MeasureT={
+  st:null,/* the measurement being drawn: {kind, p, v, P (page units), cur, t} */
+  draw(){
+    const S=this.st;
+    if(!S||!S.v.alive) return;
+    const el=S.v.layer('mlive');
+    let svg=el.firstChild;
+    if(!svg){svg=document.createElementNS(SVGNS,'svg');svg.setAttribute('class','cmsvg');svg.setAttribute('preserveAspectRatio','none');el.append(svg);}
+    svg.setAttribute('viewBox',`0 0 ${S.p.w} ${S.p.h}`);
+    const P=[...S.P,...(S.cur||[])],live=S.kind==='area'&&P.length===4?'perim':S.kind;
+    svg.innerHTML=P.length>=4?mSvg(live,P,M_COLOR,1.5,mText(live,P,App.mscale)):`<circle cx="${P[0]}" cy="${P[1]}" r="2.4" fill="${M_COLOR}"/>`;
+  },
+  clear(){
+    const S=this.st;
+    if(S){S.v.layers?.mlive?.remove();if(S.v.layers) delete S.v.layers.mlive;}
+    this.st=null;this.keys(false);
+  },
+  cancel(){this.clear();},
+  at(S,e){const Q=clientToNative(S.v,e.clientX,e.clientY);return [Q.x,Q.y];},
+  down(e,hit,kind){
+    if(App.pinching||!hit?.p||!hit.v) return;
+    const p=hit.p,v=hit.v;
+    if(kind==='dist'){
+      this.clear();
+      const S=this.st={kind,p,v,P:[hit.x,hit.y],cur:null};
+      const mv=ev=>{let b=this.at(S,ev);if(ev.shiftKey) b=mSnap(S.P[0],S.P[1],b[0],b[1]);S.cur=b;this.draw();};
+      const unf=scrollFollow(e,mv);
+      const up=()=>{unf();window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);
+        if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);
+        if(this.st===S) this.clear();};
+      window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+      this.draw();
+      return;
+    }
+    if(this.st&&(this.st.p!==p||this.st.kind!==kind)) this.finish();
+    const T=this.st,now=performance.now();
+    if(!T){this.st={kind,p,v,P:[hit.x,hit.y],cur:null,t:now};this.keys(true);this.draw();return;}
+    const n=T.P.length,lx=T.P[n-2],ly=T.P[n-1];
+    let q=[hit.x,hit.y];
+    if(e.shiftKey) q=mSnap(lx,ly,q[0],q[1]);
+    /* the second press of a double-click lands on the corner the first one added: that finishes it */
+    if(now-T.t<450&&Math.hypot(q[0]-lx,q[1]-ly)<=4/Math.max(0.2,App.z||1)){this.finish();return;}
+    T.P.push(q[0],q[1]);T.t=now;T.cur=null;this.draw();
+  },
+  move(e){
+    const S=this.st;
+    if(!S||S.kind==='dist') return;
+    let b=this.at(S,e);
+    if(e.shiftKey){const n=S.P.length;b=mSnap(S.P[n-2],S.P[n-1],b[0],b[1]);}
+    S.cur=b;this.draw();
+  },
+  finish(){
+    const S=this.st;
+    if(!S) return;
+    if(S.P.length>=(S.kind==='area'?6:4)) this.make(S.p,S.kind,S.P);
+    this.clear();
+  },
+  keys(on){
+    if(on&&!this.kh){
+      this.kh=e=>{
+        if(!this.st||Dialog.stack.length) return;
+        if(e.key==='Enter'){e.preventDefault();e.stopPropagation();this.finish();}
+        else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.clear();}
+        else if(e.key==='Backspace'){e.preventDefault();e.stopPropagation();if(this.st.P.length>2){this.st.P.length-=2;this.draw();}else this.clear();}
+      };
+      window.addEventListener('keydown',this.kh,true);
+    }else if(!on&&this.kh){window.removeEventListener('keydown',this.kh,true);this.kh=null;}
+  },
+  make(p,kind,P){
+    if(!App.pages.includes(p)) return;
+    if(this.cal&&kind==='dist'){this.cal=false;status('');this.calAsk(mLen(P));return null;}/* drawing a known length for the scale */
+    const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;
+    const o={id:uid('o'),type:'measure',kind,x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,rot:0,color:M_COLOR,sw:1.5,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*100)/100),ann:mkAnn()};
+    History.push(M_KIND[kind]);
+    p.objs.push(o);objsChanged(p);
+    return o;
+  },
+  repaint(dirty=true){for(const p of App.pages) if(p.objs.some(o=>o.type==='measure')){if(dirty) objsChanged(p);else for(const V of [Viewer.views.get(p.id),Thumbs.views.get(p.id)]) if(V) try{syncObjs(V);}catch(e){}}},
+  /* the length the drawn line stands for */
+  async calAsk(L){
+    if(!(L>0.5)) return;
+    const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
+    const val=h('input',{class:'field',type:'number',min:'0',step:'any',value:'1',style:{width:'110px'},'aria-label':'The line’s real length'});
+    const un=h('select',{class:'field','aria-label':'Its unit'});for(const u of U) un.append(h('option',{value:u,selected:u===sc.ru||null},u));
+    const body=h('div','hf-dlg ms-dlg',h('p','ms-note',`The line you drew is ${mNum(L/(M_UNITS[sc.pu]||72),3)} ${sc.pu} long on the page. How long is it really?`),h('div','op-row',h('span','lab','It is'),val,un));
+    const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>{val.focus();val.select();}});
+    const n=parseFloat(val.value);
+    if(v!=='on'||!(n>0)) return;
+    const S={...mCalib(L,n,un.value,sc.pu),prec:sc.prec??2};
+    History.push('Measurement scale');
+    App.mscale=S;markDirty();this.repaint();
+    toast(`Scale: ${mScaleStr(S)}`);
+  },
+  async dialog(){
+    if(!App.pages.length) return;
+    const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
+    const num=(v,lab)=>h('input',{class:'field',type:'number',min:'0',step:'any',value:String(v),style:{width:'96px'},'aria-label':lab});
+    const sel=(v,lab)=>{const s=h('select',{class:'field','aria-label':lab});for(const u of U) s.append(h('option',{value:u,selected:u===v||null},u));return s;};
+    const pv=num(sc.pv,'Length on the page'),pu=sel(sc.pu,'Unit on the page'),rv=num(sc.rv,'Length it stands for'),ru=sel(sc.ru,'Unit it stands for'),st={prec:sc.prec??2};
+    const body=h('div','hf-dlg ms-dlg',
+      h('div','op-row',h('span','lab','On the page'),pv,pu),
+      h('div','op-row',h('span','lab','Stands for'),rv,ru),
+      h('div','op-row',h('span','lab','Decimals'),seg([[0,'0'],[1,'1'],[2,'2'],[3,'3']],st.prec,v=>{st.prec=+v;})),
+      h('p','ms-note','Every measurement in this document uses this scale.'));
+    const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Draw a known length…',value:'draw'},{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
+    if(v==='draw'){this.cal=true;setTool('mdist');status('Drag along something whose length you know, then type that length.');return;}
+    if(!v) return;
+    const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec};
+    History.push('Measurement scale');
+    App.mscale=n;markDirty();this.repaint();
+    toast(`Scale: ${mScaleStr(n)}`);
+  }
+};
+for(const [id,kind,label,key,hint] of [
+  ['mdist','dist','Distance','d','Drag from one point to another. Shift keeps it level, upright or at 45°.'],/* also draws the known length for Scale */
+  ['mperim','perim','Perimeter',null,'Click each corner; double-click or press Enter to finish. Backspace takes back a corner.'],
+  ['marea','area','Area',null,'Click each corner of the area; double-click or press Enter to finish.']])
+  Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
+    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);},leave(){status('');MeasureT.clear();MeasureT.cal=false;},
+    down(e,hit){MeasureT.down(e,hit,kind);},
+    hover(e){MeasureT.move(e);}});
+Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
+group('comment').items.push('|','mdist','mperim','marea','mscale');
+bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
+/* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
+   that read it, and an appearance drawn as on screen */
+PageOps.prototype.measure=async function(o,P,t){
+  const c=o.color||M_COLOR,sw=o.sw||1.5,n=Math.floor(P.length/2),f=await this.w.font({font:'sans'}),fs=9,k=0.5523;
+  const path=()=>{let s=`${nf(P[0])} ${nf(P[1])} m `;for(let i=1;i<n;i++) s+=`${nf(P[2*i])} ${nf(P[2*i+1])} l `;return s+(o.kind==='area'?'h ':'');};
+  let s='q\n'+this.alpha(o.opacity)+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w 1 J 1 j\n`;
+  if(o.kind==='area') s+='q\n'+this.alpha(0.12)+path()+'f\nQ\n';
+  s+=path()+'S\n';
+  if(o.kind==='dist'&&n===2){
+    const L=Math.hypot(P[2]-P[0],P[3]-P[1])||1,nx=-(P[3]-P[1])/L*(3+sw),ny=(P[2]-P[0])/L*(3+sw);
+    for(const i of [0,2]) s+=`${nf(P[i]-nx)} ${nf(P[i+1]-ny)} m ${nf(P[i]+nx)} ${nf(P[i+1]+ny)} l S\n`;
+  }else for(let i=0;i<n;i++){const x=P[2*i],y=P[2*i+1],r=sw+0.9;s+=`${nf(x+r)} ${nf(y)} m ${nf(x+r)} ${nf(y+k*r)} ${nf(x+k*r)} ${nf(y+r)} ${nf(x)} ${nf(y+r)} c ${nf(x-k*r)} ${nf(y+r)} ${nf(x-r)} ${nf(y+k*r)} ${nf(x-r)} ${nf(y)} c ${nf(x-r)} ${nf(y-k*r)} ${nf(x-k*r)} ${nf(y-r)} ${nf(x)} ${nf(y-r)} c ${nf(x+k*r)} ${nf(y-r)} ${nf(x+r)} ${nf(y-k*r)} ${nf(x+r)} ${nf(y)} c f\n`;}
+  /* the label, upright, where the screen puts it (mLabelAt works y down, so in PDF space with y turned) */
+  const Y=[];for(let i=0;i<n;i++) Y.push(P[2*i],-P[2*i+1]);
+  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  if(La.moved) s+=`q 0.75 w [2.5 1.5] 0 d ${nf(La.ax)} ${nf(-La.ay)} m ${nf(lx)} ${nf(ly)} l S Q\n`;
+  s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
+  this.s+=s;
+  const B=mBounds([...P,lx-bw/2,ly-bh/2,lx+bw/2,ly+bh/2]),m=sw+6;
+  return [B[0]-m,B[1]-m,B[2]+m,B[3]+m].map(v=>+nf(v));
+};
+{
+  const c0=PdfWriter.prototype.comments;
+  PdfWriter.prototype.comments=async function(pg,p){
+    await c0.call(this,pg,p);
+    const list=p.objs.filter(o=>o.type==='measure'&&o.ann&&(o.pts||[]).length>=4);
+    if(!list.length) return;
+    const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
+    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFString.of(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+    let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
+    for(const o of list){
+      const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
+      const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
+      const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
+        CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
+        IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
+        Measure:{Type:'Measure',Subtype:'RL',R:PDFString.of(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+        AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
+      if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
+      if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
+      const ref=ctx.register(ctx.obj(A));
+      arr.push(ref);
+      for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
+    }
+  };
+}
+/* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures) */
+Boot.push(()=>{
+  $('#desk').addEventListener('pointerdown',e=>{
+    const g=e.target.closest?.('.ob-ms .mlab');
+    if(!g||e.button!==0||App.tool!=='select') return;
+    const el=g.closest('.ob'),v=[...Viewer.views.values()].find(V=>V.pg?.contains(el)),p=v?.p,o=p?.objs.find(x=>x.id===el?.dataset.oid);
+    if(!o||o.locked) return;
+    e.preventDefault();e.stopPropagation();
+    if(!(Sel.page===p.id&&Sel.ids.size===1&&Sel.ids.has(o.id))) Sel.set(p.id,[o.id]);
+    const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
+    let moved=false;
+    const mv=ev=>{
+      const q=clientToNative(v,ev.clientX,ev.clientY);
+      if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');}
+      o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];objsChanged(p);
+    };
+    const unf=scrollFollow(e,mv);
+    const up=()=>{unf();window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+  },true);
+});

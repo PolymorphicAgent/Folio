@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Facts about a saved PDF, or a zip of PDFs, as JSON for the browser smoke test.
+Usage: python3 check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
+px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
+import io, json, sys, zipfile
+import pikepdf, pypdfium2 as pdfium
+
+def facts(data, q):
+    pdf = pikepdf.open(io.BytesIO(data))
+    pages = list(pdf.pages)
+    idx = {p.obj.objgen: i for i, p in enumerate(pages)}
+    f = {'n': len(pages), 'rot': [int(p.obj.get('/Rotate', 0)) for p in pages],
+         'crop': [[round(float(x), 2) for x in p.obj.get('/CropBox', p.obj.get('/MediaBox'))] for p in pages],
+         'info': {str(k)[1:]: str(v) for k, v in pdf.docinfo.items()}, 'xmp': '/Metadata' in pdf.Root,
+         'annots': [[str(a.get('/Subtype')) for a in p.obj.get('/Annots', [])] for p in pages],
+         'pok': all(a.get('/P') is None or a.get('/P').objgen == p.obj.objgen for p in pages for a in p.obj.get('/Annots', []))}
+    def annx(p):
+        arr = list(p.obj.get('/Annots', [])); og = [a.objgen for a in arr]; out = []
+        for a in arr:
+            irt = a.get('/IRT')
+            out.append({'s': str(a.get('/Subtype')), 't': str(a.get('/T', '')), 'c': str(a.get('/Contents', '')), 'ap': '/AP' in a,
+                        'irt': og.index(irt.objgen) if irt is not None and irt.objgen in og else None,
+                        'q': len(a.get('/QuadPoints', [])), 'ink': len(a.get('/InkList', [])), 'le': [str(x) for x in a.get('/LE', [])],
+                        'uri': str(a['/A'].get('/URI', '')) if '/A' in a else '', 'dest': idx.get(a['/Dest'][0].objgen) if '/Dest' in a and len(a['/Dest']) else None})
+        return out
+    f['annx'] = [annx(p) for p in pages]
+    def inh(x, key):
+        for _ in range(32):
+            if x is None: return None
+            if key in x: return x[key]
+            x = x.get('/Parent')
+        return None
+    def fields():
+        out = []
+        def walk(d, pre, depth):
+            if depth > 30: return
+            t = d.get('/T'); name = (pre + '.' if pre else '') + str(t) if t is not None else pre
+            kids = list(d.get('/Kids', [])); sub = [k for k in kids if '/T' in k]
+            for k in sub: walk(k, name, depth + 1)
+            ws = [k for k in kids if '/T' not in k] if kids else [d]
+            if ws:
+                v = inh(d, '/V')
+                out.append({'name': name, 'ft': str(inh(d, '/FT')), 'ff': int(inh(d, '/Ff') or 0),
+                            'v': None if v is None else [str(x) for x in v] if isinstance(v, pikepdf.Array) else str(v),
+                            'w': [{'as': str(w['/AS']) if '/AS' in w else None, 'pg': idx.get(w['/P'].objgen) if '/P' in w else None,
+                                   'mkr': int(w['/MK'].get('/R', 0)) if '/MK' in w else 0, 'ap': '/AP' in w, 'r': [round(float(x), 1) for x in w.get('/Rect', [])]} for w in ws]})
+        for d in pdf.Root.get('/AcroForm', {}).get('/Fields', []): walk(d, '', 0)
+        return out
+    f['fields'] = fields()
+    f['fonts'] = [[str(x.get('/BaseFont')) for x in p.obj.get('/Resources', {}).get('/Font', {}).values()] if '/Font' in p.obj.get('/Resources', {}) else [] for p in pages]
+    f['images'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Image')
+    out = []
+    with pdf.open_outline() as ol:
+        def walk(items, d):
+            for it in items:
+                dest = it.destination
+                pg = idx.get(dest[0].objgen) if isinstance(dest, pikepdf.Array) and len(dest) else None
+                out.append([d, str(it.title), pg]); walk(it.children, d + 1)
+        walk(ol.root, 0)
+    f['outline'] = out
+    hay = b''
+    for o in pdf.objects:
+        if isinstance(o, pikepdf.Stream):
+            try: hay += o.read_bytes() + b'\n'
+            except Exception: pass
+    f['found'] = [t for t in q.get('find', []) if t.encode('latin-1') in hay]
+    doc = pdfium.PdfDocument(data)
+    if q.get('forms'): doc.init_forms()
+    f['text'] = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    f['px'] = []
+    for pi, x0, y0, x1, y1 in q.get('px', []):
+        im = doc[pi].render(scale=2).to_pil().convert('RGB').crop((int(x0 * 2), int(y0 * 2), int(x1 * 2), int(y1 * 2)))
+        b = im.tobytes(); px = [b[i:i + 3] for i in range(0, len(b), 3)]; n = len(px)
+        lum = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in px]
+        f['px'].append([round(min(lum))] + [round(sum(c[k] for c in px) / n) for k in range(3)] + [round(max(lum))])
+    return f
+
+if __name__ == '__main__':
+    data = open(sys.argv[1], 'rb').read()
+    q = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+    if data[:2] == b'PK':
+        z = zipfile.ZipFile(io.BytesIO(data))
+        out = []
+        for n in z.namelist():
+            b = z.read(n)
+            if n.lower().endswith('.pdf'):
+                p = pikepdf.open(io.BytesIO(b)); out.append([n, len(p.pages), len(p.Root.get('/AcroForm', {}).get('/Fields', []))])
+            else:
+                from PIL import Image
+                im = Image.open(io.BytesIO(b)); out.append([n, im.width, im.height])
+        print(json.dumps({'bad': z.testzip(), 'files': out}))
+    else:
+        print(json.dumps(facts(data, q)))

@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""Folio unit tests.
+
+Pulls the pure (DOM-free) functions out of src/*.js, stubs what they need, and checks them in Node:
+page geometry, snapping, crop math, alignment on rotated pages, unit parsing, Images-to-PDF layout,
+text wrapping / caret / baselines, PDF text-line detection, PDF dates, and image-file parsers
+(rotated phone photos, CMYK, progressive JPEG, PNG transparency, WebP, GIF, TIFF, SVG).
+
+Run from anywhere:  python3 tests/run_unit_tests.py
+Needs: node. Pillow (PIL) is optional; without it the image-parser tests are skipped.
+If you rename or move a function, update the extraction markers in build_harness().
+"""
+import json, os, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'src')
+
+
+def read(name):
+    with open(os.path.join(SRC, name), encoding='utf-8') as f:
+        return f.read()
+
+
+def between(src, start, end):
+    """Text from `start` up to (not including) the next `end`."""
+    i = src.index(start)
+    j = src.index(end, i + len(start))
+    return src[i:j] + '\n'
+
+
+def func(src, name):
+    """A whole top-level `function name(...){...}` by brace matching."""
+    i = src.index('function ' + name + '(')
+    j = src.index('{', i)
+    depth = 0
+    for k in range(j, len(src)):
+        if src[k] == '{':
+            depth += 1
+        elif src[k] == '}':
+            depth -= 1
+            if depth == 0:
+                return src[i:k + 1] + '\n'
+    raise ValueError('unbalanced braces in ' + name)
+
+
+def make_images(d):
+    """Real image files for the parser tests. Returns False if Pillow is missing."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    base = Image.new('RGB', (400, 300), (200, 80, 40))
+    for o in (1, 3, 6, 8):
+        ex = Image.Exif()
+        ex[0x0112] = o
+        base.save(os.path.join(d, f'orient{o}.jpg'), exif=ex.tobytes(), dpi=(300, 300))
+    ex = Image.Exif()
+    ex[0x0112] = 6
+    ex.get_ifd(0x8769)[0x9003] = '2024:05:17 09:30:00'
+    base.save(os.path.join(d, 'dated.jpg'), exif=ex.tobytes())
+    base.save(os.path.join(d, 'prog.jpg'), progressive=True, quality=85)
+    base.convert('L').save(os.path.join(d, 'gray.jpg'))
+    base.convert('CMYK').save(os.path.join(d, 'cmyk.jpg'))
+    Image.new('RGBA', (120, 80), (0, 0, 255, 128)).save(os.path.join(d, 'rgba.png'), dpi=(144, 144))
+    Image.new('P', (50, 50)).save(os.path.join(d, 'pal.png'), transparency=0)
+    Image.new('RGB', (64, 64), (1, 2, 3)).save(os.path.join(d, 'opaque.png'))
+    Image.new('RGB', (64, 64)).save(os.path.join(d, 'lossless.webp'), lossless=True)
+    Image.new('RGB', (64, 64)).save(os.path.join(d, 'lossy.webp'), quality=80)
+    frames = [Image.new('P', (20, 20), i) for i in range(3)]
+    frames[0].save(os.path.join(d, 'anim.gif'), save_all=True, append_images=frames[1:], loop=0)
+    Image.new('RGB', (30, 30)).save(os.path.join(d, 'img.tif'))
+    with open(os.path.join(d, 'a.svg'), 'w') as f:
+        f.write('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200"/></svg>')
+    with open(os.path.join(d, 'b.svg'), 'w') as f:
+        f.write('<svg preserveAspectRatio="xMinYMin slice" width="120px" height="60" xmlns="http://www.w3.org/2000/svg"></svg>')
+    return True
+
+
+def build_harness():
+    core, app, view2, images = read('core.js'), read('app.js'), read('view2.js'), read('images.js')
+    objects, imgtools, objpanel = read('objects.js'), read('imgtools.js'), read('objpanel.js')
+    text, edittext, comments = read('text.js'), read('edittext.js'), read('comments.js')
+    viewer, pdfimages = read('viewer.js'), read('pdfimages.js')
+    fillsign, redact, forms = read('fillsign.js'), read('redact.js'), read('forms.js')
+    organize, save, formsave, streams, pdffonts, twins, pagetools = read('organize.js'), read('save.js'), read('formsave.js'), read('streams.js'), read('pdffonts.js'), read('twins.js'), read('pagetools.js')
+    cline = lambda s, start: next(l for l in s.split('\n') if l.startswith(start))
+    js = [
+        "const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));",
+        "let Units={u:'in'};",
+        "const Measure={w:(s,o)=>[...s].length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
+        "const viewOf=()=>null,paintObj=()=>{},Overlay={now(){}};",
+        "const PAPER={letter:[612,792],a4:[595.28,841.89],legal:[612,1008]};",
+        "const MARG={none:0,small:18,large:36};let st;",
+        func(core, 'latin1'), func(core, 'rotVec'),
+        between(core, 'const rotOf=', 'function setGeom'),
+        func(app, 'imgKind'),
+        between(view2, 'const PAPERS=', 'function pdfDate'), func(view2, 'pdfDate'),
+        func(images, 'parseTiff'), func(images, 'parseJpeg'), func(images, 'parsePng'),
+        func(images, 'webpInfo'), func(images, 'svgSize'), func(images, 'svgPrep'),
+        between(images, '  const layout=it=>{', '  const grid=h('),
+        between(objects, 'const D2R', 'function unionAABB'), func(objects, 'cursorFor'),
+        between(objects, 'const Snap={', '/* ===== Selection overlay'),
+        func(imgtools, 'fullImg'),
+        between(imgtools, 'const Crop={', '  handle(e,k0){') + '};',
+        func(objpanel, 'toDisp'), func(objpanel, 'dispAABB'), func(objpanel, 'moveDisp'), func(objpanel, 'parseLen'),
+        between(text, 'const lhOf', '/* Characters the built-in'),
+        between(edittext, 'const TextModel={', 'bus.on('),
+        func(edittext, 'lineRect'), func(edittext, 'lineAt'), func(edittext, 'runsOf'),
+        "const charW=()=>1;",  # every character equally wide
+        between(comments, '/* ===== Comment geometry', '/* ===== end of comment geometry'),
+        func(viewer, 'hidBox'), func(viewer, 'gateCtx'),
+        between(pdfimages, '/* ===== Image placements', '/* ===== end of image placements'),
+        between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
+        "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
+        cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
+        "let uidN=0;const uid=(p='x')=>p+'_'+(uidN++);",
+        between(organize, '/* ===== Page operations (pure', '/* ===== end of page operations'),
+        between(save, '/* ===== Writer math (pure', '/* ===== end of writer math'),
+        between(formsave, '/* ===== Field appearance math (pure', '/* ===== end of field appearance math'),
+        between(streams, '/* ===== Content streams (pure', '/* ===== end of content streams'),
+        between(pdffonts, '/* ===== PDF font tables (pure', '/* ===== end of PDF font tables'),
+        between(read('look.js'), '/* ===== Palettes (pure', '/* ===== end of palettes'),
+        between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
+        between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
+        between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
+        between(read('fonts.js'), '/* ===== Font files (pure', '/* ===== end of font files'),
+        between(read('fonts.js'), '/* ===== Font chooser order (pure', '/* ===== end of font chooser order'),
+        twins,
+        between(pagetools, '/* ===== Header and footer text (pure', '/* ===== end of header and footer text'),
+        between(read('home.js'), '/* ===== Home page lists (pure', '/* ===== end of home page lists'),
+        between(read('docs.js'), '/* ===== Tab math (pure', '/* ===== end of tab math'),
+        between(read('tour.js'), '/* ===== Tour text (pure', '/* ===== end of tour text'),
+        between(read('backup.js'), '/* ===== Backup files (pure', '/* ===== end of backup files'),
+        between(read('protect.js'), '/* ===== PDF encryption (pure', '/* ===== end of PDF encryption'),
+        between(read('protect.js'), '/* ===== PDF decryption (pure', '/* ===== end of PDF decryption'),
+        between(read('print.js'), '/* ===== Print layout (pure', '/* ===== end of print layout'),
+        cline(fillsign, 'const sameVal='), cline(fillsign, 'const emptyVal='), cline(fillsign, 'const ffam='), cline(fillsign, 'const sigSize='),
+    ]
+    tests = r'''
+let pass=0,fail=0;const LATER=[];
+const ok=(name,cond,got)=>{if(cond) pass++;else{fail++;console.log('FAIL',name,got===undefined?'':JSON.stringify(got));}};
+const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
+
+// --- Object geometry and snapping
+{const b=objAABB({x:10,y:20,w:100,h:50,rot:90});ok('AABB of a 90° box',near(b.x,35)&&near(b.y,-5)&&near(b.w,50)&&near(b.h,100),b);}
+ok('normDeg',normDeg(-90)===270&&normDeg(450)===90&&normDeg(359.999)===0);
+ok('handle cursor follows rotation',cursorFor('n',0)==='ns-resize'&&cursorFor('n',90)==='ew-resize');
+Snap.th=()=>7;
+{const s=Snap.axis([100,150,200],[0,306,612,203],7);ok('snap to the nearest edge',s&&s.d===3&&s.v===203,s);ok('no snap beyond threshold',Snap.axis([100],[120],7)===null);}
+
+// --- Crop math on a rotated, flipped image round-trips exactly
+{const ob={x:100,y:100,w:200,h:100,rot:30,flipH:true},F=fullImg(ob);
+ Crop.on={p:null,o:ob,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:ob.w,fh:ob.h,G:F.G,fH:true,fV:false};
+ Crop.on.fx=100;Crop.on.fw=100;Crop.apply();
+ ok('crop box',near(ob.x,106.699)&&near(ob.y,75)&&ob.w===100&&ob.crop.x===0.5&&ob.crop.w===0.5,ob);
+ const F2=fullImg(ob);ok('full image recovered',near(F2.FW,200)&&near(F2.FH,100)&&near(F2.fx,100)&&near(F2.G.x,200)&&near(F2.G.y,150),F2);
+ Crop.on={o:{},FW:200,FH:100,fx:0,fy:0,fw:200,fh:100};
+ ok('square ratio from a corner',JSON.stringify(Crop.fitRatio('se',{x1:0,y1:0,x2:200,y2:100},0,0,180,100,1))==='[0,0,100,100]');}
+
+// --- Alignment works in the page's displayed orientation
+{const pg={w:612,h:792,rot0:90,rot:0,crop:null},box={x:0,y:0,w:100,h:50,rot:0},d=dispAABB(box,pg);
+ ok('bounds on a rotated page',near(d.x,742)&&near(d.y,0)&&near(d.w,50)&&near(d.h,100),d);
+ moveDisp(box,pg,-742,0);ok('align left on a rotated page',near(dispAABB(box,pg).x,0));}
+ok('parseLen',near(parseLen('2'),144)&&near(parseLen('50 mm'),141.732)&&near(parseLen('3cm'),85.039)&&near(parseLen('200px'),150)&&near(parseLen('1,5'),108));
+
+// --- Images to PDF page layout
+st={size:'letter',orient:'auto',margin:'small'};
+{const L=layout({asset:{w:4032,h:3024,dpi:72},rot:0});ok('landscape photo on Letter',L.pw===792&&L.ph===612&&near(L.x,18)&&near(L.y,22.5)&&near(L.w,756),L);
+ const R=layout({asset:{w:4032,h:3024,dpi:72},rot:90});ok('rotated photo gets a portrait page',R.pw===612&&R.ph===792&&R.rot===90,R);}
+st={size:'match',orient:'auto',margin:'none'};
+{const L=layout({asset:{w:2550,h:3300,dpi:300},rot:0});ok('300 dpi scan matches Letter',near(L.pw,612)&&near(L.ph,792),L);}
+
+// --- Text layout, caret and baselines (stub font: every character is 0.5 em)
+{const o={text:'The quick brown fox jumps over well-known dogs\n\nEnd',size:10,pad:0,w:60,lh:1.2,font:'sans'},L=layoutText(o);
+ ok('wrapping',JSON.stringify(L.lines)==='["The quick ","brown fox ","jumps over ","well-known ","dogs","","End"]',L.lines);
+ ok('line start offsets',JSON.stringify(L.starts)==='[0,10,20,31,42,47,48]',L.starts);
+ ok('long words break by character',JSON.stringify(layoutText({text:'Supercalifragilistic',size:10,pad:0,w:40,font:'sans'}).lines)==='["Supercal","ifragili","stic"]');
+ o.x=0;o.y=0;o.w=60;o.h=L.H;o.rot=0;ok('caret from a click',caretAt(o,{x:12,y:18})===12,caretAt(o,{x:12,y:18}));}
+{const e={text:'x',size:10,pad:0,lh:1.2,auto:true,font:'sans'};ok('baseline offset',near(baselineOf(e,0),9.465),baselineOf(e,0));}
+{const b={x:100,y:100,w:50,h:20,rot:30},tl=()=>{const [px,py]=rotVec(-b.w/2,-b.h/2,b.rot);return [b.x+b.w/2+px,b.y+b.h/2+py];},t0=tl();
+ keepAnchor(b,80,20,0,0);const t1=tl();ok('resizing keeps the anchor corner',near(t0[0],t1[0])&&near(t0[1],t1[1]),[t0,t1]);}
+
+// --- Line detection from PDF.js text content (page 612 x 792)
+{const it=(str,x,y,w,size=10,rot=0)=>{const a=Math.cos(rot*D2R)*size,b=Math.sin(rot*D2R)*size;return {str,width:w,fontName:'f1',transform:[a,b,-b,a,x,y]};};
+ const tc={styles:{f1:{ascent:0.9,descent:-0.2,fontFamily:'sans-serif'}},items:[it('Hello ',72,700,30),it('world',102,700,27),it('Total',400,700,25),
+   it('Second line',72,686,55),it('Third line',72,672,50),it('Big heading',72,740,120,20),it('Sideways',300,300,40,10,90),it('\uFB01ne print',72,600,45)]};
+ const lines=TextModel.lines(tc,{view:[0,0,612,792]}),T=lines.map(l=>l.text);
+ ok('runs on one baseline join into a line',T.includes('Hello world'),T);
+ ok('table columns stay separate',T.includes('Total'),T);
+ ok('ligatures are expanded',T.includes('fine print'),T);
+ const side=lines.find(l=>l.text==='Sideways');ok('rotated text keeps its angle',side&&near(side.ang,-90),side);
+ ok('hit test',lineAt({lines},{x:100,y:792-700-3},new Set())?.text==='Hello world');
+ const runs=runsOf(lines.filter(l=>Math.round(l.ang)===0)).map(r=>r.map(l=>l.text).join('|'));
+ ok('paragraph grouping',runs.includes('Hello world|Second line|Third line')&&runs.includes('Total')&&runs.includes('Big heading'),runs);}
+
+// --- Comments: text markup quads, lines, ink (stub font: every character equally wide)
+{const it=(str,x,y,w,size=10,rot=0)=>{const a=Math.cos(rot*D2R)*size,b=Math.sin(rot*D2R)*size;return {str,width:w,fontName:'f1',transform:[a,b,-b,a,x,y]};};
+ const tc={styles:{f1:{ascent:0.8,descent:-0.2,fontFamily:'sans-serif'}},items:[it('Hello ',72,700,30),it('world',102,700,25),it('Next line',72,686,45)]};
+ const items=TextModel.items(tc,{view:[0,0,612,792]}),A=charAt(items,{x:84,y:90},0.8);
+ ok('click lands on a character boundary',A&&A.k===0&&A.c===2,A);
+ ok('no text far away',charAt(items,{x:300,y:400},0.8)===null);
+ const S=segsBetween(items,{k:1,c:3},A);
+ ok('selection runs in content order',JSON.stringify(S)==='[{"k":0,"c0":2,"c1":6},{"k":1,"c0":0,"c1":3}]',S);
+ const Q=quadsOf(items,S);
+ ok('one quad per line, trailing space trimmed',Q.quads.length===1&&JSON.stringify(Q.quads[0])==='[82,84,117,84,82,94,117,94]'&&Q.text==='llo wor',Q);
+ const Q2=quadsOf(items,segsBetween(items,{k:0,c:0},{k:2,c:4}));
+ ok('multi-line selection',Q2.quads.length===2&&JSON.stringify(Q2.quads[1])==='[72,98,92,98,72,108,92,108]'&&Q2.text==='Hello world Next',Q2);
+ const B=markupBox(Q2.quads);
+ ok('markup box keeps quads relative',B.x===72&&B.y===84&&B.w===55&&B.h===24&&JSON.stringify(B.q[1])==='[0,14,20,14,0,24,20,24]',B);
+ const side=TextModel.items({styles:tc.styles,items:[it('Sideways',300,300,40,10,90)]},{view:[0,0,612,792]}),q=quadsOf(side,[{k:0,c0:0,c1:8}]).quads[0];
+ ok('rotated text: glyph tops face the rotation',[292,492,292,452,302,492,302,452].every((v,i)=>near(q[i],v)),q);}
+{const o={sw:2};setLine(o,{x:10,y:10},{x:110,y:110});const E=lineEnds(o);
+ ok('line from two points',near(o.w,141.421)&&o.h===2&&o.rot===45&&near(E[0].x,10,0.05)&&near(E[1].y,110,0.05),[o,E]);
+ setLine(o,{x:110,y:10},{x:10,y:10});const R=lineEnds(o);ok('line drawn right to left',o.rot===180&&near(R[0].x,110,0.05)&&near(R[1].x,10,0.05),R);
+ setLine(o,{x:50,y:100},{x:50,y:0});ok('line drawn upward',o.rot===270&&near(lineEnds(o)[1].y,0,0.05));}
+{const o={sw:2};setInk(o,[[0,0,10,0,10,10]]);
+ ok('ink box padded by half the stroke',o.x===-1&&o.y===-1&&o.w===12&&o.h===12&&o.paths[0][0]===0.0833,o);
+ const P=inkAbs(o)[0];ok('ink round trip',[0,0,10,0,10,10].every((v,i)=>near(P[i],v,0.002)),P);
+ o.rot=90;const R=inkAbs(o)[0];ok('rotated ink',near(R[0],10,0.002)&&near(R[1],0,0.002),R);}
+ok('simplify drops collinear points',JSON.stringify(simplify([0,0,1,0,2,0,3,0],0.1))==='[0,0,3,0]');
+ok('simplify keeps corners',JSON.stringify(simplify([0,0,1,0,2,5,3,0,4,0],1))==='[0,0,2,5,4,0]');
+ok('smooth paths',smoothPath([0.5,0.5],10,10)==='M5 5h0.01'&&smoothPath([0,0,1,1],10,20)==='M0 0L10 20'&&smoothPath([0,0,1,0,1,1],10,10)==='M0 0Q10 0 10 5L10 10');
+ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9.5')&&headSvg('none',0,0,1,1,'#000')==='');
+
+// --- Images already in the PDF: placements from the operator list, and leaving them out of the render
+{const OPS={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,paintImageXObject:85,paintInlineImageXObject:86,paintImageXObjectRepeat:88};
+ const run=ops=>imagePlacements(ops.map(o=>OPS[o[0]]),ops.map(o=>o[1]||[]),OPS).map(g=>({...g,q:natQ(g.q,[0,0,612,792])}));
+ const up=run([['save'],['transform',[200,0,0,100,72,600]],['paintImageXObject',['img_p0_1',400,200]],['restore']])[0];
+ ok('upright image corners',JSON.stringify(up.q)==='[72,92,272,92,72,192,272,192]'&&up.id==='img_p0_1'&&up.pw===400,up);
+ const P=placeOf(up.q);ok('upright placement',P.x===72&&P.y===92&&P.w===200&&P.h===100&&P.rot===0&&!P.flipV&&P.skew===0,P);
+ const F=placeOf(run([['transform',[200,0,0,-100,72,700]],['paintImageXObject',['a']]])[0].q);
+ ok('image drawn upside down becomes a vertical flip',F.flipV&&near(F.x,72)&&near(F.y,92)&&F.rot===0,F);
+ const R=placeOf(run([['transform',[0,100,-50,0,300,400]],['paintImageXObject',['a']]])[0].q);
+ ok('rotated image',R.rot===270&&!R.flipV&&near(R.w,100)&&near(R.h,50)&&near(R.x,225)&&near(R.y,317),R);
+ const nest=run([['paintFormXObjectBegin',[[1,0,0,1,100,0],[0,0,10,10]]],['save'],['transform',[50,0,0,50,0,0]],['paintImageXObject',['f']],['restore'],['paintFormXObjectEnd'],
+   ['beginGroup',[{}]],['transform',[10,0,0,10,0,0]],['paintImageXObject',['g']],['endGroup'],['transform',[20,0,0,20,0,0]],['paintImageXObject',['h']]]);
+ ok('forms and groups nest the transform',nest.length===3&&nest[0].q[0]===100&&nest[0].q[2]===150&&nest[1].q[2]===10&&nest[2].q[2]===20,nest.map(g=>g.q));
+ const rep=run([['paintImageXObjectRepeat',['r',10,20,[0,0,100,100]]]]);
+ ok('repeated image',rep.length===2&&JSON.stringify(rep[1].q)==='[100,672,110,672,100,692,110,692]',rep);
+ const inl=run([['transform',[8,0,0,8,0,0]],['paintInlineImageXObject',[{width:4,height:4,data:new Uint8ClampedArray(64)}]]])[0];
+ ok('inline image',inl.kind==='inline'&&inl.pw===4&&inl.data.width===4,inl);
+ ok('slanted image detected',placeOf(run([['transform',[100,0,30,50,0,0]],['paintImageXObject',['s']]])[0].q).skew>0.3);
+ const rq=run([['transform',[0,100,-50,0,300,400]],['paintImageXObject',['a']]])[0].q;
+ ok('point in a rotated image',inQuad(rq,{x:275,y:342})&&!inQuad(rq,{x:200,y:300}));
+ ok('same placement',sameQuad(up.q,up.q.map(v=>v+0.2))&&!sameQuad(up.q,up.q.map(v=>v+2)));
+ ok('canvas box of a hidden image',JSON.stringify(hidBox(up.q,2))==='[144,184,544,384]');}
+{const mock=log=>({getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),fillRect(){log.push('bg');},fill(){log.push('fill');},fillText(t){log.push('text:'+t);},
+   drawImage(img,...a){log.push('img:'+a.join(','));},stroke(){},strokeRect(){},clearRect(){},strokeText(){},putImageData(){}});
+ const draw=ctx=>{ctx.fillRect(0,0,612,792);ctx.drawImage({width:9,height:9},300,300,20,20);ctx.fillText('under');ctx.drawImage({width:4,height:4},0,0,4,4,10,10,100,50);ctx.fillText('over');ctx.fill();};
+ const L0=[],c0=mock(L0),g0=gateCtx(c0,[[10,10,110,60]],0);draw(c0);
+ ok('base pass stops at the left-out image',JSON.stringify(L0)==='["bg","img:300,300,20,20","text:under"]'&&g0.hits===1,L0);
+ const L1=[],c1=mock(L1),g1=gateCtx(c1,[[10,10,110,60]],1);draw(c1);
+ ok('over pass keeps only what came after',JSON.stringify(L1)==='["text:over","fill"]'&&g1.drew,L1);
+ const L2=[],c2=mock(L2),g2=gateCtx(c2,[[400,400,450,450]],0);draw(c2);
+ ok('no match: nothing is left out',L2.length===6&&g2.hits===0,L2);}
+
+// --- Find and Redact
+{const it=(str,x,y,w,size=10)=>({str,width:w,fontName:'f1',transform:[size,0,0,size,x,y]});
+ const items=TextModel.items({styles:{f1:{ascent:0.8,descent:-0.2,fontFamily:'sans-serif'}},items:[it('Hello ',72,700,30),it('world',102,700,25),it('Next \uFB01le',72,686,40)]},{view:[0,0,612,792]});
+ const T=pageText(items);
+ ok('page text: runs joined, a space between lines, ligatures spelled out',T.s==='Hello world Next file'&&T.map.length===T.s.length,T.s);
+ ok('find ignores case unless asked',JSON.stringify(findIn(T,'WORLD'))==='[[6,11]]'&&!findIn(T,'WORLD',{case:true}).length);
+ ok('find whole words',!findIn(T,'orld',{word:true}).length&&findIn(T,'world',{word:true}).length===1);
+ ok('match across two runs',JSON.stringify(rangeSegs(T,...findIn(T,'lo wor')[0]))==='[{"k":0,"c0":3,"c1":6},{"k":1,"c0":0,"c1":3}]');
+ ok('match through a ligature',JSON.stringify(rangeSegs(T,...findIn(T,'file')[0]))==='[{"k":2,"c0":5,"c1":8}]');
+ ok('several matches, none overlapping',findIn({s:'aaaa a'},'aa').length===2&&findIn({s:'a b a'},'a').length===2);
+ ok('case folding keeps positions',foldCase('İSTANBUL').length==='İSTANBUL'.length);}
+{const A=[0,0,10,0,0,10,10,10];
+ ok('quads overlap',quadsHit(A,[5,5,15,5,5,15,15,15])&&!quadsHit(A,[10,0,20,0,10,10,20,10])&&!quadsHit(A,[30,0,40,0,30,10,40,10]));
+ ok('rotated quads',quadsHit(A,[10,2,13,5,7,5,10,8])&&!quadsHit(A,[25,2,28,5,22,5,25,8]));
+ const o={x:0,y:0,w:10,h:20,rot:90},P=boxPt(o,0,0);ok('box point with rotation',near(P[0],15)&&near(P[1],5),P);
+ const Q=[[10,20,30,20,10,30,30,30],[10,40,20,40,10,50,20,50]],m=redFromQuads(Q),back=redQuads(m);
+ ok('redaction mark keeps its quads relative to the box',m.x===10&&m.y===20&&m.w===20&&m.h===30&&back.every((q,i)=>q.every((v,j)=>near(v,Q[i][j],0.01))),[m,back]);
+ const mv={...m,x:m.x+5,w:m.w*2},b2=redQuads(mv);ok('moving or resizing a mark carries its quads',near(b2[0][0],15,0.01)&&near(b2[0][2],55,0.01),b2[0]);
+ ok('object outline as a quad',JSON.stringify(objQuad({x:1,y:2,w:3,h:4,rot:0}))==='[1,2,4,2,1,6,4,6]');}
+
+// --- Form fields and stamps
+{ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
+ const A=fAdapt({kind:'multi',w:200,h:60,font:'serif'});ok('field look for sizing',A.multi&&A.size===0&&A.font==='TiRo'&&A.h===60);
+ const one=stampBox(4,0,false),two=stampBox(4,6,true);
+ ok('stamp size from its text',one.h===34&&near(one.w,4*34*0.56+2*34*0.24,0.06)&&two.h===46&&near(two.w,Math.max(4*46*0.42,6*46*0.2)+2*46*0.24,0.06),[one,two]);
+ const svg=stampSvg({text:'A&B',color:'#2E7D32',w:100,h:34});
+ ok('stamp drawing fits its text to the box',svg.includes('textLength="83.68"')&&svg.includes('A&amp;B')&&!svg.includes('<text x="50" y="37.72"'),svg);
+ ok('stamp second line',stampSvg({text:'OK',sub:'Ada, today',r2:3,color:'#000',w:120,h:46}).split('<text').length===3);}
+
+// --- Fill & Sign helpers
+{const s=sigSize({w:600,h:200},'sig'),i=sigSize({w:300,h:200},'init'),wide=sigSize({w:2000,h:100},'sig');
+ ok('signature size on the page',near(s.w,120)&&near(s.h,40)&&near(i.w,42)&&near(i.h,28)&&near(wide.w,220)&&near(wide.h,11),[s,i,wide]);
+ ok('field fonts',/Cousine/.test(ffam('/Cour'))&&/Tinos/.test(ffam('TiRo'))&&/Arimo/.test(ffam('Helv'))&&/Arimo/.test(ffam('')));
+ ok('field values',sameVal('a','a')&&sameVal(null,'')&&!sameVal(['x'],'x')&&emptyVal('Off')&&emptyVal('')&&emptyVal([])&&!emptyVal('Yes'));}
+
+// --- Dates and paper names
+ok('PDF date with offset',pdfDate("D:20230115143000+01'00'").toISOString()==='2023-01-15T13:30:00.000Z');
+ok('paper names',paperName(612,792)==='Letter'&&paperName(842,595)==='A4'&&paperName(500,500)===null);
+
+// --- Page operations: reorder math and page copies
+ok('move one page down',moveIdx(6,[0],3).join()==='1,2,0,3,4,5',moveIdx(6,[0],3));
+ok('move a selection to the start',moveIdx(6,[1,3],0).join()==='1,3,0,2,4,5',moveIdx(6,[1,3],0));
+ok('move the last pages first',moveIdx(6,[4,5],0).join()==='4,5,0,1,2,3');
+ok('move a split selection into one block',moveIdx(6,[0,2],2).join()==='1,0,2,3,4,5',moveIdx(6,[0,2],2));
+ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
+{const p={id:'P',src:'s',si:0,hid:[{q:[0,0,1,0,0,1,1,1],id:'img1'}],objs:[
+   {id:'a',type:'patch',rects:[]},{id:'b',type:'text',patch:'a'},{id:'c',type:'patch'},
+   {id:'d',type:'image',from:{p:'P',q:[0],id:'img1',asset:'x',patch:'c'}},{id:'e',type:'image',from:{p:'Q',q:[0],id:'img2',asset:'y'}},
+   {id:'f',type:'note',ann:{by:'a',at:0,txt:'',re:[{id:'r1',by:'b',at:1,txt:'hi'}]}}]};
+ const c=clonePage(p),o=id=>c.objs[p.objs.findIndex(x=>x.id===id)];
+ ok('page copy has fresh ids',c.id!=='P'&&c.objs.every((x,i)=>x.id!==p.objs[i].id)&&new Set(c.objs.map(x=>x.id)).size===6,c);
+ ok('edited text keeps its own cover',o('b').patch===o('a').id);
+ ok('an image taken from the page follows the copy',o('d').from.p===c.id&&o('d').from.patch===o('c').id&&c.hid.length===1);
+ ok('an image moved in from another page becomes a plain copy',!o('e').from);
+ ok('replies get fresh ids',o('f').ann.re[0].id!=='r1'&&o('f').ann.re[0].txt==='hi');
+ ok('the original is untouched',p.objs[1].patch==='a'&&p.objs[3].from.p==='P'&&p.objs[4].from.p==='Q'&&p.objs[5].ann.re[0].id==='r1');}
+
+// --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
+ok('number format',nf(1/3)==='0.3333'&&nf(-0.00001)==='0'&&nf(2)==='2'&&nf(NaN)==='0');
+ok('colors',rgbOf('#f00').join()==='1,0,0'&&rgbOf('rgb(0, 51, 255)').map(v=>v.toFixed(2)).join()==='0.00,0.20,1.00'&&rgbOf('transparent')===null&&rgbOf('rgba(1,2,3,0)')===null);
+{const ap=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]].map(v=>Math.round(v*1000)/1000);
+ ok('box frame, upright',ap(boxCM({x:10,y:20,w:100,h:50},[0,0,612,792]),0,0).join()==='10,772'&&ap(boxCM({x:10,y:20,w:100,h:50},[0,0,612,792]),100,50).join()==='110,722');
+ const B={x:100,y:420,w:200,h:100,rot:90},M=boxCM(B,[0,0,612,792]);
+ ok('box frame, turned 90° about its center',ap(M,100,50).join()==='200,322'&&ap(M,0,0).join()==='250,422',[ap(M,100,50),ap(M,0,0)]);
+ ok('EXIF orientation: the stored top-left corner lands where it should',ap(ORIENT[1],0,1).join()==='0,0'&&ap(ORIENT[6],0,1).join()==='1,0'&&ap(ORIENT[8],0,1).join()==='0,1'&&ap(ORIENT[3],0,1).join()==='1,1'&&ap(ORIENT[5],0,1).join()==='0,0');}
+ok('SVG path to PDF',svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1)==='11 26 m\n20 35 l\n39 16 l\n',svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1));
+ok('SVG path: H, V, close',svgPathOps('M1 1H5v2h-4z')==='1 1 m\n5 1 l\n5 3 l\n1 3 l\nh\n');
+ok('CRC-32 check value',crc32(new TextEncoder().encode('123456789'))===0xCBF43926);
+ok('page range labels',rangeLabel([0,1,2,4])==='1-3, 5'&&rangeLabel([3])==='4'&&rangeLabel([5,4])==='5-6');
+ok('split ranges',JSON.stringify(splitRanges(9,[4,8]))==='[[0,3],[4,7],[8,8]]'&&JSON.stringify(splitRanges(5,[0,5,2,2]))==='[[0,1],[2,4]]');
+{const z=zipStore([{name:'a.pdf',data:new Uint8Array([1,2,3])}],new Date(2026,9,8,12,30,10)),dv=new DataView(z.buffer);
+ ok('zip structure',dv.getUint32(0,true)===0x04034b50&&dv.getUint32(z.length-22,true)===0x06054b50&&dv.getUint16(z.length-12,true)===1&&z.length===30+5+3+46+5+22);}
+
+// --- Comment appearances: SVG arcs, rounded rectangles, annotation rectangles
+ok('SVG arc to Bézier',svgPathOps('M0 0A10 10 0 0 1 10 10')==='0 0 m\n5.5228 0 10 4.4772 10 10 c\n',svgPathOps('M0 0A10 10 0 0 1 10 10'));
+{const d=svgPathOps(NOTE_D[0]);ok('the note icon path converts, arcs included',(d.match(/ c\n/g)||[]).length===4&&d.endsWith('h\n')&&!/NaN/.test(d),d);}
+{const r=roundRectOps(0,0,10,10,2);ok('rounded rectangle',r.startsWith('2 0 m 8 0 l')&&(r.match(/ c\b/g)||[]).length===4,r);}
+{const R=annRect({x:0,y:0,w:10,h:20,rot:90},[0,0,612,792],0),E=[-5,777,15,787];ok('annotation rectangle of a turned box',R.every((v,i)=>Math.abs(v-E[i])<0.02),R);}
+ok('line endings',headOps('open',10,0,1,1).startsWith('3 -3.15 m 10 0 l')&&headOps('none',0,0,1,1)===''&&/re f/.test(headOps('square',0,0,1,1)));
+
+// --- Image file parsers on real files
+const dir=process.env.FOLIO_IMG_DIR;
+if(dir){
+  const fs=require('fs'),path=require('path'),rd=f=>new Uint8Array(fs.readFileSync(path.join(dir,f))),kind=f=>{const b=rd(f);return imgKind(b,latin1(b.subarray(0,1024)),{name:f,type:''});};
+  for(const o of [1,3,6,8]) ok('EXIF orientation '+o,parseJpeg(rd(`orient${o}.jpg`)).orient===o);
+  ok('JPEG resolution',Math.round(parseJpeg(rd('orient1.jpg')).dpi)===300);
+  ok('EXIF date taken',new Date(parseJpeg(rd('dated.jpg')).date).getFullYear()===2024);
+  ok('progressive JPEG',parseJpeg(rd('prog.jpg')).sof===0xC2);
+  ok('CMYK JPEG detected',parseJpeg(rd('cmyk.jpg')).comps===4);
+  ok('grayscale JPEG',parseJpeg(rd('gray.jpg')).comps===1);
+  ok('PNG alpha and dpi',parsePng(rd('rgba.png')).alpha&&Math.round(parsePng(rd('rgba.png')).dpi)===144);
+  ok('palette PNG transparency',parsePng(rd('pal.png')).alpha);
+  ok('opaque PNG',!parsePng(rd('opaque.png')).alpha);
+  ok('WebP lossless vs lossy',webpInfo(rd('lossless.webp')).lossless&&!webpInfo(rd('lossy.webp')).lossless);
+  ok('kinds',kind('anim.gif')==='gif'&&kind('img.tif')==='tiff'&&kind('a.svg')==='svg'&&kind('lossy.webp')==='webp');
+  ok('animated GIF',latin1(rd('anim.gif')).includes('NETSCAPE2.0'));
+  const a=fs.readFileSync(path.join(dir,'a.svg'),'utf8'),b=fs.readFileSync(path.join(dir,'b.svg'),'utf8'),sa=svgSize(a),sb=svgSize(b);
+  ok('SVG size from viewBox',sa.w===400&&sa.h===200,sa);ok('SVG size from attributes',sb.w===120&&sb.h===60,sb);
+  const tag=svgPrep(b,300,150,sb).match(/<svg\b[^>]*>/)[0];
+  ok('SVG prep keeps one preserveAspectRatio and one width',(tag.match(/preserveAspectRatio/g)||[]).length===1&&(tag.match(/\swidth=/g)||[]).length===1,tag);
+}else console.log('(image-parser tests skipped: Pillow not installed)');
+
+// --- Text edits on close lines: a cover's own glyphs are the ones on its baselines
+{const B=[[72,100,300,100,12,20]];
+ ok('a glyph is on an edited line’s baseline, not on the line above or below',onBase(B,80,100.5)&&onBase(B,299,99)&&!onBase(B,80,88)&&!onBase(B,80,105)&&!onBase(B,320,100)&&onBase([[0,0,0,100,10,3]],1,50));
+ ok('a cover turns see-through only once every glyph is left out',seeThrough({id:'c',base:B},new Map([['c',20]]))&&!seeThrough({id:'c',base:B},new Map([['c',19]]))&&!seeThrough({id:'c'},new Map([['c',50]])));
+ const R=csText(csOps('BT /F1 10 Tf 100 700 Td (ab) Tj ET'),()=>({two:false,w:()=>0.5}));
+ ok('glyph origins',near(R[0].items[1].ox,105)&&near(R[0].items[1].oy,700)&&near(R[0].o0[0],100),R[0].items);
+}
+{const q=csText(csOps('BT /F1 10 Tf 100 700 Td (a) Tj ET'),()=>({two:false,w:()=>0.5}))[0].items[0].q;
+ ok('glyph boxes, for redaction',q.map(n=>Math.round(n*10)/10).join()==='100,708.5,105,708.5,100,697.5,105,697.5',q);}
+ok('a one-glyph baseline catches only that glyph',onBase([[100,50,100,50,10,1,0.15]],100.5,50)&&!onBase([[100,50,100,50,10,1,0.15]],140,50)&&!onBase([[100,50,100,50,10,1,0.15]],100,80)&&!onBase([[100,50,100,50,10,1,0.15]],72,50));
+ok('tight baseline ends for edits within a line',onBase([[100,50,130,50,10,3,0.15]],128,50)&&!onBase([[100,50,130,50,10,3,0.15]],132,50)&&onBase([[100,50,130,50,10,3]],132,50));
+ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&editSpan('abc','abc!').join()==='3,0'&&editSpan('import numpy','import numpz').join()==='11,0'&&editSpan('aaa','aa').join()==='2,0'&&editSpan('x','y').join()==='0,0');
+// --- Text in content streams (stage 4 part 5b)
+{const F={two:false,w:c=>c===32?0.25:0.5};
+ const O=csOps('BT /F1 10 Tf 1 0 0 1 100 700 Tm (ab c) Tj 0 -20 Td [(d) -500 (e)] TJ ET'),R=csText(O,()=>F);
+ ok('glyphs placed by the text state',R.length===2&&R[0].items.length===4&&near(R[0].items[0].x,102.5)&&near(R[0].items[0].y,703.5)&&near(R[0].items[1].x,107.5)&&near(R[0].items[3].x,115)&&near(R[1].items[0].x,102.5)&&near(R[1].items[0].y,683.5)&&near(R[1].items[2].x,112.5),R.map(r=>r.items));
+ const t1=csDropText(O[R[0].i],R[0],it=>it.s==='b'),t2=csDropText(O[R[1].i],R[1],it=>it.s==='d');
+ ok('dropped glyphs become an offset of the same width',t1==='[<61> -500 <2063>] TJ',t1);
+ ok('…merged with the TJ numbers next to them',t2==='[-1000 <65>] TJ'&&csDropText(O[R[0].i],R[0],()=>false)===null,t2);
+ const O3=csOps("BT /F1 10 Tf 12 TL 100 700 Td (x) ' 1 2 (y) \" ET"),R3=csText(O3,()=>F),t3=csDropText(O3[R3[1].i],R3[1],()=>true);
+ ok("' and \" keep their line moves and spacing",csDropText(O3[R3[0].i],R3[0],()=>true)==='T* [-500] TJ'&&t3==='1 Tw 2 Tc T* [-700] TJ'&&near(R3[0].items[0].y,700-12+3.5),t3);
+ const F2={two:true,w:c=>c===0x41?0.6:1},R4=csText(csOps('BT /F2 20 Tf 50 50 Td <00410042> Tj ET'),()=>F2);
+ ok('two-byte codes',R4[0].items.length===2&&near(R4[0].items[1].x,50+12+10),R4[0].items);
+ const O5=csOps('BT /F9 10 Tf 100 700 Td (gone) Tj 0 -20 Td (stay) Tj ET BT (a) Tj (b) Tj ET'),R5=csText(O5,()=>null);
+ ok('fonts without widths: whole operations, only when nothing after them depends on their width',!R5[0].known&&csSafe(O5,R5[0].i)&&!csSafe(O5,R5[2].i)&&R5[3].lost&&!R5[1].lost,R5.map(r=>[r.known,r.lost]));
+ const cv=[{x:100,y:100,w:100,h:20,rot:0,rects:[[0,0,50,20]]},{x:300,y:300,w:40,h:10,rot:90,rects:[[0,0,40,10]]}];
+ ok('text-edit covers, turned ones too',coverAt(cv,120,110)===0&&coverAt(cv,170,110)===-1&&coverAt(cv,320,318)===1&&coverAt(cv,335,305)===-1);
+ ok('standard font names and WinAnsi',stdFontName('ABCDEF+Arial,BoldItalic')==='Helvetica-BoldOblique'&&stdFontName('TimesNewRomanPS-ItalicMT')==='Times-Italic'&&stdFontName('Courier')==='Courier'&&stdFontName('Calibri')===null&&winChar(0x93)==='\u201C'&&winChar(65)==='A');
+}
+// --- Content streams (stage 4 part 5)
+{const S='q 1 0 0 1 10 20 cm % a comment\n/Im1 Do Q BT /F1 12 Tf (a\\(b\\)c \\101) Tj [(x) -250 (y)] TJ <414 2> Tj ET /P <</MCID 3>> BDC EMC\nBI /W 2 /H 1 /BPC 8 /CS /G ID \x00EI\x01 EI q Q';
+ const O=csOps(S),ops=O.map(o=>o.op).join(' ');
+ ok('content stream operations',ops==='q cm Do Q BT Tf Tj TJ Tj ET BDC EMC BI q Q',ops);
+ ok('strings, arrays, names and dictionaries',O[6].args[0].str==='a(b)c A'&&O[7].args[0].length===3&&O[7].args[0][1]===-250&&O[8].args[0].str==='AB'&&O[8].args[0].hex&&O[10].args[1].MCID===3&&O[2].args[0].name==='Im1',[O[6].args,O[8].args,O[10].args]);
+ const bi=S.slice(O[12].s,O[12].e);
+ ok('an inline image is one operation, data and all',O[12].op==='BI'&&O[12].args[0].W===2&&bi.startsWith('BI')&&bi.endsWith(' EI')&&bi.includes('\x01')&&O[13].op==='q',bi);
+ const D=csImages(csOps('q 100 0 0 50 10 20 cm /Im1 Do Q q 2 0 0 2 0 0 cm q 10 0 0 10 5 5 cm /Fm1 Do /Im2 Do Q Q'),n=>n.startsWith('Im'));
+ ok('images and their transforms',D.length===2&&D[0].C.join()==='100,0,0,50,10,20'&&D[1].C.join()==='20,0,0,20,10,10',D);
+ const Q=csQuad([100,0,0,50,10,20],[0,0,612,792]);
+ ok('image corners in page units',Q.join()==='10,722,110,722,10,772,110,772',Q);
+ ok('corners match within a small tolerance',quadNear(Q,Q.map(x=>x+0.4))&&!quadNear(Q,Q.map((x,i)=>i===0?x+5:x)));
+ const M=[2,1,0.5,3,7,-4],P=mmul(M,minv(M));
+ ok('inverse transform',P.every((x,k)=>near(x,[1,0,0,1,0,0][k],1e-9))&&minv([1,2,2,4,0,0])===null,P);
+ const S2='q /Im1 Do Q BT (keep) Tj ET',O2=csOps(S2);
+ ok('replacing operations keeps everything else byte for byte',csReplace(S2,O2,[[1,'']])==='q  Q BT (keep) Tj ET'&&csName('A B#')==='/A#20B#23',csReplace(S2,O2,[[1,'']]));
+}
+// --- The PDF's own fonts for edits (stage 4 part 8), and glyphs drawn as paths (part 7)
+{const F={loadedName:'g_d0_f1',name:'ABCDEF+Carlito',toUnicode:{_map:Object.assign([],{65:'A',66:'B',32:' ',300:'fi'})},toFontChar:Object.assign([],{65:0xe041,66:0xe042,32:0xe020}),widths:{65:600,66:550,32:250},defaultWidth:250,ascent:0.95,descent:-0.25};
+ const I=pfMake(F);
+ ok('a PDF font’s characters, codes, glyphs and widths',!!I&&I.map.size===3&&I.map.get('A').c===65&&I.map.get('A').f==='\ue041'&&near(I.map.get('B').w,0.55)&&near(I.map.get(' ').w,0.25)&&I.label==='Carlito'&&I.A===0.95&&I.D===0.25,I&&[...I.map]);
+ ok('only codes with widths count in a simple font',!pfMake({...F,widths:{65:600}})?.map.has('B')&&pfMake({...F,widths:{65:600,66:550},composite:true,cMap:{name:'Identity-H'}})?.map.has(' '));
+ ok('fonts that can’t be reused',pfMake({...F,isType3Font:true})===null&&pfMake({...F,missingFile:true})===null&&pfMake({...F,composite:true,cMap:{name:'UniJIS-UCS2-H'}})===null&&!!pfMake({...F,composite:true,cMap:{name:'Identity-H'}}));
+ const IDH={codespaceRanges:[[],[0,65535],[],[]],numCodespaceRanges:1,_map:[],name:'',vertical:false,useCMap:null,builtInCMap:false};/* PDF.js's Identity-H, as it reaches the page */
+ ok('an unnamed Identity-H CMap (what PDF.js gives for Chrome’s fonts) counts as Identity-H; others don’t',cmapIdH(IDH)&&cmapIdH({name:'Identity-H'})&&!cmapIdH({...IDH,vertical:true})&&!cmapIdH({...IDH,_map:Object.assign([],{5:9})})&&!cmapIdH({...IDH,name:'UniGB-UCS2-H'})&&!cmapIdH({...IDH,codespaceRanges:[[0,255],[],[],[]]})&&!cmapIdH(null)&&!!pfMake({...F,composite:true,cMap:IDH}));
+ const TU=tuParse('/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n2 beginbfchar\n<0051> <006E>\n<0003> <0020>\nendbfchar\n2 beginbfrange\n<0044> <0046> <0061>\n<0010> <0011> [<0041> <D835DC00>]\nendbfrange\nendcmap');
+ ok('ToUnicode CMaps: single codes, ranges and range lists, surrogate pairs',TU.get(0x51)==='n'&&TU.get(3)===' '&&TU.get(0x44)==='a'&&TU.get(0x46)==='c'&&TU.get(0x10)==='A'&&TU.get(0x11)==='\ud835\udc00'&&TU.size===7,[...TU]);
+ const IN={map:new Map([['n',{c:0x51,f:'n',w:0.6}],[':',{c:0x1d,f:':',w:0.6}]])},sub1=new Map([[0x1d,':']]),sub2=new Map([[0x51,'n'],[0x1d,':']]);
+ ok('of several subsets with one name, the one that has the characters is used',pfPick(IN,'n',[{T:sub1},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2}])===0&&pfPick(IN,'n',[{T:sub1}])===-1&&pfPick(IN,'n',[{T:null}])===0&&pfPick(IN,'n',[{T:null},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2,own:true}])===1&&pfPick(IN,'n',[{T:new Map([[0x51,'m']])}])===-1&&pfPick(IN,'xyz',[{T:sub1}])===0&&pfPick(IN,'n',[])===-1);
+ ok('shown, measured and split into runs with the font’s own glyphs and widths',pfShow(I,'AxB')==='\ue041x\ue042'&&near(pfWidth(I,'AxB',10,()=>5),16.5)&&near(pfCover(I,'AB x'),2/3)&&JSON.stringify(pfRuns(I,'ABx A',10,()=>4).map(r=>[r.own,r.s]))==='[["true","AB"],["false","x"],["true"," A"]]'.replace(/"(true|false)"/g,'$1'));
+ const calls=[],ctx={T:{a:2,b:0,c:0,d:2,e:0,f:0},getTransform(){return this.T;},fillText(t){calls.push('t'+t);},strokeText(t){calls.push('s'+t);},fill(){calls.push('f');},stroke(){calls.push('k');},drawImage(){calls.push('i');}};
+ const seen=new Map();textGate(ctx,[{id:'c',base:[[10,50,40,50,10,3]]}],2,seen);
+ ctx.fillText('a',15,50);ctx.fillText('b',15,90);
+ ctx.T={a:2,b:0,c:0,d:2,e:60,f:100};ctx.fill();ctx.stroke();ctx.drawImage({});
+ ctx.T={a:2,b:0,c:0,d:2,e:0,f:0};ctx.fill();
+ ok('an edited line’s glyphs are left out however they’re drawn (text, paths, Type3 images), each counted once',calls.join()==='tb,f'&&seen.get('c')?.size===2&&gateN(seen.get('c'))===2&&gateN(5)===5,[calls,seen.get('c')&&[...seen.get('c')]]);
+}
+{const O6=csOps('BT /F1 10 Tf 100 700 Td (abc) Tj ET'),R6=csText(O6,()=>({two:false,w:()=>0.5}));
+ const t6=csSplice(O6[R6[0].i],R6[0],it=>it.s==='b',it=>it.s==='b'?{ops:'/F9 10 Tf <00ff> Tj /F1 10 Tf',adv:7}:null);
+ ok('an edit written into the operation it replaces, the rest of the line in place',t6==='[<61>] TJ\n/F9 10 Tf <00ff> Tj /F1 10 Tf\n[200 <63>] TJ'&&R6[0].fn==='F1'&&csSplice(O6[R6[0].i],R6[0],it=>it.s==='b',null)==='[<61> -500 <63>] TJ',t6);
+ const tb=Uint8Array.from(atob(TWIN_DATA.carlito.r),c=>c.charCodeAt(0)),tt=ttfParse(tb),wA=tt.adv[tt.map.get(65)]/tt.upm,wS=tt.adv[tt.map.get(32)]/tt.upm;
+ ok('the bundled twin font’s tables',tt.upm===2048&&wA>0.5&&wA<0.65&&wS>0.2&&wS<0.25&&tt.map.has(0xe9)&&tt.map.has(0x20ac)&&!tt.map.has(0x6f22)&&tt.asc>0&&tt.desc<0,[tt.upm,wA,wS]);
+ const T={t:{map:new Map([[0x35,7]]),adv:Object.assign([],{7:1024}),upm:2048}},I={map:new Map([['4',{c:52,f:'x',w:0.507}]])};
+ {const miss=[],low=[];
+  for(const [k,P] of Object.entries(PALETTES)) for(const md of ['light','dark']){
+   const t=P[md];for(const n of PAL_KEYS) if(!t?.[n]) miss.push(k+'.'+md+'.'+n);
+   if(!t) continue;
+   for(const [a,b,min] of [['ink','chrome',7],['ink','chrome-3',6],['ink','desk',6],['ink-2','chrome',4.5],['ink-3','chrome',2.8],['accent','chrome',4.5],['accent','chrome-2',4],['on-accent','accent',4.5]]){const c=contrast(t[a],t[b]);if(!(c>=min)) low.push(`${k} ${md} ${a}/${b} ${c.toFixed(2)}`);}
+  }
+  ok('every palette sets every color token, light and dark',!miss.length,miss);
+  ok('every palette is readable: text, hints, accents and text on accents',!low.length,low);
+  const css=paletteCss(PALETTES);
+  ok('palette CSS: light, the system dark, the chosen dark, and bars of their own (the top bar, the rail and the home page’s pane)',/:root\[data-palette="evergreen"\]\{--desk:#D8E0CF/.test(css)&&/@media \(prefers-color-scheme:dark\)\{:root\[data-palette="evergreen"\]:not\(\[data-theme="light"\]\)\{--desk:#0E1510/.test(css)&&/:root\[data-palette="evergreen"\]\[data-theme="dark"\]\{--desk:#0E1510/.test(css)&&!/\.sheet/.test(css)&&/:root\[data-palette="evergreen"\] :is\(#top,#rail,#hnav\)\{--chrome:#1E3A2B;[^}]*--ink:#F1F6EE/.test(css)&&/--hl:#A3E635;--hl-ink:#142600;--hl-inv:#5C19CA;/i.test(css)&&!/data-palette="pencil"/.test(css)&&near(contrast('#000','#fff'),21,1e-9));
+  const lowB=[],missB=[];
+  for(const [k,P] of Object.entries(PALETTES)) for(const bk of ['bar','darkBar']){
+   const t=P[bk];if(!t){if(!P.base) missB.push(k+'.'+bk);continue;}
+   for(const n of BAR_KEYS) if(!t[n]) missB.push(k+'.'+bk+'.'+n);
+   for(const [a,b,min] of [['bar-ink','bar',7],['bar-ink','bar-3',4.5],['bar-ink-2','bar',4.5],['bar-ink-3','bar',2.8],['bar-accent','bar',3],['bar-on-accent','bar-accent',4.5]]){const c=contrast(t[a],t[b]);if(!(c>=min)) lowB.push(`${k} ${bk} ${a}/${b} ${c.toFixed(2)}`);}
+  }
+  ok('every palette but Blue pencil has bars of its own, light and dark, and they are readable',!missB.length&&!lowB.length,[missB,lowB]);
+  {const q=[10,20,110,20,10,70,110,70],R=placeOf(q),o={x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{q}},mv=d=>movedOut({...o,...d});
+   ok('an image taken from the PDF counts as moved once it leaves its place, not for a crop or a flip in place',!mv({})&&mv({x:R.x+5})&&mv({w:R.w+3})&&mv({rot:10})&&!mv({flipH:true})&&!mv({x:R.x+25,w:R.w/2,crop:{x:0.25,y:0,w:0.5,h:1}})&&!mv({w:R.w/2,crop:{x:0,y:0,w:0.5,h:1}})&&mv({crop:{x:0.25,y:0,w:0.5,h:1}})&&!movedOut({x:0,y:0,w:1,h:1}));}
+  {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
+   ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}
+  {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};
+   ok('measurement math: lengths, areas, a scale, decimals and separators',near(mLen([0,0,3,4,3,10]),11)&&near(mArea(sq),5184)&&mText('dist',[0,0,72,0],M_DEF)==='1.00 in'&&mText('dist',[0,0,144,0],S10)==='20.00 ft'&&mText('area',sq,S10)==='100.00 ft\u00b2'&&mText('perim',[0,0,72,0,72,72],{...S10,prec:0})==='20 ft'&&mText('dist',[0,0,7200,0],{pv:1,pu:'in',rv:1,ru:'in',prec:1})==='100.0 in'&&mNum(1234567.891,2)==='1,234,567.89'&&mText('dist',[0,0,25.4*72/25.4*10,0],{pv:10,pu:'mm',rv:1,ru:'m',prec:3})!==''&&mScaleStr(S10)==='1 in = 10 ft'&&mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})==='2.5 cm = 100 m',[mText('area',sq,S10),mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})]);
+   const c1=mCalib(72,10,'ft','in'),c2=mCalib(3.7795,1.33,'mm','mm');
+   ok('a scale set by drawing a known length: one inch drawn as 10 ft, a 1.33 mm line as 1.33 mm',c1.pv===1&&c1.pu==='in'&&near(c1.rv,10)&&c1.ru==='ft'&&mText('dist',[0,0,144,0],{...c1,prec:1})==='20.0 ft'&&near(c2.rv,1.33/(3.7795/(72/25.4)),1e-9)&&mText('dist',[0,0,3.7795,0],{...c2,prec:2})==='1.33 mm',[c1,c2]);
+   const sn=mSnap(0,0,10,1),L=mLabelAt('dist',[0,50,100,50]),C=mLabelAt('area',sq);
+   ok('a side kept level by Shift, and labels placed above a line and in the middle of an area',near(sn[1],0,1e-9)&&near(sn[0],10,1e-9)&&near(mSnap(0,0,10,9)[0],mSnap(0,0,10,9)[1],1e-9)&&near(L.x,50)&&near(L.y,40)&&near(L.ax,50)&&near(L.ay,50)&&near(C.x,36)&&near(C.y,36)&&mLabel('dist',[0,50,100,50],[5,-20]).y===20&&mLabel('dist',[0,50,100,50],[5,-20]).moved&&!mLabel('dist',[0,50,100,50]).moved,[sn,L,C]);}
+  {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf')),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
+   ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);
+   ok('a font rebuilt table by table, and trimmed, still has every glyph',Object.keys(T0).sort().join()===Object.keys(T1).sort().join()&&Object.keys(T0).every(t=>t==='head'||T0[t].length===T1[t].length&&T0[t].every((v,i)=>v===T1[t][i]))&&tr.length<dj.length&&ttfParse(tr).ng===ttfParse(dj).ng&&!sfTables(tr).GSUB&&sfInfo(tr).family==='DejaVu Sans Mono',[dj.length,tr.length]);
+   const ttc=process.env.FOLIO_TTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_TTC))):[];
+   ok('each font in a .ttc collection, as a font of its own',ttc.length===2&&sfInfo(ttc[0]).st==='r'&&sfInfo(ttc[1]).st==='b'&&sfInfo(ttc[1]).family==='DejaVu Sans Mono'&&ttfParse(ttc[1]).ng>100,ttc.map(b=>sfInfo(b).st));
+   const a=pdfFam('ABCDEF+Calibri,Bold'),b2=pdfFam('TimesNewRomanPS-BoldItalicMT'),c=pdfFam('Calibri-Light'),d=pdfFam('AAAAAA+DejaVuSansMono');
+   ok('PDF font names to families and styles, matched like the font’s own family name',a.key==='calibri'&&a.bold&&!a.italic&&b2.key==='timesnewroman'&&b2.bold&&b2.italic&&c.key==='calibrilight'&&!c.bold&&d.key===sfKey('DejaVu Sans Mono')&&sfKey('Times New Roman')==='timesnewroman'&&pdfFam('ArialMT').key==='arial',[a,b2,c,d]);}
+  {const F=[{id:'a',name:'Arial'},{id:'c',name:'Consolas'},{id:'g',name:'Georgia'},{id:'b',name:'Bahnschrift'}];
+   const R=fontOrder(F,['g','c'],['b'],'recent').map(f=>f.id).join(),Z=fontOrder(F,['g','c'],['b'],'az').map(f=>f.id).join();
+   ok('the font chooser: favorites first, then recently used (or A to Z), and recent use moves a font to the front',R==='b,g,c,a'&&Z==='b,a,c,g'&&fontOrder([{id:'s',name:'Sans',group:'Built in'},{id:'u',name:'Zed',group:'Your fonts'},{id:'p',name:'Pdf',group:'This PDF'},{id:'c',name:'Carlito',group:'Built in'}],['c'],[],'recent').map(f=>f.id).join()==='c,p,u,s'&&mruPush(['x','y','z'],'y').join()==='y,x,z'&&mruPush([],'q').join()==='q'&&mruPush(Array.from({length:12},(_,i)=>'f'+i),'n').length===12,[R,Z]);}
+  {const fs=require('fs'),lm=new Uint8Array(fs.readFileSync('/usr/share/texmf/fonts/opentype/public/lm/lmroman10-regular.otf')),I=sfInfo(lm),tr=sfTrim(lm);
+   ok('a PostScript-outline (CFF) font: its family and outlines, still an OpenType file when trimmed, keyed by glyph names',I.family==='LM Roman 10'&&I.typo==='Latin Modern Roman'&&I.cff&&!I.glyf&&!I.cff2&&sfTag(tr,0)==='OTTO'&&!!sfTables(tr)['CFF ']&&ttfParse(tr).ng===ttfParse(lm).ng&&cffCids(sfTables(lm)['CFF '])===null,I);
+   const cv=cffToCID(sfTables(lm)['CFF ']),ci=cv&&cffCids(cv),T2=sfTables(lm);if(cv) T2['CFF ']=cv;const lm2=sfBuild(T2,0x4F54544F),ng=ttfParse(lm).ng;
+   ok('a name-keyed CFF rewritten as CID-keyed: a CID for every glyph, equal to its glyph id, and the font still reads',!!ci&&ci.length===ng&&ci.every((v,i)=>v===i)&&ttfParse(lm2).ng===ng&&sfInfo(lm2).family==='LM Roman 10'&&cffToCID(cv)===cv,[ci&&ci.length,ng]);
+   const otc=process.env.FOLIO_OTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_OTC))):[];
+   ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
+   const U=process.env.FOLIO_CIDF?new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)):null,C=U&&cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
+   ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
+  {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
+   ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
+  ok('a watermark fits the page along its angle',near(wmFit(3,612,792,0),146.88,0.01)&&near(wmFit(3,612,792,45),0.72*612*Math.SQRT2/3,0.01)&&near(wmFit(100,612,792,0),6)&&wmFit(0.01,612,792,0)<=0.45*792/1.2+1e-9);
+  {
+    const m0=ocrMap(0,100,200),m90=ocrMap(90,100,200),m180=ocrMap(180,100,200),m270=ocrMap(270,100,200);
+    ok('OCR: points of the page as shown map back to the unturned page, directions too',JSON.stringify([m0.pt(10,20),m90.pt(50,10),m180.pt(10,20),m270.pt(50,10),m90.dir(1,0),m270.dir(1,0)])===JSON.stringify([[10,20],[10,150],[90,180],[90,50],[0,-1],[-0,1]]));
+    const B=[{paragraphs:[{lines:[{bbox:{x0:20,y0:40,x1:220,y1:80},baseline:{x0:20,y0:76,x1:220,y1:76},rowAttributes:{rowHeight:40},words:[{text:'Hello',confidence:91.6,bbox:{x0:20,y0:40,x1:110,y1:80}},{text:' ',confidence:0,bbox:{x0:111,y0:40,x1:112,y1:80}},{text:'world',confidence:88,bbox:{x0:130,y0:40,x1:220,y1:80}}]}]}]}];
+    const L=ocrLines(B,2,ocrMap(0,1000,1000)),L9=ocrLines(B,2,ocrMap(90,1000,1000));
+    ok('OCR: tesseract.js blocks become lines of words in page units (baseline start, length, confidence), blank words left out',JSON.stringify(L)===JSON.stringify([{a:0,s:20,w:[['Hello',10,38,45,92],['world',65,38,45,88]]}]),L);
+    ok('OCR: on a page turned 90°, the words run up the unturned page',L9[0].a===-90&&L9[0].w[0][1]===38&&L9[0].w[0][2]===490,L9);
+    const I=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',40,50,15,80]]}],[0,0,612,792]),I2=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90]]}],[0,0,612,792],'folio-ocr-o');
+    ok('OCR: lines become PDF.js text items, each word with its space up to the next word',I.length===2&&I[0].str==='ab '&&I[0].width===30&&JSON.stringify(I[0].transform)===JSON.stringify([10,0,0,10,10,742])&&I[1].str==='cd'&&I[1].hasEOL&&I[1].width===15&&I[0].fontName==='folio-ocr'&&I2[0].fontName==='folio-ocr-o',I);
+    const C=new Map(),hx=ocrHex('a\u00e9\u{1F600}a',C),cm=ocrCMap(C);
+    ok('OCR: saved text has a code per character; its ToUnicode CMap maps them back (astral characters as surrogate pairs)',hx==='0001000200030001'&&C.size===3&&/<0003> <d83dde00>/.test(cm)&&/3 beginbfchar/.test(cm),[hx,cm]);
+    ok('OCR: Tz stretches half-em glyphs to a word\u2019s length',ocrTz(30,3,10)===200&&ocrTz(5,0,10)===100);
+    ok('OCR: a word\u2019s box as a quad, as redaction compares them',JSON.stringify(ocrQuad({a:0,s:10},['w',10,50,20,90]))===JSON.stringify([10,42,30,42,10,52,30,52]));
+    const gz=new Uint8Array(2000),td=new Uint8Array(2000),zip=new Uint8Array(2000);gz[0]=31;gz[1]=139;td[0]=24;zip[0]=80;zip[1]=75;zip[2]=3;zip[3]=4;
+    const G0=[100,100,200,100,0,0,0,1,1,0,0,'a'],LL=[{a:0,s:10,o:'i',w:[['ab',150,130,20,90]]}],at=g=>id=>id==='i'?g:null;
+    ok('OCR: an image’s map from its whole picture to the page, and its inverse',JSON.stringify(ocrAff(G0))===JSON.stringify([200,0,-0,100,100,100])&&JSON.stringify(ocrMul(ocrAff(G0),ocrInv(ocrAff(G0))).map(ocrR))===JSON.stringify([1,0,0,1,0,0]));
+    const mv=ocrLiveLines(LL,{i:G0},at([110,120,200,100,0,0,0,1,1,0,0,'a'])),sz=ocrLiveLines(LL,{i:G0},at([100,100,400,200,0,0,0,1,1,0,0,'a'])),rt=ocrLiveLines(LL,{i:G0},at([100,100,200,100,90,0,0,1,1,0,0,'a']));
+    ok('OCR: words over an image follow it when it moves, grows (length and size too) and turns',JSON.stringify(mv)===JSON.stringify([{a:0,s:10,o:'i',w:[['ab',160,150,20,90]],li:0,wi:[0]}])&&JSON.stringify(sz[0].w[0])===JSON.stringify(['ab',200,160,40,90])&&sz[0].s===20&&rt[0].a===90&&rt[0].w[0][1]===220&&rt[0].w[0][2]===100,[mv,sz,rt]);
+    ok('OCR: and go when it’s deleted, its picture replaced, or the words cropped out; an unchanged image keeps them as stored',ocrLiveLines(LL,{i:G0},at(null)).length===0&&ocrLiveLines(LL,{i:G0},at([...G0.slice(0,11),'b'])).length===0&&ocrLiveLines(LL,{i:G0},at([200,100,100,100,0,0.5,0,0.5,1,0,0,'a'])).length===0&&ocrLiveLines(LL,{i:G0},at(G0))[0].w[0][1]===150);
+    const ow=ocrOwn([{a:0,s:10,w:[['in',10,20,10,90],['out',300,20,10,90]]}],[{id:'i1',x:0,y:0,w:100,h:100,rot:0}]);
+    ok('OCR: a recognized line is split into the words over an image (kept with it) and the rest',JSON.stringify(ow)===JSON.stringify([{a:0,s:10,o:'i1',w:[['in',10,20,10,90]]},{a:0,s:10,w:[['out',300,20,10,90]]}])&&ocrIn({x:0,y:0,w:100,h:20,rot:90},50,-20)&&!ocrIn({x:0,y:0,w:100,h:20,rot:0},50,-20),ow);
+    const mk=deg=>{const W=800,H=600,g=new Uint8Array(W*H).fill(255),t=Math.tan(deg*Math.PI/180);for(let k=0;k<11;k++) for(let x=40;x<760;x++){if(((x/14)|0)%6===5) continue;const y0=Math.round(40+48*k+(x-400)*t);for(let y=y0;y<y0+12;y++) if(y>=0&&y<H) g[y*W+x]=0;}return g;};
+    const s3=ocrSkew(mk(3),800,600),sm2=ocrSkew(mk(-2),800,600),s0=ocrSkew(mk(0),800,600),hs=new Uint32Array(256);hs[20]=100;hs[230]=900;
+    ok('OCR: a page’s tilt is measured from its lines of text (clockwise as seen is positive); a blank page has none',Math.abs(s3-3)<=0.1&&Math.abs(sm2+2)<=0.1&&Math.abs(s0)<0.1&&ocrSkew(new Uint8Array(800*600).fill(255),800,600)===0,[s3,sm2,s0]);
+    ok('OCR: Otsu’s threshold falls between ink and paper',ocrOtsu(hs,1000)>=20&&ocrOtsu(hs,1000)<230);
+    ok('OCR: language files are recognized (gzip, or a traineddata header)',ocrDataOk(gz)&&ocrDataOk(td)&&!ocrDataOk(zip)&&!ocrDataOk(new Uint8Array(10)));
+  }
+  const T0=wmTm(306,396,0,100,50,0.9,0.2),T9=wmTm(306,396,90,100,50,0.9,0.2);
+  ok('a watermark line centred on the page, level and turned',[1,0,0,1,256,378.5].every((x,i)=>near(T0[i],x,1e-9))&&[0,1,-1,0,323.5,346].every((x,i)=>near(T9[i],x,1e-9)),[T0,T9]);
+ }
+ ok('a line split by font: the PDF’s, the twin, a standard one',JSON.stringify(txRuns('45!',10,I,T,()=>3).map(r=>[r.k,r.s,Math.round(r.w*100)/100]))==='[["own","4",5.07],["twin","5",5],["std","!",3]]');
+}
+// --- Header and footer (stage 4 part 9)
+{const hf={pages:'',start:1,bates:{prefix:'ABC',start:7,digits:4}};
+ ok('header and footer text',hfText('Page {page} of {pages}',2,9,hf,'')==='Page 3 of 9'&&hfText('{bates}',0,9,hf,'')==='ABC0007'&&hfText('{bates}',4,9,{...hf,pages:'3-'},'')==='ABC0009'&&hfText('{date}',0,1,hf,'Oct 8, 2026')==='Oct 8, 2026');
+ ok('page ranges',hfPages('1-3, 5',9).join()==='0,1,2,4'&&hfPages('',3).join()==='0,1,2'&&hfPages('7-',8).join()==='6,7'&&hfPages('x',3).join()==='');
+ const P0={w:612,h:792,rot0:0,rot:0,crop:null},a=dispToNative(P0,10,20),b=dispToNative({...P0,rot:90},10,20),c=dispToNative({...P0,crop:{x:50,y:60,w:300,h:400}},10,20);
+ ok('points on the page as shown, in page units',a.x===10&&a.y===20&&b.x===20&&b.y===782&&c.x===60&&c.y===80,[a,b,c]);
+}
+// --- Names for copies of fields, and a duplicated page's own fields
+ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',new Set())==='Text1_3'&&dupName('a',new Set(['a_2','a_3']))==='a_4');
+{const P={id:'p1',src:'s1',si:0,objs:[]},C=clonePage(P),B=clonePage({id:'p2',src:null,objs:[]});ok('a copy of a PDF page gets fields of its own',!!C.fdup&&C.fdup!==clonePage(P).fdup&&B.fdup===undefined&&P.fdup===undefined);}
+// --- Form field appearances in saved PDFs (stage 4 part 4)
+{const da=parseDA('/Helv 12 Tf .1 .1 .1 rg'),d2=parseDA('0 0 1 0 k /TiRo 0 Tf'),d3=parseDA('/Cour 9 Tf 0.5 g');
+ ok('DA strings',da.font==='Helv'&&da.size===12&&da.color.join()==='0.1,0.1,0.1'&&d2.font==='TiRo'&&d2.size===0&&d2.color.join()==='1,1,0'&&d3.color.join()==='0.5,0.5,0.5'&&parseDA('').font==='Helv',[da,d2,d3]);
+ ok('color components',compsRgb([0.5]).join()==='0.5,0.5,0.5'&&compsRgb([1,0,0]).join()==='1,0,0'&&compsRgb([0,0,0,1]).join()==='0,0,0'&&compsRgb([])===null);
+ ok('field font families',fieldFamily('Helv')==='sans'&&fieldFamily('TiRo')==='serif'&&fieldFamily('Cour')==='mono'&&fieldFamily('F1','TimesNewRomanPSMT')==='serif'&&fieldFamily('F2','MSSansSerif')==='sans'&&fieldFamily('F3','DejaVuSansMono')==='mono'&&fieldFamily('F4')==='sans');
+ const ap=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]].map(v=>Math.round(v*1000)/1000);
+ const bb=(M,w,h)=>{const P=[[0,0],[w,0],[0,h],[w,h]].map(([x,y])=>ap(M,x,y));return [Math.min(...P.map(p=>p[0])),Math.min(...P.map(p=>p[1])),Math.max(...P.map(p=>p[0])),Math.max(...P.map(p=>p[1]))].join();};
+ ok('appearance matrices for turned widgets',apMatrix(0,100,20).join()==='1,0,0,1,0,0'&&apMatrix(90,100,20).join()==='0,1,-1,0,20,0'&&bb(apMatrix(90,100,20),100,20)==='0,0,20,100'&&bb(apMatrix(180,100,20),100,20)==='0,0,100,20'&&bb(apMatrix(270,100,20),100,20)==='0,0,20,100'&&ap(apMatrix(90,100,20),1,0).join()==='20,1',[apMatrix(90,100,20),apMatrix(270,100,20)]);
+ const wb=widgetBox({x:100,y:50,w:120,h:20,rot:0},[0,0,612,792]),wt=widgetBox({x:100,y:50,w:120,h:20,rot:270},[0,0,612,792]);
+ ok('widget rects, upright and on a turned page',wb.R===0&&wb.rect.join()==='100,722,220,742'&&wt.R===90&&wt.rect.join()==='150,672,170,792',[wb,wt]);
+ ok('auto font size',apSize(10,false,100,20,5)===10&&near(apSize(0,false,200,20,1),12)&&near(apSize(0,false,100,20,10),9.6)&&near(apSize(0,true,200,60,1),10)&&apSize(0,false,10,10,100)===4);
+ const W1=s=>[...s].length;/* one unit per character */
+ ok('wrapping multi-line values',wrapField('the quick brown fox',10,W1).join('|')==='the quick|brown fox'&&wrapField('abcdefghijkl',5,W1).join('|')==='abcde|fghij|kl'&&wrapField('a\n\nb',5,W1).join('|')==='a||b'&&wrapField('',5,W1).join('|')==='',wrapField('the quick brown fox',10,W1));
+ const L1=fieldLines('Hi',{w:100,h:20,bw:1,size:10,align:0,fam:'sans'},W1),L2=fieldLines('Hi',{w:100,h:20,bw:1,size:10,align:2,fam:'sans'},W1);
+ ok('field text placement',L1.size===10&&L1.lines.length===1&&L1.lines[0].x===2&&near(L1.lines[0].y,10-3.45)&&near(L2.lines[0].x,78),[L1,L2]);
+ const L3=fieldLines('ab cd',{w:30,h:60,bw:1,size:10,multi:true,fam:'sans'},W1);
+ ok('multi-line fields start at the top',L3.lines.length===2&&L3.lines[0].s==='ab'&&near(L3.lines[0].y,60-2-5.75-3.45)&&near(L3.lines[1].y,L3.lines[0].y-11.5),L3);
+ const L4=fieldLines('12345',{w:40,h:20,bw:1,size:10,comb:true,max:4,fam:'mono'},W1);
+ ok('comb fields: a character per cell, up to the maximum',L4.lines.length===4&&near(L4.lines[1].x,10)&&near(L4.lines[3].x,30)&&L4.size===10,L4);
+}
+
+// --- The home page (stage 7 part 2b)
+ok('a greeting by the time of day, with your name',greet(8,'')==='Good morning'&&greet(13,'Peter')==='Good afternoon, Peter'&&greet(19,'')==='Good evening'&&greet(2,'')==='Good evening');
+{const L=[{name:'b.pdf',pages:3,size:10,edited:5,opened:9},{name:'A10.pdf',pages:1,size:30,edited:7,opened:2},{name:'a2.pdf',pages:3,size:20,edited:1,opened:1}],N=(k,d)=>docSort(L,k,d).map(x=>x.name).join();
+ ok('documents by name (numbers in order, case aside), pages, size, edits and last use; ties by last use',N('name',1)==='a2.pdf,A10.pdf,b.pdf'&&N('name',-1)==='b.pdf,A10.pdf,a2.pdf'&&N('size',-1)==='A10.pdf,a2.pdf,b.pdf'&&N('opened',-1)==='b.pdf,A10.pdf,a2.pdf'&&N('pages',1)==='A10.pdf,b.pdf,a2.pdf'&&N('edited',-1)==='A10.pdf,b.pdf,a2.pdf'&&L[0].name==='b.pdf',[N('name',1),N('pages',1),N('edited',-1)]);}
+ok('the search keeps names with every word typed, case aside',docMatch('Q3 Report final.pdf','report q3')&&!docMatch('Q3 Report.pdf','report q4')&&docMatch('x.pdf','')&&docMatch('x.pdf','  ')&&docMatch('ÉTÉ.pdf','été'));
+ok('a copy’s name is one not taken: (copy), then (copy 2)…',copyName('test.pdf',[])==='test (copy).pdf'&&copyName('test.pdf',['test (copy).pdf'])==='test (copy 2).pdf'&&copyName('test (copy).pdf',['Test (Copy).pdf','test (copy 2).pdf'])==='test (copy 3).pdf'&&copyName('notes',[])==='notes (copy).pdf');
+ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' Q3: report ')==='Q3- report.pdf'&&pdfName('a.PDF')==='a.PDF'&&pdfName('   ')===''&&pdfName('.pdf')===''&&pdfName('a/b')==='a-b.pdf');
+
+// --- The tab row (stage 7 part 2b)
+{const mids=[50,150,250,350];
+ ok('a dragged tab lands past the middles it crossed',tabSlot(0,40,mids)===0&&tabSlot(0,160,mids)===1&&tabSlot(0,360,mids)===3&&tabSlot(3,240,mids)===2&&tabSlot(3,10,mids)===0&&tabSlot(1,155,mids)===1);
+ ok('the tabs it passes slide aside by its width',tabShift(1,0,2,100)===-100&&tabShift(2,0,2,100)===-100&&tabShift(3,0,2,100)===0&&tabShift(0,3,1,100)===0&&tabShift(1,3,1,100)===100&&tabShift(2,3,1,100)===100&&tabShift(1,1,1,100)===0);
+ ok('moving a tab, and keys stepping through the tabs round the ends',tabMove(['a','b','c','d'],0,2).join('')==='bcad'&&tabMove(['a','b','c','d'],3,1).join('')==='adbc'&&tabStep(0,-1,3)===2&&tabStep(2,1,3)===0&&tabStep(1,1,3)===2&&tabStep(0,1,0)===-1);}
+
+// --- How long documents are kept (stage 7 part 3)
+{const D=864e5,now=1e12;
+ ok('days left before a document goes, with a week at least after the setting changes',docLeft(now-85*D,90,now,0)===5&&docLeft(now-89.5*D,90,now,0)===1&&docLeft(now-91*D,90,now,0)===-1&&docLeft(now-91*D,90,now,now-2*D)===5&&docLeft(now-5*D,0,now,0)===Infinity);
+ ok('warnings in the last week and the last day',docWarn(8)===null&&docWarn(7)==='soon'&&docWarn(2)==='soon'&&docWarn(1)==='now'&&docWarn(-3)==='now'&&docWarnText(3)==='Removed in 3 days: open or pin it to keep it'&&/within a day/.test(docWarnText(1)));
+ const L=[{id:'a',opened:now-100*D,edited:0},{id:'b',opened:now-100*D,edited:0,pinned:true},{id:'c',opened:now-100*D,edited:0},{id:'d',opened:now-10*D,edited:0}];
+ ok('documents to remove: unused too long, not pinned, not open',docExpired(L,90,now,new Set(['c']),0).map(d=>d.id).join()==='a'&&docExpired(L,0,now,new Set(),0).length===0&&docExpired(L,90,now,new Set(),now).length===0);}
+
+// --- The tour and the storage bar (stage 7 part 4)
+{const m=s=>s.length*6;
+ ok('text wraps to the width it has, keeping paragraphs and long words',JSON.stringify(wrapLines('aaa bbb ccc ddd',m,42))==='["aaa bbb","ccc ddd"]'&&JSON.stringify(wrapLines('one\ntwo three',m,60))==='["one","two three"]'&&JSON.stringify(wrapLines('averyveryverylongword x',m,30))==='["averyveryverylongword","x"]');}
+ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
+ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
+
+// --- Backing up to one file (stage 7 part 5a)
+{const Z=zipParts([{name:'a.txt',data:new Uint8Array([1,2,3])},{name:'b/c.bin',data:{},crc:crc32(new Uint8Array([9,9])),size:2}],new Date(2026,9,11,9,5,0));
+ const L1=new DataView(Z.parts[0].buffer),C2=new DataView(Z.parts[8].buffer),E=new DataView(Z.parts[10].buffer);
+ ok('zip pieces: data given as a blob counts by its size and checksum, and the directory points at each entry',Z.size===30+5+3+30+7+2+46+5+46+7+22&&Z.parts.length===11&&L1.getUint32(14,true)===crc32(new Uint8Array([1,2,3]))&&C2.getUint32(42,true)===38&&C2.getUint32(16,true)===crc32(new Uint8Array([9,9]))&&C2.getUint32(24,true)===2&&E.getUint16(8,true)===2&&E.getUint32(12,true)===104&&E.getUint32(16,true)===77,Z.size);
+ const S=zipStore([{name:'a.txt',data:new Uint8Array([1,2,3])}],new Date(2026,9,11,9,5,0));
+ ok('zipStore is the same pieces in one buffer',S.length===30+5+3+46+5+22&&S[38]===0x50&&S[39]===0x4b&&S[40]===1&&S[41]===2);}
+ok('backup names, paths and extensions',bkName(new Date(2026,0,5,23,59))==='Folio backup 2026-01-05.zip'&&bkFile('d1','d1/s/x9','')==='documents/d1/s/x9.pdf'&&bkFile('d1','d1/a/i3','image/jpeg')==='documents/d1/a/i3.jpg'&&bkFile('d 1','d 1/a/q','image/svg+xml')==='documents/d_1/a/q.svg'&&bkFile('d1','d1/a/z','application/x-what')==='documents/d1/a/z.bin'&&bkExt('image/PNG; x=1')==='png');
+ok('fonts by their outlines, language data by gzip',bkFontExt(new Uint8Array([0x4F,0x54,0x54,0x4F]))==='otf'&&bkFontExt(new Uint8Array([0,1,0,0]))==='ttf'&&bkOcrName('eng',new Uint8Array([0x1f,0x8b]))==='ocr/eng.traineddata.gz'&&bkOcrName('chi_sim',new Uint8Array([1]))==='ocr/chi_sim.traineddata');
+ok('what a backup holds, in words',bkSummary({docs:3,fonts:1,settings:true,langs:0})==='3 documents, 1 font and the settings'&&bkSummary({docs:1})==='1 document'&&bkSummary({settings:true,langs:2})==='the settings and 2 languages'&&bkSummary({})==='nothing');
+ok('records as JSON without their blobs and bytes',bkJSON({a:1,b:new Uint8Array([1]),c:new Blob(['x']),d:{e:new ArrayBuffer(2),f:'g'}})==='{"a":1,"d":{"f":"g"}}',bkJSON({a:1,b:new Uint8Array([1]),c:new Blob(['x']),d:{e:new ArrayBuffer(2),f:'g'}}));
+
+// --- Restoring a backup (stage 7 part 5b)
+{const enc=new TextEncoder(),z=zipStore([{name:'manifest.json',data:enc.encode('{"folio":"backup","v":1}')},{name:'documents/d1/state.json',data:enc.encode('{}')}]),E=zipEnd(z);
+ const C=zipCentral(z.subarray(E.off,E.off+E.size),E.n),n=zipLocal(z.subarray(C[1].at,C[1].at+30)),data=new TextDecoder().decode(z.subarray(C[1].at+n,C[1].at+n+C[1].csize));
+ const wc=new Uint8Array(z.length+5);wc.set(z);wc[z.length-2]=5;wc.set(enc.encode('hello'),z.length);
+ ok('a zip read back: its end, its directory and an entry’s data, a comment after it too',E.n===2&&!E.zip64&&C.map(e=>e.name).join()==='manifest.json,documents/d1/state.json'&&C[1].method===0&&C[1].crc===crc32(enc.encode('{}'))&&n===30+23&&data==='{}'&&zipEnd(wc)?.off===E.off&&zipEnd(new Uint8Array(100))===null&&zipLocal(new Uint8Array(30))===-1,[E,C]);}
+ok('where the backup is in the zip: the top, or the folder it was zipped in again',bkRoot(['a.txt','manifest.json'])===''&&bkRoot(['Folio backup/README.txt','Folio backup/manifest.json'])==='Folio backup/'&&bkRoot(['__MACOSX/Folio backup/._manifest.json'])===null&&bkRoot(['x/manifest.json','manifest.json'])==='');
+ok('only Folio backups, and none from a newer Folio',bkCheck({folio:'backup',v:1})===''&&/newer Folio/.test(bkCheck({folio:'backup',v:2}))&&/isn’t a Folio backup/.test(bkCheck({v:1}))&&/isn’t a Folio backup/.test(bkCheck(null)));
+{const M={documents:[{id:'a',name:'Report.pdf'},{id:'t',name:'Folio tour.pdf'}]};
+ ok('the backup’s tour: marked, else by the settings’ tourId, else by its name when there are no settings',bkTour({documents:[{id:'a'},{id:'b',tour:true}]},null,'Folio tour.pdf')==='b'&&bkTour(M,{tourId:'t'},'Folio tour.pdf')==='t'&&bkTour(M,{tourId:''},'Folio tour.pdf')===null&&bkTour(M,null,'Folio tour.pdf')==='t');}
+{const local=[{id:'a',edited:5},{id:'c',edited:3},{id:'t1',edited:9}],docs=[{id:'a',edited:7},{id:'b',edited:1},{id:'c',edited:3},{id:'t2',edited:10},{id:'e',edited:1}],P=bkPlan(local,docs,false,'t2','t1'),Q=bkPlan(local,docs,true,'t2','t1');
+ const s=P.map(p=>p.id+':'+p.st+':'+(p.take?1:0)+':'+(p.over||'')).join(' ');
+ ok('restoring adds what’s new and keeps what’s newer here, the two tours counting as one',s==='a:newer:1: b:new:1: c:same:0: t2:newer:1:t1 e:new:1:'&&bkPlan([{id:'a',edited:9}],[{id:'a',edited:2}],false,null,null)[0].st==='older'&&Q.every(p=>p.take&&!p.over),s);}
+{const sg=n=>({url:'u'+n,kind:'sig',at:n}),S=bkSigs([sg(1),sg(3),sg(5)],[sg(2),sg(3),sg(4),{url:'i1',kind:'ini',at:7}]);
+ ok('signatures from both, without repeats, the newest four of each kind',S.filter(s=>s.kind==='sig').map(s=>s.url).join()==='u2,u3,u4,u5'&&S.some(s=>s.url==='i1'),S.map(s=>s.url));}
+{const here={author:'L',sigs:[{url:'1',kind:'sig',at:1}],tourId:'x',keepFrom:5,side:true,fontMRU:['a','b']},from={author:'B',sigs:[{url:'2',kind:'sig',at:2}],tourId:'y',theme:'dark',fontMRU:['c','a'],backupAt:9};
+ const A=bkPrefs(here,from,false),Rp=bkPrefs(here,from,true);
+ ok('settings restored: the backup’s, this browser’s own ids and dates left alone, lists combined in Add, keys only here removed in Replace',A.author==='B'&&A.theme==='dark'&&A.sigs.length===2&&A.fontMRU.join()==='a,b,c'&&!('tourId' in A)&&!('keepFrom' in A)&&!('backupAt' in A)&&!('stamps' in A)&&Rp.sigs.length===1&&('side' in Rp)&&Rp.side===undefined&&!('tourId' in Rp)&&!('keepFrom' in Rp),[A,Rp]);}
+
+// --- Password protection (stage 7 part 6a): checked against qpdf's AES-256 (pikepdf, user Folio-u, owner Folio-o, P -3092) and Node's own AES
+ok('permission flags, as Acrobat maps printing, changes and copying, and back',permP({print:'high',edit:'any',copy:true})===-4&&permP({print:'none',edit:'none',copy:false})===(0xFFFFF2C0|0)&&permP({print:'low',edit:'fill',copy:false})===(0xFFFFF0C0|4|256|512|0)&&JSON.stringify(permOf(permP({print:'low',edit:'comment',copy:true})))==='{"print":"low","edit":"comment","copy":true}'&&permOf(-4).edit==='any'&&permOf(-4).print==='high');
+ok('the Perms block: P, then T and adb, and passwords as UTF-8 at most 127 bytes',pdfHex(permsBlock(-4,new Uint8Array([1,2,3,4])))==='fcffffffffffffff5461646201020304'&&pwBytes('ü').length===2&&pwBytes('x'.repeat(200)).length===127&&pwBytes('ﬁ').length===2);
+LATER.push((async()=>{
+  const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16))),nc=require('crypto');
+  const dec=(alg,k,iv,d,pad)=>{const c=nc.createDecipheriv(alg,Buffer.from(k),iv?Buffer.from(iv):null);c.setAutoPadding(!!pad);return new Uint8Array(Buffer.concat([c.update(Buffer.from(d)),c.final()]));};
+  const V={U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),
+    UE:hx('ab30c82f0398e71851cb04b55709f291a03b745a190a05776a8ecc9814c4d6c4'),Perms:hx('7a7f0748c47a4c125a5218f038a7c04f'),P:-3092};
+  const u=pwBytes('Folio-u'),o=pwBytes('Folio-o'),hu=await hash2B(u,V.U.slice(32,40)),ho=await hash2B(o,V.O.slice(32,40),V.U);
+  ok('the AES-256 password hash (ISO 32000-2, algorithm 2.B) matches qpdf’s, for the user and the owner',pdfHex(hu)===pdfHex(V.U.slice(0,32))&&pdfHex(ho)===pdfHex(V.O.slice(0,32)),[pdfHex(hu),pdfHex(ho)]);
+  const key=dec('aes-256-cbc',await hash2B(u,V.U.slice(40,48)),new Uint8Array(16),V.UE,false),pm=dec('aes-256-ecb',key,null,V.Perms,false);
+  ok('qpdf’s file key from UE opens its Perms, laid out as Folio writes them',String.fromCharCode(pm[9],pm[10],pm[11])==='adb'&&(pm[0]|pm[1]<<8|pm[2]<<16|pm[3]<<24)===V.P);
+  const Pf=permP({print:'low',edit:'comment',copy:false}),K=await r6Keys(pwBytes('ü-pass'),pwBytes('owner'),Pf);
+  const k2=dec('aes-256-cbc',await hash2B(pwBytes('ü-pass'),K.U.slice(40,48)),new Uint8Array(16),K.UE,false),k3=dec('aes-256-cbc',await hash2B(pwBytes('owner'),K.O.slice(40,48),K.U),new Uint8Array(16),K.OE,false),pm2=dec('aes-256-ecb',k2,null,K.Perms,false);
+  const s=await aesStr(await aesKey(K.key),new TextEncoder().encode('Hello, PDF')),plain=new TextDecoder().decode(dec('aes-256-cbc',K.key,s.slice(0,16),s.slice(16),true));
+  ok('Folio’s own keys: UE and OE give the file key, Perms holds P, and a string decrypts with Node’s AES',K.U.length===48&&K.O.length===48&&K.UE.length===32&&pdfHex(k2)===pdfHex(K.key)&&pdfHex(k3)===pdfHex(K.key)&&pdfHex(await hash2B(pwBytes('ü-pass'),K.U.slice(32,40)))===pdfHex(K.U.slice(0,32))&&String.fromCharCode(pm2[9],pm2[10],pm2[11])==='adb'&&(pm2[0]|pm2[1]<<8|pm2[2]<<16|pm2[3]<<24)===Pf&&plain==='Hello, PDF'&&s.length===32);
+})().catch(e=>ok('the AES-256 checks ran',false,String(e))));
+
+// --- Protected PDFs read properly (stage 7 part 6b): qpdf's RC4 40-bit (R2), RC4 128-bit (R3) and AES-128 (R4) files, user u1, owner o1
+{const E=new TextEncoder(),H=b=>pdfHex(b);
+ ok('MD5 and RC4 test vectors',H(md5(new Uint8Array(0)))==='d41d8cd98f00b204e9800998ecf8427e'&&H(md5(E.encode('abc')))==='900150983cd24fb0d6963f7d28e17f72'&&H(md5(E.encode('The quick brown fox jumps over the lazy dog')))==='9e107d9d372bb6826bd81d3542a419d6'&&H(md5(new Uint8Array(1000).fill(97)))==='cabe45dcc9ae5b66ba86600cca6b8ba8'&&H(rc4(E.encode('Key'),E.encode('Plaintext')))==='bbf316e8d940af0ad3');
+ const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16))),id0=hx('e92ef97f92c836186b5ef5e45e58f722');
+ const S2={R:2,V:1,len:40,P:-28,O:hx('c6ffd1078f62878bdc0262083006181690ea14eee7431bf2c7beb4c542c4b8fd'),U:hx('9295324587907e8b742e8938bc6d27f56e12e31a152ba40f1255e23efb38e5d0'),id0,encMeta:true};
+ const S3={R:3,V:2,len:128,P:-1044,O:hx('21509ea971b71b91cc59614bb095626b99a4bab504b598eac62f5febbcb6e41e'),U:hx('0d8e476a49e89c20cb83dbc5998a8e0a0021446990b9e4114071a4d9104984c1'),id0,encMeta:true},S4={...S3,R:4,V:4};
+ const k2=key2(S2,padPw(pwLatin('u1'))),k3=key2(S3,padPw(pwLatin('u1'))),k4=key2(S4,padPw(pwLatin('u1')));
+ ok('the file key from the user password, as qpdf has it (revisions 2, 3 and 4), and U checks it',H(k2)==='e31639d91e'&&H(k3)==='8c423a931f3a97ca9d7f08618bd6973f'&&H(k4)===H(k3)&&userOk(S2,k2)&&userOk(S3,k3)&&!userOk(S3,key2(S3,padPw(pwLatin('nope')))),[H(k2),H(k3)]);
+ ok('the owner password recovers the user’s (algorithm 7), and passwords pad and unpad',new TextDecoder().decode(unpad(ownerToUser(S2,pwLatin('o1'))))==='u1'&&new TextDecoder().decode(unpad(ownerToUser(S3,pwLatin('o1'))))==='u1'&&H(padPw(new Uint8Array(0)))===H(PDF_PAD)&&unpad(padPw(pwLatin('abc'))).length===3);
+ ok('an object’s key: MD5 of the file key, its number and generation (and sAlT for AES), at most 16 bytes',objKey(k2,7,0,false).length===10&&objKey(k3,7,0,true).length===16&&H(objKey(k2,7,0,false))===H(md5(new Uint8Array([...k2,7,0,0,0,0])).slice(0,10))&&H(objKey(k3,7,0,true))!==H(objKey(k3,7,0,false)));
+ ok('limits in /P, and in words',restricts(-28)&&!restricts(-4)&&restricts(permP({print:'high',edit:'any',copy:false}))&&pwLimits({print:'low',edit:'none',copy:false})==='printing in low quality only, no changes and no copying'&&pwLimits({print:'high',edit:'any',copy:true})==='nothing limited');
+ LATER.push((async()=>{
+   const a=await secKey(S3,'o1'),b=await secKey(S3,'u1'),c=await secKey(S2,'wrong');
+   const V6={R:6,V:5,U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),
+     UE:hx('ab30c82f0398e71851cb04b55709f291a03b745a190a05776a8ecc9814c4d6c4'),OE:hx('70ec03d8312d88c2a4a4b54be0569a9e940f89cf85c8c679ac7e3a11125ca3af')};
+   const u6=await secKey(V6,'Folio-u'),o6=await secKey(V6,'Folio-o'),w6=await secKey(V6,'Folio-x');
+   const key=await aesKey(u6.key),enc=await aesStr(key,E.encode('a string')),back=new TextDecoder().decode(await aesDec(u6.key,enc));
+   ok('whose password it is: the owner’s gives full rights and the user’s password back (RC4), the user’s opens it, a wrong one nothing; AES-256 the same, both giving one key; AESV3 strings decrypt',
+     a?.auth==='owner'&&a.user==='u1'&&H(a.key)===H(k3)&&b?.auth==='user'&&c===null&&u6?.auth==='user'&&o6?.auth==='owner'&&H(u6.key)===H(o6.key)&&w6===null&&back==='a string');
+ })().catch(e=>ok('the decryption checks ran',false,String(e))));}
+
+// --- After 6b: a file's security kept as JSON; printing (before stage 8)
+{const sec={V:5,R:6,P:-3092,len:256,encMeta:true,O:new Uint8Array([1,2,255]),U:new Uint8Array([0,16]),OE:new Uint8Array(0),UE:new Uint8Array([9]),id0:new Uint8Array([171])},back=secIn(JSON.parse(JSON.stringify(secOut(sec))));
+ ok('a file’s security survives JSON (to unlock limits later)',back.R===6&&back.P===-3092&&pdfHex(back.O)==='0102ff'&&pdfHex(back.U)==='0010'&&back.OE.length===0&&pdfHex(back.id0)==='ab'&&back.encMeta===true);}
+ok('print layout: a name per page size, one @page rule each, the scale by dpi within a pixel budget and the author’s low quality',prName(612,792)==='fp6120x7920'&&prRules([[612,792],[792,612],[612,792]])==='@page fp6120x7920{size:612pt 792pt;margin:0}\n@page fp7920x6120{size:792pt 612pt;margin:0}'&&near(prScale(300,612,792,false),300/72)&&near(prScale(300,612,792,true),150/72)&&prScale(300,5000,5000,false)<1.21&&near(prScale(150,595.28,841.89,false),150/72));
+LATER.push((async()=>{
+  const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16)));
+  const V6={R:6,V:5,U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),
+    UE:hx('ab30c82f0398e71851cb04b55709f291a03b745a190a05776a8ecc9814c4d6c4'),OE:hx('70ec03d8312d88c2a4a4b54be0569a9e940f89cf85c8c679ac7e3a11125ca3af')};
+  const K=await r6Keys(pwBytes('same'),pwBytes('same'),-4),S={R:6,V:5,U:K.U,O:K.O,UE:K.UE,OE:K.OE},a=await secKey(S,'same'),o=await secKey(V6,'Folio-o'),oo=await secKey(V6,'Folio-o',true);
+  ok('a password that is both the owner’s and the user’s (Folio’s own files without limits) gives full rights and is the open password too',a?.auth==='owner'&&a.user==='same'&&o?.auth==='owner'&&o.user===undefined&&oo?.auth==='owner');
+})().catch(e=>ok('the both-passwords check ran',false,String(e))));
+
+// --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
+{const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+  edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
+  ff:'Mozilla/5.0 (X11; Linux x86_64; rv:143.0) Gecko/20100101 Firefox/143.0',
+  safari:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15',
+  ios:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/141.0.0.0 Mobile/15E148 Safari/604.1',
+  android:'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36',
+  cros:'Mozilla/5.0 (X11; CrOS x86_64 16328.65.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'};
+ ok('feedback: the browser and system from the user agent',fbBrowser(UA.chrome)==='Chrome 141'&&fbBrowser(UA.edge)==='Edge 141'&&fbBrowser(UA.ff)==='Firefox 143'&&fbBrowser(UA.safari)==='Safari 18'
+   &&fbBrowser(UA.ios)==='Chrome 141'&&fbBrowser('')==='unknown'&&fbSystem(UA.chrome)==='Windows'&&fbSystem(UA.ff)==='Linux'&&fbSystem(UA.safari)==='macOS'&&fbSystem(UA.ios)==='iOS'
+   &&fbSystem(UA.android)==='Android'&&fbSystem(UA.cros)==='ChromeOS');
+ const sc=fbScrub('at f (https://claude.ai/artifact/x/index.html?a=b:10:20) blob:https://claude.ai/123 data:image/png;base64,AAA in My Report.pdf and scan.JPG; https://homelab.local/',['My Report.pdf','ab']);
+ ok('feedback: the open documents’ names, file names, blob and data URLs and addresses (down to the file and line) are left out',sc==='at f (index.html:10:20) [blob] [data] in [document] and [file]; page',sc);
+ ok('feedback: stack frames, Chrome’s and Firefox’s, six at most, without the message line',JSON.stringify(fbFrames('TypeError: x\n    at a (u:1:2)\n    at b (u:3:4)\nf@https://h/p.js:5:6'))===JSON.stringify(['at a (u:1:2)','at b (u:3:4)','f@https://h/p.js:5:6'])
+   &&fbFrames('E\n'+'  at z (u:1:1)\n'.repeat(9)).length===6&&fbFrames(undefined).length===0);
+ const L=[];for(let i=1;i<=7;i++) fbErrPush(L,{msg:'e'+i,t:i});
+ fbErrPush(L,{msg:'e7',t:9});fbErrPush(L,{msg:'ResizeObserver loop completed with undelivered notifications.',t:10});fbErrPush(L,{msg:'e7',t:11,kind:'shown'});
+ ok('feedback: the last five errors, a repeat counted, harmless ones skipped, a shown message kept apart',L.length===5&&L[0].msg==='e4'&&L[3].msg==='e7'&&L[3].n===2&&L[3].t===9&&L[4].kind==='shown'&&L[4].n===1,L);
+ ok('feedback: an error is Folio’s own when it comes from the page, not from a library’s script',fbOwn('http://a/b.html#x',[],'http://a/b.html')&&!fbOwn('https://cdnjs.x/pdf.min.js',[],'http://a/b.html')
+   &&fbOwn('',['at f (http://a/b.html:1:2)'],'http://a/b.html')&&!fbOwn('',[],'http://a/b.html')&&!fbOwn('x',[],''));
+ ok('feedback: an email address is checked for shape, and may be left out',fbEmailOk('')&&fbEmailOk('a@b.co')&&!fbEmailOk('a@b')&&!fbEmailOk('a b@c.de')&&!fbEmailOk('x'.repeat(200)+'@b.co'));
+ const E={ua:UA.chrome,w:1600,h:900,dpr:1.25,lang:'en-US',secure:true,where:'a web server',touch:false,build:'stage 8 part 2',names:['Taxes 2026.pdf'],
+   errors:[{msg:'TypeError: x of Taxes 2026.pdf',frames:['at f (https://h.example/folio.html:3:4)'],t:new Date(2026,9,11,9,5,7).getTime(),kind:'uncaught',n:3}]};
+ const t=fbText(fbReport({kind:'problem',text:'  It broke.\r\nTwice. ',steps:'',email:'a@b.co'},fbDetails(E)));
+ ok('feedback: the report as text, with its technical details',t==='Folio feedback: a problem\n\nWhat happened:\nIt broke.\nTwice.\n\nEmail: a@b.co\n\nTechnical details:\nFolio: stage 8 part 2\nBrowser: Chrome 141\nSystem: Windows\nWindow: 1600×900 at 1.25×\nLanguage: en-US\nSecure context: yes\nRunning in: a web server\nTouch: no\nRecent errors:\n1. 09:05:07 TypeError: x of [document] (3 times)\n   at f (folio.html:3:4)',t);
+ const I=fbReport({kind:'idea',text:'x'.repeat(6000),steps:'not for ideas',email:''},null),it=fbText(I);
+ ok('feedback: an idea has no steps; text is cut at its limit; no details unless asked; the file’s name',I.steps===''&&I.text.length===5000&&I.text.endsWith('…')&&it.startsWith('Folio feedback: an idea\n\nThe idea:\n')
+   &&it.endsWith('\n\nEmail: none given')&&!/Technical/.test(it)&&fbName(new Date(2026,0,5).getTime())==='folio-feedback-2026-01-05.txt');}
+
+// --- Feedback, sending (stage 8 part 3a): folio.config.json, what Send posts, why a send failed, the time between sends
+{ok('feedback: the address from folio.config.json (http(s), a path, or none) and who gets reports',JSON.stringify(fbConf({feedback:{url:' /feedback/api/feedback ',contact:'Peter'}}))===JSON.stringify({url:'/feedback/api/feedback',contact:'Peter'})
+   &&fbConf({feedback:{url:'https://fb.example/api/feedback'}}).url==='https://fb.example/api/feedback'&&fbConf({feedback:{url:'javascript:alert(1)'}}).url===''&&fbConf({feedback:{url:'ftp://x'}}).url===''
+   &&fbConf(null).url===''&&fbConf({feedback:{url:'api/feedback',contact:'x'.repeat(99)}}).contact.length===80);
+ ok('feedback: what Send posts: the report, the hidden field and the seconds the form was open',JSON.stringify(fbPayload(fbReport({kind:'idea',text:'An idea',steps:'x',email:''},null),'',4.26))
+   ===JSON.stringify({v:1,kind:'idea',text:'An idea',steps:'',email:'',details:null,website:'',elapsed:4.3}));
+ ok('feedback: why a send failed, in words',/Try again in 10 min/.test(fbWhy({status:429,retry:600}))&&/Try again in 1 min/.test(fbWhy({status:429}))&&/too long/.test(fbWhy({status:413}))&&/busy/.test(fbWhy({status:503}))
+   &&/didn’t accept/.test(fbWhy({status:400}))&&/had a problem/.test(fbWhy({status:500}))&&/didn’t answer/.test(fbWhy({status:0,error:'timeout'}))&&/couldn’t be reached/.test(fbWhy({status:0,error:'network'})));
+ ok('feedback: one send every 30 s',fbWait(0,5e3)===0&&fbWait(1e6,1e6+1e3)===29&&fbWait(1e6,1e6+30e3)===0&&fbWait(1e6,1e6+29.5e3)===1);}
+
+Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);});
+'''
+    js.append(between(read('feedback.js'), '/* ===== Feedback report (pure, unit-tested)', '/* ===== Feedback (the form)'))
+    return '\n'.join(js) + tests
+
+
+def main():
+    with tempfile.TemporaryDirectory() as d:
+        harness = os.path.join(d, 'harness.js')
+        with open(harness, 'w', encoding='utf-8') as f:
+            f.write(build_harness())
+        env = dict(os.environ)
+        imgdir = os.path.join(d, 'img')
+        os.makedirs(imgdir)
+        if make_images(imgdir):
+            env['FOLIO_IMG_DIR'] = imgdir
+        try:
+            from fontTools.ttLib import TTFont
+            from fontTools.ttLib.ttCollection import TTCollection
+            col = TTCollection(); col.fonts = [TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'), TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf')]
+            col.save(os.path.join(d, 'test.ttc')); env['FOLIO_TTC'] = os.path.join(d, 'test.ttc')
+        except Exception as e:
+            print('no .ttc for the font tests:', e)
+        try:
+            lm = '/usr/share/texmf/fonts/opentype/public/lm/'
+            col = TTCollection(); col.fonts = [TTFont(lm + 'lmroman10-regular.otf'), TTFont(lm + 'lmroman10-bold.otf')]
+            col.save(os.path.join(d, 'test.otc')); env['FOLIO_OTC'] = os.path.join(d, 'test.otc')
+            cf = '/usr/share/fonts/opentype/unifont/unifont_sample.otf'; order = TTFont(cf).getGlyphOrder()
+            pairs = [[i, int(n[3:])] for i, n in enumerate(order) if n.startswith('cid') and n[3:].isdigit()]
+            pairs = [p for p in pairs if p[0] != p[1]][:12] + pairs[:: max(1, len(pairs) // 12)][:12]
+            env['FOLIO_CIDF'] = cf; env['FOLIO_CIDS'] = json.dumps(pairs)
+        except Exception as e:
+            print('no CFF test fonts:', e)
+        r = subprocess.run(['node', harness], env=env)
+        sys.exit(r.returncode)
+
+
+if __name__ == '__main__':
+    main()

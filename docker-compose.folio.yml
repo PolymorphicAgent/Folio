@@ -1,5 +1,3 @@
-# Folio and its feedback service (deploy/README.md). Paste the folio: service under services: in the
-# docker-compose.yml that runs Navidrome and the downloader; this file also runs on its own.
 services:
   folio:
     build: ./folio

@@ -1,0 +1,324 @@
+
+/* ===== Stage 2b part 3: images already in the PDF =====
+   A PDF image becomes a regular image object: its pixels become an asset, the object takes its exact place,
+   and the page records the original's corners in p.hid so rendering leaves it out (see paintPage in viewer.js).
+   The object keeps `from` = {p (page id), q (corners), id (PDF.js object id), asset (the extracted pixels), patch?}. */
+Object.assign(ICONS,{
+  editImage:'<rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/><circle cx="7.5" cy="8.5" r="1.3"/><path d="M16.5 13 13 9.5l-6.5 6"/><path d="M13.5 20.5l.6-2.5 5.3-5.3a1.25 1.25 0 0 1 1.8 1.8l-5.3 5.3z"/>'
+});
+
+/* ===== Image placements (pure; unit-tested) ===== */
+const mmul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+/* Every image a page paints, in drawing order, with the corners of the image (top-left, top-right, bottom-left,
+   bottom-right) in PDF coordinates. Follows the transform through save/restore, form XObjects and groups. */
+function imagePlacements(fn,args,OPS){
+  const out=[],st=[];
+  let T=[1,0,0,1,0,0],A=1,B='';/* the transform, and the fill alpha and blend mode an image is painted with */
+  const add=(kind,id,M,data,pw,ph)=>{
+    const P=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
+    out.push({kind,id,data:data||null,pw:pw||0,ph:ph||0,alpha:A,blend:B,q:[...P(0,1),...P(1,1),...P(0,0),...P(1,0)]});
+  };
+  for(let i=0;i<fn.length;i++){
+    const f=fn[i],a=args[i]||[];
+    if(f===OPS.save||f===OPS.beginGroup) st.push([T,A,B]);
+    else if(f===OPS.restore||f===OPS.endGroup||f===OPS.paintFormXObjectEnd){if(st.length) [T,A,B]=st.pop();}
+    else if(f===OPS.transform) T=mmul(T,a);
+    else if(OPS.setGState!=null&&f===OPS.setGState){for(const [k,v] of a[0]||[]){if(k==='ca') A=+v;else if(k==='BM') B=String(v||'');}}
+    else if(f===OPS.paintFormXObjectBegin){st.push([T,A,B]);if(Array.isArray(a[0])&&a[0].length===6) T=mmul(T,a[0]);}
+    else if(f===OPS.paintImageXObject) add('x',a[0],T,null,a[1],a[2]);
+    else if(f===OPS.paintInlineImageXObject) add('inline',null,T,a[0],a[0]?.width,a[0]?.height);
+    else if(f===OPS.paintImageXObjectRepeat) for(let j=0;j+1<(a[3]||[]).length;j+=2) add('x',a[0],mmul(T,[a[1],0,0,a[2],a[3][j],a[3][j+1]]),null);
+  }
+  return out;
+}
+/* PDF coordinates to page units (top-left origin) */
+const natQ=(q,vb)=>q.map((v,i)=>i%2?vb[3]-v:v-vb[0]);
+/* The box an image object needs to sit exactly on these corners: size, rotation, mirroring, and how slanted it is */
+function placeOf(q){
+  const ex=[q[2]-q[0],q[3]-q[1]],ey=[q[4]-q[0],q[5]-q[1]],W=Math.hypot(ex[0],ex[1]),H=Math.hypot(ey[0],ey[1]),cx=(q[0]+q[6])/2,cy=(q[1]+q[7])/2;
+  return {x:cx-W/2,y:cy-H/2,w:W,h:H,rot:normDeg(Math.atan2(ex[1],ex[0])/D2R),flipV:ex[0]*ey[1]-ex[1]*ey[0]<0,skew:Math.abs(ex[0]*ey[0]+ex[1]*ey[1])/(W*H||1)};
+}
+function inQuad(q,P){
+  const ex=[q[2]-q[0],q[3]-q[1]],ey=[q[4]-q[0],q[5]-q[1]],d=ex[0]*ey[1]-ex[1]*ey[0];
+  if(Math.abs(d)<1e-9) return false;
+  const px=P.x-q[0],py=P.y-q[1],s=(px*ey[1]-py*ey[0])/d,t=(ex[0]*py-ex[1]*px)/d;
+  return s>=0&&s<=1&&t>=0&&t<=1;
+}
+const sameQuad=(a,b)=>a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<0.5);
+/* Whether an image taken from the PDF has left its original's place: moved, resized or turned. A crop or a flip in place
+   doesn't count (the whole image, uncropped, is compared). A moved image comes to the front, on screen and in saved
+   files; one in place keeps its place among the page's content, so text printed on it stays on top. */
+function movedOut(o){
+  if(!o?.from?.q) return false;
+  const R=placeOf(o.from.q),c=o.crop,fw=c?o.w/(c.w||1):o.w,fh=c?o.h/(c.h||1):o.h;
+  let dx=c?(0.5-(c.x+c.w/2))*fw:0,dy=c?(0.5-(c.y+c.h/2))*fh:0;
+  if(o.flipH) dx=-dx;
+  if(o.flipV) dy=-dy;
+  const a=(o.rot||0)*D2R,cx=o.x+o.w/2+dx*Math.cos(a)-dy*Math.sin(a),cy=o.y+o.h/2+dx*Math.sin(a)+dy*Math.cos(a),dr=Math.abs(normDeg((o.rot||0)-R.rot));
+  return Math.hypot(cx-(R.x+R.w/2),cy-(R.y+R.h/2))>0.75||Math.abs(fw-R.w)>0.75||Math.abs(fh-R.h)>0.75||Math.min(dr,360-dr)>0.1;
+}
+/* ===== end of image placements ===== */
+
+/* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
+const ImgModel={
+  cache:new Map(),busy:new Map(),
+  peek(p){return p.src!=null?this.cache.get(p.src+':'+p.si)||null:null;},
+  get(p){
+    if(p.src==null) return Promise.resolve(null);
+    const k=p.src+':'+p.si;
+    if(this.cache.has(k)) return Promise.resolve(this.cache.get(k));
+    if(!this.busy.has(k)) this.busy.set(k,this.load(p,k).finally(()=>this.busy.delete(k)));
+    return this.busy.get(k);
+  },
+  async load(p,k){
+    const src=App.sources.get(p.src);
+    if(!src) return null;
+    try{
+      const page=await src.pdf.getPage(p.si+1),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
+      const imgs=imagePlacements(ol.fnArray,ol.argsArray,pdfjsLib.OPS).map((g,n)=>({...g,n,q:natQ(g.q,p.view)})).filter(g=>{const R=placeOf(g.q);return R.w>=3&&R.h>=3;});
+      const m={page,imgs};
+      this.cache.set(k,m);
+      return m;
+    }catch(e){console.warn('images',e);return null;}
+  },
+  warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p.src!=null) this.get(v.p);}
+};
+const isHidden=(p,g)=>(p.hid||[]).some(e=>sameQuad(e.q,g.q));
+/* Topmost image under a page point that hasn't been taken out already */
+function imgAt(m,P,p){
+  for(let i=m.imgs.length-1;i>=0;i--){const g=m.imgs[i];if(!isHidden(p,g)&&inQuad(g.q,P)) return g;}
+  return null;
+}
+
+/* ===== Pixels of a PDF image ===== */
+function toRGBA(d,out){
+  const s=d.data,n=d.width*d.height;
+  if(d.kind===3||s.length===n*4){out.set(s.subarray(0,n*4));return;}
+  if(d.kind===2||s.length===n*3){for(let i=0,j=0;i<n;i++,j+=3){out[i*4]=s[j];out[i*4+1]=s[j+1];out[i*4+2]=s[j+2];out[i*4+3]=255;}return;}
+  const rb=(d.width+7)>>3;
+  for(let y=0;y<d.height;y++) for(let x=0;x<d.width;x++){
+    const v=(s[y*rb+(x>>3)]>>(7-(x&7)))&1?255:0,k=(y*d.width+x)*4;
+    out[k]=out[k+1]=out[k+2]=v;out[k+3]=255;
+  }
+}
+async function imgCanvas(page,g){
+  let d=g.data;
+  if(!d&&g.id){
+    const objs=String(g.id).startsWith('g_')?page.commonObjs:page.objs;
+    d=await Promise.race([new Promise(r=>{try{objs.get(g.id,r);}catch(e){r(null);}}),sleep(8000).then(()=>null)]);
+  }
+  if(!d||!(d.width>0&&d.height>0)) return null;
+  const c=document.createElement('canvas');
+  c.width=d.width;c.height=d.height;
+  const x=c.getContext('2d');
+  if(!x) return null;
+  if(d.bitmap) x.drawImage(d.bitmap,0,0);
+  else if(d.data){const id=x.createImageData(d.width,d.height);toRGBA(d,id.data);x.putImageData(id,0,0);}
+  else if(d instanceof HTMLImageElement||d instanceof HTMLCanvasElement||(typeof ImageBitmap!=='undefined'&&d instanceof ImageBitmap)) x.drawImage(d,0,0);
+  else return null;
+  return c;
+}
+/* Flat graphics (logos, diagrams) stay PNG; photos become JPEG */
+function flatColors(c){
+  const t=document.createElement('canvas');
+  t.width=t.height=48;
+  const x=t.getContext('2d');
+  x.imageSmoothingEnabled=false;x.drawImage(c,0,0,48,48);
+  const d=x.getImageData(0,0,48,48).data,seen=new Set();
+  for(let i=0;i<d.length;i+=4){seen.add(d[i]<<16|d[i+1]<<8|d[i+2]);if(seen.size>64) return false;}
+  return true;
+}
+async function pdfAsset(c,name){
+  let W=c.width,H=c.height,s=c;
+  const notes=['Taken from the PDF'],k=Math.min(1,Math.sqrt(Img.maxPx/(W*H)));
+  if(k<1){
+    s=document.createElement('canvas');s.width=Math.max(1,Math.round(W*k));s.height=Math.max(1,Math.round(H*k));
+    const x=s.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,s.width,s.height);
+    notes.push(`Scaled down from ${fmtPx(W,H)} to ${fmtPx(s.width,s.height)} px`);W=s.width;H=s.height;
+  }
+  const alpha=hasAlpha(s.getContext('2d'),W,H),kind=alpha||flatColors(s)?'png':'jpeg';
+  const blob=await new Promise(r=>{try{s.toBlob(r,kind==='png'?'image/png':'image/jpeg',0.92);}catch(e){r(null);}});
+  if(s!==c) s.width=s.height=0;
+  if(!blob) return null;
+  return Img.wrap({name:name+(kind==='png'?'.png':'.jpg'),dpi:0,date:0,notes,kind,bytes:new Uint8Array(await blob.arrayBuffer()),rw:W,rh:H,orient:1,alpha});
+}
+/* Does leaving this image out of the render actually work? Images painted inside transparency groups go
+   through a separate canvas and can't be skipped; those get covered with the page color instead. */
+async function canSkip(page,q){
+  const s=0.25,vp=page.getViewport({scale:s,rotation:0}),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
+  const ctx=c.getContext('2d'),st=gateCtx(ctx,[hidBox(q,s)],0);
+  adoptTransparent(ctx,t=>gateCtx(t,[hidBox(q,s)],0,st));
+  try{await page.render({canvasContext:ctx,viewport:vp,annotationMode:Viewer.annotationMode}).promise;}catch(e){return false;}
+  finally{c.width=c.height=0;}
+  return st.hits>0;
+}
+function rerenderPage(p){for(const V of [Viewer.views.get(p.id),Thumbs.views.get(p.id)]) if(V) Render.want(V);}
+
+/* ===== Turning a PDF image into an image object, and back ===== */
+const ImgEdit={
+  busy:false,hinted:new Set(),
+  async at(hit,quiet){
+    const p=hit.p,m=p.src!=null?await ImgModel.get(p):null;
+    if(!App.pages.includes(p)) return false;
+    const g=m&&imgAt(m,hit,p);
+    if(g){await this.take(p,g,m);return true;}
+    if(!quiet&&!this.hinted.has(p.id)){
+      this.hinted.add(p.id);
+      const n=m?m.imgs.filter(x=>!isHidden(p,x)).length:0;
+      toast(n?'No image there. Images on this page are outlined when you point at them.':'There are no images on this page to edit.');
+    }
+    return false;
+  },
+  /* An image of a PDF page as an object in its place, the original left out of the page (Straighten uses it too): push()
+     is called just before the page changes. false when the image can't be read, null when the page or image went meanwhile */
+  async takeObj(p,g,m,push){
+    const R=placeOf(g.q),c=await imgCanvas(m.page,g);
+    let a=null,ok=false;
+    if(c){a=await pdfAsset(c,`${baseName(App.sources.get(p.src)?.name||'PDF')} image ${g.n+1}`);c.width=c.height=0;}
+    if(a) try{ok=await canSkip(m.page,g.q);}catch(e){ok=false;}
+    if(!a) return false;
+    if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return null;}
+    push();
+    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,asset:aid}};
+    if(R.flipV) o.flipV=true;
+    /* the opacity and multiply it was painted with (a saved watermark's, say) */
+    if(g.alpha<0.999){o.opacity=Math.round(g.alpha*1000)/1000;o.from.alpha=o.opacity;}
+    if(g.blend==='multiply') o.blend='multiply';
+    let k=p.objs.findIndex(x=>x.type!=='patch');
+    if(k<0) k=p.objs.length;
+    if(!ok){
+      const cover={id:uid('o'),type:'patch',x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,lines:[],under:true};/* drawn under the image, in its layer */
+      cover.rects=[[0,0,R.w,R.h,pageColor(viewOf(p),edgePts(cover,-Math.min(4,R.w/4)))]];
+      p.objs.splice(k++,0,cover);o.from.patch=cover.id;
+    }
+    p.objs.splice(k,0,o);
+    (p.hid||=[]).push({q:g.q,id:g.id});
+    return o;
+  },
+  async take(p,g,m){
+    if(this.busy||isHidden(p,g)) return;
+    if(placeOf(g.q).skew>0.035){toast('This image is slanted, which can’t be edited yet.');return;}
+    this.busy=true;Busy.start('Reading the image');
+    let o=null;
+    try{o=await this.takeObj(p,g,m,()=>History.push('Edit image'));}catch(e){console.warn('image',e);o=false;}
+    finally{Busy.end();this.busy=false;}
+    if(o===false){toast('This image couldn’t be read.',{kind:'err'});return;}
+    if(!o) return;
+    markDirty();Viewer.refresh(p);rerenderPage(p);
+    if(App.tool!=='select') setTool('select');
+    Sel.set(p.id,[o.id]);
+    dblAt=performance.now();/* the click that picked the image plus a quick press to drag it isn't a double-click (which would crop) */
+    flash('Drag to move it, or use the handles to resize, crop or rotate');
+  }
+};
+function restoreImage(o,p){
+  const f=o.from,pg=f&&App.pages.find(x=>x.id===f.p);
+  if(!pg) return;
+  History.push('Restore original image');
+  p.objs=p.objs.filter(x=>x.id!==o.id);
+  pg.hid=(pg.hid||[]).filter(e=>!sameQuad(e.q,f.q));
+  if(!pg.hid.length) delete pg.hid;
+  if(f.patch) pg.objs=pg.objs.filter(x=>x.id!==f.patch);
+  Sel.clear();objsChanged(p);
+  if(pg!==p) objsChanged(pg);
+  rerenderPage(pg);
+}
+/* Images from the PDF stay in the page's own layer: above what was drawn before them, below what was drawn after */
+{
+  const paint0=ObjTypes.image.paint;
+  ObjTypes.image.paint=(o,el,v)=>{paint0(o,el,v);el.classList.toggle('from',!!o.from);};
+  ObjTypes.image.panel=(o,p,lk)=>{
+    if(!o.from) return null;
+    const pg=App.pages.find(x=>x.id===o.from.p);
+    return h('section','sec',h('h2',null,'Original'),
+      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and text that was printed over it stays on top.':'This image came from a page that has since been deleted.'),
+      pg?h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original image</span>',onclick:()=>restoreImage(o,p)})):null);
+  };
+}
+MenuHooks.push((L,items,p,locked)=>{
+  const one=items.length===1?items[0]:null;
+  if(one?.type==='image'&&one.from&&App.pages.some(x=>x.id===one.from.p)) L.push({label:'Restore original image',disabled:locked,run:()=>restoreImage(one,p)});
+});
+
+/* ===== Edit image tool: images in the PDF light up under the pointer; click one to edit it ===== */
+const IeHover={
+  el:null,raf:0,ev:null,
+  move(e){this.ev=e;if(!this.raf) this.raf=requestAnimationFrame(()=>{this.raf=0;this.update();});},
+  update(){
+    const e=this.ev,desk=$('#desk');
+    if(!e||App.tool!=='editimage'){this.hide();return;}
+    const hit=pageAtPoint(e.clientX,e.clientY);
+    if(!hit||hit.p.src==null||e.target?.closest?.('.ly-objs .ob,#selo')){this.hide();return;}
+    const m=ImgModel.peek(hit.p);
+    if(!m){ImgModel.get(hit.p).then(()=>{if(this.ev===e) this.update();});this.hide();return;}
+    const g=imgAt(m,hit,hit.p);
+    if(!g){this.hide();return;}
+    const R=placeOf(g.q),c=deskPt(hit.v,R.x+R.w/2,R.y+R.h/2),z=App.z;
+    Object.assign(this.el.style,{left:(c.x-R.w*z/2)+'px',top:(c.y-R.h*z/2)+'px',width:R.w*z+'px',height:R.h*z+'px',transform:`rotate(${rotOf(hit.p)+R.rot}deg)`});
+    this.el.hidden=false;desk.classList.add('on-img');
+  },
+  hide(){if(this.el) this.el.hidden=true;$('#desk')?.classList.remove('on-img');}
+};
+Tools.add({id:'editimage',label:'Edit image',icon:'editImage',key:'m',
+  enter(){status('Click an image in the PDF to move, resize, crop or replace it.');ImgModel.warm();},
+  leave(){IeHover.hide();status('');},
+  hover(e){IeHover.move(e);},
+  down(e,hit){
+    if(e.button!==0||!hit) return;
+    e.preventDefault();
+    if(TextEdit.on) TextEdit.done();
+    const ob=e.target.closest?.('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
+    if(own&&selectable(own)){setTool('select');Sel.set(hit.p.id,[own.id]);return;}
+    IeHover.hide();ImgEdit.at(hit);
+  }
+});
+{
+  const E=group('edit').items;
+  E.splice(E.indexOf('edittext')+1,0,'editimage');
+}
+/* Edit text pointed at an image offers to edit the image instead */
+{
+  const hint0=noTextHint;
+  noTextHint=p=>{
+    const d=lastDown,hit=d&&pageAtPoint(d.x,d.y),m=hit&&ImgModel.peek(hit.p),g=m&&imgAt(m,hit,hit.p);
+    if(g){toast('That’s an image, not text.',{action:{label:'Edit image',run:()=>ImgEdit.take(hit.p,g,m)}});return;}
+    hint0(p);
+  };
+}
+/* Right-click on a PDF image: Edit this image */
+{
+  const menu0=Hooks.pageMenu;
+  Hooks.pageMenu=(L,hit)=>{
+    menu0?.(L,hit);
+    const m=ImgModel.peek(hit.p),g=m&&imgAt(m,hit,hit.p);
+    if(g) L.push('-',{label:'Edit this image',icon:'editImage',run:()=>ImgEdit.take(hit.p,g,m)});
+    else if(hit.p.src!=null) ImgModel.get(hit.p);
+  };
+}
+bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgEdit.hinted.clear();IeHover.hide();});
+bus.on('group',g=>{if(g==='edit') ImgModel.warm();});
+bus.on('tool',t=>{if(t==='edittext') ImgModel.warm();});
+bus.on('zoom',()=>IeHover.hide());
+bus.on('restore',()=>{for(const v of Thumbs.views.values()) if(v.visible) Render.want(v);});
+Boot.push(()=>{
+  IeHover.el=h('div',{class:'te-hov ie-hov',hidden:true});
+  const desk=$('#desk');
+  desk.append(IeHover.el);
+  desk.addEventListener('pointerleave',()=>IeHover.hide());
+  /* Select tool: double-click an image in the PDF to edit it (mouse only; a touch double-tap zooms) */
+  let pt='mouse';
+  desk.addEventListener('pointerdown',e=>{pt=e.pointerType;},true);
+  desk.addEventListener('dblclick',e=>{
+    if(pt==='touch'||App.tool!=='select'||Mode.cur||e.target.closest?.('.ly-objs .ob,#selo,.textLayer span,a')) return;
+    const hit=hitPage(e);
+    if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
+  });
+});
+/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
+const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
+/* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
+{
+  const I=ObjTypes.image,p0=I.paint;
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
+}
