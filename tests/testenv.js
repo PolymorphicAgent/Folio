@@ -23,5 +23,5 @@ const font=n=>path.join(FONTS,n).split(path.sep).join('/');
 /* the environment child processes get: Python in UTF-8 mode, and the paths above */
 const childEnv=()=>({...process.env,PYTHONUTF8:'1',FOLIO_PY:PY,FOLIO_FONTS:FONTS,FOLIO_PDFJS_DIR:PDFJS_DIR});
 /* run Python without a shell: py(['script.py','arg']) gives the output as a string */
-const py=(args,opt={})=>execFileSync(PY,args,{env:childEnv(),stdio:['ignore','pipe','pipe'],maxBuffer:1<<28,...opt}).toString();
+const py=(args,opt={})=>String(execFileSync(PY,args,{env:childEnv(),stdio:['ignore','pipe','pipe'],maxBuffer:1<<28,...opt})||'');
 module.exports={CHROME,HERE,ROOT,PY,FONTS,PDFJS_DIR,font,commonRoot,childEnv,py};

@@ -2193,10 +2193,10 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p80.click('.fbk-kind [data-k="idea"]');const k84=await fbd80();await p80.click('.fbk-kind [data-k="problem"]');
   ok('An idea asks for the idea and leaves the steps out',k84?.kind==='idea'&&k84.lab==='What’s your idea?'&&!k84.stepsOn,k84);
   await p80.click('.fbk-show');const pv85a=(await fbd80())?.pre;
-  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;await SH80('form','.dlg.fbk-dlg');
+  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
   ok('the preview shows the report as it would go; technical details only once ticked (build, browser, system, window; no errors yet)',
     pv85a==='Folio feedback: a problem\n\nWhat happened:\nThe zoom jumps when I pinch.\n\nSteps:\nPinch with two fingers.\n\nEmail: me@example.com'
-    &&/\n\nTechnical details:\nFolio: stage \d+ part \w+\nBrowser: Chrome \d+\nSystem: Linux\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: no\nRecent errors: none$/.test(pv85b||''),[pv85a,pv85b]);
+    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
   await e80(()=>{window.__clip80=null;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:t=>{window.__clip80=t;return Promise.resolve();}});});
   await p80.click('.dlg.fbk-dlg footer .btn.primary');await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
   const c86=await e80(()=>({clip:window.__clip80,draft:__f.Prefs.get('fbDraft',null),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|')}));
@@ -2206,8 +2206,8 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const t87=await e80(()=>document.querySelector('#toasts .toast.err button').textContent);
   await p80.click('#toasts .toast.err button');await p80.waitForSelector('.dlg.fbk-dlg');const d87=await fbd80();
   ok('an error message offers Report this, which opens the form about that message',t87==='Report this'&&d87?.text==='Folio showed: “The images couldn’t be made. fb-test.”\n\nWhat I was doing: '&&/Recommended/.test(d87.hint)&&d87.kind==='problem'&&!d87.back&&!d87.det,[t87,d87]);
-  await e80(()=>{setTimeout(()=>{throw new Error('fb-test one at blob:http://127.0.0.1:'+HP+'/abc and secret.pdf');},0);});await p80.waitForTimeout(120);
-  await e80(()=>{__f.Feedback.caught('TypeError: fb-test two',['at x (http://127.0.0.1:'+HP+'/index.html?q=1:12:34)'],location.href);});
+  await e80(()=>{setTimeout(()=>{throw new Error('fb-test one at blob:http://127.0.0.1:'+location.port+'/abc and secret.pdf');},0);});await p80.waitForTimeout(120);
+  await e80(()=>{__f.Feedback.caught('TypeError: fb-test two',['at x (http://127.0.0.1:'+location.port+'/index.html?q=1:12:34)'],location.href);});
   await p80.click('.fbk-det');const d88=await fbd80(),t88=await e80(()=>[...document.querySelectorAll('#toasts .toast.err')].map(t=>t.textContent));
   ok('errors are kept for the details with their frames; blob URLs, file names and addresses are left out; an uncaught one in Folio’s code brings up Something went wrong with Report this',
     /\nRecent errors:\n1\. \d\d:\d\d:\d\d Folio showed: The images couldn’t be made\. fb-test\.\n2\. \d\d:\d\d:\d\d Error: fb-test one at \[blob\] and \[file\]\n(?: {3}.*\n)*3\. \d\d:\d\d:\d\d TypeError: fb-test two\n {3}at x \(index\.html:12:34\)$/.test(d88?.pre||'')
@@ -2249,7 +2249,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const l92=await api90('/api/reports');
   ok('Send posts the report; the service keeps it (with its details, not the hidden field or the time) and tells ntfy, on its topic, the kind and first line only',
     !s92.open&&/Thanks\. Your report was sent\./.test(s92.toast)&&s92.draft===null&&l92?.length===28&&l92[0].text==='Sent for real.\nSecond line.'&&l92[0].email==='me@example.com'&&l92[0].kind==='problem'
-    &&/^stage \d+ part \w+$/.test(l92[0].details?.build||'')&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
+    &&/^(?:v\d+\.\d+\.\d+|stage \d+ part \w+)$/.test(l92[0].details?.build||'')&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
   await a93.goto('http://127.0.0.1:'+PP+'/');
