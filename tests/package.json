@@ -1,0 +1,19 @@
+{
+  "name": "folio-tests",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Folio's test tools. Run npm run setup once per worktree, then npm test.",
+  "scripts": {
+    "test": "npm run unit && npm run server && npm run browser",
+    "unit": "node py.js run_unit_tests.py",
+    "server": "node server/test.js",
+    "browser": "node browser/run.mjs",
+    "fonts": "node py.js fetch_fonts.py",
+    "setup": "npm ci && python setup.py"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.7.284",
+    "playwright": "1.65.2"
+  }
+}

@@ -1,0 +1,24 @@
+/* Where the test tools live, shared by the Node runners (testenv.py has the same rules for Python): the virtual
+   environment and the fonts are the main checkout's (git rev-parse --git-common-dir), also from a worktree.
+   FOLIO_PY, FOLIO_FONTS, FOLIO_PDFJS_DIR, FOLIO_PORT and FOLIO_TIMEOUT override. */
+'use strict';
+const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
+const HERE=__dirname,ROOT=path.dirname(HERE);
+function commonRoot(){
+  try{const g=execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{cwd:ROOT,stdio:['ignore','pipe','ignore']}).toString().trim();
+    return path.basename(g)==='.git'?path.dirname(g):ROOT;}catch(e){return ROOT;}
+}
+function venvPython(){
+  const base=path.join(commonRoot(),'tests','.venv');
+  for(const p of [path.join(base,'Scripts','python.exe'),path.join(base,'bin','python')]) if(fs.existsSync(p)) return p;
+  return null;
+}
+const PY=process.env.FOLIO_PY||venvPython()||(process.platform==='win32'?'python':'python3');
+const FONTS=process.env.FOLIO_FONTS||path.join(commonRoot(),'tests','.cache','fonts');
+const PDFJS_DIR=process.env.FOLIO_PDFJS_DIR||path.join(HERE,'node_modules','pdfjs-dist');
+const font=n=>path.join(FONTS,n);
+/* the environment child processes get: Python in UTF-8 mode, and the paths above */
+const childEnv=()=>({...process.env,PYTHONUTF8:'1',FOLIO_PY:PY,FOLIO_FONTS:FONTS,FOLIO_PDFJS_DIR:PDFJS_DIR});
+/* run Python without a shell: py(['script.py','arg']) gives the output as a string */
+const py=(args,opt={})=>execFileSync(PY,args,{env:childEnv(),stdio:['ignore','pipe','pipe'],maxBuffer:1<<28,...opt}).toString();
+module.exports={HERE,ROOT,PY,FONTS,PDFJS_DIR,font,commonRoot,childEnv,py};
