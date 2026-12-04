@@ -6,9 +6,10 @@ dist/
 
 # Test dependencies and scratch files
 node_modules/
-tests/browser/run[0-9].js
 __pycache__/
 *.pyc
 
 # Local Claude Code settings
 .claude/settings.local.json
+tests/.venv/
+tests/.cache/

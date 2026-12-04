@@ -28,12 +28,13 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 
 ## Tests
 
-- **Unit:** `python tests/run_unit_tests.py`. It extracts the pure blocks (code between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, plus a few named functions) into a Node harness with stubs. New pure logic goes in such a block and is registered in `build_harness()`.
-- **Server:** `node tests/server/test.js`.
+- **Setup (once per worktree):** `cd tests && npm run setup` (`npm ci`, `npx playwright install chromium` with the pinned Playwright, then `tests/setup.py`: the Python virtual environment, the test fonts and a copy of Playwright's Chromium for the forced-dark section; those three live in the main checkout's `tests/` and are shared by every worktree). docs/testing.md has the details.
+- **Unit:** `python tests/run_unit_tests.py` (or `npm run unit` in tests/). It extracts the pure blocks (code between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, plus a few named functions) into a Node harness with stubs. New pure logic goes in such a block and is registered in `build_harness()`.
+- **Server:** `node tests/server/test.js` (`npm run server`); it takes free ports.
 - **Deploy:** `bash tests/deploy/test-update.sh` runs deploy/update.sh against a temporary repository with a docker stand-in; run it when deploy/ changes.
-- **Browser:** `tests/browser/` drives the built page in Chromium with Playwright: a PDF.js 5 stand-in for the 3.11 CDN build, reportlab test PDFs, and pikepdf and pdfium checks of saved files. docs/testing.md explains the harness and its quirks.
-- **Windows status (December 2026):** the tests were written for the claude.ai Linux container. The unit and browser tests still expect Linux font paths (`/usr/share/fonts/...`), the `tesseract` binary, global npm packages (playwright, pdfjs-dist 5, pdf-lib 1.17.1) and Python packages (Pillow, reportlab, pikepdf, pypdfium2, fontTools); porting them is the first infrastructure task. The server tests pass except one check that assumes POSIX paths.
-- Touch, Safari, Firefox and the real PDF.js 3.11 build are covered only by the user's own testing: treat their reports as the source of truth.
+- **Browser:** `bash build.sh` first, then `node tests/browser/run.mjs` (`npm run browser`): one run, in the background (it takes several minutes; `FOLIO_PART=1|2|3` runs a third for quick loops). It drives `dist/folio.html` in Chromium with Playwright: a PDF.js 5 stand-in for the 3.11 CDN build, reportlab test PDFs, and pikepdf and pdfium checks of saved files. `npm test` runs all three suites.
+- **Known failures:** `tests/known-failures.json` maps a check's name to the audit ID of the bug behind it; the runners report those checks as known, and fail when one starts passing. The fixing version removes the entry.
+- Two lanes can run the suites at once (free ports). Touch, Safari, Firefox and the real PDF.js 3.11 build are covered only by the user's own testing: treat their reports as the source of truth.
 
 ## Code conventions
 

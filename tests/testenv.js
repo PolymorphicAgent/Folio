@@ -1,0 +1,29 @@
+/* Where the test tools live, shared by the Node runners (testenv.py has the same rules for Python): the virtual
+   environment and the fonts are the main checkout's (git rev-parse --git-common-dir), also from a worktree.
+   FOLIO_PY, FOLIO_FONTS, FOLIO_PDFJS_DIR, FOLIO_PORT and FOLIO_TIMEOUT override. */
+'use strict';
+const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
+const HERE=__dirname,ROOT=path.dirname(HERE);
+function commonRoot(){
+  try{const g=execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{cwd:ROOT,stdio:['ignore','pipe','ignore']}).toString().trim();
+    return path.basename(g)==='.git'?path.dirname(g):ROOT;}catch(e){return ROOT;}
+}
+function venvPython(){
+  const base=path.join(commonRoot(),'tests','.venv');
+  for(const p of [path.join(base,'Scripts','python.exe'),path.join(base,'bin','python')]) if(fs.existsSync(p)) return p;
+  return null;
+}
+const PY=process.env.FOLIO_PY||venvPython()||(process.platform==='win32'?'python':'python3');
+const FONTS=process.env.FOLIO_FONTS||path.join(commonRoot(),'tests','.cache','fonts');
+const PDFJS_DIR=process.env.FOLIO_PDFJS_DIR||path.join(HERE,'node_modules','pdfjs-dist');
+/* the full Chromium build for the forced-dark section: FOLIO_CHROMIUM, else the copy setup.py makes for the pinned Playwright's
+   revision in tests/.cache/chrome/chromium-<rev> (on Windows Playwright's own copy under AppData will not start from Node here:
+   SxS error, spawn UNKNOWN) */
+const chromiumRev=()=>{try{return JSON.parse(fs.readFileSync(path.join(HERE,'node_modules','playwright-core','browsers.json'),'utf8')).browsers.find(b=>b.name==='chromium').revision;}catch(e){return null;}};
+const CHROME=process.env.FOLIO_CHROMIUM||(()=>{const r=chromiumRev();if(!r) return null;const d=path.join(commonRoot(),'tests','.cache','chrome','chromium-'+r,'chrome-win64','chrome.exe');return fs.existsSync(d)?d:null;})();
+const font=n=>path.join(FONTS,n).split(path.sep).join('/');
+/* the environment child processes get: Python in UTF-8 mode, and the paths above */
+const childEnv=()=>({...process.env,PYTHONUTF8:'1',FOLIO_PY:PY,FOLIO_FONTS:FONTS,FOLIO_PDFJS_DIR:PDFJS_DIR});
+/* run Python without a shell: py(['script.py','arg']) gives the output as a string */
+const py=(args,opt={})=>String(execFileSync(PY,args,{env:childEnv(),stdio:['ignore','pipe','pipe'],maxBuffer:1<<28,...opt})||'');
+module.exports={CHROME,HERE,ROOT,PY,FONTS,PDFJS_DIR,font,commonRoot,childEnv,py};

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Folio unit tests.
 
 Pulls the pure (DOM-free) functions out of src/*.js, stubs what they need, and checks them in Node:
@@ -6,11 +5,17 @@ page geometry, snapping, crop math, alignment on rotated pages, unit parsing, Im
 text wrapping / caret / baselines, PDF text-line detection, PDF dates, and image-file parsers
 (rotated phone photos, CMYK, progressive JPEG, PNG transparency, WebP, GIF, TIFF, SVG).
 
-Run from anywhere:  python3 tests/run_unit_tests.py
-Needs: node. Pillow (PIL) is optional; without it the image-parser tests are skipped.
+Run from anywhere:  python tests/run_unit_tests.py   (or npm run unit in tests/)
+Needs: node. Pillow (PIL) and the test fonts (python tests/fetch_fonts.py) are optional: the checks that need them
+are skipped, with a message, when they are missing. Checks listed in tests/known-failures.json are reported as known.
 If you rename or move a function, update the extraction markers in build_harness().
 """
 import json, os, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import testenv
+if os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(os.path.abspath(testenv.PY)) and not os.environ.get('FOLIO_REEXEC'):
+    # run again with the test virtual environment's Python (Pillow, fontTools), whichever python started us
+    sys.exit(subprocess.call([testenv.PY] + sys.argv, env=dict(os.environ, FOLIO_REEXEC='1', PYTHONUTF8='1')))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
@@ -138,7 +143,10 @@ def build_harness():
     ]
     tests = r'''
 let pass=0,fail=0;const LATER=[];
-const ok=(name,cond,got)=>{if(cond) pass++;else{fail++;console.log('FAIL',name,got===undefined?'':JSON.stringify(got));}};
+let known=0,skipped=0;const KNOWN=process.env.FOLIO_KNOWN?JSON.parse(require('fs').readFileSync(process.env.FOLIO_KNOWN,'utf8')):{};
+const SKIP=what=>{skipped++;console.log('SKIP (missing: '+what+')');};
+const ok=(name,cond,got)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,name)){if(cond){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[name]+', but passes now: remove it)',name);}else{known++;console.log('KNOWN',KNOWN[name],name);}return;}
+  if(cond) pass++;else{fail++;console.log('FAIL',name,got===undefined?'':JSON.stringify(got));}};
 const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
 
 // --- Object geometry and snapping
@@ -455,23 +463,25 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
    ok('a scale set by drawing a known length: one inch drawn as 10 ft, a 1.33 mm line as 1.33 mm',c1.pv===1&&c1.pu==='in'&&near(c1.rv,10)&&c1.ru==='ft'&&mText('dist',[0,0,144,0],{...c1,prec:1})==='20.0 ft'&&near(c2.rv,1.33/(3.7795/(72/25.4)),1e-9)&&mText('dist',[0,0,3.7795,0],{...c2,prec:2})==='1.33 mm',[c1,c2]);
    const sn=mSnap(0,0,10,1),L=mLabelAt('dist',[0,50,100,50]),C=mLabelAt('area',sq);
    ok('a side kept level by Shift, and labels placed above a line and in the middle of an area',near(sn[1],0,1e-9)&&near(sn[0],10,1e-9)&&near(mSnap(0,0,10,9)[0],mSnap(0,0,10,9)[1],1e-9)&&near(L.x,50)&&near(L.y,40)&&near(L.ax,50)&&near(L.ay,50)&&near(C.x,36)&&near(C.y,36)&&mLabel('dist',[0,50,100,50],[5,-20]).y===20&&mLabel('dist',[0,50,100,50],[5,-20]).moved&&!mLabel('dist',[0,50,100,50]).moved,[sn,L,C]);}
-  {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf')),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
+  if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);
    ok('a font rebuilt table by table, and trimmed, still has every glyph',Object.keys(T0).sort().join()===Object.keys(T1).sort().join()&&Object.keys(T0).every(t=>t==='head'||T0[t].length===T1[t].length&&T0[t].every((v,i)=>v===T1[t][i]))&&tr.length<dj.length&&ttfParse(tr).ng===ttfParse(dj).ng&&!sfTables(tr).GSUB&&sfInfo(tr).family==='DejaVu Sans Mono',[dj.length,tr.length]);
    const ttc=process.env.FOLIO_TTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_TTC))):[];
-   ok('each font in a .ttc collection, as a font of its own',ttc.length===2&&sfInfo(ttc[0]).st==='r'&&sfInfo(ttc[1]).st==='b'&&sfInfo(ttc[1]).family==='DejaVu Sans Mono'&&ttfParse(ttc[1]).ng>100,ttc.map(b=>sfInfo(b).st));
+   if(!process.env.FOLIO_TTC) SKIP('a .ttc: DejaVu Sans Mono and Bold, and fontTools'); else ok('each font in a .ttc collection, as a font of its own',ttc.length===2&&sfInfo(ttc[0]).st==='r'&&sfInfo(ttc[1]).st==='b'&&sfInfo(ttc[1]).family==='DejaVu Sans Mono'&&ttfParse(ttc[1]).ng>100,ttc.map(b=>sfInfo(b).st));
    const a=pdfFam('ABCDEF+Calibri,Bold'),b2=pdfFam('TimesNewRomanPS-BoldItalicMT'),c=pdfFam('Calibri-Light'),d=pdfFam('AAAAAA+DejaVuSansMono');
    ok('PDF font names to families and styles, matched like the font’s own family name',a.key==='calibri'&&a.bold&&!a.italic&&b2.key==='timesnewroman'&&b2.bold&&b2.italic&&c.key==='calibrilight'&&!c.bold&&d.key===sfKey('DejaVu Sans Mono')&&sfKey('Times New Roman')==='timesnewroman'&&pdfFam('ArialMT').key==='arial',[a,b2,c,d]);}
   {const F=[{id:'a',name:'Arial'},{id:'c',name:'Consolas'},{id:'g',name:'Georgia'},{id:'b',name:'Bahnschrift'}];
    const R=fontOrder(F,['g','c'],['b'],'recent').map(f=>f.id).join(),Z=fontOrder(F,['g','c'],['b'],'az').map(f=>f.id).join();
    ok('the font chooser: favorites first, then recently used (or A to Z), and recent use moves a font to the front',R==='b,g,c,a'&&Z==='b,a,c,g'&&fontOrder([{id:'s',name:'Sans',group:'Built in'},{id:'u',name:'Zed',group:'Your fonts'},{id:'p',name:'Pdf',group:'This PDF'},{id:'c',name:'Carlito',group:'Built in'}],['c'],[],'recent').map(f=>f.id).join()==='c,p,u,s'&&mruPush(['x','y','z'],'y').join()==='y,x,z'&&mruPush([],'q').join()==='q'&&mruPush(Array.from({length:12},(_,i)=>'f'+i),'n').length===12,[R,Z]);}
-  {const fs=require('fs'),lm=new Uint8Array(fs.readFileSync('/usr/share/texmf/fonts/opentype/public/lm/lmroman10-regular.otf')),I=sfInfo(lm),tr=sfTrim(lm);
+  if(!process.env.FOLIO_LM) SKIP('Latin Modern'); else {const fs=require('fs'),lm=new Uint8Array(fs.readFileSync(process.env.FOLIO_LM)),I=sfInfo(lm),tr=sfTrim(lm);
    ok('a PostScript-outline (CFF) font: its family and outlines, still an OpenType file when trimmed, keyed by glyph names',I.family==='LM Roman 10'&&I.typo==='Latin Modern Roman'&&I.cff&&!I.glyf&&!I.cff2&&sfTag(tr,0)==='OTTO'&&!!sfTables(tr)['CFF ']&&ttfParse(tr).ng===ttfParse(lm).ng&&cffCids(sfTables(lm)['CFF '])===null,I);
    const cv=cffToCID(sfTables(lm)['CFF ']),ci=cv&&cffCids(cv),T2=sfTables(lm);if(cv) T2['CFF ']=cv;const lm2=sfBuild(T2,0x4F54544F),ng=ttfParse(lm).ng;
    ok('a name-keyed CFF rewritten as CID-keyed: a CID for every glyph, equal to its glyph id, and the font still reads',!!ci&&ci.length===ng&&ci.every((v,i)=>v===i)&&ttfParse(lm2).ng===ng&&sfInfo(lm2).family==='LM Roman 10'&&cffToCID(cv)===cv,[ci&&ci.length,ng]);
    const otc=process.env.FOLIO_OTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_OTC))):[];
-   ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
-   const U=process.env.FOLIO_CIDF?new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)):null,C=U&&cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
+   if(!process.env.FOLIO_OTC) SKIP('an .otc: Latin Modern and fontTools'); else ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
+  }
+  if(!process.env.FOLIO_CIDF) SKIP('the CID test font: Unifont sample and fontTools'); else {const fs=require('fs');
+   const U=new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)),C=cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
    ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
   {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
    ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
@@ -685,7 +695,7 @@ LATER.push((async()=>{
    &&/didn’t accept/.test(fbWhy({status:400}))&&/had a problem/.test(fbWhy({status:500}))&&/didn’t answer/.test(fbWhy({status:0,error:'timeout'}))&&/couldn’t be reached/.test(fbWhy({status:0,error:'network'})));
  ok('feedback: one send every 30 s',fbWait(0,5e3)===0&&fbWait(1e6,1e6+1e3)===29&&fbWait(1e6,1e6+30e3)===0&&fbWait(1e6,1e6+29.5e3)===1);}
 
-Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);});
+Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});
 '''
     js.append(between(read('feedback.js'), '/* ===== Feedback report (pure, unit-tested)', '/* ===== Feedback (the form)'))
     return '\n'.join(js) + tests
@@ -701,23 +711,31 @@ def main():
         os.makedirs(imgdir)
         if make_images(imgdir):
             env['FOLIO_IMG_DIR'] = imgdir
+        env['FOLIO_KNOWN'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'known-failures.json')
+        dj, djb = testenv.font('DejaVuSansMono.ttf'), testenv.font('DejaVuSansMono-Bold.ttf')
+        lmr, lmb, uni = testenv.font('lmroman10-regular.otf'), testenv.font('lmroman10-bold.otf'), testenv.font('unifont_sample.otf')
+        if dj:
+            env['FOLIO_DJ'] = dj
+        if lmr:
+            env['FOLIO_LM'] = lmr
         try:
             from fontTools.ttLib import TTFont
             from fontTools.ttLib.ttCollection import TTCollection
-            col = TTCollection(); col.fonts = [TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'), TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf')]
+        except ImportError as e:
+            print('fontTools is missing, so the .ttc, .otc and CID font checks will skip:', e)
+            TTFont = None
+        if TTFont and dj and djb:
+            col = TTCollection(); col.fonts = [TTFont(dj), TTFont(djb)]
             col.save(os.path.join(d, 'test.ttc')); env['FOLIO_TTC'] = os.path.join(d, 'test.ttc')
-        except Exception as e:
-            print('no .ttc for the font tests:', e)
-        try:
-            lm = '/usr/share/texmf/fonts/opentype/public/lm/'
-            col = TTCollection(); col.fonts = [TTFont(lm + 'lmroman10-regular.otf'), TTFont(lm + 'lmroman10-bold.otf')]
+        if TTFont and lmr and lmb:
+            col = TTCollection(); col.fonts = [TTFont(lmr), TTFont(lmb)]
             col.save(os.path.join(d, 'test.otc')); env['FOLIO_OTC'] = os.path.join(d, 'test.otc')
-            cf = '/usr/share/fonts/opentype/unifont/unifont_sample.otf'; order = TTFont(cf).getGlyphOrder()
-            pairs = [[i, int(n[3:])] for i, n in enumerate(order) if n.startswith('cid') and n[3:].isdigit()]
+        if TTFont and uni:
+            import mkcidfont  # a CID font whose glyph ids differ from its CIDs; raises when it cannot be made so
+            cf = os.path.join(d, 'sparse-unifont.otf')
+            pairs = mkcidfont.build(cf)
             pairs = [p for p in pairs if p[0] != p[1]][:12] + pairs[:: max(1, len(pairs) // 12)][:12]
             env['FOLIO_CIDF'] = cf; env['FOLIO_CIDS'] = json.dumps(pairs)
-        except Exception as e:
-            print('no CFF test fonts:', e)
         r = subprocess.run(['node', harness], env=env)
         sys.exit(r.returncode)
 

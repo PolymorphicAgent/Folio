@@ -16,17 +16,9 @@ Since December 2026 Folio is a normal web page: the user's homelab over HTTPS (f
   - tesseract.js 7.0.0 (stage 6), from jsDelivr: the script `tesseract.js@7.0.0/dist/tesseract.min.js`, its worker `dist/worker.min.js` and core `tesseract.js-core@7.0.0`, and the language data `@tesseract.js-data/<lang>/4.0.0_best_int/<lang>.traineddata.gz` (fetched; where a download fails, Folio asks for the file once).
 - **`runtime-types/*.d.ts`** describe the artifact runtime's capabilities (from the user's original upload); reference only now.
 
-## The claude.ai container (until December 2026)
+## The claude.ai container (until December 2026): a note
 
-The tests were written for this Linux container; v1.1.0 ports them to Windows (docs/testing.md then describes the new setup). What it had:
-
-
-- `node`, Python with Pillow and reportlab, Playwright with Chromium (`/opt/pw-browsers`) and a global `pdfjs-dist` 5.x are available; that's all the browser test needs.
-- Also available: **pdf-lib 1.17.1**, the exact planned version (`$(npm root -g)/pdf-lib/dist/pdf-lib.min.js`; the smoke test routes the CDN URL to it with `page.route`), fontTools, the Carlito and Caladea fonts (metric twins of Calibri and Cambria) with Liberation, DejaVu and others in `/usr/share/fonts`, and the native `tesseract` binary. Python also has pikepdf and pypdfium2, which `tests/browser/check_pdf.py` uses to inspect saved files. There is no `@pdf-lib/fontkit` here, and Folio doesn't need it: its bundled twin fonts are embedded by its own TrueType embedder (`PdfWriter.twinsDone`).
-- The tests use fonts from the container: DejaVu (`/usr/share/fonts/truetype/dejavu`), Latin Modern (`/usr/share/texmf/fonts/opentype/public/lm`, CFF outlines keyed by glyph names) and GNU Unifont (`/usr/share/fonts/opentype/unifont`, CID-keyed CFF); fontTools builds the test collections (.ttc, .otc).
-- Bash has no network access, so no npm installs.
-- Background processes don't survive between tool calls. Start servers inside the same command, as `run.sh` does.
-- Use explicit loops, not `{a,b}` brace expansion.
+Stages 1 to 8 were built and tested in claude.ai's Linux container (no network from bash, no npm installs, global pdfjs-dist 5.x, pdf-lib 1.17.1, Playwright in /opt/pw-browsers, the native tesseract, fonts in /usr/share). Since v1.1.0 the tests run on Windows from their own setup (docs/testing.md); nothing in the app or the build depends on that container any more. Some old comments in the tests and docs still say "the container" for the Linux defaults they replaced.
 
 ## Folio and its feedback service on the homelab (stage 8 parts 3a and 3b)
 
