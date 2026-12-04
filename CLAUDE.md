@@ -73,6 +73,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | docs/notes/look.md | Browsers that force dark pages, scrollbars, dropdowns. |
 | docs/notes/feedback.md | The feedback backends compared and the form, service and deployment built in stage 8. |
 | deploy/README.md | Running Folio and its feedback service on the homelab. |
+| docs/audit-2026-12.md | The December 2026 bug audit: verified bugs with causes and fix sketches, grouped by the branch that should fix them. Tick items as they're fixed. |
 
 ## Working with the user
 
