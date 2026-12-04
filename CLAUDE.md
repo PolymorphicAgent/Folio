@@ -23,7 +23,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 - `bash build.sh [out]` (Git Bash on Windows; default `dist/folio.html`) concatenates `src/*.js` in `ORDER`, runs `node --check`, the code-style check and a line-ending check, and wraps the script with `src/head.html`. Add new source files at the end of `ORDER` (and to docs/files.md).
 - New CSS goes immediately before the `/* @@CSS */` marker in `head.html`; keep the marker.
 - In the built page each file is preceded by `// @@file name.js`, so `tools/split_html.py` can split it back exactly. Sources must stay LF-only: `.gitattributes` enforces it and `build.sh` fails on a CR.
-- Run it locally: `python -m http.server 8000 -d dist`, then open http://localhost:8000/folio.html. localhost counts as a secure context, which password protection (`crypto.subtle`), clipboard images and `navigator.storage.persist` need.
+- Run it locally: `python -m http.server 8000 -d dist`, then open http://localhost:8000/folio.html (in Claude's in-app browser: the `folio-dist` preview in `.claude/launch.json`). localhost counts as a secure context, which password protection (`crypto.subtle`), clipboard images and `navigator.storage.persist` need.
 - On this machine use `python`, not `python3`: `python3` is a different (Microsoft Store) interpreter without the project's packages.
 
 ## Tests
@@ -86,7 +86,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 - **Versions** are `v<major>.<minor>.<sub>`. Each version in docs/roadmap.md is one branch (`feat/…`, `fix/…`, `chore/…`, named there), and a big change gets a third-digit version of its own.
 - **Merging:** `main` holds only reviewed, tested work. A branch merges once the unit, server and browser suites all pass, an Opus review (effort at most high) leaves nothing to fix, and the main session has checked the change in the browser. The branch's last commit brings it up to date with main, sets `FOLIO_BUILD`, rebuilds the root `folio.html` (`bash build.sh folio.html`), adds the roadmap line, ticks the audit items it fixed and deletes its progress note; then `git merge --no-ff`, so `git log --first-parent main` reads one merge per version.
 - **Checkpoints** (marked in the roadmap): the work pauses and the user gets a testing checklist of only what Claude couldn't test (touch and stylus, the real PDF.js 3.11 build, Firefox and Safari, other PDF viewers, the homelab). Never ask them to test what the suites or Claude's own browser checks covered. The user tests main in batches; what they find is fixed on a new branch.
-- **Tags** mark major releases only: v1.0.0, the checkpoint releases, v2.0.0. Commit, never push.
+- **Tags** mark major releases only: v1.0.0, the two checkpoint releases (v1.3.1, v1.6.0) and v2.0.0. Commit, never push: main reaches the homelab when the user pushes it.
 - **Models:** Opus only for high-stakes planning and review (effort at most high); Sonnet for implementation and documentation; Haiku for simple, mechanical tasks. The main session does most of the planning.
 - **Progress notes:** an agent working on a branch keeps `.progress/<branch>.md`, named after the branch with `/` as `-` (`feat/eraser` → `.progress/feat-eraser.md`): the goal, a checklist, what's done, the exact next step and any gotchas. It commits the file together with its work after every meaningful step (small WIP commits are fine), so a killed agent's work can be picked up from the branch alone.
 - Never commit `dist/`, `.env`, `node_modules/` or test scratch files.
