@@ -1743,6 +1743,36 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p41.locator('.dlg footer .btn.primary').click();await p41.waitForTimeout(2500);
   const af41=await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf'),st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(e.id));return {dots:document.querySelectorAll('#tabs .dt-dot').length,parked:!!e.parked,dirty:!!e.parked?.dirty,saved:e.parked?.lib.ver===e.parked?.lib.saved,inState:!!st&&st.snap.pages.some(j=>j.includes('"bg1"')),front:__f.Lib.ver===__f.Lib.saved};});
   ok('turning autosave on saves the documents in the background too, not just the one in front (user report)',bf41===2&&af41.dots===0&&af41.parked&&!af41.dirty&&af41.saved&&af41.inState&&af41.front,[bf41,af41]);
+  /* tabs, parking and saving (audit C4-1, C4-9, C4-2, C1-2): a third document, then clicks that race, a save that throws, a save that fails */
+  const ids41=await e41(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));const L=__f.Docs.list;return {x:L.find(e=>e.name==='test.pdf').id,y:L.find(e=>e.name==='pages.pdf').id,z:L.find(e=>e.name==='Untitled.pdf').id};});
+  const sw41b=await e41(async I=>{await Promise.all([__f.Docs.activate(I.y),__f.Docs.activate(I.x)]);await new Promise(r=>setTimeout(r,300));const D=__f.Docs;
+    return {front:__f.App.docId===I.y,open:D.list.filter(e=>!e.parked).map(e=>e.id).join()===I.y,rest:[I.x,I.z].every(i=>(D.entry(i).parked?.pages?.length||0)>0)};},ids41);
+  ok('two quick clicks on tabs switch once: the first one wins and no tab is left empty (audit C4-1)',sw41b.front&&sw41b.open&&sw41b.rest,sw41b);
+  const pk41=await e41(async I=>{const D=__f.Docs,L=__f.Lib;
+    for(const i of [I.x,I.z]){const st=D.entry(i).parked;st.dirty=true;st.lib.ver+=1;}
+    const real=L.pack;let n=0;L.pack=function(){if(!n++) throw new Error('pack failed');return real.apply(this,arguments);};
+    let thrown=null;try{await D.saveAll();}catch(x){thrown=String(x);}finally{L.pack=real;}
+    const S=[I.x,I.z].map(i=>D.entry(i).parked.lib);
+    return {thrown,errs:S.filter(l=>l.st==='error').length,saved:S.filter(l=>l.saved===l.ver).length};},ids41);
+  ok('a document that throws while it is packed does not stop Save all: the rest are still saved (audit C4-9)',pk41.thrown===null&&pk41.errs===1&&pk41.saved===1,pk41);
+  await e41(()=>__f.Docs.saveAll());
+  const cl41=await e41(async I=>{const D=__f.Docs,st=D.entry(I.z).parked;st.dirty=true;st.lib.ver+=1;
+    const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+    const pc=D.close(I.z);await new Promise(r=>setTimeout(r,600));
+    const r={kept:D.has(I.z),front:__f.App.docId===I.z,dlg:/couldn’t be saved/.test(document.querySelector('.dlg')?.textContent||'')};
+    window.__pc41=[pc,real];return r;},ids41);
+  await p41.keyboard.press('Escape');
+  await e41(async()=>{const [pc,real]=window.__pc41;await pc;__f.LibDB.tx=real;});
+  ok('closing a background tab whose save fails asks instead of discarding the document (audit C4-2)',cl41.kept&&cl41.front&&cl41.dlg,cl41);
+  await e41(async I=>{await __f.Docs.close(I.z);await __f.Lib.remove(I.z);},ids41);await p41.waitForTimeout(300);
+  const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
+  await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
+  const n41=await e41(()=>__f.Docs.list.length);
+  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>!document.querySelector('.dlg button:has-text("Create PDF")')?.disabled).catch(()=>{});
+  await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
+  const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
+  ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[n41,im41]);
+  await e41(async()=>{const id=__f.App.docId;await __f.Docs.close(id);await __f.Lib.remove(id);});await p41.waitForTimeout(300);
   await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
   await e41(async()=>{__f.Home.show();await __f.Recent.render();});
   const more41=n=>e41(n=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent===n);r?.querySelector('.hd-more').click();return !!r;},n);

@@ -25,7 +25,7 @@ const tabStep=(i,d,n)=>n?((i+d)%n+n)%n:-1;
 const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
 const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
 const Docs={
-  list:[],pend:null,after:null,w:0,
+  list:[],pend:null,after:null,w:0,sw:false,
   has(id){return this.list.some(e=>e.id===id);},
   entry(id=App.docId){return id?this.list.find(e=>e.id===id)||null:null;},
   busy(){
@@ -40,6 +40,7 @@ const Docs={
     Mode.cur?.commit?.();
     for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
+    if(this.entry()!==e||!App.pages.length) return false;/* another switch got in during the save */
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
@@ -50,7 +51,13 @@ const Docs={
     resetDoc();
     return true;
   },
+  /* one switch at a time: a second click on a tab while a switch waits for a save is ignored (a parked document's state can't be taken twice) */
   async activate(id){
+    if(this.sw||!this.entry(id)) return;
+    this.sw=true;
+    try{return await this._activate(id);}finally{this.sw=false;}
+  },
+  async _activate(id){
     const e=this.entry(id);
     if(!e) return;
     if(!e.parked){Home.hide();return;}
@@ -78,11 +85,18 @@ const Docs={
   },
   /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
   async close(id){
+    if(this.sw||!this.entry(id)) return;
+    this.sw=true;
+    try{return await this._close(id);}finally{this.sw=false;}
+  },
+  async _close(id){
     const e=this.entry(id);
     if(!e) return;
     if(e.parked){
       const st=e.parked;
-      if(!Lib.on()&&st.dirty){await this.activate(id);if(App.docId===id) return this.close(id);return;}
+      /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
+      if(Lib.on()?!(await this.saveParked(e)):st.dirty){await this._activate(id);if(App.docId===id) return this._close(id);return;}
+      if(e.parked!==st||!this.has(id)) return;
       for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
       for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
       this.list.splice(this.list.indexOf(e),1);
@@ -94,7 +108,7 @@ const Docs={
       this.list.splice(i,1);
       resetDoc();/* destroys this document's PDFs and images */
       const next=this.list[Math.min(i,this.list.length-1)];
-      if(next) await this.activate(next.id);else this.empty();
+      if(next) await this._activate(next.id);else this.empty();
     }
     this.render();
     if(Home.on) Home.card();
@@ -156,7 +170,8 @@ const Docs={
         for(const k of DOC_KEYS) App[k]=st[k];
         App.sources=st.sources;App.assets=st.assets;History.cache=st.hist.cache;Sel.page=null;Sel.ids=new Set();
         P=Lib.pack(st.docId,L.stored);
-      }finally{
+      }catch(err){L.st='error';L.err=err;console.warn('Folio library',err);return false;}
+      finally{
         for(const k of DOC_KEYS) App[k]=keep[k];
         App.sources=was.sources;App.assets=was.assets;History.cache=was.cache;Sel.page=was.sp;Sel.ids=was.si;
       }
@@ -176,7 +191,7 @@ const Docs={
     return e.saving;
   },
   async saveAll(){
-    for(const e of [...this.list]) if(e.parked&&!e.parked.unloaded) await this.saveParked(e);
+    for(const e of [...this.list]) if(e.parked&&!e.parked.unloaded){try{await this.saveParked(e);}catch(x){console.warn('Folio library',x);}}
     this.render();
     Recent.later();
   },

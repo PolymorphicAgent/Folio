@@ -11,10 +11,10 @@ Group 1, stored copies:
 - [x] C4-5 Undo and redo of a password change and Folio's stored copy (src/protect.js)
 
 Group 2, tabs, parking and saving:
-- [ ] C4-1 Switching tabs during a save can blank the parked document's tab (src/docs.js)
-- [ ] C4-2 Closing a background tab whose last save failed discards the document (src/docs.js)
-- [ ] C4-9 A throw while packing a background document aborts "save all" (src/docs.js)
-- [ ] C1-2 Images to PDF over a clean document leaves a ghost tab (src/images.js)
+- [x] C4-1 Switching tabs during a save can blank the parked document's tab (src/docs.js)
+- [x] C4-2 Closing a background tab whose last save failed discards the document (src/docs.js)
+- [x] C4-9 A throw while packing a background document aborts "save all" (src/docs.js)
+- [x] C1-2 Images to PDF over a clean document leaves a ghost tab (src/images.js)
 
 Group 3, other browser tabs, fonts' storage, a licence:
 - [ ] C4-4 A document removed in one browser tab comes back without its files when another tab saves it (only this part; two tabs saving one document, last save wins, is documented and refuted)
@@ -31,9 +31,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 
 ## Done
 - Group 1: C4-3 (Backup.apply reads and writes each document first, then removes the rest of the library in Replace; a document that can't be read keeps its copy here) and C4-5 (History.step wrapper in protect.js calls Protect.store when undo/redo changes App.protect). Checks in smoke.js part 3 (both fail without the fix).
+- Group 2: Docs.activate/close serialized (Docs.sw, _activate/_close), park() bails if App changed (C4-1); close of a parked tab saves first and asks via closeOk on failure (C4-2); pack throw caught, saveAll per-entry catch (C4-9); images guard no longer skips confirmDiscard for a clean doc (C1-2). Checks in smoke.js part 3 after the autosave-in-background check (C4-1 seen failing without the fix; the later ones depend on it).
 
 ## Next step
-Group 2: C4-1.
+Group 3: C4-4.
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).

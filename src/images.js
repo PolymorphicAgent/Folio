@@ -462,7 +462,7 @@ async function imagesDialog(files,at){
     if(had) (items[Math.min(i,items.length-1)]?.el||addBtn).focus();
   };
   const okA={label:insert?'Insert pages':'Create PDF',kind:'primary',value:'ok',
-    guard:async()=>insert||!App.pages.length||!App.dirty||confirmDiscard('Creating a PDF from these images')};
+    guard:async()=>insert||!App.pages.length||confirmDiscard('Creating a PDF from these images')};
   const update=()=>{
     const n=items.length,wait=items.filter(it=>!it.asset).length;
     sum.textContent=wait?`Reading ${plural(wait,'image')}…`:n?plural(n,'page'):'';
