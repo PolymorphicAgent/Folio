@@ -838,10 +838,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('saved: links work (a web address, a page), the crop is the crop box, headers and footers are text',L28.some(a=>a.uri==='https://example.com')&&L28.some(a=>a.dest===1)&&/Page 1 of 2/.test(F28.text?.[0])&&/ABC0001/.test(F28.text?.[0])&&/Page 2 of 2/.test(F28.text?.[1])&&/ABC0002/.test(F28.text?.[1])&&F28.crop?.[1]&&Math.abs(F28.crop[1][0]-50)<3&&Math.abs(F28.crop[1][3]-(792-40))<3,[L28,F28.text,F28.crop]);
   /* ----- An edit in a PDF printed by Chrome: the PDF's own font (Identity-H), the subset that has the letter, on its line ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  const NB20=`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:40px;font-family:'DejaVu Sans',sans-serif}.cell{display:flex;gap:8px}.prompt{font:13px/17px 'DejaVu Sans Mono',monospace;color:#307fc1;width:60px;text-align:right;padding-top:5px}.ed{flex:1;background:#f5f5f5;border:1px solid #e0e0e0;padding:4px 6px}pre{margin:0;font:13px/17px 'DejaVu Sans Mono',monospace;color:#212121}.c1{color:#408080;font-style:italic}.k{color:#008000;font-weight:bold}</style></head><body><div class="cell"><div class="prompt">[ ]:</div><div class="ed"><pre><span class="c1"># import required libraries</span>
+  /* the printed page names DejaVu fonts, which Windows lacks: embed the fetched ones so Chromium prints them, as on the Linux container */
+  const FF20=[['DejaVu Sans','DejaVuSans.ttf',400],['DejaVu Sans Mono','DejaVuSansMono.ttf',400],['DejaVu Sans Mono','DejaVuSansMono-Bold.ttf',700]].map(([n,f,w])=>fs.existsSync(E.font(f))?`@font-face{font-family:'${n}';font-weight:${w};src:url(data:font/ttf;base64,${fs.readFileSync(E.font(f)).toString('base64')})}`:'').join('');
+  const NB20=`<!doctype html><html><head><meta charset="utf-8"><style>${FF20}body{margin:40px;font-family:'DejaVu Sans',sans-serif}.cell{display:flex;gap:8px}.prompt{font:13px/17px 'DejaVu Sans Mono',monospace;color:#307fc1;width:60px;text-align:right;padding-top:5px}.ed{flex:1;background:#f5f5f5;border:1px solid #e0e0e0;padding:4px 6px}pre{margin:0;font:13px/17px 'DejaVu Sans Mono',monospace;color:#212121}.c1{color:#408080;font-style:italic}.k{color:#008000;font-weight:bold}</style></head><body><div class="cell"><div class="prompt">[ ]:</div><div class="ed"><pre><span class="c1"># import required libraries</span>
 <span class="k">import</span> numpy <span class="k">as</span> np
 <span class="k">import</span> scipy.signal <span class="k">as</span> sig</pre></div></div></body></html>`;
-  {const pn=await b.newPage();await pn.setContent(NB20);require('fs').writeFileSync(path.join(D7,'nb.pdf'),await pn.pdf({format:'Letter',printBackground:true}));await pn.close();}
+  {const pn=await b.newPage();await pn.setContent(NB20);await pn.evaluate(()=>document.fonts.ready);require('fs').writeFileSync(path.join(D7,'nb.pdf'),await pn.pdf({format:'Letter',printBackground:true}));await pn.close();}
   require('fs').writeFileSync(path.join(D7,'nchk.py'),`import sys,json,pypdfium2 as pdfium,pikepdf
 f=sys.argv[1];d=pdfium.PdfDocument(f);pg=d[0];tp=pg.get_textpage();t=tp.get_text_range();i=t.find('sinnal');out={'text':t}
 if i>=0:
@@ -963,7 +965,7 @@ print(json.dumps(out))`);
   ok('Escape closes it, and the top bar’s keyboard button opens it',!k23c&&k23d,[k23c,k23d]);
   /* ----- Stage 5 part 2: a browser forcing dark pages (Chrome's real flag, full Chromium build): detected, compensated ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  let bF=null;try{bF=await chromium.launch({channel:'chromium',args:['--enable-features=WebContentsForceDark']});}catch(e){console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
+  let bF=null;try{bF=await chromium.launch({...(E.CHROME?{executablePath:E.CHROME}:{channel:'chromium'}),args:['--enable-features=WebContentsForceDark']});}catch(e){console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
   if(bF){
     const shot=async(pF,nm,sel)=>{const f=path.join(D7,nm+'.png');await pF.screenshot({path:f});const pts=await pF.evaluate(S=>S.map(s=>{const e=typeof s==='string'?document.querySelector(s):null,r=e?e.getBoundingClientRect():null;return r?[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]:s;}),sel);
       return JSON.parse(PYX([`-c`,`import sys,json;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(json.dumps([im.getpixel(tuple(p)) for p in json.loads(sys.argv[2])]))`,`${f}`,`${JSON.stringify(pts)}`]).toString());};
@@ -982,9 +984,15 @@ print(json.dumps(out))`);
       await cF.close();return {st,px};
     };
     const L=await run('light'),Dk=await run('dark'),Sy=await run('system');
+    /* Chromium 141 darkened pages even where they declared only light (the case Folio detects: Opera's Force dark pages does too);
+       newer builds (159 here) honor it. Probe the build once: where it honors it, the same two checks expect no darkening instead. */
+    const honors=await (async()=>{const c=await bF.newContext({colorScheme:null}),q=await c.newPage();await q.setContent('<body>x');
+      const r=await q.evaluate(()=>{const el=document.createElement('div');el.style.cssText='color-scheme:only light;color:light-dark(rgb(1, 2, 3),rgb(4, 5, 6));background-color:Canvas';document.body.append(el);return getComputedStyle(el).color;});await c.close();return r==='rgb(1, 2, 3)';})();
+    if(honors) console.log('forced dark: this Chromium honors only light, so Folio is not darkened by it (the Opera-style path is not exercised here)');
     const lum=c=>(c[0]*299+c[1]*587+c[2]*114)/1000,white=c=>c.every(v=>v>=245),yel=c=>c[0]>200&&c[1]>160&&c[2]<140;
-    ok('a browser that darkens pages despite only light is detected: Folio shows its own dark theme, chosen Light included',/\bfd\b/.test(L.st.cls)&&/fd-d/.test(L.st.cls)&&L.st.theme==='dark'&&/fd-d/.test(Dk.st.cls)&&/fd-d/.test(Sy.st.cls)&&Sy.st.theme==='dark',[L.st,Dk.st,Sy.st]);
-    ok('forced dark, Light chosen: the dark interface, page items exact (whiteout white, red red, black black, yellow highlight)',lum(L.px[0])<60&&white(L.px[1])&&L.px[2][0]>170&&L.px[2][1]<40&&L.px[2][2]<40&&lum(L.px[3])<30&&yel(L.px[4]),L.px);
+    if(honors) ok('a Chromium that honors only light, with the flag on, is not taken for one that darkens pages: no forced-dark classes under Light, and Dark still shows its own dark theme',!/\bfd\b/.test(L.st.cls)&&L.st.theme!=='dark'&&!/\bfd\b/.test(Sy.st.cls)&&!/\bfd\b/.test(Dk.st.cls)&&Dk.st.theme==='dark',[L.st,Dk.st,Sy.st]);
+    else ok('a browser that darkens pages despite only light is detected: Folio shows its own dark theme, chosen Light included',/\bfd\b/.test(L.st.cls)&&/fd-d/.test(L.st.cls)&&L.st.theme==='dark'&&/fd-d/.test(Dk.st.cls)&&/fd-d/.test(Sy.st.cls)&&Sy.st.theme==='dark',[L.st,Dk.st,Sy.st]);
+    ok(honors?'forced dark flag on, Light chosen, in a Chromium that honors only light: the light interface, page items exact (whiteout white, red red, black black, yellow highlight)':'forced dark, Light chosen: the dark interface, page items exact (whiteout white, red red, black black, yellow highlight)',(honors?lum(L.px[0])>200:lum(L.px[0])<60)&&white(L.px[1])&&L.px[2][0]>170&&L.px[2][1]<40&&L.px[2][2]<40&&lum(L.px[3])<30&&yel(L.px[4]),L.px);
     ok('forced dark, Dark: page items keep their exact colors (whiteout white, red red, black black, yellow highlight)',lum(Dk.px[0])<60&&white(Dk.px[1])&&Dk.px[2][0]>170&&Dk.px[2][1]<40&&Dk.px[2][2]<40&&lum(Dk.px[3])<30&&yel(Dk.px[4]),Dk.px);
     await bF.close();
   }

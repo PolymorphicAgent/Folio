@@ -16,9 +16,12 @@ function venvPython(){
 const PY=process.env.FOLIO_PY||venvPython()||(process.platform==='win32'?'python':'python3');
 const FONTS=process.env.FOLIO_FONTS||path.join(commonRoot(),'tests','.cache','fonts');
 const PDFJS_DIR=process.env.FOLIO_PDFJS_DIR||path.join(HERE,'node_modules','pdfjs-dist');
+/* the full Chromium build for the forced-dark section: FOLIO_CHROMIUM, else the copy setup.py makes in tests/.cache/chrome
+   (on some Windows setups Playwright's own copy under AppData will not start from Node: SxS error, spawn UNKNOWN) */
+const CHROME=process.env.FOLIO_CHROMIUM||(()=>{const d=path.join(commonRoot(),'tests','.cache','chrome','chrome-win64','chrome.exe');return fs.existsSync(d)?d:null;})();
 const font=n=>path.join(FONTS,n).split(path.sep).join('/');
 /* the environment child processes get: Python in UTF-8 mode, and the paths above */
 const childEnv=()=>({...process.env,PYTHONUTF8:'1',FOLIO_PY:PY,FOLIO_FONTS:FONTS,FOLIO_PDFJS_DIR:PDFJS_DIR});
 /* run Python without a shell: py(['script.py','arg']) gives the output as a string */
 const py=(args,opt={})=>execFileSync(PY,args,{env:childEnv(),stdio:['ignore','pipe','pipe'],maxBuffer:1<<28,...opt}).toString();
-module.exports={HERE,ROOT,PY,FONTS,PDFJS_DIR,font,commonRoot,childEnv,py};
+module.exports={CHROME,HERE,ROOT,PY,FONTS,PDFJS_DIR,font,commonRoot,childEnv,py};
