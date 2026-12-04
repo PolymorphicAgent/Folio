@@ -1,7 +1,8 @@
 """Makes the CID-keyed test font whose glyph ids differ from its CIDs, from the fetched GNU Unifont sample.
 Unifont's own CFF has glyph id == CID everywhere, so a check of 'each glyph's CID, from its charset' could pass with a charset
-bug. Subsetting to a sparse set of glyphs (default options, no retain_gids) leaves glyph order .notdef, cid00100, cid01097, ...
-(ROS Adobe-Identity kept), and a few Latin letters so the browser check has text to draw.
+bug. Subsetting to a sparse set of glyphs (default options, no retain_gids) leaves the glyph order .notdef, the 20 Latin letters and
+digits kept for the browser check (cid00049 ... cid00105, at gids 1 to 20), then cid01097, cid02094 and so on: glyph ids differ from
+CIDs everywhere (ROS Adobe-Identity kept).
 Usage: python mkcidfont.py out.otf   (prints the [gid, cid] pairs as JSON); or build(out) from Python."""
 import json, os, sys
 

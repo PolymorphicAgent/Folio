@@ -479,8 +479,10 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
    ok('a name-keyed CFF rewritten as CID-keyed: a CID for every glyph, equal to its glyph id, and the font still reads',!!ci&&ci.length===ng&&ci.every((v,i)=>v===i)&&ttfParse(lm2).ng===ng&&sfInfo(lm2).family==='LM Roman 10'&&cffToCID(cv)===cv,[ci&&ci.length,ng]);
    const otc=process.env.FOLIO_OTC?sfFonts(new Uint8Array(fs.readFileSync(process.env.FOLIO_OTC))):[];
    if(!process.env.FOLIO_OTC) SKIP('an .otc: Latin Modern and fontTools'); else ok('each font of a PostScript collection (.otc), as an OpenType file of its own',otc.length===2&&otc.every(b=>sfTag(b,0)==='OTTO'&&sfInfo(b).cff)&&sfInfo(otc[0]).st==='r'&&sfInfo(otc[1]).st==='b',otc.map(b=>sfInfo(b).st));
-   const U=process.env.FOLIO_CIDF?new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)):null,C=U&&cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
-   if(!process.env.FOLIO_CIDF) SKIP('the CID test font: Unifont sample and fontTools'); else ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
+  }
+  if(!process.env.FOLIO_CIDF) SKIP('the CID test font: Unifont sample and fontTools'); else {const fs=require('fs');
+   const U=new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)),C=cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
+   ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
   {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
    ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
   ok('a watermark fits the page along its angle',near(wmFit(3,612,792,0),146.88,0.01)&&near(wmFit(3,612,792,45),0.72*612*Math.SQRT2/3,0.01)&&near(wmFit(100,612,792,0),6)&&wmFit(0.01,612,792,0)<=0.45*792/1.2+1e-9);
