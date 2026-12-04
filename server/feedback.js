@@ -18,8 +18,10 @@ function keyState(k){
   return !k?'none':k.toLowerCase()==='change-me'?'placeholder':k.length<16?'short':'ok';
 }
 /* TRUSTED_PROXIES: addresses and ranges (10.0.0.0/8, fc00::/7) whose word about who is really asking is believed; by default
-   loopback and the private ranges Docker and a home network use; "none" trusts no one. bad lists entries that weren't addresses */
-const DEFAULT_PROXIES='127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7';
+   loopback and Docker's usual bridge range (172.16.0.0/12), where a tunnel on the same host arrives from; "none" trusts no one.
+   The LAN is left out on purpose: Docker's published ports keep a LAN machine's own address, and it must not be able to claim
+   another one in a header to dodge the limits. bad lists entries that weren't addresses */
+const DEFAULT_PROXIES='127.0.0.0/8,::1,172.16.0.0/12';
 function parseNets(s){
   const list=new net.BlockList(),bad=[];
   const txt=String(s||'').trim()||DEFAULT_PROXIES;
@@ -92,16 +94,26 @@ function who(q,c){
   if(!a){const x=normAddr(clientAddr(sock,q.headers['x-forwarded-for'],c.trustProxy));a=net.isIP(x)?x:sock;}
   return limitKey(a);
 }
+/* the panel's sign-in limit goes by the connection's own address only: nothing proxies the panel, so no header is believed there */
+const sockKey=q=>limitKey(q.socket?.remoteAddress);
 /* at most rateMax hits in rateMinutes and dayMax a day from one address, and hourMax an hour from everyone */
 class Limiter{
   constructor(c){this.c=c;this.m=new Map();this.all=[];}
-  hit(key,now=Date.now()){
+  /* what hit() would answer, without recording anything */
+  blocked(key,now=Date.now()){
     const c=this.c,w=c.rateMinutes*60e3,day=864e5;
     const a=(this.m.get(key)||[]).filter(t=>now-t<day),recent=a.filter(t=>now-t<w);
     if(recent.length>=c.rateMax) return {ok:false,why:'rate',retry:Math.ceil((w-(now-recent[0]))/1000)};
     if(a.length>=c.dayMax) return {ok:false,why:'rate',retry:Math.ceil((day-(now-a[0]))/1000)};
-    this.all=this.all.filter(t=>now-t<36e5);
-    if(this.all.length>=c.hourMax) return {ok:false,why:'busy',retry:Math.ceil((36e5-(now-this.all[0]))/1000)};
+    const all=this.all.filter(t=>now-t<36e5);
+    if(all.length>=c.hourMax) return {ok:false,why:'busy',retry:Math.ceil((36e5-(now-all[0]))/1000)};
+    return {ok:true};
+  }
+  hit(key,now=Date.now()){
+    const t=this.blocked(key,now);
+    if(!t.ok) return t;
+    this.all=this.all.filter(x=>now-x<36e5);
+    const a=(this.m.get(key)||[]).filter(x=>now-x<864e5);
     a.push(now);this.m.set(key,a);this.all.push(now);
     return {ok:true};
   }
@@ -431,12 +443,12 @@ async function notifyText(c,n){
   }catch(e){console.log('ntfy failed:',e?.message||e);}
 }
 function publicHandler(c,store,lim,site){
-  let fullAt=0;
-  /* ntfy hears that the store is full, at most once an hour */
-  const full=(what)=>{
+  const fullAt={refused:0,removed:0};
+  /* ntfy hears that the store is full, at most once an hour for each kind (a report refused, the oldest done one removed) */
+  const full=(kind,what)=>{
     const now=Date.now();
-    if(now-fullAt<36e5) return;
-    fullAt=now;
+    if(now-fullAt[kind]<36e5) return;
+    fullAt[kind]=now;
     notifyText(c,{title:'Folio: the store is full',body:what,tags:'warning'});
   };
   return async(q,res)=>{
@@ -466,11 +478,11 @@ function publicHandler(c,store,lim,site){
     if(v.error) return send(400,{error:v.error});
     if(store.list.length>=c.maxReports){
       const k=oldestDone(store.list);
-      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
+      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
       const [gone]=store.list.splice(k,1);
       try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
       console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
-      full('The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
+      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
     }
     const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...v.report};
     try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
@@ -492,7 +504,7 @@ function panelHandler(c,store,tries,sessions){
     if(u.pathname==='/login'){
       if(!c.panelKey){q.resume();return go('/');}
       if(q.method==='POST'){
-        const t=tries.hit(who(q,c)),f=await form();
+        const t=tries.hit(sockKey(q)),f=await form();
         if(!t.ok) return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});
         if(!eq(f.get('key')||'',c.panelKey)) return go('/login?bad=1');
         return go('/',{'Set-Cookie':`fbk=${sessions.create()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
@@ -500,9 +512,16 @@ function panelHandler(c,store,tries,sessions){
       q.resume();
       return end(200,html,loginPage(nonce,u.searchParams.has('bad')));
     }
+    const hasSession=!!c.panelKey&&!!cookieOf(q.headers)&&sessions.has(cookieOf(q.headers)),bearer=c.panelKey&&!hasSession?bearerOf(q.headers):'';
+    const tooMany=t=>{q.resume();return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});};
+    if(bearer){
+      /* a locked-out address is refused before the key is compared (else the right key would be an oracle); a wrong key
+         counts like a wrong key typed into the sign-in page, a right one isn't counted */
+      const b=tries.blocked(sockKey(q));
+      if(!b.ok) return tooMany(b);
+      if(!eq(bearer,c.panelKey)){const t=tries.hit(sockKey(q));if(!t.ok) return tooMany(t);}
+    }
     if(!authed(q.headers,c.panelKey,sessions)){
-      /* a wrong key sent as Bearer counts like a wrong key typed into the sign-in page */
-      if(bearerOf(q.headers)){const t=tries.hit(who(q,c));if(!t.ok){q.resume();return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});}}
       q.resume();
       return q.method==='GET'&&u.pathname==='/'?go('/login'):end(401,plain,'Sign in to the panel first.');
     }
@@ -526,9 +545,19 @@ function panelHandler(c,store,tries,sessions){
 }
 /* a handler's surprise becomes a 500, not a crash */
 const safe=f=>(q,res)=>Promise.resolve().then(()=>f(q,res)).catch(e=>{console.log('error:',e?.message||e);try{if(!res.headersSent) res.writeHead(500);res.end();}catch(x){}});
+/* the first of the reports files in a folder that exists and can't be written, or null */
+function unwritable(dir){
+  for(const n of ['reports.jsonl','reports.bad.jsonl','reports.jsonl.tmp']){
+    const f=path.join(dir,n);
+    try{fs.accessSync(f,fs.constants.W_OK);}catch(e){if(e.code!=='ENOENT') return f;}
+  }
+  return null;
+}
 function start(c=config()){
   try{fs.mkdirSync(c.dataDir,{recursive:true});fs.accessSync(c.dataDir,fs.constants.W_OK);}
   catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (chown) or mount another one.`);process.exit(1);}
+  const bad=unwritable(c.dataDir);
+  if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example chown -R 1000:1000 on it.`);process.exit(1);}
   const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
   const sweep=()=>{
     const n=store.list.length;
@@ -553,5 +582,5 @@ function start(c=config()){
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
   return {pub,pan,store};
 }
-module.exports={config,keyState,parseNets,isTrusted,limitKey,clientAddr,who,Limiter,validate,notice,retain,oldestDone,cors,esc,detailsText,viewOf,qs,terms,select,pageLinks,sitePath,Sessions,isHttps,eq,authed,sameSite,listPage,loginPage,Store,Site,readBody,start};
+module.exports={config,keyState,parseNets,isTrusted,limitKey,clientAddr,who,sockKey,unwritable,Limiter,validate,notice,retain,oldestDone,cors,esc,detailsText,viewOf,qs,terms,select,pageLinks,sitePath,Sessions,isHttps,eq,authed,sameSite,listPage,loginPage,Store,Site,readBody,start};
 if(require.main===module) start();

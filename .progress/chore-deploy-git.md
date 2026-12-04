@@ -30,6 +30,11 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 ## Done
 - All checklist items implemented: server (trusted proxies, LOG_CLIENTS, sessions, key checks, repair, readBody, full store, frame headers) with tests (56 checks; only the known Windows sitePath check fails); deploy/ templates, update.sh, tests/deploy/test-update.sh (35 pass); README, hosting.md, decisions.md, files.md.
 
+## Review fixes (second pass)
+- [x] A1-A6 server and server tests (trusted proxies default, sockKey, Limiter.blocked and the Bearer lockout, unwritable, per-kind store-full notices, cookie check)
+- [ ] B1-B6 deploy/update.sh and tests/deploy/test-update.sh (edited copies, refs/folio/applied, --applied, exit 3, COMPOSE_IGNORE_ORPHANS, new test cases a-h)
+- [ ] C1-C5 docs (.env.example, deploy/README.md, hosting.md, decisions.md, testing.md, CLAUDE.md Deploy bullet)
+
 ## Next step
 Main session: review, then merge preparation (FOLIO_BUILD, root folio.html, roadmap line, delete this note). Docker files were checked by reading only (Docker not installed).
 

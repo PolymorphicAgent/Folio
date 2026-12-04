@@ -1,7 +1,7 @@
 /* Folio's feedback service (server/feedback.js): its own functions, then the real service on spare ports, serving a
    stand-in folio.html, with a stand-in for ntfy. Run: node tests/server/test.js (a few seconds; nothing beyond 127.0.0.1). */
 'use strict';
-const path=require('path'),fs=require('fs'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process');
+const path=require('path'),fs=require('fs'),crypto=require('crypto'),os=require('os'),http=require('http'),zlib=require('zlib'),{spawn}=require('child_process');
 const FILE=path.join(__dirname,'..','..','server','feedback.js'),S=require(FILE);
 let pass=0,fail=0;
 const ok=(n,c,g)=>{if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
@@ -132,21 +132,21 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   /* ===== v1.1.2: server and Docker hardening ===== */
   /* who is asking: the proxies' word is believed only from TRUSTED_PROXIES */
   {const CF=S.config({CLIENT_IP_HEADER:'cf-connecting-ip'}),Wh=(h,ip,c=CF)=>S.who(Q(h,ip),c),cf=v=>({'cf-connecting-ip':v});
-   ok('CLIENT_IP_HEADER is believed from a trusted proxy (loopback, Docker’s and home ranges by default) and from no one else',Wh(cf('5.5.5.5'),'172.18.0.1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'127.0.0.1')==='5.5.5.5'
-     &&Wh(cf('5.5.5.5'),'192.168.1.9')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'::1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'8.8.8.8')==='8.8.8.8'&&Wh(cf('5.5.5.5'),'172.32.0.1')==='172.32.0.1',
+   ok('CLIENT_IP_HEADER is believed from a trusted proxy (loopback and Docker’s 172.16.0.0/12 by default), not from the LAN or anyone else',Wh(cf('5.5.5.5'),'172.18.0.1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'127.0.0.1')==='5.5.5.5'
+     &&Wh(cf('5.5.5.5'),'::1')==='5.5.5.5'&&Wh(cf('5.5.5.5'),'192.168.1.9')==='192.168.1.9'&&Wh(cf('5.5.5.5'),'10.0.0.2')==='10.0.0.2'&&Wh(cf('5.5.5.5'),'8.8.8.8')==='8.8.8.8'&&Wh(cf('5.5.5.5'),'172.32.0.1')==='172.32.0.1',
      [Wh(cf('5.5.5.5'),'8.8.8.8'),Wh(cf('5.5.5.5'),'172.32.0.1')]);
-   ok('in a list the leftmost entry is never simply believed: the first one from the right that isn’t a trusted proxy counts; junk falls back to the socket',Wh(cf('1.1.1.1, 2.2.2.2'),'10.0.0.2')==='2.2.2.2'
-     &&Wh(cf('1.1.1.1, 10.0.0.9'),'10.0.0.2')==='1.1.1.1'&&Wh(cf('abc'),'10.0.0.2')==='10.0.0.2'&&Wh(cf('1.1.1.1, abc'),'10.0.0.2')==='1.1.1.1'&&Wh({},'10.0.0.2')==='10.0.0.2');
+   ok('in a list the leftmost entry is never simply believed: the first one from the right that isn’t a trusted proxy counts; junk falls back to the socket',Wh(cf('1.1.1.1, 2.2.2.2'),'172.18.0.2')==='2.2.2.2'
+     &&Wh(cf('1.1.1.1, 172.18.0.9'),'172.18.0.2')==='1.1.1.1'&&Wh(cf('abc'),'172.18.0.2')==='172.18.0.2'&&Wh(cf('1.1.1.1, abc'),'172.18.0.2')==='1.1.1.1'&&Wh({},'172.18.0.2')==='172.18.0.2');
    const T=S.config({CLIENT_IP_HEADER:'cf-connecting-ip',TRUSTED_PROXIES:'203.0.113.0/24, 2001:db8:77::/48'});
    ok('TRUSTED_PROXIES replaces the defaults (addresses and ranges, IPv4 and IPv6); none trusts no one; a bad entry is named and ignored',Wh(cf('5.5.5.5'),'203.0.113.7',T)==='5.5.5.5'&&Wh(cf('5.5.5.5'),'172.18.0.1',T)==='172.18.0.1'
      &&Wh(cf('5.5.5.5'),'2001:db8:77:1::9',T)==='5.5.5.5'&&Wh(cf('5.5.5.5'),'127.0.0.1',S.config({CLIENT_IP_HEADER:'cf-connecting-ip',TRUSTED_PROXIES:'none'}))==='127.0.0.1'
      &&JSON.stringify(S.config({TRUSTED_PROXIES:'10.0.0.0/8, bogus, 1.2.3.4/40'}).trustedBad)==='["bogus","1.2.3.4/40"]'&&S.config({TRUSTED_PROXIES:'10.0.0.0/8, bogus'}).trusted.check('10.1.1.1','ipv4')
      &&S.isTrusted('::ffff:172.18.0.1',C.trusted)&&!S.isTrusted('not an address',C.trusted));
    const X=S.config({TRUST_PROXY:'1'});
-   ok('TRUST_PROXY (a count of proxies) also counts only when the socket is a trusted proxy',Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'10.0.0.2',X)==='5.6.7.8'&&Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'8.8.8.8',X)==='8.8.8.8');
+   ok('TRUST_PROXY (a count of proxies) also counts only when the socket is a trusted proxy',Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'172.18.0.2',X)==='5.6.7.8'&&Wh({'x-forwarded-for':'9.9.9.9, 5.6.7.8'},'8.8.8.8',X)==='8.8.8.8');
    ok('IPv6 addresses are limited per /64, IPv4-in-IPv6 is plain IPv4',S.limitKey('2001:db8:1:2:aaaa::1')===S.limitKey('2001:DB8:1:2:bbbb:0:0:9')&&S.limitKey('2001:db8:1:2::1')!==S.limitKey('2001:db8:1:3::1')
      &&S.limitKey('2001:db8:1:2::1')==='2001:0db8:0001:0002::/64'&&S.limitKey('::ffff:1.2.3.4')==='1.2.3.4'&&S.limitKey('1.2.3.4')==='1.2.3.4'&&S.limitKey('::1')==='0000:0000:0000:0000::/64'
-     &&Wh(cf('2001:db8:1:2:aaaa::1'),'10.0.0.2')===Wh(cf('2001:db8:1:2:cccc::7'),'10.0.0.2')&&Wh({},'::ffff:8.8.4.4')==='8.8.4.4',[S.limitKey('2001:db8:1:2::1')]);}
+     &&Wh(cf('2001:db8:1:2:aaaa::1'),'172.18.0.2')===Wh(cf('2001:db8:1:2:cccc::7'),'172.18.0.2')&&Wh({},'::ffff:8.8.4.4')==='8.8.4.4',[S.limitKey('2001:db8:1:2::1')]);}
   /* the panel's key, sessions, HTTPS */
   ok('the panel’s key: none, the placeholder (refused), a short one (warned about), or fine; the placeholder switches the panel off in the settings',S.keyState('')==='none'&&S.keyState('change-me')==='placeholder'&&S.keyState(' Change-Me ')==='placeholder'
     &&S.keyState('pw')==='short'&&S.keyState('0123456789abcde')==='short'&&S.keyState('0123456789abcdef')==='ok'&&S.config({PANEL_KEY:'change-me'}).panelRefused===true&&S.config({PANEL_KEY:'pw'}).panelRefused===false&&C.panelRefused===false);
@@ -191,13 +191,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('a sign-in gives a random token (not derived from the key); the cookie is Secure only when the request came over HTTPS',/^fbk=[\w-]{40,}/.test(ca)&&ja!==jb&&!/Secure/.test(ca)&&/; Secure/.test(cb)&&!ca.includes('pw'),[ca,cb]);
    const o1=await call('GET',PNL+'/api/reports',{Cookie:ja}),lo2=await call('POST',PNL+'/logout',{Cookie:ja,...okp}),o2=await call('GET',PNL+'/api/reports',{Cookie:ja}),o3=await call('GET',PNL+'/api/reports',{Cookie:jb});
    ok('Sign out revokes that session on the server (the old cookie stops working at once), another session goes on',o1.status===200&&lo2.status===303&&o2.status===401&&o3.status===200,[o1.status,lo2.status,o2.status,o3.status]);
-   const fake=await call('GET',PNL+'/api/reports',{Cookie:'fbk='+S.config({}).panelKey});
-   ok('the cookie can’t be made from the key',fake.status===401);
-   const st=[];for(let i=0;i<12;i++) st.push((await call('GET',PNL+'/api/reports',{Authorization:'Bearer wrong'+i,...xf('3.2.2.2')})).status);
-   const good1=await call('GET',PNL+'/api/reports',{...bearer,...xf('3.2.2.2')}),oth=await call('GET',PNL+'/api/reports',{Authorization:'Bearer wrong',...xf('3.2.2.3')});
-   ok('wrong keys sent as Bearer count against the sign-in limit (10 in ten minutes per address), then 429 with Retry-After; others and the right key are unaffected',st.slice(0,10).every(x=>x===401)&&st[10]===429&&st[11]===429&&good1.status===200&&oth.status===401,[st,good1.status,oth.status]);
-   const l2b=[];for(let i=0;i<11;i++) l2b.push((await call('POST',PNL+'/login',form,'key=nope',)).status);
-   ok('the sign-in page’s own limit still holds',l2b.includes(429));
+   const old=crypto.createHmac('sha256','pw').update('folio feedback panel').digest('base64url');
+   const fake=await call('GET',PNL+'/api/reports',{Cookie:'fbk=pw'}),fake2=await call('GET',PNL+'/api/reports',{Cookie:'fbk='+old});
+   ok('the cookie can’t be made from the key (the key itself, or the old derived token)',fake.status===401&&fake2.status===401,[fake.status,fake2.status]);
    ok('a short PANEL_KEY is warned about in the log',/shorter than 16/.test(out)&&!/from socket/.test(out),[out.slice(0,300)]);}
   /* other instances of the service on the same ports: the main one steps aside, and comes back at the end */
   await down();
@@ -233,8 +229,46 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const d=await call('POST',P,{},{...good,text:'four'});
    await sleep(200);
    const list=(await call('GET',PN+'/api/reports',A)).j.map(r=>r.text);
-   ok('when full, the oldest done report goes to make room (the others stay); ntfy says so at most once an hour',d.status===201&&list.join()==='four,two'&&got.filter(g=>g.h.title==='Folio: the store is full').length===1,[d.status,list]);
+   const n2=got.filter(g=>g.h.title==='Folio: the store is full');
+   ok('when full, the oldest done report goes to make room (the others stay); a removal and a refusal are each told separately',d.status===201&&list.join()==='four,two'&&n2.length===2&&/none is marked done/.test(n2[0].b)&&/oldest done one was removed/.test(n2[1].b),[d.status,list,n2.map(g=>g.b)]);
+   await call('POST',P,{},{...good,text:'five'});await sleep(200);
+   ok('another refusal within the hour sends no third notice',got.filter(g=>g.h.title==='Folio: the store is full').length===2);
    await x.stop();}
+  {const K='a-long-enough-panel-key',x=await X({PANEL_KEY:K,CLIENT_IP_HEADER:'cf-connecting-ip',TRUST_PROXY:'1'}),kb={Authorization:'Bearer '+K};
+   const st=[];
+   for(let i=0;i<11;i++) st.push(await call('GET',PN+'/api/reports',{Authorization:'Bearer wrong'+i,'cf-connecting-ip':'4.4.4.'+i,'X-Forwarded-For':'6.6.6.'+i}));
+   ok('wrong Bearer keys count against the sign-in limit by the connection’s own address (10 in ten minutes), whatever the proxy headers say; the 11th gets 429 with Retry-After',
+     st.slice(0,10).every(r=>r.status===401)&&st[10].status===429&&+st[10].h['retry-after']>0,st.map(r=>r.status));
+   const rk=await call('GET',PN+'/api/reports',{...kb,'cf-connecting-ip':'4.4.9.9'});
+   ok('a locked-out address is refused even with the right key',rk.status===429&&+rk.h['retry-after']>0,[rk.status]);
+   const lg=[];for(let i=0;i<11;i++) lg.push((await call('POST',PN+'/login',{...form,'cf-connecting-ip':'5.5.5.'+i,'X-Forwarded-For':'7.7.7.'+i},'key=nope')).status);
+   ok('the sign-in page’s limit holds too, with rotated headers',lg.every(c=>c===429),lg);
+   await x.stop();}
+  {const K='a-long-enough-panel-key',x=await X({PANEL_KEY:K,CLIENT_IP_HEADER:'cf-connecting-ip',TRUST_PROXY:'1'}),kb={Authorization:'Bearer '+K};
+   const sess=(await call('POST',PN+'/login',form,'key='+K)).h['set-cookie']?.[0]?.split(';')[0]||'';
+   const r=[];for(let i=0;i<5;i++) r.push((await call('GET',PN+'/api/reports',kb)).status);
+   const w=[];for(let i=0;i<9;i++) w.push((await call('GET',PN+'/api/reports',{Authorization:'Bearer wrong'+i,'cf-connecting-ip':'4.4.4.'+i})).status);
+   const w10=await call('GET',PN+'/api/reports',{Authorization:'Bearer wrong10'}),rs=await call('GET',PN+'/api/reports',{Cookie:sess});
+   ok('right Bearer keys aren’t counted; a session made before the lockout still gets in (the sign-in itself counted once)',/^fbk=/.test(sess)&&r.every(c=>c===200)&&w.every(c=>c===401)&&w10.status===429&&rs.status===200,[sess,r,w,w10.status,rs.status]);
+   await x.stop();}
+  {const L=new S.Limiter({...C,rateMax:2,rateMinutes:10,dayMax:50,hourMax:50}),t=1e9;
+   const b=[];for(let i=0;i<50;i++) b.push(L.blocked('a',t).ok);
+   const h1=L.hit('a',t),h2=L.hit('a',t+1),bl=L.blocked('a',t+2),h3=L.hit('a',t+2);
+   ok('Limiter.blocked records nothing, and once limited reports what hit() does',b.every(Boolean)&&h1.ok&&h2.ok&&!bl.ok&&!h3.ok&&bl.why===h3.why&&bl.retry===h3.retry&&L.blocked('other',t+2).ok,[bl,h3]);
+   const L2=new S.Limiter({...C,rateMax:9,rateMinutes:10,dayMax:50,hourMax:1});L2.hit('a',t);
+   ok('blocked reports the global hour cap like hit()',JSON.stringify(L2.blocked('b',t+5))===JSON.stringify(L2.hit('b',t+5))&&L2.blocked('b',t+5).why==='busy');
+   ok('the panel’s limit key is the socket’s own address, headers aside',S.sockKey(Q({'x-forwarded-for':'1.2.3.4','cf-connecting-ip':'5.6.7.8'},'172.18.0.2'))==='172.18.0.2');}
+  {const d=fs.mkdtempSync(path.join(os.tmpdir(),'fbro-')),f=path.join(d,'reports.jsonl');
+   fs.writeFileSync(f,'');
+   const a=S.unwritable(d);
+   fs.chmodSync(f,0o444);
+   const b=S.unwritable(d);
+   ok('unwritable names the first reports file that exists and can’t be written (none: null)',a===null&&(process.getuid?.()===0||b===f),[a,b]);
+   if(process.getuid?.()!==0){
+     const x=await new Promise(r=>{const p=spawn(process.execPath,[FILE],{env:{...env,DATA_DIR:d},stdio:['ignore','pipe','pipe']});let o='';p.stdout.on('data',c=>o+=c);p.stderr.on('data',c=>o+=c);p.on('exit',code=>r({code,o}));});
+     ok('start exits with a message naming a reports file that can’t be written',x.code!==0&&/reports\.jsonl/.test(x.o)&&/chown -R 1000:1000/.test(x.o),[x.code,x.o]);
+   }
+   fs.chmodSync(f,0o644);fs.rmSync(d,{recursive:true,force:true});}
   await up();
   await down();nt.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(site,{recursive:true,force:true});
   console.log(`${pass} passed, ${fail} failed`);process.exit(fail?1:0);
