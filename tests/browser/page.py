@@ -1,19 +1,30 @@
-#!/usr/bin/env python3
-"""Builds the browser test page in a folder: the built folio.html with PDF.js 5.x (the container's global
-pdfjs-dist) standing in for the 3.11 CDN build, a small v3-compatibility shim, and a reportlab test PDF.
-Usage: python3 page.py <folder> [path/to/folio.html]"""
+"""Builds the browser test page in a folder: the built page (dist/folio.html) with PDF.js 5.x standing in for the 3.11
+CDN build, a small v3-compatibility shim, and the reportlab test PDFs.
+PDF.js 5 comes from FOLIO_PDFJS_DIR or tests/node_modules/pdfjs-dist; fonts from FOLIO_FONTS (python tests/fetch_fonts.py).
+Usage: python page.py <folder> [path/to/folio.html]
+       python page.py --regen-ocr     rewrites the committed OCR fixtures with tesseract (see ocrfix.py)"""
 import os, subprocess, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
+import testenv
+if '--regen-ocr' in sys.argv:
+    import ocrfix; ocrfix.regen(); sys.exit(0)
 D = sys.argv[1]
-SRC = sys.argv[2] if len(sys.argv) > 2 else '/mnt/user-data/outputs/folio.html'
-PJ = os.path.join(subprocess.check_output(['npm', 'root', '-g']).decode().strip(), 'pdfjs-dist')
+SRC = sys.argv[2] if len(sys.argv) > 2 else os.path.join(testenv.ROOT, 'dist', 'folio.html')
+PJ = testenv.PDFJS_DIR
+CARLITO = testenv.font('Carlito-Regular.ttf')
+if not CARLITO or not testenv.font('DejaVuSans.ttf'):
+    sys.exit('the test fonts are missing: run python tests/fetch_fonts.py')
+if not os.path.exists(SRC):
+    sys.exit(SRC + ' is missing: run bash build.sh')
 POLY = '''for(const C of [Map,WeakMap]){
   if(!C.prototype.getOrInsertComputed) C.prototype.getOrInsertComputed=function(k,f){if(!this.has(k)) this.set(k,f(k));return this.get(k);};
   if(!C.prototype.getOrInsert) C.prototype.getOrInsert=function(k,v){if(!this.has(k)) this.set(k,v);return this.get(k);};
 }
 '''
 os.makedirs(D, exist_ok=True)
-open(os.path.join(D, 'pdf.mjs'), 'w', encoding='utf-8').write(open(os.path.join(PJ, 'build/pdf.mjs'), encoding='utf-8').read())
-open(os.path.join(D, 'pdf.worker.mjs'), 'w', encoding='utf-8').write(POLY + open(os.path.join(PJ, 'build/pdf.worker.mjs'), encoding='utf-8').read())
+open(os.path.join(D, 'pdf.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(open(os.path.join(PJ, 'build/pdf.mjs'), encoding='utf-8').read())
+open(os.path.join(D, 'pdf.worker.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(POLY + open(os.path.join(PJ, 'build/pdf.worker.mjs'), encoding='utf-8').read())
 css = open(os.path.join(PJ, 'web/pdf_viewer.css'), encoding='utf-8').read()
 i = css.index('.textLayer{'); j = css.find('.annotationLayer', i)
 tl = css[i:j if j > 0 else len(css)]  # PDF.js 5 positions text-layer spans with these rules
@@ -31,8 +42,8 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
 assert src.count(cdn) == 1
 src = src.replace(cdn, shim)
 k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
-src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print};')
-open(os.path.join(D, 'index.html'), 'w', encoding='utf-8').write(src)
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print};')
+open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
@@ -82,7 +93,7 @@ c.save()
 # A line in an embedded TrueType font (reportlab embeds a subset: only the characters used)
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-pdfmetrics.registerFont(TTFont('Carlito', '/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf'))
+pdfmetrics.registerFont(TTFont('Carlito', CARLITO))
 c = canvas.Canvas(os.path.join(D, 'font.pdf'), pagesize=letter); c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Quarterly figures 2024'); c.drawString(72, H - 130, 'Second line here'); c.save()
 # A form: text fields (one pre-filled, one multi-line), a checkbox, a radio pair and a dropdown
 c = canvas.Canvas(os.path.join(D, 'form.pdf'), pagesize=letter); f = c.acroForm
@@ -97,43 +108,17 @@ f.textfield(name='notes', tooltip='Notes', x=72, y=H - 380, width=300, height=60
 c.save()
 
 # ----- Stage 6: OCR. A scanned page (an image of text, no text of its own) and a page with text, what the native
-# tesseract reads in the scan (hOCR turned into tesseract.js's blocks), a stand-in for tesseract.js, language-data files
+# the words in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in), a stand-in for tesseract.js, language-data files
 import re, html, gzip, json
 from PIL import Image, ImageDraw, ImageFont
-SW, SH = 1275, 1650  # letter at 150 dpi
-im = Image.new('L', (SW, SH), 255); dr = ImageDraw.Draw(im); fnt = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 34)
-for i, t in enumerate(['Folio reads scanned pages', 'The quick brown fox jumps over the lazy dog', 'Invoice 2026 total 1234 dollars', 'Recognized words become searchable text']):
-    dr.text((120, 200 + i * 90), t, fill=0, font=fnt)
-im.save(os.path.join(D, 'scan.png'))
+import ocrfix
+SW, SH = ocrfix.SW, ocrfix.SH
+print('OCR fixtures:', ocrfix.install(D))
 c = canvas.Canvas(os.path.join(D, 'scan.pdf'), pagesize=letter); c.drawImage(os.path.join(D, 'scan.png'), 0, 0, W, H)
 c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'This second page has text of its own, so OCR skips it.'); c.save()
-hocr = subprocess.run(['tesseract', os.path.join(D, 'scan.png'), '-', '--dpi', '150', 'hocr'], capture_output=True, text=True).stdout
-def bbox(t):
-    return dict(zip(['x0', 'y0', 'x1', 'y1'], map(int, re.search(r'bbox (\d+) (\d+) (\d+) (\d+)', t).groups())))
-blocks = []
-for m in re.finditer(r"<(?:div|p|span) class='(ocr_carea|ocr_par|ocr_line|ocr_header|ocr_textfloat|ocr_caption|ocrx_word)'[^>]*?title=[\"']([^\"']*)[\"'][^>]*>([^<]*)", hocr):
-    k, t, txt = m.groups()
-    if k == 'ocr_carea': blocks.append({'bbox': bbox(t), 'paragraphs': []})
-    elif k == 'ocr_par': blocks[-1]['paragraphs'].append({'bbox': bbox(t), 'lines': []})
-    elif k == 'ocrx_word':
-        cf = re.search(r'x_wconf (\d+)', t)
-        blocks[-1]['paragraphs'][-1]['lines'][-1]['words'].append({'text': html.unescape(txt), 'bbox': bbox(t), 'confidence': int(cf.group(1)) if cf else 90})
-    else:
-        b = bbox(t); bl = re.search(r'baseline (-?[\d.]+) (-?[\d.]+)', t); xs = re.search(r'x_size ([\d.]+)', t)
-        s_, o_ = (float(bl.group(1)), float(bl.group(2))) if bl else (0.0, 0.0)
-        blocks[-1]['paragraphs'][-1]['lines'].append({'bbox': b, 'baseline': {'x0': b['x0'], 'y0': b['y1'] + o_, 'x1': b['x1'], 'y1': b['y1'] + o_ + s_ * (b['x1'] - b['x0'])},
-            'rowAttributes': {'rowHeight': float(xs.group(1)) if xs else b['y1'] - b['y0']}, 'words': []})
-for b_ in blocks:  # two doubtful words for Check doubtful words: one right, one misread
-    for p_ in b_['paragraphs']:
-        for l_ in p_['lines']:
-            for w_ in l_['words']:
-                w_['confidence'] = 55 if w_['text'] == 'brown' else 41 if w_['text'] == 'dollars' else 95
-                if w_['text'] == 'dollars': w_['text'] = 'dol1ars'
-lines = [' '.join(w['text'] for w in l['words']) for b in blocks for p in b['paragraphs'] for l in p['lines'] if l['words']]
-json.dump({'w': SW, 'h': SH, 'blocks': blocks, 'lines': lines}, open(os.path.join(D, 'ocr-scan.json'), 'w'))
 open(os.path.join(D, 'eng.traineddata'), 'wb').write((24).to_bytes(4, 'little') + os.urandom(6000))  # a file the user picks: a traineddata header
 open(os.path.join(D, 'eng.traineddata.gz'), 'wb').write(gzip.compress(os.urandom(4000)))  # what jsDelivr serves, gzipped
-open(os.path.join(D, 'tess-stub.js'), 'w').write("/* Stands in for tesseract.js in the browser test: checks Folio put the language data in tesseract.js's own cache\n   (IndexedDB keyval-store, idb-keyval's layout) as a read-only cache, then answers with what the native tesseract read in scan.png */\nwindow.Tesseract={createWorker:async(langs,oem,o={})=>{\n  const key=(o.cachePath||'.')+'/'+langs+'.traineddata';\n  const db=await new Promise((res,rej)=>{const r=indexedDB.open('keyval-store');r.onupgradeneeded=()=>r.result.createObjectStore('keyval');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});\n  const v=await new Promise(res=>{const q=db.transaction('keyval').objectStore('keyval').get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined);});\n  db.close();\n  const S=window.__ocrStub={langs,oem,opts:{cachePath:o.cachePath,cacheMethod:o.cacheMethod,workerPath:o.workerPath,corePath:o.corePath},seeded:v?v.length:0,calls:0};\n  if(!v){o.errorHandler?.('Error: no language data in the cache');return new Promise(()=>{});}\n  const ref=await (await fetch('ocr-scan.json')).json(),sc=(b,k)=>({x0:b.x0*k,y0:b.y0*k,x1:b.x1*k,y1:b.y1*k});\n  return {\n    async recognize(img,opt,out){\n      const bm=await createImageBitmap(img),k=bm.width/ref.w;\n      S.calls++;S.last={w:bm.width,h:bm.height,blocks:!!out?.blocks};\n      for(let i=1;i<=3;i++){o.logger?.({status:'recognizing text',progress:i/3});await new Promise(r=>setTimeout(r,30));}\n      return {data:{blocks:ref.blocks.map(b=>({...b,bbox:sc(b.bbox,k),paragraphs:b.paragraphs.map(p=>({...p,bbox:sc(p.bbox,k),lines:p.lines.map(l=>({...l,bbox:sc(l.bbox,k),baseline:sc(l.baseline,k),rowAttributes:{rowHeight:l.rowAttributes.rowHeight*k},words:l.words.map(w=>({...w,bbox:sc(w.bbox,k)}))}))}))}))}};\n    },\n    async reinitialize(l){S.langs=l;},\n    async terminate(){}\n  };\n}};\n")
+open(os.path.join(D, 'tess-stub.js'), 'w', encoding='utf-8', newline=chr(10)).write("/* Stands in for tesseract.js in the browser test: checks Folio put the language data in tesseract.js's own cache\n   (IndexedDB keyval-store, idb-keyval's layout) as a read-only cache, then answers with the words in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) */\nwindow.Tesseract={createWorker:async(langs,oem,o={})=>{\n  const key=(o.cachePath||'.')+'/'+langs+'.traineddata';\n  const db=await new Promise((res,rej)=>{const r=indexedDB.open('keyval-store');r.onupgradeneeded=()=>r.result.createObjectStore('keyval');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});\n  const v=await new Promise(res=>{const q=db.transaction('keyval').objectStore('keyval').get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined);});\n  db.close();\n  const S=window.__ocrStub={langs,oem,opts:{cachePath:o.cachePath,cacheMethod:o.cacheMethod,workerPath:o.workerPath,corePath:o.corePath},seeded:v?v.length:0,calls:0};\n  if(!v){o.errorHandler?.('Error: no language data in the cache');return new Promise(()=>{});}\n  const ref=await (await fetch('ocr-scan.json')).json(),sc=(b,k)=>({x0:b.x0*k,y0:b.y0*k,x1:b.x1*k,y1:b.y1*k});\n  return {\n    async recognize(img,opt,out){\n      const bm=await createImageBitmap(img),k=bm.width/ref.w;\n      S.calls++;S.last={w:bm.width,h:bm.height,blocks:!!out?.blocks};\n      for(let i=1;i<=3;i++){o.logger?.({status:'recognizing text',progress:i/3});await new Promise(r=>setTimeout(r,30));}\n      return {data:{blocks:ref.blocks.map(b=>({...b,bbox:sc(b.bbox,k),paragraphs:b.paragraphs.map(p=>({...p,bbox:sc(p.bbox,k),lines:p.lines.map(l=>({...l,bbox:sc(l.bbox,k),baseline:sc(l.baseline,k),rowAttributes:{rowHeight:l.rowAttributes.rowHeight*k},words:l.words.map(w=>({...w,bbox:sc(w.bbox,k)}))}))}))}))}};\n    },\n    async reinitialize(l){S.langs=l;},\n    async terminate(){}\n  };\n}};\n")
 
 # ----- Stage 6 part 3: a tilted scan (scan.png turned 2.5 degrees clockwise), as a PDF with a page of text after it
 tl = Image.open(os.path.join(D, 'scan.png')).convert('L').rotate(-2.5, resample=Image.BICUBIC, fillcolor=255)

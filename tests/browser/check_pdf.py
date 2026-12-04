@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """Facts about a saved PDF, or a zip of PDFs, as JSON for the browser smoke test.
-Usage: python3 check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
+Usage: python check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
 px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
 import io, json, sys, zipfile
 import pikepdf, pypdfium2 as pdfium
