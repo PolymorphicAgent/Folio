@@ -18,7 +18,7 @@ Group 2, tabs, parking and saving:
 
 Group 3, other browser tabs, fonts' storage, a licence:
 - [x] C4-4 A document removed in one browser tab comes back without its files when another tab saves it (only this part; two tabs saving one document, last save wins, is documented and refuted)
-- [ ] C2-6 Failed font writes reported as saved; one unreadable stored font stops the rest (src/fonts.js)
+- [x] C2-6 Failed font writes reported as saved; one unreadable stored font stops the rest (src/fonts.js)
 - [x] S-infra-38 Caladea's licence in tools/twins.py's comments
 
 Group 4, feedback privacy:
@@ -34,9 +34,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 2: Docs.activate/close serialized (Docs.sw, _activate/_close), park() bails if App changed (C4-1); close of a parked tab saves first and asks via closeOk on failure (C4-2); pack throw caught, saveAll per-entry catch (C4-9); images guard no longer skips confirmDiscard for a clean doc (C1-2). Checks in smoke.js part 3 after the autosave-in-background check (C4-1 seen failing without the fix; the later ones depend on it).
 - Group 3: C4-4 (Lib.commit reads the docs record in the save's transaction and writes every file again when it is gone; used by Lib.write and Docs.saveParked). Check in smoke.js part 3 (seen failing without the fix).
 - S-infra-38: comments in tools/twins.py and src/twins.js say Caladea is OFL 1.1 upstream (google/fonts ofl/caladea METADATA.pb and OFL.txt), Apache-2.0 in older Debian packages. The shipped base64 has the licence name records stripped, so it can't be read from the font itself.
+- C2-6: UserFonts.add notes a failed IndexedDB write (put resolves null) and says the font works only until reload; tx also rejects on abort; load() skips an unreadable record. Check in smoke.js part 2 after the fonts-stay check (seen failing without the fix).
 
 ## Next step
-Group 3: C2-6 (open; do next), S-infra-38 is done.
+Group 4: C4-6.
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).

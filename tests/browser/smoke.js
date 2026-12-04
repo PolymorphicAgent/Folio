@@ -1148,6 +1148,22 @@ print(json.dumps(out))`);
   await p26.click('#rail [data-group="edit"]');await p26.click('#strip [data-act="fonts"]');await p26.waitForSelector('.dlg .uf-dlg');await p26.click('.dlg .uf-row button');await p26.waitForTimeout(300);
   const r26b=await e26(()=>({n:__f.UserFonts.list.length,empty:!!document.querySelector('.dlg .uf-empty')}));await p26.click('.dlg footer .btn.primary');
   ok('added fonts stay in the browser, and Remove takes one out',r26.join()==='DejaVu Sans Mono r'&&r26b.n===0&&r26b.empty,[r26,r26b]);
+  const fb26=require('fs').readFileSync(E.font('DejaVuSansMono.ttf')).toString('base64');
+  const fw26=await e26(async b64=>{
+    const U=__f.UserFonts,bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),put0=U.put;
+    U.put=()=>Promise.resolve(null);
+    await U.add([new File([bytes],'Mono.ttf')]);
+    U.put=put0;
+    const msg=document.querySelector('.toast:last-of-type, #toasts > *:last-child')?.textContent||'';
+    const listed=U.list.length;
+    for(const x of [...U.list]) await U.del(x.id);U.list=[];
+    await U.put({id:'f_good',key:'good',family:'Good',st:'r',name:'g.ttf',size:bytes.length,outline:'glyf',bytes});
+    await U.tx('readwrite',s=>s.put({id:'f_bad',key:'bad',family:'Bad',st:'r',name:'b.ttf',size:3,outline:'glyf',bytes:3n}));
+    let threw=false;try{await U.load();}catch(e){threw=true;}
+    const after=U.list.map(x=>x.id);
+    await U.del('f_good');await U.del('f_bad');U.list=[];U.changed();
+    return {msg,listed,threw,after};},fb26);
+  ok('Fonts: a failed write is reported (works only until reload), and one unreadable stored font doesn’t stop the rest loading (audit C2-6)',/only until you reload/.test(fw26.msg)&&fw26.listed===1&&!fw26.threw&&fw26.after.join()==='f_good',fw26);
   /* ----- Before stage 6: the whiteout message, a scale from a drawn length, dropping fonts, the font chooser ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   require('fs').copyFileSync(E.font('DejaVuSansMono.ttf'),path.join(D7,'DejaVuSansMono.ttf'));
