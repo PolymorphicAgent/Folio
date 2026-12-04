@@ -7,8 +7,8 @@ A third of the audit's standalone list, each fixed with a regression check where
 
 ## Checklist (from docs/roadmap.md), in the groups the agents take in turn
 Group 1, stored copies:
-- [ ] C4-3 Restore › Replace empties the library before reading the backup (src/backup.js)
-- [ ] C4-5 Undo and redo of a password change and Folio's stored copy (src/protect.js)
+- [x] C4-3 Restore › Replace empties the library before reading the backup (src/backup.js)
+- [x] C4-5 Undo and redo of a password change and Folio's stored copy (src/protect.js)
 
 Group 2, tabs, parking and saving:
 - [ ] C4-1 Switching tabs during a save can blank the parked document's tab (src/docs.js)
@@ -30,11 +30,13 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
-(nothing yet)
+- Group 1: C4-3 (Backup.apply reads and writes each document first, then removes the rest of the library in Replace; a document that can't be read keeps its copy here) and C4-5 (History.step wrapper in protect.js calls Protect.store when undo/redo changes App.protect). Checks in smoke.js part 3 (both fail without the fix).
 
 ## Next step
-Group 1: read the audit entries for C4-3 and C4-5, then fix C4-3.
+Group 2: C4-1.
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
 - Another lane (v1.1.5, fix/audit-interaction) works in .worktrees/fix-audit-interaction at the same time: stay in this worktree.
+- Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).
+- Never use `git stash` here: the stash list is shared by all worktrees, and the other lane's stash/pop swapped changes with mine once (recovered from the dangling stash commit).

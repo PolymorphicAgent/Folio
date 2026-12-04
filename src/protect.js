@@ -311,6 +311,13 @@ App.protect=null;App.pw=null;
   const snap0=History.snap,rest0=History.restore;
   History.snap=label=>({...snap0(label),protect:JSON.stringify(App.protect)});
   History.restore=s=>{App.protect=s.protect?JSON.parse(s.protect):null;rest0(s);Protect.ui();};
+  /* undo and redo of a password change: Folio's stored copy follows (the passwords stay in memory, so an undone password comes back encrypted on redo) */
+  const step0=History.step;
+  History.step=function(...a){
+    const was=JSON.stringify(App.protect),docId=App.docId;
+    step0.apply(this,a);
+    if(JSON.stringify(App.protect)!==was) Protect.store().then(c=>{if(c&&App.docId===docId) markDirty();});
+  };
 }
 const PW_EDIT=[['any','Any except taking pages out'],['comment','Comments, filling in forms and signing'],['fill','Filling in forms and signing'],['pages','Inserting, deleting and turning pages'],['none','None']];
 const Protect={

@@ -1970,6 +1970,9 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await done52();
   const r54=await e52(async a=>{const L=await __f.Lib.list(),pg=L.find(d=>d.name==='pages.pdf');return {n:L.length,local:L.some(d=>d.id===a),open:__f.Docs.list.length,edit:!!pg&&JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(pg.id))).includes('rz1'),tour:__f.Prefs.get('tourId','')===L.find(d=>d.name==='Folio tour.pdf')?.id};},loc52);
   ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed first/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
+  const r55=await e52(async()=>{const L=await __f.Lib.list(),bad={M:{documents:[{id:L[0].id,name:'Unreadable',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>{throw new Error('the file is damaged');}};
+    const R=await __f.Backup.apply(bad,{replace:true,docsPart:true,docs:[{id:L[0].id}],fonts:false,settings:false,langs:false},L),after=await __f.Lib.list();return {before:L.length,after:after.map(d=>d.id===L[0].id),bad:R.bad.length,docs:R.docs};});
+  ok('Replace reads the backup before removing anything: a document that can’t be read keeps its copy here, and the rest is replaced (audit C4-3)',r55.before===2&&r55.after.length===1&&r55.after[0]&&r55.bad===1&&r55.docs===0,r55);
   PYX([`-c`,`import zipfile,sys;s=zipfile.ZipFile(sys.argv[1]);d=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED);[d.writestr('Folio backup/'+n,s.read(n)) for n in s.namelist()];d.close()`,`${z51}`,`${path.join(D7,'rezip.zip')}`]);
   const rz52=await e52(async()=>{const f=new File([await (await fetch('rezip.zip')).blob()],'rezip.zip'),B=await __f.Backup.read(f),d=B.M.documents[0],st=JSON.parse(new TextDecoder().decode(await B.get(d.state)));
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
@@ -2140,6 +2143,15 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.fill('.dlg.pw input[aria-label="Password"]','New pw 9');await p70.fill('.dlg.pw input[aria-label="Password again"]','New pw 9');
   await p70.click('.dlg.pw footer .btn.primary');
   await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const encIn75=()=>e70(async()=>{const k=`${__f.App.docId}/s/${__f.App.primary}`,v=await __f.LibDB.tx(['files'],'readonly',S=>S.files.get(k)),u=v instanceof Blob?new Uint8Array(await v.arrayBuffer()):new Uint8Array(v||[]);return {mem:__f.App.sources.get(__f.App.primary).encrypted,stored:new TextDecoder('latin1').decode(u).includes('/Encrypt')};});
+  const enc75=await encIn75();
+  await e70(()=>__f.History.undoNow());
+  await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const und75=await encIn75();
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const red75=await encIn75();
+  ok('undo and redo of a password change update Folio’s stored copy too (audit C4-5)',enc75.mem&&enc75.stored&&!und75.mem&&!und75.stored&&red75.mem&&red75.stored,[enc75,und75,red75]);
   const asked71=await reopen70('test.pdf','New pw 9');
   await p70.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
   const st71=await e70(()=>({pw:__f.App.pw?.user,prot:!!__f.App.protect?.open}));

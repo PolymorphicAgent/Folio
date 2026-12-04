@@ -376,7 +376,7 @@ const Backup={
     const res={docs:0,fonts:0,settings:false,langs:0,bad:[]},dec=new TextDecoder(),Rg=x=>IDBKeyRange.bound(x+'/',x+'/\uffff');
     let tour=null;
     if(o.docsPart&&(o.docs.length||o.replace)){
-      if(o.replace) await LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.clear();S.states.clear();S.files.clear();});
+      const kept=new Set();/* replacing: what the backup brings, and what couldn't be read, so the copy here stays */
       const here=new Map(local.map(d=>[d.id,d])),D=new Map(B.M.documents.map(d=>[d.id,d]));
       for(const [i,p] of o.docs.entries()){
         const d=D.get(p.id);
@@ -395,10 +395,14 @@ const Backup={
             for(const [k,v] of files) S.files.put(v,k);
             S.states.put(state,d.id);S.docs.put(meta);
           });
-          res.docs++;
+          res.docs++;kept.add(d.id);
           if(d.id===B.tour) tour=d.id;
-        }catch(e){console.warn('Folio restore',e);res.bad.push(`${d.name||'A document'}: ${bkWhy(e)}`);}
+        }catch(e){console.warn('Folio restore',e);kept.add(d.id);res.bad.push(`${d.name||'A document'}: ${bkWhy(e)}`);}
       }
+      /* Replace removes the rest only now, after the backup was read: a document that couldn't be read keeps its copy here */
+      if(o.replace) await LibDB.tx(['docs','states','files'],'readwrite',S=>{
+        for(const n of ['docs','states','files']){const q=S[n].openKeyCursor();q.onsuccess=()=>{const c=q.result;if(!c) return;if(!kept.has(String(c.primaryKey).split('/')[0])) S[n].delete(c.primaryKey);c.continue();};}
+      });
     }
     if(o.fonts){
       note('Restoring your fonts…');
