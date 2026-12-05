@@ -265,7 +265,7 @@ const Lib={
     if(!this.unbound(p).length) return Promise.resolve(false);
     let r=this.pends.get(p);
     if(r) return r;
-    r=(async()=>{
+    r=Promise.resolve().then(async()=>{/* after the map entry is set: a throw before the first await can't leave a settled promise in it */
       try{
         const todo=this.unbound(p),page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
         for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
@@ -275,7 +275,7 @@ const Lib={
         return ch>0;
       }catch(e){console.warn('Folio: the fonts of a reopened document',e);return false;}
       finally{this.pends.delete(p);}
-    })();
+    });
     this.pends.set(p,r);
     return r;
   },

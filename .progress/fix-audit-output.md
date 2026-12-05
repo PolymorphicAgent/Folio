@@ -92,10 +92,10 @@ Suite counts after review round 1: unit 264 passed, 0 failed; server 64 passed, 
 
 ## Review round 2 (first Opus re-review, 2026-12-05): fixes
 Four real findings and seven nits, all to fix (findings, skeptics' verdicts and the main session's decisions: the main session's rv114b_fixes.md, passed to the fix round). Main (v1.1.3) is not merged in yet: the main session merges it once v1.1.5 has landed, then the re-review covers this round and the merge.
-- [ ] AF1 A legacy edit restyled in one session can't go back to the inline write in a later text-only session
-- [ ] AFN1 S.fontSet only when the font really changes
-- [ ] AFN2 The AC1 check also proves the PdfWriter.build wrapper
-- [ ] AFN3 refontPage's in-flight map can't keep a settled promise
+- [x] AF1 A legacy edit restyled in one session can't go back to the inline write in a later text-only session
+- [x] AFN1 S.fontSet only when the font really changes
+- [x] AFN2 The AC1 check also proves the PdfWriter.build wrapper
+- [x] AFN3 refontPage's in-flight map can't keep a settled promise
 - [ ] AF4 eachAction remembers what it visited (no exponential walk; long chains reach their tail)
 - [ ] AF3 Links' action chains and an /OpenAction's /Next are fixed like other actions
 - [ ] AF2 The insert check really inserts gotos.pdf (a copy, not the base)
@@ -104,3 +104,6 @@ Four real findings and seven nits, all to fix (findings, skeptics' verdicts and 
 - [ ] AFN6 The CIDFontType0 check requires /OpenType
 - [ ] AFN7 cffIdentity writes ROS Adobe-Identity-0 when it renumbers
 Next step: fix round 2 (agents), then the main session merges main and runs the re-review.
+
+Done (round 2, group A): AF1 streams.js records inlS for a legacy edit only if it was inlinable at session start (S.orig) and the session kept its style, else null; two checks (session size change then text-only session, saved at the new size; Inspector size change between sessions), both fail on 2391d60. AFN1 FontPick.apply sets S.fontSet only when pf.ln/tw change; check: picking 'This PDF' on a PDF line and Escape reverts (fails on 2391d60). AFN2 the AC1 check stubs Lib.refontAll for the switches and asserts page 3 is still unbound before saving; fails with the PdfWriter.build wrapper removed. AFN3 refontPage body runs in Promise.resolve().then after pends.set; no new check (the AC1 checks cover it). Unit 264, browser part 2 158 pass.
+Next step: group B and C fixes (other agents), then the re-review

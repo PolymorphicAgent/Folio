@@ -420,6 +420,7 @@ const FontPick={
   apply(list,p,id,st,from){
     const S=TextEdit.on;
     if(!S) History.push('Change font');
+    const fk=o=>JSON.stringify([o.pf?.ln||'',o.tw||'']),k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
       if(o.pf) o.pf0=o.pf;
@@ -431,7 +432,7 @@ const FontPick={
     }
     Prefs.set('fontMRU',mruPush(Prefs.get('fontMRU',[]),id));
     objsChanged(p);
-    if(S){S.fontSet=true;/* a font chosen in the session counts as a style change (streams.js, text.js) */TextEdit.style();S.ta?.focus({preventScroll:true});}
+    if(S){if(fk(S.o)!==k0) S.fontSet=true;/* a font really changed in the session counts as a style change (streams.js, text.js) */TextEdit.style();S.ta?.focus({preventScroll:true});}
   },
   open(list,p,from){
     list=(list||[]).filter(o=>o?.type==='text');

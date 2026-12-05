@@ -629,7 +629,7 @@ function keepLine(o,p,t0){
       if(!o||!S.p?.objs.includes(o)||!o.patch||/\n/.test(o.text||'')) return;
       if(!S.fromPdf&&JSON.stringify(o)===S.orig) return;/* nothing changed (the entry may be gone: leave o.inl alone) */
       if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
-      else if(o.inlA&&o.inlS===undefined&&same) o.inlS=styleKey(o);/* an edit from before v1.1.4 whose style this session kept */
+      else if(o.inlA&&o.inlS===undefined){const O=JSON.parse(S.orig);o.inlS=same&&O.inl&&O.inl===inlKey(O)?styleKey(o):null;}/* an edit from before v1.1.4: its style only if it was still inlinable when the session began and the session kept it; null otherwise, so no later session adopts a restyled one */
       /* written into the original operation only while the size, color, font and so on are still the PDF's own */
       if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
       else delete o.inl;

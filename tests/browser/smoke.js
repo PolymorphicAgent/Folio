@@ -851,6 +851,36 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p17.keyboard.press('Escape');await p17.waitForTimeout(500);
   const L26b=await e17(k=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===k&&o.inl===f.inlKey(o)};},L26.key);
   ok('an edit from before the style was recorded keeps its inline write through a session that changes nothing',L26b.kept,[L26,L26b]);
+  /* a legacy edit restyled in one session isn't written back inline by a later session that changes only the text (AF1); picking the font a line has is no change (AFN1) */
+  const [fc26h]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26h.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const pos26h=await at26e('figures'),u26h=await e17(()=>__f.History.undo.length);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,S=f.TextEdit.on;f.FontPick.apply([S.o],f.App.pages[0],'pdf',null);});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const n26h=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('picking the font a PDF line already has, then leaving without typing, reverts the session',n26h.undo===0&&n26h.objs===0,n26h);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers');await p17.keyboard.press('Escape');await p17.waitForTimeout(1000);
+  const L26h=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');const r={size:o.size,had:!!o.inl,inlA:!!o.inlA};delete o.inlS;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];/* as saved before v1.1.4 */return r;});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});f.setTextProp([o],p,'size',o.size+10,'bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(600);
+  const s1h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,inlS:o.inlS,size:o.size};});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const s2h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,inlS:o.inlS,text:o.text,size:o.size};});
+  const [dl26h]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26h=path.join(D7,'font-legacy.pdf');await dl26h.saveAs(f26h);
+  const F26h=facts(f26h,{ops:1}),sz26h=(F26h.ops?.[0]||[]).filter(o=>o[0]==='Tf').map(o=>o[1][0]);
+  ok('a legacy edit restyled in one session stays restyled through a later session that changes only the text: not written back inline, saved at the new size',L26h.had&&!s1h.inl&&!s2h.inl&&/numberss$/.test(s2h.text)&&sz26h.some(z=>Math.abs(z-(L26h.size+10))<0.6)&&/numberss/.test(F26h.text?.[0]||''),[L26h,s1h,s2h,sz26h,F26h.text?.[0]]);
+  /* the same when the size is changed in the Inspector, outside a session */
+  const L26i=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.size-=10;delete o.inlS;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];f.TextEdit.start(o,p,{});return {size:o.size};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'size',o.size+10,'bar');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('t');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const s3h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,text:o.text};});
+  ok('a legacy edit resized in the Inspector between sessions isn’t written back inline by the next text-only session',!s3h.inl&&/numbersst$/.test(s3h.text),[L26i,s3h]);
   /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
   const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26d.setFiles(path.join(D7,'font3.pdf'));
@@ -861,12 +891,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p17.keyboard.press('Control+a');await p17.keyboard.type('Page 3 quarterly figures 2046');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
   await e17(()=>{__f.goToPage(0);});await p17.waitForTimeout(600);
   const me26d=await e17(()=>__f.Docs.list.find(d=>!d.parked).id),other26d=await e17(()=>__f.Docs.list.find(d=>d.parked).id);
+  /* Docs.activate's refontAll would bind the fonts in the background: with it stubbed, only the writer's own call (the PdfWriter.build wrapper) can (AFN2) */
+  await e17(()=>{__f.__refontAll0=__f.Lib.refontAll;__f.Lib.refontAll=async()=>{};});
   await e17(i=>__f.Docs.activate(i),other26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked,other26d,{timeout:15000});await p17.waitForTimeout(600);
   await e17(i=>__f.Docs.activate(i),me26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked&&!!document.querySelector('#pages .pw .textLayer span'),me26d,{timeout:15000});
-  const back26d=await e17(()=>{const f=__f,p=f.App.pages[2];return {drawn:!!f.Viewer.views.get(p.id)?.pg?.querySelector('.textLayer span'),cur:f.App.cur};});
+  await e17(()=>{__f.Lib.refontAll=__f.__refontAll0;delete __f.__refontAll0;});
+  const back26d=await e17(()=>{const f=__f,p=f.App.pages[2];return {unbound:f.Lib.unbound(p).length,drawn:!!f.Viewer.views.get(p.id)?.pg?.querySelector('.textLayer span'),cur:f.App.cur};});
   const [dl26d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26d=path.join(D7,'font-offscreen.pdf');await dl26d.saveAs(f26d);const F26d=facts(f26d),F0g=facts(path.join(D7,'font3.pdf'));
-  ok('an edit on a page that has not rendered since switching back is saved in the PDF’s own font',!back26d.drawn&&/2046/.test(F26d.text?.[2]||'')&&(F0g.fonts?.[2]||[]).every(n=>(F26d.fonts?.[2]||[]).includes(n))&&(F26d.fonts?.[2]||[]).filter(n=>/Carlito/.test(n)).length>=2,[back26d,F26d.fonts?.[2],F0g.fonts?.[2],F26d.text?.[2]]);
+  ok('an edit on a page that has not rendered since switching back is saved in the PDF’s own font, bound by the writer itself',!back26d.drawn&&back26d.unbound>0&&/2046/.test(F26d.text?.[2]||'')&&(F0g.fonts?.[2]||[]).every(n=>(F26d.fonts?.[2]||[]).includes(n))&&(F26d.fonts?.[2]||[]).filter(n=>/Carlito/.test(n)).length>=2,[back26d,F26d.fonts?.[2],F0g.fonts?.[2],F26d.text?.[2]]);
   /* ----- The writer: Folio's drawing is balanced against the page's own content; URLs; actions to deleted pages (C3-3, C3-7, S-chars-16, C3-9) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pAu=await b.newPage({viewport:{width:1300,height:900}});pAu.on('pageerror',e=>errs.push(e.message));
