@@ -121,3 +121,7 @@ Findings and decisions: the session scratchpad's rv113d_fixes.md (named in the a
 Done (review round 4, group A): U1 (History.step wrapper registers only an entry step created: `t&&!PW_OF.has(t)`), U2 (the T2 check now sets limits only, closes and reopens through Lib.open; fails on round 2's token design), U3 (fbErrPush cuts at 2,000 characters before scrubbing; unit timing check, fails without the fix), UN1 (Backup.result split out of restore; the T3 check reads the dialog's note). Unit 268, server 64, browser part 3 137 pass.
 
 Next step: Opus re-review of the fix round (main session).
+
+Suites after review round 4 (2026-12-05): unit 268 passed, server 64 passed, browser 385 passed + 1 known (S-cid-1). Docs checked: status, notes/ (feedback gained the error-text paragraph), model, extending, files, decisions match the round.
+
+Next step: Opus re-review of the fix round (main session).
