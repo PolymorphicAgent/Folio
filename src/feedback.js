@@ -38,7 +38,7 @@ function fbUrl(u){
   return (seg&&/^[\w.-]+$/.test(seg)?seg:'page')+lc;
 }
 /* a file name the names list doesn't know: the words before the extension go with it ("Tax Return 2025.pdf", "scan (1).pdf"), except ordinary words that lead into it ("Could not open ...") */
-const FB_FILE=/(?:(?![^\s"'<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:]+\s+){0,6}[^\s"'<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
+const FB_FILE=/(?:(?![^\s"<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:][^\s"<>\/\\:]*\s+){0,6}[^\s"'<>\/\\:][^\s"<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
 const FB_LEAD=/^[("“]*(?:a|an|the|file|files|image|images|document|open|opened|opening|read|load|loaded|add|added|save|saved|from|in|on|at|to|for|with|is|not|could|couldn’t|couldn't|can’t|can't|cannot|or|and|but|called|named)$/i;
 const fbFile=m=>{const w=m.split(/\s+/);let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
@@ -58,8 +58,8 @@ function fbOwn(src,frames,href){
 }
 const fbBenign=m=>/ResizeObserver loop|^Script error\.?$|RenderingCancelled|AbortError|AbortException/i.test(String(m||''));
 /* the last few errors: a repeat of the last one counts up; kind 'uncaught', or 'shown' (a message Folio showed) */
-function fbErrPush(list,e,max=FB_LIM.errors){
-  const msg=String(e.msg||'Unknown error').slice(0,500),kind=e.kind||'uncaught';
+function fbErrPush(list,e,max=FB_LIM.errors,names=[]){
+  const msg=fbScrub(e.msg||'Unknown error',names).slice(0,500),kind=e.kind||'uncaught';
   if(fbBenign(msg)) return null;
   const last=list[list.length-1];
   if(last&&last.msg===msg&&last.kind===kind){last.n++;last.t=e.t;return last;}
@@ -125,7 +125,7 @@ function fbWhy(r){
 const fbWait=(last,now,gap=30)=>last?Math.max(0,Math.ceil(gap-(now-last)/1000)):0;
 
 /* ===== Feedback (the form) ===== */
-const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e});}};
+const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e},undefined,Feedback.names());}};
 async function fbCopy(t){
   try{await navigator.clipboard.writeText(t);return true;}catch(e){}
   try{
@@ -275,7 +275,7 @@ const Feedback={
     const now=Date.now();
     if(now-this.last<30000) return;
     this.last=now;
-    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+x.msg.slice(0,200)+')'})}});
+    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+fbScrub(x.msg,this.names()).slice(0,200)+')'})}});
   }
 };
 Actions.add({id:'feedback',label:'Send feedback',icon:'feedback',run:()=>Feedback.open()});

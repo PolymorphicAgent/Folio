@@ -4,8 +4,9 @@
    open them, and limits on printing, changes and copying under a permissions password. Download, Extract and Split then
    write AES-256 files (revision 6, ISO 32000-2), encrypted here with the browser's own crypto.subtle (pdfEncrypt: every
    string and stream, each object on its own, with the encryption dictionary and a new ID). The choices (App.protect) are
-   part of the document, kept and undone like the watermark; the passwords (App.pw) live only in memory, so after the
-   document is reopened Folio asks for them again before a download. (The research: the libraries found were young,
+   part of the document, kept and undone like the watermark; the passwords (App.pw) live only in memory (with the undo and
+   redo entries, never in a snapshot; a password-only change isn't an undo step), so a document reopened from the library, a
+   copy or a backup asks for them again before a download. (The research: the libraries found were young,
    ESM-only or meant replacing pdf-lib, and couldn't be tested here; AES-256 needs only SHA-2 and AES, which every
    browser has.)
    Part 6b: protected PDFs are decrypted in Folio (pdfDecrypt: RC4 40 to 128 bits, AES-128, AES-256), in memory only, so

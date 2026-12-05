@@ -2072,6 +2072,8 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     out.c={same:__f.UserFonts.list.filter(x=>x.key===f.key&&x.st===f.st).length,id:__f.UserFonts.list.some(x=>x.id==='zz-s6g'),gone:!__f.UserFonts.list.some(x=>x.id===f.id),bad:Rc.bad.length};
     return out;});
   ok('Replace is one rule for the whole restore: a damaged font keeps the documents here, a damaged document keeps the fonts here, and a font that came back leaves no twin (S4, S6)',!r55x.nofont&&r55x.a.kept&&r55x.a.flag&&r55x.a.n===1&&r55x.b.local&&r55x.b.flag&&r55x.b.got===1&&r55x.c.same===1&&r55x.c.id&&r55x.c.gone&&r55x.c.bad===1,r55x);
+  const r55note=await e52(()=>__f.Backup.keptNote);
+  ok('the note after a damaged restore names documents and fonts, not everything here (T3)',/document/.test(r55note)&&/font/.test(r55note)&&!/^Nothing was removed/.test(r55note),r55note);
   const r55n=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),ok1={M:{documents:[{id:'work/1',name:'Slash',state:'s.json',files:[]},{id:5,name:'Number',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>enc.encode('{}')};
     const R=await __f.Backup.apply(ok1,{replace:true,docsPart:true,docs:[{id:'work/1'},{id:5}],fonts:false,settings:false,langs:false},L),after=(await __f.Lib.list()).map(d=>d.id);
     await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const k of ['work/1',5]){S.docs.delete(k);S.states.delete(k);}});
