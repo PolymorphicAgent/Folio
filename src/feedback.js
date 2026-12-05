@@ -38,9 +38,9 @@ function fbUrl(u){
   return (seg&&/^[\w.-]+$/.test(seg)?seg:'page')+lc;
 }
 /* a file name the names list doesn't know: the words before the extension go with it ("Tax Return 2025.pdf", "scan (1).pdf"), except ordinary words that lead into it ("Could not open ...") */
-const FB_FILE=/(?:(?![^\s"'<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:]+ ){0,6}[^\s"'<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
+const FB_FILE=/(?:(?![^\s"'<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:]+\s+){0,6}[^\s"'<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
 const FB_LEAD=/^[("“]*(?:a|an|the|file|files|image|images|document|open|opened|opening|read|load|loaded|add|added|save|saved|from|in|on|at|to|for|with|is|not|could|couldn’t|couldn't|can’t|can't|cannot|or|and|but|called|named)$/i;
-const fbFile=m=>{const w=m.split(' ');let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[,;:.!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
+const fbFile=m=>{const w=m.split(/\s+/);let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
 function fbScrub(s,names=[]){
   s=String(s??'');
