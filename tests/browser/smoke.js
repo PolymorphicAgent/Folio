@@ -394,6 +394,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p6.mouse.move(...xr.a);await p6.mouse.down();await p6.mouse.move(xr.a[0]+10,xr.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xr.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
   const xr2=await e6(([bx,by])=>{const f=__f,q=f.App.pages[4],o=q.objs.find(o=>o.id==='xr1');if(!o) return {where:'gone'};const c=f.nativeToClient(f.Viewer.views.get(q.id),o.x+o.w/2,o.y+o.h/2),R=((q.rot0||0)+q.rot)%360;return {dx:c.x-bx,dy:c.y-by,look:((o.rot||0)+R)%360,R};},xr.b);
   ok('an object dragged onto a turned page keeps its place and look (C1-4)',!!xr2&&Math.abs(xr2.dx-40)<8&&Math.abs(xr2.dy+48)<8&&xr2.look===0,[xr,xr2]);
+  /* a measurement dragged onto a turned page keeps rot 0: its writer and label drag don't read rot (V6) */
+  await e6(()=>{const f=__f,p=f.App.pages[3];const o=__fi.MeasureT.make(p,'dist',[100,100,260,100]);window.__xm=o.id;f.Sel.set(p.id,[o.id]);f.goToPage(3);});await w6(500);
+  const xm=await e6(()=>{const f=__f,p=f.App.pages[3],o=p.objs.find(o=>o.id===window.__xm),v=f.Viewer.views.get(p.id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,o.x+o.w/2,o.y+o.h/2),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xm.a);await p6.mouse.down();await p6.mouse.move(xm.a[0]+10,xm.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xm.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xm2=await e6(()=>{const q=__f.App.pages[4],o=q.objs.find(o=>o.id===window.__xm);return o&&{rot:o.rot||0,pts:o.pts.join()};});
+  ok('a measurement dragged onto a turned page keeps rot 0 (V6)',!!xm2&&xm2.rot===0&&xm2.pts==='6,6,166,6',xm2);
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!==window.__xm);f.objsChanged(q);f.Sel.clear();});
   await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!=='xr1');f.objsChanged(q);f.Pages.rotate([q],270);f.setZoom(1);f.goToPage(3);});await w6(300);
   await K6('Escape');
   await e6(async()=>{const c=document.createElement('canvas');c.width=200;c.height=100;c.getContext('2d').fillRect(0,0,200,100);
@@ -589,6 +596,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await e9(()=>document.querySelector('#pages .ob-field[data-oid="f10"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
   const sg9=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h,rot:o.rot};});
   ok('a signature put into a Forms field on a turned page fits the field as shown (C3-5)',!!sg9&&Math.abs(sg9.w-108)<1&&Math.abs(sg9.h-36)<1,sg9);
+  /* a field made on an upright page and then turned with it shows swapped: the signature fits it as shown (V7) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);c.objs.push({id:'f11',type:'field',kind:'sig',name:'SigUpright',x:200,y:300,w:180,h:40,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f11"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9b=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h};});
+  ok('a signature put into a Forms field made before its page was turned fits the field as shown (V7)',!!sg9b&&Math.abs(sg9b.w-36)<1&&Math.abs(sg9b.h-12)<1,sg9b);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f11'&&!o.sig);c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(300);
   const gp9=await e9(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[1].id).wrap.getBoundingClientRect();f.setTool('ftext');return [r.left+r.width/2,r.top+r.height/2];});
   await p9.mouse.move(gp9[0]-30,gp9[1]-30);await p9.mouse.move(...gp9,{steps:3});await p9.waitForTimeout(150);
   const gh9=await e9(()=>{const f=__f,c=f.App.pages[1],g=document.querySelector('.form-ghost'),b=g&&g.getBoundingClientRect();f.setTool('select');return b&&{w:b.width/f.App.z,h:b.height/f.App.z,rot:((c.rot0||0)+c.rot)%360};});
@@ -895,6 +910,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
   const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
   ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
+  /* a pinch in Link: the second finger starts nothing, the pinch cancels the box, and lifting a finger makes no link (V2) */
+  await p19.keyboard.press('l');
+  const pz19=await e19(([a,b])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'touch',clientX:x,clientY:y});
+    const tg=document.elementFromPoint(a[0],a[1]),n0=document.querySelectorAll('.zbox').length;
+    tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));tg.dispatchEvent(mk('pointerdown',8,b[0],b[1],false));
+    const n1=document.querySelectorAll('.zbox').length;__fi.bus.emit('pinch');const n2=document.querySelectorAll('.zbox').length;
+    document.dispatchEvent(mk('pointermove',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',8,a[0],a[1],false));
+    return {n0,n1,n2,dlg:document.querySelectorAll('.dlg').length};},[at19(70,300),at19(220,360)]);
+  await p19.waitForTimeout(250);
+  ok('a second finger starts no box, a pinch cancels the Link box, and lifting a finger makes no link',pz19.n0===0&&pz19.n1===1&&pz19.n2===0&&pz19.dlg===0,pz19);
   await p19.keyboard.press('v');
   const rd19=await e19(()=>{const H=__f.History;H.clear();H.push('A1');H.push('A2');H.undoNow();const r0=H.redo.length;H.push('A3');const r1=H.redo.length;H.revert();const r2=H.redo.length;H.push('A4');H.drop();return {r0,r1,r2,r3:H.redo.length,u:H.undo.length};});
   ok('History.revert and History.drop give the redo stack back (the API)',rd19.r0===1&&rd19.r1===0&&rd19.r2===1&&rd19.r3===1&&rd19.u===1,rd19);
@@ -1183,6 +1208,13 @@ print(json.dumps(out))`);
     for(let i=1;i<10;i++)for(let j=1;j<10;j++){const t=document.elementFromPoint(r.left+r.width*i/10,r.top+r.height*j/10);n++;if(t===el) boxHit++;}
     __f.History.undoNow();return {boxHit,n,w:Math.round(r.width),h:Math.round(r.height)};});
   ok('a measurement’s padded box does not catch clicks in Select (only its line, label and fill do)',bx25.n===81&&bx25.boxHit===0,bx25);
+  {const o=await e25(()=>{__f.Sel.clear();const pg=__f.App.pages[0],o=__fi.MeasureT.make(pg,'dist',[100,600,300,700]),el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect(),
+      at=[r.left+r.width/2,r.top+r.height/2],t=document.elementFromPoint(...at),lab=el.querySelector('.mlab rect'),lr=lab.getBoundingClientRect(),tl=document.elementFromPoint(lr.left+lr.width/2,lr.top+lr.height/2);
+      const a=__fi.MeasureT.make(pg,'area',[100,100,300,100,200,250]),ae=document.querySelector(`#pages .ob-ms[data-oid="${a.id}"]`),ar=ae.getBoundingClientRect(),ta=document.elementFromPoint(ar.left+ar.width/2,ar.top+ar.height*0.6);
+      return {id:o.id,line:!!t&&t.classList.contains('hit')&&el.contains(t),lab:!!tl&&el.contains(tl)&&tl!==el,area:!!ta&&ae.contains(ta)&&ta!==ae,at};});
+   await p25.mouse.click(...o.at);await p25.waitForTimeout(150);
+   const sel=await e25(id=>{const s=[...__f.Sel.ids].includes(id);__f.Sel.clear();__f.History.undoNow();__f.History.undoNow();return s;},o.id);
+   ok('in Select, a measurement still takes clicks on its line, label and area fill',o.line&&o.lab&&o.area&&sel,[o,sel]);}
   await p25.click('#strip [data-tool="mperim"]');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);

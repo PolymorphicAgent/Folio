@@ -330,7 +330,7 @@ const Drag={
         /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen */
         for(const b of base){
           const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
-          if(dR) o.rot=normDeg((o.rot||0)+dR);
+          if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
           b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
         }
         P0={x:tgt.x,y:tgt.y};U0=unionAABB(items);

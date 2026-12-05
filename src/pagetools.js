@@ -37,22 +37,28 @@ function dispToNative(p,u,v){
 /* ===== end of header and footer text ===== */
 
 /* Dragging out a box on a page: done({x, y, w, h} in page units, big enough) */
+const BoxDrags=new Set();
+bus.on('pinch',()=>{for(const c of [...BoxDrags]) c();});
 function dragBox(e,hit,done){
-  const v=hit.v,pin=pinAt(v,e),box=h('div','zbox');
+  const id=e.pointerId,v=hit.v,pin=pinAt(v,e),box=h('div','zbox');
   let x0=e.clientX,y0=e.clientY;
   document.body.append(box);
   e.preventDefault();
-  const mv=ev=>{({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
+  const mv=ev=>{if(ev.pointerId!==id) return;({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
   const unf=scrollFollow(e,mv);
+  const end=()=>{unf();BoxDrags.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
   const up=ev=>{
-    unf();({x:x0,y:y0}=pin());
-    document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);box.remove();
+    if(ev.pointerId!==id) return;
+    ({x:x0,y:y0}=pin());end();
     const P=[[x0,y0],[ev.clientX,y0],[x0,ev.clientY],[ev.clientX,ev.clientY]].map(([x,y])=>clientToNative(v,x,y)),xs=P.map(q=>q.x),ys=P.map(q=>q.y);
     const x=Math.min(...xs),y=Math.min(...ys);
     done({x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y},Math.abs(ev.clientX-x0)>6&&Math.abs(ev.clientY-y0)>6);
   };
-  const cancel=()=>{unf();document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);box.remove();};
-  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',cancel,true);
+  const cancel=()=>end();
+  const pc=ev=>{if(ev.pointerId===id) end();};
+  const key=ev=>{if(ev.key==='Escape'){ev.preventDefault();end();}};
+  BoxDrags.add(cancel);
+  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',pc,true);document.addEventListener('keydown',key,true);addEventListener('blur',cancel);
 }
 
 /* ----- Links ----- */
@@ -100,7 +106,7 @@ async function linkDialog(p,o,box){
   if(isNew){if(App.tool!=='select') setTool('select');Sel.set(p.id,[o.id]);}
 }
 Tools.add({id:'link',label:'Link',icon:'link',key:'l',compact:true,down(e,hit){
-  if(!hit||e.button!==0) return;
+  if(!hit||e.button!==0||e.isPrimary===false||App.pinching) return;
   dragBox(e,hit,(r,big)=>{if(big&&App.pages.includes(hit.p)) linkDialog(hit.p,null,r);else toast('Drag a box over what the link should cover.');});
 }});
 /* Saving: Link annotations (a web address, or a page of the saved file) */
@@ -124,7 +130,7 @@ const Crop2={
   all(p){const c=p.crop,L=App.pages.filter(q=>Math.abs(q.w-p.w)<0.5&&Math.abs(q.h-p.h)<0.5);if(c) this.set(L,c,'Crop pages');toast(`Cropped ${plural(L.length,'page')} the same way`);}
 };
 Tools.add({id:'crop',label:'Crop page',icon:'crop',key:'c',compact:true,down(e,hit){
-  if(!hit||e.button!==0) return;
+  if(!hit||e.button!==0||e.isPrimary===false||App.pinching) return;
   dragBox(e,hit,(r,big)=>{
     const p=hit.p;
     if(!big||!App.pages.includes(p)){toast('Drag a box around the part of the page to keep.');return;}

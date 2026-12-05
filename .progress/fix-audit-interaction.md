@@ -68,14 +68,16 @@ Group B, undo history:
 - [x] V12 model.md, extending.md, files.md: redoPrev, revert, drop
 - [x] VN4 the ob19 check cleans up its fake sources
 Group C, pointer, turned pages, docs:
-- [ ] V2 a pinch in Link or Crop cancels the box; one pointer only; Escape and blur
-- [ ] V6 measurements keep rot 0 when dragged onto a turned page
-- [ ] V7 signing into a Forms field swaps by page turn plus the field's own rot
-- [ ] V1 status.md line 57 reworded (measurement box, paste)
-- [ ] VN1 the S-measure-26 check also proves line, label and fill still take clicks
+- [x] V2 a pinch in Link or Crop cancels the box; one pointer only; Escape and blur
+- [x] V6 measurements keep rot 0 when dragged onto a turned page
+- [x] V7 signing into a Forms field swaps by page turn plus the field's own rot
+- [x] V1 status.md line 57 reworded (measurement box, paste)
+- [x] VN1 the S-measure-26 check also proves line, label and fill still take clicks
 
 Group A done: V9 (TeHover re-runs update only when a model came back; check hovers a failing page, proves a timer fires and the box is hidden; hangs without the fix), VN3 (TextModel.failed is a Map key -> source; retried when the source object changed or TextCache has the page; cleared on 'doc' too), VN2 (the check clicks the Inspector's real Wrap button mid-edit). Part 2 passes (146). Test hook: __fi gains TeHover, TextCache.
 
 Group B done: V4 (History.drop(e)/revert(e) act only while e is on top; Crop.start saves its entry as S.hist; Crop.done/cancel remove just their own entry when the Inspector pushed one meanwhile; TextEdit uses drop(S.hist)), V3 (CmPop.close drops the note's entry when on top, else cuts as before), V5 (rd19 renamed to the API; new real-path checks for Crop unchanged/cancelled, flip during Crop then Enter/Esc, unchanged text edit; __fi gains Crop, Tools, flipSel, mkText), V12 (model.md, extending.md, files.md), VN4 (fake sources deleted). Part 2 passes (149); the flip-during-Crop and note checks fail on the old code. Gotcha: History.undoNow replaces App.pages, so re-fetch page and objects after it in checks.
 
-Next step (review round 1): Group C, V2.
+Group C done: V2 (link/crop down() ignore non-primary pointers and App.pinching; dragBox follows its own pointerId, and a 'pinch' on the bus, Escape or window blur cancels it via a module Set BoxDrags; check dispatches two pointerdowns and a pinch), V6 (cross-page drag adds the page turn to o.rot except for measurements; check in part 1), V7 (Sign.intoField takes f.turn = the field's rot, swaps when page turn + turn is odd; check in part 2; a separate `turn` since PDF widgets may carry their own rot), V1 (status.md reworded), VN1 (check clicks a measurement's line, label and area fill). All new checks fail on the old code. Parts 1 and 2 pass; unit 262.
+
+Next step (review round 1): Opus re-review (main session).

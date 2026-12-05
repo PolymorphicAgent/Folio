@@ -78,7 +78,7 @@ const FormFill={
     if(o.ro){flash('This field can’t be changed');return;}
     if(o.kind==='check'){this.set(o.name,fv(o)===o.on?'Off':o.on);return;}
     if(o.kind==='radio'){this.set(o.name,o.on);return;}
-    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h,upright:true},o.kind,el);return;}
+    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h,turn:o.rot||0},o.kind,el);return;}
     if(el._ed) return;
     const cur=String(fv(o));
     let inp;
