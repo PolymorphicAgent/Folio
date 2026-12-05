@@ -135,6 +135,7 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 ### v1.1.5 The audit's standalone fixes, part 3: interaction (fix/audit-interaction)
 - A measurement's whole box catching clicks (S-measure-26); the rubber band and pointercancel (C3-8); destinations on pages turned 90 or 270° (C1-3); dragging onto a turned page (C1-4); redo cleared by an unchanged crop (C1-5); re-editing a turned edit (C2-4); TextEdit.done undoing the wrong step (C2-9); pasting huge text (C2-10); unhandled TextModel rejections (C2-11); the bookmark group added after an undone insert (C1-6); Paste image onto a page that's gone (C1-7); signing into and the ghost of fields on turned pages (C3-5, C3-6).
 - Moved to v1.6.0, where Measure's drags are rewritten: C2-5, C2-7, C2-8.
+- **Post-merge check (with v1.1.3's History.step wrapper in src/protect.js):** whichever of v1.1.3 and v1.1.5 merges second adds this browser check to tests/browser/smoke.js, because the wrapper registers passwords only for entries `step` created (identity, not length) and relies on v1.1.5's History (`drop` and `revert` put Redo back in place, `step` returns early after beforeStep). Steps: set an open password; undo; start an Edit text session or a crop and change nothing; press the toolbar Undo (`Actions.run('undo')`); then Redo. Expected: `App.pw.user` is the password and Folio's stored copy is encrypted with it.
 
 ## v1.2: pen, eraser and toolbar
 

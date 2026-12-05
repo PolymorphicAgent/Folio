@@ -128,8 +128,10 @@ Next step: Opus re-review of the fix round (main session).
 
 ## Review round 5 (fourth Opus re-review and final pass, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv113e_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] V1 the post-merge check gets a line in docs/roadmap.md's v1.1.5 section (this note is deleted at merge)
-- [ ] V2 Lib.open's wrapper answers whether the document is really in front; Home's Download can't save the wrong one
-- [ ] V3 docs: files.md's backup.js row, feedback.md's two sentences
+- [x] V1 the post-merge check gets a line in docs/roadmap.md's v1.1.5 section (this note is deleted at merge)
+- [x] V2 Lib.open's wrapper answers whether the document is really in front; Home's Download can't save the wrong one
+- [x] V3 docs: files.md's backup.js row, feedback.md's two sentences
 
-Next step: fix round 5 (group A: V1, V2, V3).
+Done (review round 5, group A): V1 (post-merge check line in docs/roadmap.md's v1.1.5 section), V2 (Lib.open's wrapper answers App.docId===id && not parked; Home hides only then; other callers ignore the answer or use it only in Home download; check in smoke part 3 fails on d332935), V3 (files.md backup.js row, feedback.md's two sentences). Unit 268; browser part 3 138 pass.
+
+Next step: Opus re-review of the fix round (main session).

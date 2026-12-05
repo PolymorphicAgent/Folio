@@ -408,7 +408,7 @@ const TabBar={
 /* Turning autosave on saves the documents in the background too (user report after 2c) */
 {const sa0=Lib.setAuto.bind(Lib);Lib.setAuto=function(v){sa0(v);if(v) Docs.saveAll();};}
 /* A document from the library that's already open: its tab */
-{const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
+{const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);const ok=App.docId===id&&!Docs.entry(id)?.parked;/* a switch already running makes activate do nothing: answer only for a document really in front */if(ok&&Home.on) Home.hide();return ok;}return lo0(id);};}
 bus.on('doc',()=>Docs.sync());
 bus.on('dirty',()=>Docs.render());
 /* Ctrl+Alt+Right and Left: the next and previous document (the user's choice after testing; Chrome keeps Ctrl+Tab and

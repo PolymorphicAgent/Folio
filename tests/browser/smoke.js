@@ -1764,6 +1764,11 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const sw41b=await e41(async I=>{await Promise.all([__f.Docs.activate(I.y),__f.Docs.activate(I.x)]);await new Promise(r=>setTimeout(r,300));const D=__f.Docs;
     return {front:__f.App.docId===I.y,open:D.list.filter(e=>!e.parked).map(e=>e.id).join()===I.y,rest:[I.x,I.z].every(i=>(D.entry(i).parked?.pages?.length||0)>0)};},ids41);
   ok('two quick clicks on tabs switch once: the first one wins and no tab is left empty (audit C4-1)',sw41b.front&&sw41b.open&&sw41b.rest,sw41b);
+  const lo41=await e41(async I=>{const D=__f.Docs,real=__f.Out.save;let saves=0;__f.Out.save=async function(){saves++;};
+    const front0=__f.App.docId;D.sw=true;let a,d;try{a=await __f.Lib.open(I.x);await __f.Recent.download({id:I.x,name:'x'});d=saves;}finally{D.sw=false;__f.Out.save=real;}
+    const b=await __f.Lib.open(I.x),onx=__f.App.docId===I.x;await D.activate(I.y);await new Promise(r=>setTimeout(r,300));
+    return {a,d,b,onx,front0:front0===I.y,back:__f.App.docId===I.y};},ids41);
+  ok('Lib.open answers false while a tab switch is running, so Home’s Download saves nothing; with the switch done it opens the tab (audit review V2)',lo41.a===false&&lo41.d===0&&lo41.b===true&&lo41.onx&&lo41.front0&&lo41.back,lo41);
   const rc41=await e41(async I=>{const D=__f.Docs,p=__f.App.pages[0];
     __f.History.push('Add');p.objs.push({id:'rc1',type:'shape',shape:'rect',fill:'#aa3366',x:90,y:90,w:60,h:40,rot:0});__f.objsChanged(p);/* a save is pending */
     const n=D.list.length,a=D.activate(I.x),c=__f.newBlank();/* a tab switch waiting for the save, and a new blank document opened behind it */
