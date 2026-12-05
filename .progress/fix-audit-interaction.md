@@ -175,3 +175,12 @@ Findings and decisions: the session scratchpad's rv115f_fixes.md (named in the a
 Round 6 group A done: AA1 (the second Z1 variant now clicks the second image's own .ob center with the real mouse and asserts the crop is applied, 'Crop image' on top, no error, and the selection is still only the cropped image. This differs from the round-5 decision text ('selects that object'): on main Crop's down() consumes a press outside the crop, so another object needs a second click; behavior kept, decisions.md line added). AA2 (the 'restore' listener in comments.js clears the popup's snap before closing, so a restore never makes CmPop.close drop or cut history; the other 'restore' listeners (FileCm.repaint, Fields.sync, OcrCheck.end/OcrView.later, Thumbs redraw, redactAll, TextEdit teardown, Outline/DocPanel) only repaint or tear down UI and touch no history, so they are safe; checks through Ctrl+Z and toolbar Undo). AAN1 (revert-path check with a fromPdf edit and Redo, only-entry variants for both text paths, labels asserted, leftover lines removed). The AA2 check and the revert check fail on 8dab6f7's src (and with `this.redo=s.redoPrev.slice()` in revert); part 2 passes (171).
 
 Next step: Opus re-review (main session).
+
+## Round 6 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 262 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 399 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): AA1 and AA2 already covered in decisions.md; nothing missing.
+- All round 6 checklist items are ticked.
+
+Next step: Opus re-review of the fix round (main session)
