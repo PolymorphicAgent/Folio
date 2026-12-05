@@ -28,8 +28,8 @@ Group 3, text editing:
 Moved to v1.6.0 (Measure's drags are rewritten there): C2-5, C2-7, C2-8. Not this branch.
 
 Wrap-up (the agent's part; the main session does the merge prep):
-- [ ] Unit, server and browser suites pass (counts below)
-- [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
+- [x] Unit, server and browser suites pass (counts below)
+- [x] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
 - Group 1 (all five confirmed and fixed): S-measure-26 (`.ly-objs .ob.ob-ms{pointer-events:none}`; line, fill and label keep their own hits); C3-8 (dragBox pointercancel cleanup); C1-5 (History.push keeps the old redo stack on the snapshot as `redoPrev`; new `History.drop()` and `History.revert()` give it back; the five `History.undo.pop();History.ui();` sites now call drop()); C1-6 (inserted handler bookmarks the first of the source's pages still present, none if the insert was undone; it stays outside history, as the undo snapshot already has the old outline); C1-7 (placeMany looks the page up by id, else uses the current page).
@@ -40,7 +40,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 3 (all four confirmed and fixed; checks in smoke part 2, after the 'rest of a partly covered line' check, all fail on old code): C2-4 (re-edit press tests the cover in its own rotated frame and takes the text whose patch is that cover); C2-9 (TextEdit.on.hist is the entry start left on top; done() reverts or drops only if it is still on top); C2-10 (loop over the sliced text; toast 'Pasted the first 20,000 characters.'); C2-11 (TextModel.get catches, remembers the key in TextModel.failed, returns null; cleared on reset). Test hooks: __fi gains TextEdit and pasteText.
 
 ## Next step
-Wrap-up: whole browser suite, server suite, docs/status.md line for pasted text.
+Opus review (main session)
 
 ## Gotchas
 - NEVER use `git stash` here: the stash is shared by all worktrees, and it mixed in the other lane's changes once (cleaned up). To test without a fix, edit the file and copy it back.
@@ -49,3 +49,8 @@ Wrap-up: whole browser suite, server suite, docs/status.md line for pasted text.
 - Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).
 
 - Check of group 1: all five checks fail on the old code (pointercancel, late bookmark, ghost page, padded box; redo check throws without drop). Added the audit's touch-action:none rule for the link and crop tools (head.html), so touch drags reach dragBox at all. Part 2 passes (138).
+
+## Suite counts (wrap-up)
+- Unit: 262 passed, 0 failed
+- Server: 29 passed, 0 failed
+- Browser: 372 passed, 0 failed, 1 known (S-cid-1); 359 + 13 new
