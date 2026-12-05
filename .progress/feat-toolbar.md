@@ -56,6 +56,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
   smoke.js: section "v1.2.0 step C" (shot-strip-disabled-edit.png). Tests must PageSel.clear() before checking current-page behaviour: Pages.done and Organize select pages.
 
 - Step D (D1 to D3), committed. Unit 275 (new: the tour's Annotate page names Shapes, Measure and Scale; fails on old tour.js), browser part 1 passes. D2: nothing new bound, step A's smoke check already covers the sheet listing every Annotate key. Docs: decisions.md (Claude's choices for the toolbar and top bar), status.md, files.md, extending.md (Strip items, pagesel), look.md, README (tidier toolbar removed from Coming in 2.0).
+- Review round group A (BA1, BA1b, BA1c, BA2, BA3), committed. splitMenu ticks `App.tool===m` (arrow menu and More), uses actOff for actions; the arrow anchors the menu (`Menu.open(e.currentTarget,...)`); `menuExpanded(btn)` in app.js sets aria-expanded and clears it through Menu.cur.onClose (arrow and More). smoke.js: step A checks updated and extended (no tick with Select, Escape focus, main-part click closes, aria-expanded), step B More tick check at 390 px; all fail on the old src. Unit 275, browser part 1 161 pass. No check for a throwing on() in splitMenu (a one-word change to the existing guard).
 
 ## Next step
 Opus review (main session)
@@ -68,9 +69,9 @@ Opus review (main session)
 
 ## Review round 1 (Opus review of the lane, 2026-12-05): fixes
 Eight real findings (one must-fix: Remove crop follows a hidden one-page selection) and nits, plus the main session's browser check (its three findings fold into BA1, BB1, BA3). Findings, skeptics' verdicts and the main session's decisions: the main session's rv120_fixes.md, passed to the fix round.
-- [ ] BA1 A tick in a menu means the tool in use, in the split's menu and in More (BA1b, BA1c are the same defect)
-- [ ] BA2 The split menu anchors to the arrow: Escape returns focus to it; a press on the main part closes the menu
-- [ ] BA3 splitMenu guards on() with actOff; aria-expanded on the split's arrow (and More)
+- [x] BA1 A tick in a menu means the tool in use, in the split's menu and in More (BA1b, BA1c are the same defect)
+- [x] BA2 The split menu anchors to the arrow: Escape returns focus to it; a press on the main part closes the menu
+- [x] BA3 splitMenu guards on() with actOff; aria-expanded on the split's arrow (and More)
 - [ ] BB1 StripFit doesn't shed separators; stripSeps decides them (a separator stays before the pinned Pen)
 - [ ] BB2 At 480 px and below only the library chip's quiet states hide (save and error stay)
 - [ ] BB3 Nits: 'at N px and narrower'; the dead pinned-split selector and its claims removed; the Open button's title and name; re-fit triggers in look.md and the comment; split-<id> and splitBtn in the reference lists

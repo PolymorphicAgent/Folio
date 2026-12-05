@@ -52,14 +52,14 @@ function stripBtn(id){
   if(own) return own;
   return [...s.querySelectorAll('.split')].find(w=>w.dataset.members.split(' ').includes(id))?.querySelector('.main')||null;
 }
+/* a tick means the tool in use; the main part shows the member it runs */
 /* the members of a split button as Menu items (the arrow's menu, and More's when the whole split is hidden there) */
 function splitMenu(sp){
-  const cur=splitMain(sp);
   return sp.items.map(m=>{
     if(m==='-'||m==='|') return '-';
     const t=Tools.get(m),a=!t&&Actions.m[m];
-    if(t) return {label:t.label,checked:cur===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
-    if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:a.on?!a.on():false,run:()=>Actions.run(m)};
+    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:actOff(a),run:()=>Actions.run(m)};
     return null;
   }).filter(Boolean);
 }
@@ -75,11 +75,17 @@ function paintSplit(w,sp){
   b.setAttribute('aria-pressed',String(on));
   w.classList.toggle('on',on);
 }
+/* aria-expanded on the button that opened the current menu, true until the menu closes */
+function menuExpanded(btn){
+  if(!Menu.cur) return;
+  btn.setAttribute('aria-expanded','true');
+  Menu.cur.onClose=()=>btn.setAttribute('aria-expanded','false');
+}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
   const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
   const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
-    onclick:e=>Menu.open(e.currentTarget.closest('.split'),splitMenu(sp))});
+    onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
   w.append(main,arrow);
   paintSplit(w,sp);
   return w;

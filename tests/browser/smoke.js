@@ -420,12 +420,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const m0S=await mainS('shapes'),m1S=await mainS('measure');
     ok('split buttons start on their first member, not lit',m0S.tool==='rect'&&m0S.pressed==='false'&&!m0S.lit&&m1S.tool==='mdist'&&/Distance/.test(m1S.lbl),[m0S,m1S]);
     const shS=await menuS('shapes');
-    ok('the Shapes menu lists its members with their keys',shS.join()==='Rectangle R *,Ellipse O,Line L,Arrow A',shS);
+    ok('the Shapes menu lists its members with their keys',shS.join()==='Rectangle R,Ellipse O,Line L,Arrow A',shS);
     await SHOT(pS,'shot-split-shapes-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
     await pS.click('.menu button:has(>span:text-is("Line"))');await wS(150);
     const lnS=await mainS('shapes');
     ok('choosing Line from the menu makes it the tool and the main part, lit',await eS(()=>__f.App.tool)==='line'&&lnS.tool==='line'&&lnS.pressed==='true'&&lnS.lit&&/Line/.test(lnS.lbl),lnS);
-    ok('the arrow reopens the menu with Line checked',(await menuS('shapes')).join()==='Rectangle R,Ellipse O,Line L *,Arrow A');
+    ok('the arrow reopens the menu with Line checked',(await menuS('shapes')).join()==='Rectangle R,Ellipse O,Line L *,Arrow A','a tick means the tool in use');
     await pS.keyboard.press('Escape');await wS(100);
     await pS.click('#desk',{position:{x:5,y:5}});
     await pS.keyboard.press('r');await wS(80);const kR=await mainS('shapes');
@@ -437,8 +437,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('setTool from code moves the main part too',sE.tool==='ellipse'&&sE.pressed==='true'&&/Ellipse/.test(sE.lbl),sE);
     await pS.keyboard.press('v');await wS(80);const sV=await mainS('shapes');
     ok('Select leaves the main part on the last member, unlit',sV.tool==='ellipse'&&sV.pressed==='false'&&!sV.lit&&await eS(()=>__f.App.tool)==='select',sV);
+    const shV=await menuS('shapes');await pS.keyboard.press('Escape');await wS(100);
+    ok('with Select in use no member is ticked, though the main part shows Ellipse',shV.join()==='Rectangle R,Ellipse O,Line L,Arrow A',shV);
     const msS=await menuS('measure');
-    ok('the Measure menu: Distance, Perimeter, Area, a separator, Scale',msS.join()==='Distance D,Perimeter,Area,-,Scale'||msS.join()==='Distance D *,Perimeter,Area,-,Scale',msS);
+    ok('the Measure menu: Distance, Perimeter, Area, a separator, Scale, nothing ticked while Select is in use',msS.join()==='Distance D,Perimeter,Area,-,Scale',msS);
+    {const exS=()=>eS(()=>document.querySelector('#strip .split[data-split="measure"] .arrow').getAttribute('aria-expanded'));
+      ok('the arrow says aria-expanded true while its menu is open',await exS()==='true');
+      await pS.keyboard.press('Escape');await wS(100);
+      ok('Escape closes the menu, returns the focus to the arrow and the arrow says aria-expanded false',await exS()==='false'&&await eS(()=>document.activeElement===document.querySelector('#strip .split[data-split="measure"] .arrow')),await eS(()=>document.activeElement.outerHTML.slice(0,80)));
+      await pS.keyboard.press('Enter');await wS(150);
+      ok('Enter on the arrow opens the menu again',await pS.$('.menu')!==null);
+      await pS.click('#strip .split[data-split="measure"] .main');await wS(150);
+      ok('a click on the main part closes the menu and makes its member the tool',await pS.$('.menu')===null&&await eS(()=>__f.App.tool)==='mdist'&&await exS()==='false');
+      await eS(()=>__f.setTool('select'));await wS(80);}
+    await menuS('measure');
     await SHOT(pS,'shot-split-measure-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
     await pS.click('.menu button:has(>span:text-is("Perimeter"))');await wS(120);
     const pmS=await mainS('measure');
@@ -483,6 +495,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       if(w===2560||w===390){await SHOT(pB,`shot-strip-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});
         if(w===390&&st.more){await pB.click('#strip .more');await wB(250);await SHOT(pB,'shot-strip-390-more.png');await pB.keyboard.press('Escape');}}
     }
+    {await pB.setViewportSize({width:390,height:900});await wB(450);
+      const ckB=async()=>{await pB.click('#strip .more');await wB(250);
+        const r=await eB(()=>({ex:document.querySelector('#strip .more').getAttribute('aria-expanded'),ck:[...document.querySelectorAll('.menu [aria-checked="true"]')].map(x=>x.querySelector('span:not(.ck):not(.kbd)').textContent)}));
+        return r;};
+      await eB(()=>__f.setTool('select'));await wB(80);
+      const c0B=await ckB();await pB.keyboard.press('Escape');await wB(100);
+      const hasLineB=await eB(()=>!!document.querySelector('#strip .split[data-split="shapes"].ovf'));
+      if(hasLineB){
+        await pB.click('#strip .more');await wB(250);await pB.click('.menu button:has(>span:text-is("Line"))');await wB(150);
+        const c1B=await ckB();await pB.keyboard.press('Escape');await wB(100);
+        const exB=await eB(()=>document.querySelector('#strip .more').getAttribute('aria-expanded'));
+        ok('More ticks only the tool in use: nothing with Select, only Line after choosing Line (no tick on Rectangle or Distance)',c0B.ck.length===0&&c1B.ck.join()==='Line'&&c0B.ex==='true'&&c1B.ex==='true'&&exB==='false',[c0B,c1B,exB]);
+        await eB(()=>__f.setTool('select'));await wB(80);
+      }else ok('More ticks only the tool in use (Shapes was not hidden at 390 px)',false,c0B);}
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);

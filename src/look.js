@@ -331,6 +331,7 @@ const StripFit={
         items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,disabled:a?actOff(a)||k.disabled:false,run:()=>k.click()});
       }
       Menu.open(more,menuSeps(items));
+      menuExpanded(more);
     });
     this.mark();
   },
