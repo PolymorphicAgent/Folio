@@ -100,9 +100,9 @@ Four real findings and seven nits, all to fix (findings, skeptics' verdicts and 
 - [x] AF3 Links' action chains and an /OpenAction's /Next are fixed like other actions
 - [x] AF2 The insert check really inserts gotos.pdf (a copy, not the base)
 - [x] AFN4 Split parts fix field-level GoTo actions
-- [ ] AFN5 The copied-text regex's \s escapes
-- [ ] AFN6 The CIDFontType0 check requires /OpenType
-- [ ] AFN7 cffIdentity writes ROS Adobe-Identity-0 when it renumbers
+- [x] AFN5 The copied-text regex's \s escapes
+- [x] AFN6 The CIDFontType0 check requires /OpenType
+- [x] AFN7 cffIdentity writes ROS Adobe-Identity-0 when it renumbers
 Next step: fix round 2 (agents), then the main session merges main and runs the re-review.
 
 Done (round 2, group A): AF1 streams.js records inlS for a legacy edit only if it was inlinable at session start (S.orig) and the session kept its style, else null; two checks (session size change then text-only session, saved at the new size; Inspector size change between sessions), both fail on 2391d60. AFN1 FontPick.apply sets S.fontSet only when pf.ln/tw change; check: picking 'This PDF' on a PDF line and Escape reverts (fails on 2391d60). AFN2 the AC1 check stubs Lib.refontAll for the switches and asserts page 3 is still unbound before saving; fails with the PdfWriter.build wrapper removed. AFN3 refontPage body runs in Promise.resolve().then after pends.set; no new check (the AC1 checks cover it). Unit 264, browser part 2 158 pass.
@@ -110,3 +110,7 @@ Next step: group B and C fixes (other agents), then the re-review
 
 Done (round 2, group B): AF4 eachAction threads a `seen` Map (action dict -> {keep,out}), a dropped action's expanded /Next is remembered, depth cap 200; AF3 destsToIdx and fixAnnots walk every annotation's actions (Links too, after the Link-destination handling), an action-dict /OpenAction goes through eachAction with goToFixer; AF2 the insert check opens filler4.pdf (4 pages) first so gotos.pdf is the copy source; AFN4 partFields passes a goToFixer keeping only the part's pages. Checks in smoke.js part 2 (writer section): Link/OpenAction chains (deleting a page, insert run), eachAction self-array/long chain/shared GoTo (in-page, via __f.eachAction), Split field /AA (splitf.pdf). Without the fix (HEAD src): the GoTo, Link chain, insert-link, eachAction and Split checks fail; with destsToIdx's two walks removed the two insert checks fail. Unit 264, part 2 162 pass.
 Next step: group C fixes (other agent), then the re-review
+
+Done (round 2, group C): AFN5 the copied-text regex uses String.raw so its \s and 
+ are real; AFN6 the CIDFontType0 check requires /OpenType; AFN7 cffIdentity replaces ROS with Adobe-Identity-0 (strings INDEX gets Adobe and Identity) and CIDCount with the glyph count; unit check relabels the test font's ROS supplement to 1 and fails on the previous fonts.js (reads Adobe-Identity-1, CIDCount 63487). Unit 265, browser part 2 162 pass. All three confirmed as defects.
+Next step: the main session merges main and runs the re-review

@@ -1519,14 +1519,14 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const cffChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.map(String)]).toString());}catch(e){console.log('cffchk failed',String(e.stderr||e).slice(-300));return {};}};
   const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]),C3=cffChk(UNIFULL,uniTxt,o28.boxes[2]);
   let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt,UNI]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
-  const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&(x[2]==='/OpenType'||x[2]==='/CIDFontType0C'));
+  const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&x[2]==='/OpenType');
   ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 (CID-keyed ones with an identity charset), text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by glyph names (Latin Modern)',C1.corr>0.85,[C1.corr]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (the full Unifont sample, glyph ids equal to CIDs)',C3.corr>0.85,[C3.corr,C3.fonts,uniTxt]);
   ok('the sparse CID font was embedded (CIDFontType0) and rendered: its font found and a finite correlation, so a crash or an empty render is a failure, not a known one',(C2.fonts||[]).some(f=>/Sparse/.test(f[0])&&f[1]==='/CIDFontType0')&&Number.isFinite(C2.corr)&&(C2.text||'').includes(uniTxt),[C2.fonts,C2.corr,C2.text,uniTxt]);
   /* pdfium's character boxes: a box four times the font size, or lines run together in the copied text, is the bare-CFF failure (AC8) */
   ok('saved, the characters of the Unifont lines have boxes of about the font size in pdfium (selection highlights), whatever the font’s own units',C3.boxh>0&&C3.boxh<2*o28.boxes[2][4]&&C2.boxh>0&&C2.boxh<2*o28.boxes[1][4],[C3.boxh,C2.boxh,o28.boxes[1][4]]);
-  ok('saved, copied text keeps its lines (pdfium text extraction of the three CFF lines)',/Hello CFF fonts\s*[\r\n]+\s*\S+\s*[\r\n]+\s*\S+/.test(C1.text||'')&&new RegExp(uniTxt+'\s*[\r\n]+\s*'+uniTxt).test(C3.text||''),[C1.text,C3.text]);
+  ok('saved, copied text keeps its lines (pdfium text extraction of the three CFF lines)',/Hello CFF fonts\s*[\r\n]+\s*\S+\s*[\r\n]+\s*\S+/.test(C1.text||'')&&new RegExp(uniTxt+String.raw`\s*[\r\n]+\s*`+uniTxt).test(C3.text||''),[C1.text,C3.text]);
   ok('the codes saved for the sparse CID font, read through its embedded charset, are the glyphs its own cmap gives for those letters (holds before and after any fix of S-cid-1)',CS2.ok&&CS2.codes.length===uniTxt.length,CS2);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (a CID-keyed font whose glyph ids differ from its CIDs)',C2.corr>0.85,[C2.corr,uniTxt]);
   await e28(()=>{__f.App.dirty=false;});

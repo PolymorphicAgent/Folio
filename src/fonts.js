@@ -182,7 +182,7 @@ function cffToCID(c){
    finds the same glyphs whatever it does with the charset. FDSelect (indexed by glyph id), CharStrings, the subroutines
    and the Font DICTs' other entries (FontMatrix among them) are copied; the file is laid out anew (Top DICT, strings,
    global subroutines, charset, FDSelect, CharStrings, FDArray, then each Private DICT with its subroutines) with every
-   offset rewritten. An identity charset comes back unchanged; null when the font can't be read. */
+   offset rewritten; the ROS becomes Adobe-Identity-0 and CIDCount the glyph count, as the CIDs are glyph ids now. An identity charset comes back unchanged; null when the font can't be read. */
 function cffIdentity(c){
   const {u16,idx,dict,writeIdx,cat}=cffKit(c);
   try{
@@ -201,7 +201,9 @@ function cffIdentity(c){
     else return null;
     const i5=v=>[29,(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255];
     const charset=Uint8Array.from(n>1?[2,0,1,((n-2)>>8)&255,(n-2)&255]:[0]);
-    const top=f=>writeIdx([Uint8Array.from(T.flatMap(x=>x.op===15?[...i5(f.charset),15]:x.op===17?[...i5(f.cs),17]:x.op===1236?[...i5(f.fda),12,36]:x.op===1237?[...i5(f.fds),12,37]:[...x.raw]))]);
+    /* the CIDs are glyph ids now, so the ROS says Adobe-Identity-0 (as cffToCID writes it) and CIDCount is the glyph count */
+    const enc=s=>Uint8Array.from(s,ch=>ch.charCodeAt(0)),strs=[...strI.items,enc('Adobe'),enc('Identity')],sA=391+strI.n,sI=sA+1;
+    const top=f=>writeIdx([Uint8Array.from(T.flatMap(x=>x.op===1230?[...i5(sA),...i5(sI),...i5(0),12,30]:x.op===1234?[...i5(n),12,34]:x.op===15?[...i5(f.charset),15]:x.op===17?[...i5(f.cs),17]:x.op===1236?[...i5(f.fda),12,36]:x.op===1237?[...i5(f.fds),12,37]:[...x.raw]))]);
     /* each Font DICT's Private DICT, with the subroutines it points to, as one block */
     const blocks=[],fds0=[];
     for(let i=0;i<fa.n;i++){
@@ -213,7 +215,7 @@ function cffIdentity(c){
       blocks.push(c.subarray(po,end));fds0.push({D,size});
     }
     const fdaB=offs=>writeIdx(fds0.map((f,i)=>Uint8Array.from([...f.D.filter(x=>x.op!==18).flatMap(x=>[...x.raw]),...i5(f.size),...i5(offs[i]),18])));
-    const head=c.subarray(0,hs),names=c.subarray(nameI.o,nameI.end),strB=c.subarray(strI.o,strI.end),gs=c.subarray(gsI.o,gsI.end),chars=c.subarray(csI.o,csI.end);
+    const head=c.subarray(0,hs),names=c.subarray(nameI.o,nameI.end),strB=writeIdx(strs),gs=c.subarray(gsI.o,gsI.end),chars=c.subarray(csI.o,csI.end);
     const f={charset:0,fds:0,cs:0,fda:0};
     let at=head.length+names.length+top(f).length+strB.length+gs.length;
     f.charset=at;at+=charset.length;f.fds=at;at+=fdsB.length;f.cs=at;at+=chars.length;f.fda=at;at+=fdaB(blocks.map(()=>0)).length;
