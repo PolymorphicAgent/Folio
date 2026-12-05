@@ -38,7 +38,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 4: C4-6 (Report this puts the shown line in front of a restored draft; details stay opt-in per decisions.md) and C4-7 (Feedback.names keeps every seen name for the session, file inputs/drops/pastes noted; FB_FILE regex swallows capitalised words before an extension; the shown line is scrubbed). Unit check, check in smoke.js part 3 after the Report this check.
 
 ## Next step
-Opus review (main session)
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
@@ -69,4 +69,4 @@ Done (review round 1, Group A): R7 (Feedback.names takes App.sources' Map values
 
 Done (review round 1, Group C): R2 (Replace removes nothing when a ticked document failed; res.keptHere; dialog note), R3 (fonts read first, cleared only when all read), NC1 (bkDocOf, String ids), R5 (Protect.store queued, _store), R6 (Remove keeps App.pw; dialog prefill guarded). Unit 265; browser part 3 128 pass; the new checks fail without the fixes.
 
-Next step (review round 1): Opus re-review (main session).
+Suites after review round 1 (2026-12-04): unit 265 passed, server 64 passed, browser 376 passed + 1 known (S-cid-1). Docs checked: status, notes/ (documents, feedback, pdf-output, text-and-fonts), model, extending, files, decisions match the round.
