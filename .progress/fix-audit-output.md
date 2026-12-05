@@ -1,0 +1,51 @@
+# Progress: v1.1.4 The audit's standalone fixes, part 2: output (fix/audit-output)
+
+Branch `fix/audit-output`, worktree `.worktrees/fix-audit-output`. The plan is this version's section of docs/roadmap.md (copied below as the checklist); the items' causes and fix sketches are in docs/audit-2026-12.md (section "Standalone app bugs"). CLAUDE.md's rules apply. Each item carries the main session's **Decision**: follow it.
+
+## Goal
+The output third of the audit's standalone list, each fixed with a regression check where the harness can reach it (a unit check for pure logic, otherwise a browser check in tests/browser/smoke.js, with pikepdf or pdfium reading the saved file where the bug is in the file). An item found not to be a bug moves to the audit's "Refuted" list with the reason, and is unticked here with a note.
+
+## Checklist (from docs/roadmap.md), in the groups the agents take in turn
+Group 1, a removed user font (the high one, first):
+- [ ] C2-1 Text in a user font that's no longer in the list throws in PdfFonts.face and stops its whole page from drawing (src/pdffonts.js, src/fonts.js, src/core.js)
+  **Decision:** an object whose `o.tw` (or its PDF font's `I.tw`) names a user font that isn't loaded (removed, not loaded yet at startup, or missing in this browser: a library document, a backup, a parked document from before the removal) measures, draws and saves in its standard family (`o.font`), with no error. `o.tw` stays, so the object gets its font back when the same font is added again or finishes loading (UserFonts.changed already lays out again; check that re-adding gives the same key). Guard every reader of `TWINS[...]` that can meet such a key, not only face(): twinOf, width, the save path (PageOps.text, twinsDone), the font chooser and the Inspector's font label. Also paint each object in syncObjs inside its own try/catch (console.warn naming the type), so one object's failure can never leave the rest of a page unpainted. Checks: add a user font, set it on a text box, add a second object after it on the page, remove the font: both objects paint, the text box is in its standard family, saving works and the saved text box uses a standard font; adding the font back gives the text box its font again. A check for the per-object guard (for example, wrap one type's paint to throw for one object: the page's other objects still paint).
+
+Group 2, edits in the PDF's own fonts:
+- [ ] C2-3 Size and color changes made during an Edit text session are lost when the edit is written into the original text operation (src/streams.js)
+  **Decision:** the audit's fix: the TextEdit.done wrapper sets `o.inl` only when the style is the one the session started with (styleKey(o)===S.style0: no size, color, font, bold or italic change; check styleKey covers them all), otherwise it deletes `o.inl`, so the edit is saved as a normal text object. Check: edit one line of a PDF, change its size and color in the same session, save: the saved file has the new size and color (pikepdf: the Tf size and the fill color of the operation showing the new text, or a pdfium render).
+- [ ] C2-2 Switching documents clears PdfFonts.cache, and only documents reopened from the library get their PDF fonts back (src/pdffonts.js, src/library.js)
+  **Decision:** the audit's first fix: drop the `App.fromLib` gate in Lib.refont, so after any document switch an object whose `o.pf.bn` is set and whose PdfFonts.of(o) is null finds its font again on the 'text' event (a document without such objects costs nothing). Make sure it also runs for a document opened from a file and parked, and for one restored from a backup. Check: open a PDF from a file (not the library), edit a line in its own font, switch to another document and back, then save: on screen fontOf(o) is the PDF's font again, and the saved edit uses the PDF's font (pikepdf: the font resource its text uses has the PDF font's BaseFont), not a standard font.
+
+Group 3, the writer:
+- [ ] C3-3 Folio's drawing is appended without q/Q around the page's own content (src/save.js)
+  **Decision:** the audit's fix: once per output page, before the first appended stream, wrap the page's existing /Contents in a balanced `q ... Q` (a 'q' stream before, a 'Q' stream after); a page inPlace already rewrote as `q ... Q` needn't be wrapped again (harmless if it is). Check: a new test PDF (tests/browser's reportlab maker, or a hand-written stream) whose content ends with its graphics state changed (an unbalanced q, a cm that scales and moves, a fill color left set); add a rectangle and a text box, save: a pdfium render shows them where Folio drew them (compare with the same objects on a clean page, or sample pixels at the expected spot), and the saved content balances.
+- [ ] C3-7 URLs are written with PDFString.of, unescaped: an unbalanced parenthesis or a backslash corrupts the object (src/save.js, src/pagetools.js)
+- [ ] S-chars-16 Link and bookmark URLs aren't ASCII; measurement unit text is written the same way (src/pagetools.js, src/save.js, src/measure.js)
+  **Decision (both):** one pure helper, in a unit-tested block, turns a URL into the ASCII the spec wants: `new URL(u).href` when it parses (it percent-encodes non-ASCII paths and punycodes hosts), otherwise the non-ASCII characters percent-encoded. Link and bookmark URIs are then written as hex strings of those ASCII bytes (PDFHexString), which need no escaping. `o.url` keeps what the user typed (the link dialog shows it as typed); only the file gets the encoded form. measure.js's /R and /U unit text uses PDFHexString.fromText. Checks: unit checks for the helper (parentheses, a backslash, a non-ASCII path, a non-ASCII host, a plain URL unchanged); a browser check that saves a link to `https://example.com/a(b\c/ü?q=ä` and a bookmark with a URL: pikepdf opens the file and reads each /URI as the percent-encoded ASCII.
+- [ ] C3-9 A deleted page's content is kept in the file by a non-Link annotation's GoTo action (src/save.js)
+  **Decision:** the audit's fix: fixAnnots also remaps or drops GoTo destinations in /A and /AA of non-Link annotations (widgets included), and pruneFields does the same for a field's /AA, with the same page mapping; an action whose target page is gone is deleted. Then look at the other ways a deleted page can stay reachable (the catalog's /OpenAction, named destinations in /Dests or the /Names tree, outline items): fix any that keep a deleted page's content in the file the same way, or note in this file why they don't. Check: a test PDF with a push button whose /A is a GoTo to page 3 (plus a Link to page 3); delete page 3, save: pikepdf finds none of page 3's content in the file (search every stream for its marker text), and the button's action is gone; a GoTo to a kept page is remapped and still works.
+
+Group 4, fonts in saved files:
+- [ ] S-chars-17 Text-box comments always get /DA /Helv (src/save.js)
+  **Decision:** the audit's fix: the DA names `FFONT[o.font||'sans']` (forms.js). No /DS. Check: saved serif and mono text boxes have /TiRo and /Cour in their /DA (pikepdf).
+- [ ] S-cid-1 A CID-keyed CFF user font whose glyph ids differ from its CIDs draws the wrong glyphs in pdfium (src/pdffonts.js, src/fonts.js)
+  **Decision:** embed a CID-keyed CFF font as its bare CFF table (FontFile3 /Subtype /CIDFontType0C) instead of the OpenType wrapper, keeping the codes and /W by CID (the spec's way, and how Acrobat writes such fonts). If pdfium still draws the wrong glyphs that way, renumber the charset to identity instead (as cffToCID does for name-keyed fonts) and write the codes and /W by glyph id. Name-keyed CFF fonts converted by cffToCID may stay as they are. The browser check 'saved, their glyphs are the right ones: drawn like the font file itself, by CID' must pass and its entry leaves tests/known-failures.json; the identity-font check keeps passing, and the suite's PDF.js stand-in still draws both right.
+
+Wrap-up (the agent's part; the main session does the merge prep):
+- [ ] Unit, server and browser suites pass (counts below)
+- [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
+
+## Done
+(nothing yet)
+
+## Next step
+Group 1: C2-1.
+
+## Gotchas
+- NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.
+- Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background and wait for its notification).
+- Other lanes work in .worktrees/fix-audit-interaction (v1.1.5) and .worktrees/fix-audit-data (v1.1.3) at the same time: stay in this worktree. Both edit tests/browser/smoke.js too, so put each new check in the existing section closest to its feature.
+- On this machine use `python`, not `python3`.
+
+## Suite counts (wrap-up)
+(not yet)
