@@ -2287,7 +2287,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     H.push('Edit T1');__f.App.pw={...pwA,user:'T1 pw b'};await __f.Protect.store();/* a password-only change: no undo step */
     H.undoNow();await wait();await __f.Protect.q;
     const s=__f.App.sources.get(__f.App.primary),r1={user:__f.App.pw.user,pass:s.password};
-    __f.App.pw=null;const back=JSON.parse(JSON.stringify(H.snap('Saved')));__f.History.restore(back);/* a stored state, reopened */
+    const back=JSON.parse(JSON.stringify(H.snap('Saved')));__f.App.pw=null;__f.History.restore(back);/* a stored state, reopened */
     const r2=__f.App.pw;
     __f.App.pw={...pwA,user:'T1 typed'};H.push('Edit T1b');__f.App.pw={...pwA,user:'T1 typed 2'};H.undoNow();const r3=__f.App.pw.user;
     H.undo=keepU;H.redo=keepR;H.ui();__f.App.pw=pwA;await __f.Protect.store();await wait();await __f.Protect.q;

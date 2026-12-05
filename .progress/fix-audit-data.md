@@ -95,11 +95,13 @@ Suites after review round 2 (2026-12-05): unit 265 passed, server 64 passed, bro
 
 ## Review round 3 (second Opus re-review, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv113c_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] T1 passwords live with the undo and redo entries (a WeakMap filled at push and step), never in a snapshot; restore applies them only when the protection changes
-- [ ] T2 a document reopened from the library, a copy or a backup asks for its passwords again (check)
+- [x] T1 passwords live with the undo and redo entries (a WeakMap filled at push and step), never in a snapshot; restore applies them only when the protection changes
+- [x] T2 a document reopened from the library, a copy or a backup asks for its passwords again (check)
 - [ ] T3 the Replace result note says no document or font was removed (wording, documents.md, assertion)
 - [ ] TN1 FB_FILE keeps names with a straight apostrophe whole (sc3)
 - [ ] TN2 error text is scrubbed before it is cut (caught, fbErrPush)
 - [ ] TN3 docs: files.md's protect.js row, the password docs and the protect.js header match T1
 
-Next step: fix round 3 (group A: T1, T2; group B: T3, TN1, TN2, TN3).
+Done (review round 3, Group A): T1 (PW_OF WeakMap keyed by undo/redo entries, filled by a History.push wrapper and by History.step; restore applies an entry's passwords only when the protection changes; pwk and PW_AT dropped), T2 (stored snapshots carry no passwords, so a reopened document, copy or backup asks again). Grep: no other code copies or rebuilds undo/redo entries (docs.js parks the same arrays, so the WeakMap still resolves; Lib.pack's snapshot never enters a stack); a copied entry would keep the current passwords. One browser check (part 3, next to S5) fails on 0d134b4 and passes now; unit 265; part 3 135 pass. Docs: files.md, pdf-output.md.
+
+Next step: fix round 3, group B: T3, TN1, TN2, TN3 (TN3 also covers the protect.js header, already matching).
