@@ -15,10 +15,10 @@ const TextModel={
     const k=this.key(p),hit=this.cache.get(k);
     if(hit) return hit;
     if(this.failed.has(k)){
-      if(this.failed.get(k)===App.sources.get(p.src)&&!TextCache.has(k)) return null;
-      this.failed.delete(k);/* its source was loaded again, or its text layer read the page after all */
+      if(this.failed.get(k)===App.sources.get(p.src)) return null;
+      this.failed.delete(k);/* its source was loaded again */
     }
-    try{return await this.load(p,k);}catch(err){this.failed.set(k,App.sources.get(p.src)||null);return null;}
+    try{return await this.load(p,k);}catch(err){this.failed.set(k,App.sources.get(p.src));return null;}
   },
   async load(p,k){
     let page=null,tc={items:[],styles:{}};

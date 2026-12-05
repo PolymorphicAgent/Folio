@@ -487,6 +487,9 @@ const Crop={
   },
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
+/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first, so no later entry holds a half-made crop */
+const push0=History.push;
+History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done();return push0.call(this,label,o);};
 bus.on('reset',()=>{if(Crop.on) Crop.exit();Place.cancel();});
 
 Boot.push(()=>{

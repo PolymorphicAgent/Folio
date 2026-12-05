@@ -157,7 +157,7 @@ class PageView extends FrameView{
     this.textDone=true;
     try{
       const tc0=page?await page.getTextContent():{items:[],styles:{}};
-      if(page) TextCache.set(this.p.src+':'+this.p.si,tc0);
+      if(page){TextCache.set(this.p.src+':'+this.p.si,tc0);TextModel.failed.delete(TextModel.key(this.p));}/* the text layer read the page: a failed model load is tried again */
       if(!this.alive||!this.textDone) return;
       const tc=TextModel.merge(tc0,this.p),n=tc.main??tc.items.length;this.tk=TextModel.key(this.p);/* recognized words join the PDF's own text (ocr.js) */
       const vp=page?page.getViewport({scale:App.z,rotation:0}):{scale:App.z,rotation:0,rawDims:{pageWidth:this.p.w,pageHeight:this.p.h,pageX:0,pageY:0}};

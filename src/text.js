@@ -478,7 +478,7 @@ const TextEdit={
       const i=p.objs.indexOf(o);
       if(i>=0) p.objs.splice(i,1);
       Sel.clear({quiet:true});
-      if(S.isNew){History.drop(S.hist);Viewer.refresh(p);Overlay.update();Inspector.render();return;}
+      if(S.isNew){if(!History.drop(S.hist)){const k=History.undo.indexOf(S.hist);if(k>=0){History.undo.length=k;History.ui();}}/* later entries hold the empty box: cut back to before it */Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
     if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}

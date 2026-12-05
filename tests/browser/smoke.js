@@ -728,6 +728,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const u=f.History.undo;return {btn:!!btn,n0,n1,n:u.length,top:u[u.length-1]?.label,below:u[u.length-2]?.label,topBefore:top,belowBefore:below};});
   ok('ending an unchanged edit leaves the history entry the Inspector’s Width control pushed meanwhile, with the edit’s entry below it (C2-9)',h24.btn&&h24.top==='Change text width'&&h24.below==='Edit text'&&h24.n===h24.n0+1,h24);
   const b24=await e12(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='pzz'&&o.id!=='txzz'&&!o.patch);return true;});
+  const n24=await e12(()=>{const f=__f,H=f.History,p=f.App.pages[f.App.cur],n0=H.undo.length,c0=p.objs.length;
+    const t=__fi.mkText(p,'',true);H.push('Add text');p.objs.push(t);f.Viewer.refresh(p);__fi.TextEdit.start(t,p,{isNew:true,noHistory:true,caret:0});
+    const btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, before any typing */
+    const mid=H.undo.length;__fi.TextEdit.done();
+    const labels=H.undo.slice(n0).map(s=>s.label),redo=H.redo.length;
+    const pp=f.App.pages[f.App.cur];return {btn:!!btn,mid:mid-n0,labels,redo,top:H.undo.at(-1)?.label,empties:pp.objs.filter(o=>o.type==='text'&&!String(o.text||'').trim()).length,dn:pp.objs.length-c0};});
+  ok('closing a new text box empty after an Inspector Width change leaves neither entry, and undo brings back no empty box (W2)',n24.btn&&n24.mid===2&&n24.labels.length===0&&n24.empties===0&&n24.dn===0,n24);
   const pt24=await e12(()=>{const f=__f,t='a\n'.repeat(400000)+'tail';let thrown=null;const n0=f.App.pages[0].objs.length;
     let ret=null;try{ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});}catch(e){thrown=String(e.stack).slice(0,500);}
     const o=f.App.pages[0].objs[f.App.pages[0].objs.length-1];
@@ -738,18 +746,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     try{r1=await f.TextModel.get(p);r2=await f.TextModel.get(p);}catch(e){thrown=String(e);}
     if(tc) __fi.TextCache.set(k,tc);src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
   ok('a page whose text cannot be read gives no model, once, instead of a rejection (C2-11)',!m24.thrown&&m24.r1===null&&m24.r2===null&&m24.calls===1,m24);
-  const v24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);
+  const v24=await Promise.race([e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);
     const tc=__fi.TextCache.get(k);__fi.TextCache.delete(k);f.TextModel.cache.delete(k);f.TextModel.failed.clear();src.pdf.getPage=()=>Promise.reject(new Error('bad page'));
     f.setTool('edittext');const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+Math.min(r.height/2,300);
     const ev={clientX:x,clientY:y,target:document.body};__fi.TeHover.move(ev);
     await new Promise(r=>requestAnimationFrame(()=>r()));
-    const alive=await Promise.race([new Promise(r=>setTimeout(()=>r(true),200)),new Promise(r=>setTimeout(()=>r(false),3000))]);
+    await new Promise(r=>setTimeout(r,200));/* a loop on the microtask queue never gets here */
     const hidden=__fi.TeHover.el.hidden,failedNow=f.TextModel.failed.has(k);
     src.pdf.getPage=g;f.TextModel.failed.clear();if(tc) __fi.TextCache.set(k,tc);
     /* a page that failed in an earlier load of its source is retried (VN3) */
     f.TextModel.failed.set(k,{});const m=await f.TextModel.get(p);f.TextModel.cache.delete(k);f.TextModel.failed.clear();f.setTool('select');
-    return {alive,hidden,failedNow,retried:!!m};});
+    return {alive:true,hidden,failedNow,retried:!!m};}),new Promise(r=>setTimeout(()=>r({alive:false,hung:true}),8000))]);/* raced here: a page stuck in a loop would hold evaluate for good */
+  if(v24.hung){await p12.close({runBeforeUnload:false}).catch(()=>{});}
   ok('hovering Edit text over a page whose text cannot be read does not hang, and a page that becomes readable is retried (V9, VN3)',v24.alive&&v24.hidden&&v24.failedNow&&v24.retried,v24);
+  const w24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);let calls=0;
+    f.TextModel.cache.delete(k);f.TextModel.failed.clear();/* its text is cached (TextCache), and the page still cannot load: one try, not one per hover frame (WN2) */
+    src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    const r1=await f.TextModel.get(p),r2=await f.TextModel.get(p),r3=await f.TextModel.get(p);
+    src.pdf.getPage=g;f.TextModel.failed.clear();return {calls,none:r1===null&&r2===null&&r3===null};});
+  ok('a page that keeps failing to load is tried once even when its text is cached (WN2)',w24.calls===1&&w24.none,w24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});
@@ -945,6 +960,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     R.n=A.pages[A.cur].objs.length-n0;return R;});
   ok('an unchanged or cancelled Crop and an unchanged text edit leave Redo alone (C1-5, real paths)',rc19.unchanged.redo===1&&rc19.unchanged.du===0&&rc19.cancelled.redo===1&&rc19.cancelled.du===0&&rc19.text.redo===1,rc19);
   ok('an Inspector change during Crop stays undoable after Enter or Esc, and only the Crop step goes',rc19.flipEnter.top==='Flip horizontally'&&!rc19.flipEnter.crop&&rc19.flipEnter.du===1&&rc19.flipEnter.flip&&rc19.flipEnter.undone&&rc19.flipEsc.top==='Flip horizontally'&&!rc19.flipEsc.crop&&rc19.flipEsc.du===1&&rc19.flipEsc.flip&&rc19.flipEsc.undone&&!rc19.flipEsc.crop2,rc19);
+  const wc19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'wc19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    const R={};F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();/* a handle drag's effect */
+    F.flipSel('h');R.after={crop:!!get().crop,on:!!F.Crop.on,top:H.undo.at(-1).label,below:H.undo.at(-2).label,flip:!!get().flipH};
+    F.Crop.cancel();R.esc={crop:!!get()?.crop};
+    H.undoNow();R.u1={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.undoNow();R.u2={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('an Inspector change during a moved Crop applies the crop first: flip on top of Crop image, and undo brings back no cancelled crop (W1)',wc19.after.crop&&!wc19.after.on&&wc19.after.top==='Flip horizontally'&&wc19.after.below==='Crop image'&&wc19.after.flip&&wc19.esc.crop&&!wc19.u1.flip&&wc19.u1.crop&&!wc19.u2.crop,wc19);
   const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
     H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
     __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});

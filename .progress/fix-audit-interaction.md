@@ -84,13 +84,15 @@ Group C done: V2 (link/crop down() ignore non-primary pointers and App.pinching;
 ## Review round 2 (Opus re-review of round 1, 2026-12-04): fixes
 Findings and decisions: the session scratchpad's rv115b_fixes.md (named in the agents' prompts). Never use `git stash`.
 Group A, undo and text:
-- [ ] W1 an Inspector change during Crop commits the crop first (no cancelled crop comes back on undo)
-- [ ] W2 a new text box closed empty after a Width change leaves no entry and no empty object
-- [ ] WN1 the V9 check fails by name instead of hanging the suite
-- [ ] WN2 TextModel.failed keys and identities match load()'s
+- [x] W1 an Inspector change during Crop commits the crop first (no cancelled crop comes back on undo)
+- [x] W2 a new text box closed empty after a Width change leaves no entry and no empty object
+- [x] WN1 the V9 check fails by name instead of hanging the suite
+- [x] WN2 TextModel.failed keys and identities match load()'s
 Group B, checks and docs:
 - [ ] WN3 the pinch check also covers a stray pointer's up, Escape and the Crop tool
 - [ ] W3 status.md:56, model.md and a code comment: measurements turn with their page
 - [ ] WN4 model.md:27 documents `turn`
 
-Next step (review round 2): Group A, W1.
+Round 2 group A done: W1 (History.push wrapped in imgtools.js: while Crop.on, a push other than 'Crop image' calls Crop.done() first; check in part 2 next to rc19), W2 (empty new text box cuts the stack like CmPop.close; check n24), WN1 (v24 raced on the Node side), WN2 (failed keyed by TextModel.key and compared with the source identity on both sides; dropped where viewer.js stores TextCache; check w24). Part 2 passes (155), unit 262; checks fail on old code.
+
+Next step (review round 2): Group B, WN3.
