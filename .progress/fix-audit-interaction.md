@@ -62,11 +62,11 @@ Group A, text editing:
 - [x] VN3 TextModel.failed forgotten when the source reloads or the document changes
 - [x] VN2 the C2-9 check drives a real Inspector control if reachable
 Group B, undo history:
-- [ ] V4 History.drop(s)/revert(s) act only on their own entry; Crop records its entry
-- [ ] V3 closing an empty new note gives Redo back when its entry is on top
-- [ ] V5 real-path checks for C1-5 (Crop unchanged and cancelled, unchanged text edit, Inspector change during Crop)
-- [ ] V12 model.md, extending.md, files.md: redoPrev, revert, drop
-- [ ] VN4 the ob19 check cleans up its fake sources
+- [x] V4 History.drop(s)/revert(s) act only on their own entry; Crop records its entry
+- [x] V3 closing an empty new note gives Redo back when its entry is on top
+- [x] V5 real-path checks for C1-5 (Crop unchanged and cancelled, unchanged text edit, Inspector change during Crop)
+- [x] V12 model.md, extending.md, files.md: redoPrev, revert, drop
+- [x] VN4 the ob19 check cleans up its fake sources
 Group C, pointer, turned pages, docs:
 - [ ] V2 a pinch in Link or Crop cancels the box; one pointer only; Escape and blur
 - [ ] V6 measurements keep rot 0 when dragged onto a turned page
@@ -76,4 +76,6 @@ Group C, pointer, turned pages, docs:
 
 Group A done: V9 (TeHover re-runs update only when a model came back; check hovers a failing page, proves a timer fires and the box is hidden; hangs without the fix), VN3 (TextModel.failed is a Map key -> source; retried when the source object changed or TextCache has the page; cleared on 'doc' too), VN2 (the check clicks the Inspector's real Wrap button mid-edit). Part 2 passes (146). Test hook: __fi gains TeHover, TextCache.
 
-Next step (review round 1): Group B, V4.
+Group B done: V4 (History.drop(e)/revert(e) act only while e is on top; Crop.start saves its entry as S.hist; Crop.done/cancel remove just their own entry when the Inspector pushed one meanwhile; TextEdit uses drop(S.hist)), V3 (CmPop.close drops the note's entry when on top, else cuts as before), V5 (rd19 renamed to the API; new real-path checks for Crop unchanged/cancelled, flip during Crop then Enter/Esc, unchanged text edit; __fi gains Crop, Tools, flipSel, mkText), V12 (model.md, extending.md, files.md), VN4 (fake sources deleted). Part 2 passes (149); the flip-during-Crop and note checks fail on the old code. Gotcha: History.undoNow replaces App.pages, so re-fetch page and objects after it in checks.
+
+Next step (review round 1): Group C, V2.

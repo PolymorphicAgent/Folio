@@ -49,9 +49,10 @@ const History={
   },
   undoNow(){this.step(this.undo,this.redo,'Undid');},
   redoNow(){this.step(this.redo,this.undo,'Redid');},
-  revert(){const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo=s.redoPrev;this.ui();}},
+  /* revert and drop take an optional expected entry (the caller's own push) and act only while it is on top; they return whether they did */
+  revert(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo=s.redoPrev;this.ui();}return true;},
   /* takes back the last push when nothing changed after it (no restore needed) */
-  drop(){const s=this.undo.pop();if(s?.redoPrev) this.redo=s.redoPrev;this.ui();},
+  drop(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s?.redoPrev) this.redo=s.redoPrev;this.ui();return true;},
   clear(){this.undo=[];this.redo=[];this.cache.clear();this.ui();},
   ui(){
     const u=$('[data-act="undo"]'),r=$('[data-act="redo"]'),U=this.undo.at(-1),R=this.redo.at(-1);

@@ -478,9 +478,9 @@ const TextEdit={
       const i=p.objs.indexOf(o);
       if(i>=0) p.objs.splice(i,1);
       Sel.clear({quiet:true});
-      if(S.isNew){if(own) History.drop();Viewer.refresh(p);Overlay.update();Inspector.render();return;}
+      if(S.isNew){History.drop(S.hist);Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){if(own) History.drop();}
+    if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },

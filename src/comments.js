@@ -671,7 +671,10 @@ const CmPop={
       const i=S.p.objs.indexOf(S.o),k=History.undo.lastIndexOf(S.snap);
       if(i>=0){
         S.p.objs.splice(i,1);
-        if(k>=0){History.undo.length=k;History.ui();}
+        if(k>=0){
+          /* on top: give Redo back; later entries hold the note, so those cut the stack and leave Redo empty */
+          if(!History.drop(S.snap)){History.undo.length=k;History.ui();}
+        }
         Sel.clear();Viewer.refresh(S.p);CmList.soon();
       }
     }

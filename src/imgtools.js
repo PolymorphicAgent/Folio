@@ -322,7 +322,7 @@ const Crop={
     Drag.abort();
     History.push('Crop image');
     const F=fullImg(o);
-    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null}};
+    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null},hist:History.undo.at(-1)};/* this crop's own undo entry */
     this.rk='free';this.r=0;
     this.els.gimg.src=this.els.fimg.src=a.url;
     Overlay.custom=v=>this.draw(v);
@@ -432,11 +432,25 @@ const Crop={
     if(c&&c.x<1e-4&&c.y<1e-4&&c.w>0.9999&&c.h>0.9999) delete o.crop;
     const same=['x','y','w','h'].every(k=>Math.abs(o[k]-O[k])<1e-6)&&JSON.stringify(o.crop||null)===JSON.stringify(O.crop);
     this.exit();
-    if(same){History.drop();}
+    if(same){
+      /* an Inspector change during the crop pushed its own entry on top: remove only the crop's */
+      if(!History.drop(S.hist)){const i=History.undo.indexOf(S.hist);if(i>=0){History.undo.splice(i,1);History.ui();}}
+    }
     else{markDirty();Viewer.refresh(S.p);bus.emit('geom');}
     Inspector.render();
   },
-  cancel(){if(!this.on) return;this.exit();History.revert();},
+  cancel(){
+    const S=this.on;
+    if(!S) return;
+    this.exit();
+    if(History.revert(S.hist)) return;
+    /* the Inspector pushed an entry meanwhile: undo only the crop, keep that change undoable */
+    const o=S.o,O=S.orig,i=History.undo.indexOf(S.hist);
+    Object.assign(o,{x:O.x,y:O.y,w:O.w,h:O.h});
+    if(O.crop) o.crop={...O.crop};else delete o.crop;
+    if(i>=0){History.undo.splice(i,1);History.ui();}
+    objsChanged(S.p);
+  },
   exit(){
     const E=this.els;
     if(E) E.ghost.hidden=E.frame.hidden=true;
