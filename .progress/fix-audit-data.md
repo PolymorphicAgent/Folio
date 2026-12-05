@@ -45,3 +45,24 @@ Opus review (main session)
 - Another lane (v1.1.5, fix/audit-interaction) works in .worktrees/fix-audit-interaction at the same time: stay in this worktree.
 - Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).
 - Never use `git stash` here: the stash list is shared by all worktrees, and the other lane's stash/pop swapped changes with mine once (recovered from the dangling stash commit).
+
+## Review round 1 (Opus review, 2026-12-04): fixes
+The findings, with evidence, the skeptics' verdicts and the main session's decisions, are in the session scratchpad file named in the agents' prompts (rv113_fixes.md); this list is the checklist.
+Group A, feedback privacy:
+- [ ] R7 (must-fix) Feedback.names() throws on App.sources (a Map): open documents' names are not scrubbed
+- [ ] R8 names read in Lib.open and the home page's list noted for scrubbing; FB_FILE hardened (R9's cases)
+- [ ] NA1 the C4-6 check's cleanup order
+Group B, tabs, library saves, docs:
+- [ ] R1 C4-1's sibling: a park through confirmDiscard racing a tab switch; _close's front branch
+- [ ] R4 Lib.write/saveParked re-add a stored key after reSource dropped it (undo during a save)
+- [ ] NB1 after closing a background tab that had to ask, go back to the document the user was in
+- [ ] NB2 the C1-2 check asserts its clean-document precondition
+- [ ] NB3 files.md and model.md (Lib.commit, putMeta)
+Group C, backup and passwords:
+- [ ] R2 a damaged backup never removes documents in Replace
+- [ ] R3 the same for fonts: read first, remove only when everything read
+- [ ] R5 Protect.store serialized
+- [ ] R6 undo of Remove password re-encrypts the stored copy
+- [ ] NC1 Replace's key-cursor id normalisation
+
+Next step (review round 1): Group A, R7.
