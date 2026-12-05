@@ -2757,6 +2757,38 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
   ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
   await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
+  /* ----- Post-merge check (v1.1.5 with v1.1.3): an unchanged edit ended by the toolbar Undo must not lose the redo entry's password ----- */
+  await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('test.pdf',null);
+  await e70(()=>__f.History.push('PM edit A'));/* an earlier entry below the password's, for the 'below' variant */
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.fill('.dlg.pw input[aria-label="Password"]','PM pw 1');await p70.fill('.dlg.pw input[aria-label="Password again"]','PM pw 1');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const pmRes=[];
+  for(const pmHow of ['below','actions','click']){
+    await e70(()=>__f.History.undoNow());
+    await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    await e70(()=>__f.setTool('edittext'));
+    const pmPos=await e70(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text)),r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;
+      return {x:r.left+(l.ux0+6)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await p70.mouse.click(pmPos.x,pmPos.y);
+    await p70.waitForFunction(()=>!!__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+    const pmOn=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow!=='click') await e70(()=>__fi.Actions.run('undo'));
+    else{const bb=await p70.locator('#top [data-act="undo"]').boundingBox();await p70.mouse.click(bb.x+bb.width/2,bb.y+bb.height/2);}
+    await p70.waitForTimeout(300);await idle75();
+    const pmMid=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    await e70(()=>__fi.Actions.run('redo'));
+    if(pmHow==='below'){await p70.waitForTimeout(200);await e70(()=>__fi.Actions.run('redo'));}/* the entry under the password's comes back first, then the password */
+    await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    const pmEnc=await encIn75(),pmPw=await e70(()=>({user:__f.App.pw?.user,pass:__f.App.sources.get(__f.App.primary).password}));
+    const pmEnd=await e70(()=>({undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow==='below') await e70(()=>{__f.History.undo.splice(0,1);__f.History.ui();});/* later variants have nothing under the password's entry */
+    pmRes.push({how:pmHow,pmOn,pmMid,pmEnd,pmEnc,pmPw});
+  }
+  ok('an unchanged Edit text ended by the toolbar Undo (nothing left to undo) keeps the undone password on the redo entry: after Redo the password is back and Folio’s stored copy is encrypted (v1.1.3 review U1 with v1.1.5)',
+    pmRes.every(r=>r.pmOn.on&&r.pmMid.redo===(r.how==='below'?2:1)&&r.pmEnd.undo===(r.how==='below'?2:1)&&r.pmEnd.redo===0&&r.pmPw.user==='PM pw 1'&&r.pmPw.pass==='PM pw 1'&&r.pmEnc.mem&&r.pmEnc.stored),pmRes);
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
