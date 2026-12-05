@@ -123,6 +123,8 @@ function bkPrefs(here,from,replace){
   }
   return out;
 }
+/* the document a library record belongs to: the key itself in docs and states, and in files the key without its /s/<id> or /a/<id> */
+const bkDocOf=(store,key)=>store==='files'?String(key).replace(/\/[sa]\/[^/]+$/,''):String(key);
 /* ===== end of backup files ===== */
 
 Object.assign(ICONS,{backup:'<path d="M4.5 8.5h15v11h-15z"/><path d="M3.5 4.5h17v4h-17z"/><path d="M9.5 12.5h5"/>'});
@@ -331,7 +333,7 @@ const Backup={
       for(const r of rows) r.c.disabled=!P.docs.c.checked;
       if(fams.length) P.fonts.s.textContent=fams.join(', ')+(!rep&&dup?(dup===fonts.length?' (already here)':` (${dup} of ${fonts.length} already here)`):'');
       const gone=[...(P.docs.c.checked&&docs.length&&local.length?[plural(local.length,'document')]:[]),...(P.fonts.c.checked&&fams.length&&fhere.length?[plural(fhere.length,'font')]:[])];
-      mnote.textContent=rep?(gone.length?`The ${bkList(gone)} kept here now are removed first.`:'Nothing kept here is removed.')+(P.settings.c.checked&&S?' The settings here are replaced.':'')
+      mnote.textContent=rep?(gone.length?`The ${bkList(gone)} kept here now are removed once the backup is read, unless part of it can’t be.`:'Nothing kept here is removed.')+(P.settings.c.checked&&S?' The settings here are replaced.':'')
         :'Adds the backup to what’s here: a document kept in both keeps its newer version, and the saved signatures and stamps are combined.';
       const n=closing().length;
       wnote.hidden=!n;wnote.textContent=n?`${n===1?'One open document is':n+' open documents are'} closed first, as restoring replaces ${n===1?'it':'them'}.`:'';
@@ -368,15 +370,15 @@ const Backup={
     if(App.pages.length&&!Home.on) Home.show();
     try{await Recent.render();}catch(e){}
     const what=bkSummary({docs:R.docs,fonts:R.fonts,settings:R.settings,langs:R.langs});
-    if(R.bad.length) await Dialog.open({title:'Part of the backup couldn’t be restored',body:h('div','bk-dlg',h('p','set-note',what==='nothing'?'Nothing was restored. These couldn’t be:':`Restored ${what}. These couldn’t be:`),h('ul','bk-bad',...R.bad.map(t=>h('li',null,t))))});
+    if(R.bad.length) await Dialog.open({title:'Part of the backup couldn’t be restored',body:h('div','bk-dlg',h('p','set-note',what==='nothing'?'Nothing was restored. These couldn’t be:':`Restored ${what}. These couldn’t be:`),h('ul','bk-bad',...R.bad.map(t=>h('li',null,t))),R.keptHere?h('p','set-note','Nothing was removed from what’s here, as the backup couldn’t be read in full.'):null)});
     else toast(what==='nothing'?'Nothing needed restoring: what you ticked is here already.':`Restored ${what}.`);
   },
   /* the restore itself: o = {replace, docsPart, docs (bkPlan's entries ticked), fonts, settings, langs}; what came back, and what couldn't */
   async apply(B,o,local,note=()=>{}){
-    const res={docs:0,fonts:0,settings:false,langs:0,bad:[]},dec=new TextDecoder(),Rg=x=>IDBKeyRange.bound(x+'/',x+'/\uffff');
+    const res={docs:0,fonts:0,settings:false,langs:0,bad:[],keptHere:false},dec=new TextDecoder(),Rg=x=>IDBKeyRange.bound(x+'/',x+'/\uffff');
     let tour=null;
     if(o.docsPart&&(o.docs.length||o.replace)){
-      const kept=new Set();/* replacing: what the backup brings, and what couldn't be read, so the copy here stays */
+      const kept=new Set();let failed=0;/* replacing: the ids the backup brings, as strings */
       const here=new Map(local.map(d=>[d.id,d])),D=new Map(B.M.documents.map(d=>[d.id,d]));
       for(const [i,p] of o.docs.entries()){
         const d=D.get(p.id);
@@ -395,22 +397,30 @@ const Backup={
             for(const [k,v] of files) S.files.put(v,k);
             S.states.put(state,d.id);S.docs.put(meta);
           });
-          res.docs++;kept.add(d.id);
+          res.docs++;kept.add(String(d.id));
           if(d.id===B.tour) tour=d.id;
-        }catch(e){console.warn('Folio restore',e);kept.add(d.id);res.bad.push(`${d.name||'A document'}: ${bkWhy(e)}`);}
+        }catch(e){console.warn('Folio restore',e);kept.add(String(d.id));failed++;res.bad.push(`${d.name||'A document'}: ${bkWhy(e)}`);}
       }
-      /* Replace removes the rest only now, after the backup was read: a document that couldn't be read keeps its copy here */
-      if(o.replace) await LibDB.tx(['docs','states','files'],'readwrite',S=>{
-        for(const n of ['docs','states','files']){const q=S[n].openKeyCursor();q.onsuccess=()=>{const c=q.result;if(!c) return;if(!kept.has(String(c.primaryKey).split('/')[0])) S[n].delete(c.primaryKey);c.continue();};}
+      /* Replace removes the rest only now, after the backup was read, and only when every ticked document came back: if one
+         couldn't be read the backup may be damaged, so nothing here is removed */
+      if(o.replace&&!failed) await LibDB.tx(['docs','states','files'],'readwrite',S=>{
+        for(const n of ['docs','states','files']){const q=S[n].openKeyCursor();q.onsuccess=()=>{const c=q.result;if(!c) return;if(!kept.has(bkDocOf(n,c.primaryKey))) S[n].delete(c.primaryKey);c.continue();};}
       });
+      else if(o.replace) res.keptHere=true;
     }
     if(o.fonts){
       note('Restoring your fonts…');
-      const here=(await UserFonts.tx('readonly',s=>s.getAll()))||[];
-      if(o.replace) await UserFonts.tx('readwrite',s=>s.clear());
-      for(const f of B.M.fonts){
+      const here=(await UserFonts.tx('readonly',s=>s.getAll()))||[],got=[];
+      let fbad=0;
+      for(const f of B.M.fonts){/* read them all first: Replace removes nothing before that */
         if(!o.replace&&here.some(x=>x.key===f.key&&x.st===f.st)) continue;
-        try{const {path,...meta}=f;if((await UserFonts.put({...meta,bytes:await B.get(path)}))==null) throw new Error('it couldn’t be kept in this browser');res.fonts++;}
+        try{const {path,...meta}=f;got.push({...meta,bytes:await B.get(path)});}
+        catch(e){fbad++;res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
+      }
+      if(o.replace&&!fbad) await UserFonts.tx('readwrite',s=>s.clear());
+      else if(o.replace) res.keptHere=true;
+      for(const f of got){
+        try{if((await UserFonts.put(f))==null) throw new Error('it couldn’t be kept in this browser');res.fonts++;}
         catch(e){res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
       }
       UserFonts.list=[];await UserFonts.load();UserFonts.changed();

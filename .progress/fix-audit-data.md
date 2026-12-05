@@ -59,12 +59,14 @@ Group B, tabs, library saves, docs:
 - [x] NB2 the C1-2 check asserts its clean-document precondition
 - [x] NB3 files.md and model.md (Lib.commit, putMeta)
 Group C, backup and passwords:
-- [ ] R2 a damaged backup never removes documents in Replace
-- [ ] R3 the same for fonts: read first, remove only when everything read
-- [ ] R5 Protect.store serialized
-- [ ] R6 undo of Remove password re-encrypts the stored copy
-- [ ] NC1 Replace's key-cursor id normalisation
+- [x] R2 a damaged backup never removes documents in Replace
+- [x] R3 the same for fonts: read first, remove only when everything read
+- [x] R5 Protect.store serialized
+- [x] R6 undo of Remove password re-encrypts the stored copy
+- [x] NC1 Replace's key-cursor id normalisation
 
 Done (review round 1, Group A): R7 (Feedback.names takes App.sources' Map values, one try per part), R8 (Hooks.seen from Lib.open and Recent.render; FB_FILE takes copy suffixes, lowercase words, heic/heif/avif/jfif, leading ordinary words kept by fbFile), NA1 (clear the draft after the dialog closes; check 89 fills the text). Unit 264 pass; browser part 3 121 pass (new check fails without the fix).
 
-Next step (review round 1): Group B, R1.
+Done (review round 1, Group C): R2 (Replace removes nothing when a ticked document failed; res.keptHere; dialog note), R3 (fonts read first, cleared only when all read), NC1 (bkDocOf, String ids), R5 (Protect.store queued, _store), R6 (Remove keeps App.pw; dialog prefill guarded). Unit 265; browser part 3 128 pass; the new checks fail without the fixes.
+
+Next step (review round 1): Opus re-review (main session).
