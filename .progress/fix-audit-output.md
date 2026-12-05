@@ -42,6 +42,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - C3-3: PageOps.done wraps the page's /Contents in q/Q once per page (WeakSet on the writer). Check in smoke.js part 2 (before 'Fonts drawn as paths'), test PDF from tests/browser/mkaudit.py (called by page.py). The page's own unbalanced q stays unbalanced (depth 1 in the check), only Folio's part is isolated.
 - C3-7/S-chars-16: urlAscii (unit-tested) + pdfUri hex strings in save.js and pagetools.js; measure.js R/U use PDFHexString.fromText (no browser check for measure). A plain URL gets a trailing slash from URL.href: the old link check now expects it.
 - C3-9: eachActionOf/goToFixer in save.js; fixAnnots handles non-Link annots' and the page's A/AA, pruneFields the fields'. OpenAction, named dests and bookmarks were already handled. Check in smoke.js (same section).
+- Independent check of group 3: C3-3's wrap was redundant (pdf-lib's PageLeaf.normalize, called by PageOps' constructor, already wraps /Contents in q...Q), and its browser check passed without the fix; removed the PageOps.done change, kept the check as a guard. C3-7, S-chars-16 and C3-9 checks fail without their fixes.
 
 ## Next step
 Group 4: S-chars-17, then S-cid-1.

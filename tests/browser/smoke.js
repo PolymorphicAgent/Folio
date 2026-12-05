@@ -840,7 +840,7 @@ L=[a['/A']['/URI'] for a in P.pages[0].Annots if a.get('/Subtype')=='/Link']
 O=P.Root.Outlines.First.A.URI
 print(json.dumps({'depth':d,'neg':neg,'link':[bytes(u).decode('latin-1') for u in L],'bm':bytes(O).decode('latin-1'),'str':[type(u).__name__ for u in L]}))`,path.join(D7,'unbalanced-saved.pdf')]).toString());}catch(e){console.log('balance check failed',String(e.stderr||e).slice(-300));}
   ok('saved: a link’s and a bookmark’s web address is ASCII (percent-encoded) with no escaping to break, and pikepdf opens the file',BAu.link?.length===1&&BAu.link[0]==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&BAu.bm==='https://example.com/(x/y/%C3%A9',BAu);
-  ok('saved: shapes and text added to a page whose own content leaves a q, a cm and a fill set are drawn where Folio put them, and the content stays balanced against the page’s own extra q',BAu.depth===1&&!BAu.neg&&FAu.px?.[0]?.[2]>120&&FAu.px[0][1]<60&&FAu.px[0][3]<60&&FAu.px?.[1]?.[0]<120,[BAu,FAu.px]);
+  ok('saved: shapes and text added to a page whose own content leaves a q, a cm and a fill set are drawn where Folio put them, and the content stays balanced against the page’s own extra q (pdf-lib wraps it itself)',BAu.depth===1&&!BAu.neg&&FAu.px?.[0]?.[2]>120&&FAu.px[0][1]<60&&FAu.px[0][3]<60&&FAu.px?.[1]?.[0]<120,[BAu,FAu.px]);
   await openAu(path.join(D7,'gotos.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
   await saveAu(path.join(D7,'gotos-saved.pdf'));

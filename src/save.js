@@ -519,17 +519,7 @@ class PageOps{
     for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
     this.s+=s+'Q\n';
   }
-  /* The page's own content is wrapped in q ... Q once, so what it leaves set (an unbalanced q, a cm, a color) can't move or tint what's added after it */
-  done(){
-    if(!this.s) return;
-    const ctx=this.w.doc.context,w=this.w,wrapped=w.wrapped||=new WeakSet(),n=this.pg.node;
-    if(!wrapped.has(n)){
-      wrapped.add(n);
-      const C=pLook(ctx,n.get(pNm('Contents')));
-      if(C&&(!(C instanceof PDFLib.PDFArray)||C.size()>0)) n.wrapContentStreams(ctx.register(ctx.flateStream('q\n')),ctx.register(ctx.flateStream('Q\n')));
-    }
-    n.addContentStream(ctx.register(ctx.flateStream(this.s)));
-  }
+  done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
