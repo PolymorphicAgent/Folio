@@ -26,9 +26,9 @@ Group 3, the writer:
   **Decision:** the audit's fix: fixAnnots also remaps or drops GoTo destinations in /A and /AA of non-Link annotations (widgets included), and pruneFields does the same for a field's /AA, with the same page mapping; an action whose target page is gone is deleted. Then look at the other ways a deleted page can stay reachable (the catalog's /OpenAction, named destinations in /Dests or the /Names tree, outline items): fix any that keep a deleted page's content in the file the same way, or note in this file why they don't. Check: a test PDF with a push button whose /A is a GoTo to page 3 (plus a Link to page 3); delete page 3, save: pikepdf finds none of page 3's content in the file (search every stream for its marker text), and the button's action is gone; a GoTo to a kept page is remapped and still works.
 
 Group 4, fonts in saved files:
-- [ ] S-chars-17 Text-box comments always get /DA /Helv (src/save.js)
+- [x] S-chars-17 Text-box comments always get /DA /Helv (src/save.js)
   **Decision:** the audit's fix: the DA names `FFONT[o.font||'sans']` (forms.js). No /DS. Check: saved serif and mono text boxes have /TiRo and /Cour in their /DA (pikepdf).
-- [ ] S-cid-1 A CID-keyed CFF user font whose glyph ids differ from its CIDs draws the wrong glyphs in pdfium (src/pdffonts.js, src/fonts.js)
+- [x] S-cid-1 A CID-keyed CFF user font whose glyph ids differ from its CIDs draws the wrong glyphs in pdfium (src/pdffonts.js, src/fonts.js)
   **Decision:** embed a CID-keyed CFF font as its bare CFF table (FontFile3 /Subtype /CIDFontType0C) instead of the OpenType wrapper, keeping the codes and /W by CID (the spec's way, and how Acrobat writes such fonts). If pdfium still draws the wrong glyphs that way, renumber the charset to identity instead (as cffToCID does for name-keyed fonts) and write the codes and /W by glyph id. Name-keyed CFF fonts converted by cffToCID may stay as they are. The browser check 'saved, their glyphs are the right ones: drawn like the font file itself, by CID' must pass and its entry leaves tests/known-failures.json; the identity-font check keeps passing, and the suite's PDF.js stand-in still draws both right.
 
 Wrap-up (the agent's part; the main session does the merge prep):
@@ -43,9 +43,11 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - C3-7/S-chars-16: urlAscii (unit-tested) + pdfUri hex strings in save.js and pagetools.js; measure.js R/U use PDFHexString.fromText (no browser check for measure). A plain URL gets a trailing slash from URL.href: the old link check now expects it.
 - C3-9: eachActionOf/goToFixer in save.js; fixAnnots handles non-Link annots' and the page's A/AA, pruneFields the fields'. OpenAction, named dests and bookmarks were already handled. Check in smoke.js (same section).
 - Independent check of group 3: C3-3's wrap was redundant (pdf-lib's PageLeaf.normalize, called by PageOps' constructor, already wraps /Contents in q...Q), and its browser check passed without the fix; removed the PageOps.done change, kept the check as a guard. C3-7, S-chars-16 and C3-9 checks fail without their fixes.
+- S-chars-17: the FreeText /DA names FFONT[o.font] (/Helv, /TiRo, /Cour). Check in smoke.js part 2 (comments section); fails without the fix.
+- S-cid-1: PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
 
 ## Next step
-Group 4: S-chars-17, then S-cid-1.
+Group 4 is done. Wrap-up: run the full suites (unit, server, browser) once, then the main session does the merge prep.
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.

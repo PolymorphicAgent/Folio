@@ -575,7 +575,7 @@ class PdfWriter{
       else if(o.type==='shape'){A.BS=o.stroke?bs:{W:0};const f=rgbOf(o.fill);if(f) A.IC=f.map(fx);}
       else if(o.type==='text'){
         const k=(rgbOf(o.color||'#000')||[0,0,0]).map(fx);
-        Object.assign(A,{DA:PDFString.of(`/Helv ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
+        Object.assign(A,{DA:PDFString.of(`/${FFONT[o.font||'sans']||'Helv'} ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
         if(o.bd) A.BS={W:o.bw||1};
       }
       const ref=ctx.register(ctx.obj(A));

@@ -487,7 +487,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     f.objsChanged(p);
     const p2=f.App.pages[1];
     p2.objs.push({id:'c12',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:3,fill:null,x:100,y:200,w:300,h:200,rot:0,ann:A('Outer box')},
-      {id:'c13',type:'note',color:'#FFD43B',x:240,y:280,w:20,h:20,rot:0,ann:A('Inside the box')});
+      {id:'c13',type:'note',color:'#FFD43B',x:240,y:280,w:20,h:20,rot:0,ann:A('Inside the box')},
+      {id:'c14',type:'text',text:'Serif note',font:'serif',size:14,color:'#000000',align:'left',lh:1.2,pad:4,auto:true,x:100,y:500,w:120,h:30,rot:0,ann:A('')},
+      {id:'c15',type:'text',text:'Mono note',font:'mono',size:14,color:'#000000',align:'left',lh:1.2,pad:4,auto:true,x:100,y:550,w:120,h:30,rot:0,ann:A('')});
     f.objsChanged(p2);
     const p3=f.App.pages[2];f.Pages.rotate([p3],90);
     p3.objs.push({id:'c11',type:'note',color:'#FFD43B',x:100,y:100,w:20,h:20,rot:270,ann:A('Upright')});f.objsChanged(p3);
@@ -503,6 +505,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('highlight quads, ink strokes and line endings',A0[2].q===8&&A0[6].ink===1&&A0[5].le.join()==='/None,/ClosedArrow',[A0[2].q,A0[6].ink,A0[5].le]);
   const [hl8,ul8,so8,ln8,ik8,sq8,in8,tb8,st8,nt8]=F10.px;
   ok('saved comments look as they do in Folio',hl8[1]>230&&hl8[2]>200&&hl8[3]<150&&ul8[3]>ul8[1]&&ul8[0]<170&&so8[1]>so8[2]&&so8[0]<170&&ln8[1]>ln8[2]&&ik8[0]<150&&sq8[0]<150&&in8[0]>240&&tb8[0]<100&&st8[2]>st8[1]&&nt8[1]>200&&nt8[3]<120,F10.px);
+  const DA10=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);print(json.dumps([str(a.DA) for a in P.pages[1].get('/Annots',[]) if a.get('/Subtype')=='/FreeText']))`,f10]).toString());
+  ok('a text-box comment names its own font in /DA (Times for serif, Courier for mono)',DA10.some(d=>/^\/TiRo /.test(d))&&DA10.some(d=>/^\/Cour /.test(d)),DA10);
   ok('a note on a turned page is saved with it',F10.annx[2].length===1&&F10.annx[2][0].c==='Upright'&&F10.rot[2]===90,F10.annx[2]);
   const [fc11]=await Promise.all([p8.waitForEvent('filechooser'),p8.click('#top [data-act="open"]')]);
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
@@ -1357,9 +1361,9 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const [dl50]=await Promise.all([p28.waitForEvent('download',{timeout:60000}),p28.click('#top [data-act="save"]')]);const f50=path.join(D7,'cff.pdf');await dl50.saveAs(f50);
   const cffChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.map(String)]).toString());}catch(e){console.log('cffchk failed',String(e.stderr||e).slice(-300));return {};}};
   const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]),C3=cffChk(UNIFULL,uniTxt,o28.boxes[2]);
-  let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
-  const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&x[2]==='/OpenType');
-  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 /OpenType, text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
+  let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt,UNI]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
+  const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&(x[2]==='/OpenType'||x[2]==='/CIDFontType0C'));
+  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 (bare CFF for CID-keyed ones), text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by glyph names (Latin Modern)',C1.corr>0.85,[C1.corr]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (the full Unifont sample, glyph ids equal to CIDs)',C3.corr>0.85,[C3.corr,C3.fonts,uniTxt]);
   ok('the sparse CID font was embedded (CIDFontType0) and rendered: its font found and a finite correlation, so a crash or an empty render is a failure, not a known one',(C2.fonts||[]).some(f=>/Sparse/.test(f[0])&&f[1]==='/CIDFontType0')&&Number.isFinite(C2.corr)&&(C2.text||'').includes(uniTxt),[C2.fonts,C2.corr,C2.text,uniTxt]);

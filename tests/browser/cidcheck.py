@@ -2,7 +2,7 @@
 text are mapped through the embedded font program's CFF charset to glyph ids, and each must be the glyph the font's own
 cmap gives for that character. Holds for the sparse test font today (CIDs written as codes) and after any fix of S-cid-1
 (renumbered charset or bare CFF), so it is not a known failure.
-Usage: python cidcheck.py saved.pdf FamilyRegex text   (prints JSON: {found, codes, gids, expected, ok})"""
+Usage: python cidcheck.py saved.pdf FamilyRegex text fontfile   (prints JSON: {found, codes, gids, expected, ok})"""
 import io, json, re, sys
 
 import pikepdf
@@ -20,8 +20,17 @@ for key, v in pg.Resources.Font.items():
     if f3 is None:
         continue
     out['found'] = True
-    font = TTFont(io.BytesIO(f3.read_bytes()))
-    order = font.getGlyphOrder()
+    raw = f3.read_bytes()
+    if f3.get('/Subtype') == '/OpenType':
+        order = TTFont(io.BytesIO(raw)).getGlyphOrder()
+    else:
+        # bare CFF (/CIDFontType0C): its charset gives the glyph order
+        from fontTools.cffLib import CFFFontSet
+        cs_ = CFFFontSet()
+        cs_.decompile(io.BytesIO(raw), None)
+        order = list(cs_[0].charset)
+    # the font file itself (argv[4]) says which glyph each character is
+    font = TTFont(sys.argv[4])
     cmap = font.getBestCmap()
     cs = pg.Contents
     data = b''.join(c.read_bytes() for c in (cs if isinstance(cs, pikepdf.Array) else [cs]))

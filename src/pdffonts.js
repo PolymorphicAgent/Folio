@@ -265,7 +265,8 @@ PdfWriter.prototype.twinsDone=function(){
   for(const E of this.twins?.values()||[]){
     const t=E.T.t,k=1000/t.upm,G=[...E.used.keys()].sort((a,b)=>a-b),W=[];
     for(const g of G) W.push(g,[Math.round(t.adv[E.T.gid?E.T.gid.get(g)??g:g]*k)]);
-    const ff=ctx.register(ctx.flateStream(E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
+    /* a CID-keyed CFF goes in as its bare CFF table: pdfium maps CIDs through the charset only for that, not for the OpenType wrapper */
+    const cffT=E.T.cid&&sfTables(E.T.bytes)['CFF '],ff=ctx.register(cffT?ctx.flateStream(cffT,{Subtype:'CIDFontType0C'}):ctx.flateStream(E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
     const fd=ctx.register(ctx.obj({Type:'FontDescriptor',FontName:E.T.name,Flags:32+(E.T.st.includes('i')?64:0),FontBBox:t.bbox.map(v=>Math.round(v*k)),ItalicAngle:t.ital,
       Ascent:Math.round(t.asc*k),Descent:Math.round(t.desc*k),CapHeight:Math.round(t.cap*k),StemV:E.T.st.includes('b')?120:80,[E.T.cff?'FontFile3':'FontFile2']:ff}));
     const cid=ctx.register(ctx.obj({Type:'Font',Subtype:E.T.cff?'CIDFontType0':'CIDFontType2',BaseFont:E.T.name,CIDSystemInfo:{Registry:PDFString.of('Adobe'),Ordering:PDFString.of('Identity'),Supplement:0},FontDescriptor:fd,DW:1000,W,...(E.T.cff?{}:{CIDToGIDMap:'Identity'})}));
