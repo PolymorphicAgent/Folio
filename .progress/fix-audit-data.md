@@ -70,3 +70,19 @@ Done (review round 1, Group A): R7 (Feedback.names takes App.sources' Map values
 Done (review round 1, Group C): R2 (Replace removes nothing when a ticked document failed; res.keptHere; dialog note), R3 (fonts read first, cleared only when all read), NC1 (bkDocOf, String ids), R5 (Protect.store queued, _store), R6 (Remove keeps App.pw; dialog prefill guarded). Unit 265; browser part 3 128 pass; the new checks fail without the fixes.
 
 Suites after review round 1 (2026-12-04): unit 265 passed, server 64 passed, browser 376 passed + 1 known (S-cid-1). Docs checked: status, notes/ (documents, feedback, pdf-output, text-and-fonts), model, extending, files, decisions match the round.
+
+## Review round 2 (Opus re-review of round 1, 2026-12-04): fixes
+Findings and decisions: the session scratchpad's rv113b_fixes.md (named in the agents' prompts). Never use `git stash`.
+Group A, feedback and tabs:
+- [ ] S1 FB_FILE: any whitespace between words; no punctuation stop except after ! and ?
+- [ ] S2 _close(id, to) returns to the user's document with no detour through the neighbour
+- [ ] S3 a check for Lib.open noting a kept document's source names
+- [ ] SN1 files.md and extending.md for Feedback.seen, note, Hooks.seen; orphaned comment
+Group B, backup and passwords:
+- [ ] S4 one rule for the whole restore: Replace removes nothing when any ticked part failed
+- [ ] S6 fonts: put first, then delete stale records in one transaction (no duplicates, a failed put keeps the local font)
+- [ ] S5 snapshots keep their passwords in memory; an empty open password counts as missing
+- [ ] SN2 documents.md restore paragraph, files.md (bkDocOf, store/_store)
+- [ ] SN3 a check that a removed password isn't prefilled
+
+Next step (review round 2): Group A, S1.
