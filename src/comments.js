@@ -510,7 +510,7 @@ lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
 const Pen={last:null};
-Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,
+Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   enter(){status('Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
   leave(){status('');Pen.last=null;},
   down(e,hit){

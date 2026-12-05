@@ -100,6 +100,7 @@ def build_harness():
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
         cline(app, 'const isSplit='), func(app, 'groupTools'),
+        between(read('look.js'), '/* ===== Strip separators', '/* ===== end of strip separators'),
         between(view2, 'const PAPERS=', 'function pdfDate'), func(view2, 'pdfDate'),
         func(images, 'parseTiff'), func(images, 'parseJpeg'), func(images, 'parsePng'),
         func(images, 'webpInfo'), func(images, 'svgSize'), func(images, 'svgPrep'),
@@ -152,6 +153,10 @@ const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
 
 // --- A group's tools, flattened (split buttons, separators)
 ok('groupTools flattens split members and drops separators',groupTools({items:['a','|','b',{id:'s',label:'S',items:['c','d','-','e']},'|',{id:'t',label:'T',items:['f']}]}).join()==='a,b,c,d,e,f');
+ok('stripSeps hides separators first, last and doubled among the shown items',JSON.stringify(stripSeps(['s','i','s','h','s','i','s','h','s']))==='[true,false,false,false,true,false,true,false,true]',stripSeps(['s','i','s','h','s','i','s','h','s']));
+ok('stripSeps keeps one separator between shown groups',JSON.stringify(stripSeps(['i','i','s','i','s','i']))==='[false,false,false,false,false,false]');
+ok('stripSeps: a separator between two shown items with hidden ones between stays single',JSON.stringify(stripSeps(['i','s','h','h','s','i']))==='[false,false,false,false,true,false]');
+ok('menuSeps drops leading, trailing and doubled separators',menuSeps(['-','a','-','-','b','-']).join()==='a,-,b'&&menuSeps(['-']).length===0&&menuSeps([]).length===0&&menuSeps(['a','b']).join()==='a,b');
 ok('groupTools of a group without items',groupTools({}).length===0);
 
 // --- Object geometry and snapping

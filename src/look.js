@@ -272,9 +272,36 @@ const FDX={
   };
 }
 
+/* ===== Strip separators (pure, unit-tested) =====
+   stripSeps(t): t lists the strip's children as 'i' (shown), 'h' (hidden in More) or 's' (a separator); the answer says for
+   each whether to hide it: none first, last or doubled among the shown items.
+   menuSeps(a): More's menu items with '-' wherever a group ended; no '-' first, last or doubled. */
+function stripSeps(t){
+  const hide=t.map(()=>false);
+  let seen=false,last=-1;
+  t.forEach((x,i)=>{
+    if(x==='i'){seen=true;last=-1;}
+    else if(x==='s'){if(!seen||last>=0) hide[i]=true;else last=i;}
+  });
+  if(last>=0) hide[last]=true;
+  return hide;
+}
+function menuSeps(a){
+  const out=[];
+  for(const x of a){
+    if(x==='-'&&(!out.length||out[out.length-1]==='-')) continue;
+    out.push(x);
+  }
+  if(out[out.length-1]==='-') out.pop();
+  return out;
+}
+/* ===== end of strip separators ===== */
+
 /* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
-   don't fit go in a More menu. Re-fitted whenever the strip's width changes (window, side panels) and when it's rebuilt; More shows the highlighter
-   when the tool in use is inside it. */
+   don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
+   never go. The strip is fitted when the window's width changes and when it is rebuilt (side panels don't change its width:
+   they sit beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
+   separators. More shows the highlighter when the tool in use is inside it. */
 const StripFit={
   fit(){
     const s=$('#strip');
@@ -289,15 +316,21 @@ const StripFit={
     if(s.scrollWidth<=s.clientWidth+1) return;
     const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
     s.append(more);
-    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) kids[i].classList.add('ovf');
-    for(let i=kids.length-1;i>=0;i--){if(kids[i].classList.contains('ovf')) continue;if(kids[i].matches('.sep')) kids[i].classList.add('ovf');else break;}
+    const pinned=k=>k.matches('.pin,.split:has(.pin)');
+    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) if(!pinned(kids[i])) kids[i].classList.add('ovf');
+    /* separators left first, last or doubled among the shown items go too */
+    const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
+    kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
     more.addEventListener('click',()=>{
-      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool,.split'));
-      /* a split button hidden here shows as its members (step B refines the separators) */
-      Menu.open(more,H.flatMap(b=>{
-        if(b.matches('.split')) return splitMenu(splitById(b.dataset.split));
-        const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
-        return [{label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()}];}));
+      const items=[];
+      for(const k of kids){
+        const hidden=k.classList.contains('ovf')&&k.matches('.tool,.split');
+        if(!hidden){items.push('-');continue;}
+        if(k.matches('.split')){items.push('-',...splitMenu(splitById(k.dataset.split)),'-');continue;}
+        const id=k.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[k.dataset.act];
+        items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>k.click()});
+      }
+      Menu.open(more,menuSeps(items));
     });
     this.mark();
   },

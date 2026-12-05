@@ -75,6 +75,11 @@ button:disabled{cursor:default}
 .pager input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
 .of{color:var(--ink-2);font-variant-numeric:tabular-nums;padding:0 4px 0 6px;white-space:nowrap}
 .zoomer{display:flex;align-items:center;gap:2px;margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
+/* narrower than 1100 px the right column keeps its full width (the buttons never run under the zoom box) and the left one gives way: the document name shortens first */
+@media (max-width:1100px){#top{grid-template-columns:minmax(0,1fr) auto max-content}.brand .bn{display:none}.brand{padding:0 6px}}
+@media (max-width:1000px){#top [data-act="keys"],.docname,.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
+@media (max-width:480px){#pw-st,#lib-st{display:none!important}}
+@media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 .zbtn{display:inline-flex;align-items:center;justify-content:center;gap:2px;height:30px;min-width:70px;padding:0 8px;border-radius:var(--r-s);border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .zbtn:hover{background:var(--chrome-2)}
 #busy{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -200,7 +205,11 @@ button:disabled{cursor:default}
 .insp-top{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 0 16px;font-weight:600}
 #app:is(.side-on,.insp-on) #scrim{display:block}
 .brand .bn,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
-.brand{padding:0 6px}
+#top{gap:4px;padding:0 6px}
+#top [data-act="print"]{display:none}#top .ib{width:32px}
+#status:empty{padding:0}.t-l,.t-c,.t-r{gap:2px}.hist{margin-left:0}#top .hist .ib{width:30px}
+.of{display:none}.pager input{width:36px}.zbtn{min-width:48px;padding:0 4px}
+.brand{padding:0 2px}
 .zoomer{margin-left:4px;padding-left:4px}
 .icon-m span{display:none}.btn.icon-m{padding:0 9px}
 #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px))}

@@ -5,7 +5,7 @@ const Actions={m:{},add(a){this.m[a.id]=a;},run(id,...x){const a=this.m[id];if(a
 const Groups=[
   {id:'view',label:'View',icon:'eye',items:[]},
   {id:'comment',label:'Annotate',icon:'annotate',items:[],note:''},
-  {id:'edit',label:'Edit',icon:'pen',items:[],note:'Text and image editing arrive in stage 2.'},
+  {id:'edit',label:'Edit',icon:'textcur',items:[],note:'Text and image editing arrive in stage 2.'},
   {id:'sign',label:'Sign',icon:'sign',items:[],note:'Fill & Sign tools arrive in stages 2 and 3.'},
   {id:'forms',label:'Forms',icon:'forms',items:[],note:'Form field tools arrive in stage 3.'},
   {id:'organize',label:'Organize',icon:'grid',items:[],note:'Page organizing arrives in stage 4.'},
@@ -92,7 +92,7 @@ function renderStrip(){
     if(it==='|'){s.append(h('span','sep'));continue;}
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
