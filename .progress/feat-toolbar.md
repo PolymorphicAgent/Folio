@@ -36,8 +36,8 @@ Step D, the tour, the shortcut sheet and docs:
 - [x] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md (the strip, the gaps fixed: More's separators, the 900 px top bar), files.md, extending.md (split buttons and `pin` as strip items; the flatten helper is how code reads a group's tools; PageSel's change event; disabled actions follow `on()`), notes/look.md if the strip's fitting rules are described there, README.md (what this adds moves from "Coming in version 2.0" into "What it does", if listed).
 
 Wrap-up (the agents' part; the main session does the merge prep):
-- [ ] Unit, server and browser suites pass
-- [ ] Docs checked against the final code
+- [x] Unit, server and browser suites pass (unit 275, server 64, browser 425 passed + 1 known S-cid-1)
+- [x] Docs checked against the final code (nothing missing: decisions, status, files, extending, look.md, README, tour all cover it; model.md needs nothing, PageSel is UI state already described)
 
 ## Done
 - Step A (all of A1 to A6), committed. Unit 270, browser parts 1 and 2 pass (full run: only the More-menu check needed its `hid` text widened for split wrappers; part 3 untouched by it).
@@ -58,7 +58,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Step D (D1 to D3), committed. Unit 275 (new: the tour's Annotate page names Shapes, Measure and Scale; fails on old tour.js), browser part 1 passes. D2: nothing new bound, step A's smoke check already covers the sheet listing every Annotate key. Docs: decisions.md (Claude's choices for the toolbar and top bar), status.md, files.md, extending.md (Strip items, pagesel), look.md, README (tidier toolbar removed from Coming in 2.0).
 
 ## Next step
-Wrap-up: full suites (unit, server, browser) and docs check against final code; then the main session's merge prep.
+Opus review (main session)
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.
