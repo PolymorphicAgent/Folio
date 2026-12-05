@@ -102,6 +102,12 @@ const Lib={
     const size=srcs.reduce((n,s)=>n+(s.bytes?.length||0),0)+used.reduce((n,a)=>n+(a.blob?.size||0),0)+all.length;
     return {snap,state,files,every,drop,size};
   },
+  /* what a save wrote counts as stored only while the source still has those bytes: Protect.reSource drops the key when it
+     swaps a source's bytes, and a save already in flight must not put it back (undo of a password during a save) */
+  keepStored(files,sources,id,into=this.stored){
+    const cur=new Map([...sources.values()].map(s=>[`${id}/s/${s.id}`,s.bytes]));
+    for(const [k,v] of files) if(!cur.has(k)||cur.get(k)===v) into.add(k);
+  },
   async write(){
     const gen=this.gen,ver=this.ver,id=App.docId||(App.docId=uid('d')),now=Date.now();
     this.st='saving';this.ui();
@@ -113,7 +119,7 @@ const Lib={
       const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
       await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
       if(gen!==this.gen) return;
-      for(const [k] of files) this.stored.add(k);
+      this.keepStored(files,App.sources,id);
       for(const k of drop) this.stored.delete(k);
       Object.assign(this,{thumb,thumbKey:tk,created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
       this.saved=Math.max(this.saved,ver);
@@ -194,7 +200,6 @@ const Lib={
     return r;
   },
   /* a record written again keeps what isn't the document's own state (pinned) */
-  putMeta(S,meta){const r=S.docs.get(meta.id);r.onsuccess=()=>S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);return r;},
   /* stage 7 part 3: pinned documents list first and are never removed */
   async pin(id,on){await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(!r.result) return;const o={...r.result};if(on) o.pinned=true;else delete o.pinned;S.docs.put(o);};return r;});},
   /* documents unused for longer than Settings says (Prefs keepDays; 0 keeps them) leave this browser; pinned and open ones stay */

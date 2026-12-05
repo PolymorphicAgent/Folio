@@ -95,7 +95,14 @@ const Docs={
     if(e.parked){
       const st=e.parked;
       /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
-      if(Lib.on()?!(await this.saveParked(e)):st.dirty){await this._activate(id);if(App.docId===id) return this._close(id);return;}
+      if(Lib.on()?!(await this.saveParked(e)):st.dirty){
+        const back=App.docId;/* the document the user was in */
+        await this._activate(id);
+        if(App.docId!==id) return;
+        await this._close(id);
+        if(back&&back!==id&&App.docId!==back&&this.has(back)) await this._activate(back);
+        return;
+      }
       if(e.parked!==st||!this.has(id)) return;
       for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
       for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
@@ -104,6 +111,7 @@ const Docs={
       if(this.busy()) return;
       Mode.cur?.commit?.();
       if(!(await this.closeOk())) return;
+      if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
       resetDoc();/* destroys this document's PDFs and images */
@@ -179,7 +187,7 @@ const Docs={
       const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:hide?null:L.thumb||null,...(hide?{locked:true}:{}),view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
       try{
         await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
-        for(const [k] of P.files) L.stored.add(k);
+        Lib.keepStored(P.files,st.sources||new Map(),id,L.stored);
         for(const k of P.drop) L.stored.delete(k);
         Object.assign(L,{inLib:true,at:Date.now(),st:'saved',err:null,created:meta.created,opened:meta.opened});
         L.saved=Math.max(L.saved,ver);
@@ -389,7 +397,10 @@ const TabBar={
   if(!App.pages.length) return true;
   if(Docs.busy()) return false;
   const id=App.docId;
-  if(!(await Docs.park())) return cd1(next);
+  if(!(await Docs.park())){
+    if(App.docId!==id||Docs.entry(id)?.parked) return false;/* another switch got in during the park: don't answer for the document it brought in */
+    return cd1(next);
+  }
   Docs.after=id;Docs.pend=id;Docs.watch();
   return true;
 };}

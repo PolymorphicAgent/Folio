@@ -53,11 +53,11 @@ Group A, feedback privacy:
 - [x] R8 names read in Lib.open and the home page's list noted for scrubbing; FB_FILE hardened (R9's cases)
 - [x] NA1 the C4-6 check's cleanup order
 Group B, tabs, library saves, docs:
-- [ ] R1 C4-1's sibling: a park through confirmDiscard racing a tab switch; _close's front branch
-- [ ] R4 Lib.write/saveParked re-add a stored key after reSource dropped it (undo during a save)
-- [ ] NB1 after closing a background tab that had to ask, go back to the document the user was in
-- [ ] NB2 the C1-2 check asserts its clean-document precondition
-- [ ] NB3 files.md and model.md (Lib.commit, putMeta)
+- [x] R1 C4-1's sibling: a park through confirmDiscard racing a tab switch; _close's front branch
+- [x] R4 Lib.write/saveParked re-add a stored key after reSource dropped it (undo during a save)
+- [x] NB1 after closing a background tab that had to ask, go back to the document the user was in
+- [x] NB2 the C1-2 check asserts its clean-document precondition
+- [x] NB3 files.md and model.md (Lib.commit, putMeta)
 Group C, backup and passwords:
 - [ ] R2 a damaged backup never removes documents in Replace
 - [ ] R3 the same for fonts: read first, remove only when everything read
