@@ -377,6 +377,14 @@ const Backup={
   async apply(B,o,local,note=()=>{}){
     const res={docs:0,fonts:0,settings:false,langs:0,bad:[],keptHere:false},dec=new TextDecoder(),Rg=x=>IDBKeyRange.bound(x+'/',x+'/\uffff');
     let tour=null;
+    /* one rule for the whole restore: every ticked part is read first, and Replace removes nothing here when any of it failed */
+    const fhere=o.fonts?(await UserFonts.tx('readonly',s=>s.getAll()))||[]:[],fgot=[];
+    let fbad=0;
+    if(o.fonts) for(const f of B.M.fonts){
+      if(!o.replace&&fhere.some(x=>x.key===f.key&&x.st===f.st)) continue;
+      try{const {path,...meta}=f;fgot.push({...meta,bytes:await B.get(path)});}
+      catch(e){fbad++;res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
+    }
     if(o.docsPart&&(o.docs.length||o.replace)){
       const kept=new Set();let failed=0;/* replacing: the ids the backup brings, as strings */
       const here=new Map(local.map(d=>[d.id,d])),D=new Map(B.M.documents.map(d=>[d.id,d]));
@@ -403,26 +411,22 @@ const Backup={
       }
       /* Replace removes the rest only now, after the backup was read, and only when every ticked document came back: if one
          couldn't be read the backup may be damaged, so nothing here is removed */
-      if(o.replace&&!failed) await LibDB.tx(['docs','states','files'],'readwrite',S=>{
+      if(o.replace&&!failed&&!fbad) await LibDB.tx(['docs','states','files'],'readwrite',S=>{
         for(const n of ['docs','states','files']){const q=S[n].openKeyCursor();q.onsuccess=()=>{const c=q.result;if(!c) return;if(!kept.has(bkDocOf(n,c.primaryKey))) S[n].delete(c.primaryKey);c.continue();};}
       });
-      else if(o.replace) res.keptHere=true;
     }
+    if(o.replace&&(fbad||res.bad.length)) res.keptHere=true;
     if(o.fonts){
       note('Restoring your fonts…');
-      const here=(await UserFonts.tx('readonly',s=>s.getAll()))||[],got=[];
-      let fbad=0;
-      for(const f of B.M.fonts){/* read them all first: Replace removes nothing before that */
-        if(!o.replace&&here.some(x=>x.key===f.key&&x.st===f.st)) continue;
-        try{const {path,...meta}=f;got.push({...meta,bytes:await B.get(path)});}
-        catch(e){fbad++;res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
+      const ok=[];let pbad=0;
+      for(const f of fgot){
+        try{if((await UserFonts.put(f))==null) throw new Error('it couldn’t be kept in this browser');ok.push(f);res.fonts++;}
+        catch(e){pbad++;res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
       }
-      if(o.replace&&!fbad) await UserFonts.tx('readwrite',s=>s.clear());
-      else if(o.replace) res.keptHere=true;
-      for(const f of got){
-        try{if((await UserFonts.put(f))==null) throw new Error('it couldn’t be kept in this browser');res.fonts++;}
-        catch(e){res.bad.push(`${f.family||f.name||'A font'}: ${bkWhy(e)}`);}
-      }
+      /* put first, then drop what is stale in one go: a font that didn't go in keeps the copy here, and one that did leaves no
+         twin (same family and style under another id); Replace also drops the fonts the backup didn't bring, when nothing failed */
+      const put=new Set(ok.map(f=>f.id)),sig=new Set(ok.map(f=>f.key+'/'+f.st)),sweep=o.replace&&!res.keptHere&&!pbad;
+      if(o.replace) await UserFonts.tx('readwrite',s=>{for(const x of fhere) if(!put.has(x.id)&&(sweep||sig.has(x.key+'/'+x.st))) s.delete(x.id);});
       UserFonts.list=[];await UserFonts.load();UserFonts.changed();
     }
     if(o.settings&&B.S){

@@ -79,12 +79,16 @@ Group A, feedback and tabs:
 - [x] S3 a check for Lib.open noting a kept document's source names
 - [x] SN1 files.md and extending.md for Feedback.seen, note, Hooks.seen; orphaned comment
 Group B, backup and passwords:
-- [ ] S4 one rule for the whole restore: Replace removes nothing when any ticked part failed
-- [ ] S6 fonts: put first, then delete stale records in one transaction (no duplicates, a failed put keeps the local font)
-- [ ] S5 snapshots keep their passwords in memory; an empty open password counts as missing
-- [ ] SN2 documents.md restore paragraph, files.md (bkDocOf, store/_store)
-- [ ] SN3 a check that a removed password isn't prefilled
+- [x] S4 one rule for the whole restore: Replace removes nothing when any ticked part failed
+- [x] S6 fonts: put first, then delete stale records in one transaction (no duplicates, a failed put keeps the local font)
+- [x] S5 snapshots keep their passwords in memory; an empty open password counts as missing
+- [x] SN2 documents.md restore paragraph, files.md (bkDocOf, store/_store)
+- [x] SN3 a check that a removed password isn't prefilled
 
 Done (review round 2, Group A): S1 (any whitespace between words; stop only after ! and ?), S2 (_close(id,to) goes straight to the document the user was in; checks for Cancel and no detour), S3 (Lib.open note check), SN1 (docs, orphaned comment). Checks seen failing without the fixes. Unit 265; browser parts 1-3 pass.
 
 Next step (review round 2): Group B, S4.
+
+Done (review round 2, Group B): S4 (fonts read before the documents block; one rule: Replace removes no document and no font when anything ticked failed), S6 (fonts put first, then one transaction deletes stale local records; a failed put keeps the local font), S5 (missing() counts an empty open password as missing; History snapshots carry a random token for their passwords, held in memory only), SN2 (documents.md, files.md, pdf-output.md), SN3 (check that the Protect dialog after Remove is empty; it guards existing code, so it passes without the fix). Checks for S4/S6 and S5 seen failing without the fixes. Unit 265; browser part 3 134 pass.
+
+Next step (review round 2): Opus re-review (main session).

@@ -2054,6 +2054,24 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     const R=await __f.Backup.apply(bad,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
     return {n0,n1:__f.UserFonts.list.length,same:__f.UserFonts.list.some(x=>x.id===f.id),bad:R.bad.length,kept:R.keptHere};});
   ok('Replace with fonts reads every font before clearing: a font that can’t be read leaves the fonts here (R3)',r55f.n0>=1&&r55f.n1===r55f.n0&&r55f.same&&r55f.bad===1&&r55f.kept,r55f);
+  const r55x=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),f=__f.UserFonts.list[0];if(!f) return {nofont:true};
+    const {bytes,...meta}=f,out={};
+    /* a damaged font, every document read: the documents here stay (S4) */
+    const a={M:{documents:[{id:'zz-s4a',name:'Fine',state:'s.json',files:[]}],fonts:[{...meta,id:'zz-s4f',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) throw new Error('the font is damaged');return enc.encode('{}');}};
+    const Ra=await __f.Backup.apply(a,{replace:true,docsPart:true,docs:[{id:'zz-s4a'}],fonts:true,settings:false,langs:false},L),La=await __f.Lib.list();
+    out.a={kept:L.every(d=>La.some(x=>x.id===d.id)),flag:Ra.keptHere,n:La.length-L.length};
+    await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete('zz-s4a');S.states.delete('zz-s4a');});
+    /* a damaged document, the fonts read: the fonts here stay (S4) */
+    const b={M:{documents:[{id:'zz-s4b',name:'Broken',state:'bad.json',files:[]}],fonts:[{...meta,id:'zz-s4g',key:'zz-s4-key',path:'fonts/ok.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) return bytes;throw new Error('the document is damaged');}};
+    const Rb=await __f.Backup.apply(b,{replace:true,docsPart:true,docs:[{id:'zz-s4b'}],fonts:true,settings:false,langs:false},L);
+    out.b={local:__f.UserFonts.list.some(x=>x.id===f.id),flag:Rb.keptHere,got:Rb.fonts};
+    await __f.UserFonts.tx('readwrite',s=>s.delete('zz-s4g'));await __f.UserFonts.load();
+    /* one font damaged, one under another id with a local font's family and style: one record of that style afterwards (S6) */
+    const c={M:{documents:[],fonts:[{...meta,id:'zz-s6g',path:'fonts/ok.ttf'},{...meta,id:'zz-s6b',key:'zz-s6-key',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/bad/.test(p)) throw new Error('the font is damaged');return bytes;}};
+    const Rc=await __f.Backup.apply(c,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
+    out.c={same:__f.UserFonts.list.filter(x=>x.key===f.key&&x.st===f.st).length,id:__f.UserFonts.list.some(x=>x.id==='zz-s6g'),gone:!__f.UserFonts.list.some(x=>x.id===f.id),bad:Rc.bad.length};
+    return out;});
+  ok('Replace is one rule for the whole restore: a damaged font keeps the documents here, a damaged document keeps the fonts here, and a font that came back leaves no twin (S4, S6)',!r55x.nofont&&r55x.a.kept&&r55x.a.flag&&r55x.a.n===1&&r55x.b.local&&r55x.b.flag&&r55x.b.got===1&&r55x.c.same===1&&r55x.c.id&&r55x.c.gone&&r55x.c.bad===1,r55x);
   const r55n=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),ok1={M:{documents:[{id:'work/1',name:'Slash',state:'s.json',files:[]},{id:5,name:'Number',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>enc.encode('{}')};
     const R=await __f.Backup.apply(ok1,{replace:true,docsPart:true,docs:[{id:'work/1'},{id:5}],fonts:false,settings:false,langs:false},L),after=(await __f.Lib.list()).map(d=>d.id);
     await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const k of ['work/1',5]){S.docs.delete(k);S.states.delete(k);}});
@@ -2250,10 +2268,20 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.pw footer button:has-text("Remove protection")');
   await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
   const gone75=await encIn75();
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  const pre75b=await e70(()=>({u:[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value),pw:!!__f.App.pw}));/* SN3: a removed password isn't filled in again */
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('the Protect dialog after Remove protection doesn’t fill in the removed password (SN3)',pre75b.pw&&pre75b.u.length>=2&&pre75b.u.every(v=>v===''),pre75b);
   await e70(()=>__f.History.undoNow());
   await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
   const back75=await encIn75();
   ok('undoing Remove protection encrypts Folio’s stored copy again (R6)',pre75.pw&&!gone75.mem&&!gone75.stored&&back75.mem&&back75.stored,[pre75,gone75,back75]);
+  const lim75=await e70(async()=>{const pw0=__f.App.pw.user;__f.History.push('Change password');__f.App.protect={open:false,restrict:true,print:'high',edit:'any',copy:true};__f.App.pw={user:'',owner:'Own pw 5'};await __f.Protect.store();__f.markDirty();
+    __f.History.undoNow();await new Promise(r=>setTimeout(r,300));await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary);return {pw0,user:__f.App.pw.user,open:!!__f.App.protect?.open,enc:s.encrypted,pass:s.password};});
+  await idle75();await saved70();
+  const miss75=await e70(()=>{const keep=__f.App.pw;__f.App.pw={user:''};const m=__f.Protect.missing();__f.App.pw=keep;return m;});
+  ok('undoing a change to limits only brings the open password back, and an empty open password counts as missing (S5)',lim75.open&&lim75.user===lim75.pw0&&lim75.pw0==='New pw 9'&&lim75.enc&&lim75.pass==='New pw 9'&&miss75,[lim75,miss75]);
   await e70(()=>{const L=__f.Lib,real=__f.LibDB.tx;let first=true;window.__sv76=real;
     __f.LibDB.tx=async function(){if(first&&arguments[1]==='readwrite'&&arguments[0].includes('files')){first=false;__f.History.undoNow();await new Promise(r=>setTimeout(r,400));}/* the password is undone once the save has packed the encrypted bytes, before it writes them */return real.apply(this,arguments);};
     L.stored.delete(`${__f.App.docId}/s/${__f.App.primary}`);L.changed();L.save();});

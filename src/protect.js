@@ -309,8 +309,11 @@ const rndPw=()=>pdfHex(crypto.getRandomValues(new Uint8Array(18)));
 App.protect=null;App.pw=null;
 {
   const snap0=History.snap,rest0=History.restore;
-  History.snap=label=>({...snap0(label),protect:JSON.stringify(App.protect)});
-  History.restore=s=>{App.protect=s.protect?JSON.parse(s.protect):null;rest0(s);Protect.ui();};
+  /* each snapshot carries a random token for the passwords of its moment, which stay in memory only (the token is all that is
+     stored): undo and redo bring back the matching ones; a snapshot whose token isn't known (from storage) keeps the current ones */
+  const PW_AT=new Map(),pwTok=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
+  History.snap=label=>{const k=pwTok();PW_AT.set(k,App.pw);if(PW_AT.size>300) PW_AT.delete(PW_AT.keys().next().value);return {...snap0(label),protect:JSON.stringify(App.protect),pwk:k};};
+  History.restore=s=>{App.protect=s.protect?JSON.parse(s.protect):null;if(PW_AT.has(s.pwk)) App.pw=PW_AT.get(s.pwk);rest0(s);Protect.ui();};
   /* undo and redo of a password change: Folio's stored copy follows (the passwords stay in memory, also after Remove, so an undone password or an undone removal comes back encrypted) */
   const step0=History.step;
   History.step=function(...a){
@@ -413,7 +416,7 @@ const Protect={
     this.ui();
   },
   /* what a download still needs typed */
-  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(!pw.copy&&((st.open&&pw.user==null)||(st.restrict&&!st.lock&&!pw.owner))));},
+  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(!pw.copy&&((st.open&&!pw.user)||(st.restrict&&!st.lock&&!pw.owner))));},
   /* Folio's own copy follows the protection: the primary file stored encrypted with it, or decrypted when there's none
      (other protected files in the document are stored decrypted, so reopening asks for one password); true when a file
      changed, for the library to write again. One at a time, each reading the protection as it starts, so the last
