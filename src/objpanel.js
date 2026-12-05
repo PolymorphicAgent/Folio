@@ -124,10 +124,11 @@ const ObjPanel={
     const pct=h('span','op-pct'),rng=h('input',{type:'range',class:'range',min:'0',max:'100',step:'1','aria-label':'Opacity',disabled:lk||null});
     const show=()=>{const v=Math.round((list[0].opacity??1)*100);rng.value=v;pct.textContent=v+'%';};
     rng.addEventListener('input',()=>{
+      /* read first: the push can end a Crop, whose geom update resets this slider to the old opacity */
+      const s=rng.value,v=+s/100;
       History.push('Change opacity',{merge:true});
-      const v=+rng.value/100;
       for(const o of list){if(o.locked) continue;if(v>=1) delete o.opacity;else o.opacity=v;}
-      pct.textContent=rng.value+'%';objsChanged(p);
+      pct.textContent=s+'%';objsChanged(p);
     });
     show();this.ops.push(show);
     return h('div','op-row',h('span','lab','Opacity'),rng,pct);

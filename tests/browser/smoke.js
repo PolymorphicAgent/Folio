@@ -1004,9 +1004,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
     const rng=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]');
     rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    const first={op:get().opacity,val:rng.value};/* the first input applies, and the slider isn't reset to the old value (Y1) */
     const same=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]')===rng;
     rng.value='30';rng.dispatchEvent(new Event('input',{bubbles:true}));
-    window.__kp19={imgId,same,op:get().opacity,crop:!!get().crop,on:!!F.Crop.on};
+    window.__kp19={imgId,same,first,op:get().opacity,crop:!!get().crop,on:!!F.Crop.on};
     F.Crop.start();const S2=F.Crop.on;S2.fw=S2.FW/3;F.Crop.apply();/* a second crop, for the size field */
     const w=[...document.querySelectorAll('#insp-body input.nf')].find(i=>i.getAttribute('aria-label')==='Width');w.focus();
     window.__kp19.x0=get().x;window.__kp19.y0=get().y;window.__kp19.w0=get().w;window.__kp19.n0=H.undo.length;
@@ -1016,8 +1017,89 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const R={inField:!!ae&&ae.getAttribute('aria-label')==='Width'&&ae.isConnected,dw:o.w-K.w0,moved:o.x!==K.x0||o.y!==K.y0,nudges:H.undo.slice(K.n0).filter(s=>s.label==='Nudge').length};
     ae.blur();return new Promise(r=>setTimeout(()=>{R.reset=!!document.querySelector('#insp-body')?.textContent.includes('Reset crop');
       H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==K.imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();delete window.__kp19;r(R);},100));});
-  ok('during a moved Crop an opacity drag keeps going on the same slider and applies the crop once (X1)',kp19.same&&kp19.op===0.3&&kp19.crop&&!kp19.on,kp19);
+  ok('during a moved Crop an opacity drag keeps going on the same slider and applies the crop once, and the first input applies too (X1, Y1)',kp19.same&&kp19.first.op===0.6&&kp19.first.val==='60'&&kp19.op===0.3&&kp19.crop&&!kp19.on,kp19);
   ok('during a moved Crop, ArrowUp in the Width field keeps focus and nudges nothing (X1)',kq19.inField&&kq19.dw>0&&kq19.nudges===0&&kq19.reset,kq19);
+  const yp19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    F.placeMany([{w:40,h:40,hash:'yp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    if(document.activeElement) document.activeElement.blur();
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const q=()=>document.querySelector('#insp-body input[type=range][aria-label="Opacity"]'),rng=q(),R={};
+    const pe=t=>new PointerEvent(t,{bubbles:true,composed:true,pointerId:7,pointerType:'mouse',buttons:t==='pointerup'?0:1});
+    rng.dispatchEvent(pe('pointerdown'));/* a press that gives the slider no focus (Safari, touch) */
+    R.focusOut=!document.querySelector('#insp-body').contains(document.activeElement);
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);await wait(50);
+    R.same1=q()===rng&&rng.isConnected;R.op1=get().opacity;
+    rng.value='40';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);
+    R.same2=q()===rng&&rng.isConnected;R.op2=get().opacity;
+    rng.dispatchEvent(pe('pointerup'));
+    await wait(80);
+    R.after={gone:!rng.isConnected,reset:!!document.querySelector('#insp-body')?.textContent.includes('Reset crop')};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('during a moved Crop a slider held by a pointer that took no focus stays in place until the pointer is released (Y2)',yp19.focusOut&&yp19.same1&&yp19.op1===0.6&&yp19.same2&&yp19.op2===0.4&&yp19.after.gone&&yp19.after.reset,yp19);
+  const ym19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const body=()=>document.querySelector('#insp-body'),btn=l=>[...body().querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===l||b.textContent.trim()===l),
+      fld=l=>[...body().querySelectorAll('input.nf')].find(i=>i.getAttribute('aria-label')===l);
+    const key=(el,k)=>{el.focus();el.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));};
+    const typed=(l,v)=>()=>{const el=fld(l);el.focus();el.value=v;key(el,'Enter');return el;},up=l=>()=>{const el=fld(l);key(el,'ArrowUp');return el;},
+      click=l=>()=>{btn(l).click();},snap=o=>o?JSON.stringify([o.x,o.y,o.w,o.h,o.rot,o.opacity,o.flipH,o.flipV,o.locked,o.z]):'gone';
+    const C=[['Lock',click('Lock'),'Lock'],
+      ['X typed',typed('X','100pt'),'Move'],['Y typed',typed('Y','100pt'),'Move'],['Width typed',typed('Width','30pt'),'Resize'],['Height typed',typed('Height','20pt'),'Resize'],['Rotation typed',typed('Rotation','30'),'Rotate'],
+      ['X up',up('X'),'Move'],['Y up',up('Y'),'Move'],['Width up',up('Width'),'Resize'],['Height up',up('Height'),'Resize'],['Rotation up',up('Rotation'),'Rotate'],
+      ['Rotate left',click('Rotate 90° left'),'Rotate left'],['Rotate right',click('Rotate 90° right'),'Rotate right'],
+      ['Opacity',()=>{const r=body().querySelector('input[type=range][aria-label="Opacity"]');r.value='50';r.dispatchEvent(new Event('input',{bubbles:true}));return r;},'Change opacity'],
+      ['Flip horizontal',click('Flip horizontal'),'Flip horizontally'],['Flip vertical',click('Flip vertical'),'Flip vertically'],
+      ['Align left',click('Align left'),'Align to page'],['Align centers horizontally',click('Align centers horizontally'),'Align to page'],['Align right',click('Align right'),'Align to page'],
+      ['Align top',click('Align top'),'Align to page'],['Align centers vertically',click('Align centers vertically'),'Align to page'],['Align bottom',click('Align bottom'),'Align to page'],
+      ['Bring to front',click('Bring to front'),'Bring to front'],['Send to back',click('Send to back'),'Send to back'],['Delete',click('Delete'),'Delete image']];
+    const N=[['Keep proportions',click('Keep proportions')],['Crop',click('Crop')]];
+    const errs=[],onerr=e=>errs.push(String(e.message));window.addEventListener('error',onerr);
+    const mk=async(i)=>{F.placeMany([{w:40,h:40,hash:'ym19'+i,url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+      const id=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id;__f.Sel.set(A.pages[A.cur].id,[id]);
+      if(document.activeElement) document.activeElement.blur();
+      F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();await wait(30);return id;};
+    const get=id=>A.pages[A.cur].objs.find(x=>x.id===id),clean=id=>{H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==id);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();};
+    const bad=[],keep0=F.ObjPanel.keep;let i=0;
+    for(const [name,act,label] of C){
+      const id=await mk(i++),b0=snap(get(id)),n0=H.undo.length;let el=null;
+      try{el=act();}catch(e){bad.push(name+': threw '+e.message);}
+      const o=get(id),top=H.undo.at(-1)?.label||'',below=H.undo.at(-2)?.label,fieldy=el&&el.tagName==='INPUT'&&el.type!=='range';
+      const why=[];
+      if(F.Crop.on) why.push('crop still on');
+      if(name!=='Delete'&&!(o?.crop&&Math.abs(o.crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!(top===label||(label==='Delete image'&&top.startsWith('Delete')))) why.push('top '+top);
+      if(below!=='Crop image') why.push('below '+below);
+      if(H.undo.length!==n0+1) why.push('entries '+(H.undo.length-n0));
+      if(name!=='Bring to front'&&snap(o)===b0) why.push('no change');
+      if(el&&el.tagName==='INPUT'&&(!el.isConnected||(fieldy&&document.activeElement!==el))) why.push('element lost');
+      await wait(80);
+      if(fieldy&&(!el.isConnected||document.activeElement!==el)) why.push('element lost later');
+      if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
+      await wait(80);
+      if(name!=='Delete'&&!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(name!=='Delete'){H.undoNow();if(!get(id)?.crop||snap(get(id))!==b0) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      else{H.undoNow();if(!get(id)?.crop) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    for(const [name,act] of N){
+      const id=await mk(i++),n0=H.undo.length;try{act();}catch(e){bad.push(name+': threw '+e.message);}
+      if(name==='Keep proportions') act();/* back to where it was */
+      const why=[];
+      if(!F.Crop.on) why.push('crop ended');
+      if(H.undo.length!==n0) why.push('entries '+(H.undo.length-n0));
+      F.Crop.done();await wait(80);
+      if(!(get(id)?.crop&&Math.abs(get(id).crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    window.removeEventListener('error',onerr);
+    return {bad,errs,keep:F.ObjPanel.keep===keep0,n:C.length+N.length};});
+  ok('during a moved Crop every control of the image Inspector applies the crop first and then its own change, in place (Y3)',ym19.bad.length===0&&ym19.errs.length===0&&ym19.keep&&ym19.n===27,ym19);
   const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
     H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
     __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});
