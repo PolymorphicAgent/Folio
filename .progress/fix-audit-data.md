@@ -22,8 +22,8 @@ Group 3, other browser tabs, fonts' storage, a licence:
 - [x] S-infra-38 Caladea's licence in tools/twins.py's comments
 
 Group 4, feedback privacy:
-- [ ] C4-6 An old unsent draft replaces the error text from "Report this" (src/feedback.js)
-- [ ] C4-7 fbScrub only knows the open documents' current names (src/feedback.js)
+- [x] C4-6 An old unsent draft replaces the error text from "Report this" (src/feedback.js)
+- [x] C4-7 fbScrub only knows the open documents' current names (src/feedback.js)
 
 Wrap-up (the agent's part; the main session does the merge prep):
 - [ ] Unit, server and browser suites pass (counts below)
@@ -35,9 +35,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 3: C4-4 (Lib.commit reads the docs record in the save's transaction and writes every file again when it is gone; used by Lib.write and Docs.saveParked). Check in smoke.js part 3 (seen failing without the fix).
 - S-infra-38: comments in tools/twins.py and src/twins.js say Caladea is OFL 1.1 upstream (google/fonts ofl/caladea METADATA.pb and OFL.txt), Apache-2.0 in older Debian packages. The shipped base64 has the licence name records stripped, so it can't be read from the font itself.
 - C2-6: UserFonts.add notes a failed IndexedDB write (put resolves null) and says the font works only until reload; tx also rejects on abort; load() skips an unreadable record. Check in smoke.js part 2 after the fonts-stay check (seen failing without the fix).
+- Group 4: C4-6 (Report this puts the shown line in front of a restored draft; details stay opt-in per decisions.md) and C4-7 (Feedback.names keeps every seen name for the session, file inputs/drops/pastes noted; FB_FILE regex swallows capitalised words before an extension; the shown line is scrubbed). Unit check, check in smoke.js part 3 after the Report this check.
 
 ## Next step
-Group 4: C4-6.
+Wrap-up: whole suites (unit, server, browser), docs check.
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).

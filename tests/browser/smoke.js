@@ -2309,6 +2309,16 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('errors are kept for the details with their frames; blob URLs, file names and addresses are left out; an uncaught one in Folio’s code brings up Something went wrong with Report this',
     /\nRecent errors:\n1\. \d\d:\d\d:\d\d Folio showed: The images couldn’t be made\. fb-test\.\n2\. \d\d:\d\d:\d\d Error: fb-test one at \[blob\] and \[file\]\n(?: {3}.*\n)*3\. \d\d:\d\d:\d\d TypeError: fb-test two\n {3}at x \(index\.html:12:34\)$/.test(d88?.pre||'')
     &&!/127\.0\.0\.1|secret\.pdf/.test(d88.pre)&&t88.some(t=>t==='Something went wrong in Folio.Report this'),[d88?.pre,t88]);
+  /* C4-6 and C4-7: Report this keeps an old draft but puts the message first; names the session has seen, and spaced file names, stay out of the message and details */
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',{kind:'problem',text:'My old draft.',steps:'',email:'',details:false});
+    const i=document.createElement('input');i.type='file';const dt=new DataTransfer();dt.items.add(new File(['x'],'my secret scan.pdf'));i.files=dt.files;document.body.append(i);i.dispatchEvent(new Event('change',{bubbles:true}));i.remove();
+    __f.toast('my secret scan.pdf couldn’t be opened. Tax Return 2025.pdf too.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88b=await fbd80();await p80.click('.fbk-det');const d88c=await fbd80();
+  ok('Report this over an old draft puts the message first and keeps the draft; the message and details leave out file names',
+    d88b?.text==='Folio showed: “[document] couldn’t be opened. [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);});
   for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
   await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');

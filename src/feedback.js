@@ -37,13 +37,15 @@ function fbUrl(u){
   const seg=path.split('/').filter(Boolean).pop();
   return (seg&&/^[\w.-]+$/.test(seg)?seg:'page')+lc;
 }
+/* a file name the names list doesn't know: the capitalised or numbered words before the extension go with it ("Tax Return 2025.pdf") */
+const FB_FILE=/(?:[A-Z0-9][^\s"'()<>\/\\:]* ){0,6}[^\s"'()<>\/\\:]+\.(?:[pP][dD][fF]|[pP][nN][gG]|[jJ][pP][eE]?[gG]|[gG][iI][fF]|[wW][eE][bB][pP]|[tT][iI][fF]{1,2}|[bB][mM][pP]|[sS][vV][gG]|[tT][xX][tT]|[zZ][iI][pP])\b/g;
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
 function fbScrub(s,names=[]){
   s=String(s??'');
   for(const n of names) if(n&&String(n).length>=3) s=s.split(String(n)).join('[document]');
   return s.replace(/\b(?:blob|data):[^\s)'"]+/gi,m=>'['+m.slice(0,m.indexOf(':')).toLowerCase()+']')
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)'"]+/gi,fbUrl)
-    .replace(/[^\s"'()<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip)\b/gi,'[file]');
+    .replace(FB_FILE,'[file]');
 }
 /* is an error Folio's own: from the page's script (an error event's file), or a stack that starts there */
 function fbOwn(src,frames,href){
@@ -148,17 +150,25 @@ const FbConf={url:'',contact:'',ready:null,
 const Feedback={
   cur:null,last:0,lastSend:0,
   env(){
-    let names=[];
-    try{names=[App.docName,...(Array.isArray(Docs.list)?Docs.list.map(e=>e?.name):[])].filter(Boolean);}catch(e){}
+    const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
       touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD,errors:FbErr.list,names};
+  },
+  /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
+  seen:new Set(),
+  names(){
+    try{
+      for(const n of [App.docName,...(Array.isArray(Docs.list)?Docs.list.map(e=>e?.name):[]),...(App.sources||[]).map(x=>x?.name)]) if(n) this.seen.add(String(n));
+    }catch(e){}
+    return [...this.seen].sort((a,b)=>b.length-a.length);/* the longest first, so a name holding another is taken out whole */
   },
   forget(){try{localStorage.removeItem('folio:fbDraft');}catch(e){}},
   /* o: {kind, shown (the message being reported)} */
   open(o={}){
     if(this.cur){this.cur.focus();return;}
     const D=Prefs.get('fbDraft',null)||{},had=!!(D.text||D.steps||D.email);
+    const shown=o.shown?`Folio showed: “${fbScrub(o.shown,this.names())}”`:'';
     const st={kind:o.kind||(D.kind==='idea'?'idea':'problem'),details:!!D.details};
     let sent=false,tm=0;
     const opened=Date.now(),srv=FbConf.url;
@@ -167,7 +177,8 @@ const Feedback={
     seg.append(kb('problem','A problem'),kb('idea','An idea'));
     const lab=h('span',null,'What happened?');
     const ta=h('textarea',{class:'field fbk-text',rows:'5',maxlength:String(FB_LIM.text),'aria-required':'true',oninput:()=>{ta.removeAttribute('aria-invalid');save();}});
-    ta.value=had?D.text||'':o.shown?`Folio showed: “${o.shown}”\n\nWhat I was doing: `:'';
+    /* an unsent draft is kept, with the message being reported put in front of it */
+    ta.value=had?(shown&&!(D.text||'').includes(shown)?shown+'\n\n':'')+(D.text||''):shown?shown+'\n\nWhat I was doing: ':'';
     const steps=h('textarea',{class:'field fbk-steps',rows:'3',maxlength:String(FB_LIM.steps),oninput:()=>save()});
     steps.value=had?D.steps||'':'';
     const stepsF=h('label','fld',h('span',null,'Steps to make it happen (optional)'),steps);
@@ -253,6 +264,7 @@ const Feedback={
   /* an uncaught error: kept for the details; one from Folio's own code brings up a message (at most every 30 s) */
   caught(msg,frames,src){
     msg=String(msg||'').replace(/^Uncaught\s+/,'');
+    this.names();
     const x=FbErr.add({msg,frames:frames||[]});
     if(!x||!fbOwn(src,frames,location.href)) return;
     const now=Date.now();
@@ -264,6 +276,7 @@ const Feedback={
 Actions.add({id:'feedback',label:'Send feedback',icon:'feedback',run:()=>Feedback.open()});
 /* every error message without a button of its own offers Report this (core.js's toast asks), and is kept for the details */
 Hooks.errAction=msg=>{
+  Feedback.names();/* the names as they are when the message appears (a rename later doesn't free them) */
   FbErr.add({msg:String(msg),kind:'shown'});
   return Feedback.cur?null:{label:'Report this',run:()=>Feedback.open({kind:'problem',shown:String(msg)})};
 };
@@ -276,4 +289,8 @@ addEventListener('unhandledrejection',e=>{
   if(fbBenign(r?.name)) return;
   Feedback.caught(r instanceof Error?`${r.name}: ${r.message}`:String(r?.message||r),fbFrames(r?.stack),'');
 });
+/* file names chosen in a picker, dropped or pasted: kept for the whole session (Feedback.names) */
+for(const ev of ['change','drop','paste']) window.addEventListener(ev,e=>{
+  try{for(const f of e.target?.files||e.dataTransfer?.files||e.clipboardData?.files||[]) if(f?.name) Feedback.seen.add(f.name);}catch(x){}
+},true);
 FbConf.load();
