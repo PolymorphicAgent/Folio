@@ -106,4 +106,6 @@ Done (review round 3, Group A): T1 (PW_OF WeakMap keyed by undo/redo entries, fi
 
 Done (review round 3, Group B): T3 (Backup.keptNote: 'No document or font here was removed...'; documents.md, decisions.md; assertion in smoke part 3), TN1 (FB_FILE words may contain a straight apostrophe, not start with one; sc3 cases and a timing check), TN2 (fbErrPush takes names and scrubs before the 500 cut; Report this scrubs before the 200 cut; unit check, fails without the fix), TN3 (files.md protect.js row, protect.js header). Unit 267; browser part 3 136 pass.
 
+Suites after review round 3 (2026-12-05): unit 267 passed, server 64 passed, browser 384 passed + 1 known (S-cid-1). Docs checked: status, notes/, model, extending, files, decisions match the round (no change needed).
+
 Next step: Opus re-review of the fix round (main session).
