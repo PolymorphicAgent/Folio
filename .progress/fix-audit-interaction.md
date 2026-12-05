@@ -131,8 +131,10 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 4 (third Opus re-review, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv115d_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] Y1 the opacity handler reads its value before it pushes; kp19 asserts the first input; sweep the image panel for the same pattern
-- [ ] Y2 a pointer tracker (window capture), laterRender waits for no pointer down and focus outside #insp-body; check with an unfocused slider drag
-- [ ] Y3 a matrix check: every image Inspector control during a moved crop
+- [x] Y1 the opacity handler reads its value before it pushes; kp19 asserts the first input; sweep the image panel for the same pattern
+- [x] Y2 a pointer tracker (window capture), laterRender waits for no pointer down and focus outside #insp-body; check with an unfocused slider drag
+- [x] Y3 a matrix check: every image Inspector control during a moved crop
 
-Next step: fix round 4 (group A: Y1, Y2, Y3).
+Round 4 group A done: Y1 (opacity handler reads before it pushes; sweep of the image panel found no other control reading its own state after its push: fields get the value as an argument, buttons read Sel), Y2 (Crop.down pointer set, window capture; laterRender idle = no pointer down and focus outside #insp-body, listens for focusout/pointerup/pointercancel/blur; check yp19), Y3 (matrix check ym19: 25 pushing controls plus chain and Crop button; it caught Y1 itself). ObjPanel added to __fi in tests/browser/page.py. All three checks fail on 94a3600's src, pass now. Part 2 passes (162). Docs: model.md, extending.md.
+
+Next step: Opus re-review (main session).
