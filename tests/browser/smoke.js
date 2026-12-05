@@ -550,7 +550,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pC.click('#rail [data-group="edit"]');await wC(200);
     ok('Remove crop is disabled on an uncropped document',await dis('#strip [data-act="uncrop"]')===true);
     await SHOT(pC,'shot-strip-disabled-edit.png',{clip:{x:0,y:40,width:1500,height:90}});
-    await eC(()=>{const p=__f.App.pages[0];__f.Pages.begin('Crop page');p.crop={x:20,y:20,w:200,h:200};__f.Pages.done(p.id);__f.PageSel.clear();});await wC(300);
+    await eC(()=>{const p=__f.App.pages[0];__f.Pages.begin('Crop page');p.crop={x:20,y:20,w:200,h:200};__f.Pages.done(p.id);});await wC(300);
     ok('Remove crop is enabled once the page is cropped',await dis('#strip [data-act="uncrop"]')===false);
     await pC.click('#strip [data-act="uncrop"]');await wC(300);
     ok('Remove crop is disabled again after Remove crop',await dis('#strip [data-act="uncrop"]')===true&&await eC(()=>!__f.App.pages[0].crop));
@@ -565,6 +565,34 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Remove crop follows the current page (page 2 is not cropped)',await eC(()=>{__f.goToPage(1);return null;})===null&&(await wC(300),await dis('#strip [data-act="uncrop"]'))===true,await eC(()=>({cur:__f.App.cur,sel:[...__f.PageSel.ids].length,crop:__f.App.pages.map(p=>!!p.crop),dis:[...document.querySelectorAll('#strip [data-act]')].map(b=>b.dataset.act+':'+b.disabled).join()})));
     await eC(()=>__f.goToPage(0));await wC(300);
     ok('Remove crop is enabled again on the cropped page',await dis('#strip [data-act="uncrop"]')===false);
+    /* the real path, with a hidden one-page selection: a sidebar click selects page 1, then the Crop tool crops page 2 */
+    {
+      const cdrag=async i=>{await eC(n=>__f.goToPage(n),i);await wC(400);const r=await eC(n=>{const v=__f.Viewer.views.get(__f.App.pages[n].id),b=v.pg.getBoundingClientRect();return [b.left,b.top,b.width,b.height];},i);
+        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(r[0]+r[2]*0.7,r[1]+r[3]*0.7,{steps:6});await pC.mouse.up();await wC(400);};
+      await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.PageSel.clear();__f.Viewer.build();});await wC(400);
+      await pC.click('#thumbs .thumb >> nth=0');await wC(200);
+      ok('a sidebar click selects one page, which the sidebar does not mark',await eC(()=>__f.PageSel.ids.size===1&&!document.querySelector('#thumbs .thumb.sel')));
+      await eC(()=>__f.setTool('crop'));await cdrag(1);
+      ok('Remove crop is enabled after cropping the page in view, with page 1 selected out of sight',await eC(()=>!!__f.App.pages[1].crop&&!__f.App.pages[0].crop)&&await dis('#strip [data-act="uncrop"]')===false,await eC(()=>({cur:__f.App.cur,sel:__f.PageSel.ids.size,dis:document.querySelector('#strip [data-act="uncrop"]')?.disabled})));
+      /* the reverse: crop page 1, move to the uncropped page 2: disabled, and a forced click changes nothing */
+      await eC(()=>{__f.setTool('select');__f.App.pages[1].crop=null;__f.Viewer.build();});await wC(300);
+      await eC(()=>__f.setTool('crop'));await cdrag(0);
+      await eC(()=>{__f.setTool('select');__f.goToPage(1);});await wC(400);
+      const u1=await eC(()=>__f.History.undo.length);
+      ok('Remove crop is disabled on an uncropped page while the selected page 1 is cropped',await eC(()=>!!__f.App.pages[0].crop&&!__f.App.pages[1].crop)&&await dis('#strip [data-act="uncrop"]')===true);
+      await eC(()=>document.querySelector('#strip [data-act="uncrop"]').click());await pC.keyboard.press('Escape');await wC(200);
+      ok('a forced click of the disabled Remove crop changes nothing off screen',await eC(()=>!!__f.App.pages[0].crop)&&await eC(()=>__f.History.undo.length)===u1);
+      await eC(()=>{__f.App.pages[1].crop=null;__f.PageSel.clear();__f.goToPage(0);__f.Viewer.build();});await wC(300);
+    }
+    /* focus: a focused Remove crop that disables hands the focus on */
+    {
+      await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();__f.goToPage(0);});await wC(400);
+      await eC(()=>document.querySelector('#strip [data-act="uncrop"]').focus());
+      ok('Remove crop has the focus before it is used',await eC(()=>document.activeElement?.dataset?.act==='uncrop'));
+      await pC.keyboard.press('Enter');await wC(400);
+      ok('Remove crop removed the crop and disabled itself, and the focus stayed in the strip',await eC(()=>!__f.App.pages[0].crop&&document.querySelector('#strip [data-act="uncrop"]').disabled&&!!document.activeElement?.closest('#strip')&&document.activeElement!==document.body),await eC(()=>document.activeElement?.outerHTML.slice(0,80)));
+      await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();});await wC(300);
+    }
     /* a disabled button's click does nothing, with no error */
     await eC(()=>{__f.goToPage(1);});await wC(300);
     const e0=errs.length,u0c=await eC(()=>__f.History.undo.length);

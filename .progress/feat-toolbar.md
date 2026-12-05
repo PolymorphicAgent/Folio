@@ -59,6 +59,8 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Step D (D1 to D3), committed. Unit 275 (new: the tour's Annotate page names Shapes, Measure and Scale; fails on old tour.js), browser part 1 passes. D2: nothing new bound, step A's smoke check already covers the sheet listing every Annotate key. Docs: decisions.md (Claude's choices for the toolbar and top bar), status.md, files.md, extending.md (Strip items, pagesel), look.md, README (tidier toolbar removed from Coming in 2.0).
 - Review round group A (BA1, BA1b, BA1c, BA2, BA3), committed. splitMenu ticks `App.tool===m` (arrow menu and More), uses actOff for actions; the arrow anchors the menu (`Menu.open(e.currentTarget,...)`); `menuExpanded(btn)` in app.js sets aria-expanded and clears it through Menu.cur.onClose (arrow and More). smoke.js: step A checks updated and extended (no tick with Select, Escape focus, main-part click closes, aria-expanded), step B More tick check at 390 px; all fail on the old src. Unit 275, browser part 1 161 pass. No check for a throwing on() in splitMenu (a one-word change to the existing guard).
 
+- Review round group C (BC1, BC2, BC3), committed. BC1: `PageSel.acting()` (organize.js) = selection in Organize or with several pages selected, else the page in view; used by uncrop (on, run), ocrClear and Out.extract() with no list (the strip's Extract). Others keep target(): export.js:23 already tests ids.size>1; organize.js and Org's own menus run inside Organize or on an explicit list; save.js Out.extract(L) gets a list. BC2: stripEnable moves focus to the next (else previous) enabled strip button, else #strip (tabindex -1), before disabling the focused one. BC3: tour steps name Rectangle, Distance, the small arrow, Scale; unit check updated; decisions/roadmap/extending docs. smoke.js: real-path crop checks (thumbnail click, real drag, forced click) and focus check; PageSel.clear() after the crop removed; 4 new checks fail on 8c54962's app.js and pagetools.js.
+
 ## Next step
 Opus review (main session)
 
@@ -76,7 +78,7 @@ Eight real findings (one must-fix: Remove crop follows a hidden one-page selecti
 - [x] BB1 StripFit doesn't shed separators; stripSeps decides them (a separator stays before the pinned Pen)
 - [x] BB2 At 480 px and below only the library chip's quiet states hide (save and error stay)
 - [x] BB3 Nits: 'at N px and narrower'; the dead pinned-split selector and its claims removed; the Open button's title and name; re-fit triggers in look.md and the comment; split-<id> and splitBtn in the reference lists
-- [ ] BC1 Page actions outside Organize ignore a hidden one-page selection (a helper next to PageSel.target; uncrop and its siblings); real-path checks
-- [ ] BC2 A focused strip button that disables itself hands the focus to a neighbour
-- [ ] BC3 The tour names what the reader sees (Rectangle, Distance, the small arrow, Scale)
+- [x] BC1 Page actions outside Organize ignore a hidden one-page selection (a helper next to PageSel.target; uncrop and its siblings); real-path checks
+- [x] BC2 A focused strip button that disables itself hands the focus to a neighbour
+- [x] BC3 The tour names what the reader sees (Rectangle, Distance, the small arrow, Scale)
 Next step: fix round 1 (agents), then the Opus re-review.

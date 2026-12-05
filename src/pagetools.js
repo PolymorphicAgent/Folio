@@ -133,7 +133,7 @@ Tools.add({id:'crop',label:'Crop page',icon:'crop',key:'c',compact:true,down(e,h
     toast(`Cropped page ${App.pages.indexOf(p)+1}`,{action:{label:'All pages',run:()=>Crop2.all(p)}});
   });
 }});
-Actions.add({id:'uncrop',label:'Remove crop',icon:'cropOff',compact:true,on:()=>PageSel.target().some(p=>p.crop),run:()=>{const L=PageSel.target().filter(p=>p.crop);if(L.length){Crop2.set(L,null,'Remove crop');toast(L.length===1?'Crop removed':`Crop removed from ${plural(L.length,'page')}`);}}});
+Actions.add({id:'uncrop',label:'Remove crop',icon:'cropOff',compact:true,on:()=>PageSel.acting().some(p=>p.crop),run:()=>{const L=PageSel.acting().filter(p=>p.crop);if(L.length){Crop2.set(L,null,'Remove crop');toast(L.length===1?'Crop removed':`Crop removed from ${plural(L.length,'page')}`);}}});
 
 /* ----- Header and footer ----- */
 App.hf=null;

@@ -56,6 +56,9 @@ const PageSel={
   },
   /* what a page action applies to: the selection, or else the current page */
   target(){const l=this.list();return l.length?l:App.pages[App.cur]?[App.pages[App.cur]]:[];},
+  /* what a page action applies to outside Organize: the selection when Organize is open or it holds several pages (the sidebar
+     marks only those), otherwise the page in view; a lone selected page is invisible there, so it isn't the target */
+  acting(){return Org.on||this.ids.size>1?this.target():App.pages[App.cur]?[App.pages[App.cur]]:[];},
   paint(){
     const multi=this.ids.size>1;
     for(const v of Thumbs.views.values()) v.btn.classList.toggle('sel',multi&&this.ids.has(v.p.id));

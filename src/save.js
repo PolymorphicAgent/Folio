@@ -709,7 +709,7 @@ const Out={
     if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){App.dirty=false;bus.emit('dirty');this.report(r.notes,'Saved');}
   },
   async extract(list){
-    list=list||PageSel.target();
+    list=list||PageSel.acting();
     const idx=list.map(p=>App.pages.indexOf(p)).filter(i=>i>=0).sort((a,b)=>a-b);
     if(!idx.length||this.busy) return;
     const lab=rangeLabel(idx),one=idx.length===1,all=idx.length>=App.pages.length,del=h('input',{type:'checkbox',disabled:all||null});

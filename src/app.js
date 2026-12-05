@@ -114,7 +114,14 @@ function stripEnable(){
   const sel=typeof PageSel!=='undefined'&&PageSel.ids.size>0;
   for(const b of $$('#strip [data-act]')){
     const a=Actions.m[b.dataset.act];
-    b.disabled=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+    const off=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+    /* a button about to disable while it has the keyboard focus hands the focus on, so Tab doesn't restart from the top */
+    if(off&&!b.disabled&&document.activeElement===b){
+      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
+      const to=all.slice(i+1).find(good)||all.slice(0,i).reverse().find(good);
+      if(to) to.focus();else{const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
+    b.disabled=off;
   }
 }
 for(const ev of ['pages','cur','doc','restore','dirty','pagesel','group','reset','geom']) bus.on(ev,stripEnable);

@@ -151,7 +151,7 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 - The top bar at about 900 px with a document open: the zoom box no longer covers the Settings and shortcut buttons (status.md).
 - S-pen-6 (a misleading comment in StripFit).
 - **Tests:** the strip at 2560, 1920, 1440, 1280, 1024, 768 and 390 px, with the Pen visible at every width; split menus and their keys; the main part following a tool chosen by its key; More's separators; a disabled Remove crop; screenshots wide and narrow.
-- **Tour:** the Annotate page shows the Shapes and Measure buttons.
+- **Tour:** the Annotate page names the Rectangle and Distance buttons, their small arrows and Scale.
 
 ### v1.2.1 Options popover for the pen and shapes (feat/tool-options)
 **Goal:** change the pen's color, thickness and opacity while drawing (feedback; main issue 1), and improvement D.
