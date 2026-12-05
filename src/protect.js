@@ -321,9 +321,9 @@ App.protect=null;App.pw=null;
   /* undo and redo of a password change: Folio's stored copy follows (the passwords stay in memory, also after Remove, so an undone password or an undone removal comes back encrypted) */
   const step0=History.step;
   History.step=function(...a){
-    const was=JSON.stringify(App.protect),docId=App.docId,pw=App.pw,to=a[1],n=to.length;
+    const was=JSON.stringify(App.protect),docId=App.docId,pw=App.pw,to=a[1];
     step0.apply(this,a);
-    if(to.length>n) PW_OF.set(to[to.length-1],pw);
+    {const t=to[to.length-1];if(t&&!PW_OF.has(t)) PW_OF.set(t,pw);}
     if(JSON.stringify(App.protect)!==was) Protect.store().then(c=>{if(c&&App.docId===docId) markDirty();});
   };
 }

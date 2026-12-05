@@ -371,6 +371,10 @@ const Backup={
     if(!v||!R) return;
     if(App.pages.length&&!Home.on) Home.show();
     try{await Recent.render();}catch(e){}
+    await this.result(R);
+  },
+  /* what a restore says when it is done: a toast, or a dialog listing what couldn’t be restored */
+  async result(R){
     const what=bkSummary({docs:R.docs,fonts:R.fonts,settings:R.settings,langs:R.langs});
     if(R.bad.length) await Dialog.open({title:'Part of the backup couldn’t be restored',body:h('div','bk-dlg',h('p','set-note',what==='nothing'?'Nothing was restored. These couldn’t be:':`Restored ${what}. These couldn’t be:`),h('ul','bk-bad',...R.bad.map(t=>h('li',null,t))),R.keptHere?h('p','set-note',Backup.keptNote):null)});
     else toast(what==='nothing'?'Nothing needed restoring: what you ticked is here already.':`Restored ${what}.`);

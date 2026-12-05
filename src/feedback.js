@@ -59,7 +59,7 @@ function fbOwn(src,frames,href){
 const fbBenign=m=>/ResizeObserver loop|^Script error\.?$|RenderingCancelled|AbortError|AbortException/i.test(String(m||''));
 /* the last few errors: a repeat of the last one counts up; kind 'uncaught', or 'shown' (a message Folio showed) */
 function fbErrPush(list,e,max=FB_LIM.errors,names=[]){
-  const msg=fbScrub(e.msg||'Unknown error',names).slice(0,500),kind=e.kind||'uncaught';
+  const msg=fbScrub(String(e.msg||'Unknown error').slice(0,2000),names).slice(0,500),kind=e.kind||'uncaught';
   if(fbBenign(msg)) return null;
   const last=list[list.length-1];
   if(last&&last.msg===msg&&last.kind===kind){last.n++;last.t=e.t;return last;}

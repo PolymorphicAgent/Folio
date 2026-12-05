@@ -41,6 +41,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 Opus re-review of the fix round (main session)
 
 ## Gotchas
+- Post-merge check for U1: whichever of v1.1.3 and v1.1.5 merges second adds it. v1.1.5's History.drop/revert put the redo stack back and step returns early. Check: set an open password, undo, start an Edit text session or a crop and change nothing, press the toolbar Undo (Actions.run('undo')), then Redo: App.pw.user is the password and Folio's stored copy is encrypted with it. It can't happen on this branch alone, so there is no check here.
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
 - Another lane (v1.1.5, fix/audit-interaction) works in .worktrees/fix-audit-interaction at the same time: stay in this worktree.
 - Never use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 the two lanes popped each other's stashes (each lane's fixes landed in the other's worktree). To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>` (or copy them aside outside the repository).
@@ -112,9 +113,11 @@ Next step: Opus re-review of the fix round (main session).
 
 ## Review round 4 (third Opus re-review, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv113d_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] U1 the History.step wrapper registers only an entry step created (identity, not length); a merge note for the post-merge check
-- [ ] U2 the reopen check drives the real library path (Lib.flush, close, Lib.open)
-- [ ] U3 fbErrPush cuts at 2,000 characters before scrubbing; a timing check
-- [ ] UN1 the T3 check reads the note the result dialog shows
+- [x] U1 the History.step wrapper registers only an entry step created (identity, not length); a merge note for the post-merge check
+- [x] U2 the reopen check drives the real library path (Lib.flush, close, Lib.open)
+- [x] U3 fbErrPush cuts at 2,000 characters before scrubbing; a timing check
+- [x] UN1 the T3 check reads the note the result dialog shows
 
-Next step: fix round 4 (group A: U1, U2, U3, UN1).
+Done (review round 4, group A): U1 (History.step wrapper registers only an entry step created: `t&&!PW_OF.has(t)`), U2 (the T2 check now sets limits only, closes and reopens through Lib.open; fails on round 2's token design), U3 (fbErrPush cuts at 2,000 characters before scrubbing; unit timing check, fails without the fix), UN1 (Backup.result split out of restore; the T3 check reads the dialog's note). Unit 268, server 64, browser part 3 137 pass.
+
+Next step: Opus re-review of the fix round (main session).

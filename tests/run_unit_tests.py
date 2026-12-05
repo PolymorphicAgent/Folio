@@ -677,6 +677,7 @@ LATER.push((async()=>{
  ok('feedback: the file-name scrub stays fast on long text',(()=>{const t=Date.now();fbScrub('a'.repeat(5000)+' '+"'".repeat(500)+'x '.repeat(2000));return Date.now()-t<500;})());
  const ep=[];fbErrPush(ep,{msg:'x'.repeat(480)+' Quarterly Plan 2026 draft.pdf and more',t:1},undefined,['Quarterly Plan 2026 draft.pdf']);
  ok('feedback: an error message is scrubbed before it is cut, so no part of a name straddles the cut',!/Quarterly|draft/.test(ep[0].msg)&&ep[0].msg.includes('[document]'),ep[0].msg);
+ ok('feedback: recording an error with a very long unbroken message stays fast',(()=>{const t=Date.now(),l=[];fbErrPush(l,{msg:'a'.repeat(100000),t:1});return Date.now()-t<200&&l[0].msg.length===500;})());
  ok('feedback: stack frames, Chrome’s and Firefox’s, six at most, without the message line',JSON.stringify(fbFrames('TypeError: x\n    at a (u:1:2)\n    at b (u:3:4)\nf@https://h/p.js:5:6'))===JSON.stringify(['at a (u:1:2)','at b (u:3:4)','f@https://h/p.js:5:6'])
    &&fbFrames('E\n'+'  at z (u:1:1)\n'.repeat(9)).length===6&&fbFrames(undefined).length===0);
  const L=[];for(let i=1;i<=7;i++) fbErrPush(L,{msg:'e'+i,t:i});

@@ -2072,8 +2072,12 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     out.c={same:__f.UserFonts.list.filter(x=>x.key===f.key&&x.st===f.st).length,id:__f.UserFonts.list.some(x=>x.id==='zz-s6g'),gone:!__f.UserFonts.list.some(x=>x.id===f.id),bad:Rc.bad.length};
     return out;});
   ok('Replace is one rule for the whole restore: a damaged font keeps the documents here, a damaged document keeps the fonts here, and a font that came back leaves no twin (S4, S6)',!r55x.nofont&&r55x.a.kept&&r55x.a.flag&&r55x.a.n===1&&r55x.b.local&&r55x.b.flag&&r55x.b.got===1&&r55x.c.same===1&&r55x.c.id&&r55x.c.gone&&r55x.c.bad===1,r55x);
-  const r55note=await e52(()=>__f.Backup.keptNote);
-  ok('the note after a damaged restore names documents and fonts, not everything here (T3)',/document/.test(r55note)&&/font/.test(r55note)&&!/^Nothing was removed/.test(r55note),r55note);
+  const r55note=await e52(async()=>{/* the result dialog as the user sees it, for a restore that left something out and kept what is here */
+    const P=__f.Backup.result({docs:1,fonts:0,settings:false,langs:0,bad:['Broken (the document is damaged)'],keptHere:true});
+    await new Promise(r=>setTimeout(r,300));
+    const d=document.querySelector('.dlg'),o={bad:[...d.querySelectorAll('.bk-bad li')].map(x=>x.textContent),notes:[...d.querySelectorAll('.set-note')].map(x=>x.textContent)};
+    d.querySelector('footer .btn:last-child').click();await P;return o;});
+  ok('the note after a damaged restore names documents and fonts, not everything here (T3)',r55note.bad.length===1&&r55note.notes.length===2&&/document/.test(r55note.notes[1])&&/font/.test(r55note.notes[1])&&/removed/.test(r55note.notes[1])&&!/^Nothing was removed/.test(r55note.notes[1]),r55note);
   const r55n=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),ok1={M:{documents:[{id:'work/1',name:'Slash',state:'s.json',files:[]},{id:5,name:'Number',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>enc.encode('{}')};
     const R=await __f.Backup.apply(ok1,{replace:true,docsPart:true,docs:[{id:'work/1'},{id:5}],fonts:false,settings:false,langs:false},L),after=(await __f.Lib.list()).map(d=>d.id);
     await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const k of ['work/1',5]){S.docs.delete(k);S.states.delete(k);}});
@@ -2289,13 +2293,11 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     H.push('Edit T1');__f.App.pw={...pwA,user:'T1 pw b'};await __f.Protect.store();/* a password-only change: no undo step */
     H.undoNow();await wait();await __f.Protect.q;
     const s=__f.App.sources.get(__f.App.primary),r1={user:__f.App.pw.user,pass:s.password};
-    const back=JSON.parse(JSON.stringify(H.snap('Saved')));__f.App.pw=null;__f.History.restore(back);/* a stored state, reopened */
-    const r2=__f.App.pw;
     __f.App.pw={...pwA,user:'T1 typed'};H.push('Edit T1b');__f.App.pw={...pwA,user:'T1 typed 2'};H.undoNow();const r3=__f.App.pw.user;
     H.undo=keepU;H.redo=keepR;H.ui();__f.App.pw=pwA;await __f.Protect.store();await wait();await __f.Protect.q;
-    return {r1,r2,r3};});
+    return {r1,r3};});
   await idle75();await saved70();
-  ok('undoing an unrelated edit keeps a changed password (T1); a state stored and reopened brings no password back (T2)',t1c.r1.user==='T1 pw b'&&t1c.r1.pass==='T1 pw b'&&t1c.r2===null&&t1c.r3==='T1 typed 2',t1c);
+  ok('undoing an unrelated edit keeps a changed password (T1)',t1c.r1.user==='T1 pw b'&&t1c.r1.pass==='T1 pw b'&&t1c.r3==='T1 typed 2',t1c);
   await e70(()=>{const L=__f.Lib,real=__f.LibDB.tx;let first=true;window.__sv76=real;
     __f.LibDB.tx=async function(){if(first&&arguments[1]==='readwrite'&&arguments[0].includes('files')){first=false;__f.History.undoNow();await new Promise(r=>setTimeout(r,400));}/* the password is undone once the save has packed the encrypted bytes, before it writes them */return real.apply(this,arguments);};
     L.stored.delete(`${__f.App.docId}/s/${__f.App.primary}`);L.changed();L.save();});
@@ -2329,6 +2331,23 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const pwd73=await e70(()=>!!document.querySelector('.dlg.pw'));
   const c73=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f73}`,`New pw 9`,`Perm 8`]).toString());
   ok('Download from the home page’s ⋯ menu on a protected document asks only for its password, then downloads it with the same passwords and limits (user report)',!pwd73&&c73.nopw==='refused'&&c73.user&&c73.owner2&&c73.allow.print_lowres&&!c73.allow.print_highres&&/Quarterly review/.test(c73.text),[pwd73,c73]);
+  /* T2: a document with limits only, stored and reopened from the library, asks for the permissions password again */
+  await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('form.pdf',null);
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.click('.dlg.pw .pw-t-open input');await p70.click('.dlg.pw .pw-t-res input');await p70.fill('.dlg.pw input[aria-label="Permissions password"]','Owner T2 secret');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>__f.App.protect?.restrict&&!document.getElementById('app').classList.contains('busy'),null,{timeout:15000}).catch(()=>{});await saved70();
+  const t2a=await e70(async()=>{const id=__f.App.docId,rec=JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id))),had=__f.App.pw?.owner;
+    await __f.Docs.close(id);return {id,had,stored:rec.includes('Owner T2 secret')};});
+  await e70(id=>__f.Lib.open(id),t2a.id);
+  await p70.waitForFunction(id=>__f.App.docId===id&&__f.App.pages.length>0,t2a.id,{timeout:15000}).catch(()=>{});await idle75();
+  const t2b=await e70(()=>({owner:__f.App.pw?.owner||null,restrict:!!__f.App.protect?.restrict}));
+  await p70.click('#pw-st');await p70.waitForSelector('.dlg.pw');
+  const t2c=await e70(()=>[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value));
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
