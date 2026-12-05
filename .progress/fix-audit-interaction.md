@@ -221,3 +221,12 @@ No must-fix or should-fix defects in round 7, the merge or the post-merge check.
 Round 8 done: AD1 (CmPop's outside-press handler lets only the top bar's Undo/Redo through; a toast's Undo closes the popup first; data-toast-undo removed from core.js; decisions.md corrected), AD2 (real-click check in part 2 next to AB1; fails with the toast press let through: note undone, deletion not), AD3 (the post-merge check closes and removes its document as T2 does). Unit 268, browser part 2 176 passed, part 3 139 passed.
 
 Next step: the eighth Opus re-review (main session).
+
+## Round 8 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 268 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 431 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): AD1 already covered in decisions.md (corrected in round 8); nothing missing.
+- All round 8 checklist items (AD1, AD2, AD3) are ticked.
+
+Next step: Opus re-review of the fix round (main session)
