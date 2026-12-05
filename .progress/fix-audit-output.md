@@ -114,3 +114,7 @@ Next step: group C fixes (other agent), then the re-review
 Done (round 2, group C): AFN5 the copied-text regex uses String.raw so its \s and 
  are real; AFN6 the CIDFontType0 check requires /OpenType; AFN7 cffIdentity replaces ROS with Adobe-Identity-0 (strings INDEX gets Adobe and Identity) and CIDCount with the glyph count; unit check relabels the test font's ROS supplement to 1 and fails on the previous fonts.js (reads Adobe-Identity-1, CIDCount 63487). Unit 265, browser part 2 162 pass. All three confirmed as defects.
 Next step: the main session merges main and runs the re-review
+
+Suite counts after review round 2: unit 265 passed, 0 failed; server 64 passed, 0 failed; browser 388 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round; docs checked against round 2's commits (status, pdf-output, text-and-fonts, documents, files already match; no changes needed). All round 2 items (AF1-AF4, AFN1-AFN7) ticked.
+
+Next step: Opus re-review of the fix round (main session)
