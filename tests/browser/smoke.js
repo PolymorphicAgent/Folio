@@ -1548,6 +1548,22 @@ print(json.dumps(out))`);
   await p26.click('#rail [data-group="edit"]');await p26.click('#strip [data-act="fonts"]');await p26.waitForSelector('.dlg .uf-dlg');await p26.click('.dlg .uf-row button');await p26.waitForTimeout(300);
   const r26b=await e26(()=>({n:__f.UserFonts.list.length,empty:!!document.querySelector('.dlg .uf-empty')}));await p26.click('.dlg footer .btn.primary');
   ok('added fonts stay in the browser, and Remove takes one out',r26.join()==='DejaVu Sans Mono r'&&r26b.n===0&&r26b.empty,[r26,r26b]);
+  const fb26=require('fs').readFileSync(E.font('DejaVuSansMono.ttf')).toString('base64');
+  const fw26=await e26(async b64=>{
+    const U=__f.UserFonts,bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),put0=U.put;
+    U.put=()=>Promise.resolve(null);
+    await U.add([new File([bytes],'Mono.ttf')]);
+    U.put=put0;
+    const msg=document.querySelector('.toast:last-of-type, #toasts > *:last-child')?.textContent||'';
+    const listed=U.list.length;
+    for(const x of [...U.list]) await U.del(x.id);U.list=[];
+    await U.put({id:'f_good',key:'good',family:'Good',st:'r',name:'g.ttf',size:bytes.length,outline:'glyf',bytes});
+    await U.tx('readwrite',s=>s.put({id:'f_bad',key:'bad',family:'Bad',st:'r',name:'b.ttf',size:3,outline:'glyf',bytes:3n}));
+    let threw=false;try{await U.load();}catch(e){threw=true;}
+    const after=U.list.map(x=>x.id);
+    await U.del('f_good');await U.del('f_bad');U.list=[];U.changed();
+    return {msg,listed,threw,after};},fb26);
+  ok('Fonts: a failed write is reported (works only until reload), and one unreadable stored font doesn’t stop the rest loading (audit C2-6)',/only until you reload/.test(fw26.msg)&&fw26.listed===1&&!fw26.threw&&fw26.after.join()==='f_good',fw26);
   /* ----- Before stage 6: the whiteout message, a scale from a drawn length, dropping fonts, the font chooser ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   require('fs').copyFileSync(E.font('DejaVuSansMono.ttf'),path.join(D7,'DejaVuSansMono.ttf'));
@@ -2143,7 +2159,76 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await p41.locator('.dlg footer .btn.primary').click();await p41.waitForTimeout(2500);
   const af41=await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf'),st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(e.id));return {dots:document.querySelectorAll('#tabs .dt-dot').length,parked:!!e.parked,dirty:!!e.parked?.dirty,saved:e.parked?.lib.ver===e.parked?.lib.saved,inState:!!st&&st.snap.pages.some(j=>j.includes('"bg1"')),front:__f.Lib.ver===__f.Lib.saved};});
   ok('turning autosave on saves the documents in the background too, not just the one in front (user report)',bf41===2&&af41.dots===0&&af41.parked&&!af41.dirty&&af41.saved&&af41.inState&&af41.front,[bf41,af41]);
-  await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
+  /* tabs, parking and saving (audit C4-1, C4-9, C4-2, C1-2): a third document, then clicks that race, a save that throws, a save that fails */
+  const ids41=await e41(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));const L=__f.Docs.list;return {x:L.find(e=>e.name==='test.pdf').id,y:L.find(e=>e.name==='pages.pdf').id,z:L.find(e=>e.name==='Untitled.pdf').id};});
+  const sw41b=await e41(async I=>{await Promise.all([__f.Docs.activate(I.y),__f.Docs.activate(I.x)]);await new Promise(r=>setTimeout(r,300));const D=__f.Docs;
+    return {front:__f.App.docId===I.y,open:D.list.filter(e=>!e.parked).map(e=>e.id).join()===I.y,rest:[I.x,I.z].every(i=>(D.entry(i).parked?.pages?.length||0)>0)};},ids41);
+  ok('two quick clicks on tabs switch once: the first one wins and no tab is left empty (audit C4-1)',sw41b.front&&sw41b.open&&sw41b.rest,sw41b);
+  const lo41=await e41(async I=>{const D=__f.Docs,real=__f.Out.save;let saves=0;__f.Out.save=async function(){saves++;};
+    const front0=__f.App.docId;let a,d,b,onx,back,dl,back2;
+    try{D.sw=true;try{a=await __f.Lib.open(I.x);await __f.Recent.download({id:I.x,name:'x'});d=saves;}finally{D.sw=false;}
+      b=await __f.Lib.open(I.x);onx=__f.App.docId===I.x;await D.activate(I.y);await new Promise(r=>setTimeout(r,300));back=__f.App.docId===I.y;
+      /* with the switch done, Home's Download on the background tab saves it once and brings the tab in front back */
+      await __f.Recent.download({id:I.x,name:'x'});await new Promise(r=>setTimeout(r,300));dl=saves-d;back2=__f.App.docId===I.y;}
+    finally{__f.Home.hide();__f.Out.save=real;}
+    return {a,d,b,onx,front0:front0===I.y,back,dl,back2};},ids41);
+  ok('Lib.open answers false while a tab switch is running, so Home’s Download saves nothing; with the switch done it opens the tab, and Download saves it once (audit review V2)',lo41.a===false&&lo41.d===0&&lo41.b===true&&lo41.onx&&lo41.front0&&lo41.back&&lo41.dl===1&&lo41.back2,lo41);
+  const rc41=await e41(async I=>{const D=__f.Docs,p=__f.App.pages[0];
+    __f.History.push('Add');p.objs.push({id:'rc1',type:'shape',shape:'rect',fill:'#aa3366',x:90,y:90,w:60,h:40,rot:0});__f.objsChanged(p);/* a save is pending */
+    const n=D.list.length,a=D.activate(I.x),c=__f.newBlank();/* a tab switch waiting for the save, and a new blank document opened behind it */
+    await Promise.all([a,c]);await new Promise(r=>setTimeout(r,400));
+    const open=D.list.filter(e=>!e.parked).map(e=>e.id),r={n:D.list.length-n,front:__f.App.docId===I.x,open:open.join()===I.x,pages:__f.App.pages.length>0};
+    await D.activate(I.y);await new Promise(r=>setTimeout(r,300));return r;},ids41);
+  ok('opening something while a tab switch waits for a save cancels: the document the switch brought in stays whole, no dead tab (audit C4-1, review)',rc41.n===0&&rc41.front&&rc41.open&&rc41.pages,rc41);
+  const pk41=await e41(async I=>{const D=__f.Docs,L=__f.Lib;
+    for(const i of [I.x,I.z]){const st=D.entry(i).parked;st.dirty=true;st.lib.ver+=1;}
+    const real=L.pack;let n=0;L.pack=function(){if(!n++) throw new Error('pack failed');return real.apply(this,arguments);};
+    let thrown=null;try{await D.saveAll();}catch(x){thrown=String(x);}finally{L.pack=real;}
+    const S=[I.x,I.z].map(i=>D.entry(i).parked.lib);
+    return {thrown,errs:S.filter(l=>l.st==='error').length,saved:S.filter(l=>l.saved===l.ver).length};},ids41);
+  ok('a document that throws while it is packed does not stop Save all: the rest are still saved (audit C4-9)',pk41.thrown===null&&pk41.errs===1&&pk41.saved===1,pk41);
+  await e41(()=>__f.Docs.saveAll());
+  const cl41=await e41(async I=>{const D=__f.Docs,st=D.entry(I.z).parked;st.dirty=true;st.lib.ver+=1;
+    const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+    const pc=D.close(I.z);await new Promise(r=>setTimeout(r,600));
+    const r={kept:D.has(I.z),front:__f.App.docId===I.z,dlg:/couldn’t be saved/.test(document.querySelector('.dlg')?.textContent||'')};
+    window.__pc41=[pc,real];return r;},ids41);
+  await p41.keyboard.press('Escape');
+  await e41(async()=>{const [pc,real]=window.__pc41;await pc;__f.LibDB.tx=real;});
+  ok('closing a background tab whose save fails asks instead of discarding the document (audit C4-2)',cl41.kept&&cl41.front&&cl41.dlg,cl41);
+  await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved,null,{timeout:12000}).catch(()=>{});
+  const bk41go=async which=>{
+    const a=await e41(async I=>{const D=__f.Docs;await D.activate(I.x);const st=D.entry(I.y).parked;st.dirty=true;st.lib.ver+=1;
+      window.__ac41=[];const a0=D._activate;window.__ao41=a0;D._activate=function(id){window.__ac41.push(id);return a0.apply(this,arguments);};
+      const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+      window.__pb41=[D.close(I.y),real];await new Promise(r=>setTimeout(r,600));return {ask:D.entry(I.y)&&!D.entry(I.y).parked&&!!document.querySelector('.dlg')};},ids41);
+    await e41(()=>{__f.LibDB.tx=window.__pb41[1];});
+    await p41.click('.dlg button:has-text("'+which+'")');
+    await e41(()=>window.__pb41[0]);await p41.waitForTimeout(300);
+    const b=await e41(I=>{const D=__f.Docs;D._activate=window.__ao41;return {gone:!D.has(I.y),front:__f.App.docId===I.x,open:D.list.filter(e=>!e.parked).length,acts:window.__ac41.join()};},ids41);
+    return [a,b];};
+  const [bk41c,bk41d]=await bk41go('Cancel');
+  ok('cancelling the close of a background tab that had to ask goes back to the document the user was in, and the tab stays (audit review S2)',bk41c.ask&&!bk41d.gone&&bk41d.front&&bk41d.open===1,[bk41c,bk41d]);
+  const [bk41,bk41b]=await bk41go('Don’t save');
+  ok('closing a background tab that had to ask goes back to the document the user was in (audit review)',bk41.ask&&bk41b.gone&&bk41b.front&&bk41b.open===1,[bk41,bk41b]);
+  ok('... without bringing the closed tab’s neighbour to the front on the way (audit review S2)',bk41b.acts===ids41.y+','+ids41.x,bk41b);
+  await e41(async I=>{await __f.Docs.close(I.z);await __f.Lib.remove(I.z);},ids41);await p41.waitForTimeout(300);
+  const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
+  await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
+  const n41=await e41(()=>__f.Docs.list.length),clean41=await e41(()=>!__f.App.dirty&&__f.Lib.ver===__f.Lib.saved);
+  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>!document.querySelector('.dlg button:has-text("Create PDF")')?.disabled).catch(()=>{});
+  await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
+  const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
+  ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',clean41&&im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[clean41,n41,im41]);
+  const rm41=await e41(async()=>{
+    const L=__f.Lib,id=__f.App.docId,keys=async()=>(await __f.LibDB.tx(['files'],'readonly',S=>S.files.getAllKeys(IDBKeyRange.bound(id+'/',id+'/￿'))))||[];
+    await L.save();const before=(await keys()).length;
+    await L.remove(id);const gone=(await keys()).length;
+    L.changed();await L.save();const after=(await keys()).length;
+    return {before,gone,after,rec:!!(await L.list()).find(d=>d.id===id)};});
+  ok('saving a document that another browser tab removed writes its files again, so it can be opened (audit C4-4)',rm41.before>0&&rm41.gone===0&&rm41.after===rm41.before&&rm41.rec,rm41);
+  await e41(async()=>{const id=__f.App.docId;await __f.Docs.close(id);await __f.Lib.remove(id);});await p41.waitForTimeout(300);
+  await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');if(e) await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
   await e41(async()=>{__f.Home.show();await __f.Recent.render();});
   const more41=n=>e41(n=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent===n);r?.querySelector('.hd-more').click();return !!r;},n);
   await more41('pages.pdf');await p41.click('.menu button:has-text("Pin to the top")');await p41.waitForTimeout(600);
@@ -2369,7 +2454,44 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await SHOT(p52,'s-restore-replace.png');
   await done52();
   const r54=await e52(async a=>{const L=await __f.Lib.list(),pg=L.find(d=>d.name==='pages.pdf');return {n:L.length,local:L.some(d=>d.id===a),open:__f.Docs.list.length,edit:!!pg&&JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(pg.id))).includes('rz1'),tour:__f.Prefs.get('tourId','')===L.find(d=>d.name==='Folio tour.pdf')?.id};},loc52);
-  ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed first/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
+  ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed once the backup is read/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
+  const r55=await e52(async()=>{const L=await __f.Lib.list(),bad={M:{documents:[{id:L[0].id,name:'Unreadable',state:'s.json',files:[]},{id:'zz-other',name:'Other',state:'t.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>{throw new Error('the file is damaged');}};
+    const R=await __f.Backup.apply(bad,{replace:true,docsPart:true,docs:[{id:L[0].id},{id:'zz-other'}],fonts:false,settings:false,langs:false},L),after=await __f.Lib.list();return {before:L.length,after:after.length,bad:R.bad.length,docs:R.docs,kept:R.keptHere};});
+  ok('Replace reads the backup before removing anything: when a document can’t be read, no document here is removed, whatever its id (audit C4-3, R2)',r55.before===2&&r55.after===2&&r55.bad===2&&r55.docs===0&&r55.kept,r55);
+  const r55f=await e52(async()=>{const f=__f.UserFonts.list[0],n0=__f.UserFonts.list.length;if(!f) return {n0};
+    const {bytes,...meta}=f,bad={M:{documents:[],fonts:[{...meta,id:'zz-font',path:'fonts/x.ttf'}]},tour:null,has:()=>false,get:async()=>{throw new Error('the file is damaged');}};
+    const R=await __f.Backup.apply(bad,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
+    return {n0,n1:__f.UserFonts.list.length,same:__f.UserFonts.list.some(x=>x.id===f.id),bad:R.bad.length,kept:R.keptHere};});
+  ok('Replace with fonts reads every font before clearing: a font that can’t be read leaves the fonts here (R3)',r55f.n0>=1&&r55f.n1===r55f.n0&&r55f.same&&r55f.bad===1&&r55f.kept,r55f);
+  const r55x=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),f=__f.UserFonts.list[0];if(!f) return {nofont:true};
+    const {bytes,...meta}=f,out={};
+    /* a damaged font, every document read: the documents here stay (S4) */
+    const a={M:{documents:[{id:'zz-s4a',name:'Fine',state:'s.json',files:[]}],fonts:[{...meta,id:'zz-s4f',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) throw new Error('the font is damaged');return enc.encode('{}');}};
+    const Ra=await __f.Backup.apply(a,{replace:true,docsPart:true,docs:[{id:'zz-s4a'}],fonts:true,settings:false,langs:false},L),La=await __f.Lib.list();
+    out.a={kept:L.every(d=>La.some(x=>x.id===d.id)),flag:Ra.keptHere,n:La.length-L.length};
+    await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete('zz-s4a');S.states.delete('zz-s4a');});
+    /* a damaged document, the fonts read: the fonts here stay (S4) */
+    const b={M:{documents:[{id:'zz-s4b',name:'Broken',state:'bad.json',files:[]}],fonts:[{...meta,id:'zz-s4g',key:'zz-s4-key',path:'fonts/ok.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) return bytes;throw new Error('the document is damaged');}};
+    const Rb=await __f.Backup.apply(b,{replace:true,docsPart:true,docs:[{id:'zz-s4b'}],fonts:true,settings:false,langs:false},L);
+    out.b={local:__f.UserFonts.list.some(x=>x.id===f.id),flag:Rb.keptHere,got:Rb.fonts};
+    await __f.UserFonts.tx('readwrite',s=>s.delete('zz-s4g'));await __f.UserFonts.load();
+    /* one font damaged, one under another id with a local font's family and style: one record of that style afterwards (S6) */
+    const c={M:{documents:[],fonts:[{...meta,id:'zz-s6g',path:'fonts/ok.ttf'},{...meta,id:'zz-s6b',key:'zz-s6-key',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/bad/.test(p)) throw new Error('the font is damaged');return bytes;}};
+    const Rc=await __f.Backup.apply(c,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
+    out.c={same:__f.UserFonts.list.filter(x=>x.key===f.key&&x.st===f.st).length,id:__f.UserFonts.list.some(x=>x.id==='zz-s6g'),gone:!__f.UserFonts.list.some(x=>x.id===f.id),bad:Rc.bad.length};
+    return out;});
+  ok('Replace is one rule for the whole restore: a damaged font keeps the documents here, a damaged document keeps the fonts here, and a font that came back leaves no twin (S4, S6)',!r55x.nofont&&r55x.a.kept&&r55x.a.flag&&r55x.a.n===1&&r55x.b.local&&r55x.b.flag&&r55x.b.got===1&&r55x.c.same===1&&r55x.c.id&&r55x.c.gone&&r55x.c.bad===1,r55x);
+  const r55note=await e52(async()=>{/* the result dialog as the user sees it, for a restore that left something out and kept what is here */
+    const P=__f.Backup.result({docs:1,fonts:0,settings:false,langs:0,bad:['Broken (the document is damaged)'],keptHere:true});
+    await new Promise(r=>setTimeout(r,300));
+    const d=document.querySelector('.dlg'),o={bad:[...d.querySelectorAll('.bk-bad li')].map(x=>x.textContent),notes:[...d.querySelectorAll('.set-note')].map(x=>x.textContent)};
+    d.querySelector('footer .btn:last-child').click();await P;return o;});
+  ok('the note after a damaged restore names documents and fonts, not everything here (T3)',r55note.bad.length===1&&r55note.notes.length===2&&/document/.test(r55note.notes[1])&&/font/.test(r55note.notes[1])&&/removed/.test(r55note.notes[1])&&!/^Nothing was removed/.test(r55note.notes[1]),r55note);
+  const r55n=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),ok1={M:{documents:[{id:'work/1',name:'Slash',state:'s.json',files:[]},{id:5,name:'Number',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>enc.encode('{}')};
+    const R=await __f.Backup.apply(ok1,{replace:true,docsPart:true,docs:[{id:'work/1'},{id:5}],fonts:false,settings:false,langs:false},L),after=(await __f.Lib.list()).map(d=>d.id);
+    await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const k of ['work/1',5]){S.docs.delete(k);S.states.delete(k);}});
+    return {docs:R.docs,after,left:(await __f.Lib.list()).length};});
+  ok('Replace keeps a restored document whose id has a slash or is a number (NC1)',r55n.docs===2&&r55n.after.length===2&&r55n.after.includes('work/1')&&r55n.after.includes(5)&&r55n.left===0,r55n);
   PYX([`-c`,`import zipfile,sys;s=zipfile.ZipFile(sys.argv[1]);d=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED);[d.writestr('Folio backup/'+n,s.read(n)) for n in s.namelist()];d.close()`,`${z51}`,`${path.join(D7,'rezip.zip')}`]);
   const rz52=await e52(async()=>{const f=new File([await (await fetch('rezip.zip')).blob()],'rezip.zip'),B=await __f.Backup.read(f),d=B.M.documents[0],st=JSON.parse(new TextDecoder().decode(await B.get(d.state)));
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
@@ -2540,6 +2662,63 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.fill('.dlg.pw input[aria-label="Password"]','New pw 9');await p70.fill('.dlg.pw input[aria-label="Password again"]','New pw 9');
   await p70.click('.dlg.pw footer .btn.primary');
   await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const encIn75=()=>e70(async()=>{const k=`${__f.App.docId}/s/${__f.App.primary}`,v=await __f.LibDB.tx(['files'],'readonly',S=>S.files.get(k)),u=v instanceof Blob?new Uint8Array(await v.arrayBuffer()):new Uint8Array(v||[]);return {mem:__f.App.sources.get(__f.App.primary).encrypted,stored:new TextDecoder('latin1').decode(u).includes('/Encrypt')};});
+  const enc75=await encIn75();
+  await e70(()=>__f.History.undoNow());
+  await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const und75=await encIn75();
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const red75=await encIn75();
+  ok('undo and redo of a password change update Folio’s stored copy too (audit C4-5)',enc75.mem&&enc75.stored&&!und75.mem&&!und75.stored&&red75.mem&&red75.stored,[enc75,und75,red75]);
+  const idle75=()=>p70.waitForFunction(()=>!document.getElementById('app').classList.contains('busy'),null,{timeout:15000}).catch(()=>{});
+  await e70(()=>{__f.History.undoNow();__f.History.redoNow();__f.History.undoNow();});/* a redo and an undo in quick succession (audit R5) */
+  await p70.waitForTimeout(600);await idle75();await p70.waitForTimeout(600);await idle75();await saved70();
+  const race75=await encIn75();
+  ok('a quick redo then undo of a password change leaves Folio’s stored copy matching the document (R5)',race75.mem===false&&race75.stored===false&&(await e70(()=>!__f.App.protect)),race75);
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  const pre75=await e70(()=>({pw:!!__f.App.pw}));
+  await p70.click('.dlg.pw footer button:has-text("Remove protection")');
+  await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const gone75=await encIn75();
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  const pre75b=await e70(()=>({u:[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value),pw:!!__f.App.pw}));/* SN3: a removed password isn't filled in again */
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('the Protect dialog after Remove protection doesn’t fill in the removed password (SN3)',pre75b.pw&&pre75b.u.length>=2&&pre75b.u.every(v=>v===''),pre75b);
+  await e70(()=>__f.History.undoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const back75=await encIn75();
+  ok('undoing Remove protection encrypts Folio’s stored copy again (R6)',pre75.pw&&!gone75.mem&&!gone75.stored&&back75.mem&&back75.stored,[pre75,gone75,back75]);
+  const lim75=await e70(async()=>{const pw0=__f.App.pw.user;__f.History.push('Change password');__f.App.protect={open:false,restrict:true,print:'high',edit:'any',copy:true};__f.App.pw={user:'',owner:'Own pw 5'};await __f.Protect.store();__f.markDirty();
+    __f.History.undoNow();await new Promise(r=>setTimeout(r,300));await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary);return {pw0,user:__f.App.pw.user,open:!!__f.App.protect?.open,enc:s.encrypted,pass:s.password};});
+  await idle75();await saved70();
+  const miss75=await e70(()=>{const keep=__f.App.pw;__f.App.pw={user:''};const m=__f.Protect.missing();__f.App.pw=keep;return m;});
+  ok('undoing a change to limits only brings the open password back, and an empty open password counts as missing (S5)',lim75.open&&lim75.user===lim75.pw0&&lim75.pw0==='New pw 9'&&lim75.enc&&lim75.pass==='New pw 9'&&miss75,[lim75,miss75]);
+  const t1c=await e70(async()=>{/* T1/T2: the passwords live with the undo entries, not in snapshots */
+    const H=__f.History,keepU=[...H.undo],keepR=[...H.redo],pwA=__f.App.pw,wait=()=>new Promise(r=>setTimeout(r,300));
+    H.push('Edit T1');__f.App.pw={...pwA,user:'T1 pw b'};await __f.Protect.store();/* a password-only change: no undo step */
+    H.undoNow();await wait();await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary),r1={user:__f.App.pw.user,pass:s.password};
+    __f.App.pw={...pwA,user:'T1 typed'};H.push('Edit T1b');__f.App.pw={...pwA,user:'T1 typed 2'};H.undoNow();const r3=__f.App.pw.user;
+    H.undo=keepU;H.redo=keepR;H.ui();__f.App.pw=pwA;await __f.Protect.store();await wait();await __f.Protect.q;
+    return {r1,r3};});
+  await idle75();await saved70();
+  ok('undoing an unrelated edit keeps a changed password (T1)',t1c.r1.user==='T1 pw b'&&t1c.r1.pass==='T1 pw b'&&t1c.r3==='T1 typed 2',t1c);
+  await e70(()=>{const L=__f.Lib,real=__f.LibDB.tx;let first=true;window.__sv76=real;
+    __f.LibDB.tx=async function(){if(first&&arguments[1]==='readwrite'&&arguments[0].includes('files')){first=false;__f.History.undoNow();await new Promise(r=>setTimeout(r,400));}/* the password is undone once the save has packed the encrypted bytes, before it writes them */return real.apply(this,arguments);};
+    L.stored.delete(`${__f.App.docId}/s/${__f.App.primary}`);L.changed();L.save();});
+  await p70.waitForFunction(()=>!__f.App.protect&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});
+  await p70.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&__f.Lib.st==='saved',null,{timeout:15000}).catch(()=>{});await p70.waitForTimeout(600);
+  await p70.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&__f.Lib.st==='saved',null,{timeout:15000}).catch(()=>{});
+  await e70(()=>{__f.LibDB.tx=window.__sv76;});
+  const mid76=await encIn75();
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const back76=await encIn75();
+  ok('undoing a password while a save is in flight does not leave the old bytes stored (audit review R4)',!mid76.mem&&!mid76.stored&&back76.mem&&back76.stored,[mid76,back76]);
   const asked71=await reopen70('test.pdf','New pw 9');
   await p70.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
   const st71=await e70(()=>({pw:__f.App.pw?.user,prot:!!__f.App.protect?.open}));
@@ -2561,6 +2740,23 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const pwd73=await e70(()=>!!document.querySelector('.dlg.pw'));
   const c73=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f73}`,`New pw 9`,`Perm 8`]).toString());
   ok('Download from the home page’s ⋯ menu on a protected document asks only for its password, then downloads it with the same passwords and limits (user report)',!pwd73&&c73.nopw==='refused'&&c73.user&&c73.owner2&&c73.allow.print_lowres&&!c73.allow.print_highres&&/Quarterly review/.test(c73.text),[pwd73,c73]);
+  /* T2: a document with limits only, stored and reopened from the library, asks for the permissions password again */
+  await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('form.pdf',null);
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.click('.dlg.pw .pw-t-open input');await p70.click('.dlg.pw .pw-t-res input');await p70.fill('.dlg.pw input[aria-label="Permissions password"]','Owner T2 secret');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>__f.App.protect?.restrict&&!document.getElementById('app').classList.contains('busy'),null,{timeout:15000}).catch(()=>{});await saved70();
+  const t2a=await e70(async()=>{const id=__f.App.docId,rec=JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id))),had=__f.App.pw?.owner;
+    await __f.Docs.close(id);return {id,had,stored:rec.includes('Owner T2 secret')};});
+  await e70(id=>__f.Lib.open(id),t2a.id);
+  await p70.waitForFunction(id=>__f.App.docId===id&&__f.App.pages.length>0,t2a.id,{timeout:15000}).catch(()=>{});await idle75();
+  const t2b=await e70(()=>({owner:__f.App.pw?.owner||null,restrict:!!__f.App.protect?.restrict}));
+  await p70.click('#pw-st');await p70.waitForSelector('.dlg.pw');
+  const t2c=await e70(()=>[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value));
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
@@ -2644,9 +2840,39 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('errors are kept for the details with their frames; blob URLs, file names and addresses are left out; an uncaught one in Folio’s code brings up Something went wrong with Report this',
     /\nRecent errors:\n1\. \d\d:\d\d:\d\d Folio showed: The images couldn’t be made\. fb-test\.\n2\. \d\d:\d\d:\d\d Error: fb-test one at \[blob\] and \[file\]\n(?: {3}.*\n)*3\. \d\d:\d\d:\d\d TypeError: fb-test two\n {3}at x \(index\.html:12:34\)$/.test(d88?.pre||'')
     &&!/127\.0\.0\.1|secret\.pdf/.test(d88.pre)&&t88.some(t=>t==='Something went wrong in Folio.Report this'),[d88?.pre,t88]);
-  for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
+  /* C4-6 and C4-7: Report this keeps an old draft but puts the message first; names the session has seen, and spaced file names, stay out of the message and details */
   await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',{kind:'problem',text:'My old draft.',steps:'',email:'',details:false});
+    const i=document.createElement('input');i.type='file';const dt=new DataTransfer();dt.items.add(new File(['x'],'my secret scan.pdf'));i.files=dt.files;document.body.append(i);i.dispatchEvent(new Event('change',{bubbles:true}));i.remove();
+    __f.toast('my secret scan.pdf couldn’t be opened. Tax Return 2025.pdf too.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88b=await fbd80();await p80.click('.fbk-det');const d88c=await fbd80();
+  ok('Report this over an old draft puts the message first and keeps the draft; the message and details leave out file names',
+    d88b?.text==='Folio showed: “[document] couldn’t [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
+  /* R7, R8: the open document's name (no picker involved) and the names of kept documents the session reads are left out too */
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);window.__dn80=__f.App.docName;__f.App.docName='jane doe medical';
+    __f.toast('jane doe medical couldn’t be saved.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88d=await fbd80();await p80.click('.fbk-det');const d88e=await fbd80();
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  const k88=await e80(async()=>{__f.App.docName=window.__dn80;const l0=__f.Lib.list;__f.Lib.list=async()=>[{id:'fb-k80',name:'kept zed quux notes',edited:1,created:1,opened:1,pages:1}];
+    try{await __f.Recent.render();}finally{__f.Lib.list=l0;}
+    const r=__f.Feedback.names().includes('kept zed quux notes');__f.Recent.L=null;try{await __f.Recent.render();}catch(e){}return r;});
+  ok('a document opened or renamed without a picker, and the kept documents the home page lists, are left out of Report this and the details',
+    d88d?.text==='Folio showed: “[document] couldn’t be saved.”\n\nWhat I was doing: '&&!/jane doe/.test(d88d.text)&&!/jane doe/.test(d88e?.pre||'')&&k88===true,[d88d?.text,d88e?.pre,k88]);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);});
+  const s3k=await e80(async()=>{const L=__f.LibDB,id='fb-s3',nm='vexo plim scan';
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.put({id,name:'renamed vexo',edited:1,created:1,opened:1,pages:1});S.states.put({docName:'renamed vexo',sources:[{id:'s1',name:nm}],assets:[],snap:{pages:[]}},id);});
+    __f.Feedback.seen.delete(nm);__f.Feedback.seen.delete('renamed vexo');
+    let opened=null;try{opened=await Promise.race([__f.Lib.open(id),new Promise(r=>setTimeout(()=>r('timeout'),4000))]);}catch(e){opened=String(e);}
+    const r={opened,noted:__f.Feedback.names().includes(nm),scrubbed:__f.fbScrub(nm+' is missing from this browser’s copy.',__f.Feedback.names())};
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);});
+    for(const t of document.querySelectorAll('#toasts .toast')) t.remove();return r;});
+  ok('opening a kept document notes its source names (so a report leaves them out), even after a rename and without an extension (audit review S3)',s3k.opened===false&&s3k.noted&&!/vexo/.test(s3k.scrubbed),s3k);
+  for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');
+  await p80.fill('.fbk-text','Download check.');
   await p80.click('.fbk-show');const want89=(await fbd80())?.pre;
   const [dl89]=await Promise.all([p80.waitForEvent('download'),p80.click('.dlg.fbk-dlg footer .btn:text-is("Download")')]);
   const got89=require('fs').readFileSync(await dl89.path(),'utf8');
