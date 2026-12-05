@@ -112,7 +112,10 @@ function placeImage(p,a,c,size){
   return o;
 }
 function placeMany(assets,at){
-  const p=at?.p||App.pages[App.cur];
+  /* the page may have been deleted or replaced (undo) while the images loaded: use its current self, or the current page */
+  const live=at?.p&&App.pages.find(q=>q.id===at.p.id);
+  if(at&&!live) at=null;
+  const p=live||App.pages[App.cur];
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
@@ -205,12 +208,20 @@ Tools.add({id:'image',label:'Image',icon:'image',key:'i',
 group('edit').items.push('image');
 group('edit').note='Text editing arrives in stage 2b.';
 
+/* The page is found by id: an Undo or Redo while the images decode replaced the page objects; a page that is really gone frees them */
+function dropImages(files,hit){
+  return loadImages(files).then(as=>{
+    if(!as.length) return;
+    if(App.pages.some(q=>q.id===hit.p.id)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});
+    else as.forEach(a=>Img.discard(a));
+  });
+}
 /* Drop images straight onto a page (anywhere else still offers inserting pages) */
 Drops.push((files,e)=>{
   if(!App.pages.length||!files.length||!files.every(isImgFile)) return false;
   const hit=pageAtPoint(e.clientX,e.clientY);
   if(!hit) return false;
-  loadImages(files).then(as=>{if(as.length&&App.pages.includes(hit.p)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});});
+  dropImages(files,hit);
   return true;
 });
 /* Paste screenshots and copied images onto the current page */
@@ -319,7 +330,7 @@ const Crop={
     Drag.abort();
     History.push('Crop image');
     const F=fullImg(o);
-    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null}};
+    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null},hist:History.undo.at(-1)};/* this crop's own undo entry */
     this.rk='free';this.r=0;
     this.els.gimg.src=this.els.fimg.src=a.url;
     Overlay.custom=v=>this.draw(v);
@@ -422,18 +433,44 @@ const Crop={
     S.fx=0;S.fy=0;S.fw=S.FW;S.fh=S.FH;this.rk='free';this.r=0;
     this.apply();Overlay.barKey='';Overlay.update();
   },
-  done(){
+  done(opt){
     const S=this.on;
     if(!S) return;
     const o=S.o,c=o.crop,O=S.orig;
     if(c&&c.x<1e-4&&c.y<1e-4&&c.w>0.9999&&c.h>0.9999) delete o.crop;
     const same=['x','y','w','h'].every(k=>Math.abs(o[k]-O[k])<1e-6)&&JSON.stringify(o.crop||null)===JSON.stringify(O.crop);
     this.exit();
-    if(same){History.undo.pop();History.ui();}
+    if(same){
+      /* an Inspector change during the crop pushed its own entry on top: remove only the crop's */
+      if(!History.drop(S.hist)){const i=History.undo.indexOf(S.hist);if(i>=0){History.undo.splice(i,1);History.ui();}}
+    }
     else{markDirty();Viewer.refresh(S.p);bus.emit('geom');}
-    Inspector.render();
+    if(opt&&opt.keepPanel) this.laterRender();else Inspector.render();
   },
-  cancel(){if(!this.on) return;this.exit();History.revert();},
+  /* one full Inspector render once focus has left the panel and no pointer is down (so 'Reset crop' appears without pulling a field or slider out from under the user; a slider that took no focus is still held by its pointer) */
+  laterRender(){
+    if(this.lr) return;
+    this.lr=true;
+    const D=document,W=window,ev=['focusout','pointerup','pointercancel'],
+      idle=()=>{const b=$('#insp-body');return !Crop.ptrs.size&&!(b&&b.contains(D.activeElement));},
+      fin=()=>{for(const e of ev) D.removeEventListener(e,chk);W.removeEventListener('blur',chk);this.lr=false;Inspector.render();},
+      chk=()=>setTimeout(()=>{if(this.lr&&idle()) fin();},0);
+    for(const e of ev) D.addEventListener(e,chk);
+    W.addEventListener('blur',chk);
+    setTimeout(()=>{if(this.lr&&idle()) fin();},0);
+  },
+  cancel(){
+    const S=this.on;
+    if(!S) return;
+    this.exit();
+    if(History.revert(S.hist)) return;
+    /* the Inspector pushed an entry meanwhile: undo only the crop, keep that change undoable */
+    const o=S.o,O=S.orig,i=History.undo.indexOf(S.hist);
+    Object.assign(o,{x:O.x,y:O.y,w:O.w,h:O.h});
+    if(O.crop) o.crop={...O.crop};else delete o.crop;
+    if(i>=0){History.undo.splice(i,1);History.ui();}
+    objsChanged(S.p);
+  },
   exit(){
     const E=this.els;
     if(E) E.ghost.hidden=E.frame.hidden=true;
@@ -470,6 +507,15 @@ const Crop={
   },
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
+/* the pointers now down (window capture, so nothing can stop it first); a release the page missed is dropped on the next event with no button, and on blur */
+Crop.ptrs=new Set();
+for(const [t,f] of [['pointerdown',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);else Crop.ptrs.add(e.pointerId);}],
+  ['pointermove',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);}],
+  ['pointerup',e=>Crop.ptrs.delete(e.pointerId)],['pointercancel',e=>Crop.ptrs.delete(e.pointerId)]]) window.addEventListener(t,f,true);
+window.addEventListener('blur',()=>Crop.ptrs.clear());
+/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first (keeping the Inspector panel in place), so no later entry holds a half-made crop */
+const push0=History.push;
+History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done({keepPanel:true});return push0.call(this,label,o);};
 bus.on('reset',()=>{if(Crop.on) Crop.exit();Place.cancel();});
 
 Boot.push(()=>{

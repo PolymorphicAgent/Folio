@@ -388,6 +388,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('double-click opens the page where you came from',await e6(()=>__f.App.group==='view'&&__f.App.cur===3&&!document.querySelector('#app').classList.contains('organizing')));
   const T3=await tb(3);await p6.mouse.click(T3[0],T3[1],{button:'right'});await w6(100);
   ok('right-click a sidebar page for page actions',await e6(()=>[...document.querySelectorAll('.menu button')].some(b=>b.textContent.includes('Insert blank page after'))));
+  /* an object dragged onto a page with another rotation keeps its place and look on screen (C1-4) */
+  await e6(()=>{const f=__f,p=f.App.pages[3],q=f.App.pages[4];f.Pages.rotate([q],90);f.History.push('Add box');p.objs.push({id:'xr1',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:3,fill:'#9DB8F0',x:60,y:60,w:300,h:300,rot:0});f.objsChanged(p);f.Sel.set(p.id,['xr1']);f.setZoom(0.4);f.goToPage(3);});await w6(1200);
+  const xr=await e6(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[3].id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,110,330),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xr.a);await p6.mouse.down();await p6.mouse.move(xr.a[0]+10,xr.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xr.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xr2=await e6(([bx,by])=>{const f=__f,q=f.App.pages[4],o=q.objs.find(o=>o.id==='xr1');if(!o) return {where:'gone'};const c=f.nativeToClient(f.Viewer.views.get(q.id),o.x+o.w/2,o.y+o.h/2),R=((q.rot0||0)+q.rot)%360;return {dx:c.x-bx,dy:c.y-by,look:((o.rot||0)+R)%360,R};},xr.b);
+  ok('an object dragged onto a turned page keeps its place and look (C1-4)',!!xr2&&Math.abs(xr2.dx-40)<8&&Math.abs(xr2.dy+48)<8&&xr2.look===0,[xr,xr2]);
+  /* a measurement dragged onto a turned page keeps rot 0: its writer and label drag don't read rot (V6) */
+  await e6(()=>{const f=__f,p=f.App.pages[3];const o=__fi.MeasureT.make(p,'dist',[100,100,260,100]);window.__xm=o.id;f.Sel.set(p.id,[o.id]);f.goToPage(3);});await w6(500);
+  const xm=await e6(()=>{const f=__f,p=f.App.pages[3],o=p.objs.find(o=>o.id===window.__xm),v=f.Viewer.views.get(p.id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,o.x+o.w/2,o.y+o.h/2),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xm.a);await p6.mouse.down();await p6.mouse.move(xm.a[0]+10,xm.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xm.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xm2=await e6(()=>{const q=__f.App.pages[4],o=q.objs.find(o=>o.id===window.__xm);return o&&{rot:o.rot||0,pts:o.pts.join()};});
+  ok('a measurement dragged onto a turned page keeps rot 0 (V6)',!!xm2&&xm2.rot===0&&xm2.pts==='6,6,166,6',xm2);
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!==window.__xm);f.objsChanged(q);f.Sel.clear();});
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!=='xr1');f.objsChanged(q);f.Pages.rotate([q],270);f.setZoom(1);f.goToPage(3);});await w6(300);
   await K6('Escape');
   await e6(async()=>{const c=document.createElement('canvas');c.width=200;c.height=100;c.getContext('2d').fillRect(0,0,200,100);
     const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=await __f.Img.load(new File([bl],'t.png',{type:'image/png'})),p=__f.App.pages[__f.App.cur];
@@ -504,6 +518,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [hl8,ul8,so8,ln8,ik8,sq8,in8,tb8,st8,nt8]=F10.px;
   ok('saved comments look as they do in Folio',hl8[1]>230&&hl8[2]>200&&hl8[3]<150&&ul8[3]>ul8[1]&&ul8[0]<170&&so8[1]>so8[2]&&so8[0]<170&&ln8[1]>ln8[2]&&ik8[0]<150&&sq8[0]<150&&in8[0]>240&&tb8[0]<100&&st8[2]>st8[1]&&nt8[1]>200&&nt8[3]<120,F10.px);
   ok('a note on a turned page is saved with it',F10.annx[2].length===1&&F10.annx[2][0].c==='Upright'&&F10.rot[2]===90,F10.annx[2]);
+  await e8(()=>{__f.goToPage(2,{y:700});});await p8.waitForTimeout(300);
+  ok('a destination with a y offset opens a page turned 90 degrees at its top (C1-3)',await e8(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[2].id);return f.App.pages[2].rot===90&&Math.abs(document.querySelector('#desk').scrollTop-(v.wrap.offsetTop-14))<2;}),await e8(()=>[document.querySelector('#desk').scrollTop,__f.Viewer.views.get(__f.App.pages[2].id).wrap.offsetTop]));
   const [fc11]=await Promise.all([p8.waitForEvent('filechooser'),p8.click('#top [data-act="open"]')]);
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
   await e8(()=>{__f.Layout.side(true);__f.setSideTab('comments');});
@@ -573,6 +589,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('saving warns about required fields that are empty',/3 required fields are empty/.test(rq12)&&/Your initials \(page 1\)/.test(rq12)&&/I agree \(page 2\)/.test(rq12)&&/plan \(page 2\)/i.test(rq12),rq12);
   await p9.click('.dlg footer .btn.primary');await p9.waitForTimeout(500);
   ok('“Go to the first” shows it in Fill & Sign',await e9(()=>__f.App.group==='sign'&&!!document.querySelector('.cm-flash')&&!document.querySelector('.dlg')));
+  /* signing into a sig field made in Forms on a page turned 90 degrees fits the signature to the upright box (C3-5) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];f.Sigs.add({kind:'sig',url:'data:image/png;base64,iVBORw0KGgo=',w:120,h:40});
+    c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.setTool('select');f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f10"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h,rot:o.rot};});
+  ok('a signature put into a Forms field on a turned page fits the field as shown (C3-5)',!!sg9&&Math.abs(sg9.w-108)<1&&Math.abs(sg9.h-36)<1,sg9);
+  /* a field made on an upright page and then turned with it shows swapped: the signature fits it as shown (V7) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);c.objs.push({id:'f11',type:'field',kind:'sig',name:'SigUpright',x:200,y:300,w:180,h:40,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f11"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9b=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h};});
+  ok('a signature put into a Forms field made before its page was turned fits the field as shown (V7)',!!sg9b&&Math.abs(sg9b.w-36)<1&&Math.abs(sg9b.h-12)<1,sg9b);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f11'&&!o.sig);c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(300);
+  const gp9=await e9(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[1].id).wrap.getBoundingClientRect();f.setTool('ftext');return [r.left+r.width/2,r.top+r.height/2];});
+  await p9.mouse.move(gp9[0]-30,gp9[1]-30);await p9.mouse.move(...gp9,{steps:3});await p9.waitForTimeout(150);
+  const gh9=await e9(()=>{const f=__f,c=f.App.pages[1],g=document.querySelector('.form-ghost'),b=g&&g.getBoundingClientRect();f.setTool('select');return b&&{w:b.width/f.App.z,h:b.height/f.App.z,rot:((c.rot0||0)+c.rot)%360};});
+  ok('on a turned page the form tool’s preview has the shape of the field it makes (C3-6)',!!gh9&&gh9.rot===90&&Math.abs(gh9.w-180)<1.5&&Math.abs(gh9.h-22)<1.5,gh9);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);f.objsChanged(c);f.History.drop();f.Sigs.remove('data:image/png;base64,iVBORw0KGgo=');f.setTool('select');f.goToPage(0);});
   const dl12=await saveAnyway(p9);
   const f12=path.join(D7,'fields.pdf');await dl12.saveAs(f12);await p9.waitForTimeout(200);
   const t12=await e9(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
@@ -674,6 +710,69 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F19=facts(f19,{find:['Revenue grew','Next quarter','Costs stayed'],px:[[0,142,169,200,179]]});
   ok('the original text under a text edit is gone from the saved file',!F19.found?.includes('Revenue grew')&&!F19.found?.includes('Next quarter')&&F19.found?.includes('Costs stayed')&&!/Revenue grew/.test(F19.text?.[0])&&/Sales rose sharply/.test(F19.text?.[0])&&!/stays in the file/.test(t19),[F19.found,F19.text?.[0],t19]);
   ok('the rest of a partly covered line keeps its place',/we plan to expand/.test(F19.text?.[0])&&!/Next quarter/.test(F19.text?.[0])&&F19.px?.[0]?.[0]<110&&/The quick brown fox/.test(F19.text?.[0]),[F19.text?.[0],F19.px]);
+  /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
+  await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
+  const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
+    const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z,hx=l.ux0+6,hy=l.uy-0.3*l.size;
+    f.History.push('Edit text');
+    p.objs.unshift({id:'pzz',type:'patch',x:hx+100-150,y:hy-7,w:300,h:14,rot:90,rects:[[0,0,300,14,'#ffffff']],lines:['zz']});
+    p.objs.push({id:'txzz',type:'text',text:'Margin stamp',font:'sans',size:12,color:'#000000',align:'left',lh:1.2,pad:0,auto:true,x:hx+100-40,y:hy-8,w:80,h:16,rot:90,patch:'pzz'});
+    f.objsChanged(p);return {x:r.left+hx*z,y:r.top+hy*z};});
+  await p12.mouse.click(tl12.x,tl12.y);
+  await p12.waitForFunction(()=>__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+  const c24=await e12(()=>{const S=__fi.TextEdit.on;return S?{id:S.o.id,text:S.o.text}:null;});
+  ok('a press on an unedited line beside a turned edit’s box (not on its rotated cover) edits that line, not the turned text (C2-4)',!!c24&&c24.id!=='txzz'&&/Costs stayed/.test(c24.text),c24);
+  const h24=await e12(()=>{const f=__f,n0=f.History.undo.length,btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, mid-edit */
+    const n1=f.History.undo.length,top=f.History.undo[n1-1]?.label,below=f.History.undo[n1-2]?.label;__fi.TextEdit.done();
+    const u=f.History.undo;return {btn:!!btn,n0,n1,n:u.length,top:u[u.length-1]?.label,below:u[u.length-2]?.label,topBefore:top,belowBefore:below};});
+  ok('ending an unchanged edit leaves the history entry the Inspector’s Width control pushed meanwhile, with the edit’s entry below it (C2-9)',h24.btn&&h24.top==='Change text width'&&h24.below==='Edit text'&&h24.n===h24.n0+1,h24);
+  const b24=await e12(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='pzz'&&o.id!=='txzz'&&!o.patch);return true;});
+  const n24=await e12(()=>{const f=__f,H=f.History,p=f.App.pages[f.App.cur],n0=H.undo.length,c0=p.objs.length;
+    const t=__fi.mkText(p,'',true);H.push('Add text');p.objs.push(t);f.Viewer.refresh(p);__fi.TextEdit.start(t,p,{isNew:true,noHistory:true,caret:0});
+    const btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, before any typing */
+    const mid=H.undo.length;__fi.TextEdit.done();
+    const labels=H.undo.slice(n0).map(s=>s.label),redo=H.redo.length;
+    const pp=f.App.pages[f.App.cur];return {btn:!!btn,mid:mid-n0,labels,redo,top:H.undo.at(-1)?.label,empties:pp.objs.filter(o=>o.type==='text'&&!String(o.text||'').trim()).length,dn:pp.objs.length-c0};});
+  ok('closing a new text box empty after an Inspector Width change leaves neither entry, and undo brings back no empty box (W2)',n24.btn&&n24.mid===2&&n24.labels.length===0&&n24.empties===0&&n24.dn===0,n24);
+  const pt24=await e12(()=>{const f=__f,t='a\n'.repeat(400000)+'tail';let thrown=null;const n0=f.App.pages[0].objs.length;
+    let ret=null;try{ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});}catch(e){thrown=String(e.stack).slice(0,500);}
+    const o=f.App.pages[0].objs[f.App.pages[0].objs.length-1];
+    return {thrown,ret,cur:f.App.cur,added:f.App.pages[0].objs.length-n0,len:o.text?.length,toast:[...document.querySelectorAll('.toast')].some(x=>/first 20,000/.test(x.textContent))};});
+  ok('pasting a huge text works, keeps 20,000 characters and says so (C2-10)',!pt24.thrown&&pt24.added===1&&pt24.len===20000&&pt24.toast,pt24);
+  const m24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage;let calls=0,thrown=null,r1,r2;
+    const k=f.TextModel.key(p),tc=__fi.TextCache.get(k);f.TextModel.cache.delete(k);__fi.TextCache.delete(k);/* the text layer's copy would make a retry succeed (VN3) */src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    try{r1=await f.TextModel.get(p);r2=await f.TextModel.get(p);}catch(e){thrown=String(e);}
+    if(tc) __fi.TextCache.set(k,tc);src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
+  ok('a page whose text cannot be read gives no model, once, instead of a rejection (C2-11)',!m24.thrown&&m24.r1===null&&m24.r2===null&&m24.calls===1,m24);
+  const v24=await Promise.race([e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);
+    const tc=__fi.TextCache.get(k);__fi.TextCache.delete(k);f.TextModel.cache.delete(k);f.TextModel.failed.clear();src.pdf.getPage=()=>Promise.reject(new Error('bad page'));
+    f.setTool('edittext');const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+Math.min(r.height/2,300);
+    const ev={clientX:x,clientY:y,target:document.body};__fi.TeHover.move(ev);
+    await new Promise(r=>requestAnimationFrame(()=>r()));
+    await new Promise(r=>setTimeout(r,200));/* a loop on the microtask queue never gets here */
+    const hidden=__fi.TeHover.el.hidden,failedNow=f.TextModel.failed.has(k);
+    src.pdf.getPage=g;f.TextModel.failed.clear();if(tc) __fi.TextCache.set(k,tc);
+    /* a page that failed in an earlier load of its source is retried (VN3) */
+    f.TextModel.failed.set(k,{});const m=await f.TextModel.get(p);f.TextModel.cache.delete(k);f.TextModel.failed.clear();f.setTool('select');
+    return {alive:true,hidden,failedNow,retried:!!m};}),new Promise(r=>setTimeout(()=>r({alive:false,hung:true}),8000))]);/* raced here: a page stuck in a loop would hold evaluate for good */
+  if(v24.hung){await p12.close({runBeforeUnload:false}).catch(()=>{});}
+  ok('hovering Edit text over a page whose text cannot be read does not hang, and a page that becomes readable is retried (V9, VN3)',v24.alive&&v24.hidden&&v24.failedNow&&v24.retried,v24);
+  const w24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p),k0=p.src+':'+p.si,tc0=__fi.TextCache.get(k0);let calls=0;
+    __fi.TextCache.set(k0,tc0||{items:[],styles:{}});/* its text is cached (TextCache), and the page still cannot load: one try, not one per hover frame (WN2) */
+    const cached=__fi.TextCache.has(k0);
+    f.TextModel.cache.delete(k);f.TextModel.failed.clear();
+    src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    const r1=await f.TextModel.get(p),r2=await f.TextModel.get(p),r3=await f.TextModel.get(p);
+    src.pdf.getPage=g;const failed=f.TextModel.failed.has(k);
+    /* the text layer reads the page again: the failure is forgotten */
+    const view=f.Viewer.views.get(p.id);let retry=null;
+    if(view){const page=await src.pdf.getPage(p.si+1);view.textDone=false;await view.text(page);retry=!f.TextModel.failed.has(k);}
+    f.TextModel.failed.clear();f.TextModel.cache.delete(k);if(tc0) __fi.TextCache.set(k0,tc0);else __fi.TextCache.delete(k0);
+    return {calls,cached,failed,retry,none:r1===null&&r2===null&&r3===null};});
+  ok('a page that keeps failing to load is tried once even when its text is cached (WN2)',w24.calls===1&&w24.cached&&w24.failed&&w24.none,w24);
+  ok('a page whose text layer renders again is no longer marked as failed (XN1)',w24.retry===true,w24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});
@@ -827,6 +926,321 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p19.waitForSelector('.dlg input[type="url"]');await p19.click('.dlg button:has-text("A page here")');await p19.fill('.dlg input[type="number"]','2');await p19.click('.dlg footer .btn.primary');await p19.waitForTimeout(200);
   const ln19=await e19(()=>__f.App.pages[0].objs.filter(o=>o.type==='link').map(o=>o.url||('page'+__f.App.pages.findIndex(p=>p.id===o.page))));
   ok('links made with the Link tool: a web address and a page',ln19.join()==='https://example.com,page1',ln19);
+  await p19.keyboard.press('l');
+  await p19.mouse.move(...at19(70,200));await p19.mouse.down();await p19.mouse.move(...at19(200,240),{steps:4});
+  const zb19a=await e19(()=>document.querySelectorAll('.zbox').length);
+  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
+  await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
+  const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
+  ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
+  /* a pinch in Link: the second finger starts nothing, the pinch cancels the box, and lifting a finger makes no link (V2) */
+  await p19.keyboard.press('l');
+  const pz19=await e19(([a,b])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'touch',clientX:x,clientY:y});
+    const tg=document.elementFromPoint(a[0],a[1]),n0=document.querySelectorAll('.zbox').length;
+    tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));tg.dispatchEvent(mk('pointerdown',8,b[0],b[1],false));
+    const n1=document.querySelectorAll('.zbox').length;__fi.bus.emit('pinch');const n2=document.querySelectorAll('.zbox').length;
+    document.dispatchEvent(mk('pointermove',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',8,a[0],a[1],false));
+    return {n0,n1,n2,dlg:document.querySelectorAll('.dlg').length};},[at19(70,300),at19(220,360)]);
+  await p19.waitForTimeout(250);
+  ok('a second finger starts no box, a pinch cancels the Link box, and lifting a finger makes no link',pz19.n0===0&&pz19.n1===1&&pz19.n2===0&&pz19.dlg===0,pz19);
+  /* an up from a stray pointer leaves the box and makes nothing; Escape cancels the box; the same in Crop (WN3) */
+  const sp19=async(key,at)=>{
+    await p19.keyboard.press(key);
+    const r=await e19(([a,b,k])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'mouse',clientX:x,clientY:y});
+      const tg=document.elementFromPoint(a[0],a[1]),pg=__f.App.pages[0],c0=JSON.stringify(pg.crop||null),nl=pg.objs.length;
+      tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));document.dispatchEvent(mk('pointermove',7,a[0]+60,a[1]+40,true));
+      document.dispatchEvent(mk('pointerup',9,b[0],b[1],false));
+      const n1=document.querySelectorAll('.zbox').length,d1=document.querySelectorAll('.dlg').length;
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const n2=document.querySelectorAll('.zbox').length;
+      document.dispatchEvent(mk('pointerup',7,a[0]+60,a[1]+40,true));
+      return {n1,d1,n2,dlg:document.querySelectorAll('.dlg').length,crop:JSON.stringify(pg.crop||null)===c0,objs:pg.objs.length===nl};},[at(70,300),at(400,500),key]);
+    await p19.waitForTimeout(250);return r;
+  };
+  const sl19=await sp19('l',at19);
+  ok('Link: an up from a stray pointer leaves the box, Escape cancels it, and no link is made',sl19.n1===1&&sl19.d1===0&&sl19.n2===0&&sl19.dlg===0&&sl19.objs,sl19);
+  const sc19=await sp19('c',at19);
+  ok('Crop: an up from a stray pointer leaves the box, Escape cancels it, and no crop is made',sc19.n1===1&&sc19.d1===0&&sc19.n2===0&&sc19.dlg===0&&sc19.crop,sc19);
+  await p19.keyboard.press('v');
+  const rd19=await e19(()=>{const H=__f.History;H.clear();H.push('A1');H.push('A2');H.undoNow();const r0=H.redo.length;H.push('A3');const r1=H.redo.length;H.revert();const r2=H.redo.length;H.push('A4');H.drop();return {r0,r1,r2,r3:H.redo.length,u:H.undo.length};});
+  ok('History.revert and History.drop give the redo stack back (the API)',rd19.r0===1&&rd19.r1===0&&rd19.r2===1&&rd19.r3===1&&rd19.u===1,rd19);
+  const rc19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const R={},n0=A.pages[A.cur].objs.length;
+    F.placeMany([{w:40,h:40,hash:'rc19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id;
+    const again=()=>{H.push('R1');H.undoNow();__f.Sel.set(A.pages[A.cur].id,[imgId]);return A.pages[A.cur].objs.find(x=>x.id===imgId);};
+    const labels=()=>H.undo.map(s=>s.label).join();
+    let o=again(),u0=H.undo.length;
+    F.Crop.start();F.Crop.done();R.unchanged={redo:H.redo.length,du:H.undo.length-u0};
+    o=again();u0=H.undo.length;F.Crop.start();F.Crop.cancel();R.cancelled={redo:H.redo.length,du:H.undo.length-u0};
+    o=again();u0=H.undo.length;F.Crop.start();F.flipSel('h');F.Crop.done();o=A.pages[A.cur].objs.find(x=>x.id===imgId);
+    R.flipEnter={top:H.undo.at(-1).label,crop:labels().includes('Crop image'),du:H.undo.length-u0,flip:!!o.flipH};
+    H.undoNow();o=A.pages[A.cur].objs.find(x=>x.id===imgId);R.flipEnter.undone=!o.flipH;
+    o=again();u0=H.undo.length;F.Crop.start();F.flipSel('h');F.Crop.cancel();o=A.pages[A.cur].objs.find(x=>x.id===imgId);
+    R.flipEsc={top:H.undo.at(-1).label,crop:labels().includes('Crop image'),du:H.undo.length-u0,flip:!!o.flipH,crop2:!!o.crop};
+    H.undoNow();o=A.pages[A.cur].objs.find(x=>x.id===imgId);R.flipEsc.undone=!o.flipH;
+    const p=A.pages[A.cur],t=F.mkText(p,'hi',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    H.push('R2');H.undoNow();const t2=A.pages[A.cur].objs.find(x=>x.id===t.id);
+    F.TextEdit.start(t2,A.pages[A.cur],{caret:0});const ru=H.redo.length;F.TextEdit.done();R.text={before:ru,redo:H.redo.length};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId&&x.id!==t.id);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();
+    R.n=A.pages[A.cur].objs.length-n0;return R;});
+  ok('an unchanged or cancelled Crop and an unchanged text edit leave Redo alone (C1-5, real paths)',rc19.unchanged.redo===1&&rc19.unchanged.du===0&&rc19.cancelled.redo===1&&rc19.cancelled.du===0&&rc19.text.redo===1,rc19);
+  ok('an Inspector change during Crop stays undoable after Enter or Esc, and only the Crop step goes',rc19.flipEnter.top==='Flip horizontally'&&!rc19.flipEnter.crop&&rc19.flipEnter.du===1&&rc19.flipEnter.flip&&rc19.flipEnter.undone&&rc19.flipEsc.top==='Flip horizontally'&&!rc19.flipEsc.crop&&rc19.flipEsc.du===1&&rc19.flipEsc.flip&&rc19.flipEsc.undone&&!rc19.flipEsc.crop2,rc19);
+  const wc19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'wc19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    const R={};F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();/* a handle drag's effect */
+    F.flipSel('h');R.after={crop:!!get().crop,on:!!F.Crop.on,top:H.undo.at(-1).label,below:H.undo.at(-2).label,flip:!!get().flipH};
+    F.Crop.cancel();R.esc={crop:!!get()?.crop};
+    H.undoNow();R.u1={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.undoNow();R.u2={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('an Inspector change during a moved Crop applies the crop first: flip on top of Crop image, and undo brings back no cancelled crop (W1)',wc19.after.crop&&!wc19.after.on&&wc19.after.top==='Flip horizontally'&&wc19.after.below==='Crop image'&&wc19.after.flip&&wc19.esc.crop&&!wc19.u1.flip&&wc19.u1.crop&&!wc19.u2.crop,wc19);
+  const kp19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'kp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const rng=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]');
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    const first={op:get().opacity,val:rng.value};/* the first input applies, and the slider isn't reset to the old value (Y1) */
+    const same=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]')===rng;
+    rng.value='30';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    window.__kp19={imgId,same,first,op:get().opacity,crop:!!get().crop,on:!!F.Crop.on};
+    F.Crop.start();const S2=F.Crop.on;S2.fw=S2.FW/3;F.Crop.apply();/* a second crop, for the size field */
+    const w=[...document.querySelectorAll('#insp-body input.nf')].find(i=>i.getAttribute('aria-label')==='Width');w.focus();
+    window.__kp19.x0=get().x;window.__kp19.y0=get().y;window.__kp19.w0=get().w;window.__kp19.n0=H.undo.length;
+    return window.__kp19;});
+  await p19.keyboard.press('ArrowUp');await p19.keyboard.press('ArrowUp');
+  const kq19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,K=window.__kp19,o=A.pages[A.cur].objs.find(x=>x.id===K.imgId),ae=document.activeElement;
+    const R={inField:!!ae&&ae.getAttribute('aria-label')==='Width'&&ae.isConnected,dw:o.w-K.w0,moved:o.x!==K.x0||o.y!==K.y0,nudges:H.undo.slice(K.n0).filter(s=>s.label==='Nudge').length};
+    ae.blur();return new Promise(r=>setTimeout(()=>{R.reset=!!document.querySelector('#insp-body')?.textContent.includes('Reset crop');
+      H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==K.imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();delete window.__kp19;r(R);},100));});
+  ok('during a moved Crop an opacity drag keeps going on the same slider and applies the crop once, and the first input applies too (X1, Y1)',kp19.same&&kp19.first.op===0.6&&kp19.first.val==='60'&&kp19.op===0.3&&kp19.crop&&!kp19.on,kp19);
+  ok('during a moved Crop, ArrowUp in the Width field keeps focus and nudges nothing (X1)',kq19.inField&&kq19.dw>0&&kq19.nudges===0&&kq19.reset,kq19);
+  const yp19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    F.placeMany([{w:40,h:40,hash:'yp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    if(document.activeElement) document.activeElement.blur();
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const q=()=>document.querySelector('#insp-body input[type=range][aria-label="Opacity"]'),rng=q(),R={};
+    const pe=t=>new PointerEvent(t,{bubbles:true,composed:true,pointerId:7,pointerType:'mouse',buttons:t==='pointerup'?0:1});
+    rng.dispatchEvent(pe('pointerdown'));/* a press that gives the slider no focus (Safari, touch) */
+    R.focusOut=!document.querySelector('#insp-body').contains(document.activeElement);
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);await wait(50);
+    R.same1=q()===rng&&rng.isConnected;R.op1=get().opacity;
+    rng.value='40';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);
+    R.same2=q()===rng&&rng.isConnected;R.op2=get().opacity;
+    rng.dispatchEvent(pe('pointerup'));
+    await wait(80);
+    R.after={gone:!rng.isConnected,reset:!!document.querySelector('#insp-body')?.textContent.includes('Reset crop')};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('during a moved Crop a slider held by a pointer that took no focus stays in place until the pointer is released (Y2)',yp19.focusOut&&yp19.same1&&yp19.op1===0.6&&yp19.same2&&yp19.op2===0.4&&yp19.after.gone&&yp19.after.reset,yp19);
+  const ym19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const body=()=>document.querySelector('#insp-body'),btn=l=>[...body().querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===l||b.textContent.trim()===l),
+      fld=l=>[...body().querySelectorAll('input.nf')].find(i=>i.getAttribute('aria-label')===l);
+    const key=(el,k)=>{el.focus();el.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));};
+    const typed=(l,v)=>()=>{const el=fld(l);el.focus();el.value=v;key(el,'Enter');return el;},up=l=>()=>{const el=fld(l);key(el,'ArrowUp');return el;},
+      click=l=>()=>{btn(l).click();},snap=o=>o?JSON.stringify([o.x,o.y,o.w,o.h,o.rot,o.opacity,o.flipH,o.flipV,o.locked,o.z]):'gone';
+    const C=[['Lock',click('Lock'),'Lock'],
+      ['X typed',typed('X','100pt'),'Move'],['Y typed',typed('Y','100pt'),'Move'],['Width typed',typed('Width','30pt'),'Resize'],['Height typed',typed('Height','20pt'),'Resize'],['Rotation typed',typed('Rotation','30'),'Rotate'],
+      ['X up',up('X'),'Move'],['Y up',up('Y'),'Move'],['Width up',up('Width'),'Resize'],['Height up',up('Height'),'Resize'],['Rotation up',up('Rotation'),'Rotate'],
+      ['Rotate left',click('Rotate 90° left'),'Rotate left'],['Rotate right',click('Rotate 90° right'),'Rotate right'],
+      ['Opacity',()=>{const r=body().querySelector('input[type=range][aria-label="Opacity"]');r.value='50';r.dispatchEvent(new Event('input',{bubbles:true}));return r;},'Change opacity'],
+      ['Flip horizontal',click('Flip horizontal'),'Flip horizontally'],['Flip vertical',click('Flip vertical'),'Flip vertically'],
+      ['Align left',click('Align left'),'Align to page'],['Align centers horizontally',click('Align centers horizontally'),'Align to page'],['Align right',click('Align right'),'Align to page'],
+      ['Align top',click('Align top'),'Align to page'],['Align centers vertically',click('Align centers vertically'),'Align to page'],['Align bottom',click('Align bottom'),'Align to page'],
+      ['Bring to front',click('Bring to front'),'Bring to front'],['Send to back',click('Send to back'),'Send to back'],['Delete',click('Delete'),'Delete image']];
+    const N=[['Keep proportions',click('Keep proportions')],['Crop',click('Crop')]];
+    const errs=[],onerr=e=>errs.push(String(e.message));window.addEventListener('error',onerr);
+    const mk=async(i)=>{F.placeMany([{w:40,h:40,hash:'ym19'+i,url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+      const id=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id;__f.Sel.set(A.pages[A.cur].id,[id]);
+      if(document.activeElement) document.activeElement.blur();
+      F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();await wait(30);return id;};
+    const get=id=>A.pages[A.cur].objs.find(x=>x.id===id),clean=id=>{H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==id);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();};
+    const bad=[],keep0=F.ObjPanel.keep;let i=0;
+    for(const [name,act,label] of C){
+      const id=await mk(i++),b0=snap(get(id)),n0=H.undo.length;let el=null;
+      try{el=act();}catch(e){bad.push(name+': threw '+e.message);}
+      const o=get(id),top=H.undo.at(-1)?.label||'',below=H.undo.at(-2)?.label,fieldy=el&&el.tagName==='INPUT'&&el.type!=='range';
+      const why=[];
+      if(F.Crop.on) why.push('crop still on');
+      if(name!=='Delete'&&!(o?.crop&&Math.abs(o.crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!(top===label||(label==='Delete image'&&top.startsWith('Delete')))) why.push('top '+top);
+      if(below!=='Crop image') why.push('below '+below);
+      if(H.undo.length!==n0+1) why.push('entries '+(H.undo.length-n0));
+      if(name!=='Bring to front'&&snap(o)===b0) why.push('no change');
+      if(el&&el.tagName==='INPUT'&&(!el.isConnected||(fieldy&&document.activeElement!==el))) why.push('element lost');
+      await wait(80);
+      if(fieldy&&(!el.isConnected||document.activeElement!==el)) why.push('element lost later');
+      if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
+      await wait(80);
+      if(name!=='Delete'&&!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(name!=='Delete'){H.undoNow();if(!get(id)?.crop||snap(get(id))!==b0) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      else{H.undoNow();if(!get(id)?.crop) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    for(const [name,act] of N){
+      const id=await mk(i++),n0=H.undo.length;try{act();}catch(e){bad.push(name+': threw '+e.message);}
+      if(name==='Keep proportions') act();/* back to where it was */
+      const why=[];
+      if(!F.Crop.on) why.push('crop ended');
+      if(H.undo.length!==n0) why.push('entries '+(H.undo.length-n0));
+      F.Crop.done();await wait(80);
+      if(!(get(id)?.crop&&Math.abs(get(id).crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    window.removeEventListener('error',onerr);
+    return {bad,errs,keep:F.ObjPanel.keep===keep0,n:C.length+N.length};});
+  ok('during a moved Crop every control of the image Inspector applies the crop first and then its own change, in place (Y3)',ym19.bad.length===0&&ym19.errs.length===0&&ym19.keep&&ym19.n===27,ym19);
+  const zsc19=await e19(()=>{const d=document.querySelector('#desk');return [d.scrollLeft,d.scrollTop];});
+  /* Z1: a real press on the page during a moved Crop applies it (Crop's Mode down() must stay a method) */
+  await p19.keyboard.press('v');
+  const zset19=async(two)=>e19(async(two)=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    H.clear();const p=A.pages[0];window.__zcur=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zc19',url:px,name:'t.png'}],{p,x:50,y:300});
+    const id=p.objs.filter(x=>x.type==='image').at(-1).id;let id2=null;
+    if(two){F.placeMany([{w:40,h:40,hash:'zd19',url:px,name:'u.png'}],{p,x:250,y:300});id2=p.objs.filter(x=>x.type==='image').at(-1).id;}
+    __f.Sel.set(p.id,[id]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const v=__f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect();
+    let c2=null;if(id2){const q=v.omap?.get(id2)?.getBoundingClientRect();if(q) c2=[q.left+q.width/2,q.top+q.height/2];}
+    return {id,id2,l:r.left,t:r.top,z:A.z,on:!!F.Crop.on,c2};},two);
+  const zres19=()=>e19(({id,id2})=>{const A=__f.App,H=__f.History,p=A.pages[0],o=p.objs.find(x=>x.id===id),F=__fi;
+    const R={on:!!F.Crop.on,crop:!!o.crop,top:H.undo.at(-1)?.label,sel:[...__f.Sel.ids],id2};
+    H.clear();p.objs=p.objs.filter(x=>x.id!==id&&x.id!==id2);__f.Viewer.refresh(p);__f.Sel.clear?.();A.cur=window.__zcur;return R;},{id:zA19.id,id2:zA19.id2});
+  let zA19=await zset19(false);const ze0=errs.length;
+  await p19.mouse.click(zA19.l+300*zA19.z,zA19.t+720*zA19.z);await p19.waitForTimeout(150);
+  const zr19=await zres19();
+  ok('a real click on the page during a moved image Crop applies the crop and throws nothing (Z1)',zA19.on&&!zr19.on&&zr19.crop&&zr19.top==='Crop image'&&errs.length===ze0,{zA19,zr19,errs:errs.slice(ze0)});
+  zA19=await zset19(true);const ze1=errs.length;
+  /* the second image's own center (a press outside the crop applies it and is consumed: the selection stays the cropped image, as on main) */
+  await p19.mouse.click(zA19.c2[0],zA19.c2[1]);await p19.waitForTimeout(150);
+  const zr19b=await zres19();
+  ok('a real click on another object during a moved image Crop applies the crop, throws nothing and is consumed: the cropped image stays selected (Z1)',!!zA19.c2&&zA19.on&&!zr19b.on&&zr19b.crop&&zr19b.top==='Crop image'&&errs.length===ze1&&zr19b.sel.length===1&&zr19b.sel[0]===zA19.id,{zA19,zr19b,errs:errs.slice(ze1)});
+  /* Z2: toolbar Undo during an unchanged Crop or text edit keeps the redo entry of the step undone */
+  const zu19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const R={},P=()=>A.pages[0],cur0=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zu19',url:px,name:'t.png'}],{p:P(),x:50,y:300});
+    const id=P().objs.filter(x=>x.type==='image').at(-1).id,sel=()=>__f.Sel.set(P().id,[id]);
+    const lab=a=>a.map(s=>s.label).join();
+    H.clear();H.push('ZA');H.push('ZB');H.undoNow();sel();F.Crop.start();
+    let err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.crop={err,redo:lab(H.redo),undo:lab(H.undo),on:!!F.Crop.on};
+    try{H.redoNow();}catch(e){R.crop.err2=String(e);}
+    R.crop.after={redo:lab(H.redo),undo:lab(H.undo)};
+    H.clear();sel();F.Crop.start();
+    err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.only={err,on:!!F.Crop.on,u:H.undo.length,r:H.redo.length};
+    const mk=()=>{const t=F.mkText(P(),'hi',true);P().objs.push(t);__f.Viewer.refresh(P());return t;};
+    const edit=(pdf,only)=>{/* an unchanged edit, then toolbar Undo: a new box (drop path) or an edit of a PDF line (revert path) */
+      H.clear();if(!only){H.push('ZA');H.push('ZB');H.undoNow();}
+      let t;if(pdf){H.push('Edit text');t=mk();F.TextEdit.start(t,P(),{noHistory:true,fromPdf:true,caret:0});}
+      else{t=mk();F.TextEdit.start(t,P(),{caret:0});}
+      let e=null;try{__fi.Actions.run('undo');}catch(x){e=String(x);}
+      const r={err:e,on:!!F.TextEdit.on,redo:lab(H.redo),undo:lab(H.undo),started:true};
+      H.clear();P().objs=P().objs.filter(x=>x.id!==t.id&&x.type!=='patch');__f.Viewer.refresh(P());return r;};
+    R.text=edit(false,false);R.textOnly=edit(false,true);R.pdf=edit(true,false);R.pdfOnly=edit(true,true);
+    H.clear();P().objs=P().objs.filter(x=>x.id!==id);__f.Viewer.refresh(P());__f.Sel.clear?.();A.cur=cur0;
+    return R;});
+  ok('toolbar Undo during an unchanged Crop closes it and keeps both redo entries; Redo restores the step undone (Z2)',!zu19.crop.err&&!zu19.crop.on&&zu19.crop.redo==='ZB,ZA'&&zu19.crop.after.undo==='ZA'&&zu19.crop.after.redo==='ZB',zu19);
+  ok('toolbar Undo during an unchanged Crop that is the only undo entry throws nothing (Z2)',!zu19.only.err&&!zu19.only.on&&zu19.only.u===0,zu19);
+  ok('toolbar Undo during an unchanged text edit closes it and keeps the redo entries (Z2)',!zu19.text.err&&!zu19.text.on&&zu19.text.redo==='ZB,ZA'&&zu19.text.undo==='',zu19);
+  ok('toolbar Undo during an unchanged edit of a PDF line (the revert path) keeps the redo entries in order (Z2)',!zu19.pdf.err&&!zu19.pdf.on&&zu19.pdf.redo==='ZB,ZA'&&zu19.pdf.undo==='',zu19);
+  ok('toolbar Undo during an unchanged text edit that is the only undo entry throws nothing, new box or PDF line (Z2)',!zu19.textOnly.err&&!zu19.textOnly.on&&zu19.textOnly.undo===''&&!zu19.pdfOnly.err&&!zu19.pdfOnly.on&&zu19.pdfOnly.undo==='',zu19);
+  await e19(([x,y])=>{const d=document.querySelector('#desk');d.scrollLeft=x;d.scrollTop=y;},zsc19);
+  const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
+    H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
+    __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});
+    const added=p.objs.length-n0,r1=H.redo.length;__f.CmPop.close();
+    const r={r0,added,r1,gone:A.pages[A.cur].objs.length-n0,redo:H.redo.length};
+    H.clear();return r;});
+  ok('closing an empty new note gives Redo back and removes the note',nt19.r0===1&&nt19.added===1&&nt19.r1===0&&nt19.gone===0&&nt19.redo===1,nt19);
+  /* AA2: undo while a new note's popup is open with its text typed and deleted: the restore decides, the popup changes no history */
+  for(const how of ['key','toolbar']){
+    await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('NA');H.undoNow();/* the restore replaces the page objects */const p=A.pages[A.cur];window.__nn0=p.objs.length;
+      __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+    await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+    await e19(()=>__f.CmPop.cur?.ta.focus());
+    await p19.keyboard.type('a');await p19.keyboard.press('Backspace');
+    await e19(()=>{document.querySelector('#desk').focus();});
+    const ne0=errs.length;
+    if(how==='key') await p19.keyboard.press('Control+z');else await p19.click('#top [data-act="undo"]');
+    await p19.waitForTimeout(150);
+    const na19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};
+      __f.History.undoNow();r.after={undo:lab(H.undo),n:A.pages[A.cur].objs.length-window.__nn0};H.clear();return r;});
+    ok('undo with a new note’s popup open (text typed and deleted) leaves Add note on Undo, the edit on Redo and the note, which one more Undo removes ('+how+') (AA2, AB1)',na19.undo==='Add note'&&na19.redo==='Edit comment'&&na19.n===1&&!na19.pop&&na19.after.undo===''&&na19.after.n===0&&errs.length===ne0,na19);
+    await e19(()=>{const A=__f.App;const p=A.pages[A.cur];p.objs=p.objs.filter(o=>o.type!=='note');__f.Viewer.refresh(p);__f.Sel.clear?.();});
+  }
+  /* AB1: a real click on toolbar Undo with an empty new note's popup open undoes one step, not two */
+  await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('MV');const p=A.pages[A.cur];window.__nn0=p.objs.length;
+    __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  await p19.click('#top [data-act="undo"]');await p19.waitForTimeout(150);
+  const ab19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};H.clear();return r;});
+  ok('a real click on toolbar Undo with an empty new note open undoes only the note (AB1)',ab19.undo==='MV'&&ab19.redo==='Add note'&&ab19.n===0&&!ab19.pop,ab19);
+  /* AD1/AD2: a real click on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AD toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ad0=p.objs.length;window.__adId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ad0=errs.length,adb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(adb) await p19.mouse.click(adb.x+adb.width/2,adb.y+adb.height/2);
+  await p19.waitForTimeout(250);
+  const ad19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__adId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__adId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('a real click on a toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AD1, AD2)',!!adb&&ad19.back&&ad19.notes===0&&!ad19.pop&&ad19.undo==='Add text'&&/^Delete/.test(ad19.redo)&&errs.length===ad0,ad19);
+  /* AE2: Enter on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AE toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ae0=p.objs.length;window.__aeId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ae0=errs.length,aeb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(aeb){await e19(()=>{[...document.querySelectorAll('.toast button')].filter(b=>b.textContent==='Undo').pop().focus();});await p19.keyboard.press('Enter');}
+  await p19.waitForTimeout(250);
+  const ae19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__aeId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__aeId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('Enter on a focused toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AE2)',!!aeb&&ae19.back&&ae19.notes===0&&!ae19.pop&&ae19.undo==='Add text'&&/^Delete/.test(ae19.redo)&&errs.length===ae0,ae19);
+  /* AB2: an image dropped on a page lands on it though an Undo replaced the page objects while it decoded; a gone page frees the images */
+  const dr19=await e19(async()=>{const A=__f.App,H=__f.History,I=__f.Img,F=__fi;
+    const px='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const mkf=n=>{const b=Uint8Array.from(atob(px),c=>c.charCodeAt(0));return new File([b],n,{type:'image/png'});};
+    const pt=()=>{const r=__f.Viewer.views.get(A.pages[A.cur].id).wrap.getBoundingClientRect();return {clientX:r.left+r.width/2,clientY:r.top+r.height/2};};
+    const cnt=()=>A.pages[A.cur].objs.filter(o=>o.type==='image').length,R={};
+    H.clear();let n0=cnt();
+    F.Hooks.drop([mkf('ab2a.png')],pt());H.push('QQ');H.undoNow();
+    for(let i=0;i<40&&cnt()===n0;i++) await new Promise(r=>setTimeout(r,50));
+    R.placed=cnt()-n0;if(R.placed) H.undoNow();H.clear();
+    const d0=I.discard,freed=[];I.discard=a=>{freed.push(1);return d0.call(I,a);};
+    const pg=A.pages[A.cur];n0=cnt();
+    F.Hooks.drop([mkf('ab2b.png')],pt());const ci=A.cur;A.pages.splice(ci,1,Object.assign({},pg,{id:'ab2-gone'}));/* the dropped-on page is gone */
+    await new Promise(r=>setTimeout(r,800));A.pages.splice(ci,1,pg);I.discard=d0;
+    R.goneAdded=cnt()-n0;R.freed=freed.length;H.clear();return R;});
+  ok('an image dropped on a page lands on it though an Undo replaced the page while it decoded (AB2)',dr19.placed===1,dr19);
+  ok('an image dropped on a page that has since gone is not placed and its asset is freed (AB2)',dr19.goneAdded===0&&dr19.freed===1,dr19);
+  const ob19=await e19(async()=>{const F=__fi,A=__f.App,id0=A.pages[0].id,load0=F.Outline.load,n0=A.outline.length;
+    F.Outline.load=async()=>[{id:'bz1',title:'Chapter',page:id0,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];
+    const mk=pids=>{const src={id:'zz'+pids.join(),name:'x.pdf',pids};A.sources.set(src.id,src);return src;};
+    F.bus.emit('inserted',{src:mk(['gone-page'])});await new Promise(r=>setTimeout(r,50));const n1=A.outline.length;
+    F.bus.emit('inserted',{src:mk(['gone-page',id0])});await new Promise(r=>setTimeout(r,50));const n2=A.outline.length;
+    F.Outline.load=load0;A.outline.length=n0;A.sources.delete('zzgone-page');A.sources.delete('zzgone-page,'+id0);return {n0,n1,n2};});
+  ok('an undone insert gets no bookmark group when its outline finishes loading late',ob19.n1===ob19.n0&&ob19.n2===ob19.n0+1,ob19);
+  const pi19=await e19(()=>{const A=__f.App,cur=A.pages[A.cur],ghost={...cur,id:'gone-page',objs:[]},nb=cur.objs.length;
+    const px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    __fi.placeMany([{w:40,h:40,hash:'pi19',url:px,name:'t.png'}],{p:ghost,x:50,y:50});
+    const r={onCur:cur.objs.length-nb,onGhost:ghost.objs.length};__f.History.undoNow();return r;});
+  ok('an image placed on a page that has since gone lands on the current page instead',pi19.onCur===1&&pi19.onGhost===0,pi19);
   await e19(()=>{__f.goToPage(1);});await p19.waitForTimeout(500);
   const pr19b=await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[1].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,z:__f.App.z};});
   await p19.keyboard.press('c');
@@ -1066,6 +1480,18 @@ print(json.dumps(out))`);
    await p25.mouse.move(r[0],r[1]);await p25.mouse.down();await p25.mouse.move(r[0]+20,r[1]-20,{steps:3});await p25.mouse.move(r[0]+30,r[1]-45,{steps:3});await p25.mouse.up();await p25.waitForTimeout(200);}
   const lb25=await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {lab:o?.lab,lead:!!document.querySelector('#pages .ob-ms line[stroke-dasharray]'),pts:o?.pts?.join()};});
   ok('a measurement’s label moves on its own, with a dashed leader back to the line',!!lb25.lab&&lb25.lab[1]<-20&&lb25.lab[0]>10&&lb25.lead,lb25);
+  const bx25=await e25(()=>{__f.Sel.clear();const o=__fi.MeasureT.make(__f.App.pages[0],'dist',[100,600,300,700]);
+    const el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect();let boxHit=0,n=0;
+    for(let i=1;i<10;i++)for(let j=1;j<10;j++){const t=document.elementFromPoint(r.left+r.width*i/10,r.top+r.height*j/10);n++;if(t===el) boxHit++;}
+    __f.History.undoNow();return {boxHit,n,w:Math.round(r.width),h:Math.round(r.height)};});
+  ok('a measurement’s padded box does not catch clicks in Select (only its line, label and fill do)',bx25.n===81&&bx25.boxHit===0,bx25);
+  {const o=await e25(()=>{__f.Sel.clear();const pg=__f.App.pages[0],o=__fi.MeasureT.make(pg,'dist',[100,600,300,700]),el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect(),
+      at=[r.left+r.width/2,r.top+r.height/2],t=document.elementFromPoint(...at),lab=el.querySelector('.mlab rect'),lr=lab.getBoundingClientRect(),tl=document.elementFromPoint(lr.left+lr.width/2,lr.top+lr.height/2);
+      const a=__fi.MeasureT.make(pg,'area',[100,100,300,100,200,250]),ae=document.querySelector(`#pages .ob-ms[data-oid="${a.id}"]`),ar=ae.getBoundingClientRect(),ta=document.elementFromPoint(ar.left+ar.width/2,ar.top+ar.height*0.6);
+      return {id:o.id,line:!!t&&t.classList.contains('hit')&&el.contains(t),lab:!!tl&&el.contains(tl)&&tl!==el,area:!!ta&&ae.contains(ta)&&ta!==ae,at};});
+   await p25.mouse.click(...o.at);await p25.waitForTimeout(150);
+   const sel=await e25(id=>{const s=[...__f.Sel.ids].includes(id);__f.Sel.clear();__f.History.undoNow();__f.History.undoNow();return s;},o.id);
+   ok('in Select, a measurement still takes clicks on its line, label and area fill',o.line&&o.lab&&o.area&&sel,[o,sel]);}
   await p25.click('#strip [data-tool="mperim"]');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);
@@ -1816,7 +2242,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
   await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
   const n41=await e41(()=>__f.Docs.list.length),clean41=await e41(()=>!__f.App.dirty&&__f.Lib.ver===__f.Lib.saved);
-  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>!document.querySelector('.dlg button:has-text("Create PDF")')?.disabled).catch(()=>{});
+  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>![...document.querySelectorAll('.dlg button')].find(x=>x.textContent.trim()==='Create PDF')?.disabled).catch(()=>{});/* in the page, so plain DOM: :has-text is Playwright's own */
   await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
   const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
   ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',clean41&&im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[clean41,n41,im41]);
@@ -2357,7 +2783,40 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
   ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
   await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
+  /* ----- Post-merge check (v1.1.5 with v1.1.3): an unchanged edit ended by the toolbar Undo must not lose the redo entry's password ----- */
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('test.pdf',null);
+  await e70(()=>__f.History.push('PM edit A'));/* an earlier entry below the password's, for the 'below' variant */
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.fill('.dlg.pw input[aria-label="Password"]','PM pw 1');await p70.fill('.dlg.pw input[aria-label="Password again"]','PM pw 1');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const pmDoc=await e70(()=>__f.App.docId),pmRes=[];
+  for(const pmHow of ['below','actions','click']){
+    await e70(()=>__f.History.undoNow());
+    await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    await e70(()=>__f.setTool('edittext'));
+    const pmPos=await e70(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text)),r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;
+      return {x:r.left+(l.ux0+6)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await p70.mouse.click(pmPos.x,pmPos.y);
+    await p70.waitForFunction(()=>!!__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+    const pmOn=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow!=='click') await e70(()=>__fi.Actions.run('undo'));
+    else{const bb=await p70.locator('#top [data-act="undo"]').boundingBox();await p70.mouse.click(bb.x+bb.width/2,bb.y+bb.height/2);}
+    await p70.waitForTimeout(300);await idle75();
+    const pmMid=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    await e70(()=>__fi.Actions.run('redo'));
+    if(pmHow==='below'){await p70.waitForTimeout(200);await e70(()=>__fi.Actions.run('redo'));}/* the entry under the password's comes back first, then the password */
+    await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    const pmEnc=await encIn75(),pmPw=await e70(()=>({user:__f.App.pw?.user,pass:__f.App.sources.get(__f.App.primary).password}));
+    const pmEnd=await e70(()=>({undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow==='below') await e70(()=>{__f.History.undo.splice(0,1);__f.History.ui();});/* later variants have nothing under the password's entry */
+    pmRes.push({how:pmHow,pmOn,pmMid,pmEnd,pmEnc,pmPw});
+  }
+  ok('an unchanged Edit text ended by the toolbar Undo (nothing left to undo) keeps the undone password on the redo entry: after Redo the password is back and Folio’s stored copy is encrypted (v1.1.3 review U1 with v1.1.5)',
+    pmRes.every(r=>r.pmOn.on&&r.pmMid.redo===(r.how==='below'?2:1)&&r.pmEnd.undo===(r.how==='below'?2:1)&&r.pmEnd.redo===0&&r.pmPw.user==='PM pw 1'&&r.pmPw.pass==='PM pw 1'&&r.pmEnc.mem&&r.pmEnc.stored),pmRes);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},pmDoc);
+  await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
   await e70(()=>{window.__pr=null;window.print=()=>{const L=[...document.querySelectorAll('#print-pages img')];window.__pr={n:L.length,pages:L.map(i=>i.parentElement.style.page),css:document.getElementById('print-css')?.textContent||'',on:document.body.classList.contains('printing'),loaded:L.every(i=>i.complete&&i.naturalWidth>0)};};});
