@@ -140,3 +140,6 @@ Suites after review round 5 (2026-12-05): unit 268 passed, server 64 passed, bro
 - [x] V1, V2, V3 done and verified by the suites
 
 Next step: Opus re-review of the fix round (main session).
+
+## Review round 6 (fifth Opus re-review, 2026-12-05)
+No findings. Two nits, fixed by the main session: feedback.md now says a name with a lead word is cut only after that word (`Smith and [file]`); the V2 check (lo41) also runs Home's Download with the switch done (it saves once and the tab in front comes back). Part 3: 138 passed. The main session's browser check: closing a background tab with unsaved changes (autosave off) brings it to the front and asks, Cancel keeps it and brings back the tab in front; the restore result dialog lists what couldn't be restored and says nothing here was removed. Next step: merge prep (main session).
