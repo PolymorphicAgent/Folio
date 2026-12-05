@@ -135,3 +135,8 @@ Findings and decisions: the session scratchpad's rv113e_fixes.md (named in the a
 Done (review round 5, group A): V1 (post-merge check line in docs/roadmap.md's v1.1.5 section), V2 (Lib.open's wrapper answers App.docId===id && not parked; Home hides only then; other callers ignore the answer or use it only in Home download; check in smoke part 3 fails on d332935), V3 (files.md backup.js row, feedback.md's two sentences). Unit 268; browser part 3 138 pass.
 
 Next step: Opus re-review of the fix round (main session).
+
+Suites after review round 5 (2026-12-05): unit 268 passed, server 64 passed, browser 386 passed + 1 known (S-cid-1). Docs checked: status, notes/, model, extending, files, decisions match the round (V1-V3 docs already in e8ab380; no change needed).
+- [x] V1, V2, V3 done and verified by the suites
+
+Next step: Opus re-review of the fix round (main session).
