@@ -535,7 +535,9 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
    wider or narrower, the rest of the line is replaced too, so nothing overlaps. One-line edits of level text only. */
 const EditKeep=new WeakMap();
 /* What has to stay the same for an edit to be written into the text it replaces: place, size, style and font */
-const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o.rot||0,o.font||'',!!o.bold,!!o.italic,o.color||'',o.pf?.ln||'',o.tw||'',o.align||'left',o.patch||'']);
+const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o.rot||0,o.font||'',!!o.bold,!!o.italic,o.color||'',o.pf?.ln||'',o.tw||'',o.align||'left',o.patch||'']).concat(inlKeyMore(o));
+/* background, opacity and line spacing count only when set, so the key of an edit saved before they did stays the same */
+function inlKeyMore(o){const m=[o.bg||'',o.opacity!=null&&o.opacity!==1?o.opacity:'',o.lh&&o.lh!==1.2?o.lh:''];return m.some(x=>x!=='')?'|'+m.join(','):'';}
 const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
 /* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
 function lineChars(m,l){
@@ -620,12 +622,14 @@ function keepLine(o,p,t0){
   TextEdit.done=function(...a){
     const S=this.on,r=d0.apply(this,a);
     const after=()=>{
-      const same=!!(S?.o&&styleKey(S.o)===S.style0);/* before keepLine, which narrows the object to the changed letters */
+      const same=!!(S?.o&&!S.fontSet&&styleKey(S.o)===S.style0);/* before keepLine, which narrows the object to the changed letters */
       if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&same) keepLine(S.o,S.p,S.text0);
       /* an edit that stays where its cover is gets written into the text it replaces when saving (inPlace) */
       const o=S?.o;
       if(!o||!S.p?.objs.includes(o)||!o.patch||/\n/.test(o.text||'')) return;
+      if(!S.fromPdf&&JSON.stringify(o)===S.orig) return;/* nothing changed (the entry may be gone: leave o.inl alone) */
       if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
+      else if(o.inlA&&o.inlS===undefined&&same) o.inlS=styleKey(o);/* an edit from before v1.1.4 whose style this session kept */
       /* written into the original operation only while the size, color, font and so on are still the PDF's own */
       if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
       else delete o.inl;

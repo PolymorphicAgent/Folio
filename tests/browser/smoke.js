@@ -816,6 +816,57 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26c=path.join(D7,'font-switched.pdf');await dl26c.saveAs(f26c);const F26c=facts(f26c);
   ok('a PDF font of an edit comes back after switching documents and back, on screen and in the saved file',id26c.pf&&!id26c.fromLib&&back26c.pf&&!back26c.fromLib&&(F0f.fonts?.[0]||[]).every(n=>(F26c.fonts?.[0]||[]).includes(n))&&(F26c.fonts?.[0]||[]).filter(n=>/Carlito/.test(n)).length>=2,[id26c,back26c,F26c.fonts?.[0],F0f.fonts?.[0]]);
+  /* ----- A font chosen in More fonts during an Edit text session counts as a change (AC2); a background set after it, and a legacy edit (AC3) ----- */
+  const [fc26e]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26e.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const at26e=re=>e17(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,size:l.size};},re);
+  const pos26e=await at26e('figures');
+  await p17.keyboard.press('e');await p17.mouse.click(pos26e.x,pos26e.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f;f.FontPick.apply([f.TextEdit.on.o],f.App.pages[0],'caladea',null);});
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers 2024');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  const a26e=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&/numbers/.test(o.text));return o&&{text:o.text,tw:o.tw,pf:!!o.pf,inl:!!o.inl};});
+  const pos26f=await at26e('Second'),u26e=await e17(()=>__f.History.undo.length);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26f.x,pos26f.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f;f.FontPick.apply([f.TextEdit.on.o],f.App.pages[0],'caladea',null);});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const b26e=await e17(u=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&/Second/.test(o.text));return {tw:o?.tw,undo:__f.History.undo.length-u};},u26e);
+  const [dl26e]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26e=path.join(D7,'font-chosen.pdf');await dl26e.saveAs(f26e);const F26e=facts(f26e);
+  ok('a font chosen in More fonts during an Edit text session is kept: a changed word is saved in it with the whole line, and picking one without typing is not reverted',a26e?.text==='Quarterly numbers 2024'&&a26e.tw==='caladea'&&!a26e.pf&&!a26e.inl&&b26e.tw==='caladea'&&b26e.undo===1&&(F26e.fonts?.[0]||[]).some(n=>/Caladea/.test(n)),[a26e,b26e,F26e.fonts?.[0]]);
+  /* a background set in the Inspector after the session is in the saved file: the edit isn't written into the line */
+  const [fc26g]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26g.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const pos26g=await at26e('figures');
+  await p17.keyboard.press('e');await p17.mouse.click(pos26g.x,pos26g.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Totally different words');await p17.keyboard.press('Escape');await p17.waitForTimeout(1000);
+  const gbg26=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),had=!!o.inl;f.setTextProp([o],p,'bg','#ffff00','bar');return {had,key:o.inl===f.inlKey(o)};});
+  const [dl26g]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26g=path.join(D7,'font-bg.pdf');await dl26g.saveAs(f26g);
+  const F26g=facts(f26g,{px:[[0,72,Math.max(0,pos26g.uy-pos26g.size),140,pos26g.uy]]}),px26g=F26g.px?.[0]||[];
+  ok('a background set in the Inspector after a text edit is in the saved file, not lost to the inline write',gbg26.had&&!gbg26.key&&/Totally different/.test(F26g.text?.[0]||'')&&px26g[1]>200&&px26g[3]<px26g[1]-60,[gbg26,px26g,F26g.text?.[0]]);
+  /* an edit from before v1.1.4 (inl and inlA, no inlS) keeps its inline write through a session that changes nothing, and through one that changes only the text */
+  const L26=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'bg','',null);delete o.bg;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];delete o.inlS;f.TextEdit.start(o,p,{});return {key:o.inl};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(500);
+  const L26b=await e17(k=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===k&&o.inl===f.inlKey(o)};},L26.key);
+  ok('an edit from before the style was recorded keeps its inline write through a session that changes nothing',L26b.kept,[L26,L26b]);
+  /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
+  const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26d.setFiles(path.join(D7,'font3.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===3&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await e17(()=>{__f.goToPage(2);});await p17.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[2].id)?.canvas&&!!__f.Viewer.views.get(__f.App.pages[2].id).pg.querySelector('.textLayer span'),null,{timeout:15000});await p17.waitForTimeout(600);
+  const fp17d=await e17(async()=>{const p=__f.App.pages[2],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/quarterly/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17d.x,fp17d.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Page 3 quarterly figures 2046');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  await e17(()=>{__f.goToPage(0);});await p17.waitForTimeout(600);
+  const me26d=await e17(()=>__f.Docs.list.find(d=>!d.parked).id),other26d=await e17(()=>__f.Docs.list.find(d=>d.parked).id);
+  await e17(i=>__f.Docs.activate(i),other26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked,other26d,{timeout:15000});await p17.waitForTimeout(600);
+  await e17(i=>__f.Docs.activate(i),me26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked&&!!document.querySelector('#pages .pw .textLayer span'),me26d,{timeout:15000});
+  const back26d=await e17(()=>{const f=__f,p=f.App.pages[2];return {drawn:!!f.Viewer.views.get(p.id)?.pg?.querySelector('.textLayer span'),cur:f.App.cur};});
+  const [dl26d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26d=path.join(D7,'font-offscreen.pdf');await dl26d.saveAs(f26d);const F26d=facts(f26d),F0g=facts(path.join(D7,'font3.pdf'));
+  ok('an edit on a page that has not rendered since switching back is saved in the PDF’s own font',!back26d.drawn&&/2046/.test(F26d.text?.[2]||'')&&(F0g.fonts?.[2]||[]).every(n=>(F26d.fonts?.[2]||[]).includes(n))&&(F26d.fonts?.[2]||[]).filter(n=>/Carlito/.test(n)).length>=2,[back26d,F26d.fonts?.[2],F0g.fonts?.[2],F26d.text?.[2]]);
   /* ----- The writer: Folio's drawing is balanced against the page's own content; URLs; actions to deleted pages (C3-3, C3-7, S-chars-16, C3-9) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pAu=await b.newPage({viewport:{width:1300,height:900}});pAu.on('pageerror',e=>errs.push(e.message));

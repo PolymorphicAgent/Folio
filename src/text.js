@@ -471,7 +471,7 @@ const TextEdit={
     const {o,p,ta,el}=S;
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
-    if(S.fromPdf&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    if(S.fromPdf&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
