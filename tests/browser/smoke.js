@@ -695,6 +695,31 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F19=facts(f19,{find:['Revenue grew','Next quarter','Costs stayed'],px:[[0,142,169,200,179]]});
   ok('the original text under a text edit is gone from the saved file',!F19.found?.includes('Revenue grew')&&!F19.found?.includes('Next quarter')&&F19.found?.includes('Costs stayed')&&!/Revenue grew/.test(F19.text?.[0])&&/Sales rose sharply/.test(F19.text?.[0])&&!/stays in the file/.test(t19),[F19.found,F19.text?.[0],t19]);
   ok('the rest of a partly covered line keeps its place',/we plan to expand/.test(F19.text?.[0])&&!/Next quarter/.test(F19.text?.[0])&&F19.px?.[0]?.[0]<110&&/The quick brown fox/.test(F19.text?.[0]),[F19.text?.[0],F19.px]);
+  /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
+  await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
+  const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
+    const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z,hx=l.ux0+6,hy=l.uy-0.3*l.size;
+    f.History.push('Edit text');
+    p.objs.unshift({id:'pzz',type:'patch',x:hx+100-150,y:hy-7,w:300,h:14,rot:90,rects:[[0,0,300,14,'#ffffff']],lines:['zz']});
+    p.objs.push({id:'txzz',type:'text',text:'Margin stamp',font:'sans',size:12,color:'#000000',align:'left',lh:1.2,pad:0,auto:true,x:hx+100-40,y:hy-8,w:80,h:16,rot:90,patch:'pzz'});
+    f.objsChanged(p);return {x:r.left+hx*z,y:r.top+hy*z};});
+  await p12.mouse.click(tl12.x,tl12.y);
+  await p12.waitForFunction(()=>__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+  const c24=await e12(()=>{const S=__fi.TextEdit.on;return S?{id:S.o.id,text:S.o.text}:null;});
+  ok('a press on an unedited line beside a turned edit’s box (not on its rotated cover) edits that line, not the turned text (C2-4)',!!c24&&c24.id!=='txzz'&&/Costs stayed/.test(c24.text),c24);
+  const h24=await e12(()=>{const f=__f,n0=f.History.undo.length;f.History.push('Change text width');/* the Inspector's Width control, mid-edit */__fi.TextEdit.done();return {n0,n:f.History.undo.length};});
+  ok('ending an unchanged edit leaves history entries the Inspector pushed meanwhile (C2-9)',h24.n===h24.n0+1,h24);
+  const b24=await e12(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='pzz'&&o.id!=='txzz'&&!o.patch);return true;});
+  const pt24=await e12(()=>{const f=__f,t='a\n'.repeat(400000)+'tail';let thrown=null;const n0=f.App.pages[0].objs.length;
+    let ret=null;try{ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});}catch(e){thrown=String(e.stack).slice(0,500);}
+    const o=f.App.pages[0].objs[f.App.pages[0].objs.length-1];
+    return {thrown,ret,cur:f.App.cur,added:f.App.pages[0].objs.length-n0,len:o.text?.length,toast:[...document.querySelectorAll('.toast')].some(x=>/first 20,000/.test(x.textContent))};});
+  ok('pasting a huge text works, keeps 20,000 characters and says so (C2-10)',!pt24.thrown&&pt24.added===1&&pt24.len===20000&&pt24.toast,pt24);
+  const m24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage;let calls=0,thrown=null,r1,r2;
+    f.TextModel.cache.delete(f.TextModel.key(p));src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    try{r1=await f.TextModel.get(p);r2=await f.TextModel.get(p);}catch(e){thrown=String(e);}
+    src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
+  ok('a page whose text cannot be read gives no model, once, instead of a rejection (C2-11)',!m24.thrown&&m24.r1===null&&m24.r2===null&&m24.calls===1,m24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});

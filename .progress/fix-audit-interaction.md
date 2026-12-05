@@ -20,10 +20,10 @@ Group 2, turned pages:
 - [x] C3-6 The form tool's ghost on turned pages (src/forms.js)
 
 Group 3, text editing:
-- [ ] C2-4 Re-editing an already edited line ignores rotation (src/edittext.js)
-- [ ] C2-9 TextEdit.done undoes the wrong history entry (src/text.js)
-- [ ] C2-10 Pasting huge text (src/text.js)
-- [ ] C2-11 Unhandled TextModel rejections (src/edittext.js)
+- [x] C2-4 Re-editing an already edited line ignores rotation (src/edittext.js)
+- [x] C2-9 TextEdit.done undoes the wrong history entry (src/text.js)
+- [x] C2-10 Pasting huge text (src/text.js)
+- [x] C2-11 Unhandled TextModel rejections (src/edittext.js)
 
 Moved to v1.6.0 (Measure's drags are rewritten there): C2-5, C2-7, C2-8. Not this branch.
 
@@ -37,8 +37,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - C1-3: goToPage ignores a y offset on pages turned 90/270 (opens at the page top; native y runs across the screen there). C1-4: a cross-page move turns each object's centre offset by the rotation difference and adds it to o.rot. Checks: smoke part 1 (drag onto a rotated page, with Ctrl held to avoid snapping) and part 2 (goToPage on a turned page); both fail on the old code.
 - C3-5: intoField skips the box swap when the box says upright:true (forms.js passes it for Forms fields; PDF widgets still swap). C3-6: FormGhost no longer swaps (the created field is upright). Checks in smoke part 2 (p9 section), both fail on the old code. Gotcha: in smoke, `document.querySelector('.ob-field')` finds the thumbnail's copy first; use `#pages .ob-field`. Status note added in docs/status.md.
 
+- Group 3 (all four confirmed and fixed; checks in smoke part 2, after the 'rest of a partly covered line' check, all fail on old code): C2-4 (re-edit press tests the cover in its own rotated frame and takes the text whose patch is that cover); C2-9 (TextEdit.on.hist is the entry start left on top; done() reverts or drops only if it is still on top); C2-10 (loop over the sliced text; toast 'Pasted the first 20,000 characters.'); C2-11 (TextModel.get catches, remembers the key in TextModel.failed, returns null; cleared on reset). Test hooks: __fi gains TextEdit and pasteText.
+
 ## Next step
-Group 3 (text editing): C2-4 first.
+Wrap-up: whole browser suite, server suite, docs/status.md line for pasted text.
 
 ## Gotchas
 - NEVER use `git stash` here: the stash is shared by all worktrees, and it mixed in the other lane's changes once (cleaned up). To test without a fix, edit the file and copy it back.
