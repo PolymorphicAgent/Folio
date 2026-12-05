@@ -1111,7 +1111,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     __f.Sel.set(p.id,[id]);
     F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
     const v=__f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect();
-    return {id,id2,l:r.left,t:r.top,z:A.z,on:!!F.Crop.on};},two);
+    let c2=null;if(id2){const q=v.omap?.get(id2)?.getBoundingClientRect();if(q) c2=[q.left+q.width/2,q.top+q.height/2];}
+    return {id,id2,l:r.left,t:r.top,z:A.z,on:!!F.Crop.on,c2};},two);
   const zres19=()=>e19(({id,id2})=>{const A=__f.App,H=__f.History,p=A.pages[0],o=p.objs.find(x=>x.id===id),F=__fi;
     const R={on:!!F.Crop.on,crop:!!o.crop,top:H.undo.at(-1)?.label,sel:[...__f.Sel.ids],id2};
     H.clear();p.objs=p.objs.filter(x=>x.id!==id&&x.id!==id2);__f.Viewer.refresh(p);__f.Sel.clear?.();A.cur=window.__zcur;return R;},{id:zA19.id,id2:zA19.id2});
@@ -1120,9 +1121,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const zr19=await zres19();
   ok('a real click on the page during a moved image Crop applies the crop and throws nothing (Z1)',zA19.on&&!zr19.on&&zr19.crop&&zr19.top==='Crop image'&&errs.length===ze0,{zA19,zr19,errs:errs.slice(ze0)});
   zA19=await zset19(true);const ze1=errs.length;
-  await p19.mouse.click(zA19.l+270*zA19.z,zA19.t+320*zA19.z);await p19.waitForTimeout(150);
+  /* the second image's own center (a press outside the crop applies it and is consumed: the selection stays the cropped image, as on main) */
+  await p19.mouse.click(zA19.c2[0],zA19.c2[1]);await p19.waitForTimeout(150);
   const zr19b=await zres19();
-  ok('a real click on another object during a moved image Crop applies the crop and throws nothing; the press is consumed (Z1)',!zr19b.on&&zr19b.crop&&zr19b.top==='Crop image'&&errs.length===ze1,{zr19b,errs:errs.slice(ze1)});
+  ok('a real click on another object during a moved image Crop applies the crop, throws nothing and is consumed: the cropped image stays selected (Z1)',!!zA19.c2&&zA19.on&&!zr19b.on&&zr19b.crop&&zr19b.top==='Crop image'&&errs.length===ze1&&zr19b.sel.length===1&&zr19b.sel[0]===zA19.id,{zA19,zr19b,errs:errs.slice(ze1)});
   /* Z2: toolbar Undo during an unchanged Crop or text edit keeps the redo entry of the step undone */
   const zu19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     const R={},P=()=>A.pages[0],cur0=A.cur;A.cur=0;
@@ -1134,19 +1136,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     R.crop={err,redo:lab(H.redo),undo:lab(H.undo),on:!!F.Crop.on};
     try{H.redoNow();}catch(e){R.crop.err2=String(e);}
     R.crop.after={redo:lab(H.redo),undo:lab(H.undo)};
-    H.clear();H.push('Only');H.undoNow();H.clear();sel();F.Crop.start();
+    H.clear();sel();F.Crop.start();
     err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
     R.only={err,on:!!F.Crop.on,u:H.undo.length,r:H.redo.length};
-    H.clear();H.push('ZA');H.push('ZB');H.undoNow();
-    H.clear();H.push('ZA');H.push('ZB');H.undoNow();
-    const tt=F.mkText(P(),'hi',true);P().objs.push(tt);__f.Viewer.refresh(P());
-    F.TextEdit.start(tt,P(),{caret:0});err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
-    R.text={err,on:!!F.TextEdit.on,redo:lab(H.redo),undo:lab(H.undo)};
-    H.clear();P().objs=P().objs.filter(x=>x.id!==id&&x.id!==tt.id);__f.Viewer.refresh(P());__f.Sel.clear?.();A.cur=cur0;
+    const mk=()=>{const t=F.mkText(P(),'hi',true);P().objs.push(t);__f.Viewer.refresh(P());return t;};
+    const edit=(pdf,only)=>{/* an unchanged edit, then toolbar Undo: a new box (drop path) or an edit of a PDF line (revert path) */
+      H.clear();if(!only){H.push('ZA');H.push('ZB');H.undoNow();}
+      let t;if(pdf){H.push('Edit text');t=mk();F.TextEdit.start(t,P(),{noHistory:true,fromPdf:true,caret:0});}
+      else{t=mk();F.TextEdit.start(t,P(),{caret:0});}
+      let e=null;try{__fi.Actions.run('undo');}catch(x){e=String(x);}
+      const r={err:e,on:!!F.TextEdit.on,redo:lab(H.redo),undo:lab(H.undo),started:true};
+      H.clear();P().objs=P().objs.filter(x=>x.id!==t.id&&x.type!=='patch');__f.Viewer.refresh(P());return r;};
+    R.text=edit(false,false);R.textOnly=edit(false,true);R.pdf=edit(true,false);R.pdfOnly=edit(true,true);
+    H.clear();P().objs=P().objs.filter(x=>x.id!==id);__f.Viewer.refresh(P());__f.Sel.clear?.();A.cur=cur0;
     return R;});
   ok('toolbar Undo during an unchanged Crop closes it and keeps both redo entries; Redo restores the step undone (Z2)',!zu19.crop.err&&!zu19.crop.on&&zu19.crop.redo==='ZB,ZA'&&zu19.crop.after.undo==='ZA'&&zu19.crop.after.redo==='ZB',zu19);
   ok('toolbar Undo during an unchanged Crop that is the only undo entry throws nothing (Z2)',!zu19.only.err&&!zu19.only.on&&zu19.only.u===0,zu19);
-  ok('toolbar Undo during an unchanged text edit closes it and keeps the redo entries (Z2)',!zu19.text.err&&!zu19.text.on&&zu19.text.redo.split(',').length===2,zu19);
+  ok('toolbar Undo during an unchanged text edit closes it and keeps the redo entries (Z2)',!zu19.text.err&&!zu19.text.on&&zu19.text.redo==='ZB,ZA'&&zu19.text.undo==='',zu19);
+  ok('toolbar Undo during an unchanged edit of a PDF line (the revert path) keeps the redo entries in order (Z2)',!zu19.pdf.err&&!zu19.pdf.on&&zu19.pdf.redo==='ZB,ZA'&&zu19.pdf.undo==='',zu19);
+  ok('toolbar Undo during an unchanged text edit that is the only undo entry throws nothing, new box or PDF line (Z2)',!zu19.textOnly.err&&!zu19.textOnly.on&&zu19.textOnly.undo===''&&!zu19.pdfOnly.err&&!zu19.pdfOnly.on&&zu19.pdfOnly.undo==='',zu19);
   await e19(([x,y])=>{const d=document.querySelector('#desk');d.scrollLeft=x;d.scrollTop=y;},zsc19);
   const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
     H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
@@ -1155,6 +1163,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const r={r0,added,r1,gone:A.pages[A.cur].objs.length-n0,redo:H.redo.length};
     H.clear();return r;});
   ok('closing an empty new note gives Redo back and removes the note',nt19.r0===1&&nt19.added===1&&nt19.r1===0&&nt19.gone===0&&nt19.redo===1,nt19);
+  /* AA2: undo while a new note's popup is open with its text typed and deleted: the restore decides, the popup changes no history */
+  for(const how of ['key','toolbar']){
+    await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('NA');H.undoNow();/* the restore replaces the page objects */const p=A.pages[A.cur];window.__nn0=p.objs.length;
+      __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+    await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+    await e19(()=>__f.CmPop.cur?.ta.focus());
+    await p19.keyboard.type('a');await p19.keyboard.press('Backspace');
+    await e19(()=>{document.querySelector('#desk').focus();});
+    const ne0=errs.length;
+    if(how==='key') await p19.keyboard.press('Control+z');else await e19(()=>__fi.Actions.run('undo'));
+    await p19.waitForTimeout(150);
+    const na19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};
+      __f.History.undoNow();r.after={undo:lab(H.undo),n:A.pages[A.cur].objs.length-window.__nn0};H.clear();return r;});
+    ok('undo with a new note’s popup open (text typed and deleted) leaves Add note on Undo, the edit on Redo and the note, which one more Undo removes ('+how+') (AA2)',na19.undo==='Add note'&&na19.redo==='Edit comment'&&na19.n===1&&!na19.pop&&na19.after.undo===''&&na19.after.n===0&&errs.length===ne0,na19);
+    await e19(()=>{const A=__f.App;const p=A.pages[A.cur];p.objs=p.objs.filter(o=>o.type!=='note');__f.Viewer.refresh(p);__f.Sel.clear?.();});
+  }
   const ob19=await e19(async()=>{const F=__fi,A=__f.App,id0=A.pages[0].id,load0=F.Outline.load,n0=A.outline.length;
     F.Outline.load=async()=>[{id:'bz1',title:'Chapter',page:id0,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];
     const mk=pids=>{const src={id:'zz'+pids.join(),name:'x.pdf',pids};A.sources.set(src.id,src);return src;};

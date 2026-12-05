@@ -168,8 +168,10 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 6 (fifth Opus re-review, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv115f_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] AA1 Z1's second check clicks the other object's center and asserts the press is consumed (as on main); decisions.md line
-- [ ] AA2 a note's popup closed by an undo's restore changes no history (the restored snapshot is authoritative); restore listeners checked
-- [ ] AAN1 checks: the revert path through toolbar Undo, the only-entry text variant, labels, leftover lines removed
+- [x] AA1 Z1's second check clicks the other object's center and asserts the press is consumed (as on main); decisions.md line
+- [x] AA2 a note's popup closed by an undo's restore changes no history (the restored snapshot is authoritative); restore listeners checked
+- [x] AAN1 checks: the revert path through toolbar Undo, the only-entry text variant, labels, leftover lines removed
 
-Next step: fix round 6 (group A: AA1, AA2, AAN1).
+Round 6 group A done: AA1 (the second Z1 variant now clicks the second image's own .ob center with the real mouse and asserts the crop is applied, 'Crop image' on top, no error, and the selection is still only the cropped image. This differs from the round-5 decision text ('selects that object'): on main Crop's down() consumes a press outside the crop, so another object needs a second click; behavior kept, decisions.md line added). AA2 (the 'restore' listener in comments.js clears the popup's snap before closing, so a restore never makes CmPop.close drop or cut history; the other 'restore' listeners (FileCm.repaint, Fields.sync, OcrCheck.end/OcrView.later, Thumbs redraw, redactAll, TextEdit teardown, Outline/DocPanel) only repaint or tear down UI and touch no history, so they are safe; checks through Ctrl+Z and toolbar Undo). AAN1 (revert-path check with a fromPdf edit and Redo, only-entry variants for both text paths, labels asserted, leftover lines removed). The AA2 check and the revert check fail on 8dab6f7's src (and with `this.redo=s.redoPrev.slice()` in revert); part 2 passes (171).
+
+Next step: Opus re-review (main session).

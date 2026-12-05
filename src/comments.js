@@ -1004,7 +1004,7 @@ SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 bus.on('reset',()=>{CmPop.close();SelBar.hide();FileCm.reset();Pen.last=null;cmPanelTa=null;});
 bus.on('doc',()=>{FileCm.reset();CmList.shown();CmList.render();});
 bus.on('inserted',()=>{FileCm.reset();CmList.shown();});
-bus.on('restore',()=>{CmPop.close();CmList.soon();});
+bus.on('restore',()=>{if(CmPop.cur) CmPop.cur.snap=null;/* the restored snapshot is authoritative: closing must not drop or cut history */CmPop.close();CmList.soon();});
 bus.on('pages',()=>CmList.soon());
 bus.on('dirty',()=>CmList.soon());
 bus.on('sel',()=>{
