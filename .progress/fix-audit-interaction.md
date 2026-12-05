@@ -156,3 +156,12 @@ Findings and decisions: the session scratchpad's rv115e_fixes.md (named in the a
 Round 5 group A done: Z1 (pointer set renamed Crop.ptrs, Crop's Mode down() is a method again; no other Mode method is overwritten; two real-mouse checks: click on empty page, click on another object), Z2 (History.drop and revert restore the redo stack in place with splice; step re-checks `from` after beforeStep; three checks: unchanged crop with Redo, crop as only entry, unchanged text edit). All five fail on e5477e8's src and pass now (part 2: 167; unit 262, server 64). The checks refetch the page after undoNow (restore replaces page objects).
 
 Next step: Opus re-review (main session).
+
+## Round 5 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 262 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 395 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): Z1 and Z2 already covered in model.md; nothing missing.
+- All round 5 checklist items are ticked.
+
+Next step: Opus re-review of the fix round (main session)
