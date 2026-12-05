@@ -26,8 +26,8 @@ Group 4, feedback privacy:
 - [x] C4-7 fbScrub only knows the open documents' current names (src/feedback.js)
 
 Wrap-up (the agent's part; the main session does the merge prep):
-- [ ] Unit, server and browser suites pass (counts below)
-- [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
+- [x] Unit, server and browser suites pass (unit 263, server 29, browser 368 passed + 1 known S-cid-1)
+- [x] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
 - Group 1: C4-3 (Backup.apply reads and writes each document first, then removes the rest of the library in Replace; a document that can't be read keeps its copy here) and C4-5 (History.step wrapper in protect.js calls Protect.store when undo/redo changes App.protect). Checks in smoke.js part 3 (both fail without the fix).
@@ -38,7 +38,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - Group 4: C4-6 (Report this puts the shown line in front of a restored draft; details stay opt-in per decisions.md) and C4-7 (Feedback.names keeps every seen name for the session, file inputs/drops/pastes noted; FB_FILE regex swallows capitalised words before an extension; the shown line is scrubbed). Unit check, check in smoke.js part 3 after the Report this check.
 
 ## Next step
-Wrap-up: whole suites (unit, server, browser), docs check.
+Opus review (main session)
 
 ## Gotchas
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; run it in the background).
