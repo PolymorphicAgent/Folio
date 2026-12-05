@@ -81,4 +81,6 @@ Done (group A): AC1 Lib.refontPage (view-free, per-page pending promise; wrapper
 
 Done (group B): AC4 pruneFields collects kept field refs and filters /CO; AC5 /B deleted with /Threads when the page set changes, always from non-base pages, and from parts in Out.parts; AC6 audit/roadmap/note updated, all appenders (header/footer, watermark, OCR, Measure, inPlace, picture) checked: PageOps->PageRes->normalize first, so refuted; AC7 picture /Resources has Font, XObject, ExtGState; ACN1 eachAction rewritten (a dropped action's /Next chain takes its place); ACN2 gotos.pdf extended (widget /AA, page /AA, /Next chains, calc field in /CO), insert run, destsToIdx remaps page /AA; ACN3 urlAscii via TextEncoder, unit case added. Checks in smoke.js part 2 (writer section, plus threads.pdf in mkaudit.py). Without the fix: GoTo/chain/CO/thread/picture checks fail (the picture one times out on the crash); the insert check was not run against the old src. Unit 263, browser part 2 152 passed.
 
+Review of group B: the dict branch of eachAction now drops dangling entries from a dropped action's /Next before using the first one (it threw on a non-dict). Suites: unit 263, part 2 152 pass; the old src fails the GoTo, chain, CO, thread and picture checks.
+
 Next step: group C (AC8, ACN4, ACN5).

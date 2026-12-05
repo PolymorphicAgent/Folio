@@ -224,7 +224,7 @@ function eachAction(ctx,holder,key,fn,depth=0){
     return out;
   };
   if(v instanceof PDFDict){
-    const out=expand([raw],depth);
+    const out=expand([raw],depth).filter(r=>pLook(ctx,r,PDFDict));/* a dropped action's /Next may hold a dangling entry */
     if(!out.length) holder.delete(pNm(key));
     else{
       holder.set(pNm(key),out[0]);
