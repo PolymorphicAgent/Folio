@@ -42,6 +42,8 @@ const History={
   step(from,to,verb){
     if(!from.length||Drag.cur) return;
     Hooks.beforeStep?.();
+    /* the hook may have taken back the only entry (an unchanged crop or text edit) */
+    if(!from.length) return;
     const s=from.pop();
     to.push(this.snap(s.label));
     this.restore(s);markDirty();this.ui();
@@ -49,10 +51,11 @@ const History={
   },
   undoNow(){this.step(this.undo,this.redo,'Undid');},
   redoNow(){this.step(this.redo,this.undo,'Redid');},
+  /* revert and drop restore the redo stack in place (step holds that array while its beforeStep hook may call them) */
   /* revert and drop take an optional expected entry (the caller's own push) and act only while it is on top; they return whether they did */
-  revert(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo=s.redoPrev;this.ui();}return true;},
+  revert(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();}return true;},
   /* takes back the last push when nothing changed after it (no restore needed) */
-  drop(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s?.redoPrev) this.redo=s.redoPrev;this.ui();return true;},
+  drop(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s?.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();return true;},
   clear(){this.undo=[];this.redo=[];this.cache.clear();this.ui();},
   ui(){
     const u=$('[data-act="undo"]'),r=$('[data-act="redo"]'),U=this.undo.at(-1),R=this.redo.at(-1);

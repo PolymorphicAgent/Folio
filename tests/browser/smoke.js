@@ -1100,6 +1100,54 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     window.removeEventListener('error',onerr);
     return {bad,errs,keep:F.ObjPanel.keep===keep0,n:C.length+N.length};});
   ok('during a moved Crop every control of the image Inspector applies the crop first and then its own change, in place (Y3)',ym19.bad.length===0&&ym19.errs.length===0&&ym19.keep&&ym19.n===27,ym19);
+  const zsc19=await e19(()=>{const d=document.querySelector('#desk');return [d.scrollLeft,d.scrollTop];});
+  /* Z1: a real press on the page during a moved Crop applies it (Crop's Mode down() must stay a method) */
+  await p19.keyboard.press('v');
+  const zset19=async(two)=>e19(async(two)=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    H.clear();const p=A.pages[0];window.__zcur=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zc19',url:px,name:'t.png'}],{p,x:50,y:300});
+    const id=p.objs.filter(x=>x.type==='image').at(-1).id;let id2=null;
+    if(two){F.placeMany([{w:40,h:40,hash:'zd19',url:px,name:'u.png'}],{p,x:250,y:300});id2=p.objs.filter(x=>x.type==='image').at(-1).id;}
+    __f.Sel.set(p.id,[id]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const v=__f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect();
+    return {id,id2,l:r.left,t:r.top,z:A.z,on:!!F.Crop.on};},two);
+  const zres19=()=>e19(({id,id2})=>{const A=__f.App,H=__f.History,p=A.pages[0],o=p.objs.find(x=>x.id===id),F=__fi;
+    const R={on:!!F.Crop.on,crop:!!o.crop,top:H.undo.at(-1)?.label,sel:[...__f.Sel.ids],id2};
+    H.clear();p.objs=p.objs.filter(x=>x.id!==id&&x.id!==id2);__f.Viewer.refresh(p);__f.Sel.clear?.();A.cur=window.__zcur;return R;},{id:zA19.id,id2:zA19.id2});
+  let zA19=await zset19(false);const ze0=errs.length;
+  await p19.mouse.click(zA19.l+300*zA19.z,zA19.t+720*zA19.z);await p19.waitForTimeout(150);
+  const zr19=await zres19();
+  ok('a real click on the page during a moved image Crop applies the crop and throws nothing (Z1)',zA19.on&&!zr19.on&&zr19.crop&&zr19.top==='Crop image'&&errs.length===ze0,{zA19,zr19,errs:errs.slice(ze0)});
+  zA19=await zset19(true);const ze1=errs.length;
+  await p19.mouse.click(zA19.l+270*zA19.z,zA19.t+320*zA19.z);await p19.waitForTimeout(150);
+  const zr19b=await zres19();
+  ok('a real click on another object during a moved image Crop applies the crop and throws nothing; the press is consumed (Z1)',!zr19b.on&&zr19b.crop&&zr19b.top==='Crop image'&&errs.length===ze1,{zr19b,errs:errs.slice(ze1)});
+  /* Z2: toolbar Undo during an unchanged Crop or text edit keeps the redo entry of the step undone */
+  const zu19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const R={},P=()=>A.pages[0],cur0=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zu19',url:px,name:'t.png'}],{p:P(),x:50,y:300});
+    const id=P().objs.filter(x=>x.type==='image').at(-1).id,sel=()=>__f.Sel.set(P().id,[id]);
+    const lab=a=>a.map(s=>s.label).join();
+    H.clear();H.push('ZA');H.push('ZB');H.undoNow();sel();F.Crop.start();
+    let err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.crop={err,redo:lab(H.redo),undo:lab(H.undo),on:!!F.Crop.on};
+    try{H.redoNow();}catch(e){R.crop.err2=String(e);}
+    R.crop.after={redo:lab(H.redo),undo:lab(H.undo)};
+    H.clear();H.push('Only');H.undoNow();H.clear();sel();F.Crop.start();
+    err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.only={err,on:!!F.Crop.on,u:H.undo.length,r:H.redo.length};
+    H.clear();H.push('ZA');H.push('ZB');H.undoNow();
+    H.clear();H.push('ZA');H.push('ZB');H.undoNow();
+    const tt=F.mkText(P(),'hi',true);P().objs.push(tt);__f.Viewer.refresh(P());
+    F.TextEdit.start(tt,P(),{caret:0});err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.text={err,on:!!F.TextEdit.on,redo:lab(H.redo),undo:lab(H.undo)};
+    H.clear();P().objs=P().objs.filter(x=>x.id!==id&&x.id!==tt.id);__f.Viewer.refresh(P());__f.Sel.clear?.();A.cur=cur0;
+    return R;});
+  ok('toolbar Undo during an unchanged Crop closes it and keeps both redo entries; Redo restores the step undone (Z2)',!zu19.crop.err&&!zu19.crop.on&&zu19.crop.redo==='ZB,ZA'&&zu19.crop.after.undo==='ZA'&&zu19.crop.after.redo==='ZB',zu19);
+  ok('toolbar Undo during an unchanged Crop that is the only undo entry throws nothing (Z2)',!zu19.only.err&&!zu19.only.on&&zu19.only.u===0,zu19);
+  ok('toolbar Undo during an unchanged text edit closes it and keeps the redo entries (Z2)',!zu19.text.err&&!zu19.text.on&&zu19.text.redo.split(',').length===2,zu19);
+  await e19(([x,y])=>{const d=document.querySelector('#desk');d.scrollLeft=x;d.scrollTop=y;},zsc19);
   const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
     H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
     __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});

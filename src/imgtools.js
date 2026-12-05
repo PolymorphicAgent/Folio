@@ -444,7 +444,7 @@ const Crop={
     if(this.lr) return;
     this.lr=true;
     const D=document,W=window,ev=['focusout','pointerup','pointercancel'],
-      idle=()=>{const b=$('#insp-body');return !Crop.down.size&&!(b&&b.contains(D.activeElement));},
+      idle=()=>{const b=$('#insp-body');return !Crop.ptrs.size&&!(b&&b.contains(D.activeElement));},
       fin=()=>{for(const e of ev) D.removeEventListener(e,chk);W.removeEventListener('blur',chk);this.lr=false;Inspector.render();},
       chk=()=>setTimeout(()=>{if(this.lr&&idle()) fin();},0);
     for(const e of ev) D.addEventListener(e,chk);
@@ -499,13 +499,13 @@ const Crop={
   },
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
-/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first (keeping the Inspector panel in place), so no later entry holds a half-made crop */
 /* the pointers now down (window capture, so nothing can stop it first); a release the page missed is dropped on the next event with no button, and on blur */
-Crop.down=new Set();
-for(const [t,f] of [['pointerdown',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.down.delete(e.pointerId);else Crop.down.add(e.pointerId);}],
-  ['pointermove',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.down.delete(e.pointerId);}],
-  ['pointerup',e=>Crop.down.delete(e.pointerId)],['pointercancel',e=>Crop.down.delete(e.pointerId)]]) window.addEventListener(t,f,true);
-window.addEventListener('blur',()=>Crop.down.clear());
+Crop.ptrs=new Set();
+for(const [t,f] of [['pointerdown',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);else Crop.ptrs.add(e.pointerId);}],
+  ['pointermove',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);}],
+  ['pointerup',e=>Crop.ptrs.delete(e.pointerId)],['pointercancel',e=>Crop.ptrs.delete(e.pointerId)]]) window.addEventListener(t,f,true);
+window.addEventListener('blur',()=>Crop.ptrs.clear());
+/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first (keeping the Inspector panel in place), so no later entry holds a half-made crop */
 const push0=History.push;
 History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done({keepPanel:true});return push0.call(this,label,o);};
 bus.on('reset',()=>{if(Crop.on) Crop.exit();Place.cancel();});
