@@ -54,3 +54,24 @@ Opus review (main session)
 - Unit: 262 passed, 0 failed
 - Server: 29 passed, 0 failed
 - Browser: 372 passed, 0 failed, 1 known (S-cid-1); 359 + 13 new
+
+## Review round 1 (Opus review, 2026-12-04): fixes
+The findings, with evidence, the skeptics' verdicts and the main session's decisions, are in the session scratchpad file named in the agents' prompts (rv115_fixes.md); this list is the checklist. Never use `git stash` (shared by every worktree).
+Group A, text editing:
+- [ ] V9 (must-fix) Edit text hover loops forever on a page whose text can't be read
+- [ ] VN3 TextModel.failed forgotten when the source reloads or the document changes
+- [ ] VN2 the C2-9 check drives a real Inspector control if reachable
+Group B, undo history:
+- [ ] V4 History.drop(s)/revert(s) act only on their own entry; Crop records its entry
+- [ ] V3 closing an empty new note gives Redo back when its entry is on top
+- [ ] V5 real-path checks for C1-5 (Crop unchanged and cancelled, unchanged text edit, Inspector change during Crop)
+- [ ] V12 model.md, extending.md, files.md: redoPrev, revert, drop
+- [ ] VN4 the ob19 check cleans up its fake sources
+Group C, pointer, turned pages, docs:
+- [ ] V2 a pinch in Link or Crop cancels the box; one pointer only; Escape and blur
+- [ ] V6 measurements keep rot 0 when dragged onto a turned page
+- [ ] V7 signing into a Forms field swaps by page turn plus the field's own rot
+- [ ] V1 status.md line 57 reworded (measurement box, paste)
+- [ ] VN1 the S-measure-26 check also proves line, label and fill still take clicks
+
+Next step (review round 1): Group A, V9.
