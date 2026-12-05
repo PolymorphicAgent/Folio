@@ -896,16 +896,51 @@ O=P.Root.Outlines.First.A.URI
 print(json.dumps({'depth':d,'neg':neg,'link':[bytes(u).decode('latin-1') for u in L],'bm':bytes(O).decode('latin-1'),'str':[type(u).__name__ for u in L]}))`,path.join(D7,'unbalanced-saved.pdf')]).toString());}catch(e){console.log('balance check failed',String(e.stderr||e).slice(-300));}
   ok('saved: a link’s and a bookmark’s web address is ASCII (percent-encoded) with no escaping to break, and pikepdf opens the file',BAu.link?.length===1&&BAu.link[0]==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&BAu.bm==='https://example.com/(x/y/%C3%A9',BAu);
   ok('saved: shapes and text added to a page whose own content leaves a q, a cm and a fill set are drawn where Folio put them, and the content stays balanced against the page’s own extra q (pdf-lib wraps it itself)',BAu.depth===1&&!BAu.neg&&FAu.px?.[0]?.[2]>120&&FAu.px[0][1]<60&&FAu.px[0][3]<60&&FAu.px?.[1]?.[0]<120,[BAu,FAu.px]);
+  const GOPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);pi=int(sys.argv[2]) if len(sys.argv)>2 else 0
+def idx(A):
+  try: return [i for i,p in enumerate(P.pages) if p.obj.objgen==A.D[0].objgen][0]
+  except Exception: return None
+def sm(A): return None if A is None else [str(A.S),idx(A),'/Next' in A]
+o={}
+for a in P.pages[pi].get('/Annots',[]):
+  if a.get('/Subtype')=='/Widget':
+    o[str(a.T)]={'A':sm(a.get('/A')),'AA':{str(k):sm(v) for k,v in a['/AA'].items()} if '/AA' in a else None}
+pa=P.pages[pi].get('/AA');AF=P.Root.get('/AcroForm')
+print(json.dumps({'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[pi].get('/Annots',[])],'pageAA':None if pa is None else {str(k):sm(v) for k,v in pa.items()},'co':[str(x.T) for x in AF.get('/CO',[])] if AF is not None else None,'fields':[str(x.T) for x in AF.Fields] if AF is not None else None}))`;
+  const goInfo=f=>{try{return JSON.parse(PYX(['-c',GOPY,f]).toString());}catch(e){console.log('goto check failed',String(e.stderr||e).slice(-300));return {};}};
   await openAu(path.join(D7,'gotos.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
   await saveAu(path.join(D7,'gotos-saved.pdf'));
-  const FGo=facts(path.join(D7,'gotos-saved.pdf'),{find:['MARKER-PAGE-THREE','Page two']});
-  let BGo={};try{BGo=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);o={}
-for a in P.pages[0].Annots:
-  if a.get('/Subtype')=='/Widget':
-    A=a.get('/A');o[str(a.T)]=None if A is None else [str(A.S),[i for i,p in enumerate(P.pages) if p.obj.objgen==A.D[0].objgen]]
-print(json.dumps({'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[0].Annots]}))`,path.join(D7,'gotos-saved.pdf')]).toString());}catch(e){console.log('goto check failed',String(e.stderr||e).slice(-300));}
-  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree===null&&BGo.w?.toTwo?.[0]==='/GoTo'&&BGo.w.toTwo[1].join()==='1'&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&!BGo.ann?.includes('/Link'),[BGo,FGo.found]);
+  const FGo=facts(path.join(D7,'gotos-saved.pdf'),{find:['MARKER-PAGE-THREE','Page two']}),BGo=goInfo(path.join(D7,'gotos-saved.pdf'));
+  const to2=['/GoTo',1,false];
+  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree?.A===null&&BGo.w?.toTwo?.A?.join()===to2.join()&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&!BGo.ann?.includes('/Link'),[BGo,FGo.found]);
+  ok('deleting a page: a dropped action’s /Next chain takes its place, a kept action loses only a /Next to the page, triggers and the page’s own actions go the same way',BGo.w?.chain?.A?.join()===to2.join()&&BGo.w?.keepNext?.A?.join()===to2.join()&&BGo.w?.aa?.A===null&&Object.keys(BGo.w?.aa?.AA||{}).join()==='/D'&&BGo.w.aa.AA['/D'].join()===to2.join()&&Object.keys(BGo.pageAA||{}).join()==='/C',BGo);
+  ok('deleting a page: a calculated field on it leaves the field list and the calculation order, so its page isn’t kept through the widget',BGo.fields?.includes('toTwo')&&!BGo.fields.includes('calc')&&BGo.co?.join()==='toTwo',[BGo.fields,BGo.co]);
+  await openAu(path.join(D7,'unbalanced.pdf'),1);
+  await eAu(async()=>{const b=await (await fetch('gotos.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'gotos.pdf',{type:'application/pdf'}),1);});
+  await pAu.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});
+  await saveAu(path.join(D7,'gotos-inserted.pdf'));
+  const BGi=goInfo(path.join(D7,'gotos-inserted.pdf')),BGi1=(()=>{try{return JSON.parse(PYX(['-c',GOPY,path.join(D7,'gotos-inserted.pdf'),'1']).toString());}catch(e){return {};}})();
+  ok('pages inserted from another file: a button points at the copy of its page, and the copied page’s own actions are remapped too',BGi1.w?.toTwo?.A?.[1]===2&&BGi1.w?.toThree?.A?.[1]===3&&BGi1.w?.chain?.A?.[1]===3&&BGi1.w?.chain?.A?.[2]===true&&BGi1.pageAA?.['/O']?.[1]===3&&BGi1.pageAA?.['/C']?.[1]===2,[BGi1,BGi]);
+  /* ----- article threads: pages left out of the file don't stay through a bead ----- */
+  await openAu(path.join(D7,'threads.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
+  await saveAu(path.join(D7,'threads-saved.pdf'));
+  const FTh=facts(path.join(D7,'threads-saved.pdf'),{find:['THREAD-MARKER-ONE','THREAD-MARKER-TWO','THREAD-MARKER-THREE']});
+  await openAu(path.join(D7,'threads.pdf'),3);
+  const TX=await eAu(async()=>{const f=__f,r=await f.Out.build([f.App.pages[0]],'Extracting'),s=await f.Out.build(f.App.pages,'Saving'),q=await f.Out.parts(s.bytes,[[0,0]]);return {ex:[...r.bytes],part:[...q[0].data]};});
+  fs.writeFileSync(path.join(D7,'threads-extract.pdf'),Buffer.from(TX.ex));fs.writeFileSync(path.join(D7,'threads-part.pdf'),Buffer.from(TX.part));
+  const FTx=facts(path.join(D7,'threads-extract.pdf'),{find:['THREAD-MARKER-TWO','THREAD-MARKER-THREE']}),FTp=facts(path.join(D7,'threads-part.pdf'),{find:['THREAD-MARKER-TWO','THREAD-MARKER-THREE']});
+  ok('deleting a page of an article thread: its content isn’t kept through a bead; Extract and Split don’t carry the thread’s other pages along',!FTh.found?.includes('THREAD-MARKER-THREE')&&FTh.found?.includes('THREAD-MARKER-TWO')&&!FTx.found?.length&&!FTp.found?.length,[FTh.found,FTx.found,FTp.found]);
+  /* ----- a page with an image taken out of the PDF and another partly under a redaction is saved as a picture, not an error ----- */
+  await openAu(path.join(D7,'images.pdf'),1);
+  await eAu(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);
+    await f.ImgEdit.at({v,p,x:180,y:260},true);
+    f.History.push('Delete photo');p.objs=p.objs.filter(o=>!(o.type==='image'&&Math.abs(o.w-216)<1));
+    p.objs.push({id:'rb9',type:'redbox',x:395,y:415,w:40,h:30,rot:0});f.objsChanged(p);});
+  await saveAu(path.join(D7,'pictured-saved.pdf'));
+  const FPi=facts(path.join(D7,'pictured-saved.pdf'));
+  ok('saving a page with a PDF image taken out and another partly under a redaction saves it as a picture',fs.existsSync(path.join(D7,'pictured-saved.pdf'))&&FPi.images>=1&&!/A page with two images/.test(FPi.text?.[0]||''),[FPi.images,FPi.text]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});

@@ -34,6 +34,38 @@ def gotos(path):
     b3, b2 = widget('toThree', [72, 600, 172, 630], p3), widget('toTwo', [200, 600, 300, 630], p2)
     link = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[72, 500, 172, 530], Border=[0, 0, 0], F=4, P=p1,
                                         Dest=Array([p3, Name.Fit])))
-    p1.Annots = Array([b3, b2, link])
-    pdf.Root.AcroForm = Dictionary(Fields=Array([b3, b2]))
+    def goto(target, nxt=None):
+        d = Dictionary(S=Name.GoTo, D=Array([target, Name.Fit]))
+        if nxt is not None:
+            d.Next = nxt
+        return d
+    # /A GoTo(3) whose /Next is GoTo(2): the chain takes the dropped action's place
+    chain = widget('chain', [72, 400, 172, 430], p3); chain.A = goto(p3, goto(p2))
+    # /A GoTo(2) whose /Next is GoTo(3): the action stays, its /Next goes
+    keepn = widget('keepNext', [200, 400, 300, 430], p2); keepn.A = goto(p2, goto(p3))
+    # triggers: /U to page 3 goes, /D to page 2 stays
+    aa = widget('aa', [72, 300, 172, 330], p2); del aa['/A']; aa.AA = Dictionary(U=goto(p3), D=goto(p2))
+    p1.AA = Dictionary(O=goto(p3), C=goto(p2))
+    # a calculated text field on page 3, listed in /CO
+    calc = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T=String('calc'), Rect=[72, 600, 172, 630], F=4, P=p3))
+    p3.Annots = Array([calc])
+    p1.Annots = Array([b3, b2, link, chain, keepn, aa])
+    pdf.Root.AcroForm = Dictionary(Fields=Array([b3, b2, chain, keepn, aa, calc]), CO=Array([calc, b2]))
+    pdf.save(path)
+
+
+def threads(path):
+    """Three pages joined by one article thread (beads 1-2-3), each page printing a marker."""
+    pdf = Pdf.new()
+    for n in ('ONE', 'TWO', 'THREE'):
+        page(pdf, 'BT /F1 14 Tf 72 700 Td (THREAD-MARKER-%s) Tj ET\n' % n)
+    pgs = [p.obj for p in pdf.pages]
+    beads = [pdf.make_indirect(Dictionary(Type=Name.Bead, P=pg, R=[72, 690, 300, 720])) for pg in pgs]
+    th = pdf.make_indirect(Dictionary(Type=Name.Thread, F=beads[0]))
+    for i, b in enumerate(beads):
+        b.T = th
+        b.N = beads[(i + 1) % 3]
+        b.V = beads[(i - 1) % 3]
+        pgs[i].B = Array([b])
+    pdf.Root.Threads = Array([th])
     pdf.save(path)

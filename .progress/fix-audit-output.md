@@ -17,7 +17,7 @@ Group 2, edits in the PDF's own fonts:
   **Decision:** the audit's first fix: drop the `App.fromLib` gate in Lib.refont, so after any document switch an object whose `o.pf.bn` is set and whose PdfFonts.of(o) is null finds its font again on the 'text' event (a document without such objects costs nothing). Make sure it also runs for a document opened from a file and parked, and for one restored from a backup. Check: open a PDF from a file (not the library), edit a line in its own font, switch to another document and back, then save: on screen fontOf(o) is the PDF's font again, and the saved edit uses the PDF's font (pikepdf: the font resource its text uses has the PDF font's BaseFont), not a standard font.
 
 Group 3, the writer:
-- [x] C3-3 Folio's drawing is appended without q/Q around the page's own content (src/save.js)
+- [ ] C3-3 (refuted in review round 1, AC6: pdf-lib's normalize wraps /Contents; now in the audit's Refuted list; its check stays as a guard) Folio's drawing is appended without q/Q around the page's own content (src/save.js)
   **Decision:** the audit's fix: once per output page, before the first appended stream, wrap the page's existing /Contents in a balanced `q ... Q` (a 'q' stream before, a 'Q' stream after); a page inPlace already rewrote as `q ... Q` needn't be wrapped again (harmless if it is). Check: a new test PDF (tests/browser's reportlab maker, or a hand-written stream) whose content ends with its graphics state changed (an unbalanced q, a cm that scales and moves, a fill color left set); add a rectangle and a text box, save: a pdfium render shows them where Folio drew them (compare with the same objects on a clean page, or sample pixels at the expected spot), and the saved content balances.
 - [x] C3-7 URLs are written with PDFString.of, unescaped: an unbalanced parenthesis or a backslash corrupts the object (src/save.js, src/pagetools.js)
 - [x] S-chars-16 Link and bookmark URLs aren't ASCII; measurement unit text is written the same way (src/pagetools.js, src/save.js, src/measure.js)
@@ -65,13 +65,13 @@ Group A, text and fonts:
 - [x] AC2 a font picked in More fonts during a session counts as a change (S.fontSet): no keepLine, no revert
 - [x] AC3 inlKey covers background, opacity and line spacing when set (old keys unchanged); legacy edits keep o.inl through an empty session
 Group B, the writer:
-- [ ] AC4 /CO filtered by the kept fields
-- [ ] AC5 article-thread /B removed when the page set changes, from copied pages, and in Out.parts
-- [ ] AC6 C3-3 moved to the audit's Refuted list (pdf-lib's normalize wraps); every append path checked
-- [ ] AC7 the picture fallback's /Resources has Font, XObject and ExtGState (save no longer crashes)
-- [ ] ACN1 a dropped GoTo's /Next chain takes its place
-- [ ] ACN2 C3-9 checks: /AA, page /AA, /Next, the insert run; destsToIdx remaps page /AA
-- [ ] ACN3 urlAscii survives a lone surrogate
+- [x] AC4 /CO filtered by the kept fields
+- [x] AC5 article-thread /B removed when the page set changes, from copied pages, and in Out.parts
+- [x] AC6 (not a defect: every append path goes through PageOps and so normalize; the C3-3 tick above is stale) C3-3 moved to the audit's Refuted list (pdf-lib's normalize wraps); every append path checked
+- [x] AC7 the picture fallback's /Resources has Font, XObject and ExtGState (save no longer crashes)
+- [x] ACN1 a dropped GoTo's /Next chain takes its place
+- [x] ACN2 C3-9 checks: /AA, page /AA, /Next, the insert run; destsToIdx remaps page /AA
+- [x] ACN3 urlAscii survives a lone surrogate
 Group C, fonts in saved files, docs:
 - [ ] AC8 every CFF font with the OpenType wrapper; non-identity CID fonts get an identity charset and codes by glyph id; char-box, line-break and PDF.js checks
 - [ ] ACN4 bold and italic left out of /DA on purpose (audit, pdf-output.md, decisions.md)
@@ -79,4 +79,6 @@ Group C, fonts in saved files, docs:
 
 Done (group A): AC1 Lib.refontPage (view-free, per-page pending promise; wrapper on PdfWriter.build awaits it; prewarmed in Docs.activate and Lib.open); AC2 S.fontSet from FontPick.apply (streams.js `same`, text.js revert); AC3 inlKey appends bg/opacity/lh only when set, legacy edits (no inlS) keep o.inl through a session that leaves the style, nothing touched when the session changed nothing. Checks in smoke.js part 2 (four, each seen failing on the previous src); font3.pdf in page.py; TextEdit and inlKey exposed on __f. Unit 263, browser parts 1-3 pass.
 
-Next step: group B (the writer: AC4, AC5, AC6, AC7, ACN1-3), then group C.
+Done (group B): AC4 pruneFields collects kept field refs and filters /CO; AC5 /B deleted with /Threads when the page set changes, always from non-base pages, and from parts in Out.parts; AC6 audit/roadmap/note updated, all appenders (header/footer, watermark, OCR, Measure, inPlace, picture) checked: PageOps->PageRes->normalize first, so refuted; AC7 picture /Resources has Font, XObject, ExtGState; ACN1 eachAction rewritten (a dropped action's /Next chain takes its place); ACN2 gotos.pdf extended (widget /AA, page /AA, /Next chains, calc field in /CO), insert run, destsToIdx remaps page /AA; ACN3 urlAscii via TextEncoder, unit case added. Checks in smoke.js part 2 (writer section, plus threads.pdf in mkaudit.py). Without the fix: GoTo/chain/CO/thread/picture checks fail (the picture one times out on the crash); the insert check was not run against the old src. Unit 263, browser part 2 152 passed.
+
+Next step: group C (AC8, ACN4, ACN5).

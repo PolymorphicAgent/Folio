@@ -149,7 +149,7 @@ const NOTE_D=['M3 3.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H9.5l-4 
 function urlAscii(u){
   u=String(u??'').trim();
   try{return new URL(u).href;}catch(e){}
-  return u.replace(/[^\x00-\x7f]+/g,m=>encodeURIComponent(m));
+  return u.replace(/[^\x00-\x7f]+/g,m=>[...new TextEncoder().encode(m)].map(b=>'%'+b.toString(16).toUpperCase().padStart(2,'0')).join(''));/* a lone surrogate becomes U+FFFD here, where encodeURIComponent throws */
 }
 /* ===== end of writer math ===== */
 
@@ -209,11 +209,29 @@ function destArr(ctx,D,names){
 }
 /* Every action under holder[key] (an action and its /Next chain); fn(action) returns false to drop that action */
 function eachAction(ctx,holder,key,fn,depth=0){
-  const {PDFDict,PDFArray}=PDFLib,v=pLook(ctx,holder.get(pNm(key)));
+  const {PDFDict,PDFArray}=PDFLib,raw=holder.get(pNm(key)),v=pLook(ctx,raw);
   if(depth>8||!v) return;
-  const one=A=>{if(fn(A)===false) return false;eachAction(ctx,A,'Next',fn,depth+1);return true;};
-  if(v instanceof PDFDict){if(!one(v)) holder.delete(pNm(key));}
-  else if(v instanceof PDFArray) holder.set(pNm(key),ctx.obj(v.asArray().filter(r=>{const A=pLook(ctx,r,PDFDict);return !A||one(A);})));
+  const Next=pNm('Next');
+  /* the entries that stay: a dropped action's /Next chain takes its place */
+  const expand=(list,d)=>{
+    const out=[];
+    for(const r of list){
+      const A=pLook(ctx,r,PDFDict);
+      if(!A){out.push(r);continue;}
+      if(fn(A)===false){const n=A.get(Next);if(n&&d<8) out.push(...expand(n instanceof PDFArray||pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n],d+1));}
+      else{if(d<8) eachAction(ctx,A,'Next',fn,d+1);out.push(r);}
+    }
+    return out;
+  };
+  if(v instanceof PDFDict){
+    const out=expand([raw],depth);
+    if(!out.length) holder.delete(pNm(key));
+    else{
+      holder.set(pNm(key),out[0]);
+      if(out.length>1){const A=pLook(ctx,out[0],PDFDict),n=A.get(Next),ex=n?(pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n]):[];A.set(Next,ctx.obj([...ex,...out.slice(1)]));}
+    }
+  }
+  else if(v instanceof PDFArray) holder.set(pNm(key),ctx.obj(expand(v.asArray(),depth)));
 }
 /* Every action of an annotation, a page or a field: /A and each trigger of /AA */
 function eachActionOf(ctx,d,fn){
@@ -235,15 +253,17 @@ function goToFixer(ctx,{num,ref,names}){
 /* Before copying pages out of a document: link destinations become page numbers, so they can point at the copies */
 function destsToIdx(d){
   const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,ctx=d.context,pages=d.getPages(),idx=new Map(pages.map((pg,i)=>[pg.ref.tag,i])),names=namedDests(ctx,d.catalog);
+  const toIdx=A=>{
+    const D=pName(A.get(pNm('S')))==='GoTo'&&destArr(ctx,A.get(pNm('D')),names),t=D&&D.get(0);
+    if(t instanceof PDFRef&&idx.has(t.tag)) A.set(pNm('D'),ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
+    return true;
+  };
   for(const pg of pages){
+    eachActionOf(ctx,pg.node,toIdx);/* the page's own actions */
     const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(arr) for(const r of arr.asArray()){
       const a=pLook(ctx,r,PDFDict);
-      if(a&&pName(a.get(pNm('Subtype')))!=='Link') eachActionOf(ctx,a,A=>{
-        const D=pName(A.get(pNm('S')))==='GoTo'&&destArr(ctx,A.get(pNm('D')),names),t=D&&D.get(0);
-        if(t instanceof PDFRef&&idx.has(t.tag)) A.set(pNm('D'),ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
-        return true;
-      });
+      if(a&&pName(a.get(pNm('Subtype')))!=='Link') eachActionOf(ctx,a,toIdx);
       if(!a||pName(a.get(pNm('Subtype')))!=='Link') continue;
       const D=destArr(ctx,linkDest(ctx,a),names),t=D?.get(0);
       if(t instanceof PDFRef&&idx.has(t.tag)) setLinkDest(a,ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
@@ -303,17 +323,22 @@ function pruneNames(ctx,cat,alive){
 function pruneFields(ctx,cat,annots,clean,fix){
   const {PDFDict,PDFArray,PDFRef}=PDFLib,af=pLook(ctx,cat.get(pNm('AcroForm')),PDFDict);
   if(!af) return;
-  const keep=(r,depth=0)=>{
+  const alive=new Set(),keep=(r,depth=0)=>{
     const f=pLook(ctx,r,PDFDict);
     if(!f||depth>30) return false;
     if(clean.js) f.delete(pNm('AA'));else if(fix) eachActionOf(ctx,f,fix);
     const kids=pLook(ctx,f.get(pNm('Kids')),PDFArray);
-    if(kids){const k=kids.asArray().filter(x=>keep(x,depth+1));f.set(pNm('Kids'),ctx.obj(k));return k.length>0;}
-    return r instanceof PDFRef&&annots.has(r.tag);
+    let ok;
+    if(kids){const k=kids.asArray().filter(x=>keep(x,depth+1));f.set(pNm('Kids'),ctx.obj(k));ok=k.length>0;}
+    else ok=r instanceof PDFRef&&annots.has(r.tag);
+    if(ok&&r instanceof PDFRef) alive.add(r.tag);
+    return ok;
   };
   const F=pLook(ctx,af.get(pNm('Fields')),PDFArray);
   if(F) af.set(pNm('Fields'),ctx.obj(F.asArray().filter(r=>keep(r))));
+  const CO=pLook(ctx,af.get(pNm('CO')),PDFArray);/* the calculation order names fields too: one on a deleted page would keep that page */
   if(clean.js) af.delete(pNm('CO'));
+  else if(CO) af.set(pNm('CO'),ctx.obj(CO.asArray().filter(r=>r instanceof PDFRef&&alive.has(r.tag))));
 }
 function writeOutline(doc,refOf){
   const {PDFHexString,PDFString,PDFNumber}=PDFLib,ctx=doc.context,cat=doc.catalog;
@@ -667,7 +692,7 @@ class PdfWriter{
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
-        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
+        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
       await this.draw(pg,p,ras,skip);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
@@ -689,13 +714,14 @@ class PdfWriter{
     for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
-      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));}
+      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
       if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
       pruneNames(ctx,cat,r=>keep.has(r.tag));
       const oa=cat.get(pNm('OpenAction')),t=oa&&destArr(ctx,pLook(ctx,oa,PDFDict)?.get(pNm('D'))??oa,names)?.get(0);
       if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
       pruneFields(ctx,cat,annots,clean,goToFixer(ctx,{num:()=>null,ref,names}));
     }
+    for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */
     await this.fillFields();
     await this.newFields(plan);
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
@@ -801,7 +827,7 @@ const Out={
         const part=await PDFDocument.create({updateMetadata:false}),idx=[];
         for(let i=a;i<=b;i++) idx.push(i);
         const pgs=await part.copyPages(full,idx),refs=new Set(pgs.map(pg=>pg.ref.tag));
-        pgs.forEach(pg=>part.addPage(pg));
+        pgs.forEach(pg=>{pg.node.delete(pNm('B'));part.addPage(pg);});/* article threads would carry the other pages along */
         for(const pg of pgs) fixAnnots(part.context,pg,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>refs.has(x.tag)?x:null});
         partFields(full,part,pgs);
         const pi=part.getInfoDict();
