@@ -1199,6 +1199,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const ad19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__adId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
     p.objs=p.objs.filter(o=>o.id!==window.__adId);__f.Viewer.refresh(p);H.clear();return r;});
   ok('a real click on a toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AD1, AD2)',!!adb&&ad19.back&&ad19.notes===0&&!ad19.pop&&ad19.undo==='Add text'&&/^Delete/.test(ad19.redo)&&errs.length===ad0,ad19);
+  /* AE2: Enter on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AE toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ae0=p.objs.length;window.__aeId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ae0=errs.length,aeb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(aeb){await e19(()=>{[...document.querySelectorAll('.toast button')].filter(b=>b.textContent==='Undo').pop().focus();});await p19.keyboard.press('Enter');}
+  await p19.waitForTimeout(250);
+  const ae19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__aeId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__aeId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('Enter on a focused toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AE2)',!!aeb&&ae19.back&&ae19.notes===0&&!ae19.pop&&ae19.undo==='Add text'&&/^Delete/.test(ae19.redo)&&errs.length===ae0,ae19);
   /* AB2: an image dropped on a page lands on it though an Undo replaced the page objects while it decoded; a gone page frees the images */
   const dr19=await e19(async()=>{const A=__f.App,H=__f.History,I=__f.Img,F=__fi;
     const px='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

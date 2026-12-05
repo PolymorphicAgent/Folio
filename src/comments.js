@@ -600,7 +600,7 @@ const CmPop={
       /* Clicking its own object keeps it open; give the text focus back once the Select tool has focused the page */
       if(viewOf(S.p)?.omap?.get(S.o.id)?.contains(t)||t.closest?.('#selo .so-box')){if(!lk) setTimeout(()=>{if(this.cur===S) ta.focus({preventScroll:true});},0);return;}
       if(t.closest?.('#selo,.pop,.menu,.dlg-back')) return;
-      /* The top bar's Undo and Redo leave history to the step: its restore closes the popup. A toast's Undo closes it first, like any press outside, so it undoes the action it named */
+      /* The top bar's Undo and Redo leave history to the step: its restore closes the popup. A toast's Undo closes it first, like any press outside (a click listener below covers the keyboard); for an empty new note that means it undoes the action it named */
       if(t.closest?.('[data-act="undo"],[data-act="redo"]')) return;
       this.close();
     };
@@ -1022,5 +1022,7 @@ Boot.push(()=>{
   desk.addEventListener('pointerup',()=>setTimeout(()=>SelBar.show(),0));
   desk.addEventListener('keyup',e=>{if(e.shiftKey) SelBar.show();});
   desk.addEventListener('scroll',()=>SelBar.hide(),{passive:true});
+  /* A toast's button activated from the keyboard fires click without a pointer press: close a note's popup first, as the press does */
+  document.addEventListener('click',e=>{if(CmPop.cur&&e.target.closest?.('.toast button')) CmPop.close();},true);
   document.addEventListener('selectionchange',()=>{if(SelBar.el&&!SelBar.el.hidden&&!selInText(getSelection())) SelBar.hide();});
 });

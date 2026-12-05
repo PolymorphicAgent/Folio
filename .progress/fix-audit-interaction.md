@@ -233,6 +233,10 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 9 (eighth Opus re-review: round 8, 2026-12-05): fixes
 No code defect. One docs should-fix and one nit, both to fix (findings and decisions: the main session's rv115i_fixes.md, passed to the fix round).
-- [ ] AE1 decisions.md (and the comment above CmPop's early return) say honestly what a toast's Undo does with a note that has text
-- [ ] AE2 A toast's Undo pressed from the keyboard closes the popup first too (a capture click listener); a keyboard variant of the AD2 check (fails on 95efa5e)
+- [x] AE1 decisions.md (and the comment above CmPop's early return) say honestly what a toast's Undo does with a note that has text
+- [x] AE2 A toast's Undo pressed from the keyboard closes the popup first too (a capture click listener); a keyboard variant of the AD2 check (fails on 95efa5e)
 Next step: fix round 9 (agents), then the ninth re-review.
+
+Round 9 done: AE1 (decisions.md and the comment above CmPop's early return say what a toast's Undo does with a note that has text), AE2 (a capture click listener on document in comments.js closes the popup before a toast button's handler; a keyboard variant of the AD2 check, Enter on the focused toast Undo, fails on 95efa5e's src). Unit 268, browser part 2 177 passed.
+
+Next step: the ninth Opus re-review (main session).
