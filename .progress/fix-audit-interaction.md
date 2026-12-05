@@ -147,3 +147,10 @@ Next step: Opus re-review (main session).
 - All round 4 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 5 (fourth Opus re-review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv115e_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] Z1 the pointer set is Crop.ptrs (Crop.down was overwriting Crop's Mode down() hook, so a click on the page during Crop threw); the wrapper comment back in place; real-mouse checks
+- [ ] Z2 History.drop and revert restore the redo stack in place; step re-checks after beforeStep; toolbar-Undo checks during an unchanged crop and text edit
+
+Next step: fix round 5 (group A: Z1, Z2).
