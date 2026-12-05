@@ -184,3 +184,12 @@ Next step: Opus re-review (main session).
 - All round 6 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 7 (sixth Opus re-review and final pass, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv115g_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] AB1 a press on Undo or Redo (toolbar, toast) doesn't close a note's popup first; real-click checks
+- [ ] AB2 an image drop finds its page by id after an Undo during decoding; a gone page frees the images
+
+Merge note: v1.1.3 (fix/audit-data) wraps History.step in protect.js and relies on this branch's in-place redo restore. Whichever of the two merges second adds the post-merge check written in docs/roadmap.md's v1.1.5 section on the v1.1.3 branch (password, undo, an unchanged Edit text session or crop, toolbar Undo, Redo: App.pw.user is the password and the stored copy is encrypted with it).
+
+Next step: fix round 7 (group A: AB1, AB2).
