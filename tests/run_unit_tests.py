@@ -585,6 +585,7 @@ ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' 
  ok('text wraps to the width it has, keeping paragraphs and long words',JSON.stringify(wrapLines('aaa bbb ccc ddd',m,42))==='["aaa bbb","ccc ddd"]'&&JSON.stringify(wrapLines('one\ntwo three',m,60))==='["one","two three"]'&&JSON.stringify(wrapLines('averyveryverylongword x',m,30))==='["averyveryverylongword","x"]');}
 ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
 ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
+ok('the tour’s Annotate page sends the reader to Shapes and Measure',(a=>/Shapes/.test(a)&&/Measure/.test(a)&&/Scale/.test(a))(TOUR_PAGES.find(p=>p.p==='annotate').s.join(' ')));
 
 // --- Backing up to one file (stage 7 part 5a)
 {const Z=zipParts([{name:'a.txt',data:new Uint8Array([1,2,3])},{name:'b/c.bin',data:{},crc:crc32(new Uint8Array([9,9])),size:2}],new Date(2026,9,11,9,5,0));

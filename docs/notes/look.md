@@ -8,3 +8,7 @@ How things work and why, as built. Code names are in ../files.md.
 
 **Dropdowns (stage 7 part 4's fix):** `:root` declares `color-scheme: only light` (to keep browsers from darkening the page), so native controls draw in light colors whatever the theme, which showed as a light arrow box on hover. `select.field` now has `appearance: none` and an arrow drawn with two gradients in `--ink-2`, so it follows theme and palette, and in the dark theme its `color-scheme` is dark and its options take `--chrome` and `--ink`, so the list that opens is dark too. Form fields on pages (`.pf-in`) stay light, like the pages.
 While a list is open its arrow turns up: `select.field:open` where the browser has `:open`, otherwise the class `is-open`, set on a press and cleared on a choice, Escape, Enter, Tab or leaving (look.js). `Menu.cur.onClose` tells a menu's owner it closed: the Settings palette picker turns its chevron back.
+
+## The strip and More (v1.2.0)
+
+`StripFit.fit()` sheds items from the end until the strip fits: first `.tight` (compact items lose their labels), then items move into More. Pinned items (`pin:true` on a tool, so a split holding one too) are never shed. Only the window's width (and rebuilds) re-fit the strip; side panels don't change its width. More's menu is built from the hidden children: `menuSeps` keeps a group's separators (none first, last or doubled), a hidden split button shows as its members between separators, and each item's `disabled` follows `actOff(a)` when the menu opens.

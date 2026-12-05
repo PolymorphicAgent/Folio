@@ -31,9 +31,9 @@ Step C, disabled buttons:
 - [x] C5 Checks: Remove crop disabled on an uncropped document, enabled after a crop and disabled again after Remove crop (and after Undo of the crop); in More (a narrow strip), its menu item is disabled too; Split disabled with one page; a disabled button's click does nothing and shows no error.
 
 Step D, the tour, the shortcut sheet and docs:
-- [ ] D1 Tour: the Annotate page shows the Shapes and Measure buttons (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
-- [ ] D2 Shortcut sheet: the Annotate tools (including split members) keep their keys; nothing new is bound (no new Keys.bind combos, so no new Help rows unless one is added).
-- [ ] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md (the strip, the gaps fixed: More's separators, the 900 px top bar), files.md, extending.md (split buttons and `pin` as strip items; the flatten helper is how code reads a group's tools; PageSel's change event; disabled actions follow `on()`), notes/look.md if the strip's fitting rules are described there, README.md (what this adds moves from "Coming in version 2.0" into "What it does", if listed).
+- [x] D1 Tour: the Annotate page shows the Shapes and Measure buttons (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
+- [x] D2 Shortcut sheet: the Annotate tools (including split members) keep their keys; nothing new is bound (no new Keys.bind combos, so no new Help rows unless one is added).
+- [x] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md (the strip, the gaps fixed: More's separators, the 900 px top bar), files.md, extending.md (split buttons and `pin` as strip items; the flatten helper is how code reads a group's tools; PageSel's change event; disabled actions follow `on()`), notes/look.md if the strip's fitting rules are described there, README.md (what this adds moves from "Coming in version 2.0" into "What it does", if listed).
 
 Wrap-up (the agents' part; the main session does the merge prep):
 - [ ] Unit, server and browser suites pass
@@ -55,8 +55,10 @@ Wrap-up (the agents' part; the main session does the merge prep):
   Choices (decisions.md as Claude's choices in step D): app.js `actOff(a)` and `stripEnable()` set `disabled` on every `#strip [data-act]` from the action's `on()` (errors in on() count as enabled) and from `data-need='sel'` with PageSel empty (Organize's rule combined, not overwritten: Org.paintSel and Org.strip call stripEnable). Called at the end of renderStrip and on bus events pages, cur, doc, restore, dirty, pagesel, group, reset, geom. PageSel.paint emits the new bus event 'pagesel'. More's menu items read `actOff(a)||k.disabled` when it opens (look.js). Dimmed style was already `.tool:disabled{opacity:.4}`. C3: Undo/Redo are top-bar, untouched. C4 needed no change to uncrop's on(): the events refresh it (the target is the selection if any, else the current page: entering Organize selects the current page).
   smoke.js: section "v1.2.0 step C" (shot-strip-disabled-edit.png). Tests must PageSel.clear() before checking current-page behaviour: Pages.done and Organize select pages.
 
+- Step D (D1 to D3), committed. Unit 275 (new: the tour's Annotate page names Shapes, Measure and Scale; fails on old tour.js), browser part 1 passes. D2: nothing new bound, step A's smoke check already covers the sheet listing every Annotate key. Docs: decisions.md (Claude's choices for the toolbar and top bar), status.md, files.md, extending.md (Strip items, pagesel), look.md, README (tidier toolbar removed from Coming in 2.0).
+
 ## Next step
-Step D (tour, shortcut sheet, docs).
+Wrap-up: full suites (unit, server, browser) and docs check against final code; then the main session's merge prep.
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.

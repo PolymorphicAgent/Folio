@@ -33,10 +33,10 @@ const TOUR_PAGES=[
   {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page without changing what’s printed on it. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
-    'Draw a rectangle around the star, or an arrow pointing at it.',
+    'Open Shapes and draw a rectangle around the star, or an arrow pointing at it. Shapes shows the last one you used; the small arrow beside it lists the others.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists everything you added, and the note this page came with.',
-    'Measure: choose Distance (D), set the scale with Draw a known length on the 10 m line, then measure anything.']},
+    'Open Measure and choose Distance (D), set the scale with Scale and Draw a known length on the 10 m line, then measure anything.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
