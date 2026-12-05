@@ -450,6 +450,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pS.click('#strip .split[data-split="measure"] .main');await wS(150);
       ok('a click on the main part closes the menu and makes its member the tool',await pS.$('.menu')===null&&await eS(()=>__f.App.tool)==='mdist'&&await exS()==='false');
       await eS(()=>__f.setTool('select'));await wS(80);}
+    /* a tool key pressed while a split's menu is open closes it, the arrow keeps the focus */
+    {await eS(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});await wS(80);
+      await pS.keyboard.press('Enter');await wS(250);
+      const bdO=await pS.$('.menu')!==null;
+      await pS.keyboard.press('o');await wS(250);
+      const bdS=await eS(()=>{const ar=document.querySelector('#strip .split[data-split="shapes"] .arrow');return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:ar.getAttribute('aria-expanded'),onArrow:document.activeElement===ar};});
+      ok('a tool key pressed with a split’s menu open closes it: Ellipse is the tool, the arrow has the focus and says aria-expanded false',bdO&&!bdS.menu&&bdS.tool==='ellipse'&&bdS.ex==='false'&&bdS.onArrow,bdS);
+      await eS(()=>__f.setTool('select'));await wS(80);}
     await menuS('measure');
     await SHOT(pS,'shot-split-measure-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
     await pS.click('.menu button:has(>span:text-is("Perimeter"))');await wS(120);
@@ -509,6 +517,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
         ok('More ticks only the tool in use: nothing with Select, only Line after choosing Line (no tick on Rectangle or Distance)',c0B.ck.length===0&&c1B.ck.join()==='Line'&&c0B.ex==='true'&&c1B.ex==='true'&&exB==='false',[c0B,c1B,exB]);
         await eB(()=>__f.setTool('select'));await wB(80);
       }else ok('More ticks only the tool in use (Shapes was not hidden at 390 px)',false,c0B);}
+    /* a tool key pressed while More's menu is open closes it, and More (rebuilt) has the focus and says aria-expanded false */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(80);
+      await pB.keyboard.press('Enter');await wB(250);
+      const bdOpen=await pB.$('.menu')!==null;
+      await pB.keyboard.press('l');await wB(300);
+      const bdn=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:m?.getAttribute('aria-expanded'),onMore:a===m,inStrip:!!a?.closest('#strip'),body:a===document.body};});
+      ok('a tool key pressed with More open closes the menu, makes the tool, and the live More has aria-expanded false and the focus',bdOpen&&!bdn.menu&&bdn.tool==='line'&&bdn.ex==='false'&&bdn.onMore,bdn);
+      await eB(()=>__f.setTool('select'));await wB(80);}
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
@@ -525,13 +541,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const lc=document.getElementById('lib-st');if(lc) lc.className='lib-st '+c;const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent='Saved in this browser';
       const els=[...document.querySelectorAll('#top button,#top .zoomer,#top .pager,#top input')].filter(e=>e.offsetParent).map(e=>[e.dataset.act||e.id||e.className,e.getBoundingClientRect()]);
       const bad=[];for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++){const A=els[i][1],B=els[j][1];
-        if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!(A.left<=B.left&&A.right>=B.right)&&!(B.left<=A.left&&B.right>=A.right)) bad.push([els[i][0],els[j][0]]);}
+        if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!(A.left<=B.left&&A.right>=B.right)&&!(B.left<=A.left&&B.right>=A.right)) bad.push([els[i][0],els[j][0],Math.round(A.left)+'-'+Math.round(A.right),Math.round(B.left)+'-'+Math.round(B.right)]);}
       const z=document.querySelector('.zoomer').getBoundingClientRect(),o=a=>{const e=document.querySelector(a);if(!e||!e.offsetParent) return false;const r=e.getBoundingClientRect();return z.left<r.right&&r.left<z.right&&z.top<r.bottom&&r.top<z.bottom;};
-      return {bad,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
+      const cs=getComputedStyle(document.getElementById('lib-st')),pad=[cs.paddingLeft,cs.paddingRight,cs.marginLeft].join(' ');
+      return {bad,pad,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
     const tb={};for(const w of [1280,1100,1000,900,860,800,760,600,390]) tb[w]=await topB(w);
     ok('the top bar with a document open: at 1280 down to 390 px no button runs under another or under the zoom box, and the page doesn’t scroll sideways',Object.values(tb).every(r=>r.bad.length===0&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
     const tcB={};for(const w of [480,390]) for(const c of ['err','save','ok']) tcB[w+c]=await topB(w,c);
     ok('at 480 and 390 px the library chip shows in its save and error states and overlaps nothing, and hides in its quiet state',Object.entries(tcB).every(([k,r])=>r.bad.length===0&&r.sw<=r.w&&r.chip===!k.endsWith('ok')),tcB);
+    ok('at 1000 px and narrower the library chip takes its compact padding (5 px each side, a 2 px margin), not the wide one',Object.values(tcB).every(r=>r.pad==='5px 5px 2px'),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.pad])));
     await pB.setViewportSize({width:900,height:700});await wB(300);
     await SHOT(pB,'shot-topbar-900.png',{clip:{x:0,y:0,width:900,height:130}});
     await pB.setViewportSize({width:1500,height:900});await wB(300);
@@ -593,6 +611,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('Remove crop removed the crop and disabled itself, and the focus stayed in the strip',await eC(()=>!__f.App.pages[0].crop&&document.querySelector('#strip [data-act="uncrop"]').disabled&&!!document.activeElement?.closest('#strip')&&document.activeElement!==document.body),await eC(()=>document.activeElement?.outerHTML.slice(0,80)));
       await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();});await wC(300);
     }
+    /* the same where Header & footer is in More but Remove crop is still shown: the focus goes to More, never to body */
+    {let bdW=0;
+      for(let w=1500;w>=500&&!bdW;w-=20){await pC.setViewportSize({width:w,height:900});await wC(250);
+        if(await eC(()=>{const u=document.querySelector('#strip [data-act="uncrop"]'),n=document.querySelector('#strip [data-act="hf"]');return !!u&&!!n&&!u.classList.contains('ovf')&&n.classList.contains('ovf');})) bdW=w;}
+      ok('a width exists where Header & footer is in More while Remove crop is shown',bdW>0,bdW);
+      if(bdW){
+        await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();__f.goToPage(0);});await wC(400);
+        await eC(()=>document.querySelector('#strip [data-act="uncrop"]').focus());
+        await pC.keyboard.press('Enter');await wC(400);
+        const bdf=await eC(()=>{const a=document.activeElement;return {gone:!__f.App.pages[0].crop,off:document.querySelector('#strip [data-act="uncrop"]').disabled,inStrip:!!a?.closest('#strip'),body:a===document.body,ovf:!!a?.closest('.ovf'),dis:!!a?.disabled,vis:a?.getClientRects().length>0,more:a?.classList.contains('more')};});
+        ok('at that width Remove crop hands the focus to a shown, enabled strip button (More), not to body',bdf.gone&&bdf.off&&bdf.inStrip&&!bdf.body&&!bdf.ovf&&!bdf.dis&&bdf.vis&&bdf.more,bdf);
+        await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();});await wC(300);
+      }
+      await pC.setViewportSize({width:1500,height:900});await wC(300);}
     /* a disabled button's click does nothing, with no error */
     await eC(()=>{__f.goToPage(1);});await wC(300);
     const e0=errs.length,u0c=await eC(()=>__f.History.undo.length);

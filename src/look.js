@@ -305,6 +305,11 @@ function menuSeps(a){
    separators. More shows the highlighter when the tool in use is inside it. */
 const StripFit={
   fit(){
+    const back=closeStripMenu();
+    this.layout();
+    back();
+  },
+  layout(){
     const s=$('#strip');
     if(!s) return;
     s.querySelector(':scope>.more')?.remove();

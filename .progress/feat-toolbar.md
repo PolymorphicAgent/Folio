@@ -62,7 +62,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round group C (BC1, BC2, BC3), committed. BC1: `PageSel.acting()` (organize.js) = selection in Organize or with several pages selected, else the page in view; used by uncrop (on, run), ocrClear and Out.extract() with no list (the strip's Extract). Others keep target(): export.js:23 already tests ids.size>1; organize.js and Org's own menus run inside Organize or on an explicit list; save.js Out.extract(L) gets a list. BC2: stripEnable moves focus to the next (else previous) enabled strip button, else #strip (tabindex -1), before disabling the focused one. BC3: tour steps name Rectangle, Distance, the small arrow, Scale; unit check updated; decisions/roadmap/extending docs. smoke.js: real-path crop checks (thumbnail click, real drag, forced click) and focus check; PageSel.clear() after the crop removed; 4 new checks fail on 8c54962's app.js and pagetools.js.
 
 ## Next step
-Opus re-review of the fix round (main session)
+Group B of review round 2 (rv120b_fixes.md), then Opus re-review (main session)
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.
@@ -83,3 +83,11 @@ Eight real findings (one must-fix: Remove crop follows a hidden one-page selecti
 - [x] BC3 The tour names what the reader sees (Rectangle, Distance, the small arrow, Scale)
 Fix round 1 done: suites pass after it (unit 275, server 64, browser 439 passed + 1 known S-cid-1); docs checked against the round's commits, nothing missing.
 Next step: Opus re-review of the fix round (main session).
+
+## Review round 2, group A (BD2, BD2b, BDN1, BD1, BDN2), committed
+- [x] BD2/BD2b stripEnable's hand-off skips buttons inside `.ovf` (so it reaches More) and falls back to #strip if the focus didn't move. Check steps the width down until hf is in More while Remove crop shows.
+- [x] BDN1 `Menu.cur` stores `at`; app.js `closeStripMenu()` (called in the tool listener and at the top of StripFit.fit, which now calls `layout()`) closes a strip menu and returns a restorer: focus back on the anchor or the live More, More says aria-expanded false. Checks: More + L, split arrow + O.
+- [x] BD1 the four top-bar media queries moved before `/* @@CSS */`. Checked each declaration against later same-specificity rules: only `.brand{padding:0 6px}` (1100) would now beat the phone layout's `.brand{padding:0 2px}` (759), so it is limited to min-width 760. All others set the same values the phone block sets or touch properties nothing later sets (#top grid columns, .brand .bn, .docname, .lib-tx, .icon-m, .of, .zoomer, #pw-st/#lib-st !important). Chip padding check (5px 5px 2px at 1000 and below) fails on the old CSS.
+  Found by it: the old top-bar overlap check passed at 390 px with the chip showing only because redo sat entirely inside the pager's box (the containment exemption); with the compact chip redo overlapped the pager. Fix (Claude's choice, in decisions/status): at 480 px and narrower the zoom box hides while the chip shows Save or Not saved (`#top:has(#lib-st.save,#lib-st.err) .zoomer`). The check's bad list now carries the rects.
+- [x] BDN2 files.md: menuExpanded, closeStripMenu, the main-part re-fit trigger.
+Suites: unit 275, browser parts 1 (174), 2 (134 + 1 known), 3 (138) pass; the four new checks fail on ce9d359's src.

@@ -191,7 +191,7 @@ const Menu={
     const onDown=e=>{if(!m.contains(e.target)&&!(at instanceof Element&&at.contains(e.target))) this.close();};
     document.addEventListener('keydown',onKey,true);
     setTimeout(()=>{if(this.cur?.m===m) document.addEventListener('pointerdown',onDown,true);},0);
-    this.cur={m,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
+    this.cur={m,at,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
     (m.querySelector('[aria-checked="true"]')||m.querySelector('button:not(:disabled)'))?.focus();
   },
   close(){if(this.cur){this.cur.off();this.cur.m.remove();this.cur=null;}}

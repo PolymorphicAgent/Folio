@@ -81,6 +81,20 @@ function menuExpanded(btn){
   btn.setAttribute('aria-expanded','true');
   Menu.cur.onClose=()=>btn.setAttribute('aria-expanded','false');
 }
+/* Closes the open menu when its button is in the strip (the strip is about to change under it). Returns a function to call
+   once the strip is rebuilt: it puts the focus back on that button (the live More when More was rebuilt) if it was inside
+   the menu, and the new More says aria-expanded false. */
+function closeStripMenu(){
+  const c=Menu.cur,at=c?.at;
+  if(!(at instanceof Element)||!at.closest('#strip')) return ()=>{};
+  const was=c.m.contains(document.activeElement),more=at.matches('.more');
+  Menu.close();
+  return ()=>{
+    const t=at.isConnected?at:more?$('#strip .more'):null;
+    if(more&&t) t.setAttribute('aria-expanded','false');
+    if(was){const f=t||$('#strip');if(f===$('#strip')) f.tabIndex=-1;f.focus();}
+  };
+}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
   const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
@@ -117,9 +131,10 @@ function stripEnable(){
     const off=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
     /* a button about to disable while it has the keyboard focus hands the focus on, so Tab doesn't restart from the top */
     if(off&&!b.disabled&&document.activeElement===b){
-      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
+      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!x.closest('.ovf')&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
       const to=all.slice(i+1).find(good)||all.slice(0,i).reverse().find(good);
-      if(to) to.focus();else{const s=$('#strip');s.tabIndex=-1;s.focus();}
+      if(to) to.focus();
+      if(!to||document.activeElement!==to){const s=$('#strip');s.tabIndex=-1;s.focus();}
     }
     b.disabled=off;
   }
@@ -128,6 +143,7 @@ for(const ev of ['pages','cur','doc','restore','dirty','pagesel','group','reset'
 /* a tool chosen any way (key, menu, the tour, code) puts a split button's main part on its member; Escape back to Select
    leaves it on the last member */
 bus.on('tool',id=>{
+  const back=closeStripMenu();
   for(const g of Groups){
     const sp=splitOf(g,id);
     if(!sp||!Tools.get(id)) continue;
@@ -140,6 +156,7 @@ bus.on('tool',id=>{
     paintSplit(w,sp);
     if(was!==$('.main',w).dataset.tool&&typeof StripFit!=='undefined') StripFit.fit();
   }
+  back();
 });
 function setTool(id){
   const t=Tools.get(id);
