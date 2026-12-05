@@ -24,11 +24,11 @@ Step B, fitting the strip:
 - [x] B6 Checks: the strip at 2560, 1920, 1440, 1280, 1024, 768 and 390 px in Annotate with a document open: the Pen visible (not in More) at every width, no strip overflow, More holding the rest; More's separators (no leading, trailing or doubled ones); the top bar at 900 px: the zoom box's rect doesn't intersect the Settings or shortcut buttons; screenshots at 2560 and 390 px and at 900 px (top bar).
 
 Step C, disabled buttons:
-- [ ] C1 The strip shows an action disabled (the `disabled` attribute and a dimmed style) when its existing `on()` test, the gate Actions.run uses (app.js:3), is false. Refreshed on page, current-page, document and undo changes (bus events: find the ones that exist, for example 'pages', 'cur', 'doc', 'restore', 'change') and when the page selection changes: PageSel (organize.js:36) gets a change hook (for example `bus.emit('pagesel')` in set()). More's menu items follow it (a Menu item with `disabled`).
-- [ ] C2 Organize's own `data-need` disabling (organize.js:306, 366) keeps working: a button is disabled when either rule says so (combine, don't overwrite).
-- [ ] C3 History's own handling of the Undo and Redo buttons stays as it is (they are in the top bar, not the strip; don't double-handle them).
-- [ ] C4 S-pen-5: Remove crop (pagetools.js:136) is disabled when no target page is cropped, and enabled once one is (after a crop, after selecting a cropped page in Organize).
-- [ ] C5 Checks: Remove crop disabled on an uncropped document, enabled after a crop and disabled again after Remove crop (and after Undo of the crop); in More (a narrow strip), its menu item is disabled too; Split disabled with one page; a disabled button's click does nothing and shows no error.
+- [x] C1 The strip shows an action disabled (the `disabled` attribute and a dimmed style) when its existing `on()` test, the gate Actions.run uses (app.js:3), is false. Refreshed on page, current-page, document and undo changes (bus events: find the ones that exist, for example 'pages', 'cur', 'doc', 'restore', 'change') and when the page selection changes: PageSel (organize.js:36) gets a change hook (for example `bus.emit('pagesel')` in set()). More's menu items follow it (a Menu item with `disabled`).
+- [x] C2 Organize's own `data-need` disabling (organize.js:306, 366) keeps working: a button is disabled when either rule says so (combine, don't overwrite).
+- [x] C3 History's own handling of the Undo and Redo buttons stays as it is (they are in the top bar, not the strip; don't double-handle them).
+- [x] C4 S-pen-5: Remove crop (pagetools.js:136) is disabled when no target page is cropped, and enabled once one is (after a crop, after selecting a cropped page in Organize).
+- [x] C5 Checks: Remove crop disabled on an uncropped document, enabled after a crop and disabled again after Remove crop (and after Undo of the crop); in More (a narrow strip), its menu item is disabled too; Split disabled with one page; a disabled button's click does nothing and shows no error.
 
 Step D, the tour, the shortcut sheet and docs:
 - [ ] D1 Tour: the Annotate page shows the Shapes and Measure buttons (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
@@ -51,9 +51,12 @@ Wrap-up (the agents' part; the main session does the merge prep):
   Screenshots (SHOTS=1): shot-strip-2560.png, shot-strip-390.png, shot-strip-390-more.png, shot-topbar-900.png.
   Step D docs to write: status.md's gaps (More's separators and the 900 px top bar are fixed; the hidden shortcut button, Print and zoom -/+ buttons at narrow widths are the new trade-offs), look.md (strip fitting rules), extending.md (`pin`).
 - Step B check (independent): the Pen-pin, top-bar and Edit-icon checks fail on the old code, but two of the More checks (separators kept; separator where a group ended) passed on the old code too (Scale's own '-' satisfied them). Tightened in smoke.js: a '-' must sit before Rectangle, before Distance and after Perimeter/Area... (Distance+3), and Strikethrough, '-', Text box with no Pen between; both now fail with the old look.js. Seen: split menu in More shows a check on both Rectangle and Distance (the last-used member of each split, from step A's splitMenu): left as is.
+- Step C (C1 to C5), committed. Browser parts 1, 2, 3 and unit (274) pass.
+  Choices (decisions.md as Claude's choices in step D): app.js `actOff(a)` and `stripEnable()` set `disabled` on every `#strip [data-act]` from the action's `on()` (errors in on() count as enabled) and from `data-need='sel'` with PageSel empty (Organize's rule combined, not overwritten: Org.paintSel and Org.strip call stripEnable). Called at the end of renderStrip and on bus events pages, cur, doc, restore, dirty, pagesel, group, reset, geom. PageSel.paint emits the new bus event 'pagesel'. More's menu items read `actOff(a)||k.disabled` when it opens (look.js). Dimmed style was already `.tool:disabled{opacity:.4}`. C3: Undo/Redo are top-bar, untouched. C4 needed no change to uncrop's on(): the events refresh it (the target is the selection if any, else the current page: entering Organize selects the current page).
+  smoke.js: section "v1.2.0 step C" (shot-strip-disabled-edit.png). Tests must PageSel.clear() before checking current-page behaviour: Pages.done and Organize select pages.
 
 ## Next step
-Step C (disabled buttons), starting with C1 in app.js renderStrip / PageSel (organize.js:36).
+Step D (tour, shortcut sheet, docs).
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.

@@ -328,7 +328,7 @@ const StripFit={
         if(!hidden){items.push('-');continue;}
         if(k.matches('.split')){items.push('-',...splitMenu(splitById(k.dataset.split)),'-');continue;}
         const id=k.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[k.dataset.act];
-        items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>k.click()});
+        items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,disabled:a?actOff(a)||k.disabled:false,run:()=>k.click()});
       }
       Menu.open(more,menuSeps(items));
     });

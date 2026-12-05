@@ -98,7 +98,20 @@ function renderStrip(){
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
   if(g.note) s.append(h('span','sep'),h('span','note',g.note));
+  stripEnable();
 }
+/* An action's strip button is disabled while its on() test (the gate Actions.run uses) is false, or while it needs a page
+   selection (data-need='sel', Organize's buttons) and none is selected. Refreshed when the strip is rebuilt and on the events
+   that change what on() looks at. More's menu reads on() when it opens. */
+const actOff=a=>{try{return !!a.on&&!a.on();}catch(e){return false;}};
+function stripEnable(){
+  const sel=typeof PageSel!=='undefined'&&PageSel.ids.size>0;
+  for(const b of $$('#strip [data-act]')){
+    const a=Actions.m[b.dataset.act];
+    b.disabled=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+  }
+}
+for(const ev of ['pages','cur','doc','restore','dirty','pagesel','group','reset','geom']) bus.on(ev,stripEnable);
 /* a tool chosen any way (key, menu, the tour, code) puts a split button's main part on its member; Escape back to Select
    leaves it on the last member */
 bus.on('tool',id=>{

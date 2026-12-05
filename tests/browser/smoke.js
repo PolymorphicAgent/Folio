@@ -510,6 +510,62 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the Edit group’s rail icon is its own (no longer the pencil of the Pen or Annotate)',edB.edit!==edB.pen&&edB.edit!==edB.ann&&edB.ico==='textcur'&&!/l\.9-4\.1L15\.8 5/.test(edB.edit),edB);
     await pB.close();
   }
+  /* ----- v1.2.0 step C: disabled buttons (the strip follows each action's on()) ----- */
+  {
+    const pC=await b.newPage({viewport:{width:1500,height:900}});pC.on('pageerror',e=>errs.push(e.message));
+    const eC=(f,a)=>pC.evaluate(f,a),wC=ms=>pC.waitForTimeout(ms);
+    await pC.goto('http://127.0.0.1:'+HP+'/index.html');await pC.waitForFunction(()=>window.__f);
+    const [fcC]=await Promise.all([pC.waitForEvent('filechooser'),pC.click('#hmain .tile[data-act="open"]')]);await fcC.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pC.waitForFunction(()=>__f.App.pages.length===2);await wC(300);
+    const dis=sel=>eC(s=>{const b=document.querySelector(s);return b?b.disabled:null;},sel);
+    await pC.click('#rail [data-group="edit"]');await wC(200);
+    ok('Remove crop is disabled on an uncropped document',await dis('#strip [data-act="uncrop"]')===true);
+    await SHOT(pC,'shot-strip-disabled-edit.png',{clip:{x:0,y:40,width:1500,height:90}});
+    await eC(()=>{const p=__f.App.pages[0];__f.Pages.begin('Crop page');p.crop={x:20,y:20,w:200,h:200};__f.Pages.done(p.id);__f.PageSel.clear();});await wC(300);
+    ok('Remove crop is enabled once the page is cropped',await dis('#strip [data-act="uncrop"]')===false);
+    await pC.click('#strip [data-act="uncrop"]');await wC(300);
+    ok('Remove crop is disabled again after Remove crop',await dis('#strip [data-act="uncrop"]')===true&&await eC(()=>!__f.App.pages[0].crop));
+    await pC.click('#top [data-act="undo"]');await wC(300);
+    ok('Undo of Remove crop enables it again',await dis('#strip [data-act="uncrop"]')===false);
+    await pC.click('#top [data-act="undo"]');await wC(300);
+    ok('Undo of the crop disables Remove crop',await dis('#strip [data-act="uncrop"]')===true);
+    await pC.click('#top [data-act="redo"]');await wC(300);
+    ok('Redo of the crop enables it',await dis('#strip [data-act="uncrop"]')===false);
+    await eC(()=>__f.setGroup('organize'));await wC(300);
+    await eC(()=>__f.setGroup('edit'));await eC(()=>__f.PageSel.clear());await wC(200);
+    ok('Remove crop follows the current page (page 2 is not cropped)',await eC(()=>{__f.goToPage(1);return null;})===null&&(await wC(300),await dis('#strip [data-act="uncrop"]'))===true,await eC(()=>({cur:__f.App.cur,sel:[...__f.PageSel.ids].length,crop:__f.App.pages.map(p=>!!p.crop),dis:[...document.querySelectorAll('#strip [data-act]')].map(b=>b.dataset.act+':'+b.disabled).join()})));
+    await eC(()=>__f.goToPage(0));await wC(300);
+    ok('Remove crop is enabled again on the cropped page',await dis('#strip [data-act="uncrop"]')===false);
+    /* a disabled button's click does nothing, with no error */
+    await eC(()=>{__f.goToPage(1);});await wC(300);
+    const e0=errs.length,u0c=await eC(()=>__f.History.undo.length);
+    await pC.click('#strip [data-act="uncrop"]',{force:true,timeout:1500}).catch(()=>{});await wC(150);
+    ok('a disabled button’s click does nothing and shows no error',await eC(()=>__f.History.undo.length)===u0c&&errs.length===e0);
+    /* Organize's own rule combines with on(): selection needed */
+    await pC.click('#rail [data-group="organize"]');await eC(()=>__f.PageSel.clear());await wC(300);
+    ok('Organize: rotate is disabled with no selection and enabled with one',await dis('#strip [data-act="org-rotl"]')===true&&(await eC(()=>{__f.PageSel.set([__f.App.pages[0].id],__f.App.pages[0].id);return null;}),await dis('#strip [data-act="org-rotl"]'))===false);
+    await eC(()=>__f.PageSel.clear());await wC(100);
+    ok('Organize: rotate is disabled again when the selection is cleared',await dis('#strip [data-act="org-rotl"]')===true);
+    /* Split needs two pages */
+    await pC.click('#rail [data-group="export"]');await wC(200);
+    ok('Split is enabled with two pages',await dis('#strip [data-act="split"]')===false);
+    await eC(()=>{__f.History.push('Delete page');__f.App.pages.splice(1,1);__f.Viewer.build();});await wC(300);
+    ok('Split is disabled with one page',await dis('#strip [data-act="split"]')===true);
+    /* in More, a narrow strip */
+    await pC.click('#rail [data-group="edit"]');await pC.setViewportSize({width:600,height:900});await wC(500);
+    await eC(()=>{__f.PageSel.clear();__f.goToPage(0);});await wC(300);
+    const hasMore=await pC.$('#strip .more');
+    if(hasMore){
+      const mi=async()=>{await pC.click('#strip .more');await wC(250);const r=await eC(()=>[...document.querySelectorAll('.menu button')].map(x=>[x.textContent,x.disabled]));await pC.keyboard.press('Escape');await wC(80);return r;};
+      let items=await mi();let rc=items.find(x=>/Remove crop/.test(x[0]));
+      if(rc) ok('More: Remove crop is an enabled menu item while the page is cropped',rc[1]===false,[items,await eC(()=>({cur:__f.App.cur,n:__f.App.pages.length,sel:__f.PageSel.ids.size,crop:__f.App.pages.map(p=>!!p.crop)}))]);
+      await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.Viewer.build();});await wC(300);
+      items=await mi();rc=items.find(x=>/Remove crop/.test(x[0]));
+      if(rc) ok('More: Remove crop is a disabled menu item on an uncropped page',rc[1]===true,items);
+      else skips.push('step C: Remove crop not in More at 600 px');
+    }
+    await pC.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
