@@ -230,3 +230,9 @@ Next step: the eighth Opus re-review (main session).
 - All round 8 checklist items (AD1, AD2, AD3) are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 9 (eighth Opus re-review: round 8, 2026-12-05): fixes
+No code defect. One docs should-fix and one nit, both to fix (findings and decisions: the main session's rv115i_fixes.md, passed to the fix round).
+- [ ] AE1 decisions.md (and the comment above CmPop's early return) say honestly what a toast's Undo does with a note that has text
+- [ ] AE2 A toast's Undo pressed from the keyboard closes the popup first too (a capture click listener); a keyboard variant of the AD2 check (fails on 95efa5e)
+Next step: fix round 9 (agents), then the ninth re-review.
