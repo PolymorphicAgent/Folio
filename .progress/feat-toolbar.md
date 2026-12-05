@@ -62,7 +62,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round group C (BC1, BC2, BC3), committed. BC1: `PageSel.acting()` (organize.js) = selection in Organize or with several pages selected, else the page in view; used by uncrop (on, run), ocrClear and Out.extract() with no list (the strip's Extract). Others keep target(): export.js:23 already tests ids.size>1; organize.js and Org's own menus run inside Organize or on an explicit list; save.js Out.extract(L) gets a list. BC2: stripEnable moves focus to the next (else previous) enabled strip button, else #strip (tabindex -1), before disabling the focused one. BC3: tour steps name Rectangle, Distance, the small arrow, Scale; unit check updated; decisions/roadmap/extending docs. smoke.js: real-path crop checks (thumbnail click, real drag, forced click) and focus check; PageSel.clear() after the crop removed; 4 new checks fail on 8c54962's app.js and pagetools.js.
 
 ## Next step
-Opus review (main session)
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.
@@ -81,4 +81,5 @@ Eight real findings (one must-fix: Remove crop follows a hidden one-page selecti
 - [x] BC1 Page actions outside Organize ignore a hidden one-page selection (a helper next to PageSel.target; uncrop and its siblings); real-path checks
 - [x] BC2 A focused strip button that disables itself hands the focus to a neighbour
 - [x] BC3 The tour names what the reader sees (Rectangle, Distance, the small arrow, Scale)
-Next step: fix round 1 (agents), then the Opus re-review.
+Fix round 1 done: suites pass after it (unit 275, server 64, browser 439 passed + 1 known S-cid-1); docs checked against the round's commits, nothing missing.
+Next step: Opus re-review of the fix round (main session).
