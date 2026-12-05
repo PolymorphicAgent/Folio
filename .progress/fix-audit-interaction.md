@@ -240,3 +240,12 @@ Next step: fix round 9 (agents), then the ninth re-review.
 Round 9 done: AE1 (decisions.md and the comment above CmPop's early return say what a toast's Undo does with a note that has text), AE2 (a capture click listener on document in comments.js closes the popup before a toast button's handler; a keyboard variant of the AD2 check, Enter on the focused toast Undo, fails on 95efa5e's src). Unit 268, browser part 2 177 passed.
 
 Next step: the ninth Opus re-review (main session).
+
+## Round 9 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 268 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 432 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): AE1 and AE2 already covered in decisions.md (updated in round 9); nothing missing.
+- All round 9 checklist items (AE1, AE2) are ticked.
+
+Next step: Opus re-review of the fix round (main session)
