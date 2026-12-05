@@ -61,9 +61,9 @@ Unit 263 passed, 0 failed; server 64 passed, 0 failed; browser 369 passed, 0 fai
 ## Review round 1 (Opus review, 2026-12-05): fixes
 Findings and decisions: the session scratchpad's rv114_fixes.md (named in the agents' prompts). Never use `git stash`.
 Group A, text and fonts:
-- [ ] AC1 Lib.refontPage(p), view-free; awaited before the writer for unbound PDF fonts; multi-page check
-- [ ] AC2 a font picked in More fonts during a session counts as a change (S.fontSet): no keepLine, no revert
-- [ ] AC3 inlKey covers background, opacity and line spacing when set (old keys unchanged); legacy edits keep o.inl through an empty session
+- [x] AC1 Lib.refontPage(p), view-free; awaited before the writer for unbound PDF fonts; multi-page check
+- [x] AC2 a font picked in More fonts during a session counts as a change (S.fontSet): no keepLine, no revert
+- [x] AC3 inlKey covers background, opacity and line spacing when set (old keys unchanged); legacy edits keep o.inl through an empty session
 Group B, the writer:
 - [ ] AC4 /CO filtered by the kept fields
 - [ ] AC5 article-thread /B removed when the page set changes, from copied pages, and in Out.parts
@@ -77,4 +77,6 @@ Group C, fonts in saved files, docs:
 - [ ] ACN4 bold and italic left out of /DA on purpose (audit, pdf-output.md, decisions.md)
 - [ ] ACN5 docs consistent with AC8; status.md's v1.1.4 bullet moved to the feature sections
 
-Next step: fix round 1 (group A, then B, then C).
+Done (group A): AC1 Lib.refontPage (view-free, per-page pending promise; wrapper on PdfWriter.build awaits it; prewarmed in Docs.activate and Lib.open); AC2 S.fontSet from FontPick.apply (streams.js `same`, text.js revert); AC3 inlKey appends bg/opacity/lh only when set, legacy edits (no inlS) keep o.inl through a session that leaves the style, nothing touched when the session changed nothing. Checks in smoke.js part 2 (four, each seen failing on the previous src); font3.pdf in page.py; TextEdit and inlKey exposed on __f. Unit 263, browser parts 1-3 pass.
+
+Next step: group B (the writer: AC4, AC5, AC6, AC7, ACN1-3), then group C.
