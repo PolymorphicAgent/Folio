@@ -239,6 +239,7 @@ const Lib={
     try{
       const [meta,state]=await LibDB.tx(['docs','states'],'readonly',S=>[S.docs.get(id),S.states.get(id)]);
       if(!meta||!state) throw new Error('That document is no longer in this browser.');
+      Hooks.seen?.([meta.name,state.docName,...state.sources.map(s=>s.name)]);
       const keys=[...state.sources.map(s=>`${id}/s/${s.id}`),...state.assets.map(a=>`${id}/a/${a.id}`)];
       const vals=await LibDB.tx(['files'],'readonly',S=>keys.map(k=>S.files.get(k))),srcs=[];
       for(const [i,s] of state.sources.entries()){

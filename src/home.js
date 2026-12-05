@@ -77,7 +77,7 @@ const Recent={
     try{L=await Lib.list();}catch(e){}
     try{const es=await navigator.storage?.estimate?.();if(es) this.est={u:es.usage||0,q:es.quota||0};}catch(e){}
     if(n!==this.n) return;/* a newer one is on its way */
-    this.L=L;this.paint(host,L,true);
+    this.L=L;Hooks.seen?.(L.map(d=>d.name));this.paint(host,L,true);
   },
   paint(host,L,fin){
     for(const u of this.urls) URL.revokeObjectURL(u);

@@ -671,6 +671,8 @@ LATER.push((async()=>{
  ok('feedback: the open documents’ names, file names, blob and data URLs and addresses (down to the file and line) are left out',sc==='at f (index.html:10:20) [blob] [data] in [document] and [file]; page',sc);
  const sc2=fbScrub('Tax Return 2025.pdf isn’t a valid PDF. Could not open Q3 Plan v2.PNG, the file Scan 1.jpg or notes.txt');
  ok('feedback: a file name with spaces goes whole, with only its capitalised or numbered words; ordinary words stay',sc2==='[file] isn’t a valid PDF. Could not open [file], the file [file] or [file]',sc2);
+ const sc3=['Bank statement (1).pdf is missing from this browser’s copy.','my tax return 2025.pdf is missing','Couldn’t read IMG 0042.HEIC','Added 2 pages from Bank Statement (March).pdf','Folio ran out of memory. Try fewer pages, and save a copy.'].map(x=>fbScrub(x));
+ ok('feedback: a copy suffix, lowercase words and HEIC names go too; ordinary sentences stay',JSON.stringify(sc3)===JSON.stringify(['[file] is missing from this browser’s copy.','[file] is missing','Couldn’t read [file]','Added 2 pages from [file]','Folio ran out of memory. Try fewer pages, and save a copy.']),sc3);
  ok('feedback: stack frames, Chrome’s and Firefox’s, six at most, without the message line',JSON.stringify(fbFrames('TypeError: x\n    at a (u:1:2)\n    at b (u:3:4)\nf@https://h/p.js:5:6'))===JSON.stringify(['at a (u:1:2)','at b (u:3:4)','f@https://h/p.js:5:6'])
    &&fbFrames('E\n'+'  at z (u:1:1)\n'.repeat(9)).length===6&&fbFrames(undefined).length===0);
  const L=[];for(let i=1;i<=7;i++) fbErrPush(L,{msg:'e'+i,t:i});

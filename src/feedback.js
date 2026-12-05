@@ -37,15 +37,17 @@ function fbUrl(u){
   const seg=path.split('/').filter(Boolean).pop();
   return (seg&&/^[\w.-]+$/.test(seg)?seg:'page')+lc;
 }
-/* a file name the names list doesn't know: the capitalised or numbered words before the extension go with it ("Tax Return 2025.pdf") */
-const FB_FILE=/(?:[A-Z0-9][^\s"'()<>\/\\:]* ){0,6}[^\s"'()<>\/\\:]+\.(?:[pP][dD][fF]|[pP][nN][gG]|[jJ][pP][eE]?[gG]|[gG][iI][fF]|[wW][eE][bB][pP]|[tT][iI][fF]{1,2}|[bB][mM][pP]|[sS][vV][gG]|[tT][xX][tT]|[zZ][iI][pP])\b/g;
+/* a file name the names list doesn't know: the words before the extension go with it ("Tax Return 2025.pdf", "scan (1).pdf"), except ordinary words that lead into it ("Could not open ...") */
+const FB_FILE=/(?:(?![^\s"'<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:]+ ){0,6}[^\s"'<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
+const FB_LEAD=/^[("“]*(?:a|an|the|file|files|image|images|document|open|opened|opening|read|load|loaded|add|added|save|saved|from|in|on|at|to|for|with|is|not|could|couldn’t|couldn't|can’t|can't|cannot|or|and|but|called|named)$/i;
+const fbFile=m=>{const w=m.split(' ');let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[,;:.!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
 function fbScrub(s,names=[]){
   s=String(s??'');
   for(const n of names) if(n&&String(n).length>=3) s=s.split(String(n)).join('[document]');
   return s.replace(/\b(?:blob|data):[^\s)'"]+/gi,m=>'['+m.slice(0,m.indexOf(':')).toLowerCase()+']')
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)'"]+/gi,fbUrl)
-    .replace(FB_FILE,'[file]');
+    .replace(FB_FILE,fbFile);
 }
 /* is an error Folio's own: from the page's script (an error event's file), or a stack that starts there */
 function fbOwn(src,frames,href){
@@ -158,11 +160,14 @@ const Feedback={
   /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
   seen:new Set(),
   names(){
-    try{
-      for(const n of [App.docName,...(Array.isArray(Docs.list)?Docs.list.map(e=>e?.name):[]),...(App.sources||[]).map(x=>x?.name)]) if(n) this.seen.add(String(n));
-    }catch(e){}
+    const add=n=>{if(n) this.seen.add(String(n));};
+    try{add(App.docName);}catch(e){}
+    try{if(Array.isArray(Docs.list)) for(const e of Docs.list) add(e?.name);}catch(e){}
+    try{for(const x of App.sources?.values?.()||[]) add(x?.name);}catch(e){}
     return [...this.seen].sort((a,b)=>b.length-a.length);/* the longest first, so a name holding another is taken out whole */
   },
+  /* names a document carries that this session reads without a picker (a kept document opening, the home page's list) */
+  note(list){for(const n of list||[]) if(n) this.seen.add(String(n));},
   forget(){try{localStorage.removeItem('folio:fbDraft');}catch(e){}},
   /* o: {kind, shown (the message being reported)} */
   open(o={}){
@@ -275,6 +280,7 @@ const Feedback={
 };
 Actions.add({id:'feedback',label:'Send feedback',icon:'feedback',run:()=>Feedback.open()});
 /* every error message without a button of its own offers Report this (core.js's toast asks), and is kept for the details */
+Hooks.seen=list=>Feedback.note(list);
 Hooks.errAction=msg=>{
   Feedback.names();/* the names as they are when the message appears (a rename later doesn't free them) */
   FbErr.add({msg:String(msg),kind:'shown'});

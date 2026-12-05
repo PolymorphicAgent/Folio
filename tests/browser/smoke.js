@@ -2318,10 +2318,22 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const d88b=await fbd80();await p80.click('.fbk-det');const d88c=await fbd80();
   ok('Report this over an old draft puts the message first and keeps the draft; the message and details leave out file names',
     d88b?.text==='Folio showed: “[document] couldn’t be opened. [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
+  /* R7, R8: the open document's name (no picker involved) and the names of kept documents the session reads are left out too */
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);window.__dn80=__f.App.docName;__f.App.docName='jane doe medical';
+    __f.toast('jane doe medical couldn’t be saved.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88d=await fbd80();await p80.click('.fbk-det');const d88e=await fbd80();
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  const k88=await e80(async()=>{__f.App.docName=window.__dn80;const l0=__f.Lib.list;__f.Lib.list=async()=>[{id:'fb-k80',name:'kept zed quux notes',edited:1,created:1,opened:1,pages:1}];
+    try{await __f.Recent.render();}finally{__f.Lib.list=l0;}
+    const r=__f.Feedback.names().includes('kept zed quux notes');__f.Recent.L=null;try{await __f.Recent.render();}catch(e){}return r;});
+  ok('a document opened or renamed without a picker, and the kept documents the home page lists, are left out of Report this and the details',
+    d88d?.text==='Folio showed: “[document] couldn’t be saved.”\n\nWhat I was doing: '&&!/jane doe/.test(d88d.text)&&!/jane doe/.test(d88e?.pre||'')&&k88===true,[d88d?.text,d88e?.pre,k88]);
   await e80(()=>{__f.Prefs.set('fbDraft',null);});
   for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
-  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');
+  await p80.fill('.fbk-text','Download check.');
   await p80.click('.fbk-show');const want89=(await fbd80())?.pre;
   const [dl89]=await Promise.all([p80.waitForEvent('download'),p80.click('.dlg.fbk-dlg footer .btn:text-is("Download")')]);
   const got89=require('fs').readFileSync(await dl89.path(),'utf8');

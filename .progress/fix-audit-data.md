@@ -49,9 +49,9 @@ Opus review (main session)
 ## Review round 1 (Opus review, 2026-12-04): fixes
 The findings, with evidence, the skeptics' verdicts and the main session's decisions, are in the session scratchpad file named in the agents' prompts (rv113_fixes.md); this list is the checklist.
 Group A, feedback privacy:
-- [ ] R7 (must-fix) Feedback.names() throws on App.sources (a Map): open documents' names are not scrubbed
-- [ ] R8 names read in Lib.open and the home page's list noted for scrubbing; FB_FILE hardened (R9's cases)
-- [ ] NA1 the C4-6 check's cleanup order
+- [x] R7 (must-fix) Feedback.names() throws on App.sources (a Map): open documents' names are not scrubbed
+- [x] R8 names read in Lib.open and the home page's list noted for scrubbing; FB_FILE hardened (R9's cases)
+- [x] NA1 the C4-6 check's cleanup order
 Group B, tabs, library saves, docs:
 - [ ] R1 C4-1's sibling: a park through confirmDiscard racing a tab switch; _close's front branch
 - [ ] R4 Lib.write/saveParked re-add a stored key after reSource dropped it (undo during a save)
@@ -65,4 +65,6 @@ Group C, backup and passwords:
 - [ ] R6 undo of Remove password re-encrypts the stored copy
 - [ ] NC1 Replace's key-cursor id normalisation
 
-Next step (review round 1): Group A, R7.
+Done (review round 1, Group A): R7 (Feedback.names takes App.sources' Map values, one try per part), R8 (Hooks.seen from Lib.open and Recent.render; FB_FILE takes copy suffixes, lowercase words, heic/heif/avif/jfif, leading ordinary words kept by fbFile), NA1 (clear the draft after the dialog closes; check 89 fills the text). Unit 264 pass; browser part 3 121 pass (new check fails without the fix).
+
+Next step (review round 1): Group B, R1.
