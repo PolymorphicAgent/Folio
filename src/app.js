@@ -371,6 +371,7 @@ function pickFiles(accept,mode='open'){
 }
 
 /* ===== Actions ===== */
+$('#top [data-act="open"]')?.setAttribute('title',`Open (${MOD}O)`);
 [
   {id:'open',label:'Open',icon:'open',kbd:MOD+'O',run:()=>pickFiles()},
   {id:'blank',label:'Blank document',icon:'filePlus',run:newBlank},

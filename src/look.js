@@ -299,8 +299,9 @@ function menuSeps(a){
 
 /* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
    don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
-   never go. The strip is fitted when the window's width changes and when it is rebuilt (side panels don't change its width:
-   they sit beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
+   never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
+   (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
+   beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
    separators. More shows the highlighter when the tool in use is inside it. */
 const StripFit={
   fit(){
@@ -316,9 +317,10 @@ const StripFit={
     if(s.scrollWidth<=s.clientWidth+1) return;
     const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
     s.append(more);
-    const pinned=k=>k.matches('.pin,.split:has(.pin)');
-    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) if(!pinned(kids[i])) kids[i].classList.add('ovf');
-    /* separators left first, last or doubled among the shown items go too */
+    const pinned=k=>k.matches('.pin');
+    /* only tools, splits and notes are shed (measuring with every separator showing is the conservative case) */
+    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) if(!pinned(kids[i])&&!kids[i].matches('.sep')) kids[i].classList.add('ovf');
+    /* then separators that ended up first, last or doubled among the shown items go */
     const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
     kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
     more.addEventListener('click',()=>{

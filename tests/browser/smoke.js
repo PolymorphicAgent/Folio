@@ -481,13 +481,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect();
       const hid=[...s.querySelectorAll(':scope>.ovf')].filter(x=>!x.classList.contains('sep')).map(x=>x.dataset.split||x.dataset.tool||x.dataset.act);
       return {fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
-        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':'i').join('')};});
+        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':'i').join('')};});
     const moreB=async()=>{await pB.click('#strip .more');await wB(250);
       const r=await eB(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.querySelector('span:not(.ck):not(.kbd)').textContent));
       await pB.keyboard.press('Escape');await wB(80);return r;};
     const sepsOk=m=>m[0]!=='-'&&m[m.length-1]!=='-'&&!m.some((x,i)=>x==='-'&&m[i-1]==='-');
     const resB={};
-    for(const w of [2560,1920,1440,1280,1024,768,390]){
+    for(const w of [2560,1920,1440,1280,1024,900,768,700,390]){
       await pB.setViewportSize({width:w,height:900});await wB(450);
       const st=await stripB();let menu=null;
       if(st.more) menu=await moreB();
@@ -512,23 +512,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
+    ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
     ok('More keeps the groups’ separators: members of a hidden split button come in a run between separators, Scale included',Object.values(resB).some(r=>r.menu&&r.menu.includes('Distance')&&r.menu.includes('Scale')&&r.menu[r.menu.indexOf('Rectangle')-1]==='-'&&r.menu[r.menu.indexOf('Distance')-1]==='-'&&r.menu[r.menu.indexOf('Distance')+3]==='-'),Object.values(resB).map(r=>r.menu));
     ok('More has a separator where a group ended (the Pen sits between the groups)',Object.values(resB).some(r=>r.menu&&r.menu.includes('Strikethrough')&&r.menu.includes('Text box')&&!r.menu.includes('Pen')&&r.menu.indexOf('Text box')-r.menu.indexOf('Strikethrough')===2&&r.menu[r.menu.indexOf('Strikethrough')+1]==='-'),Object.values(resB).map(r=>r.menu));
     /* a pinned item holds even if nothing else would fit: shed from the end skips it */
     const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin')]);
     ok('the Pen is pinned (pin on the tool, class pin on its button)',pinB[0]===true&&pinB[1]===true,pinB);
     /* the top bar */
-    const topB=async w=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(()=>{
+    const topB=async(w,cls)=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(c=>{
       /* the busiest top bar: the lock and the library chip showing */
       for(const id of ['pw-st','lib-st']){const e=document.getElementById(id);if(e) e.hidden=false;}
-      const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent='Saved in this browser';
+      const lc=document.getElementById('lib-st');if(lc) lc.className='lib-st '+c;const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent='Saved in this browser';
       const els=[...document.querySelectorAll('#top button,#top .zoomer,#top .pager,#top input')].filter(e=>e.offsetParent).map(e=>[e.dataset.act||e.id||e.className,e.getBoundingClientRect()]);
       const bad=[];for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++){const A=els[i][1],B=els[j][1];
         if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!(A.left<=B.left&&A.right>=B.right)&&!(B.left<=A.left&&B.right>=A.right)) bad.push([els[i][0],els[j][0]]);}
       const z=document.querySelector('.zoomer').getBoundingClientRect(),o=a=>{const e=document.querySelector(a);if(!e||!e.offsetParent) return false;const r=e.getBoundingClientRect();return z.left<r.right&&r.left<z.right&&z.top<r.bottom&&r.top<z.bottom;};
-      return {bad,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};});};
+      return {bad,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
     const tb={};for(const w of [1280,1100,1000,900,860,800,760,600,390]) tb[w]=await topB(w);
     ok('the top bar with a document open: at 1280 down to 390 px no button runs under another or under the zoom box, and the page doesn’t scroll sideways',Object.values(tb).every(r=>r.bad.length===0&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
+    const tcB={};for(const w of [480,390]) for(const c of ['err','save','ok']) tcB[w+c]=await topB(w,c);
+    ok('at 480 and 390 px the library chip shows in its save and error states and overlaps nothing, and hides in its quiet state',Object.entries(tcB).every(([k,r])=>r.bad.length===0&&r.sw<=r.w&&r.chip===!k.endsWith('ok')),tcB);
     await pB.setViewportSize({width:900,height:700});await wB(300);
     await SHOT(pB,'shot-topbar-900.png',{clip:{x:0,y:0,width:900,height:130}});
     await pB.setViewportSize({width:1500,height:900});await wB(300);
