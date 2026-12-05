@@ -157,7 +157,7 @@ class PageView extends FrameView{
     this.textDone=true;
     try{
       const tc0=page?await page.getTextContent():{items:[],styles:{}};
-      if(page) TextCache.set(this.p.src+':'+this.p.si,tc0);
+      if(page){TextCache.set(this.p.src+':'+this.p.si,tc0);TextModel.failed.delete(TextModel.key(this.p));}/* the text layer read the page: a failed model load is tried again */
       if(!this.alive||!this.textDone) return;
       const tc=TextModel.merge(tc0,this.p),n=tc.main??tc.items.length;this.tk=TextModel.key(this.p);/* recognized words join the PDF's own text (ocr.js) */
       const vp=page?page.getViewport({scale:App.z,rotation:0}):{scale:App.z,rotation:0,rawDims:{pageWidth:this.p.w,pageHeight:this.p.h,pageX:0,pageY:0}};
@@ -348,13 +348,14 @@ function setCur(i){
   if(i===App.cur&&$('#pg-in').value==String(i+1)) return;
   App.cur=i;updatePager();Thumbs.mark(i);bus.emit('cur',i);
 }
+/* A y offset is a native height: on a page turned 90 or 270 degrees it runs across the screen, so those pages open at their top */
 function goToPage(i,o={}){
   if(!App.pages.length) return;
   i=clamp(i|0,0,App.pages.length-1);
   const v=Viewer.views.get(App.pages[i].id);
   if(!v) return;
   let y=v.wrap.offsetTop-14;
-  if(o.y!=null){
+  if(o.y!=null&&rotOf(v.p)%180===0){
     const r=v.wrap.getBoundingClientRect(),c=cropOf(v.p);
     y=v.wrap.offsetTop+(nativeToClient(v,c.x+c.w/2,o.y).y-r.top)-14;
   }

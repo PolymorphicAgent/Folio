@@ -261,13 +261,15 @@ const UserFonts={
     });
   },
   async tx(mode,fn){
-    try{const db=await this.open();return await new Promise((res,rej)=>{const t=db.transaction('fonts',mode),s=t.objectStore('fonts'),r=fn(s);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error);});}
+    try{const db=await this.open();return await new Promise((res,rej)=>{const t=db.transaction('fonts',mode),s=t.objectStore('fonts'),r=fn(s);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('aborted'));});}
     catch(e){console.warn('Folio: fonts',e);return null;}
   },
   async load(){
     const all=await this.tx('readonly',s=>s.getAll());
     if(!all?.length) return;
-    this.list=all.map(x=>{const bytes=new Uint8Array(x.bytes),I=sfInfo(bytes);return {...x,...fontKeys(I),family:I.family||x.family,outline:x.outline||(I.glyf?'glyf':'cff'),bytes};});/* keys as this version makes them */
+    /* keys as this version makes them; a record that can't be read is skipped, not allowed to stop the others (audit C2-6) */
+    this.list=all.map(x=>{try{const bytes=new Uint8Array(x.bytes),I=sfInfo(bytes);return {...x,...fontKeys(I),family:I.family||x.family,outline:x.outline||(I.glyf?'glyf':'cff'),bytes};}catch(e){console.warn('Folio: a stored font is unreadable',x?.name,e);return null;}}).filter(Boolean);
+    if(!this.list.length) return;
     this.changed();
   },
   put(x){const b=x.bytes;return this.tx('readwrite',s=>s.put({...x,bytes:b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)}));},
@@ -290,7 +292,7 @@ const UserFonts={
   },
   async add(files){
     let n=0;
-    const bad=[],big=[];
+    const bad=[],big=[],kept=[];
     for(const f of files){
       try{
         const all=sfFonts(new Uint8Array(await f.arrayBuffer())),pick=all.length>1?await this.pickFrom(f.name,all):all.map((_,i)=>i);
@@ -306,12 +308,13 @@ const UserFonts={
           const old=this.list.find(x=>x.key===key&&x.st===I.st),x={id:old?.id||uid('f'),...K,family:I.family,st:I.st,ps:I.ps,name:f.name,size:bytes.length,outline:I.glyf?'glyf':'cff',bytes};
           if(bytes.length>4e6) big.push(`${I.family} ${({r:'Regular',b:'Bold',i:'Italic',bi:'Bold italic'})[I.st]} (${fmtBytes(bytes.length)})`);
           this.list=[...this.list.filter(y=>y!==old),x];
-          await this.put(x);n++;
+          if(await this.put(x)===null) kept.push(f.name);
+          n++;
         }
       }catch(e){bad.push(`${f.name} isn’t a font Folio can read`);}
     }
     if(n) this.changed();
-    toast([n?`${plural(n,'font')} added.`:'',...bad.map(t=>t+'.'),big.length?`Large: ${big.join(', ')}. Saved PDFs that use ${big.length>1?'them':'it'} include all of ${big.length>1?'them':'it'}.`:''].filter(Boolean).join(' ')||'No fonts added.',bad.length?{kind:'err'}:undefined);
+    toast([n?`${plural(n,'font')} added.`:'',...bad.map(t=>t+'.'),kept.length?`Couldn’t keep ${[...new Set(kept)].join(', ')} in this browser: ${kept.length>1?'they work':'it works'} only until you reload.`:'',big.length?`Large: ${big.join(', ')}. Saved PDFs that use ${big.length>1?'them':'it'} include all of ${big.length>1?'them':'it'}.`:''].filter(Boolean).join(' ')||'No fonts added.',bad.length||kept.length?{kind:'err'}:undefined);
   },
   /* a collection's fonts to add (they can be many, and big: CJK collections share one large outline table) */
   async pickFrom(name,fonts){

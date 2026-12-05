@@ -96,24 +96,30 @@ const Lib={
     const state={v:1,snap,docName:App.docName,primary:App.primary,cur:App.cur,z:App.z,zoomMode:App.zoomMode,
       sources:srcs.map(s=>({id:s.id,name:s.name,pids:s.pids||null,encrypted:!!s.encrypted})),assets:used.map(libAsset)};
     const K=s=>`${id}/s/${s.id}`,A=a=>`${id}/a/${a.id}`,files=[];
-    for(const s of srcs) if(!stored.has(K(s))) files.push([K(s),s.bytes]);
-    for(const a of used) if(!stored.has(A(a))&&a.blob) files.push([A(a),a.blob]);
+    const every=[...srcs.map(s=>[K(s),s.bytes]),...used.filter(a=>a.blob).map(a=>[A(a),a.blob])];
+    for(const f of every) if(!stored.has(f[0])) files.push(f);
     const keep=new Set([...srcs.map(K),...used.map(A)]),drop=[...stored].filter(k=>!keep.has(k));
     const size=srcs.reduce((n,s)=>n+(s.bytes?.length||0),0)+used.reduce((n,a)=>n+(a.blob?.size||0),0)+all.length;
-    return {snap,state,files,drop,size};
+    return {snap,state,files,every,drop,size};
+  },
+  /* what a save wrote counts as stored only while the source still has those bytes: Protect.reSource drops the key when it
+     swaps a source's bytes, and a save already in flight must not put it back (undo of a password during a save) */
+  keepStored(files,sources,id,into=this.stored){
+    const cur=new Map([...sources.values()].map(s=>[`${id}/s/${s.id}`,s.bytes]));
+    for(const [k,v] of files) if(!cur.has(k)||cur.get(k)===v) into.add(k);
   },
   async write(){
     const gen=this.gen,ver=this.ver,id=App.docId||(App.docId=uid('d')),now=Date.now();
     this.st='saving';this.ui();
     try{
-      const {snap,state,files,drop,size}=this.pack(id,this.stored);
+      const P=this.pack(id,this.stored),{snap,state,files,drop,size}=P;
       const hide=this.hideThumb();let thumb=hide?null:this.thumb;const tk=this.tkey(snap);
       if(!hide&&this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
       const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
-      await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of files) S.files.put(v,k);for(const k of drop) S.files.delete(k);S.states.put(state,id);return Lib.putMeta(S,meta);});
+      await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
       if(gen!==this.gen) return;
-      for(const [k] of files) this.stored.add(k);
+      this.keepStored(files,App.sources,id);
       for(const k of drop) this.stored.delete(k);
       Object.assign(this,{thumb,thumbKey:tk,created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
       this.saved=Math.max(this.saved,ver);
@@ -181,8 +187,18 @@ const Lib={
     const r=IDBKeyRange.bound(id+'/',id+'/\uffff');
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);S.files.delete(r);});
   },
-  /* a record written again keeps what isn't the document's own state (pinned) */
-  putMeta(S,meta){const r=S.docs.get(meta.id);r.onsuccess=()=>S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);return r;},
+  /* one save's records. If the document was removed from another browser tab since (no docs record), the files this tab thinks are
+     stored are gone too, so all of them are written again (audit C4-4) */
+  commit(S,id,P,meta){
+    const r=S.docs.get(id);
+    r.onsuccess=()=>{
+      for(const [k,v] of r.result?P.files:P.every) S.files.put(v,k);
+      for(const k of P.drop) S.files.delete(k);
+      S.states.put(P.state,id);
+      S.docs.put(r.result?.pinned?{...meta,pinned:true}:meta);
+    };
+    return r;
+  },
   /* stage 7 part 3: pinned documents list first and are never removed */
   async pin(id,on){await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(!r.result) return;const o={...r.result};if(on) o.pinned=true;else delete o.pinned;S.docs.put(o);};return r;});},
   /* documents unused for longer than Settings says (Prefs keepDays; 0 keeps them) leave this browser; pinned and open ones stay */
@@ -227,6 +243,7 @@ const Lib={
     try{
       const [meta,state]=await LibDB.tx(['docs','states'],'readonly',S=>[S.docs.get(id),S.states.get(id)]);
       if(!meta||!state) throw new Error('That document is no longer in this browser.');
+      Hooks.seen?.([meta.name,state.docName,...state.sources.map(s=>s.name)]);
       const keys=[...state.sources.map(s=>`${id}/s/${s.id}`),...state.assets.map(a=>`${id}/a/${a.id}`)];
       const vals=await LibDB.tx(['files'],'readonly',S=>keys.map(k=>S.files.get(k))),srcs=[];
       for(const [i,s] of state.sources.entries()){

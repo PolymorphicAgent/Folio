@@ -27,7 +27,9 @@ const History={
   push(label,o={}){
     const now=Date.now(),top=this.undo[this.undo.length-1];
     if(o.merge&&top&&top.label===label&&now-this.last<1200&&!this.redo.length){this.last=now;return;}
-    this.undo.push(this.snap(label));
+    const sn=this.snap(label);
+    if(this.redo.length) sn.redoPrev=this.redo.slice();/* so a push that is dropped or reverted gives the redo stack back */
+    this.undo.push(sn);
     if(this.undo.length>this.max) this.undo.shift();
     this.redo.length=0;this.last=now;this.ui();
   },
@@ -40,6 +42,8 @@ const History={
   step(from,to,verb){
     if(!from.length||Drag.cur) return;
     Hooks.beforeStep?.();
+    /* the hook may have taken back the only entry (an unchanged crop or text edit) */
+    if(!from.length) return;
     const s=from.pop();
     to.push(this.snap(s.label));
     this.restore(s);markDirty();this.ui();
@@ -47,7 +51,11 @@ const History={
   },
   undoNow(){this.step(this.undo,this.redo,'Undid');},
   redoNow(){this.step(this.redo,this.undo,'Redid');},
-  revert(){const s=this.undo.pop();if(s){this.restore(s);this.ui();}},
+  /* revert and drop restore the redo stack in place (step holds that array while its beforeStep hook may call them) */
+  /* revert and drop take an optional expected entry (the caller's own push) and act only while it is on top; they return whether they did */
+  revert(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();}return true;},
+  /* takes back the last push when nothing changed after it (no restore needed) */
+  drop(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s?.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();return true;},
   clear(){this.undo=[];this.redo=[];this.cache.clear();this.ui();},
   ui(){
     const u=$('[data-act="undo"]'),r=$('[data-act="redo"]'),U=this.undo.at(-1),R=this.redo.at(-1);
@@ -318,11 +326,16 @@ const Drag={
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
-        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id));
+        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        for(const b of base){b.x=tgt.x+(b.o.x-cur.x);b.y=tgt.y+(b.o.y-cur.y);b.o.x=b.x;b.o.y=b.y;}
+        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
+        for(const b of base){
+          const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
+          if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
+          b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
+        }
         P0={x:tgt.x,y:tgt.y};U0=unionAABB(items);
       }
       const P=clientToNative(v,ev.clientX,ev.clientY);

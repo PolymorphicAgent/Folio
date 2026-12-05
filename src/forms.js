@@ -78,7 +78,7 @@ const FormFill={
     if(o.ro){flash('This field can’t be changed');return;}
     if(o.kind==='check'){this.set(o.name,fv(o)===o.on?'Off':o.on);return;}
     if(o.kind==='radio'){this.set(o.name,o.on);return;}
-    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h},o.kind,el);return;}
+    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h,turn:o.rot||0},o.kind,el);return;}
     if(el._ed) return;
     const cur=String(fv(o));
     let inp;
@@ -400,8 +400,7 @@ const FormGhost={
   show(e,K,small,kind){
     const hit=e.buttons?null:pageAtPoint(e.clientX,e.clientY);
     if(!hit){this.hide();return;}
-    let [dw,dh]=K[3];
-    if(rotOf(hit.p)%180) [dw,dh]=[dh,dw];
+    const [dw,dh]=K[3];/* the field is made upright whatever the page's turn, so the preview is not swapped */
     const W=dw*App.z,H=dh*App.z;
     if(!this.el){this.el=h('div','place-ghost form-ghost');document.body.append(this.el);}
     this.el.className='place-ghost form-ghost fg-'+kind;

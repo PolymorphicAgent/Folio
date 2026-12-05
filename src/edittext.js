@@ -4,7 +4,7 @@
    on top in the closest matching font, size, weight and color. Leaving it unchanged undoes it all. */
 const TextCache=new Map();
 const TextModel={
-  cache:new Map(),
+  cache:new Map(),failed:new Map(),/* page key -> the source it failed in, for pages whose text could not be read: no model, and no retry on every hover frame; forgotten when the source is replaced, when the page's text loads elsewhere, and on a document change */
   /* a page's model key and text: the PDF's own (TextCache, per source page); ocr.js adds recognized words, also on pages
      made from images, whose model has no PDF page (has) */
   key(p){return p.src!=null?p.src+':'+p.si:'p:'+p.id;},
@@ -14,6 +14,13 @@ const TextModel={
   async get(p){
     const k=this.key(p),hit=this.cache.get(k);
     if(hit) return hit;
+    if(this.failed.has(k)){
+      if(this.failed.get(k)===App.sources.get(p.src)) return null;
+      this.failed.delete(k);/* its source was loaded again */
+    }
+    try{return await this.load(p,k);}catch(err){this.failed.set(k,App.sources.get(p.src));return null;}
+  },
+  async load(p,k){
     let page=null,tc={items:[],styles:{}};
     if(p.src!=null){
       const src=App.sources.get(p.src);
@@ -84,7 +91,8 @@ const TextModel={
     emit();
   }
 };
-bus.on('reset',()=>{TextCache.clear();TextModel.cache.clear();});
+bus.on('reset',()=>{TextCache.clear();TextModel.cache.clear();TextModel.failed.clear();});
+bus.on('doc',()=>TextModel.failed.clear());
 const usedLines=p=>new Set(p.objs.filter(o=>o.type==='patch').flatMap(o=>o.lines||[]));
 function lineRect(l){return {x:l.ux0,y:l.uy-l.asc*l.size,w:l.ux1-l.ux0,h:(l.asc+l.desc)*l.size};}
 function lineAt(m,P,used){
@@ -220,7 +228,7 @@ const TeHover={
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit||hit.p.src==null||e.target?.closest?.('.ly-objs .ob')){this.hide();return;}
     const m=TextModel.peek(hit.p);
-    if(!m){TextModel.get(hit.p).then(()=>{if(this.ev===e) this.update();});this.hide();return;}
+    if(!m){TextModel.get(hit.p).then(m2=>{if(m2&&this.ev===e) this.update();});this.hide();return;}
     const used=usedLines(hit.p);
     for(const k of keptKeys(hit.p,m)) used.delete(k);/* a line an edit kept part of can be pressed again */
     const l=lineAt(m,hit,used);
@@ -251,8 +259,11 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
     const ob=e.target.closest('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(own?.type==='text'){e.preventDefault();editAt(own,hit.p,e);return;}
     /* a press on a line already edited but beside its new text (the cover is the old line's width): that edit again (user report) */
-    {const cv=hit.p.objs.find(o=>o.type==='patch'&&o.lines?.length&&!o.under&&hit.x>=o.x&&hit.x<=o.x+o.w&&hit.y>=o.y&&hit.y<=o.y+o.h);
-     const tx=cv&&hit.p.objs.filter(o=>o.type==='text'&&o.x<cv.x+cv.w&&o.x+o.w>cv.x&&o.y<cv.y+cv.h&&o.y+o.h>cv.y).sort((a,b)=>Math.hypot(a.x+a.w/2-hit.x,a.y+a.h/2-hit.y)-Math.hypot(b.x+b.w/2-hit.x,b.y+b.h/2-hit.y))[0];
+    {const cv=hit.p.objs.find(o=>{
+       if(o.type!=='patch'||!o.lines?.length||o.under) return false;
+       const [dx,dy]=rotVec(hit.x-(o.x+o.w/2),hit.y-(o.y+o.h/2),-(o.rot||0));/* the point in the cover's own (turned) frame */
+       return Math.abs(dx)<=o.w/2&&Math.abs(dy)<=o.h/2;});
+     const tx=cv&&hit.p.objs.find(o=>o.type==='text'&&o.patch===cv.id);
      if(tx){e.preventDefault();editAt(tx,hit.p,e);return;}}
     if(unkeepAt(hit.p,hit,e)) return;
     if(hit.p.src==null){noTextHint(hit.p);return;}

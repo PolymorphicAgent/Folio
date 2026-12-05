@@ -4,8 +4,9 @@
    open them, and limits on printing, changes and copying under a permissions password. Download, Extract and Split then
    write AES-256 files (revision 6, ISO 32000-2), encrypted here with the browser's own crypto.subtle (pdfEncrypt: every
    string and stream, each object on its own, with the encryption dictionary and a new ID). The choices (App.protect) are
-   part of the document, kept and undone like the watermark; the passwords (App.pw) live only in memory, so after the
-   document is reopened Folio asks for them again before a download. (The research: the libraries found were young,
+   part of the document, kept and undone like the watermark; the passwords (App.pw) live only in memory (with the undo and
+   redo entries, never in a snapshot; a password-only change isn't an undo step), so a document reopened from the library, a
+   copy or a backup asks for them again before a download. (The research: the libraries found were young,
    ESM-only or meant replacing pdf-lib, and couldn't be tested here; AES-256 needs only SHA-2 and AES, which every
    browser has.)
    Part 6b: protected PDFs are decrypted in Folio (pdfDecrypt: RC4 40 to 128 bits, AES-128, AES-256), in memory only, so
@@ -309,8 +310,22 @@ const rndPw=()=>pdfHex(crypto.getRandomValues(new Uint8Array(18)));
 App.protect=null;App.pw=null;
 {
   const snap0=History.snap,rest0=History.restore;
+  /* the passwords stay in memory, with the undo and redo entries (never inside a snapshot, so a state saved to the library, a copy
+     or a backup can't bring them back): an entry gets the passwords of its moment when it enters a stack, and undo or redo applies
+     them only when the step changes the protection. An entry without any (a copy) keeps the current ones. */
+  const PW_OF=new WeakMap();
   History.snap=label=>({...snap0(label),protect:JSON.stringify(App.protect)});
-  History.restore=s=>{App.protect=s.protect?JSON.parse(s.protect):null;rest0(s);Protect.ui();};
+  History.restore=s=>{const ch=(s.protect||'null')!==JSON.stringify(App.protect);App.protect=s.protect?JSON.parse(s.protect):null;if(ch&&PW_OF.has(s)) App.pw=PW_OF.get(s);rest0(s);Protect.ui();};
+  const push0=History.push;
+  History.push=function(...a){const top=this.undo[this.undo.length-1];push0.apply(this,a);const t=this.undo[this.undo.length-1];if(t&&t!==top) PW_OF.set(t,App.pw);};
+  /* undo and redo of a password change: Folio's stored copy follows (the passwords stay in memory, also after Remove, so an undone password or an undone removal comes back encrypted) */
+  const step0=History.step;
+  History.step=function(...a){
+    const was=JSON.stringify(App.protect),docId=App.docId,pw=App.pw,to=a[1];
+    step0.apply(this,a);
+    {const t=to[to.length-1];if(t&&!PW_OF.has(t)) PW_OF.set(t,pw);}
+    if(JSON.stringify(App.protect)!==was) Protect.store().then(c=>{if(c&&App.docId===docId) markDirty();});
+  };
 }
 const PW_EDIT=[['any','Any except taking pages out'],['comment','Comments, filling in forms and signing'],['fill','Filling in forms and signing'],['pages','Inserting, deleting and turning pages'],['none','None']];
 const Protect={
@@ -322,7 +337,7 @@ const Protect={
     const P0=App.protect||{open:true,restrict:false,print:'high',edit:'any',copy:true},src=App.sources.get(App.primary);
     let lock=!!P0.lock,unlocked=null;
     const pf=(l,v)=>h('input',{type:'password',class:'field',autocomplete:'new-password',spellcheck:'false','aria-label':l,value:v||null});
-    const pu=App.pw&&P0.open?App.pw.user:'',po=App.pw&&P0.restrict&&!lock?App.pw.owner:'';
+    const pu=App.protect&&App.pw&&P0.open?App.pw.user:'',po=App.protect&&App.pw&&P0.restrict&&!lock?App.pw.owner:'';
     const u1=pf('Password',pu),u2=pf('Password again',pu),o1=pf('Permissions password',po),lp=pf('The file’s permissions password');
     const tOpen=h('input',{type:'checkbox',checked:P0.open}),tRes=h('input',{type:'checkbox',checked:P0.restrict}),cp=h('input',{type:'checkbox',checked:P0.copy}),show=h('input',{type:'checkbox'});
     let print=P0.print;
@@ -367,7 +382,7 @@ const Protect={
       h('p','set-note','Downloads, extracted pages and split files are encrypted with AES-256, which current PDF readers open. Folio doesn’t keep the passwords: once this document is reopened, it asks for them again before a download.'));
     const v=await Dialog.open({title:again?'Type the passwords again':'Protect with a password',body,cls:'pw',
       actions:[{label:'Cancel',value:null},...(App.protect?[rm]:[]),act],init:()=>{sync();(tOpen.checked?u1:lock?lp:o1).focus();}});
-    if(v==='off'){History.push('Remove password');App.protect=null;App.pw=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
+    if(v==='off'){History.push('Remove password');App.protect=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
     if(v!=='on') return null;
     const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
     if(lock){st.lock=true;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
@@ -406,11 +421,16 @@ const Protect={
     this.ui();
   },
   /* what a download still needs typed */
-  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(!pw.copy&&((st.open&&pw.user==null)||(st.restrict&&!st.lock&&!pw.owner))));},
+  missing(){const st=App.protect,pw=App.pw;return !!st&&(!pw||(!pw.copy&&((st.open&&!pw.user)||(st.restrict&&!st.lock&&!pw.owner))));},
   /* Folio's own copy follows the protection: the primary file stored encrypted with it, or decrypted when there's none
      (other protected files in the document are stored decrypted, so reopening asks for one password); true when a file
-     changed, for the library to write again */
-  async store(){
+     changed, for the library to write again. One at a time, each reading the protection as it starts, so the last
+     one queued leaves the copy matching the document; one for a document that is no longer open does nothing */
+  store(){
+    const d=App.docId;
+    return this.q=(this.q||Promise.resolve()).then(()=>App.docId===d?this._store():false);
+  },
+  async _store(){
     const prim=App.sources.get(App.primary),st=App.protect;
     if(!prim) return false;
     let ch=false;

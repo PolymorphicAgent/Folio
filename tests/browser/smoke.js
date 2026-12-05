@@ -388,6 +388,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('double-click opens the page where you came from',await e6(()=>__f.App.group==='view'&&__f.App.cur===3&&!document.querySelector('#app').classList.contains('organizing')));
   const T3=await tb(3);await p6.mouse.click(T3[0],T3[1],{button:'right'});await w6(100);
   ok('right-click a sidebar page for page actions',await e6(()=>[...document.querySelectorAll('.menu button')].some(b=>b.textContent.includes('Insert blank page after'))));
+  /* an object dragged onto a page with another rotation keeps its place and look on screen (C1-4) */
+  await e6(()=>{const f=__f,p=f.App.pages[3],q=f.App.pages[4];f.Pages.rotate([q],90);f.History.push('Add box');p.objs.push({id:'xr1',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:3,fill:'#9DB8F0',x:60,y:60,w:300,h:300,rot:0});f.objsChanged(p);f.Sel.set(p.id,['xr1']);f.setZoom(0.4);f.goToPage(3);});await w6(1200);
+  const xr=await e6(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[3].id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,110,330),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xr.a);await p6.mouse.down();await p6.mouse.move(xr.a[0]+10,xr.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xr.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xr2=await e6(([bx,by])=>{const f=__f,q=f.App.pages[4],o=q.objs.find(o=>o.id==='xr1');if(!o) return {where:'gone'};const c=f.nativeToClient(f.Viewer.views.get(q.id),o.x+o.w/2,o.y+o.h/2),R=((q.rot0||0)+q.rot)%360;return {dx:c.x-bx,dy:c.y-by,look:((o.rot||0)+R)%360,R};},xr.b);
+  ok('an object dragged onto a turned page keeps its place and look (C1-4)',!!xr2&&Math.abs(xr2.dx-40)<8&&Math.abs(xr2.dy+48)<8&&xr2.look===0,[xr,xr2]);
+  /* a measurement dragged onto a turned page keeps rot 0: its writer and label drag don't read rot (V6) */
+  await e6(()=>{const f=__f,p=f.App.pages[3];const o=__fi.MeasureT.make(p,'dist',[100,100,260,100]);window.__xm=o.id;f.Sel.set(p.id,[o.id]);f.goToPage(3);});await w6(500);
+  const xm=await e6(()=>{const f=__f,p=f.App.pages[3],o=p.objs.find(o=>o.id===window.__xm),v=f.Viewer.views.get(p.id),w=f.Viewer.views.get(f.App.pages[4].id),a=f.nativeToClient(v,o.x+o.w/2,o.y+o.h/2),r=w.wrap.getBoundingClientRect();return {a:[a.x,a.y],b:[r.left+r.width/2,r.top+r.height/2]};});
+  await p6.mouse.move(...xm.a);await p6.mouse.down();await p6.mouse.move(xm.a[0]+10,xm.a[1]+30,{steps:3});await p6.keyboard.down('Control');await p6.mouse.move(...xm.b,{steps:60});await p6.mouse.up();await p6.keyboard.up('Control');await w6(250);
+  const xm2=await e6(()=>{const q=__f.App.pages[4],o=q.objs.find(o=>o.id===window.__xm);return o&&{rot:o.rot||0,pts:o.pts.join()};});
+  ok('a measurement dragged onto a turned page keeps rot 0 (V6)',!!xm2&&xm2.rot===0&&xm2.pts==='6,6,166,6',xm2);
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!==window.__xm);f.objsChanged(q);f.Sel.clear();});
+  await e6(()=>{const f=__f,q=f.App.pages[4];q.objs=q.objs.filter(o=>o.id!=='xr1');f.objsChanged(q);f.Pages.rotate([q],270);f.setZoom(1);f.goToPage(3);});await w6(300);
   await K6('Escape');
   await e6(async()=>{const c=document.createElement('canvas');c.width=200;c.height=100;c.getContext('2d').fillRect(0,0,200,100);
     const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=await __f.Img.load(new File([bl],'t.png',{type:'image/png'})),p=__f.App.pages[__f.App.cur];
@@ -508,6 +522,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const DA10=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);print(json.dumps([str(a.DA) for a in P.pages[1].get('/Annots',[]) if a.get('/Subtype')=='/FreeText']))`,f10]).toString());
   ok('a text-box comment names its own font in /DA (Times for serif, Courier for mono)',DA10.some(d=>/^\/TiRo /.test(d))&&DA10.some(d=>/^\/Cour /.test(d)),DA10);
   ok('a note on a turned page is saved with it',F10.annx[2].length===1&&F10.annx[2][0].c==='Upright'&&F10.rot[2]===90,F10.annx[2]);
+  await e8(()=>{__f.goToPage(2,{y:700});});await p8.waitForTimeout(300);
+  ok('a destination with a y offset opens a page turned 90 degrees at its top (C1-3)',await e8(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[2].id);return f.App.pages[2].rot===90&&Math.abs(document.querySelector('#desk').scrollTop-(v.wrap.offsetTop-14))<2;}),await e8(()=>[document.querySelector('#desk').scrollTop,__f.Viewer.views.get(__f.App.pages[2].id).wrap.offsetTop]));
   const [fc11]=await Promise.all([p8.waitForEvent('filechooser'),p8.click('#top [data-act="open"]')]);
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
   await e8(()=>{__f.Layout.side(true);__f.setSideTab('comments');});
@@ -577,6 +593,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('saving warns about required fields that are empty',/3 required fields are empty/.test(rq12)&&/Your initials \(page 1\)/.test(rq12)&&/I agree \(page 2\)/.test(rq12)&&/plan \(page 2\)/i.test(rq12),rq12);
   await p9.click('.dlg footer .btn.primary');await p9.waitForTimeout(500);
   ok('“Go to the first” shows it in Fill & Sign',await e9(()=>__f.App.group==='sign'&&!!document.querySelector('.cm-flash')&&!document.querySelector('.dlg')));
+  /* signing into a sig field made in Forms on a page turned 90 degrees fits the signature to the upright box (C3-5) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];f.Sigs.add({kind:'sig',url:'data:image/png;base64,iVBORw0KGgo=',w:120,h:40});
+    c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.setTool('select');f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f10"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h,rot:o.rot};});
+  ok('a signature put into a Forms field on a turned page fits the field as shown (C3-5)',!!sg9&&Math.abs(sg9.w-108)<1&&Math.abs(sg9.h-36)<1,sg9);
+  /* a field made on an upright page and then turned with it shows swapped: the signature fits it as shown (V7) */
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);c.objs.push({id:'f11',type:'field',kind:'sig',name:'SigUpright',x:200,y:300,w:180,h:40,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(500);
+  await e9(()=>document.querySelector('#pages .ob-field[data-oid="f11"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerType:'mouse'})));await p9.click('.sig-pick .sig-use',{timeout:8000});await p9.waitForTimeout(300);
+  const sg9b=await e9(()=>{const o=__f.App.pages[1].objs.find(o=>o.sig==='sig');return o&&{w:o.w,h:o.h};});
+  ok('a signature put into a Forms field made before its page was turned fits the field as shown (V7)',!!sg9b&&Math.abs(sg9b.w-36)<1&&Math.abs(sg9b.h-12)<1,sg9b);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f11'&&!o.sig);c.objs.push({id:'f10',type:'field',kind:'sig',name:'SigTurned',x:200,y:300,w:180,h:40,rot:270,bd:'#6B7A99',color:'#000000'});f.objsChanged(c);f.goToPage(1);});
+  await p9.waitForTimeout(300);
+  const gp9=await e9(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[1].id).wrap.getBoundingClientRect();f.setTool('ftext');return [r.left+r.width/2,r.top+r.height/2];});
+  await p9.mouse.move(gp9[0]-30,gp9[1]-30);await p9.mouse.move(...gp9,{steps:3});await p9.waitForTimeout(150);
+  const gh9=await e9(()=>{const f=__f,c=f.App.pages[1],g=document.querySelector('.form-ghost'),b=g&&g.getBoundingClientRect();f.setTool('select');return b&&{w:b.width/f.App.z,h:b.height/f.App.z,rot:((c.rot0||0)+c.rot)%360};});
+  ok('on a turned page the form tool’s preview has the shape of the field it makes (C3-6)',!!gh9&&gh9.rot===90&&Math.abs(gh9.w-180)<1.5&&Math.abs(gh9.h-22)<1.5,gh9);
+  await e9(()=>{const f=__f,c=f.App.pages[1];c.objs=c.objs.filter(o=>o.id!=='f10'&&!o.sig);f.objsChanged(c);f.History.drop();f.Sigs.remove('data:image/png;base64,iVBORw0KGgo=');f.setTool('select');f.goToPage(0);});
   const dl12=await saveAnyway(p9);
   const f12=path.join(D7,'fields.pdf');await dl12.saveAs(f12);await p9.waitForTimeout(200);
   const t12=await e9(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
@@ -678,6 +714,69 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F19=facts(f19,{find:['Revenue grew','Next quarter','Costs stayed'],px:[[0,142,169,200,179]]});
   ok('the original text under a text edit is gone from the saved file',!F19.found?.includes('Revenue grew')&&!F19.found?.includes('Next quarter')&&F19.found?.includes('Costs stayed')&&!/Revenue grew/.test(F19.text?.[0])&&/Sales rose sharply/.test(F19.text?.[0])&&!/stays in the file/.test(t19),[F19.found,F19.text?.[0],t19]);
   ok('the rest of a partly covered line keeps its place',/we plan to expand/.test(F19.text?.[0])&&!/Next quarter/.test(F19.text?.[0])&&F19.px?.[0]?.[0]<110&&/The quick brown fox/.test(F19.text?.[0]),[F19.text?.[0],F19.px]);
+  /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
+  await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
+  const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
+    const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z,hx=l.ux0+6,hy=l.uy-0.3*l.size;
+    f.History.push('Edit text');
+    p.objs.unshift({id:'pzz',type:'patch',x:hx+100-150,y:hy-7,w:300,h:14,rot:90,rects:[[0,0,300,14,'#ffffff']],lines:['zz']});
+    p.objs.push({id:'txzz',type:'text',text:'Margin stamp',font:'sans',size:12,color:'#000000',align:'left',lh:1.2,pad:0,auto:true,x:hx+100-40,y:hy-8,w:80,h:16,rot:90,patch:'pzz'});
+    f.objsChanged(p);return {x:r.left+hx*z,y:r.top+hy*z};});
+  await p12.mouse.click(tl12.x,tl12.y);
+  await p12.waitForFunction(()=>__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+  const c24=await e12(()=>{const S=__fi.TextEdit.on;return S?{id:S.o.id,text:S.o.text}:null;});
+  ok('a press on an unedited line beside a turned edit’s box (not on its rotated cover) edits that line, not the turned text (C2-4)',!!c24&&c24.id!=='txzz'&&/Costs stayed/.test(c24.text),c24);
+  const h24=await e12(()=>{const f=__f,n0=f.History.undo.length,btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, mid-edit */
+    const n1=f.History.undo.length,top=f.History.undo[n1-1]?.label,below=f.History.undo[n1-2]?.label;__fi.TextEdit.done();
+    const u=f.History.undo;return {btn:!!btn,n0,n1,n:u.length,top:u[u.length-1]?.label,below:u[u.length-2]?.label,topBefore:top,belowBefore:below};});
+  ok('ending an unchanged edit leaves the history entry the Inspector’s Width control pushed meanwhile, with the edit’s entry below it (C2-9)',h24.btn&&h24.top==='Change text width'&&h24.below==='Edit text'&&h24.n===h24.n0+1,h24);
+  const b24=await e12(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='pzz'&&o.id!=='txzz'&&!o.patch);return true;});
+  const n24=await e12(()=>{const f=__f,H=f.History,p=f.App.pages[f.App.cur],n0=H.undo.length,c0=p.objs.length;
+    const t=__fi.mkText(p,'',true);H.push('Add text');p.objs.push(t);f.Viewer.refresh(p);__fi.TextEdit.start(t,p,{isNew:true,noHistory:true,caret:0});
+    const btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, before any typing */
+    const mid=H.undo.length;__fi.TextEdit.done();
+    const labels=H.undo.slice(n0).map(s=>s.label),redo=H.redo.length;
+    const pp=f.App.pages[f.App.cur];return {btn:!!btn,mid:mid-n0,labels,redo,top:H.undo.at(-1)?.label,empties:pp.objs.filter(o=>o.type==='text'&&!String(o.text||'').trim()).length,dn:pp.objs.length-c0};});
+  ok('closing a new text box empty after an Inspector Width change leaves neither entry, and undo brings back no empty box (W2)',n24.btn&&n24.mid===2&&n24.labels.length===0&&n24.empties===0&&n24.dn===0,n24);
+  const pt24=await e12(()=>{const f=__f,t='a\n'.repeat(400000)+'tail';let thrown=null;const n0=f.App.pages[0].objs.length;
+    let ret=null;try{ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});}catch(e){thrown=String(e.stack).slice(0,500);}
+    const o=f.App.pages[0].objs[f.App.pages[0].objs.length-1];
+    return {thrown,ret,cur:f.App.cur,added:f.App.pages[0].objs.length-n0,len:o.text?.length,toast:[...document.querySelectorAll('.toast')].some(x=>/first 20,000/.test(x.textContent))};});
+  ok('pasting a huge text works, keeps 20,000 characters and says so (C2-10)',!pt24.thrown&&pt24.added===1&&pt24.len===20000&&pt24.toast,pt24);
+  const m24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage;let calls=0,thrown=null,r1,r2;
+    const k=f.TextModel.key(p),tc=__fi.TextCache.get(k);f.TextModel.cache.delete(k);__fi.TextCache.delete(k);/* the text layer's copy would make a retry succeed (VN3) */src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    try{r1=await f.TextModel.get(p);r2=await f.TextModel.get(p);}catch(e){thrown=String(e);}
+    if(tc) __fi.TextCache.set(k,tc);src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
+  ok('a page whose text cannot be read gives no model, once, instead of a rejection (C2-11)',!m24.thrown&&m24.r1===null&&m24.r2===null&&m24.calls===1,m24);
+  const v24=await Promise.race([e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);
+    const tc=__fi.TextCache.get(k);__fi.TextCache.delete(k);f.TextModel.cache.delete(k);f.TextModel.failed.clear();src.pdf.getPage=()=>Promise.reject(new Error('bad page'));
+    f.setTool('edittext');const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+Math.min(r.height/2,300);
+    const ev={clientX:x,clientY:y,target:document.body};__fi.TeHover.move(ev);
+    await new Promise(r=>requestAnimationFrame(()=>r()));
+    await new Promise(r=>setTimeout(r,200));/* a loop on the microtask queue never gets here */
+    const hidden=__fi.TeHover.el.hidden,failedNow=f.TextModel.failed.has(k);
+    src.pdf.getPage=g;f.TextModel.failed.clear();if(tc) __fi.TextCache.set(k,tc);
+    /* a page that failed in an earlier load of its source is retried (VN3) */
+    f.TextModel.failed.set(k,{});const m=await f.TextModel.get(p);f.TextModel.cache.delete(k);f.TextModel.failed.clear();f.setTool('select');
+    return {alive:true,hidden,failedNow,retried:!!m};}),new Promise(r=>setTimeout(()=>r({alive:false,hung:true}),8000))]);/* raced here: a page stuck in a loop would hold evaluate for good */
+  if(v24.hung){await p12.close({runBeforeUnload:false}).catch(()=>{});}
+  ok('hovering Edit text over a page whose text cannot be read does not hang, and a page that becomes readable is retried (V9, VN3)',v24.alive&&v24.hidden&&v24.failedNow&&v24.retried,v24);
+  const w24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p),k0=p.src+':'+p.si,tc0=__fi.TextCache.get(k0);let calls=0;
+    __fi.TextCache.set(k0,tc0||{items:[],styles:{}});/* its text is cached (TextCache), and the page still cannot load: one try, not one per hover frame (WN2) */
+    const cached=__fi.TextCache.has(k0);
+    f.TextModel.cache.delete(k);f.TextModel.failed.clear();
+    src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    const r1=await f.TextModel.get(p),r2=await f.TextModel.get(p),r3=await f.TextModel.get(p);
+    src.pdf.getPage=g;const failed=f.TextModel.failed.has(k);
+    /* the text layer reads the page again: the failure is forgotten */
+    const view=f.Viewer.views.get(p.id);let retry=null;
+    if(view){const page=await src.pdf.getPage(p.si+1);view.textDone=false;await view.text(page);retry=!f.TextModel.failed.has(k);}
+    f.TextModel.failed.clear();f.TextModel.cache.delete(k);if(tc0) __fi.TextCache.set(k0,tc0);else __fi.TextCache.delete(k0);
+    return {calls,cached,failed,retry,none:r1===null&&r2===null&&r3===null};});
+  ok('a page that keeps failing to load is tried once even when its text is cached (WN2)',w24.calls===1&&w24.cached&&w24.failed&&w24.none,w24);
+  ok('a page whose text layer renders again is no longer marked as failed (XN1)',w24.retry===true,w24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});
@@ -1052,6 +1151,321 @@ print(json.dumps({'links':LK,'oa':OA,'w':o,'n':len(P.pages),'ann':[str(a.get('/S
   await p19.waitForSelector('.dlg input[type="url"]');await p19.click('.dlg button:has-text("A page here")');await p19.fill('.dlg input[type="number"]','2');await p19.click('.dlg footer .btn.primary');await p19.waitForTimeout(200);
   const ln19=await e19(()=>__f.App.pages[0].objs.filter(o=>o.type==='link').map(o=>o.url||('page'+__f.App.pages.findIndex(p=>p.id===o.page))));
   ok('links made with the Link tool: a web address and a page',ln19.join()==='https://example.com,page1',ln19);
+  await p19.keyboard.press('l');
+  await p19.mouse.move(...at19(70,200));await p19.mouse.down();await p19.mouse.move(...at19(200,240),{steps:4});
+  const zb19a=await e19(()=>document.querySelectorAll('.zbox').length);
+  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
+  await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
+  const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
+  ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
+  /* a pinch in Link: the second finger starts nothing, the pinch cancels the box, and lifting a finger makes no link (V2) */
+  await p19.keyboard.press('l');
+  const pz19=await e19(([a,b])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'touch',clientX:x,clientY:y});
+    const tg=document.elementFromPoint(a[0],a[1]),n0=document.querySelectorAll('.zbox').length;
+    tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));tg.dispatchEvent(mk('pointerdown',8,b[0],b[1],false));
+    const n1=document.querySelectorAll('.zbox').length;__fi.bus.emit('pinch');const n2=document.querySelectorAll('.zbox').length;
+    document.dispatchEvent(mk('pointermove',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',7,b[0]+40,b[1]+40,true));document.dispatchEvent(mk('pointerup',8,a[0],a[1],false));
+    return {n0,n1,n2,dlg:document.querySelectorAll('.dlg').length};},[at19(70,300),at19(220,360)]);
+  await p19.waitForTimeout(250);
+  ok('a second finger starts no box, a pinch cancels the Link box, and lifting a finger makes no link',pz19.n0===0&&pz19.n1===1&&pz19.n2===0&&pz19.dlg===0,pz19);
+  /* an up from a stray pointer leaves the box and makes nothing; Escape cancels the box; the same in Crop (WN3) */
+  const sp19=async(key,at)=>{
+    await p19.keyboard.press(key);
+    const r=await e19(([a,b,k])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'mouse',clientX:x,clientY:y});
+      const tg=document.elementFromPoint(a[0],a[1]),pg=__f.App.pages[0],c0=JSON.stringify(pg.crop||null),nl=pg.objs.length;
+      tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));document.dispatchEvent(mk('pointermove',7,a[0]+60,a[1]+40,true));
+      document.dispatchEvent(mk('pointerup',9,b[0],b[1],false));
+      const n1=document.querySelectorAll('.zbox').length,d1=document.querySelectorAll('.dlg').length;
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const n2=document.querySelectorAll('.zbox').length;
+      document.dispatchEvent(mk('pointerup',7,a[0]+60,a[1]+40,true));
+      return {n1,d1,n2,dlg:document.querySelectorAll('.dlg').length,crop:JSON.stringify(pg.crop||null)===c0,objs:pg.objs.length===nl};},[at(70,300),at(400,500),key]);
+    await p19.waitForTimeout(250);return r;
+  };
+  const sl19=await sp19('l',at19);
+  ok('Link: an up from a stray pointer leaves the box, Escape cancels it, and no link is made',sl19.n1===1&&sl19.d1===0&&sl19.n2===0&&sl19.dlg===0&&sl19.objs,sl19);
+  const sc19=await sp19('c',at19);
+  ok('Crop: an up from a stray pointer leaves the box, Escape cancels it, and no crop is made',sc19.n1===1&&sc19.d1===0&&sc19.n2===0&&sc19.dlg===0&&sc19.crop,sc19);
+  await p19.keyboard.press('v');
+  const rd19=await e19(()=>{const H=__f.History;H.clear();H.push('A1');H.push('A2');H.undoNow();const r0=H.redo.length;H.push('A3');const r1=H.redo.length;H.revert();const r2=H.redo.length;H.push('A4');H.drop();return {r0,r1,r2,r3:H.redo.length,u:H.undo.length};});
+  ok('History.revert and History.drop give the redo stack back (the API)',rd19.r0===1&&rd19.r1===0&&rd19.r2===1&&rd19.r3===1&&rd19.u===1,rd19);
+  const rc19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const R={},n0=A.pages[A.cur].objs.length;
+    F.placeMany([{w:40,h:40,hash:'rc19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id;
+    const again=()=>{H.push('R1');H.undoNow();__f.Sel.set(A.pages[A.cur].id,[imgId]);return A.pages[A.cur].objs.find(x=>x.id===imgId);};
+    const labels=()=>H.undo.map(s=>s.label).join();
+    let o=again(),u0=H.undo.length;
+    F.Crop.start();F.Crop.done();R.unchanged={redo:H.redo.length,du:H.undo.length-u0};
+    o=again();u0=H.undo.length;F.Crop.start();F.Crop.cancel();R.cancelled={redo:H.redo.length,du:H.undo.length-u0};
+    o=again();u0=H.undo.length;F.Crop.start();F.flipSel('h');F.Crop.done();o=A.pages[A.cur].objs.find(x=>x.id===imgId);
+    R.flipEnter={top:H.undo.at(-1).label,crop:labels().includes('Crop image'),du:H.undo.length-u0,flip:!!o.flipH};
+    H.undoNow();o=A.pages[A.cur].objs.find(x=>x.id===imgId);R.flipEnter.undone=!o.flipH;
+    o=again();u0=H.undo.length;F.Crop.start();F.flipSel('h');F.Crop.cancel();o=A.pages[A.cur].objs.find(x=>x.id===imgId);
+    R.flipEsc={top:H.undo.at(-1).label,crop:labels().includes('Crop image'),du:H.undo.length-u0,flip:!!o.flipH,crop2:!!o.crop};
+    H.undoNow();o=A.pages[A.cur].objs.find(x=>x.id===imgId);R.flipEsc.undone=!o.flipH;
+    const p=A.pages[A.cur],t=F.mkText(p,'hi',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    H.push('R2');H.undoNow();const t2=A.pages[A.cur].objs.find(x=>x.id===t.id);
+    F.TextEdit.start(t2,A.pages[A.cur],{caret:0});const ru=H.redo.length;F.TextEdit.done();R.text={before:ru,redo:H.redo.length};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId&&x.id!==t.id);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();
+    R.n=A.pages[A.cur].objs.length-n0;return R;});
+  ok('an unchanged or cancelled Crop and an unchanged text edit leave Redo alone (C1-5, real paths)',rc19.unchanged.redo===1&&rc19.unchanged.du===0&&rc19.cancelled.redo===1&&rc19.cancelled.du===0&&rc19.text.redo===1,rc19);
+  ok('an Inspector change during Crop stays undoable after Enter or Esc, and only the Crop step goes',rc19.flipEnter.top==='Flip horizontally'&&!rc19.flipEnter.crop&&rc19.flipEnter.du===1&&rc19.flipEnter.flip&&rc19.flipEnter.undone&&rc19.flipEsc.top==='Flip horizontally'&&!rc19.flipEsc.crop&&rc19.flipEsc.du===1&&rc19.flipEsc.flip&&rc19.flipEsc.undone&&!rc19.flipEsc.crop2,rc19);
+  const wc19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'wc19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    const R={};F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();/* a handle drag's effect */
+    F.flipSel('h');R.after={crop:!!get().crop,on:!!F.Crop.on,top:H.undo.at(-1).label,below:H.undo.at(-2).label,flip:!!get().flipH};
+    F.Crop.cancel();R.esc={crop:!!get()?.crop};
+    H.undoNow();R.u1={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.undoNow();R.u2={flip:!!get()?.flipH,crop:!!get()?.crop};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('an Inspector change during a moved Crop applies the crop first: flip on top of Crop image, and undo brings back no cancelled crop (W1)',wc19.after.crop&&!wc19.after.on&&wc19.after.top==='Flip horizontally'&&wc19.after.below==='Crop image'&&wc19.after.flip&&wc19.esc.crop&&!wc19.u1.flip&&wc19.u1.crop&&!wc19.u2.crop,wc19);
+  const kp19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'kp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const rng=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]');
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    const first={op:get().opacity,val:rng.value};/* the first input applies, and the slider isn't reset to the old value (Y1) */
+    const same=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]')===rng;
+    rng.value='30';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    window.__kp19={imgId,same,first,op:get().opacity,crop:!!get().crop,on:!!F.Crop.on};
+    F.Crop.start();const S2=F.Crop.on;S2.fw=S2.FW/3;F.Crop.apply();/* a second crop, for the size field */
+    const w=[...document.querySelectorAll('#insp-body input.nf')].find(i=>i.getAttribute('aria-label')==='Width');w.focus();
+    window.__kp19.x0=get().x;window.__kp19.y0=get().y;window.__kp19.w0=get().w;window.__kp19.n0=H.undo.length;
+    return window.__kp19;});
+  await p19.keyboard.press('ArrowUp');await p19.keyboard.press('ArrowUp');
+  const kq19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,K=window.__kp19,o=A.pages[A.cur].objs.find(x=>x.id===K.imgId),ae=document.activeElement;
+    const R={inField:!!ae&&ae.getAttribute('aria-label')==='Width'&&ae.isConnected,dw:o.w-K.w0,moved:o.x!==K.x0||o.y!==K.y0,nudges:H.undo.slice(K.n0).filter(s=>s.label==='Nudge').length};
+    ae.blur();return new Promise(r=>setTimeout(()=>{R.reset=!!document.querySelector('#insp-body')?.textContent.includes('Reset crop');
+      H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==K.imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();delete window.__kp19;r(R);},100));});
+  ok('during a moved Crop an opacity drag keeps going on the same slider and applies the crop once, and the first input applies too (X1, Y1)',kp19.same&&kp19.first.op===0.6&&kp19.first.val==='60'&&kp19.op===0.3&&kp19.crop&&!kp19.on,kp19);
+  ok('during a moved Crop, ArrowUp in the Width field keeps focus and nudges nothing (X1)',kq19.inField&&kq19.dw>0&&kq19.nudges===0&&kq19.reset,kq19);
+  const yp19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    F.placeMany([{w:40,h:40,hash:'yp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    if(document.activeElement) document.activeElement.blur();
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const q=()=>document.querySelector('#insp-body input[type=range][aria-label="Opacity"]'),rng=q(),R={};
+    const pe=t=>new PointerEvent(t,{bubbles:true,composed:true,pointerId:7,pointerType:'mouse',buttons:t==='pointerup'?0:1});
+    rng.dispatchEvent(pe('pointerdown'));/* a press that gives the slider no focus (Safari, touch) */
+    R.focusOut=!document.querySelector('#insp-body').contains(document.activeElement);
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);await wait(50);
+    R.same1=q()===rng&&rng.isConnected;R.op1=get().opacity;
+    rng.value='40';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(50);
+    R.same2=q()===rng&&rng.isConnected;R.op2=get().opacity;
+    rng.dispatchEvent(pe('pointerup'));
+    await wait(80);
+    R.after={gone:!rng.isConnected,reset:!!document.querySelector('#insp-body')?.textContent.includes('Reset crop')};
+    H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
+  ok('during a moved Crop a slider held by a pointer that took no focus stays in place until the pointer is released (Y2)',yp19.focusOut&&yp19.same1&&yp19.op1===0.6&&yp19.same2&&yp19.op2===0.4&&yp19.after.gone&&yp19.after.reset,yp19);
+  const ym19=await e19(async()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const body=()=>document.querySelector('#insp-body'),btn=l=>[...body().querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===l||b.textContent.trim()===l),
+      fld=l=>[...body().querySelectorAll('input.nf')].find(i=>i.getAttribute('aria-label')===l);
+    const key=(el,k)=>{el.focus();el.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));};
+    const typed=(l,v)=>()=>{const el=fld(l);el.focus();el.value=v;key(el,'Enter');return el;},up=l=>()=>{const el=fld(l);key(el,'ArrowUp');return el;},
+      click=l=>()=>{btn(l).click();},snap=o=>o?JSON.stringify([o.x,o.y,o.w,o.h,o.rot,o.opacity,o.flipH,o.flipV,o.locked,o.z]):'gone';
+    const C=[['Lock',click('Lock'),'Lock'],
+      ['X typed',typed('X','100pt'),'Move'],['Y typed',typed('Y','100pt'),'Move'],['Width typed',typed('Width','30pt'),'Resize'],['Height typed',typed('Height','20pt'),'Resize'],['Rotation typed',typed('Rotation','30'),'Rotate'],
+      ['X up',up('X'),'Move'],['Y up',up('Y'),'Move'],['Width up',up('Width'),'Resize'],['Height up',up('Height'),'Resize'],['Rotation up',up('Rotation'),'Rotate'],
+      ['Rotate left',click('Rotate 90° left'),'Rotate left'],['Rotate right',click('Rotate 90° right'),'Rotate right'],
+      ['Opacity',()=>{const r=body().querySelector('input[type=range][aria-label="Opacity"]');r.value='50';r.dispatchEvent(new Event('input',{bubbles:true}));return r;},'Change opacity'],
+      ['Flip horizontal',click('Flip horizontal'),'Flip horizontally'],['Flip vertical',click('Flip vertical'),'Flip vertically'],
+      ['Align left',click('Align left'),'Align to page'],['Align centers horizontally',click('Align centers horizontally'),'Align to page'],['Align right',click('Align right'),'Align to page'],
+      ['Align top',click('Align top'),'Align to page'],['Align centers vertically',click('Align centers vertically'),'Align to page'],['Align bottom',click('Align bottom'),'Align to page'],
+      ['Bring to front',click('Bring to front'),'Bring to front'],['Send to back',click('Send to back'),'Send to back'],['Delete',click('Delete'),'Delete image']];
+    const N=[['Keep proportions',click('Keep proportions')],['Crop',click('Crop')]];
+    const errs=[],onerr=e=>errs.push(String(e.message));window.addEventListener('error',onerr);
+    const mk=async(i)=>{F.placeMany([{w:40,h:40,hash:'ym19'+i,url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+      const id=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id;__f.Sel.set(A.pages[A.cur].id,[id]);
+      if(document.activeElement) document.activeElement.blur();
+      F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();await wait(30);return id;};
+    const get=id=>A.pages[A.cur].objs.find(x=>x.id===id),clean=id=>{H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==id);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();};
+    const bad=[],keep0=F.ObjPanel.keep;let i=0;
+    for(const [name,act,label] of C){
+      const id=await mk(i++),b0=snap(get(id)),n0=H.undo.length;let el=null;
+      try{el=act();}catch(e){bad.push(name+': threw '+e.message);}
+      const o=get(id),top=H.undo.at(-1)?.label||'',below=H.undo.at(-2)?.label,fieldy=el&&el.tagName==='INPUT'&&el.type!=='range';
+      const why=[];
+      if(F.Crop.on) why.push('crop still on');
+      if(name!=='Delete'&&!(o?.crop&&Math.abs(o.crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!(top===label||(label==='Delete image'&&top.startsWith('Delete')))) why.push('top '+top);
+      if(below!=='Crop image') why.push('below '+below);
+      if(H.undo.length!==n0+1) why.push('entries '+(H.undo.length-n0));
+      if(name!=='Bring to front'&&snap(o)===b0) why.push('no change');
+      if(el&&el.tagName==='INPUT'&&(!el.isConnected||(fieldy&&document.activeElement!==el))) why.push('element lost');
+      await wait(80);
+      if(fieldy&&(!el.isConnected||document.activeElement!==el)) why.push('element lost later');
+      if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
+      await wait(80);
+      if(name!=='Delete'&&!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(name!=='Delete'){H.undoNow();if(!get(id)?.crop||snap(get(id))!==b0) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      else{H.undoNow();if(!get(id)?.crop) why.push('undo 1');H.undoNow();if(get(id)?.crop) why.push('undo 2');}
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    for(const [name,act] of N){
+      const id=await mk(i++),n0=H.undo.length;try{act();}catch(e){bad.push(name+': threw '+e.message);}
+      if(name==='Keep proportions') act();/* back to where it was */
+      const why=[];
+      if(!F.Crop.on) why.push('crop ended');
+      if(H.undo.length!==n0) why.push('entries '+(H.undo.length-n0));
+      F.Crop.done();await wait(80);
+      if(!(get(id)?.crop&&Math.abs(get(id).crop.w-0.5)<1e-6)) why.push('crop lost');
+      if(!body().textContent.includes('Reset crop')) why.push('no Reset crop');
+      if(why.length) bad.push(name+': '+why.join(', '));
+      clean(id);
+    }
+    window.removeEventListener('error',onerr);
+    return {bad,errs,keep:F.ObjPanel.keep===keep0,n:C.length+N.length};});
+  ok('during a moved Crop every control of the image Inspector applies the crop first and then its own change, in place (Y3)',ym19.bad.length===0&&ym19.errs.length===0&&ym19.keep&&ym19.n===27,ym19);
+  const zsc19=await e19(()=>{const d=document.querySelector('#desk');return [d.scrollLeft,d.scrollTop];});
+  /* Z1: a real press on the page during a moved Crop applies it (Crop's Mode down() must stay a method) */
+  await p19.keyboard.press('v');
+  const zset19=async(two)=>e19(async(two)=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    H.clear();const p=A.pages[0];window.__zcur=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zc19',url:px,name:'t.png'}],{p,x:50,y:300});
+    const id=p.objs.filter(x=>x.type==='image').at(-1).id;let id2=null;
+    if(two){F.placeMany([{w:40,h:40,hash:'zd19',url:px,name:'u.png'}],{p,x:250,y:300});id2=p.objs.filter(x=>x.type==='image').at(-1).id;}
+    __f.Sel.set(p.id,[id]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const v=__f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect();
+    let c2=null;if(id2){const q=v.omap?.get(id2)?.getBoundingClientRect();if(q) c2=[q.left+q.width/2,q.top+q.height/2];}
+    return {id,id2,l:r.left,t:r.top,z:A.z,on:!!F.Crop.on,c2};},two);
+  const zres19=()=>e19(({id,id2})=>{const A=__f.App,H=__f.History,p=A.pages[0],o=p.objs.find(x=>x.id===id),F=__fi;
+    const R={on:!!F.Crop.on,crop:!!o.crop,top:H.undo.at(-1)?.label,sel:[...__f.Sel.ids],id2};
+    H.clear();p.objs=p.objs.filter(x=>x.id!==id&&x.id!==id2);__f.Viewer.refresh(p);__f.Sel.clear?.();A.cur=window.__zcur;return R;},{id:zA19.id,id2:zA19.id2});
+  let zA19=await zset19(false);const ze0=errs.length;
+  await p19.mouse.click(zA19.l+300*zA19.z,zA19.t+720*zA19.z);await p19.waitForTimeout(150);
+  const zr19=await zres19();
+  ok('a real click on the page during a moved image Crop applies the crop and throws nothing (Z1)',zA19.on&&!zr19.on&&zr19.crop&&zr19.top==='Crop image'&&errs.length===ze0,{zA19,zr19,errs:errs.slice(ze0)});
+  zA19=await zset19(true);const ze1=errs.length;
+  /* the second image's own center (a press outside the crop applies it and is consumed: the selection stays the cropped image, as on main) */
+  await p19.mouse.click(zA19.c2[0],zA19.c2[1]);await p19.waitForTimeout(150);
+  const zr19b=await zres19();
+  ok('a real click on another object during a moved image Crop applies the crop, throws nothing and is consumed: the cropped image stays selected (Z1)',!!zA19.c2&&zA19.on&&!zr19b.on&&zr19b.crop&&zr19b.top==='Crop image'&&errs.length===ze1&&zr19b.sel.length===1&&zr19b.sel[0]===zA19.id,{zA19,zr19b,errs:errs.slice(ze1)});
+  /* Z2: toolbar Undo during an unchanged Crop or text edit keeps the redo entry of the step undone */
+  const zu19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const R={},P=()=>A.pages[0],cur0=A.cur;A.cur=0;
+    F.placeMany([{w:40,h:40,hash:'zu19',url:px,name:'t.png'}],{p:P(),x:50,y:300});
+    const id=P().objs.filter(x=>x.type==='image').at(-1).id,sel=()=>__f.Sel.set(P().id,[id]);
+    const lab=a=>a.map(s=>s.label).join();
+    H.clear();H.push('ZA');H.push('ZB');H.undoNow();sel();F.Crop.start();
+    let err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.crop={err,redo:lab(H.redo),undo:lab(H.undo),on:!!F.Crop.on};
+    try{H.redoNow();}catch(e){R.crop.err2=String(e);}
+    R.crop.after={redo:lab(H.redo),undo:lab(H.undo)};
+    H.clear();sel();F.Crop.start();
+    err=null;try{__fi.Actions.run('undo');}catch(e){err=String(e);}
+    R.only={err,on:!!F.Crop.on,u:H.undo.length,r:H.redo.length};
+    const mk=()=>{const t=F.mkText(P(),'hi',true);P().objs.push(t);__f.Viewer.refresh(P());return t;};
+    const edit=(pdf,only)=>{/* an unchanged edit, then toolbar Undo: a new box (drop path) or an edit of a PDF line (revert path) */
+      H.clear();if(!only){H.push('ZA');H.push('ZB');H.undoNow();}
+      let t;if(pdf){H.push('Edit text');t=mk();F.TextEdit.start(t,P(),{noHistory:true,fromPdf:true,caret:0});}
+      else{t=mk();F.TextEdit.start(t,P(),{caret:0});}
+      let e=null;try{__fi.Actions.run('undo');}catch(x){e=String(x);}
+      const r={err:e,on:!!F.TextEdit.on,redo:lab(H.redo),undo:lab(H.undo),started:true};
+      H.clear();P().objs=P().objs.filter(x=>x.id!==t.id&&x.type!=='patch');__f.Viewer.refresh(P());return r;};
+    R.text=edit(false,false);R.textOnly=edit(false,true);R.pdf=edit(true,false);R.pdfOnly=edit(true,true);
+    H.clear();P().objs=P().objs.filter(x=>x.id!==id);__f.Viewer.refresh(P());__f.Sel.clear?.();A.cur=cur0;
+    return R;});
+  ok('toolbar Undo during an unchanged Crop closes it and keeps both redo entries; Redo restores the step undone (Z2)',!zu19.crop.err&&!zu19.crop.on&&zu19.crop.redo==='ZB,ZA'&&zu19.crop.after.undo==='ZA'&&zu19.crop.after.redo==='ZB',zu19);
+  ok('toolbar Undo during an unchanged Crop that is the only undo entry throws nothing (Z2)',!zu19.only.err&&!zu19.only.on&&zu19.only.u===0,zu19);
+  ok('toolbar Undo during an unchanged text edit closes it and keeps the redo entries (Z2)',!zu19.text.err&&!zu19.text.on&&zu19.text.redo==='ZB,ZA'&&zu19.text.undo==='',zu19);
+  ok('toolbar Undo during an unchanged edit of a PDF line (the revert path) keeps the redo entries in order (Z2)',!zu19.pdf.err&&!zu19.pdf.on&&zu19.pdf.redo==='ZB,ZA'&&zu19.pdf.undo==='',zu19);
+  ok('toolbar Undo during an unchanged text edit that is the only undo entry throws nothing, new box or PDF line (Z2)',!zu19.textOnly.err&&!zu19.textOnly.on&&zu19.textOnly.undo===''&&!zu19.pdfOnly.err&&!zu19.pdfOnly.on&&zu19.pdfOnly.undo==='',zu19);
+  await e19(([x,y])=>{const d=document.querySelector('#desk');d.scrollLeft=x;d.scrollTop=y;},zsc19);
+  const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
+    H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
+    __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});
+    const added=p.objs.length-n0,r1=H.redo.length;__f.CmPop.close();
+    const r={r0,added,r1,gone:A.pages[A.cur].objs.length-n0,redo:H.redo.length};
+    H.clear();return r;});
+  ok('closing an empty new note gives Redo back and removes the note',nt19.r0===1&&nt19.added===1&&nt19.r1===0&&nt19.gone===0&&nt19.redo===1,nt19);
+  /* AA2: undo while a new note's popup is open with its text typed and deleted: the restore decides, the popup changes no history */
+  for(const how of ['key','toolbar']){
+    await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('NA');H.undoNow();/* the restore replaces the page objects */const p=A.pages[A.cur];window.__nn0=p.objs.length;
+      __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+    await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+    await e19(()=>__f.CmPop.cur?.ta.focus());
+    await p19.keyboard.type('a');await p19.keyboard.press('Backspace');
+    await e19(()=>{document.querySelector('#desk').focus();});
+    const ne0=errs.length;
+    if(how==='key') await p19.keyboard.press('Control+z');else await p19.click('#top [data-act="undo"]');
+    await p19.waitForTimeout(150);
+    const na19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};
+      __f.History.undoNow();r.after={undo:lab(H.undo),n:A.pages[A.cur].objs.length-window.__nn0};H.clear();return r;});
+    ok('undo with a new note’s popup open (text typed and deleted) leaves Add note on Undo, the edit on Redo and the note, which one more Undo removes ('+how+') (AA2, AB1)',na19.undo==='Add note'&&na19.redo==='Edit comment'&&na19.n===1&&!na19.pop&&na19.after.undo===''&&na19.after.n===0&&errs.length===ne0,na19);
+    await e19(()=>{const A=__f.App;const p=A.pages[A.cur];p.objs=p.objs.filter(o=>o.type!=='note');__f.Viewer.refresh(p);__f.Sel.clear?.();});
+  }
+  /* AB1: a real click on toolbar Undo with an empty new note's popup open undoes one step, not two */
+  await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('MV');const p=A.pages[A.cur];window.__nn0=p.objs.length;
+    __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  await p19.click('#top [data-act="undo"]');await p19.waitForTimeout(150);
+  const ab19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};H.clear();return r;});
+  ok('a real click on toolbar Undo with an empty new note open undoes only the note (AB1)',ab19.undo==='MV'&&ab19.redo==='Add note'&&ab19.n===0&&!ab19.pop,ab19);
+  /* AD1/AD2: a real click on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AD toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ad0=p.objs.length;window.__adId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ad0=errs.length,adb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(adb) await p19.mouse.click(adb.x+adb.width/2,adb.y+adb.height/2);
+  await p19.waitForTimeout(250);
+  const ad19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__adId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__adId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('a real click on a toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AD1, AD2)',!!adb&&ad19.back&&ad19.notes===0&&!ad19.pop&&ad19.undo==='Add text'&&/^Delete/.test(ad19.redo)&&errs.length===ad0,ad19);
+  /* AE2: Enter on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AE toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ae0=p.objs.length;window.__aeId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ae0=errs.length,aeb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(aeb){await e19(()=>{[...document.querySelectorAll('.toast button')].filter(b=>b.textContent==='Undo').pop().focus();});await p19.keyboard.press('Enter');}
+  await p19.waitForTimeout(250);
+  const ae19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__aeId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__aeId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('Enter on a focused toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AE2)',!!aeb&&ae19.back&&ae19.notes===0&&!ae19.pop&&ae19.undo==='Add text'&&/^Delete/.test(ae19.redo)&&errs.length===ae0,ae19);
+  /* AB2: an image dropped on a page lands on it though an Undo replaced the page objects while it decoded; a gone page frees the images */
+  const dr19=await e19(async()=>{const A=__f.App,H=__f.History,I=__f.Img,F=__fi;
+    const px='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const mkf=n=>{const b=Uint8Array.from(atob(px),c=>c.charCodeAt(0));return new File([b],n,{type:'image/png'});};
+    const pt=()=>{const r=__f.Viewer.views.get(A.pages[A.cur].id).wrap.getBoundingClientRect();return {clientX:r.left+r.width/2,clientY:r.top+r.height/2};};
+    const cnt=()=>A.pages[A.cur].objs.filter(o=>o.type==='image').length,R={};
+    H.clear();let n0=cnt();
+    F.Hooks.drop([mkf('ab2a.png')],pt());H.push('QQ');H.undoNow();
+    for(let i=0;i<40&&cnt()===n0;i++) await new Promise(r=>setTimeout(r,50));
+    R.placed=cnt()-n0;if(R.placed) H.undoNow();H.clear();
+    const d0=I.discard,freed=[];I.discard=a=>{freed.push(1);return d0.call(I,a);};
+    const pg=A.pages[A.cur];n0=cnt();
+    F.Hooks.drop([mkf('ab2b.png')],pt());const ci=A.cur;A.pages.splice(ci,1,Object.assign({},pg,{id:'ab2-gone'}));/* the dropped-on page is gone */
+    await new Promise(r=>setTimeout(r,800));A.pages.splice(ci,1,pg);I.discard=d0;
+    R.goneAdded=cnt()-n0;R.freed=freed.length;H.clear();return R;});
+  ok('an image dropped on a page lands on it though an Undo replaced the page while it decoded (AB2)',dr19.placed===1,dr19);
+  ok('an image dropped on a page that has since gone is not placed and its asset is freed (AB2)',dr19.goneAdded===0&&dr19.freed===1,dr19);
+  const ob19=await e19(async()=>{const F=__fi,A=__f.App,id0=A.pages[0].id,load0=F.Outline.load,n0=A.outline.length;
+    F.Outline.load=async()=>[{id:'bz1',title:'Chapter',page:id0,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];
+    const mk=pids=>{const src={id:'zz'+pids.join(),name:'x.pdf',pids};A.sources.set(src.id,src);return src;};
+    F.bus.emit('inserted',{src:mk(['gone-page'])});await new Promise(r=>setTimeout(r,50));const n1=A.outline.length;
+    F.bus.emit('inserted',{src:mk(['gone-page',id0])});await new Promise(r=>setTimeout(r,50));const n2=A.outline.length;
+    F.Outline.load=load0;A.outline.length=n0;A.sources.delete('zzgone-page');A.sources.delete('zzgone-page,'+id0);return {n0,n1,n2};});
+  ok('an undone insert gets no bookmark group when its outline finishes loading late',ob19.n1===ob19.n0&&ob19.n2===ob19.n0+1,ob19);
+  const pi19=await e19(()=>{const A=__f.App,cur=A.pages[A.cur],ghost={...cur,id:'gone-page',objs:[]},nb=cur.objs.length;
+    const px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    __fi.placeMany([{w:40,h:40,hash:'pi19',url:px,name:'t.png'}],{p:ghost,x:50,y:50});
+    const r={onCur:cur.objs.length-nb,onGhost:ghost.objs.length};__f.History.undoNow();return r;});
+  ok('an image placed on a page that has since gone lands on the current page instead',pi19.onCur===1&&pi19.onGhost===0,pi19);
   await e19(()=>{__f.goToPage(1);});await p19.waitForTimeout(500);
   const pr19b=await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[1].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,z:__f.App.z};});
   await p19.keyboard.press('c');
@@ -1291,6 +1705,18 @@ print(json.dumps(out))`);
    await p25.mouse.move(r[0],r[1]);await p25.mouse.down();await p25.mouse.move(r[0]+20,r[1]-20,{steps:3});await p25.mouse.move(r[0]+30,r[1]-45,{steps:3});await p25.mouse.up();await p25.waitForTimeout(200);}
   const lb25=await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {lab:o?.lab,lead:!!document.querySelector('#pages .ob-ms line[stroke-dasharray]'),pts:o?.pts?.join()};});
   ok('a measurement’s label moves on its own, with a dashed leader back to the line',!!lb25.lab&&lb25.lab[1]<-20&&lb25.lab[0]>10&&lb25.lead,lb25);
+  const bx25=await e25(()=>{__f.Sel.clear();const o=__fi.MeasureT.make(__f.App.pages[0],'dist',[100,600,300,700]);
+    const el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect();let boxHit=0,n=0;
+    for(let i=1;i<10;i++)for(let j=1;j<10;j++){const t=document.elementFromPoint(r.left+r.width*i/10,r.top+r.height*j/10);n++;if(t===el) boxHit++;}
+    __f.History.undoNow();return {boxHit,n,w:Math.round(r.width),h:Math.round(r.height)};});
+  ok('a measurement’s padded box does not catch clicks in Select (only its line, label and fill do)',bx25.n===81&&bx25.boxHit===0,bx25);
+  {const o=await e25(()=>{__f.Sel.clear();const pg=__f.App.pages[0],o=__fi.MeasureT.make(pg,'dist',[100,600,300,700]),el=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`),r=el.getBoundingClientRect(),
+      at=[r.left+r.width/2,r.top+r.height/2],t=document.elementFromPoint(...at),lab=el.querySelector('.mlab rect'),lr=lab.getBoundingClientRect(),tl=document.elementFromPoint(lr.left+lr.width/2,lr.top+lr.height/2);
+      const a=__fi.MeasureT.make(pg,'area',[100,100,300,100,200,250]),ae=document.querySelector(`#pages .ob-ms[data-oid="${a.id}"]`),ar=ae.getBoundingClientRect(),ta=document.elementFromPoint(ar.left+ar.width/2,ar.top+ar.height*0.6);
+      return {id:o.id,line:!!t&&t.classList.contains('hit')&&el.contains(t),lab:!!tl&&el.contains(tl)&&tl!==el,area:!!ta&&ae.contains(ta)&&ta!==ae,at};});
+   await p25.mouse.click(...o.at);await p25.waitForTimeout(150);
+   const sel=await e25(id=>{const s=[...__f.Sel.ids].includes(id);__f.Sel.clear();__f.History.undoNow();__f.History.undoNow();return s;},o.id);
+   ok('in Select, a measurement still takes clicks on its line, label and area fill',o.line&&o.lab&&o.area&&sel,[o,sel]);}
   await p25.click('#strip [data-tool="mperim"]');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);
@@ -1400,6 +1826,22 @@ print(json.dumps(out))`);
   await p26.click('#rail [data-group="edit"]');await p26.click('#strip [data-act="fonts"]');await p26.waitForSelector('.dlg .uf-dlg');await p26.click('.dlg .uf-row button');await p26.waitForTimeout(300);
   const r26b=await e26(()=>({n:__f.UserFonts.list.length,empty:!!document.querySelector('.dlg .uf-empty')}));await p26.click('.dlg footer .btn.primary');
   ok('added fonts stay in the browser, and Remove takes one out',r26.join()==='DejaVu Sans Mono r'&&r26b.n===0&&r26b.empty,[r26,r26b]);
+  const fb26=require('fs').readFileSync(E.font('DejaVuSansMono.ttf')).toString('base64');
+  const fw26=await e26(async b64=>{
+    const U=__f.UserFonts,bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),put0=U.put;
+    U.put=()=>Promise.resolve(null);
+    await U.add([new File([bytes],'Mono.ttf')]);
+    U.put=put0;
+    const msg=document.querySelector('.toast:last-of-type, #toasts > *:last-child')?.textContent||'';
+    const listed=U.list.length;
+    for(const x of [...U.list]) await U.del(x.id);U.list=[];
+    await U.put({id:'f_good',key:'good',family:'Good',st:'r',name:'g.ttf',size:bytes.length,outline:'glyf',bytes});
+    await U.tx('readwrite',s=>s.put({id:'f_bad',key:'bad',family:'Bad',st:'r',name:'b.ttf',size:3,outline:'glyf',bytes:3n}));
+    let threw=false;try{await U.load();}catch(e){threw=true;}
+    const after=U.list.map(x=>x.id);
+    await U.del('f_good');await U.del('f_bad');U.list=[];U.changed();
+    return {msg,listed,threw,after};},fb26);
+  ok('Fonts: a failed write is reported (works only until reload), and one unreadable stored font doesn’t stop the rest loading (audit C2-6)',/only until you reload/.test(fw26.msg)&&fw26.listed===1&&!fw26.threw&&fw26.after.join()==='f_good',fw26);
   /* ----- Before stage 6: the whiteout message, a scale from a drawn length, dropping fonts, the font chooser ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   require('fs').copyFileSync(E.font('DejaVuSansMono.ttf'),path.join(D7,'DejaVuSansMono.ttf'));
@@ -2010,7 +2452,76 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await p41.locator('.dlg footer .btn.primary').click();await p41.waitForTimeout(2500);
   const af41=await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf'),st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(e.id));return {dots:document.querySelectorAll('#tabs .dt-dot').length,parked:!!e.parked,dirty:!!e.parked?.dirty,saved:e.parked?.lib.ver===e.parked?.lib.saved,inState:!!st&&st.snap.pages.some(j=>j.includes('"bg1"')),front:__f.Lib.ver===__f.Lib.saved};});
   ok('turning autosave on saves the documents in the background too, not just the one in front (user report)',bf41===2&&af41.dots===0&&af41.parked&&!af41.dirty&&af41.saved&&af41.inState&&af41.front,[bf41,af41]);
-  await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
+  /* tabs, parking and saving (audit C4-1, C4-9, C4-2, C1-2): a third document, then clicks that race, a save that throws, a save that fails */
+  const ids41=await e41(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));const L=__f.Docs.list;return {x:L.find(e=>e.name==='test.pdf').id,y:L.find(e=>e.name==='pages.pdf').id,z:L.find(e=>e.name==='Untitled.pdf').id};});
+  const sw41b=await e41(async I=>{await Promise.all([__f.Docs.activate(I.y),__f.Docs.activate(I.x)]);await new Promise(r=>setTimeout(r,300));const D=__f.Docs;
+    return {front:__f.App.docId===I.y,open:D.list.filter(e=>!e.parked).map(e=>e.id).join()===I.y,rest:[I.x,I.z].every(i=>(D.entry(i).parked?.pages?.length||0)>0)};},ids41);
+  ok('two quick clicks on tabs switch once: the first one wins and no tab is left empty (audit C4-1)',sw41b.front&&sw41b.open&&sw41b.rest,sw41b);
+  const lo41=await e41(async I=>{const D=__f.Docs,real=__f.Out.save;let saves=0;__f.Out.save=async function(){saves++;};
+    const front0=__f.App.docId;let a,d,b,onx,back,dl,back2;
+    try{D.sw=true;try{a=await __f.Lib.open(I.x);await __f.Recent.download({id:I.x,name:'x'});d=saves;}finally{D.sw=false;}
+      b=await __f.Lib.open(I.x);onx=__f.App.docId===I.x;await D.activate(I.y);await new Promise(r=>setTimeout(r,300));back=__f.App.docId===I.y;
+      /* with the switch done, Home's Download on the background tab saves it once and brings the tab in front back */
+      await __f.Recent.download({id:I.x,name:'x'});await new Promise(r=>setTimeout(r,300));dl=saves-d;back2=__f.App.docId===I.y;}
+    finally{__f.Home.hide();__f.Out.save=real;}
+    return {a,d,b,onx,front0:front0===I.y,back,dl,back2};},ids41);
+  ok('Lib.open answers false while a tab switch is running, so Home’s Download saves nothing; with the switch done it opens the tab, and Download saves it once (audit review V2)',lo41.a===false&&lo41.d===0&&lo41.b===true&&lo41.onx&&lo41.front0&&lo41.back&&lo41.dl===1&&lo41.back2,lo41);
+  const rc41=await e41(async I=>{const D=__f.Docs,p=__f.App.pages[0];
+    __f.History.push('Add');p.objs.push({id:'rc1',type:'shape',shape:'rect',fill:'#aa3366',x:90,y:90,w:60,h:40,rot:0});__f.objsChanged(p);/* a save is pending */
+    const n=D.list.length,a=D.activate(I.x),c=__f.newBlank();/* a tab switch waiting for the save, and a new blank document opened behind it */
+    await Promise.all([a,c]);await new Promise(r=>setTimeout(r,400));
+    const open=D.list.filter(e=>!e.parked).map(e=>e.id),r={n:D.list.length-n,front:__f.App.docId===I.x,open:open.join()===I.x,pages:__f.App.pages.length>0};
+    await D.activate(I.y);await new Promise(r=>setTimeout(r,300));return r;},ids41);
+  ok('opening something while a tab switch waits for a save cancels: the document the switch brought in stays whole, no dead tab (audit C4-1, review)',rc41.n===0&&rc41.front&&rc41.open&&rc41.pages,rc41);
+  const pk41=await e41(async I=>{const D=__f.Docs,L=__f.Lib;
+    for(const i of [I.x,I.z]){const st=D.entry(i).parked;st.dirty=true;st.lib.ver+=1;}
+    const real=L.pack;let n=0;L.pack=function(){if(!n++) throw new Error('pack failed');return real.apply(this,arguments);};
+    let thrown=null;try{await D.saveAll();}catch(x){thrown=String(x);}finally{L.pack=real;}
+    const S=[I.x,I.z].map(i=>D.entry(i).parked.lib);
+    return {thrown,errs:S.filter(l=>l.st==='error').length,saved:S.filter(l=>l.saved===l.ver).length};},ids41);
+  ok('a document that throws while it is packed does not stop Save all: the rest are still saved (audit C4-9)',pk41.thrown===null&&pk41.errs===1&&pk41.saved===1,pk41);
+  await e41(()=>__f.Docs.saveAll());
+  const cl41=await e41(async I=>{const D=__f.Docs,st=D.entry(I.z).parked;st.dirty=true;st.lib.ver+=1;
+    const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+    const pc=D.close(I.z);await new Promise(r=>setTimeout(r,600));
+    const r={kept:D.has(I.z),front:__f.App.docId===I.z,dlg:/couldn’t be saved/.test(document.querySelector('.dlg')?.textContent||'')};
+    window.__pc41=[pc,real];return r;},ids41);
+  await p41.keyboard.press('Escape');
+  await e41(async()=>{const [pc,real]=window.__pc41;await pc;__f.LibDB.tx=real;});
+  ok('closing a background tab whose save fails asks instead of discarding the document (audit C4-2)',cl41.kept&&cl41.front&&cl41.dlg,cl41);
+  await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved,null,{timeout:12000}).catch(()=>{});
+  const bk41go=async which=>{
+    const a=await e41(async I=>{const D=__f.Docs;await D.activate(I.x);const st=D.entry(I.y).parked;st.dirty=true;st.lib.ver+=1;
+      window.__ac41=[];const a0=D._activate;window.__ao41=a0;D._activate=function(id){window.__ac41.push(id);return a0.apply(this,arguments);};
+      const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+      window.__pb41=[D.close(I.y),real];await new Promise(r=>setTimeout(r,600));return {ask:D.entry(I.y)&&!D.entry(I.y).parked&&!!document.querySelector('.dlg')};},ids41);
+    await e41(()=>{__f.LibDB.tx=window.__pb41[1];});
+    await p41.click('.dlg button:has-text("'+which+'")');
+    await e41(()=>window.__pb41[0]);await p41.waitForTimeout(300);
+    const b=await e41(I=>{const D=__f.Docs;D._activate=window.__ao41;return {gone:!D.has(I.y),front:__f.App.docId===I.x,open:D.list.filter(e=>!e.parked).length,acts:window.__ac41.join()};},ids41);
+    return [a,b];};
+  const [bk41c,bk41d]=await bk41go('Cancel');
+  ok('cancelling the close of a background tab that had to ask goes back to the document the user was in, and the tab stays (audit review S2)',bk41c.ask&&!bk41d.gone&&bk41d.front&&bk41d.open===1,[bk41c,bk41d]);
+  const [bk41,bk41b]=await bk41go('Don’t save');
+  ok('closing a background tab that had to ask goes back to the document the user was in (audit review)',bk41.ask&&bk41b.gone&&bk41b.front&&bk41b.open===1,[bk41,bk41b]);
+  ok('... without bringing the closed tab’s neighbour to the front on the way (audit review S2)',bk41b.acts===ids41.y+','+ids41.x,bk41b);
+  await e41(async I=>{await __f.Docs.close(I.z);await __f.Lib.remove(I.z);},ids41);await p41.waitForTimeout(300);
+  const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
+  await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
+  const n41=await e41(()=>__f.Docs.list.length),clean41=await e41(()=>!__f.App.dirty&&__f.Lib.ver===__f.Lib.saved);
+  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>![...document.querySelectorAll('.dlg button')].find(x=>x.textContent.trim()==='Create PDF')?.disabled).catch(()=>{});/* in the page, so plain DOM: :has-text is Playwright's own */
+  await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
+  const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
+  ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',clean41&&im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[clean41,n41,im41]);
+  const rm41=await e41(async()=>{
+    const L=__f.Lib,id=__f.App.docId,keys=async()=>(await __f.LibDB.tx(['files'],'readonly',S=>S.files.getAllKeys(IDBKeyRange.bound(id+'/',id+'/￿'))))||[];
+    await L.save();const before=(await keys()).length;
+    await L.remove(id);const gone=(await keys()).length;
+    L.changed();await L.save();const after=(await keys()).length;
+    return {before,gone,after,rec:!!(await L.list()).find(d=>d.id===id)};});
+  ok('saving a document that another browser tab removed writes its files again, so it can be opened (audit C4-4)',rm41.before>0&&rm41.gone===0&&rm41.after===rm41.before&&rm41.rec,rm41);
+  await e41(async()=>{const id=__f.App.docId;await __f.Docs.close(id);await __f.Lib.remove(id);});await p41.waitForTimeout(300);
+  await e41(async()=>{const e=__f.Docs.list.find(x=>x.name==='pages.pdf');if(e) await __f.Docs.close(e.id);});await p41.waitForTimeout(400);
   await e41(async()=>{__f.Home.show();await __f.Recent.render();});
   const more41=n=>e41(n=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent===n);r?.querySelector('.hd-more').click();return !!r;},n);
   await more41('pages.pdf');await p41.click('.menu button:has-text("Pin to the top")');await p41.waitForTimeout(600);
@@ -2236,7 +2747,44 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
   await SHOT(p52,'s-restore-replace.png');
   await done52();
   const r54=await e52(async a=>{const L=await __f.Lib.list(),pg=L.find(d=>d.name==='pages.pdf');return {n:L.length,local:L.some(d=>d.id===a),open:__f.Docs.list.length,edit:!!pg&&JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(pg.id))).includes('rz1'),tour:__f.Prefs.get('tourId','')===L.find(d=>d.name==='Folio tour.pdf')?.id};},loc52);
-  ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed first/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
+  ok('Replace what’s here says what goes, closes the open documents, and leaves exactly the backup’s documents',pv54.btn==='Replace and restore'&&/The 3 documents and 1 font kept here now are removed once the backup is read/.test(pv54.note)&&/2 open documents are closed first/.test(pv54.warn)&&pv54.docs.every(d=>d[2]&&/^edited /.test(d[1]))&&r54.n===2&&!r54.local&&r54.open===0&&!r54.edit&&r54.tour,[pv54,r54]);
+  const r55=await e52(async()=>{const L=await __f.Lib.list(),bad={M:{documents:[{id:L[0].id,name:'Unreadable',state:'s.json',files:[]},{id:'zz-other',name:'Other',state:'t.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>{throw new Error('the file is damaged');}};
+    const R=await __f.Backup.apply(bad,{replace:true,docsPart:true,docs:[{id:L[0].id},{id:'zz-other'}],fonts:false,settings:false,langs:false},L),after=await __f.Lib.list();return {before:L.length,after:after.length,bad:R.bad.length,docs:R.docs,kept:R.keptHere};});
+  ok('Replace reads the backup before removing anything: when a document can’t be read, no document here is removed, whatever its id (audit C4-3, R2)',r55.before===2&&r55.after===2&&r55.bad===2&&r55.docs===0&&r55.kept,r55);
+  const r55f=await e52(async()=>{const f=__f.UserFonts.list[0],n0=__f.UserFonts.list.length;if(!f) return {n0};
+    const {bytes,...meta}=f,bad={M:{documents:[],fonts:[{...meta,id:'zz-font',path:'fonts/x.ttf'}]},tour:null,has:()=>false,get:async()=>{throw new Error('the file is damaged');}};
+    const R=await __f.Backup.apply(bad,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
+    return {n0,n1:__f.UserFonts.list.length,same:__f.UserFonts.list.some(x=>x.id===f.id),bad:R.bad.length,kept:R.keptHere};});
+  ok('Replace with fonts reads every font before clearing: a font that can’t be read leaves the fonts here (R3)',r55f.n0>=1&&r55f.n1===r55f.n0&&r55f.same&&r55f.bad===1&&r55f.kept,r55f);
+  const r55x=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),f=__f.UserFonts.list[0];if(!f) return {nofont:true};
+    const {bytes,...meta}=f,out={};
+    /* a damaged font, every document read: the documents here stay (S4) */
+    const a={M:{documents:[{id:'zz-s4a',name:'Fine',state:'s.json',files:[]}],fonts:[{...meta,id:'zz-s4f',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) throw new Error('the font is damaged');return enc.encode('{}');}};
+    const Ra=await __f.Backup.apply(a,{replace:true,docsPart:true,docs:[{id:'zz-s4a'}],fonts:true,settings:false,langs:false},L),La=await __f.Lib.list();
+    out.a={kept:L.every(d=>La.some(x=>x.id===d.id)),flag:Ra.keptHere,n:La.length-L.length};
+    await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{S.docs.delete('zz-s4a');S.states.delete('zz-s4a');});
+    /* a damaged document, the fonts read: the fonts here stay (S4) */
+    const b={M:{documents:[{id:'zz-s4b',name:'Broken',state:'bad.json',files:[]}],fonts:[{...meta,id:'zz-s4g',key:'zz-s4-key',path:'fonts/ok.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/^fonts/.test(p)) return bytes;throw new Error('the document is damaged');}};
+    const Rb=await __f.Backup.apply(b,{replace:true,docsPart:true,docs:[{id:'zz-s4b'}],fonts:true,settings:false,langs:false},L);
+    out.b={local:__f.UserFonts.list.some(x=>x.id===f.id),flag:Rb.keptHere,got:Rb.fonts};
+    await __f.UserFonts.tx('readwrite',s=>s.delete('zz-s4g'));await __f.UserFonts.load();
+    /* one font damaged, one under another id with a local font's family and style: one record of that style afterwards (S6) */
+    const c={M:{documents:[],fonts:[{...meta,id:'zz-s6g',path:'fonts/ok.ttf'},{...meta,id:'zz-s6b',key:'zz-s6-key',path:'fonts/bad.ttf'}]},tour:null,has:()=>false,get:async p=>{if(/bad/.test(p)) throw new Error('the font is damaged');return bytes;}};
+    const Rc=await __f.Backup.apply(c,{replace:true,docsPart:false,docs:[],fonts:true,settings:false,langs:false},[]);
+    out.c={same:__f.UserFonts.list.filter(x=>x.key===f.key&&x.st===f.st).length,id:__f.UserFonts.list.some(x=>x.id==='zz-s6g'),gone:!__f.UserFonts.list.some(x=>x.id===f.id),bad:Rc.bad.length};
+    return out;});
+  ok('Replace is one rule for the whole restore: a damaged font keeps the documents here, a damaged document keeps the fonts here, and a font that came back leaves no twin (S4, S6)',!r55x.nofont&&r55x.a.kept&&r55x.a.flag&&r55x.a.n===1&&r55x.b.local&&r55x.b.flag&&r55x.b.got===1&&r55x.c.same===1&&r55x.c.id&&r55x.c.gone&&r55x.c.bad===1,r55x);
+  const r55note=await e52(async()=>{/* the result dialog as the user sees it, for a restore that left something out and kept what is here */
+    const P=__f.Backup.result({docs:1,fonts:0,settings:false,langs:0,bad:['Broken (the document is damaged)'],keptHere:true});
+    await new Promise(r=>setTimeout(r,300));
+    const d=document.querySelector('.dlg'),o={bad:[...d.querySelectorAll('.bk-bad li')].map(x=>x.textContent),notes:[...d.querySelectorAll('.set-note')].map(x=>x.textContent)};
+    d.querySelector('footer .btn:last-child').click();await P;return o;});
+  ok('the note after a damaged restore names documents and fonts, not everything here (T3)',r55note.bad.length===1&&r55note.notes.length===2&&/document/.test(r55note.notes[1])&&/font/.test(r55note.notes[1])&&/removed/.test(r55note.notes[1])&&!/^Nothing was removed/.test(r55note.notes[1]),r55note);
+  const r55n=await e52(async()=>{const enc=new TextEncoder(),L=await __f.Lib.list(),ok1={M:{documents:[{id:'work/1',name:'Slash',state:'s.json',files:[]},{id:5,name:'Number',state:'s.json',files:[]}],fonts:[]},tour:null,has:()=>false,get:async()=>enc.encode('{}')};
+    const R=await __f.Backup.apply(ok1,{replace:true,docsPart:true,docs:[{id:'work/1'},{id:5}],fonts:false,settings:false,langs:false},L),after=(await __f.Lib.list()).map(d=>d.id);
+    await __f.LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const k of ['work/1',5]){S.docs.delete(k);S.states.delete(k);}});
+    return {docs:R.docs,after,left:(await __f.Lib.list()).length};});
+  ok('Replace keeps a restored document whose id has a slash or is a number (NC1)',r55n.docs===2&&r55n.after.length===2&&r55n.after.includes('work/1')&&r55n.after.includes(5)&&r55n.left===0,r55n);
   PYX([`-c`,`import zipfile,sys;s=zipfile.ZipFile(sys.argv[1]);d=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED);[d.writestr('Folio backup/'+n,s.read(n)) for n in s.namelist()];d.close()`,`${z51}`,`${path.join(D7,'rezip.zip')}`]);
   const rz52=await e52(async()=>{const f=new File([await (await fetch('rezip.zip')).blob()],'rezip.zip'),B=await __f.Backup.read(f),d=B.M.documents[0],st=JSON.parse(new TextDecoder().decode(await B.get(d.state)));
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
@@ -2407,6 +2955,63 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.fill('.dlg.pw input[aria-label="Password"]','New pw 9');await p70.fill('.dlg.pw input[aria-label="Password again"]','New pw 9');
   await p70.click('.dlg.pw footer .btn.primary');
   await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const encIn75=()=>e70(async()=>{const k=`${__f.App.docId}/s/${__f.App.primary}`,v=await __f.LibDB.tx(['files'],'readonly',S=>S.files.get(k)),u=v instanceof Blob?new Uint8Array(await v.arrayBuffer()):new Uint8Array(v||[]);return {mem:__f.App.sources.get(__f.App.primary).encrypted,stored:new TextDecoder('latin1').decode(u).includes('/Encrypt')};});
+  const enc75=await encIn75();
+  await e70(()=>__f.History.undoNow());
+  await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const und75=await encIn75();
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const red75=await encIn75();
+  ok('undo and redo of a password change update Folio’s stored copy too (audit C4-5)',enc75.mem&&enc75.stored&&!und75.mem&&!und75.stored&&red75.mem&&red75.stored,[enc75,und75,red75]);
+  const idle75=()=>p70.waitForFunction(()=>!document.getElementById('app').classList.contains('busy'),null,{timeout:15000}).catch(()=>{});
+  await e70(()=>{__f.History.undoNow();__f.History.redoNow();__f.History.undoNow();});/* a redo and an undo in quick succession (audit R5) */
+  await p70.waitForTimeout(600);await idle75();await p70.waitForTimeout(600);await idle75();await saved70();
+  const race75=await encIn75();
+  ok('a quick redo then undo of a password change leaves Folio’s stored copy matching the document (R5)',race75.mem===false&&race75.stored===false&&(await e70(()=>!__f.App.protect)),race75);
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  const pre75=await e70(()=>({pw:!!__f.App.pw}));
+  await p70.click('.dlg.pw footer button:has-text("Remove protection")');
+  await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const gone75=await encIn75();
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  const pre75b=await e70(()=>({u:[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value),pw:!!__f.App.pw}));/* SN3: a removed password isn't filled in again */
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('the Protect dialog after Remove protection doesn’t fill in the removed password (SN3)',pre75b.pw&&pre75b.u.length>=2&&pre75b.u.every(v=>v===''),pre75b);
+  await e70(()=>__f.History.undoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const back75=await encIn75();
+  ok('undoing Remove protection encrypts Folio’s stored copy again (R6)',pre75.pw&&!gone75.mem&&!gone75.stored&&back75.mem&&back75.stored,[pre75,gone75,back75]);
+  const lim75=await e70(async()=>{const pw0=__f.App.pw.user;__f.History.push('Change password');__f.App.protect={open:false,restrict:true,print:'high',edit:'any',copy:true};__f.App.pw={user:'',owner:'Own pw 5'};await __f.Protect.store();__f.markDirty();
+    __f.History.undoNow();await new Promise(r=>setTimeout(r,300));await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary);return {pw0,user:__f.App.pw.user,open:!!__f.App.protect?.open,enc:s.encrypted,pass:s.password};});
+  await idle75();await saved70();
+  const miss75=await e70(()=>{const keep=__f.App.pw;__f.App.pw={user:''};const m=__f.Protect.missing();__f.App.pw=keep;return m;});
+  ok('undoing a change to limits only brings the open password back, and an empty open password counts as missing (S5)',lim75.open&&lim75.user===lim75.pw0&&lim75.pw0==='New pw 9'&&lim75.enc&&lim75.pass==='New pw 9'&&miss75,[lim75,miss75]);
+  const t1c=await e70(async()=>{/* T1/T2: the passwords live with the undo entries, not in snapshots */
+    const H=__f.History,keepU=[...H.undo],keepR=[...H.redo],pwA=__f.App.pw,wait=()=>new Promise(r=>setTimeout(r,300));
+    H.push('Edit T1');__f.App.pw={...pwA,user:'T1 pw b'};await __f.Protect.store();/* a password-only change: no undo step */
+    H.undoNow();await wait();await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary),r1={user:__f.App.pw.user,pass:s.password};
+    __f.App.pw={...pwA,user:'T1 typed'};H.push('Edit T1b');__f.App.pw={...pwA,user:'T1 typed 2'};H.undoNow();const r3=__f.App.pw.user;
+    H.undo=keepU;H.redo=keepR;H.ui();__f.App.pw=pwA;await __f.Protect.store();await wait();await __f.Protect.q;
+    return {r1,r3};});
+  await idle75();await saved70();
+  ok('undoing an unrelated edit keeps a changed password (T1)',t1c.r1.user==='T1 pw b'&&t1c.r1.pass==='T1 pw b'&&t1c.r3==='T1 typed 2',t1c);
+  await e70(()=>{const L=__f.Lib,real=__f.LibDB.tx;let first=true;window.__sv76=real;
+    __f.LibDB.tx=async function(){if(first&&arguments[1]==='readwrite'&&arguments[0].includes('files')){first=false;__f.History.undoNow();await new Promise(r=>setTimeout(r,400));}/* the password is undone once the save has packed the encrypted bytes, before it writes them */return real.apply(this,arguments);};
+    L.stored.delete(`${__f.App.docId}/s/${__f.App.primary}`);L.changed();L.save();});
+  await p70.waitForFunction(()=>!__f.App.protect&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});
+  await p70.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&__f.Lib.st==='saved',null,{timeout:15000}).catch(()=>{});await p70.waitForTimeout(600);
+  await p70.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&__f.Lib.st==='saved',null,{timeout:15000}).catch(()=>{});
+  await e70(()=>{__f.LibDB.tx=window.__sv76;});
+  const mid76=await encIn75();
+  await e70(()=>__f.History.redoNow());
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const back76=await encIn75();
+  ok('undoing a password while a save is in flight does not leave the old bytes stored (audit review R4)',!mid76.mem&&!mid76.stored&&back76.mem&&back76.stored,[mid76,back76]);
   const asked71=await reopen70('test.pdf','New pw 9');
   await p70.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
   const st71=await e70(()=>({pw:__f.App.pw?.user,prot:!!__f.App.protect?.open}));
@@ -2428,7 +3033,57 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const pwd73=await e70(()=>!!document.querySelector('.dlg.pw'));
   const c73=JSON.parse(PYX([`${path.join(D7,'pwchk.py')}`,`${f73}`,`New pw 9`,`Perm 8`]).toString());
   ok('Download from the home page’s ⋯ menu on a protected document asks only for its password, then downloads it with the same passwords and limits (user report)',!pwd73&&c73.nopw==='refused'&&c73.user&&c73.owner2&&c73.allow.print_lowres&&!c73.allow.print_highres&&/Quarterly review/.test(c73.text),[pwd73,c73]);
+  /* T2: a document with limits only, stored and reopened from the library, asks for the permissions password again */
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('form.pdf',null);
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.click('.dlg.pw .pw-t-open input');await p70.click('.dlg.pw .pw-t-res input');await p70.fill('.dlg.pw input[aria-label="Permissions password"]','Owner T2 secret');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>__f.App.protect?.restrict&&!document.getElementById('app').classList.contains('busy'),null,{timeout:15000}).catch(()=>{});await saved70();
+  const t2a=await e70(async()=>{const id=__f.App.docId,rec=JSON.stringify(await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id))),had=__f.App.pw?.owner;
+    await __f.Docs.close(id);return {id,had,stored:rec.includes('Owner T2 secret')};});
+  await e70(id=>__f.Lib.open(id),t2a.id);
+  await p70.waitForFunction(id=>__f.App.docId===id&&__f.App.pages.length>0,t2a.id,{timeout:15000}).catch(()=>{});await idle75();
+  const t2b=await e70(()=>({owner:__f.App.pw?.owner||null,restrict:!!__f.App.protect?.restrict}));
+  await p70.click('#pw-st');await p70.waitForSelector('.dlg.pw');
+  const t2c=await e70(()=>[...document.querySelectorAll('.dlg.pw input[type="password"]')].map(i=>i.value));
+  await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
+  ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
+  /* ----- Post-merge check (v1.1.5 with v1.1.3): an unchanged edit ended by the toolbar Undo must not lose the redo entry's password ----- */
+  await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await tile70('test.pdf',null);
+  await e70(()=>__f.History.push('PM edit A'));/* an earlier entry below the password's, for the 'below' variant */
+  await p70.click('#rail [data-group="export"]');await p70.click('#strip [data-act="protect"]');await p70.waitForSelector('.dlg.pw');
+  await p70.fill('.dlg.pw input[aria-label="Password"]','PM pw 1');await p70.fill('.dlg.pw input[aria-label="Password again"]','PM pw 1');
+  await p70.click('.dlg.pw footer .btn.primary');
+  await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+  const pmDoc=await e70(()=>__f.App.docId),pmRes=[];
+  for(const pmHow of ['below','actions','click']){
+    await e70(()=>__f.History.undoNow());
+    await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    await e70(()=>__f.setTool('edittext'));
+    const pmPos=await e70(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text)),r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;
+      return {x:r.left+(l.ux0+6)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await p70.mouse.click(pmPos.x,pmPos.y);
+    await p70.waitForFunction(()=>!!__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
+    const pmOn=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow!=='click') await e70(()=>__fi.Actions.run('undo'));
+    else{const bb=await p70.locator('#top [data-act="undo"]').boundingBox();await p70.mouse.click(bb.x+bb.width/2,bb.y+bb.height/2);}
+    await p70.waitForTimeout(300);await idle75();
+    const pmMid=await e70(()=>({on:!!__fi.TextEdit.on,undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    await e70(()=>__fi.Actions.run('redo'));
+    if(pmHow==='below'){await p70.waitForTimeout(200);await e70(()=>__fi.Actions.run('redo'));}/* the entry under the password's comes back first, then the password */
+    await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
+    const pmEnc=await encIn75(),pmPw=await e70(()=>({user:__f.App.pw?.user,pass:__f.App.sources.get(__f.App.primary).password}));
+    const pmEnd=await e70(()=>({undo:__f.History.undo.length,redo:__f.History.redo.length}));
+    if(pmHow==='below') await e70(()=>{__f.History.undo.splice(0,1);__f.History.ui();});/* later variants have nothing under the password's entry */
+    pmRes.push({how:pmHow,pmOn,pmMid,pmEnd,pmEnc,pmPw});
+  }
+  ok('an unchanged Edit text ended by the toolbar Undo (nothing left to undo) keeps the undone password on the redo entry: after Redo the password is back and Folio’s stored copy is encrypted (v1.1.3 review U1 with v1.1.5)',
+    pmRes.every(r=>r.pmOn.on&&r.pmMid.redo===(r.how==='below'?2:1)&&r.pmEnd.undo===(r.how==='below'?2:1)&&r.pmEnd.redo===0&&r.pmPw.user==='PM pw 1'&&r.pmPw.pass==='PM pw 1'&&r.pmEnc.mem&&r.pmEnc.stored),pmRes);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},pmDoc);
+  await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
   await e70(()=>{window.__pr=null;window.print=()=>{const L=[...document.querySelectorAll('#print-pages img')];window.__pr={n:L.length,pages:L.map(i=>i.parentElement.style.page),css:document.getElementById('print-css')?.textContent||'',on:document.body.classList.contains('printing'),loaded:L.every(i=>i.complete&&i.naturalWidth>0)};};});
@@ -2511,9 +3166,39 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('errors are kept for the details with their frames; blob URLs, file names and addresses are left out; an uncaught one in Folio’s code brings up Something went wrong with Report this',
     /\nRecent errors:\n1\. \d\d:\d\d:\d\d Folio showed: The images couldn’t be made\. fb-test\.\n2\. \d\d:\d\d:\d\d Error: fb-test one at \[blob\] and \[file\]\n(?: {3}.*\n)*3\. \d\d:\d\d:\d\d TypeError: fb-test two\n {3}at x \(index\.html:12:34\)$/.test(d88?.pre||'')
     &&!/127\.0\.0\.1|secret\.pdf/.test(d88.pre)&&t88.some(t=>t==='Something went wrong in Folio.Report this'),[d88?.pre,t88]);
-  for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
+  /* C4-6 and C4-7: Report this keeps an old draft but puts the message first; names the session has seen, and spaced file names, stay out of the message and details */
   await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',{kind:'problem',text:'My old draft.',steps:'',email:'',details:false});
+    const i=document.createElement('input');i.type='file';const dt=new DataTransfer();dt.items.add(new File(['x'],'my secret scan.pdf'));i.files=dt.files;document.body.append(i);i.dispatchEvent(new Event('change',{bubbles:true}));i.remove();
+    __f.toast('my secret scan.pdf couldn’t be opened. Tax Return 2025.pdf too.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88b=await fbd80();await p80.click('.fbk-det');const d88c=await fbd80();
+  ok('Report this over an old draft puts the message first and keeps the draft; the message and details leave out file names',
+    d88b?.text==='Folio showed: “[document] couldn’t [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
+  /* R7, R8: the open document's name (no picker involved) and the names of kept documents the session reads are left out too */
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);window.__dn80=__f.App.docName;__f.App.docName='jane doe medical';
+    __f.toast('jane doe medical couldn’t be saved.',{kind:'err'});});
+  await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
+  const d88d=await fbd80();await p80.click('.fbk-det');const d88e=await fbd80();
+  await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
+  const k88=await e80(async()=>{__f.App.docName=window.__dn80;const l0=__f.Lib.list;__f.Lib.list=async()=>[{id:'fb-k80',name:'kept zed quux notes',edited:1,created:1,opened:1,pages:1}];
+    try{await __f.Recent.render();}finally{__f.Lib.list=l0;}
+    const r=__f.Feedback.names().includes('kept zed quux notes');__f.Recent.L=null;try{await __f.Recent.render();}catch(e){}return r;});
+  ok('a document opened or renamed without a picker, and the kept documents the home page lists, are left out of Report this and the details',
+    d88d?.text==='Folio showed: “[document] couldn’t be saved.”\n\nWhat I was doing: '&&!/jane doe/.test(d88d.text)&&!/jane doe/.test(d88e?.pre||'')&&k88===true,[d88d?.text,d88e?.pre,k88]);
+  await e80(()=>{__f.Prefs.set('fbDraft',null);});
+  const s3k=await e80(async()=>{const L=__f.LibDB,id='fb-s3',nm='vexo plim scan';
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.put({id,name:'renamed vexo',edited:1,created:1,opened:1,pages:1});S.states.put({docName:'renamed vexo',sources:[{id:'s1',name:nm}],assets:[],snap:{pages:[]}},id);});
+    __f.Feedback.seen.delete(nm);__f.Feedback.seen.delete('renamed vexo');
+    let opened=null;try{opened=await Promise.race([__f.Lib.open(id),new Promise(r=>setTimeout(()=>r('timeout'),4000))]);}catch(e){opened=String(e);}
+    const r={opened,noted:__f.Feedback.names().includes(nm),scrubbed:__f.fbScrub(nm+' is missing from this browser’s copy.',__f.Feedback.names())};
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);});
+    for(const t of document.querySelectorAll('#toasts .toast')) t.remove();return r;});
+  ok('opening a kept document notes its source names (so a report leaves them out), even after a rename and without an extension (audit review S3)',s3k.opened===false&&s3k.noted&&!/vexo/.test(s3k.scrubbed),s3k);
+  for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');
+  await p80.fill('.fbk-text','Download check.');
   await p80.click('.fbk-show');const want89=(await fbd80())?.pre;
   const [dl89]=await Promise.all([p80.waitForEvent('download'),p80.click('.dlg.fbk-dlg footer .btn:text-is("Download")')]);
   const got89=require('fs').readFileSync(await dl89.path(),'utf8');
