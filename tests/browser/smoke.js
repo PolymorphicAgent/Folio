@@ -2242,7 +2242,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
   await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
   const n41=await e41(()=>__f.Docs.list.length),clean41=await e41(()=>!__f.App.dirty&&__f.Lib.ver===__f.Lib.saved);
-  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>!document.querySelector('.dlg button:has-text("Create PDF")')?.disabled).catch(()=>{});
+  await p41.setInputFiles('#f-open',png41);await p41.click('.dlg button:has-text("Open as new document")');await p41.waitForSelector('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>![...document.querySelectorAll('.dlg button')].find(x=>x.textContent.trim()==='Create PDF')?.disabled).catch(()=>{});/* in the page, so plain DOM: :has-text is Playwright's own */
   await p41.click('.dlg button:has-text("Create PDF")');await p41.waitForFunction(()=>__f.App.docName==='dot.pdf',null,{timeout:10000}).catch(()=>{});await p41.waitForTimeout(500);
   const im41=await e41(()=>({n:__f.Docs.list.length,open:__f.Docs.list.filter(e=>!e.parked).length,name:__f.App.docName}));
   ok('creating a PDF from images over a clean document parks it: no ghost tab (audit C1-2)',clean41&&im41.n===n41+1&&im41.open===1&&im41.name==='dot.pdf',[clean41,n41,im41]);
