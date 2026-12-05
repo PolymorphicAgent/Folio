@@ -128,3 +128,11 @@ Next step: Opus re-review (main session).
 - All round 3 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 4 (third Opus re-review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv115d_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] Y1 the opacity handler reads its value before it pushes; kp19 asserts the first input; sweep the image panel for the same pattern
+- [ ] Y2 a pointer tracker (window capture), laterRender waits for no pointer down and focus outside #insp-body; check with an unfocused slider drag
+- [ ] Y3 a matrix check: every image Inspector control during a moved crop
+
+Next step: fix round 4 (group A: Y1, Y2, Y3).
