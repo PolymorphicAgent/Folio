@@ -32,8 +32,8 @@ Group 4, fonts in saved files:
   **Decision:** embed a CID-keyed CFF font as its bare CFF table (FontFile3 /Subtype /CIDFontType0C) instead of the OpenType wrapper, keeping the codes and /W by CID (the spec's way, and how Acrobat writes such fonts). If pdfium still draws the wrong glyphs that way, renumber the charset to identity instead (as cffToCID does for name-keyed fonts) and write the codes and /W by glyph id. Name-keyed CFF fonts converted by cffToCID may stay as they are. The browser check 'saved, their glyphs are the right ones: drawn like the font file itself, by CID' must pass and its entry leaves tests/known-failures.json; the identity-font check keeps passing, and the suite's PDF.js stand-in still draws both right.
 
 Wrap-up (the agent's part; the main session does the merge prep):
-- [ ] Unit, server and browser suites pass (counts below)
-- [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
+- [x] Unit, server and browser suites pass (counts below)
+- [x] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
 - C2-1: Twin.get returns null for a key missing from TWINS; PdfFonts.face ignores a twin key not in TWINS (fontOf falls to o.font); FontPick.cur shows std for it; syncObjs paints each object in its own try/catch; UserFonts.changed warns instead of swallowing. o.tw is kept. Checks in smoke.js (part 2, fonts section): removed font paints with its page's other objects, saves in Times-Roman, returns on re-add, a throwing paint leaves others painted. Without the fix the check crashes. Added ObjTypes to window.__f in tests/browser/page.py.
@@ -47,7 +47,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - S-cid-1: PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
 
 ## Next step
-Group 4 is done. Wrap-up: run the full suites (unit, server, browser) once, then the main session does the merge prep.
+Opus review (main session)
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.
@@ -56,4 +56,4 @@ Group 4 is done. Wrap-up: run the full suites (unit, server, browser) once, then
 - On this machine use `python`, not `python3`.
 
 ## Suite counts (wrap-up)
-(not yet)
+Unit 263 passed, 0 failed; server 64 passed, 0 failed; browser 369 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round.
