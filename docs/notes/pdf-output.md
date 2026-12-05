@@ -71,7 +71,7 @@ The plan below came first; where it differs, the notes above win.
   - `shape`: `/Square` or `/Circle` with `/BS << /W sw /S /D /D [3sw 2sw] >>` when dashed, `/IC` = fill, and `/Rect` = the box (rotated shapes: use the rotated box's bounds and draw the rotated shape in the appearance).
   - `line`: `/Line` with `/L` from `lineEnds`, `/LE` mapping `open`→`/OpenArrow`, `closed`→`/ClosedArrow`, `circle`→`/Circle`, `square`→`/Square`, `diamond`→`/Diamond`, `/IC` = color for filled endings.
   - `ink`: `/Ink` with `/InkList` from `inkAbs`, and smoothed curves in the appearance.
-  - `text` with `ann`: `/FreeText` with `/DA` (font, size, color), `/BS` and border color, and `/IC`/background in the appearance. Lines come from `layoutText`, as for flattened text.
+  - `text` with `ann`: `/FreeText` with `/DA` (font, size, color; the font is the family's /Helv, /TiRo or /Cour, bold and italic left out on purpose: the appearance stream draws the right face, and standard names for styled faces aren't defined in a file's /DR, so a name a viewer can't resolve would be worse than the family), `/BS` and border color, and `/IC`/background in the appearance. Lines come from `layoutText`, as for flattened text.
   - The file's own annotations stay in the source pages and are copied along by pdf-lib unless their page is deleted.
 - **Outline:** rebuild from `App.outline`, mapping page ids to page refs and `y` to an XYZ top of `view[3] - y`. Drop entries whose page was deleted.
 - **Metadata:** write the Info dictionary from `App.meta`. If anything changed, remove or replace the stale XMP stream.

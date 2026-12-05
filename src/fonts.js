@@ -4,7 +4,7 @@
    collections), picked once and kept in this browser (IndexedDB). They work like the bundled twins, and ahead of them: an edit of PDF text in a font of the same family
    uses the user's font for characters the PDF's own copy lacks (subsets hold only what the document used), and for
    all of them when the PDF's font isn't embedded; on screen as a FontFace, and embedded in saved files by the twins'
-   embedder (CFF fonts as CIDFontType0 with FontFile3 /OpenType). Variable CFF2 fonts, and fonts whose licence forbids
+   embedder (CFF fonts as CIDFontType0 with FontFile3 /OpenType; a CID-keyed one whose CIDs differ from its glyph ids gets an identity charset in the embedded copy, so the codes are glyph ids). Variable CFF2 fonts, and fonts whose licence forbids
    embedding, are turned away with a reason. */
 Object.assign(ICONS,{fonts:'<path d="M3.5 19L8 5h1.6l4.5 14M5.3 13.6h7"/><path d="M15.5 19v-6a2.6 2.6 0 0 1 5.2 0v6M15.5 15.6h5.2"/>'});
 
@@ -107,12 +107,8 @@ function cffCids(c){
 }
 /* A family's key for matching: lower case, letters and digits only, MT and PS endings dropped */
 const sfKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/(psmt|mt|ps)$/,'');
-/* A CFF keyed by glyph names rewritten as CID-keyed, each glyph's CID its glyph id (Adobe-Identity-0): the PDF spec has
-   viewers use a name-keyed font's glyph ids as CIDs, but pdfium (Chrome's viewer) looks CIDs up through the charset, so
-   only a CID-keyed font draws the same everywhere. The Top DICT gets ROS, CIDCount, FDArray and FDSelect, its Private
-   DICT moves into the one Font DICT (with its Subrs after it), and the charset becomes the identity; CharStrings and
-   global subroutines are copied as they are. A CID-keyed font comes back unchanged; null when it can't be read. */
-function cffToCID(c){
+/* The readers and writers of CFF tables that cffToCID and cffIdentity share: INDEX, DICT, and byte joining */
+function cffKit(c){
   const u16=o=>(c[o]<<8)|c[o+1];
   const idx=o=>{
     const n=u16(o);
@@ -149,6 +145,15 @@ function cffToCID(c){
     return out;
   };
   const cat=(...A)=>{const n=A.reduce((a,x)=>a+x.length,0),out=new Uint8Array(n);let p=0;for(const x of A){out.set(x,p);p+=x.length;}return out;};
+  return {u16,idx,dict,writeIdx,cat};
+}
+/* A CFF keyed by glyph names rewritten as CID-keyed, each glyph's CID its glyph id (Adobe-Identity-0): the PDF spec has
+   viewers use a name-keyed font's glyph ids as CIDs, but pdfium (Chrome's viewer) looks CIDs up through the charset, so
+   only a CID-keyed font draws the same everywhere. The Top DICT gets ROS, CIDCount, FDArray and FDSelect, its Private
+   DICT moves into the one Font DICT (with its Subrs after it), and the charset becomes the identity; CharStrings and
+   global subroutines are copied as they are. A CID-keyed font comes back unchanged; null when it can't be read. */
+function cffToCID(c){
+  const {u16,idx,dict,writeIdx,cat}=cffKit(c);
   try{
     const hs=c[2],nameI=idx(hs),topI=idx(nameI.end),strI=idx(topI.end),gsI=idx(strI.end);
     if(topI.n!==1) return null;
@@ -170,6 +175,50 @@ function cffToCID(c){
     let at=head.length+names.length+top(f).length+strB.length+gs.length;
     f.charset=at;at+=charset.length;f.fds=at;at+=fds.length;f.cs=at;at+=chars.length;f.fda=at;at+=fda(0).length;
     return cat(head,names,top(f),strB,gs,charset,fds,chars,fda(at),priv,subs);
+  }catch(e){return null;}
+}
+/* A CID-keyed CFF whose charset isn't the identity (a glyph's CID differs from its glyph id: a subset of a big font)
+   rewritten with the identity charset, so a saved file's codes can be glyph ids and every viewer, pdfium included,
+   finds the same glyphs whatever it does with the charset. FDSelect (indexed by glyph id), CharStrings, the subroutines
+   and the Font DICTs' other entries (FontMatrix among them) are copied; the file is laid out anew (Top DICT, strings,
+   global subroutines, charset, FDSelect, CharStrings, FDArray, then each Private DICT with its subroutines) with every
+   offset rewritten. An identity charset comes back unchanged; null when the font can't be read. */
+function cffIdentity(c){
+  const {u16,idx,dict,writeIdx,cat}=cffKit(c);
+  try{
+    const hs=c[2],nameI=idx(hs),topI=idx(nameI.end),strI=idx(topI.end),gsI=idx(strI.end);
+    if(topI.n!==1) return null;
+    const T=dict(topI.off[0],topI.off[1]),get=op=>T.find(x=>x.op===op);
+    if(!get(1230)) return null;
+    const cs=get(17),fda=get(1236),fds=get(1237),chs=get(15);
+    if(!cs||!fda||!fds||!chs||chs.vals[0]<=2) return null;
+    const csI=idx(cs.vals[0]),n=csI.n,fa=idx(fda.vals[0]),fo=fds.vals[0];
+    const ident=cffCids(c);
+    if(!ident||ident.every((v,g)=>v===g)) return c;
+    let fdsB;
+    if(c[fo]===0) fdsB=c.subarray(fo,fo+1+n);
+    else if(c[fo]===3) fdsB=c.subarray(fo,fo+5+3*u16(fo+1));
+    else return null;
+    const i5=v=>[29,(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255];
+    const charset=Uint8Array.from(n>1?[2,0,1,((n-2)>>8)&255,(n-2)&255]:[0]);
+    const top=f=>writeIdx([Uint8Array.from(T.flatMap(x=>x.op===15?[...i5(f.charset),15]:x.op===17?[...i5(f.cs),17]:x.op===1236?[...i5(f.fda),12,36]:x.op===1237?[...i5(f.fds),12,37]:[...x.raw]))]);
+    /* each Font DICT's Private DICT, with the subroutines it points to, as one block */
+    const blocks=[],fds0=[];
+    for(let i=0;i<fa.n;i++){
+      const D=dict(fa.off[i],fa.off[i+1]),pv=D.find(x=>x.op===18);
+      if(!pv||pv.vals.length<2) return null;
+      const size=pv.vals[0],po=pv.vals[1],P=dict(po,po+size),sub=P.find(x=>x.op===19);
+      let end=po+size;
+      if(sub){if(sub.vals[0]<0) return null;end=Math.max(end,idx(po+sub.vals[0]).end);}
+      blocks.push(c.subarray(po,end));fds0.push({D,size});
+    }
+    const fdaB=offs=>writeIdx(fds0.map((f,i)=>Uint8Array.from([...f.D.filter(x=>x.op!==18).flatMap(x=>[...x.raw]),...i5(f.size),...i5(offs[i]),18])));
+    const head=c.subarray(0,hs),names=c.subarray(nameI.o,nameI.end),strB=c.subarray(strI.o,strI.end),gs=c.subarray(gsI.o,gsI.end),chars=c.subarray(csI.o,csI.end);
+    const f={charset:0,fds:0,cs:0,fda:0};
+    let at=head.length+names.length+top(f).length+strB.length+gs.length;
+    f.charset=at;at+=charset.length;f.fds=at;at+=fdsB.length;f.cs=at;at+=chars.length;f.fda=at;at+=fdaB(blocks.map(()=>0)).length;
+    const offs=blocks.map(b=>{const o=at;at+=b.length;return o;});
+    return cat(head,names,top(f),strB,gs,charset,fdsB,chars,fdaB(offs),...blocks);
   }catch(e){return null;}
 }
 /* What a font answers to: its family's key (it groups the styles), other names it goes by, and its PostScript name's key */

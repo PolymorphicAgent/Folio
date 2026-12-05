@@ -44,7 +44,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - C3-9: eachActionOf/goToFixer in save.js; fixAnnots handles non-Link annots' and the page's A/AA, pruneFields the fields'. OpenAction, named dests and bookmarks were already handled. Check in smoke.js (same section).
 - Independent check of group 3: C3-3's wrap was redundant (pdf-lib's PageLeaf.normalize, called by PageOps' constructor, already wraps /Contents in q...Q), and its browser check passed without the fix; removed the PageOps.done change, kept the check as a guard. C3-7, S-chars-16 and C3-9 checks fail without their fixes.
 - S-chars-17: the FreeText /DA names FFONT[o.font] (/Helv, /TiRo, /Cour). Check in smoke.js part 2 (comments section); fails without the fix.
-- S-cid-1: PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
+- S-cid-1 (superseded by AC8, see Done (group C)): PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
 
 ## Next step
 Opus review (main session)
@@ -73,9 +73,9 @@ Group B, the writer:
 - [x] ACN2 C3-9 checks: /AA, page /AA, /Next, the insert run; destsToIdx remaps page /AA
 - [x] ACN3 urlAscii survives a lone surrogate
 Group C, fonts in saved files, docs:
-- [ ] AC8 every CFF font with the OpenType wrapper; non-identity CID fonts get an identity charset and codes by glyph id; char-box, line-break and PDF.js checks
-- [ ] ACN4 bold and italic left out of /DA on purpose (audit, pdf-output.md, decisions.md)
-- [ ] ACN5 docs consistent with AC8; status.md's v1.1.4 bullet moved to the feature sections
+- [x] AC8 every CFF font with the OpenType wrapper; non-identity CID fonts get an identity charset and codes by glyph id; char-box, line-break and PDF.js checks
+- [x] ACN4 bold and italic left out of /DA on purpose (audit, pdf-output.md, decisions.md)
+- [x] ACN5 docs consistent with AC8; status.md's v1.1.4 bullet moved to the feature sections
 
 Done (group A): AC1 Lib.refontPage (view-free, per-page pending promise; wrapper on PdfWriter.build awaits it; prewarmed in Docs.activate and Lib.open); AC2 S.fontSet from FontPick.apply (streams.js `same`, text.js revert); AC3 inlKey appends bg/opacity/lh only when set, legacy edits (no inlS) keep o.inl through a session that leaves the style, nothing touched when the session changed nothing. Checks in smoke.js part 2 (four, each seen failing on the previous src); font3.pdf in page.py; TextEdit and inlKey exposed on __f. Unit 263, browser parts 1-3 pass.
 
@@ -83,4 +83,6 @@ Done (group B): AC4 pruneFields collects kept field refs and filters /CO; AC5 /B
 
 Review of group B: the dict branch of eachAction now drops dangling entries from a dropped action's /Next before using the first one (it threw on a non-dict). Suites: unit 263, part 2 152 pass; the old src fails the GoTo, chain, CO, thread and picture checks.
 
-Next step: group C (AC8, ACN4, ACN5).
+Done (group C): AC8 cffKit (shared helpers, cffToCID refactored onto it) and cffIdentity (fonts.js): a CID-keyed CFF with non-identity charset is laid out anew with an identity charset; Twin.get keeps the rewritten copy as F.emb (sfBuild, OTTO), twinsDone embeds E.T.emb||E.T.bytes as /OpenType always, codes are glyph ids; only if the rewrite fails do F.cid/F.gid (codes by CID) stay. The bare-CFF path is gone. Checks: unit (identity charset, font still reads, idempotent); smoke.js part 2 fonts section: pdfium char boxes of the Unifont lines < 2x font size and extracted text keeps its lines (both fail on the previous src: 0 boxes found and 'ABCDE ABCDE' on one line), the PDF.js stand-in canvas (zoom 3) compared with the font file by cffchk.py for the sparse and the full font, against a control text (passes before and after: a guard). ACN4: audit, pdf-output.md, decisions.md say bold and italic are left out of /DA on purpose. ACN5: files.md, fonts.js header, text-and-fonts.md, audit S-cid-1 resolution; status.md's v1.1.4 bullet moved into the Edit and Export rows. Suites: unit 264, browser parts 1-3 116, 155, 112 pass.
+
+Next step: Opus review (main session)

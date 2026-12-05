@@ -1399,14 +1399,19 @@ print(json.dumps(out))`);
   const uniTxt=PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;c=TTFont(sys.argv[1]).getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])`,UNI]).toString().trim();
   require('fs').writeFileSync(path.join(D7,'cffchk.py'),`import sys,json,pikepdf,pypdfium2 as pd
 from PIL import Image,ImageFont,ImageDraw
-f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4
+f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4;png=sys.argv[9] if len(sys.argv)>9 else None
+if png: S=float(sys.argv[10])
 P=pikepdf.open(f);fonts=[]
 for v in P.pages[0].Resources.Font.values():
   if v.get('/Subtype')=='/Type0':
     d=v.DescendantFonts[0];fd=d.FontDescriptor;f3=fd.get('/FontFile3')
     fonts.append([str(v.BaseFont),str(d.Subtype),str(f3.get('/Subtype')) if f3 is not None else ''])
 doc=pd.PdfDocument(f);pg=doc[0];text=pg.get_textpage().get_text_range()
-im=pg.render(scale=S).to_pil().convert('L').crop((int(x*S),int(y*S),int((x+w)*S),int((y+hh)*S)))
+tp=pg.get_textpage();H=pg.get_height();hs=[]
+for i in range(tp.count_chars()):
+  l,b,r,t=tp.get_charbox(i)
+  if x<=(l+r)/2<=x+w and H-(y+hh)<=(b+t)/2<=H-y: hs.append(round(t-b,1))
+im=(Image.open(png) if png else pg.render(scale=S).to_pil()).convert('L').crop((int(x*S),int(y*S),int((x+w)*S),int((y+hh)*S)))
 fnt=ImageFont.truetype(ff,int(round(sz*S)));R=Image.new('L',(int(len(txt)*sz*S*1.2)+40,int(sz*S*2)),255);ImageDraw.Draw(R).text((10,10),txt,font=fnt,fill=0)
 def prof(a):
   W,H=a.size;px=a.load();cols=[sum(1 for j in range(H) if px[i,j]<128) for i in range(W)];ink=[i for i,c in enumerate(cols) if c]
@@ -1417,7 +1422,7 @@ def corr(a,b):
   if not a or not b: return 0
   ma,mb=sum(a)/len(a),sum(b)/len(b);va=sum((p-ma)**2 for p in a)**.5;vb=sum((q-mb)**2 for q in b)**.5
   return sum((p-ma)*(q-mb) for p,q in zip(a,b))/(va*vb) if va and vb else 0
-print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
+print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max(hs) if hs else 0}))`);
   const p28=await b.newPage({viewport:{width:1300,height:900}});p28.on('pageerror',e=>errs.push(e.message));
   await p28.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e28=(f,a)=>p28.evaluate(f,a);
@@ -1449,16 +1454,26 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]),C3=cffChk(UNIFULL,uniTxt,o28.boxes[2]);
   let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt,UNI]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
   const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&(x[2]==='/OpenType'||x[2]==='/CIDFontType0C'));
-  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 (bare CFF for CID-keyed ones), text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
+  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 (CID-keyed ones with an identity charset), text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by glyph names (Latin Modern)',C1.corr>0.85,[C1.corr]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (the full Unifont sample, glyph ids equal to CIDs)',C3.corr>0.85,[C3.corr,C3.fonts,uniTxt]);
   ok('the sparse CID font was embedded (CIDFontType0) and rendered: its font found and a finite correlation, so a crash or an empty render is a failure, not a known one',(C2.fonts||[]).some(f=>/Sparse/.test(f[0])&&f[1]==='/CIDFontType0')&&Number.isFinite(C2.corr)&&(C2.text||'').includes(uniTxt),[C2.fonts,C2.corr,C2.text,uniTxt]);
+  /* pdfium's character boxes: a box four times the font size, or lines run together in the copied text, is the bare-CFF failure (AC8) */
+  ok('saved, the characters of the Unifont lines have boxes of about the font size in pdfium (selection highlights), whatever the font’s own units',C3.boxh>0&&C3.boxh<2*o28.boxes[2][4]&&C2.boxh>0&&C2.boxh<2*o28.boxes[1][4],[C3.boxh,C2.boxh,o28.boxes[1][4]]);
+  ok('saved, copied text keeps its lines (pdfium text extraction of the three CFF lines)',/Hello CFF fonts\s*[\r\n]+\s*\S+\s*[\r\n]+\s*\S+/.test(C1.text||'')&&new RegExp(uniTxt+'\s*[\r\n]+\s*'+uniTxt).test(C3.text||''),[C1.text,C3.text]);
   ok('the codes saved for the sparse CID font, read through its embedded charset, are the glyphs its own cmap gives for those letters (holds before and after any fix of S-cid-1)',CS2.ok&&CS2.codes.length===uniTxt.length,CS2);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (a CID-keyed font whose glyph ids differ from its CIDs)',C2.corr>0.85,[C2.corr,uniTxt]);
   await e28(()=>{__f.App.dirty=false;});
   const [fc51]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('#top [data-act="open"]')]);await fc51.setFiles(f50);
   await p28.waitForFunction(()=>__f.App.docName==='cff.pdf'&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:20000}).catch(()=>{});
   const r28=await e28(()=>document.querySelector('#pages .pw .textLayer')?.textContent||'');
+  /* the suite's PDF.js stand-in draws the CID fonts of the saved file: its canvas, compared with the font file as pdfium's render is */
+  await e28(()=>__f.setZoom(3,{mode:'custom'}));await p28.waitForTimeout(2500);
+  const cv28=await e28(()=>{const c=document.querySelector('#pages .pw canvas');return c?{png:c.toDataURL('image/png'),k:c.width/(c.getBoundingClientRect().width/__f.App.z)}:null;});
+  const cvF=path.join(D7,'cff-canvas.png');if(cv28) require('fs').writeFileSync(cvF,Buffer.from(cv28.png.split(',')[1],'base64'));
+  const cvChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.slice(0,5).map(String),cvF,String(cv28.k)]).toString());}catch(e){console.log('cffchk (canvas) failed',String(e.stderr||e).slice(-300));return {};}};
+  const V2=cv28?cvChk(UNI,uniTxt,o28.boxes[1]):{},V3=cv28?cvChk(UNIFULL,uniTxt,o28.boxes[2]):{},V0=cv28?cvChk(UNI,uniTxt[0].repeat(uniTxt.length),o28.boxes[1]):{};
+  ok('the PDF.js stand-in draws the saved CID fonts right (the sparse one and the full sample, compared with the font file, and unlike the first letter repeated)',V2.corr>0.85&&V3.corr>0.85&&V2.corr>V0.corr+0.1,[V2.corr,V3.corr,V0.corr,cv28&&cv28.k]);
   ok('the saved file opens again in Folio with that text',/Hello CFF fonts/.test(r28),r28.slice(-80));
   /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

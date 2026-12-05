@@ -1,7 +1,7 @@
 """Structural check of a CID-keyed user font in a saved PDF, independent of any viewer: the character codes written for a
 text are mapped through the embedded font program's CFF charset to glyph ids, and each must be the glyph the font's own
 cmap gives for that character. Holds for the sparse test font today (CIDs written as codes) and after any fix of S-cid-1
-(renumbered charset or bare CFF), so it is not a known failure.
+(the renumbered charset embedded since v1.1.4), so it is not a known failure.
 Usage: python cidcheck.py saved.pdf FamilyRegex text fontfile   (prints JSON: {found, codes, gids, expected, ok})"""
 import io, json, re, sys
 
