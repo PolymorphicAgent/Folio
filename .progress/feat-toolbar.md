@@ -1,0 +1,51 @@
+# Progress: v1.2.0 Toolbar layout (feat/toolbar)
+
+Branch `feat/toolbar`, worktree `.worktrees/feat-toolbar`. The plan is this version's section of docs/roadmap.md (copied below as the checklist, with the main session's decisions). CLAUDE.md's rules apply, including "When a feature lands".
+
+## Goal
+The pen easy to find and the Annotate strip shorter (the user's main issue 1; their choice of a, b and c, not d), and improvement E (disabled buttons). Annotate becomes: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen | Text box, Shapes, Measure (11 buttons now, 12 once v1.2.2 adds the Eraser after the Pen).
+
+## Checklist, in the steps the agents take in turn
+
+Step A, split buttons and the Annotate layout:
+- [ ] A1 Split buttons: a strip item `{id, label, items}` (an object in a group's `items`, beside tool and action ids and '|'). The main part runs the last member used (icon and label of that member, remembered in Prefs per split id; the default is the first member); the arrow opens a Menu of the members with their keys. Shapes = rect, ellipse, line, arrow. Measure = mdist, mperim, marea, then a separator and Scale (`mscale`, an action: run from the menu, never becomes the "last used" main part).
+- [ ] A2 One helper (for example `groupTools(g)` in app.js) flattens a group's items to plain ids (split members included, separators dropped), used by every reader of `group.items`: renderStrip, setGroup (`g.items.includes(App.tool)`), the tool-key lookup in onKeyDown, help.js's tool rows, StripFit's More menu, and the code that splices or pushes into items (forms.js puts 'stamp' after 'note'; pdfimages.js and pagetools, watermark, fonts, imgtools, measure, ocr, redact, save, print, protect push into theirs). R, O, L, A (rect, ellipse, line, arrow) and D (distance) still pick their tools directly by key, as the other members' keys do.
+- [ ] A3 The Annotate group's items become `['note','stamp','highlight','underline','strike','|','pen','|','textbox',SHAPES,MEASURE]` (comments.js:993 sets the list, forms.js:392 inserts stamp, measure.js:216 pushes the measure tools: make them build the final layout; keep each file's own tools registered where they are).
+- [ ] A4 A `bus.on('tool')` listener keeps a split button's main part on the member in use however it was chosen (keys, menus, the tour, Escape back to Select leaves it on the last member); renderStrip follows the same rule; a split button is aria-pressed (and highlighted like a tool) while one of its members is the tool.
+- [ ] A5 Code that finds a member's button by `#strip [data-tool="…"]` (fillsign.js:496 anchors, forms.js:355 stamp popover, app.js:44 aria-pressed) falls back to its split button: give the split button's main part `data-tool` of its current member, or add a small helper `stripBtn(id)` and use it at those call sites.
+- [ ] A6 Checks (smoke.js): the Annotate strip's order and count; each split menu's members and keys; choosing a member from the menu makes it the tool and the main part; the main part following a tool chosen by its key (R, then L, then D) and through setTool from code; Scale from the menu opens its dialog and doesn't become the main part; the last member used survives a reload (Prefs); the shortcut sheet still lists every Annotate tool key; screenshots of both split menus open.
+
+Step B, fitting the strip:
+- [ ] B1 Pinning: items marked `pin` (the Pen now; the Eraser from v1.2.2) never move into More, at any width; StripFit sheds the others from the end first, skipping pinned ones (look.js:278).
+- [ ] B2 The More menu keeps its groups' separators (status.md's gap): a '|' between hidden items becomes a Menu separator ('-'), with no separator first, last or doubled. A split button hidden in More shows as its members (a submenu if Menu supports one; otherwise its members in a run between separators, Scale included).
+- [ ] B3 S-pen-6: StripFit's comment says only the window width (and rebuilds) re-fit the strip; side panels don't change its width.
+- [ ] B4 The Edit group's rail icon is no longer a pencil (it read as the Pen): a text-and-cursor style icon of its own (Groups in app.js:7 uses 'pen'; the Pen tool uses 'ink'). Keep icons in the existing ICONS style (24-unit viewBox strokes).
+- [ ] B5 The top bar at about 900 px with a document open: the zoom box no longer covers the Settings and shortcut buttons (status.md's gap; find the cause in head.html's top-bar CSS, check 800 to 1000 px and 390 px).
+- [ ] B6 Checks: the strip at 2560, 1920, 1440, 1280, 1024, 768 and 390 px in Annotate with a document open: the Pen visible (not in More) at every width, no strip overflow, More holding the rest; More's separators (no leading, trailing or doubled ones); the top bar at 900 px: the zoom box's rect doesn't intersect the Settings or shortcut buttons; screenshots at 2560 and 390 px and at 900 px (top bar).
+
+Step C, disabled buttons:
+- [ ] C1 The strip shows an action disabled (the `disabled` attribute and a dimmed style) when its existing `on()` test, the gate Actions.run uses (app.js:3), is false. Refreshed on page, current-page, document and undo changes (bus events: find the ones that exist, for example 'pages', 'cur', 'doc', 'restore', 'change') and when the page selection changes: PageSel (organize.js:36) gets a change hook (for example `bus.emit('pagesel')` in set()). More's menu items follow it (a Menu item with `disabled`).
+- [ ] C2 Organize's own `data-need` disabling (organize.js:306, 366) keeps working: a button is disabled when either rule says so (combine, don't overwrite).
+- [ ] C3 History's own handling of the Undo and Redo buttons stays as it is (they are in the top bar, not the strip; don't double-handle them).
+- [ ] C4 S-pen-5: Remove crop (pagetools.js:136) is disabled when no target page is cropped, and enabled once one is (after a crop, after selecting a cropped page in Organize).
+- [ ] C5 Checks: Remove crop disabled on an uncropped document, enabled after a crop and disabled again after Remove crop (and after Undo of the crop); in More (a narrow strip), its menu item is disabled too; Split disabled with one page; a disabled button's click does nothing and shows no error.
+
+Step D, the tour, the shortcut sheet and docs:
+- [ ] D1 Tour: the Annotate page shows the Shapes and Measure buttons (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
+- [ ] D2 Shortcut sheet: the Annotate tools (including split members) keep their keys; nothing new is bound (no new Keys.bind combos, so no new Help rows unless one is added).
+- [ ] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md (the strip, the gaps fixed: More's separators, the 900 px top bar), files.md, extending.md (split buttons and `pin` as strip items; the flatten helper is how code reads a group's tools; PageSel's change event; disabled actions follow `on()`), notes/look.md if the strip's fitting rules are described there, README.md (what this adds moves from "Coming in version 2.0" into "What it does", if listed).
+
+Wrap-up (the agents' part; the main session does the merge prep):
+- [ ] Unit, server and browser suites pass
+- [ ] Docs checked against the final code
+
+## Done
+
+## Next step
+Step A (an implementer agent).
+
+## Gotchas
+- Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.
+- Never use `git stash` (the stash is shared by every worktree). Never detach HEAD: no `git checkout <commit>` or `git switch --detach`; to see old code use `git show <rev>:<path>`, and to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`. `git branch --show-current` must print feat/toolbar before every commit.
+- Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; in the background). `FOLIO_PART=1|2|3` runs a third.
+- smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`.
