@@ -211,3 +211,10 @@ v1.1.3 merged to main first (6dc23ff), so this branch merged main in (one confli
 - [x] PM2 Unit, server and browser suites pass on the merged branch.
 PM1 and PM2 done. The check is in smoke.js part 3 after T2 (variants: Undo with an earlier entry below the password's, Actions.run('undo') and a real click on the toolbar Undo with nothing below). Fail-proof: the old length-counting step wrapper (1973e54's protect.js, which differs only in that wrapper) fails the two nothing-below variants (the hook's revert restores the redo entry, so the length grows and the entry's password is overwritten with the current, empty one; Redo then leaves App.pw and the stored copy unencrypted); replacing the redo array in drop and revert fails the below variant (the undone entry goes into the stale array and is lost), with the old wrapper it passes that variant, so both variants are needed. Counts: unit 268, server 64, browser 430 passed, 1 known (S-cid-1).
 Next step: Opus re-review of round 7 and the merge (main session).
+
+## Review round 8 (seventh Opus re-review: round 7 and the merge, 2026-12-05): fixes
+No must-fix or should-fix defects in round 7, the merge or the post-merge check. Three nits, all to fix (findings and decisions: the main session's rv115h_fixes.md, passed to the fix round).
+- [ ] AD1 A toast's Undo keeps its meaning: CmPop's outside-press handler no longer returns early for a toast's Undo (the popup closes first, so with an empty new note open the toast undoes what it named); decisions.md corrected
+- [ ] AD2 A real-click check: a toast's Undo with an empty new note's popup open (fails on 9303660)
+- [ ] AD3 The post-merge check closes and removes its password-protected document, as T2 does
+Next step: fix round 8 (agents), then the eighth re-review.
