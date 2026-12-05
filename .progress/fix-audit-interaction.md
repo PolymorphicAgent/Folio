@@ -58,9 +58,9 @@ Opus review (main session)
 ## Review round 1 (Opus review, 2026-12-04): fixes
 The findings, with evidence, the skeptics' verdicts and the main session's decisions, are in the session scratchpad file named in the agents' prompts (rv115_fixes.md); this list is the checklist. Never use `git stash` (shared by every worktree).
 Group A, text editing:
-- [ ] V9 (must-fix) Edit text hover loops forever on a page whose text can't be read
-- [ ] VN3 TextModel.failed forgotten when the source reloads or the document changes
-- [ ] VN2 the C2-9 check drives a real Inspector control if reachable
+- [x] V9 (must-fix) Edit text hover loops forever on a page whose text can't be read
+- [x] VN3 TextModel.failed forgotten when the source reloads or the document changes
+- [x] VN2 the C2-9 check drives a real Inspector control if reachable
 Group B, undo history:
 - [ ] V4 History.drop(s)/revert(s) act only on their own entry; Crop records its entry
 - [ ] V3 closing an empty new note gives Redo back when its entry is on top
@@ -74,4 +74,6 @@ Group C, pointer, turned pages, docs:
 - [ ] V1 status.md line 57 reworded (measurement box, paste)
 - [ ] VN1 the S-measure-26 check also proves line, label and fill still take clicks
 
-Next step (review round 1): Group A, V9.
+Group A done: V9 (TeHover re-runs update only when a model came back; check hovers a failing page, proves a timer fires and the box is hidden; hangs without the fix), VN3 (TextModel.failed is a Map key -> source; retried when the source object changed or TextCache has the page; cleared on 'doc' too), VN2 (the check clicks the Inspector's real Wrap button mid-edit). Part 2 passes (146). Test hook: __fi gains TeHover, TextCache.
+
+Next step (review round 1): Group B, V4.

@@ -707,8 +707,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p12.waitForFunction(()=>__fi.TextEdit.on,null,{timeout:5000}).catch(()=>{});
   const c24=await e12(()=>{const S=__fi.TextEdit.on;return S?{id:S.o.id,text:S.o.text}:null;});
   ok('a press on an unedited line beside a turned edit’s box (not on its rotated cover) edits that line, not the turned text (C2-4)',!!c24&&c24.id!=='txzz'&&/Costs stayed/.test(c24.text),c24);
-  const h24=await e12(()=>{const f=__f,n0=f.History.undo.length;f.History.push('Change text width');/* the Inspector's Width control, mid-edit */__fi.TextEdit.done();return {n0,n:f.History.undo.length};});
-  ok('ending an unchanged edit leaves history entries the Inspector pushed meanwhile (C2-9)',h24.n===h24.n0+1,h24);
+  const h24=await e12(()=>{const f=__f,n0=f.History.undo.length,btn=[...document.querySelectorAll('#insp button,.inspector button,aside button')].find(b=>b.textContent.trim()==='Wrap'&&b.offsetParent);
+    if(btn) btn.click();/* the Inspector's real Width control, mid-edit */
+    const n1=f.History.undo.length,top=f.History.undo[n1-1]?.label,below=f.History.undo[n1-2]?.label;__fi.TextEdit.done();
+    const u=f.History.undo;return {btn:!!btn,n0,n1,n:u.length,top:u[u.length-1]?.label,below:u[u.length-2]?.label,topBefore:top,belowBefore:below};});
+  ok('ending an unchanged edit leaves the history entry the Inspector’s Width control pushed meanwhile, with the edit’s entry below it (C2-9)',h24.btn&&h24.top==='Change text width'&&h24.below==='Edit text'&&h24.n===h24.n0+1,h24);
   const b24=await e12(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='pzz'&&o.id!=='txzz'&&!o.patch);return true;});
   const pt24=await e12(()=>{const f=__f,t='a\n'.repeat(400000)+'tail';let thrown=null;const n0=f.App.pages[0].objs.length;
     let ret=null;try{ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});}catch(e){thrown=String(e.stack).slice(0,500);}
@@ -716,10 +719,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     return {thrown,ret,cur:f.App.cur,added:f.App.pages[0].objs.length-n0,len:o.text?.length,toast:[...document.querySelectorAll('.toast')].some(x=>/first 20,000/.test(x.textContent))};});
   ok('pasting a huge text works, keeps 20,000 characters and says so (C2-10)',!pt24.thrown&&pt24.added===1&&pt24.len===20000&&pt24.toast,pt24);
   const m24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage;let calls=0,thrown=null,r1,r2;
-    f.TextModel.cache.delete(f.TextModel.key(p));src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
+    const k=f.TextModel.key(p),tc=__fi.TextCache.get(k);f.TextModel.cache.delete(k);__fi.TextCache.delete(k);/* the text layer's copy would make a retry succeed (VN3) */src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
     try{r1=await f.TextModel.get(p);r2=await f.TextModel.get(p);}catch(e){thrown=String(e);}
-    src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
+    if(tc) __fi.TextCache.set(k,tc);src.pdf.getPage=g;f.TextModel.failed?.clear();return {thrown,r1,r2,calls};});
   ok('a page whose text cannot be read gives no model, once, instead of a rejection (C2-11)',!m24.thrown&&m24.r1===null&&m24.r2===null&&m24.calls===1,m24);
+  const v24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);
+    const tc=__fi.TextCache.get(k);__fi.TextCache.delete(k);f.TextModel.cache.delete(k);f.TextModel.failed.clear();src.pdf.getPage=()=>Promise.reject(new Error('bad page'));
+    f.setTool('edittext');const r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+Math.min(r.height/2,300);
+    const ev={clientX:x,clientY:y,target:document.body};__fi.TeHover.move(ev);
+    await new Promise(r=>requestAnimationFrame(()=>r()));
+    const alive=await Promise.race([new Promise(r=>setTimeout(()=>r(true),200)),new Promise(r=>setTimeout(()=>r(false),3000))]);
+    const hidden=__fi.TeHover.el.hidden,failedNow=f.TextModel.failed.has(k);
+    src.pdf.getPage=g;f.TextModel.failed.clear();if(tc) __fi.TextCache.set(k,tc);
+    /* a page that failed in an earlier load of its source is retried (VN3) */
+    f.TextModel.failed.set(k,{});const m=await f.TextModel.get(p);f.TextModel.cache.delete(k);f.TextModel.failed.clear();f.setTool('select');
+    return {alive,hidden,failedNow,retried:!!m};});
+  ok('hovering Edit text over a page whose text cannot be read does not hang, and a page that becomes readable is retried (V9, VN3)',v24.alive&&v24.hidden&&v24.failedNow&&v24.retried,v24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});

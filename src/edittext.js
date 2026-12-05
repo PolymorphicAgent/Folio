@@ -4,7 +4,7 @@
    on top in the closest matching font, size, weight and color. Leaving it unchanged undoes it all. */
 const TextCache=new Map();
 const TextModel={
-  cache:new Map(),failed:new Set(),/* keys of pages whose text could not be read: no model, and no retry on every hover frame */
+  cache:new Map(),failed:new Map(),/* page key -> the source it failed in, for pages whose text could not be read: no model, and no retry on every hover frame; forgotten when the source is replaced, when the page's text loads elsewhere, and on a document change */
   /* a page's model key and text: the PDF's own (TextCache, per source page); ocr.js adds recognized words, also on pages
      made from images, whose model has no PDF page (has) */
   key(p){return p.src!=null?p.src+':'+p.si:'p:'+p.id;},
@@ -14,8 +14,11 @@ const TextModel={
   async get(p){
     const k=this.key(p),hit=this.cache.get(k);
     if(hit) return hit;
-    if(this.failed.has(k)) return null;
-    try{return await this.load(p,k);}catch(err){this.failed.add(k);return null;}
+    if(this.failed.has(k)){
+      if(this.failed.get(k)===App.sources.get(p.src)&&!TextCache.has(k)) return null;
+      this.failed.delete(k);/* its source was loaded again, or its text layer read the page after all */
+    }
+    try{return await this.load(p,k);}catch(err){this.failed.set(k,App.sources.get(p.src)||null);return null;}
   },
   async load(p,k){
     let page=null,tc={items:[],styles:{}};
@@ -89,6 +92,7 @@ const TextModel={
   }
 };
 bus.on('reset',()=>{TextCache.clear();TextModel.cache.clear();TextModel.failed.clear();});
+bus.on('doc',()=>TextModel.failed.clear());
 const usedLines=p=>new Set(p.objs.filter(o=>o.type==='patch').flatMap(o=>o.lines||[]));
 function lineRect(l){return {x:l.ux0,y:l.uy-l.asc*l.size,w:l.ux1-l.ux0,h:(l.asc+l.desc)*l.size};}
 function lineAt(m,P,used){
@@ -224,7 +228,7 @@ const TeHover={
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit||hit.p.src==null||e.target?.closest?.('.ly-objs .ob')){this.hide();return;}
     const m=TextModel.peek(hit.p);
-    if(!m){TextModel.get(hit.p).then(()=>{if(this.ev===e) this.update();});this.hide();return;}
+    if(!m){TextModel.get(hit.p).then(m2=>{if(m2&&this.ev===e) this.update();});this.hide();return;}
     const used=usedLines(hit.p);
     for(const k of keptKeys(hit.p,m)) used.delete(k);/* a line an edit kept part of can be pressed again */
     const l=lineAt(m,hit,used);
