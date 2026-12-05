@@ -208,12 +208,20 @@ Tools.add({id:'image',label:'Image',icon:'image',key:'i',
 group('edit').items.push('image');
 group('edit').note='Text editing arrives in stage 2b.';
 
+/* The page is found by id: an Undo or Redo while the images decode replaced the page objects; a page that is really gone frees them */
+function dropImages(files,hit){
+  return loadImages(files).then(as=>{
+    if(!as.length) return;
+    if(App.pages.some(q=>q.id===hit.p.id)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});
+    else as.forEach(a=>Img.discard(a));
+  });
+}
 /* Drop images straight onto a page (anywhere else still offers inserting pages) */
 Drops.push((files,e)=>{
   if(!App.pages.length||!files.length||!files.every(isImgFile)) return false;
   const hit=pageAtPoint(e.clientX,e.clientY);
   if(!hit) return false;
-  loadImages(files).then(as=>{if(as.length&&App.pages.includes(hit.p)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});});
+  dropImages(files,hit);
   return true;
 });
 /* Paste screenshots and copied images onto the current page */

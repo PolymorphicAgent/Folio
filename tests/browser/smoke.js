@@ -1172,13 +1172,37 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await p19.keyboard.type('a');await p19.keyboard.press('Backspace');
     await e19(()=>{document.querySelector('#desk').focus();});
     const ne0=errs.length;
-    if(how==='key') await p19.keyboard.press('Control+z');else await e19(()=>__fi.Actions.run('undo'));
+    if(how==='key') await p19.keyboard.press('Control+z');else await p19.click('#top [data-act="undo"]');
     await p19.waitForTimeout(150);
     const na19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};
       __f.History.undoNow();r.after={undo:lab(H.undo),n:A.pages[A.cur].objs.length-window.__nn0};H.clear();return r;});
-    ok('undo with a new note’s popup open (text typed and deleted) leaves Add note on Undo, the edit on Redo and the note, which one more Undo removes ('+how+') (AA2)',na19.undo==='Add note'&&na19.redo==='Edit comment'&&na19.n===1&&!na19.pop&&na19.after.undo===''&&na19.after.n===0&&errs.length===ne0,na19);
+    ok('undo with a new note’s popup open (text typed and deleted) leaves Add note on Undo, the edit on Redo and the note, which one more Undo removes ('+how+') (AA2, AB1)',na19.undo==='Add note'&&na19.redo==='Edit comment'&&na19.n===1&&!na19.pop&&na19.after.undo===''&&na19.after.n===0&&errs.length===ne0,na19);
     await e19(()=>{const A=__f.App;const p=A.pages[A.cur];p.objs=p.objs.filter(o=>o.type!=='note');__f.Viewer.refresh(p);__f.Sel.clear?.();});
   }
+  /* AB1: a real click on toolbar Undo with an empty new note's popup open undoes one step, not two */
+  await e19(()=>{const A=__f.App,H=__f.History;H.clear();H.push('MV');const p=A.pages[A.cur];window.__nn0=p.objs.length;
+    __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  await p19.click('#top [data-act="undo"]');await p19.waitForTimeout(150);
+  const ab19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};H.clear();return r;});
+  ok('a real click on toolbar Undo with an empty new note open undoes only the note (AB1)',ab19.undo==='MV'&&ab19.redo==='Add note'&&ab19.n===0&&!ab19.pop,ab19);
+  /* AB2: an image dropped on a page lands on it though an Undo replaced the page objects while it decoded; a gone page frees the images */
+  const dr19=await e19(async()=>{const A=__f.App,H=__f.History,I=__f.Img,F=__fi;
+    const px='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const mkf=n=>{const b=Uint8Array.from(atob(px),c=>c.charCodeAt(0));return new File([b],n,{type:'image/png'});};
+    const pt=()=>{const r=__f.Viewer.views.get(A.pages[A.cur].id).wrap.getBoundingClientRect();return {clientX:r.left+r.width/2,clientY:r.top+r.height/2};};
+    const cnt=()=>A.pages[A.cur].objs.filter(o=>o.type==='image').length,R={};
+    H.clear();let n0=cnt();
+    F.Hooks.drop([mkf('ab2a.png')],pt());H.push('QQ');H.undoNow();
+    for(let i=0;i<40&&cnt()===n0;i++) await new Promise(r=>setTimeout(r,50));
+    R.placed=cnt()-n0;if(R.placed) H.undoNow();H.clear();
+    const d0=I.discard,freed=[];I.discard=a=>{freed.push(1);return d0.call(I,a);};
+    const pg=A.pages[A.cur];n0=cnt();
+    F.Hooks.drop([mkf('ab2b.png')],pt());const ci=A.cur;A.pages.splice(ci,1,Object.assign({},pg,{id:'ab2-gone'}));/* the dropped-on page is gone */
+    await new Promise(r=>setTimeout(r,800));A.pages.splice(ci,1,pg);I.discard=d0;
+    R.goneAdded=cnt()-n0;R.freed=freed.length;H.clear();return R;});
+  ok('an image dropped on a page lands on it though an Undo replaced the page while it decoded (AB2)',dr19.placed===1,dr19);
+  ok('an image dropped on a page that has since gone is not placed and its asset is freed (AB2)',dr19.goneAdded===0&&dr19.freed===1,dr19);
   const ob19=await e19(async()=>{const F=__fi,A=__f.App,id0=A.pages[0].id,load0=F.Outline.load,n0=A.outline.length;
     F.Outline.load=async()=>[{id:'bz1',title:'Chapter',page:id0,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];
     const mk=pids=>{const src={id:'zz'+pids.join(),name:'x.pdf',pids};A.sources.set(src.id,src);return src;};
