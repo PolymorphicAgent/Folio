@@ -47,7 +47,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - S-cid-1 (superseded by AC8, see Done (group C)): PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
 
 ## Next step
-Opus re-review of the fix round (main session)
+The main session runs the server and browser suites on the merge of main (a78d0c7) and an Opus re-review of review round 2 and the merge; then its browser check and the release prep.
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.
@@ -118,3 +118,9 @@ Next step: the main session merges main and runs the re-review
 Suite counts after review round 2: unit 265 passed, 0 failed; server 64 passed, 0 failed; browser 388 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round; docs checked against round 2's commits (status, pdf-output, text-and-fonts, documents, files already match; no changes needed). All round 2 items (AF1-AF4, AFN1-AFN7) ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Merging main (v1.1.3, v1.1.5) (main session, 2026-12-05)
+- a78d0c7 merges main at aa65005 (v1.1.3 and v1.1.5). Conflicts, all resolved: src/text.js (TextEdit.done reverts an unchanged session only when its own entry is on top and no font was set: `S.fromPdf&&own&&!S.fontSet&&...`), tests/browser/page.py (both sides' __f names; main's __fi line), docs/files.md (main's library.js and docs.js rows plus refontPage and refontAll), docs/notes/pdf-output.md and text-and-fonts.md (both paragraphs), docs/audit-2026-12.md (S-chars-17's resolution note; C1-6 ticked as on main).
+- After the merge: unit 271 passed, 0 failed; build and node --check pass. tests/known-failures.json stays {}.
+- To review with the merge: Lib.refontAll runs, not awaited, at the end of Docs._activate (now serialized by v1.1.3's sw), so it can still run after a quick second switch; TextEdit.done (v1.1.5's own/drop/revert) under streams.js's done wrapper (v1.1.4's same/keepLine/inlS).
+- Release note: v1.1.4 merges after v1.1.5, so its FOLIO_BUILD 'v1.1.4' names a build that includes v1.1.5; the roadmap's History line says so.
