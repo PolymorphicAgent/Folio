@@ -498,7 +498,7 @@ function clipIn(list){
   const pages=new Set(App.pages.map(p=>p.id));
   let left=0;
   const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
-    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;return c;});
+    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;delete c.inlS;return c;});
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }

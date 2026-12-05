@@ -620,12 +620,15 @@ function keepLine(o,p,t0){
   TextEdit.done=function(...a){
     const S=this.on,r=d0.apply(this,a);
     const after=()=>{
-      if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&styleKey(S.o)===S.style0) keepLine(S.o,S.p,S.text0);
+      const same=!!(S?.o&&styleKey(S.o)===S.style0);/* before keepLine, which narrows the object to the changed letters */
+      if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&same) keepLine(S.o,S.p,S.text0);
       /* an edit that stays where its cover is gets written into the text it replaces when saving (inPlace) */
       const o=S?.o;
       if(!o||!S.p?.objs.includes(o)||!o.patch||/\n/.test(o.text||'')) return;
-      if(S.fromPdf) o.inlA=[o.x,o.y];
-      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01) o.inl=inlKey(o);
+      if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
+      /* written into the original operation only while the size, color, font and so on are still the PDF's own */
+      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
+      else delete o.inl;
     };
     if(r&&typeof r.then==='function') r.then(after);else after();
     return r;

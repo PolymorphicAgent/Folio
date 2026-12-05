@@ -782,6 +782,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
   const ord26=await e17(async()=>{const d=await (await fetch('font-edited.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('');});
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
+  /* ----- Size and color changed in the same Edit text session are saved (C2-3) ----- */
+  const [fc26b]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26b.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const fp17b=await e17(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/figures/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,size:l.size};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17b.x,fp17b.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers');
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'size',o.size+10,'bar');f.setTextProp([o],p,'color','#ff0000','bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(1500);
+  const [dl26b]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26b=path.join(D7,'font-restyled.pdf');await dl26b.saveAs(f26b);
+  const F26b=facts(f26b,{ops:1,px:[[0,40,Math.max(0,fp17b.uy-fp17b.size-12),400,fp17b.uy+4]]});
+  const ops26b=(F26b.ops?.[0]||[]),sz26b=ops26b.filter(o=>o[0]==='Tf').map(o=>o[1][0]),px26b=F26b.px?.[0]||[];
+  ok('saved: size and color changed during an Edit text session are in the file, not the original line’s',/Quarterly numbers/.test(F26b.text?.[0]||'')&&sz26b.some(s=>Math.abs(s-(fp17b.size+10))<0.6)&&ops26b.some(o=>o[0]==='rg'&&o[1][0]>0.99&&o[1][1]<0.01&&o[1][2]<0.01)&&px26b[0]>50&&px26b[1]>px26b[2]+8,[F26b.text?.[0],sz26b,ops26b,px26b,fp17b.size]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
