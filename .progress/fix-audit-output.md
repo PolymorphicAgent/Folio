@@ -7,7 +7,7 @@ The output third of the audit's standalone list, each fixed with a regression ch
 
 ## Checklist (from docs/roadmap.md), in the groups the agents take in turn
 Group 1, a removed user font (the high one, first):
-- [ ] C2-1 Text in a user font that's no longer in the list throws in PdfFonts.face and stops its whole page from drawing (src/pdffonts.js, src/fonts.js, src/core.js)
+- [x] C2-1 Text in a user font that's no longer in the list throws in PdfFonts.face and stops its whole page from drawing (src/pdffonts.js, src/fonts.js, src/core.js)
   **Decision:** an object whose `o.tw` (or its PDF font's `I.tw`) names a user font that isn't loaded (removed, not loaded yet at startup, or missing in this browser: a library document, a backup, a parked document from before the removal) measures, draws and saves in its standard family (`o.font`), with no error. `o.tw` stays, so the object gets its font back when the same font is added again or finishes loading (UserFonts.changed already lays out again; check that re-adding gives the same key). Guard every reader of `TWINS[...]` that can meet such a key, not only face(): twinOf, width, the save path (PageOps.text, twinsDone), the font chooser and the Inspector's font label. Also paint each object in syncObjs inside its own try/catch (console.warn naming the type), so one object's failure can never leave the rest of a page unpainted. Checks: add a user font, set it on a text box, add a second object after it on the page, remove the font: both objects paint, the text box is in its standard family, saving works and the saved text box uses a standard font; adding the font back gives the text box its font again. A check for the per-object guard (for example, wrap one type's paint to throw for one object: the page's other objects still paint).
 
 Group 2, edits in the PDF's own fonts:
@@ -36,10 +36,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - [ ] docs/status.md and docs/notes/ updated where behavior changed; docs/decisions.md for any choice the user should know about
 
 ## Done
-(nothing yet)
+- C2-1: Twin.get returns null for a key missing from TWINS; PdfFonts.face ignores a twin key not in TWINS (fontOf falls to o.font); FontPick.cur shows std for it; syncObjs paints each object in its own try/catch; UserFonts.changed warns instead of swallowing. o.tw is kept. Checks in smoke.js (part 2, fonts section): removed font paints with its page's other objects, saves in Times-Roman, returns on re-add, a throwing paint leaves others painted. Without the fix the check crashes. Added ObjTypes to window.__f in tests/browser/page.py.
 
 ## Next step
-Group 1: C2-1.
+Group 2: C2-3.
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.

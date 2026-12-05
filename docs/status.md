@@ -30,6 +30,7 @@ Outside the groups: opening or dropping PDFs (protected ones ask for their passw
 ## Known gaps and tech debt
 
 - **The font chooser** lists the PDF's detected font, the user's added fonts, the twins and the standard families, not the computer's installed fonts (Local Font Access isn't used); a user font chosen for added text is embedded whole (trimmed) when saved; styles a family lacks are emboldened or slanted by the browser on screen only.
+- **A user font that isn't loaded** (removed from the list, not loaded yet at startup, or missing in this browser) leaves its text objects in their standard family: they paint, measure and save with it, and keep `o.tw`, so they get the font back when it is added again or finishes loading. Each object also paints inside its own try/catch, so one failing object can't leave the rest of a page unpainted.
 - **Arrange:** behind the page's content is a multiply over it, not a drawing before it (on a colored page background the object tints; white text or whiteout sent behind would vanish, so whiteout can't go); comments and form fields always stay in front.
 - **The strip's More menu** lists hidden tools and actions without their groups' separators.
 - **Measure:** one scale for the whole document; corners can't be dragged once placed (draw it again); no snapping to the page's lines; labels turn with a page's rotation; measurements in a reopened file are the file's own comments (listed, read-only); Find doesn't search their values.

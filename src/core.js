@@ -279,7 +279,7 @@ function syncObjs(view){
     if(!T) continue;
     let el=map.get(o.id);
     if(!el||el._type!==o.type){el?.remove();el=T.make(o,view);el._type=o.type;el.dataset.oid=o.id;map.set(o.id,el);}
-    T.paint(o,el,view);
+    try{T.paint(o,el,view);}catch(e){console.warn('Folio: could not paint a '+o.type+' object',e);}/* one object's failure leaves the page's others painted */
     el.classList.toggle('back',o.z==='back'&&!o.from);/* behind the page's content: multiplied under its ink */
     const ly=view.layer(T.layer||'objs');
     if(!order.has(ly)) order.set(ly,[]);

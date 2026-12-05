@@ -125,7 +125,7 @@ const PdfFonts={
   of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.of(o),tk=I?I.tw:o.tw;
+    const I=this.of(o),tk0=I?I.tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -163,6 +163,7 @@ const twinFor=n=>{const u=typeof UserFonts!=='undefined'?UserFonts.keyFor(n):nul
 const Twin={
   faces:new Map(),
   get(k,bold,italic){
+    if(!TWINS[k]) return null;
     const st=(bold?'b':'')+(italic?'i':'')||'r',key=k+st;
     if(this.faces.has(key)) return this.faces.get(key);
     let F=null;

@@ -235,7 +235,7 @@ const UserFonts={
     for(const I of PdfFonts.cache.values()) I.tw=twinFor(I.bn);
     PdfFonts.faces?.clear();
     Measure.reset();
-    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){}
+    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){console.warn('Folio: could not repaint after the font list changed',e);}
   },
   async add(files){
     let n=0;
@@ -356,7 +356,7 @@ Drops.push(files=>{const F=files.filter(isFontFile);if(!F.length||F.length!==fil
   };
 }
 const FontPick={
-  cur(o){return o.pf?'pdf':o.tw||'std:'+(o.font||'sans');},
+  cur(o){return o.pf?'pdf':o.tw&&TWINS[o.tw]?o.tw:'std:'+(o.font||'sans');},
   families(o){
     const F=[],pf=o.pf||o.pf0;
     if(pf){const I=PdfFonts.cache.get(pf.src+'|'+pf.ln);F.push({id:'pdf',name:I?.label||String(pf.bn||'PDF font').replace(/^[A-Z]{6}\+/,''),group:'This PDF',st:[],css:I?`"${I.ln}"`:null,note:'Detected in the PDF'});}

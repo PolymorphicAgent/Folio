@@ -1132,6 +1132,33 @@ print(json.dumps(out))`);
   const u26=await e26(()=>({rows:[...document.querySelectorAll('.dlg .uf-row')].map(r=>r.textContent),n:__f.UserFonts.list.length}));
   await p26.click('.dlg footer .btn.primary');await p26.waitForTimeout(200);
   ok('Fonts: a TrueType file added from the computer is listed with its styles and size',u26.n===1&&/DejaVu Sans Mono/.test(u26.rows[0]||'')&&/Regular/.test(u26.rows[0]||''),u26);
+  /* C2-1: an object in a user font that is no longer loaded paints, measures and saves in its standard family, and gets the font back when it returns */
+  const rm26=await e26(async()=>{const f=__f,p=f.App.pages[0],uf=f.UserFonts.list.slice(),key='u:'+uf[0].key,pg=()=>f.Viewer.views.get(p.id).pg;
+    const a={id:'rf1',type:'text',x:60,y:100,w:300,h:40,rot:0,text:'Removed font',font:'serif',size:24,color:'#000000',auto:true,tw:key},b={id:'rf2',type:'text',x:60,y:160,w:300,h:40,rot:0,text:'After it',font:'sans',size:24,color:'#000000',auto:true};
+    p.objs.push(a,b);f.objsChanged(p);
+    const fam=id=>pg().querySelector(`.ob[data-oid="${id}"] .tx`)?.style.fontFamily||'',w1=f.Measure.w('Removed font',a),withF=fam('rf1');
+    f.UserFonts.list=[];f.UserFonts.changed();let err=null;
+    try{f.objsChanged(p);}catch(e){err=String(e);}
+    const gone={err,a:fam('rf1'),b:fam('rf2'),keep:a.tw===key,face:f.PdfFonts.face(a),cur:f.FontPick.cur(a),w:f.Measure.w('Removed font',a)};
+    window.__rf26={uf,key};
+    return {withF,w1,gone};});
+  await save26(path.join(D7,'removed-font.pdf'));
+  let RF26={};try{RF26=JSON.parse(PYX([`-c`,`import sys,json,pikepdf,pypdfium2 as pd;P=pikepdf.open(sys.argv[1]);f=[str(v.get('/BaseFont')) for v in P.pages[0].Resources.Font.values()];t=pd.PdfDocument(sys.argv[1])[0].get_textpage().get_text_range();print(json.dumps({'fonts':f,'text':t}))`,`${path.join(D7,'removed-font.pdf')}`]).toString());}catch(e){console.log('removed-font check failed',String(e.stderr||e).slice(-300));}
+  const rb26=await e26(()=>{const f=__f,p=f.App.pages[0],{uf,key}=window.__rf26,a=p.objs.find(o=>o.id==='rf1'),q=id=>f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${id}"] .tx`);
+    f.UserFonts.list=uf;f.UserFonts.changed();
+    const fam=q('rf1')?.style.fontFamily||'';
+    /* one object's failing paint leaves the page's other objects painted */
+    const T=f.ObjTypes.text,p0=T.paint,w=console.warn;let warned=0;console.warn=()=>{warned++;};
+    T.paint=function(o,el,v){if(o.id==='rf1') throw new Error('boom');return p0.apply(this,arguments);};
+    const b=p.objs.find(o=>o.id==='rf2');b.text='Painted after';let err=null;
+    try{f.objsChanged(p);}catch(e){err=String(e);}
+    T.paint=p0;console.warn=w;
+    const after=q('rf2')?.textContent||'';
+    p.objs=p.objs.filter(o=>o.id!=='rf1'&&o.id!=='rf2');f.objsChanged(p);
+    return {fam,key,err,warned,after};});
+  ok('a text box in a user font that was removed paints in its standard family with the page\u2019s other objects, keeps its font name, and measures without error',/Folio U/.test((rm26.withF))&&!rm26.gone.err&&!/Folio U/.test(rm26.gone.a)&&/Times|serif/i.test(rm26.gone.a)&&rm26.gone.b!==''&&rm26.gone.keep&&rm26.gone.face==null&&/^std:/.test(rm26.gone.cur)&&rm26.gone.w>0,rm26);
+  ok('saved without the font: the text box is in a standard font and the text is there',(RF26.fonts||[]).length>0&&(RF26.fonts||[]).includes('/Times-Roman')&&/Removed font/.test(RF26.text||'')&&/After it/.test(RF26.text||''),RF26);
+  ok('adding the font back gives the text box its font again, and a painting error in one object leaves the others painted',/Folio U/.test(rb26.fam)&&!rb26.err&&rb26.warned>=1&&rb26.after==='Painted after',rb26);
   await p26.click('#desk',{position:{x:5,y:5}});await p26.keyboard.press('Control+0');await p26.waitForTimeout(500);
   const cp26=await e26(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/signal/.test(l.text));return l&&{x:r.left+(l.ux0+60)*z,y:r.top+(l.uy-0.3*l.size)*z};});
   await p26.keyboard.press('e');await p26.mouse.click(cp26.x,cp26.y);await p26.waitForTimeout(500);
