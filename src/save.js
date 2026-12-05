@@ -207,19 +207,26 @@ function destArr(ctx,D,names){
   }
   return undefined;
 }
-/* Every action under holder[key] (an action and its /Next chain); fn(action) returns false to drop that action */
-function eachAction(ctx,holder,key,fn,depth=0){
+/* Every action under holder[key] (an action and its /Next chain); fn(action) returns false to drop that action.
+   `seen` remembers each action's outcome, so shared or cyclic chains cost one visit per action and a long chain is walked to its tail */
+function eachAction(ctx,holder,key,fn,seen=new Map(),depth=0){
   const {PDFDict,PDFArray}=PDFLib,raw=holder.get(pNm(key)),v=pLook(ctx,raw);
-  if(depth>8||!v) return;
-  const Next=pNm('Next');
+  if(depth>200||!v) return;
+  const Next=pNm('Next'),listOf=n=>pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n];
   /* the entries that stay: a dropped action's /Next chain takes its place */
   const expand=(list,d)=>{
     const out=[];
     for(const r of list){
       const A=pLook(ctx,r,PDFDict);
       if(!A){out.push(r);continue;}
-      if(fn(A)===false){const n=A.get(Next);if(n&&d<8) out.push(...expand(n instanceof PDFArray||pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n],d+1));}
-      else{if(d<8) eachAction(ctx,A,'Next',fn,d+1);out.push(r);}
+      let s=seen.get(A);
+      if(!s){
+        s={keep:fn(A)!==false,out:[]};seen.set(A,s);
+        const n=A.get(Next);
+        if(s.keep) eachAction(ctx,A,'Next',fn,seen,d+1);
+        else if(n&&d<200) s.out=expand(listOf(n),d+1);
+      }
+      if(s.keep) out.push(r);else out.push(...s.out);
     }
     return out;
   };
@@ -228,7 +235,7 @@ function eachAction(ctx,holder,key,fn,depth=0){
     if(!out.length) holder.delete(pNm(key));
     else{
       holder.set(pNm(key),out[0]);
-      if(out.length>1){const A=pLook(ctx,out[0],PDFDict),n=A.get(Next),ex=n?(pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n]):[];A.set(Next,ctx.obj([...ex,...out.slice(1)]));}
+      if(out.length>1){const A=pLook(ctx,out[0],PDFDict),n=A.get(Next),ex=n?listOf(n):[];A.set(Next,ctx.obj([...ex,...out.slice(1)]));}
     }
   }
   else if(v instanceof PDFArray) holder.set(pNm(key),ctx.obj(expand(v.asArray(),depth)));
@@ -236,8 +243,9 @@ function eachAction(ctx,holder,key,fn,depth=0){
 /* Every action of an annotation, a page or a field: /A and each trigger of /AA */
 function eachActionOf(ctx,d,fn){
   const {PDFDict}=PDFLib,AA=pLook(ctx,d.get(pNm('AA')),PDFDict);
-  eachAction(ctx,d,'A',fn);
-  if(AA) for(const [k] of AA.entries()) eachAction(ctx,AA,pName(k),fn);
+  const seen=new Map();
+  eachAction(ctx,d,'A',fn,seen);
+  if(AA) for(const [k] of AA.entries()) eachAction(ctx,AA,pName(k),fn,seen);
 }
 /* A GoTo action's destination: kept (pointing at the page in this file), or the action is dropped when its page isn't in the file */
 function goToFixer(ctx,{num,ref,names}){
@@ -263,7 +271,7 @@ function destsToIdx(d){
     const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(arr) for(const r of arr.asArray()){
       const a=pLook(ctx,r,PDFDict);
-      if(a&&pName(a.get(pNm('Subtype')))!=='Link') eachActionOf(ctx,a,toIdx);
+      if(a) eachActionOf(ctx,a,toIdx);/* Links' action chains too: their GoTos become page numbers */
       if(!a||pName(a.get(pNm('Subtype')))!=='Link') continue;
       const D=destArr(ctx,linkDest(ctx,a),names),t=D?.get(0);
       if(t instanceof PDFRef&&idx.has(t.tag)) setLinkDest(a,ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
@@ -307,7 +315,7 @@ function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
         if(to!==t) setLinkDest(a,ctx.obj([to,...D.asArray().slice(1)]));
       }
     }
-    if(sub!=='Link') eachActionOf(ctx,a,fix);/* a button's or field's GoTo to a deleted page goes, so the page's content isn't kept */
+    eachActionOf(ctx,a,fix);/* a GoTo to a deleted page goes (a button's, a field's, a link's /Next), so the page's content isn't kept */
     kept.push(r);
   }
   if(kept.length) pg.node.set(pNm('Annots'),ctx.obj(kept));else pg.node.delete(pNm('Annots'));
@@ -717,8 +725,9 @@ class PdfWriter{
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
       if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
       pruneNames(ctx,cat,r=>keep.has(r.tag));
-      const oa=cat.get(pNm('OpenAction')),t=oa&&destArr(ctx,pLook(ctx,oa,PDFDict)?.get(pNm('D'))??oa,names)?.get(0);
-      if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
+      const oa=cat.get(pNm('OpenAction')),oad=pLook(ctx,oa,PDFDict);
+      if(oad&&oad.has(pNm('S'))) eachAction(ctx,cat,'OpenAction',goToFixer(ctx,{num:()=>null,ref,names}));/* an action: its GoTos, /Next chain included */
+      else{const t=oa&&destArr(ctx,oad?.get(pNm('D'))??oa,names)?.get(0);if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));}
       pruneFields(ctx,cat,annots,clean,goToFixer(ctx,{num:()=>null,ref,names}));
     }
     for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */

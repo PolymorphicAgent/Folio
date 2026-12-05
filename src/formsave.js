@@ -358,5 +358,6 @@ function partFields(full,part,pgs){
   const af=ctx.obj({Fields:[...roots.values()]});
   if(PDFObjectCopier){const cp=PDFObjectCopier.for(full.context,ctx);for(const k of ['DR','DA','Q']){const v=fa.get(pNm(k));if(v!==undefined) af.set(pNm(k),cp.copy(v));}}
   part.catalog.set(pNm('AcroForm'),ctx.register(af));
-  pruneFields(ctx,part.catalog,annots,{});
+  const own=new Set(pgs.map(pg=>pg.ref.tag));
+  pruneFields(ctx,part.catalog,annots,{},goToFixer(ctx,{num:()=>null,ref:x=>own.has(x.tag)?x:null,names:null}));/* a field's GoTo to a page outside the part goes, or the copier would bring that page along */
 }

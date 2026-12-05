@@ -96,10 +96,10 @@ Four real findings and seven nits, all to fix (findings, skeptics' verdicts and 
 - [x] AFN1 S.fontSet only when the font really changes
 - [x] AFN2 The AC1 check also proves the PdfWriter.build wrapper
 - [x] AFN3 refontPage's in-flight map can't keep a settled promise
-- [ ] AF4 eachAction remembers what it visited (no exponential walk; long chains reach their tail)
-- [ ] AF3 Links' action chains and an /OpenAction's /Next are fixed like other actions
-- [ ] AF2 The insert check really inserts gotos.pdf (a copy, not the base)
-- [ ] AFN4 Split parts fix field-level GoTo actions
+- [x] AF4 eachAction remembers what it visited (no exponential walk; long chains reach their tail)
+- [x] AF3 Links' action chains and an /OpenAction's /Next are fixed like other actions
+- [x] AF2 The insert check really inserts gotos.pdf (a copy, not the base)
+- [x] AFN4 Split parts fix field-level GoTo actions
 - [ ] AFN5 The copied-text regex's \s escapes
 - [ ] AFN6 The CIDFontType0 check requires /OpenType
 - [ ] AFN7 cffIdentity writes ROS Adobe-Identity-0 when it renumbers
@@ -107,3 +107,6 @@ Next step: fix round 2 (agents), then the main session merges main and runs the 
 
 Done (round 2, group A): AF1 streams.js records inlS for a legacy edit only if it was inlinable at session start (S.orig) and the session kept its style, else null; two checks (session size change then text-only session, saved at the new size; Inspector size change between sessions), both fail on 2391d60. AFN1 FontPick.apply sets S.fontSet only when pf.ln/tw change; check: picking 'This PDF' on a PDF line and Escape reverts (fails on 2391d60). AFN2 the AC1 check stubs Lib.refontAll for the switches and asserts page 3 is still unbound before saving; fails with the PdfWriter.build wrapper removed. AFN3 refontPage body runs in Promise.resolve().then after pends.set; no new check (the AC1 checks cover it). Unit 264, browser part 2 158 pass.
 Next step: group B and C fixes (other agents), then the re-review
+
+Done (round 2, group B): AF4 eachAction threads a `seen` Map (action dict -> {keep,out}), a dropped action's expanded /Next is remembered, depth cap 200; AF3 destsToIdx and fixAnnots walk every annotation's actions (Links too, after the Link-destination handling), an action-dict /OpenAction goes through eachAction with goToFixer; AF2 the insert check opens filler4.pdf (4 pages) first so gotos.pdf is the copy source; AFN4 partFields passes a goToFixer keeping only the part's pages. Checks in smoke.js part 2 (writer section): Link/OpenAction chains (deleting a page, insert run), eachAction self-array/long chain/shared GoTo (in-page, via __f.eachAction), Split field /AA (splitf.pdf). Without the fix (HEAD src): the GoTo, Link chain, insert-link, eachAction and Split checks fail; with destsToIdx's two walks removed the two insert checks fail. Unit 264, part 2 162 pass.
+Next step: group C fixes (other agent), then the re-review

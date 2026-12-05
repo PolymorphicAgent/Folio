@@ -938,23 +938,56 @@ o={}
 for a in P.pages[pi].get('/Annots',[]):
   if a.get('/Subtype')=='/Widget':
     o[str(a.T)]={'A':sm(a.get('/A')),'AA':{str(k):sm(v) for k,v in a['/AA'].items()} if '/AA' in a else None}
+def pix(o):
+  try: return [i for i,p in enumerate(P.pages) if p.obj.objgen==o.objgen][0]
+  except Exception: return None
+def ch(A):
+  r=[]
+  while A is not None and len(r)<6:
+    r.append([str(A.S),idx(A) if str(A.S)=='/GoTo' else None]);A=A.get('/Next')
+  return r
+LK=[{'dest':pix(a.Dest[0]) if '/Dest' in a else None,'chain':ch(a.get('/A'))} for a in P.pages[pi].get('/Annots',[]) if a.get('/Subtype')=='/Link']
+oa=P.Root.get('/OpenAction');OA=ch(oa) if isinstance(oa,pikepdf.Dictionary) and '/S' in oa else None
 pa=P.pages[pi].get('/AA');AF=P.Root.get('/AcroForm')
-print(json.dumps({'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[pi].get('/Annots',[])],'pageAA':None if pa is None else {str(k):sm(v) for k,v in pa.items()},'co':[str(x.T) for x in AF.get('/CO',[])] if AF is not None else None,'fields':[str(x.T) for x in AF.Fields] if AF is not None else None}))`;
+print(json.dumps({'links':LK,'oa':OA,'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[pi].get('/Annots',[])],'pageAA':None if pa is None else {str(k):sm(v) for k,v in pa.items()},'co':[str(x.T) for x in AF.get('/CO',[])] if AF is not None else None,'fields':[str(x.T) for x in AF.Fields] if AF is not None else None}))`;
   const goInfo=f=>{try{return JSON.parse(PYX(['-c',GOPY,f]).toString());}catch(e){console.log('goto check failed',String(e.stderr||e).slice(-300));return {};}};
   await openAu(path.join(D7,'gotos.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
   await saveAu(path.join(D7,'gotos-saved.pdf'));
   const FGo=facts(path.join(D7,'gotos-saved.pdf'),{find:['MARKER-PAGE-THREE','Page two']}),BGo=goInfo(path.join(D7,'gotos-saved.pdf'));
   const to2=['/GoTo',1,false];
-  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree?.A===null&&BGo.w?.toTwo?.A?.join()===to2.join()&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&!BGo.ann?.includes('/Link'),[BGo,FGo.found]);
+  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree?.A===null&&BGo.w?.toTwo?.A?.join()===to2.join()&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&BGo.links?.length===2&&BGo.links.every(l=>l.dest===null),[BGo,FGo.found]);
+  ok('deleting a page: a Link’s /Next GoTo to it (after a URI, or after a GoTo to a kept page) and the /OpenAction’s /Next are dropped, the first actions stay',JSON.stringify(BGo.links?.map(l=>l.chain))==='[[["/URI",null]],[["/GoTo",0]]]'&&JSON.stringify(BGo.oa)==='[["/URI",null]]',[BGo.links,BGo.oa]);
   ok('deleting a page: a dropped action’s /Next chain takes its place, a kept action loses only a /Next to the page, triggers and the page’s own actions go the same way',BGo.w?.chain?.A?.join()===to2.join()&&BGo.w?.keepNext?.A?.join()===to2.join()&&BGo.w?.aa?.A===null&&Object.keys(BGo.w?.aa?.AA||{}).join()==='/D'&&BGo.w.aa.AA['/D'].join()===to2.join()&&Object.keys(BGo.pageAA||{}).join()==='/C',BGo);
   ok('deleting a page: a calculated field on it leaves the field list and the calculation order, so its page isn’t kept through the widget',BGo.fields?.includes('toTwo')&&!BGo.fields.includes('calc')&&BGo.co?.join()==='toTwo',[BGo.fields,BGo.co]);
-  await openAu(path.join(D7,'unbalanced.pdf'),1);
+  await openAu(path.join(D7,'filler4.pdf'),4);
   await eAu(async()=>{const b=await (await fetch('gotos.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'gotos.pdf',{type:'application/pdf'}),1);});
-  await pAu.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});
+  await pAu.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:15000});
   await saveAu(path.join(D7,'gotos-inserted.pdf'));
-  const BGi=goInfo(path.join(D7,'gotos-inserted.pdf')),BGi1=(()=>{try{return JSON.parse(PYX(['-c',GOPY,path.join(D7,'gotos-inserted.pdf'),'1']).toString());}catch(e){return {};}})();
-  ok('pages inserted from another file: a button points at the copy of its page, and the copied page’s own actions are remapped too',BGi1.w?.toTwo?.A?.[1]===2&&BGi1.w?.toThree?.A?.[1]===3&&BGi1.w?.chain?.A?.[1]===3&&BGi1.w?.chain?.A?.[2]===true&&BGi1.pageAA?.['/O']?.[1]===3&&BGi1.pageAA?.['/C']?.[1]===2,[BGi1,BGi]);
+  const BGi1=(()=>{try{return JSON.parse(PYX(['-c',GOPY,path.join(D7,'gotos-inserted.pdf'),'1']).toString());}catch(e){return {};}})();
+  ok('pages inserted from another file (the longer file is the base, so these are copies): a button points at the copy of its page, and the copied page’s own actions are remapped too',BGi1.w?.toTwo?.A?.[1]===2&&BGi1.w?.toThree?.A?.[1]===3&&BGi1.w?.chain?.A?.[1]===3&&BGi1.w?.chain?.A?.[2]===true&&BGi1.pageAA?.['/O']?.[1]===3&&BGi1.pageAA?.['/C']?.[1]===2&&BGi1.w?.aa?.AA?.['/U']?.[1]===3,BGi1);
+  ok('pages inserted from another file: a Link’s /Next GoTo points at the copy of its page (no orphan source page), and the first file’s /OpenAction chain isn’t carried',JSON.stringify(BGi1.links?.map(l=>l.dest))==='[3,null,1]'&&JSON.stringify(BGi1.links?.[1]?.chain)==='[["/URI",null],["/GoTo",3]]'&&BGi1.n===7&&BGi1.oa===null,BGi1);
+  /* action chains: each action is visited once, and a long chain is walked to its tail */
+  const EA=await eAu(async()=>{const f=__f;await f.pdfLib();const L=PDFLib,ctx=(await L.PDFDocument.create()).context,N=k=>L.PDFName.of(k),pg=ctx.register(ctx.obj({Type:N('Page')}));
+    const goto=()=>ctx.register(ctx.obj({S:N('GoTo'),D:[pg,N('Fit')]}));
+    const fix=f.goToFixer(ctx,{num:()=>null,ref:()=>null,names:null});let calls=0;const fn=A=>{calls++;return fix(A);};
+    /* a /Next array of 10 refs back to its own action */
+    const self=ctx.register(ctx.obj({S:N('URI')})),arr=ctx.obj(Array(10).fill(self));ctx.lookup(self).set(N('Next'),arr);
+    const h1=ctx.obj({A:self}),t0=performance.now();f.eachAction(ctx,h1,'A',fn);const selfMs=performance.now()-t0,selfCalls=calls;
+    /* a chain of 20: 19 URIs ending in a GoTo to a page that isn't there */
+    let nx=goto();for(let i=0;i<19;i++){nx=ctx.register(ctx.obj({S:N('URI'),Next:nx}));}
+    const h2=ctx.obj({A:nx});f.eachAction(ctx,h2,'A',fix);let len=0,c=ctx.lookup(h2.get(N('A')));while(c){len++;const n=c.get(N('Next'));c=n?ctx.lookup(n):null;}
+    /* a GoTo shared by two places: a's /Next array and b's /Next */
+    const g=goto(),b=ctx.register(ctx.obj({S:N('URI'),Next:g})),a=ctx.register(ctx.obj({S:N('URI'),Next:ctx.obj([g,b])}));
+    const h3=ctx.obj({A:a});f.eachAction(ctx,h3,'A',fix);const A3=ctx.lookup(h3.get(N('A'))),nxA=A3.get(N('Next')),inA=nxA?ctx.lookup(nxA).asArray().length:0;
+    return {selfMs,selfCalls,len,inA,bGone:!ctx.lookup(b).get(N('Next'))};});
+  ok('action chains: a /Next array pointing back at its own action is visited once and fast; a chain of 20 is walked to its tail (its GoTo to a missing page is dropped); a shared dropped GoTo is dropped everywhere',EA.selfMs<500&&EA.selfCalls===1&&EA.len===19&&EA.inA===1&&EA.bGone,EA);
+  /* Split: a field's /AA GoTo to a page outside the part doesn't bring that page along */
+  await openAu(path.join(D7,'splitf.pdf'),3);
+  const SF=await eAu(async()=>{const f=__f,s=await f.Out.build(f.App.pages,'Saving'),q=await f.Out.parts(s.bytes,[[0,0]]);return [...q[0].data];});
+  fs.writeFileSync(path.join(D7,'splitf-part.pdf'),Buffer.from(SF));
+  const FSf=facts(path.join(D7,'splitf-part.pdf'),{find:['SPLITF-MARKER-ONE','SPLITF-MARKER-THREE']});
+  ok('Split: a parent field’s /AA GoTo to a page outside the part is dropped, so that page’s content isn’t carried into the part',FSf.found?.includes('SPLITF-MARKER-ONE')&&!FSf.found.includes('SPLITF-MARKER-THREE'),FSf.found);
   /* ----- article threads: pages left out of the file don't stay through a bead ----- */
   await openAu(path.join(D7,'threads.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});

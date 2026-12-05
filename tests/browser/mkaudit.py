@@ -49,7 +49,13 @@ def gotos(path):
     # a calculated text field on page 3, listed in /CO
     calc = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T=String('calc'), Rect=[72, 600, 172, 630], F=4, P=p3))
     p3.Annots = Array([calc])
-    p1.Annots = Array([b3, b2, link, chain, keepn, aa])
+    # links with an action chain: a URI whose /Next goes to page 3, and a GoTo to page 1 whose /Next goes to page 3
+    luri = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[72, 200, 172, 230], Border=[0, 0, 0], F=4, P=p1,
+                                        A=Dictionary(S=Name.URI, URI=String('https://example.com/'), Next=goto(p3))))
+    lgo = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[200, 200, 300, 230], Border=[0, 0, 0], F=4, P=p1,
+                                       A=goto(p1, goto(p3))))
+    pdf.Root.OpenAction = Dictionary(S=Name.URI, URI=String('https://example.com/open'), Next=goto(p3))
+    p1.Annots = Array([b3, b2, link, chain, keepn, aa, luri, lgo])
     pdf.Root.AcroForm = Dictionary(Fields=Array([b3, b2, chain, keepn, aa, calc]), CO=Array([calc, b2]))
     pdf.save(path)
 
@@ -68,4 +74,27 @@ def threads(path):
         b.V = beads[(i - 1) % 3]
         pgs[i].B = Array([b])
     pdf.Root.Threads = Array([th])
+    pdf.save(path)
+
+
+def filler(path, n=4):
+    """n plain pages: a longer document to insert other files into (the file with the most pages is the base)."""
+    pdf = Pdf.new()
+    for i in range(n):
+        page(pdf, 'BT /F1 14 Tf 72 700 Td (Filler %d) Tj ET\n' % (i + 1))
+    pdf.save(path)
+
+
+def splitf(path):
+    """Three pages; page 1 has two widgets under one parent field whose /AA GoTo goes to page 3 (which prints a marker)."""
+    pdf = Pdf.new()
+    for n in ('ONE', 'TWO', 'THREE'):
+        page(pdf, 'BT /F1 14 Tf 72 700 Td (SPLITF-MARKER-%s) Tj ET\n' % n)
+    p1, p2, p3 = [p.obj for p in pdf.pages]
+    par = pdf.make_indirect(Dictionary(FT=Name.Tx, T=String('grp')))
+    kids = [pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Parent=par, Rect=r, F=4, P=p1)) for r in ([72, 600, 172, 630], [200, 600, 300, 630])]
+    par.Kids = Array(kids)
+    par.AA = Dictionary(U=Dictionary(S=Name.GoTo, D=Array([p3, Name.Fit])))
+    p1.Annots = Array(kids)
+    pdf.Root.AcroForm = Dictionary(Fields=Array([par]))
     pdf.save(path)
