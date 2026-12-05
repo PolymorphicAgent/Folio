@@ -204,3 +204,9 @@ Next step: Opus re-review (main session).
 - All round 7 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Merging main (v1.1.3) and the post-merge check (main session, 2026-12-05)
+v1.1.3 merged to main first (6dc23ff), so this branch merged main in (one conflict, tests/browser/page.py's hooks: both sides kept) and adds the post-merge check that docs/roadmap.md's v1.1.5 section describes.
+- [ ] PM1 The post-merge check in tests/browser/smoke.js (near v1.1.3's password checks in part 3): set an open password through the Protect dialog (or Protect's own API as v1.1.3's checks do); undo; start an Edit text session on a PDF line (or a crop) and change nothing; press the toolbar Undo (Actions.run('undo'), and a real click on `#top [data-act="undo"]` as a second variant if cheap); then Redo. Expected: App.pw.user is the password, and Folio's stored copy (the library record) is encrypted with it (decrypting it with the password works, as v1.1.3's C4-5 check reads it). It must fail if protect.js's History.step wrapper goes back to counting entries by length (v1.1.3 review U1: `git show 1973e54:src/protect.js` is the old wrapper), or if objects.js's drop/revert go back to replacing the redo array (`this.redo=s.redoPrev`).
+- [ ] PM2 Unit, server and browser suites pass on the merged branch.
+Next step: PM1 (an implementer agent), then the Opus re-review of round 7 and the merge.
