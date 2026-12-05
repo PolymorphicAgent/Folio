@@ -65,3 +65,16 @@ Opus review (main session)
 - Never use `git stash` (the stash is shared by every worktree). Never detach HEAD: no `git checkout <commit>` or `git switch --detach`; to see old code use `git show <rev>:<path>`, and to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`. `git branch --show-current` must print feat/toolbar before every commit.
 - Run the suites from this worktree's tests/ folder: `npm run setup` once, then `npm run unit`, `npm run server`, `npm run browser` (about five minutes; in the background). `FOLIO_PART=1|2|3` runs a third.
 - smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`.
+
+## Review round 1 (Opus review of the lane, 2026-12-05): fixes
+Eight real findings (one must-fix: Remove crop follows a hidden one-page selection) and nits, plus the main session's browser check (its three findings fold into BA1, BB1, BA3). Findings, skeptics' verdicts and the main session's decisions: the main session's rv120_fixes.md, passed to the fix round.
+- [ ] BA1 A tick in a menu means the tool in use, in the split's menu and in More (BA1b, BA1c are the same defect)
+- [ ] BA2 The split menu anchors to the arrow: Escape returns focus to it; a press on the main part closes the menu
+- [ ] BA3 splitMenu guards on() with actOff; aria-expanded on the split's arrow (and More)
+- [ ] BB1 StripFit doesn't shed separators; stripSeps decides them (a separator stays before the pinned Pen)
+- [ ] BB2 At 480 px and below only the library chip's quiet states hide (save and error stay)
+- [ ] BB3 Nits: 'at N px and narrower'; the dead pinned-split selector and its claims removed; the Open button's title and name; re-fit triggers in look.md and the comment; split-<id> and splitBtn in the reference lists
+- [ ] BC1 Page actions outside Organize ignore a hidden one-page selection (a helper next to PageSel.target; uncrop and its siblings); real-path checks
+- [ ] BC2 A focused strip button that disables itself hands the focus to a neighbour
+- [ ] BC3 The tour names what the reader sees (Rectangle, Distance, the small arrow, Scale)
+Next step: fix round 1 (agents), then the Opus re-review.
