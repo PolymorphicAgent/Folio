@@ -8,7 +8,7 @@
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.2';
+const FOLIO_BUILD='v1.1.3';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -37,13 +37,17 @@ function fbUrl(u){
   const seg=path.split('/').filter(Boolean).pop();
   return (seg&&/^[\w.-]+$/.test(seg)?seg:'page')+lc;
 }
+/* a file name the names list doesn't know: the words before the extension go with it ("Tax Return 2025.pdf", "scan (1).pdf"), except ordinary words that lead into it ("Could not open ...") */
+const FB_FILE=/(?:(?![^\s"<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b)[^\s"'<>\/\\:][^\s"<>\/\\:]*\s+){0,6}[^\s"'<>\/\\:][^\s"<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip|heic|heif|avif|jfif)\b/gi;
+const FB_LEAD=/^[("“]*(?:a|an|the|file|files|image|images|document|open|opened|opening|read|load|loaded|add|added|save|saved|from|in|on|at|to|for|with|is|not|could|couldn’t|couldn't|can’t|can't|cannot|or|and|but|called|named)$/i;
+const fbFile=m=>{const w=m.split(/\s+/);let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
 function fbScrub(s,names=[]){
   s=String(s??'');
   for(const n of names) if(n&&String(n).length>=3) s=s.split(String(n)).join('[document]');
   return s.replace(/\b(?:blob|data):[^\s)'"]+/gi,m=>'['+m.slice(0,m.indexOf(':')).toLowerCase()+']')
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)'"]+/gi,fbUrl)
-    .replace(/[^\s"'()<>\/\\:]+\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt|zip)\b/gi,'[file]');
+    .replace(FB_FILE,fbFile);
 }
 /* is an error Folio's own: from the page's script (an error event's file), or a stack that starts there */
 function fbOwn(src,frames,href){
@@ -54,8 +58,8 @@ function fbOwn(src,frames,href){
 }
 const fbBenign=m=>/ResizeObserver loop|^Script error\.?$|RenderingCancelled|AbortError|AbortException/i.test(String(m||''));
 /* the last few errors: a repeat of the last one counts up; kind 'uncaught', or 'shown' (a message Folio showed) */
-function fbErrPush(list,e,max=FB_LIM.errors){
-  const msg=String(e.msg||'Unknown error').slice(0,500),kind=e.kind||'uncaught';
+function fbErrPush(list,e,max=FB_LIM.errors,names=[]){
+  const msg=fbScrub(String(e.msg||'Unknown error').slice(0,2000),names).slice(0,500),kind=e.kind||'uncaught';
   if(fbBenign(msg)) return null;
   const last=list[list.length-1];
   if(last&&last.msg===msg&&last.kind===kind){last.n++;last.t=e.t;return last;}
@@ -121,7 +125,7 @@ function fbWhy(r){
 const fbWait=(last,now,gap=30)=>last?Math.max(0,Math.ceil(gap-(now-last)/1000)):0;
 
 /* ===== Feedback (the form) ===== */
-const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e});}};
+const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e},undefined,Feedback.names());}};
 async function fbCopy(t){
   try{await navigator.clipboard.writeText(t);return true;}catch(e){}
   try{
@@ -148,17 +152,28 @@ const FbConf={url:'',contact:'',ready:null,
 const Feedback={
   cur:null,last:0,lastSend:0,
   env(){
-    let names=[];
-    try{names=[App.docName,...(Array.isArray(Docs.list)?Docs.list.map(e=>e?.name):[])].filter(Boolean);}catch(e){}
+    const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
       touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD,errors:FbErr.list,names};
   },
+  /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
+  seen:new Set(),
+  names(){
+    const add=n=>{if(n) this.seen.add(String(n));};
+    try{add(App.docName);}catch(e){}
+    try{if(Array.isArray(Docs.list)) for(const e of Docs.list) add(e?.name);}catch(e){}
+    try{for(const x of App.sources?.values?.()||[]) add(x?.name);}catch(e){}
+    return [...this.seen].sort((a,b)=>b.length-a.length);/* the longest first, so a name holding another is taken out whole */
+  },
+  /* names a document carries that this session reads without a picker (a kept document opening, the home page's list) */
+  note(list){for(const n of list||[]) if(n) this.seen.add(String(n));},
   forget(){try{localStorage.removeItem('folio:fbDraft');}catch(e){}},
   /* o: {kind, shown (the message being reported)} */
   open(o={}){
     if(this.cur){this.cur.focus();return;}
     const D=Prefs.get('fbDraft',null)||{},had=!!(D.text||D.steps||D.email);
+    const shown=o.shown?`Folio showed: “${fbScrub(o.shown,this.names())}”`:'';
     const st={kind:o.kind||(D.kind==='idea'?'idea':'problem'),details:!!D.details};
     let sent=false,tm=0;
     const opened=Date.now(),srv=FbConf.url;
@@ -167,7 +182,8 @@ const Feedback={
     seg.append(kb('problem','A problem'),kb('idea','An idea'));
     const lab=h('span',null,'What happened?');
     const ta=h('textarea',{class:'field fbk-text',rows:'5',maxlength:String(FB_LIM.text),'aria-required':'true',oninput:()=>{ta.removeAttribute('aria-invalid');save();}});
-    ta.value=had?D.text||'':o.shown?`Folio showed: “${o.shown}”\n\nWhat I was doing: `:'';
+    /* an unsent draft is kept, with the message being reported put in front of it */
+    ta.value=had?(shown&&!(D.text||'').includes(shown)?shown+'\n\n':'')+(D.text||''):shown?shown+'\n\nWhat I was doing: ':'';
     const steps=h('textarea',{class:'field fbk-steps',rows:'3',maxlength:String(FB_LIM.steps),oninput:()=>save()});
     steps.value=had?D.steps||'':'';
     const stepsF=h('label','fld',h('span',null,'Steps to make it happen (optional)'),steps);
@@ -253,17 +269,20 @@ const Feedback={
   /* an uncaught error: kept for the details; one from Folio's own code brings up a message (at most every 30 s) */
   caught(msg,frames,src){
     msg=String(msg||'').replace(/^Uncaught\s+/,'');
+    this.names();
     const x=FbErr.add({msg,frames:frames||[]});
     if(!x||!fbOwn(src,frames,location.href)) return;
     const now=Date.now();
     if(now-this.last<30000) return;
     this.last=now;
-    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+x.msg.slice(0,200)+')'})}});
+    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+fbScrub(x.msg,this.names()).slice(0,200)+')'})}});
   }
 };
 Actions.add({id:'feedback',label:'Send feedback',icon:'feedback',run:()=>Feedback.open()});
 /* every error message without a button of its own offers Report this (core.js's toast asks), and is kept for the details */
+Hooks.seen=list=>Feedback.note(list);
 Hooks.errAction=msg=>{
+  Feedback.names();/* the names as they are when the message appears (a rename later doesn't free them) */
   FbErr.add({msg:String(msg),kind:'shown'});
   return Feedback.cur?null:{label:'Report this',run:()=>Feedback.open({kind:'problem',shown:String(msg)})};
 };
@@ -276,4 +295,8 @@ addEventListener('unhandledrejection',e=>{
   if(fbBenign(r?.name)) return;
   Feedback.caught(r instanceof Error?`${r.name}: ${r.message}`:String(r?.message||r),fbFrames(r?.stack),'');
 });
+/* file names chosen in a picker, dropped or pasted: kept for the whole session (Feedback.names) */
+for(const ev of ['change','drop','paste']) window.addEventListener(ev,e=>{
+  try{for(const f of e.target?.files||e.dataTransfer?.files||e.clipboardData?.files||[]) if(f?.name) Feedback.seen.add(f.name);}catch(x){}
+},true);
 FbConf.load();

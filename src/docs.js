@@ -25,7 +25,7 @@ const tabStep=(i,d,n)=>n?((i+d)%n+n)%n:-1;
 const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
 const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
 const Docs={
-  list:[],pend:null,after:null,w:0,
+  list:[],pend:null,after:null,w:0,sw:false,
   has(id){return this.list.some(e=>e.id===id);},
   entry(id=App.docId){return id?this.list.find(e=>e.id===id)||null:null;},
   busy(){
@@ -40,6 +40,7 @@ const Docs={
     Mode.cur?.commit?.();
     for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
+    if(this.entry()!==e||!App.pages.length) return false;/* another switch got in during the save */
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
@@ -50,7 +51,13 @@ const Docs={
     resetDoc();
     return true;
   },
+  /* one switch at a time: a second click on a tab while a switch waits for a save is ignored (a parked document's state can't be taken twice) */
   async activate(id){
+    if(this.sw||!this.entry(id)) return;
+    this.sw=true;
+    try{return await this._activate(id);}finally{this.sw=false;}
+  },
+  async _activate(id){
     const e=this.entry(id);
     if(!e) return;
     if(!e.parked){Home.hide();return;}
@@ -78,11 +85,26 @@ const Docs={
   },
   /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
   async close(id){
+    if(this.sw||!this.entry(id)) return;
+    this.sw=true;
+    try{return await this._close(id);}finally{this.sw=false;}
+  },
+  /* `to`: the document to show once the front one is gone (default: its neighbour) */
+  async _close(id,to){
     const e=this.entry(id);
     if(!e) return;
     if(e.parked){
       const st=e.parked;
-      if(!Lib.on()&&st.dirty){await this.activate(id);if(App.docId===id) return this.close(id);return;}
+      /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
+      if(Lib.on()?!(await this.saveParked(e)):st.dirty){
+        const back=App.docId;/* the document the user was in */
+        await this._activate(id);
+        if(App.docId!==id) return;
+        await this._close(id,back);
+        if(back&&back!==id&&App.docId!==back&&this.has(back)) await this._activate(back);
+        return;
+      }
+      if(e.parked!==st||!this.has(id)) return;
       for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
       for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
       this.list.splice(this.list.indexOf(e),1);
@@ -90,11 +112,12 @@ const Docs={
       if(this.busy()) return;
       Mode.cur?.commit?.();
       if(!(await this.closeOk())) return;
+      if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
       resetDoc();/* destroys this document's PDFs and images */
-      const next=this.list[Math.min(i,this.list.length-1)];
-      if(next) await this.activate(next.id);else this.empty();
+      const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
+      if(next) await this._activate(next.id);else this.empty();
     }
     this.render();
     if(Home.on) Home.card();
@@ -156,15 +179,16 @@ const Docs={
         for(const k of DOC_KEYS) App[k]=st[k];
         App.sources=st.sources;App.assets=st.assets;History.cache=st.hist.cache;Sel.page=null;Sel.ids=new Set();
         P=Lib.pack(st.docId,L.stored);
-      }finally{
+      }catch(err){L.st='error';L.err=err;console.warn('Folio library',err);return false;}
+      finally{
         for(const k of DOC_KEYS) App[k]=keep[k];
         App.sources=was.sources;App.assets=was.assets;History.cache=was.cache;Sel.page=was.sp;Sel.ids=was.si;
       }
       const id=st.docId,now=Date.now(),pr=st.sources?.get?.(st.primary),hide=!!(pr?.encrypted&&pr.password!=null);
       const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:hide?null:L.thumb||null,...(hide?{locked:true}:{}),view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
       try{
-        await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);for(const k of P.drop) S.files.delete(k);S.states.put(P.state,id);return Lib.putMeta(S,meta);});
-        for(const [k] of P.files) L.stored.add(k);
+        await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
+        Lib.keepStored(P.files,st.sources||new Map(),id,L.stored);
         for(const k of P.drop) L.stored.delete(k);
         Object.assign(L,{inLib:true,at:Date.now(),st:'saved',err:null,created:meta.created,opened:meta.opened});
         L.saved=Math.max(L.saved,ver);
@@ -176,7 +200,7 @@ const Docs={
     return e.saving;
   },
   async saveAll(){
-    for(const e of [...this.list]) if(e.parked&&!e.parked.unloaded) await this.saveParked(e);
+    for(const e of [...this.list]) if(e.parked&&!e.parked.unloaded){try{await this.saveParked(e);}catch(x){console.warn('Folio library',x);}}
     this.render();
     Recent.later();
   },
@@ -374,14 +398,17 @@ const TabBar={
   if(!App.pages.length) return true;
   if(Docs.busy()) return false;
   const id=App.docId;
-  if(!(await Docs.park())) return cd1(next);
+  if(!(await Docs.park())){
+    if(App.docId!==id||Docs.entry(id)?.parked) return false;/* another switch got in during the park: don't answer for the document it brought in */
+    return cd1(next);
+  }
   Docs.after=id;Docs.pend=id;Docs.watch();
   return true;
 };}
 /* Turning autosave on saves the documents in the background too (user report after 2c) */
 {const sa0=Lib.setAuto.bind(Lib);Lib.setAuto=function(v){sa0(v);if(v) Docs.saveAll();};}
 /* A document from the library that's already open: its tab */
-{const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);if(Home.on) Home.hide();return true;}return lo0(id);};}
+{const lo0=Lib.open.bind(Lib);Docs.load=lo0;Lib.open=async function(id){if(Docs.has(id)){await Docs.activate(id);const ok=App.docId===id&&!Docs.entry(id)?.parked;/* a switch already running makes activate do nothing: answer only for a document really in front */if(ok&&Home.on) Home.hide();return ok;}return lo0(id);};}
 bus.on('doc',()=>Docs.sync());
 bus.on('dirty',()=>Docs.render());
 /* Ctrl+Alt+Right and Left: the next and previous document (the user's choice after testing; Chrome keeps Ctrl+Tab and
