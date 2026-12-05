@@ -57,3 +57,24 @@ Opus review (main session)
 
 ## Suite counts (wrap-up)
 Unit 263 passed, 0 failed; server 64 passed, 0 failed; browser 369 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round.
+
+## Review round 1 (Opus review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv114_fixes.md (named in the agents' prompts). Never use `git stash`.
+Group A, text and fonts:
+- [ ] AC1 Lib.refontPage(p), view-free; awaited before the writer for unbound PDF fonts; multi-page check
+- [ ] AC2 a font picked in More fonts during a session counts as a change (S.fontSet): no keepLine, no revert
+- [ ] AC3 inlKey covers background, opacity and line spacing when set (old keys unchanged); legacy edits keep o.inl through an empty session
+Group B, the writer:
+- [ ] AC4 /CO filtered by the kept fields
+- [ ] AC5 article-thread /B removed when the page set changes, from copied pages, and in Out.parts
+- [ ] AC6 C3-3 moved to the audit's Refuted list (pdf-lib's normalize wraps); every append path checked
+- [ ] AC7 the picture fallback's /Resources has Font, XObject and ExtGState (save no longer crashes)
+- [ ] ACN1 a dropped GoTo's /Next chain takes its place
+- [ ] ACN2 C3-9 checks: /AA, page /AA, /Next, the insert run; destsToIdx remaps page /AA
+- [ ] ACN3 urlAscii survives a lone surrogate
+Group C, fonts in saved files, docs:
+- [ ] AC8 every CFF font with the OpenType wrapper; non-identity CID fonts get an identity charset and codes by glyph id; char-box, line-break and PDF.js checks
+- [ ] ACN4 bold and italic left out of /DA on purpose (audit, pdf-output.md, decisions.md)
+- [ ] ACN5 docs consistent with AC8; status.md's v1.1.4 bullet moved to the feature sections
+
+Next step: fix round 1 (group A, then B, then C).
