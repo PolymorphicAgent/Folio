@@ -280,7 +280,7 @@ const StripFit={
     const s=$('#strip');
     if(!s) return;
     s.querySelector(':scope>.more')?.remove();
-    const kids=[...s.children].filter(k=>k.matches('.tool,.sep,.note'));
+    const kids=[...s.children].filter(k=>k.matches('.tool,.split,.sep,.note'));
     for(const k of kids) k.classList.remove('ovf');
     s.classList.remove('tight');
     if(s.scrollWidth<=s.clientWidth+1) return;
@@ -292,13 +292,16 @@ const StripFit={
     for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) kids[i].classList.add('ovf');
     for(let i=kids.length-1;i>=0;i--){if(kids[i].classList.contains('ovf')) continue;if(kids[i].matches('.sep')) kids[i].classList.add('ovf');else break;}
     more.addEventListener('click',()=>{
-      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool'));
-      Menu.open(more,H.map(b=>{const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
-        return {label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()};}));
+      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool,.split'));
+      /* a split button hidden here shows as its members (step B refines the separators) */
+      Menu.open(more,H.flatMap(b=>{
+        if(b.matches('.split')) return splitMenu(splitById(b.dataset.split));
+        const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
+        return [{label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()}];}));
     });
     this.mark();
   },
-  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.tool.ovf[aria-pressed="true"]')));}
+  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.ovf[aria-pressed="true"],.ovf [aria-pressed="true"]')));}
 };
 {
   const rs0=renderStrip;

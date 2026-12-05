@@ -352,7 +352,7 @@ const StampTool={
         h('button',{type:'button',class:'st-it',title:'Use this image stamp',onclick:async()=>{Pop.close();this.use({kind:'image',a:await dataUrlAsset(s.url,s.name||'Stamp.png',s.w,s.h)});}},h('img',{src:s.url,alt:'Saved image stamp'})),
         h('button',{type:'button',class:'ib sm',title:'Remove from this device','aria-label':'Remove saved stamp',html:icon('trash','i s'),onclick:e=>{SavedStamps.remove(s.url);e.currentTarget.closest('.st-saved').remove();}}))),
       h('button',{type:'button',class:'btn sm st-wide',html:icon('image','i s')+'<span>Image stamp…</span>',onclick:async()=>{Pop.close();const s=await pickStampImage();if(s) this.use(s);}}));
-    Pop.open($('#strip [data-tool="stamp"]')||$('#strip'),box);
+    Pop.open(stripBtn('stamp')||$('#strip'),box);
     status('Choose a stamp, then click where it goes.');
   },
   use(s){

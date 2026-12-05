@@ -19,6 +19,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
+  /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
+  const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
+  const pickTool=async(pp,id)=>{const own=await pp.$(`#strip [data-tool="${id}"]`);if(own){await own.click();return;}
+    await pp.click(`#strip .split[data-members~="${id}"] .arrow`);await pp.click(`.menu button:has(>span:text-is("${SPLIT_LABEL[id]}"))`);};
   await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
   /* @@part-head-end (run.mjs cuts FOLIO_PART runs here: keep the lines above as the shared head) */
   const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
@@ -35,7 +39,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const last=async()=>(await objs()).at(-1);
 
   await pg.click('#rail [data-group="comment"]');
-  ok('comment tools in the strip (with Distance, Perimeter and Area)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===16);
+  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===11);
   const L2=await line('Revenue grew');
   await pg.click('#strip [data-tool="highlight"]');
   await drag([L2.x0+(L2.x1-L2.x0)*0.13,L2.y],[L2.x0+(L2.x1-L2.x0)*0.4,L2.y]);
@@ -53,7 +57,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('empty new note disappears with its undo step',(await objs()).length===n0&&await ev(()=>__f.History.undo.length)===u0);
   await K('r');await drag(at(0.2,0.45),at(0.4,0.55),6);
   ok('rectangle selected with its style bar',await ev(()=>__f.Sel.objs()[0]?.shape==='rect'&&!!document.querySelector('#selo .so-bar [aria-label="Border color"]')));
-  await pg.click('#strip [data-tool="arrow"]');await drag(at(0.2,0.7),at(0.45,0.62),6);
+  await pickTool(pg,'arrow');await drag(at(0.2,0.7),at(0.45,0.62),6);
   ok('arrow shows only its endpoint handles',await ev(()=>[...document.querySelectorAll('#selo .so-h')].filter(h=>!h.hidden).map(h=>h.dataset.h).join()==='e,w'));
   const E0=await ev(()=>__f.lineEnds(__f.Sel.objs()[0]).map(e=>[Math.round(e.x),Math.round(e.y)]));
   const eh=await ev(()=>{const r=document.querySelector('#selo .so-h[data-h="e"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
@@ -399,6 +403,62 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const S1=await size();ok('dragging an image edge stretches it',S1[0]>230&&Math.abs(S1[1]-100)<0.5,S1);
   H6=await hd('se');await dragTo(H6,[H6[0]+50,H6[1]+10],[10,2]);await p6.mouse.up();await w6(120);
   const S2=await size();ok('dragging an image corner keeps its proportions',S2[0]>S1[0]+5&&Math.abs(S2[0]/S2[1]-S1[0]/S1[1])<0.01,[S1,S2]);
+  /* ----- v1.2.0 step A: split buttons (Shapes, Measure) and the Annotate layout ----- */
+  {
+    const pS=await b.newPage({viewport:{width:1500,height:900}});pS.on('pageerror',e=>errs.push(e.message));
+    const eS=(f,a)=>pS.evaluate(f,a),wS=ms=>pS.waitForTimeout(ms);
+    const openS=async()=>{await pS.goto('http://127.0.0.1:'+HP+'/index.html');await pS.waitForFunction(()=>window.__f);
+      const [fcS]=await Promise.all([pS.waitForEvent('filechooser'),pS.click('#hmain .tile[data-act="open"]')]);await fcS.setFiles(path.join(process.argv[2],'test.pdf'));
+      await pS.waitForFunction(()=>__f.App.pages.length===2);await pS.click('#rail [data-group="comment"]');await wS(300);};
+    const mainS=id=>eS(id=>{const m=document.querySelector(`#strip .split[data-split="${id}"] .main`);return {tool:m.dataset.tool,pressed:m.getAttribute('aria-pressed'),lit:m.parentElement.classList.contains('on'),lbl:m.textContent};},id);
+    const menuS=async id=>{await pS.click(`#strip .split[data-split="${id}"] .arrow`);await wS(250);
+      return eS(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.children[1].textContent+(x.querySelector('.kbd')?' '+x.querySelector('.kbd').textContent:'')+(x.getAttribute('aria-checked')==='true'?' *':'')));};
+    await openS();
+    const ordS=await eS(()=>[...document.querySelectorAll('#strip>.tool[data-tool],#strip>.split,#strip>.sep')].map(x=>x.classList.contains('sep')?'|':x.dataset.split||x.dataset.tool).join());
+    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,|,textbox,shapes,measure',ordS);
+    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
+    const m0S=await mainS('shapes'),m1S=await mainS('measure');
+    ok('split buttons start on their first member, not lit',m0S.tool==='rect'&&m0S.pressed==='false'&&!m0S.lit&&m1S.tool==='mdist'&&/Distance/.test(m1S.lbl),[m0S,m1S]);
+    const shS=await menuS('shapes');
+    ok('the Shapes menu lists its members with their keys',shS.join()==='Rectangle R *,Ellipse O,Line L,Arrow A',shS);
+    await SHOT(pS,'shot-split-shapes-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
+    await pS.click('.menu button:has(>span:text-is("Line"))');await wS(150);
+    const lnS=await mainS('shapes');
+    ok('choosing Line from the menu makes it the tool and the main part, lit',await eS(()=>__f.App.tool)==='line'&&lnS.tool==='line'&&lnS.pressed==='true'&&lnS.lit&&/Line/.test(lnS.lbl),lnS);
+    ok('the arrow reopens the menu with Line checked',(await menuS('shapes')).join()==='Rectangle R,Ellipse O,Line L *,Arrow A');
+    await pS.keyboard.press('Escape');await wS(100);
+    await pS.click('#desk',{position:{x:5,y:5}});
+    await pS.keyboard.press('r');await wS(80);const kR=await mainS('shapes');
+    await pS.keyboard.press('a');await wS(80);const kA=await mainS('shapes');
+    await pS.keyboard.press('l');await wS(80);const kL=await mainS('shapes');
+    await pS.keyboard.press('d');await wS(80);const kD=await mainS('measure'),kDs=await mainS('shapes');
+    ok('the main part follows R, then A, then L, then D (Measure lights, Shapes stays on Line, unlit)',kR.tool==='rect'&&kR.pressed==='true'&&kA.tool==='arrow'&&kL.tool==='line'&&kD.tool==='mdist'&&kD.pressed==='true'&&kDs.tool==='line'&&kDs.pressed==='false'&&!kDs.lit,[kR,kA,kL,kD,kDs]);
+    await eS(()=>__f.setTool('ellipse'));await wS(80);const sE=await mainS('shapes');
+    ok('setTool from code moves the main part too',sE.tool==='ellipse'&&sE.pressed==='true'&&/Ellipse/.test(sE.lbl),sE);
+    await pS.keyboard.press('v');await wS(80);const sV=await mainS('shapes');
+    ok('Select leaves the main part on the last member, unlit',sV.tool==='ellipse'&&sV.pressed==='false'&&!sV.lit&&await eS(()=>__f.App.tool)==='select',sV);
+    const msS=await menuS('measure');
+    ok('the Measure menu: Distance, Perimeter, Area, a separator, Scale',msS.join()==='Distance D,Perimeter,Area,-,Scale'||msS.join()==='Distance D *,Perimeter,Area,-,Scale',msS);
+    await SHOT(pS,'shot-split-measure-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
+    await pS.click('.menu button:has(>span:text-is("Perimeter"))');await wS(120);
+    const pmS=await mainS('measure');
+    ok('Perimeter from the menu is the tool and the main part',await eS(()=>__f.App.tool)==='mperim'&&pmS.tool==='mperim'&&pmS.pressed==='true',pmS);
+    await pS.click('#strip .split[data-split="measure"] .arrow');await wS(150);await pS.click('.menu button:has(>span:text-is("Scale"))');await pS.waitForSelector('.dlg');await wS(200);
+    const scS=await mainS('measure');
+    ok('Scale from the menu opens its dialog and never becomes the main part',scS.tool==='mperim'&&await eS(()=>__f.App.tool)==='mperim'&&await pS.$('.dlg footer .btn.primary')!==null,scS);
+    await pS.keyboard.press('Escape');await wS(200);
+    await pS.click('#strip .split[data-split="shapes"] .main');await wS(100);
+    ok('clicking the main part picks its member',await eS(()=>__f.App.tool)==='ellipse');
+    ok('the last members used are kept in Prefs',await eS(()=>[__f.Prefs.get('split-shapes'),__f.Prefs.get('split-measure')].join())==='ellipse,mperim');
+    await openS();
+    const rlS=[await mainS('shapes'),await mainS('measure')];
+    ok('after a reload the split buttons are on their last members',rlS[0].tool==='ellipse'&&rlS[1].tool==='mperim'&&rlS[0].pressed==='false',rlS);
+    await pS.click('#desk',{position:{x:5,y:5}});await pS.keyboard.press('Shift+Slash');await pS.waitForSelector('.dlg .ks');await wS(250);
+    const ksS=await eS(()=>{const s=[...document.querySelectorAll('.ks-sec')].find(x=>x.querySelector('h3')?.textContent==='Annotate tools');return s?[...s.querySelectorAll('.ks-row')].map(r=>r.querySelector('.ks-l').textContent+':'+r.querySelector('kbd').textContent).join():'';});
+    ok('the shortcut sheet still lists every Annotate tool key',['Note:N','Stamp:M','Highlight:K','Underline:U','Pen:P','Text box:X','Rectangle:R','Ellipse:O','Line:L','Arrow:A','Distance:D'].every(x=>ksS.includes(x)),ksS);
+    await pS.keyboard.press('Escape');
+    await pS.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -1056,7 +1116,7 @@ print(json.dumps(out))`);
   await p25.waitForTimeout(200);
   const m25=await vals25();
   ok('Distance (D): drag measures it, Shift keeps it level, in inches by default',m25.length===1&&m25[0]==='dist 2.00 in',m25);
-  await p25.click('#strip [data-act="mscale"]');await p25.waitForSelector('.dlg');await p25.fill('.dlg input[aria-label="Length it stands for"]','10');await p25.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');
+  await pickTool(p25,'mscale');await p25.waitForSelector('.dlg');await p25.fill('.dlg input[aria-label="Length it stands for"]','10');await p25.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');
   const sw25=await e25(()=>Math.round(document.querySelector('.dlg select').getBoundingClientRect().width));
   await p25.click('.dlg footer .btn.primary');await p25.waitForTimeout(300);
   const l25=await labs25();
@@ -1066,10 +1126,10 @@ print(json.dumps(out))`);
    await p25.mouse.move(r[0],r[1]);await p25.mouse.down();await p25.mouse.move(r[0]+20,r[1]-20,{steps:3});await p25.mouse.move(r[0]+30,r[1]-45,{steps:3});await p25.mouse.up();await p25.waitForTimeout(200);}
   const lb25=await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {lab:o?.lab,lead:!!document.querySelector('#pages .ob-ms line[stroke-dasharray]'),pts:o?.pts?.join()};});
   ok('a measurement’s label moves on its own, with a dashed leader back to the line',!!lb25.lab&&lb25.lab[1]<-20&&lb25.lab[0]>10&&lb25.lead,lb25);
-  await p25.click('#strip [data-tool="mperim"]');
+  await pickTool(p25,'mperim');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);
-  await p25.click('#strip [data-tool="marea"]');
+  await pickTool(p25,'marea');
   for(const [x,y] of [[320,300],[464,300],[464,444]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   await p25.keyboard.press('Enter');await p25.waitForTimeout(250);
   for(const [x,y] of [[320,520],[400,520],[400,600]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
@@ -1117,7 +1177,7 @@ print(json.dumps(out))`);
   const g26=await e26(()=>__f.App.clean?.gone?.length||0);
   ok('right-clicking one of the file’s comments offers Show in comments and Delete comment (not the page’s menu), and deleting works',mi26.length===2&&/^Show in comments/.test(mi26[0])&&/^Delete comment/.test(mi26[1])&&g26===1,[mi26,g26]);
   await p26.setViewportSize({width:820,height:900});await p26.click('#rail [data-group="comment"]');await p26.waitForTimeout(400);
-  const s26=await e26(()=>{const s=document.querySelector('#strip');return {more:!!s.querySelector('.more'),hid:[...s.querySelectorAll('.ovf')].map(b=>b.dataset.tool||b.dataset.act||b.className).join(),fits:s.scrollWidth<=s.clientWidth+1};});
+  const s26=await e26(()=>{const s=document.querySelector('#strip');return {more:!!s.querySelector('.more'),hid:[...s.querySelectorAll('.ovf')].map(b=>b.dataset.tool||b.dataset.act||b.dataset.members||b.className).join(),fits:s.scrollWidth<=s.clientWidth+1};});
   await p26.click('#strip .more');await p26.waitForTimeout(200);
   const m26=await p26.$$eval('.menu button',bs=>bs.map(b=>b.textContent.trim()));
   await p26.click('.menu button:has-text("Area")');await p26.waitForTimeout(150);
@@ -1178,7 +1238,7 @@ print(json.dumps(out))`);
   await p27.waitForTimeout(150);const t27=await toast27();
   ok('Send to back on whiteout says why it stays in front',/Whiteout stays in front/.test(t27),t27);
   const C27=(x,y)=>e27(([x,y])=>{const f=__f,pg=f.App.pages[0],r=f.Viewer.views.get(pg.id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
-  await p27.click('#rail [data-group="comment"]');await p27.click('#strip [data-act="mscale"]');await p27.waitForSelector('.dlg');await p27.click('.dlg footer button:has-text("Draw a known length")');await p27.waitForTimeout(200);
+  await p27.click('#rail [data-group="comment"]');await pickTool(p27,'mscale');await p27.waitForSelector('.dlg');await p27.click('.dlg footer button:has-text("Draw a known length")');await p27.waitForTimeout(200);
   {const [a,b1]=await C27(100,500),[c,d]=await C27(244,500);await p27.mouse.move(a,b1);await p27.mouse.down();await p27.mouse.move(c,d,{steps:5});await p27.mouse.up();}
   await p27.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
   await p27.fill('.dlg input[aria-label="The line’s real length"]','5');await p27.selectOption('.dlg select[aria-label="Its unit"]','cm');await p27.click('.dlg footer .btn.primary');await p27.waitForTimeout(250);

@@ -990,7 +990,8 @@ const CmList={
 };
 
 /* ===== Wiring ===== */
-group('comment').items=['note','highlight','underline','strike','|','textbox','pen','rect','ellipse','line','arrow'];
+/* Annotate (v1.2.0): the Pen on its own, Shapes as one split button (forms.js adds Stamp after Note, measure.js adds Measure at the end) */
+group('comment').items=['note','highlight','underline','strike','|','pen','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
 group('comment').note='';
 SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 {

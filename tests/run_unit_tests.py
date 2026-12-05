@@ -99,6 +99,7 @@ def build_harness():
         func(core, 'latin1'), func(core, 'rotVec'),
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
+        cline(app, 'const isSplit='), func(app, 'groupTools'),
         between(view2, 'const PAPERS=', 'function pdfDate'), func(view2, 'pdfDate'),
         func(images, 'parseTiff'), func(images, 'parseJpeg'), func(images, 'parsePng'),
         func(images, 'webpInfo'), func(images, 'svgSize'), func(images, 'svgPrep'),
@@ -148,6 +149,10 @@ const SKIP=what=>{skipped++;console.log('SKIP (missing: '+what+')');};
 const ok=(name,cond,got)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,name)){if(cond){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[name]+', but passes now: remove it)',name);}else{known++;console.log('KNOWN',KNOWN[name],name);}return;}
   if(cond) pass++;else{fail++;console.log('FAIL',name,got===undefined?'':JSON.stringify(got));}};
 const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
+
+// --- A group's tools, flattened (split buttons, separators)
+ok('groupTools flattens split members and drops separators',groupTools({items:['a','|','b',{id:'s',label:'S',items:['c','d','-','e']},'|',{id:'t',label:'T',items:['f']}]}).join()==='a,b,c,d,e,f');
+ok('groupTools of a group without items',groupTools({}).length===0);
 
 // --- Object geometry and snapping
 {const b=objAABB({x:10,y:20,w:100,h:50,rot:90});ok('AABB of a 90° box',near(b.x,35)&&near(b.y,-5)&&near(b.w,50)&&near(b.h,100),b);}

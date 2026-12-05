@@ -20,12 +20,77 @@ function renderRail(){
   for(const g of Groups) r.append(h('button',{type:'button',class:'grp','data-group':g.id,'aria-current':String(g.id===App.group),
     html:icon(g.icon)+`<span>${esc(g.label)}</span>`,onclick:()=>setGroup(g.id)}));
 }
+/* ===== Strip items: a tool or action id, '|' (a separator) or a split button {id,label,items} (from v1.2.0). Its main part
+   runs the member used last (remembered in Prefs per split id; the first tool member at first), its arrow opens a Menu of the
+   members. A '-' among the members is a menu separator; an action member (Scale) runs from the menu and is never the main part.
+   Code that reads a group's tools uses groupTools(g), never g.items directly. ===== */
+const isSplit=x=>!!x&&typeof x==='object'&&Array.isArray(x.items);
+function groupTools(g){
+  const out=[];
+  for(const it of g.items||[]){
+    if(it==='|'||it==='-') continue;
+    if(isSplit(it)){for(const m of it.items) if(m!=='|'&&m!=='-') out.push(m);}
+    else out.push(it);
+  }
+  return out;
+}
+const splitOf=(g,id)=>(g.items||[]).find(x=>isSplit(x)&&x.items.includes(id));
+const splitById=id=>{for(const g of Groups) for(const x of g.items||[]) if(isSplit(x)&&x.id===id) return x;return null;};
+/* the member a split button's main part stands for: the tool in use if it is a member, else the last one used, else the first */
+function splitMain(sp){
+  const tool=m=>typeof m==='string'&&Tools.get(m)&&m;
+  if(tool(App.tool)&&sp.items.includes(App.tool)) return App.tool;
+  const v=Prefs.get('split-'+sp.id,null);
+  if(v&&sp.items.includes(v)&&tool(v)) return v;
+  return sp.items.find(tool)||null;
+}
+/* a strip button for a tool id: its own, or the main part of the split button it is a member of */
+function stripBtn(id){
+  const s=$('#strip');
+  if(!s) return null;
+  const own=$(`[data-tool="${id}"]`,s);
+  if(own) return own;
+  return [...s.querySelectorAll('.split')].find(w=>w.dataset.members.split(' ').includes(id))?.querySelector('.main')||null;
+}
+/* the members of a split button as Menu items (the arrow's menu, and More's when the whole split is hidden there) */
+function splitMenu(sp){
+  const cur=splitMain(sp);
+  return sp.items.map(m=>{
+    if(m==='-'||m==='|') return '-';
+    const t=Tools.get(m),a=!t&&Actions.m[m];
+    if(t) return {label:t.label,checked:cur===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:a.on?!a.on():false,run:()=>Actions.run(m)};
+    return null;
+  }).filter(Boolean);
+}
+function paintSplit(w,sp){
+  const m=splitMain(sp),t=Tools.get(m);
+  if(!t) return;
+  const b=$('.main',w);
+  b.dataset.tool=m;
+  b.title=t.label+(t.key?` (${t.key.toUpperCase()})`:'');
+  b.classList.toggle('cmp',!!t.compact);
+  b.innerHTML=icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`;
+  const on=sp.items.includes(App.tool)&&!!Tools.get(App.tool);
+  b.setAttribute('aria-pressed',String(on));
+  w.classList.toggle('on',on);
+}
+function splitBtn(sp){
+  const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
+  const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
+    onclick:e=>Menu.open(e.currentTarget.closest('.split'),splitMenu(sp))});
+  w.append(main,arrow);
+  paintSplit(w,sp);
+  return w;
+}
 function renderStrip(){
   const s=$('#strip');s.textContent='';
   const g=group(App.group);
   const items=g.bare?[...g.items]:[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];
   for(const it of items){
     if(it==='|'){s.append(h('span','sep'));continue;}
+    if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
     if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
@@ -34,6 +99,22 @@ function renderStrip(){
   }
   if(g.note) s.append(h('span','sep'),h('span','note',g.note));
 }
+/* a tool chosen any way (key, menu, the tour, code) puts a split button's main part on its member; Escape back to Select
+   leaves it on the last member */
+bus.on('tool',id=>{
+  for(const g of Groups){
+    const sp=splitOf(g,id);
+    if(!sp||!Tools.get(id)) continue;
+    if(Prefs.get('split-'+sp.id,null)!==id) Prefs.set('split-'+sp.id,id);
+  }
+  for(const w of $$('#strip .split')){
+    const sp=splitById(w.dataset.split);
+    if(!sp) continue;
+    const was=$('.main',w).dataset.tool;
+    paintSplit(w,sp);
+    if(was!==$('.main',w).dataset.tool&&typeof StripFit!=='undefined') StripFit.fit();
+  }
+});
 function setTool(id){
   const t=Tools.get(id);
   if(!t) return;
@@ -50,7 +131,7 @@ function setGroup(id){
   App.group=id;
   $$('#rail .grp').forEach(b=>b.setAttribute('aria-current',String(b.dataset.group===id)));
   const g=group(id);
-  if(!UNIVERSAL.includes(App.tool)&&!g.items.includes(App.tool)) setTool('select');
+  if(!UNIVERSAL.includes(App.tool)&&!groupTools(g).includes(App.tool)) setTool('select');
   renderStrip();
   bus.emit('group',id);
 }
@@ -319,7 +400,7 @@ function onKeyDown(e){
     return;
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
-    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||g.items.includes(t.id)));
+    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||groupTools(g).includes(t.id)));
     if(t){e.preventDefault();setTool(t.id);}
   }
 }

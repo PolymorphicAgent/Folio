@@ -1049,6 +1049,15 @@ label.chk.bk-doc input{grid-row:1/span 2}
  body:not(.printing)::before{content:'To print this document, use Print in Folio (Ctrl+P): it prints the pages as they’d download.';display:block;padding:48pt;font:14pt/1.5 'IBM Plex Sans',Arial,sans-serif;color:#000}
  @page{margin:0}
 }
+/* Split buttons (v1.2.0): the main part runs the last member used, the arrow opens the members; lit together while a member is the tool */
+.split{display:inline-flex;align-items:center;flex:none}
+.split>.main{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:8px}
+.split>.arrow{width:20px;padding:0;justify-content:center;gap:0;border-radius:0 var(--r-s) var(--r-s) 0;color:var(--ink-2,var(--ink))}
+.split>.arrow:hover{background:var(--chrome-2)}
+.split.on>.tool{background:var(--hl);color:var(--hl-ink)}
+.split.on>.main{border-radius:5px 0 0 9px/9px 0 0 5px}
+.split.on>.arrow{border-radius:0 10px 6px 0/0 5px 10px 0}
+html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
 /* @@CSS */
 </style>
 </head>
