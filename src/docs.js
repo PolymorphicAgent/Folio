@@ -89,7 +89,8 @@ const Docs={
     this.sw=true;
     try{return await this._close(id);}finally{this.sw=false;}
   },
-  async _close(id){
+  /* `to`: the document to show once the front one is gone (default: its neighbour) */
+  async _close(id,to){
     const e=this.entry(id);
     if(!e) return;
     if(e.parked){
@@ -99,7 +100,7 @@ const Docs={
         const back=App.docId;/* the document the user was in */
         await this._activate(id);
         if(App.docId!==id) return;
-        await this._close(id);
+        await this._close(id,back);
         if(back&&back!==id&&App.docId!==back&&this.has(back)) await this._activate(back);
         return;
       }
@@ -115,7 +116,7 @@ const Docs={
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
       resetDoc();/* destroys this document's PDFs and images */
-      const next=this.list[Math.min(i,this.list.length-1)];
+      const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
       if(next) await this._activate(next.id);else this.empty();
     }
     this.render();

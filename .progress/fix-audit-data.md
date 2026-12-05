@@ -74,10 +74,10 @@ Suites after review round 1 (2026-12-04): unit 265 passed, server 64 passed, bro
 ## Review round 2 (Opus re-review of round 1, 2026-12-04): fixes
 Findings and decisions: the session scratchpad's rv113b_fixes.md (named in the agents' prompts). Never use `git stash`.
 Group A, feedback and tabs:
-- [ ] S1 FB_FILE: any whitespace between words; no punctuation stop except after ! and ?
-- [ ] S2 _close(id, to) returns to the user's document with no detour through the neighbour
-- [ ] S3 a check for Lib.open noting a kept document's source names
-- [ ] SN1 files.md and extending.md for Feedback.seen, note, Hooks.seen; orphaned comment
+- [x] S1 FB_FILE: any whitespace between words; no punctuation stop except after ! and ?
+- [x] S2 _close(id, to) returns to the user's document with no detour through the neighbour
+- [x] S3 a check for Lib.open noting a kept document's source names
+- [x] SN1 files.md and extending.md for Feedback.seen, note, Hooks.seen; orphaned comment
 Group B, backup and passwords:
 - [ ] S4 one rule for the whole restore: Replace removes nothing when any ticked part failed
 - [ ] S6 fonts: put first, then delete stale records in one transaction (no duplicates, a failed put keeps the local font)
@@ -85,4 +85,6 @@ Group B, backup and passwords:
 - [ ] SN2 documents.md restore paragraph, files.md (bkDocOf, store/_store)
 - [ ] SN3 a check that a removed password isn't prefilled
 
-Next step (review round 2): Group A, S1.
+Done (review round 2, Group A): S1 (any whitespace between words; stop only after ! and ?), S2 (_close(id,to) goes straight to the document the user was in; checks for Cancel and no detour), S3 (Lib.open note check), SN1 (docs, orphaned comment). Checks seen failing without the fixes. Unit 265; browser parts 1-3 pass.
+
+Next step (review round 2): Group B, S4.

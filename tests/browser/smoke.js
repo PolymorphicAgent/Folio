@@ -1788,14 +1788,21 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   await e41(async()=>{const [pc,real]=window.__pc41;await pc;__f.LibDB.tx=real;});
   ok('closing a background tab whose save fails asks instead of discarding the document (audit C4-2)',cl41.kept&&cl41.front&&cl41.dlg,cl41);
   await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved,null,{timeout:12000}).catch(()=>{});
-  const bk41=await e41(async I=>{const D=__f.Docs;await D.activate(I.x);const st=D.entry(I.y).parked;st.dirty=true;st.lib.ver+=1;
-    const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
-    window.__pb41=[D.close(I.y),real];await new Promise(r=>setTimeout(r,600));return {ask:D.entry(I.y)&&!D.entry(I.y).parked&&!!document.querySelector('.dlg')};},ids41);
-  await e41(()=>{__f.LibDB.tx=window.__pb41[1];});
-  await p41.click('.dlg button:has-text("Don’t save")');
-  await e41(()=>window.__pb41[0]);await p41.waitForTimeout(300);
-  const bk41b=await e41(I=>({gone:!__f.Docs.has(I.y),front:__f.App.docId===I.x,open:__f.Docs.list.filter(e=>!e.parked).length}),ids41);
+  const bk41go=async which=>{
+    const a=await e41(async I=>{const D=__f.Docs;await D.activate(I.x);const st=D.entry(I.y).parked;st.dirty=true;st.lib.ver+=1;
+      window.__ac41=[];const a0=D._activate;window.__ao41=a0;D._activate=function(id){window.__ac41.push(id);return a0.apply(this,arguments);};
+      const real=__f.LibDB.tx;__f.LibDB.tx=()=>Promise.reject(new Error('disk full'));
+      window.__pb41=[D.close(I.y),real];await new Promise(r=>setTimeout(r,600));return {ask:D.entry(I.y)&&!D.entry(I.y).parked&&!!document.querySelector('.dlg')};},ids41);
+    await e41(()=>{__f.LibDB.tx=window.__pb41[1];});
+    await p41.click('.dlg button:has-text("'+which+'")');
+    await e41(()=>window.__pb41[0]);await p41.waitForTimeout(300);
+    const b=await e41(I=>{const D=__f.Docs;D._activate=window.__ao41;return {gone:!D.has(I.y),front:__f.App.docId===I.x,open:D.list.filter(e=>!e.parked).length,acts:window.__ac41.join()};},ids41);
+    return [a,b];};
+  const [bk41c,bk41d]=await bk41go('Cancel');
+  ok('cancelling the close of a background tab that had to ask goes back to the document the user was in, and the tab stays (audit review S2)',bk41c.ask&&!bk41d.gone&&bk41d.front&&bk41d.open===1,[bk41c,bk41d]);
+  const [bk41,bk41b]=await bk41go('Don’t save');
   ok('closing a background tab that had to ask goes back to the document the user was in (audit review)',bk41.ask&&bk41b.gone&&bk41b.front&&bk41b.open===1,[bk41,bk41b]);
+  ok('... without bringing the closed tab’s neighbour to the front on the way (audit review S2)',bk41b.acts===ids41.y+','+ids41.x,bk41b);
   await e41(async I=>{await __f.Docs.close(I.z);await __f.Lib.remove(I.z);},ids41);await p41.waitForTimeout(300);
   const png41={name:'dot.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')};
   await p41.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.App.dirty,null,{timeout:12000}).catch(()=>{});
@@ -2371,7 +2378,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p80.waitForSelector('#toasts .toast.err button');await p80.click('#toasts .toast.err:last-child button');await p80.waitForSelector('.dlg.fbk-dlg');
   const d88b=await fbd80();await p80.click('.fbk-det');const d88c=await fbd80();
   ok('Report this over an old draft puts the message first and keeps the draft; the message and details leave out file names',
-    d88b?.text==='Folio showed: “[document] couldn’t be opened. [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
+    d88b?.text==='Folio showed: “[document] couldn’t [file] too.”\n\nMy old draft.'&&d88b.back&&!/secret|Tax Return/.test(d88b.text)&&!/secret|Tax Return/.test(d88c?.pre||''),[d88b?.text,d88c?.pre]);
   /* R7, R8: the open document's name (no picker involved) and the names of kept documents the session reads are left out too */
   await p80.keyboard.press('Escape');await p80.waitForTimeout(80);
   await e80(()=>{__f.Prefs.set('fbDraft',null);window.__dn80=__f.App.docName;__f.App.docName='jane doe medical';
@@ -2385,6 +2392,14 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('a document opened or renamed without a picker, and the kept documents the home page lists, are left out of Report this and the details',
     d88d?.text==='Folio showed: “[document] couldn’t be saved.”\n\nWhat I was doing: '&&!/jane doe/.test(d88d.text)&&!/jane doe/.test(d88e?.pre||'')&&k88===true,[d88d?.text,d88e?.pre,k88]);
   await e80(()=>{__f.Prefs.set('fbDraft',null);});
+  const s3k=await e80(async()=>{const L=__f.LibDB,id='fb-s3',nm='vexo plim scan';
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.put({id,name:'renamed vexo',edited:1,created:1,opened:1,pages:1});S.states.put({docName:'renamed vexo',sources:[{id:'s1',name:nm}],assets:[],snap:{pages:[]}},id);});
+    __f.Feedback.seen.delete(nm);__f.Feedback.seen.delete('renamed vexo');
+    let opened=null;try{opened=await Promise.race([__f.Lib.open(id),new Promise(r=>setTimeout(()=>r('timeout'),4000))]);}catch(e){opened=String(e);}
+    const r={opened,noted:__f.Feedback.names().includes(nm),scrubbed:__f.fbScrub(nm+' is missing from this browser’s copy.',__f.Feedback.names())};
+    await L.tx(['docs','states'],'readwrite',S=>{S.docs.delete(id);S.states.delete(id);});
+    for(const t of document.querySelectorAll('#toasts .toast')) t.remove();return r;});
+  ok('opening a kept document notes its source names (so a report leaves them out), even after a rename and without an extension (audit review S3)',s3k.opened===false&&s3k.noted&&!/vexo/.test(s3k.scrubbed),s3k);
   for(let i=errs.length-1;i>=0;i--) if(/fb-test/.test(errs[i])) errs.splice(i,1);
   await p80.click('.hn[data-act="feedback"]');await p80.waitForSelector('.dlg.fbk-dlg');
   await p80.fill('.fbk-text','Download check.');

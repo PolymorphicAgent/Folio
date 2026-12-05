@@ -199,7 +199,6 @@ const Lib={
     };
     return r;
   },
-  /* a record written again keeps what isn't the document's own state (pinned) */
   /* stage 7 part 3: pinned documents list first and are never removed */
   async pin(id,on){await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(!r.result) return;const o={...r.result};if(on) o.pinned=true;else delete o.pinned;S.docs.put(o);};return r;});},
   /* documents unused for longer than Settings says (Prefs keepDays; 0 keeps them) leave this browser; pinned and open ones stay */
