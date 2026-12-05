@@ -125,3 +125,11 @@ Next step: Opus re-review of the fix round (main session).
 Suites after review round 4 (2026-12-05): unit 268 passed, server 64 passed, browser 385 passed + 1 known (S-cid-1). Docs checked: status, notes/ (feedback gained the error-text paragraph), model, extending, files, decisions match the round.
 
 Next step: Opus re-review of the fix round (main session).
+
+## Review round 5 (fourth Opus re-review and final pass, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv113e_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] V1 the post-merge check gets a line in docs/roadmap.md's v1.1.5 section (this note is deleted at merge)
+- [ ] V2 Lib.open's wrapper answers whether the document is really in front; Home's Download can't save the wrong one
+- [ ] V3 docs: files.md's backup.js row, feedback.md's two sentences
+
+Next step: fix round 5 (group A: V1, V2, V3).
