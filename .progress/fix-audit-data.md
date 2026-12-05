@@ -92,3 +92,14 @@ Next step (review round 2): Group B, S4.
 Done (review round 2, Group B): S4 (fonts read before the documents block; one rule: Replace removes no document and no font when anything ticked failed), S6 (fonts put first, then one transaction deletes stale local records; a failed put keeps the local font), S5 (missing() counts an empty open password as missing; History snapshots carry a random token for their passwords, held in memory only), SN2 (documents.md, files.md, pdf-output.md), SN3 (check that the Protect dialog after Remove is empty; it guards existing code, so it passes without the fix). Checks for S4/S6 and S5 seen failing without the fixes. Unit 265; browser part 3 134 pass.
 
 Suites after review round 2 (2026-12-05): unit 265 passed, server 64 passed, browser 382 passed + 1 known (S-cid-1). Docs checked: status, notes/, model, extending, files, decisions match the round.
+
+## Review round 3 (second Opus re-review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv113c_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] T1 passwords live with the undo and redo entries (a WeakMap filled at push and step), never in a snapshot; restore applies them only when the protection changes
+- [ ] T2 a document reopened from the library, a copy or a backup asks for its passwords again (check)
+- [ ] T3 the Replace result note says no document or font was removed (wording, documents.md, assertion)
+- [ ] TN1 FB_FILE keeps names with a straight apostrophe whole (sc3)
+- [ ] TN2 error text is scrubbed before it is cut (caught, fbErrPush)
+- [ ] TN3 docs: files.md's protect.js row, the password docs and the protect.js header match T1
+
+Next step: fix round 3 (group A: T1, T2; group B: T3, TN1, TN2, TN3).
