@@ -309,16 +309,20 @@ const rndPw=()=>pdfHex(crypto.getRandomValues(new Uint8Array(18)));
 App.protect=null;App.pw=null;
 {
   const snap0=History.snap,rest0=History.restore;
-  /* each snapshot carries a random token for the passwords of its moment, which stay in memory only (the token is all that is
-     stored): undo and redo bring back the matching ones; a snapshot whose token isn't known (from storage) keeps the current ones */
-  const PW_AT=new Map(),pwTok=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
-  History.snap=label=>{const k=pwTok();PW_AT.set(k,App.pw);if(PW_AT.size>300) PW_AT.delete(PW_AT.keys().next().value);return {...snap0(label),protect:JSON.stringify(App.protect),pwk:k};};
-  History.restore=s=>{App.protect=s.protect?JSON.parse(s.protect):null;if(PW_AT.has(s.pwk)) App.pw=PW_AT.get(s.pwk);rest0(s);Protect.ui();};
+  /* the passwords stay in memory, with the undo and redo entries (never inside a snapshot, so a state saved to the library, a copy
+     or a backup can't bring them back): an entry gets the passwords of its moment when it enters a stack, and undo or redo applies
+     them only when the step changes the protection. An entry without any (a copy) keeps the current ones. */
+  const PW_OF=new WeakMap();
+  History.snap=label=>({...snap0(label),protect:JSON.stringify(App.protect)});
+  History.restore=s=>{const ch=(s.protect||'null')!==JSON.stringify(App.protect);App.protect=s.protect?JSON.parse(s.protect):null;if(ch&&PW_OF.has(s)) App.pw=PW_OF.get(s);rest0(s);Protect.ui();};
+  const push0=History.push;
+  History.push=function(...a){const top=this.undo[this.undo.length-1];push0.apply(this,a);const t=this.undo[this.undo.length-1];if(t&&t!==top) PW_OF.set(t,App.pw);};
   /* undo and redo of a password change: Folio's stored copy follows (the passwords stay in memory, also after Remove, so an undone password or an undone removal comes back encrypted) */
   const step0=History.step;
   History.step=function(...a){
-    const was=JSON.stringify(App.protect),docId=App.docId;
+    const was=JSON.stringify(App.protect),docId=App.docId,pw=App.pw,to=a[1],n=to.length;
     step0.apply(this,a);
+    if(to.length>n) PW_OF.set(to[to.length-1],pw);
     if(JSON.stringify(App.protect)!==was) Protect.store().then(c=>{if(c&&App.docId===docId) markDirty();});
   };
 }

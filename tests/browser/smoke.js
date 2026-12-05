@@ -2282,6 +2282,18 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await idle75();await saved70();
   const miss75=await e70(()=>{const keep=__f.App.pw;__f.App.pw={user:''};const m=__f.Protect.missing();__f.App.pw=keep;return m;});
   ok('undoing a change to limits only brings the open password back, and an empty open password counts as missing (S5)',lim75.open&&lim75.user===lim75.pw0&&lim75.pw0==='New pw 9'&&lim75.enc&&lim75.pass==='New pw 9'&&miss75,[lim75,miss75]);
+  const t1c=await e70(async()=>{/* T1/T2: the passwords live with the undo entries, not in snapshots */
+    const H=__f.History,keepU=[...H.undo],keepR=[...H.redo],pwA=__f.App.pw,wait=()=>new Promise(r=>setTimeout(r,300));
+    H.push('Edit T1');__f.App.pw={...pwA,user:'T1 pw b'};await __f.Protect.store();/* a password-only change: no undo step */
+    H.undoNow();await wait();await __f.Protect.q;
+    const s=__f.App.sources.get(__f.App.primary),r1={user:__f.App.pw.user,pass:s.password};
+    __f.App.pw=null;const back=JSON.parse(JSON.stringify(H.snap('Saved')));__f.History.restore(back);/* a stored state, reopened */
+    const r2=__f.App.pw;
+    __f.App.pw={...pwA,user:'T1 typed'};H.push('Edit T1b');__f.App.pw={...pwA,user:'T1 typed 2'};H.undoNow();const r3=__f.App.pw.user;
+    H.undo=keepU;H.redo=keepR;H.ui();__f.App.pw=pwA;await __f.Protect.store();await wait();await __f.Protect.q;
+    return {r1,r2,r3};});
+  await idle75();await saved70();
+  ok('undoing an unrelated edit keeps a changed password (T1); a state stored and reopened brings no password back (T2)',t1c.r1.user==='T1 pw b'&&t1c.r1.pass==='T1 pw b'&&t1c.r2===null&&t1c.r3==='T1 typed 2',t1c);
   await e70(()=>{const L=__f.Lib,real=__f.LibDB.tx;let first=true;window.__sv76=real;
     __f.LibDB.tx=async function(){if(first&&arguments[1]==='readwrite'&&arguments[0].includes('files')){first=false;__f.History.undoNow();await new Promise(r=>setTimeout(r,400));}/* the password is undone once the save has packed the encrypted bytes, before it writes them */return real.apply(this,arguments);};
     L.stored.delete(`${__f.App.docId}/s/${__f.App.primary}`);L.changed();L.save();});
