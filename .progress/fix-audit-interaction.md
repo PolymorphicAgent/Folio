@@ -214,7 +214,10 @@ Next step: Opus re-review of round 7 and the merge (main session).
 
 ## Review round 8 (seventh Opus re-review: round 7 and the merge, 2026-12-05): fixes
 No must-fix or should-fix defects in round 7, the merge or the post-merge check. Three nits, all to fix (findings and decisions: the main session's rv115h_fixes.md, passed to the fix round).
-- [ ] AD1 A toast's Undo keeps its meaning: CmPop's outside-press handler no longer returns early for a toast's Undo (the popup closes first, so with an empty new note open the toast undoes what it named); decisions.md corrected
-- [ ] AD2 A real-click check: a toast's Undo with an empty new note's popup open (fails on 9303660)
-- [ ] AD3 The post-merge check closes and removes its password-protected document, as T2 does
-Next step: fix round 8 (agents), then the eighth re-review.
+- [x] AD1 A toast's Undo keeps its meaning: CmPop's outside-press handler no longer returns early for a toast's Undo (the popup closes first, so with an empty new note open the toast undoes what it named); decisions.md corrected
+- [x] AD2 A real-click check: a toast's Undo with an empty new note's popup open (fails on 9303660)
+- [x] AD3 The post-merge check closes and removes its password-protected document, as T2 does
+
+Round 8 done: AD1 (CmPop's outside-press handler lets only the top bar's Undo/Redo through; a toast's Undo closes the popup first; data-toast-undo removed from core.js; decisions.md corrected), AD2 (real-click check in part 2 next to AB1; fails with the toast press let through: note undone, deletion not), AD3 (the post-merge check closes and removes its document as T2 does). Unit 268, browser part 2 176 passed, part 3 139 passed.
+
+Next step: the eighth Opus re-review (main session).

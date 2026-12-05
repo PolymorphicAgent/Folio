@@ -600,8 +600,8 @@ const CmPop={
       /* Clicking its own object keeps it open; give the text focus back once the Select tool has focused the page */
       if(viewOf(S.p)?.omap?.get(S.o.id)?.contains(t)||t.closest?.('#selo .so-box')){if(!lk) setTimeout(()=>{if(this.cur===S) ta.focus({preventScroll:true});},0);return;}
       if(t.closest?.('#selo,.pop,.menu,.dlg-back')) return;
-      /* Undo and Redo (toolbar, toast) leave history to the step: its restore closes the popup */
-      if(t.closest?.('[data-act="undo"],[data-act="redo"],[data-toast-undo]')) return;
+      /* The top bar's Undo and Redo leave history to the step: its restore closes the popup. A toast's Undo closes it first, like any press outside, so it undoes the action it named */
+      if(t.closest?.('[data-act="undo"],[data-act="redo"]')) return;
       this.close();
     };
     ta.addEventListener('input',()=>{

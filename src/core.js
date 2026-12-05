@@ -84,7 +84,7 @@ function toast(msg,o={}){
   const t=h('div',{class:'toast'+(o.kind?' '+o.kind:''),role:o.kind==='err'?'alert':'status'},h('span',null,msg));
   let done=false;
   const close=()=>{if(done) return;done=true;t.classList.add('out');setTimeout(()=>t.remove(),200);};
-  if(o.action) t.append(h('button',{type:'button','data-toast-undo':o.action.label==='Undo'?'1':null,onclick:()=>{close();o.action.run();}},o.action.label));
+  if(o.action) t.append(h('button',{type:'button',onclick:()=>{close();o.action.run();}},o.action.label));
   $('#toasts').append(t);
   setTimeout(close,o.ms||(o.kind==='err'?6500:3400));
   return close;

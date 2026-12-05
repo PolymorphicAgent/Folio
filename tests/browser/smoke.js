@@ -1186,6 +1186,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p19.click('#top [data-act="undo"]');await p19.waitForTimeout(150);
   const ab19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),r={undo:lab(H.undo),redo:lab(H.redo),n:A.pages[A.cur].objs.length-window.__nn0,pop:!!__f.CmPop.cur};H.clear();return r;});
   ok('a real click on toolbar Undo with an empty new note open undoes only the note (AB1)',ab19.undo==='MV'&&ab19.redo==='Add note'&&ab19.n===0&&!ab19.pop,ab19);
+  /* AD1/AD2: a real click on a toast's Undo with an empty new note's popup open undoes the deletion the toast named, not the note */
+  await e19(()=>{const A=__f.App,H=__f.History,p=A.pages[A.cur];H.clear();const t=__fi.mkText(p,'AD toast',true);H.push('Add text');p.objs.push(t);__f.Viewer.refresh(p);
+    window.__ad0=p.objs.length;window.__adId=t.id;__f.Sel.set(p.id,[t.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());document.activeElement?.blur?.();});
+  await p19.keyboard.press('Delete');
+  await p19.waitForFunction(()=>[...document.querySelectorAll('.toast button')].some(b=>b.textContent==='Undo'),null,{timeout:3000}).catch(()=>{});
+  await e19(()=>{const A=__f.App,p=A.pages[A.cur];__f.Sel.clear?.();__fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});});
+  await p19.waitForFunction(()=>__f.CmPop.cur,null,{timeout:3000}).catch(()=>{});
+  const ad0=errs.length,adb=await p19.locator('.toast button',{hasText:'Undo'}).last().boundingBox();
+  if(adb) await p19.mouse.click(adb.x+adb.width/2,adb.y+adb.height/2);
+  await p19.waitForTimeout(250);
+  const ad19=await e19(()=>{const A=__f.App,H=__f.History,lab=a=>a.map(s=>s.label).join(),p=A.pages[A.cur],r={found:true,undo:lab(H.undo),redo:lab(H.redo),back:p.objs.some(o=>o.id===window.__adId),notes:p.objs.filter(o=>o.type==='note').length,pop:!!__f.CmPop.cur};
+    p.objs=p.objs.filter(o=>o.id!==window.__adId);__f.Viewer.refresh(p);H.clear();return r;});
+  ok('a real click on a toast’s Undo with an empty new note open undoes the deletion it named: the note is dropped, the object is back, Redo holds the deletion (AD1, AD2)',!!adb&&ad19.back&&ad19.notes===0&&!ad19.pop&&ad19.undo==='Add text'&&/^Delete/.test(ad19.redo)&&errs.length===ad0,ad19);
   /* AB2: an image dropped on a page lands on it though an Undo replaced the page objects while it decoded; a gone page frees the images */
   const dr19=await e19(async()=>{const A=__f.App,H=__f.History,I=__f.Img,F=__fi;
     const px='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -2765,7 +2778,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.fill('.dlg.pw input[aria-label="Password"]','PM pw 1');await p70.fill('.dlg.pw input[aria-label="Password again"]','PM pw 1');
   await p70.click('.dlg.pw footer .btn.primary');
   await p70.waitForFunction(()=>!!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
-  const pmRes=[];
+  const pmDoc=await e70(()=>__f.App.docId),pmRes=[];
   for(const pmHow of ['below','actions','click']){
     await e70(()=>__f.History.undoNow());
     await p70.waitForFunction(()=>!__f.App.protect&&!document.getElementById('app').classList.contains('busy')&&!__f.App.sources.get(__f.App.primary).encrypted,null,{timeout:15000}).catch(()=>{});await saved70();
@@ -2789,7 +2802,8 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   }
   ok('an unchanged Edit text ended by the toolbar Undo (nothing left to undo) keeps the undone password on the redo entry: after Redo the password is back and Folio’s stored copy is encrypted (v1.1.3 review U1 with v1.1.5)',
     pmRes.every(r=>r.pmOn.on&&r.pmMid.redo===(r.how==='below'?2:1)&&r.pmEnd.undo===(r.how==='below'?2:1)&&r.pmEnd.redo===0&&r.pmPw.user==='PM pw 1'&&r.pmPw.pass==='PM pw 1'&&r.pmEnc.mem&&r.pmEnc.stored),pmRes);
-  await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
+  await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},pmDoc);
+  await p70.waitForTimeout(150);
   await tile70('pages.pdf',null);
   await e70(()=>{__f.App.wm={kind:'text',text:'COPY',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};__f.markDirty();__f.WM.all();});
   await e70(()=>{window.__pr=null;window.print=()=>{const L=[...document.querySelectorAll('#print-pages img')];window.__pr={n:L.length,pages:L.map(i=>i.parentElement.style.page),css:document.getElementById('print-css')?.textContent||'',on:document.body.classList.contains('printing'),loaded:L.every(i=>i.complete&&i.naturalWidth>0)};};});
