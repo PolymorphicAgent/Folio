@@ -13,7 +13,7 @@ Group 1, a removed user font (the high one, first):
 Group 2, edits in the PDF's own fonts:
 - [x] C2-3 Size and color changes made during an Edit text session are lost when the edit is written into the original text operation (src/streams.js)
   **Decision:** the audit's fix: the TextEdit.done wrapper sets `o.inl` only when the style is the one the session started with (styleKey(o)===S.style0: no size, color, font, bold or italic change; check styleKey covers them all), otherwise it deletes `o.inl`, so the edit is saved as a normal text object. Check: edit one line of a PDF, change its size and color in the same session, save: the saved file has the new size and color (pikepdf: the Tf size and the fill color of the operation showing the new text, or a pdfium render).
-- [ ] C2-2 Switching documents clears PdfFonts.cache, and only documents reopened from the library get their PDF fonts back (src/pdffonts.js, src/library.js)
+- [x] C2-2 Switching documents clears PdfFonts.cache, and only documents reopened from the library get their PDF fonts back (src/pdffonts.js, src/library.js)
   **Decision:** the audit's first fix: drop the `App.fromLib` gate in Lib.refont, so after any document switch an object whose `o.pf.bn` is set and whose PdfFonts.of(o) is null finds its font again on the 'text' event (a document without such objects costs nothing). Make sure it also runs for a document opened from a file and parked, and for one restored from a backup. Check: open a PDF from a file (not the library), edit a line in its own font, switch to another document and back, then save: on screen fontOf(o) is the PDF's font again, and the saved edit uses the PDF's font (pikepdf: the font resource its text uses has the PDF font's BaseFont), not a standard font.
 
 Group 3, the writer:
@@ -38,9 +38,10 @@ Wrap-up (the agent's part; the main session does the merge prep):
 ## Done
 - C2-1: Twin.get returns null for a key missing from TWINS; PdfFonts.face ignores a twin key not in TWINS (fontOf falls to o.font); FontPick.cur shows std for it; syncObjs paints each object in its own try/catch; UserFonts.changed warns instead of swallowing. o.tw is kept. Checks in smoke.js (part 2, fonts section): removed font paints with its page's other objects, saves in Times-Roman, returns on re-add, a throwing paint leaves others painted. Without the fix the check crashes. Added ObjTypes to window.__f in tests/browser/page.py.
 - C2-3: TextEdit.done wrapper records o.inlS (styleKey at the session's end, null if the style changed from the PDF's own) and sets o.inl only while styleKey(o)===o.inlS, else deletes it, so a restyled edit is saved as a normal text object. inlS is dropped wherever inlA is (unkeepAt, clipIn). Check in smoke.js part 2 (fonts section), fails without the fix.
+- C2-2: dropped the App.fromLib gate in Lib.refont (it only reloads when an object has pf.bn and PdfFonts.of is null, so other documents cost nothing). Check in smoke.js part 2 (fonts section): file-opened doc, edit in PDF font, switch away and back, fontOf/PdfFonts.of is the PDF font and the saved file has two Carlito resources; fails without the fix.
 
 ## Next step
-Group 2: C2-2.
+Group 3: C3-3.
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.

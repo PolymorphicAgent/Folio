@@ -257,10 +257,10 @@ const Lib={
       return false;
     }finally{Busy.end();}
   },
-  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo) */
+  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo): after a document is reopened, switched back to or restored */
   async refont(v){
     const p=v.p;
-    if(!App.fromLib||p.src==null||v._refont) return;
+    if(p.src==null||v._refont) return;
     const todo=p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o));
     if(!todo.length) return;
     v._refont=true;

@@ -796,6 +796,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F26b=facts(f26b,{ops:1,px:[[0,40,Math.max(0,fp17b.uy-fp17b.size-12),400,fp17b.uy+4]]});
   const ops26b=(F26b.ops?.[0]||[]),sz26b=ops26b.filter(o=>o[0]==='Tf').map(o=>o[1][0]),px26b=F26b.px?.[0]||[];
   ok('saved: size and color changed during an Edit text session are in the file, not the original line’s',/Quarterly numbers/.test(F26b.text?.[0]||'')&&sz26b.some(s=>Math.abs(s-(fp17b.size+10))<0.6)&&ops26b.some(o=>o[0]==='rg'&&o[1][0]>0.99&&o[1][1]<0.01&&o[1][2]<0.01)&&px26b[0]>50&&px26b[1]>px26b[2]+8,[F26b.text?.[0],sz26b,ops26b,px26b,fp17b.size]);
+  /* ----- A document opened from a file keeps its PDF fonts across a switch to another document and back (C2-2) ----- */
+  const [fc26c]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26c.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const fp17c=await e17(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/figures/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17c.x,fp17c.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly figures 2046');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  const id26c=await e17(()=>{const f=__f;return {me:f.App.docId||f.Docs.list.find(d=>!d.parked)?.id,fromLib:!!f.App.fromLib,pf:!!f.PdfFonts.of(f.App.pages[0].objs.find(o=>o.type==='text'))};});
+  const other26c=await e17(()=>{const d=__f.Docs.list.find(d=>d.parked);return d&&d.id;});
+  const me26c=await e17(()=>__f.Docs.list.find(d=>!d.parked).id);
+  await e17(i=>__f.Docs.activate(i),other26c);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked,other26c,{timeout:15000});await p17.waitForTimeout(600);
+  await e17(i=>__f.Docs.activate(i),me26c);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked&&!!document.querySelector('#pages .pw .textLayer span'),me26c,{timeout:15000});await p17.waitForTimeout(1200);
+  const back26c=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {pf:!!f.PdfFonts.of(o),fam:f.fontOf(o)?.css||f.fontOf(o)?.label||null,fromLib:!!f.App.fromLib};});
+  const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26c=path.join(D7,'font-switched.pdf');await dl26c.saveAs(f26c);const F26c=facts(f26c);
+  ok('a PDF font of an edit comes back after switching documents and back, on screen and in the saved file',id26c.pf&&!id26c.fromLib&&back26c.pf&&!back26c.fromLib&&(F0f.fonts?.[0]||[]).every(n=>(F26c.fonts?.[0]||[]).includes(n))&&(F26c.fonts?.[0]||[]).filter(n=>/Carlito/.test(n)).length>=2,[id26c,back26c,F26c.fonts?.[0],F0f.fonts?.[0]]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
