@@ -47,7 +47,7 @@ Wrap-up (the agent's part; the main session does the merge prep):
 - S-cid-1 (superseded by AC8, see Done (group C)): PdfWriter.twinsDone embeds a CID-keyed CFF (E.T.cid, which includes converted name-keyed fonts) as its bare CFF table, FontFile3 /CIDFontType0C. The sparse-font glyph check passes (corr > 0.85) and its entry left known-failures.json (now {}). cidcheck.py reads either wrapper and takes the font file as a 4th argument. The 'saved as CIDFontType0 with FontFile3' check accepts /CIDFontType0C. The renumbering fallback wasn't needed.
 
 ## Next step
-Opus review (main session)
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - NEVER use `git stash`: the stash is shared by every worktree of this repository, and on 2026-12-04 two lanes popped each other's stashes. To see a check fail without its fix, put the old files back with `git checkout <commit> -- <files>`, rebuild and run the check, then restore them with `git checkout HEAD -- <files>`.
@@ -85,4 +85,7 @@ Review of group B: the dict branch of eachAction now drops dangling entries from
 
 Done (group C): AC8 cffKit (shared helpers, cffToCID refactored onto it) and cffIdentity (fonts.js): a CID-keyed CFF with non-identity charset is laid out anew with an identity charset; Twin.get keeps the rewritten copy as F.emb (sfBuild, OTTO), twinsDone embeds E.T.emb||E.T.bytes as /OpenType always, codes are glyph ids; only if the rewrite fails do F.cid/F.gid (codes by CID) stay. The bare-CFF path is gone. Checks: unit (identity charset, font still reads, idempotent); smoke.js part 2 fonts section: pdfium char boxes of the Unifont lines < 2x font size and extracted text keeps its lines (both fail on the previous src: 0 boxes found and 'ABCDE ABCDE' on one line), the PDF.js stand-in canvas (zoom 3) compared with the font file by cffchk.py for the sparse and the full font, against a control text (passes before and after: a guard). ACN4: audit, pdf-output.md, decisions.md say bold and italic are left out of /DA on purpose. ACN5: files.md, fonts.js header, text-and-fonts.md, audit S-cid-1 resolution; status.md's v1.1.4 bullet moved into the Edit and Export rows. Suites: unit 264, browser parts 1-3 116, 155, 112 pass.
 
-Next step: Opus review (main session)
+Next step: Opus re-review of the fix round (main session)
+
+
+Suite counts after review round 1: unit 264 passed, 0 failed; server 64 passed, 0 failed; browser 381 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round; docs checked against the round's commits (no changes needed).
