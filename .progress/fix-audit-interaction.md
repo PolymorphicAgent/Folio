@@ -109,3 +109,11 @@ Review of round 2 group B: the model.md measurement clause had landed on the `no
 - All round 2 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 3 (second Opus re-review, 2026-12-04): fixes
+Findings and decisions: the session scratchpad's rv115c_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] X1 the crop wrapper keeps the Inspector in place (done({keepPanel:true}), one deferred render)
+- [ ] X2 docs: model.md History paragraph, files.md, extending.md, decisions.md
+- [ ] XN1 w24 sets up its cached-text condition; a check for the retry at TextCache.set
+
+Next step (review round 3): X1.
