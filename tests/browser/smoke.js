@@ -935,6 +935,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     return {n0,n1,n2,dlg:document.querySelectorAll('.dlg').length};},[at19(70,300),at19(220,360)]);
   await p19.waitForTimeout(250);
   ok('a second finger starts no box, a pinch cancels the Link box, and lifting a finger makes no link',pz19.n0===0&&pz19.n1===1&&pz19.n2===0&&pz19.dlg===0,pz19);
+  /* an up from a stray pointer leaves the box and makes nothing; Escape cancels the box; the same in Crop (WN3) */
+  const sp19=async(key,at)=>{
+    await p19.keyboard.press(key);
+    const r=await e19(([a,b,k])=>{const mk=(t,id,x,y,pr)=>new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:pr,pointerType:'mouse',clientX:x,clientY:y});
+      const tg=document.elementFromPoint(a[0],a[1]),pg=__f.App.pages[0],c0=JSON.stringify(pg.crop||null),nl=pg.objs.length;
+      tg.dispatchEvent(mk('pointerdown',7,a[0],a[1],true));document.dispatchEvent(mk('pointermove',7,a[0]+60,a[1]+40,true));
+      document.dispatchEvent(mk('pointerup',9,b[0],b[1],false));
+      const n1=document.querySelectorAll('.zbox').length,d1=document.querySelectorAll('.dlg').length;
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const n2=document.querySelectorAll('.zbox').length;
+      document.dispatchEvent(mk('pointerup',7,a[0]+60,a[1]+40,true));
+      return {n1,d1,n2,dlg:document.querySelectorAll('.dlg').length,crop:JSON.stringify(pg.crop||null)===c0,objs:pg.objs.length===nl};},[at(70,300),at(400,500),key]);
+    await p19.waitForTimeout(250);return r;
+  };
+  const sl19=await sp19('l',at19);
+  ok('Link: an up from a stray pointer leaves the box, Escape cancels it, and no link is made',sl19.n1===1&&sl19.d1===0&&sl19.n2===0&&sl19.dlg===0&&sl19.objs,sl19);
+  const sc19=await sp19('c',at19);
+  ok('Crop: an up from a stray pointer leaves the box, Escape cancels it, and no crop is made',sc19.n1===1&&sc19.d1===0&&sc19.n2===0&&sc19.dlg===0&&sc19.crop,sc19);
   await p19.keyboard.press('v');
   const rd19=await e19(()=>{const H=__f.History;H.clear();H.push('A1');H.push('A2');H.undoNow();const r0=H.redo.length;H.push('A3');const r1=H.redo.length;H.revert();const r2=H.redo.length;H.push('A4');H.drop();return {r0,r1,r2,r3:H.redo.length,u:H.undo.length};});
   ok('History.revert and History.drop give the redo stack back (the API)',rd19.r0===1&&rd19.r1===0&&rd19.r2===1&&rd19.r3===1&&rd19.u===1,rd19);

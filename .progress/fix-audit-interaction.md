@@ -89,10 +89,12 @@ Group A, undo and text:
 - [x] WN1 the V9 check fails by name instead of hanging the suite
 - [x] WN2 TextModel.failed keys and identities match load()'s
 Group B, checks and docs:
-- [ ] WN3 the pinch check also covers a stray pointer's up, Escape and the Crop tool
-- [ ] W3 status.md:56, model.md and a code comment: measurements turn with their page
-- [ ] WN4 model.md:27 documents `turn`
+- [x] WN3 the pinch check also covers a stray pointer's up, Escape and the Crop tool
+- [x] W3 status.md:56, model.md and a code comment: measurements turn with their page
+- [x] WN4 model.md:27 documents `turn`
 
 Round 2 group A done: W1 (History.push wrapped in imgtools.js: while Crop.on, a push other than 'Crop image' calls Crop.done() first; check in part 2 next to rc19), W2 (empty new text box cuts the stack like CmPop.close; check n24), WN1 (v24 raced on the Node side), WN2 (failed keyed by TextModel.key and compared with the source identity on both sides; dropped where viewer.js stores TextCache; check w24). Part 2 passes (155), unit 262; checks fail on old code.
 
-Next step (review round 2): Group B, WN3.
+Round 2 group B done: WN3 (check sp19 in part 2: an up from a stray pointer leaves the Link and Crop boxes and makes nothing, Escape cancels; both fail without the pointerId filter in dragBox's up), W3 (status.md, model.md, comment in objects.js), WN4 (model.md `turn`). Part 2 passes (157), unit 262.
+
+Next step: Opus re-review of round 2 (main session).

@@ -327,7 +327,7 @@ const Drag={
         p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen */
+        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
         for(const b of base){
           const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
           if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
