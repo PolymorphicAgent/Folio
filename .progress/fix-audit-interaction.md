@@ -138,3 +138,12 @@ Findings and decisions: the session scratchpad's rv115d_fixes.md (named in the a
 Round 4 group A done: Y1 (opacity handler reads before it pushes; sweep of the image panel found no other control reading its own state after its push: fields get the value as an argument, buttons read Sel), Y2 (Crop.down pointer set, window capture; laterRender idle = no pointer down and focus outside #insp-body, listens for focusout/pointerup/pointercancel/blur; check yp19), Y3 (matrix check ym19: 25 pushing controls plus chain and Crop button; it caught Y1 itself). ObjPanel added to __fi in tests/browser/page.py. All three checks fail on 94a3600's src, pass now. Part 2 passes (162). Docs: model.md, extending.md.
 
 Next step: Opus re-review (main session).
+
+## Round 4 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 262 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 390 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): Y1 to Y3 already covered in model.md and extending.md; nothing missing.
+- All round 4 checklist items are ticked.
+
+Next step: Opus re-review of the fix round (main session)
