@@ -4,26 +4,75 @@
    that points Folio's form here), takes reports (POST /api/feedback) and answers GET /health. The panel's port
    (PANEL_PORT, 8081) lists the reports to search, sort, page through, mark done or delete: keep it on the LAN, behind
    PANEL_KEY. Reports are kept one JSON line each in DATA_DIR/reports.jsonl; nothing else is written (no request logs),
-   and addresses stay in memory, for the rate limits. Settings are environment variables (config below; docs/hosting.md
+   and addresses stay in memory, for the rate limits (LOG_CLIENTS=1 adds each report's address to the log, to check the
+   proxy settings). Settings are environment variables (config below; docs/hosting.md
    lists them, and deploy/ has the Docker files). */
 'use strict';
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib'),net=require('net');
 
 const num=(v,d)=>{const n=Number(v);return v!==undefined&&v!==''&&Number.isFinite(n)?n:d;};
 const yes=(v,d)=>v===undefined||v===''?d:!/^(0|no|false|off)$/i.test(String(v).trim());
+/* the panel's key: none (the panel is open), the placeholder from .env.example (refused), a short one (warned about), or fine */
+function keyState(k){
+  k=String(k||'').trim();
+  return !k?'none':k.toLowerCase()==='change-me'?'placeholder':k.length<16?'short':'ok';
+}
+/* TRUSTED_PROXIES: addresses and ranges (10.0.0.0/8, fc00::/7) whose word about who is really asking is believed; by default
+   loopback and Docker's usual bridge range (172.16.0.0/12), where a tunnel on the same host arrives from; "none" trusts no one.
+   The LAN is left out on purpose: Docker's published ports keep a LAN machine's own address, and it must not be able to claim
+   another one in a header to dodge the limits. bad lists entries that weren't addresses */
+const DEFAULT_PROXIES='127.0.0.0/8,::1,172.16.0.0/12';
+function parseNets(s){
+  const list=new net.BlockList(),bad=[];
+  const txt=String(s||'').trim()||DEFAULT_PROXIES;
+  if(/^none$/i.test(txt)) return {list,bad};
+  for(const it of txt.split(',').map(x=>x.trim()).filter(Boolean)){
+    const [a,p]=it.split('/'),fam=net.isIPv4(a)?'ipv4':net.isIPv6(a)?'ipv6':null,max=fam==='ipv4'?32:128;
+    if(!fam||(p!==undefined&&!(/^\d{1,3}$/.test(p)&&+p<=max))){bad.push(it);continue;}
+    if(p===undefined) list.addAddress(a,fam);else list.addSubnet(a,+p,fam);
+  }
+  return {list,bad};
+}
+const DEFAULT_NETS=parseNets('').list;
+/* an address as text with IPv4-in-IPv6 (::ffff:1.2.3.4) made plain IPv4 */
+function normAddr(a){
+  a=String(a||'').trim().split('%')[0];
+  const m=/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a);
+  return m?m[1]:a;
+}
+const isTrusted=(a,list)=>{a=normAddr(a);return net.isIP(a)>0&&list.check(a,net.isIPv6(a)?'ipv6':'ipv4');};
+/* an address's eight IPv6 groups */
+function v6groups(a){
+  if(a.includes('.')){const i=a.lastIndexOf(':'),v=a.slice(i+1).split('.').map(Number);a=a.slice(0,i+1)+((v[0]<<8)|v[1]).toString(16)+':'+((v[2]<<8)|v[3]).toString(16);}
+  const [h,t]=a.split('::'),H=h?h.split(':'):[],T=t?t.split(':'):[];
+  return [...H,...(t===undefined?[]:Array(Math.max(0,8-H.length-T.length)).fill('0')),...T].map(x=>x.padStart(4,'0').toLowerCase());
+}
+/* what the rate limits count an address as: IPv4 itself, an IPv6 address by its /64 (one household or host has a whole /64) */
+function limitKey(a){
+  a=normAddr(a);
+  return net.isIPv6(a)?v6groups(a).slice(0,4).join(':')+'::/64':a;
+}
+/* the client in a header's list of addresses: walking in from the right, past the proxies we trust (each one adds the address
+   it saw), the first address that isn't one; an entry a client wrote itself, out at the left, only counts when all those to its right are ours */
+function fromList(v,list){
+  const a=String(v).split(',').map(s=>normAddr(s)).filter(s=>net.isIP(s));
+  for(let i=a.length-1;i>=0;i--) if(!isTrusted(a[i],list)) return a[i];
+  return a.length?a[a.length-1]:null;
+}
 function config(env=process.env){
-  const topic=String(env.NTFY_TOPIC||'').trim();
+  const topic=String(env.NTFY_TOPIC||'').trim(),nets=parseNets(env.TRUSTED_PROXIES),panelKey=String(env.PANEL_KEY||'');
   return {
     port:num(env.PORT,8080),panelPort:num(env.PANEL_PORT,8081),host:env.BIND_HOST||'0.0.0.0',panelHost:env.PANEL_BIND_HOST||'0.0.0.0',
     dataDir:env.DATA_DIR||'/app/data',siteDir:env.SITE_DIR||'',contact:String(env.CONTACT||'').trim().slice(0,80),
     origins:String(env.ALLOW_ORIGINS||'').split(',').map(s=>s.trim().replace(/\/+$/,'')).filter(Boolean),
     trustProxy:Math.max(0,Math.floor(num(env.TRUST_PROXY,0))),ipHeader:String(env.CLIENT_IP_HEADER||'').trim().toLowerCase(),
+    trusted:nets.list,trustedBad:nets.bad,logClients:yes(env.LOG_CLIENTS,false),
     rateMax:num(env.RATE_MAX,5),rateMinutes:num(env.RATE_MINUTES,10),dayMax:num(env.DAY_MAX,20),hourMax:num(env.HOUR_MAX,100),
     minSeconds:num(env.MIN_SECONDS,3),maxBytes:num(env.MAX_BYTES,65536),maxReports:num(env.MAX_REPORTS,5000),
     keepDays:num(env.KEEP_DAYS,365),keepDoneDays:num(env.KEEP_DONE_DAYS,30),
     ntfyUrl:env.NTFY_URL||(topic?String(env.NTFY_SERVER||'https://ntfy.sh').trim().replace(/\/+$/,'')+'/'+encodeURIComponent(topic):''),
     ntfyToken:env.NTFY_TOKEN||'',ntfyClick:env.NTFY_CLICK||'',ntfyText:yes(env.NTFY_FIRST_LINE,true),
-    panelKey:String(env.PANEL_KEY||'')
+    panelKey,panelRefused:keyState(panelKey)==='placeholder'
   };
 }
 
@@ -35,22 +84,36 @@ function clientAddr(remote,xff,trust){
   const hops=String(xff||'').split(',').map(s=>s.trim()).filter(Boolean);
   return hops.length>=trust?hops[hops.length-trust]:String(remote||'');
 }
-/* the address the rate limits go by: CLIENT_IP_HEADER when it's set and sent (cf-connecting-ip behind Cloudflare), else clientAddr */
+/* the address the rate limits go by (limitKey): the socket's, unless it's one of TRUSTED_PROXIES, and then CLIENT_IP_HEADER when
+   it's set and sent (cf-connecting-ip behind Cloudflare), else clientAddr; a header from anywhere else is ignored */
 function who(q,c){
+  const sock=normAddr(q.socket?.remoteAddress),list=c.trusted||DEFAULT_NETS;
+  if(!isTrusted(sock,list)) return limitKey(sock);
   const v=c.ipHeader?q.headers[c.ipHeader]:'';
-  if(typeof v==='string'&&v.trim()) return v.split(',')[0].trim();
-  return clientAddr(q.socket?.remoteAddress,q.headers['x-forwarded-for'],c.trustProxy);
+  let a=typeof v==='string'&&v.trim()?fromList(v,list):null;
+  if(!a){const x=normAddr(clientAddr(sock,q.headers['x-forwarded-for'],c.trustProxy));a=net.isIP(x)?x:sock;}
+  return limitKey(a);
 }
+/* the panel's sign-in limit goes by the connection's own address only: nothing proxies the panel, so no header is believed there */
+const sockKey=q=>limitKey(q.socket?.remoteAddress);
 /* at most rateMax hits in rateMinutes and dayMax a day from one address, and hourMax an hour from everyone */
 class Limiter{
   constructor(c){this.c=c;this.m=new Map();this.all=[];}
-  hit(key,now=Date.now()){
+  /* what hit() would answer, without recording anything */
+  blocked(key,now=Date.now()){
     const c=this.c,w=c.rateMinutes*60e3,day=864e5;
     const a=(this.m.get(key)||[]).filter(t=>now-t<day),recent=a.filter(t=>now-t<w);
     if(recent.length>=c.rateMax) return {ok:false,why:'rate',retry:Math.ceil((w-(now-recent[0]))/1000)};
     if(a.length>=c.dayMax) return {ok:false,why:'rate',retry:Math.ceil((day-(now-a[0]))/1000)};
-    this.all=this.all.filter(t=>now-t<36e5);
-    if(this.all.length>=c.hourMax) return {ok:false,why:'busy',retry:Math.ceil((36e5-(now-this.all[0]))/1000)};
+    const all=this.all.filter(t=>now-t<36e5);
+    if(all.length>=c.hourMax) return {ok:false,why:'busy',retry:Math.ceil((36e5-(now-all[0]))/1000)};
+    return {ok:true};
+  }
+  hit(key,now=Date.now()){
+    const t=this.blocked(key,now);
+    if(!t.ok) return t;
+    this.all=this.all.filter(x=>now-x<36e5);
+    const a=(this.m.get(key)||[]).filter(x=>now-x<864e5);
     a.push(now);this.m.set(key,a);this.all.push(now);
     return {ok:true};
   }
@@ -110,6 +173,12 @@ function retain(list,now,c){
     if(done&&now-done>c.keepDoneDays*D) return false;
     return true;
   });
+}
+/* the report to make room for a new one when the store is full: the oldest of those marked done, or -1 */
+function oldestDone(list){
+  let k=-1,t=Infinity;
+  list.forEach((r,i)=>{if(r.done){const a=Date.parse(r.at)||0;if(a<t){t=a;k=i;}}});
+  return k;
 }
 /* the Access-Control-Allow-Origin for a request's origin, if it's allowed */
 function cors(origin,c){
@@ -178,15 +247,36 @@ function sitePath(dir,p){
   const root=path.resolve(dir),f=path.resolve(root,'.'+s);
   return f.startsWith(root+path.sep)?f:null;
 }
-/* the panel's key: a sign-in sets a cookie made from it (changing the key signs everyone out); scripts send it as Bearer */
-const token=k=>crypto.createHmac('sha256',k).update('folio feedback panel').digest('base64url');
+/* signed-in browsers: a sign-in is given a random token (the cookie) that the server remembers until it expires or Sign out
+   revokes it; a restart forgets them all, so everyone signs in again */
+class Sessions{
+  constructor(days=30){this.m=new Map();this.ms=days*864e5;}
+  create(now=Date.now()){const t=crypto.randomBytes(32).toString('base64url');this.m.set(t,now+this.ms);return t;}
+  has(t,now=Date.now()){
+    const e=this.m.get(t);
+    if(e===undefined) return false;
+    if(e<=now){this.m.delete(t);return false;}
+    return true;
+  }
+  revoke(t){return this.m.delete(t);}
+  sweep(now=Date.now()){for(const [t,e] of this.m) if(e<=now) this.m.delete(t);}
+}
+const cookieOf=h=>(/(?:^|;\s*)fbk=([^;]+)/.exec(h.cookie||'')||[])[1]?.trim()||'';
+/* the panel's key itself, as a script sends it (Authorization: Bearer) */
+const bearerOf=h=>(/^Bearer\s+(.+)$/i.exec(h.authorization||'')||[])[1]?.trim()||'';
+/* whether a request came over HTTPS: the socket's, or a trusted proxy's X-Forwarded-Proto (the rightmost entry is the nearest proxy's) */
+function isHttps(q,c){
+  if(q.socket?.encrypted) return true;
+  const list=c.trusted||DEFAULT_NETS,p=String(q.headers['x-forwarded-proto']||'').split(',').pop().trim().toLowerCase();
+  return p==='https'&&isTrusted(q.socket?.remoteAddress,list);
+}
 const eq=(a,b)=>crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(),crypto.createHash('sha256').update(String(b)).digest());
-function authed(h,key){
+function authed(h,key,sessions){
   if(!key) return true;
-  const m=/(?:^|;\s*)fbk=([^;]+)/.exec(h.cookie||'');
-  if(m&&eq(m[1].trim(),token(key))) return true;
-  const b=/^Bearer\s+(.+)$/i.exec(h.authorization||'');
-  return !!b&&eq(b[1].trim(),key);
+  const t=cookieOf(h);
+  if(t&&sessions?.has(t)) return true;
+  const b=bearerOf(h);
+  return !!b&&eq(b,key);
 }
 /* a change in the panel must come from its own page: the browser says so (Sec-Fetch-Site), or its Origin is this host */
 function sameSite(q){
@@ -275,15 +365,21 @@ function loginPage(nonce,bad){
 
 /* ===== The service ===== */
 class Store{
-  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.list=[];this.bad=0;}
+  constructor(dir){this.dir=dir;this.file=path.join(dir,'reports.jsonl');this.badFile=path.join(dir,'reports.bad.jsonl');this.list=[];this.bad=0;}
+  /* reads the reports; lines that can't be read (a write cut short by a crash is usually the last one) go to reports.bad.jsonl
+     and out of reports.jsonl, so they're kept and the next save doesn't lose them; a last line missing its newline gets one */
   load(){
     fs.mkdirSync(this.dir,{recursive:true});
     let s='';
     try{s=fs.readFileSync(this.file,'utf8');}catch(e){if(e.code!=='ENOENT') throw e;}
+    const bad=[];
     for(const l of s.split('\n')){
       if(!l.trim()) continue;
-      try{const r=JSON.parse(l);if(r&&typeof r.id==='string') this.list.push(r);else this.bad++;}catch(e){this.bad++;}
+      try{const r=JSON.parse(l);if(r&&typeof r==='object'&&typeof r.id==='string') this.list.push(r);else bad.push(l);}catch(e){bad.push(l);}
     }
+    this.bad=bad.length;
+    if(bad.length){fs.appendFileSync(this.badFile,bad.map(l=>l+'\n').join(''));this.save();}
+    else if(s&&!s.endsWith('\n')) fs.appendFileSync(this.file,'\n');
     return this;
   }
   add(r){fs.appendFileSync(this.file,JSON.stringify(r)+'\n');this.list.push(r);}
@@ -307,7 +403,7 @@ class Site{
     return x;
   }
   serve(q,res,p){
-    const H={'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Cache-Control':'no-cache'},bare=q.method==='HEAD';
+    const H={'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Cache-Control':'no-cache','X-Frame-Options':'DENY','Content-Security-Policy':"frame-ancestors 'none'"},bare=q.method==='HEAD';
     if(p==='/folio.config.json'){
       res.writeHead(200,{...H,'Content-Type':'application/json; charset=utf-8'});
       return res.end(bare?undefined:JSON.stringify({feedback:{url:'api/feedback',contact:this.c.contact}}));
@@ -324,18 +420,21 @@ class Site{
     res.end(bare?undefined:body);
   }
 }
+/* a request's body as text; it always settles: too large (code 413), or the connection ended or broke first (code 400) */
 function readBody(q,max){
   return new Promise((res,rej)=>{
-    let n=0,over=false;
-    const parts=[];
+    let n=0,over=false,done=false;
+    const parts=[],fin=(f,v)=>{if(!done){done=true;f(v);}};
     q.on('data',d=>{n+=d.length;if(n>max){over=true;parts.length=0;if(n>max*16) q.destroy();}else parts.push(d);});
-    q.on('end',()=>over?rej(Object.assign(new Error('too large'),{code:413})):res(Buffer.concat(parts).toString('utf8')));
-    q.on('error',rej);
+    q.on('end',()=>over?fin(rej,Object.assign(new Error('too large'),{code:413})):fin(res,Buffer.concat(parts).toString('utf8')));
+    q.on('error',e=>fin(rej,Object.assign(e,{code:400})));
+    q.on('close',()=>fin(rej,Object.assign(new Error(over?'too large':'connection closed'),{code:over?413:400})));
   });
 }
-async function notify(c,r){
+async function notify(c,r){await notifyText(c,notice(r,c.ntfyText));}
+async function notifyText(c,n){
   if(!c.ntfyUrl) return;
-  const n=notice(r,c.ntfyText),h={Title:n.title,Tags:n.tags};
+  const h={Title:n.title,Tags:n.tags};
   if(c.ntfyClick) h.Click=c.ntfyClick;
   if(c.ntfyToken) h.Authorization='Bearer '+c.ntfyToken;
   try{
@@ -344,6 +443,14 @@ async function notify(c,r){
   }catch(e){console.log('ntfy failed:',e?.message||e);}
 }
 function publicHandler(c,store,lim,site){
+  const fullAt={refused:0,removed:0};
+  /* ntfy hears that the store is full, at most once an hour for each kind (a report refused, the oldest done one removed) */
+  const full=(kind,what)=>{
+    const now=Date.now();
+    if(now-fullAt[kind]<36e5) return;
+    fullAt[kind]=now;
+    notifyText(c,{title:'Folio: the store is full',body:what,tags:'warning'});
+  };
   return async(q,res)=>{
     const u=new URL(q.url,'http://x');
     if(u.pathname!=='/api/feedback'&&u.pathname!=='/health'){
@@ -369,15 +476,22 @@ function publicHandler(c,store,lim,site){
     const v=validate(body,c);
     if(v.drop){console.log('dropped a report ('+v.drop+')');return send(201,{ok:true});}
     if(v.error) return send(400,{error:v.error});
-    if(store.list.length>=c.maxReports) return send(503,{error:'full'});
+    if(store.list.length>=c.maxReports){
+      const k=oldestDone(store.list);
+      if(k<0){console.log('the store is full ('+c.maxReports+' reports, none done): a report was refused');full('refused','A report was refused: '+c.maxReports+' reports are kept and none is marked done. Mark some done in the panel.');return send(503,{error:'full'});}
+      const [gone]=store.list.splice(k,1);
+      try{store.save();}catch(e){store.list.splice(k,0,gone);console.log('the reports couldn’t be saved:',e.message);return send(500,{error:'store'});}
+      console.log('the store is full ('+c.maxReports+' reports): the oldest done one,',gone.id+', was removed');
+      full('removed','The store reached '+c.maxReports+' reports: the oldest done one was removed to make room.');
+    }
     const r={id:Date.now().toString(36)+'-'+crypto.randomBytes(3).toString('hex'),at:new Date().toISOString(),done:null,...v.report};
     try{store.add(r);}catch(e){console.log('a report couldn’t be kept:',e.message);return send(500,{error:'store'});}
-    console.log('report',r.id,'('+r.kind+')');
+    console.log('report',r.id,'('+r.kind+')'+(c.logClients?' from socket '+(q.socket?.remoteAddress||'?')+', counted as '+who(q,c):''));
     notify(c,r);
     send(201,{ok:true,id:r.id});
   };
 }
-function panelHandler(c,store,tries){
+function panelHandler(c,store,tries,sessions){
   return async(q,res)=>{
     const u=new URL(q.url,'http://x'),nonce=crypto.randomBytes(12).toString('base64'),html='text/html; charset=utf-8',plain='text/plain; charset=utf-8';
     const H={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin',
@@ -385,18 +499,29 @@ function panelHandler(c,store,tries){
     const end=(code,type,body,x={})=>{res.writeHead(code,{...H,'Content-Type':type,...x});res.end(body);};
     const go=(to,x={})=>end(303,plain,'',{Location:to,...x});
     const form=async()=>new URLSearchParams(await readBody(q,4096).catch(()=>''));
+    if(c.panelRefused){q.resume();return end(503,plain,'The panel is off: PANEL_KEY is still the placeholder from .env.example. Set a real key (16 or more characters) in .env and restart.');}
+    const secure=isHttps(q,c)?'; Secure':'';
     if(u.pathname==='/login'){
       if(!c.panelKey){q.resume();return go('/');}
       if(q.method==='POST'){
-        const t=tries.hit(who(q,c)),f=await form();
+        const t=tries.hit(sockKey(q)),f=await form();
         if(!t.ok) return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});
         if(!eq(f.get('key')||'',c.panelKey)) return go('/login?bad=1');
-        return go('/',{'Set-Cookie':`fbk=${token(c.panelKey)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`});
+        return go('/',{'Set-Cookie':`fbk=${sessions.create()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
       }
       q.resume();
       return end(200,html,loginPage(nonce,u.searchParams.has('bad')));
     }
-    if(!authed(q.headers,c.panelKey)){
+    const hasSession=!!c.panelKey&&!!cookieOf(q.headers)&&sessions.has(cookieOf(q.headers)),bearer=c.panelKey&&!hasSession?bearerOf(q.headers):'';
+    const tooMany=t=>{q.resume();return end(429,plain,'Too many tries. Wait a few minutes.',{'Retry-After':String(t.retry)});};
+    if(bearer){
+      /* a locked-out address is refused before the key is compared (else the right key would be an oracle); a wrong key
+         counts like a wrong key typed into the sign-in page, a right one isn't counted */
+      const b=tries.blocked(sockKey(q));
+      if(!b.ok) return tooMany(b);
+      if(!eq(bearer,c.panelKey)){const t=tries.hit(sockKey(q));if(!t.ok) return tooMany(t);}
+    }
+    if(!authed(q.headers,c.panelKey,sessions)){
       q.resume();
       return q.method==='GET'&&u.pathname==='/'?go('/login'):end(401,plain,'Sign in to the panel first.');
     }
@@ -406,7 +531,7 @@ function panelHandler(c,store,tries){
     if(m||(q.method==='POST'&&u.pathname==='/logout')){
       const f=await form();
       if(!sameSite(q)) return end(403,plain,'Changes have to come from the panel itself.');
-      if(!m) return go('/login',{'Set-Cookie':'fbk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});
+      if(!m){sessions.revoke(cookieOf(q.headers));return go('/login',{'Set-Cookie':'fbk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+secure});}
       const r=store.list.find(x=>x.id===m[1]);
       if(r){
         if(m[2]==='delete') store.list.splice(store.list.indexOf(r),1);
@@ -420,28 +545,44 @@ function panelHandler(c,store,tries){
 }
 /* a handler's surprise becomes a 500, not a crash */
 const safe=f=>(q,res)=>Promise.resolve().then(()=>f(q,res)).catch(e=>{console.log('error:',e?.message||e);try{if(!res.headersSent) res.writeHead(500);res.end();}catch(x){}});
+/* the first of the reports files in a folder that exists and can't be written, or null */
+function unwritable(dir){
+  for(const n of ['reports.jsonl','reports.bad.jsonl','reports.jsonl.tmp']){
+    const f=path.join(dir,n);
+    try{fs.accessSync(f,fs.constants.W_OK);}catch(e){if(e.code!=='ENOENT') return f;}
+  }
+  return null;
+}
+/* the chown that fixes an unwritable data folder, with this process's own ids where there are any */
+const chownHint=()=>process.getuid?`chown -R ${process.getuid()}:${process.getgid()}`:'chown';
 function start(c=config()){
   try{fs.mkdirSync(c.dataDir,{recursive:true});fs.accessSync(c.dataDir,fs.constants.W_OK);}
-  catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (chown) or mount another one.`);process.exit(1);}
-  const store=new Store(c.dataDir).load(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
+  catch(e){console.error(`DATA_DIR (${c.dataDir}) can’t be written by this user (${process.getuid?.()??'?'}): give the folder to that user (${chownHint()}) or mount another one.`);process.exit(1);}
+  const bad=unwritable(c.dataDir);
+  if(bad){console.error(`${bad} can’t be written by this user (${process.getuid?.()??'?'}): give the data folder to that user, for example ${chownHint()} on it.`);process.exit(1);}
+  const store=new Store(c.dataDir).load(),sessions=new Sessions(),lim=new Limiter(c),tries=new Limiter({...c,rateMax:10,rateMinutes:10,dayMax:200,hourMax:1000}),site=c.siteDir?new Site(c):null;
   const sweep=()=>{
     const n=store.list.length;
     store.list=retain(store.list,Date.now(),c);
     if(store.list.length!==n){try{store.save();}catch(e){}console.log('dropped',n-store.list.length,'old report(s)');}
-    lim.sweep();tries.sweep();
+    lim.sweep();tries.sweep();sessions.sweep();
   };
   sweep();
   const timer=setInterval(sweep,6*36e5);
   timer.unref();
-  const pub=http.createServer(safe(publicHandler(c,store,lim,site))),pan=http.createServer(safe(panelHandler(c,store,tries)));
+  const pub=http.createServer(safe(publicHandler(c,store,lim,site))),pan=http.createServer(safe(panelHandler(c,store,tries,sessions)));
   for(const s of [pub,pan]){s.requestTimeout=15000;s.headersTimeout=10000;s.keepAliveTimeout=5000;}
   pub.listen(c.port,c.host);pan.listen(c.panelPort,c.panelHost);
   const where=site?(fs.existsSync(path.join(site.dir,'folio.html'))?'serving folio.html from '+site.dir:'waiting for folio.html in '+site.dir):'off';
   console.log(`Folio feedback: site ${where}; reports on port ${c.port}; the panel on ${c.panelPort} (${c.panelKey?'key set':'NO KEY: open to the whole network'}); ${store.list.length} kept`
-    +(store.bad?`, ${store.bad} unreadable line(s) skipped`:'')+(c.ntfyUrl?'; ntfy on':''));
+    +(store.bad?`, ${store.bad} unreadable line(s) moved to reports.bad.jsonl`:'')+(c.ntfyUrl?'; ntfy on':''));
+  const ks=keyState(c.panelKey);
+  if(ks==='placeholder') console.log('The panel is OFF: PANEL_KEY is the placeholder change-me. Set a real key and restart (Folio itself is being served).');
+  else if(ks==='short') console.log('Warning: PANEL_KEY is shorter than 16 characters; a longer one is much harder to guess.');
+  if(c.trustedBad.length) console.log('Warning: TRUSTED_PROXIES has entries that are not addresses or ranges (ignored): '+c.trustedBad.join(', '));
   const stop=()=>{clearInterval(timer);pub.close();pan.close();process.exit(0);};
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
   return {pub,pan,store};
 }
-module.exports={config,clientAddr,who,Limiter,validate,notice,retain,cors,esc,detailsText,viewOf,qs,terms,select,pageLinks,sitePath,token,eq,authed,sameSite,listPage,loginPage,Store,Site,start};
+module.exports={config,keyState,parseNets,isTrusted,limitKey,clientAddr,who,sockKey,unwritable,Limiter,validate,notice,retain,oldestDone,cors,esc,detailsText,viewOf,qs,terms,select,pageLinks,sitePath,Sessions,isHttps,eq,authed,sameSite,listPage,loginPage,Store,Site,readBody,start};
 if(require.main===module) start();

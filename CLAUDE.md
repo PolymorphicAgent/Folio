@@ -12,7 +12,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | `folio.html` (root) | The latest **release** build, the file the homelab serves. It is refreshed when a release is merged to main; day-to-day builds go to `dist/`. |
 | `server/feedback.js` | Node 18+ server with no dependencies: serves folio.html, takes feedback, and has a LAN-only panel. Not part of the page. |
 | `deploy/` | Docker setup for the homelab; its README has the setup and a test checklist. |
-| `tests/` | `run_unit_tests.py` (unit), `server/test.js` (server), `browser/` (Playwright smoke test). |
+| `tests/` | `run_unit_tests.py` (unit), `server/test.js` (server), `deploy/test-update.sh` (deploy), `browser/` (Playwright smoke test). |
 | `tools/` | `split_html.py` (a built page back into `src/`), `twins.py`. |
 | `docs/` | Reference docs (map below). Read only what a task needs. |
 | `runtime-types/` | Type definitions for the retired claude.ai artifact runtime (reference only). |
@@ -31,6 +31,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 - **Setup (once per worktree):** `cd tests && npm run setup` (`npm ci`, `npx playwright install chromium` with the pinned Playwright, then `tests/setup.py`: the Python virtual environment, the test fonts and a copy of Playwright's Chromium for the forced-dark section; those three live in the main checkout's `tests/` and are shared by every worktree). docs/testing.md has the details.
 - **Unit:** `python tests/run_unit_tests.py` (or `npm run unit` in tests/). It extracts the pure blocks (code between `/* ===== Name (pure, unit-tested)` and `/* ===== end of name` markers, plus a few named functions) into a Node harness with stubs. New pure logic goes in such a block and is registered in `build_harness()`.
 - **Server:** `node tests/server/test.js` (`npm run server`); it takes free ports.
+- **Deploy:** `bash tests/deploy/test-update.sh` runs deploy/update.sh against a temporary repository with a docker stand-in; run it when deploy/ changes.
 - **Browser:** `bash build.sh` first, then `node tests/browser/run.mjs` (`npm run browser`): one run, in the background (it takes several minutes; `FOLIO_PART=1|2|3` runs a third for quick loops). It drives `dist/folio.html` in Chromium with Playwright: a PDF.js 5 stand-in for the 3.11 CDN build, reportlab test PDFs, and pikepdf and pdfium checks of saved files. `npm test` runs all three suites.
 - **Known failures:** `tests/known-failures.json` maps a check's name to the audit ID of the bug behind it; the runners report those checks as known, and fail when one starts passing. The fixing version removes the entry.
 - Two lanes can run the suites at once (free ports). Touch, Safari, Firefox and the real PDF.js 3.11 build are covered only by the user's own testing: treat their reports as the source of truth.
