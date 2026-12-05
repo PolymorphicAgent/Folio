@@ -812,6 +812,45 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26c=path.join(D7,'font-switched.pdf');await dl26c.saveAs(f26c);const F26c=facts(f26c);
   ok('a PDF font of an edit comes back after switching documents and back, on screen and in the saved file',id26c.pf&&!id26c.fromLib&&back26c.pf&&!back26c.fromLib&&(F0f.fonts?.[0]||[]).every(n=>(F26c.fonts?.[0]||[]).includes(n))&&(F26c.fonts?.[0]||[]).filter(n=>/Carlito/.test(n)).length>=2,[id26c,back26c,F26c.fonts?.[0],F0f.fonts?.[0]]);
+  /* ----- The writer: Folio's drawing is balanced against the page's own content; URLs; actions to deleted pages (C3-3, C3-7, S-chars-16, C3-9) ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pAu=await b.newPage({viewport:{width:1300,height:900}});pAu.on('pageerror',e=>errs.push(e.message));
+  await pAu.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const eAu=(f,a)=>pAu.evaluate(f,a);
+  await pAu.goto('http://127.0.0.1:'+HP+'/index.html');await pAu.waitForFunction(()=>window.__f);
+  const openAu=async(f,n)=>{await eAu(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([pAu.waitForEvent('filechooser'),pAu.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await pAu.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,n,{timeout:15000});await pAu.waitForTimeout(500);};
+  const saveAu=async f=>{const [dl]=await Promise.all([pAu.waitForEvent('download',{timeout:30000}),pAu.click('#top [data-act="save"]')]);await dl.saveAs(f);};
+  await openAu(path.join(D7,'unbalanced.pdf'),1);
+  await eAu(()=>{const f=__f,p=f.App.pages[0];f.History.push('Test objects');
+    p.objs.push({id:'ub1',type:'shape',shape:'rect',fill:'#00A000',x:300,y:200,w:100,h:50,rot:0},
+      {id:'ub2',type:'text',text:'Blue words',font:'sans',size:24,color:'#0000FF',align:'left',lh:1.2,pad:2,auto:true,x:72,y:300,w:200,h:30,rot:0},
+      {id:'ub3',type:'link',x:72,y:100,w:100,h:30,rot:0,url:'https://example.com/a(b\\c/ü?q=ä'});
+    f.App.outline=[{id:'ubb1',title:'Web',page:p.id,y:null,url:'https://example.com/(x'+String.fromCharCode(92)+'y/é',bold:false,italic:false,color:null,open:false,kids:[]}];
+    f.objsChanged(p);});
+  await saveAu(path.join(D7,'unbalanced-saved.pdf'));
+  const FAu=facts(path.join(D7,'unbalanced-saved.pdf'),{px:[[0,310,210,390,240],[0,72,300,272,330]]});
+  let BAu={};try{BAu=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);d=0;m=0;neg=False
+for op in pikepdf.parse_content_stream(P.pages[0]):
+  o=str(op.operator)
+  if o=='q': d+=1
+  elif o=='Q':
+    d-=1
+    if d<0: neg=True
+L=[a['/A']['/URI'] for a in P.pages[0].Annots if a.get('/Subtype')=='/Link']
+O=P.Root.Outlines.First.A.URI
+print(json.dumps({'depth':d,'neg':neg,'link':[bytes(u).decode('latin-1') for u in L],'bm':bytes(O).decode('latin-1'),'str':[type(u).__name__ for u in L]}))`,path.join(D7,'unbalanced-saved.pdf')]).toString());}catch(e){console.log('balance check failed',String(e.stderr||e).slice(-300));}
+  ok('saved: a link’s and a bookmark’s web address is ASCII (percent-encoded) with no escaping to break, and pikepdf opens the file',BAu.link?.length===1&&BAu.link[0]==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&BAu.bm==='https://example.com/(x/y/%C3%A9',BAu);
+  ok('saved: shapes and text added to a page whose own content leaves a q, a cm and a fill set are drawn where Folio put them, and the content stays balanced against the page’s own extra q',BAu.depth===1&&!BAu.neg&&FAu.px?.[0]?.[2]>120&&FAu.px[0][1]<60&&FAu.px[0][3]<60&&FAu.px?.[1]?.[0]<120,[BAu,FAu.px]);
+  await openAu(path.join(D7,'gotos.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
+  await saveAu(path.join(D7,'gotos-saved.pdf'));
+  const FGo=facts(path.join(D7,'gotos-saved.pdf'),{find:['MARKER-PAGE-THREE','Page two']});
+  let BGo={};try{BGo=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);o={}
+for a in P.pages[0].Annots:
+  if a.get('/Subtype')=='/Widget':
+    A=a.get('/A');o[str(a.T)]=None if A is None else [str(A.S),[i for i,p in enumerate(P.pages) if p.obj.objgen==A.D[0].objgen]]
+print(json.dumps({'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[0].Annots]}))`,path.join(D7,'gotos-saved.pdf')]).toString());}catch(e){console.log('goto check failed',String(e.stderr||e).slice(-300));}
+  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree===null&&BGo.w?.toTwo?.[0]==='/GoTo'&&BGo.w.toTwo[1].join()==='1'&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&!BGo.ann?.includes('/Link'),[BGo,FGo.found]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
@@ -865,7 +904,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('Crop page keeps the box you drag',!!cr19&&Math.abs(cr19[0]-50)<3&&Math.abs(cr19[1]-40)<3&&Math.abs(cr19[2]-350)<4&&Math.abs(cr19[3]-260)<4,cr19);
   const [dl28]=await Promise.all([p19.waitForEvent('download',{timeout:30000}),p19.click('#top [data-act="save"]')]);
   const f28=path.join(D7,'pagetools.pdf');await dl28.saveAs(f28);const F28=facts(f28),L28=(F28.annx?.[0]||[]).filter(a=>a.s==='/Link');
-  ok('saved: links work (a web address, a page), the crop is the crop box, headers and footers are text',L28.some(a=>a.uri==='https://example.com')&&L28.some(a=>a.dest===1)&&/Page 1 of 2/.test(F28.text?.[0])&&/ABC0001/.test(F28.text?.[0])&&/Page 2 of 2/.test(F28.text?.[1])&&/ABC0002/.test(F28.text?.[1])&&F28.crop?.[1]&&Math.abs(F28.crop[1][0]-50)<3&&Math.abs(F28.crop[1][3]-(792-40))<3,[L28,F28.text,F28.crop]);
+  ok('saved: links work (a web address, a page), the crop is the crop box, headers and footers are text',L28.some(a=>a.uri==='https://example.com/')&&L28.some(a=>a.dest===1)&&/Page 1 of 2/.test(F28.text?.[0])&&/ABC0001/.test(F28.text?.[0])&&/Page 2 of 2/.test(F28.text?.[1])&&/ABC0002/.test(F28.text?.[1])&&F28.crop?.[1]&&Math.abs(F28.crop[1][0]-50)<3&&Math.abs(F28.crop[1][3]-(792-40))<3,[L28,F28.text,F28.crop]);
   /* ----- An edit in a PDF printed by Chrome: the PDF's own font (Identity-H), the subset that has the letter, on its line ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   /* the printed page names DejaVu fonts, which Windows lacks: embed the fetched ones so Chromium prints them, as on the Linux container */

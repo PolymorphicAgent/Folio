@@ -106,12 +106,12 @@ Tools.add({id:'link',label:'Link',icon:'link',key:'l',compact:true,down(e,hit){
 PdfWriter.prototype.links=function(pg,p,plan){
   const L=p.objs.filter(o=>o.type==='link');
   if(!L.length) return;
-  const {PDFArray,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,fx=n=>+nf(n);
+  const {PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,fx=n=>+nf(n);
   let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
   if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
   for(const o of L){
     const b=objAABB(o),A={Type:'Annot',Subtype:'Link',Rect:[b.x+v[0],v[3]-b.y-b.h,b.x+b.w+v[0],v[3]-b.y].map(fx),Border:[0,0,0],F:4,P:pg.ref};
-    if(o.url) A.A={S:'URI',URI:PDFString.of(o.url)};
+    if(o.url) A.A={S:'URI',URI:pdfUri(o.url)};
     else{const t=plan.find(s=>s.p.id===o.page);if(!t) continue;const c=cropOf(t.p);A.Dest=[t.pg.ref,'XYZ',null,fx(t.p.view[3]-c.y),null];}
     arr.push(ctx.register(ctx.obj(A)));
   }

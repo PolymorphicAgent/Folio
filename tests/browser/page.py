@@ -125,3 +125,7 @@ tl = Image.open(os.path.join(D, 'scan.png')).convert('L').rotate(-2.5, resample=
 tl.save(os.path.join(D, 'tilt.png'))
 c = canvas.Canvas(os.path.join(D, 'tilt.pdf'), pagesize=letter); c.drawImage(os.path.join(D, 'tilt.png'), 0, 0, W, H)
 c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with text of its own is left as it is.'); c.save()
+
+# ----- Audit regression PDFs (writer checks: unbalanced content, GoTo actions)
+import mkaudit
+mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf"))

@@ -320,6 +320,8 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('the original is untouched',p.objs[1].patch==='a'&&p.objs[3].from.p==='P'&&p.objs[4].from.p==='Q'&&p.objs[5].ann.re[0].id==='r1');}
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
+const BS=String.fromCharCode(92);
+ok('urlAscii: a plain address stays, parentheses stay, a backslash and non-ASCII are made ASCII',urlAscii('https://example.com/a?b=1')==='https://example.com/a?b=1'&&urlAscii('https://example.com/a(b'+BS+'c/ü?q=ä')==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&urlAscii('https://bücher.example/x')==='https://xn--bcher-kva.example/x'&&urlAscii('not a url ü('+BS)==='not a url %C3%BC('+BS&&/^[ -~]*$/.test(urlAscii('https://example.com/ü?q=ä'))&&urlAscii('mailto:a@b.c')==='mailto:a@b.c');
 ok('number format',nf(1/3)==='0.3333'&&nf(-0.00001)==='0'&&nf(2)==='2'&&nf(NaN)==='0');
 ok('colors',rgbOf('#f00').join()==='1,0,0'&&rgbOf('rgb(0, 51, 255)').map(v=>v.toFixed(2)).join()==='0.00,0.20,1.00'&&rgbOf('transparent')===null&&rgbOf('rgba(1,2,3,0)')===null);
 {const ap=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]].map(v=>Math.round(v*1000)/1000);

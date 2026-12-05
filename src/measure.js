@@ -243,7 +243,7 @@ PageOps.prototype.measure=async function(o,P,t){
     const list=p.objs.filter(o=>o.type==='measure'&&o.ann&&(o.pts||[]).length>=4);
     if(!list.length) return;
     const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFString.of(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
     let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
     for(const o of list){
@@ -252,7 +252,7 @@ PageOps.prototype.measure=async function(o,P,t){
       const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
         CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
         IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
-        Measure:{Type:'Measure',Subtype:'RL',R:PDFString.of(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+        Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
         AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
       if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
