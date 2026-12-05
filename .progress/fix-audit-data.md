@@ -109,3 +109,12 @@ Done (review round 3, Group B): T3 (Backup.keptNote: 'No document or font here w
 Suites after review round 3 (2026-12-05): unit 267 passed, server 64 passed, browser 384 passed + 1 known (S-cid-1). Docs checked: status, notes/, model, extending, files, decisions match the round (no change needed).
 
 Next step: Opus re-review of the fix round (main session).
+
+## Review round 4 (third Opus re-review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv113d_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] U1 the History.step wrapper registers only an entry step created (identity, not length); a merge note for the post-merge check
+- [ ] U2 the reopen check drives the real library path (Lib.flush, close, Lib.open)
+- [ ] U3 fbErrPush cuts at 2,000 characters before scrubbing; a timing check
+- [ ] UN1 the T3 check reads the note the result dialog shows
+
+Next step: fix round 4 (group A: U1, U2, U3, UN1).
