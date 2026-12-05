@@ -165,3 +165,11 @@ Next step: Opus re-review (main session).
 - All round 5 checklist items are ticked.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 6 (fifth Opus re-review, 2026-12-05): fixes
+Findings and decisions: the session scratchpad's rv115f_fixes.md (named in the agents' prompts). Never use `git stash`.
+- [ ] AA1 Z1's second check clicks the other object's center and asserts the press is consumed (as on main); decisions.md line
+- [ ] AA2 a note's popup closed by an undo's restore changes no history (the restored snapshot is authoritative); restore listeners checked
+- [ ] AAN1 checks: the revert path through toolbar Undo, the only-entry text variant, labels, leftover lines removed
+
+Next step: fix round 6 (group A: AA1, AA2, AAN1).
