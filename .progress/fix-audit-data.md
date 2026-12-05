@@ -91,4 +91,4 @@ Next step (review round 2): Group B, S4.
 
 Done (review round 2, Group B): S4 (fonts read before the documents block; one rule: Replace removes no document and no font when anything ticked failed), S6 (fonts put first, then one transaction deletes stale local records; a failed put keeps the local font), S5 (missing() counts an empty open password as missing; History snapshots carry a random token for their passwords, held in memory only), SN2 (documents.md, files.md, pdf-output.md), SN3 (check that the Protect dialog after Remove is empty; it guards existing code, so it passes without the fix). Checks for S4/S6 and S5 seen failing without the fixes. Unit 265; browser part 3 134 pass.
 
-Next step (review round 2): Opus re-review (main session).
+Suites after review round 2 (2026-12-05): unit 265 passed, server 64 passed, browser 382 passed + 1 known (S-cid-1). Docs checked: status, notes/, model, extending, files, decisions match the round.
