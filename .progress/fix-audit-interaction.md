@@ -112,8 +112,10 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 3 (second Opus re-review, 2026-12-04): fixes
 Findings and decisions: the session scratchpad's rv115c_fixes.md (named in the agents' prompts). Never use `git stash`.
-- [ ] X1 the crop wrapper keeps the Inspector in place (done({keepPanel:true}), one deferred render)
-- [ ] X2 docs: model.md History paragraph, files.md, extending.md, decisions.md
-- [ ] XN1 w24 sets up its cached-text condition; a check for the retry at TextCache.set
+- [x] X1 the crop wrapper keeps the Inspector in place (done({keepPanel:true}), one deferred render)
+- [x] X2 docs: model.md History paragraph, files.md, extending.md, decisions.md
+- [x] XN1 w24 sets up its cached-text condition; a check for the retry at TextCache.set
 
-Next step (review round 3): X1.
+Round 3 done: X1 (Crop.done({keepPanel:true}) from the History.push wrapper; Crop.laterRender renders the Inspector once focus has left #insp-body and no pointer is down; two checks, opacity slider and Width ArrowUp, both fail with the plain Crop.done()), X2 (docs moved to model.md, files.md, extending.md, decisions.md), XN1 (w24 sets TextCache and asserts it; new check that a text layer render clears failed; fails without the viewer.js delete). Part 2 passes (160).
+
+Next step: Opus re-review (main session).

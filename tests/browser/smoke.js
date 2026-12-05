@@ -759,12 +759,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     return {alive:true,hidden,failedNow,retried:!!m};}),new Promise(r=>setTimeout(()=>r({alive:false,hung:true}),8000))]);/* raced here: a page stuck in a loop would hold evaluate for good */
   if(v24.hung){await p12.close({runBeforeUnload:false}).catch(()=>{});}
   ok('hovering Edit text over a page whose text cannot be read does not hang, and a page that becomes readable is retried (V9, VN3)',v24.alive&&v24.hidden&&v24.failedNow&&v24.retried,v24);
-  const w24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p);let calls=0;
-    f.TextModel.cache.delete(k);f.TextModel.failed.clear();/* its text is cached (TextCache), and the page still cannot load: one try, not one per hover frame (WN2) */
+  const w24=await e12(async()=>{const f=__f,p=f.App.pages[1],src=f.App.sources.get(p.src),g=src.pdf.getPage,k=f.TextModel.key(p),k0=p.src+':'+p.si,tc0=__fi.TextCache.get(k0);let calls=0;
+    __fi.TextCache.set(k0,tc0||{items:[],styles:{}});/* its text is cached (TextCache), and the page still cannot load: one try, not one per hover frame (WN2) */
+    const cached=__fi.TextCache.has(k0);
+    f.TextModel.cache.delete(k);f.TextModel.failed.clear();
     src.pdf.getPage=()=>{calls++;return Promise.reject(new Error('bad page'));};
     const r1=await f.TextModel.get(p),r2=await f.TextModel.get(p),r3=await f.TextModel.get(p);
-    src.pdf.getPage=g;f.TextModel.failed.clear();return {calls,none:r1===null&&r2===null&&r3===null};});
-  ok('a page that keeps failing to load is tried once even when its text is cached (WN2)',w24.calls===1&&w24.none,w24);
+    src.pdf.getPage=g;const failed=f.TextModel.failed.has(k);
+    /* the text layer reads the page again: the failure is forgotten */
+    const view=f.Viewer.views.get(p.id);let retry=null;
+    if(view){const page=await src.pdf.getPage(p.si+1);view.textDone=false;await view.text(page);retry=!f.TextModel.failed.has(k);}
+    f.TextModel.failed.clear();f.TextModel.cache.delete(k);if(tc0) __fi.TextCache.set(k0,tc0);else __fi.TextCache.delete(k0);
+    return {calls,cached,failed,retry,none:r1===null&&r2===null&&r3===null};});
+  ok('a page that keeps failing to load is tried once even when its text is cached (WN2)',w24.calls===1&&w24.cached&&w24.failed&&w24.none,w24);
+  ok('a page whose text layer renders again is no longer marked as failed (XN1)',w24.retry===true,w24);
   /* ----- Editing a line close to another doesn't cut the other one (on screen and in the saved file) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p13=await b.newPage({viewport:{width:1400,height:900}});
@@ -989,6 +997,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     H.undoNow();R.u2={flip:!!get()?.flipH,crop:!!get()?.crop};
     H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();return R;});
   ok('an Inspector change during a moved Crop applies the crop first: flip on top of Crop image, and undo brings back no cancelled crop (W1)',wc19.after.crop&&!wc19.after.on&&wc19.after.top==='Flip horizontally'&&wc19.after.below==='Crop image'&&wc19.after.flip&&wc19.esc.crop&&!wc19.u1.flip&&wc19.u1.crop&&!wc19.u2.crop,wc19);
+  const kp19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,px='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    F.placeMany([{w:40,h:40,hash:'kp19',url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
+    const imgId=A.pages[A.cur].objs.filter(x=>x.type==='image').at(-1).id,get=()=>A.pages[A.cur].objs.find(x=>x.id===imgId);
+    __f.Sel.set(A.pages[A.cur].id,[imgId]);
+    F.Crop.start();const S=F.Crop.on;S.fw=S.FW/2;F.Crop.apply();
+    const rng=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]');
+    rng.value='60';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    const same=document.querySelector('#insp-body input[type=range][aria-label="Opacity"]')===rng;
+    rng.value='30';rng.dispatchEvent(new Event('input',{bubbles:true}));
+    window.__kp19={imgId,same,op:get().opacity,crop:!!get().crop,on:!!F.Crop.on};
+    F.Crop.start();const S2=F.Crop.on;S2.fw=S2.FW/3;F.Crop.apply();/* a second crop, for the size field */
+    const w=[...document.querySelectorAll('#insp-body input.nf')].find(i=>i.getAttribute('aria-label')==='Width');w.focus();
+    window.__kp19.x0=get().x;window.__kp19.y0=get().y;window.__kp19.w0=get().w;window.__kp19.n0=H.undo.length;
+    return window.__kp19;});
+  await p19.keyboard.press('ArrowUp');await p19.keyboard.press('ArrowUp');
+  const kq19=await e19(()=>{const F=__fi,A=__f.App,H=__f.History,K=window.__kp19,o=A.pages[A.cur].objs.find(x=>x.id===K.imgId),ae=document.activeElement;
+    const R={inField:!!ae&&ae.getAttribute('aria-label')==='Width'&&ae.isConnected,dw:o.w-K.w0,moved:o.x!==K.x0||o.y!==K.y0,nudges:H.undo.slice(K.n0).filter(s=>s.label==='Nudge').length};
+    ae.blur();return new Promise(r=>setTimeout(()=>{R.reset=!!document.querySelector('#insp-body')?.textContent.includes('Reset crop');
+      H.clear();A.pages[A.cur].objs=A.pages[A.cur].objs.filter(x=>x.id!==K.imgId);__f.Viewer.refresh(A.pages[A.cur]);__f.Sel.clear?.();delete window.__kp19;r(R);},100));});
+  ok('during a moved Crop an opacity drag keeps going on the same slider and applies the crop once (X1)',kp19.same&&kp19.op===0.3&&kp19.crop&&!kp19.on,kp19);
+  ok('during a moved Crop, ArrowUp in the Width field keeps focus and nudges nothing (X1)',kq19.inField&&kq19.dw>0&&kq19.nudges===0&&kq19.reset,kq19);
   const nt19=await e19(()=>{const A=__f.App,H=__f.History,n0=A.pages[A.cur].objs.length;
     H.clear();H.push('N1');H.push('N2');H.undoNow();const r0=H.redo.length,p=A.pages[A.cur];
     __fi.Tools.get('note').down({button:0,target:document.body,preventDefault(){}},{p,x:300,y:400});

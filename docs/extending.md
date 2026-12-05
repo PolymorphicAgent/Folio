@@ -7,7 +7,7 @@
   1. `History.push('Label')`.
   2. Change the data.
   3. `objsChanged(p)` for objects; otherwise `markDirty()` and `Viewer.refresh(p)` or `Viewer.build()`.
-  - To take a push back (nothing changed, or the edit was cancelled), call `History.drop()` (state unchanged) or `History.revert()` (restore the snapshot); never `History.undo.pop()` by hand, which loses the Redo stack. Save `History.undo.at(-1)` after the push and pass it (`drop(e)`, `revert(e)`) when other code, such as the Inspector, can push entries meanwhile.
+  - To take a push back (nothing changed, or the edit was cancelled), call `History.drop()` (state unchanged) or `History.revert()` (restore the snapshot); never `History.undo.pop()` by hand, which loses the Redo stack. Save `History.undo.at(-1)` after the push and pass it (`drop(e)`, `revert(e)`) when other code, such as the Inspector, can push entries meanwhile. `History.push` itself is wrapped in imgtools.js: while image Crop mode is on, any push other than 'Crop image' first ends the crop (`Crop.done({keepPanel:true})`), so code that pushes during Crop sees it applied.
 - **Icons:** add 24×24 stroke icons with `Object.assign(ICONS, {...})`.
 - **Stacking:** `.ly-objs` is deliberately *not* a stacking context, so highlights can `mix-blend-mode: multiply` with the page canvas. Each object sets its own z-index (see "Page layers" in model.md).
 - **Comment painting:** object types draw into an SVG made by `svgIn(el, w, h)` whose viewBox is in page units, and cache the markup on a key (`svg._k`). Hit areas use SVG `pointer-events` (`.q` polygons for markup, a wide transparent `.hit` path for ink) and only respond in the Select tool.

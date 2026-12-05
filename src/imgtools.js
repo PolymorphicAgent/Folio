@@ -425,7 +425,7 @@ const Crop={
     S.fx=0;S.fy=0;S.fw=S.FW;S.fh=S.FH;this.rk='free';this.r=0;
     this.apply();Overlay.barKey='';Overlay.update();
   },
-  done(){
+  done(opt){
     const S=this.on;
     if(!S) return;
     const o=S.o,c=o.crop,O=S.orig;
@@ -437,7 +437,16 @@ const Crop={
       if(!History.drop(S.hist)){const i=History.undo.indexOf(S.hist);if(i>=0){History.undo.splice(i,1);History.ui();}}
     }
     else{markDirty();Viewer.refresh(S.p);bus.emit('geom');}
-    Inspector.render();
+    if(opt&&opt.keepPanel) this.laterRender();else Inspector.render();
+  },
+  /* one full Inspector render once focus has left the panel and no pointer is down (so 'Reset crop' appears without pulling a field or slider out from under the user) */
+  laterRender(){
+    if(this.lr) return;
+    this.lr=true;
+    const D=document,fin=()=>{D.removeEventListener('focusout',chk);D.removeEventListener('pointerup',chk);this.lr=false;Inspector.render();},
+      chk=()=>setTimeout(()=>{const b=$('#insp-body');if(b&&b.contains(D.activeElement)) return;fin();},0);
+    D.addEventListener('focusout',chk);D.addEventListener('pointerup',chk);
+    setTimeout(()=>{const b=$('#insp-body');if(!b||!b.contains(D.activeElement)) fin();},0);
   },
   cancel(){
     const S=this.on;
@@ -487,9 +496,9 @@ const Crop={
   },
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
-/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first, so no later entry holds a half-made crop */
+/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first (keeping the Inspector panel in place), so no later entry holds a half-made crop */
 const push0=History.push;
-History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done();return push0.call(this,label,o);};
+History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done({keepPanel:true});return push0.call(this,label,o);};
 bus.on('reset',()=>{if(Crop.on) Crop.exit();Place.cancel();});
 
 Boot.push(()=>{
