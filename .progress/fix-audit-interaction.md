@@ -195,3 +195,12 @@ Merge note: v1.1.3 (fix/audit-data) wraps History.step in protect.js and relies 
 Round 7 group A done: AB1 (CmPop's outside-press handler lets presses on Undo/Redo buttons and a toast's Undo (data-toast-undo) through, so the step's restore closes the popup; the AA2 'toolbar' variant and a new one-step check use a real click), AB2 (the drop handler places images when a page with the hit page's id exists, else Img.discard; checks with the Undo race and a gone page). Checks fail on 02930f7's src; part 2 passes (174).
 
 Next step: Opus re-review (main session).
+
+## Round 7 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 262 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 402 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): AB1 and AB2 already covered in decisions.md; nothing missing.
+- All round 7 checklist items are ticked.
+
+Next step: Opus re-review of the fix round (main session)
