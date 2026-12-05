@@ -98,3 +98,5 @@ Round 2 group A done: W1 (History.push wrapped in imgtools.js: while Crop.on, a 
 Round 2 group B done: WN3 (check sp19 in part 2: an up from a stray pointer leaves the Link and Crop boxes and makes nothing, Escape cancels; both fail without the pointerId filter in dragBox's up), W3 (status.md, model.md, comment in objects.js), WN4 (model.md `turn`). Part 2 passes (157), unit 262.
 
 Next step: Opus re-review of round 2 (main session).
+
+Review of round 2 group B: the model.md measurement clause had landed on the `note` line; moved to the Measurements paragraph. Check sp19 fails without dragBox's pointerId filter (2 failures), passes with it.
