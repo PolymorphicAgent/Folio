@@ -119,3 +119,12 @@ Findings and decisions: the session scratchpad's rv115c_fixes.md (named in the a
 Round 3 done: X1 (Crop.done({keepPanel:true}) from the History.push wrapper; Crop.laterRender renders the Inspector once focus has left #insp-body and no pointer is down; two checks, opacity slider and Width ArrowUp, both fail with the plain Crop.done()), X2 (docs moved to model.md, files.md, extending.md, decisions.md), XN1 (w24 sets TextCache and asserts it; new check that a text layer render clears failed; fails without the viewer.js delete). Part 2 passes (160).
 
 Next step: Opus re-review (main session).
+
+## Round 3 wrap-up (suites re-run on the final commit, 2026-12-05)
+- Unit: 262 passed, 0 failed
+- Server: 64 passed, 0 failed
+- Browser: 388 passed, 0 failed, 1 known (S-cid-1)
+- Docs checked against all commits (status, model, extending, files, decisions, notes): X2 already covers round 3; nothing missing.
+- All round 3 checklist items are ticked.
+
+Next step: Opus re-review of the fix round (main session)
