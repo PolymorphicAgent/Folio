@@ -80,3 +80,17 @@ Group A done: V9 (TeHover re-runs update only when a model came back; check hove
 Group B done: V4 (History.drop(e)/revert(e) act only while e is on top; Crop.start saves its entry as S.hist; Crop.done/cancel remove just their own entry when the Inspector pushed one meanwhile; TextEdit uses drop(S.hist)), V3 (CmPop.close drops the note's entry when on top, else cuts as before), V5 (rd19 renamed to the API; new real-path checks for Crop unchanged/cancelled, flip during Crop then Enter/Esc, unchanged text edit; __fi gains Crop, Tools, flipSel, mkText), V12 (model.md, extending.md, files.md), VN4 (fake sources deleted). Part 2 passes (149); the flip-during-Crop and note checks fail on the old code. Gotcha: History.undoNow replaces App.pages, so re-fetch page and objects after it in checks.
 
 Group C done: V2 (link/crop down() ignore non-primary pointers and App.pinching; dragBox follows its own pointerId, and a 'pinch' on the bus, Escape or window blur cancels it via a module Set BoxDrags; check dispatches two pointerdowns and a pinch), V6 (cross-page drag adds the page turn to o.rot except for measurements; check in part 1), V7 (Sign.intoField takes f.turn = the field's rot, swaps when page turn + turn is odd; check in part 2; a separate `turn` since PDF widgets may carry their own rot), V1 (status.md reworded), VN1 (check clicks a measurement's line, label and area fill). All new checks fail on the old code. Parts 1 and 2 pass; unit 262.
+
+## Review round 2 (Opus re-review of round 1, 2026-12-04): fixes
+Findings and decisions: the session scratchpad's rv115b_fixes.md (named in the agents' prompts). Never use `git stash`.
+Group A, undo and text:
+- [ ] W1 an Inspector change during Crop commits the crop first (no cancelled crop comes back on undo)
+- [ ] W2 a new text box closed empty after a Width change leaves no entry and no empty object
+- [ ] WN1 the V9 check fails by name instead of hanging the suite
+- [ ] WN2 TextModel.failed keys and identities match load()'s
+Group B, checks and docs:
+- [ ] WN3 the pinch check also covers a stray pointer's up, Escape and the Crop tool
+- [ ] W3 status.md:56, model.md and a code comment: measurements turn with their page
+- [ ] WN4 model.md:27 documents `turn`
+
+Next step (review round 2): Group A, W1.
