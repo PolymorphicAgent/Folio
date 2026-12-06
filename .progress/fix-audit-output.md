@@ -149,3 +149,8 @@ Next step: Opus re-review (main session)
 
 Done (round 4, group C): tests/run_unit_tests.py check rewritten; the check fails with d3be948's fonts.js (ROS copied raw: 'Adobe-Japan1-6' out), passes with HEAD's. docs/testing.md mentions relabel_japan1 (unit tests build it in a temp folder; setup needs nothing). Unit 271 pass.
 Next step: Opus re-review (main session)
+
+## Suite counts after review round 4
+Unit 271 passed, 0 failed; server 64 passed, 0 failed; browser 470 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round; docs checked against rounds 3 and 4 (pdf-output.md, testing.md, audit already match; no changes needed). Items AG1, AG1b, AG2, AGN1, AG3, AGN3, AG4, AGN2, AGN4, AGN5 ticked above.
+
+Next step: Opus re-review of the fix round (main session)
