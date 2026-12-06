@@ -489,6 +489,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('after a reload the split buttons are on their last members',rlS[0].tool==='ellipse'&&rlS[1].tool==='mperim'&&rlS[0].pressed==='false',rlS);
     await pS.click('#desk',{position:{x:5,y:5}});await pS.keyboard.press('Shift+Slash');await pS.waitForSelector('.dlg .ks');await wS(250);
     const ksS=await eS(()=>{const s=[...document.querySelectorAll('.ks-sec')].find(x=>x.querySelector('h3')?.textContent==='Annotate tools');return s?[...s.querySelectorAll('.ks-row')].map(r=>r.querySelector('.ks-l').textContent+':'+r.querySelector('kbd').textContent).join():'';});
+    ok('the shortcut sheet has a row for a tool’s key pressed again',await eS(()=>__f.Help.sections().flatMap(([t,r])=>r).some(x=>/options of the tool in use/.test(x[0])&&x[1][0]==='Its key again')));
     ok('the shortcut sheet still lists every Annotate tool key',['Note:N','Stamp:M','Highlight:K','Underline:U','Pen:P','Text box:X','Rectangle:R','Ellipse:O','Line:L','Arrow:A','Distance:D'].every(x=>ksS.includes(x)),ksS);
     await pS.keyboard.press('Escape');
     await pS.close();
@@ -913,6 +914,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eT(()=>__f.setTool('pen'));await wT(100);await pT.click(penT);await wT(250);
     await SHOT(pT,'shot-toolopts-pen-2560.png',{clip:{x:0,y:0,width:2560,height:600}});
     await pT.keyboard.press('Escape');await wT(100);
+    /* 1280 px and dark screenshots of the Pen's options */
+    await pT.setViewportSize({width:1280,height:900});await wT(400);
+    await eT(()=>__f.setTool('pen'));await wT(100);await pT.click(penT);await wT(250);
+    await SHOT(pT,'shot-toolopts-pen-1280.png',{clip:{x:0,y:0,width:1280,height:560}});
+    await pT.keyboard.press('Escape');await wT(100);
+    await eT(()=>__f.Theme.set('dark'));await wT(300);await pT.click(penT);await wT(250);
+    ok('in dark the options are open and the preview is drawn',!!await popT()&&await eT(()=>!!document.querySelector('.to-prev path')));
+    await SHOT(pT,'shot-toolopts-pen-dark.png',{clip:{x:0,y:0,width:1280,height:560}});
+    await pT.keyboard.press('Escape');await wT(100);
+    await eT(()=>__f.Theme.set('light'));await wT(200);
     /* 390 px: Line hidden in More opens its options anchored to More when its key is pressed again */
     await pT.setViewportSize({width:390,height:900});await wT(500);
     ok('at 390 px the Shapes split is in More',await eT(()=>!!document.querySelector('#strip .split[data-split="shapes"].ovf')));

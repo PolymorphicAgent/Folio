@@ -33,10 +33,10 @@ Step C, stylus only:
 - [x] C3 Checks with dispatched PointerEvents: stylus only on: a touch drag adds no ink and scrolls the desk; a pen drag draws; a mouse drag draws; a touch during a pen stroke does nothing; stylus only off: a touch drag draws (today's behavior); the Settings toggle and the Pen's switch agree and survive a reload.
 
 Step D, the tour, the shortcut sheet and docs:
-- [ ] D1 Tour: the Annotate page tells the reader to click the Pen again to change its color (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
-- [ ] D2 Shortcut sheet (help.js, Help.sections()): a row saying that a tool's key pressed again opens its options (Claude's choice; no new Keys.bind combos).
-- [ ] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md, files.md (toolopts.js), extending.md (the `again` hook and the options builder, so later tools use them: the Eraser in v1.2.2; CmStyle's 'cmstyle' event), model.md (CmStyle's opacity; new comments' opacity), notes/look.md (the popover), README.md (what this adds moves from "Coming in version 2.0" into "What it does").
-- [ ] D4 Screenshots: the Pen's options at 2560 px, at 1280 px and in dark; the shapes' options; the ring.
+- [x] D1 Tour: the Annotate page tells the reader to click the Pen again to change its color (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
+- [x] D2 Shortcut sheet (help.js, Help.sections()): a row saying that a tool's key pressed again opens its options (Claude's choice; no new Keys.bind combos).
+- [x] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md, files.md (toolopts.js), extending.md (the `again` hook and the options builder, so later tools use them: the Eraser in v1.2.2; CmStyle's 'cmstyle' event), model.md (CmStyle's opacity; new comments' opacity), notes/look.md (the popover), README.md (what this adds moves from "Coming in version 2.0" into "What it does").
+- [x] D4 Screenshots: the Pen's options at 2560 px, at 1280 px and in dark; the shapes' options; the ring.
 
 Wrap-up (the agents' part; the main session does the merge prep):
 - [ ] Unit, server and browser suites pass
@@ -49,9 +49,10 @@ Wrap-up (the agents' part; the main session does the merge prep):
   Choices/gotchas: the writer's annRect pads an ink /Rect by the stroke width once more (save.js:521), so the saved Rect can reach crop + 1.5 widths; the check allows that (left save.js alone: the v1.1.4 lane owns the writer; a later fix could pad 0 for ink since setInk's box already includes sw/2). I did not run the clamp check against the old comments.js (the tool blocked overwriting it); the ring/dot checks cannot pass without the new code.
 - Step C: `Pen.only()/setOnly(v)/hint()` in comments.js (Prefs `stylusOnly`, off by default; setOnly emits bus 'prefs'). Pen.down: with it on, a touch pans via `startPan` (now returns its `up` so a second touch pointer ends the pan; a non-primary touch or a touch while `Pen.stylus` (a pen stroke in progress) is ignored); mouse and pen draw. ToolOpts gets a `switch` control type (get/set, follows 'prefs'); the Pen's spec has it; Settings has a new Drawing section (library.js) with a note. Pen status line changes with the setting. Smoke block "v1.2.1 step C" (part 1: 262 pass; unit 275). tests/browser/page.py exposes Pen. Screenshots: shot-pen-stylus-1500, shot-settings-drawing-1500 (not yet at 2560/dark: step D4). Choice: the check that a touch is ignored was not run against the old code (the no-ink check obviously cannot pass without the change).
   Gotcha: `Settings.open()` returns a promise that resolves on close, so `page.evaluate(()=>__f.Settings.open())` hangs; wrap it in braces.
+- Step D: D1 a Pen step in the tour's Annotate page (unit check); D2 a 'Its key again' row in the shortcut sheet's Document section (smoke check); D3 docs (decisions.md 'Tool options v1.2.1' line, status, files, extending, model, look, README); D4 smoke shots toolopts-pen 1280 and dark added (1500, 2560, shapes, ring, dot already). Part 1 264 pass, unit 276. Gotcha: SHOTS_DIR defaults to the main checkout's tests/.cache/shots (git-ignored); pkill was denied so the first part-1 run wrote there.
 
 ## Next step
-Step D (tour, shortcut sheet, docs, screenshots). Step C's choices for decisions.md/extending.md: see Done.
+Wrap-up: full unit, server and browser suites (parts 2 and 3 not run in step D), then the main session's review and merge prep.
 
 ## Gotchas
 - Stay in this worktree; the v1.1.4 lane works in .worktrees/fix-audit-output at the same time.

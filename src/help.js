@@ -18,7 +18,7 @@ const Help={
     const S=[
       ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
         ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
-        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
+        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
         ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
