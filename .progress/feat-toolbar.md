@@ -97,3 +97,5 @@ Suites: unit 275, browser parts 1 (174), 2 (134 + 1 known), 3 (138) pass; the fo
 - [x] BD4 export.js pageImages uses `PageSel.acting()`; check: sidebar click on page 1, page 4 in view, 'This page' saves 'page 4'. Out.split (save.js) left as is by decision: its info line shows the ranges before anything happens.
 - [x] BD5 the PageSel.clear() after the Organize round trip is gone; a check asserts the hidden one-page selection exists first.
 Checks fail on 9107508~1's organize.js/export.js (BD3 x2, BD4). Unit 275, browser part 1 179 pass.
+Fix round 2 done: suites pass after it (unit 275, server 64, browser 449 passed + 1 known S-cid-1); docs checked against the round's commits (status, decisions, extending, files already cover BD1-BD5), nothing missing.
+Next step: Opus re-review of the fix round (main session).
