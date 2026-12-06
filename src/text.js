@@ -432,7 +432,7 @@ const TextEdit={
     const ta=h('textarea',{class:'tx-edit',spellcheck:'true','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
-    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf};
+    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
     this.style();
     ta.addEventListener('input',()=>this.input());
     ta.addEventListener('keydown',e=>{
@@ -471,15 +471,16 @@ const TextEdit={
     const {o,p,ta,el}=S;
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
-    if(S.fromPdf&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
+    if(S.fromPdf&&own&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
       if(i>=0) p.objs.splice(i,1);
       Sel.clear({quiet:true});
-      if(S.isNew){History.undo.pop();History.ui();Viewer.refresh(p);Overlay.update();Inspector.render();return;}
+      if(S.isNew){if(!History.drop(S.hist)){const k=History.undo.indexOf(S.hist);if(k>=0){History.undo.length=k;History.ui();}}/* later entries hold the empty box: cut back to before it */Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){History.undo.pop();History.ui();}
+    if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },
@@ -580,7 +581,11 @@ function pasteText(e){
   const p=App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
-  const longest=Math.max(...t.split('\n').map(l=>l.length)),o=mkText(p,t.slice(0,20000),longest<=70);
+  const cut=t.length>20000,t1=t.slice(0,20000);
+  let longest=0;
+  for(const l of t1.split('\n')) if(l.length>longest) longest=l.length;
+  const o=mkText(p,t1,longest<=70);
+  if(cut) toast('Pasted the first 20,000 characters.');
   if(!o.auto) o.w=dispSize(p).w*0.6;
   const L=layoutText(o);
   o.w=o.auto?L.W:o.w;o.h=L.H;

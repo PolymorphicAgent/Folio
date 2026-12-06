@@ -349,7 +349,10 @@ bus.on('doc',async()=>{
 bus.on('inserted',async({src})=>{
   const tok=Outline.token,items=await Outline.load(src);
   if(!items.length||tok!==Outline.token||!App.sources.has(src.id)) return;
-  const g=mkBm(baseName(src.name),src.pids[0],null);
+  /* the insert may have been undone while the outline loaded (its pages are gone): then there's nothing to bookmark */
+  const pid=src.pids?.find(id=>App.pages.some(p=>p.id===id));
+  if(!pid) return;
+  const g=mkBm(baseName(src.name),pid,null);
   g.kids=items;
   App.outline.push(g);Outline.render();
 });

@@ -713,6 +713,8 @@ html.fd .fdx{filter:invert(1)}
 #strip.tight .tool.cmp .lbl{display:none}
 #strip.tight .tool.cmp{padding:0 9px}
 #strip .tool.more{margin-left:auto}
+.ly-objs .ob.ob-ms{pointer-events:none}
+#desk:is([data-tool="link"],[data-tool="crop"]) #pages>.pw{touch-action:none}
 #desk[data-tool="select"] .ob-ms .mlab{pointer-events:all;cursor:move}
 /* ===== Stage 5 part 4: fonts ===== */
 .dlg:has(.uf-dlg){width:min(520px,94vw);max-width:none}
@@ -1590,7 +1592,7 @@ class PageView extends FrameView{
     this.textDone=true;
     try{
       const tc0=page?await page.getTextContent():{items:[],styles:{}};
-      if(page) TextCache.set(this.p.src+':'+this.p.si,tc0);
+      if(page){TextCache.set(this.p.src+':'+this.p.si,tc0);TextModel.failed.delete(TextModel.key(this.p));}/* the text layer read the page: a failed model load is tried again */
       if(!this.alive||!this.textDone) return;
       const tc=TextModel.merge(tc0,this.p),n=tc.main??tc.items.length;this.tk=TextModel.key(this.p);/* recognized words join the PDF's own text (ocr.js) */
       const vp=page?page.getViewport({scale:App.z,rotation:0}):{scale:App.z,rotation:0,rawDims:{pageWidth:this.p.w,pageHeight:this.p.h,pageX:0,pageY:0}};
@@ -1781,13 +1783,14 @@ function setCur(i){
   if(i===App.cur&&$('#pg-in').value==String(i+1)) return;
   App.cur=i;updatePager();Thumbs.mark(i);bus.emit('cur',i);
 }
+/* A y offset is a native height: on a page turned 90 or 270 degrees it runs across the screen, so those pages open at their top */
 function goToPage(i,o={}){
   if(!App.pages.length) return;
   i=clamp(i|0,0,App.pages.length-1);
   const v=Viewer.views.get(App.pages[i].id);
   if(!v) return;
   let y=v.wrap.offsetTop-14;
-  if(o.y!=null){
+  if(o.y!=null&&rotOf(v.p)%180===0){
     const r=v.wrap.getBoundingClientRect(),c=cropOf(v.p);
     y=v.wrap.offsetTop+(nativeToClient(v,c.x+c.w/2,o.y).y-r.top)-14;
   }
@@ -2663,7 +2666,10 @@ bus.on('doc',async()=>{
 bus.on('inserted',async({src})=>{
   const tok=Outline.token,items=await Outline.load(src);
   if(!items.length||tok!==Outline.token||!App.sources.has(src.id)) return;
-  const g=mkBm(baseName(src.name),src.pids[0],null);
+  /* the insert may have been undone while the outline loaded (its pages are gone): then there's nothing to bookmark */
+  const pid=src.pids?.find(id=>App.pages.some(p=>p.id===id));
+  if(!pid) return;
+  const g=mkBm(baseName(src.name),pid,null);
   g.kids=items;
   App.outline.push(g);Outline.render();
 });
@@ -3389,7 +3395,9 @@ const History={
   push(label,o={}){
     const now=Date.now(),top=this.undo[this.undo.length-1];
     if(o.merge&&top&&top.label===label&&now-this.last<1200&&!this.redo.length){this.last=now;return;}
-    this.undo.push(this.snap(label));
+    const sn=this.snap(label);
+    if(this.redo.length) sn.redoPrev=this.redo.slice();/* so a push that is dropped or reverted gives the redo stack back */
+    this.undo.push(sn);
     if(this.undo.length>this.max) this.undo.shift();
     this.redo.length=0;this.last=now;this.ui();
   },
@@ -3402,6 +3410,8 @@ const History={
   step(from,to,verb){
     if(!from.length||Drag.cur) return;
     Hooks.beforeStep?.();
+    /* the hook may have taken back the only entry (an unchanged crop or text edit) */
+    if(!from.length) return;
     const s=from.pop();
     to.push(this.snap(s.label));
     this.restore(s);markDirty();this.ui();
@@ -3409,7 +3419,11 @@ const History={
   },
   undoNow(){this.step(this.undo,this.redo,'Undid');},
   redoNow(){this.step(this.redo,this.undo,'Redid');},
-  revert(){const s=this.undo.pop();if(s){this.restore(s);this.ui();}},
+  /* revert and drop restore the redo stack in place (step holds that array while its beforeStep hook may call them) */
+  /* revert and drop take an optional expected entry (the caller's own push) and act only while it is on top; they return whether they did */
+  revert(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s){this.restore(s);if(s.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();}return true;},
+  /* takes back the last push when nothing changed after it (no restore needed) */
+  drop(e){if(e&&this.undo.at(-1)!==e) return false;const s=this.undo.pop();if(s?.redoPrev) this.redo.splice(0,this.redo.length,...s.redoPrev);this.ui();return true;},
   clear(){this.undo=[];this.redo=[];this.cache.clear();this.ui();},
   ui(){
     const u=$('[data-act="undo"]'),r=$('[data-act="redo"]'),U=this.undo.at(-1),R=this.redo.at(-1);
@@ -3680,11 +3694,16 @@ const Drag={
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
-        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id));
+        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        for(const b of base){b.x=tgt.x+(b.o.x-cur.x);b.y=tgt.y+(b.o.y-cur.y);b.o.x=b.x;b.o.y=b.y;}
+        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
+        for(const b of base){
+          const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
+          if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
+          b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
+        }
         P0={x:tgt.x,y:tgt.y};U0=unionAABB(items);
       }
       const P=clientToNative(v,ev.clientX,ev.clientY);
@@ -4166,7 +4185,10 @@ function placeImage(p,a,c,size){
   return o;
 }
 function placeMany(assets,at){
-  const p=at?.p||App.pages[App.cur];
+  /* the page may have been deleted or replaced (undo) while the images loaded: use its current self, or the current page */
+  const live=at?.p&&App.pages.find(q=>q.id===at.p.id);
+  if(at&&!live) at=null;
+  const p=live||App.pages[App.cur];
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
@@ -4259,12 +4281,20 @@ Tools.add({id:'image',label:'Image',icon:'image',key:'i',
 group('edit').items.push('image');
 group('edit').note='Text editing arrives in stage 2b.';
 
+/* The page is found by id: an Undo or Redo while the images decode replaced the page objects; a page that is really gone frees them */
+function dropImages(files,hit){
+  return loadImages(files).then(as=>{
+    if(!as.length) return;
+    if(App.pages.some(q=>q.id===hit.p.id)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});
+    else as.forEach(a=>Img.discard(a));
+  });
+}
 /* Drop images straight onto a page (anywhere else still offers inserting pages) */
 Drops.push((files,e)=>{
   if(!App.pages.length||!files.length||!files.every(isImgFile)) return false;
   const hit=pageAtPoint(e.clientX,e.clientY);
   if(!hit) return false;
-  loadImages(files).then(as=>{if(as.length&&App.pages.includes(hit.p)) placeMany(as,{p:hit.p,x:hit.x,y:hit.y});});
+  dropImages(files,hit);
   return true;
 });
 /* Paste screenshots and copied images onto the current page */
@@ -4373,7 +4403,7 @@ const Crop={
     Drag.abort();
     History.push('Crop image');
     const F=fullImg(o);
-    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null}};
+    this.on={p,o,FW:F.FW,FH:F.FH,fx:F.fx,fy:F.fy,fw:o.w,fh:o.h,G:F.G,fH:!!o.flipH,fV:!!o.flipV,orig:{x:o.x,y:o.y,w:o.w,h:o.h,crop:o.crop?{...o.crop}:null},hist:History.undo.at(-1)};/* this crop's own undo entry */
     this.rk='free';this.r=0;
     this.els.gimg.src=this.els.fimg.src=a.url;
     Overlay.custom=v=>this.draw(v);
@@ -4476,18 +4506,44 @@ const Crop={
     S.fx=0;S.fy=0;S.fw=S.FW;S.fh=S.FH;this.rk='free';this.r=0;
     this.apply();Overlay.barKey='';Overlay.update();
   },
-  done(){
+  done(opt){
     const S=this.on;
     if(!S) return;
     const o=S.o,c=o.crop,O=S.orig;
     if(c&&c.x<1e-4&&c.y<1e-4&&c.w>0.9999&&c.h>0.9999) delete o.crop;
     const same=['x','y','w','h'].every(k=>Math.abs(o[k]-O[k])<1e-6)&&JSON.stringify(o.crop||null)===JSON.stringify(O.crop);
     this.exit();
-    if(same){History.undo.pop();History.ui();}
+    if(same){
+      /* an Inspector change during the crop pushed its own entry on top: remove only the crop's */
+      if(!History.drop(S.hist)){const i=History.undo.indexOf(S.hist);if(i>=0){History.undo.splice(i,1);History.ui();}}
+    }
     else{markDirty();Viewer.refresh(S.p);bus.emit('geom');}
-    Inspector.render();
+    if(opt&&opt.keepPanel) this.laterRender();else Inspector.render();
   },
-  cancel(){if(!this.on) return;this.exit();History.revert();},
+  /* one full Inspector render once focus has left the panel and no pointer is down (so 'Reset crop' appears without pulling a field or slider out from under the user; a slider that took no focus is still held by its pointer) */
+  laterRender(){
+    if(this.lr) return;
+    this.lr=true;
+    const D=document,W=window,ev=['focusout','pointerup','pointercancel'],
+      idle=()=>{const b=$('#insp-body');return !Crop.ptrs.size&&!(b&&b.contains(D.activeElement));},
+      fin=()=>{for(const e of ev) D.removeEventListener(e,chk);W.removeEventListener('blur',chk);this.lr=false;Inspector.render();},
+      chk=()=>setTimeout(()=>{if(this.lr&&idle()) fin();},0);
+    for(const e of ev) D.addEventListener(e,chk);
+    W.addEventListener('blur',chk);
+    setTimeout(()=>{if(this.lr&&idle()) fin();},0);
+  },
+  cancel(){
+    const S=this.on;
+    if(!S) return;
+    this.exit();
+    if(History.revert(S.hist)) return;
+    /* the Inspector pushed an entry meanwhile: undo only the crop, keep that change undoable */
+    const o=S.o,O=S.orig,i=History.undo.indexOf(S.hist);
+    Object.assign(o,{x:O.x,y:O.y,w:O.w,h:O.h});
+    if(O.crop) o.crop={...O.crop};else delete o.crop;
+    if(i>=0){History.undo.splice(i,1);History.ui();}
+    objsChanged(S.p);
+  },
   exit(){
     const E=this.els;
     if(E) E.ghost.hidden=E.frame.hidden=true;
@@ -4524,6 +4580,15 @@ const Crop={
   },
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
+/* the pointers now down (window capture, so nothing can stop it first); a release the page missed is dropped on the next event with no button, and on blur */
+Crop.ptrs=new Set();
+for(const [t,f] of [['pointerdown',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);else Crop.ptrs.add(e.pointerId);}],
+  ['pointermove',e=>{if(e.buttons===0&&e.pointerType==='mouse') Crop.ptrs.delete(e.pointerId);}],
+  ['pointerup',e=>Crop.ptrs.delete(e.pointerId)],['pointercancel',e=>Crop.ptrs.delete(e.pointerId)]]) window.addEventListener(t,f,true);
+window.addEventListener('blur',()=>Crop.ptrs.clear());
+/* any other change made during a crop (an Inspector flip, opacity, Replace, a typed size) applies the crop so far first (keeping the Inspector panel in place), so no later entry holds a half-made crop */
+const push0=History.push;
+History.push=function(label,o){if(Crop.on&&label!=='Crop image') Crop.done({keepPanel:true});return push0.call(this,label,o);};
 bus.on('reset',()=>{if(Crop.on) Crop.exit();Place.cancel();});
 
 Boot.push(()=>{
@@ -4680,10 +4745,11 @@ const ObjPanel={
     const pct=h('span','op-pct'),rng=h('input',{type:'range',class:'range',min:'0',max:'100',step:'1','aria-label':'Opacity',disabled:lk||null});
     const show=()=>{const v=Math.round((list[0].opacity??1)*100);rng.value=v;pct.textContent=v+'%';};
     rng.addEventListener('input',()=>{
+      /* read first: the push can end a Crop, whose geom update resets this slider to the old opacity */
+      const s=rng.value,v=+s/100;
       History.push('Change opacity',{merge:true});
-      const v=+rng.value/100;
       for(const o of list){if(o.locked) continue;if(v>=1) delete o.opacity;else o.opacity=v;}
-      pct.textContent=rng.value+'%';objsChanged(p);
+      pct.textContent=s+'%';objsChanged(p);
     });
     show();this.ops.push(show);
     return h('div','op-row',h('span','lab','Opacity'),rng,pct);
@@ -5170,7 +5236,7 @@ const TextEdit={
     const ta=h('textarea',{class:'tx-edit',spellcheck:'true','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
-    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf};
+    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
     this.style();
     ta.addEventListener('input',()=>this.input());
     ta.addEventListener('keydown',e=>{
@@ -5209,15 +5275,16 @@ const TextEdit={
     const {o,p,ta,el}=S;
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
-    if(S.fromPdf&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
+    if(S.fromPdf&&own&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
       if(i>=0) p.objs.splice(i,1);
       Sel.clear({quiet:true});
-      if(S.isNew){History.undo.pop();History.ui();Viewer.refresh(p);Overlay.update();Inspector.render();return;}
+      if(S.isNew){if(!History.drop(S.hist)){const k=History.undo.indexOf(S.hist);if(k>=0){History.undo.length=k;History.ui();}}/* later entries hold the empty box: cut back to before it */Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){History.undo.pop();History.ui();}
+    if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },
@@ -5318,7 +5385,11 @@ function pasteText(e){
   const p=App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
-  const longest=Math.max(...t.split('\n').map(l=>l.length)),o=mkText(p,t.slice(0,20000),longest<=70);
+  const cut=t.length>20000,t1=t.slice(0,20000);
+  let longest=0;
+  for(const l of t1.split('\n')) if(l.length>longest) longest=l.length;
+  const o=mkText(p,t1,longest<=70);
+  if(cut) toast('Pasted the first 20,000 characters.');
   if(!o.auto) o.w=dispSize(p).w*0.6;
   const L=layoutText(o);
   o.w=o.auto?L.W:o.w;o.h=L.H;
@@ -5340,7 +5411,7 @@ Boot.push(()=>{if(document.fonts) for(const f of ['400 16px Arimo','700 16px Ari
    on top in the closest matching font, size, weight and color. Leaving it unchanged undoes it all. */
 const TextCache=new Map();
 const TextModel={
-  cache:new Map(),
+  cache:new Map(),failed:new Map(),/* page key -> the source it failed in, for pages whose text could not be read: no model, and no retry on every hover frame; forgotten when the source is replaced, when the page's text loads elsewhere, and on a document change */
   /* a page's model key and text: the PDF's own (TextCache, per source page); ocr.js adds recognized words, also on pages
      made from images, whose model has no PDF page (has) */
   key(p){return p.src!=null?p.src+':'+p.si:'p:'+p.id;},
@@ -5350,6 +5421,13 @@ const TextModel={
   async get(p){
     const k=this.key(p),hit=this.cache.get(k);
     if(hit) return hit;
+    if(this.failed.has(k)){
+      if(this.failed.get(k)===App.sources.get(p.src)) return null;
+      this.failed.delete(k);/* its source was loaded again */
+    }
+    try{return await this.load(p,k);}catch(err){this.failed.set(k,App.sources.get(p.src));return null;}
+  },
+  async load(p,k){
     let page=null,tc={items:[],styles:{}};
     if(p.src!=null){
       const src=App.sources.get(p.src);
@@ -5420,7 +5498,8 @@ const TextModel={
     emit();
   }
 };
-bus.on('reset',()=>{TextCache.clear();TextModel.cache.clear();});
+bus.on('reset',()=>{TextCache.clear();TextModel.cache.clear();TextModel.failed.clear();});
+bus.on('doc',()=>TextModel.failed.clear());
 const usedLines=p=>new Set(p.objs.filter(o=>o.type==='patch').flatMap(o=>o.lines||[]));
 function lineRect(l){return {x:l.ux0,y:l.uy-l.asc*l.size,w:l.ux1-l.ux0,h:(l.asc+l.desc)*l.size};}
 function lineAt(m,P,used){
@@ -5556,7 +5635,7 @@ const TeHover={
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit||hit.p.src==null||e.target?.closest?.('.ly-objs .ob')){this.hide();return;}
     const m=TextModel.peek(hit.p);
-    if(!m){TextModel.get(hit.p).then(()=>{if(this.ev===e) this.update();});this.hide();return;}
+    if(!m){TextModel.get(hit.p).then(m2=>{if(m2&&this.ev===e) this.update();});this.hide();return;}
     const used=usedLines(hit.p);
     for(const k of keptKeys(hit.p,m)) used.delete(k);/* a line an edit kept part of can be pressed again */
     const l=lineAt(m,hit,used);
@@ -5587,8 +5666,11 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
     const ob=e.target.closest('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(own?.type==='text'){e.preventDefault();editAt(own,hit.p,e);return;}
     /* a press on a line already edited but beside its new text (the cover is the old line's width): that edit again (user report) */
-    {const cv=hit.p.objs.find(o=>o.type==='patch'&&o.lines?.length&&!o.under&&hit.x>=o.x&&hit.x<=o.x+o.w&&hit.y>=o.y&&hit.y<=o.y+o.h);
-     const tx=cv&&hit.p.objs.filter(o=>o.type==='text'&&o.x<cv.x+cv.w&&o.x+o.w>cv.x&&o.y<cv.y+cv.h&&o.y+o.h>cv.y).sort((a,b)=>Math.hypot(a.x+a.w/2-hit.x,a.y+a.h/2-hit.y)-Math.hypot(b.x+b.w/2-hit.x,b.y+b.h/2-hit.y))[0];
+    {const cv=hit.p.objs.find(o=>{
+       if(o.type!=='patch'||!o.lines?.length||o.under) return false;
+       const [dx,dy]=rotVec(hit.x-(o.x+o.w/2),hit.y-(o.y+o.h/2),-(o.rot||0));/* the point in the cover's own (turned) frame */
+       return Math.abs(dx)<=o.w/2&&Math.abs(dy)<=o.h/2;});
+     const tx=cv&&hit.p.objs.find(o=>o.type==='text'&&o.patch===cv.id);
      if(tx){e.preventDefault();editAt(tx,hit.p,e);return;}}
     if(unkeepAt(hit.p,hit,e)) return;
     if(hit.p.src==null){noTextHint(hit.p);return;}
@@ -6084,7 +6166,7 @@ function markDown(e,hit,kind){
     }
   },ev=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.undo.pop();History.ui();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect();
@@ -6292,6 +6374,8 @@ const CmPop={
       /* Clicking its own object keeps it open; give the text focus back once the Select tool has focused the page */
       if(viewOf(S.p)?.omap?.get(S.o.id)?.contains(t)||t.closest?.('#selo .so-box')){if(!lk) setTimeout(()=>{if(this.cur===S) ta.focus({preventScroll:true});},0);return;}
       if(t.closest?.('#selo,.pop,.menu,.dlg-back')) return;
+      /* The top bar's Undo and Redo leave history to the step: its restore closes the popup. A toast's Undo closes it first, like any press outside (a click listener below covers the keyboard); for an empty new note that means it undoes the action it named */
+      if(t.closest?.('[data-act="undo"],[data-act="redo"]')) return;
       this.close();
     };
     ta.addEventListener('input',()=>{
@@ -6363,7 +6447,10 @@ const CmPop={
       const i=S.p.objs.indexOf(S.o),k=History.undo.lastIndexOf(S.snap);
       if(i>=0){
         S.p.objs.splice(i,1);
-        if(k>=0){History.undo.length=k;History.ui();}
+        if(k>=0){
+          /* on top: give Redo back; later entries hold the note, so those cut the stack and leave Redo empty */
+          if(!History.drop(S.snap)){History.undo.length=k;History.ui();}
+        }
         Sel.clear();Viewer.refresh(S.p);CmList.soon();
       }
     }
@@ -6693,7 +6780,7 @@ SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 bus.on('reset',()=>{CmPop.close();SelBar.hide();FileCm.reset();Pen.last=null;cmPanelTa=null;});
 bus.on('doc',()=>{FileCm.reset();CmList.shown();CmList.render();});
 bus.on('inserted',()=>{FileCm.reset();CmList.shown();});
-bus.on('restore',()=>{CmPop.close();CmList.soon();});
+bus.on('restore',()=>{if(CmPop.cur) CmPop.cur.snap=null;/* the restored snapshot is authoritative: closing must not drop or cut history */CmPop.close();CmList.soon();});
 bus.on('pages',()=>CmList.soon());
 bus.on('dirty',()=>CmList.soon());
 bus.on('sel',()=>{
@@ -6709,6 +6796,8 @@ Boot.push(()=>{
   desk.addEventListener('pointerup',()=>setTimeout(()=>SelBar.show(),0));
   desk.addEventListener('keyup',e=>{if(e.shiftKey) SelBar.show();});
   desk.addEventListener('scroll',()=>SelBar.hide(),{passive:true});
+  /* A toast's button activated from the keyboard fires click without a pointer press: close a note's popup first, as the press does */
+  document.addEventListener('click',e=>{if(CmPop.cur&&e.target.closest?.('.toast button')) CmPop.close();},true);
   document.addEventListener('selectionchange',()=>{if(SelBar.el&&!SelBar.el.hidden&&!selInText(getSelection())) SelBar.hide();});
 });
 // @@file pdfimages.js
@@ -7578,11 +7667,11 @@ const Sign={
       h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{Pop.close();const s=await sigDialog(kind);if(s) pick(s);}}));
     Pop.open(anchor||$('#strip'),box);
   },
-  /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it */
+  /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it. A PDF field's box is in the page's own axes (swapped on a page turned 90 or 270); a field made in Forms has its own turn (turn, its rot), which together with the page's decides whether it shows swapped */
   async intoField(p,f,kind='sig',anchor){
     const el=anchor||[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
     const go=async s=>{
-      const a=await sigAsset(s),[fw,fh]=rotOf(p)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
+      const a=await sigAsset(s),[fw,fh]=(rotOf(p)+Math.round((f.turn||0)/90)*90)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
       this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,kind);
     };
     if(Sigs.list(kind).length) this.picker(kind,el,go);
@@ -7852,7 +7941,7 @@ function redDown(e,hit,area){
     }
   },()=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.undo.pop();History.ui();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect(),R=rotOf(p);
@@ -8155,7 +8244,7 @@ const FormFill={
     if(o.ro){flash('This field can’t be changed');return;}
     if(o.kind==='check'){this.set(o.name,fv(o)===o.on?'Off':o.on);return;}
     if(o.kind==='radio'){this.set(o.name,o.on);return;}
-    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h},o.kind,el);return;}
+    if(o.kind==='sig'||o.kind==='init'){Sign.intoField(p,{x:o.x,y:o.y,w:o.w,h:o.h,turn:o.rot||0},o.kind,el);return;}
     if(el._ed) return;
     const cur=String(fv(o));
     let inp;
@@ -8477,8 +8566,7 @@ const FormGhost={
   show(e,K,small,kind){
     const hit=e.buttons?null:pageAtPoint(e.clientX,e.clientY);
     if(!hit){this.hide();return;}
-    let [dw,dh]=K[3];
-    if(rotOf(hit.p)%180) [dw,dh]=[dh,dw];
+    const [dw,dh]=K[3];/* the field is made upright whatever the page's turn, so the preview is not swapped */
     const W=dw*App.z,H=dh*App.z;
     if(!this.el){this.el=h('div','place-ghost form-ghost');document.body.append(this.el);}
     this.el.className='place-ghost form-ghost fg-'+kind;
@@ -11463,21 +11551,28 @@ function dispToNative(p,u,v){
 /* ===== end of header and footer text ===== */
 
 /* Dragging out a box on a page: done({x, y, w, h} in page units, big enough) */
+const BoxDrags=new Set();
+bus.on('pinch',()=>{for(const c of [...BoxDrags]) c();});
 function dragBox(e,hit,done){
-  const v=hit.v,pin=pinAt(v,e),box=h('div','zbox');
+  const id=e.pointerId,v=hit.v,pin=pinAt(v,e),box=h('div','zbox');
   let x0=e.clientX,y0=e.clientY;
   document.body.append(box);
   e.preventDefault();
-  const mv=ev=>{({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
+  const mv=ev=>{if(ev.pointerId!==id) return;({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
   const unf=scrollFollow(e,mv);
+  const end=()=>{unf();BoxDrags.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
   const up=ev=>{
-    unf();({x:x0,y:y0}=pin());
-    document.removeEventListener('pointermove',mv,true);document.removeEventListener('pointerup',up,true);box.remove();
+    if(ev.pointerId!==id) return;
+    ({x:x0,y:y0}=pin());end();
     const P=[[x0,y0],[ev.clientX,y0],[x0,ev.clientY],[ev.clientX,ev.clientY]].map(([x,y])=>clientToNative(v,x,y)),xs=P.map(q=>q.x),ys=P.map(q=>q.y);
     const x=Math.min(...xs),y=Math.min(...ys);
     done({x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y},Math.abs(ev.clientX-x0)>6&&Math.abs(ev.clientY-y0)>6);
   };
-  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);
+  const cancel=()=>end();
+  const pc=ev=>{if(ev.pointerId===id) end();};
+  const key=ev=>{if(ev.key==='Escape'){ev.preventDefault();end();}};
+  BoxDrags.add(cancel);
+  document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',pc,true);document.addEventListener('keydown',key,true);addEventListener('blur',cancel);
 }
 
 /* ----- Links ----- */
@@ -11525,7 +11620,7 @@ async function linkDialog(p,o,box){
   if(isNew){if(App.tool!=='select') setTool('select');Sel.set(p.id,[o.id]);}
 }
 Tools.add({id:'link',label:'Link',icon:'link',key:'l',compact:true,down(e,hit){
-  if(!hit||e.button!==0) return;
+  if(!hit||e.button!==0||e.isPrimary===false||App.pinching) return;
   dragBox(e,hit,(r,big)=>{if(big&&App.pages.includes(hit.p)) linkDialog(hit.p,null,r);else toast('Drag a box over what the link should cover.');});
 }});
 /* Saving: Link annotations (a web address, or a page of the saved file) */
@@ -11549,7 +11644,7 @@ const Crop2={
   all(p){const c=p.crop,L=App.pages.filter(q=>Math.abs(q.w-p.w)<0.5&&Math.abs(q.h-p.h)<0.5);if(c) this.set(L,c,'Crop pages');toast(`Cropped ${plural(L.length,'page')} the same way`);}
 };
 Tools.add({id:'crop',label:'Crop page',icon:'crop',key:'c',compact:true,down(e,hit){
-  if(!hit||e.button!==0) return;
+  if(!hit||e.button!==0||e.isPrimary===false||App.pinching) return;
   dragBox(e,hit,(r,big)=>{
     const p=hit.p;
     if(!big||!App.pages.includes(p)){toast('Drag a box around the part of the page to keep.');return;}
@@ -16019,7 +16114,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.3';
+const FOLIO_BUILD='v1.1.5';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};

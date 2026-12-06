@@ -392,7 +392,7 @@ function markDown(e,hit,kind){
     }
   },ev=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.undo.pop();History.ui();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect();
@@ -600,6 +600,8 @@ const CmPop={
       /* Clicking its own object keeps it open; give the text focus back once the Select tool has focused the page */
       if(viewOf(S.p)?.omap?.get(S.o.id)?.contains(t)||t.closest?.('#selo .so-box')){if(!lk) setTimeout(()=>{if(this.cur===S) ta.focus({preventScroll:true});},0);return;}
       if(t.closest?.('#selo,.pop,.menu,.dlg-back')) return;
+      /* The top bar's Undo and Redo leave history to the step: its restore closes the popup. A toast's Undo closes it first, like any press outside (a click listener below covers the keyboard); for an empty new note that means it undoes the action it named */
+      if(t.closest?.('[data-act="undo"],[data-act="redo"]')) return;
       this.close();
     };
     ta.addEventListener('input',()=>{
@@ -671,7 +673,10 @@ const CmPop={
       const i=S.p.objs.indexOf(S.o),k=History.undo.lastIndexOf(S.snap);
       if(i>=0){
         S.p.objs.splice(i,1);
-        if(k>=0){History.undo.length=k;History.ui();}
+        if(k>=0){
+          /* on top: give Redo back; later entries hold the note, so those cut the stack and leave Redo empty */
+          if(!History.drop(S.snap)){History.undo.length=k;History.ui();}
+        }
         Sel.clear();Viewer.refresh(S.p);CmList.soon();
       }
     }
@@ -1002,7 +1007,7 @@ SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 bus.on('reset',()=>{CmPop.close();SelBar.hide();FileCm.reset();Pen.last=null;cmPanelTa=null;});
 bus.on('doc',()=>{FileCm.reset();CmList.shown();CmList.render();});
 bus.on('inserted',()=>{FileCm.reset();CmList.shown();});
-bus.on('restore',()=>{CmPop.close();CmList.soon();});
+bus.on('restore',()=>{if(CmPop.cur) CmPop.cur.snap=null;/* the restored snapshot is authoritative: closing must not drop or cut history */CmPop.close();CmList.soon();});
 bus.on('pages',()=>CmList.soon());
 bus.on('dirty',()=>CmList.soon());
 bus.on('sel',()=>{
@@ -1018,5 +1023,7 @@ Boot.push(()=>{
   desk.addEventListener('pointerup',()=>setTimeout(()=>SelBar.show(),0));
   desk.addEventListener('keyup',e=>{if(e.shiftKey) SelBar.show();});
   desk.addEventListener('scroll',()=>SelBar.hide(),{passive:true});
+  /* A toast's button activated from the keyboard fires click without a pointer press: close a note's popup first, as the press does */
+  document.addEventListener('click',e=>{if(CmPop.cur&&e.target.closest?.('.toast button')) CmPop.close();},true);
   document.addEventListener('selectionchange',()=>{if(SelBar.el&&!SelBar.el.hidden&&!selInText(getSelection())) SelBar.hide();});
 });

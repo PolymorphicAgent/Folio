@@ -539,11 +539,11 @@ const Sign={
       h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{Pop.close();const s=await sigDialog(kind);if(s) pick(s);}}));
     Pop.open(anchor||$('#strip'),box);
   },
-  /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it */
+  /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it. A PDF field's box is in the page's own axes (swapped on a page turned 90 or 270); a field made in Forms has its own turn (turn, its rot), which together with the page's decides whether it shows swapped */
   async intoField(p,f,kind='sig',anchor){
     const el=anchor||[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
     const go=async s=>{
-      const a=await sigAsset(s),[fw,fh]=rotOf(p)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
+      const a=await sigAsset(s),[fw,fh]=(rotOf(p)+Math.round((f.turn||0)/90)*90)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
       this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,kind);
     };
     if(Sigs.list(kind).length) this.picker(kind,el,go);
