@@ -44,6 +44,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 
 ## Done
 - Step A: A1 `chooseTool`/`toolAnchor` in app.js (strip, split main, split menu, key, More's items all go through it). A2/A4 src/toolopts.js: `ToolOpts.add(id, spec)` with controls of type color, range (presets, pct) and choice; the Eraser adds its spec with `read`/`write` for its own store. A3 `swatchGrid` in text.js (colorPop uses it). A5 CmStyle opacity, 'cmstyle' bus event, Inspector opacity remembered per kind. A6 smoke.js block "v1.2.1 step A" (part 1); tests/browser/page.py exposes CmStyle, HLP, ToolOpts. Part 1 and unit pass. Choices: the options also close from inside when the tool key is pressed (Pop focuses a control, the global handler skips inputs); a strip fit that disconnects the anchor closes them; the popover title for Rectangle/Ellipse is "Shapes"; the preview caps the stroke at 36 px; opacity range 0 to 100 as the Inspector. Not in decisions.md yet (step D).
+- Step A check (independent): the A6 checks fail on the old src (Pen options never open) and pass on the new. Fix: `.to-pop` gets max-height and scrolls, so the tall shapes options stay reachable in a short window.
 
 ## Next step
 Step B (the Pen).
