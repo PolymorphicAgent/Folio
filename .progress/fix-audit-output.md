@@ -208,3 +208,12 @@ Next step: Opus re-review (main session)
 Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 483 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 6 (text-and-fonts.md, files.md, model.md already match; no changes needed). Round 6's checklist (AK1, AK2, AK3, AK4) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 7 (sixth re-review, 2026-12-06): fixes
+Four findings in round 6 (each the safe fallback, none a wrong write) and one nit; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114g_fixes.md.
+- [ ] AL1 the ligs.pdf check's narrowed edit replaces a span holding a joined glyph ('first' to 'best'), so keepLine's glyphMin is proven
+- [ ] AL2 the dead st branch goes (PDF.js has already normalized U+FB05/FB06); st and ſt are named among the residuals that keep the cover solid
+- [ ] AL3 covers saved by earlier versions count spaces as main did (no `gm` mark); covers made now carry `gm:1` and count only non-whitespace glyphs
+- [ ] AL4 docs: on screen, whitespace is recognised only for fonts PDF.js doesn't embed (embedded glyphs are private-use characters); a known gap in status.md
+- [ ] ALN1 files.md and model.md describe glyphMin, spanSpaces, wsCode, inlKeyNoLn and base[5] (a lower bound) correctly
+Next step: fix round 7 (an implementer agent).
