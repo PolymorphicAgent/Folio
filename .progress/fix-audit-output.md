@@ -132,3 +132,13 @@ Next step: Opus re-review of the fix round (main session)
 
 Done (round 3, group A): library.js refontPage re-keys o.inl when it matched before the rebind; fonts.js FontPick.apply sets S.fontSet=fk(S.o)!==S.fk0; page.py exposes styleKey. Checks in smoke.js part 2 (font section): stale-ln rebind keeps the key, legacy text-only session keeps inl/inlS, save after the rebind reads in order, twin-then-This-PDF reverts. All four fail on f94769f (also the legacy-restyle check, which depended on the sticky flag). Unit 271, browser parts 1-3 118, 210, 139 pass.
 Next step: Opus re-review (main session)
+
+## Review round 4: group B (writer)
+- [x] AG3 A dropped action's list is listed once per distinct action (no exponential DAG)
+- [x] AGN3 A dropped action shared by /A and a trigger splices its /Next once, onto a copy of the kept action
+- [x] AG4 Split keeps a parent field's GoTo to a page in the part (destsToIdx numbers field actions, partFields maps in-part numbers)
+- [x] AGN2 A numeric /OpenAction /D is the base's page (also pruneFields' fixer)
+- [x] AGN5 (group C's item, done with the docs) the orphaned C3-3 Why/Fix lines are gone from the audit
+
+Done (round 4, group B): save.js eachAction (expand dedupes entries that came from a dropped action by dict, a loop instead of a spread; the splice onto out[0] works on a clone, dedupes against the existing /Next, and replaces the holder's action only when something is added), destsToIdx walks /AcroForm /Fields (depth 30), build's /OpenAction and pruneFields fixer use num=n=>outRef(base+':'+n), formsave.js partFields(full,part,pgs,a,b). Insert (AG4 point 3) isn't a small change (the fields of copied files pass one fixer with no per-source numbering): left as it is, the loss documented in pdf-output.md (it was a drop before too: the orphan ref went to null). Fixtures: mkaudit.splitf has a second parent with a GoTo to page 1, mkaudit.acts (acts.pdf, registered in page.py). Four checks in smoke.js part 2 (DAG; Split in-part GoTo; unedited numeric /OpenAction kept plus deleted-page drop; shared dropped GoTo spliced once, stable on a second save); the first four fail on f94769f's save.js/formsave.js (the drop-case passes before and after). Unit 271, browser parts 1-3 118, 215, 139 pass.
+Next step: Opus re-review (main session)
