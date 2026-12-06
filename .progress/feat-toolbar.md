@@ -164,3 +164,8 @@ Next step: Opus re-review of fix round 5 (main session).
 
 Fix round 5 done: suites pass after it (unit 275, server 64, browser 513 passed + 1 known S-cid-1); all seven items of review round 5's checklist ticked; docs checked against the round's commit (decisions, extending, look.md and status already cover BG1 to BGN5), nothing missing.
 Next step: Opus re-review of the fix round (main session).
+
+## Fifth re-review (2026-12-06): nothing to fix
+The fifth Opus re-review found no defects in round 5 (two areas, all sweeps clean), only three nits, applied by the main session in a1f4796: a check that a non-Pen compact item gets its label back after the shed (Export at 900 px, Password), the BG1 check's name cut to what it checks, the 360 px Redo gap checked at 11 px (it was 8 before round 5's margin fix), and the docs say the library chip keeps its 2 px margin. Browser part 1: 200 passed; with ab7b484's look.js and head.html the four round-5 checks fail (Pen label at 900 and 390 px, Export's Password label, the 360 px gap, the focus on More), and pass again restored. The main session's sweep of 35222ac's build: 33 widths clean, the Pen labelled at 900 and 390 px.
+Next step: after v1.1.4 is merged into main, merge main into this branch (expect conflicts in tests/browser/page.py and smoke.js), run all three suites, then release prep (FOLIO_BUILD v1.2.0, ticks S-pen-5 and S-pen-6) and the merge.
+
