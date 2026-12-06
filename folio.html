@@ -62,7 +62,7 @@ button:disabled{cursor:default}
 .btn:disabled{opacity:.45}
 
 /* ===== Top bar ===== */
-#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
+#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
 .t-l,.t-c,.t-r{display:flex;align-items:center;gap:4px;min-width:0}
 .t-l{grid-column:1}.t-c{grid-column:2}.t-r{grid-column:3}
 .t-r{justify-content:flex-end}
@@ -200,7 +200,11 @@ button:disabled{cursor:default}
 .insp-top{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 0 16px;font-weight:600}
 #app:is(.side-on,.insp-on) #scrim{display:block}
 .brand .bn,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
-.brand{padding:0 6px}
+#top{gap:4px;padding:0 6px}
+#top [data-act="print"]{display:none}#top .ib{width:32px}
+#status:empty{padding:0}.t-l,.t-c,.t-r{gap:2px}#top .hist .ib{width:30px}
+.of{display:none}.pager input{width:36px}.zbtn{min-width:48px;padding:0 4px}
+.brand{padding:0 2px}
 .zoomer{margin-left:4px;padding-left:4px}
 .icon-m span{display:none}.btn.icon-m{padding:0 9px}
 #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
@@ -425,7 +429,6 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .so-q{position:absolute;box-shadow:0 0 0 1.5px var(--accent);border-radius:1px;transform-origin:50% 50%;pointer-events:none}
 .zbox.hlb{background:rgba(255,228,94,.4);border-color:#D9A800}
 .swc.nofill{background:linear-gradient(135deg,transparent 44%,var(--danger) 44%,var(--danger) 56%,transparent 56%) var(--chrome)}
-@media (max-width:1399px){.tool.cmp .lbl{display:none}.tool.cmp{padding:0 9px}}
 /* Side tabs: the selected tab shows its name, the others only their icon */
 .tab{flex:0 0 auto;padding:0 10px}
 .tab[aria-selected="true"]{flex:1}
@@ -710,8 +713,8 @@ html.fd .fdx{filter:invert(1)}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
 .ly-objs>.ob.back{mix-blend-mode:multiply}
 #strip .ovf{display:none!important}
-#strip.tight .tool.cmp .lbl{display:none}
-#strip.tight .tool.cmp{padding:0 9px}
+#strip .tool.cmp.tc .lbl{display:none}
+#strip .tool.cmp.tc{padding:0 9px}
 #strip .tool.more{margin-left:auto}
 .ly-objs .ob.ob-ms{pointer-events:none}
 #desk:is([data-tool="link"],[data-tool="crop"]) #pages>.pw{touch-action:none}
@@ -1051,6 +1054,22 @@ label.chk.bk-doc input{grid-row:1/span 2}
  body:not(.printing)::before{content:'To print this document, use Print in Folio (Ctrl+P): it prints the pages as they’d download.';display:block;padding:48pt;font:14pt/1.5 'IBM Plex Sans',Arial,sans-serif;color:#000}
  @page{margin:0}
 }
+/* Split buttons (v1.2.0): the main part runs the last member used, the arrow opens the members; lit together while a member is the tool */
+.split{display:inline-flex;align-items:center;flex:none}
+.split>.main{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:8px}
+.split>.arrow{width:20px;padding:0;justify-content:center;gap:0;border-radius:0 var(--r-s) var(--r-s) 0;color:var(--ink-2,var(--ink))}
+.split>.arrow:hover{background:var(--chrome-2)}
+.split.on>.tool{background:var(--hl);color:var(--hl-ink)}
+.split.on>.main{border-radius:5px 0 0 9px/9px 0 0 5px}
+.split.on>.arrow{border-radius:0 10px 6px 0/0 5px 10px 0}
+html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
+/* Top-bar queries. The right column keeps its full width at every width (the base grid gives it max-content) and the left one gives way: the document name shortens first, then the chip's label (1040 px), Keys and the names on Open and Download (1000 px), the zoom box (480 px with the chip showing Save or Not saved; 400 px always). New rules for top-bar elements (.lib-st, .brand, .zoomer, .btn.icon-m, ...) go ABOVE this block: a rule after it beats these queries at the same specificity. The .brand padding leaves the phone layout (759 px and narrower), which sets its own. At 400 px and narrower Undo and Redo lose their 4 px margin too (the base `.hist` margin-left:4px sits after the 759 px block, which is why that block's own rule never applied; 401 to 759 px keep the 4 px, and the library chip keeps its 2 px margin) */
+@media (max-width:1100px){.brand .bn{display:none}}@media (min-width:760px) and (max-width:1100px){.brand{padding:0 6px}}
+@media (max-width:1040px){.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}}
+@media (max-width:1000px){#top [data-act="keys"],.docname{display:none}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
+@media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
+@media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
+@media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 /* @@CSS */
 </style>
 </head>
@@ -1080,7 +1099,7 @@ label.chk.bk-doc input{grid-row:1/span 2}
   <div class="t-r">
    <button class="ib hide-m" data-act="keys" data-i="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
    <button class="ib" id="b-theme" aria-label="Theme"></button>
-   <button class="btn ghost icon-m" data-act="open" data-i="open"><span>Open</span></button>
+   <button class="btn ghost icon-m" data-act="open" data-i="open" aria-label="Open"><span>Open</span></button>
    <button class="btn primary icon-m doc-only" data-act="save" data-i="save" title="Save PDF"><span>Save</span></button>
    <button class="ib doc-only hide-m" data-act="toggle-insp" data-i="sideR" aria-label="Show or hide properties" title="Properties"></button>
   </div>
@@ -1204,6 +1223,7 @@ const ICONS={
   eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   comment:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/>',
   annotate:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/><path d="M8 11.4c1-1.45 1.9-1.45 2.7 0s1.75 1.45 2.7 0 1.75-1.45 2.6 0"/>',
+  textcur:'<path d="M4.5 6V4.5h10V6M9.5 4.5v10M7.5 14.5h4"/><path d="M14 11.5l5.5 4-2.4.6 1.5 2.9-1.5.8-1.5-2.9-2.2 1.6z"/>',
   pen:'<path d="M4.5 19.5l.9-4.1L15.8 5a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.6 18.6z"/><path d="M14 6.8l3.2 3.2"/>',
   sign:'<path d="M3.5 16.5c2.2-.5 3.6-7.5 5.6-7.5 1.9 0 .2 7.3 2.2 7.3 1.5 0 2-3.6 3.6-3.6 1.3 0 1 2.6 2.6 2.6.8 0 1.5-.5 3-.8"/><path d="M3.5 20.5h17"/>',
   forms:'<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.2"/><path d="M12 16.75h8.5"/>',
@@ -1312,7 +1332,23 @@ const Menu={
       const lead=radio?`<span class="ck">${it.checked?icon('check','i s'):''}</span>`:it.icon?icon(it.icon,'i s'):'';
       const b=h('button',{type:'button',role:radio?'menuitemradio':'menuitem','aria-checked':radio?String(!!it.checked):null,disabled:it.disabled||null,
         html:lead+`<span>${esc(it.label)}</span>`+(it.kbd?`<span class="kbd">${esc(it.kbd)}</span>`:'')});
-      b.addEventListener('click',()=>{this.close();it.run?.();});
+      b.addEventListener('click',e=>{
+        /* a strip menu's choice made with the keyboard keeps the focus in the strip (the closing menu would drop it to body);
+           a mouse click (detail 1) leaves it as it was. The target is focused before run(), so a dialog opened by the choice gives the focus back to it */
+        const keep=e.detail===0&&at instanceof Element&&!!at.closest('#strip')&&m.contains(document.activeElement);
+        const back=()=>{
+          const s=document.getElementById('strip'),t=at.isConnected&&!at.closest('.ovf')?at:s?.querySelector('.more');
+          if(t) t.focus();
+          if(s&&document.activeElement!==t){s.tabIndex=-1;s.focus();}
+        };
+        this.close();
+        if(keep) back();
+        it.run?.();
+        if(keep){
+          const ae=document.activeElement;
+          if(!ae||ae===document.body||(ae.closest&&ae.closest('#strip .ovf'))) back();
+        }
+      });
       m.append(b);
     }
     document.body.append(m);
@@ -1333,7 +1369,7 @@ const Menu={
     const onDown=e=>{if(!m.contains(e.target)&&!(at instanceof Element&&at.contains(e.target))) this.close();};
     document.addEventListener('keydown',onKey,true);
     setTimeout(()=>{if(this.cur?.m===m) document.addEventListener('pointerdown',onDown,true);},0);
-    this.cur={m,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
+    this.cur={m,at,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
     (m.querySelector('[aria-checked="true"]')||m.querySelector('button:not(:disabled)'))?.focus();
   },
   close(){if(this.cur){this.cur.off();this.cur.m.remove();this.cur=null;}}
@@ -1929,7 +1965,7 @@ const Actions={m:{},add(a){this.m[a.id]=a;},run(id,...x){const a=this.m[id];if(a
 const Groups=[
   {id:'view',label:'View',icon:'eye',items:[]},
   {id:'comment',label:'Annotate',icon:'annotate',items:[],note:''},
-  {id:'edit',label:'Edit',icon:'pen',items:[],note:'Text and image editing arrive in stage 2.'},
+  {id:'edit',label:'Edit',icon:'textcur',items:[],note:'Text and image editing arrive in stage 2.'},
   {id:'sign',label:'Sign',icon:'sign',items:[],note:'Fill & Sign tools arrive in stages 2 and 3.'},
   {id:'forms',label:'Forms',icon:'forms',items:[],note:'Form field tools arrive in stage 3.'},
   {id:'organize',label:'Organize',icon:'grid',items:[],note:'Page organizing arrives in stage 4.'},
@@ -1944,20 +1980,158 @@ function renderRail(){
   for(const g of Groups) r.append(h('button',{type:'button',class:'grp','data-group':g.id,'aria-current':String(g.id===App.group),
     html:icon(g.icon)+`<span>${esc(g.label)}</span>`,onclick:()=>setGroup(g.id)}));
 }
+/* ===== Strip items: a tool or action id, '|' (a separator) or a split button {id,label,items} (from v1.2.0). Its main part
+   runs the member used last (remembered in Prefs per split id; the first tool member at first), its arrow opens a Menu of the
+   members. A '-' among the members is a menu separator; an action member (Scale) runs from the menu and is never the main part.
+   Code that reads a group's tools uses groupTools(g), never g.items directly. ===== */
+const isSplit=x=>!!x&&typeof x==='object'&&Array.isArray(x.items);
+function groupTools(g){
+  const out=[];
+  for(const it of g.items||[]){
+    if(it==='|'||it==='-') continue;
+    if(isSplit(it)){for(const m of it.items) if(m!=='|'&&m!=='-') out.push(m);}
+    else out.push(it);
+  }
+  return out;
+}
+const splitOf=(g,id)=>(g.items||[]).find(x=>isSplit(x)&&x.items.includes(id));
+const splitById=id=>{for(const g of Groups) for(const x of g.items||[]) if(isSplit(x)&&x.id===id) return x;return null;};
+/* the member a split button's main part stands for: the tool in use if it is a member, else the last one used, else the first */
+function splitMain(sp){
+  const tool=m=>typeof m==='string'&&Tools.get(m)&&m;
+  if(tool(App.tool)&&sp.items.includes(App.tool)) return App.tool;
+  const v=Prefs.get('split-'+sp.id,null);
+  if(v&&sp.items.includes(v)&&tool(v)) return v;
+  return sp.items.find(tool)||null;
+}
+/* a strip button for a tool id: its own, or the main part of the split button it is a member of */
+function stripBtn(id){
+  const s=$('#strip');
+  if(!s) return null;
+  const own=$(`[data-tool="${id}"]`,s);
+  if(own) return own;
+  return [...s.querySelectorAll('.split')].find(w=>w.dataset.members.split(' ').includes(id))?.querySelector('.main')||null;
+}
+/* a tick means the tool in use; the main part shows the member it runs */
+/* the members of a split button as Menu items (the arrow's menu, and More's when the whole split is hidden there) */
+function splitMenu(sp){
+  return sp.items.map(m=>{
+    if(m==='-'||m==='|') return '-';
+    const t=Tools.get(m),a=!t&&Actions.m[m];
+    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:actOff(a),run:()=>Actions.run(m)};
+    return null;
+  }).filter(Boolean);
+}
+function paintSplit(w,sp){
+  const m=splitMain(sp),t=Tools.get(m);
+  if(!t) return;
+  const b=$('.main',w);
+  b.dataset.tool=m;
+  b.title=t.label+(t.key?` (${t.key.toUpperCase()})`:'');
+  b.classList.toggle('cmp',!!t.compact);
+  b.innerHTML=icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`;
+  const on=sp.items.includes(App.tool)&&!!Tools.get(App.tool);
+  b.setAttribute('aria-pressed',String(on));
+  w.classList.toggle('on',on);
+}
+/* aria-expanded on the button that opened the current menu, true until the menu closes */
+function menuExpanded(btn){
+  if(!Menu.cur) return;
+  btn.setAttribute('aria-expanded','true');
+  Menu.cur.onClose=()=>btn.setAttribute('aria-expanded','false');
+}
+/* Closes the open menu when its button is in the strip (the strip is about to change under it). Returns a function to call
+   once the strip is rebuilt: it puts the focus back on that button (the live More when More was rebuilt) if it was inside
+   the menu, and the new More says aria-expanded false. */
+function closeStripMenu(){
+  const c=Menu.cur,at=c?.at;
+  if(!(at instanceof Element)||!at.closest('#strip')) return ()=>{};
+  const was=c.m.contains(document.activeElement),more=at.matches('.more');
+  Menu.close();
+  return ()=>{
+    /* an anchor the re-fit moved into More (.ovf is display:none) can't take the focus: the live More does */
+    const live=at.isConnected&&!at.closest('.ovf');
+    const t=live?at:$('#strip .more');
+    if(more&&t) t.setAttribute('aria-expanded','false');
+    /* nothing to do when something else (the find bar, a dialog) already has the focus */
+    const ae=document.activeElement;
+    if(was&&(!ae||ae===document.body)){
+      const f=t||$('#strip');
+      if(f.id==='strip') f.tabIndex=-1;
+      f.focus();
+      if(document.activeElement!==f){const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
+  };
+}
+/* the restorer of a menu that renderStrip closed; look.js's renderStrip wrapper runs it once the strip is re-fitted */
+let stripBack=null;
+function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
+function splitBtn(sp){
+  const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
+  const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
+    onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
+  w.append(main,arrow);
+  paintSplit(w,sp);
+  return w;
+}
 function renderStrip(){
+  const prevBack=stripBack,nowBack=closeStripMenu();
+  stripBack=()=>{prevBack?.();nowBack();};
   const s=$('#strip');s.textContent='';
   const g=group(App.group);
   const items=g.bare?[...g.items]:[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];
   for(const it of items){
     if(it==='|'){s.append(h('span','sep'));continue;}
+    if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
   if(g.note) s.append(h('span','sep'),h('span','note',g.note));
+  stripEnable();
 }
+/* An action's strip button is disabled while its on() test (the gate Actions.run uses) is false, or while it needs a page
+   selection (data-need='sel', Organize's buttons) and none is selected. Refreshed when the strip is rebuilt and on the events
+   that change what on() looks at. More's menu reads on() when it opens. */
+const actOff=a=>{try{return !!a.on&&!a.on();}catch(e){return false;}};
+function stripEnable(){
+  const sel=typeof PageSel!=='undefined'&&PageSel.ids.size>0;
+  for(const b of $$('#strip [data-act]')){
+    const a=Actions.m[b.dataset.act];
+    const off=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+    /* a button about to disable while it has the keyboard focus hands the focus on, so Tab doesn't restart from the top */
+    if(off&&!b.disabled&&document.activeElement===b){
+      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!x.closest('.ovf')&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
+      const to=all.slice(i+1).find(good)||all.slice(0,i).reverse().find(good);
+      if(to) to.focus();
+      if(!to||document.activeElement!==to){const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
+    b.disabled=off;
+  }
+}
+for(const ev of ['pages','cur','doc','restore','dirty','pagesel','group','reset','geom']) bus.on(ev,stripEnable);
+/* a tool chosen any way (key, menu, the tour, code) puts a split button's main part on its member; Escape back to Select
+   leaves it on the last member */
+bus.on('tool',id=>{
+  const back=closeStripMenu();
+  for(const g of Groups){
+    const sp=splitOf(g,id);
+    if(!sp||!Tools.get(id)) continue;
+    if(Prefs.get('split-'+sp.id,null)!==id) Prefs.set('split-'+sp.id,id);
+  }
+  for(const w of $$('#strip .split')){
+    const sp=splitById(w.dataset.split);
+    if(!sp) continue;
+    const was=$('.main',w).dataset.tool;
+    paintSplit(w,sp);
+    if(was!==$('.main',w).dataset.tool&&typeof StripFit!=='undefined') StripFit.fit();
+  }
+  back();
+});
 function setTool(id){
   const t=Tools.get(id);
   if(!t) return;
@@ -1974,7 +2148,7 @@ function setGroup(id){
   App.group=id;
   $$('#rail .grp').forEach(b=>b.setAttribute('aria-current',String(b.dataset.group===id)));
   const g=group(id);
-  if(!UNIVERSAL.includes(App.tool)&&!g.items.includes(App.tool)) setTool('select');
+  if(!UNIVERSAL.includes(App.tool)&&!groupTools(g).includes(App.tool)) setTool('select');
   renderStrip();
   bus.emit('group',id);
 }
@@ -2195,6 +2369,7 @@ function pickFiles(accept,mode='open'){
 }
 
 /* ===== Actions ===== */
+$('#top [data-act="open"]')?.setAttribute('title',`Open (${MOD}O)`);
 [
   {id:'open',label:'Open',icon:'open',kbd:MOD+'O',run:()=>pickFiles()},
   {id:'blank',label:'Blank document',icon:'filePlus',run:newBlank},
@@ -2243,7 +2418,7 @@ function onKeyDown(e){
     return;
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
-    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||g.items.includes(t.id)));
+    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||groupTools(g).includes(t.id)));
     if(t){e.preventDefault();setTool(t.id);}
   }
 }
@@ -6284,7 +6459,7 @@ lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
 const Pen={last:null};
-Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,
+Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   enter(){status('Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
   leave(){status('');Pen.last=null;},
   down(e,hit){
@@ -6769,7 +6944,8 @@ const CmList={
 };
 
 /* ===== Wiring ===== */
-group('comment').items=['note','highlight','underline','strike','|','textbox','pen','rect','ellipse','line','arrow'];
+/* Annotate (v1.2.0): the Pen on its own, Shapes as one split button (forms.js adds Stamp after Note, measure.js adds Measure at the end) */
+group('comment').items=['note','highlight','underline','strike','|','pen','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
 group('comment').note='';
 SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 {
@@ -7621,7 +7797,7 @@ const Sign={
   kind:'sig',a:null,ghost:null,
   async start(kind,tool){
     this.kind=kind;this.a=null;this.hideGhost();
-    const anchor=$(`#strip [data-tool="${tool}"]`);
+    const anchor=stripBtn(tool);
     if(Sigs.list(kind).length){this.picker(kind,anchor,s=>this.use(s,tool));status(`Choose a saved ${kind==='init'?'set of initials':'signature'}, or make a new one.`);return;}
     const s=await sigDialog(kind);
     if(App.tool!==tool) return;
@@ -8518,7 +8694,7 @@ const StampTool={
         h('button',{type:'button',class:'st-it',title:'Use this image stamp',onclick:async()=>{Pop.close();this.use({kind:'image',a:await dataUrlAsset(s.url,s.name||'Stamp.png',s.w,s.h)});}},h('img',{src:s.url,alt:'Saved image stamp'})),
         h('button',{type:'button',class:'ib sm',title:'Remove from this device','aria-label':'Remove saved stamp',html:icon('trash','i s'),onclick:e=>{SavedStamps.remove(s.url);e.currentTarget.closest('.st-saved').remove();}}))),
       h('button',{type:'button',class:'btn sm st-wide',html:icon('image','i s')+'<span>Image stamp…</span>',onclick:async()=>{Pop.close();const s=await pickStampImage();if(s) this.use(s);}}));
-    Pop.open($('#strip [data-tool="stamp"]')||$('#strip'),box);
+    Pop.open(stripBtn('stamp')||$('#strip'),box);
     status('Choose a stamp, then click where it goes.');
   },
   use(s){
@@ -8635,10 +8811,14 @@ const PageSel={
   },
   /* what a page action applies to: the selection, or else the current page */
   target(){const l=this.list();return l.length?l:App.pages[App.cur]?[App.pages[App.cur]]:[];},
+  /* what a page action applies to outside Organize: the selection when Organize is open or it holds several pages (the sidebar
+     marks only those), otherwise the page in view; a lone selected page is invisible there, so it isn't the target */
+  acting(){return Org.on||this.ids.size>1?this.target():App.pages[App.cur]?[App.pages[App.cur]]:[];},
   paint(){
     const multi=this.ids.size>1;
     for(const v of Thumbs.views.values()) v.btn.classList.toggle('sel',multi&&this.ids.has(v.p.id));
     Org.paintSel();
+    bus.emit('pagesel');
   }
 };
 
@@ -8847,6 +9027,7 @@ const Org={
     for(const [id,v] of this.views) this.drop(v,id);
     if(App.pages.length){goToPage(App.cur);Thumbs.mark(App.cur);}/* the sidebar shows where you are */
     for(const V of [Viewer.views,Thumbs.views]) for(const v of V.values()) if(v.visible) Render.want(v);
+    stripEnable();/* page actions now act on the page in view, not on Organize's selection */
   },
   /* Open a page in the group you came from */
   open(i){App.cur=clamp(i,0,App.pages.length-1);setGroup(this.prev||'view');},
@@ -8868,7 +9049,7 @@ const Org={
       seen.add(p.id);
     });
     for(const [id,v] of this.views) if(!seen.has(id)) this.drop(v,id);
-    this.paintSel();
+    this.paintSel();stripEnable();
     for(const v of this.views.values()) if(v.visible) Render.want(v);
     const a=document.activeElement;/* moving a focused card in the DOM drops its focus */
     if(!a||a===document.body){const v=this.views.get(App.pages[App.cur]?.id);if(v) this.focus(v,false);}
@@ -8882,7 +9063,7 @@ const Org={
     }
     const n=PageSel.ids.size,c=$('#strip .og-count');
     if(c) c.textContent=n?`${n} of ${App.pages.length} selected`:plural(App.pages.length,'page');
-    for(const b of $$('#strip [data-need]')) b.disabled=!n;
+    stripEnable();
   },
   reveal(id,block='nearest'){
     if(!this.on||!id) return;
@@ -8946,7 +9127,7 @@ const Org={
     const r=h('input',{type:'range',min:'90',max:'320',step:'10',value:String(this.size),'aria-label':'Thumbnail size'});
     r.addEventListener('input',()=>this.resize(+r.value));
     $('#strip').append(h('span','sep'),h('label',{class:'og-size',title:'Thumbnail size',html:icon('grid','i s')},r),h('span',{class:'og-count','aria-live':'polite'}));
-    this.paintSel();
+    this.paintSel();stripEnable();
   },
   resize(px){
     this.size=px;Prefs.set('orgSize',px);this.host.style.setProperty('--og-w',px+'px');
@@ -9746,7 +9927,7 @@ const Out={
     if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){App.dirty=false;bus.emit('dirty');this.report(r.notes,'Saved');}
   },
   async extract(list){
-    list=list||PageSel.target();
+    list=list||PageSel.acting();
     const idx=list.map(p=>App.pages.indexOf(p)).filter(i=>i>=0).sort((a,b)=>a-b);
     if(!idx.length||this.busy) return;
     const lab=rangeLabel(idx),one=idx.length===1,all=idx.length>=App.pages.length,del=h('input',{type:'checkbox',disabled:all||null});
@@ -11141,7 +11322,7 @@ const Exp={
   },
   async pageImages(){
     if(!App.pages.length||Out.busy) return;
-    const T=PageSel.target(),some=T.length&&T.length<App.pages.length,st={which:some&&PageSel.ids.size>1?'these':'all',fmt:Prefs.get('expFmt','png'),dpi:String(Prefs.get('expDpi',150))};
+    const T=PageSel.acting(),some=T.length&&T.length<App.pages.length,st={which:some&&PageSel.ids.size>1?'these':'all',fmt:Prefs.get('expFmt','png'),dpi:String(Prefs.get('expDpi',150))};
     const body=h('div',null,
       h('div','fld',h('span',null,'Pages'),seg([['all','All pages'],...(some?[['these',T.length===1?'This page':`${T.length} selected`]]:[])],st.which,v=>{st.which=v;})),
       h('div','fld',h('span',null,'Format'),seg([['png','PNG'],['jpeg','JPEG']],st.fmt,v=>{st.fmt=v;})),
@@ -11654,7 +11835,7 @@ Tools.add({id:'crop',label:'Crop page',icon:'crop',key:'c',compact:true,down(e,h
     toast(`Cropped page ${App.pages.indexOf(p)+1}`,{action:{label:'All pages',run:()=>Crop2.all(p)}});
   });
 }});
-Actions.add({id:'uncrop',label:'Remove crop',icon:'cropOff',compact:true,on:()=>PageSel.target().some(p=>p.crop),run:()=>{const L=PageSel.target().filter(p=>p.crop);if(L.length){Crop2.set(L,null,'Remove crop');toast(L.length===1?'Crop removed':`Crop removed from ${plural(L.length,'page')}`);}}});
+Actions.add({id:'uncrop',label:'Remove crop',icon:'cropOff',compact:true,on:()=>PageSel.acting().some(p=>p.crop),run:()=>{const L=PageSel.acting().filter(p=>p.crop);if(L.length){Crop2.set(L,null,'Remove crop');toast(L.length===1?'Crop removed':`Crop removed from ${plural(L.length,'page')}`);}}});
 
 /* ----- Header and footer ----- */
 App.hf=null;
@@ -12022,37 +12203,99 @@ const FDX={
   };
 }
 
-/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
-   don't fit go in a More menu. Re-fitted whenever the strip's width changes (window, side panels) and when it's rebuilt; More shows the highlighter
-   when the tool in use is inside it. */
+/* ===== Strip separators (pure, unit-tested) =====
+   stripSeps(t): t lists the strip's children as 'i' (shown), 'h' (hidden in More) or 's' (a separator); the answer says for
+   each whether to hide it: none first, last or doubled among the shown items.
+   menuSeps(a): More's menu items with '-' wherever a group ended; no '-' first, last or doubled. */
+function stripSeps(t){
+  const hide=t.map(()=>false);
+  let seen=false,last=-1;
+  t.forEach((x,i)=>{
+    if(x==='i'){seen=true;last=-1;}
+    else if(x==='s'){if(!seen||last>=0) hide[i]=true;else last=i;}
+  });
+  if(last>=0) hide[last]=true;
+  return hide;
+}
+function menuSeps(a){
+  const out=[];
+  for(const x of a){
+    if(x==='-'&&(!out.length||out[out.length-1]==='-')) continue;
+    out.push(x);
+  }
+  if(out[out.length-1]==='-') out.pop();
+  return out;
+}
+/* ===== end of strip separators ===== */
+
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time from the end (the Pen last), then the ones that still
+   don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
+   never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
+   (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
+   beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
+   separators. More shows the highlighter when the tool in use is inside it. */
 const StripFit={
   fit(){
+    const back=closeStripMenu();
+    const hadMore=document.activeElement===$('#strip')?.querySelector(':scope>.more');
+    this.layout();
+    back();
+    /* a re-fit rebuilds More: the focus it had goes to the new one */
+    if(hadMore&&(!document.activeElement||document.activeElement===document.body)){
+      const s=$('#strip'),m=s?.querySelector(':scope>.more');
+      if(m) m.focus();
+      else if(s){s.tabIndex=-1;s.focus();}
+    }
+  },
+  layout(){
     const s=$('#strip');
     if(!s) return;
     s.querySelector(':scope>.more')?.remove();
-    const kids=[...s.children].filter(k=>k.matches('.tool,.sep,.note'));
+    const kids=[...s.children].filter(k=>k.matches('.tool,.split,.sep,.note'));
     for(const k of kids) k.classList.remove('ovf');
-    s.classList.remove('tight');
+    const cmps=kids.flatMap(k=>k.matches('.tool.cmp')?[k]:k.matches('.split')?[k.querySelector('.main.cmp')].filter(Boolean):[]);
+    for(const k of cmps) k.classList.remove('tc');
     if(s.scrollWidth<=s.clientWidth+1) return;
-    /* first the compact tools show their icons only, then what still doesn't fit goes into More */
-    s.classList.add('tight');
-    if(s.scrollWidth<=s.clientWidth+1) return;
+    /* first the compact tools show their icons only, one at a time from the end and the pinned Pen last, then what still
+       doesn't fit goes into More */
+    for(const k of [...cmps.filter(k=>!k.matches('.pin')).reverse(),...cmps.filter(k=>k.matches('.pin'))]){
+      k.classList.add('tc');
+      if(s.scrollWidth<=s.clientWidth+1) return;
+    }
     const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
     s.append(more);
-    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) kids[i].classList.add('ovf');
-    for(let i=kids.length-1;i>=0;i--){if(kids[i].classList.contains('ovf')) continue;if(kids[i].matches('.sep')) kids[i].classList.add('ovf');else break;}
+    const pinned=k=>k.matches('.pin');
+    /* only tools, splits and notes are shed (measuring with every separator showing is the conservative case) */
+    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) if(!pinned(kids[i])&&!kids[i].matches('.sep')) kids[i].classList.add('ovf');
+    /* then separators that ended up first, last or doubled among the shown items go */
+    const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
+    kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
+    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start,
+       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen apart) */
+    const vis=cmps.filter(k=>!k.closest('.ovf')&&k.classList.contains('tc'));
+    for(const k of [...vis.filter(k=>k.matches('.pin')),...vis.filter(k=>!k.matches('.pin'))]){
+      k.classList.remove('tc');
+      if(s.scrollWidth>s.clientWidth+1){k.classList.add('tc');break;}
+    }
     more.addEventListener('click',()=>{
-      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool'));
-      Menu.open(more,H.map(b=>{const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
-        return {label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()};}));
+      const items=[];
+      for(const k of kids){
+        const hidden=k.classList.contains('ovf')&&k.matches('.tool,.split');
+        if(!hidden){items.push('-');continue;}
+        if(k.matches('.split')){items.push('-',...splitMenu(splitById(k.dataset.split)),'-');continue;}
+        const id=k.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[k.dataset.act];
+        items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,disabled:a?actOff(a)||k.disabled:false,run:()=>k.click()});
+      }
+      Menu.open(more,menuSeps(items));
+      menuExpanded(more);
     });
     this.mark();
   },
-  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.tool.ovf[aria-pressed="true"]')));}
+  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.ovf[aria-pressed="true"],.ovf [aria-pressed="true"]')));}
 };
 {
   const rs0=renderStrip;
-  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();return r;};
+  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();stripBackRun();return r;};
 }
 bus.on('tool',()=>StripFit.mark());
 Boot.push(()=>{const s=$('#strip');if(s&&window.ResizeObserver) new ResizeObserver(debounce(()=>StripFit.fit(),60)).observe(s);StripFit.fit();});
@@ -12289,7 +12532,7 @@ const Help={
     /* Select and Hand work in every group but Organize, so they're listed once */
     if(uni.length) out.push(['All groups except Organize',uni.map(x=>[Tools.m[x].label,[U(Tools.m[x].key)],null])]);
     for(const g of Groups){
-      const T=(g.items||[]).filter(x=>typeof x==='string'&&Tools.m[x]&&!uni.includes(x)).map(x=>Tools.m[x]).filter(t=>t.key);
+      const T=groupTools(g).filter(x=>typeof x==='string'&&Tools.m[x]&&!uni.includes(x)).map(x=>Tools.m[x]).filter(t=>t.key);
       if(T.length) out.push([`${g.label} tools`,T.map(t=>[t.label,[U(t.key)],null])]);
     }
     const S=[
@@ -12550,7 +12793,7 @@ for(const [id,kind,label,key,hint] of [
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
-group('comment').items.push('|','mdist','mperim','marea','mscale');
+group('comment').items.push({id:'measure',label:'Measure',items:['mdist','mperim','marea','-','mscale']});
 bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */
@@ -13443,7 +13686,7 @@ async function ocrDialog(){
   OcrRun.go(scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur],lang,{all,straight});
 }
 function ocrClear(){
-  const L=PageSel.target().filter(p=>p.ocr);
+  const L=PageSel.acting().filter(p=>p.ocr);
   if(!L.length){toast(App.pages.some(p=>p.ocr)?'This page has no recognized text.':'No text has been recognized in this document.');return;}
   History.push(L.length>1?`Remove recognized text from ${L.length} pages`:'Remove recognized text');
   for(const p of L) delete p.ocr;
@@ -14767,10 +15010,10 @@ const TOUR_PAGES=[
   {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page without changing what’s printed on it. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
-    'Draw a rectangle around the star, or an arrow pointing at it.',
+    'Choose Rectangle (R) and draw a rectangle around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share one button: it shows the last one you used, and the small arrow beside it lists the others.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists everything you added, and the note this page came with.',
-    'Measure: choose Distance (D), set the scale with Draw a known length on the 10 m line, then measure anything.']},
+    'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
@@ -16114,7 +16357,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.5';
+const FOLIO_BUILD='v1.2.0';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
