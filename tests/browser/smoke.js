@@ -1097,14 +1097,52 @@ print(json.dumps({'links':LK,'oa':OA,'w':o,'n':len(P.pages),'ann':[str(a.get('/S
     /* a GoTo shared by two places: a's /Next array and b's /Next */
     const g=goto(),b=ctx.register(ctx.obj({S:N('URI'),Next:g})),a=ctx.register(ctx.obj({S:N('URI'),Next:ctx.obj([g,b])}));
     const h3=ctx.obj({A:a});f.eachAction(ctx,h3,'A',fix);const A3=ctx.lookup(h3.get(N('A'))),nxA=A3.get(N('Next')),inA=nxA?ctx.lookup(nxA).asArray().length:0;
-    return {selfMs,selfCalls,len,inA,bGone:!ctx.lookup(b).get(N('Next'))};});
+    /* a DAG of 20 levels of dropped GoTos, each listing the level below twice, ending in one URI: one entry comes out, not a million */
+    let lv=ctx.register(ctx.obj({S:N('URI')}));const uri=lv;for(let i=0;i<20;i++) lv=ctx.register(ctx.obj({S:N('GoTo'),Next:[lv,lv]}));
+    const h4=ctx.obj({A:lv}),t1=performance.now();let dagErr='';try{f.eachAction(ctx,h4,'A',fix);}catch(e){dagErr=String(e);}
+    const dagMs=performance.now()-t1,dA=h4.get(N('A')),dagOk=dA===uri&&!ctx.lookup(uri).get(N('Next'));
+    return {selfMs,selfCalls,len,inA,bGone:!ctx.lookup(b).get(N('Next')),dagMs,dagOk,dagErr};});
   ok('action chains: a /Next array pointing back at its own action is visited once and fast; a chain of 20 is walked to its tail (its GoTo to a missing page is dropped); a shared dropped GoTo is dropped everywhere',EA.selfMs<500&&EA.selfCalls===1&&EA.len===19&&EA.inA===1&&EA.bGone,EA);
+  ok('action chains: a DAG of 20 levels of dropped GoTos (each listing the level below twice) leaves its one URI, fast',EA.dagMs<1000&&EA.dagOk&&!EA.dagErr,EA);
   /* Split: a field's /AA GoTo to a page outside the part doesn't bring that page along */
   await openAu(path.join(D7,'splitf.pdf'),3);
   const SF=await eAu(async()=>{const f=__f,s=await f.Out.build(f.App.pages,'Saving'),q=await f.Out.parts(s.bytes,[[0,0]]);return [...q[0].data];});
   fs.writeFileSync(path.join(D7,'splitf-part.pdf'),Buffer.from(SF));
   const FSf=facts(path.join(D7,'splitf-part.pdf'),{find:['SPLITF-MARKER-ONE','SPLITF-MARKER-THREE']});
   ok('Split: a parent field’s /AA GoTo to a page outside the part is dropped, so that page’s content isn’t carried into the part',FSf.found?.includes('SPLITF-MARKER-ONE')&&!FSf.found.includes('SPLITF-MARKER-THREE'),FSf.found);
+  const SFi=(()=>{try{return JSON.parse(PYX(['-c',`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+o={}
+for f in P.Root.AcroForm.Fields:
+  a=f.get('/AA');u=a.get('/U') if a is not None else None
+  o[str(f.T)]=None if u is None else [i for i,p in enumerate(P.pages) if p.obj.objgen==u.D[0].objgen][0]
+print(json.dumps(o))`,path.join(D7,'splitf-part.pdf')]).toString());}catch(e){return {};}})();
+  ok('Split: a parent field’s /AA GoTo to a page inside the part stays and points at the part’s page',SFi.grp2===0&&SFi.grp===null,SFi);
+  /* a numeric /OpenAction and a dropped GoTo shared by /A and a trigger */
+  const ACPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+oa=P.Root.get('/OpenAction');o=None
+if oa is not None and '/D' in oa:
+  try: o=[i for i,p in enumerate(P.pages) if p.obj.objgen==oa.D[0].objgen][0]
+  except Exception: o=-1
+w=[a for a in P.pages[0].Annots if a.get('/T')=='shared'][0] if '/Annots' in P.pages[0] else None
+def nx(A):
+  n=A.get('/Next') if A is not None else None
+  return None if n is None else ([str(x.get('/S')) for x in n] if isinstance(n,pikepdf.Array) else [str(n.get('/S'))])
+A=w.get('/A') if w is not None else None;U=w['/AA'].get('/U') if w is not None and '/AA' in w else None
+print(json.dumps({'oa':o,'hasOA':oa is not None,'A':None if A is None else str(A.S),'Anext':nx(A),'U':None if U is None else str(U.S),'Unext':nx(U)}))`;
+  const acInfo=f=>{try{return JSON.parse(PYX(['-c',ACPY,f]).toString());}catch(e){console.log('acts check failed',String(e.stderr||e).slice(-300));return {};}};
+  await openAu(path.join(D7,'acts.pdf'),2);
+  await saveAu(path.join(D7,'acts-saved.pdf'));
+  const AC1=acInfo(path.join(D7,'acts-saved.pdf'));
+  await openAu(path.join(D7,'acts-saved.pdf'),2);
+  await saveAu(path.join(D7,'acts-saved2.pdf'));
+  const AC2=acInfo(path.join(D7,'acts-saved2.pdf'));
+  ok('saved unedited: an /OpenAction GoTo whose /D starts with a page number is kept and points at that page',AC1.oa===1,AC1);
+  ok('a dropped GoTo shared by /A and a trigger: the surviving URI action gets the Named action as its /Next once (for /A and the trigger), and saving the saved file doesn’t grow it',AC1.A==='/URI'&&JSON.stringify(AC1.Anext)==='["/Named"]'&&AC1.U==='/URI'&&JSON.stringify(AC1.Unext)===JSON.stringify(AC1.Anext)&&JSON.stringify(AC2.Anext)===JSON.stringify(AC1.Anext),[AC1,AC2]);
+  await openAu(path.join(D7,'acts.pdf'),2);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[1]]);});
+  await saveAu(path.join(D7,'acts-del.pdf'));
+  const AC3=acInfo(path.join(D7,'acts-del.pdf'));
+  ok('deleting page 2: the numeric /OpenAction to it is dropped',AC3.hasOA===false,AC3);
   /* ----- article threads: pages left out of the file don't stay through a bead ----- */
   await openAu(path.join(D7,'threads.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});

@@ -95,6 +95,29 @@ def splitf(path):
     kids = [pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Parent=par, Rect=r, F=4, P=p1)) for r in ([72, 600, 172, 630], [200, 600, 300, 630])]
     par.Kids = Array(kids)
     par.AA = Dictionary(U=Dictionary(S=Name.GoTo, D=Array([p3, Name.Fit])))
-    p1.Annots = Array(kids)
-    pdf.Root.AcroForm = Dictionary(Fields=Array([par]))
+    # a second parent field: its GoTo goes to page 1, inside the part [0, 0]
+    par2 = pdf.make_indirect(Dictionary(FT=Name.Tx, T=String('grp2')))
+    kids2 = [pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Parent=par2, Rect=r, F=4, P=p1)) for r in ([72, 500, 172, 530], [200, 500, 300, 530])]
+    par2.Kids = Array(kids2)
+    par2.AA = Dictionary(U=Dictionary(S=Name.GoTo, D=Array([p1, Name.Fit])))
+    p1.Annots = Array(kids + kids2)
+    pdf.Root.AcroForm = Dictionary(Fields=Array([par, par2]))
+    pdf.save(path)
+
+
+def acts(path):
+    """Two pages; the catalog's /OpenAction is a GoTo whose /D starts with the page number 1; a button's /A and /AA /U share a GoTo with no
+    destination whose /Next lists a URI and a Named action."""
+    pdf = Pdf.new()
+    page(pdf, 'BT /F1 14 Tf 72 700 Td (Acts one) Tj ET\n')
+    page(pdf, 'BT /F1 14 Tf 72 700 Td (Acts two) Tj ET\n')
+    p1 = pdf.pages[0].obj
+    X = pdf.make_indirect(Dictionary(S=Name.URI, URI=String('https://example.com/x')))
+    Y = pdf.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage))
+    D = pdf.make_indirect(Dictionary(S=Name.GoTo, D=Name.nowhere, Next=Array([X, Y])))
+    w = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Btn, Ff=65536, T=String('shared'), Rect=[72, 600, 172, 630], F=4, P=p1,
+                                     A=D, AA=Dictionary(U=D)))
+    p1.Annots = Array([w])
+    pdf.Root.AcroForm = Dictionary(Fields=Array([w]))
+    pdf.Root.OpenAction = Dictionary(S=Name.GoTo, D=Array([1, Name.Fit]))
     pdf.save(path)

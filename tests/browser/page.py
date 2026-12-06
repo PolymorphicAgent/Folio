@@ -133,4 +133,4 @@ c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with 
 
 # ----- Audit regression PDFs (writer checks: unbalanced content, GoTo actions)
 import mkaudit
-mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf"))
+mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf")); mkaudit.acts(os.path.join(D, "acts.pdf"))

@@ -342,7 +342,7 @@ Object.assign(PdfWriter.prototype,{
 });
 
 /* A split part keeps the form fields on its pages: their trees came along with the pages, so they join a form of its own */
-function partFields(full,part,pgs){
+function partFields(full,part,pgs,a,b){
   const {PDFDict,PDFArray,PDFRef,PDFObjectCopier}=PDFLib,ctx=part.context,fa=pLook(full.context,full.catalog.get(pNm('AcroForm')),PDFDict);
   if(!fa) return;
   const roots=new Map(),annots=new Set();
@@ -359,5 +359,5 @@ function partFields(full,part,pgs){
   if(PDFObjectCopier){const cp=PDFObjectCopier.for(full.context,ctx);for(const k of ['DR','DA','Q']){const v=fa.get(pNm(k));if(v!==undefined) af.set(pNm(k),cp.copy(v));}}
   part.catalog.set(pNm('AcroForm'),ctx.register(af));
   const own=new Set(pgs.map(pg=>pg.ref.tag));
-  pruneFields(ctx,part.catalog,annots,{},goToFixer(ctx,{num:()=>null,ref:x=>own.has(x.tag)?x:null,names:null}));/* a field's GoTo to a page outside the part goes, or the copier would bring that page along */
+  pruneFields(ctx,part.catalog,annots,{},goToFixer(ctx,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>own.has(x.tag)?x:null,names:null}));/* a field's GoTo to a page outside the part goes (numbered by destsToIdx, so one inside the part stays), or the copier would bring that page along */
 }
