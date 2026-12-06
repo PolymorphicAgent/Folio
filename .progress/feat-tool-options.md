@@ -39,8 +39,8 @@ Step D, the tour, the shortcut sheet and docs:
 - [x] D4 Screenshots: the Pen's options at 2560 px, at 1280 px and in dark; the shapes' options; the ring.
 
 Wrap-up (the agents' part; the main session does the merge prep):
-- [ ] Unit, server and browser suites pass
-- [ ] Docs checked against the final code
+- [x] Unit, server and browser suites pass (unit 276, server 64, browser 579 passed + 1 known S-cid-1)
+- [x] Docs checked against the final code (nothing missing)
 
 ## Done
 - Step A: A1 `chooseTool`/`toolAnchor` in app.js (strip, split main, split menu, key, More's items all go through it). A2/A4 src/toolopts.js: `ToolOpts.add(id, spec)` with controls of type color, range (presets, pct) and choice; the Eraser adds its spec with `read`/`write` for its own store. A3 `swatchGrid` in text.js (colorPop uses it). A5 CmStyle opacity, 'cmstyle' bus event, Inspector opacity remembered per kind. A6 smoke.js block "v1.2.1 step A" (part 1); tests/browser/page.py exposes CmStyle, HLP, ToolOpts. Part 1 and unit pass. Choices: the options also close from inside when the tool key is pressed (Pop focuses a control, the global handler skips inputs); a strip fit that disconnects the anchor closes them; the popover title for Rectangle/Ellipse is "Shapes"; the preview caps the stroke at 36 px; opacity range 0 to 100 as the Inspector. Not in decisions.md yet (step D).
@@ -52,7 +52,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Step D: D1 a Pen step in the tour's Annotate page (unit check); D2 a 'Its key again' row in the shortcut sheet's Document section (smoke check); D3 docs (decisions.md 'Tool options v1.2.1' line, status, files, extending, model, look, README); D4 smoke shots toolopts-pen 1280 and dark added (1500, 2560, shapes, ring, dot already). Part 1 264 pass, unit 276. Gotcha: SHOTS_DIR defaults to the main checkout's tests/.cache/shots (git-ignored); pkill was denied so the first part-1 run wrote there.
 
 ## Next step
-Wrap-up: full unit, server and browser suites (parts 2 and 3 not run in step D), then the main session's review and merge prep.
+Opus review (main session)
 
 ## Gotchas
 - Stay in this worktree; the v1.1.4 lane works in .worktrees/fix-audit-output at the same time.
