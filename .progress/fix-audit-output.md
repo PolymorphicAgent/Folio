@@ -188,3 +188,8 @@ The fourth re-review found nothing in groups A and B of round 4; two findings in
 Done (round 5): AJ1 confirmed. keepLine's base is now [x0,y0,x1,y1,size,glyphs,0.15,0.15,spaceBefore,spaceAfter]; onBase(B,x,y,ws) rejects a whitespace glyph before the start (flag 8) or past the end (flag 9); csText items carry ws (code 32/160, or the two-byte font's ToUnicode via toUni in fontOf; unknown = letter); textGate passes /^\s+$/.test(string) and doesn't count whitespace; P.n and bump count non-whitespace only. AJ2: checks in smoke.js part 2 (gardentw.pdf with Tw 2 in page.py, EditKeep exposed on __f): the AJ1 check fails on 3b99a6c's streams.js ('dgrew', gate count 30 of 31); the fallback check (lineRefine marked done before the edit closes, so lineChars' estimate is used) fails with only the rejection line removed (gap 0, 'thepeas'). text-and-fonts.md and model.md state what the pick guarantees (an outside space is excluded while its estimated origin is on its own side; unknown characters count as letters). AJN1: testing.md's parenthesis sits next to the Unifont Sparse sentence. Unit 274, browser parts 1-3 118, 226, 139 pass.
 Next step: Opus re-review (main session)
 
+
+## Suite counts after review round 5
+Unit 274 passed, 0 failed; server 64 passed, 0 failed; browser 481 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 5 (text-and-fonts.md, model.md, testing.md, files.md already match; no changes needed). Round 5's checklist (AJ1, AJ2, AJN1) is done.
+
+Next step: Opus re-review of the fix round (main session)
