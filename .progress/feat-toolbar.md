@@ -62,7 +62,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round group C (BC1, BC2, BC3), committed. BC1: `PageSel.acting()` (organize.js) = selection in Organize or with several pages selected, else the page in view; used by uncrop (on, run), ocrClear and Out.extract() with no list (the strip's Extract). Others keep target(): export.js:23 already tests ids.size>1; organize.js and Org's own menus run inside Organize or on an explicit list; save.js Out.extract(L) gets a list. BC2: stripEnable moves focus to the next (else previous) enabled strip button, else #strip (tabindex -1), before disabling the focused one. BC3: tour steps name Rectangle, Distance, the small arrow, Scale; unit check updated; decisions/roadmap/extending docs. smoke.js: real-path crop checks (thumbnail click, real drag, forced click) and focus check; PageSel.clear() after the crop removed; 4 new checks fail on 8c54962's app.js and pagetools.js.
 
 ## Next step
-Group B of review round 2 (rv120b_fixes.md), then Opus re-review (main session)
+Opus re-review (main session) after group B
 
 ## Gotchas
 - Stay in this worktree; other lanes work in .worktrees/fix-audit-output (v1.1.4) and .worktrees/fix-audit-interaction (v1.1.5) at the same time.
@@ -91,3 +91,9 @@ Next step: Opus re-review of the fix round (main session).
   Found by it: the old top-bar overlap check passed at 390 px with the chip showing only because redo sat entirely inside the pager's box (the containment exemption); with the compact chip redo overlapped the pager. Fix (Claude's choice, in decisions/status): at 480 px and narrower the zoom box hides while the chip shows Save or Not saved (`#top:has(#lib-st.save,#lib-st.err) .zoomer`). The check's bad list now carries the rects.
 - [x] BDN2 files.md: menuExpanded, closeStripMenu, the main-part re-fit trigger.
 Suites: unit 275, browser parts 1 (174), 2 (134 + 1 known), 3 (138) pass; the four new checks fail on ce9d359's src.
+
+## Review round 2, group B (BD3, BD4, BD5), committed
+- [x] BD3 `Org.hide()` calls `stripEnable()` after `Org.on=false` (the earlier runs on 'group' still saw Org.on true). Check on the real path (rail clicks, Ctrl-click cards): selection {page 1}, page 3 in view; both cropped cases.
+- [x] BD4 export.js pageImages uses `PageSel.acting()`; check: sidebar click on page 1, page 4 in view, 'This page' saves 'page 4'. Out.split (save.js) left as is by decision: its info line shows the ranges before anything happens.
+- [x] BD5 the PageSel.clear() after the Organize round trip is gone; a check asserts the hidden one-page selection exists first.
+Checks fail on 9107508~1's organize.js/export.js (BD3 x2, BD4). Unit 275, browser part 1 179 pass.
