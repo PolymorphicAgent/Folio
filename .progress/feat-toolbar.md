@@ -111,12 +111,13 @@ Group A, strip menus never drop the focus to body:
 - [x] BEN2 the restorer skips an anchor hidden in .ovf (then the live More, then #strip)
 - [x] BEN3 a keyboard choice in a split's menu or More leaves the focus in the strip
 Group B, the top bar at every width, and a check that sees sibling overlaps:
-- [ ] BE5 the overlap check exempts only DOM containment
-- [ ] BE2 base grid `minmax(0,1fr) auto minmax(max-content,1fr)`: no overlap from 1101 to 1139 px; the pager centred in wide windows
-- [ ] BE3 the zoom box hides at 400 px and narrower; 320 px settled (340 px rule or a documented 360 px floor)
-- [ ] BE4 the chip's label and compact padding go at 1040 px; widths 1001 to 1060 with the lock and the busy and error chips
-- [ ] BEN4 the padding check covers its whole range
-- [ ] BEN5 where new top-bar CSS goes (head.html comment, files.md, extending.md, CLAUDE.md)
-- [ ] BEN6 decisions.md lists Page images' This page
+- [x] BE5 the overlap check exempts only DOM containment
+- [x] BE2 base grid `minmax(0,1fr) auto minmax(max-content,1fr)`: no overlap from 1101 to 1139 px; the pager centred in wide windows
+- [x] BE3 the zoom box hides at 400 px and narrower; 320 px settled (340 px rule or a documented 360 px floor)
+- [x] BE4 the chip's label and compact padding go at 1040 px; widths 1001 to 1060 with the lock and the busy and error chips
+- [x] BEN4 the padding check covers its whole range
+- [x] BEN5 where new top-bar CSS goes (head.html comment, files.md, extending.md, CLAUDE.md)
+- [x] BEN6 decisions.md lists Page images' This page
 Done, group A (BE1, BEN1, BEN2, BEN3): app.js restorer skips an anchor in .ovf (live More, then #strip), acts only if the focus is on body, and re-focuses #strip if the focus didn't move; renderStrip calls closeStripMenu() first and keeps the restorer in `stripBack`, which look.js's renderStrip wrapper runs after StripFit.fit(); core.js Menu item click keeps the focus in the strip after a choice (anchor, else More, else #strip). smoke.js (step B): BDN1 check rewritten (rect to line, old More tagged), More choice, narrowing with a split's menu open, Shapes arrow choice, Ctrl+F in Organize. Unit 275, browser part 1 185 pass. Tests can't read Menu.cur (not in __f): they look for .menu in the DOM.
-Next step: Group B (BE5, BE2, BE3, BE4, BEN4, BEN5, BEN6).
+Done, group B: smoke.js topB uses DOM containment only (BE5; fails on ce9d359 at 390 save/err), real chip labels and pager text, widths 3440..320 x chip states, centre-group check within 2 px at 3440/1920/1280, padding check for 1040 and narrower vs 1060 and wider, zoom hidden at 400 and narrower. head.html: base grid third column minmax(max-content,1fr) (BE2), 1100 query keeps only .brand .bn, chip text and compact padding at 1040 (BE4), zoom box hidden at 400 (BE3), comment says top-bar rules go above the block (BEN5). 320 px: prev/next were already hidden at 759 and narrower; nothing allowed to hide clears Redo vs the page box, so 360 px is documented as the narrowest supported width (decisions, status) and 320 only asserts no sideways scroll. Docs: decisions (incl. BEN6), status, files, extending, CLAUDE.md. Unit 275, browser part 1 188 pass; checks failed before the fixes.
+Next step: Opus re-review (main session) after group B.

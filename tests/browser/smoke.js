@@ -597,18 +597,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const topB=async(w,cls)=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(c=>{
       /* the busiest top bar: the lock and the library chip showing */
       for(const id of ['pw-st','lib-st']){const e=document.getElementById(id);if(e) e.hidden=false;}
-      const lc=document.getElementById('lib-st');if(lc) lc.className='lib-st '+c;const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent='Saved in this browser';
-      const els=[...document.querySelectorAll('#top button,#top .zoomer,#top .pager,#top input')].filter(e=>e.offsetParent).map(e=>[e.dataset.act||e.id||e.className,e.getBoundingClientRect()]);
+      const lc=document.getElementById('lib-st');if(lc) lc.className='lib-st '+c;const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent={ok:'Saved',busy:'Saving…',err:'Not saved',save:'Save'}[c];
+      document.getElementById('pg-of').textContent='of 12';document.getElementById('pg-in').value='3';
+      const els=[...document.querySelectorAll('#top button,#top .zoomer,#top .pager,#top input')].filter(e=>e.offsetParent).map(e=>[e.dataset.act||e.id||e.className,e.getBoundingClientRect(),e]);
       const bad=[];for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++){const A=els[i][1],B=els[j][1];
-        if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!(A.left<=B.left&&A.right>=B.right)&&!(B.left<=A.left&&B.right>=A.right)) bad.push([els[i][0],els[j][0],Math.round(A.left)+'-'+Math.round(A.right),Math.round(B.left)+'-'+Math.round(B.right)]);}
+        if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!els[i][2].contains(els[j][2])&&!els[j][2].contains(els[i][2])) bad.push([els[i][0],els[j][0],Math.round(A.left)+'-'+Math.round(A.right),Math.round(B.left)+'-'+Math.round(B.right)]);}
       const z=document.querySelector('.zoomer').getBoundingClientRect(),o=a=>{const e=document.querySelector(a);if(!e||!e.offsetParent) return false;const r=e.getBoundingClientRect();return z.left<r.right&&r.left<z.right&&z.top<r.bottom&&r.top<z.bottom;};
       const cs=getComputedStyle(document.getElementById('lib-st')),pad=[cs.paddingLeft,cs.paddingRight,cs.marginLeft].join(' ');
-      return {bad,pad,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
-    const tb={};for(const w of [1280,1100,1000,900,860,800,760,600,390]) tb[w]=await topB(w);
-    ok('the top bar with a document open: at 1280 down to 390 px no button runs under another or under the zoom box, and the page doesn’t scroll sideways',Object.values(tb).every(r=>r.bad.length===0&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
-    const tcB={};for(const w of [480,390]) for(const c of ['err','save','ok']) tcB[w+c]=await topB(w,c);
-    ok('at 480 and 390 px the library chip shows in its save and error states and overlaps nothing, and hides in its quiet state',Object.entries(tcB).every(([k,r])=>r.bad.length===0&&r.sw<=r.w&&r.chip===!k.endsWith('ok')),tcB);
-    ok('at 1000 px and narrower the library chip takes its compact padding (5 px each side, a 2 px margin), not the wide one',Object.values(tcB).every(r=>r.pad==='5px 5px 2px'),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.pad])));
+      const pr=document.querySelector('#top .t-c').getBoundingClientRect(),tr=document.getElementById('top').getBoundingClientRect();
+      return {bad,pad,mid:Math.round(((pr.left+pr.right)-(tr.left+tr.right))/2*10)/10,zoom:!!document.querySelector('.zoomer')?.offsetParent,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
+    const tb={};for(const w of [3440,1920,1280,1140,1120,1101,1100,1060,1040,1020,1001,1000,900,860,800,760,600,390,375,360,320]) tb[w]=await topB(w);
+    ok('the top bar with a document open: from 3440 down to 360 px no button runs under another (only a box and its own children overlap) or under the zoom box, and the page doesn’t scroll sideways',Object.entries(tb).every(([w,r])=>(w==='320'||r.bad.length===0)&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
+    /* 360 px is the narrowest supported width (decisions.md): at 320 px the page box and Redo overlap, so 320 only has to stay inside the window */
+    ok('the centre group (page number and zoom) stays in the middle of the bar in wide windows (3440, 1920 and 1280 px: within 2 px)',[3440,1920,1280].every(w=>Math.abs(tb[w].mid)<=2),[3440,1920,1280].map(w=>[w,tb[w].mid]));
+    const tcB={};for(const w of [1060,1040,1020,1001,480,390,375,360,320]) for(const c of ['err','save','busy','ok']) tcB[w+c]=await topB(w,c);
+    ok('with the lock and each library chip state (Saved, Saving, Not saved, Save) from 1060 to 360 px nothing overlaps, and nothing scrolls sideways down to 320 px',Object.entries(tcB).every(([k,r])=>(parseInt(k)===320||r.bad.length===0)&&r.sw<=r.w),Object.fromEntries(Object.entries(tcB).filter(([k,r])=>(parseInt(k)!==320&&r.bad.length)||r.sw>r.w)));
+    ok('at 480 px and narrower the library chip shows in its save and error states and hides in its quiet and busy ones',Object.entries(tcB).filter(([k])=>parseInt(k)<=480).every(([k,r])=>r.chip===/save$|err$/.test(k)),Object.fromEntries(Object.entries(tcB).filter(([k])=>parseInt(k)<=480).map(([k,r])=>[k,r.chip])));
+    ok('at 1040 px and narrower the library chip takes its compact padding (5 px each side, a 2 px margin); at 1060 px and wider the wide one (6 px left, 8 px right, 6 px margin)',Object.entries({...tb,...tcB}).every(([k,r])=>r.pad===(parseInt(k)<=1040?'5px 5px 2px':'6px 8px 6px')),Object.fromEntries(Object.entries({...tb,...tcB}).map(([k,r])=>[k,r.pad])));
+    ok('at 400 px and narrower the zoom box is hidden in every chip state (pinch and Ctrl+wheel still zoom)',['390','375','360','320'].every(w=>['ok','busy','err','save'].every(c=>tcB[w+c].zoom===false)),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.zoom])));
     await pB.setViewportSize({width:900,height:700});await wB(300);
     await SHOT(pB,'shot-topbar-900.png',{clip:{x:0,y:0,width:900,height:130}});
     await pB.setViewportSize({width:1500,height:900});await wB(300);

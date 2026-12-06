@@ -62,7 +62,7 @@ button:disabled{cursor:default}
 .btn:disabled{opacity:.45}
 
 /* ===== Top bar ===== */
-#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
+#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
 .t-l,.t-c,.t-r{display:flex;align-items:center;gap:4px;min-width:0}
 .t-l{grid-column:1}.t-c{grid-column:2}.t-r{grid-column:3}
 .t-r{justify-content:flex-end}
@@ -1064,10 +1064,12 @@ label.chk.bk-doc input{grid-row:1/span 2}
 .split.on>.main{border-radius:5px 0 0 9px/9px 0 0 5px}
 .split.on>.arrow{border-radius:0 10px 6px 0/0 5px 10px 0}
 html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
-/* at 1100 px and narrower the right column keeps its full width (the buttons never run under the zoom box) and the left one gives way: the document name shortens first. These queries sit after every base rule so they win; the .brand padding leaves the phone layout (759 px and narrower), which sets its own */
-@media (max-width:1100px){#top{grid-template-columns:minmax(0,1fr) auto max-content}.brand .bn{display:none}}@media (min-width:760px) and (max-width:1100px){.brand{padding:0 6px}}
-@media (max-width:1000px){#top [data-act="keys"],.docname,.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
+/* Top-bar queries. The right column keeps its full width at every width (the base grid gives it max-content) and the left one gives way: the document name shortens first, then the chip's label (1040 px), Keys and the names on Open and Save (1000 px), the zoom box (480 px with the chip showing Save or Not saved; 400 px always). New rules for top-bar elements (.lib-st, .brand, .zoomer, .btn.icon-m, ...) go ABOVE this block: a rule after it beats these queries at the same specificity. The .brand padding leaves the phone layout (759 px and narrower), which sets its own */
+@media (max-width:1100px){.brand .bn{display:none}}@media (min-width:760px) and (max-width:1100px){.brand{padding:0 6px}}
+@media (max-width:1040px){.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}}
+@media (max-width:1000px){#top [data-act="keys"],.docname{display:none}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
+@media (max-width:400px){#top .zoomer{display:none}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 /* @@CSS */
 </style>
