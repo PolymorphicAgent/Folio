@@ -203,3 +203,8 @@ Four findings in round 5's pick and counts; findings, verdicts and decisions: C:
 Done (round 6): AK1 confirmed in the code: spanSpaces (streams.js pure block) sets a flag only when the span's own edge character is not whitespace. No browser check: the editor's model collapses the fixture's double space into one (DBG output showed 'hills and beans' in t0), so a span edged by whitespace can't be made from garden.pdf; unit check on spanSpaces instead (fails without it: function absent). AK2: glyphMin (pure, unit-tested) is base[5] everywhere (keepLine, editRuns, unkeepAt; TextModel line carries st); ligs.pdf (fi and ffi glyphs) check fails with the old count (whole-line edit not see-through). AK3: fontOf sets F.ws from ToUnicode for any font (wsCode, unit-tested: code 3 mapped to space, 160 to a dagger, 32 without ToUnicode); no browser fixture (unit check only). AK4: check forcing an edge miss (base shifted 3.6 pt): the white cover stays and the write isn't inline; fails with P.n++ and bump(c,1) counting spaces again (the old 'd' stays in the text layer under the cover, so the check doesn't assert absence of 'dgrew'). docs: text-and-fonts.md, model.md, files.md. Unit 280, browser parts 118, 228, 139 pass.
 Next step: Opus re-review (main session)
 
+
+## Suite counts after review round 6
+Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 483 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 6 (text-and-fonts.md, files.md, model.md already match; no changes needed). Round 6's checklist (AK1, AK2, AK3, AK4) is done.
+
+Next step: Opus re-review of the fix round (main session)
