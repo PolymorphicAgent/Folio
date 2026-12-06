@@ -179,3 +179,11 @@ Next step: Opus re-review (main session)
 Unit 274 passed, 0 failed; server 64 passed, 0 failed; browser 479 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 4 (files.md names inlKeyNoLn, text-and-fonts.md names fontKey; the rest already matched). Round 4's checklist (AI4, AIN1, AIN2, AI1, AI2, AI3, AH1) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 5 (fourth re-review, 2026-12-06): fixes
+The fourth re-review found nothing in groups A and B of round 4; two findings in AH1's pick and a testing.md nit. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114e_fixes.md.
+- [ ] AJ1 the cover's own glyphs keep the 0.15 em reach; whitespace outside the span is rejected by its character (save path and on-screen gate); P.n, bump and gateN count only non-whitespace glyphs
+- [ ] AJ2 a check where lineRefine can't help fails without the whitespace rejection; text-and-fonts.md says what the pick guarantees
+- [ ] AJN1 testing.md: the large-font warning sits next to the Unifont Sparse sentence again
+Next step: fix round 5 (AJ1, AJ2, AJN1).
+
