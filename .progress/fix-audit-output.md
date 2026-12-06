@@ -174,3 +174,8 @@ Done (round 4, group B): AI1 inlKeyNoLn (streams.js pure block, unit-tested) bla
 Next step: group C (AH1) (another agent), Opus re-review (main session)
 Done (round 4, group C): AH1 confirmed as a defect. streams.js lineRefine (positions from the PDF font's widths, in keepLine) and onBase's start reach (base[7]), set to 0.08 em beside a space. Fixture garden.pdf (page.py, DejaVu Sans), check_pdf.py 'chars' query; three checks in smoke.js part 2: (a) the garden line fails on the previous streams.js (gap 1.7 pt, 'thepeas'; x 289.9 vs 292.1), (b) a changed first and last word, (c) two spaces before and after a changed word on a line of narrow letters: passes before and after (the model reads the PDF's double space as one, so the old estimate stayed inside the reach); kept as a guard. Unit 274, browser part 2 224 pass.
 Next step: Opus re-review (main session)
+
+## Suite counts after review round 4
+Unit 274 passed, 0 failed; server 64 passed, 0 failed; browser 479 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 4 (files.md names inlKeyNoLn, text-and-fonts.md names fontKey; the rest already matched). Round 4's checklist (AI4, AIN1, AIN2, AI1, AI2, AI3, AH1) is done.
+
+Next step: Opus re-review of the fix round (main session)
