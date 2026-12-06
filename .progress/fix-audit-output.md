@@ -182,8 +182,9 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 5 (fourth re-review, 2026-12-06): fixes
 The fourth re-review found nothing in groups A and B of round 4; two findings in AH1's pick and a testing.md nit. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114e_fixes.md.
-- [ ] AJ1 the cover's own glyphs keep the 0.15 em reach; whitespace outside the span is rejected by its character (save path and on-screen gate); P.n, bump and gateN count only non-whitespace glyphs
-- [ ] AJ2 a check where lineRefine can't help fails without the whitespace rejection; text-and-fonts.md says what the pick guarantees
-- [ ] AJN1 testing.md: the large-font warning sits next to the Unifont Sparse sentence again
-Next step: fix round 5 (AJ1, AJ2, AJN1).
+- [x] AJ1 the cover's own glyphs keep the 0.15 em reach; whitespace outside the span is rejected by its character (save path and on-screen gate); P.n, bump and gateN count only non-whitespace glyphs
+- [x] AJ2 a check where lineRefine can't help fails without the whitespace rejection; text-and-fonts.md says what the pick guarantees
+- [x] AJN1 testing.md: the large-font warning sits next to the Unifont Sparse sentence again
+Done (round 5): AJ1 confirmed. keepLine's base is now [x0,y0,x1,y1,size,glyphs,0.15,0.15,spaceBefore,spaceAfter]; onBase(B,x,y,ws) rejects a whitespace glyph before the start (flag 8) or past the end (flag 9); csText items carry ws (code 32/160, or the two-byte font's ToUnicode via toUni in fontOf; unknown = letter); textGate passes /^\s+$/.test(string) and doesn't count whitespace; P.n and bump count non-whitespace only. AJ2: checks in smoke.js part 2 (gardentw.pdf with Tw 2 in page.py, EditKeep exposed on __f): the AJ1 check fails on 3b99a6c's streams.js ('dgrew', gate count 30 of 31); the fallback check (lineRefine marked done before the edit closes, so lineChars' estimate is used) fails with only the rejection line removed (gap 0, 'thepeas'). text-and-fonts.md and model.md state what the pick guarantees (an outside space is excluded while its estimated origin is on its own side; unknown characters count as letters). AJN1: testing.md's parenthesis sits next to the Unifont Sparse sentence. Unit 274, browser parts 1-3 118, 226, 139 pass.
+Next step: Opus re-review (main session)
 

@@ -145,7 +145,7 @@ function csText(ops,fontOf){
         const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
         const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
         const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
-        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
+        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
         Tm=mmul(Tm,[1,0,0,1,adv,0]);
       }
     }
@@ -211,12 +211,13 @@ function coverAt(covers,x,y){
   }
   return -1;
 }
-/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs, reach, start reach]:
-   within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
-function onBase(B,x,y){
+/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs, reach, start reach, space before, space after]:
+   within 0.4 em of the line, between its ends give or take 0.3 em. A whitespace glyph (ws) is left out when it lies before the start while the span has whitespace before it, or past the end while it has whitespace after it. Lines whose boxes overlap have different baselines. */
+function onBase(B,x,y,ws){
   for(const b of B||[]){
     const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
     const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s,e0=(b[7]??b[6]??0.3)*s;/* b[6]: how far past its end, b[7]: past its start (default b[6]), in em */
+    if(ws&&((u<0&&b[8])||(u>L&&b[9]))) continue;/* a space the replaced span doesn't include (b[8]: one stands before it, b[9]: after it) */
     if(d<=0.4*s&&u>=-e0&&u<=L+e) return true;
   }
   return false;
@@ -247,11 +248,11 @@ function editSpan(t0,t1){
 /* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
    and small images drawn there (fonts PDF.js draws as paths, Type3 glyphs). count gets each cover's glyph origins once. */
 function textGate(ctx,covers,s,count){
-  const hit=(X,Y)=>{for(const o of covers) if(onBase(o.base,X,Y)) return o;return null;};
-  const note=(o,X,Y)=>{if(!count) return;let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
+  const hit=(X,Y,ws)=>{for(const o of covers) if(onBase(o.base,X,Y,ws)) return o;return null;};
+  const note=(o,X,Y)=>{if(!count) return;/* (whitespace isn't counted: see coverCount) */let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
   for(const k of ['fillText','strokeText']){
     const f=ctx[k];
-    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
+    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,ws=/^\s+$/.test(t),o=hit(X,Y,ws);if(o){if(!ws) note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
   }
   for(const k of ['fill','stroke','drawImage']){
     const f=ctx[k];
@@ -389,16 +390,24 @@ Object.assign(PdfWriter.prototype,{
     }
     if(covers.length||MQ.length){
       const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),cnt=new Map(),bump=(c,n)=>cnt.set(c.id,(cnt.get(c.id)||0)+n);
-      const fontOf=nm=>{if(!memo.has(nm)) memo.set(nm,this.fontWidths(pLook(ctx,fonts?.get(pNm(nm)),PDFDict)));return memo.get(nm);};
+      const fontOf=nm=>{
+        if(!memo.has(nm)){
+          const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
+          /* two-byte codes: whitespace by the font's ToUnicode (a code it doesn't map counts as a letter); one-byte: code 32 or 160 (csText) */
+          if(F?.two&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>/^\s+$/.test(T.get(code)||'x');}
+          memo.set(nm,F);
+        }
+        return memo.get(nm);
+      };
       /* a cover's own glyphs: on its lines' baselines (older covers: their middle inside its rects) */
-      const pick=(ox,oy,mx,my)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
+      const pick=(ox,oy,mx,my,ws)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy,ws):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
       const nq=q=>[q[0]-v[0],v[3]-q[1],q[2]-v[0],v[3]-q[3],q[4]-v[0],v[3]-q[5],q[6]-v[0],v[3]-q[7]];
       const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
       for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
-      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);P.n++;per.set(c.id,P);}}
+      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws) P.n++;per.set(c.id,P);}}
       let g2=null;
       for(const rec of recs){
         const o=ops[rec.i];
@@ -406,7 +415,7 @@ Object.assign(PdfWriter.prototype,{
         if(rec.known){
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y):null;if(c){bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -628,7 +637,7 @@ function keepLine(o,p,t0){
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
     Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
-      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,/\s/.test(t0[n-b]||'x')?0.08:0.15,/\s/.test(t0[a-1]||'x')?0.08:0.15].map(v=>Math.round(v*100)/100)]});
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15,0.15,/\s/.test(t0[a-1]||'x')?1:0,/\s/.test(t0[n-b]||'x')?1:0].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});

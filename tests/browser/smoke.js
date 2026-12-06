@@ -1038,6 +1038,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('a narrowed inline edit sits where the PDF font puts the word it narrows to, and the saved file keeps the space before it',o26w&&o26w.inl&&b0w!=null&&Math.abs(o26w.x-b0w)<0.5&&(gap26w('the','peas')??0)>=0.8*sp26w,[o26w,b0w,gap26w('the','peas'),(F26w.text?.[0]||'').slice(0,60)]);
   ok('a changed word at the start of a line and one at the end are saved whole, with the line’s other words',/Last meeting: the first Tuesday of the month\./.test((F26w.text?.[0]||'').replace(/\s+/g,' '))&&/The meeting ends at noon later/.test((F26w.text?.[0]||'').replace(/\s+/g,' ')),F26w.text?.[0]);
   ok('a word changed right after two spaces keeps both, and the two before the next word: the gaps are two spaces wide',(gap26w('hills','and')??0)>=0.8*2*sp26w&&(gap26w('and','peas')??0)>=0.8*2*sp26w,[gap26w('hills','and'),gap26w('and','peas'),F26w.text?.[0]]);
+  /* ----- The pick keeps every replaced glyph and no outside space (AJ1, AJ2) ----- */
+  /* AJ1: a line with word spacing (Tw 2): lineRefine spreads the spacing over all glyphs, so its estimate of the first replaced glyph is off by about 1.1 pt, more than 0.08 em but less than the 0.15 em reach the cover's own glyphs keep. 'did' is picked and replaced, the cover's counts match the pick (spaces aren't counted), and the editor and the saved file agree. */
+  const [fc26x]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26x.setFiles(path.join(D7,'gardentw.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('tomatoes','The tomatoes grew well this year, the beans less so.');
+  const g26x=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),c=f.Viewer.views.get(p.id).canvas,n=pt&&c?._covers?.get(pt.id);return pt&&{cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),n:n?n.size:0,see:!!document.querySelector('.ob[data-oid="'+pt.id+'"]')?.classList.contains('see')};});
+  const [dl26x]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26x=path.join(D7,'gardentw-saved.pdf');await dl26x.saveAs(f26x);const T26x=(facts(f26x).text?.[0]||'').replace(/\s+/g,' ');
+  ok('a replaced first glyph that the font-width estimate misses by more than 0.08 em is still replaced, on screen and in the saved file',/The tomatoes grew well this year, the beans less so\./.test(T26x)&&!/dgrew/.test(T26x)&&g26x&&g26x.cc>0&&g26x.n===g26x.cc&&g26x.see,[g26x,T26x]);
+  /* AJ2: the same line with the estimate from lineChars alone (lineRefine marked done before the edit closes, as for a run it can't refine), which puts 'beans' about 2.2 pt left of the font's position: the space before it is within the 0.15 em reach but is no part of the replaced span, so the pick leaves it by its character. Without that rejection the new word starts at the space and the saved gap is 0. */
+  const [fc26y]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26y.setFiles(path.join(D7,'garden.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const q26y=await at26w('tomatoes');
+  await p17.keyboard.press('e');await p17.mouse.click(q26y.x,q26y.y);await p17.waitForTimeout(500);
+  const rf26y=await e17(()=>{const f=__f,S=f.TextEdit.on,I=S&&f.EditKeep.get(S.o);if(I) I.C.rf=true;return !!I;});
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('The tomatoes did well this year, the peas less so.');await p17.keyboard.press('Escape');await p17.waitForTimeout(900);
+  const o26y=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&/^peas/.test(o.text));return o&&{inl:!!o.inl&&o.inl===f.inlKey(o)};});
+  const [dl26y]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26y=path.join(D7,'garden-fallback-saved.pdf');await dl26y.saveAs(f26y);const F26y=facts(f26y,{chars:1}),C26y=F26y.chars?.[0]||[],t26y=C26y.map(c=>c[0]).join(''),k26y=t26y.indexOf('the peas'),g26y=k26y<0?null:C26y[k26y+4][1]-C26y[k26y+2][3];
+  ok('with the line’s characters estimated, not refined, the space before a replaced word is not picked with it',rf26y&&o26y&&o26y.inl&&g26y!=null&&g26y>=0.8*sp26w,[rf26y,o26y,g26y,(F26y.text?.[0]||'').slice(0,60)]);
   /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
   const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26d.setFiles(path.join(D7,'font3.pdf'));
