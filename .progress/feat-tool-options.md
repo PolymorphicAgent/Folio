@@ -1,0 +1,56 @@
+# Progress: v1.2.1 Options popover for the pen and shapes (feat/tool-options)
+
+Branch `feat/tool-options`, worktree `.worktrees/feat-tool-options`, opened from main after v1.2.0's merge. The plan is this version's section of docs/roadmap.md (copied below as the checklist, with the main session's decisions). CLAUDE.md's rules apply, including "When a feature lands". Code references are as of main at v1.2.0.
+
+## Goal
+Change the pen's color, thickness and opacity while drawing (feedback; the user's main issue 1), and improvement D (stylus only). decisions.md, Features for v2.0.0, Pen: "clicking the active Pen opens a popover (colors and a custom color, a thickness slider with presets and a live preview, opacity, all remembered); Rectangle, Ellipse, Line, Arrow and Highlight get the same popover. A 'stylus only' option, so a resting palm doesn't draw."
+
+## Checklist, in the steps the agents take in turn
+
+Step A, the options popover:
+- [ ] A1 The `again(anchor)` tool hook. Choosing the tool already in use calls `Tools.get(id).again(anchor)` instead of setTool, from: its strip button (renderStrip, app.js:131), a split button's main part while its member is the tool (splitBtn, app.js:112; the arrow always opens the members' menu), its key pressed again (onKeyDown, app.js:461), and More's menu (look.js:350, whose items click the hidden button; splitMenu, app.js:56, for a split hidden in More, which is also the split arrow's menu: choosing the member in use there opens its options too). The anchor is stripBtn(id) (the tool's own button, or the split's main part for a member); when that button is hidden in More (inside `.ovf`), the More button (`#strip>.more`). Tools without `again` behave as today.
+- [ ] A2 ToolOpts, in a new file `src/toolopts.js` at the end of build.sh's ORDER (and in docs/files.md): `toggle(id, anchor)` opens the tool's options in a popover (Pop, text.js:322) or closes them when they're open for that tool. They close on a second click or key press, Escape (the focus goes back to the anchor and the tool stays; Pop's capture-phase key handler already stops the global Escape binding from switching to Select), a press outside (the press still does what it does, so pressing the page to draw closes the options and draws), another tool (bus 'tool'), a group change, a document switch, and a strip rebuild that disconnects the anchor. Pop gives the first control the focus; everything works from the keyboard and has labels.
+- [ ] A3 The swatch grid split out of colorPop (text.js:337) into a function that builds the grid and the custom color input. colorPop keeps closing after a pick, as today; the options stay open after a pick and mark the chosen swatch.
+- [ ] A4 One builder for every tool's options: a live preview (an SVG of the tool's sample drawn with the current style, at the thickness it will have on screen at the current zoom, capped to fit), color swatches with a custom color, thickness as a slider in 0.5 pt steps with preset buttons drawn at their true relative size, and opacity (a slider with the range of the Inspector's opacity row, ObjPanel.opacityRow, objpanel.js:123). A change applies at once to CmStyle (the next item drawn) and the preview; nothing already drawn changes. Per tool:
+  - Pen (CmStyle 'ink'): color (PALETTE), thickness 0.5 to 24 pt (presets 1, 2, 4, 8, 16), opacity.
+  - Rectangle and ellipse ('shape', one style for both): outline and fill (PALETTE, each with None, as the quick bar's swatches have; the None of one is disabled while the other is None, so a shape can't be invisible), thickness 0.5 to 12 pt (presets 1, 2, 4, 8), opacity.
+  - Line and arrow ('line'): color, thickness 0.5 to 12 pt (presets 1, 2, 4, 8), opacity.
+  - Highlight ('hl'): its colors (HLP) and opacity.
+  (The ranges and presets are Claude's choice: WIDTHS, comments.js:704, goes to 12 pt; the pen gets more room.)
+- [ ] A5 CmStyle gains opacity: `opacity:1` in CM_DEF's ink, shape, line and hl (comments.js:21; CmStyle.save keeps only CM_DEF's keys, and backup.js:464 rebuilds from CM_DEF). New pen drawings, shapes, lines, arrows and highlights take it (comments.js:339, 452, 486, 520; `opacity` set only below 1, as the opacity row does). CmStyle.save announces the change: `bus.emit('cmstyle',k)`. Claude's choice: the Inspector's opacity row on a comment also remembers the opacity for its kind, as cmSet (comments.js:693) does for color and width.
+- [ ] A6 Checks (smoke.js): clicking the active Pen opens its options and clicking it again closes them; P, then P again, the same; Escape closes them with the tool still Pen and the focus on the Pen button; a press outside closes them; choosing another tool closes them; with Rectangle in use, clicking the Shapes main part opens the shape options anchored to it, and the arrow still opens the members' menu; at 390 px, a tool hidden in More (Line, say) opens its options anchored to More when its key is pressed again; a swatch leaves the popover open and colors the next stroke; the thickness and opacity sliders change the next stroke and the next shape; the values survive a reload; the preview follows the controls; Highlight's options offer its own colors. Screenshots of the Pen's and the shapes' options.
+
+Step B, the Pen:
+- [ ] B1 The Pen's strip button shows its color as an outlined dot, visible on the yellow active state and in dark, repainted on 'cmstyle' (ink) and when the strip is rebuilt; it changes no widths StripFit measures.
+- [ ] B2 A ring under the pointer shows the pen's thickness at the current zoom: for a mouse and a stylus (hovering and drawing), never for touch; hidden off the pages, on pointerleave, with another tool and during a pinch; it follows zoom changes, keeps a small minimum size so a thin pen still shows, and takes no pointer events.
+- [ ] B3 S-pen-4: strokes stay inside the page. Each point is clamped to cropOf(p) widened by half the stroke width (the audit's fix), so the drawing's box, its selection box and the saved /Rect stay within the crop box.
+- [ ] B4 The joining rule: a new stroke joins the last drawing only with the same color, thickness and opacity (comments.js:523).
+- [ ] B5 Checks: the dot follows a swatch; the ring's diameter is the stroke width times the page's screen scale at two zoom levels, and no ring shows for touch; a stroke dragged past the page edge stays within cropOf(p) plus half the width (its box and the saved /Rect; a cropped page too); same style joins, a changed opacity starts a new drawing.
+
+Step C, stylus only:
+- [ ] C1 Prefs `stylusOnly` (off by default): a toggle "Draw with a stylus only" in Settings (library.js:295, in the section that fits best or a new Drawing section, with a one-line note) and the same switch in the Pen's options; they stay in step.
+- [ ] C2 With it on, a finger on a page in the Pen tool never draws: it scrolls the page with Folio's own panning (startPan, viewer.js:474; the Pen's pages have `touch-action: none`, so the browser won't). A second finger ends the pan and pinch zoom works as today (view2.js:461); double-tap zoom is unchanged. A mouse and a stylus draw. Claude's choice: a touch that starts while a stylus stroke is in progress is ignored (it neither draws nor pans), so a resting palm can't move the page under the stylus. The Pen's status line (comments.js:514) says what draws.
+- [ ] C3 Checks with dispatched PointerEvents: stylus only on: a touch drag adds no ink and scrolls the desk; a pen drag draws; a mouse drag draws; a touch during a pen stroke does nothing; stylus only off: a touch drag draws (today's behavior); the Settings toggle and the Pen's switch agree and survive a reload.
+
+Step D, the tour, the shortcut sheet and docs:
+- [ ] D1 Tour: the Annotate page tells the reader to click the Pen again to change its color (TOUR_PAGES and TOUR_PRACTICE in src/tour.js; text within WinAnsi; the unit check passes).
+- [ ] D2 Shortcut sheet (help.js, Help.sections()): a row saying that a tool's key pressed again opens its options (Claude's choice; no new Keys.bind combos).
+- [ ] D3 Docs: decisions.md (Claude's choices made here, marked as such), status.md, files.md (toolopts.js), extending.md (the `again` hook and the options builder, so later tools use them: the Eraser in v1.2.2; CmStyle's 'cmstyle' event), model.md (CmStyle's opacity; new comments' opacity), notes/look.md (the popover), README.md (what this adds moves from "Coming in version 2.0" into "What it does").
+- [ ] D4 Screenshots: the Pen's options at 2560 px, at 1280 px and in dark; the shapes' options; the ring.
+
+Wrap-up (the agents' part; the main session does the merge prep):
+- [ ] Unit, server and browser suites pass
+- [ ] Docs checked against the final code
+
+## Done
+
+## Next step
+Step A (an implementer agent).
+
+## Gotchas
+- Stay in this worktree; the v1.1.4 lane works in .worktrees/fix-audit-output at the same time.
+- Never use `git stash` (the stash is shared by every worktree). Never detach HEAD: no `git checkout <commit>` or `git switch --detach`; to see old code use `git show <rev>:<path>`, and to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`. `git branch --show-current` must print feat/tool-options before every commit.
+- Run the suites from this worktree's tests/ folder: `npm run setup` once (done by the main session), then `npm run unit`, `npm run server`, `npm run browser` (about six minutes; in the background). `FOLIO_PART=1|2|3` runs a third.
+- smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`. In `page.evaluate` and `waitForFunction` code use plain DOM, never Playwright-only selectors such as `:has-text`.
+- Dispatched PointerEvents: give them `pointerType`, `pointerId`, `isPrimary`, `button`/`buttons`, `bubbles: true`; setPointerCapture throws for a pointer id the browser doesn't know, so check how Drag.track (and startPan) treat that before relying on capture in a check.
+- Pop is a singleton (colorPop, the text bar's color and fillsign use it too): opening the options closes any other Pop.
