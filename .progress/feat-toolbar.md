@@ -124,3 +124,22 @@ Next step: Opus re-review (main session) after group B.
 
 Fix round 3 done: suites pass after it (unit 275, server 64, browser 502 passed + 1 known S-cid-1); all checklist items ticked; docs checked against the round's commits (group B's already in; added the strip-menu focus rule to extending.md and decisions.md).
 Next step: Opus re-review of the fix round (main session).
+
+## Main session's browser check (2026-12-06, build adb2f83)
+Playwright and the in-app browser, the tour open, 33 widths from 3440 to 320 px: no top-bar overlap from 3440 down to 340 px (DOM-containment rule; the documented 320 px case only), nothing scrolls sideways, the Pen is visible at every width, the centre group is centred in wide windows; split menus list their members with keys (Rectangle R, Ellipse O, Line L, Arrow A; Distance D, Perimeter, Area, Scale); More keeps the groups' separators at 768 and 390 px; a keyboard choice of Line in the Shapes menu leaves the focus on its arrow; O, A and D move the main parts; Edit shows Remove crop disabled with nothing cropped and its rail icon is the T with a cursor. Found: BF3 below (the 1399 px rule hides the Pen's and the split buttons' labels where they fit).
+
+## Review round 4 (third re-review, 2026-12-06): fixes
+Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120d_fixes.md. The third re-review found nothing to fix in the main merge.
+Group A, strip menus:
+- [ ] BF1 the focus goes back into the strip only after a keyboard choice (e.detail===0); a mouse choice leaves it as before
+- [ ] BF2 the target is focused before run(), so a dialog opened from a strip menu gives the focus back to it
+- [ ] BFN1 the renderStrip restorer's effect is checked directly (setGroup with a strip menu open)
+Group B, labels and the top bar:
+- [ ] BF3 the 1399 px rule goes; StripFit compacts compact items one at a time from the end, the Pen last
+- [ ] BFN4 at 360 px Redo keeps at least 4 px to the page box in every chip state
+- [ ] BFN5 400 and 401 px sampled for the zoom box
+- [ ] BFN2 docs: the page number and zoom group is what stays centred
+- [ ] BFN3 docs: the 360 px floor's reason, Previous, Next and Properties in the hide lists, the Download label
+- [ ] BFN6 docs: what runs under the page box at 320 px, measured after BFN4
+Next step: fix round 4, group A (BF1, BF2, BFN1).
+
