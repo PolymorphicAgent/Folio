@@ -76,12 +76,11 @@ const TextModel={
         if(end!=null&&it.ux-end>0.18*it.size&&!/\s$/.test(text)&&!/^\s/.test(it.str)) text+=' ';
         text+=it.str;end=it.ux+it.w;
       }
-      const st=/[\uFB05\uFB06]/.test(text);
       text=text.replace(/[\uFB00-\uFB06]/g,c=>({'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'})[c]).replace(/\s+$/,'');
       if(!text.trim()){seg=[];return;}
       const main=seg.reduce((a,b)=>b.w>a.w?b:a);
       out.push({key:seg[0].idx+'-'+seg[seg.length-1].idx,ang:seg.reduce((s,i)=>s+i.ang,0)/seg.length,ux0:seg[0].ux,ux1:Math.max(...seg.map(i=>i.ux+i.w)),
-        uy:main.uy,size:Math.max(...seg.map(i=>i.size)),asc:main.asc,desc:main.desc,text,st,font:main.font,fam:main.fam});
+        uy:main.uy,size:Math.max(...seg.map(i=>i.size)),asc:main.asc,desc:main.desc,text,font:main.font,fam:main.fam});
       seg=[];
     };
     for(const it of row){
@@ -176,7 +175,7 @@ async function editRuns(p,v,runs,click){
     const [pcx,pcy]=rotVec(bx+bw/2,by+bh/2,ang);
     const patch={id:uid('o'),type:'patch',x:pcx-bw/2,y:pcy-bh/2,w:bw,h:bh,rot:normDeg(ang),rects:R.map(r=>[r[0]-bx,r[1]-by,r[2],r[3],r[4]]),lines:run.map(l=>l.key),
       /* each line's baseline (start, end, size, glyphs): its own glyphs are left out of the page image and of saved files, so close lines aren't cut */
-      base:run.map(l=>[...rotVec(l.ux0,l.uy,l.ang),...rotVec(l.ux1,l.uy,l.ang),l.size,glyphMin(l.text,l.st)].map(n=>Math.round(n*100)/100))};
+      base:run.map(l=>[...rotVec(l.ux0,l.uy,l.ang),...rotVec(l.ux1,l.uy,l.ang),l.size,glyphMin(l.text)].map(n=>Math.round(n*100)/100)),gm:1};
     o.patch=patch.id;
     const k=p.objs.findIndex(x=>x.type!=='patch');
     p.objs.splice(k<0?p.objs.length:k,0,patch);
@@ -210,7 +209,7 @@ function unkeepAt(p,hit,e){
   e.preventDefault();
   History.push('Edit text');
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text,l.st)].map(v=>Math.round(v*100)/100)]});
+  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
   o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});

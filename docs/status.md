@@ -22,7 +22,7 @@ Outside the groups: opening or dropping PDFs (protected ones ask for their passw
 
 ## Limitations the user knows about
 
-- Text editing is cover-and-replace, not reflow. Added text uses the standard fonts (WinAnsi), edits in the PDF's own fonts aside.
+- Text editing is cover-and-replace, not reflow. Known gap: on screen, a cover's whitespace is recognised only for fonts PDF.js doesn't embed (it draws embedded glyphs with private-use characters), so an embedded CFF space counts as a letter and the editor can go see-through where the saved file keeps the cover; a later version can map those characters back to codes in `textGate` (a reverse `fontChar` map from pdffonts.js's tables). Added text uses the standard fonts (WinAnsi), edits in the PDF's own fonts aside.
 - No XFA forms. No printing inside Folio: download and print from a PDF viewer.
 - OCR: one language per run, and not in the artifact panel (the language data can't be downloaded there; Folio is meant for a hosted page).
 - No password protection when saving yet (stage 7 part 6).

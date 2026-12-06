@@ -249,10 +249,10 @@ function editSpan(t0,t1){
    and small images drawn there (fonts PDF.js draws as paths, Type3 glyphs). count gets each cover's glyph origins once. */
 function textGate(ctx,covers,s,count){
   const hit=(X,Y,ws)=>{for(const o of covers) if(onBase(o.base,X,Y,ws)) return o;return null;};
-  const note=(o,X,Y)=>{if(!count) return;/* (whitespace isn't counted: see coverCount) */let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
+  const note=(o,X,Y)=>{if(!count) return;let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
   for(const k of ['fillText','strokeText']){
     const f=ctx[k];
-    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,ws=/^\s+$/.test(t),o=hit(X,Y,ws);if(o){if(!ws) note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
+    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,ws=/^\s+$/.test(t),o=hit(X,Y,ws);if(o){if(!ws||!o.gm) note(o,X,Y);/* (a cover made before v1.1.4, without gm, counts whitespace glyphs as it always did) */return;}return f.call(this,t,x,y,...r);};
   }
   for(const k of ['fill','stroke','drawImage']){
     const f=ctx[k];
@@ -290,13 +290,12 @@ function csSplice(o,rec,drop,ins){
 function inlKeyNoLn(k){
   try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
 }
-/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st only when
-   the PDF's own text had the st ligature: st). A lower bound, so a line with ligatures can still count as fully caught. */
-function glyphMin(t,st){
+/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
+   the like count as separate glyphs: PDF.js hands us U+FB05/FB06 as 'ſt'/'st'). A lower bound, so a line with ligatures can still count as fully caught. */
+function glyphMin(t){
   t=String(t||'');
   let n=(t.match(/\S/g)||[]).length;
-  const r=t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
-  if(st) r.replace(/st/g,()=>{n-=1;return '\x01';});
+  t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
   return Math.max(0,n);
 }
 /* Which sides of a span (t[a..e)) have an outside space to leave out of the pick: [before, after] as 1 or 0. Only when the span itself starts (ends) with a non-space: a span edged by a space has the outside space a full space away, beyond the reach, and its own edge space must be picked */
@@ -426,7 +425,7 @@ Object.assign(PdfWriter.prototype,{
          viewers read it, and copy it, with its line */
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
       for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
-      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws) P.n++;per.set(c.id,P);}}
+      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
       for(const rec of recs){
         const o=ops[rec.i];
@@ -434,7 +433,7 @@ Object.assign(PdfWriter.prototype,{
         if(rec.known){
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -655,8 +654,8 @@ function keepLine(o,p,t0){
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-    Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
-      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b),l.st),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
+    Object.assign(pt,{gm:1,x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});

@@ -211,9 +211,11 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 7 (sixth re-review, 2026-12-06): fixes
 Four findings in round 6 (each the safe fallback, none a wrong write) and one nit; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114g_fixes.md.
-- [ ] AL1 the ligs.pdf check's narrowed edit replaces a span holding a joined glyph ('first' to 'best'), so keepLine's glyphMin is proven
-- [ ] AL2 the dead st branch goes (PDF.js has already normalized U+FB05/FB06); st and ſt are named among the residuals that keep the cover solid
-- [ ] AL3 covers saved by earlier versions count spaces as main did (no `gm` mark); covers made now carry `gm:1` and count only non-whitespace glyphs
-- [ ] AL4 docs: on screen, whitespace is recognised only for fonts PDF.js doesn't embed (embedded glyphs are private-use characters); a known gap in status.md
-- [ ] ALN1 files.md and model.md describe glyphMin, spanSpaces, wsCode, inlKeyNoLn and base[5] (a lower bound) correctly
+- [x] AL1 the ligs.pdf check's narrowed edit replaces a span holding a joined glyph ('first' to 'best'), so keepLine's glyphMin is proven
+- [x] AL2 the dead st branch goes (PDF.js has already normalized U+FB05/FB06); st and ſt are named among the residuals that keep the cover solid
+- [x] AL3 covers saved by earlier versions count spaces as main did (no `gm` mark); covers made now carry `gm:1` and count only non-whitespace glyphs
+- [x] AL4 docs: on screen, whitespace is recognised only for fonts PDF.js doesn't embed (embedded glyphs are private-use characters); a known gap in status.md
+- [x] ALN1 files.md and model.md describe glyphMin, spanSpaces, wsCode, inlKeyNoLn and base[5] (a lower bound) correctly
 Next step: fix round 7 (an implementer agent).
+Done (round 7, group A): AL1 confirmed (check only): the ligs.pdf narrowed edit is now 'first' to 'best' (span holds fi/ffi); fails with keepLine's count back to the \S count. AL2 confirmed: st flag removed (TextModel.split, line object, glyphMin's parameter, its unit check replaced by 'st is never taken as a join'); docs name st, ſt, ft, tt as residuals. AL3 confirmed: patch `gm:1` set in editRuns, unkeepAt, keepLine; P.n, bump and textGate's note count whitespace glyphs for covers without it; check on ligs.pdf (gm deleted, base[5]=28) asserts no white cover in the saved file and fails without the `!c.gm` branches; gm lives on the patch, so snapshots, library and backups keep it. AL4: sentence in text-and-fonts.md and a known gap in status.md. ALN1: files.md and model.md. Unit and browser part 2 pass (229).
+Next step: Opus re-review (main session)

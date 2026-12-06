@@ -1064,12 +1064,23 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));
   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
-  await ed26w('report','The first official notice was late.');
+  await ed26w('first','The best official report was late.');
   await ed26w('tidy','Every desk is tidy now!');
   const l26l=await e17(()=>{const f=__f,p=f.App.pages[0];return p.objs.filter(o=>o.type==='patch'&&o.base?.length).map(pt=>{const o=p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return {cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),see:!!document.querySelector('.ob[data-oid="'+pt.id+'"]')?.classList.contains('see'),inl:!!(o&&o.inl),text:o&&o.text};});});
   const [dl26l]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26l=path.join(D7,'ligs-saved.pdf');await dl26l.saveAs(f26l);const T26l=(facts(f26l).text?.[0]||'').replace(/\s+/g,' ');
-  ok('lines with ligature glyphs are fully counted: a narrowed edit and a whole-line edit both go see-through and are written inline',l26l.length===2&&l26l.every(x=>x.see&&x.inl)&&/The first official notice was late\./.test(T26l)&&/Every desk is tidy now!/.test(T26l),[l26l,T26l]);
+  ok('lines with ligature glyphs are fully counted: a narrowed edit and a whole-line edit both go see-through and are written inline',l26l.length===2&&l26l.every(x=>x.see&&x.inl)&&/The best official report was late\./.test(T26l)&&/Every desk is tidy now!/.test(T26l),[l26l,T26l]);
+  /* ----- A cover saved by an earlier version counts spaces as before (AL3) ----- */
+  const [fc26o]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26o.setFiles(path.join(D7,'ligs.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('tidy','Every desk is tidy now!');
+  const g26o=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length);if(!pt) return null;const had=pt.gm===1;delete pt.gm;pt.base[0][5]=28;/* the non-space characters of 'The office is fine today and tidy.', as v1.1.3 stored */f.markDirty();f.Viewer.refresh(p);return {had,n:pt.base[0].length};});
+  await p17.waitForTimeout(1200);
+  const [dl26o]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26o=path.join(D7,'ligs-old-saved.pdf');await dl26o.saveAs(f26o);const F26o=facts(f26o,{ops:1}),T26o=(F26o.text?.[0]||'').replace(/\s+/g,' '),w26o=(F26o.ops?.[0]||[]).some(o=>o[0]==='rg'&&o[1].length===3&&o[1].every(v=>v>0.99));/* a white cover drawn */
+  const o26o=await e17(()=>{const p=__f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),o=pt&&p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return {inl:!!o?.inl,gm:pt?.gm};});
+  ok('a cover made before v1.1.4 (no gm mark, its count the non-space characters) is still written inline: its spaces count as they did',g26o&&g26o.had&&o26o.inl&&!w26o&&o26o.gm===undefined&&/Every desk is tidy now!/.test(T26o),[g26o,o26o,w26o,T26o]);
   /* ----- A missed edge glyph keeps the cover (AK4) ----- */
   const [fc26m]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26m.setFiles(path.join(D7,'gardentw.pdf'));
