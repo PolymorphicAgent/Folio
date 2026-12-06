@@ -133,7 +133,7 @@ Next step: Opus re-review of the fix round (main session)
 Done (round 3, group A): library.js refontPage re-keys o.inl when it matched before the rebind; fonts.js FontPick.apply sets S.fontSet=fk(S.o)!==S.fk0; page.py exposes styleKey. Checks in smoke.js part 2 (font section): stale-ln rebind keeps the key, legacy text-only session keeps inl/inlS, save after the rebind reads in order, twin-then-This-PDF reverts. All four fail on f94769f (also the legacy-restyle check, which depended on the sticky flag). Unit 271, browser parts 1-3 118, 210, 139 pass.
 Next step: Opus re-review (main session)
 
-## Review round 4: group B (writer)
+## Review round 3: group B (writer)
 - [x] AG3 A dropped action's list is listed once per distinct action (no exponential DAG)
 - [x] AGN3 A dropped action shared by /A and a trigger splices its /Next once, onto a copy of the kept action
 - [x] AG4 Split keeps a parent field's GoTo to a page in the part (destsToIdx numbers field actions, partFields maps in-part numbers)
@@ -143,14 +143,29 @@ Next step: Opus re-review (main session)
 Done (round 4, group B): save.js eachAction (expand dedupes entries that came from a dropped action by dict, a loop instead of a spread; the splice onto out[0] works on a clone, dedupes against the existing /Next, and replaces the holder's action only when something is added), destsToIdx walks /AcroForm /Fields (depth 30), build's /OpenAction and pruneFields fixer use num=n=>outRef(base+':'+n), formsave.js partFields(full,part,pgs,a,b). Insert (AG4 point 3) isn't a small change (the fields of copied files pass one fixer with no per-source numbering): left as it is, the loss documented in pdf-output.md (it was a drop before too: the orphan ref went to null). Fixtures: mkaudit.splitf has a second parent with a GoTo to page 1, mkaudit.acts (acts.pdf, registered in page.py). Four checks in smoke.js part 2 (DAG; Split in-part GoTo; unedited numeric /OpenAction kept plus deleted-page drop; shared dropped GoTo spliced once, stable on a second save); the first four fail on f94769f's save.js/formsave.js (the drop-case passes before and after). Unit 271, browser parts 1-3 118, 215, 139 pass.
 Next step: Opus re-review (main session)
 
-## Review round 4: group C (CFF unit check, audit file)
+## Review round 3: group C (CFF unit check, audit file)
 - [x] AGN4 The cffIdentity unit check relabels the whole ROS (Adobe-Japan1-6, CIDCount 23058, via fontTools in tests/mkcidfont.py relabel_japan1; FOLIO_CIDJ), asserts Adobe-Identity-0 and CIDCount = glyph count, and compares the CharStrings INDEX items byte for byte by glyph id
 - [x] AGN5 Not a defect any more: group B already removed the orphaned C3-3 Why/Fix lines (only the Refuted entry at the end remains; grep finds no other orphans)
 
 Done (round 4, group C): tests/run_unit_tests.py check rewritten; the check fails with d3be948's fonts.js (ROS copied raw: 'Adobe-Japan1-6' out), passes with HEAD's. docs/testing.md mentions relabel_japan1 (unit tests build it in a temp folder; setup needs nothing). Unit 271 pass.
 Next step: Opus re-review (main session)
 
-## Suite counts after review round 4
+## Suite counts after review round 3
 Unit 271 passed, 0 failed; server 64 passed, 0 failed; browser 470 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round; docs checked against rounds 3 and 4 (pdf-output.md, testing.md, audit already match; no changes needed). Items AG1, AG1b, AG2, AGN1, AG3, AGN3, AG4, AGN2, AGN4, AGN5 ticked above.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 4 (third re-review, 2026-12-06): fixes
+(The two headings above that said "round 4" were round 3's groups B and C; renamed.)
+Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114d_fixes.md.
+Group A, the writer:
+- [ ] AI4 (must-fix) an inserted form's parent-field GoTos use their own source's page numbering before pruneFields (they no longer jump to the base file's page with the same index)
+- [ ] AIN1 a plain-array numeric /OpenAction is remapped, or dropped with its page
+- [ ] AIN2 testing.md names the font each CID check uses
+Group B, inline keys and the font flag:
+- [ ] AI1 refontPage treats a key that differs only in the font's loaded name as valid (legacy edits from v1.1.3's rebind)
+- [ ] AI2 the saved-after-a-reopen check keys o.inl with the bogus name, so only refontPage's carry can make it inline
+- [ ] AI3 the bar's Font menu sets and clears the session's font flag like More fonts does (shared fontKey)
+Group C, the main session's browser check:
+- [ ] AH1 a narrowed inline edit keeps the space before the changed word (positions from the PDF font's widths; the pick never takes whitespace outside the replaced span)
+Next step: fix round 4, group A (AI4, AIN1, AIN2).
