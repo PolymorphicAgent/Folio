@@ -418,6 +418,15 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  ok('the extra part after | is kept and compared',inlKeyNoLn(k+'|#ff0,,')===inlKeyNoLn(k2+'|#ff0,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2+'|#00f,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2));
  ok('something that is not a key matches nothing',inlKeyNoLn('nope')===null&&inlKeyNoLn('{}')===null&&inlKeyNoLn('')===null);
 }
+// --- Glyph counts and whitespace codes (AK2, AK3), a span's edge spaces (AK1)
+{ok('a span that starts or ends with a letter has its outside space left out; one edged by a space does not',spanSpaces('hills and beans',6,9)+''==='1,1'&&spanSpaces('hills  and',6,10)+''==='0,0'&&spanSpaces('hills  and',5,10)+''==='0,0'&&spanSpaces('a  b c',3,6)+''==='1,0'&&spanSpaces('ab',0,2)+''==='0,0'&&spanSpaces('a b ',2,3)+''==='1,1'&&spanSpaces('a b ',2,4)+''==='1,0'&&spanSpaces('a  b',0,2)+''==='0,0');
+ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Thefirstone'.length)-1)&&glyphMin('  ')===0&&glyphMin('')===0&&glyphMin(null)===0);
+ ok('ff, fi and fl may be one glyph each, ffi and ffl two fewer, and an ffi is not also counted as fi',glyphMin('off')===2&&glyphMin('fi')===1&&glyphMin('fl')===1&&glyphMin('ffi')===1&&glyphMin('ffl')===1&&glyphMin('office')===4&&glyphMin('fff')===2&&glyphMin('f i')===2);
+ ok('st is one glyph only when the PDF had the st ligature',glyphMin('must')===4&&glyphMin('must',true)===3);
+ const T=new Map([[3,' '],[160,'†'],[5,'a']]);
+ ok('whitespace by the font’s ToUnicode: code 3 mapped to a space is one, 160 mapped to a dagger is not',wsCode(T,false,3)&&!wsCode(T,false,160)&&!wsCode(T,false,5));
+ ok('without a mapping: code 32 of a one-byte font is whitespace, a two-byte code is a letter',wsCode(null,false,32)&&wsCode(T,false,32)&&!wsCode(null,true,32)&&!wsCode(T,true,32)&&!wsCode(null,false,65));
+}
 // --- The PDF's own fonts for edits (stage 4 part 8), and glyphs drawn as paths (part 7)
 {const F={loadedName:'g_d0_f1',name:'ABCDEF+Carlito',toUnicode:{_map:Object.assign([],{65:'A',66:'B',32:' ',300:'fi'})},toFontChar:Object.assign([],{65:0xe041,66:0xe042,32:0xe020}),widths:{65:600,66:550,32:250},defaultWidth:250,ascent:0.95,descent:-0.25};
  const I=pfMake(F);

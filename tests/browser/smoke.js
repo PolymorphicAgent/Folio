@@ -1060,6 +1060,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl26y]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26y=path.join(D7,'garden-fallback-saved.pdf');await dl26y.saveAs(f26y);const F26y=facts(f26y,{chars:1}),C26y=F26y.chars?.[0]||[],t26y=C26y.map(c=>c[0]).join(''),k26y=t26y.indexOf('the peas'),g26y=k26y<0?null:C26y[k26y+4][1]-C26y[k26y+2][3];
   ok('with the line’s characters estimated, not refined, the space before a replaced word is not picked with it',rf26y&&o26y&&o26y.inl&&g26y!=null&&g26y>=0.8*sp26w,[rf26y,o26y,g26y,(F26y.text?.[0]||'').slice(0,60)]);
+  /* ----- Ligature glyphs in the counts (AK2) ----- */
+  const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26l.setFiles(path.join(D7,'ligs.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('report','The first official notice was late.');
+  await ed26w('tidy','Every desk is tidy now!');
+  const l26l=await e17(()=>{const f=__f,p=f.App.pages[0];return p.objs.filter(o=>o.type==='patch'&&o.base?.length).map(pt=>{const o=p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return {cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),see:!!document.querySelector('.ob[data-oid="'+pt.id+'"]')?.classList.contains('see'),inl:!!(o&&o.inl),text:o&&o.text};});});
+  const [dl26l]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26l=path.join(D7,'ligs-saved.pdf');await dl26l.saveAs(f26l);const T26l=(facts(f26l).text?.[0]||'').replace(/\s+/g,' ');
+  ok('lines with ligature glyphs are fully counted: a narrowed edit and a whole-line edit both go see-through and are written inline',l26l.length===2&&l26l.every(x=>x.see&&x.inl)&&/The first official notice was late\./.test(T26l)&&/Every desk is tidy now!/.test(T26l),[l26l,T26l]);
+  /* ----- A missed edge glyph keeps the cover (AK4) ----- */
+  const [fc26m]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26m.setFiles(path.join(D7,'gardentw.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('tomatoes','The tomatoes grew well this year, the beans less so.');
+  const m26m=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length);if(!pt) return null;const o=p.objs.find(x=>x.type==='text'&&x.patch===pt.id);for(const b of pt.base){b[0]+=3.6;b[2]+=3.6;}return {inl:!!o?.inl,base:pt.base,txt:o.text};});/* the first replaced glyph now lies 0.3 em before the cover's start */
+  const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26m=path.join(D7,'gardentw-miss-saved.pdf');await dl26m.saveAs(f26m);const F26m=facts(f26m,{ops:1}),T26m=(F26m.text?.[0]||'').replace(/\s+/g,' ');
+  const w26m=/* (the old 'd' stays in the text layer under the white cover) */(F26m.ops?.[0]||[]).some(o=>o[0]==='rg'&&o[1].length===3&&o[1].every(v=>v>0.99));
+  ok('a replaced glyph the pick misses keeps the cover and blocks the inline write: the new word is not written inline beside the old letter',m26m&&m26m.inl&&w26m&&/grew well this year/.test(T26m),[m26m,w26m,T26m]);
   /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
   const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26d.setFiles(path.join(D7,'font3.pdf'));

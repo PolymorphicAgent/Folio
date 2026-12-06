@@ -108,6 +108,11 @@ c.save()
 c = canvas.Canvas(os.path.join(D, 'gardentw.pdf'), pagesize=letter)
 t = c.beginText(72, H - 132); t.setFont('DejaVu', 12); t.setWordSpace(2); t.textOut('The tomatoes did well this year, the beans less so.'); c.drawText(t)
 c.save()
+# A line with real ligature glyphs (U+FB01 fi, U+FB03 ffi: one glyph each, with the spaces drawn as glyphs): the glyph count is lower than the text's characters
+c = canvas.Canvas(os.path.join(D, 'ligs.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'The ﬁrst oﬃcial report was late.')
+c.drawString(72, H - 160, 'The oﬃce is ﬁne today and tidy.')
+c.save()
 c = canvas.Canvas(os.path.join(D, 'font3.pdf'), pagesize=letter)
 for n in (1, 2, 3):
     c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Page %d quarterly figures' % n); c.drawString(72, H - 130, 'Second line here'); c.showPage()

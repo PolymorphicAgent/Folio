@@ -212,7 +212,7 @@ function coverAt(covers,x,y){
   return -1;
 }
 /* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs, reach, start reach, space before, space after]:
-   within 0.4 em of the line, between its ends give or take 0.3 em. A whitespace glyph (ws) is left out when it lies before the start while the span has whitespace before it, or past the end while it has whitespace after it. Lines whose boxes overlap have different baselines. */
+   within 0.4 em of the line, between its ends give or take 0.3 em. A whitespace glyph (ws) is left out when it lies before the start while whitespace stands before a span that itself starts with a letter, or past the end likewise (b[8], b[9]). Lines whose boxes overlap have different baselines. */
 function onBase(B,x,y,ws){
   for(const b of B||[]){
     const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
@@ -289,6 +289,25 @@ function csSplice(o,rec,drop,ins){
 /* an inline key with the font's loaded name (the ln element, index 8) blanked, so a font rebind doesn't make a key stale; null when it isn't a key */
 function inlKeyNoLn(k){
   try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
+}
+/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st only when
+   the PDF's own text had the st ligature: st). A lower bound, so a line with ligatures can still count as fully caught. */
+function glyphMin(t,st){
+  t=String(t||'');
+  let n=(t.match(/\S/g)||[]).length;
+  const r=t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
+  if(st) r.replace(/st/g,()=>{n-=1;return '\x01';});
+  return Math.max(0,n);
+}
+/* Which sides of a span (t[a..e)) have an outside space to leave out of the pick: [before, after] as 1 or 0. Only when the span itself starts (ends) with a non-space: a span edged by a space has the outside space a full space away, beyond the reach, and its own edge space must be picked */
+function spanSpaces(t,a,e){
+  const w=i=>/\s/.test(t[i]||'x');
+  return [w(a-1)&&!w(a)?1:0,w(e)&&!w(e-1)?1:0];
+}
+/* Whether a character code is whitespace: by the font's ToUnicode when it maps the code (T, a Map or null), otherwise code 32 (or 160) of a one-byte font; a two-byte code nothing maps is a letter */
+function wsCode(T,two,code){
+  if(T&&T.has(code)) return /^\s+$/.test(T.get(code));
+  return !two&&(code===32||code===160);
 }
 /* ===== end of content streams ===== */
 
@@ -393,8 +412,8 @@ Object.assign(PdfWriter.prototype,{
       const fontOf=nm=>{
         if(!memo.has(nm)){
           const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
-          /* two-byte codes: whitespace by the font's ToUnicode (a code it doesn't map counts as a letter); one-byte: code 32 or 160 (csText) */
-          if(F?.two&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>/^\s+$/.test(T.get(code)||'x');}
+          /* whitespace by the font's ToUnicode when it has one (wsCode); without: code 32 or 160 of a one-byte font (csText) */
+          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>wsCode(T,F.two,code);}
           memo.set(nm,F);
         }
         return memo.get(nm);
@@ -637,7 +656,7 @@ function keepLine(o,p,t0){
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
     Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
-      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15,0.15,/\s/.test(t0[a-1]||'x')?1:0,/\s/.test(t0[n-b]||'x')?1:0].map(v=>Math.round(v*100)/100)]});
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b),l.st),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
