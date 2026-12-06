@@ -332,6 +332,7 @@ const Settings={
       ...this.more.map(f=>f({sec,note,tog,fld})),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
+      sec('Drawing',tog('Draw with a stylus only',Pen.only(),v=>Pen.setOnly(v)),note('With this on, a finger scrolls the page instead of drawing with the Pen, so a resting palm leaves no marks. A mouse and a stylus still draw. The Pen’s options (click the Pen again) have the same switch.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
       sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
     return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}],init:(box,close)=>{this.close=close;}});

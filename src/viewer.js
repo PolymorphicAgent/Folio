@@ -479,6 +479,7 @@ function startPan(e){
   const move=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;if(Math.abs(dx)+Math.abs(dy)>3) moved=true;d.scrollLeft=sx-dx;d.scrollTop=sy-dy;};
   const up=()=>{d.classList.remove('panning');d.removeEventListener('pointermove',move);d.removeEventListener('pointerup',up);d.removeEventListener('pointercancel',up);if(moved) suppressClick();};
   d.addEventListener('pointermove',move);d.addEventListener('pointerup',up);d.addEventListener('pointercancel',up);
+  return up;/* ends the pan early */
 }
 function hitPage(e){
   const w=e.target.closest?.('#pages .pw');

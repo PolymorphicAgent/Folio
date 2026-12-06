@@ -3,6 +3,7 @@
    (or give read() and write(patch) for another store). A control is
      {type:'color', key, label, pal, none, needs}   swatches and a custom color; `needs` is the key that must stay set when this one is None
      {type:'range', key, label, min, max, step, unit, presets, pct}   a slider with a readout; `pct` stores 0 to 1 and shows 0 to 100
+     {type:'switch', label, text, get(), set(v)}   one checkbox for a setting kept elsewhere (Prefs); it follows the 'prefs' bus event
      {type:'choice', key, label, options:[[value,label]...]}   a row of exclusive buttons
    A change applies at once to the store (the next item drawn) and the preview; nothing already drawn changes. */
 const ToolOpts={
@@ -62,6 +63,11 @@ const ToolOpts={
         upd.push(st=>{const v=st[c.key]==null?c.max:st[c.key];rng.value=String(v*k);out.textContent=fmt(v);
           if(pre) for(const b of pre.children) b.setAttribute('aria-pressed',String(+b.dataset.v===v));});
         rows.push(h('section',{class:'to-sec','aria-label':c.label},h('div','to-head',lab,out),rng,pre));
+      }else if(c.type==='switch'){
+        const i=h('input',{type:'checkbox','aria-label':c.label});
+        i.addEventListener('change',()=>{c.set(i.checked);});
+        upd.push(()=>{i.checked=!!c.get();});
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},h('label','chk',i,h('span',null,c.text||c.label))));
       }else if(c.type==='choice'){
         const bs=c.options.map(([v,t])=>h('button',{type:'button',class:'btn sm','data-v':String(v),onclick:()=>set(c.key,v)},t));
         upd.push(st=>{for(const b of bs) b.setAttribute('aria-pressed',String(b.dataset.v===String(st[c.key])));});
@@ -76,10 +82,11 @@ const ToolOpts={
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
     Pop.open(anchor,el,'to-pop');
-    this.cur={id,el:Pop.cur.el,anchor};
+    this.cur={id,el:Pop.cur.el,anchor,refresh};
   }
 };
 for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
+bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
 bus.on('tool',id=>{if(ToolOpts.cur&&ToolOpts.cur.id!==id) ToolOpts.close();});
 {
   /* a strip rebuild that disconnects the anchor closes the options */
@@ -92,7 +99,8 @@ bus.on('tool',id=>{if(ToolOpts.cur&&ToolOpts.cur.id!==id) ToolOpts.close();});
 const OPA={type:'range',key:'opacity',label:'Opacity',min:0,max:1,step:0.01,pct:true};
 ToolOpts.add('pen',{title:'Pen',sample:'ink',style:'ink',controls:[
   {type:'color',key:'color',label:'Color'},
-  {type:'range',key:'sw',label:'Thickness',min:0.5,max:24,step:0.5,unit:' pt',presets:[1,2,4,8,16]},OPA]});
+  {type:'range',key:'sw',label:'Thickness',min:0.5,max:24,step:0.5,unit:' pt',presets:[1,2,4,8,16]},OPA,
+  {type:'switch',label:'Draw with a stylus only',text:'Draw with a stylus only',get:()=>Pen.only(),set:v=>Pen.setOnly(v)}]});
 for(const id of ['rect','ellipse']) ToolOpts.add(id,{title:'Shapes',sample:id,style:'shape',controls:[
   {type:'color',key:'stroke',label:'Outline',none:true,needs:'fill'},
   {type:'color',key:'fill',label:'Fill',none:true,needs:'stroke'},

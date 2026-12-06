@@ -1023,6 +1023,82 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a changed thickness starts a new drawing',await cntK()===n0K+3);
     await pK.close();
   }
+  /* ----- v1.2.1 step C: stylus only ----- */
+  {
+    const pS=await b.newPage({viewport:{width:1500,height:900}});pS.on('pageerror',e=>errs.push(e.message));
+    await pS.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    const eS=(f,a)=>pS.evaluate(f,a),wS=ms=>pS.waitForTimeout(ms);
+    const openS=async()=>{await pS.goto('http://127.0.0.1:'+HP+'/index.html');await pS.waitForFunction(()=>window.__f);
+      const [fcS]=await Promise.all([pS.waitForEvent('filechooser'),pS.click('#hmain .tile[data-act="open"]')]);await fcS.setFiles(path.join(process.argv[2],'test.pdf'));
+      await pS.waitForFunction(()=>__f.App.pages.length===2);await pS.click('#rail [data-group="comment"]');await wS(300);};
+    await openS();await eS(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});await openS();
+    await eS(()=>{__f.setTool('pen');__f.setZoom(1.5);__f.goToPage(0);});await wS(500);
+    const inkS=()=>eS(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').length);
+    const deskS=()=>eS(()=>{const d=document.querySelector('#desk');return [d.scrollLeft,d.scrollTop];});
+    /* dispatched pointers: kind is touch, pen or mouse; id keeps pointers apart */
+    const ptrS=(kind,id,type,x,y,prim)=>eS(([kind,id,type,x,y,prim])=>{const t=document.elementFromPoint(x,y);
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:kind,pointerId:id,isPrimary:prim!==false,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y}));},[kind,id,type,x,y,prim]);
+    const dragS=async(kind,id,x,y,dy)=>{await ptrS(kind,id,'pointerdown',x,y);for(let i=1;i<=6;i++){await ptrS(kind,id,'pointermove',x,y+dy*i/6);await wS(20);}await ptrS(kind,id,'pointerup',x,y+dy);await wS(150);};
+    const rgS=()=>eS(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height};});
+    const stSw=()=>pS.locator('.to-pop input[type=checkbox][aria-label="Draw with a stylus only"]');
+    const setRow=()=>eS(()=>{const l=[...document.querySelectorAll('.set-dlg label.chk')].find(x=>/stylus only/.test(x.textContent));return l?l.querySelector('input').checked:null;});
+    let gS=await rgS();const sx=Math.round(gS.l+gS.w*0.4),sy=300;
+    /* off: a finger draws (today) */
+    let n0S=await inkS();
+    await dragS('touch',11,sx,sy,-120);
+    ok('stylus only is off by default and a finger draws',await inkS()===n0S+1);
+    await eS(()=>__f.CmStyle.save('ink',{sw:4}));
+    await pS.click('#strip [data-tool="pen"]');await wS(200);
+    ok('the Pen options have the stylus switch, off',await stSw().count()===1&&!(await stSw().isChecked()));
+    await SHOT(pS,'shot-pen-stylus-1500.png');
+    await stSw().check();await wS(100);
+    ok('the switch saves the setting and the status line says what draws',await eS(()=>__f.Prefs.get('stylusOnly')===true&&/finger scrolls/.test(document.body.textContent)));
+    await pS.keyboard.press('Escape');await wS(100);
+    await eS(()=>{document.querySelector('#desk').scrollTop=200;});await wS(150);
+    n0S=await inkS();let d0S=await deskS();
+    await dragS('touch',12,sx,500,-120);
+    let d1S=await deskS();
+    ok('stylus only: a finger drag adds no ink',await inkS()===n0S,[n0S,await inkS()]);
+    ok('stylus only: a finger drag scrolls the desk',d1S[1]>d0S[1]+60,[d0S,d1S]);
+    await dragS('pen',13,sx,500,60);
+    ok('stylus only: a stylus drag draws',await inkS()===n0S+1);
+    await eS(()=>{__f.Pen.last=null;});
+    await dragS('mouse',14,sx+40,500,60);
+    ok('stylus only: a mouse drag draws',await inkS()===n0S+2);
+    /* a touch during a stylus stroke does nothing */
+    await eS(()=>{__f.Pen.last=null;});
+    d0S=await deskS();n0S=await inkS();
+    await ptrS('pen',15,'pointerdown',sx,500);await ptrS('pen',15,'pointermove',sx+20,510);
+    await dragS('touch',16,sx+80,500,-100);
+    await ptrS('pen',15,'pointermove',sx+40,520);await ptrS('pen',15,'pointerup',sx+40,520);await wS(150);
+    d1S=await deskS();
+    ok('stylus only: a touch during a stylus stroke neither scrolls nor adds ink',d1S[1]===d0S[1]&&await inkS()===n0S+1,[d0S,d1S,n0S,await inkS()]);
+    /* a second finger ends the pan */
+    d0S=await deskS();
+    await ptrS('touch',21,'pointerdown',sx,500);await ptrS('touch',21,'pointermove',sx,460);
+    await ptrS('touch',22,'pointerdown',sx+60,500,false);
+    await ptrS('touch',21,'pointermove',sx,380);await ptrS('touch',21,'pointerup',sx,380);await ptrS('touch',22,'pointerup',sx+60,500,false);await wS(150);
+    d1S=await deskS();
+    ok('stylus only: a second finger ends the pan',d1S[1]>=d0S[1]+30&&d1S[1]<d0S[1]+80,[d0S,d1S]);
+    /* Settings agrees; it survives a reload */
+    await eS(()=>{__f.Settings.open();});await wS(500);
+    ok('the Settings toggle shows the Pen\'s setting (on)',await setRow()===true);
+    await eS(()=>{const l=[...document.querySelectorAll('.set-dlg label.chk')].find(x=>/stylus only/.test(x.textContent));l.querySelector('input').click();});await wS(100);
+    ok('turning it off in Settings is saved',await eS(()=>__f.Prefs.get('stylusOnly')===false));
+    await eS(()=>{const l=[...document.querySelectorAll('.set-dlg label.chk')].find(x=>/stylus only/.test(x.textContent));l.scrollIntoView();});await wS(200);
+    await SHOT(pS,'shot-settings-drawing-1500.png');
+    await eS(()=>{__f.Settings.close?.();});await wS(400);
+    await pS.click('#strip [data-tool="pen"]');await wS(200);
+    ok('the Pen\'s switch follows Settings (off)',!(await stSw().isChecked()));
+    await stSw().check();await wS(100);await pS.keyboard.press('Escape');
+    await openS();
+    ok('the setting survives a reload',await eS(()=>__f.Prefs.get('stylusOnly')===true));
+    await eS(()=>{__f.setTool('pen');});await wS(100);
+    await pS.click('#strip [data-tool="pen"]');await wS(200);
+    ok('and the Pen\'s switch shows it',await stSw().isChecked());
+    await eS(()=>localStorage.removeItem('folio:stylusOnly'));
+    await pS.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}

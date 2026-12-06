@@ -514,12 +514,29 @@ function lineTool(id,arrow,key){
 lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
-const Pen={last:null};
+const Pen={last:null,stylus:false,
+  /* Prefs stylusOnly: a finger never draws in the Pen tool, it pans the page; a mouse and a stylus draw */
+  only(){return Prefs.get('stylusOnly',false)===true;},
+  setOnly(v){Prefs.set('stylusOnly',!!v);bus.emit('prefs','stylusOnly');},
+  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');}
+};
+bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='pen') Pen.hint();});
 Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
-  enter(){status('Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
+  enter(){Pen.hint();},
   leave(){status('');Pen.last=null;},
   down(e,hit){
     if(e.button!==0||!hit||App.pinching) return;
+    if(e.pointerType==='touch'&&Pen.only()){
+      /* stylus only: a finger pans (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored */
+      if(e.isPrimary===false||Pen.stylus) return;
+      e.preventDefault();
+      const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
+      d.addEventListener('pointerdown',second,true);
+      const end=()=>{d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);};
+      d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
+      return;
+    }
+    if(e.pointerType==='pen'){Pen.stylus=true;const f=()=>{Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);};window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);}
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
