@@ -161,3 +161,6 @@ The main session's sweep of 6fb2223's build: labels show at 1280 and 1440 px, co
 Done, round 5 (all seven): look.js StripFit.layout gives labels back after the shed when More exists (Pen first, then from the start, stop at the first that doesn't fit); StripFit.fit refocuses the new More if the old one had the focus and the focus fell to body (BGN2); head.html: `#top .hist{margin-left:0}` in the 400 px block, dead 759 px declaration removed, comment says Open and Download; docs (extending, decisions, status, look.md). Measured gaps Redo to page box: 400 px 32/58, 360 px 12/38 (save,err / quiet), 320 px -22/4. smoke.js: BG1 check (Pen labelled at 900 and 390) and BGN2 check (O at 390 px keeps the focus on the live More); both fail on the old look.js (197 pass, 2 fail). Unit 275, browser part 1 199 pass.
 Next step: Opus re-review of fix round 5 (main session).
 
+
+Fix round 5 done: suites pass after it (unit 275, server 64, browser 513 passed + 1 known S-cid-1); all seven items of review round 5's checklist ticked; docs checked against the round's commit (decisions, extending, look.md and status already cover BG1 to BGN5), nothing missing.
+Next step: Opus re-review of the fix round (main session).
