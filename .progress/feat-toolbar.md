@@ -131,9 +131,9 @@ Playwright and the in-app browser, the tour open, 33 widths from 3440 to 320 px:
 ## Review round 4 (third re-review, 2026-12-06): fixes
 Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120d_fixes.md. The third re-review found nothing to fix in the main merge.
 Group A, strip menus:
-- [ ] BF1 the focus goes back into the strip only after a keyboard choice (e.detail===0); a mouse choice leaves it as before
-- [ ] BF2 the target is focused before run(), so a dialog opened from a strip menu gives the focus back to it
-- [ ] BFN1 the renderStrip restorer's effect is checked directly (setGroup with a strip menu open)
+- [x] BF1 the focus goes back into the strip only after a keyboard choice (e.detail===0); a mouse choice leaves it as before
+- [x] BF2 the target is focused before run(), so a dialog opened from a strip menu gives the focus back to it
+- [x] BFN1 the renderStrip restorer's effect is checked directly (setGroup with a strip menu open)
 Group B, labels and the top bar:
 - [ ] BF3 the 1399 px rule goes; StripFit compacts compact items one at a time from the end, the Pen last
 - [ ] BFN4 at 360 px Redo keeps at least 4 px to the page box in every chip state
@@ -141,5 +141,6 @@ Group B, labels and the top bar:
 - [ ] BFN2 docs: the page number and zoom group is what stays centred
 - [ ] BFN3 docs: the 360 px floor's reason, Previous, Next and Properties in the hide lists, the Download label
 - [ ] BFN6 docs: what runs under the page box at 320 px, measured after BFN4
-Next step: fix round 4, group A (BF1, BF2, BFN1).
+Done, group A (BF1, BF2, BFN1): core.js Menu item click takes the event, keeps the focus only for keyboard activations (detail 0), focuses the target (anchor, else live More, else #strip) right after close and before run() so a dialog records it, and re-checks after run() (body or inside .ovf counts as lost). smoke.js: mouse choice in the Shapes arrow menu and in More at 390 px (Space opens no menu), Scale from the Measure arrow and from More at 390 px then Escape, setGroup(view) with Organize Select menu open. All five fail on the old core.js / without stripBackRun in look.js; part 1 193 pass. decisions.md and extending.md updated.
+Next step: fix round 4, group B (BF3, BFN4, BFN5, BFN2, BFN3, BFN6).
 

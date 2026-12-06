@@ -574,6 +574,39 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const bn3b=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,arrow:!!a?.matches('#strip .split[data-split="shapes"] .arrow'),body:a===document.body};});
       ok('a keyboard choice in the Shapes arrow menu (Ellipse) makes the tool and leaves the focus on the arrow, not the page body',!bn3b.menu&&bn3b.tool==='ellipse'&&bn3b.arrow&&!bn3b.body,bn3b);
       await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a choice made with the mouse leaves the focus alone: Space pans afterwards instead of reopening the menu (BF1) */
+    {await eB(()=>__f.setTool('select'));await wB(80);
+      await pB.click('#strip .split[data-split="shapes"] .arrow');await wB(200);
+      await pB.click('.menu button:has(>span:text-is("Ellipse"))');await wB(250);
+      await pB.keyboard.press('Space');await wB(250);
+      const bf1a=await eB(()=>{const a=document.activeElement;return {tool:__f.App.tool,menu:!!document.querySelector('.menu'),arrow:!!a?.matches('#strip .split[data-split="shapes"] .arrow'),body:a===document.body};});
+      ok('a mouse choice in the Shapes arrow menu (Ellipse) makes the tool, doesn’t put the focus on the arrow, and Space opens no menu',bf1a.tool==='ellipse'&&!bf1a.menu&&!bf1a.arrow,bf1a);
+      await eB(()=>__f.setTool('select'));await wB(80);
+      await pB.setViewportSize({width:390,height:900});await wB(400);
+      await pB.click('#strip .more');await wB(200);
+      await pB.click('.menu button:has(>span:text-is("Line"))');await wB(250);
+      await pB.keyboard.press('Space');await wB(250);
+      const bf1b=await eB(()=>{const a=document.activeElement;return {tool:__f.App.tool,menu:!!document.querySelector('.menu'),more:a===document.querySelector('#strip .more')};});
+      ok('a mouse choice of Line in More (390 px) makes the tool, doesn’t put the focus on More, and Space opens no menu',bf1b.tool==='line'&&!bf1b.menu&&!bf1b.more,bf1b);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a dialog a strip menu's keyboard choice opens gives the focus back to the arrow, and to More, when it closes (BF2) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="measure"] .arrow').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<20;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Scale'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await pB.waitForSelector('.dlg');await wB(300);
+      const bf2o=await eB(()=>!!document.activeElement?.closest('.dlg'));
+      await pB.keyboard.press('Escape');await wB(400);
+      const bf2=await eB(()=>{const a=document.activeElement;return {dlg:!!document.querySelector('.dlg'),arrow:!!a?.matches('#strip .split[data-split="measure"] .arrow'),body:a===document.body};});
+      ok('Scale chosen from the Measure arrow with the keyboard: the dialog has the focus, and Escape gives it back to the arrow',bf2o&&!bf2.dlg&&bf2.arrow&&!bf2.body,[bf2o,bf2]);
+      await pB.setViewportSize({width:390,height:900});await wB(400);
+      await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<40;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Scale'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await pB.waitForSelector('.dlg');await wB(300);
+      await pB.keyboard.press('Escape');await wB(400);
+      const bf2b=await eB(()=>{const a=document.activeElement;return {dlg:!!document.querySelector('.dlg'),more:a===document.querySelector('#strip .more'),body:a===document.body};});
+      ok('Scale chosen from More (390 px) with the keyboard: Escape in the dialog gives the focus back to More',!bf2b.dlg&&bf2b.more&&!bf2b.body,bf2b);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));await wB(80);}
     /* a strip menu open while the group changes under it (Ctrl+F in Organize) is closed, and the focus isn't body (BEN1) */
     {await pB.click('#rail [data-group="organize"]');await wB(400);
       await eB(()=>document.querySelector('#strip [data-act="org-select"]').focus());
@@ -582,6 +615,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pB.keyboard.press('Control+f');await wB(400);
       const bn1=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),body:a===document.body,tag:a?.tagName,group:__f.App.group};});
       ok('in Organize a strip menu open at Ctrl+F is closed with the group change, and the focus isn’t on the page body',bn1o&&!bn1.menu&&!bn1.body&&bn1.group!=='organize',bn1);
+      await pB.keyboard.press('Escape');await wB(150);
+      /* the renderStrip restorer itself (BFN1): the group changes under an open menu with no find bar to take the focus */
+      await pB.click('#rail [data-group="organize"]');await wB(400);
+      await eB(()=>document.querySelector('#strip [data-act="org-select"]').focus());
+      await pB.keyboard.press('Enter');await wB(250);
+      const bfn1o=await pB.$('.menu')!==null;
+      await eB(()=>__f.setGroup('view'));await wB(300);
+      const bfn1=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),body:a===document.body,inStrip:!!a?.closest('#strip')||a?.id==='strip',group:__f.App.group};});
+      ok('a strip menu open while the group changes (setGroup, no find bar): the menu is closed and the focus stays in the strip, not on the page body',bfn1o&&!bfn1.menu&&bfn1.inStrip&&!bfn1.body,bfn1);
       await pB.keyboard.press('Escape');await wB(150);
       await pB.click('#rail [data-group="comment"]');await wB(300);}
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);

@@ -170,15 +170,21 @@ const Menu={
       const lead=radio?`<span class="ck">${it.checked?icon('check','i s'):''}</span>`:it.icon?icon(it.icon,'i s'):'';
       const b=h('button',{type:'button',role:radio?'menuitemradio':'menuitem','aria-checked':radio?String(!!it.checked):null,disabled:it.disabled||null,
         html:lead+`<span>${esc(it.label)}</span>`+(it.kbd?`<span class="kbd">${esc(it.kbd)}</span>`:'')});
-      b.addEventListener('click',()=>{
-        /* a strip menu's choice made from the menu keeps the focus in the strip (the closing menu would drop it to body) */
-        const keep=at instanceof Element&&!!at.closest('#strip')&&m.contains(document.activeElement);
-        this.close();it.run?.();
-        const ae=document.activeElement;
-        if(keep&&(!ae||ae===document.body)){
+      b.addEventListener('click',e=>{
+        /* a strip menu's choice made with the keyboard keeps the focus in the strip (the closing menu would drop it to body);
+           a mouse click (detail 1) leaves it as it was. The target is focused before run(), so a dialog opened by the choice gives the focus back to it */
+        const keep=e.detail===0&&at instanceof Element&&!!at.closest('#strip')&&m.contains(document.activeElement);
+        const back=()=>{
           const s=document.getElementById('strip'),t=at.isConnected&&!at.closest('.ovf')?at:s?.querySelector('.more');
           if(t) t.focus();
           if(s&&document.activeElement!==t){s.tabIndex=-1;s.focus();}
+        };
+        this.close();
+        if(keep) back();
+        it.run?.();
+        if(keep){
+          const ae=document.activeElement;
+          if(!ae||ae===document.body||(ae.closest&&ae.closest('#strip .ovf'))) back();
         }
       });
       m.append(b);
