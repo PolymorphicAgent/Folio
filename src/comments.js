@@ -524,8 +524,9 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
     let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'):null;
-    if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw)) o=null;
-    const base=o?inkAbs(o):[],pts=[hit.x,hit.y],tol=0.6/App.z;
+    if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
+    const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
+    const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
     History.push('Draw');
     if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);}
     setInk(o,[...base,pts]);syncObjs(v);
@@ -534,7 +535,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     Drag.track(e,ev=>{
       const cs=ev.getCoalescedEvents?.();
       for(const c of cs?.length?cs:[ev]){
-        const P=clientToNative(v,c.clientX,c.clientY),n=pts.length;
+        const P=inPg(clientToNative(v,c.clientX,c.clientY)),n=pts.length;
         if(Math.hypot(P.x-pts[n-2],P.y-pts[n-1])>=tol) pts.push(P.x,P.y);
       }
       if(!raf) raf=requestAnimationFrame(draw);
@@ -546,6 +547,40 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     },()=>{cancelAnimationFrame(raf);History.revert();});
   }
 });
+
+/* The pen's color dot on its strip button, and a ring under the pointer showing the stroke's thickness at the zoom */
+const PenDot={
+  paint(){const b=$('#strip [data-tool="pen"]');if(b) b.style.setProperty('--pc',CmStyle.get('ink').color);}
+};
+{
+  const rs0=renderStrip;
+  renderStrip=function(...a){const r=rs0.apply(this,a);PenDot.paint();return r;};
+  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}});
+}
+const PenRing={
+  el:null,x:0,y:0,touch:false,
+  hide(){if(this.el) this.el.hidden=true;},
+  pageAt(x,y){return document.elementFromPoint(x,y)?.closest?.('#pages .pw')?._v||null;},
+  /* show it at a client point for a mouse or stylus; never for touch, off the pages, with another tool or during a pinch */
+  at(x,y){
+    this.x=x;this.y=y;
+    const v=App.tool==='pen'&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
+    if(!v||!v.p){this.hide();return;}
+    if(!this.el){this.el=h('div',{class:'pen-ring',hidden:true,'aria-hidden':'true'});document.body.append(this.el);}
+    const d=Math.max(6,(CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
+    s.width=s.height=d+'px';s.transform=`translate(${x-d/2}px,${y-d/2}px)`;this.el.dataset.d=d.toFixed(2);this.el.hidden=false;
+  },
+  refresh(){if(this.el&&!this.el.hidden) this.at(this.x,this.y);},
+  ev(e){
+    if(e.pointerType==='touch'){this.touch=true;this.hide();return;}
+    this.touch=false;this.at(e.clientX,e.clientY);
+  }
+};
+for(const t of ['pointermove','pointerdown']) window.addEventListener(t,e=>PenRing.ev(e),{capture:true,passive:true});
+document.documentElement.addEventListener('pointerleave',()=>PenRing.hide());
+window.addEventListener('blur',()=>PenRing.hide());
+bus.on('tool',()=>PenRing.hide());
+for(const t of ['pinch','zoom']) bus.on(t,()=>{if(t==='pinch') PenRing.hide();else requestAnimationFrame(()=>PenRing.refresh());});
 
 /* ===== Text box: a bordered text comment (click for a 2.5-inch box, or drag to set its width) ===== */
 Tools.add({id:'textbox',label:'Text box',icon:'textbox',key:'x',

@@ -924,6 +924,105 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('Escape');await wT(100);
     await pT.close();
   }
+  /* ----- v1.2.1 step B: the Pen's color dot, the ring, strokes inside the page, joining ----- */
+  {
+    const pK=await b.newPage({viewport:{width:1500,height:900}});pK.on('pageerror',e=>errs.push(e.message));
+    await pK.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    const eK=(f,a)=>pK.evaluate(f,a),wK=ms=>pK.waitForTimeout(ms);
+    const openK=async()=>{await pK.goto('http://127.0.0.1:'+HP+'/index.html');await pK.waitForFunction(()=>window.__f);
+      const [fcK]=await Promise.all([pK.waitForEvent('filechooser'),pK.click('#hmain .tile[data-act="open"]')]);await fcK.setFiles(path.join(process.argv[2],'test.pdf'));
+      await pK.waitForFunction(()=>__f.App.pages.length===2);await pK.click('#rail [data-group="comment"]');await wK(300);};
+    await openK();await eK(()=>localStorage.removeItem('folio:cmStyle'));await openK();
+    const penK='#strip [data-tool="pen"]';
+    const dotK=()=>eK(()=>{const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {bg:c.backgroundColor,pos:c.position,w:c.width,bw:c.borderTopWidth,btn:b.offsetWidth};});
+    /* the dot follows the color */
+    await eK(()=>__f.setTool('pen'));await wK(100);
+    const d0K=await dotK();
+    await pK.click(penK);await wK(150);await pK.click('.to-pop .sw[data-c="#2e7d32"]');await wK(100);
+    const d1K=await dotK();
+    ok('the Pen button shows its color as an outlined dot, and a swatch repaints it',d0K.bg==='rgb(198, 40, 40)'&&d1K.bg==='rgb(46, 125, 50)'&&d1K.pos==='absolute'&&d1K.bw!=='0px'&&d1K.btn===d0K.btn,[d0K,d1K]);
+    await eK(()=>__f.CmStyle.save('ink',{color:'#1f5fd6'}));await wK(60);
+    ok('the dot follows a color set in code (the cmstyle event)',(await dotK()).bg==='rgb(31, 95, 214)');
+    await eK(()=>__f.Viewer.build());await wK(200);
+    ok('the dot survives a rebuild of the page',(await dotK()).bg==='rgb(31, 95, 214)');
+    await pK.keyboard.press('Escape');await wK(100);
+    await eK(()=>__f.CmStyle.save('ink',{sw:8,opacity:1}));
+    await SHOT(pK,'shot-pen-dot-1500.png',{clip:{x:0,y:0,width:1500,height:130}});
+    /* the ring */
+    await eK(()=>{__f.setTool('pen');__f.setZoom(1);__f.goToPage(0);});await wK(400);
+    const pgK=()=>eK(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height,z:v.zoom()};});
+    const ringK=()=>eK(()=>{const e=document.querySelector('.pen-ring');if(!e||e.hidden||getComputedStyle(e).display==='none') return null;const r=e.getBoundingClientRect();return {d:r.width,cx:r.left+r.width/2,cy:r.top+r.height/2,pe:getComputedStyle(e).pointerEvents};});
+    let rgK=await pgK();
+    const hx=()=>rgK.l+rgK.w*0.3,hy=()=>Math.max(rgK.t+60,200);
+    await pK.mouse.move(rgK.l+rgK.w*0.5,rgK.t+rgK.h*0.4);await wK(80);
+    let r1K=await ringK();
+    ok('the ring under the pointer has the stroke width times the page scale, and takes no pointer events',!!r1K&&Math.abs(r1K.d-8*rgK.z)<0.1&&Math.abs(r1K.cx-(rgK.l+rgK.w*0.5))<0.6&&r1K.pe==='none',[r1K,rgK]);
+    await SHOT(pK,'shot-pen-ring-1500.png',{clip:{x:Math.round(rgK.l+rgK.w*0.5-120),y:Math.round(rgK.t+rgK.h*0.4-90),width:240,height:180}});
+    await eK(()=>__f.setZoom(2));await wK(500);
+    rgK=await pgK();r1K=await ringK();
+    ok('the ring follows a zoom change',!!r1K&&Math.abs(r1K.d-8*rgK.z)<0.1&&rgK.z>1.5,[r1K,rgK]);
+    await eK(()=>__f.CmStyle.save('ink',{sw:0.5}));await wK(60);
+    r1K=await ringK();
+    ok('a thin pen keeps a small minimum ring',!!r1K&&r1K.d>=5.9,r1K);
+    await eK(()=>__f.CmStyle.save('ink',{sw:8}));await wK(60);
+    await pK.mouse.move(5,5);await wK(80);
+    ok('no ring off the pages',await ringK()===null);
+    await pK.mouse.move(hx(),hy());await wK(80);
+    ok('the ring is back over a page',!!await ringK());
+    await eK(()=>__f.setTool('highlight'));await wK(60);
+    ok('no ring with another tool',await ringK()===null);
+    await eK(()=>__f.setTool('pen'));await pK.mouse.move(hx()+3,hy()+3);await wK(80);
+    ok('the ring is back with the Pen',!!await ringK());
+    await eK(()=>{__f.App.pinching=true;});await pK.mouse.move(hx()+6,hy()+6);await wK(60);
+    ok('no ring during a pinch',await ringK()===null);
+    await eK(()=>{__f.App.pinching=false;});
+    await eK(([x,y])=>{document.elementFromPoint(x,y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'touch',pointerId:9,isPrimary:true,clientX:x,clientY:y}));},[hx(),hy()]);await wK(60);
+    ok('no ring for touch',await ringK()===null);
+    await pK.mouse.move(hx(),hy());await wK(80);
+    ok('a mouse after a touch shows it again',!!await ringK());
+    await eK(()=>document.documentElement.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse',pointerId:1})));await wK(60);
+    ok('the ring hides when the pointer leaves the window',await ringK()===null);
+    await eK(([x,y])=>{document.elementFromPoint(x,y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'pen',pointerId:7,isPrimary:true,clientX:x,clientY:y}));},[hx(),hy()]);await wK(60);
+    ok('a stylus hovering shows the ring',!!await ringK());
+    /* strokes stay inside the page */
+    await eK(()=>{__f.setZoom(1);__f.goToPage(0);});await wK(400);
+    const strokeK=async(fr,to)=>{const r=await pgK();await pK.mouse.move(r.l+r.w*fr[0],r.t+r.h*fr[1]);await pK.mouse.down();
+      await pK.mouse.move(r.l+r.w*to[0],r.t+r.h*to[1],{steps:8});await pK.mouse.up();await wK(150);};
+    const boxK=pi=>eK(async pi=>{const p=__f.App.pages[pi],o=p.objs.filter(x=>x.type==='ink').pop(),c=p.crop||{x:0,y:0,w:p.w,h:p.h};
+      const r=await __f.Out.build(__f.App.pages,'t'),L=window.PDFLib,d=await L.PDFDocument.load(r.bytes),pg=d.getPage(pi);
+      let rect=null;const an=pg.node.Annots();for(let i=0;an&&i<an.size();i++){const o2=an.lookup(i);if(o2.get(L.PDFName.of('Subtype'))?.toString()==='/Ink') rect=o2.get(L.PDFName.of('Rect')).asArray().map(n=>n.asNumber());}
+      const cb=pg.getCropBox();return {o:{x:o.x,y:o.y,w:o.w,h:o.h,sw:o.sw},c,rect,cb:[cb.x,cb.y,cb.x+cb.width,cb.y+cb.height]};},pi);
+    await eK(()=>__f.CmStyle.save('ink',{sw:10,color:'#c62828',opacity:1}));
+    await strokeK([0.5,0.5],[1.25,0.5]);await strokeK([0.5,0.5],[0.5,-0.2]);
+    let bxK=await boxK(0);const m0=5;
+    const inK=(o,c,m)=>o.x>=c.x-m-0.01&&o.y>=c.y-m-0.01&&o.x+o.w<=c.x+c.w+m+0.01&&o.y+o.h<=c.y+c.h+m+0.01;
+    /* the writer pads an ink annotation's /Rect by the stroke width once more (save.js annRect), so the saved Rect may reach the crop plus 1.5 widths */
+    const rcK=(r,c,m)=>!!r&&r[0]>=c[0]-m-0.6&&r[2]<=c[2]+m+0.6&&r[1]>=c[1]-m-0.6&&r[3]<=c[3]+m+0.6;
+    ok('a stroke dragged past the page edge stays within the crop plus half its width (its box)',inK(bxK.o,bxK.c,m0),bxK);
+    ok('and so does the saved /Rect',rcK(bxK.rect,bxK.cb,m0+bxK.o.sw),bxK);
+    ok('the stroke reaches the edge it was dragged to',bxK.o.y<=bxK.c.y+0.5||bxK.o.x+bxK.o.w>=bxK.c.x+bxK.c.w-0.5,bxK);
+    /* a cropped page */
+    await eK(()=>{const p=__f.App.pages[1];p.crop={x:60,y:80,w:240,h:260};__f.Viewer.build();__f.goToPage(1);});await wK(500);
+    const r2K=await eK(()=>{const r=__f.Viewer.views.get(__f.App.pages[1].id).wrap.getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
+    await pK.mouse.move(r2K[0]+r2K[2]*0.5,r2K[1]+r2K[3]*0.5);await pK.mouse.down();await pK.mouse.move(r2K[0]+r2K[2]+80,r2K[1]-60,{steps:8});await pK.mouse.up();await wK(150);
+    bxK=await boxK(1);
+    ok('on a cropped page the stroke stays within the crop box plus half its width, and so does the saved /Rect',inK(bxK.o,bxK.c,m0)&&rcK(bxK.rect,bxK.cb,m0+bxK.o.sw),bxK);
+    /* joining: the same style joins, a changed opacity or thickness starts a new drawing */
+    await eK(()=>{__f.App.pages[1].crop=null;__f.Viewer.build();__f.goToPage(0);});await wK(500);
+    const cntK=()=>eK(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').length);
+    const n0K=await cntK();
+    await strokeK([0.2,0.3],[0.3,0.3]);await strokeK([0.2,0.35],[0.3,0.35]);
+    ok('two quick strokes of the same style form one drawing',await cntK()===n0K+1);
+    await eK(()=>__f.CmStyle.save('ink',{opacity:0.5}));
+    await strokeK([0.2,0.4],[0.3,0.4]);
+    ok('a changed opacity starts a new drawing',await cntK()===n0K+2);
+    await strokeK([0.2,0.45],[0.3,0.45]);
+    ok('and the next stroke of that opacity joins it',await cntK()===n0K+2);
+    await eK(()=>__f.CmStyle.save('ink',{sw:4}));
+    await strokeK([0.2,0.5],[0.3,0.5]);
+    ok('a changed thickness starts a new drawing',await cntK()===n0K+3);
+    await pK.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}

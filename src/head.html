@@ -1087,6 +1087,10 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 .to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 .to-choice{display:flex;gap:6px}
 .to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+#strip .tool[data-tool="pen"]{position:relative}
+#strip .tool[data-tool="pen"]::after{content:"";position:absolute;left:21px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--pc,#c62828);border:2px solid var(--ink);box-sizing:content-box;margin:-2px;pointer-events:none}
+.pen-ring{position:fixed;left:0;top:0;z-index:9000;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:none;box-sizing:border-box}
+.pen-ring[hidden]{display:none}
 /* @@CSS */
 </style>
 </head>
