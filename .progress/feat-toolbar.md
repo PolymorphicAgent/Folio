@@ -99,3 +99,23 @@ Suites: unit 275, browser parts 1 (174), 2 (134 + 1 known), 3 (138) pass; the fo
 Checks fail on 9107508~1's organize.js/export.js (BD3 x2, BD4). Unit 275, browser part 1 179 pass.
 Fix round 2 done: suites pass after it (unit 275, server 64, browser 449 passed + 1 known S-cid-1); docs checked against the round's commits (status, decisions, extending, files already cover BD1-BD5), nothing missing.
 Next step: Opus re-review of the fix round (main session).
+
+## Main merged in (2026-12-05)
+main at aa65005 (v1.1.3, v1.1.5) merged in at eb4f550. Conflicts only in tests: page.py (the toolbar's window.__f names plus main's window.__fi line) and smoke.js (main's measurement click checks, then pickTool for Perimeter). Suites after the merge: unit 275, server 64, browser 495 passed and 1 known (S-cid-1).
+
+## Review round 3 (second re-review of fix round 2, 2026-12-05): fixes
+Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120c_fixes.md.
+Group A, strip menus never drop the focus to body:
+- [ ] BE1 BDN1's More check rebuilds More (main part rect to line) and asserts the focused More is the new node
+- [ ] BEN1 closeStripMenu runs in renderStrip; its restorer runs after the rebuild unless something else has the focus
+- [ ] BEN2 the restorer skips an anchor hidden in .ovf (then the live More, then #strip)
+- [ ] BEN3 a keyboard choice in a split's menu or More leaves the focus in the strip
+Group B, the top bar at every width, and a check that sees sibling overlaps:
+- [ ] BE5 the overlap check exempts only DOM containment
+- [ ] BE2 base grid `minmax(0,1fr) auto minmax(max-content,1fr)`: no overlap from 1101 to 1139 px; the pager centred in wide windows
+- [ ] BE3 the zoom box hides at 400 px and narrower; 320 px settled (340 px rule or a documented 360 px floor)
+- [ ] BE4 the chip's label and compact padding go at 1040 px; widths 1001 to 1060 with the lock and the busy and error chips
+- [ ] BEN4 the padding check covers its whole range
+- [ ] BEN5 where new top-bar CSS goes (head.html comment, files.md, extending.md, CLAUDE.md)
+- [ ] BEN6 decisions.md lists Page images' This page
+Next step: fix round 3, group A (BE1, BEN1, BEN2, BEN3).
