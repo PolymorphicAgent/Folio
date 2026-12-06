@@ -90,11 +90,23 @@ function closeStripMenu(){
   const was=c.m.contains(document.activeElement),more=at.matches('.more');
   Menu.close();
   return ()=>{
-    const t=at.isConnected?at:more?$('#strip .more'):null;
+    /* an anchor the re-fit moved into More (.ovf is display:none) can't take the focus: the live More does */
+    const live=at.isConnected&&!at.closest('.ovf');
+    const t=live?at:$('#strip .more');
     if(more&&t) t.setAttribute('aria-expanded','false');
-    if(was){const f=t||$('#strip');if(f===$('#strip')) f.tabIndex=-1;f.focus();}
+    /* nothing to do when something else (the find bar, a dialog) already has the focus */
+    const ae=document.activeElement;
+    if(was&&(!ae||ae===document.body)){
+      const f=t||$('#strip');
+      if(f.id==='strip') f.tabIndex=-1;
+      f.focus();
+      if(document.activeElement!==f){const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
   };
 }
+/* the restorer of a menu that renderStrip closed; look.js's renderStrip wrapper runs it once the strip is re-fitted */
+let stripBack=null;
+function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
   const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
@@ -105,6 +117,8 @@ function splitBtn(sp){
   return w;
 }
 function renderStrip(){
+  const prevBack=stripBack,nowBack=closeStripMenu();
+  stripBack=()=>{prevBack?.();nowBack();};
   const s=$('#strip');s.textContent='';
   const g=group(App.group);
   const items=g.bare?[...g.items]:[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];

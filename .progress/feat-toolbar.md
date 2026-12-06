@@ -106,10 +106,10 @@ main at aa65005 (v1.1.3, v1.1.5) merged in at eb4f550. Conflicts only in tests: 
 ## Review round 3 (second re-review of fix round 2, 2026-12-05): fixes
 Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120c_fixes.md.
 Group A, strip menus never drop the focus to body:
-- [ ] BE1 BDN1's More check rebuilds More (main part rect to line) and asserts the focused More is the new node
-- [ ] BEN1 closeStripMenu runs in renderStrip; its restorer runs after the rebuild unless something else has the focus
-- [ ] BEN2 the restorer skips an anchor hidden in .ovf (then the live More, then #strip)
-- [ ] BEN3 a keyboard choice in a split's menu or More leaves the focus in the strip
+- [x] BE1 BDN1's More check rebuilds More (main part rect to line) and asserts the focused More is the new node
+- [x] BEN1 closeStripMenu runs in renderStrip; its restorer runs after the rebuild unless something else has the focus
+- [x] BEN2 the restorer skips an anchor hidden in .ovf (then the live More, then #strip)
+- [x] BEN3 a keyboard choice in a split's menu or More leaves the focus in the strip
 Group B, the top bar at every width, and a check that sees sibling overlaps:
 - [ ] BE5 the overlap check exempts only DOM containment
 - [ ] BE2 base grid `minmax(0,1fr) auto minmax(max-content,1fr)`: no overlap from 1101 to 1139 px; the pager centred in wide windows
@@ -118,4 +118,5 @@ Group B, the top bar at every width, and a check that sees sibling overlaps:
 - [ ] BEN4 the padding check covers its whole range
 - [ ] BEN5 where new top-bar CSS goes (head.html comment, files.md, extending.md, CLAUDE.md)
 - [ ] BEN6 decisions.md lists Page images' This page
-Next step: fix round 3, group A (BE1, BEN1, BEN2, BEN3).
+Done, group A (BE1, BEN1, BEN2, BEN3): app.js restorer skips an anchor in .ovf (live More, then #strip), acts only if the focus is on body, and re-focuses #strip if the focus didn't move; renderStrip calls closeStripMenu() first and keeps the restorer in `stripBack`, which look.js's renderStrip wrapper runs after StripFit.fit(); core.js Menu item click keeps the focus in the strip after a choice (anchor, else More, else #strip). smoke.js (step B): BDN1 check rewritten (rect to line, old More tagged), More choice, narrowing with a split's menu open, Shapes arrow choice, Ctrl+F in Organize. Unit 275, browser part 1 185 pass. Tests can't read Menu.cur (not in __f): they look for .menu in the DOM.
+Next step: Group B (BE5, BE2, BE3, BE4, BEN4, BEN5, BEN6).

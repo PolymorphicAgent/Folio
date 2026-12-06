@@ -531,14 +531,59 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
         ok('More ticks only the tool in use: nothing with Select, only Line after choosing Line (no tick on Rectangle or Distance)',c0B.ck.length===0&&c1B.ck.join()==='Line'&&c0B.ex==='true'&&c1B.ex==='true'&&exB==='false',[c0B,c1B,exB]);
         await eB(()=>__f.setTool('select'));await wB(80);
       }else ok('More ticks only the tool in use (Shapes was not hidden at 390 px)',false,c0B);}
-    /* a tool key pressed while More's menu is open closes it, and More (rebuilt) has the focus and says aria-expanded false */
-    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(80);
+    /* a tool key pressed while More's menu is open closes it; with Rectangle the split's main part, L makes Line it, the strip
+       re-fits and More is replaced: the new More (not the old node) has the focus and says aria-expanded false (BE1) */
+    {await eB(()=>{__f.setTool('rect');__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(150);
+      const bdPre=await eB(()=>{document.querySelector('#strip .more').dataset.bdOld='1';return document.querySelector('#strip .split[data-split="shapes"] .main,#strip [data-tool="rect"]')?.dataset.tool||'hidden';});
       await pB.keyboard.press('Enter');await wB(250);
       const bdOpen=await pB.$('.menu')!==null;
       await pB.keyboard.press('l');await wB(300);
-      const bdn=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:m?.getAttribute('aria-expanded'),onMore:a===m,inStrip:!!a?.closest('#strip'),body:a===document.body};});
-      ok('a tool key pressed with More open closes the menu, makes the tool, and the live More has aria-expanded false and the focus',bdOpen&&!bdn.menu&&bdn.tool==='line'&&bdn.ex==='false'&&bdn.onMore,bdn);
+      const bdn=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:m?.getAttribute('aria-expanded'),onMore:a===m,fresh:!!m&&!m.dataset.bdOld,split:__f.Prefs.get('split-shapes',null),body:a===document.body};});
+      ok('a tool key pressed with More open (Shapes shows Rectangle, L picks Line) closes the menu, and the rebuilt More has aria-expanded false and the focus',bdOpen&&!bdn.menu&&bdn.tool==='line'&&bdn.split==='line'&&bdn.ex==='false'&&bdn.onMore&&bdn.fresh,[bdPre,bdn]);
       await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a choice made with the keyboard in More's menu leaves the focus in the strip (BEN3) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<40;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Line'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await wB(300);
+      const bn3=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,inStrip:!!a?.closest('#strip')||a?.id==='strip',more:a===document.querySelector('#strip .more'),body:a===document.body};});
+      ok('a keyboard choice in More (Line) makes the tool and keeps the focus in the strip, not on the page body',!bn3.menu&&bn3.tool==='line'&&bn3.inStrip&&!bn3.body,bn3);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* the split's arrow menu shed into More while it is open (BEN2): the focus goes to More, not body */
+    {let wLast=0,wShed=0;
+      for(let w=1500;w>=500;w-=20){await pB.setViewportSize({width:w,height:900});await wB(200);
+        const shown=await eB(()=>{const sp=document.querySelector('#strip .split[data-split="shapes"]');return !!sp&&!sp.classList.contains('ovf');});
+        if(shown) wLast=w;else if(wLast){wShed=w;break;}}
+      let bn2=null;
+      if(wLast&&wShed){
+        await pB.setViewportSize({width:wLast,height:900});await wB(300);
+        await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});
+        await pB.keyboard.press('Enter');await wB(200);
+        const open0=await pB.$('.menu')!==null;
+        await pB.setViewportSize({width:wShed,height:900});await wB(500);
+        bn2=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),onMore:a===document.querySelector('#strip .more'),inStrip:!!a?.closest('#strip')||a?.id==='strip',body:a===document.body};});
+        bn2.open0=open0;
+      }
+      ok('a split’s arrow menu open while the window narrows until the split goes into More: no menu is left and the focus is on More, never on the page body',!!bn2&&bn2.open0&&!bn2.menu&&bn2.inStrip&&!bn2.body&&bn2.onMore,[wLast,wShed,bn2]);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));}
+    /* a keyboard choice in a split's arrow menu leaves the focus on the arrow (BEN3) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<20;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Ellipse'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await wB(250);
+      const bn3b=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,arrow:!!a?.matches('#strip .split[data-split="shapes"] .arrow'),body:a===document.body};});
+      ok('a keyboard choice in the Shapes arrow menu (Ellipse) makes the tool and leaves the focus on the arrow, not the page body',!bn3b.menu&&bn3b.tool==='ellipse'&&bn3b.arrow&&!bn3b.body,bn3b);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a strip menu open while the group changes under it (Ctrl+F in Organize) is closed, and the focus isn't body (BEN1) */
+    {await pB.click('#rail [data-group="organize"]');await wB(400);
+      await eB(()=>document.querySelector('#strip [data-act="org-select"]').focus());
+      await pB.keyboard.press('Enter');await wB(250);
+      const bn1o=await pB.$('.menu')!==null;
+      await pB.keyboard.press('Control+f');await wB(400);
+      const bn1=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),body:a===document.body,tag:a?.tagName,group:__f.App.group};});
+      ok('in Organize a strip menu open at Ctrl+F is closed with the group change, and the focus isn’t on the page body',bn1o&&!bn1.menu&&!bn1.body&&bn1.group!=='organize',bn1);
+      await pB.keyboard.press('Escape');await wB(150);
+      await pB.click('#rail [data-group="comment"]');await wB(300);}
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);

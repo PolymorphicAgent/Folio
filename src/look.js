@@ -346,7 +346,7 @@ const StripFit={
 };
 {
   const rs0=renderStrip;
-  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();return r;};
+  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();stripBackRun();return r;};
 }
 bus.on('tool',()=>StripFit.mark());
 Boot.push(()=>{const s=$('#strip');if(s&&window.ResizeObserver) new ResizeObserver(debounce(()=>StripFit.fit(),60)).observe(s);StripFit.fit();});
