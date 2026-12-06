@@ -96,6 +96,14 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 pdfmetrics.registerFont(TTFont('Carlito', CARLITO))
 c = canvas.Canvas(os.path.join(D, 'font.pdf'), pagesize=letter); c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Quarterly figures 2024'); c.drawString(72, H - 130, 'Second line here'); c.save()
+# Lines in an embedded DejaVu Sans subset, whose widths differ from the standard family's: a narrowed edit has to keep the spaces around the changed word
+pdfmetrics.registerFont(TTFont('DejaVu', testenv.font('DejaVuSans.ttf')))
+c = canvas.Canvas(os.path.join(D, 'garden.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'The tomatoes did well this year, the beans less so.')
+c.drawString(72, H - 160, 'Next meeting: the first Tuesday of the month.')
+c.drawString(72, H - 188, 'Lilli will fill all hills  and  beans less so.')
+c.drawString(72, H - 216, 'The meeting ends at noon sharp')
+c.save()
 c = canvas.Canvas(os.path.join(D, 'font3.pdf'), pagesize=letter)
 for n in (1, 2, 3):
     c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Page %d quarterly figures' % n); c.drawString(72, H - 130, 'Second line here'); c.showPage()

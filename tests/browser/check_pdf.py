@@ -69,6 +69,10 @@ def facts(data, q):
     doc = pdfium.PdfDocument(data)
     if q.get('forms'): doc.init_forms()
     f['text'] = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    if q.get('chars'):  # per page: each character with its box [left, bottom, right, top] as pdfium reads them
+        f['chars'] = []
+        for i in range(len(doc)):
+            tp = doc[i].get_textpage(); f['chars'].append([[tp.get_text_range(k, 1)] + [round(v, 2) for v in tp.get_charbox(k)] for k in range(tp.count_chars())])
     f['px'] = []
     for pi, x0, y0, x1, y1 in q.get('px', []):
         im = doc[pi].render(scale=2).to_pil().convert('RGB').crop((int(x0 * 2), int(y0 * 2), int(x1 * 2), int(y1 * 2)))

@@ -211,13 +211,13 @@ function coverAt(covers,x,y){
   }
   return -1;
 }
-/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs]:
+/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs, reach, start reach]:
    within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
 function onBase(B,x,y){
   for(const b of B||[]){
     const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
-    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s;/* b[6]: how far past its ends, in em */
-    if(d<=0.4*s&&u>=-e&&u<=L+e) return true;
+    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s,e0=(b[7]??b[6]??0.3)*s;/* b[6]: how far past its end, b[7]: past its start (default b[6]), in em */
+    if(d<=0.4*s&&u>=-e0&&u<=L+e) return true;
   }
   return false;
 }
@@ -561,6 +561,23 @@ function lineChars(m,l){
   while(out.length&&/\s/.test(out[out.length-1].ch)) out.pop();
   return out.map(c=>c.ch).join('')===l.text?out:null;
 }
+/* Moves a line's characters to where the PDF's own font puts them: each run's glyph widths (when the font is loaded and
+   has all the run's characters) scaled so the run still ends where it did. lineChars' estimate uses a standard family's widths
+   and is off by a couple of points mid-line. Done once per line. */
+function lineRefine(C,p,m){
+  if(C.rf) return;
+  C.rf=true;
+  const runs=new Map();
+  for(const c of C) if(c.it){const L=runs.get(c.it)||[];L.push(c);runs.set(c.it,L);}
+  for(const [it,L] of runs){
+    const PF=it.font?PdfFonts.load(p.src,it.font,m.page):null;
+    if(!PF||it.dir==='rtl'||L.length!==it.str.length||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
+    const w=L.map(c=>{const g=PF.map.get(c.ch);return g?g.w:charW(c.ch,it.fam)/100;}),tot=w.reduce((a,b)=>a+b,0);
+    if(!(tot>0)) continue;
+    let acc=0;
+    L.forEach((c,k)=>{c.x0=it.ux+it.w*acc/tot;acc+=w[k];c.x1=it.ux+it.w*acc/tot;});
+  }
+}
 /* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
 function charColors(v,l,C){
   const c=v?.canvas;
@@ -599,6 +616,7 @@ function keepLine(o,p,t0){
   const I=EditKeep.get(o),pt=o.patch&&p.objs.find(x=>x.id===o.patch),t1=o.text||'';
   if(!I||!pt||t1===t0||/\n/.test(t1)||I.text!==t0) return;
   const {l,C,cols,m}=I,n=t0.length;
+  lineRefine(C,p,m);
   let [a,b]=editSpan(t0,t1);
   if(!a&&!b) return;/* all of it changed: the whole line stays one edit */
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
@@ -610,7 +628,7 @@ function keepLine(o,p,t0){
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
     Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
-      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15].map(v=>Math.round(v*100)/100)]});
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,/\s/.test(t0[n-b]||'x')?0.08:0.15,/\s/.test(t0[a-1]||'x')?0.08:0.15].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});

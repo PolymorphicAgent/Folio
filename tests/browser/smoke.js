@@ -1019,6 +1019,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p17.keyboard.press('End');await p17.keyboard.type('t');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
   const s3h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,text:o.text};});
   ok('a legacy edit resized in the Inspector between sessions isn’t written back inline by the next text-only session',!s3h.inl&&/numbersst$/.test(s3h.text),[L26i,s3h]);
+  /* ----- A narrowed inline edit keeps the spaces around the changed word (AH1): the line's characters sit where the PDF's font puts them, and the write never takes a space outside the changed span ----- */
+  const [fc26w]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26w.setFiles(path.join(D7,'garden.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const at26w=re=>e17(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text};},re);
+  const ed26w=async(re,text)=>{const q=await at26w(re);await p17.keyboard.press('e');await p17.mouse.click(q.x,q.y);await p17.waitForTimeout(500);await p17.keyboard.press('Control+a');await p17.keyboard.type(text);await p17.keyboard.press('Escape');await p17.waitForTimeout(900);return q.text;};
+  await ed26w('tomatoes','The tomatoes did well this year, the peas less so.');
+  const o26w=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&/^peas/.test(o.text)),I=o&&f.PdfFonts.of(o);return o&&I&&{x:o.x,inl:!!o.inl&&o.inl===f.inlKey(o),text:o.text};});
+  await ed26w('Next meeting','Last meeting: the first Tuesday of the month.');
+  await ed26w('Lilli','Lilli will fill all hills  and  peas less so.');
+  await ed26w('meeting ends','The meeting ends at noon later');
+  const C0w=facts(path.join(D7,'garden.pdf'),{chars:1}).chars?.[0]||[],T0w=C0w.map(c=>c[0]).join(''),b0w=C0w[T0w.indexOf('beans')-1]?.[3];/* the space before it ends where 'b' starts */
+  const [dl26w]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26w=path.join(D7,'garden-saved.pdf');await dl26w.saveAs(f26w);const F26w=facts(f26w,{chars:1}),C26w=F26w.chars?.[0]||[];
+  const gap26w=(s1,s2)=>{/* the gap between the end of the first occurrence of word s1 and the start of the next s2 */const t=C26w.map(c=>c[0]).join(''),k=t.indexOf(s1),j=k<0?-1:t.indexOf(s2,k+s1.length);return j<0?null:C26w[j][1]-C26w[k+s1.length-1][3];};
+  const sp26w=0.318*12;
+  ok('a narrowed inline edit sits where the PDF font puts the word it narrows to, and the saved file keeps the space before it',o26w&&o26w.inl&&b0w!=null&&Math.abs(o26w.x-b0w)<0.5&&(gap26w('the','peas')??0)>=0.8*sp26w,[o26w,b0w,gap26w('the','peas'),(F26w.text?.[0]||'').slice(0,60)]);
+  ok('a changed word at the start of a line and one at the end are saved whole, with the line’s other words',/Last meeting: the first Tuesday of the month\./.test((F26w.text?.[0]||'').replace(/\s+/g,' '))&&/The meeting ends at noon later/.test((F26w.text?.[0]||'').replace(/\s+/g,' ')),F26w.text?.[0]);
+  ok('a word changed right after two spaces keeps both, and the two before the next word: the gaps are two spaces wide',(gap26w('hills','and')??0)>=0.8*2*sp26w&&(gap26w('and','peas')??0)>=0.8*2*sp26w,[gap26w('hills','and'),gap26w('and','peas'),F26w.text?.[0]]);
   /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
   const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26d.setFiles(path.join(D7,'font3.pdf'));
