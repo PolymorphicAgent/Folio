@@ -288,7 +288,7 @@ const Lib={
         for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
         for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
         let ch=0;
-        for(const o of todo){const n=by.get(o.pf.bn);if(n){o.pf={...o.pf,ln:n};ch++;}}
+        for(const o of todo){const n=by.get(o.pf.bn);if(n){const k=o.inl&&o.inl===inlKey(o);o.pf={...o.pf,ln:n};if(k) o.inl=inlKey(o);/* a valid inline key stays valid across the rebind */ch++;}}
         return ch>0;
       }catch(e){console.warn('Folio: the fonts of a reopened document',e);return false;}
       finally{this.pends.delete(p);}

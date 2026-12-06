@@ -124,3 +124,11 @@ Next step: Opus re-review of the fix round (main session)
 - After the merge: unit 271 passed, 0 failed; build and node --check pass. tests/known-failures.json stays {}.
 - To review with the merge: Lib.refontAll runs, not awaited, at the end of Docs._activate (now serialized by v1.1.3's sw), so it can still run after a quick second switch; TextEdit.done (v1.1.5's own/drop/revert) under streams.js's done wrapper (v1.1.4's same/keepLine/inlS).
 - Release note: v1.1.4 merges after v1.1.5, so its FOLIO_BUILD 'v1.1.4' names a build that includes v1.1.5; the roadmap's History line says so.
+
+## Review round 3 (second re-review, after the merge of main): group A
+- [x] AG1 / AG1b Lib.refontPage carries a valid o.inl across the pf.ln rebind (no other place rewrites an existing edit's ln)
+- [x] AG2 L26 covers the positive path (text-only session on a legacy edit keeps inl and inlS), comment corrected
+- [x] AGN1 FontPick.apply compares with the session's starting font (S.fk0), so picking another font and back is no restyle
+
+Done (round 3, group A): library.js refontPage re-keys o.inl when it matched before the rebind; fonts.js FontPick.apply sets S.fontSet=fk(S.o)!==S.fk0; page.py exposes styleKey. Checks in smoke.js part 2 (font section): stale-ln rebind keeps the key, legacy text-only session keeps inl/inlS, save after the rebind reads in order, twin-then-This-PDF reverts. All four fail on f94769f (also the legacy-restyle check, which depended on the sticky flag). Unit 271, browser parts 1-3 118, 210, 139 pass.
+Next step: Opus re-review (main session)

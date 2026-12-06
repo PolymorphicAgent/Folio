@@ -437,7 +437,7 @@ const FontPick={
     }
     Prefs.set('fontMRU',mruPush(Prefs.get('fontMRU',[]),id));
     objsChanged(p);
-    if(S){if(fk(S.o)!==k0) S.fontSet=true;/* a font really changed in the session counts as a style change (streams.js, text.js) */TextEdit.style();S.ta?.focus({preventScroll:true});}
+    if(S){S.fk0??=k0;S.fontSet=fk(S.o)!==S.fk0;/* the font differs from the session's starting one: counts as a style change (streams.js, text.js) */TextEdit.style();S.ta?.focus({preventScroll:true});}
   },
   open(list,p,from){
     list=(list||[]).filter(o=>o?.type==='text');
