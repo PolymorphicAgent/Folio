@@ -119,7 +119,15 @@ Object.assign(PdfWriter.prototype,{
      page keys its values 'source:name@fdup' and its fields get new names, so copies don't share values.
      this.fk: 'source:name' (+ '@fdup') → {name, d (the terminal field), ref}. */
   async joinFields(plan,base,docs){
-    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set();
+    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set(),mapped=new Set();
+    /* a field tree from another file: its GoTos (page numbers, by destsToIdx) mean that file's pages, so they go to the copies, or are dropped when that page isn't saved */
+    const own=(r,src,depth)=>{
+      const f=pLook(ctx,r,PDFDict);
+      if(!f||depth>30||mapped.has(f)) return;
+      mapped.add(f);
+      eachActionOf(ctx,f,goToFixer(ctx,{num:n=>this.outRef(src+':'+n),ref:r=>this.keep.has(r.tag)?r:null,names:null}));
+      for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) own(k,src,depth+1);
+    };
     const af0=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict);
     if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){orig.set(f.d,f);names.add(f.name);}
     /* the other file's form fonts, so its fields' DA names resolve */
@@ -149,6 +157,7 @@ Object.assign(PdfWriter.prototype,{
           for(let n=2;terms.some(f=>names.has(pre+f.name.slice(T0.length)));n++) pre=`${T0}_${n}`;
           if(pre!==T0) R.set(pNm('T'),PDFHexString.fromText(pre));
           this.acroForm().F.push(rr);
+          own(rr,s.p.src,0);
           await dr(s.p.src);
           for(const f of terms){orig.set(f.d,f);names.add(pre+f.name.slice(T0.length));}
         }

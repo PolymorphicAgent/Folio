@@ -740,6 +740,7 @@ class PdfWriter{
     }
     for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
     for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
+    this.outRef=outRef;this.keep=keep;
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
@@ -748,7 +749,15 @@ class PdfWriter{
       const oa=cat.get(pNm('OpenAction')),oad=pLook(ctx,oa,PDFDict);
       const num=n=>outRef(base+':'+n),fixG=goToFixer(ctx,{num,ref,names});/* a page number in a destination is the base file's page */
       if(oad&&oad.has(pNm('S'))) eachAction(ctx,cat,'OpenAction',fixG);/* an action: its GoTos, /Next chain included */
-      else{const t=oa&&destArr(ctx,oad?.get(pNm('D'))??oa,names)?.get(0);if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));}
+      else{
+        const D=oa&&destArr(ctx,oad?.get(pNm('D'))??oa,names),t=D?.get(0);
+        if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
+        else if(t instanceof PDFNumber){/* a plain array's page number is the base file's page, like an action's */
+          const to=num(t.asNumber());
+          if(!to) cat.delete(pNm('OpenAction'));
+          else cat.set(pNm('OpenAction'),ctx.obj([to,...D.asArray().slice(1)]));
+        }
+      }
       pruneFields(ctx,cat,annots,clean,fixG);
     }
     for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */

@@ -159,13 +159,14 @@ Next step: Opus re-review of the fix round (main session)
 (The two headings above that said "round 4" were round 3's groups B and C; renamed.)
 Findings, skeptics' verdicts and the main session's decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114d_fixes.md.
 Group A, the writer:
-- [ ] AI4 (must-fix) an inserted form's parent-field GoTos use their own source's page numbering before pruneFields (they no longer jump to the base file's page with the same index)
-- [ ] AIN1 a plain-array numeric /OpenAction is remapped, or dropped with its page
-- [ ] AIN2 testing.md names the font each CID check uses
+- [x] AI4 (must-fix) an inserted form's parent-field GoTos use their own source's page numbering before pruneFields (they no longer jump to the base file's page with the same index)
+- [x] AIN1 a plain-array numeric /OpenAction is remapped, or dropped with its page
+- [x] AIN2 testing.md names the font each CID check uses
 Group B, inline keys and the font flag:
 - [ ] AI1 refontPage treats a key that differs only in the font's loaded name as valid (legacy edits from v1.1.3's rebind)
 - [ ] AI2 the saved-after-a-reopen check keys o.inl with the bogus name, so only refontPage's carry can make it inline
 - [ ] AI3 the bar's Font menu sets and clears the session's font flag like More fonts does (shared fontKey)
 Group C, the main session's browser check:
 - [ ] AH1 a narrowed inline edit keeps the space before the changed word (positions from the PDF font's widths; the pick never takes whitespace outside the replaced span)
-Next step: fix round 4, group A (AI4, AIN1, AIN2).
+Done (round 4, group A): AI4 joinFields maps a joined field tree's GoTos with its source's numbering (own(), this.outRef/this.keep set in build; kept refs stay); AIN1 a plain-array numeric /OpenAction is rewritten with the page ref or dropped; AIN2 testing.md names the fonts. Checks in smoke.js part 2 (plain3.pdf, insform.pdf from mkaudit.py) fail on the previous src. Unit 271, browser part 2 217 pass. All three confirmed as defects.
+Next step: group B (AI1-AI3), group C (AH1) (other agents).

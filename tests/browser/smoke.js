@@ -1143,6 +1143,44 @@ print(json.dumps({'oa':o,'hasOA':oa is not None,'A':None if A is None else str(A
   await saveAu(path.join(D7,'acts-del.pdf'));
   const AC3=acInfo(path.join(D7,'acts-del.pdf'));
   ok('deleting page 2: the numeric /OpenAction to it is dropped',AC3.hasOA===false,AC3);
+  /* a plain-array numeric /OpenAction follows its page (remapped, or dropped with it) */
+  const OAPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+oa=P.Root.get('/OpenAction');o=None
+if oa is not None:
+  try: o=[i for i,p in enumerate(P.pages) if p.obj.objgen==oa[0].objgen][0]
+  except Exception: o=-1
+print(json.dumps({'oa':o,'hasOA':oa is not None}))`;
+  const oaInfo=f=>{try{return JSON.parse(PYX(['-c',OAPY,f]).toString());}catch(e){console.log('openaction check failed',String(e.stderr||e).slice(-300));return {};}};
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await saveAu(path.join(D7,'plain3-saved.pdf'));
+  const OA1=oaInfo(path.join(D7,'plain3-saved.pdf'));
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[1]]);});
+  await saveAu(path.join(D7,'plain3-del.pdf'));
+  const OA2=oaInfo(path.join(D7,'plain3-del.pdf'));
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.History.push('Move');f.App.pages=[P[1],P[0],P[2]];f.markDirty();});
+  await saveAu(path.join(D7,'plain3-moved.pdf'));
+  const OA3=oaInfo(path.join(D7,'plain3-moved.pdf')),OA3t=facts(path.join(D7,'plain3-moved.pdf'),{find:['PLAIN3-TWO']});
+  ok('a plain-array /OpenAction [1 /Fit]: unedited it opens at page 2 (by reference); with page 2 deleted it is dropped; with page 2 moved first it follows that page',OA1.oa===1&&OA2.hasOA===false&&OA3.oa===0,[OA1,OA2,OA3,OA3t.found]);
+  /* an inserted form's parent field keeps its GoTo, on the form's own page (not the base page with the same number) */
+  const INSPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+o={}
+for f in P.Root.AcroForm.Fields:
+  a=f.get('/AA');u=a.get('/U') if a is not None else None
+  t=None if u is None else u.D[0]
+  o[str(f.T)]=None if t is None else [i for i,p in enumerate(P.pages) if p.obj.objgen==t.objgen][0]
+print(json.dumps(o))`;
+  const insInfo=f=>{try{return JSON.parse(PYX(['-c',INSPY,f]).toString());}catch(e){console.log('insert gotos check failed',String(e.stderr||e).slice(-300));return {};}};
+  for(const [nm,drop] of [['both',null],['first',1]]){
+    await openAu(path.join(D7,'plain3.pdf'),3);
+    await eAu(async()=>{const b=await (await fetch('insform.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'insform.pdf',{type:'application/pdf'}),1);});
+    await eAu(()=>{const f=__f;if(f.App.pages.length!==5) throw new Error('pages '+f.App.pages.length);});
+    if(drop!=null) await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[2]]);});
+    await saveAu(path.join(D7,'insform-'+nm+'.pdf'));
+  }
+  const IN1=insInfo(path.join(D7,'insform-both.pdf')),IN2=insInfo(path.join(D7,'insform-first.pdf'));
+  ok('an inserted form’s parent field: its GoTo to the form’s page 2 points at that inserted page (not at the base’s page 2), and is dropped when only the form’s page 1 is saved',IN1.insgrp===2&&IN2.insgrp===null,[IN1,IN2]);
   /* ----- article threads: pages left out of the file don't stay through a bead ----- */
   await openAu(path.join(D7,'threads.pdf'),3);
   await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});

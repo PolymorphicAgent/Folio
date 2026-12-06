@@ -121,3 +121,27 @@ def acts(path):
     pdf.Root.AcroForm = Dictionary(Fields=Array([w]))
     pdf.Root.OpenAction = Dictionary(S=Name.GoTo, D=Array([1, Name.Fit]))
     pdf.save(path)
+
+
+def insform(path):
+    """Two pages; page 1 has two widgets under a parent field 'insgrp' whose /AA GoTo goes to page 2."""
+    pdf = Pdf.new()
+    page(pdf, 'BT /F1 14 Tf 72 700 Td (INSFORM-ONE) Tj ET' + chr(10))
+    page(pdf, 'BT /F1 14 Tf 72 700 Td (INSFORM-TWO) Tj ET' + chr(10))
+    p1, p2 = [p.obj for p in pdf.pages]
+    par = pdf.make_indirect(Dictionary(FT=Name.Tx, T=String('insgrp')))
+    kids = [pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, Parent=par, Rect=r, F=4, P=p1)) for r in ([72, 600, 172, 630], [200, 600, 300, 630])]
+    par.Kids = Array(kids)
+    par.AA = Dictionary(U=Dictionary(S=Name.GoTo, D=Array([p2, Name.Fit])))
+    p1.Annots = Array(kids)
+    pdf.Root.AcroForm = Dictionary(Fields=Array([par]))
+    pdf.save(path)
+
+
+def plain3(path):
+    """Three plain pages; the catalog's /OpenAction is the plain array [1 /Fit] (page 2)."""
+    pdf = Pdf.new()
+    for n in ('ONE', 'TWO', 'THREE'):
+        page(pdf, 'BT /F1 14 Tf 72 700 Td (PLAIN3-%s) Tj ET' % n + chr(10))
+    pdf.Root.OpenAction = Array([1, Name.Fit])
+    pdf.save(path)
