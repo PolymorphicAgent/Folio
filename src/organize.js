@@ -272,6 +272,7 @@ const Org={
     for(const [id,v] of this.views) this.drop(v,id);
     if(App.pages.length){goToPage(App.cur);Thumbs.mark(App.cur);}/* the sidebar shows where you are */
     for(const V of [Viewer.views,Thumbs.views]) for(const v of V.values()) if(v.visible) Render.want(v);
+    stripEnable();/* page actions now act on the page in view, not on Organize's selection */
   },
   /* Open a page in the group you came from */
   open(i){App.cur=clamp(i,0,App.pages.length-1);setGroup(this.prev||'view');},

@@ -579,7 +579,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pC.click('#top [data-act="redo"]');await wC(300);
     ok('Redo of the crop enables it',await dis('#strip [data-act="uncrop"]')===false);
     await eC(()=>__f.setGroup('organize'));await wC(300);
-    await eC(()=>__f.setGroup('edit'));await eC(()=>__f.PageSel.clear());await wC(200);
+    await eC(()=>__f.setGroup('edit'));await wC(200);
+    ok('Organize leaves a hidden one-page selection behind (so the next check tests the page in view)',await eC(()=>__f.PageSel.ids.size===1));
     ok('Remove crop follows the current page (page 2 is not cropped)',await eC(()=>{__f.goToPage(1);return null;})===null&&(await wC(300),await dis('#strip [data-act="uncrop"]'))===true,await eC(()=>({cur:__f.App.cur,sel:[...__f.PageSel.ids].length,crop:__f.App.pages.map(p=>!!p.crop),dis:[...document.querySelectorAll('#strip [data-act]')].map(b=>b.dataset.act+':'+b.disabled).join()})));
     await eC(()=>__f.goToPage(0));await wC(300);
     ok('Remove crop is enabled again on the cropped page',await dis('#strip [data-act="uncrop"]')===false);
@@ -654,6 +655,35 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       else skips.push('step C: Remove crop not in More at 600 px');
     }
     await pC.close();
+  }
+  /* ----- v1.2.0 review round 2, group B: page actions act on the page in view after Organize, and Page images say 'This page' truly ----- */
+  {
+    const pD=await b.newPage({viewport:{width:1500,height:900}});pD.on('pageerror',e=>errs.push(e.message));
+    const eD=(f,a)=>pD.evaluate(f,a),wD=ms=>pD.waitForTimeout(ms);
+    await pD.goto('http://127.0.0.1:'+HP+'/index.html');await pD.waitForFunction(()=>window.__f);
+    const [fcD]=await Promise.all([pD.waitForEvent('filechooser'),pD.click('#hmain .tile[data-act="open"]')]);await fcD.setFiles(path.join(process.argv[2],'pages.pdf'));
+    await pD.waitForFunction(()=>__f.App.pages.length===6);await wD(400);
+    const disD=()=>eD(()=>document.querySelector('#strip [data-act="uncrop"]')?.disabled);
+    /* leave Organize with a lone selection that is not the page in view, through the rail */
+    for(const [crop,want] of [[0,true],[2,false]]){
+      await eD(n=>{const P=__f.App.pages;for(const p of P) p.crop=null;P[n].crop={x:20,y:20,w:200,h:200};__f.PageSel.clear();__f.Viewer.build();__f.goToPage(0);},crop);await wD(400);
+      await pD.click('#rail [data-group="organize"]');await wD(400);
+      await pD.click('#org .og-card >> nth=2');await pD.click('#org .og-card >> nth=0',{modifiers:['Control']});await pD.click('#org .og-card >> nth=2',{modifiers:['Control']});await wD(200);
+      const st=await eD(()=>({sel:[...__f.PageSel.ids].map(id=>__f.App.pages.findIndex(p=>p.id===id)),cur:__f.App.cur}));
+      await pD.click('#rail [data-group="edit"]');await wD(500);
+      ok(`leaving Organize with page 1 selected and page 3 in view: Remove crop follows the page in view (only page ${crop+1} cropped)`,st.sel.join()==='0'&&st.cur===2&&await disD()===want,[st,await disD()]);
+    }
+    await eD(()=>{for(const p of __f.App.pages) p.crop=null;__f.PageSel.clear();__f.Viewer.build();__f.goToPage(0);});await wD(400);
+    /* Page images: This page is the page in view, not a hidden selection */
+    await pD.click('#thumbs .thumb >> nth=0');await wD(200);
+    await eD(()=>__f.goToPage(3));await wD(500);
+    ok('a sidebar click selects page 1 out of sight while page 4 is in view',await eD(()=>__f.PageSel.ids.size===1&&__f.App.cur===3&&!document.querySelector('#thumbs .thumb.sel')));
+    await pD.click('#rail [data-group="export"]');await wD(300);
+    await pD.click('#strip [data-act="pageimgs"]');await pD.waitForSelector('.dlg');
+    await pD.click('.dlg .seg button:has-text("This page")');
+    const [dlD]=await Promise.all([pD.waitForEvent('download',{timeout:30000}),pD.click('.dlg footer .btn.primary')]);
+    ok('Page images: "This page" saves the page in view, not the hidden selection',/page 4\.(png|jpg)$/.test(dlD.suggestedFilename()),dlD.suggestedFilename());
+    await pD.close();
   }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
