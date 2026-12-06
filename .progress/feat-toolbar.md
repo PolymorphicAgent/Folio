@@ -151,12 +151,13 @@ Next step: Opus re-review of the fix round (main session).
 
 ## Review round 5 (fourth re-review, 2026-12-06): fixes
 The main session's sweep of 6fb2223's build: labels show at 1280 and 1440 px, compaction goes from the end with the Pen last, no top-bar overlap from 3440 to 320 px. The fourth re-review's findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120e_fixes.md.
-- [ ] BG1 labels come back after the shed where they fit (the Pen first), so the Pen is labelled at 900 and 390 px
-- [ ] BGN2 the focus on More survives a re-fit that rebuilds More
-- [ ] BGN4 `#top .hist{margin-left:0}` at 400 px and narrower; the dead 759 px declaration goes
-- [ ] BG2 extending.md's `compact` sentence
-- [ ] BGN1 decisions.md: a dialog a keyboard choice opens
-- [ ] BGN3 docs: what 320 px measures in each chip state after BGN4
-- [ ] BGN5 head.html comment: Open and Download
-Next step: fix round 5 (all in one group).
+- [x] BG1 labels come back after the shed where they fit (the Pen first), so the Pen is labelled at 900 and 390 px
+- [x] BGN2 the focus on More survives a re-fit that rebuilds More
+- [x] BGN4 `#top .hist{margin-left:0}` at 400 px and narrower; the dead 759 px declaration goes
+- [x] BG2 extending.md's `compact` sentence
+- [x] BGN1 decisions.md: a dialog a keyboard choice opens
+- [x] BGN3 docs: what 320 px measures in each chip state after BGN4
+- [x] BGN5 head.html comment: Open and Download
+Done, round 5 (all seven): look.js StripFit.layout gives labels back after the shed when More exists (Pen first, then from the start, stop at the first that doesn't fit); StripFit.fit refocuses the new More if the old one had the focus and the focus fell to body (BGN2); head.html: `#top .hist{margin-left:0}` in the 400 px block, dead 759 px declaration removed, comment says Open and Download; docs (extending, decisions, status, look.md). Measured gaps Redo to page box: 400 px 32/58, 360 px 12/38 (save,err / quiet), 320 px -22/4. smoke.js: BG1 check (Pen labelled at 900 and 390) and BGN2 check (O at 390 px keeps the focus on the live More); both fail on the old look.js (197 pass, 2 fail). Unit 275, browser part 1 199 pass.
+Next step: Opus re-review of fix round 5 (main session).
 

@@ -202,7 +202,7 @@ button:disabled{cursor:default}
 .brand .bn,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
 #top{gap:4px;padding:0 6px}
 #top [data-act="print"]{display:none}#top .ib{width:32px}
-#status:empty{padding:0}.t-l,.t-c,.t-r{gap:2px}.hist{margin-left:0}#top .hist .ib{width:30px}
+#status:empty{padding:0}.t-l,.t-c,.t-r{gap:2px}#top .hist .ib{width:30px}
 .of{display:none}.pager input{width:36px}.zbtn{min-width:48px;padding:0 4px}
 .brand{padding:0 2px}
 .zoomer{margin-left:4px;padding-left:4px}
@@ -1063,12 +1063,12 @@ label.chk.bk-doc input{grid-row:1/span 2}
 .split.on>.main{border-radius:5px 0 0 9px/9px 0 0 5px}
 .split.on>.arrow{border-radius:0 10px 6px 0/0 5px 10px 0}
 html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
-/* Top-bar queries. The right column keeps its full width at every width (the base grid gives it max-content) and the left one gives way: the document name shortens first, then the chip's label (1040 px), Keys and the names on Open and Save (1000 px), the zoom box (480 px with the chip showing Save or Not saved; 400 px always). New rules for top-bar elements (.lib-st, .brand, .zoomer, .btn.icon-m, ...) go ABOVE this block: a rule after it beats these queries at the same specificity. The .brand padding leaves the phone layout (759 px and narrower), which sets its own */
+/* Top-bar queries. The right column keeps its full width at every width (the base grid gives it max-content) and the left one gives way: the document name shortens first, then the chip's label (1040 px), Keys and the names on Open and Download (1000 px), the zoom box (480 px with the chip showing Save or Not saved; 400 px always). New rules for top-bar elements (.lib-st, .brand, .zoomer, .btn.icon-m, ...) go ABOVE this block: a rule after it beats these queries at the same specificity. The .brand padding leaves the phone layout (759 px and narrower), which sets its own. At 400 px and narrower the left group has no margins either (the base `.hist` margin-left:4px sits after the 759 px block, which is why that block's own rule never applied; 401 to 759 px keep the 4 px) */
 @media (max-width:1100px){.brand .bn{display:none}}@media (min-width:760px) and (max-width:1100px){.brand{padding:0 6px}}
 @media (max-width:1040px){.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}}
 @media (max-width:1000px){#top [data-act="keys"],.docname{display:none}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
-@media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0}}
+@media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 /* @@CSS */
 </style>

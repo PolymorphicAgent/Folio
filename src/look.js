@@ -306,8 +306,15 @@ function menuSeps(a){
 const StripFit={
   fit(){
     const back=closeStripMenu();
+    const hadMore=document.activeElement===$('#strip')?.querySelector(':scope>.more');
     this.layout();
     back();
+    /* a re-fit rebuilds More: the focus it had goes to the new one */
+    if(hadMore&&(!document.activeElement||document.activeElement===document.body)){
+      const s=$('#strip'),m=s?.querySelector(':scope>.more');
+      if(m) m.focus();
+      else if(s){s.tabIndex=-1;s.focus();}
+    }
   },
   layout(){
     const s=$('#strip');
@@ -332,6 +339,13 @@ const StripFit={
     /* then separators that ended up first, last or doubled among the shown items go */
     const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
     kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
+    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start,
+       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen apart) */
+    const vis=cmps.filter(k=>!k.closest('.ovf')&&k.classList.contains('tc'));
+    for(const k of [...vis.filter(k=>k.matches('.pin')),...vis.filter(k=>!k.matches('.pin'))]){
+      k.classList.remove('tc');
+      if(s.scrollWidth>s.clientWidth+1){k.classList.add('tc');break;}
+    }
     more.addEventListener('click',()=>{
       const items=[];
       for(const k of kids){

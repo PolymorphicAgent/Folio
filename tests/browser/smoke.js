@@ -551,6 +551,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const bn3=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,inStrip:!!a?.closest('#strip')||a?.id==='strip',more:a===document.querySelector('#strip .more'),body:a===document.body};});
       ok('a keyboard choice in More (Line) makes the tool and keeps the focus in the strip, not on the page body',!bn3.menu&&bn3.tool==='line'&&bn3.inStrip&&!bn3.body,bn3);
       await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a tool key that changes a hidden split's main part re-fits the strip and rebuilds More: the focus it had stays on the live More (BGN2) */
+    {await pB.setViewportSize({width:390,height:900});await wB(450);
+      await eB(()=>{__f.setTool('rect');__f.setTool('select');const m=document.querySelector('#strip .more');m.dataset.bgOld='1';m.focus();});await wB(100);
+      await pB.keyboard.press('o');await wB(350);
+      const bgn2=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {tool:__f.App.tool,split:__f.Prefs.get('split-shapes',null),fresh:!!m&&!m.dataset.bgOld,onMore:a===m,body:a===document.body};});
+      ok('a tool key (O: Ellipse) that changes a hidden split main part re-fits the strip and the focus is on the new More, not body',bgn2.tool==='ellipse'&&bgn2.split==='ellipse'&&bgn2.fresh&&bgn2.onMore,bgn2);
+      await eB(()=>__f.setTool('select'));await wB(80);}
     /* the split's arrow menu shed into More while it is open (BEN2): the focus goes to More, not body */
     {let wLast=0,wShed=0;
       for(let w=1500;w>=500;w-=20){await pB.setViewportSize({width:w,height:900});await wB(200);
@@ -631,6 +638,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
     ok('Annotate at 1440 and 1280 px: every label shows (the Pen, the Shapes and Measure split buttons) and there is no More',[1440,1280].every(w=>!resB[w].more&&resB[w].cmpB.length>=3&&resB[w].cmpB.every(c=>c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
+    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label, and what is icon-only is a run from the end (BG1)',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;}),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
     ok('compact items lose their labels from the end of the strip, the Pen last: an item without its label has none after it, and the Pen is compact only when all others are; at 1101 px the split buttons are compact while the Pen keeps its label',Object.values(resB).every(r=>{const L=r.cmpB.map(c=>c.tc);const pen=r.cmpB.find(c=>c.id==='pen'),o=r.cmpB.filter(c=>c.id!=='pen');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!pen.tc||o.every(c=>c.tc))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&resB[1101].cmpB.some(c=>c.tc)&&resB[1101].cmpB.some(c=>!c.tc),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
     ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
