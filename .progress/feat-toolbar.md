@@ -148,3 +148,15 @@ Next step: Opus re-review of fix round 4 (main session).
 
 Fix round 4 done: suites pass after it (unit 275, server 64, browser 511 passed + 1 known S-cid-1); all of review round 4's checklist ticked; docs checked against the round's commits (status, decisions, extending, files and look.md already cover BF1 to BFN6), nothing missing.
 Next step: Opus re-review of the fix round (main session).
+
+## Review round 5 (fourth re-review, 2026-12-06): fixes
+The main session's sweep of 6fb2223's build: labels show at 1280 and 1440 px, compaction goes from the end with the Pen last, no top-bar overlap from 3440 to 320 px. The fourth re-review's findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv120e_fixes.md.
+- [ ] BG1 labels come back after the shed where they fit (the Pen first), so the Pen is labelled at 900 and 390 px
+- [ ] BGN2 the focus on More survives a re-fit that rebuilds More
+- [ ] BGN4 `#top .hist{margin-left:0}` at 400 px and narrower; the dead 759 px declaration goes
+- [ ] BG2 extending.md's `compact` sentence
+- [ ] BGN1 decisions.md: a dialog a keyboard choice opens
+- [ ] BGN3 docs: what 320 px measures in each chip state after BGN4
+- [ ] BGN5 head.html comment: Open and Download
+Next step: fix round 5 (all in one group).
+
