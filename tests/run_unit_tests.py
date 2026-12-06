@@ -412,6 +412,12 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  const S2='q /Im1 Do Q BT (keep) Tj ET',O2=csOps(S2);
  ok('replacing operations keeps everything else byte for byte',csReplace(S2,O2,[[1,'']])==='q  Q BT (keep) Tj ET'&&csName('A B#')==='/A#20B#23',csReplace(S2,O2,[[1,'']]));
 }
+// --- An inline key without the font's loaded name (AI1)
+{const k=JSON.stringify([100,200,12,0,'sans',false,false,'#000000','g_d97_f1','','left','p1']),k2=k.replace('g_d97_f1','g_d99_f1'),kb=k.replace('12,','14,'),kc=k.replace('#000000','#ff0000');
+ ok('keys that differ only in the loaded name match once it is blanked',inlKeyNoLn(k)===inlKeyNoLn(k2)&&inlKeyNoLn(k)!==inlKeyNoLn(kb)&&inlKeyNoLn(k)!==inlKeyNoLn(kc));
+ ok('the extra part after | is kept and compared',inlKeyNoLn(k+'|#ff0,,')===inlKeyNoLn(k2+'|#ff0,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2+'|#00f,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2));
+ ok('something that is not a key matches nothing',inlKeyNoLn('nope')===null&&inlKeyNoLn('{}')===null&&inlKeyNoLn('')===null);
+}
 // --- The PDF's own fonts for edits (stage 4 part 8), and glyphs drawn as paths (part 7)
 {const F={loadedName:'g_d0_f1',name:'ABCDEF+Carlito',toUnicode:{_map:Object.assign([],{65:'A',66:'B',32:' ',300:'fi'})},toFontChar:Object.assign([],{65:0xe041,66:0xe042,32:0xe020}),widths:{65:600,66:550,32:250},defaultWidth:250,ascent:0.95,descent:-0.25};
  const I=pfMake(F);

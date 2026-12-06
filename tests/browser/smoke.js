@@ -957,11 +957,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
   const L26d=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===f.inlKey(o)&&o.inlS===f.styleKey(o),text:o.text};});
   ok('a legacy edit that was still inlinable keeps its inline write through a session that changes only the text',L26d.kept&&/ss$/.test(L26d.text),L26d);
-  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.pf={...o.pf,ln:'g_d98_f1'};});/* the saved file's writer rebinds the font first, as after a reopen */
+  /* a key that v1.1.3 left out of step with a rebound font (it differs from the key only in the loaded name) is carried across the rebind too (AI1) */
+  const L26e=await e17(async()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.pf={...o.pf,ln:'g_d97_f1'};o.inl=f.inlKey(o);o.inlA=[o.x,o.y];delete o.inlS;o.pf={...o.pf,ln:'g_d99_f1'};const r=await f.Lib.refontPage(p);return {r,keyed:o.inl===f.inlKey(o)};});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const L26f=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===f.inlKey(o)&&o.inlS===f.styleKey(o),text:o.text};});
+  ok('a legacy edit whose key differs only in the font’s old loaded name keeps its inline write through the rebind and a text-only session',L26e.r&&L26e.keyed&&L26f.kept&&/sss$/.test(L26f.text),[L26e,L26f]);
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.pf={...o.pf,ln:'g_d98_f1'};o.inl=f.inlKey(o);});/* the saved file's writer rebinds the font first, as after a reopen: the key is deliberately the one a reopened document has, with the old name, so only refontPage's carry keeps the edit inline */
   const [dlAG1]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const fAG1=path.join(D7,'font-reopened.pdf');await dlAG1.saveAs(fAG1);
   const FAG1=facts(fAG1);
-  ok('saved after a reopen: the edit is still written into its line, read in order',/Totally different wordss\s*Second line here/.test(FAG1.text?.[0]||''),[FAG1.text?.[0]]);
+  ok('saved after a reopen: the edit is still written into its line, read in order',/Totally different wordsss\s*Second line here/.test(FAG1.text?.[0]||''),[FAG1.text?.[0]]);
   /* a legacy edit restyled in one session isn't written back inline by a later session that changes only the text (AF1); picking the font a line has is no change (AFN1) */
   const [fc26h]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26h.setFiles(path.join(D7,'font.pdf'));
@@ -978,6 +984,21 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
   const m26h=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
   ok('picking another font and then the line’s own again, then leaving without typing, reverts the session',m26h.undo===0&&m26h.objs===0,m26h);
+  /* the bar's Font menu counts as a font pick too (AI3): Sans, then the line's own font, then leaving reverts */
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  const fam26j=await e17(()=>{const f=__f,S=f.TextEdit.on,p=f.App.pages[0],fam=S.o.font;f.setTextProp([S.o],p,'font','sans','bar');f.FontPick.apply([S.o],p,'pdf',null);return {fam,fontSet:S.fontSet};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const m26j=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('picking Sans in the bar and then the line’s own font, then leaving without typing, reverts the session',m26j.undo===0&&m26j.objs===0&&!fam26j.fontSet,[fam26j,m26j]);
+  /* ... and Sans alone, in a sans line, is a font change that is kept and saved as a normal text object */
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,S=f.TextEdit.on;f.setTextProp([S.o],f.App.pages[0],'font','sans','bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const k26j=await e17(u=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {undo:__f.History.undo.length-u,has:!!o,font:o?.font,pf:!!o?.pf,inl:!!o?.inl};},u26h);
+  ok('picking only Sans in the bar on a sans PDF line is kept: one undo entry, a normal text object, not written into the line',k26j.undo===1&&k26j.has&&k26j.font==='sans'&&!k26j.pf&&!k26j.inl,k26j);
+  await e17(()=>__f.History.undoNow());await p17.waitForTimeout(500);
+  const z26j=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('that session can be undone back to the untouched line',z26j.undo===0&&z26j.objs===0,z26j);
   await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
   await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers');await p17.keyboard.press('Escape');await p17.waitForTimeout(1000);
   const L26h=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');const r={size:o.size,had:!!o.inl,inlA:!!o.inlA};delete o.inlS;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];/* as saved before v1.1.4 */return r;});

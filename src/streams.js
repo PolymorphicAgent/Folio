@@ -285,6 +285,10 @@ function csSplice(o,rec,drop,ins){
   close();
   return csLead(o)+out.join('\n');
 }
+/* an inline key with the font's loaded name (the ln element, index 8) blanked, so a font rebind doesn't make a key stale; null when it isn't a key */
+function inlKeyNoLn(k){
+  try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
+}
 /* ===== end of content streams ===== */
 
 Object.assign(PdfWriter.prototype,{

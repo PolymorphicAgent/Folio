@@ -295,12 +295,14 @@ const TextStyle={
     Prefs.set('textStyle',this.d);
   }
 };
+const fontKey=o=>JSON.stringify([o.pf?.ln||'',o.tw||'']);/* which PDF font or twin an object has: a session's font flag compares it (fonts.js, setTextProp) */
 const styleKey=o=>JSON.stringify([o.font,o.size,!!o.bold,!!o.italic,o.color,o.align,o.lh,o.bg||null]);
 function setTextProp(list,p,k,v,from){
   if(k==='font'&&v==='more'){if(typeof FontPick!=='undefined') FontPick.open(list,p,from);return;}/* the font chooser (fonts.js) */
   if(k==='font'&&v==='pdf') return;/* already in the PDF's own font */
   const S=TextEdit.on;
   if(!S) History.push('Format text',{merge:true});
+  if(S&&k==='font') S.fk0??=fontKey(S.o);/* the session's starting font, before the loop drops pf */
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
@@ -309,6 +311,7 @@ function setTextProp(list,p,k,v,from){
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
+  if(S&&k==='font') S.fontSet=fontKey(S.o)!==S.fk0;
   if(S){TextEdit.style();if(from==='bar') S.ta.focus({preventScroll:true});}
   objsChanged(p);
   Overlay.barKey='';Overlay.update();

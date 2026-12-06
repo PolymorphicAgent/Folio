@@ -425,7 +425,7 @@ const FontPick={
   apply(list,p,id,st,from){
     const S=TextEdit.on;
     if(!S) History.push('Change font');
-    const fk=o=>JSON.stringify([o.pf?.ln||'',o.tw||'']),k0=S&&fk(S.o);
+    const fk=fontKey,k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
       if(o.pf) o.pf0=o.pf;
