@@ -488,13 +488,14 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
    const T3=sfTables(U),I3=cffIdentity(T3['CFF ']),ng3=ttfParse(U).ng;let U3=null;if(I3){T3['CFF ']=I3;U3=sfBuild(T3,0x4F54544F);}
    const I4=I3&&cffCids(I3);
    ok('a CID-keyed CFF whose CIDs differ from its glyph ids, rewritten with the identity charset: a CID equal to the glyph id for every glyph, the glyphs and the font still read, and an identity font comes back unchanged',!!I4&&I4.length===C.length&&I4.every((v,g)=>v===g)&&ttfParse(U3).ng===ng3&&sfInfo(U3).family===sfInfo(U).family&&cffIdentity(I3)===I3,[I4&&I4.length,C&&C.length,ng3]);
-   /* a font labelled Adobe-Japan1 (supplement 1) comes back Adobe-Identity-0, CIDCount the glyph count, and still draws the same glyphs */
-   const T5=sfTables(U),c5=Uint8Array.from(T5['CFF ']),k5=cffKit(c5),n5=k5.idx(c5[2]),t5=k5.idx(n5.end),D5=k5.dict(t5.off[0],t5.off[1]),r5=D5.find(x=>x.op===1230);
-   const roc=b=>{const k=cffKit(b),ni=k.idx(b[2]),ti=k.idx(ni.end),si=k.idx(ti.end),d=k.dict(ti.off[0],ti.off[1]),r=d.find(x=>x.op===1230),cc=d.find(x=>x.op===1234),str=i=>i<391?'#'+i:String.fromCharCode(...si.items[i-391]);return {ros:r.vals.length===3?[str(r.vals[0]),str(r.vals[1]),r.vals[2]].join('-'):'?',cc:cc&&cc.vals[0]};};
-   let R5=null,ok5=false;
-   if(r5&&r5.raw[r5.raw.length-3]===139){r5.raw[r5.raw.length-3]=140;const before=roc(c5),I5=cffIdentity(c5),a5=I5&&cffCids(I5);R5=I5&&roc(I5);ok5=!!I5&&before.ros.slice(-2)==='-1'&&R5.ros==='Adobe-Identity-0'&&R5.cc===ng3&&!!a5&&a5.every((v,g)=>v===g);
-    if(I5){const T6=sfTables(U);T6['CFF ']=I5;ok5=ok5&&ttfParse(sfBuild(T6,0x4F54544F)).ng===ng3;}}
-   ok('cffIdentity writes ROS Adobe-Identity-0 and CIDCount = glyph count when it renumbers a font labelled with another ordering',ok5,[R5]);}
+   /* a font labelled Adobe-Japan1-6 (CIDCount 23058, made by tests/mkcidfont.py) comes back Adobe-Identity-0, CIDCount the glyph count, with the same glyphs by glyph id */
+   if(!process.env.FOLIO_CIDJ) SKIP('cffIdentity on a font labelled Adobe-Japan1: fontTools'); else {
+    const J=new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDJ)),TJ=sfTables(J),cj=TJ['CFF '],ngj=ttfParse(J).ng;
+    const roc=b=>{const k=cffKit(b),ni=k.idx(b[2]),ti=k.idx(ni.end),si=k.idx(ti.end),d=k.dict(ti.off[0],ti.off[1]),r=d.find(x=>x.op===1230),cc=d.find(x=>x.op===1234),cs=d.find(x=>x.op===17),str=i=>i<391?'#'+i:String.fromCharCode(...si.items[i-391]),ci=k.idx(cs.vals[0]);return {ros:r.vals.length===3?[str(r.vals[0]),str(r.vals[1]),r.vals[2]].join('-'):'?',cc:cc&&cc.vals[0],ch:ci.items.map(x=>Array.from(x).join())};};
+    const before=roc(cj),IJ=cffIdentity(cj),aj=IJ&&cffCids(IJ),after=IJ&&roc(IJ);
+    let okj=before.ros==='Adobe-Japan1-6'&&before.cc===23058&&!!IJ&&IJ!==cj&&after.ros==='Adobe-Identity-0'&&after.cc===ngj&&!!aj&&aj.every((v,g)=>v===g)&&after.ch.length===ngj&&before.ch.length===ngj&&after.ch.every((v,g)=>v===before.ch[g]);
+    if(IJ){const T6=sfTables(J);T6['CFF ']=IJ;okj=okj&&ttfParse(sfBuild(T6,0x4F54544F)).ng===ngj;}
+    ok('cffIdentity writes ROS Adobe-Identity-0 and CIDCount = glyph count when it renumbers a font labelled Adobe-Japan1-6, and every glyph keeps its outline by glyph id',okj,[before.ros,before.cc,after&&after.ros,after&&after.cc]);}}
   {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
    ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
   ok('a watermark fits the page along its angle',near(wmFit(3,612,792,0),146.88,0.01)&&near(wmFit(3,612,792,45),0.72*612*Math.SQRT2/3,0.01)&&near(wmFit(100,612,792,0),6)&&wmFit(0.01,612,792,0)<=0.45*792/1.2+1e-9);
@@ -757,6 +758,9 @@ def main():
             pairs = mkcidfont.build(cf)
             pairs = [p for p in pairs if p[0] != p[1]][:12] + pairs[:: max(1, len(pairs) // 12)][:12]
             env['FOLIO_CIDF'] = cf; env['FOLIO_CIDS'] = json.dumps(pairs)
+            cj = os.path.join(d, 'japan1-unifont.otf')
+            mkcidfont.relabel_japan1(cf, cj)  # the same font labelled Adobe-Japan1-6, CIDCount 23058
+            env['FOLIO_CIDJ'] = cj
         r = subprocess.run(['node', harness], env=env)
         sys.exit(r.returncode)
 

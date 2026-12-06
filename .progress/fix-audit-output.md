@@ -142,3 +142,10 @@ Next step: Opus re-review (main session)
 
 Done (round 4, group B): save.js eachAction (expand dedupes entries that came from a dropped action by dict, a loop instead of a spread; the splice onto out[0] works on a clone, dedupes against the existing /Next, and replaces the holder's action only when something is added), destsToIdx walks /AcroForm /Fields (depth 30), build's /OpenAction and pruneFields fixer use num=n=>outRef(base+':'+n), formsave.js partFields(full,part,pgs,a,b). Insert (AG4 point 3) isn't a small change (the fields of copied files pass one fixer with no per-source numbering): left as it is, the loss documented in pdf-output.md (it was a drop before too: the orphan ref went to null). Fixtures: mkaudit.splitf has a second parent with a GoTo to page 1, mkaudit.acts (acts.pdf, registered in page.py). Four checks in smoke.js part 2 (DAG; Split in-part GoTo; unedited numeric /OpenAction kept plus deleted-page drop; shared dropped GoTo spliced once, stable on a second save); the first four fail on f94769f's save.js/formsave.js (the drop-case passes before and after). Unit 271, browser parts 1-3 118, 215, 139 pass.
 Next step: Opus re-review (main session)
+
+## Review round 4: group C (CFF unit check, audit file)
+- [x] AGN4 The cffIdentity unit check relabels the whole ROS (Adobe-Japan1-6, CIDCount 23058, via fontTools in tests/mkcidfont.py relabel_japan1; FOLIO_CIDJ), asserts Adobe-Identity-0 and CIDCount = glyph count, and compares the CharStrings INDEX items byte for byte by glyph id
+- [x] AGN5 Not a defect any more: group B already removed the orphaned C3-3 Why/Fix lines (only the Refuted entry at the end remains; grep finds no other orphans)
+
+Done (round 4, group C): tests/run_unit_tests.py check rewritten; the check fails with d3be948's fonts.js (ROS copied raw: 'Adobe-Japan1-6' out), passes with HEAD's. docs/testing.md mentions relabel_japan1 (unit tests build it in a temp folder; setup needs nothing). Unit 271 pass.
+Next step: Opus re-review (main session)
