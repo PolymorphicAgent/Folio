@@ -62,7 +62,7 @@ button:disabled{cursor:default}
 .btn:disabled{opacity:.45}
 
 /* ===== Top bar ===== */
-#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
+#top{grid-area:top;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line);z-index:20}
 .t-l,.t-c,.t-r{display:flex;align-items:center;gap:4px;min-width:0}
 .t-l{grid-column:1}.t-c{grid-column:2}.t-r{grid-column:3}
 .t-r{justify-content:flex-end}
@@ -200,7 +200,11 @@ button:disabled{cursor:default}
 .insp-top{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 0 16px;font-weight:600}
 #app:is(.side-on,.insp-on) #scrim{display:block}
 .brand .bn,.docname,.zoomer .ib,.pager .ib,.hide-m{display:none}
-.brand{padding:0 6px}
+#top{gap:4px;padding:0 6px}
+#top [data-act="print"]{display:none}#top .ib{width:32px}
+#status:empty{padding:0}.t-l,.t-c,.t-r{gap:2px}#top .hist .ib{width:30px}
+.of{display:none}.pager input{width:36px}.zbtn{min-width:48px;padding:0 4px}
+.brand{padding:0 2px}
 .zoomer{margin-left:4px;padding-left:4px}
 .icon-m span{display:none}.btn.icon-m{padding:0 9px}
 #toasts{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
@@ -425,7 +429,6 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .so-q{position:absolute;box-shadow:0 0 0 1.5px var(--accent);border-radius:1px;transform-origin:50% 50%;pointer-events:none}
 .zbox.hlb{background:rgba(255,228,94,.4);border-color:#D9A800}
 .swc.nofill{background:linear-gradient(135deg,transparent 44%,var(--danger) 44%,var(--danger) 56%,transparent 56%) var(--chrome)}
-@media (max-width:1399px){.tool.cmp .lbl{display:none}.tool.cmp{padding:0 9px}}
 /* Side tabs: the selected tab shows its name, the others only their icon */
 .tab{flex:0 0 auto;padding:0 10px}
 .tab[aria-selected="true"]{flex:1}
@@ -710,8 +713,8 @@ html.fd .fdx{filter:invert(1)}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
 .ly-objs>.ob.back{mix-blend-mode:multiply}
 #strip .ovf{display:none!important}
-#strip.tight .tool.cmp .lbl{display:none}
-#strip.tight .tool.cmp{padding:0 9px}
+#strip .tool.cmp.tc .lbl{display:none}
+#strip .tool.cmp.tc{padding:0 9px}
 #strip .tool.more{margin-left:auto}
 .ly-objs .ob.ob-ms{pointer-events:none}
 #desk:is([data-tool="link"],[data-tool="crop"]) #pages>.pw{touch-action:none}
@@ -1051,6 +1054,22 @@ label.chk.bk-doc input{grid-row:1/span 2}
  body:not(.printing)::before{content:'To print this document, use Print in Folio (Ctrl+P): it prints the pages as they’d download.';display:block;padding:48pt;font:14pt/1.5 'IBM Plex Sans',Arial,sans-serif;color:#000}
  @page{margin:0}
 }
+/* Split buttons (v1.2.0): the main part runs the last member used, the arrow opens the members; lit together while a member is the tool */
+.split{display:inline-flex;align-items:center;flex:none}
+.split>.main{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:8px}
+.split>.arrow{width:20px;padding:0;justify-content:center;gap:0;border-radius:0 var(--r-s) var(--r-s) 0;color:var(--ink-2,var(--ink))}
+.split>.arrow:hover{background:var(--chrome-2)}
+.split.on>.tool{background:var(--hl);color:var(--hl-ink)}
+.split.on>.main{border-radius:5px 0 0 9px/9px 0 0 5px}
+.split.on>.arrow{border-radius:0 10px 6px 0/0 5px 10px 0}
+html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
+/* Top-bar queries. The right column keeps its full width at every width (the base grid gives it max-content) and the left one gives way: the document name shortens first, then the chip's label (1040 px), Keys and the names on Open and Download (1000 px), the zoom box (480 px with the chip showing Save or Not saved; 400 px always). New rules for top-bar elements (.lib-st, .brand, .zoomer, .btn.icon-m, ...) go ABOVE this block: a rule after it beats these queries at the same specificity. The .brand padding leaves the phone layout (759 px and narrower), which sets its own. At 400 px and narrower Undo and Redo lose their 4 px margin too (the base `.hist` margin-left:4px sits after the 759 px block, which is why that block's own rule never applied; 401 to 759 px keep the 4 px, and the library chip keeps its 2 px margin) */
+@media (max-width:1100px){.brand .bn{display:none}}@media (min-width:760px) and (max-width:1100px){.brand{padding:0 6px}}
+@media (max-width:1040px){.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}}
+@media (max-width:1000px){#top [data-act="keys"],.docname{display:none}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
+@media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
+@media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
+@media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 /* @@CSS */
 </style>
 </head>
@@ -1080,7 +1099,7 @@ label.chk.bk-doc input{grid-row:1/span 2}
   <div class="t-r">
    <button class="ib hide-m" data-act="keys" data-i="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
    <button class="ib" id="b-theme" aria-label="Theme"></button>
-   <button class="btn ghost icon-m" data-act="open" data-i="open"><span>Open</span></button>
+   <button class="btn ghost icon-m" data-act="open" data-i="open" aria-label="Open"><span>Open</span></button>
    <button class="btn primary icon-m doc-only" data-act="save" data-i="save" title="Save PDF"><span>Save</span></button>
    <button class="ib doc-only hide-m" data-act="toggle-insp" data-i="sideR" aria-label="Show or hide properties" title="Properties"></button>
   </div>

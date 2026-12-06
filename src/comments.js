@@ -510,7 +510,7 @@ lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
 const Pen={last:null};
-Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,
+Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   enter(){status('Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
   leave(){status('');Pen.last=null;},
   down(e,hit){
@@ -995,7 +995,8 @@ const CmList={
 };
 
 /* ===== Wiring ===== */
-group('comment').items=['note','highlight','underline','strike','|','textbox','pen','rect','ellipse','line','arrow'];
+/* Annotate (v1.2.0): the Pen on its own, Shapes as one split button (forms.js adds Stamp after Note, measure.js adds Measure at the end) */
+group('comment').items=['note','highlight','underline','strike','|','pen','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
 group('comment').note='';
 SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 {

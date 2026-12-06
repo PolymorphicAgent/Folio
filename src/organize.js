@@ -56,10 +56,14 @@ const PageSel={
   },
   /* what a page action applies to: the selection, or else the current page */
   target(){const l=this.list();return l.length?l:App.pages[App.cur]?[App.pages[App.cur]]:[];},
+  /* what a page action applies to outside Organize: the selection when Organize is open or it holds several pages (the sidebar
+     marks only those), otherwise the page in view; a lone selected page is invisible there, so it isn't the target */
+  acting(){return Org.on||this.ids.size>1?this.target():App.pages[App.cur]?[App.pages[App.cur]]:[];},
   paint(){
     const multi=this.ids.size>1;
     for(const v of Thumbs.views.values()) v.btn.classList.toggle('sel',multi&&this.ids.has(v.p.id));
     Org.paintSel();
+    bus.emit('pagesel');
   }
 };
 
@@ -268,6 +272,7 @@ const Org={
     for(const [id,v] of this.views) this.drop(v,id);
     if(App.pages.length){goToPage(App.cur);Thumbs.mark(App.cur);}/* the sidebar shows where you are */
     for(const V of [Viewer.views,Thumbs.views]) for(const v of V.values()) if(v.visible) Render.want(v);
+    stripEnable();/* page actions now act on the page in view, not on Organize's selection */
   },
   /* Open a page in the group you came from */
   open(i){App.cur=clamp(i,0,App.pages.length-1);setGroup(this.prev||'view');},
@@ -289,7 +294,7 @@ const Org={
       seen.add(p.id);
     });
     for(const [id,v] of this.views) if(!seen.has(id)) this.drop(v,id);
-    this.paintSel();
+    this.paintSel();stripEnable();
     for(const v of this.views.values()) if(v.visible) Render.want(v);
     const a=document.activeElement;/* moving a focused card in the DOM drops its focus */
     if(!a||a===document.body){const v=this.views.get(App.pages[App.cur]?.id);if(v) this.focus(v,false);}
@@ -303,7 +308,7 @@ const Org={
     }
     const n=PageSel.ids.size,c=$('#strip .og-count');
     if(c) c.textContent=n?`${n} of ${App.pages.length} selected`:plural(App.pages.length,'page');
-    for(const b of $$('#strip [data-need]')) b.disabled=!n;
+    stripEnable();
   },
   reveal(id,block='nearest'){
     if(!this.on||!id) return;
@@ -367,7 +372,7 @@ const Org={
     const r=h('input',{type:'range',min:'90',max:'320',step:'10',value:String(this.size),'aria-label':'Thumbnail size'});
     r.addEventListener('input',()=>this.resize(+r.value));
     $('#strip').append(h('span','sep'),h('label',{class:'og-size',title:'Thumbnail size',html:icon('grid','i s')},r),h('span',{class:'og-count','aria-live':'polite'}));
-    this.paintSel();
+    this.paintSel();stripEnable();
   },
   resize(px){
     this.size=px;Prefs.set('orgSize',px);this.host.style.setProperty('--og-w',px+'px');

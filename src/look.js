@@ -272,37 +272,99 @@ const FDX={
   };
 }
 
-/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
-   don't fit go in a More menu. Re-fitted whenever the strip's width changes (window, side panels) and when it's rebuilt; More shows the highlighter
-   when the tool in use is inside it. */
+/* ===== Strip separators (pure, unit-tested) =====
+   stripSeps(t): t lists the strip's children as 'i' (shown), 'h' (hidden in More) or 's' (a separator); the answer says for
+   each whether to hide it: none first, last or doubled among the shown items.
+   menuSeps(a): More's menu items with '-' wherever a group ended; no '-' first, last or doubled. */
+function stripSeps(t){
+  const hide=t.map(()=>false);
+  let seen=false,last=-1;
+  t.forEach((x,i)=>{
+    if(x==='i'){seen=true;last=-1;}
+    else if(x==='s'){if(!seen||last>=0) hide[i]=true;else last=i;}
+  });
+  if(last>=0) hide[last]=true;
+  return hide;
+}
+function menuSeps(a){
+  const out=[];
+  for(const x of a){
+    if(x==='-'&&(!out.length||out[out.length-1]==='-')) continue;
+    out.push(x);
+  }
+  if(out[out.length-1]==='-') out.pop();
+  return out;
+}
+/* ===== end of strip separators ===== */
+
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time from the end (the Pen last), then the ones that still
+   don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
+   never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
+   (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
+   beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
+   separators. More shows the highlighter when the tool in use is inside it. */
 const StripFit={
   fit(){
+    const back=closeStripMenu();
+    const hadMore=document.activeElement===$('#strip')?.querySelector(':scope>.more');
+    this.layout();
+    back();
+    /* a re-fit rebuilds More: the focus it had goes to the new one */
+    if(hadMore&&(!document.activeElement||document.activeElement===document.body)){
+      const s=$('#strip'),m=s?.querySelector(':scope>.more');
+      if(m) m.focus();
+      else if(s){s.tabIndex=-1;s.focus();}
+    }
+  },
+  layout(){
     const s=$('#strip');
     if(!s) return;
     s.querySelector(':scope>.more')?.remove();
-    const kids=[...s.children].filter(k=>k.matches('.tool,.sep,.note'));
+    const kids=[...s.children].filter(k=>k.matches('.tool,.split,.sep,.note'));
     for(const k of kids) k.classList.remove('ovf');
-    s.classList.remove('tight');
+    const cmps=kids.flatMap(k=>k.matches('.tool.cmp')?[k]:k.matches('.split')?[k.querySelector('.main.cmp')].filter(Boolean):[]);
+    for(const k of cmps) k.classList.remove('tc');
     if(s.scrollWidth<=s.clientWidth+1) return;
-    /* first the compact tools show their icons only, then what still doesn't fit goes into More */
-    s.classList.add('tight');
-    if(s.scrollWidth<=s.clientWidth+1) return;
+    /* first the compact tools show their icons only, one at a time from the end and the pinned Pen last, then what still
+       doesn't fit goes into More */
+    for(const k of [...cmps.filter(k=>!k.matches('.pin')).reverse(),...cmps.filter(k=>k.matches('.pin'))]){
+      k.classList.add('tc');
+      if(s.scrollWidth<=s.clientWidth+1) return;
+    }
     const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
     s.append(more);
-    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) kids[i].classList.add('ovf');
-    for(let i=kids.length-1;i>=0;i--){if(kids[i].classList.contains('ovf')) continue;if(kids[i].matches('.sep')) kids[i].classList.add('ovf');else break;}
+    const pinned=k=>k.matches('.pin');
+    /* only tools, splits and notes are shed (measuring with every separator showing is the conservative case) */
+    for(let i=kids.length-1;i>=0&&s.scrollWidth>s.clientWidth+1;i--) if(!pinned(kids[i])&&!kids[i].matches('.sep')) kids[i].classList.add('ovf');
+    /* then separators that ended up first, last or doubled among the shown items go */
+    const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
+    kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
+    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start,
+       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen apart) */
+    const vis=cmps.filter(k=>!k.closest('.ovf')&&k.classList.contains('tc'));
+    for(const k of [...vis.filter(k=>k.matches('.pin')),...vis.filter(k=>!k.matches('.pin'))]){
+      k.classList.remove('tc');
+      if(s.scrollWidth>s.clientWidth+1){k.classList.add('tc');break;}
+    }
     more.addEventListener('click',()=>{
-      const H=kids.filter(k=>k.classList.contains('ovf')&&k.matches('.tool'));
-      Menu.open(more,H.map(b=>{const id=b.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[b.dataset.act];
-        return {label:(t||a)?.label||b.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,run:()=>b.click()};}));
+      const items=[];
+      for(const k of kids){
+        const hidden=k.classList.contains('ovf')&&k.matches('.tool,.split');
+        if(!hidden){items.push('-');continue;}
+        if(k.matches('.split')){items.push('-',...splitMenu(splitById(k.dataset.split)),'-');continue;}
+        const id=k.dataset.tool,t=id&&Tools.get(id),a=!t&&Actions.m[k.dataset.act];
+        items.push({label:(t||a)?.label||k.title,...(t?{checked:App.tool===id}:{icon:a?.icon}),kbd:t?.key?t.key.toUpperCase():a?.kbd,disabled:a?actOff(a)||k.disabled:false,run:()=>k.click()});
+      }
+      Menu.open(more,menuSeps(items));
+      menuExpanded(more);
     });
     this.mark();
   },
-  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.tool.ovf[aria-pressed="true"]')));}
+  mark(){const s=$('#strip'),m=s?.querySelector(':scope>.more');if(m) m.setAttribute('aria-pressed',String(!!s.querySelector('.ovf[aria-pressed="true"],.ovf [aria-pressed="true"]')));}
 };
 {
   const rs0=renderStrip;
-  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();return r;};
+  renderStrip=function(...a){const r=rs0.apply(this,a);StripFit.fit();stripBackRun();return r;};
 }
 bus.on('tool',()=>StripFit.mark());
 Boot.push(()=>{const s=$('#strip');if(s&&window.ResizeObserver) new ResizeObserver(debounce(()=>StripFit.fit(),60)).observe(s);StripFit.fit();});

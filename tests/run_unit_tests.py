@@ -99,6 +99,8 @@ def build_harness():
         func(core, 'latin1'), func(core, 'rotVec'),
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
+        cline(app, 'const isSplit='), func(app, 'groupTools'),
+        between(read('look.js'), '/* ===== Strip separators', '/* ===== end of strip separators'),
         between(view2, 'const PAPERS=', 'function pdfDate'), func(view2, 'pdfDate'),
         func(images, 'parseTiff'), func(images, 'parseJpeg'), func(images, 'parsePng'),
         func(images, 'webpInfo'), func(images, 'svgSize'), func(images, 'svgPrep'),
@@ -148,6 +150,14 @@ const SKIP=what=>{skipped++;console.log('SKIP (missing: '+what+')');};
 const ok=(name,cond,got)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,name)){if(cond){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[name]+', but passes now: remove it)',name);}else{known++;console.log('KNOWN',KNOWN[name],name);}return;}
   if(cond) pass++;else{fail++;console.log('FAIL',name,got===undefined?'':JSON.stringify(got));}};
 const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
+
+// --- A group's tools, flattened (split buttons, separators)
+ok('groupTools flattens split members and drops separators',groupTools({items:['a','|','b',{id:'s',label:'S',items:['c','d','-','e']},'|',{id:'t',label:'T',items:['f']}]}).join()==='a,b,c,d,e,f');
+ok('stripSeps hides separators first, last and doubled among the shown items',JSON.stringify(stripSeps(['s','i','s','h','s','i','s','h','s']))==='[true,false,false,false,true,false,true,false,true]',stripSeps(['s','i','s','h','s','i','s','h','s']));
+ok('stripSeps keeps one separator between shown groups',JSON.stringify(stripSeps(['i','i','s','i','s','i']))==='[false,false,false,false,false,false]');
+ok('stripSeps: a separator between two shown items with hidden ones between stays single',JSON.stringify(stripSeps(['i','s','h','h','s','i']))==='[false,false,false,false,true,false]');
+ok('menuSeps drops leading, trailing and doubled separators',menuSeps(['-','a','-','-','b','-']).join()==='a,-,b'&&menuSeps(['-']).length===0&&menuSeps([]).length===0&&menuSeps(['a','b']).join()==='a,b');
+ok('groupTools of a group without items',groupTools({}).length===0);
 
 // --- Object geometry and snapping
 {const b=objAABB({x:10,y:20,w:100,h:50,rot:90});ok('AABB of a 90° box',near(b.x,35)&&near(b.y,-5)&&near(b.w,50)&&near(b.h,100),b);}
@@ -575,6 +585,7 @@ ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' 
  ok('text wraps to the width it has, keeping paragraphs and long words',JSON.stringify(wrapLines('aaa bbb ccc ddd',m,42))==='["aaa bbb","ccc ddd"]'&&JSON.stringify(wrapLines('one\ntwo three',m,60))==='["one","two three"]'&&JSON.stringify(wrapLines('averyveryverylongword x',m,30))==='["averyveryverylongword","x"]');}
 ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
 ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
+ok('the tour’s Annotate page names the buttons the reader sees: Rectangle, Distance, Scale and the small arrow',(a=>/Rectangle/.test(a)&&/Distance/.test(a)&&/Scale/.test(a)&&a.filter(s=>/arrow beside/.test(s)).length===2)(TOUR_PAGES.find(p=>p.p==='annotate').s));
 
 // --- Backing up to one file (stage 7 part 5a)
 {const Z=zipParts([{name:'a.txt',data:new Uint8Array([1,2,3])},{name:'b/c.bin',data:{},crc:crc32(new Uint8Array([9,9])),size:2}],new Date(2026,9,11,9,5,0));

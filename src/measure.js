@@ -213,7 +213,7 @@ for(const [id,kind,label,key,hint] of [
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
-group('comment').items.push('|','mdist','mperim','marea','mscale');
+group('comment').items.push({id:'measure',label:'Measure',items:['mdist','mperim','marea','-','mscale']});
 bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */

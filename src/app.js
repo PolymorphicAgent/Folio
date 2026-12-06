@@ -5,7 +5,7 @@ const Actions={m:{},add(a){this.m[a.id]=a;},run(id,...x){const a=this.m[id];if(a
 const Groups=[
   {id:'view',label:'View',icon:'eye',items:[]},
   {id:'comment',label:'Annotate',icon:'annotate',items:[],note:''},
-  {id:'edit',label:'Edit',icon:'pen',items:[],note:'Text and image editing arrive in stage 2.'},
+  {id:'edit',label:'Edit',icon:'textcur',items:[],note:'Text and image editing arrive in stage 2.'},
   {id:'sign',label:'Sign',icon:'sign',items:[],note:'Fill & Sign tools arrive in stages 2 and 3.'},
   {id:'forms',label:'Forms',icon:'forms',items:[],note:'Form field tools arrive in stage 3.'},
   {id:'organize',label:'Organize',icon:'grid',items:[],note:'Page organizing arrives in stage 4.'},
@@ -20,20 +20,158 @@ function renderRail(){
   for(const g of Groups) r.append(h('button',{type:'button',class:'grp','data-group':g.id,'aria-current':String(g.id===App.group),
     html:icon(g.icon)+`<span>${esc(g.label)}</span>`,onclick:()=>setGroup(g.id)}));
 }
+/* ===== Strip items: a tool or action id, '|' (a separator) or a split button {id,label,items} (from v1.2.0). Its main part
+   runs the member used last (remembered in Prefs per split id; the first tool member at first), its arrow opens a Menu of the
+   members. A '-' among the members is a menu separator; an action member (Scale) runs from the menu and is never the main part.
+   Code that reads a group's tools uses groupTools(g), never g.items directly. ===== */
+const isSplit=x=>!!x&&typeof x==='object'&&Array.isArray(x.items);
+function groupTools(g){
+  const out=[];
+  for(const it of g.items||[]){
+    if(it==='|'||it==='-') continue;
+    if(isSplit(it)){for(const m of it.items) if(m!=='|'&&m!=='-') out.push(m);}
+    else out.push(it);
+  }
+  return out;
+}
+const splitOf=(g,id)=>(g.items||[]).find(x=>isSplit(x)&&x.items.includes(id));
+const splitById=id=>{for(const g of Groups) for(const x of g.items||[]) if(isSplit(x)&&x.id===id) return x;return null;};
+/* the member a split button's main part stands for: the tool in use if it is a member, else the last one used, else the first */
+function splitMain(sp){
+  const tool=m=>typeof m==='string'&&Tools.get(m)&&m;
+  if(tool(App.tool)&&sp.items.includes(App.tool)) return App.tool;
+  const v=Prefs.get('split-'+sp.id,null);
+  if(v&&sp.items.includes(v)&&tool(v)) return v;
+  return sp.items.find(tool)||null;
+}
+/* a strip button for a tool id: its own, or the main part of the split button it is a member of */
+function stripBtn(id){
+  const s=$('#strip');
+  if(!s) return null;
+  const own=$(`[data-tool="${id}"]`,s);
+  if(own) return own;
+  return [...s.querySelectorAll('.split')].find(w=>w.dataset.members.split(' ').includes(id))?.querySelector('.main')||null;
+}
+/* a tick means the tool in use; the main part shows the member it runs */
+/* the members of a split button as Menu items (the arrow's menu, and More's when the whole split is hidden there) */
+function splitMenu(sp){
+  return sp.items.map(m=>{
+    if(m==='-'||m==='|') return '-';
+    const t=Tools.get(m),a=!t&&Actions.m[m];
+    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:actOff(a),run:()=>Actions.run(m)};
+    return null;
+  }).filter(Boolean);
+}
+function paintSplit(w,sp){
+  const m=splitMain(sp),t=Tools.get(m);
+  if(!t) return;
+  const b=$('.main',w);
+  b.dataset.tool=m;
+  b.title=t.label+(t.key?` (${t.key.toUpperCase()})`:'');
+  b.classList.toggle('cmp',!!t.compact);
+  b.innerHTML=icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`;
+  const on=sp.items.includes(App.tool)&&!!Tools.get(App.tool);
+  b.setAttribute('aria-pressed',String(on));
+  w.classList.toggle('on',on);
+}
+/* aria-expanded on the button that opened the current menu, true until the menu closes */
+function menuExpanded(btn){
+  if(!Menu.cur) return;
+  btn.setAttribute('aria-expanded','true');
+  Menu.cur.onClose=()=>btn.setAttribute('aria-expanded','false');
+}
+/* Closes the open menu when its button is in the strip (the strip is about to change under it). Returns a function to call
+   once the strip is rebuilt: it puts the focus back on that button (the live More when More was rebuilt) if it was inside
+   the menu, and the new More says aria-expanded false. */
+function closeStripMenu(){
+  const c=Menu.cur,at=c?.at;
+  if(!(at instanceof Element)||!at.closest('#strip')) return ()=>{};
+  const was=c.m.contains(document.activeElement),more=at.matches('.more');
+  Menu.close();
+  return ()=>{
+    /* an anchor the re-fit moved into More (.ovf is display:none) can't take the focus: the live More does */
+    const live=at.isConnected&&!at.closest('.ovf');
+    const t=live?at:$('#strip .more');
+    if(more&&t) t.setAttribute('aria-expanded','false');
+    /* nothing to do when something else (the find bar, a dialog) already has the focus */
+    const ae=document.activeElement;
+    if(was&&(!ae||ae===document.body)){
+      const f=t||$('#strip');
+      if(f.id==='strip') f.tabIndex=-1;
+      f.focus();
+      if(document.activeElement!==f){const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
+  };
+}
+/* the restorer of a menu that renderStrip closed; look.js's renderStrip wrapper runs it once the strip is re-fitted */
+let stripBack=null;
+function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
+function splitBtn(sp){
+  const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
+  const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
+    onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
+  w.append(main,arrow);
+  paintSplit(w,sp);
+  return w;
+}
 function renderStrip(){
+  const prevBack=stripBack,nowBack=closeStripMenu();
+  stripBack=()=>{prevBack?.();nowBack();};
   const s=$('#strip');s.textContent='';
   const g=group(App.group);
   const items=g.bare?[...g.items]:[...UNIVERSAL,...(g.items.length?['|',...g.items]:[])];
   for(const it of items){
     if(it==='|'){s.append(h('span','sep'));continue;}
+    if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
   if(g.note) s.append(h('span','sep'),h('span','note',g.note));
+  stripEnable();
 }
+/* An action's strip button is disabled while its on() test (the gate Actions.run uses) is false, or while it needs a page
+   selection (data-need='sel', Organize's buttons) and none is selected. Refreshed when the strip is rebuilt and on the events
+   that change what on() looks at. More's menu reads on() when it opens. */
+const actOff=a=>{try{return !!a.on&&!a.on();}catch(e){return false;}};
+function stripEnable(){
+  const sel=typeof PageSel!=='undefined'&&PageSel.ids.size>0;
+  for(const b of $$('#strip [data-act]')){
+    const a=Actions.m[b.dataset.act];
+    const off=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+    /* a button about to disable while it has the keyboard focus hands the focus on, so Tab doesn't restart from the top */
+    if(off&&!b.disabled&&document.activeElement===b){
+      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!x.closest('.ovf')&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
+      const to=all.slice(i+1).find(good)||all.slice(0,i).reverse().find(good);
+      if(to) to.focus();
+      if(!to||document.activeElement!==to){const s=$('#strip');s.tabIndex=-1;s.focus();}
+    }
+    b.disabled=off;
+  }
+}
+for(const ev of ['pages','cur','doc','restore','dirty','pagesel','group','reset','geom']) bus.on(ev,stripEnable);
+/* a tool chosen any way (key, menu, the tour, code) puts a split button's main part on its member; Escape back to Select
+   leaves it on the last member */
+bus.on('tool',id=>{
+  const back=closeStripMenu();
+  for(const g of Groups){
+    const sp=splitOf(g,id);
+    if(!sp||!Tools.get(id)) continue;
+    if(Prefs.get('split-'+sp.id,null)!==id) Prefs.set('split-'+sp.id,id);
+  }
+  for(const w of $$('#strip .split')){
+    const sp=splitById(w.dataset.split);
+    if(!sp) continue;
+    const was=$('.main',w).dataset.tool;
+    paintSplit(w,sp);
+    if(was!==$('.main',w).dataset.tool&&typeof StripFit!=='undefined') StripFit.fit();
+  }
+  back();
+});
 function setTool(id){
   const t=Tools.get(id);
   if(!t) return;
@@ -50,7 +188,7 @@ function setGroup(id){
   App.group=id;
   $$('#rail .grp').forEach(b=>b.setAttribute('aria-current',String(b.dataset.group===id)));
   const g=group(id);
-  if(!UNIVERSAL.includes(App.tool)&&!g.items.includes(App.tool)) setTool('select');
+  if(!UNIVERSAL.includes(App.tool)&&!groupTools(g).includes(App.tool)) setTool('select');
   renderStrip();
   bus.emit('group',id);
 }
@@ -271,6 +409,7 @@ function pickFiles(accept,mode='open'){
 }
 
 /* ===== Actions ===== */
+$('#top [data-act="open"]')?.setAttribute('title',`Open (${MOD}O)`);
 [
   {id:'open',label:'Open',icon:'open',kbd:MOD+'O',run:()=>pickFiles()},
   {id:'blank',label:'Blank document',icon:'filePlus',run:newBlank},
@@ -319,7 +458,7 @@ function onKeyDown(e){
     return;
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
-    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||g.items.includes(t.id)));
+    const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||groupTools(g).includes(t.id)));
     if(t){e.preventDefault();setTool(t.id);}
   }
 }
