@@ -193,3 +193,12 @@ Next step: Opus re-review (main session)
 Unit 274 passed, 0 failed; server 64 passed, 0 failed; browser 481 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 5 (text-and-fonts.md, model.md, testing.md, files.md already match; no changes needed). Round 5's checklist (AJ1, AJ2, AJN1) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 6 (fifth re-review, 2026-12-06): fixes
+Four findings in round 5's pick and counts; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114f_fixes.md.
+- [ ] AK1 the whitespace flags only when the span's own edge character is not whitespace (deleting one space of a double space is saved)
+- [ ] AK2 base[5] is a lower bound on glyphs (a pure helper subtracts possible ligature joins), so ligature lines go see-through and inline again
+- [ ] AK3 one-byte fonts with a ToUnicode decide whitespace from it
+- [ ] AK4 a check that a forced edge miss keeps the cover and blocks the inline write
+Next step: fix round 6 (AK1-AK4).
+
