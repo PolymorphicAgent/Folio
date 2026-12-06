@@ -297,7 +297,7 @@ function menuSeps(a){
 }
 /* ===== end of strip separators ===== */
 
-/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels, then the ones that still
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time from the end (the Pen last), then the ones that still
    don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
    never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
    (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
@@ -315,11 +315,15 @@ const StripFit={
     s.querySelector(':scope>.more')?.remove();
     const kids=[...s.children].filter(k=>k.matches('.tool,.split,.sep,.note'));
     for(const k of kids) k.classList.remove('ovf');
-    s.classList.remove('tight');
+    const cmps=kids.flatMap(k=>k.matches('.tool.cmp')?[k]:k.matches('.split')?[k.querySelector('.main.cmp')].filter(Boolean):[]);
+    for(const k of cmps) k.classList.remove('tc');
     if(s.scrollWidth<=s.clientWidth+1) return;
-    /* first the compact tools show their icons only, then what still doesn't fit goes into More */
-    s.classList.add('tight');
-    if(s.scrollWidth<=s.clientWidth+1) return;
+    /* first the compact tools show their icons only, one at a time from the end and the pinned Pen last, then what still
+       doesn't fit goes into More */
+    for(const k of [...cmps.filter(k=>!k.matches('.pin')).reverse(),...cmps.filter(k=>k.matches('.pin'))]){
+      k.classList.add('tc');
+      if(s.scrollWidth<=s.clientWidth+1) return;
+    }
     const more=h('button',{type:'button',class:'tool more','aria-haspopup':'menu','aria-label':'More tools',title:'More tools',html:icon('more')+'<span class="lbl">More</span>'});
     s.append(more);
     const pinned=k=>k.matches('.pin');

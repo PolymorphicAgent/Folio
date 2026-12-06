@@ -429,7 +429,6 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .so-q{position:absolute;box-shadow:0 0 0 1.5px var(--accent);border-radius:1px;transform-origin:50% 50%;pointer-events:none}
 .zbox.hlb{background:rgba(255,228,94,.4);border-color:#D9A800}
 .swc.nofill{background:linear-gradient(135deg,transparent 44%,var(--danger) 44%,var(--danger) 56%,transparent 56%) var(--chrome)}
-@media (max-width:1399px){.tool.cmp .lbl{display:none}.tool.cmp{padding:0 9px}}
 /* Side tabs: the selected tab shows its name, the others only their icon */
 .tab{flex:0 0 auto;padding:0 10px}
 .tab[aria-selected="true"]{flex:1}
@@ -714,8 +713,8 @@ html.fd .fdx{filter:invert(1)}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
 .ly-objs>.ob.back{mix-blend-mode:multiply}
 #strip .ovf{display:none!important}
-#strip.tight .tool.cmp .lbl{display:none}
-#strip.tight .tool.cmp{padding:0 9px}
+#strip .tool.cmp.tc .lbl{display:none}
+#strip .tool.cmp.tc{padding:0 9px}
 #strip .tool.more{margin-left:auto}
 .ly-objs .ob.ob-ms{pointer-events:none}
 #desk:is([data-tool="link"],[data-tool="crop"]) #pages>.pw{touch-action:none}
@@ -1069,7 +1068,7 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 @media (max-width:1040px){.lib-st .lib-tx{display:none}.lib-st{margin-left:2px;padding:3px 5px}}
 @media (max-width:1000px){#top [data-act="keys"],.docname{display:none}.icon-m span{display:none}.btn.icon-m{padding:0 9px}}
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
-@media (max-width:400px){#top .zoomer{display:none}}
+@media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
 /* @@CSS */
 </style>

@@ -502,18 +502,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pB.waitForFunction(()=>__f.App.pages.length===2);await pB.click('#rail [data-group="comment"]');await wB(300);
     const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect();
       const hid=[...s.querySelectorAll(':scope>.ovf')].filter(x=>!x.classList.contains('sep')).map(x=>x.dataset.split||x.dataset.tool||x.dataset.act);
-      return {fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
+      const cmpB=[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.classList.contains('ovf')&&!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}));
+      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
         seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':'i').join('')};});
     const moreB=async()=>{await pB.click('#strip .more');await wB(250);
       const r=await eB(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.querySelector('span:not(.ck):not(.kbd)').textContent));
       await pB.keyboard.press('Escape');await wB(80);return r;};
     const sepsOk=m=>m[0]!=='-'&&m[m.length-1]!=='-'&&!m.some((x,i)=>x==='-'&&m[i-1]==='-');
     const resB={};
-    for(const w of [2560,1920,1440,1280,1024,900,768,700,390]){
+    for(const w of [2560,1920,1440,1280,1101,1024,900,768,700,390]){
       await pB.setViewportSize({width:w,height:900});await wB(450);
       const st=await stripB();let menu=null;
       if(st.more) menu=await moreB();
       resB[w]={...st,menu};
+      if(w===1280||w===1101||w===1024) await SHOT(pB,`shot-strip-annotate-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});
       if(w===2560||w===390){await SHOT(pB,`shot-strip-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});
         if(w===390&&st.more){await pB.click('#strip .more');await wB(250);await SHOT(pB,'shot-strip-390-more.png');await pB.keyboard.press('Escape');}}
     }
@@ -628,6 +630,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pB.click('#rail [data-group="comment"]');await wB(300);}
     ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
     ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
+    ok('Annotate at 1440 and 1280 px: every label shows (the Pen, the Shapes and Measure split buttons) and there is no More',[1440,1280].every(w=>!resB[w].more&&resB[w].cmpB.length>=3&&resB[w].cmpB.every(c=>c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
+    ok('compact items lose their labels from the end of the strip, the Pen last: an item without its label has none after it, and the Pen is compact only when all others are; at 1101 px the split buttons are compact while the Pen keeps its label',Object.values(resB).every(r=>{const L=r.cmpB.map(c=>c.tc);const pen=r.cmpB.find(c=>c.id==='pen'),o=r.cmpB.filter(c=>c.id!=='pen');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!pen.tc||o.every(c=>c.tc))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&resB[1101].cmpB.some(c=>c.tc)&&resB[1101].cmpB.some(c=>!c.tc),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
     ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
     ok('More keeps the groups’ separators: members of a hidden split button come in a run between separators, Scale included',Object.values(resB).some(r=>r.menu&&r.menu.includes('Distance')&&r.menu.includes('Scale')&&r.menu[r.menu.indexOf('Rectangle')-1]==='-'&&r.menu[r.menu.indexOf('Distance')-1]==='-'&&r.menu[r.menu.indexOf('Distance')+3]==='-'),Object.values(resB).map(r=>r.menu));
@@ -647,21 +651,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const z=document.querySelector('.zoomer').getBoundingClientRect(),o=a=>{const e=document.querySelector(a);if(!e||!e.offsetParent) return false;const r=e.getBoundingClientRect();return z.left<r.right&&r.left<z.right&&z.top<r.bottom&&r.top<z.bottom;};
       const cs=getComputedStyle(document.getElementById('lib-st')),pad=[cs.paddingLeft,cs.paddingRight,cs.marginLeft].join(' ');
       const pr=document.querySelector('#top .t-c').getBoundingClientRect(),tr=document.getElementById('top').getBoundingClientRect();
-      return {bad,pad,mid:Math.round(((pr.left+pr.right)-(tr.left+tr.right))/2*10)/10,zoom:!!document.querySelector('.zoomer')?.offsetParent,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
+      const rd=document.querySelector('#top [data-act="redo"]'),fc=[...document.querySelectorAll('#top .t-c>*')].find(e=>e.offsetParent),gap=rd&&fc?Math.round((fc.getBoundingClientRect().left-rd.getBoundingClientRect().right)*10)/10:null;
+      return {gap,bad,pad,mid:Math.round(((pr.left+pr.right)-(tr.left+tr.right))/2*10)/10,zoom:!!document.querySelector('.zoomer')?.offsetParent,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
     const tb={};for(const w of [3440,1920,1280,1140,1120,1101,1100,1060,1040,1020,1001,1000,900,860,800,760,600,390,375,360,320]) tb[w]=await topB(w);
     ok('the top bar with a document open: from 3440 down to 360 px no button runs under another (only a box and its own children overlap) or under the zoom box, and the page doesn’t scroll sideways',Object.entries(tb).every(([w,r])=>(w==='320'||r.bad.length===0)&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
     /* 360 px is the narrowest supported width (decisions.md): at 320 px the page box and Redo overlap, so 320 only has to stay inside the window */
     ok('the centre group (page number and zoom) stays in the middle of the bar in wide windows (3440, 1920 and 1280 px: within 2 px)',[3440,1920,1280].every(w=>Math.abs(tb[w].mid)<=2),[3440,1920,1280].map(w=>[w,tb[w].mid]));
-    const tcB={};for(const w of [1060,1040,1020,1001,480,390,375,360,320]) for(const c of ['err','save','busy','ok']) tcB[w+c]=await topB(w,c);
+    const tcB={};for(const w of [1060,1040,1020,1001,480,401,400,390,375,360,320]) for(const c of ['err','save','busy','ok']) tcB[w+c]=await topB(w,c);
     ok('with the lock and each library chip state (Saved, Saving, Not saved, Save) from 1060 to 360 px nothing overlaps, and nothing scrolls sideways down to 320 px',Object.entries(tcB).every(([k,r])=>(parseInt(k)===320||r.bad.length===0)&&r.sw<=r.w),Object.fromEntries(Object.entries(tcB).filter(([k,r])=>(parseInt(k)!==320&&r.bad.length)||r.sw>r.w)));
     ok('at 480 px and narrower the library chip shows in its save and error states and hides in its quiet and busy ones',Object.entries(tcB).filter(([k])=>parseInt(k)<=480).every(([k,r])=>r.chip===/save$|err$/.test(k)),Object.fromEntries(Object.entries(tcB).filter(([k])=>parseInt(k)<=480).map(([k,r])=>[k,r.chip])));
     ok('at 1040 px and narrower the library chip takes its compact padding (5 px each side, a 2 px margin); at 1060 px and wider the wide one (6 px left, 8 px right, 6 px margin)',Object.entries({...tb,...tcB}).every(([k,r])=>r.pad===(parseInt(k)<=1040?'5px 5px 2px':'6px 8px 6px')),Object.fromEntries(Object.entries({...tb,...tcB}).map(([k,r])=>[k,r.pad])));
-    ok('at 400 px and narrower the zoom box is hidden in every chip state (pinch and Ctrl+wheel still zoom)',['390','375','360','320'].every(w=>['ok','busy','err','save'].every(c=>tcB[w+c].zoom===false)),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.zoom])));
+    ok('at 400 px and narrower the zoom box is hidden in every chip state (pinch and Ctrl+wheel still zoom); at 401 px it shows in the Saved and Saving states',['400','390','375','360','320'].every(w=>['ok','busy','err','save'].every(c=>tcB[w+c].zoom===false))&&tcB['401ok'].zoom&&tcB['401busy'].zoom,Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.zoom])));
+    ok('from 400 down to 360 px Redo keeps at least 4 px to the page box in every chip state (and from 401 up at least 2)',Object.entries(tcB).filter(([k])=>parseInt(k)>=360&&parseInt(k)<=480).every(([k,r])=>r.gap!==null&&r.gap>=(parseInt(k)<=400?4:2)),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.gap])));
     await pB.setViewportSize({width:900,height:700});await wB(300);
     await SHOT(pB,'shot-topbar-900.png',{clip:{x:0,y:0,width:900,height:130}});
     await pB.setViewportSize({width:1500,height:900});await wB(300);
     const edB=await eB(()=>({edit:document.querySelector('#rail [data-group="edit"] svg').innerHTML,pen:document.querySelector('#strip [data-tool="pen"] svg').innerHTML,ann:document.querySelector('#rail [data-group="comment"] svg').innerHTML,ico:__f.Groups.find(g=>g.id==='edit').icon}));
     ok('the Edit group’s rail icon is its own (no longer the pencil of the Pen or Annotate)',edB.edit!==edB.pen&&edB.edit!==edB.ann&&edB.ico==='textcur'&&!/l\.9-4\.1L15\.8 5/.test(edB.edit),edB);
+    await pB.setViewportSize({width:1280,height:900});await pB.click('#rail [data-group="edit"]');await wB(500);
+    const edL=await eB(()=>{const s=document.querySelector('#strip');return {fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),cmpB:[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}))};});await SHOT(pB,'shot-strip-edit-1280.png',{clip:{x:0,y:0,width:1280,height:130}});
+    ok('Edit at 1280 px: the compact tools keep their labels where they fit (the first ones do; the last ones are icons only, in a run from the end) and nothing goes into More',edL.fit&&!edL.more&&edL.cmpB.length>=5&&!edL.cmpB[0].tc&&edL.cmpB.some(c=>c.tc)&&edL.cmpB.every((c,i)=>!c.tc||edL.cmpB.slice(i).every(d=>d.tc)),edL);
     await pB.close();
   }
   /* ----- v1.2.0 step C: disabled buttons (the strip follows each action's on()) ----- */

@@ -135,12 +135,13 @@ Group A, strip menus:
 - [x] BF2 the target is focused before run(), so a dialog opened from a strip menu gives the focus back to it
 - [x] BFN1 the renderStrip restorer's effect is checked directly (setGroup with a strip menu open)
 Group B, labels and the top bar:
-- [ ] BF3 the 1399 px rule goes; StripFit compacts compact items one at a time from the end, the Pen last
-- [ ] BFN4 at 360 px Redo keeps at least 4 px to the page box in every chip state
-- [ ] BFN5 400 and 401 px sampled for the zoom box
-- [ ] BFN2 docs: the page number and zoom group is what stays centred
-- [ ] BFN3 docs: the 360 px floor's reason, Previous, Next and Properties in the hide lists, the Download label
-- [ ] BFN6 docs: what runs under the page box at 320 px, measured after BFN4
+- [x] BF3 the 1399 px rule goes; StripFit compacts compact items one at a time from the end, the Pen last
+- [x] BFN4 at 360 px Redo keeps at least 4 px to the page box in every chip state
+- [x] BFN5 400 and 401 px sampled for the zoom box
+- [x] BFN2 docs: the page number and zoom group is what stays centred
+- [x] BFN3 docs: the 360 px floor's reason, Previous, Next and Properties in the hide lists, the Download label
+- [x] BFN6 docs: what runs under the page box at 320 px, measured after BFN4
 Done, group A (BF1, BF2, BFN1): core.js Menu item click takes the event, keeps the focus only for keyboard activations (detail 0), focuses the target (anchor, else live More, else #strip) right after close and before run() so a dialog records it, and re-checks after run() (body or inside .ovf counts as lost). smoke.js: mouse choice in the Shapes arrow menu and in More at 390 px (Space opens no menu), Scale from the Measure arrow and from More at 390 px then Escape, setGroup(view) with Organize Select menu open. All five fail on the old core.js / without stripBackRun in look.js; part 1 193 pass. decisions.md and extending.md updated.
 Next step: fix round 4, group B (BF3, BFN4, BFN5, BFN2, BFN3, BFN6).
-
+Done, group B (BF3, BFN4, BFN5, BFN2, BFN3, BFN6): the 1399 px rule and `.tight` are gone; StripFit.layout adds `tc` to compact items one at a time from the end (split main parts included), the Pen last, recomputed from the full-label state, then More. At 1280 px Annotate shows all labels; Edit shows Link, Crop page and Remove crop with labels and Header, Watermark, Fonts as icons. BFN4: at 400 px and narrower `.t-l` and `.hist` gaps are 0: gap Redo to page box 8 px (Save, Not saved) or 34 px (Saved, Saving) at 360 px; check requires 4 px at 360..400 and 2 px at 401+. BFN5: 401 and 400 sampled. Measured at 320 px: clear in Saved and Saving; Save and Not saved: Redo only runs 26 px under the page box, Undo is clear (docs say so; 360 px stays the floor). BFN2/3/6 docs in decisions, status, look.md, files.md. New checks fail on the old head.html/look.js (4 of them). Suites: unit 275, browser 197, 177 + 1 known, 139 pass. Screenshots (SHOTS=1, main checkout's tests/.cache/shots): shot-strip-annotate-1280/1101/1024.png, shot-strip-edit-1280.png.
+Next step: Opus re-review of fix round 4 (main session).
