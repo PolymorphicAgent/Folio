@@ -93,6 +93,7 @@ button:disabled{cursor:default}
 .tool{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px 0 9px;border-radius:var(--r-s);color:var(--ink);font-weight:500;white-space:nowrap;flex:none}
 .tool:hover:not(:disabled){background:var(--chrome-2)}
 .tool[aria-pressed="true"]{background:var(--hl);color:var(--hl-ink);border-radius:5px 10px 6px 9px/9px 5px 10px 6px}
+.tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl)}/* the tool in use stays lit under the pointer: clicking it again opens its options and leaves the pointer there */
 .tool:disabled{opacity:.4}
 .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
 .note{color:var(--ink-3);padding:0 6px;white-space:nowrap}
@@ -669,6 +670,7 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
 /* ===== Stage 5 part 2: a browser forcing dark pages (FD in look.js) ===== */
 html.fd .tool[aria-pressed="true"]{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
+html.fd .tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl-inv)}
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */

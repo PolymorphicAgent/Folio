@@ -921,6 +921,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('Escape');await wT(100);
     await eT(()=>__f.Theme.set('dark'));await wT(300);await pT.click(penT);await wT(250);
     ok('in dark the options are open and the preview is drawn',!!await popT()&&await eT(()=>!!document.querySelector('.to-prev path')));
+    ok('the Pen stays lit while the pointer is on it after clicking it again',await eT(()=>{const b=document.querySelector('#strip [data-tool="pen"]'),t=document.createElement('i');t.style.background='var(--hl)';document.body.append(t);const lit=getComputedStyle(t).backgroundColor;t.remove();return b.matches(':hover')&&getComputedStyle(b).backgroundColor===lit;}));
     await SHOT(pT,'shot-toolopts-pen-dark.png',{clip:{x:0,y:0,width:1280,height:560}});
     await pT.keyboard.press('Escape');await wT(100);
     await eT(()=>__f.Theme.set('light'));await wT(200);
