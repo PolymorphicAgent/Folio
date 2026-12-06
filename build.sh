@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 OUT=${1:-dist/folio.html}
 # Script order matters: later files extend earlier ones. Add new files to the end.
-ORDER="core.js viewer.js app.js view2.js images.js objects.js imgtools.js objpanel.js text.js edittext.js comments.js pdfimages.js fillsign.js redact.js forms.js organize.js save.js filecomments.js formsave.js formedit.js streams.js export.js twins.js pdffonts.js pagetools.js look.js watermark.js help.js measure.js fonts.js ocr.js library.js docs.js home.js tour.js backup.js protect.js print.js feedback.js"
+ORDER="core.js viewer.js app.js view2.js images.js objects.js imgtools.js objpanel.js text.js edittext.js comments.js pdfimages.js fillsign.js redact.js forms.js organize.js save.js filecomments.js formsave.js formedit.js streams.js export.js twins.js pdffonts.js pagetools.js look.js watermark.js help.js measure.js fonts.js ocr.js library.js docs.js home.js tour.js backup.js protect.js print.js feedback.js toolopts.js"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 ALL="$TMP/folio-all.js"

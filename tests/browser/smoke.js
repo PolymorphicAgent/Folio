@@ -813,6 +813,117 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Page images: "This page" saves the page in view, not the hidden selection',/page 4\.(png|jpg)$/.test(dlD.suggestedFilename()),dlD.suggestedFilename());
     await pD.close();
   }
+  /* ----- v1.2.1 step A: the options popover (Pen, shapes, lines, Highlight) ----- */
+  {
+    const pT=await b.newPage({viewport:{width:1500,height:900}});pT.on('pageerror',e=>errs.push(e.message));
+    const eT=(f,a)=>pT.evaluate(f,a),wT=ms=>pT.waitForTimeout(ms);
+    const openT=async()=>{await pT.goto('http://127.0.0.1:'+HP+'/index.html');await pT.waitForFunction(()=>window.__f);
+      const [fcT]=await Promise.all([pT.waitForEvent('filechooser'),pT.click('#hmain .tile[data-act="open"]')]);await fcT.setFiles(path.join(process.argv[2],'test.pdf'));
+      await pT.waitForFunction(()=>__f.App.pages.length===2);await pT.click('#rail [data-group="comment"]');await wT(300);};
+    await openT();
+    await eT(()=>localStorage.removeItem('folio:cmStyle'));await openT();
+    const popT=()=>eT(()=>{const e=document.querySelector('.pop.to-pop');if(!e) return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,tool:e.querySelector('.to-box').dataset.tool,title:e.querySelector('.to-title').textContent};});
+    const toolT=()=>eT(()=>__f.App.tool);
+    const rngT=(k,v)=>eT(([k,v])=>{const r=document.querySelector(`.to-pop input[data-key="${k}"]`);r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}));},[k,v]);
+    const stT=k=>eT(k=>__f.CmStyle.get(k),k);
+    const penT='#strip [data-tool="pen"]';
+    /* clicking the active Pen opens its options, again closes them */
+    await pT.click(penT);await wT(120);
+    ok('the first click on the Pen only chooses it',await toolT()==='pen'&&!await popT());
+    await pT.click(penT);await wT(150);
+    const o1T=await popT();
+    ok('clicking the active Pen opens its options under it',!!o1T&&o1T.title==='Pen'&&o1T.t>0,o1T);
+    await pT.click(penT);await wT(150);
+    ok('clicking the Pen again closes them, the tool stays',!await popT()&&await toolT()==='pen');
+    /* the key: P, then P again */
+    await eT(()=>__f.setTool('select'));await pT.keyboard.press('p');await wT(100);
+    ok('the Pen key chooses the Pen without options',await toolT()==='pen'&&!await popT());
+    await pT.keyboard.press('p');await wT(150);
+    ok('the Pen key again opens the options',!!await popT());
+    await pT.keyboard.press('p');await wT(150);
+    ok('the Pen key once more closes them (from inside the popover too)',!await popT()&&await toolT()==='pen');
+    /* Escape: closes, the tool stays, focus back on the Pen button */
+    await pT.click(penT);await wT(150);
+    await pT.keyboard.press('Escape');await wT(150);
+    ok('Escape closes the options, the Pen stays and has the focus',!await popT()&&await toolT()==='pen'&&await eT(()=>document.activeElement?.dataset.tool==='pen'));
+    /* a press outside closes; another tool closes */
+    await pT.click(penT);await wT(150);
+    await pT.mouse.click(750,500);await wT(150);
+    ok('a press outside closes the options',!await popT()&&await toolT()==='pen');
+    await pT.click(penT);await wT(150);
+    await pT.click('#strip [data-tool="highlight"]');await wT(150);
+    ok('choosing another tool closes the options',!await popT()&&await toolT()==='highlight');
+    /* a swatch leaves the popover open and colors the next stroke; sliders change it */
+    await pT.click(penT);await wT(100);await pT.click(penT);await wT(150);
+    await SHOT(pT,'shot-toolopts-pen-1500.png',{clip:{x:0,y:0,width:1500,height:560}});
+    const dT=async()=>{await eT(()=>__f.goToPage(0));await wT(150);
+      const r=await eT(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return [v.left,v.top,v.width,v.height];});
+      await pT.mouse.move(r[0]+r[2]*0.7,r[1]+r[3]*0.5);await pT.mouse.down();await pT.mouse.move(r[0]+r[2]*0.8,r[1]+r[3]*0.55,{steps:6});await pT.mouse.up();await wT(150);};
+    await pT.click('.to-pop .sw[data-c="#1f5fd6"]');await wT(100);
+    ok('a swatch leaves the options open and marks itself',!!await popT()&&await eT(()=>document.querySelector('.to-pop .sw.on')?.dataset.c)==='#1f5fd6'&&(await stT('ink')).color==='#1F5FD6');
+    await rngT('sw',6.5);await rngT('opacity',40);await wT(100);
+    const pvT=await eT(()=>({w:+document.querySelector('.to-prev svg').dataset.w,op:document.querySelector('.to-prev g').getAttribute('opacity'),stroke:document.querySelector('.to-prev path').getAttribute('stroke'),z:__f.App.z,out:[...document.querySelectorAll('.to-out')].map(x=>x.textContent)}));
+    ok('the preview follows the controls (color, thickness at the zoom, opacity)',pvT.stroke==='#1F5FD6'&&Math.abs(pvT.w-Math.min(36,6.5*pvT.z))<0.02&&pvT.op==='0.4'&&pvT.out.join()==='6.5 pt,40%',pvT);
+    const nT=await eT(()=>__f.App.pages[0].objs.length);
+    await dT();
+    const inkT=await eT(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').pop());
+    ok('the next stroke takes the color, thickness and opacity; the press on the page closed the options',!!inkT&&inkT.color==='#1F5FD6'&&inkT.sw===6.5&&inkT.opacity===0.4&&!await popT()&&(await eT(()=>__f.App.pages[0].objs.length))===nT+1,inkT);
+    /* a preset sets the thickness; nothing already drawn changes */
+    await pT.click(penT);await wT(150);await pT.click('.to-pop .to-pre button[data-v="16"]');await wT(80);
+    ok('a preset sets the thickness',(await stT('ink')).sw===16&&await eT(()=>document.querySelector('.to-pop .to-pre button[aria-pressed="true"]').dataset.v)==='16');
+    ok('the drawing made before keeps its own style',await eT(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').pop().sw)===6.5);
+    await pT.keyboard.press('Escape');await wT(100);
+    /* the shapes: the Shapes main part anchors the options; the arrow keeps the menu */
+    await eT(()=>__f.setTool('rect'));await wT(100);
+    const mainRT=await eT(()=>{const r=document.querySelector('#strip .split[data-split="shapes"] .main').getBoundingClientRect();return [r.left,r.bottom];});
+    await pT.click('#strip .split[data-split="shapes"] .main');await wT(150);
+    const o2T=await popT();
+    ok('with Rectangle in use, the Shapes main part opens the shape options under it',!!o2T&&o2T.title==='Shapes'&&o2T.tool==='rect'&&Math.abs(o2T.l-mainRT[0])<3&&o2T.t>=mainRT[1],[o2T,mainRT]);
+    await pT.click('.to-pop [data-key="fill"] .sw.none');await wT(80);
+    ok('with no fill, the outline cannot be None',await eT(()=>document.querySelector('.to-pop [data-key="stroke"] .sw.none').disabled)&&(await stT('shape')).fill===null);
+    await pT.click('.to-pop [data-key="fill"] .sw[data-c="#f2c200"]');await wT(80);
+    ok('with a fill, the outline can be None again',await eT(()=>!document.querySelector('.to-pop [data-key="stroke"] .sw.none').disabled));
+    await rngT('opacity',50);await rngT('sw',4);await wT(100);
+    await SHOT(pT,'shot-toolopts-shapes-1500.png',{clip:{x:0,y:0,width:1500,height:700}});
+    await pT.keyboard.press('Escape');await wT(100);
+    await pT.click('#strip .split[data-split="shapes"] .arrow');await wT(200);
+    ok('the Shapes arrow still opens the members menu',await eT(()=>!!document.querySelector('.menu')&&!document.querySelector('.pop.to-pop')));
+    await pT.keyboard.press('Escape');await wT(100);
+    await eT(()=>__f.goToPage(0));await wT(150);
+    const rT=await eT(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
+    await pT.mouse.move(rT[0]+rT[2]*0.2,rT[1]+rT[3]*0.7);await pT.mouse.down();await pT.mouse.move(rT[0]+rT[2]*0.5,rT[1]+rT[3]*0.85,{steps:6});await pT.mouse.up();await wT(150);
+    const shT=await eT(()=>__f.App.pages[0].objs.filter(o=>o.type==='shape').pop());
+    ok('the next shape takes the outline, fill, thickness and opacity',!!shT&&shT.fill==='#F2C200'&&shT.sw===4&&shT.opacity===0.5&&shT.stroke==='#C62828',shT);
+    /* lines and the arrow share one style; Highlight has its own colors and no thickness */
+    await eT(()=>__f.setTool('arrow'));await wT(100);
+    await pT.click('#strip .split[data-split="shapes"] .main');await wT(150);
+    const o3T=await popT();
+    ok('the arrow opens the line options (color, thickness, opacity)',!!o3T&&o3T.title==='Arrow'&&await eT(()=>document.querySelectorAll('.to-pop [data-key]').length)===3,o3T);
+    await pT.keyboard.press('Escape');await wT(100);
+    await pT.click('#strip [data-tool="highlight"]');await wT(100);await pT.click('#strip [data-tool="highlight"]');await wT(150);
+    const hlT=await eT(()=>({sw:[...document.querySelectorAll('.to-pop .sw:not(.none)')].map(x=>x.dataset.c).join(),rng:[...document.querySelectorAll('.to-pop input[type=range]')].map(x=>x.dataset.key).join(),pal:__f.HLP.map(c=>c.toLowerCase()).join()}));
+    ok('Highlight offers its own colors and an opacity, no thickness',hlT.sw===hlT.pal&&hlT.rng==='opacity',hlT);
+    await pT.keyboard.press('Escape');await wT(100);
+    /* the values survive a reload */
+    await openT();
+    const rsT=[await stT('ink'),await stT('shape')];
+    ok('the pen and shape styles survive a reload',rsT[0].color==='#1F5FD6'&&rsT[0].sw===16&&rsT[0].opacity===0.4&&rsT[1].fill==='#F2C200'&&rsT[1].opacity===0.5&&rsT[1].sw===4,rsT);
+    /* 2560 px screenshot */
+    await pT.setViewportSize({width:2560,height:1000});await wT(400);
+    await eT(()=>__f.setTool('pen'));await wT(100);await pT.click(penT);await wT(250);
+    await SHOT(pT,'shot-toolopts-pen-2560.png',{clip:{x:0,y:0,width:2560,height:600}});
+    await pT.keyboard.press('Escape');await wT(100);
+    /* 390 px: Line hidden in More opens its options anchored to More when its key is pressed again */
+    await pT.setViewportSize({width:390,height:900});await wT(500);
+    ok('at 390 px the Shapes split is in More',await eT(()=>!!document.querySelector('#strip .split[data-split="shapes"].ovf')));
+    await eT(()=>__f.setTool('select'));await pT.keyboard.press('l');await wT(100);
+    ok('the Line key chooses Line',await toolT()==='line'&&!await popT());
+    await pT.keyboard.press('l');await wT(200);
+    const o4T=await popT(),mrT=await eT(()=>{const r=document.querySelector('#strip>.more').getBoundingClientRect();return [r.left,r.bottom];});
+    ok('a tool hidden in More opens its options anchored to More',!!o4T&&o4T.title==='Line'&&o4T.t>=mrT[1]-1,[o4T,mrT]);
+    await pT.keyboard.press('Escape');await wT(100);
+    await pT.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}

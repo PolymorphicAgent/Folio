@@ -1070,6 +1070,23 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
 @media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
+/* tool options popover */
+.to-pop{width:272px}
+.to-title{font-weight:600;margin-bottom:8px}
+.to-prev{height:56px;margin-bottom:10px;border-radius:var(--r-s,6px);background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);overflow:hidden}
+.to-prev svg{display:block;width:100%;height:100%}
+.to-sec{margin-top:10px}
+.to-lab{font-size:12.5px;color:var(--ink-2);margin-bottom:6px}
+.to-head{display:flex;justify-content:space-between;align-items:baseline}
+.to-head .to-lab{margin-bottom:2px}
+.to-out{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12.5px}
+.to-sec .range{width:100%;margin:2px 0}
+.to-pre{display:flex;gap:6px;margin-top:4px}
+.to-pre button{flex:1;height:26px;display:grid;place-items:center;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line-2)}
+.to-pre button i{display:block;width:70%;background:var(--ink);border-radius:2px}
+.to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.to-choice{display:flex;gap:6px}
+.to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 /* @@CSS */
 </style>
 </head>

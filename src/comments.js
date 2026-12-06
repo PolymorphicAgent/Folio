@@ -18,8 +18,8 @@ Object.assign(ICONS,{
 });
 const NOTE=20;
 const HLP=['#FFE45E','#A6E87D','#8FD0FF','#FF9FD0','#FFBE6B','#CDB2FF'];
-const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E'},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
-  shape:{stroke:'#C62828',sw:2,fill:null,dash:false},line:{color:'#C62828',sw:2,dash:false},ink:{color:'#C62828',sw:2},box:{bd:'#C62828'}};
+const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E',opacity:1},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
+  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'}};
 /* Last-used style per kind of comment, remembered across sessions */
 const CmStyle={
   d:(()=>{const s=Prefs.get('cmStyle',{})||{},d={};for(const k in CM_DEF) d[k]={...CM_DEF[k],...(s[k]&&typeof s[k]==='object'?s[k]:{})};return d;})(),
@@ -29,6 +29,7 @@ const CmStyle={
     if(!d) return;
     for(const key in v) if(key in CM_DEF[k]) d[key]=v[key];
     Prefs.set('cmStyle',this.d);
+    bus.emit('cmstyle',k);
   }
 };
 const cmKind=o=>o.type==='markup'?o.kind:o.type==='shape'?'shape':o.type==='text'?'box':o.type;
@@ -337,7 +338,9 @@ ObjTypes.ink={
 const MK={hl:'Highlight',ul:'Underline',so:'Strikethrough'};
 function mkMarkup(kind,Q){
   const st=CmStyle.get(kind);
-  return {id:uid('o'),type:'markup',kind,color:st.color,rot:0,...markupBox(Q.quads),sel:Q.text.slice(0,2000),ann:mkAnn()};
+  const o={id:uid('o'),type:'markup',kind,color:st.color,rot:0,...markupBox(Q.quads),sel:Q.text.slice(0,2000),ann:mkAnn()};
+  if(st.opacity<1) o.opacity=st.opacity;
+  return o;
 }
 const inTextLayer=n=>!!(n&&(n.nodeType===1?n:n.parentElement)?.closest?.('.textLayer'));
 const selInText=s=>!!(s&&s.rangeCount&&!s.isCollapsed&&(inTextLayer(s.anchorNode)||inTextLayer(s.focusNode)));
@@ -453,6 +456,7 @@ function shapeTool(id,shape,key){
       const o={id:uid('o'),type:'shape',shape,stroke:st.stroke,sw:st.sw,x:hit.x-48,y:hit.y-32,w:96,h:64,rot:R?360-R:0,ann:mkAnn()};
       if(st.fill) o.fill=st.fill;
       if(st.dash) o.dash=true;
+      if(st.opacity<1) o.opacity=st.opacity;
       if(!o.stroke&&!o.fill) o.stroke=CM_DEF.shape.stroke;
       let live=false;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
@@ -486,6 +490,7 @@ function lineTool(id,arrow,key){
       const v=hit.v,p=hit.p,st=CmStyle.get('line'),A={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
       const o={id:uid('o'),type:'line',color:st.color,sw:st.sw,x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};
       if(st.dash) o.dash=true;
+      if(st.opacity<1) o.opacity=st.opacity;
       if(arrow) o.a1='open';
       const to=(cx,cy,snap)=>{
         let dx=cx-x0,dy=cy-y0;
@@ -522,7 +527,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw)) o=null;
     const base=o?inkAbs(o):[],pts=[hit.x,hit.y],tol=0.6/App.z;
     History.push('Draw');
-    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};p.objs.push(o);}
+    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);}
     setInk(o,[...base,pts]);syncObjs(v);
     let raf=0;
     const draw=()=>{raf=0;setInk(o,[...base,pts]);paintObj(v,o);};
@@ -769,7 +774,12 @@ function styleSec(o,p,lk){
     };
     s.append(h('div','op-grid',end('Start','a0'),end('End','a1')));
   }
-  if(t!=='note') s.append(ObjPanel.opacityRow(L,p,lk));
+  if(t!=='note'){
+    /* the opacity is remembered for the kind, as color and width are (the options popover and the next item drawn use it) */
+    const row=ObjPanel.opacityRow(L,p,lk);
+    row.querySelector('input')?.addEventListener('input',e=>CmStyle.save(cmKind(L[0]),{opacity:+e.target.value/100}));
+    s.append(row);
+  }
   return s;
 }
 let cmPanelTa=null;
