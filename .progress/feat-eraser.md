@@ -85,7 +85,7 @@ $//'.
 
 - Check of step F: the tour check fails against the old tour (part 3: 139 passed, 1 failed) and passes with it (140); fixed a garbled sentence in status.md (the Annotate row on outlined file comments).
 ## Next step
-Review round 1 (below), then an Opus re-review of the round. After that, merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit ticks, delete this note), done by the main session.
+Review round 1 (below), then an Opus re-review of the round. After that, merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit S-pen-1/S-pen-3 and S-filecm-1 ticks, delete this note), done by the main session. Checkpoint (CP1) items for the user: erase each kind of file comment with the real PDF.js 3.11 build; the stylus's eraser end in the Annotate tools whose pages pan (does Chrome scroll instead?).
 
 ## Review round 1 (the Opus review of 9a9abec, 2026-12-07)
 15 findings and 14 nits, all confirmed by a skeptic, plus one from the main session's browser check (EB3). The brief with the evidence and the main session's **Decision** for each is C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv122_fixes.md. One agent per group, in order; each item gets a check that fails without its fix (docs-only items excepted).
