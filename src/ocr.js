@@ -293,10 +293,15 @@ async function ocrCanvas(p,S){
   let c,ov=null;
   if(p.src!=null){c=await paintPage(await App.sources.get(p.src).pdf.getPage(p.si+1),S,{p},p.hid,0);ov=c._over;}
   else{c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*S));c.height=Math.max(1,Math.round(p.h*S));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}
-  const x=c.getContext('2d'),imgs=p.objs.filter(ocrImg);
-  for(const o of imgs) if(o.from) await drawImgObj(x,o,S);
+  /* paintPage's canvas keeps its gate (viewer.js gateCtx), which drops what is drawn after the first skipped image: compose on a plain copy */
+  if(p.src!=null){const t=document.createElement('canvas');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);c.width=0;c=t;}
+  const x=c.getContext('2d');
+  if(p.src!=null&&p.objs.some(o=>o.from)) await ImgModel.get(p).catch(()=>null);
+  /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */
+  const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
+  for(const o of [...pick(Z.back),...pick(Z.inPlace)]) await drawImgObj(x,o,S);
   if(ov){x.drawImage(ov,0,0);ov.width=0;}
-  for(const o of imgs) if(!o.from) await drawImgObj(x,o,S);
+  for(const o of pick(Z.front)) await drawImgObj(x,o,S);
   return {c,imgs};
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
@@ -650,8 +655,7 @@ PdfWriter.prototype.ocrDraw=function(pg,p){
   g.s+='q\nBT\n3 Tr\n'+ops.replaceAll('/FONT',g.font(F))+'ET\nQ\n';g.done();
 };
 {
-  const hf0=PdfWriter.prototype.hfDraw,tw0=PdfWriter.prototype.twinsDone;
-  PdfWriter.prototype.hfDraw=async function(pg,p){const r=hf0?await hf0.call(this,pg,p):undefined;this.ocrDraw(pg,p);return r;};
+  const tw0=PdfWriter.prototype.twinsDone;
   PdfWriter.prototype.twinsDone=function(){tw0?.call(this);if(this._ocr){const ctx=this.doc.context;ctx.assign(this._ocr.tu,ctx.flateStream(ocrCMap(this._ocr.codes)));}};
 }
 

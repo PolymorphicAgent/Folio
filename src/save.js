@@ -656,17 +656,27 @@ class PdfWriter{
     try{f.encodeText(s);return s;}
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
-  async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
-    if(!ras&&!p.objs.some(drawable)) return;
-    const sk=o=>!!skip?.has(o.id);
-    if(p.src!=null) await ImgModel.get(p).catch(()=>null);/* the images' places in the content */
-    const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),g=new PageOps(this,pg),v=p.view;
-    /* one order, bottom to top: the picture, the back zone (multiplied), images taken out in place (their covers first), the
-       content printed after them, then the front zone: added objects, moved images, covers and redactions */
+  /* One order, bottom to top (the stacking zones, pdfimages.js): the picture, a Behind watermark, the back zone (multiplied), images
+     taken out in place (their covers first), the content printed after them; then the header and footer, the front zone (added
+     objects, moved images, covers and redactions), an Above watermark and the invisible OCR text. Each part adds a content stream,
+     in that order. skip: objects already drawn in place (inPlace, streams.js); skip.back: the back zone and a Behind watermark were too. */
+  async zones(pg,p,skip){
+    if(p.src!=null&&p.objs.some(o=>o.from)) await ImgModel.get(p).catch(()=>null);/* the images' places in the content */
+    return stackZones(p.objs,p.id,o=>imgN(p,o));
+  }
+  async drawBelow(pg,p,ras,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
     if(ras) await g.picture(ras,p,false);
-    for(const o of Z.back) if(!sk(o)) await g.obj(o,v,'Multiply');
+    if(!skip?.back){
+      await this.wmBehind?.(pg,p,g);
+      for(const o of Z.back) if(!sk(o)) await g.obj(o,v,'Multiply');
+    }
     for(const o of Z.inPlace) if(!sk(o)){if(o.type==='patch') g.patch(o,v);else await g.obj(o,v);}
     if(ras?._over) await g.picture(ras._over,p,true);
+    g.done();
+  }
+  async drawFront(pg,p,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
     for(const o of Z.front) if(!sk(o)) await g.obj(o,v);
     g.done();
   }
@@ -728,8 +738,12 @@ class PdfWriter{
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
-      await this.draw(pg,p,ras,skip);
+      const Z=await this.zones(pg,p,skip);
+      await this.drawBelow(pg,p,ras,skip,Z);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
+      await this.drawFront(pg,p,skip,Z);
+      await this.wmAbove?.(pg,p);/* an Above watermark (watermark.js) */
+      this.ocrDraw?.(pg,p);/* the invisible text of recognized pages (ocr.js) */
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
     }
     /* A flat page tree in the new order */

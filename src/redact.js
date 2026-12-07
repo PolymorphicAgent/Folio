@@ -267,7 +267,7 @@ async function drawImgObj(x,o,S){
   const d=await decodeImg(a.blob);
   try{
     const W=d.img.naturalWidth,H=d.img.naturalHeight,cr=o.crop||{x:0,y:0,w:1,h:1};
-    x.save();x.globalAlpha=o.opacity??1;
+    x.save();x.globalAlpha=o.opacity??1;if(blendOf(o)) x.globalCompositeOperation='multiply';
     x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate((o.rot||0)*D2R);x.scale(o.flipH?-1:1,o.flipV?-1:1);
     x.drawImage(d.img,cr.x*W,cr.y*H,cr.w*W,cr.h*H,-o.w/2*S,-o.h/2*S,o.w*S,o.h*S);
     x.restore();

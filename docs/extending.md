@@ -61,7 +61,7 @@
 - **Preferences** (localStorage keys prefixed `folio:`): `theme`, `side`, `insp`, `units`, `img2pdf`, `keepAspect`, `textStyle`, `cmStyle`, `author`, `sigs`, `markStyle`, `stamps`, `stampSub`, `orgSize`, `palette`, `fontMRU`, `fontFav`, `fontSort`, `ocrLang`, `ocrStraight`, `autosave`, `split-<id>` (a split button's last member used; backups carry it), `homeSort` (`{k, d}`: the home table's column and direction), `unloadAfter` (minutes before a document in the background is unloaded; 0 never; default 10), `keepDays` and `keepFrom` (how long documents are kept), `fbDraft` (the feedback form's unsent report).
 - **Menus:** `Menu.open` items may be `{head: 'Title'}` (a heading) and radio items may carry `swatch: [color1, color2]` (look.js).
 - **Home:** `Home.show()`, `Home.hide()`, `Home.on`; the `home` action toggles it. `Home.keys` lists the combos that still reach Folio at home (push new ones); `Home.esc(e)` says whether it handled Escape; `Recent.render()`; `Recent.flash = id` flashes that row on the next render; `Docs.menu(id, at)` is an open document's menu (the tab row's right-click should open it too) and `Docs.info(e, rec)` what the home page shows for it.
-- **Watermarks:** `WM.dialog()`, `WM.paint(v)`, `WM.all()`, `WM.on(i)`; `PdfWriter.prototype.wmDraw(pg, p)` and `wmOk(i)`.
+- **Watermarks:** `WM.dialog()`, `WM.paint(v)`, `WM.all()`, `WM.on(i)`; `PdfWriter.prototype.wmBehind(pg, p, g)`, `wmAbove(pg, p)`, `wmOps` and `wmOk(i)`.
 - **Forced dark:** `FD.on`, `FD.check()`, `FD.apply()`, `FDX.all()`, and `fdFg`, `fdBg`, `fdInv`.
 - **Palette bars:** a palette with `bar` and `darkBar` (every key of `BAR_KEYS`) recolors the top bar and the rail; the unit test checks their contrast.
 - **Shortcut sheet:** `Help.open()`, `Help.sections()`.

@@ -1102,6 +1102,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await e11(()=>{__f.PdfWriter.prototype.inPlace=__f.PdfWriter.prototype.inPlace0;});
   const f17c=path.join(D7,'imgs-pic.pdf');await dl17c.saveAs(f17c);const F17c=facts(f17c,{px:[[0,140,312,280,322]]});
   ok('a page saved as a picture keeps a moved image over the content printed after it (the caption stays covered)',F17c.images>=2&&F17c.px?.[0]?.[4]<200&&F17c.px?.[0]?.[0]<130,[F17c.images,F17c.px]);
+  /* The OCR canvas follows the page's order: a moved image covers the text printed after it, and owns the words over it */
+  const oc17=await e11(async()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1),r=await f.ocrCanvas(p,0.5),d=r.c.getContext('2d').getImageData(70,156,70,5).data;
+    let mx=0;for(let i=0;i<d.length;i+=4) mx=Math.max(mx,(d[i]*299+d[i+1]*587+d[i+2]*114)/1000);
+    const own=f.ocrOwn([{a:0,s:10,w:[['x',photo.x+photo.w/2-50,photo.y+photo.h/2,30,100]]}],r.imgs),ph=r.c.getContext('2d').getImageData(91,131,1,1).data;r.c.width=0;
+    return {last:r.imgs[r.imgs.length-1]?.id===photo.id,mx,ph:[...ph],own:own[0]?.o===photo.id};});
+  ok('the OCR canvas draws a moved taken-out image over the content printed after it, and the image owns the words over it',oc17.last&&oc17.mx<200&&oc17.ph[0]!==255&&oc17.own,oc17);
   /* A copy of a taken-out image is an added image: no stale order from the original (S-zorder-12) */
   await e11(()=>{__f.History.undoNow();});await p11.waitForTimeout(300);
   const cp17=await e11(()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);
@@ -1134,6 +1140,30 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F19=facts(f19,{find:['Revenue grew','Next quarter','Costs stayed'],px:[[0,142,169,200,179]]});
   ok('the original text under a text edit is gone from the saved file',!F19.found?.includes('Revenue grew')&&!F19.found?.includes('Next quarter')&&F19.found?.includes('Costs stayed')&&!/Revenue grew/.test(F19.text?.[0])&&/Sales rose sharply/.test(F19.text?.[0])&&!/stays in the file/.test(t19),[F19.found,F19.text?.[0],t19]);
   ok('the rest of a partly covered line keeps its place',/we plan to expand/.test(F19.text?.[0])&&!/Next quarter/.test(F19.text?.[0])&&F19.px?.[0]?.[0]<110&&/The quick brown fox/.test(F19.text?.[0]),[F19.text?.[0],F19.px]);
+  /* ----- One order in the file (v1.3.0): the header and footer, the front zone, an Above watermark and a Behind watermark ----- */
+  const pzo=await b.newPage({viewport:{width:1400,height:900}});
+  pzo.on('pageerror',e=>errs.push(e.message));
+  await pzo.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const ezo=(f,a)=>pzo.evaluate(f,a);
+  await pzo.goto('http://127.0.0.1:'+HP+'/index.html');await pzo.waitForFunction(()=>window.__f);
+  const [fczo]=await Promise.all([pzo.waitForEvent('filechooser'),pzo.click('#hmain .tile[data-act="open"]')]);
+  await fczo.setFiles(path.join(D7,'test.pdf'));await pzo.waitForFunction(()=>__f.App.pages.length===2);
+  const savezo=async nm=>{const [d]=await Promise.all([pzo.waitForEvent('download',{timeout:30000}),pzo.click('#top [data-act="save"]')]);const f=path.join(D7,nm);await d.saveAs(f);return f;};
+  await ezo(async()=>{const f=__f,p=f.App.pages[0],c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);
+    const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=f.Img.adopt(await f.Img.load(new File([bl],'k.png',{type:'image/png'})));
+    f.History.push('Order');
+    f.App.hf={top:{l:'',c:'',r:''},bot:{l:'',c:'FOOTERZ',r:''},size:10,font:'sans',color:'#ffff00',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+    f.App.wm={kind:'text',text:'ABOVEWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'above',pages:''};
+    p.objs.push({id:'bizo',type:'image',asset:a,x:200,y:715,w:212,h:70,rot:0});
+    f.markDirty();f.objsChanged(p);});
+  const Fzo=facts(await savezo('order-front.pdf'),{cs:1,px:[[0,250,742,360,760]]}),Czo=(Fzo.cs?.[0]||[]),ixzo=t=>Czo.findIndex(x=>x.includes(t));
+  ok('an added image over the footer covers it, as on screen (the header and footer are written below the front zone)',Fzo.px?.[0]?.[4]<40&&ixzo('1 1 0 rg')>=0&&ixzo('1 1 0 rg')<ixzo(' Do'),[Fzo.px,Czo.length,ixzo('1 1 0 rg'),ixzo(' Do')]);
+  ok('an Above watermark is written after the front zone, over the footer',ixzo('/Watermark')>ixzo(' Do')&&ixzo(' Do')>=0,[ixzo('/Watermark'),ixzo(' Do')]);
+  await ezo(()=>{const f=__f,p=f.App.pages[0];f.History.push('Order 2');f.App.hf=null;p.objs=[{id:'bszo',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#0000FF',z:'back'}];
+    f.App.wm={kind:'text',text:'BEHINDWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.markDirty();f.objsChanged(p);});
+  const Fzob=facts(await savezo('order-back.pdf'),{cs:1}),Azo=(Fzob.cs?.[0]||[]).join('\n');
+  ok('a Behind watermark is written before the objects sent to the back, which are multiplied; no multiply leaks into the watermark',Azo.indexOf('/Watermark')>=0&&Azo.indexOf('/Watermark')<Azo.indexOf('0 0 1 rg')&&Fzob.multiply>=2,[Azo.indexOf('/Watermark'),Azo.indexOf('0 0 1 rg'),Fzob.multiply]);
+  await pzo.close({runBeforeUnload:false}).catch(()=>{});
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
   await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
   const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
@@ -2690,6 +2720,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     "print(json.dumps({'text':t.get_text_range(),'bounded':[t.get_text_bounded(*b) for b in B],'tr3':b'3 Tr' in data,'fonts':F}))"].join('\n'));
   const Wq30=REF30.blocks.flatMap(x=>x.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words))).find(w=>w.text==='quick'),bq30=[Wq30.bbox.x0*k30-1,792-Wq30.bbox.y1*k30-3,Wq30.bbox.x1*k30+1,792-Wq30.bbox.y0*k30+3];
   let oc30={};try{oc30=JSON.parse(PYX([`${path.join(D7,'ochk.py')}`,`${f62}`,`${JSON.stringify([bq30])}`]).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
+  const cs30=facts(f62,{cs:1}).cs?.[0]||[];
+  ok('the invisible text is the last content stream of its page',cs30.length>1&&cs30[cs30.length-1].includes('3 Tr')&&cs30.slice(0,-1).every(x=>!x.includes('3 Tr')),cs30.map(x=>x.length));
   ok('saved, the recognized words are invisible text (3 Tr, a Type0 font with ToUnicode) that other viewers read where the scan shows them',oc30.tr3&&(oc30.fonts||[]).includes('/FolioOCR')&&REF30.lines.every(l=>(oc30.text||'').replace(/\s+/g,' ').includes(l))&&/quick/.test((oc30.bounded||[])[0]||''),oc30);
   await p30.click('#rail [data-group="ocr"]');await p30.click('#strip [data-act="ocrcheck"]');
   await p30.waitForSelector('.ocr-check input',{timeout:5000}).catch(()=>{});await p30.waitForTimeout(150);
@@ -2768,6 +2800,12 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const lq32=await e32(()=>{const l=__f.ocrLive(__f.App.pages[1]).find(l=>l.w.some(w=>w[0]==='quick')),w=l.w.find(w=>w[0]==='quick');return [w[1]-1,792-(w[2]+l.s*0.3),w[1]+w[3]+1,792-(w[2]-l.s*0.9)];});
   let oc32={};try{oc32=JSON.parse(PYX([`${path.join(D7,'ochk.py')}`,`${f66}`,`${JSON.stringify([lq32])}`,`1`]).toString());}catch(e){console.log('ochk failed',String(e.stderr||e).slice(-400));}
   ok('saved, the moved image’s words are invisible text where the image now shows them',oc32.tr3&&/quick/.test((oc32.bounded||[])[0]||'')&&REF30.lines.every(l=>(oc32.text||'').replace(/\s+/g,' ').includes(l)),[lq32,oc32]);
+  const bk32=await e32(async()=>{const f=__f,p=f.App.pages[1],c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);
+    const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=f.Img.adopt(await f.Img.load(new File([bl],'k.png',{type:'image/png'})));
+    p.objs.push({id:'bk32',type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0,z:'back'});
+    const r=await f.ocrCanvas(p,0.25),d=r.c.getContext('2d').getImageData(0,0,r.c.width,r.c.height).data;let s=0;for(let i=0;i<d.length;i+=4) s+=d[i];
+    const ids=r.imgs.map(o=>o.id),mean=s/(d.length/4);r.c.width=0;p.objs=p.objs.filter(o=>o.id!=='bk32');return {ids,mean};});
+  ok('an image sent to the back, listed after a page image, no longer hides the page from OCR: it is drawn under it and the page image owns the words',JSON.stringify(bk32.ids)===JSON.stringify(['bk32','im1'])&&bk32.mean>150,bk32);
   await e32(()=>{const p=__f.App.pages[1];__f.History.push('Delete image');p.objs=p.objs.filter(o=>o.id!=='im1');__f.objsChanged(p);});await p32.waitForTimeout(600);
   const gn32=await e32(async()=>({live:__f.ocrLive(__f.App.pages[1]).length,ot:__f.Viewer.views.get(__f.App.pages[1].id)?.pg.querySelector('.ly-otext')?.textContent||'',m:!!(await __f.TextModel.get(__f.App.pages[1]))}));
   ok("deleting the image takes its words with it",gn32.live===0&&!/quick/.test(gn32.ot)&&!gn32.m,gn32);
