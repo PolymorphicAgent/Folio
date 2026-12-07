@@ -12,7 +12,7 @@ Use it at **https://folio.polimorph.dev**, or run your own copy (below).
 
 - **View:** smooth zoom (Ctrl+wheel, pinch, double-tap), thumbnails, bookmarks, document properties, and Find across the whole document (Ctrl+F).
 - **Annotate:** sticky notes with replies; highlight, underline and strikethrough; text boxes, the pen, shapes and arrows; stamps (presets, your own text, or images); measurements of distance, perimeter and area at a scale you set. They're saved as real PDF comments that other viewers show.
-- **Edit:** change the PDF's own text (keeping its font where it can) or add new text; place images and edit the ones already in the PDF (move, crop, flip, rotate, replace, fade); whiteout; links; crop pages; headers and footers with page and Bates numbers; watermarks; bring things forward or send them back. Add your own fonts (TrueType, OpenType and collections), kept in your browser.
+- **Edit:** change the PDF's own text (keeping its font where it can) or add new text; place images and edit the ones already in the PDF (move, crop, flip, rotate, replace, fade); whiteout; links; crop pages; headers and footers with page and Bates numbers; watermarks; bring things forward or send them back, in front of or behind anything, the PDF's own images included (one stacking order per page, the same on screen and in the saved file). Add your own fonts (TrueType, OpenType and collections), kept in your browser.
 - **Fill & Sign:** fill in a PDF's form; draw, type or upload your signature and initials, kept on your device.
 - **Forms:** make fillable forms with text, multi-line, checkbox, radio, dropdown, signature and initials fields, and get a warning when required fields are empty.
 - **Organize:** drag pages to reorder them; rotate, duplicate and delete; insert blank pages, other PDFs and images; extract pages, or split the document into several files.
@@ -39,7 +39,6 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
 - A popover for the pen and shapes (color, thickness, opacity) and an eraser.
-- Put anything in front of or behind anything else, including the PDF's own images.
 - Emoji and every script kept in saved files, instead of "?".
 - Paste at the pointer, and copy pages between open documents.
 - Measurements you can drag and resize, with snapping.
