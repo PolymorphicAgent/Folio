@@ -55,9 +55,6 @@ Round 2 group A done (CA1-CA3 all confirmed, fixed): .to-cv 224x56 with no objec
 
 Group B done (CB1 confirmed, fixed): Menu.open wrapped in toolopts.js closes the options when `at` is their anchor, so Enter on More matches a click; a second choice of Line from More therefore reopens the options (reaching More closed them), and the Line key pressed again closes them. smoke.js checks rewritten (Enter on More leaves no .to-pop; Enter on Line opens once; the key closes); on the old src three of them fail. Unit 276, part 1 292.
 
-## Next step
-Opus re-review of the fix round (main session)
-
 ## Gotchas
 - Stay in this worktree; the v1.1.4 lane works in .worktrees/fix-audit-output at the same time.
 - Never use `git stash` (the stash is shared by every worktree). Never detach HEAD: no `git checkout <commit>` or `git switch --detach`; to see old code use `git show <rev>:<path>`, and to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`. `git branch --show-current` must print feat/tool-options before every commit.
@@ -71,7 +68,7 @@ Opus re-review of the fix round (main session)
 Fifteen findings (three reports of one stylus bug, two pairs of duplicates), five nits and two items from the main session's browser check; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121_fixes.md. One finding was refuted (an Eraser preview: v1.2.2 can make `.to-prev` depend on spec.sample).
 Group A, the popover:
 - [x] BA1 + MB2 Pop focuses the first enabled control; the options focus the chosen swatch
-- [x] BA2 Pop stays below its anchor unless there's more room above, its height capped to the room
+- [x] BA2 Pop stays below its anchor unless it fits only above; when it fits on neither side, the roomier side, capped and scrolling
 - [x] BA3 a press on More closes options anchored to More (Pop's exempt option)
 - [x] BA4 the options close when the anchor is hidden (no client rects) and on a window resize
 - [x] BA5 the preview follows a zoom change
@@ -121,10 +118,8 @@ Group D, docs and checks:
 
 Group C done (CC1 confirmed, fixed): save.js `inkPad` (half the width less the nearest point's distance to the box edge, min 0) replaces the 0 pad; pdf-output.md's paragraph corrected. Checks in smoke.js's saving section (widened to 12 pt through the bar: /Rect holds the stroke, and pdfium shows the end cap whole; shrunk drawing's /Rect), all three shown failing on the old writer; the existing rcK checks guard the fresh stroke. Unit 276, part 1 292, part 2 182 + 1 known.
 
-Group D done (all confirmed): decisions.md's placement wording (below unless it fits only above; roomier side, capped, scrolls); files.md startPan versus the Pen's finger pan; smoke.js: colorPop from the text bar (button in the lower half of the window) opens below its button with no max-height, Pop.open's own focus check (disabled first button; `Pop` added to `__fi` in tests/browser/page.py), the Shapes focus check renamed, the ring's z-index compared with #scrim, .pop, #toasts (and #side, #insp where they have one), and a scroll check (the ring hides when a scroll moves the page from under a still pointer). Mutations shown failing: Pop.open's selector back to `button,input`, the scroll listener removed, ring z-index 875, a placement rule that flips up on more room above. Round-1 and Group A lines in this note corrected to say what was proven. Part 1: 296 pass; unit 276.
+Group D done (all confirmed): decisions.md's placement wording (below unless it fits only above; roomier side, capped, scrolls); files.md startPan versus the Pen's finger pan; smoke.js: colorPop from the text bar (button in the lower half of the window) opens below its button with no max-height, Pop.open's own focus check (disabled first button; `Pop` added to `__fi` in tests/browser/page.py), the Shapes focus check renamed, the ring's z-index compared with #scrim, .pop, #toasts, and a scroll check (the ring hides when a scroll moves the page from under a still pointer). Mutations shown failing: Pop.open's selector back to `button,input`, the scroll listener removed, ring z-index 875, a placement rule that flips up on more room above. Round-1 and Group A lines in this note corrected to say what was proven. Part 1: 296 pass; unit 276.
 
-## Next step
-Round 2 is done: the next re-review, or merge preparation.
 Review of group C: CC1 checked (its three checks fail on the old writer, pass now); moved annRect's comment back above annRect.
 
 ## Review round 2 wrap-up (suites rerun after the fixes)
@@ -137,12 +132,13 @@ Group A:
 - [x] DA1 the preview box is exactly the canvas's size (forced dark can't darken side bands)
 - [x] DAN1 (and DAN5) the frame check reads a column away from a thin sample
 Group B:
-- [ ] DA2 toolopts.js's Pop.open comment says what the code does
-- [ ] DA3 the text bar's color check guards its real precondition (more room above, the popover fits below)
-- [ ] DAN2 the S-pen-4 check's comment
-- [ ] DAN3 inkPad's unit checks
-- [ ] DAN4 docs: a fresh stroke's /Rect within the crop plus max(1, sw/2)
-- [ ] DAN6 the ring layer check's name
-- [ ] DAN7 this note's stale Next step and the BA2 wording
+- [x] DA2 toolopts.js's Pop.open comment says what the code does
+- [x] DA3 the text bar's color check guards its real precondition (more room above, the popover fits below)
+- [x] DAN2 the S-pen-4 check's comment
+- [x] DAN3 inkPad's unit checks
+- [x] DAN4 docs: a fresh stroke's /Rect within the crop plus max(1, sw/2)
+- [x] DAN6 the ring layer check's name
+- [x] DAN7 this note's stale Next step and the BA2 wording
 Round 3 group A done (DA1, DAN1, DAN5 confirmed, fixed): .to-prev is 224x56 centred (head.html), look.md corrected; smoke.js: box rect equals canvas rect (light and emulated forced dark), frame read at sw 1 in the box's first columns. Shown failing: old CSS (box check), ::after removed (frame check). Part 1 297, part 2 182 + 1 known, unit 276.
-Next step: fix round 3 (an implementer agent per group). This line replaces every "Next step" above.
+Round 3 group B done (all seven confirmed, fixed): DA2 comment reworded; DA3 guard asserts above>below and the popover fits below (cpT returns above, below, hh); DAN2/DAN4 comment and pdf-output.md say max(1, sw/2); DAN3 five inkPad unit checks (unit 281; dropping the (1-P) terms makes one fail); DAN6 check name and note; DAN7 stale Next step removed, BA2 reworded. DA3 mutation (Pop.open flipping up on more room above) fails the main placement check while the guard passes; part 1 297 passed.
+Next step: the next re-review, or merge preparation. This line replaces every "Next step" above.

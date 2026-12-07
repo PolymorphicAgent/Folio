@@ -981,8 +981,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eT(async()=>{const d=document.querySelector('#desk'),b=()=>document.querySelector('.sb[title="Text color"]'),tick=()=>new Promise(r=>setTimeout(r,120));
       for(let i=0;i<3&&b();i++){d.scrollTop+=b().getBoundingClientRect().top-innerHeight*0.5;await tick();}});
     await pT.click('.sb[title="Text color"]').catch(()=>{});await wT(200);
-    const cpT=await eT(()=>{const e=document.querySelector('.pop:not(.to-pop)'),b=document.querySelector('.sb[title="Text color"]');if(!e||!b) return null;return {top:e.getBoundingClientRect().top,bb:b.getBoundingClientRect().bottom,mh:e.style.maxHeight,vh:innerHeight};});
-    ok('the text bar’s color popover starts in the lower half of the window',!!cpT&&cpT.bb>cpT.vh*0.4,cpT);
+    const cpT=await eT(()=>{const e=document.querySelector('.pop:not(.to-pop)'),b=document.querySelector('.sb[title="Text color"]');if(!e||!b) return null;const br=b.getBoundingClientRect();return {top:e.getBoundingClientRect().top,bb:br.bottom,mh:e.style.maxHeight,vh:innerHeight,above:br.top-14,below:innerHeight-14-br.bottom,hh:e.getBoundingClientRect().height};});
+    ok('the button sits where there is more room above than below, and the popover fits below',!!cpT&&cpT.above>cpT.below&&cpT.hh<=cpT.below,cpT);
     ok('the text bar’s color popover opens below its button with no height cap',!!cpT&&cpT.top>=cpT.bb&&cpT.mh==='',cpT);
     await pT.keyboard.press('Escape');await wT(100);
     await eT(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==window.__popT);__f.objsChanged(p);__f.Sel.clear?.();__f.History.undoNow?.();});await wT(100);
@@ -1074,7 +1074,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await SHOT(pK,'shot-pen-ring-1500.png',{clip:{x:Math.round(rgK.l+rgK.w*0.5-120),y:Math.round(rgK.t+rgK.h*0.4-90),width:240,height:180}});
     await eK(()=>__f.setZoom(2));await wK(500);
     rgK=await pgK();r1K=await ringK();
-    ok('the ring sits below dialogs, popovers, the scrim and (on a phone) the side panels',await eK(()=>{const zi=q=>+getComputedStyle(document.querySelector(q)).zIndex||Infinity,z=zi('.pen-ring'),pp=document.createElement('div');pp.className='pop';document.body.append(pp);const zp=+getComputedStyle(pp).zIndex;pp.remove();
+    ok('the ring sits below dialogs, popovers and the scrim',await eK(()=>{const zi=q=>+getComputedStyle(document.querySelector(q)).zIndex||Infinity,z=zi('.pen-ring'),pp=document.createElement('div');pp.className='pop';document.body.append(pp);const zp=+getComputedStyle(pp).zIndex;pp.remove();
       return z>0&&z<zi('#toasts')&&z<zi('#scrim')&&z<zp&&z<zi('#side')&&z<zi('#insp');}));
     /* a scroll under a still pointer: once the page has moved away from the pointer the ring hides (no pointer event is involved) */
     const scK=await eK(async()=>{const d=document.querySelector('#desk'),e=document.querySelector('.pen-ring'),tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -1120,7 +1120,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await strokeK([0.5,0.5],[1.25,0.5]);await strokeK([0.5,0.5],[0.5,-0.2]);
     let bxK=await boxK(0);const m0=5;
     const inK=(o,c,m)=>o.x>=c.x-m-0.01&&o.y>=c.y-m-0.01&&o.x+o.w<=c.x+c.w+m+0.01&&o.y+o.h<=c.y+c.h+m+0.01;
-    /* the writer pads an ink /Rect by 0: setInk's box already holds half the width, so the saved Rect stays within the crop plus half the width */
+    /* the writer pads an ink /Rect by inkPad, which is 0 for a stroke just drawn (setInk's box already holds max(1, sw/2)), so the saved Rect stays within the crop plus max(1, sw/2) */
     const rcK=(r,c,m)=>!!r&&r[0]>=c[0]-m-0.6&&r[2]<=c[2]+m+0.6&&r[1]>=c[1]-m-0.6&&r[3]<=c[3]+m+0.6;
     ok('a stroke dragged past the page edge stays within the crop plus half its width (its box)',inK(bxK.o,bxK.c,m0),bxK);
     ok('and so does the saved /Rect',rcK(bxK.rect,bxK.cb,m0),bxK);

@@ -99,7 +99,7 @@ const ToolOpts={
     el.addEventListener('keydown',e=>{
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
-    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* the press on More isn't a press outside: More's menu opening closes them (below) */
+    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More counts as outside and closes them before More's menu opens; the Menu.open wrapper below covers the keyboard */
     this.cur={id,el:Pop.cur.el,anchor,refresh};
     /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
     const fg=el.querySelector('.sw-grid');

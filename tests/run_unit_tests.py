@@ -350,6 +350,12 @@ ok('SVG arc to Bézier',svgPathOps('M0 0A10 10 0 0 1 10 10')==='0 0 m\n5.5228 0 
 {const d=svgPathOps(NOTE_D[0]);ok('the note icon path converts, arcs included',(d.match(/ c\n/g)||[]).length===4&&d.endsWith('h\n')&&!/NaN/.test(d),d);}
 {const r=roundRectOps(0,0,10,10,2);ok('rounded rectangle',r.startsWith('2 0 m 8 0 l')&&(r.match(/ c\b/g)||[]).length===4,r);}
 {const R=annRect({x:0,y:0,w:10,h:20,rot:90},[0,0,612,792],0),E=[-5,777,15,787];ok('annotation rectangle of a turned box',R.every((v,i)=>Math.abs(v-E[i])<0.02),R);}
+{ok('ink pad: a fresh box (points half a width in) needs none',inkPad({w:100,h:50,paths:[[0.05,0.1,0.95,0.9]]},10)<1e-9);
+ ok('ink pad: a width grown from 2 to 12 with points 1 pt from the edge needs 5',Math.abs(inkPad({w:100,h:50,paths:[[0.01,0.5,0.99,0.5]]},12)-5)<1e-9,inkPad({w:100,h:50,paths:[[0.01,0.5,0.99,0.5]]},12));
+ ok('ink pad: no paths need none',inkPad({w:100,h:50,paths:[]},12)===0&&inkPad({w:100,h:50},12)===0);
+ ok('ink pad: a point past the box edge (x 1.1) adds 0.1 of the width to half the width',Math.abs(inkPad({w:100,h:50,paths:[[0.5,0.5,1.1,0.5]]},30)-25)<1e-9,inkPad({w:100,h:50,paths:[[0.5,0.5,1.1,0.5]]},30));
+ const oo={x:20,y:30,w:100,h:50,rot:0,paths:[[0.01,0.5,0.99,0.5]]},pad=inkPad(oo,12),R2=annRect(oo,[0,0,612,792],pad);
+ ok('ink pad: the /Rect holds the points grown by half the width',R2[0]<=21-6+0.02&&R2[2]>=119+6-0.02&&Math.abs(R2[0]-15)<0.02,R2);}
 ok('line endings',headOps('open',10,0,1,1).startsWith('3 -3.15 m 10 0 l')&&headOps('none',0,0,1,1)===''&&/re f/.test(headOps('square',0,0,1,1)));
 
 // --- Image file parsers on real files
