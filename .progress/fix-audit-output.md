@@ -240,6 +240,7 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 9 (eighth re-review, 2026-12-07): fixes
 No product bug: the ligature check's whole-line edit is the last line in ligs.pdf's content order, so its order signal can't tell an inline write from an appended separate object; and one doc sentence names bump without its unknown-font exception. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114i_fixes.md.
-- [ ] AN1 the ligature check also counts the saved page's beginText operations (as many as the original's, 2); proven failing with the whole-line edit forced to a separate object (where the order signal alone passes)
-- [ ] ANN1 text-and-fonts.md: bump's count for fonts without widths (the whole op, by its length, spaces included, as before)
-Next step: fix round 9 (an implementer agent).
+- [x] AN1 the ligature check also counts the saved page's beginText operations (as many as the original's, 2); proven failing with the whole-line edit forced to a separate object (where the order signal alone passes)
+- [x] ANN1 text-and-fonts.md: bump's count for fonts without widths (the whole op, by its length, spaces included, as before)
+Next step: Opus re-review (main session)
+Done (round 9): AN1 confirmed (test gap only, no src change): the ligature check now also counts beginText operations in the saved page and in the original ligs.pdf (read with pdfjs getOperatorList) and asserts they are equal. The original has 3, not 2 as the decision guessed, so the check compares with the original's count instead of a constant. Proven: with the inline gate forced false for the 'Every desk is tidy now!' cover, the order regex still passed (text order identical) while the count was 4 against 3 and the check failed; restored, it passes (part 2: 230). ANN1: text-and-fonts.md's counting sentence says bump counts non-whitespace glyphs in fonts with known widths and text in a font without widths is dropped whole, counted by length, spaces included; model.md says nothing contrary. Unit 280 passes.
