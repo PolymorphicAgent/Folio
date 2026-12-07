@@ -97,5 +97,23 @@ Group C done (all five confirmed): BC1 the dot check rebuilds the strip (setGrou
 - [x] Unit 276 passed, server 64 passed, browser 603 passed + 1 known (S-cid-1); no failures, no code changes needed.
 - [x] Docs checked against the round's commits (pdf-output.md gained a line on the ink /Rect).
 
+## Review round 2 (first re-review, 2026-12-07): fixes
+The first re-review of round 1 found one must-fix and five should-fixes (all confirmed by skeptics) and six nits. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121b_fixes.md. The main session's browser check of round 1 (14 checks on 09f7ff9's build: focus, canvas, zoom, six columns, placement, resize, More at 390, dark) passed.
+Group A, the preview:
+- [ ] CA1 the canvas at 1:1 (224 x 56 CSS px, no object-fit)
+- [ ] CA2 faded as one object (offscreen canvas, one composite at the opacity)
+- [ ] CA3 its frame above the canvas (::after)
+Group B:
+- [ ] CB1 More's menu opening for the options' anchor closes them, mouse or keyboard
+Group C:
+- [ ] CC1 the saved ink pad: max(0, sw/2 - the smallest point-to-edge distance); a widened or shrunk drawing keeps its caps (pdfium)
+Group D, docs and checks:
+- [ ] CD1 (and CDN1) decisions.md's placement wording
+- [ ] CDN2 colorPop from the text bar opens below its button
+- [ ] CDN3 Pop.open's own focus check; the Shapes focus check renamed
+- [ ] CDN4 files.md: startPan versus the Pen's finger pan
+- [ ] CDN5 the ring's scroll refresh and z-index checks
+- [ ] CDN6 the progress note says exactly what was proven
+
 ## Next step
-Opus re-review of the fix round (main session)
+Fix round 2 (an implementer agent per group).
