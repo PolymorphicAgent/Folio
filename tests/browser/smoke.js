@@ -1270,6 +1270,35 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F7=facts(f7,{find:['Page 2'],px:[[0,75,90,225,140],[5,75,90,225,140],[0,310,210,390,250],[0,170,400,230,540],[0,105,425,140,440],[0,420,430,480,500],[0,420,540,480,610],[0,452,302,478,328],[1,72,72,300,95]]});
   ok('saved pages in the new order',F7.n===9&&/Hello Folio/.test(F7.text[0])&&/Second page text/.test(F7.text[2])&&['Page 3','Page 4','Page 5','Page 5','Page 6'].every((t,i)=>F7.text[3+i].includes(t))&&!F7.text[8].trim(),F7.text);
   ok('a deleted page is really gone from the file',!F7.found.includes('Page 2'),F7.found);
+  /* a drawing whose width was raised (through the bar) or that was shrunk keeps its whole stroke in the saved file: the ink's /Rect grows by what its stroke needs */
+  {
+    const pI=await b.newPage({viewport:{width:1400,height:900}});
+    pI.on('pageerror',e=>errs.push(e.message));
+    await pI.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pI.goto('http://127.0.0.1:'+HP+'/index.html');await pI.waitForFunction(()=>window.__f);
+    const [fcI]=await Promise.all([pI.waitForEvent('filechooser'),pI.click('#hmain .tile[data-act="open"]')]);
+    await fcI.setFiles(path.join(D7,'pages.pdf'));await pI.waitForFunction(()=>__f.App.pages.length===6);await pI.waitForTimeout(500);
+    await pI.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add ink');p.objs.push({id:'inkw1',type:'ink',color:'#c62828',sw:2,paths:[[0.0098,0.5,0.9902,0.5]],x:199,y:649,w:102,h:2,rot:0,ann:{by:'T',at:Date.now(),txt:'',re:[]}});
+      __f.objsChanged(p);__f.Sel.set(p.id,['inkw1']);});
+    await pI.waitForSelector('select[aria-label="Line width"]');
+    await pI.selectOption('select[aria-label="Line width"]','12');await pI.waitForTimeout(200);
+    const inkI=async n=>{const r=await pI.evaluate(async()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='inkw1'),ph=__f.App.pages[0].h;
+      const b=(await __f.Out.build(__f.App.pages,'t')).bytes,L=window.PDFLib,d=await L.PDFDocument.load(b),an=d.getPage(0).node.Annots();let rect=null;
+      for(let i=0;an&&i<an.size();i++){const o2=an.lookup(i);if(o2.get(L.PDFName.of('Subtype'))?.toString()==='/Ink') rect=o2.get(L.PDFName.of('Rect')).asArray().map(n=>n.asNumber());}
+      let s='';for(let i=0;i<b.length;i+=8192) s+=String.fromCharCode(...b.subarray(i,i+8192));
+      const xs=o.paths[0].filter((v,i)=>i%2===0).map(v=>o.x+v*o.w),ys=o.paths[0].filter((v,i)=>i%2).map(v=>o.y+v*o.h),sw=o.sw;
+      return {rect,need:[Math.min(...xs)-sw/2,ph-(Math.max(...ys)+sw/2),Math.max(...xs)+sw/2,ph-(Math.min(...ys)-sw/2)],sw,b64:btoa(s)};});
+      const f=path.join(D7,'ink'+n+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {...r,b64:undefined,f};};
+    const rcI=r=>!!r.rect&&r.rect[0]<=r.need[0]+0.02&&r.rect[1]<=r.need[1]+0.02&&r.rect[2]>=r.need[2]-0.02&&r.rect[3]>=r.need[3]-0.02;
+    const iw=await inkI(1);
+    ok('a drawing widened to 12 pt saves a /Rect that holds its whole stroke',iw.sw===12&&rcI(iw),iw);
+    const FI=facts(iw.f,{px:[[0,302,648,305,652]]});
+    ok('and its round end cap is drawn whole in the saved file',FI.px[0]&&FI.px[0][1]>150&&FI.px[0][2]<90,FI.px);
+    await pI.evaluate(()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='inkw1');o.sw=6;o.h=o.h/3;o.w=o.w/2;});
+    const is=await inkI(2);
+    ok('a drawing shrunk after it was drawn saves a /Rect that holds its stroke',rcI(is),is);
+    await pI.close();
+  }
   ok('rotation and crop',F7.rot.join()==='0,0,0,90,0,0,0,0,0'&&F7.crop[7].join()==='72,320,372,720',[F7.rot,F7.crop[7]]);
   ok('bookmarks follow the new page order',JSON.stringify(F7.outline)==='[[0,"Start",0],[1,"Review",1]]',F7.outline);
   ok('document properties',F7.info.Title==='Folio test'&&F7.info.Producer==='Folio',F7.info);

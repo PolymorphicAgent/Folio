@@ -110,7 +110,7 @@ Group A, the preview:
 Group B:
 - [x] CB1 More's menu opening for the options' anchor closes them, mouse or keyboard (Menu.open wrapped in toolopts.js)
 Group C:
-- [ ] CC1 the saved ink pad: max(0, sw/2 - the smallest point-to-edge distance); a widened or shrunk drawing keeps its caps (pdfium)
+- [x] CC1 the saved ink pad: max(0, sw/2 - the smallest point-to-edge distance); a widened or shrunk drawing keeps its caps (pdfium)
 Group D, docs and checks:
 - [ ] CD1 (and CDN1) decisions.md's placement wording
 - [ ] CDN2 colorPop from the text bar opens below its button
@@ -119,5 +119,7 @@ Group D, docs and checks:
 - [ ] CDN5 the ring's scroll refresh and z-index checks
 - [ ] CDN6 the progress note says exactly what was proven
 
+Group C done (CC1 confirmed, fixed): save.js `inkPad` (half the width less the nearest point's distance to the box edge, min 0) replaces the 0 pad; pdf-output.md's paragraph corrected. Checks in smoke.js's saving section (widened to 12 pt through the bar: /Rect holds the stroke, and pdfium shows the end cap whole; shrunk drawing's /Rect), all three shown failing on the old writer; the existing rcK checks guard the fresh stroke. Unit 276, part 1 292, part 2 182 + 1 known.
+
 ## Next step
-Fix round 2 groups C and D (an implementer agent per group).
+Fix round 2 group D (an implementer agent).
