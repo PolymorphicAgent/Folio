@@ -994,6 +994,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the dot follows a color set in code (the cmstyle event)',(await dotK()).bg==='rgb(31, 95, 214)');
     await eK(()=>__f.Viewer.build());await wK(200);
     ok('the dot survives a rebuild of the page',(await dotK()).bg==='rgb(31, 95, 214)');
+    /* dark theme, Pen lit: the dot's outline follows the button's text color (dark on the yellow), not the light ink */
+    const bdK=await eK(()=>{const t0=__f.App.theme;__f.Theme.set('dark');__f.setTool('pen');const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');
+      const r={on:b.getAttribute('aria-pressed'),bd:c.borderTopColor,fg:getComputedStyle(b).color};__f.Theme.set(t0||'system');return r;});
+    ok('dark theme, Pen lit: the dot has an outline in the button text color, not the light ink',bdK.on==='true'&&bdK.bd===bdK.fg&&bdK.bd!=='rgb(231, 234, 239)',bdK);
     await eK(()=>{__f.Prefs.set('cmStyle',{ink:{color:'#0000ff'}});__f.Backup.applyPrefs();});await wK(60);
     ok('a restore of settings repaints the Pen dot (the cmstyle event)',(await dotK()).bg==='rgb(0, 0, 255)');
     await eK(()=>__f.CmStyle.save('ink',{color:'#1f5fd6'}));await wK(60);
@@ -1012,6 +1016,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await SHOT(pK,'shot-pen-ring-1500.png',{clip:{x:Math.round(rgK.l+rgK.w*0.5-120),y:Math.round(rgK.t+rgK.h*0.4-90),width:240,height:180}});
     await eK(()=>__f.setZoom(2));await wK(500);
     rgK=await pgK();r1K=await ringK();
+    ok('the ring sits below dialogs and popovers',await eK(()=>{const z=+getComputedStyle(document.querySelector('.pen-ring')).zIndex;return z>0&&z<+getComputedStyle(document.querySelector('#toasts')).zIndex&&z<900;}));
+    await eK(()=>{const d=document.querySelector('#desk');d.scrollTop+=40;});await wK(100);
     ok('the ring follows a zoom change',!!r1K&&Math.abs(r1K.d-8*rgK.z)<0.1&&rgK.z>1.5,[r1K,rgK]);
     await eK(()=>__f.CmStyle.save('ink',{sw:0.5}));await wK(60);
     r1K=await ringK();
@@ -1048,17 +1054,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await strokeK([0.5,0.5],[1.25,0.5]);await strokeK([0.5,0.5],[0.5,-0.2]);
     let bxK=await boxK(0);const m0=5;
     const inK=(o,c,m)=>o.x>=c.x-m-0.01&&o.y>=c.y-m-0.01&&o.x+o.w<=c.x+c.w+m+0.01&&o.y+o.h<=c.y+c.h+m+0.01;
-    /* the writer pads an ink annotation's /Rect by the stroke width once more (save.js annRect), so the saved Rect may reach the crop plus 1.5 widths */
+    /* the writer pads an ink /Rect by 0: setInk's box already holds half the width, so the saved Rect stays within the crop plus half the width */
     const rcK=(r,c,m)=>!!r&&r[0]>=c[0]-m-0.6&&r[2]<=c[2]+m+0.6&&r[1]>=c[1]-m-0.6&&r[3]<=c[3]+m+0.6;
     ok('a stroke dragged past the page edge stays within the crop plus half its width (its box)',inK(bxK.o,bxK.c,m0),bxK);
-    ok('and so does the saved /Rect',rcK(bxK.rect,bxK.cb,m0+bxK.o.sw),bxK);
+    ok('and so does the saved /Rect',rcK(bxK.rect,bxK.cb,m0),bxK);
     ok('the stroke reaches the edge it was dragged to',bxK.o.y<=bxK.c.y+0.5||bxK.o.x+bxK.o.w>=bxK.c.x+bxK.c.w-0.5,bxK);
     /* a cropped page */
     await eK(()=>{const p=__f.App.pages[1];p.crop={x:60,y:80,w:240,h:260};__f.Viewer.build();__f.goToPage(1);});await wK(500);
     const r2K=await eK(()=>{const r=__f.Viewer.views.get(__f.App.pages[1].id).wrap.getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
     await pK.mouse.move(r2K[0]+r2K[2]*0.5,r2K[1]+r2K[3]*0.5);await pK.mouse.down();await pK.mouse.move(r2K[0]+r2K[2]+80,r2K[1]-60,{steps:8});await pK.mouse.up();await wK(150);
     bxK=await boxK(1);
-    ok('on a cropped page the stroke stays within the crop box plus half its width, and so does the saved /Rect',inK(bxK.o,bxK.c,m0)&&rcK(bxK.rect,bxK.cb,m0+bxK.o.sw),bxK);
+    ok('on a cropped page the stroke stays within the crop box plus half its width, and so does the saved /Rect',inK(bxK.o,bxK.c,m0)&&rcK(bxK.rect,bxK.cb,m0),bxK);
+    /* a rotated ink: its saved /Rect holds the rotated drawing (the box of its corners) */
+    await eK(()=>{__f.App.pages[1].crop=null;__f.Viewer.build();__f.goToPage(0);});await wK(500);
+    const rotK=await eK(async()=>{const p=__f.App.pages[0],o=p.objs.filter(x=>x.type==='ink').pop();o.rot=30;
+      const r=await __f.Out.build(__f.App.pages,'t'),L=window.PDFLib,d=await L.PDFDocument.load(r.bytes),an=d.getPage(0).node.Annots();let rect=null;
+      for(let i=0;an&&i<an.size();i++){const o2=an.lookup(i);if(o2.get(L.PDFName.of('Subtype'))?.toString()==='/Ink') rect=o2.get(L.PDFName.of('Rect')).asArray().map(n=>n.asNumber());}
+      const a=30*Math.PI/180,w=Math.abs(o.w*Math.cos(a))+Math.abs(o.h*Math.sin(a)),h=Math.abs(o.w*Math.sin(a))+Math.abs(o.h*Math.cos(a));o.rot=0;
+      return {rect,w,h,rw:rect&&rect[2]-rect[0],rh:rect&&rect[3]-rect[1]};});
+    ok('a rotated ink saves a /Rect that holds the rotated drawing',!!rotK.rect&&rotK.rw>=rotK.w-0.6&&rotK.rh>=rotK.h-0.6,rotK);
     /* joining: the same style joins, a changed opacity or thickness starts a new drawing */
     await eK(()=>{__f.App.pages[1].crop=null;__f.Viewer.build();__f.goToPage(0);});await wK(500);
     const cntK=()=>eK(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').length);
@@ -1125,6 +1139,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await ptrS('pen',15,'pointermove',sx+40,520);await ptrS('pen',15,'pointerup',sx+40,520);await wS(150);
     d1S=await deskS();
     ok('stylus only: a touch during a stylus stroke neither scrolls nor adds ink',d1S[1]===d0S[1]&&await inkS()===n0S+1,[d0S,d1S,n0S,await inkS()]);
+    /* a palm that lifts and lands again during a stylus stroke is still ignored (the flag follows the pen's own pointer) */
+    await eS(()=>{__f.Pen.last=null;});
+    d0S=await deskS();n0S=await inkS();
+    await ptrS('pen',31,'pointerdown',sx,500);await ptrS('pen',31,'pointermove',sx+20,510);
+    await ptrS('touch',32,'pointerdown',sx+80,500);await ptrS('touch',32,'pointerup',sx+80,500);
+    await ptrS('touch',33,'pointerdown',sx+90,500);await ptrS('touch',33,'pointermove',sx+90,440);await ptrS('touch',33,'pointermove',sx+90,380);await ptrS('touch',33,'pointerup',sx+90,380);
+    await ptrS('pen',31,'pointermove',sx+40,520);
+    const stK1=await eS(()=>__f.Pen.stylus);
+    await ptrS('pen',31,'pointerup',sx+40,520);await wS(150);
+    d1S=await deskS();
+    ok('stylus only: a palm that lifts and lands again during a stylus stroke neither scrolls nor adds ink, and the flag clears when the pen lifts',stK1===true&&!(await eS(()=>__f.Pen.stylus))&&d1S[1]===d0S[1]&&await inkS()===n0S+1,[stK1,d0S,d1S,n0S,await inkS()]);
+    /* a finger pan already running ends when the stylus lands, and the stroke follows the pen */
+    await eS(()=>{__f.Pen.last=null;});
+    n0S=await inkS();
+    await ptrS('touch',41,'pointerdown',sx,520);await ptrS('touch',41,'pointermove',sx,480);await wS(30);
+    await ptrS('pen',42,'pointerdown',sx+80,500);await ptrS('pen',42,'pointermove',sx+100,510);
+    d0S=await deskS();
+    await ptrS('touch',41,'pointermove',sx,380);await ptrS('pen',42,'pointermove',sx+120,520);await wS(30);
+    d1S=await deskS();
+    await ptrS('pen',42,'pointerup',sx+120,520);await ptrS('touch',41,'pointerup',sx,380);await wS(150);
+    const inkB=await eS(()=>{const o=__f.App.pages[0].objs.filter(x=>x.type==='ink').pop();return {h:o.h,w:o.w};});
+    ok('stylus only: a stylus landing ends a finger pan already running, and the stroke follows the pen',d1S[1]===d0S[1]&&await inkS()===n0S+1&&inkB.h<40&&inkB.w<60,[d0S,d1S,inkB]);
     /* a second finger ends the pan */
     d0S=await deskS();
     await ptrS('touch',21,'pointerdown',sx,500);await ptrS('touch',21,'pointermove',sx,460);
@@ -2171,6 +2207,9 @@ print(json.dumps(out))`);
      const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data,w=cv.getContext('2d').getImageData(2,2,1,1).data;
      return {fd:document.documentElement.classList.contains('fd'),px:[d[0],d[1],d[2]],bg:[w[0],w[1],w[2]]};});
    ok('emulated forced dark: the options preview is a canvas, its box stays white and the stroke keeps its exact color',pvE.fd&&pvE.px[0]<60&&pvE.px[1]>70&&pvE.px[1]<120&&pvE.px[2]>190&&pvE.bg.every(v=>v>250),pvE);
+   const dtE=await pE.evaluate(async()=>{const f=__f;f.Pop?.close?.();document.querySelector('#rail [data-group="comment"]')?.click();await new Promise(r=>setTimeout(r,300));f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.setTool('pen');
+     const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {pc:b.style.getPropertyValue('--pc'),inv:b.style.getPropertyValue('--pc-inv'),bg:c.backgroundColor,on:b.getAttribute('aria-pressed')};});
+   ok('emulated forced dark: the lit Pen dot carries the inverse color (the button inverts it back)',dtE.on==='true'&&dtE.pc==='#1f5fd6'&&dtE.inv==='#e0a029'&&dtE.bg==='rgb(224, 160, 41)',dtE);
    await pE.close();}
   /* ----- Stage 5 part 3b's response: images Folio saved, taken out again (a watermark image; a moved photo) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

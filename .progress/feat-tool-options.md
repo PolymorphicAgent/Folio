@@ -23,7 +23,7 @@ Step A, the options popover:
 Step B, the Pen:
 - [x] B1 The Pen's strip button shows its color as an outlined dot, visible on the yellow active state and in dark, repainted on 'cmstyle' (ink) and when the strip is rebuilt; it changes no widths StripFit measures.
 - [x] B2 A ring under the pointer shows the pen's thickness at the current zoom: for a mouse and a stylus (hovering and drawing), never for touch; hidden off the pages, on pointerleave, with another tool and during a pinch; it follows zoom changes, keeps a small minimum size so a thin pen still shows, and takes no pointer events.
-- [x] B3 S-pen-4: strokes stay inside the page. Each point is clamped to cropOf(p) widened by half the stroke width (the audit's fix), so the drawing's box, its selection box and the saved /Rect stay within the crop box.
+- [x] B3 S-pen-4: strokes stay inside the page. Each point is clamped to cropOf(p) itself, so the drawing's box and selection box reach at most the crop plus half the stroke width; the writer pads an ink /Rect by 0 (setInk's box already holds the half width), so the saved /Rect stays within that too (review round 1, BB5).
 - [x] B4 The joining rule: a new stroke joins the last drawing only with the same color, thickness and opacity (comments.js:523).
 - [x] B5 Checks: the dot follows a swatch; the ring's diameter is the stroke width times the page's screen scale at two zoom levels, and no ring shows for touch; a stroke dragged past the page edge stays within cropOf(p) plus half the width (its box and the saved /Rect; a cropped page too); same style joins, a changed opacity starts a new drawing.
 
@@ -75,12 +75,12 @@ Group A, the popover:
 - [x] BAN1 a backup restore repaints the dot and the status line ('cmstyle', 'prefs')
 - [x] BAN2 the preview is a canvas (forced dark leaves it alone)
 Group B, the Pen and stylus only:
-- [ ] BB1 (BB1b, BB1c) the stylus flag clears only for the pen's own pointer and on blur; startPan follows one pointer
-- [ ] BB2 a pen stroke ends a finger pan already running
-- [ ] BB3 (BB3b) the dot under forced dark (--pc-inv)
-- [ ] BB4 the dot's outline is currentColor
-- [ ] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (S-pen-4 fully fixed)
-- [ ] BBN1 the ring sits below dialogs and popovers and follows the desk's scroll
+- [x] BB1 (BB1b, BB1c) the stylus flag clears only for the pen's own pointer and on blur; startPan follows one pointer
+- [x] BB2 a pen stroke ends a finger pan already running
+- [x] BB3 (BB3b) the dot under forced dark (--pc-inv)
+- [x] BB4 the dot's outline is currentColor
+- [x] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (S-pen-4 fully fixed)
+- [x] BBN1 the ring sits below dialogs and popovers and follows the desk's scroll
 Group C, checks and docs:
 - [ ] BC1 the dot's rebuild check rebuilds the strip, from a non-default color
 - [ ] BC2 checks for the key from inside the popover, the 'tool', group and document closes
@@ -89,4 +89,5 @@ Group C, checks and docs:
 - [ ] BCN2 files.md rows
 Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section, shown failing on the old code except where the old run crashed on the canvas). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
 Group A check: a stray change of object-fit contain to cover on the signature and stamp thumbnails (.sig-use img, .stamp-pick .st-it img) was put back.
-Next step: group B.
+Group B done (all ten confirmed, fixed): Pen.down's flag per pointer id plus blur, startPan filters by pointerId, Pen.pan ends a running finger pan; PenDot --pc-inv with FD.apply wrapped in look.js; dot border currentColor; annRect pads ink by 0 (save.js; the v1.1.4 lane also touches the writer, so a merge may need a look at that one token); ring z-index 860 and a scroll refresh. Checks in smoke.js (step B and C blocks, emulated forced dark); unit 276, part 1 283, part 2 179 + 1 known.
+Next step: group C.

@@ -518,7 +518,7 @@ class PdfWriter{
       const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
       if(!draw) continue;
       await g[draw](o,v);
-      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?sw:o.type==='note'||o.type==='markup'?1:0);
+      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?0:o.type==='note'||o.type==='markup'?1:0);
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
         CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};

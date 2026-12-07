@@ -532,11 +532,18 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       e.preventDefault();
       const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
       d.addEventListener('pointerdown',second,true);
-      const end=()=>{d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);};
+      const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
       d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
+      Pen.pan=stop;
       return;
     }
-    if(e.pointerType==='pen'){Pen.stylus=true;const f=()=>{Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);};window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);}
+    if(e.pointerType==='pen'){
+      /* a stylus stroke ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
+      if(Pen.pan){Pen.pan();Pen.pan=null;}
+      Pen.stylus=true;
+      const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+      window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
+    }
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
@@ -567,7 +574,8 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
 
 /* The pen's color dot on its strip button, and a ring under the pointer showing the stroke's thickness at the zoom */
 const PenDot={
-  paint(){const b=$('#strip [data-tool="pen"]');if(b) b.style.setProperty('--pc',CmStyle.get('ink').color);}
+  inv:c=>c,/* look.js sets the forced-dark inverse */
+  paint(){const b=$('#strip [data-tool="pen"]');if(b) {const c=CmStyle.get('ink').color;b.style.setProperty('--pc',c);b.style.setProperty('--pc-inv',PenDot.inv(c));}}
 };
 {
   const rs0=renderStrip;
@@ -596,6 +604,7 @@ const PenRing={
 for(const t of ['pointermove','pointerdown']) window.addEventListener(t,e=>PenRing.ev(e),{capture:true,passive:true});
 document.documentElement.addEventListener('pointerleave',()=>PenRing.hide());
 window.addEventListener('blur',()=>PenRing.hide());
+window.addEventListener('scroll',()=>PenRing.refresh(),{capture:true,passive:true});/* the page moves under a still pointer */
 bus.on('tool',()=>PenRing.hide());
 for(const t of ['pinch','zoom']) bus.on(t,()=>{if(t==='pinch') PenRing.hide();else requestAnimationFrame(()=>PenRing.refresh());});
 
