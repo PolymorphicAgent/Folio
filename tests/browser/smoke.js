@@ -1241,6 +1241,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const o=await scRun('overlap.pdf',{pts},null,[[220,220,270,260],[80,300,120,320]]);
     scOk('two overlapping images taken out in place ('+lab+')',o);
   }
+  {/* an older document (images taken out without from.n): the order is the list's until ImgModel loads, then the content's */
+    let d3a=null;
+    await cwSave('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{d3a=await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),im=p.objs.filter(o=>o.type==='image'&&o.from);
+      const dom=()=>[...v.layer('objs').children].filter(e=>im.some(o=>o.id===e.dataset.oid)).map(e=>e.dataset.oid);
+      const want=im.slice().sort((a,b)=>a.from.n-b.from.n).map(o=>o.id),list=im.map(o=>o.id);
+      for(const o of im) delete o.from.n;
+      f.ImgModel.cache.clear();f.objsChanged(p);const before=dom();
+      await f.ImgModel.get(p);const after=dom();
+      return {list,want,before,after};});});
+    ok('an older document’s taken-out images, which have no stored content order, take the content’s order on screen once the page’s images load',
+      d3a&&d3a.want.join()!==d3a.list.join()&&d3a.before.join()===d3a.list.join()&&d3a.after.join()===d3a.want.join(),d3a);
+  }
   {/* an object between two moved images: list order is the order on screen and in the file */
     const o=await scRun('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],im=p.objs.filter(o=>o.type==='image'&&o.from);f.History.push('Between');for(const i of im) i.x+=1;
       p.objs.splice(p.objs.indexOf(im[1]),0,{id:'scmid',type:'shape',shape:'rect',x:150,y:215,w:150,h:115,rot:0,fill:'#00C800'});f.objsChanged(p);});},[[225,225,265,255],[80,300,120,320],[160,300,200,325]]);
