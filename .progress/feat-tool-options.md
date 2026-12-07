@@ -126,3 +126,7 @@ Group D done (all confirmed): decisions.md's placement wording (below unless it 
 ## Next step
 Round 2 is done: the next re-review, or merge preparation.
 Review of group C: CC1 checked (its three checks fail on the old writer, pass now); moved annRect's comment back above annRect.
+
+## Review round 2 wrap-up (suites rerun after the fixes)
+- [x] Unit 276 passed, server 64 passed, browser 615 passed + 1 known (S-cid-1); no failures, no code changes needed.
+- [x] Docs checked against the round's commits (look.md: the preview's 1:1 canvas, one-composite fade, frame, the Menu.open wrapper; files.md: toolopts.js wraps Menu.open; pdf-output.md already had inkPad).
