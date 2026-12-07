@@ -1,0 +1,28 @@
+# Progress: v1.1.6 Hotfix: a picture wholly under a redaction leaves the saved file (fix/redact-image)
+
+Branch `fix/redact-image`, worktree `.worktrees/fix-redact-image`, opened from main at v1.2.1's merge (5fbf6bf). The user asked for this as a hotfix on main ahead of v1.3.0 (2026-12-07), after v1.3.0's first review found it (S-redact-3; on main since redaction was written). v1.3.0 fixes the same thing in its rewritten inPlace (its review round 1, ZC1); when v1.3.0 later merges main, its version of inPlace wins and this branch's checks stay. CLAUDE.md's rules apply.
+
+## Goal
+When applied redactions (redbox objects) wholly cover an image on a page with no images taken out, the saved file must not keep that image. Today only its `Do` is removed: the image XObject stays listed in the page's /Resources /XObject, so its pixels stay in the file (pikepdf `page.images`, PyMuPDF `get_images()` or a raw object dump recover them). Keep the change to this fix, its checks and its docs.
+
+## Cause (src/streams.js, PdfWriter.inPlace, main at 5fbf6bf)
+- inPlace gives the page its own cloned /Resources and /XObject dictionary (`xo`) only inside `if(hid.length){...}` (images taken out).
+- The redaction loop drops a wholly covered image with `edits.push([d.i,'']);used.add(d.i);`.
+- The prune at the end (`if(xo){ ... xo.delete(k) }`) removes the images nothing draws any more, but only when `xo` is set. On a page with nothing taken out the dropped image's name stays, so sweepDoc keeps the referenced stream.
+
+## Checklist
+- [ ] H1 The fix: a helper inside inPlace, `own()`, that gives the page its own resources once: `res=res0?res0.clone(ctx):ctx.obj({}); xo=xo0?xo0.clone(ctx):null; if(xo) res.set(pNm('XObject'),xo); pg.node.set(pNm('Resources'),res)`, doing nothing when it already ran. The hid branch uses it (replacing its inline clone, same behavior), and the redaction loop calls it just before a wholly covered image's `Do` is dropped. The prune then removes the dropped names. A name another `Do` on the page still uses stays (the prune keeps every name the new stream still draws), and other pages that share the image keep it (their resources are untouched).
+- [ ] H2 Checks (tests/browser/smoke.js, with check_pdf.py facts; docs/testing.md has the harness): (a) a page with one image wholly under a mark and nothing taken out, saved: pikepdf finds no /Image on that page and none in the file, seen failing on 5fbf6bf; (b) a page with two images, one wholly under a mark: exactly one image stays, the uncovered one; (c) an image shared by two pages (one XObject), wholly under a mark on one page only: the other page still has and draws it; (d) the existing redaction checks still pass. Use existing fixtures where they fit; a new fixture goes where the others are made.
+- [ ] H3 Docs: docs/audit-2026-12.md gets **S-redact-3** (high, confirmed; found in v1.3.0's first review on 2026-12-07; on main before; its cause, fix and check), unticked (the release ticks it). docs/roadmap.md gets a v1.1.6 row in the version table (`fix/redact-image`, "Hotfix: a picture wholly under a redaction leaves the saved file", needs v1.2.1, runs beside v1.2.2 and v1.3.0, size S) and a short section after v1.1.5's. docs/notes/pdf-output.md's redaction paragraph says an image wholly under a mark leaves the file on every page; status.md too if it says otherwise. No merge preparation: the main session does it.
+
+## Done
+
+## Next step
+H1 to H3 (an implementer agent).
+
+## Gotchas
+- Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
+- Run the suites from this worktree's tests/ folder: `npm run unit`, `npm run server`, `npm run browser` (several minutes; in the background; `FOLIO_PART=1|2|3` runs a third). `bash build.sh` first for the browser suite.
+- smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`. In `page.evaluate` code use plain DOM, never Playwright-only selectors such as `:has-text`.
+- On this machine use the main checkout's tests/.venv/Scripts/python.exe for pikepdf and pdfium scripts, and `python`, not `python3`.
+- A server you start (python -m http.server) binds 127.0.0.1 and is stopped by its PID before you finish.
