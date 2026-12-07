@@ -21,7 +21,7 @@ const Help={
         ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
-        ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
+        ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Bring to front, send to back',[KB.front,KB.back],['mod+shift+]','mod+shift+[']],['Deselect, cancel',['Escape'],['escape']]]],
       ['Text',[['Bold, italic',[M('B'),M('I')],['mod+b','mod+i']],['Finish editing',['Escape',M('Enter')],null],['Add a bookmark (nothing selected)',[M('B')],['mod+b']]]],
       ['Organize',[['Rotate right, left',['R','Shift+R'],null],['Duplicate pages',[M('D')],null],['Delete pages',['Delete'],null],['Move pages',[M('Arrows')],null],['Open the page',['Enter'],null]]],
       ['Measure',[['Finish a perimeter or an area',['Enter','Double-click'],null],['Take back the last corner',['Backspace'],null],['Keep a side level, upright or at 45°',['Shift'],null],['Stop measuring',['Escape'],null]]],

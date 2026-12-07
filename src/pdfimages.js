@@ -84,6 +84,73 @@ function stackZones(objs,pid,nOf){
   img.sort((a,b)=>lt(a.n,b.n)||a.i-b.i);
   return {back,inPlace:under.concat(img.map(x=>x.o)),front,ann};
 }
+/* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
+   images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
+   deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
+   is the page's one order: the back zone (Behind), images in place (fixed: content order), the front zone. Forward and
+   backward step over a neighbor in the same zone; past the end of a zone they cross into the next (an added object between the back
+   and front zones, an image in place into the front zone and, moved or unmoved, back to its place); front and back go to the
+   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order; comments, fields and links
+   are never moved. Whiteout and other front-only things move within the front zone but can't go behind the content. */
+function arrangePlan(objs,pid,selIds,mode,nOf){
+  const S=selIds instanceof Set?selIds:new Set(selIds||[]),Z=stackZones(objs,pid,nOf);
+  const noop=msg=>({objs,z:new Map(),msg,changed:false,cross:''});
+  const sel=objs.filter(o=>S.has(o.id)&&selectable(o));
+  if(!sel.length) return noop('');
+  if(sel.every(o=>o.locked)) return noop('Locked objects keep their place');
+  const is=o=>S.has(o.id)&&!o.locked;
+  const B=Z.back.slice(),P=Z.inPlace.filter(selectable),F=Z.front.filter(selectable),A=Z.ann.filter(selectable);
+  const canBack=o=>zOk(o)&&(!o.from||o.from.p===pid);
+  const rz=o=>movedOut(o)?'back':undefined;/* an image returning to its place */
+  const refused=Z.ann.filter(is),fz=new Map();
+  const up=a=>{for(let i=a.length-2;i>=0;i--) if(is(a[i])&&!is(a[i+1])) [a[i],a[i+1]]=[a[i+1],a[i]];return a;};
+  const down=a=>{for(let i=1;i<a.length;i++) if(is(a[i])&&!is(a[i-1])) [a[i],a[i-1]]=[a[i-1],a[i]];return a;};
+  let Bn=B,Fn=F,leaveP=[],cross='',fromP=false,toBack=false,toPlace=false;
+  const toFront=a=>{for(const o of a){if(o.from){if(o.z!=='front') fz.set(o.id,'front');}else if(o.z!==undefined) fz.set(o.id,undefined);}};
+  if(mode==='front'){
+    const b=B.filter(is),pp=P.filter(is);
+    fromP=pp.length>0;toFront(b);toFront(pp);
+    Bn=B.filter(o=>!is(o));Fn=[...F.filter(o=>!is(o)),...b,...pp,...F.filter(is)];
+    leaveP=pp;cross=b.length||pp.length?'front':'';
+  }else if(mode==='forward'){
+    Bn=B.slice();const ex=[];
+    while(Bn.length&&is(Bn[Bn.length-1])) ex.unshift(Bn.pop());
+    up(Bn);
+    const pp=P.filter(is);fromP=pp.length>0;
+    toFront(ex);toFront(pp);leaveP=pp;
+    Fn=[...ex,...pp,...up(F.slice())];cross=ex.length||pp.length?'front':'';
+  }else if(mode==='back'){
+    const mv=[...B.filter(is),...F.filter(o=>is(o)&&canBack(o))],add=mv.filter(o=>!o.from),ret=mv.filter(o=>o.from);
+    for(const o of F) if(is(o)&&!canBack(o)) refused.push(o);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...add,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
+    toBack=F.some(o=>add.includes(o));toPlace=ret.length>0;
+    cross=toBack||toPlace?'back':'';
+    P.push(...ret);
+  }else{
+    Bn=down(B.slice());Fn=F.slice();
+    const ex=[];let k=0;
+    while(k<Fn.length&&is(Fn[k])){if(canBack(Fn[k])) ex.push(Fn.splice(k,1)[0]);else{refused.push(Fn[k]);k++;}}
+    down(Fn);
+    const add=ex.filter(o=>!o.from),ret=ex.filter(o=>o.from);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...Bn,...add];P.push(...ret);toBack=add.length>0;toPlace=ret.length>0;
+    cross=ex.length?'back':'';
+  }
+  const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
+  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F);
+  const refMsg=!refused.length?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
+    :refused.find(o=>o.ann)?'Comments stay in front of the page’s content.':refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
+  if(!changed){
+    const mov=sel.filter(is);
+    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'));
+  }
+  const msg=cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):refMsg;
+  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
+  return {objs:out,z:fz,msg,changed:true,cross};
+}
 /* ===== end of stacking zones ===== */
 /* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
    saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */
@@ -270,7 +337,7 @@ function restoreImage(o,p){
     if(!o.from) return null;
     const pg=App.pages.find(x=>x.id===o.from.p);
     return h('section','sec',h('h2',null,'Original'),
-      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and text that was printed over it stays on top.':'This image came from a page that has since been deleted.'),
+      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and '+(fromFront(o)?'text that was printed over it no longer covers it.':'text that was printed over it stays on top.'):'This image came from a page that has since been deleted.'),
       pg?h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original image</span>',onclick:()=>restoreImage(o,p)})):null);
   };
 }

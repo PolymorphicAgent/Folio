@@ -327,7 +327,10 @@ const Drag={
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
         const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
-        p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
+        p.objs=p.objs.filter(o=>!ids.has(o.id));
+        /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
+        {const tz=stackZones(tgt.p.objs,tgt.p.id).front.find(selectable),at=tz?tgt.p.objs.indexOf(tz):tgt.p.objs.length,im=items.filter(o=>o.from);
+         tgt.p.objs.splice(at,0,...im);tgt.p.objs.push(...items.filter(o=>!o.from));}
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
         /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
@@ -547,31 +550,16 @@ function nudge(dx,dy){
 function arrange(mode){
   const p=Sel.p;
   if(!p||!Sel.ids.size) return;
-  const S=Sel.ids,a=p.objs.slice(),sel=a.filter(o=>S.has(o.id));
+  /* decide first: a command that changes nothing leaves no undo step and doesn't mark the document changed */
+  const plan=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
+  if(!plan.changed){if(plan.msg) toast(plan.msg);return;}
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
-  /* past either end of the objects' own order lies the page's content */
-  let cross=0;
-  const no=[];/* asked to go behind the page's content but can't */
-  const behind=o=>o.from?!fromFront(o):o.z==='back',lowest=o=>!a.some(x=>x!==o&&!S.has(x.id)&&selectable(x)&&!x.ann&&!!x.from===!!o.from&&!behind(x)&&a.indexOf(x)<a.indexOf(o));
-  for(const o of sel){
-    if(!zOk(o)){if(mode==='back'||(mode==='backward'&&lowest(o))) no.push(o);continue;}
-    if(mode==='front'||(mode==='forward'&&behind(o))){if(behind(o)) cross=1;if(o.from) o.z='front';else delete o.z;if(mode==='forward') o._stay=1;}
-    else if(mode==='back'||(mode==='backward'&&!behind(o)&&lowest(o))){if(!behind(o)) cross=-1;o.z='back';if(mode==='backward') o._stay=1;}
-  }
-  if(cross) toast(cross>0?'In front of the page’s content':o1Behind(sel));
-  else if(no.length){const w=no.find(o=>o.whiteout),c=no.find(o=>o.ann),f=no.find(o=>o.type==='field');
-    toast(w?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.':c?'Comments stay in front of the page’s content.':f?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.');}
-  const stay=o=>{const k=!!o._stay;delete o._stay;return k;};
-  if(mode==='forward'||mode==='backward'){const kept=new Set(sel.filter(stay).map(o=>o.id));if(kept.size===sel.length){p.objs=[...a.filter(o=>!selectable(o)),...a.filter(selectable)];objsChanged(p);return;}for(const id of kept) S.delete(id);}
-  if(mode==='front') p.objs=[...a.filter(o=>!S.has(o.id)),...a.filter(o=>S.has(o.id))];
-  else if(mode==='back') p.objs=[...a.filter(o=>S.has(o.id)),...a.filter(o=>!S.has(o.id))];
-  else if(mode==='forward'){for(let i=a.length-2;i>=0;i--) if(S.has(a[i].id)&&!S.has(a[i+1].id)) [a[i],a[i+1]]=[a[i+1],a[i]];p.objs=a;}
-  else{for(let i=1;i<a.length;i++) if(S.has(a[i].id)&&!S.has(a[i-1].id)) [a[i],a[i-1]]=[a[i-1],a[i]];p.objs=a;}
-  p.objs=[...p.objs.filter(o=>!selectable(o)),...p.objs.filter(selectable)];
-  for(const o of sel) S.add(o.id);
+  const byId=new Map(plan.objs.map(o=>[o.id,o]));
+  for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
+  p.objs=plan.objs;
+  if(plan.msg) toast(plan.msg);
   objsChanged(p);
 }
-const o1Behind=sel=>sel.some(o=>o.from)&&!sel.some(o=>!o.from&&zOk(o))?'Back in its place among the page’s content':'Behind the page’s content';
 function toggleLock(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;

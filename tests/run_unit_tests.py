@@ -117,6 +117,7 @@ def build_harness():
         between(comments, '/* ===== Comment geometry', '/* ===== end of comment geometry'),
         func(viewer, 'hidBox'), func(viewer, 'gateCtx'),
         between(pdfimages, '/* ===== Image placements', '/* ===== end of image placements'),
+        "const ObjTypes={redbox:{noSelect:true},patch:{noSelect:true}};const selectable=o=>!ObjTypes[o.type]?.noSelect;",
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
@@ -535,6 +536,73 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('stackZones: no nOf and no objects are fine',stackZones([at('x',{})],'P').inPlace.length===1&&stackZones(null,'P').back.length===0);
    ok('blendOf: multiplied for the blend or an added object sent back, not for a taken-out image sent back',blendOf({blend:'multiply'})==='multiply'&&blendOf({z:'back'})==='multiply'&&blendOf({z:'back',from:{}})===null&&blendOf({})===null&&blendOf({z:'front'})===null);
    ok('fromFront: moved or brought forward, not when sent back',fromFront(at('m',{x:R.x+9}))&&fromFront(at('m',{z:'front'}))&&!fromFront(at('m',{}))&&!fromFront(at('m',{x:R.x+9,z:'back'}))&&!fromFront({type:'image'}));}
+  {const q=[10,20,110,20,10,70,110,70],R=placeOf(q),im=(id,x,from)=>({id,type:'image',x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:'P',q,...from},...x}),
+   sh=(id,x)=>({id,type:'shape',x:0,y:0,w:5,h:5,...x}),N={a:2,b:5,m:7},nOf=o=>N[o.id]??Infinity,ids=a=>a.map(o=>o.id).join(','),
+   run=(objs,sel,mode,pid='P')=>{const r=arrangePlan(objs,pid,new Set(sel),mode,nOf),
+     after=r.objs.map(o=>{if(!r.z.has(o.id)) return o;const c={...o},v=r.z.get(o.id);if(v===undefined) delete c.z;else c.z=v;return c;}),Z=stackZones(after,pid,nOf);
+     return {r,after,B:ids(Z.back),P:ids(Z.inPlace),F:ids(Z.front),A:ids(Z.ann),z:Object.fromEntries(r.z)};};
+   const base=()=>[sh('k1',{z:'back'}),sh('k2',{z:'back'}),im('a',{}),im('b',{}),sh('s1',{}),sh('s2',{}),sh('s3',{}),{id:'cov',type:'patch',lines:[1]},{id:'rd',type:'redbox'},{id:'cm',type:'note',ann:{}},{id:'fl',type:'field'}];
+   let t=run(base(),['s2'],'forward');
+   ok('arrangePlan: forward swaps with the next object in the same zone',t.r.changed&&t.F==='cov,rd,s1,s3,s2'&&t.r.msg===''&&t.r.cross==='',t);
+   t=run(base(),['s3'],'forward');
+   ok('arrangePlan: forward at the top of the front zone changes nothing and says so',!t.r.changed&&t.r.msg==='Already at the front'&&t.r.z.size===0,t.r);
+   t=run(base(),['s2'],'backward');
+   ok('arrangePlan: backward swaps with the neighbor below; covers and redboxes keep their order at the bottom',t.F==='cov,rd,s2,s1,s3'&&t.r.changed,t);
+   t=run(base(),['s1'],'backward');
+   ok('arrangePlan: backward from the bottom of the front zone puts an added object at the top of the back zone',t.B==='k1,k2,s1'&&t.z.s1==='back'&&t.r.cross==='back'&&t.r.msg==='Behind the page’s content'&&t.F==='cov,rd,s2,s3',t);
+   t=run(base(),['k2'],'forward');
+   ok('arrangePlan: forward from the top of the back zone leaves it for the bottom of the front zone and deletes z',t.B==='k1'&&t.F==='cov,rd,k2,s1,s2,s3'&&'k2' in t.z&&t.z.k2===undefined&&t.r.cross==='front'&&t.r.msg==='In front of the page’s content',t);
+   t=run(base(),['k1'],'forward');
+   ok('arrangePlan: forward inside the back zone swaps and does not cross',t.B==='k2,k1'&&t.r.cross==='',t);
+   t=run(base(),['k1'],'backward');
+   ok('arrangePlan: backward at the bottom of the back zone is a no-op',!t.r.changed&&t.r.msg==='Already at the back',t.r);
+   t=run(base(),['s1','s3'],'back');
+   ok('arrangePlan: back sends added objects to the bottom of the back zone in their order',t.B==='s1,s3,k1,k2'&&t.z.s1==='back'&&t.z.s3==='back'&&t.F==='cov,rd,s2',t);
+   t=run(base(),['k2'],'back');
+   ok('arrangePlan: back moves inside the back zone to its bottom',t.B==='k2,k1'&&t.r.cross==='',t);
+   t=run(base(),['k1'],'back');
+   ok('arrangePlan: back on the bottom of the back zone is a no-op',!t.r.changed&&t.r.msg==='Already at the back',t.r);
+   t=run(base(),['k1','s2'],'front');
+   ok('arrangePlan: front takes back-zone objects out (z deleted) and puts everything at the top of the front zone in stacking order',t.B==='k2'&&t.F==='cov,rd,s1,s3,k1,s2'&&t.z.k1===undefined&&'k1' in t.z,t);
+   t=run(base(),['s3'],'front');
+   ok('arrangePlan: front on the top is a no-op',!t.r.changed&&t.r.msg==='Already at the front',t.r);
+   /* images in place */
+   t=run(base(),['a'],'forward');
+   ok('arrangePlan: forward on an image in place brings it to the bottom of the front zone (z front) with the toast about the text over it',t.z.a==='front'&&t.P==='b'&&t.F==='cov,rd,a,s1,s2,s3'&&t.r.msg==='Text printed on it no longer covers it'&&t.r.cross==='front',t);
+   t=run(base(),['a','b'],'front');
+   ok('arrangePlan: front on images in place puts them at the top, in content order',t.F==='cov,rd,s1,s2,s3,a,b'&&t.z.a==='front'&&t.z.b==='front'&&t.P==='',t);
+   t=run(base(),['a'],'back');
+   ok('arrangePlan: back and backward on an image in place change nothing (it is already in its place)',!t.r.changed&&t.r.msg==='Already in its place among the page’s content'&&!run(base(),['a'],'backward').r.changed,t.r);
+   t=run(base(),['a','k2'],'back');
+   ok('arrangePlan: a mixed selection moves what it can: the image stays in place, the back object goes to the bottom',t.r.changed&&t.B==='k2,k1'&&t.P==='a,b',t);
+   t=run([im('m',{z:'front'}),sh('s1',{})],['m'],'backward');
+   ok('arrangePlan: backward from the bottom of the front zone returns a brought-forward image to its place (z deleted, unmoved)',t.z.m===undefined&&'m' in t.z&&t.P==='m'&&t.r.msg==='Back in its place among the page’s content',t);
+   t=run([sh('s1',{}),im('m',{z:'front'})],['m'],'back');
+   ok('arrangePlan: back on a brought-forward image returns it to its place and keeps no z when unmoved',t.z.m===undefined&&'m' in t.z&&t.P==='m'&&t.F==='s1'&&t.B==='',t);
+   t=run([im('m',{x:R.x+30}),sh('s1',{})],['m'],'back');
+   ok('arrangePlan: back on a moved image sets z back (drawn in its place at its new spot, not multiplied)',t.z.m==='back'&&t.P==='m'&&t.r.cross==='back',t);
+   t=run([im('m',{x:R.x+30,z:'back'})],['m'],'forward');
+   ok('arrangePlan: forward on a moved image in place sets z front',t.z.m==='front'&&t.F==='m'&&t.P==='',t);
+   t=run([im('m',{},{p:'Q'}),sh('s1',{})],['m'],'back');
+   ok('arrangePlan: an image from another page is never sent back (it has no place on this one)',!t.r.changed&&t.r.msg==='This stays in front of the page’s content.',t.r);
+   /* refusals */
+   const wo=()=>[sh('s1',{}),sh('w1',{whiteout:true}),sh('s2',{})];
+   t=run(wo(),['w1'],'backward');
+   ok('arrangePlan: whiteout can move up and down in the front zone, but not behind the content (today’s text)',t.F==='w1,s1,s2'&&run(wo(),['w1'],'forward').F==='s1,s2,w1'&&run([sh('w1',{whiteout:true})],['w1'],'back').r.msg==='Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.',t);
+   ok('arrangePlan: comments, fields and links are refused for all four commands with today’s texts',['front','back','forward','backward'].every(m=>{const a=run(base(),['cm'],m).r,b=run(base(),['fl'],m).r,c=run([...base(),{id:'lk',type:'link'}],['lk'],m).r;return !a.changed&&a.msg==='Comments stay in front of the page’s content.'&&!b.changed&&b.msg==='Form fields stay in front of the page’s content.'&&!c.changed&&c.msg==='This stays in front of the page’s content.';}));
+   t=run(base(),['s1','cm'],'forward');
+   ok('arrangePlan: a selection with a comment moves the rest',t.r.changed&&t.F==='cov,rd,s2,s1,s3',t);
+   t=run([sh('s1',{locked:true}),sh('s2',{})],['s1'],'front');
+   ok('arrangePlan: a selection of only locked objects is a no-op with a message',!t.r.changed&&t.r.msg==='Locked objects keep their place',t.r);
+   t=run([sh('s1',{locked:true}),sh('s2',{}),sh('s3',{})],['s1','s3'],'back');
+   ok('arrangePlan: locked objects in a selection keep their place; the others move',t.B==='s3'&&t.F==='s1,s2'&&!('s1' in t.z),t);
+   {const o=[sh('s1',{}),{id:'cov',type:'patch',lines:[1]},sh('s2',{}),{id:'rd',type:'redbox'},{id:'cv2',type:'patch',lines:[1]},sh('s3',{})];
+    const all=['front','back','forward','backward'].map(m=>run(o,['s2'],m));
+    ok('arrangePlan: covers and redboxes keep their order at the start of the list, and no object is lost or doubled',all.every(a=>a.r.objs.slice(0,3).map(x=>x.id).join()==='cov,rd,cv2'&&a.r.objs.length===o.length&&new Set(a.r.objs).size===o.length),all.map(a=>ids(a.r.objs)));}
+   {const o=base();
+    ok('arrangePlan: every command keeps each object once, also with several selected',['front','back','forward','backward'].every(m=>{const a=arrangePlan(o,'P',new Set(['s1','k2','a','cm']),m,nOf);return a.objs.length===o.length&&new Set(a.objs).size===o.length;}));}
+   ok('arrangePlan: an empty selection is a no-op',!arrangePlan(base(),'P',new Set(),'front',nOf).changed);
+  }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
    ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}
   {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};

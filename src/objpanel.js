@@ -168,7 +168,7 @@ const ObjPanel={
     const b=(ic,label,fn,cls)=>h('button',{type:'button',class:'btn sm'+(cls?' '+cls:''),html:icon(ic,'i s')+`<span>${esc(label)}</span>`,onclick:fn});
     const del=b('trash','Delete',deleteSel,'danger-ghost');
     if(lk) del.disabled=true;
-    return h('section','sec',h('h2',null,'Arrange'),h('div','op-row',b('front','Bring to front',()=>arrange('front')),b('back','Send to back',()=>arrange('back'))),h('div','op-row',del));
+    return h('section','sec',h('h2',null,'Arrange'),h('div','op-row',b('front','Bring to front',()=>arrange('front')),b('forward','Bring forward',()=>arrange('forward'))),h('div','op-row',b('backward','Send backward',()=>arrange('backward')),b('back','Send to back',()=>arrange('back'))),h('div','op-row',del));
   },
   update(){
     for(const f of this.fields) f.show();
