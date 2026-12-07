@@ -922,6 +922,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.click('.to-pop [data-key="fill"] .sw[data-c="#f2c200"]');await wT(80);
     ok('with a fill, the outline can be None again',await eT(()=>!document.querySelector('.to-pop [data-key="stroke"] .sw.none').disabled));
     await rngT('opacity',50);await rngT('sw',4);await wT(100);
+    /* the preview is drawn at 1:1 (its box is the canvas's size at every popover width), faded as one object, and keeps its frame above the canvas */
+    const szT=await eT(()=>{const cv=document.querySelector('.to-prev canvas'),r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;return {w:r.width,h:r.height,cw:cv.width/d,ch:cv.height/d};});
+    ok('the preview canvas is shown at its own size (224 x 56), not stretched',Math.abs(szT.w-szT.cw)<0.5&&Math.abs(szT.h-szT.ch)<0.5&&Math.abs(szT.w-224)<0.5,szT);
+    await rngT('sw',8);await wT(100);
+    const fdT=await eT(()=>{const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,w=+cv.dataset.w,g=cv.getContext('2d'),
+      px=x=>[...g.getImageData(Math.round(x*k),Math.round(29*k),1,1).data];return {w,inn:px(40+w/4),out:px(40-w/4)};});
+    ok('a faded outline over a fill is one color in both halves (faded as one object)',fdT.w>=4&&fdT.inn.every((v,i)=>Math.abs(v-fdT.out[i])<=2)&&fdT.inn[3]===255,fdT);
+    const frT=await pT.locator('.to-prev').screenshot();
+    const edT=await eT(async b=>{const bm=await createImageBitmap(new Blob([new Uint8Array(b)])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d');g.drawImage(bm,0,0);return [...g.getImageData(Math.floor(bm.width/2),0,1,4).data].filter((v,i)=>i%4===0);},[...frT]);
+    ok('the preview box keeps its 1 px frame (the canvas does not cover it)',Math.min(...edT)<235,edT);
+    await rngT('sw',4);await wT(60);
     await SHOT(pT,'shot-toolopts-shapes-1500.png',{clip:{x:0,y:0,width:1500,height:700}});
     await pT.keyboard.press('Escape');await wT(100);
     await pT.click('#strip .split[data-split="shapes"] .arrow');await wT(200);

@@ -27,9 +27,13 @@ const ToolOpts={
     const z=App.z||1,w=clamp((st.sw!=null?st.sw:2)*z,0.5,36),op=st.opacity==null?1:st.opacity,sk=spec.sample;
     const col=st.color||st.stroke||'#000000';
     cv.dataset.w=String(+w.toFixed(2));cv.dataset.op=String(op);cv.dataset.col=col;
-    const c=cv.getContext('2d');
-    c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
-    c.globalAlpha=op;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.strokeStyle=col;c.fillStyle=col;
+    const m=cv.getContext('2d');
+    m.setTransform(dpr,0,0,dpr,0,0);m.globalAlpha=1;m.clearRect(0,0,W,H);m.fillStyle='#ffffff';m.fillRect(0,0,W,H);
+    /* The sample is drawn opaque on a scratch canvas and faded once, as the page fades a whole object (outline over fill, arrow shaft over head); Highlight is one fill and draws directly */
+    let off=null,c=m;
+    if(sk!=='hl'){off=document.createElement('canvas');off.width=cv.width;off.height=cv.height;c=off.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);}
+    else c.globalAlpha=op;
+    c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.strokeStyle=col;c.fillStyle=col;
     if(sk==='ink'){
       c.stroke(new Path2D('M14 40 C 40 6, 66 6, 86 30 S 140 54, 162 26 S 200 12, 212 26'));
     }else if(sk==='rect'||sk==='ellipse'){
@@ -49,6 +53,7 @@ const ToolOpts={
       c.globalAlpha=1;c.fillStyle='#222222';c.font='15px sans-serif';c.textAlign='center';c.fillText('Highlighted text',112,34);/* the opacity is the color's only */
       cv.removeAttribute('data-w');
     }
+    if(off){m.setTransform(1,0,0,1,0,0);m.globalAlpha=op;m.drawImage(off,0,0);m.globalAlpha=1;}
   },
   open(id,anchor){
     const spec=this.specs[id];
