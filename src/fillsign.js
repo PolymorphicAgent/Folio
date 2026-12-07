@@ -493,7 +493,7 @@ const Sign={
   kind:'sig',a:null,ghost:null,
   async start(kind,tool){
     this.kind=kind;this.a=null;this.hideGhost();
-    const anchor=$(`#strip [data-tool="${tool}"]`);
+    const anchor=stripBtn(tool);
     if(Sigs.list(kind).length){this.picker(kind,anchor,s=>this.use(s,tool));status(`Choose a saved ${kind==='init'?'set of initials':'signature'}, or make a new one.`);return;}
     const s=await sigDialog(kind);
     if(App.tool!==tool) return;

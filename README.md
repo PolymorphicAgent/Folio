@@ -38,7 +38,7 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
-- A popover for the pen and shapes (color, thickness, opacity), an eraser, and a tidier Annotate toolbar.
+- A popover for the pen and shapes (color, thickness, opacity) and an eraser.
 - Put anything in front of or behind anything else, including the PDF's own images.
 - Emoji and every script kept in saved files, instead of "?".
 - Paste at the pointer, and copy pages between open documents.

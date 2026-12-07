@@ -19,6 +19,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
+  /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
+  const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
+  const pickTool=async(pp,id)=>{const own=await pp.$(`#strip [data-tool="${id}"]`);if(own){await own.click();return;}
+    await pp.click(`#strip .split[data-members~="${id}"] .arrow`);await pp.click(`.menu button:has(>span:text-is("${SPLIT_LABEL[id]}"))`);};
   await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
   /* @@part-head-end (run.mjs cuts FOLIO_PART runs here: keep the lines above as the shared head) */
   const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
@@ -35,7 +39,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const last=async()=>(await objs()).at(-1);
 
   await pg.click('#rail [data-group="comment"]');
-  ok('comment tools in the strip (with Distance, Perimeter and Area)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===16);
+  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===11);
   const L2=await line('Revenue grew');
   await pg.click('#strip [data-tool="highlight"]');
   await drag([L2.x0+(L2.x1-L2.x0)*0.13,L2.y],[L2.x0+(L2.x1-L2.x0)*0.4,L2.y]);
@@ -53,7 +57,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('empty new note disappears with its undo step',(await objs()).length===n0&&await ev(()=>__f.History.undo.length)===u0);
   await K('r');await drag(at(0.2,0.45),at(0.4,0.55),6);
   ok('rectangle selected with its style bar',await ev(()=>__f.Sel.objs()[0]?.shape==='rect'&&!!document.querySelector('#selo .so-bar [aria-label="Border color"]')));
-  await pg.click('#strip [data-tool="arrow"]');await drag(at(0.2,0.7),at(0.45,0.62),6);
+  await pickTool(pg,'arrow');await drag(at(0.2,0.7),at(0.45,0.62),6);
   ok('arrow shows only its endpoint handles',await ev(()=>[...document.querySelectorAll('#selo .so-h')].filter(h=>!h.hidden).map(h=>h.dataset.h).join()==='e,w'));
   const E0=await ev(()=>__f.lineEnds(__f.Sel.objs()[0]).map(e=>[Math.round(e.x),Math.round(e.y)]));
   const eh=await ev(()=>{const r=document.querySelector('#selo .so-h[data-h="e"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
@@ -413,6 +417,402 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const S1=await size();ok('dragging an image edge stretches it',S1[0]>230&&Math.abs(S1[1]-100)<0.5,S1);
   H6=await hd('se');await dragTo(H6,[H6[0]+50,H6[1]+10],[10,2]);await p6.mouse.up();await w6(120);
   const S2=await size();ok('dragging an image corner keeps its proportions',S2[0]>S1[0]+5&&Math.abs(S2[0]/S2[1]-S1[0]/S1[1])<0.01,[S1,S2]);
+  /* ----- v1.2.0 step A: split buttons (Shapes, Measure) and the Annotate layout ----- */
+  {
+    const pS=await b.newPage({viewport:{width:1500,height:900}});pS.on('pageerror',e=>errs.push(e.message));
+    const eS=(f,a)=>pS.evaluate(f,a),wS=ms=>pS.waitForTimeout(ms);
+    const openS=async()=>{await pS.goto('http://127.0.0.1:'+HP+'/index.html');await pS.waitForFunction(()=>window.__f);
+      const [fcS]=await Promise.all([pS.waitForEvent('filechooser'),pS.click('#hmain .tile[data-act="open"]')]);await fcS.setFiles(path.join(process.argv[2],'test.pdf'));
+      await pS.waitForFunction(()=>__f.App.pages.length===2);await pS.click('#rail [data-group="comment"]');await wS(300);};
+    const mainS=id=>eS(id=>{const m=document.querySelector(`#strip .split[data-split="${id}"] .main`);return {tool:m.dataset.tool,pressed:m.getAttribute('aria-pressed'),lit:m.parentElement.classList.contains('on'),lbl:m.textContent};},id);
+    const menuS=async id=>{await pS.click(`#strip .split[data-split="${id}"] .arrow`);await wS(250);
+      return eS(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.children[1].textContent+(x.querySelector('.kbd')?' '+x.querySelector('.kbd').textContent:'')+(x.getAttribute('aria-checked')==='true'?' *':'')));};
+    await openS();
+    const ordS=await eS(()=>[...document.querySelectorAll('#strip>.tool[data-tool],#strip>.split,#strip>.sep')].map(x=>x.classList.contains('sep')?'|':x.dataset.split||x.dataset.tool).join());
+    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,|,textbox,shapes,measure',ordS);
+    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
+    const m0S=await mainS('shapes'),m1S=await mainS('measure');
+    ok('split buttons start on their first member, not lit',m0S.tool==='rect'&&m0S.pressed==='false'&&!m0S.lit&&m1S.tool==='mdist'&&/Distance/.test(m1S.lbl),[m0S,m1S]);
+    const shS=await menuS('shapes');
+    ok('the Shapes menu lists its members with their keys',shS.join()==='Rectangle R,Ellipse O,Line L,Arrow A',shS);
+    await SHOT(pS,'shot-split-shapes-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
+    await pS.click('.menu button:has(>span:text-is("Line"))');await wS(150);
+    const lnS=await mainS('shapes');
+    ok('choosing Line from the menu makes it the tool and the main part, lit',await eS(()=>__f.App.tool)==='line'&&lnS.tool==='line'&&lnS.pressed==='true'&&lnS.lit&&/Line/.test(lnS.lbl),lnS);
+    ok('the arrow reopens the menu with Line checked',(await menuS('shapes')).join()==='Rectangle R,Ellipse O,Line L *,Arrow A','a tick means the tool in use');
+    await pS.keyboard.press('Escape');await wS(100);
+    await pS.click('#desk',{position:{x:5,y:5}});
+    await pS.keyboard.press('r');await wS(80);const kR=await mainS('shapes');
+    await pS.keyboard.press('a');await wS(80);const kA=await mainS('shapes');
+    await pS.keyboard.press('l');await wS(80);const kL=await mainS('shapes');
+    await pS.keyboard.press('d');await wS(80);const kD=await mainS('measure'),kDs=await mainS('shapes');
+    ok('the main part follows R, then A, then L, then D (Measure lights, Shapes stays on Line, unlit)',kR.tool==='rect'&&kR.pressed==='true'&&kA.tool==='arrow'&&kL.tool==='line'&&kD.tool==='mdist'&&kD.pressed==='true'&&kDs.tool==='line'&&kDs.pressed==='false'&&!kDs.lit,[kR,kA,kL,kD,kDs]);
+    await eS(()=>__f.setTool('ellipse'));await wS(80);const sE=await mainS('shapes');
+    ok('setTool from code moves the main part too',sE.tool==='ellipse'&&sE.pressed==='true'&&/Ellipse/.test(sE.lbl),sE);
+    await pS.keyboard.press('v');await wS(80);const sV=await mainS('shapes');
+    ok('Select leaves the main part on the last member, unlit',sV.tool==='ellipse'&&sV.pressed==='false'&&!sV.lit&&await eS(()=>__f.App.tool)==='select',sV);
+    const shV=await menuS('shapes');await pS.keyboard.press('Escape');await wS(100);
+    ok('with Select in use no member is ticked, though the main part shows Ellipse',shV.join()==='Rectangle R,Ellipse O,Line L,Arrow A',shV);
+    const msS=await menuS('measure');
+    ok('the Measure menu: Distance, Perimeter, Area, a separator, Scale, nothing ticked while Select is in use',msS.join()==='Distance D,Perimeter,Area,-,Scale',msS);
+    {const exS=()=>eS(()=>document.querySelector('#strip .split[data-split="measure"] .arrow').getAttribute('aria-expanded'));
+      ok('the arrow says aria-expanded true while its menu is open',await exS()==='true');
+      await pS.keyboard.press('Escape');await wS(100);
+      ok('Escape closes the menu, returns the focus to the arrow and the arrow says aria-expanded false',await exS()==='false'&&await eS(()=>document.activeElement===document.querySelector('#strip .split[data-split="measure"] .arrow')),await eS(()=>document.activeElement.outerHTML.slice(0,80)));
+      await pS.keyboard.press('Enter');await wS(150);
+      ok('Enter on the arrow opens the menu again',await pS.$('.menu')!==null);
+      await pS.click('#strip .split[data-split="measure"] .main');await wS(150);
+      ok('a click on the main part closes the menu and makes its member the tool',await pS.$('.menu')===null&&await eS(()=>__f.App.tool)==='mdist'&&await exS()==='false');
+      await eS(()=>__f.setTool('select'));await wS(80);}
+    /* a tool key pressed while a split's menu is open closes it, the arrow keeps the focus */
+    {await eS(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});await wS(80);
+      await pS.keyboard.press('Enter');await wS(250);
+      const bdO=await pS.$('.menu')!==null;
+      await pS.keyboard.press('o');await wS(250);
+      const bdS=await eS(()=>{const ar=document.querySelector('#strip .split[data-split="shapes"] .arrow');return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:ar.getAttribute('aria-expanded'),onArrow:document.activeElement===ar};});
+      ok('a tool key pressed with a split’s menu open closes it: Ellipse is the tool, the arrow has the focus and says aria-expanded false',bdO&&!bdS.menu&&bdS.tool==='ellipse'&&bdS.ex==='false'&&bdS.onArrow,bdS);
+      await eS(()=>__f.setTool('select'));await wS(80);}
+    await menuS('measure');
+    await SHOT(pS,'shot-split-measure-menu.png',{clip:{x:0,y:40,width:1500,height:330}});
+    await pS.click('.menu button:has(>span:text-is("Perimeter"))');await wS(120);
+    const pmS=await mainS('measure');
+    ok('Perimeter from the menu is the tool and the main part',await eS(()=>__f.App.tool)==='mperim'&&pmS.tool==='mperim'&&pmS.pressed==='true',pmS);
+    await pS.click('#strip .split[data-split="measure"] .arrow');await wS(150);await pS.click('.menu button:has(>span:text-is("Scale"))');await pS.waitForSelector('.dlg');await wS(200);
+    const scS=await mainS('measure');
+    ok('Scale from the menu opens its dialog and never becomes the main part',scS.tool==='mperim'&&await eS(()=>__f.App.tool)==='mperim'&&await pS.$('.dlg footer .btn.primary')!==null,scS);
+    await pS.keyboard.press('Escape');await wS(200);
+    await pS.click('#strip .split[data-split="shapes"] .main');await wS(100);
+    ok('clicking the main part picks its member',await eS(()=>__f.App.tool)==='ellipse');
+    ok('the last members used are kept in Prefs',await eS(()=>[__f.Prefs.get('split-shapes'),__f.Prefs.get('split-measure')].join())==='ellipse,mperim');
+    await openS();
+    const rlS=[await mainS('shapes'),await mainS('measure')];
+    ok('after a reload the split buttons are on their last members',rlS[0].tool==='ellipse'&&rlS[1].tool==='mperim'&&rlS[0].pressed==='false',rlS);
+    await pS.click('#desk',{position:{x:5,y:5}});await pS.keyboard.press('Shift+Slash');await pS.waitForSelector('.dlg .ks');await wS(250);
+    const ksS=await eS(()=>{const s=[...document.querySelectorAll('.ks-sec')].find(x=>x.querySelector('h3')?.textContent==='Annotate tools');return s?[...s.querySelectorAll('.ks-row')].map(r=>r.querySelector('.ks-l').textContent+':'+r.querySelector('kbd').textContent).join():'';});
+    ok('the shortcut sheet still lists every Annotate tool key',['Note:N','Stamp:M','Highlight:K','Underline:U','Pen:P','Text box:X','Rectangle:R','Ellipse:O','Line:L','Arrow:A','Distance:D'].every(x=>ksS.includes(x)),ksS);
+    await pS.keyboard.press('Escape');
+    await pS.close();
+  }
+  /* ----- v1.2.0 step B: fitting the strip (the Pen pinned, More's separators and split buttons) and the top bar ----- */
+  {
+    const pB=await b.newPage({viewport:{width:1500,height:900}});pB.on('pageerror',e=>errs.push(e.message));
+    const eB=(f,a)=>pB.evaluate(f,a),wB=ms=>pB.waitForTimeout(ms);
+    await pB.goto('http://127.0.0.1:'+HP+'/index.html');await pB.waitForFunction(()=>window.__f);
+    const [fcB]=await Promise.all([pB.waitForEvent('filechooser'),pB.click('#hmain .tile[data-act="open"]')]);await fcB.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pB.waitForFunction(()=>__f.App.pages.length===2);await pB.click('#rail [data-group="comment"]');await wB(300);
+    const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect();
+      const hid=[...s.querySelectorAll(':scope>.ovf')].filter(x=>!x.classList.contains('sep')).map(x=>x.dataset.split||x.dataset.tool||x.dataset.act);
+      const cmpB=[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.classList.contains('ovf')&&!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}));
+      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
+        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':'i').join('')};});
+    const moreB=async()=>{await pB.click('#strip .more');await wB(250);
+      const r=await eB(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.querySelector('span:not(.ck):not(.kbd)').textContent));
+      await pB.keyboard.press('Escape');await wB(80);return r;};
+    const sepsOk=m=>m[0]!=='-'&&m[m.length-1]!=='-'&&!m.some((x,i)=>x==='-'&&m[i-1]==='-');
+    const resB={};
+    for(const w of [2560,1920,1440,1280,1101,1024,900,768,700,390]){
+      await pB.setViewportSize({width:w,height:900});await wB(450);
+      const st=await stripB();let menu=null;
+      if(st.more) menu=await moreB();
+      resB[w]={...st,menu};
+      if(w===1280||w===1101||w===1024) await SHOT(pB,`shot-strip-annotate-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});
+      if(w===2560||w===390){await SHOT(pB,`shot-strip-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});
+        if(w===390&&st.more){await pB.click('#strip .more');await wB(250);await SHOT(pB,'shot-strip-390-more.png');await pB.keyboard.press('Escape');}}
+    }
+    {await pB.setViewportSize({width:390,height:900});await wB(450);
+      const ckB=async()=>{await pB.click('#strip .more');await wB(250);
+        const r=await eB(()=>({ex:document.querySelector('#strip .more').getAttribute('aria-expanded'),ck:[...document.querySelectorAll('.menu [aria-checked="true"]')].map(x=>x.querySelector('span:not(.ck):not(.kbd)').textContent)}));
+        return r;};
+      await eB(()=>__f.setTool('select'));await wB(80);
+      const c0B=await ckB();await pB.keyboard.press('Escape');await wB(100);
+      const hasLineB=await eB(()=>!!document.querySelector('#strip .split[data-split="shapes"].ovf'));
+      if(hasLineB){
+        await pB.click('#strip .more');await wB(250);await pB.click('.menu button:has(>span:text-is("Line"))');await wB(150);
+        const c1B=await ckB();await pB.keyboard.press('Escape');await wB(100);
+        const exB=await eB(()=>document.querySelector('#strip .more').getAttribute('aria-expanded'));
+        ok('More ticks only the tool in use: nothing with Select, only Line after choosing Line (no tick on Rectangle or Distance)',c0B.ck.length===0&&c1B.ck.join()==='Line'&&c0B.ex==='true'&&c1B.ex==='true'&&exB==='false',[c0B,c1B,exB]);
+        await eB(()=>__f.setTool('select'));await wB(80);
+      }else ok('More ticks only the tool in use (Shapes was not hidden at 390 px)',false,c0B);}
+    /* a tool key pressed while More's menu is open closes it; with Rectangle the split's main part, L makes Line it, the strip
+       re-fits and More is replaced: the new More (not the old node) has the focus and says aria-expanded false (BE1) */
+    {await eB(()=>{__f.setTool('rect');__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(150);
+      const bdPre=await eB(()=>{document.querySelector('#strip .more').dataset.bdOld='1';return document.querySelector('#strip .split[data-split="shapes"] .main,#strip [data-tool="rect"]')?.dataset.tool||'hidden';});
+      await pB.keyboard.press('Enter');await wB(250);
+      const bdOpen=await pB.$('.menu')!==null;
+      await pB.keyboard.press('l');await wB(300);
+      const bdn=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,ex:m?.getAttribute('aria-expanded'),onMore:a===m,fresh:!!m&&!m.dataset.bdOld,split:__f.Prefs.get('split-shapes',null),body:a===document.body};});
+      ok('a tool key pressed with More open (Shapes shows Rectangle, L picks Line) closes the menu, and the rebuilt More has aria-expanded false and the focus',bdOpen&&!bdn.menu&&bdn.tool==='line'&&bdn.split==='line'&&bdn.ex==='false'&&bdn.onMore&&bdn.fresh,[bdPre,bdn]);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a choice made with the keyboard in More's menu leaves the focus in the strip (BEN3) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<40;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Line'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await wB(300);
+      const bn3=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,inStrip:!!a?.closest('#strip')||a?.id==='strip',more:a===document.querySelector('#strip .more'),body:a===document.body};});
+      ok('a keyboard choice in More (Line) makes the tool and keeps the focus in the strip, not on the page body',!bn3.menu&&bn3.tool==='line'&&bn3.inStrip&&!bn3.body,bn3);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a tool key that changes a hidden split's main part re-fits the strip and rebuilds More: the focus it had stays on the live More (BGN2) */
+    {await pB.setViewportSize({width:390,height:900});await wB(450);
+      await eB(()=>{__f.setTool('rect');__f.setTool('select');const m=document.querySelector('#strip .more');m.dataset.bgOld='1';m.focus();});await wB(100);
+      await pB.keyboard.press('o');await wB(350);
+      const bgn2=await eB(()=>{const m=document.querySelector('#strip .more'),a=document.activeElement;return {tool:__f.App.tool,split:__f.Prefs.get('split-shapes',null),fresh:!!m&&!m.dataset.bgOld,onMore:a===m,body:a===document.body};});
+      ok('a tool key (O: Ellipse) that changes a hidden split main part re-fits the strip and the focus is on the new More, not body',bgn2.tool==='ellipse'&&bgn2.split==='ellipse'&&bgn2.fresh&&bgn2.onMore,bgn2);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* the split's arrow menu shed into More while it is open (BEN2): the focus goes to More, not body */
+    {let wLast=0,wShed=0;
+      for(let w=1500;w>=500;w-=20){await pB.setViewportSize({width:w,height:900});await wB(200);
+        const shown=await eB(()=>{const sp=document.querySelector('#strip .split[data-split="shapes"]');return !!sp&&!sp.classList.contains('ovf');});
+        if(shown) wLast=w;else if(wLast){wShed=w;break;}}
+      let bn2=null;
+      if(wLast&&wShed){
+        await pB.setViewportSize({width:wLast,height:900});await wB(300);
+        await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});
+        await pB.keyboard.press('Enter');await wB(200);
+        const open0=await pB.$('.menu')!==null;
+        await pB.setViewportSize({width:wShed,height:900});await wB(500);
+        bn2=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),onMore:a===document.querySelector('#strip .more'),inStrip:!!a?.closest('#strip')||a?.id==='strip',body:a===document.body};});
+        bn2.open0=open0;
+      }
+      ok('a split’s arrow menu open while the window narrows until the split goes into More: no menu is left and the focus is on More, never on the page body',!!bn2&&bn2.open0&&!bn2.menu&&bn2.inStrip&&!bn2.body&&bn2.onMore,[wLast,wShed,bn2]);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));}
+    /* a keyboard choice in a split's arrow menu leaves the focus on the arrow (BEN3) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="shapes"] .arrow').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<20;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Ellipse'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await wB(250);
+      const bn3b=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),tool:__f.App.tool,arrow:!!a?.matches('#strip .split[data-split="shapes"] .arrow'),body:a===document.body};});
+      ok('a keyboard choice in the Shapes arrow menu (Ellipse) makes the tool and leaves the focus on the arrow, not the page body',!bn3b.menu&&bn3b.tool==='ellipse'&&bn3b.arrow&&!bn3b.body,bn3b);
+      await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a choice made with the mouse leaves the focus alone: Space pans afterwards instead of reopening the menu (BF1) */
+    {await eB(()=>__f.setTool('select'));await wB(80);
+      await pB.click('#strip .split[data-split="shapes"] .arrow');await wB(200);
+      await pB.click('.menu button:has(>span:text-is("Ellipse"))');await wB(250);
+      await pB.keyboard.press('Space');await wB(250);
+      const bf1a=await eB(()=>{const a=document.activeElement;return {tool:__f.App.tool,menu:!!document.querySelector('.menu'),arrow:!!a?.matches('#strip .split[data-split="shapes"] .arrow'),body:a===document.body};});
+      ok('a mouse choice in the Shapes arrow menu (Ellipse) makes the tool, doesn’t put the focus on the arrow, and Space opens no menu',bf1a.tool==='ellipse'&&!bf1a.menu&&!bf1a.arrow,bf1a);
+      await eB(()=>__f.setTool('select'));await wB(80);
+      await pB.setViewportSize({width:390,height:900});await wB(400);
+      await pB.click('#strip .more');await wB(200);
+      await pB.click('.menu button:has(>span:text-is("Line"))');await wB(250);
+      await pB.keyboard.press('Space');await wB(250);
+      const bf1b=await eB(()=>{const a=document.activeElement;return {tool:__f.App.tool,menu:!!document.querySelector('.menu'),more:a===document.querySelector('#strip .more')};});
+      ok('a mouse choice of Line in More (390 px) makes the tool, doesn’t put the focus on More, and Space opens no menu',bf1b.tool==='line'&&!bf1b.menu&&!bf1b.more,bf1b);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a dialog a strip menu's keyboard choice opens gives the focus back to the arrow, and to More, when it closes (BF2) */
+    {await eB(()=>{__f.setTool('select');document.querySelector('#strip .split[data-split="measure"] .arrow').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<20;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Scale'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await pB.waitForSelector('.dlg');await wB(300);
+      const bf2o=await eB(()=>!!document.activeElement?.closest('.dlg'));
+      await pB.keyboard.press('Escape');await wB(400);
+      const bf2=await eB(()=>{const a=document.activeElement;return {dlg:!!document.querySelector('.dlg'),arrow:!!a?.matches('#strip .split[data-split="measure"] .arrow'),body:a===document.body};});
+      ok('Scale chosen from the Measure arrow with the keyboard: the dialog has the focus, and Escape gives it back to the arrow',bf2o&&!bf2.dlg&&bf2.arrow&&!bf2.body,[bf2o,bf2]);
+      await pB.setViewportSize({width:390,height:900});await wB(400);
+      await eB(()=>{__f.setTool('select');document.querySelector('#strip .more').focus();});await wB(100);
+      await pB.keyboard.press('Enter');await wB(250);
+      for(let i=0;i<40;i++){if(await eB(()=>document.activeElement.textContent.trim().startsWith('Scale'))) break;await pB.keyboard.press('ArrowDown');}
+      await pB.keyboard.press('Enter');await pB.waitForSelector('.dlg');await wB(300);
+      await pB.keyboard.press('Escape');await wB(400);
+      const bf2b=await eB(()=>{const a=document.activeElement;return {dlg:!!document.querySelector('.dlg'),more:a===document.querySelector('#strip .more'),body:a===document.body};});
+      ok('Scale chosen from More (390 px) with the keyboard: Escape in the dialog gives the focus back to More',!bf2b.dlg&&bf2b.more&&!bf2b.body,bf2b);
+      await pB.setViewportSize({width:1500,height:900});await wB(400);await eB(()=>__f.setTool('select'));await wB(80);}
+    /* a strip menu open while the group changes under it (Ctrl+F in Organize) is closed, and the focus isn't body (BEN1) */
+    {await pB.click('#rail [data-group="organize"]');await wB(400);
+      await eB(()=>document.querySelector('#strip [data-act="org-select"]').focus());
+      await pB.keyboard.press('Enter');await wB(250);
+      const bn1o=await pB.$('.menu')!==null;
+      await pB.keyboard.press('Control+f');await wB(400);
+      const bn1=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),body:a===document.body,tag:a?.tagName,group:__f.App.group};});
+      ok('in Organize a strip menu open at Ctrl+F is closed with the group change, and the focus isn’t on the page body',bn1o&&!bn1.menu&&!bn1.body&&bn1.group!=='organize',bn1);
+      await pB.keyboard.press('Escape');await wB(150);
+      /* the renderStrip restorer itself (BFN1): the group changes under an open menu with no find bar to take the focus */
+      await pB.click('#rail [data-group="organize"]');await wB(400);
+      await eB(()=>document.querySelector('#strip [data-act="org-select"]').focus());
+      await pB.keyboard.press('Enter');await wB(250);
+      const bfn1o=await pB.$('.menu')!==null;
+      await eB(()=>__f.setGroup('view'));await wB(300);
+      const bfn1=await eB(()=>{const a=document.activeElement;return {menu:!!document.querySelector('.menu'),body:a===document.body,inStrip:!!a?.closest('#strip')||a?.id==='strip',group:__f.App.group};});
+      ok('a strip menu open while the group changes (setGroup, no find bar): the menu is closed and the focus stays in the strip, not on the page body',bfn1o&&!bfn1.menu&&bfn1.inStrip&&!bfn1.body,bfn1);
+      await pB.keyboard.press('Escape');await wB(150);
+      await pB.click('#rail [data-group="comment"]');await wB(300);}
+    ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
+    ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
+    ok('Annotate at 1440 and 1280 px: every label shows (the Pen, the Shapes and Measure split buttons) and there is no More',[1440,1280].every(w=>!resB[w].more&&resB[w].cmpB.length>=3&&resB[w].cmpB.every(c=>c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
+    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label (BG1)',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;}),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
+    ok('compact items lose their labels from the end of the strip, the Pen last: an item without its label has none after it, and the Pen is compact only when all others are; at 1101 px the split buttons are compact while the Pen keeps its label',Object.values(resB).every(r=>{const L=r.cmpB.map(c=>c.tc);const pen=r.cmpB.find(c=>c.id==='pen'),o=r.cmpB.filter(c=>c.id!=='pen');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!pen.tc||o.every(c=>c.tc))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&resB[1101].cmpB.some(c=>c.tc)&&resB[1101].cmpB.some(c=>!c.tc),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
+    ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
+    ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
+    ok('More keeps the groups’ separators: members of a hidden split button come in a run between separators, Scale included',Object.values(resB).some(r=>r.menu&&r.menu.includes('Distance')&&r.menu.includes('Scale')&&r.menu[r.menu.indexOf('Rectangle')-1]==='-'&&r.menu[r.menu.indexOf('Distance')-1]==='-'&&r.menu[r.menu.indexOf('Distance')+3]==='-'),Object.values(resB).map(r=>r.menu));
+    ok('More has a separator where a group ended (the Pen sits between the groups)',Object.values(resB).some(r=>r.menu&&r.menu.includes('Strikethrough')&&r.menu.includes('Text box')&&!r.menu.includes('Pen')&&r.menu.indexOf('Text box')-r.menu.indexOf('Strikethrough')===2&&r.menu[r.menu.indexOf('Strikethrough')+1]==='-'),Object.values(resB).map(r=>r.menu));
+    /* a pinned item holds even if nothing else would fit: shed from the end skips it */
+    const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin')]);
+    ok('the Pen is pinned (pin on the tool, class pin on its button)',pinB[0]===true&&pinB[1]===true,pinB);
+    /* the top bar */
+    const topB=async(w,cls)=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(c=>{
+      /* the busiest top bar: the lock and the library chip showing */
+      for(const id of ['pw-st','lib-st']){const e=document.getElementById(id);if(e) e.hidden=false;}
+      const lc=document.getElementById('lib-st');if(lc) lc.className='lib-st '+c;const lt=document.querySelector('#lib-st .lib-tx');if(lt) lt.textContent={ok:'Saved',busy:'Saving…',err:'Not saved',save:'Save'}[c];
+      document.getElementById('pg-of').textContent='of 12';document.getElementById('pg-in').value='3';
+      const els=[...document.querySelectorAll('#top button,#top .zoomer,#top .pager,#top input')].filter(e=>e.offsetParent).map(e=>[e.dataset.act||e.id||e.className,e.getBoundingClientRect(),e]);
+      const bad=[];for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++){const A=els[i][1],B=els[j][1];
+        if(A.left<B.right-0.5&&B.left<A.right-0.5&&A.top<B.bottom&&B.top<A.bottom&&!els[i][2].contains(els[j][2])&&!els[j][2].contains(els[i][2])) bad.push([els[i][0],els[j][0],Math.round(A.left)+'-'+Math.round(A.right),Math.round(B.left)+'-'+Math.round(B.right)]);}
+      const z=document.querySelector('.zoomer').getBoundingClientRect(),o=a=>{const e=document.querySelector(a);if(!e||!e.offsetParent) return false;const r=e.getBoundingClientRect();return z.left<r.right&&r.left<z.right&&z.top<r.bottom&&r.top<z.bottom;};
+      const cs=getComputedStyle(document.getElementById('lib-st')),pad=[cs.paddingLeft,cs.paddingRight,cs.marginLeft].join(' ');
+      const pr=document.querySelector('#top .t-c').getBoundingClientRect(),tr=document.getElementById('top').getBoundingClientRect();
+      const rd=document.querySelector('#top [data-act="redo"]'),fc=[...document.querySelectorAll('#top .t-c>*')].find(e=>e.offsetParent),gap=rd&&fc?Math.round((fc.getBoundingClientRect().left-rd.getBoundingClientRect().right)*10)/10:null;
+      return {gap,bad,pad,mid:Math.round(((pr.left+pr.right)-(tr.left+tr.right))/2*10)/10,zoom:!!document.querySelector('.zoomer')?.offsetParent,chip:!!document.getElementById('lib-st')?.offsetParent,zoomHitsSettings:o('#top [data-act="settings"]'),zoomHitsKeys:o('#top [data-act="keys"]'),sw:document.documentElement.scrollWidth,w:innerWidth};},cls||'ok');};
+    const tb={};for(const w of [3440,1920,1280,1140,1120,1101,1100,1060,1040,1020,1001,1000,900,860,800,760,600,390,375,360,320]) tb[w]=await topB(w);
+    ok('the top bar with a document open: from 3440 down to 360 px no button runs under another (only a box and its own children overlap) or under the zoom box, and the page doesn’t scroll sideways',Object.entries(tb).every(([w,r])=>(w==='320'||r.bad.length===0)&&!r.zoomHitsSettings&&!r.zoomHitsKeys&&r.sw<=r.w),tb);
+    /* 360 px is the narrowest supported width (decisions.md): at 320 px the page box and Redo overlap, so 320 only has to stay inside the window */
+    ok('the centre group (page number and zoom) stays in the middle of the bar in wide windows (3440, 1920 and 1280 px: within 2 px)',[3440,1920,1280].every(w=>Math.abs(tb[w].mid)<=2),[3440,1920,1280].map(w=>[w,tb[w].mid]));
+    const tcB={};for(const w of [1060,1040,1020,1001,480,401,400,390,375,360,320]) for(const c of ['err','save','busy','ok']) tcB[w+c]=await topB(w,c);
+    ok('with the lock and each library chip state (Saved, Saving, Not saved, Save) from 1060 to 360 px nothing overlaps, and nothing scrolls sideways down to 320 px',Object.entries(tcB).every(([k,r])=>(parseInt(k)===320||r.bad.length===0)&&r.sw<=r.w),Object.fromEntries(Object.entries(tcB).filter(([k,r])=>(parseInt(k)!==320&&r.bad.length)||r.sw>r.w)));
+    ok('at 480 px and narrower the library chip shows in its save and error states and hides in its quiet and busy ones',Object.entries(tcB).filter(([k])=>parseInt(k)<=480).every(([k,r])=>r.chip===/save$|err$/.test(k)),Object.fromEntries(Object.entries(tcB).filter(([k])=>parseInt(k)<=480).map(([k,r])=>[k,r.chip])));
+    ok('at 1040 px and narrower the library chip takes its compact padding (5 px each side, a 2 px margin); at 1060 px and wider the wide one (6 px left, 8 px right, 6 px margin)',Object.entries({...tb,...tcB}).every(([k,r])=>r.pad===(parseInt(k)<=1040?'5px 5px 2px':'6px 8px 6px')),Object.fromEntries(Object.entries({...tb,...tcB}).map(([k,r])=>[k,r.pad])));
+    ok('at 400 px and narrower the zoom box is hidden in every chip state (pinch and Ctrl+wheel still zoom); at 401 px it shows in the Saved and Saving states',['400','390','375','360','320'].every(w=>['ok','busy','err','save'].every(c=>tcB[w+c].zoom===false))&&tcB['401ok'].zoom&&tcB['401busy'].zoom,Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.zoom])));
+    ok('from 400 down to 360 px Redo keeps at least 4 px to the page box in every chip state, at 360 px at least 11 (Undo and Redo lose their 4 px margin at 400 px and narrower), and from 401 up at least 2',Object.entries(tcB).filter(([k])=>parseInt(k)>=360&&parseInt(k)<=480).every(([k,r])=>r.gap!==null&&r.gap>=(parseInt(k)===360?11:parseInt(k)<=400?4:2)),Object.fromEntries(Object.entries(tcB).map(([k,r])=>[k,r.gap])));
+    await pB.setViewportSize({width:900,height:700});await wB(300);
+    await SHOT(pB,'shot-topbar-900.png',{clip:{x:0,y:0,width:900,height:130}});
+    await pB.setViewportSize({width:1500,height:900});await wB(300);
+    const edB=await eB(()=>({edit:document.querySelector('#rail [data-group="edit"] svg').innerHTML,pen:document.querySelector('#strip [data-tool="pen"] svg').innerHTML,ann:document.querySelector('#rail [data-group="comment"] svg').innerHTML,ico:__f.Groups.find(g=>g.id==='edit').icon}));
+    ok('the Edit group’s rail icon is its own (no longer the pencil of the Pen or Annotate)',edB.edit!==edB.pen&&edB.edit!==edB.ann&&edB.ico==='textcur'&&!/l\.9-4\.1L15\.8 5/.test(edB.edit),edB);
+    await pB.setViewportSize({width:1280,height:900});await pB.click('#rail [data-group="edit"]');await wB(500);
+    const edL=await eB(()=>{const s=document.querySelector('#strip');return {fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),cmpB:[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}))};});await SHOT(pB,'shot-strip-edit-1280.png',{clip:{x:0,y:0,width:1280,height:130}});
+    ok('Edit at 1280 px: the compact tools keep their labels where they fit (the first ones do; the last ones are icons only, in a run from the end) and nothing goes into More',edL.fit&&!edL.more&&edL.cmpB.length>=5&&!edL.cmpB[0].tc&&edL.cmpB.some(c=>c.tc)&&edL.cmpB.every((c,i)=>!c.tc||edL.cmpB.slice(i).every(d=>d.tc)),edL);
+    /* the give-back pass also returns other compact items' labels once More exists (its second half, after the Pen): Export at 900 px */
+    await pB.setViewportSize({width:900,height:900});await pB.click('#rail [data-group="export"]');await wB(500);
+    const exG=await eB(()=>{const s=document.querySelector('#strip');return {fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),cmpB:[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}))};});
+    ok('where More exists the shed gives labels back to other compact items too: Export at 900 px has More and Password labelled (BG1)',exG.fit&&exG.more&&exG.cmpB.some(c=>c.id==='protect'&&c.lbl&&!c.tc),exG);
+    await pB.close();
+  }
+  /* ----- v1.2.0 step C: disabled buttons (the strip follows each action's on()) ----- */
+  {
+    const pC=await b.newPage({viewport:{width:1500,height:900}});pC.on('pageerror',e=>errs.push(e.message));
+    const eC=(f,a)=>pC.evaluate(f,a),wC=ms=>pC.waitForTimeout(ms);
+    await pC.goto('http://127.0.0.1:'+HP+'/index.html');await pC.waitForFunction(()=>window.__f);
+    const [fcC]=await Promise.all([pC.waitForEvent('filechooser'),pC.click('#hmain .tile[data-act="open"]')]);await fcC.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pC.waitForFunction(()=>__f.App.pages.length===2);await wC(300);
+    const dis=sel=>eC(s=>{const b=document.querySelector(s);return b?b.disabled:null;},sel);
+    await pC.click('#rail [data-group="edit"]');await wC(200);
+    ok('Remove crop is disabled on an uncropped document',await dis('#strip [data-act="uncrop"]')===true);
+    await SHOT(pC,'shot-strip-disabled-edit.png',{clip:{x:0,y:40,width:1500,height:90}});
+    await eC(()=>{const p=__f.App.pages[0];__f.Pages.begin('Crop page');p.crop={x:20,y:20,w:200,h:200};__f.Pages.done(p.id);});await wC(300);
+    ok('Remove crop is enabled once the page is cropped',await dis('#strip [data-act="uncrop"]')===false);
+    await pC.click('#strip [data-act="uncrop"]');await wC(300);
+    ok('Remove crop is disabled again after Remove crop',await dis('#strip [data-act="uncrop"]')===true&&await eC(()=>!__f.App.pages[0].crop));
+    await pC.click('#top [data-act="undo"]');await wC(300);
+    ok('Undo of Remove crop enables it again',await dis('#strip [data-act="uncrop"]')===false);
+    await pC.click('#top [data-act="undo"]');await wC(300);
+    ok('Undo of the crop disables Remove crop',await dis('#strip [data-act="uncrop"]')===true);
+    await pC.click('#top [data-act="redo"]');await wC(300);
+    ok('Redo of the crop enables it',await dis('#strip [data-act="uncrop"]')===false);
+    await eC(()=>__f.setGroup('organize'));await wC(300);
+    await eC(()=>__f.setGroup('edit'));await wC(200);
+    ok('Organize leaves a hidden one-page selection behind (so the next check tests the page in view)',await eC(()=>__f.PageSel.ids.size===1));
+    ok('Remove crop follows the current page (page 2 is not cropped)',await eC(()=>{__f.goToPage(1);return null;})===null&&(await wC(300),await dis('#strip [data-act="uncrop"]'))===true,await eC(()=>({cur:__f.App.cur,sel:[...__f.PageSel.ids].length,crop:__f.App.pages.map(p=>!!p.crop),dis:[...document.querySelectorAll('#strip [data-act]')].map(b=>b.dataset.act+':'+b.disabled).join()})));
+    await eC(()=>__f.goToPage(0));await wC(300);
+    ok('Remove crop is enabled again on the cropped page',await dis('#strip [data-act="uncrop"]')===false);
+    /* the real path, with a hidden one-page selection: a sidebar click selects page 1, then the Crop tool crops page 2 */
+    {
+      const cdrag=async i=>{await eC(n=>__f.goToPage(n),i);await wC(400);const r=await eC(n=>{const v=__f.Viewer.views.get(__f.App.pages[n].id),b=v.pg.getBoundingClientRect();return [b.left,b.top,b.width,b.height];},i);
+        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(r[0]+r[2]*0.7,r[1]+r[3]*0.7,{steps:6});await pC.mouse.up();await wC(400);};
+      await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.PageSel.clear();__f.Viewer.build();});await wC(400);
+      await pC.click('#thumbs .thumb >> nth=0');await wC(200);
+      ok('a sidebar click selects one page, which the sidebar does not mark',await eC(()=>__f.PageSel.ids.size===1&&!document.querySelector('#thumbs .thumb.sel')));
+      await eC(()=>__f.setTool('crop'));await cdrag(1);
+      ok('Remove crop is enabled after cropping the page in view, with page 1 selected out of sight',await eC(()=>!!__f.App.pages[1].crop&&!__f.App.pages[0].crop)&&await dis('#strip [data-act="uncrop"]')===false,await eC(()=>({cur:__f.App.cur,sel:__f.PageSel.ids.size,dis:document.querySelector('#strip [data-act="uncrop"]')?.disabled})));
+      /* the reverse: crop page 1, move to the uncropped page 2: disabled, and a forced click changes nothing */
+      await eC(()=>{__f.setTool('select');__f.App.pages[1].crop=null;__f.Viewer.build();});await wC(300);
+      await eC(()=>__f.setTool('crop'));await cdrag(0);
+      await eC(()=>{__f.setTool('select');__f.goToPage(1);});await wC(400);
+      const u1=await eC(()=>__f.History.undo.length);
+      ok('Remove crop is disabled on an uncropped page while the selected page 1 is cropped',await eC(()=>!!__f.App.pages[0].crop&&!__f.App.pages[1].crop)&&await dis('#strip [data-act="uncrop"]')===true);
+      await eC(()=>document.querySelector('#strip [data-act="uncrop"]').click());await pC.keyboard.press('Escape');await wC(200);
+      ok('a forced click of the disabled Remove crop changes nothing off screen',await eC(()=>!!__f.App.pages[0].crop)&&await eC(()=>__f.History.undo.length)===u1);
+      await eC(()=>{__f.App.pages[1].crop=null;__f.PageSel.clear();__f.goToPage(0);__f.Viewer.build();});await wC(300);
+    }
+    /* focus: a focused Remove crop that disables hands the focus on */
+    {
+      await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();__f.goToPage(0);});await wC(400);
+      await eC(()=>document.querySelector('#strip [data-act="uncrop"]').focus());
+      ok('Remove crop has the focus before it is used',await eC(()=>document.activeElement?.dataset?.act==='uncrop'));
+      await pC.keyboard.press('Enter');await wC(400);
+      ok('Remove crop removed the crop and disabled itself, and the focus stayed in the strip',await eC(()=>!__f.App.pages[0].crop&&document.querySelector('#strip [data-act="uncrop"]').disabled&&!!document.activeElement?.closest('#strip')&&document.activeElement!==document.body),await eC(()=>document.activeElement?.outerHTML.slice(0,80)));
+      await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();});await wC(300);
+    }
+    /* the same where Header & footer is in More but Remove crop is still shown: the focus goes to More, never to body */
+    {let bdW=0;
+      for(let w=1500;w>=500&&!bdW;w-=20){await pC.setViewportSize({width:w,height:900});await wC(250);
+        if(await eC(()=>{const u=document.querySelector('#strip [data-act="uncrop"]'),n=document.querySelector('#strip [data-act="hf"]');return !!u&&!!n&&!u.classList.contains('ovf')&&n.classList.contains('ovf');})) bdW=w;}
+      ok('a width exists where Header & footer is in More while Remove crop is shown',bdW>0,bdW);
+      if(bdW){
+        await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();__f.goToPage(0);});await wC(400);
+        await eC(()=>document.querySelector('#strip [data-act="uncrop"]').focus());
+        await pC.keyboard.press('Enter');await wC(400);
+        const bdf=await eC(()=>{const a=document.activeElement;return {gone:!__f.App.pages[0].crop,off:document.querySelector('#strip [data-act="uncrop"]').disabled,inStrip:!!a?.closest('#strip'),body:a===document.body,ovf:!!a?.closest('.ovf'),dis:!!a?.disabled,vis:a?.getClientRects().length>0,more:a?.classList.contains('more')};});
+        ok('at that width Remove crop hands the focus to a shown, enabled strip button (More), not to body',bdf.gone&&bdf.off&&bdf.inStrip&&!bdf.body&&!bdf.ovf&&!bdf.dis&&bdf.vis&&bdf.more,bdf);
+        await eC(()=>{__f.App.pages[0].crop={x:20,y:20,w:200,h:200};__f.Viewer.build();});await wC(300);
+      }
+      await pC.setViewportSize({width:1500,height:900});await wC(300);}
+    /* a disabled button's click does nothing, with no error */
+    await eC(()=>{__f.goToPage(1);});await wC(300);
+    const e0=errs.length,u0c=await eC(()=>__f.History.undo.length);
+    await pC.click('#strip [data-act="uncrop"]',{force:true,timeout:1500}).catch(()=>{});await wC(150);
+    ok('a disabled button’s click does nothing and shows no error',await eC(()=>__f.History.undo.length)===u0c&&errs.length===e0);
+    /* Organize's own rule combines with on(): selection needed */
+    await pC.click('#rail [data-group="organize"]');await eC(()=>__f.PageSel.clear());await wC(300);
+    ok('Organize: rotate is disabled with no selection and enabled with one',await dis('#strip [data-act="org-rotl"]')===true&&(await eC(()=>{__f.PageSel.set([__f.App.pages[0].id],__f.App.pages[0].id);return null;}),await dis('#strip [data-act="org-rotl"]'))===false);
+    await eC(()=>__f.PageSel.clear());await wC(100);
+    ok('Organize: rotate is disabled again when the selection is cleared',await dis('#strip [data-act="org-rotl"]')===true);
+    /* Split needs two pages */
+    await pC.click('#rail [data-group="export"]');await wC(200);
+    ok('Split is enabled with two pages',await dis('#strip [data-act="split"]')===false);
+    await eC(()=>{__f.History.push('Delete page');__f.App.pages.splice(1,1);__f.Viewer.build();});await wC(300);
+    ok('Split is disabled with one page',await dis('#strip [data-act="split"]')===true);
+    /* in More, a narrow strip */
+    await pC.click('#rail [data-group="edit"]');await pC.setViewportSize({width:600,height:900});await wC(500);
+    await eC(()=>{__f.PageSel.clear();__f.goToPage(0);});await wC(300);
+    const hasMore=await pC.$('#strip .more');
+    if(hasMore){
+      const mi=async()=>{await pC.click('#strip .more');await wC(250);const r=await eC(()=>[...document.querySelectorAll('.menu button')].map(x=>[x.textContent,x.disabled]));await pC.keyboard.press('Escape');await wC(80);return r;};
+      let items=await mi();let rc=items.find(x=>/Remove crop/.test(x[0]));
+      if(rc) ok('More: Remove crop is an enabled menu item while the page is cropped',rc[1]===false,[items,await eC(()=>({cur:__f.App.cur,n:__f.App.pages.length,sel:__f.PageSel.ids.size,crop:__f.App.pages.map(p=>!!p.crop)}))]);
+      await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.Viewer.build();});await wC(300);
+      items=await mi();rc=items.find(x=>/Remove crop/.test(x[0]));
+      if(rc) ok('More: Remove crop is a disabled menu item on an uncropped page',rc[1]===true,items);
+      else skips.push('step C: Remove crop not in More at 600 px');
+    }
+    await pC.close();
+  }
+  /* ----- v1.2.0 review round 2, group B: page actions act on the page in view after Organize, and Page images say 'This page' truly ----- */
+  {
+    const pD=await b.newPage({viewport:{width:1500,height:900}});pD.on('pageerror',e=>errs.push(e.message));
+    const eD=(f,a)=>pD.evaluate(f,a),wD=ms=>pD.waitForTimeout(ms);
+    await pD.goto('http://127.0.0.1:'+HP+'/index.html');await pD.waitForFunction(()=>window.__f);
+    const [fcD]=await Promise.all([pD.waitForEvent('filechooser'),pD.click('#hmain .tile[data-act="open"]')]);await fcD.setFiles(path.join(process.argv[2],'pages.pdf'));
+    await pD.waitForFunction(()=>__f.App.pages.length===6);await wD(400);
+    const disD=()=>eD(()=>document.querySelector('#strip [data-act="uncrop"]')?.disabled);
+    /* leave Organize with a lone selection that is not the page in view, through the rail */
+    for(const [crop,want] of [[0,true],[2,false]]){
+      await eD(n=>{const P=__f.App.pages;for(const p of P) p.crop=null;P[n].crop={x:20,y:20,w:200,h:200};__f.PageSel.clear();__f.Viewer.build();__f.goToPage(0);},crop);await wD(400);
+      await pD.click('#rail [data-group="organize"]');await wD(400);
+      await pD.click('#org .og-card >> nth=2');await pD.click('#org .og-card >> nth=0',{modifiers:['Control']});await pD.click('#org .og-card >> nth=2',{modifiers:['Control']});await wD(200);
+      const st=await eD(()=>({sel:[...__f.PageSel.ids].map(id=>__f.App.pages.findIndex(p=>p.id===id)),cur:__f.App.cur}));
+      await pD.click('#rail [data-group="edit"]');await wD(500);
+      ok(`leaving Organize with page 1 selected and page 3 in view: Remove crop follows the page in view (only page ${crop+1} cropped)`,st.sel.join()==='0'&&st.cur===2&&await disD()===want,[st,await disD()]);
+    }
+    await eD(()=>{for(const p of __f.App.pages) p.crop=null;__f.PageSel.clear();__f.Viewer.build();__f.goToPage(0);});await wD(400);
+    /* Page images: This page is the page in view, not a hidden selection */
+    await pD.click('#thumbs .thumb >> nth=0');await wD(200);
+    await eD(()=>__f.goToPage(3));await wD(500);
+    ok('a sidebar click selects page 1 out of sight while page 4 is in view',await eD(()=>__f.PageSel.ids.size===1&&__f.App.cur===3&&!document.querySelector('#thumbs .thumb.sel')));
+    await pD.click('#rail [data-group="export"]');await wD(300);
+    await pD.click('#strip [data-act="pageimgs"]');await pD.waitForSelector('.dlg');
+    await pD.click('.dlg .seg button:has-text("This page")');
+    const [dlD]=await Promise.all([pD.waitForEvent('download',{timeout:30000}),pD.click('.dlg footer .btn.primary')]);
+    ok('Page images: "This page" saves the page in view, not the hidden selection',/page 4\.(png|jpg)$/.test(dlD.suggestedFilename()),dlD.suggestedFilename());
+    await pD.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -1889,7 +2289,7 @@ print(json.dumps(out))`);
   await p25.waitForTimeout(200);
   const m25=await vals25();
   ok('Distance (D): drag measures it, Shift keeps it level, in inches by default',m25.length===1&&m25[0]==='dist 2.00 in',m25);
-  await p25.click('#strip [data-act="mscale"]');await p25.waitForSelector('.dlg');await p25.fill('.dlg input[aria-label="Length it stands for"]','10');await p25.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');
+  await pickTool(p25,'mscale');await p25.waitForSelector('.dlg');await p25.fill('.dlg input[aria-label="Length it stands for"]','10');await p25.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');
   const sw25=await e25(()=>Math.round(document.querySelector('.dlg select').getBoundingClientRect().width));
   await p25.click('.dlg footer .btn.primary');await p25.waitForTimeout(300);
   const l25=await labs25();
@@ -1911,10 +2311,10 @@ print(json.dumps(out))`);
    await p25.mouse.click(...o.at);await p25.waitForTimeout(150);
    const sel=await e25(id=>{const s=[...__f.Sel.ids].includes(id);__f.Sel.clear();__f.History.undoNow();__f.History.undoNow();return s;},o.id);
    ok('in Select, a measurement still takes clicks on its line, label and area fill',o.line&&o.lab&&o.area&&sel,[o,sel]);}
-  await p25.click('#strip [data-tool="mperim"]');
+  await pickTool(p25,'mperim');
   for(const [x,y] of [[100,400],[244,400],[244,472]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   {const [a,b1]=await C25(244,472);await p25.mouse.click(a,b1);}await p25.waitForTimeout(250);
-  await p25.click('#strip [data-tool="marea"]');
+  await pickTool(p25,'marea');
   for(const [x,y] of [[320,300],[464,300],[464,444]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
   await p25.keyboard.press('Enter');await p25.waitForTimeout(250);
   for(const [x,y] of [[320,520],[400,520],[400,600]]){const [a,b1]=await C25(x,y);await p25.mouse.click(a,b1);await p25.waitForTimeout(100);}
@@ -1962,7 +2362,7 @@ print(json.dumps(out))`);
   const g26=await e26(()=>__f.App.clean?.gone?.length||0);
   ok('right-clicking one of the file’s comments offers Show in comments and Delete comment (not the page’s menu), and deleting works',mi26.length===2&&/^Show in comments/.test(mi26[0])&&/^Delete comment/.test(mi26[1])&&g26===1,[mi26,g26]);
   await p26.setViewportSize({width:820,height:900});await p26.click('#rail [data-group="comment"]');await p26.waitForTimeout(400);
-  const s26=await e26(()=>{const s=document.querySelector('#strip');return {more:!!s.querySelector('.more'),hid:[...s.querySelectorAll('.ovf')].map(b=>b.dataset.tool||b.dataset.act||b.className).join(),fits:s.scrollWidth<=s.clientWidth+1};});
+  const s26=await e26(()=>{const s=document.querySelector('#strip');return {more:!!s.querySelector('.more'),hid:[...s.querySelectorAll('.ovf')].map(b=>b.dataset.tool||b.dataset.act||b.dataset.members||b.className).join(),fits:s.scrollWidth<=s.clientWidth+1};});
   await p26.click('#strip .more');await p26.waitForTimeout(200);
   const m26=await p26.$$eval('.menu button',bs=>bs.map(b=>b.textContent.trim()));
   await p26.click('.menu button:has-text("Area")');await p26.waitForTimeout(150);
@@ -2050,7 +2450,7 @@ print(json.dumps(out))`);
   await p27.waitForTimeout(150);const t27=await toast27();
   ok('Send to back on whiteout says why it stays in front',/Whiteout stays in front/.test(t27),t27);
   const C27=(x,y)=>e27(([x,y])=>{const f=__f,pg=f.App.pages[0],r=f.Viewer.views.get(pg.id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
-  await p27.click('#rail [data-group="comment"]');await p27.click('#strip [data-act="mscale"]');await p27.waitForSelector('.dlg');await p27.click('.dlg footer button:has-text("Draw a known length")');await p27.waitForTimeout(200);
+  await p27.click('#rail [data-group="comment"]');await pickTool(p27,'mscale');await p27.waitForSelector('.dlg');await p27.click('.dlg footer button:has-text("Draw a known length")');await p27.waitForTimeout(200);
   {const [a,b1]=await C27(100,500),[c,d]=await C27(244,500);await p27.mouse.move(a,b1);await p27.mouse.down();await p27.mouse.move(c,d,{steps:5});await p27.mouse.up();}
   await p27.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
   await p27.fill('.dlg input[aria-label="The line’s real length"]','5');await p27.selectOption('.dlg select[aria-label="Its unit"]','cm');await p27.click('.dlg footer .btn.primary');await p27.waitForTimeout(250);

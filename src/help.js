@@ -12,7 +12,7 @@ const Help={
     /* Select and Hand work in every group but Organize, so they're listed once */
     if(uni.length) out.push(['All groups except Organize',uni.map(x=>[Tools.m[x].label,[U(Tools.m[x].key)],null])]);
     for(const g of Groups){
-      const T=(g.items||[]).filter(x=>typeof x==='string'&&Tools.m[x]&&!uni.includes(x)).map(x=>Tools.m[x]).filter(t=>t.key);
+      const T=groupTools(g).filter(x=>typeof x==='string'&&Tools.m[x]&&!uni.includes(x)).map(x=>Tools.m[x]).filter(t=>t.key);
       if(T.length) out.push([`${g.label} tools`,T.map(t=>[t.label,[U(t.key)],null])]);
     }
     const S=[

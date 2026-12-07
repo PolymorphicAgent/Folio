@@ -392,7 +392,7 @@ async function ocrDialog(){
   OcrRun.go(scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur],lang,{all,straight});
 }
 function ocrClear(){
-  const L=PageSel.target().filter(p=>p.ocr);
+  const L=PageSel.acting().filter(p=>p.ocr);
   if(!L.length){toast(App.pages.some(p=>p.ocr)?'This page has no recognized text.':'No text has been recognized in this document.');return;}
   History.push(L.length>1?`Remove recognized text from ${L.length} pages`:'Remove recognized text');
   for(const p of L) delete p.ocr;

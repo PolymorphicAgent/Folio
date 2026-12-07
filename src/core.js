@@ -61,6 +61,7 @@ const ICONS={
   eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   comment:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/>',
   annotate:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/><path d="M8 11.4c1-1.45 1.9-1.45 2.7 0s1.75 1.45 2.7 0 1.75-1.45 2.6 0"/>',
+  textcur:'<path d="M4.5 6V4.5h10V6M9.5 4.5v10M7.5 14.5h4"/><path d="M14 11.5l5.5 4-2.4.6 1.5 2.9-1.5.8-1.5-2.9-2.2 1.6z"/>',
   pen:'<path d="M4.5 19.5l.9-4.1L15.8 5a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.6 18.6z"/><path d="M14 6.8l3.2 3.2"/>',
   sign:'<path d="M3.5 16.5c2.2-.5 3.6-7.5 5.6-7.5 1.9 0 .2 7.3 2.2 7.3 1.5 0 2-3.6 3.6-3.6 1.3 0 1 2.6 2.6 2.6.8 0 1.5-.5 3-.8"/><path d="M3.5 20.5h17"/>',
   forms:'<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.2"/><path d="M12 16.75h8.5"/>',
@@ -169,7 +170,23 @@ const Menu={
       const lead=radio?`<span class="ck">${it.checked?icon('check','i s'):''}</span>`:it.icon?icon(it.icon,'i s'):'';
       const b=h('button',{type:'button',role:radio?'menuitemradio':'menuitem','aria-checked':radio?String(!!it.checked):null,disabled:it.disabled||null,
         html:lead+`<span>${esc(it.label)}</span>`+(it.kbd?`<span class="kbd">${esc(it.kbd)}</span>`:'')});
-      b.addEventListener('click',()=>{this.close();it.run?.();});
+      b.addEventListener('click',e=>{
+        /* a strip menu's choice made with the keyboard keeps the focus in the strip (the closing menu would drop it to body);
+           a mouse click (detail 1) leaves it as it was. The target is focused before run(), so a dialog opened by the choice gives the focus back to it */
+        const keep=e.detail===0&&at instanceof Element&&!!at.closest('#strip')&&m.contains(document.activeElement);
+        const back=()=>{
+          const s=document.getElementById('strip'),t=at.isConnected&&!at.closest('.ovf')?at:s?.querySelector('.more');
+          if(t) t.focus();
+          if(s&&document.activeElement!==t){s.tabIndex=-1;s.focus();}
+        };
+        this.close();
+        if(keep) back();
+        it.run?.();
+        if(keep){
+          const ae=document.activeElement;
+          if(!ae||ae===document.body||(ae.closest&&ae.closest('#strip .ovf'))) back();
+        }
+      });
       m.append(b);
     }
     document.body.append(m);
@@ -190,7 +207,7 @@ const Menu={
     const onDown=e=>{if(!m.contains(e.target)&&!(at instanceof Element&&at.contains(e.target))) this.close();};
     document.addEventListener('keydown',onKey,true);
     setTimeout(()=>{if(this.cur?.m===m) document.addEventListener('pointerdown',onDown,true);},0);
-    this.cur={m,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
+    this.cur={m,at,off:()=>{document.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);}};
     (m.querySelector('[aria-checked="true"]')||m.querySelector('button:not(:disabled)'))?.focus();
   },
   close(){if(this.cur){this.cur.off();this.cur.m.remove();this.cur=null;}}

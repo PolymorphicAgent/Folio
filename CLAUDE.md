@@ -21,7 +21,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 ## Build and run
 
 - `bash build.sh [out]` (Git Bash on Windows; default `dist/folio.html`) concatenates `src/*.js` in `ORDER`, runs `node --check`, the code-style check and a line-ending check, and wraps the script with `src/head.html`. Add new source files at the end of `ORDER` (and to docs/files.md).
-- New CSS goes immediately before the `/* @@CSS */` marker in `head.html`; keep the marker.
+- New CSS goes immediately before the `/* @@CSS */` marker in `head.html` (rules for top-bar elements go above the top-bar query block just before it); keep the marker.
 - In the built page each file is preceded by `// @@file name.js`, so `tools/split_html.py` can split it back exactly. Sources must stay LF-only: `.gitattributes` enforces it and `build.sh` fails on a CR.
 - Run it locally: `python -m http.server 8000 -d dist`, then open http://localhost:8000/folio.html (in Claude's in-app browser: the `folio-dist` preview in `.claude/launch.json`). localhost counts as a secure context, which password protection (`crypto.subtle`), clipboard images and `navigator.storage.persist` need.
 - On this machine use `python`, not `python3`: `python3` is a different (Microsoft Store) interpreter without the project's packages.
