@@ -227,6 +227,8 @@ Next step: Opus re-review of the fix round (main session)
 
 ## Review round 8 (seventh re-review, 2026-12-06): fixes
 No product bug: one check that proves only one of AL3's three branches, one doc sentence on the wrong side. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114h_fixes.md.
-- [ ] AM1 the legacy-cover check reads the see class and a file-level inline signal (and the ligature check too); each of the three gm branches, reverted alone, fails it
-- [ ] AM2 text-and-fonts.md: the missed-glyph guarantee is for gm covers; legacy covers keep main's counting
+- [x] AM1 the legacy-cover check reads the see class and a file-level inline signal (and the ligature check too); each of the three gm branches, reverted alone, fails it
+- [x] AM2 text-and-fonts.md: the missed-glyph guarantee is for gm covers; legacy covers keep main's counting
 Next step: fix round 8 (an implementer agent).
+Done (round 8): AM1 confirmed (test gap only, no src change). The legacy-cover check now edits ligs.pdf's first line whole (base[5]=30) and reads the saved page in order with pdfjs: the edit must sit before the second line (an inline write; a separate object is appended after it), plus no white cover and inl. The ligature check reads the saved order the same way (narrowed first-line edit before the second line's). textGate's branch can't be seen through the `see` class on ligs.pdf (the screen draws no space glyphs), so a direct call to textGate (exposed on __f in page.py) with a fake context proves it: a space counts for a cover without gm, not for one with it. Each branch reverted alone fails: `||!c.gm` in P.n (legacy check), in bump (legacy check, white cover), `||!o.gm` in textGate (the new direct check); all pass restored (part 2: 230). AM2: text-and-fonts.md's guarantee sits with gm covers; legacy covers keep main's counting (spaces can still make up for a missed edge glyph, accepted). model.md already says the same.
+Next step: Opus re-review (main session)
