@@ -1351,7 +1351,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const addE=spec=>eE(spec=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),A=()=>({by:'T',at:1,txt:''});let o;
       if(spec.k==='ink'){o={id:spec.id,type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:A()};p.objs.push(o);f.setInk(o,spec.P);}
       else if(spec.k==='shape'){o={id:spec.id,type:'shape',shape:spec.shape||'rect',stroke:'#c62828',sw:2,fill:spec.fill||null,x:spec.x,y:spec.y,w:spec.w,h:spec.h,rot:spec.rot||0,ann:A()};p.objs.push(o);}
-      else if(spec.k==='line'){const [ax,ay,bx,by]=spec.L,len=Math.hypot(bx-ax,by-ay);o={id:spec.id,type:'line',color:'#c62828',sw:2,w:len,h:2,rot:Math.atan2(by-ay,bx-ax)*180/Math.PI,x:(ax+bx)/2-len/2,y:(ay+by)/2-1,ann:A()};p.objs.push(o);}
+      else if(spec.k==='line'){const [ax,ay,bx,by]=spec.L,len=Math.hypot(bx-ax,by-ay);o={id:spec.id,type:'line',color:'#c62828',sw:2,w:len,h:2,rot:Math.atan2(by-ay,bx-ax)*180/Math.PI,x:(ax+bx)/2-len/2,y:(ay+by)/2-1,a0:spec.a0,a1:spec.a1,ann:A()};p.objs.push(o);}
       else if(spec.k==='hl'){o={id:spec.id,type:'markup',kind:'hl',color:'#FFE45E',x:spec.x,y:spec.y,w:spec.w,h:14,rot:0,q:[[0,0,spec.w,0,0,14,spec.w,14]],sel:'x',ann:A()};p.objs.push(o);}
       else if(spec.k==='note'){o={id:spec.id,type:'note',color:'#FFD43B',x:spec.x,y:spec.y,w:20,h:20,rot:0,ann:{...A(),re:[{id:'r1',by:'T',at:2,txt:'a'},{id:'r2',by:'T',at:3,txt:'b'}]}};p.objs.push(o);}
       else if(spec.k==='text'){o=__fi.mkText(p,'Hello');Object.assign(o,{id:spec.id,x:spec.x,y:spec.y,w:120,h:40,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,ann:A()});p.objs.push(o);}
@@ -1412,6 +1412,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const corner=await idsE()==='l1';
     await rubE('mouse',1,[[170,547],[180,553]]);
     ok('a diagonal line rubbed in its box’s empty corner stays, and goes when rubbed on the line',corner&&await idsE()==='');
+    /* review round 1 (EA1): a drawing thickened after it was drawn is erased at its visible edge, outside the box it was stored with */
+    await resetE();await addE({k:'ink',id:'w1',P:[[100,100,200,100,300,100]]});
+    await eE(()=>{__f.App.pages[0].objs[0].sw=14;__f.CmStyle.save('eraser',{size:4});});
+    await rubE('mouse',1,[[200,110],[201,110]]);
+    ok('EA1: a drawing set thicker after drawing is cut at its visible edge, outside its stored box',await eE(()=>__f.App.pages[0].objs[0].paths.length)===2);
+    /* EA2: an arrow's head is hit where it is drawn, not in the empty space past its tip */
+    await resetE();await addE({k:'line',id:'ar',L:[100,500,250,500],a1:'closed'});
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));
+    await rubE('mouse',1,[[262,500],[263,500]]);
+    const arPast=await idsE()==='ar';
+    await rubE('mouse',1,[[246,502],[247,502]]);
+    ok('EA2: a rub 12 pt past an arrow tip leaves the arrow, a rub on its head erases it',arPast&&await idsE()==='');
+    /* EAN3: [ and ] during a drag change what is erased from the next sample on */
+    await resetE();await addE({k:'shape',id:'dz',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await downE('mouse',1,[340,250]);await ptrE('mouse',1,'pointermove',340,260);await wE(60);
+    const dzFar=await idsE()==='dz';
+    for(let i=0;i<5;i++) await pE.keyboard.press(']');
+    await ptrE('mouse',1,'pointermove',340,271);await wE(60);
+    const dzNear=await idsE()==='';
+    await ptrE('mouse',1,'pointerup',340,271);await wE(120);
+    ok('EAN3: ] mid-drag grows the reach to the ring: a sample only the larger circle reaches erases',dzFar&&dzNear);
     /* locked comments stay; the flash shows once */
     await resetE();await addE({k:'shape',id:'lk',x:300,y:300,w:80,h:50,fill:'#ffff00',locked:true});await addE({k:'shape',id:'lk2',x:300,y:360,w:80,h:50,fill:'#ffff00',locked:true});
     await eE(()=>{window.__n=0;const o=document.querySelector('#status'),mo=new MutationObserver(()=>{if(/locked/.test(o.textContent)) window.__n++;});mo.observe(o,{childList:true,characterData:true,subtree:true});window.__mo=mo;});

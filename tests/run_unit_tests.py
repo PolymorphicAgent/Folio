@@ -739,9 +739,17 @@ LATER.push((async()=>{
   ok('eraser: a filled ellipse is hit inside, not in the empty box corner',erEllipseHit(at(50,30),1,E,true)&&!erEllipseHit(at(3,3),1,E,true)&&erEllipseHit(at(50,0.5),0.5,E,true));
   ok('eraser: an unfilled ellipse is hit on its line only',erEllipseHit(at(50,1),1,E,false)&&!erEllipseHit(at(50,30),3,E,false)&&erEllipseHit({x0:50,y0:30,x1:50,y1:-5},1,E,false));
   ok('eraser: a diagonal line is hit near the line, not in its box corner',erLineHit(at(50,52),2,0,0,100,100,2,0,0)&&!erLineHit(at(90,10),2,0,0,100,100,2,0,0));
-  ok('eraser: a line head is a disc at its end',!erLineHit(at(108,100),1,0,0,100,100,2,0,0)&&!erLineHit(at(108,100),1,0,0,100,100,2,10,0)&&erLineHit(at(108,100),1,0,0,100,100,2,0,10)&&erLineHit(at(-8,0),1,0,0,100,100,2,10,0));
+  ok('eraser: a closed head is its triangle: a point 8 pt past the tip misses, the head hits',!erLineHit(at(108,40),1,0,40,100,40,2,null,'closed')&&erLineHit(at(95,41),0.5,0,40,100,40,2,null,'closed')&&erLineHit(at(5,43),0.5,0,40,100,40,2,'closed',null)&&!erLineHit(at(5,43),0.5,0,40,100,40,2,null,null));
+  ok('eraser: an open head is its two strokes, with no base edge (a closed one is filled there)',erLineHit(at(95,44),2,0,40,100,40,2,null,'open')&&!erLineHit(at(91,38),0.5,0,40,100,40,2,null,'open')&&erLineHit(at(91,38),0.5,0,40,100,40,2,null,'closed')&&!erLineHit(at(108,40),1,0,40,100,40,2,null,'open'));
+  {const h=(k,x,y,R)=>erHeadHit(at(x,y),R,k,100,50,1,12);
+   ok('eraser: a square head reaches its corners (r*sqrt2), a circle head only r, a diamond 1.3r',h('square',100+15.9,50+15.9,0.5)&&!h('circle',100+15.9,50+15.9,0.5)&&h('diamond',100+20,50,0.5)&&!h('diamond',100+22,50,0.5));
+   ok('eraser: a head kind of none or missing is never hit',!h('none',100,50,5)&&!h(null,100,50,5));}
   const Q=[0,10,20,10,0,0,20,0];// PDF order: top-left, top-right, bottom-left, bottom-right
   ok('eraser: a quad is hit anywhere inside, in any corner order',erQuadsHit(at(10,5),0.5,Q)&&erQuadsHit(at(10,5),0.5,[0,10,20,10,20,0,0,0])&&!erQuadsHit(at(10,30),5,Q)&&erQuadsHit(at(10,14),5,Q));
+  {const T=[15,5,5,15,5,5,15,15];/* an upright 10 pt square from (5,5), corners in a bowtie order: probed away from edges and diagonals */
+   ok('eraser: a quad in PDF order is hit left and right of its bowtie crossing',erQuadsHit(at(2,5),0.5,Q)&&erQuadsHit(at(18,5),0.5,Q));
+   const U=[10,0,20,10,10,20,0,10],Tu=[U[0],U[1],U[4],U[5],U[2],U[3],U[6],U[7]];/* a turned square (a diamond) with its corners crossed */
+   ok('eraser: a turned quad in scrambled corner order is hit inside (off its edges and crossing), not outside its hull',erQuadsHit(at(12,7),0.5,Tu)&&erQuadsHit(at(8,13),0.5,Tu)&&!erQuadsHit(at(1,1),0.5,Tu)&&!erQuadsHit(at(19,19),0.5,Tu)&&!erQuadsHit(at(3,3),0.5,T));}
   const sq=[0,0,10,0,10,10,0,10];
   ok('eraser: a polyline is hit on its line, a polygon also inside',erPolyHit(at(5,0),1,[0,0,10,0,10,10],false,false)&&!erPolyHit(at(2,6),1,sq,true,false)&&erPolyHit(at(2,6),1,sq,true,true)&&erPolyHit(at(0,5),1,sq,true,false)&&!erPolyHit(at(0,5),0.5,[0,0,10,0,10,10,0,10],false,false));
   ok('eraser: a polyline of one point',erPolyHit(at(1,1),2,[0,0],false,false)&&!erPolyHit(at(10,10),2,[0,0],false,false));

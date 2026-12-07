@@ -139,7 +139,7 @@ function erRectOutlineHit(S,R,o){
   const sw=o.sw||0,hx=Math.max(0,(o.w-sw)/2),hy=Math.max(0,(o.h-sw)/2),L=erLocal(S,o),cx=o.w/2,cy=o.h/2;
   return erPolyHit(L,R,[cx-hx,cy-hy,cx+hx,cy-hy,cx+hx,cy+hy,cx-hx,cy+hy],true,false,sw/2);
 }
-/* An ellipse as a polygon (96 sides: the error stays under 0.04% of a radius) */
+/* An ellipse as a polygon (96 sides: the error stays under 0.06% of a radius) */
 function erEllipsePoly(cx,cy,rx,ry){
   const P=[];
   for(let i=0;i<96;i++){const a=i*Math.PI/48;P.push(cx+rx*Math.cos(a),cy+ry*Math.sin(a));}
@@ -151,10 +151,19 @@ function erEllipseHit(S,R,o,filled){
   if(filled) return erPolyHit(L,R,erEllipsePoly(o.w/2,o.h/2,o.w/2,o.h/2),true,true,0);
   return erPolyHit(L,R,erEllipsePoly(o.w/2,o.h/2,Math.max(0,(o.w-sw)/2),Math.max(0,(o.h-sw)/2)),true,false,sw/2);
 }
-/* A line from A to B of width sw, plus a disc of radius d0 / d1 at an end that has a head */
-function erLineHit(S,R,ax,ay,bx,by,sw,d0,d1){
+/* An arrow head as headSvg (comments.js) draws it, at the line's end (x,y) pointing along dir (+1 or -1) in the line's own frame:
+   open = its two strokes, closed = the filled triangle (both with half-width sw/2), circle/square/diamond = a disc over the drawn shape */
+function erHeadHit(S,R,kind,x,y,dir,sw){
+  if(!kind||kind==='none') return false;
+  const L=sw*3+4,W=L*0.45,r=sw*1.2+1.5,bx=x-dir*L;
+  if(kind==='open'||kind==='closed') return erPolyHit(S,R,[bx,y-W,x,y,bx,y+W],kind==='closed',kind==='closed',sw/2);
+  const d=kind==='square'?r*Math.SQRT2:kind==='diamond'?r*1.3:r;
+  return erSegD(S,x,y,x,y)<=R+d;
+}
+/* A line from A to B of width sw (A to B runs along +x in the line's frame), plus the heads k0 (at A) and k1 (at B) */
+function erLineHit(S,R,ax,ay,bx,by,sw,k0,k1){
   if(erSegHit(S,R,ax,ay,bx,by,(sw||0)/2)) return true;
-  return (d0>0&&erSegD(S,ax,ay,ax,ay)<=R+d0)||(d1>0&&erSegD(S,bx,by,bx,by)<=R+d1);
+  return erHeadHit(S,R,k0,ax,ay,-1,sw)||erHeadHit(S,R,k1,bx,by,1,sw);
 }
 /* ===== end of eraser geometry ===== */
 
@@ -226,8 +235,7 @@ function stepLadder(L,v,dir){
    Drawings (ink) are cut by the Eraser itself (it needs the mode and the working copies). */
 {
   const box=(o,S,R)=>erBoxHit(S,R,o);
-  const headR=(k,sw)=>!k||k==='none'?0:(k==='open'||k==='closed')?sw*3+4:(sw*1.2+1.5)*1.3;/* a disc the size of the arrow head's reach */
-  Object.assign(ObjTypes.note,{erase:box});
+    Object.assign(ObjTypes.note,{erase:box});
   Object.assign(ObjTypes.stamp,{erase:box});
   Object.assign(ObjTypes.text,{erase:box});
   Object.assign(ObjTypes.shape,{erase(o,S,R){
@@ -237,7 +245,7 @@ function stepLadder(L,v,dir){
   }});
   Object.assign(ObjTypes.line,{erase(o,S,R){
     const sw=o.sw||1;
-    return erLineHit(erLocal(S,o),R,0,o.h/2,o.w,o.h/2,sw,headR(o.a0,sw),headR(o.a1,sw));
+    return erLineHit(erLocal(S,o),R,0,o.h/2,o.w,o.h/2,sw,o.a0,o.a1);
   }});
   Object.assign(ObjTypes.markup,{erase:(o,S,R)=>erQuadsHit(erLocal(S,o),R,(o.q||[]).flat())});
   Object.assign(ObjTypes.measure,{erase(o,S,R){
@@ -291,7 +299,7 @@ const Eraser={
     const fcSeg=Sg=>{
       if(!S.fc) return;
       for(const c of S.fc){
-        if(S.pend.has(c.id)||!c.test(Sg,R)) continue;
+        if(S.pend.has(c.id)||!c.test(Sg,S.R)) continue;
         const r=c.rect;
         S.pend.set(c.id,h('div',{class:'er-fc',style:{left:zpx(r[0]),top:zpx(r[1]),width:zpx(r[2]-r[0]),height:zpx(r[3]-r[1])}}));
         v.layer('guides').append(S.pend.get(c.id));
@@ -310,7 +318,7 @@ const Eraser={
       });
     };
     const seg=(x0,y0,x1,y1)=>{
-      const Sg={x0,y0,x1,y1},reach=R+ER_PAD;
+      const Sg={x0,y0,x1,y1},R=S.R,reach=R+ER_PAD;
       S.path.push(Sg);fcSeg(Sg);
       const bx1=Math.min(x0,x1)-reach,by1=Math.min(y0,y1)-reach,bx2=Math.max(x0,x1)+reach,by2=Math.max(y0,y1)+reach;
       let changed=false;
@@ -321,7 +329,7 @@ const Eraser={
         if(o.type!=='measure'){const b=objAABB(o);if(b.x>bx2||b.y>by2||b.x+b.w<bx1||b.y+b.h<by1){keep.push(o);continue;}}
         let res=null,goes=false;
         if(o.type==='ink'){
-          if(!erBoxHit(Sg,R,o)){keep.push(o);continue;}
+          if(!erBoxHit(Sg,R+(o.sw||1)/2,o)){keep.push(o);continue;}
           const abs=S.work.get(o.id)||inkAbs(o);
           res=eraseInk(abs,Sg,R+(o.sw||1)/2,mode);
           if(!res){keep.push(o);continue;}
@@ -393,6 +401,8 @@ Boot.push(()=>{
     Eraser.start(e,hit);
   },true);
 });
+/* [ and ] during a drag: the reach follows the ring */
+bus.on('cmstyle',k=>{if(k==='eraser'&&Eraser.cur) Eraser.cur.R=Math.max(1,Eraser.style().size||10);});
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
 /* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */
 bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});

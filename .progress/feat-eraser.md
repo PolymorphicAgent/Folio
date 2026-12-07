@@ -89,11 +89,13 @@ Review round 1 (below), then an Opus re-review of the round. After that, merge p
 
 ## Review round 1 (the Opus review of 9a9abec, 2026-12-07)
 15 findings and 14 nits, all confirmed by a skeptic, plus one from the main session's browser check (EB3). The brief with the evidence and the main session's **Decision** for each is C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv122_fixes.md. One agent per group, in order; each item gets a check that fails without its fix (docs-only items excepted).
-- [ ] Group A, the Eraser's reach: EA1 the ink prefilter by stroke width; EA2 (and EAN1) arrow heads as drawn; EA3 the quad check; EAN2 the 96-gon comment; EAN3 the size during a drag.
+- [x] Group A, the Eraser's reach: EA1 the ink prefilter by stroke width; EA2 (and EAN1) arrow heads as drawn; EA3 the quad check; EAN2 the 96-gon comment; EAN3 the size during a drag.
 - [ ] Group B, the file's own comments: EB1 erasing on page copies; EB2 the 4000-number cap documented; EBN1 a box prefilter; EBN2 the total-cap check; EBN3 a list still loading (preload, a toast); EBN4 Remove hidden information's count; EB3 the tour's sticky note drawn (an appearance stream), audit S-filecm-1.
 - [ ] Group C, the undo step and the eraser end: EC1 (must-fix) a cancelled erase and autosave; EC2 floating UI; EC3 one drag at a time; ECN1 (and ECN1b) the ring after a blur; ECN2 a real document switch in the M16 check; ECN3 the no-pan check.
 - [ ] Group D, docs and checks: ED1 the panning tools; ED2 the 2560 screenshot; ED3 the tour's footer check; ED4 (and EDN1) extending.md; ED5 the roadmap; ED6 status.md; ED7 the CP1 checklist; EDN2 drawing.md; EDN3 files.md and toolopts.js's header.
 - [ ] The suites (unit, server, browser) after the round.
+
+- Review round 1, group A done: EA1 (ink prefilter R+sw/2), EA2 and EAN1 (`erHeadHit`: open/closed heads as their polygon, circle/square/diamond discs r, r*sqrt2, 1.3r; erLineHit takes head kinds), EA3 (unit checks: bowtie sides, a scrambled turned quad, a negative probe; fail without the sort), EAN2 (comment), EAN3 (`S.R` follows 'cmstyle' for the eraser mid-drag). Browser checks EA1, EA2, EAN3 in smoke.js's step C block fail on the old code; unit checks for heads/quads fail without their fixes. docs/notes/drawing.md has a bullet.
 
 ## Gotchas
 - bus 'reset' runs objects.js's `History.clear()`: a test that emits 'reset' sees an empty History afterwards (a real switch swaps the arrays). In smoke.js's Eraser block, `resetE()` sets zoom 1 and scrollTop 0 and the viewport is 1500x1000 so every native point used is on screen; for a quick loop on one block, cut smoke.js in memory (head up to '@@part-head-end', the block, the 'no page errors' tail) into an untracked tests/browser/_quick_tmp.js and run it with `SMOKE=_quick_tmp.js node browser/run.mjs`; delete it before committing.
