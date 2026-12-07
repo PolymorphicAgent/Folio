@@ -1162,7 +1162,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     f.markDirty();f.objsChanged(p);});
   const Fzo=facts(await savezo('order-front.pdf'),{cs:1,px:[[0,250,742,360,760]]}),Czo=(Fzo.cs?.[0]||[]),ixzo=t=>Czo.findIndex(x=>x.includes(t));
   ok('an added image over the footer covers it, as on screen (the header and footer are written below the front zone)',Fzo.px?.[0]?.[4]<40&&ixzo('1 1 0 rg')>=0&&ixzo('1 1 0 rg')<ixzo(' Do'),[Fzo.px,Czo.length,ixzo('1 1 0 rg'),ixzo(' Do')]);
-  ok('an Above watermark is written after the front zone, over the footer',ixzo('/Watermark')>ixzo(' Do')&&ixzo(' Do')>=0,[ixzo('/Watermark'),ixzo(' Do')]);
+  ok('an Above watermark is written after the front zone and the footer',ixzo('/Watermark')>ixzo(' Do')&&ixzo(' Do')>=0&&ixzo('/Watermark')>ixzo('1 1 0 rg')&&ixzo('1 1 0 rg')>=0,[ixzo('/Watermark'),ixzo(' Do'),ixzo('1 1 0 rg')]);
   await ezo(()=>{const f=__f,p=f.App.pages[0];f.History.push('Order 2');f.App.hf=null;p.objs=[{id:'bszo',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#0000FF',z:'back'}];
     f.App.wm={kind:'text',text:'BEHINDWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.markDirty();f.objsChanged(p);});
   const Fzob=facts(await savezo('order-back.pdf'),{cs:1}),Azo=(Fzob.cs?.[0]||[]).join('\n');
