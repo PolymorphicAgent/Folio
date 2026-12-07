@@ -265,7 +265,7 @@ const Lib={
       setZoom(z>0&&isFinite(z)?z:fitZ('auto'),{mode:zm,keep:false});
       App.dirty=false;
       goToPage(Math.max(0,Math.min(App.pages.length-1,vw.cur||0)));
-      Inspector.render();bus.emit('doc');this.ui();
+      Inspector.render();bus.emit('doc');this.ui();this.refontAll();
       LibDB.tx(['docs'],'readwrite',S=>S.docs.put({...meta,opened:this.opened})).catch(()=>{});
       if(WM.on(0)&&meta.thumbV!==2) this.reThumb(id);
       return true;
@@ -274,22 +274,31 @@ const Lib={
       return false;
     }finally{Busy.end();}
   },
-  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo) */
-  async refont(v){
-    const p=v.p;
-    if(!App.fromLib||p.src==null||v._refont) return;
-    const todo=p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o));
-    if(!todo.length) return;
-    v._refont=true;
-    try{
-      const page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
-      for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
-      for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
-      let ch=0;
-      for(const o of todo){const n=by.get(o.pf.bn);if(n){o.pf={...o.pf,ln:n};ch++;}}
-      if(ch) Viewer.refresh(p);
-    }catch(e){console.warn('Folio: the fonts of a reopened document',e);}
-  }
+  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo): after a document is reopened, switched back to or restored */
+  pends:new WeakMap(),/* a page -> the run in flight, so callers share one */
+  unbound(p){return p&&p.src!=null?p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o)):[];},
+  /* needs no view: the page's fonts come from its operator list. Resolves to whether an edit got its font back */
+  refontPage(p){
+    if(!this.unbound(p).length) return Promise.resolve(false);
+    let r=this.pends.get(p);
+    if(r) return r;
+    r=Promise.resolve().then(async()=>{/* after the map entry is set: a throw before the first await can't leave a settled promise in it */
+      try{
+        const todo=this.unbound(p),page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
+        for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
+        for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
+        let ch=0;
+        for(const o of todo){const n=by.get(o.pf.bn);if(n){const k0=o.inl&&inlKeyNoLn(o.inl),k=k0!=null&&k0===inlKeyNoLn(inlKey(o));/* a key that differs only in the font's loaded name counts as valid */o.pf={...o.pf,ln:n};if(k) o.inl=inlKey(o);/* a valid inline key stays valid across the rebind */ch++;}}
+        return ch>0;
+      }catch(e){console.warn('Folio: the fonts of a reopened document',e);return false;}
+      finally{this.pends.delete(p);}
+    });
+    this.pends.set(p,r);
+    return r;
+  },
+  async refont(v){if(await this.refontPage(v.p)) Viewer.refresh(v.p);},
+  /* every page at once, for after a document comes back and before the writer */
+  async refontAll(){await Promise.all(App.pages.map(async p=>{if(await this.refontPage(p)&&App.pages.includes(p)) Viewer.refresh(p);}));}
 };
 /* Settings: every setting Folio keeps (more come with the later parts) */
 const Settings={
@@ -342,6 +351,8 @@ const Settings={
 bus.on('dirty',()=>{if(App.dirty&&App.pages.length) Lib.changed();else Lib.ui();});
 bus.on('reset',()=>Lib.reset());
 bus.on('text',v=>Lib.refont(v));
+/* the writer needs the PDF's fonts bound whatever has rendered (Save, Export, Print, Extract and Split all go through build) */
+{const b0=PdfWriter.prototype.build;PdfWriter.prototype.build=async function(pages,...a){await Promise.all((pages||[]).map(p=>Lib.refontPage(p)));return b0.call(this,pages,...a);};}
 bus.on('cur',()=>Lib.viewLater());
 bus.on('zoom',()=>Lib.viewLater());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});

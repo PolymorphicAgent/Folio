@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8000", "-d", "dist"],
       "port": 8000
+    },
+    {
+      "name": "folio-worktrees",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8001", "-d", ".worktrees"],
+      "port": 8001
     }
   ]
 }

@@ -38,5 +38,16 @@ def build(out):
     return pairs
 
 
+def relabel_japan1(src, out):
+    """Writes the font at src again with its ROS changed to Adobe-Japan1-6 and CIDCount 23058 (what a real Japanese font says),
+    for the check that cffIdentity relabels it Adobe-Identity-0 and keeps every glyph."""
+    from fontTools.ttLib import TTFont
+    font = TTFont(src)
+    top = font['CFF '].cff.topDictIndex[0]
+    top.ROS = ('Adobe', 'Japan1', 6)
+    top.CIDCount = 23058
+    font.save(out)
+
+
 if __name__ == '__main__':
     print(json.dumps(build(sys.argv[1])))

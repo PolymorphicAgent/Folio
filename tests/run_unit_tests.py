@@ -330,6 +330,8 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('the original is untouched',p.objs[1].patch==='a'&&p.objs[3].from.p==='P'&&p.objs[4].from.p==='Q'&&p.objs[5].ann.re[0].id==='r1');}
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
+const BS=String.fromCharCode(92);
+ok('urlAscii: a plain address stays, parentheses stay, a backslash and non-ASCII are made ASCII',urlAscii('https://example.com/a?b=1')==='https://example.com/a?b=1'&&urlAscii('https://example.com/a(b'+BS+'c/ü?q=ä')==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&urlAscii('https://bücher.example/x')==='https://xn--bcher-kva.example/x'&&urlAscii('not a url ü('+BS)==='not a url %C3%BC('+BS&&/^[ -~]*$/.test(urlAscii('https://example.com/ü?q=ä'))&&urlAscii('not a url \ud800 x')==='not a url %EF%BF%BD x'&&urlAscii('mailto:a@b.c')==='mailto:a@b.c');
 ok('number format',nf(1/3)==='0.3333'&&nf(-0.00001)==='0'&&nf(2)==='2'&&nf(NaN)==='0');
 ok('colors',rgbOf('#f00').join()==='1,0,0'&&rgbOf('rgb(0, 51, 255)').map(v=>v.toFixed(2)).join()==='0.00,0.20,1.00'&&rgbOf('transparent')===null&&rgbOf('rgba(1,2,3,0)')===null);
 {const ap=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]].map(v=>Math.round(v*1000)/1000);
@@ -429,6 +431,21 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  const S2='q /Im1 Do Q BT (keep) Tj ET',O2=csOps(S2);
  ok('replacing operations keeps everything else byte for byte',csReplace(S2,O2,[[1,'']])==='q  Q BT (keep) Tj ET'&&csName('A B#')==='/A#20B#23',csReplace(S2,O2,[[1,'']]));
 }
+// --- An inline key without the font's loaded name (AI1)
+{const k=JSON.stringify([100,200,12,0,'sans',false,false,'#000000','g_d97_f1','','left','p1']),k2=k.replace('g_d97_f1','g_d99_f1'),kb=k.replace('12,','14,'),kc=k.replace('#000000','#ff0000');
+ ok('keys that differ only in the loaded name match once it is blanked',inlKeyNoLn(k)===inlKeyNoLn(k2)&&inlKeyNoLn(k)!==inlKeyNoLn(kb)&&inlKeyNoLn(k)!==inlKeyNoLn(kc));
+ ok('the extra part after | is kept and compared',inlKeyNoLn(k+'|#ff0,,')===inlKeyNoLn(k2+'|#ff0,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2+'|#00f,,')&&inlKeyNoLn(k+'|#ff0,,')!==inlKeyNoLn(k2));
+ ok('something that is not a key matches nothing',inlKeyNoLn('nope')===null&&inlKeyNoLn('{}')===null&&inlKeyNoLn('')===null);
+}
+// --- Glyph counts and whitespace codes (AK2, AK3), a span's edge spaces (AK1)
+{ok('a span that starts or ends with a letter has its outside space left out; one edged by a space does not',spanSpaces('hills and beans',6,9)+''==='1,1'&&spanSpaces('hills  and',6,10)+''==='0,0'&&spanSpaces('hills  and',5,10)+''==='0,0'&&spanSpaces('a  b c',3,6)+''==='1,0'&&spanSpaces('ab',0,2)+''==='0,0'&&spanSpaces('a b ',2,3)+''==='1,1'&&spanSpaces('a b ',2,4)+''==='1,0'&&spanSpaces('a  b',0,2)+''==='0,0');
+ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Thefirstone'.length)-1)&&glyphMin('  ')===0&&glyphMin('')===0&&glyphMin(null)===0);
+ ok('ff, fi and fl may be one glyph each, ffi and ffl two fewer, and an ffi is not also counted as fi',glyphMin('off')===2&&glyphMin('fi')===1&&glyphMin('fl')===1&&glyphMin('ffi')===1&&glyphMin('ffl')===1&&glyphMin('office')===4&&glyphMin('fff')===2&&glyphMin('f i')===2);
+ ok('st is never taken as a join',glyphMin('must')===4);
+ const T=new Map([[3,' '],[160,'†'],[5,'a']]);
+ ok('whitespace by the font’s ToUnicode: code 3 mapped to a space is one, 160 mapped to a dagger is not',wsCode(T,false,3)&&!wsCode(T,false,160)&&!wsCode(T,false,5));
+ ok('without a mapping: code 32 of a one-byte font is whitespace, a two-byte code is a letter',wsCode(null,false,32)&&wsCode(T,false,32)&&!wsCode(null,true,32)&&!wsCode(T,true,32)&&!wsCode(null,false,65));
+}
 // --- The PDF's own fonts for edits (stage 4 part 8), and glyphs drawn as paths (part 7)
 {const F={loadedName:'g_d0_f1',name:'ABCDEF+Carlito',toUnicode:{_map:Object.assign([],{65:'A',66:'B',32:' ',300:'fi'})},toFontChar:Object.assign([],{65:0xe041,66:0xe042,32:0xe020}),widths:{65:600,66:550,32:250},defaultWidth:250,ascent:0.95,descent:-0.25};
  const I=pfMake(F);
@@ -501,7 +518,18 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
   }
   if(!process.env.FOLIO_CIDF) SKIP('the CID test font: Unifont sample and fontTools'); else {const fs=require('fs');
    const U=new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDF)),C=cffCids(sfTables(U)['CFF ']),X=JSON.parse(process.env.FOLIO_CIDS||'[]');
-   ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);}
+   ok('a CID-keyed CFF font: each glyph’s CID, from its charset',!!C&&X.length>3&&X.every(([g,c])=>C[g]===c),[X.slice(0,5),C&&X.slice(0,5).map(([g])=>C[g])]);
+   const T3=sfTables(U),I3=cffIdentity(T3['CFF ']),ng3=ttfParse(U).ng;let U3=null;if(I3){T3['CFF ']=I3;U3=sfBuild(T3,0x4F54544F);}
+   const I4=I3&&cffCids(I3);
+   ok('a CID-keyed CFF whose CIDs differ from its glyph ids, rewritten with the identity charset: a CID equal to the glyph id for every glyph, the glyphs and the font still read, and an identity font comes back unchanged',!!I4&&I4.length===C.length&&I4.every((v,g)=>v===g)&&ttfParse(U3).ng===ng3&&sfInfo(U3).family===sfInfo(U).family&&cffIdentity(I3)===I3,[I4&&I4.length,C&&C.length,ng3]);
+   /* a font labelled Adobe-Japan1-6 (CIDCount 23058, made by tests/mkcidfont.py) comes back Adobe-Identity-0, CIDCount the glyph count, with the same glyphs by glyph id */
+   if(!process.env.FOLIO_CIDJ) SKIP('cffIdentity on a font labelled Adobe-Japan1: fontTools'); else {
+    const J=new Uint8Array(fs.readFileSync(process.env.FOLIO_CIDJ)),TJ=sfTables(J),cj=TJ['CFF '],ngj=ttfParse(J).ng;
+    const roc=b=>{const k=cffKit(b),ni=k.idx(b[2]),ti=k.idx(ni.end),si=k.idx(ti.end),d=k.dict(ti.off[0],ti.off[1]),r=d.find(x=>x.op===1230),cc=d.find(x=>x.op===1234),cs=d.find(x=>x.op===17),str=i=>i<391?'#'+i:String.fromCharCode(...si.items[i-391]),ci=k.idx(cs.vals[0]);return {ros:r.vals.length===3?[str(r.vals[0]),str(r.vals[1]),r.vals[2]].join('-'):'?',cc:cc&&cc.vals[0],ch:ci.items.map(x=>Array.from(x).join())};};
+    const before=roc(cj),IJ=cffIdentity(cj),aj=IJ&&cffCids(IJ),after=IJ&&roc(IJ);
+    let okj=before.ros==='Adobe-Japan1-6'&&before.cc===23058&&!!IJ&&IJ!==cj&&after.ros==='Adobe-Identity-0'&&after.cc===ngj&&!!aj&&aj.every((v,g)=>v===g)&&after.ch.length===ngj&&before.ch.length===ngj&&after.ch.every((v,g)=>v===before.ch[g]);
+    if(IJ){const T6=sfTables(J);T6['CFF ']=IJ;okj=okj&&ttfParse(sfBuild(T6,0x4F54544F)).ng===ngj;}
+    ok('cffIdentity writes ROS Adobe-Identity-0 and CIDCount = glyph count when it renumbers a font labelled Adobe-Japan1-6, and every glyph keeps its outline by glyph id',okj,[before.ros,before.cc,after&&after.ros,after&&after.cc]);}}
   {const L=[{key:'calibrilight',keys:['calibrilight','calibri'],psk:'calibrilight'},{key:'calibri',keys:['calibri'],psk:'calibri'},{key:'lmroman10',keys:['lmroman10','latinmodernroman'],psk:'lmroman10regular'}];
    ok('a PDF font finds the user font it stands for: by PostScript name, then by family (a font’s own before its other names)',pdfMatch('ABCDEF+Calibri-Light',L)==='calibrilight'&&pdfMatch('Calibri,Bold',L)==='calibri'&&pdfMatch('LMRoman10-Regular',L)==='lmroman10'&&pdfMatch('AAAAAA+LatinModernRoman',L)==='lmroman10'&&pdfMatch('Arial',L)===null&&fontKeys({family:'Calibri Light',typo:'Calibri',ps:'Calibri-Light'}).keys.join()==='calibrilight,calibri');}
   ok('a watermark fits the page along its angle',near(wmFit(3,612,792,0),146.88,0.01)&&near(wmFit(3,612,792,45),0.72*612*Math.SQRT2/3,0.01)&&near(wmFit(100,612,792,0),6)&&wmFit(0.01,612,792,0)<=0.45*792/1.2+1e-9);
@@ -766,6 +794,9 @@ def main():
             pairs = mkcidfont.build(cf)
             pairs = [p for p in pairs if p[0] != p[1]][:12] + pairs[:: max(1, len(pairs) // 12)][:12]
             env['FOLIO_CIDF'] = cf; env['FOLIO_CIDS'] = json.dumps(pairs)
+            cj = os.path.join(d, 'japan1-unifont.otf')
+            mkcidfont.relabel_japan1(cf, cj)  # the same font labelled Adobe-Japan1-6, CIDCount 23058
+            env['FOLIO_CIDJ'] = cj
         r = subprocess.run(['node', harness], env=env)
         sys.exit(r.returncode)
 
