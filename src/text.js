@@ -317,20 +317,33 @@ function setTextProp(list,p,k,v,from){
 const PALETTE=['#000000','#434A57','#8A93A3','#FFFFFF','#C62828','#E8710A','#F2C200','#2E7D32','#1F5FD6','#7B3FC4'];
 const Pop={
   cur:null,
-  open(anchor,content,cls){
+  /* opts.exempt:false makes a press on the anchor count as outside (it closes the popover before the anchor's own click runs) */
+  open(anchor,content,cls,opts){
     this.close();
     const el=h('div',{class:'pop'+(cls?' '+cls:''),role:'dialog'},content);
     document.body.append(el);
-    const r=anchor.getBoundingClientRect(),w=el.offsetWidth,hh=el.offsetHeight;
-    let y=r.bottom+6;
-    if(y+hh>innerHeight-8) y=Math.max(8,r.top-hh-6);
+    const r=anchor.getBoundingClientRect(),w=el.offsetWidth;
+    let hh=el.offsetHeight;
+    /* below the anchor unless it doesn't fit there and does fit above; if it fits on neither side, the side with more room, capped to that room (it scrolls) */
+    const below=innerHeight-8-(r.bottom+6),above=r.top-6-8;
+    let up=false;
+    if(hh>below){
+      if(hh<=above) up=true;
+      else{
+        up=above>below;
+        el.style.maxHeight=Math.max(120,up?above:below)+'px';el.style.overflowY='auto';
+        hh=el.offsetHeight;
+      }
+    }
+    const y=up?Math.max(8,r.top-hh-6):r.bottom+6;
     el.style.left=clamp(r.left,8,innerWidth-w-8)+'px';el.style.top=y+'px';
     const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();anchor.focus?.();}};
-    const down=e=>{if(!el.contains(e.target)&&!anchor.contains(e.target)) this.close();};
+    const exempt=!opts||opts.exempt!==false;
+    const down=e=>{if(!el.contains(e.target)&&!(exempt&&anchor.contains(e.target))) this.close();};
     document.addEventListener('keydown',key,true);
     setTimeout(()=>{if(this.cur?.el===el) document.addEventListener('pointerdown',down,true);},0);
     this.cur={el,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
-    el.querySelector('button,input')?.focus({preventScroll:true});
+    el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   },
   close(){if(this.cur){this.cur.off();this.cur.el.remove();this.cur=null;}}
 };

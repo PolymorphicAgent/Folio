@@ -66,14 +66,14 @@ Opus review (main session)
 ## Review round 1 (first Opus review, 2026-12-06): fixes
 Fifteen findings (three reports of one stylus bug, two pairs of duplicates), five nits and two items from the main session's browser check; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121_fixes.md. One finding was refuted (an Eraser preview: v1.2.2 can make `.to-prev` depend on spec.sample).
 Group A, the popover:
-- [ ] BA1 + MB2 Pop focuses the first enabled control; the options focus the chosen swatch
-- [ ] BA2 Pop stays below its anchor unless there's more room above, its height capped to the room
-- [ ] BA3 a press on More closes options anchored to More (Pop's exempt option)
-- [ ] BA4 the options close when the anchor is hidden (no client rects) and on a window resize
-- [ ] BA5 the preview follows a zoom change
-- [ ] MB1 six swatch columns for grids of 6 or 11 swatches
-- [ ] BAN1 a backup restore repaints the dot and the status line ('cmstyle', 'prefs')
-- [ ] BAN2 the preview is a canvas (forced dark leaves it alone)
+- [x] BA1 + MB2 Pop focuses the first enabled control; the options focus the chosen swatch
+- [x] BA2 Pop stays below its anchor unless there's more room above, its height capped to the room
+- [x] BA3 a press on More closes options anchored to More (Pop's exempt option)
+- [x] BA4 the options close when the anchor is hidden (no client rects) and on a window resize
+- [x] BA5 the preview follows a zoom change
+- [x] MB1 six swatch columns for grids of 6 or 11 swatches
+- [x] BAN1 a backup restore repaints the dot and the status line ('cmstyle', 'prefs')
+- [x] BAN2 the preview is a canvas (forced dark leaves it alone)
 Group B, the Pen and stylus only:
 - [ ] BB1 (BB1b, BB1c) the stylus flag clears only for the pen's own pointer and on blur; startPan follows one pointer
 - [ ] BB2 a pen stroke ends a finger pan already running
@@ -87,4 +87,5 @@ Group C, checks and docs:
 - [ ] BC3 decisions.md: the user's requests, then Claude's choices (the lit hover for every tool among them)
 - [ ] BCN1 extending.md lists the 'prefs' bus event
 - [ ] BCN2 files.md rows
-Next step: fix round 1 (implementer agents).
+Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section, shown failing on the old code except where the old run crashed on the canvas). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
+Next step: group B.

@@ -19,31 +19,43 @@ const ToolOpts={
     if(this.isOpen(id)){this.close();return;}
     this.open(id,anchor);
   },
-  preview(spec,st){
+  /* The preview is a canvas (a browser that forces dark pages never recolors a canvas, as with the PDF pages); the box stays white in every theme.
+     data-w is the stroke's on-screen width, data-op the opacity, data-col the color, for the checks. */
+  draw(cv,spec,st){
+    const dpr=window.devicePixelRatio||1,W=224,H=56;
+    if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
     const z=App.z||1,w=clamp((st.sw!=null?st.sw:2)*z,0.5,36),op=st.opacity==null?1:st.opacity,sk=spec.sample;
-    const col=st.color||st.stroke||'#000000',e=esc;
-    let g='';
-    if(sk==='ink') g=`<path d="M14 40 C 40 6, 66 6, 86 30 S 140 54, 162 26 S 200 12, 212 26" fill="none" stroke="${e(col)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-    else if(sk==='rect'||sk==='ellipse'){
-      const f=st.fill?e(st.fill):'none',s=st.stroke?`stroke="${e(st.stroke)}" stroke-width="${w}"`:'';
-      g=sk==='rect'?`<rect x="40" y="12" width="144" height="34" fill="${f}" ${s} stroke-linejoin="miter"/>`:`<ellipse cx="112" cy="29" rx="72" ry="17" fill="${f}" ${s}/>`;
+    const col=st.color||st.stroke||'#000000';
+    cv.dataset.w=String(+w.toFixed(2));cv.dataset.op=String(op);cv.dataset.col=col;
+    const c=cv.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
+    c.globalAlpha=op;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.strokeStyle=col;c.fillStyle=col;
+    if(sk==='ink'){
+      c.stroke(new Path2D('M14 40 C 40 6, 66 6, 86 30 S 140 54, 162 26 S 200 12, 212 26'));
+    }else if(sk==='rect'||sk==='ellipse'){
+      c.lineJoin='miter';
+      const path=new Path2D();
+      if(sk==='rect') path.rect(40,12,144,34);else path.ellipse(112,29,72,17,0,0,Math.PI*2);
+      if(st.fill){c.fillStyle=st.fill;c.fill(path);}
+      if(st.stroke){c.strokeStyle=st.stroke;c.stroke(path);}
     }else if(sk==='line'||sk==='arrow'){
       const hl=Math.min(18,6+w*2.2);
-      g=`<line x1="18" y1="42" x2="206" y2="16" stroke="${e(col)}" stroke-width="${w}" stroke-linecap="${sk==='arrow'?'butt':'round'}"/>`;
+      c.lineCap=sk==='arrow'?'butt':'round';
+      c.beginPath();c.moveTo(18,42);c.lineTo(206,16);c.stroke();
       if(sk==='arrow'){const a=Math.atan2(-26,188),x=206,y=16,b=0.5;
-        g+=`<polyline points="${x-hl*Math.cos(a-b)},${y-hl*Math.sin(a-b)} ${x},${y} ${x-hl*Math.cos(a+b)},${y-hl*Math.sin(a+b)}" fill="none" stroke="${e(col)}" stroke-width="${w}" stroke-linejoin="miter"/>`;}
+        c.lineJoin='miter';c.beginPath();c.moveTo(x-hl*Math.cos(a-b),y-hl*Math.sin(a-b));c.lineTo(x,y);c.lineTo(x-hl*Math.cos(a+b),y-hl*Math.sin(a+b));c.stroke();}
     }else if(sk==='hl'){
-      g=`<rect x="22" y="14" width="180" height="28" rx="2" fill="${e(col)}" opacity="${op}"/><text x="112" y="34" text-anchor="middle" font-size="15" style="fill:#222;font-family:sans-serif">Highlighted text</text>`;
-      return `<svg viewBox="0 0 224 56" aria-hidden="true">${g}</svg>`;
+      c.fillRect(22,14,180,28);
+      c.globalAlpha=1;c.fillStyle='#222222';c.font='15px sans-serif';c.textAlign='center';c.fillText('Highlighted text',112,34);/* the opacity is the color's only */
+      cv.removeAttribute('data-w');
     }
-    return `<svg viewBox="0 0 224 56" aria-hidden="true" data-w="${+w.toFixed(2)}"><g opacity="${op}">${g}</g></svg>`;
   },
   open(id,anchor){
     const spec=this.specs[id];
     if(!spec||!anchor) return;
     const read=spec.read||(()=>CmStyle.get(spec.style)),write=spec.write||(patch=>CmStyle.save(spec.style,patch));
-    const prev=h('div',{class:'to-prev','data-sample':spec.sample}),upd=[];
-    const refresh=()=>{const st=read();prev.innerHTML=this.preview(spec,st);for(const f of upd) f(st);};
+    const cv=h('canvas',{class:'to-cv','aria-hidden':'true'}),prev=h('div',{class:'to-prev','data-sample':spec.sample},cv),upd=[];
+    const refresh=()=>{const st=read();this.draw(cv,spec,st);for(const f of upd) f(st);};
     const set=(k,v)=>{write({[k]:v});refresh();};
     const rows=[];
     for(const c of spec.controls){
@@ -51,6 +63,7 @@ const ToolOpts={
       if(c.type==='color'){
         const g=swatchGrid(read()[c.key],v=>set(c.key,v),v=>set(c.key,v),c.none,c.pal||PALETTE);
         g.el.dataset.key=c.key;
+        {const sg=g.el.querySelector('.sw-grid');if([6,11].includes(sg.children.length)) sg.classList.add('six');}/* 6 in one row, 11 as 6 + 5 */
         upd.push(st=>{g.mark(st[c.key]);if(c.needs) g.noneOff(!st[c.needs]);});
         rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,g.el));
       }else if(c.type==='range'){
@@ -81,16 +94,23 @@ const ToolOpts={
     el.addEventListener('keydown',e=>{
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
-    Pop.open(anchor,el,'to-pop');
+    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More closes them before More's menu opens */
     this.cur={id,el:Pop.cur.el,anchor,refresh};
+    /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
+    const fg=el.querySelector('.sw-grid');
+    if(fg) (fg.querySelector('.sw.on:not(:disabled)')||fg.querySelector('.sw:not(:disabled)'))?.focus({preventScroll:true});
   }
 };
 for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
 bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
+/* the preview's thickness follows the zoom */
+bus.on('zoom',()=>{if(ToolOpts.isOpen()) requestAnimationFrame(()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});});
+/* the popover doesn't follow a resized window: it closes */
+window.addEventListener('resize',()=>ToolOpts.close());
 bus.on('tool',id=>{if(ToolOpts.cur&&ToolOpts.cur.id!==id) ToolOpts.close();});
 {
   /* a strip rebuild that disconnects the anchor closes the options */
-  const gone=()=>{if(ToolOpts.cur&&!ToolOpts.cur.anchor.isConnected) ToolOpts.close();};
+  const gone=()=>{const a=ToolOpts.cur?.anchor;if(a&&(!a.isConnected||a.getClientRects().length===0)) ToolOpts.close();};/* also an anchor shed into More (display:none, no rects) */
   const rs0=renderStrip;
   renderStrip=function(...a){const r=rs0.apply(this,a);gone();return r;};
   const fit0=StripFit.fit;

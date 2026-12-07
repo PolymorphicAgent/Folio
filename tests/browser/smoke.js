@@ -841,6 +841,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the Pen key chooses the Pen without options',await toolT()==='pen'&&!await popT());
     await pT.keyboard.press('p');await wT(150);
     ok('the Pen key again opens the options',!!await popT());
+    ok('the focus is on the chosen swatch (one ring, not two)',await eT(()=>document.activeElement?.matches('.to-pop .sw.on')&&document.activeElement.dataset.c===__f.CmStyle.get('ink').color.toLowerCase()));
+    /* the preview is a canvas whose stroke has the ink color (forced dark never recolors a canvas) */
+    const pixT=()=>eT(()=>{const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data;return [d[0],d[1],d[2],cv.tagName];});
+    const pxT=await pixT();
+    ok('the preview is a canvas, and the ink color is on it',pxT[3]==='CANVAS'&&pxT[0]>170&&pxT[1]<80&&pxT[2]<80,pxT);
+    /* a zoom change redraws the preview's thickness */
+    const zwT=()=>eT(()=>({w:+document.querySelector('.to-prev canvas').dataset.w,sw:__f.CmStyle.get('ink').sw,z:__f.App.z}));
+    const zw0T=await zwT();await eT(z=>__f.setZoom(z),zw0T.z>1.5?1:2.4);await wT(250);
+    const zw1T=await zwT();
+    ok('the preview follows a zoom change',zw1T.z!==zw0T.z&&Math.abs(zw1T.w-Math.min(36,zw1T.sw*zw1T.z))<0.02&&Math.abs(zw0T.w-zw1T.w)>0.05,[zw0T,zw1T]);
+    await eT(z=>__f.setZoom(z),zw0T.z);await wT(250);
+    ok('Pen: five swatch columns',await eT(()=>getComputedStyle(document.querySelector('.to-pop .sw-grid')).gridTemplateColumns.split(' ').length)===5);
     await pT.keyboard.press('p');await wT(150);
     ok('the Pen key once more closes them (from inside the popover too)',!await popT()&&await toolT()==='pen');
     /* Escape: closes, the tool stays, focus back on the Pen button */
@@ -863,7 +875,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.click('.to-pop .sw[data-c="#1f5fd6"]');await wT(100);
     ok('a swatch leaves the options open and marks itself',!!await popT()&&await eT(()=>document.querySelector('.to-pop .sw.on')?.dataset.c)==='#1f5fd6'&&(await stT('ink')).color==='#1F5FD6');
     await rngT('sw',6.5);await rngT('opacity',40);await wT(100);
-    const pvT=await eT(()=>({w:+document.querySelector('.to-prev svg').dataset.w,op:document.querySelector('.to-prev g').getAttribute('opacity'),stroke:document.querySelector('.to-prev path').getAttribute('stroke'),z:__f.App.z,out:[...document.querySelectorAll('.to-out')].map(x=>x.textContent)}));
+    const pvT=await eT(()=>({w:+document.querySelector('.to-prev canvas').dataset.w,op:document.querySelector('.to-prev canvas').dataset.op,stroke:document.querySelector('.to-prev canvas').dataset.col,z:__f.App.z,out:[...document.querySelectorAll('.to-out')].map(x=>x.textContent)}));
     ok('the preview follows the controls (color, thickness at the zoom, opacity)',pvT.stroke==='#1F5FD6'&&Math.abs(pvT.w-Math.min(36,6.5*pvT.z))<0.02&&pvT.op==='0.4'&&pvT.out.join()==='6.5 pt,40%',pvT);
     const nT=await eT(()=>__f.App.pages[0].objs.length);
     await dT();
@@ -880,6 +892,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.click('#strip .split[data-split="shapes"] .main');await wT(150);
     const o2T=await popT();
     ok('with Rectangle in use, the Shapes main part opens the shape options under it',!!o2T&&o2T.title==='Shapes'&&o2T.tool==='rect'&&Math.abs(o2T.l-mainRT[0])<3&&o2T.t>=mainRT[1],[o2T,mainRT]);
+    await pT.keyboard.press('Escape');await wT(100);
+    await pT.keyboard.press('r');await wT(150);
+    ok('with no fill, the Shapes options take the focus (the first enabled control)',!!await popT()&&await eT(()=>!!document.activeElement?.closest('.to-pop')&&!document.activeElement.disabled));
+    ok('Shapes: outline and fill rows have six columns',await eT(()=>[...document.querySelectorAll('.to-pop .sw-grid')].map(g=>getComputedStyle(g).gridTemplateColumns.split(' ').length).join())==='6,6');
     await pT.click('.to-pop [data-key="fill"] .sw.none');await wT(80);
     ok('with no fill, the outline cannot be None',await eT(()=>document.querySelector('.to-pop [data-key="stroke"] .sw.none').disabled)&&(await stT('shape')).fill===null);
     await pT.click('.to-pop [data-key="fill"] .sw[data-c="#f2c200"]');await wT(80);
@@ -904,6 +920,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.click('#strip [data-tool="highlight"]');await wT(100);await pT.click('#strip [data-tool="highlight"]');await wT(150);
     const hlT=await eT(()=>({sw:[...document.querySelectorAll('.to-pop .sw:not(.none)')].map(x=>x.dataset.c).join(),rng:[...document.querySelectorAll('.to-pop input[type=range]')].map(x=>x.dataset.key).join(),pal:__f.HLP.map(c=>c.toLowerCase()).join()}));
     ok('Highlight offers its own colors and an opacity, no thickness',hlT.sw===hlT.pal&&hlT.rng==='opacity',hlT);
+    ok('Highlight: its six colors in one row',await eT(()=>getComputedStyle(document.querySelector('.to-pop .sw-grid')).gridTemplateColumns.split(' ').length)===6);
     await pT.keyboard.press('Escape');await wT(100);
     /* the values survive a reload */
     await openT();
@@ -919,8 +936,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eT(()=>__f.setTool('pen'));await wT(100);await pT.click(penT);await wT(250);
     await SHOT(pT,'shot-toolopts-pen-1280.png',{clip:{x:0,y:0,width:1280,height:560}});
     await pT.keyboard.press('Escape');await wT(100);
+    /* a short window: the tall Shapes options stay below their anchor and scroll */
+    await pT.setViewportSize({width:1280,height:600});await wT(400);
+    await eT(()=>__f.setTool('rect'));await wT(100);
+    await pT.click('#strip .split[data-split="shapes"] .main');await wT(250);
+    const shortT=await eT(()=>{const e=document.querySelector('.pop.to-pop'),a=document.querySelector('#strip .split[data-split="shapes"] .main');if(!e) return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,ab:a.getBoundingClientRect().bottom,sh:e.scrollHeight,ch:e.clientHeight,vh:innerHeight};});
+    ok('in a 600 px tall window the Shapes options stay below their anchor and scroll',!!shortT&&shortT.top>=shortT.ab&&shortT.bottom<=shortT.vh&&shortT.sh>shortT.ch,shortT);
+    /* a resize closes them (the Shapes split is shed into More when the window narrows) */
+    await pT.setViewportSize({width:700,height:600});await wT(500);
+    ok('narrowing the window closes the options; none is left behind',!await popT()&&await eT(()=>!!document.querySelector('#strip .split[data-split="shapes"].ovf')));
+    await pT.setViewportSize({width:1280,height:900});await wT(400);
+    await eT(()=>__f.setTool('pen'));await wT(100);
     await eT(()=>__f.Theme.set('dark'));await wT(300);await pT.click(penT);await wT(250);
-    ok('in dark the options are open and the preview is drawn',!!await popT()&&await eT(()=>!!document.querySelector('.to-prev path')));
+    ok('in dark the options are open and the preview is drawn',!!await popT()&&await eT(()=>!!document.querySelector('.to-prev canvas')));
     ok('the Pen stays lit while the pointer is on it after clicking it again',await eT(()=>{const b=document.querySelector('#strip [data-tool="pen"]'),t=document.createElement('i');t.style.background='var(--hl)';document.body.append(t);const lit=getComputedStyle(t).backgroundColor;t.remove();return b.matches(':hover')&&getComputedStyle(b).backgroundColor===lit;}));
     await SHOT(pT,'shot-toolopts-pen-dark.png',{clip:{x:0,y:0,width:1280,height:560}});
     await pT.keyboard.press('Escape');await wT(100);
@@ -933,6 +961,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('l');await wT(200);
     const o4T=await popT(),mrT=await eT(()=>{const r=document.querySelector('#strip>.more').getBoundingClientRect();return [r.left,r.bottom];});
     ok('a tool hidden in More opens its options anchored to More',!!o4T&&o4T.title==='Line'&&o4T.t>=mrT[1]-1,[o4T,mrT]);
+    /* a press on More closes them; choosing Line in More's menu then opens them once, and again closes them (mouse and keyboard alike) */
+    const itLine=()=>pT.locator('.menu button').filter({hasText:/^Line/}).first();
+    await pT.click('#strip>.more');await wT(200);
+    ok('a press on More closes the options anchored to More',!await popT()&&await eT(()=>!!document.querySelector('.menu')));
+    await itLine().click();await wT(250);
+    ok('choosing Line in More with the mouse opens its options once',!!await popT()&&await eT(()=>document.querySelectorAll('.pop.to-pop').length)===1);
+    await pT.locator('#strip>.more').focus();await pT.keyboard.press('Enter');await wT(200);
+    await itLine().focus();await pT.keyboard.press('Enter');await wT(250);
+    ok('choosing Line in More with the keyboard while its options are open closes them',!await popT());
     await pT.keyboard.press('Escape');await wT(100);
     await pT.close();
   }
@@ -957,6 +994,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the dot follows a color set in code (the cmstyle event)',(await dotK()).bg==='rgb(31, 95, 214)');
     await eK(()=>__f.Viewer.build());await wK(200);
     ok('the dot survives a rebuild of the page',(await dotK()).bg==='rgb(31, 95, 214)');
+    await eK(()=>{__f.Prefs.set('cmStyle',{ink:{color:'#0000ff'}});__f.Backup.applyPrefs();});await wK(60);
+    ok('a restore of settings repaints the Pen dot (the cmstyle event)',(await dotK()).bg==='rgb(0, 0, 255)');
+    await eK(()=>__f.CmStyle.save('ink',{color:'#1f5fd6'}));await wK(60);
     await pK.keyboard.press('Escape');await wK(100);
     await eK(()=>__f.CmStyle.save('ink',{sw:8,opacity:1}));
     await SHOT(pK,'shot-pen-dot-1500.png',{clip:{x:0,y:0,width:1500,height:130}});
@@ -2127,6 +2167,10 @@ print(json.dumps(out))`);
      const h=o('fh');return {theme:r.dataset.theme,cls:r.className,meta:document.querySelector('meta[name="color-scheme"]')?.content,fw:q('fw'),fr:q('fr'),fk:q('fk'),hl:{fdx:!!h&&h.classList.contains('fdx'),boxes:h?h.querySelectorAll('.fd-q i').length:0,fill:h?.querySelector('.fd-q i')?.style.background||''}};});
    ok('emulated forced dark, Light chosen: Folio shows its own dark theme (data-theme dark, the fd and fd-d classes), not the light one it had',preE.theme==='light'&&!/fd-d/.test(preE.cls)&&eE.theme==='dark'&&/\bfd\b/.test(eE.cls)&&/fd-d/.test(eE.cls)&&eE.meta==='dark',[preE,eE.theme,eE.cls,eE.meta]);
    ok('emulated forced dark: the whiteout and the highlight carry inverted inline colors (the fdx class; the highlight as boxes cut to shape), red and black shapes keep theirs untouched',eE.fw?.fdx&&eE.fw.bg==='rgb(0, 0, 0)'&&eE.fr&&!eE.fr.fdx&&eE.fr.bg==='rgb(192, 0, 0)'&&eE.fk&&!eE.fk.fdx&&eE.fk.bg==='rgb(0, 0, 0)'&&eE.hl.fdx&&eE.hl.boxes===1&&eE.hl.fill==='rgb(0, 42, 176)',[eE.fw,eE.fr,eE.fk,eE.hl]);
+   const pvE=await pE.evaluate(()=>{const f=__f;f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.ToolOpts.open('pen',document.querySelector('#top')||document.body);
+     const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data,w=cv.getContext('2d').getImageData(2,2,1,1).data;
+     return {fd:document.documentElement.classList.contains('fd'),px:[d[0],d[1],d[2]],bg:[w[0],w[1],w[2]]};});
+   ok('emulated forced dark: the options preview is a canvas, its box stays white and the stroke keeps its exact color',pvE.fd&&pvE.px[0]<60&&pvE.px[1]>70&&pvE.px[1]<120&&pvE.px[2]>190&&pvE.bg.every(v=>v>250),pvE);
    await pE.close();}
   /* ----- Stage 5 part 3b's response: images Folio saved, taken out again (a watermark image; a moved photo) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

@@ -462,6 +462,7 @@ const Backup={
       Lib.setAuto(Prefs.get('autosave',true)!==false);
       Object.assign(TextStyle.d,Prefs.get('textStyle',{})||{});
       const cs=Prefs.get('cmStyle',{})||{};for(const k in CM_DEF) CmStyle.d[k]={...CM_DEF[k],...(cs[k]&&typeof cs[k]==='object'?cs[k]:{})};
+      for(const k in CM_DEF) bus.emit('cmstyle',k);bus.emit('prefs','stylusOnly');/* the Pen's dot and status line follow */
       Home.chrome?.();
     }catch(e){console.warn('Folio: settings from a backup',e);}
   }
