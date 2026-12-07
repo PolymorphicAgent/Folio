@@ -88,4 +88,5 @@ Group C, checks and docs:
 - [ ] BCN1 extending.md lists the 'prefs' bus event
 - [ ] BCN2 files.md rows
 Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section, shown failing on the old code except where the old run crashed on the canvas). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
+Group A check: a stray change of object-fit contain to cover on the signature and stamp thumbnails (.sig-use img, .stamp-pick .st-it img) was put back.
 Next step: group B.
