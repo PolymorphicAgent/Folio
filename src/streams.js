@@ -134,7 +134,7 @@ function csWithInsert(src,ops,edits,i,ins){
    which is how Folio cuts out redactions; 1 pt tolerance), so what is drawn there isn't cut away. */
 function csWalk(ops,view){
   const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
-  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0;const mc=[];
+  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0,tr=0;const mc=[];
   let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved}; pend: 'W' or 'W*' */
   const covers=(x,y,w,h)=>{
     const P=(u,t)=>{const X=x+u*w,Y=y+t*h;return [C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];};
@@ -148,11 +148,12 @@ function csWalk(ops,view){
     if(!o) break;
     const a=o.args;
     switch(o.op){
-      case 'q':st.push([C,bad]);break;
-      case 'Q':if(st.length) [C,bad]=st.pop();break;
+      case 'q':st.push([C,bad,tr]);break;
+      case 'Q':if(st.length) [C,bad,tr]=st.pop();break;
       case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
       case 'BT':bt=true;break;
-      case 'ET':bt=false;break;
+      case 'Tr':tr=typeof a[0]==='number'?a[0]:0;break;
+      case 'ET':bt=false;if(tr>=4) bad++;break;/* a text render mode of 4 to 7 clips to the text at ET */
       case 'BMC':mc.push(false);break;
       case 'BDC':{const f=a[0]?.name==='OC';mc.push(f);if(f) oc++;break;}
       case 'EMC':if(mc.pop()) oc--;break;

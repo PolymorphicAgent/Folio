@@ -445,6 +445,10 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  ok('an image inside optional content backs out to before the BDC',r.pt===r.O.findIndex(o=>o.op==='BDC')&&r.W[r.pt].ok,[r.pt]);
  r=bp('BT /F1 12 Tf (a) Tj ET /Im Do');
  ok('not inside a text object, and not in the middle of a path',r.pt===r.k&&!csWalk(csOps('BT /F1 1 Tf (a) Tj'),V)[2].ok&&!csWalk(csOps('0 0 m 5 5 l'),V)[2].ok);
+ r=bp('BT 7 Tr /F1 12 Tf (a) Tj ET /Im Do');
+ ok('a text clip (render mode 7) is a clip that does not cover: the point backs out before the text object',r.pt===0,[r.pt]);
+ r=bp('q BT 7 Tr (a) Tj ET Q /Im Do');
+ ok('and it ends with its q',r.pt===r.k,[r.pt,r.k]);
  r=bp('/Im Do q Q');
  ok('an image painted first: the point is the start of the stream',r.k===0&&r.pt===0,[r.pt]);
  ok('nothing to back out to: -1',csBackPoint([],5)===-1&&csBackPoint([{ok:false}],0)===-1);
