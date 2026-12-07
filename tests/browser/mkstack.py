@@ -62,6 +62,23 @@ def clips(outdir):
     pdf.save(os.path.join(outdir, 'clippath.pdf'))
 
 
+def balance(outdir):
+    """Pages the back block and the redaction wrapper must cope with (v1.3.0 review): bigbg (a full-page image drawn under a
+    612 0 0 792 cm left in force, the photo drawn inside it: the block's inverse is that scale), stray (a Q with nothing to close,
+    then vector content under a mark) and excess (two q's never closed, vector content under a mark)."""
+    pdf = Pdf.new()
+    _page(pdf, '612 0 0 792 0 0 cm /Im2 Do\nq 0.352941 0 0 0.170455 0.117647 0.583333 cm /Im Do Q\n')
+    pdf.save(os.path.join(outdir, 'bigbg.pdf'))
+    vec = '1 0 0 rg 100 620 100 50 re f\n'
+    img = 'q 216 0 0 135 72 462 cm /Im Do Q\n'
+    pdf = Pdf.new()
+    _page(pdf, 'Q\n' + vec + img)
+    pdf.save(os.path.join(outdir, 'stray.pdf'))
+    pdf = Pdf.new()
+    _page(pdf, img + 'q 1 0 0 rg q 1 0 0 1 0 0 cm 100 620 100 50 re f\n')
+    pdf.save(os.path.join(outdir, 'excess.pdf'))
+
+
 def overlap(path):
     """Two images, the second drawn over the first where they overlap: red (72,462 216x135), then green (200,500 216x135)."""
     pdf = Pdf.new()
@@ -72,4 +89,5 @@ def overlap(path):
 if __name__ == '__main__':
     unreadable(os.path.join(sys.argv[1], 'unreadable.pdf'))
     clips(sys.argv[1])
+    balance(sys.argv[1])
     overlap(os.path.join(sys.argv[1], 'overlap.pdf'))

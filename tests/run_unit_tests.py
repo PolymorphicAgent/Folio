@@ -430,6 +430,9 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  ok('corners match within a small tolerance',quadNear(Q,Q.map(x=>x+0.4))&&!quadNear(Q,Q.map((x,i)=>i===0?x+5:x)));
  const M=[2,1,0.5,3,7,-4],P=mmul(M,minv(M));
  ok('inverse transform',P.every((x,k)=>near(x,[1,0,0,1,0,0][k],1e-9))&&minv([1,2,2,4,0,0])===null,P);
+ {const wr=M=>cmExact(M).split(' cm')[0].split(' ').map(Number),mm=(A,B)=>mmul(A,B);
+  const okI=M=>{const w=wr(minv(M)),P=mm(M,w);return P.every((x,k)=>near(x,[1,0,0,1,0,0][k],1e-6));};
+  ok('the back block’s inverse is written at full precision (a full-page image matrix, a small scale, a shift)',okI([612,0,0,792,0,0])&&okI([0.24,0,0,0.24,0,0])&&okI([216,0,0,135,36,500])&&!/e/i.test(cmExact([1e-9,0,0,1e-9,0,0])),cmExact(minv([612,0,0,792,0,0])));}
  const S2='q /Im1 Do Q BT (keep) Tj ET',O2=csOps(S2);
  ok('replacing operations keeps everything else byte for byte',csReplace(S2,O2,[[1,'']])==='q  Q BT (keep) Tj ET'&&csName('A B#')==='/A#20B#23',csReplace(S2,O2,[[1,'']]));
 }

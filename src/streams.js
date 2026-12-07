@@ -114,6 +114,17 @@ function quadNear(a,b){
   const t=Math.max(1,0.012*Math.max(Math.hypot(a[2]-a[0],a[3]-a[1]),Math.hypot(a[4]-a[0],a[5]-a[1])));
   return a.every((x,k)=>Math.abs(x-b[k])<=t);
 }
+/* A matrix written at full precision (a back block's inverse must undo the transform in force exactly: nf's 4 decimals would
+   scale a block after a 612 x 792 image's cm by 2 to 3 %); no exponent notation, which PDF doesn't allow */
+function cmExact(M){
+  return M.map(v=>{
+    const r=+v.toPrecision(12);
+    if(!isFinite(r)||r===0) return '0';
+    let t=String(r);
+    if(/e/i.test(t)) t=r.toFixed(20).replace(/0+$/,'').replace(/\.$/,'');
+    return t;
+  }).join(' ')+' cm\n';
+}
 function minv(M){const [a,b,c,d,e,f]=M,D=a*d-b*c;if(!(Math.abs(D)>1e-12)) return null;return [d/D,-b/D,-c/D,a/D,(c*f-d*e)/D,(b*e-a*f)/D];}
 /* The stream with some operations replaced: edits = [[operation index, new text]] */
 function csReplace(src,ops,edits){
@@ -463,7 +474,7 @@ Object.assign(PdfWriter.prototype,{
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
         if(!draw){edits.push([d.i,'']);continue;}
-        edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        edits.push([d.i,'q\n'+cmExact(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
         skip.add(o.id);
         if(o.from.patch) skip.add(o.from.patch);
       }
@@ -542,13 +553,18 @@ Object.assign(PdfWriter.prototype,{
         g.s='';
         await this.wmBehind?.(pg,p,g);
         for(const o of back){await g.obj(o,v,'Multiply');skip.add(o.id);}
-        if(g.s) edits=csWithInsert(src,ops,edits,pt,'q\n'+cmOp(Ci)+g.res('g',this.gsReset(),()=>g.R.gs(this.gsReset()))+' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n'+g.s+'Q\n');
+        if(g.s) edits=csWithInsert(src,ops,edits,pt,'q\n'+cmExact(Ci)+g.res('g',this.gsReset(),()=>g.R.gs(this.gsReset()))+' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n'+g.s+'Q\n');
         g.s='';
         skip.back=true;
       }
     }
     if(!edits.length&&!clip) return skip;
-    const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    /* the stream is balanced here, not left to the page: a Q with nothing to close is dropped (viewers ignore it, but it would
+       pop the wrapper and the marks' clip), and the page's own unclosed q's are closed with the wrapper's, so no state of the
+       page's reaches what Folio draws after it */
+    let depth=0;
+    for(let i=0;i<ops.length;i++){const op=ops[i].op;if(op==='q') depth++;else if(op==='Q'){if(depth) depth--;else edits.push([i,'']);}}
+    const out='q\n'+clip+csReplace(src,ops,edits)+'\n'+'Q\n'.repeat(depth+1),B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
