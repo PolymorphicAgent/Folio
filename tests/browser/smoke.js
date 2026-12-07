@@ -993,15 +993,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('l');await wT(200);
     const o4T=await popT(),mrT=await eT(()=>{const r=document.querySelector('#strip>.more').getBoundingClientRect();return [r.left,r.bottom];});
     ok('a tool hidden in More opens its options anchored to More',!!o4T&&o4T.title==='Line'&&o4T.t>=mrT[1]-1,[o4T,mrT]);
-    /* a press on More closes them; choosing Line in More's menu then opens them once, and again closes them (mouse and keyboard alike) */
+    /* More's menu opening closes them, mouse or keyboard; choosing Line in the menu then opens them once, and again closes them */
     const itLine=()=>pT.locator('.menu button').filter({hasText:/^Line/}).first();
     await pT.click('#strip>.more');await wT(200);
-    ok('a press on More closes the options anchored to More',!await popT()&&await eT(()=>!!document.querySelector('.menu')));
+    ok('a click on More closes the options anchored to More and opens its menu',!await popT()&&await eT(()=>!!document.querySelector('.menu')));
     await itLine().click();await wT(250);
     ok('choosing Line in More with the mouse opens its options once',!!await popT()&&await eT(()=>document.querySelectorAll('.pop.to-pop').length)===1);
     await pT.locator('#strip>.more').focus();await pT.keyboard.press('Enter');await wT(200);
+    ok('Enter on More closes the options anchored to More and opens its menu',!await popT()&&await eT(()=>!!document.querySelector('.menu')));
     await itLine().focus();await pT.keyboard.press('Enter');await wT(250);
-    ok('choosing Line in More with the keyboard while its options are open closes them',!await popT());
+    ok('choosing Line in More with the keyboard opens its options once',!!await popT()&&await eT(()=>document.querySelectorAll('.pop.to-pop').length)===1);
+    await pT.keyboard.press('l');await wT(200);
+    ok('the Line key pressed again closes the options',!await popT());
+    await pT.keyboard.press('l');await wT(200);
     await pT.keyboard.press('Escape');await wT(100);
     await pT.close();
   }

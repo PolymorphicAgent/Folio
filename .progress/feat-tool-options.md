@@ -53,6 +53,8 @@ Wrap-up (the agents' part; the main session does the merge prep):
 
 Round 2 group A done (CA1-CA3 all confirmed, fixed): .to-cv 224x56 with no object-fit; the sample drawn opaque on a scratch canvas and composited once at the opacity (Highlight draws directly); the frame as .to-prev::after. Three checks in smoke.js (size, one color in both halves, edge pixel < 225), each shown failing on 53b712a's head.html and toolopts.js. Part 1 290 passed, unit 276. No UI text changed.
 
+Group B done (CB1 confirmed, fixed): Menu.open wrapped in toolopts.js closes the options when `at` is their anchor, so Enter on More matches a click; a second choice of Line from More therefore reopens the options (reaching More closed them), and the Line key pressed again closes them. smoke.js checks rewritten (Enter on More leaves no .to-pop; Enter on Line opens once; the key closes); on the old src three of them fail. Unit 276, part 1 292.
+
 ## Next step
 Opus re-review of the fix round (main session)
 
@@ -106,7 +108,7 @@ Group A, the preview:
 - [x] CA2 faded as one object (offscreen canvas, one composite at the opacity)
 - [x] CA3 its frame above the canvas (::after)
 Group B:
-- [ ] CB1 More's menu opening for the options' anchor closes them, mouse or keyboard
+- [x] CB1 More's menu opening for the options' anchor closes them, mouse or keyboard (Menu.open wrapped in toolopts.js)
 Group C:
 - [ ] CC1 the saved ink pad: max(0, sw/2 - the smallest point-to-edge distance); a widened or shrunk drawing keeps its caps (pdfium)
 Group D, docs and checks:
@@ -118,4 +120,4 @@ Group D, docs and checks:
 - [ ] CDN6 the progress note says exactly what was proven
 
 ## Next step
-Fix round 2 (an implementer agent per group).
+Fix round 2 groups C and D (an implementer agent per group).

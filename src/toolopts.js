@@ -99,13 +99,21 @@ const ToolOpts={
     el.addEventListener('keydown',e=>{
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
-    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More closes them before More's menu opens */
+    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* the press on More isn't a press outside: More's menu opening closes them (below) */
     this.cur={id,el:Pop.cur.el,anchor,refresh};
     /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
     const fg=el.querySelector('.sw-grid');
     if(fg) (fg.querySelector('.sw.on:not(:disabled)')||fg.querySelector('.sw:not(:disabled)'))?.focus({preventScroll:true});
   }
 };
+/* More's menu opening for the options' anchor closes them, whatever the input (a key press makes no pointerdown) */
+{
+  const open0=Menu.open;
+  Menu.open=function(at,...a){
+    if(ToolOpts.cur&&at===ToolOpts.cur.anchor) ToolOpts.close();
+    return open0.call(this,at,...a);
+  };
+}
 for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
 bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
 /* the preview's thickness follows the zoom */
