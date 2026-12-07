@@ -140,7 +140,7 @@ Group B:
 - [x] DAN6 the ring layer check's name
 - [x] DAN7 this note's stale Next step and the BA2 wording
 Round 3 group A done (DA1, DAN1, DAN5 confirmed, fixed): .to-prev is 224x56 centred (head.html), look.md corrected; smoke.js: box rect equals canvas rect (light and emulated forced dark), frame read at sw 1 in the box's first columns. Shown failing: old CSS (box check), ::after removed (frame check). Part 1 297, part 2 182 + 1 known, unit 276.
-Round 3 group B done (all seven confirmed, fixed): DA2 comment reworded; DA3 guard asserts above>below and the popover fits below (cpT returns above, below, hh); DAN2/DAN4 comment and pdf-output.md say max(1, sw/2); DAN3 five inkPad unit checks (unit 281; dropping the (1-P) terms makes one fail); DAN6 check name and note; DAN7 stale Next step removed, BA2 reworded. DA3 mutation (Pop.open flipping up on more room above) fails the main placement check while the guard passes; part 1 297 passed.
+Round 3 group B done (all seven confirmed, fixed): DA2 comment reworded; DA3 guard asserts above>below and the popover fits below (cpT returns above, below, hh); DAN2/DAN4 comment and pdf-output.md say max(1, sw/2); DAN3 five inkPad unit checks (unit 281), and three more for the left, top and bottom edges after the third re-review (unit 284; dropping any of the four edge terms, or measuring a y term on the width, makes one fail); DAN6 check name and note; DAN7 stale Next step removed, BA2 reworded. DA3 mutation (Pop.open flipping up on more room above) fails the main placement check while the guard passes; part 1 297 passed.
 
 ## Review round 3 wrap-up (suites rerun after the fixes)
 - [x] Unit 281 passed, server 64 passed, browser 616 passed + 1 known (S-cid-1); no failures, no code changes needed.
@@ -148,3 +148,8 @@ Round 3 group B done (all seven confirmed, fixed): DA2 comment reworded; DA3 gua
 - [x] Review round 3's checklist (DA1-DA3, DAN1-DAN7) ticked above.
 
 Next step: Opus re-review of the fix round (main session).
+
+## Third re-review (fix round 3)
+- One finding, fixed by the main session: inkPad's unit checks caught only the right edge term. Three checks added (left: x -0.1 at sw 30 is 25; top: y 0.02 at sw 12 is 5, 4 if measured on the width; bottom: y 0.98 at sw 12 is 5). Run against seven broken variants of inkPad (each edge term dropped, either or both y terms on the width): each fails at least one check; restored, unit 284 passed.
+- Main-session browser re-check of c93a694: 25 of 25 (bc121c/check3.js in the session scratchpad).
+- Next step: merge main, release prep (FOLIO_BUILD v1.2.1, S-pen-4), release suites, merge.

@@ -354,6 +354,9 @@ ok('SVG arc to Bézier',svgPathOps('M0 0A10 10 0 0 1 10 10')==='0 0 m\n5.5228 0 
  ok('ink pad: a width grown from 2 to 12 with points 1 pt from the edge needs 5',Math.abs(inkPad({w:100,h:50,paths:[[0.01,0.5,0.99,0.5]]},12)-5)<1e-9,inkPad({w:100,h:50,paths:[[0.01,0.5,0.99,0.5]]},12));
  ok('ink pad: no paths need none',inkPad({w:100,h:50,paths:[]},12)===0&&inkPad({w:100,h:50},12)===0);
  ok('ink pad: a point past the box edge (x 1.1) adds 0.1 of the width to half the width',Math.abs(inkPad({w:100,h:50,paths:[[0.5,0.5,1.1,0.5]]},30)-25)<1e-9,inkPad({w:100,h:50,paths:[[0.5,0.5,1.1,0.5]]},30));
+ ok('ink pad: a point past the left edge (x -0.1) adds 0.1 of the width to half the width',Math.abs(inkPad({w:100,h:50,paths:[[-0.1,0.5,0.5,0.5]]},30)-25)<1e-9,inkPad({w:100,h:50,paths:[[-0.1,0.5,0.5,0.5]]},30));
+ ok('ink pad: a point 1 pt below the top edge is measured on the height (5 for a width of 12; 4 if measured on the width)',Math.abs(inkPad({w:100,h:50,paths:[[0.5,0.02,0.5,0.5]]},12)-5)<1e-9,inkPad({w:100,h:50,paths:[[0.5,0.02,0.5,0.5]]},12));
+ ok('ink pad: a point 1 pt above the bottom edge is measured on the height (5 for a width of 12)',Math.abs(inkPad({w:100,h:50,paths:[[0.5,0.5,0.5,0.98]]},12)-5)<1e-9,inkPad({w:100,h:50,paths:[[0.5,0.5,0.5,0.98]]},12));
  const oo={x:20,y:30,w:100,h:50,rot:0,paths:[[0.01,0.5,0.99,0.5]]},pad=inkPad(oo,12),R2=annRect(oo,[0,0,612,792],pad);
  ok('ink pad: the /Rect holds the points grown by half the width',R2[0]<=21-6+0.02&&R2[2]>=119+6-0.02&&Math.abs(R2[0]-15)<0.02,R2);}
 ok('line endings',headOps('open',10,0,1,1).startsWith('3 -3.15 m 10 0 l')&&headOps('none',0,0,1,1)===''&&/re f/.test(headOps('square',0,0,1,1)));
