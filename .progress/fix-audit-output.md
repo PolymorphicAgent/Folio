@@ -244,3 +244,8 @@ No product bug: the ligature check's whole-line edit is the last line in ligs.pd
 - [x] ANN1 text-and-fonts.md: bump's count for fonts without widths (the whole op, by its length, spaces included, as before)
 Next step: Opus re-review (main session)
 Done (round 9): AN1 confirmed (test gap only, no src change): the ligature check now also counts beginText operations in the saved page and in the original ligs.pdf (read with pdfjs getOperatorList) and asserts they are equal. The original has 3, not 2 as the decision guessed, so the check compares with the original's count instead of a constant. Proven: with the inline gate forced false for the 'Every desk is tidy now!' cover, the order regex still passed (text order identical) while the count was 4 against 3 and the check failed; restored, it passes (part 2: 230). ANN1: text-and-fonts.md's counting sentence says bump counts non-whitespace glyphs in fonts with known widths and text in a font without widths is dropped whole, counted by length, spaces included; model.md says nothing contrary. Unit 280 passes.
+
+## Suite counts after review round 9
+Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 485 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 9 (a test-only change plus the text-and-fonts.md sentence, already in; status, model, files, decisions, extending need no change). Round 9's checklist (AN1, ANN1) is done.
+
+Next step: Opus re-review of the fix round (main session)
