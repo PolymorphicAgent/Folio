@@ -137,6 +137,12 @@ function headOps(kind,x,y,dir,sw){
   if(kind==='diamond'){const d=r*1.3;return `${P(x-d,y)} m ${P(x,y-d)} l ${P(x+d,y)} l ${P(x,y+d)} l h f\n`;}
   return '';
 }
+/* The room an ink's stroke needs past its box: half the width less the nearest point's distance to an edge (0 for a stroke just drawn, more once its width grew or the drawing shrank) */
+function inkPad(o,sw){
+  let dm=Infinity;
+  for(const P of o.paths||[]) for(let i=0;i+1<P.length;i+=2) dm=Math.min(dm,P[i]*o.w,(1-P[i])*o.w,P[i+1]*o.h,(1-P[i+1])*o.h);
+  return dm===Infinity?0:Math.max(0,sw/2-dm);
+}
 /* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
 function annRect(o,v,pad=0){
   const M=boxCM(o,v),xs=[],ys=[],lo=n=>Math.floor(n*100)/100,hi=n=>Math.ceil(n*100)/100;
@@ -627,7 +633,7 @@ class PdfWriter{
       const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
       if(!draw) continue;
       await g[draw](o,v);
-      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?sw:o.type==='note'||o.type==='markup'?1:0);
+      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?inkPad(o,sw):o.type==='note'||o.type==='markup'?1:0);
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
         CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};

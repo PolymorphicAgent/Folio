@@ -93,6 +93,7 @@ button:disabled{cursor:default}
 .tool{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px 0 9px;border-radius:var(--r-s);color:var(--ink);font-weight:500;white-space:nowrap;flex:none}
 .tool:hover:not(:disabled){background:var(--chrome-2)}
 .tool[aria-pressed="true"]{background:var(--hl);color:var(--hl-ink);border-radius:5px 10px 6px 9px/9px 5px 10px 6px}
+.tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl)}/* the tool in use stays lit under the pointer: clicking it again opens its options and leaves the pointer there */
 .tool:disabled{opacity:.4}
 .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
 .note{color:var(--ink-3);padding:0 6px;white-space:nowrap}
@@ -660,6 +661,7 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
 /* ===== Stage 5 part 2: a browser forcing dark pages (FD in look.js) ===== */
 html.fd .tool[aria-pressed="true"]{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
+html.fd .tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl-inv)}
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */
@@ -1069,6 +1071,30 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 .ly-objs>.ob.z-back{z-index:3}.ly-objs>.ob.z-in{z-index:5}.ly-objs>.ob.z-front{z-index:9}.ly-objs>.ob.z-ann,.ly-objs>.ob.cm{z-index:11}
 .ly-ocr,.textLayer.ly-otext{z-index:9}
 .ly-guides{z-index:12}.ly-find{z-index:13}.ly-mlive{z-index:14}
+/* tool options popover */
+.to-pop{width:272px;max-height:calc(100vh - 16px);overflow-y:auto}
+.to-title{font-weight:600;margin-bottom:8px}
+.to-prev{position:relative;width:224px;height:56px;margin:0 auto 10px;border-radius:var(--r-s,6px);background:#fff;overflow:hidden}
+.to-prev .to-cv{display:block;width:224px;height:56px}
+.to-prev::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);pointer-events:none}
+.to-pop .sw-grid.six{grid-template-columns:repeat(6,26px)}
+.to-sec{margin-top:10px}
+.to-lab{font-size:12.5px;color:var(--ink-2);margin-bottom:6px}
+.to-head{display:flex;justify-content:space-between;align-items:baseline}
+.to-head .to-lab{margin-bottom:2px}
+.to-out{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12.5px}
+.to-sec .range{width:100%;margin:2px 0}
+.to-pre{display:flex;gap:6px;margin-top:4px}
+.to-pre button{flex:1;height:26px;display:grid;place-items:center;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line-2)}
+.to-pre button i{display:block;width:70%;background:var(--ink);border-radius:2px}
+.to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.to-choice{display:flex;gap:6px}
+.to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+#strip .tool[data-tool="pen"]{position:relative}
+#strip .tool[data-tool="pen"]::after{content:"";position:absolute;left:21px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--pc,#c62828);border:2px solid currentColor;box-sizing:content-box;margin:-2px;pointer-events:none}
+html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
+.pen-ring{position:fixed;left:0;top:0;z-index:860;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:none;box-sizing:border-box}
+.pen-ring[hidden]{display:none}
 /* @@CSS */
 </style>
 </head>

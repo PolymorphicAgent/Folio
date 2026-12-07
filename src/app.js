@@ -58,7 +58,7 @@ function splitMenu(sp){
   return sp.items.map(m=>{
     if(m==='-'||m==='|') return '-';
     const t=Tools.get(m),a=!t&&Actions.m[m];
-    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>chooseTool(m)};
     if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:actOff(a),run:()=>Actions.run(m)};
     return null;
   }).filter(Boolean);
@@ -109,7 +109,7 @@ let stripBack=null;
 function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
-  const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>chooseTool(e.currentTarget.dataset.tool)});
   const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
     onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
   w.append(main,arrow);
@@ -127,7 +127,7 @@ function renderStrip(){
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
     if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
-      title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
+      title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>chooseTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
@@ -183,6 +183,18 @@ function setTool(id){
   t.enter?.();
   bus.emit('tool',id);
   Inspector.render();
+}
+/* Choosing a tool from the strip, a split button, More's menu or its key: the tool already in use with an `again(anchor)` hook
+   gets that call instead (its options open or close); anything else is setTool. */
+function toolAnchor(id){
+  const b=stripBtn(id);
+  /* a button hidden in More (.ovf is display:none) can't anchor a popover: the More button does */
+  return b&&!b.closest('.ovf')?b:$('#strip>.more')||b;
+}
+function chooseTool(id){
+  const t=Tools.get(id);
+  if(t?.again&&App.tool===id){const a=toolAnchor(id);if(a){t.again(a);return;}}
+  setTool(id);
 }
 function setGroup(id){
   App.group=id;
@@ -459,7 +471,7 @@ function onKeyDown(e){
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
     const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||groupTools(g).includes(t.id)));
-    if(t){e.preventDefault();setTool(t.id);}
+    if(t){e.preventDefault();chooseTool(t.id);}
   }
 }
 
