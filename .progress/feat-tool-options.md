@@ -141,4 +141,10 @@ Group B:
 - [x] DAN7 this note's stale Next step and the BA2 wording
 Round 3 group A done (DA1, DAN1, DAN5 confirmed, fixed): .to-prev is 224x56 centred (head.html), look.md corrected; smoke.js: box rect equals canvas rect (light and emulated forced dark), frame read at sw 1 in the box's first columns. Shown failing: old CSS (box check), ::after removed (frame check). Part 1 297, part 2 182 + 1 known, unit 276.
 Round 3 group B done (all seven confirmed, fixed): DA2 comment reworded; DA3 guard asserts above>below and the popover fits below (cpT returns above, below, hh); DAN2/DAN4 comment and pdf-output.md say max(1, sw/2); DAN3 five inkPad unit checks (unit 281; dropping the (1-P) terms makes one fail); DAN6 check name and note; DAN7 stale Next step removed, BA2 reworded. DA3 mutation (Pop.open flipping up on more room above) fails the main placement check while the guard passes; part 1 297 passed.
-Next step: the next re-review, or merge preparation. This line replaces every "Next step" above.
+
+## Review round 3 wrap-up (suites rerun after the fixes)
+- [x] Unit 281 passed, server 64 passed, browser 616 passed + 1 known (S-cid-1); no failures, no code changes needed.
+- [x] Docs checked against the round's commits (look.md and pdf-output.md were corrected in group A and B; nothing else missing).
+- [x] Review round 3's checklist (DA1-DA3, DAN1-DAN7) ticked above.
+
+Next step: Opus re-review of the fix round (main session).
