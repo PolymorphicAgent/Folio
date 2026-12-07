@@ -53,6 +53,13 @@ def clips(outdir):
     gs = Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=form))
     _page(pdf, '/GS1 gs [3 2] 0 d 4 w\nq 216 0 0 135 72 462 cm /Im Do Q\n' + CAP, {'ExtGState': Dictionary(GS1=gs)})
     pdf.save(os.path.join(outdir, 'clipsmask.pdf'))
+    # a margin clip, and a page-sized clip written as m l l l h, each over an opaque white background painted inside it
+    pdf = Pdf.new()
+    _page(pdf, 'q 10 10 592 772 re W n 1 1 1 rg 0 0 612 792 re f q 216 0 0 135 72 462 cm /Im Do Q\n' + CAP + 'Q\n')
+    pdf.save(os.path.join(outdir, 'clipmargin.pdf'))
+    pdf = Pdf.new()
+    _page(pdf, 'q 0 0 m 612 0 l 612 792 l 0 792 l h W n 1 1 1 rg 0 0 612 792 re f q 216 0 0 135 72 462 cm /Im Do Q\n' + CAP + 'Q\n')
+    pdf.save(os.path.join(outdir, 'clippath.pdf'))
 
 
 def overlap(path):

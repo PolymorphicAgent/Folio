@@ -1662,7 +1662,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pg.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await pg.waitForTimeout(500);};
   const cwBack={pts:[[180,260]],back:[{id:'cwb1',x:80,y:300,w:320,h:70}]};
   const cwPx=[[0,150,300,250,306],[0,150,340,250,360],[0,84,311,280,325]];/* the photo above the caption, below the photo (the back object only), the white caption over the photo */
-  for(const nm of ['images.pdf','clipown.pdf','clipouter.pdf','clipsmask.pdf']){
+  for(const nm of ['images.pdf','clipown.pdf','clipouter.pdf','clipsmask.pdf','clipmargin.pdf','clippath.pdf']){
     const r=await cwSave(nm,cwBack),F=facts(r.out,{cs:1,px:cwPx}),C=(F.cs?.[0]||[]),all=C.join('\n'),[A,B,Cp]=F.px||[];
     ok('an object sent back goes under the photo taken out in place, and over the page\u2019s own white (' + nm + '): the photo shows over it, the object shows past the photo, and the caption stays on top',
       r.info.hid===1&&A?.[2]>35&&A?.[2]<90&&B?.[1]<60&&B?.[3]>200&&Cp?.[4]>235,[r.info,F.px]);

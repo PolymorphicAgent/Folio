@@ -129,21 +129,42 @@ function csWithInsert(src,ops,edits,i,ins){
   return out;
 }
 /* Where the content could take a block of drawing that must land under everything painted after it. For each boundary before
-   operation i (and the one after the last): {C (the transform in force), ok}. ok: not inside a text object, a path or optional
-   content (/OC), and every clip in force covers the whole page view (a rectangle, or the first subpath of an even-odd clip,
-   which is how Folio cuts out redactions; 1 pt tolerance), so what is drawn there isn't cut away. */
+   operation i (and the one after the last): {C (the transform in force), ok, pn (how many painting operations come before it)}.
+   ok: not inside a text object, a path or optional content (/OC), and every clip in force either covers the whole page view
+   (a rectangle, an axis-aligned four-point path, or the first subpath of an even-odd clip, which is how Folio cuts out
+   redactions; 1 pt tolerance) or is one axis-aligned rectangle taking up at least half of it (a margin clip: the block is then
+   clipped to it like the page's own content). Any other clip (curves, several subpaths, the glyphs of a text object whose
+   shown text was in render mode 4 to 7, however Tr is set back before ET) makes the boundaries after it not ok until its Q. */
 function csWalk(ops,view){
   const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
-  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0,tr=0;const mc=[];
-  let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved}; pend: 'W' or 'W*' */
+  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0,tr=0,tc=false,pn=0;const mc=[];
+  let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved, rc (the one rectangle's corners), pl (the first subpath's points)}; pend: 'W' or 'W*' */
+  const P=(X,Y)=>[C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];
   const covers=(x,y,w,h)=>{
-    const P=(u,t)=>{const X=x+u*w,Y=y+t*h;return [C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];};
-    const q=[...P(0,0),...P(1,0),...P(0,1),...P(1,1)];
+    const q=[...P(x,y),...P(x+w,y),...P(x,y+h),...P(x+w,y+h)];
     return K.every(k=>inQuad(q,{x:k[0],y:k[1]}));
   };
+  /* four corners in order (view space) that make an axis-aligned rectangle → its box [x0,y0,x1,y1], else null */
+  const box=q=>{
+    if(!q||q.length!==4) return null;
+    const e=0.01,h=(i,j)=>Math.abs(q[i][1]-q[j][1])<e,v=(i,j)=>Math.abs(q[i][0]-q[j][0])<e;
+    if(!((h(0,1)&&v(1,2)&&h(2,3)&&v(3,0))||(v(0,1)&&h(1,2)&&v(2,3)&&h(3,0)))) return null;
+    const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+    return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  };
   const num=a=>a.length>=4&&a.slice(-4).every(x=>typeof x==='number');
+  const nums=(a,k)=>a.length>=k&&a.slice(-k).every(x=>typeof x==='number');
+  const rectClip=()=>{
+    if(!path||path.n!==1||path.curved) return false;
+    let q=path.rc;
+    if(!q&&path.pl){const l=path.pl;q=l.length===5&&Math.abs(l[4][0]-l[0][0])<0.01&&Math.abs(l[4][1]-l[0][1])<0.01?l.slice(0,4):l;}
+    const b=box(q);
+    if(!b) return false;
+    if(K.every(k=>k[0]>=b[0]&&k[0]<=b[2]&&k[1]>=b[1]&&k[1]<=b[3])) return true;/* covers the view */
+    return (b[2]-b[0])*(b[3]-b[1])>=0.5*W*H;
+  };
   for(let i=0;i<=ops.length;i++){
-    out.push({C,ok:!bt&&!path&&!oc&&!bad});
+    out.push({C,ok:!bt&&!path&&!oc&&!bad,pn});
     const o=ops[i];
     if(!o) break;
     const a=o.args;
@@ -151,26 +172,40 @@ function csWalk(ops,view){
       case 'q':st.push([C,bad,tr]);break;
       case 'Q':if(st.length) [C,bad,tr]=st.pop();break;
       case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
-      case 'BT':bt=true;break;
+      case 'BT':bt=true;tc=false;break;
       case 'Tr':tr=typeof a[0]==='number'?a[0]:0;break;
-      case 'ET':bt=false;if(tr>=4) bad++;break;/* a text render mode of 4 to 7 clips to the text at ET */
+      case 'Tj':case 'TJ':case "'":case '"':if(tr>=4) tc=true;if(tr!==3&&tr!==7) pn++;break;/* glyphs in a mode of 4 to 7 add to the clip applied at ET */
+      case 'ET':bt=false;if(tc) bad++;tc=false;break;
+      case 'sh':case 'Do':case 'BI':pn++;break;
       case 'BMC':mc.push(false);break;
       case 'BDC':{const f=a[0]?.name==='OC';mc.push(f);if(f) oc++;break;}
       case 'EMC':if(mc.pop()) oc--;break;
-      case 're':{const r=num(a)&&covers(...a.slice(-4));path=path?{...path,n:path.n+1}:{n:1,first:r,curved:false};break;}
-      case 'm':path=path?{...path,n:path.n+1}:{n:1,first:false,curved:false};break;
-      case 'l':case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true};break;
+      case 're':{
+        const r=num(a)&&covers(...a.slice(-4)),[x,y,w,h]=num(a)?a.slice(-4):[0,0,0,0];
+        path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:r,curved:false,rc:num(a)?[P(x,y),P(x+w,y),P(x+w,y+h),P(x,y+h)]:null,pl:null};break;}
+      case 'm':path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:false,curved:false,rc:null,pl:nums(a,2)?[P(a[a.length-2],a[a.length-1])]:null};break;
+      case 'l':
+        if(path&&path.pl&&nums(a,2)) path={...path,pl:[...path.pl,P(a[a.length-2],a[a.length-1])]};
+        else path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};
+        break;
+      case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};break;
       case 'W':case 'W*':pend=o.op;break;
-      case 'n':case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':
-        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))) bad++;
+      case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':pn++;/* falls through */
+      case 'n':
+        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))&&!rectClip()) bad++;
         pend=null;path=null;break;
     }
   }
   return out;
 }
-/* The boundary to put a block before operation firstI at: the last one at or before it where inserting is safe; -1 when none */
+/* The boundary to put a block before the first image (operation firstI) at, so that it lands under that image and under nothing
+   else the page has painted: the earliest ok boundary with no painting operation between it and firstI (usually before the
+   image's own q and cm, where the transform is the page's); -1 when there is none (every such boundary is cut away by a clip
+   that stays in force, or inside a text object, a path or optional content), and the writer then puts the block after the content */
 function csBackPoint(walk,firstI){
-  for(let i=Math.min(firstI,walk.length-1);i>=0;i--) if(walk[i].ok) return i;
+  const f=Math.min(firstI,walk.length-1);
+  if(!(f>=0)) return -1;
+  for(let i=0;i<=f;i++) if(walk[i].ok&&walk[i].pn===walk[f].pn) return i;
   return -1;
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
@@ -498,8 +533,8 @@ Object.assign(PdfWriter.prototype,{
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
     }
-    /* the back zone goes inside the content, under the first image taken out (the page's own background stays below it); where no
-       safe place is found the writer puts it after the content */
+    /* the back zone goes inside the content, under the first image taken out and above what the page painted before it (csBackPoint);
+       where no clean place exists, or the transform there can't be undone (singular), the writer puts it after the content */
     if(g){
       const W=csWalk(ops,v),pt=csBackPoint(W,firstI),Ci=pt>=0?minv(W[pt].C):null;
       if(Ci){
