@@ -933,9 +933,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const fdT=await eT(()=>{const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,w=+cv.dataset.w,g=cv.getContext('2d'),
       px=x=>[...g.getImageData(Math.round(x*k),Math.round(29*k),1,1).data];return {w,inn:px(40+w/4),out:px(40-w/4)};});
     ok('a faded outline over a fill is one color in both halves (faded as one object)',fdT.w>=4&&fdT.inn.every((v,i)=>Math.abs(v-fdT.out[i])<=2)&&fdT.inn[3]===255,fdT);
+    ok('the preview box is exactly the canvas (no white of the box shows beside it)',await eT(()=>{const a=document.querySelector('.to-prev').getBoundingClientRect(),b=document.querySelector('.to-prev canvas').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<0.5);}));
+    /* the frame: a thin stroke keeps the sample away from the edge; the first pixel columns of the middle row (the frame may land on column 0 or 1) can only be dark from the frame (about 209) */
+    await rngT('sw',1);await wT(100);
     const frT=await pT.locator('.to-prev').screenshot();
-    const edT=await eT(async b=>{const bm=await createImageBitmap(new Blob([new Uint8Array(b)])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d');g.drawImage(bm,0,0);return [...g.getImageData(Math.floor(bm.width/2),0,1,4).data].filter((v,i)=>i%4===0);},[...frT]);
-    ok('the preview box keeps its 1 px frame (the canvas does not cover it)',Math.min(...edT)<225,edT);
+    const edT=await eT(async b=>{const bm=await createImageBitmap(new Blob([new Uint8Array(b)])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d');g.drawImage(bm,0,0);const y=Math.floor(bm.height/2);return [0,1,2,3].map(x=>g.getImageData(x,y,1,1).data[0]);},[...frT]);
+    ok('the preview box keeps its 1 px frame (read at the box edge, away from the sample)',Math.min(edT[0],edT[1],edT[2])>=195&&Math.min(edT[0],edT[1],edT[2])<=222&&edT[3]>=250,edT);
     await rngT('sw',4);await wT(60);
     await SHOT(pT,'shot-toolopts-shapes-1500.png',{clip:{x:0,y:0,width:1500,height:700}});
     await pT.keyboard.press('Escape');await wT(100);
@@ -2297,8 +2300,9 @@ print(json.dumps(out))`);
    ok('emulated forced dark: the whiteout and the highlight carry inverted inline colors (the fdx class; the highlight as boxes cut to shape), red and black shapes keep theirs untouched',eE.fw?.fdx&&eE.fw.bg==='rgb(0, 0, 0)'&&eE.fr&&!eE.fr.fdx&&eE.fr.bg==='rgb(192, 0, 0)'&&eE.fk&&!eE.fk.fdx&&eE.fk.bg==='rgb(0, 0, 0)'&&eE.hl.fdx&&eE.hl.boxes===1&&eE.hl.fill==='rgb(0, 42, 176)',[eE.fw,eE.fr,eE.fk,eE.hl]);
    const pvE=await pE.evaluate(()=>{const f=__f;f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.ToolOpts.open('pen',document.querySelector('#top')||document.body);
      const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data,w=cv.getContext('2d').getImageData(2,2,1,1).data;
-     return {fd:document.documentElement.classList.contains('fd'),px:[d[0],d[1],d[2]],bg:[w[0],w[1],w[2]]};});
-   ok('emulated forced dark: the options preview is a canvas, its box stays white and the stroke keeps its exact color',pvE.fd&&pvE.px[0]<60&&pvE.px[1]>70&&pvE.px[1]<120&&pvE.px[2]>190&&pvE.bg.every(v=>v>250),pvE);
+     const ra=document.querySelector('.to-prev').getBoundingClientRect(),rb=cv.getBoundingClientRect();
+     return {fd:document.documentElement.classList.contains('fd'),px:[d[0],d[1],d[2]],bg:[w[0],w[1],w[2]],same:['left','top','width','height'].every(q=>Math.abs(ra[q]-rb[q])<0.5)};});
+   ok('emulated forced dark: the options preview is a canvas filling its box (no div background shows), white, and the stroke keeps its exact color',pvE.fd&&pvE.px[0]<60&&pvE.px[1]>70&&pvE.px[1]<120&&pvE.px[2]>190&&pvE.bg.every(v=>v>250)&&pvE.same,pvE);
    const dtE=await pE.evaluate(async()=>{const f=__f;f.Pop?.close?.();document.querySelector('#rail [data-group="comment"]')?.click();await new Promise(r=>setTimeout(r,300));f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.setTool('pen');
      const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {pc:b.style.getPropertyValue('--pc'),inv:b.style.getPropertyValue('--pc-inv'),bg:c.backgroundColor,on:b.getAttribute('aria-pressed')};});
    ok('emulated forced dark: the lit Pen dot carries the inverse color (the button inverts it back)',dtE.on==='true'&&dtE.pc==='#1f5fd6'&&dtE.inv==='#e0a029'&&dtE.bg==='rgb(224, 160, 41)',dtE);

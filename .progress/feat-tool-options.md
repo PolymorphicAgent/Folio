@@ -134,8 +134,8 @@ Review of group C: CC1 checked (its three checks fail on the old writer, pass no
 ## Review round 3 (second re-review, 2026-12-07): fixes
 Three should-fixes (all confirmed) and seven nits. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121c_fixes.md.
 Group A:
-- [ ] DA1 the preview box is exactly the canvas's size (forced dark can't darken side bands)
-- [ ] DAN1 (and DAN5) the frame check reads a column away from a thin sample
+- [x] DA1 the preview box is exactly the canvas's size (forced dark can't darken side bands)
+- [x] DAN1 (and DAN5) the frame check reads a column away from a thin sample
 Group B:
 - [ ] DA2 toolopts.js's Pop.open comment says what the code does
 - [ ] DA3 the text bar's color check guards its real precondition (more room above, the popover fits below)
@@ -144,4 +144,5 @@ Group B:
 - [ ] DAN4 docs: a fresh stroke's /Rect within the crop plus max(1, sw/2)
 - [ ] DAN6 the ring layer check's name
 - [ ] DAN7 this note's stale Next step and the BA2 wording
+Round 3 group A done (DA1, DAN1, DAN5 confirmed, fixed): .to-prev is 224x56 centred (head.html), look.md corrected; smoke.js: box rect equals canvas rect (light and emulated forced dark), frame read at sw 1 in the box's first columns. Shown failing: old CSS (box check), ::after removed (frame check). Part 1 297, part 2 182 + 1 known, unit 276.
 Next step: fix round 3 (an implementer agent per group). This line replaces every "Next step" above.
