@@ -219,3 +219,8 @@ Four findings in round 6 (each the safe fallback, none a wrong write) and one ni
 Next step: fix round 7 (an implementer agent).
 Done (round 7, group A): AL1 confirmed (check only): the ligs.pdf narrowed edit is now 'first' to 'best' (span holds fi/ffi); fails with keepLine's count back to the \S count. AL2 confirmed: st flag removed (TextModel.split, line object, glyphMin's parameter, its unit check replaced by 'st is never taken as a join'); docs name st, ſt, ft, tt as residuals. AL3 confirmed: patch `gm:1` set in editRuns, unkeepAt, keepLine; P.n, bump and textGate's note count whitespace glyphs for covers without it; check on ligs.pdf (gm deleted, base[5]=28) asserts no white cover in the saved file and fails without the `!c.gm` branches; gm lives on the patch, so snapshots, library and backups keep it. AL4: sentence in text-and-fonts.md and a known gap in status.md. ALN1: files.md and model.md. Unit and browser part 2 pass (229).
 Next step: Opus re-review (main session)
+
+## Suite counts after review round 7
+Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 484 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 7 (text-and-fonts.md, status.md, files.md, model.md already match; no changes needed). Round 7's checklist (AL1, AL2, AL3, AL4, ALN1) is done.
+
+Next step: Opus re-review of the fix round (main session)
