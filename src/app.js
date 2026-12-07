@@ -460,6 +460,11 @@ Keys.bind(['arrowleft','arrowright'],e=>{
 Keys.bind('escape',()=>{Menu.close();if(Hooks.escape?.()) return;if(App.tool!=='select') setTool('select');else return false;});
 function onKeyDown(e){
   if(e.defaultPrevented||Dialog.stack.length) return;
+  /* [ and ] change the tool's size (its optional size(dir) hook). comboKey can't express an AltGr character; Ctrl alone and Cmd never; range, checkbox, radio, button and color inputs aren't text fields, so the keys work with the options popover focused */
+  if(App.pages.length&&(e.key==='['||e.key===']')&&!e.metaKey&&!(e.ctrlKey&&!e.altKey)&&!e.target?.closest?.('textarea,select,[contenteditable="true"],[contenteditable=""],input:not([type=range],[type=checkbox],[type=radio],[type=button],[type=submit],[type=color])')){
+    const t=Tools.get(App.tool);
+    if(t?.size){t.size(e.key===']'?1:-1);e.preventDefault();return;}
+  }
   const typing=isTyping(e.target),k=comboKey(e),b=Keys.m.get(k);
   if(b&&(!typing||b.inInput)){if(b.fn(e)!==false) e.preventDefault();return;}
   if(typing||!App.pages.length) return;

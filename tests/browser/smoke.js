@@ -1496,6 +1496,94 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await addE({k:'shape',id:'n1',x:300,y:300,w:40,h:20,fill:'#ffff00'});await addE({k:'ink',id:'n2',P:[[100,100,200,100,300,100],[100,200,300,200]]});
     await rubE('mouse',1,[[270,310],[272,310]]);await rubE('mouse',1,[[200,90],[200,100]]);
     ok('the saved size reaches 25 pt away, and Whole stroke takes the stroke whole',await eE(()=>{const o=__f.App.pages[0].objs;return o.length===1&&o[0].id==='n2'&&o[0].paths.length===1;}));
+    /* ----- v1.2.2 step E: [ and ], and the stylus's eraser end ----- */
+    const EN={button:5,buttons:32};
+    const inkNE=()=>eE(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').length);
+    const toolE=()=>eE(()=>__f.App.tool);
+    const keyE=(key,o={})=>eE(([key,o])=>{const ev=new KeyboardEvent('keydown',{key:key,bubbles:true,cancelable:true,...o});document.body.dispatchEvent(ev);return ev.defaultPrevented;},[key,o]);
+    const inkSwE=()=>eE(()=>__f.CmStyle.get('ink').sw),erSzE=()=>eE(()=>__f.CmStyle.get('eraser').size);
+    const cutE=()=>eE(()=>{const o=__f.App.pages[0].objs.find(o=>o.id==='e1');return o?o.paths.length:0;});
+    const ink3=()=>addE({k:'ink',id:'e1',P:[[100,100,150,100,200,100,250,100,300,100]]});
+    /* the eraser end erases in the Pen: the ink is cut, no ink is added, the tool is still the Pen */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;});await ink3();
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: the eraser end erases in the Pen: the drawing is cut, no ink added, the tool is still the Pen',await cutE()===2&&await inkNE()===1&&await toolE()==='pen');
+    ok('E2: the ring is released after the eraser end lifts',await eE(()=>__f.PenRing.forced===null));
+    /* during the drag the ring shows the eraser's size */
+    await ptrE('pen',2,'pointerdown',100,300,EN);await ptrE('pen',2,'pointermove',104,300,EN);await wE(60);
+    const ringE=await eE(()=>({f:__f.PenRing.forced,d:+(__f.PenRing.el?__f.PenRing.el.dataset.d:0),hidden:__f.PenRing.el?__f.PenRing.el.hidden:null}));
+    ok('E2: the ring shows the Eraser size (20 pt at zoom 1) during the eraser end drag',ringE.f==='eraser'&&Math.abs(ringE.d-20)<0.5&&ringE.hidden===false,ringE);
+    await SHOT(pE,'shot-eraser-end-ring-1500.png',{clip:{x:300,y:250,width:400,height:200}});
+    await ptrE('pen',2,'pointerup',104,300,EN);await wE(100);
+    /* in Select: nothing selected; over a selected shape it goes */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();await addE({k:'shape',id:'s1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: the eraser end erases in Select and selects nothing',await cutE()===2&&await eE(()=>__f.Sel.ids.size===0)&&await toolE()==='select');
+    await eE(()=>__f.Sel.set(__f.App.pages[0].id,['s1']));await wE(100);
+    await rubE('pen',2,[[340,320],[340,330]],EN);
+    ok('E2: over a shape that is selected in Select, it is erased',!(await idsE()).includes('s1'),await idsE());
+    /* the pen tip in Select still selects */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'shape',id:'s1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await rubE('pen',3,[[340,325],[340,325]]);
+    ok('E2: the pen tip still selects in Select',await eE(()=>__f.Sel.ids.has('s1'))&&await idsE()==='s1');
+    /* in Hand: no pan */
+    await resetE();await eE(()=>{__f.setTool('hand');document.querySelector('#desk').scrollTop=0;});await ink3();
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: the eraser end erases in Hand, with no pan',await cutE()===2&&await eE(()=>document.querySelector('#desk').scrollTop===0)&&await toolE()==='hand');
+    /* the pen tip in the Pen still draws */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;});
+    await rubE('pen',4,[[100,500],[140,520],[180,500]]);
+    ok('E2: the pen tip still draws in the Pen',await inkNE()===1);
+    /* M12: draw, erase part, draw again within 1.5 s: a new drawing */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;__f.CmStyle.save('ink',{sw:2,color:'#C62828',opacity:1});});
+    await ptrE('pen',4,'pointerdown',100,600,{});await ptrE('pen',4,'pointermove',150,600,{});await ptrE('pen',4,'pointermove',200,600,{});await ptrE('pen',4,'pointerup',200,600,{});
+    await rubE('pen',5,[[150,590],[150,600],[150,610]],EN);
+    await ptrE('pen',6,'pointerdown',100,650,{});await ptrE('pen',6,'pointermove',150,650,{});await ptrE('pen',6,'pointermove',200,650,{});await ptrE('pen',6,'pointerup',200,650,{});await wE(100);
+    ok('E2: a stroke drawn right after an erase starts a new drawing, not joined to the cut one',await inkNE()===2,await inkNE());
+    /* another group: nothing happens */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await pE.click('#rail [data-group="edit"]');await wE(250);
+    await eE(()=>__f.setTool('select'));
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: in another group the eraser end does nothing',await cutE()===1);
+    await pE.click('#rail [data-group="comment"]');await wE(250);
+    /* a touch during the eraser end drag adds nothing */
+    await resetE();await eE(()=>__f.setTool('pen'));await ink3();
+    await ptrE('pen',7,'pointerdown',200,100,EN);
+    const n7=await inkNE();await ptrE('touch',8,'pointerdown',300,300,{});await ptrE('touch',8,'pointerup',300,300,{});
+    await ptrE('pen',7,'pointerup',200,100,EN);await wE(100);
+    ok('E2: a touch during the eraser end drag adds nothing',await inkNE()===n7);
+    /* the keys */
+    await eE(()=>{__f.setTool('pen');__f.CmStyle.save('ink',{sw:2});});
+    await keyE(']');ok('E1: ] thickens the Pen one rung',await inkSwE()===3);
+    await keyE('[');await keyE('[');ok('E1: [ thins it',await inkSwE()===1.5);
+    await eE(()=>__f.CmStyle.save('ink',{sw:2.5}));await keyE(']');ok('E1: from between two rungs, the next rung up',await inkSwE()===3);
+    await eE(()=>__f.CmStyle.save('ink',{sw:24}));const pv=await keyE(']');ok('E1: at the top of the Pen ladder it stays',await inkSwE()===24&&pv===true);
+    await eE(()=>__f.CmStyle.save('ink',{sw:0.5}));await keyE('[');ok('E1: and at the bottom',await inkSwE()===0.5);
+    await eE(()=>__f.CmStyle.save('ink',{sw:2}));
+    await keyE(']',{altKey:true});ok('E1: ] with Alt alone works',await inkSwE()===3);
+    await keyE(']',{altKey:true,ctrlKey:true});ok('E1: ] with Ctrl+Alt (AltGr) works',await inkSwE()===4);
+    const pc=await keyE(']',{ctrlKey:true});ok('E1: Ctrl alone does nothing',await inkSwE()===4&&pc===false);
+    await keyE(']',{metaKey:true});ok('E1: Cmd does nothing',await inkSwE()===4);
+    await eE(()=>{__f.setTool('eraser');__f.CmStyle.save('eraser',{size:10});});
+    await keyE(']');ok('E1: ] enlarges the Eraser along its ladder',await erSzE()===12);
+    await eE(()=>__f.CmStyle.save('eraser',{size:7}));await keyE('[');ok('E1: [ from between rungs goes to the next one down',await erSzE()===6);
+    await eE(()=>__f.CmStyle.save('eraser',{size:60}));await keyE(']');ok('E1: the Eraser stops at 60',await erSzE()===60);
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));await keyE('[');ok('E1: and at 2',await erSzE()===2);
+    await eE(()=>{__f.setTool('select');});const pn=await keyE(']');ok('E1: a tool without a size leaves the keys alone',pn===false&&await erSzE()===2);
+    /* typing in a text field */
+    await eE(()=>{__f.setTool('pen');__f.CmStyle.save('ink',{sw:2});const i=document.createElement('input');i.type='text';i.id='tmp-ti';document.body.append(i);i.focus();});
+    const tp=await eE(()=>{const ev=new KeyboardEvent('keydown',{key:']',bubbles:true,cancelable:true});document.querySelector('#tmp-ti').dispatchEvent(ev);return ev.defaultPrevented;});
+    ok('E1: typing ] in a text field does nothing',tp===false&&await inkSwE()===2);
+    await eE(()=>document.querySelector('#tmp-ti').remove());
+    /* with the Eraser's options open and a slider focused, ] changes the stored size and the slider */
+    await eE(()=>{__f.setTool('eraser');__f.CmStyle.save('eraser',{size:10});});
+    await pE.click('#strip [data-tool="eraser"]');await wE(300);
+    ok('E1: the options are open',await eE(()=>__f.ToolOpts.isOpen('eraser')));
+    await eE(()=>document.querySelector('.to-pop input[type=range]').focus());
+    await pE.keyboard.press(']');await wE(150);
+    ok('E1: with the options open and the slider focused, ] changes the size and the slider',await erSzE()===12&&await eE(()=>+document.querySelector('.to-pop input[type=range]').value)===12,[await erSzE()]);
+    await pE.keyboard.press('Escape');await wE(120);
     /* a saved size survives a reload */
     await eE(()=>__f.CmStyle.save('eraser',{size:23}));await pE.reload();await pE.waitForFunction(()=>window.__f);
     ok('a saved Eraser size survives a reload',await eE(()=>__f.CmStyle.get('eraser').size===23));

@@ -211,6 +211,15 @@ function fcGeom(a){
 }
 /* ===== end of file comments' geometry ===== */
 
+/* ===== Size ladders (pure, unit-tested) ===== */
+/* [ and ] step a size through a ladder: from a value between two rungs, the next rung that way; at the ends the value stays */
+function stepLadder(L,v,dir){
+  if(dir>0){for(const r of L) if(r>v+1e-9) return r;return v;}
+  for(let i=L.length-1;i>=0;i--) if(L[i]<v-1e-9) return L[i];
+  return v;
+}
+/* ===== end of size ladders ===== */
+
 /* ===== The Eraser (v1.2.2): rubs out Folio's own comments (anything with `ann`) ===== */
 /* Each comment type may carry `erase(o, S, R)`: S = {x0,y0,x1,y1} in native page points (a point when both ends match), R the radius;
    true when the eraser touches it and it goes whole. A type without the hook falls back to its turned box, so a future comment type is erasable.
@@ -366,7 +375,23 @@ const Eraser={
 Tools.add({id:'eraser',label:'Eraser',icon:'eraser',key:'e',compact:true,pin:true,last:true,
   enter(){Eraser.hint();},
   leave(){status('');},
+  size(dir){CmStyle.save('eraser',{size:stepLadder(ER_LADDER,CmStyle.get('eraser').size||10,dir)});},/* [ and ] (app.js) */
   down(e,hit){if(e.button!==0) return;Eraser.start(e,hit);}
+});
+const ER_LADDER=[2,3,4,6,8,10,12,16,20,24,30,40,50,60];/* the radii [ and ] step through, in page points */
+/* A stylus's eraser end erases in every tool of the Annotate group, with the Eraser's size and mode, without changing the tool */
+Boot.push(()=>{
+  $('#desk').addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='pen'||!(e.button===5||(e.buttons&32))||!App.pages.length||App.group!=='comment'||App.pinching||Drag.cur||Dialog.stack.length) return;
+    if(e.target.closest?.('input,textarea,[contenteditable="true"],[contenteditable=""]')) return;
+    const hit=pageAtPoint(e.clientX,e.clientY);
+    if(!hit) return;
+    e.preventDefault();e.stopPropagation();
+    PenRing.forced='eraser';PenRing.touch=false;PenRing.at(e.clientX,e.clientY);
+    const pid=e.pointerId,f=ev=>{if(ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);};
+    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);
+    Eraser.start(e,hit);
+  },true);
 });
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
 /* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */

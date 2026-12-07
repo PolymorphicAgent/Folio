@@ -515,6 +515,7 @@ function lineTool(id,arrow,key){
 lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
+const PEN_LADDER=[0.5,1,1.5,2,3,4,5,6,8,10,12,16,20,24];/* the thicknesses [ and ] step through */
 const Pen={last:null,stylus:false,
   /* Prefs stylusOnly: a finger never draws in the Pen tool, it pans the page; a mouse and a stylus draw */
   only(){return Prefs.get('stylusOnly',false)===true;},
@@ -546,6 +547,7 @@ bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='pen') Pen.hint();});
 Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   enter(){Pen.hint();},
   leave(){status('');Pen.last=null;},
+  size(dir){const sw=stepLadder(PEN_LADDER,CmStyle.get('ink').sw||1,dir);CmStyle.save('ink',{sw});},/* [ and ] (app.js) */
   down(e,hit){
     if(e.button!==0||!hit||App.pinching) return;
     if(Pen.touchPan(e)) return;

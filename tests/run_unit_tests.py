@@ -131,6 +131,7 @@ def build_harness():
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
         between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
+        between(read('eraser.js'), '/* ===== Size ladders (pure', '/* ===== end of size ladders'),
         between(read('eraser.js'), "/* ===== File comments' geometry (pure", "/* ===== end of file comments' geometry"),
         between(read('fonts.js'), '/* ===== Font files (pure', '/* ===== end of font files'),
         between(read('fonts.js'), '/* ===== Font chooser order (pure', '/* ===== end of font chooser order'),
@@ -696,6 +697,11 @@ LATER.push((async()=>{
      a?.auth==='owner'&&a.user==='u1'&&H(a.key)===H(k3)&&b?.auth==='user'&&c===null&&u6?.auth==='user'&&o6?.auth==='owner'&&H(u6.key)===H(o6.key)&&w6===null&&back==='a string');
  })().catch(e=>ok('the decryption checks ran',false,String(e))));}
 
+// --- v1.2.2 size ladders for [ and ]
+{const L=[2,3,4,6,8,10];
+ ok('ladder: up from a rung goes to the next',stepLadder(L,4,1)===6&&stepLadder(L,4,-1)===3);
+ ok('ladder: from between two rungs, the next one in that direction',stepLadder(L,5,1)===6&&stepLadder(L,5,-1)===4&&stepLadder(L,0.5,1)===2);
+ ok('ladder: at the ends nothing changes',stepLadder(L,10,1)===10&&stepLadder(L,2,-1)===2&&stepLadder(L,99,1)===99&&stepLadder(L,1,-1)===1);}
 // --- v1.2.2 The eraser: the capsule, the splitter, whole-object tests, file comments' geometry
 {const S={x0:0,y0:0,x1:0,y1:0},at=(x,y)=>({x0:x,y0:y,x1:x,y1:y});
  {const out=eraseInk([[-20,0,20,0]],S,5,'partial');
