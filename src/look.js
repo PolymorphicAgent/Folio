@@ -210,6 +210,7 @@ Boot.push(()=>{
    kept exactly either way. */
 const fdRGB=c=>{const m=String(c||'').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);if(!m) return null;let x=m[1];if(x.length===3) x=[...x].map(d=>d+d).join('');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16));return {v,y:(v[0]*299+v[1]*587+v[2]*114)/1000};};
 const fdInv=c=>{const q=fdRGB(c);return q?'#'+q.v.map(n=>(255-n).toString(16).padStart(2,'0')).join(''):c;};
+PenDot.inv=fdInv;{const ap0=FD.apply;FD.apply=function(...a){const r=ap0.apply(this,a);PenDot.paint();return r;};}/* the Pen's dot follows forced dark turning on or off */
 const fdFg=c=>{const q=fdRGB(c);return !!q&&q.y<128;};
 const fdBg=c=>{const q=fdRGB(c);return !!q&&q.y>150;};
 const FDX={

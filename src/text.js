@@ -320,30 +320,52 @@ function setTextProp(list,p,k,v,from){
 const PALETTE=['#000000','#434A57','#8A93A3','#FFFFFF','#C62828','#E8710A','#F2C200','#2E7D32','#1F5FD6','#7B3FC4'];
 const Pop={
   cur:null,
-  open(anchor,content){
+  /* opts.exempt:false makes a press on the anchor count as outside (it closes the popover before the anchor's own click runs) */
+  open(anchor,content,cls,opts){
     this.close();
-    const el=h('div',{class:'pop',role:'dialog'},content);
+    const el=h('div',{class:'pop'+(cls?' '+cls:''),role:'dialog'},content);
     document.body.append(el);
-    const r=anchor.getBoundingClientRect(),w=el.offsetWidth,hh=el.offsetHeight;
-    let y=r.bottom+6;
-    if(y+hh>innerHeight-8) y=Math.max(8,r.top-hh-6);
+    const r=anchor.getBoundingClientRect(),w=el.offsetWidth;
+    let hh=el.offsetHeight;
+    /* below the anchor unless it doesn't fit there and does fit above; if it fits on neither side, the side with more room, capped to that room (it scrolls) */
+    const below=innerHeight-8-(r.bottom+6),above=r.top-6-8;
+    let up=false;
+    if(hh>below){
+      if(hh<=above) up=true;
+      else{
+        up=above>below;
+        el.style.maxHeight=Math.max(120,up?above:below)+'px';el.style.overflowY='auto';
+        hh=el.offsetHeight;
+      }
+    }
+    const y=up?Math.max(8,r.top-hh-6):r.bottom+6;
     el.style.left=clamp(r.left,8,innerWidth-w-8)+'px';el.style.top=y+'px';
     const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();anchor.focus?.();}};
-    const down=e=>{if(!el.contains(e.target)&&!anchor.contains(e.target)) this.close();};
+    const exempt=!opts||opts.exempt!==false;
+    const down=e=>{if(!el.contains(e.target)&&!(exempt&&anchor.contains(e.target))) this.close();};
     document.addEventListener('keydown',key,true);
     setTimeout(()=>{if(this.cur?.el===el) document.addEventListener('pointerdown',down,true);},0);
     this.cur={el,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
-    el.querySelector('button,input')?.focus({preventScroll:true});
+    el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   },
   close(){if(this.cur){this.cur.off();this.cur.el.remove();this.cur=null;}}
 };
-function colorPop(anchor,val,fn,none,pal=PALETTE){
+/* The swatch grid with its custom color input, shared by colorPop (which closes after a pick) and the tools' options (which stay open).
+   pick(c) runs for a swatch (c is null for None), custom(c) for the custom input. Returns {el, mark(v), noneOff(b)}. */
+function swatchGrid(val,pick,custom,none,pal=PALETTE){
   const cur=String(val||'').toLowerCase();
-  const grid=h('div','sw-grid',...[...(none?['']:[]),...pal].map(c=>h('button',{type:'button',class:'sw'+(c?'':' none')+(c.toLowerCase()===cur?' on':''),
-    title:c||'None','aria-label':c||'None',style:c?{background:c}:null,onclick:()=>{fn(c||null);Pop.close();}})));
-  const custom=h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(val||'')?val:'#000000','aria-label':'Custom color'});
-  custom.addEventListener('input',()=>fn(custom.value));
-  Pop.open(anchor,h('div',null,grid,h('label','sw-custom',h('span',null,'Custom color'),custom)));
+  const grid=h('div','sw-grid',...[...(none?['']:[]),...pal].map(c=>h('button',{type:'button',class:'sw'+(c?'':' none')+(c.toLowerCase()===cur?' on':''),'data-c':c.toLowerCase(),
+    title:c||'None','aria-label':c||'None',style:c?{background:c}:null,onclick:()=>pick(c||null)})));
+  const inp=h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(val||'')?val:'#000000','aria-label':'Custom color'});
+  inp.addEventListener('input',()=>custom(inp.value));
+  return {
+    el:h('div',null,grid,h('label','sw-custom',h('span',null,'Custom color'),inp)),
+    mark(v){const c=String(v||'').toLowerCase();for(const b of grid.querySelectorAll('.sw')) b.classList.toggle('on',b.dataset.c===c);if(/^#[0-9a-f]{6}$/i.test(c)) inp.value=c;},
+    noneOff(off){const b=grid.querySelector('.sw.none');if(b) b.disabled=!!off;}
+  };
+}
+function colorPop(anchor,val,fn,none,pal=PALETTE){
+  Pop.open(anchor,swatchGrid(val,c=>{fn(c);Pop.close();},fn,none,pal).el);
 }
 function colorRow(label,val,fn,lk,none,pal=PALETTE){
   const sw=h('div','op-swatches'),mark=v=>{for(const b of sw.querySelectorAll('.sw')) b.classList.toggle('on',b.dataset.c===String(v||'').toLowerCase());};

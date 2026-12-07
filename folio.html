@@ -93,6 +93,7 @@ button:disabled{cursor:default}
 .tool{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px 0 9px;border-radius:var(--r-s);color:var(--ink);font-weight:500;white-space:nowrap;flex:none}
 .tool:hover:not(:disabled){background:var(--chrome-2)}
 .tool[aria-pressed="true"]{background:var(--hl);color:var(--hl-ink);border-radius:5px 10px 6px 9px/9px 5px 10px 6px}
+.tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl)}/* the tool in use stays lit under the pointer: clicking it again opens its options and leaves the pointer there */
 .tool:disabled{opacity:.4}
 .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
 .note{color:var(--ink-3);padding:0 6px;white-space:nowrap}
@@ -669,6 +670,7 @@ body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .menu .sw{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line-2)}
 /* ===== Stage 5 part 2: a browser forcing dark pages (FD in look.js) ===== */
 html.fd .tool[aria-pressed="true"]{background:var(--hl-inv);color:var(--hl-ink-inv);filter:invert(1)}
+html.fd .tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl-inv)}
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */
@@ -1070,6 +1072,30 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
 @media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
+/* tool options popover */
+.to-pop{width:272px;max-height:calc(100vh - 16px);overflow-y:auto}
+.to-title{font-weight:600;margin-bottom:8px}
+.to-prev{position:relative;width:224px;height:56px;margin:0 auto 10px;border-radius:var(--r-s,6px);background:#fff;overflow:hidden}
+.to-prev .to-cv{display:block;width:224px;height:56px}
+.to-prev::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);pointer-events:none}
+.to-pop .sw-grid.six{grid-template-columns:repeat(6,26px)}
+.to-sec{margin-top:10px}
+.to-lab{font-size:12.5px;color:var(--ink-2);margin-bottom:6px}
+.to-head{display:flex;justify-content:space-between;align-items:baseline}
+.to-head .to-lab{margin-bottom:2px}
+.to-out{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12.5px}
+.to-sec .range{width:100%;margin:2px 0}
+.to-pre{display:flex;gap:6px;margin-top:4px}
+.to-pre button{flex:1;height:26px;display:grid;place-items:center;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line-2)}
+.to-pre button i{display:block;width:70%;background:var(--ink);border-radius:2px}
+.to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.to-choice{display:flex;gap:6px}
+.to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+#strip .tool[data-tool="pen"]{position:relative}
+#strip .tool[data-tool="pen"]::after{content:"";position:absolute;left:21px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--pc,#c62828);border:2px solid currentColor;box-sizing:content-box;margin:-2px;pointer-events:none}
+html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
+.pen-ring{position:fixed;left:0;top:0;z-index:860;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:none;box-sizing:border-box}
+.pen-ring[hidden]{display:none}
 /* @@CSS */
 </style>
 </head>
@@ -1947,9 +1973,11 @@ function startPan(e){
   let moved=false;
   try{d.setPointerCapture(e.pointerId);}catch(_){}
   d.classList.add('panning');
-  const move=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;if(Math.abs(dx)+Math.abs(dy)>3) moved=true;d.scrollLeft=sx-dx;d.scrollTop=sy-dy;};
-  const up=()=>{d.classList.remove('panning');d.removeEventListener('pointermove',move);d.removeEventListener('pointerup',up);d.removeEventListener('pointercancel',up);if(moved) suppressClick();};
+  const id=e.pointerId;/* only the pointer that started the pan moves it */
+  const move=ev=>{if(ev.pointerId!==id) return;const dx=ev.clientX-x0,dy=ev.clientY-y0;if(Math.abs(dx)+Math.abs(dy)>3) moved=true;d.scrollLeft=sx-dx;d.scrollTop=sy-dy;};
+  const up=ev=>{if(ev&&ev.pointerId!==id) return;d.classList.remove('panning');d.removeEventListener('pointermove',move);d.removeEventListener('pointerup',up);d.removeEventListener('pointercancel',up);if(moved) suppressClick();};
   d.addEventListener('pointermove',move);d.addEventListener('pointerup',up);d.addEventListener('pointercancel',up);
+  return up;/* ends the pan early */
 }
 function hitPage(e){
   const w=e.target.closest?.('#pages .pw');
@@ -2018,7 +2046,7 @@ function splitMenu(sp){
   return sp.items.map(m=>{
     if(m==='-'||m==='|') return '-';
     const t=Tools.get(m),a=!t&&Actions.m[m];
-    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>setTool(m)};
+    if(t) return {label:t.label,checked:App.tool===m,kbd:t.key?t.key.toUpperCase():undefined,run:()=>chooseTool(m)};
     if(a) return {label:a.label,icon:a.icon,kbd:a.kbd,disabled:actOff(a),run:()=>Actions.run(m)};
     return null;
   }).filter(Boolean);
@@ -2069,7 +2097,7 @@ let stripBack=null;
 function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
-  const main=h('button',{type:'button',class:'tool main',onclick:e=>setTool(e.currentTarget.dataset.tool)});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>chooseTool(e.currentTarget.dataset.tool)});
   const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
     onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
   w.append(main,arrow);
@@ -2087,7 +2115,7 @@ function renderStrip(){
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
     if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
-      title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>setTool(t.id)}));
+      title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>chooseTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
   }
@@ -2143,6 +2171,18 @@ function setTool(id){
   t.enter?.();
   bus.emit('tool',id);
   Inspector.render();
+}
+/* Choosing a tool from the strip, a split button, More's menu or its key: the tool already in use with an `again(anchor)` hook
+   gets that call instead (its options open or close); anything else is setTool. */
+function toolAnchor(id){
+  const b=stripBtn(id);
+  /* a button hidden in More (.ovf is display:none) can't anchor a popover: the More button does */
+  return b&&!b.closest('.ovf')?b:$('#strip>.more')||b;
+}
+function chooseTool(id){
+  const t=Tools.get(id);
+  if(t?.again&&App.tool===id){const a=toolAnchor(id);if(a){t.again(a);return;}}
+  setTool(id);
 }
 function setGroup(id){
   App.group=id;
@@ -2419,7 +2459,7 @@ function onKeyDown(e){
   }
   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.length===1){
     const g=group(App.group),t=Object.values(Tools.m).find(t=>t.key===k&&((UNIVERSAL.includes(t.id)&&!g.bare)||groupTools(g).includes(t.id)));
-    if(t){e.preventDefault();setTool(t.id);}
+    if(t){e.preventDefault();chooseTool(t.id);}
   }
 }
 
@@ -5299,30 +5339,52 @@ function setTextProp(list,p,k,v,from){
 const PALETTE=['#000000','#434A57','#8A93A3','#FFFFFF','#C62828','#E8710A','#F2C200','#2E7D32','#1F5FD6','#7B3FC4'];
 const Pop={
   cur:null,
-  open(anchor,content){
+  /* opts.exempt:false makes a press on the anchor count as outside (it closes the popover before the anchor's own click runs) */
+  open(anchor,content,cls,opts){
     this.close();
-    const el=h('div',{class:'pop',role:'dialog'},content);
+    const el=h('div',{class:'pop'+(cls?' '+cls:''),role:'dialog'},content);
     document.body.append(el);
-    const r=anchor.getBoundingClientRect(),w=el.offsetWidth,hh=el.offsetHeight;
-    let y=r.bottom+6;
-    if(y+hh>innerHeight-8) y=Math.max(8,r.top-hh-6);
+    const r=anchor.getBoundingClientRect(),w=el.offsetWidth;
+    let hh=el.offsetHeight;
+    /* below the anchor unless it doesn't fit there and does fit above; if it fits on neither side, the side with more room, capped to that room (it scrolls) */
+    const below=innerHeight-8-(r.bottom+6),above=r.top-6-8;
+    let up=false;
+    if(hh>below){
+      if(hh<=above) up=true;
+      else{
+        up=above>below;
+        el.style.maxHeight=Math.max(120,up?above:below)+'px';el.style.overflowY='auto';
+        hh=el.offsetHeight;
+      }
+    }
+    const y=up?Math.max(8,r.top-hh-6):r.bottom+6;
     el.style.left=clamp(r.left,8,innerWidth-w-8)+'px';el.style.top=y+'px';
     const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();anchor.focus?.();}};
-    const down=e=>{if(!el.contains(e.target)&&!anchor.contains(e.target)) this.close();};
+    const exempt=!opts||opts.exempt!==false;
+    const down=e=>{if(!el.contains(e.target)&&!(exempt&&anchor.contains(e.target))) this.close();};
     document.addEventListener('keydown',key,true);
     setTimeout(()=>{if(this.cur?.el===el) document.addEventListener('pointerdown',down,true);},0);
     this.cur={el,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
-    el.querySelector('button,input')?.focus({preventScroll:true});
+    el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   },
   close(){if(this.cur){this.cur.off();this.cur.el.remove();this.cur=null;}}
 };
-function colorPop(anchor,val,fn,none,pal=PALETTE){
+/* The swatch grid with its custom color input, shared by colorPop (which closes after a pick) and the tools' options (which stay open).
+   pick(c) runs for a swatch (c is null for None), custom(c) for the custom input. Returns {el, mark(v), noneOff(b)}. */
+function swatchGrid(val,pick,custom,none,pal=PALETTE){
   const cur=String(val||'').toLowerCase();
-  const grid=h('div','sw-grid',...[...(none?['']:[]),...pal].map(c=>h('button',{type:'button',class:'sw'+(c?'':' none')+(c.toLowerCase()===cur?' on':''),
-    title:c||'None','aria-label':c||'None',style:c?{background:c}:null,onclick:()=>{fn(c||null);Pop.close();}})));
-  const custom=h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(val||'')?val:'#000000','aria-label':'Custom color'});
-  custom.addEventListener('input',()=>fn(custom.value));
-  Pop.open(anchor,h('div',null,grid,h('label','sw-custom',h('span',null,'Custom color'),custom)));
+  const grid=h('div','sw-grid',...[...(none?['']:[]),...pal].map(c=>h('button',{type:'button',class:'sw'+(c?'':' none')+(c.toLowerCase()===cur?' on':''),'data-c':c.toLowerCase(),
+    title:c||'None','aria-label':c||'None',style:c?{background:c}:null,onclick:()=>pick(c||null)})));
+  const inp=h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(val||'')?val:'#000000','aria-label':'Custom color'});
+  inp.addEventListener('input',()=>custom(inp.value));
+  return {
+    el:h('div',null,grid,h('label','sw-custom',h('span',null,'Custom color'),inp)),
+    mark(v){const c=String(v||'').toLowerCase();for(const b of grid.querySelectorAll('.sw')) b.classList.toggle('on',b.dataset.c===c);if(/^#[0-9a-f]{6}$/i.test(c)) inp.value=c;},
+    noneOff(off){const b=grid.querySelector('.sw.none');if(b) b.disabled=!!off;}
+  };
+}
+function colorPop(anchor,val,fn,none,pal=PALETTE){
+  Pop.open(anchor,swatchGrid(val,c=>{fn(c);Pop.close();},fn,none,pal).el);
 }
 function colorRow(label,val,fn,lk,none,pal=PALETTE){
   const sw=h('div','op-swatches'),mark=v=>{for(const b of sw.querySelectorAll('.sw')) b.classList.toggle('on',b.dataset.c===String(v||'').toLowerCase());};
@@ -5970,8 +6032,8 @@ Object.assign(ICONS,{
 });
 const NOTE=20;
 const HLP=['#FFE45E','#A6E87D','#8FD0FF','#FF9FD0','#FFBE6B','#CDB2FF'];
-const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E'},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
-  shape:{stroke:'#C62828',sw:2,fill:null,dash:false},line:{color:'#C62828',sw:2,dash:false},ink:{color:'#C62828',sw:2},box:{bd:'#C62828'}};
+const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E',opacity:1},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
+  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'}};
 /* Last-used style per kind of comment, remembered across sessions */
 const CmStyle={
   d:(()=>{const s=Prefs.get('cmStyle',{})||{},d={};for(const k in CM_DEF) d[k]={...CM_DEF[k],...(s[k]&&typeof s[k]==='object'?s[k]:{})};return d;})(),
@@ -5981,6 +6043,7 @@ const CmStyle={
     if(!d) return;
     for(const key in v) if(key in CM_DEF[k]) d[key]=v[key];
     Prefs.set('cmStyle',this.d);
+    bus.emit('cmstyle',k);
   }
 };
 const cmKind=o=>o.type==='markup'?o.kind:o.type==='shape'?'shape':o.type==='text'?'box':o.type;
@@ -6289,7 +6352,9 @@ ObjTypes.ink={
 const MK={hl:'Highlight',ul:'Underline',so:'Strikethrough'};
 function mkMarkup(kind,Q){
   const st=CmStyle.get(kind);
-  return {id:uid('o'),type:'markup',kind,color:st.color,rot:0,...markupBox(Q.quads),sel:Q.text.slice(0,2000),ann:mkAnn()};
+  const o={id:uid('o'),type:'markup',kind,color:st.color,rot:0,...markupBox(Q.quads),sel:Q.text.slice(0,2000),ann:mkAnn()};
+  if(st.opacity<1) o.opacity=st.opacity;
+  return o;
 }
 const inTextLayer=n=>!!(n&&(n.nodeType===1?n:n.parentElement)?.closest?.('.textLayer'));
 const selInText=s=>!!(s&&s.rangeCount&&!s.isCollapsed&&(inTextLayer(s.anchorNode)||inTextLayer(s.focusNode)));
@@ -6405,6 +6470,7 @@ function shapeTool(id,shape,key){
       const o={id:uid('o'),type:'shape',shape,stroke:st.stroke,sw:st.sw,x:hit.x-48,y:hit.y-32,w:96,h:64,rot:R?360-R:0,ann:mkAnn()};
       if(st.fill) o.fill=st.fill;
       if(st.dash) o.dash=true;
+      if(st.opacity<1) o.opacity=st.opacity;
       if(!o.stroke&&!o.fill) o.stroke=CM_DEF.shape.stroke;
       let live=false;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
@@ -6438,6 +6504,7 @@ function lineTool(id,arrow,key){
       const v=hit.v,p=hit.p,st=CmStyle.get('line'),A={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
       const o={id:uid('o'),type:'line',color:st.color,sw:st.sw,x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};
       if(st.dash) o.dash=true;
+      if(st.opacity<1) o.opacity=st.opacity;
       if(arrow) o.a1='open';
       const to=(cx,cy,snap)=>{
         let dx=cx-x0,dy=cy-y0;
@@ -6461,27 +6528,52 @@ function lineTool(id,arrow,key){
 lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
-const Pen={last:null};
+const Pen={last:null,stylus:false,
+  /* Prefs stylusOnly: a finger never draws in the Pen tool, it pans the page; a mouse and a stylus draw */
+  only(){return Prefs.get('stylusOnly',false)===true;},
+  setOnly(v){Prefs.set('stylusOnly',!!v);bus.emit('prefs','stylusOnly');},
+  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');}
+};
+bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='pen') Pen.hint();});
 Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
-  enter(){status('Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
+  enter(){Pen.hint();},
   leave(){status('');Pen.last=null;},
   down(e,hit){
     if(e.button!==0||!hit||App.pinching) return;
+    if(e.pointerType==='touch'&&Pen.only()){
+      /* stylus only: a finger pans (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored */
+      if(e.isPrimary===false||Pen.stylus) return;
+      e.preventDefault();
+      const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
+      d.addEventListener('pointerdown',second,true);
+      const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
+      d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
+      Pen.pan=stop;
+      return;
+    }
+    if(e.pointerType==='pen'){
+      /* a stylus stroke ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
+      if(Pen.pan){Pen.pan();Pen.pan=null;}
+      Pen.stylus=true;
+      const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+      window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
+    }
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
     let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'):null;
-    if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw)) o=null;
-    const base=o?inkAbs(o):[],pts=[hit.x,hit.y],tol=0.6/App.z;
+    if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
+    const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
+    const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
     History.push('Draw');
-    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};p.objs.push(o);}
+    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);}
     setInk(o,[...base,pts]);syncObjs(v);
     let raf=0;
     const draw=()=>{raf=0;setInk(o,[...base,pts]);paintObj(v,o);};
     Drag.track(e,ev=>{
       const cs=ev.getCoalescedEvents?.();
       for(const c of cs?.length?cs:[ev]){
-        const P=clientToNative(v,c.clientX,c.clientY),n=pts.length;
+        const P=inPg(clientToNative(v,c.clientX,c.clientY)),n=pts.length;
         if(Math.hypot(P.x-pts[n-2],P.y-pts[n-1])>=tol) pts.push(P.x,P.y);
       }
       if(!raf) raf=requestAnimationFrame(draw);
@@ -6493,6 +6585,42 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     },()=>{cancelAnimationFrame(raf);History.revert();});
   }
 });
+
+/* The pen's color dot on its strip button, and a ring under the pointer showing the stroke's thickness at the zoom */
+const PenDot={
+  inv:c=>c,/* look.js sets the forced-dark inverse */
+  paint(){const b=$('#strip [data-tool="pen"]');if(b) {const c=CmStyle.get('ink').color;b.style.setProperty('--pc',c);b.style.setProperty('--pc-inv',PenDot.inv(c));}}
+};
+{
+  const rs0=renderStrip;
+  renderStrip=function(...a){const r=rs0.apply(this,a);PenDot.paint();return r;};
+  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}});
+}
+const PenRing={
+  el:null,x:0,y:0,touch:false,
+  hide(){if(this.el) this.el.hidden=true;},
+  pageAt(x,y){return document.elementFromPoint(x,y)?.closest?.('#pages .pw')?._v||null;},
+  /* show it at a client point for a mouse or stylus; never for touch, off the pages, with another tool or during a pinch */
+  at(x,y){
+    this.x=x;this.y=y;
+    const v=App.tool==='pen'&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
+    if(!v||!v.p){this.hide();return;}
+    if(!this.el){this.el=h('div',{class:'pen-ring',hidden:true,'aria-hidden':'true'});document.body.append(this.el);}
+    const d=Math.max(6,(CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
+    s.width=s.height=d+'px';s.transform=`translate(${x-d/2}px,${y-d/2}px)`;this.el.dataset.d=d.toFixed(2);this.el.hidden=false;
+  },
+  refresh(){if(this.el&&!this.el.hidden) this.at(this.x,this.y);},
+  ev(e){
+    if(e.pointerType==='touch'){this.touch=true;this.hide();return;}
+    this.touch=false;this.at(e.clientX,e.clientY);
+  }
+};
+for(const t of ['pointermove','pointerdown']) window.addEventListener(t,e=>PenRing.ev(e),{capture:true,passive:true});
+document.documentElement.addEventListener('pointerleave',()=>PenRing.hide());
+window.addEventListener('blur',()=>PenRing.hide());
+window.addEventListener('scroll',()=>PenRing.refresh(),{capture:true,passive:true});/* the page moves under a still pointer */
+bus.on('tool',()=>PenRing.hide());
+for(const t of ['pinch','zoom']) bus.on(t,()=>{if(t==='pinch') PenRing.hide();else requestAnimationFrame(()=>PenRing.refresh());});
 
 /* ===== Text box: a bordered text comment (click for a 2.5-inch box, or drag to set its width) ===== */
 Tools.add({id:'textbox',label:'Text box',icon:'textbox',key:'x',
@@ -6721,7 +6849,12 @@ function styleSec(o,p,lk){
     };
     s.append(h('div','op-grid',end('Start','a0'),end('End','a1')));
   }
-  if(t!=='note') s.append(ObjPanel.opacityRow(L,p,lk));
+  if(t!=='note'){
+    /* the opacity is remembered for the kind, as color and width are (the options popover and the next item drawn use it) */
+    const row=ObjPanel.opacityRow(L,p,lk);
+    row.querySelector('input')?.addEventListener('input',e=>CmStyle.save(cmKind(L[0]),{opacity:+e.target.value/100}));
+    s.append(row);
+  }
   return s;
 }
 let cmPanelTa=null;
@@ -9358,6 +9491,12 @@ function headOps(kind,x,y,dir,sw){
   if(kind==='diamond'){const d=r*1.3;return `${P(x-d,y)} m ${P(x,y-d)} l ${P(x+d,y)} l ${P(x,y+d)} l h f\n`;}
   return '';
 }
+/* The room an ink's stroke needs past its box: half the width less the nearest point's distance to an edge (0 for a stroke just drawn, more once its width grew or the drawing shrank) */
+function inkPad(o,sw){
+  let dm=Infinity;
+  for(const P of o.paths||[]) for(let i=0;i+1<P.length;i+=2) dm=Math.min(dm,P[i]*o.w,(1-P[i])*o.w,P[i+1]*o.h,(1-P[i+1])*o.h);
+  return dm===Infinity?0:Math.max(0,sw/2-dm);
+}
 /* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
 function annRect(o,v,pad=0){
   const M=boxCM(o,v),xs=[],ys=[],lo=n=>Math.floor(n*100)/100,hi=n=>Math.ceil(n*100)/100;
@@ -9833,7 +9972,7 @@ class PdfWriter{
       const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
       if(!draw) continue;
       await g[draw](o,v);
-      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?sw:o.type==='note'||o.type==='markup'?1:0);
+      const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?inkPad(o,sw):o.type==='note'||o.type==='markup'?1:0);
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
         CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};
@@ -12327,6 +12466,7 @@ Boot.push(()=>{
    kept exactly either way. */
 const fdRGB=c=>{const m=String(c||'').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);if(!m) return null;let x=m[1];if(x.length===3) x=[...x].map(d=>d+d).join('');const v=[0,2,4].map(i=>parseInt(x.slice(i,i+2),16));return {v,y:(v[0]*299+v[1]*587+v[2]*114)/1000};};
 const fdInv=c=>{const q=fdRGB(c);return q?'#'+q.v.map(n=>(255-n).toString(16).padStart(2,'0')).join(''):c;};
+PenDot.inv=fdInv;{const ap0=FD.apply;FD.apply=function(...a){const r=ap0.apply(this,a);PenDot.paint();return r;};}/* the Pen's dot follows forced dark turning on or off */
 const fdFg=c=>{const q=fdRGB(c);return !!q&&q.y<128;};
 const fdBg=c=>{const q=fdRGB(c);return !!q&&q.y>150;};
 const FDX={
@@ -12724,7 +12864,7 @@ const Help={
     const S=[
       ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
         ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
-        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
+        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
         ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
@@ -14552,6 +14692,7 @@ const Settings={
       ...this.more.map(f=>f({sec,note,tog,fld})),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
+      sec('Drawing',tog('Draw with a stylus only',Pen.only(),v=>Pen.setOnly(v)),note('With this on, a finger scrolls the page instead of drawing with the Pen, so a resting palm leaves no marks. A mouse and a stylus still draw. The Pen’s options (click the Pen again) have the same switch.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
       sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
     return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}],init:(box,close)=>{this.close=close;}});
@@ -15261,6 +15402,7 @@ const TOUR_PAGES=[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
     'Choose Rectangle (R) and draw a rectangle around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share one button: it shows the last one you used, and the small arrow beside it lists the others.',
+    'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists everything you added, and the note this page came with.',
     'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
@@ -15937,6 +16079,7 @@ const Backup={
       Lib.setAuto(Prefs.get('autosave',true)!==false);
       Object.assign(TextStyle.d,Prefs.get('textStyle',{})||{});
       const cs=Prefs.get('cmStyle',{})||{};for(const k in CM_DEF) CmStyle.d[k]={...CM_DEF[k],...(cs[k]&&typeof cs[k]==='object'?cs[k]:{})};
+      for(const k in CM_DEF) bus.emit('cmstyle',k);bus.emit('prefs','stylusOnly');/* the Pen's dot and status line follow */
       Home.chrome?.();
     }catch(e){console.warn('Folio: settings from a backup',e);}
   }
@@ -16607,7 +16750,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.4';
+const FOLIO_BUILD='v1.2.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -16899,6 +17042,152 @@ for(const ev of ['change','drop','paste']) window.addEventListener(ev,e=>{
   try{for(const f of e.target?.files||e.dataTransfer?.files||e.clipboardData?.files||[]) if(f?.name) Feedback.seen.add(f.name);}catch(x){}
 },true);
 FbConf.load();
+// @@file toolopts.js
+/* ===== Tool options: the popover a tool opens when it is chosen again (Pen, shapes, lines, Highlight; the Eraser later) ===== */
+/* Each tool declares a spec: {title, sample, style, controls[]}. `style` names the CmStyle kind the controls read and write
+   (or give read() and write(patch) for another store). A control is
+     {type:'color', key, label, pal, none, needs}   swatches and a custom color; `needs` is the key that must stay set when this one is None
+     {type:'range', key, label, min, max, step, unit, presets, pct}   a slider with a readout; `pct` stores 0 to 1 and shows 0 to 100
+     {type:'switch', label, text, get(), set(v)}   one checkbox for a setting kept elsewhere (Prefs); it follows the 'prefs' bus event
+     {type:'choice', key, label, options:[[value,label]...]}   a row of exclusive buttons
+   A change applies at once to the store (the next item drawn) and the preview; nothing already drawn changes. */
+const ToolOpts={
+  specs:{},cur:null,
+  add(id,spec){
+    this.specs[id]=spec;
+    const t=Tools.get(id);
+    if(t) t.again=anchor=>this.toggle(id,anchor);
+  },
+  isOpen(id){return !!(this.cur&&this.cur.el.isConnected&&(id==null||this.cur.id===id));},
+  close(){if(this.cur){const c=this.cur;this.cur=null;if(Pop.cur?.el===c.el) Pop.close();}},
+  toggle(id,anchor){
+    if(this.isOpen(id)){this.close();return;}
+    this.open(id,anchor);
+  },
+  /* The preview is a canvas (a browser that forces dark pages never recolors a canvas, as with the PDF pages); the box stays white in every theme.
+     data-w is the stroke's on-screen width, data-op the opacity, data-col the color, for the checks. */
+  draw(cv,spec,st){
+    const dpr=window.devicePixelRatio||1,W=224,H=56;
+    if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+    const z=App.z||1,w=clamp((st.sw!=null?st.sw:2)*z,0.5,36),op=st.opacity==null?1:st.opacity,sk=spec.sample;
+    const col=st.color||st.stroke||'#000000';
+    cv.dataset.w=String(+w.toFixed(2));cv.dataset.op=String(op);cv.dataset.col=col;
+    const m=cv.getContext('2d');
+    m.setTransform(dpr,0,0,dpr,0,0);m.globalAlpha=1;m.clearRect(0,0,W,H);m.fillStyle='#ffffff';m.fillRect(0,0,W,H);
+    /* The sample is drawn opaque on a scratch canvas and faded once, as the page fades a whole object (outline over fill, arrow shaft over head); Highlight is one fill and draws directly */
+    let off=null,c=m;
+    if(sk!=='hl'){off=document.createElement('canvas');off.width=cv.width;off.height=cv.height;c=off.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);}
+    else c.globalAlpha=op;
+    c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.strokeStyle=col;c.fillStyle=col;
+    if(sk==='ink'){
+      c.stroke(new Path2D('M14 40 C 40 6, 66 6, 86 30 S 140 54, 162 26 S 200 12, 212 26'));
+    }else if(sk==='rect'||sk==='ellipse'){
+      c.lineJoin='miter';
+      const path=new Path2D();
+      if(sk==='rect') path.rect(40,12,144,34);else path.ellipse(112,29,72,17,0,0,Math.PI*2);
+      if(st.fill){c.fillStyle=st.fill;c.fill(path);}
+      if(st.stroke){c.strokeStyle=st.stroke;c.stroke(path);}
+    }else if(sk==='line'||sk==='arrow'){
+      const hl=Math.min(18,6+w*2.2);
+      c.lineCap=sk==='arrow'?'butt':'round';
+      c.beginPath();c.moveTo(18,42);c.lineTo(206,16);c.stroke();
+      if(sk==='arrow'){const a=Math.atan2(-26,188),x=206,y=16,b=0.5;
+        c.lineJoin='miter';c.beginPath();c.moveTo(x-hl*Math.cos(a-b),y-hl*Math.sin(a-b));c.lineTo(x,y);c.lineTo(x-hl*Math.cos(a+b),y-hl*Math.sin(a+b));c.stroke();}
+    }else if(sk==='hl'){
+      c.fillRect(22,14,180,28);
+      c.globalAlpha=1;c.fillStyle='#222222';c.font='15px sans-serif';c.textAlign='center';c.fillText('Highlighted text',112,34);/* the opacity is the color's only */
+      cv.removeAttribute('data-w');
+    }
+    if(off){m.setTransform(1,0,0,1,0,0);m.globalAlpha=op;m.drawImage(off,0,0);m.globalAlpha=1;}
+  },
+  open(id,anchor){
+    const spec=this.specs[id];
+    if(!spec||!anchor) return;
+    const read=spec.read||(()=>CmStyle.get(spec.style)),write=spec.write||(patch=>CmStyle.save(spec.style,patch));
+    const cv=h('canvas',{class:'to-cv','aria-hidden':'true'}),prev=h('div',{class:'to-prev','data-sample':spec.sample},cv),upd=[];
+    const refresh=()=>{const st=read();this.draw(cv,spec,st);for(const f of upd) f(st);};
+    const set=(k,v)=>{write({[k]:v});refresh();};
+    const rows=[];
+    for(const c of spec.controls){
+      const lab=h('div','to-lab',c.label);
+      if(c.type==='color'){
+        const g=swatchGrid(read()[c.key],v=>set(c.key,v),v=>set(c.key,v),c.none,c.pal||PALETTE);
+        g.el.dataset.key=c.key;
+        {const sg=g.el.querySelector('.sw-grid');if([6,11].includes(sg.children.length)) sg.classList.add('six');}/* 6 in one row, 11 as 6 + 5 */
+        upd.push(st=>{g.mark(st[c.key]);if(c.needs) g.noneOff(!st[c.needs]);});
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,g.el));
+      }else if(c.type==='range'){
+        const k=c.pct?100:1,out=h('span','to-out'),
+          rng=h('input',{type:'range',class:'range','data-key':c.key,min:String(c.min*k),max:String(c.max*k),step:String(c.step*k),'aria-label':c.label});
+        const fmt=v=>c.pct?Math.round(v*100)+'%':v+(c.unit||'');
+        rng.addEventListener('input',()=>set(c.key,c.pct?+rng.value/100:+rng.value));
+        const pre=c.presets?h('div',{class:'to-pre',role:'group','aria-label':c.label+' presets'},...c.presets.map(v=>h('button',{type:'button','data-v':String(v),
+          title:fmt(v),'aria-label':fmt(v),onclick:()=>set(c.key,v)},h('i',{style:{height:Math.max(1,v*14/Math.max(...c.presets))+'px'}})))):null;
+        upd.push(st=>{const v=st[c.key]==null?c.max:st[c.key];rng.value=String(v*k);out.textContent=fmt(v);
+          if(pre) for(const b of pre.children) b.setAttribute('aria-pressed',String(+b.dataset.v===v));});
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},h('div','to-head',lab,out),rng,pre));
+      }else if(c.type==='switch'){
+        const i=h('input',{type:'checkbox','aria-label':c.label});
+        i.addEventListener('change',()=>{c.set(i.checked);});
+        upd.push(()=>{i.checked=!!c.get();});
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},h('label','chk',i,h('span',null,c.text||c.label))));
+      }else if(c.type==='choice'){
+        const bs=c.options.map(([v,t])=>h('button',{type:'button',class:'btn sm','data-v':String(v),onclick:()=>set(c.key,v)},t));
+        upd.push(st=>{for(const b of bs) b.setAttribute('aria-pressed',String(b.dataset.v===String(st[c.key])));});
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,h('div','to-choice',...bs)));
+      }
+    }
+    const el=h('div',{class:'to-box','data-tool':id},h('div','to-title',spec.title),prev,...rows);
+    refresh();
+    const t=Tools.get(id);
+    /* the tool's key closes the options from inside them too (the global key handler skips inputs) */
+    el.addEventListener('keydown',e=>{
+      if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
+    });
+    Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More counts as outside and closes them before More's menu opens; the Menu.open wrapper below covers the keyboard */
+    this.cur={id,el:Pop.cur.el,anchor,refresh};
+    /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
+    const fg=el.querySelector('.sw-grid');
+    if(fg) (fg.querySelector('.sw.on:not(:disabled)')||fg.querySelector('.sw:not(:disabled)'))?.focus({preventScroll:true});
+  }
+};
+/* More's menu opening for the options' anchor closes them, whatever the input (a key press makes no pointerdown) */
+{
+  const open0=Menu.open;
+  Menu.open=function(at,...a){
+    if(ToolOpts.cur&&at===ToolOpts.cur.anchor) ToolOpts.close();
+    return open0.call(this,at,...a);
+  };
+}
+for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
+bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
+/* the preview's thickness follows the zoom */
+bus.on('zoom',()=>{if(ToolOpts.isOpen()) requestAnimationFrame(()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});});
+/* the popover doesn't follow a resized window: it closes */
+window.addEventListener('resize',()=>ToolOpts.close());
+bus.on('tool',id=>{if(ToolOpts.cur&&ToolOpts.cur.id!==id) ToolOpts.close();});
+{
+  /* a strip rebuild that disconnects the anchor closes the options */
+  const gone=()=>{const a=ToolOpts.cur?.anchor;if(a&&(!a.isConnected||a.getClientRects().length===0)) ToolOpts.close();};/* also an anchor shed into More (display:none, no rects) */
+  const rs0=renderStrip;
+  renderStrip=function(...a){const r=rs0.apply(this,a);gone();return r;};
+  const fit0=StripFit.fit;
+  StripFit.fit=function(...a){const r=fit0.apply(this,a);gone();return r;};
+}
+const OPA={type:'range',key:'opacity',label:'Opacity',min:0,max:1,step:0.01,pct:true};
+ToolOpts.add('pen',{title:'Pen',sample:'ink',style:'ink',controls:[
+  {type:'color',key:'color',label:'Color'},
+  {type:'range',key:'sw',label:'Thickness',min:0.5,max:24,step:0.5,unit:' pt',presets:[1,2,4,8,16]},OPA,
+  {type:'switch',label:'Draw with a stylus only',text:'Draw with a stylus only',get:()=>Pen.only(),set:v=>Pen.setOnly(v)}]});
+for(const id of ['rect','ellipse']) ToolOpts.add(id,{title:'Shapes',sample:id,style:'shape',controls:[
+  {type:'color',key:'stroke',label:'Outline',none:true,needs:'fill'},
+  {type:'color',key:'fill',label:'Fill',none:true,needs:'stroke'},
+  {type:'range',key:'sw',label:'Thickness',min:0.5,max:12,step:0.5,unit:' pt',presets:[1,2,4,8]},OPA]});
+for(const id of ['line','arrow']) ToolOpts.add(id,{title:id==='line'?'Line':'Arrow',sample:id,style:'line',controls:[
+  {type:'color',key:'color',label:'Color'},
+  {type:'range',key:'sw',label:'Thickness',min:0.5,max:12,step:0.5,unit:' pt',presets:[1,2,4,8]},OPA]});
+ToolOpts.add('highlight',{title:'Highlight',sample:'hl',style:'hl',controls:[
+  {type:'color',key:'color',label:'Color',pal:HLP},OPA]});
 /* @@JS */
 boot();
 </script>
