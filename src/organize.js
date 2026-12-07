@@ -25,7 +25,7 @@ function clonePage(p){
     if(o.patch) o.patch=ids.get(o.patch)||o.patch;
     if(o.from){
       if(o.from.p===p.id){o.from.p=c.id;if(o.from.patch) o.from.patch=ids.get(o.from.patch)||o.from.patch;}
-      else delete o.from;
+      else{delete o.from;delete o.z;}/* an added image now: no stale order */
     }
   }
   return c;

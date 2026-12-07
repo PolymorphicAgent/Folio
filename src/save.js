@@ -572,6 +572,19 @@ class PageOps{
     for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
     this.s+=s+'Q\n';
   }
+  /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
+     for this object only. A cover under a text edit is drawn by its own zone (writer.draw), and fields and comments aren't drawn here. */
+  async obj(o,v,bm){
+    this._bm=bm||null;
+    try{
+      if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      else if(o.type==='image') await this.image(o,v);
+      else if(o.type==='text') await this.text(o,v);
+      else if(o.type==='shape') this.shape(o,v);
+      else if(o.type==='mark') this.mark(o,v);
+      else if(o.type==='redbox') this.redact(o,v);
+    }finally{this._bm=null;}
+  }
   done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
@@ -645,23 +658,16 @@ class PdfWriter{
   }
   async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
     if(!ras&&!p.objs.some(drawable)) return;
-    const g=new PageOps(this,pg),v=p.view,sk=o=>!!skip?.has(o.id);
+    const sk=o=>!!skip?.has(o.id);
+    if(p.src!=null) await ImgModel.get(p).catch(()=>null);/* the images' places in the content */
+    const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),g=new PageOps(this,pg),v=p.view;
+    /* one order, bottom to top: the picture, the back zone (multiplied), images taken out in place (their covers first), the
+       content printed after them, then the front zone: added objects, moved images, covers and redactions */
     if(ras) await g.picture(ras,p,false);
-    /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
-    for(const o of p.objs) if(o.type==='patch'&&o.under&&!sk(o)) g.patch(o,v);
-    for(const o of p.objs) if(o.type==='image'&&o.from&&!sk(o)) await g.image(o,v);
+    for(const o of Z.back) if(!sk(o)) await g.obj(o,v,'Multiply');
+    for(const o of Z.inPlace) if(!sk(o)){if(o.type==='patch') g.patch(o,v);else await g.obj(o,v);}
     if(ras?._over) await g.picture(ras._over,p,true);
-    for(const o of p.objs){
-      if(o.ann||sk(o)) continue;/* comments become annotations; skip: drawn in place */
-      g._bm=o.z==='back'&&!o.from?'Multiply':null;/* behind the page's content, as on screen */
-      if(o.type==='field') continue;/* fields become form fields (formsave.js) */
-      if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
-      else if(o.type==='image'){if(!o.from) await g.image(o,v);}
-      else if(o.type==='text') await g.text(o,v);
-      else if(o.type==='shape') g.shape(o,v);
-      else if(o.type==='mark') g.mark(o,v);
-      else if(o.type==='redbox') g.redact(o,v);
-    }
+    for(const o of Z.front) if(!sk(o)) await g.obj(o,v);
     g.done();
   }
   async build(pages){

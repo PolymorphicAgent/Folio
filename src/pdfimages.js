@@ -59,6 +59,42 @@ function movedOut(o){
 }
 /* ===== end of image placements ===== */
 
+/* ===== Stacking zones (pure, unit-tested) ===== */
+/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
+   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
+/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
+const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
+/* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
+const blendOf=o=>o.blend==='multiply'||(!o.from&&o.z==='back')?'multiply':null;
+/* The page's one stacking order, bottom to top, in four lists of objects: back (added objects sent to the back, list order),
+   inPlace (the covers under text edits, then taken-out images still in their place, in content order: nOf(o) is the
+   image's operator index, Infinity when unknown), front (everything else, list order: objects, moved and brought-forward
+   images, covers, redboxes and pending marks) and ann (comments, fields and links). */
+function stackZones(objs,pid,nOf){
+  const back=[],under=[],img=[],front=[],ann=[];
+  (objs||[]).forEach((o,i)=>{
+    if(o.ann||o.type==='field'||o.type==='link') ann.push(o);
+    else if(!o.from&&o.z==='back'&&zOk(o)) back.push(o);
+    else if(o.type==='patch'&&o.under) under.push(o);
+    else if(o.type==='image'&&o.from&&o.from.p===pid&&!fromFront(o)) img.push({o,i,n:nOf?nOf(o):Infinity});
+    else front.push(o);
+  });
+  const lt=(a,b)=>a===b?0:a<b?-1:1;
+  img.sort((a,b)=>lt(a.n,b.n)||a.i-b.i);
+  return {back,inPlace:under.concat(img.map(x=>x.o)),front,ann};
+}
+/* ===== end of stacking zones ===== */
+/* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
+   saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */
+function imgN(p,o){
+  const f=o?.from;
+  if(!f) return Infinity;
+  if(f.n!=null) return f.n;
+  const g=ImgModel.peek(p)?.imgs.find(x=>x.id===f.id&&f.q&&sameQuad(f.q,x.q));
+  return g?g.n:Infinity;
+}
+
 /* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
 const ImgModel={
   cache:new Map(),busy:new Map(),
@@ -180,7 +216,7 @@ const ImgEdit={
     if(!a) return false;
     if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return null;}
     push();
-    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,asset:aid}};
+    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,n:g.n,asset:aid}};
     if(R.flipV) o.flipV=true;
     /* the opacity and multiply it was painted with (a saved watermark's, say) */
     if(g.alpha<0.999){o.opacity=Math.round(g.alpha*1000)/1000;o.from.alpha=o.opacity;}
@@ -315,8 +351,6 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
-/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
-const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
 /* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
 {
   const I=ObjTypes.image,p0=I.paint;

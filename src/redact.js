@@ -257,10 +257,10 @@ for(const [id,label,icon,key,area] of [['redtext','Mark text','redText','t',fals
   });
 }
 
-/* ===== Applying redactions =====
-   Until export can rewrite content streams (stage 4), an affected PDF page is replaced by an image of itself with
-   the marks painted black, so nothing under them survives. Image objects under a mark are blacked out the same way;
-   other objects that touch a mark are removed. */
+/* ===== Redaction drawing helpers =====
+   Applying redactions is in streams.js (Redact.mark and Redact.apply there): marks become black boxes over the page's own
+   content, which is rewritten in place, and the page is saved as a picture only when that can't be done. These helpers draw
+   the image objects, the black boxes and the typed-in fields into such a picture, and pick its format. */
 async function drawImgObj(x,o,S){
   const a=App.assets.get(o.asset);
   if(!a) return;
@@ -322,27 +322,6 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
-/* An image object's pixels under the marks painted black: a new asset */
-async function blackenImage(o,quads){
-  const a=App.assets.get(o.asset);
-  if(!a) return null;
-  const d=await decodeImg(a.blob);
-  try{
-    const W=d.img.naturalWidth,H=d.img.naturalHeight,cr=o.crop||{x:0,y:0,w:1,h:1},cx=o.x+o.w/2,cy=o.y+o.h/2;
-    const c=document.createElement('canvas');
-    c.width=W;c.height=H;
-    const x=c.getContext('2d');
-    x.drawImage(d.img,0,0);
-    const px=(X,Y)=>{const [lx,ly]=rotVec(X-cx,Y-cy,-(o.rot||0));let u=lx/o.w+0.5,v=ly/o.h+0.5;if(o.flipH) u=1-u;if(o.flipV) v=1-v;return [(cr.x+u*cr.w)*W,(cr.y+v*cr.h)*H];};
-    fillQuads(x,quads.map(q=>[...px(q[0],q[1]),...px(q[2],q[3]),...px(q[4],q[5]),...px(q[6],q[7])]),1);
-    const e=await canvasBlob(c,a.kind==='png');
-    c.width=c.height=0;
-    if(!e) return null;
-    const n=await Img.wrap({name:String(a.name||'Image').replace(/\.[a-z0-9]{2,4}$/i,'')+' (redacted).'+e.ext,dpi:a.dpi||0,date:0,notes:['Redacted'],kind:e.ext==='png'?'png':'jpeg',
-      bytes:new Uint8Array(await e.blob.arrayBuffer()),rw:W,rh:H,orient:1,alpha:a.alpha});
-    return Img.adopt(n);
-  }finally{URL.revokeObjectURL(d.url);}
-}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   markHits(){
@@ -354,56 +333,6 @@ const Redact={
     for(const p of touched) Viewer.refresh(p);
     markDirty();
     toast(`Marked ${plural(H.length,'result')} for redaction. Choose Apply redactions to remove ${H.length===1?'it':'them'}.`);
-  },
-  async apply(){
-    const {n,pg}=this.count();
-    if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out, and what’s underneath removed. Those pages become images, so their text can no longer be selected or searched. Objects you added that touch a mark are blacked out (images) or removed. You can undo this until you close the document.`,'Apply redactions','danger');
-    if(!ok) return;
-    Busy.start('Applying redactions');
-    let done=0;
-    try{
-      History.push('Apply redactions');
-      for(let i=0;i<App.pages.length;i++){
-        const p=App.pages[i],marks=p.objs.filter(o=>o.type==='redact');
-        if(!marks.length) continue;
-        App.pages[i]=await this.page(p,marks);done++;
-      }
-    }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
-    finally{Busy.end();}
-    Sel.clear();markDirty();Viewer.build();
-    toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
-  },
-  async page(p,marks){
-    const quads=marks.flatMap(redQuads),hits=o=>{const q=objQuad(o);return quads.some(m=>quadsHit(q,m));};
-    const keep=[],np=blankPage(p.w,p.h);
-    Object.assign(np,{rot0:p.rot0,rot:p.rot,crop:p.crop?{...p.crop}:null});
-    if(p.src!=null){
-      const src=App.sources.get(p.src),page=await src.pdf.getPage(p.si+1);
-      const S=Math.min(250/72,Math.sqrt(24e6/(p.w*p.h))),c=await paintPage(page,S,{p},p.hid),x=c.getContext('2d');/* {p}: comments deleted from the file stay out */
-      for(const o of p.objs) if(o.type==='image'&&o.from) await drawImgObj(x,o,S);
-      if(c._over){x.drawImage(c._over,0,0);c._over.width=c._over.height=0;}
-      for(const o of p.objs) if(o.type==='patch'&&!seeThrough(o,c._covers)){
-        x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate((o.rot||0)*D2R);
-        for(const [rx,ry,rw,rh,col] of o.rects||[]){x.fillStyle=col;x.fillRect((rx-o.w/2)*S,(ry-o.h/2)*S,rw*S,rh*S);}
-        x.restore();
-      }
-      await drawFields(x,p,S);
-      fillQuads(x,quads,S);
-      const e=await canvasBlob(c,!photoLike(c));
-      c.width=c.height=0;
-      const a=await Img.wrap({name:`${baseName(src.name||'PDF')} page ${App.pages.indexOf(p)+1} (redacted).${e.ext}`,dpi:S*72,date:0,notes:['Redacted page'],
-        kind:e.ext==='png'?'png':'jpeg',bytes:new Uint8Array(await e.blob.arrayBuffer()),rw:Math.round(p.w*S),rh:Math.round(p.h*S),orient:1,alpha:false});
-      keep.push({id:uid('o'),type:'image',asset:Img.adopt(a),x:0,y:0,w:p.w,h:p.h,rot:0,locked:true,red:true});
-    }
-    for(const o of p.objs){
-      if(o.type==='redact'||o.type==='patch'||(p.src!=null&&o.type==='image'&&o.from)) continue;
-      if(!hits(o)){keep.push(o);continue;}
-      if(o.type==='image'){const id=await blackenImage(o,quads);if(id){delete o.from;o.asset=id;keep.push(o);}}
-    }
-    if(p.src==null) for(const m of marks) keep.push({id:uid('o'),type:'shape',shape:'rect',fill:'#000000',x:m.x,y:m.y,w:m.w,h:m.h,rot:m.rot||0,locked:true});
-    np.objs=keep;
-    return np;
   }
 };
 

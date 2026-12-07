@@ -350,7 +350,7 @@ Object.assign(PdfWriter.prototype,{
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
       src=L.map(r=>{const st=ctx.lookup(r);return latin1(st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getUnencodedContents?st.getUnencodedContents():st.getContents());}).join('\n');
-    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length?null:new Set();}
+    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length||redOut(p).length?null:new Set();}
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set(),edits=[];

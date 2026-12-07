@@ -117,6 +117,7 @@ def build_harness():
         between(comments, '/* ===== Comment geometry', '/* ===== end of comment geometry'),
         func(viewer, 'hidBox'), func(viewer, 'gateCtx'),
         between(pdfimages, '/* ===== Image placements', '/* ===== end of image placements'),
+        between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
@@ -482,6 +483,23 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
   ok('every palette but Blue pencil has bars of its own, light and dark, and they are readable',!missB.length&&!lowB.length,[missB,lowB]);
   {const q=[10,20,110,20,10,70,110,70],R=placeOf(q),o={x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{q}},mv=d=>movedOut({...o,...d});
    ok('an image taken from the PDF counts as moved once it leaves its place, not for a crop or a flip in place',!mv({})&&mv({x:R.x+5})&&mv({w:R.w+3})&&mv({rot:10})&&!mv({flipH:true})&&!mv({x:R.x+25,w:R.w/2,crop:{x:0.25,y:0,w:0.5,h:1}})&&!mv({w:R.w/2,crop:{x:0,y:0,w:0.5,h:1}})&&mv({crop:{x:0.25,y:0,w:0.5,h:1}})&&!movedOut({x:0,y:0,w:1,h:1}));}
+  {const q=[10,20,110,20,10,70,110,70],R=placeOf(q),at=(id,extra,from)=>({id,type:'image',x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:'P',q,...from},...extra}),
+   ids=a=>a.map(o=>o.id).join(','),N={a:5,b:2,c:9},nOf=o=>N[o.id]??Infinity,
+   sh=(id,x)=>({id,type:'shape',x:0,y:0,w:5,h:5,...x});
+   const objs=[at('a',{}),at('b',{}),at('c',{x:R.x+40}),at('d',{z:'front'}),at('e',{z:'back',x:R.x+40},{p:'Q'}),at('f',{z:'back'}),
+    {id:'u',type:'patch',under:true,lines:[1]},{id:'cov',type:'patch',lines:[1]},sh('s1',{}),sh('s2',{z:'back'}),sh('w',{z:'back',whiteout:true}),
+    {id:'t',type:'text',z:'back'},{id:'r',type:'redbox'},{id:'cm',type:'note',ann:{}},{id:'fl',type:'field'},{id:'lk',type:'link'},{id:'rd',type:'redact'}];
+   const Z=stackZones(objs,'P',nOf);
+   ok('stackZones: back zone is the added objects sent back, in list order (whiteout stays in front)',ids(Z.back)==='s2,t'&&Z.front.some(o=>o.id==='w'),ids(Z.back));
+   ok('stackZones: in place are under-covers first, then untouched taken-out images in content order (nOf, list order breaking ties)',ids(Z.inPlace)==='u,b,a,f','got '+ids(Z.inPlace));
+   ok('stackZones: front holds moved, brought-forward and other-page images, covers, redboxes and marks in list order',ids(Z.front)==='c,d,e,cov,s1,w,r,rd','got '+ids(Z.front));
+   ok('stackZones: comments, fields and links are the top bucket',ids(Z.ann)==='cm,fl,lk');
+   ok('stackZones: every object lands in exactly one zone',Z.back.length+Z.inPlace.length+Z.front.length+Z.ann.length===objs.length);
+   const T=stackZones([at('x',{}),at('y',{})],'P',()=>Infinity);
+   ok('stackZones: images without a known place keep list order',ids(T.inPlace)==='x,y');
+   ok('stackZones: no nOf and no objects are fine',stackZones([at('x',{})],'P').inPlace.length===1&&stackZones(null,'P').back.length===0);
+   ok('blendOf: multiplied for the blend or an added object sent back, not for a taken-out image sent back',blendOf({blend:'multiply'})==='multiply'&&blendOf({z:'back'})==='multiply'&&blendOf({z:'back',from:{}})===null&&blendOf({})===null&&blendOf({z:'front'})===null);
+   ok('fromFront: moved or brought forward, not when sent back',fromFront(at('m',{x:R.x+9}))&&fromFront(at('m',{z:'front'}))&&!fromFront(at('m',{}))&&!fromFront(at('m',{x:R.x+9,z:'back'}))&&!fromFront({type:'image'}));}
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
    ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}
   {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};

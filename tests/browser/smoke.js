@@ -1095,6 +1095,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl17b]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
   const f17b=path.join(D7,'imgs-front.pdf');await dl17b.saveAs(f17b);const F17b=facts(f17b,{px:[[0,407,422,417,432]]});
   ok('saved: a photo moved over an image the page draws after it stays in front (as on screen)',mv11===2&&F17b.px?.[0]?.[1]>150&&F17b.px?.[0]?.[2]<130,[mv11,F17b.px]);
+  /* ----- One order in the file (v1.3.0): a page saved as a picture keeps a moved image above the content printed after it (S-zorder-10) ----- */
+  await e11(()=>{__f.History.undoNow();});await p11.waitForTimeout(300);
+  await e11(()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);f.History.push('Nudge');photo.x+=2;f.objsChanged(p);f.PdfWriter.prototype.inPlace0=f.PdfWriter.prototype.inPlace;f.PdfWriter.prototype.inPlace=async function(){return null;};});
+  const [dl17c]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
+  await e11(()=>{__f.PdfWriter.prototype.inPlace=__f.PdfWriter.prototype.inPlace0;});
+  const f17c=path.join(D7,'imgs-pic.pdf');await dl17c.saveAs(f17c);const F17c=facts(f17c,{px:[[0,140,312,280,322]]});
+  ok('a page saved as a picture keeps a moved image over the content printed after it (the caption stays covered)',F17c.images>=2&&F17c.px?.[0]?.[4]<200&&F17c.px?.[0]?.[0]<130,[F17c.images,F17c.px]);
+  /* A copy of a taken-out image is an added image: no stale order from the original (S-zorder-12) */
+  await e11(()=>{__f.History.undoNow();});await p11.waitForTimeout(300);
+  const cp17=await e11(()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);
+    f.History.push('Back');photo.z='back';f.objsChanged(p);f.Sel.set(p.id,[photo.id]);f.duplicateSel();
+    const c=p.objs[p.objs.length-1],el=c&&document.querySelector(`.ob[data-oid="${c.id}"]`);
+    f.History.push('Away');photo.from.p='elsewhere';f.Pages.duplicate([p]);
+    const q=f.App.pages[f.App.pages.indexOf(p)+1],o2=q.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);
+    return {copy:!!c&&c!==photo,z:c&&c.z,from:!!c?.from,back:!!el?.classList.contains('back'),pgz:o2&&o2.z,pgfrom:!!o2?.from};});
+  ok('Duplicate of a taken-out image sent back gives a plain copy, and so does copying a page whose image came from another page',cp17.copy&&cp17.z===undefined&&!cp17.from&&!cp17.back&&cp17.pgz===undefined&&!cp17.pgfrom,cp17);
+  await e11(()=>{const f=__f,p=f.App.pages[0];for(const o of p.objs) if(o.from&&o.from.p==='elsewhere') o.from.p=p.id;});
+  const [dl17d]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
+  const f17d=path.join(D7,'imgs-copy.pdf');await dl17d.saveAs(f17d);const F17d=facts(f17d,{});
+  ok('the copy of a taken-out image sent back is saved without a multiply blend',F17d.multiply===0,F17d.multiply);
   /* ----- The original text under text edits leaves the saved file ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p12=await b.newPage({viewport:{width:1400,height:900}});
@@ -1219,6 +1239,21 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F21=facts(f21,{find:['Revenue grew','Costs stayed'],px:[[0,75,138,225,148],[0,236,139,280,148]]});
   ok('saved with true redaction: the marked text is gone, the rest of the page is still text',!F21.found?.includes('Revenue grew')&&F21.found?.includes('Costs stayed')&&!/Revenue grew/.test(F21.text?.[0])&&/compared with the same/.test(F21.text?.[0])&&/The quick brown fox/.test(F21.text?.[0])&&F21.images===0,[F21.found,F21.text?.[0],F21.images]);
   ok('the marks are black boxes, the rest of the line keeps its place, and the note under a mark is gone',F21.px?.[0]?.[0]<30&&F21.px?.[0]?.[1]<40&&F21.px?.[1]?.[0]<110&&!(F21.annots?.[0]||[]).includes('/Text'),[F21.px,F21.annots?.[0]]);
+  /* ----- A page whose content can't be read still loses what a redaction covers (S-redact-1: it is saved as a picture) ----- */
+  const p14u=await b.newPage({viewport:{width:1400,height:900}});
+  p14u.on('pageerror',e=>errs.push(e.message));
+  await p14u.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await p14u.goto('http://127.0.0.1:'+HP+'/index.html');await p14u.waitForFunction(()=>window.__f);
+  const [fcu]=await Promise.all([p14u.waitForEvent('filechooser'),p14u.click('#hmain .tile[data-act="open"]')]);
+  await fcu.setFiles(path.join(D7,'unreadable.pdf'));await p14u.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:15000});
+  await p14u.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'rdu',type:'redact',x:66,y:72,w:150,h:26,rot:0});f.objsChanged(p);f.Redact.apply();});
+  await p14u.waitForSelector('.dlg footer .btn.danger');await p14u.click('.dlg footer .btn.danger');
+  await p14u.waitForFunction(()=>__f.App.pages[0].objs.filter(o=>o.type==='redbox').length===1,null,{timeout:20000});await p14u.waitForTimeout(500);
+  const [dlu]=await Promise.all([p14u.waitForEvent('download',{timeout:30000}),p14u.click('#top [data-act="save"]')]);
+  const fu=path.join(D7,'unreadable-saved.pdf');await dlu.saveAs(fu);await p14u.waitForTimeout(200);
+  const Fu=facts(fu,{find:['SECRETCODE4711'],px:[[0,70,76,200,96]]});
+  ok('a redacted page whose content can’t be read is saved as a picture: the covered text is gone from the file',!Fu.found?.includes('SECRETCODE4711')&&!/SECRETCODE4711/.test(Fu.text?.[0])&&Fu.images>=1&&Fu.px?.[0]?.[0]<30,[Fu.found,Fu.text?.[0],Fu.images,Fu.px]);
+  await p14u.close();
   /* ----- A text edit keeps the rest of its line: the words it doesn't change keep their colors and bold ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p15=await b.newPage({viewport:{width:1400,height:900}});

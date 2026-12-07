@@ -492,7 +492,7 @@ function addObjs(p,list,label,offset){
   const ids=[];
   for(const it of list){
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;delete o.from;
+    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     keepInside(o,p);p.objs.push(o);ids.push(o.id);
   }
   markDirty();Viewer.refresh(p);
@@ -544,9 +544,6 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
-/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
-   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
-const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
 function arrange(mode){
   const p=Sel.p;
   if(!p||!Sel.ids.size) return;
