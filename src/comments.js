@@ -937,7 +937,7 @@ const FileCm={
           const T=FILE_CM[a.subtype];
           if(!T||!a.rect) continue;
           const e={id:src.id+':'+a.id,src:src.id,si,type:T[0],ic:T[1],by:str(a.titleObj??a.title),txt:str(a.contentsObj??a.contents),
-            at:pdfDate(a.modificationDate||a.creationDate)?.getTime()||0,rect:a.rect,color:a.color?.length===3?hex([...a.color]):null,
+            at:pdfDate(a.modificationDate||a.creationDate)?.getTime()||0,rect:a.rect,sub:a.subtype,g:fcGeom(a),color:a.color?.length===3?hex([...a.color]):null,
             irt:a.inReplyTo?src.id+':'+a.inReplyTo:null,re:[]};
           byId.set(e.id,e);out.push(e);
         }

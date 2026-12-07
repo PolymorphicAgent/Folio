@@ -1277,6 +1277,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('FileCm.load: two calls during loading both resolve after the list is loaded',lA.s0==='loading'&&lA.ra==='done'&&lA.rc==='done'&&lA.same&&lA.n===1,lA);
     const lB=await eA(async()=>{const F=__f.FileCm;F.reset();const a=F.load();F.reset();await a;return {state:F.state,pr:F.pr};});
     ok('FileCm.load: a run abandoned by a reset resolves and leaves nothing loaded',lB.state===''&&lB.pr===null,lB);
+    /* v1.2.2 B4: every file comment keeps a compact geometry for the eraser, and never the annotation itself */
+    const gB=await eA(async()=>{const F=__f.FileCm;F.reset();await F.load();return F.list.map(e=>({id:e.id,sub:e.sub,k:e.g&&e.g.k,hasA:'a' in e}));});
+    ok('FileCm entries carry sub and a geometry, and never the annotation itself',gB.length>0&&gB.every(e=>e.sub&&e.k&&!e.hasA),gB);
     /* the hidden-information dialog waits for a load already running */
     const hA=await eA(async()=>{const f=__f,F=f.FileCm,src=[...f.App.sources.values()][0],g0=src.pdf.getPage.bind(src.pdf);
       src.pdf.getPage=async n=>{await new Promise(r=>setTimeout(r,400));return g0(n);};
@@ -1474,6 +1477,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
   await e8(()=>{__f.Layout.side(true);__f.setSideTab('comments');});
   ok('Folio reads the saved comments back as the file’s own',await p8.waitForFunction(()=>__f.FileCm.list.length>=10,null,{timeout:10000}).then(()=>true,()=>false),await e8(()=>[__f.App.docName,__f.FileCm.list.length]));
+  const gk8=await e8(()=>__f.FileCm.list.map(e=>[e.sub,e.g&&e.g.k]));
+  ok('comments.pdf’s file comments have a geometry: the ink one is ink, the highlight quads, the square a rect',gk8.length>=10&&gk8.every(x=>x[1])&&gk8.some(x=>x[0]==='Ink'&&x[1]==='ink')&&gk8.some(x=>x[0]==='Highlight'&&x[1]==='quads')&&gk8.some(x=>x[0]==='Square'&&x[1]==='rect'),gk8);
   /* ----- The file's own comments: hover, find in the list, delete; your name; the favicon follows the theme ----- */
   await e8(()=>{__f.goToPage(0);});await p8.waitForTimeout(500);
   const np=await e8(()=>{const f=__f,e=f.FileCm.list.find(x=>x.txt==='Check this'),p=f.App.pages[0],v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),V=p.view;
