@@ -1685,6 +1685,84 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('your name is easy to find, and renaming signs your earlier comments',await e8(()=>__f.Author.get()==='Dana'&&document.querySelector('.cm-me-row .cm-name')?.textContent==='Dana'&&__f.App.pages[1].objs.find(o=>o.id==='g1').ann.by==='Dana'));
   ok('the favicon follows the theme',await e8(async()=>{const l=document.querySelector('link[rel="icon"]'),de=document.documentElement,w=()=>new Promise(r=>setTimeout(r,60));
     de.dataset.theme='dark';await w();const d=l.href.includes('%231C2027');de.dataset.theme='light';await w();return d&&l.href.includes('%23FAFBFC');}));
+  /* ----- v1.2.2 step D: the Eraser rubs out the file's own comments ----- */
+  {
+    const pF=await b.newPage({viewport:{width:1400,height:1000}});pF.on('pageerror',e=>errs.push(e.message));
+    await pF.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eF=(f,a)=>pF.evaluate(f,a),wF=ms=>pF.waitForTimeout(ms);
+    await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
+    const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);await fcF.setFiles(path.join(D7,'comments.pdf'));
+    await pF.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.FileCm.list.length>=10,null,{timeout:15000});
+    await pF.click('#rail [data-group="comment"]');await wF(300);
+    await eF(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await wF(500);
+    const ptrF=(type,px,py)=>eF(([type,px,py])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([px,py,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,px,py]);
+    const rubF=async(pts,hold)=>{await ptrF('pointerdown',pts[0][0],pts[0][1]);for(const q of pts.slice(1)){await ptrF('pointermove',q[0],q[1]);await wF(15);}if(hold) return;await ptrF('pointerup',pts.at(-1)[0],pts.at(-1)[1]);await wF(150);};
+    const goneF=()=>eF(()=>(__f.App.clean.gone||[]).map(g=>g.id).join());
+    const goneN=()=>eF(()=>(__f.App.clean.gone||[]).length);
+    const subsF=()=>eF(()=>{const g=new Set((__f.App.clean.gone||[]).map(x=>x.id));return __f.FileCm.list.filter(e=>g.has(e.id)).map(e=>e.sub).sort().join();});
+    const outF=()=>eF(()=>document.querySelectorAll('.er-fc').length);
+    const stepF=()=>eF(()=>__f.History.undo.length);
+    /* the outline shows while rubbing, nothing goes until release, the note's reply goes with it */
+    const s0F=await stepF();
+    await rubF([[400,70],[412,72]],true);await wF(100);
+    const duringF=[await outF(),await goneF()];
+    ok('D: a file comment touched by the Eraser is outlined while the drag runs, and not yet dropped',duringF[0]===1&&duringF[1]==='',duringF);
+    await SHOT(pF,'shot-eraser-fc-outline-1400.png');
+    await ptrF('pointerup',412,72);await wF(200);
+    ok('D: on release the note and its reply are dropped, the outline is gone, one undo step',await goneN()===2&&await outF()===0&&await stepF()===s0F+1&&await eF(()=>__f.History.undo.at(-1).label)==='Erase',[await goneF(),await stepF()]);
+    await rubF([[160,210],[180,210]]);await rubF([[130,370],[135,372]]);await rubF([[320,270],[330,274]]);
+    ok('D: the highlight, the square and the ink are erased too',await subsF()==='Highlight,Ink,Square,Text',await subsF());
+    /* the saved file lacks them */
+    const [dlF]=await Promise.all([pF.waitForEvent('download',{timeout:30000}),pF.click('#top [data-act="save"]')]);
+    const fF=path.join(D7,'erased-fc.pdf');await dlF.saveAs(fF);const FF=facts(fF);
+    ok('D: the saved file lacks the erased comments (facts annx)',FF.annx[0].map(a=>a.s).join()==='/Underline,/StrikeOut,/Line,/Circle,/FreeText,/Stamp',FF.annx[0].map(a=>a.s));
+    /* a drag over a Folio shape and a file comment: one undo step, undo brings both back */
+    await eF(()=>{const f=__f,p=f.App.pages[0];f.History.push('Shape');p.objs.push({id:'sF1',type:'shape',shape:'rect',stroke:'#c62828',sw:2,fill:'#ffff00',x:400,y:500,w:100,h:60,rot:0,ann:{by:'T',at:1,txt:''}});f.objsChanged(p);});await wF(200);
+    const g1F=await goneN(),s1F=await stepF();
+    await rubF([[200,462],[420,530]]);
+    const both=await eF(()=>({shape:__f.App.pages[0].objs.some(o=>o.id==='sF1'),gone:(__f.App.clean.gone||[]).length}));
+    ok('D: a drag over a Folio shape and a file comment is one undo step',!both.shape&&both.gone>g1F&&await stepF()===s1F+1,[both,g1F,s1F]);
+    await eF(()=>__f.History.undoNow());await wF(200);
+    ok('D: undo brings back the shape and the file comment together',await eF(()=>__f.App.pages[0].objs.some(o=>o.id==='sF1'))&&await goneN()===g1F);
+    /* Escape drops nothing */
+    const s2F=await stepF();
+    await rubF([[420,355],[430,357]],true);await wF(100);const o1F=await outF();
+    await pF.keyboard.press('Escape');await wF(100);await ptrF('pointerup',430,357).catch(()=>{});await wF(150);
+    ok('D: Escape mid-drag drops nothing and removes the outline',o1F===1&&await outF()===0&&await goneN()===g1F&&await stepF()===s2F,[o1F,await outF(),await stepF(),s2F]);
+    /* Remove hidden information on: nothing to erase */
+    await eF(()=>{__f.App.clean.annots=true;});
+    await rubF([[420,355],[430,357]]);
+    ok('D: with Remove hidden information on, the file’s comments are not erased',await goneN()===g1F&&await stepF()===s2F);
+    await eF(()=>{__f.App.clean.annots=false;});
+    await pF.close();
+    /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
+    const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
+    await pG.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eG=(f,a)=>pG.evaluate(f,a),wG=ms=>pG.waitForTimeout(ms);
+    await pG.goto('http://127.0.0.1:'+HP+'/index.html');await pG.waitForFunction(()=>window.__f);
+    const [fcG]=await Promise.all([pG.waitForEvent('filechooser'),pG.click('#hmain .tile[data-act="open"]')]);await fcG.setFiles(path.join(process.argv[2],'erase-fc.pdf'));
+    await pG.waitForFunction(()=>__f.App.pages.length===1&&__f.FileCm.list.length>=5,null,{timeout:15000}).catch(()=>{});
+    await pG.click('#rail [data-group="comment"]');await wG(300);
+    await eG(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await wG(500);
+    const kinG=await eG(()=>__f.FileCm.list.map(e=>e.sub+':'+(e.g&&e.g.k)).sort().join());
+    ok('D: erase-fc.pdf’s comments have the geometry kinds the eraser needs',kinG==='Ink:ink,Line:rect,PolyLine:poly,Polygon:poly,Squiggly:quads',kinG);
+    const oneG=(type,q)=>eG(([type,q])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,q[0],q[1]),t=document.elementFromPoint(c.x,c.y);
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,q]);
+    const rubG=async pts=>{await oneG('pointerdown',pts[0]);for(const q of pts.slice(1)){await oneG('pointermove',q);await wG(15);}await oneG('pointerup',pts.at(-1));await wG(150);};
+    const subsG=()=>eG(()=>{const g=new Set((__f.App.clean.gone||[]).map(x=>x.id));return __f.FileCm.list.filter(e=>g.has(e.id)).map(e=>e.sub).sort().join();});
+    /* the empty insides stay: the polygon's, the polyline's corner, the ink's gap */
+    await rubG([[145,163],[155,167]]);await rubG([[298,112],[304,114]]);await rubG([[145,492],[155,494]]);
+    ok('D: the empty inside of a polygon, a polyline’s empty corner and the gap between an ink’s lists are not erased',await subsG()==='',await subsG());
+    await rubG([[140,192],[160,192]]);
+    ok('D: touching a polygon’s drawn line erases it',await subsG()==='Polygon',await subsG());
+    await rubG([[340,192],[360,192]]);await rubG([[160,285],[180,285]]);await rubG([[140,542],[160,542]]);
+    ok('D: a polyline, a squiggly and the second list of an ink are erased by touching their drawn lines',await subsG()==='Ink,PolyLine,Polygon,Squiggly',await subsG());
+    await rubG([[330,302],[334,303]]);
+    ok('D: a diagonal line from a file is erased anywhere in its box (the known gap)',await subsG()==='Ink,Line,PolyLine,Polygon,Squiggly',await subsG());
+    await pG.close();
+  }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p9=await b.newPage({viewport:{width:1400,height:900}});

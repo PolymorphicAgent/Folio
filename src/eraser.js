@@ -240,6 +240,17 @@ function fcGeom(a){
     return erRectHit(L,R,lb.x-w/2,lb.y-hh/2,lb.x+w/2,lb.y+hh/2);
   }});
 }
+/* A file comment's geometry (fcGeom, PDF space) in native page points, once per drag: {id, rect:[x1,y1,x2,y2] (its own rect), test(Sg,R)} */
+function fcNative(e,vb){
+  const g=e.g,X=x=>x-vb[0],Y=y=>vb[3]-y,pts=P=>{const o=[];for(let i=0;i+1<P.length;i+=2) o.push(X(P[i]),Y(P[i+1]));return o;};
+  const r=e.rect,rect=[X(r[0]),Y(r[3]),X(r[2]),Y(r[1])];
+  let test;
+  if(g?.k==='ink'){const L=g.L.map(pts);test=(S,R)=>L.some(P=>erPolyHit(S,R,P,false,false,g.w/2));}
+  else if(g?.k==='poly'){const P=pts(g.P);test=(S,R)=>erPolyHit(S,R,P,g.closed,false,g.w/2);}
+  else if(g?.k==='quads'){const Q=pts(g.Q);test=(S,R)=>erQuadsHit(S,R,Q);}
+  else{const q=g?.R||r,a=[X(q[0]),Y(q[3]),X(q[2]),Y(q[1])];test=(S,R)=>erRectHit(S,R,Math.min(a[0],a[2]),Math.min(a[1],a[3]),Math.max(a[0],a[2]),Math.max(a[1],a[3]));}
+  return {id:e.id,rect:[Math.min(rect[0],rect[2]),Math.min(rect[1],rect[3]),Math.max(rect[0],rect[2]),Math.max(rect[1],rect[3])],test};
+}
 const ER_PAD=24;/* the prefilter's margin: an arrow head and a measurement's label reach past the box */
 const Eraser={
   cur:null,
@@ -254,7 +265,8 @@ const Eraser={
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
-    const S={p,v,R,mode,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null};
+    const S={p,v,R,mode,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
+      fc:null,pend:new Map(),path:[],tok:FileCm.tok};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list) */
     this.cur=S;
     const first=()=>{
       if(S.pushed) return;
@@ -266,8 +278,31 @@ const Eraser={
       S.dirty.clear();
       syncObjs(v);
     };
+    /* The file's own comments (M6): touched ones get a dashed outline now and go when the drag ends */
+    const fcSeg=Sg=>{
+      if(!S.fc) return;
+      for(const c of S.fc){
+        if(S.pend.has(c.id)||!c.test(Sg,R)) continue;
+        const r=c.rect;
+        S.pend.set(c.id,h('div',{class:'er-fc',style:{left:zpx(r[0]),top:zpx(r[1]),width:zpx(r[2]-r[0]),height:zpx(r[3]-r[1])}}));
+        v.layer('guides').append(S.pend.get(c.id));
+      }
+    };
+    const fcTake=()=>{
+      const m=FileCm.byPage().get(p.id),vb=p.view;
+      S.fc=(m||[]).filter(e=>e.g&&e.rect&&vb).map(e=>fcNative(e,vb));
+    };
+    const fcStart=()=>{
+      if(FileCm.state==='done'){fcTake();return;}
+      FileCm.load().then(()=>{
+        if(S.dead||this.cur!==S||FileCm.tok!==S.tok||FileCm.state!=='done'||!App.pages.includes(p)) return;
+        fcTake();
+        for(const s of S.path) fcSeg(s);
+      });
+    };
     const seg=(x0,y0,x1,y1)=>{
       const Sg={x0,y0,x1,y1},reach=R+ER_PAD;
+      S.path.push(Sg);fcSeg(Sg);
       const bx1=Math.min(x0,x1)-reach,by1=Math.min(y0,y1)-reach,bx2=Math.max(x0,x1)+reach,by2=Math.max(y0,y1)+reach;
       let changed=false;
       const keep=[];
@@ -300,7 +335,11 @@ const Eraser={
       }
     };
     const at=ev=>clientToNative(v,ev.clientX,ev.clientY);
-    const stop=()=>{cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;};
+    const stop=()=>{
+      cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;
+      for(const el of S.pend.values()) el.remove();
+    };
+    fcStart();
     seg(hit.x,hit.y,hit.x,hit.y);S.last={x:hit.x,y:hit.y};
     Drag.track(e,ev=>{
       if(S.dead||!App.pages.includes(p)) return;
@@ -312,7 +351,9 @@ const Eraser={
     },()=>{
       if(S.dead||!App.pages.includes(p)){stop();return;}
       if(S.raf) frame();
+      const ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
       stop();
+      if(ids.length&&tokOk){first();FileCm.drop(ids);}
       if(S.pushed){objsChanged(p);Sel.prune();}
     },()=>{
       const dead=S.dead;
