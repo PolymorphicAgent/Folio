@@ -249,3 +249,6 @@ Done (round 9): AN1 confirmed (test gap only, no src change): the ligature check
 Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 485 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 9 (a test-only change plus the text-and-fonts.md sentence, already in; status, model, files, decisions, extending need no change). Round 9's checklist (AN1, ANN1) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Ninth re-review (2026-12-07): clean
+No findings; one nit (text-and-fonts.md: a font without widths is counted as before, a Tj string by its bytes and a TJ array as one), applied by the main session. Next step: merge main (v1.1.5, v1.2.0 and the launch config) into this branch, then the release (main session).
