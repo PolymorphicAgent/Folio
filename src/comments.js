@@ -19,7 +19,7 @@ Object.assign(ICONS,{
 const NOTE=20;
 const HLP=['#FFE45E','#A6E87D','#8FD0FF','#FF9FD0','#FFBE6B','#CDB2FF'];
 const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E',opacity:1},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
-  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'}};
+  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'},eraser:{size:10,mode:'partial'}};
 /* Last-used style per kind of comment, remembered across sessions */
 const CmStyle={
   d:(()=>{const s=Prefs.get('cmStyle',{})||{},d={};for(const k in CM_DEF) d[k]={...CM_DEF[k],...(s[k]&&typeof s[k]==='object'?s[k]:{})};return d;})(),
@@ -519,7 +519,28 @@ const Pen={last:null,stylus:false,
   /* Prefs stylusOnly: a finger never draws in the Pen tool, it pans the page; a mouse and a stylus draw */
   only(){return Prefs.get('stylusOnly',false)===true;},
   setOnly(v){Prefs.set('stylusOnly',!!v);bus.emit('prefs','stylusOnly');},
-  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');}
+  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
+  /* Stylus only (the Pen and the Eraser share it): a finger pans the page (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored.
+     True when the press was a touch handled here. */
+  touchPan(e){
+    if(e.pointerType!=='touch'||!Pen.only()) return false;
+    if(e.isPrimary===false||Pen.stylus) return true;
+    e.preventDefault();
+    const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
+    d.addEventListener('pointerdown',second,true);
+    const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
+    d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
+    Pen.pan=stop;
+    return true;
+  },
+  /* A stylus press (a stroke or an erase) ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
+  penDown(e){
+    if(e.pointerType!=='pen') return;
+    if(Pen.pan){Pen.pan();Pen.pan=null;}
+    Pen.stylus=true;
+    const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
+  }
 };
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='pen') Pen.hint();});
 Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
@@ -527,24 +548,9 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   leave(){status('');Pen.last=null;},
   down(e,hit){
     if(e.button!==0||!hit||App.pinching) return;
-    if(e.pointerType==='touch'&&Pen.only()){
-      /* stylus only: a finger pans (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored */
-      if(e.isPrimary===false||Pen.stylus) return;
-      e.preventDefault();
-      const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
-      d.addEventListener('pointerdown',second,true);
-      const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
-      d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
-      Pen.pan=stop;
-      return;
-    }
-    if(e.pointerType==='pen'){
-      /* a stylus stroke ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
-      if(Pen.pan){Pen.pan();Pen.pan=null;}
-      Pen.stylus=true;
-      const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
-      window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
-    }
+    if(Pen.touchPan(e)) return;
+    if(Drag.cur) return;/* one drag at a time: a palm landing during a stylus erase or stroke starts nothing */
+    Pen.penDown(e);
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
@@ -581,19 +587,21 @@ const PenDot={
 {
   const rs0=renderStrip;
   renderStrip=function(...a){const r=rs0.apply(this,a);PenDot.paint();return r;};
-  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}});
+  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}else if(k==='eraser') PenRing.refresh();});
 }
 const PenRing={
-  el:null,x:0,y:0,touch:false,
+  el:null,x:0,y:0,touch:false,forced:null,
+  /* which size the ring shows: the Pen's thickness or the Eraser's radius (forced: set while a stylus's eraser end erases in another tool) */
+  kind(){return this.forced||(App.tool==='pen'?'ink':App.tool==='eraser'?'eraser':null);},
   hide(){if(this.el) this.el.hidden=true;},
   pageAt(x,y){return document.elementFromPoint(x,y)?.closest?.('#pages .pw')?._v||null;},
   /* show it at a client point for a mouse or stylus; never for touch, off the pages, with another tool or during a pinch */
   at(x,y){
     this.x=x;this.y=y;
-    const v=App.tool==='pen'&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
+    const k=this.kind(),v=k&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
     if(!v||!v.p){this.hide();return;}
     if(!this.el){this.el=h('div',{class:'pen-ring',hidden:true,'aria-hidden':'true'});document.body.append(this.el);}
-    const d=Math.max(6,(CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
+    const d=Math.max(6,(k==='eraser'?2*(CmStyle.get('eraser').size||10):CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
     s.width=s.height=d+'px';s.transform=`translate(${x-d/2}px,${y-d/2}px)`;this.el.dataset.d=d.toFixed(2);this.el.hidden=false;
   },
   refresh(){if(this.el&&!this.el.hidden) this.at(this.x,this.y);},
@@ -1074,7 +1082,7 @@ const CmList={
 
 /* ===== Wiring ===== */
 /* Annotate (v1.2.0): the Pen on its own, Shapes as one split button (forms.js adds Stamp after Note, measure.js adds Measure at the end) */
-group('comment').items=['note','highlight','underline','strike','|','pen','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
+group('comment').items=['note','highlight','underline','strike','|','pen','eraser','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
 group('comment').note='';
 SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 {

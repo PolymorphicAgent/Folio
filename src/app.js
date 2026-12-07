@@ -126,7 +126,7 @@ function renderStrip(){
     if(it==='|'){s.append(h('span','sep'));continue;}
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':'')+(t.last?' last':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>chooseTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));

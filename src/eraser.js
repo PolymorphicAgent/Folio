@@ -210,3 +210,127 @@ function fcGeom(a){
   return rect();
 }
 /* ===== end of file comments' geometry ===== */
+
+/* ===== The Eraser (v1.2.2): rubs out Folio's own comments (anything with `ann`) ===== */
+/* Each comment type may carry `erase(o, S, R)`: S = {x0,y0,x1,y1} in native page points (a point when both ends match), R the radius;
+   true when the eraser touches it and it goes whole. A type without the hook falls back to its turned box, so a future comment type is erasable.
+   Drawings (ink) are cut by the Eraser itself (it needs the mode and the working copies). */
+{
+  const box=(o,S,R)=>erBoxHit(S,R,o);
+  const headR=(k,sw)=>!k||k==='none'?0:(k==='open'||k==='closed')?sw*3+4:(sw*1.2+1.5)*1.3;/* a disc the size of the arrow head's reach */
+  Object.assign(ObjTypes.note,{erase:box});
+  Object.assign(ObjTypes.stamp,{erase:box});
+  Object.assign(ObjTypes.text,{erase:box});
+  Object.assign(ObjTypes.shape,{erase(o,S,R){
+    const sw=o.stroke?o.sw||1:0;
+    if(o.shape==='ellipse') return erEllipseHit(S,R,{...o,sw},!!o.fill);
+    return o.fill?erBoxHit(S,R,o):erRectOutlineHit(S,R,{...o,sw});
+  }});
+  Object.assign(ObjTypes.line,{erase(o,S,R){
+    const sw=o.sw||1;
+    return erLineHit(erLocal(S,o),R,0,o.h/2,o.w,o.h/2,sw,headR(o.a0,sw),headR(o.a1,sw));
+  }});
+  Object.assign(ObjTypes.markup,{erase:(o,S,R)=>erQuadsHit(erLocal(S,o),R,(o.q||[]).flat())});
+  Object.assign(ObjTypes.measure,{erase(o,S,R){
+    const P=o.pts||[],L=erLocal(S,o),sw=o.sw||1.5,area=o.kind==='area'&&P.length>=6;
+    if(erPolyHit(L,R,P,area,area,sw/2)) return true;
+    const t=mText(o.kind,P,App.mscale);
+    if(!t||P.length<4) return false;
+    const lb=mLabel(o.kind,P,o.lab),w=Measure.w(t,{font:'sans',size:9})+8,hh=14;
+    return erRectHit(L,R,lb.x-w/2,lb.y-hh/2,lb.x+w/2,lb.y+hh/2);
+  }});
+}
+const ER_PAD=24;/* the prefilter's margin: an arrow head and a measurement's label reach past the box */
+const Eraser={
+  cur:null,
+  style(){return CmStyle.get('eraser');},
+  hint(){status(Pen.only()?'Rub over comments to erase them. Use a mouse or pen; a finger scrolls the page.':'Rub over comments to erase them.');},
+  /* Start a drag on a page (hit: {v,p,x,y} in native page points). Shared by the tool and the stylus's eraser end. */
+  start(e,hit){
+    if(!hit||!hit.p||!hit.v||App.pinching||e.isPrimary===false) return;
+    if(Pen.touchPan(e)) return;
+    if(Drag.cur) return;
+    Pen.penDown(e);
+    e.preventDefault();
+    if(TextEdit.on) TextEdit.done();
+    const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
+    const S={p,v,R,mode,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null};
+    this.cur=S;
+    const first=()=>{
+      if(S.pushed) return;
+      S.pushed=true;CmPop.close();History.push('Erase');S.entry=History.undo.at(-1);markDirty();
+    };
+    const frame=()=>{
+      S.raf=0;
+      for(const o of S.dirty) if(p.objs.includes(o)&&S.work.has(o.id)) setInk(o,S.work.get(o.id));
+      S.dirty.clear();
+      syncObjs(v);
+    };
+    const seg=(x0,y0,x1,y1)=>{
+      const Sg={x0,y0,x1,y1},reach=R+ER_PAD;
+      const bx1=Math.min(x0,x1)-reach,by1=Math.min(y0,y1)-reach,bx2=Math.max(x0,x1)+reach,by2=Math.max(y0,y1)+reach;
+      let changed=false;
+      const keep=[];
+      for(const o of p.objs){
+        if(!o.ann||!ObjTypes[o.type]){keep.push(o);continue;}
+        const T=ObjTypes[o.type];
+        if(o.type!=='measure'){const b=objAABB(o);if(b.x>bx2||b.y>by2||b.x+b.w<bx1||b.y+b.h<by1){keep.push(o);continue;}}
+        let res=null,goes=false;
+        if(o.type==='ink'){
+          if(!erBoxHit(Sg,R,o)){keep.push(o);continue;}
+          const abs=S.work.get(o.id)||inkAbs(o);
+          res=eraseInk(abs,Sg,R+(o.sw||1)/2,mode);
+          if(!res){keep.push(o);continue;}
+          goes=!res.length;
+        }else{
+          goes=T.erase?!!T.erase(o,Sg,R):erBoxHit(Sg,R,o);
+          if(!goes){keep.push(o);continue;}
+        }
+        if(o.locked){
+          if(!S.warned){S.warned=true;flash('This comment is locked');}
+          keep.push(o);continue;
+        }
+        first();changed=true;
+        if(goes){S.gone.add(o.id);S.work.delete(o.id);S.dirty.delete(o);continue;}
+        S.work.set(o.id,res);S.dirty.add(o);keep.push(o);
+      }
+      if(changed){
+        if(keep.length!==p.objs.length) p.objs=keep;
+        if(!S.raf) S.raf=requestAnimationFrame(frame);
+      }
+    };
+    const at=ev=>clientToNative(v,ev.clientX,ev.clientY);
+    const stop=()=>{cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;};
+    seg(hit.x,hit.y,hit.x,hit.y);S.last={x:hit.x,y:hit.y};
+    Drag.track(e,ev=>{
+      if(S.dead||!App.pages.includes(p)) return;
+      const cs=ev.getCoalescedEvents?.();
+      for(const c of cs?.length?cs:[ev]){
+        const P=at(c);
+        seg(S.last.x,S.last.y,P.x,P.y);S.last=P;
+      }
+    },()=>{
+      if(S.dead||!App.pages.includes(p)){stop();return;}
+      if(S.raf) frame();
+      stop();
+      if(S.pushed){objsChanged(p);Sel.prune();}
+    },()=>{
+      const dead=S.dead;
+      stop();
+      if(dead||!S.pushed) return;
+      History.revert(S.entry);
+    });
+  }
+};
+Tools.add({id:'eraser',label:'Eraser',icon:'eraser',key:'e',compact:true,pin:true,last:true,
+  enter(){Eraser.hint();},
+  leave(){status('');},
+  down(e,hit){if(e.button!==0) return;Eraser.start(e,hit);}
+});
+bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
+/* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */
+bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});
+ToolOpts.add('eraser',{title:'Eraser',style:'eraser',controls:[
+  {type:'range',key:'size',label:'Size',min:2,max:60,step:1,unit:' pt',presets:[4,8,16,32]},
+  {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file is erased whole.'},
+  {type:'switch',label:'Erase with a stylus only',text:'Erase with a stylus only',get:()=>Pen.only(),set:v=>Pen.setOnly(v)}]});

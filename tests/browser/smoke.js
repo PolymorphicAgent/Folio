@@ -39,7 +39,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const last=async()=>(await objs()).at(-1);
 
   await pg.click('#rail [data-group="comment"]');
-  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===11);
+  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===12);
   const L2=await line('Revenue grew');
   await pg.click('#strip [data-tool="highlight"]');
   await drag([L2.x0+(L2.x1-L2.x0)*0.13,L2.y],[L2.x0+(L2.x1-L2.x0)*0.4,L2.y]);
@@ -429,8 +429,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       return eS(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.children[1].textContent+(x.querySelector('.kbd')?' '+x.querySelector('.kbd').textContent:'')+(x.getAttribute('aria-checked')==='true'?' *':'')));};
     await openS();
     const ordS=await eS(()=>[...document.querySelectorAll('#strip>.tool[data-tool],#strip>.split,#strip>.sep')].map(x=>x.classList.contains('sep')?'|':x.dataset.split||x.dataset.tool).join());
-    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,|,textbox,shapes,measure',ordS);
-    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
+    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen, Eraser | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,eraser,|,textbox,shapes,measure',ordS);
+    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,eraser,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
     const m0S=await mainS('shapes'),m1S=await mainS('measure');
     ok('split buttons start on their first member, not lit',m0S.tool==='rect'&&m0S.pressed==='false'&&!m0S.lit&&m1S.tool==='mdist'&&/Distance/.test(m1S.lbl),[m0S,m1S]);
     const shS=await menuS('shapes');
@@ -501,11 +501,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pB.goto('http://127.0.0.1:'+HP+'/index.html');await pB.waitForFunction(()=>window.__f);
     const [fcB]=await Promise.all([pB.waitForEvent('filechooser'),pB.click('#hmain .tile[data-act="open"]')]);await fcB.setFiles(path.join(process.argv[2],'test.pdf'));
     await pB.waitForFunction(()=>__f.App.pages.length===2);await pB.click('#rail [data-group="comment"]');await wB(300);
-    const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect();
+    const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect(),era=s.querySelector('[data-tool="eraser"]'),er=era.getBoundingClientRect();
       const hid=[...s.querySelectorAll(':scope>.ovf')].filter(x=>!x.classList.contains('sep')).map(x=>x.dataset.split||x.dataset.tool||x.dataset.act);
       const cmpB=[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.classList.contains('ovf')&&!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}));
-      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
-        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':'i').join('')};});
+      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,eraserShown:!era.classList.contains('ovf')&&er.width>0&&er.left>=sr.left-1&&er.right<=sr.right+1,
+        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':x===era?'e':'i').join('')};});
     const moreB=async()=>{await pB.click('#strip .more');await wB(250);
       const r=await eB(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.querySelector('span:not(.ck):not(.kbd)').textContent));
       await pB.keyboard.press('Escape');await wB(80);return r;};
@@ -636,18 +636,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('a strip menu open while the group changes (setGroup, no find bar): the menu is closed and the focus stays in the strip, not on the page body',bfn1o&&!bfn1.menu&&bfn1.inStrip&&!bfn1.body,bfn1);
       await pB.keyboard.press('Escape');await wB(150);
       await pB.click('#rail [data-group="comment"]');await wB(300);}
-    ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
-    ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
-    ok('Annotate at 1440 and 1280 px: every label shows (the Pen, the Shapes and Measure split buttons) and there is no More',[1440,1280].every(w=>!resB[w].more&&resB[w].cmpB.length>=3&&resB[w].cmpB.every(c=>c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
-    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label (BG1)',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;}),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
-    ok('compact items lose their labels from the end of the strip, the Pen last: an item without its label has none after it, and the Pen is compact only when all others are; at 1101 px the split buttons are compact while the Pen keeps its label',Object.values(resB).every(r=>{const L=r.cmpB.map(c=>c.tc);const pen=r.cmpB.find(c=>c.id==='pen'),o=r.cmpB.filter(c=>c.id!=='pen');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!pen.tc||o.every(c=>c.tc))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&resB[1101].cmpB.some(c=>c.tc)&&resB[1101].cmpB.some(c=>!c.tc),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
+    ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen and the Eraser always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&r.eraserShown&&!(r.menu||[]).includes('Pen')&&!(r.menu||[]).includes('Eraser')),resB);
+    ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&!resB[390].hid.includes('eraser')&&resB[390].hid.includes('measure'),resB[390]);
+    ok('Annotate at 1440 px: every label shows (the Pen, the Eraser, the Shapes and Measure split buttons) and there is no More; at 1280 px there is no More either and the Eraser alone has lost its label (M7: it goes first)',!resB[1440].more&&resB[1440].cmpB.length>=4&&resB[1440].cmpB.every(c=>c.lbl&&!c.tc)&&!resB[1280].more&&resB[1280].cmpB.every(c=>c.id==='eraser'?(!c.lbl&&c.tc):(c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
+    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label (BG1), and 390 px not the Eraser’s',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;})&&(()=>{const e=resB[390].cmpB.find(c=>c.id==='eraser');return e&&e.tc&&!e.lbl;})(),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
+    ok('compact items lose their labels in M7’s order, the Eraser first, then the others from the end, the Pen last: an item without its label has none after it (the Pen and the Eraser apart), the Eraser keeps its label only when all others do, the Pen is compact only when all others are',Object.values(resB).every(r=>{const pen=r.cmpB.find(c=>c.id==='pen'),era=r.cmpB.find(c=>c.id==='eraser'),o=r.cmpB.filter(c=>c.id!=='pen'&&c.id!=='eraser');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!era.tc||true)&&(era.tc||o.every(c=>!c.tc))&&(!pen.tc||(era.tc&&o.every(c=>c.tc)))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&Object.values(resB).some(r=>r.cmpB.find(c=>c.id==='eraser').tc&&r.cmpB.filter(c=>c.id!=='eraser').every(c=>!c.tc)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
-    ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
+    ok('a separator always stands before the pinned Pen and after the Eraser while a tool follows: they never run straight into Underline, Strikethrough or Text box',Object.values(resB).every(r=>!/ip|ei|pi|ie/.test(r.seq)&&r.seq.includes('pe')),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
     ok('More keeps the groups’ separators: members of a hidden split button come in a run between separators, Scale included',Object.values(resB).some(r=>r.menu&&r.menu.includes('Distance')&&r.menu.includes('Scale')&&r.menu[r.menu.indexOf('Rectangle')-1]==='-'&&r.menu[r.menu.indexOf('Distance')-1]==='-'&&r.menu[r.menu.indexOf('Distance')+3]==='-'),Object.values(resB).map(r=>r.menu));
     ok('More has a separator where a group ended (the Pen sits between the groups)',Object.values(resB).some(r=>r.menu&&r.menu.includes('Strikethrough')&&r.menu.includes('Text box')&&!r.menu.includes('Pen')&&r.menu.indexOf('Text box')-r.menu.indexOf('Strikethrough')===2&&r.menu[r.menu.indexOf('Strikethrough')+1]==='-'),Object.values(resB).map(r=>r.menu));
     /* a pinned item holds even if nothing else would fit: shed from the end skips it */
-    const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin')]);
-    ok('the Pen is pinned (pin on the tool, class pin on its button)',pinB[0]===true&&pinB[1]===true,pinB);
+    const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin'),__f.Tools.get('eraser').pin,document.querySelector('#strip [data-tool="eraser"]').classList.contains('pin'),document.querySelector('#strip [data-tool="eraser"]').classList.contains('last')&&!document.querySelector('#strip [data-tool="pen"]').classList.contains('last')]);
+    ok('the Pen and the Eraser are pinned (pin on the tool, class pin on its button; the Eraser also marked last)',pinB[0]===true&&pinB[1]===true&&pinB[2]===true&&pinB[3]===true&&pinB[4]===true,pinB);
     /* the top bar */
     const topB=async(w,cls)=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(c=>{
       /* the busiest top bar: the lock and the library chip showing */
@@ -1332,6 +1332,175 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the Pen’s options keep their preview, and an open popover follows its style’s change (the [ and ] keys later)',cA.has&&cA.a==='2'&&cA.b2==='7',cA);
     await eA(()=>__f.CmStyle.save('ink',{sw:2}));
     await pA.close();
+  }
+  /* ----- v1.2.2 step C: the Eraser (Folio's own comments) ----- */
+  {
+    const pE=await b.newPage({viewport:{width:1500,height:1000}});pE.on('pageerror',e=>errs.push(e.message));
+    await pE.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    const eE=(f,a)=>pE.evaluate(f,a),wE=ms=>pE.waitForTimeout(ms);
+    await pE.goto('http://127.0.0.1:'+HP+'/index.html');await pE.waitForFunction(()=>window.__f);
+    await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pE.reload();await pE.waitForFunction(()=>window.__f);
+    const [fcE]=await Promise.all([pE.waitForEvent('filechooser'),pE.click('#hmain .tile[data-act="open"]')]);await fcE.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pE.waitForFunction(()=>__f.App.pages.length===2);await pE.click('#rail [data-group="comment"]');await wE(300);
+    await eE(()=>{__f.setZoom(1);__f.goToPage(0);});await wE(500);
+    ok('C1: the Eraser is a strip tool of the Annotate group right after the Pen, pinned, with its key E',await eE(()=>{const t=__f.Tools.get('eraser'),g=__f.groupTools(__f.Groups.find(g=>g.id==='comment'));return t&&t.key==='e'&&t.pin===true&&g[g.indexOf('pen')+1]==='eraser';}));
+    ok('C1: CmStyle holds the Eraser’s size and mode, from the defaults',await eE(()=>{const s=__f.CmStyle.get('eraser');return s.size===10&&s.mode==='partial';}));
+    /* the page's objects: reset, History cleared, then add what a check needs. Coordinates are native page points. */
+    const resetE=()=>eE(()=>{const f=__f,p=f.App.pages[0];p.objs=[];f.History.clear();f.CmStyle.save('eraser',{size:10,mode:'partial'});f.setTool('eraser');if(f.App.z!==1) f.setZoom(1);document.querySelector('#desk').scrollTop=0;f.syncObjs(f.Viewer.views.get(p.id));}).then(()=>wE(250));
+    const addE=spec=>eE(spec=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),A=()=>({by:'T',at:1,txt:''});let o;
+      if(spec.k==='ink'){o={id:spec.id,type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:A()};p.objs.push(o);f.setInk(o,spec.P);}
+      else if(spec.k==='shape'){o={id:spec.id,type:'shape',shape:spec.shape||'rect',stroke:'#c62828',sw:2,fill:spec.fill||null,x:spec.x,y:spec.y,w:spec.w,h:spec.h,rot:spec.rot||0,ann:A()};p.objs.push(o);}
+      else if(spec.k==='line'){const [ax,ay,bx,by]=spec.L,len=Math.hypot(bx-ax,by-ay);o={id:spec.id,type:'line',color:'#c62828',sw:2,w:len,h:2,rot:Math.atan2(by-ay,bx-ax)*180/Math.PI,x:(ax+bx)/2-len/2,y:(ay+by)/2-1,ann:A()};p.objs.push(o);}
+      else if(spec.k==='hl'){o={id:spec.id,type:'markup',kind:'hl',color:'#FFE45E',x:spec.x,y:spec.y,w:spec.w,h:14,rot:0,q:[[0,0,spec.w,0,0,14,spec.w,14]],sel:'x',ann:A()};p.objs.push(o);}
+      else if(spec.k==='note'){o={id:spec.id,type:'note',color:'#FFD43B',x:spec.x,y:spec.y,w:20,h:20,rot:0,ann:{...A(),re:[{id:'r1',by:'T',at:2,txt:'a'},{id:'r2',by:'T',at:3,txt:'b'}]}};p.objs.push(o);}
+      else if(spec.k==='text'){o=__fi.mkText(p,'Hello');Object.assign(o,{id:spec.id,x:spec.x,y:spec.y,w:120,h:40,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,ann:A()});p.objs.push(o);}
+      else if(spec.k==='stamp'){o={id:spec.id,type:'stamp',kind:'text',text:'DRAFT',color:'#c62828',x:spec.x,y:spec.y,w:100,h:40,rot:0,ann:A()};p.objs.push(o);}
+      else if(spec.k==='measure'){o={id:spec.id,type:'measure',kind:'dist',x:spec.x,y:spec.y,w:112,h:12,rot:0,color:'#D32F2F',sw:1.5,pts:[6,6,106,6],ann:A()};p.objs.push(o);}
+      if(spec.locked) o.locked=true;
+      f.syncObjs(v);},spec);
+    const idsE=()=>eE(()=>__f.App.pages[0].objs.map(o=>o.id).join());
+    const stepsE=()=>eE(()=>__f.History.undo.length);
+    /* dispatched pointers at native page points (kind: mouse, pen or touch) */
+    const ptrE=(kind,id,type,px,py,o={})=>eE(([kind,id,type,px,py,o])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      const dn=type==='pointerdown';if(!t) throw new Error('no element at '+JSON.stringify([px,py,c,innerWidth,innerHeight,document.querySelector('#desk').scrollTop,f.App.z]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:kind,pointerId:id,isPrimary:o.prim!==false,button:type==='pointermove'?-1:dn?(o.button||0):0,buttons:type==='pointerup'?0:(o.buttons==null?1:o.buttons),clientX:c.x,clientY:c.y}));},[kind,id,type,px,py,o]);
+    const rubE=async(kind,id,pts,o)=>{await ptrE(kind,id,'pointerdown',pts[0][0],pts[0][1],o);for(const q of pts.slice(1)){await ptrE(kind,id,'pointermove',q[0],q[1],o);await wE(15);}await ptrE(kind,id,'pointerup',pts.at(-1)[0],pts.at(-1)[1],o);await wE(120);};
+    const downE=(kind,id,pt,o)=>ptrE(kind,id,'pointerdown',pt[0],pt[1],o);
+    const pathsE=()=>eE(()=>JSON.stringify(__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>[o.id,o.paths,o.x,o.y,o.w,o.h])));
+    const undoE=async()=>{await eE(()=>__f.History.undoNow());await wE(150);};
+    /* Partial: cuts a stroke in two, one undo step, undo brings it back exactly */
+    await resetE();
+    await addE({k:'ink',id:'i1',P:[[100,100,150,100,200,100,250,100,300,100],[100,140,300,140]]});
+    const inkBefore=await pathsE(),s0=await stepsE();
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    const cut=await eE(()=>{const o=__f.App.pages[0].objs[0];return {n:o.paths.length,lens:o.paths.map(P=>P.length)};});
+    ok('Eraser, partial: rubbing a stroke cuts it in two and leaves the other stroke alone, in one undo step',cut.n===3&&await stepsE()===s0+1&&await eE(()=>__f.History.undo.at(-1).label)==='Erase',[cut,s0]);
+    await undoE();
+    ok('undo brings the cut drawing back exactly',await pathsE()===inkBefore&&await stepsE()===s0);
+    /* Whole stroke mode */
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'whole'}));
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    ok('Eraser, whole stroke: one stroke of a two-stroke drawing goes whole, the other stays',await eE(()=>{const o=__f.App.pages[0].objs[0];return o.paths.length===1;}));
+    await undoE();
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'partial'}));
+    /* the other kinds are erased whole and come back with one undo */
+    const kinds=[['shape',{k:'shape',id:'k1',x:300,y:300,w:80,h:50,fill:'#ffff00'},[340,325]],['filled ellipse',{k:'shape',id:'k1',shape:'ellipse',x:300,y:300,w:80,h:50,fill:'#ffff00'},[340,325]],
+      ['highlight',{k:'hl',id:'k1',x:300,y:400,w:100},[350,407]],['note with replies',{k:'note',id:'k1',x:450,y:100},[460,110]],['text box',{k:'text',id:'k1',x:300,y:500},[360,520]],
+      ['stamp',{k:'stamp',id:'k1',x:300,y:600},[350,620]],['measurement',{k:'measure',id:'k1',x:300,y:700},[350,706]],['line',{k:'line',id:'k1',L:[100,500,250,600]},[175,550]]];
+    for(const [nm,spec,pt] of kinds){
+      await resetE();await addE(spec);const sA=await stepsE();
+      await rubE('mouse',1,[[pt[0]-3,pt[1]],[pt[0]+3,pt[1]]]);
+      const gone=await idsE()==='',sB=await stepsE();
+      await undoE();
+      ok('Eraser: a '+nm+' is erased, and comes back with one undo',gone&&sB===sA+1&&await idsE()==='k1'&&await stepsE()===sA,[gone,sA,sB]);
+    }
+    /* an unfilled rectangle stays when rubbed in its middle, goes at its outline */
+    await resetE();await addE({k:'shape',id:'u1',x:300,y:300,w:120,h:90});
+    await rubE('mouse',1,[[352,340],[368,350]]);
+    ok('an unfilled rectangle rubbed in its middle stays, and no undo step was added',await idsE()==='u1'&&await stepsE()===0);
+    await rubE('mouse',1,[[300,330],[300,350]]);
+    ok('an unfilled rectangle rubbed on its outline goes',await idsE()==='');
+    await resetE();await addE({k:'shape',id:'u2',shape:'ellipse',x:300,y:300,w:120,h:90});
+    await rubE('mouse',1,[[352,340],[368,350]]);
+    const ell0=await idsE()==='u2';
+    await rubE('mouse',1,[[300,345],[300,355]]);
+    ok('an unfilled ellipse stays when rubbed in the middle and goes at its outline',ell0&&await idsE()==='');
+    /* a diagonal line: its bounding box's empty corner stays, the line itself goes */
+    await resetE();await addE({k:'line',id:'l1',L:[100,500,250,600]});
+    await rubE('mouse',1,[[100,596],[112,596]]);
+    const corner=await idsE()==='l1';
+    await rubE('mouse',1,[[170,547],[180,553]]);
+    ok('a diagonal line rubbed in its box’s empty corner stays, and goes when rubbed on the line',corner&&await idsE()==='');
+    /* locked comments stay; the flash shows once */
+    await resetE();await addE({k:'shape',id:'lk',x:300,y:300,w:80,h:50,fill:'#ffff00',locked:true});await addE({k:'shape',id:'lk2',x:300,y:360,w:80,h:50,fill:'#ffff00',locked:true});
+    await eE(()=>{window.__n=0;const o=document.querySelector('#status'),mo=new MutationObserver(()=>{if(/locked/.test(o.textContent)) window.__n++;});mo.observe(o,{childList:true,characterData:true,subtree:true});window.__mo=mo;});
+    await rubE('mouse',1,[[340,325],[340,350],[340,385]]);
+    const flashN=await eE(()=>{window.__mo.disconnect();return [window.__n,document.querySelector('#status').textContent];});
+    ok('locked comments stay, with one flash for the whole drag',await idsE()==='lk,lk2'&&await stepsE()===0&&flashN[0]===1&&/locked/.test(flashN[1]),flashN);
+    /* Escape puts everything back; a drag over nothing adds no step */
+    await resetE();await addE({k:'shape',id:'e1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'ink',id:'e2',P:[[100,100,200,100,300,100]]});
+    const eb=await pathsE();
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',340,330);await ptrE('mouse',1,'pointermove',200,100);await wE(60);
+    const mid=await eE(()=>__f.App.pages[0].objs.map(o=>o.id+(o.paths?o.paths.length:'')).join()),midSteps=await stepsE();
+    await pE.keyboard.press('Escape');await wE(150);
+    ok('Escape mid-drag puts everything back and leaves no undo step',mid==='e22'&&midSteps===1&&await idsE()==='e1,e2'&&await stepsE()===0&&await pathsE()===eb,[mid,midSteps]);
+    await rubE('mouse',1,[[500,600],[520,620]]);
+    ok('a drag that touches nothing adds no undo step',await stepsE()===0&&await idsE()==='e1,e2');
+    /* one drag at a time */
+    await resetE();await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+    await downE('mouse',1,[340,325]);
+    await downE('touch',2,[340,425],{prim:false});await ptrE('touch',2,'pointermove',340,430,{prim:false});await ptrE('touch',2,'pointerup',340,430,{prim:false});
+    await ptrE('mouse',1,'pointerup',340,325);await wE(120);
+    ok('a second finger’s pointerdown does not start a second drag',await idsE()==='a2'&&await stepsE()===1);
+    for(const only of [false,true]){
+      await resetE();await eE(on=>__f.Prefs.set('stylusOnly',on),only);
+      await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+      await downE('pen',1,[340,325]);await ptrE('pen',1,'pointermove',342,326);
+      await downE('touch',2,[340,425],{prim:true});await ptrE('touch',2,'pointermove',340,430);await ptrE('touch',2,'pointerup',340,430);
+      await ptrE('pen',1,'pointerup',342,326);await wE(120);
+      ok('a stylus erase with a palm landing (isPrimary true) is one drag and one undo step, stylus only '+(only?'on':'off'),await idsE()==='a2'&&await stepsE()===1,[await idsE(),await stepsE()]);
+    }
+    /* stylus only: a finger pans and erases nothing */
+    await resetE();await eE(()=>__f.Prefs.set('stylusOnly',true));
+    await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    const dsk=()=>eE(()=>document.querySelector('#desk').scrollTop);
+    await eE(()=>{document.querySelector('#desk').scrollTop=200;});await wE(100);
+    const t0=await dsk();
+    await ptrE('touch',3,'pointerdown',340,325);await eE(()=>{});
+    await eE(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[0].id),c=f.nativeToClient(v,340,325);for(const dy of [-30,-60,-100]) document.elementFromPoint(c.x,c.y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerType:'touch',pointerId:3,isPrimary:true,button:-1,buttons:1,clientX:c.x,clientY:c.y+dy}));});
+    await wE(60);await ptrE('touch',3,'pointerup',340,325);await wE(100);
+    ok('stylus only: a finger drag in the Eraser pans the page and erases nothing',await idsE()==='a1'&&await stepsE()===0&&Math.abs(await dsk()-t0)>20,[t0,await dsk()]);
+    await eE(()=>{__f.Prefs.set('stylusOnly',false);document.querySelector('#desk').scrollTop=0;});await wE(150);
+    /* a document switch during a drag ends the drag without undoing, and nothing more is erased */
+    await resetE();await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+    await downE('mouse',1,[340,325]);await wE(50);
+    const sw0=await eE(()=>{__fi.bus.emit('reset');return [!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.map(o=>o.id).join()];});
+    await ptrE('mouse',1,'pointermove',340,425);await wE(60);await ptrE('mouse',1,'pointerup',340,425);await wE(100);
+    ok('a document switch mid-drag ends the drag without undoing, and moving on over a shape afterwards erases nothing and adds nothing to the new History',!sw0[0]&&sw0[1]===0&&sw0[2]==='a2'&&await idsE()==='a2'&&await stepsE()===0,sw0);
+    /* the ring's diameter is twice the radius times the zoom; the options and the keys */
+    await resetE();await eE(()=>{__f.CmStyle.save('eraser',{size:20});});
+    await pE.mouse.move(600,400);await pE.mouse.move(604,404);await wE(100);
+    const ringD=await eE(()=>({d:+__f.PenRing.el.dataset.d,z:__f.Viewer.views.get(__f.App.pages[0].id).zoom(),shown:!__f.PenRing.el.hidden}));
+    ok('the ring is the Eraser’s diameter, 2*R*zoom',ringD.shown&&Math.abs(ringD.d-40*ringD.z)<0.05,ringD);
+    await SHOT(pE,'shot-eraser-ring-20-1500.png');
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));await wE(50);
+    ok('the ring follows a changed size (at least 6 px)',await eE(()=>{const z=__f.Viewer.views.get(__f.App.pages[0].id).zoom();return Math.abs(+__f.PenRing.el.dataset.d-Math.max(6,4*z))<0.05;}));
+    await eE(()=>__f.CmStyle.save('eraser',{size:10}));
+    await pE.click('#strip [data-tool="eraser"]');await wE(250);
+    const opt1=await eE(()=>{const el=document.querySelector('.pop.to-pop');return el?{title:el.querySelector('.to-title').textContent,prev:!!el.querySelector('.to-prev'),note:el.querySelector('.to-note')?.textContent,sw:!!el.querySelector('input[type=checkbox][aria-label="Erase with a stylus only"]'),modes:[...el.querySelectorAll('.to-choice button')].map(x=>x.textContent).join()}:null;});
+    ok('clicking the active Eraser opens its options: size, mode with a note, stylus switch, no preview',opt1&&opt1.title==='Eraser'&&!opt1.prev&&/erased whole/.test(opt1.note)&&opt1.sw&&opt1.modes==='Partial,Whole stroke',opt1);
+    await SHOT(pE,'shot-eraser-options-1500.png');
+    await pE.locator('.to-pop .to-choice button[data-v="whole"]').click();await wE(80);
+    await pE.locator('.to-pop .to-pre button[data-v="32"]').click();await wE(80);
+    ok('the options write the size and the mode',await eE(()=>{const s=__f.CmStyle.get('eraser');return s.size===32&&s.mode==='whole';}));
+    await pE.keyboard.press('Escape');await wE(120);
+    /* screenshots: the options at 2560 px and dark, the strip with the Pen and the Eraser at 3440, 1280, 900 and 390 px */
+    if(process.env.SHOTS){
+      for(const [w,dark] of [[2560,false],[1280,false],[1280,true]]){
+        await pE.setViewportSize({width:w,height:1000});await eE(d=>__f.Theme.set(d?'dark':'light'),dark);await wE(500);
+        await pE.click('#strip [data-tool="eraser"]');await wE(450);await SHOT(pE,`shot-eraser-options-${w}${dark?'-dark':''}.png`,{clip:{x:Math.max(0,w-760),y:0,width:Math.min(w,760),height:560}});await pE.keyboard.press('Escape');await wE(150);
+      }
+      await eE(()=>__f.Theme.set('light'));
+      for(const w of [3440,1280,900,390]){await pE.setViewportSize({width:w,height:1000});await wE(500);await SHOT(pE,`shot-strip-pen-eraser-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});}
+      await pE.setViewportSize({width:1500,height:1000});await wE(400);
+    }
+    await pE.click('#desk',{position:{x:3,y:3}});await pE.keyboard.press('p');await wE(80);await pE.keyboard.press('e');await wE(100);
+    ok('E chooses the Eraser',await eE(()=>__f.App.tool==='eraser'));
+    await pE.keyboard.press('e');await wE(200);
+    ok('E again opens its options',await eE(()=>__f.ToolOpts.isOpen('eraser')));
+    await pE.keyboard.press('e');await wE(150);
+    ok('and E in them closes them',await eE(()=>!__f.ToolOpts.isOpen()));
+    /* the saved size and mode drive the next drag: a 32 pt radius reaches a shape 25 pt away; whole mode takes the whole stroke */
+    await resetE();await eE(()=>__f.CmStyle.save('eraser',{size:32,mode:'whole'}));
+    await addE({k:'shape',id:'n1',x:300,y:300,w:40,h:20,fill:'#ffff00'});await addE({k:'ink',id:'n2',P:[[100,100,200,100,300,100],[100,200,300,200]]});
+    await rubE('mouse',1,[[270,310],[272,310]]);await rubE('mouse',1,[[200,90],[200,100]]);
+    ok('the saved size reaches 25 pt away, and Whole stroke takes the stroke whole',await eE(()=>{const o=__f.App.pages[0].objs;return o.length===1&&o[0].id==='n2'&&o[0].paths.length===1;}));
+    /* a saved size survives a reload */
+    await eE(()=>__f.CmStyle.save('eraser',{size:23}));await pE.reload();await pE.waitForFunction(()=>window.__f);
+    ok('a saved Eraser size survives a reload',await eE(()=>__f.CmStyle.get('eraser').size===23));
+    await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pE.close();
   }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
