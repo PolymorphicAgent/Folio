@@ -1082,7 +1082,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const el=photo&&v.pg.querySelector(`.ob[data-oid="${photo.id}"]`);
     return {hid:p.hid?.length,n:p.objs.filter(o=>o.type==='image').length,photo:!!photo,rot:!!rot,moved:!!el?.classList.contains('moved'),z:el&&getComputedStyle(el).zIndex};});
   ok('both images taken out of the PDF',tk11.hid===2&&tk11.n===1&&tk11.photo&&tk11.rot,tk11);
-  ok('a moved image comes to the front on screen (above the page content after it)',tk11.moved&&tk11.z==='7',tk11);
+  ok('a moved image comes to the front on screen (above the page content after it)',tk11.moved&&tk11.z==='9',tk11);
   const [dl17]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
   const f17=path.join(D7,'imgs.pdf');await dl17.saveAs(f17);await p11.waitForTimeout(200);
   const t17=await e11(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
@@ -1119,7 +1119,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const c=p.objs[p.objs.length-1],el=c&&document.querySelector(`.ob[data-oid="${c.id}"]`);
     f.History.push('Away');photo.from.p='elsewhere';f.Pages.duplicate([p]);
     const q=f.App.pages[f.App.pages.indexOf(p)+1],o2=q.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);
-    return {copy:!!c&&c!==photo,z:c&&c.z,from:!!c?.from,back:!!el?.classList.contains('back'),pgz:o2&&o2.z,pgfrom:!!o2?.from};});
+    return {copy:!!c&&c!==photo,z:c&&c.z,from:!!c?.from,back:!!el?.classList.contains('z-back'),pgz:o2&&o2.z,pgfrom:!!o2?.from};});
   ok('Duplicate of a taken-out image sent back gives a plain copy, and so does copying a page whose image came from another page',cp17.copy&&cp17.z===undefined&&!cp17.from&&!cp17.back&&cp17.pgz===undefined&&!cp17.pgfrom,cp17);
   await e11(()=>{const f=__f,p=f.App.pages[0];for(const o of p.objs) if(o.from&&o.from.p==='elsewhere') o.from.p=p.id;});
   const [dl17d]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
@@ -1184,9 +1184,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       f.objsChanged(p);
       return {hid:p.hid?.length||0,backs:p.objs.filter(o=>o.z==='back').length};},arg);
     if(after) await after(pg);
+    const shot=arg.cmp?await scShot(pg,path.join(D7,'cwshot'+(cwN+1)+'.png')):null;
     const [d]=await Promise.all([pg.waitForEvent('download',{timeout:30000}),pg.click('#top [data-act="save"]')]);
     const out=path.join(D7,'cw'+(++cwN)+'-'+file);await d.saveAs(out);await pg.close({runBeforeUnload:false}).catch(()=>{});
-    return {out,info};
+    return {out,info,shot};
   };
   const cwApply=async pg=>{await pg.evaluate(()=>{__f.Redact.apply();});await pg.waitForSelector('.dlg footer .btn.danger');await pg.click('.dlg footer .btn.danger');
     await pg.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await pg.waitForTimeout(500);};
@@ -1214,6 +1215,73 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   for(const [lab,pts] of [['the first image first',[[100,310],[350,200]]],['the second image first',[[350,200],[100,310]]]]){
     const r=await cwSave('overlap.pdf',{pts}),F=facts(r.out,{px:[[0,220,220,270,260],[0,80,300,120,320]]});
     ok('two overlapping images taken out in place ('+lab+') keep the content order: the second still covers the first',r.info.hid===2&&F.px?.[0]?.[2]>150&&F.px?.[0]?.[1]<100&&F.px?.[1]?.[1]>150&&F.px?.[1]?.[2]<100,[r.info,F.px]);
+  }
+  /* ----- Screen against file (v1.3.0): the page as the screen shows it and as pdfium draws the saved file, the mean colour of boxes (points) ----- */
+  const scShot=async(pg,file)=>{
+    await pg.keyboard.press('Control+0');
+    await pg.addStyleTag({content:'#selo,.ly-find,.ly-ocr{visibility:hidden!important}'});
+    await pg.evaluate(()=>{document.querySelector('#pages>.pw').scrollIntoView({block:'start'});});
+    await pg.waitForTimeout(900);
+    await (await pg.$('#pages>.pw')).screenshot({path:file});
+    if(process.env.SHOTS){fs.mkdirSync(SHOTS_DIR,{recursive:true});fs.copyFileSync(file,path.join(SHOTS_DIR,'screen-'+path.basename(file)));}
+    return file;
+  };
+  const scRun=async(file,arg,after,boxes)=>{
+    const r=await cwSave(file,{...arg,cmp:1},after);
+    const F=facts(r.out,{cmp:{png:r.shot,boxes}}),C=F.cmp||[];
+    return {r,F,C,max:Math.max(0,...C.map(([a,c])=>Math.max(...a.map((v,i)=>Math.abs(v-c[i])))))};
+  };
+  const scOk=(lab,o,extra)=>ok(lab+': the screen and the saved file agree (box colours within 45)',o.C.length>0&&o.max<45&&(extra===undefined||extra),[o.max,o.C,extra]);
+  for(const nm of ['images.pdf','clipown.pdf','clipouter.pdf','clipsmask.pdf']){
+    /* the caption box is left out for clipsmask: the PDF.js stand-in and pdfium treat the soft mask still in force over the caption differently */
+    const o=await scRun(nm,cwBack,null,[[150,300,250,306],[150,340,250,360],...(nm==='clipsmask.pdf'?[]:[[84,311,280,325]])]);
+    scOk('an object sent back behind the photo taken out in place, text printed on the photo ('+nm+')',o);
+  }
+  for(const [lab,pts] of [['the first image first',[[100,310],[350,200]]],['the second image first',[[350,200],[100,310]]]]){
+    const o=await scRun('overlap.pdf',{pts},null,[[220,220,270,260],[80,300,120,320]]);
+    scOk('two overlapping images taken out in place ('+lab+')',o);
+  }
+  {/* an object between two moved images: list order is the order on screen and in the file */
+    const o=await scRun('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],im=p.objs.filter(o=>o.type==='image'&&o.from);f.History.push('Between');for(const i of im) i.x+=1;
+      p.objs.splice(p.objs.indexOf(im[1]),0,{id:'scmid',type:'shape',shape:'rect',x:150,y:215,w:150,h:115,rot:0,fill:'#00C800'});f.objsChanged(p);});},[[225,225,265,255],[80,300,120,320],[160,300,200,325]]);
+    scOk('an object between two moved images',o);
+  }
+  {/* a page saved as a picture, a moved image over the content printed after it */
+    const o=await scRun('images.pdf',{pts:[[180,260]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],ph=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);f.History.push('Nudge');ph.x+=2;f.objsChanged(p);f.PdfWriter.prototype.inPlace=async function(){return null;};});},[[140,312,280,322],[84,311,280,325]]);
+    scOk('a page saved as a picture with a moved image over later content',o);
+  }
+  {/* the header and footer, a front object over it, and an Above watermark */
+    const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=f.Img.adopt(await f.Img.load(new File([bl],'k.png',{type:'image/png'})));f.History.push('Order');
+      f.App.hf={top:{l:'',c:'',r:''},bot:{l:'',c:'FOOTERZ',r:''},size:10,font:'sans',color:'#ff0000',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+      f.App.wm={kind:'text',text:'ABOVEWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'above',pages:''};
+      p.objs.push({id:'scimg',type:'image',asset:a,x:200,y:715,w:212,h:70,rot:0});f.markDirty();f.objsChanged(p);f.HF.all();f.WM.all();});},[[250,742,360,760],[260,380,340,430],[60,60,100,100]]);
+    scOk('an object over the footer and an Above watermark',o);
+  }
+  {/* a Behind watermark under a back object */
+    const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Order 2');p.objs.push({id:'scbk',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#0000FF',z:'back'});
+      f.App.wm={kind:'text',text:'BEHINDWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.markDirty();f.objsChanged(p);f.WM.all();});},[[60,108,350,152],[260,380,340,430]]);
+    scOk('a Behind watermark and an object sent to the back',o);
+  }
+  {/* an object sent back, then Apply redactions: in place, and as a picture */
+    const o1=await scRun('images.pdf',{pts:[[180,260],[412,427]],back:[{id:'cwb1',x:80,y:300,w:200,h:40},{id:'cwb2',x:300,y:400,w:100,h:40}],marks:[{id:'cwm1',x:330,y:350,w:170,h:150}]},cwApply,[[150,300,250,306],[150,332,250,338],[350,370,470,480]]);
+    scOk('an object sent back, then Apply redactions (in place)',o1);
+    const o2=await scRun('images.pdf',{back:[{id:'cwb1',x:200,y:300,w:100,h:40},{id:'cwb2',x:80,y:600,w:200,h:40}],marks:[{id:'cwm1',x:150,y:250,w:300,h:150}]},cwApply,[[150,610,250,630],[200,300,400,380]]);
+    scOk('an object sent back, then Apply redactions (saved as a picture)',o2);
+  }
+  {/* clicking: a back object that no image covers is selected; where an in-place image covers it, the image is */
+    let pick={};
+    await cwSave('images.pdf',cwBack,async pg=>{
+      const at=async(x,y)=>{await pg.evaluate(()=>{__f.Sel.set(null,[]);});await pg.waitForTimeout(150);const c=await pg.evaluate(([x,y])=>{const f=__f,p=f.App.pages[0],r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+        await pg.mouse.click(c[0],c[1]);await pg.waitForTimeout(250);return pg.evaluate(()=>{const f=__f,o=f.Sel.objs()[0];return o&&(o.id==='cwb1'?'back':o.type+(o.from?'-from':''));});};
+      await pg.evaluate(()=>{__f.setTool('select');__f.Sel.set(null,[]);});
+      pick.free=await at(100,350);pick.over=await at(200,312);
+      pick.dbg=await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z;return {els:document.elementsFromPoint(r.left+200*z,r.top+312*z).slice(0,6).map(e=>e.className+'/'+getComputedStyle(e).zIndex),layers:[...v.pg.children].map(e=>e.className+'/'+getComputedStyle(e).zIndex+'/'+e.children.length),objs:p.objs.map(o=>o.id+':'+o.type+':'+(o.z||'')+':'+[...(v.omap.get(o.id)?.classList||[])].join('.')),hid:p.hid?.length,over:!!v.pg.querySelector('.ly-over canvas')};});
+      if(process.env.SHOTS){/* a back object and a front object around the photo kept in place (screenshots, a very wide window too) */
+        await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(null,[]);f.History.push('Front');p.objs.push({id:'scfr',type:'shape',shape:'rect',x:200,y:250,w:150,h:90,rot:0,fill:'#00C800',opacity:0.8});f.objsChanged(p);});
+        await pg.waitForTimeout(600);await SHOT(pg,'shot-stacking.png');await pg.setViewportSize({width:2600,height:900});await pg.waitForTimeout(900);await SHOT(pg,'shot-stacking-wide.png');}
+    });
+    ok('Select: a back-zone object not under an image is selected; where an in-place image covers it, the image is',pick.free==='back'&&pick.over==='image-from',pick);
   }
   await pzo.close({runBeforeUnload:false}).catch(()=>{});
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
@@ -2326,11 +2394,11 @@ print(json.dumps(out))`);
       const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
       await fcF.setFiles(path.join(D7,'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
       await pF.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:360,w:140,h:50,rot:0,fill:'#C00000'},
-        {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.objsChanged(pg);});
+        {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fz',type:'shape',shape:'rect',x:300,y:430,w:140,h:40,rot:0,fill:'#FFFFFF',z:'back'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.objsChanged(pg);});
       await pF.waitForTimeout(900);
       const st=await pF.evaluate(()=>({cls:document.documentElement.className,theme:document.documentElement.dataset.theme||''}));
       const tp=await pF.evaluate(()=>{const r=document.querySelector('#top .t-r').getBoundingClientRect();return [Math.round(r.left-14),Math.round(r.top+6)];});/* the top bar's own background (the middle of its right group can be an icon) */
-      const px=await shot(pF,'fd-'+th,[tp,'.ob[data-oid="fw"]','.ob[data-oid="fr"]','.ob[data-oid="fk"]','.ob[data-oid="fh"]',[0,0]]);
+      const px=await shot(pF,'fd-'+th,[tp,'.ob[data-oid="fw"]','.ob[data-oid="fr"]','.ob[data-oid="fk"]','.ob[data-oid="fh"]',[0,0],'.ob[data-oid="fz"]']);
       await cF.close();return {st,px};
     };
     const L=await run('light'),Dk=await run('dark'),Sy=await run('system');
@@ -2344,6 +2412,7 @@ print(json.dumps(out))`);
     else ok('a browser that darkens pages despite only light is detected: Folio shows its own dark theme, chosen Light included',/\bfd\b/.test(L.st.cls)&&/fd-d/.test(L.st.cls)&&L.st.theme==='dark'&&/fd-d/.test(Dk.st.cls)&&/fd-d/.test(Sy.st.cls)&&Sy.st.theme==='dark',[L.st,Dk.st,Sy.st]);
     ok(honors?'forced dark flag on, Light chosen, in a Chromium that honors only light: the light interface, page items exact (whiteout white, red red, black black, yellow highlight)':'forced dark, Light chosen: the dark interface, page items exact (whiteout white, red red, black black, yellow highlight)',(honors?lum(L.px[0])>200:lum(L.px[0])<60)&&white(L.px[1])&&L.px[2][0]>170&&L.px[2][1]<40&&L.px[2][2]<40&&lum(L.px[3])<30&&yel(L.px[4]),L.px);
     ok('forced dark, Dark: page items keep their exact colors (whiteout white, red red, black black, yellow highlight)',lum(Dk.px[0])<60&&white(Dk.px[1])&&Dk.px[2][0]>170&&Dk.px[2][1]<40&&Dk.px[2][2]<40&&lum(Dk.px[3])<30&&yel(Dk.px[4]),Dk.px);
+    ok('forced dark: a white shape sent to the back and a Behind watermark (z table, multiply) keep their pixel colors: the shape stays white (Light and Dark)',white(L.px[6])&&white(Dk.px[6]),[L.px[6],Dk.px[6]]);
     await bF.close();
   }
   /* ----- Forced dark, emulated (every build, in the default headless shell): a browser that darkens pages makes Folio show its own
@@ -2467,7 +2536,7 @@ print(json.dumps(out))`);
   ok('Arrange, an image taken from the PDF: Bring to front puts it over the text printed on it (on screen and saved), Send to back returns it to its place',a26.z==='front'&&a26.front&&F41.px?.[0]?.[4]<200&&a26b.z==='back'&&!a26b.front,[a26,F41.px,a26b]);
   await open26(path.join(D7,'test.pdf'));
   const b26=await e26(()=>{const f=__f,p=f.App.pages[0];const o={id:'red26',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#FF2020'};p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,['red26']);f.arrange('back');
-    const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="red26"]');return {z:o.z,cls:el.classList.contains('back'),mb:getComputedStyle(el).mixBlendMode};});
+    const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="red26"]');return {z:o.z,cls:el.classList.contains('z-back'),mb:getComputedStyle(el).mixBlendMode};});
   await save26(path.join(D7,'behind.pdf'));
   let B26={};try{B26=JSON.parse(PYX([`-c`,`import sys,json,pypdfium2 as pd;im=pd.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('RGB');P=[im.getpixel((x,y)) for x in range(72,330) for y in range(118,137)];print(json.dumps({'dark':sum(1 for r,g,b in P if r<90 and g<90),'red':sum(1 for r,g,b in P if r>200 and g<90 and b<90)}))`,`${path.join(D7,'behind.pdf')}`]).toString());}catch(e){}
   ok('Arrange, an added shape: Send to back puts it behind the page’s text (multiplied under its ink), on screen and saved',b26.z==='back'&&b26.cls&&b26.mb==='multiply'&&B26.dark>60&&B26.red>500,[b26,B26]);

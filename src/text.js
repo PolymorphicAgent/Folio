@@ -279,7 +279,7 @@ ObjTypes.patch={
   label:'cover',noSelect:true,
   make(){return h('div','ob ob-patch');},
   paint(o,el){
-    place(el,o);el.classList.toggle('from',!!o.under);
+    place(el,o);
     const R=o.rects||[];
     while(el.children.length>R.length) el.lastChild.remove();
     while(el.children.length<R.length) el.append(h('i'));

@@ -290,14 +290,21 @@ function place(el,o){
 }
 function syncObjs(view){
   const map=view.omap||(view.omap=new Map());
-  const seen=new Set(),order=new Map();
-  for(const o of view.p.objs||[]){
+  const seen=new Set(),order=new Map(),zc=new Map();
+  /* the page's one stacking order (stackZones, pdfimages.js): the DOM runs bottom to top, and the zone class gives the z-index */
+  const Z=stackZones(view.p.objs||[],view.p.id,o=>imgN(view.p,o)),rank=new Map();
+  for(const [zn,list] of [['z-back',Z.back],['z-in',Z.inPlace],['z-front',Z.front],['z-ann',Z.ann]]) for(const o of list){zc.set(o.id,zn);rank.set(o.id,rank.size);}
+  const objs=(view.p.objs||[]).filter(o=>rank.has(o.id)).sort((a,b)=>rank.get(a.id)-rank.get(b.id));
+  for(const o of objs){
     const T=ObjTypes[o.type];
     if(!T) continue;
     let el=map.get(o.id);
     if(!el||el._type!==o.type){el?.remove();el=T.make(o,view);el._type=o.type;el.dataset.oid=o.id;map.set(o.id,el);}
     try{T.paint(o,el,view);}catch(e){console.warn('Folio: could not paint a '+o.type+' object',e);}/* one object's failure leaves the page's others painted */
-    el.classList.toggle('back',o.z==='back'&&!o.from);/* behind the page's content: multiplied under its ink */
+    /* Folio's own fields and links stay in the front zone on screen (the file draws them as annotations) */
+    const zn=zc.get(o.id),own=o.type==='field'||o.type==='link';
+    for(const c of ['z-back','z-in','z-front','z-ann']) el.classList.toggle(c,c===(own?'z-front':zn));
+    el.classList.toggle('mul',!!blendOf(o));/* multiplied: under the page's ink, or the object's own blend */
     const ly=view.layer(T.layer||'objs');
     if(!order.has(ly)) order.set(ly,[]);
     order.get(ly).push(el);

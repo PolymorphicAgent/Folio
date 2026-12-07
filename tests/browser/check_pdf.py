@@ -83,6 +83,16 @@ def facts(data, q):
         b = im.tobytes(); px = [b[i:i + 3] for i in range(0, len(b), 3)]; n = len(px)
         lum = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in px]
         f['px'].append([round(min(lum))] + [round(sum(c[k] for c in px) / n) for k in range(3)] + [round(max(lum))])
+    if q.get('cmp'):
+        # screen vs file: the mean colour of each box (in points) in a screenshot of the page (q.cmp.png) and in pdfium's render at its scale
+        from PIL import Image
+        c = q['cmp']; sh = Image.open(c['png']).convert('RGB'); pw = doc[0].get_size()[0]; sc = sh.width / pw
+        fi = doc[0].render(scale=sc).to_pil().convert('RGB')
+        def mean(im, bx):
+            x0, y0, x1, y1 = [int(round(v * sc)) for v in bx]
+            b = im.crop((x0 + 1, y0 + 1, max(x0 + 2, x1 - 1), max(y0 + 2, y1 - 1))).resize((1, 1), Image.BOX).getpixel((0, 0))
+            return list(b)
+        f['cmp'] = [[mean(sh, bx), mean(fi, bx)] for bx in c['boxes']]
     return f
 
 if __name__ == '__main__':

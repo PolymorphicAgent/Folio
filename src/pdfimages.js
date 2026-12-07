@@ -114,6 +114,8 @@ const ImgModel={
       const imgs=imagePlacements(ol.fnArray,ol.argsArray,pdfjsLib.OPS).map((g,n)=>({...g,n,q:natQ(g.q,p.view)})).filter(g=>{const R=placeOf(g.q);return R.w>=3&&R.h>=3;});
       const m={page,imgs};
       this.cache.set(k,m);
+      /* in-place images without a stored content order (older documents) take their place in the screen's order now */
+      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&(q.objs||[]).some(o=>o.from&&o.from.n==null)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id)]) if(V) try{syncObjs(V);}catch(e){}
       return m;
     }catch(e){console.warn('images',e);return null;}
   },
@@ -351,8 +353,8 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
-/* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
+/* Moved images draw above the page's content on screen too (the .moved class; the zone class gives the order) */
 {
   const I=ObjTypes.image,p0=I.paint;
-  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));};
 }
