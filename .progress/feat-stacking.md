@@ -129,7 +129,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [ ] Merge preparation (FOLIO_BUILD, root folio.html, roadmap History line, audit checkboxes): left for the main session.
 
 ## Next step
-Opus review (main session).
+Review round 1, group A (an implementer agent), from the checklist at the end of this note.
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -141,3 +141,41 @@ Opus review (main session).
 - smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`. In `page.evaluate` and `waitForFunction` code use plain DOM, never Playwright-only selectors such as `:has-text`.
 - Step 3 touches streams.js's inPlace and the csReplace callers, where v1.1.4 (merged after this plan was made) rebuilt the inline-edit write: the glyph pick (`P.n`, `bump`, `keepLine`, `csSplice`), `textGate` and the `gm` mark on covers. Read docs/notes/text-and-fonts.md first and keep v1.1.4's checks passing (the ligature, legacy-cover and narrowed-edit checks in smoke.js).
 - Fixtures: reportlab, pikepdf and pypdfium2 are in the shared virtual environment (tests/page.py and check_pdf.py show how they're used); a Chrome-printed page (an outer clip, as Skia writes) can be made with the test Chromium's page.pdf(). Don't download anything.
+
+## Review round 1 (the first Opus review; the brief is rv130_fixes.md in the main session's scratchpad, copied below as a checklist)
+Group A, where the back block goes: covering and margin clips, the fallback, text clips, the docs:
+- [ ] ZA1 The back zone can disappear in the file under the page's own background when the content sits in a page clip that doesn't count as covering (a margin ...
+- [ ] ZA2 The documented fallback (back zone after the content) can never happen: boundary 0 is always ok, so the zone goes to the very start of the stream, und...
+- [ ] ZA3 A text clip is missed when Tr is set back to 0-3 before ET, so the back block lands inside a glyph-outline clip
+- [ ] ZA4 status.md, pdf-output.md and the roadmap describe a fallback the code never takes; the real fallback can hide back objects in the file and isn't listed
+Group B, what the back block writes: exact inverse matrices, a balanced stream, overprint reset:
+- [ ] ZB1 The back block's inverse CTM is rounded to 4 decimals, so the back zone is scaled and shifted when the point sits after an image's own cm (the common ...
+- [ ] ZB2 inPlace's q ... Q wrapper doesn't balance the page's own unbalanced q/Q, and pdf-lib's own push/pop wrap is thrown away, so the page's leftover state ...
+- [ ] ZBN1 gsReset doesn't reset overprint, so a page's overprint ExtGState applies to the back block (nit)
+Group C, redaction: an image under a mark leaves the file, Straighten refuses a redacted scan, the S-redact-2 check end to end, the audit entries, the OCR canvas:
+- [ ] ZC1 An image wholly under a redaction stays in the saved file when the page has no images taken out (only its Do is removed)
+- [ ] ZC2 Straighten takes out a redacted scan without ImgEdit.at's redaction refusal, so the unredacted scan is saved
+- [ ] ZC3 The S-redact-2 check never runs save.js: it passes even if build() stops calling ungate
+- [ ] ZC4 S-redact-2 ships in this version but has no audit entry or roadmap line
+- [ ] ZC4b S-redact-2 (the gated page picture dropped redactions) is not recorded in the audit or the roadmap
+- [ ] ZCN1 The new redact.js header says drawImgObj draws image objects into the saved picture, which nothing does any more (nit)
+- [ ] ZCN2 The OCR canvas still differs from the screen in two places: covers under taken-out images and redaction boxes are not drawn (nit)
+Group D, the screen: a dragged image in front, editing a back text box, older documents' order, the save's image model, the forced-dark check, z docs:
+- [ ] ZD1 Dragging, resizing or turning a taken-out image no longer brings it to the front during the drag: it stays under the over canvas until the drop
+- [ ] ZD2 Editing a text box sent to the back hides the textarea under in-place images and the over canvas
+- [ ] ZD3 Older documents (from.n missing): the screen keeps list order for in-place images until something happens to load ImgModel; the file uses content order
+- [ ] ZD4 Every save now runs PDF.js operator lists for every page with a taken-out image, even though from.n is stored
+- [ ] ZD5 The forced-dark check says it covers a Behind watermark, but the watermark is never painted or sampled
+- [ ] ZDN1 Docs contradict the z table: comments at z-index 9, and 'every layer has its own value' while the OCR layers share 9 with the front zone (nit)
+- [ ] ZDN2 The forced-dark check for a back shape and a Behind watermark can't fail here and never samples the watermark (nit)
+Group E, the tour step, Arrange's note and recorded choice, the known-difference check, docs:
+- [ ] ZE1 The new tour step's Ctrl+Shift+[ does nothing while the text box is still being edited
+- [ ] ZE1b The new tour step can't work as written: Ctrl+Shift+[ does nothing while typing, or with Add text still the active tool
+- [ ] ZE2 model.md and pdf-output.md keep lines that contradict the new z table and writer
+- [ ] ZE3 files.md still lists code that v1.3.0 deleted or moved (redact.js, objects.js rows)
+- [ ] ZE3b docs/files.md still lists the redact.js functions A8 deleted
+- [ ] ZE4 The test the roadmap lists for the known difference (content between two in-place images) is missing, and neither the roadmap nor the progress note sa...
+- [ ] ZEN1 Stale comments and docs describe a writer.draw that no longer exists and call under-patches 'covers under text edits' (nit)
+- [ ] ZEN2 The 'Original' note says 'stays on top' for a taken-out image shown in front on another page (nit)
+- [ ] ZEN3 files.md still lists zOk in objects.js (nit)
+- [ ] ZEN4 An unrecorded choice: a taken-out image on another page can no longer go behind the content (nit)
