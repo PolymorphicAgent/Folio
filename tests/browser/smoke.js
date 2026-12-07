@@ -1253,6 +1253,83 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eS(()=>localStorage.removeItem('folio:stylusOnly'));
     await pS.close();
   }
+  /* ----- v1.2.2 groundwork: the ink paint sees moved points, FileCm.load is one shared run, FileCm.drop, Pen.last after undo, tool options without a preview ----- */
+  {
+    const pA=await b.newPage({viewport:{width:1500,height:900}});pA.on('pageerror',e=>errs.push(e.message));
+    const eA=(f,a)=>pA.evaluate(f,a),wA=ms=>pA.waitForTimeout(ms);
+    await pA.goto('http://127.0.0.1:'+HP+'/index.html');await pA.waitForFunction(()=>window.__f);
+    await eA(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pA.reload();await pA.waitForFunction(()=>window.__f);
+    const [fcA]=await Promise.all([pA.waitForEvent('filechooser'),pA.click('#hmain .tile[data-act="open"]')]);await fcA.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pA.waitForFunction(()=>__f.App.pages.length===2);await pA.click('#rail [data-group="comment"]');await wA(300);
+    await eA(()=>{__f.setZoom(1.5);__f.goToPage(0);});await wA(400);
+    /* A1: an interior point moves with every count, the last point and the box unchanged */
+    const inkA=await eA(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),o={id:'ia1',type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};
+      f.History.push('Test ink');p.objs.push(o);f.setInk(o,[[10,10,50,40,90,10,130,40,170,10]]);f.syncObjs(v);
+      const dOf=()=>[...v.pg.querySelector('.ob[data-oid="ia1"]').querySelectorAll('path')].pop().getAttribute('d');
+      const d0=dOf(),b0=[o.x,o.y,o.w,o.h];
+      f.setInk(o,[[10,10,50,20,90,10,130,40,170,10]]);f.paintObj(v,o);
+      const d1=dOf();return {same:JSON.stringify(b0)===JSON.stringify([o.x,o.y,o.w,o.h]),changed:d0!==d1};});
+    ok('the ink paint repaints when only an interior point moved (same counts, last point and box)',inkA.same&&inkA.changed,inkA);
+    /* A2: two calls during loading wait on the same run */
+    const lA=await eA(async()=>{const f=__f,F=f.FileCm;F.reset();const a=F.load(),c=F.load();const s0=F.state;
+      const ra=await a.then(()=>F.state),rc=await c.then(()=>F.state);return {s0,ra,rc,same:a===c,n:F.list.length};});
+    ok('FileCm.load: two calls during loading both resolve after the list is loaded',lA.s0==='loading'&&lA.ra==='done'&&lA.rc==='done'&&lA.same&&lA.n===1,lA);
+    const lB=await eA(async()=>{const F=__f.FileCm;F.reset();const a=F.load();F.reset();await a;return {state:F.state,pr:F.pr};});
+    ok('FileCm.load: a run abandoned by a reset resolves and leaves nothing loaded',lB.state===''&&lB.pr===null,lB);
+    /* the hidden-information dialog waits for a load already running */
+    const hA=await eA(async()=>{const f=__f,F=f.FileCm,src=[...f.App.sources.values()][0],g0=src.pdf.getPage.bind(src.pdf);
+      src.pdf.getPage=async n=>{await new Promise(r=>setTimeout(r,400));return g0(n);};
+      F.reset();F.load();f.hiddenInfo();
+      await new Promise(r=>{const t=setInterval(()=>{if(document.querySelector('.hid-row')){clearInterval(t);r();}},20);});
+      src.pdf.getPage=g0;
+      return [...document.querySelectorAll('.hid-row')].map(r=>r.textContent);});
+    ok('Remove hidden information counts the file’s comments although the list was still loading',hA.some(t=>/Comments already in the file/.test(t)&&/1 comment/.test(t)),hA);
+    await eA(()=>{[...document.querySelectorAll('.dlg button, .dialog button')].find(x=>/Cancel/.test(x.textContent))?.click();});await wA(300);
+    /* A3: drop adds comments and replies once, without a step of its own */
+    const dA=await eA(async()=>{const f=__f,F=f.FileCm;F.reset();await F.load();
+      const e=F.list[0],fake={id:e.src+':fake',src:e.src,si:0,rect:[10,10,20,20],kids:[{id:e.src+':fk1',src:e.src,si:0,rect:null},{id:e.src+':fk2',src:e.src,si:0,rect:null}],re:[]};
+      F.list.push(fake);
+      f.History.push('Test drop');const u1=f.History.undo.length;
+      const n1=F.drop([e.id,'nope',fake.id]),g1=(f.App.clean.gone||[]).map(x=>x.id),n2=F.drop([e.id,fake.id]),u2=f.History.undo.length;
+      f.History.undoNow();const g2=(f.App.clean.gone||[]).length;F.list.pop();
+      return {n1,g1,n2,steps:u2-u1,g2};});
+    ok('FileCm.drop adds the comments and their replies once, adds nothing twice, and pushes no step; undo brings them back',dA.n1===4&&dA.g1.length===4&&dA.n2===0&&dA.steps===0&&dA.g2===0,dA);
+    ok('Delete comment still takes the comment and its undo works',await eA(()=>{const f=__f,F=f.FileCm,e=F.list[0];F.del(e.id);const a=(f.App.clean.gone||[]).length;f.History.undoNow();return a===1&&!(f.App.clean.gone||[]).length;}));
+    /* A4: Pen.last is cleared by undo, so a stroke never joins a drawing undo just changed */
+    await eA(()=>{const p=__f.App.pages[0];__f.History.push('x');p.objs=p.objs.filter(o=>o.id!=='ia1');__f.setTool('pen');});await wA(200);
+    const gA=await eA(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width};});
+    const sxA=Math.round(gA.l+gA.w*0.4);
+    const ptrA=(type,x,y)=>eA(([type,x,y])=>{document.elementFromPoint(x,y).dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y}));},[type,x,y]);
+    const strokeA=async y=>{await ptrA('pointerdown',sxA,y);await ptrA('pointermove',sxA+20,y+5);await ptrA('pointermove',sxA+40,y+10);await ptrA('pointerup',sxA+40,y+10);};
+    const inksA=()=>eA(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>[o.id,o.paths.length]));
+    await strokeA(500);await strokeA(540);
+    const j0=await inksA();
+    await eA(()=>__f.History.undoNow());
+    const j1=await inksA();
+    await strokeA(580);
+    const j2=await inksA();
+    ok('two quick strokes join one drawing',j0.length===1&&j0[0][1]===2,j0);
+    ok('undo brings back the drawing with one stroke, same id',j1.length===1&&j1[0][1]===1&&j1[0][0]===j0[0][0],j1);
+    ok('a stroke right after an undo starts a new drawing; the first keeps its one stroke',j2.length===2&&j2[0][0]===j0[0][0]&&j2[0][1]===1,j2);
+    /* A5: options without a preview, a note under a choice, a refresh on cmstyle */
+    const oA=await eA(()=>{const f=__f,st={n:5,m:'a'};
+      f.ToolOpts.add('zz',{title:'Zed',read:()=>({...st}),write:p=>Object.assign(st,p),controls:[
+        {type:'range',key:'n',label:'Amount',min:1,max:9,step:1,presets:[2,4]},
+        {type:'choice',key:'m',label:'Mode',options:[['a','A'],['b','B']],note:'A note under the buttons.'}]});
+      f.ToolOpts.open('zz',document.querySelector('#strip [data-tool="pen"]'));
+      const el=document.querySelector('.pop.to-pop'),grp=el.querySelector('.to-choice'),note=el.querySelector('.to-note'),r=el.querySelector('input[type=range]');
+      const res={prev:!!el.querySelector('.to-prev'),cv:!!el.querySelector('canvas'),note:note?.textContent,desc:grp.getAttribute('aria-describedby')===note?.id&&!!note?.id,
+        inSec:note?.parentElement===grp.parentElement&&grp.nextElementSibling===note,focus:el.contains(document.activeElement)&&document.activeElement===el.querySelector('button:not(:disabled),input:not(:disabled)'),range:r.value};
+      f.ToolOpts.close();return res;});
+    ok('options with no sample have no preview, a note under the choice (described by it) and the focus on the first control',!oA.prev&&!oA.cv&&oA.note==='A note under the buttons.'&&oA.desc&&oA.inSec&&oA.focus&&oA.range==='5',oA);
+    const cA=await eA(()=>{const f=__f;f.CmStyle.save('ink',{sw:2});f.ToolOpts.open('pen',document.querySelector('#strip [data-tool="pen"]'));
+      const has=!!document.querySelector('.pop.to-pop .to-prev canvas'),rng=()=>document.querySelector('.pop.to-pop input[data-key="sw"]').value;
+      const a=rng();f.CmStyle.save('ink',{sw:7});const b2=rng();f.ToolOpts.close();return {has,a,b2};});
+    ok('the Pen’s options keep their preview, and an open popover follows its style’s change (the [ and ] keys later)',cA.has&&cA.a==='2'&&cA.b2==='7',cA);
+    await eA(()=>__f.CmStyle.save('ink',{sw:2}));
+    await pA.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}

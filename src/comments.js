@@ -299,9 +299,10 @@ ObjTypes.ink={
   paint(o,el){
     place(el,o);cmClass(el,o);opac(el,o);
     const P=o.paths||[],last=P[P.length-1]||[],s=svgIn(el,o.w,o.h),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
+    /* setInk and History restores always give o.paths a new array, so the array itself says the points changed (an interior point can move with every count and the last point the same) */
     const k=[o.w,o.h,c,sw,P.length,P.reduce((n,a)=>n+a.length,0),last[last.length-2],last[last.length-1]].join('|');
-    if(s._k===k) return;
-    s._k=k;
+    if(s._k===k&&s._p===o.paths) return;
+    s._k=k;s._p=o.paths;
     const d=P.map(a=>smoothPath(a,o.w,o.h)).join('');
     s.innerHTML=`<path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="${sw+6}" stroke-linecap="round"/>`
       +`<path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -916,9 +917,15 @@ const FILE_CM={Text:['Note','note'],FreeText:['Text box','textbox'],Highlight:['
   FileAttachment:['Attachment','note'],Sound:['Sound','note']};
 const FileCm={
   list:[],tok:0,state:'',
-  reset(){this.tok++;this.list=[];this.state='';},
-  async load(){
-    if(this.state) return;
+  pr:null,/* the run that is loading (or loaded) the list: every caller waits on the same one */
+  reset(){this.tok++;this.list=[];this.state='';this.pr=null;},
+  /* Resolves when the list is loaded, or when a reset abandoned the run: callers re-check state */
+  load(){
+    if(this.pr) return this.pr;
+    if(this.state) return Promise.resolve();
+    return this.pr=this.run();
+  },
+  async run(){
     this.state='loading';
     const tok=this.tok,out=[],byId=new Map(),str=v=>String(v?.str??v??'').trim();
     for(const src of [...App.sources.values()]){
@@ -1076,6 +1083,7 @@ SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
   Layout.side=function(on,save){side0.call(this,on,save);if(on&&App.sideTab==='comments') CmList.shown();};
 }
 bus.on('reset',()=>{CmPop.close();SelBar.hide();FileCm.reset();Pen.last=null;cmPanelTa=null;});
+bus.on('restore',()=>{Pen.last=null;});/* a stroke never joins a drawing that undo or redo just changed */
 bus.on('doc',()=>{FileCm.reset();CmList.shown();CmList.render();});
 bus.on('inserted',()=>{FileCm.reset();CmList.shown();});
 bus.on('restore',()=>{if(CmPop.cur) CmPop.cur.snap=null;/* the restored snapshot is authoritative: closing must not drop or cut history */CmPop.close();CmList.soon();});

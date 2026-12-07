@@ -4,7 +4,9 @@
      {type:'color', key, label, pal, none, needs}   swatches and a custom color; `needs` is the key that must stay set when this one is None
      {type:'range', key, label, min, max, step, unit, presets, pct}   a slider with a readout; `pct` stores 0 to 1 and shows 0 to 100
      {type:'switch', label, text, get(), set(v)}   one checkbox for a setting kept elsewhere (Prefs); it follows the 'prefs' bus event
-     {type:'choice', key, label, options:[[value,label]...]}   a row of exclusive buttons
+     {type:'choice', key, label, options:[[value,label]...], note}   a row of exclusive buttons; `note` is a line of text right under them
+   `sample` is optional: without it there is no preview (the Eraser's options have none) and the focus goes to the first control.
+   The popover also follows its own style's 'cmstyle' event, so a key that changes the style ([ and ]) shows in it.
    A change applies at once to the store (the next item drawn) and the preview; nothing already drawn changes. */
 const ToolOpts={
   specs:{},cur:null,
@@ -59,8 +61,8 @@ const ToolOpts={
     const spec=this.specs[id];
     if(!spec||!anchor) return;
     const read=spec.read||(()=>CmStyle.get(spec.style)),write=spec.write||(patch=>CmStyle.save(spec.style,patch));
-    const cv=h('canvas',{class:'to-cv','aria-hidden':'true'}),prev=h('div',{class:'to-prev','data-sample':spec.sample},cv),upd=[];
-    const refresh=()=>{const st=read();this.draw(cv,spec,st);for(const f of upd) f(st);};
+    const cv=spec.sample?h('canvas',{class:'to-cv','aria-hidden':'true'}):null,prev=cv?h('div',{class:'to-prev','data-sample':spec.sample},cv):null,upd=[];
+    const refresh=()=>{const st=read();if(cv) this.draw(cv,spec,st);for(const f of upd) f(st);};
     const set=(k,v)=>{write({[k]:v});refresh();};
     const rows=[];
     for(const c of spec.controls){
@@ -89,10 +91,11 @@ const ToolOpts={
       }else if(c.type==='choice'){
         const bs=c.options.map(([v,t])=>h('button',{type:'button',class:'btn sm','data-v':String(v),onclick:()=>set(c.key,v)},t));
         upd.push(st=>{for(const b of bs) b.setAttribute('aria-pressed',String(b.dataset.v===String(st[c.key])));});
-        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,h('div','to-choice',...bs)));
+        const nid=c.note?'to-note-'+id+'-'+c.key:null,grp=h('div',{class:'to-choice',role:'group','aria-label':c.label,'aria-describedby':nid},...bs);
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,grp,c.note?h('div',{class:'to-note',id:nid},c.note):null));
       }
     }
-    const el=h('div',{class:'to-box','data-tool':id},h('div','to-title',spec.title),prev,...rows);
+    const el=h('div',{class:'to-box','data-tool':id},h('div','to-title',spec.title),...[prev,...rows].filter(Boolean));
     refresh();
     const t=Tools.get(id);
     /* the tool's key closes the options from inside them too (the global key handler skips inputs) */
@@ -100,10 +103,11 @@ const ToolOpts={
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
     Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More counts as outside and closes them before More's menu opens; the Menu.open wrapper below covers the keyboard */
-    this.cur={id,el:Pop.cur.el,anchor,refresh};
+    this.cur={id,el:Pop.cur.el,anchor,refresh,style:spec.style};
     /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
     const fg=el.querySelector('.sw-grid');
     if(fg) (fg.querySelector('.sw.on:not(:disabled)')||fg.querySelector('.sw:not(:disabled)'))?.focus({preventScroll:true});
+    else el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   }
 };
 /* More's menu opening for the options' anchor closes them, whatever the input (a key press makes no pointerdown) */
@@ -116,6 +120,7 @@ const ToolOpts={
 }
 for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
 bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
+bus.on('cmstyle',k=>{if(ToolOpts.isOpen()&&ToolOpts.cur.style===k) ToolOpts.cur.refresh();});
 /* the preview's thickness follows the zoom */
 bus.on('zoom',()=>{if(ToolOpts.isOpen()) requestAnimationFrame(()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});});
 /* the popover doesn't follow a resized window: it closes */

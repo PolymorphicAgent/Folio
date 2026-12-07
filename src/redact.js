@@ -426,7 +426,7 @@ async function hiddenInfo(){
       try{att+=Object.keys(await s.pdf.getAttachments()||{}).length;}catch(e){}
       try{js+=((await s.pdf.getJavaScript())||[]).length;}catch(e){}
     }
-    if(!FileCm.state) await FileCm.load();
+    await FileCm.load();
   }finally{Busy.end();}
   const meta=META.filter(([k])=>String(App.meta[k]||'').trim()).length+(srcs.some(s=>s.meta?.info?.Creator||s.meta?.info?.Producer||s.meta?.metadata)?1:0);
   const ours=App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.ann).length,0),theirs=App.clean.annots?0:FileCm.list.length,bm=App.outline.length;
