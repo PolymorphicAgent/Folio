@@ -51,6 +51,8 @@ Wrap-up (the agents' part; the main session does the merge prep):
   Gotcha: `Settings.open()` returns a promise that resolves on close, so `page.evaluate(()=>__f.Settings.open())` hangs; wrap it in braces.
 - Step D: D1 a Pen step in the tour's Annotate page (unit check); D2 a 'Its key again' row in the shortcut sheet's Document section (smoke check); D3 docs (decisions.md 'Tool options v1.2.1' line, status, files, extending, model, look, README); D4 smoke shots toolopts-pen 1280 and dark added (1500, 2560, shapes, ring, dot already). Part 1 264 pass, unit 276. Gotcha: SHOTS_DIR defaults to the main checkout's tests/.cache/shots (git-ignored); pkill was denied so the first part-1 run wrote there.
 
+Round 2 group A done (CA1-CA3 all confirmed, fixed): .to-cv 224x56 with no object-fit; the sample drawn opaque on a scratch canvas and composited once at the opacity (Highlight draws directly); the frame as .to-prev::after. Three checks in smoke.js (size, one color in both halves, edge pixel < 225), each shown failing on 53b712a's head.html and toolopts.js. Part 1 290 passed, unit 276. No UI text changed.
+
 ## Next step
 Opus re-review of the fix round (main session)
 
@@ -100,9 +102,9 @@ Group C done (all five confirmed): BC1 the dot check rebuilds the strip (setGrou
 ## Review round 2 (first re-review, 2026-12-07): fixes
 The first re-review of round 1 found one must-fix and five should-fixes (all confirmed by skeptics) and six nits. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121b_fixes.md. The main session's browser check of round 1 (14 checks on 09f7ff9's build: focus, canvas, zoom, six columns, placement, resize, More at 390, dark) passed.
 Group A, the preview:
-- [ ] CA1 the canvas at 1:1 (224 x 56 CSS px, no object-fit)
-- [ ] CA2 faded as one object (offscreen canvas, one composite at the opacity)
-- [ ] CA3 its frame above the canvas (::after)
+- [x] CA1 the canvas at 1:1 (224 x 56 CSS px, no object-fit)
+- [x] CA2 faded as one object (offscreen canvas, one composite at the opacity)
+- [x] CA3 its frame above the canvas (::after)
 Group B:
 - [ ] CB1 More's menu opening for the options' anchor closes them, mouse or keyboard
 Group C:

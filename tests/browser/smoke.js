@@ -931,7 +931,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a faded outline over a fill is one color in both halves (faded as one object)',fdT.w>=4&&fdT.inn.every((v,i)=>Math.abs(v-fdT.out[i])<=2)&&fdT.inn[3]===255,fdT);
     const frT=await pT.locator('.to-prev').screenshot();
     const edT=await eT(async b=>{const bm=await createImageBitmap(new Blob([new Uint8Array(b)])),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const g=c.getContext('2d');g.drawImage(bm,0,0);return [...g.getImageData(Math.floor(bm.width/2),0,1,4).data].filter((v,i)=>i%4===0);},[...frT]);
-    ok('the preview box keeps its 1 px frame (the canvas does not cover it)',Math.min(...edT)<235,edT);
+    ok('the preview box keeps its 1 px frame (the canvas does not cover it)',Math.min(...edT)<225,edT);
     await rngT('sw',4);await wT(60);
     await SHOT(pT,'shot-toolopts-shapes-1500.png',{clip:{x:0,y:0,width:1500,height:700}});
     await pT.keyboard.press('Escape');await wT(100);
