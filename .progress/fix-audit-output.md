@@ -224,3 +224,9 @@ Next step: Opus re-review (main session)
 Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 484 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 7 (text-and-fonts.md, status.md, files.md, model.md already match; no changes needed). Round 7's checklist (AL1, AL2, AL3, AL4, ALN1) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 8 (seventh re-review, 2026-12-06): fixes
+No product bug: one check that proves only one of AL3's three branches, one doc sentence on the wrong side. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114h_fixes.md.
+- [ ] AM1 the legacy-cover check reads the see class and a file-level inline signal (and the ligature check too); each of the three gm branches, reverted alone, fails it
+- [ ] AM2 text-and-fonts.md: the missed-glyph guarantee is for gm covers; legacy covers keep main's counting
+Next step: fix round 8 (an implementer agent).
