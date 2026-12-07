@@ -1102,6 +1102,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await e11(()=>{__f.PdfWriter.prototype.inPlace=__f.PdfWriter.prototype.inPlace0;});
   const f17c=path.join(D7,'imgs-pic.pdf');await dl17c.saveAs(f17c);const F17c=facts(f17c,{px:[[0,140,312,280,322]]});
   ok('a page saved as a picture keeps a moved image over the content printed after it (the caption stays covered)',F17c.images>=2&&F17c.px?.[0]?.[4]<200&&F17c.px?.[0]?.[0]<130,[F17c.images,F17c.px]);
+  /* The picture a page is saved as takes a redaction like any canvas, though paintPage's canvas keeps its gate (viewer.js gateCtx) */
+  const rq17=await e11(async()=>{const f=__f,p=f.App.pages[0],S=1,pg=await f.App.sources.get(p.src).pdf.getPage(p.si+1),c0=await f.paintPage(pg,S,{p},p.hid,0),c=f.ungate(c0),x=c.getContext('2d'),at=()=>[...x.getImageData(100,80,1,1).data];
+    const before=at();f.fillQuads(x,[[66,72,216,72,66,98,216,98]],S);const after=at(),over=!!c._over;c.width=0;if(c._over) c._over.width=0;return {before,after,over};});
+  ok('a redaction is burned into the picture of a page that has images taken out (the picture is a plain canvas, as save.js makes it)',rq17.over&&rq17.after[0]<30&&rq17.after[1]<30,rq17);
   /* The OCR canvas follows the page's order: a moved image covers the text printed after it, and owns the words over it */
   const oc17=await e11(async()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1),r=await f.ocrCanvas(p,0.5),d=r.c.getContext('2d').getImageData(70,156,70,5).data;
     let mx=0;for(let i=0;i<d.length;i+=4) mx=Math.max(mx,(d[i]*299+d[i+1]*587+d[i+2]*114)/1000);

@@ -124,7 +124,7 @@ group('edit').items.push('wm');
   PageView.prototype.render=async function(...a){const r=await r0.apply(this,a);WM.paint(this);return r;};
 }
 bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
-/* Saving: after the page's content and Folio's objects, before the header and footer */
+/* Saving: the Behind watermark goes at the bottom of the back zone, an Above one after the front zone (the writer calls wmBehind and wmAbove) */
 PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
   const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
   let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),mode==='above'?null:'Multiply');

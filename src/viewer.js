@@ -94,6 +94,13 @@ async function paintPage(page,scale,holder,hid,amode){
   return c;
 }
 
+/* A plain copy of a canvas paintPage made (its _over and _covers carried over): the original keeps its gate, which drops whatever
+   is drawn on it after the first skipped image, so anything added to the page image (OCR's images, redactions) goes on the copy */
+function ungate(c){
+  const t=document.createElement('canvas');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);
+  t._over=c._over;t._covers=c._covers;c.width=0;return t;
+}
+
 /* ===== Page frames ===== */
 class FrameView{
   constructor(p){

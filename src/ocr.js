@@ -294,7 +294,7 @@ async function ocrCanvas(p,S){
   if(p.src!=null){c=await paintPage(await App.sources.get(p.src).pdf.getPage(p.si+1),S,{p},p.hid,0);ov=c._over;}
   else{c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*S));c.height=Math.max(1,Math.round(p.h*S));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}
   /* paintPage's canvas keeps its gate (viewer.js gateCtx), which drops what is drawn after the first skipped image: compose on a plain copy */
-  if(p.src!=null){const t=document.createElement('canvas');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);c.width=0;c=t;}
+  if(p.src!=null) c=ungate(c);
   const x=c.getContext('2d');
   if(p.src!=null&&p.objs.some(o=>o.from)) await ImgModel.get(p).catch(()=>null);
   /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */

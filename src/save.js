@@ -732,7 +732,7 @@ class PdfWriter{
       if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
-        ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
