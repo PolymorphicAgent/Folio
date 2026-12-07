@@ -612,6 +612,8 @@ class PdfWriter{
     if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+nf(op),CA:+nf(op),...(bm?{BM:bm}:{})}));this.gss.set(k,r);}
     return r;
   }
+  /* A graphics state that undoes what content before it may have left in force (soft mask, alpha, blend): opens a block drawn inside the content */
+  gsReset(){const ctx=this.doc.context;return this.gsr&&this.gsr.ctx===ctx?this.gsr.r:(this.gsr={ctx,r:ctx.register(ctx.obj({Type:'ExtGState',SMask:'None',ca:1,CA:1,BM:'Normal'}))}).r;}
   blankAP(){const ctx=this.doc.context;return this.blank||=ctx.register(ctx.flateStream('',{Type:'XObject',Subtype:'Form',BBox:[0,0,1,1]}));}
   /* Comments become annotations with their own appearance streams, so other viewers show them as Folio does.
      Replies are Text annotations in reply to them (IRT), with nothing to draw. */

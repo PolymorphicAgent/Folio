@@ -1167,6 +1167,54 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     f.App.wm={kind:'text',text:'BEHINDWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.markDirty();f.objsChanged(p);});
   const Fzob=facts(await savezo('order-back.pdf'),{cs:1}),Azo=(Fzob.cs?.[0]||[]).join('\n');
   ok('a Behind watermark is written before the objects sent to the back, which are multiplied; no multiply leaks into the watermark',Azo.indexOf('/Watermark')>=0&&Azo.indexOf('/Watermark')<Azo.indexOf('0 0 1 rg')&&Fzob.multiply>=2,[Azo.indexOf('/Watermark'),Azo.indexOf('0 0 1 rg'),Fzob.multiply]);
+  /* ----- One order in the file (v1.3.0): the back zone goes inside the content, under the image taken out in place (the content walk) ----- */
+  let cwN=0;
+  const cwSave=async(file,arg,after)=>{
+    const pg=await b.newPage({viewport:{width:1400,height:900}});
+    pg.on('pageerror',e=>errs.push(e.message));
+    await pg.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
+    const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
+    await fc.setFiles(path.join(D7,file));await pg.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    const info=await pg.evaluate(async a=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);
+      for(const [x,y] of a.pts||[]) await f.ImgEdit.at({v,p,x,y},true);
+      f.History.push('Prepare');
+      for(const s of a.back||[]) p.objs.push({id:s.id,type:'shape',shape:'rect',x:s.x,y:s.y,w:s.w,h:s.h,rot:0,fill:'#0000FF',z:'back'});
+      for(const m of a.marks||[]) p.objs.push({id:m.id,type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0});
+      f.objsChanged(p);
+      return {hid:p.hid?.length||0,backs:p.objs.filter(o=>o.z==='back').length};},arg);
+    if(after) await after(pg);
+    const [d]=await Promise.all([pg.waitForEvent('download',{timeout:30000}),pg.click('#top [data-act="save"]')]);
+    const out=path.join(D7,'cw'+(++cwN)+'-'+file);await d.saveAs(out);await pg.close({runBeforeUnload:false}).catch(()=>{});
+    return {out,info};
+  };
+  const cwApply=async pg=>{await pg.evaluate(()=>{__f.Redact.apply();});await pg.waitForSelector('.dlg footer .btn.danger');await pg.click('.dlg footer .btn.danger');
+    await pg.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await pg.waitForTimeout(500);};
+  const cwBack={pts:[[180,260]],back:[{id:'cwb1',x:80,y:300,w:320,h:70}]};
+  const cwPx=[[0,150,300,250,306],[0,150,340,250,360],[0,84,311,280,325]];/* the photo above the caption, below the photo (the back object only), the white caption over the photo */
+  for(const nm of ['images.pdf','clipown.pdf','clipouter.pdf','clipsmask.pdf']){
+    const r=await cwSave(nm,cwBack),F=facts(r.out,{cs:1,px:cwPx}),C=(F.cs?.[0]||[]),all=C.join('\n'),[A,B,Cp]=F.px||[];
+    ok('an object sent back goes under the photo taken out in place, and over the page\u2019s own white (' + nm + '): the photo shows over it, the object shows past the photo, and the caption stays on top',
+      r.info.hid===1&&A?.[2]>35&&A?.[2]<90&&B?.[1]<60&&B?.[3]>200&&Cp?.[4]>235,[r.info,F.px]);
+    ok('the back zone is one block inside the page\u2019s own content stream, opened with a reset graphic state (' + nm + ')',C.length===1&&all.includes(' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n')&&all.indexOf('0 0 1 rg')>=0&&all.indexOf('0 0 1 rg')<all.indexOf(' Do')&&F.resetgs>=1&&F.multiply>=1,[C.length,all.indexOf('0 0 1 rg'),all.indexOf(' Do'),F.resetgs,F.multiply]);
+  }
+  /* an object sent back, then Apply redactions: a mark wholly over one image takes it out while the photo stays in place and the back object stays under it; the touching back object goes */
+  const cwR1=await cwSave('images.pdf',{pts:[[180,260],[412,427]],back:[{id:'cwb1',x:80,y:300,w:200,h:40},{id:'cwb2',x:300,y:400,w:100,h:40}],marks:[{id:'cwm1',x:330,y:350,w:170,h:150}]},cwApply);
+  const cwF1=facts(cwR1.out,{cs:1,find:['Caption printed'],px:[[0,150,300,250,306],[0,150,332,250,338],[0,350,370,470,480]]}),cwA1=(cwF1.cs?.[0]||[]).join('\n');
+  ok('a back object touching an applied redaction is deleted, one that does not stays under the photo kept in place, and nothing shows inside the mark',cwR1.info.hid===2&&cwA1.split('0 0 1 rg').length===2&&cwF1.px?.[0]?.[2]>35&&cwF1.px?.[0]?.[2]<90&&cwF1.px?.[1]?.[1]<60&&cwF1.px?.[1]?.[3]>200&&cwF1.px?.[2]?.[4]<30,[cwR1.info,cwA1.split('0 0 1 rg').length,cwF1.px]);
+  /* the page Folio redacted, opened again with an object sent back: the redaction's clip doesn't swallow it */
+  const cwR2=await cwSave(path.basename(cwR1.out),cwBack);
+  const cwF2=facts(cwR2.out,{px:[[0,150,300,250,306],[0,150,340,250,360],[0,84,311,280,325],[0,350,370,470,480]]});
+  ok('a file Folio redacted earlier, opened again: an object sent back still shows (under the photo, over the white), and the mark is still black',cwR2.info.hid===1&&cwF2.px?.[0]?.[2]>35&&cwF2.px?.[0]?.[2]<90&&cwF2.px?.[1]?.[1]<60&&cwF2.px?.[1]?.[3]>200&&cwF2.px?.[3]?.[4]<30,[cwR2.info,cwF2.px]);
+  /* a page saved as a picture (an image partly under a mark can't be cut out): the touching back object is deleted, the other one stays, nothing shows inside the mark */
+  const cwR3=await cwSave('images.pdf',{back:[{id:'cwb1',x:200,y:300,w:100,h:40},{id:'cwb2',x:80,y:600,w:200,h:40}],marks:[{id:'cwm1',x:150,y:250,w:300,h:150}]},cwApply);
+  const cwF3=facts(cwR3.out,{cs:1,px:[[0,150,610,250,630],[0,200,300,400,380]]});
+  ok('a page saved as a picture: a back object touching the mark is deleted, one away from it stays, and the mark is black',(cwF3.cs?.[0]||[]).join('\n').split('0 0 1 rg').length===2&&cwF3.px?.[0]?.[1]<60&&cwF3.px?.[0]?.[3]>200&&cwF3.px?.[1]?.[4]<30&&cwF3.images>=1,[cwF3.px,cwF3.images]);
+  /* two overlapping images taken out, in either order, keep the order of the page's content */
+  for(const [lab,pts] of [['the first image first',[[100,310],[350,200]]],['the second image first',[[350,200],[100,310]]]]){
+    const r=await cwSave('overlap.pdf',{pts}),F=facts(r.out,{px:[[0,220,220,270,260],[0,80,300,120,320]]});
+    ok('two overlapping images taken out in place ('+lab+') keep the content order: the second still covers the first',r.info.hid===2&&F.px?.[0]?.[2]>150&&F.px?.[0]?.[1]<100&&F.px?.[1]?.[1]>150&&F.px?.[1]?.[2]<100,[r.info,F.px]);
+  }
   await pzo.close({runBeforeUnload:false}).catch(()=>{});
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
   await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});

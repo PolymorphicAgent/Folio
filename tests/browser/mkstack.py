@@ -16,5 +16,53 @@ def unreadable(path):
     pdf.save(path)
 
 
+def _page(pdf, content, extra=None):
+    """A letter page with Helvetica as /F1, two solid images (/Im red, /Im2 green) and the given content."""
+    f = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+
+    def img(rgb):
+        st = pdf.make_stream(zlib.compress(bytes(rgb) * 4), Filter=Name.FlateDecode)
+        for k, v in dict(Type=Name.XObject, Subtype=Name.Image, Width=2, Height=2, ColorSpace=Name.DeviceRGB, BitsPerComponent=8).items():
+            st['/' + k] = v
+        return st
+
+    res = Dictionary(Font=Dictionary(F1=f), XObject=Dictionary(Im=img((200, 60, 60)), Im2=img((60, 200, 60))))
+    if extra:
+        for k, v in extra.items():
+            res['/' + k] = v
+    pdf.pages.append(Page(Dictionary(Type=Name.Page, MediaBox=[0, 0, 612, 792], Contents=pdf.make_stream(content.encode('latin-1')), Resources=res)))
+
+
+CAP = '1 1 1 rg BT /F1 14 Tf 84 470 Td (Caption printed over the photo) Tj ET\n'  # white text over the photo, as images.pdf has
+
+
+def clips(outdir):
+    """The photo of images.pdf (72,462 216x135, caption over it) in three wrappings the back zone must survive:
+    clipown (the image inside its own clip), clipouter (everything inside one page-sized clip, flipped as Chrome's PDFs are, over a\n    white background), clipsmask (a soft mask, dash and line width set before the image and left in force)."""
+    pdf = Pdf.new()
+    _page(pdf, 'q 72 462 216 135 re W n 216 0 0 135 72 462 cm /Im Do Q\n' + CAP)
+    pdf.save(os.path.join(outdir, 'clipown.pdf'))
+    pdf = Pdf.new()
+    _page(pdf, 'q 0.75 0 0 -0.75 0 792 cm q 0 0 816 1056 re W n 1 1 1 rg 0 0 816 1056 re f q 288 0 0 -180 96 440 cm /Im Do Q '
+               '1 1 1 rg BT /F1 18.667 Tf 1 0 0 -1 112 429.33 Tm (Caption printed over the photo) Tj ET Q Q\n')
+    pdf.save(os.path.join(outdir, 'clipouter.pdf'))
+    pdf = Pdf.new()
+    form = pdf.make_stream(b'1 g 72 462 216 135 re f')
+    for k, v in dict(Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 612, 792], Group=Dictionary(S=Name.Transparency, CS=Name.DeviceGray)).items():
+        form['/' + k] = v
+    gs = Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=form))
+    _page(pdf, '/GS1 gs [3 2] 0 d 4 w\nq 216 0 0 135 72 462 cm /Im Do Q\n' + CAP, {'ExtGState': Dictionary(GS1=gs)})
+    pdf.save(os.path.join(outdir, 'clipsmask.pdf'))
+
+
+def overlap(path):
+    """Two images, the second drawn over the first where they overlap: red (72,462 216x135), then green (200,500 216x135)."""
+    pdf = Pdf.new()
+    _page(pdf, 'q 216 0 0 135 72 462 cm /Im Do Q\nq 216 0 0 135 200 500 cm /Im2 Do Q\n')
+    pdf.save(path)
+
+
 if __name__ == '__main__':
     unreadable(os.path.join(sys.argv[1], 'unreadable.pdf'))
+    clips(sys.argv[1])
+    overlap(os.path.join(sys.argv[1], 'overlap.pdf'))

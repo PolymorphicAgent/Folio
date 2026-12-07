@@ -121,6 +121,57 @@ function csReplace(src,ops,edits){
   for(const [i,txt] of [...edits].sort((x,y)=>ops[x[0]].s-ops[y[0]].s)){const o=ops[i];if(o.s<at) continue;out+=src.slice(at,o.s)+txt;at=o.e;}
   return out+src.slice(at);
 }
+/* Edits with one more text put in front of operation i's own (its edit, or else its bytes): the same operation can be edited and be the insertion point */
+function csWithInsert(src,ops,edits,i,ins){
+  const out=[];let hit=false;
+  for(const e of edits){if(e[0]===i&&!hit){out.push([i,ins+e[1]]);hit=true;}else out.push(e);}
+  if(!hit) out.push([i,ins+src.slice(ops[i].s,ops[i].e)]);
+  return out;
+}
+/* Where the content could take a block of drawing that must land under everything painted after it. For each boundary before
+   operation i (and the one after the last): {C (the transform in force), ok}. ok: not inside a text object, a path or optional
+   content (/OC), and every clip in force covers the whole page view (a rectangle, or the first subpath of an even-odd clip,
+   which is how Folio cuts out redactions; 1 pt tolerance), so what is drawn there isn't cut away. */
+function csWalk(ops,view){
+  const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
+  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0;const mc=[];
+  let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved}; pend: 'W' or 'W*' */
+  const covers=(x,y,w,h)=>{
+    const P=(u,t)=>{const X=x+u*w,Y=y+t*h;return [C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];};
+    const q=[...P(0,0),...P(1,0),...P(0,1),...P(1,1)];
+    return K.every(k=>inQuad(q,{x:k[0],y:k[1]}));
+  };
+  const num=a=>a.length>=4&&a.slice(-4).every(x=>typeof x==='number');
+  for(let i=0;i<=ops.length;i++){
+    out.push({C,ok:!bt&&!path&&!oc&&!bad});
+    const o=ops[i];
+    if(!o) break;
+    const a=o.args;
+    switch(o.op){
+      case 'q':st.push([C,bad]);break;
+      case 'Q':if(st.length) [C,bad]=st.pop();break;
+      case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
+      case 'BT':bt=true;break;
+      case 'ET':bt=false;break;
+      case 'BMC':mc.push(false);break;
+      case 'BDC':{const f=a[0]?.name==='OC';mc.push(f);if(f) oc++;break;}
+      case 'EMC':if(mc.pop()) oc--;break;
+      case 're':{const r=num(a)&&covers(...a.slice(-4));path=path?{...path,n:path.n+1}:{n:1,first:r,curved:false};break;}
+      case 'm':path=path?{...path,n:path.n+1}:{n:1,first:false,curved:false};break;
+      case 'l':case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true};break;
+      case 'W':case 'W*':pend=o.op;break;
+      case 'n':case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':
+        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))) bad++;
+        pend=null;path=null;break;
+    }
+  }
+  return out;
+}
+/* The boundary to put a block before operation firstI at: the last one at or before it where inserting is safe; -1 when none */
+function csBackPoint(walk,firstI){
+  for(let i=Math.min(firstI,walk.length-1);i>=0;i--) if(walk[i].ok) return i;
+  return -1;
+}
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
    Glyphs are placed as the PDF places them: text state (Tc, Tw, Tz, TL, Tf, Ts) is part of the graphics state, Tm and the
@@ -353,8 +404,8 @@ Object.assign(PdfWriter.prototype,{
     }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length||redOut(p).length?null:new Set();}
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
-    const skip=new Set(),edits=[];
-    let xo=null;
+    const skip=new Set();
+    let edits=[],xo=null,g=null,firstI=Infinity;
     if(hid.length){
       const draws=csImages(ops,isImg),used=new Set(),hits=[];
       for(const e of hid){
@@ -367,8 +418,8 @@ Object.assign(PdfWriter.prototype,{
       xo=xo0?xo0.clone(ctx):null;
       if(xo) res.set(pNm('XObject'),xo);
       pg.node.set(pNm('Resources'),res);
-      const g=new PageOps(this,pg);
-      for(const {e,d} of hits){
+      g=new PageOps(this,pg);
+      for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
         /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
         if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
@@ -445,6 +496,20 @@ Object.assign(PdfWriter.prototype,{
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
+    }
+    /* the back zone goes inside the content, under the first image taken out (the page's own background stays below it); where no
+       safe place is found the writer puts it after the content */
+    if(g){
+      const W=csWalk(ops,v),pt=csBackPoint(W,firstI),Ci=pt>=0?minv(W[pt].C):null;
+      if(Ci){
+        const back=stackZones(p.objs,p.id).back.filter(o=>!skip.has(o.id));
+        g.s='';
+        await this.wmBehind?.(pg,p,g);
+        for(const o of back){await g.obj(o,v,'Multiply');skip.add(o.id);}
+        if(g.s) edits=csWithInsert(src,ops,edits,pt,'q\n'+cmOp(Ci)+g.res('g',this.gsReset(),()=>g.R.gs(this.gsReset()))+' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n'+g.s+'Q\n');
+        g.s='';
+        skip.back=true;
+      }
     }
     if(!edits.length&&!clip) return skip;
     const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);

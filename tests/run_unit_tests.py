@@ -423,6 +423,37 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  const S2='q /Im1 Do Q BT (keep) Tj ET',O2=csOps(S2);
  ok('replacing operations keeps everything else byte for byte',csReplace(S2,O2,[[1,'']])==='q  Q BT (keep) Tj ET'&&csName('A B#')==='/A#20B#23',csReplace(S2,O2,[[1,'']]));
 }
+// --- The content walk: where a back zone can go (stacking, C1 to C3)
+{const V=[0,0,612,792],bp=(src,name)=>{const O=csOps(src),W=csWalk(O,V),k=O.findIndex(o=>o.op==='Do'||o.op==='BI');return {O,W,k,pt:csBackPoint(W,k)};};
+ let r=bp('q 0 0 612 792 re W n q 1 0 0 1 0 0 cm /Im Do Q Q');
+ ok('the point just before the image, with the transform in force there',r.pt===r.k&&r.W[r.pt].C.join()==='1,0,0,1,0,0'&&r.W[r.pt].ok,[r.pt,r.k]);
+ r=bp('q 10 10 50 50 re W n 50 0 0 50 10 10 cm /Im Do Q');
+ ok('a clip that does not cover the page backs out to before it (inside the q, ahead of the clip)',r.pt===1&&r.k===5,[r.pt,r.k]);
+ r=bp('0 g 5 5 5 5 re f q 1 0 0 1 3 4 cm 10 10 50 50 re W n /Im Do Q');
+ ok('what is drawn before the clip stays below: the point is before the clip',r.pt===5&&r.W[5].C.join()==='1,0,0,1,3,4',[r.pt]);
+ r=bp('q 0 1 -1 0 612 0 cm 0 0 792 612 re W n /Im Do Q');
+ ok('a turned transform with a covering rectangle counts as covering',r.pt===r.k&&r.W[r.pt].ok&&r.W[r.pt].C.join()==='0,1,-1,0,612,0',[r.pt,r.k]);
+ r=bp('q 2 2 608 788 re W n /Im Do Q');
+ ok('a margin clip 2 pt smaller than the page is not covering',r.pt===1,[r.pt]);
+ r=bp('q 1 1 610 790 re W n /Im Do Q');
+ ok('one 1 pt smaller is within the tolerance',r.pt===r.k,[r.pt,r.k]);
+ r=bp('q -100000 -100000 200000 200000 re 100 100 m 200 100 l 200 200 l 100 200 l h W* n /Im Do Q');
+ ok('Folio’s own even-odd redaction clip (its first subpath covers) is harmless',r.pt===r.k&&r.W[r.pt].ok,[r.pt,r.k]);
+ r=bp('q 0 0 612 792 re 100 100 m 200 100 l h W n /Im Do Q');
+ ok('a nonzero clip made of more than one subpath is not taken for covering',r.pt===1,[r.pt]);
+ r=bp('0 0 612 792 re f /OC /MC0 BDC q /Im Do Q EMC');
+ ok('an image inside optional content backs out to before the BDC',r.pt===r.O.findIndex(o=>o.op==='BDC')&&r.W[r.pt].ok,[r.pt]);
+ r=bp('BT /F1 12 Tf (a) Tj ET /Im Do');
+ ok('not inside a text object, and not in the middle of a path',r.pt===r.k&&!csWalk(csOps('BT /F1 1 Tf (a) Tj'),V)[2].ok&&!csWalk(csOps('0 0 m 5 5 l'),V)[2].ok);
+ r=bp('/Im Do q Q');
+ ok('an image painted first: the point is the start of the stream',r.k===0&&r.pt===0,[r.pt]);
+ ok('nothing to back out to: -1',csBackPoint([],5)===-1&&csBackPoint([{ok:false}],0)===-1);
+ r=bp('Q Q q 5 0 0 5 0 0 cm /Im Do Q');
+ ok('a stray Q at an empty stack is ignored',r.pt===r.k&&r.W[r.pt].C.join()==='5,0,0,5,0,0',[r.pt]);
+ const S='q 1 0 0 1 0 0 cm /Im Do Q',O=csOps(S),k=O.findIndex(o=>o.op==='Do');
+ ok('an insertion goes before the operation, as it stands',csReplace(S,O,csWithInsert(S,O,[],k,'<B>'))==='q 1 0 0 1 0 0 cm <B>/Im Do Q');
+ ok('and before that operation’s own edit',csReplace(S,O,csWithInsert(S,O,[[k,'/X Do']],k,'<B>'))==='q 1 0 0 1 0 0 cm <B>/X Do Q'&&csReplace(S,O,csWithInsert(S,O,[[k,'']],k,'<B>'))==='q 1 0 0 1 0 0 cm <B> Q');
+}
 // --- An inline key without the font's loaded name (AI1)
 {const k=JSON.stringify([100,200,12,0,'sans',false,false,'#000000','g_d97_f1','','left','p1']),k2=k.replace('g_d97_f1','g_d99_f1'),kb=k.replace('12,','14,'),kc=k.replace('#000000','#ff0000');
  ok('keys that differ only in the loaded name match once it is blanked',inlKeyNoLn(k)===inlKeyNoLn(k2)&&inlKeyNoLn(k)!==inlKeyNoLn(kb)&&inlKeyNoLn(k)!==inlKeyNoLn(kc));

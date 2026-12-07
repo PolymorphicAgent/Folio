@@ -48,6 +48,7 @@ def facts(data, q):
     f['fields'] = fields()
     f['fonts'] = [[str(x.get('/BaseFont')) for x in p.obj.get('/Resources', {}).get('/Font', {}).values()] if '/Font' in p.obj.get('/Resources', {}) else [] for p in pages]
     f['multiply'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/BM', '')) == '/Multiply')  # blend modes written
+    f['resetgs'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/SMask', '')) == '/None' and str(o.get('/BM', '')) == '/Normal')  # the reset states of an inserted back zone
     f['images'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Image')
     out = []
     with pdf.open_outline() as ol:
