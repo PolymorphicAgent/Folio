@@ -18,8 +18,12 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 ## Done
 - H1 to H3: `own()` in inPlace (src/streams.js); fixture sharedimg.pdf (tests/browser/page.py); three checks in smoke.js before the Fonts-as-paths section (all three failed on 5fbf6bf, pass now; part 2 run: 238 passed); audit S-redact-3, roadmap v1.1.6 row and section, pdf-output.md. Choice: mark box x60 y185 w240 h155 covers images.pdf's photo; checks use an explicit pikepdf one-liner for per-page image counts.
 
+## Wrap-up
+- [x] Suites: unit 296 passed, server 64 passed, browser 672 passed, 0 known (known-failures.json is {}); all on the final code.
+- [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
+
 ## Next step
-Review, full suites (unit, server, browser), then the main session's merge preparation.
+Opus review (main session)
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
