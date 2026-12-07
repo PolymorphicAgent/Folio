@@ -52,7 +52,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Step D: D1 a Pen step in the tour's Annotate page (unit check); D2 a 'Its key again' row in the shortcut sheet's Document section (smoke check); D3 docs (decisions.md 'Tool options v1.2.1' line, status, files, extending, model, look, README); D4 smoke shots toolopts-pen 1280 and dark added (1500, 2560, shapes, ring, dot already). Part 1 264 pass, unit 276. Gotcha: SHOTS_DIR defaults to the main checkout's tests/.cache/shots (git-ignored); pkill was denied so the first part-1 run wrote there.
 
 ## Next step
-Opus review (main session)
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Stay in this worktree; the v1.1.4 lane works in .worktrees/fix-audit-output at the same time.
