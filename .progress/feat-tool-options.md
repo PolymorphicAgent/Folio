@@ -130,3 +130,18 @@ Review of group C: CC1 checked (its three checks fail on the old writer, pass no
 ## Review round 2 wrap-up (suites rerun after the fixes)
 - [x] Unit 276 passed, server 64 passed, browser 615 passed + 1 known (S-cid-1); no failures, no code changes needed.
 - [x] Docs checked against the round's commits (look.md: the preview's 1:1 canvas, one-composite fade, frame, the Menu.open wrapper; files.md: toolopts.js wraps Menu.open; pdf-output.md already had inkPad).
+
+## Review round 3 (second re-review, 2026-12-07): fixes
+Three should-fixes (all confirmed) and seven nits. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121c_fixes.md.
+Group A:
+- [ ] DA1 the preview box is exactly the canvas's size (forced dark can't darken side bands)
+- [ ] DAN1 (and DAN5) the frame check reads a column away from a thin sample
+Group B:
+- [ ] DA2 toolopts.js's Pop.open comment says what the code does
+- [ ] DA3 the text bar's color check guards its real precondition (more room above, the popover fits below)
+- [ ] DAN2 the S-pen-4 check's comment
+- [ ] DAN3 inkPad's unit checks
+- [ ] DAN4 docs: a fresh stroke's /Rect within the crop plus max(1, sw/2)
+- [ ] DAN6 the ring layer check's name
+- [ ] DAN7 this note's stale Next step and the BA2 wording
+Next step: fix round 3 (an implementer agent per group). This line replaces every "Next step" above.
