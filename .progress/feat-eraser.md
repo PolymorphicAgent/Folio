@@ -68,8 +68,8 @@ Step F, the tour, the shortcut sheet and docs:
 - [x] F4 Screenshots: the outline of a file comment during a drag, and the ring at two sizes.
 
 Wrap-up (the agents' part; the main session does the merge prep, which ticks S-pen-1 in the audit):
-- [ ] Unit, server and browser suites pass
-- [ ] Docs checked against the final code
+- [x] Unit, server and browser suites pass (unit 334, server 64, browser 758, 0 known)
+- [x] Docs checked against the final code (nothing missing)
 
 ## Done
 - Step A (groundwork) done: ink paint also keys on the `o.paths` array (`s._p`); FileCm.load is one shared promise (`FileCm.pr`, `run()` does the work; reset clears it) and Remove hidden information now awaits `FileCm.load()` unconditionally; `FileCm.drop(ids)` returns the number of entries added to App.clean.gone (replies included); Pen.last cleared on bus 'restore'; ToolOpts without `sample` (no preview, focus on first control), `note` on a choice (`.to-note`, aria-describedby on the `.to-choice` group, which got role=group), refresh on 'cmstyle' for the open spec's `style`. Checks: one block in smoke.js before 'Saving PDFs' (part 1), `window.__f` in page.py gained setInk, paintObj, syncObjs, inkAbs, hiddenInfo, Drag, pageAtPoint, clientToNative. Unit 296 pass; part 1 308 pass.
@@ -84,7 +84,7 @@ Wrap-up (the agents' part; the main session does the merge prep, which ticks S-p
 
 - Check of step F: the tour check fails against the old tour (part 3: 139 passed, 1 failed) and passes with it (140); fixed a garbled sentence in status.md (the Annotate row on outlined file comments).
 ## Next step
-Wrap-up (the main session): full suites incl. server, review, merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit S-pen-1/S-pen-3 ticks, delete this note). Checkpoint (CP1) items for the user: erase each kind of file comment with the real PDF.js 3.11 build; the stylus's eraser end in Annotate tools and Select/Hand (does Chrome scroll instead?).
+Opus review (main session). Then merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit S-pen-1/S-pen-3 ticks, delete this note). Checkpoint (CP1) items for the user: erase each kind of file comment with the real PDF.js 3.11 build; the stylus's eraser end in Annotate tools and Select/Hand (does Chrome scroll instead?).
 
 ## Gotchas
 - bus 'reset' runs objects.js's `History.clear()`: a test that emits 'reset' sees an empty History afterwards (a real switch swaps the arrays). In smoke.js's Eraser block, `resetE()` sets zoom 1 and scrollTop 0 and the viewport is 1500x1000 so every native point used is on screen; for a quick loop on one block, cut smoke.js in memory (head up to '@@part-head-end', the block, the 'no page errors' tail) into an untracked tests/browser/_quick_tmp.js and run it with `SMOKE=_quick_tmp.js node browser/run.mjs`; delete it before committing.
