@@ -92,4 +92,10 @@ Group A check: a stray change of object-fit contain to cover on the signature an
 Group B done (all ten confirmed, fixed): Pen.down's flag per pointer id plus blur, startPan filters by pointerId, Pen.pan ends a running finger pan; PenDot --pc-inv with FD.apply wrapped in look.js; dot border currentColor; annRect pads ink by 0 (save.js; the v1.1.4 lane also touches the writer, so a merge may need a look at that one token); ring z-index 860 and a scroll refresh. Checks in smoke.js (step B and C blocks, emulated forced dark); unit 276, part 1 283, part 2 179 + 1 known.
 Group B checks shown failing on the old src (dot outline, ring layer, saved /Rect twice, palm lift-and-land, pan ended by the pen, emulated forced dark dot); the rotated-ink /Rect check is a guard that passes either way.
 Group C done (all five confirmed): BC1 the dot check rebuilds the strip (setGroup edit then comment) from a non-default color #2e7d32; BC2 checks for the key on the slider, another tool's key from inside the popover, a group switch and a document switch; BC3 decisions.md split into the user's requests, the audit fix and Claude's choices; BCN1 prefs in extending.md; BCN2 files.md rows. Mutations shown failing: no renderStrip repaint (dot rebuild), no popover keydown handler (slider key, Escape), no bus.on('tool') (key K inside the popover); the group and document checks are guards (the strip re-fit and Docs switch close it anyway). Part 1 287, unit 276.
-Next step: Opus review (main session).
+
+## Review round 1 wrap-up (suites rerun after the fixes)
+- [x] Unit 276 passed, server 64 passed, browser 603 passed + 1 known (S-cid-1); no failures, no code changes needed.
+- [x] Docs checked against the round's commits (pdf-output.md gained a line on the ink /Rect).
+
+## Next step
+Opus re-review of the fix round (main session)
