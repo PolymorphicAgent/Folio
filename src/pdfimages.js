@@ -151,6 +151,13 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
   const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
   return {objs:out,z:fz,msg,changed:true,cross};
 }
+/* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
+   object, else the end), the rest at the end. Returns the new list. */
+function dropOnto(objs,pid,items){
+  const f=stackZones(objs,pid).front.find(selectable),at=f?objs.indexOf(f):objs.length,out=objs.slice();
+  out.splice(at,0,...items.filter(o=>o.from));
+  return out.concat(items.filter(o=>!o.from));
+}
 /* ===== end of stacking zones ===== */
 /* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
    saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */

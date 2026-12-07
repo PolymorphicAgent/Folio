@@ -1295,6 +1295,81 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     });
     ok('Select: a back-zone object not under an image is selected; where an in-place image covers it, the image is',pick.free==='back'&&pick.over==='image-from',pick);
   }
+  /* ----- Arrange (v1.3.0): one order per page, commands that change nothing change nothing ----- */
+  {/* S-zorder-8: a shape over a taken-out image, Ctrl+[ twice: the second does nothing (no undo step, no redo cleared, not dirty) and says so */
+    let arS={};
+    await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{
+      arS=await pg.evaluate(async()=>{
+        const f=__f,wait=ms=>new Promise(r=>setTimeout(r,ms)),p0=f.App.pages[0];f.History.push('Add shape');p0.objs.push({id:'arsh',type:'shape',shape:'rect',x:200,y:270,w:80,h:30,rot:0,fill:'#00AA00'});f.objsChanged(p0);
+        f.setTool('select');f.Sel.set(p0.id,['arsh']);
+        const toasts=()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),o=()=>f.App.pages[0].objs.find(x=>x.id==='arsh');
+        document.querySelectorAll('.toast').forEach(t=>t.remove());
+        f.arrange('backward');await wait(100);
+        const first={z:o().z,t:toasts(),u:f.History.undo.length};
+        f.History.push('Probe');f.History.undoNow();await wait(100);/* leaves one redo entry */
+        f.Sel.set(f.App.pages[0].id,['arsh']);f.App.dirty=false;document.querySelectorAll('.toast').forEach(t=>t.remove());
+        const before={u:f.History.undo.length,r:f.History.redo.length,d:f.App.dirty,z:o().z,order:f.App.pages[0].objs.map(x=>x.id).join()};
+        f.arrange('backward');await wait(100);
+        const after={u:f.History.undo.length,r:f.History.redo.length,d:f.App.dirty,z:o().z,order:f.App.pages[0].objs.map(x=>x.id).join(),t:toasts()};
+        f.arrange('back');await wait(100);
+        return {first,before,after,afterBack:{u:f.History.undo.length,d:f.App.dirty,t:toasts()}};
+      });
+    });
+    ok('Arrange that changes nothing (a second Send backward on an object already at the back) leaves the undo and redo stacks, the document’s dirty flag and the order alone, and says so',
+      arS.first.z==='back'&&/Behind the page/.test(arS.first.t)&&arS.before.r===1&&arS.after.u===arS.before.u&&arS.after.r===1&&arS.after.d===false&&arS.after.order===arS.before.order&&arS.after.z==='back'&&/Already at the back/.test(arS.after.t)
+      &&arS.afterBack.u===arS.before.u&&arS.afterBack.d===false&&/Already at the back/.test(arS.afterBack.t),arS);
+  }
+  {/* Bring forward on an image in place: toast, over the caption on screen and in the file; Send backward returns it; the keyboard shortcuts and the Inspector */
+    let arI={};
+    const arR=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{
+      arI=await pg.evaluate(async()=>{
+        const f=__f,wait=ms=>new Promise(r=>setTimeout(r,ms)),p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from);
+        f.setTool('select');f.Sel.set(p.id,[o.id]);await wait(200);
+        const btns=[...document.querySelectorAll('.objp button span')].map(s=>s.textContent);
+        const ex=[...document.querySelectorAll('.objp section')].find(s=>s.querySelector('h2')?.textContent==='Original')?.querySelector('.op-note')?.textContent||'';
+        const top=()=>{const v=f.Viewer.views.get(f.App.pages[0].id),r=v.wrap.getBoundingClientRect(),z=f.App.z,el=document.elementsFromPoint(r.left+200*z,r.top+316*z).find(e=>e.classList.contains('ob'));return el?.dataset.oid===o.id;};
+        const inPlace={top:top(),cls:v0(o.id)};
+        function v0(id){const e=f.Viewer.views.get(f.App.pages[0].id).pg.querySelector(`.ob[data-oid="${id}"]`);return e.className;}
+        document.querySelectorAll('.toast').forEach(t=>t.remove());
+        return {btns,ex,inPlace};
+      });
+      await pg.keyboard.press('Control+]');await pg.waitForTimeout(400);
+      const fw=await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,el=document.elementsFromPoint(r.left+200*z,r.top+316*z).find(e=>e.classList.contains('ob'));
+        return {z:o.z,top:el?.dataset.oid===o.id,cls:v.pg.querySelector(`.ob[data-oid="${o.id}"]`).className,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),ex:[...document.querySelectorAll('.objp section')].find(s=>s.querySelector('h2')?.textContent==='Original')?.querySelector('.op-note')?.textContent||''};});
+      arI.fw=fw;
+      if(process.env.SHOTS){await SHOT(pg,'shot-arrange-inspector.png');await pg.setViewportSize({width:2600,height:900});await pg.waitForTimeout(900);await SHOT(pg,'shot-arrange-inspector-wide.png');await pg.setViewportSize({width:1400,height:900});await pg.waitForTimeout(600);}
+      await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from);f.Sel.set(p.id,[o.id]);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+      await pg.keyboard.press('Control+[');await pg.waitForTimeout(400);
+      arI.bk=await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from),v=f.Viewer.views.get(p.id);return {z:o.z,cls:v.pg.querySelector(`.ob[data-oid="${o.id}"]`).className,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dirty:f.App.dirty};});
+      await pg.keyboard.press('Control+]');await pg.waitForTimeout(300);
+    });
+    const arF=facts(arR.out,{px:[[0,140,312,280,322]]});
+    ok('Bring forward on an image taken out in place: the toast says the text no longer covers it, it is over the caption on screen and in the saved file (before: in place, under it)',
+      /z-in/.test(arI.inPlace.cls)&&arI.fw.z==='front'&&/z-front/.test(arI.fw.cls)&&/no longer covers it/.test(arI.fw.t)&&arF.px?.[0]?.[4]<200,[arI,arF.px]);
+    ok('Send backward on that image returns it to its place (no z kept) under the caption, with a message',arI.bk.z===undefined&&/z-in/.test(arI.bk.cls)&&/Back in its place/.test(arI.bk.t),arI.bk);
+    ok('the Inspector shows four Arrange buttons, and the image’s note says what its place means (in place: text stays on top, in front: it no longer covers it)',
+      ['Bring to front','Bring forward','Send backward','Send to back'].every((t,i)=>arI.btns.slice(arI.btns.indexOf('Bring to front'))[i]===t)&&/stays on top/.test(arI.ex)&&/no longer covers it/.test(arI.fw.ex),[arI.btns,arI.ex,arI.fw.ex]);
+  }
+  {/* the shortcut sheet lists the Shift combinations */
+    const ps=await b.newPage({viewport:{width:1400,height:900}});ps.on('pageerror',e=>errs.push(e.message));
+    await ps.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await ps.goto('http://127.0.0.1:'+HP+'/index.html');await ps.waitForFunction(()=>window.__f);
+    await ps.evaluate(()=>__f.Help.open());await ps.waitForSelector('.dlg');await ps.waitForTimeout(500);
+    const hs=await ps.evaluate(()=>document.querySelector('.dlg').textContent);
+    ok('the shortcut sheet lists Bring to front and Send to back with their Shift combinations',/Bring to front, send to back/.test(hs)&&/Shift\+\]/.test(hs)&&/Shift\+\[/.test(hs),hs.slice(hs.indexOf('Bring forward')-20,hs.indexOf('Bring forward')+200));
+    await ps.close({runBeforeUnload:false}).catch(()=>{});
+  }
+  {/* the screen and the file agree after a sequence that crosses the zones: a shape sent backward (front -> back zone), the photo brought forward (in place -> front), the shape brought forward again */
+    const arSeq=async(pg,steps)=>{for(const [id,m] of steps){await pg.evaluate(([id,m])=>{const f=__f,p=f.App.pages[0],o=id==='photo'?p.objs.find(x=>x.type==='image'&&x.from):p.objs.find(x=>x.id===id);f.Sel.set(p.id,[o.id]);f.arrange(m);},[id,m]);await pg.waitForTimeout(150);}};
+    const arAdd=async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Add');p.objs.push({id:'arq',type:'shape',shape:'rect',x:80,y:300,w:320,h:70,rot:0,fill:'#0000FF'});f.objsChanged(p);});};
+    const bx=[[150,300,250,306],[150,340,250,360],[84,311,280,325],[140,312,280,322]];
+    const o1=await scRun('images.pdf',{pts:[[180,260]]},async pg=>{await arAdd(pg);await arSeq(pg,[['arq','backward'],['photo','forward']]);},bx);
+    scOk('Arrange: a shape sent backward behind the photo, then the photo brought forward over the caption',o1);
+    const o2=await scRun('images.pdf',{pts:[[180,260]]},async pg=>{await arAdd(pg);await arSeq(pg,[['arq','backward'],['photo','forward'],['arq','forward']]);},bx);
+    scOk('Arrange: then the shape brought forward again (back zone to the bottom of the front zone, under the photo)',o2);
+    const o3=await scRun('images.pdf',{pts:[[180,260]]},async pg=>{await arAdd(pg);await arSeq(pg,[['photo','front'],['arq','back'],['photo','back'],['arq','front']]);},bx);
+    scOk('Arrange: photo to the front, shape to the back, photo back in place, shape to the front',o3);
+  }
   await pzo.close({runBeforeUnload:false}).catch(()=>{});
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
   await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
@@ -2070,7 +2145,7 @@ print(json.dumps(o))`;
       ['Flip horizontal',click('Flip horizontal'),'Flip horizontally'],['Flip vertical',click('Flip vertical'),'Flip vertically'],
       ['Align left',click('Align left'),'Align to page'],['Align centers horizontally',click('Align centers horizontally'),'Align to page'],['Align right',click('Align right'),'Align to page'],
       ['Align top',click('Align top'),'Align to page'],['Align centers vertically',click('Align centers vertically'),'Align to page'],['Align bottom',click('Align bottom'),'Align to page'],
-      ['Bring to front',click('Bring to front'),'Bring to front'],['Send to back',click('Send to back'),'Send to back'],['Delete',click('Delete'),'Delete image']];
+      ['Send backward',click('Send backward'),'Send backward'],['Send to back',click('Send to back'),'Send to back'],['Delete',click('Delete'),'Delete image']];
     const N=[['Keep proportions',click('Keep proportions')],['Crop',click('Crop')]];
     const errs=[],onerr=e=>errs.push(String(e.message));window.addEventListener('error',onerr);
     const mk=async(i)=>{F.placeMany([{w:40,h:40,hash:'ym19'+i,url:px,name:'t.png'}],{p:A.pages[A.cur],x:50,y:300});
@@ -2089,7 +2164,7 @@ print(json.dumps(o))`;
       if(!(top===label||(label==='Delete image'&&top.startsWith('Delete')))) why.push('top '+top);
       if(below!=='Crop image') why.push('below '+below);
       if(H.undo.length!==n0+1) why.push('entries '+(H.undo.length-n0));
-      if(name!=='Bring to front'&&snap(o)===b0) why.push('no change');
+      if(snap(o)===b0) why.push('no change');
       if(el&&el.tagName==='INPUT'&&(!el.isConnected||(fieldy&&document.activeElement!==el))) why.push('element lost');
       await wait(80);
       if(fieldy&&(!el.isConnected||document.activeElement!==el)) why.push('element lost later');
@@ -2545,7 +2620,7 @@ print(json.dumps(out))`);
     const el=()=>v.pg.querySelector(`.ob[data-oid="${o.id}"]`),r={z:o.z,front:el().classList.contains('moved')};return r;});
   const [dl41]=await Promise.all([p26.waitForEvent('download',{timeout:30000}),p26.click('#top [data-act="save"]')]);const f41=path.join(D7,'front.pdf');await dl41.saveAs(f41);const F41=facts(f41,{px:[[0,140,312,280,322]]});
   const a26b=await e26(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='image'&&o.from);f.Sel.set(p.id,[o.id]);f.arrange('back');return {z:o.z,front:f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${o.id}"]`).classList.contains('moved')};});
-  ok('Arrange, an image taken from the PDF: Bring to front puts it over the text printed on it (on screen and saved), Send to back returns it to its place',a26.z==='front'&&a26.front&&F41.px?.[0]?.[4]<200&&a26b.z==='back'&&!a26b.front,[a26,F41.px,a26b]);
+  ok('Arrange, an image taken from the PDF: Bring to front puts it over the text printed on it (on screen and saved), Send to back returns it to its place',a26.z==='front'&&a26.front&&F41.px?.[0]?.[4]<200&&a26b.z===undefined&&!a26b.front,[a26,F41.px,a26b]);
   await open26(path.join(D7,'test.pdf'));
   const b26=await e26(()=>{const f=__f,p=f.App.pages[0];const o={id:'red26',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#FF2020'};p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,['red26']);f.arrange('back');
     const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="red26"]');return {z:o.z,cls:el.classList.contains('z-back'),mb:getComputedStyle(el).mixBlendMode};});

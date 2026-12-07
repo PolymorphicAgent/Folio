@@ -602,6 +602,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    {const o=base();
     ok('arrangePlan: every command keeps each object once, also with several selected',['front','back','forward','backward'].every(m=>{const a=arrangePlan(o,'P',new Set(['s1','k2','a','cm']),m,nOf);return a.objs.length===o.length&&new Set(a.objs).size===o.length;}));}
    ok('arrangePlan: an empty selection is a no-op',!arrangePlan(base(),'P',new Set(),'front',nOf).changed);
+   {const tgt=[{id:'cv',type:'patch',lines:[1]},sh('f1',{}),sh('f2',{})],mv=im('m',{},{p:'Q'}),r=dropOnto(tgt,'P',[sh('x',{}),mv]);
+    ok('dropOnto: a taken-out image goes in at the bottom of the target page’s front zone, other objects at the end',ids(r)==='cv,m,f1,f2,x'&&ids(tgt)==='cv,f1,f2',ids(r));
+    ok('dropOnto: on a page with no front objects it goes at the end',ids(dropOnto([sh('k',{z:'back'})],'P',[mv]))==='k,m'&&ids(dropOnto([],'P',[mv]))==='m');}
   }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
    ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}

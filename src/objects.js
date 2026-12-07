@@ -329,8 +329,7 @@ const Drag={
         const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));
         /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
-        {const tz=stackZones(tgt.p.objs,tgt.p.id).front.find(selectable),at=tz?tgt.p.objs.indexOf(tz):tgt.p.objs.length,im=items.filter(o=>o.from);
-         tgt.p.objs.splice(at,0,...im);tgt.p.objs.push(...items.filter(o=>!o.from));}
+        tgt.p.objs=dropOnto(tgt.p.objs,tgt.p.id,items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
         /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
@@ -558,7 +557,7 @@ function arrange(mode){
   for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
   p.objs=plan.objs;
   if(plan.msg) toast(plan.msg);
-  objsChanged(p);
+  objsChanged(p);Inspector.render();/* the image's note depends on where it stands */
 }
 function toggleLock(){
   const p=Sel.p,items=Sel.objs();
