@@ -237,3 +237,9 @@ Next step: Opus re-review (main session)
 Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 485 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 8 (text-and-fonts.md already matches; status, model, files, decisions, extending need no change). Round 8's checklist (AM1, AM2) is done.
 
 Next step: Opus re-review of the fix round (main session)
+
+## Review round 9 (eighth re-review, 2026-12-07): fixes
+No product bug: the ligature check's whole-line edit is the last line in ligs.pdf's content order, so its order signal can't tell an inline write from an appended separate object; and one doc sentence names bump without its unknown-font exception. Findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv114i_fixes.md.
+- [ ] AN1 the ligature check also counts the saved page's beginText operations (as many as the original's, 2); proven failing with the whole-line edit forced to a separate object (where the order signal alone passes)
+- [ ] ANN1 text-and-fonts.md: bump's count for fonts without widths (the whole op, by its length, spaces included, as before)
+Next step: fix round 9 (an implementer agent).
