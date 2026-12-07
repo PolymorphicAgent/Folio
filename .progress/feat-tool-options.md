@@ -62,3 +62,29 @@ Opus review (main session)
 - Dispatched PointerEvents: give them `pointerType`, `pointerId`, `isPrimary`, `button`/`buttons`, `bubbles: true`; setPointerCapture throws for a pointer id the browser doesn't know, so check how Drag.track (and startPan) treat that before relying on capture in a check.
 - Pop is a singleton (colorPop, the text bar's color and fillsign use it too): opening the options closes any other Pop.
 - Step D check: a tool in use turned grey under the pointer (dark: unreadable label) right after clicking it again to open its options; `.tool[aria-pressed=true]:hover` now stays lit (also under forced dark), with a smoke check that fails on the old CSS (part 1: 265 pass). The tour's unit check was shown to fail on the old tour.
+
+## Review round 1 (first Opus review, 2026-12-06): fixes
+Fifteen findings (three reports of one stylus bug, two pairs of duplicates), five nits and two items from the main session's browser check; findings, verdicts and decisions: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv121_fixes.md. One finding was refuted (an Eraser preview: v1.2.2 can make `.to-prev` depend on spec.sample).
+Group A, the popover:
+- [ ] BA1 + MB2 Pop focuses the first enabled control; the options focus the chosen swatch
+- [ ] BA2 Pop stays below its anchor unless there's more room above, its height capped to the room
+- [ ] BA3 a press on More closes options anchored to More (Pop's exempt option)
+- [ ] BA4 the options close when the anchor is hidden (no client rects) and on a window resize
+- [ ] BA5 the preview follows a zoom change
+- [ ] MB1 six swatch columns for grids of 6 or 11 swatches
+- [ ] BAN1 a backup restore repaints the dot and the status line ('cmstyle', 'prefs')
+- [ ] BAN2 the preview is a canvas (forced dark leaves it alone)
+Group B, the Pen and stylus only:
+- [ ] BB1 (BB1b, BB1c) the stylus flag clears only for the pen's own pointer and on blur; startPan follows one pointer
+- [ ] BB2 a pen stroke ends a finger pan already running
+- [ ] BB3 (BB3b) the dot under forced dark (--pc-inv)
+- [ ] BB4 the dot's outline is currentColor
+- [ ] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (S-pen-4 fully fixed)
+- [ ] BBN1 the ring sits below dialogs and popovers and follows the desk's scroll
+Group C, checks and docs:
+- [ ] BC1 the dot's rebuild check rebuilds the strip, from a non-default color
+- [ ] BC2 checks for the key from inside the popover, the 'tool', group and document closes
+- [ ] BC3 decisions.md: the user's requests, then Claude's choices (the lit hover for every tool among them)
+- [ ] BCN1 extending.md lists the 'prefs' bus event
+- [ ] BCN2 files.md rows
+Next step: fix round 1 (implementer agents).
