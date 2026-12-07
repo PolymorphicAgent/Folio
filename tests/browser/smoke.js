@@ -914,8 +914,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const o2T=await popT();
     ok('with Rectangle in use, the Shapes main part opens the shape options under it',!!o2T&&o2T.title==='Shapes'&&o2T.tool==='rect'&&Math.abs(o2T.l-mainRT[0])<3&&o2T.t>=mainRT[1],[o2T,mainRT]);
     await pT.keyboard.press('Escape');await wT(100);
+    /* Pop.open's own focus rule: the first enabled control, skipping a disabled first one */
+    const pfT=await eT(()=>{const a=document.querySelector('#strip [data-tool="pen"]'),b1=document.createElement('button'),b2=document.createElement('button');b1.disabled=true;b1.textContent='one';b2.textContent='two';b2.id='popfocus2';
+      __fi.Pop.open(a,[b1,b2]);const r=document.activeElement===b2;__fi.Pop.close();return r;});
+    ok('Pop focuses the first enabled control when the first one is disabled',pfT===true);
     await pT.keyboard.press('r');await wT(150);
-    ok('with no fill, the Shapes options take the focus (the first enabled control)',!!await popT()&&await eT(()=>!!document.activeElement?.closest('.to-pop')&&!document.activeElement.disabled));
+    ok('with no fill, the Shapes options take the focus (on a swatch)',!!await popT()&&await eT(()=>!!document.activeElement?.closest('.to-pop')&&!document.activeElement.disabled));
     ok('Shapes: outline and fill rows have six columns',await eT(()=>[...document.querySelectorAll('.to-pop .sw-grid')].map(g=>getComputedStyle(g).gridTemplateColumns.split(' ').length).join())==='6,6');
     await pT.click('.to-pop [data-key="fill"] .sw.none');await wT(80);
     ok('with no fill, the outline cannot be None',await eT(()=>document.querySelector('.to-pop [data-key="stroke"] .sw.none').disabled)&&(await stT('shape')).fill===null);
@@ -968,6 +972,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eT(()=>__f.setTool('pen'));await wT(100);await pT.click(penT);await wT(250);
     await SHOT(pT,'shot-toolopts-pen-1280.png',{clip:{x:0,y:0,width:1280,height:560}});
     await pT.keyboard.press('Escape');await wT(100);
+    /* the shared Pop placement: a text box's color from the text bar opens below its button, with no height cap */
+    await eT(()=>{__f.setTool('select');const p=__f.App.pages[0],t=__fi.mkText(p,'Pop',true);t.y=500;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);__f.goToPage(0);__f.Sel.set(p.id,[t.id]);window.__popT=t.id;});await wT(300);
+    /* scroll until the button sits in the lower half of the window with room for the popover below it, so a rule that flips up on "more room above" shows */
+    await eT(async()=>{const d=document.querySelector('#desk'),b=()=>document.querySelector('.sb[title="Text color"]'),tick=()=>new Promise(r=>setTimeout(r,120));
+      for(let i=0;i<3&&b();i++){d.scrollTop+=b().getBoundingClientRect().top-innerHeight*0.5;await tick();}});
+    await pT.click('.sb[title="Text color"]').catch(()=>{});await wT(200);
+    const cpT=await eT(()=>{const e=document.querySelector('.pop:not(.to-pop)'),b=document.querySelector('.sb[title="Text color"]');if(!e||!b) return null;return {top:e.getBoundingClientRect().top,bb:b.getBoundingClientRect().bottom,mh:e.style.maxHeight,vh:innerHeight};});
+    ok('the text bar’s color popover starts in the lower half of the window',!!cpT&&cpT.bb>cpT.vh*0.4,cpT);
+    ok('the text bar’s color popover opens below its button with no height cap',!!cpT&&cpT.top>=cpT.bb&&cpT.mh==='',cpT);
+    await pT.keyboard.press('Escape');await wT(100);
+    await eT(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==window.__popT);__f.objsChanged(p);__f.Sel.clear?.();__f.History.undoNow?.();});await wT(100);
     /* a short window: the tall Shapes options stay below their anchor and scroll */
     await pT.setViewportSize({width:1280,height:600});await wT(400);
     await eT(()=>__f.setTool('rect'));await wT(100);
@@ -1056,8 +1071,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await SHOT(pK,'shot-pen-ring-1500.png',{clip:{x:Math.round(rgK.l+rgK.w*0.5-120),y:Math.round(rgK.t+rgK.h*0.4-90),width:240,height:180}});
     await eK(()=>__f.setZoom(2));await wK(500);
     rgK=await pgK();r1K=await ringK();
-    ok('the ring sits below dialogs and popovers',await eK(()=>{const z=+getComputedStyle(document.querySelector('.pen-ring')).zIndex;return z>0&&z<+getComputedStyle(document.querySelector('#toasts')).zIndex&&z<900;}));
-    await eK(()=>{const d=document.querySelector('#desk');d.scrollTop+=40;});await wK(100);
+    ok('the ring sits below dialogs, popovers, the scrim and (on a phone) the side panels',await eK(()=>{const zi=q=>+getComputedStyle(document.querySelector(q)).zIndex||Infinity,z=zi('.pen-ring'),pp=document.createElement('div');pp.className='pop';document.body.append(pp);const zp=+getComputedStyle(pp).zIndex;pp.remove();
+      return z>0&&z<zi('#toasts')&&z<zi('#scrim')&&z<zp&&z<zi('#side')&&z<zi('#insp');}));
+    /* a scroll under a still pointer: once the page has moved away from the pointer the ring hides (no pointer event is involved) */
+    const scK=await eK(async()=>{const d=document.querySelector('#desk'),e=document.querySelector('.pen-ring'),tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,onPage=()=>!!document.elementFromPoint(x,y)?.closest?.('#pages .pw');
+      const before=!e.hidden;let st=0;
+      for(let i=0;i<200&&onPage();i++){d.scrollTop+=25;st++;await tick();}
+      await tick();const res={before,off:!onPage(),hidden:e.hidden,steps:st};d.scrollTop=0;await tick();return res;});
+    ok('the ring hides when a scroll moves the page from under a still pointer',scK.before&&scK.off&&scK.hidden,scK);
+    await pK.mouse.move(rgK.l+rgK.w*0.5+1,rgK.t+rgK.h*0.4+1);await wK(100);
     ok('the ring follows a zoom change',!!r1K&&Math.abs(r1K.d-8*rgK.z)<0.1&&rgK.z>1.5,[r1K,rgK]);
     await eK(()=>__f.CmStyle.save('ink',{sw:0.5}));await wK(60);
     r1K=await ringK();

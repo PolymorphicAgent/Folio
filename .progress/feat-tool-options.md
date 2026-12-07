@@ -83,7 +83,7 @@ Group B, the Pen and stylus only:
 - [x] BB2 a pen stroke ends a finger pan already running
 - [x] BB3 (BB3b) the dot under forced dark (--pc-inv)
 - [x] BB4 the dot's outline is currentColor
-- [x] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (S-pen-4 fully fixed)
+- [x] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (round 2's CC1 found the fix incomplete for a widened or shrunk drawing and finished it)
 - [x] BBN1 the ring sits below dialogs and popovers and follows the desk's scroll
 Group C, checks and docs:
 - [x] BC1 the dot's rebuild check rebuilds the strip, from a non-default color
@@ -91,7 +91,7 @@ Group C, checks and docs:
 - [x] BC3 decisions.md: the user's requests, then Claude's choices (the lit hover for every tool among them)
 - [x] BCN1 extending.md lists the 'prefs' bus event
 - [x] BCN2 files.md rows
-Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section, shown failing on the old code except where the old run crashed on the canvas). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
+Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section). What was proven: most of Group A's checks were seen failing on the old code, but where the old run crashed on the canvas that was the only evidence; the Shapes focus check was never seen failing (it tests ToolOpts' own swatch focus, so it passes with Pop.open's old selector; round 2 renames it and adds Pop's own check); MB1's Highlight and Shapes column counts were not run against the old CSS by the lane (the independent checker did); BA4's two closes (hidden anchor, resize) are not separated by a check. Three checks the decisions asked for were dropped in round 1: BA2's colorPop placement, BB5's pdfium round-cap check and BBN1's scroll refresh (round 2, group D adds the first and the third; CC1 added the pdfium check). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
 Group A check: a stray change of object-fit contain to cover on the signature and stamp thumbnails (.sig-use img, .stamp-pick .st-it img) was put back.
 Group B done (all ten confirmed, fixed): Pen.down's flag per pointer id plus blur, startPan filters by pointerId, Pen.pan ends a running finger pan; PenDot --pc-inv with FD.apply wrapped in look.js; dot border currentColor; annRect pads ink by 0 (save.js; the v1.1.4 lane also touches the writer, so a merge may need a look at that one token); ring z-index 860 and a scroll refresh. Checks in smoke.js (step B and C blocks, emulated forced dark); unit 276, part 1 283, part 2 179 + 1 known.
 Group B checks shown failing on the old src (dot outline, ring layer, saved /Rect twice, palm lift-and-land, pan ended by the pen, emulated forced dark dot); the rotated-ink /Rect check is a guard that passes either way.
@@ -112,15 +112,17 @@ Group B:
 Group C:
 - [x] CC1 the saved ink pad: max(0, sw/2 - the smallest point-to-edge distance); a widened or shrunk drawing keeps its caps (pdfium)
 Group D, docs and checks:
-- [ ] CD1 (and CDN1) decisions.md's placement wording
-- [ ] CDN2 colorPop from the text bar opens below its button
-- [ ] CDN3 Pop.open's own focus check; the Shapes focus check renamed
-- [ ] CDN4 files.md: startPan versus the Pen's finger pan
-- [ ] CDN5 the ring's scroll refresh and z-index checks
-- [ ] CDN6 the progress note says exactly what was proven
+- [x] CD1 (and CDN1) decisions.md's placement wording
+- [x] CDN2 colorPop from the text bar opens below its button
+- [x] CDN3 Pop.open's own focus check; the Shapes focus check renamed
+- [x] CDN4 files.md: startPan versus the Pen's finger pan
+- [x] CDN5 the ring's scroll refresh and z-index checks
+- [x] CDN6 the progress note says exactly what was proven
 
 Group C done (CC1 confirmed, fixed): save.js `inkPad` (half the width less the nearest point's distance to the box edge, min 0) replaces the 0 pad; pdf-output.md's paragraph corrected. Checks in smoke.js's saving section (widened to 12 pt through the bar: /Rect holds the stroke, and pdfium shows the end cap whole; shrunk drawing's /Rect), all three shown failing on the old writer; the existing rcK checks guard the fresh stroke. Unit 276, part 1 292, part 2 182 + 1 known.
 
+Group D done (all confirmed): decisions.md's placement wording (below unless it fits only above; roomier side, capped, scrolls); files.md startPan versus the Pen's finger pan; smoke.js: colorPop from the text bar (button in the lower half of the window) opens below its button with no max-height, Pop.open's own focus check (disabled first button; `Pop` added to `__fi` in tests/browser/page.py), the Shapes focus check renamed, the ring's z-index compared with #scrim, .pop, #toasts (and #side, #insp where they have one), and a scroll check (the ring hides when a scroll moves the page from under a still pointer). Mutations shown failing: Pop.open's selector back to `button,input`, the scroll listener removed, ring z-index 875, a placement rule that flips up on more room above. Round-1 and Group A lines in this note corrected to say what was proven. Part 1: 296 pass; unit 276.
+
 ## Next step
-Fix round 2 group D (an implementer agent).
+Round 2 is done: the next re-review, or merge preparation.
 Review of group C: CC1 checked (its three checks fail on the old writer, pass now); moved annRect's comment back above annRect.
