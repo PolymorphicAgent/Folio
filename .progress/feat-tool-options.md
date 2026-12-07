@@ -82,13 +82,14 @@ Group B, the Pen and stylus only:
 - [x] BB5 (BB5b) the saved ink /Rect isn't padded past setInk's box (S-pen-4 fully fixed)
 - [x] BBN1 the ring sits below dialogs and popovers and follows the desk's scroll
 Group C, checks and docs:
-- [ ] BC1 the dot's rebuild check rebuilds the strip, from a non-default color
-- [ ] BC2 checks for the key from inside the popover, the 'tool', group and document closes
-- [ ] BC3 decisions.md: the user's requests, then Claude's choices (the lit hover for every tool among them)
-- [ ] BCN1 extending.md lists the 'prefs' bus event
-- [ ] BCN2 files.md rows
+- [x] BC1 the dot's rebuild check rebuilds the strip, from a non-default color
+- [x] BC2 checks for the key from inside the popover, the 'tool', group and document closes
+- [x] BC3 decisions.md: the user's requests, then Claude's choices (the lit hover for every tool among them)
+- [x] BCN1 extending.md lists the 'prefs' bus event
+- [x] BCN2 files.md rows
 Group A done (all eight confirmed defects, fixed: Pop.open focus/placement/exempt in text.js; ToolOpts canvas preview, six-column grids, focus on the chosen swatch, zoom refresh, resize and no-rects close in toolopts.js; applyPrefs emits in backup.js; checks in smoke.js step A/B blocks and the emulated forced-dark section, shown failing on the old code except where the old run crashed on the canvas). Part 1 278, part 2 178 + 1 known, part 3 139, unit 276.
 Group A check: a stray change of object-fit contain to cover on the signature and stamp thumbnails (.sig-use img, .stamp-pick .st-it img) was put back.
 Group B done (all ten confirmed, fixed): Pen.down's flag per pointer id plus blur, startPan filters by pointerId, Pen.pan ends a running finger pan; PenDot --pc-inv with FD.apply wrapped in look.js; dot border currentColor; annRect pads ink by 0 (save.js; the v1.1.4 lane also touches the writer, so a merge may need a look at that one token); ring z-index 860 and a scroll refresh. Checks in smoke.js (step B and C blocks, emulated forced dark); unit 276, part 1 283, part 2 179 + 1 known.
 Group B checks shown failing on the old src (dot outline, ring layer, saved /Rect twice, palm lift-and-land, pan ended by the pen, emulated forced dark dot); the rotated-ink /Rect check is a guard that passes either way.
-Next step: group C.
+Group C done (all five confirmed): BC1 the dot check rebuilds the strip (setGroup edit then comment) from a non-default color #2e7d32; BC2 checks for the key on the slider, another tool's key from inside the popover, a group switch and a document switch; BC3 decisions.md split into the user's requests, the audit fix and Claude's choices; BCN1 prefs in extending.md; BCN2 files.md rows. Mutations shown failing: no renderStrip repaint (dot rebuild), no popover keydown handler (slider key, Escape), no bus.on('tool') (key K inside the popover); the group and document checks are guards (the strip re-fit and Docs switch close it anyway). Part 1 287, unit 276.
+Next step: Opus review (main session).

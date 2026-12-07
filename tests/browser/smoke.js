@@ -855,6 +855,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Pen: five swatch columns',await eT(()=>getComputedStyle(document.querySelector('.to-pop .sw-grid')).gridTemplateColumns.split(' ').length)===5);
     await pT.keyboard.press('p');await wT(150);
     ok('the Pen key once more closes them (from inside the popover too)',!await popT()&&await toolT()==='pen');
+    /* the key from a slider (the global handler skips inputs: only the popover's own handler can close them) */
+    await pT.click(penT);await wT(150);
+    await eT(()=>document.querySelector('.to-pop input[data-key="sw"]').focus());await pT.keyboard.press('p');await wT(150);
+    ok('the Pen key pressed on the thickness slider closes the options, the Pen stays and has the focus',!await popT()&&await toolT()==='pen'&&await eT(()=>document.activeElement?.dataset.tool==='pen'));
     /* Escape: closes, the tool stays, focus back on the Pen button */
     await pT.click(penT);await wT(150);
     await pT.keyboard.press('Escape');await wT(150);
@@ -866,6 +870,23 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.click(penT);await wT(150);
     await pT.click('#strip [data-tool="highlight"]');await wT(150);
     ok('choosing another tool closes the options',!await popT()&&await toolT()==='highlight');
+    /* the tool key with the focus inside the popover (no outside press), a group switch and a document switch each close them */
+    await pT.click(penT);await wT(100);await pT.click(penT);await wT(150);
+    await eT(()=>document.querySelector('.to-pop .sw').focus());await pT.keyboard.press('k');await wT(150);
+    ok('another tool’s key pressed inside the options closes them',!await popT()&&await toolT()==='highlight');
+    await pT.click(penT);await wT(100);await pT.click(penT);await wT(150);
+    await eT(()=>__f.setGroup('edit'));await wT(150);
+    ok('switching the tool group closes the options',!await popT());
+    await eT(()=>__f.setGroup('comment'));await wT(150);
+    await eT(()=>__f.setTool('pen'));await wT(100);
+    const docT=await eT(()=>__f.App.docId);
+    await pT.click(penT);await wT(150);
+    const opD=!!await popT();
+    const blkT=await eT(async()=>{await __f.newBlank();return __f.App.docId;});await wT(600);
+    ok('switching to another document closes the options',opD&&await eT(d=>__f.App.docId!==d,docT)&&!await popT());
+    await eT(async i=>{await __f.Docs.activate(i);},docT);await wT(500);
+    await eT(async i=>{await __f.Docs.close(i);},blkT);await wT(500);
+    await eT(()=>__f.setTool('highlight'));await wT(100);
     /* a swatch leaves the popover open and colors the next stroke; sliders change it */
     await pT.click(penT);await wT(100);await pT.click(penT);await wT(150);
     await SHOT(pT,'shot-toolopts-pen-1500.png',{clip:{x:0,y:0,width:1500,height:560}});
@@ -985,15 +1006,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const penK='#strip [data-tool="pen"]';
     const dotK=()=>eK(()=>{const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {bg:c.backgroundColor,pos:c.position,w:c.width,bw:c.borderTopWidth,btn:b.offsetWidth};});
     /* the dot follows the color */
+    await eK(()=>__f.CmStyle.save('ink',{color:'#2e7d32'}));/* not the default red, which is also the CSS fallback */
     await eK(()=>__f.setTool('pen'));await wK(100);
     const d0K=await dotK();
-    await pK.click(penK);await wK(150);await pK.click('.to-pop .sw[data-c="#2e7d32"]');await wK(100);
+    await pK.click(penK);await wK(150);await pK.click('.to-pop .sw[data-c="#1f5fd6"]');await wK(100);
     const d1K=await dotK();
-    ok('the Pen button shows its color as an outlined dot, and a swatch repaints it',d0K.bg==='rgb(198, 40, 40)'&&d1K.bg==='rgb(46, 125, 50)'&&d1K.pos==='absolute'&&d1K.bw!=='0px'&&d1K.btn===d0K.btn,[d0K,d1K]);
+    ok('the Pen button shows its color as an outlined dot, and a swatch repaints it',d0K.bg==='rgb(46, 125, 50)'&&d1K.bg==='rgb(31, 95, 214)'&&d1K.pos==='absolute'&&d1K.bw!=='0px'&&d1K.btn===d0K.btn,[d0K,d1K]);
+    await eK(()=>__f.CmStyle.save('ink',{color:'#2e7d32'}));await wK(60);
+    ok('the dot follows a color set in code (the cmstyle event)',(await dotK()).bg==='rgb(46, 125, 50)');
     await eK(()=>__f.CmStyle.save('ink',{color:'#1f5fd6'}));await wK(60);
-    ok('the dot follows a color set in code (the cmstyle event)',(await dotK()).bg==='rgb(31, 95, 214)');
-    await eK(()=>__f.Viewer.build());await wK(200);
-    ok('the dot survives a rebuild of the page',(await dotK()).bg==='rgb(31, 95, 214)');
+    /* a real strip rebuild (a group switch) makes a new Pen button; only the renderStrip wrapper can paint its dot */
+    await eK(()=>{__f.setGroup('edit');__f.setGroup('comment');__f.setTool('pen');});await wK(200);
+    const rbK=await eK(()=>({pc:document.querySelector('#strip [data-tool="pen"]').style.getPropertyValue('--pc')}));
+    ok('the dot survives a rebuild of the strip',(await dotK()).bg==='rgb(31, 95, 214)'&&rbK.pc!=='',rbK);
     /* dark theme, Pen lit: the dot's outline follows the button's text color (dark on the yellow), not the light ink */
     const bdK=await eK(()=>{const t0=__f.App.theme;__f.Theme.set('dark');__f.setTool('pen');const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');
       const r={on:b.getAttribute('aria-pressed'),bd:c.borderTopColor,fg:getComputedStyle(b).color};__f.Theme.set(t0||'system');return r;});
