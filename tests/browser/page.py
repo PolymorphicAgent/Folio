@@ -78,6 +78,12 @@ c.setFillColorRGB(1, 1, 1); c.setFont('Helvetica-Bold', 14); c.drawString(84, H 
 c.setFillColorRGB(0, 0, 0)
 c.saveState(); c.translate(380, 300); c.rotate(30); c.drawImage(ImageReader(s2), 0, 0, 120, 80); c.restoreState()
 c.save()
+# One picture drawn on two pages (reportlab keeps one image XObject for both)
+c = canvas.Canvas(os.path.join(D, 'sharedimg.pdf'), pagesize=letter)
+for n in (1, 2):
+    c.setFont('Helvetica', 12); c.drawString(72, H - 90, f'Shared picture page {n}.')
+    c.drawImage(ImageReader(g), 72, H - 330, 216, 135); c.showPage()
+c.save()
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')

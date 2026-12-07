@@ -2169,6 +2169,19 @@ print(json.dumps(o))`;
   await saveAu(path.join(D7,'pictured-saved.pdf'));
   const FPi=facts(path.join(D7,'pictured-saved.pdf'));
   ok('saving a page with a PDF image taken out and another partly under a redaction saves it as a picture',fs.existsSync(path.join(D7,'pictured-saved.pdf'))&&FPi.images>=1&&!/A page with two images/.test(FPi.text?.[0]||''),[FPi.images,FPi.text]);
+  /* ----- a picture wholly under a redaction leaves the saved file, though nothing was taken out of the page (v1.1.6) ----- */
+  const rbImg=async(f,n,marks)=>{await openAu(path.join(D7,f),n);await eAu(m=>{const x=__f,P=x.App.pages;x.History.push('Mark');m.forEach(([i,o])=>{P[i].objs.push({id:'rbi'+i,type:'redbox',rot:0,...o});x.objsChanged(P[i]);});},marks);};
+  const PH={x:60,y:185,w:240,h:155};
+  await rbImg('images.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-two.pdf'));
+  const FRi2=facts(path.join(D7,'redimg-two.pdf'));
+  ok('a picture wholly under a redaction leaves the saved file; the page’s other picture stays',FRi2.images===1,[FRi2.images]);
+  await rbImg('sharedimg.pdf',2,[[0,PH],[1,PH]]);await saveAu(path.join(D7,'redimg-all.pdf'));
+  const FRiA=facts(path.join(D7,'redimg-all.pdf'));
+  ok('a page whose only picture is under a redaction keeps no picture in the file',FRiA.images===0,[FRiA.images]);
+  await rbImg('sharedimg.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-one.pdf'));
+  const FRi1=facts(path.join(D7,'redimg-one.pdf'));
+  const RIs=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-one.pdf')+'");print(json.dumps([len(list(p.images.keys())) for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture shared by two pages and wholly under a redaction on one stays on the other',FRi1.images===1&&RIs[0]===0&&RIs[1]===1,[FRi1.images,RIs]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});

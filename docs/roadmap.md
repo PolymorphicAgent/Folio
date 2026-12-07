@@ -30,6 +30,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.1.3 | fix/audit-data | The audit's standalone fixes: data and privacy | v1.1.0 | v1.1.1, v1.1.5, v1.2.x | M |
 | v1.1.4 | fix/audit-output | The audit's standalone fixes: output | v1.1.0 | v1.1.5, v1.2.x | S–M |
 | v1.1.5 | fix/audit-interaction | The audit's standalone fixes: interaction | v1.1.0 | v1.1.3, v1.1.4 | M |
+| v1.1.6 | fix/redact-image | Hotfix: a picture wholly under a redaction leaves the saved file | v1.2.1 | v1.2.2, v1.3.0 | S |
 | v1.2.0 | feat/toolbar | Toolbar: Shapes and Measure buttons, pinned Pen, disabled buttons | v1.1.0 | v1.1.3, v1.1.4, v1.3.0 | M |
 | v1.2.1 | feat/tool-options | Options popover for the pen and shapes; stylus only | v1.2.0 | v1.1.4, v1.3.0 | M |
 | v1.2.2 | feat/eraser | The eraser | v1.2.1 | v1.3.0 | M–L |
@@ -136,6 +137,9 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 - A measurement's whole box catching clicks (S-measure-26); the rubber band and pointercancel (C3-8); destinations on pages turned 90 or 270° (C1-3); dragging onto a turned page (C1-4); redo cleared by an unchanged crop (C1-5); re-editing a turned edit (C2-4); TextEdit.done undoing the wrong step (C2-9); pasting huge text (C2-10); unhandled TextModel rejections (C2-11); the bookmark group added after an undone insert (C1-6); Paste image onto a page that's gone (C1-7); signing into and the ghost of fields on turned pages (C3-5, C3-6).
 - Moved to v1.6.0, where Measure's drags are rewritten: C2-5, C2-7, C2-8.
 - **Post-merge check (with v1.1.3's History.step wrapper in src/protect.js):** whichever of v1.1.3 and v1.1.5 merges second adds this browser check to tests/browser/smoke.js, because the wrapper registers passwords only for entries `step` created (identity, not length) and relies on v1.1.5's History (`drop` and `revert` put Redo back in place, `step` returns early after beforeStep). Steps: set an open password; undo; start an Edit text session or a crop and change nothing; press the toolbar Undo (`Actions.run('undo')`); then Redo. Expected: `App.pw.user` is the password and Folio's stored copy is encrypted with it.
+
+### v1.1.6 Hotfix: a picture wholly under a redaction leaves the saved file (fix/redact-image)
+- Asked for by the user on 2026-12-07 after v1.3.0's first review found it (S-redact-3). Saving a page with no images taken out dropped a covered picture's `Do` but left its XObject in the page's resources, so the pixels stayed in the file. `inPlace` now gives the page its own resources (`own()`) before dropping the `Do`, and the end prune removes the name. v1.3.0's rewritten inPlace fixes the same thing; its version wins when it merges main, and this version's three browser checks stay.
 
 ## v1.2: pen, eraser and toolbar
 

@@ -354,7 +354,16 @@ Object.assign(PdfWriter.prototype,{
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set(),edits=[];
-    let xo=null;
+    let xo=null,owned=false;
+    /* this page's own resources, so unused images can go without touching pages that share them */
+    const own=()=>{
+      if(owned) return;
+      owned=true;
+      const res=res0?res0.clone(ctx):ctx.obj({});
+      xo=xo0?xo0.clone(ctx):null;
+      if(xo) res.set(pNm('XObject'),xo);
+      pg.node.set(pNm('Resources'),res);
+    };
     if(hid.length){
       const draws=csImages(ops,isImg),used=new Set(),hits=[];
       for(const e of hid){
@@ -362,11 +371,7 @@ Object.assign(PdfWriter.prototype,{
         if(k<0) return null;
         used.add(k);hits.push({e,d:draws[k]});
       }
-      /* this page's own resources, so unused images can go without touching pages that share them */
-      const res=res0?res0.clone(ctx):ctx.obj({});
-      xo=xo0?xo0.clone(ctx):null;
-      if(xo) res.set(pNm('XObject'),xo);
-      pg.node.set(pNm('Resources'),res);
+      own();
       const g=new PageOps(this,pg);
       for(const {e,d} of hits){
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
@@ -392,7 +397,7 @@ Object.assign(PdfWriter.prototype,{
         const q=csQuad(d.C,v);
         if(!hitsM(q)) continue;
         if(!under(q)) return null;
-        edits.push([d.i,'']);used.add(d.i);
+        own();edits.push([d.i,'']);used.add(d.i);
       }
       /* nor can a form XObject's content: one touching a mark makes the page a picture too */
       const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
