@@ -232,3 +232,8 @@ No product bug: one check that proves only one of AL3's three branches, one doc 
 Next step: fix round 8 (an implementer agent).
 Done (round 8): AM1 confirmed (test gap only, no src change). The legacy-cover check now edits ligs.pdf's first line whole (base[5]=30) and reads the saved page in order with pdfjs: the edit must sit before the second line (an inline write; a separate object is appended after it), plus no white cover and inl. The ligature check reads the saved order the same way (narrowed first-line edit before the second line's). textGate's branch can't be seen through the `see` class on ligs.pdf (the screen draws no space glyphs), so a direct call to textGate (exposed on __f in page.py) with a fake context proves it: a space counts for a cover without gm, not for one with it. Each branch reverted alone fails: `||!c.gm` in P.n (legacy check), in bump (legacy check, white cover), `||!o.gm` in textGate (the new direct check); all pass restored (part 2: 230). AM2: text-and-fonts.md's guarantee sits with gm covers; legacy covers keep main's counting (spaces can still make up for a missed edge glyph, accepted). model.md already says the same.
 Next step: Opus re-review (main session)
+
+## Suite counts after review round 8
+Unit 280 passed, 0 failed; server 64 passed, 0 failed; browser 485 passed, 0 failed, 0 known (known-failures.json is {}). Passed on the first round. Docs checked against round 8 (text-and-fonts.md already matches; status, model, files, decisions, extending need no change). Round 8's checklist (AM1, AM2) is done.
+
+Next step: Opus re-review of the fix round (main session)
