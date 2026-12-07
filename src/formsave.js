@@ -119,7 +119,15 @@ Object.assign(PdfWriter.prototype,{
      page keys its values 'source:name@fdup' and its fields get new names, so copies don't share values.
      this.fk: 'source:name' (+ '@fdup') → {name, d (the terminal field), ref}. */
   async joinFields(plan,base,docs){
-    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set();
+    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set(),mapped=new Set();
+    /* a field tree from another file: its GoTos (page numbers, by destsToIdx) mean that file's pages, so they go to the copies, or are dropped when that page isn't saved */
+    const own=(r,src,depth)=>{
+      const f=pLook(ctx,r,PDFDict);
+      if(!f||depth>30||mapped.has(f)) return;
+      mapped.add(f);
+      eachActionOf(ctx,f,goToFixer(ctx,{num:n=>this.outRef(src+':'+n),ref:r=>this.keep.has(r.tag)?r:null,names:null}));
+      for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) own(k,src,depth+1);
+    };
     const af0=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict);
     if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){orig.set(f.d,f);names.add(f.name);}
     /* the other file's form fonts, so its fields' DA names resolve */
@@ -149,6 +157,7 @@ Object.assign(PdfWriter.prototype,{
           for(let n=2;terms.some(f=>names.has(pre+f.name.slice(T0.length)));n++) pre=`${T0}_${n}`;
           if(pre!==T0) R.set(pNm('T'),PDFHexString.fromText(pre));
           this.acroForm().F.push(rr);
+          own(rr,s.p.src,0);
           await dr(s.p.src);
           for(const f of terms){orig.set(f.d,f);names.add(pre+f.name.slice(T0.length));}
         }
@@ -342,7 +351,7 @@ Object.assign(PdfWriter.prototype,{
 });
 
 /* A split part keeps the form fields on its pages: their trees came along with the pages, so they join a form of its own */
-function partFields(full,part,pgs){
+function partFields(full,part,pgs,a,b){
   const {PDFDict,PDFArray,PDFRef,PDFObjectCopier}=PDFLib,ctx=part.context,fa=pLook(full.context,full.catalog.get(pNm('AcroForm')),PDFDict);
   if(!fa) return;
   const roots=new Map(),annots=new Set();
@@ -358,5 +367,6 @@ function partFields(full,part,pgs){
   const af=ctx.obj({Fields:[...roots.values()]});
   if(PDFObjectCopier){const cp=PDFObjectCopier.for(full.context,ctx);for(const k of ['DR','DA','Q']){const v=fa.get(pNm(k));if(v!==undefined) af.set(pNm(k),cp.copy(v));}}
   part.catalog.set(pNm('AcroForm'),ctx.register(af));
-  pruneFields(ctx,part.catalog,annots,{});
+  const own=new Set(pgs.map(pg=>pg.ref.tag));
+  pruneFields(ctx,part.catalog,annots,{},goToFixer(ctx,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>own.has(x.tag)?x:null,names:null}));/* a field's GoTo to a page outside the part goes (numbered by destsToIdx, so one inside the part stays), or the copier would bring that page along */
 }

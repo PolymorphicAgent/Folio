@@ -125,7 +125,7 @@ const PdfFonts={
   of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.of(o),tk=I?I.tw:o.tw;
+    const I=this.of(o),tk0=I?I.tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -163,6 +163,7 @@ const twinFor=n=>{const u=typeof UserFonts!=='undefined'?UserFonts.keyFor(n):nul
 const Twin={
   faces:new Map(),
   get(k,bold,italic){
+    if(!TWINS[k]) return null;
     const st=(bold?'b':'')+(italic?'i':'')||'r',key=k+st;
     if(this.faces.has(key)) return this.faces.get(key);
     let F=null;
@@ -171,7 +172,16 @@ const Twin={
       if(U){
         F={k,st,bytes:U.bytes,t:ttfParse(U.bytes),name:U.ps||TWINS[k].name.replace(/\s+/g,'')};
         /* PostScript (CFF) outlines: embedded as CIDFontType0; a CID-keyed font's codes are CIDs, not glyph ids */
-        if(U.outline==='cff'||sfTag(U.bytes,0)==='OTTO'){F.cff=true;const cc=cffCids(sfTables(U.bytes)['CFF ']);if(cc){F.cid=cc;F.gid=new Map();cc.forEach((c,g)=>F.gid.set(c,g));}}
+        if(U.outline==='cff'||sfTag(U.bytes,0)==='OTTO'){
+          F.cff=true;
+          /* a CID-keyed font whose CIDs differ from its glyph ids is embedded with an identity charset (codes are glyph ids); if that can't be written, its codes stay CIDs */
+          const T=sfTables(U.bytes),cc=cffCids(T['CFF ']);
+          if(cc&&cc.some((c,g)=>c!==g)){
+            const id=cffIdentity(T['CFF ']);
+            if(id&&id!==T['CFF ']){T['CFF ']=id;F.emb=sfBuild(T,0x4F54544F);}
+            else{F.cid=cc;F.gid=new Map();cc.forEach((c,g)=>F.gid.set(c,g));}
+          }
+        }
         try{const ff=new FontFace(TWINS[k].face,U.bytes,{weight:U.st.includes('b')?'700':'400',style:U.st.includes('i')?'italic':'normal'});document.fonts.add(ff);ff.load().catch(()=>{});}catch(e){}
       }else if(b64){
         const bin=atob(b64),bytes=new Uint8Array(bin.length);
@@ -264,7 +274,7 @@ PdfWriter.prototype.twinsDone=function(){
   for(const E of this.twins?.values()||[]){
     const t=E.T.t,k=1000/t.upm,G=[...E.used.keys()].sort((a,b)=>a-b),W=[];
     for(const g of G) W.push(g,[Math.round(t.adv[E.T.gid?E.T.gid.get(g)??g:g]*k)]);
-    const ff=ctx.register(ctx.flateStream(E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
+    const ff=ctx.register(ctx.flateStream(E.T.emb||E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
     const fd=ctx.register(ctx.obj({Type:'FontDescriptor',FontName:E.T.name,Flags:32+(E.T.st.includes('i')?64:0),FontBBox:t.bbox.map(v=>Math.round(v*k)),ItalicAngle:t.ital,
       Ascent:Math.round(t.asc*k),Descent:Math.round(t.desc*k),CapHeight:Math.round(t.cap*k),StemV:E.T.st.includes('b')?120:80,[E.T.cff?'FontFile3':'FontFile2']:ff}));
     const cid=ctx.register(ctx.obj({Type:'Font',Subtype:E.T.cff?'CIDFontType0':'CIDFontType2',BaseFont:E.T.name,CIDSystemInfo:{Registry:PDFString.of('Adobe'),Ordering:PDFString.of('Identity'),Supplement:0},FontDescriptor:fd,DW:1000,W,...(E.T.cff?{}:{CIDToGIDMap:'Identity'})}));

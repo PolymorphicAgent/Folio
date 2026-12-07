@@ -82,6 +82,7 @@ const Docs={
       bus.emit('doc');bus.emit('pages');
     }finally{App.resumed=false;}
     Lib.ui();this.render();
+    Lib.refontAll();/* the pages far from the scroll don't render, so their edits would wait for the writer */
   },
   /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
   async close(id){

@@ -42,7 +42,7 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
 assert src.count(cdn) == 1
 src = src.replace(cdn, shim)
 k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
-src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,Tools,Actions,Groups,groupTools,stripBtn};')
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn};')
 src = src.replace('window.__f={', 'window.__fi={Hooks,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
@@ -96,6 +96,27 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 pdfmetrics.registerFont(TTFont('Carlito', CARLITO))
 c = canvas.Canvas(os.path.join(D, 'font.pdf'), pagesize=letter); c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Quarterly figures 2024'); c.drawString(72, H - 130, 'Second line here'); c.save()
+# Lines in an embedded DejaVu Sans subset, whose widths differ from the standard family's: a narrowed edit has to keep the spaces around the changed word
+pdfmetrics.registerFont(TTFont('DejaVu', testenv.font('DejaVuSans.ttf')))
+c = canvas.Canvas(os.path.join(D, 'garden.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'The tomatoes did well this year, the beans less so.')
+c.drawString(72, H - 160, 'Next meeting: the first Tuesday of the month.')
+c.drawString(72, H - 188, 'Lilli will fill all hills  and  beans less so.')
+c.drawString(72, H - 216, 'The meeting ends at noon sharp')
+c.save()
+# The same kind of line with word spacing (Tw 2, as justified paragraphs have): the line's characters drift from where the font puts them
+c = canvas.Canvas(os.path.join(D, 'gardentw.pdf'), pagesize=letter)
+t = c.beginText(72, H - 132); t.setFont('DejaVu', 12); t.setWordSpace(2); t.textOut('The tomatoes did well this year, the beans less so.'); c.drawText(t)
+c.save()
+# A line with real ligature glyphs (U+FB01 fi, U+FB03 ffi: one glyph each, with the spaces drawn as glyphs): the glyph count is lower than the text's characters
+c = canvas.Canvas(os.path.join(D, 'ligs.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'The ﬁrst oﬃcial report was late.')
+c.drawString(72, H - 160, 'The oﬃce is ﬁne today and tidy.')
+c.save()
+c = canvas.Canvas(os.path.join(D, 'font3.pdf'), pagesize=letter)
+for n in (1, 2, 3):
+    c.setFont('Carlito', 16); c.drawString(72, H - 100, 'Page %d quarterly figures' % n); c.drawString(72, H - 130, 'Second line here'); c.showPage()
+c.save()
 # A form: text fields (one pre-filled, one multi-line), a checkbox, a radio pair and a dropdown
 c = canvas.Canvas(os.path.join(D, 'form.pdf'), pagesize=letter); f = c.acroForm
 c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Application form')
@@ -126,3 +147,7 @@ tl = Image.open(os.path.join(D, 'scan.png')).convert('L').rotate(-2.5, resample=
 tl.save(os.path.join(D, 'tilt.png'))
 c = canvas.Canvas(os.path.join(D, 'tilt.pdf'), pagesize=letter); c.drawImage(os.path.join(D, 'tilt.png'), 0, 0, W, H)
 c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with text of its own is left as it is.'); c.save()
+
+# ----- Audit regression PDFs (writer checks: unbalanced content, GoTo actions)
+import mkaudit
+mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf")); mkaudit.acts(os.path.join(D, "acts.pdf")); mkaudit.insform(os.path.join(D, "insform.pdf")); mkaudit.plain3(os.path.join(D, "plain3.pdf"))

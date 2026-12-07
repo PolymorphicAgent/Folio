@@ -901,7 +901,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     f.objsChanged(p);
     const p2=f.App.pages[1];
     p2.objs.push({id:'c12',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:3,fill:null,x:100,y:200,w:300,h:200,rot:0,ann:A('Outer box')},
-      {id:'c13',type:'note',color:'#FFD43B',x:240,y:280,w:20,h:20,rot:0,ann:A('Inside the box')});
+      {id:'c13',type:'note',color:'#FFD43B',x:240,y:280,w:20,h:20,rot:0,ann:A('Inside the box')},
+      {id:'c14',type:'text',text:'Serif note',font:'serif',size:14,color:'#000000',align:'left',lh:1.2,pad:4,auto:true,x:100,y:500,w:120,h:30,rot:0,ann:A('')},
+      {id:'c15',type:'text',text:'Mono note',font:'mono',size:14,color:'#000000',align:'left',lh:1.2,pad:4,auto:true,x:100,y:550,w:120,h:30,rot:0,ann:A('')});
     f.objsChanged(p2);
     const p3=f.App.pages[2];f.Pages.rotate([p3],90);
     p3.objs.push({id:'c11',type:'note',color:'#FFD43B',x:100,y:100,w:20,h:20,rot:270,ann:A('Upright')});f.objsChanged(p3);
@@ -917,6 +919,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('highlight quads, ink strokes and line endings',A0[2].q===8&&A0[6].ink===1&&A0[5].le.join()==='/None,/ClosedArrow',[A0[2].q,A0[6].ink,A0[5].le]);
   const [hl8,ul8,so8,ln8,ik8,sq8,in8,tb8,st8,nt8]=F10.px;
   ok('saved comments look as they do in Folio',hl8[1]>230&&hl8[2]>200&&hl8[3]<150&&ul8[3]>ul8[1]&&ul8[0]<170&&so8[1]>so8[2]&&so8[0]<170&&ln8[1]>ln8[2]&&ik8[0]<150&&sq8[0]<150&&in8[0]>240&&tb8[0]<100&&st8[2]>st8[1]&&nt8[1]>200&&nt8[3]<120,F10.px);
+  const DA10=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);print(json.dumps([str(a.DA) for a in P.pages[1].get('/Annots',[]) if a.get('/Subtype')=='/FreeText']))`,f10]).toString());
+  ok('a text-box comment names its own font in /DA (Times for serif, Courier for mono)',DA10.some(d=>/^\/TiRo /.test(d))&&DA10.some(d=>/^\/Cour /.test(d)),DA10);
   ok('a note on a turned page is saved with it',F10.annx[2].length===1&&F10.annx[2][0].c==='Upright'&&F10.rot[2]===90,F10.annx[2]);
   await e8(()=>{__f.goToPage(2,{y:700});});await p8.waitForTimeout(300);
   ok('a destination with a y offset opens a page turned 90 degrees at its top (C1-3)',await e8(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[2].id);return f.App.pages[2].rot===90&&Math.abs(document.querySelector('#desk').scrollTop-(v.wrap.offsetTop-14))<2;}),await e8(()=>[document.querySelector('#desk').scrollTop,__f.Viewer.views.get(__f.App.pages[2].id).wrap.offsetTop]));
@@ -1281,6 +1285,421 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
   const ord26=await e17(async()=>{const d=await (await fetch('font-edited.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('');});
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
+  /* ----- Size and color changed in the same Edit text session are saved (C2-3) ----- */
+  const [fc26b]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26b.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const fp17b=await e17(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/figures/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,size:l.size};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17b.x,fp17b.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers');
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'size',o.size+10,'bar');f.setTextProp([o],p,'color','#ff0000','bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(1500);
+  const [dl26b]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26b=path.join(D7,'font-restyled.pdf');await dl26b.saveAs(f26b);
+  const F26b=facts(f26b,{ops:1,px:[[0,40,Math.max(0,fp17b.uy-fp17b.size-12),400,fp17b.uy+4]]});
+  const ops26b=(F26b.ops?.[0]||[]),sz26b=ops26b.filter(o=>o[0]==='Tf').map(o=>o[1][0]),px26b=F26b.px?.[0]||[];
+  ok('saved: size and color changed during an Edit text session are in the file, not the original line’s',/Quarterly numbers/.test(F26b.text?.[0]||'')&&sz26b.some(s=>Math.abs(s-(fp17b.size+10))<0.6)&&ops26b.some(o=>o[0]==='rg'&&o[1][0]>0.99&&o[1][1]<0.01&&o[1][2]<0.01)&&px26b[0]>50&&px26b[1]>px26b[2]+8,[F26b.text?.[0],sz26b,ops26b,px26b,fp17b.size]);
+  /* ----- A document opened from a file keeps its PDF fonts across a switch to another document and back (C2-2) ----- */
+  const [fc26c]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26c.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const fp17c=await e17(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/figures/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17c.x,fp17c.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly figures 2046');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  const id26c=await e17(()=>{const f=__f;return {me:f.App.docId||f.Docs.list.find(d=>!d.parked)?.id,fromLib:!!f.App.fromLib,pf:!!f.PdfFonts.of(f.App.pages[0].objs.find(o=>o.type==='text'))};});
+  const other26c=await e17(()=>{const d=__f.Docs.list.find(d=>d.parked);return d&&d.id;});
+  const me26c=await e17(()=>__f.Docs.list.find(d=>!d.parked).id);
+  await e17(i=>__f.Docs.activate(i),other26c);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked,other26c,{timeout:15000});await p17.waitForTimeout(600);
+  await e17(i=>__f.Docs.activate(i),me26c);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked&&!!document.querySelector('#pages .pw .textLayer span'),me26c,{timeout:15000});await p17.waitForTimeout(1200);
+  const back26c=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {pf:!!f.PdfFonts.of(o),fam:f.fontOf(o)?.css||f.fontOf(o)?.label||null,fromLib:!!f.App.fromLib};});
+  const [dl26r]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26r=path.join(D7,'font-switched.pdf');await dl26r.saveAs(f26r);const F26r=facts(f26r);
+  ok('a PDF font of an edit comes back after switching documents and back, on screen and in the saved file',id26c.pf&&!id26c.fromLib&&back26c.pf&&!back26c.fromLib&&(F0f.fonts?.[0]||[]).every(n=>(F26r.fonts?.[0]||[]).includes(n))&&(F26r.fonts?.[0]||[]).filter(n=>/Carlito/.test(n)).length>=2,[id26c,back26c,F26r.fonts?.[0],F0f.fonts?.[0]]);
+  /* ----- A font chosen in More fonts during an Edit text session counts as a change (AC2); a background set after it, and a legacy edit (AC3) ----- */
+  const [fc26e]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26e.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const at26e=re=>e17(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,size:l.size};},re);
+  const pos26e=await at26e('figures');
+  await p17.keyboard.press('e');await p17.mouse.click(pos26e.x,pos26e.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f;f.FontPick.apply([f.TextEdit.on.o],f.App.pages[0],'caladea',null);});
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers 2024');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  const a26e=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&/numbers/.test(o.text));return o&&{text:o.text,tw:o.tw,pf:!!o.pf,inl:!!o.inl};});
+  const pos26f=await at26e('Second'),u26e=await e17(()=>__f.History.undo.length);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26f.x,pos26f.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f;f.FontPick.apply([f.TextEdit.on.o],f.App.pages[0],'caladea',null);});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const b26e=await e17(u=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&/Second/.test(o.text));return {tw:o?.tw,undo:__f.History.undo.length-u};},u26e);
+  const [dl26e]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26e=path.join(D7,'font-chosen.pdf');await dl26e.saveAs(f26e);const F26e=facts(f26e);
+  ok('a font chosen in More fonts during an Edit text session is kept: a changed word is saved in it with the whole line, and picking one without typing is not reverted',a26e?.text==='Quarterly numbers 2024'&&a26e.tw==='caladea'&&!a26e.pf&&!a26e.inl&&b26e.tw==='caladea'&&b26e.undo===1&&(F26e.fonts?.[0]||[]).some(n=>/Caladea/.test(n)),[a26e,b26e,F26e.fonts?.[0]]);
+  /* a background set in the Inspector after the session is in the saved file: the edit isn't written into the line */
+  const [fc26g]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26g.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const pos26g=await at26e('figures');
+  await p17.keyboard.press('e');await p17.mouse.click(pos26g.x,pos26g.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Totally different words');await p17.keyboard.press('Escape');await p17.waitForTimeout(1000);
+  const gbg26=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),had=!!o.inl;f.setTextProp([o],p,'bg','#ffff00','bar');return {had,key:o.inl===f.inlKey(o)};});
+  const [dl26g]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26g=path.join(D7,'font-bg.pdf');await dl26g.saveAs(f26g);
+  const F26g=facts(f26g,{px:[[0,72,Math.max(0,pos26g.uy-pos26g.size),140,pos26g.uy]]}),px26g=F26g.px?.[0]||[];
+  ok('a background set in the Inspector after a text edit is in the saved file, not lost to the inline write',gbg26.had&&!gbg26.key&&/Totally different/.test(F26g.text?.[0]||'')&&px26g[1]>200&&px26g[3]<px26g[1]-60,[gbg26,px26g,F26g.text?.[0]]);
+  /* an edit from before v1.1.4 (inl and inlA, no inlS) keeps its inline write through a session that changes nothing (L26b), and through one that changes only the text, after a reopen gave its font a new loaded name too (L26c, L26d) */
+  const L26=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'bg','',null);delete o.bg;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];delete o.inlS;f.TextEdit.start(o,p,{});return {key:o.inl};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(500);
+  const L26b=await e17(k=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===k&&o.inl===f.inlKey(o)};},L26.key);
+  ok('an edit from before the style was recorded keeps its inline write through a session that changes nothing',L26b.kept,[L26,L26b]);
+  /* ... and through a session that changes only the text (AG2), also after a reopen gave its font a new loaded name (AG1: the key is carried across the rebind) */
+  const L26c=await e17(async()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),ln0=o.pf?.ln;o.pf={...o.pf,ln:'g_d99_f1'};o.inl=f.inlKey(o);o.inlA=[o.x,o.y];delete o.inlS;/* as a reopened document has it */const r=await f.Lib.refontPage(p);return {ln0,ln:o.pf?.ln,r,keyed:o.inl===f.inlKey(o)};});
+  ok('a reopened document’s edit keeps its inline key when its font gets a new loaded name',L26c.r&&L26c.ln!=='g_d99_f1'&&L26c.keyed,L26c);
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const L26d=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===f.inlKey(o)&&o.inlS===f.styleKey(o),text:o.text};});
+  ok('a legacy edit that was still inlinable keeps its inline write through a session that changes only the text',L26d.kept&&/ss$/.test(L26d.text),L26d);
+  /* a key that v1.1.3 left out of step with a rebound font (it differs from the key only in the loaded name) is carried across the rebind too (AI1) */
+  const L26e=await e17(async()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.pf={...o.pf,ln:'g_d97_f1'};o.inl=f.inlKey(o);o.inlA=[o.x,o.y];delete o.inlS;o.pf={...o.pf,ln:'g_d99_f1'};const r=await f.Lib.refontPage(p);return {r,keyed:o.inl===f.inlKey(o)};});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const L26f=await e17(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text');return {kept:o.inl===f.inlKey(o)&&o.inlS===f.styleKey(o),text:o.text};});
+  ok('a legacy edit whose key differs only in the font’s old loaded name keeps its inline write through the rebind and a text-only session',L26e.r&&L26e.keyed&&L26f.kept&&/sss$/.test(L26f.text),[L26e,L26f]);
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.pf={...o.pf,ln:'g_d98_f1'};o.inl=f.inlKey(o);});/* the saved file's writer rebinds the font first, as after a reopen: the key is deliberately the one a reopened document has, with the old name, so only refontPage's carry keeps the edit inline */
+  const [dlAG1]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const fAG1=path.join(D7,'font-reopened.pdf');await dlAG1.saveAs(fAG1);
+  const FAG1=facts(fAG1);
+  ok('saved after a reopen: the edit is still written into its line, read in order',/Totally different wordsss\s*Second line here/.test(FAG1.text?.[0]||''),[FAG1.text?.[0]]);
+  /* a legacy edit restyled in one session isn't written back inline by a later session that changes only the text (AF1); picking the font a line has is no change (AFN1) */
+  const [fc26h]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26h.setFiles(path.join(D7,'font.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const pos26h=await at26e('figures'),u26h=await e17(()=>__f.History.undo.length);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,S=f.TextEdit.on;f.FontPick.apply([S.o],f.App.pages[0],'pdf',null);});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const n26h=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('picking the font a PDF line already has, then leaving without typing, reverts the session',n26h.undo===0&&n26h.objs===0,n26h);
+  /* picking another font and then the line's own again is no restyle either (AGN1) */
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,S=f.TextEdit.on,p=f.App.pages[0];f.FontPick.apply([S.o],p,'carlito',null);f.FontPick.apply([S.o],p,'pdf',null);return S.fontSet;});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const m26h=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('picking another font and then the line’s own again, then leaving without typing, reverts the session',m26h.undo===0&&m26h.objs===0,m26h);
+  /* the bar's Font menu counts as a font pick too (AI3): Sans, then the line's own font, then leaving reverts */
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  const fam26j=await e17(()=>{const f=__f,S=f.TextEdit.on,p=f.App.pages[0],fam=S.o.font;f.setTextProp([S.o],p,'font','sans','bar');f.FontPick.apply([S.o],p,'pdf',null);return {fam,fontSet:S.fontSet};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const m26j=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('picking Sans in the bar and then the line’s own font, then leaving without typing, reverts the session',m26j.undo===0&&m26j.objs===0&&!fam26j.fontSet,[fam26j,m26j]);
+  /* ... and Sans alone, in a sans line, is a font change that is kept and saved as a normal text object */
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,S=f.TextEdit.on;f.setTextProp([S.o],f.App.pages[0],'font','sans','bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const k26j=await e17(u=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {undo:__f.History.undo.length-u,has:!!o,font:o?.font,pf:!!o?.pf,inl:!!o?.inl};},u26h);
+  ok('picking only Sans in the bar on a sans PDF line is kept: one undo entry, a normal text object, not written into the line',k26j.undo===1&&k26j.has&&k26j.font==='sans'&&!k26j.pf&&!k26j.inl,k26j);
+  await e17(()=>__f.History.undoNow());await p17.waitForTimeout(500);
+  const z26j=await e17(u=>({undo:__f.History.undo.length-u,objs:__f.App.pages[0].objs.length}),u26h);
+  ok('that session can be undone back to the untouched line',z26j.undo===0&&z26j.objs===0,z26j);
+  await p17.keyboard.press('e');await p17.mouse.click(pos26h.x,pos26h.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Quarterly numbers');await p17.keyboard.press('Escape');await p17.waitForTimeout(1000);
+  const L26h=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');const r={size:o.size,had:!!o.inl,inlA:!!o.inlA};delete o.inlS;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];/* as saved before v1.1.4 */return r;});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});f.setTextProp([o],p,'size',o.size+10,'bar');});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(600);
+  const s1h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,inlS:o.inlS,size:o.size};});
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('s');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const s2h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,inlS:o.inlS,text:o.text,size:o.size};});
+  const [dl26h]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26h=path.join(D7,'font-legacy.pdf');await dl26h.saveAs(f26h);
+  const F26h=facts(f26h,{ops:1}),sz26h=(F26h.ops?.[0]||[]).filter(o=>o[0]==='Tf').map(o=>o[1][0]);
+  ok('a legacy edit restyled in one session stays restyled through a later session that changes only the text: not written back inline, saved at the new size',L26h.had&&!s1h.inl&&!s2h.inl&&/numberss$/.test(s2h.text)&&sz26h.some(z=>Math.abs(z-(L26h.size+10))<0.6)&&/numberss/.test(F26h.text?.[0]||''),[L26h,s1h,s2h,sz26h,F26h.text?.[0]]);
+  /* the same when the size is changed in the Inspector, outside a session */
+  const L26i=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.size-=10;delete o.inlS;o.inl=f.inlKey(o);o.inlA=[o.x,o.y];f.TextEdit.start(o,p,{});return {size:o.size};});
+  await p17.keyboard.press('Escape');await p17.waitForTimeout(500);
+  await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.setTextProp([o],p,'size',o.size+10,'bar');f.TextEdit.start(o,p,{});});
+  await p17.keyboard.press('End');await p17.keyboard.type('t');await p17.keyboard.press('Escape');await p17.waitForTimeout(800);
+  const s3h=await e17(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {inl:!!o.inl,text:o.text};});
+  ok('a legacy edit resized in the Inspector between sessions isn’t written back inline by the next text-only session',!s3h.inl&&/numbersst$/.test(s3h.text),[L26i,s3h]);
+  /* ----- A narrowed inline edit keeps the spaces around the changed word (AH1): the line's characters sit where the PDF's font puts them, and the write never takes a space outside the changed span ----- */
+  const [fc26w]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26w.setFiles(path.join(D7,'garden.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const at26w=re=>e17(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text};},re);
+  const ed26w=async(re,text)=>{const q=await at26w(re);await p17.keyboard.press('e');await p17.mouse.click(q.x,q.y);await p17.waitForTimeout(500);await p17.keyboard.press('Control+a');await p17.keyboard.type(text);await p17.keyboard.press('Escape');await p17.waitForTimeout(900);return q.text;};
+  await ed26w('tomatoes','The tomatoes did well this year, the peas less so.');
+  const o26w=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&/^peas/.test(o.text)),I=o&&f.PdfFonts.of(o);return o&&I&&{x:o.x,inl:!!o.inl&&o.inl===f.inlKey(o),text:o.text};});
+  await ed26w('Next meeting','Last meeting: the first Tuesday of the month.');
+  await ed26w('Lilli','Lilli will fill all hills  and  peas less so.');
+  await ed26w('meeting ends','The meeting ends at noon later');
+  const C0w=facts(path.join(D7,'garden.pdf'),{chars:1}).chars?.[0]||[],T0w=C0w.map(c=>c[0]).join(''),b0w=C0w[T0w.indexOf('beans')-1]?.[3];/* the space before it ends where 'b' starts */
+  const [dl26w]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26w=path.join(D7,'garden-saved.pdf');await dl26w.saveAs(f26w);const F26w=facts(f26w,{chars:1}),C26w=F26w.chars?.[0]||[];
+  const gap26w=(s1,s2)=>{/* the gap between the end of the first occurrence of word s1 and the start of the next s2 */const t=C26w.map(c=>c[0]).join(''),k=t.indexOf(s1),j=k<0?-1:t.indexOf(s2,k+s1.length);return j<0?null:C26w[j][1]-C26w[k+s1.length-1][3];};
+  const sp26w=0.318*12;
+  ok('a narrowed inline edit sits where the PDF font puts the word it narrows to, and the saved file keeps the space before it',o26w&&o26w.inl&&b0w!=null&&Math.abs(o26w.x-b0w)<0.5&&(gap26w('the','peas')??0)>=0.8*sp26w,[o26w,b0w,gap26w('the','peas'),(F26w.text?.[0]||'').slice(0,60)]);
+  ok('a changed word at the start of a line and one at the end are saved whole, with the line’s other words',/Last meeting: the first Tuesday of the month\./.test((F26w.text?.[0]||'').replace(/\s+/g,' '))&&/The meeting ends at noon later/.test((F26w.text?.[0]||'').replace(/\s+/g,' ')),F26w.text?.[0]);
+  ok('a word changed right after two spaces keeps both, and the two before the next word: the gaps are two spaces wide',(gap26w('hills','and')??0)>=0.8*2*sp26w&&(gap26w('and','peas')??0)>=0.8*2*sp26w,[gap26w('hills','and'),gap26w('and','peas'),F26w.text?.[0]]);
+  /* ----- The pick keeps every replaced glyph and no outside space (AJ1, AJ2) ----- */
+  /* AJ1: a line with word spacing (Tw 2): lineRefine spreads the spacing over all glyphs, so its estimate of the first replaced glyph is off by about 1.1 pt, more than 0.08 em but less than the 0.15 em reach the cover's own glyphs keep. 'did' is picked and replaced, the cover's counts match the pick (spaces aren't counted), and the editor and the saved file agree. */
+  const [fc26x]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26x.setFiles(path.join(D7,'gardentw.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('tomatoes','The tomatoes grew well this year, the beans less so.');
+  const g26x=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),c=f.Viewer.views.get(p.id).canvas,n=pt&&c?._covers?.get(pt.id);return pt&&{cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),n:n?n.size:0,see:!!document.querySelector('.ob[data-oid="'+pt.id+'"]')?.classList.contains('see')};});
+  const [dl26x]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26x=path.join(D7,'gardentw-saved.pdf');await dl26x.saveAs(f26x);const T26x=(facts(f26x).text?.[0]||'').replace(/\s+/g,' ');
+  ok('a replaced first glyph that the font-width estimate misses by more than 0.08 em is still replaced, on screen and in the saved file',/The tomatoes grew well this year, the beans less so\./.test(T26x)&&!/dgrew/.test(T26x)&&g26x&&g26x.cc>0&&g26x.n===g26x.cc&&g26x.see,[g26x,T26x]);
+  /* AJ2: the same line with the estimate from lineChars alone (lineRefine marked done before the edit closes, as for a run it can't refine), which puts 'beans' about 2.2 pt left of the font's position: the space before it is within the 0.15 em reach but is no part of the replaced span, so the pick leaves it by its character. Without that rejection the new word starts at the space and the saved gap is 0. */
+  const [fc26y]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26y.setFiles(path.join(D7,'garden.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  const q26y=await at26w('tomatoes');
+  await p17.keyboard.press('e');await p17.mouse.click(q26y.x,q26y.y);await p17.waitForTimeout(500);
+  const rf26y=await e17(()=>{const f=__f,S=f.TextEdit.on,I=S&&f.EditKeep.get(S.o);if(I) I.C.rf=true;return !!I;});
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('The tomatoes did well this year, the peas less so.');await p17.keyboard.press('Escape');await p17.waitForTimeout(900);
+  const o26y=await e17(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&/^peas/.test(o.text));return o&&{inl:!!o.inl&&o.inl===f.inlKey(o)};});
+  const [dl26y]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26y=path.join(D7,'garden-fallback-saved.pdf');await dl26y.saveAs(f26y);const F26y=facts(f26y,{chars:1}),C26y=F26y.chars?.[0]||[],t26y=C26y.map(c=>c[0]).join(''),k26y=t26y.indexOf('the peas'),g26y=k26y<0?null:C26y[k26y+4][1]-C26y[k26y+2][3];
+  ok('with the line’s characters estimated, not refined, the space before a replaced word is not picked with it',rf26y&&o26y&&o26y.inl&&g26y!=null&&g26y>=0.8*sp26w,[rf26y,o26y,g26y,(F26y.text?.[0]||'').slice(0,60)]);
+  /* ----- Ligature glyphs in the counts (AK2) ----- */
+  const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26l.setFiles(path.join(D7,'ligs.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('first','The best official report was late.');
+  await ed26w('tidy','Every desk is tidy now!');
+  const l26l=await e17(()=>{const f=__f,p=f.App.pages[0];return p.objs.filter(o=>o.type==='patch'&&o.base?.length).map(pt=>{const o=p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return {cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),see:!!document.querySelector('.ob[data-oid="'+pt.id+'"]')?.classList.contains('see'),inl:!!(o&&o.inl),text:o&&o.text};});});
+  const [dl26l]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26l=path.join(D7,'ligs-saved.pdf');await dl26l.saveAs(f26l);const T26l=(facts(f26l).text?.[0]||'').replace(/\s+/g,' ');
+  const ord26l=await e17(async()=>{const rd=async u=>{const d=await (await fetch(u)).arrayBuffer(),pg=await (await pdfjsLib.getDocument({data:d}).promise).getPage(1);return {t:(await pg.getTextContent()).items.map(i=>i.str).join(' ').replace(/\s+/g,' '),bt:(await pg.getOperatorList()).fnArray.filter(f=>f===pdfjsLib.OPS.beginText).length};},s=await rd('ligs-saved.pdf'),o=await rd('ligs.pdf');return {t:s.t,bt:s.bt,bt0:o.bt};});
+  /* (read in order: an edit written as a separate object comes after the lines of the original content, so the first line's edit is found before the second's only when it was written inline; the second line is the last of the content, so for its edit the count of text objects (beginText) must stay the original's: a separately drawn object adds its own) */
+  ok('lines with ligature glyphs are fully counted: a narrowed edit and a whole-line edit both go see-through and are written inline',l26l.length===2&&l26l.every(x=>x.see&&x.inl)&&/The best official report was late\./.test(T26l)&&/Every desk is tidy now!/.test(T26l)&&/The best official report was late\.\s*Every desk is tidy now!/.test(ord26l.t)&&ord26l.bt===ord26l.bt0&&ord26l.bt0>0,[l26l,T26l,ord26l]);
+  /* ----- A cover saved by an earlier version counts spaces as before (AL3) ----- */
+  const [fc26o]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26o.setFiles(path.join(D7,'ligs.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('first','Every desk is tidy now!');
+  const g26o=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length);if(!pt) return null;const had=pt.gm===1;delete pt.gm;pt.base[0][5]=30;/* the non-space characters of 'The first official report was late.', as v1.1.3 stored */f.markDirty();f.Viewer.refresh(p);return {had,n:pt.base[0].length};});
+  await p17.waitForTimeout(1200);
+  const [dl26o]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26o=path.join(D7,'ligs-old-saved.pdf');await dl26o.saveAs(f26o);const F26o=facts(f26o,{ops:1}),T26o=(F26o.text?.[0]||'').replace(/\s+/g,' '),w26o=(F26o.ops?.[0]||[]).some(o=>o[0]==='rg'&&o[1].length===3&&o[1].every(v=>v>0.99));/* a white cover drawn */
+  const o26o=await e17(()=>{const p=__f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),o=pt&&p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return {inl:!!o?.inl,gm:pt?.gm};});
+  const ord26o=await e17(async()=>{const d=await (await fetch('ligs-old-saved.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('|');});
+  /* no white cover in the file (bump) and written into its line, read in order, before the second line (P.n): each of the two branches of the unmarked count fails it alone (the screen's, textGate, below: ligs.pdf's spaces aren't drawn on screen, so only a direct call reaches it) */
+  ok('a cover made before v1.1.4 (no gm mark, its count the non-space characters) is still skipped and written inline: its spaces count as they did',g26o&&g26o.had&&o26o.inl&&!w26o&&o26o.gm===undefined&&/Every desk is tidy now!\s*\|?\s*The o/.test(ord26o.replace(/\|/g,' ').replace(/\s+/g,' '))&&/Every desk is tidy now!/.test(T26o),[g26o,o26o,w26o,ord26o,T26o]);
+  /* the on-screen count (textGate): a whitespace glyph on the baseline counts for a cover without gm, not for one with it */
+  const tg26o=await e17(()=>{const run=gm=>{const calls=[],ctx={getTransform:()=>({a:1,b:0,c:0,d:1,e:0,f:0}),fillText:(...a)=>calls.push(a),strokeText(){},fill(){},stroke(){},drawImage(){}},cnt=new Map(),cov={id:'c1',base:[[0,0,100,0,12,5,0.15,0.15,0,0]]};if(gm) cov.gm=1;__f.textGate(ctx,[cov],1,cnt);ctx.fillText('a',10,0);ctx.fillText(' ',20,0);return {n:cnt.get('c1')?.size||0,drawn:calls.length};};return {old:run(false),now:run(true)};});
+  ok('the screen counts a space glyph for a cover made before v1.1.4 and not for one with the gm mark',tg26o.old.n===2&&tg26o.now.n===1&&tg26o.old.drawn===0&&tg26o.now.drawn===0,tg26o);
+  /* ----- A missed edge glyph keeps the cover (AK4) ----- */
+  const [fc26m]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26m.setFiles(path.join(D7,'gardentw.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await ed26w('tomatoes','The tomatoes grew well this year, the beans less so.');
+  const m26m=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length);if(!pt) return null;const o=p.objs.find(x=>x.type==='text'&&x.patch===pt.id);for(const b of pt.base){b[0]+=3.6;b[2]+=3.6;}return {inl:!!o?.inl,base:pt.base,txt:o.text};});/* the first replaced glyph now lies 0.3 em before the cover's start */
+  const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26m=path.join(D7,'gardentw-miss-saved.pdf');await dl26m.saveAs(f26m);const F26m=facts(f26m,{ops:1}),T26m=(F26m.text?.[0]||'').replace(/\s+/g,' ');
+  const w26m=/* (the old 'd' stays in the text layer under the white cover) */(F26m.ops?.[0]||[]).some(o=>o[0]==='rg'&&o[1].length===3&&o[1].every(v=>v>0.99));
+  ok('a replaced glyph the pick misses keeps the cover and blocks the inline write: the new word is not written inline beside the old letter',m26m&&m26m.inl&&w26m&&/grew well this year/.test(T26m),[m26m,w26m,T26m]);
+  /* ----- Edits on pages that haven't rendered since a switch back still get their PDF font when saving (AC1) ----- */
+  const [fc26d]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+  await fc26d.setFiles(path.join(D7,'font3.pdf'));
+  await p17.waitForFunction(()=>__f.App.pages.length===3&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+  await e17(()=>{__f.goToPage(2);});await p17.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[2].id)?.canvas&&!!__f.Viewer.views.get(__f.App.pages[2].id).pg.querySelector('.textLayer span'),null,{timeout:15000});await p17.waitForTimeout(600);
+  const fp17d=await e17(async()=>{const p=__f.App.pages[2],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/quarterly/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await p17.keyboard.press('e');await p17.mouse.click(fp17d.x,fp17d.y);await p17.waitForTimeout(500);
+  await p17.keyboard.press('Control+a');await p17.keyboard.type('Page 3 quarterly figures 2046');await p17.keyboard.press('Escape');await p17.waitForTimeout(1200);
+  await e17(()=>{__f.goToPage(0);});await p17.waitForTimeout(600);
+  const me26d=await e17(()=>__f.Docs.list.find(d=>!d.parked).id),other26d=await e17(()=>__f.Docs.list.find(d=>d.parked).id);
+  /* Docs.activate's refontAll would bind the fonts in the background: with it stubbed, only the writer's own call (the PdfWriter.build wrapper) can (AFN2) */
+  await e17(()=>{__f.__refontAll0=__f.Lib.refontAll;__f.Lib.refontAll=async()=>{};});
+  await e17(i=>__f.Docs.activate(i),other26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked,other26d,{timeout:15000});await p17.waitForTimeout(600);
+  await e17(i=>__f.Docs.activate(i),me26d);await p17.waitForFunction(i=>!__f.Docs.list.find(d=>d.id===i)?.parked&&!!document.querySelector('#pages .pw .textLayer span'),me26d,{timeout:15000});
+  await e17(()=>{__f.Lib.refontAll=__f.__refontAll0;delete __f.__refontAll0;});
+  const back26d=await e17(()=>{const f=__f,p=f.App.pages[2];return {unbound:f.Lib.unbound(p).length,drawn:!!f.Viewer.views.get(p.id)?.pg?.querySelector('.textLayer span'),cur:f.App.cur};});
+  const [dl26d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+  const f26d=path.join(D7,'font-offscreen.pdf');await dl26d.saveAs(f26d);const F26d=facts(f26d),F0g=facts(path.join(D7,'font3.pdf'));
+  ok('an edit on a page that has not rendered since switching back is saved in the PDF’s own font, bound by the writer itself',!back26d.drawn&&back26d.unbound>0&&/2046/.test(F26d.text?.[2]||'')&&(F0g.fonts?.[2]||[]).every(n=>(F26d.fonts?.[2]||[]).includes(n))&&(F26d.fonts?.[2]||[]).filter(n=>/Carlito/.test(n)).length>=2,[back26d,F26d.fonts?.[2],F0g.fonts?.[2],F26d.text?.[2]]);
+  /* ----- The writer: Folio's drawing is balanced against the page's own content; URLs; actions to deleted pages (C3-3, C3-7, S-chars-16, C3-9) ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pAu=await b.newPage({viewport:{width:1300,height:900}});pAu.on('pageerror',e=>errs.push(e.message));
+  await pAu.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const eAu=(f,a)=>pAu.evaluate(f,a);
+  await pAu.goto('http://127.0.0.1:'+HP+'/index.html');await pAu.waitForFunction(()=>window.__f);
+  const openAu=async(f,n)=>{await eAu(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([pAu.waitForEvent('filechooser'),pAu.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await pAu.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,n,{timeout:15000});await pAu.waitForTimeout(500);};
+  const saveAu=async f=>{const [dl]=await Promise.all([pAu.waitForEvent('download',{timeout:30000}),pAu.click('#top [data-act="save"]')]);await dl.saveAs(f);};
+  await openAu(path.join(D7,'unbalanced.pdf'),1);
+  await eAu(()=>{const f=__f,p=f.App.pages[0];f.History.push('Test objects');
+    p.objs.push({id:'ub1',type:'shape',shape:'rect',fill:'#00A000',x:300,y:200,w:100,h:50,rot:0},
+      {id:'ub2',type:'text',text:'Blue words',font:'sans',size:24,color:'#0000FF',align:'left',lh:1.2,pad:2,auto:true,x:72,y:300,w:200,h:30,rot:0},
+      {id:'ub3',type:'link',x:72,y:100,w:100,h:30,rot:0,url:'https://example.com/a(b\\c/ü?q=ä'});
+    f.App.outline=[{id:'ubb1',title:'Web',page:p.id,y:null,url:'https://example.com/(x'+String.fromCharCode(92)+'y/é',bold:false,italic:false,color:null,open:false,kids:[]}];
+    f.objsChanged(p);});
+  await saveAu(path.join(D7,'unbalanced-saved.pdf'));
+  const FAu=facts(path.join(D7,'unbalanced-saved.pdf'),{px:[[0,310,210,390,240],[0,72,300,272,330]]});
+  let BAu={};try{BAu=JSON.parse(PYX([`-c`,`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);d=0;m=0;neg=False
+for op in pikepdf.parse_content_stream(P.pages[0]):
+  o=str(op.operator)
+  if o=='q': d+=1
+  elif o=='Q':
+    d-=1
+    if d<0: neg=True
+L=[a['/A']['/URI'] for a in P.pages[0].Annots if a.get('/Subtype')=='/Link']
+O=P.Root.Outlines.First.A.URI
+print(json.dumps({'depth':d,'neg':neg,'link':[bytes(u).decode('latin-1') for u in L],'bm':bytes(O).decode('latin-1'),'str':[type(u).__name__ for u in L]}))`,path.join(D7,'unbalanced-saved.pdf')]).toString());}catch(e){console.log('balance check failed',String(e.stderr||e).slice(-300));}
+  ok('saved: a link’s and a bookmark’s web address is ASCII (percent-encoded) with no escaping to break, and pikepdf opens the file',BAu.link?.length===1&&BAu.link[0]==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&BAu.bm==='https://example.com/(x/y/%C3%A9',BAu);
+  ok('saved: shapes and text added to a page whose own content leaves a q, a cm and a fill set are drawn where Folio put them, and the content stays balanced against the page’s own extra q (pdf-lib wraps it itself)',BAu.depth===1&&!BAu.neg&&FAu.px?.[0]?.[2]>120&&FAu.px[0][1]<60&&FAu.px[0][3]<60&&FAu.px?.[1]?.[0]<120,[BAu,FAu.px]);
+  const GOPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1]);pi=int(sys.argv[2]) if len(sys.argv)>2 else 0
+def idx(A):
+  try: return [i for i,p in enumerate(P.pages) if p.obj.objgen==A.D[0].objgen][0]
+  except Exception: return None
+def sm(A): return None if A is None else [str(A.S),idx(A),'/Next' in A]
+o={}
+for a in P.pages[pi].get('/Annots',[]):
+  if a.get('/Subtype')=='/Widget':
+    o[str(a.T)]={'A':sm(a.get('/A')),'AA':{str(k):sm(v) for k,v in a['/AA'].items()} if '/AA' in a else None}
+def pix(o):
+  try: return [i for i,p in enumerate(P.pages) if p.obj.objgen==o.objgen][0]
+  except Exception: return None
+def ch(A):
+  r=[]
+  while A is not None and len(r)<6:
+    r.append([str(A.S),idx(A) if str(A.S)=='/GoTo' else None]);A=A.get('/Next')
+  return r
+LK=[{'dest':pix(a.Dest[0]) if '/Dest' in a else None,'chain':ch(a.get('/A'))} for a in P.pages[pi].get('/Annots',[]) if a.get('/Subtype')=='/Link']
+oa=P.Root.get('/OpenAction');OA=ch(oa) if isinstance(oa,pikepdf.Dictionary) and '/S' in oa else None
+pa=P.pages[pi].get('/AA');AF=P.Root.get('/AcroForm')
+print(json.dumps({'links':LK,'oa':OA,'w':o,'n':len(P.pages),'ann':[str(a.get('/Subtype')) for a in P.pages[pi].get('/Annots',[])],'pageAA':None if pa is None else {str(k):sm(v) for k,v in pa.items()},'co':[str(x.T) for x in AF.get('/CO',[])] if AF is not None else None,'fields':[str(x.T) for x in AF.Fields] if AF is not None else None}))`;
+  const goInfo=f=>{try{return JSON.parse(PYX(['-c',GOPY,f]).toString());}catch(e){console.log('goto check failed',String(e.stderr||e).slice(-300));return {};}};
+  await openAu(path.join(D7,'gotos.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
+  await saveAu(path.join(D7,'gotos-saved.pdf'));
+  const FGo=facts(path.join(D7,'gotos-saved.pdf'),{find:['MARKER-PAGE-THREE','Page two']}),BGo=goInfo(path.join(D7,'gotos-saved.pdf'));
+  const to2=['/GoTo',1,false];
+  ok('deleting a page: a button’s GoTo to it is dropped and none of its content stays in the file; a GoTo to a kept page is remapped',BGo.n===2&&BGo.w?.toThree?.A===null&&BGo.w?.toTwo?.A?.join()===to2.join()&&!FGo.found?.includes('MARKER-PAGE-THREE')&&FGo.found?.includes('Page two')&&BGo.links?.length===2&&BGo.links.every(l=>l.dest===null),[BGo,FGo.found]);
+  ok('deleting a page: a Link’s /Next GoTo to it (after a URI, or after a GoTo to a kept page) and the /OpenAction’s /Next are dropped, the first actions stay',JSON.stringify(BGo.links?.map(l=>l.chain))==='[[["/URI",null]],[["/GoTo",0]]]'&&JSON.stringify(BGo.oa)==='[["/URI",null]]',[BGo.links,BGo.oa]);
+  ok('deleting a page: a dropped action’s /Next chain takes its place, a kept action loses only a /Next to the page, triggers and the page’s own actions go the same way',BGo.w?.chain?.A?.join()===to2.join()&&BGo.w?.keepNext?.A?.join()===to2.join()&&BGo.w?.aa?.A===null&&Object.keys(BGo.w?.aa?.AA||{}).join()==='/D'&&BGo.w.aa.AA['/D'].join()===to2.join()&&Object.keys(BGo.pageAA||{}).join()==='/C',BGo);
+  ok('deleting a page: a calculated field on it leaves the field list and the calculation order, so its page isn’t kept through the widget',BGo.fields?.includes('toTwo')&&!BGo.fields.includes('calc')&&BGo.co?.join()==='toTwo',[BGo.fields,BGo.co]);
+  await openAu(path.join(D7,'filler4.pdf'),4);
+  await eAu(async()=>{const b=await (await fetch('gotos.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'gotos.pdf',{type:'application/pdf'}),1);});
+  await pAu.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:15000});
+  await saveAu(path.join(D7,'gotos-inserted.pdf'));
+  const BGi1=(()=>{try{return JSON.parse(PYX(['-c',GOPY,path.join(D7,'gotos-inserted.pdf'),'1']).toString());}catch(e){return {};}})();
+  ok('pages inserted from another file (the longer file is the base, so these are copies): a button points at the copy of its page, and the copied page’s own actions are remapped too',BGi1.w?.toTwo?.A?.[1]===2&&BGi1.w?.toThree?.A?.[1]===3&&BGi1.w?.chain?.A?.[1]===3&&BGi1.w?.chain?.A?.[2]===true&&BGi1.pageAA?.['/O']?.[1]===3&&BGi1.pageAA?.['/C']?.[1]===2&&BGi1.w?.aa?.AA?.['/U']?.[1]===3,BGi1);
+  ok('pages inserted from another file: a Link’s /Next GoTo points at the copy of its page (no orphan source page), and the first file’s /OpenAction chain isn’t carried',JSON.stringify(BGi1.links?.map(l=>l.dest))==='[3,null,1]'&&JSON.stringify(BGi1.links?.[1]?.chain)==='[["/URI",null],["/GoTo",3]]'&&BGi1.n===7&&BGi1.oa===null,BGi1);
+  /* action chains: each action is visited once, and a long chain is walked to its tail */
+  const EA=await eAu(async()=>{const f=__f;await f.pdfLib();const L=PDFLib,ctx=(await L.PDFDocument.create()).context,N=k=>L.PDFName.of(k),pg=ctx.register(ctx.obj({Type:N('Page')}));
+    const goto=()=>ctx.register(ctx.obj({S:N('GoTo'),D:[pg,N('Fit')]}));
+    const fix=f.goToFixer(ctx,{num:()=>null,ref:()=>null,names:null});let calls=0;const fn=A=>{calls++;return fix(A);};
+    /* a /Next array of 10 refs back to its own action */
+    const self=ctx.register(ctx.obj({S:N('URI')})),arr=ctx.obj(Array(10).fill(self));ctx.lookup(self).set(N('Next'),arr);
+    const h1=ctx.obj({A:self}),t0=performance.now();f.eachAction(ctx,h1,'A',fn);const selfMs=performance.now()-t0,selfCalls=calls;
+    /* a chain of 20: 19 URIs ending in a GoTo to a page that isn't there */
+    let nx=goto();for(let i=0;i<19;i++){nx=ctx.register(ctx.obj({S:N('URI'),Next:nx}));}
+    const h2=ctx.obj({A:nx});f.eachAction(ctx,h2,'A',fix);let len=0,c=ctx.lookup(h2.get(N('A')));while(c){len++;const n=c.get(N('Next'));c=n?ctx.lookup(n):null;}
+    /* a GoTo shared by two places: a's /Next array and b's /Next */
+    const g=goto(),b=ctx.register(ctx.obj({S:N('URI'),Next:g})),a=ctx.register(ctx.obj({S:N('URI'),Next:ctx.obj([g,b])}));
+    const h3=ctx.obj({A:a});f.eachAction(ctx,h3,'A',fix);const A3=ctx.lookup(h3.get(N('A'))),nxA=A3.get(N('Next')),inA=nxA?ctx.lookup(nxA).asArray().length:0;
+    /* a DAG of 20 levels of dropped GoTos, each listing the level below twice, ending in one URI: one entry comes out, not a million */
+    let lv=ctx.register(ctx.obj({S:N('URI')}));const uri=lv;for(let i=0;i<20;i++) lv=ctx.register(ctx.obj({S:N('GoTo'),Next:[lv,lv]}));
+    const h4=ctx.obj({A:lv}),t1=performance.now();let dagErr='';try{f.eachAction(ctx,h4,'A',fix);}catch(e){dagErr=String(e);}
+    const dagMs=performance.now()-t1,dA=h4.get(N('A')),dagOk=dA===uri&&!ctx.lookup(uri).get(N('Next'));
+    return {selfMs,selfCalls,len,inA,bGone:!ctx.lookup(b).get(N('Next')),dagMs,dagOk,dagErr};});
+  ok('action chains: a /Next array pointing back at its own action is visited once and fast; a chain of 20 is walked to its tail (its GoTo to a missing page is dropped); a shared dropped GoTo is dropped everywhere',EA.selfMs<500&&EA.selfCalls===1&&EA.len===19&&EA.inA===1&&EA.bGone,EA);
+  ok('action chains: a DAG of 20 levels of dropped GoTos (each listing the level below twice) leaves its one URI, fast',EA.dagMs<1000&&EA.dagOk&&!EA.dagErr,EA);
+  /* Split: a field's /AA GoTo to a page outside the part doesn't bring that page along */
+  await openAu(path.join(D7,'splitf.pdf'),3);
+  const SF=await eAu(async()=>{const f=__f,s=await f.Out.build(f.App.pages,'Saving'),q=await f.Out.parts(s.bytes,[[0,0]]);return [...q[0].data];});
+  fs.writeFileSync(path.join(D7,'splitf-part.pdf'),Buffer.from(SF));
+  const FSf=facts(path.join(D7,'splitf-part.pdf'),{find:['SPLITF-MARKER-ONE','SPLITF-MARKER-THREE']});
+  ok('Split: a parent field’s /AA GoTo to a page outside the part is dropped, so that page’s content isn’t carried into the part',FSf.found?.includes('SPLITF-MARKER-ONE')&&!FSf.found.includes('SPLITF-MARKER-THREE'),FSf.found);
+  const SFi=(()=>{try{return JSON.parse(PYX(['-c',`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+o={}
+for f in P.Root.AcroForm.Fields:
+  a=f.get('/AA');u=a.get('/U') if a is not None else None
+  o[str(f.T)]=None if u is None else [i for i,p in enumerate(P.pages) if p.obj.objgen==u.D[0].objgen][0]
+print(json.dumps(o))`,path.join(D7,'splitf-part.pdf')]).toString());}catch(e){return {};}})();
+  ok('Split: a parent field’s /AA GoTo to a page inside the part stays and points at the part’s page',SFi.grp2===0&&SFi.grp===null,SFi);
+  /* a numeric /OpenAction and a dropped GoTo shared by /A and a trigger */
+  const ACPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+oa=P.Root.get('/OpenAction');o=None
+if oa is not None and '/D' in oa:
+  try: o=[i for i,p in enumerate(P.pages) if p.obj.objgen==oa.D[0].objgen][0]
+  except Exception: o=-1
+w=[a for a in P.pages[0].Annots if a.get('/T')=='shared'][0] if '/Annots' in P.pages[0] else None
+def nx(A):
+  n=A.get('/Next') if A is not None else None
+  return None if n is None else ([str(x.get('/S')) for x in n] if isinstance(n,pikepdf.Array) else [str(n.get('/S'))])
+A=w.get('/A') if w is not None else None;U=w['/AA'].get('/U') if w is not None and '/AA' in w else None
+print(json.dumps({'oa':o,'hasOA':oa is not None,'A':None if A is None else str(A.S),'Anext':nx(A),'U':None if U is None else str(U.S),'Unext':nx(U)}))`;
+  const acInfo=f=>{try{return JSON.parse(PYX(['-c',ACPY,f]).toString());}catch(e){console.log('acts check failed',String(e.stderr||e).slice(-300));return {};}};
+  await openAu(path.join(D7,'acts.pdf'),2);
+  await saveAu(path.join(D7,'acts-saved.pdf'));
+  const AC1=acInfo(path.join(D7,'acts-saved.pdf'));
+  await openAu(path.join(D7,'acts-saved.pdf'),2);
+  await saveAu(path.join(D7,'acts-saved2.pdf'));
+  const AC2=acInfo(path.join(D7,'acts-saved2.pdf'));
+  ok('saved unedited: an /OpenAction GoTo whose /D starts with a page number is kept and points at that page',AC1.oa===1,AC1);
+  ok('a dropped GoTo shared by /A and a trigger: the surviving URI action gets the Named action as its /Next once (for /A and the trigger), and saving the saved file doesn’t grow it',AC1.A==='/URI'&&JSON.stringify(AC1.Anext)==='["/Named"]'&&AC1.U==='/URI'&&JSON.stringify(AC1.Unext)===JSON.stringify(AC1.Anext)&&JSON.stringify(AC2.Anext)===JSON.stringify(AC1.Anext),[AC1,AC2]);
+  await openAu(path.join(D7,'acts.pdf'),2);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[1]]);});
+  await saveAu(path.join(D7,'acts-del.pdf'));
+  const AC3=acInfo(path.join(D7,'acts-del.pdf'));
+  ok('deleting page 2: the numeric /OpenAction to it is dropped',AC3.hasOA===false,AC3);
+  /* a plain-array numeric /OpenAction follows its page (remapped, or dropped with it) */
+  const OAPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+oa=P.Root.get('/OpenAction');o=None
+if oa is not None:
+  try: o=[i for i,p in enumerate(P.pages) if p.obj.objgen==oa[0].objgen][0]
+  except Exception: o=-1
+print(json.dumps({'oa':o,'hasOA':oa is not None}))`;
+  const oaInfo=f=>{try{return JSON.parse(PYX(['-c',OAPY,f]).toString());}catch(e){console.log('openaction check failed',String(e.stderr||e).slice(-300));return {};}};
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await saveAu(path.join(D7,'plain3-saved.pdf'));
+  const OA1=oaInfo(path.join(D7,'plain3-saved.pdf'));
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[1]]);});
+  await saveAu(path.join(D7,'plain3-del.pdf'));
+  const OA2=oaInfo(path.join(D7,'plain3-del.pdf'));
+  await openAu(path.join(D7,'plain3.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.History.push('Move');f.App.pages=[P[1],P[0],P[2]];f.markDirty();});
+  await saveAu(path.join(D7,'plain3-moved.pdf'));
+  const OA3=oaInfo(path.join(D7,'plain3-moved.pdf')),OA3t=facts(path.join(D7,'plain3-moved.pdf'),{find:['PLAIN3-TWO']});
+  ok('a plain-array /OpenAction [1 /Fit]: unedited it opens at page 2 (by reference); with page 2 deleted it is dropped; with page 2 moved first it follows that page',OA1.oa===1&&OA2.hasOA===false&&OA3.oa===0,[OA1,OA2,OA3,OA3t.found]);
+  /* an inserted form's parent field keeps its GoTo, on the form's own page (not the base page with the same number) */
+  const INSPY=`import sys,json,pikepdf;P=pikepdf.open(sys.argv[1])
+o={}
+for f in P.Root.AcroForm.Fields:
+  a=f.get('/AA');u=a.get('/U') if a is not None else None
+  t=None if u is None else u.D[0]
+  o[str(f.T)]=None if t is None else [i for i,p in enumerate(P.pages) if p.obj.objgen==t.objgen][0]
+print(json.dumps(o))`;
+  const insInfo=f=>{try{return JSON.parse(PYX(['-c',INSPY,f]).toString());}catch(e){console.log('insert gotos check failed',String(e.stderr||e).slice(-300));return {};}};
+  for(const [nm,drop] of [['both',null],['first',1]]){
+    await openAu(path.join(D7,'plain3.pdf'),3);
+    await eAu(async()=>{const b=await (await fetch('insform.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'insform.pdf',{type:'application/pdf'}),1);});
+    await eAu(()=>{const f=__f;if(f.App.pages.length!==5) throw new Error('pages '+f.App.pages.length);});
+    if(drop!=null) await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[2]]);});
+    await saveAu(path.join(D7,'insform-'+nm+'.pdf'));
+  }
+  const IN1=insInfo(path.join(D7,'insform-both.pdf')),IN2=insInfo(path.join(D7,'insform-first.pdf'));
+  ok('an inserted form’s parent field: its GoTo to the form’s page 2 points at that inserted page (not at the base’s page 2), and is dropped when only the form’s page 1 is saved',IN1.insgrp===2&&IN2.insgrp===null,[IN1,IN2]);
+  /* ----- article threads: pages left out of the file don't stay through a bead ----- */
+  await openAu(path.join(D7,'threads.pdf'),3);
+  await eAu(()=>{const f=__f,P=f.App.pages;f.Pages.remove([P[2]]);});
+  await saveAu(path.join(D7,'threads-saved.pdf'));
+  const FTh=facts(path.join(D7,'threads-saved.pdf'),{find:['THREAD-MARKER-ONE','THREAD-MARKER-TWO','THREAD-MARKER-THREE']});
+  await openAu(path.join(D7,'threads.pdf'),3);
+  const TX=await eAu(async()=>{const f=__f,r=await f.Out.build([f.App.pages[0]],'Extracting'),s=await f.Out.build(f.App.pages,'Saving'),q=await f.Out.parts(s.bytes,[[0,0]]);return {ex:[...r.bytes],part:[...q[0].data]};});
+  fs.writeFileSync(path.join(D7,'threads-extract.pdf'),Buffer.from(TX.ex));fs.writeFileSync(path.join(D7,'threads-part.pdf'),Buffer.from(TX.part));
+  const FTx=facts(path.join(D7,'threads-extract.pdf'),{find:['THREAD-MARKER-TWO','THREAD-MARKER-THREE']}),FTp=facts(path.join(D7,'threads-part.pdf'),{find:['THREAD-MARKER-TWO','THREAD-MARKER-THREE']});
+  ok('deleting a page of an article thread: its content isn’t kept through a bead; Extract and Split don’t carry the thread’s other pages along',!FTh.found?.includes('THREAD-MARKER-THREE')&&FTh.found?.includes('THREAD-MARKER-TWO')&&!FTx.found?.length&&!FTp.found?.length,[FTh.found,FTx.found,FTp.found]);
+  /* ----- a page with an image taken out of the PDF and another partly under a redaction is saved as a picture, not an error ----- */
+  await openAu(path.join(D7,'images.pdf'),1);
+  await eAu(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);
+    await f.ImgEdit.at({v,p,x:180,y:260},true);
+    f.History.push('Delete photo');p.objs=p.objs.filter(o=>!(o.type==='image'&&Math.abs(o.w-216)<1));
+    p.objs.push({id:'rb9',type:'redbox',x:395,y:415,w:40,h:30,rot:0});f.objsChanged(p);});
+  await saveAu(path.join(D7,'pictured-saved.pdf'));
+  const FPi=facts(path.join(D7,'pictured-saved.pdf'));
+  ok('saving a page with a PDF image taken out and another partly under a redaction saves it as a picture',fs.existsSync(path.join(D7,'pictured-saved.pdf'))&&FPi.images>=1&&!/A page with two images/.test(FPi.text?.[0]||''),[FPi.images,FPi.text]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
@@ -1649,7 +2068,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('Crop page keeps the box you drag',!!cr19&&Math.abs(cr19[0]-50)<3&&Math.abs(cr19[1]-40)<3&&Math.abs(cr19[2]-350)<4&&Math.abs(cr19[3]-260)<4,cr19);
   const [dl28]=await Promise.all([p19.waitForEvent('download',{timeout:30000}),p19.click('#top [data-act="save"]')]);
   const f28=path.join(D7,'pagetools.pdf');await dl28.saveAs(f28);const F28=facts(f28),L28=(F28.annx?.[0]||[]).filter(a=>a.s==='/Link');
-  ok('saved: links work (a web address, a page), the crop is the crop box, headers and footers are text',L28.some(a=>a.uri==='https://example.com')&&L28.some(a=>a.dest===1)&&/Page 1 of 2/.test(F28.text?.[0])&&/ABC0001/.test(F28.text?.[0])&&/Page 2 of 2/.test(F28.text?.[1])&&/ABC0002/.test(F28.text?.[1])&&F28.crop?.[1]&&Math.abs(F28.crop[1][0]-50)<3&&Math.abs(F28.crop[1][3]-(792-40))<3,[L28,F28.text,F28.crop]);
+  ok('saved: links work (a web address, a page), the crop is the crop box, headers and footers are text',L28.some(a=>a.uri==='https://example.com/')&&L28.some(a=>a.dest===1)&&/Page 1 of 2/.test(F28.text?.[0])&&/ABC0001/.test(F28.text?.[0])&&/Page 2 of 2/.test(F28.text?.[1])&&/ABC0002/.test(F28.text?.[1])&&F28.crop?.[1]&&Math.abs(F28.crop[1][0]-50)<3&&Math.abs(F28.crop[1][3]-(792-40))<3,[L28,F28.text,F28.crop]);
   /* ----- An edit in a PDF printed by Chrome: the PDF's own font (Identity-H), the subset that has the letter, on its line ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   /* the printed page names DejaVu fonts, which Windows lacks: embed the fetched ones so Chromium prints them, as on the Linux container */
@@ -1958,6 +2377,33 @@ print(json.dumps(out))`);
   const u26=await e26(()=>({rows:[...document.querySelectorAll('.dlg .uf-row')].map(r=>r.textContent),n:__f.UserFonts.list.length}));
   await p26.click('.dlg footer .btn.primary');await p26.waitForTimeout(200);
   ok('Fonts: a TrueType file added from the computer is listed with its styles and size',u26.n===1&&/DejaVu Sans Mono/.test(u26.rows[0]||'')&&/Regular/.test(u26.rows[0]||''),u26);
+  /* C2-1: an object in a user font that is no longer loaded paints, measures and saves in its standard family, and gets the font back when it returns */
+  const rm26=await e26(async()=>{const f=__f,p=f.App.pages[0],uf=f.UserFonts.list.slice(),key='u:'+uf[0].key,pg=()=>f.Viewer.views.get(p.id).pg;
+    const a={id:'rf1',type:'text',x:60,y:100,w:300,h:40,rot:0,text:'Removed font',font:'serif',size:24,color:'#000000',auto:true,tw:key},b={id:'rf2',type:'text',x:60,y:160,w:300,h:40,rot:0,text:'After it',font:'sans',size:24,color:'#000000',auto:true};
+    p.objs.push(a,b);f.objsChanged(p);
+    const fam=id=>pg().querySelector(`.ob[data-oid="${id}"] .tx`)?.style.fontFamily||'',w1=f.Measure.w('Removed font',a),withF=fam('rf1');
+    f.UserFonts.list=[];f.UserFonts.changed();let err=null;
+    try{f.objsChanged(p);}catch(e){err=String(e);}
+    const gone={err,a:fam('rf1'),b:fam('rf2'),keep:a.tw===key,face:f.PdfFonts.face(a),cur:f.FontPick.cur(a),w:f.Measure.w('Removed font',a)};
+    window.__rf26={uf,key};
+    return {withF,w1,gone};});
+  await save26(path.join(D7,'removed-font.pdf'));
+  let RF26={};try{RF26=JSON.parse(PYX([`-c`,`import sys,json,pikepdf,pypdfium2 as pd;P=pikepdf.open(sys.argv[1]);f=[str(v.get('/BaseFont')) for v in P.pages[0].Resources.Font.values()];t=pd.PdfDocument(sys.argv[1])[0].get_textpage().get_text_range();print(json.dumps({'fonts':f,'text':t}))`,`${path.join(D7,'removed-font.pdf')}`]).toString());}catch(e){console.log('removed-font check failed',String(e.stderr||e).slice(-300));}
+  const rb26=await e26(()=>{const f=__f,p=f.App.pages[0],{uf,key}=window.__rf26,a=p.objs.find(o=>o.id==='rf1'),q=id=>f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${id}"] .tx`);
+    f.UserFonts.list=uf;f.UserFonts.changed();
+    const fam=q('rf1')?.style.fontFamily||'';
+    /* one object's failing paint leaves the page's other objects painted */
+    const T=f.ObjTypes.text,p0=T.paint,w=console.warn;let warned=0;console.warn=()=>{warned++;};
+    T.paint=function(o,el,v){if(o.id==='rf1') throw new Error('boom');return p0.apply(this,arguments);};
+    const b=p.objs.find(o=>o.id==='rf2');b.text='Painted after';let err=null;
+    try{f.objsChanged(p);}catch(e){err=String(e);}
+    T.paint=p0;console.warn=w;
+    const after=q('rf2')?.textContent||'';
+    p.objs=p.objs.filter(o=>o.id!=='rf1'&&o.id!=='rf2');f.objsChanged(p);
+    return {fam,key,err,warned,after};});
+  ok('a text box in a user font that was removed paints in its standard family with the page\u2019s other objects, keeps its font name, and measures without error',/Folio U/.test((rm26.withF))&&!rm26.gone.err&&!/Folio U/.test(rm26.gone.a)&&/Times|serif/i.test(rm26.gone.a)&&rm26.gone.b!==''&&rm26.gone.keep&&rm26.gone.face==null&&/^std:/.test(rm26.gone.cur)&&rm26.gone.w>0,rm26);
+  ok('saved without the font: the text box is in a standard font and the text is there',(RF26.fonts||[]).length>0&&(RF26.fonts||[]).includes('/Times-Roman')&&/Removed font/.test(RF26.text||'')&&/After it/.test(RF26.text||''),RF26);
+  ok('adding the font back gives the text box its font again, and a painting error in one object leaves the others painted',/Folio U/.test(rb26.fam)&&!rb26.err&&rb26.warned>=1&&rb26.after==='Painted after',rb26);
   await p26.click('#desk',{position:{x:5,y:5}});await p26.keyboard.press('Control+0');await p26.waitForTimeout(500);
   const cp26=await e26(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/signal/.test(l.text));return l&&{x:r.left+(l.ux0+60)*z,y:r.top+(l.uy-0.3*l.size)*z};});
   await p26.keyboard.press('e');await p26.mouse.click(cp26.x,cp26.y);await p26.waitForTimeout(500);
@@ -2055,14 +2501,19 @@ print(json.dumps(out))`);
   const uniTxt=PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;c=TTFont(sys.argv[1]).getBestCmap();print(''.join(ch for ch in 'ABCDEFGHabcdefgh0123' if ord(ch) in c)[:5])`,UNI]).toString().trim();
   require('fs').writeFileSync(path.join(D7,'cffchk.py'),`import sys,json,pikepdf,pypdfium2 as pd
 from PIL import Image,ImageFont,ImageDraw
-f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4
+f,ff,txt=sys.argv[1],sys.argv[2],sys.argv[3];x,y,w,hh,sz=[float(v) for v in sys.argv[4:9]];S=4;png=sys.argv[9] if len(sys.argv)>9 else None
+if png: S=float(sys.argv[10])
 P=pikepdf.open(f);fonts=[]
 for v in P.pages[0].Resources.Font.values():
   if v.get('/Subtype')=='/Type0':
     d=v.DescendantFonts[0];fd=d.FontDescriptor;f3=fd.get('/FontFile3')
     fonts.append([str(v.BaseFont),str(d.Subtype),str(f3.get('/Subtype')) if f3 is not None else ''])
 doc=pd.PdfDocument(f);pg=doc[0];text=pg.get_textpage().get_text_range()
-im=pg.render(scale=S).to_pil().convert('L').crop((int(x*S),int(y*S),int((x+w)*S),int((y+hh)*S)))
+tp=pg.get_textpage();H=pg.get_height();hs=[]
+for i in range(tp.count_chars()):
+  l,b,r,t=tp.get_charbox(i)
+  if x<=(l+r)/2<=x+w and H-(y+hh)<=(b+t)/2<=H-y: hs.append(round(t-b,1))
+im=(Image.open(png) if png else pg.render(scale=S).to_pil()).convert('L').crop((int(x*S),int(y*S),int((x+w)*S),int((y+hh)*S)))
 fnt=ImageFont.truetype(ff,int(round(sz*S)));R=Image.new('L',(int(len(txt)*sz*S*1.2)+40,int(sz*S*2)),255);ImageDraw.Draw(R).text((10,10),txt,font=fnt,fill=0)
 def prof(a):
   W,H=a.size;px=a.load();cols=[sum(1 for j in range(H) if px[i,j]<128) for i in range(W)];ink=[i for i,c in enumerate(cols) if c]
@@ -2073,7 +2524,7 @@ def corr(a,b):
   if not a or not b: return 0
   ma,mb=sum(a)/len(a),sum(b)/len(b);va=sum((p-ma)**2 for p in a)**.5;vb=sum((q-mb)**2 for q in b)**.5
   return sum((p-ma)*(q-mb) for p,q in zip(a,b))/(va*vb) if va and vb else 0
-print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
+print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max(hs) if hs else 0}))`);
   const p28=await b.newPage({viewport:{width:1300,height:900}});p28.on('pageerror',e=>errs.push(e.message));
   await p28.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e28=(f,a)=>p28.evaluate(f,a);
@@ -2103,18 +2554,28 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3)}))`);
   const [dl50]=await Promise.all([p28.waitForEvent('download',{timeout:60000}),p28.click('#top [data-act="save"]')]);const f50=path.join(D7,'cff.pdf');await dl50.saveAs(f50);
   const cffChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.map(String)]).toString());}catch(e){console.log('cffchk failed',String(e.stderr||e).slice(-300));return {};}};
   const C1=cffChk(E.font('lmroman10-regular.otf'),'Hello CFF fonts',o28.boxes[0]),C2=cffChk(UNI,uniTxt,o28.boxes[1]),C3=cffChk(UNIFULL,uniTxt,o28.boxes[2]);
-  let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
+  let CS2={};try{CS2=JSON.parse(PYX([path.join(__dirname,'cidcheck.py'),f50,'Sparse',uniTxt,UNI]));}catch(e){console.log('cidcheck failed',String(e.stderr||e).slice(-300));}
   const t0=(C1.fonts||[]).filter(x=>x[1]==='/CIDFontType0'&&x[2]==='/OpenType');
-  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 /OpenType, text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
+  ok('PostScript-outline fonts are shown on screen (the browser loads them, and the box fits their widths) and saved as CIDFontType0 with FontFile3 (CID-keyed ones with an identity charset), text readable',o28.wide>=200&&/Folio U LM Roman 10/.test(o28.fam||'')&&!/error/.test(o28.face||'')&&t0.length===3&&/Hello CFF fonts/.test(C1.text||'')&&(C1.text||'').includes(uniTxt),[o28,C1.fonts,(C1.text||'').slice(-60)]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by glyph names (Latin Modern)',C1.corr>0.85,[C1.corr]);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (the full Unifont sample, glyph ids equal to CIDs)',C3.corr>0.85,[C3.corr,C3.fonts,uniTxt]);
   ok('the sparse CID font was embedded (CIDFontType0) and rendered: its font found and a finite correlation, so a crash or an empty render is a failure, not a known one',(C2.fonts||[]).some(f=>/Sparse/.test(f[0])&&f[1]==='/CIDFontType0')&&Number.isFinite(C2.corr)&&(C2.text||'').includes(uniTxt),[C2.fonts,C2.corr,C2.text,uniTxt]);
+  /* pdfium's character boxes: a box four times the font size, or lines run together in the copied text, is the bare-CFF failure (AC8) */
+  ok('saved, the characters of the Unifont lines have boxes of about the font size in pdfium (selection highlights), whatever the font’s own units',C3.boxh>0&&C3.boxh<2*o28.boxes[2][4]&&C2.boxh>0&&C2.boxh<2*o28.boxes[1][4],[C3.boxh,C2.boxh,o28.boxes[1][4]]);
+  ok('saved, copied text keeps its lines (pdfium text extraction of the three CFF lines)',/Hello CFF fonts\s*[\r\n]+\s*\S+\s*[\r\n]+\s*\S+/.test(C1.text||'')&&new RegExp(uniTxt+String.raw`\s*[\r\n]+\s*`+uniTxt).test(C3.text||''),[C1.text,C3.text]);
   ok('the codes saved for the sparse CID font, read through its embedded charset, are the glyphs its own cmap gives for those letters (holds before and after any fix of S-cid-1)',CS2.ok&&CS2.codes.length===uniTxt.length,CS2);
   ok('saved, their glyphs are the right ones: drawn like the font file itself, by CID (a CID-keyed font whose glyph ids differ from its CIDs)',C2.corr>0.85,[C2.corr,uniTxt]);
   await e28(()=>{__f.App.dirty=false;});
   const [fc51]=await Promise.all([p28.waitForEvent('filechooser'),p28.click('#top [data-act="open"]')]);await fc51.setFiles(f50);
   await p28.waitForFunction(()=>__f.App.docName==='cff.pdf'&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:20000}).catch(()=>{});
   const r28=await e28(()=>document.querySelector('#pages .pw .textLayer')?.textContent||'');
+  /* the suite's PDF.js stand-in draws the CID fonts of the saved file: its canvas, compared with the font file as pdfium's render is */
+  await e28(()=>__f.setZoom(3,{mode:'custom'}));await p28.waitForTimeout(2500);
+  const cv28=await e28(()=>{const c=document.querySelector('#pages .pw canvas');return c?{png:c.toDataURL('image/png'),k:c.width/(c.getBoundingClientRect().width/__f.App.z)}:null;});
+  const cvF=path.join(D7,'cff-canvas.png');if(cv28) require('fs').writeFileSync(cvF,Buffer.from(cv28.png.split(',')[1],'base64'));
+  const cvChk=(ff,t,B)=>{try{return JSON.parse(PYX([`${path.join(D7,'cffchk.py')}`,`${f50}`,`${ff}`,`${t}`,...B.slice(0,5).map(String),cvF,String(cv28.k)]).toString());}catch(e){console.log('cffchk (canvas) failed',String(e.stderr||e).slice(-300));return {};}};
+  const V2=cv28?cvChk(UNI,uniTxt,o28.boxes[1]):{},V3=cv28?cvChk(UNIFULL,uniTxt,o28.boxes[2]):{},V0=cv28?cvChk(UNI,uniTxt[0].repeat(uniTxt.length),o28.boxes[1]):{};
+  ok('the PDF.js stand-in draws the saved CID fonts right (the sparse one and the full sample, compared with the font file, and unlike the first letter repeated)',V2.corr>0.85&&V3.corr>0.85&&V2.corr>V0.corr+0.1,[V2.corr,V3.corr,V0.corr,cv28&&cv28.k]);
   ok('the saved file opens again in Folio with that text',/Hello CFF fonts/.test(r28),r28.slice(-80));
   /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

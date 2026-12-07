@@ -63,9 +63,16 @@ def facts(data, q):
             try: hay += o.read_bytes() + b'\n'
             except Exception: pass
     f['found'] = [t for t in q.get('find', []) if t.encode('latin-1') in hay]
+    if q.get('ops'):  # per page: the Tf (size) and fill color operators of its content
+        f['ops'] = [[[str(op.operator), [round(float(x), 3) for x in op.operands if not isinstance(x, pikepdf.Name)]]
+                     for op in pikepdf.parse_content_stream(pg) if str(op.operator) in ('Tf', 'rg', 'g', 'k')] for pg in pages]
     doc = pdfium.PdfDocument(data)
     if q.get('forms'): doc.init_forms()
     f['text'] = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    if q.get('chars'):  # per page: each character with its box [left, bottom, right, top] as pdfium reads them
+        f['chars'] = []
+        for i in range(len(doc)):
+            tp = doc[i].get_textpage(); f['chars'].append([[tp.get_text_range(k, 1)] + [round(v, 2) for v in tp.get_charbox(k)] for k in range(tp.count_chars())])
     f['px'] = []
     for pi, x0, y0, x1, y1 in q.get('px', []):
         im = doc[pi].render(scale=2).to_pil().convert('RGB').crop((int(x0 * 2), int(y0 * 2), int(x1 * 2), int(y1 * 2)))

@@ -1458,7 +1458,7 @@ function syncObjs(view){
     if(!T) continue;
     let el=map.get(o.id);
     if(!el||el._type!==o.type){el?.remove();el=T.make(o,view);el._type=o.type;el.dataset.oid=o.id;map.set(o.id,el);}
-    T.paint(o,el,view);
+    try{T.paint(o,el,view);}catch(e){console.warn('Folio: could not paint a '+o.type+' object',e);}/* one object's failure leaves the page's others painted */
     el.classList.toggle('back',o.z==='back'&&!o.from);/* behind the page's content: multiplied under its ink */
     const ly=view.layer(T.layer||'objs');
     if(!order.has(ly)) order.set(ly,[]);
@@ -4054,7 +4054,7 @@ function clipIn(list){
   const pages=new Set(App.pages.map(p=>p.id));
   let left=0;
   const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
-    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;return c;});
+    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;delete c.inlS;return c;});
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
@@ -5274,12 +5274,14 @@ const TextStyle={
     Prefs.set('textStyle',this.d);
   }
 };
+const fontKey=o=>JSON.stringify([o.pf?.ln||'',o.tw||'']);/* which PDF font or twin an object has: a session's font flag compares it (fonts.js, setTextProp) */
 const styleKey=o=>JSON.stringify([o.font,o.size,!!o.bold,!!o.italic,o.color,o.align,o.lh,o.bg||null]);
 function setTextProp(list,p,k,v,from){
   if(k==='font'&&v==='more'){if(typeof FontPick!=='undefined') FontPick.open(list,p,from);return;}/* the font chooser (fonts.js) */
   if(k==='font'&&v==='pdf') return;/* already in the PDF's own font */
   const S=TextEdit.on;
   if(!S) History.push('Format text',{merge:true});
+  if(S&&k==='font') S.fk0??=fontKey(S.o);/* the session's starting font, before the loop drops pf */
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
@@ -5288,6 +5290,7 @@ function setTextProp(list,p,k,v,from){
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
+  if(S&&k==='font') S.fontSet=fontKey(S.o)!==S.fk0;
   if(S){TextEdit.style();if(from==='bar') S.ta.focus({preventScroll:true});}
   objsChanged(p);
   Overlay.barKey='';Overlay.update();
@@ -5451,7 +5454,7 @@ const TextEdit={
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
     const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
-    if(S.fromPdf&&own&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    if(S.fromPdf&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
@@ -5757,7 +5760,7 @@ async function editRuns(p,v,runs,click){
     const [pcx,pcy]=rotVec(bx+bw/2,by+bh/2,ang);
     const patch={id:uid('o'),type:'patch',x:pcx-bw/2,y:pcy-bh/2,w:bw,h:bh,rot:normDeg(ang),rects:R.map(r=>[r[0]-bx,r[1]-by,r[2],r[3],r[4]]),lines:run.map(l=>l.key),
       /* each line's baseline (start, end, size, glyphs): its own glyphs are left out of the page image and of saved files, so close lines aren't cut */
-      base:run.map(l=>[...rotVec(l.ux0,l.uy,l.ang),...rotVec(l.ux1,l.uy,l.ang),l.size,(String(l.text).match(/\S/g)||[]).length].map(n=>Math.round(n*100)/100))};
+      base:run.map(l=>[...rotVec(l.ux0,l.uy,l.ang),...rotVec(l.ux1,l.uy,l.ang),l.size,glyphMin(l.text)].map(n=>Math.round(n*100)/100)),gm:1};
     o.patch=patch.id;
     const k=p.objs.findIndex(x=>x.type!=='patch');
     p.objs.splice(k<0?p.objs.length:k,0,patch);
@@ -5791,8 +5794,8 @@ function unkeepAt(p,hit,e){
   e.preventDefault();
   History.push('Edit text');
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,(String(l.text).match(/\S/g)||[]).length].map(v=>Math.round(v*100)/100)]});
-  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;
+  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
+  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
   objsChanged(p);
@@ -9363,6 +9366,12 @@ function annRect(o,v,pad=0){
 }
 /* The note icon, as ObjTypes.note paints it (20 x 20) */
 const NOTE_D=['M3 3.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H9.5l-4 3.5V15H3a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 3 3.5z','M5.5 7.6h9M5.5 10.6h6'];
+/* A web address as the ASCII a PDF's /URI wants: URL.href percent-encodes a non-ASCII path and punycodes the host; an address that doesn't parse only gets its non-ASCII characters encoded */
+function urlAscii(u){
+  u=String(u??'').trim();
+  try{return new URL(u).href;}catch(e){}
+  return u.replace(/[^\x00-\x7f]+/g,m=>[...new TextEncoder().encode(m)].map(b=>'%'+b.toString(16).toUpperCase().padStart(2,'0')).join(''));/* a lone surrogate becomes U+FFFD here, where encodeURIComponent throws */
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -9419,19 +9428,99 @@ function destArr(ctx,D,names){
   }
   return undefined;
 }
+/* Every action under holder[key] (an action and its /Next chain); fn(action) returns false to drop that action.
+   `seen` remembers each action's outcome, so shared or cyclic chains cost one visit per action and a long chain is walked to its tail */
+function eachAction(ctx,holder,key,fn,seen=new Map(),depth=0){
+  const {PDFDict,PDFArray}=PDFLib,raw=holder.get(pNm(key)),v=pLook(ctx,raw);
+  if(depth>200||!v) return;
+  const Next=pNm('Next'),listOf=n=>pLook(ctx,n) instanceof PDFArray?pLook(ctx,n,PDFArray).asArray():[n];
+  /* the entries that stay: a dropped action's /Next chain takes its place. Entries that come from a dropped action are listed once per distinct action
+     (a DAG of dropped actions would otherwise multiply its lists at every level); a kept action the file lists twice stays as written */
+  const expand=(list,d)=>{
+    const out=[],from=new Set();
+    for(const r of list){
+      const A=pLook(ctx,r,PDFDict);
+      if(!A){out.push(r);continue;}
+      let s=seen.get(A);
+      if(!s){
+        s={keep:fn(A)!==false,out:[]};seen.set(A,s);
+        const n=A.get(Next);
+        if(s.keep) eachAction(ctx,A,'Next',fn,seen,d+1);
+        else if(n&&d<200) s.out=expand(listOf(n),d+1);
+      }
+      if(s.keep){out.push(r);from.add(A);}
+      else for(const e of s.out){
+        const E=pLook(ctx,e,PDFDict);
+        if(E&&from.has(E)) continue;
+        if(E) from.add(E);
+        out.push(e);
+      }
+    }
+    return out;
+  };
+  if(v instanceof PDFDict){
+    const out=expand([raw],depth).filter(r=>pLook(ctx,r,PDFDict));/* a dropped action's /Next may hold a dangling entry */
+    if(!out.length) holder.delete(pNm(key));
+    else{
+      holder.set(pNm(key),out[0]);
+      if(out.length>1){
+        /* the first action takes the rest as its /Next, on a copy of its own (others may reference it), each action once */
+        const A0=pLook(ctx,out[0],PDFDict),A=A0.clone(ctx),n=A0.get(Next),ex=n?listOf(n):[],have=new Set(ex.map(e=>pLook(ctx,e,PDFDict)).filter(Boolean));
+        const add=out.slice(1).filter(e=>{const E=pLook(ctx,e,PDFDict);if(!E) return true;if(have.has(E)||E===A0) return false;have.add(E);return true;});
+        if(add.length){A.set(Next,ctx.obj([...ex,...add]));holder.set(pNm(key),A);}
+      }
+    }
+  }
+  else if(v instanceof PDFArray) holder.set(pNm(key),ctx.obj(expand(v.asArray(),depth)));
+}
+/* Every action of an annotation, a page or a field: /A and each trigger of /AA */
+function eachActionOf(ctx,d,fn){
+  const {PDFDict}=PDFLib,AA=pLook(ctx,d.get(pNm('AA')),PDFDict);
+  const seen=new Map();
+  eachAction(ctx,d,'A',fn,seen);
+  if(AA) for(const [k] of AA.entries()) eachAction(ctx,AA,pName(k),fn,seen);
+}
+/* A GoTo action's destination: kept (pointing at the page in this file), or the action is dropped when its page isn't in the file */
+function goToFixer(ctx,{num,ref,names}){
+  const {PDFNumber,PDFRef}=PDFLib;
+  return A=>{
+    if(pName(A.get(pNm('S')))!=='GoTo') return true;
+    const D=destArr(ctx,A.get(pNm('D')),names),t=D?.get(0),to=t instanceof PDFNumber?num(t.asNumber()):t instanceof PDFRef?ref(t):null;
+    if(!to) return false;
+    if(to!==t) A.set(pNm('D'),ctx.obj([to,...D.asArray().slice(1)]));
+    return true;
+  };
+}
 /* Before copying pages out of a document: link destinations become page numbers, so they can point at the copies */
 function destsToIdx(d){
   const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,ctx=d.context,pages=d.getPages(),idx=new Map(pages.map((pg,i)=>[pg.ref.tag,i])),names=namedDests(ctx,d.catalog);
+  const toIdx=A=>{
+    const D=pName(A.get(pNm('S')))==='GoTo'&&destArr(ctx,A.get(pNm('D')),names),t=D&&D.get(0);
+    if(t instanceof PDFRef&&idx.has(t.tag)) A.set(pNm('D'),ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
+    return true;
+  };
+  const af=pLook(ctx,d.catalog.get(pNm('AcroForm')),PDFDict),seenF=new Set(),field=(r,depth)=>{
+    const f=pLook(ctx,r,PDFDict);
+    if(!f||depth>30||seenF.has(f)) return;
+    seenF.add(f);
+    eachActionOf(ctx,f,toIdx);/* a field's GoTo (a parent's too, which no page's annotations reach) */
+    for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) field(k,depth+1);
+  };
+  if(af) for(const r of pLook(ctx,af.get(pNm('Fields')),PDFArray)?.asArray()||[]) field(r,0);
   for(const pg of pages){
+    eachActionOf(ctx,pg.node,toIdx);/* the page's own actions */
     const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(arr) for(const r of arr.asArray()){
       const a=pLook(ctx,r,PDFDict);
+      if(a) eachActionOf(ctx,a,toIdx);/* Links' action chains too: their GoTos become page numbers */
       if(!a||pName(a.get(pNm('Subtype')))!=='Link') continue;
       const D=destArr(ctx,linkDest(ctx,a),names),t=D?.get(0);
       if(t instanceof PDFRef&&idx.has(t.tag)) setLinkDest(a,ctx.obj([PDFNumber.of(idx.get(t.tag)),...D.asArray().slice(1)]));
     }
   }
 }
+/* A URI action's string: hex of the ASCII bytes, which needs no escaping */
+const pdfUri=u=>PDFLib.PDFHexString.of([...urlAscii(u)].map(c=>(c.charCodeAt(0)&255).toString(16).padStart(2,'0')).join(''));
 const annKey=(id,r)=>`${id}:${r.objectNumber}R${r.generationNumber||''}`;/* PDF.js's annotation id, with the source */
 function annGone(ctx,r,isG){
   if(isG(r)) return true;
@@ -9447,6 +9536,8 @@ function dropGone(d,id,gone){
 /* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
 function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
   const {PDFArray,PDFDict,PDFRef,PDFNumber}=PDFLib,arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray),kept=[];
+  const fix=goToFixer(ctx,{num,ref,names});
+  eachActionOf(ctx,pg.node,fix);/* the page's own actions */
   if(!arr) return kept;
   for(const r of arr.asArray()){
     if(isGone&&annGone(ctx,r,isGone)) continue;
@@ -9465,6 +9556,7 @@ function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
         if(to!==t) setLinkDest(a,ctx.obj([to,...D.asArray().slice(1)]));
       }
     }
+    eachActionOf(ctx,a,fix);/* a GoTo to a deleted page goes (a button's, a field's, a link's /Next), so the page's content isn't kept */
     kept.push(r);
   }
   if(kept.length) pg.node.set(pNm('Annots'),ctx.obj(kept));else pg.node.delete(pNm('Annots'));
@@ -9477,20 +9569,25 @@ function pruneNames(ctx,cat,alive){
   if(root) names.set(pNm('Dests'),ctx.register(ctx.obj({Names:ctx.obj(treeEntries(ctx,root).filter(([,v])=>ok(v)).flat())})));
 }
 /* Form fields whose widgets all went with deleted pages go too */
-function pruneFields(ctx,cat,annots,clean){
+function pruneFields(ctx,cat,annots,clean,fix){
   const {PDFDict,PDFArray,PDFRef}=PDFLib,af=pLook(ctx,cat.get(pNm('AcroForm')),PDFDict);
   if(!af) return;
-  const keep=(r,depth=0)=>{
+  const alive=new Set(),keep=(r,depth=0)=>{
     const f=pLook(ctx,r,PDFDict);
     if(!f||depth>30) return false;
-    if(clean.js) f.delete(pNm('AA'));
+    if(clean.js) f.delete(pNm('AA'));else if(fix) eachActionOf(ctx,f,fix);
     const kids=pLook(ctx,f.get(pNm('Kids')),PDFArray);
-    if(kids){const k=kids.asArray().filter(x=>keep(x,depth+1));f.set(pNm('Kids'),ctx.obj(k));return k.length>0;}
-    return r instanceof PDFRef&&annots.has(r.tag);
+    let ok;
+    if(kids){const k=kids.asArray().filter(x=>keep(x,depth+1));f.set(pNm('Kids'),ctx.obj(k));ok=k.length>0;}
+    else ok=r instanceof PDFRef&&annots.has(r.tag);
+    if(ok&&r instanceof PDFRef) alive.add(r.tag);
+    return ok;
   };
   const F=pLook(ctx,af.get(pNm('Fields')),PDFArray);
   if(F) af.set(pNm('Fields'),ctx.obj(F.asArray().filter(r=>keep(r))));
+  const CO=pLook(ctx,af.get(pNm('CO')),PDFArray);/* the calculation order names fields too: one on a deleted page would keep that page */
   if(clean.js) af.delete(pNm('CO'));
+  else if(CO) af.set(pNm('CO'),ctx.obj(CO.asArray().filter(r=>r instanceof PDFRef&&alive.has(r.tag))));
 }
 function writeOutline(doc,refOf){
   const {PDFHexString,PDFString,PDFNumber}=PDFLib,ctx=doc.context,cat=doc.catalog;
@@ -9500,7 +9597,7 @@ function writeOutline(doc,refOf){
       const pr=b.page?refOf(b.page):null,ref=ctx.nextRef(),kids=build(b.kids||[],ref);
       if(b.page&&!pr&&!kids.items.length) continue;/* its page isn't in this file */
       const d=ctx.obj({Title:PDFHexString.fromText(String(b.title||'Untitled')),Parent:parent}),p=pr&&App.pages.find(x=>x.id===b.page);
-      if(b.url) d.set(pNm('A'),ctx.obj({S:'URI',URI:PDFString.of(b.url)}));
+      if(b.url) d.set(pNm('A'),ctx.obj({S:'URI',URI:pdfUri(b.url)}));
       else if(pr) d.set(pNm('Dest'),ctx.obj([pr,'XYZ',null,b.y!=null&&p?PDFNumber.of(p.view[3]-b.y):null,null]));
       if(b.color) d.set(pNm('C'),ctx.obj(b.color.map(v=>PDFNumber.of(clamp((+v||0)/255,0,1)))));
       if(b.bold||b.italic) d.set(pNm('F'),PDFNumber.of((b.italic?1:0)|(b.bold?2:0)));
@@ -9752,7 +9849,7 @@ class PdfWriter{
       else if(o.type==='shape'){A.BS=o.stroke?bs:{W:0};const f=rgbOf(o.fill);if(f) A.IC=f.map(fx);}
       else if(o.type==='text'){
         const k=(rgbOf(o.color||'#000')||[0,0,0]).map(fx);
-        Object.assign(A,{DA:PDFString.of(`/Helv ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
+        Object.assign(A,{DA:PDFString.of(`/${FFONT[o.font||'sans']||'Helv'} ${nf(o.size)} Tf ${k.map(nf).join(' ')} rg`),Q:o.align==='center'?1:o.align==='right'?2:0});
         if(o.bd) A.BS={W:o.bw||1};
       }
       const ref=ctx.register(ctx.obj(A));
@@ -9844,7 +9941,7 @@ class PdfWriter{
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
-        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({}));this.notes.pictured++;}
+        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
       await this.draw(pg,p,ras,skip);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
@@ -9856,22 +9953,35 @@ class PdfWriter{
     for(const k of ['Resources','MediaBox','CropBox','Rotate']) root.delete(pNm(k));
     for(const s of plan) s.pg.node.set(pNm('Parent'),pagesRef);
     const keep=new Set(plan.map(s=>s.pg.ref.tag)),outRef=key=>{const i=first.get(key);return i==null?null:plan[i].pg.ref;};
+    const ref=r=>keep.has(r.tag)?r:origIdx.has(r.tag)?outRef(base+':'+origIdx.get(r.tag)):null;
     const names=base?namedDests(ctx,cat):null,annots=new Set();
     for(const s of plan){
-      const src=s.p.src,num=n=>src!=null?outRef(src+':'+n):null,ref=r=>keep.has(r.tag)?r:origIdx.has(r.tag)?outRef(base+':'+origIdx.get(r.tag)):null;
+      const src=s.p.src,num=n=>src!=null?outRef(src+':'+n):null;
       for(const r of fixAnnots(ctx,s.pg,{num,ref,names:s.kind==='base'?names:null,clean,isGone:s.kind==='base'&&gone.size?r=>r instanceof PDFRef&&gone.has(annKey(base,r)):null})) if(r instanceof PDFRef) annots.add(r.tag);
     }
     for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
     for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
+    this.outRef=outRef;this.keep=keep;
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
-      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));}
+      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
       if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
       pruneNames(ctx,cat,r=>keep.has(r.tag));
-      const oa=cat.get(pNm('OpenAction')),t=oa&&destArr(ctx,pLook(ctx,oa,PDFDict)?.get(pNm('D'))??oa,names)?.get(0);
-      if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
-      pruneFields(ctx,cat,annots,clean);
+      const oa=cat.get(pNm('OpenAction')),oad=pLook(ctx,oa,PDFDict);
+      const num=n=>outRef(base+':'+n),fixG=goToFixer(ctx,{num,ref,names});/* a page number in a destination is the base file's page */
+      if(oad&&oad.has(pNm('S'))) eachAction(ctx,cat,'OpenAction',fixG);/* an action: its GoTos, /Next chain included */
+      else{
+        const D=oa&&destArr(ctx,oad?.get(pNm('D'))??oa,names),t=D?.get(0);
+        if(t instanceof PDFRef&&!keep.has(t.tag)) cat.delete(pNm('OpenAction'));
+        else if(t instanceof PDFNumber){/* a plain array's page number is the base file's page, like an action's */
+          const to=num(t.asNumber());
+          if(!to) cat.delete(pNm('OpenAction'));
+          else cat.set(pNm('OpenAction'),ctx.obj([to,...D.asArray().slice(1)]));
+        }
+      }
+      pruneFields(ctx,cat,annots,clean,fixG);
     }
+    for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */
     await this.fillFields();
     await this.newFields(plan);
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
@@ -9977,9 +10087,9 @@ const Out={
         const part=await PDFDocument.create({updateMetadata:false}),idx=[];
         for(let i=a;i<=b;i++) idx.push(i);
         const pgs=await part.copyPages(full,idx),refs=new Set(pgs.map(pg=>pg.ref.tag));
-        pgs.forEach(pg=>part.addPage(pg));
+        pgs.forEach(pg=>{pg.node.delete(pNm('B'));part.addPage(pg);});/* article threads would carry the other pages along */
         for(const pg of pgs) fixAnnots(part.context,pg,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>refs.has(x.tag)?x:null});
-        partFields(full,part,pgs);
+        partFields(full,part,pgs,a,b);
         const pi=part.getInfoDict();
         for(const [k,v] of info.entries()) pi.set(k,v);
         await part.flush();sweepDoc(part);
@@ -10299,7 +10409,15 @@ Object.assign(PdfWriter.prototype,{
      page keys its values 'source:name@fdup' and its fields get new names, so copies don't share values.
      this.fk: 'source:name' (+ '@fdup') → {name, d (the terminal field), ref}. */
   async joinFields(plan,base,docs){
-    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set();
+    const {PDFDict,PDFArray,PDFHexString,PDFObjectCopier}=PDFLib,ctx=this.doc.context,byKey=this.fk=new Map(),names=new Set(),orig=new Map(),claim=new Map(),drDone=new Set(),mapped=new Set();
+    /* a field tree from another file: its GoTos (page numbers, by destsToIdx) mean that file's pages, so they go to the copies, or are dropped when that page isn't saved */
+    const own=(r,src,depth)=>{
+      const f=pLook(ctx,r,PDFDict);
+      if(!f||depth>30||mapped.has(f)) return;
+      mapped.add(f);
+      eachActionOf(ctx,f,goToFixer(ctx,{num:n=>this.outRef(src+':'+n),ref:r=>this.keep.has(r.tag)?r:null,names:null}));
+      for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) own(k,src,depth+1);
+    };
     const af0=pLook(ctx,this.doc.catalog.get(pNm('AcroForm')),PDFDict);
     if(af0&&base) for(const r of pLook(ctx,af0.get(pNm('Fields')),PDFArray)?.asArray()||[]) for(const f of fTerms(ctx,r)){orig.set(f.d,f);names.add(f.name);}
     /* the other file's form fonts, so its fields' DA names resolve */
@@ -10329,6 +10447,7 @@ Object.assign(PdfWriter.prototype,{
           for(let n=2;terms.some(f=>names.has(pre+f.name.slice(T0.length)));n++) pre=`${T0}_${n}`;
           if(pre!==T0) R.set(pNm('T'),PDFHexString.fromText(pre));
           this.acroForm().F.push(rr);
+          own(rr,s.p.src,0);
           await dr(s.p.src);
           for(const f of terms){orig.set(f.d,f);names.add(pre+f.name.slice(T0.length));}
         }
@@ -10522,7 +10641,7 @@ Object.assign(PdfWriter.prototype,{
 });
 
 /* A split part keeps the form fields on its pages: their trees came along with the pages, so they join a form of its own */
-function partFields(full,part,pgs){
+function partFields(full,part,pgs,a,b){
   const {PDFDict,PDFArray,PDFRef,PDFObjectCopier}=PDFLib,ctx=part.context,fa=pLook(full.context,full.catalog.get(pNm('AcroForm')),PDFDict);
   if(!fa) return;
   const roots=new Map(),annots=new Set();
@@ -10538,7 +10657,8 @@ function partFields(full,part,pgs){
   const af=ctx.obj({Fields:[...roots.values()]});
   if(PDFObjectCopier){const cp=PDFObjectCopier.for(full.context,ctx);for(const k of ['DR','DA','Q']){const v=fa.get(pNm(k));if(v!==undefined) af.set(pNm(k),cp.copy(v));}}
   part.catalog.set(pNm('AcroForm'),ctx.register(af));
-  pruneFields(ctx,part.catalog,annots,{});
+  const own=new Set(pgs.map(pg=>pg.ref.tag));
+  pruneFields(ctx,part.catalog,annots,{},goToFixer(ctx,{num:k=>k>=a&&k<=b?pgs[k-a].ref:null,ref:x=>own.has(x.tag)?x:null,names:null}));/* a field's GoTo to a page outside the part goes (numbered by destsToIdx, so one inside the part stays), or the copier would bring that page along */
 }
 // @@file formedit.js
 
@@ -10813,7 +10933,7 @@ function csText(ops,fontOf){
         const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
         const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
         const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
-        rec.items.push({s:b,adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
+        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
         Tm=mmul(Tm,[1,0,0,1,adv,0]);
       }
     }
@@ -10879,13 +10999,14 @@ function coverAt(covers,x,y){
   }
   return -1;
 }
-/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs]:
-   within 0.4 em of the line, between its ends give or take 0.3 em. Lines whose boxes overlap have different baselines. */
-function onBase(B,x,y){
+/* Whether a glyph's origin x, y (page units) sits on one of a cover's baselines, [x0, y0, x1, y1, size, glyphs, reach, start reach, space before, space after]:
+   within 0.4 em of the line, between its ends give or take 0.3 em. A whitespace glyph (ws) is left out when it lies before the start while whitespace stands before a span that itself starts with a letter, or past the end likewise (b[8], b[9]). Lines whose boxes overlap have different baselines. */
+function onBase(B,x,y,ws){
   for(const b of B||[]){
     const L=Math.hypot(b[2]-b[0],b[3]-b[1]),ux=L>1e-6?(b[2]-b[0])/L:1,uy=L>1e-6?(b[3]-b[1])/L:0;/* a one-glyph baseline has no length: it's level */
-    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s;/* b[6]: how far past its ends, in em */
-    if(d<=0.4*s&&u>=-e&&u<=L+e) return true;
+    const px=x-b[0],py=y-b[1],u=px*ux+py*uy,d=Math.abs(px*uy-py*ux),s=b[4]||10,e=(b[6]??0.3)*s,e0=(b[7]??b[6]??0.3)*s;/* b[6]: how far past its end, b[7]: past its start (default b[6]), in em */
+    if(ws&&((u<0&&b[8])||(u>L&&b[9]))) continue;/* a space the replaced span doesn't include (b[8]: one stands before it, b[9]: after it) */
+    if(d<=0.4*s&&u>=-e0&&u<=L+e) return true;
   }
   return false;
 }
@@ -10915,11 +11036,11 @@ function editSpan(t0,t1){
 /* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
    and small images drawn there (fonts PDF.js draws as paths, Type3 glyphs). count gets each cover's glyph origins once. */
 function textGate(ctx,covers,s,count){
-  const hit=(X,Y)=>{for(const o of covers) if(onBase(o.base,X,Y)) return o;return null;};
+  const hit=(X,Y,ws)=>{for(const o of covers) if(onBase(o.base,X,Y,ws)) return o;return null;};
   const note=(o,X,Y)=>{if(!count) return;let S=count.get(o.id);if(!S) count.set(o.id,S=new Set());S.add(Math.round(X*2)+','+Math.round(Y*2));};
   for(const k of ['fillText','strokeText']){
     const f=ctx[k];
-    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,o=hit(X,Y);if(o){note(o,X,Y);return;}return f.call(this,t,x,y,...r);};
+    ctx[k]=function(t,x,y,...r){const m=this.getTransform(),X=(m.a*x+m.c*y+m.e)/s,Y=(m.b*x+m.d*y+m.f)/s,ws=/^\s+$/.test(t),o=hit(X,Y,ws);if(o){if(!ws||!o.gm) note(o,X,Y);/* (a cover made before v1.1.4, without gm, counts whitespace glyphs as it always did) */return;}return f.call(this,t,x,y,...r);};
   }
   for(const k of ['fill','stroke','drawImage']){
     const f=ctx[k];
@@ -10952,6 +11073,28 @@ function csSplice(o,rec,drop,ins){
   if(!any) return null;
   close();
   return csLead(o)+out.join('\n');
+}
+/* an inline key with the font's loaded name (the ln element, index 8) blanked, so a font rebind doesn't make a key stale; null when it isn't a key */
+function inlKeyNoLn(k){
+  try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
+}
+/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
+   the like count as separate glyphs: PDF.js hands us U+FB05/FB06 as 'ſt'/'st'). A lower bound, so a line with ligatures can still count as fully caught. */
+function glyphMin(t){
+  t=String(t||'');
+  let n=(t.match(/\S/g)||[]).length;
+  t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
+  return Math.max(0,n);
+}
+/* Which sides of a span (t[a..e)) have an outside space to leave out of the pick: [before, after] as 1 or 0. Only when the span itself starts (ends) with a non-space: a span edged by a space has the outside space a full space away, beyond the reach, and its own edge space must be picked */
+function spanSpaces(t,a,e){
+  const w=i=>/\s/.test(t[i]||'x');
+  return [w(a-1)&&!w(a)?1:0,w(e)&&!w(e-1)?1:0];
+}
+/* Whether a character code is whitespace: by the font's ToUnicode when it maps the code (T, a Map or null), otherwise code 32 (or 160) of a one-byte font; a two-byte code nothing maps is a letter */
+function wsCode(T,two,code){
+  if(T&&T.has(code)) return /^\s+$/.test(T.get(code));
+  return !two&&(code===32||code===160);
 }
 /* ===== end of content streams ===== */
 
@@ -11053,16 +11196,24 @@ Object.assign(PdfWriter.prototype,{
     }
     if(covers.length||MQ.length){
       const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),cnt=new Map(),bump=(c,n)=>cnt.set(c.id,(cnt.get(c.id)||0)+n);
-      const fontOf=nm=>{if(!memo.has(nm)) memo.set(nm,this.fontWidths(pLook(ctx,fonts?.get(pNm(nm)),PDFDict)));return memo.get(nm);};
+      const fontOf=nm=>{
+        if(!memo.has(nm)){
+          const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
+          /* whitespace by the font's ToUnicode when it has one (wsCode); without: code 32 or 160 of a one-byte font (csText) */
+          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>wsCode(T,F.two,code);}
+          memo.set(nm,F);
+        }
+        return memo.get(nm);
+      };
       /* a cover's own glyphs: on its lines' baselines (older covers: their middle inside its rects) */
-      const pick=(ox,oy,mx,my)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
+      const pick=(ox,oy,mx,my,ws)=>{for(const c of covers) if(c.base?.length?onBase(c.base,ox-v[0],v[3]-oy,ws):coverAt([c],mx-v[0],v[3]-my)===0) return c;return null;};
       const nq=q=>[q[0]-v[0],v[3]-q[1],q[2]-v[0],v[3]-q[3],q[4]-v[0],v[3]-q[5],q[6]-v[0],v[3]-q[7]];
       const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
       for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
-      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);P.n++;per.set(c.id,P);}}
+      if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
       for(const rec of recs){
         const o=ops[rec.i];
@@ -11070,7 +11221,7 @@ Object.assign(PdfWriter.prototype,{
         if(rec.known){
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y):null;if(c){bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -11203,7 +11354,9 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
    wider or narrower, the rest of the line is replaced too, so nothing overlaps. One-line edits of level text only. */
 const EditKeep=new WeakMap();
 /* What has to stay the same for an edit to be written into the text it replaces: place, size, style and font */
-const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o.rot||0,o.font||'',!!o.bold,!!o.italic,o.color||'',o.pf?.ln||'',o.tw||'',o.align||'left',o.patch||'']);
+const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o.rot||0,o.font||'',!!o.bold,!!o.italic,o.color||'',o.pf?.ln||'',o.tw||'',o.align||'left',o.patch||'']).concat(inlKeyMore(o));
+/* background, opacity and line spacing count only when set, so the key of an edit saved before they did stays the same */
+function inlKeyMore(o){const m=[o.bg||'',o.opacity!=null&&o.opacity!==1?o.opacity:'',o.lh&&o.lh!==1.2?o.lh:''];return m.some(x=>x!=='')?'|'+m.join(','):'';}
 const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
 /* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
 function lineChars(m,l){
@@ -11222,6 +11375,23 @@ function lineChars(m,l){
   }
   while(out.length&&/\s/.test(out[out.length-1].ch)) out.pop();
   return out.map(c=>c.ch).join('')===l.text?out:null;
+}
+/* Moves a line's characters to where the PDF's own font puts them: each run's glyph widths (when the font is loaded and
+   has all the run's characters) scaled so the run still ends where it did. lineChars' estimate uses a standard family's widths
+   and is off by a couple of points mid-line. Done once per line. */
+function lineRefine(C,p,m){
+  if(C.rf) return;
+  C.rf=true;
+  const runs=new Map();
+  for(const c of C) if(c.it){const L=runs.get(c.it)||[];L.push(c);runs.set(c.it,L);}
+  for(const [it,L] of runs){
+    const PF=it.font?PdfFonts.load(p.src,it.font,m.page):null;
+    if(!PF||it.dir==='rtl'||L.length!==it.str.length||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
+    const w=L.map(c=>{const g=PF.map.get(c.ch);return g?g.w:charW(c.ch,it.fam)/100;}),tot=w.reduce((a,b)=>a+b,0);
+    if(!(tot>0)) continue;
+    let acc=0;
+    L.forEach((c,k)=>{c.x0=it.ux+it.w*acc/tot;acc+=w[k];c.x1=it.ux+it.w*acc/tot;});
+  }
 }
 /* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
 function charColors(v,l,C){
@@ -11261,6 +11431,7 @@ function keepLine(o,p,t0){
   const I=EditKeep.get(o),pt=o.patch&&p.objs.find(x=>x.id===o.patch),t1=o.text||'';
   if(!I||!pt||t1===t0||/\n/.test(t1)||I.text!==t0) return;
   const {l,C,cols,m}=I,n=t0.length;
+  lineRefine(C,p,m);
   let [a,b]=editSpan(t0,t1);
   if(!a&&!b) return;/* all of it changed: the whole line stays one edit */
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
@@ -11271,8 +11442,8 @@ function keepLine(o,p,t0){
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-    Object.assign(pt,{x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
-      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,(t0.slice(a,n-b).match(/\S/g)||[]).length,0.15].map(v=>Math.round(v*100)/100)]});
+    Object.assign(pt,{gm:1,x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+      base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
@@ -11288,12 +11459,17 @@ function keepLine(o,p,t0){
   TextEdit.done=function(...a){
     const S=this.on,r=d0.apply(this,a);
     const after=()=>{
-      if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&styleKey(S.o)===S.style0) keepLine(S.o,S.p,S.text0);
+      const same=!!(S?.o&&!S.fontSet&&styleKey(S.o)===S.style0);/* before keepLine, which narrows the object to the changed letters */
+      if(S?.fromPdf&&S.o&&S.p?.objs.includes(S.o)&&same) keepLine(S.o,S.p,S.text0);
       /* an edit that stays where its cover is gets written into the text it replaces when saving (inPlace) */
       const o=S?.o;
       if(!o||!S.p?.objs.includes(o)||!o.patch||/\n/.test(o.text||'')) return;
-      if(S.fromPdf) o.inlA=[o.x,o.y];
-      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01) o.inl=inlKey(o);
+      if(!S.fromPdf&&JSON.stringify(o)===S.orig) return;/* nothing changed (the entry may be gone: leave o.inl alone) */
+      if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
+      else if(o.inlA&&o.inlS===undefined){const O=JSON.parse(S.orig);o.inlS=same&&O.inl&&O.inl===inlKey(O)?styleKey(o):null;}/* an edit from before v1.1.4: its style only if it was still inlinable when the session began and the session kept it; null otherwise, so no later session adopts a restyled one */
+      /* written into the original operation only while the size, color, font and so on are still the PDF's own */
+      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
+      else delete o.inl;
     };
     if(r&&typeof r.then==='function') r.then(after);else after();
     return r;
@@ -11543,7 +11719,7 @@ const PdfFonts={
   of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.of(o),tk=I?I.tw:o.tw;
+    const I=this.of(o),tk0=I?I.tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -11581,6 +11757,7 @@ const twinFor=n=>{const u=typeof UserFonts!=='undefined'?UserFonts.keyFor(n):nul
 const Twin={
   faces:new Map(),
   get(k,bold,italic){
+    if(!TWINS[k]) return null;
     const st=(bold?'b':'')+(italic?'i':'')||'r',key=k+st;
     if(this.faces.has(key)) return this.faces.get(key);
     let F=null;
@@ -11589,7 +11766,16 @@ const Twin={
       if(U){
         F={k,st,bytes:U.bytes,t:ttfParse(U.bytes),name:U.ps||TWINS[k].name.replace(/\s+/g,'')};
         /* PostScript (CFF) outlines: embedded as CIDFontType0; a CID-keyed font's codes are CIDs, not glyph ids */
-        if(U.outline==='cff'||sfTag(U.bytes,0)==='OTTO'){F.cff=true;const cc=cffCids(sfTables(U.bytes)['CFF ']);if(cc){F.cid=cc;F.gid=new Map();cc.forEach((c,g)=>F.gid.set(c,g));}}
+        if(U.outline==='cff'||sfTag(U.bytes,0)==='OTTO'){
+          F.cff=true;
+          /* a CID-keyed font whose CIDs differ from its glyph ids is embedded with an identity charset (codes are glyph ids); if that can't be written, its codes stay CIDs */
+          const T=sfTables(U.bytes),cc=cffCids(T['CFF ']);
+          if(cc&&cc.some((c,g)=>c!==g)){
+            const id=cffIdentity(T['CFF ']);
+            if(id&&id!==T['CFF ']){T['CFF ']=id;F.emb=sfBuild(T,0x4F54544F);}
+            else{F.cid=cc;F.gid=new Map();cc.forEach((c,g)=>F.gid.set(c,g));}
+          }
+        }
         try{const ff=new FontFace(TWINS[k].face,U.bytes,{weight:U.st.includes('b')?'700':'400',style:U.st.includes('i')?'italic':'normal'});document.fonts.add(ff);ff.load().catch(()=>{});}catch(e){}
       }else if(b64){
         const bin=atob(b64),bytes=new Uint8Array(bin.length);
@@ -11682,7 +11868,7 @@ PdfWriter.prototype.twinsDone=function(){
   for(const E of this.twins?.values()||[]){
     const t=E.T.t,k=1000/t.upm,G=[...E.used.keys()].sort((a,b)=>a-b),W=[];
     for(const g of G) W.push(g,[Math.round(t.adv[E.T.gid?E.T.gid.get(g)??g:g]*k)]);
-    const ff=ctx.register(ctx.flateStream(E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
+    const ff=ctx.register(ctx.flateStream(E.T.emb||E.T.bytes,E.T.cff?{Subtype:'OpenType'}:{Length1:E.T.bytes.length}));
     const fd=ctx.register(ctx.obj({Type:'FontDescriptor',FontName:E.T.name,Flags:32+(E.T.st.includes('i')?64:0),FontBBox:t.bbox.map(v=>Math.round(v*k)),ItalicAngle:t.ital,
       Ascent:Math.round(t.asc*k),Descent:Math.round(t.desc*k),CapHeight:Math.round(t.cap*k),StemV:E.T.st.includes('b')?120:80,[E.T.cff?'FontFile3':'FontFile2']:ff}));
     const cid=ctx.register(ctx.obj({Type:'Font',Subtype:E.T.cff?'CIDFontType0':'CIDFontType2',BaseFont:E.T.name,CIDSystemInfo:{Registry:PDFString.of('Adobe'),Ordering:PDFString.of('Identity'),Supplement:0},FontDescriptor:fd,DW:1000,W,...(E.T.cff?{}:{CIDToGIDMap:'Identity'})}));
@@ -11808,12 +11994,12 @@ Tools.add({id:'link',label:'Link',icon:'link',key:'l',compact:true,down(e,hit){
 PdfWriter.prototype.links=function(pg,p,plan){
   const L=p.objs.filter(o=>o.type==='link');
   if(!L.length) return;
-  const {PDFArray,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,fx=n=>+nf(n);
+  const {PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,fx=n=>+nf(n);
   let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
   if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
   for(const o of L){
     const b=objAABB(o),A={Type:'Annot',Subtype:'Link',Rect:[b.x+v[0],v[3]-b.y-b.h,b.x+b.w+v[0],v[3]-b.y].map(fx),Border:[0,0,0],F:4,P:pg.ref};
-    if(o.url) A.A={S:'URI',URI:PDFString.of(o.url)};
+    if(o.url) A.A={S:'URI',URI:pdfUri(o.url)};
     else{const t=plan.find(s=>s.p.id===o.page);if(!t) continue;const c=cropOf(t.p);A.Dest=[t.pg.ref,'XYZ',null,fx(t.p.view[3]-c.y),null];}
     arr.push(ctx.register(ctx.obj(A)));
   }
@@ -12823,7 +13009,7 @@ PageOps.prototype.measure=async function(o,P,t){
     const list=p.objs.filter(o=>o.type==='measure'&&o.ann&&(o.pts||[]).length>=4);
     if(!list.length) return;
     const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFString.of(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
     let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
     for(const o of list){
@@ -12832,7 +13018,7 @@ PageOps.prototype.measure=async function(o,P,t){
       const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
         CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
         IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
-        Measure:{Type:'Measure',Subtype:'RL',R:PDFString.of(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+        Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
         AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
       if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
@@ -12870,7 +13056,7 @@ Boot.push(()=>{
    collections), picked once and kept in this browser (IndexedDB). They work like the bundled twins, and ahead of them: an edit of PDF text in a font of the same family
    uses the user's font for characters the PDF's own copy lacks (subsets hold only what the document used), and for
    all of them when the PDF's font isn't embedded; on screen as a FontFace, and embedded in saved files by the twins'
-   embedder (CFF fonts as CIDFontType0 with FontFile3 /OpenType). Variable CFF2 fonts, and fonts whose licence forbids
+   embedder (CFF fonts as CIDFontType0 with FontFile3 /OpenType; a CID-keyed one whose CIDs differ from its glyph ids gets an identity charset in the embedded copy, so the codes are glyph ids). Variable CFF2 fonts, and fonts whose licence forbids
    embedding, are turned away with a reason. */
 Object.assign(ICONS,{fonts:'<path d="M3.5 19L8 5h1.6l4.5 14M5.3 13.6h7"/><path d="M15.5 19v-6a2.6 2.6 0 0 1 5.2 0v6M15.5 15.6h5.2"/>'});
 
@@ -12973,12 +13159,8 @@ function cffCids(c){
 }
 /* A family's key for matching: lower case, letters and digits only, MT and PS endings dropped */
 const sfKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/(psmt|mt|ps)$/,'');
-/* A CFF keyed by glyph names rewritten as CID-keyed, each glyph's CID its glyph id (Adobe-Identity-0): the PDF spec has
-   viewers use a name-keyed font's glyph ids as CIDs, but pdfium (Chrome's viewer) looks CIDs up through the charset, so
-   only a CID-keyed font draws the same everywhere. The Top DICT gets ROS, CIDCount, FDArray and FDSelect, its Private
-   DICT moves into the one Font DICT (with its Subrs after it), and the charset becomes the identity; CharStrings and
-   global subroutines are copied as they are. A CID-keyed font comes back unchanged; null when it can't be read. */
-function cffToCID(c){
+/* The readers and writers of CFF tables that cffToCID and cffIdentity share: INDEX, DICT, and byte joining */
+function cffKit(c){
   const u16=o=>(c[o]<<8)|c[o+1];
   const idx=o=>{
     const n=u16(o);
@@ -13015,6 +13197,15 @@ function cffToCID(c){
     return out;
   };
   const cat=(...A)=>{const n=A.reduce((a,x)=>a+x.length,0),out=new Uint8Array(n);let p=0;for(const x of A){out.set(x,p);p+=x.length;}return out;};
+  return {u16,idx,dict,writeIdx,cat};
+}
+/* A CFF keyed by glyph names rewritten as CID-keyed, each glyph's CID its glyph id (Adobe-Identity-0): the PDF spec has
+   viewers use a name-keyed font's glyph ids as CIDs, but pdfium (Chrome's viewer) looks CIDs up through the charset, so
+   only a CID-keyed font draws the same everywhere. The Top DICT gets ROS, CIDCount, FDArray and FDSelect, its Private
+   DICT moves into the one Font DICT (with its Subrs after it), and the charset becomes the identity; CharStrings and
+   global subroutines are copied as they are. A CID-keyed font comes back unchanged; null when it can't be read. */
+function cffToCID(c){
+  const {u16,idx,dict,writeIdx,cat}=cffKit(c);
   try{
     const hs=c[2],nameI=idx(hs),topI=idx(nameI.end),strI=idx(topI.end),gsI=idx(strI.end);
     if(topI.n!==1) return null;
@@ -13036,6 +13227,52 @@ function cffToCID(c){
     let at=head.length+names.length+top(f).length+strB.length+gs.length;
     f.charset=at;at+=charset.length;f.fds=at;at+=fds.length;f.cs=at;at+=chars.length;f.fda=at;at+=fda(0).length;
     return cat(head,names,top(f),strB,gs,charset,fds,chars,fda(at),priv,subs);
+  }catch(e){return null;}
+}
+/* A CID-keyed CFF whose charset isn't the identity (a glyph's CID differs from its glyph id: a subset of a big font)
+   rewritten with the identity charset, so a saved file's codes can be glyph ids and every viewer, pdfium included,
+   finds the same glyphs whatever it does with the charset. FDSelect (indexed by glyph id), CharStrings, the subroutines
+   and the Font DICTs' other entries (FontMatrix among them) are copied; the file is laid out anew (Top DICT, strings,
+   global subroutines, charset, FDSelect, CharStrings, FDArray, then each Private DICT with its subroutines) with every
+   offset rewritten; the ROS becomes Adobe-Identity-0 and CIDCount the glyph count, as the CIDs are glyph ids now. An identity charset comes back unchanged; null when the font can't be read. */
+function cffIdentity(c){
+  const {u16,idx,dict,writeIdx,cat}=cffKit(c);
+  try{
+    const hs=c[2],nameI=idx(hs),topI=idx(nameI.end),strI=idx(topI.end),gsI=idx(strI.end);
+    if(topI.n!==1) return null;
+    const T=dict(topI.off[0],topI.off[1]),get=op=>T.find(x=>x.op===op);
+    if(!get(1230)) return null;
+    const cs=get(17),fda=get(1236),fds=get(1237),chs=get(15);
+    if(!cs||!fda||!fds||!chs||chs.vals[0]<=2) return null;
+    const csI=idx(cs.vals[0]),n=csI.n,fa=idx(fda.vals[0]),fo=fds.vals[0];
+    const ident=cffCids(c);
+    if(!ident||ident.every((v,g)=>v===g)) return c;
+    let fdsB;
+    if(c[fo]===0) fdsB=c.subarray(fo,fo+1+n);
+    else if(c[fo]===3) fdsB=c.subarray(fo,fo+5+3*u16(fo+1));
+    else return null;
+    const i5=v=>[29,(v>>>24)&255,(v>>>16)&255,(v>>>8)&255,v&255];
+    const charset=Uint8Array.from(n>1?[2,0,1,((n-2)>>8)&255,(n-2)&255]:[0]);
+    /* the CIDs are glyph ids now, so the ROS says Adobe-Identity-0 (as cffToCID writes it) and CIDCount is the glyph count */
+    const enc=s=>Uint8Array.from(s,ch=>ch.charCodeAt(0)),strs=[...strI.items,enc('Adobe'),enc('Identity')],sA=391+strI.n,sI=sA+1;
+    const top=f=>writeIdx([Uint8Array.from(T.flatMap(x=>x.op===1230?[...i5(sA),...i5(sI),...i5(0),12,30]:x.op===1234?[...i5(n),12,34]:x.op===15?[...i5(f.charset),15]:x.op===17?[...i5(f.cs),17]:x.op===1236?[...i5(f.fda),12,36]:x.op===1237?[...i5(f.fds),12,37]:[...x.raw]))]);
+    /* each Font DICT's Private DICT, with the subroutines it points to, as one block */
+    const blocks=[],fds0=[];
+    for(let i=0;i<fa.n;i++){
+      const D=dict(fa.off[i],fa.off[i+1]),pv=D.find(x=>x.op===18);
+      if(!pv||pv.vals.length<2) return null;
+      const size=pv.vals[0],po=pv.vals[1],P=dict(po,po+size),sub=P.find(x=>x.op===19);
+      let end=po+size;
+      if(sub){if(sub.vals[0]<0) return null;end=Math.max(end,idx(po+sub.vals[0]).end);}
+      blocks.push(c.subarray(po,end));fds0.push({D,size});
+    }
+    const fdaB=offs=>writeIdx(fds0.map((f,i)=>Uint8Array.from([...f.D.filter(x=>x.op!==18).flatMap(x=>[...x.raw]),...i5(f.size),...i5(offs[i]),18])));
+    const head=c.subarray(0,hs),names=c.subarray(nameI.o,nameI.end),strB=writeIdx(strs),gs=c.subarray(gsI.o,gsI.end),chars=c.subarray(csI.o,csI.end);
+    const f={charset:0,fds:0,cs:0,fda:0};
+    let at=head.length+names.length+top(f).length+strB.length+gs.length;
+    f.charset=at;at+=charset.length;f.fds=at;at+=fdsB.length;f.cs=at;at+=chars.length;f.fda=at;at+=fdaB(blocks.map(()=>0)).length;
+    const offs=blocks.map(b=>{const o=at;at+=b.length;return o;});
+    return cat(head,names,top(f),strB,gs,charset,fdsB,chars,fdaB(offs),...blocks);
   }catch(e){return null;}
 }
 /* What a font answers to: its family's key (it groups the styles), other names it goes by, and its PostScript name's key */
@@ -13103,7 +13340,7 @@ const UserFonts={
     for(const I of PdfFonts.cache.values()) I.tw=twinFor(I.bn);
     PdfFonts.faces?.clear();
     Measure.reset();
-    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){}
+    for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){console.warn('Folio: could not repaint after the font list changed',e);}
   },
   async add(files){
     let n=0;
@@ -13225,7 +13462,7 @@ Drops.push(files=>{const F=files.filter(isFontFile);if(!F.length||F.length!==fil
   };
 }
 const FontPick={
-  cur(o){return o.pf?'pdf':o.tw||'std:'+(o.font||'sans');},
+  cur(o){return o.pf?'pdf':o.tw&&TWINS[o.tw]?o.tw:'std:'+(o.font||'sans');},
   families(o){
     const F=[],pf=o.pf||o.pf0;
     if(pf){const I=PdfFonts.cache.get(pf.src+'|'+pf.ln);F.push({id:'pdf',name:I?.label||String(pf.bn||'PDF font').replace(/^[A-Z]{6}\+/,''),group:'This PDF',st:[],css:I?`"${I.ln}"`:null,note:'Detected in the PDF'});}
@@ -13240,6 +13477,7 @@ const FontPick={
   apply(list,p,id,st,from){
     const S=TextEdit.on;
     if(!S) History.push('Change font');
+    const fk=fontKey,k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
       if(o.pf) o.pf0=o.pf;
@@ -13251,7 +13489,7 @@ const FontPick={
     }
     Prefs.set('fontMRU',mruPush(Prefs.get('fontMRU',[]),id));
     objsChanged(p);
-    if(S){TextEdit.style();S.ta?.focus({preventScroll:true});}
+    if(S){S.fk0??=k0;S.fontSet=fk(S.o)!==S.fk0;/* the font differs from the session's starting one: counts as a style change (streams.js, text.js) */TextEdit.style();S.ta?.focus({preventScroll:true});}
   },
   open(list,p,from){
     list=(list||[]).filter(o=>o?.type==='text');
@@ -14238,7 +14476,7 @@ const Lib={
       setZoom(z>0&&isFinite(z)?z:fitZ('auto'),{mode:zm,keep:false});
       App.dirty=false;
       goToPage(Math.max(0,Math.min(App.pages.length-1,vw.cur||0)));
-      Inspector.render();bus.emit('doc');this.ui();
+      Inspector.render();bus.emit('doc');this.ui();this.refontAll();
       LibDB.tx(['docs'],'readwrite',S=>S.docs.put({...meta,opened:this.opened})).catch(()=>{});
       if(WM.on(0)&&meta.thumbV!==2) this.reThumb(id);
       return true;
@@ -14247,22 +14485,31 @@ const Lib={
       return false;
     }finally{Busy.end();}
   },
-  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo) */
-  async refont(v){
-    const p=v.p;
-    if(!App.fromLib||p.src==null||v._refont) return;
-    const todo=p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o));
-    if(!todo.length) return;
-    v._refont=true;
-    try{
-      const page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
-      for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
-      for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
-      let ch=0;
-      for(const o of todo){const n=by.get(o.pf.bn);if(n){o.pf={...o.pf,ln:n};ch++;}}
-      if(ch) Viewer.refresh(p);
-    }catch(e){console.warn('Folio: the fonts of a reopened document',e);}
-  }
+  /* edits in the PDF's own fonts find them again by base name once the page's fonts are loaded (no change to undo): after a document is reopened, switched back to or restored */
+  pends:new WeakMap(),/* a page -> the run in flight, so callers share one */
+  unbound(p){return p&&p.src!=null?p.objs.filter(o=>o.pf?.src===p.src&&o.pf.bn&&!PdfFonts.of(o)):[];},
+  /* needs no view: the page's fonts come from its operator list. Resolves to whether an edit got its font back */
+  refontPage(p){
+    if(!this.unbound(p).length) return Promise.resolve(false);
+    let r=this.pends.get(p);
+    if(r) return r;
+    r=Promise.resolve().then(async()=>{/* after the map entry is set: a throw before the first await can't leave a settled promise in it */
+      try{
+        const todo=this.unbound(p),page=await App.sources.get(p.src).pdf.getPage(p.si+1),ol=await page.getOperatorList(),names=new Set(),by=new Map();
+        for(let i=0;i<ol.fnArray.length;i++) if(ol.fnArray[i]===pdfjsLib.OPS.setFont) names.add(ol.argsArray[i][0]);
+        for(const n of names){const I=PdfFonts.load(p.src,n,page);if(I?.bn&&!by.has(I.bn)) by.set(I.bn,n);}
+        let ch=0;
+        for(const o of todo){const n=by.get(o.pf.bn);if(n){const k0=o.inl&&inlKeyNoLn(o.inl),k=k0!=null&&k0===inlKeyNoLn(inlKey(o));/* a key that differs only in the font's loaded name counts as valid */o.pf={...o.pf,ln:n};if(k) o.inl=inlKey(o);/* a valid inline key stays valid across the rebind */ch++;}}
+        return ch>0;
+      }catch(e){console.warn('Folio: the fonts of a reopened document',e);return false;}
+      finally{this.pends.delete(p);}
+    });
+    this.pends.set(p,r);
+    return r;
+  },
+  async refont(v){if(await this.refontPage(v.p)) Viewer.refresh(v.p);},
+  /* every page at once, for after a document comes back and before the writer */
+  async refontAll(){await Promise.all(App.pages.map(async p=>{if(await this.refontPage(p)&&App.pages.includes(p)) Viewer.refresh(p);}));}
 };
 /* Settings: every setting Folio keeps (more come with the later parts) */
 const Settings={
@@ -14314,6 +14561,8 @@ const Settings={
 bus.on('dirty',()=>{if(App.dirty&&App.pages.length) Lib.changed();else Lib.ui();});
 bus.on('reset',()=>Lib.reset());
 bus.on('text',v=>Lib.refont(v));
+/* the writer needs the PDF's fonts bound whatever has rendered (Save, Export, Print, Extract and Split all go through build) */
+{const b0=PdfWriter.prototype.build;PdfWriter.prototype.build=async function(pages,...a){await Promise.all((pages||[]).map(p=>Lib.refontPage(p)));return b0.call(this,pages,...a);};}
 bus.on('cur',()=>Lib.viewLater());
 bus.on('zoom',()=>Lib.viewLater());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&Lib.on()&&App.pages.length&&Lib.ver!==Lib.saved) Lib.save();});
@@ -14420,6 +14669,7 @@ const Docs={
       bus.emit('doc');bus.emit('pages');
     }finally{App.resumed=false;}
     Lib.ui();this.render();
+    Lib.refontAll();/* the pages far from the scroll don't render, so their edits would wait for the writer */
   },
   /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
   async close(id){
@@ -16357,7 +16607,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.2.0';
+const FOLIO_BUILD='v1.1.4';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
