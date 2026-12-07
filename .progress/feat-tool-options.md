@@ -123,3 +123,4 @@ Group C done (CC1 confirmed, fixed): save.js `inkPad` (half the width less the n
 
 ## Next step
 Fix round 2 group D (an implementer agent).
+Review of group C: CC1 checked (its three checks fail on the old writer, pass now); moved annRect's comment back above annRect.

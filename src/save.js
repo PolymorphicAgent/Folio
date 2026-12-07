@@ -137,13 +137,13 @@ function headOps(kind,x,y,dir,sw){
   if(kind==='diamond'){const d=r*1.3;return `${P(x-d,y)} m ${P(x,y-d)} l ${P(x+d,y)} l ${P(x,y+d)} l h f\n`;}
   return '';
 }
-/* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
 /* The room an ink's stroke needs past its box: half the width less the nearest point's distance to an edge (0 for a stroke just drawn, more once its width grew or the drawing shrank) */
 function inkPad(o,sw){
   let dm=Infinity;
   for(const P of o.paths||[]) for(let i=0;i+1<P.length;i+=2) dm=Math.min(dm,P[i]*o.w,(1-P[i])*o.w,P[i+1]*o.h,(1-P[i+1])*o.h);
   return dm===Infinity?0:Math.max(0,sw/2-dm);
 }
+/* An annotation's /Rect: the box (grown by pad) after its frame, as an upright rectangle in PDF space */
 function annRect(o,v,pad=0){
   const M=boxCM(o,v),xs=[],ys=[],lo=n=>Math.floor(n*100)/100,hi=n=>Math.ceil(n*100)/100;
   for(const [x,y] of [[-pad,-pad],[o.w+pad,-pad],[-pad,o.h+pad],[o.w+pad,o.h+pad]]){xs.push(M[0]*x+M[2]*y+M[4]);ys.push(M[1]*x+M[3]*y+M[5]);}
