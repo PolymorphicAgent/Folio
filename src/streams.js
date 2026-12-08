@@ -697,6 +697,33 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
     if(M.length){const m=await ImgModel.get(hit.p),g=m&&imgAt(m,hit,hit.p);if(g&&M.some(q=>quadsHit(g.q,q))){if(!quiet) toast('That image was redacted.');return false;}}
     return at0.call(this,hit,quiet);
   };
+  /* Every other way to take out, copy or download an image refuses too (the menu and the toast call take directly; the
+     copy and the download read the image's pixels), so a redacted image's pixels never leave under a mark (S-redact-7) */
+  const take0=ImgEdit.take;
+  ImgEdit.take=async function(p,g,m){
+    if(g&&redHit(p,[g.q])){toast('That image was redacted.');return;}
+    return take0.call(this,p,g,m);
+  };
+  const pf0=ImgOut.pdfFile;
+  ImgOut.pdfFile=async function(p,g,m){
+    if(g&&redHit(p,[g.q])) return null;
+    return pf0.call(this,p,g,m);
+  };
+  const redImgAt=hit=>{const m=hit&&ImgModel.peek(hit.p),g=m&&imgAt(m,hit,hit.p);return !!g&&redHit(hit.p,[g.q]);};
+  const menu0=Hooks.pageMenu;
+  Hooks.pageMenu=(L,hit)=>{
+    menu0?.(L,hit);
+    if(!redImgAt(hit)) return;
+    const gone=['Edit this image','Copy image','Download image'];
+    for(let i=L.length-1;i>=0;i--) if(L[i]&&gone.includes(L[i].label)) L.splice(i,1);
+    while(L[L.length-1]==='-') L.pop();
+  };
+  const hint0=noTextHint;
+  noTextHint=p=>{
+    const d=lastDown,hit=d&&pageAtPoint(d.x,d.y);
+    if(redImgAt(hit)){toast('That image was redacted.');return;}
+    hint0(p);
+  };
 }
 
 /* ===== Stage 4 part 5c follow-ups: a text edit keeps the rest of its line =====

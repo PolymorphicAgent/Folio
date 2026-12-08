@@ -1729,6 +1729,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* S-redact-3: an image wholly under an applied mark, none taken out: its pixels leave the file, not only its Do */
   {const r=await cwSave('images.pdf',{marks:[{id:'cwim1',x:330,y:350,w:170,h:150}]},cwApply),F=facts(r.out,{px:[[0,350,370,470,480]]}),F0=facts(path.join(D7,'images.pdf'));
    ok('an image wholly under an applied mark, with none taken out, is gone from the saved file (one image stream fewer) and the mark is black',r.info.hid===0&&F0.images>=2&&F.images===F0.images-1&&F.px?.[0]?.[4]<30,[r.info,F0.images,F.images,F.px]);}
+  /* S-redact-7: an image partly under an applied mark can't be taken out, copied or downloaded: the menu, the toast and the shared functions refuse, and the saved file has no unredacted copy */
+  {let g7=null;
+   const r=await cwSave('images.pdf',{marks:[{id:'cwrm7',x:150,y:250,w:300,h:150}]},async pg=>{
+     await cwApply(pg);
+     g7=await pg.evaluate(async()=>{
+       const f=__f,fi=__fi,p=f.App.pages[0],v=f.Viewer.views.get(p.id),m=await f.ImgModel.get(p),hit={v,p,x:180,y:260},g=fi.imgAt(m,hit,p),o={g:!!g};
+       const labels=h=>{const L=[];fi.Hooks.pageMenu(L,h);return L.map(x=>x.label).filter(Boolean);};
+       const tx=()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|');
+       o.menu=labels(hit);
+       const xs=g.q.filter((_,i)=>i%2===0),ys=g.q.filter((_,i)=>i%2===1),out={v,p,x:Math.max(...xs)-2,y:Math.min(...ys)+2};
+       o.outIn=fi.imgAt(m,out,p)===g;o.menuOut=o.outIn?labels(out):null;
+       o.take=await f.ImgEdit.take(p,g,m);o.hid=(p.hid||[]).length;o.toast=tx();
+       o.pdf=await fi.ImgOut.pdfFile(p,g,m);
+       const free=f.App.pages[0].objs.filter(x=>x.type==='image').length;o.imgs=free;
+       return o;});
+   });
+   const F=facts(r.out,{pic:[[0,160,260,440,390]]}),F0=facts(path.join(D7,'images.pdf')),M=F.pic?.[0];
+   ok('a redacted image: Edit this image, Copy image and Download image are left out of the page menu, taking it out refuses with a toast, and the shared download function refuses',g7?.g&&g7.menu.length>0&&!g7.menu.some(x=>/Edit this image|Copy image|Download image/.test(x))&&g7.outIn&&!g7.menuOut.some(x=>/Edit this image|Copy image|Download image/.test(x))&&g7.hid===0&&/That image was redacted/.test(g7.toast)&&g7.pdf===null,[g7]);
+   ok('after those refusals the saved page is a picture black inside the mark, not the image with its pixels',r.info.hid===0&&!!M&&M[0]<30&&M[1]<30&&M[2]<30&&F.images<F0.images,[r.info,F.pic,F.images,F0.images]);}
   /* an image taken out, then replaced by another picture (a new asset): the original's stream leaves the file with its name (the prune is by dropped names) */
   {const F0=facts(path.join(D7,'images.pdf')),r=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from),a=f.App.assets.get(o.asset),b={...a,id:'a_cwrep',hash:undefined};f.History.push('Replace');f.App.assets.set(b.id,b);o.asset=b.id;f.objsChanged(p);});}),F=facts(r.out,{});
    ok('an image taken out and replaced by another picture: the original is gone from the saved file (the replacement takes its place, one stream for the two)',r.info.hid===1&&F.images===F0.images,[r.info,F0.images,F.images]);}
