@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 2 (below), then an Opus re-review of the round, then the main session's browser check and merge preparation.
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -36,6 +36,13 @@ Opus re-review of the fix round (main session)
 - [x] H6 sharedimg.pdf: the two pages share one /Resources dictionary; check (c) proven against an in-place prune.
 - [x] H7 testing.md: the two fixtures.
 - [x] The suites (unit, server, browser) after the round.
+
+## Review round 2 (the Opus re-review of f9e0096, 2026-12-07)
+1 must-fix and 2 nits, all confirmed. The brief with the evidence and the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116b_fixes.md.
+- [ ] H8 (must-fix) Shared and inherited resource dictionaries: inPlace records the refs of the pictures whose Do it dropped (both paths); one shared 'which names does this content draw' scan; after the page loop and before sweepDoc, every saved page and reachable form that lists such a ref without drawing it gets its own clone without the name; a fixture and checks that fail before the fix.
+- [ ] H9 The readability decision comes before the covers block, so notes.under isn't bumped for a page saved as a picture.
+- [ ] H10 pdf-output.md and S-redact-3 say exactly what the code does.
+- [ ] The suites (unit, server, browser) after the round.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
