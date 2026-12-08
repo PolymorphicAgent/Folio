@@ -1704,6 +1704,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* S-redact-3: an image wholly under an applied mark, none taken out: its pixels leave the file, not only its Do */
   {const r=await cwSave('images.pdf',{marks:[{id:'cwim1',x:330,y:350,w:170,h:150}]},cwApply),F=facts(r.out,{px:[[0,350,370,470,480]]}),F0=facts(path.join(D7,'images.pdf'));
    ok('an image wholly under an applied mark, with none taken out, is gone from the saved file (one image stream fewer) and the mark is black',r.info.hid===0&&F0.images>=2&&F.images===F0.images-1&&F.px?.[0]?.[4]<30,[r.info,F0.images,F.images,F.px]);}
+  /* an image taken out, then replaced by another picture (a new asset): the original's stream leaves the file with its name (the prune is by dropped names) */
+  {const F0=facts(path.join(D7,'images.pdf')),r=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from),a=f.App.assets.get(o.asset),b={...a,id:'a_cwrep',hash:undefined};f.History.push('Replace');f.App.assets.set(b.id,b);o.asset=b.id;f.objsChanged(p);});}),F=facts(r.out,{});
+   ok('an image taken out and replaced by another picture: the original is gone from the saved file (the replacement takes its place, one stream for the two)',r.info.hid===1&&F.images===F0.images,[r.info,F0.images,F.images]);}
   /* two overlapping images taken out, in either order, keep the order of the page's content */
   for(const [lab,pts] of [['the first image first',[[100,310],[350,200]]],['the second image first',[[350,200],[100,310]]]]){
     const r=await cwSave('overlap.pdf',{pts}),F=facts(r.out,{px:[[0,220,220,270,260],[0,80,300,120,320]]});

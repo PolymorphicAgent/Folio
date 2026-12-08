@@ -481,6 +481,7 @@ Object.assign(PdfWriter.prototype,{
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
         if(!draw){edits.push([d.i,'']);if(d.name!=null) gone.add(d.name);continue;}
         edits.push([d.i,'q\n'+cmExact(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        if(!same&&d.name!=null) gone.add(d.name);/* another picture is drawn in its place: the original leaves with its name */
         skip.add(o.id);
         if(o.from.patch) skip.add(o.from.patch);
       }
