@@ -146,7 +146,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
 
 ## Next step
-Opus re-review of fix round 2 and the merge (main session)
+Review round 3, group I (ZI1, ZIN1, ZIN2): see "Review round 3" below and the brief rv130c_fixes.md.
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -236,3 +236,22 @@ Left for the check: run the browser suite (FOLIO_PART=2 covers the new check); m
 Next step: the port check (done). Suites after the merge: unit 424, server 64, browser 873, 0 failed.
 - Port check (independent): inPlace read against both parents, save.js, docs, page.py names and smoke.js check names: nothing lost. Browser part 2 clean: 346 pass before, 347 after the repair. Each piece broken in the working file (restored, rebuilt): (a) dropGone call removed: 9 fail (sharedres, inheritres, formres, partres, duplicate, Extract x2 ...); (c) left-out loop skipped: the 2 Extract checks fail; (d) `&&!only` removed: the record-only back-zone check fails (leftOnly 1). (b) bareNames returning an empty Set did NOT fail the formimg check (that fixture's form draws a different name, which the prune never removes). Repaired: formsame.pdf fixture (page.py) and a check in smoke.js after formimg, where the form draws the same name as the page's dropped Do; it fails with the empty Set (names lose /ImPhoto) and passes with bareNames.
 - Suites after the merge (own logs feat-stacking-*.log, HEAD e9efa74 plus this note): unit 424 passed, server 64 passed, browser 873 passed, 0 failed, 0 known.
+
+## Review round 3 (the second re-review, of fix round 2 and the merge; the brief is C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv130c_fixes.md, copied below as a checklist)
+The re-review found one walk defect (nested margin clips), one stale record (S-redact-3 'not as a hotfix', reported twice), two items its skeptics judged not defects of this branch (the round-trip drag's missing browser check: add it; cropped-away pixels under a mark: record as S-redact-8, no code) and eight nits. A narrow Opus re-review of this round follows it.
+Group I, the walk: the least-clipped boundary among nested margin clips, the half-page check, the layer wording:
+- [ ] ZI1 When there is no clip-free boundary, the fallback takes the earliest boundary even if a tighter margin clip, already closed before the image, is in...
+- [ ] ZIN1 The ZF1 unit check 'a half-page clip closed before the image' passes on the code before the fix (nit)
+- [ ] ZIN2 The docs say the back zone always goes into the image's layer on a layered page, but the code keeps it outside the layer when nothing is painted be...
+Group J, the rest: the S-redact-3 record, the round-trip drag's browser check, the cropped-image gap recorded, the menu's separators, docs:
+- [ ] ZJ1 The roadmap's v1.3.0 line and decisions.md M5 still say S-redact-3 ships with this version 'rather than as a hotfix'
+- [ ] ZJ1b decisions.md M5 and the roadmap's v1.3.0 section still say S-redact-3 ships with v1.3.0 'not as a hotfix', which contradicts the merged v1.1.6 hotfix
+- [ ] ZJ2 ZHN3's Drag.move wiring has no check: removing the restoreBack call passes every suite
+- [ ] ZJ3 A taken-out image cropped before Apply keeps the pixels under a later mark: saved in the file, and handed out after Remove crop
+- [ ] ZJN1 Right-clicking a redacted image leaves two separators in a row in the page menu (nit)
+- [ ] ZJN2 decisions.md M7 says the back block is never put inside optional content, but round 2 (ZF2) puts it inside the image's own layer (nit)
+- [ ] ZJN3 model.md still says a save runs operator lists for every page whose from-objects lack from.n (nit)
+- [ ] ZJN4 head.html's z-table comment still says a dragged image is 'in the front zone from its first move' (nit)
+- [ ] ZJN5 files.md's list of the stacking-zones pure block leaves out orderUnknown and restoreBack (nit)
+- [ ] ZJN6 pdf-output.md's merged redaction paragraph says a record-only run sends no image into the writer's embedded images, but the hid branch still embeds...
+- [ ] The suites (unit, server, browser) after the round.
