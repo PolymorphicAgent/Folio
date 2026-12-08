@@ -1717,6 +1717,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pE.keyboard.press(']');await wE(150);
     ok('E1: with the options open and the slider focused, ] changes the size and the slider',await erSzE()===12&&await eE(()=>+document.querySelector('.to-pop input[type=range]').value)===12,[await erSzE()]);
     await pE.keyboard.press('Escape');await wE(120);
+    /* v1.3.1: a comment sent behind is page content, so the Eraser leaves it alone (a real comment ink is erased first, so "left alone" is told from "eraser broken") */
+    await resetE();
+    await addE({k:'ink',id:'ec1',P:[[100,100,150,100,200,100,250,100,300,100]]});
+    await addE({k:'ink',id:'ef1',P:[[100,200,150,200,200,200,250,200,300,200]]});
+    await addE({k:'shape',id:'ef2',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await eE(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['ef1','ef2']);f.arrange('back');f.Sel.clear();f.setTool('eraser');});await wE(250);
+    ok('the flat ink and shape of the Eraser check were made through the real Arrange path (flat, no ann)',await eE(()=>['ef1','ef2'].every(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o.flat===true&&!('ann' in o);})));
+    const flJsE=()=>eE(()=>JSON.stringify(['ef1','ef2'].map(id=>__f.App.pages[0].objs.find(x=>x.id===id))));
+    const ec0=await eE(()=>JSON.stringify(__f.App.pages[0].objs.find(x=>x.id==='ec1').paths));
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    ok('Eraser control: a real comment ink is rubbed and cut',await eE(c=>JSON.stringify(__f.App.pages[0].objs.find(x=>x.id==='ec1')?.paths)!==c,ec0));
+    const flE0=await flJsE(),stE0=await stepsE();
+    await rubE('mouse',1,[[200,188],[200,200],[200,212]]);
+    await rubE('mouse',1,[[340,288],[340,325],[340,360]]);
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'whole'}));
+    await rubE('mouse',1,[[100,188],[200,200],[300,212]]);
+    await rubE('mouse',1,[[300,325],[340,325],[380,325]]);
+    ok('Eraser: rubbing across a flat ink and a flat shape (partly and wholly) changes neither, and adds no undo step',await flJsE()===flE0&&await stepsE()===stE0,[stE0,await stepsE()]);
     /* a saved size survives a reload */
     await eE(()=>__f.CmStyle.save('eraser',{size:23}));await pE.reload();await pE.waitForFunction(()=>window.__f);
     ok('a saved Eraser size survives a reload',await eE(()=>__f.CmStyle.get('eraser').size===23));
@@ -2575,6 +2593,133 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Arrange that changes nothing (a second Send backward on an object already at the back) leaves the undo and redo stacks, the document’s dirty flag and the order alone, and says so',
       arS.first.z==='back'&&/Behind the page/.test(arS.first.t)&&arS.before.r===1&&arS.after.u===arS.before.u&&arS.after.r===1&&arS.after.d===false&&arS.after.order===arS.before.order&&arS.after.z==='back'&&/Already at the back/.test(arS.after.t)
       &&arS.afterBack.u===arS.before.u&&arS.afterBack.d===false&&/Already at the back/.test(arS.afterBack.t),arS);
+  }
+  {/* v1.3.1: Arrange among comments and past them: the plan, the toast, the dialog, undo, the file's order, and what leaves a flat item alone */
+    const pCb=await b.newPage({viewport:{width:1600,height:1000}});pCb.on('pageerror',e=>errs.push('comments behind: '+e.message));
+    await pCb.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCb=(f,a)=>pCb.evaluate(f,a),wCb=ms=>pCb.waitForTimeout(ms);
+    await pCb.goto('http://127.0.0.1:'+HP+'/index.html');await pCb.waitForFunction(()=>window.__f);
+    const [fcCb]=await Promise.all([pCb.waitForEvent('filechooser'),pCb.click('#hmain .tile[data-act="open"]')]);
+    await fcCb.setFiles(path.join(D7,'test.pdf'));await pCb.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+    await eCb(()=>{
+      window.__mk=(id,x,y,ann)=>({id,type:'shape',shape:'rect',x,y,w:70,h:40,stroke:'#C00000',sw:2,fill:'#FFE0E0',rot:0,ann});
+      window.__cms=(id,txt,re)=>({by:'Me',at:7,txt,re:re||[]});
+      window.__set=(list,sel)=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.History.clear();f.Sel.clear();p.objs=list;f.objsChanged(p);f.Sel.set(p.id,sel||[]);f.App.dirty=false;document.querySelectorAll('.toast').forEach(t=>t.remove());};
+      window.__st=id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),el=document.querySelector('.ob[data-oid="'+id+'"]');
+        return {has:!!o,flat:o?.flat===true,ann:o?'ann' in o:null,z:o?.z,cls:el?el.className:'',order:p.objs.map(x=>x.id).join(),u:f.History.undo.length,r:f.History.redo.length,lab:f.History.undo.at(-1)?.label,dirty:f.App.dirty,
+          t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),tundo:!![...document.querySelectorAll('.toast button')].find(x=>/Undo/.test(x.textContent)),dlg:!!document.querySelector('.dlg')};};
+      window.__btn=t=>{const x=[...document.querySelectorAll('.dlg button')].find(y=>y.textContent===t);x?.click();return !!x;};
+    });
+    const stCb=id=>eCb(i=>__st(i),id),jsCb=()=>eCb(()=>JSON.stringify(__f.App.pages[0].objs));
+    /* Send backward on a comment shape with no text and no replies: page content at once, one undo step, a toast with Undo */
+    await eCb(()=>{const m=__mk;__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},m('cb',40,60,__cms('cb','',[])),m('cc',140,60,__cms('cc','',[]))],['cb']);});
+    const cb0=await jsCb(),cbS0=await stCb('cb');
+    await eCb(()=>__f.arrange('backward'));await wCb(150);
+    const cb1=await stCb('cb');
+    ok('Send backward on a comment shape with no text or replies: it becomes page content (flat, no ann), in one undo step, a toast with Undo, no dialog',
+      cb1.flat&&cb1.ann===false&&/z-front/.test(cb1.cls)&&!/\bcm\b/.test(cb1.cls)&&cb1.u===cbS0.u+1&&cb1.lab==='Send backward'&&/Now part of the page: other PDF apps won’t list it as a comment\./.test(cb1.t)&&cb1.tundo&&!cb1.dlg&&cb1.order==='cb,fr,cc'&&cb1.dirty,[cbS0,cb1]);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    const cb2=await stCb('cb');
+    ok('Undo makes it a comment again: ann (text, replies, author, date) and the order exactly as before',await jsCb()===cb0&&cb2.ann===true&&cb2.flat===false&&/\bcm\b/.test(cb2.cls)&&cb2.u===cbS0.u,[cb2]);
+    await eCb(()=>__f.History.redoNow());await wCb(150);
+    const cb3=await stCb('cb');
+    ok('Redo makes it page content again',cb3.flat&&cb3.ann===false&&cb3.order==='cb,fr,cc',cb3);
+    /* Send to back: the back zone */
+    await eCb(()=>{__set([__mk('cb',40,60,__cms('cb','',[])),__mk('cc',140,60,__cms('cc','',[]))],['cc']);});
+    await eCb(()=>__f.arrange('back'));await wCb(150);
+    const cb4=await stCb('cc');
+    ok('Send to back on a comment shape: page content in the back zone (z back, z-back class, no cm), one step labelled Send to back',cb4.flat&&cb4.ann===false&&cb4.z==='back'&&/z-back/.test(cb4.cls)&&!/\bcm\b/.test(cb4.cls)&&cb4.u===1&&cb4.lab==='Send to back'&&cb4.tundo,cb4);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    ok('Undo brings the back-zone item back as a comment with no z',await eCb(()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='cc');return !!o.ann&&!o.flat&&o.z===undefined;}));
+    /* the dialog: a comment with text and one reply */
+    const dlgSet=()=>eCb(()=>{const f=__f;__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'reply'}])),__mk('ce',140,60,__cms('ce','',[]))],['cd']);});
+    await dlgSet();const d0=await jsCb(),dS0=await stCb('cd');
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dlgT=await eCb(()=>({title:document.querySelector('.dlg h2,.dlg .dlg-t,.dlg header')?.textContent||'',text:document.querySelector('.dlg').textContent,btns:[...document.querySelectorAll('.dlg button')].map(x=>x.textContent),u:__f.History.undo.length}));
+    ok('the dialog asks first when a comment with text and a reply would become page content: its title, the counts, the command’s name as the button, no undo step yet',/Make it part of the page\?/.test(dlgT.text)&&/Its comment and 1 reply will be deleted\./.test(dlgT.text)&&dlgT.btns.includes('Send backward')&&dlgT.btns.includes('Cancel')&&dlgT.u===dS0.u,dlgT);
+    await SHOT(pCb,'arrange-dialog-flatten.png');
+    await eCb(()=>__f.arrange('back'));await wCb(100);
+    ok('a second Arrange while the dialog is open does nothing (one dialog, nothing changed)',(await eCb(()=>document.querySelectorAll('.dlg').length))===1&&(await jsCb())===d0&&(await stCb('cd')).u===dS0.u);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
+    ok('Cancel leaves everything as it was and adds no undo step',(await jsCb())===d0&&(await stCb('cd')).u===dS0.u&&!(await stCb('cd')).dlg);
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);await pCb.keyboard.press('Escape');await wCb(450);
+    ok('Escape leaves everything as it was and adds no undo step',(await jsCb())===d0&&(await stCb('cd')).u===dS0.u&&!(await stCb('cd')).dlg);
+    /* confirming: a popover open on the item is closed, one undo step */
+    await eCb(()=>{const f=__f,p=f.App.pages[0];f.CmPop.open(p.objs.find(x=>x.id==='cd'),p);});await wCb(200);
+    const popOpen=await eCb(()=>!!__f.CmPop.cur);
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    await eCb(()=>__btn('Send backward'));await wCb(300);
+    const d1=await stCb('cd');
+    ok('confirming makes it page content in one undo step and closes the popover open on it',popOpen&&d1.flat&&d1.ann===false&&d1.u===dS0.u+1&&d1.lab==='Send backward'&&!d1.dlg&&!await eCb(()=>!!__f.CmPop.cur)&&/Now part of the page/.test(d1.t),[popOpen,d1]);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    ok('undo brings its comment text and reply back',await eCb(()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='cd');return o.ann.txt==='x'&&o.ann.re.length===1&&o.ann.re[0].txt==='reply'&&o.ann.by==='Me'&&o.ann.at===7&&!o.flat;}));
+    /* several items: the counts are totals, the title and button are plural-neutral */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'a'},{id:'r2',by:'T',at:3,txt:'b'}])),__mk('ce',140,60,__cms('ce','y',[]))],['cd','ce']);});
+    await eCb(()=>__f.arrange('back'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dm=await eCb(()=>document.querySelector('.dlg').textContent);
+    ok('the dialog for several items says Make them part of the page and counts the totals',/Make them part of the page\?/.test(dm)&&/2 comments and 2 replies will be deleted\./.test(dm),dm);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
+    /* a text box asks nothing, and a shape with only a blank text and an empty replies list asks nothing (above) */
+    await eCb(()=>{const f=__f,p=f.App.pages[0],t=__fi.mkText(p,'Hello');Object.assign(t,{id:'ct',x:40,y:200,w:120,h:40,ann:__cms('ct','')});__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},t],['ct']);});
+    await eCb(()=>__f.arrange('backward'));await wCb(200);
+    const ct1=await stCb('ct');
+    ok('a comment text box becomes page content without asking: its text stays',ct1.flat&&ct1.ann===false&&!ct1.dlg&&await eCb(()=>__f.App.pages[0].objs.find(x=>x.id==='ct').type==='text'),ct1);
+    /* the toast's Undo while the dialog is open: the confirm then changes nothing */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cb',40,60,__cms('cb','',[])),__mk('cd',140,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'a'}]))],['cb']);});
+    await eCb(()=>__f.arrange('backward'));await wCb(150);
+    const tu0=await stCb('cb');
+    await eCb(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['cd']);});
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    await eCb(()=>{[...document.querySelectorAll('.toast button')].find(x=>/Undo/.test(x.textContent))?.click();});await wCb(250);
+    const tu1=await jsCb();
+    await eCb(()=>__btn('Send backward'));await wCb(300);
+    const tu2=await stCb('cd');
+    ok('the toast’s Undo clicked while the dialog is open undoes the first change, and confirming then adds no undo step and changes nothing',tu0.flat&&tu2.u===0&&(await jsCb())===tu1&&await eCb(()=>__f.App.pages[0].objs.filter(o=>o.ann).length)===2&&!tu2.dlg,[tu0,tu2]);
+    /* refusals: a note, a highlight and a measurement stay comments: no undo step, not dirty, the toast says so */
+    for(const [nm,mk] of [['note',()=>({id:'xn',type:'note',color:'#FFD43B',x:40,y:200,w:20,h:20,rot:0,ann:__cms('xn','n')})],['highlight',()=>({id:'xn',type:'markup',kind:'hl',color:'#FFE45E',x:40,y:200,w:100,h:14,rot:0,q:[[0,0,100,0,0,14,100,14]],sel:'x',ann:__cms('xn','h')})],['measurement',()=>__fi.MeasureT.make(__f.App.pages[0],'dist',[40,200,140,200])]]){
+      const rf=await eCb(([mk,nm])=>{const f=__f,p=f.App.pages[0],o=eval('('+mk+')')();if(!p.objs.includes(o)) p.objs.push(o);const id=o.id;
+        __set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},o,__mk('cz',140,60,__cms('cz','z'))],[id]);
+        f.arrange('back');return id;},[mk.toString(),nm]);
+      await wCb(150);
+      const s=await eCb(()=>({u:__f.History.undo.length,dirty:__f.App.dirty,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:!!document.querySelector('.dlg'),ann:__f.App.pages[0].objs.filter(o=>o.ann).length}));
+      ok('Send to back on a '+nm+' at the bottom of the comments: it stays a comment, no undo step, the document not changed, the toast says so',s.u===0&&!s.dirty&&s.t==='Notes, highlights and measurements stay comments.'&&!s.dlg&&s.ann===2,[nm,s]);}
+    /* the file follows the screen: Bring forward on the bottom of three comment shapes and a measurement */
+    const cbN0=(facts(path.join(D7,'test.pdf')).annx?.[0]||[]).length;
+    const cbR=await cwSave('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],A=t=>({by:'Me',at:1,re:[],txt:t});f.History.push('Order');
+      p.objs.push({id:'ro1',type:'shape',shape:'rect',x:40,y:360,w:80,h:50,stroke:'#C00000',sw:2,rot:0,ann:A('A1')},{id:'ro2',type:'shape',shape:'ellipse',x:140,y:360,w:80,h:50,stroke:'#1F5FD6',sw:2,rot:0,ann:A('A2')});
+      const m=__fi.MeasureT.make(p,'dist',[260,380,380,380]);m.ann.re=[{id:'ro_r',by:'Me',txt:'reply',at:2}];
+      p.objs.push({id:'ro3',type:'shape',shape:'rect',x:420,y:360,w:80,h:50,stroke:'#C00000',sw:2,rot:0,ann:A('A3')});f.markDirty();f.objsChanged(p);
+        f.Sel.set(p.id,['ro1']);f.arrange('forward');});});
+    const cbF=facts(cbR.out,{}),cbA=(cbF.annx?.[0]||[]).slice(cbN0).filter(a=>a.irt==null);
+    ok('Bring forward among comments reorders them in the saved file too (annotations in list order, replies skipped): A2, A1, the measurement, A3',cbA.map(a=>a.s==='/Square'||a.s==='/Circle'?a.c:a.s).join()==='A2,A1,/Line,A3',cbA);
+    /* what leaves a flat item alone: made through the real path */
+    await eCb(()=>{const f=__f,p=f.App.pages[0];
+      const ink={id:'ai',type:'ink',color:'#C62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:__cms('ai','')};
+      __set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('as',40,60,__cms('as','')),ink,__mk('ak',140,120,__cms('ak','keep'))],[]);
+      p.objs.find(o=>o.id==='ai').paths=[[100,200,200,220,300,200]];f.setInk(p.objs.find(o=>o.id==='ai'),[[100,200,200,220,300,200]]);f.objsChanged(p);
+      f.Sel.set(p.id,['as']);f.arrange('back');
+      f.Sel.set(p.id,['ai']);f.arrange('backward');
+      f.Sel.clear();f.setSideTab('comments');f.CmList.render();});
+    await wCb(400);
+    const ab=await eCb(()=>{const f=__f,p=f.App.pages[0],g=id=>p.objs.find(o=>o.id===id);return {as:!('ann' in g('as'))&&g('as').flat===true,ai:!('ann' in g('ai'))&&g('ai').flat===true,ak:!!g('ak').ann,
+      panel:['as','ai','ak'].map(id=>!!document.querySelector('#tp-comments .cm-it[data-o="'+id+'"]')).join()};});
+    ok('items made page content through the real path have no ann and are flat; the Comments panel lists the comment only',ab.as&&ab.ai&&ab.ak&&ab.panel==='false,false,true',ab);
+    const flatJs=()=>eCb(()=>JSON.stringify(['as','ai'].map(id=>__f.App.pages[0].objs.find(o=>o.id===id))));
+    const fl0=await flatJs();
+    await eCb(()=>{__f.CmList.deleteAll();});await pCb.waitForSelector('.dlg');await wCb(450);
+    const da=await eCb(()=>document.querySelector('.dlg').textContent);
+    await eCb(()=>__btn('Delete'));await wCb(300);
+    ok('Delete all comments counts only the real comment, deletes it, and leaves the page-content items alone',/1 comment you added/.test(da)&&await eCb(()=>!__f.App.pages[0].objs.some(o=>o.id==='ak'))&&(await flatJs())===fl0,da);
+    await eCb(()=>__f.History.undoNow());await wCb(200);
+    await eCb(()=>{__f.hiddenInfo();});await pCb.waitForSelector('.hid-row');await wCb(400);
+    const hi=await eCb(()=>[...document.querySelectorAll('.hid-row')].map(r=>r.textContent));
+    await eCb(()=>{const rows=[...document.querySelectorAll('.hid-row')];rows.forEach(r=>{const c=r.querySelector('input');if(c&&!/Comments you added/.test(r.textContent)&&c.checked) c.click();});__btn('Remove');});await wCb(300);
+    ok('Remove hidden information counts only the real comment as “Comments you added” and keeps the page-content items',hi.some(t=>/Comments you added/.test(t)&&/1 comment/.test(t))&&await eCb(()=>!__f.App.pages[0].objs.some(o=>o.id==='ak'))&&(await flatJs())===fl0,hi);
+    await eCb(()=>__f.History.undoNow());await wCb(200);
+    await eCb(()=>{__f.Prefs.set('author','Old');__f.App.pages[0].objs.find(o=>o.id==='ak').ann.by='Old';__f.Author.ask();});await pCb.waitForSelector('.dlg input');
+    await pCb.fill('.dlg input','Newname');await pCb.click('.dlg footer .btn.primary');await wCb(300);
+    ok('the author re-sign changes only comments: the real comment is signed with the new name, the page-content items are untouched',await eCb(()=>__f.App.pages[0].objs.find(o=>o.id==='ak').ann.by==='Newname')&&(await flatJs())===fl0);
+    await pCb.close({runBeforeUnload:false}).catch(()=>{});
   }
   {/* Bring forward on an image in place: toast, over the caption on screen and in the file; Send backward returns it; the keyboard shortcuts and the Inspector */
     let arI={};
