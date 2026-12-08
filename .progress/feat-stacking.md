@@ -146,7 +146,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
 
 ## Next step
-Opus re-review of the fix round (main session)
+Opus re-review of fix round 2 and the merge (main session)
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -233,5 +233,6 @@ The port (src/streams.js, inPlace):
 src/save.js auto-merged and read: ungate and recordOut both on the picture branch, /Thumb and /PieceInfo deleted before inPlace when red||hid, left-out loop then dropGone once before sweepDoc.
 Audit: S-redact-3 is v1.1.6's entry plus this branch's check, with a pointer in the v1.3.0 section; S-redact-1 notes it is the same bug as S-redact-5 (still unticked: merge prep ticks it).
 Left for the check: run the browser suite (FOLIO_PART=2 covers the new check); make the new check fail by dropping `&&!only`, then restore.
-Next step: the port check.
+Next step: the port check (done). Suites after the merge: unit 424, server 64, browser 873, 0 failed.
 - Port check (independent): inPlace read against both parents, save.js, docs, page.py names and smoke.js check names: nothing lost. Browser part 2 clean: 346 pass before, 347 after the repair. Each piece broken in the working file (restored, rebuilt): (a) dropGone call removed: 9 fail (sharedres, inheritres, formres, partres, duplicate, Extract x2 ...); (c) left-out loop skipped: the 2 Extract checks fail; (d) `&&!only` removed: the record-only back-zone check fails (leftOnly 1). (b) bareNames returning an empty Set did NOT fail the formimg check (that fixture's form draws a different name, which the prune never removes). Repaired: formsame.pdf fixture (page.py) and a check in smoke.js after formimg, where the form draws the same name as the page's dropped Do; it fails with the empty Set (names lose /ImPhoto) and passes with bareNames.
+- Suites after the merge (own logs feat-stacking-*.log, HEAD e9efa74 plus this note): unit 424 passed, server 64 passed, browser 873 passed, 0 failed, 0 known.
