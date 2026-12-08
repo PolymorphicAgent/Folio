@@ -84,6 +84,12 @@ function stackZones(objs,pid,nOf){
   img.sort((a,b)=>lt(a.n,b.n)||a.i-b.i);
   return {back,inPlace:under.concat(img.map(x=>x.o)),front,ann};
 }
+/* Whether a page's images in place need their content order loaded: an older document's images have no stored order (from.n), and it
+   matters only when two or more of them are sorted against each other (stackZones' in-place images). */
+function orderUnknown(objs,pid){
+  const ip=stackZones(objs,pid).inPlace.filter(o=>o.type==='image'&&o.from);
+  return ip.length>1&&ip.some(o=>o.from.n==null);
+}
 /* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
    images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
    deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
@@ -160,6 +166,11 @@ function dropOnto(objs,pid,items){
   out.splice(at,0,...items.filter(o=>o.from));
   return out.concat(items.filter(o=>!o.from));
 }
+/* A gesture that crossed onto another page and ended on an image's own page keeps the z 'back' it started with (dropOnto deletes it
+   while the pointer is over another page): the drag holds the ids that had it (not the objects), and the end calls this. */
+function restoreBack(items,pid,backIds){
+  for(const o of items) if(backIds.has(o.id)&&o.from&&o.from.p===pid&&o.z===undefined) o.z='back';
+}
 /* ===== end of stacking zones ===== */
 /* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
    saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */
@@ -191,7 +202,7 @@ const ImgModel={
       const m={page,imgs};
       this.cache.set(k,m);
       /* in-place images without a stored content order (older documents) take their place in the screen's order now */
-      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&(q.objs||[]).some(o=>o.from&&o.from.n==null)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id),Org.on?Org.views.get(q.id):null]) if(V) try{syncObjs(V);}catch(e){}
+      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&orderUnknown(q.objs,q.id)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id),Org.on?Org.views.get(q.id):null]) if(V) try{syncObjs(V);}catch(e){}
       return m;
     }catch(e){console.warn('images',e);return null;}
   },
@@ -437,7 +448,8 @@ Boot.push(()=>{
   });
 });
 /* Moved images draw above the page's content on screen too: .moved is set exactly when fromFront(o), and head.html lifts a .z-in image
-   with it to the front zone's value, so a drag, resize or turn shows the order the drop gives (syncObjs sets the zone class) */
+   with it to the front zone's value. During a drag, resize or turn the image comes above the in-place images, the over canvas, the header,
+   the footer and the fields, but stays under front-zone objects listed before it until the drop (it keeps its DOM place; moving it mid-drag could lose the pointer) */
 {
   const I=ObjTypes.image,p0=I.paint;
   I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));};

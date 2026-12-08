@@ -668,7 +668,7 @@ class PdfWriter{
      objects, moved images, covers and redactions), an Above watermark and the invisible OCR text. Each part adds a content stream,
      in that order. skip: objects already drawn in place (inPlace, streams.js); skip.back: the back zone and a Behind watermark were too. */
   async zones(pg,p,skip){
-    if(p.src!=null&&p.objs.some(o=>o.from&&o.from.n==null)) await ImgModel.get(p).catch(()=>null);/* the images' places in the content, for objects without a stored one (older documents) */
+    if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);/* the images' places in the content, for objects without a stored one (older documents) */
     return stackZones(p.objs,p.id,o=>imgN(p,o));
   }
   async drawBelow(pg,p,ras,skip,Z){

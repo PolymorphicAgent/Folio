@@ -318,6 +318,7 @@ const Drag={
     const touched=new Set([p]),base=items.map(o=>({o,x:o.x,y:o.y}));
     /* the move is the pointer's way on the page from the pressed point, so the objects come along when the desk scrolls mid-drag */
     let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false;
+    const backIds=new Set(items.filter(o=>o.from&&o.z==='back').map(o=>o.id));/* dropOnto drops z 'back' over another page; a drop on the image's own page gives it back */
     this.track(e,ev=>{
       if(!moved){
         const S=nativeToClient(v,P0.x,P0.y);
@@ -352,6 +353,7 @@ const Drag={
     },ev=>{
       this.done();
       if(moved){
+        if(backIds.size) restoreBack(items,p.id,backIds);
         markDirty();for(const t of touched) Viewer.refresh(t);
         const i=App.pages.indexOf(p);if(i>=0&&i!==App.cur) setCur(i);
         bus.emit('geom');

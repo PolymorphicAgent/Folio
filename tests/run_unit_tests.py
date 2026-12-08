@@ -584,6 +584,8 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('stackZones: every object lands in exactly one zone',Z.back.length+Z.inPlace.length+Z.front.length+Z.ann.length===objs.length);
    const T=stackZones([at('x',{}),at('y',{})],'P',()=>Infinity);
    ok('stackZones: images without a known place keep list order',ids(T.inPlace)==='x,y');
+   {const N=(id,n,extra)=>at(id,extra,{n}),u=a=>orderUnknown(a,'P');
+    ok('orderUnknown: a page with one in-place image and no from.n needs no load; two with one missing do',!u([N('a',undefined)])&&u([N('a',undefined),N('b',3)])&&!u([N('a',1),N('b',3)])&&!u([N('a',undefined),N('b',3,{z:'front'})])&&!u([N('a',undefined),{id:'s',type:'shape'}])&&!u([]));}
    ok('stackZones: no nOf and no objects are fine',stackZones([at('x',{})],'P').inPlace.length===1&&stackZones(null,'P').back.length===0);
    ok('blendOf: multiplied for the blend or an added object sent back, not for a taken-out image sent back',blendOf({blend:'multiply'})==='multiply'&&blendOf({z:'back'})==='multiply'&&blendOf({z:'back',from:{}})===null&&blendOf({})===null&&blendOf({z:'front'})===null);
    ok('fromFront: moved or brought forward, not when sent back',fromFront(at('m',{x:R.x+9}))&&fromFront(at('m',{z:'front'}))&&!fromFront(at('m',{}))&&!fromFront(at('m',{x:R.x+9,z:'back'}))&&!fromFront({type:'image'}));}
@@ -657,6 +659,12 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('dropOnto: a taken-out image goes in at the bottom of the target page’s front zone, other objects at the end',ids(r)==='cv,m,f1,f2,x'&&ids(tgt)==='cv,f1,f2',ids(r));
     {const bk=im('bk',{z:'back'},{p:'Q'}),own=im('ow',{z:'back'},{p:'P'});dropOnto([],'P',[bk,own]);
      ok('dropOnto: an image from another page loses z back, one of this page keeps it',bk.z===undefined&&own.z==='back');}
+    {const bk=im('rt',{z:'back'},{p:'P'}),ids0=new Set(['rt']),onQ=[bk];
+     const away=dropOnto([],'Q',onQ);ok('restoreBack: over another page the z is gone, so the image is in that page’s front zone',bk.z===undefined);
+     dropOnto([],'P',onQ);restoreBack(onQ,'P',ids0);
+     ok('restoreBack: a gesture that comes back to the image’s own page keeps z back, nothing else is added to the object',bk.z==='back'&&Object.keys(bk).sort().join()==='from,h,id,rot,type,w,x,y,z',Object.keys(bk).join());
+     const bq=im('rq',{z:'back'},{p:'P'});dropOnto([],'Q',[bq]);restoreBack([bq],'Q',new Set(['rq']));
+     ok('restoreBack: one that ends on another page stays in the front zone',bq.z===undefined);}
     ok('dropOnto: on a page with no front objects it goes at the end',ids(dropOnto([sh('k',{z:'back'})],'P',[mv]))==='k,m'&&ids(dropOnto([],'P',[mv]))==='m');}
   }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);

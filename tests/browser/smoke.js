@@ -1565,16 +1565,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const zd2=await e11(async id=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),ph=p.objs.find(o=>o.id===id);
       f.History.push('Back text');
       const t={id:'zd2t',type:'text',text:'Behind the photo',font:'sans',size:18,color:'#c00000',align:'left',lh:1.2,pad:2,auto:false,x:ph.x+20,y:ph.y+20,w:140,h:40,rot:0,z:'back'};
-      p.objs.push(t);f.objsChanged(p);f.Sel.set(p.id,[t.id],{quiet:true});
+      p.objs.push(t);
+      /* a front-zone object (a shape, as a moved picture is) over the box: the edited box must still be on top */
+      p.objs.push({id:'zd2f',type:'shape',shape:'rect',stroke:'#1F5FD6',sw:2,fill:'#9DB8F0',x:t.x-5,y:t.y-5,w:t.w+10,h:t.h+10,rot:0});
+      f.objsChanged(p);f.Sel.set(p.id,[t.id],{quiet:true});
       const pre=getComputedStyle(v.pg.querySelector(`.ob[data-oid="zd2t"]`)).zIndex;
       f.TextEdit.start(t,p);
-      const el=v.pg.querySelector('.ob[data-oid="zd2t"]'),ta=el.querySelector('textarea'),r=ta.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-      const res={pre,z:getComputedStyle(el).zIndex,blend:getComputedStyle(el).mixBlendMode,imgz:getComputedStyle(v.pg.querySelector(`.ob[data-oid="${id}"]`)).zIndex};
+      const el=v.pg.querySelector('.ob[data-oid="zd2t"]'),ta=el.querySelector('textarea'),r=ta.getBoundingClientRect(),hit=document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).find(e=>!e.closest('.so-box,#selo'));/* the selection box is Folio's own overlay: the first thing under it */
+      const res={hit:hit===ta||ta.contains(hit),hn:hit&&(hit.tagName+'.'+hit.className+'#'+hit.id),fz:getComputedStyle(v.pg.querySelector('.ob[data-oid="zd2f"]')).zIndex,pre,z:getComputedStyle(el).zIndex,blend:getComputedStyle(el).mixBlendMode,imgz:getComputedStyle(v.pg.querySelector(`.ob[data-oid="${id}"]`)).zIndex};
       f.TextEdit.done();await new Promise(r=>setTimeout(r,100));
       res.post=getComputedStyle(v.pg.querySelector('.ob[data-oid="zd2t"]')).zIndex;
-      p.objs=p.objs.filter(x=>x.id!=='zd2t');f.objsChanged(p);
+      p.objs=p.objs.filter(x=>x.id!=='zd2t'&&x.id!=='zd2f');f.objsChanged(p);
       return res;},zd0.id);
-    ok('a text box sent to the back shows over the in-place image while it is edited (z 9, not multiplied, above the image at 5) and goes back to its zone after',zd2.pre==='3'&&zd2.z==='9'&&zd2.blend==='normal'&&zd2.imgz==='5'&&zd2.post==='3',zd2);
+    ok('a text box sent to the back shows over the in-place image and over a front-zone object while it is edited (z 11, not multiplied, above the image at 5 and the front zone at 9, its textarea is what a click at its centre hits) and goes back to its zone after',zd2.pre==='3'&&zd2.z==='11'&&zd2.blend==='normal'&&zd2.imgz==='5'&&zd2.fz==='9'&&zd2.hit===true&&zd2.post==='3',zd2);
     await e11(()=>{while(__f.History.undo.length>window.__zdn) __f.History.undoNow();});/* back to the state before this block */
   }
   const [dl17]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
@@ -1797,6 +1800,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       return {list,want,before,after};});});
     ok('an older document’s taken-out images, which have no stored content order, take the content’s order on screen once the page’s images load',
       d3a&&d3a.want.join()!==d3a.list.join()&&d3a.before.join()===d3a.list.join()&&d3a.after.join()===d3a.want.join(),d3a);
+  }
+  {/* ZH2: a page with one in-place image and no from.n has no order to load: syncObjs starts no load for it */
+    let d3c=null;
+    await cwSave('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{d3c=await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],im=p.objs.filter(o=>o.type==='image'&&o.from);
+      p.objs=p.objs.filter(o=>!(o.type==='image'&&o.from)||o===im[0]);
+      for(const o of im) delete o.from.n;
+      f.ImgModel.cache.clear();f.ImgModel.busy.clear();f.ImgModel.failed?.clear();let gets=0;const g0=f.ImgModel.get;f.ImgModel.get=function(q){gets++;return g0.call(this,q);};
+      f.objsChanged(p);await new Promise(r=>setTimeout(r,500));f.ImgModel.get=g0;return {n:im.length,gets};});});
+    ok('a page with a single in-place image and no stored content order starts no load of its images (the order can’t change)',d3c&&d3c.n>=2&&d3c.gets===0,d3c);
   }
   {/* ZD3: an older document shows the content's order on screen by itself (syncObjs starts the load), without Edit or a save */
     let d3b=null;
