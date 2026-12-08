@@ -124,7 +124,7 @@ button:disabled{cursor:default}
 .pg{position:absolute;left:calc(var(--cx)*var(--z)*-1px);top:calc(var(--cy)*var(--z)*-1px);width:calc(var(--pw)*var(--z)*1px);height:calc(var(--ph)*var(--z)*1px);--scale-factor:var(--z)}
 .pg>canvas{position:absolute;left:0;top:0;width:100%;height:100%;z-index:0}
 .ly{position:absolute;inset:0;pointer-events:none}
-.ly-links{z-index:4}.ly-objs{z-index:6}
+.ly-objs{z-index:auto}
 .ly-links a{position:absolute;pointer-events:auto;border-radius:2px}
 .ly-links a:hover{background:var(--accent-soft);box-shadow:0 0 0 1px rgba(46,91,216,.35)}
 #desk:not([data-tool="select"]):not([data-tool="hand"]) .ly-links{display:none}
@@ -315,7 +315,6 @@ button:disabled{cursor:default}
 .so-bar .sb.pri{background:var(--accent);color:var(--on-accent)}
 .so-bar .sb.pri:hover{background:var(--accent-2)}
 .so-bar select.field{height:32px;width:auto;min-width:0;border-color:var(--line)}
-.ly-guides{z-index:7}
 .guide{position:absolute;pointer-events:none}
 .guide.gx{border-left:1px solid var(--guide)}
 .guide.gy{border-top:1px solid var(--guide)}
@@ -414,8 +413,8 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .op-grid.sz{align-items:end}
 /* ===== Stage 2b part 2: comments ===== */
 /* The objects layer isn't a stacking context, so highlights can multiply-blend with the page image underneath.
-   Comments sit above page content (as annotations will in the saved PDF). */
-.ly-objs{z-index:auto}.ly-objs>.ob{z-index:6}.ly-objs>.ob.cm{z-index:7}.ly-guides{z-index:8}
+   The z table is the block before the CSS marker. */
+.ly-objs{z-index:auto}
 .cmsvg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .ly-objs .ob.ob-mk,.ly-objs .ob.ob-ink{pointer-events:none}
 .ob-mk.hl{mix-blend-mode:multiply}
@@ -483,19 +482,12 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .cm-pta{height:auto;min-height:72px;padding:7px 9px;line-height:1.45;resize:vertical}
 .cm-quote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line-2);color:var(--ink-2);font-size:12.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .op-grid .field.sel{min-width:0;width:100%}
-/* ===== Stage 2b part 3: images already in the PDF =====
-   Page layer order: canvas (0), text layer (2), links (4), images taken from the PDF (5), page content painted
-   after them (6), added objects (7), comments (8), guides (9). */
-.ly-objs>.ob{z-index:7}.ly-objs>.ob.cm{z-index:8}.ly-objs>.ob.from{z-index:5}.ly-guides{z-index:9}
-.ly-over{z-index:6}
+/* ===== Stage 2b part 3: images already in the PDF ===== */
 .ly-over>canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 #desk[data-tool="editimage"]{cursor:default}
 #desk[data-tool="editimage"].on-img{cursor:pointer}
 .ie-hov{outline-style:dashed;background:rgba(46,91,216,.08)}
-/* ===== Stage 3 part 1: Fill & Sign =====
-   Page layers now: canvas 0, text layer 2, links 4, images from the PDF 5, over canvas 6, form fields 7,
-   added objects 8, comments 9, guides 10. */
-.ly-fields{z-index:7}.ly-objs>.ob{z-index:8}.ly-objs>.ob.cm{z-index:9}.ly-guides{z-index:10}
+/* ===== Stage 3 part 1: Fill & Sign ===== */
 .pf{position:absolute;pointer-events:auto;cursor:text;border-radius:1px}
 .pf.pf-check,.pf.pf-radio,.pf.pf-choice,.pf.pf-sig{cursor:pointer}
 .pf.ro{cursor:not-allowed}
@@ -533,7 +525,6 @@ body[data-group="sign"] .pf:not(.ro){background:rgba(46,91,216,.1)}
 .fb-t:hover{background:var(--chrome-2)}
 .fb-t[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .findbar .btn{white-space:nowrap}
-.ly-find{z-index:11}
 .ly-find>svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .ly-find polygon{fill:rgba(255,193,7,.42)}
 .ly-find polygon.cur{fill:rgba(255,112,0,.5);stroke:#E65100;stroke-width:1.5px;vector-effect:non-scaling-stroke}
@@ -652,7 +643,7 @@ body[data-group="forms"] .pf:is(.pf-check,.pf-radio)::after{left:100%;bottom:aut
 body[data-group="edit"] .ob-link{outline:1.5px dashed rgba(46,91,216,.75);outline-offset:-1px;background:rgba(46,91,216,.07)}
 body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .ob-link.bad{outline-color:var(--danger)}
-.ly-hf{z-index:6;pointer-events:none}
+.ly-hf{pointer-events:none}
 .hf-t{position:absolute;white-space:pre;transform-origin:0 0}
 .hf-grid{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:6px 8px;align-items:center;margin-bottom:12px}
 .hf-h{font-size:12px;color:var(--ink-2)}
@@ -675,7 +666,7 @@ html.fd .tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl-inv)
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */
-.ly-wm{z-index:8;pointer-events:none;overflow:hidden}
+.ly-wm{pointer-events:none;overflow:hidden}
 .ly-wm.behind{mix-blend-mode:multiply}
 .ly-wm>*{position:absolute;transform-origin:50% 50%}
 .wm-t{white-space:pre}
@@ -686,7 +677,6 @@ html.fd .fdx{filter:invert(1)}
 .wm-dlg .wm-op{min-width:38px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .wm-dlg .wm-img{color:var(--ink-3);font-size:12.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ===== Stage 5 part 3: moved images, the shortcut sheet ===== */
-.ly-objs>.ob.from.moved{z-index:7}
 .hf-dlg.wm-dlg .op-row>input.field[type=number]{flex:none}
 .wm-dlg .wm-hint{color:var(--ink-3);font-weight:400}
 .dlg:has(.ks){width:min(800px,94vw);max-width:none}
@@ -708,13 +698,13 @@ html.fd .fdx{filter:invert(1)}
 ::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--ink-3) 80%,transparent)}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
 /* ===== Stage 5 part 3b: Measure ===== */
-.ly-mlive{z-index:12;pointer-events:none}
+.ly-mlive{pointer-events:none}
 #desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) .pg{cursor:crosshair}
 .hf-dlg.ms-dlg .op-row>select.field{width:84px;flex:none}
 .hf-dlg.ms-dlg .op-row>input.field[type=number]{flex:none}
 .ms-note{color:var(--ink-3);font-size:12.5px;margin:6px 0 0}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
-.ly-objs>.ob.back{mix-blend-mode:multiply}
+.ob.mul{mix-blend-mode:multiply}
 #strip .ovf{display:none!important}
 #strip .tool.cmp.tc .lbl{display:none}
 #strip .tool.cmp.tc{padding:0 9px}
@@ -758,8 +748,6 @@ html.fd .fdx{filter:invert(1)}
 .uf-pick{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r-m);margin-top:6px;cursor:pointer}
 .uf-pick input{width:16px;height:16px;flex:none;accent-color:var(--accent)}
 /* ===== OCR (stage 6) ===== */
-.ly-ocr{z-index:8}
-.textLayer.ly-otext{z-index:8}
 .ly-ocr svg{position:absolute;left:0;top:0;overflow:visible}
 .ly-ocr polygon{fill:rgba(46,91,216,.08);stroke:rgba(46,91,216,.85);stroke-width:1;vector-effect:non-scaling-stroke}
 .ly-ocr polygon.lo{fill:rgba(232,140,30,.16);stroke:rgba(214,110,10,.95)}
@@ -1073,6 +1061,20 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
 @media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
+/* ===== One stacking order per page (v1.3.0): the z table, bottom to top, in the order the saved file draws =====
+   canvas 0, Behind watermark 1, text layer 2, back zone 3 (multiplied), links 4, in-place images and their covers 5,
+   over canvas 6, header and footer 7, the file's own form fields 8 (below Folio's objects, so a widget never catches a
+   click meant for an object over it), front zone 9 (Folio's objects, moved and brought-forward images, covers,
+   redboxes, Folio's own fields and links; the OCR layers too), Above watermark 10, comments 11, guides 12, find 13,
+   Measure's live drawing 14. Every layer has its own value except the OCR layers, which share 9 with the front zone and come after it in the DOM. */
+.ly-wm.behind{z-index:1}.ly-wm:not(.behind){z-index:10}
+.ly-links{z-index:4}.ly-over{z-index:6}.ly-hf{z-index:7}.ly-fields{z-index:8}
+.ly-objs>.ob.z-back{z-index:3}.ly-objs>.ob.z-in{z-index:5}.ly-objs>.ob.z-front{z-index:9}.ly-objs>.ob.z-ann,.ly-objs>.ob.cm{z-index:11}
+/* a taken-out image being dragged, resized or turned gets the front zone's z-index (9) from its first move (the paint wrapper sets .moved) but keeps its DOM place, so front-zone objects listed before it stay above it until the drop; a back text box being edited comes up above the front zone and the Above watermark (11) so its textarea shows and takes clicks; annotations and comments, which come later in the DOM at 11, can still cover it */
+.ly-objs>.ob.z-in.moved{z-index:9}
+.ly-objs>.ob.z-back.editing{z-index:11;mix-blend-mode:normal}
+.ly-ocr,.textLayer.ly-otext{z-index:9}
+.ly-guides{z-index:12}.ly-find{z-index:13}.ly-mlive{z-index:14}
 /* tool options popover */
 .to-pop{width:272px;max-height:calc(100vh - 16px);overflow-y:auto}
 .to-title{font-weight:600;margin-bottom:8px}
@@ -1481,14 +1483,23 @@ function place(el,o){
 }
 function syncObjs(view){
   const map=view.omap||(view.omap=new Map());
-  const seen=new Set(),order=new Map();
-  for(const o of view.p.objs||[]){
+  const seen=new Set(),order=new Map(),zc=new Map();
+  /* the page's one stacking order (stackZones, pdfimages.js): the DOM runs bottom to top, and the zone class gives the z-index */
+  const Z=stackZones(view.p.objs||[],view.p.id,o=>imgN(view.p,o)),rank=new Map();
+  for(const [zn,list] of [['z-back',Z.back],['z-in',Z.inPlace],['z-front',Z.front],['z-ann',Z.ann]]) for(const o of list){zc.set(o.id,zn);rank.set(o.id,rank.size);}
+  /* an older document's in-place images have no stored content order (it matters with two or more on the page): load the page's images (once) and the screen is re-synced when they're in */
+  if(view.p.src!=null&&orderUnknown(view.p.objs,view.p.id)&&!ImgModel.peek(view.p)) ImgModel.want(view.p);
+  const objs=(view.p.objs||[]).filter(o=>rank.has(o.id)).sort((a,b)=>rank.get(a.id)-rank.get(b.id));
+  for(const o of objs){
     const T=ObjTypes[o.type];
     if(!T) continue;
     let el=map.get(o.id);
     if(!el||el._type!==o.type){el?.remove();el=T.make(o,view);el._type=o.type;el.dataset.oid=o.id;map.set(o.id,el);}
     try{T.paint(o,el,view);}catch(e){console.warn('Folio: could not paint a '+o.type+' object',e);}/* one object's failure leaves the page's others painted */
-    el.classList.toggle('back',o.z==='back'&&!o.from);/* behind the page's content: multiplied under its ink */
+    /* Folio's own fields and links stay in the front zone on screen (the file draws them as annotations) */
+    const zn=zc.get(o.id),own=o.type==='field'||o.type==='link';
+    for(const c of ['z-back','z-in','z-front','z-ann']) el.classList.toggle(c,c===(own?'z-front':zn));
+    el.classList.toggle('mul',!!blendOf(o));/* multiplied: under the page's ink, or the object's own blend */
     const ly=view.layer(T.layer||'objs');
     if(!order.has(ly)) order.set(ly,[]);
     order.get(ly).push(el);
@@ -1592,6 +1603,13 @@ async function paintPage(page,scale,holder,hid,amode){
   if(st?.hits){const o=mk(),s2=await run(o,1,M);if(s2.drew) c._over=o;else o.width=o.height=0;}
   c._covers=seen;
   return c;
+}
+
+/* A plain copy of a canvas paintPage made (its _over and _covers carried over): the original keeps its gate, which drops whatever
+   is drawn on it after the first skipped image, so anything added to the page image (OCR's images, redactions) goes on the copy */
+function ungate(c){
+  const t=document.createElement('canvas');t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);
+  t._over=c._over;t._covers=c._covers;c.width=0;return t;
 }
 
 /* ===== Page frames ===== */
@@ -3909,6 +3927,7 @@ const Drag={
     const touched=new Set([p]),base=items.map(o=>({o,x:o.x,y:o.y}));
     /* the move is the pointer's way on the page from the pressed point, so the objects come along when the desk scrolls mid-drag */
     let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false;
+    const backIds=new Set(items.filter(o=>o.from&&o.z==='back').map(o=>o.id));/* dropOnto drops z 'back' over another page; a drop on the image's own page gives it back */
     this.track(e,ev=>{
       if(!moved){
         const S=nativeToClient(v,P0.x,P0.y);
@@ -3918,7 +3937,9 @@ const Drag={
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
         const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
-        p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
+        p.objs=p.objs.filter(o=>!ids.has(o.id));
+        /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
+        tgt.p.objs=dropOnto(tgt.p.objs,tgt.p.id,items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
         /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
@@ -3941,6 +3962,7 @@ const Drag={
     },ev=>{
       this.done();
       if(moved){
+        if(backIds.size) restoreBack(items,p.id,backIds);
         markDirty();for(const t of touched) Viewer.refresh(t);
         const i=App.pages.indexOf(p);if(i>=0&&i!==App.cur) setCur(i);
         bus.emit('geom');
@@ -4083,7 +4105,7 @@ function addObjs(p,list,label,offset){
   const ids=[];
   for(const it of list){
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;delete o.from;
+    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     keepInside(o,p);p.objs.push(o);ids.push(o.id);
   }
   markDirty();Viewer.refresh(p);
@@ -4135,37 +4157,19 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
-/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
-   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
-const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
 function arrange(mode){
   const p=Sel.p;
   if(!p||!Sel.ids.size) return;
-  const S=Sel.ids,a=p.objs.slice(),sel=a.filter(o=>S.has(o.id));
+  /* decide first: a command that changes nothing leaves no undo step and doesn't mark the document changed */
+  const plan=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
+  if(!plan.changed){if(plan.msg) toast(plan.msg);return;}
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
-  /* past either end of the objects' own order lies the page's content */
-  let cross=0;
-  const no=[];/* asked to go behind the page's content but can't */
-  const behind=o=>o.from?!fromFront(o):o.z==='back',lowest=o=>!a.some(x=>x!==o&&!S.has(x.id)&&selectable(x)&&!x.ann&&!!x.from===!!o.from&&!behind(x)&&a.indexOf(x)<a.indexOf(o));
-  for(const o of sel){
-    if(!zOk(o)){if(mode==='back'||(mode==='backward'&&lowest(o))) no.push(o);continue;}
-    if(mode==='front'||(mode==='forward'&&behind(o))){if(behind(o)) cross=1;if(o.from) o.z='front';else delete o.z;if(mode==='forward') o._stay=1;}
-    else if(mode==='back'||(mode==='backward'&&!behind(o)&&lowest(o))){if(!behind(o)) cross=-1;o.z='back';if(mode==='backward') o._stay=1;}
-  }
-  if(cross) toast(cross>0?'In front of the page’s content':o1Behind(sel));
-  else if(no.length){const w=no.find(o=>o.whiteout),c=no.find(o=>o.ann),f=no.find(o=>o.type==='field');
-    toast(w?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.':c?'Comments stay in front of the page’s content.':f?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.');}
-  const stay=o=>{const k=!!o._stay;delete o._stay;return k;};
-  if(mode==='forward'||mode==='backward'){const kept=new Set(sel.filter(stay).map(o=>o.id));if(kept.size===sel.length){p.objs=[...a.filter(o=>!selectable(o)),...a.filter(selectable)];objsChanged(p);return;}for(const id of kept) S.delete(id);}
-  if(mode==='front') p.objs=[...a.filter(o=>!S.has(o.id)),...a.filter(o=>S.has(o.id))];
-  else if(mode==='back') p.objs=[...a.filter(o=>S.has(o.id)),...a.filter(o=>!S.has(o.id))];
-  else if(mode==='forward'){for(let i=a.length-2;i>=0;i--) if(S.has(a[i].id)&&!S.has(a[i+1].id)) [a[i],a[i+1]]=[a[i+1],a[i]];p.objs=a;}
-  else{for(let i=1;i<a.length;i++) if(S.has(a[i].id)&&!S.has(a[i-1].id)) [a[i],a[i-1]]=[a[i-1],a[i]];p.objs=a;}
-  p.objs=[...p.objs.filter(o=>!selectable(o)),...p.objs.filter(selectable)];
-  for(const o of sel) S.add(o.id);
-  objsChanged(p);
+  const byId=new Map(plan.objs.map(o=>[o.id,o]));
+  for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
+  p.objs=plan.objs;
+  if(plan.msg) toast(plan.msg);
+  objsChanged(p);Inspector.render();/* the image's note depends on where it stands */
 }
-const o1Behind=sel=>sel.some(o=>o.from)&&!sel.some(o=>!o.from&&zOk(o))?'Back in its place among the page’s content':'Behind the page’s content';
 function toggleLock(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;
@@ -4313,6 +4317,8 @@ Object.assign(ICONS,{
   disV:'<path d="M3.5 4.5h17M3.5 19.5h17"/><rect x="7" y="9.5" width="10" height="5" rx="1"/>',
   front:'<rect x="3.5" y="3.5" width="10" height="10" rx="1.5"/><rect x="10.5" y="10.5" width="10" height="10" rx="1.5" fill="currentColor"/>',
   back:'<rect x="10.5" y="10.5" width="10" height="10" rx="1.5"/><rect x="3.5" y="3.5" width="10" height="10" rx="1.5" fill="currentColor"/>',
+  forward:'<rect x="3.5" y="9.5" width="10" height="10" rx="1.5"/><rect x="8.5" y="6.5" width="10" height="10" rx="1.5" fill="currentColor"/><path d="M17.5 2.5h4v4"/>',
+  backward:'<rect x="8.5" y="6.5" width="10" height="10" rx="1.5"/><rect x="3.5" y="9.5" width="10" height="10" rx="1.5" fill="currentColor"/><path d="M17.5 21.5h4v-4"/>',
   warn:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.01"/>'
 });
 Object.assign(ObjTypes.image,{label:'image',keepAspect:()=>true,freeEdges:true,dbl:()=>Crop.start()});
@@ -5012,7 +5018,7 @@ const ObjPanel={
     const b=(ic,label,fn,cls)=>h('button',{type:'button',class:'btn sm'+(cls?' '+cls:''),html:icon(ic,'i s')+`<span>${esc(label)}</span>`,onclick:fn});
     const del=b('trash','Delete',deleteSel,'danger-ghost');
     if(lk) del.disabled=true;
-    return h('section','sec',h('h2',null,'Arrange'),h('div','op-row',b('front','Bring to front',()=>arrange('front')),b('back','Send to back',()=>arrange('back'))),h('div','op-row',del));
+    return h('section','sec',h('h2',null,'Arrange'),h('div','op-row',b('front','Bring to front',()=>arrange('front')),b('forward','Bring forward',()=>arrange('forward'))),h('div','op-row',b('backward','Send backward',()=>arrange('backward')),b('back','Send to back',()=>arrange('back'))),h('div','op-row',del));
   },
   update(){
     for(const f of this.fields) f.show();
@@ -5306,7 +5312,7 @@ ObjTypes.patch={
   label:'cover',noSelect:true,
   make(){return h('div','ob ob-patch');},
   paint(o,el){
-    place(el,o);el.classList.toggle('from',!!o.under);
+    place(el,o);
     const R=o.rects||[];
     while(el.children.length>R.length) el.lastChild.remove();
     while(el.children.length<R.length) el.append(h('i'));
@@ -7200,9 +7206,132 @@ function movedOut(o){
 }
 /* ===== end of image placements ===== */
 
+/* ===== Stacking zones (pure, unit-tested) ===== */
+/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
+   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
+/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
+const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
+/* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
+const blendOf=o=>o.blend==='multiply'||(!o.from&&o.z==='back')?'multiply':null;
+/* The page's one stacking order, bottom to top, in four lists of objects: back (added objects sent to the back, list order),
+   inPlace (the covers under taken-out images (under-patches), then taken-out images still in their place, in content order: nOf(o) is the
+   image's operator index, Infinity when unknown), front (everything else, list order: objects, moved and brought-forward
+   images, covers, redboxes and pending marks) and ann (comments, fields and links). */
+function stackZones(objs,pid,nOf){
+  const back=[],under=[],img=[],front=[],ann=[];
+  (objs||[]).forEach((o,i)=>{
+    if(o.ann||o.type==='field'||o.type==='link') ann.push(o);
+    else if(!o.from&&o.z==='back'&&zOk(o)) back.push(o);
+    else if(o.type==='patch'&&o.under) under.push(o);
+    else if(o.type==='image'&&o.from&&o.from.p===pid&&!fromFront(o)) img.push({o,i,n:nOf?nOf(o):Infinity});
+    else front.push(o);
+  });
+  const lt=(a,b)=>a===b?0:a<b?-1:1;
+  img.sort((a,b)=>lt(a.n,b.n)||a.i-b.i);
+  return {back,inPlace:under.concat(img.map(x=>x.o)),front,ann};
+}
+/* Whether a page's images in place need their content order loaded: an older document's images have no stored order (from.n), and it
+   matters only when two or more of them are sorted against each other (stackZones' in-place images). */
+function orderUnknown(objs,pid){
+  const ip=stackZones(objs,pid).inPlace.filter(o=>o.type==='image'&&o.from);
+  return ip.length>1&&ip.some(o=>o.from.n==null);
+}
+/* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
+   images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
+   deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
+   is the page's one order: the back zone (Behind), images in place (fixed: content order), the front zone. Forward and
+   backward step over a neighbor in the same zone; past the end of a zone they cross into the next (an added object between the back
+   and front zones, an image in place into the front zone and, moved or unmoved, back to its place); front and back go to the
+   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order; comments, fields and links
+   are never moved. Whiteout and other front-only things move within the front zone but can't go behind the content. */
+function arrangePlan(objs,pid,selIds,mode,nOf){
+  const S=selIds instanceof Set?selIds:new Set(selIds||[]),Z=stackZones(objs,pid,nOf);
+  const noop=msg=>({objs,z:new Map(),msg,changed:false,cross:''});
+  const sel=objs.filter(o=>S.has(o.id)&&selectable(o));
+  if(!sel.length) return noop('');
+  if(sel.every(o=>o.locked)) return noop('Locked objects keep their place');
+  const is=o=>S.has(o.id)&&!o.locked;
+  const B=Z.back.slice(),P=Z.inPlace.filter(selectable),F=Z.front.filter(selectable),A=Z.ann.filter(selectable);
+  const canBack=o=>zOk(o)&&(!o.from||o.from.p===pid);
+  const rz=o=>movedOut(o)?'back':undefined;/* an image returning to its place */
+  const refused=Z.ann.filter(is),fz=new Map();
+  const up=a=>{for(let i=a.length-2;i>=0;i--) if(is(a[i])&&!is(a[i+1])) [a[i],a[i+1]]=[a[i+1],a[i]];return a;};
+  const down=a=>{for(let i=1;i<a.length;i++) if(is(a[i])&&!is(a[i-1])) [a[i],a[i-1]]=[a[i-1],a[i]];return a;};
+  let Bn=B,Fn=F,leaveP=[],cross='',fromP=false,toBack=false,toPlace=false;
+  const toFront=a=>{for(const o of a){if(o.from){if(o.z!=='front') fz.set(o.id,'front');}else if(o.z!==undefined) fz.set(o.id,undefined);}};
+  if(mode==='front'){
+    const b=B.filter(is),pp=P.filter(is);
+    fromP=pp.length>0;toFront(b);toFront(pp);
+    Bn=B.filter(o=>!is(o));Fn=[...F.filter(o=>!is(o)),...b,...pp,...F.filter(is)];
+    leaveP=pp;cross=b.length||pp.length?'front':'';
+  }else if(mode==='forward'){
+    Bn=B.slice();const ex=[];
+    while(Bn.length&&is(Bn[Bn.length-1])) ex.unshift(Bn.pop());
+    up(Bn);
+    const pp=P.filter(is);fromP=pp.length>0;
+    toFront(ex);toFront(pp);leaveP=pp;
+    Fn=[...ex,...pp,...up(F.slice())];cross=ex.length||pp.length?'front':'';
+  }else if(mode==='back'){
+    const mv=[...B.filter(is),...F.filter(o=>is(o)&&canBack(o))],add=mv.filter(o=>!o.from),ret=mv.filter(o=>o.from);
+    for(const o of F) if(is(o)&&!canBack(o)) refused.push(o);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...add,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
+    toBack=F.some(o=>add.includes(o));toPlace=ret.length>0;
+    cross=toBack||toPlace?'back':'';
+    P.push(...ret);
+  }else{
+    Bn=down(B.slice());Fn=F.slice();
+    const ex=[];let k=0;
+    while(k<Fn.length&&is(Fn[k])){if(canBack(Fn[k])) ex.push(Fn.splice(k,1)[0]);else{refused.push(Fn[k]);k++;}}
+    down(Fn);
+    const add=ex.filter(o=>!o.from),ret=ex.filter(o=>o.from);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...Bn,...add];P.push(...ret);toBack=add.length>0;toPlace=ret.length>0;
+    cross=ex.length?'back':'';
+  }
+  const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
+  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F);
+  const refMsg=!refused.length?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
+    :refused.find(o=>o.ann)?'Comments stay in front of the page’s content.':refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
+  if(!changed){
+    const mov=sel.filter(is);
+    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'));
+  }
+  const msg=cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):refMsg;
+  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
+  return {objs:out,z:fz,msg,changed:true,cross};
+}
+/* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
+   object, else the end), the rest at the end. An image from another page loses a z of 'back' (it means nothing there: it stays in the front zone).
+   Returns the new list. */
+function dropOnto(objs,pid,items){
+  for(const o of items) if(o.from&&o.from.p!==pid&&o.z==='back') delete o.z;
+  const f=stackZones(objs,pid).front.find(selectable),at=f?objs.indexOf(f):objs.length,out=objs.slice();
+  out.splice(at,0,...items.filter(o=>o.from));
+  return out.concat(items.filter(o=>!o.from));
+}
+/* A gesture that crossed onto another page and ended on an image's own page keeps the z 'back' it started with (dropOnto deletes it
+   while the pointer is over another page): the drag holds the ids that had it (not the objects), and the end calls this. */
+function restoreBack(items,pid,backIds){
+  for(const o of items) if(backIds.has(o.id)&&o.from&&o.from.p===pid&&o.z===undefined) o.z='back';
+}
+/* ===== end of stacking zones ===== */
+/* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
+   saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */
+function imgN(p,o){
+  const f=o?.from;
+  if(!f) return Infinity;
+  if(f.n!=null) return f.n;
+  const g=ImgModel.peek(p)?.imgs.find(x=>x.id===f.id&&f.q&&sameQuad(f.q,x.q));
+  return g?g.n:Infinity;
+}
+
 /* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
 const ImgModel={
-  cache:new Map(),busy:new Map(),
+  cache:new Map(),busy:new Map(),failed:new Set(),
   peek(p){return p.src!=null?this.cache.get(p.src+':'+p.si)||null:null;},
   get(p){
     if(p.src==null) return Promise.resolve(null);
@@ -7219,8 +7348,17 @@ const ImgModel={
       const imgs=imagePlacements(ol.fnArray,ol.argsArray,pdfjsLib.OPS).map((g,n)=>({...g,n,q:natQ(g.q,p.view)})).filter(g=>{const R=placeOf(g.q);return R.w>=3&&R.h>=3;});
       const m={page,imgs};
       this.cache.set(k,m);
+      /* in-place images without a stored content order (older documents) take their place in the screen's order now */
+      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&orderUnknown(q.objs,q.id)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id),Org.on?Org.views.get(q.id):null]) if(V) try{syncObjs(V);}catch(e){}
       return m;
     }catch(e){console.warn('images',e);return null;}
+  },
+  /* start loading a page's model without waiting (syncObjs, for an older document's in-place images); a page whose load failed isn't tried again */
+  want(p){
+    if(p.src==null) return;
+    const k=p.src+':'+p.si;
+    if(this.cache.has(k)||this.busy.has(k)||this.failed.has(k)) return;
+    this.get(p).then(m=>{if(!m) this.failed.add(k);},()=>{this.failed.add(k);});
   },
   warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p.src!=null) this.get(v.p);}
 };
@@ -7321,7 +7459,7 @@ const ImgEdit={
     if(!a) return false;
     if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return null;}
     push();
-    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,asset:aid}};
+    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,n:g.n,asset:aid}};
     if(R.flipV) o.flipV=true;
     /* the opacity and multiply it was painted with (a saved watermark's, say) */
     if(g.alpha<0.999){o.opacity=Math.round(g.alpha*1000)/1000;o.from.alpha=o.opacity;}
@@ -7373,7 +7511,7 @@ function restoreImage(o,p){
     if(!o.from) return null;
     const pg=App.pages.find(x=>x.id===o.from.p);
     return h('section','sec',h('h2',null,'Original'),
-      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and text that was printed over it stays on top.':'This image came from a page that has since been deleted.'),
+      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and '+(o.from.p!==p.id||fromFront(o)?'text that was printed over it no longer covers it.':'text that was printed over it stays on top.'):'This image came from a page that has since been deleted.'),
       pg?h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original image</span>',onclick:()=>restoreImage(o,p)})):null);
   };
 }
@@ -7437,7 +7575,7 @@ Tools.add({id:'editimage',label:'Edit image',icon:'editImage',key:'m',
     else if(hit.p.src!=null) ImgModel.get(hit.p);
   };
 }
-bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgEdit.hinted.clear();IeHover.hide();});
+bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgModel.failed.clear();ImgEdit.hinted.clear();IeHover.hide();});
 bus.on('group',g=>{if(g==='edit') ImgModel.warm();});
 bus.on('tool',t=>{if(t==='edittext') ImgModel.warm();});
 bus.on('zoom',()=>IeHover.hide());
@@ -7456,12 +7594,12 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
-/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
-const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
-/* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
+/* Moved images draw above the page's content on screen too: .moved is set exactly when fromFront(o), and head.html lifts a .z-in image
+   with it to the front zone's value. During a drag, resize or turn the image comes above the in-place images, the over canvas, the header,
+   the footer and the fields, but stays under front-zone objects listed before it until the drop (it keeps its DOM place; moving it mid-drag could lose the pointer) */
 {
   const I=ObjTypes.image,p0=I.paint;
-  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));};
 }
 // @@file fillsign.js
 
@@ -8300,17 +8438,18 @@ for(const [id,label,icon,key,area] of [['redtext','Mark text','redText','t',fals
   });
 }
 
-/* ===== Applying redactions =====
-   Until export can rewrite content streams (stage 4), an affected PDF page is replaced by an image of itself with
-   the marks painted black, so nothing under them survives. Image objects under a mark are blacked out the same way;
-   other objects that touch a mark are removed. */
+/* ===== Redaction drawing helpers =====
+   Applying redactions is in streams.js (Redact.mark and Redact.apply there): marks become black boxes over the page's own
+   content, which is rewritten in place, and the page is saved as a picture only when that can't be done. drawImgObj draws
+   image objects onto the OCR canvas (ocr.js); fillQuads and drawFields burn the black boxes and the typed-in values into a
+   page saved as a picture (save.js); the rest picks the picture's format. */
 async function drawImgObj(x,o,S){
   const a=App.assets.get(o.asset);
   if(!a) return;
   const d=await decodeImg(a.blob);
   try{
     const W=d.img.naturalWidth,H=d.img.naturalHeight,cr=o.crop||{x:0,y:0,w:1,h:1};
-    x.save();x.globalAlpha=o.opacity??1;
+    x.save();x.globalAlpha=o.opacity??1;if(blendOf(o)) x.globalCompositeOperation='multiply';
     x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate((o.rot||0)*D2R);x.scale(o.flipH?-1:1,o.flipV?-1:1);
     x.drawImage(d.img,cr.x*W,cr.y*H,cr.w*W,cr.h*H,-o.w/2*S,-o.h/2*S,o.w*S,o.h*S);
     x.restore();
@@ -8365,27 +8504,6 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
-/* An image object's pixels under the marks painted black: a new asset */
-async function blackenImage(o,quads){
-  const a=App.assets.get(o.asset);
-  if(!a) return null;
-  const d=await decodeImg(a.blob);
-  try{
-    const W=d.img.naturalWidth,H=d.img.naturalHeight,cr=o.crop||{x:0,y:0,w:1,h:1},cx=o.x+o.w/2,cy=o.y+o.h/2;
-    const c=document.createElement('canvas');
-    c.width=W;c.height=H;
-    const x=c.getContext('2d');
-    x.drawImage(d.img,0,0);
-    const px=(X,Y)=>{const [lx,ly]=rotVec(X-cx,Y-cy,-(o.rot||0));let u=lx/o.w+0.5,v=ly/o.h+0.5;if(o.flipH) u=1-u;if(o.flipV) v=1-v;return [(cr.x+u*cr.w)*W,(cr.y+v*cr.h)*H];};
-    fillQuads(x,quads.map(q=>[...px(q[0],q[1]),...px(q[2],q[3]),...px(q[4],q[5]),...px(q[6],q[7])]),1);
-    const e=await canvasBlob(c,a.kind==='png');
-    c.width=c.height=0;
-    if(!e) return null;
-    const n=await Img.wrap({name:String(a.name||'Image').replace(/\.[a-z0-9]{2,4}$/i,'')+' (redacted).'+e.ext,dpi:a.dpi||0,date:0,notes:['Redacted'],kind:e.ext==='png'?'png':'jpeg',
-      bytes:new Uint8Array(await e.blob.arrayBuffer()),rw:W,rh:H,orient:1,alpha:a.alpha});
-    return Img.adopt(n);
-  }finally{URL.revokeObjectURL(d.url);}
-}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   markHits(){
@@ -8397,56 +8515,6 @@ const Redact={
     for(const p of touched) Viewer.refresh(p);
     markDirty();
     toast(`Marked ${plural(H.length,'result')} for redaction. Choose Apply redactions to remove ${H.length===1?'it':'them'}.`);
-  },
-  async apply(){
-    const {n,pg}=this.count();
-    if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out, and what’s underneath removed. Those pages become images, so their text can no longer be selected or searched. Objects you added that touch a mark are blacked out (images) or removed. You can undo this until you close the document.`,'Apply redactions','danger');
-    if(!ok) return;
-    Busy.start('Applying redactions');
-    let done=0;
-    try{
-      History.push('Apply redactions');
-      for(let i=0;i<App.pages.length;i++){
-        const p=App.pages[i],marks=p.objs.filter(o=>o.type==='redact');
-        if(!marks.length) continue;
-        App.pages[i]=await this.page(p,marks);done++;
-      }
-    }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
-    finally{Busy.end();}
-    Sel.clear();markDirty();Viewer.build();
-    toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
-  },
-  async page(p,marks){
-    const quads=marks.flatMap(redQuads),hits=o=>{const q=objQuad(o);return quads.some(m=>quadsHit(q,m));};
-    const keep=[],np=blankPage(p.w,p.h);
-    Object.assign(np,{rot0:p.rot0,rot:p.rot,crop:p.crop?{...p.crop}:null});
-    if(p.src!=null){
-      const src=App.sources.get(p.src),page=await src.pdf.getPage(p.si+1);
-      const S=Math.min(250/72,Math.sqrt(24e6/(p.w*p.h))),c=await paintPage(page,S,{p},p.hid),x=c.getContext('2d');/* {p}: comments deleted from the file stay out */
-      for(const o of p.objs) if(o.type==='image'&&o.from) await drawImgObj(x,o,S);
-      if(c._over){x.drawImage(c._over,0,0);c._over.width=c._over.height=0;}
-      for(const o of p.objs) if(o.type==='patch'&&!seeThrough(o,c._covers)){
-        x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate((o.rot||0)*D2R);
-        for(const [rx,ry,rw,rh,col] of o.rects||[]){x.fillStyle=col;x.fillRect((rx-o.w/2)*S,(ry-o.h/2)*S,rw*S,rh*S);}
-        x.restore();
-      }
-      await drawFields(x,p,S);
-      fillQuads(x,quads,S);
-      const e=await canvasBlob(c,!photoLike(c));
-      c.width=c.height=0;
-      const a=await Img.wrap({name:`${baseName(src.name||'PDF')} page ${App.pages.indexOf(p)+1} (redacted).${e.ext}`,dpi:S*72,date:0,notes:['Redacted page'],
-        kind:e.ext==='png'?'png':'jpeg',bytes:new Uint8Array(await e.blob.arrayBuffer()),rw:Math.round(p.w*S),rh:Math.round(p.h*S),orient:1,alpha:false});
-      keep.push({id:uid('o'),type:'image',asset:Img.adopt(a),x:0,y:0,w:p.w,h:p.h,rot:0,locked:true,red:true});
-    }
-    for(const o of p.objs){
-      if(o.type==='redact'||o.type==='patch'||(p.src!=null&&o.type==='image'&&o.from)) continue;
-      if(!hits(o)){keep.push(o);continue;}
-      if(o.type==='image'){const id=await blackenImage(o,quads);if(id){delete o.from;o.asset=id;keep.push(o);}}
-    }
-    if(p.src==null) for(const m of marks) keep.push({id:uid('o'),type:'shape',shape:'rect',fill:'#000000',x:m.x,y:m.y,w:m.w,h:m.h,rot:m.rot||0,locked:true});
-    np.objs=keep;
-    return np;
   }
 };
 
@@ -8942,7 +9010,7 @@ function clonePage(p){
     if(o.patch) o.patch=ids.get(o.patch)||o.patch;
     if(o.from){
       if(o.from.p===p.id){o.from.p=c.id;if(o.from.patch) o.from.patch=ids.get(o.from.patch)||o.from.patch;}
-      else delete o.from;
+      else{delete o.from;delete o.z;}/* an added image now: no stale order */
     }
   }
   return c;
@@ -9811,7 +9879,6 @@ function sweepDoc(doc){
 
 /* ===== Drawing Folio's objects into a page ===== */
 const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
-const drawable=o=>!o.ann&&['patch','image','text','shape','mark','redbox'].includes(o.type);
 /* Where drawing resources go: a page's /Resources, or an appearance stream's own */
 class PageRes{
   constructor(pg){this.pg=pg;pg.node.normalize();}
@@ -9958,6 +10025,19 @@ class PageOps{
     for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
     this.s+=s+'Q\n';
   }
+  /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
+     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here. */
+  async obj(o,v,bm){
+    this._bm=bm||null;
+    try{
+      if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      else if(o.type==='image') await this.image(o,v);
+      else if(o.type==='text') await this.text(o,v);
+      else if(o.type==='shape') this.shape(o,v);
+      else if(o.type==='mark') this.mark(o,v);
+      else if(o.type==='redbox') this.redact(o,v);
+    }finally{this._bm=null;}
+  }
   done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
@@ -9985,6 +10065,8 @@ class PdfWriter{
     if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+nf(op),CA:+nf(op),...(bm?{BM:bm}:{})}));this.gss.set(k,r);}
     return r;
   }
+  /* A graphics state that undoes what content before it may have left in force (soft mask, alpha, blend): opens a block drawn inside the content */
+  gsReset(){const ctx=this.doc.context;return this.gsr&&this.gsr.ctx===ctx?this.gsr.r:(this.gsr={ctx,r:ctx.register(ctx.obj({Type:'ExtGState',SMask:'None',ca:1,CA:1,BM:'Normal',OP:false,op:false,OPM:0}))}).r;}
   blankAP(){const ctx=this.doc.context;return this.blank||=ctx.register(ctx.flateStream('',{Type:'XObject',Subtype:'Form',BBox:[0,0,1,1]}));}
   /* Comments become annotations with their own appearance streams, so other viewers show them as Folio does.
      Replies are Text annotations in reply to them (IRT), with nothing to draw. */
@@ -10029,25 +10111,28 @@ class PdfWriter{
     try{f.encodeText(s);return s;}
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
-  async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
-    if(!ras&&!p.objs.some(drawable)) return;
-    const g=new PageOps(this,pg),v=p.view,sk=o=>!!skip?.has(o.id);
+  /* One order, bottom to top (the stacking zones, pdfimages.js): the picture, a Behind watermark, the back zone (multiplied), images
+     taken out in place (their covers first), the content printed after them; then the header and footer, the front zone (added
+     objects, moved images, covers and redactions), an Above watermark and the invisible OCR text. Each part adds a content stream,
+     in that order. skip: objects already drawn in place (inPlace, streams.js); skip.back: the back zone and a Behind watermark were too. */
+  async zones(pg,p,skip){
+    if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);/* the images' places in the content, for objects without a stored one (older documents) */
+    return stackZones(p.objs,p.id,o=>imgN(p,o));
+  }
+  async drawBelow(pg,p,ras,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
     if(ras) await g.picture(ras,p,false);
-    /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
-    for(const o of p.objs) if(o.type==='patch'&&o.under&&!sk(o)) g.patch(o,v);
-    for(const o of p.objs) if(o.type==='image'&&o.from&&!sk(o)) await g.image(o,v);
-    if(ras?._over) await g.picture(ras._over,p,true);
-    for(const o of p.objs){
-      if(o.ann||sk(o)) continue;/* comments become annotations; skip: drawn in place */
-      g._bm=o.z==='back'&&!o.from?'Multiply':null;/* behind the page's content, as on screen */
-      if(o.type==='field') continue;/* fields become form fields (formsave.js) */
-      if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
-      else if(o.type==='image'){if(!o.from) await g.image(o,v);}
-      else if(o.type==='text') await g.text(o,v);
-      else if(o.type==='shape') g.shape(o,v);
-      else if(o.type==='mark') g.mark(o,v);
-      else if(o.type==='redbox') g.redact(o,v);
+    if(!skip?.back){
+      await this.wmBehind?.(pg,p,g);
+      for(const o of Z.back) if(!sk(o)) await g.obj(o,v,'Multiply');
     }
+    for(const o of Z.inPlace) if(!sk(o)){if(o.type==='patch') g.patch(o,v);else await g.obj(o,v);}
+    if(ras?._over) await g.picture(ras._over,p,true);
+    g.done();
+  }
+  async drawFront(pg,p,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
+    for(const o of Z.front) if(!sk(o)) await g.obj(o,v);
     g.done();
   }
   async build(pages){
@@ -10104,14 +10189,18 @@ class PdfWriter{
       if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
-        ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
-      await this.draw(pg,p,ras,skip);
+      const Z=await this.zones(pg,p,skip);
+      await this.drawBelow(pg,p,ras,skip,Z);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
+      await this.drawFront(pg,p,skip,Z);
+      await this.wmAbove?.(pg,p);/* an Above watermark (watermark.js) */
+      this.ocrDraw?.(pg,p);/* the invisible text of recognized pages (ocr.js) */
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
     }
     /* pages left out of this file (Extract) that have redactions still record what those take out, as copies whose output is dropped, so a
@@ -11095,12 +11184,126 @@ function quadNear(a,b){
   const t=Math.max(1,0.012*Math.max(Math.hypot(a[2]-a[0],a[3]-a[1]),Math.hypot(a[4]-a[0],a[5]-a[1])));
   return a.every((x,k)=>Math.abs(x-b[k])<=t);
 }
+/* A matrix written at full precision (a back block's inverse must undo the transform in force exactly: nf's 4 decimals would
+   scale a block after a 612 x 792 image's cm by 2 to 3 %); no exponent notation, which PDF doesn't allow */
+function cmExact(M){
+  return M.map(v=>{
+    const r=+v.toPrecision(12);
+    if(!isFinite(r)||r===0) return '0';
+    let t=String(r);
+    if(/e/i.test(t)) t=r.toFixed(20).replace(/0+$/,'').replace(/\.$/,'');
+    return t;
+  }).join(' ')+' cm\n';
+}
 function minv(M){const [a,b,c,d,e,f]=M,D=a*d-b*c;if(!(Math.abs(D)>1e-12)) return null;return [d/D,-b/D,-c/D,a/D,(c*f-d*e)/D,(b*e-a*f)/D];}
 /* The stream with some operations replaced: edits = [[operation index, new text]] */
 function csReplace(src,ops,edits){
   let out='',at=0;
   for(const [i,txt] of [...edits].sort((x,y)=>ops[x[0]].s-ops[y[0]].s)){const o=ops[i];if(o.s<at) continue;out+=src.slice(at,o.s)+txt;at=o.e;}
   return out+src.slice(at);
+}
+/* Edits with one more text put in front of operation i's own (its edit, or else its bytes): the same operation can be edited and be the insertion point */
+function csWithInsert(src,ops,edits,i,ins){
+  const out=[];let hit=false;
+  for(const e of edits){if(e[0]===i&&!hit){out.push([i,ins+e[1]]);hit=true;}else out.push(e);}
+  if(!hit) out.push([i,ins+src.slice(ops[i].s,ops[i].e)]);
+  return out;
+}
+/* Where the content could take a block of drawing that must land under everything painted after it. For each boundary before
+   operation i (and the one after the last): {C (the transform in force), ok, pn (how many painting operations come before it)}.
+   ok: not inside a text object or a path, and every clip in force either covers the whole page view
+   (a rectangle, an axis-aligned four-point path, or the first subpath of an even-odd clip, which is how Folio cuts out
+   redactions; 1 pt tolerance) or is one axis-aligned rectangle (re, or m l l l h) whose part inside the view and inside the margin
+   clips already in force takes up at least half of the view (a margin clip: the block is then clipped to it like the page's own
+   content; mg says one is in force). oc: the open /OC sequences' ids (each BDC gets its own), as a string: a boundary in an
+   optional-content sequence is usable for an image inside that same sequence (the block then lives in the image's own layer). Any other clip (curves, several subpaths, the glyphs of a text object whose
+   shown text was in render mode 4 to 7, however Tr is set back before ET) makes the boundaries after it not ok until its Q. */
+function csWalk(ops,view){
+  const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
+  let C=[1,0,0,1,0,0],bad=0,bt=false,tr=0,tc=false,pn=0,uid=0,ock='',bx=[0,0,W,H];const mc=[],full=[0,0,W,H];
+  let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved, rc (the one rectangle's corners), pl (the first subpath's points)}; pend: 'W' or 'W*' */
+  const P=(X,Y)=>[C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];
+  const covers=(x,y,w,h)=>{
+    const q=[...P(x,y),...P(x+w,y),...P(x,y+h),...P(x+w,y+h)];
+    return K.every(k=>inQuad(q,{x:k[0],y:k[1]}));
+  };
+  /* four corners in order (view space) that make an axis-aligned rectangle → its box [x0,y0,x1,y1], else null */
+  const box=q=>{
+    if(!q||q.length!==4) return null;
+    const e=0.01,h=(i,j)=>Math.abs(q[i][1]-q[j][1])<e,v=(i,j)=>Math.abs(q[i][0]-q[j][0])<e;
+    if(!((h(0,1)&&v(1,2)&&h(2,3)&&v(3,0))||(v(0,1)&&h(1,2)&&v(2,3)&&h(3,0)))) return null;
+    const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+    return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  };
+  const num=a=>a.length>=4&&a.slice(-4).every(x=>typeof x==='number');
+  const nums=(a,k)=>a.length>=k&&a.slice(-k).every(x=>typeof x==='number');
+  const rectClip=()=>{
+    if(!path||path.n!==1||path.curved) return false;
+    let q=path.rc;
+    if(!q&&path.pl){const l=path.pl;q=l.length===5&&Math.abs(l[4][0]-l[0][0])<0.01&&Math.abs(l[4][1]-l[0][1])<0.01?l.slice(0,4):l;}
+    const b=box(q);
+    if(!b) return false;
+    if(K.every(k=>k[0]>=b[0]&&k[0]<=b[2]&&k[1]>=b[1]&&k[1]<=b[3])) return bx;/* covers the view: nothing changes */
+    const n=[Math.max(b[0],bx[0]),Math.max(b[1],bx[1]),Math.min(b[2],bx[2]),Math.min(b[3],bx[3])];
+    return n[2]>n[0]&&n[3]>n[1]&&(n[2]-n[0])*(n[3]-n[1])>=0.5*W*H?n:null;
+  };
+  for(let i=0;i<=ops.length;i++){
+    out.push({C,ok:!bt&&!path&&!bad,pn,oc:ock,mg:bx.some((v,k)=>v!==full[k]),bx});
+    const o=ops[i];
+    if(!o) break;
+    const a=o.args;
+    switch(o.op){
+      case 'q':st.push([C,bad,tr,bx]);break;
+      case 'Q':if(st.length) [C,bad,tr,bx]=st.pop();break;
+      case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
+      case 'BT':bt=true;tc=false;break;
+      case 'Tr':tr=typeof a[0]==='number'?a[0]:0;break;
+      case 'Tj':case 'TJ':case "'":case '"':if(tr>=4) tc=true;if(tr!==3&&tr!==7) pn++;break;/* glyphs in a mode of 4 to 7 add to the clip applied at ET */
+      case 'ET':bt=false;if(tc) bad++;tc=false;break;
+      case 'sh':case 'Do':case 'BI':pn++;break;
+      case 'BMC':mc.push(0);break;
+      case 'BDC':{const f=a[0]?.name==='OC';mc.push(f?++uid:0);if(f) ock=mc.filter(Boolean).join(',');break;}
+      case 'EMC':if(mc.pop()) ock=mc.filter(Boolean).join(',');break;
+      case 're':{
+        const r=num(a)&&covers(...a.slice(-4)),[x,y,w,h]=num(a)?a.slice(-4):[0,0,0,0];
+        path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:r,curved:false,rc:num(a)?[P(x,y),P(x+w,y),P(x+w,y+h),P(x,y+h)]:null,pl:null};break;}
+      case 'm':path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:false,curved:false,rc:null,pl:nums(a,2)?[P(a[a.length-2],a[a.length-1])]:null};break;
+      case 'l':
+        if(path&&path.pl&&!path.closed&&nums(a,2)) path={...path,pl:[...path.pl,P(a[a.length-2],a[a.length-1])]};
+        else path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};
+        break;
+      case 'h':if(path) path={...path,closed:true};break;
+      case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};break;
+      case 'W':case 'W*':pend=o.op;break;
+      case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':pn++;/* falls through */
+      case 'n':
+        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))){const nb=rectClip();if(nb) bx=nb;else bad++;}
+        pend=null;path=null;break;
+    }
+  }
+  return out;
+}
+/* The boundary to put a block before the first image (operation firstI) at, so that it lands under that image and under nothing
+   else the page has painted: among the ok boundaries with no painting operation between them and firstI (usually before the
+   image's own q and cm, where the transform is the page's) whose open /OC sequences are a prefix of the image's (so the block
+   lives in the image's own layer when something was painted there, or outside every layer when nothing was), the one with the
+   largest margin-clip box (bx) that contains the box in force at the image, the earliest when areas tie: a boundary with no
+   margin clip in force has the whole view and wins, and a margin clip closed before the image is stepped out of even when
+   another one stays open. -1 when there is none (every such boundary is cut away by a clip that stays in force, or inside a
+   text object or a path), and the writer then puts the block after the content */
+function csBackPoint(walk,firstI){
+  const f=Math.min(firstI,walk.length-1);
+  if(!(f>=0)) return -1;
+  const fo=walk[f].oc||'',fb=walk[f].bx,ar=b=>(b[2]-b[0])*(b[3]-b[1]);
+  let best=-1,ba=-1;
+  for(let i=0;i<=f;i++){
+    const w=walk[i];
+    if(!w.ok||w.pn!==walk[f].pn||!(!w.oc||w.oc===fo||fo.startsWith(w.oc+','))) continue;
+    if(!(w.bx[0]<=fb[0]+0.01&&w.bx[1]<=fb[1]+0.01&&w.bx[2]>=fb[2]-0.01&&w.bx[3]>=fb[3]-0.01)) continue;/* a clip elsewhere on the page, not the one the image sits in */
+    const a=ar(w.bx);
+    if(a>ba+0.01){best=i;ba=a;}
+  }
+  return best;
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
@@ -11345,10 +11548,10 @@ Object.assign(PdfWriter.prototype,{
   },
   /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
-     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
+     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (drawBelow and drawFront leave them out);
      null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
      the page is then saved as a picture. `only` (a record-only run on a copy, whose output is thrown away) writes no inline text edit,
-     so it adds no glyph to the writer's twin fonts. */
+     so it adds no glyph to the writer's twin fonts and draws no back zone. */
   async inPlace(pg,p,only){
     const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
@@ -11366,11 +11569,11 @@ Object.assign(PdfWriter.prototype,{
     }
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
-    const skip=new Set(),edits=[];
-    let xo=null,owned=false,redDrop=false,bareKeep;
+    const skip=new Set();
+    let edits=[],xo=null,g=null,firstI=Infinity,owned=false,redDrop=false,bareKeep;
     /* the names the page's resource-less streams draw: null when one can't be read (looked up once) */
     const bareOf=()=>bareKeep===undefined?(bareKeep=bareNames(ctx,res0)):bareKeep;
-    /* this page's own resources, so unused images can go without touching pages that share them */
+    /* this page's own resources, so unused images can go without touching pages that share them (once) */
     const own=()=>{
       if(owned) return;
       owned=true;
@@ -11387,16 +11590,16 @@ Object.assign(PdfWriter.prototype,{
         used.add(k);hits.push({e,d:draws[k]});
       }
       own();
-      const g=new PageOps(this,pg);
-      for(const {e,d} of hits){
+      g=new PageOps(this,pg);
+      for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
-        /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
+        /* deleted, moved to another page, or moved on this one: the original goes, drawFront puts the object above the content */
         if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
         if(!draw){edits.push([d.i,'']);continue;}
-        edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        edits.push([d.i,'q\n'+cmExact(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
         skip.add(o.id);
         if(o.from.patch) skip.add(o.from.patch);
       }
@@ -11469,8 +11672,32 @@ Object.assign(PdfWriter.prototype,{
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
     }
+    /* the back zone goes inside the content, under the first image taken out and above what the page painted before it (csBackPoint);
+       where no clean place exists, or the transform there can't be undone (singular), the writer puts it after the content.
+       A record-only run (`only`) skips it: it would embed images and glyphs in the writer for a page whose output is thrown away */
+    if(g&&!only){
+      const W=csWalk(ops,v),pt=csBackPoint(W,firstI),Ci=pt>=0?minv(W[pt].C):null;
+      if(Ci){
+        const back=stackZones(p.objs,p.id).back.filter(o=>!skip.has(o.id));
+        g.s='';
+        await this.wmBehind?.(pg,p,g);
+        for(const o of back){await g.obj(o,v,'Multiply');skip.add(o.id);}
+        if(g.s) edits=csWithInsert(src,ops,edits,pt,'q\n'+cmExact(Ci)+g.res('g',this.gsReset(),()=>g.R.gs(this.gsReset()))+' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n'+g.s+'Q\n');
+        g.s='';
+        skip.back=true;
+      }
+    }
     if(!edits.length&&!clip) return skip;
-    const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    /* the stream is balanced here, not left to the page: a Q with nothing to close is dropped (viewers ignore it, but it would
+       pop the wrapper and the marks' clip), and the page's own unclosed q's are closed with the wrapper's, so no state of the
+       page's reaches what Folio draws after it */
+    let depth=0;
+    for(let i=0;i<ops.length;i++){const op=ops[i].op;if(op==='q') depth++;else if(op==='Q'){
+      if(depth){depth--;continue;}
+      const e=edits.find(x=>x[0]===i);/* the back block may sit in front of this very Q (csWithInsert put it ahead of the Q's own bytes) */
+      if(e) e[1]=e[1].replace(/Q$/,'');else edits.push([i,'']);
+    }}
+    const out='q\n'+clip+csReplace(src,ops,edits)+'\n'+'Q\n'.repeat(depth+1),B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     /* pictures this pass dropped leave the page, so saving drops them (sweepDoc), unless the new stream still draws them or a
        form XObject or Type3 font without /Resources of its own (it uses the page's) does; when one of those can't be read:
@@ -11680,6 +11907,33 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
     const M=redOut(hit?.p);
     if(M.length){const m=await ImgModel.get(hit.p),g=m&&imgAt(m,hit,hit.p);if(g&&M.some(q=>quadsHit(g.q,q))){if(!quiet) toast('That image was redacted.');return false;}}
     return at0.call(this,hit,quiet);
+  };
+  /* Every other way to take out, copy or download an image refuses too (the menu and the toast call take directly; the
+     copy and the download read the image's pixels), so a redacted image's pixels never leave under a mark (S-redact-7) */
+  const take0=ImgEdit.take;
+  ImgEdit.take=async function(p,g,m){
+    if(g&&redHit(p,[g.q])){toast('That image was redacted.');return;}
+    return take0.call(this,p,g,m);
+  };
+  const pf0=ImgOut.pdfFile;
+  ImgOut.pdfFile=async function(p,g,m){
+    if(g&&redHit(p,[g.q])) return null;
+    return pf0.call(this,p,g,m);
+  };
+  const redImgAt=hit=>{const m=hit&&ImgModel.peek(hit.p),g=m&&imgAt(m,hit,hit.p);return !!g&&redHit(hit.p,[g.q]);};
+  const menu0=Hooks.pageMenu;
+  Hooks.pageMenu=(L,hit)=>{
+    menu0?.(L,hit);
+    if(!redImgAt(hit)) return;
+    const gone=['Edit this image','Copy image','Download image'];
+    for(let i=L.length-1;i>=0;i--) if(L[i]&&gone.includes(L[i].label)) L.splice(i,1);
+    for(let i=L.length-1;i>=0;i--) if(L[i]==='-'&&(i===0||L[i-1]==='-'||i===L.length-1)) L.splice(i,1);
+  };
+  const hint0=noTextHint;
+  noTextHint=p=>{
+    const d=lastDown,hit=d&&pageAtPoint(d.x,d.y);
+    if(redImgAt(hit)){toast('That image was redacted.');return;}
+    hint0(p);
   };
 }
 
@@ -12961,12 +13215,10 @@ group('edit').items.push('wm');
   PageView.prototype.render=async function(...a){const r=await r0.apply(this,a);WM.paint(this);return r;};
 }
 bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
-/* Saving: after the page's content and Folio's objects, before the header and footer */
-PdfWriter.prototype.wmDraw=async function(pg,p){
-  const i=App.pages.indexOf(p),w=App.wm;
-  if(!this.wmOk(i)) return;
-  const g=new PageOps(this,pg),v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
-  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),w.mode==='above'?null:'Multiply');
+/* Saving: the Behind watermark goes at the bottom of the back zone, an Above one after the front zone (the writer calls wmBehind and wmAbove) */
+PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
+  const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
+  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),mode==='above'?null:'Multiply');
   if(w.kind==='image'){
     const B=WM.imgBox(w,p);
     if(!B) return;
@@ -12986,13 +13238,19 @@ PdfWriter.prototype.wmDraw=async function(pg,p){
     const F=WM.fam(w),M=wmTm(cx,cy,deg,f.widthOfTextAtSize(t,sz),sz,F.A,F.D);
     s+='BT\n'+pdfFill(w.color||'#666666')+`${g.font(f)} ${nf(sz)} Tf\n${M.map(nf).join(' ')} Tm ${f.encodeText(t).toString()} Tj\nET\n`;
   }
-  g.s+=s+'EMC\nQ\n';g.done();
+  g.s+=s+'EMC\nQ\n';
+};
+/* A Behind watermark goes at the bottom of the back zone, into the PageOps it is given (writer.drawBelow, or inPlace inside the content) */
+PdfWriter.prototype.wmBehind=async function(pg,p,g){
+  if(App.wm?.mode==='above'||!this.wmOk(App.pages.indexOf(p))) return;
+  await this.wmOps(pg,p,g,'behind');
+};
+PdfWriter.prototype.wmAbove=async function(pg,p){
+  if(App.wm?.mode!=='above'||!this.wmOk(App.pages.indexOf(p))) return;
+  const g=new PageOps(this,pg);
+  await this.wmOps(pg,p,g,'above');g.done();
 };
 PdfWriter.prototype.wmOk=function(i){return WM.on(i);};
-{
-  const hf0=PdfWriter.prototype.hfDraw;
-  PdfWriter.prototype.hfDraw=async function(pg,p){await this.wmDraw(pg,p);return hf0?hf0.call(this,pg,p):undefined;};
-}
 /* A browser forcing dark pages (look.js): watermark text the browser would lighten is painted inverted, then inverted back */
 {
   const wp=WM.paint;
@@ -13065,7 +13323,7 @@ const Help={
         ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Thicker or thinner pen, larger or smaller eraser',[']','['],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
-        ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
+        ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Bring to front, send to back',[KB.front,KB.back],['mod+shift+]','mod+shift+[']],['Deselect, cancel',['Escape'],['escape']]]],
       ['Text',[['Bold, italic',[M('B'),M('I')],['mod+b','mod+i']],['Finish editing',['Escape',M('Enter')],null],['Add a bookmark (nothing selected)',[M('B')],['mod+b']]]],
       ['Organize',[['Rotate right, left',['R','Shift+R'],null],['Duplicate pages',[M('D')],null],['Delete pages',['Delete'],null],['Move pages',[M('Arrows')],null],['Open the page',['Enter'],null]]],
       ['Measure',[['Finish a perimeter or an area',['Enter','Double-click'],null],['Take back the last corner',['Backspace'],null],['Keep a side level, upright or at 45°',['Shift'],null],['Stop measuring',['Escape'],null]]],
@@ -14163,10 +14421,24 @@ async function ocrCanvas(p,S){
   let c,ov=null;
   if(p.src!=null){c=await paintPage(await App.sources.get(p.src).pdf.getPage(p.si+1),S,{p},p.hid,0);ov=c._over;}
   else{c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*S));c.height=Math.max(1,Math.round(p.h*S));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}
-  const x=c.getContext('2d'),imgs=p.objs.filter(ocrImg);
-  for(const o of imgs) if(o.from) await drawImgObj(x,o,S);
+  /* paintPage's canvas keeps its gate (viewer.js gateCtx), which drops what is drawn after the first skipped image: compose on a plain copy */
+  if(p.src!=null) c=ungate(c);
+  const x=c.getContext('2d');
+  if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);
+  /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */
+  const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
+  for(const o of pick(Z.back)) await drawImgObj(x,o,S);
+  /* the covers of images that couldn't be left out hide the original, as on screen; then the images in place */
+  for(const o of Z.inPlace){
+    if(o.type==='patch'){
+      const t=(o.rot||0)*D2R;x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate(t);x.translate(-o.w/2*S,-o.h/2*S);
+      for(const r of o.rects||[]){x.fillStyle=r[4]||'#fff';x.fillRect(r[0]*S,r[1]*S,r[2]*S,r[3]*S);}
+      x.restore();
+    }else if(ocrImg(o)) await drawImgObj(x,o,S);
+  }
   if(ov){x.drawImage(ov,0,0);ov.width=0;}
-  for(const o of imgs) if(!o.from) await drawImgObj(x,o,S);
+  for(const o of pick(Z.front)) await drawImgObj(x,o,S);
+  fillQuads(x,redOut(p),S);/* applied redactions are black, so recognition never reads what is under a mark */
   return {c,imgs};
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
@@ -14289,6 +14561,8 @@ const Straight={
     if(objs.length) return {o:objs[0]};
     if(p.src==null) return null;
     const m=await ImgModel.get(p),G=(m?.imgs||[]).filter(g=>!isHidden(p,g)).map(g=>({g,R:placeOf(g.q)})).filter(x=>x.R.skew<=0.035&&x.R.w*x.R.h>=0.6*A).sort((a,b)=>b.R.w*b.R.h-a.R.w*a.R.h);
+    /* a scan under a redaction mark isn't taken out: the copy would carry the pixels the mark hides (ImgEdit.at refuses it too) */
+    if(G.length&&redHit(p,[G[0].g.q])) return {red:true};
     return G.length?{g:G[0].g,m}:null;
   },
   async skew(p){
@@ -14299,7 +14573,7 @@ const Straight={
     return a;
   },
   async run(pages){
-    const r={done:[],level:0,scan:0,text:0};
+    const r={done:[],level:0,scan:0,text:0,red:0};
     let pushed=false;
     const push=()=>{if(!pushed){History.push(pages.length>1?'Straighten pages':'Straighten page');pushed=true;}};
     for(const p of pages){
@@ -14308,6 +14582,7 @@ const Straight={
         if(p.src!=null&&await ocrOwnText(p)){r.text++;continue;}
         const s=await this.scan(p);
         if(!s){r.scan++;continue;}
+        if(s.red){r.red++;continue;}
         const a=await this.skew(p);
         if(Math.abs(a)<0.2){r.level++;continue;}
         let o=s.o;
@@ -14324,11 +14599,12 @@ const Straight={
 };
 function straightMsg(r,n){
   const d=r.done;
-  if(n===1) return d.length?`Straightened the page by ${Math.abs(d[0][1]).toFixed(1)}°`:r.level?'This page is already straight':r.text?'This page has text of its own, which wouldn’t turn with it':'Only a page that is one scanned image can be straightened';
+  if(n===1) return d.length?`Straightened the page by ${Math.abs(d[0][1]).toFixed(1)}°`:r.level?'This page is already straight':r.red?'Pages with redactions aren’t straightened':r.text?'This page has text of its own, which wouldn’t turn with it':'Only a page that is one scanned image can be straightened';
   const parts=[d.length?`Straightened ${ocrN(d.length,'page')}`:'No page needed straightening'];
   if(r.level&&d.length) parts.push(`${r.level} ${r.level===1?'was':'were'} already straight`);
   if(r.scan) parts.push(`${r.scan} ${r.scan===1?'isn’t a scanned image':'aren’t scanned images'}`);
   if(r.text) parts.push(`${r.text} ${r.text===1?'has text of its own':'have text of their own'}`);
+  if(r.red) parts.push(`${r.red} ${r.red===1?'has':'have'} redactions`);
   return parts.join('; ');
 }
 async function straightDialog(){
@@ -14520,8 +14796,7 @@ PdfWriter.prototype.ocrDraw=function(pg,p){
   g.s+='q\nBT\n3 Tr\n'+ops.replaceAll('/FONT',g.font(F))+'ET\nQ\n';g.done();
 };
 {
-  const hf0=PdfWriter.prototype.hfDraw,tw0=PdfWriter.prototype.twinsDone;
-  PdfWriter.prototype.hfDraw=async function(pg,p){const r=hf0?await hf0.call(this,pg,p):undefined;this.ocrDraw(pg,p);return r;};
+  const tw0=PdfWriter.prototype.twinsDone;
   PdfWriter.prototype.twinsDone=function(){tw0?.call(this);if(this._ocr){const ctx=this.doc.context;ctx.assign(this._ocr.tu,ctx.flateStream(ocrCMap(this._ocr.codes)));}};
 }
 
@@ -15610,6 +15885,7 @@ const TOUR_PAGES=[
     'Choose Add text (T), click anywhere and write something new.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',
+    'With the picture taken out by Edit image, choose Add text (T), write BEHIND on it, press Escape, then V for Select. Now press Ctrl+Shift+[ (Send to back) to slide the text behind the picture. Ctrl+Shift+] brings it forward again.',
     'Add a watermark, or a header and footer with page numbers, from the strip above the page.']},
   {t:'Sign',c:'fill in forms and sign them',i:'Fill in forms and sign them. Your signatures are kept on this device for next time.',p:'sign',s:[
     'Click the Name field and type your name, then press Tab to move to the next field.',
@@ -16959,7 +17235,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.6';
+const FOLIO_BUILD='v1.3.0';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
