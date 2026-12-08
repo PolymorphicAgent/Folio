@@ -743,7 +743,10 @@ LATER.push((async()=>{
   ok('eraser: an open head is its two strokes, with no base edge (a closed one is filled there)',erLineHit(at(95,44),2,0,40,100,40,2,null,'open')&&!erLineHit(at(91,38),0.5,0,40,100,40,2,null,'open')&&erLineHit(at(91,38),0.5,0,40,100,40,2,null,'closed')&&!erLineHit(at(108,40),1,0,40,100,40,2,null,'open'));
   {const h=(k,x,y,R)=>erHeadHit(at(x,y),R,k,100,50,1,12);
    ok('eraser: a square head reaches its corners (r*sqrt2), a circle head only r, a diamond 1.3r',h('square',100+15.9,50+15.9,0.5)&&!h('circle',100+15.9,50+15.9,0.5)&&h('diamond',100+20,50,0.5)&&!h('diamond',100+22,50,0.5));
-   ok('eraser: a head kind of none or missing is never hit',!h('none',100,50,5)&&!h(null,100,50,5));}
+   ok('eraser: a head kind of none or missing is never hit',!h('none',100,50,5)&&!h(null,100,50,5));
+   // sw 12: L=40, W=18; the miter tip reaches 6*hypot(40,18)/18 = 14.62 past the tip point, the closed head's base corners 11.05 along their outer bisector
+   ok('eraser: the miter tip of an open and a closed head is hit just inside its end, not past it',h('open',113.5,50,0.3)&&h('closed',113.5,50,0.3)&&!h('open',115.5,50,0.3)&&!h('closed',115.5,50,0.3));
+   ok('eraser: the base corner of a closed head reaches out along its bisector (an open head has no corner there)',h('closed',54.57,76.4,0.3)&&h('closed',54.57,23.6,0.3)&&!h('open',54.57,76.4,0.3)&&!h('closed',54.57,80.5,0.3));}
   const Q=[0,10,20,10,0,0,20,0];// PDF order: top-left, top-right, bottom-left, bottom-right
   ok('eraser: a quad is hit anywhere inside, in any corner order',erQuadsHit(at(10,5),0.5,Q)&&erQuadsHit(at(10,5),0.5,[0,10,20,10,20,0,0,0])&&!erQuadsHit(at(10,30),5,Q)&&erQuadsHit(at(10,14),5,Q));
   {const T=[15,5,5,15,5,5,15,15];/* an upright 10 pt square from (5,5), corners in a bowtie order: probed away from edges and diagonals */

@@ -1420,10 +1420,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* EA2: an arrow's head is hit where it is drawn, not in the empty space past its tip */
     await resetE();await addE({k:'line',id:'ar',L:[100,500,250,500],a1:'closed'});
     await eE(()=>__f.CmStyle.save('eraser',{size:2}));
-    await rubE('mouse',1,[[262,500],[263,500]]);
+    /* the tip is at x=250 (sw 2: head 10 long, 4.5 half-wide). 9.5 pt past it is inside the old disc's reach (R+10) and clearly outside the head's (R+1, miter R+2.4) */
+    await rubE('mouse',1,[[259.5,500],[260,500]]);
     const arPast=await idsE()==='ar';
-    await rubE('mouse',1,[[246,502],[247,502]]);
-    ok('EA2: a rub 12 pt past an arrow tip leaves the arrow, a rub on its head erases it',arPast&&await idsE()==='');
+    /* with R=1 the body reaches only 2 pt from its centre line; (242,503.5) is 3.5 pt off the line and just inside the triangle (its edge is at y=503.6 there), so only the head can hit it */
+    await eE(()=>__f.CmStyle.save('eraser',{size:1}));
+    await rubE('mouse',1,[[242,503.5],[243,503.5]]);
+    ok('EA2: a rub 9.5 pt past an arrow tip leaves the arrow, a rub on its head (off the line) erases it',arPast&&await idsE()==='');
     /* EAN3: [ and ] during a drag change what is erased from the next sample on */
     await resetE();await addE({k:'shape',id:'dz',x:300,y:300,w:80,h:50,fill:'#ffff00'});
     await downE('mouse',1,[340,250]);await ptrE('mouse',1,'pointermove',340,260);await wE(60);
@@ -1479,6 +1482,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',342,326);await wE(50);
     await eE(async()=>{await __f.newBlank();});await wE(700);
     const sw0=await eE(()=>[!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.length,!!__f.Eraser.cur]);
+    await addE({k:'shape',id:'nb1',x:300,y:400,w:80,h:50,fill:'#ffff00'});/* the new document has a shape under the drag's path */
     await ptrE('mouse',1,'pointermove',340,425);await wE(60);await ptrE('mouse',1,'pointerup',340,425);await wE(100);
     const sw1=await eE(()=>[__f.History.undo.length,__f.App.pages[0].objs.length]);
     const blkSw=await eE(()=>__f.App.docId);
@@ -1487,7 +1491,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eE(()=>__f.History.undoNow());await wE(150);
     const sw3=await idsE();
     await eE(async i=>{await __f.Docs.close(i);},blkSw);await wE(500);
-    ok('a real document switch mid-drag ends the drag; the new document is untouched; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw0[1]===0&&sw1[0]===0&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
+    ok('a real document switch mid-drag ends the drag; the new document keeps its shape and has no undo step; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw1[0]===0&&sw1[1]===1&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
     /* the ring's diameter is twice the radius times the zoom; the options and the keys */
     await resetE();await eE(()=>{__f.CmStyle.save('eraser',{size:20});});
     await pE.mouse.move(600,400);await pE.mouse.move(604,404);await wE(100);
@@ -1602,6 +1606,38 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eE(()=>window.dispatchEvent(new Event('blur')));await wE(50);
     ok('ECN1: the eraser end sets the ring, and a blur clears it',forced1==='eraser'&&await eE(()=>__f.PenRing.forced===null),forced1);
     await ptrE('pen',11,'pointerup',200,100,EN);await wE(100);
+    /* EFN4: an element losing focus mid-drag leaves the ring alone; a window blur clears it; a press in a typing field goes to the field */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await ptrE('pen',11,'pointerdown',200,100,EN);
+    await eE(()=>{const i=document.createElement('input');document.body.append(i);i.focus();i.blur();i.remove();});await wE(50);
+    const forcedEl=await eE(()=>__f.PenRing.forced);
+    await eE(()=>window.dispatchEvent(new Event('blur')));await wE(50);
+    ok('EFN4: an element losing focus during an eraser end drag leaves the ring on the eraser; a window blur clears it',forcedEl==='eraser'&&await eE(()=>__f.PenRing.forced===null),forcedEl);
+    await ptrE('pen',11,'pointerup',200,100,EN);await wE(100);
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    const taE=await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,200,100),ta=document.createElement('textarea');
+      v.pg.append(ta);ta.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerType:'pen',pointerId:15,isPrimary:true,button:5,buttons:32,clientX:c.x,clientY:c.y}));
+      const r={cur:!!f.Eraser.cur,drag:!!f.Drag.cur,forced:f.PenRing.forced};ta.remove();return r;});
+    ok('EFN4: an eraser end press in a typing field erases nothing and starts no drag',!taE.cur&&!taE.drag&&!taE.forced&&await idsE()==='e1'&&await stepsE()===0,taE);
+    /* EF2: a touch on a measurement's label during an eraser end drag in Select doesn't move the label */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();await addE({k:'measure',id:'ef2m',x:300,y:700});
+    const ef2lab=()=>eE(()=>JSON.stringify(__f.App.pages[0].objs.find(o=>o.id==='ef2m')?.lab||null));
+    const ef2l0=await ef2lab();
+    await ptrE('pen',16,'pointerdown',200,100,EN);
+    const ef2r=await eE(()=>{const g=document.querySelector('.ob-ms .mlab');if(!g) return null;const r=g.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,mk=(t,px,py)=>(document.elementFromPoint(px,py)||g).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:17,isPrimary:true,button:t==='pointermove'?-1:0,buttons:t==='pointerup'?0:1,clientX:px,clientY:py}));
+      mk('pointerdown',x,y);mk('pointermove',x+30,y+20);mk('pointermove',x+60,y+40);mk('pointerup',x+60,y+40);return true;});
+    await ptrE('pen',16,'pointerup',200,100,EN);await wE(100);
+    ok('EF2: a touch on a measurement label during an eraser end drag in Select moves nothing and adds no undo step',ef2r===true&&await ef2lab()===ef2l0&&await stepsE()===1&&await idsE()==='e1,ef2m',[ef2r,ef2l0,await ef2lab(),await stepsE()]);
+    /* EFN5: a throw while a drag starts leaves no stuck Eraser.cur, so a later press on the desk still works */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'efn5',x:300,y:300});
+    const errN5=errs.length;
+    await eE(()=>{const T=__f.ObjTypes.note,e0=T.erase;T.erase=function(){T.erase=e0;throw new Error('efn5 boom');};});
+    await ptrE('pen',18,'pointerdown',310,310,EN);await wE(50);
+    const stuck5=await eE(()=>[!!__f.Eraser.cur,!!__f.Drag.cur]);
+    await ptrE('pen',18,'pointerup',310,310,EN);await wE(50);
+    const got5=errs.splice(errN5);
+    await ptrE('mouse',1,'pointerdown',310,310);await ptrE('mouse',1,'pointerup',310,310);await wE(100);
+    ok('EFN5: a throw while an erase starts leaves no stuck Eraser.cur, and a later press selects as usual',got5.length===1&&/efn5 boom/.test(got5[0])&&!stuck5[0]&&!stuck5[1]&&await eE(()=>__f.Sel.ids.has('efn5')),[got5,stuck5]);
     /* EC2: the eraser end on a note's popup erases nothing, leaves the popup open and the tool unchanged */
     await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'ec2n',x:300,y:300});
     await eE(()=>{const p=__f.App.pages[0];__f.CmPop.open(p.objs.find(o=>o.id==='ec2n'),p);});await wE(300);
@@ -1932,6 +1968,20 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await slowB(500);
     await rubC(0,[[420,355],[430,357]]);await wF(900);
     ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
+    /* EF1: a cancelled drag (Escape) says nothing when the list arrives; a drag released and followed at once by a second rub doesn't toast mid-rub */
+    const clrT=()=>eF(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const stillT=()=>eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)));
+    await wF(800);await clrT();await slowB(500);
+    await rubC(0,[[420,355],[430,357]],true);await wF(100);
+    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await wF(1000);
+    ok('EF1: a drag cancelled with Escape before the list arrives shows no toast',!await stillT()&&await goneN()===g2F&&await outF()===0);
+    await eF(()=>__f.FileCm.load());await clrT();await slowB(500);
+    await rubC(0,[[420,355],[430,357]]);
+    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await wF(1200);
+    const midRub=await stillT();
+    await ptrC('pointerup',0,430,357);await wF(300);
+    ok('EF1: a drag released and followed at once by a second rub shows no toast during the second',!midRub,midRub);
+    await eF(()=>__f.History.undoNow());await wF(300);await clrT();
     await eF(()=>__f.FileCm.load());
     await pF.close();
     /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */

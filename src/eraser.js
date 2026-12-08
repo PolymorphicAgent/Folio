@@ -156,7 +156,18 @@ function erEllipseHit(S,R,o,filled){
 function erHeadHit(S,R,kind,x,y,dir,sw){
   if(!kind||kind==='none') return false;
   const L=sw*3+4,W=L*0.45,r=sw*1.2+1.5,bx=x-dir*L;
-  if(kind==='open'||kind==='closed') return erPolyHit(S,R,[bx,y-W,x,y,bx,y+W],kind==='closed',kind==='closed',sw/2);
+  if(kind==='open'||kind==='closed'){
+    if(erPolyHit(S,R,[bx,y-W,x,y,bx,y+W],kind==='closed',kind==='closed',sw/2)) return true;
+    /* the default miter join sticks out past the tip by (sw/2)*hypot(L,W)/W */
+    const hy=Math.hypot(L,W);
+    if(erSegD(S,x,y,x+dir*(sw/2)*hy/W,y)<=R) return true;
+    if(kind==='closed'){
+      /* and past each base corner, along the corner's outer bisector (base angle atan(L/W)) */
+      const m=(sw/2)/Math.sin(Math.atan2(L,W)/2),ox=-dir*L/hy,oy=W/hy+1,on=Math.hypot(ox,oy);
+      for(const sg of [1,-1]) if(erSegD(S,bx,y+sg*W,bx+ox/on*m,y+sg*W+sg*oy/on*m)<=R) return true;
+    }
+    return false;
+  }
   const d=kind==='square'?r*Math.SQRT2:kind==='diamond'?r*1.3:r;
   return erSegD(S,x,y,x,y)<=R+d;
 }
@@ -284,7 +295,7 @@ const Eraser={
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
-    const S={p,v,R,mode,pid:e.pointerId,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
+    const S={p,v,R,mode,pid:e.pointerId,entry:null,pushed:false,dead:false,released:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
       fc:null,pend:new Map(),path:[],tok:FileCm.tok};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list) */
     this.cur=S;
     const first=()=>{
@@ -322,7 +333,7 @@ const Eraser={
         if(this.cur===S){for(const s of S.path) fcSeg(s);return;}
         /* released before the list came: nothing changes now, but say so if the rub would have touched a file comment */
         const hit=S.path.some(Sg=>S.fc.some(c=>c.test(Sg,S.R)));
-        if(hit&&!S.dead) toast('The file’s comments were still loading. Rub again.');
+        if(hit&&S.released&&!S.dead&&!this.cur) toast('Rub again: the file’s comments were still loading.');
       });
     };
     const seg=(x0,y0,x1,y1)=>{
@@ -364,8 +375,9 @@ const Eraser={
       cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;
       for(const el of S.pend.values()) el.remove();
     };
-    fcStart();
-    seg(hit.x,hit.y,hit.x,hit.y);S.last={x:hit.x,y:hit.y};
+    /* a throw here would leave Eraser.cur set with no drag to clear it */
+    try{fcStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();throw err;}
+    S.last={x:hit.x,y:hit.y};
     Drag.track(e,ev=>{
       if(S.dead||!App.pages.includes(p)) return;
       const cs=ev.getCoalescedEvents?.();
@@ -377,6 +389,7 @@ const Eraser={
       if(S.dead||!App.pages.includes(p)){stop();return;}
       if(S.raf) frame();
       const ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
+      S.released=true;
       stop();
       if(ids.length&&tokOk){first();FileCm.drop(ids);}
       if(S.pushed){objsChanged(p);Sel.prune();}
@@ -400,18 +413,19 @@ const ER_LADDER=[2,3,4,6,8,10,12,16,20,24,30,40,50,60];/* the radii [ and ] step
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
     /* one drag at a time: while an erase runs, another pointer's press (a palm) reaches no tool */
-    if(Eraser.cur&&e.pointerId!==Eraser.cur.pid){e.preventDefault();e.stopPropagation();return;}
+    if(Eraser.cur&&Drag.cur&&e.pointerId!==Eraser.cur.pid){e.preventDefault();e.stopPropagation();return;}
     if(e.pointerType!=='pen'||!(e.button===5||(e.buttons&32))||!App.pages.length||App.group!=='comment'||App.pinching||Drag.cur||Dialog.stack.length) return;
     /* only a press on a page or on the selection's box or outline over one; a note's popup, the selection bar and other floating UI work as for a pen tip */
-    if(!e.target.closest?.('#pages .pw,#selo .so-box,#selo .so-outl')) return;
+    if(!e.target.closest?.('#pages .pw,#selo .so-box,#selo .so-outl')||e.target.closest('input,textarea,[contenteditable]')) return;
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit) return;
     e.preventDefault();e.stopPropagation();
     FileCm.load();
     PenRing.forced='eraser';PenRing.touch=false;PenRing.at(e.clientX,e.clientY);
     /* the ring returns on this pen's up or cancel, and when the window loses focus */
-    const pid=e.pointerId,f=ev=>{if(ev.type!=='blur'&&ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();for(const t of ['pointerup','pointercancel','blur']) window.removeEventListener(t,f,true);};
-    for(const t of ['pointerup','pointercancel','blur']) window.addEventListener(t,f,true);
+    /* the blur listener is not a capture one, so an element losing focus doesn't clear it (as Pen.penDown's) */
+    const pid=e.pointerId,f=ev=>{if(ev.type!=='blur'&&ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
     Eraser.start(e,hit);
   },true);
 });
