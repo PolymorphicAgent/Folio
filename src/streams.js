@@ -310,6 +310,30 @@ function wsCode(T,two,code){
 }
 /* ===== end of content streams ===== */
 
+/* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
+   of the streams that draw with a page's own resources, the form XObjects and Type3 charprocs without /Resources (null when one
+   can't be read). inPlace's prune and PdfWriter.dropGone (the sweep after the page loop) share them. */
+const streamText=(ctx,x)=>{
+  const {PDFRawStream,decodePDFRawStream}=PDFLib;
+  try{return latin1(x instanceof PDFRawStream?decodePDFRawStream(x).decode():x.getUnencodedContents?x.getUnencodedContents():x.getContents());}catch(e){return null;}
+};
+const bareNames=(ctx,res)=>{
+  const {PDFDict}=PDFLib,out=new Set(),bare=[],xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict),fonts=res&&pLook(ctx,res.get(pNm('Font')),PDFDict);
+  if(xo) for(const [,r] of xo.entries()){const x=ctx.lookup(r);if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&!x.dict.get(pNm('Resources'))) bare.push(x);}
+  if(fonts) for(const [,r] of fonts.entries()){
+    const f=pLook(ctx,r,PDFDict);
+    if(pName(f?.get(pNm('Subtype')))!=='Type3'||f.get(pNm('Resources'))) continue;
+    const cp=pLook(ctx,f.get(pNm('CharProcs')),PDFDict);
+    if(cp) for(const [,c] of cp.entries()) bare.push(ctx.lookup(c));
+  }
+  for(const x of bare){
+    const t=streamText(ctx,x);
+    if(t==null) return null;
+    for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null) out.add(o.args[0].name);
+  }
+  return out;
+};
+
 Object.assign(PdfWriter.prototype,{
   /* Widths of a page font, per unit size: {two, w(code)}; null when they can't be known (vertical or unusual CMaps) */
   fontWidths(fd){
@@ -342,19 +366,38 @@ Object.assign(PdfWriter.prototype,{
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
      under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
      null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
-     the page is then saved as a picture. */
-  async inPlace(pg,p){
-    const {PDFArray,PDFDict,PDFRawStream,decodePDFRawStream}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
+     the page is then saved as a picture. `only` (a record-only run on a copy, whose output is thrown away) writes no inline text edit,
+     so it adds no glyph to the writer's twin fonts. */
+  async inPlace(pg,p,only){
+    const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
+    const MQ0=redOut(p).length;
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
-      src=L.map(r=>{const st=ctx.lookup(r);return latin1(st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getUnencodedContents?st.getUnencodedContents():st.getContents());}).join('\n');
-    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length?null:new Set();}
+      src=L.map(r=>{const t=streamText(ctx,ctx.lookup(r));if(t==null) throw new Error('unreadable');return t;}).join('\n');
+    }catch(e){
+      console.warn('Folio: can’t read a page’s content',e);
+      /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
+      if(hid.length||MQ0) return null;
+      if(covers.length) this.notes.under+=covers.length;
+      return new Set();
+    }
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set(),edits=[];
-    let xo=null;
+    let xo=null,owned=false,redDrop=false,bareKeep;
+    /* the names the page's resource-less streams draw: null when one can't be read (looked up once) */
+    const bareOf=()=>bareKeep===undefined?(bareKeep=bareNames(ctx,res0)):bareKeep;
+    /* this page's own resources, so unused images can go without touching pages that share them */
+    const own=()=>{
+      if(owned) return;
+      owned=true;
+      const res=res0?res0.clone(ctx):ctx.obj({});
+      xo=xo0?xo0.clone(ctx):null;
+      if(xo) res.set(pNm('XObject'),xo);
+      pg.node.set(pNm('Resources'),res);
+    };
     if(hid.length){
       const draws=csImages(ops,isImg),used=new Set(),hits=[];
       for(const e of hid){
@@ -362,11 +405,7 @@ Object.assign(PdfWriter.prototype,{
         if(k<0) return null;
         used.add(k);hits.push({e,d:draws[k]});
       }
-      /* this page's own resources, so unused images can go without touching pages that share them */
-      const res=res0?res0.clone(ctx):ctx.obj({});
-      xo=xo0?xo0.clone(ctx):null;
-      if(xo) res.set(pNm('XObject'),xo);
-      pg.node.set(pNm('Resources'),res);
+      own();
       const g=new PageOps(this,pg);
       for(const {e,d} of hits){
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
@@ -392,7 +431,7 @@ Object.assign(PdfWriter.prototype,{
         const q=csQuad(d.C,v);
         if(!hitsM(q)) continue;
         if(!under(q)) return null;
-        edits.push([d.i,'']);used.add(d.i);
+        own();edits.push([d.i,'']);used.add(d.i);if(d.name!=null) redDrop=true;
       }
       /* nor can a form XObject's content: one touching a mark makes the page a picture too */
       const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
@@ -403,6 +442,9 @@ Object.assign(PdfWriter.prototype,{
         const C=Mx.length===6?mmul(d.C,Mx):d.C,P=(u,w)=>[C[0]*u+C[2]*w+C[4]-v[0],v[3]-(C[1]*u+C[3]*w+C[5])];
         if(hitsM([...P(B[0],B[3]),...P(B[2],B[3]),...P(B[0],B[1]),...P(B[2],B[1])])) return null;
       }
+      /* a page that lost a picture to a mark and has a stream that can't be read (it may draw the picture) is a picture too, decided
+         before the covers below count anything for the report */
+      if(redDrop&&!bareOf()) return null;
       /* nothing drawn shows inside the marks: an even-odd clip per mark (so overlapping marks stay out too), around everything */
       for(const m of MQ){const P=k=>`${nf(m[k]+v[0])} ${nf(v[3]-m[k+1])}`;clip+=`-100000 -100000 200000 200000 re ${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h W* n\n`;}
     }
@@ -424,7 +466,7 @@ Object.assign(PdfWriter.prototype,{
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
-      for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
+      if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
       for(const rec of recs){
@@ -449,13 +491,114 @@ Object.assign(PdfWriter.prototype,{
     if(!edits.length&&!clip) return skip;
     const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
-    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
-    /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
+    /* pictures this pass dropped leave the page, so saving drops them (sweepDoc), unless the new stream still draws them or a
+       form XObject or Type3 font without /Resources of its own (it uses the page's) does; when one of those can't be read:
+       a page that lost a picture to a mark is saved as a picture, any other keeps its pictures */
     if(xo){
-      const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
-      for(const [k] of xo.entries()){const n=k.decodeText();if(!keep.has(n)&&isImg(n)) xo.delete(k);}
+      const gone=new Set(edits.map(e=>ops[e[0]]).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name));
+      if(gone.size){
+        const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)),bk=bareOf();
+        if(bk){
+          for(const n of bk) keep.add(n);
+          for(const [k,r] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)){xo.delete(k);if(r instanceof PDFLib.PDFRef) this.redAdd(r);}}
+        }
+      }
     }
+    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
+  },
+  /* Record a picture or form XObject a redaction took out of a page: its ref's tag, and a fingerprint of its stream (a duplicated page
+     carries its own copy of every listed picture, under new refs, that has the same bytes) */
+  redAdd(r){
+    (this.redGone||(this.redGone=new Set())).add(r.tag);
+    const f=this.fpOf(r,true);
+    if(f){const S=this.redFp||(this.redFp=new Set());S.add(f[0]);S.add(f[1]);}
+  },
+  /* [coarse, full] fingerprints of an Image or Form XObject (length, size, filter; then a hash of its stored bytes); the full one is
+     only worked out when asked for or when the coarse one matches a recorded picture */
+  fpOf(r,all){
+    const x=this.doc.context.lookup(r),d=x?.dict,sub=d&&pName(d.get(pNm('Subtype')));
+    if(sub!=='Image'&&sub!=='Form') return null;
+    let b;
+    try{b=x.contents||x.getContents();}catch(e){return null;}
+    if(!b) return null;
+    const N=k=>{const v=this.doc.context.lookup(d.get(pNm(k)));return v?.asNumber?v.asNumber():v?.toString?.()??'';};
+    const c=[sub,b.length,N('Width'),N('Height'),N('Filter')].join('|');
+    if(!all&&!this.redFp?.has(c)) return null;
+    let h=2166136261;
+    for(let i=0;i<b.length;i++) h=Math.imul(h^b[i],16777619);
+    return [c,c+'|'+(h>>>0)];
+  },
+  /* does a ref name a recorded picture or form: by its tag, or by what it holds (a copy of it) */
+  isRec(r){
+    if(!(r instanceof PDFLib.PDFRef)) return false;
+    if(this.redGone.has(r.tag)) return true;
+    const m=this.recMemo||(this.recMemo=new Map());
+    if(!m.has(r.tag)){const f=this.fpOf(r,false);m.set(r.tag,!!f&&this.redFp.has(f[1]));}
+    return m.get(r.tag);
+  },
+  /* A page saved as a picture lists no pictures any more: its pictures and forms (the refs of its /XObject entries) are recorded for
+     dropGone, which keeps any that another saved page or form still draws */
+  recordOut(pg){
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
+    if(!xo) return;
+    for(const [,r] of xo.entries()) if(r instanceof PDFRef&&['Image','Form'].includes(pName(ctx.lookup(r)?.dict?.get(pNm('Subtype'))))) this.redAdd(r);
+  },
+  /* After the page loop: a picture inPlace dropped (this.redGone, the tags of its refs) leaves every saved page and form XObject
+     that lists it without drawing it, such as pages that share one /Resources or inherit it from the page tree; sweepDoc then
+     drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
+  dropGone(nodes){
+    if(!this.redGone?.size) return;
+    this.recMemo=new Map();
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');
+    /* does a form (through the forms its resources list) list a recorded picture? */
+    const memo=new Map(),reaches=x=>{
+      if(memo.has(x)) return memo.get(x);
+      memo.set(x,false);
+      const r0=pLook(ctx,x.dict.get(R),PDFDict),xo=r0&&pLook(ctx,r0.get(X),PDFDict);
+      let hit=false;
+      if(xo) for(const [,r] of xo.entries()){
+        if(this.isRec(r)){hit=true;break;}
+        const y=ctx.lookup(r);
+        if(pName(y?.dict?.get(pNm('Subtype')))==='Form'&&y.dict.get(R)&&reaches(y)){hit=true;break;}
+      }
+      memo.set(x,hit);
+      return hit;
+    };
+    const visit=(host,text)=>{
+      const res0=pLook(ctx,host.get(R)||host.getInheritableAttribute?.(R),PDFDict),xo0=res0&&pLook(ctx,res0.get(X),PDFDict);
+      if(!xo0) return;
+      const listed=[],forms=[];
+      for(const [k,r] of xo0.entries()){
+        const x=ctx.lookup(r),rec=this.isRec(r);
+        if(rec) listed.push(k);
+        if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&x.dict.get(R)) forms.push({k,x,hit:rec||reaches(x)});
+      }
+      /* drawn: the names this owner draws; null when its content can't be read (then it keeps every name and its forms are all visited) */
+      let drawn=null;
+      if(listed.length||forms.some(f=>f.hit)){
+        const t=text(),bk=bareNames(ctx,res0);
+        if(t!=null&&bk){
+          drawn=new Set(csOps(t).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+          for(const n of bk) drawn.add(n);
+          /* pictures and forms (that reach a recorded picture) listed but not drawn by this owner */
+          const del=[...listed,...forms.filter(f=>f.hit).map(f=>f.k)].filter(k=>!drawn.has(k.decodeText()));
+          if(del.length){
+            const res=res0.clone(ctx),xo=xo0.clone(ctx);
+            for(const k of del) xo.delete(k);
+            res.set(X,xo);
+            host.set(R,res);
+          }
+        }
+      }
+      for(const f of forms) if(f.hit&&(!drawn||drawn.has(f.k.decodeText()))&&!seen.has(f.x)){seen.add(f.x);visit(f.x.dict,()=>streamText(ctx,f.x));}
+    };
+    for(const node of nodes) visit(node,()=>{
+      const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];
+      let out='';
+      for(const r of L){const t=streamText(ctx,ctx.lookup(r));if(t==null) return null;out+=t+'\n';}
+      return out;
+    });
   }
 });
 

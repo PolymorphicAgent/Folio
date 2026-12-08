@@ -2362,6 +2362,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
   const ord26=await e17(async()=>{const d=await (await fetch('font-edited.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('');});
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
+  /* a record-only run for a left-out redacted page adds none of its glyphs to the twin fonts the extracted page shares (v1.1.6) */
+  const TWx=await e17(async()=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'rbtw',type:'redbox',rot:0,x:5,y:5,w:20,h:20});f.objsChanged(P[0]);
+    f.Pages.duplicate([P[0]]);const Q=f.App.pages,t1=Q[0].objs.find(o=>o.type==='text');t1.text='45 ¥';/* a yen sign: the file's subset font lacks it, the twin has it */
+    Q[1].objs=Q[1].objs.filter(o=>o.type!=='redbox');
+    const r=await f.Out.build([Q[1]],'Extracting');return [...r.bytes];});
+  fs.writeFileSync(path.join(D7,'twin-extract.pdf'),Buffer.from(TWx));
+  const TWi=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'twin-extract.pdf')+'");u="".join(o.ToUnicode.read_bytes().decode("latin1") for o in d.objects if isinstance(o,pikepdf.Dictionary) and "/ToUnicode" in o).upper();print(json.dumps({"euro":"20AC" in u,"cyr":"00A5" in u,"n":len(u)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('Extract keeps a twin font’s glyphs of the extracted page only: a letter used by an edit on a left-out redacted page isn’t listed',TWi.euro&&!TWi.cyr,TWi);
   /* ----- Size and color changed in the same Edit text session are saved (C2-3) ----- */
   const [fc26b]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26b.setFiles(path.join(D7,'font.pdf'));
@@ -2777,6 +2785,86 @@ print(json.dumps(o))`;
   await saveAu(path.join(D7,'pictured-saved.pdf'));
   const FPi=facts(path.join(D7,'pictured-saved.pdf'));
   ok('saving a page with a PDF image taken out and another partly under a redaction saves it as a picture',fs.existsSync(path.join(D7,'pictured-saved.pdf'))&&FPi.images>=1&&!/A page with two images/.test(FPi.text?.[0]||''),[FPi.images,FPi.text]);
+  /* ----- a picture wholly under a redaction leaves the saved file, though nothing was taken out of the page (v1.1.6) ----- */
+  const rbImg=async(f,n,marks)=>{await openAu(path.join(D7,f),n);await eAu(m=>{const x=__f,P=x.App.pages;x.History.push('Mark');m.forEach(([i,o])=>{P[i].objs.push({id:'rbi'+i,type:'redbox',rot:0,...o});x.objsChanged(P[i]);});},marks);};
+  const PH={x:60,y:185,w:240,h:155};
+  await rbImg('images.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-two.pdf'));
+  const FRi2=facts(path.join(D7,'redimg-two.pdf'));
+  const RIsz=f=>JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,f)+'");print(json.dumps([[[int(i.Width),int(i.Height)] for i in p.images.values()] for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  const RIt=RIsz('redimg-two.pdf');
+  ok('a picture wholly under a redaction leaves the saved file; the page stays text and its other picture (the 120x80 graphic) stays',FRi2.images===1&&/A page with two images/.test(FRi2.text?.[0]||'')&&JSON.stringify(RIt)==='[[[120,80]]]',[FRi2.images,FRi2.text,RIt]);
+  await rbImg('sharedimg.pdf',2,[[0,PH],[1,PH]]);await saveAu(path.join(D7,'redimg-all.pdf'));
+  const FRiA=facts(path.join(D7,'redimg-all.pdf'));
+  ok('a page whose only picture is under a redaction keeps no picture in the file',FRiA.images===0,[FRiA.images]);
+  await rbImg('sharedimg.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-one.pdf'));
+  const FRi1=facts(path.join(D7,'redimg-one.pdf'));
+  const RIs=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-one.pdf')+'");print(json.dumps([len(list(p.images.keys())) for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture shared by two pages and wholly under a redaction on one stays on the other',FRi1.images===1&&RIs[0]===0&&RIs[1]===1,[FRi1.images,RIs]);
+  /* a form XObject without /Resources draws with the page's: its picture stays when another is dropped */
+  await rbImg('formimg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-form.pdf'));
+  const RIf=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-form.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"sizes":sorted(int(v.Width) for v in x.values() if v.Subtype=="/Image"),"draws":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture drawn only by a form XObject without its own resources stays when another picture on the page is wholly under a redaction',RIf.names.includes('/ImLogo')&&RIf.names.includes('/Fm0')&&!RIf.names.includes('/ImPhoto')&&RIf.sizes.join()==='20'&&/\/Fm0 Do/.test(RIf.draws),[RIf.names,RIf.sizes]);
+  /* a picture a mark took out leaves pages and forms that share its resource dictionary but don't draw it (v1.1.6) */
+  const RIinfo=f=>JSON.parse(PYX(['-c',`import pikepdf,json
+d=pikepdf.open(r"${path.join(D7,f)}")
+def txt(p):
+    c=p.Contents
+    return "".join(x.read_bytes().decode("latin1") for x in (c if isinstance(c,pikepdf.Array) else [c]))
+o={"pages":[{"names":sorted(str(k) for k in p.Resources.XObject.keys()) if "/XObject" in p.Resources else [],"draws":txt(p)} for p in d.pages],
+"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image"),"forms":[]}
+for p in d.pages:
+    if "/XObject" in p.Resources:
+        for k,v in p.Resources.XObject.items():
+            if v.get("/Subtype")=="/Form": o["forms"].append({"names":sorted(str(x) for x in v.Resources.XObject.keys()) if "/Resources" in v and "/XObject" in v.Resources else [],"draws":v.read_bytes().decode("latin1")})
+print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
+  for(const [fx,lab] of [['sharedres.pdf','share one /Resources dictionary'],['inheritres.pdf','inherit /Resources from the page tree']]){
+    await rbImg(fx,2,[[0,PH]]);const on=fx.replace('.pdf','');await saveAu(path.join(D7,'redimg-'+on+'.pdf'));
+    const R=RIinfo('redimg-'+on+'.pdf');
+    ok('a picture wholly under a redaction leaves the file when two pages '+lab+' and the other page does not draw it; that page keeps its own picture',R.all.join()==='20'&&R.pages.length===2&&!R.pages[0].names.includes('/ImSecret')&&!R.pages[1].names.includes('/ImSecret')&&R.pages[1].names.includes('/ImOther')&&/\/ImOther Do/.test(R.pages[1].draws),[fx,R.all,R.pages.map(x=>x.names)]);
+  }
+  await rbImg('formres.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-formres.pdf'));
+  const RIfr=RIinfo('redimg-formres.pdf');
+  ok('a picture wholly under a redaction leaves the file when a form XObject uses the page’s own /Resources dictionary; the form keeps the picture it draws',RIfr.all.join()==='20'&&!RIfr.pages[0].names.includes('/ImSecret')&&RIfr.forms.length===1&&!RIfr.forms[0].names.includes('/ImSecret')&&RIfr.forms[0].names.includes('/ImOther')&&/\/ImOther Do/.test(RIfr.forms[0].draws),[RIfr.all,RIfr.pages[0].names,RIfr.forms]);
+  /* a page saved as a picture (a second picture only partly under the mark) still drops its picture from a page that shares its resources (v1.1.6) */
+  await rbImg('partres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-partres.pdf'));
+  const RIpa=RIinfo('redimg-partres.pdf');
+  ok('a page saved as a picture (a second picture is only partly under the mark) leaves no picture of its own in the file; the page that shares its resources keeps its own picture',RIpa.all.includes(20)&&!RIpa.all.includes(8)&&!RIpa.all.includes(30)&&RIpa.pages[1].names.includes('/ImOther')&&!RIpa.pages[1].names.includes('/ImSecret')&&!RIpa.pages[1].names.includes('/ImPart')&&/\/ImOther Do/.test(RIpa.pages[1].draws),[RIpa.all,RIpa.pages.map(x=>x.names)]);
+  /* a form listed but not drawn (its page was deleted) that draws the picture loses it too */
+  await rbImg('undrawnres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[1]]);});await saveAu(path.join(D7,'redimg-undrawnres.pdf'));
+  const RIud=RIinfo('redimg-undrawnres.pdf');
+  ok('a picture wholly under a redaction leaves the file when the shared resources list a form that draws it and no saved page draws that form',RIud.pages.length===1&&!RIud.all.includes(8)&&!RIud.pages[0].names.includes('/ImSecret')&&!RIud.pages[0].names.includes('/Fm0'),[RIud.all,RIud.pages.map(x=>x.names)]);
+  /* a picture drawn through a form on a page saved as a picture leaves pages that share the resources and list that form (v1.1.6) */
+  await rbImg('formpicres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-formpic.pdf'));
+  const RIfp=RIinfo('redimg-formpic.pdf');
+  ok('a picture drawn through a form on a page saved as a picture leaves the file; the page that shares its resources keeps its own picture and lists no form',!RIfp.all.includes(7)&&RIfp.all.includes(20)&&!RIfp.pages[1].names.includes('/Fm1')&&RIfp.pages[1].names.includes('/ImOther'),[RIfp.all,RIfp.pages.map(x=>x.names)]);
+  /* a duplicated page carries its own copy of the shared picture: that goes too, the picture it draws stays */
+  await rbImg('sharedres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.duplicate([f.App.pages[1]]);});
+  await saveAu(path.join(D7,'redimg-dup.pdf'));
+  const RIdp=RIinfo('redimg-dup.pdf');
+  ok('a duplicated page’s own copy of a picture under a redaction leaves the file; the duplicate still draws its other picture',RIdp.pages.length===3&&!RIdp.all.includes(8)&&RIdp.all.includes(20)&&RIdp.pages.slice(1).every(x=>x.names.includes('/ImOther')&&!x.names.includes('/ImSecret')&&/\/ImOther Do/.test(x.draws)),[RIdp.all,RIdp.pages.map(x=>x.names)]);
+  /* Extract of pages that leave the redacted one out */
+  for(const fx of ['sharedres.pdf','inheritres.pdf']){
+    await rbImg(fx,2,[[0,PH]]);
+    const EX=await eAu(async()=>{const f=__f,r=await f.Out.build([f.App.pages[1]],'Extracting');return [...r.bytes];});
+    const en='redimg-ex-'+fx.replace('.pdf','')+'.pdf';fs.writeFileSync(path.join(D7,en),Buffer.from(EX));
+    const REx=RIinfo(en);
+    ok('Extract of a page that shares resources with a redacted page keeps no picture of the redaction ('+fx+'); the page keeps its own picture',REx.pages.length===1&&!REx.all.includes(8)&&REx.all.includes(20)&&!REx.pages[0].names.includes('/ImSecret')&&/\/ImOther Do/.test(REx.pages[0].draws),[REx.all,REx.pages.map(x=>x.names)]);
+  }
+  /* a redacted page's thumbnail and private copy leave the file */
+  await rbImg('thumbpg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-thumb.pdf'));
+  const RIth=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-thumb.pdf')+'");p=d.pages[0];print(json.dumps({"keys":sorted(str(k) for k in p.obj.keys()),"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image")}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a redacted page keeps no /Thumb or /PieceInfo, nor the thumbnail’s picture',!RIth.keys.includes('/Thumb')&&!RIth.keys.includes('/PieceInfo')&&!RIth.all.includes(9)&&!RIth.all.includes(8),RIth);
+  /* a redacted page whose own content can't be decoded is saved as a picture: what is under the mark isn't kept */
+  await openAu(path.join(D7,'badflate.pdf'),1);
+  const BFpre=await eAu(()=>__f.TextModel.get(__f.App.pages[0]).then(m=>m.lines.map(l=>l.text).join(' ')));
+  await eAu(()=>{const x=__f,P=x.App.pages;x.History.push('Mark');P[0].objs.push({id:'rbbf',type:'redbox',rot:0,x:60,y:80,w:300,h:40});x.objsChanged(P[0]);});
+  await saveAu(path.join(D7,'redbad.pdf'));
+  const FRbd=facts(path.join(D7,'redbad.pdf'),{find:['BADFLATE-SECRET']});
+  ok('a redacted page whose content can’t be decoded is saved as a picture, with nothing of its text left under the mark',/BADFLATE-SECRET/.test(BFpre)&&FRbd.images>=1&&!FRbd.found?.includes('BADFLATE-SECRET'),[BFpre,FRbd.images,FRbd.found]);
+  /* Extract when a redacted page comes from a source pdf-lib can't open: that page is saved as a picture and has nothing to record (v1.1.6) */
+  await rbImg('sharedres.pdf',2,[[0,PH]]);
+  const UNx=await eAu(async()=>{const f=__f,s=f.App.sources.get(f.App.pages[0].src);s.bytes=new Uint8Array([1,2,3,4]);try{const r=await f.Out.build([f.App.pages[1]],'Extracting');return {n:r.bytes.length};}catch(e){return {err:String(e)};}});
+  ok('Extract of another page works when a redacted page comes from a source pdf-lib can’t open',UNx.n>100&&!UNx.err,UNx);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});

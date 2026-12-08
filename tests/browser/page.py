@@ -78,6 +78,75 @@ c.setFillColorRGB(1, 1, 1); c.setFont('Helvetica-Bold', 14); c.drawString(84, H 
 c.setFillColorRGB(0, 0, 0)
 c.saveState(); c.translate(380, 300); c.rotate(30); c.drawImage(ImageReader(s2), 0, 0, 120, 80); c.restoreState()
 c.save()
+# One picture drawn on two pages (reportlab keeps one image XObject for both)
+c = canvas.Canvas(os.path.join(D, 'sharedimg.pdf'), pagesize=letter)
+for n in (1, 2):
+    c.setFont('Helvetica', 12); c.drawString(72, H - 90, f'Shared picture page {n}.')
+    c.drawImage(ImageReader(g), 72, H - 330, 216, 135); c.showPage()
+c.save()
+# ...and both pages share one indirect /Resources dictionary, as pages that inherit one from the page tree do
+import pikepdf
+with pikepdf.open(os.path.join(D, 'sharedimg.pdf'), allow_overwriting_input=True) as sp:
+    sp.pages[1].obj.Resources = sp.make_indirect(sp.pages[0].obj.Resources)
+    sp.save(os.path.join(D, 'sharedimg.pdf'))
+# A page whose logo is drawn only by a form XObject without /Resources of its own (it uses the page's), next to a photo
+fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
+def _img(w, h, rgb):
+    return pikepdf.Stream(fp, bytes(rgb) * (w * h), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=w, Height=h,
+                          ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+fm = pikepdf.Stream(fp, b'q 100 0 0 40 0 0 cm /ImLogo Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 40])
+fpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_img(8, 8, (200, 60, 60)), ImLogo=_img(20, 20, (30, 160, 70)), Fm0=fm))
+fpg.obj.Contents = fp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
+fp.save(os.path.join(D, 'formimg.pdf'))
+# One /Resources dictionary listing two pictures, each page drawing one (page 1's is the one a test redacts): shared by the two
+# pages (sharedres.pdf), inherited from the /Pages node (inheritres.pdf), and used by a form XObject that draws the other (formres.pdf)
+def _two(path, how):
+    q = pikepdf.new()
+    def im(w, rgb): return pikepdf.Stream(q, bytes(rgb) * (w * w), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=w, Height=w,
+                                          ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+    xo = pikepdf.Dictionary(ImSecret=im(8, (200, 60, 60)), ImOther=im(20, (30, 160, 70)))
+    res = q.make_indirect(pikepdf.Dictionary(XObject=xo))
+    if how == 'form':
+        fm = pikepdf.Stream(q, b'q 100 0 0 100 0 0 cm /ImOther Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 100], Resources=res)
+        xo.Fm0 = fm
+    if how == 'undrawn':  # a form (page 2 draws it) whose resources are the shared ones draws the secret picture
+        xo.Fm0 = pikepdf.Stream(q, b'q 100 0 0 100 0 0 cm /ImSecret Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 100], Resources=res)
+    if how == 'formpic':  # page 1 draws a form whose own resources hold the picture; page 2 draws only the other picture
+        fi = pikepdf.Stream(q, b'q 1 0 0 1 0 0 cm /ImIn Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 1, 1],
+                            Resources=pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImIn=im(7, (60, 60, 200)))))
+        xo.Fm1 = fi
+    if how == 'part': xo.ImPart = im(30, (60, 60, 200))  # page 1 also draws this one, reaching out from under the mark
+    n = 1 if how == 'form' else 2
+    for i in range(n):
+        pg = q.add_blank_page(page_size=(612, 792))
+        d = b'q 216 0 0 135 72 457 cm /ImSecret Do Q' if i == 0 else b'q 216 0 0 135 72 457 cm /ImOther Do Q'
+        if how == 'form': d += b' q 1 0 0 1 350 650 cm /Fm0 Do Q'
+        if how == 'formpic' and i == 0: d = b'q 216 0 0 135 72 457 cm /Fm1 Do Q'
+        if how == 'part' and i == 0: d += b' q 100 0 0 100 250 500 cm /ImPart Do Q'
+        if how == 'undrawn' and i == 1: d = b'q 1 0 0 1 350 650 cm /Fm0 Do Q'
+        pg.obj.Contents = q.make_stream(d)
+        if how != 'inherit': pg.obj.Resources = res
+        else: del pg.obj['/Resources']
+    if how == 'inherit': q.Root.Pages.Resources = res
+    q.save(path)
+for _n, _h in (('sharedres', 'shared'), ('inheritres', 'inherit'), ('formres', 'form'), ('partres', 'part'), ('undrawnres', 'undrawn'), ('formpicres', 'formpic')): _two(os.path.join(D, _n + '.pdf'), _h)
+# A page with a thumbnail image (as the page looked, picture included) and an editor's private copy of the page; the picture is drawn at the place the tests put a mark on
+tp = pikepdf.new(); tpg = tp.add_blank_page(page_size=(612, 792))
+def _timg(w, rgb):
+    return pikepdf.Stream(tp, bytes(rgb) * (w * w), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=w, Height=w, ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+tpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_timg(8, (200, 60, 60))))
+tpg.obj.Contents = tp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q')
+tpg.obj.Thumb = _timg(9, (200, 60, 60))
+tpg.obj.PieceInfo = pikepdf.Dictionary(Folio=pikepdf.Dictionary(LastModified='D:20260101000000', Private=pikepdf.Dictionary(Copy=b'x')))
+tp.save(os.path.join(D, 'thumbpg.pdf'))
+# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js reads it, pdf-lib's inflate rejects it
+import zlib
+bp = pikepdf.new(); bpg = bp.add_blank_page(page_size=(612, 792))
+_raw = b'BT /F1 24 Tf 72 700 Td (BADFLATE-SECRET) Tj ET'
+_z = zlib.compress(_raw)[:-6]
+bpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=bp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
+bpg.obj.Contents = pikepdf.Stream(bp, bytes(_z), Filter=pikepdf.Name.FlateDecode)
+bp.save(os.path.join(D, 'badflate.pdf'))
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')
