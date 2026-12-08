@@ -235,7 +235,7 @@ function stepLadder(L,v,dir){
    Drawings (ink) are cut by the Eraser itself (it needs the mode and the working copies). */
 {
   const box=(o,S,R)=>erBoxHit(S,R,o);
-    Object.assign(ObjTypes.note,{erase:box});
+  Object.assign(ObjTypes.note,{erase:box});
   Object.assign(ObjTypes.stamp,{erase:box});
   Object.assign(ObjTypes.text,{erase:box});
   Object.assign(ObjTypes.shape,{erase(o,S,R){
