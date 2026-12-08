@@ -208,6 +208,8 @@ function headSvg(kind,x,y,dir,sw,c){
 
 /* ===== Comment object types ===== */
 const cmClass=(el,o)=>el.classList.toggle('cm',!!o.ann);
+/* Decides the look and the editing UI (style panels, quick bar), not the zone and not the class: an item sent behind the page's content (o.flat) keeps its comment look */
+const cmLook=o=>!!(o&&(o.ann||o.flat));
 const opac=(el,o)=>{el.style.opacity=o.opacity!=null&&o.opacity<1?String(o.opacity):'';};
 function svgIn(el,w,hh){
   let s=el._svg;
@@ -314,7 +316,7 @@ ObjTypes.ink={
   const paint0=ObjTypes.shape.paint;
   Object.assign(ObjTypes.shape,{
     paint(o,el,v){
-      if(!o.stroke&&!o.ann){if(el._svg){el._svg.remove();el._svg=null;}paint0(o,el,v);cmClass(el,o);return;}
+      if(!o.stroke&&!cmLook(o)){if(el._svg){el._svg.remove();el._svg=null;}paint0(o,el,v);cmClass(el,o);return;}
       place(el,o);cmClass(el,o);opac(el,o);
       const st=el.style;st.background=st.border=st.borderRadius='';
       const s=svgIn(el,o.w,o.h),sw=o.stroke?o.sw||1:0,W=Math.max(0,o.w-sw),H=Math.max(0,o.h-sw);
@@ -332,7 +334,7 @@ ObjTypes.ink={
     el.style.background=o.bg||'';el.firstChild.style.background='';
     el.style.boxShadow=o.bd?`inset 0 0 0 ${zpx(o.bw||1)} ${o.bd}`:'';
   };
-  ObjTypes.text.label=o=>o?.ann?'text box':'text';
+  ObjTypes.text.label=o=>cmLook(o)?'text box':'text';
 }
 
 /* ===== Text markup: highlight, underline, strikethrough ===== */
@@ -556,7 +558,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
-    let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'):null;
+    let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'&&x.ann):null;
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
@@ -787,7 +789,7 @@ function widthSel(o,p){
 }
 const palOf=o=>o.type==='note'||(o.type==='markup'&&o.kind==='hl')?HLP:PALETTE;
 BarHooks.push((b,btn,items,p,one)=>{
-  if(!one?.ann||one.type==='text') return;
+  if(!cmLook(one)||one.type==='text') return;
   const t=one.type,keep=e=>e.preventDefault();
   const sw=(c,label,fn,none,pal)=>h('button',{type:'button',class:'sb',title:label,'aria-label':label,onpointerdown:keep,
     html:`<span class="swc${c?'':' nofill'}" style="background:${c?esc(c):''}"></span>`,onclick:ev=>colorPop(ev.currentTarget,c,fn,none,pal)});
@@ -796,7 +798,7 @@ BarHooks.push((b,btn,items,p,one)=>{
   if(t==='shape') b.append(sw(one.stroke,'Border color',c=>cmSet([one],p,{stroke:c},'Change color','bar'),true,PALETTE),sw(one.fill,'Fill color',c=>cmSet([one],p,{fill:c},'Change fill','bar'),true,PALETTE));
   else if(!ObjTypes[t]?.noColor?.(one)) b.append(sw(one.color,'Color',c=>cmSet([one],p,{color:c||CM_DEF[cmKind(one)]?.color||'#000000'},'Change color','bar'),false,ObjTypes[t]?.palette||palOf(one)));
   if(t==='shape'||t==='line'||t==='ink') b.append(widthSel(one,p));
-  b.append(btn('comment',t==='note'?'Open note':'Comment',()=>CmPop.open(one,p),t==='note'?'Open':null));
+  if(one.ann) b.append(btn('comment',t==='note'?'Open note':'Comment',()=>CmPop.open(one,p),t==='note'?'Open':null));
 });
 MenuHooks.push((L,items,p,locked)=>{
   const one=items.length===1?items[0]:null;
@@ -875,15 +877,16 @@ bus.on('cmtext',o=>{
   if(S?.o===o&&document.activeElement!==S.ta){S.ta.value=o.ann.txt||'';CmPop.grow(S.ta);}
   if(P?.o===o&&P.ta.isConnected&&document.activeElement!==P.ta) P.ta.value=o.ann.txt||'';
 });
-for(const t of ['note','markup','line','ink']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),cmSec(o,p,lk));
+for(const t of ['note','markup']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),cmSec(o,p,lk));
+for(const t of ['line','ink']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),o.ann?cmSec(o,p,lk):null);
 {
   const shape0=ObjTypes.shape.panel,text0=ObjTypes.text.panel;
-  ObjTypes.shape.panel=(o,p,lk)=>o.ann?h('div',null,styleSec(o,p,lk),cmSec(o,p,lk)):shape0(o,p,lk);
+  ObjTypes.shape.panel=(o,p,lk)=>cmLook(o)?h('div',null,styleSec(o,p,lk),o.ann?cmSec(o,p,lk):null):shape0(o,p,lk);
   ObjTypes.text.panel=(o,p,lk)=>{
     const s=text0(o,p,lk);
-    if(!o.ann) return s;
+    if(!cmLook(o)) return s;
     s.append(colorRow('Border',o.bd||'',c=>cmSet([o],p,{bd:c},'Change border'),lk,true));
-    return h('div',null,s,cmSec(o,p,lk));
+    return o.ann?h('div',null,s,cmSec(o,p,lk)):s;
   };
 }
 

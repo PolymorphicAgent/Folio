@@ -249,7 +249,7 @@ const Overlay={
     b.style.left=clamp(C.x,minX,Math.max(minX,maxX))+'px';b.style.top=top+'px';
   },
   buildBar(items){
-    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>o.locked?1:0).join('');
+    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>(o.locked?1:0)+(o.ann?'a':'')).join('');
     if(key===this.barKey) return;
     this.barKey=key;
     const b=this.bar,p=Sel.p,one=items.length===1?items[0]:null,locked=items.every(o=>o.locked);

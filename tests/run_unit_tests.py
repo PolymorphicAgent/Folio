@@ -599,6 +599,11 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('stackZones: images without a known place keep list order',ids(T.inPlace)==='x,y');
    {const N=(id,n,extra)=>at(id,extra,{n}),u=a=>orderUnknown(a,'P');
     ok('orderUnknown: a page with one in-place image and no from.n needs no load; two with one missing do',!u([N('a',undefined)])&&u([N('a',undefined),N('b',3)])&&!u([N('a',1),N('b',3)])&&!u([N('a',undefined),N('b',3,{z:'front'})])&&!u([N('a',undefined),{id:'s',type:'shape'}])&&!u([]));}
+   {const fl=(type,x)=>({id:'F_'+type,type,x:0,y:0,w:5,h:5,flat:true,...x}),kinds=['shape','line','ink','text','stamp'];
+    ok('zOk: flat line, ink and stamp pass; ann ones, non-flat ones and whiteout do not',['line','ink','stamp'].every(t=>zOk(fl(t))&&!zOk(fl(t,{ann:{}}))&&!zOk({id:'n',type:t}))&&zOk(fl('shape'))&&!zOk(fl('shape',{whiteout:true})));
+    const ZF=stackZones(kinds.map(t=>fl(t,{z:'back'})).concat(kinds.map(t=>fl(t,{id:'G_'+t}))),'P');
+    ok('stackZones: flat items go to the back zone with z back, else the front zone, never the comments',ids(ZF.back)===kinds.map(t=>'F_'+t).join(',')&&ids(ZF.front)===kinds.map(t=>'G_'+t).join(',')&&ZF.ann.length===0,ids(ZF.back)+' | '+ids(ZF.front));
+    ok('flatOk: the five kinds with ann; not notes, markup, measurements or ann-less items',kinds.every(t=>flatOk({type:t,ann:{}})&&!flatOk({type:t}))&&!['note','markup','measure','field','image'].some(t=>flatOk({type:t,ann:{}})));}
    ok('stackZones: no nOf and no objects are fine',stackZones([at('x',{})],'P').inPlace.length===1&&stackZones(null,'P').back.length===0);
    ok('blendOf: multiplied for the blend or an added object sent back, not for a taken-out image sent back',blendOf({blend:'multiply'})==='multiply'&&blendOf({z:'back'})==='multiply'&&blendOf({z:'back',from:{}})===null&&blendOf({})===null&&blendOf({z:'front'})===null);
    ok('fromFront: moved or brought forward, not when sent back',fromFront(at('m',{x:R.x+9}))&&fromFront(at('m',{z:'front'}))&&!fromFront(at('m',{}))&&!fromFront(at('m',{x:R.x+9,z:'back'}))&&!fromFront({type:'image'}));}

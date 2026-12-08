@@ -289,7 +289,7 @@ ObjTypes.stamp={
   },
   dbl:cmOpen,
   panel(o,p,lk){
-    if(o.kind==='image') return h('div',null,cmSec(o,p,lk));
+    if(o.kind==='image') return o.ann?h('div',null,cmSec(o,p,lk)):null;
     const t=h('input',{class:'field',value:o.text||'','aria-label':'Stamp text',disabled:lk||null});
     t.addEventListener('change',()=>{
       const v=t.value.trim().slice(0,60);
@@ -301,7 +301,7 @@ ObjTypes.stamp={
     sub.addEventListener('change',()=>ObjPanel.edit(p,'Change stamp',()=>{if(sub.checked){o.sub=subLine();o.r2=textRatio(o.sub,false);}else{delete o.sub;delete o.r2;}}));
     return h('div',null,h('section','sec',h('h2',null,'Stamp'),h('label','nf-wrap ff-row',h('span','nf-l','Text'),t),
       colorRow('Color',o.color||'',c=>ObjPanel.edit(p,'Change color',()=>{o.color=c||'#C62828';}),lk,false,STAMP_PAL),
-      h('label','chk ff-chk',sub,h('span',null,'Your name and the date'))),cmSec(o,p,lk));
+      h('label','chk ff-chk',sub,h('span',null,'Your name and the date'))),o.ann?cmSec(o,p,lk):null);
   }
 };
 /* Image stamps you've used are kept on this device (Prefs `stamps`, small copies) */

@@ -1723,6 +1723,70 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
     await pE.close();
   }
+  /* ----- Flat items (v1.3.1): annotate items sent behind become page content and keep their look; screen only here (A11) ----- */
+  {const pF=await b.newPage({viewport:{width:2200,height:1000}});pF.on('pageerror',e=>errs.push('flat items: '+e.message));
+   const eF=(f,a)=>pF.evaluate(f,a),wF=ms=>pF.waitForTimeout(ms);
+   await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
+   const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
+   await fcF.setFiles(path.join(process.argv[2],'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const pxF='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+   await eF(u=>{const f=__f,pg=f.App.pages[0],B={rot:0};f.App.assets.set('fas',{url:u});
+     pg.objs.push({id:'f_rect',type:'shape',shape:'rect',x:40,y:60,w:120,h:60,stroke:'#C00000',sw:3,fill:'#FFE0E0',flat:true,...B},
+      {id:'f_ell',type:'shape',shape:'ellipse',x:200,y:60,w:120,h:60,stroke:'#1F5FD6',sw:3,dash:true,flat:true,...B},
+      {id:'f_box',type:'text',text:'Boxed',font:'sans',size:16,color:'#000000',align:'left',lh:1.2,pad:2,bd:'#C00000',bw:2,bg:'#FFFBCC',x:360,y:60,w:120,h:40,flat:true,...B},
+      {id:'f_line',type:'line',color:'#C00000',sw:3,x:40,y:180,w:150,h:40,flat:true,...B},
+      {id:'f_arrow',type:'line',color:'#1F5FD6',sw:3,a1:'open',x:220,y:180,w:150,h:40,flat:true,...B},
+      {id:'f_ink',type:'ink',color:'#008800',sw:4,paths:[[0,0.5,0.5,0,1,0.5]],x:400,y:180,w:120,h:50,flat:true,...B},
+      {id:'f_tst',type:'stamp',kind:'text',text:'DRAFT',color:'#C62828',x:40,y:280,w:120,h:40,flat:true,...B},
+      {id:'f_ist',type:'stamp',kind:'image',asset:'fas',x:200,y:280,w:60,h:60,flat:true,...B},
+      {id:'c_rect',type:'shape',shape:'rect',x:300,y:280,w:120,h:60,stroke:'#C00000',sw:3,fill:'#FFE0E0',ann:{by:'Me',at:1,txt:''},...B});
+     f.objsChanged(pg);f.setTool('select');},pxF);
+   await wF(400);
+   const barOf=()=>eF(()=>[...document.querySelectorAll('.so-bar button,.so-bar select')].map(x=>x.getAttribute('aria-label')||x.title||x.textContent));
+   const ids=['f_rect','f_ell','f_box','f_line','f_arrow','f_ink','f_tst','f_ist'];
+   for(const id of ids){
+     await eF(i=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,[i]);},id);await wF(150);
+     const r=await eF(i=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===i),el=document.querySelector('.ob[data-oid="'+i+'"]');
+       return {look:f.cmLook(o),cls:el?[...el.classList].join(' '):null,heads:[...document.querySelectorAll('#insp-body h2')].map(h=>h.textContent)};},id);
+     r.bar=await barOf();
+     const t=id.replace('f_','');
+     ok('flat '+t+': a comment look, no cm class, its zone class, no Comment section or button',r.look&&r.cls&&!/\bcm\b/.test(r.cls)&&/\bz-front\b/.test(r.cls)&&!r.heads.includes('Comment')&&!r.bar.some(x=>/^Comment$|^Open/.test(x)),JSON.stringify(r));
+     if(id!=='f_ist'&&id!=='f_tst'&&id!=='f_box') ok('flat '+t+': the Inspector has Style',r.heads.includes('Style'),JSON.stringify(r.heads));
+     const want={f_rect:['Border color','Fill color','Line width'],f_ell:['Border color','Fill color','Line width'],f_line:['Color','Line width'],f_arrow:['Color','Line width'],f_ink:['Color','Line width'],f_tst:['Color']}[id];
+     if(want) ok('flat '+t+': the quick bar has '+want.join(', '),want.every(w=>r.bar.includes(w)),JSON.stringify(r.bar));
+     await pF.keyboard.press('Enter');await wF(120);
+     ok('flat '+t+': Enter opens no popover',!await eF(()=>!!__f.CmPop.cur));
+     await eF(i=>{document.querySelector('.ob[data-oid="'+i+'"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));},id);await wF(120);
+     ok('flat '+t+': double-click opens no popover',!await eF(()=>!!__f.CmPop.cur));
+     await eF(()=>__f.CmPop.close?.());
+   }
+   ok('a flat text box reads text box; flat and comment shapes both paint SVG',await eF(()=>{const f=__f;return f.ObjTypes.text.label(f.App.pages[0].objs.find(o=>o.id==='f_box'))==='text box'&&!!document.querySelector('.ob[data-oid="f_rect"] svg')&&!!document.querySelector('.ob[data-oid="c_rect"] svg');}));
+   ok('a comment shape keeps its cm class and its Comment section',await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['c_rect']);return /\bcm\b/.test(document.querySelector('.ob[data-oid="c_rect"]').className)&&[...document.querySelectorAll('#insp-body h2')].some(h=>h.textContent==='Comment');}));
+   /* a back-zone flat item keeps z-back and no cm (the cm class would lift it to z-index 11) */
+   await eF(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='f_ink');o.z='back';f.objsChanged(p);});await wF(200);
+   ok('a flat ink with z back gets z-back and not cm',await eF(()=>{const c=document.querySelector('.ob[data-oid="f_ink"]').className;return /\bz-back\b/.test(c)&&!/\bcm\b/.test(c);}));
+   await eF(()=>{const f=__f,p=f.App.pages[0];delete p.objs.find(x=>x.id==='f_ink').z;f.objsChanged(p);});
+   /* the quick bar rebuilds when an item turns into page content (its key has the ann state) */
+   await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['c_rect']);});await wF(150);
+   const bar1=await barOf();
+   await eF(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='c_rect');delete o.ann;o.flat=true;f.objsChanged(p);});await wF(250);
+   const bar2=await barOf();
+   ok('the quick bar loses its Comment button once the item is page content',bar1.includes('Comment')&&!bar2.includes('Comment'),JSON.stringify([bar1,bar2]));
+   /* the pen does not join a flat drawing within 1.5 s */
+   await eF(()=>{__f.setTool('pen');window.__pn0=__f.App.pages[0].objs.filter(o=>o.type==='ink').length;});
+   const pgBox=await eF(()=>{const r=document.querySelector('#pages .pw canvas').getBoundingClientRect();return {x:r.x,y:r.y};});
+   const stroke=async(x,y)=>{await pF.mouse.move(x,y);await pF.mouse.down();await pF.mouse.move(x+40,y+10,{steps:4});await pF.mouse.up();};
+   await stroke(pgBox.x+300,pgBox.y+500);
+   await eF(()=>{const o=__f.App.pages[0].objs.filter(x=>x.type==='ink'&&x.ann).at(-1);delete o.ann;o.flat=true;});
+   await stroke(pgBox.x+300,pgBox.y+520);
+   const inks=await eF(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>({ann:!!o.ann,flat:!!o.flat,n:o.paths.length})));
+   const pn0=await eF(()=>window.__pn0);
+   ok('the Pen starts a new drawing after a flat one (no joining within 1.5 s)',inks.length===pn0+2&&inks.at(-1).ann&&inks.at(-2).flat&&!inks.at(-2).ann&&inks.at(-2).n===1,JSON.stringify(inks));
+   await eF(()=>__f.setTool('select'));
+   /* screenshot, wide window */
+   await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['f_rect']);});await wF(300);
+   await SHOT(pF,'flat-shape-wide.png');
+   await pF.close();}
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -3804,7 +3868,7 @@ print(json.dumps(out))`);
       await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
       await pF.evaluate(t=>localStorage.setItem('folio:theme',JSON.stringify(t)),th);await pF.reload();await pF.waitForFunction(()=>window.__f);
       const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
-      await fcF.setFiles(path.join(D7,'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+      await fcF.setFiles(path.join(process.argv[2],'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
       await pF.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:220,w:140,h:50,rot:0,fill:'#C00000'},
         {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fz',type:'shape',shape:'rect',x:60,y:395,w:480,h:15,rot:0,fill:'#00C800',z:'back'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:110,color:'#C62828',opacity:0.5,rot:0,mode:'behind',pages:''};f.objsChanged(pg);f.WM.all();});
       await pF.waitForTimeout(900);
@@ -3847,10 +3911,13 @@ print(json.dumps(out))`);
    await pE.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:360,w:140,h:50,rot:0,fill:'#C00000'},
      {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.objsChanged(pg);
      f.FD.on=true;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);});
+   await pE.evaluate(()=>{const pg=__f.App.pages[0],B={type:'shape',shape:'rect',x:300,y:480,w:140,h:50,rot:0,fill:'#FFFFFF',stroke:'#1F5FD6',sw:2};pg.objs.push({id:'ffl',...B,flat:true},{id:'fcm',...B,y:550,ann:{by:'Me',at:1,txt:''}});__f.objsChanged(pg);});
    await pE.waitForTimeout(500);
    const eE=await pE.evaluate(()=>{const r=document.documentElement,o=id=>document.querySelector('.ob[data-oid="'+id+'"]'),q=id=>{const e=o(id);return e?{fdx:e.classList.contains('fdx'),bg:e.style.background,bd:e.style.borderColor}:null;};
      const h=o('fh');return {theme:r.dataset.theme,cls:r.className,meta:document.querySelector('meta[name="color-scheme"]')?.content,fw:q('fw'),fr:q('fr'),fk:q('fk'),hl:{fdx:!!h&&h.classList.contains('fdx'),boxes:h?h.querySelectorAll('.fd-q i').length:0,fill:h?.querySelector('.fd-q i')?.style.background||''}};});
    ok('emulated forced dark, Light chosen: Folio shows its own dark theme (data-theme dark, the fd and fd-d classes), not the light one it had',preE.theme==='light'&&!/fd-d/.test(preE.cls)&&eE.theme==='dark'&&/\bfd\b/.test(eE.cls)&&/fd-d/.test(eE.cls)&&eE.meta==='dark',[preE,eE.theme,eE.cls,eE.meta]);
+   {const fx=await pE.evaluate(()=>['ffl','fcm'].map(id=>{const e=document.querySelector('.ob[data-oid="'+id+'"]');return {fdx:e.classList.contains('fdx'),bg:e.style.background};}));
+    ok('emulated forced dark: a flat white shape draws like its comment twin (no fdx, no inline background)',fx.every(x=>!x.fdx&&!x.bg),JSON.stringify(fx));}
    ok('emulated forced dark: the whiteout and the highlight carry inverted inline colors (the fdx class; the highlight as boxes cut to shape), red and black shapes keep theirs untouched',eE.fw?.fdx&&eE.fw.bg==='rgb(0, 0, 0)'&&eE.fr&&!eE.fr.fdx&&eE.fr.bg==='rgb(192, 0, 0)'&&eE.fk&&!eE.fk.fdx&&eE.fk.bg==='rgb(0, 0, 0)'&&eE.hl.fdx&&eE.hl.boxes===1&&eE.hl.fill==='rgb(0, 42, 176)',[eE.fw,eE.fr,eE.fk,eE.hl]);
    const pvE=await pE.evaluate(()=>{const f=__f;f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.ToolOpts.open('pen',document.querySelector('#top')||document.body);
      const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data,w=cv.getContext('2d').getImageData(2,2,1,1).data;

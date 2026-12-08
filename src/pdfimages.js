@@ -61,8 +61,11 @@ function movedOut(o){
 
 /* ===== Stacking zones (pure, unit-tested) ===== */
 /* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
-   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
-const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
+   its ink), images taken from the PDF (back in their own place among it), and annotate items already made page content
+   (o.flat: lines, pen drawings and stamps; shapes and text pass anyway). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout)||(!!o.flat&&(o.type==='line'||o.type==='ink'||o.type==='stamp')));
+/* Comments that Send backward / Send to back can turn into page content (the rest stay comments) */
+const FLAT_T=['shape','line','ink','text','stamp'],flatOk=o=>!!o.ann&&FLAT_T.includes(o.type);
 /* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
 const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
 /* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
