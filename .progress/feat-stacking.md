@@ -131,6 +131,8 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round, group C (ZC1, ZC2, ZC3, ZC4/ZC4b, ZCN1, ZCN2) done, all confirmed. ZC1: inPlace's `own()` clones /Resources and /XObject once (hid branch and redaction loop), the prune removes only names whose draws were dropped (`gone`); audit S-redact-3. ZC2: Straight.scan returns {red:true} for a scan touching a mark, Straight.run counts r.red, message 'Pages with redactions aren’t straightened'; S-redact-4. ZC3: check_pdf.py `pic` query (mean RGB in the page's largest /Image), smoke check saves a page with an image taken out and a mark partly over another image and asserts the file's picture is black. ZC4: audit S-redact-2..4, roadmap line, decisions M5, extending.md ungate warning. ZCN1: redact.js header. ZCN2: ocrCanvas draws the in-place covers and the redboxes (black). Checks: smoke parts 1/2/3 pass (297, 291, 142), unit 364.
 - Group C re-check: the narrowed prune dropped only names in `gone`, which missed an image replaced by another picture (new asset): its original stayed in the file (a regression of the old prune-all). Fixed (`gone.add` where the replacement is drawn) with a smoke check, seen failing on the earlier streams.js (3 streams, 2 expected).
 
+- Review round, group D (ZD1-ZD5, ZDN1, ZDN2) done, all confirmed. ZD1 `.z-in.moved` z 9 (live during a drag); ZD2 `.z-back.editing` z 9, not multiplied; ZD3 syncObjs starts `ImgModel.want` (failures remembered in `failed`), D3 re-sync also covers Org.views; ZD4 zones() and ocrCanvas load ImgModel only for from-objects without from.n; ZD5/ZDN2 the forced-dark check calls WM.all, samples the Behind watermark and a green back shape (multiply); in this Chromium (honors only light) it proves the colors are kept, so it can't fail on its own; ZDN1 model.md and the head.html z table comment. Seen failing on fa56c05's sources: ZD1, ZD2, ZD3, ZD4 checks. Suites: unit 364, browser parts 1/2/3 297, 296, 142 passed.
+
 ## Wrap-up
 - [x] Suites on the final code: unit 344, server 64, browser 614 passed, 0 failed, 0 known (no failures, no fixes needed).
 - [x] Docs checked against the code; README.md: the stacking line moved from 'Coming in version 2.0' into 'What it does' (Edit).
@@ -169,13 +171,13 @@ Group C, redaction: an image under a mark leaves the file, Straighten refuses a 
 - [x] ZCN1ZCN1 The new redact.js header says drawImgObj draws image objects into the saved picture, which nothing does any more (nit)
 - [x] ZCN2ZCN2 The OCR canvas still differs from the screen in two places: covers under taken-out images and redaction boxes are not drawn (nit)
 Group D, the screen: a dragged image in front, editing a back text box, older documents' order, the save's image model, the forced-dark check, z docs:
-- [ ] ZD1 Dragging, resizing or turning a taken-out image no longer brings it to the front during the drag: it stays under the over canvas until the drop
-- [ ] ZD2 Editing a text box sent to the back hides the textarea under in-place images and the over canvas
-- [ ] ZD3 Older documents (from.n missing): the screen keeps list order for in-place images until something happens to load ImgModel; the file uses content order
-- [ ] ZD4 Every save now runs PDF.js operator lists for every page with a taken-out image, even though from.n is stored
-- [ ] ZD5 The forced-dark check says it covers a Behind watermark, but the watermark is never painted or sampled
-- [ ] ZDN1 Docs contradict the z table: comments at z-index 9, and 'every layer has its own value' while the OCR layers share 9 with the front zone (nit)
-- [ ] ZDN2 The forced-dark check for a back shape and a Behind watermark can't fail here and never samples the watermark (nit)
+- [x] ZD1 Dragging, resizing or turning a taken-out image no longer brings it to the front during the drag: it stays under the over canvas until the drop
+- [x] ZD2 Editing a text box sent to the back hides the textarea under in-place images and the over canvas
+- [x] ZD3 Older documents (from.n missing): the screen keeps list order for in-place images until something happens to load ImgModel; the file uses content order
+- [x] ZD4 Every save now runs PDF.js operator lists for every page with a taken-out image, even though from.n is stored
+- [x] ZD5 The forced-dark check says it covers a Behind watermark, but the watermark is never painted or sampled
+- [x] ZDN1 Docs contradict the z table: comments at z-index 9, and 'every layer has its own value' while the OCR layers share 9 with the front zone (nit)
+- [x] ZDN2 The forced-dark check for a back shape and a Behind watermark can't fail here and never samples the watermark (nit)
 Group E, the tour step, Arrange's note and recorded choice, the known-difference check, docs:
 - [ ] ZE1 The new tour step's Ctrl+Shift+[ does nothing while the text box is still being edited
 - [ ] ZE1b The new tour step can't work as written: Ctrl+Shift+[ does nothing while typing, or with Add text still the active tool

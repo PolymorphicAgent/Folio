@@ -1780,11 +1780,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const dom=()=>[...v.layer('objs').children].filter(e=>im.some(o=>o.id===e.dataset.oid)).map(e=>e.dataset.oid);
       const want=im.slice().sort((a,b)=>a.from.n-b.from.n).map(o=>o.id),list=im.map(o=>o.id);
       for(const o of im) delete o.from.n;
-      f.ImgModel.cache.clear();f.ImgModel.busy.clear();f.ImgModel.failed.clear();f.objsChanged(p);const before=dom();
+      f.ImgModel.cache.clear();f.ImgModel.busy.clear();f.ImgModel.failed?.clear();let gets=0;const g0=f.ImgModel.get;f.ImgModel.get=function(q){gets++;return g0.call(this,q);};f.objsChanged(p);const before=dom(),bySync=gets;
       for(let i=0;i<60&&dom().join()!==want.join();i++) await new Promise(r=>setTimeout(r,100));
-      return {list,want,before,after:dom()};});});
+      f.ImgModel.get=g0;return {list,want,before,after:dom(),bySync};});});
     ok('an older document’s taken-out images take the content’s order on screen on their own, with no Edit group and no save',
-      d3b&&d3b.want.join()!==d3b.list.join()&&d3b.before.join()===d3b.list.join()&&d3b.after.join()===d3b.want.join(),d3b);
+      d3b&&d3b.bySync>=1&&d3b.want.join()!==d3b.list.join()&&d3b.before.join()===d3b.list.join()&&d3b.after.join()===d3b.want.join(),d3b);
   }
   {/* ZD4: a save loads the page's images only for objects without a stored content order */
     let d4=null;
