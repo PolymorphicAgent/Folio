@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 4 (below), then an Opus re-review of that round only, then the main session's browser check and merge preparation (audit S-redact-3, S-redact-5, S-redact-6 ticked).
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -56,6 +56,15 @@ Opus re-review of the fix round (main session)
 
 - Review round 3, group 1 (H11 to H14): `recordOut` in the picture branch (save.js), dropGone follows only drawn forms and removes undrawn forms that reach a recorded ref, an unreadable redacted page returns null from inPlace, fixtures partres, undrawnres, badflate and three smoke checks (all three fail on ed77f62: 242 passed, 3 failed; part 2 now 245). Docs: status, pdf-output, audit (S-redact-3 Check line, new S-redact-5), roadmap (v1.1.6 bullet, v1.3.0 merge note), testing.
 - Review round 3 suites on the final code: unit 296 passed, server 64 passed, browser 679 passed, 0 known (known-failures.json is {}). Docs checked against round 3's commits (status, pdf-output, audit, roadmap, testing already updated; files/model/extending/decisions need nothing: no UI, key or API change).
+
+## Review round 4, the last (the Opus re-review of df37850, 2026-12-08)
+The completeness pass found 3 more leak paths, 1 pre-existing gap and 2 nits, all confirmed. The brief with the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116d_fixes.md. After this round, rarer paths are documented as limits and the hotfix merges.
+- [ ] H15 recordOut records forms too (a picture inside a form on a page saved as a picture); a check.
+- [ ] H16 Duplicated pages: recorded entries matched by a content fingerprint as well as the ref; a check.
+- [ ] H17 Extract records what the left-out redacted pages would drop; a check.
+- [ ] H18 /Thumb and /PieceInfo leave redacted pages (and pages with images taken out); audit S-redact-6; a check.
+- [ ] H19 and H20 The limits' wording (soft-mask groups included) and S-redact-3's Check line, the roadmap's fixtures.
+- [ ] The suites (unit, server, browser) after the round.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
