@@ -126,7 +126,7 @@ function renderStrip(){
     if(it==='|'){s.append(h('span','sep'));continue;}
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':'')+(t.last?' last':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>chooseTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
@@ -460,6 +460,11 @@ Keys.bind(['arrowleft','arrowright'],e=>{
 Keys.bind('escape',()=>{Menu.close();if(Hooks.escape?.()) return;if(App.tool!=='select') setTool('select');else return false;});
 function onKeyDown(e){
   if(e.defaultPrevented||Dialog.stack.length) return;
+  /* [ and ] change the tool's size (its optional size(dir) hook). comboKey can't express an AltGr character; Ctrl alone and Cmd never; range, checkbox, radio, button and color inputs aren't text fields, so the keys work with the options popover focused */
+  if(App.pages.length&&(e.key==='['||e.key===']')&&!e.metaKey&&!(e.ctrlKey&&!e.altKey)&&!e.target?.closest?.('textarea,select,[contenteditable="true"],[contenteditable=""],input:not([type=range],[type=checkbox],[type=radio],[type=button],[type=submit],[type=color])')){
+    const t=Tools.get(App.tool);
+    if(t?.size){t.size(e.key===']'?1:-1);e.preventDefault();return;}
+  }
   const typing=isTyping(e.target),k=comboKey(e),b=Keys.m.get(k);
   if(b&&(!typing||b.inInput)){if(b.fn(e)!==false) e.preventDefault();return;}
   if(typing||!App.pages.length) return;

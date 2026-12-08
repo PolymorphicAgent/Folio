@@ -30,12 +30,25 @@ function hideGone(p){
   };
 }
 Object.assign(FileCm,{
+  /* Take file comments (and their replies) out, without an undo step of their own: the caller pushes History first. Returns how many entries were added to App.clean.gone (replies included). */
+  drop(ids){
+    const gone=App.clean?.gone||[],have=new Set(gone.map(x=>x.id)),add=[];
+    for(const id of ids){
+      const e=this.list.find(x=>x.id===id);
+      if(!e||have.has(id)) continue;
+      have.add(id);add.push({id:e.id,src:e.src,si:e.si,rect:e.rect});
+      for(const r of e.kids||e.re||[]) if(!have.has(r.id)){have.add(r.id);add.push({id:r.id,src:r.src,si:r.si,rect:null});}
+    }
+    if(!add.length) return 0;
+    App.clean.gone=[...gone,...add];
+    markDirty();FcTip.hide();FileCm.repaint();CmList.render();
+    return add.length;
+  },
   del(id){
     const e=this.list.find(x=>x.id===id);
     if(!e) return;
     History.push('Delete comment');
-    App.clean.gone=[...(App.clean.gone||[]),{id:e.id,src:e.src,si:e.si,rect:e.rect},...(e.kids||e.re||[]).map(r=>({id:r.id,src:r.src,si:r.si,rect:null}))];
-    markDirty();FcTip.hide();FileCm.repaint();CmList.render();
+    this.drop([id]);
     toast('Comment deleted',{action:{label:'Undo',run:()=>History.undoNow()}});
   },
   /* Re-render every view whose page key changed (a delete, or an undo) */
