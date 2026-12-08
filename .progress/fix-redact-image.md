@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Merge preparation by the main session after round 5, then the main session's browser check and merge preparation (audit S-redact-3, S-redact-5, S-redact-6 ticked).
+Opus re-review of the fix round (main session).
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -85,3 +85,4 @@ Round 4's re-review found one regression of that round (the left-out loop with a
 - A server you start (python -m http.server) binds 127.0.0.1 and is stopped by its PID before you finish.
 
 - Review round 4 suites on the final code: unit 296 passed, server 64 passed, browser 684 passed, 0 known. Docs checked against round 4's commits (audit, status, pdf-output, roadmap, testing already updated; files/model/extending/decisions need nothing: no UI, key or API change).
+- Review round 5 suites on the final code: unit 296 passed, server 64 passed, browser 686 passed, 0 known (known-failures.json is {}). Docs checked against round 5's commits (status and pdf-output already updated; files/model/extending/decisions need nothing: no UI, key or API change).
