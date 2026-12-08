@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Review round 2 (below), then an Opus re-review of the round, then the main session's browser check and merge preparation.
+Opus re-review of the fix round (main session)
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -42,7 +42,7 @@ Review round 2 (below), then an Opus re-review of the round, then the main sessi
 - [x] H8 (must-fix) Shared and inherited resource dictionaries: inPlace records the refs of the pictures whose Do it dropped (both paths); one shared 'which names does this content draw' scan; after the page loop and before sweepDoc, every saved page and reachable form that lists such a ref without drawing it gets its own clone without the name; a fixture and checks that fail before the fix.
 - [x] H9 The readability decision comes before the covers block, so notes.under isn't bumped for a page saved as a picture.
 - [x] H10 pdf-output.md and S-redact-3 say exactly what the code does.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 296 passed, server 64 passed, browser 676 passed, 0 known.
 
 - Review round 2, group 1 (H8 to H10): `streamText` and `bareNames` helpers shared by inPlace's prune and the new `PdfWriter.dropGone` (streams.js; called in save.js build after the page loop, before sweepDoc), which uses the refs recorded in `this.redGone`; the bare-stream readability decision comes right after the form check in the redaction block (H9: notes.under can't be bumped for a page that then returns null; redDrop is set only for named Do). Fixtures sharedres/inheritres/formres and three smoke checks (failed on the old code: 239 passed, 3 failed; now part 2 242 passed). pdf-output.md, audit S-redact-3 and testing.md updated. Suites on the final code: unit 296, server 64, browser 297 + 242 + 139 = 678, 0 failed.
 
