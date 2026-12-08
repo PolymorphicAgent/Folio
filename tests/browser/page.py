@@ -98,6 +98,28 @@ fm = pikepdf.Stream(fp, b'q 100 0 0 40 0 0 cm /ImLogo Do Q', Type=pikepdf.Name.X
 fpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_img(8, 8, (200, 60, 60)), ImLogo=_img(20, 20, (30, 160, 70)), Fm0=fm))
 fpg.obj.Contents = fp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
 fp.save(os.path.join(D, 'formimg.pdf'))
+# One /Resources dictionary listing two pictures, each page drawing one (page 1's is the one a test redacts): shared by the two
+# pages (sharedres.pdf), inherited from the /Pages node (inheritres.pdf), and used by a form XObject that draws the other (formres.pdf)
+def _two(path, how):
+    q = pikepdf.new()
+    def im(w, rgb): return pikepdf.Stream(q, bytes(rgb) * (w * w), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=w, Height=w,
+                                          ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+    xo = pikepdf.Dictionary(ImSecret=im(8, (200, 60, 60)), ImOther=im(20, (30, 160, 70)))
+    res = q.make_indirect(pikepdf.Dictionary(XObject=xo))
+    if how == 'form':
+        fm = pikepdf.Stream(q, b'q 100 0 0 100 0 0 cm /ImOther Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 100], Resources=res)
+        xo.Fm0 = fm
+    n = 1 if how == 'form' else 2
+    for i in range(n):
+        pg = q.add_blank_page(page_size=(612, 792))
+        d = b'q 216 0 0 135 72 457 cm /ImSecret Do Q' if i == 0 else b'q 216 0 0 135 72 457 cm /ImOther Do Q'
+        if how == 'form': d += b' q 1 0 0 1 350 650 cm /Fm0 Do Q'
+        pg.obj.Contents = q.make_stream(d)
+        if how == 'shared' or how == 'form': pg.obj.Resources = res
+        else: del pg.obj['/Resources']
+    if how == 'inherit': q.Root.Pages.Resources = res
+    q.save(path)
+for _n, _h in (('sharedres', 'shared'), ('inheritres', 'inherit'), ('formres', 'form')): _two(os.path.join(D, _n + '.pdf'), _h)
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')

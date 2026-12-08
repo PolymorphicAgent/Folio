@@ -39,10 +39,12 @@ Review round 2 (below), then an Opus re-review of the round, then the main sessi
 
 ## Review round 2 (the Opus re-review of f9e0096, 2026-12-07)
 1 must-fix and 2 nits, all confirmed. The brief with the evidence and the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116b_fixes.md.
-- [ ] H8 (must-fix) Shared and inherited resource dictionaries: inPlace records the refs of the pictures whose Do it dropped (both paths); one shared 'which names does this content draw' scan; after the page loop and before sweepDoc, every saved page and reachable form that lists such a ref without drawing it gets its own clone without the name; a fixture and checks that fail before the fix.
-- [ ] H9 The readability decision comes before the covers block, so notes.under isn't bumped for a page saved as a picture.
-- [ ] H10 pdf-output.md and S-redact-3 say exactly what the code does.
+- [x] H8 (must-fix) Shared and inherited resource dictionaries: inPlace records the refs of the pictures whose Do it dropped (both paths); one shared 'which names does this content draw' scan; after the page loop and before sweepDoc, every saved page and reachable form that lists such a ref without drawing it gets its own clone without the name; a fixture and checks that fail before the fix.
+- [x] H9 The readability decision comes before the covers block, so notes.under isn't bumped for a page saved as a picture.
+- [x] H10 pdf-output.md and S-redact-3 say exactly what the code does.
 - [ ] The suites (unit, server, browser) after the round.
+
+- Review round 2, group 1 (H8 to H10): `streamText` and `bareNames` helpers shared by inPlace's prune and the new `PdfWriter.dropGone` (streams.js; called in save.js build after the page loop, before sweepDoc), which uses the refs recorded in `this.redGone`; the bare-stream readability decision comes right after the form check in the redaction block (H9: notes.under can't be bumped for a page that then returns null; redDrop is set only for named Do). Fixtures sharedres/inheritres/formres and three smoke checks (failed on the old code: 239 passed, 3 failed; now part 2 242 passed). pdf-output.md, audit S-redact-3 and testing.md updated. Suites on the final code: unit 296, server 64, browser 297 + 242 + 139 = 678, 0 failed.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).

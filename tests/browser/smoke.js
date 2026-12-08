@@ -2188,6 +2188,27 @@ print(json.dumps(o))`;
   await rbImg('formimg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-form.pdf'));
   const RIf=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-form.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"sizes":sorted(int(v.Width) for v in x.values() if v.Subtype=="/Image"),"draws":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
   ok('a picture drawn only by a form XObject without its own resources stays when another picture on the page is wholly under a redaction',RIf.names.includes('/ImLogo')&&RIf.names.includes('/Fm0')&&!RIf.names.includes('/ImPhoto')&&RIf.sizes.join()==='20'&&/\/Fm0 Do/.test(RIf.draws),[RIf.names,RIf.sizes]);
+  /* a picture a mark took out leaves pages and forms that share its resource dictionary but don't draw it (v1.1.6) */
+  const RIinfo=f=>JSON.parse(PYX(['-c',`import pikepdf,json
+d=pikepdf.open(r"${path.join(D7,f)}")
+def txt(p):
+    c=p.Contents
+    return "".join(x.read_bytes().decode("latin1") for x in (c if isinstance(c,pikepdf.Array) else [c]))
+o={"pages":[{"names":sorted(str(k) for k in p.Resources.XObject.keys()) if "/XObject" in p.Resources else [],"draws":txt(p)} for p in d.pages],
+"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image"),"forms":[]}
+for p in d.pages:
+    if "/XObject" in p.Resources:
+        for k,v in p.Resources.XObject.items():
+            if v.get("/Subtype")=="/Form": o["forms"].append({"names":sorted(str(x) for x in v.Resources.XObject.keys()) if "/Resources" in v and "/XObject" in v.Resources else [],"draws":v.read_bytes().decode("latin1")})
+print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
+  for(const [fx,lab] of [['sharedres.pdf','share one /Resources dictionary'],['inheritres.pdf','inherit /Resources from the page tree']]){
+    await rbImg(fx,2,[[0,PH]]);const on=fx.replace('.pdf','');await saveAu(path.join(D7,'redimg-'+on+'.pdf'));
+    const R=RIinfo('redimg-'+on+'.pdf');
+    ok('a picture wholly under a redaction leaves the file when two pages '+lab+' and the other page does not draw it; that page keeps its own picture',R.all.join()==='20'&&R.pages.length===2&&!R.pages[0].names.includes('/ImSecret')&&!R.pages[1].names.includes('/ImSecret')&&R.pages[1].names.includes('/ImOther')&&/\/ImOther Do/.test(R.pages[1].draws),[fx,R.all,R.pages.map(x=>x.names)]);
+  }
+  await rbImg('formres.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-formres.pdf'));
+  const RIfr=RIinfo('redimg-formres.pdf');
+  ok('a picture wholly under a redaction leaves the file when a form XObject uses the page’s own /Resources dictionary; the form keeps the picture it draws',RIfr.all.join()==='20'&&!RIfr.pages[0].names.includes('/ImSecret')&&RIfr.forms.length===1&&!RIfr.forms[0].names.includes('/ImSecret')&&RIfr.forms[0].names.includes('/ImOther')&&/\/ImOther Do/.test(RIfr.forms[0].draws),[RIfr.all,RIfr.pages[0].names,RIfr.forms]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});

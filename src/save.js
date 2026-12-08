@@ -732,6 +732,7 @@ class PdfWriter{
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
     }
+    this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */
     const pagesRef=cat.get(pNm('Pages')),root=pLook(ctx,pagesRef,PDFDict);
     root.set(pNm('Kids'),ctx.obj(plan.map(s=>s.pg.ref)));root.set(pNm('Count'),PDFNumber.of(plan.length));
