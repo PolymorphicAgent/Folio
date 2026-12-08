@@ -146,7 +146,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 2, group F (ZF1, ZFN1, ZF2): see "Review round 2" below and the brief rv130b_fixes.md.
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -196,3 +196,21 @@ Group E, the tour step, Arrange's note and recorded choice, the known-difference
 - [x] ZEN2 The 'Original' note says 'stays on top' for a taken-out image shown in front on another page (nit)
 - [x] ZEN3 files.md still lists zOk in objects.js (nit)
 - [x] ZEN4 An unrecorded choice: a taken-out image on another page can no longer go behind the content (nit)
+
+## Review round 2 (the first re-review, of fix round 1; the brief is rv130b_fixes.md in the main session's scratchpad, C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv130b_fixes.md, copied below as a checklist)
+The fix round's wrap-up recorded browser 684 at 147e97c. That count was v1.1.6's: both lanes wrote the same log file at once. The main session's re-run at 147e97c (its own log): browser 735 passed, 0 failed. After this round the main session merges main (v1.1.6 and v1.2.2) into this branch, porting v1.1.6's redaction design into inPlace (the roadmap's merge note), and then one Opus re-review covers this round and that merge.
+Group F, where the back block goes, round 2: a margin clip closed before the image, the clip box in force, layers:
+- [ ] ZF1 The earliest clean boundary can sit inside a margin clip that is popped before the image, so the back zone is clipped in the file when the image is...
+- [ ] ZFN1 Margin-clip test: the rectangle's own area is compared, not its part of the view; nested margin clips and a path closed with h then continued pass...
+- [ ] ZF2 The after-content fallback also happens for optional content (layered PDFs), which none of the rewritten known differences mention
+Group G, redaction: every way to take out, copy or download a redacted image refuses; the docs; the form-XObject case left to the v1.1.6 port:
+- [ ] ZG1 Right-click 'Edit this image' and Edit text's 'Edit image' toast skip the redaction refusal, so a redacted image is saved with all its pixels (a si...
+- [ ] ZGN1 pdf-output.md says ocrCanvas draws 'the covers of text edits'; it draws the covers under taken-out images that couldn't be left out (nit)
+- [ ] ZGN2 The prune now runs on pages with nothing taken out, and drops a name that a form XObject inheriting the page's resources still draws (nit)
+Group H, the screen: an edited back text box above the front zone, older documents load their image order only when it can change, the drag comment, a round-trip drag keeps z, docs:
+- [ ] ZH1 ZD2 is incomplete: a back text box being edited is still hidden under front-zone objects, including the moved picture in the tour's own flow
+- [ ] ZH2 ZD3's ImgModel.want runs an operator list for every older-document page at open, including pages where order can't matter
+- [ ] ZHN1 Docs contradict the code: pdf-output.md says ocrCanvas draws text-edit covers, and files.md still calls .moved 'a name only' (nit)
+- [ ] ZHN2 ZD1 leftover: during a drag the lifted image sits under front-zone covers that it is above after the drop (nit)
+- [ ] ZHN3 ZEN2: a cross-page drag that comes back to the image's own page loses z 'back' and puts the image in the front zone (nit)
+- [ ] The suites (unit, server, browser) after the round.
