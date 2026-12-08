@@ -146,7 +146,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
 
 ## Next step
-Review round 2, group F (ZF1, ZFN1, ZF2): see "Review round 2" below and the brief rv130b_fixes.md.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -213,7 +213,7 @@ Group H, the screen: an edited back text box above the front zone, older documen
 - [x] ZHN1 Docs contradict the code: pdf-output.md says ocrCanvas draws text-edit covers, and files.md still calls .moved 'a name only' (nit)
 - [x] ZHN2 ZD1 leftover: during a drag the lifted image sits under front-zone covers that it is above after the drop (nit)
 - [x] ZHN3 ZEN2: a cross-page drag that comes back to the image's own page loses z 'back' and puts the image in the front zone (nit)
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 378 passed, server 64 passed, browser 742 passed, 0 failed, 0 known (own run, feat-stacking-browser.log). Docs checked; model.md gained orderUnknown and restoreBack.
 - Review round 2, group F (ZF1, ZFN1, ZF2) done, all confirmed. csWalk keeps the box of margin clips in force (saved with q/Q; rectClip intersects with the view and that box; `h` closes a path so a later l makes it non-rectangular) and the open /OC ids as a string; each boundary has `mg` and `oc`. csBackPoint takes the earliest ok boundary with no margin clip in force (else the earliest) whose oc is a prefix of the image's. Unit 374 pass (6 fail without the fix); browser part 2: 302 pass (clipclosed.pdf and layered.pdf fixtures in the cwSave loop; 3 fail without the fix). Docs: status.md, pdf-output.md, roadmap.md (v1.3.0 lines). Layered pages: the zone goes into the image's own layer. Next: group G.
 - Review round 2, group G (ZG1, ZGN1, ZGN2) done. ZG1 confirmed: streams.js wraps ImgEdit.take and ImgOut.pdfFile to refuse an image under a mark, the page menu drops 'Edit this image', 'Copy image' and 'Download image' for it, the Edit text hint says 'That image was redacted.'; audit S-redact-7 (unticked), roadmap line, pdf-output.md corrected. smoke.js (part 2): 2 new checks, both fail without the fix (browser part 2: 304 pass; part 1: 297 pass); page.py exposes imgAt and ImgOut in `__fi`. ZGN1: doc fixed (under-patches). ZGN2: no code change, left to the v1.1.6 port: the merge must carry v1.1.6's bareNames rule (resource-less form XObjects and Type3 charprocs walked, their Do names kept, picture fallback when unreadable) into this inPlace's prune, which now runs on pages with nothing taken out (own() from the redaction loop), with its formimg.pdf check. Next: group H.
 - Independent check of group G: the two new smoke checks fail on the old streams.js and pass with the fix (part 2: 304 pass). Fixed two doc slips: pdf-output.md's redaction sentence was garbled ("Edit text and Every way..."), roadmap said "Three more" leaks for four.
