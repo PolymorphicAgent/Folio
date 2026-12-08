@@ -59,12 +59,14 @@ Review round 4 (below), then an Opus re-review of that round only, then the main
 
 ## Review round 4, the last (the Opus re-review of df37850, 2026-12-08)
 The completeness pass found 3 more leak paths, 1 pre-existing gap and 2 nits, all confirmed. The brief with the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116d_fixes.md. After this round, rarer paths are documented as limits and the hotfix merges.
-- [ ] H15 recordOut records forms too (a picture inside a form on a page saved as a picture); a check.
-- [ ] H16 Duplicated pages: recorded entries matched by a content fingerprint as well as the ref; a check.
-- [ ] H17 Extract records what the left-out redacted pages would drop; a check.
-- [ ] H18 /Thumb and /PieceInfo leave redacted pages (and pages with images taken out); audit S-redact-6; a check.
-- [ ] H19 and H20 The limits' wording (soft-mask groups included) and S-redact-3's Check line, the roadmap's fixtures.
+- [x] H15 recordOut records forms too (a picture inside a form on a page saved as a picture); a check.
+- [x] H16 Duplicated pages: recorded entries matched by a content fingerprint as well as the ref; a check.
+- [x] H17 Extract records what the left-out redacted pages would drop; a check.
+- [x] H18 /Thumb and /PieceInfo leave redacted pages (and pages with images taken out); audit S-redact-6; a check.
+- [x] H19 and H20 The limits' wording (soft-mask groups included) and S-redact-3's Check line, the roadmap's fixtures.
 - [ ] The suites (unit, server, browser) after the round.
+
+- Review round 4, group 1 (H15 to H20): `redAdd`, `fpOf`, `isRec` in streams.js (tag or stream fingerprint; the full hash only when the coarse key matches), recordOut records forms too and dropGone also visits recorded forms; build copies the redacted pages an Extract leaves out, runs inPlace/recordOut on the copy and restores `notes`; the page loop deletes /Thumb and /PieceInfo when `red||p.hid?.length`. Fixtures formpicres, thumbpg; five smoke checks (all fail without the fix: 245 passed, 5 failed; now part 2 250; suites on the final code: unit 296, browser 684, 0 failed). Docs: audit (S-redact-3 wording and Check line, S-redact-6), status, pdf-output, roadmap.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
