@@ -2217,6 +2217,27 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   await rbImg('undrawnres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[1]]);});await saveAu(path.join(D7,'redimg-undrawnres.pdf'));
   const RIud=RIinfo('redimg-undrawnres.pdf');
   ok('a picture wholly under a redaction leaves the file when the shared resources list a form that draws it and no saved page draws that form',RIud.pages.length===1&&!RIud.all.includes(8)&&!RIud.pages[0].names.includes('/ImSecret')&&!RIud.pages[0].names.includes('/Fm0'),[RIud.all,RIud.pages.map(x=>x.names)]);
+  /* a picture drawn through a form on a page saved as a picture leaves pages that share the resources and list that form (v1.1.6) */
+  await rbImg('formpicres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-formpic.pdf'));
+  const RIfp=RIinfo('redimg-formpic.pdf');
+  ok('a picture drawn through a form on a page saved as a picture leaves the file; the page that shares its resources keeps its own picture and lists no form',!RIfp.all.includes(7)&&RIfp.all.includes(20)&&!RIfp.pages[1].names.includes('/Fm1')&&RIfp.pages[1].names.includes('/ImOther'),[RIfp.all,RIfp.pages.map(x=>x.names)]);
+  /* a duplicated page carries its own copy of the shared picture: that goes too, the picture it draws stays */
+  await rbImg('sharedres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.duplicate([f.App.pages[1]]);});
+  await saveAu(path.join(D7,'redimg-dup.pdf'));
+  const RIdp=RIinfo('redimg-dup.pdf');
+  ok('a duplicated page’s own copy of a picture under a redaction leaves the file; the duplicate still draws its other picture',RIdp.pages.length===3&&!RIdp.all.includes(8)&&RIdp.all.includes(20)&&RIdp.pages.slice(1).every(x=>x.names.includes('/ImOther')&&!x.names.includes('/ImSecret')&&/\/ImOther Do/.test(x.draws)),[RIdp.all,RIdp.pages.map(x=>x.names)]);
+  /* Extract of pages that leave the redacted one out */
+  for(const fx of ['sharedres.pdf','inheritres.pdf']){
+    await rbImg(fx,2,[[0,PH]]);
+    const EX=await eAu(async()=>{const f=__f,r=await f.Out.build([f.App.pages[1]],'Extracting');return [...r.bytes];});
+    const en='redimg-ex-'+fx.replace('.pdf','')+'.pdf';fs.writeFileSync(path.join(D7,en),Buffer.from(EX));
+    const REx=RIinfo(en);
+    ok('Extract of a page that shares resources with a redacted page keeps no picture of the redaction ('+fx+'); the page keeps its own picture',REx.pages.length===1&&!REx.all.includes(8)&&REx.all.includes(20)&&!REx.pages[0].names.includes('/ImSecret')&&/\/ImOther Do/.test(REx.pages[0].draws),[REx.all,REx.pages.map(x=>x.names)]);
+  }
+  /* a redacted page's thumbnail and private copy leave the file */
+  await rbImg('thumbpg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-thumb.pdf'));
+  const RIth=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-thumb.pdf')+'");p=d.pages[0];print(json.dumps({"keys":sorted(str(k) for k in p.obj.keys()),"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image")}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a redacted page keeps no /Thumb or /PieceInfo, nor the thumbnail’s picture',!RIth.keys.includes('/Thumb')&&!RIth.keys.includes('/PieceInfo')&&!RIth.all.includes(9)&&!RIth.all.includes(8),RIth);
   /* a redacted page whose own content can't be decoded is saved as a picture: what is under the mark isn't kept */
   await openAu(path.join(D7,'badflate.pdf'),1);
   const BFpre=await eAu(()=>__f.TextModel.get(__f.App.pages[0]).then(m=>m.lines.map(l=>l.text).join(' ')));

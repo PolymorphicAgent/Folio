@@ -718,6 +718,8 @@ class PdfWriter{
       let ras=null,skip=null;
       /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
       const red=redOut(p).length>0;
+      /* a page's thumbnail and an editor's private copy of it show what was under a mark or in a picture taken out; viewers redo thumbnails */
+      if(red||p.hid?.length){pg.node.delete(pNm('Thumb'));pg.node.delete(pNm('PieceInfo'));}
       if(s.kind!=='raster'&&(p.hid?.length||red||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
       if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
@@ -731,6 +733,16 @@ class PdfWriter{
       await this.draw(pg,p,ras,skip);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
+    }
+    /* pages left out of this file (Extract) that have redactions still record what those take out, as copies whose output is dropped, so a
+       saved page that lists such a picture without drawing it loses it too */
+    for(const p of App.pages){
+      if(pages.includes(p)||p.src==null||!redOut(p).length||!App.sources.get(p.src)) continue;
+      const d=p.src===base?(this.again||=await this.open(App.sources.get(base))):(docs.get(p.src)||await this.open(App.sources.get(p.src)));
+      if(p.si>=d.getPageCount()) continue;
+      const pg=(await doc.copyPages(d,[p.si]))[0],n0={...this.notes};
+      try{if(!(await this.inPlace(pg,p))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
+      this.notes=n0;
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */

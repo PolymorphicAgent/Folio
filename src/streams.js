@@ -499,26 +499,56 @@ Object.assign(PdfWriter.prototype,{
         const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)),bk=bareOf();
         if(bk){
           for(const n of bk) keep.add(n);
-          const red=this.redGone||(this.redGone=new Set());
-          for(const [k,r] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)){xo.delete(k);if(r instanceof PDFLib.PDFRef) red.add(r.tag);}}
+          for(const [k,r] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)){xo.delete(k);if(r instanceof PDFLib.PDFRef) this.redAdd(r);}}
         }
       }
     }
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
   },
-  /* A page saved as a picture lists no pictures any more: its pictures (the refs of its /XObject images) are recorded for dropGone, which
-     keeps any that another saved page or form still draws */
+  /* Record a picture or form XObject a redaction took out of a page: its ref's tag, and a fingerprint of its stream (a duplicated page
+     carries its own copy of every listed picture, under new refs, that has the same bytes) */
+  redAdd(r){
+    (this.redGone||(this.redGone=new Set())).add(r.tag);
+    const f=this.fpOf(r,true);
+    if(f){const S=this.redFp||(this.redFp=new Set());S.add(f[0]);S.add(f[1]);}
+  },
+  /* [coarse, full] fingerprints of an Image or Form XObject (length, size, filter; then a hash of its stored bytes); the full one is
+     only worked out when asked for or when the coarse one matches a recorded picture */
+  fpOf(r,all){
+    const x=this.doc.context.lookup(r),d=x?.dict,sub=d&&pName(d.get(pNm('Subtype')));
+    if(sub!=='Image'&&sub!=='Form') return null;
+    let b;
+    try{b=x.contents||x.getContents();}catch(e){return null;}
+    if(!b) return null;
+    const N=k=>{const v=this.doc.context.lookup(d.get(pNm(k)));return v?.asNumber?v.asNumber():v?.toString?.()??'';};
+    const c=[sub,b.length,N('Width'),N('Height'),N('Filter')].join('|');
+    if(!all&&!this.redFp?.has(c)) return null;
+    let h=2166136261;
+    for(let i=0;i<b.length;i++) h=Math.imul(h^b[i],16777619);
+    return [c,c+'|'+(h>>>0)];
+  },
+  /* does a ref name a recorded picture or form: by its tag, or by what it holds (a copy of it) */
+  isRec(r){
+    if(!(r instanceof PDFLib.PDFRef)) return false;
+    if(this.redGone.has(r.tag)) return true;
+    const m=this.recMemo||(this.recMemo=new Map());
+    if(!m.has(r.tag)){const f=this.fpOf(r,false);m.set(r.tag,!!f&&this.redFp.has(f[1]));}
+    return m.get(r.tag);
+  },
+  /* A page saved as a picture lists no pictures any more: its pictures and forms (the refs of its /XObject entries) are recorded for
+     dropGone, which keeps any that another saved page or form still draws */
   recordOut(pg){
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
     if(!xo) return;
-    for(const [,r] of xo.entries()) if(r instanceof PDFRef&&pName(ctx.lookup(r)?.dict?.get(pNm('Subtype')))==='Image') (this.redGone||(this.redGone=new Set())).add(r.tag);
+    for(const [,r] of xo.entries()) if(r instanceof PDFRef&&['Image','Form'].includes(pName(ctx.lookup(r)?.dict?.get(pNm('Subtype'))))) this.redAdd(r);
   },
   /* After the page loop: a picture inPlace dropped (this.redGone, the tags of its refs) leaves every saved page and form XObject
      that lists it without drawing it, such as pages that share one /Resources or inherit it from the page tree; sweepDoc then
      drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
   dropGone(nodes){
     if(!this.redGone?.size) return;
+    this.recMemo=new Map();
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');
     /* does a form (through the forms its resources list) list a recorded picture? */
     const memo=new Map(),reaches=x=>{
@@ -527,7 +557,7 @@ Object.assign(PdfWriter.prototype,{
       const r0=pLook(ctx,x.dict.get(R),PDFDict),xo=r0&&pLook(ctx,r0.get(X),PDFDict);
       let hit=false;
       if(xo) for(const [,r] of xo.entries()){
-        if(r instanceof PDFRef&&this.redGone.has(r.tag)){hit=true;break;}
+        if(this.isRec(r)){hit=true;break;}
         const y=ctx.lookup(r);
         if(pName(y?.dict?.get(pNm('Subtype')))==='Form'&&y.dict.get(R)&&reaches(y)){hit=true;break;}
       }
@@ -539,9 +569,9 @@ Object.assign(PdfWriter.prototype,{
       if(!xo0) return;
       const listed=[],forms=[];
       for(const [k,r] of xo0.entries()){
-        if(r instanceof PDFRef&&this.redGone.has(r.tag)){listed.push(k);continue;}
-        const x=ctx.lookup(r);
-        if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&x.dict.get(R)) forms.push({k,x,hit:reaches(x)});
+        const x=ctx.lookup(r),rec=this.isRec(r);
+        if(rec) listed.push(k);
+        if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&x.dict.get(R)) forms.push({k,x,hit:rec||reaches(x)});
       }
       /* drawn: the names this owner draws; null when its content can't be read (then it keeps every name and its forms are all visited) */
       let drawn=null;
