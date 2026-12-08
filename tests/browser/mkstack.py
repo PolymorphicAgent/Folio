@@ -60,6 +60,16 @@ def clips(outdir):
     pdf = Pdf.new()
     _page(pdf, 'q 0 0 m 612 0 l 612 792 l 0 792 l h W n 1 1 1 rg 0 0 612 792 re f q 216 0 0 135 72 462 cm /Im Do Q\n' + CAP + 'Q\n')
     pdf.save(os.path.join(outdir, 'clippath.pdf'))
+    # a margin clip (the lower part of the page) closed before the photo is drawn: nothing clips the photo, so nothing may clip the zone
+    pdf = Pdf.new()
+    _page(pdf, 'q 0 0 612 400 re W n 1 1 1 rg 0 0 612 792 re f Q\nq 216 0 0 135 72 462 cm /Im Do Q\n' + CAP)
+    pdf.save(os.path.join(outdir, 'clipclosed.pdf'))
+    # a layered page: the content in /OC /L0 BDC ... EMC, a white background painted before the photo (the layer is on)
+    pdf = Pdf.new()
+    ocg = pdf.make_indirect(Dictionary(Type=Name.OCG, Name='Layer 0'))
+    pdf.Root.OCProperties = Dictionary(OCGs=[ocg], D=Dictionary(ON=[ocg], Order=[ocg]))
+    _page(pdf, '/OC /L0 BDC 1 1 1 rg 0 0 612 792 re f q 216 0 0 135 72 462 cm /Im Do Q\n' + CAP + 'EMC\n', {'Properties': Dictionary(L0=ocg)})
+    pdf.save(os.path.join(outdir, 'layered.pdf'))
 
 
 def balance(outdir):

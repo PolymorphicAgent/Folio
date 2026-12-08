@@ -200,9 +200,9 @@ Group E, the tour step, Arrange's note and recorded choice, the known-difference
 ## Review round 2 (the first re-review, of fix round 1; the brief is rv130b_fixes.md in the main session's scratchpad, C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv130b_fixes.md, copied below as a checklist)
 The fix round's wrap-up recorded browser 684 at 147e97c. That count was v1.1.6's: both lanes wrote the same log file at once. The main session's re-run at 147e97c (its own log): browser 735 passed, 0 failed. After this round the main session merges main (v1.1.6 and v1.2.2) into this branch, porting v1.1.6's redaction design into inPlace (the roadmap's merge note), and then one Opus re-review covers this round and that merge.
 Group F, where the back block goes, round 2: a margin clip closed before the image, the clip box in force, layers:
-- [ ] ZF1 The earliest clean boundary can sit inside a margin clip that is popped before the image, so the back zone is clipped in the file when the image is...
-- [ ] ZFN1 Margin-clip test: the rectangle's own area is compared, not its part of the view; nested margin clips and a path closed with h then continued pass...
-- [ ] ZF2 The after-content fallback also happens for optional content (layered PDFs), which none of the rewritten known differences mention
+- [x] ZF1 The earliest clean boundary can sit inside a margin clip that is popped before the image, so the back zone is clipped in the file when the image is...
+- [x] ZFN1 Margin-clip test: the rectangle's own area is compared, not its part of the view; nested margin clips and a path closed with h then continued pass...
+- [x] ZF2 The after-content fallback also happens for optional content (layered PDFs), which none of the rewritten known differences mention
 Group G, redaction: every way to take out, copy or download a redacted image refuses; the docs; the form-XObject case left to the v1.1.6 port:
 - [ ] ZG1 Right-click 'Edit this image' and Edit text's 'Edit image' toast skip the redaction refusal, so a redacted image is saved with all its pixels (a si...
 - [ ] ZGN1 pdf-output.md says ocrCanvas draws 'the covers of text edits'; it draws the covers under taken-out images that couldn't be left out (nit)
@@ -214,3 +214,4 @@ Group H, the screen: an edited back text box above the front zone, older documen
 - [ ] ZHN2 ZD1 leftover: during a drag the lifted image sits under front-zone covers that it is above after the drop (nit)
 - [ ] ZHN3 ZEN2: a cross-page drag that comes back to the image's own page loses z 'back' and puts the image in the front zone (nit)
 - [ ] The suites (unit, server, browser) after the round.
+- Review round 2, group F (ZF1, ZFN1, ZF2) done, all confirmed. csWalk keeps the box of margin clips in force (saved with q/Q; rectClip intersects with the view and that box; `h` closes a path so a later l makes it non-rectangular) and the open /OC ids as a string; each boundary has `mg` and `oc`. csBackPoint takes the earliest ok boundary with no margin clip in force (else the earliest) whose oc is a prefix of the image's. Unit 374 pass (6 fail without the fix); browser part 2: 302 pass (clipclosed.pdf and layered.pdf fixtures in the cwSave loop; 3 fail without the fix). Docs: status.md, pdf-output.md, roadmap.md (v1.3.0 lines). Layered pages: the zone goes into the image's own layer. Next: group G.

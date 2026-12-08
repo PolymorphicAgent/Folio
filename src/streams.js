@@ -141,14 +141,16 @@ function csWithInsert(src,ops,edits,i,ins){
 }
 /* Where the content could take a block of drawing that must land under everything painted after it. For each boundary before
    operation i (and the one after the last): {C (the transform in force), ok, pn (how many painting operations come before it)}.
-   ok: not inside a text object, a path or optional content (/OC), and every clip in force either covers the whole page view
+   ok: not inside a text object or a path, and every clip in force either covers the whole page view
    (a rectangle, an axis-aligned four-point path, or the first subpath of an even-odd clip, which is how Folio cuts out
-   redactions; 1 pt tolerance) or is one axis-aligned rectangle taking up at least half of it (a margin clip: the block is then
-   clipped to it like the page's own content). Any other clip (curves, several subpaths, the glyphs of a text object whose
+   redactions; 1 pt tolerance) or is one axis-aligned rectangle (re, or m l l l h) whose part inside the view and inside the margin
+   clips already in force takes up at least half of the view (a margin clip: the block is then clipped to it like the page's own
+   content; mg says one is in force). oc: the open /OC sequences' ids (each BDC gets its own), as a string: a boundary in an
+   optional-content sequence is usable for an image inside that same sequence (the block then lives in the image's own layer). Any other clip (curves, several subpaths, the glyphs of a text object whose
    shown text was in render mode 4 to 7, however Tr is set back before ET) makes the boundaries after it not ok until its Q. */
 function csWalk(ops,view){
   const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
-  let C=[1,0,0,1,0,0],bad=0,bt=false,oc=0,tr=0,tc=false,pn=0;const mc=[];
+  let C=[1,0,0,1,0,0],bad=0,bt=false,tr=0,tc=false,pn=0,uid=0,ock='',bx=[0,0,W,H];const mc=[],full=[0,0,W,H];
   let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved, rc (the one rectangle's corners), pl (the first subpath's points)}; pend: 'W' or 'W*' */
   const P=(X,Y)=>[C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];
   const covers=(x,y,w,h)=>{
@@ -171,39 +173,41 @@ function csWalk(ops,view){
     if(!q&&path.pl){const l=path.pl;q=l.length===5&&Math.abs(l[4][0]-l[0][0])<0.01&&Math.abs(l[4][1]-l[0][1])<0.01?l.slice(0,4):l;}
     const b=box(q);
     if(!b) return false;
-    if(K.every(k=>k[0]>=b[0]&&k[0]<=b[2]&&k[1]>=b[1]&&k[1]<=b[3])) return true;/* covers the view */
-    return (b[2]-b[0])*(b[3]-b[1])>=0.5*W*H;
+    if(K.every(k=>k[0]>=b[0]&&k[0]<=b[2]&&k[1]>=b[1]&&k[1]<=b[3])) return bx;/* covers the view: nothing changes */
+    const n=[Math.max(b[0],bx[0]),Math.max(b[1],bx[1]),Math.min(b[2],bx[2]),Math.min(b[3],bx[3])];
+    return n[2]>n[0]&&n[3]>n[1]&&(n[2]-n[0])*(n[3]-n[1])>=0.5*W*H?n:null;
   };
   for(let i=0;i<=ops.length;i++){
-    out.push({C,ok:!bt&&!path&&!oc&&!bad,pn});
+    out.push({C,ok:!bt&&!path&&!bad,pn,oc:ock,mg:bx.some((v,k)=>v!==full[k])});
     const o=ops[i];
     if(!o) break;
     const a=o.args;
     switch(o.op){
-      case 'q':st.push([C,bad,tr]);break;
-      case 'Q':if(st.length) [C,bad,tr]=st.pop();break;
+      case 'q':st.push([C,bad,tr,bx]);break;
+      case 'Q':if(st.length) [C,bad,tr,bx]=st.pop();break;
       case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
       case 'BT':bt=true;tc=false;break;
       case 'Tr':tr=typeof a[0]==='number'?a[0]:0;break;
       case 'Tj':case 'TJ':case "'":case '"':if(tr>=4) tc=true;if(tr!==3&&tr!==7) pn++;break;/* glyphs in a mode of 4 to 7 add to the clip applied at ET */
       case 'ET':bt=false;if(tc) bad++;tc=false;break;
       case 'sh':case 'Do':case 'BI':pn++;break;
-      case 'BMC':mc.push(false);break;
-      case 'BDC':{const f=a[0]?.name==='OC';mc.push(f);if(f) oc++;break;}
-      case 'EMC':if(mc.pop()) oc--;break;
+      case 'BMC':mc.push(0);break;
+      case 'BDC':{const f=a[0]?.name==='OC';mc.push(f?++uid:0);if(f) ock=mc.filter(Boolean).join(',');break;}
+      case 'EMC':if(mc.pop()) ock=mc.filter(Boolean).join(',');break;
       case 're':{
         const r=num(a)&&covers(...a.slice(-4)),[x,y,w,h]=num(a)?a.slice(-4):[0,0,0,0];
         path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:r,curved:false,rc:num(a)?[P(x,y),P(x+w,y),P(x+w,y+h),P(x,y+h)]:null,pl:null};break;}
       case 'm':path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:false,curved:false,rc:null,pl:nums(a,2)?[P(a[a.length-2],a[a.length-1])]:null};break;
       case 'l':
-        if(path&&path.pl&&nums(a,2)) path={...path,pl:[...path.pl,P(a[a.length-2],a[a.length-1])]};
+        if(path&&path.pl&&!path.closed&&nums(a,2)) path={...path,pl:[...path.pl,P(a[a.length-2],a[a.length-1])]};
         else path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};
         break;
+      case 'h':if(path) path={...path,closed:true};break;
       case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};break;
       case 'W':case 'W*':pend=o.op;break;
       case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':pn++;/* falls through */
       case 'n':
-        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))&&!rectClip()) bad++;
+        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))){const nb=rectClip();if(nb) bx=nb;else bad++;}
         pend=null;path=null;break;
     }
   }
@@ -212,12 +216,18 @@ function csWalk(ops,view){
 /* The boundary to put a block before the first image (operation firstI) at, so that it lands under that image and under nothing
    else the page has painted: the earliest ok boundary with no painting operation between it and firstI (usually before the
    image's own q and cm, where the transform is the page's); -1 when there is none (every such boundary is cut away by a clip
-   that stays in force, or inside a text object, a path or optional content), and the writer then puts the block after the content */
+   that stays in force, or inside a text object or a path), and the writer then puts the block after the content */
 function csBackPoint(walk,firstI){
   const f=Math.min(firstI,walk.length-1);
   if(!(f>=0)) return -1;
-  for(let i=0;i<=f;i++) if(walk[i].ok&&walk[i].pn===walk[f].pn) return i;
-  return -1;
+  const fo=walk[f].oc||'';let first=-1;
+  for(let i=0;i<=f;i++){
+    const w=walk[i];
+    if(!w.ok||w.pn!==walk[f].pn||!(!w.oc||w.oc===fo||fo.startsWith(w.oc+','))) continue;
+    if(!w.mg) return i;/* no margin clip in force: the block isn't cut */
+    if(first<0) first=i;
+  }
+  return first;
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
