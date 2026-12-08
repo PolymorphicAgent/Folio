@@ -89,8 +89,17 @@ def overlap(path):
     pdf.save(path)
 
 
+def between(path):
+    """The known difference: content the PDF paints between two images that overlap. Red image (72,462 216x135), a blue
+    rectangle (210,520 60x40) inside the overlap, then the green image (200,500 216x135) over both."""
+    pdf = Pdf.new()
+    _page(pdf, 'q 216 0 0 135 72 462 cm /Im Do Q\n0 0 1 rg 210 520 60 40 re f\nq 216 0 0 135 200 500 cm /Im2 Do Q\n')
+    pdf.save(path)
+
+
 if __name__ == '__main__':
     unreadable(os.path.join(sys.argv[1], 'unreadable.pdf'))
     clips(sys.argv[1])
     balance(sys.argv[1])
     overlap(os.path.join(sys.argv[1], 'overlap.pdf'))
+    between(os.path.join(sys.argv[1], 'between.pdf'))

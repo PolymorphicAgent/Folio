@@ -1762,6 +1762,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const o=await scRun('overlap.pdf',{pts},null,[[220,220,270,260],[80,300,120,320]]);
     scOk('two overlapping images taken out in place ('+lab+')',o);
   }
+  {/* the known difference (status.md): content the PDF paints between two images left in place is on the over canvas, so on screen it is above both; the file keeps it between them (the second image covers it) */
+    const o=await scRun('between.pdf',{pts:[[100,310],[350,200]]},null,[[225,238,255,266],[80,205,120,225],[350,170,400,200]]),[kz,ka,kb]=o.C;
+    ok('the known difference: a fill between two images taken out in place shows above both on screen and under the second image in the saved file; the parts outside the overlap agree',
+      o.C.length===3&&kz[0][2]>150&&kz[0][0]<100&&kz[1][1]>150&&kz[1][2]<100&&kz[1][0]<100&&ka[0][0]>150&&ka[1][0]>150&&kb[0][1]>150&&kb[1][1]>150,[o.C]);
+  }
   {/* an older document (images taken out without from.n): the order is the list's until ImgModel loads, then the content's */
     let d3a=null;
     await cwSave('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{d3a=await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),im=p.objs.filter(o=>o.type==='image'&&o.from);
@@ -1905,6 +1910,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const hs=await ps.evaluate(()=>document.querySelector('.dlg').textContent);
     ok('the shortcut sheet lists Bring to front and Send to back with their Shift combinations',/Bring to front, send to back/.test(hs)&&/Shift\+\]/.test(hs)&&/Shift\+\[/.test(hs),hs.slice(hs.indexOf('Bring forward')-20,hs.indexOf('Bring forward')+200));
     await ps.close({runBeforeUnload:false}).catch(()=>{});
+  }
+  {/* the tour's Arrange step, followed literally: Add text (T), click the picture, write BEHIND, Escape, V, Ctrl+Shift+[ (the text goes to the back zone), Ctrl+Shift+] (front again) */
+    const tsp=await b.newPage({viewport:{width:1400,height:900}});tsp.on('pageerror',e=>errs.push(e.message));
+    await tsp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await tsp.goto('http://127.0.0.1:'+HP+'/index.html');await tsp.waitForFunction(()=>window.__f);
+    const [tsf]=await Promise.all([tsp.waitForEvent('filechooser'),tsp.click('#hmain .tile[data-act="open"]')]);
+    await tsf.setFiles(path.join(D7,'images.pdf'));await tsp.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    await tsp.evaluate(async()=>{const f=__f,p=f.App.pages[0];await f.ImgEdit.at({v:f.Viewer.views.get(p.id),p,x:180,y:260},true);f.History.push('Prepare');f.setGroup('edit');f.setTool('select');f.Sel.clear();});
+    const tsStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/write BEHIND on it/.test(l))||'');
+    await tsp.keyboard.press('t');await tsp.waitForTimeout(150);
+    const tsAt=await tsp.evaluate(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+180*z,r.top+260*z];});
+    await tsp.mouse.click(tsAt[0],tsAt[1]);await tsp.waitForSelector('textarea',{timeout:5000});await tsp.keyboard.type('BEHIND');await tsp.keyboard.press('Escape');await tsp.waitForTimeout(150);
+    await tsp.keyboard.press('v');await tsp.waitForTimeout(150);
+    const tsState=()=>tsp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/BEHIND/.test(x.text||x.runs?.map?.(r=>r.t||r.text).join('')||JSON.stringify(x)));return {tool:f.App.tool,has:!!o,z:o?.z,sel:o?f.Sel.ids.has(o.id):false,cls:o?(f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+o.id+'"]')?.className||''):''};});
+    const ts0=await tsState();
+    await tsp.keyboard.press('Control+Shift+[');await tsp.waitForTimeout(300);
+    const ts1=await tsState();
+    await tsp.keyboard.press('Control+Shift+]');await tsp.waitForTimeout(300);
+    const ts2=await tsState();
+    ok('the tour’s Arrange step works as written: after Escape and V the text is selected, Ctrl+Shift+[ sends it to the back zone and Ctrl+Shift+] brings it forward again',
+      /Escape/.test(tsStep)&&/V for Select/.test(tsStep)&&ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[tsStep,ts0,ts1,ts2]);
+    await tsp.close({runBeforeUnload:false}).catch(()=>{});
   }
   {/* the screen and the file agree after a sequence that crosses the zones: a shape sent backward (front -> back zone), the photo brought forward (in place -> front), the shape brought forward again */
     const arSeq=async(pg,steps)=>{for(const [id,m] of steps){await pg.evaluate(([id,m])=>{const f=__f,p=f.App.pages[0],o=id==='photo'?p.objs.find(x=>x.type==='image'&&x.from):p.objs.find(x=>x.id===id);f.Sel.set(p.id,[o.id]);f.arrange(m);},[id,m]);await pg.waitForTimeout(150);}};

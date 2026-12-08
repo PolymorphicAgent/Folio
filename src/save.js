@@ -431,7 +431,6 @@ function sweepDoc(doc){
 
 /* ===== Drawing Folio's objects into a page ===== */
 const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
-const drawable=o=>!o.ann&&['patch','image','text','shape','mark','redbox'].includes(o.type);
 /* Where drawing resources go: a page's /Resources, or an appearance stream's own */
 class PageRes{
   constructor(pg){this.pg=pg;pg.node.normalize();}
@@ -579,7 +578,7 @@ class PageOps{
     this.s+=s+'Q\n';
   }
   /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
-     for this object only. A cover under a text edit is drawn by its own zone (writer.draw), and fields and comments aren't drawn here. */
+     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here. */
   async obj(o,v,bm){
     this._bm=bm||null;
     try{

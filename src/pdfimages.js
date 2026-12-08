@@ -68,7 +68,7 @@ const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
 /* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
 const blendOf=o=>o.blend==='multiply'||(!o.from&&o.z==='back')?'multiply':null;
 /* The page's one stacking order, bottom to top, in four lists of objects: back (added objects sent to the back, list order),
-   inPlace (the covers under text edits, then taken-out images still in their place, in content order: nOf(o) is the
+   inPlace (the covers under taken-out images (under-patches), then taken-out images still in their place, in content order: nOf(o) is the
    image's operator index, Infinity when unknown), front (everything else, list order: objects, moved and brought-forward
    images, covers, redboxes and pending marks) and ann (comments, fields and links). */
 function stackZones(objs,pid,nOf){
@@ -152,8 +152,10 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
   return {objs:out,z:fz,msg,changed:true,cross};
 }
 /* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
-   object, else the end), the rest at the end. Returns the new list. */
+   object, else the end), the rest at the end. An image from another page loses a z of 'back' (it means nothing there: it stays in the front zone).
+   Returns the new list. */
 function dropOnto(objs,pid,items){
+  for(const o of items) if(o.from&&o.from.p!==pid&&o.z==='back') delete o.z;
   const f=stackZones(objs,pid).front.find(selectable),at=f?objs.indexOf(f):objs.length,out=objs.slice();
   out.splice(at,0,...items.filter(o=>o.from));
   return out.concat(items.filter(o=>!o.from));
@@ -351,7 +353,7 @@ function restoreImage(o,p){
     if(!o.from) return null;
     const pg=App.pages.find(x=>x.id===o.from.p);
     return h('section','sec',h('h2',null,'Original'),
-      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and '+(fromFront(o)?'text that was printed over it no longer covers it.':'text that was printed over it stays on top.'):'This image came from a page that has since been deleted.'),
+      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and '+(o.from.p!==p.id||fromFront(o)?'text that was printed over it no longer covers it.':'text that was printed over it stays on top.'):'This image came from a page that has since been deleted.'),
       pg?h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original image</span>',onclick:()=>restoreImage(o,p)})):null);
   };
 }

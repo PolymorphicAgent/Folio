@@ -43,7 +43,7 @@ const TOUR_PAGES=[
     'Choose Add text (T), click anywhere and write something new.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',
-    'With the picture taken out by Edit image, choose Add text (T), write BEHIND on it, then press Ctrl+Shift+[ (Send to back) to slide the text behind the picture. Ctrl+Shift+] brings it forward again.',
+    'With the picture taken out by Edit image, choose Add text (T), write BEHIND on it, press Escape, then V for Select. Now press Ctrl+Shift+[ (Send to back) to slide the text behind the picture. Ctrl+Shift+] brings it forward again.',
     'Add a watermark, or a header and footer with page numbers, from the strip above the page.']},
   {t:'Sign',c:'fill in forms and sign them',i:'Fill in forms and sign them. Your signatures are kept on this device for next time.',p:'sign',s:[
     'Click the Name field and type your name, then press Tab to move to the next field.',

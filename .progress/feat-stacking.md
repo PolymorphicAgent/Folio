@@ -133,6 +133,9 @@ Wrap-up (the agents' part; the main session does the merge prep):
 
 - Review round, group D (ZD1-ZD5, ZDN1, ZDN2) done, all confirmed. ZD1 `.z-in.moved` z 9 (live during a drag); ZD2 `.z-back.editing` z 9, not multiplied; ZD3 syncObjs starts `ImgModel.want` (failures remembered in `failed`), D3 re-sync also covers Org.views; ZD4 zones() and ocrCanvas load ImgModel only for from-objects without from.n; ZD5/ZDN2 the forced-dark check calls WM.all, samples the Behind watermark and a green back shape (multiply); in this Chromium (honors only light) it proves the colors are kept, so it can't fail on its own; ZDN1 model.md and the head.html z table comment. Seen failing on fa56c05's sources: ZD1, ZD2, ZD3, ZD4 checks. Suites: unit 364, browser parts 1/2/3 297, 296, 142 passed.
 
+- Seen failing: the tour check on the old step text (297 passed, 1 failed); the dropOnto unit check fails without the delete. Suites: unit 365, browser part 2 298 passed.
+- Review round, group E (ZE1, ZE1b, ZE2, ZE3, ZE3b, ZE4, ZEN1-ZEN4) done, all confirmed. ZE1/ZE1b: the tour step now reads 'write BEHIND on it, press Escape, then V for Select. Now press Ctrl+Shift+[' (Escape ends the edit, the text stays selected, V gives the Select tool; not 'Escape twice'); a smoke check follows it key by key (Add text with T in the Edit group, click, type, Escape, V, Ctrl+Shift+[ then ]). ZE2/ZE3/ZE3b/ZEN3 docs (model.md, pdf-output.md, files.md). ZE4: between.pdf (mkstack.py, page.py) and a smoke check of the known difference. ZEN1: comments and files.md; the unused `drawable` deleted. ZEN2: the Original note follows the zone, and dropOnto drops a z of 'back' from another page's image (unit check). ZEN4: decisions.md and status.md.
+
 ## Wrap-up
 - [x] Suites on the final code: unit 344, server 64, browser 614 passed, 0 failed, 0 known (no failures, no fixes needed).
 - [x] Docs checked against the code; README.md: the stacking line moved from 'Coming in version 2.0' into 'What it does' (Edit).
@@ -179,13 +182,13 @@ Group D, the screen: a dragged image in front, editing a back text box, older do
 - [x] ZDN1 Docs contradict the z table: comments at z-index 9, and 'every layer has its own value' while the OCR layers share 9 with the front zone (nit)
 - [x] ZDN2 The forced-dark check for a back shape and a Behind watermark can't fail here and never samples the watermark (nit)
 Group E, the tour step, Arrange's note and recorded choice, the known-difference check, docs:
-- [ ] ZE1 The new tour step's Ctrl+Shift+[ does nothing while the text box is still being edited
-- [ ] ZE1b The new tour step can't work as written: Ctrl+Shift+[ does nothing while typing, or with Add text still the active tool
-- [ ] ZE2 model.md and pdf-output.md keep lines that contradict the new z table and writer
-- [ ] ZE3 files.md still lists code that v1.3.0 deleted or moved (redact.js, objects.js rows)
-- [ ] ZE3b docs/files.md still lists the redact.js functions A8 deleted
-- [ ] ZE4 The test the roadmap lists for the known difference (content between two in-place images) is missing, and neither the roadmap nor the progress note sa...
-- [ ] ZEN1 Stale comments and docs describe a writer.draw that no longer exists and call under-patches 'covers under text edits' (nit)
-- [ ] ZEN2 The 'Original' note says 'stays on top' for a taken-out image shown in front on another page (nit)
-- [ ] ZEN3 files.md still lists zOk in objects.js (nit)
-- [ ] ZEN4 An unrecorded choice: a taken-out image on another page can no longer go behind the content (nit)
+- [x] ZE1 The new tour step's Ctrl+Shift+[ does nothing while the text box is still being edited
+- [x] ZE1b The new tour step can't work as written: Ctrl+Shift+[ does nothing while typing, or with Add text still the active tool
+- [x] ZE2 model.md and pdf-output.md keep lines that contradict the new z table and writer
+- [x] ZE3 files.md still lists code that v1.3.0 deleted or moved (redact.js, objects.js rows)
+- [x] ZE3b docs/files.md still lists the redact.js functions A8 deleted
+- [x] ZE4 The test the roadmap lists for the known difference (content between two in-place images) is missing, and neither the roadmap nor the progress note sa...
+- [x] ZEN1 Stale comments and docs describe a writer.draw that no longer exists and call under-patches 'covers under text edits' (nit)
+- [x] ZEN2 The 'Original' note says 'stays on top' for a taken-out image shown in front on another page (nit)
+- [x] ZEN3 files.md still lists zOk in objects.js (nit)
+- [x] ZEN4 An unrecorded choice: a taken-out image on another page can no longer go behind the content (nit)

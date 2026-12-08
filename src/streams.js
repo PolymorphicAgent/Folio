@@ -438,7 +438,7 @@ Object.assign(PdfWriter.prototype,{
   },
   /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
-     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
+     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (drawBelow and drawFront leave them out);
      null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
      the page is then saved as a picture. */
   async inPlace(pg,p){
@@ -474,7 +474,7 @@ Object.assign(PdfWriter.prototype,{
       g=new PageOps(this,pg);
       for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
-        /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
+        /* deleted, moved to another page, or moved on this one: the original goes, drawFront puts the object above the content */
         if(!o||fromFront(o)){edits.push([d.i,'']);if(d.name!=null) gone.add(d.name);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;

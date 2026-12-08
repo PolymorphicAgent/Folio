@@ -637,6 +637,8 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('arrangePlan: an empty selection is a no-op',!arrangePlan(base(),'P',new Set(),'front',nOf).changed);
    {const tgt=[{id:'cv',type:'patch',lines:[1]},sh('f1',{}),sh('f2',{})],mv=im('m',{},{p:'Q'}),r=dropOnto(tgt,'P',[sh('x',{}),mv]);
     ok('dropOnto: a taken-out image goes in at the bottom of the target page’s front zone, other objects at the end',ids(r)==='cv,m,f1,f2,x'&&ids(tgt)==='cv,f1,f2',ids(r));
+    {const bk=im('bk',{z:'back'},{p:'Q'}),own=im('ow',{z:'back'},{p:'P'});dropOnto([],'P',[bk,own]);
+     ok('dropOnto: an image from another page loses z back, one of this page keeps it',bk.z===undefined&&own.z==='back');}
     ok('dropOnto: on a page with no front objects it goes at the end',ids(dropOnto([sh('k',{z:'back'})],'P',[mv]))==='k,m'&&ids(dropOnto([],'P',[mv]))==='m');}
   }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
