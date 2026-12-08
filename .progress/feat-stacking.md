@@ -144,9 +144,10 @@ Wrap-up (the agents' part; the main session does the merge prep):
 ## Fix round wrap-up
 - [x] All review-round items (groups A to E) ticked below. Suites on the final code: unit 365, server 64, browser 684 passed, 0 failed, 0 known (full run, 581 s; the sum of the three FOLIO_PART runs overcounts because each part repeats the head checks).
 - [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
+- Review round 3, group I (ZI1, ZIN1, ZIN2) done, all confirmed. ZI1: csWalk keeps a copy of the margin-clip box (`bx`) on each boundary; csBackPoint takes, among ok, pn-equal, OC-prefix boundaries whose box contains the box at the image (the skeptic's refinement: a clip elsewhere on the page isn't used), the largest area, earliest on a tie; header comment rewritten. Hostile streams tried: three nested clips (point after the second Q), equal boxes (earliest), a clip still open at the image (earliest boundary inside the paint's box). ZIN1: the half-page ZF1 check asserts the index. ZIN2: layer wording in status.md, pdf-output.md, roadmap. Unit 430; three new ZI1 checks fail on the old streams.js.
 
 ## Next step
-Review round 3, group I (ZI1, ZIN1, ZIN2): see "Review round 3" below and the brief rv130c_fixes.md.
+Group I done; next group J (see "Review round 3" below and rv130c_fixes.md).
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -240,9 +241,9 @@ Next step: the port check (done). Suites after the merge: unit 424, server 64, b
 ## Review round 3 (the second re-review, of fix round 2 and the merge; the brief is C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv130c_fixes.md, copied below as a checklist)
 The re-review found one walk defect (nested margin clips), one stale record (S-redact-3 'not as a hotfix', reported twice), two items its skeptics judged not defects of this branch (the round-trip drag's missing browser check: add it; cropped-away pixels under a mark: record as S-redact-8, no code) and eight nits. A narrow Opus re-review of this round follows it.
 Group I, the walk: the least-clipped boundary among nested margin clips, the half-page check, the layer wording:
-- [ ] ZI1 When there is no clip-free boundary, the fallback takes the earliest boundary even if a tighter margin clip, already closed before the image, is in...
-- [ ] ZIN1 The ZF1 unit check 'a half-page clip closed before the image' passes on the code before the fix (nit)
-- [ ] ZIN2 The docs say the back zone always goes into the image's layer on a layered page, but the code keeps it outside the layer when nothing is painted be...
+- [x] ZI1 When there is no clip-free boundary, the fallback takes the earliest boundary even if a tighter margin clip, already closed before the image, is in...
+- [x] ZIN1 The ZF1 unit check 'a half-page clip closed before the image' passes on the code before the fix (nit)
+- [x] ZIN2 The docs say the back zone always goes into the image's layer on a layered page, but the code keeps it outside the layer when nothing is painted be...
 Group J, the rest: the S-redact-3 record, the round-trip drag's browser check, the cropped-image gap recorded, the menu's separators, docs:
 - [ ] ZJ1 The roadmap's v1.3.0 line and decisions.md M5 still say S-redact-3 ships with this version 'rather than as a hotfix'
 - [ ] ZJ1b decisions.md M5 and the roadmap's v1.3.0 section still say S-redact-3 ships with v1.3.0 'not as a hotfix', which contradicts the merged v1.1.6 hotfix

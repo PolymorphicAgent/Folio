@@ -479,7 +479,17 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  r=bp('q 10 10 592 772 re W n BT /F1 12 Tf (x) Tj ET Q /Im Do');
  ok('the same with a text object inside the clip (ZF1)',r.W[r.pt].ok&&!r.W[r.pt].mg&&r.pt===r.k,[r.pt,r.k]);
  r=bp('q 0 0 612 400 re W n 1 g 0 0 612 792 re f Q q 200 0 0 200 100 100 cm /Im Do Q');
- ok('a half-page clip closed before the image does not clip the zone (ZF1)',!r.W[r.pt].mg,[r.pt]);
+ ok('a half-page clip closed before the image does not clip the zone (ZF1)',r.pt===r.O.findIndex((o,i)=>o.op==='Q'&&i>5)+1&&!r.W[r.pt].mg,[r.pt]);
+ r=bp('q 10 10 592 772 re W n q 10 10 400 772 re W n BT /F1 12 Tf 20 700 Td (column text) Tj ET Q q 200 0 0 150 420 300 cm /Im Do Q Q');
+ ok('a margin clip inside another, closed before the image: the point is after the inner Q (ZI1)',r.pt===r.O.findIndex(o=>o.op==='Q')+1,[r.pt]);
+ r=bp('q 0 0 612 600 re W n q 0 0 612 500 re W n 1 g 0 0 612 792 re f Q q 200 0 0 150 100 100 cm /Im Do Q Q');
+ ok('the same with a fill inside the inner clip (ZI1)',r.pt===r.O.findIndex(o=>o.op==='Q')+1,[r.pt]);
+ r=bp('q 0 0 612 700 re W n q 0 0 612 600 re W n q 0 0 612 500 re W n BT /F1 12 Tf (a) Tj ET Q Q /Im Do Q');
+ ok('three nested margin clips, the inner two closed: the point is after the second Q (ZI1)',r.pt===r.O.findIndex(o=>o.op==='Q')+2,[r.pt]);
+ r=bp('q 0 0 612 600 re W n 1 g 0 0 5 5 re f q 0 0 612 600 re W n Q /Im Do Q');
+ ok('equal boxes: the earliest boundary wins (ZI1)',r.pt===r.O.findIndex(o=>o.op==='f')+1&&r.W[r.pt].mg,[r.pt]);
+ r=bp('q 0 0 612 600 re W n 1 g 0 0 5 5 re f q 0 0 612 500 re W n /Im Do Q Q');
+ ok('a margin clip still in force at the image: the block is clipped to the box the paint was in, not to the inner one (ZI1)',r.pt===r.O.findIndex(o=>o.op==='f')+1&&r.W[r.pt].mg,[r.pt]);
  r=bp('q -1000 400 5000 5000 re W n 1 g 0 0 612 792 re f /Im Do Q');
  ok('an off-page rectangle is measured by its part of the view: under half is not a margin clip (ZFN1)',r.pt===-1,[r.pt]);
  r=bp('q 0 0 306 792 re W n q 0 0 612 400 re W n 1 g 0 0 5 5 re f /Im Do Q Q');

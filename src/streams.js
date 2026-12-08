@@ -178,7 +178,7 @@ function csWalk(ops,view){
     return n[2]>n[0]&&n[3]>n[1]&&(n[2]-n[0])*(n[3]-n[1])>=0.5*W*H?n:null;
   };
   for(let i=0;i<=ops.length;i++){
-    out.push({C,ok:!bt&&!path&&!bad,pn,oc:ock,mg:bx.some((v,k)=>v!==full[k])});
+    out.push({C,ok:!bt&&!path&&!bad,pn,oc:ock,mg:bx.some((v,k)=>v!==full[k]),bx});
     const o=ops[i];
     if(!o) break;
     const a=o.args;
@@ -214,20 +214,26 @@ function csWalk(ops,view){
   return out;
 }
 /* The boundary to put a block before the first image (operation firstI) at, so that it lands under that image and under nothing
-   else the page has painted: the earliest ok boundary with no painting operation between it and firstI (usually before the
-   image's own q and cm, where the transform is the page's); -1 when there is none (every such boundary is cut away by a clip
-   that stays in force, or inside a text object or a path), and the writer then puts the block after the content */
+   else the page has painted: among the ok boundaries with no painting operation between them and firstI (usually before the
+   image's own q and cm, where the transform is the page's) whose open /OC sequences are a prefix of the image's (so the block
+   lives in the image's own layer when something was painted there, or outside every layer when nothing was), the one with the
+   largest margin-clip box (bx) that contains the box in force at the image, the earliest when areas tie: a boundary with no
+   margin clip in force has the whole view and wins, and a margin clip closed before the image is stepped out of even when
+   another one stays open. -1 when there is none (every such boundary is cut away by a clip that stays in force, or inside a
+   text object or a path), and the writer then puts the block after the content */
 function csBackPoint(walk,firstI){
   const f=Math.min(firstI,walk.length-1);
   if(!(f>=0)) return -1;
-  const fo=walk[f].oc||'';let first=-1;
+  const fo=walk[f].oc||'',fb=walk[f].bx,ar=b=>(b[2]-b[0])*(b[3]-b[1]);
+  let best=-1,ba=-1;
   for(let i=0;i<=f;i++){
     const w=walk[i];
     if(!w.ok||w.pn!==walk[f].pn||!(!w.oc||w.oc===fo||fo.startsWith(w.oc+','))) continue;
-    if(!w.mg) return i;/* no margin clip in force: the block isn't cut */
-    if(first<0) first=i;
+    if(!(w.bx[0]<=fb[0]+0.01&&w.bx[1]<=fb[1]+0.01&&w.bx[2]>=fb[2]-0.01&&w.bx[3]>=fb[3]-0.01)) continue;/* a clip elsewhere on the page, not the one the image sits in */
+    const a=ar(w.bx);
+    if(a>ba+0.01){best=i;ba=a;}
   }
-  return first;
+  return best;
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
