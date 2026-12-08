@@ -124,7 +124,7 @@ button:disabled{cursor:default}
 .pg{position:absolute;left:calc(var(--cx)*var(--z)*-1px);top:calc(var(--cy)*var(--z)*-1px);width:calc(var(--pw)*var(--z)*1px);height:calc(var(--ph)*var(--z)*1px);--scale-factor:var(--z)}
 .pg>canvas{position:absolute;left:0;top:0;width:100%;height:100%;z-index:0}
 .ly{position:absolute;inset:0;pointer-events:none}
-.ly-links{z-index:4}.ly-objs{z-index:6}
+.ly-objs{z-index:auto}
 .ly-links a{position:absolute;pointer-events:auto;border-radius:2px}
 .ly-links a:hover{background:var(--accent-soft);box-shadow:0 0 0 1px rgba(46,91,216,.35)}
 #desk:not([data-tool="select"]):not([data-tool="hand"]) .ly-links{display:none}
@@ -315,7 +315,6 @@ button:disabled{cursor:default}
 .so-bar .sb.pri{background:var(--accent);color:var(--on-accent)}
 .so-bar .sb.pri:hover{background:var(--accent-2)}
 .so-bar select.field{height:32px;width:auto;min-width:0;border-color:var(--line)}
-.ly-guides{z-index:7}
 .guide{position:absolute;pointer-events:none}
 .guide.gx{border-left:1px solid var(--guide)}
 .guide.gy{border-top:1px solid var(--guide)}
@@ -414,8 +413,8 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .op-grid.sz{align-items:end}
 /* ===== Stage 2b part 2: comments ===== */
 /* The objects layer isn't a stacking context, so highlights can multiply-blend with the page image underneath.
-   Comments sit above page content (as annotations will in the saved PDF). */
-.ly-objs{z-index:auto}.ly-objs>.ob{z-index:6}.ly-objs>.ob.cm{z-index:7}.ly-guides{z-index:8}
+   The z table is the block before the CSS marker. */
+.ly-objs{z-index:auto}
 .cmsvg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .ly-objs .ob.ob-mk,.ly-objs .ob.ob-ink{pointer-events:none}
 .ob-mk.hl{mix-blend-mode:multiply}
@@ -483,19 +482,12 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .cm-pta{height:auto;min-height:72px;padding:7px 9px;line-height:1.45;resize:vertical}
 .cm-quote{margin:4px 0 0;padding-left:8px;border-left:2px solid var(--line-2);color:var(--ink-2);font-size:12.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .op-grid .field.sel{min-width:0;width:100%}
-/* ===== Stage 2b part 3: images already in the PDF =====
-   Page layer order: canvas (0), text layer (2), links (4), images taken from the PDF (5), page content painted
-   after them (6), added objects (7), comments (8), guides (9). */
-.ly-objs>.ob{z-index:7}.ly-objs>.ob.cm{z-index:8}.ly-objs>.ob.from{z-index:5}.ly-guides{z-index:9}
-.ly-over{z-index:6}
+/* ===== Stage 2b part 3: images already in the PDF ===== */
 .ly-over>canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 #desk[data-tool="editimage"]{cursor:default}
 #desk[data-tool="editimage"].on-img{cursor:pointer}
 .ie-hov{outline-style:dashed;background:rgba(46,91,216,.08)}
-/* ===== Stage 3 part 1: Fill & Sign =====
-   Page layers now: canvas 0, text layer 2, links 4, images from the PDF 5, over canvas 6, form fields 7,
-   added objects 8, comments 9, guides 10. */
-.ly-fields{z-index:7}.ly-objs>.ob{z-index:8}.ly-objs>.ob.cm{z-index:9}.ly-guides{z-index:10}
+/* ===== Stage 3 part 1: Fill & Sign ===== */
 .pf{position:absolute;pointer-events:auto;cursor:text;border-radius:1px}
 .pf.pf-check,.pf.pf-radio,.pf.pf-choice,.pf.pf-sig{cursor:pointer}
 .pf.ro{cursor:not-allowed}
@@ -533,7 +525,6 @@ body[data-group="sign"] .pf:not(.ro){background:rgba(46,91,216,.1)}
 .fb-t:hover{background:var(--chrome-2)}
 .fb-t[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .findbar .btn{white-space:nowrap}
-.ly-find{z-index:11}
 .ly-find>svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .ly-find polygon{fill:rgba(255,193,7,.42)}
 .ly-find polygon.cur{fill:rgba(255,112,0,.5);stroke:#E65100;stroke-width:1.5px;vector-effect:non-scaling-stroke}
@@ -652,7 +643,7 @@ body[data-group="forms"] .pf:is(.pf-check,.pf-radio)::after{left:100%;bottom:aut
 body[data-group="edit"] .ob-link{outline:1.5px dashed rgba(46,91,216,.75);outline-offset:-1px;background:rgba(46,91,216,.07)}
 body:not([data-group="edit"]) .ob-link{pointer-events:none}
 .ob-link.bad{outline-color:var(--danger)}
-.ly-hf{z-index:6;pointer-events:none}
+.ly-hf{pointer-events:none}
 .hf-t{position:absolute;white-space:pre;transform-origin:0 0}
 .hf-grid{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:6px 8px;align-items:center;margin-bottom:12px}
 .hf-h{font-size:12px;color:var(--ink-2)}
@@ -675,7 +666,7 @@ html.fd .tool[aria-pressed="true"]:hover:not(:disabled){background:var(--hl-inv)
 html.fd .fdx{filter:invert(1)}
 .fd-q{position:absolute;inset:0;pointer-events:none}.fd-q i{position:absolute;inset:0}
 /* ===== Stage 5 part 2: watermarks ===== */
-.ly-wm{z-index:8;pointer-events:none;overflow:hidden}
+.ly-wm{pointer-events:none;overflow:hidden}
 .ly-wm.behind{mix-blend-mode:multiply}
 .ly-wm>*{position:absolute;transform-origin:50% 50%}
 .wm-t{white-space:pre}
@@ -686,7 +677,6 @@ html.fd .fdx{filter:invert(1)}
 .wm-dlg .wm-op{min-width:38px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .wm-dlg .wm-img{color:var(--ink-3);font-size:12.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ===== Stage 5 part 3: moved images, the shortcut sheet ===== */
-.ly-objs>.ob.from.moved{z-index:7}
 .hf-dlg.wm-dlg .op-row>input.field[type=number]{flex:none}
 .wm-dlg .wm-hint{color:var(--ink-3);font-weight:400}
 .dlg:has(.ks){width:min(800px,94vw);max-width:none}
@@ -708,13 +698,13 @@ html.fd .fdx{filter:invert(1)}
 ::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--ink-3) 80%,transparent)}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
 /* ===== Stage 5 part 3b: Measure ===== */
-.ly-mlive{z-index:12;pointer-events:none}
+.ly-mlive{pointer-events:none}
 #desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) .pg{cursor:crosshair}
 .hf-dlg.ms-dlg .op-row>select.field{width:84px;flex:none}
 .hf-dlg.ms-dlg .op-row>input.field[type=number]{flex:none}
 .ms-note{color:var(--ink-3);font-size:12.5px;margin:6px 0 0}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
-.ly-objs>.ob.back{mix-blend-mode:multiply}
+.ob.mul{mix-blend-mode:multiply}
 #strip .ovf{display:none!important}
 #strip .tool.cmp.tc .lbl{display:none}
 #strip .tool.cmp.tc{padding:0 9px}
@@ -758,8 +748,6 @@ html.fd .fdx{filter:invert(1)}
 .uf-pick{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r-m);margin-top:6px;cursor:pointer}
 .uf-pick input{width:16px;height:16px;flex:none;accent-color:var(--accent)}
 /* ===== OCR (stage 6) ===== */
-.ly-ocr{z-index:8}
-.textLayer.ly-otext{z-index:8}
 .ly-ocr svg{position:absolute;left:0;top:0;overflow:visible}
 .ly-ocr polygon{fill:rgba(46,91,216,.08);stroke:rgba(46,91,216,.85);stroke-width:1;vector-effect:non-scaling-stroke}
 .ly-ocr polygon.lo{fill:rgba(232,140,30,.16);stroke:rgba(214,110,10,.95)}
@@ -1073,6 +1061,20 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 @media (max-width:480px){#pw-st,#lib-st.ok,#lib-st.busy{display:none!important}#top:has(#lib-st.save,#lib-st.err) .zoomer{display:none}}
 @media (max-width:400px){#top .zoomer{display:none}#top .t-l{gap:0}#top .hist{gap:0;margin-left:0}}
 @media (max-width:860px){.of{display:none}.zoomer .ib{display:none}.zoomer{margin-left:4px;padding-left:4px}}
+/* ===== One stacking order per page (v1.3.0): the z table, bottom to top, in the order the saved file draws =====
+   canvas 0, Behind watermark 1, text layer 2, back zone 3 (multiplied), links 4, in-place images and their covers 5,
+   over canvas 6, header and footer 7, the file's own form fields 8 (below Folio's objects, so a widget never catches a
+   click meant for an object over it), front zone 9 (Folio's objects, moved and brought-forward images, covers,
+   redboxes, Folio's own fields and links; the OCR layers too), Above watermark 10, comments 11, guides 12, find 13,
+   Measure's live drawing 14. Every layer has its own value except the OCR layers, which share 9 with the front zone and come after it in the DOM. */
+.ly-wm.behind{z-index:1}.ly-wm:not(.behind){z-index:10}
+.ly-links{z-index:4}.ly-over{z-index:6}.ly-hf{z-index:7}.ly-fields{z-index:8}
+.ly-objs>.ob.z-back{z-index:3}.ly-objs>.ob.z-in{z-index:5}.ly-objs>.ob.z-front{z-index:9}.ly-objs>.ob.z-ann,.ly-objs>.ob.cm{z-index:11}
+/* a taken-out image being dragged, resized or turned gets the front zone's z-index (9) from its first move (the paint wrapper sets .moved) but keeps its DOM place, so front-zone objects listed before it stay above it until the drop; a back text box being edited comes up above the front zone and the Above watermark (11) so its textarea shows and takes clicks; annotations and comments, which come later in the DOM at 11, can still cover it */
+.ly-objs>.ob.z-in.moved{z-index:9}
+.ly-objs>.ob.z-back.editing{z-index:11;mix-blend-mode:normal}
+.ly-ocr,.textLayer.ly-otext{z-index:9}
+.ly-guides{z-index:12}.ly-find{z-index:13}.ly-mlive{z-index:14}
 /* tool options popover */
 .to-pop{width:272px;max-height:calc(100vh - 16px);overflow-y:auto}
 .to-title{font-weight:600;margin-bottom:8px}

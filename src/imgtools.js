@@ -17,6 +17,8 @@ Object.assign(ICONS,{
   disV:'<path d="M3.5 4.5h17M3.5 19.5h17"/><rect x="7" y="9.5" width="10" height="5" rx="1"/>',
   front:'<rect x="3.5" y="3.5" width="10" height="10" rx="1.5"/><rect x="10.5" y="10.5" width="10" height="10" rx="1.5" fill="currentColor"/>',
   back:'<rect x="10.5" y="10.5" width="10" height="10" rx="1.5"/><rect x="3.5" y="3.5" width="10" height="10" rx="1.5" fill="currentColor"/>',
+  forward:'<rect x="3.5" y="9.5" width="10" height="10" rx="1.5"/><rect x="8.5" y="6.5" width="10" height="10" rx="1.5" fill="currentColor"/><path d="M17.5 2.5h4v4"/>',
+  backward:'<rect x="8.5" y="6.5" width="10" height="10" rx="1.5"/><rect x="3.5" y="9.5" width="10" height="10" rx="1.5" fill="currentColor"/><path d="M17.5 21.5h4v-4"/>',
   warn:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.01"/>'
 });
 Object.assign(ObjTypes.image,{label:'image',keepAspect:()=>true,freeEdges:true,dbl:()=>Crop.start()});

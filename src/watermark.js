@@ -124,12 +124,10 @@ group('edit').items.push('wm');
   PageView.prototype.render=async function(...a){const r=await r0.apply(this,a);WM.paint(this);return r;};
 }
 bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
-/* Saving: after the page's content and Folio's objects, before the header and footer */
-PdfWriter.prototype.wmDraw=async function(pg,p){
-  const i=App.pages.indexOf(p),w=App.wm;
-  if(!this.wmOk(i)) return;
-  const g=new PageOps(this,pg),v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
-  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),w.mode==='above'?null:'Multiply');
+/* Saving: the Behind watermark goes at the bottom of the back zone, an Above one after the front zone (the writer calls wmBehind and wmAbove) */
+PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
+  const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
+  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),mode==='above'?null:'Multiply');
   if(w.kind==='image'){
     const B=WM.imgBox(w,p);
     if(!B) return;
@@ -149,13 +147,19 @@ PdfWriter.prototype.wmDraw=async function(pg,p){
     const F=WM.fam(w),M=wmTm(cx,cy,deg,f.widthOfTextAtSize(t,sz),sz,F.A,F.D);
     s+='BT\n'+pdfFill(w.color||'#666666')+`${g.font(f)} ${nf(sz)} Tf\n${M.map(nf).join(' ')} Tm ${f.encodeText(t).toString()} Tj\nET\n`;
   }
-  g.s+=s+'EMC\nQ\n';g.done();
+  g.s+=s+'EMC\nQ\n';
+};
+/* A Behind watermark goes at the bottom of the back zone, into the PageOps it is given (writer.drawBelow, or inPlace inside the content) */
+PdfWriter.prototype.wmBehind=async function(pg,p,g){
+  if(App.wm?.mode==='above'||!this.wmOk(App.pages.indexOf(p))) return;
+  await this.wmOps(pg,p,g,'behind');
+};
+PdfWriter.prototype.wmAbove=async function(pg,p){
+  if(App.wm?.mode!=='above'||!this.wmOk(App.pages.indexOf(p))) return;
+  const g=new PageOps(this,pg);
+  await this.wmOps(pg,p,g,'above');g.done();
 };
 PdfWriter.prototype.wmOk=function(i){return WM.on(i);};
-{
-  const hf0=PdfWriter.prototype.hfDraw;
-  PdfWriter.prototype.hfDraw=async function(pg,p){await this.wmDraw(pg,p);return hf0?hf0.call(this,pg,p):undefined;};
-}
 /* A browser forcing dark pages (look.js): watermark text the browser would lighten is painted inverted, then inverted back */
 {
   const wp=WM.paint;

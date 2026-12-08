@@ -293,10 +293,24 @@ async function ocrCanvas(p,S){
   let c,ov=null;
   if(p.src!=null){c=await paintPage(await App.sources.get(p.src).pdf.getPage(p.si+1),S,{p},p.hid,0);ov=c._over;}
   else{c=document.createElement('canvas');c.width=Math.max(1,Math.round(p.w*S));c.height=Math.max(1,Math.round(p.h*S));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}
-  const x=c.getContext('2d'),imgs=p.objs.filter(ocrImg);
-  for(const o of imgs) if(o.from) await drawImgObj(x,o,S);
+  /* paintPage's canvas keeps its gate (viewer.js gateCtx), which drops what is drawn after the first skipped image: compose on a plain copy */
+  if(p.src!=null) c=ungate(c);
+  const x=c.getContext('2d');
+  if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);
+  /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */
+  const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
+  for(const o of pick(Z.back)) await drawImgObj(x,o,S);
+  /* the covers of images that couldn't be left out hide the original, as on screen; then the images in place */
+  for(const o of Z.inPlace){
+    if(o.type==='patch'){
+      const t=(o.rot||0)*D2R;x.save();x.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);x.rotate(t);x.translate(-o.w/2*S,-o.h/2*S);
+      for(const r of o.rects||[]){x.fillStyle=r[4]||'#fff';x.fillRect(r[0]*S,r[1]*S,r[2]*S,r[3]*S);}
+      x.restore();
+    }else if(ocrImg(o)) await drawImgObj(x,o,S);
+  }
   if(ov){x.drawImage(ov,0,0);ov.width=0;}
-  for(const o of imgs) if(!o.from) await drawImgObj(x,o,S);
+  for(const o of pick(Z.front)) await drawImgObj(x,o,S);
+  fillQuads(x,redOut(p),S);/* applied redactions are black, so recognition never reads what is under a mark */
   return {c,imgs};
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
@@ -419,6 +433,8 @@ const Straight={
     if(objs.length) return {o:objs[0]};
     if(p.src==null) return null;
     const m=await ImgModel.get(p),G=(m?.imgs||[]).filter(g=>!isHidden(p,g)).map(g=>({g,R:placeOf(g.q)})).filter(x=>x.R.skew<=0.035&&x.R.w*x.R.h>=0.6*A).sort((a,b)=>b.R.w*b.R.h-a.R.w*a.R.h);
+    /* a scan under a redaction mark isn't taken out: the copy would carry the pixels the mark hides (ImgEdit.at refuses it too) */
+    if(G.length&&redHit(p,[G[0].g.q])) return {red:true};
     return G.length?{g:G[0].g,m}:null;
   },
   async skew(p){
@@ -429,7 +445,7 @@ const Straight={
     return a;
   },
   async run(pages){
-    const r={done:[],level:0,scan:0,text:0};
+    const r={done:[],level:0,scan:0,text:0,red:0};
     let pushed=false;
     const push=()=>{if(!pushed){History.push(pages.length>1?'Straighten pages':'Straighten page');pushed=true;}};
     for(const p of pages){
@@ -438,6 +454,7 @@ const Straight={
         if(p.src!=null&&await ocrOwnText(p)){r.text++;continue;}
         const s=await this.scan(p);
         if(!s){r.scan++;continue;}
+        if(s.red){r.red++;continue;}
         const a=await this.skew(p);
         if(Math.abs(a)<0.2){r.level++;continue;}
         let o=s.o;
@@ -454,11 +471,12 @@ const Straight={
 };
 function straightMsg(r,n){
   const d=r.done;
-  if(n===1) return d.length?`Straightened the page by ${Math.abs(d[0][1]).toFixed(1)}°`:r.level?'This page is already straight':r.text?'This page has text of its own, which wouldn’t turn with it':'Only a page that is one scanned image can be straightened';
+  if(n===1) return d.length?`Straightened the page by ${Math.abs(d[0][1]).toFixed(1)}°`:r.level?'This page is already straight':r.red?'Pages with redactions aren’t straightened':r.text?'This page has text of its own, which wouldn’t turn with it':'Only a page that is one scanned image can be straightened';
   const parts=[d.length?`Straightened ${ocrN(d.length,'page')}`:'No page needed straightening'];
   if(r.level&&d.length) parts.push(`${r.level} ${r.level===1?'was':'were'} already straight`);
   if(r.scan) parts.push(`${r.scan} ${r.scan===1?'isn’t a scanned image':'aren’t scanned images'}`);
   if(r.text) parts.push(`${r.text} ${r.text===1?'has text of its own':'have text of their own'}`);
+  if(r.red) parts.push(`${r.red} ${r.red===1?'has':'have'} redactions`);
   return parts.join('; ');
 }
 async function straightDialog(){
@@ -650,8 +668,7 @@ PdfWriter.prototype.ocrDraw=function(pg,p){
   g.s+='q\nBT\n3 Tr\n'+ops.replaceAll('/FONT',g.font(F))+'ET\nQ\n';g.done();
 };
 {
-  const hf0=PdfWriter.prototype.hfDraw,tw0=PdfWriter.prototype.twinsDone;
-  PdfWriter.prototype.hfDraw=async function(pg,p){const r=hf0?await hf0.call(this,pg,p):undefined;this.ocrDraw(pg,p);return r;};
+  const tw0=PdfWriter.prototype.twinsDone;
   PdfWriter.prototype.twinsDone=function(){tw0?.call(this);if(this._ocr){const ctx=this.doc.context;ctx.assign(this._ocr.tu,ctx.flateStream(ocrCMap(this._ocr.codes)));}};
 }
 

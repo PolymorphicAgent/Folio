@@ -59,9 +59,132 @@ function movedOut(o){
 }
 /* ===== end of image placements ===== */
 
+/* ===== Stacking zones (pure, unit-tested) ===== */
+/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
+   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
+/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
+const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
+/* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
+const blendOf=o=>o.blend==='multiply'||(!o.from&&o.z==='back')?'multiply':null;
+/* The page's one stacking order, bottom to top, in four lists of objects: back (added objects sent to the back, list order),
+   inPlace (the covers under taken-out images (under-patches), then taken-out images still in their place, in content order: nOf(o) is the
+   image's operator index, Infinity when unknown), front (everything else, list order: objects, moved and brought-forward
+   images, covers, redboxes and pending marks) and ann (comments, fields and links). */
+function stackZones(objs,pid,nOf){
+  const back=[],under=[],img=[],front=[],ann=[];
+  (objs||[]).forEach((o,i)=>{
+    if(o.ann||o.type==='field'||o.type==='link') ann.push(o);
+    else if(!o.from&&o.z==='back'&&zOk(o)) back.push(o);
+    else if(o.type==='patch'&&o.under) under.push(o);
+    else if(o.type==='image'&&o.from&&o.from.p===pid&&!fromFront(o)) img.push({o,i,n:nOf?nOf(o):Infinity});
+    else front.push(o);
+  });
+  const lt=(a,b)=>a===b?0:a<b?-1:1;
+  img.sort((a,b)=>lt(a.n,b.n)||a.i-b.i);
+  return {back,inPlace:under.concat(img.map(x=>x.o)),front,ann};
+}
+/* Whether a page's images in place need their content order loaded: an older document's images have no stored order (from.n), and it
+   matters only when two or more of them are sorted against each other (stackZones' in-place images). */
+function orderUnknown(objs,pid){
+  const ip=stackZones(objs,pid).inPlace.filter(o=>o.type==='image'&&o.from);
+  return ip.length>1&&ip.some(o=>o.from.n==null);
+}
+/* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
+   images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
+   deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
+   is the page's one order: the back zone (Behind), images in place (fixed: content order), the front zone. Forward and
+   backward step over a neighbor in the same zone; past the end of a zone they cross into the next (an added object between the back
+   and front zones, an image in place into the front zone and, moved or unmoved, back to its place); front and back go to the
+   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order; comments, fields and links
+   are never moved. Whiteout and other front-only things move within the front zone but can't go behind the content. */
+function arrangePlan(objs,pid,selIds,mode,nOf){
+  const S=selIds instanceof Set?selIds:new Set(selIds||[]),Z=stackZones(objs,pid,nOf);
+  const noop=msg=>({objs,z:new Map(),msg,changed:false,cross:''});
+  const sel=objs.filter(o=>S.has(o.id)&&selectable(o));
+  if(!sel.length) return noop('');
+  if(sel.every(o=>o.locked)) return noop('Locked objects keep their place');
+  const is=o=>S.has(o.id)&&!o.locked;
+  const B=Z.back.slice(),P=Z.inPlace.filter(selectable),F=Z.front.filter(selectable),A=Z.ann.filter(selectable);
+  const canBack=o=>zOk(o)&&(!o.from||o.from.p===pid);
+  const rz=o=>movedOut(o)?'back':undefined;/* an image returning to its place */
+  const refused=Z.ann.filter(is),fz=new Map();
+  const up=a=>{for(let i=a.length-2;i>=0;i--) if(is(a[i])&&!is(a[i+1])) [a[i],a[i+1]]=[a[i+1],a[i]];return a;};
+  const down=a=>{for(let i=1;i<a.length;i++) if(is(a[i])&&!is(a[i-1])) [a[i],a[i-1]]=[a[i-1],a[i]];return a;};
+  let Bn=B,Fn=F,leaveP=[],cross='',fromP=false,toBack=false,toPlace=false;
+  const toFront=a=>{for(const o of a){if(o.from){if(o.z!=='front') fz.set(o.id,'front');}else if(o.z!==undefined) fz.set(o.id,undefined);}};
+  if(mode==='front'){
+    const b=B.filter(is),pp=P.filter(is);
+    fromP=pp.length>0;toFront(b);toFront(pp);
+    Bn=B.filter(o=>!is(o));Fn=[...F.filter(o=>!is(o)),...b,...pp,...F.filter(is)];
+    leaveP=pp;cross=b.length||pp.length?'front':'';
+  }else if(mode==='forward'){
+    Bn=B.slice();const ex=[];
+    while(Bn.length&&is(Bn[Bn.length-1])) ex.unshift(Bn.pop());
+    up(Bn);
+    const pp=P.filter(is);fromP=pp.length>0;
+    toFront(ex);toFront(pp);leaveP=pp;
+    Fn=[...ex,...pp,...up(F.slice())];cross=ex.length||pp.length?'front':'';
+  }else if(mode==='back'){
+    const mv=[...B.filter(is),...F.filter(o=>is(o)&&canBack(o))],add=mv.filter(o=>!o.from),ret=mv.filter(o=>o.from);
+    for(const o of F) if(is(o)&&!canBack(o)) refused.push(o);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...add,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
+    toBack=F.some(o=>add.includes(o));toPlace=ret.length>0;
+    cross=toBack||toPlace?'back':'';
+    P.push(...ret);
+  }else{
+    Bn=down(B.slice());Fn=F.slice();
+    const ex=[];let k=0;
+    while(k<Fn.length&&is(Fn[k])){if(canBack(Fn[k])) ex.push(Fn.splice(k,1)[0]);else{refused.push(Fn[k]);k++;}}
+    down(Fn);
+    const add=ex.filter(o=>!o.from),ret=ex.filter(o=>o.from);
+    for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
+    for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
+    Bn=[...Bn,...add];P.push(...ret);toBack=add.length>0;toPlace=ret.length>0;
+    cross=ex.length?'back':'';
+  }
+  const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
+  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F);
+  const refMsg=!refused.length?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
+    :refused.find(o=>o.ann)?'Comments stay in front of the page’s content.':refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
+  if(!changed){
+    const mov=sel.filter(is);
+    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'));
+  }
+  const msg=cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):refMsg;
+  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
+  return {objs:out,z:fz,msg,changed:true,cross};
+}
+/* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
+   object, else the end), the rest at the end. An image from another page loses a z of 'back' (it means nothing there: it stays in the front zone).
+   Returns the new list. */
+function dropOnto(objs,pid,items){
+  for(const o of items) if(o.from&&o.from.p!==pid&&o.z==='back') delete o.z;
+  const f=stackZones(objs,pid).front.find(selectable),at=f?objs.indexOf(f):objs.length,out=objs.slice();
+  out.splice(at,0,...items.filter(o=>o.from));
+  return out.concat(items.filter(o=>!o.from));
+}
+/* A gesture that crossed onto another page and ended on an image's own page keeps the z 'back' it started with (dropOnto deletes it
+   while the pointer is over another page): the drag holds the ids that had it (not the objects), and the end calls this. */
+function restoreBack(items,pid,backIds){
+  for(const o of items) if(backIds.has(o.id)&&o.from&&o.from.p===pid&&o.z===undefined) o.z='back';
+}
+/* ===== end of stacking zones ===== */
+/* An image taken out of the PDF's place in the page's content (its operator index): stored in from.n, or for a document
+   saved before that found by its id and place among the page's images; Infinity when unknown. Never written back. */
+function imgN(p,o){
+  const f=o?.from;
+  if(!f) return Infinity;
+  if(f.n!=null) return f.n;
+  const g=ImgModel.peek(p)?.imgs.find(x=>x.id===f.id&&f.q&&sameQuad(f.q,x.q));
+  return g?g.n:Infinity;
+}
+
 /* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
 const ImgModel={
-  cache:new Map(),busy:new Map(),
+  cache:new Map(),busy:new Map(),failed:new Set(),
   peek(p){return p.src!=null?this.cache.get(p.src+':'+p.si)||null:null;},
   get(p){
     if(p.src==null) return Promise.resolve(null);
@@ -78,8 +201,17 @@ const ImgModel={
       const imgs=imagePlacements(ol.fnArray,ol.argsArray,pdfjsLib.OPS).map((g,n)=>({...g,n,q:natQ(g.q,p.view)})).filter(g=>{const R=placeOf(g.q);return R.w>=3&&R.h>=3;});
       const m={page,imgs};
       this.cache.set(k,m);
+      /* in-place images without a stored content order (older documents) take their place in the screen's order now */
+      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&orderUnknown(q.objs,q.id)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id),Org.on?Org.views.get(q.id):null]) if(V) try{syncObjs(V);}catch(e){}
       return m;
     }catch(e){console.warn('images',e);return null;}
+  },
+  /* start loading a page's model without waiting (syncObjs, for an older document's in-place images); a page whose load failed isn't tried again */
+  want(p){
+    if(p.src==null) return;
+    const k=p.src+':'+p.si;
+    if(this.cache.has(k)||this.busy.has(k)||this.failed.has(k)) return;
+    this.get(p).then(m=>{if(!m) this.failed.add(k);},()=>{this.failed.add(k);});
   },
   warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p.src!=null) this.get(v.p);}
 };
@@ -180,7 +312,7 @@ const ImgEdit={
     if(!a) return false;
     if(!App.pages.includes(p)||isHidden(p,g)){Img.discard(a);return null;}
     push();
-    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,asset:aid}};
+    const aid=Img.adopt(a),o={id:uid('o'),type:'image',asset:aid,x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:p.id,q:g.q,id:g.id,n:g.n,asset:aid}};
     if(R.flipV) o.flipV=true;
     /* the opacity and multiply it was painted with (a saved watermark's, say) */
     if(g.alpha<0.999){o.opacity=Math.round(g.alpha*1000)/1000;o.from.alpha=o.opacity;}
@@ -232,7 +364,7 @@ function restoreImage(o,p){
     if(!o.from) return null;
     const pg=App.pages.find(x=>x.id===o.from.p);
     return h('section','sec',h('h2',null,'Original'),
-      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and text that was printed over it stays on top.':'This image came from a page that has since been deleted.'),
+      h('p','op-note',pg?'This image came from the PDF. Its old spot stays empty wherever you move it, and '+(o.from.p!==p.id||fromFront(o)?'text that was printed over it no longer covers it.':'text that was printed over it stays on top.'):'This image came from a page that has since been deleted.'),
       pg?h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original image</span>',onclick:()=>restoreImage(o,p)})):null);
   };
 }
@@ -296,7 +428,7 @@ Tools.add({id:'editimage',label:'Edit image',icon:'editImage',key:'m',
     else if(hit.p.src!=null) ImgModel.get(hit.p);
   };
 }
-bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgEdit.hinted.clear();IeHover.hide();});
+bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgModel.failed.clear();ImgEdit.hinted.clear();IeHover.hide();});
 bus.on('group',g=>{if(g==='edit') ImgModel.warm();});
 bus.on('tool',t=>{if(t==='edittext') ImgModel.warm();});
 bus.on('zoom',()=>IeHover.hide());
@@ -315,10 +447,10 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
-/* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
-const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
-/* Moved images draw above the page's content on screen too (.moved, above the over canvas) */
+/* Moved images draw above the page's content on screen too: .moved is set exactly when fromFront(o), and head.html lifts a .z-in image
+   with it to the front zone's value. During a drag, resize or turn the image comes above the in-place images, the over canvas, the header,
+   the footer and the fields, but stays under front-zone objects listed before it until the drop (it keeps its DOM place; moving it mid-drag could lose the pointer) */
 {
   const I=ObjTypes.image,p0=I.paint;
-  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));el.style.mixBlendMode=o.blend==='multiply'?'multiply':'';};
+  I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));};
 }

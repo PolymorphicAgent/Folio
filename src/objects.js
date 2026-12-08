@@ -318,6 +318,7 @@ const Drag={
     const touched=new Set([p]),base=items.map(o=>({o,x:o.x,y:o.y}));
     /* the move is the pointer's way on the page from the pressed point, so the objects come along when the desk scrolls mid-drag */
     let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false;
+    const backIds=new Set(items.filter(o=>o.from&&o.z==='back').map(o=>o.id));/* dropOnto drops z 'back' over another page; a drop on the image's own page gives it back */
     this.track(e,ev=>{
       if(!moved){
         const S=nativeToClient(v,P0.x,P0.y);
@@ -327,7 +328,9 @@ const Drag={
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
         const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
-        p.objs=p.objs.filter(o=>!ids.has(o.id));tgt.p.objs.push(...items);
+        p.objs=p.objs.filter(o=>!ids.has(o.id));
+        /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
+        tgt.p.objs=dropOnto(tgt.p.objs,tgt.p.id,items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
         /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
@@ -350,6 +353,7 @@ const Drag={
     },ev=>{
       this.done();
       if(moved){
+        if(backIds.size) restoreBack(items,p.id,backIds);
         markDirty();for(const t of touched) Viewer.refresh(t);
         const i=App.pages.indexOf(p);if(i>=0&&i!==App.cur) setCur(i);
         bus.emit('geom');
@@ -492,7 +496,7 @@ function addObjs(p,list,label,offset){
   const ids=[];
   for(const it of list){
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;delete o.from;
+    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     keepInside(o,p);p.objs.push(o);ids.push(o.id);
   }
   markDirty();Viewer.refresh(p);
@@ -544,37 +548,19 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
-/* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
-   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
-const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
 function arrange(mode){
   const p=Sel.p;
   if(!p||!Sel.ids.size) return;
-  const S=Sel.ids,a=p.objs.slice(),sel=a.filter(o=>S.has(o.id));
+  /* decide first: a command that changes nothing leaves no undo step and doesn't mark the document changed */
+  const plan=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
+  if(!plan.changed){if(plan.msg) toast(plan.msg);return;}
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
-  /* past either end of the objects' own order lies the page's content */
-  let cross=0;
-  const no=[];/* asked to go behind the page's content but can't */
-  const behind=o=>o.from?!fromFront(o):o.z==='back',lowest=o=>!a.some(x=>x!==o&&!S.has(x.id)&&selectable(x)&&!x.ann&&!!x.from===!!o.from&&!behind(x)&&a.indexOf(x)<a.indexOf(o));
-  for(const o of sel){
-    if(!zOk(o)){if(mode==='back'||(mode==='backward'&&lowest(o))) no.push(o);continue;}
-    if(mode==='front'||(mode==='forward'&&behind(o))){if(behind(o)) cross=1;if(o.from) o.z='front';else delete o.z;if(mode==='forward') o._stay=1;}
-    else if(mode==='back'||(mode==='backward'&&!behind(o)&&lowest(o))){if(!behind(o)) cross=-1;o.z='back';if(mode==='backward') o._stay=1;}
-  }
-  if(cross) toast(cross>0?'In front of the page’s content':o1Behind(sel));
-  else if(no.length){const w=no.find(o=>o.whiteout),c=no.find(o=>o.ann),f=no.find(o=>o.type==='field');
-    toast(w?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.':c?'Comments stay in front of the page’s content.':f?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.');}
-  const stay=o=>{const k=!!o._stay;delete o._stay;return k;};
-  if(mode==='forward'||mode==='backward'){const kept=new Set(sel.filter(stay).map(o=>o.id));if(kept.size===sel.length){p.objs=[...a.filter(o=>!selectable(o)),...a.filter(selectable)];objsChanged(p);return;}for(const id of kept) S.delete(id);}
-  if(mode==='front') p.objs=[...a.filter(o=>!S.has(o.id)),...a.filter(o=>S.has(o.id))];
-  else if(mode==='back') p.objs=[...a.filter(o=>S.has(o.id)),...a.filter(o=>!S.has(o.id))];
-  else if(mode==='forward'){for(let i=a.length-2;i>=0;i--) if(S.has(a[i].id)&&!S.has(a[i+1].id)) [a[i],a[i+1]]=[a[i+1],a[i]];p.objs=a;}
-  else{for(let i=1;i<a.length;i++) if(S.has(a[i].id)&&!S.has(a[i-1].id)) [a[i],a[i-1]]=[a[i-1],a[i]];p.objs=a;}
-  p.objs=[...p.objs.filter(o=>!selectable(o)),...p.objs.filter(selectable)];
-  for(const o of sel) S.add(o.id);
-  objsChanged(p);
+  const byId=new Map(plan.objs.map(o=>[o.id,o]));
+  for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
+  p.objs=plan.objs;
+  if(plan.msg) toast(plan.msg);
+  objsChanged(p);Inspector.render();/* the image's note depends on where it stands */
 }
-const o1Behind=sel=>sel.some(o=>o.from)&&!sel.some(o=>!o.from&&zOk(o))?'Back in its place among the page’s content':'Behind the page’s content';
 function toggleLock(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;

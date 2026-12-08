@@ -42,8 +42,8 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
 assert src.count(cdn) == 1
 src = src.replace(cdn, shim)
 k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
-src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid};')
-src = src.replace('window.__f={', 'window.__fi={Hooks,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid};')
+src = src.replace('window.__f={', 'window.__fi={Hooks,imgAt,ImgOut,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter
@@ -98,6 +98,12 @@ fm = pikepdf.Stream(fp, b'q 100 0 0 40 0 0 cm /ImLogo Do Q', Type=pikepdf.Name.X
 fpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_img(8, 8, (200, 60, 60)), ImLogo=_img(20, 20, (30, 160, 70)), Fm0=fm))
 fpg.obj.Contents = fp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
 fp.save(os.path.join(D, 'formimg.pdf'))
+# The same, but the form draws the very picture the page draws under a mark (it is named alike): the name must stay for the form
+fp2 = pikepdf.new(); fpg2 = fp2.add_blank_page(page_size=(612, 792))
+fm2 = pikepdf.Stream(fp2, b'q 100 0 0 40 0 0 cm /ImPhoto Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 40])
+fpg2.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=pikepdf.Stream(fp2, bytes((200, 60, 60)) * 64, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=8, Height=8, ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8), Fm0=fm2))
+fpg2.obj.Contents = fp2.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
+fp2.save(os.path.join(D, 'formsame.pdf'))
 # One /Resources dictionary listing two pictures, each page drawing one (page 1's is the one a test redacts): shared by the two
 # pages (sharedres.pdf), inherited from the /Pages node (inheritres.pdf), and used by a form XObject that draws the other (formres.pdf)
 def _two(path, how):
@@ -219,4 +225,5 @@ c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with 
 
 # ----- Audit regression PDFs (writer checks: unbalanced content, GoTo actions)
 import mkaudit
+import mkstack; mkstack.unreadable(os.path.join(D, "unreadable.pdf")); mkstack.clips(D); mkstack.balance(D); mkstack.overlap(os.path.join(D, "overlap.pdf")); mkstack.between(os.path.join(D, "between.pdf"))
 mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf")); mkaudit.acts(os.path.join(D, "acts.pdf")); mkaudit.insform(os.path.join(D, "insform.pdf")); mkaudit.plain3(os.path.join(D, "plain3.pdf")); mkaudit.eraser_fc(os.path.join(D, "erase-fc.pdf"))

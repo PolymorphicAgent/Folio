@@ -431,7 +431,6 @@ function sweepDoc(doc){
 
 /* ===== Drawing Folio's objects into a page ===== */
 const STD_FONTS={sans:['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'],serif:['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'],mono:['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique']};
-const drawable=o=>!o.ann&&['patch','image','text','shape','mark','redbox'].includes(o.type);
 /* Where drawing resources go: a page's /Resources, or an appearance stream's own */
 class PageRes{
   constructor(pg){this.pg=pg;pg.node.normalize();}
@@ -578,6 +577,19 @@ class PageOps{
     for(const q of redQuads(o)){const P=k=>`${nf(q[k]+v[0])} ${nf(v[3]-q[k+1])}`;s+=`${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h f\n`;}
     this.s+=s+'Q\n';
   }
+  /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
+     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here. */
+  async obj(o,v,bm){
+    this._bm=bm||null;
+    try{
+      if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      else if(o.type==='image') await this.image(o,v);
+      else if(o.type==='text') await this.text(o,v);
+      else if(o.type==='shape') this.shape(o,v);
+      else if(o.type==='mark') this.mark(o,v);
+      else if(o.type==='redbox') this.redact(o,v);
+    }finally{this._bm=null;}
+  }
   done(){if(this.s){const ctx=this.w.doc.context;this.pg.node.addContentStream(ctx.register(ctx.flateStream(this.s)));}}
 }
 
@@ -605,6 +617,8 @@ class PdfWriter{
     if(!r){r=ctx.register(ctx.obj({Type:'ExtGState',ca:+nf(op),CA:+nf(op),...(bm?{BM:bm}:{})}));this.gss.set(k,r);}
     return r;
   }
+  /* A graphics state that undoes what content before it may have left in force (soft mask, alpha, blend): opens a block drawn inside the content */
+  gsReset(){const ctx=this.doc.context;return this.gsr&&this.gsr.ctx===ctx?this.gsr.r:(this.gsr={ctx,r:ctx.register(ctx.obj({Type:'ExtGState',SMask:'None',ca:1,CA:1,BM:'Normal',OP:false,op:false,OPM:0}))}).r;}
   blankAP(){const ctx=this.doc.context;return this.blank||=ctx.register(ctx.flateStream('',{Type:'XObject',Subtype:'Form',BBox:[0,0,1,1]}));}
   /* Comments become annotations with their own appearance streams, so other viewers show them as Folio does.
      Replies are Text annotations in reply to them (IRT), with nothing to draw. */
@@ -649,25 +663,28 @@ class PdfWriter{
     try{f.encodeText(s);return s;}
     catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
   }
-  async draw(pg,p,ras,skip){/* skip: objects already drawn in place (inPlace, streams.js) */
-    if(!ras&&!p.objs.some(drawable)) return;
-    const g=new PageOps(this,pg),v=p.view,sk=o=>!!skip?.has(o.id);
+  /* One order, bottom to top (the stacking zones, pdfimages.js): the picture, a Behind watermark, the back zone (multiplied), images
+     taken out in place (their covers first), the content printed after them; then the header and footer, the front zone (added
+     objects, moved images, covers and redactions), an Above watermark and the invisible OCR text. Each part adds a content stream,
+     in that order. skip: objects already drawn in place (inPlace, streams.js); skip.back: the back zone and a Behind watermark were too. */
+  async zones(pg,p,skip){
+    if(p.src!=null&&orderUnknown(p.objs,p.id)) await ImgModel.get(p).catch(()=>null);/* the images' places in the content, for objects without a stored one (older documents) */
+    return stackZones(p.objs,p.id,o=>imgN(p,o));
+  }
+  async drawBelow(pg,p,ras,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
     if(ras) await g.picture(ras,p,false);
-    /* layers as on screen: page content, images taken from the PDF (and covers under them), content printed after them, then added objects */
-    for(const o of p.objs) if(o.type==='patch'&&o.under&&!sk(o)) g.patch(o,v);
-    for(const o of p.objs) if(o.type==='image'&&o.from&&!sk(o)) await g.image(o,v);
-    if(ras?._over) await g.picture(ras._over,p,true);
-    for(const o of p.objs){
-      if(o.ann||sk(o)) continue;/* comments become annotations; skip: drawn in place */
-      g._bm=o.z==='back'&&!o.from?'Multiply':null;/* behind the page's content, as on screen */
-      if(o.type==='field') continue;/* fields become form fields (formsave.js) */
-      if(o.type==='patch'){if(!o.under&&!sk(o)) g.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
-      else if(o.type==='image'){if(!o.from) await g.image(o,v);}
-      else if(o.type==='text') await g.text(o,v);
-      else if(o.type==='shape') g.shape(o,v);
-      else if(o.type==='mark') g.mark(o,v);
-      else if(o.type==='redbox') g.redact(o,v);
+    if(!skip?.back){
+      await this.wmBehind?.(pg,p,g);
+      for(const o of Z.back) if(!sk(o)) await g.obj(o,v,'Multiply');
     }
+    for(const o of Z.inPlace) if(!sk(o)){if(o.type==='patch') g.patch(o,v);else await g.obj(o,v);}
+    if(ras?._over) await g.picture(ras._over,p,true);
+    g.done();
+  }
+  async drawFront(pg,p,skip,Z){
+    const sk=o=>!!skip?.has(o.id),v=p.view,g=new PageOps(this,pg);
+    for(const o of Z.front) if(!sk(o)) await g.obj(o,v);
     g.done();
   }
   async build(pages){
@@ -724,14 +741,18 @@ class PdfWriter{
       if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
-        ras=await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0);
+        ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
-      await this.draw(pg,p,ras,skip);
+      const Z=await this.zones(pg,p,skip);
+      await this.drawBelow(pg,p,ras,skip,Z);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */
+      await this.drawFront(pg,p,skip,Z);
+      await this.wmAbove?.(pg,p);/* an Above watermark (watermark.js) */
+      this.ocrDraw?.(pg,p);/* the invisible text of recognized pages (ocr.js) */
       if(ras){if(ras._over) ras._over.width=0;ras.width=0;}
     }
     /* pages left out of this file (Extract) that have redactions still record what those take out, as copies whose output is dropped, so a

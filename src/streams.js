@@ -114,12 +114,126 @@ function quadNear(a,b){
   const t=Math.max(1,0.012*Math.max(Math.hypot(a[2]-a[0],a[3]-a[1]),Math.hypot(a[4]-a[0],a[5]-a[1])));
   return a.every((x,k)=>Math.abs(x-b[k])<=t);
 }
+/* A matrix written at full precision (a back block's inverse must undo the transform in force exactly: nf's 4 decimals would
+   scale a block after a 612 x 792 image's cm by 2 to 3 %); no exponent notation, which PDF doesn't allow */
+function cmExact(M){
+  return M.map(v=>{
+    const r=+v.toPrecision(12);
+    if(!isFinite(r)||r===0) return '0';
+    let t=String(r);
+    if(/e/i.test(t)) t=r.toFixed(20).replace(/0+$/,'').replace(/\.$/,'');
+    return t;
+  }).join(' ')+' cm\n';
+}
 function minv(M){const [a,b,c,d,e,f]=M,D=a*d-b*c;if(!(Math.abs(D)>1e-12)) return null;return [d/D,-b/D,-c/D,a/D,(c*f-d*e)/D,(b*e-a*f)/D];}
 /* The stream with some operations replaced: edits = [[operation index, new text]] */
 function csReplace(src,ops,edits){
   let out='',at=0;
   for(const [i,txt] of [...edits].sort((x,y)=>ops[x[0]].s-ops[y[0]].s)){const o=ops[i];if(o.s<at) continue;out+=src.slice(at,o.s)+txt;at=o.e;}
   return out+src.slice(at);
+}
+/* Edits with one more text put in front of operation i's own (its edit, or else its bytes): the same operation can be edited and be the insertion point */
+function csWithInsert(src,ops,edits,i,ins){
+  const out=[];let hit=false;
+  for(const e of edits){if(e[0]===i&&!hit){out.push([i,ins+e[1]]);hit=true;}else out.push(e);}
+  if(!hit) out.push([i,ins+src.slice(ops[i].s,ops[i].e)]);
+  return out;
+}
+/* Where the content could take a block of drawing that must land under everything painted after it. For each boundary before
+   operation i (and the one after the last): {C (the transform in force), ok, pn (how many painting operations come before it)}.
+   ok: not inside a text object or a path, and every clip in force either covers the whole page view
+   (a rectangle, an axis-aligned four-point path, or the first subpath of an even-odd clip, which is how Folio cuts out
+   redactions; 1 pt tolerance) or is one axis-aligned rectangle (re, or m l l l h) whose part inside the view and inside the margin
+   clips already in force takes up at least half of the view (a margin clip: the block is then clipped to it like the page's own
+   content; mg says one is in force). oc: the open /OC sequences' ids (each BDC gets its own), as a string: a boundary in an
+   optional-content sequence is usable for an image inside that same sequence (the block then lives in the image's own layer). Any other clip (curves, several subpaths, the glyphs of a text object whose
+   shown text was in render mode 4 to 7, however Tr is set back before ET) makes the boundaries after it not ok until its Q. */
+function csWalk(ops,view){
+  const out=[],st=[],W=view[2]-view[0],H=view[3]-view[1],K=[[1.01,1.01],[W-1.01,1.01],[1.01,H-1.01],[W-1.01,H-1.01]];
+  let C=[1,0,0,1,0,0],bad=0,bt=false,tr=0,tc=false,pn=0,uid=0,ock='',bx=[0,0,W,H];const mc=[],full=[0,0,W,H];
+  let path=null,pend=null;/* path: {n subpaths, first (covers the view), curved, rc (the one rectangle's corners), pl (the first subpath's points)}; pend: 'W' or 'W*' */
+  const P=(X,Y)=>[C[0]*X+C[2]*Y+C[4]-view[0],view[3]-(C[1]*X+C[3]*Y+C[5])];
+  const covers=(x,y,w,h)=>{
+    const q=[...P(x,y),...P(x+w,y),...P(x,y+h),...P(x+w,y+h)];
+    return K.every(k=>inQuad(q,{x:k[0],y:k[1]}));
+  };
+  /* four corners in order (view space) that make an axis-aligned rectangle → its box [x0,y0,x1,y1], else null */
+  const box=q=>{
+    if(!q||q.length!==4) return null;
+    const e=0.01,h=(i,j)=>Math.abs(q[i][1]-q[j][1])<e,v=(i,j)=>Math.abs(q[i][0]-q[j][0])<e;
+    if(!((h(0,1)&&v(1,2)&&h(2,3)&&v(3,0))||(v(0,1)&&h(1,2)&&v(2,3)&&h(3,0)))) return null;
+    const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+    return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  };
+  const num=a=>a.length>=4&&a.slice(-4).every(x=>typeof x==='number');
+  const nums=(a,k)=>a.length>=k&&a.slice(-k).every(x=>typeof x==='number');
+  const rectClip=()=>{
+    if(!path||path.n!==1||path.curved) return false;
+    let q=path.rc;
+    if(!q&&path.pl){const l=path.pl;q=l.length===5&&Math.abs(l[4][0]-l[0][0])<0.01&&Math.abs(l[4][1]-l[0][1])<0.01?l.slice(0,4):l;}
+    const b=box(q);
+    if(!b) return false;
+    if(K.every(k=>k[0]>=b[0]&&k[0]<=b[2]&&k[1]>=b[1]&&k[1]<=b[3])) return bx;/* covers the view: nothing changes */
+    const n=[Math.max(b[0],bx[0]),Math.max(b[1],bx[1]),Math.min(b[2],bx[2]),Math.min(b[3],bx[3])];
+    return n[2]>n[0]&&n[3]>n[1]&&(n[2]-n[0])*(n[3]-n[1])>=0.5*W*H?n:null;
+  };
+  for(let i=0;i<=ops.length;i++){
+    out.push({C,ok:!bt&&!path&&!bad,pn,oc:ock,mg:bx.some((v,k)=>v!==full[k]),bx});
+    const o=ops[i];
+    if(!o) break;
+    const a=o.args;
+    switch(o.op){
+      case 'q':st.push([C,bad,tr,bx]);break;
+      case 'Q':if(st.length) [C,bad,tr,bx]=st.pop();break;
+      case 'cm':if(a.length===6&&a.every(x=>typeof x==='number')) C=mmul(C,a);break;
+      case 'BT':bt=true;tc=false;break;
+      case 'Tr':tr=typeof a[0]==='number'?a[0]:0;break;
+      case 'Tj':case 'TJ':case "'":case '"':if(tr>=4) tc=true;if(tr!==3&&tr!==7) pn++;break;/* glyphs in a mode of 4 to 7 add to the clip applied at ET */
+      case 'ET':bt=false;if(tc) bad++;tc=false;break;
+      case 'sh':case 'Do':case 'BI':pn++;break;
+      case 'BMC':mc.push(0);break;
+      case 'BDC':{const f=a[0]?.name==='OC';mc.push(f?++uid:0);if(f) ock=mc.filter(Boolean).join(',');break;}
+      case 'EMC':if(mc.pop()) ock=mc.filter(Boolean).join(',');break;
+      case 're':{
+        const r=num(a)&&covers(...a.slice(-4)),[x,y,w,h]=num(a)?a.slice(-4):[0,0,0,0];
+        path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:r,curved:false,rc:num(a)?[P(x,y),P(x+w,y),P(x+w,y+h),P(x,y+h)]:null,pl:null};break;}
+      case 'm':path=path?{...path,n:path.n+1,rc:null,pl:null}:{n:1,first:false,curved:false,rc:null,pl:nums(a,2)?[P(a[a.length-2],a[a.length-1])]:null};break;
+      case 'l':
+        if(path&&path.pl&&!path.closed&&nums(a,2)) path={...path,pl:[...path.pl,P(a[a.length-2],a[a.length-1])]};
+        else path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};
+        break;
+      case 'h':if(path) path={...path,closed:true};break;
+      case 'c':case 'v':case 'y':path=path?{...path,curved:true}:{n:1,first:false,curved:true,rc:null,pl:null};break;
+      case 'W':case 'W*':pend=o.op;break;
+      case 'f':case 'F':case 'f*':case 'S':case 's':case 'B':case 'B*':case 'b':case 'b*':pn++;/* falls through */
+      case 'n':
+        if(pend&&!(path&&path.first&&(pend==='W*'||(path.n===1&&!path.curved)))){const nb=rectClip();if(nb) bx=nb;else bad++;}
+        pend=null;path=null;break;
+    }
+  }
+  return out;
+}
+/* The boundary to put a block before the first image (operation firstI) at, so that it lands under that image and under nothing
+   else the page has painted: among the ok boundaries with no painting operation between them and firstI (usually before the
+   image's own q and cm, where the transform is the page's) whose open /OC sequences are a prefix of the image's (so the block
+   lives in the image's own layer when something was painted there, or outside every layer when nothing was), the one with the
+   largest margin-clip box (bx) that contains the box in force at the image, the earliest when areas tie: a boundary with no
+   margin clip in force has the whole view and wins, and a margin clip closed before the image is stepped out of even when
+   another one stays open. -1 when there is none (every such boundary is cut away by a clip that stays in force, or inside a
+   text object or a path), and the writer then puts the block after the content */
+function csBackPoint(walk,firstI){
+  const f=Math.min(firstI,walk.length-1);
+  if(!(f>=0)) return -1;
+  const fo=walk[f].oc||'',fb=walk[f].bx,ar=b=>(b[2]-b[0])*(b[3]-b[1]);
+  let best=-1,ba=-1;
+  for(let i=0;i<=f;i++){
+    const w=walk[i];
+    if(!w.ok||w.pn!==walk[f].pn||!(!w.oc||w.oc===fo||fo.startsWith(w.oc+','))) continue;
+    if(!(w.bx[0]<=fb[0]+0.01&&w.bx[1]<=fb[1]+0.01&&w.bx[2]>=fb[2]-0.01&&w.bx[3]>=fb[3]-0.01)) continue;/* a clip elsewhere on the page, not the one the image sits in */
+    const a=ar(w.bx);
+    if(a>ba+0.01){best=i;ba=a;}
+  }
+  return best;
 }
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
@@ -364,10 +478,10 @@ Object.assign(PdfWriter.prototype,{
   },
   /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
-     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
+     under text-edit covers is removed. Returns the ids of objects and covers drawn in place (drawBelow and drawFront leave them out);
      null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
      the page is then saved as a picture. `only` (a record-only run on a copy, whose output is thrown away) writes no inline text edit,
-     so it adds no glyph to the writer's twin fonts. */
+     so it adds no glyph to the writer's twin fonts and draws no back zone. */
   async inPlace(pg,p,only){
     const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
@@ -385,11 +499,11 @@ Object.assign(PdfWriter.prototype,{
     }
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
-    const skip=new Set(),edits=[];
-    let xo=null,owned=false,redDrop=false,bareKeep;
+    const skip=new Set();
+    let edits=[],xo=null,g=null,firstI=Infinity,owned=false,redDrop=false,bareKeep;
     /* the names the page's resource-less streams draw: null when one can't be read (looked up once) */
     const bareOf=()=>bareKeep===undefined?(bareKeep=bareNames(ctx,res0)):bareKeep;
-    /* this page's own resources, so unused images can go without touching pages that share them */
+    /* this page's own resources, so unused images can go without touching pages that share them (once) */
     const own=()=>{
       if(owned) return;
       owned=true;
@@ -406,16 +520,16 @@ Object.assign(PdfWriter.prototype,{
         used.add(k);hits.push({e,d:draws[k]});
       }
       own();
-      const g=new PageOps(this,pg);
-      for(const {e,d} of hits){
+      g=new PageOps(this,pg);
+      for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
-        /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
+        /* deleted, moved to another page, or moved on this one: the original goes, drawFront puts the object above the content */
         if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
         if(!draw){edits.push([d.i,'']);continue;}
-        edits.push([d.i,'q\n'+cmOp(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
+        edits.push([d.i,'q\n'+cmExact(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
         skip.add(o.id);
         if(o.from.patch) skip.add(o.from.patch);
       }
@@ -488,8 +602,32 @@ Object.assign(PdfWriter.prototype,{
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
     }
+    /* the back zone goes inside the content, under the first image taken out and above what the page painted before it (csBackPoint);
+       where no clean place exists, or the transform there can't be undone (singular), the writer puts it after the content.
+       A record-only run (`only`) skips it: it would embed images and glyphs in the writer for a page whose output is thrown away */
+    if(g&&!only){
+      const W=csWalk(ops,v),pt=csBackPoint(W,firstI),Ci=pt>=0?minv(W[pt].C):null;
+      if(Ci){
+        const back=stackZones(p.objs,p.id).back.filter(o=>!skip.has(o.id));
+        g.s='';
+        await this.wmBehind?.(pg,p,g);
+        for(const o of back){await g.obj(o,v,'Multiply');skip.add(o.id);}
+        if(g.s) edits=csWithInsert(src,ops,edits,pt,'q\n'+cmExact(Ci)+g.res('g',this.gsReset(),()=>g.R.gs(this.gsReset()))+' gs\n1 w 0 J 0 j 10 M [] 0 d 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr\n'+g.s+'Q\n');
+        g.s='';
+        skip.back=true;
+      }
+    }
     if(!edits.length&&!clip) return skip;
-    const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
+    /* the stream is balanced here, not left to the page: a Q with nothing to close is dropped (viewers ignore it, but it would
+       pop the wrapper and the marks' clip), and the page's own unclosed q's are closed with the wrapper's, so no state of the
+       page's reaches what Folio draws after it */
+    let depth=0;
+    for(let i=0;i<ops.length;i++){const op=ops[i].op;if(op==='q') depth++;else if(op==='Q'){
+      if(depth){depth--;continue;}
+      const e=edits.find(x=>x[0]===i);/* the back block may sit in front of this very Q (csWithInsert put it ahead of the Q's own bytes) */
+      if(e) e[1]=e[1].replace(/Q$/,'');else edits.push([i,'']);
+    }}
+    const out='q\n'+clip+csReplace(src,ops,edits)+'\n'+'Q\n'.repeat(depth+1),B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     /* pictures this pass dropped leave the page, so saving drops them (sweepDoc), unless the new stream still draws them or a
        form XObject or Type3 font without /Resources of its own (it uses the page's) does; when one of those can't be read:
@@ -699,6 +837,33 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
     const M=redOut(hit?.p);
     if(M.length){const m=await ImgModel.get(hit.p),g=m&&imgAt(m,hit,hit.p);if(g&&M.some(q=>quadsHit(g.q,q))){if(!quiet) toast('That image was redacted.');return false;}}
     return at0.call(this,hit,quiet);
+  };
+  /* Every other way to take out, copy or download an image refuses too (the menu and the toast call take directly; the
+     copy and the download read the image's pixels), so a redacted image's pixels never leave under a mark (S-redact-7) */
+  const take0=ImgEdit.take;
+  ImgEdit.take=async function(p,g,m){
+    if(g&&redHit(p,[g.q])){toast('That image was redacted.');return;}
+    return take0.call(this,p,g,m);
+  };
+  const pf0=ImgOut.pdfFile;
+  ImgOut.pdfFile=async function(p,g,m){
+    if(g&&redHit(p,[g.q])) return null;
+    return pf0.call(this,p,g,m);
+  };
+  const redImgAt=hit=>{const m=hit&&ImgModel.peek(hit.p),g=m&&imgAt(m,hit,hit.p);return !!g&&redHit(hit.p,[g.q]);};
+  const menu0=Hooks.pageMenu;
+  Hooks.pageMenu=(L,hit)=>{
+    menu0?.(L,hit);
+    if(!redImgAt(hit)) return;
+    const gone=['Edit this image','Copy image','Download image'];
+    for(let i=L.length-1;i>=0;i--) if(L[i]&&gone.includes(L[i].label)) L.splice(i,1);
+    for(let i=L.length-1;i>=0;i--) if(L[i]==='-'&&(i===0||L[i-1]==='-'||i===L.length-1)) L.splice(i,1);
+  };
+  const hint0=noTextHint;
+  noTextHint=p=>{
+    const d=lastDown,hit=d&&pageAtPoint(d.x,d.y);
+    if(redImgAt(hit)){toast('That image was redacted.');return;}
+    hint0(p);
   };
 }
 
