@@ -298,9 +298,9 @@ function menuSeps(a){
 }
 /* ===== end of strip separators ===== */
 
-/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time from the end (the Pen last), then the ones that still
-   don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
-   never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time, the Eraser's first (a pinned tool with `last:true`,
+   class `last` on its button), then the others from the end, the Pen last (it and the Eraser are pinned: `pin:true` on the tool, class `pin` on its button);
+   then the ones that still don't fit go in a More menu, shed from the end; pinned ones never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
    (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
    beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
    separators. More shows the highlighter when the tool in use is inside it. */
@@ -328,7 +328,8 @@ const StripFit={
     if(s.scrollWidth<=s.clientWidth+1) return;
     /* first the compact tools show their icons only, one at a time from the end and the pinned Pen last, then what still
        doesn't fit goes into More */
-    for(const k of [...cmps.filter(k=>!k.matches('.pin')).reverse(),...cmps.filter(k=>k.matches('.pin'))]){
+    const lastK=cmps.filter(k=>k.matches('.last')),pinK=cmps.filter(k=>k.matches('.pin:not(.last)')),freeK=cmps.filter(k=>!k.matches('.pin'));
+    for(const k of [...lastK,...freeK.reverse(),...pinK]){
       k.classList.add('tc');
       if(s.scrollWidth<=s.clientWidth+1) return;
     }
@@ -340,10 +341,10 @@ const StripFit={
     /* then separators that ended up first, last or doubled among the shown items go */
     const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
     kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
-    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start,
-       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen apart) */
+    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start, the Eraser last,
+       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen and the Eraser apart) */
     const vis=cmps.filter(k=>!k.closest('.ovf')&&k.classList.contains('tc'));
-    for(const k of [...vis.filter(k=>k.matches('.pin')),...vis.filter(k=>!k.matches('.pin'))]){
+    for(const k of [...vis.filter(k=>k.matches('.pin:not(.last)')),...vis.filter(k=>!k.matches('.pin')),...vis.filter(k=>k.matches('.last'))]){
       k.classList.remove('tc');
       if(s.scrollWidth>s.clientWidth+1){k.classList.add('tc');break;}
     }

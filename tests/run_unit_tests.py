@@ -132,6 +132,9 @@ def build_harness():
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
+        between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
+        between(read('eraser.js'), '/* ===== Size ladders (pure', '/* ===== end of size ladders'),
+        between(read('eraser.js'), "/* ===== File comments' geometry (pure", "/* ===== end of file comments' geometry"),
         between(read('fonts.js'), '/* ===== Font files (pure', '/* ===== end of font files'),
         between(read('fonts.js'), '/* ===== Font chooser order (pure', '/* ===== end of font chooser order'),
         twins,
@@ -869,6 +872,81 @@ LATER.push((async()=>{
    ok('whose password it is: the owner’s gives full rights and the user’s password back (RC4), the user’s opens it, a wrong one nothing; AES-256 the same, both giving one key; AESV3 strings decrypt',
      a?.auth==='owner'&&a.user==='u1'&&H(a.key)===H(k3)&&b?.auth==='user'&&c===null&&u6?.auth==='user'&&o6?.auth==='owner'&&H(u6.key)===H(o6.key)&&w6===null&&back==='a string');
  })().catch(e=>ok('the decryption checks ran',false,String(e))));}
+
+// --- v1.2.2 size ladders for [ and ]
+{const L=[2,3,4,6,8,10];
+ ok('ladder: up from a rung goes to the next',stepLadder(L,4,1)===6&&stepLadder(L,4,-1)===3);
+ ok('ladder: from between two rungs, the next one in that direction',stepLadder(L,5,1)===6&&stepLadder(L,5,-1)===4&&stepLadder(L,0.5,1)===2);
+ ok('ladder: at the ends nothing changes',stepLadder(L,10,1)===10&&stepLadder(L,2,-1)===2&&stepLadder(L,99,1)===99&&stepLadder(L,1,-1)===1);}
+// --- v1.2.2 The eraser: the capsule, the splitter, whole-object tests, file comments' geometry
+{const S={x0:0,y0:0,x1:0,y1:0},at=(x,y)=>({x0:x,y0:y,x1:x,y1:y});
+ {const out=eraseInk([[-20,0,20,0]],S,5,'partial');
+  ok('eraser: a cut in the middle gives two pieces ending on the circle',out&&out.length===2&&near(out[0][2],-5,1e-6)&&near(out[1][0],5,1e-6)&&near(Math.hypot(out[0][2],out[0][3]),5,1e-6),out);}
+ {const out=eraseInk([[-20,3,20,3]],S,5,'partial');
+  ok('eraser: the cut points are on the circle off the centre line',out&&out.length===2&&near(Math.hypot(out[0][2],out[0][3]),5,1e-6)&&near(out[1][0],4,1e-6),out);}
+ ok('eraser: a stroke wholly inside goes',JSON.stringify(eraseInk([[-1,0,1,1,2,0]],S,10,'partial'))==='[]');
+ ok('eraser: a miss returns null',eraseInk([[-20,30,20,30]],S,5,'partial')===null&&eraseInk([[-20,30,20,30]],S,5,'whole')===null);
+ {const out=eraseInk([[-30,0,30,0]],{x0:0,y0:20,x1:0,y1:-20},3,'partial');
+  ok('eraser: a sweep between two samples cuts a stroke no sample touches',out&&out.length===2&&near(out[0][2],-3,1e-6)&&near(out[1][0],3,1e-6),out);}
+ {const o={x:0,y:0,w:10,h:10,rot:0};setInk(o,[[50,0,50,100]]);o.rot=90;
+  const A=inkAbs(o),out=eraseInk(A,at(o.x+o.w/2,o.y+o.h/2),4,'partial');
+  ok('eraser: a turned drawing is cut where it shows',near(A[0][1],A[0][3],0.01)&&out&&out.length===2&&near(Math.abs(out[0][2]-o.x-o.w/2),4,0.05)&&near(Math.abs(out[1][0]-o.x-o.w/2),4,0.05),[A,out]);}
+ ok('eraser: everything erased gives no strokes',eraseInk([[0,0,1,0],[1,1,2,1]],S,50,'partial').length===0);
+ {const out=eraseInk([[-5,0,5,0]],S,4,'partial'),o2=eraseInk([[-6,0,6,0]],S,4,'partial');
+  ok('eraser: a sliver under 2 pt goes, one of 2 pt stays',out&&out.length===0&&o2&&o2.length===2,[out,o2]);}
+ {const keep=[100,100],out=eraseInk([keep,[0,0],[200,0,300,0]],S,3,'partial');
+  ok('eraser: an untouched dot stays (same list), a touched one goes',out&&out.length===2&&out[0]===keep&&out[1][0]===200,out);}
+ {const a=[-20,0,20,0],b=[-20,50,20,50],out=eraseInk([a,b],S,3,'whole');
+  ok('eraser: whole drops only the touched strokes',out&&out.length===1&&out[0]===b,out);}
+ {const out=eraseInk([[-10,0,0,0,0,10]],S,3,'partial');
+  ok('eraser: a stroke around a corner is cut on both legs',out&&out.length===2&&near(out[0][2],-3)&&near(out[1][1],3),out);}
+ ok('eraser: segment to segment distance',near(erSegSegD(0,0,10,0,5,-5,5,5),0)&&near(erSegSegD(0,0,10,0,0,3,10,3),3)&&near(erSegSegD(0,0,1,0,4,4,4,4),5));
+ {const iv=erSegCap(-10,0,10,0,{x0:-2,y0:3,x1:2,y1:3},3);
+  ok('eraser: the part of a segment inside a capsule is one exact interval',iv&&near(iv[0],0.4)&&near(iv[1],0.6),iv);}
+ {const box={x:100,y:100,w:100,h:20,rot:90};// turned: shows 20 wide and 100 tall around (150,110)
+  ok('eraser: a turned box is hit where it shows, not where it was',erBoxHit(at(150,65),1,box)&&!erBoxHit(at(195,110),1,box)&&!erBoxHit(at(120,110),1,box)&&erBoxHit(at(150,110),0,box));
+  const L=erLocal(at(150,65),box);
+  ok('eraser: erLocal turns a point into the box frame',near(L.x0,5)&&near(L.y0,10),L);
+  const R={x:0,y:0,w:100,h:60,rot:0,sw:4};
+  ok('eraser: an unfilled rectangle is hit on its outline only',erRectOutlineHit(at(50,2),1,R)&&erRectOutlineHit(at(1,30),1,R)&&!erRectOutlineHit(at(50,30),5,R)&&!erRectOutlineHit(at(50,20),5,R));
+  ok('eraser: the outline band reaches the stroke edge, to sw/2 + R from the centre line',erRectOutlineHit(at(50,10),6,R)&&!erRectOutlineHit(at(50,10),5.9,R));
+  ok('eraser: a sweep across an unfilled shape hits its line',erRectOutlineHit({x0:50,y0:-10,x1:50,y1:70},1,R));
+  const E={x:0,y:0,w:100,h:60,rot:0,sw:2};
+  ok('eraser: a filled ellipse is hit inside, not in the empty box corner',erEllipseHit(at(50,30),1,E,true)&&!erEllipseHit(at(3,3),1,E,true)&&erEllipseHit(at(50,0.5),0.5,E,true));
+  ok('eraser: an unfilled ellipse is hit on its line only',erEllipseHit(at(50,1),1,E,false)&&!erEllipseHit(at(50,30),3,E,false)&&erEllipseHit({x0:50,y0:30,x1:50,y1:-5},1,E,false));
+  ok('eraser: a diagonal line is hit near the line, not in its box corner',erLineHit(at(50,52),2,0,0,100,100,2,0,0)&&!erLineHit(at(90,10),2,0,0,100,100,2,0,0));
+  ok('eraser: a closed head is its triangle: a point 8 pt past the tip misses, the head hits',!erLineHit(at(108,40),1,0,40,100,40,2,null,'closed')&&erLineHit(at(95,41),0.5,0,40,100,40,2,null,'closed')&&erLineHit(at(5,43),0.5,0,40,100,40,2,'closed',null)&&!erLineHit(at(5,43),0.5,0,40,100,40,2,null,null));
+  ok('eraser: an open head is its two strokes, with no base edge (a closed one is filled there)',erLineHit(at(95,44),2,0,40,100,40,2,null,'open')&&!erLineHit(at(91,38),0.5,0,40,100,40,2,null,'open')&&erLineHit(at(91,38),0.5,0,40,100,40,2,null,'closed')&&!erLineHit(at(108,40),1,0,40,100,40,2,null,'open'));
+  {const h=(k,x,y,R)=>erHeadHit(at(x,y),R,k,100,50,1,12);
+   ok('eraser: a square head reaches its corners (r*sqrt2), a circle head only r, a diamond 1.3r',h('square',100+15.9,50+15.9,0.5)&&!h('circle',100+15.9,50+15.9,0.5)&&h('diamond',100+20,50,0.5)&&!h('diamond',100+22,50,0.5));
+   ok('eraser: a head kind of none or missing is never hit',!h('none',100,50,5)&&!h(null,100,50,5));
+   // sw 12: L=40, W=18; the miter tip reaches 6*hypot(40,18)/18 = 14.62 past the tip point, the closed head's base corners 11.05 along their outer bisector
+   ok('eraser: the miter tip of an open and a closed head is hit just inside its end, not past it',h('open',113.5,50,0.3)&&h('closed',113.5,50,0.3)&&!h('open',115.5,50,0.3)&&!h('closed',115.5,50,0.3));
+   ok('eraser: the base corner of a closed head reaches out along its bisector (an open head has no corner there)',h('closed',54.57,76.4,0.3)&&h('closed',54.57,23.6,0.3)&&!h('open',54.57,76.4,0.3)&&!h('closed',54.57,80.5,0.3));}
+  const Q=[0,10,20,10,0,0,20,0];// PDF order: top-left, top-right, bottom-left, bottom-right
+  ok('eraser: a quad is hit anywhere inside, in any corner order',erQuadsHit(at(10,5),0.5,Q)&&erQuadsHit(at(10,5),0.5,[0,10,20,10,20,0,0,0])&&!erQuadsHit(at(10,30),5,Q)&&erQuadsHit(at(10,14),5,Q));
+  {const T=[15,5,5,15,5,5,15,15];/* an upright 10 pt square from (5,5), corners in a bowtie order: probed away from edges and diagonals */
+   ok('eraser: a quad in PDF order is hit left and right of its bowtie crossing',erQuadsHit(at(2,5),0.5,Q)&&erQuadsHit(at(18,5),0.5,Q));
+   const U=[10,0,20,10,10,20,0,10],Tu=[U[0],U[1],U[4],U[5],U[2],U[3],U[6],U[7]];/* a turned square (a diamond) with its corners crossed */
+   ok('eraser: a turned quad in scrambled corner order is hit inside (off its edges and crossing), not outside its hull',erQuadsHit(at(12,7),0.5,Tu)&&erQuadsHit(at(8,13),0.5,Tu)&&!erQuadsHit(at(1,1),0.5,Tu)&&!erQuadsHit(at(19,19),0.5,Tu)&&!erQuadsHit(at(3,3),0.5,T));}
+  const sq=[0,0,10,0,10,10,0,10];
+  ok('eraser: a polyline is hit on its line, a polygon also inside',erPolyHit(at(5,0),1,[0,0,10,0,10,10],false,false)&&!erPolyHit(at(2,6),1,sq,true,false)&&erPolyHit(at(2,6),1,sq,true,true)&&erPolyHit(at(0,5),1,sq,true,false)&&!erPolyHit(at(0,5),0.5,[0,0,10,0,10,10,0,10],false,false));
+  ok('eraser: a polyline of one point',erPolyHit(at(1,1),2,[0,0],false,false)&&!erPolyHit(at(10,10),2,[0,0],false,false));
+  ok('eraser: a plain rectangle',erRectHit(at(5,5),0,0,0,10,10)&&erRectHit(at(12,5),2,0,0,10,10)&&!erRectHit(at(14,5),2,0,0,10,10)&&erRectHit({x0:-5,y0:5,x1:15,y1:5},0,0,0,10,10));
+ }
+}
+{const xy=a=>a.map(([x,y])=>({x,y}));
+ ok('fcGeom: an ink list from {x,y} arrays',JSON.stringify(fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[xy([[1,2],[3,4]]),xy([[5,6]])],borderStyle:{width:2}}))==='{"k":"ink","L":[[1,2,3,4],[5,6]],"w":2}');
+ ok('fcGeom: an ink list from flat arrays and a Float32Array',JSON.stringify(fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[[1,2,3,4],new Float32Array([5,6])]}))==='{"k":"ink","L":[[1,2,3,4],[5,6]],"w":1}');
+ ok('fcGeom: a polygon is closed, a polyline open',(()=>{const g=fcGeom({subtype:'Polygon',rect:[0,0,5,5],vertices:xy([[0,0],[4,0],[4,4]])}),h=fcGeom({subtype:'PolyLine',rect:[0,0,5,5],vertices:new Float32Array([0,0,4,0,4,4])});return g.k==='poly'&&g.closed&&g.P.length===6&&h.k==='poly'&&!h.closed&&h.P[2]===4;})());
+ ok('fcGeom: quads, nested and flat',(()=>{const n=fcGeom({subtype:'Highlight',rect:[0,0,5,5],quadPoints:[xy([[0,10],[20,10],[0,0],[20,0]])]}),f=fcGeom({subtype:'Underline',rect:[0,0,5,5],quadPoints:new Float32Array([0,10,20,10,0,0,20,0,0,30,20,30,0,20,20,20])});return n.k==='quads'&&n.Q.length===8&&f.k==='quads'&&f.Q.length===16;})());
+ ok('fcGeom: a missing field gives the rect, widened by the border width',JSON.stringify(fcGeom({subtype:'Ink',rect:[10,20,30,40]}))==='{"k":"rect","R":[9,19,31,41]}'&&JSON.stringify(fcGeom({subtype:'Square',rect:[30,40,10,20],borderStyle:{width:3}}))==='{"k":"rect","R":[7,17,33,43]}');
+ ok('fcGeom: a Line is its widened rect',fcGeom({subtype:'Line',rect:[0,0,50,50],lineCoordinates:[0,0,50,50]}).k==='rect');
+ ok('fcGeom: a huge ink list gives the rect',fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[new Float32Array(4002)]}).k==='rect');
+ ok('fcGeom: two ink lists of 3000 numbers together pass the cap and give the rect',fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[new Float32Array(3000),new Float32Array(3000)]}).k==='rect');
+ ok('fcGeom: malformed data gives the rect, and nothing at all gives null',fcGeom({subtype:'Highlight',rect:[0,0,5,5],quadPoints:[1,2,3]}).k==='rect'&&fcGeom({subtype:'Polygon',rect:[0,0,5,5],vertices:[{x:1,y:'a'}]}).k==='rect'&&fcGeom({subtype:'Ink'})===null&&fcGeom(null)===null);
+ ok('fcGeom: numbers are rounded to 0.01',fcGeom({subtype:'PolyLine',rect:[0,0,1,1],vertices:[0.123456,0.987654]}).P.join()==='0.12,0.99');
+}
 
 // --- After 6b: a file's security kept as JSON; printing (before stage 8)
 {const sec={V:5,R:6,P:-3092,len:256,encMeta:true,O:new Uint8Array([1,2,255]),U:new Uint8Array([0,16]),OE:new Uint8Array(0),UE:new Uint8Array([9]),id0:new Uint8Array([171])},back=secIn(JSON.parse(JSON.stringify(secOut(sec))));

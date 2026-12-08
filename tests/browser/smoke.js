@@ -39,7 +39,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const last=async()=>(await objs()).at(-1);
 
   await pg.click('#rail [data-group="comment"]');
-  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===11);
+  ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===12);
   const L2=await line('Revenue grew');
   await pg.click('#strip [data-tool="highlight"]');
   await drag([L2.x0+(L2.x1-L2.x0)*0.13,L2.y],[L2.x0+(L2.x1-L2.x0)*0.4,L2.y]);
@@ -429,8 +429,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       return eS(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.children[1].textContent+(x.querySelector('.kbd')?' '+x.querySelector('.kbd').textContent:'')+(x.getAttribute('aria-checked')==='true'?' *':'')));};
     await openS();
     const ordS=await eS(()=>[...document.querySelectorAll('#strip>.tool[data-tool],#strip>.split,#strip>.sep')].map(x=>x.classList.contains('sep')?'|':x.dataset.split||x.dataset.tool).join());
-    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,|,textbox,shapes,measure',ordS);
-    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
+    ok('Annotate strip: Select, Hand | Note, Stamp, Highlight, Underline, Strikethrough | Pen, Eraser | Text box, Shapes, Measure',ordS==='select,hand,|,note,stamp,highlight,underline,strike,|,pen,eraser,|,textbox,shapes,measure',ordS);
+    ok('the shortcut helper flattens the split members into the group’s tools',await eS(()=>__f.groupTools(__f.Groups.find(g=>g.id==='comment')).join())==='note,stamp,highlight,underline,strike,pen,eraser,textbox,rect,ellipse,line,arrow,mdist,mperim,marea,mscale');
     const m0S=await mainS('shapes'),m1S=await mainS('measure');
     ok('split buttons start on their first member, not lit',m0S.tool==='rect'&&m0S.pressed==='false'&&!m0S.lit&&m1S.tool==='mdist'&&/Distance/.test(m1S.lbl),[m0S,m1S]);
     const shS=await menuS('shapes');
@@ -501,11 +501,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pB.goto('http://127.0.0.1:'+HP+'/index.html');await pB.waitForFunction(()=>window.__f);
     const [fcB]=await Promise.all([pB.waitForEvent('filechooser'),pB.click('#hmain .tile[data-act="open"]')]);await fcB.setFiles(path.join(process.argv[2],'test.pdf'));
     await pB.waitForFunction(()=>__f.App.pages.length===2);await pB.click('#rail [data-group="comment"]');await wB(300);
-    const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect();
+    const stripB=()=>eB(()=>{const s=document.querySelector('#strip'),sr=s.getBoundingClientRect(),pen=s.querySelector('[data-tool="pen"]'),pr=pen.getBoundingClientRect(),era=s.querySelector('[data-tool="eraser"]'),er=era.getBoundingClientRect();
       const hid=[...s.querySelectorAll(':scope>.ovf')].filter(x=>!x.classList.contains('sep')).map(x=>x.dataset.split||x.dataset.tool||x.dataset.act);
       const cmpB=[...s.querySelectorAll('.tool.cmp,.split .main.cmp')].filter(x=>!x.classList.contains('ovf')&&!x.closest('.ovf')).map(x=>({id:x.dataset.tool||x.dataset.act,tc:x.classList.contains('tc'),lbl:getComputedStyle(x.querySelector('.lbl')).display!=='none'}));
-      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,
-        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':'i').join('')};});
+      return {cmpB,fit:s.scrollWidth<=s.clientWidth+1,more:!!s.querySelector(':scope>.more'),hid,penShown:!pen.classList.contains('ovf')&&pr.width>0&&pr.left>=sr.left-1&&pr.right<=sr.right+1,eraserShown:!era.classList.contains('ovf')&&er.width>0&&er.left>=sr.left-1&&er.right<=sr.right+1,
+        seq:[...s.children].filter(x=>!x.classList.contains('ovf')&&!x.classList.contains('more')&&!x.classList.contains('note')).map(x=>x.classList.contains('sep')?'s':x===pen?'p':x===era?'e':'i').join('')};});
     const moreB=async()=>{await pB.click('#strip .more');await wB(250);
       const r=await eB(()=>[...document.querySelectorAll('.menu>*')].map(x=>x.tagName==='HR'?'-':x.querySelector('span:not(.ck):not(.kbd)').textContent));
       await pB.keyboard.press('Escape');await wB(80);return r;};
@@ -636,18 +636,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('a strip menu open while the group changes (setGroup, no find bar): the menu is closed and the focus stays in the strip, not on the page body',bfn1o&&!bfn1.menu&&bfn1.inStrip&&!bfn1.body,bfn1);
       await pB.keyboard.press('Escape');await wB(150);
       await pB.click('#rail [data-group="comment"]');await wB(300);}
-    ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&!(r.menu||[]).includes('Pen')),resB);
-    ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&resB[390].hid.includes('measure'),resB[390]);
-    ok('Annotate at 1440 and 1280 px: every label shows (the Pen, the Shapes and Measure split buttons) and there is no More',[1440,1280].every(w=>!resB[w].more&&resB[w].cmpB.length>=3&&resB[w].cmpB.every(c=>c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
-    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label (BG1)',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;}),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
-    ok('compact items lose their labels from the end of the strip, the Pen last: an item without its label has none after it, and the Pen is compact only when all others are; at 1101 px the split buttons are compact while the Pen keeps its label',Object.values(resB).every(r=>{const L=r.cmpB.map(c=>c.tc);const pen=r.cmpB.find(c=>c.id==='pen'),o=r.cmpB.filter(c=>c.id!=='pen');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!pen.tc||o.every(c=>c.tc))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&resB[1101].cmpB.some(c=>c.tc)&&resB[1101].cmpB.some(c=>!c.tc),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
+    ok('Annotate at 2560, 1920, 1440, 1280, 1024, 768 and 390 px: no strip overflow, the Pen and the Eraser always shown (never in More)',Object.values(resB).every(r=>r.fit&&r.penShown&&r.eraserShown&&!(r.menu||[]).includes('Pen')&&!(r.menu||[]).includes('Eraser')),resB);
+    ok('a wide window shows the whole strip; a narrow one has More holding the rest (in order, from the end)',!resB[2560].more&&!resB[1920].more&&resB[390].more&&resB[390].hid.length>=5&&!resB[390].hid.includes('pen')&&!resB[390].hid.includes('eraser')&&resB[390].hid.includes('measure'),resB[390]);
+    ok('Annotate at 1440 px: every label shows (the Pen, the Eraser, the Shapes and Measure split buttons) and there is no More; at 1280 px there is no More either and the Eraser alone has lost its label (M7: it goes first)',!resB[1440].more&&resB[1440].cmpB.length>=4&&resB[1440].cmpB.every(c=>c.lbl&&!c.tc)&&!resB[1280].more&&resB[1280].cmpB.every(c=>c.id==='eraser'?(!c.lbl&&c.tc):(c.lbl&&!c.tc)),[1440,1280].map(w=>[w,resB[w].more,resB[w].cmpB]));
+    ok('where More exists the shed gives labels back: Annotate at 900 and 390 px shows the Pen label (BG1), and 390 px not the Eraser’s',[900,390].every(w=>{const r=resB[w],pen=r.cmpB.find(c=>c.id==='pen');return r.more&&pen&&pen.lbl&&!pen.tc;})&&(()=>{const e=resB[390].cmpB.find(c=>c.id==='eraser');return e&&e.tc&&!e.lbl;})(),[900,390].map(w=>[w,resB[w].cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')]));
+    ok('compact items lose their labels in M7’s order, the Eraser first, then the others from the end, the Pen last: an item without its label has none after it (the Pen and the Eraser apart), the Eraser keeps its label only when all others do, the Pen is compact only when all others are',Object.values(resB).every(r=>{const pen=r.cmpB.find(c=>c.id==='pen'),era=r.cmpB.find(c=>c.id==='eraser'),o=r.cmpB.filter(c=>c.id!=='pen'&&c.id!=='eraser');return o.every((c,i)=>!c.tc||o.slice(i+1).every(d=>d.tc))&&(!era.tc||true)&&(era.tc||o.every(c=>!c.tc))&&(!pen.tc||(era.tc&&o.every(c=>c.tc)))&&r.cmpB.every(c=>c.lbl===!c.tc);})&&Object.values(resB).some(r=>r.cmpB.find(c=>c.id==='eraser').tc&&r.cmpB.filter(c=>c.id!=='eraser').every(c=>!c.tc)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.cmpB.map(c=>c.id+(c.tc?'-':'+')).join(' ')])));
     ok('More never has a separator first, last or doubled, and nor does the strip itself',Object.values(resB).every(r=>(!r.menu||sepsOk(r.menu))&&!/^s|s$|ss/.test(r.seq)),resB);
-    ok('a separator always stands before the pinned Pen (and after it while a tool follows): the Pen never runs straight into Underline or Strikethrough',Object.values(resB).every(r=>!/ip|pi/.test(r.seq)),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
+    ok('a separator always stands before the pinned Pen and after the Eraser while a tool follows: they never run straight into Underline, Strikethrough or Text box',Object.values(resB).every(r=>!/ip|ei|pi|ie/.test(r.seq)&&r.seq.includes('pe')),Object.fromEntries(Object.entries(resB).map(([w,r])=>[w,r.seq])));
     ok('More keeps the groups’ separators: members of a hidden split button come in a run between separators, Scale included',Object.values(resB).some(r=>r.menu&&r.menu.includes('Distance')&&r.menu.includes('Scale')&&r.menu[r.menu.indexOf('Rectangle')-1]==='-'&&r.menu[r.menu.indexOf('Distance')-1]==='-'&&r.menu[r.menu.indexOf('Distance')+3]==='-'),Object.values(resB).map(r=>r.menu));
     ok('More has a separator where a group ended (the Pen sits between the groups)',Object.values(resB).some(r=>r.menu&&r.menu.includes('Strikethrough')&&r.menu.includes('Text box')&&!r.menu.includes('Pen')&&r.menu.indexOf('Text box')-r.menu.indexOf('Strikethrough')===2&&r.menu[r.menu.indexOf('Strikethrough')+1]==='-'),Object.values(resB).map(r=>r.menu));
     /* a pinned item holds even if nothing else would fit: shed from the end skips it */
-    const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin')]);
-    ok('the Pen is pinned (pin on the tool, class pin on its button)',pinB[0]===true&&pinB[1]===true,pinB);
+    const pinB=await eB(()=>[__f.Tools.get('pen').pin,document.querySelector('#strip [data-tool="pen"]').classList.contains('pin'),__f.Tools.get('eraser').pin,document.querySelector('#strip [data-tool="eraser"]').classList.contains('pin'),document.querySelector('#strip [data-tool="eraser"]').classList.contains('last')&&!document.querySelector('#strip [data-tool="pen"]').classList.contains('last')]);
+    ok('the Pen and the Eraser are pinned (pin on the tool, class pin on its button; the Eraser also marked last)',pinB[0]===true&&pinB[1]===true&&pinB[2]===true&&pinB[3]===true&&pinB[4]===true,pinB);
     /* the top bar */
     const topB=async(w,cls)=>{await pB.setViewportSize({width:w,height:900});await wB(300);return eB(c=>{
       /* the busiest top bar: the lock and the library chip showing */
@@ -1253,6 +1253,476 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eS(()=>localStorage.removeItem('folio:stylusOnly'));
     await pS.close();
   }
+  /* ----- v1.2.2 groundwork: the ink paint sees moved points, FileCm.load is one shared run, FileCm.drop, Pen.last after undo, tool options without a preview ----- */
+  {
+    const pA=await b.newPage({viewport:{width:1500,height:900}});pA.on('pageerror',e=>errs.push(e.message));
+    const eA=(f,a)=>pA.evaluate(f,a),wA=ms=>pA.waitForTimeout(ms);
+    await pA.goto('http://127.0.0.1:'+HP+'/index.html');await pA.waitForFunction(()=>window.__f);
+    await eA(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pA.reload();await pA.waitForFunction(()=>window.__f);
+    const [fcA]=await Promise.all([pA.waitForEvent('filechooser'),pA.click('#hmain .tile[data-act="open"]')]);await fcA.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pA.waitForFunction(()=>__f.App.pages.length===2);await pA.click('#rail [data-group="comment"]');await wA(300);
+    await eA(()=>{__f.setZoom(1.5);__f.goToPage(0);});await wA(400);
+    /* A1: an interior point moves with every count, the last point and the box unchanged */
+    const inkA=await eA(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),o={id:'ia1',type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};
+      f.History.push('Test ink');p.objs.push(o);f.setInk(o,[[10,10,50,40,90,10,130,40,170,10]]);f.syncObjs(v);
+      const dOf=()=>[...v.pg.querySelector('.ob[data-oid="ia1"]').querySelectorAll('path')].pop().getAttribute('d');
+      const d0=dOf(),b0=[o.x,o.y,o.w,o.h];
+      f.setInk(o,[[10,10,50,20,90,10,130,40,170,10]]);f.paintObj(v,o);
+      const d1=dOf();return {same:JSON.stringify(b0)===JSON.stringify([o.x,o.y,o.w,o.h]),changed:d0!==d1};});
+    ok('the ink paint repaints when only an interior point moved (same counts, last point and box)',inkA.same&&inkA.changed,inkA);
+    /* A2: two calls during loading wait on the same run */
+    const lA=await eA(async()=>{const f=__f,F=f.FileCm;F.reset();const a=F.load(),c=F.load();const s0=F.state;
+      const ra=await a.then(()=>F.state),rc=await c.then(()=>F.state);return {s0,ra,rc,same:a===c,n:F.list.length};});
+    ok('FileCm.load: two calls during loading both resolve after the list is loaded',lA.s0==='loading'&&lA.ra==='done'&&lA.rc==='done'&&lA.same&&lA.n===1,lA);
+    const lB=await eA(async()=>{const F=__f.FileCm;F.reset();const a=F.load();F.reset();await a;return {state:F.state,pr:F.pr};});
+    ok('FileCm.load: a run abandoned by a reset resolves and leaves nothing loaded',lB.state===''&&lB.pr===null,lB);
+    /* v1.2.2 B4: every file comment keeps a compact geometry for the eraser, and never the annotation itself */
+    const gB=await eA(async()=>{const F=__f.FileCm;F.reset();await F.load();return F.list.map(e=>({id:e.id,sub:e.sub,k:e.g&&e.g.k,hasA:'a' in e}));});
+    ok('FileCm entries carry sub and a geometry, and never the annotation itself',gB.length>0&&gB.every(e=>e.sub&&e.k&&!e.hasA),gB);
+    /* the hidden-information dialog waits for a load already running */
+    const hA=await eA(async()=>{const f=__f,F=f.FileCm,src=[...f.App.sources.values()][0],g0=src.pdf.getPage.bind(src.pdf);
+      src.pdf.getPage=async n=>{await new Promise(r=>setTimeout(r,400));return g0(n);};
+      F.reset();F.load();f.hiddenInfo();
+      await new Promise(r=>{const t=setInterval(()=>{if(document.querySelector('.hid-row')){clearInterval(t);r();}},20);});
+      src.pdf.getPage=g0;
+      return [...document.querySelectorAll('.hid-row')].map(r=>r.textContent);});
+    ok('Remove hidden information counts the file’s comments although the list was still loading',hA.some(t=>/Comments already in the file/.test(t)&&/1 comment/.test(t)),hA);
+    await eA(()=>{[...document.querySelectorAll('.dlg button, .dialog button')].find(x=>/Cancel/.test(x.textContent))?.click();});await wA(300);
+    /* A3: drop adds comments and replies once, without a step of its own */
+    const dA=await eA(async()=>{const f=__f,F=f.FileCm;F.reset();await F.load();
+      const e=F.list[0],fake={id:e.src+':fake',src:e.src,si:0,rect:[10,10,20,20],kids:[{id:e.src+':fk1',src:e.src,si:0,rect:null},{id:e.src+':fk2',src:e.src,si:0,rect:null}],re:[]};
+      F.list.push(fake);
+      f.History.push('Test drop');const u1=f.History.undo.length;
+      const n1=F.drop([e.id,'nope',fake.id]),g1=(f.App.clean.gone||[]).map(x=>x.id),n2=F.drop([e.id,fake.id]),u2=f.History.undo.length;
+      f.History.undoNow();const g2=(f.App.clean.gone||[]).length;F.list.pop();
+      return {n1,g1,n2,steps:u2-u1,g2};});
+    ok('FileCm.drop adds the comments and their replies once, adds nothing twice, and pushes no step; undo brings them back',dA.n1===4&&dA.g1.length===4&&dA.n2===0&&dA.steps===0&&dA.g2===0,dA);
+    ok('Delete comment still takes the comment and its undo works',await eA(()=>{const f=__f,F=f.FileCm,e=F.list[0];F.del(e.id);const a=(f.App.clean.gone||[]).length;f.History.undoNow();return a===1&&!(f.App.clean.gone||[]).length;}));
+    /* A4: Pen.last is cleared by undo, so a stroke never joins a drawing undo just changed */
+    await eA(()=>{const p=__f.App.pages[0];__f.History.push('x');p.objs=p.objs.filter(o=>o.id!=='ia1');__f.setTool('pen');});await wA(200);
+    const gA=await eA(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width};});
+    const sxA=Math.round(gA.l+gA.w*0.4);
+    const ptrA=(type,x,y)=>eA(([type,x,y])=>{document.elementFromPoint(x,y).dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y}));},[type,x,y]);
+    const strokeA=async y=>{await ptrA('pointerdown',sxA,y);await ptrA('pointermove',sxA+20,y+5);await ptrA('pointermove',sxA+40,y+10);await ptrA('pointerup',sxA+40,y+10);};
+    const inksA=()=>eA(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>[o.id,o.paths.length]));
+    await strokeA(500);await strokeA(540);
+    const j0=await inksA();
+    await eA(()=>__f.History.undoNow());
+    const j1=await inksA();
+    await strokeA(580);
+    const j2=await inksA();
+    ok('two quick strokes join one drawing',j0.length===1&&j0[0][1]===2,j0);
+    ok('undo brings back the drawing with one stroke, same id',j1.length===1&&j1[0][1]===1&&j1[0][0]===j0[0][0],j1);
+    ok('a stroke right after an undo starts a new drawing; the first keeps its one stroke',j2.length===2&&j2[0][0]===j0[0][0]&&j2[0][1]===1,j2);
+    /* A5: options without a preview, a note under a choice, a refresh on cmstyle */
+    const oA=await eA(()=>{const f=__f,st={n:5,m:'a'};
+      f.ToolOpts.add('zz',{title:'Zed',read:()=>({...st}),write:p=>Object.assign(st,p),controls:[
+        {type:'range',key:'n',label:'Amount',min:1,max:9,step:1,presets:[2,4]},
+        {type:'choice',key:'m',label:'Mode',options:[['a','A'],['b','B']],note:'A note under the buttons.'}]});
+      f.ToolOpts.open('zz',document.querySelector('#strip [data-tool="pen"]'));
+      const el=document.querySelector('.pop.to-pop'),grp=el.querySelector('.to-choice'),note=el.querySelector('.to-note'),r=el.querySelector('input[type=range]');
+      const res={prev:!!el.querySelector('.to-prev'),cv:!!el.querySelector('canvas'),note:note?.textContent,desc:grp.getAttribute('aria-describedby')===note?.id&&!!note?.id,
+        inSec:note?.parentElement===grp.parentElement&&grp.nextElementSibling===note,focus:el.contains(document.activeElement)&&document.activeElement===el.querySelector('button:not(:disabled),input:not(:disabled)'),range:r.value};
+      f.ToolOpts.close();return res;});
+    ok('options with no sample have no preview, a note under the choice (described by it) and the focus on the first control',!oA.prev&&!oA.cv&&oA.note==='A note under the buttons.'&&oA.desc&&oA.inSec&&oA.focus&&oA.range==='5',oA);
+    const cA=await eA(()=>{const f=__f;f.CmStyle.save('ink',{sw:2});f.ToolOpts.open('pen',document.querySelector('#strip [data-tool="pen"]'));
+      const has=!!document.querySelector('.pop.to-pop .to-prev canvas'),rng=()=>document.querySelector('.pop.to-pop input[data-key="sw"]').value;
+      const a=rng();f.CmStyle.save('ink',{sw:7});const b2=rng();f.ToolOpts.close();return {has,a,b2};});
+    ok('the Pen’s options keep their preview, and an open popover follows its style’s change (the [ and ] keys later)',cA.has&&cA.a==='2'&&cA.b2==='7',cA);
+    await eA(()=>__f.CmStyle.save('ink',{sw:2}));
+    await pA.close();
+  }
+  /* ----- v1.2.2 step C: the Eraser (Folio's own comments) ----- */
+  {
+    const pE=await b.newPage({viewport:{width:1500,height:1000}});pE.on('pageerror',e=>errs.push(e.message));
+    await pE.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    const eE=(f,a)=>pE.evaluate(f,a),wE=ms=>pE.waitForTimeout(ms);
+    await pE.goto('http://127.0.0.1:'+HP+'/index.html');await pE.waitForFunction(()=>window.__f);
+    await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pE.reload();await pE.waitForFunction(()=>window.__f);
+    const [fcE]=await Promise.all([pE.waitForEvent('filechooser'),pE.click('#hmain .tile[data-act="open"]')]);await fcE.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pE.waitForFunction(()=>__f.App.pages.length===2);await pE.click('#rail [data-group="comment"]');await wE(300);
+    await eE(()=>{__f.setZoom(1);__f.goToPage(0);});await wE(500);
+    ok('C1: the Eraser is a strip tool of the Annotate group right after the Pen, pinned, with its key E',await eE(()=>{const t=__f.Tools.get('eraser'),g=__f.groupTools(__f.Groups.find(g=>g.id==='comment'));return t&&t.key==='e'&&t.pin===true&&g[g.indexOf('pen')+1]==='eraser';}));
+    ok('C1: CmStyle holds the Eraser’s size and mode, from the defaults',await eE(()=>{const s=__f.CmStyle.get('eraser');return s.size===10&&s.mode==='partial';}));
+    /* the page's objects: reset, History cleared, then add what a check needs. Coordinates are native page points. */
+    const resetE=()=>eE(()=>{const f=__f,p=f.App.pages[0];p.objs=[];f.History.clear();f.CmStyle.save('eraser',{size:10,mode:'partial'});f.setTool('eraser');if(f.App.z!==1) f.setZoom(1);document.querySelector('#desk').scrollTop=0;f.syncObjs(f.Viewer.views.get(p.id));}).then(()=>wE(250));
+    const addE=spec=>eE(spec=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),A=()=>({by:'T',at:1,txt:''});let o;
+      if(spec.k==='ink'){o={id:spec.id,type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:A()};p.objs.push(o);f.setInk(o,spec.P);}
+      else if(spec.k==='shape'){o={id:spec.id,type:'shape',shape:spec.shape||'rect',stroke:'#c62828',sw:2,fill:spec.fill||null,x:spec.x,y:spec.y,w:spec.w,h:spec.h,rot:spec.rot||0,ann:A()};p.objs.push(o);}
+      else if(spec.k==='line'){const [ax,ay,bx,by]=spec.L,len=Math.hypot(bx-ax,by-ay);o={id:spec.id,type:'line',color:'#c62828',sw:2,w:len,h:2,rot:Math.atan2(by-ay,bx-ax)*180/Math.PI,x:(ax+bx)/2-len/2,y:(ay+by)/2-1,a0:spec.a0,a1:spec.a1,ann:A()};p.objs.push(o);}
+      else if(spec.k==='hl'){o={id:spec.id,type:'markup',kind:'hl',color:'#FFE45E',x:spec.x,y:spec.y,w:spec.w,h:14,rot:0,q:[[0,0,spec.w,0,0,14,spec.w,14]],sel:'x',ann:A()};p.objs.push(o);}
+      else if(spec.k==='note'){o={id:spec.id,type:'note',color:'#FFD43B',x:spec.x,y:spec.y,w:20,h:20,rot:0,ann:{...A(),re:[{id:'r1',by:'T',at:2,txt:'a'},{id:'r2',by:'T',at:3,txt:'b'}]}};p.objs.push(o);}
+      else if(spec.k==='text'){o=__fi.mkText(p,'Hello');Object.assign(o,{id:spec.id,x:spec.x,y:spec.y,w:120,h:40,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,ann:A()});p.objs.push(o);}
+      else if(spec.k==='stamp'){o={id:spec.id,type:'stamp',kind:'text',text:'DRAFT',color:'#c62828',x:spec.x,y:spec.y,w:100,h:40,rot:0,ann:A()};p.objs.push(o);}
+      else if(spec.k==='measure'){o={id:spec.id,type:'measure',kind:'dist',x:spec.x,y:spec.y,w:112,h:12,rot:0,color:'#D32F2F',sw:1.5,pts:[6,6,106,6],ann:A()};p.objs.push(o);}
+      if(spec.locked) o.locked=true;
+      f.syncObjs(v);},spec);
+    const idsE=()=>eE(()=>__f.App.pages[0].objs.map(o=>o.id).join());
+    const stepsE=()=>eE(()=>__f.History.undo.length);
+    /* dispatched pointers at native page points (kind: mouse, pen or touch) */
+    const ptrE=(kind,id,type,px,py,o={})=>eE(([kind,id,type,px,py,o])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      const dn=type==='pointerdown';if(!t) throw new Error('no element at '+JSON.stringify([px,py,c,innerWidth,innerHeight,document.querySelector('#desk').scrollTop,f.App.z]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:kind,pointerId:id,isPrimary:o.prim!==false,button:type==='pointermove'?-1:dn?(o.button||0):0,buttons:type==='pointerup'?0:(o.buttons==null?1:o.buttons),clientX:c.x,clientY:c.y}));},[kind,id,type,px,py,o]);
+    const rubE=async(kind,id,pts,o)=>{await ptrE(kind,id,'pointerdown',pts[0][0],pts[0][1],o);for(const q of pts.slice(1)){await ptrE(kind,id,'pointermove',q[0],q[1],o);await wE(15);}await ptrE(kind,id,'pointerup',pts.at(-1)[0],pts.at(-1)[1],o);await wE(120);};
+    const downE=(kind,id,pt,o)=>ptrE(kind,id,'pointerdown',pt[0],pt[1],o);
+    const pathsE=()=>eE(()=>JSON.stringify(__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>[o.id,o.paths,o.x,o.y,o.w,o.h])));
+    const undoE=async()=>{await eE(()=>__f.History.undoNow());await wE(150);};
+    /* Partial: cuts a stroke in two, one undo step, undo brings it back exactly */
+    await resetE();
+    await addE({k:'ink',id:'i1',P:[[100,100,150,100,200,100,250,100,300,100],[100,140,300,140]]});
+    const inkBefore=await pathsE(),s0=await stepsE();
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    const cut=await eE(()=>{const o=__f.App.pages[0].objs[0];return {n:o.paths.length,lens:o.paths.map(P=>P.length)};});
+    ok('Eraser, partial: rubbing a stroke cuts it in two and leaves the other stroke alone, in one undo step',cut.n===3&&await stepsE()===s0+1&&await eE(()=>__f.History.undo.at(-1).label)==='Erase',[cut,s0]);
+    await undoE();
+    ok('undo brings the cut drawing back exactly',await pathsE()===inkBefore&&await stepsE()===s0);
+    /* Whole stroke mode */
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'whole'}));
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    ok('Eraser, whole stroke: one stroke of a two-stroke drawing goes whole, the other stays',await eE(()=>{const o=__f.App.pages[0].objs[0];return o.paths.length===1;}));
+    await undoE();
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'partial'}));
+    /* the other kinds are erased whole and come back with one undo */
+    const kinds=[['shape',{k:'shape',id:'k1',x:300,y:300,w:80,h:50,fill:'#ffff00'},[340,325]],['filled ellipse',{k:'shape',id:'k1',shape:'ellipse',x:300,y:300,w:80,h:50,fill:'#ffff00'},[340,325]],
+      ['highlight',{k:'hl',id:'k1',x:300,y:400,w:100},[350,407]],['note with replies',{k:'note',id:'k1',x:450,y:100},[460,110]],['text box',{k:'text',id:'k1',x:300,y:500},[360,520]],
+      ['stamp',{k:'stamp',id:'k1',x:300,y:600},[350,620]],['measurement',{k:'measure',id:'k1',x:300,y:700},[350,706]],['line',{k:'line',id:'k1',L:[100,500,250,600]},[175,550]]];
+    for(const [nm,spec,pt] of kinds){
+      await resetE();await addE(spec);const sA=await stepsE();
+      await rubE('mouse',1,[[pt[0]-3,pt[1]],[pt[0]+3,pt[1]]]);
+      const gone=await idsE()==='',sB=await stepsE();
+      await undoE();
+      ok('Eraser: a '+nm+' is erased, and comes back with one undo',gone&&sB===sA+1&&await idsE()==='k1'&&await stepsE()===sA,[gone,sA,sB]);
+    }
+    /* an unfilled rectangle stays when rubbed in its middle, goes at its outline */
+    await resetE();await addE({k:'shape',id:'u1',x:300,y:300,w:120,h:90});
+    await rubE('mouse',1,[[352,340],[368,350]]);
+    ok('an unfilled rectangle rubbed in its middle stays, and no undo step was added',await idsE()==='u1'&&await stepsE()===0);
+    await rubE('mouse',1,[[300,330],[300,350]]);
+    ok('an unfilled rectangle rubbed on its outline goes',await idsE()==='');
+    await resetE();await addE({k:'shape',id:'u2',shape:'ellipse',x:300,y:300,w:120,h:90});
+    await rubE('mouse',1,[[352,340],[368,350]]);
+    const ell0=await idsE()==='u2';
+    await rubE('mouse',1,[[300,345],[300,355]]);
+    ok('an unfilled ellipse stays when rubbed in the middle and goes at its outline',ell0&&await idsE()==='');
+    /* a diagonal line: its bounding box's empty corner stays, the line itself goes */
+    await resetE();await addE({k:'line',id:'l1',L:[100,500,250,600]});
+    await rubE('mouse',1,[[100,596],[112,596]]);
+    const corner=await idsE()==='l1';
+    await rubE('mouse',1,[[170,547],[180,553]]);
+    ok('a diagonal line rubbed in its box’s empty corner stays, and goes when rubbed on the line',corner&&await idsE()==='');
+    /* review round 1 (EA1): a drawing thickened after it was drawn is erased at its visible edge, outside the box it was stored with */
+    await resetE();await addE({k:'ink',id:'w1',P:[[100,100,200,100,300,100]]});
+    await eE(()=>{__f.App.pages[0].objs[0].sw=14;__f.CmStyle.save('eraser',{size:4});});
+    await rubE('mouse',1,[[200,110],[201,110]]);
+    ok('EA1: a drawing set thicker after drawing is cut at its visible edge, outside its stored box',await eE(()=>__f.App.pages[0].objs[0].paths.length)===2);
+    /* EA2: an arrow's head is hit where it is drawn, not in the empty space past its tip */
+    await resetE();await addE({k:'line',id:'ar',L:[100,500,250,500],a1:'closed'});
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));
+    /* the tip is at x=250 (sw 2: head 10 long, 4.5 half-wide). 9.5 pt past it is inside the old disc's reach (R+10) and clearly outside the head's (R+1, miter R+2.4) */
+    await rubE('mouse',1,[[259.5,500],[260,500]]);
+    const arPast=await idsE()==='ar';
+    /* with R=1 the body reaches only 2 pt from its centre line; (242,503.5) is 3.5 pt off the line and just inside the triangle (its edge is at y=503.6 there), so only the head can hit it */
+    await eE(()=>__f.CmStyle.save('eraser',{size:1}));
+    await rubE('mouse',1,[[242,503.5],[243,503.5]]);
+    ok('EA2: a rub 9.5 pt past an arrow tip leaves the arrow, a rub on its head (off the line) erases it',arPast&&await idsE()==='');
+    /* EAN3: [ and ] during a drag change what is erased from the next sample on */
+    await resetE();await addE({k:'shape',id:'dz',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await downE('mouse',1,[340,250]);await ptrE('mouse',1,'pointermove',340,260);await wE(60);
+    const dzFar=await idsE()==='dz';
+    for(let i=0;i<5;i++) await pE.keyboard.press(']');
+    await ptrE('mouse',1,'pointermove',340,271);await wE(60);
+    const dzNear=await idsE()==='';
+    await ptrE('mouse',1,'pointerup',340,271);await wE(120);
+    ok('EAN3: ] mid-drag grows the reach to the ring: a sample only the larger circle reaches erases',dzFar&&dzNear);
+    /* locked comments stay; the flash shows once */
+    await resetE();await addE({k:'shape',id:'lk',x:300,y:300,w:80,h:50,fill:'#ffff00',locked:true});await addE({k:'shape',id:'lk2',x:300,y:360,w:80,h:50,fill:'#ffff00',locked:true});
+    await eE(()=>{window.__n=0;const o=document.querySelector('#status'),mo=new MutationObserver(()=>{if(/locked/.test(o.textContent)) window.__n++;});mo.observe(o,{childList:true,characterData:true,subtree:true});window.__mo=mo;});
+    await rubE('mouse',1,[[340,325],[340,350],[340,385]]);
+    const flashN=await eE(()=>{window.__mo.disconnect();return [window.__n,document.querySelector('#status').textContent];});
+    ok('locked comments stay, with one flash for the whole drag',await idsE()==='lk,lk2'&&await stepsE()===0&&flashN[0]===1&&/locked/.test(flashN[1]),flashN);
+    /* Escape puts everything back; a drag over nothing adds no step */
+    await resetE();await addE({k:'shape',id:'e1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'ink',id:'e2',P:[[100,100,200,100,300,100]]});
+    const eb=await pathsE();
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',340,330);await ptrE('mouse',1,'pointermove',200,100);await wE(60);
+    const mid=await eE(()=>__f.App.pages[0].objs.map(o=>o.id+(o.paths?o.paths.length:'')).join()),midSteps=await stepsE();
+    await pE.keyboard.press('Escape');await wE(150);
+    ok('Escape mid-drag puts everything back and leaves no undo step',mid==='e22'&&midSteps===1&&await idsE()==='e1,e2'&&await stepsE()===0&&await pathsE()===eb,[mid,midSteps]);
+    await rubE('mouse',1,[[500,600],[520,620]]);
+    ok('a drag that touches nothing adds no undo step',await stepsE()===0&&await idsE()==='e1,e2');
+    /* one drag at a time */
+    await resetE();await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+    await downE('mouse',1,[340,325]);
+    await downE('touch',2,[340,425],{prim:false});await ptrE('touch',2,'pointermove',340,430,{prim:false});await ptrE('touch',2,'pointerup',340,430,{prim:false});
+    await ptrE('mouse',1,'pointerup',340,325);await wE(120);
+    ok('a second finger’s pointerdown does not start a second drag',await idsE()==='a2'&&await stepsE()===1);
+    for(const only of [false,true]){
+      await resetE();await eE(on=>__f.Prefs.set('stylusOnly',on),only);
+      await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+      await downE('pen',1,[340,325]);await ptrE('pen',1,'pointermove',342,326);
+      await downE('touch',2,[340,425],{prim:true});await ptrE('touch',2,'pointermove',340,430);await ptrE('touch',2,'pointerup',340,430);
+      await ptrE('pen',1,'pointerup',342,326);await wE(120);
+      ok('a stylus erase with a palm landing (isPrimary true) is one drag and one undo step, stylus only '+(only?'on':'off'),await idsE()==='a2'&&await stepsE()===1,[await idsE(),await stepsE()]);
+    }
+    /* stylus only: a finger pans and erases nothing */
+    await resetE();await eE(()=>__f.Prefs.set('stylusOnly',true));
+    await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    const dsk=()=>eE(()=>document.querySelector('#desk').scrollTop);
+    await eE(()=>{document.querySelector('#desk').scrollTop=200;});await wE(100);
+    const t0=await dsk();
+    await ptrE('touch',3,'pointerdown',340,325);await eE(()=>{});
+    await eE(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[0].id),c=f.nativeToClient(v,340,325);for(const dy of [-30,-60,-100]) document.elementFromPoint(c.x,c.y).dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerType:'touch',pointerId:3,isPrimary:true,button:-1,buttons:1,clientX:c.x,clientY:c.y+dy}));});
+    await wE(60);await ptrE('touch',3,'pointerup',340,325);await wE(100);
+    ok('stylus only: a finger drag in the Eraser pans the page and erases nothing',await idsE()==='a1'&&await stepsE()===0&&Math.abs(await dsk()-t0)>20,[t0,await dsk()]);
+    await eE(()=>{__f.Prefs.set('stylusOnly',false);document.querySelector('#desk').scrollTop=0;});await wE(150);
+    /* a real document switch during a drag ends the drag without undoing: the parked document keeps the erase made so far (M16) */
+    await resetE();await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
+    const docSw=await eE(()=>__f.App.docId);
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',342,326);await wE(50);
+    await eE(async()=>{await __f.newBlank();});await wE(700);
+    const sw0=await eE(()=>[!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.length,!!__f.Eraser.cur]);
+    await addE({k:'shape',id:'nb1',x:300,y:400,w:80,h:50,fill:'#ffff00'});/* the new document has a shape under the drag's path */
+    /* pointer 1 is nominally still down: a fresh rub with pointer 2 must erase it (without the reset handler Eraser.cur and Drag.cur stay set and the press is eaten) */
+    await downE('mouse',2,[340,420]);await ptrE('mouse',2,'pointermove',342,426);await wE(60);await ptrE('mouse',2,'pointerup',342,426);await wE(100);
+    const sw1=await eE(()=>[__f.History.undo.length,__f.App.pages[0].objs.length,__f.History.undo.at(-1)?.label]);
+    await eE(()=>__f.History.undoNow());await wE(100);
+    sw1.push(await idsE());
+    await ptrE('mouse',1,'pointerup',340,425);await wE(50);
+    const blkSw=await eE(()=>__f.App.docId);
+    await eE(async i=>{await __f.Docs.activate(i);},docSw);await wE(700);
+    const sw2=await eE(()=>({ids:__f.App.pages[0].objs.map(o=>o.id).join(),top:__f.History.undo.at(-1)?.label,n:__f.History.undo.length}));
+    await eE(()=>__f.History.undoNow());await wE(150);
+    const sw3=await idsE();
+    await eE(async i=>{await __f.Docs.close(i);},blkSw);await wE(500);
+    ok('a real document switch mid-drag ends the drag; a fresh rub in the new document erases its shape in one step and undo restores it; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw1[0]===1&&sw1[1]===0&&sw1[2]==='Erase'&&sw1[3]==='nb1'&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
+    /* the ring's diameter is twice the radius times the zoom; the options and the keys */
+    await resetE();await eE(()=>{__f.CmStyle.save('eraser',{size:20});});
+    await pE.mouse.move(600,400);await pE.mouse.move(604,404);await wE(100);
+    const ringD=await eE(()=>({d:+__f.PenRing.el.dataset.d,z:__f.Viewer.views.get(__f.App.pages[0].id).zoom(),shown:!__f.PenRing.el.hidden}));
+    ok('the ring is the Eraser’s diameter, 2*R*zoom',ringD.shown&&Math.abs(ringD.d-40*ringD.z)<0.05,ringD);
+    await SHOT(pE,'shot-eraser-ring-20-1500.png');
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));await wE(50);
+    await SHOT(pE,'shot-eraser-ring-2-1500.png');
+    ok('the ring follows a changed size (at least 6 px)',await eE(()=>{const z=__f.Viewer.views.get(__f.App.pages[0].id).zoom();return Math.abs(+__f.PenRing.el.dataset.d-Math.max(6,4*z))<0.05;}));
+    await eE(()=>__f.CmStyle.save('eraser',{size:10}));
+    await pE.click('#strip [data-tool="eraser"]');await wE(250);
+    const opt1=await eE(()=>{const el=document.querySelector('.pop.to-pop');return el?{title:el.querySelector('.to-title').textContent,prev:!!el.querySelector('.to-prev'),note:el.querySelector('.to-note')?.textContent,sw:!!el.querySelector('input[type=checkbox][aria-label="Erase with a stylus only"]'),modes:[...el.querySelectorAll('.to-choice button')].map(x=>x.textContent).join()}:null;});
+    ok('clicking the active Eraser opens its options: size, mode with a note, stylus switch, no preview',opt1&&opt1.title==='Eraser'&&!opt1.prev&&/erased whole/.test(opt1.note)&&opt1.sw&&opt1.modes==='Partial,Whole stroke',opt1);
+    await SHOT(pE,'shot-eraser-options-1500.png');
+    await pE.locator('.to-pop .to-choice button[data-v="whole"]').click();await wE(80);
+    await pE.locator('.to-pop .to-pre button[data-v="32"]').click();await wE(80);
+    ok('the options write the size and the mode',await eE(()=>{const s=__f.CmStyle.get('eraser');return s.size===32&&s.mode==='whole';}));
+    await pE.keyboard.press('Escape');await wE(120);
+    /* screenshots: the options at 2560 px and dark, the strip with the Pen and the Eraser at 3440, 1280, 900 and 390 px */
+    if(process.env.SHOTS){
+      for(const [w,dark] of [[2560,false],[1280,false],[1280,true]]){
+        await pE.setViewportSize({width:w,height:1000});await eE(d=>__f.Theme.set(d?'dark':'light'),dark);await wE(500);
+        await pE.click('#strip [data-tool="eraser"]');await wE(450);
+        /* a very wide window: the strip is left-aligned, so take the whole top strip down to the popover's bottom (the Eraser's button and its popover both in the shot) */
+        const popB=await eE(()=>Math.ceil(document.querySelector('.pop.to-pop')?.getBoundingClientRect().bottom||520));
+        await SHOT(pE,`shot-eraser-options-${w}${dark?'-dark':''}.png`,{clip:w>=2000?{x:0,y:0,width:w,height:Math.min(900,popB+40)}:{x:Math.max(0,w-760),y:0,width:Math.min(w,760),height:560}});await pE.keyboard.press('Escape');await wE(150);
+      }
+      await eE(()=>__f.Theme.set('light'));
+      for(const w of [3440,1280,900,390]){await pE.setViewportSize({width:w,height:1000});await wE(500);await SHOT(pE,`shot-strip-pen-eraser-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});}
+      await pE.setViewportSize({width:1500,height:1000});await wE(400);
+    }
+    await pE.click('#desk',{position:{x:3,y:3}});await pE.keyboard.press('p');await wE(80);await pE.keyboard.press('e');await wE(100);
+    ok('E chooses the Eraser',await eE(()=>__f.App.tool==='eraser'));
+    await pE.keyboard.press('e');await wE(200);
+    ok('E again opens its options',await eE(()=>__f.ToolOpts.isOpen('eraser')));
+    await pE.keyboard.press('e');await wE(150);
+    ok('and E in them closes them',await eE(()=>!__f.ToolOpts.isOpen()));
+    /* the saved size and mode drive the next drag: a 32 pt radius reaches a shape 25 pt away; whole mode takes the whole stroke */
+    await resetE();await eE(()=>__f.CmStyle.save('eraser',{size:32,mode:'whole'}));
+    await addE({k:'shape',id:'n1',x:300,y:300,w:40,h:20,fill:'#ffff00'});await addE({k:'ink',id:'n2',P:[[100,100,200,100,300,100],[100,200,300,200]]});
+    await rubE('mouse',1,[[270,310],[272,310]]);await rubE('mouse',1,[[200,90],[200,100]]);
+    ok('the saved size reaches 25 pt away, and Whole stroke takes the stroke whole',await eE(()=>{const o=__f.App.pages[0].objs;return o.length===1&&o[0].id==='n2'&&o[0].paths.length===1;}));
+    /* ----- v1.2.2 step E: [ and ], and the stylus's eraser end ----- */
+    const EN={button:5,buttons:32};
+    const inkNE=()=>eE(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').length);
+    const toolE=()=>eE(()=>__f.App.tool);
+    const keyE=(key,o={})=>eE(([key,o])=>{const ev=new KeyboardEvent('keydown',{key:key,bubbles:true,cancelable:true,...o});document.body.dispatchEvent(ev);return ev.defaultPrevented;},[key,o]);
+    const inkSwE=()=>eE(()=>__f.CmStyle.get('ink').sw),erSzE=()=>eE(()=>__f.CmStyle.get('eraser').size);
+    const cutE=()=>eE(()=>{const o=__f.App.pages[0].objs.find(o=>o.id==='e1');return o?o.paths.length:0;});
+    const ink3=()=>addE({k:'ink',id:'e1',P:[[100,100,150,100,200,100,250,100,300,100]]});
+    /* the eraser end erases in the Pen: the ink is cut, no ink is added, the tool is still the Pen */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;});await ink3();
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: the eraser end erases in the Pen: the drawing is cut, no ink added, the tool is still the Pen',await cutE()===2&&await inkNE()===1&&await toolE()==='pen');
+    ok('E2: the ring is released after the eraser end lifts',await eE(()=>__f.PenRing.forced===null));
+    /* during the drag the ring shows the eraser's size */
+    await ptrE('pen',2,'pointerdown',100,300,EN);await ptrE('pen',2,'pointermove',104,300,EN);await wE(60);
+    const ringE=await eE(()=>({f:__f.PenRing.forced,d:+(__f.PenRing.el?__f.PenRing.el.dataset.d:0),hidden:__f.PenRing.el?__f.PenRing.el.hidden:null}));
+    ok('E2: the ring shows the Eraser size (20 pt at zoom 1) during the eraser end drag',ringE.f==='eraser'&&Math.abs(ringE.d-20)<0.5&&ringE.hidden===false,ringE);
+    await SHOT(pE,'shot-eraser-end-ring-1500.png',{clip:{x:300,y:250,width:400,height:200}});
+    await ptrE('pen',2,'pointerup',104,300,EN);await wE(100);
+    /* in Select: nothing selected; over a selected shape it goes */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();await addE({k:'shape',id:'s1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: the eraser end erases in Select and selects nothing',await cutE()===2&&await eE(()=>__f.Sel.ids.size===0)&&await toolE()==='select');
+    await eE(()=>__f.Sel.set(__f.App.pages[0].id,['s1']));await wE(100);
+    await rubE('pen',2,[[340,320],[340,330]],EN);
+    ok('E2: over a shape that is selected in Select, it is erased',!(await idsE()).includes('s1'),await idsE());
+    /* the pen tip in Select still selects */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'shape',id:'s1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await rubE('pen',3,[[340,325],[340,325]]);
+    ok('E2: the pen tip still selects in Select',await eE(()=>__f.Sel.ids.has('s1'))&&await idsE()==='s1');
+    /* in Hand: no pan */
+    await resetE();await eE(()=>__f.setTool('hand'));await addE({k:'ink',id:'e1',P:[[100,700,150,700,200,700,250,700,300,700]]});
+    await eE(()=>{document.querySelector('#desk').scrollTop=300;});await wE(150);
+    const pan0=await eE(()=>document.querySelector('#desk').scrollTop);
+    await rubE('pen',2,[[200,712],[200,700],[200,688]],EN);
+    ok('E2: the eraser end erases in Hand, with no pan (the desk was scrolled and the drag went up)',pan0>100&&await cutE()===2&&await eE(()=>document.querySelector('#desk').scrollTop)===pan0&&await toolE()==='hand',[pan0]);
+    /* the pen tip in the Pen still draws */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;});
+    await rubE('pen',4,[[100,500],[140,520],[180,500]]);
+    ok('E2: the pen tip still draws in the Pen',await inkNE()===1);
+    /* M12: draw, erase part, draw again within 1.5 s: a new drawing */
+    await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;__f.CmStyle.save('ink',{sw:2,color:'#C62828',opacity:1});});
+    await ptrE('pen',4,'pointerdown',100,600,{});await ptrE('pen',4,'pointermove',150,600,{});await ptrE('pen',4,'pointermove',200,600,{});await ptrE('pen',4,'pointerup',200,600,{});
+    await rubE('pen',5,[[150,590],[150,600],[150,610]],EN);
+    await ptrE('pen',6,'pointerdown',100,650,{});await ptrE('pen',6,'pointermove',150,650,{});await ptrE('pen',6,'pointermove',200,650,{});await ptrE('pen',6,'pointerup',200,650,{});await wE(100);
+    ok('E2: a stroke drawn right after an erase starts a new drawing, not joined to the cut one',await inkNE()===2,await inkNE());
+    /* another group: nothing happens */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await pE.click('#rail [data-group="edit"]');await wE(250);
+    await eE(()=>__f.setTool('select'));
+    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
+    ok('E2: in another group the eraser end does nothing',await cutE()===1);
+    await pE.click('#rail [data-group="comment"]');await wE(250);
+    /* a touch during the eraser end drag adds nothing */
+    await resetE();await eE(()=>__f.setTool('pen'));await ink3();
+    await ptrE('pen',7,'pointerdown',200,100,EN);
+    const n7=await inkNE();await ptrE('touch',8,'pointerdown',300,300,{});await ptrE('touch',8,'pointerup',300,300,{});
+    await ptrE('pen',7,'pointerup',200,100,EN);await wE(100);
+    ok('E2: a touch during the eraser end drag adds nothing',await inkNE()===n7);
+    /* EC3: in the Rectangle tool, a touch during the eraser end drag draws no shape and adds no undo step */
+    await resetE();await eE(()=>__f.setTool('rect'));await addE({k:'shape',id:'ec3',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await ptrE('pen',9,'pointerdown',340,325,EN);await ptrE('pen',9,'pointermove',342,326,{buttons:32});await wE(50);
+    await ptrE('touch',10,'pointerdown',500,500,{});await ptrE('touch',10,'pointermove',540,540,{});await wE(30);await ptrE('touch',10,'pointerup',540,540,{});
+    await ptrE('pen',9,'pointerup',342,326,EN);await wE(120);
+    ok('EC3: a touch during the eraser end drag in the Rectangle tool draws no shape and adds no undo step',await idsE()===''&&await stepsE()===1,[await idsE(),await stepsE()]);
+    /* ECN1: the ring returns when the window loses focus during an eraser end drag */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await ptrE('pen',11,'pointerdown',200,100,EN);
+    const forced1=await eE(()=>__f.PenRing.forced);
+    await eE(()=>window.dispatchEvent(new Event('blur')));await wE(50);
+    ok('ECN1: the eraser end sets the ring, and a blur clears it',forced1==='eraser'&&await eE(()=>__f.PenRing.forced===null),forced1);
+    await ptrE('pen',11,'pointerup',200,100,EN);await wE(100);
+    /* EFN4: an element losing focus mid-drag leaves the ring alone; a window blur clears it; a press in a typing field goes to the field */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await ptrE('pen',11,'pointerdown',200,100,EN);
+    await eE(()=>{const i=document.createElement('input');document.body.append(i);i.focus();i.blur();i.remove();});await wE(50);
+    const forcedEl=await eE(()=>__f.PenRing.forced);
+    await eE(()=>window.dispatchEvent(new Event('blur')));await wE(50);
+    ok('EFN4: an element losing focus during an eraser end drag leaves the ring on the eraser; a window blur clears it',forcedEl==='eraser'&&await eE(()=>__f.PenRing.forced===null),forcedEl);
+    await ptrE('pen',11,'pointerup',200,100,EN);await wE(100);
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    const taE=await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,200,100),ta=document.createElement('textarea');
+      v.pg.append(ta);ta.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerType:'pen',pointerId:15,isPrimary:true,button:5,buttons:32,clientX:c.x,clientY:c.y}));
+      const r={cur:!!f.Eraser.cur,drag:!!f.Drag.cur,forced:f.PenRing.forced};ta.remove();return r;});
+    ok('EFN4: an eraser end press in a typing field erases nothing and starts no drag',!taE.cur&&!taE.drag&&!taE.forced&&await idsE()==='e1'&&await stepsE()===0,taE);
+    /* EF2: a touch on a measurement's label during an eraser end drag in Select doesn't move the label */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();await addE({k:'measure',id:'ef2m',x:300,y:700});
+    const ef2lab=()=>eE(()=>JSON.stringify(__f.App.pages[0].objs.find(o=>o.id==='ef2m')?.lab||null));
+    const ef2l0=await ef2lab();
+    await ptrE('pen',16,'pointerdown',200,100,EN);
+    const ef2r=await eE(()=>{const g=document.querySelector('.ob-ms .mlab');if(!g) return null;const r=g.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,mk=(t,px,py)=>(document.elementFromPoint(px,py)||g).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:17,isPrimary:true,button:t==='pointermove'?-1:0,buttons:t==='pointerup'?0:1,clientX:px,clientY:py}));
+      mk('pointerdown',x,y);mk('pointermove',x+30,y+20);mk('pointermove',x+60,y+40);mk('pointerup',x+60,y+40);return true;});
+    await ptrE('pen',16,'pointerup',200,100,EN);await wE(100);
+    ok('EF2: a touch on a measurement label during an eraser end drag in Select moves nothing and adds no undo step',ef2r===true&&await ef2lab()===ef2l0&&await stepsE()===1&&await idsE()==='e1,ef2m',[ef2r,ef2l0,await ef2lab(),await stepsE()]);
+    /* EFN5: a throw while a drag starts leaves no stuck Eraser.cur, so a later press on the desk still works */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'efn5',x:300,y:300});
+    const errN5=errs.length;
+    await eE(()=>{const T=__f.ObjTypes.note,e0=T.erase;T.erase=function(){T.erase=e0;throw new Error('efn5 boom');};});
+    await ptrE('pen',18,'pointerdown',310,310,EN);await wE(50);
+    const stuck5=await eE(()=>[!!__f.Eraser.cur,!!__f.Drag.cur]);
+    await ptrE('pen',18,'pointerup',310,310,EN);await wE(50);
+    const got5=errs.splice(errN5);
+    await ptrE('mouse',1,'pointerdown',310,310);await ptrE('mouse',1,'pointerup',310,310);await wE(100);
+    ok('EFN5: a throw while an erase starts leaves no stuck Eraser.cur, and a later press selects as usual',got5.length===1&&/efn5 boom/.test(got5[0])&&!stuck5[0]&&!stuck5[1]&&await eE(()=>__f.Sel.ids.has('efn5')),[got5,stuck5]);
+    /* EG2: a throw in the first rub after an object was already hit leaves no 'Erase' step and the objects in place */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'shape',id:'eg2s',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'note',id:'eg2n',x:310,y:310});
+    const errG2=errs.length;
+    await eE(()=>{const T=__f.ObjTypes.note,e0=T.erase;T.erase=function(){T.erase=e0;throw new Error('eg2 boom');};});
+    await ptrE('pen',19,'pointerdown',320,320,EN);await wE(50);
+    const eg2=await eE(()=>[!!__f.Eraser.cur,__f.History.undo.length,__f.App.pages[0].objs.map(o=>o.id).join()]);
+    await ptrE('pen',19,'pointerup',320,320,EN);await wE(50);
+    const gotG2=errs.splice(errG2);
+    ok('EG2: a throw in the first rub after an object was hit leaves no Erase step and keeps the objects',gotG2.length===1&&/eg2 boom/.test(gotG2[0])&&!eg2[0]&&eg2[1]===0&&eg2[2]==='eg2s,eg2n',[gotG2,eg2]);
+    /* EG1: a throw in the last frame (a rAF pending at release) leaves no stuck Eraser.cur, so a later press on the desk still works */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'eg1n',x:300,y:300});await addE({k:'shape',id:'eg1s',x:300,y:500,w:80,h:50,fill:'#ffff00'});
+    const errG1=errs.length;
+    await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),L0=v.layer;
+      const fire=(t,px,py)=>{const c=f.nativeToClient(v,px,py);document.elementFromPoint(c.x,c.y).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:20,isPrimary:true,button:t==='pointerdown'?5:-1,buttons:t==='pointerup'?0:32,clientX:c.x,clientY:c.y}));};
+      fire('pointerdown',310,310);fire('pointermove',320,330);
+      v.layer=function(){v.layer=L0;throw new Error('eg1 boom');};
+      fire('pointerup',320,330);});
+    await wE(100);
+    const stuckG1=await eE(()=>[!!__f.Eraser.cur,!!__f.Drag.cur]);
+    errs.splice(errG1);
+    await eE(()=>__f.History.clear());
+    ok('EG1: a throw in the last frame of an erase leaves no stuck Eraser.cur',!stuckG1[0]&&!stuckG1[1],stuckG1);
+    /* EC2: the eraser end on a note's popup erases nothing, leaves the popup open and the tool unchanged */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'ec2n',x:300,y:300});
+    await eE(()=>{const p=__f.App.pages[0];__f.CmPop.open(p.objs.find(o=>o.id==='ec2n'),p);});await wE(300);
+    const hd=await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),r=document.querySelector('.cm-pop .cm-ph').getBoundingClientRect(),n=f.clientToNative(v,r.left+r.width/2,r.top+r.height/2);return {cx:r.left+r.width/2,cy:r.top+r.height/2,nx:n.x,ny:n.y};});
+    await addE({k:'shape',id:'ec2s',x:hd.nx-40,y:hd.ny-25,w:80,h:50,fill:'#ffff00'});
+    await eE(h=>{const t=document.querySelector('.cm-pop .cm-ph'),mk=(type,x,y)=>t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:12,isPrimary:true,button:type==='pointerdown'?5:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:32,clientX:x,clientY:y}));mk('pointerdown',h.cx,h.cy);mk('pointermove',h.cx+3,h.cy);mk('pointerup',h.cx+3,h.cy);},hd);await wE(150);
+    ok('EC2: the eraser end on a note’s popup erases nothing beneath it, leaves it open and the tool unchanged',await idsE()==='ec2n,ec2s'&&await eE(()=>!!document.querySelector('.cm-pop'))&&await toolE()==='select'&&await stepsE()===0,[await idsE(),await stepsE()]);
+    await eE(()=>__f.CmPop.close());
+    /* EC1: a cancelled erase after autosave kept the half-erased state: Escape must leave the library with the restored one */
+    await resetE();await addE({k:'shape',id:'ec1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    const kept=()=>eE(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return !!st&&st.snap.pages.some(j=>j.includes('"ec1"'));});
+    const settle=()=>pE.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
+    await eE(()=>__f.markDirty());await settle();
+    const keptBefore=await kept();
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',342,326);await wE(50);
+    await eE(()=>{__f.Lib.save();});await settle();
+    const keptMid=await kept();
+    await pE.keyboard.press('Escape');await wE(150);
+    const back1=await idsE();
+    await settle();await wE(300);await settle();
+    ok('EC1: Escape after autosave kept the half-erased state leaves the restored state in the library',keptBefore&&!keptMid&&back1==='ec1'&&await kept(),[keptBefore,keptMid,back1]);
+    await ptrE('mouse',1,'pointerup',342,326);await wE(100);
+    /* the keys */
+    await eE(()=>{__f.setTool('pen');__f.CmStyle.save('ink',{sw:2});});
+    await keyE(']');ok('E1: ] thickens the Pen one rung',await inkSwE()===3);
+    await keyE('[');await keyE('[');ok('E1: [ thins it',await inkSwE()===1.5);
+    await eE(()=>__f.CmStyle.save('ink',{sw:2.5}));await keyE(']');ok('E1: from between two rungs, the next rung up',await inkSwE()===3);
+    await eE(()=>__f.CmStyle.save('ink',{sw:24}));const pv=await keyE(']');ok('E1: at the top of the Pen ladder it stays',await inkSwE()===24&&pv===true);
+    await eE(()=>__f.CmStyle.save('ink',{sw:0.5}));await keyE('[');ok('E1: and at the bottom',await inkSwE()===0.5);
+    await eE(()=>__f.CmStyle.save('ink',{sw:2}));
+    await keyE(']',{altKey:true});ok('E1: ] with Alt alone works',await inkSwE()===3);
+    await keyE(']',{altKey:true,ctrlKey:true});ok('E1: ] with Ctrl+Alt (AltGr) works',await inkSwE()===4);
+    const pc=await keyE(']',{ctrlKey:true});ok('E1: Ctrl alone does nothing',await inkSwE()===4&&pc===false);
+    await keyE(']',{metaKey:true});ok('E1: Cmd does nothing',await inkSwE()===4);
+    await eE(()=>{__f.setTool('eraser');__f.CmStyle.save('eraser',{size:10});});
+    await keyE(']');ok('E1: ] enlarges the Eraser along its ladder',await erSzE()===12);
+    await eE(()=>__f.CmStyle.save('eraser',{size:7}));await keyE('[');ok('E1: [ from between rungs goes to the next one down',await erSzE()===6);
+    await eE(()=>__f.CmStyle.save('eraser',{size:60}));await keyE(']');ok('E1: the Eraser stops at 60',await erSzE()===60);
+    await eE(()=>__f.CmStyle.save('eraser',{size:2}));await keyE('[');ok('E1: and at 2',await erSzE()===2);
+    await eE(()=>{__f.setTool('select');});const pn=await keyE(']');ok('E1: a tool without a size leaves the keys alone',pn===false&&await erSzE()===2);
+    /* typing in a text field */
+    await eE(()=>{__f.setTool('pen');__f.CmStyle.save('ink',{sw:2});const i=document.createElement('input');i.type='text';i.id='tmp-ti';document.body.append(i);i.focus();});
+    const tp=await eE(()=>{const ev=new KeyboardEvent('keydown',{key:']',bubbles:true,cancelable:true});document.querySelector('#tmp-ti').dispatchEvent(ev);return ev.defaultPrevented;});
+    ok('E1: typing ] in a text field does nothing',tp===false&&await inkSwE()===2);
+    await eE(()=>document.querySelector('#tmp-ti').remove());
+    /* with the Eraser's options open and a slider focused, ] changes the stored size and the slider */
+    await eE(()=>{__f.setTool('eraser');__f.CmStyle.save('eraser',{size:10});});
+    await pE.click('#strip [data-tool="eraser"]');await wE(300);
+    ok('E1: the options are open',await eE(()=>__f.ToolOpts.isOpen('eraser')));
+    await eE(()=>document.querySelector('.to-pop input[type=range]').focus());
+    await pE.keyboard.press(']');await wE(150);
+    ok('E1: with the options open and the slider focused, ] changes the size and the slider',await erSzE()===12&&await eE(()=>+document.querySelector('.to-pop input[type=range]').value)===12,[await erSzE()]);
+    await pE.keyboard.press('Escape');await wE(120);
+    /* a saved size survives a reload */
+    await eE(()=>__f.CmStyle.save('eraser',{size:23}));await pE.reload();await pE.waitForFunction(()=>window.__f);
+    ok('a saved Eraser size survives a reload',await eE(()=>__f.CmStyle.get('eraser').size===23));
+    await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pE.close();
+  }
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -1397,6 +1867,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fc11.setFiles(f10);await p8.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.App.pages.length===6,null,{timeout:10000}).catch(()=>{});
   await e8(()=>{__f.Layout.side(true);__f.setSideTab('comments');});
   ok('Folio reads the saved comments back as the file’s own',await p8.waitForFunction(()=>__f.FileCm.list.length>=10,null,{timeout:10000}).then(()=>true,()=>false),await e8(()=>[__f.App.docName,__f.FileCm.list.length]));
+  const gk8=await e8(()=>__f.FileCm.list.map(e=>[e.sub,e.g&&e.g.k]));
+  ok('comments.pdf’s file comments have a geometry: the ink one is ink, the highlight quads, the square a rect',gk8.length>=10&&gk8.every(x=>x[1])&&gk8.some(x=>x[0]==='Ink'&&x[1]==='ink')&&gk8.some(x=>x[0]==='Highlight'&&x[1]==='quads')&&gk8.some(x=>x[0]==='Square'&&x[1]==='rect'),gk8);
   /* ----- The file's own comments: hover, find in the list, delete; your name; the favicon follows the theme ----- */
   await e8(()=>{__f.goToPage(0);});await p8.waitForTimeout(500);
   const np=await e8(()=>{const f=__f,e=f.FileCm.list.find(x=>x.txt==='Check this'),p=f.App.pages[0],v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),V=p.view;
@@ -1434,6 +1906,142 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('your name is easy to find, and renaming signs your earlier comments',await e8(()=>__f.Author.get()==='Dana'&&document.querySelector('.cm-me-row .cm-name')?.textContent==='Dana'&&__f.App.pages[1].objs.find(o=>o.id==='g1').ann.by==='Dana'));
   ok('the favicon follows the theme',await e8(async()=>{const l=document.querySelector('link[rel="icon"]'),de=document.documentElement,w=()=>new Promise(r=>setTimeout(r,60));
     de.dataset.theme='dark';await w();const d=l.href.includes('%231C2027');de.dataset.theme='light';await w();return d&&l.href.includes('%23FAFBFC');}));
+  /* ----- v1.2.2 step D: the Eraser rubs out the file's own comments ----- */
+  {
+    const pF=await b.newPage({viewport:{width:1400,height:1000}});pF.on('pageerror',e=>errs.push(e.message));
+    await pF.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eF=(f,a)=>pF.evaluate(f,a),wF=ms=>pF.waitForTimeout(ms);
+    await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
+    const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);await fcF.setFiles(path.join(D7,'comments.pdf'));
+    await pF.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.FileCm.list.length>=10,null,{timeout:15000});
+    await pF.click('#rail [data-group="comment"]');await wF(300);
+    await eF(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await wF(500);
+    const ptrF=(type,px,py)=>eF(([type,px,py])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([px,py,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,px,py]);
+    const rubF=async(pts,hold)=>{await ptrF('pointerdown',pts[0][0],pts[0][1]);for(const q of pts.slice(1)){await ptrF('pointermove',q[0],q[1]);await wF(15);}if(hold) return;await ptrF('pointerup',pts.at(-1)[0],pts.at(-1)[1]);await wF(150);};
+    const goneF=()=>eF(()=>(__f.App.clean.gone||[]).map(g=>g.id).join());
+    const goneN=()=>eF(()=>(__f.App.clean.gone||[]).length);
+    const subsF=()=>eF(()=>{const g=new Set((__f.App.clean.gone||[]).map(x=>x.id));return __f.FileCm.list.filter(e=>g.has(e.id)).map(e=>e.sub).sort().join();});
+    const outF=()=>eF(()=>document.querySelectorAll('.er-fc').length);
+    const stepF=()=>eF(()=>__f.History.undo.length);
+    /* the outline shows while rubbing, nothing goes until release, the note's reply goes with it */
+    const s0F=await stepF();
+    await rubF([[400,70],[412,72]],true);await wF(100);
+    const duringF=[await outF(),await goneF()];
+    ok('D: a file comment touched by the Eraser is outlined while the drag runs, and not yet dropped',duringF[0]===1&&duringF[1]==='',duringF);
+    await SHOT(pF,'shot-eraser-fc-outline-1400.png');
+    await ptrF('pointerup',412,72);await wF(200);
+    ok('D: on release the note and its reply are dropped, the outline is gone, one undo step',await goneN()===2&&await outF()===0&&await stepF()===s0F+1&&await eF(()=>__f.History.undo.at(-1).label)==='Erase',[await goneF(),await stepF()]);
+    await rubF([[160,210],[180,210]]);await rubF([[130,370],[135,372]]);await rubF([[320,270],[330,274]]);
+    ok('D: the highlight, the square and the ink are erased too',await subsF()==='Highlight,Ink,Square,Text',await subsF());
+    /* the saved file lacks them */
+    const [dlF]=await Promise.all([pF.waitForEvent('download',{timeout:30000}),pF.click('#top [data-act="save"]')]);
+    const fF=path.join(D7,'erased-fc.pdf');await dlF.saveAs(fF);const FF=facts(fF);
+    ok('D: the saved file lacks the erased comments (facts annx)',FF.annx[0].map(a=>a.s).join()==='/Underline,/StrikeOut,/Line,/Circle,/FreeText,/Stamp',FF.annx[0].map(a=>a.s));
+    /* a drag over a Folio shape and a file comment: one undo step, undo brings both back */
+    await eF(()=>{const f=__f,p=f.App.pages[0];f.History.push('Shape');p.objs.push({id:'sF1',type:'shape',shape:'rect',stroke:'#c62828',sw:2,fill:'#ffff00',x:400,y:500,w:100,h:60,rot:0,ann:{by:'T',at:1,txt:''}});f.objsChanged(p);});await wF(200);
+    const g1F=await goneN(),s1F=await stepF();
+    await rubF([[200,462],[420,530]]);
+    const both=await eF(()=>({shape:__f.App.pages[0].objs.some(o=>o.id==='sF1'),gone:(__f.App.clean.gone||[]).length}));
+    ok('D: a drag over a Folio shape and a file comment is one undo step',!both.shape&&both.gone>g1F&&await stepF()===s1F+1,[both,g1F,s1F]);
+    await eF(()=>__f.History.undoNow());await wF(200);
+    ok('D: undo brings back the shape and the file comment together',await eF(()=>__f.App.pages[0].objs.some(o=>o.id==='sF1'))&&await goneN()===g1F);
+    /* Escape drops nothing */
+    const s2F=await stepF();
+    await rubF([[420,355],[430,357]],true);await wF(100);const o1F=await outF();
+    await pF.keyboard.press('Escape');await wF(100);await ptrF('pointerup',430,357).catch(()=>{});await wF(150);
+    ok('D: Escape mid-drag drops nothing and removes the outline',o1F===1&&await outF()===0&&await goneN()===g1F&&await stepF()===s2F,[o1F,await outF(),await stepF(),s2F]);
+    /* Remove hidden information on: nothing to erase */
+    await eF(()=>{__f.App.clean.annots=true;});
+    await rubF([[420,355],[430,357]]);
+    ok('D: with Remove hidden information on, the file’s comments are not erased',await goneN()===g1F&&await stepF()===s2F);
+    await eF(()=>{__f.App.clean.annots=false;});
+    /* review round, EBN4: Remove hidden information doesn't count the comments already erased or deleted */
+    const hidB=await eF(async()=>{const f=__f,g=new Set((f.App.clean.gone||[]).map(x=>x.id)),want=f.FileCm.list.filter(e=>!g.has(e.id)).length;
+      f.hiddenInfo();await new Promise(r=>{const t=setInterval(()=>{if(document.querySelector('.hid-row')){clearInterval(t);r();}},20);});
+      const row=[...document.querySelectorAll('.hid-row')].map(r=>r.textContent).find(t=>/Comments already in the file/.test(t))||'';
+      [...document.querySelectorAll('.dlg button')].find(x=>/Cancel/.test(x.textContent))?.click();
+      return {want,all:f.FileCm.list.length,row};});
+    ok('EBN4: Remove hidden information counts only the file’s comments still there',hidB.want<hidB.all&&hidB.row.includes(hidB.want+' comment'),hidB);
+    await wF(300);
+    /* EB1: a copy of a page erases the file's comments too, and they go from every copy */
+    const ptrC=(type,pi,px,py)=>eF(([type,pi,px,py])=>{const f=__f,p=f.App.pages[pi],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([pi,px,py,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,pi,px,py]);
+    const rubC=async(pi,pts,hold)=>{await eF(i=>__f.goToPage(i),pi);await wF(500);await ptrC('pointerdown',pi,pts[0][0],pts[0][1]);for(const q of pts.slice(1)){await ptrC('pointermove',pi,q[0],q[1]);await wF(15);}if(hold) return;await ptrC('pointerup',pi,pts.at(-1)[0],pts.at(-1)[1]);await wF(200);};
+    const g2F=await goneN(),n2F=await eF(()=>__f.App.pages.length);
+    await eF(()=>__f.Pages.duplicate([__f.App.pages[0]]));await wF(700);
+    await rubC(1,[[420,355],[430,357]],true);await wF(100);
+    const dupB=[await outF(),await goneN()];
+    await ptrC('pointerup',1,430,357);await wF(250);
+    ok('EB1: on a copy of the page a file comment is outlined, then dropped on release',dupB[0]===1&&dupB[1]===g2F&&await goneN()>g2F&&await eF(()=>__f.App.pages.length)===n2F+1,[dupB,g2F,await goneN()]);
+    await eF(()=>{__f.History.undoNow();__f.History.undoNow();});await wF(400);
+    ok('EB1: undo brings the comment back and removes the copy',await goneN()===g2F&&await eF(()=>__f.App.pages.length)===n2F);
+    /* EBN1: far from every file comment, nothing is touched */
+    await rubC(0,[[30,600],[90,600]]);
+    ok('EBN1: a rub far from the file’s comments touches none',await goneN()===g2F&&await stepF()===s2F);
+    /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
+    const slowB=ms=>eF(ms=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();F.load=()=>new Promise(r=>setTimeout(r,ms)).then(()=>{F.load=l0;return l0();});},ms);
+    await slowB(700);
+    await rubC(0,[[420,355],[430,357]],true);await wF(150);
+    const early=await outF();await wF(1000);
+    const late=await outF();
+    await ptrC('pointerup',0,430,357);await wF(250);
+    ok('EBN3: a drag still running when the list arrives outlines what its path touched, and drops it on release',early===0&&late===1&&await goneN()>g2F,[early,late,await goneN(),g2F]);
+    await eF(()=>__f.History.undoNow());await wF(300);
+    /* (b) released before it arrives: nothing dropped, and a toast says so */
+    await slowB(500);
+    await rubC(0,[[420,355],[430,357]]);await wF(900);
+    ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
+    /* EF1: a cancelled drag (Escape) says nothing when the list arrives; a drag released and followed at once by a second rub doesn't toast mid-rub */
+    const clrT=()=>eF(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const stillT=()=>eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)));
+    await wF(800);await clrT();await slowB(500);
+    await rubC(0,[[420,355],[430,357]],true);await wF(100);
+    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await wF(1000);
+    ok('EF1: a drag cancelled with Escape before the list arrives shows no toast',!await stillT()&&await goneN()===g2F&&await outF()===0);
+    await eF(()=>__f.FileCm.load());await clrT();await slowB(500);
+    await rubC(0,[[420,355],[430,357]]);
+    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await wF(1200);
+    const midRub=await stillT();
+    await ptrC('pointerup',0,430,357);await wF(300);
+    ok('EF1: a drag released and followed at once by a second rub shows no toast during the second',!midRub,midRub);
+    await eF(()=>__f.History.undoNow());await wF(300);await clrT();
+    await eF(()=>__f.FileCm.load());
+    /* EG3: two quick rubs, both released before the list arrives, show one toast */
+    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;F.load=()=>pr||(pr=new Promise(r=>setTimeout(r,3000)).then(()=>{F.load=l0;return l0();}));});/* one slow load both rubs wait on, long enough that both are released first */
+    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await wF(2500);
+    const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
+    ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
+    await clrT();await eF(()=>__f.FileCm.load());
+    await pF.close();
+    /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
+    const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
+    await pG.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eG=(f,a)=>pG.evaluate(f,a),wG=ms=>pG.waitForTimeout(ms);
+    await pG.goto('http://127.0.0.1:'+HP+'/index.html');await pG.waitForFunction(()=>window.__f);
+    const [fcG]=await Promise.all([pG.waitForEvent('filechooser'),pG.click('#hmain .tile[data-act="open"]')]);await fcG.setFiles(path.join(process.argv[2],'erase-fc.pdf'));
+    await pG.waitForFunction(()=>__f.App.pages.length===1&&__f.FileCm.list.length>=5,null,{timeout:15000}).catch(()=>{});
+    await pG.click('#rail [data-group="comment"]');await wG(300);
+    await eG(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await wG(500);
+    const kinG=await eG(()=>__f.FileCm.list.map(e=>e.sub+':'+(e.g&&e.g.k)).sort().join());
+    ok('D: erase-fc.pdf’s comments have the geometry kinds the eraser needs',kinG==='Ink:ink,Line:rect,PolyLine:poly,Polygon:poly,Squiggly:quads',kinG);
+    const oneG=(type,q)=>eG(([type,q])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,q[0],q[1]),t=document.elementFromPoint(c.x,c.y);
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,q]);
+    const rubG=async pts=>{await oneG('pointerdown',pts[0]);for(const q of pts.slice(1)){await oneG('pointermove',q);await wG(15);}await oneG('pointerup',pts.at(-1));await wG(150);};
+    const subsG=()=>eG(()=>{const g=new Set((__f.App.clean.gone||[]).map(x=>x.id));return __f.FileCm.list.filter(e=>g.has(e.id)).map(e=>e.sub).sort().join();});
+    /* the empty insides stay: the polygon's, the polyline's corner, the ink's gap */
+    await rubG([[145,163],[155,167]]);await rubG([[298,112],[304,114]]);await rubG([[145,492],[155,494]]);
+    ok('D: the empty inside of a polygon, a polyline’s empty corner and the gap between an ink’s lists are not erased',await subsG()==='',await subsG());
+    await rubG([[140,192],[160,192]]);
+    ok('D: touching a polygon’s drawn line erases it',await subsG()==='Polygon',await subsG());
+    await rubG([[340,192],[360,192]]);await rubG([[160,285],[180,285]]);await rubG([[140,542],[160,542]]);
+    ok('D: a polyline, a squiggly and the second list of an ink are erased by touching their drawn lines',await subsG()==='Ink,PolyLine,Polygon,Squiggly',await subsG());
+    await rubG([[330,302],[334,303]]);
+    ok('D: a diagonal line from a file is erased anywhere in its box (the known gap)',await subsG()==='Ink,Line,PolyLine,Polygon,Squiggly',await subsG());
+    await pG.close();
+  }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p9=await b.newPage({viewport:{width:1400,height:900}});
@@ -2162,6 +2770,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
   const ord26=await e17(async()=>{const d=await (await fetch('font-edited.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('');});
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
+  /* a record-only run for a left-out redacted page adds none of its glyphs to the twin fonts the extracted page shares (v1.1.6) */
+  const TWx=await e17(async()=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'rbtw',type:'redbox',rot:0,x:5,y:5,w:20,h:20});f.objsChanged(P[0]);
+    f.Pages.duplicate([P[0]]);const Q=f.App.pages,t1=Q[0].objs.find(o=>o.type==='text');t1.text='45 ¥';/* a yen sign: the file's subset font lacks it, the twin has it */
+    Q[1].objs=Q[1].objs.filter(o=>o.type!=='redbox');
+    const r=await f.Out.build([Q[1]],'Extracting');return [...r.bytes];});
+  fs.writeFileSync(path.join(D7,'twin-extract.pdf'),Buffer.from(TWx));
+  const TWi=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'twin-extract.pdf')+'");u="".join(o.ToUnicode.read_bytes().decode("latin1") for o in d.objects if isinstance(o,pikepdf.Dictionary) and "/ToUnicode" in o).upper();print(json.dumps({"euro":"20AC" in u,"cyr":"00A5" in u,"n":len(u)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('Extract keeps a twin font’s glyphs of the extracted page only: a letter used by an edit on a left-out redacted page isn’t listed',TWi.euro&&!TWi.cyr,TWi);
   /* ----- Size and color changed in the same Edit text session are saved (C2-3) ----- */
   const [fc26b]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26b.setFiles(path.join(D7,'font.pdf'));
@@ -2577,6 +3193,104 @@ print(json.dumps(o))`;
   await saveAu(path.join(D7,'pictured-saved.pdf'));
   const FPi=facts(path.join(D7,'pictured-saved.pdf'));
   ok('saving a page with a PDF image taken out and another partly under a redaction saves it as a picture',fs.existsSync(path.join(D7,'pictured-saved.pdf'))&&FPi.images>=1&&!/A page with two images/.test(FPi.text?.[0]||''),[FPi.images,FPi.text]);
+  /* ----- a picture wholly under a redaction leaves the saved file, though nothing was taken out of the page (v1.1.6) ----- */
+  const rbImg=async(f,n,marks)=>{await openAu(path.join(D7,f),n);await eAu(m=>{const x=__f,P=x.App.pages;x.History.push('Mark');m.forEach(([i,o])=>{P[i].objs.push({id:'rbi'+i,type:'redbox',rot:0,...o});x.objsChanged(P[i]);});},marks);};
+  const PH={x:60,y:185,w:240,h:155};
+  await rbImg('images.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-two.pdf'));
+  const FRi2=facts(path.join(D7,'redimg-two.pdf'));
+  const RIsz=f=>JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,f)+'");print(json.dumps([[[int(i.Width),int(i.Height)] for i in p.images.values()] for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  const RIt=RIsz('redimg-two.pdf');
+  ok('a picture wholly under a redaction leaves the saved file; the page stays text and its other picture (the 120x80 graphic) stays',FRi2.images===1&&/A page with two images/.test(FRi2.text?.[0]||'')&&JSON.stringify(RIt)==='[[[120,80]]]',[FRi2.images,FRi2.text,RIt]);
+  await rbImg('sharedimg.pdf',2,[[0,PH],[1,PH]]);await saveAu(path.join(D7,'redimg-all.pdf'));
+  const FRiA=facts(path.join(D7,'redimg-all.pdf'));
+  ok('a page whose only picture is under a redaction keeps no picture in the file',FRiA.images===0,[FRiA.images]);
+  await rbImg('sharedimg.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-one.pdf'));
+  const FRi1=facts(path.join(D7,'redimg-one.pdf'));
+  const RIs=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-one.pdf')+'");print(json.dumps([len(list(p.images.keys())) for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture shared by two pages and wholly under a redaction on one stays on the other',FRi1.images===1&&RIs[0]===0&&RIs[1]===1,[FRi1.images,RIs]);
+  /* a form XObject without /Resources draws with the page's: its picture stays when another is dropped */
+  await rbImg('formimg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-form.pdf'));
+  const RIf=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-form.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"sizes":sorted(int(v.Width) for v in x.values() if v.Subtype=="/Image"),"draws":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture drawn only by a form XObject without its own resources stays when another picture on the page is wholly under a redaction',RIf.names.includes('/ImLogo')&&RIf.names.includes('/Fm0')&&!RIf.names.includes('/ImPhoto')&&RIf.sizes.join()==='20'&&/\/Fm0 Do/.test(RIf.draws),[RIf.names,RIf.sizes]);
+  /* a picture a mark took out leaves pages and forms that share its resource dictionary but don't draw it (v1.1.6) */
+  const RIinfo=f=>JSON.parse(PYX(['-c',`import pikepdf,json
+d=pikepdf.open(r"${path.join(D7,f)}")
+def txt(p):
+    c=p.Contents
+    return "".join(x.read_bytes().decode("latin1") for x in (c if isinstance(c,pikepdf.Array) else [c]))
+o={"pages":[{"names":sorted(str(k) for k in p.Resources.XObject.keys()) if "/XObject" in p.Resources else [],"draws":txt(p)} for p in d.pages],
+"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image"),"forms":[]}
+for p in d.pages:
+    if "/XObject" in p.Resources:
+        for k,v in p.Resources.XObject.items():
+            if v.get("/Subtype")=="/Form": o["forms"].append({"names":sorted(str(x) for x in v.Resources.XObject.keys()) if "/Resources" in v and "/XObject" in v.Resources else [],"draws":v.read_bytes().decode("latin1")})
+print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
+  for(const [fx,lab] of [['sharedres.pdf','share one /Resources dictionary'],['inheritres.pdf','inherit /Resources from the page tree']]){
+    await rbImg(fx,2,[[0,PH]]);const on=fx.replace('.pdf','');await saveAu(path.join(D7,'redimg-'+on+'.pdf'));
+    const R=RIinfo('redimg-'+on+'.pdf');
+    ok('a picture wholly under a redaction leaves the file when two pages '+lab+' and the other page does not draw it; that page keeps its own picture',R.all.join()==='20'&&R.pages.length===2&&!R.pages[0].names.includes('/ImSecret')&&!R.pages[1].names.includes('/ImSecret')&&R.pages[1].names.includes('/ImOther')&&/\/ImOther Do/.test(R.pages[1].draws),[fx,R.all,R.pages.map(x=>x.names)]);
+  }
+  await rbImg('formres.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-formres.pdf'));
+  const RIfr=RIinfo('redimg-formres.pdf');
+  ok('a picture wholly under a redaction leaves the file when a form XObject uses the page’s own /Resources dictionary; the form keeps the picture it draws',RIfr.all.join()==='20'&&!RIfr.pages[0].names.includes('/ImSecret')&&RIfr.forms.length===1&&!RIfr.forms[0].names.includes('/ImSecret')&&RIfr.forms[0].names.includes('/ImOther')&&/\/ImOther Do/.test(RIfr.forms[0].draws),[RIfr.all,RIfr.pages[0].names,RIfr.forms]);
+  /* a page saved as a picture (a second picture only partly under the mark) still drops its picture from a page that shares its resources (v1.1.6) */
+  await rbImg('partres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-partres.pdf'));
+  const RIpa=RIinfo('redimg-partres.pdf');
+  ok('a page saved as a picture (a second picture is only partly under the mark) leaves no picture of its own in the file; the page that shares its resources keeps its own picture',RIpa.all.includes(20)&&!RIpa.all.includes(8)&&!RIpa.all.includes(30)&&RIpa.pages[1].names.includes('/ImOther')&&!RIpa.pages[1].names.includes('/ImSecret')&&!RIpa.pages[1].names.includes('/ImPart')&&/\/ImOther Do/.test(RIpa.pages[1].draws),[RIpa.all,RIpa.pages.map(x=>x.names)]);
+  /* a form listed but not drawn (its page was deleted) that draws the picture loses it too */
+  await rbImg('undrawnres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[1]]);});await saveAu(path.join(D7,'redimg-undrawnres.pdf'));
+  const RIud=RIinfo('redimg-undrawnres.pdf');
+  ok('a picture wholly under a redaction leaves the file when the shared resources list a form that draws it and no saved page draws that form',RIud.pages.length===1&&!RIud.all.includes(8)&&!RIud.pages[0].names.includes('/ImSecret')&&!RIud.pages[0].names.includes('/Fm0'),[RIud.all,RIud.pages.map(x=>x.names)]);
+  /* a picture drawn through a form on a page saved as a picture leaves pages that share the resources and list that form (v1.1.6) */
+  await rbImg('formpicres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-formpic.pdf'));
+  const RIfp=RIinfo('redimg-formpic.pdf');
+  ok('a picture drawn through a form on a page saved as a picture leaves the file; the page that shares its resources keeps its own picture and lists no form',!RIfp.all.includes(7)&&RIfp.all.includes(20)&&!RIfp.pages[1].names.includes('/Fm1')&&RIfp.pages[1].names.includes('/ImOther'),[RIfp.all,RIfp.pages.map(x=>x.names)]);
+  /* a duplicated page carries its own copy of the shared picture: that goes too, the picture it draws stays */
+  await rbImg('sharedres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.duplicate([f.App.pages[1]]);});
+  await saveAu(path.join(D7,'redimg-dup.pdf'));
+  const RIdp=RIinfo('redimg-dup.pdf');
+  ok('a duplicated page’s own copy of a picture under a redaction leaves the file; the duplicate still draws its other picture',RIdp.pages.length===3&&!RIdp.all.includes(8)&&RIdp.all.includes(20)&&RIdp.pages.slice(1).every(x=>x.names.includes('/ImOther')&&!x.names.includes('/ImSecret')&&/\/ImOther Do/.test(x.draws)),[RIdp.all,RIdp.pages.map(x=>x.names)]);
+  /* Extract of pages that leave the redacted one out */
+  for(const fx of ['sharedres.pdf','inheritres.pdf']){
+    await rbImg(fx,2,[[0,PH]]);
+    const EX=await eAu(async()=>{const f=__f,r=await f.Out.build([f.App.pages[1]],'Extracting');return [...r.bytes];});
+    const en='redimg-ex-'+fx.replace('.pdf','')+'.pdf';fs.writeFileSync(path.join(D7,en),Buffer.from(EX));
+    const REx=RIinfo(en);
+    ok('Extract of a page that shares resources with a redacted page keeps no picture of the redaction ('+fx+'); the page keeps its own picture',REx.pages.length===1&&!REx.all.includes(8)&&REx.all.includes(20)&&!REx.pages[0].names.includes('/ImSecret')&&/\/ImOther Do/.test(REx.pages[0].draws),[REx.all,REx.pages.map(x=>x.names)]);
+  }
+  /* a redacted page's thumbnail and private copy leave the file */
+  await rbImg('thumbpg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-thumb.pdf'));
+  const RIth=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-thumb.pdf')+'");p=d.pages[0];print(json.dumps({"keys":sorted(str(k) for k in p.obj.keys()),"all":sorted(int(x.Width) for x in d.objects if isinstance(x,pikepdf.Stream) and x.get("/Subtype")=="/Image")}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a redacted page keeps no /Thumb or /PieceInfo, nor the thumbnail’s picture',!RIth.keys.includes('/Thumb')&&!RIth.keys.includes('/PieceInfo')&&!RIth.all.includes(9)&&!RIth.all.includes(8),RIth);
+  /* a redacted page whose own content can't be decoded is saved as a picture: what is under the mark isn't kept */
+  await openAu(path.join(D7,'badflate.pdf'),1);
+  const BFpre=await eAu(()=>__f.TextModel.get(__f.App.pages[0]).then(m=>m.lines.map(l=>l.text).join(' ')));
+  await eAu(()=>{const x=__f,P=x.App.pages;x.History.push('Mark');P[0].objs.push({id:'rbbf',type:'redbox',rot:0,x:60,y:80,w:300,h:40});x.objsChanged(P[0]);});
+  await saveAu(path.join(D7,'redbad.pdf'));
+  const FRbd=facts(path.join(D7,'redbad.pdf'),{find:['BADFLATE-SECRET']});
+  ok('a redacted page whose content can’t be decoded is saved as a picture, with nothing of its text left under the mark',/BADFLATE-SECRET/.test(BFpre)&&FRbd.images>=1&&!FRbd.found?.includes('BADFLATE-SECRET'),[BFpre,FRbd.images,FRbd.found]);
+  /* Extract when a redacted page comes from a source pdf-lib can't open: that page is saved as a picture and has nothing to record (v1.1.6) */
+  await rbImg('sharedres.pdf',2,[[0,PH]]);
+  const UNx=await eAu(async()=>{const f=__f,s=f.App.sources.get(f.App.pages[0].src);s.bytes=new Uint8Array([1,2,3,4]);try{const r=await f.Out.build([f.App.pages[1]],'Extracting');return {n:r.bytes.length};}catch(e){return {err:String(e)};}});
+  ok('Extract of another page works when a redacted page comes from a source pdf-lib can’t open',UNx.n>100&&!UNx.err,UNx);
+  /* a record-only run (a left-out redacted page) draws no back zone: nothing of it reaches the writer (v1.3.0, with v1.1.6's record) */
+  await openAu(path.join(D7,'images.pdf'),1);
+  const RBk=await eAu(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),W=f.PdfWriter.prototype,w0=W.wmBehind,calls=[];
+    await f.ImgEdit.at({v,p,x:180,y:260},true);
+    f.History.push('Record only');
+    p.objs.push({id:'rkbk1',type:'shape',shape:'rect',x:80,y:300,w:200,h:40,rot:0,fill:'#0000FF',z:'back'},{id:'rkmk1',type:'redbox',rot:0,x:330,y:350,w:170,h:150});
+    f.objsChanged(p);
+    f.Pages.duplicate([p]);
+    const Q=f.App.pages,left=Q[0].id;
+    Q[1].objs=Q[1].objs.filter(o=>o.type!=='redbox'&&o.z!=='back');
+    W.wmBehind=function(pg,q,g){calls.push(q.id);return w0?w0.call(this,pg,q,g):undefined;};
+    try{
+      const r=await f.Out.build([Q[1]],'Extracting');
+      const leftOnly=calls.filter(i=>i===left).length;calls.length=0;
+      await f.Out.build([Q[0]],'Saving');
+      return {n:r.bytes.length,leftOnly,whole:calls.filter(i=>i===left).length,hid:Q[0].hid?.length||0};
+    }finally{if(w0) W.wmBehind=w0;else delete W.wmBehind;}});
+  ok('a record-only run for a left-out redacted page draws no back zone (Extract); the same page saved draws it',RBk.hid===1&&RBk.leftOnly===0&&RBk.whole>=1&&RBk.n>100,RBk);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
@@ -4067,7 +4781,20 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     const an5=await (await pdf.getPage(5)).getAnnotations(),an3=await (await pdf.getPage(3)).getAnnotations();
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
-  for(const n of [1,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
+  for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
+  /* the practice box ends 51 pt under the '10 m' label: tourBox(c,214) ends at b.top-214 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
+  const ER_BOXGAP=214-172+9;
+  const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
+    return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
+  /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
+  await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
+  const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
+    if(!n||!cv) return {n:!!n,cv:!!cv};
+    const vb=p.view,r=n.rect,a=f.nativeToClient(v,(r[0]+r[2])/2-vb[0]-6,vb[3]-(r[1]+r[3])/2-3),b=cv.getBoundingClientRect(),
+      px=cv.getContext('2d').getImageData(Math.round((a.x-b.left)/b.width*cv.width),Math.round((a.y-b.top)/b.height*cv.height),1,1).data;
+    return {rgb:[px[0],px[1],px[2]]};});
+  ok('the tour’s note is drawn on its page in the note’s yellow (it has an appearance stream)',!!nd42.rgb&&nd42.rgb[0]>220&&nd42.rgb[1]>170&&nd42.rgb[1]<230&&nd42.rgb[2]<110,nd42);
+  ok('the tour’s Annotate page has a step for the Eraser after the Pen’s, in order, and its practice area still ends above the footer (v1.2.2)',ta42.eraser&&ta42.pen>ta42.step&&ta42.step>ta42.stamp&&ta42.stamp>ta42.practice&&ta42.scale-ER_BOXGAP>38+8&&ta42.low>45,ta42);
   await e42(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'tz1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
   await p42.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
   const old42=await e42(()=>__f.App.docId);

@@ -422,9 +422,9 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 #desk:not([data-tool="select"]) .cmsvg :is(.q,.hit),#desk.space .cmsvg :is(.q,.hit){pointer-events:none}
 .ob-line::before{content:"";position:absolute;left:-4px;right:-4px;top:50%;height:14px;margin-top:-7px}
 .ob-note{filter:drop-shadow(0 1px 1px rgba(0,0,0,.2))}
-#desk:is([data-tool="note"],[data-tool="pen"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="textbox"]){cursor:crosshair}
+#desk:is([data-tool="note"],[data-tool="pen"],[data-tool="eraser"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="textbox"]){cursor:crosshair}
 #desk:is([data-tool="highlight"],[data-tool="underline"],[data-tool="strike"]){cursor:text}
-#desk:is([data-tool="pen"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="highlight"],[data-tool="underline"],[data-tool="strike"],[data-tool="whiteout"]) #pages>.pw{touch-action:none}
+#desk:is([data-tool="pen"],[data-tool="eraser"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="highlight"],[data-tool="underline"],[data-tool="strike"],[data-tool="whiteout"]) #pages>.pw{touch-action:none}
 .so-box.fixed{box-shadow:none;pointer-events:none}
 .so-q{position:absolute;box-shadow:0 0 0 1.5px var(--accent);border-radius:1px;transform-origin:50% 50%;pointer-events:none}
 .zbox.hlb{background:rgba(255,228,94,.4);border-color:#D9A800}
@@ -473,6 +473,7 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .cm-r{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:12.5px}
 .cm-r .cm-who{font-weight:500}
 .cm-r .cm-tx{-webkit-line-clamp:4}
+.er-fc{position:absolute;border-radius:2px;outline:2px dashed var(--accent);outline-offset:1px;background:var(--accent-soft);pointer-events:none}
 .cm-flash{position:absolute;border-radius:2px;outline:2px solid var(--accent);background:var(--accent-soft);pointer-events:none;animation:cmf 1.9s ease-out forwards}
 @keyframes cmf{0%,55%{opacity:1}to{opacity:0}}
 /* Comment properties */
@@ -1093,6 +1094,7 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 .to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 .to-choice{display:flex;gap:6px}
 .to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.to-note{font-size:12px;color:var(--ink-2);margin-top:6px}
 #strip .tool[data-tool="pen"]{position:relative}
 #strip .tool[data-tool="pen"]::after{content:"";position:absolute;left:21px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--pc,#c62828);border:2px solid currentColor;box-sizing:content-box;margin:-2px;pointer-events:none}
 html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
