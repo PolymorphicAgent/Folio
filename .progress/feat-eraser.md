@@ -85,7 +85,7 @@ $//'.
 
 - Check of step F: the tour check fails against the old tour (part 3: 139 passed, 1 failed) and passes with it (140); fixed a garbled sentence in status.md (the Annotate row on outlined file comments).
 ## Next step
-Review round 1 (below), then an Opus re-review of the round. After that, merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit S-pen-1/S-pen-3 and S-filecm-1 ticks, delete this note), done by the main session. Checkpoint (CP1) items for the user: erase each kind of file comment with the real PDF.js 3.11 build; the stylus's eraser end in the Annotate tools whose pages pan (does Chrome scroll instead?).
+Opus re-review of the fix round (main session). After that, merge prep (FOLIO_BUILD, root folio.html, roadmap History line, audit S-pen-1/S-pen-3 and S-filecm-1 ticks, delete this note), done by the main session. Checkpoint (CP1) items for the user: erase each kind of file comment with the real PDF.js 3.11 build; the stylus's eraser end in the Annotate tools whose pages pan (does Chrome scroll instead?).
 
 ## Review round 1 (the Opus review of 9a9abec, 2026-12-07)
 15 findings and 14 nits, all confirmed by a skeptic, plus one from the main session's browser check (EB3). The brief with the evidence and the main session's **Decision** for each is C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv122_fixes.md. One agent per group, in order; each item gets a check that fails without its fix (docs-only items excepted).
@@ -93,7 +93,7 @@ Review round 1 (below), then an Opus re-review of the round. After that, merge p
 - [x] Group B, the file's own comments: EB1 erasing on page copies; EB2 the 4000-number cap documented; EBN1 a box prefilter; EBN2 the total-cap check; EBN3 a list still loading (preload, a toast); EBN4 Remove hidden information's count; EB3 the tour's sticky note drawn (an appearance stream), audit S-filecm-1.
 - [x] Group C, the undo step and the eraser end: EC1 (must-fix) a cancelled erase and autosave; EC2 floating UI; EC3 one drag at a time; ECN1 (and ECN1b) the ring after a blur; ECN2 a real document switch in the M16 check; ECN3 the no-pan check.
 - [x] Group D, docs and checks: ED1 the panning tools; ED2 the 2560 screenshot; ED3 the tour's footer check; ED4 (and EDN1) extending.md; ED5 the roadmap; ED6 status.md; ED7 the CP1 checklist; EDN2 drawing.md; EDN3 files.md and toolopts.js's header.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 340, server 64, browser 772 passed, 0 failed, 0 known. Docs checked against the round's changes (nothing missing).
 
 - Review round 1, group A done: EA1 (ink prefilter R+sw/2), EA2 and EAN1 (`erHeadHit`: open/closed heads as their polygon, circle/square/diamond discs r, r*sqrt2, 1.3r; erLineHit takes head kinds), EA3 (unit checks: bowtie sides, a scrambled turned quad, a negative probe; fail without the sort), EAN2 (comment), EAN3 (`S.R` follows 'cmstyle' for the eraser mid-drag). Browser checks EA1, EA2, EAN3 in smoke.js's step C block fail on the old code; unit checks for heads/quads fail without their fixes. docs/notes/drawing.md has a bullet.
 
