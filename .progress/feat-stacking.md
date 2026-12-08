@@ -141,8 +141,12 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - [x] Docs checked against the code; README.md: the stacking line moved from 'Coming in version 2.0' into 'What it does' (Edit).
 - [ ] Merge preparation (FOLIO_BUILD, root folio.html, roadmap History line, audit checkboxes): left for the main session.
 
+## Fix round wrap-up
+- [x] All review-round items (groups A to E) ticked below. Suites on the final code: unit 365, server 64, browser 684 passed, 0 failed, 0 known (full run, 581 s; the sum of the three FOLIO_PART runs overcounts because each part repeats the head checks).
+- [x] Docs checked against the code; model.md gained the older-documents image-order line, files.md the cmExact and csBackPoint notes.
+
 ## Next step
-Review round 1, group D (an implementer agent), from the checklist at the end of this note.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
