@@ -1065,10 +1065,13 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
    over canvas 6, header and footer 7, the file's own form fields 8 (below Folio's objects, so a widget never catches a
    click meant for an object over it), front zone 9 (Folio's objects, moved and brought-forward images, covers,
    redboxes, Folio's own fields and links; the OCR layers too), Above watermark 10, comments 11, guides 12, find 13,
-   Measure's live drawing 14. Every layer has its own value, so no order depends on where it sits in the DOM. */
+   Measure's live drawing 14. Every layer has its own value except the OCR layers, which share 9 with the front zone and come after it in the DOM. */
 .ly-wm.behind{z-index:1}.ly-wm:not(.behind){z-index:10}
 .ly-links{z-index:4}.ly-over{z-index:6}.ly-hf{z-index:7}.ly-fields{z-index:8}
 .ly-objs>.ob.z-back{z-index:3}.ly-objs>.ob.z-in{z-index:5}.ly-objs>.ob.z-front{z-index:9}.ly-objs>.ob.z-ann,.ly-objs>.ob.cm{z-index:11}
+/* a taken-out image being dragged, resized or turned is in the front zone from its first move (the paint wrapper sets .moved); a back text box being edited comes up so its textarea shows over the images and layers above it */
+.ly-objs>.ob.z-in.moved{z-index:9}
+.ly-objs>.ob.z-back.editing{z-index:9;mix-blend-mode:normal}
 .ly-ocr,.textLayer.ly-otext{z-index:9}
 .ly-guides{z-index:12}.ly-find{z-index:13}.ly-mlive{z-index:14}
 /* tool options popover */

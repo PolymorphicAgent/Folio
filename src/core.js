@@ -294,6 +294,8 @@ function syncObjs(view){
   /* the page's one stacking order (stackZones, pdfimages.js): the DOM runs bottom to top, and the zone class gives the z-index */
   const Z=stackZones(view.p.objs||[],view.p.id,o=>imgN(view.p,o)),rank=new Map();
   for(const [zn,list] of [['z-back',Z.back],['z-in',Z.inPlace],['z-front',Z.front],['z-ann',Z.ann]]) for(const o of list){zc.set(o.id,zn);rank.set(o.id,rank.size);}
+  /* an older document's in-place images have no stored content order: load the page's images (once) and the screen is re-synced when they're in */
+  if(view.p.src!=null&&Z.inPlace.some(o=>o.from&&o.from.n==null)&&!ImgModel.peek(view.p)) ImgModel.want(view.p);
   const objs=(view.p.objs||[]).filter(o=>rank.has(o.id)).sort((a,b)=>rank.get(a.id)-rank.get(b.id));
   for(const o of objs){
     const T=ObjTypes[o.type];

@@ -296,7 +296,7 @@ async function ocrCanvas(p,S){
   /* paintPage's canvas keeps its gate (viewer.js gateCtx), which drops what is drawn after the first skipped image: compose on a plain copy */
   if(p.src!=null) c=ungate(c);
   const x=c.getContext('2d');
-  if(p.src!=null&&p.objs.some(o=>o.from)) await ImgModel.get(p).catch(()=>null);
+  if(p.src!=null&&p.objs.some(o=>o.from&&o.from.n==null)) await ImgModel.get(p).catch(()=>null);
   /* the images in the page's stacking order, bottom to top (stackZones): the back zone, images in place, the rest of the PDF, the front zone */
   const Z=stackZones(p.objs,p.id,o=>imgN(p,o)),pick=a=>a.filter(ocrImg),imgs=[...pick(Z.back),...pick(Z.inPlace),...pick(Z.front)];
   for(const o of pick(Z.back)) await drawImgObj(x,o,S);

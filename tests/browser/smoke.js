@@ -1552,6 +1552,31 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     return {hid:p.hid?.length,n:p.objs.filter(o=>o.type==='image').length,photo:!!photo,rot:!!rot,moved:!!el?.classList.contains('moved'),z:el&&getComputedStyle(el).zIndex};});
   ok('both images taken out of the PDF',tk11.hid===2&&tk11.n===1&&tk11.photo&&tk11.rot,tk11);
   ok('a moved image comes to the front on screen (above the page content after it)',tk11.moved&&tk11.z==='9',tk11);
+  {/* ZD1: a taken-out image in place comes to the front on its first move (drag), not at the drop; ZD2: a back text box being edited shows over the images; both put back as they were */
+    const zd0=await e11(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),ph=p.objs.find(o=>o.type==='image'&&o.from);window.__zdn=f.History.undo.length;f.History.push('Back in place');ph.x-=60;f.objsChanged(p);
+      const el=v.pg.querySelector(`.ob[data-oid="${ph.id}"]`),r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,z:getComputedStyle(el).zIndex,cls:el.className,id:ph.id,ox:ph.x};});
+    await p11.click('#strip [data-tool="select"]').catch(()=>{});
+    await p11.mouse.move(zd0.x,zd0.y);await p11.mouse.down();await p11.mouse.move(zd0.x+12,zd0.y+8,{steps:4});await p11.waitForTimeout(150);
+    const zd1=await e11(id=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).pg.querySelector(`.ob[data-oid="${id}"]`),o=__f.App.pages[0].objs.find(x=>x.id===id);return {z:getComputedStyle(el).zIndex,cls:el.className,x:o.x,y:o.y};},zd0.id);
+    await p11.mouse.up();await p11.waitForTimeout(200);
+    const zd1b=await e11(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),el=__f.Viewer.views.get(__f.App.pages[0].id).pg.querySelector(`.ob[data-oid="${id}"]`);return {z:getComputedStyle(el).zIndex,moved:o.x};},zd0.id);
+    ok('a taken-out image dragged from its place comes to the front on the first move (z 9 during the drag, as after the drop)',zd0.z==='5'&&/z-in/.test(zd0.cls)&&zd1.z==='9'&&zd1b.z==='9',[zd0,zd1,zd1b]);
+    await e11(()=>{while(__f.History.undo.length>window.__zdn+1) __f.History.undoNow();});await p11.waitForTimeout(500);/* the drag undone: the photo is in its place again */
+    const zd2=await e11(async id=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),ph=p.objs.find(o=>o.id===id);
+      f.History.push('Back text');
+      const t={id:'zd2t',type:'text',text:'Behind the photo',font:'sans',size:18,color:'#c00000',align:'left',lh:1.2,pad:2,auto:false,x:ph.x+20,y:ph.y+20,w:140,h:40,rot:0,z:'back'};
+      p.objs.push(t);f.objsChanged(p);f.Sel.set(p.id,[t.id],{quiet:true});
+      const pre=getComputedStyle(v.pg.querySelector(`.ob[data-oid="zd2t"]`)).zIndex;
+      f.TextEdit.start(t,p);
+      const el=v.pg.querySelector('.ob[data-oid="zd2t"]'),ta=el.querySelector('textarea'),r=ta.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      const res={pre,z:getComputedStyle(el).zIndex,blend:getComputedStyle(el).mixBlendMode,imgz:getComputedStyle(v.pg.querySelector(`.ob[data-oid="${id}"]`)).zIndex};
+      f.TextEdit.done();await new Promise(r=>setTimeout(r,100));
+      res.post=getComputedStyle(v.pg.querySelector('.ob[data-oid="zd2t"]')).zIndex;
+      p.objs=p.objs.filter(x=>x.id!=='zd2t');f.objsChanged(p);
+      return res;},zd0.id);
+    ok('a text box sent to the back shows over the in-place image while it is edited (z 9, not multiplied, above the image at 5) and goes back to its zone after',zd2.pre==='3'&&zd2.z==='9'&&zd2.blend==='normal'&&zd2.imgz==='5'&&zd2.post==='3',zd2);
+    await e11(()=>{while(__f.History.undo.length>window.__zdn) __f.History.undoNow();});/* back to the state before this block */
+  }
   const [dl17]=await Promise.all([p11.waitForEvent('download',{timeout:30000}),p11.click('#top [data-act="save"]')]);
   const f17=path.join(D7,'imgs.pdf');await dl17.saveAs(f17);await p11.waitForTimeout(200);
   const t17=await e11(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
@@ -1748,6 +1773,32 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       return {list,want,before,after};});});
     ok('an older document’s taken-out images, which have no stored content order, take the content’s order on screen once the page’s images load',
       d3a&&d3a.want.join()!==d3a.list.join()&&d3a.before.join()===d3a.list.join()&&d3a.after.join()===d3a.want.join(),d3a);
+  }
+  {/* ZD3: an older document shows the content's order on screen by itself (syncObjs starts the load), without Edit or a save */
+    let d3b=null;
+    await cwSave('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{d3b=await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),im=p.objs.filter(o=>o.type==='image'&&o.from);
+      const dom=()=>[...v.layer('objs').children].filter(e=>im.some(o=>o.id===e.dataset.oid)).map(e=>e.dataset.oid);
+      const want=im.slice().sort((a,b)=>a.from.n-b.from.n).map(o=>o.id),list=im.map(o=>o.id);
+      for(const o of im) delete o.from.n;
+      f.ImgModel.cache.clear();f.ImgModel.busy.clear();f.ImgModel.failed.clear();f.objsChanged(p);const before=dom();
+      for(let i=0;i<60&&dom().join()!==want.join();i++) await new Promise(r=>setTimeout(r,100));
+      return {list,want,before,after:dom()};});});
+    ok('an older document’s taken-out images take the content’s order on screen on their own, with no Edit group and no save',
+      d3b&&d3b.want.join()!==d3b.list.join()&&d3b.before.join()===d3b.list.join()&&d3b.after.join()===d3b.want.join(),d3b);
+  }
+  {/* ZD4: a save loads the page's images only for objects without a stored content order */
+    let d4=null;
+    await cwSave('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{d4=await pg.evaluate(async()=>{const f=__f,p=f.App.pages[0],im=p.objs.filter(o=>o.type==='image'&&o.from),zones=()=>f.PdfWriter.prototype.zones.call({},null,p,null);
+      const ids=Z=>Z.inPlace.filter(o=>o.from).map(o=>o.id),want=im.slice().sort((a,b)=>a.from.n-b.from.n).map(o=>o.id);
+      let gets=0;const g0=f.ImgModel.get;f.ImgModel.get=function(q){gets++;return g0.call(this,q);};
+      f.ImgModel.cache.clear();f.ImgModel.busy.clear();
+      const z1=ids(await zones()),withN={gets,cached:f.ImgModel.cache.size,order:z1};
+      for(const o of im) delete o.from.n;
+      const z2=ids(await zones());
+      f.ImgModel.get=g0;
+      return {want,withN,stripped:{gets,order:z2}};});});
+    ok('a save loads no page images when every taken-out image carries its content order, and still gets the order right when one does not',
+      d4&&d4.withN.gets===0&&d4.withN.cached===0&&d4.withN.order.join()===d4.want.join()&&d4.stripped.gets===1&&d4.stripped.order.join()===d4.want.join(),d4);
   }
   {/* an object between two moved images: list order is the order on screen and in the file */
     const o=await scRun('overlap.pdf',{pts:[[100,310],[350,200]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],im=p.objs.filter(o=>o.type==='image'&&o.from);f.History.push('Between');for(const i of im) i.x+=1;
@@ -2976,13 +3027,17 @@ print(json.dumps(out))`);
       await pF.evaluate(t=>localStorage.setItem('folio:theme',JSON.stringify(t)),th);await pF.reload();await pF.waitForFunction(()=>window.__f);
       const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
       await fcF.setFiles(path.join(D7,'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
-      await pF.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:360,w:140,h:50,rot:0,fill:'#C00000'},
-        {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fz',type:'shape',shape:'rect',x:300,y:430,w:140,h:40,rot:0,fill:'#FFFFFF',z:'back'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.objsChanged(pg);});
+      await pF.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:220,w:140,h:50,rot:0,fill:'#C00000'},
+        {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fz',type:'shape',shape:'rect',x:60,y:395,w:480,h:15,rot:0,fill:'#00C800',z:'back'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:110,color:'#C62828',opacity:0.5,rot:0,mode:'behind',pages:''};f.objsChanged(pg);f.WM.all();});
       await pF.waitForTimeout(900);
       const st=await pF.evaluate(()=>({cls:document.documentElement.className,theme:document.documentElement.dataset.theme||''}));
       const tp=await pF.evaluate(()=>{const r=document.querySelector('#top .t-r').getBoundingClientRect();return [Math.round(r.left-14),Math.round(r.top+6)];});/* the top bar's own background (the middle of its right group can be an icon) */
-      const px=await shot(pF,'fd-'+th,[tp,'.ob[data-oid="fw"]','.ob[data-oid="fr"]','.ob[data-oid="fk"]','.ob[data-oid="fh"]',[0,0],'.ob[data-oid="fz"]']);
-      await cF.close();return {st,px};
+      /* two rows of points across the page's centre, where the big BEHIND letters stand: one row over the green back shape (multiplied over a letter's stem, plain green between letters), one row over the watermark alone */
+      const rows=await pF.evaluate(()=>{const f=__f,p=f.App.pages[0],r=f.Viewer.views.get(p.id).pg.getBoundingClientRect(),s=r.width/p.w,xs=[];for(let x=70;x<=540;x+=5) xs.push(x);
+        return [372,402].map(y=>xs.map(x=>[Math.round(r.left+x*s),Math.round(r.top+y*s)]));});
+      const px=await shot(pF,'fd-'+th,[tp,'.ob[data-oid="fw"]','.ob[data-oid="fr"]','.ob[data-oid="fk"]','.ob[data-oid="fh"]',[0,0],...rows[0],...rows[1]]);
+      const n=rows[0].length,wmRow=px.slice(6,6+n),zRow=px.slice(6+n);
+      await cF.close();return {st,px:px.slice(0,6),wmRow,zRow};
     };
     const L=await run('light'),Dk=await run('dark'),Sy=await run('system');
     /* Chromium 141 darkened pages even where they declared only light (the case Folio detects: Opera's Force dark pages does too);
@@ -2995,7 +3050,9 @@ print(json.dumps(out))`);
     else ok('a browser that darkens pages despite only light is detected: Folio shows its own dark theme, chosen Light included',/\bfd\b/.test(L.st.cls)&&/fd-d/.test(L.st.cls)&&L.st.theme==='dark'&&/fd-d/.test(Dk.st.cls)&&/fd-d/.test(Sy.st.cls)&&Sy.st.theme==='dark',[L.st,Dk.st,Sy.st]);
     ok(honors?'forced dark flag on, Light chosen, in a Chromium that honors only light: the light interface, page items exact (whiteout white, red red, black black, yellow highlight)':'forced dark, Light chosen: the dark interface, page items exact (whiteout white, red red, black black, yellow highlight)',(honors?lum(L.px[0])>200:lum(L.px[0])<60)&&white(L.px[1])&&L.px[2][0]>170&&L.px[2][1]<40&&L.px[2][2]<40&&lum(L.px[3])<30&&yel(L.px[4]),L.px);
     ok('forced dark, Dark: page items keep their exact colors (whiteout white, red red, black black, yellow highlight)',lum(Dk.px[0])<60&&white(Dk.px[1])&&Dk.px[2][0]>170&&Dk.px[2][1]<40&&Dk.px[2][2]<40&&lum(Dk.px[3])<30&&yel(Dk.px[4]),Dk.px);
-    ok('forced dark: a white shape sent to the back and a Behind watermark (z table, multiply) keep their pixel colors: the shape stays white (Light and Dark)',white(L.px[6])&&white(Dk.px[6]),[L.px[6],Dk.px[6]]);
+    /* in this Chromium (it honors only light) nothing is forced, so this proves the colors stay as painted: the Behind watermark's letters stay red, and a green shape sent to the back is multiplied over a letter (darker green) and plain green elsewhere, under Light and Dark. */
+    const wmRed=r=>r.filter(c=>c[0]>200&&c[0]-c[1]>40&&Math.abs(c[1]-c[2])<15).length,zMul=r=>r.filter(c=>c[0]<60&&c[2]<60&&c[1]>60&&c[1]<150).length,zPlain=r=>r.filter(c=>c[0]<60&&c[2]<60&&c[1]>170).length;
+    ok('forced dark: the Behind watermark keeps its red and a colored shape sent to the back is multiplied over it (z table, multiply), under Light and Dark',[L,Dk].every(T=>wmRed(T.wmRow)>=3&&zMul(T.zRow)>=3&&zPlain(T.zRow)>=3),[L,Dk].map(T=>[wmRed(T.wmRow),zMul(T.zRow),zPlain(T.zRow)]));
     await bF.close();
   }
   /* ----- Forced dark, emulated (every build, in the default headless shell): a browser that darkens pages makes Folio show its own

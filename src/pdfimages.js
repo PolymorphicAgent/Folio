@@ -171,7 +171,7 @@ function imgN(p,o){
 
 /* ===== Images on each source page (PDF.js operator list, annotations left out) ===== */
 const ImgModel={
-  cache:new Map(),busy:new Map(),
+  cache:new Map(),busy:new Map(),failed:new Set(),
   peek(p){return p.src!=null?this.cache.get(p.src+':'+p.si)||null:null;},
   get(p){
     if(p.src==null) return Promise.resolve(null);
@@ -189,9 +189,16 @@ const ImgModel={
       const m={page,imgs};
       this.cache.set(k,m);
       /* in-place images without a stored content order (older documents) take their place in the screen's order now */
-      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&(q.objs||[]).some(o=>o.from&&o.from.n==null)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id)]) if(V) try{syncObjs(V);}catch(e){}
+      for(const q of App.pages) if(q.src===p.src&&q.si===p.si&&(q.objs||[]).some(o=>o.from&&o.from.n==null)) for(const V of [Viewer.views.get(q.id),Thumbs.views.get(q.id),Org.on?Org.views.get(q.id):null]) if(V) try{syncObjs(V);}catch(e){}
       return m;
     }catch(e){console.warn('images',e);return null;}
+  },
+  /* start loading a page's model without waiting (syncObjs, for an older document's in-place images); a page whose load failed isn't tried again */
+  want(p){
+    if(p.src==null) return;
+    const k=p.src+':'+p.si;
+    if(this.cache.has(k)||this.busy.has(k)||this.failed.has(k)) return;
+    this.get(p).then(m=>{if(!m) this.failed.add(k);},()=>{this.failed.add(k);});
   },
   warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p.src!=null) this.get(v.p);}
 };
@@ -408,7 +415,7 @@ Tools.add({id:'editimage',label:'Edit image',icon:'editImage',key:'m',
     else if(hit.p.src!=null) ImgModel.get(hit.p);
   };
 }
-bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgEdit.hinted.clear();IeHover.hide();});
+bus.on('reset',()=>{ImgModel.cache.clear();ImgModel.busy.clear();ImgModel.failed.clear();ImgEdit.hinted.clear();IeHover.hide();});
 bus.on('group',g=>{if(g==='edit') ImgModel.warm();});
 bus.on('tool',t=>{if(t==='edittext') ImgModel.warm();});
 bus.on('zoom',()=>IeHover.hide());
@@ -427,7 +434,8 @@ Boot.push(()=>{
     if(hit&&hit.p.src!=null) ImgEdit.at(hit,true);
   });
 });
-/* Moved images draw above the page's content on screen too (the .moved class; the zone class gives the order) */
+/* Moved images draw above the page's content on screen too: .moved is set exactly when fromFront(o), and head.html lifts a .z-in image
+   with it to the front zone's value, so a drag, resize or turn shows the order the drop gives (syncObjs sets the zone class) */
 {
   const I=ObjTypes.image,p0=I.paint;
   I.paint=function(o,el,v){p0.call(this,o,el,v);el.classList.toggle('moved',!!o.from&&fromFront(o));};
