@@ -84,6 +84,20 @@ for n in (1, 2):
     c.setFont('Helvetica', 12); c.drawString(72, H - 90, f'Shared picture page {n}.')
     c.drawImage(ImageReader(g), 72, H - 330, 216, 135); c.showPage()
 c.save()
+# ...and both pages share one indirect /Resources dictionary, as pages that inherit one from the page tree do
+import pikepdf
+with pikepdf.open(os.path.join(D, 'sharedimg.pdf'), allow_overwriting_input=True) as sp:
+    sp.pages[1].obj.Resources = sp.make_indirect(sp.pages[0].obj.Resources)
+    sp.save(os.path.join(D, 'sharedimg.pdf'))
+# A page whose logo is drawn only by a form XObject without /Resources of its own (it uses the page's), next to a photo
+fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
+def _img(w, h, rgb):
+    return pikepdf.Stream(fp, bytes(rgb) * (w * h), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=w, Height=h,
+                          ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+fm = pikepdf.Stream(fp, b'q 100 0 0 40 0 0 cm /ImLogo Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 40])
+fpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_img(8, 8, (200, 60, 60)), ImLogo=_img(20, 20, (30, 160, 70)), Fm0=fm))
+fpg.obj.Contents = fp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
+fp.save(os.path.join(D, 'formimg.pdf'))
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')

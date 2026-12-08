@@ -18,6 +18,8 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 ## Done
 - H1 to H3: `own()` in inPlace (src/streams.js); fixture sharedimg.pdf (tests/browser/page.py); three checks in smoke.js before the Fonts-as-paths section (all three failed on 5fbf6bf, pass now; part 2 run: 238 passed); audit S-redact-3, roadmap v1.1.6 row and section, pdf-output.md. Choice: mark box x60 y185 w240 h155 covers images.pdf's photo; checks use an explicit pikepdf one-liner for per-page image counts.
 
+- Review round 1, group 1 (H4 to H7): the prune in inPlace covers only names whose Do an edit dropped, keeps names drawn by resource-less forms and Type3 charprocs, and returns null (page as a picture) when one can't be read and a mark dropped a name; check for formimg.pdf fails on 268bcc8; check (a) also needs page text and the 120x80 image; sharedimg.pdf shares one indirect /Resources (check (c) fails with an in-place prune); testing.md names both fixtures.
+
 ## Wrap-up
 - [x] Suites: unit 296 passed, server 64 passed, browser 672 passed, 0 known (known-failures.json is {}); all on the final code.
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
@@ -27,11 +29,11 @@ Review round 1 (below), then an Opus re-review of the round, then the main sessi
 
 ## Review round 1 (the Opus review of 268bcc8, 2026-12-07)
 3 findings and 1 nit, all confirmed by a skeptic. The brief with the evidence and the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116_fixes.md. Each item gets a check that fails without its fix (H7 is docs only).
-- [ ] H4 The prune removes only the names this pass dropped, and keeps names drawn by resource-less form XObjects and Type3 fonts (a picture when one can't be read); a fixture and a check.
-- [ ] H5 Check (a): the page stays text and the remaining image is the 120x80 graphic.
-- [ ] H6 sharedimg.pdf: the two pages share one /Resources dictionary; check (c) proven against an in-place prune.
-- [ ] H7 testing.md: the two fixtures.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] H4 The prune removes only the names this pass dropped, and keeps names drawn by resource-less form XObjects and Type3 fonts (a picture when one can't be read); a fixture and a check.
+- [x] H5 Check (a): the page stays text and the remaining image is the 120x80 graphic.
+- [x] H6 sharedimg.pdf: the two pages share one /Resources dictionary; check (c) proven against an in-place prune.
+- [x] H7 testing.md: the two fixtures.
+- [x] The suites (unit, server, browser) after the round.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).

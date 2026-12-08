@@ -354,7 +354,7 @@ Object.assign(PdfWriter.prototype,{
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set(),edits=[];
-    let xo=null,owned=false;
+    let xo=null,owned=false,redDrop=false;
     /* this page's own resources, so unused images can go without touching pages that share them */
     const own=()=>{
       if(owned) return;
@@ -397,7 +397,7 @@ Object.assign(PdfWriter.prototype,{
         const q=csQuad(d.C,v);
         if(!hitsM(q)) continue;
         if(!under(q)) return null;
-        own();edits.push([d.i,'']);used.add(d.i);
+        own();edits.push([d.i,'']);used.add(d.i);redDrop=true;
       }
       /* nor can a form XObject's content: one touching a mark makes the page a picture too */
       const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
@@ -454,12 +454,33 @@ Object.assign(PdfWriter.prototype,{
     if(!edits.length&&!clip) return skip;
     const out='q\n'+clip+csReplace(src,ops,edits)+'\nQ\n',B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
-    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
-    /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
+    /* pictures this pass dropped leave the page, so saving drops them (sweepDoc), unless the new stream still draws them or a
+       form XObject or Type3 font without /Resources of its own (it uses the page's) does; when one of those can't be read:
+       a page that lost a picture to a mark is saved as a picture, any other keeps its pictures */
     if(xo){
-      const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
-      for(const [k] of xo.entries()){const n=k.decodeText();if(!keep.has(n)&&isImg(n)) xo.delete(k);}
+      const gone=new Set(edits.map(e=>ops[e[0]]).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name));
+      if(gone.size){
+        const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+        let ok=true;
+        const bare=[],fonts0=pLook(ctx,res0?.get(pNm('Font')),PDFDict);
+        for(const [,r] of xo0.entries()){const x=ctx.lookup(r);if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&!x.dict.get(pNm('Resources'))) bare.push(x);}
+        if(fonts0) for(const [,r] of fonts0.entries()){
+          const f=pLook(ctx,r,PDFDict);
+          if(pName(f?.get(pNm('Subtype')))!=='Type3'||f.get(pNm('Resources'))) continue;
+          const cp=pLook(ctx,f.get(pNm('CharProcs')),PDFDict);
+          if(cp) for(const [,c] of cp.entries()) bare.push(ctx.lookup(c));
+        }
+        for(const x of bare){
+          try{
+            const t=latin1(x instanceof PDFRawStream?decodePDFRawStream(x).decode():x.getUnencodedContents?x.getUnencodedContents():x.getContents());
+            for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null) keep.add(o.args[0].name);
+          }catch(e){ok=false;}
+        }
+        if(!ok&&redDrop) return null;
+        if(ok) for(const [k] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)) xo.delete(k);}
+      }
     }
+    pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
   }
 });

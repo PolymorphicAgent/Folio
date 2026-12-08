@@ -2174,7 +2174,9 @@ print(json.dumps(o))`;
   const PH={x:60,y:185,w:240,h:155};
   await rbImg('images.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-two.pdf'));
   const FRi2=facts(path.join(D7,'redimg-two.pdf'));
-  ok('a picture wholly under a redaction leaves the saved file; the page’s other picture stays',FRi2.images===1,[FRi2.images]);
+  const RIsz=f=>JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,f)+'");print(json.dumps([[[int(i.Width),int(i.Height)] for i in p.images.values()] for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
+  const RIt=RIsz('redimg-two.pdf');
+  ok('a picture wholly under a redaction leaves the saved file; the page stays text and its other picture (the 120x80 graphic) stays',FRi2.images===1&&/A page with two images/.test(FRi2.text?.[0]||'')&&JSON.stringify(RIt)==='[[[120,80]]]',[FRi2.images,FRi2.text,RIt]);
   await rbImg('sharedimg.pdf',2,[[0,PH],[1,PH]]);await saveAu(path.join(D7,'redimg-all.pdf'));
   const FRiA=facts(path.join(D7,'redimg-all.pdf'));
   ok('a page whose only picture is under a redaction keeps no picture in the file',FRiA.images===0,[FRiA.images]);
@@ -2182,6 +2184,10 @@ print(json.dumps(o))`;
   const FRi1=facts(path.join(D7,'redimg-one.pdf'));
   const RIs=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-one.pdf')+'");print(json.dumps([len(list(p.images.keys())) for p in d.pages]))'],{stdio:['ignore','pipe','pipe']}).toString());
   ok('a picture shared by two pages and wholly under a redaction on one stays on the other',FRi1.images===1&&RIs[0]===0&&RIs[1]===1,[FRi1.images,RIs]);
+  /* a form XObject without /Resources draws with the page's: its picture stays when another is dropped */
+  await rbImg('formimg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-form.pdf'));
+  const RIf=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-form.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"sizes":sorted(int(v.Width) for v in x.values() if v.Subtype=="/Image"),"draws":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture drawn only by a form XObject without its own resources stays when another picture on the page is wholly under a redaction',RIf.names.includes('/ImLogo')&&RIf.names.includes('/Fm0')&&!RIf.names.includes('/ImPhoto')&&RIf.sizes.join()==='20'&&/\/Fm0 Do/.test(RIf.draws),[RIf.names,RIf.sizes]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
