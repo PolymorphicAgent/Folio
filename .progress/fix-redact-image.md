@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Review round 3 (below), then an Opus re-review of the round, then the main session's browser check and merge preparation.
+Opus re-review of the fix round (main session)
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -55,6 +55,7 @@ Review round 3 (below), then an Opus re-review of the round, then the main sessi
 - [x] The suites (unit, server, browser) after the round.
 
 - Review round 3, group 1 (H11 to H14): `recordOut` in the picture branch (save.js), dropGone follows only drawn forms and removes undrawn forms that reach a recorded ref, an unreadable redacted page returns null from inPlace, fixtures partres, undrawnres, badflate and three smoke checks (all three fail on ed77f62: 242 passed, 3 failed; part 2 now 245). Docs: status, pdf-output, audit (S-redact-3 Check line, new S-redact-5), roadmap (v1.1.6 bullet, v1.3.0 merge note), testing.
+- Review round 3 suites on the final code: unit 296 passed, server 64 passed, browser 679 passed, 0 known (known-failures.json is {}). Docs checked against round 3's commits (status, pdf-output, audit, roadmap, testing already updated; files/model/extending/decisions need nothing: no UI, key or API change).
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
