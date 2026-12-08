@@ -333,7 +333,7 @@ const Eraser={
         if(this.cur===S){for(const s of S.path) fcSeg(s);return;}
         /* released before the list came: nothing changes now, but say so if the rub would have touched a file comment */
         const hit=S.path.some(Sg=>S.fc.some(c=>c.test(Sg,S.R)));
-        if(hit&&S.released&&!S.dead&&!this.cur) toast('Rub again: the file’s comments were still loading.');
+        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
       });
     };
     const seg=(x0,y0,x1,y1)=>{
@@ -376,7 +376,7 @@ const Eraser={
       for(const el of S.pend.values()) el.remove();
     };
     /* a throw here would leave Eraser.cur set with no drag to clear it */
-    try{fcStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();throw err;}
+    try{fcStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();if(S.pushed) History.revert(S.entry);throw err;}
     S.last={x:hit.x,y:hit.y};
     Drag.track(e,ev=>{
       if(S.dead||!App.pages.includes(p)) return;
@@ -387,10 +387,11 @@ const Eraser={
       }
     },()=>{
       if(S.dead||!App.pages.includes(p)){stop();return;}
-      if(S.raf) frame();
-      const ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
+      /* clear the drag first: a throw in the last frame must not leave Eraser.cur set (frame needs only S.dirty, S.work and v) */
+      const pend=S.raf,ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
       S.released=true;
       stop();
+      if(pend) frame();
       if(ids.length&&tokOk){first();FileCm.drop(ids);}
       if(S.pushed){objsChanged(p);Sel.prune();}
     },()=>{

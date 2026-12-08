@@ -1483,15 +1483,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eE(async()=>{await __f.newBlank();});await wE(700);
     const sw0=await eE(()=>[!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.length,!!__f.Eraser.cur]);
     await addE({k:'shape',id:'nb1',x:300,y:400,w:80,h:50,fill:'#ffff00'});/* the new document has a shape under the drag's path */
-    await ptrE('mouse',1,'pointermove',340,425);await wE(60);await ptrE('mouse',1,'pointerup',340,425);await wE(100);
-    const sw1=await eE(()=>[__f.History.undo.length,__f.App.pages[0].objs.length]);
+    /* pointer 1 is nominally still down: a fresh rub with pointer 2 must erase it (without the reset handler Eraser.cur and Drag.cur stay set and the press is eaten) */
+    await downE('mouse',2,[340,420]);await ptrE('mouse',2,'pointermove',342,426);await wE(60);await ptrE('mouse',2,'pointerup',342,426);await wE(100);
+    const sw1=await eE(()=>[__f.History.undo.length,__f.App.pages[0].objs.length,__f.History.undo.at(-1)?.label]);
+    await eE(()=>__f.History.undoNow());await wE(100);
+    sw1.push(await idsE());
+    await ptrE('mouse',1,'pointerup',340,425);await wE(50);
     const blkSw=await eE(()=>__f.App.docId);
     await eE(async i=>{await __f.Docs.activate(i);},docSw);await wE(700);
     const sw2=await eE(()=>({ids:__f.App.pages[0].objs.map(o=>o.id).join(),top:__f.History.undo.at(-1)?.label,n:__f.History.undo.length}));
     await eE(()=>__f.History.undoNow());await wE(150);
     const sw3=await idsE();
     await eE(async i=>{await __f.Docs.close(i);},blkSw);await wE(500);
-    ok('a real document switch mid-drag ends the drag; the new document keeps its shape and has no undo step; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw1[0]===0&&sw1[1]===1&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
+    ok('a real document switch mid-drag ends the drag; a fresh rub in the new document erases its shape in one step and undo restores it; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw1[0]===1&&sw1[1]===0&&sw1[2]==='Erase'&&sw1[3]==='nb1'&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
     /* the ring's diameter is twice the radius times the zoom; the options and the keys */
     await resetE();await eE(()=>{__f.CmStyle.save('eraser',{size:20});});
     await pE.mouse.move(600,400);await pE.mouse.move(604,404);await wE(100);
@@ -1638,6 +1642,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const got5=errs.splice(errN5);
     await ptrE('mouse',1,'pointerdown',310,310);await ptrE('mouse',1,'pointerup',310,310);await wE(100);
     ok('EFN5: a throw while an erase starts leaves no stuck Eraser.cur, and a later press selects as usual',got5.length===1&&/efn5 boom/.test(got5[0])&&!stuck5[0]&&!stuck5[1]&&await eE(()=>__f.Sel.ids.has('efn5')),[got5,stuck5]);
+    /* EG2: a throw in the first rub after an object was already hit leaves no 'Erase' step and the objects in place */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'shape',id:'eg2s',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'note',id:'eg2n',x:310,y:310});
+    const errG2=errs.length;
+    await eE(()=>{const T=__f.ObjTypes.note,e0=T.erase;T.erase=function(){T.erase=e0;throw new Error('eg2 boom');};});
+    await ptrE('pen',19,'pointerdown',320,320,EN);await wE(50);
+    const eg2=await eE(()=>[!!__f.Eraser.cur,__f.History.undo.length,__f.App.pages[0].objs.map(o=>o.id).join()]);
+    await ptrE('pen',19,'pointerup',320,320,EN);await wE(50);
+    const gotG2=errs.splice(errG2);
+    ok('EG2: a throw in the first rub after an object was hit leaves no Erase step and keeps the objects',gotG2.length===1&&/eg2 boom/.test(gotG2[0])&&!eg2[0]&&eg2[1]===0&&eg2[2]==='eg2s,eg2n',[gotG2,eg2]);
+    /* EG1: a throw in the last frame (a rAF pending at release) leaves no stuck Eraser.cur, so a later press on the desk still works */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'eg1n',x:300,y:300});await addE({k:'shape',id:'eg1s',x:300,y:500,w:80,h:50,fill:'#ffff00'});
+    const errG1=errs.length;
+    await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),L0=v.layer;
+      const fire=(t,px,py)=>{const c=f.nativeToClient(v,px,py);document.elementFromPoint(c.x,c.y).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:20,isPrimary:true,button:t==='pointerdown'?5:-1,buttons:t==='pointerup'?0:32,clientX:c.x,clientY:c.y}));};
+      fire('pointerdown',310,310);fire('pointermove',320,330);
+      v.layer=function(){v.layer=L0;throw new Error('eg1 boom');};
+      fire('pointerup',320,330);});
+    await wE(100);
+    const stuckG1=await eE(()=>[!!__f.Eraser.cur,!!__f.Drag.cur]);
+    errs.splice(errG1);
+    await eE(()=>__f.History.clear());
+    ok('EG1: a throw in the last frame of an erase leaves no stuck Eraser.cur',!stuckG1[0]&&!stuckG1[1],stuckG1);
     /* EC2: the eraser end on a note's popup erases nothing, leaves the popup open and the tool unchanged */
     await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'ec2n',x:300,y:300});
     await eE(()=>{const p=__f.App.pages[0];__f.CmPop.open(p.objs.find(o=>o.id==='ec2n'),p);});await wE(300);
@@ -1983,6 +2009,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('EF1: a drag released and followed at once by a second rub shows no toast during the second',!midRub,midRub);
     await eF(()=>__f.History.undoNow());await wF(300);await clrT();
     await eF(()=>__f.FileCm.load());
+    /* EG3: two quick rubs, both released before the list arrives, show one toast */
+    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;F.load=()=>pr||(pr=new Promise(r=>setTimeout(r,3000)).then(()=>{F.load=l0;return l0();}));});/* one slow load both rubs wait on, long enough that both are released first */
+    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await wF(2500);
+    const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
+    ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
+    await clrT();await eF(()=>__f.FileCm.load());
     await pF.close();
     /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
     const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
