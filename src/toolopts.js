@@ -1,4 +1,4 @@
-/* ===== Tool options: the popover a tool opens when it is chosen again (Pen, shapes, lines, Highlight; the Eraser later) ===== */
+/* ===== Tool options: the popover a tool opens when it is chosen again (Pen, shapes, lines, Highlight; the Eraser registers its own in eraser.js) ===== */
 /* Each tool declares a spec: {title, sample, style, controls[]}. `style` names the CmStyle kind the controls read and write
    (or give read() and write(patch) for another store). A control is
      {type:'color', key, label, pal, none, needs}   swatches and a custom color; `needs` is the key that must stay set when this one is None

@@ -1510,7 +1510,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     if(process.env.SHOTS){
       for(const [w,dark] of [[2560,false],[1280,false],[1280,true]]){
         await pE.setViewportSize({width:w,height:1000});await eE(d=>__f.Theme.set(d?'dark':'light'),dark);await wE(500);
-        await pE.click('#strip [data-tool="eraser"]');await wE(450);await SHOT(pE,`shot-eraser-options-${w}${dark?'-dark':''}.png`,{clip:{x:Math.max(0,w-760),y:0,width:Math.min(w,760),height:560}});await pE.keyboard.press('Escape');await wE(150);
+        await pE.click('#strip [data-tool="eraser"]');await wE(450);
+        /* a very wide window: the strip is left-aligned, so take the whole top strip down to the popover's bottom (the Eraser's button and its popover both in the shot) */
+        const popB=await eE(()=>Math.ceil(document.querySelector('.pop.to-pop')?.getBoundingClientRect().bottom||520));
+        await SHOT(pE,`shot-eraser-options-${w}${dark?'-dark':''}.png`,{clip:w>=2000?{x:0,y:0,width:w,height:Math.min(900,popB+40)}:{x:Math.max(0,w-760),y:0,width:Math.min(w,760),height:560}});await pE.keyboard.press('Escape');await wE(150);
       }
       await eE(()=>__f.Theme.set('light'));
       for(const w of [3440,1280,900,390]){await pE.setViewportSize({width:w,height:1000});await wE(500);await SHOT(pE,`shot-strip-pen-eraser-${w}.png`,{clip:{x:0,y:0,width:w,height:130}});}
@@ -4159,6 +4162,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
   for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
+  /* the practice box ends 51 pt under the '10 m' label: tourBox(c,214) ends at b.top-214 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
+  const ER_BOXGAP=214-172+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
@@ -4169,7 +4174,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
       px=cv.getContext('2d').getImageData(Math.round((a.x-b.left)/b.width*cv.width),Math.round((a.y-b.top)/b.height*cv.height),1,1).data;
     return {rgb:[px[0],px[1],px[2]]};});
   ok('the tour’s note is drawn on its page in the note’s yellow (it has an appearance stream)',!!nd42.rgb&&nd42.rgb[0]>220&&nd42.rgb[1]>170&&nd42.rgb[1]<230&&nd42.rgb[2]<110,nd42);
-  ok('the tour’s Annotate page has a step for the Eraser after the Pen’s, in order, and its practice area still ends above the footer (v1.2.2)',ta42.eraser&&ta42.pen>ta42.step&&ta42.step>ta42.stamp&&ta42.stamp>ta42.practice&&ta42.scale>45&&ta42.low>45,ta42);
+  ok('the tour’s Annotate page has a step for the Eraser after the Pen’s, in order, and its practice area still ends above the footer (v1.2.2)',ta42.eraser&&ta42.pen>ta42.step&&ta42.step>ta42.stamp&&ta42.stamp>ta42.practice&&ta42.scale-ER_BOXGAP>38+8&&ta42.low>45,ta42);
   await e42(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'tz1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
   await p42.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
   const old42=await e42(()=>__f.App.docId);
