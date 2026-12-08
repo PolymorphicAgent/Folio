@@ -4000,11 +4000,18 @@ print(json.dumps(out))`);
   await p25.keyboard.press('Backspace');await p25.keyboard.press('Escape');await p25.waitForTimeout(250);
   const m25b=await vals25(),live25=await e25(()=>document.querySelectorAll('#pages .ly-mlive').length);
   ok('Perimeter (double-click finishes) and Area (Enter finishes); Backspace and Escape leave an unfinished one out',m25b.join()==='dist 20.00 ft,perim 30.00 ft,area 200.00 ft\u00b2'&&live25===0,[m25b,live25]);
+  await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='perim');o.ann.re=[{id:'mrp1',by:'Tester',txt:'check this',at:Date.now()}];});/* a reply: it must follow its measurement in the file */
   const [dl40]=await Promise.all([p25.waitForEvent('download',{timeout:30000}),p25.click('#top [data-act="save"]')]);
   const f40=path.join(D7,'measures.pdf');await dl40.saveAs(f40);
-  let A40=[];try{A40=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else ''] for a in P.pages[0].Annots]))`,`${f40}`]).toString());}catch(e){}
+  await e25(()=>{delete __f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='perim').ann.re;});
+  let A40=[];try{A40=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);A=list(P.pages[0].Annots);og=[a.objgen for a in A];print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else '',('/AP' in a and '/N' in a.AP and len(a.AP.N.read_bytes())>20),len(a.get('/L',[])),len(a.get('/Vertices',[])),[round(float(x)) for x in a.Rect],og.index(a.IRT.objgen) if '/IRT' in a and a.IRT.objgen in og else None,str(a.get('/T',''))] for a in A]))`,`${f40}`]).toString());}catch(e){}
   const has40=(s,it,t)=>A40.some(a=>a[0]===s&&a[1]===it&&a[2]===t&&a[3]==='1 in = 10 ft');
   ok('saved as Line, PolyLine and Polygon annotations with their values and the scale',has40('/Line','/LineDimension','20.00 ft')&&has40('/PolyLine','/PolyLineDimension','30.00 ft')&&has40('/Polygon','/PolygonDimension','200.00 ft\u00b2'),A40);
+  {const M40=A40.filter(a=>a[1]),L40=M40.find(a=>a[0]==='/Line'),P40=M40.find(a=>a[0]==='/PolyLine'),G40=M40.find(a=>a[0]==='/Polygon'),ip=A40.indexOf(P40),rep=A40[ip+1];
+   ok('each saved measurement has an appearance, a /Line of 4 numbers, 3 vertices (6 numbers) for the PolyLine and the Polygon, and a rectangle',M40.length===3&&M40.every(a=>a[4]&&a[7].every(Number.isFinite)&&a[7][2]>a[7][0]&&a[7][3]>a[7][1])&&L40[5]===4&&P40[6]===6&&G40[6]===6,A40);
+   ok('a measurement’s reply is saved right after it, in reply to it',!!rep&&rep[0]==='/Text'&&rep[2]==='check this'&&rep[8]===ip&&A40.filter(a=>a[8]!=null).length===1,A40);
+   let X40={};try{X40=JSON.parse(PYX([`-c`,`import sys,json,pypdfium2 as pd;im=pd.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('RGB');red=lambda x0,x1,y0,y1:sum(1 for x in range(x0,x1) for y in range(y0,y1) if (lambda c:c[0]>150 and c[1]<110 and c[2]<110)(im.getpixel((x,y))));print(json.dumps({'dist':red(100,244,297,304),'perim':red(110,240,397,404),'area':red(320,464,297,304)}))`,`${f40}`]).toString());}catch(e){}
+   ok('pdfium draws each measurement’s line in the saved file (its appearance resources survive)',X40.dist>100&&X40.perim>100&&X40.area>100,X40);}
   await e25(()=>{for(let i=0;i<4;i++) __f.History.undoNow();});await p25.waitForTimeout(300);
   const u25=await labs25();
   ok('undo takes back the area, the perimeter, the label’s move, then the scale',u25.join()==='2.00 in',u25);
