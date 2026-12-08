@@ -857,7 +857,7 @@ bus.on('restore',()=>requestAnimationFrame(redactAll));
     if(!redImgAt(hit)) return;
     const gone=['Edit this image','Copy image','Download image'];
     for(let i=L.length-1;i>=0;i--) if(L[i]&&gone.includes(L[i].label)) L.splice(i,1);
-    while(L[L.length-1]==='-') L.pop();
+    for(let i=L.length-1;i>=0;i--) if(L[i]==='-'&&(i===0||L[i-1]==='-'||i===L.length-1)) L.splice(i,1);
   };
   const hint0=noTextHint;
   noTextHint=p=>{

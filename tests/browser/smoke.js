@@ -2349,6 +2349,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
        const labels=h=>{const L=[];fi.Hooks.pageMenu(L,h);return L.map(x=>x.label).filter(Boolean);};
        const tx=()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|');
        o.menu=labels(hit);
+       {const L=[];fi.Hooks.pageMenu(L,hit);o.sepOk=L.length>2&&L[0]!=='-'&&L[L.length-1]!=='-'&&!L.some((x,i)=>x==='-'&&L[i-1]==='-');}
        const xs=g.q.filter((_,i)=>i%2===0),ys=g.q.filter((_,i)=>i%2===1),out={v,p,x:Math.max(...xs)-2,y:Math.min(...ys)+2};
        o.outIn=fi.imgAt(m,out,p)===g;o.menuOut=o.outIn?labels(out):null;
        o.take=await f.ImgEdit.take(p,g,m);o.hid=(p.hid||[]).length;o.toast=tx();
@@ -2358,6 +2359,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    });
    const F=facts(r.out,{pic:[[0,160,260,440,390]]}),F0=facts(path.join(D7,'images.pdf')),M=F.pic?.[0];
    ok('a redacted image: Edit this image, Copy image and Download image are left out of the page menu, taking it out refuses with a toast, and the shared download function refuses',g7?.g&&g7.menu.length>0&&!g7.menu.some(x=>/Edit this image|Copy image|Download image/.test(x))&&g7.outIn&&!g7.menuOut.some(x=>/Edit this image|Copy image|Download image/.test(x))&&g7.hid===0&&/That image was redacted/.test(g7.toast)&&g7.pdf===null,[g7]);
+   ok('a redacted image: the page menu has no two separators in a row and none at either end',g7?.sepOk===true,g7?.sepOk);
    ok('after those refusals the saved page is a picture black inside the mark, not the image with its pixels',r.info.hid===0&&!!M&&M[0]<30&&M[1]<30&&M[2]<30&&F.images<F0.images,[r.info,F.pic,F.images,F0.images]);}
   /* an image taken out, then replaced by another picture (a new asset): the original's stream leaves the file with its name (the prune is by dropped names) */
   {const F0=facts(path.join(D7,'images.pdf')),r=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='image'&&x.from),a=f.App.assets.get(o.asset),b={...a,id:'a_cwrep',hash:undefined};f.History.push('Replace');f.App.assets.set(b.id,b);o.asset=b.id;f.objsChanged(p);});}),F=facts(r.out,{});
@@ -3958,6 +3960,22 @@ print(json.dumps(out))`);
   const [dl41]=await Promise.all([p26.waitForEvent('download',{timeout:30000}),p26.click('#top [data-act="save"]')]);const f41=path.join(D7,'front.pdf');await dl41.saveAs(f41);const F41=facts(f41,{px:[[0,140,312,280,322]]});
   const a26b=await e26(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='image'&&o.from);f.Sel.set(p.id,[o.id]);f.arrange('back');return {z:o.z,front:f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${o.id}"]`).classList.contains('moved')};});
   ok('Arrange, an image taken from the PDF: Bring to front puts it over the text printed on it (on screen and saved), Send to back returns it to its place',a26.z==='front'&&a26.front&&F41.px?.[0]?.[4]<200&&a26b.z===undefined&&!a26b.front,[a26,F41.px,a26b]);
+  /* a round-trip drag (ZHN3): a taken-out image kept in its own place (z 'back'), dragged onto the next page and back, is still z 'back' (Drag.move's restoreBack) */
+  {await e26(()=>{const f=__f;f.Pages.insertBlank(1);});await p26.waitForFunction(()=>__f.App.pages.length===2&&!!__f.Viewer.views.get(__f.App.pages[1].id),null,{timeout:10000});
+   await e26(()=>{const f=__f;f.setZoom(0.45,{mode:'custom',keep:false});});await p26.waitForTimeout(500);
+   await e26(()=>{const f=__f,p=f.App.pages[0];f.History.push('Back image');const o=p.objs.find(o=>o.type==='image'&&o.from);o.z='back';o.x+=2;f.objsChanged(p);f.setGroup('edit');f.setTool('select');f.Sel.set(p.id,[o.id]);});
+   await p26.waitForTimeout(300);
+   const pts26=await e26(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='image'&&o.from),v=f.Viewer.views.get(p.id),w=f.Viewer.views.get(f.App.pages[1].id);v.pg.scrollIntoView({block:'start'});
+     const r=v.pg.querySelector(`.ob[data-oid="${o.id}"]`).getBoundingClientRect(),s=w.wrap.getBoundingClientRect(),q=v.wrap.getBoundingClientRect();
+     return {a:[r.left+r.width/2,r.top+r.height/2],on2:[s.left+s.width/2,s.top+s.height/2],vis:s.top>0&&s.bottom<innerHeight+400&&q.top>-1};});
+   await p26.mouse.move(...pts26.a);await p26.mouse.down();await p26.mouse.move(pts26.a[0]+10,pts26.a[1]+10,{steps:3});
+   await p26.mouse.move(...pts26.on2,{steps:8});
+   const mid26=await e26(()=>__f.Sel.page===__f.App.pages[1].id);
+   await p26.mouse.move(...pts26.a,{steps:8});await p26.mouse.up();await p26.waitForTimeout(250);
+   const rt26=await e26(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='image'&&o.from),el=o&&f.Viewer.views.get(p.id).pg.querySelector(`.ob[data-oid="${o.id}"]`);
+     return {has:!!o,z:o&&o.z,cls:el?[...el.classList].join(' '):'',keys:o?Object.keys(o).sort().join(','):'',n2:f.App.pages[1].objs.length};});
+   ok('a taken-out image kept in its own place, dragged onto the next page and back to its own, is still in its place (z back, class z-in)',mid26&&rt26.has&&rt26.z==='back'&&/z-in/.test(rt26.cls)&&!/z-front/.test(rt26.cls)&&rt26.n2===0&&!/(^|,)backIds(,|$)/.test(rt26.keys),[mid26,rt26,pts26]);
+   await e26(()=>{const f=__f;f.setZoom(f.fitZ?f.fitZ('auto'):1,{mode:'auto',keep:false});});}
   await open26(path.join(D7,'test.pdf'));
   const b26=await e26(()=>{const f=__f,p=f.App.pages[0];const o={id:'red26',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#FF2020'};p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,['red26']);f.arrange('back');
     const el=f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="red26"]');return {z:o.z,cls:el.classList.contains('z-back'),mb:getComputedStyle(el).mixBlendMode};});
