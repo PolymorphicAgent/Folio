@@ -736,12 +736,14 @@ class PdfWriter{
     }
     /* pages left out of this file (Extract) that have redactions still record what those take out, as copies whose output is dropped, so a
        saved page that lists such a picture without drawing it loses it too */
+    const extra=new Map();
     for(const p of App.pages){
       if(pages.includes(p)||p.src==null||!redOut(p).length||!App.sources.get(p.src)) continue;
-      const d=p.src===base?(this.again||=await this.open(App.sources.get(base))):(docs.get(p.src)||await this.open(App.sources.get(p.src)));
-      if(p.si>=d.getPageCount()) continue;
+      if(p.src!==base&&!docs.has(p.src)&&!extra.has(p.src)) extra.set(p.src,await this.open(App.sources.get(p.src)));/* kept for the rest of the loop */
+      const d=p.src===base?(this.again||=await this.open(App.sources.get(base))):(docs.get(p.src)||extra.get(p.src));
+      if(!d||p.si>=d.getPageCount()) continue;/* a source pdf-lib can't open is saved as pictures: nothing to record */
       const pg=(await doc.copyPages(d,[p.si]))[0],n0={...this.notes};
-      try{if(!(await this.inPlace(pg,p))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
+      try{if(!(await this.inPlace(pg,p,true))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
       this.notes=n0;
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */

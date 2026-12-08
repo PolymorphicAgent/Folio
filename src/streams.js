@@ -366,8 +366,9 @@ Object.assign(PdfWriter.prototype,{
      lands) is dropped, or drawn again in place for the object it became, so it keeps its stacking; and the original text
      under text-edit covers is removed. Returns the ids of objects and covers drawn in place (draw() leaves them out);
      null when an image taken out can't be found at the top level of the page's content (inside a form XObject, say):
-     the page is then saved as a picture. */
-  async inPlace(pg,p){
+     the page is then saved as a picture. `only` (a record-only run on a copy, whose output is thrown away) writes no inline text edit,
+     so it adds no glyph to the writer's twin fonts. */
+  async inPlace(pg,p,only){
     const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
@@ -465,7 +466,7 @@ Object.assign(PdfWriter.prototype,{
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
-      for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
+      if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
       for(const rec of recs){
