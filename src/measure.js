@@ -266,7 +266,7 @@ PageOps.prototype.measure=async function(o,P,t){
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
     const g=e.target.closest?.('.ob-ms .mlab');
-    if(!g||e.button!==0||App.tool!=='select') return;
+    if(!g||e.button!==0||App.tool!=='select'||Eraser.cur||Drag.cur) return;/* not during an erase or any other drag */
     const el=g.closest('.ob'),v=[...Viewer.views.values()].find(V=>V.pg?.contains(el)),p=v?.p,o=p?.objs.find(x=>x.id===el?.dataset.oid);
     if(!o||o.locked) return;
     e.preventDefault();e.stopPropagation();

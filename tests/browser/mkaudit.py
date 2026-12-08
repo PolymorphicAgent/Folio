@@ -145,3 +145,24 @@ def plain3(path):
         page(pdf, 'BT /F1 14 Tf 72 700 Td (PLAIN3-%s) Tj ET' % n + chr(10))
     pdf.Root.OpenAction = Array([1, Name.Fit])
     pdf.save(path)
+
+
+def eraser_fc(path):
+    """One page of comments from other software, for the eraser: a Polygon, a PolyLine, a Squiggly, a diagonal Line and an Ink with two lists.
+    Only the geometry matters (no appearance streams). PDF space, y up; rects follow the vertices."""
+    pdf = Pdf.new()
+    page(pdf, 'BT /F1 12 Tf 72 740 Td (Comments from another program) Tj ET\n')
+    pg = pdf.pages[0].obj
+    def annot(sub, rect, **kw):
+        d = Dictionary(Type=Name.Annot, Subtype=Name('/' + sub), Rect=rect, F=4, P=pg, C=[0.8, 0.1, 0.1], T=String('Other'), BS=Dictionary(W=2))
+        for k, v in kw.items():
+            d[Name('/' + k)] = v
+        return pdf.make_indirect(d)
+    pg.Annots = Array([
+        annot('Polygon', [95, 595, 205, 685], Vertices=[100, 600, 200, 600, 150, 680]),
+        annot('PolyLine', [295, 595, 405, 685], Vertices=[300, 600, 400, 600, 400, 680]),
+        annot('Squiggly', [72, 500, 272, 514], QuadPoints=[72, 514, 272, 514, 72, 500, 272, 500]),
+        annot('Line', [315, 395, 525, 505], L=[320, 400, 520, 500]),
+        annot('Ink', [95, 245, 205, 355], InkList=Array([Array([100, 300, 150, 350, 200, 300]), Array([100, 250, 200, 250])])),
+    ])
+    pdf.save(path)

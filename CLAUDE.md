@@ -71,6 +71,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 | docs/notes/pdf-output.md | The PDF writer: pages, comments, fields, images taken out, redaction, export, page tools, watermarks, Measure, Arrange, protection, printing. |
 | docs/notes/text-and-fonts.md | Text edits, the PDF's own fonts, bundled twins, the user's fonts. |
 | docs/notes/ocr.md | Recognition, OCR on images, straightening. |
+| docs/notes/drawing.md | The Pen and the Eraser: strokes and their geometry, cutting, file comments, the stylus's eraser end, stylus only. |
 | docs/notes/documents.md | The library, several documents, the home page, the tab row, the tour, thumbnails, backup and restore. |
 | docs/notes/look.md | Browsers that force dark pages, scrollbars, dropdowns. |
 | docs/notes/feedback.md | The feedback backends compared and the form, service and deployment built in stage 8. |
