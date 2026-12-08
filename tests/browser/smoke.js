@@ -1756,11 +1756,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
   /* a record-only run for a left-out redacted page adds none of its glyphs to the twin fonts the extracted page shares (v1.1.6) */
   const TWx=await e17(async()=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'rbtw',type:'redbox',rot:0,x:5,y:5,w:20,h:20});f.objsChanged(P[0]);
-    f.Pages.duplicate([P[0]]);const t1=P[0].objs.find(o=>o.type==='text');t1.text='45 Ж';/* a Cyrillic letter: only the twin has it */
-    const t2=P[1].objs.filter(o=>o.type==='redbox');P[1].objs=P[1].objs.filter(o=>!t2.includes(o));
-    const r=await f.Out.build([P[1]],'Extracting');return [...r.bytes];});
+    f.Pages.duplicate([P[0]]);const Q=f.App.pages,t1=Q[0].objs.find(o=>o.type==='text');t1.text='45 ¥';/* a yen sign: the file's subset font lacks it, the twin has it */
+    Q[1].objs=Q[1].objs.filter(o=>o.type!=='redbox');
+    const r=await f.Out.build([Q[1]],'Extracting');return [...r.bytes];});
   fs.writeFileSync(path.join(D7,'twin-extract.pdf'),Buffer.from(TWx));
-  const TWi=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'twin-extract.pdf')+'");u="".join(o.ToUnicode.read_bytes().decode("latin1") for o in d.objects if isinstance(o,pikepdf.Dictionary) and "/ToUnicode" in o).upper();print(json.dumps({"euro":"20AC" in u,"cyr":"0416" in u,"n":len(u)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  const TWi=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'twin-extract.pdf')+'");u="".join(o.ToUnicode.read_bytes().decode("latin1") for o in d.objects if isinstance(o,pikepdf.Dictionary) and "/ToUnicode" in o).upper();print(json.dumps({"euro":"20AC" in u,"cyr":"00A5" in u,"n":len(u)}))'],{stdio:['ignore','pipe','pipe']}).toString());
   ok('Extract keeps a twin font’s glyphs of the extracted page only: a letter used by an edit on a left-out redacted page isn’t listed',TWi.euro&&!TWi.cyr,TWi);
   /* ----- Size and color changed in the same Edit text session are saved (C2-3) ----- */
   const [fc26b]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
