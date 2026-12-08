@@ -94,16 +94,21 @@ function orderUnknown(objs,pid){
   return ip.length>1&&ip.some(o=>o.from.n==null);
 }
 /* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
-   images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
-   deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
+   images' content order (nOf). Returns {objs, z, msg, changed, cross, flat, stayed}: the new list, a Map of id to the z to set (undefined
+   deletes it), a toast text ('' for none), whether anything changes, what a zone crossing was ('front', 'back' or '') and two Sets of
+   ids: flat (comments that become page content: the caller deletes their ann and sets flat) and stayed (comments that were asked
+   to go behind and can't: notes, highlights, measurements). The order
    is the page's one order: the back zone (Behind), images in place (fixed: content order), the front zone. Forward and
    backward step over a neighbor in the same zone; past the end of a zone they cross into the next (an added object between the back
    and front zones, an image in place into the front zone and, moved or unmoved, back to its place); front and back go to the
-   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order; comments, fields and links
-   are never moved. Whiteout and other front-only things move within the front zone but can't go behind the content. */
+   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order. Comments are one list above the
+   front zone: forward and backward swap them with their neighbor comment, front and back go to its ends (fields and links keep
+   their places). Backward from the bottom of the comments steps down past the front zone's top item and back goes past all of
+   it: a shape, line, pen drawing, text box or stamp then becomes page content (flat), the rest stay comments. Whiteout and other
+   front-only things move within the front zone but can't go behind the content. */
 function arrangePlan(objs,pid,selIds,mode,nOf){
   const S=selIds instanceof Set?selIds:new Set(selIds||[]),Z=stackZones(objs,pid,nOf);
-  const noop=msg=>({objs,z:new Map(),msg,changed:false,cross:''});
+  const noop=(msg,stayed)=>({objs,z:new Map(),msg,changed:false,cross:'',flat:new Set(),stayed:stayed||new Set()});
   const sel=objs.filter(o=>S.has(o.id)&&selectable(o));
   if(!sel.length) return noop('');
   if(sel.every(o=>o.locked)) return noop('Locked objects keep their place');
@@ -111,7 +116,8 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
   const B=Z.back.slice(),P=Z.inPlace.filter(selectable),F=Z.front.filter(selectable),A=Z.ann.filter(selectable);
   const canBack=o=>zOk(o)&&(!o.from||o.from.p===pid);
   const rz=o=>movedOut(o)?'back':undefined;/* an image returning to its place */
-  const refused=Z.ann.filter(is),fz=new Map();
+  const refused=Z.ann.filter(o=>is(o)&&!o.ann),fz=new Map();
+  const C0=A.filter(o=>o.ann);let Cn=C0,flatC=[],stayC=[];
   const up=a=>{for(let i=a.length-2;i>=0;i--) if(is(a[i])&&!is(a[i+1])) [a[i],a[i+1]]=[a[i+1],a[i]];return a;};
   const down=a=>{for(let i=1;i<a.length;i++) if(is(a[i])&&!is(a[i-1])) [a[i],a[i-1]]=[a[i-1],a[i]];return a;};
   let Bn=B,Fn=F,leaveP=[],cross='',fromP=false,toBack=false,toPlace=false;
@@ -121,6 +127,7 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     fromP=pp.length>0;toFront(b);toFront(pp);
     Bn=B.filter(o=>!is(o));Fn=[...F.filter(o=>!is(o)),...b,...pp,...F.filter(is)];
     leaveP=pp;cross=b.length||pp.length?'front':'';
+    Cn=[...C0.filter(o=>!is(o)),...C0.filter(is)];
   }else if(mode==='forward'){
     Bn=B.slice();const ex=[];
     while(Bn.length&&is(Bn[Bn.length-1])) ex.unshift(Bn.pop());
@@ -128,12 +135,16 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     const pp=P.filter(is);fromP=pp.length>0;
     toFront(ex);toFront(pp);leaveP=pp;
     Fn=[...ex,...pp,...up(F.slice())];cross=ex.length||pp.length?'front':'';
+    Cn=up(C0.slice());
   }else if(mode==='back'){
     const mv=[...B.filter(is),...F.filter(o=>is(o)&&canBack(o))],add=mv.filter(o=>!o.from),ret=mv.filter(o=>o.from);
     for(const o of F) if(is(o)&&!canBack(o)) refused.push(o);
     for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
     for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
-    Bn=[...add,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
+    flatC=C0.filter(o=>is(o)&&flatOk(o));stayC=C0.filter(o=>is(o)&&!flatOk(o));
+    for(const o of flatC) fz.set(o.id,'back');
+    Cn=[...stayC,...C0.filter(o=>!is(o)&&!stayC.includes(o)&&!flatC.includes(o))];
+    Bn=[...add,...flatC,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
     toBack=F.some(o=>add.includes(o));toPlace=ret.length>0;
     cross=toBack||toPlace?'back':'';
     P.push(...ret);
@@ -147,18 +158,34 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
     Bn=[...Bn,...add];P.push(...ret);toBack=add.length>0;toPlace=ret.length>0;
     cross=ex.length?'back':'';
+    /* the comments at the bottom of their list step down past the front zone's top item; the ones that can't be page content stay */
+    let nb=0;while(nb<C0.length&&is(C0[nb])) nb++;
+    flatC=C0.slice(0,nb).filter(flatOk);stayC=C0.slice(0,nb).filter(o=>!flatOk(o));
+    Cn=down([...stayC,...C0.slice(nb)]);
+    if(flatC.length){
+      const at=Fn.length&&is(Fn[Fn.length-1])?Fn.length:Math.max(Fn.length-1,0);
+      Fn.splice(at,0,...flatC);
+    }
   }
   const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
-  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F);
-  const refMsg=!refused.length?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
-    :refused.find(o=>o.ann)?'Comments stay in front of the page’s content.':refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
+  const flat=new Set(flatC.map(o=>o.id)),stayed=new Set(stayC.map(o=>o.id)),cmoved=!same(Cn,C0);
+  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F)||cmoved||flat.size>0;
+  const stayMsg='Notes, highlights and measurements stay comments.';
+  const refMsg=!refused.length&&!stayed.size?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
+    :stayed.size?stayMsg:refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
   if(!changed){
     const mov=sel.filter(is);
-    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'));
+    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'),stayed);
   }
-  const msg=cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):refMsg;
-  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
-  return {objs:out,z:fz,msg,changed:true,cross};
+  /* only comments swapped places: a selected field or link next to them is no refusal worth a toast */
+  const cOnly=cmoved&&!flat.size&&!fz.size&&same(Bn,B)&&same(Fn,F)&&!stayed.size;
+  const msg=flat.size?(stayed.size?'Notes, highlights and measurements stay comments; the rest is now part of the page.':flat.size>1?'Now part of the page: other PDF apps won’t list them as comments.':'Now part of the page: other PDF apps won’t list it as a comment.')
+    :cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):cOnly?'':refMsg;
+  /* the comments in their new order in the comments' slots (fields and links keep theirs; slots of comments that left are dropped) */
+  let ci=0;const A2=[];
+  for(const a of A){if(!a.ann) A2.push(a);else if(ci<Cn.length) A2.push(Cn[ci++]);}
+  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A2];
+  return {objs:out,z:fz,msg,changed:true,cross,flat,stayed};
 }
 /* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
    object, else the end), the rest at the end. An image from another page loses a z of 'back' (it means nothing there: it stays in the front zone).

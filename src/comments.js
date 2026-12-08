@@ -210,6 +210,8 @@ function headSvg(kind,x,y,dir,sw,c){
 const cmClass=(el,o)=>el.classList.toggle('cm',!!o.ann);
 /* Decides the look and the editing UI (style panels, quick bar), not the zone and not the class: an item sent behind the page's content (o.flat) keeps its comment look */
 const cmLook=o=>!!(o&&(o.ann||o.flat));
+/* What a comment would lose when it becomes page content: whether it has comment text, and how many replies */
+const cmCount=o=>({txt:!!String(o.ann?.txt||'').trim(),re:o.ann?.re?.length||0});
 const opac=(el,o)=>{el.style.opacity=o.opacity!=null&&o.opacity<1?String(o.opacity):'';};
 function svgIn(el,w,hh){
   let s=el._svg;
