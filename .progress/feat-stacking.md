@@ -147,7 +147,7 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round 3, group I (ZI1, ZIN1, ZIN2) done, all confirmed. ZI1: csWalk keeps a copy of the margin-clip box (`bx`) on each boundary; csBackPoint takes, among ok, pn-equal, OC-prefix boundaries whose box contains the box at the image (the skeptic's refinement: a clip elsewhere on the page isn't used), the largest area, earliest on a tie; header comment rewritten. Hostile streams tried: three nested clips (point after the second Q), equal boxes (earliest), a clip still open at the image (earliest boundary inside the paint's box). ZIN1: the half-page ZF1 check asserts the index. ZIN2: layer wording in status.md, pdf-output.md, roadmap. Unit 430; three new ZI1 checks fail on the old streams.js.
 
 ## Next step
-Group I done; next group J (see "Review round 3" below and rv130c_fixes.md).
+Opus re-review of the fix round (main session).
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -255,5 +255,6 @@ Group J, the rest: the S-redact-3 record, the round-trip drag's browser check, t
 - [x] ZJN4 head.html's z-table comment still says a dragged image is 'in the front zone from its first move' (nit)
 - [x] ZJN5 files.md's list of the stacking-zones pure block leaves out orderUnknown and restoreBack (nit)
 - [x] ZJN6 pdf-output.md's merged redaction paragraph says a record-only run sends no image into the writer's embedded images, but the hid branch still embeds...
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 429 passed, server 64 passed, browser 875 passed, 0 failed, 0 known (own logs feat-stacking-*.log).
 - Review round 3, group J (ZJ1, ZJ1b, ZJ2, ZJ3, ZJN1 to ZJN6) done, all confirmed. ZJ1/ZJ1b: decisions.md M5 and roadmap v1.3.0 line say S-redact-3 (and S-redact-1 as S-redact-5) went out in v1.1.6, three more leaks ship here; no other 'four' or 'not as a hotfix' claim in the docs. ZJ2: smoke.js (part 2, after the Arrange check) drags a z 'back' image onto page 2 and back with the mouse; fails without Drag.move's restoreBack call (class became z-front). ZJ3: no code change (pre-existing, deleting the visible image would be worse); audit S-redact-8 (unticked) and a status.md line. ZJN1: the page menu collapses neighbouring separators and drops leading/trailing ones; the S-redact-7 check asserts it, fails without the fix. ZJN2 to ZJN6: docs and the head.html z-table comment reworded. Unit 429 pass; browser part 2: 349 pass with the fixes, 2 fail without. Parts 1 and 3 not rerun (only a CSS comment changed there). Next step: the wrap-up of the round (full suites).
+- Review round 3 wrap-up: suites pass at the round's head: unit 429 passed, server 64 passed, browser 875 passed, 0 failed, 0 known (own logs feat-stacking-unit.log, -server.log, -browser.log). No failures, no code changes; docs were updated with each group. Next step: Opus re-review of the fix round (main session).
