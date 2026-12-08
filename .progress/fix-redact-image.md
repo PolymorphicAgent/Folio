@@ -25,7 +25,9 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Review round 1 (below), then an Opus re-review of the round, then the main session's browser check and merge preparation.
+Opus re-review of the fix round (main session)
+
+- Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
 ## Review round 1 (the Opus review of 268bcc8, 2026-12-07)
 3 findings and 1 nit, all confirmed by a skeptic. The brief with the evidence and the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116_fixes.md. Each item gets a check that fails without its fix (H7 is docs only).
