@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Review round 4 (below), then an Opus re-review of that round only, then the main session's browser check and merge preparation (audit S-redact-3, S-redact-5, S-redact-6 ticked).
+Opus re-review of the fix round (main session)
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -64,7 +64,7 @@ The completeness pass found 3 more leak paths, 1 pre-existing gap and 2 nits, al
 - [x] H17 Extract records what the left-out redacted pages would drop; a check.
 - [x] H18 /Thumb and /PieceInfo leave redacted pages (and pages with images taken out); audit S-redact-6; a check.
 - [x] H19 and H20 The limits' wording (soft-mask groups included) and S-redact-3's Check line, the roadmap's fixtures.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 296 passed, server 64 passed, browser 684 passed, 0 known (known-failures.json is {}).
 
 - Review round 4, group 1 (H15 to H20): `redAdd`, `fpOf`, `isRec` in streams.js (tag or stream fingerprint; the full hash only when the coarse key matches), recordOut records forms too and dropGone also visits recorded forms; build copies the redacted pages an Extract leaves out, runs inPlace/recordOut on the copy and restores `notes`; the page loop deletes /Thumb and /PieceInfo when `red||p.hid?.length`. Fixtures formpicres, thumbpg; five smoke checks (all fail without the fix: 245 passed, 5 failed; now part 2 250; suites on the final code: unit 296, browser 684, 0 failed). Docs: audit (S-redact-3 wording and Check line, S-redact-6), status, pdf-output, roadmap.
 
@@ -74,3 +74,5 @@ The completeness pass found 3 more leak paths, 1 pre-existing gap and 2 nits, al
 - smoke.js's sections share one scope: give new variables unique names and run `node --check tests/browser/smoke.js`. In `page.evaluate` code use plain DOM, never Playwright-only selectors such as `:has-text`.
 - On this machine use the main checkout's tests/.venv/Scripts/python.exe for pikepdf and pdfium scripts, and `python`, not `python3`.
 - A server you start (python -m http.server) binds 127.0.0.1 and is stopped by its PID before you finish.
+
+- Review round 4 suites on the final code: unit 296 passed, server 64 passed, browser 684 passed, 0 known. Docs checked against round 4's commits (audit, status, pdf-output, roadmap, testing already updated; files/model/extending/decisions need nothing: no UI, key or API change).
