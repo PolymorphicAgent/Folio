@@ -726,7 +726,7 @@ class PdfWriter{
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
-        else{pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
+        else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;/* the entries normalize() made, which it won't make again */}
       }
       await this.draw(pg,p,ras,skip);
       await this.hfDraw?.(pg,p);/* header and footer (pagetools.js) */

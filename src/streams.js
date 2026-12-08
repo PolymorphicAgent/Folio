@@ -371,10 +371,17 @@ Object.assign(PdfWriter.prototype,{
     const {PDFArray,PDFDict}=PDFLib,ctx=this.doc.context,v=p.view,hid=p.hid||[];
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
+    const MQ0=redOut(p).length;
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
       src=L.map(r=>{const t=streamText(ctx,ctx.lookup(r));if(t==null) throw new Error('unreadable');return t;}).join('\n');
-    }catch(e){console.warn('Folio: can’t read a page’s content',e);if(covers.length) this.notes.under+=covers.length;return hid.length?null:new Set();}
+    }catch(e){
+      console.warn('Folio: can’t read a page’s content',e);
+      /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
+      if(hid.length||MQ0) return null;
+      if(covers.length) this.notes.under+=covers.length;
+      return new Set();
+    }
     const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set(),edits=[];
@@ -500,12 +507,33 @@ Object.assign(PdfWriter.prototype,{
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
   },
+  /* A page saved as a picture lists no pictures any more: its pictures (the refs of its /XObject images) are recorded for dropGone, which
+     keeps any that another saved page or form still draws */
+  recordOut(pg){
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
+    if(!xo) return;
+    for(const [,r] of xo.entries()) if(r instanceof PDFRef&&pName(ctx.lookup(r)?.dict?.get(pNm('Subtype')))==='Image') (this.redGone||(this.redGone=new Set())).add(r.tag);
+  },
   /* After the page loop: a picture inPlace dropped (this.redGone, the tags of its refs) leaves every saved page and form XObject
      that lists it without drawing it, such as pages that share one /Resources or inherit it from the page tree; sweepDoc then
      drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
   dropGone(nodes){
     if(!this.redGone?.size) return;
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');
+    /* does a form (through the forms its resources list) list a recorded picture? */
+    const memo=new Map(),reaches=x=>{
+      if(memo.has(x)) return memo.get(x);
+      memo.set(x,false);
+      const r0=pLook(ctx,x.dict.get(R),PDFDict),xo=r0&&pLook(ctx,r0.get(X),PDFDict);
+      let hit=false;
+      if(xo) for(const [,r] of xo.entries()){
+        if(r instanceof PDFRef&&this.redGone.has(r.tag)){hit=true;break;}
+        const y=ctx.lookup(r);
+        if(pName(y?.dict?.get(pNm('Subtype')))==='Form'&&y.dict.get(R)&&reaches(y)){hit=true;break;}
+      }
+      memo.set(x,hit);
+      return hit;
+    };
     const visit=(host,text)=>{
       const res0=pLook(ctx,host.get(R)||host.getInheritableAttribute?.(R),PDFDict),xo0=res0&&pLook(ctx,res0.get(X),PDFDict);
       if(!xo0) return;
@@ -513,14 +541,17 @@ Object.assign(PdfWriter.prototype,{
       for(const [k,r] of xo0.entries()){
         if(r instanceof PDFRef&&this.redGone.has(r.tag)){listed.push(k);continue;}
         const x=ctx.lookup(r);
-        if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&x.dict.get(R)) forms.push(x);
+        if(pName(x?.dict?.get(pNm('Subtype')))==='Form'&&x.dict.get(R)) forms.push({k,x,hit:reaches(x)});
       }
-      if(listed.length){
+      /* drawn: the names this owner draws; null when its content can't be read (then it keeps every name and its forms are all visited) */
+      let drawn=null;
+      if(listed.length||forms.some(f=>f.hit)){
         const t=text(),bk=bareNames(ctx,res0);
         if(t!=null&&bk){
-          const drawn=new Set(csOps(t).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+          drawn=new Set(csOps(t).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
           for(const n of bk) drawn.add(n);
-          const del=listed.filter(k=>!drawn.has(k.decodeText()));
+          /* pictures and forms (that reach a recorded picture) listed but not drawn by this owner */
+          const del=[...listed,...forms.filter(f=>f.hit).map(f=>f.k)].filter(k=>!drawn.has(k.decodeText()));
           if(del.length){
             const res=res0.clone(ctx),xo=xo0.clone(ctx);
             for(const k of del) xo.delete(k);
@@ -529,7 +560,7 @@ Object.assign(PdfWriter.prototype,{
           }
         }
       }
-      for(const x of forms) if(!seen.has(x)){seen.add(x);visit(x.dict,()=>streamText(ctx,x));}
+      for(const f of forms) if(f.hit&&(!drawn||drawn.has(f.k.decodeText()))&&!seen.has(f.x)){seen.add(f.x);visit(f.x.dict,()=>streamText(ctx,f.x));}
     };
     for(const node of nodes) visit(node,()=>{
       const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];

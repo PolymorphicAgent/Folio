@@ -109,17 +109,30 @@ def _two(path, how):
     if how == 'form':
         fm = pikepdf.Stream(q, b'q 100 0 0 100 0 0 cm /ImOther Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 100], Resources=res)
         xo.Fm0 = fm
+    if how == 'undrawn':  # a form (page 2 draws it) whose resources are the shared ones draws the secret picture
+        xo.Fm0 = pikepdf.Stream(q, b'q 100 0 0 100 0 0 cm /ImSecret Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 100], Resources=res)
+    if how == 'part': xo.ImPart = im(30, (60, 60, 200))  # page 1 also draws this one, reaching out from under the mark
     n = 1 if how == 'form' else 2
     for i in range(n):
         pg = q.add_blank_page(page_size=(612, 792))
         d = b'q 216 0 0 135 72 457 cm /ImSecret Do Q' if i == 0 else b'q 216 0 0 135 72 457 cm /ImOther Do Q'
         if how == 'form': d += b' q 1 0 0 1 350 650 cm /Fm0 Do Q'
+        if how == 'part' and i == 0: d += b' q 100 0 0 100 250 500 cm /ImPart Do Q'
+        if how == 'undrawn' and i == 1: d = b'q 1 0 0 1 350 650 cm /Fm0 Do Q'
         pg.obj.Contents = q.make_stream(d)
-        if how == 'shared' or how == 'form': pg.obj.Resources = res
+        if how != 'inherit': pg.obj.Resources = res
         else: del pg.obj['/Resources']
     if how == 'inherit': q.Root.Pages.Resources = res
     q.save(path)
-for _n, _h in (('sharedres', 'shared'), ('inheritres', 'inherit'), ('formres', 'form')): _two(os.path.join(D, _n + '.pdf'), _h)
+for _n, _h in (('sharedres', 'shared'), ('inheritres', 'inherit'), ('formres', 'form'), ('partres', 'part'), ('undrawnres', 'undrawn')): _two(os.path.join(D, _n + '.pdf'), _h)
+# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js reads it, pdf-lib's inflate rejects it
+import zlib
+bp = pikepdf.new(); bpg = bp.add_blank_page(page_size=(612, 792))
+_raw = b'BT /F1 24 Tf 72 700 Td (BADFLATE-SECRET) Tj ET'
+_z = zlib.compress(_raw)[:-6]
+bpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=bp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
+bpg.obj.Contents = pikepdf.Stream(bp, bytes(_z), Filter=pikepdf.Name.FlateDecode)
+bp.save(os.path.join(D, 'badflate.pdf'))
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')

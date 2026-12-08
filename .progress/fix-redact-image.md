@@ -48,11 +48,13 @@ Review round 3 (below), then an Opus re-review of the round, then the main sessi
 
 ## Review round 3 (the Opus re-review of 3b66fa7, 2026-12-07)
 4 findings, all confirmed (1 must-fix). The brief with the evidence and the main session's **Decision** for each: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116c_fixes.md. The main session's own browser check of 3b66fa7 with the real PDF.js 3.11 passed (sharedres, inheritres and formres: the 8x8 picture gone from each saved file; main keeps it in all three).
-- [ ] H11 (must-fix) The picture path records the page's pictures in redGone before replacing /Resources; a fixture and a check.
-- [ ] H12 dropGone descends only into forms the owner draws; a listed but undrawn form that reaches a recorded ref loses its name; Type3 fonts, patterns and appearance streams documented as a limit; a check.
-- [ ] H13 A redacted page whose own content can't be decoded is saved as a picture (no notes.under bump); audit S-redact-5; a fixture and a check.
-- [ ] H14 The roadmap's v1.1.6 bullet and a merge note in v1.3.0's section; S-redact-3's Check line.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] H11 (must-fix) The picture path records the page's pictures in redGone before replacing /Resources; a fixture and a check.
+- [x] H12 dropGone descends only into forms the owner draws; a listed but undrawn form that reaches a recorded ref loses its name; Type3 fonts, patterns and appearance streams documented as a limit; a check.
+- [x] H13 A redacted page whose own content can't be decoded is saved as a picture (no notes.under bump); audit S-redact-5; a fixture and a check.
+- [x] H14 The roadmap's v1.1.6 bullet and a merge note in v1.3.0's section; S-redact-3's Check line.
+- [x] The suites (unit, server, browser) after the round.
+
+- Review round 3, group 1 (H11 to H14): `recordOut` in the picture branch (save.js), dropGone follows only drawn forms and removes undrawn forms that reach a recorded ref, an unreadable redacted page returns null from inPlace, fixtures partres, undrawnres, badflate and three smoke checks (all three fail on ed77f62: 242 passed, 3 failed; part 2 now 245). Docs: status, pdf-output, audit (S-redact-3 Check line, new S-redact-5), roadmap (v1.1.6 bullet, v1.3.0 merge note), testing.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).

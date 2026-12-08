@@ -2209,6 +2209,21 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   await rbImg('formres.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-formres.pdf'));
   const RIfr=RIinfo('redimg-formres.pdf');
   ok('a picture wholly under a redaction leaves the file when a form XObject uses the page’s own /Resources dictionary; the form keeps the picture it draws',RIfr.all.join()==='20'&&!RIfr.pages[0].names.includes('/ImSecret')&&RIfr.forms.length===1&&!RIfr.forms[0].names.includes('/ImSecret')&&RIfr.forms[0].names.includes('/ImOther')&&/\/ImOther Do/.test(RIfr.forms[0].draws),[RIfr.all,RIfr.pages[0].names,RIfr.forms]);
+  /* a page saved as a picture (a second picture only partly under the mark) still drops its picture from a page that shares its resources (v1.1.6) */
+  await rbImg('partres.pdf',2,[[0,PH]]);await saveAu(path.join(D7,'redimg-partres.pdf'));
+  const RIpa=RIinfo('redimg-partres.pdf');
+  ok('a page saved as a picture (a second picture is only partly under the mark) leaves no picture of its own in the file; the page that shares its resources keeps its own picture',RIpa.all.includes(20)&&!RIpa.all.includes(8)&&!RIpa.all.includes(30)&&RIpa.pages[1].names.includes('/ImOther')&&!RIpa.pages[1].names.includes('/ImSecret')&&!RIpa.pages[1].names.includes('/ImPart')&&/\/ImOther Do/.test(RIpa.pages[1].draws),[RIpa.all,RIpa.pages.map(x=>x.names)]);
+  /* a form listed but not drawn (its page was deleted) that draws the picture loses it too */
+  await rbImg('undrawnres.pdf',2,[[0,PH]]);await eAu(()=>{const f=__f;f.Pages.remove([f.App.pages[1]]);});await saveAu(path.join(D7,'redimg-undrawnres.pdf'));
+  const RIud=RIinfo('redimg-undrawnres.pdf');
+  ok('a picture wholly under a redaction leaves the file when the shared resources list a form that draws it and no saved page draws that form',RIud.pages.length===1&&!RIud.all.includes(8)&&!RIud.pages[0].names.includes('/ImSecret')&&!RIud.pages[0].names.includes('/Fm0'),[RIud.all,RIud.pages.map(x=>x.names)]);
+  /* a redacted page whose own content can't be decoded is saved as a picture: what is under the mark isn't kept */
+  await openAu(path.join(D7,'badflate.pdf'),1);
+  const BFpre=await eAu(()=>__f.TextModel.get(__f.App.pages[0]).then(m=>m.lines.map(l=>l.text).join(' ')));
+  await eAu(()=>{const x=__f,P=x.App.pages;x.History.push('Mark');P[0].objs.push({id:'rbbf',type:'redbox',rot:0,x:60,y:80,w:300,h:40});x.objsChanged(P[0]);});
+  await saveAu(path.join(D7,'redbad.pdf'));
+  const FRbd=facts(path.join(D7,'redbad.pdf'),{find:['BADFLATE-SECRET']});
+  ok('a redacted page whose content can’t be decoded is saved as a picture, with nothing of its text left under the mark',/BADFLATE-SECRET/.test(BFpre)&&FRbd.images>=1&&!FRbd.found?.includes('BADFLATE-SECRET'),[BFpre,FRbd.images,FRbd.found]);
   /* ----- Fonts drawn as paths (PDF.js does that when it can't load a font): an edit's glyphs are still left out ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p18=await b.newPage({viewport:{width:1400,height:900}});
