@@ -25,7 +25,7 @@ When applied redactions (redbox objects) wholly cover an image on a page with no
 - [x] Docs checked against the final code (tour, shortcuts, status.md, decisions.md, README, files/model/extending need nothing: no UI, key or API change; audit, roadmap and pdf-output.md done in H3).
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 5 (below), then the main session's browser check and merge preparation (audit S-redact-3, S-redact-5, S-redact-6 ticked).
 
 - Review round 1 suites on the final code: unit 296 passed, server 64 passed, browser 673 passed, 0 known (known-failures.json is {}). Docs: pdf-output.md's redaction paragraph now names the prune's scope (dropped names only, forms and Type3 kept, picture fallback); the other docs need nothing.
 
@@ -67,6 +67,13 @@ The completeness pass found 3 more leak paths, 1 pre-existing gap and 2 nits, al
 - [x] The suites (unit, server, browser) after the round: unit 296 passed, server 64 passed, browser 684 passed, 0 known (known-failures.json is {}).
 
 - Review round 4, group 1 (H15 to H20): `redAdd`, `fpOf`, `isRec` in streams.js (tag or stream fingerprint; the full hash only when the coarse key matches), recordOut records forms too and dropGone also visits recorded forms; build copies the redacted pages an Extract leaves out, runs inPlace/recordOut on the copy and restores `notes`; the page loop deletes /Thumb and /PieceInfo when `red||p.hid?.length`. Fixtures formpicres, thumbpg; five smoke checks (all fail without the fix: 245 passed, 5 failed; now part 2 250; suites on the final code: unit 296, browser 684, 0 failed). Docs: audit (S-redact-3 wording and Check line, S-redact-6), status, pdf-output, roadmap.
+
+## Review round 5: the last fixes (the Opus re-review of 10dcaad, 2026-12-08)
+Round 4's re-review found one regression of that round (the left-out loop with a source pdf-lib can't open) and 2 nits, each spelled out; the main session has them applied without another Opus review. The brief: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv116e_fixes.md.
+- [ ] H21 (must-fix) the left-out loop skips a source that can't be opened and keeps each opened source; a check.
+- [ ] H22 a record-only inPlace run leaves the twins' glyph lists alone; a check.
+- [ ] H23 pdf-output.md's redaction paragraph; status.md and pdf-output.md name every partial save.
+- [ ] The suites (unit, server, browser) after the round.
 
 ## Gotchas
 - Stay in this worktree; two other lanes work at the same time (v1.2.2 in .worktrees/feat-eraser, v1.3.0 in .worktrees/feat-stacking). Never use `git stash` (shared by every worktree); never detach HEAD (to test a check against old code use `git checkout <rev> -- <files>`, then `git checkout HEAD -- <files>`).
