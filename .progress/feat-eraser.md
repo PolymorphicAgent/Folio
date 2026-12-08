@@ -113,9 +113,9 @@ Opus re-review of the fix round (main session). Then main (with v1.1.6) is merge
 
 ## Review round 3: the last nits (the Opus re-review of bb108e1 found no defects, 2026-12-08)
 The re-review left 7 nits and 1 optional check improvement, each spelled out; the main session has them applied without another Opus review (CLAUDE.md's merge rule: the review leaves nothing to fix once these land). The brief: C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rv122c_fixes.md.
-- [ ] EG1 a throw in the end callback's frame clears the drag; EG2 a throw in the first rub reverts its step; EG3 one still-loading toast per load; EG7 the document-switch check made behavioural.
+- [x] EG1 a throw in the end callback's frame clears the drag; EG2 a throw in the first rub reverts its step; EG3 one still-loading toast per load; EG7 the document-switch check made behavioural.
 - [x] EG4 (and EG4b) drawing.md's arrow-heads bullet; EG5 status.md's palm gap; EG6 decisions.md's wording.
-- [ ] The suites (unit, server, browser) after the round.
+- [x] The suites (unit, server, browser) after the round: unit 342, server 64, browser 781 passed, 0 failed, 0 known. Docs checked (drawing.md gained EG1-EG3 lines).
 
 - Review round 3, group A done: EG1 (the end callback clears the drag, then runs the last frame), EG2 (the first-rub catch also reverts a pushed step), EG3 (`Eraser.lateTok`: one still-loading toast per load), EG7 (the document-switch check rubs the new document with pointer 2; fails without the reset handler), EG4/4b (drawing.md's arrow-heads bullet holds the miter rule), EG5 (status.md palm gap, tool list checked against head.html:428), EG6 (decisions.md wording). All confirmed, none not-a-defect. Checks fail without their fixes (part 1: EG1, EG2, EG7; part 2: EG3). Unit 342, part 1 384, part 2 258 pass.
 
