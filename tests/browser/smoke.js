@@ -1677,6 +1677,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const nq=(C.match(/(^|\s)q(?=\s|$)/g)||[]).length,nQ=(C.match(/(^|\s)Q(?=\s|$)/g)||[]).length;let dp=0,neg=false;for(const m of C.matchAll(/(^|\s)(q|Q)(?=\s|$)/g)){dp+=m[2]==='q'?1:-1;if(dp<0) neg=true;}
     ok('the page’s own content with '+lab+', a photo taken out and a mark applied: the saved stream is balanced and the mark is black',r.info.hid===1&&nq===nQ&&!neg&&F.px?.[0]?.[4]<30,[r.info,nq,nQ,neg,F.px]);
   }
+  /* a stray Q right where the back block goes (the block is put in front of that Q): the Q is still dropped, the stream balanced */
+  {const r=await cwSave('strayfirst.pdf',{pts:[[180,260]],back:[{id:'cwsb1',x:100,y:260,w:60,h:40}],marks:[{id:'cwsm1',x:200,y:280,w:60,h:30}]},cwApply),F=facts(r.out,{cs:1,px:[[0,110,270,150,290]]}),C=(F.cs?.[0]||[]).join(String.fromCharCode(10));
+   let dp=0,neg=false,nq=0;for(const m of C.matchAll(/(^|\s)(q|Q)(?=\s|$)/g)){dp+=m[2]==='q'?1:-1;nq+=m[2]==='q'?1:0;if(dp<0) neg=true;}
+   ok('a stray Q at the back block’s own insertion point is dropped too: the stream is balanced and the back object shows',r.info.hid===1&&dp===0&&!neg&&nq>0&&F.px?.[0]?.[3]>200&&F.px?.[0]?.[1]<60,[r.info,dp,neg,F.px]);}
   /* an object sent back, then Apply redactions: a mark wholly over one image takes it out while the photo stays in place and the back object stays under it; the touching back object goes */
   const cwR1=await cwSave('images.pdf',{pts:[[180,260],[412,427]],back:[{id:'cwb1',x:80,y:300,w:200,h:40},{id:'cwb2',x:300,y:400,w:100,h:40}],marks:[{id:'cwm1',x:330,y:350,w:170,h:150}]},cwApply);
   const cwF1=facts(cwR1.out,{cs:1,find:['Caption printed'],px:[[0,150,300,250,306],[0,150,332,250,338],[0,350,370,470,480]]}),cwA1=(cwF1.cs?.[0]||[]).join('\n');

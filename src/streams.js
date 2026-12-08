@@ -563,7 +563,11 @@ Object.assign(PdfWriter.prototype,{
        pop the wrapper and the marks' clip), and the page's own unclosed q's are closed with the wrapper's, so no state of the
        page's reaches what Folio draws after it */
     let depth=0;
-    for(let i=0;i<ops.length;i++){const op=ops[i].op;if(op==='q') depth++;else if(op==='Q'){if(depth) depth--;else edits.push([i,'']);}}
+    for(let i=0;i<ops.length;i++){const op=ops[i].op;if(op==='q') depth++;else if(op==='Q'){
+      if(depth){depth--;continue;}
+      const e=edits.find(x=>x[0]===i);/* the back block may sit in front of this very Q (csWithInsert put it ahead of the Q's own bytes) */
+      if(e) e[1]=e[1].replace(/Q$/,'');else edits.push([i,'']);
+    }}
     const out='q\n'+clip+csReplace(src,ops,edits)+'\n'+'Q\n'.repeat(depth+1),B=new Uint8Array(out.length);
     for(let i=0;i<out.length;i++) B[i]=out.charCodeAt(i)&255;
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));

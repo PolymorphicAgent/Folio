@@ -75,6 +75,9 @@ def balance(outdir):
     _page(pdf, 'Q\n' + vec + img)
     pdf.save(os.path.join(outdir, 'stray.pdf'))
     pdf = Pdf.new()
+    _page(pdf, 'Q\n' + img)
+    pdf.save(os.path.join(outdir, 'strayfirst.pdf'))
+    pdf = Pdf.new()
     _page(pdf, img + 'q 1 0 0 rg q 1 0 0 1 0 0 cm 100 620 100 50 re f\n')
     pdf.save(os.path.join(outdir, 'excess.pdf'))
 
