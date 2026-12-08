@@ -266,7 +266,9 @@ function fcNative(e,vb){
   else if(g?.k==='poly'){const P=pts(g.P);test=(S,R)=>erPolyHit(S,R,P,g.closed,false,g.w/2);}
   else if(g?.k==='quads'){const Q=pts(g.Q);test=(S,R)=>erQuadsHit(S,R,Q);}
   else{const q=g?.R||r,a=[X(q[0]),Y(q[3]),X(q[2]),Y(q[1])];test=(S,R)=>erRectHit(S,R,Math.min(a[0],a[2]),Math.min(a[1],a[3]),Math.max(a[0],a[2]),Math.max(a[1],a[3]));}
-  return {id:e.id,rect:[Math.min(rect[0],rect[2]),Math.min(rect[1],rect[3]),Math.max(rect[0],rect[2]),Math.max(rect[1],rect[3])],test};
+  /* pad: how far its drawn lines or its widened rectangle reach past its own rect (the prefilter in the drag) */
+  const pad=Math.max(g?.w||0,g?.k==='rect'&&g.R?Math.max(Math.abs(g.R[0]-r[0]),Math.abs(g.R[2]-r[2]),Math.abs(g.R[1]-r[1]),Math.abs(g.R[3]-r[3])):0,2);
+  return {id:e.id,rect:[Math.min(rect[0],rect[2]),Math.min(rect[1],rect[3]),Math.max(rect[0],rect[2]),Math.max(rect[1],rect[3])],pad,test};
 }
 const ER_PAD=24;/* the prefilter's margin: an arrow head and a measurement's label reach past the box */
 const Eraser={
@@ -298,23 +300,29 @@ const Eraser={
     /* The file's own comments (M6): touched ones get a dashed outline now and go when the drag ends */
     const fcSeg=Sg=>{
       if(!S.fc) return;
+      const reach=S.R+4,bx1=Math.min(Sg.x0,Sg.x1)-reach,by1=Math.min(Sg.y0,Sg.y1)-reach,bx2=Math.max(Sg.x0,Sg.x1)+reach,by2=Math.max(Sg.y0,Sg.y1)+reach;
       for(const c of S.fc){
-        if(S.pend.has(c.id)||!c.test(Sg,S.R)) continue;
         const r=c.rect;
+        if(S.pend.has(c.id)||r[0]-c.pad>bx2||r[1]-c.pad>by2||r[2]+c.pad<bx1||r[3]+c.pad<by1||!c.test(Sg,S.R)) continue;
         S.pend.set(c.id,h('div',{class:'er-fc',style:{left:zpx(r[0]),top:zpx(r[1]),width:zpx(r[2]-r[0]),height:zpx(r[3]-r[1])}}));
         v.layer('guides').append(S.pend.get(c.id));
       }
     };
     const fcTake=()=>{
-      const m=FileCm.byPage().get(p.id),vb=p.view;
-      S.fc=(m||[]).filter(e=>e.g&&e.rect&&vb).map(e=>fcNative(e,vb));
+      /* every live file comment of the page's source page, so a copy of a page erases them too (they go from every copy) */
+      const vb=p.view,all=[];
+      for(const m of FileCm.byPage().values()) if(Array.isArray(m)) all.push(...m);
+      S.fc=all.filter(e=>p.src!=null&&e.src===p.src&&e.si===p.si&&e.g&&e.rect&&vb).map(e=>fcNative(e,vb));
     };
     const fcStart=()=>{
       if(FileCm.state==='done'){fcTake();return;}
       FileCm.load().then(()=>{
-        if(S.dead||this.cur!==S||FileCm.tok!==S.tok||FileCm.state!=='done'||!App.pages.includes(p)) return;
+        if(S.dead||FileCm.tok!==S.tok||FileCm.state!=='done'||!App.pages.includes(p)) return;
         fcTake();
-        for(const s of S.path) fcSeg(s);
+        if(this.cur===S){for(const s of S.path) fcSeg(s);return;}
+        /* released before the list came: nothing changes now, but say so if the rub would have touched a file comment */
+        const hit=S.path.some(Sg=>S.fc.some(c=>c.test(Sg,S.R)));
+        if(hit&&!S.dead) toast('The file’s comments were still loading. Rub again.');
       });
     };
     const seg=(x0,y0,x1,y1)=>{
@@ -381,7 +389,7 @@ const Eraser={
   }
 };
 Tools.add({id:'eraser',label:'Eraser',icon:'eraser',key:'e',compact:true,pin:true,last:true,
-  enter(){Eraser.hint();},
+  enter(){Eraser.hint();if(App.pages.length) FileCm.load();},
   leave(){status('');},
   size(dir){CmStyle.save('eraser',{size:stepLadder(ER_LADDER,CmStyle.get('eraser').size||10,dir)});},/* [ and ] (app.js) */
   down(e,hit){if(e.button!==0) return;Eraser.start(e,hit);}
@@ -395,6 +403,7 @@ Boot.push(()=>{
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit) return;
     e.preventDefault();e.stopPropagation();
+    FileCm.load();
     PenRing.forced='eraser';PenRing.touch=false;PenRing.at(e.clientX,e.clientY);
     const pid=e.pointerId,f=ev=>{if(ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);};
     window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);

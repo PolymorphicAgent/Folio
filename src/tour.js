@@ -122,7 +122,17 @@ const TOUR_PRACTICE={
     for(const e of [x,x+240]) pg.drawLine({start:{x:e,y:ly-6},end:{x:e,y:ly+6},thickness:1.5,color:C.ink});
     pg.drawText('10 m',{x:x+108,y:ly+9,size:10,font:F.b,color:C.ink2});
     const ctx=c.doc.context,r=[b.x+b.w-40,b.top-46,b.x+b.w-20,b.top-26];
-    const note=ctx.obj({Type:'Annot',Subtype:'Text',Rect:r,Contents:L.PDFHexString.fromText('Notes like this one came with the file. The Comments panel lists them, and you can delete them there.'),T:L.PDFHexString.fromText('Folio'),Name:'Comment',C:[1,.82,.2],F:4,M:L.PDFString.fromDate(new Date())});
+    /* an appearance stream, drawn as Folio draws its own saved notes (save.js): PDF.js shows a note without one only in its annotation layer, which Folio doesn't use */
+    const k=(r[2]-r[0])/NOTE,ap=ctx.register(ctx.flateStream(`q
+${nf(k)} 0 0 ${nf(-k)} ${nf(r[0])} ${nf(r[3])} cm
+${pdfFill('#FFD133')}${svgPathOps(NOTE_D[0])}f
+q 0.45 G 0.9 w 1 j
+${svgPathOps(NOTE_D[0])}S Q
+q 0.35 G 1.1 w 1 J
+${svgPathOps(NOTE_D[1])}S Q
+Q
+`,{Type:'XObject',Subtype:'Form',BBox:r}));
+    const note=ctx.obj({Type:'Annot',Subtype:'Text',Rect:r,AP:{N:ap},Contents:L.PDFHexString.fromText('Notes like this one came with the file. The Comments panel lists them, and you can delete them there.'),T:L.PDFHexString.fromText('Folio'),Name:'Comment',C:[1,.82,.2],F:4,M:L.PDFString.fromDate(new Date())});
     pg.node.addAnnot(ctx.register(note));
   },
   edit(c){

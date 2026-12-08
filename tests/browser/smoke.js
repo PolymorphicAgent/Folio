@@ -1846,6 +1846,44 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await rubF([[420,355],[430,357]]);
     ok('D: with Remove hidden information on, the file’s comments are not erased',await goneN()===g1F&&await stepF()===s2F);
     await eF(()=>{__f.App.clean.annots=false;});
+    /* review round, EBN4: Remove hidden information doesn't count the comments already erased or deleted */
+    const hidB=await eF(async()=>{const f=__f,g=new Set((f.App.clean.gone||[]).map(x=>x.id)),want=f.FileCm.list.filter(e=>!g.has(e.id)).length;
+      f.hiddenInfo();await new Promise(r=>{const t=setInterval(()=>{if(document.querySelector('.hid-row')){clearInterval(t);r();}},20);});
+      const row=[...document.querySelectorAll('.hid-row')].map(r=>r.textContent).find(t=>/Comments already in the file/.test(t))||'';
+      [...document.querySelectorAll('.dlg button')].find(x=>/Cancel/.test(x.textContent))?.click();
+      return {want,all:f.FileCm.list.length,row};});
+    ok('EBN4: Remove hidden information counts only the file’s comments still there',hidB.want<hidB.all&&hidB.row.includes(hidB.want+' comment'),hidB);
+    await wF(300);
+    /* EB1: a copy of a page erases the file's comments too, and they go from every copy */
+    const ptrC=(type,pi,px,py)=>eF(([type,pi,px,py])=>{const f=__f,p=f.App.pages[pi],v=f.Viewer.views.get(p.id),c=f.nativeToClient(v,px,py),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([pi,px,py,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,pi,px,py]);
+    const rubC=async(pi,pts,hold)=>{await eF(i=>__f.goToPage(i),pi);await wF(500);await ptrC('pointerdown',pi,pts[0][0],pts[0][1]);for(const q of pts.slice(1)){await ptrC('pointermove',pi,q[0],q[1]);await wF(15);}if(hold) return;await ptrC('pointerup',pi,pts.at(-1)[0],pts.at(-1)[1]);await wF(200);};
+    const g2F=await goneN(),n2F=await eF(()=>__f.App.pages.length);
+    await eF(()=>__f.Pages.duplicate([__f.App.pages[0]]));await wF(700);
+    await rubC(1,[[420,355],[430,357]],true);await wF(100);
+    const dupB=[await outF(),await goneN()];
+    await ptrC('pointerup',1,430,357);await wF(250);
+    ok('EB1: on a copy of the page a file comment is outlined, then dropped on release',dupB[0]===1&&dupB[1]===g2F&&await goneN()>g2F&&await eF(()=>__f.App.pages.length)===n2F+1,[dupB,g2F,await goneN()]);
+    await eF(()=>{__f.History.undoNow();__f.History.undoNow();});await wF(400);
+    ok('EB1: undo brings the comment back and removes the copy',await goneN()===g2F&&await eF(()=>__f.App.pages.length)===n2F);
+    /* EBN1: far from every file comment, nothing is touched */
+    await rubC(0,[[30,600],[90,600]]);
+    ok('EBN1: a rub far from the file’s comments touches none',await goneN()===g2F&&await stepF()===s2F);
+    /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
+    const slowB=ms=>eF(ms=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();F.load=()=>new Promise(r=>setTimeout(r,ms)).then(()=>{F.load=l0;return l0();});},ms);
+    await slowB(700);
+    await rubC(0,[[420,355],[430,357]],true);await wF(150);
+    const early=await outF();await wF(1000);
+    const late=await outF();
+    await ptrC('pointerup',0,430,357);await wF(250);
+    ok('EBN3: a drag still running when the list arrives outlines what its path touched, and drops it on release',early===0&&late===1&&await goneN()>g2F,[early,late,await goneN(),g2F]);
+    await eF(()=>__f.History.undoNow());await wF(300);
+    /* (b) released before it arrives: nothing dropped, and a toast says so */
+    await slowB(500);
+    await rubC(0,[[420,355],[430,357]]);await wF(900);
+    ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
+    await eF(()=>__f.FileCm.load());
     await pF.close();
     /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
     const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
@@ -4077,6 +4115,14 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
+  /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
+  await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
+  const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
+    if(!n||!cv) return {n:!!n,cv:!!cv};
+    const vb=p.view,r=n.rect,a=f.nativeToClient(v,(r[0]+r[2])/2-vb[0]-6,vb[3]-(r[1]+r[3])/2-3),b=cv.getBoundingClientRect(),
+      px=cv.getContext('2d').getImageData(Math.round((a.x-b.left)/b.width*cv.width),Math.round((a.y-b.top)/b.height*cv.height),1,1).data;
+    return {rgb:[px[0],px[1],px[2]]};});
+  ok('the tour’s note is drawn on its page in the note’s yellow (it has an appearance stream)',!!nd42.rgb&&nd42.rgb[0]>220&&nd42.rgb[1]>170&&nd42.rgb[1]<230&&nd42.rgb[2]<110,nd42);
   ok('the tour’s Annotate page has a step for the Eraser after the Pen’s, in order, and its practice area still ends above the footer (v1.2.2)',ta42.eraser&&ta42.pen>ta42.step&&ta42.step>ta42.stamp&&ta42.stamp>ta42.practice&&ta42.scale>45&&ta42.low>45,ta42);
   await e42(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'tz1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
   await p42.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});

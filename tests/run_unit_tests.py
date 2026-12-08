@@ -764,6 +764,7 @@ LATER.push((async()=>{
  ok('fcGeom: a missing field gives the rect, widened by the border width',JSON.stringify(fcGeom({subtype:'Ink',rect:[10,20,30,40]}))==='{"k":"rect","R":[9,19,31,41]}'&&JSON.stringify(fcGeom({subtype:'Square',rect:[30,40,10,20],borderStyle:{width:3}}))==='{"k":"rect","R":[7,17,33,43]}');
  ok('fcGeom: a Line is its widened rect',fcGeom({subtype:'Line',rect:[0,0,50,50],lineCoordinates:[0,0,50,50]}).k==='rect');
  ok('fcGeom: a huge ink list gives the rect',fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[new Float32Array(4002)]}).k==='rect');
+ ok('fcGeom: two ink lists of 3000 numbers together pass the cap and give the rect',fcGeom({subtype:'Ink',rect:[0,0,5,5],inkLists:[new Float32Array(3000),new Float32Array(3000)]}).k==='rect');
  ok('fcGeom: malformed data gives the rect, and nothing at all gives null',fcGeom({subtype:'Highlight',rect:[0,0,5,5],quadPoints:[1,2,3]}).k==='rect'&&fcGeom({subtype:'Polygon',rect:[0,0,5,5],vertices:[{x:1,y:'a'}]}).k==='rect'&&fcGeom({subtype:'Ink'})===null&&fcGeom(null)===null);
  ok('fcGeom: numbers are rounded to 0.01',fcGeom({subtype:'PolyLine',rect:[0,0,1,1],vertices:[0.123456,0.987654]}).P.join()==='0.12,0.99');
 }
