@@ -423,9 +423,9 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 #desk:not([data-tool="select"]) .cmsvg :is(.q,.hit),#desk.space .cmsvg :is(.q,.hit){pointer-events:none}
 .ob-line::before{content:"";position:absolute;left:-4px;right:-4px;top:50%;height:14px;margin-top:-7px}
 .ob-note{filter:drop-shadow(0 1px 1px rgba(0,0,0,.2))}
-#desk:is([data-tool="note"],[data-tool="pen"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="textbox"]){cursor:crosshair}
+#desk:is([data-tool="note"],[data-tool="pen"],[data-tool="eraser"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="textbox"]){cursor:crosshair}
 #desk:is([data-tool="highlight"],[data-tool="underline"],[data-tool="strike"]){cursor:text}
-#desk:is([data-tool="pen"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="highlight"],[data-tool="underline"],[data-tool="strike"],[data-tool="whiteout"]) #pages>.pw{touch-action:none}
+#desk:is([data-tool="pen"],[data-tool="eraser"],[data-tool="rect"],[data-tool="ellipse"],[data-tool="line"],[data-tool="arrow"],[data-tool="highlight"],[data-tool="underline"],[data-tool="strike"],[data-tool="whiteout"]) #pages>.pw{touch-action:none}
 .so-box.fixed{box-shadow:none;pointer-events:none}
 .so-q{position:absolute;box-shadow:0 0 0 1.5px var(--accent);border-radius:1px;transform-origin:50% 50%;pointer-events:none}
 .zbox.hlb{background:rgba(255,228,94,.4);border-color:#D9A800}
@@ -474,6 +474,7 @@ input[type="color"]{width:34px;height:26px;padding:0 2px;border:1px solid var(--
 .cm-r{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:12.5px}
 .cm-r .cm-who{font-weight:500}
 .cm-r .cm-tx{-webkit-line-clamp:4}
+.er-fc{position:absolute;border-radius:2px;outline:2px dashed var(--accent);outline-offset:1px;background:var(--accent-soft);pointer-events:none}
 .cm-flash{position:absolute;border-radius:2px;outline:2px solid var(--accent);background:var(--accent-soft);pointer-events:none;animation:cmf 1.9s ease-out forwards}
 @keyframes cmf{0%,55%{opacity:1}to{opacity:0}}
 /* Comment properties */
@@ -1091,6 +1092,7 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 .to-pre button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 .to-choice{display:flex;gap:6px}
 .to-choice .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.to-note{font-size:12px;color:var(--ink-2);margin-top:6px}
 #strip .tool[data-tool="pen"]{position:relative}
 #strip .tool[data-tool="pen"]::after{content:"";position:absolute;left:21px;bottom:5px;width:8px;height:8px;border-radius:50%;background:var(--pc,#c62828);border:2px solid currentColor;box-sizing:content-box;margin:-2px;pointer-events:none}
 html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
@@ -1250,6 +1252,7 @@ const ICONS={
   comment:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/>',
   annotate:'<path d="M4.5 5.5h15V16H10l-4.5 3.5V16h-1z"/><path d="M8 11.4c1-1.45 1.9-1.45 2.7 0s1.75 1.45 2.7 0 1.75-1.45 2.6 0"/>',
   textcur:'<path d="M4.5 6V4.5h10V6M9.5 4.5v10M7.5 14.5h4"/><path d="M14 11.5l5.5 4-2.4.6 1.5 2.9-1.5.8-1.5-2.9-2.2 1.6z"/>',
+  eraser:'<path d="M9.4 19.5H20M5.1 14.9 14.7 5.3a1.7 1.7 0 0 1 2.4 0l2.2 2.2a1.7 1.7 0 0 1 0 2.4L10.4 18.8a1.7 1.7 0 0 1-1.2.5H7.4a1.7 1.7 0 0 1-1.2-.5L5.1 17.7a1.7 1.7 0 0 1 0-2.8z"/><path d="M9.5 10.5l5.3 5.3"/>',
   pen:'<path d="M4.5 19.5l.9-4.1L15.8 5a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.6 18.6z"/><path d="M14 6.8l3.2 3.2"/>',
   sign:'<path d="M3.5 16.5c2.2-.5 3.6-7.5 5.6-7.5 1.9 0 .2 7.3 2.2 7.3 1.5 0 2-3.6 3.6-3.6 1.3 0 1 2.6 2.6 2.6.8 0 1.5-.5 3-.8"/><path d="M3.5 20.5h17"/>',
   forms:'<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="5.5" height="5.5" rx="1.2"/><path d="M12 16.75h8.5"/>',
@@ -2114,7 +2117,7 @@ function renderStrip(){
     if(it==='|'){s.append(h('span','sep'));continue;}
     if(isSplit(it)){if(splitMain(it)) s.append(splitBtn(it));continue;}
     const t=Tools.get(it),a=!t&&Actions.m[it];
-    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
+    if(t) s.append(h('button',{type:'button',class:'tool'+(t.compact?' cmp':'')+(t.pin?' pin':'')+(t.last?' last':''),'data-tool':t.id,'aria-pressed':String(App.tool===t.id),
       title:t.label+(t.key?` (${t.key.toUpperCase()})`:''),html:icon(t.icon)+`<span class="lbl">${esc(t.label)}</span>`,onclick:()=>chooseTool(t.id)}));
     else if(a) s.append(h('button',{type:'button',class:'tool'+(a.compact?' cmp':''),'data-act':a.id,title:a.label+(a.kbd?` (${a.kbd})`:''),
       html:icon(a.icon)+`<span class="lbl">${esc(a.label)}</span>`,onclick:()=>Actions.run(a.id)}));
@@ -2448,6 +2451,11 @@ Keys.bind(['arrowleft','arrowright'],e=>{
 Keys.bind('escape',()=>{Menu.close();if(Hooks.escape?.()) return;if(App.tool!=='select') setTool('select');else return false;});
 function onKeyDown(e){
   if(e.defaultPrevented||Dialog.stack.length) return;
+  /* [ and ] change the tool's size (its optional size(dir) hook). comboKey can't express an AltGr character; Ctrl alone and Cmd never; range, checkbox, radio, button and color inputs aren't text fields, so the keys work with the options popover focused */
+  if(App.pages.length&&(e.key==='['||e.key===']')&&!e.metaKey&&!(e.ctrlKey&&!e.altKey)&&!e.target?.closest?.('textarea,select,[contenteditable="true"],[contenteditable=""],input:not([type=range],[type=checkbox],[type=radio],[type=button],[type=submit],[type=color])')){
+    const t=Tools.get(App.tool);
+    if(t?.size){t.size(e.key===']'?1:-1);e.preventDefault();return;}
+  }
   const typing=isTyping(e.target),k=comboKey(e),b=Keys.m.get(k);
   if(b&&(!typing||b.inInput)){if(b.fn(e)!==false) e.preventDefault();return;}
   if(typing||!App.pages.length) return;
@@ -6033,7 +6041,7 @@ Object.assign(ICONS,{
 const NOTE=20;
 const HLP=['#FFE45E','#A6E87D','#8FD0FF','#FF9FD0','#FFBE6B','#CDB2FF'];
 const CM_DEF={note:{color:'#FFD43B'},hl:{color:'#FFE45E',opacity:1},ul:{color:'#1F5FD6'},so:{color:'#C62828'},
-  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'}};
+  shape:{stroke:'#C62828',sw:2,fill:null,dash:false,opacity:1},line:{color:'#C62828',sw:2,dash:false,opacity:1},ink:{color:'#C62828',sw:2,opacity:1},box:{bd:'#C62828'},eraser:{size:10,mode:'partial'}};
 /* Last-used style per kind of comment, remembered across sessions */
 const CmStyle={
   d:(()=>{const s=Prefs.get('cmStyle',{})||{},d={};for(const k in CM_DEF) d[k]={...CM_DEF[k],...(s[k]&&typeof s[k]==='object'?s[k]:{})};return d;})(),
@@ -6313,9 +6321,10 @@ ObjTypes.ink={
   paint(o,el){
     place(el,o);cmClass(el,o);opac(el,o);
     const P=o.paths||[],last=P[P.length-1]||[],s=svgIn(el,o.w,o.h),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
+    /* setInk and History restores always give o.paths a new array, so the array itself says the points changed (an interior point can move with every count and the last point the same) */
     const k=[o.w,o.h,c,sw,P.length,P.reduce((n,a)=>n+a.length,0),last[last.length-2],last[last.length-1]].join('|');
-    if(s._k===k) return;
-    s._k=k;
+    if(s._k===k&&s._p===o.paths) return;
+    s._k=k;s._p=o.paths;
     const d=P.map(a=>smoothPath(a,o.w,o.h)).join('');
     s.innerHTML=`<path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="${sw+6}" stroke-linecap="round"/>`
       +`<path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -6528,36 +6537,44 @@ function lineTool(id,arrow,key){
 lineTool('line',false,'l');lineTool('arrow',true,'a');
 
 /* ===== Pen: freehand ink. Strokes drawn within 1.5 s of each other join one drawing. ===== */
+const PEN_LADDER=[0.5,1,1.5,2,3,4,5,6,8,10,12,16,20,24];/* the thicknesses [ and ] step through */
 const Pen={last:null,stylus:false,
   /* Prefs stylusOnly: a finger never draws in the Pen tool, it pans the page; a mouse and a stylus draw */
   only(){return Prefs.get('stylusOnly',false)===true;},
   setOnly(v){Prefs.set('stylusOnly',!!v);bus.emit('prefs','stylusOnly');},
-  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');}
+  hint(){status(this.only()?'Draw with a mouse or pen. A finger scrolls the page. Strokes drawn in quick succession form one drawing.':'Draw with a mouse, pen or finger. Strokes drawn in quick succession form one drawing.');},
+  /* Stylus only (the Pen and the Eraser share it): a finger pans the page (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored.
+     True when the press was a touch handled here. */
+  touchPan(e){
+    if(e.pointerType!=='touch'||!Pen.only()) return false;
+    if(e.isPrimary===false||Pen.stylus) return true;
+    e.preventDefault();
+    const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
+    d.addEventListener('pointerdown',second,true);
+    const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
+    d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
+    Pen.pan=stop;
+    return true;
+  },
+  /* A stylus press (a stroke or an erase) ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
+  penDown(e){
+    if(e.pointerType!=='pen') return;
+    if(Pen.pan){Pen.pan();Pen.pan=null;}
+    Pen.stylus=true;
+    const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
+  }
 };
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='pen') Pen.hint();});
 Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
   enter(){Pen.hint();},
   leave(){status('');Pen.last=null;},
+  size(dir){const sw=stepLadder(PEN_LADDER,CmStyle.get('ink').sw||1,dir);CmStyle.save('ink',{sw});},/* [ and ] (app.js) */
   down(e,hit){
     if(e.button!==0||!hit||App.pinching) return;
-    if(e.pointerType==='touch'&&Pen.only()){
-      /* stylus only: a finger pans (a second finger ends the pan, the pinch takes over); a touch during a stylus stroke is ignored */
-      if(e.isPrimary===false||Pen.stylus) return;
-      e.preventDefault();
-      const stop=startPan(e),d=$('#desk'),second=ev=>{if(ev.pointerType==='touch'&&ev.pointerId!==e.pointerId){d.removeEventListener('pointerdown',second,true);stop();}};
-      d.addEventListener('pointerdown',second,true);
-      const end=ev=>{if(ev&&ev.pointerId!==e.pointerId) return;d.removeEventListener('pointerdown',second,true);d.removeEventListener('pointerup',end);d.removeEventListener('pointercancel',end);if(Pen.pan===stop) Pen.pan=null;};
-      d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);
-      Pen.pan=stop;
-      return;
-    }
-    if(e.pointerType==='pen'){
-      /* a stylus stroke ends a finger pan already running; the flag lasts until this pen's own pointer lifts (or the window loses focus) */
-      if(Pen.pan){Pen.pan();Pen.pan=null;}
-      Pen.stylus=true;
-      const pid=e.pointerId,f=ev=>{if(ev&&ev.type!=='blur'&&ev.pointerId!==pid) return;Pen.stylus=false;window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
-      window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
-    }
+    if(Pen.touchPan(e)) return;
+    if(Drag.cur) return;/* one drag at a time: a palm landing during a stylus erase or stroke starts nothing */
+    Pen.penDown(e);
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
@@ -6594,19 +6611,21 @@ const PenDot={
 {
   const rs0=renderStrip;
   renderStrip=function(...a){const r=rs0.apply(this,a);PenDot.paint();return r;};
-  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}});
+  bus.on('cmstyle',k=>{if(k==='ink'){PenDot.paint();PenRing.refresh();}else if(k==='eraser') PenRing.refresh();});
 }
 const PenRing={
-  el:null,x:0,y:0,touch:false,
+  el:null,x:0,y:0,touch:false,forced:null,
+  /* which size the ring shows: the Pen's thickness or the Eraser's radius (forced: set while a stylus's eraser end erases in another tool) */
+  kind(){return this.forced||(App.tool==='pen'?'ink':App.tool==='eraser'?'eraser':null);},
   hide(){if(this.el) this.el.hidden=true;},
   pageAt(x,y){return document.elementFromPoint(x,y)?.closest?.('#pages .pw')?._v||null;},
   /* show it at a client point for a mouse or stylus; never for touch, off the pages, with another tool or during a pinch */
   at(x,y){
     this.x=x;this.y=y;
-    const v=App.tool==='pen'&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
+    const k=this.kind(),v=k&&!this.touch&&!App.pinching?this.pageAt(x,y):null;
     if(!v||!v.p){this.hide();return;}
     if(!this.el){this.el=h('div',{class:'pen-ring',hidden:true,'aria-hidden':'true'});document.body.append(this.el);}
-    const d=Math.max(6,(CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
+    const d=Math.max(6,(k==='eraser'?2*(CmStyle.get('eraser').size||10):CmStyle.get('ink').sw||1)*v.zoom()),s=this.el.style;
     s.width=s.height=d+'px';s.transform=`translate(${x-d/2}px,${y-d/2}px)`;this.el.dataset.d=d.toFixed(2);this.el.hidden=false;
   },
   refresh(){if(this.el&&!this.el.hidden) this.at(this.x,this.y);},
@@ -6930,9 +6949,15 @@ const FILE_CM={Text:['Note','note'],FreeText:['Text box','textbox'],Highlight:['
   FileAttachment:['Attachment','note'],Sound:['Sound','note']};
 const FileCm={
   list:[],tok:0,state:'',
-  reset(){this.tok++;this.list=[];this.state='';},
-  async load(){
-    if(this.state) return;
+  pr:null,/* the run that is loading (or loaded) the list: every caller waits on the same one */
+  reset(){this.tok++;this.list=[];this.state='';this.pr=null;},
+  /* Resolves when the list is loaded, or when a reset abandoned the run: callers re-check state */
+  load(){
+    if(this.pr) return this.pr;
+    if(this.state) return Promise.resolve();
+    return this.pr=this.run();
+  },
+  async run(){
     this.state='loading';
     const tok=this.tok,out=[],byId=new Map(),str=v=>String(v?.str??v??'').trim();
     for(const src of [...App.sources.values()]){
@@ -6944,7 +6969,7 @@ const FileCm={
           const T=FILE_CM[a.subtype];
           if(!T||!a.rect) continue;
           const e={id:src.id+':'+a.id,src:src.id,si,type:T[0],ic:T[1],by:str(a.titleObj??a.title),txt:str(a.contentsObj??a.contents),
-            at:pdfDate(a.modificationDate||a.creationDate)?.getTime()||0,rect:a.rect,color:a.color?.length===3?hex([...a.color]):null,
+            at:pdfDate(a.modificationDate||a.creationDate)?.getTime()||0,rect:a.rect,sub:a.subtype,g:fcGeom(a),color:a.color?.length===3?hex([...a.color]):null,
             irt:a.inReplyTo?src.id+':'+a.inReplyTo:null,re:[]};
           byId.set(e.id,e);out.push(e);
         }
@@ -7081,7 +7106,7 @@ const CmList={
 
 /* ===== Wiring ===== */
 /* Annotate (v1.2.0): the Pen on its own, Shapes as one split button (forms.js adds Stamp after Note, measure.js adds Measure at the end) */
-group('comment').items=['note','highlight','underline','strike','|','pen','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
+group('comment').items=['note','highlight','underline','strike','|','pen','eraser','|','textbox',{id:'shapes',label:'Shapes',items:['rect','ellipse','line','arrow']}];
 group('comment').note='';
 SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
 {
@@ -7090,6 +7115,7 @@ SideTabs.push({id:'comments',label:'Comments',icon:'comment'});
   Layout.side=function(on,save){side0.call(this,on,save);if(on&&App.sideTab==='comments') CmList.shown();};
 }
 bus.on('reset',()=>{CmPop.close();SelBar.hide();FileCm.reset();Pen.last=null;cmPanelTa=null;});
+bus.on('restore',()=>{Pen.last=null;});/* a stroke never joins a drawing that undo or redo just changed */
 bus.on('doc',()=>{FileCm.reset();CmList.shown();CmList.render();});
 bus.on('inserted',()=>{FileCm.reset();CmList.shown();});
 bus.on('restore',()=>{if(CmPop.cur) CmPop.cur.snap=null;/* the restored snapshot is authoritative: closing must not drop or cut history */CmPop.close();CmList.soon();});
@@ -8443,10 +8469,10 @@ async function hiddenInfo(){
       try{att+=Object.keys(await s.pdf.getAttachments()||{}).length;}catch(e){}
       try{js+=((await s.pdf.getJavaScript())||[]).length;}catch(e){}
     }
-    if(!FileCm.state) await FileCm.load();
+    await FileCm.load();
   }finally{Busy.end();}
   const meta=META.filter(([k])=>String(App.meta[k]||'').trim()).length+(srcs.some(s=>s.meta?.info?.Creator||s.meta?.info?.Producer||s.meta?.metadata)?1:0);
-  const ours=App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.ann).length,0),theirs=App.clean.annots?0:FileCm.list.length,bm=App.outline.length;
+  const ours=App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.ann).length,0),theirs=App.clean.annots?0:FileCm.list.filter(e=>!(App.clean.gone||[]).some(x=>x.id===e.id)).length,bm=App.outline.length;
   const rows=[['meta','Document properties and metadata',meta?'Title, author, creator app and similar details':'None found',meta],
     ['bm','Bookmarks',bm?plural(bm,'bookmark'):'None',bm],['ours','Comments you added',ours?plural(ours,'comment'):'None',ours],
     ['annots','Comments already in the file',theirs?plural(theirs,'comment'):'None',theirs],['files','Attached files',att?plural(att,'attachment'):'None',att],
@@ -10283,12 +10309,25 @@ function hideGone(p){
   };
 }
 Object.assign(FileCm,{
+  /* Take file comments (and their replies) out, without an undo step of their own: the caller pushes History first. Returns how many entries were added to App.clean.gone (replies included). */
+  drop(ids){
+    const gone=App.clean?.gone||[],have=new Set(gone.map(x=>x.id)),add=[];
+    for(const id of ids){
+      const e=this.list.find(x=>x.id===id);
+      if(!e||have.has(id)) continue;
+      have.add(id);add.push({id:e.id,src:e.src,si:e.si,rect:e.rect});
+      for(const r of e.kids||e.re||[]) if(!have.has(r.id)){have.add(r.id);add.push({id:r.id,src:r.src,si:r.si,rect:null});}
+    }
+    if(!add.length) return 0;
+    App.clean.gone=[...gone,...add];
+    markDirty();FcTip.hide();FileCm.repaint();CmList.render();
+    return add.length;
+  },
   del(id){
     const e=this.list.find(x=>x.id===id);
     if(!e) return;
     History.push('Delete comment');
-    App.clean.gone=[...(App.clean.gone||[]),{id:e.id,src:e.src,si:e.si,rect:e.rect},...(e.kids||e.re||[]).map(r=>({id:r.id,src:r.src,si:r.si,rect:null}))];
-    markDirty();FcTip.hide();FileCm.repaint();CmList.render();
+    this.drop([id]);
     toast('Comment deleted',{action:{label:'Undo',run:()=>History.undoNow()}});
   },
   /* Re-render every view whose page key changed (a delete, or an undo) */
@@ -12554,9 +12593,9 @@ function menuSeps(a){
 }
 /* ===== end of strip separators ===== */
 
-/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time from the end (the Pen last), then the ones that still
-   don't fit go in a More menu, shed from the end; pinned ones (the Pen: `pin:true` on the tool, class `pin` on its button)
-   never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
+/* ===== Stage 5 part 4: a strip too narrow for its tools: compact tools lose their labels one at a time, the Eraser's first (a pinned tool with `last:true`,
+   class `last` on its button), then the others from the end, the Pen last (it and the Eraser are pinned: `pin:true` on the tool, class `pin` on its button);
+   then the ones that still don't fit go in a More menu, shed from the end; pinned ones never go (a pinned tool must stay a strip item of its own, not a split's member). The strip is fitted when its own width changes
    (the window's), when it is rebuilt and when a split's main part changes member (side panels don't change its width: they sit
    beside it); the More menu keeps the groups' separators and shows a hidden split button as its members, between
    separators. More shows the highlighter when the tool in use is inside it. */
@@ -12584,7 +12623,8 @@ const StripFit={
     if(s.scrollWidth<=s.clientWidth+1) return;
     /* first the compact tools show their icons only, one at a time from the end and the pinned Pen last, then what still
        doesn't fit goes into More */
-    for(const k of [...cmps.filter(k=>!k.matches('.pin')).reverse(),...cmps.filter(k=>k.matches('.pin'))]){
+    const lastK=cmps.filter(k=>k.matches('.last')),pinK=cmps.filter(k=>k.matches('.pin:not(.last)')),freeK=cmps.filter(k=>!k.matches('.pin'));
+    for(const k of [...lastK,...freeK.reverse(),...pinK]){
       k.classList.add('tc');
       if(s.scrollWidth<=s.clientWidth+1) return;
     }
@@ -12596,10 +12636,10 @@ const StripFit={
     /* then separators that ended up first, last or doubled among the shown items go */
     const hid=stripSeps(kids.map(k=>k.matches('.sep')?'s':k.classList.contains('ovf')?'h':'i'));
     kids.forEach((k,i)=>{if(hid[i]) k.classList.add('ovf');});
-    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start,
-       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen apart) */
+    /* the shed freed room: the visible compact tools get their labels back, the Pen first, then from the strip's start, the Eraser last,
+       until one doesn't fit (so an item without its label never has a labelled one after it, the Pen and the Eraser apart) */
     const vis=cmps.filter(k=>!k.closest('.ovf')&&k.classList.contains('tc'));
-    for(const k of [...vis.filter(k=>k.matches('.pin')),...vis.filter(k=>!k.matches('.pin'))]){
+    for(const k of [...vis.filter(k=>k.matches('.pin:not(.last)')),...vis.filter(k=>!k.matches('.pin')),...vis.filter(k=>k.matches('.last'))]){
       k.classList.remove('tc');
       if(s.scrollWidth>s.clientWidth+1){k.classList.add('tc');break;}
     }
@@ -12864,7 +12904,7 @@ const Help={
     const S=[
       ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
         ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
-        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
+        ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Thicker or thinner pen, larger or smaller eraser',[']','['],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
         ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Deselect, cancel',['Escape'],['escape']]]],
@@ -13172,7 +13212,7 @@ PageOps.prototype.measure=async function(o,P,t){
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
     const g=e.target.closest?.('.ob-ms .mlab');
-    if(!g||e.button!==0||App.tool!=='select') return;
+    if(!g||e.button!==0||App.tool!=='select'||Eraser.cur||Drag.cur) return;/* not during an erase or any other drag */
     const el=g.closest('.ob'),v=[...Viewer.views.values()].find(V=>V.pg?.contains(el)),p=v?.p,o=p?.objs.find(x=>x.id===el?.dataset.oid);
     if(!o||o.locked) return;
     e.preventDefault();e.stopPropagation();
@@ -14692,7 +14732,7 @@ const Settings={
       ...this.more.map(f=>f({sec,note,tog,fld})),
       sec('Appearance',fld('Theme',seg([['system','Match system'],['light','Light'],['dark','Dark']],App.theme||'system',v=>Theme.set(v))),fld('Palette',pal)),
       sec('Comments',fld('Your name',au),note('New comments and replies are signed with it.')),
-      sec('Drawing',tog('Draw with a stylus only',Pen.only(),v=>Pen.setOnly(v)),note('With this on, a finger scrolls the page instead of drawing with the Pen, so a resting palm leaves no marks. A mouse and a stylus still draw. The Pen’s options (click the Pen again) have the same switch.')),
+      sec('Drawing',tog('Draw with a stylus only',Pen.only(),v=>Pen.setOnly(v)),note('With this on, a finger scrolls the page instead of drawing with the Pen or erasing with the Eraser, so a resting palm leaves no marks. A mouse and a stylus still work. The options of the Pen and the Eraser (click the tool again) have the same switch.')),
       sec('Measurements',fld('Units',seg([['in','Inches'],['mm','Millimeters'],['pt','Points']],Units.u,v=>Units.set(v)))),
       sec('Text recognition',fld('Language',lang),tog('Straighten tilted pages first',Prefs.get('ocrStraight',true)!==false,v=>Prefs.set('ocrStraight',v))));
     return Dialog.open({title:'Settings',body,cls:'set',actions:[{label:'Done',value:true,kind:'primary'}],init:(box,close)=>{this.close=close;}});
@@ -15403,6 +15443,7 @@ const TOUR_PAGES=[
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
     'Choose Rectangle (R) and draw a rectangle around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share one button: it shows the last one you used, and the small arrow beside it lists the others.',
     'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
+    'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists everything you added, and the note this page came with.',
     'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
@@ -15489,7 +15530,17 @@ const TOUR_PRACTICE={
     for(const e of [x,x+240]) pg.drawLine({start:{x:e,y:ly-6},end:{x:e,y:ly+6},thickness:1.5,color:C.ink});
     pg.drawText('10 m',{x:x+108,y:ly+9,size:10,font:F.b,color:C.ink2});
     const ctx=c.doc.context,r=[b.x+b.w-40,b.top-46,b.x+b.w-20,b.top-26];
-    const note=ctx.obj({Type:'Annot',Subtype:'Text',Rect:r,Contents:L.PDFHexString.fromText('Notes like this one came with the file. The Comments panel lists them, and you can delete them there.'),T:L.PDFHexString.fromText('Folio'),Name:'Comment',C:[1,.82,.2],F:4,M:L.PDFString.fromDate(new Date())});
+    /* an appearance stream, drawn as Folio draws its own saved notes (save.js): PDF.js shows a note without one only in its annotation layer, which Folio doesn't use */
+    const k=(r[2]-r[0])/NOTE,ap=ctx.register(ctx.flateStream(`q
+${nf(k)} 0 0 ${nf(-k)} ${nf(r[0])} ${nf(r[3])} cm
+${pdfFill('#FFD133')}${svgPathOps(NOTE_D[0])}f
+q 0.45 G 0.9 w 1 j
+${svgPathOps(NOTE_D[0])}S Q
+q 0.35 G 1.1 w 1 J
+${svgPathOps(NOTE_D[1])}S Q
+Q
+`,{Type:'XObject',Subtype:'Form',BBox:r}));
+    const note=ctx.obj({Type:'Annot',Subtype:'Text',Rect:r,AP:{N:ap},Contents:L.PDFHexString.fromText('Notes like this one came with the file. The Comments panel lists them, and you can delete them there.'),T:L.PDFHexString.fromText('Folio'),Name:'Comment',C:[1,.82,.2],F:4,M:L.PDFString.fromDate(new Date())});
     pg.node.addAnnot(ctx.register(note));
   },
   edit(c){
@@ -16750,7 +16801,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.2.1';
+const FOLIO_BUILD='v1.2.2';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -17043,13 +17094,15 @@ for(const ev of ['change','drop','paste']) window.addEventListener(ev,e=>{
 },true);
 FbConf.load();
 // @@file toolopts.js
-/* ===== Tool options: the popover a tool opens when it is chosen again (Pen, shapes, lines, Highlight; the Eraser later) ===== */
+/* ===== Tool options: the popover a tool opens when it is chosen again (Pen, shapes, lines, Highlight; the Eraser registers its own in eraser.js) ===== */
 /* Each tool declares a spec: {title, sample, style, controls[]}. `style` names the CmStyle kind the controls read and write
    (or give read() and write(patch) for another store). A control is
      {type:'color', key, label, pal, none, needs}   swatches and a custom color; `needs` is the key that must stay set when this one is None
      {type:'range', key, label, min, max, step, unit, presets, pct}   a slider with a readout; `pct` stores 0 to 1 and shows 0 to 100
      {type:'switch', label, text, get(), set(v)}   one checkbox for a setting kept elsewhere (Prefs); it follows the 'prefs' bus event
-     {type:'choice', key, label, options:[[value,label]...]}   a row of exclusive buttons
+     {type:'choice', key, label, options:[[value,label]...], note}   a row of exclusive buttons; `note` is a line of text right under them
+   `sample` is optional: without it there is no preview (the Eraser's options have none) and the focus goes to the first control.
+   The popover also follows its own style's 'cmstyle' event, so a key that changes the style ([ and ]) shows in it.
    A change applies at once to the store (the next item drawn) and the preview; nothing already drawn changes. */
 const ToolOpts={
   specs:{},cur:null,
@@ -17104,8 +17157,8 @@ const ToolOpts={
     const spec=this.specs[id];
     if(!spec||!anchor) return;
     const read=spec.read||(()=>CmStyle.get(spec.style)),write=spec.write||(patch=>CmStyle.save(spec.style,patch));
-    const cv=h('canvas',{class:'to-cv','aria-hidden':'true'}),prev=h('div',{class:'to-prev','data-sample':spec.sample},cv),upd=[];
-    const refresh=()=>{const st=read();this.draw(cv,spec,st);for(const f of upd) f(st);};
+    const cv=spec.sample?h('canvas',{class:'to-cv','aria-hidden':'true'}):null,prev=cv?h('div',{class:'to-prev','data-sample':spec.sample},cv):null,upd=[];
+    const refresh=()=>{const st=read();if(cv) this.draw(cv,spec,st);for(const f of upd) f(st);};
     const set=(k,v)=>{write({[k]:v});refresh();};
     const rows=[];
     for(const c of spec.controls){
@@ -17134,10 +17187,11 @@ const ToolOpts={
       }else if(c.type==='choice'){
         const bs=c.options.map(([v,t])=>h('button',{type:'button',class:'btn sm','data-v':String(v),onclick:()=>set(c.key,v)},t));
         upd.push(st=>{for(const b of bs) b.setAttribute('aria-pressed',String(b.dataset.v===String(st[c.key])));});
-        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,h('div','to-choice',...bs)));
+        const nid=c.note?'to-note-'+id+'-'+c.key:null,grp=h('div',{class:'to-choice',role:'group','aria-label':c.label,'aria-describedby':nid},...bs);
+        rows.push(h('section',{class:'to-sec','aria-label':c.label},lab,grp,c.note?h('div',{class:'to-note',id:nid},c.note):null));
       }
     }
-    const el=h('div',{class:'to-box','data-tool':id},h('div','to-title',spec.title),prev,...rows);
+    const el=h('div',{class:'to-box','data-tool':id},h('div','to-title',spec.title),...[prev,...rows].filter(Boolean));
     refresh();
     const t=Tools.get(id);
     /* the tool's key closes the options from inside them too (the global key handler skips inputs) */
@@ -17145,10 +17199,11 @@ const ToolOpts={
       if(t?.key&&e.key.toLowerCase()===t.key&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target.type!=='color'){e.preventDefault();this.close();anchor.focus?.();}
     });
     Pop.open(anchor,el,'to-pop',{exempt:!anchor.matches('.more')});/* a press on More counts as outside and closes them before More's menu opens; the Menu.open wrapper below covers the keyboard */
-    this.cur={id,el:Pop.cur.el,anchor,refresh};
+    this.cur={id,el:Pop.cur.el,anchor,refresh,style:spec.style};
     /* the focus goes on the chosen swatch of the first color row, so the focus ring and the chosen ring sit on one swatch */
     const fg=el.querySelector('.sw-grid');
     if(fg) (fg.querySelector('.sw.on:not(:disabled)')||fg.querySelector('.sw:not(:disabled)'))?.focus({preventScroll:true});
+    else el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   }
 };
 /* More's menu opening for the options' anchor closes them, whatever the input (a key press makes no pointerdown) */
@@ -17161,6 +17216,7 @@ const ToolOpts={
 }
 for(const ev of ['group','doc']) bus.on(ev,()=>ToolOpts.close());
 bus.on('prefs',()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});
+bus.on('cmstyle',k=>{if(ToolOpts.isOpen()&&ToolOpts.cur.style===k) ToolOpts.cur.refresh();});
 /* the preview's thickness follows the zoom */
 bus.on('zoom',()=>{if(ToolOpts.isOpen()) requestAnimationFrame(()=>{if(ToolOpts.isOpen()) ToolOpts.cur.refresh();});});
 /* the popover doesn't follow a resized window: it closes */
@@ -17188,6 +17244,448 @@ for(const id of ['line','arrow']) ToolOpts.add(id,{title:id==='line'?'Line':'Arr
   {type:'range',key:'sw',label:'Thickness',min:0.5,max:12,step:0.5,unit:' pt',presets:[1,2,4,8]},OPA]});
 ToolOpts.add('highlight',{title:'Highlight',sample:'hl',style:'hl',controls:[
   {type:'color',key:'color',label:'Color',pal:HLP},OPA]});
+// @@file eraser.js
+/* ===== Eraser geometry (pure, unit-tested) ===== */
+/* The eraser's reach is a capsule: the disc of radius r swept along S = {x0,y0,x1,y1} (a point when both ends match).
+   Every function here works in one flat frame (page points, or an object's own frame after erLocal). */
+const ER_EPS=1e-9;
+/* Distance from a point to a segment */
+function erPtSegD(px,py,ax,ay,bx,by){
+  const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
+  let t=l>0?((px-ax)*dx+(py-ay)*dy)/l:0;
+  t=t<0?0:t>1?1:t;
+  return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
+}
+/* Distance between two segments (0 when they cross) */
+function erSegSegD(ax,ay,bx,by,cx,cy,dx,dy){
+  const o=(px,py,qx,qy,rx,ry)=>(qx-px)*(ry-py)-(qy-py)*(rx-px);
+  const d1=o(cx,cy,dx,dy,ax,ay),d2=o(cx,cy,dx,dy,bx,by),d3=o(ax,ay,bx,by,cx,cy),d4=o(ax,ay,bx,by,dx,dy);
+  if(((d1>0&&d2<0)||(d1<0&&d2>0))&&((d3>0&&d4<0)||(d3<0&&d4>0))) return 0;
+  return Math.min(erPtSegD(ax,ay,cx,cy,dx,dy),erPtSegD(bx,by,cx,cy,dx,dy),erPtSegD(cx,cy,ax,ay,bx,by),erPtSegD(dx,dy,ax,ay,bx,by));
+}
+/* Distance from the eraser's path S to a segment */
+const erSegD=(S,ax,ay,bx,by)=>erSegSegD(S.x0,S.y0,S.x1,S.y1,ax,ay,bx,by);
+/* The part of the segment A->B (t from 0 to 1) inside the disc of radius r around C, or null */
+function erDiscIv(ax,ay,dx,dy,cx,cy,r){
+  const fx=ax-cx,fy=ay-cy,a=dx*dx+dy*dy,c=fx*fx+fy*fy-r*r;
+  if(a<1e-18) return c<=0?[0,1]:null;
+  const b=fx*dx+fy*dy,D=b*b-a*c;
+  if(D<0) return null;
+  const q=Math.sqrt(D),t0=Math.max(0,(-b-q)/a),t1=Math.min(1,(-b+q)/a);
+  return t0>t1?null:[t0,t1];
+}
+/* Clip iv to lo <= v0+t*dv <= hi */
+function erClipLin(iv,lo,hi,v0,dv){
+  if(!iv) return null;
+  if(Math.abs(dv)<1e-12) return v0>=lo&&v0<=hi?iv:null;
+  let a=(lo-v0)/dv,b=(hi-v0)/dv;
+  if(a>b) [a,b]=[b,a];
+  const t0=Math.max(iv[0],a),t1=Math.min(iv[1],b);
+  return t0>t1?null:[t0,t1];
+}
+/* The part of the segment A->B inside the capsule (exact): the capsule is convex, so it is one interval,
+   the union of the parts in the two end discs and in the middle slab. Returns [t0,t1] or null. */
+function erSegCap(ax,ay,bx,by,S,r){
+  const dx=bx-ax,dy=by-ay,parts=[erDiscIv(ax,ay,dx,dy,S.x0,S.y0,r)];
+  const sx=S.x1-S.x0,sy=S.y1-S.y0,L=Math.hypot(sx,sy);
+  if(L>ER_EPS){
+    parts.push(erDiscIv(ax,ay,dx,dy,S.x1,S.y1,r));
+    const ux=sx/L,uy=sy/L,qx=ax-S.x0,qy=ay-S.y0;
+    let iv=[0,1];
+    iv=erClipLin(iv,0,L,qx*ux+qy*uy,dx*ux+dy*uy);
+    iv=erClipLin(iv,-r,r,qy*ux-qx*uy,dy*ux-dx*uy);
+    parts.push(iv);
+  }
+  let t0=Infinity,t1=-Infinity;
+  for(const p of parts) if(p){t0=Math.min(t0,p[0]);t1=Math.max(t1,p[1]);}
+  return t0<=t1?[t0,t1]:null;
+}
+/* Pieces of one stroke (a flat list) left after the capsule is cut out, or null when it isn't touched. Not filtered by length. */
+function erCut(P,S,r){
+  const n=P.length/2,pieces=[];
+  if(n===1) return erPtSegD(P[0],P[1],S.x0,S.y0,S.x1,S.y1)<=r?pieces:null;
+  let cur=null,touched=false;
+  for(let i=0;i<n-1;i++){
+    const ax=P[2*i],ay=P[2*i+1],bx=P[2*i+2],by=P[2*i+3],dx=bx-ax,dy=by-ay,iv=erSegCap(ax,ay,bx,by,S,r);
+    if(!iv){if(!cur) cur=[ax,ay];cur.push(bx,by);continue;}
+    touched=true;
+    if(iv[0]>ER_EPS){if(!cur) cur=[ax,ay];cur.push(ax+iv[0]*dx,ay+iv[0]*dy);pieces.push(cur);cur=null;}
+    else if(cur){pieces.push(cur);cur=null;}
+    if(iv[1]<1-ER_EPS) cur=[ax+iv[1]*dx,ay+iv[1]*dy,bx,by];
+  }
+  if(cur) pieces.push(cur);
+  return touched?pieces:null;
+}
+const erLen=P=>{let s=0;for(let i=2;i<P.length;i+=2) s+=Math.hypot(P[i]-P[i-2],P[i+1]-P[i-1]);return s;};
+/* Cut the capsule out of a drawing's strokes (absolute flat lists). r is the eraser's radius plus half the stroke width.
+   mode 'partial' cuts each touched stroke where the eraser passes (pieces under 2 pt go); 'whole' drops each touched stroke.
+   Untouched strokes are kept as they are. Returns the strokes left (maybe none), or null when nothing was touched. */
+function eraseInk(strokes,S,r,mode){
+  const out=[];
+  let hit=false;
+  for(const P of strokes){
+    const pc=erCut(P,S,r);
+    if(!pc){out.push(P);continue;}
+    hit=true;
+    if(mode==='whole') continue;
+    for(const q of pc) if(q.length>=4&&erLen(q)>=2) out.push(q);
+  }
+  return hit?out:null;
+}
+
+/* Whole-object tests. Each takes the path S and the radius R in the frame the shape is given in. */
+/* S turned into the box's own frame (origin at its top-left corner, unturned): the object's rot is undone about its centre */
+function erLocal(S,o){
+  const cx=o.x+o.w/2,cy=o.y+o.h/2,r=-(o.rot||0),T=(x,y)=>{const [a,b]=rotVec(x-cx,y-cy,r);return [a+o.w/2,b+o.h/2];};
+  const [x0,y0]=T(S.x0,S.y0),[x1,y1]=T(S.x1,S.y1);
+  return {x0,y0,x1,y1};
+}
+/* Inside a polygon (even-odd) */
+function erInPoly(x,y,P){
+  let c=false;
+  const n=P.length/2;
+  for(let i=0,j=n-1;i<n;j=i++){
+    const xi=P[2*i],yi=P[2*i+1],xj=P[2*j],yj=P[2*j+1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) c=!c;
+  }
+  return c;
+}
+/* The capsule touches a rectangle (x1,y1)-(x2,y2) */
+function erRectHit(S,R,x1,y1,x2,y2){
+  const inside=(x,y)=>x>=x1&&x<=x2&&y>=y1&&y<=y2;
+  if(inside(S.x0,S.y0)||inside(S.x1,S.y1)) return true;
+  const E=[[x1,y1,x2,y1],[x2,y1,x2,y2],[x2,y2,x1,y2],[x1,y2,x1,y1]];
+  return E.some(e=>erSegD(S,e[0],e[1],e[2],e[3])<=R);
+}
+/* A box of an object, turned as the object is, anywhere inside it (a note, a stamp, a filled rectangle) */
+const erBoxHit=(S,R,o)=>{const L=erLocal(S,o);return erRectHit(L,R,0,0,o.w,o.h);};
+/* Within R of a segment of half-width hw */
+const erSegHit=(S,R,ax,ay,bx,by,hw)=>erSegD(S,ax,ay,bx,by)<=R+(hw||0);
+/* A polyline or polygon: its line (half-width hw), and, when fill is set, its inside */
+function erPolyHit(S,R,P,closed,fill,hw){
+  const n=P.length/2,lim=R+(hw||0);
+  if(!n) return false;
+  if(n===1) return erPtSegD(P[0],P[1],S.x0,S.y0,S.x1,S.y1)<=lim;
+  for(let i=0;i<n-1;i++) if(erSegD(S,P[2*i],P[2*i+1],P[2*i+2],P[2*i+3])<=lim) return true;
+  if(closed&&erSegD(S,P[2*n-2],P[2*n-1],P[0],P[1])<=lim) return true;
+  return !!fill&&(erInPoly(S.x0,S.y0,P)||erInPoly(S.x1,S.y1,P));
+}
+/* Quads, as 8 numbers each in any corner order: the whole quad (convex) */
+function erQuadsHit(S,R,Q){
+  for(let i=0;i+7<Q.length;i+=8){
+    const pts=[];
+    for(let k=0;k<4;k++) pts.push([Q[i+2*k],Q[i+2*k+1]]);
+    const mx=pts.reduce((a,p)=>a+p[0],0)/4,my=pts.reduce((a,p)=>a+p[1],0)/4;
+    pts.sort((a,b)=>Math.atan2(a[1]-my,a[0]-mx)-Math.atan2(b[1]-my,b[0]-mx));
+    if(erPolyHit(S,R,pts.flat(),true,true,0)) return true;
+  }
+  return false;
+}
+/* The outline of a rectangle drawn with stroke sw (a box w by h in its own frame): only its band, around the centre line */
+function erRectOutlineHit(S,R,o){
+  const sw=o.sw||0,hx=Math.max(0,(o.w-sw)/2),hy=Math.max(0,(o.h-sw)/2),L=erLocal(S,o),cx=o.w/2,cy=o.h/2;
+  return erPolyHit(L,R,[cx-hx,cy-hy,cx+hx,cy-hy,cx+hx,cy+hy,cx-hx,cy+hy],true,false,sw/2);
+}
+/* An ellipse as a polygon (96 sides: the error stays under 0.06% of a radius) */
+function erEllipsePoly(cx,cy,rx,ry){
+  const P=[];
+  for(let i=0;i<96;i++){const a=i*Math.PI/48;P.push(cx+rx*Math.cos(a),cy+ry*Math.sin(a));}
+  return P;
+}
+/* An ellipse in a box w by h: filled, its inside out to the box (the stroke's outer edge); otherwise only its band around the centre line */
+function erEllipseHit(S,R,o,filled){
+  const L=erLocal(S,o),sw=o.sw||0;
+  if(filled) return erPolyHit(L,R,erEllipsePoly(o.w/2,o.h/2,o.w/2,o.h/2),true,true,0);
+  return erPolyHit(L,R,erEllipsePoly(o.w/2,o.h/2,Math.max(0,(o.w-sw)/2),Math.max(0,(o.h-sw)/2)),true,false,sw/2);
+}
+/* An arrow head as headSvg (comments.js) draws it, at the line's end (x,y) pointing along dir (+1 or -1) in the line's own frame:
+   open = its two strokes, closed = the filled triangle (both with half-width sw/2), circle/square/diamond = a disc over the drawn shape */
+function erHeadHit(S,R,kind,x,y,dir,sw){
+  if(!kind||kind==='none') return false;
+  const L=sw*3+4,W=L*0.45,r=sw*1.2+1.5,bx=x-dir*L;
+  if(kind==='open'||kind==='closed'){
+    if(erPolyHit(S,R,[bx,y-W,x,y,bx,y+W],kind==='closed',kind==='closed',sw/2)) return true;
+    /* the default miter join sticks out past the tip by (sw/2)*hypot(L,W)/W */
+    const hy=Math.hypot(L,W);
+    if(erSegD(S,x,y,x+dir*(sw/2)*hy/W,y)<=R) return true;
+    if(kind==='closed'){
+      /* and past each base corner, along the corner's outer bisector (base angle atan(L/W)) */
+      const m=(sw/2)/Math.sin(Math.atan2(L,W)/2),ox=-dir*L/hy,oy=W/hy+1,on=Math.hypot(ox,oy);
+      for(const sg of [1,-1]) if(erSegD(S,bx,y+sg*W,bx+ox/on*m,y+sg*W+sg*oy/on*m)<=R) return true;
+    }
+    return false;
+  }
+  const d=kind==='square'?r*Math.SQRT2:kind==='diamond'?r*1.3:r;
+  return erSegD(S,x,y,x,y)<=R+d;
+}
+/* A line from A to B of width sw (A to B runs along +x in the line's frame), plus the heads k0 (at A) and k1 (at B) */
+function erLineHit(S,R,ax,ay,bx,by,sw,k0,k1){
+  if(erSegHit(S,R,ax,ay,bx,by,(sw||0)/2)) return true;
+  return erHeadHit(S,R,k0,ax,ay,-1,sw)||erHeadHit(S,R,k1,bx,by,1,sw);
+}
+/* ===== end of eraser geometry ===== */
+
+/* ===== File comments' geometry (pure, unit-tested) ===== */
+/* A compact geometry for the eraser, from PDF.js's getAnnotations data, in PDF space (numbers to 0.01):
+   {k:'ink',L:[flat...],w}, {k:'poly',P,closed,w}, {k:'quads',Q}, or {k:'rect',R:[x1,y1,x2,y2]} (the rect widened by the border width).
+   Reads PDF.js 3.11 ({x,y} arrays, quads as 4 points) and flat typed arrays; any missing, malformed or huge data gives the rect. */
+const FC_MAX=4000;
+/* Flatten arrays, typed arrays and {x,y} points into numbers; null when malformed or longer than max */
+function fcNums(v,max){
+  const out=[];
+  let bad=false;
+  const walk=x=>{
+    if(bad) return;
+    if(typeof x==='number'){if(Number.isFinite(x)) out.push(x);else bad=true;}
+    else if(x&&typeof x==='object'&&typeof x.x==='number'&&typeof x.y==='number'){walk(x.x);walk(x.y);}
+    else if(x&&typeof x==='object'&&typeof x.length==='number'){for(let i=0;i<x.length&&!bad;i++) walk(x[i]);}
+    else bad=true;
+    if(out.length>max) bad=true;
+  };
+  walk(v);
+  return bad?null:out;
+}
+function fcGeom(a){
+  const f=v=>Math.round(v*100)/100,bw=a?.borderStyle?.width,w=typeof bw==='number'&&bw>=0?bw:1;
+  const rect=()=>{
+    const r=fcNums(a?.rect,4);
+    if(!r||r.length!==4) return null;
+    const x1=Math.min(r[0],r[2])-w,y1=Math.min(r[1],r[3])-w,x2=Math.max(r[0],r[2])+w,y2=Math.max(r[1],r[3])+w;
+    return {k:'rect',R:[f(x1),f(y1),f(x2),f(y2)]};
+  };
+  try{
+    const sub=a?.subtype;
+    if(sub==='Ink'&&a.inkLists&&typeof a.inkLists.length==='number'){
+      const L=[];
+      let tot=0;
+      for(let i=0;i<a.inkLists.length;i++){
+        const P=fcNums(a.inkLists[i],FC_MAX);
+        if(!P||P.length%2||!P.length) return rect();
+        tot+=P.length;
+        if(tot>FC_MAX) return rect();
+        L.push(P.map(f));
+      }
+      if(L.length) return {k:'ink',L,w:f(w)};
+    }else if((sub==='Polygon'||sub==='PolyLine')&&a.vertices){
+      const P=fcNums(a.vertices,FC_MAX);
+      if(P&&P.length>=2&&P.length%2===0) return {k:'poly',P:P.map(f),closed:sub==='Polygon',w:f(w)};
+    }else if((sub==='Highlight'||sub==='Underline'||sub==='StrikeOut'||sub==='Squiggly')&&a.quadPoints){
+      const Q=fcNums(a.quadPoints,FC_MAX);
+      if(Q&&Q.length&&Q.length%8===0) return {k:'quads',Q:Q.map(f)};
+    }
+  }catch(e){}
+  return rect();
+}
+/* ===== end of file comments' geometry ===== */
+
+/* ===== Size ladders (pure, unit-tested) ===== */
+/* [ and ] step a size through a ladder: from a value between two rungs, the next rung that way; at the ends the value stays */
+function stepLadder(L,v,dir){
+  if(dir>0){for(const r of L) if(r>v+1e-9) return r;return v;}
+  for(let i=L.length-1;i>=0;i--) if(L[i]<v-1e-9) return L[i];
+  return v;
+}
+/* ===== end of size ladders ===== */
+
+/* ===== The Eraser (v1.2.2): rubs out Folio's own comments (anything with `ann`) ===== */
+/* Each comment type may carry `erase(o, S, R)`: S = {x0,y0,x1,y1} in native page points (a point when both ends match), R the radius;
+   true when the eraser touches it and it goes whole. A type without the hook falls back to its turned box, so a future comment type is erasable.
+   Drawings (ink) are cut by the Eraser itself (it needs the mode and the working copies). */
+{
+  const box=(o,S,R)=>erBoxHit(S,R,o);
+  Object.assign(ObjTypes.note,{erase:box});
+  Object.assign(ObjTypes.stamp,{erase:box});
+  Object.assign(ObjTypes.text,{erase:box});
+  Object.assign(ObjTypes.shape,{erase(o,S,R){
+    const sw=o.stroke?o.sw||1:0;
+    if(o.shape==='ellipse') return erEllipseHit(S,R,{...o,sw},!!o.fill);
+    return o.fill?erBoxHit(S,R,o):erRectOutlineHit(S,R,{...o,sw});
+  }});
+  Object.assign(ObjTypes.line,{erase(o,S,R){
+    const sw=o.sw||1;
+    return erLineHit(erLocal(S,o),R,0,o.h/2,o.w,o.h/2,sw,o.a0,o.a1);
+  }});
+  Object.assign(ObjTypes.markup,{erase:(o,S,R)=>erQuadsHit(erLocal(S,o),R,(o.q||[]).flat())});
+  Object.assign(ObjTypes.measure,{erase(o,S,R){
+    const P=o.pts||[],L=erLocal(S,o),sw=o.sw||1.5,area=o.kind==='area'&&P.length>=6;
+    if(erPolyHit(L,R,P,area,area,sw/2)) return true;
+    const t=mText(o.kind,P,App.mscale);
+    if(!t||P.length<4) return false;
+    const lb=mLabel(o.kind,P,o.lab),w=Measure.w(t,{font:'sans',size:9})+8,hh=14;
+    return erRectHit(L,R,lb.x-w/2,lb.y-hh/2,lb.x+w/2,lb.y+hh/2);
+  }});
+}
+/* A file comment's geometry (fcGeom, PDF space) in native page points, once per drag: {id, rect:[x1,y1,x2,y2] (its own rect), test(Sg,R)} */
+function fcNative(e,vb){
+  const g=e.g,X=x=>x-vb[0],Y=y=>vb[3]-y,pts=P=>{const o=[];for(let i=0;i+1<P.length;i+=2) o.push(X(P[i]),Y(P[i+1]));return o;};
+  const r=e.rect,rect=[X(r[0]),Y(r[3]),X(r[2]),Y(r[1])];
+  let test;
+  if(g?.k==='ink'){const L=g.L.map(pts);test=(S,R)=>L.some(P=>erPolyHit(S,R,P,false,false,g.w/2));}
+  else if(g?.k==='poly'){const P=pts(g.P);test=(S,R)=>erPolyHit(S,R,P,g.closed,false,g.w/2);}
+  else if(g?.k==='quads'){const Q=pts(g.Q);test=(S,R)=>erQuadsHit(S,R,Q);}
+  else{const q=g?.R||r,a=[X(q[0]),Y(q[3]),X(q[2]),Y(q[1])];test=(S,R)=>erRectHit(S,R,Math.min(a[0],a[2]),Math.min(a[1],a[3]),Math.max(a[0],a[2]),Math.max(a[1],a[3]));}
+  /* pad: how far its drawn lines or its widened rectangle reach past its own rect (the prefilter in the drag) */
+  const pad=Math.max(g?.w||0,g?.k==='rect'&&g.R?Math.max(Math.abs(g.R[0]-r[0]),Math.abs(g.R[2]-r[2]),Math.abs(g.R[1]-r[1]),Math.abs(g.R[3]-r[3])):0,2);
+  return {id:e.id,rect:[Math.min(rect[0],rect[2]),Math.min(rect[1],rect[3]),Math.max(rect[0],rect[2]),Math.max(rect[1],rect[3])],pad,test};
+}
+const ER_PAD=24;/* the prefilter's margin: an arrow head and a measurement's label reach past the box */
+const Eraser={
+  cur:null,
+  style(){return CmStyle.get('eraser');},
+  hint(){status(Pen.only()?'Rub over comments to erase them. Use a mouse or pen; a finger scrolls the page.':'Rub over comments to erase them.');},
+  /* Start a drag on a page (hit: {v,p,x,y} in native page points). Shared by the tool and the stylus's eraser end. */
+  start(e,hit){
+    if(!hit||!hit.p||!hit.v||App.pinching||e.isPrimary===false) return;
+    if(Pen.touchPan(e)) return;
+    if(Drag.cur) return;
+    Pen.penDown(e);
+    e.preventDefault();
+    if(TextEdit.on) TextEdit.done();
+    const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
+    const S={p,v,R,mode,pid:e.pointerId,entry:null,pushed:false,dead:false,released:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
+      fc:null,pend:new Map(),path:[],tok:FileCm.tok};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list) */
+    this.cur=S;
+    const first=()=>{
+      if(S.pushed) return;
+      S.pushed=true;CmPop.close();History.push('Erase');S.entry=History.undo.at(-1);markDirty();
+    };
+    const frame=()=>{
+      S.raf=0;
+      for(const o of S.dirty) if(p.objs.includes(o)&&S.work.has(o.id)) setInk(o,S.work.get(o.id));
+      S.dirty.clear();
+      syncObjs(v);
+    };
+    /* The file's own comments (M6): touched ones get a dashed outline now and go when the drag ends */
+    const fcSeg=Sg=>{
+      if(!S.fc) return;
+      const reach=S.R+4,bx1=Math.min(Sg.x0,Sg.x1)-reach,by1=Math.min(Sg.y0,Sg.y1)-reach,bx2=Math.max(Sg.x0,Sg.x1)+reach,by2=Math.max(Sg.y0,Sg.y1)+reach;
+      for(const c of S.fc){
+        const r=c.rect;
+        if(S.pend.has(c.id)||r[0]-c.pad>bx2||r[1]-c.pad>by2||r[2]+c.pad<bx1||r[3]+c.pad<by1||!c.test(Sg,S.R)) continue;
+        S.pend.set(c.id,h('div',{class:'er-fc',style:{left:zpx(r[0]),top:zpx(r[1]),width:zpx(r[2]-r[0]),height:zpx(r[3]-r[1])}}));
+        v.layer('guides').append(S.pend.get(c.id));
+      }
+    };
+    const fcTake=()=>{
+      /* every live file comment of the page's source page, so a copy of a page erases them too (they go from every copy) */
+      const vb=p.view,all=[];
+      for(const m of FileCm.byPage().values()) if(Array.isArray(m)) all.push(...m);
+      S.fc=all.filter(e=>p.src!=null&&e.src===p.src&&e.si===p.si&&e.g&&e.rect&&vb).map(e=>fcNative(e,vb));
+    };
+    const fcStart=()=>{
+      if(FileCm.state==='done'){fcTake();return;}
+      FileCm.load().then(()=>{
+        if(S.dead||FileCm.tok!==S.tok||FileCm.state!=='done'||!App.pages.includes(p)) return;
+        fcTake();
+        if(this.cur===S){for(const s of S.path) fcSeg(s);return;}
+        /* released before the list came: nothing changes now, but say so if the rub would have touched a file comment */
+        const hit=S.path.some(Sg=>S.fc.some(c=>c.test(Sg,S.R)));
+        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
+      });
+    };
+    const seg=(x0,y0,x1,y1)=>{
+      const Sg={x0,y0,x1,y1},R=S.R,reach=R+ER_PAD;
+      S.path.push(Sg);fcSeg(Sg);
+      const bx1=Math.min(x0,x1)-reach,by1=Math.min(y0,y1)-reach,bx2=Math.max(x0,x1)+reach,by2=Math.max(y0,y1)+reach;
+      let changed=false;
+      const keep=[];
+      for(const o of p.objs){
+        if(!o.ann||!ObjTypes[o.type]){keep.push(o);continue;}
+        const T=ObjTypes[o.type];
+        if(o.type!=='measure'){const b=objAABB(o);if(b.x>bx2||b.y>by2||b.x+b.w<bx1||b.y+b.h<by1){keep.push(o);continue;}}
+        let res=null,goes=false;
+        if(o.type==='ink'){
+          if(!erBoxHit(Sg,R+(o.sw||1)/2,o)){keep.push(o);continue;}
+          const abs=S.work.get(o.id)||inkAbs(o);
+          res=eraseInk(abs,Sg,R+(o.sw||1)/2,mode);
+          if(!res){keep.push(o);continue;}
+          goes=!res.length;
+        }else{
+          goes=T.erase?!!T.erase(o,Sg,R):erBoxHit(Sg,R,o);
+          if(!goes){keep.push(o);continue;}
+        }
+        if(o.locked){
+          if(!S.warned){S.warned=true;flash('This comment is locked');}
+          keep.push(o);continue;
+        }
+        first();changed=true;
+        if(goes){S.gone.add(o.id);S.work.delete(o.id);S.dirty.delete(o);continue;}
+        S.work.set(o.id,res);S.dirty.add(o);keep.push(o);
+      }
+      if(changed){
+        if(keep.length!==p.objs.length) p.objs=keep;
+        if(!S.raf) S.raf=requestAnimationFrame(frame);
+      }
+    };
+    const at=ev=>clientToNative(v,ev.clientX,ev.clientY);
+    const stop=()=>{
+      cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;
+      for(const el of S.pend.values()) el.remove();
+    };
+    /* a throw here would leave Eraser.cur set with no drag to clear it */
+    try{fcStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();if(S.pushed) History.revert(S.entry);throw err;}
+    S.last={x:hit.x,y:hit.y};
+    Drag.track(e,ev=>{
+      if(S.dead||!App.pages.includes(p)) return;
+      const cs=ev.getCoalescedEvents?.();
+      for(const c of cs?.length?cs:[ev]){
+        const P=at(c);
+        seg(S.last.x,S.last.y,P.x,P.y);S.last=P;
+      }
+    },()=>{
+      if(S.dead||!App.pages.includes(p)){stop();return;}
+      /* clear the drag first: a throw in the last frame must not leave Eraser.cur set (frame needs only S.dirty, S.work and v) */
+      const pend=S.raf,ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
+      S.released=true;
+      stop();
+      if(pend) frame();
+      if(ids.length&&tokOk){first();FileCm.drop(ids);}
+      if(S.pushed){objsChanged(p);Sel.prune();}
+    },()=>{
+      const dead=S.dead;
+      stop();
+      if(dead||!S.pushed) return;
+      /* the first change marked the document dirty, and autosave may have kept the half-erased state: mark it again so the restored one is kept */
+      if(History.revert(S.entry)) markDirty();
+    });
+  }
+};
+Tools.add({id:'eraser',label:'Eraser',icon:'eraser',key:'e',compact:true,pin:true,last:true,
+  enter(){Eraser.hint();if(App.pages.length) FileCm.load();},
+  leave(){status('');},
+  size(dir){CmStyle.save('eraser',{size:stepLadder(ER_LADDER,CmStyle.get('eraser').size||10,dir)});},/* [ and ] (app.js) */
+  down(e,hit){if(e.button!==0) return;Eraser.start(e,hit);}
+});
+const ER_LADDER=[2,3,4,6,8,10,12,16,20,24,30,40,50,60];/* the radii [ and ] step through, in page points */
+/* A stylus's eraser end erases in every tool of the Annotate group, with the Eraser's size and mode, without changing the tool */
+Boot.push(()=>{
+  $('#desk').addEventListener('pointerdown',e=>{
+    /* one drag at a time: while an erase runs, another pointer's press (a palm) reaches no tool */
+    if(Eraser.cur&&Drag.cur&&e.pointerId!==Eraser.cur.pid){e.preventDefault();e.stopPropagation();return;}
+    if(e.pointerType!=='pen'||!(e.button===5||(e.buttons&32))||!App.pages.length||App.group!=='comment'||App.pinching||Drag.cur||Dialog.stack.length) return;
+    /* only a press on a page or on the selection's box or outline over one; a note's popup, the selection bar and other floating UI work as for a pen tip */
+    if(!e.target.closest?.('#pages .pw,#selo .so-box,#selo .so-outl')||e.target.closest('input,textarea,[contenteditable]')) return;
+    const hit=pageAtPoint(e.clientX,e.clientY);
+    if(!hit) return;
+    e.preventDefault();e.stopPropagation();
+    FileCm.load();
+    PenRing.forced='eraser';PenRing.touch=false;PenRing.at(e.clientX,e.clientY);
+    /* the ring returns on this pen's up or cancel, and when the window loses focus */
+    /* the blur listener is not a capture one, so an element losing focus doesn't clear it (as Pen.penDown's) */
+    const pid=e.pointerId,f=ev=>{if(ev.type!=='blur'&&ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);window.removeEventListener('blur',f);};
+    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);window.addEventListener('blur',f);
+    Eraser.start(e,hit);
+  },true);
+});
+/* [ and ] during a drag: the reach follows the ring */
+bus.on('cmstyle',k=>{if(k==='eraser'&&Eraser.cur) Eraser.cur.R=Math.max(1,Eraser.style().size||10);});
+bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
+/* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */
+bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});
+ToolOpts.add('eraser',{title:'Eraser',style:'eraser',controls:[
+  {type:'range',key:'size',label:'Size',min:2,max:60,step:1,unit:' pt',presets:[4,8,16,32]},
+  {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file is erased whole.'},
+  {type:'switch',label:'Erase with a stylus only',text:'Erase with a stylus only',get:()=>Pen.only(),set:v=>Pen.setOnly(v)}]});
 /* @@JS */
 boot();
 </script>
