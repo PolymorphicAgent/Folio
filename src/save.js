@@ -447,6 +447,8 @@ class FormRes{
 }
 const annSub=o=>({note:'Text',line:'Line',ink:'Ink',text:'FreeText',stamp:'Stamp',shape:o.shape==='ellipse'?'Circle':'Square',markup:({hl:'Highlight',ul:'Underline',so:'StrikeOut'})[o.kind]||'Highlight'})[o.type];
 function annSubj(o){const L=ObjTypes[o.type]?.label,t=String((typeof L==='function'?L(o):L)||o.type);return t[0].toUpperCase()+t.slice(1);}
+/* The comment way of drawing, by object type: the comments' appearances and the flat items (page content) use the same routines */
+const CM_DRAW={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'};
 class PageOps{
   constructor(w,pg,R){this.w=w;this.pg=pg;this.R=R||new PageRes(pg);this.s='';this.names=new Map();}
   res(kind,ref,mk){const k=kind+ref.tag;let n=this.names.get(k);if(!n){n=mk().toString();this.names.set(k,n);}return n;}
@@ -578,11 +580,13 @@ class PageOps{
     this.s+=s+'Q\n';
   }
   /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
-     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here. */
+     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here;
+     a flat item (a comment sent behind, page content now) is drawn the comment way (CM_DRAW), so its look is the comment's. */
   async obj(o,v,bm){
     this._bm=bm||null;
     try{
-      if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      if(o.flat&&CM_DRAW[o.type]) await this[CM_DRAW[o.type]](o,v);
+      else if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
       else if(o.type==='image') await this.image(o,v);
       else if(o.type==='text') await this.text(o,v);
       else if(o.type==='shape') this.shape(o,v);
@@ -624,13 +628,13 @@ class PdfWriter{
      Replies are Text annotations in reply to them (IRT), with nothing to draw. */
   async comments(pg,p){
     const list=p.objs.filter(o=>o.ann);
-    if(!list.length) return;
+    if(!list.length) return;/* (a measurement has no routine here: measure.js's annMeasure writes it, in its place in the list) */
     const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),D=t=>PDFString.fromDate(new Date(t||Date.now()));
     let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
     for(const o of list){
-      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
-      if(!draw) continue;
+      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw=CM_DRAW[o.type];
+      if(!draw){if(o.type==='measure') await this.annMeasure?.(pg,p,o,arr);continue;}
       await g[draw](o,v);
       const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?inkPad(o,sw):o.type==='note'||o.type==='markup'?1:0);
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),

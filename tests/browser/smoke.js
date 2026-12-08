@@ -2650,6 +2650,68 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     scOk('Arrange: photo to the front, shape to the back, photo back in place, shape to the front',o3);
   }
   await pzo.close({runBeforeUnload:false}).catch(()=>{});
+  /* ----- Flat items in the saved file (v1.3.1): a comment sent behind is page content, drawn the comment way, and not an annotation ----- */
+  {
+    const B0={rot:0},fiAdd=(pg,list)=>pg.evaluate(a=>{const f=__f,p=f.App.pages[0];f.History.push('Flat items');for(const o of a) p.objs.push(o);f.markDirty();f.objsChanged(p);},list);
+    /* each kind with a color of its own (0 or 1 channels, so the operator text is known) */
+    const fiK=(z,dy)=>[
+      {id:'fk_rect',type:'shape',shape:'rect',x:40,y:360+dy,w:80,h:50,fill:'#FF0000',flat:true,z,...B0},
+      {id:'fk_ell',type:'shape',shape:'ellipse',x:140,y:360+dy,w:80,h:50,fill:'#00FF00',flat:true,z,...B0},
+      {id:'fk_box',type:'text',text:'',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,bg:'#FFFF00',x:240,y:360+dy,w:100,h:50,flat:true,z,...B0},
+      {id:'fk_line',type:'line',color:'#FF00FF',sw:8,x:40,y:430+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_arrow',type:'line',color:'#00FFFF',sw:8,a1:'open',x:200,y:430+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_ink',type:'ink',color:'#0000FF',sw:8,paths:[[0,0.5,1,0.5]],x:360,y:560+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_tst',type:'stamp',kind:'text',text:'DRAFT',color:'#800000',x:40,y:480+dy,w:140,h:50,flat:true,z,...B0}].map(o=>{if(!z) delete o.z;return o;});
+    const fiBoxes=dy=>[[50,370+dy,110,400+dy],[160,375+dy,200,395+dy],[250,364+dy,330,376+dy],[60,437+dy,140,443+dy],[210,437+dy,280,443+dy],[380,567+dy,460,573+dy]].map(b=>[0,...b]);/* pdfium: [min lum, R, G, B] per box */
+    const fiWant=[[200,0,0],[0,200,0],[200,200,0],[200,0,200],[0,200,200],[0,0,200]];/* a channel at 200 or more, or 60 or less */
+    const fiHit=(px,want)=>!!px&&want.every((w,i)=>{const v=px[1+i];return w>=200?v>=200:v<=60;});
+    /* the front zone: one comment and the flat items; the annotations are the comment's only */
+    const fiF0=facts(path.join(D7,'test.pdf')),fiN0=(fiF0.annx?.[0]||[]).length;
+    const fiR=await cwSave('test.pdf',{},async pg=>{
+      const asset=await pg.evaluate(async()=>{const f=__f,c=document.createElement('canvas');c.width=20;c.height=20;const x=c.getContext('2d');x.fillStyle='#00FFFF';x.fillRect(0,0,20,20);
+        const bl=await new Promise(r=>c.toBlob(r,'image/png'));return f.Img.adopt(await f.Img.load(new File([bl],'fi.png',{type:'image/png'})));});
+      await fiAdd(pg,[...fiK(null,0),{id:'fk_ist',type:'stamp',kind:'image',asset,x:220,y:480,w:60,h:60,flat:true,rot:0},
+        {id:'fk_cm',type:'shape',shape:'rect',x:420,y:480,w:60,h:50,stroke:'#0000FF',sw:3,fill:'#0000FF',ann:{by:'Me',at:1,txt:'a comment',re:[]},rot:0}]);
+    });
+    const fiF=facts(fiR.out,{px:[...fiBoxes(0),[0,40,480,180,530],[0,230,490,270,530],[0,430,490,470,520]]}),fiS=(fiF.annx?.[0]||[]).slice(fiN0).map(a=>a.s);
+    ok('the front zone: a comment and one flat item of each kind save only the comment as an annotation',fiS.join()==='/Square',fiS);
+    ok('each flat item is in the saved file with its own color (pdfium)',fiWant.every((w,i)=>fiHit(fiF.px[i],w))&&fiF.px[6]?.[0]<130&&fiF.px[7]?.[1]<60&&fiF.px[7]?.[2]>200&&fiF.px[7]?.[3]>200&&fiF.px[8]?.[1]<60,fiF.px);
+    /* the back zone, in place: inside the page's content, multiplied, before the photo */
+    const fiB=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{await fiAdd(pg,[...fiK('back',0),{id:'fk_over',type:'shape',shape:'rect',x:80,y:300,w:120,h:40,fill:'#FF0000',flat:true,z:'back',rot:0}]);});
+    const fiBF=facts(fiB.out,{cs:1,px:[...fiBoxes(0),[0,40,480,180,530],[0,150,300,250,306],[0,100,333,180,338]]}),fiBC=(fiBF.cs?.[0]||[]),fiBa=fiBC.join('\n'),fiDo=fiBa.lastIndexOf(' Do');
+    ok('back zone: the flat items are multiplied and written before the photo (their color operators come before its Do)',fiBF.multiply>=1&&fiDo>0&&['1 0 0 rg','0 1 0 rg','1 1 0 rg','1 0 1 RG','0 1 1 RG','0 0 1 RG'].every(op=>fiBa.indexOf(op)>=0&&fiBa.indexOf(op)<fiDo)&&/0\.50\d* 0 0 RG/.test(fiBa.slice(0,fiDo)),[fiBF.multiply,fiDo,fiBC.length]);
+    ok('back zone: each flat item shows over the white page, the stamp too, and the one under the photo does not cover it',fiWant.every((w,i)=>fiHit(fiBF.px[i],w))&&fiBF.px[6]?.[0]<130&&fiBF.px[7]?.[2]>35&&fiBF.px[7]?.[2]<90&&fiBF.px[8]?.[1]>200&&fiBF.px[8]?.[2]<60,fiBF.px);
+    /* a page saved as a picture: a see-through back item goes over the picture (drawBelow) */
+    const fiP=await cwSave('images.pdf',{marks:[{id:'fkm1',x:150,y:250,w:300,h:150}]},async pg=>{await fiAdd(pg,[{id:'fk_pic',type:'shape',shape:'rect',x:80,y:600,w:200,h:40,fill:'#FF0000',opacity:0.5,flat:true,z:'back',rot:0}]);await cwApply(pg);});
+    const fiPF=facts(fiP.out,{px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[];
+    ok('a page saved as a picture: a see-through flat back item is drawn over the picture, half red',fiPF.images>=1&&fiPx[1]>230&&fiPx[2]>90&&fiPx[2]<170&&fiPx[3]>90&&fiPx[3]<170,[fiPF.images,fiPx]);
+    /* a page whose only addition is a flat ink: a new content stream, no /Ink annotation */
+    const fiI=await cwSave('test.pdf',{},async pg=>{await fiAdd(pg,[fiK(null,0).find(o=>o.id==='fk_ink')]);});
+    const fiIF=facts(fiI.out,{cs:1,px:[[0,380,567,460,573]]}),fiI0=facts(path.join(D7,'test.pdf'),{cs:1});
+    ok('a flat ink alone saves as a new content stream with its pixels and no /Ink annotation',(fiIF.cs?.[0]||[]).length>(fiI0.cs?.[0]||[]).length&&/0 0 1 RG/.test((fiIF.cs?.[0]||[]).slice(-1)[0]||'')&&fiHit(fiIF.px[0],[0,0,200])&&!(fiIF.annx?.[0]||[]).some(a=>a.s==='/Ink'),[(fiIF.cs?.[0]||[]).length,(fiI0.cs?.[0]||[]).length,fiIF.px]);
+    /* the screen and the file */
+    const fiSc=[
+      {id:'sk_ell',type:'shape',shape:'ellipse',x:40,y:330,w:120,h:60,stroke:'#1F5FD6',sw:4,dash:true,fill:'#FFF2CC',flat:true,rot:0},
+      {id:'sk_box',type:'text',text:'Hello box',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,bd:'#C00000',bw:3,bg:'#FFFBCC',x:200,y:330,w:140,h:50,flat:true,rot:0},
+      {id:'sk_line',type:'line',color:'#1B7F3B',sw:4,a0:'closed',a1:'open',x:380,y:330,w:160,h:30,flat:true,rot:0},
+      {id:'sk_ink',type:'ink',color:'#7B1FA2',sw:5,paths:[[0,0.8,0.3,0.1,0.6,0.9,1,0.2]],x:40,y:430,w:140,h:60,flat:true,rot:0},
+      {id:'sk_tst',type:'stamp',kind:'text',text:'APPROVED',color:'#2E7D32',x:220,y:430,w:160,h:50,flat:true,rot:0},
+      {id:'sk_arr',type:'line',color:'#0000FF',sw:4,a1:'open',x:420,y:440,w:140,h:30,flat:true,rot:30},
+      {id:'sk_tsr',type:'stamp',kind:'text',text:'RECEIVED',color:'#C62828',x:60,y:560,w:160,h:50,flat:true,rot:30},
+      {id:'sk_fill',type:'shape',shape:'rect',x:280,y:560,w:100,h:60,fill:'#D32F2F',opacity:0.5,flat:true,rot:0},
+      {id:'sk_lo',type:'line',color:'#1565C0',sw:8,x:420,y:570,w:140,h:30,opacity:0.5,flat:true,rot:0}];
+    const fiBx=[[40,330,160,390],[200,330,340,380],[380,330,540,360],[40,430,180,490],[220,430,380,480],[425,420,555,490],[50,530,230,620],[280,560,380,620],[420,570,560,600]],
+      fiNm=['a dashed ellipse','a text box with a border','a line with arrowheads','a pen drawing','a text stamp','an arrow turned 30 degrees','a text stamp turned 30 degrees','a see-through fill-only shape','a see-through line'];
+    const fiO=await scRun('test.pdf',{},async pg=>{await fiAdd(pg,fiSc);},fiBx);
+    fiBx.forEach((_,i)=>ok('a flat item, the screen and the saved file agree: '+fiNm[i],!!fiO.C[i]&&Math.max(...fiO.C[i][0].map((v,k)=>Math.abs(v-fiO.C[i][1][k])))<45,fiO.C[i]));
+    /* a measurement listed between two shapes keeps its place in the file, and its reply follows it */
+    const fiM=await cwSave('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],A={by:'Me',at:1,re:[]};f.History.push('Order');
+      p.objs.push({id:'fm_a',type:'shape',shape:'rect',x:40,y:360,w:80,h:50,stroke:'#C00000',sw:2,ann:{...A,txt:'first'},rot:0});
+      const m=__fi.MeasureT.make(p,'dist',[200,380,320,380]);m.ann.re=[{id:'fm_r',by:'Me',txt:'reply',at:2}];
+      p.objs.push({id:'fm_b',type:'shape',shape:'ellipse',x:360,y:360,w:80,h:50,stroke:'#1F5FD6',sw:2,ann:{...A,txt:'second'},rot:0});f.markDirty();f.objsChanged(p);});});
+    const fiMF=facts(fiM.out,{}),fiMA=(fiMF.annx?.[0]||[]).slice(fiN0),fiMi=fiMA.findIndex(a=>a.s==='/Line');
+    ok('a measurement listed between two shapes is saved between them, and its reply follows it',fiMA.map(a=>a.s).join()==='/Square,/Line,/Text,/Circle'&&fiMA[2].irt===fiN0+fiMi,fiMA);
+  }
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
   await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
   const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
