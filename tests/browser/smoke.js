@@ -1581,6 +1581,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const own=f.ocrOwn([{a:0,s:10,w:[['x',photo.x+photo.w/2-50,photo.y+photo.h/2,30,100]]}],r.imgs),ph=r.c.getContext('2d').getImageData(91,131,1,1).data;r.c.width=0;
     return {last:r.imgs[r.imgs.length-1]?.id===photo.id,mx,ph:[...ph],own:own[0]?.o===photo.id};});
   ok('the OCR canvas draws a moved taken-out image over the content printed after it, and the image owns the words over it',oc17.last&&oc17.mx<200&&oc17.ph[0]!==255&&oc17.own,oc17);
+  /* The OCR canvas shows an applied redaction as black, so recognition can't read what's under it */
+  const oc17r=await e11(async()=>{const f=__f,p=f.App.pages[0],rb={id:'rb17o',type:'redbox',x:80,y:60,w:100,h:40,rot:0};p.objs.push(rb);
+    try{const r=await f.ocrCanvas(p,1),d=r.c.getContext('2d').getImageData(90,70,80,20).data;let mx=0;for(let i=0;i<d.length;i+=4) mx=Math.max(mx,d[i],d[i+1],d[i+2]);r.c.width=0;return {mx};}
+    finally{p.objs.splice(p.objs.indexOf(rb),1);}});
+  ok('the OCR canvas is black under an applied redaction box',oc17r.mx<5,oc17r);
   /* A copy of a taken-out image is an added image: no stale order from the original (S-zorder-12) */
   await e11(()=>{__f.History.undoNow();});await p11.waitForTimeout(300);
   const cp17=await e11(()=>{const f=__f,p=f.App.pages[0],photo=p.objs.find(o=>o.type==='image'&&Math.abs(o.w-216)<1);
@@ -1693,6 +1698,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const cwR3=await cwSave('images.pdf',{back:[{id:'cwb1',x:200,y:300,w:100,h:40},{id:'cwb2',x:80,y:600,w:200,h:40}],marks:[{id:'cwm1',x:150,y:250,w:300,h:150}]},cwApply);
   const cwF3=facts(cwR3.out,{cs:1,px:[[0,150,610,250,630],[0,200,300,400,380]]});
   ok('a page saved as a picture: a back object touching the mark is deleted, one away from it stays, and the mark is black',(cwF3.cs?.[0]||[]).join('\n').split('0 0 1 rg').length===2&&cwF3.px?.[0]?.[1]<60&&cwF3.px?.[0]?.[3]>200&&cwF3.px?.[1]?.[4]<30&&cwF3.images>=1,[cwF3.px,cwF3.images]);
+  /* S-redact-2 end to end: an image taken out (so the picture's canvas is gated) and a mark partly over another image (so the page is saved as a picture): the burn reaches the picture's own pixels, read from the file's /Image, not from a render that also has the vector box */
+  {const r=await cwSave('images.pdf',{pts:[[412,427]],marks:[{id:'cwpm1',x:150,y:250,w:300,h:150}]},cwApply),F=facts(r.out,{pic:[[0,160,260,440,390]]}),M=F.pic?.[0];
+   ok('a page with an image taken out, saved as a picture because of a mark: the picture in the file is black inside the mark (the burn is not dropped by the gate)',r.info.hid===1&&!!M&&M[0]<30&&M[1]<30&&M[2]<30,[r.info,F.pic,F.images]);}
+  /* S-redact-3: an image wholly under an applied mark, none taken out: its pixels leave the file, not only its Do */
+  {const r=await cwSave('images.pdf',{marks:[{id:'cwim1',x:330,y:350,w:170,h:150}]},cwApply),F=facts(r.out,{px:[[0,350,370,470,480]]}),F0=facts(path.join(D7,'images.pdf'));
+   ok('an image wholly under an applied mark, with none taken out, is gone from the saved file (one image stream fewer) and the mark is black',r.info.hid===0&&F0.images>=2&&F.images===F0.images-1&&F.px?.[0]?.[4]<30,[r.info,F0.images,F.images,F.px]);}
   /* two overlapping images taken out, in either order, keep the order of the page's content */
   for(const [lab,pts] of [['the first image first',[[100,310],[350,200]]],['the second image first',[[350,200],[100,310]]]]){
     const r=await cwSave('overlap.pdf',{pts}),F=facts(r.out,{px:[[0,220,220,270,260],[0,80,300,120,320]]});
@@ -3531,6 +3542,15 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await p33.click('#desk',{position:{x:5,y:5}});await p33.keyboard.press('Control+z');await p33.waitForTimeout(500);
   const c33=await e33(()=>({img:__f.App.pages[0].objs.some(o=>o.type==='image'),hid:(__f.App.pages[0].hid||[]).length}));
   ok('measured again it’s straight, a page with text of its own is left, and undo puts the scan back as it was',Math.abs(b33.rot-a33.rot)<0.01&&/already straight/.test(b33.t)&&/No page needed straightening; 1 has text of its own/.test(b33b)&&!c33.img&&c33.hid===0,[b33,b33b,c33]);
+  /* S-redact-4: a scan under a redaction mark isn't straightened (the copy would carry what the mark hides); saved, the picture is black there */
+  await e33(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'rb33',type:'redbox',x:100,y:100,w:200,h:100,rot:0});f.objsChanged(p);});
+  await straighten33(false);
+  const h33=await e33(()=>{const p=__f.App.pages[0];return {img:p.objs.some(o=>o.type==='image'),hid:(p.hid||[]).length};}),ht33=await toast33();
+  const [dlr33]=await Promise.all([p33.waitForEvent('download',{timeout:30000}),p33.click('#top [data-act="save"]')]);
+  const hfr33=path.join(D7,'tilt-red.pdf');await dlr33.saveAs(hfr33);const hFr33=facts(hfr33,{pic:[[0,110,110,290,190]]});
+  await p33.click('#desk',{position:{x:5,y:5}});await p33.keyboard.press('Control+z');await p33.waitForTimeout(400);
+  const hu33=await e33(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'));
+  ok('Straighten leaves a scan under a redaction mark alone and says why, and saved the page picture is black under the mark',!h33.img&&h33.hid===0&&/Pages with redactions aren’t straightened/.test(ht33)&&hFr33.pic?.[0]&&hFr33.pic[0][0]<30&&hFr33.pic[0][1]<30&&hFr33.pic[0][2]<30&&!hu33,[h33,ht33,hFr33.pic,hu33]);
   await p33.click('#strip [data-act="ocr"]');await p33.waitForSelector('.dlg .ocr-dlg');
   const sb33=await p33.locator('.dlg .ocr-dlg label.chk',{hasText:'Straighten'}).locator('input').isChecked();
   await p33.locator('.dlg .ocr-dlg label.chk',{hasText:'Straighten'}).locator('input').uncheck();await p33.locator('.dlg footer .btn.primary').click();

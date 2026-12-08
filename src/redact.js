@@ -259,8 +259,9 @@ for(const [id,label,icon,key,area] of [['redtext','Mark text','redText','t',fals
 
 /* ===== Redaction drawing helpers =====
    Applying redactions is in streams.js (Redact.mark and Redact.apply there): marks become black boxes over the page's own
-   content, which is rewritten in place, and the page is saved as a picture only when that can't be done. These helpers draw
-   the image objects, the black boxes and the typed-in fields into such a picture, and pick its format. */
+   content, which is rewritten in place, and the page is saved as a picture only when that can't be done. drawImgObj draws
+   image objects onto the OCR canvas (ocr.js); fillQuads and drawFields burn the black boxes and the typed-in values into a
+   page saved as a picture (save.js); the rest picks the picture's format. */
 async function drawImgObj(x,o,S){
   const a=App.assets.get(o.asset);
   if(!a) return;

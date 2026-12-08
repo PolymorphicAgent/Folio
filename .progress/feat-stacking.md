@@ -128,13 +128,15 @@ Wrap-up (the agents' part; the main session does the merge prep):
 - Review round, group B (ZB1, ZB2, ZBN1) done, all three confirmed. ZB1: `cmExact` (streams.js, pure block) writes inverse matrices at 12 digits (no exponent), used for the back block and for an image redrawn in place. ZB2: inPlace counts q depth over the ops, a Q at depth 0 becomes an edit to '' and the stream closes with depth+1 Q's (the skeptic's scenario was partly off: one excess q popped harmlessly without a redaction, but the clip persisted and the redbox vanished with one). ZBN1: gsReset adds OP false, op false, OPM 0; check_pdf's resetgs asserts /OP false. Checks: unit 'inverse written at full precision' (365); smoke.js (mkstack.balance: bigbg.pdf, stray.pdf, excess.pdf, registered in page.py) three checks, all fail on the old streams.js (part 2: 284 passed 3 failed old; 287/0 new). Docs: pdf-output.md, audit C3-3 wording.
 - Group B re-check: a stray Q exactly at the back block's insertion point stayed (csWithInsert put the block ahead of the Q's own bytes, so the added empty edit was skipped); inPlace now strips that Q from the insert edit. Check: smoke part 2 'a stray Q at the back block's own insertion point is dropped too' (strayfirst.pdf) fails on the previous streams.js, passes now (288/0).
 
+- Review round, group C (ZC1, ZC2, ZC3, ZC4/ZC4b, ZCN1, ZCN2) done, all confirmed. ZC1: inPlace's `own()` clones /Resources and /XObject once (hid branch and redaction loop), the prune removes only names whose draws were dropped (`gone`); audit S-redact-3. ZC2: Straight.scan returns {red:true} for a scan touching a mark, Straight.run counts r.red, message 'Pages with redactions aren’t straightened'; S-redact-4. ZC3: check_pdf.py `pic` query (mean RGB in the page's largest /Image), smoke check saves a page with an image taken out and a mark partly over another image and asserts the file's picture is black. ZC4: audit S-redact-2..4, roadmap line, decisions M5, extending.md ungate warning. ZCN1: redact.js header. ZCN2: ocrCanvas draws the in-place covers and the redboxes (black). Checks: smoke parts 1/2/3 pass (297, 291, 142), unit 364.
+
 ## Wrap-up
 - [x] Suites on the final code: unit 344, server 64, browser 614 passed, 0 failed, 0 known (no failures, no fixes needed).
 - [x] Docs checked against the code; README.md: the stacking line moved from 'Coming in version 2.0' into 'What it does' (Edit).
 - [ ] Merge preparation (FOLIO_BUILD, root folio.html, roadmap History line, audit checkboxes): left for the main session.
 
 ## Next step
-Review round 1, group B (an implementer agent), from the checklist at the end of this note.
+Review round 1, group D (an implementer agent), from the checklist at the end of this note.
 
 ## Gotchas
 - Choice (step 1): draw() in the picture-fallback and in-place cases currently draws the back zone first on the page's one PageOps (after the content when the page isn't a picture); step 3 moves it inside the content. A Multiply back object on a picture page is multiplied over the picture, as before.
@@ -158,13 +160,13 @@ Group B, what the back block writes: exact inverse matrices, a balanced stream, 
 - [x] ZB2 inPlace's q ... Q wrapper doesn't balance the page's own unbalanced q/Q, and pdf-lib's own push/pop wrap is thrown away, so the page's leftover state ...
 - [x] ZBN1 gsReset doesn't reset overprint, so a page's overprint ExtGState applies to the back block (nit)
 Group C, redaction: an image under a mark leaves the file, Straighten refuses a redacted scan, the S-redact-2 check end to end, the audit entries, the OCR canvas:
-- [ ] ZC1 An image wholly under a redaction stays in the saved file when the page has no images taken out (only its Do is removed)
-- [ ] ZC2 Straighten takes out a redacted scan without ImgEdit.at's redaction refusal, so the unredacted scan is saved
-- [ ] ZC3 The S-redact-2 check never runs save.js: it passes even if build() stops calling ungate
-- [ ] ZC4 S-redact-2 ships in this version but has no audit entry or roadmap line
-- [ ] ZC4b S-redact-2 (the gated page picture dropped redactions) is not recorded in the audit or the roadmap
-- [ ] ZCN1 The new redact.js header says drawImgObj draws image objects into the saved picture, which nothing does any more (nit)
-- [ ] ZCN2 The OCR canvas still differs from the screen in two places: covers under taken-out images and redaction boxes are not drawn (nit)
+- [x] ZC1ZC1 An image wholly under a redaction stays in the saved file when the page has no images taken out (only its Do is removed)
+- [x] ZC2ZC2 Straighten takes out a redacted scan without ImgEdit.at's redaction refusal, so the unredacted scan is saved
+- [x] ZC3ZC3 The S-redact-2 check never runs save.js: it passes even if build() stops calling ungate
+- [x] ZC4 ZC4 S-redact-2 ships in this version but has no audit entry or roadmap line
+- [x] ZC4bZC4b S-redact-2 (the gated page picture dropped redactions) is not recorded in the audit or the roadmap
+- [x] ZCN1ZCN1 The new redact.js header says drawImgObj draws image objects into the saved picture, which nothing does any more (nit)
+- [x] ZCN2ZCN2 The OCR canvas still differs from the screen in two places: covers under taken-out images and redaction boxes are not drawn (nit)
 Group D, the screen: a dragged image in front, editing a back text box, older documents' order, the save's image model, the forced-dark check, z docs:
 - [ ] ZD1 Dragging, resizing or turning a taken-out image no longer brings it to the front during the drag: it stays under the over canvas until the drop
 - [ ] ZD2 Editing a text box sent to the back hides the textarea under in-place images and the over canvas

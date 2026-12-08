@@ -453,6 +453,15 @@ Object.assign(PdfWriter.prototype,{
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set();
     let edits=[],xo=null,g=null,firstI=Infinity;
+    const gone=new Set();/* names of the images whose draws were dropped: they leave the page's resources when nothing draws them any more */
+    /* this page's own resources, so unused images can go without touching pages that share them (once) */
+    const own=()=>{
+      if(xo||!xo0) return;
+      const res=res0?res0.clone(ctx):ctx.obj({});
+      xo=xo0.clone(ctx);
+      res.set(pNm('XObject'),xo);
+      pg.node.set(pNm('Resources'),res);
+    };
     if(hid.length){
       const draws=csImages(ops,isImg),used=new Set(),hits=[];
       for(const e of hid){
@@ -460,20 +469,17 @@ Object.assign(PdfWriter.prototype,{
         if(k<0) return null;
         used.add(k);hits.push({e,d:draws[k]});
       }
-      /* this page's own resources, so unused images can go without touching pages that share them */
-      const res=res0?res0.clone(ctx):ctx.obj({});
-      xo=xo0?xo0.clone(ctx):null;
-      if(xo) res.set(pNm('XObject'),xo);
-      pg.node.set(pNm('Resources'),res);
+      if(xo0) own();
+      else pg.node.set(pNm('Resources'),res0?res0.clone(ctx):ctx.obj({}));
       g=new PageOps(this,pg);
       for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
         /* deleted, moved to another page, or moved on this one: the original goes, draw() puts the object above the content */
-        if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
+        if(!o||fromFront(o)){edits.push([d.i,'']);if(d.name!=null) gone.add(d.name);if(o?.from?.patch) skip.add(o.from.patch);continue;}
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
-        if(!draw){edits.push([d.i,'']);continue;}
+        if(!draw){edits.push([d.i,'']);if(d.name!=null) gone.add(d.name);continue;}
         edits.push([d.i,'q\n'+cmExact(Ci)+g.imgOps(o,v,draw,same?1:a.orient)+'Q\n']);
         skip.add(o.id);
         if(o.from.patch) skip.add(o.from.patch);
@@ -490,7 +496,9 @@ Object.assign(PdfWriter.prototype,{
         const q=csQuad(d.C,v);
         if(!hitsM(q)) continue;
         if(!under(q)) return null;
+        own();
         edits.push([d.i,'']);used.add(d.i);
+        if(d.name!=null) gone.add(d.name);
       }
       /* nor can a form XObject's content: one touching a mark makes the page a picture too */
       const N=x=>ctx.lookup(x)?.asNumber?.()??0,isForm=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Form';};
@@ -574,7 +582,7 @@ Object.assign(PdfWriter.prototype,{
     /* images nothing draws any more leave the page, so saving drops them (sweepDoc) */
     if(xo){
       const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
-      for(const [k] of xo.entries()){const n=k.decodeText();if(!keep.has(n)&&isImg(n)) xo.delete(k);}
+      for(const [k] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)) xo.delete(k);}
     }
     return skip;
   }
