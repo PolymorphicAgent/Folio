@@ -1473,12 +1473,21 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await wE(60);await ptrE('touch',3,'pointerup',340,325);await wE(100);
     ok('stylus only: a finger drag in the Eraser pans the page and erases nothing',await idsE()==='a1'&&await stepsE()===0&&Math.abs(await dsk()-t0)>20,[t0,await dsk()]);
     await eE(()=>{__f.Prefs.set('stylusOnly',false);document.querySelector('#desk').scrollTop=0;});await wE(150);
-    /* a document switch during a drag ends the drag without undoing, and nothing more is erased */
+    /* a real document switch during a drag ends the drag without undoing: the parked document keeps the erase made so far (M16) */
     await resetE();await addE({k:'shape',id:'a1',x:300,y:300,w:80,h:50,fill:'#ffff00'});await addE({k:'shape',id:'a2',x:300,y:400,w:80,h:50,fill:'#ffff00'});
-    await downE('mouse',1,[340,325]);await wE(50);
-    const sw0=await eE(()=>{__fi.bus.emit('reset');return [!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.map(o=>o.id).join()];});
+    const docSw=await eE(()=>__f.App.docId);
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',342,326);await wE(50);
+    await eE(async()=>{await __f.newBlank();});await wE(700);
+    const sw0=await eE(()=>[!!__f.Drag.cur,__f.History.undo.length,__f.App.pages[0].objs.length,!!__f.Eraser.cur]);
     await ptrE('mouse',1,'pointermove',340,425);await wE(60);await ptrE('mouse',1,'pointerup',340,425);await wE(100);
-    ok('a document switch mid-drag ends the drag without undoing, and moving on over a shape afterwards erases nothing and adds nothing to the new History',!sw0[0]&&sw0[1]===0&&sw0[2]==='a2'&&await idsE()==='a2'&&await stepsE()===0,sw0);
+    const sw1=await eE(()=>[__f.History.undo.length,__f.App.pages[0].objs.length]);
+    const blkSw=await eE(()=>__f.App.docId);
+    await eE(async i=>{await __f.Docs.activate(i);},docSw);await wE(700);
+    const sw2=await eE(()=>({ids:__f.App.pages[0].objs.map(o=>o.id).join(),top:__f.History.undo.at(-1)?.label,n:__f.History.undo.length}));
+    await eE(()=>__f.History.undoNow());await wE(150);
+    const sw3=await idsE();
+    await eE(async i=>{await __f.Docs.close(i);},blkSw);await wE(500);
+    ok('a real document switch mid-drag ends the drag; the new document is untouched; switching back shows the erase so far, and one undo restores it',!sw0[0]&&!sw0[3]&&sw0[1]===0&&sw1[0]===0&&sw2.ids==='a2'&&sw2.top==='Erase'&&sw2.n===1&&sw3==='a1,a2',[sw0,sw1,sw2,sw3]);
     /* the ring's diameter is twice the radius times the zoom; the options and the keys */
     await resetE();await eE(()=>{__f.CmStyle.save('eraser',{size:20});});
     await pE.mouse.move(600,400);await pE.mouse.move(604,404);await wE(100);
@@ -1549,9 +1558,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await rubE('pen',3,[[340,325],[340,325]]);
     ok('E2: the pen tip still selects in Select',await eE(()=>__f.Sel.ids.has('s1'))&&await idsE()==='s1');
     /* in Hand: no pan */
-    await resetE();await eE(()=>{__f.setTool('hand');document.querySelector('#desk').scrollTop=0;});await ink3();
-    await rubE('pen',2,[[200,88],[200,100],[200,112]],EN);
-    ok('E2: the eraser end erases in Hand, with no pan',await cutE()===2&&await eE(()=>document.querySelector('#desk').scrollTop===0)&&await toolE()==='hand');
+    await resetE();await eE(()=>__f.setTool('hand'));await addE({k:'ink',id:'e1',P:[[100,700,150,700,200,700,250,700,300,700]]});
+    await eE(()=>{document.querySelector('#desk').scrollTop=300;});await wE(150);
+    const pan0=await eE(()=>document.querySelector('#desk').scrollTop);
+    await rubE('pen',2,[[200,712],[200,700],[200,688]],EN);
+    ok('E2: the eraser end erases in Hand, with no pan (the desk was scrolled and the drag went up)',pan0>100&&await cutE()===2&&await eE(()=>document.querySelector('#desk').scrollTop)===pan0&&await toolE()==='hand',[pan0]);
     /* the pen tip in the Pen still draws */
     await resetE();await eE(()=>{__f.setTool('pen');__f.Pen.last=null;});
     await rubE('pen',4,[[100,500],[140,520],[180,500]]);
@@ -1575,6 +1586,41 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const n7=await inkNE();await ptrE('touch',8,'pointerdown',300,300,{});await ptrE('touch',8,'pointerup',300,300,{});
     await ptrE('pen',7,'pointerup',200,100,EN);await wE(100);
     ok('E2: a touch during the eraser end drag adds nothing',await inkNE()===n7);
+    /* EC3: in the Rectangle tool, a touch during the eraser end drag draws no shape and adds no undo step */
+    await resetE();await eE(()=>__f.setTool('rect'));await addE({k:'shape',id:'ec3',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await ptrE('pen',9,'pointerdown',340,325,EN);await ptrE('pen',9,'pointermove',342,326,{buttons:32});await wE(50);
+    await ptrE('touch',10,'pointerdown',500,500,{});await ptrE('touch',10,'pointermove',540,540,{});await wE(30);await ptrE('touch',10,'pointerup',540,540,{});
+    await ptrE('pen',9,'pointerup',342,326,EN);await wE(120);
+    ok('EC3: a touch during the eraser end drag in the Rectangle tool draws no shape and adds no undo step',await idsE()===''&&await stepsE()===1,[await idsE(),await stepsE()]);
+    /* ECN1: the ring returns when the window loses focus during an eraser end drag */
+    await resetE();await eE(()=>__f.setTool('select'));await ink3();
+    await ptrE('pen',11,'pointerdown',200,100,EN);
+    const forced1=await eE(()=>__f.PenRing.forced);
+    await eE(()=>window.dispatchEvent(new Event('blur')));await wE(50);
+    ok('ECN1: the eraser end sets the ring, and a blur clears it',forced1==='eraser'&&await eE(()=>__f.PenRing.forced===null),forced1);
+    await ptrE('pen',11,'pointerup',200,100,EN);await wE(100);
+    /* EC2: the eraser end on a note's popup erases nothing, leaves the popup open and the tool unchanged */
+    await resetE();await eE(()=>__f.setTool('select'));await addE({k:'note',id:'ec2n',x:300,y:300});
+    await eE(()=>{const p=__f.App.pages[0];__f.CmPop.open(p.objs.find(o=>o.id==='ec2n'),p);});await wE(300);
+    const hd=await eE(()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),r=document.querySelector('.cm-pop .cm-ph').getBoundingClientRect(),n=f.clientToNative(v,r.left+r.width/2,r.top+r.height/2);return {cx:r.left+r.width/2,cy:r.top+r.height/2,nx:n.x,ny:n.y};});
+    await addE({k:'shape',id:'ec2s',x:hd.nx-40,y:hd.ny-25,w:80,h:50,fill:'#ffff00'});
+    await eE(h=>{const t=document.querySelector('.cm-pop .cm-ph'),mk=(type,x,y)=>t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:12,isPrimary:true,button:type==='pointerdown'?5:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:32,clientX:x,clientY:y}));mk('pointerdown',h.cx,h.cy);mk('pointermove',h.cx+3,h.cy);mk('pointerup',h.cx+3,h.cy);},hd);await wE(150);
+    ok('EC2: the eraser end on a note’s popup erases nothing beneath it, leaves it open and the tool unchanged',await idsE()==='ec2n,ec2s'&&await eE(()=>!!document.querySelector('.cm-pop'))&&await toolE()==='select'&&await stepsE()===0,[await idsE(),await stepsE()]);
+    await eE(()=>__f.CmPop.close());
+    /* EC1: a cancelled erase after autosave kept the half-erased state: Escape must leave the library with the restored one */
+    await resetE();await addE({k:'shape',id:'ec1',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    const kept=()=>eE(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return !!st&&st.snap.pages.some(j=>j.includes('"ec1"'));});
+    const settle=()=>pE.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
+    await eE(()=>__f.markDirty());await settle();
+    const keptBefore=await kept();
+    await downE('mouse',1,[340,325]);await ptrE('mouse',1,'pointermove',342,326);await wE(50);
+    await eE(()=>{__f.Lib.save();});await settle();
+    const keptMid=await kept();
+    await pE.keyboard.press('Escape');await wE(150);
+    const back1=await idsE();
+    await settle();await wE(300);await settle();
+    ok('EC1: Escape after autosave kept the half-erased state leaves the restored state in the library',keptBefore&&!keptMid&&back1==='ec1'&&await kept(),[keptBefore,keptMid,back1]);
+    await ptrE('mouse',1,'pointerup',342,326);await wE(100);
     /* the keys */
     await eE(()=>{__f.setTool('pen');__f.CmStyle.save('ink',{sw:2});});
     await keyE(']');ok('E1: ] thickens the Pen one rung',await inkSwE()===3);

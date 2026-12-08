@@ -284,7 +284,7 @@ const Eraser={
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
-    const S={p,v,R,mode,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
+    const S={p,v,R,mode,pid:e.pointerId,entry:null,pushed:false,dead:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
       fc:null,pend:new Map(),path:[],tok:FileCm.tok};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list) */
     this.cur=S;
     const first=()=>{
@@ -384,7 +384,8 @@ const Eraser={
       const dead=S.dead;
       stop();
       if(dead||!S.pushed) return;
-      History.revert(S.entry);
+      /* the first change marked the document dirty, and autosave may have kept the half-erased state: mark it again so the restored one is kept */
+      if(History.revert(S.entry)) markDirty();
     });
   }
 };
@@ -398,15 +399,19 @@ const ER_LADDER=[2,3,4,6,8,10,12,16,20,24,30,40,50,60];/* the radii [ and ] step
 /* A stylus's eraser end erases in every tool of the Annotate group, with the Eraser's size and mode, without changing the tool */
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
+    /* one drag at a time: while an erase runs, another pointer's press (a palm) reaches no tool */
+    if(Eraser.cur&&e.pointerId!==Eraser.cur.pid){e.preventDefault();e.stopPropagation();return;}
     if(e.pointerType!=='pen'||!(e.button===5||(e.buttons&32))||!App.pages.length||App.group!=='comment'||App.pinching||Drag.cur||Dialog.stack.length) return;
-    if(e.target.closest?.('input,textarea,[contenteditable="true"],[contenteditable=""]')) return;
+    /* only a press on a page or on the selection's box or outline over one; a note's popup, the selection bar and other floating UI work as for a pen tip */
+    if(!e.target.closest?.('#pages .pw,#selo .so-box,#selo .so-outl')) return;
     const hit=pageAtPoint(e.clientX,e.clientY);
     if(!hit) return;
     e.preventDefault();e.stopPropagation();
     FileCm.load();
     PenRing.forced='eraser';PenRing.touch=false;PenRing.at(e.clientX,e.clientY);
-    const pid=e.pointerId,f=ev=>{if(ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();window.removeEventListener('pointerup',f,true);window.removeEventListener('pointercancel',f,true);};
-    window.addEventListener('pointerup',f,true);window.addEventListener('pointercancel',f,true);
+    /* the ring returns on this pen's up or cancel, and when the window loses focus */
+    const pid=e.pointerId,f=ev=>{if(ev.type!=='blur'&&ev.pointerId!==pid) return;PenRing.forced=null;PenRing.refresh();for(const t of ['pointerup','pointercancel','blur']) window.removeEventListener(t,f,true);};
+    for(const t of ['pointerup','pointercancel','blur']) window.addEventListener(t,f,true);
     Eraser.start(e,hit);
   },true);
 });
