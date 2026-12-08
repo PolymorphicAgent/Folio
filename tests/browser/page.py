@@ -98,6 +98,12 @@ fm = pikepdf.Stream(fp, b'q 100 0 0 40 0 0 cm /ImLogo Do Q', Type=pikepdf.Name.X
 fpg.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=_img(8, 8, (200, 60, 60)), ImLogo=_img(20, 20, (30, 160, 70)), Fm0=fm))
 fpg.obj.Contents = fp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
 fp.save(os.path.join(D, 'formimg.pdf'))
+# The same, but the form draws the very picture the page draws under a mark (it is named alike): the name must stay for the form
+fp2 = pikepdf.new(); fpg2 = fp2.add_blank_page(page_size=(612, 792))
+fm2 = pikepdf.Stream(fp2, b'q 100 0 0 40 0 0 cm /ImPhoto Do Q', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 100, 40])
+fpg2.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(ImPhoto=pikepdf.Stream(fp2, bytes((200, 60, 60)) * 64, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=8, Height=8, ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8), Fm0=fm2))
+fpg2.obj.Contents = fp2.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q q 1 0 0 1 350 650 cm /Fm0 Do Q')
+fp2.save(os.path.join(D, 'formsame.pdf'))
 # One /Resources dictionary listing two pictures, each page drawing one (page 1's is the one a test redacts): shared by the two
 # pages (sharedres.pdf), inherited from the /Pages node (inheritres.pdf), and used by a form XObject that draws the other (formres.pdf)
 def _two(path, how):

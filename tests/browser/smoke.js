@@ -3212,6 +3212,10 @@ print(json.dumps(o))`;
   await rbImg('formimg.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-form.pdf'));
   const RIf=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-form.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"sizes":sorted(int(v.Width) for v in x.values() if v.Subtype=="/Image"),"draws":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
   ok('a picture drawn only by a form XObject without its own resources stays when another picture on the page is wholly under a redaction',RIf.names.includes('/ImLogo')&&RIf.names.includes('/Fm0')&&!RIf.names.includes('/ImPhoto')&&RIf.sizes.join()==='20'&&/\/Fm0 Do/.test(RIf.draws),[RIf.names,RIf.sizes]);
+  /* a form XObject without /Resources draws the very picture the page's own Do (under a mark) draws: the name stays for the form */
+  await rbImg('formsame.pdf',1,[[0,PH]]);await saveAu(path.join(D7,'redimg-formsame.pdf'));
+  const RIfs=JSON.parse(PYX(['-c','import pikepdf,json;d=pikepdf.open(r"'+path.join(D7,'redimg-formsame.pdf')+'");p=d.pages[0];x=p.Resources.XObject;print(json.dumps({"names":sorted(str(k) for k in x.keys()),"form":x.Fm0.read_bytes().decode("latin1"),"page":p.Contents.read_bytes().decode("latin1") if not isinstance(p.Contents,pikepdf.Array) else "".join(c.read_bytes().decode("latin1") for c in p.Contents)}))'],{stdio:['ignore','pipe','pipe']}).toString());
+  ok('a picture the page draws under a mark and a form XObject without its own resources draws too stays listed for the form (the page’s own draw is gone)',RIfs.names.includes('/ImPhoto')&&RIfs.names.includes('/Fm0')&&/\/ImPhoto Do/.test(RIfs.form)&&!/\/ImPhoto Do/.test(RIfs.page),RIfs);
   /* a picture a mark took out leaves pages and forms that share its resource dictionary but don't draw it (v1.1.6) */
   const RIinfo=f=>JSON.parse(PYX(['-c',`import pikepdf,json
 d=pikepdf.open(r"${path.join(D7,f)}")
