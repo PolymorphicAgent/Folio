@@ -186,3 +186,12 @@ The Opus review found no defect, only nits. The main session's GPU check of step
 ## Next step
 
 (Done) Review round 2's fix round (Group S: SN1 to SN3), then the suites; then the main session's release prep (no re-review: tests and docs only).
+
+## Review round 2 fix round: suites and wrap-up
+
+- SN1 to SN3 are ticked above; docs checked against the code (roadmap, notes/drawing.md, testing.md already match; status, files, model, extending need nothing more).
+- Suites on the final code: unit 429 passed, server 64 passed, browser 889 passed, 0 failed, none known (727 s).
+
+## Next step
+
+Opus re-review of the fix round (main session).
