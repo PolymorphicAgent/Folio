@@ -104,7 +104,7 @@ The Opus review found no defect in src/comments.js (the arithmetic, the cancella
 
 ## Next step
 
-Review round 1: the fix round (implementer, independent check, suites), then the Opus re-review.
+Opus re-review of the fix round (main session).
 
 Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, browser 882 passed, 0 failed, none known); docs checked against the code (roadmap, notes/drawing.md, extending.md, testing.md written; status, files, model, tour, shortcuts and README need nothing).
 
@@ -113,3 +113,8 @@ Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, brows
 - Never cd into the main checkout or another worktree: v1.3.1's lane works in `.worktrees/feat-comments-behind`.
 - The layers sit inside `.pc`, which has `overflow: hidden`, so the page-sized SVG (even a turned drawing's) adds no scroll area in the pages, the thumbnails or Organize.
 - Name log files with the prefix `fix-pen-jitter-` in your own scratch folder, and take counts from your own run.
+
+## Review round 1 fix round: suites
+
+- All Group R items (RA1, RA1b, RT1, RN1, RN2, RN3) ticked above; docs checked against the code, nothing missing.
+- Suites on the final code: unit 429 passed, server 64 passed, browser 883 passed (882 plus the new pen case in the screen-against-file check), 0 failed, none known.
