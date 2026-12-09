@@ -85,7 +85,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 
 ### Step 2: erasing on screen
 
-- [ ] C4 The Eraser (src/eraser.js, Eraser.start):
+- [x] C4 The Eraser (src/eraser.js, Eraser.start):
   - Alongside the file comments (fcStart, fcSeg, fcTake), it takes the page's Chrome strokes, mapped into native page
     points as fcNative does (X=x-vb[0], Y=vb[3]-y with p.view). Each one is tested as a filled polygon: it is touched when
     the capsule (Sg, R) overlaps it (an edge within R, or the center inside it).
@@ -93,7 +93,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
     (`first()`), whatever the mode. Already-removed ones are skipped.
   - If the list was still loading, the drag's path is replayed when it arrives, as fcStart does (and the late toast).
   - The stylus's eraser end works through Eraser.start, so it gets this too.
-- [ ] C5 The screen: paintPage leaves removed strokes out with a path gate. It is installed only when the page has
+- [x] C5 The screen: paintPage leaves removed strokes out with a path gate. It is installed only when the page has
   removed strokes.
   - The gate records the current path in device space (native times scale; the render's viewport has rotation 0).
   - It skips a paint whose path matches a removed stroke: the same point count (closepath ignored), with the first point
@@ -104,7 +104,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
     ctx.fill(path, rule). So record Path2D points with a wrapper installed once at boot, before any page renders.
   - Don't call getTransform per lineTo; once per path is enough.
   - It coexists with gateCtx (both phases), textGate and adoptTransparent (the transparent canvas gets it too).
-- [ ] C6 Every view loses a removed stroke:
+- [x] C6 Every view loses a removed stroke:
   - the page's thumbnails and the sidebar's live copy;
   - Organize's grid;
   - copies of the page (Duplicate, and the page copied into another open document);
@@ -171,9 +171,27 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 - Step 1 check: unit mutations (restore not popping, a wrong drawing code) fail as they should; two cm in a row were not covered (an
   identity start hid a wrong order), so a unit check for composing cm was added (489 passed).
 
+- Step 2 (C4 to C6): Eraser.start takes the page's Chrome strokes beside the file comments (crStart/crTake/crSeg; same `er-fc` dashed
+  outline over the stroke's box; taken on release in the drag's one 'Erase' step through CrInk.take; both modes remove whole; a late
+  list replays the path and toasts the existing 'Rub again' line). The gate: crink.js has a second pure block 'Chrome ink gate'
+  (crRecAdd, crTargets, crMatch, crGateSkip; 8 unit checks, unit 497 passed) and, outside it, a boot-time Path2D hook (CrRec weak map,
+  records moveTo/lineTo/closePath, anything else spoils the record) and `crGate(ctx,p,s)` (records ctx.beginPath/moveTo/lineTo/closePath
+  for 3.11, skips fill/stroke of a matching recorded path, or a Path2D argument for PDF.js 5). paintPage installs it last (after
+  gateCtx and textGate, and in adoptTransparent's callback) only when CrInk.removed(holder.p) is non-empty. Views (main, thumbs,
+  Organize, copies) and OCR/picture renders all go through paintPage with holder.p, so they follow; hidKey already holds inkKey.
+  Smoke CE1 to CE14 (part 2; 421 passed; part 1: 439; with the gate disabled CE3, 4, 6 to 10 fail). Stylus eraser end: works in the
+  harness (pointerType pen, button 5), CE10. CE14 drives the gate with 3.11's context calls on a canvas.
+  page.py's __f got CrInk and crGate (step 1's CI checks had never run: they sit in part 2 and CrInk wasn't exposed).
+  Screenshot: tests/.cache/shots/shot-crink-outline.png (the dashed outline over the highlighter band).
+  Choices: the outline is the stroke's box (like a file comment's), not its shape; a stroke is touched by the capsule's edge reach or
+  centre inside (erPolyHit with fill); strokes painted with stroke() in PDF.js 5 under a non-uniform scale aren't matched (rescaleAndStroke
+  builds a new path; Chrome writes fills); a Chrome stroke inside a transparency group's own sub-canvas isn't gated (the picture
+  fallback in step 3 renders through the same gate, so it has the same limit). Export as images and Print render through
+  Exp.doc (the saved document), so they follow step 3's inPlace, not the gate. canSkip (pdfimages.js) needn't change.
+
 ## Next step
 
-Step 2 (C4 to C6): the Eraser takes Chrome strokes (CrInk.peek/load/take in Eraser.start), then paintPage's path gate.
+Step 3 (C7, C8): PdfWriter.inPlace drops removed strokes (csDropInk), picture fallback on a mismatch, sweepDoc, check_pdf.py.
 
 ## Gotchas
 

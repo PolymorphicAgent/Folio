@@ -2293,6 +2293,87 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const keyCi=await eCi(()=>{const f=__f,[p,q]=f.App.pages,k0=f.hidKey(p);f.History.push('Erase');const n=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2)),k1=f.hidKey(p),again=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2));
       const o={n,again,k0,k1,kq:f.hidKey(q),ink:JSON.stringify(f.App.clean.ink)};f.History.undoNow();o.undone=f.hidKey(p)===k0&&!(f.App.clean.ink||[]).length;return o;});
     ok('CI4: taking a stroke out changes the page key (not another page’s), is recorded once, and undo brings it back',keyCi.n===1&&keyCi.again===0&&keyCi.k0!==keyCi.k1&&/\|ink:1$/.test(keyCi.k1)&&keyCi.kq===''&&keyCi.undone&&JSON.parse(keyCi.ink)[0].n===48,keyCi);
+    /* ----- the Eraser removes Chrome's strokes (C4 to C6): pixels on screen, undo, copies, thumbnails, the stylus's eraser end ----- */
+    await eCi(()=>{__f.setZoom(1);__f.goToPage(0);});await pCi.click('#rail [data-group="comment"]');await pCi.waitForTimeout(300);
+    await eCi(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await pCi.waitForTimeout(600);
+    /* PDF point -> the native point on page pi; pixel of the page's canvas at a PDF point (the view is rendered at v.rs) */
+    const pxCi=(pi,pt,view)=>eCi(([pi,pt,view])=>{const f=__f,p=f.App.pages[pi],v=(view==='thumb'?f.Thumbs.views:view==='org'?f.Org.views:f.Viewer.views).get(p.id),c=v?.canvas;if(!c) return null;
+      const vb=p.view,s=c.width/p.w;return [...c.getContext('2d').getImageData(Math.round((pt[0]-vb[0])*s),Math.round((vb[3]-pt[1])*s),1,1).data];},[pi,pt,view||'main']);
+    const whiteCi=q=>!!q&&q[0]>245&&q[1]>245&&q[2]>245,inkCi=q=>!!q&&!whiteCi(q);
+    const ptrCi=(type,pi,pt,pen)=>eCi(([type,pi,pt,pen])=>{const f=__f,p=f.App.pages[pi],v=f.Viewer.views.get(p.id),vb=p.view,c=f.nativeToClient(v,pt[0]-vb[0],vb[3]-pt[1]),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([pi,pt,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:pen?'pen':'mouse',pointerId:pen?31:1,isPrimary:true,button:pen?(type==='pointerdown'?5:-1):(type==='pointermove'?-1:0),buttons:type==='pointerup'?0:pen?32:1,clientX:c.x,clientY:c.y}));},[type,pi,pt,pen]);
+    const rubCi=async(pi,pts,hold,pen)=>{await eCi(i=>__f.goToPage(i),pi);await pCi.waitForTimeout(500);await ptrCi('pointerdown',pi,pts[0],pen);for(const q of pts.slice(1)){await ptrCi('pointermove',pi,q,pen);await pCi.waitForTimeout(15);}if(hold) return;await ptrCi('pointerup',pi,pts.at(-1),pen);await pCi.waitForTimeout(200);};
+    const acrossCi=(pt,d=18)=>[[pt[0]-d,pt[1]],[pt[0],pt[1]],[pt[0]+d,pt[1]]];
+    const settleCi=async(pi,pt,wantWhite,view)=>{for(let i=0;i<40;i++){const q=await pxCi(pi,pt,view);if(whiteCi(q)===wantWhite) return q;await pCi.waitForTimeout(150);}return pxCi(pi,pt,view);};
+    const stepsCi=()=>eCi(()=>__f.History.undo.length);
+    const P1=['S0','S1','S2','D1','D2'].map(k=>crCi[k].probe);
+    ok('CE1: before any erase every drawing of page 1 has its pixel (the highlighter pale, the rest solid)',(await Promise.all(P1.map(q=>pxCi(0,q)))).every(inkCi)&&inkCi(await pxCi(1,crCi.S3.probe)));
+    await eCi(()=>__f.CmStyle.save('eraser',{size:6,mode:'partial'}));
+    const u0Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S1.probe),true);
+    const outCi=await eCi(()=>document.querySelectorAll('.er-fc').length);
+    await SHOT(pCi,'shot-crink-outline.png');
+    await ptrCi('pointerup',0,[crCi.S1.probe[0]+18,crCi.S1.probe[1]]);await pCi.waitForTimeout(200);
+    ok('CE2: rubbing across a Chrome stroke shows one dashed outline during the drag and none after it',outCi===1&&await eCi(()=>document.querySelectorAll('.er-fc').length)===0,outCi);
+    const s1Ci=await settleCi(0,crCi.S1.probe,true);
+    const othersCi=await Promise.all(['S0','S2','D1','D2'].map(k=>pxCi(0,crCi[k].probe)));
+    ok('CE3: afterwards the stroke’s pixel is the page’s, the other strokes and both decoys keep theirs, in one Erase step (partial mode erased it whole)',whiteCi(s1Ci)&&othersCi.every(inkCi)&&await stepsCi()===u0Ci+1&&await eCi(()=>__f.History.undo.at(-1).label)==='Erase'&&await eCi(()=>__f.App.clean.ink.length)===1,[s1Ci,othersCi]);
+    await eCi(()=>__f.History.undoNow());
+    const backCi=await settleCi(0,crCi.S1.probe,false);
+    await eCi(()=>__f.History.redoNow());
+    const againCi=await settleCi(0,crCi.S1.probe,true);
+    ok('CE4: undo brings the stroke back on screen and redo removes it again',inkCi(backCi)&&whiteCi(againCi),[backCi,againCi]);
+    const u1Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.D1.probe,14));await rubCi(0,acrossCi(crCi.D2.probe,14));await pCi.waitForTimeout(400);
+    ok('CE5: rubbing across the unmarked polygon and the marked curve changes nothing and adds no undo step',await stepsCi()===u1Ci&&inkCi(await pxCi(0,crCi.D1.probe))&&inkCi(await pxCi(0,crCi.D2.probe)));
+    /* thumbnails (the sidebar's and the grid's) and a copy of the page lose the stroke too */
+    await eCi(()=>__f.Pages.duplicate([__f.App.pages[0]]));await pCi.waitForTimeout(900);
+    const dupCi=await eCi(()=>__f.App.pages.length);
+    const dupPx=await settleCi(1,crCi.S1.probe,true);
+    ok('CE6: a duplicate of the page lacks the removed stroke too, and keeps the others',dupCi===3&&whiteCi(dupPx)&&inkCi(await pxCi(1,crCi.S0.probe))&&inkCi(await pxCi(1,crCi.S2.probe)),dupPx);
+    await eCi(()=>{__f.Layout.side(true);});await pCi.waitForTimeout(800);
+    const thCi=await eCi(()=>{const f=__f,out=[];for(const p of f.App.pages){const v=f.Thumbs.views.get(p.id);out.push(!!v?.canvas);}return out;});
+    const thPx=thCi[0]?await settleCi(0,crCi.S1.probe,true,'thumb'):null;
+    ok('CE7: the sidebar’s thumbnail of the page leaves the stroke out and keeps the others',thCi[0]&&whiteCi(thPx)&&inkCi(await pxCi(0,crCi.S0.probe,'thumb')),[thCi,thPx]);
+    await pCi.click('#rail [data-group="organize"]');await pCi.waitForTimeout(1500);
+    const orgOn=await eCi(()=>!!__f.Org.on);
+    const orgPx=orgOn?await settleCi(0,crCi.S1.probe,true,'org'):null;
+    ok('CE8: Organize’s grid leaves the stroke out too',orgOn&&whiteCi(orgPx)&&inkCi(await pxCi(0,crCi.S0.probe,'org')),[orgOn,orgPx]);
+    await pCi.click('#rail [data-group="comment"]');await pCi.waitForTimeout(500);await eCi(()=>__f.setTool('eraser'));
+    /* the whole mode, page 2 (crop and rotation), the stylus's eraser end */
+    await eCi(()=>__f.CmStyle.save('eraser',{size:6,mode:'whole'}));
+    await rubCi(2,acrossCi(crCi.S3.probe,10));
+    const s3Ci=await settleCi(2,crCi.S3.probe,true);
+    ok('CE9: on the cropped, turned page the stroke is erased too (whole mode)',whiteCi(s3Ci),s3Ci);
+    const u2Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S2.probe,12),false,true);
+    const s2Ci=await settleCi(0,crCi.S2.probe,true);
+    ok('CE10: the stylus’s eraser end removes a stroke drawn under a cm, in one step',whiteCi(s2Ci)&&await stepsCi()===u2Ci+1&&inkCi(await pxCi(0,crCi.S0.probe)),s2Ci);
+    ok('CE11: the document is dirty and App.clean.ink names the source page of every removed stroke',await eCi(()=>{const f=__f;return f.App.clean.ink.length===3&&f.App.clean.ink.every(x=>x.src!=null&&x.si>=0)&&f.hidKey(f.App.pages[0])===f.hidKey(f.App.pages[1]);}));
+    /* PDF.js 3.11 builds a path on the context (beginPath, moveTo, lineTo, closePath) and paints it with fill(), which the stand-in never does: drive the gate that way */
+    const g311=await eCi(()=>{const f=__f,p=f.App.pages[0],s=1,c=document.createElement('canvas');c.width=612;c.height=792;const x=c.getContext('2d');
+      const rm0=f.CrInk.removed;f.CrInk.removed=()=>[{n:4,p0:[100,100],b:[100,100,200,150],src:p.src,si:p.si,k:0}];
+      const st=f.crGate(x,p,s);x.setTransform(1,0,0,-1,0,792);
+      const sq=(x0,dx)=>{x.beginPath();x.moveTo(x0,100);x.lineTo(x0+dx,100);x.lineTo(x0+dx,150);x.lineTo(x0,150);x.closePath();};
+      x.fillStyle='#000';sq(100,100);x.fill();sq(300,100);x.fill();sq(100,100);x.fill('evenodd');
+      const d=(a,b)=>x.getImageData(a,792-b,1,1).data[3],gone=d(150,125);
+      x.beginPath();x.moveTo(100,100);x.lineTo(200,100);x.lineTo(200,150);x.bezierCurveTo(180,150,120,150,100,150);x.fill();
+      f.CrInk.removed=rm0;
+      return {hits:st.hits,gone,other:d(350,125),curve:d(150,125)};});
+    ok('CE14: the gate for PDF.js 3.11’s calls (beginPath, moveTo, lineTo, closePath, fill) skips the matching path and nothing else, a curve included',g311.hits===2&&g311.gone===0&&g311.other===255&&g311.curve===255,g311);
+    /* the list still loading: a drag held until it arrives is replayed (outline, then gone); one released before it says so and removes nothing */
+    const slowCi=ms=>eCi(ms=>{const C=__f.CrInk,l0=C.load.bind(C);C.hold.clear();C.load=p=>{const r=l0(p);return new Promise(res=>setTimeout(()=>{C.load=l0;res(r);},ms));};},ms);
+    await slowCi(900);const u3Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S0.probe,12),true);await pCi.waitForTimeout(1400);
+    const lateOut=await eCi(()=>document.querySelectorAll('.er-fc').length);
+    await ptrCi('pointerup',0,[crCi.S0.probe[0]+12,crCi.S0.probe[1]]);await pCi.waitForTimeout(200);
+    const s0Ci=await settleCi(0,crCi.S0.probe,true);
+    ok('CE12: a drag held while the list loads is replayed when it arrives (outline during, stroke gone after, one step)',lateOut===1&&whiteCi(s0Ci)&&await stepsCi()===u3Ci+1,[lateOut,s0Ci]);
+    await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.History.undoNow();});await settleCi(0,crCi.S0.probe,false);
+    await slowCi(900);const u4Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S0.probe,12));await pCi.waitForTimeout(1500);
+    ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     await pCi.close();
   }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */

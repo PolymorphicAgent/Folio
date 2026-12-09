@@ -134,6 +134,7 @@ def build_harness():
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
         between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
         between(read('crink.js'), '/* ===== Chrome ink (pure', '/* ===== end of Chrome ink'),
+        between(read('crink.js'), '/* ===== Chrome ink gate (pure', '/* ===== end of Chrome ink gate'),
         between(read('eraser.js'), '/* ===== Size ladders (pure', '/* ===== end of size ladders'),
         between(read('eraser.js'), "/* ===== File comments' geometry (pure", "/* ===== end of file comments' geometry"),
         between(read('fonts.js'), '/* ===== Font files (pure', '/* ===== end of font files'),
@@ -280,6 +281,22 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    ok(nm+': a form XObject carries its matrix',run([['beginMarkedContent',[T]],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['paintFormXObjectEnd'],['endMarkedContent']])[0]?.p0.join()==='102,2');
  }
  ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
+
+// --- Chrome ink's gate (v1.3.2): recording a path and matching it to a removed stroke
+{const rec=(segs)=>{let r=null;for(const [k,x,y] of segs) r=crRecAdd(r,k,x,y);return r;};
+ const sq=[['m',10,20],['l',50,20],['l',50,40],['l',10,40]];
+ const ent={n:4,p0:[10,20],b:[10,20,50,40]},vb=[0,0,612,792],s=2;
+ const T=crTargets([ent],vb,s),id={a:s,b:0,c:0,d:-s,e:0,f:792*s};/* user space to the device: the render's own matrix */
+ ok('gate: a target is in device space (y turned, scaled)',T[0].x===20&&T[0].y===(792-20)*2&&JSON.stringify(T[0].b)==='[20,1504,100,1544]'&&T[0].n===4,T);
+ ok('gate: a recorded polygon matches (the close is ignored)',crGateSkip(rec(sq),id,T)&&crGateSkip(rec([...sq,['h']]),id,T));
+ ok('gate: a path with the same box but another point count does not match',!crGateSkip(rec([...sq,['l',10,30]]),id,T));
+ ok('gate: another first point, another box, another position do not match',!crGateSkip(rec([['m',11,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',10,20],['l',50,20],['l',50,45],['l',10,40]]),id,T)&&!crGateSkip(rec(sq),{...id,e:30},T));
+ ok('gate: the tolerance is 1 px at least (within), and 0.5% of a large stroke',crGateSkip(rec([['m',10.4,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',11,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)
+   &&(()=>{const E={n:4,p0:[0,0],b:[0,0,1000,10]},TT=crTargets([E],[0,0,1000,1000],1);return crGateSkip(rec([['m',4,0],['l',1000,0],['l',1000,10],['l',0,10]]),{a:1,b:0,c:0,d:-1,e:0,f:1000},TT)===true&&TT[0].tol===5;})());
+ ok('gate: curves, a second subpath, a segment after the close and a lone point spoil the record',crRecAdd(rec(sq),'x').bad&&rec([...sq,['m',1,1]]).bad&&rec([...sq,['h'],['l',1,1]]).bad&&!crGateSkip(rec([['m',10,20]]),id,T)&&!crGateSkip(null,id,T)&&!crGateSkip(rec([['l',1,1]]),id,T));
+ ok('gate: a path longer than the cap is not recorded as a whole',(()=>{let r=null;r=crRecAdd(r,'m',0,0);for(let i=0;i<CR_CAP+5;i++) r=crRecAdd(r,'l',i,i);return r.bad;})());
+ ok('gate: a rotated or moved matrix maps the points (a cm in the stream)',crGateSkip(rec(sq.map(([k,x,y])=>[k,x-5,y-5])),{a:s,b:0,c:0,d:-s,e:10,f:792*s-10},T));
+}
 
 // --- Images already in the PDF: placements from the operator list, and leaving them out of the render
 {const OPS={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,paintImageXObject:85,paintInlineImageXObject:86,paintImageXObjectRepeat:88};

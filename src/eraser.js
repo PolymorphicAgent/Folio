@@ -296,7 +296,7 @@ const Eraser={
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=this.style(),R=Math.max(1,st.size||10),mode=st.mode==='whole'?'whole':'partial';
     const S={p,v,R,mode,pid:e.pointerId,entry:null,pushed:false,dead:false,released:false,work:new Map(),dirty:new Set(),gone:new Set(),warned:false,raf:0,last:null,
-      fc:null,pend:new Map(),path:[],tok:FileCm.tok};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list) */
+      fc:null,pend:new Map(),path:[],tok:FileCm.tok,cr:null,crPend:new Map(),crList:null};/* fc: the page's file comments (native); pend: id -> outline; path: the segments so far (for a late list); cr, crPend, crList: the page's Chrome ink strokes (native), the touched ones and the scan's list */
     this.cur=S;
     const first=()=>{
       if(S.pushed) return;
@@ -336,9 +336,42 @@ const Eraser={
         if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
       });
     };
+    /* The file's Chrome ink strokes (v1.3.2): each is a filled polygon, touched when the capsule reaches an edge or its centre is inside; whole, in either mode */
+    const crSeg=Sg=>{
+      if(!S.cr) return;
+      const reach=S.R,bx1=Math.min(Sg.x0,Sg.x1)-reach,by1=Math.min(Sg.y0,Sg.y1)-reach,bx2=Math.max(Sg.x0,Sg.x1)+reach,by2=Math.max(Sg.y0,Sg.y1)+reach;
+      for(const c of S.cr){
+        const r=c.rect;
+        if(S.crPend.has(c.s.k)||r[0]>bx2||r[1]>by2||r[2]<bx1||r[3]<by1||!erPolyHit(Sg,S.R,c.P,true,true,0)) continue;
+        S.crPend.set(c.s.k,h('div',{class:'er-fc',style:{left:zpx(r[0]),top:zpx(r[1]),width:zpx(r[2]-r[0]),height:zpx(r[3]-r[1])}}));
+        v.layer('guides').append(S.crPend.get(c.s.k));
+      }
+    };
+    const crTake=L=>{
+      const vb=p.view,gone=new Set(CrInk.removed(p).map(x=>x.k));
+      S.crList=L;
+      S.cr=vb?L.filter(s=>!gone.has(s.k)).map(s=>{
+        const P=[];
+        for(let i=0;i+1<s.P.length;i+=2) P.push(s.P[i]-vb[0],vb[3]-s.P[i+1]);
+        const xs=P.filter((q,i)=>!(i%2)),ys=P.filter((q,i)=>i%2);
+        return {s,P,rect:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+      }):[];
+    };
+    const crStart=()=>{
+      const L=CrInk.peek(p);
+      if(L){crTake(L);return;}
+      CrInk.load(p).then(L2=>{
+        if(S.dead||!App.pages.includes(p)||CrInk.peek(p)!==L2) return;
+        crTake(L2);
+        if(this.cur===S){for(const s of S.path) crSeg(s);return;}
+        /* released before the list came: say so if the rub would have touched a stroke */
+        const hit=S.path.some(Sg=>S.cr.some(c=>erPolyHit(Sg,S.R,c.P,true,true,0)));
+        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
+      });
+    };
     const seg=(x0,y0,x1,y1)=>{
       const Sg={x0,y0,x1,y1},R=S.R,reach=R+ER_PAD;
-      S.path.push(Sg);fcSeg(Sg);
+      S.path.push(Sg);fcSeg(Sg);crSeg(Sg);
       const bx1=Math.min(x0,x1)-reach,by1=Math.min(y0,y1)-reach,bx2=Math.max(x0,x1)+reach,by2=Math.max(y0,y1)+reach;
       let changed=false;
       const keep=[];
@@ -374,9 +407,10 @@ const Eraser={
     const stop=()=>{
       cancelAnimationFrame(S.raf);S.raf=0;if(this.cur===S) this.cur=null;Pen.last=null;
       for(const el of S.pend.values()) el.remove();
+      for(const el of S.crPend.values()) el.remove();
     };
     /* a throw here would leave Eraser.cur set with no drag to clear it */
-    try{fcStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();if(S.pushed) History.revert(S.entry);throw err;}
+    try{fcStart();crStart();seg(hit.x,hit.y,hit.x,hit.y);}catch(err){stop();if(S.pushed) History.revert(S.entry);throw err;}
     S.last={x:hit.x,y:hit.y};
     Drag.track(e,ev=>{
       if(S.dead||!App.pages.includes(p)) return;
@@ -388,11 +422,12 @@ const Eraser={
     },()=>{
       if(S.dead||!App.pages.includes(p)){stop();return;}
       /* clear the drag first: a throw in the last frame must not leave Eraser.cur set (frame needs only S.dirty, S.work and v) */
-      const pend=S.raf,ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok;
+      const pend=S.raf,ids=[...S.pend.keys()],tokOk=FileCm.tok===S.tok,ks=new Set(S.crPend.keys()),crOk=ks.size&&CrInk.peek(p)===S.crList;
       S.released=true;
       stop();
       if(pend) frame();
       if(ids.length&&tokOk){first();FileCm.drop(ids);}
+      if(crOk){first();CrInk.take(p,S.crList.filter(s=>ks.has(s.k)));}
       if(S.pushed){objsChanged(p);Sel.prune();}
     },()=>{
       const dead=S.dead;
@@ -437,5 +472,5 @@ bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
 bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});
 ToolOpts.add('eraser',{title:'Eraser',style:'eraser',controls:[
   {type:'range',key:'size',label:'Size',min:2,max:60,step:1,unit:' pt',presets:[4,8,16,32]},
-  {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file is erased whole.'},
+  {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file, and ink from Chrome’s PDF pen, is erased whole.'},
   {type:'switch',label:'Erase with a stylus only',text:'Erase with a stylus only',get:()=>Pen.only(),set:v=>Pen.setOnly(v)}]});

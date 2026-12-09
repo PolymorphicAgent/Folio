@@ -72,6 +72,50 @@ function crinkScan(fn,args,OPS){
 }
 /* ===== end of Chrome ink ===== */
 
+/* ===== Chrome ink gate (pure, unit-tested) ===== */
+/* The render leaves a removed stroke out by what it paints: a path of the same point count whose first point and box match the
+   stroke's (the canvas can't see the content mark). A path is recorded as it is built: r = {P (flat points, user space), closed, bad}. */
+const CR_CAP=20000;/* points: a longer path isn't matched */
+/* One segment of a path being built (kind m, l or h; anything else, a second subpath, a segment after the close or a huge path spoils it); returns the record */
+function crRecAdd(r,kind,x,y){
+  r||={P:[],closed:false,bad:false};
+  if(r.bad) return r;
+  if(kind==='m'){if(r.P.length||r.closed) r.bad=true;else r.P.push(x,y);}
+  else if(kind==='l'){if(!r.P.length||r.closed||r.P.length>=2*CR_CAP) r.bad=true;else r.P.push(x,y);}
+  else if(kind==='h'){if(!r.P.length) r.bad=true;else r.closed=true;}
+  else r.bad=true;
+  return r;
+}
+/* Removed strokes (App.clean.ink entries: n, p0, b in PDF space) as targets in a render's device space (rotation 0, scale s, view box vb) */
+function crTargets(list,vb,s){
+  const X=x=>(x-vb[0])*s,Y=y=>(vb[3]-y)*s;
+  return list.map(e=>{
+    const xa=X(e.b[0]),xb=X(e.b[2]),ya=Y(e.b[1]),yb=Y(e.b[3]),b=[Math.min(xa,xb),Math.min(ya,yb),Math.max(xa,xb),Math.max(ya,yb)];
+    return {n:e.n,x:X(e.p0[0]),y:Y(e.p0[1]),b,tol:Math.max(1,0.005*Math.max(b[2]-b[0],b[3]-b[1]))};
+  });
+}
+/* Whether a path in device space (flat points, the closing ignored) is one of the targets: same count, first point and box within the tolerance */
+function crMatch(D,T){
+  const n=D.length/2;
+  let b=null;
+  for(const t of T){
+    if(t.n!==n||Math.abs(D[0]-t.x)>t.tol||Math.abs(D[1]-t.y)>t.tol) continue;
+    if(!b){b=[Infinity,Infinity,-Infinity,-Infinity];for(let i=0;i<D.length;i+=2){b[0]=Math.min(b[0],D[i]);b[2]=Math.max(b[2],D[i]);b[1]=Math.min(b[1],D[i+1]);b[3]=Math.max(b[3],D[i+1]);}}
+    if(Math.abs(b[0]-t.b[0])<=t.tol&&Math.abs(b[1]-t.b[1])<=t.tol&&Math.abs(b[2]-t.b[2])<=t.tol&&Math.abs(b[3]-t.b[3])<=t.tol) return true;
+  }
+  return false;
+}
+/* A recorded path painted under the matrix m ({a..f}, the canvas's transform at the paint): does the gate leave it out? */
+function crGateSkip(r,m,T){
+  if(!r||r.bad||r.P.length<4||!T.length) return false;
+  const P=r.P,n=P.length/2;
+  if(!T.some(t=>t.n===n)) return false;
+  const D=[];
+  for(let i=0;i<P.length;i+=2) D.push(m.a*P[i]+m.c*P[i+1]+m.e,m.b*P[i]+m.d*P[i+1]+m.f);
+  return crMatch(D,T);
+}
+/* ===== end of Chrome ink gate ===== */
+
 /* Removed strokes are App.clean.ink = [{src, si, k, n, p0, b}]: the source's id, its page index, the stroke's index among that
    page's Chrome strokes (crinkScan's k), its point count, first point and box (PDF space). Keyed by source page, as deleted file
    comments are (App.clean.gone), so every copy of the page loses the stroke; History snapshots App.clean, so undo brings them back. */
@@ -123,3 +167,40 @@ const CrInk={
   }
 };
 bus.on('reset',()=>CrInk.hold.clear());
+
+/* PDF.js 5 builds each path as a Path2D and keeps it in the operator list across renders, so Path2D records its points from the
+   start (a weak map: nothing outlives the path). PDF.js 3.11 builds paths on the context itself, which crGate records per render. */
+const CrRec=new WeakMap();
+if(typeof Path2D!=='undefined'){
+  const PP=Path2D.prototype;
+  for(const [name,kind] of [['moveTo','m'],['lineTo','l'],['closePath','h'],['bezierCurveTo','x'],['quadraticCurveTo','x'],['rect','x'],['arc','x'],['arcTo','x'],['ellipse','x'],['roundRect','x'],['addPath','x']]){
+    const f=PP[name];
+    if(!f) continue;
+    PP[name]=function(...a){CrRec.set(this,crRecAdd(CrRec.get(this),kind,a[0],a[1]));return f.apply(this,a);};
+  }
+}
+/* Leaves the page's removed Chrome strokes out of a render on ctx (scale s, rotation 0); null when the page has none. Wraps the
+   path calls to record the path being built (PDF.js 3.11), and fill and stroke to skip a paint of a matching path (3.11's recorded
+   one, or PDF.js 5's Path2D argument). Counts the skipped paints in st.hits. Install it after the other gates, so a skipped paint
+   doesn't count as drawn. */
+function crGate(ctx,p,s){
+  const T=p?.view?crTargets(CrInk.removed(p),p.view,s):[];
+  if(!T.length) return null;
+  const st={hits:0};
+  let r=null;
+  const path=k=>{const f=ctx[k];ctx[k]=function(...a){r=null;return f.apply(this,a);};};
+  path('beginPath');
+  for(const [k,kind] of [['moveTo','m'],['lineTo','l'],['closePath','h'],['bezierCurveTo','x'],['quadraticCurveTo','x'],['rect','x'],['arc','x'],['arcTo','x'],['ellipse','x'],['roundRect','x']]){
+    const f=ctx[k];
+    if(f) ctx[k]=function(...a){r=crRecAdd(r,kind,a[0],a[1]);return f.apply(this,a);};
+  }
+  for(const k of ['fill','stroke']){
+    const f=ctx[k];
+    ctx[k]=function(...a){
+      const rc=a[0]&&typeof a[0]==='object'?CrRec.get(a[0]):r;
+      if(rc&&crGateSkip(rc,this.getTransform(),T)){st.hits++;return;}
+      return f.apply(this,a);
+    };
+  }
+  return st;
+}

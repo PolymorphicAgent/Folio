@@ -74,11 +74,13 @@ async function paintPage(page,scale,holder,hid,amode){
   const vp=page.getViewport({scale,rotation:0}),boxes=(hid||[]).map(e=>hidBox(e.q,scale));
   /* text edits: their lines' own glyphs are left out (textGate, streams.js); c._covers counts them per cover */
   const covers=(holder?.p?.objs||[]).filter(o=>o.type==='patch'&&o.base?.length),seen=new Map();
+  const inkOn=!!holder?.p&&CrInk.removed(holder.p).length>0;/* Chrome ink the Eraser removed is left out (crink.js) */
   const mk=()=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));return c;};
   const run=async(c,phase,mode)=>{
     const ctx=c.getContext('2d',{alpha:phase===1}),st=boxes.length?gateCtx(ctx,boxes,phase):null;
     if(covers.length) textGate(ctx,covers,scale,phase?null:seen);
-    adoptTransparent(ctx,t=>{if(st) gateCtx(t,boxes,phase,st);if(covers.length) textGate(t,covers,scale,phase?null:seen);});
+    if(inkOn) crGate(ctx,holder.p,scale);/* last: a skipped stroke isn't drawn (crink.js) */
+    adoptTransparent(ctx,t=>{if(st) gateCtx(t,boxes,phase,st);if(covers.length) textGate(t,covers,scale,phase?null:seen);if(inkOn) crGate(t,holder.p,scale);});
     const task=page.render({canvasContext:ctx,viewport:vp,annotationMode:mode});
     if(holder) holder.task=task;
     try{await task.promise;}finally{if(holder) holder.task=null;}
