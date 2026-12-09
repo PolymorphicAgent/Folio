@@ -15,7 +15,7 @@ function pdfWorker(){
 /* Images that became objects are listed in p.hid (their corners in page units). Rendering skips their draw calls,
    recognized by where they land on the canvas. Everything painted after the first skipped image goes to a second,
    transparent canvas (c._over) that sits above those objects, so text printed over a photo stays on top. */
-const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p)+coverKey(p);/* views re-render when this changes */
+const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p)+inkKey(p)+coverKey(p);/* views re-render when this changes */
 function hidBox(q,s){const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];return [Math.min(...xs)*s,Math.min(...ys)*s,Math.max(...xs)*s,Math.max(...ys)*s];}
 /* A page with blend modes or soft masks is drawn by PDF.js on a full-size "transparent" canvas of its own, made right
    after it fills ours with the page's background, and pasted onto ours at the end; without this, images on such pages

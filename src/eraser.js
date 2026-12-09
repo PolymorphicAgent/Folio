@@ -404,7 +404,7 @@ const Eraser={
   }
 };
 Tools.add({id:'eraser',label:'Eraser',icon:'eraser',key:'e',compact:true,pin:true,last:true,
-  enter(){Eraser.hint();if(App.pages.length) FileCm.load();},
+  enter(){Eraser.hint();if(App.pages.length){FileCm.load();CrInk.loadVisible();}},
   leave(){status('');},
   size(dir){CmStyle.save('eraser',{size:stepLadder(ER_LADDER,CmStyle.get('eraser').size||10,dir)});},/* [ and ] (app.js) */
   down(e,hit){if(e.button!==0) return;Eraser.start(e,hit);}

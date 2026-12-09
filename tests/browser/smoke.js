@@ -2276,6 +2276,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('D: a diagonal line from a file is erased anywhere in its box (the known gap)',await subsG()==='Ink,Line,PolyLine,Polygon,Squiggly',await subsG());
     await pG.close();
   }
+  /* ----- Chrome's PDF ink (v1.3.2): the scan of crink.pdf in the PDF.js build under test, and App.clean.ink ----- */
+  {
+    const pCi=await b.newPage({viewport:{width:1400,height:1000}});pCi.on('pageerror',e=>errs.push(e.message));
+    await pCi.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCi=(f,a)=>pCi.evaluate(f,a),crCi=JSON.parse(fs.readFileSync(path.join(process.argv[2],'crink.json'),'utf8'));
+    await pCi.goto('http://127.0.0.1:'+HP+'/index.html');await pCi.waitForFunction(()=>window.__f);
+    const [fcCi]=await Promise.all([pCi.waitForEvent('filechooser'),pCi.click('#hmain .tile[data-act="open"]')]);await fcCi.setFiles(path.join(process.argv[2],'crink.pdf'));
+    await pCi.waitForFunction(()=>__f.App.pages.length===2&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    const scCi=await eCi(async()=>{const f=__f,out=[];for(const p of f.App.pages) out.push((await f.CrInk.load(p)).map(s=>({k:s.k,n:s.n,p0:s.p0,b:s.b,pts:s.P.length})));return out;});
+    const nearCi=(a,b2)=>Math.abs(a-b2)<0.05;
+    ok('CI1: crink.pdf has three Chrome strokes on page 1 (the unmarked polygon and the marked curve are left out) and one on page 2',scCi[0].length===3&&scCi[1].length===1,scCi.map(l=>l.length));
+    ok('CI2: each stroke has its point count, first point (after the cm for S2) and a box that holds its probe point',
+      [['S0',scCi[0][0]],['S1',scCi[0][1]],['S2',scCi[0][2]],['S3',scCi[1][0]]].every(([nm,s])=>{const m=crCi[nm];return s.n===m.n&&s.pts===2*m.n&&nearCi(s.p0[0],m.p0[0])&&nearCi(s.p0[1],m.p0[1])&&m.probe[0]>s.b[0]&&m.probe[0]<s.b[2]&&m.probe[1]>s.b[1]&&m.probe[1]<s.b[3];}),scCi);
+    ok('CI3: the loader caches (a second load is the same list) and peek returns it',await eCi(async()=>{const f=__f,p=f.App.pages[0];return (await f.CrInk.load(p))===(await f.CrInk.load(p))&&f.CrInk.peek(p)?.length===3;}));
+    const keyCi=await eCi(()=>{const f=__f,[p,q]=f.App.pages,k0=f.hidKey(p);f.History.push('Erase');const n=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2)),k1=f.hidKey(p),again=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2));
+      const o={n,again,k0,k1,kq:f.hidKey(q),ink:JSON.stringify(f.App.clean.ink)};f.History.undoNow();o.undone=f.hidKey(p)===k0&&!(f.App.clean.ink||[]).length;return o;});
+    ok('CI4: taking a stroke out changes the page key (not another page’s), is recorded once, and undo brings it back',keyCi.n===1&&keyCi.again===0&&keyCi.k0!==keyCi.k1&&/\|ink:1$/.test(keyCi.k1)&&keyCi.kq===''&&keyCi.undone&&JSON.parse(keyCi.ink)[0].n===48,keyCi);
+    await pCi.close();
+  }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p9=await b.newPage({viewport:{width:1400,height:900}});

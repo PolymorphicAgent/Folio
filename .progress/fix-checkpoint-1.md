@@ -49,7 +49,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 
 ### Step 1: the fixture, the scan and the model
 
-- [ ] C1 Fixture `crink.pdf`, made by a script beside the other test PDFs (tests/browser/mk*.py; see how page.py builds
+- [x] C1 Fixture `crink.pdf`, made by a script beside the other test PDFs (tests/browser/mk*.py; see how page.py builds
   them). Raw content as PDFium writes it. Page 1 (Letter, a line of Helvetica text):
   - a region `/GOOG:INKIsInker BMC` with S0 (blue, opaque) and S1 (yellow highlighter, ExtGState /ca 0.4), each
     `q r g b rg [/GSn gs] x0 y0 m x y l ... h f Q`, 30 to 60 points along a wavy band, then `EMC`;
@@ -59,7 +59,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   - Page 2 has /CropBox [36 36 576 756] and /Rotate 90, with S3.
   Strokes are placed so that each has a pixel that no other drawing covers (for pixel checks). The main session may add
   a real Opera-saved file later; don't wait for it.
-- [ ] C2 The scan: a pure walker in a pure block (registered in tests/run_unit_tests.py's build_harness), for example
+- [x] C2 The scan: a pure walker in a pure block (registered in tests/run_unit_tests.py's build_harness), for example
   `crinkScan(fnArray, argsArray, OPS)`. It returns `[{k, n, p0, b, P}]` in PDF default user space, where P is the flat
   point list (for the Eraser's hit test).
   - Track save, restore and transform (CTM), as imagePlacements does in pdfimages.js.
@@ -77,7 +77,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
     FileCm.load does), and when an erase starts on a page.
   - Unit checks with synthetic op lists in both shapes: nested BMC and BDC; q, Q and cm; the shape rule; k counting across
     regions; empty regions; tag types.
-- [ ] C3 The model: App.clean.ink (M2).
+- [x] C3 The model: App.clean.ink (M2).
   - `inkKey(p)`, for the removed strokes of p's source page, joins hidKey in viewer.js, so views re-render when it
     changes.
   - grep `App.clean` and make sure its other users (Remove hidden information, redaction, protection, the library, page
@@ -159,10 +159,19 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 ## Done
 
 - D1 (34ce5ac, 4ee0542).
+- Step 1 (C1 to C3): tests/browser/mkcrink.py (crink.pdf and crink.json: n, p0 and a probe point per stroke S0 to S3, D1, D2 probes;
+  called from page.py); src/crink.js (end of ORDER; pure block 'Chrome ink', registered in build_harness; 22 unit checks for both
+  shapes); smoke.js section CI1 to CI4 (scan of crink.pdf on the stand-in, loader cache, App.clean.ink take/undo/hidKey). Unit 487
+  passed; browser part 1: 439 passed. Choices: a stroke needs at least 2 points (a lone moveto isn't one); k counts only strokes;
+  PDF.js 5 turns `re` into m l l l h so a rectangle inside ink counts as a stroke there but not in 3.11 (Chrome writes no `re`;
+  C7's n/p0/b check catches a mismatch); CrInk entries are validated by the source's pdf object, cleared on 'reset';
+  `CrInk.take(p,list)` is the model's writer (no History push: caller pushes first; calls markDirty and FileCm.repaint).
+  C3 audit: App.clean users (redact, save's clean flags, library, DOC_KEYS) ignore or carry `ink` correctly; there is no page
+  copy into another open document (only objects), so nothing to carry. files.md has crink.js; other docs are step 4.
 
 ## Next step
 
-The lane: step 1 (C1 to C3).
+Step 2 (C4 to C6): the Eraser takes Chrome strokes (CrInk.peek/load/take in Eraser.start), then paintPage's path gate.
 
 ## Gotchas
 

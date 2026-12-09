@@ -227,3 +227,4 @@ c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'A page with 
 import mkaudit
 import mkstack; mkstack.unreadable(os.path.join(D, "unreadable.pdf")); mkstack.clips(D); mkstack.balance(D); mkstack.overlap(os.path.join(D, "overlap.pdf")); mkstack.between(os.path.join(D, "between.pdf"))
 mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf")); mkaudit.acts(os.path.join(D, "acts.pdf")); mkaudit.insform(os.path.join(D, "insform.pdf")); mkaudit.plain3(os.path.join(D, "plain3.pdf")); mkaudit.eraser_fc(os.path.join(D, "erase-fc.pdf"))
+import mkcrink; mkcrink.make(D)  # ink as Chrome saves it (crink.pdf, crink.json)
