@@ -86,9 +86,18 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 - elementFromPoint at some page points hits test.pdf's form fields: the Select check draws at y 640.
 - Skia's quarter-pixel vertical snapping (see Choices).
 
+## Review round 1 (the main session's decisions are in the brief: scratchpad rv123_fixes.md)
+
+The Opus review found no defect in src/comments.js (the arithmetic, the cancellation, rotation, pages, opacity, zoom, the paint callers and hit-testing all checked). Its findings are in the tests and the docs:
+- [ ] RA1 (with RA1b, the same finding from the other area) A plain and a turned pen drawing in the screen-against-file comparison: a plan item that was skipped without a word.
+- [ ] RT1 The eraser check (b): move the short stroke clear of the long one and clip only the short stroke, so the old code's drift clears the limit by a wide margin.
+- [ ] RN1 notes/drawing.md: the leftover movement comes from the model's rounding (setInk's 1e-4 of the box, smoothPath's 0.01 pt).
+- [ ] RN2 Check (a): refresh the pen's join timer just before the press; the check still asserts the join and the left edge's move.
+- [ ] RN3 notes/drawing.md and this note's gotcha: `.pc`'s `overflow: hidden` (not `.pw`'s content-visibility) keeps the page-sized SVG from adding scroll area, in the pages, the thumbnails and Organize.
+
 ## Next step
 
-Opus review (main session).
+Review round 1: the fix round (implementer, independent check, suites), then the Opus re-review.
 
 Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, browser 882 passed, 0 failed, none known); docs checked against the code (roadmap, notes/drawing.md, extending.md, testing.md written; status, files, model, tour, shortcuts and README need nothing).
 
