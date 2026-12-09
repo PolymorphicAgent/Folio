@@ -97,8 +97,21 @@ Step 4, The tour and the docs:
 - [x] Docs checked against the code (D3), README's Arrange line: already complete (README, status, decisions, model, extending, files, notes, tour); nothing missing.
 - [ ] Merge preparation (FOLIO_BUILD, root folio.html, roadmap History line, the tag and checkpoint 1's checklist): left for the main session.
 
+## Review round 1 (the main session's decisions are in the brief: scratchpad rv131_fixes.md)
+
+The Opus review found no defect in Arrange (arrangePlan walked by hand on many lists, the dialog path), the look or the writer. Its findings are in tests, the tour's wording, docs and one dialog title:
+- [ ] V1 The screen-against-file checks for the turned arrow and stamp, the dashed ellipse and the arrowheads compare whole-object box means: add small boxes where only the right drawing paints.
+- [ ] VN2 The 'page saved as a picture' check also asserts that the page really is a picture.
+- [ ] VN5 The tour's Send to back check follows the step on the tour's own Annotate page, as D2 planned, with its screenshot there.
+- [ ] V2 The tour step names a light Fill (yellow); the check asserts the yellow pick.
+- [ ] VN1 The dialog's title counts every item that becomes page content (plan.flat.size), not only the commented ones.
+- [ ] VN3 The tour's Comments panel step: "it lists the comments you added".
+- [ ] V3 files.md: cmLook, cmCount, FLAT_T, flatOk, arrangeDo, the arranging flag, CM_DRAW and the flat branch.
+- [ ] VN4 testing.md: the real-path rule covers only the Arrange section and the Eraser check.
+- [ ] VN6 decisions.md: v1.3.0's Arrange entry points to v1.3.1 for comments.
+
 ## Next step
-Opus review (main session)
+Review round 1: the fix round (implementers, independent checks, suites), then the Opus re-review.
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
