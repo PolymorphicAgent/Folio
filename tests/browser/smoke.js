@@ -1370,7 +1370,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await strokeJ(circJ);await strokeJ([[286,285],[286,288],[286,292]]);await strokeJ([[326,285],[326,288],[326,292]]);
     const boxA=[200,258,420,283];
     const jc0=await ctJ(boxA,'a-before'),jb0=await boxJ();
-    const jd=await clJ(306,300);await pJ.mouse.move(jd.x,jd.y);await pJ.mouse.down();
+    const jd=await clJ(306,300);await pJ.mouse.move(jd.x,jd.y);await eJ(()=>{__f.Pen.last.t=performance.now();});await pJ.mouse.down();
     const jpath=[0.36,0.4,0.47,0.52,0.6,0.66,0.73,0.81,0.9,1].map(t=>[306-156*t-(t*37%1)*0.6,300+350*t]);/* the left edge keeps moving left, by uneven fractions of a pixel */
     const jcs=await dragJ(jpath,boxA,'a-mid');
     const jb1=await boxJ(),jst=await stJ();
@@ -1380,8 +1380,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('v1.2.3: the ink’s SVG is anchored at the page’s origin: viewBox -X -Y W H, and left and top the negation of the element’s',jst.vb===jst.want&&jst.l===jst.wl&&jst.t===jst.wt&&jst.el_l===jst.wl.replace('* -','* ')&&jst.el_t===jst.wt.replace('* -','* '),jst);
     /* (b) the eraser: rubbing away a long stroke's left end moves the box's left edge right, and the short stroke near the right end stays put */
     await resetJ();
-    await eJ(()=>{const f=__f,p=f.App.pages[0],o={id:'ej1',type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,[[100,500,200,500,300,500,400,500,500,500],[470,480,476,500,482,520]]);f.syncObjs(f.Viewer.views.get(p.id));f.setTool('eraser');});await wJ(150);
-    const boxB=[450,470,500,530];
+    await eJ(()=>{const f=__f,p=f.App.pages[0],o={id:'ej1',type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,[[100,500,200,500,300,500,400,500,500,500],[470,420,476,440,482,460]]);f.syncObjs(f.Viewer.views.get(p.id));f.setTool('eraser');});await wJ(150);
+    const boxB=[455,410,497,470];
     const ec0=await ctJ(boxB,'b-before'),eb0=await boxJ();
     const e0=await clJ(100,500);await pJ.mouse.move(e0.x,e0.y);await pJ.mouse.down();
     const epts=[[112.3,500],[131.1,500],[149.6,500],[171.4,500],[188.2,500],[213.9,500],[240.3,500],[262.7,500],[283.1,500],[301.4,500]];
@@ -2558,6 +2558,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       f.App.wm={kind:'text',text:'ABOVEWM',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'above',pages:''};
       p.objs.push({id:'scimg',type:'image',asset:a,x:200,y:715,w:212,h:70,rot:0});f.markDirty();f.objsChanged(p);f.HF.all();f.WM.all();});},[[250,742,360,760],[260,380,340,430],[60,60,100,100]]);
     scOk('an object over the footer and an Above watermark',o);
+  }
+  {/* v1.2.3: pen drawings, plain and turned (the page-anchored SVG on screen against the Ink appearance in the file) */
+    const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Pen drawings');
+      const mk=(id,color,rot,pts)=>{const d={id,type:'ink',color,sw:10,paths:[],x:0,y:0,w:1,h:1,rot,ann:{by:'T',at:1,txt:''}};p.objs.push(d);f.setInk(d,[pts]);};
+      mk('scpen1','#00A000',0,[100,450,300,450]);mk('scpen2','#8000C0',30,[400,480,400,600]);f.markDirty();f.objsChanged(p);});},[[180,447,220,453],[397,537,403,543],[497,297,503,303]]);
+    scOk('a plain and a turned pen drawing',o);
   }
   {/* a Behind watermark under a back object */
     const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Order 2');p.objs.push({id:'scbk',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#0000FF',z:'back'});

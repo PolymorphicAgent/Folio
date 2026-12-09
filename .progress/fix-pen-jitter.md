@@ -89,11 +89,18 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 ## Review round 1 (the main session's decisions are in the brief: scratchpad rv123_fixes.md)
 
 The Opus review found no defect in src/comments.js (the arithmetic, the cancellation, rotation, pages, opacity, zoom, the paint callers and hit-testing all checked). Its findings are in the tests and the docs:
-- [ ] RA1 (with RA1b, the same finding from the other area) A plain and a turned pen drawing in the screen-against-file comparison: a plan item that was skipped without a word.
-- [ ] RT1 The eraser check (b): move the short stroke clear of the long one and clip only the short stroke, so the old code's drift clears the limit by a wide margin.
-- [ ] RN1 notes/drawing.md: the leftover movement comes from the model's rounding (setInk's 1e-4 of the box, smoothPath's 0.01 pt).
-- [ ] RN2 Check (a): refresh the pen's join timer just before the press; the check still asserts the join and the left edge's move.
-- [ ] RN3 notes/drawing.md and this note's gotcha: `.pc`'s `overflow: hidden` (not `.pw`'s content-visibility) keeps the page-sized SVG from adding scroll area, in the pages, the thumbnails and Organize.
+- [x] RA1 (with RA1b, the same finding from the other area) A plain and a turned pen drawing in the screen-against-file comparison: a plan item that was skipped without a word.
+- [x] RT1 The eraser check (b): move the short stroke clear of the long one and clip only the short stroke, so the old code's drift clears the limit by a wide margin.
+- [x] RN1 notes/drawing.md: the leftover movement comes from the model's rounding (setInk's 1e-4 of the box, smoothPath's 0.01 pt).
+- [x] RN2 Check (a): refresh the pen's join timer just before the press; the check still asserts the join and the left edge's move.
+- [x] RN3 notes/drawing.md and this note's gotcha: `.pc`'s `overflow: hidden` (not `.pc`'s `overflow: hidden`) keeps the page-sized SVG from adding scroll area, in the pages, the thumbnails and Organize.
+
+## Review round 1 fixes (Group R)
+
+- RA1/RA1b: scRun case 'a plain and a turned pen drawing' (smoke.js, after the footer/watermark case): two sw 10 drawings (plain, rot 30) plus a blank control box. Guard; seen failing with svgPg's viewBox origin broken to `0 0` (max difference 255), passing restored.
+- RT1: short stroke moved to [470,420,476,440,482,460], clip [455,410,497,470]. Old code (main's comments.js) drift 0.41 px (limit 0.15; the new code stays under it); Pen check old 0.57.
+- RN1, RN3: wording in notes/drawing.md. RN2: the check sets Pen.last.t just before the press.
+- Suites: browser parts 1 and 2 pass (391, 350, 0 failed).
 
 ## Next step
 
@@ -104,5 +111,5 @@ Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, brows
 ## Gotchas
 
 - Never cd into the main checkout or another worktree: v1.3.1's lane works in `.worktrees/feat-comments-behind`.
-- The page's `.pw` has `content-visibility: auto`, which contains its paint, so the page-sized SVG adds no scroll area. Check this anyway on a page whose crop differs from its full size.
+- The layers sit inside `.pc`, which has `overflow: hidden`, so the page-sized SVG (even a turned drawing's) adds no scroll area in the pages, the thumbnails or Organize.
 - Name log files with the prefix `fix-pen-jitter-` in your own scratch folder, and take counts from your own run.
