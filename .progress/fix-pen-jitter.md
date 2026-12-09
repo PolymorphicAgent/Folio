@@ -88,7 +88,9 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 
 ## Next step
 
-The independent check, then the suites (unit 429 passed, full browser 882 passed, 0 failed, on this commit's code).
+Opus review (main session).
+
+Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, browser 882 passed, 0 failed, none known); docs checked against the code (roadmap, notes/drawing.md, extending.md, testing.md written; status, files, model, tour, shortcuts and README need nothing).
 
 ## Gotchas
 
