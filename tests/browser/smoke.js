@@ -2773,7 +2773,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const tsAt=await tsp.evaluate(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+180*z,r.top+260*z];});
     await tsp.mouse.click(tsAt[0],tsAt[1]);await tsp.waitForSelector('textarea',{timeout:5000});await tsp.keyboard.type('BEHIND');await tsp.keyboard.press('Escape');await tsp.waitForTimeout(150);
     await tsp.keyboard.press('v');await tsp.waitForTimeout(150);
-    const tsState=()=>tsp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/BEHIND/.test(x.text||x.runs?.map?.(r=>r.t||r.text).join('')||JSON.stringify(x)));return {tool:f.App.tool,has:!!o,z:o?.z,sel:o?f.Sel.ids.has(o.id):false,cls:o?(f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+o.id+'"]')?.className||''):''};});
+    const tsState=()=>tsp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/BEHIND/.test(x.text||x.runs?.map?.(r=>r.t||r.text).join('')||JSON.stringify(x)));return {tool:f.App.tool,has:!!o,z:o?.z,sel:o?f.Sel.ids.has(o.id):false,cls:o?(f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||''):''};});
     const ts0=await tsState();
     await tsp.keyboard.press('Control+Shift+[');await tsp.waitForTimeout(300);
     const ts1=await tsState();
@@ -2782,6 +2782,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the tour’s Arrange step works as written: after Escape and V the text is selected, Ctrl+Shift+[ sends it to the back zone and Ctrl+Shift+] brings it forward again',
       /Escape/.test(tsStep)&&/V for Select/.test(tsStep)&&ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[tsStep,ts0,ts1,ts2]);
     await tsp.close({runBeforeUnload:false}).catch(()=>{});
+  }
+  {/* the tour's new Annotate step, followed literally: R, draw over the sentence, the quick bar's Fill, Ctrl+Shift+[ (no V: the shape stays selected after drawing) */
+    const tfp=await b.newPage({viewport:{width:1400,height:900}});tfp.on('pageerror',e=>errs.push(e.message));
+    await tfp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await tfp.goto('http://127.0.0.1:'+HP+'/index.html');await tfp.waitForFunction(()=>window.__f);
+    const [tff]=await Promise.all([tfp.waitForEvent('filechooser'),tfp.click('#hmain .tile[data-act="open"]')]);
+    await tff.setFiles(path.join(D7,'test.pdf'));await tfp.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    const tfStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Send to back/.test(l)&&/Fill/.test(l)&&/Ctrl\+Shift\+\[/.test(l))||'');
+    const tfAt=(x,y)=>tfp.evaluate(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+    const [tfa,tfb]=[await tfAt(60,100),await tfAt(300,140)];
+    await tfp.evaluate(()=>__f.setGroup('comment'));await tfp.waitForTimeout(150);await tfp.keyboard.press('r');await tfp.waitForTimeout(150);const tfT0=await tfp.evaluate(()=>({tool:__f.App.tool,g:document.querySelector('#strip')?.className,z:__f.App.z,r:JSON.stringify(__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect())}));
+    await tfp.mouse.move(tfa[0],tfa[1]);await tfp.mouse.down();await tfp.mouse.move((tfa[0]+tfb[0])/2,(tfa[1]+tfb[1])/2,{steps:4});await tfp.mouse.move(tfb[0],tfb[1],{steps:4});await tfp.mouse.up();await tfp.waitForTimeout(250);
+    const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool}:null;});
+    const tfBar=await tfp.evaluate(()=>({tool:__f.App.tool,sel:__f.Sel.ids.size,n:__f.App.pages[0].objs.length,bar:[...document.querySelectorAll('.so-bar button,.so-bar select')].map(x=>x.getAttribute('aria-label')||x.title)}));
+    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});await tfp.click('.sw-grid .sw:not(.none)',{timeout:4000}).catch(()=>{});await tfp.waitForTimeout(200);
+    const tfFill=await tfp.evaluate(()=>__f.Sel.objs()[0]?.fill);
+    await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(400);
+    const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+    ok('the tour’s Send to back step works as written: a rectangle drawn over the sentence, given a Fill in the quick bar, goes to the back zone as page content',/part of the page/.test(tfStep)&&tfAnn&&tfAnn.shape==='rect'&&tfAnn.ann&&tfAnn.tool==='select'&&!!tfFill&&tfO.flat&&tfO.z==='back'&&!tfO.ann&&tfO.fill===tfFill&&/z-back/.test(tfO.cls)&&!/cm/.test(tfO.cls)&&/Now part of the page/.test(tfO.toast),[tfStep,tfT0,tfAnn,tfBar,tfFill,tfO]);
+    if(process.env.SHOTS){await tfp.setViewportSize({width:2600,height:900});await tfp.waitForTimeout(900);await SHOT(tfp,'shot-tour-send-back-wide.png');}
+    await tfp.close({runBeforeUnload:false}).catch(()=>{});
   }
   {/* the screen and the file agree after a sequence that crosses the zones: a shape sent backward (front -> back zone), the photo brought forward (in place -> front), the shape brought forward again */
     const arSeq=async(pg,steps)=>{for(const [id,m] of steps){await pg.evaluate(([id,m])=>{const f=__f,p=f.App.pages[0],o=id==='photo'?p.objs.find(x=>x.type==='image'&&x.from):p.objs.find(x=>x.id===id);f.Sel.set(p.id,[o.id]);f.arrange(m);},[id,m]);await pg.waitForTimeout(150);}};

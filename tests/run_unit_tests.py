@@ -870,6 +870,7 @@ ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' 
 ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
 ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
 ok('the tour’s Annotate page tells the reader to click the Pen again for its options',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Pen/.test(x)&&/Pen again/.test(x)&&/color, thickness and opacity/.test(x)));
+ok('the tour’s Annotate page has a step that sends a filled rectangle to the back, becoming part of the page',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Send to back/.test(x)&&/Fill/.test(x)&&/Ctrl\+Shift\+\[/.test(x)&&/part of the page/.test(x)));
 ok('the tour’s Annotate page names the buttons the reader sees: Rectangle, Distance, Scale and the small arrow',(a=>/Rectangle/.test(a)&&/Distance/.test(a)&&/Scale/.test(a)&&a.filter(s=>/arrow beside/.test(s)).length===2)(TOUR_PAGES.find(p=>p.p==='annotate').s));
 
 // --- Backing up to one file (stage 7 part 5a)

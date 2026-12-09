@@ -30,10 +30,11 @@ const TOUR_PAGES=[
     'Press Ctrl+F and search for pelican. Folio finds every one in this tour, on several pages; press Enter to go from one to the next.',
     'Press H for the Hand tool and drag the page around, then V to go back to Select.',
     'Choose Properties in the strip to see this document’s title, author and page size.']},
-  {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page without changing what’s printed on it. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
+  {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
-    'Choose Rectangle (R) and draw a rectangle around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share one button: it shows the last one you used, and the small arrow beside it lists the others.',
+    'Choose Rectangle (R) and draw around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share a button; the small arrow beside it lists the others.',
+    'Draw a rectangle over the sentence, pick a Fill in the bar above it and press Ctrl+Shift+[ (Send to back): it goes behind the text and becomes part of the page.',
     'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
     'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
