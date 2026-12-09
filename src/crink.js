@@ -70,6 +70,45 @@ function crinkScan(fn,args,OPS){
   }
   return out;
 }
+/* The operations of a page's content (csOps) to drop for removed strokes (App.clean.ink entries: k, n, p0, b): the stroke's construction
+   operators (m, l, h) and its paint operator; marked-content operators, q, Q, colors and gs stay. Finds the strokes as crinkScan
+   does (q, Q and cm followed; the same marked content, shape rule and counting of k) and checks each removed one against its
+   stored n, p0 and b (PDF space, 0.05 tolerance). Returns the sorted operation indices, or null when a removed stroke is not
+   found or doesn't match (its page is then saved as a picture). */
+function csDropInk(ops,gone){
+  const want=new Map(gone.map(g=>[g.k,g])),drop=[],st=[],mc=[],near=(a,b)=>Math.abs(a-b)<=0.05;
+  const PAINT=new Set(['f','F','f*','S','s','B','B*','b','b*']);
+  let T=[1,0,0,1,0,0],seg=null,k=0,hit=0;
+  const add=(kind,i,a)=>{
+    seg||=(seg={P:[],idx:[],closed:false,bad:false});
+    if(seg.bad) return;
+    seg.idx.push(i);
+    if(kind==='h'){if(!seg.P.length||seg.closed) seg.bad=true;else seg.closed=true;return;}
+    if(kind==='x'||a.length<2||typeof a[0]!=='number'||typeof a[1]!=='number'||seg.closed||(kind==='m')!==!seg.P.length){seg.bad=true;return;}
+    seg.P.push(T[0]*a[0]+T[2]*a[1]+T[4],T[1]*a[0]+T[3]*a[1]+T[5]);
+  };
+  for(let i=0;i<ops.length;i++){
+    const o=ops[i],c=o.op;
+    if(c==='q') st.push(T);
+    else if(c==='Q'){if(st.length) T=st.pop();}
+    else if(c==='cm'){if(o.args.length===6&&o.args.every(x=>typeof x==='number')) T=mmul(T,o.args);}
+    else if(c==='BMC'||c==='BDC') mc.push(crTag(o.args[0])===CRINK_TAG);
+    else if(c==='EMC') mc.pop();
+    else if(c==='m'||c==='l') add(c,i,o.args);
+    else if(c==='h') add('h',i);
+    else if(c==='re'||c==='c'||c==='v'||c==='y') add('x',i);
+    else if(PAINT.has(c)||c==='n'){
+      const s=seg;seg=null;
+      if(!s||s.bad||s.P.length<4||c==='n'||!mc.some(Boolean)) continue;
+      const P=s.P,xs=P.filter((v,j)=>!(j%2)),ys=P.filter((v,j)=>j%2),g=want.get(k++);
+      if(!g) continue;
+      const b=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      if(g.n!==P.length/2||!near(P[0],g.p0[0])||!near(P[1],g.p0[1])||!b.every((v,j)=>near(v,g.b[j]))) return null;
+      drop.push(...s.idx,i);hit++;
+    }
+  }
+  return hit===want.size?drop.sort((x,y)=>x-y):null;
+}
 /* ===== end of Chrome ink ===== */
 
 /* ===== Chrome ink gate (pure, unit-tested) ===== */

@@ -282,6 +282,23 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  }
  ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
 
+// --- Chrome ink's saving (v1.3.2): csDropInk finds the removed strokes in the decoded content and names their operations
+{const T='/GOOG:INKIsInker',pa=(x,y,col)=>`q ${col||'0 0 1'} rg ${x} ${y} m ${x+10} ${y} l ${x+10} ${y+5} l ${x} ${y+5} l h f Q\n`;
+ const txt=T+' BMC\n'+pa(0,0)+pa(30,0,'1 0 0')+'EMC\n'+'q 1 0 0 1 10 20 cm\n'+T+' BMC\n'+pa(0,0,'0 1 0')+'EMC\nQ\n0 0.6 0 rg 5 5 m 9 5 l 9 9 l f\n'+T+' BMC\n1 1 m 2 2 3 3 4 4 c f\n'+'EMC\n';
+ const ops=csOps(txt),mk=(k,n,p0,b)=>({k,n,p0,b}),cut=ix=>csReplace(txt,ops,ix.map(i=>[i,'']));
+ const g1=mk(1,4,[30,0],[30,0,40,5]),g2=mk(2,4,[10,20],[10,20,20,25]);
+ const d1=csDropInk(ops,[g1]);
+ ok('csDropInk: names the stroke’s m, l, h and paint operations and nothing else',d1&&d1.length===6&&d1.every(i=>'mlhf'.includes(ops[i].op))&&ops[d1[0]].args[0]===30,d1);
+ const out=cut(d1);
+ ok('csDropInk: the stream without them keeps the others, the marks, q, Q, colors; the dropped stroke’s points are gone',!/30 0 m/.test(out)&&/1 0 0 rg/.test(out)&&/0 0 m/.test(out)&&/EMC/.test(out)&&(out.match(/q/g)||[]).length===(txt.match(/q/g)||[]).length&&/5 5 m/.test(out)&&/ c f/.test(out),out);
+ ok('csDropInk: follows q, Q and cm (the stroke under cm is found by its point in page space)',csDropInk(ops,[g2])?.length===6&&csDropInk(ops,[mk(2,4,[0,0],[0,0,10,5])])===null);
+ ok('csDropInk: several removed strokes; none removed drops nothing',csDropInk(ops,[g1,g2]).length===12&&csDropInk(ops,[]).length===0);
+ ok('csDropInk: a mismatch of n, p0 or b is null (the page becomes a picture)',csDropInk(ops,[{...g1,n:5}])===null&&csDropInk(ops,[{...g1,p0:[31,0]}])===null&&csDropInk(ops,[{...g1,b:[30,0,40,6]}])===null&&csDropInk(ops,[{...g1,p0:[30.04,0]}])!==null);
+ ok('csDropInk: a stroke that is not there (k too large) is null; the unmarked polygon and the curve are not counted as strokes',csDropInk(ops,[mk(3,3,[5,5],[5,5,9,9])])===null&&csDropInk(ops,[mk(3,4,[0,0],[0,0,1,1])])===null);
+ ok('csDropInk: the paint operator may be a stroke (S) or closeStroke (s); n ends a path without painting',(()=>{const t=T+' BMC\n0 0 m 5 0 l 5 5 l s\n9 9 m 10 9 l 10 10 l n\n1 1 m 8 1 l 8 8 l S\nEMC\n',o=csOps(t);return csDropInk(o,[mk(1,3,[1,1],[1,1,8,8])])?.length===4&&csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
+ ok('csDropInk: BDC and nested marks count as ink',(()=>{const t='/Span <</A 1>> BDC\n'+T+' <</X 1>> BDC\n0 0 m 5 0 l 5 5 l f\nEMC\n0 0 m 7 0 l 7 7 l f\nEMC\n',o=csOps(t);return csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
+}
+
 // --- Chrome ink's gate (v1.3.2): recording a path and matching it to a removed stroke
 {const rec=(segs)=>{let r=null;for(const [k,x,y] of segs) r=crRecAdd(r,k,x,y);return r;};
  const sq=[['m',10,20],['l',50,20],['l',50,40],['l',10,40]];

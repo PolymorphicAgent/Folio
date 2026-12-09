@@ -121,7 +121,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 
 ### Step 3: saving
 
-- [ ] C7 PdfWriter.inPlace (streams.js and save.js) takes a page whose source page has removed strokes, even when nothing
+- [x] C7 PdfWriter.inPlace (streams.js and save.js) takes a page whose source page has removed strokes, even when nothing
   else needs it.
   - It finds the strokes in the decoded content with csOps, following q, Q and cm as csImages does, marked content as
     the scan does, and the same shape rule and counting k.
@@ -132,7 +132,7 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   - Mismatch, a missing stroke or unreadable content means the picture path (M4), counted in the save's notes like the
     other picture fallbacks.
   - Pages with no removed strokes are saved exactly as before.
-- [ ] C8 Nothing left: after a save, no decoded stream in the file contains the removed stroke's coordinates. The page's
+- [x] C8 Nothing left: after a save, no decoded stream in the file contains the removed stroke's coordinates. The page's
   old content stream must leave the file when nothing else uses it (sweepDoc).
 - Saved-file checks (check_pdf.py gets the facts it needs: GOOG ink paths per page, whether given coordinates appear in
   any decoded stream):
@@ -189,9 +189,18 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   fallback in step 3 renders through the same gate, so it has the same limit). Export as images and Print render through
   Exp.doc (the saved document), so they follow step 3's inPlace, not the gate. canSkip (pdfimages.js) needn't change.
 
+- Step 3 (C7, C8): crink.js csDropInk(ops,gone) (pure, 8 unit checks; unit 505 passed) names the m/l/h and paint ops of each removed
+  stroke (same walk and k counting as the scan; n, p0, b checked at 0.05; null on a mismatch). save.js: a page with removed strokes
+  (CrInk.removed) takes inPlace and, if it returns null, the picture path (the existing fallback and note). streams.js inPlace:
+  unreadable content with removed strokes returns null; the drops join `edits`. The page's new content stream replaces /Contents, so
+  the old streams are unreferenced and leave the file (sweepDoc/pdf-lib only writes reachable objects; CS3 confirms). check_pdf.py:
+  `ink` (GOOG paths per page) and `cs` facts. Smoke CS0 to CS8 (part 2: 430 passed): nothing erased keeps content identical, erase
+  on pages 1 and 2 plus a duplicate, coordinates in no stream, pdfium pixels, only S1's tokens removed, reopen and erase S0, picture
+  fallback when inPlace says no. Choice: a page's hid/red work is unchanged; ink drops are skipped in the `only` record run.
+
 ## Next step
 
-Step 3 (C7, C8): PdfWriter.inPlace drops removed strokes (csDropInk), picture fallback on a mismatch, sweepDoc, check_pdf.py.
+Step 4 (C9, C10): the tour sentence in src/tour.js, and the docs.
 
 ## Gotchas
 

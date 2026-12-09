@@ -2376,6 +2376,50 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     await pCi.close();
   }
+  /* ----- Saving after erasing Chrome's ink (C7, C8): the strokes' paths leave the content and the file ----- */
+  {
+    const pCs=await b.newPage({viewport:{width:1400,height:1000}});pCs.on('pageerror',e=>errs.push(e.message));
+    await pCs.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCs=(f,a)=>pCs.evaluate(f,a),crCs=JSON.parse(fs.readFileSync(path.join(D7,'crink.json'),'utf8')),srcCs=path.join(D7,'crink.pdf');
+    const openCs=async(file,np=2)=>{await pCs.goto('http://127.0.0.1:'+HP+'/index.html');await pCs.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([pCs.waitForEvent('filechooser'),pCs.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(file);
+      await pCs.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,np,{timeout:15000});await eCs(()=>Promise.all(__f.App.pages.map(p=>__f.CrInk.load(p))));};
+    const saveCs=async(name)=>{const [dl]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await pCs.waitForTimeout(300);return f;};
+    const ptTxt=pt=>`${pt[0].toFixed(2)} ${pt[1].toFixed(2)} m`,tl=(pt,pg)=>[pg,pt[0]-2,792-pt[1]-2,pt[0]+2,792-pt[1]+2];
+    const pxs=['S0','S1','S2','D1','D2'].map(k=>tl(crCs[k].probe,0)).concat([tl(crCs.S3.probe,1)]);/* pages 1 and 2 are unrotated for pdfium's px only on page 1: page 2 is checked by its stroke list */
+    const orig=facts(srcCs,{ink:1,cs:1,find:[ptTxt(crCs.S1.p0)],px:pxs.slice(0,5)});
+    ok('CS0: crink.pdf as made: three strokes on page 1, one on page 2, every probe has ink',orig.ink[0].length===3&&orig.ink[1].length===1&&orig.px.every(r=>r[0]<250),[orig.ink,orig.px]);
+    /* nothing erased: the content is exactly the file's own */
+    await openCs(srcCs);
+    const f0=await saveCs('crink-same.pdf'),F0=facts(f0,{cs:1,ink:1});
+    ok('CS1: a save with nothing erased keeps the decoded content identical (pdf-lib only wraps it in a q and a Q stream)',JSON.stringify(F0.cs.map(l=>l.filter(x=>x!=='q\n'&&x!=='Q\n')))===JSON.stringify(orig.cs)&&F0.ink[0].length===3,[orig.cs.map(l=>l.map(x=>x.length)),F0.cs.map(l=>l.map(x=>x.length)),F0.cs[0]?.[0]?.slice(0,160)]);
+    /* S1 erased on page 1, S3 on page 2; also a duplicate of page 1 (a copy that must lose it too) */
+    await eCs(()=>{const f=__f,[a,c]=f.App.pages;f.History.push('Erase');f.CrInk.take(a,f.CrInk.peek(a).filter(s=>s.k===1));f.CrInk.take(c,f.CrInk.peek(c));f.Pages.duplicate([a]);});
+    await pCs.waitForTimeout(500);
+    const f1=await saveCs('crink-erased.pdf'),F1=facts(f1,{cs:1,ink:1,find:[ptTxt(crCs.S1.p0),ptTxt(crCs.S0.p0),ptTxt(crCs.S3.p0)],px:pxs.slice(0,5)});
+    const toastCs=await eCs(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const nearCs=(a,b2)=>Math.abs(a[0]-b2[0])<0.05&&Math.abs(a[1]-b2[1])<0.05;
+    ok('CS2: page 1 keeps S0, S2 (under its cm) and loses S1; page 2 loses S3; the copy of page 1 lost S1 too',F1.n===3&&F1.ink[0].length===2&&nearCs(F1.ink[0][0][1],crCs.S0.p0)&&nearCs(F1.ink[0][1][1],crCs.S2.p0)&&F1.ink[2].length===0&&F1.ink[1].length===2,F1.ink);
+    ok('CS3: S1’s and S3’s coordinates are in no stream of the file (the old content stream is gone), S0’s still are',!F1.found.includes(ptTxt(crCs.S1.p0))&&!F1.found.includes(ptTxt(crCs.S3.p0))&&F1.found.includes(ptTxt(crCs.S0.p0)),F1.found);
+    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&!/picture/.test(toastCs),[F1.px,toastCs]);
+    const tokCs=(t,o)=>t.split(/\s+/).filter(x=>x===o).length;
+    ok('CS5: the saved page’s content is the original with only S1’s path taken out (its m, 47 l, h and f; the marks, q, Q, colors and gs stay)',(()=>{const o=orig.cs[0].join('\n'),n=F1.cs[0].join('\n'),d=x=>tokCs(o,x)-tokCs(n,x);
+      return d('m')===1&&d('l')===crCs.S1.n-1&&d('h')===1&&d('f')===1&&tokCs(n,'EMC')===tokCs(o,'EMC')&&tokCs(n,'BMC')===tokCs(o,'BMC')&&tokCs(n,'rg')===tokCs(o,'rg')&&n.includes('/GS1 gs');})(),F1.cs[0].join('').slice(0,300));
+    /* the saved file reopened: S1 is absent, and what Folio kept is still Chrome ink that can be erased */
+    await openCs(f1,3);
+    const re=await eCs(async()=>{const f=__f,l=await f.CrInk.load(f.App.pages[0]);return {n:l.length,p:l.map(s=>s.p0)};});
+    ok('CS6: reopened in Folio the saved page has two Chrome strokes (S1 absent)',re.n===2&&Math.abs(re.p[0][0]-crCs.S0.p0[0])<0.05,re);
+    await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).slice(0,1));});
+    const f2=await saveCs('crink-erased2.pdf'),F2=facts(f2,{ink:1,find:[ptTxt(crCs.S0.p0)]});
+    ok('CS7: erasing S0 from the saved file works the same: S2 stays on that page, and the saved copy of the page (another source page) keeps both',F2.ink[0].length===1&&nearCs(F2.ink[0][0][1],crCs.S2.p0)&&F2.ink[1].length===2&&F2.ink[2].length===0,F2.ink);
+    /* a page whose strokes can't be found in the content is saved as a picture (inPlace says no), and the stroke is gone from the picture */
+    await openCs(srcCs);
+    await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).filter(s=>s.k===1));f.PdfWriter.prototype.inPlace0=f.PdfWriter.prototype.inPlace;f.PdfWriter.prototype.inPlace=async function(){return null;};});
+    const f3=await saveCs('crink-picture.pdf'),F3=facts(f3,{px:pxs.slice(0,5).map(r=>[0,...r.slice(1)])});
+    const toast3=await eCs(()=>{__f.PdfWriter.prototype.inPlace=__f.PdfWriter.prototype.inPlace0;return [...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ');});
+    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,F3.px]);
+    await pCs.close();
+  }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
   const p9=await b.newPage({viewport:{width:1400,height:900}});

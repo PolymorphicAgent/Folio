@@ -738,11 +738,11 @@ class PdfWriter{
       if(clean.js) pg.node.delete(pNm('AA'));
       let ras=null,skip=null;
       /* A page with images taken out keeps its own content when the images are found in it (streams.js); otherwise it's saved as a picture */
-      const red=redOut(p).length>0;
+      const red=redOut(p).length>0,ink=CrInk.removed(p).length>0;/* ink: strokes of Chrome's pen the Eraser removed (crink.js) */
       /* a page's thumbnail and an editor's private copy of it show what was under a mark or in a picture taken out; viewers redo thumbnails */
-      if(red||p.hid?.length){pg.node.delete(pNm('Thumb'));pg.node.delete(pNm('PieceInfo'));}
-      if(s.kind!=='raster'&&(p.hid?.length||red||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
-      if(s.kind==='raster'||((p.hid?.length||red)&&!skip)){
+      if(red||ink||p.hid?.length){pg.node.delete(pNm('Thumb'));pg.node.delete(pNm('PieceInfo'));}
+      if(s.kind!=='raster'&&(p.hid?.length||red||ink||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
+      if(s.kind==='raster'||((p.hid?.length||red||ink)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
         const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
         ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
