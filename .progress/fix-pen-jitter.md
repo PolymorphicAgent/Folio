@@ -36,15 +36,15 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 
 ## Checklist, in one step
 
-- [ ] **A1 src/comments.js: `svgPg` and the ink paint, as M1 says.**
+- [x] **A1 src/comments.js: `svgPg` and the ink paint, as M1 says.**
   - The SVG keeps the class `cmsvg` (pointer-events none, overflow visible).
   - Its inline left, top, width and height override the class's 0 and 100%.
-- [ ] **A2 Check what might assume the ink's SVG fills its element or read its geometry, in src/ and tests/.**
+- [x] **A2 Check what might assume the ink's SVG fills its element or read its geometry, in src/ and tests/.**
   - Grep for `_svg`, `cmsvg`, `viewBox`, `ob-ink`, `getBBox`, `getScreenCTM` and `getBoundingClientRect` on ink.
   - Read the forced-dark code (src/look.js), the eraser (src/eraser.js) and selection and hit-testing. The `.hit` path takes pointer events: clicking a drawing's stroke in Select must still select it, and hovering a stroke must show the move cursor.
   - Look for anything that clones the objects' DOM.
   - Fix or record each.
-- [ ] **A3 Browser checks in tests/browser/smoke.js: a new block of its own.**
+- [x] **A3 Browser checks in tests/browser/smoke.js: a new block of its own.**
   - **Where.** Header `/* ----- v1.2.3: a drawing holds still while strokes join it ----- */`, placed immediately before the `/* ----- v1.2.2 step C: the Eraser (Folio's own comments) ----- */` header (smoke.js:1336 on main). v1.3.1 adds checks inside and after the Eraser block, and this place keeps the two branches from colliding.
   - **Scope.** It opens its own page with test.pdf, like the v1.2.x blocks (pS, pB, pC, pD), and uses unique variable names. Pixels are read with Python and PIL through the suite's existing helper pattern (see the PYX call near smoke.js:3801).
   - **(a) The jitter.**
@@ -64,11 +64,11 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
     - Compare each visible path's `getBoundingClientRect` with the client rectangle of its points: inkAbs(o) through nativeToClient. Allow 1 px; widen the expected rectangle by half the stroke width times the zoom if the browser's rectangle includes the stroke.
     - If the screen-against-file comparison (scRun and scOk, near smoke.js:2382) has no pen drawing, add a plain one and a turned one there.
   - Screenshots aren't needed (no new UI).
-- [ ] **D1 docs/roadmap.md.**
+- [x] **D1 docs/roadmap.md.**
   - A v1.2.3 section after v1.2.2's, titled "### v1.2.3 Hotfix: a drawing jitters while a stroke is added to it (fix/pen-jitter)". It holds the user's report (short), the cause in two sentences, the fix and the checks.
   - A row in "At a glance" after v1.2.2's: `| v1.2.3 | fix/pen-jitter | Hotfix: a drawing jitters while a stroke is added to it | v1.3.0 | v1.3.1 | S |`.
   - No History line: the main session adds it at the merge.
-- [ ] **D2 The other docs.**
+- [x] **D2 The other docs.**
   - docs/notes/drawing.md: how drawings are painted (the page-anchored SVG and why, with the measured sawtooth) and the other SVG objects (M2).
   - docs/testing.md: the new checks.
   - docs/status.md: only if it mentions the jitter.
@@ -77,10 +77,18 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 ## Done
 
 - Plan (the main session).
+- Step 1 (A1 to A3, D1, D2): `svgPg` and `ObjTypes.ink.paint(o,el,v)` in src/comments.js as M1 says (the five properties set each paint, each only when changed). A2: nothing else reads the ink SVG's geometry (grep of `_svg`, `cmsvg`, `viewBox`, `getBBox`, `getScreenCTM`, look.js, eraser.js, objects.js; the images.js drag ghost clones only image-type elements); recorded: none to fix. A3: the "v1.2.3" block in smoke.js before the Eraser block: (a) Pen, (b) Eraser, (c) placement, plus (d) a Select hit-test check (my addition). D1 and D2 written (roadmap section and At a glance row, notes/drawing.md, extending.md, testing.md; status, files and model needed nothing).
+- Choices: (1) the clip of check (a) is [200,258,420,283] (the steep part of the circle, not its flat top): Skia snaps edges to a quarter pixel vertically, and the flat top showed 0.2 px of noise in two frames on the OLD structure too. Measured: new 0.064 px (Pen) and 0.014 (Eraser); old 0.57 and 0.186; threshold 0.15 as the plan says. (2) Check (c) compares with the box of the points in the drawing's own frame, turned (Chromium's rectangle of a turned path is that of its turned box, not of the turned segment). (3) (c) adds a 2000x3000 page via Pages.begin/done and removes it with Pages.remove at its end.
+- Seen failing on the old code (src/comments.js from HEAD): the jitter checks, the structure check and the eraser check.
+
+## Gotchas found
+
+- elementFromPoint at some page points hits test.pdf's form fields: the Select check draws at y 640.
+- Skia's quarter-pixel vertical snapping (see Choices).
 
 ## Next step
 
-Step 1 (A1 to A3, D1, D2): the implementer, then the independent check, then the suites.
+The independent check, then the suites (unit 429 passed; the full browser run is the last thing).
 
 ## Gotchas
 

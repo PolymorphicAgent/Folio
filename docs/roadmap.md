@@ -34,6 +34,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.2.0 | feat/toolbar | Toolbar: Shapes and Measure buttons, pinned Pen, disabled buttons | v1.1.0 | v1.1.3, v1.1.4, v1.3.0 | M |
 | v1.2.1 | feat/tool-options | Options popover for the pen and shapes; stylus only | v1.2.0 | v1.1.4, v1.3.0 | M |
 | v1.2.2 | feat/eraser | The eraser | v1.2.1 | v1.3.0 | M–L |
+| v1.2.3 | fix/pen-jitter | Hotfix: a drawing jitters while a stroke is added to it | v1.3.0 | v1.3.1 | S |
 | v1.3.0 | feat/stacking | One stacking order per page, the same on screen and in the file | v1.1.4 | v1.2.x | L |
 | v1.3.1 | feat/comments-behind | Annotate items sent behind become page content | v1.2.2, v1.3.0 | | M |
 | **CP1** | | Checkpoint 1; tag v1.3.1 | | | |
@@ -185,6 +186,12 @@ Docs: deploy/README.md (the new setup, moving from the old `folio/` folder while
 - First, the ink paint repaints when `o.paths` is a new array (setInk and History restores always make one; paths are never changed in place), or a partial erase could leave a stale drawing on screen; and the pen stops joining a new stroke to a drawing just cut.
 - **Tests:** unit (a cut in the middle, wholly inside, a miss, a sweep between samples, turned ink, everything erased, tiny leftovers); browser (Partial and Whole stroke with one undo each; a shape, a highlight, a note with replies and file comments, a diagonal line among them, erased and back with undo; Escape mid-drag; a stylus's eraser end via dispatched events; `[` and `]`).
 - **Tour** and shortcut sheet: draw, then erase part of it; E, `[` and `]`.
+
+### v1.2.3 Hotfix: a drawing jitters while a stroke is added to it (fix/pen-jitter)
+**Report (2026-12-08):** draw a smiley, then a line from its center to the bottom of the page: while drawing, the smiley jitters and deforms, and snaps back when the pen is released.
+**Cause:** a stroke joined to a drawing changes the drawing's box every frame, and Chromium rounds an SVG element's position to whole device pixels, so when the box's left or top edge moves by a fraction of a pixel the whole drawing drifts by up to about a pixel and jumps back (a sawtooth). On release the box stops changing, so it settles.
+**Fix:** the ink's SVG is anchored at the page's origin, not at the drawing's box (`svgPg` in src/comments.js: page-sized, positioned at minus the box's origin, with a viewBox that starts at that origin). The box's left plus the SVG's left is then the same every frame, so the rounding doesn't change, and the viewBox offset puts the strokes where the box is. Paths and the paint cache are as before. It covers every way a drawing's box can change without its strokes moving (a joined stroke, the Eraser, undo and redo). Other SVG objects keep `svgIn`.
+**Checks:** browser (a smiley with a joined stroke drawn toward the bottom left, and the Eraser rubbing a long stroke's left end away: the centroid of the part that stays still holds within 0.15 px, seen failing on the old structure; the SVG's viewBox, left and top; the visible stroke placed as the model says at a fractional position, resized unevenly, turned, two zooms and the far corner of a 2000 by 3000 point page; a click on a stroke in Select still selects it).
 
 ## v1.3: stacking order
 

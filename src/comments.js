@@ -216,6 +216,20 @@ function svgIn(el,w,hh){
   if(s.getAttribute('viewBox')!==vb) s.setAttribute('viewBox',vb);
   return s;
 }
+/* A drawing's SVG is anchored at the page's origin, not at the drawing's box. Chromium rounds an SVG element's position to whole device pixels, so when the box's left or top edge moves by a fraction of a pixel (a stroke joined to the drawing, a part erased, an undo) an SVG that sits at the box drifts by up to a pixel and jumps back, a sawtooth the whole drawing shows. Here the box's left plus the SVG's left is always the page's origin, so the rounding is the same every frame; the viewBox's offset puts the strokes back where the box is, at full precision. X and Y are the numbers place() passes through zpx. */
+function svgPg(el,o,v){
+  let s=el._svg;
+  if(!s){s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','cmsvg');s.setAttribute('preserveAspectRatio','none');el.append(s);el._svg=s;}
+  const X=Math.round(o.x*1000)/1000,Y=Math.round(o.y*1000)/1000,W=v?.p?.w||1000,H=v?.p?.h||1000,st=s.style;
+  const vb=`${-X} ${-Y} ${W} ${H}`;
+  if(s.getAttribute('viewBox')!==vb) s.setAttribute('viewBox',vb);
+  const L=zpx(-X),T=zpx(-Y),Wd=zpx(W),Ht=zpx(H);
+  if(st.left!==L) st.left=L;
+  if(st.top!==T) st.top=T;
+  if(st.width!==Wd) st.width=Wd;
+  if(st.height!==Ht) st.height=Ht;
+  return s;
+}
 const cmIcon=o=>ObjTypes[o.type]?.cmIcon?.(o)||(o.type==='note'?'note':o.type==='markup'?({hl:'highlight',ul:'underline',so:'strike'})[o.kind]||'highlight'
   :o.type==='shape'?(o.shape==='ellipse'?'ellipse':'rect'):o.type==='line'?(objLabel(o)==='arrow'?'arrow':'line'):o.type==='ink'?'ink':'textbox');
 const cmColor=o=>o.type==='shape'?o.stroke||o.fill||'#868FA0':o.type==='text'?o.bd||o.color||'#868FA0':o.color||'#868FA0';
@@ -296,9 +310,9 @@ ObjTypes.line={
 ObjTypes.ink={
   label:'drawing',keepAspect:()=>false,
   make(){return h('div','ob ob-ink');},
-  paint(o,el){
+  paint(o,el,v){
     place(el,o);cmClass(el,o);opac(el,o);
-    const P=o.paths||[],last=P[P.length-1]||[],s=svgIn(el,o.w,o.h),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
+    const P=o.paths||[],last=P[P.length-1]||[],s=svgPg(el,o,v),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
     /* setInk and History restores always give o.paths a new array, so the array itself says the points changed (an interior point can move with every count and the last point the same) */
     const k=[o.w,o.h,c,sw,P.length,P.reduce((n,a)=>n+a.length,0),last[last.length-2],last[last.length-1]].join('|');
     if(s._k===k&&s._p===o.paths) return;

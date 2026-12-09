@@ -1333,6 +1333,102 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eA(()=>__f.CmStyle.save('ink',{sw:2}));
     await pA.close();
   }
+  /* ----- v1.2.3: a drawing holds still while strokes join it ----- */
+  {
+    const pJ=await b.newPage({viewport:{width:1500,height:1000}});pJ.on('pageerror',e=>errs.push(e.message));
+    await pJ.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    const eJ=(f,a)=>pJ.evaluate(f,a),wJ=ms=>pJ.waitForTimeout(ms);
+    await pJ.goto('http://127.0.0.1:'+HP+'/index.html');await pJ.waitForFunction(()=>window.__f);
+    await eJ(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
+    await pJ.reload();await pJ.waitForFunction(()=>window.__f);
+    const [fcJ]=await Promise.all([pJ.waitForEvent('filechooser'),pJ.click('#hmain .tile[data-act="open"]')]);await fcJ.setFiles(path.join(process.argv[2],'test.pdf'));
+    await pJ.waitForFunction(()=>__f.App.pages.length===2);await pJ.click('#rail [data-group="comment"]');await wJ(300);
+    const frJ=()=>eJ(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const clJ=(x,y)=>eJ(([x,y])=>{const f=__f,p=f.App.pages[0];return f.nativeToClient(f.Viewer.views.get(p.id),x,y);},[x,y]);
+    const mvJ=async(x,y,n)=>{const c=await clJ(x,y);await pJ.mouse.move(c.x,c.y,{steps:n||1});};
+    /* the dark-ink centroid (device px) of a clip given in native points: a pixel weighs by how red it is, so the page's own text doesn't count */
+    const ctJ=async(box,nm)=>{
+      const a=await clJ(box[0],box[1]),z=await eJ(()=>__f.App.z),f=path.join(process.argv[2],'fix-pen-jitter-'+nm+'.png');
+      await pJ.screenshot({path:f,clip:{x:a.x,y:a.y,width:(box[2]-box[0])*z,height:(box[3]-box[1])*z}});
+      return JSON.parse(PYX(['-c','import sys,json;from PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB");w,h=im.size;px=im.load();s=sx=sy=0.0\nfor y in range(h):\n for x in range(w):\n  r,g,bb=px[x,y];v=max(0,r-(g+bb)/2)\n  s+=v;sx+=v*x;sy+=v*y\nprint(json.dumps([sx/s,sy/s,s] if s else None))',f]).toString());
+    };
+    const resetJ=()=>eJ(()=>{const f=__f,p=f.App.pages[0];p.objs=[];f.History.clear();f.CmStyle.save('eraser',{size:10,mode:'partial'});f.setZoom(1);f.goToPage(0);document.querySelector('#desk').scrollTop=0;f.syncObjs(f.Viewer.views.get(p.id));});
+    const boxJ=()=>eJ(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='ink');return o&&{x:o.x,y:o.y,w:o.w,h:o.h,n:o.paths.length};});
+    const stJ=()=>eJ(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),el=f.Viewer.views.get(p.id).omap.get(o.id),s=el._svg,r4=v=>Math.round(v*1000)/1000;
+      return {vb:s.getAttribute('viewBox'),want:`${-r4(o.x)} ${-r4(o.y)} ${p.w} ${p.h}`,l:s.style.left,t:s.style.top,wl:`calc(var(--z) * ${-r4(o.x)}px)`,wt:`calc(var(--z) * ${-r4(o.y)}px)`,el_l:el.style.left,el_t:el.style.top};});
+    const dragJ=async(pts,box,nm)=>{/* centroids at each point of pts (native), the button held */
+      const out=[];
+      for(let i=0;i<pts.length;i++){await mvJ(pts[i][0],pts[i][1],3);await frJ();out.push(await ctJ(box,nm+i));}
+      return out;
+    };
+    const maxDJ=(c0,cs)=>Math.max(...cs.map(c=>Math.hypot(c[0]-c0[0],c[1]-c0[1])));
+    const fmJ=cs=>cs.map(c=>c&&[+c[0].toFixed(3),+c[1].toFixed(3)]);
+    /* (a) the jitter: a stroke joined to a smiley, drawn from its centre toward the bottom left */
+    await resetJ();await eJ(()=>{__f.setTool('pen');});await wJ(150);
+    const circJ=[];for(let i=0;i<=40;i++){const t=i/40*Math.PI*2;circJ.push([306+60*Math.cos(t),300+60*Math.sin(t)]);}
+    const strokeJ=async P=>{const c0=await clJ(P[0][0],P[0][1]);await pJ.mouse.move(c0.x,c0.y);await pJ.mouse.down();for(const q of P.slice(1)){const c=await clJ(q[0],q[1]);await pJ.mouse.move(c.x,c.y);}await pJ.mouse.up();};
+    await strokeJ(circJ);await strokeJ([[286,285],[286,288],[286,292]]);await strokeJ([[326,285],[326,288],[326,292]]);
+    const boxA=[200,258,420,283];
+    const jc0=await ctJ(boxA,'a-before'),jb0=await boxJ();
+    const jd=await clJ(306,300);await pJ.mouse.move(jd.x,jd.y);await pJ.mouse.down();
+    const jpath=[0.36,0.4,0.47,0.52,0.6,0.66,0.73,0.81,0.9,1].map(t=>[306-156*t-(t*37%1)*0.6,300+350*t]);/* the left edge keeps moving left, by uneven fractions of a pixel */
+    const jcs=await dragJ(jpath,boxA,'a-mid');
+    const jb1=await boxJ(),jst=await stJ();
+    await pJ.mouse.up();await wJ(150);
+    ok('v1.2.3: the stroke joined the drawing (strokes added to one drawing) and the drag moved its left edge by 30 points or more',jb0&&jb1&&jb0.n===3&&jb1.n===4&&jb0.x-jb1.x>=30,[jb0,jb1]);
+    ok('v1.2.3: while a stroke joins a drawing, the drawing’s upper half stays put on screen (every centroid within 0.15 px of the one before the stroke)',jc0&&jcs.every(Boolean)&&maxDJ(jc0,jcs)<=0.15,[jc0,fmJ(jcs),jcs.every(Boolean)&&maxDJ(jc0,jcs)]);
+    ok('v1.2.3: the ink’s SVG is anchored at the page’s origin: viewBox -X -Y W H, and left and top the negation of the element’s',jst.vb===jst.want&&jst.l===jst.wl&&jst.t===jst.wt&&jst.el_l===jst.wl.replace('* -','* ')&&jst.el_t===jst.wt.replace('* -','* '),jst);
+    /* (b) the eraser: rubbing away a long stroke's left end moves the box's left edge right, and the short stroke near the right end stays put */
+    await resetJ();
+    await eJ(()=>{const f=__f,p=f.App.pages[0],o={id:'ej1',type:'ink',color:'#c62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,[[100,500,200,500,300,500,400,500,500,500],[470,480,476,500,482,520]]);f.syncObjs(f.Viewer.views.get(p.id));f.setTool('eraser');});await wJ(150);
+    const boxB=[450,470,500,530];
+    const ec0=await ctJ(boxB,'b-before'),eb0=await boxJ();
+    const e0=await clJ(100,500);await pJ.mouse.move(e0.x,e0.y);await pJ.mouse.down();
+    const epts=[[112.3,500],[131.1,500],[149.6,500],[171.4,500],[188.2,500],[213.9,500],[240.3,500],[262.7,500],[283.1,500],[301.4,500]];
+    const ecs=await dragJ(epts,boxB,'b-mid');
+    const eb1=await boxJ();await pJ.mouse.up();await wJ(150);
+    ok('v1.2.3: the Eraser cut the long stroke and moved the drawing’s left edge right by 30 points or more',eb0&&eb1&&eb1.x-eb0.x>=30,[eb0,eb1]);
+    ok('v1.2.3: while the Eraser rubs a drawing’s left end away, its other stroke stays put on screen (within 0.15 px)',ec0&&ecs.every(Boolean)&&maxDJ(ec0,ecs)<=0.15,[ec0,fmJ(ecs),ecs.every(Boolean)&&maxDJ(ec0,ecs)]);
+    /* (c) placement: the visible stroke sits where the model says (a guard: the old structure passed too) */
+    await resetJ();
+    const plc=await eJ(async()=>{
+      const f=__f,res=[],p0=f.App.pages[0],tick=ms=>new Promise(r=>setTimeout(r,ms));
+      const mk=(p,id,P,mod)=>{const o={id,type:'ink',color:'#c62828',sw:4,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,P);f.History.push('x');if(mod) mod(o);f.objsChanged(p);return o;};
+      const chk=(name,p,o)=>{
+        const v=f.Viewer.views.get(p.id),el=v.omap.get(o.id),vis=el._svg.querySelectorAll('path')[1].getBoundingClientRect(),z=v.zoom();
+        /* the browser's rectangle of a turned path is that of its turned box (the box of the points, in the drawing's own frame), so compare with that */
+        const us=o.paths.flatMap(P=>P.map((q,i)=>i%2?o.y+q*o.h:o.x+q*o.w)),ux=us.filter((_,i)=>i%2===0),uy=us.filter((_,i)=>i%2),cx=o.x+o.w/2,cy=o.y+o.h/2,a=(o.rot||0)*Math.PI/180,cs=[];
+        for(const X of [Math.min(...ux),Math.max(...ux)]) for(const Y of [Math.min(...uy),Math.max(...uy)]){const dx=X-cx,dy=Y-cy;cs.push(f.nativeToClient(v,cx+dx*Math.cos(a)-dy*Math.sin(a),cy+dx*Math.sin(a)+dy*Math.cos(a)));}
+        const L=Math.min(...cs.map(c=>c.x)),R=Math.max(...cs.map(c=>c.x)),T=Math.min(...cs.map(c=>c.y)),B=Math.max(...cs.map(c=>c.y)),hw=o.sw/2*z;
+        const d=w=>Math.max(Math.abs(vis.left-(L-w)),Math.abs(vis.right-(R+w)),Math.abs(vis.top-(T-w)),Math.abs(vis.bottom-(B+w)));
+        res.push([name,z,Math.min(d(0),d(hw)),vis.width>0]);
+      };
+      for(const z of [1,2]){
+        f.setZoom(z);f.goToPage(0);await tick(300);p0.objs=[];
+        chk('fractional',p0,mk(p0,'c1',[[100.37,120.61,260.83,200.29],[110.2,300.5,200.9,330.1]]));
+        chk('resized unevenly',p0,mk(p0,'c2',[[100.37,420.61,260.83,500.29],[110.2,540.5,200.9,570.1]],o=>{o.w*=1.7;o.h*=0.6;}));
+        chk('turned 30 degrees',p0,mk(p0,'c3',[[300.3,120.6,400.8,200.2],[310.2,300.5,380.9,330.1]],o=>{o.rot=30;}));
+      }
+      f.setZoom(1);
+      const P=f.blankPage(2000,3000);f.Pages.begin('Insert blank page');f.App.pages.splice(2,0,P);f.Pages.done(P.id);
+      await tick(600);
+      for(const z of [1,2]){f.setZoom(z);f.goToPage(2);await tick(400);P.objs=[];
+        const d=mk(P,'c4',[[1700.4,2600.7,1950.3,2950.9],[1800.2,2700.5,1900.7,2900.1]]);
+        f.Viewer.views.get(P.id).wrap.scrollIntoView({block:'end'});await tick(300);chk('far corner of a 2000 by 3000 page',P,d);}
+      f.setZoom(1);f.Pages.remove([P]);await tick(500);
+      return res;
+    });
+    ok('v1.2.3: a drawing’s visible stroke sits where the model says (fractional position, resized unevenly, turned, two zooms, the far corner of a big page), within 1 px',plc.length===8&&plc.every(r=>r[2]<=1&&r[3]),plc);
+    /* (d) the stroke still takes the pointer: in Select the stroke's own path is under the pointer, a click on it selects the drawing, and the empty part of the page-sized SVG doesn't */
+    await resetJ();
+    await eJ(()=>{const f=__f,p=f.App.pages[0],o={id:'ej2',type:'ink',color:'#c62828',sw:3,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,[[150,640,350,640]]);f.syncObjs(f.Viewer.views.get(p.id));f.setTool('select');f.Sel.clear?.();});await wJ(150);
+    const hitJ=await eJ(()=>{const f=__f,v=f.Viewer.views.get(f.App.pages[0].id),a=f.nativeToClient(v,250,640),b=f.nativeToClient(v,250,700),c=f.nativeToClient(v,100,500);
+      return {on:document.elementFromPoint(a.x,a.y)?.getAttribute('class'),off:document.elementFromPoint(b.x,b.y)?.closest('.cmsvg')!=null,away:document.elementFromPoint(c.x,c.y)?.closest('.cmsvg')!=null};});
+    const hc=await clJ(250,640);await pJ.mouse.click(hc.x,hc.y);await wJ(150);
+    ok('v1.2.3: in Select the drawing’s stroke is under the pointer and a click on it selects the drawing; the SVG’s empty area takes nothing',hitJ.on==='hit'&&!hitJ.off&&!hitJ.away&&await eJ(()=>__f.Sel.ids.has('ej2')),hitJ);
+    await pJ.close();
+  }
+
   /* ----- v1.2.2 step C: the Eraser (Folio's own comments) ----- */
   {
     const pE=await b.newPage({viewport:{width:1500,height:1000}});pE.on('pageerror',e=>errs.push(e.message));
