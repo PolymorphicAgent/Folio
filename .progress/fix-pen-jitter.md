@@ -172,10 +172,17 @@ Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, brows
 
 The Opus review found no defect, only nits. The main session's GPU check of step 2 (50fef1a, Chromium with the GPU, CDP screencast): the smiley's centroid moves at most 0.044 px in five setups (100%, 125% and 150% display scaling; mouse and pen; up to 3440 px wide), against 1.347 px on main and 0.283 px after step 1, identical to the prototype; a mid-stroke frame shows the live stroke.
 
-- [ ] SN1 testing.md's v1.2.3 bullets and jpath's comment in smoke.js: the Pen check's drawing isn't touched until the release (centroid within 0.05 px, no pixel over 20 levels, d, viewBox, paths and box unchanged mid-stroke); the Eraser case (b) is the one whose box moves mid-drag (0.15 px).
-- [ ] SN2 Check (g) compares the stroke's pixels mid-stroke and after the release under the emulated forced-dark detection (the computed-style asserts stay); seen failing with a paint-only difference on the live path; testing.md and the roadmap say what it checks.
-- [ ] SN3 notes/drawing.md: on cancel the live path is removed and `History.revert()` puts the drawing back (nothing is merged).
+- [x] SN1 testing.md's v1.2.3 bullets and jpath's comment in smoke.js: the Pen check's drawing isn't touched until the release (centroid within 0.05 px, no pixel over 20 levels, d, viewBox, paths and box unchanged mid-stroke); the Eraser case (b) is the one whose box moves mid-drag (0.15 px).
+- [x] SN2 Check (g) compares the stroke's pixels mid-stroke and after the release under the emulated forced-dark detection (the computed-style asserts stay); seen failing with a paint-only difference on the live path; testing.md and the roadmap say what it checks.
+- [x] SN3 notes/drawing.md: on cancel the live path is removed and `History.revert()` puts the drawing back (nothing is merged).
+
+## Review round 2 fix round (Group S)
+
+- SN1: testing.md's v1.2.3 bullets and jpath's comment describe the Pen check as it is since step 2 (untouched drawing: 0.05 px, 20 levels; box moves only at the release) and the Eraser case (b) as the one that moves the box (0.15 px); the roadmap's step 2 paragraph already said so.
+- SN2: check (g) now also compares the joined stroke's mean colour in a clip [198,150,202,170] mid-stroke and after the release (within 6 per channel; blue minus red at least 60, red under 120). Seen: after the release the clip is rgb(31,95,214) (blue-red 183, red 31). Seen failing with `lp.style.opacity='0.3'` on the live path (mid 160,180,216 against 31,95,214); src/comments.js restored (git diff empty). testing.md and the roadmap updated.
+- SN3: notes/drawing.md: cancel removes the live path and History.revert() puts the drawing back; triggers checked against Drag.track (Escape, pointercancel, blur, Drag.abort for a pinch).
+- Browser part 2: 351 passed, 0 failed.
 
 ## Next step
 
-Review round 2's fix round (Group S: SN1 to SN3), then the suites; then the main session's release prep (no re-review: tests and docs only).
+(Done) Review round 2's fix round (Group S: SN1 to SN3), then the suites; then the main session's release prep (no re-review: tests and docs only).

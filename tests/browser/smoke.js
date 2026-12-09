@@ -1375,7 +1375,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const boxA=[200,258,420,283];
     const jc0=await ctJ(boxA,'a-before'),jb0=await boxJ();
     const jd=await clJ(306,300);await pJ.mouse.move(jd.x,jd.y);await eJ(()=>{__f.Pen.last.t=performance.now();});await pJ.mouse.down();
-    const jpath=[0.36,0.4,0.47,0.52,0.6,0.66,0.73,0.81,0.9,1].map(t=>[306-156*t-(t*37%1)*0.6,300+350*t]);/* the left edge keeps moving left, by uneven fractions of a pixel */
+    const jpath=[0.36,0.4,0.47,0.52,0.6,0.66,0.73,0.81,0.9,1].map(t=>[306-156*t-(t*37%1)*0.6,300+350*t]);/* the path's left edge moves left by uneven fractions of a pixel, but since the live stroke the drawing must not change mid-stroke; the box moves only at the release */
     const jfz0=await eJ(frzJ),jcs=await dragJ(jpath,boxA,'a-mid',frzJ),jfz=dragJ.probes;
     const jdf=dfJ('a-before',jpath.map((_,i)=>'a-mid'+i));
     await pJ.mouse.up();await wJ(150);
@@ -4020,7 +4020,7 @@ print(json.dumps(out))`);
    const dtE=await pE.evaluate(async()=>{const f=__f;f.Pop?.close?.();document.querySelector('#rail [data-group="comment"]')?.click();await new Promise(r=>setTimeout(r,300));f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.setTool('pen');
      const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {pc:b.style.getPropertyValue('--pc'),inv:b.style.getPropertyValue('--pc-inv'),bg:c.backgroundColor,on:b.getAttribute('aria-pressed')};});
    ok('emulated forced dark: the lit Pen dot carries the inverse color (the button inverts it back)',dtE.on==='true'&&dtE.pc==='#1f5fd6'&&dtE.inv==='#e0a029'&&dtE.bg==='rgb(224, 160, 41)',dtE);
-   {/* v1.2.3 (g): under forced dark the live path of a joined stroke has the same color as the drawing's final path */
+   {/* v1.2.3 (g): under the emulated forced dark the joined stroke's pixels, mid-stroke and after the release, have the same color */
      const cE=(x,y)=>pE.evaluate(([x,y])=>{const f=__f;return f.nativeToClient(f.Viewer.views.get(f.App.pages[0].id),x,y);},[x,y]);
      const stE=()=>pE.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),P=[...f.Viewer.views.get(p.id).omap.get(o.id)._svg.querySelectorAll('path')],l=P[P.length-1];return {n:P.length,live:getComputedStyle(l).stroke,vis:getComputedStyle(P[1]).stroke,w:getComputedStyle(l).strokeWidth};});
      await pE.evaluate(()=>{__f.Viewer.views.get(__f.App.pages[0].id).wrap.scrollIntoView({block:'start'});__f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});__f.setTool('pen');});await pE.waitForTimeout(300);
@@ -4028,8 +4028,11 @@ print(json.dumps(out))`);
      await pE.mouse.move(q[0].x,q[0].y);await pE.mouse.down();await pE.mouse.move(q[1].x,q[1].y,{steps:4});await pE.mouse.up();await pE.waitForTimeout(200);
      await pE.evaluate(()=>{__f.Pen.last.t=performance.now();});
      await pE.mouse.move(q[2].x,q[2].y);await pE.mouse.down();await pE.mouse.move(q[3].x,q[3].y,{steps:4});await pE.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-     const gl=await stE();await pE.mouse.up();await pE.waitForTimeout(200);const gf=await stE();
-     ok('emulated forced dark: the live path of a joined stroke has the color of the drawing’s final path (and the same width)',gl.n===3&&gf.n===2&&gl.live===gl.vis&&gl.live===gf.vis&&/^rgb\(/.test(gl.live)&&gl.w==='6px',[gl,gf]);}
+     const avE=async nm=>{const a=await cE(198,150),z=await pE.evaluate(()=>__f.App.z),f=path.join(process.argv[2],'fix-pen-jitter-g-'+nm+'.png');
+       await pE.screenshot({path:f,clip:{x:a.x,y:a.y,width:4*z,height:20*z}});
+       return JSON.parse(PYX(['-c','import sys,json;from PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB");w,h=im.size;px=im.load();n=w*h\nprint(json.dumps([sum(px[x,y][c] for x in range(w) for y in range(h))/n for c in range(3)]))',f]).toString());};
+     const gl=await stE(),gpm=await avE('mid');await pE.mouse.up();await pE.waitForTimeout(200);const gf=await stE(),gpe=await avE('end');
+     ok('emulated forced dark: the pixels of a joined stroke are the same mid-stroke and after the release (and the computed color and width match)',gl.n===3&&gf.n===2&&gl.live===gl.vis&&gl.live===gf.vis&&/^rgb\(/.test(gl.live)&&gl.w==='6px'&&gpm.every((v,i)=>Math.abs(v-gpe[i])<=6)&&gpm[2]-gpm[0]>=60&&gpm[0]<120,[gl,gf,gpm,gpe]);}
    await pE.close();}
   /* ----- Stage 5 part 3b's response: images Folio saved, taken out again (a watermark image; a moved photo) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
