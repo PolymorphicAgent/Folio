@@ -168,6 +168,8 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   `CrInk.take(p,list)` is the model's writer (no History push: caller pushes first; calls markDirty and FileCm.repaint).
   C3 audit: App.clean users (redact, save's clean flags, library, DOC_KEYS) ignore or carry `ink` correctly; there is no page
   copy into another open document (only objects), so nothing to carry. files.md has crink.js; other docs are step 4.
+- Step 1 check: unit mutations (restore not popping, a wrong drawing code) fail as they should; two cm in a row were not covered (an
+  identity start hid a wrong order), so a unit check for composing cm was added (489 passed).
 
 ## Next step
 
