@@ -233,7 +233,7 @@ const FDX={
   const S=ObjTypes.shape,s0=S.paint;
   S.paint=function(o,el,v){
     s0.call(this,o,el,v);
-    const on=FD.on&&!o.ann&&fdBg(o.fill);/* whiteout and plain shapes; comment shapes draw in SVG */
+    const on=FD.on&&!cmLook(o)&&fdBg(o.fill);/* whiteout and plain shapes; comment shapes and flat ones (sent behind) draw in SVG */
     el.classList.toggle('fdx',on);
     if(on){el.style.background=fdInv(o.fill);if(o.stroke) el.style.borderColor=fdInv(o.stroke);}
   };

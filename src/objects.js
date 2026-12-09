@@ -249,7 +249,7 @@ const Overlay={
     b.style.left=clamp(C.x,minX,Math.max(minX,maxX))+'px';b.style.top=top+'px';
   },
   buildBar(items){
-    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>o.locked?1:0).join('');
+    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>(o.locked?1:0)+(o.ann?'a':'')).join('');
     if(key===this.barKey) return;
     this.barKey=key;
     const b=this.bar,p=Sel.p,one=items.length===1?items[0]:null,locked=items.every(o=>o.locked);
@@ -548,17 +548,41 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
+let arranging=false;/* a command waits for its dialog: no second one meanwhile */
 function arrange(mode){
   const p=Sel.p;
-  if(!p||!Sel.ids.size) return;
+  if(!p||!Sel.ids.size||arranging) return;
   /* decide first: a command that changes nothing leaves no undo step and doesn't mark the document changed */
   const plan=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
   if(!plan.changed){if(plan.msg) toast(plan.msg);return;}
+  /* comments that become page content lose their text and replies: ask first (a text box has neither) */
+  const ask=o=>{const c=cmCount(o);return o.type!=='text'&&(c.txt||c.re>0);};
+  const asked=p.objs.filter(o=>plan.flat.has(o.id)&&ask(o));
+  if(!asked.length) return arrangeDo(p,plan,mode);
+  const items=asked.map(cmCount),n=items.length,tx=items.filter(c=>c.txt).length,re=items.reduce((t,c)=>t+c.re,0);
+  const one=n===1&&plan.flat.size===1,reps=re===1?'1 reply':re+' replies',what=one?(tx&&re?`Its comment and ${reps} will be deleted.`:tx?'Its comment will be deleted.':`Its ${reps} will be deleted.`)
+    :`${[tx?plural(tx,'comment'):'',re?reps:''].filter(Boolean).join(' and ')} will be deleted.`;
+  arranging=true;
+  const label={back:'Send to back',backward:'Send backward'}[mode]||'OK';
+  Dialog.confirm(plan.flat.size===1?'Make it part of the page?':'Make them part of the page?',what,label,'danger').then(yes=>{
+    arranging=false;
+    if(!yes||Sel.p!==p||!App.pages.includes(p)) return;/* undo during the dialog replaced the page's objects: nothing to apply */
+    const again=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
+    if(!again.changed) return;
+    const had=new Set(asked.map(o=>o.id));
+    if(p.objs.some(o=>again.flat.has(o.id)&&ask(o)&&!had.has(o.id))) return;
+    arrangeDo(p,again,mode);
+  },()=>{arranging=false;});
+}
+function arrangeDo(p,plan,mode){
+  if(CmPop.cur&&plan.flat.has(CmPop.cur.o.id)) CmPop.close();
+  if(Pen.last&&plan.flat.has(Pen.last.id)) Pen.last=null;
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
   const byId=new Map(plan.objs.map(o=>[o.id,o]));
   for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
+  for(const id of plan.flat){const o=byId.get(id);delete o.ann;o.flat=true;}
   p.objs=plan.objs;
-  if(plan.msg) toast(plan.msg);
+  if(plan.msg) toast(plan.msg,plan.flat.size?{action:{label:'Undo',run:()=>History.undoNow()}}:undefined);
   objsChanged(p);Inspector.render();/* the image's note depends on where it stands */
 }
 function toggleLock(){

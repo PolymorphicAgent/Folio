@@ -599,13 +599,18 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('stackZones: images without a known place keep list order',ids(T.inPlace)==='x,y');
    {const N=(id,n,extra)=>at(id,extra,{n}),u=a=>orderUnknown(a,'P');
     ok('orderUnknown: a page with one in-place image and no from.n needs no load; two with one missing do',!u([N('a',undefined)])&&u([N('a',undefined),N('b',3)])&&!u([N('a',1),N('b',3)])&&!u([N('a',undefined),N('b',3,{z:'front'})])&&!u([N('a',undefined),{id:'s',type:'shape'}])&&!u([]));}
+   {const fl=(type,x)=>({id:'F_'+type,type,x:0,y:0,w:5,h:5,flat:true,...x}),kinds=['shape','line','ink','text','stamp'];
+    ok('zOk: flat line, ink and stamp pass; ann ones, non-flat ones and whiteout do not',['line','ink','stamp'].every(t=>zOk(fl(t))&&!zOk(fl(t,{ann:{}}))&&!zOk({id:'n',type:t}))&&zOk(fl('shape'))&&!zOk(fl('shape',{whiteout:true})));
+    const ZF=stackZones(kinds.map(t=>fl(t,{z:'back'})).concat(kinds.map(t=>fl(t,{id:'G_'+t}))),'P');
+    ok('stackZones: flat items go to the back zone with z back, else the front zone, never the comments',ids(ZF.back)===kinds.map(t=>'F_'+t).join(',')&&ids(ZF.front)===kinds.map(t=>'G_'+t).join(',')&&ZF.ann.length===0,ids(ZF.back)+' | '+ids(ZF.front));
+    ok('flatOk: the five kinds with ann; not notes, markup, measurements or ann-less items',kinds.every(t=>flatOk({type:t,ann:{}})&&!flatOk({type:t}))&&!['note','markup','measure','field','image'].some(t=>flatOk({type:t,ann:{}})));}
    ok('stackZones: no nOf and no objects are fine',stackZones([at('x',{})],'P').inPlace.length===1&&stackZones(null,'P').back.length===0);
    ok('blendOf: multiplied for the blend or an added object sent back, not for a taken-out image sent back',blendOf({blend:'multiply'})==='multiply'&&blendOf({z:'back'})==='multiply'&&blendOf({z:'back',from:{}})===null&&blendOf({})===null&&blendOf({z:'front'})===null);
    ok('fromFront: moved or brought forward, not when sent back',fromFront(at('m',{x:R.x+9}))&&fromFront(at('m',{z:'front'}))&&!fromFront(at('m',{}))&&!fromFront(at('m',{x:R.x+9,z:'back'}))&&!fromFront({type:'image'}));}
   {const q=[10,20,110,20,10,70,110,70],R=placeOf(q),im=(id,x,from)=>({id,type:'image',x:R.x,y:R.y,w:R.w,h:R.h,rot:R.rot,from:{p:'P',q,...from},...x}),
    sh=(id,x)=>({id,type:'shape',x:0,y:0,w:5,h:5,...x}),N={a:2,b:5,m:7},nOf=o=>N[o.id]??Infinity,ids=a=>a.map(o=>o.id).join(','),
    run=(objs,sel,mode,pid='P')=>{const r=arrangePlan(objs,pid,new Set(sel),mode,nOf),
-     after=r.objs.map(o=>{if(!r.z.has(o.id)) return o;const c={...o},v=r.z.get(o.id);if(v===undefined) delete c.z;else c.z=v;return c;}),Z=stackZones(after,pid,nOf);
+     after=r.objs.map(o=>{if(!r.z.has(o.id)&&!r.flat.has(o.id)) return o;const c={...o};if(r.z.has(o.id)){const v=r.z.get(o.id);if(v===undefined) delete c.z;else c.z=v;}if(r.flat.has(o.id)){delete c.ann;c.flat=true;}return c;}),Z=stackZones(after,pid,nOf);
      return {r,after,B:ids(Z.back),P:ids(Z.inPlace),F:ids(Z.front),A:ids(Z.ann),z:Object.fromEntries(r.z)};};
    const base=()=>[sh('k1',{z:'back'}),sh('k2',{z:'back'}),im('a',{}),im('b',{}),sh('s1',{}),sh('s2',{}),sh('s3',{}),{id:'cov',type:'patch',lines:[1]},{id:'rd',type:'redbox'},{id:'cm',type:'note',ann:{}},{id:'fl',type:'field'}];
    let t=run(base(),['s2'],'forward');
@@ -655,9 +660,62 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    const wo=()=>[sh('s1',{}),sh('w1',{whiteout:true}),sh('s2',{})];
    t=run(wo(),['w1'],'backward');
    ok('arrangePlan: whiteout can move up and down in the front zone, but not behind the content (today’s text)',t.F==='w1,s1,s2'&&run(wo(),['w1'],'forward').F==='s1,s2,w1'&&run([sh('w1',{whiteout:true})],['w1'],'back').r.msg==='Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.',t);
-   ok('arrangePlan: comments, fields and links are refused for all four commands with today’s texts',['front','back','forward','backward'].every(m=>{const a=run(base(),['cm'],m).r,b=run(base(),['fl'],m).r,c=run([...base(),{id:'lk',type:'link'}],['lk'],m).r;return !a.changed&&a.msg==='Comments stay in front of the page’s content.'&&!b.changed&&b.msg==='Form fields stay in front of the page’s content.'&&!c.changed&&c.msg==='This stays in front of the page’s content.';}));
+   ok('arrangePlan: fields and links are refused for all four commands with their texts',['front','back','forward','backward'].every(m=>{const b=run(base(),['fl'],m).r,c=run([...base(),{id:'lk',type:'link'}],['lk'],m).r;return !b.changed&&b.msg==='Form fields stay in front of the page’s content.'&&!c.changed&&c.msg==='This stays in front of the page’s content.'&&b.flat.size===0&&b.stayed.size===0;}));
    t=run(base(),['s1','cm'],'forward');
-   ok('arrangePlan: a selection with a comment moves the rest',t.r.changed&&t.F==='cov,rd,s2,s1,s3',t);
+   ok('arrangePlan: a selection with a note moves the rest (the note is the only comment: nothing to swap)',t.r.changed&&t.F==='cov,rd,s2,s1,s3'&&t.A==='cm,fl',t);
+   {const cs=(id,x)=>({id,type:'shape',x:0,y:0,w:5,h:5,ann:{txt:'t'+id},...x}),nt=id=>({id,type:'note',ann:{}}),ms=id=>({id,type:'measure',ann:{},pts:[0,0,9,9]}),W=(id,x)=>sh(id,{whiteout:true,...x});
+    const cb=()=>[sh('f1',{}),sh('f2',{}),cs('c1',{}),{id:'fl',type:'field'},cs('c2',{}),nt('n1'),cs('c3',{})],MS='Now part of the page: other PDF apps won’t list it as a comment.',ST='Notes, highlights and measurements stay comments.';
+    t=run(cb(),['c2'],'forward');
+    ok('arrangePlan: forward swaps a comment with the next comment, skipping a field',t.r.changed&&t.A==='c1,fl,n1,c2,c3'&&t.r.msg===''&&t.r.flat.size===0&&t.F==='f1,f2',t);
+    t=run(cb(),['c2'],'backward');
+    ok('arrangePlan: backward swaps with the comment below, skipping a field',t.A==='c2,fl,c1,n1,c3'&&t.r.msg===''&&t.r.flat.size===0,t);
+    t=run(cb(),['c2','fl'],'forward');
+    ok('arrangePlan: a selected field next to a comment that moves gives no refusal text',t.r.changed&&t.r.msg==='',t.r);
+    t=run(cb(),['c3','fl'],'forward');
+    ok('arrangePlan: a comment already on top and a selected field: no change, the field’s text',!t.r.changed&&t.r.msg==='Form fields stay in front of the page’s content.',t.r);
+    t=run(cb(),['c1'],'front');
+    ok('arrangePlan: front moves a comment to the top of the comments',t.A==='c2,fl,n1,c3,c1'&&t.r.msg===''&&!t.r.flat.size,t);
+    t=run(cb(),['c3'],'forward');
+    ok('arrangePlan: forward on the top comment says already at the front',!t.r.changed&&t.r.msg==='Already at the front',t.r);
+    t=run(cb(),['n1'],'front');
+    ok('arrangePlan: front on a note goes to the top of the comments and stays a comment',t.A==='c1,fl,c2,c3,n1'&&t.r.flat.size===0,t);
+    t=run(cb(),['n1'],'back');
+    ok('arrangePlan: back on a note moves it to the bottom of the comments and says it stays one',t.r.changed&&t.A==='n1,fl,c1,c2,c3'&&t.r.msg===ST&&t.r.stayed.has('n1')&&t.r.flat.size===0&&t.r.z.size===0,t);
+    for(const [nm,mk] of [['note',nt],['highlight',id=>({id,type:'markup',ann:{}})],['measure',ms]]){
+      const o=[sh('f1',{}),mk('x1'),cs('c2',{})];
+      for(const m of ['back','backward']){const r=run(o,['x1'],m).r;
+        ok(`arrangePlan: ${m} on a ${nm} at the bottom of the comments is a no-op with the stay-comments text`,!r.changed&&r.msg===ST&&r.stayed.has('x1')&&r.flat.size===0&&r.z.size===0,r);}}
+    t=run(cb(),['c1'],'backward');
+    ok('arrangePlan: backward on the bottom comment shape makes it page content, just below the top front item',t.r.flat.has('c1')&&t.r.flat.size===1&&t.F==='f1,c1,f2'&&t.A==='c2,fl,n1,c3'&&t.r.msg===MS&&t.r.z.size===0&&!t.after.find(o=>o.id==='c1').ann&&t.after.find(o=>o.id==='c1').flat===true,t);
+    t=run([cs('c1',{})],['c1'],'backward');
+    ok('arrangePlan: an empty front zone takes the comment as its only item',t.F==='c1'&&t.r.flat.has('c1'),t);
+    t=run([sh('f1',{}),sh('f2',{}),cs('c1',{})],['c1','f2'],'backward');
+    ok('arrangePlan: a selected top front item that steps down: the comment lands just below the new top',t.F==='f2,c1,f1'&&t.r.flat.has('c1'),t);
+    t=run([W('w1',{}),cs('c1',{})],['c1','w1'],'backward');
+    ok('arrangePlan: a refused selected whiteout alone in the front zone: the comment goes on top of it',t.F==='w1,c1'&&t.r.flat.has('c1')&&t.r.msg===MS,t);
+    t=run([W('w1',{}),W('w2',{}),cs('c1',{})],['c1','w1','w2'],'backward');
+    ok('arrangePlan: two refused whiteouts: the comment goes on top of both',t.F==='w1,w2,c1',t);
+    t=run([sh('x',{}),W('w',{}),cs('c1',{})],['c1','w'],'backward');
+    ok('arrangePlan: a selected whiteout stepping down: the comment lands between it and the top item',t.F==='w,c1,x',t);
+    t=run([sh('x',{locked:true}),cs('c1',{})],['c1'],'backward');
+    ok('arrangePlan: a locked top front item keeps its place: the comment lands below it',t.F==='c1,x'&&t.r.flat.has('c1'),t);
+    t=run(cb(),['c1'],'back');
+    ok('arrangePlan: back on a comment shape makes it page content at the bottom of the back zone with z back',t.B==='c1'&&t.r.flat.has('c1')&&t.z.c1==='back'&&t.A==='c2,fl,n1,c3'&&t.r.msg===MS&&t.r.cross==='',t);
+    t=run([sh('k1',{z:'back'}),cs('c1',{}),cs('c2',{ann:{txt:''}})],['c1','c2'],'back');
+    ok('arrangePlan: several comments sent back keep their order under the back zone, and the toast is plural',t.B==='c1,c2,k1'&&t.r.msg==='Now part of the page: other PDF apps won’t list them as comments.',t);
+    t=run([sh('k1',{}),cs('c1',{}),nt('n1')],['c1','n1'],'back');
+    ok('arrangePlan: a shape and a note: the shape is flattened, the note stays, the mixed text',t.r.flat.has('c1')&&t.r.stayed.has('n1')&&t.A==='n1'&&t.r.msg==='Notes, highlights and measurements stay comments; the rest is now part of the page.',t);
+    t=run([sh('k1',{}),cs('c1',{locked:true})],['c1'],'back');
+    ok('arrangePlan: a locked comment is unchanged',!t.r.changed&&t.r.msg==='Locked objects keep their place'&&t.r.flat.size===0,t.r);
+    t=run([cs('c1',{locked:true}),cs('c2',{}),cs('c3',{})],['c1','c3'],'back');
+    ok('arrangePlan: a locked comment in a selection keeps its place; the other becomes page content',t.A==='c1,c2'&&t.r.flat.has('c3')&&!t.r.flat.has('c1'),t);
+    for(const k of ['shape','line','ink','text','stamp']){
+      t=run([sh('k1',{}),{id:'q',type:k,x:0,y:0,w:5,h:5,ann:{}}],['q'],'back');
+      ok(`arrangePlan: a comment ${k} can become page content`,t.r.flat.has('q')&&t.B==='q',t);}
+    const all=[sh('k1',{z:'back'}),sh('s1',{}),W('w',{}),cs('c1',{}),nt('n1'),{id:'fl',type:'field'},ms('m1'),cs('c2',{})],sels=['c1','c2','n1','w','fl','m1','s1'];
+    ok('arrangePlan: every command with comments in the selection keeps each object once, and flat holds only listed objects',['front','back','forward','backward'].every(m=>sels.every((x,i)=>{const a=arrangePlan(all,'P',new Set(sels.slice(0,i+1)),m,nOf);return a.objs.length===all.length&&new Set(a.objs).size===all.length&&[...a.flat].every(id=>all.some(o=>o.id===id));})));
+    ok('arrangePlan: every no-op has empty flat and stayed sets',[arrangePlan(all,'P',new Set(),'back',nOf),run(all,['fl'],'back').r].every(r=>!r.changed&&r.flat.size===0&&r.stayed.size===0));
+   }
    t=run([sh('s1',{locked:true}),sh('s2',{})],['s1'],'front');
    ok('arrangePlan: a selection of only locked objects is a no-op with a message',!t.r.changed&&t.r.msg==='Locked objects keep their place',t.r);
    t=run([sh('s1',{locked:true}),sh('s2',{}),sh('s3',{})],['s1','s3'],'back');
@@ -812,6 +870,7 @@ ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' 
 ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
 ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
 ok('the tour’s Annotate page tells the reader to click the Pen again for its options',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Pen/.test(x)&&/Pen again/.test(x)&&/color, thickness and opacity/.test(x)));
+ok('the tour’s Annotate page has a step that sends a filled rectangle to the back, becoming part of the page',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Send to back/.test(x)&&/Fill/.test(x)&&/Ctrl\+Shift\+\[/.test(x)&&/part of the page/.test(x)));
 ok('the tour’s Annotate page names the buttons the reader sees: Rectangle, Distance, Scale and the small arrow',(a=>/Rectangle/.test(a)&&/Distance/.test(a)&&/Scale/.test(a)&&a.filter(s=>/arrow beside/.test(s)).length===2)(TOUR_PAGES.find(p=>p.p==='annotate').s));
 
 // --- Backing up to one file (stage 7 part 5a)

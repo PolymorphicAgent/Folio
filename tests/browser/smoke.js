@@ -1869,12 +1869,94 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pE.keyboard.press(']');await wE(150);
     ok('E1: with the options open and the slider focused, ] changes the size and the slider',await erSzE()===12&&await eE(()=>+document.querySelector('.to-pop input[type=range]').value)===12,[await erSzE()]);
     await pE.keyboard.press('Escape');await wE(120);
+    /* v1.3.1: a comment sent behind is page content, so the Eraser leaves it alone (a real comment ink is erased first, so "left alone" is told from "eraser broken") */
+    await resetE();
+    await addE({k:'ink',id:'ec1',P:[[100,100,150,100,200,100,250,100,300,100]]});
+    await addE({k:'ink',id:'ef1',P:[[100,200,150,200,200,200,250,200,300,200]]});
+    await addE({k:'shape',id:'ef2',x:300,y:300,w:80,h:50,fill:'#ffff00'});
+    await eE(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['ef1','ef2']);f.arrange('back');f.Sel.clear();f.setTool('eraser');});await wE(250);
+    ok('the flat ink and shape of the Eraser check were made through the real Arrange path (flat, no ann)',await eE(()=>['ef1','ef2'].every(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o.flat===true&&!('ann' in o);})));
+    const flJsE=()=>eE(()=>JSON.stringify(['ef1','ef2'].map(id=>__f.App.pages[0].objs.find(x=>x.id===id))));
+    const ec0=await eE(()=>JSON.stringify(__f.App.pages[0].objs.find(x=>x.id==='ec1').paths));
+    await rubE('mouse',1,[[200,88],[200,100],[200,112]]);
+    ok('Eraser control: a real comment ink is rubbed and cut',await eE(c=>JSON.stringify(__f.App.pages[0].objs.find(x=>x.id==='ec1')?.paths)!==c,ec0));
+    const flE0=await flJsE(),stE0=await stepsE();
+    await rubE('mouse',1,[[200,188],[200,200],[200,212]]);
+    await rubE('mouse',1,[[340,288],[340,325],[340,360]]);
+    await eE(()=>__f.CmStyle.save('eraser',{mode:'whole'}));
+    await rubE('mouse',1,[[100,188],[200,200],[300,212]]);
+    await rubE('mouse',1,[[300,325],[340,325],[380,325]]);
+    ok('Eraser: rubbing across a flat ink and a flat shape (partly and wholly) changes neither, and adds no undo step',await flJsE()===flE0&&await stepsE()===stE0,[stE0,await stepsE()]);
     /* a saved size survives a reload */
     await eE(()=>__f.CmStyle.save('eraser',{size:23}));await pE.reload();await pE.waitForFunction(()=>window.__f);
     ok('a saved Eraser size survives a reload',await eE(()=>__f.CmStyle.get('eraser').size===23));
     await eE(()=>{localStorage.removeItem('folio:cmStyle');localStorage.removeItem('folio:stylusOnly');});
     await pE.close();
   }
+  /* ----- Flat items (v1.3.1): annotate items sent behind become page content and keep their look; screen only here (A11) ----- */
+  {const pF=await b.newPage({viewport:{width:2200,height:1000}});pF.on('pageerror',e=>errs.push('flat items: '+e.message));
+   const eF=(f,a)=>pF.evaluate(f,a),wF=ms=>pF.waitForTimeout(ms);
+   await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
+   const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
+   await fcF.setFiles(path.join(process.argv[2],'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const pxF='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+   await eF(u=>{const f=__f,pg=f.App.pages[0],B={rot:0};f.App.assets.set('fas',{url:u});
+     pg.objs.push({id:'f_rect',type:'shape',shape:'rect',x:40,y:60,w:120,h:60,stroke:'#C00000',sw:3,fill:'#FFE0E0',flat:true,...B},
+      {id:'f_ell',type:'shape',shape:'ellipse',x:200,y:60,w:120,h:60,stroke:'#1F5FD6',sw:3,dash:true,flat:true,...B},
+      {id:'f_box',type:'text',text:'Boxed',font:'sans',size:16,color:'#000000',align:'left',lh:1.2,pad:2,bd:'#C00000',bw:2,bg:'#FFFBCC',x:360,y:60,w:120,h:40,flat:true,...B},
+      {id:'f_line',type:'line',color:'#C00000',sw:3,x:40,y:180,w:150,h:40,flat:true,...B},
+      {id:'f_arrow',type:'line',color:'#1F5FD6',sw:3,a1:'open',x:220,y:180,w:150,h:40,flat:true,...B},
+      {id:'f_ink',type:'ink',color:'#008800',sw:4,paths:[[0,0.5,0.5,0,1,0.5]],x:400,y:180,w:120,h:50,flat:true,...B},
+      {id:'f_tst',type:'stamp',kind:'text',text:'DRAFT',color:'#C62828',x:40,y:280,w:120,h:40,flat:true,...B},
+      {id:'f_ist',type:'stamp',kind:'image',asset:'fas',x:200,y:280,w:60,h:60,flat:true,...B},
+      {id:'c_rect',type:'shape',shape:'rect',x:300,y:280,w:120,h:60,stroke:'#C00000',sw:3,fill:'#FFE0E0',ann:{by:'Me',at:1,txt:''},...B});
+     f.objsChanged(pg);f.setTool('select');},pxF);
+   await wF(400);
+   const barOf=()=>eF(()=>[...document.querySelectorAll('.so-bar button,.so-bar select')].map(x=>x.getAttribute('aria-label')||x.title||x.textContent));
+   const ids=['f_rect','f_ell','f_box','f_line','f_arrow','f_ink','f_tst','f_ist'];
+   for(const id of ids){
+     await eF(i=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,[i]);},id);await wF(150);
+     const r=await eF(i=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===i),el=document.querySelector('.ob[data-oid="'+i+'"]');
+       return {look:f.cmLook(o),cls:el?[...el.classList].join(' '):null,heads:[...document.querySelectorAll('#insp-body h2')].map(h=>h.textContent)};},id);
+     r.bar=await barOf();
+     const t=id.replace('f_','');
+     ok('flat '+t+': a comment look, no cm class, its zone class, no Comment section or button',r.look&&r.cls&&!/\bcm\b/.test(r.cls)&&/\bz-front\b/.test(r.cls)&&!r.heads.includes('Comment')&&!r.bar.some(x=>/^Comment$|^Open/.test(x)),JSON.stringify(r));
+     if(id!=='f_ist'&&id!=='f_tst'&&id!=='f_box') ok('flat '+t+': the Inspector has Style',r.heads.includes('Style'),JSON.stringify(r.heads));
+     const want={f_rect:['Border color','Fill color','Line width'],f_ell:['Border color','Fill color','Line width'],f_line:['Color','Line width'],f_arrow:['Color','Line width'],f_ink:['Color','Line width'],f_tst:['Color']}[id];
+     if(want) ok('flat '+t+': the quick bar has '+want.join(', '),want.every(w=>r.bar.includes(w)),JSON.stringify(r.bar));
+     await pF.keyboard.press('Enter');await wF(120);
+     ok('flat '+t+': Enter opens no popover',!await eF(()=>!!__f.CmPop.cur));
+     await eF(i=>{document.querySelector('.ob[data-oid="'+i+'"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));},id);await wF(120);
+     ok('flat '+t+': double-click opens no popover',!await eF(()=>!!__f.CmPop.cur));
+     await eF(()=>__f.CmPop.close?.());
+   }
+   ok('a flat text box reads text box; flat and comment shapes both paint SVG',await eF(()=>{const f=__f;return f.ObjTypes.text.label(f.App.pages[0].objs.find(o=>o.id==='f_box'))==='text box'&&!!document.querySelector('.ob[data-oid="f_rect"] svg')&&!!document.querySelector('.ob[data-oid="c_rect"] svg');}));
+   ok('a comment shape keeps its cm class and its Comment section',await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['c_rect']);return /\bcm\b/.test(document.querySelector('.ob[data-oid="c_rect"]').className)&&[...document.querySelectorAll('#insp-body h2')].some(h=>h.textContent==='Comment');}));
+   /* a back-zone flat item keeps z-back and no cm (the cm class would lift it to z-index 11) */
+   await eF(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='f_ink');o.z='back';f.objsChanged(p);});await wF(200);
+   ok('a flat ink with z back gets z-back and not cm',await eF(()=>{const c=document.querySelector('.ob[data-oid="f_ink"]').className;return /\bz-back\b/.test(c)&&!/\bcm\b/.test(c);}));
+   await eF(()=>{const f=__f,p=f.App.pages[0];delete p.objs.find(x=>x.id==='f_ink').z;f.objsChanged(p);});
+   /* the quick bar rebuilds when an item turns into page content (its key has the ann state) */
+   await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['c_rect']);});await wF(150);
+   const bar1=await barOf();
+   await eF(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='c_rect');delete o.ann;o.flat=true;f.objsChanged(p);});await wF(250);
+   const bar2=await barOf();
+   ok('the quick bar loses its Comment button once the item is page content',bar1.includes('Comment')&&!bar2.includes('Comment'),JSON.stringify([bar1,bar2]));
+   /* the pen does not join a flat drawing within 1.5 s */
+   await eF(()=>{__f.setTool('pen');window.__pn0=__f.App.pages[0].objs.filter(o=>o.type==='ink').length;});
+   const pgBox=await eF(()=>{const r=document.querySelector('#pages .pw canvas').getBoundingClientRect();return {x:r.x,y:r.y};});
+   const stroke=async(x,y)=>{await pF.mouse.move(x,y);await pF.mouse.down();await pF.mouse.move(x+40,y+10,{steps:4});await pF.mouse.up();};
+   await stroke(pgBox.x+300,pgBox.y+500);
+   await eF(()=>{const o=__f.App.pages[0].objs.filter(x=>x.type==='ink'&&x.ann).at(-1);delete o.ann;o.flat=true;});
+   await stroke(pgBox.x+300,pgBox.y+520);
+   const inks=await eF(()=>__f.App.pages[0].objs.filter(o=>o.type==='ink').map(o=>({ann:!!o.ann,flat:!!o.flat,n:o.paths.length})));
+   const pn0=await eF(()=>window.__pn0);
+   ok('the Pen starts a new drawing after a flat one (no joining within 1.5 s)',inks.length===pn0+2&&inks.at(-1).ann&&inks.at(-2).flat&&!inks.at(-2).ann&&inks.at(-2).n===1,JSON.stringify(inks));
+   await eF(()=>__f.setTool('select'));
+   /* screenshot, wide window */
+   await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['f_rect']);});await wF(300);
+   await SHOT(pF,'flat-shape-wide.png');
+   await pF.close();}
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -2672,6 +2754,139 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       arS.first.z==='back'&&/Behind the page/.test(arS.first.t)&&arS.before.r===1&&arS.after.u===arS.before.u&&arS.after.r===1&&arS.after.d===false&&arS.after.order===arS.before.order&&arS.after.z==='back'&&/Already at the back/.test(arS.after.t)
       &&arS.afterBack.u===arS.before.u&&arS.afterBack.d===false&&/Already at the back/.test(arS.afterBack.t),arS);
   }
+  {/* v1.3.1: Arrange among comments and past them: the plan, the toast, the dialog, undo, the file's order, and what leaves a flat item alone */
+    const pCb=await b.newPage({viewport:{width:1600,height:1000}});pCb.on('pageerror',e=>errs.push('comments behind: '+e.message));
+    await pCb.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCb=(f,a)=>pCb.evaluate(f,a),wCb=ms=>pCb.waitForTimeout(ms);
+    await pCb.goto('http://127.0.0.1:'+HP+'/index.html');await pCb.waitForFunction(()=>window.__f);
+    const [fcCb]=await Promise.all([pCb.waitForEvent('filechooser'),pCb.click('#hmain .tile[data-act="open"]')]);
+    await fcCb.setFiles(path.join(D7,'test.pdf'));await pCb.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+    await eCb(()=>{
+      window.__mk=(id,x,y,ann)=>({id,type:'shape',shape:'rect',x,y,w:70,h:40,stroke:'#C00000',sw:2,fill:'#FFE0E0',rot:0,ann});
+      window.__cms=(id,txt,re)=>({by:'Me',at:7,txt,re:re||[]});
+      window.__set=(list,sel)=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.History.clear();f.Sel.clear();p.objs=list;f.objsChanged(p);f.Sel.set(p.id,sel||[]);f.App.dirty=false;document.querySelectorAll('.toast').forEach(t=>t.remove());};
+      window.__st=id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),el=document.querySelector('.ob[data-oid="'+id+'"]');
+        return {has:!!o,flat:o?.flat===true,ann:o?'ann' in o:null,z:o?.z,cls:el?el.className:'',order:p.objs.map(x=>x.id).join(),u:f.History.undo.length,r:f.History.redo.length,lab:f.History.undo.at(-1)?.label,dirty:f.App.dirty,
+          t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),tundo:!![...document.querySelectorAll('.toast button')].find(x=>/Undo/.test(x.textContent)),dlg:!!document.querySelector('.dlg')};};
+      window.__btn=t=>{const x=[...document.querySelectorAll('.dlg button')].find(y=>y.textContent===t);x?.click();return !!x;};
+    });
+    const stCb=id=>eCb(i=>__st(i),id),jsCb=()=>eCb(()=>JSON.stringify(__f.App.pages[0].objs));
+    /* Send backward on a comment shape with no text and no replies: page content at once, one undo step, a toast with Undo */
+    await eCb(()=>{const m=__mk;__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},m('cb',40,60,__cms('cb','',[])),m('cc',140,60,__cms('cc','',[]))],['cb']);});
+    const cb0=await jsCb(),cbS0=await stCb('cb');
+    await eCb(()=>__f.arrange('backward'));await wCb(150);
+    const cb1=await stCb('cb');
+    ok('Send backward on a comment shape with no text or replies: it becomes page content (flat, no ann), in one undo step, a toast with Undo, no dialog',
+      cb1.flat&&cb1.ann===false&&/z-front/.test(cb1.cls)&&!/\bcm\b/.test(cb1.cls)&&cb1.u===cbS0.u+1&&cb1.lab==='Send backward'&&/Now part of the page: other PDF apps won’t list it as a comment\./.test(cb1.t)&&cb1.tundo&&!cb1.dlg&&cb1.order==='cb,fr,cc'&&cb1.dirty,[cbS0,cb1]);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    const cb2=await stCb('cb');
+    ok('Undo makes it a comment again: ann (text, replies, author, date) and the order exactly as before',await jsCb()===cb0&&cb2.ann===true&&cb2.flat===false&&/\bcm\b/.test(cb2.cls)&&cb2.u===cbS0.u,[cb2]);
+    await eCb(()=>__f.History.redoNow());await wCb(150);
+    const cb3=await stCb('cb');
+    ok('Redo makes it page content again',cb3.flat&&cb3.ann===false&&cb3.order==='cb,fr,cc',cb3);
+    /* Send to back: the back zone */
+    await eCb(()=>{__set([__mk('cb',40,60,__cms('cb','',[])),__mk('cc',140,60,__cms('cc','',[]))],['cc']);});
+    await eCb(()=>__f.arrange('back'));await wCb(150);
+    const cb4=await stCb('cc');
+    ok('Send to back on a comment shape: page content in the back zone (z back, z-back class, no cm), one step labelled Send to back',cb4.flat&&cb4.ann===false&&cb4.z==='back'&&/z-back/.test(cb4.cls)&&!/\bcm\b/.test(cb4.cls)&&cb4.u===1&&cb4.lab==='Send to back'&&cb4.tundo,cb4);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    ok('Undo brings the back-zone item back as a comment with no z',await eCb(()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='cc');return !!o.ann&&!o.flat&&o.z===undefined;}));
+    /* the dialog: a comment with text and one reply */
+    const dlgSet=()=>eCb(()=>{const f=__f;__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'reply'}])),__mk('ce',140,60,__cms('ce','',[]))],['cd']);});
+    await dlgSet();const d0=await jsCb(),dS0=await stCb('cd');
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dlgT=await eCb(()=>({title:document.querySelector('.dlg h2,.dlg .dlg-t,.dlg header')?.textContent||'',text:document.querySelector('.dlg').textContent,btns:[...document.querySelectorAll('.dlg button')].map(x=>x.textContent),u:__f.History.undo.length}));
+    ok('the dialog asks first when a comment with text and a reply would become page content: its title, the counts, the command’s name as the button, no undo step yet',/Make it part of the page\?/.test(dlgT.text)&&/Its comment and 1 reply will be deleted\./.test(dlgT.text)&&dlgT.btns.includes('Send backward')&&dlgT.btns.includes('Cancel')&&dlgT.u===dS0.u,dlgT);
+    await SHOT(pCb,'arrange-dialog-flatten.png');
+    await eCb(()=>__f.arrange('back'));await wCb(100);
+    ok('a second Arrange while the dialog is open does nothing (one dialog, nothing changed)',(await eCb(()=>document.querySelectorAll('.dlg').length))===1&&(await jsCb())===d0&&(await stCb('cd')).u===dS0.u);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
+    ok('Cancel leaves everything as it was and adds no undo step',(await jsCb())===d0&&(await stCb('cd')).u===dS0.u&&!(await stCb('cd')).dlg);
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);await pCb.keyboard.press('Escape');await wCb(450);
+    ok('Escape leaves everything as it was and adds no undo step',(await jsCb())===d0&&(await stCb('cd')).u===dS0.u&&!(await stCb('cd')).dlg);
+    /* confirming: a popover open on the item is closed, one undo step */
+    await eCb(()=>{const f=__f,p=f.App.pages[0];f.CmPop.open(p.objs.find(x=>x.id==='cd'),p);});await wCb(200);
+    const popOpen=await eCb(()=>!!__f.CmPop.cur);
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    await eCb(()=>__btn('Send backward'));await wCb(300);
+    const d1=await stCb('cd');
+    ok('confirming makes it page content in one undo step and closes the popover open on it',popOpen&&d1.flat&&d1.ann===false&&d1.u===dS0.u+1&&d1.lab==='Send backward'&&!d1.dlg&&!await eCb(()=>!!__f.CmPop.cur)&&/Now part of the page/.test(d1.t),[popOpen,d1]);
+    await eCb(()=>__f.History.undoNow());await wCb(150);
+    ok('undo brings its comment text and reply back',await eCb(()=>{const o=__f.App.pages[0].objs.find(x=>x.id==='cd');return o.ann.txt==='x'&&o.ann.re.length===1&&o.ann.re[0].txt==='reply'&&o.ann.by==='Me'&&o.ann.at===7&&!o.flat;}));
+    /* several items: the counts are totals, the title and button are plural-neutral */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'a'},{id:'r2',by:'T',at:3,txt:'b'}])),__mk('ce',140,60,__cms('ce','y',[]))],['cd','ce']);});
+    await eCb(()=>__f.arrange('back'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dm=await eCb(()=>document.querySelector('.dlg').textContent);
+    ok('the dialog for several items says Make them part of the page and counts the totals',/Make them part of the page\?/.test(dm)&&/2 comments and 2 replies will be deleted\./.test(dm),dm);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
+    /* two items become page content, only one has comment text: the title is plural, the body gives totals */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[])),__mk('ce',140,60,__cms('ce','',[]))],['cd','ce']);});
+    await eCb(()=>__f.arrange('back'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dmx=await eCb(()=>document.querySelector('.dlg').textContent);
+    ok('the dialog for two items with one comment says Make them part of the page and gives the total, not Its comment',/Make them part of the page\?/.test(dmx)&&/1 comment will be deleted\./.test(dmx)&&!/Its comment/.test(dmx),dmx);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
+    /* a text box asks nothing, and a shape with only a blank text and an empty replies list asks nothing (above) */
+    await eCb(()=>{const f=__f,p=f.App.pages[0],t=__fi.mkText(p,'Hello');Object.assign(t,{id:'ct',x:40,y:200,w:120,h:40,ann:__cms('ct','')});__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},t],['ct']);});
+    await eCb(()=>__f.arrange('backward'));await wCb(200);
+    const ct1=await stCb('ct');
+    ok('a comment text box becomes page content without asking: its text stays',ct1.flat&&ct1.ann===false&&!ct1.dlg&&await eCb(()=>__f.App.pages[0].objs.find(x=>x.id==='ct').type==='text'),ct1);
+    /* the toast's Undo while the dialog is open: the confirm then changes nothing */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cb',40,60,__cms('cb','',[])),__mk('cd',140,60,__cms('cd','x',[{id:'r1',by:'T',at:2,txt:'a'}]))],['cb']);});
+    await eCb(()=>__f.arrange('backward'));await wCb(150);
+    const tu0=await stCb('cb');
+    await eCb(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['cd']);});
+    await eCb(()=>__f.arrange('backward'));await pCb.waitForSelector('.dlg');await wCb(450);
+    await eCb(()=>{[...document.querySelectorAll('.toast button')].find(x=>/Undo/.test(x.textContent))?.click();});await wCb(250);
+    const tu1=await jsCb();
+    await eCb(()=>__btn('Send backward'));await wCb(300);
+    const tu2=await stCb('cd');
+    ok('the toast’s Undo clicked while the dialog is open undoes the first change, and confirming then adds no undo step and changes nothing',tu0.flat&&tu2.u===0&&(await jsCb())===tu1&&await eCb(()=>__f.App.pages[0].objs.filter(o=>o.ann).length)===2&&!tu2.dlg,[tu0,tu2]);
+    /* refusals: a note, a highlight and a measurement stay comments: no undo step, not dirty, the toast says so */
+    for(const [nm,mk] of [['note',()=>({id:'xn',type:'note',color:'#FFD43B',x:40,y:200,w:20,h:20,rot:0,ann:__cms('xn','n')})],['highlight',()=>({id:'xn',type:'markup',kind:'hl',color:'#FFE45E',x:40,y:200,w:100,h:14,rot:0,q:[[0,0,100,0,0,14,100,14]],sel:'x',ann:__cms('xn','h')})],['measurement',()=>__fi.MeasureT.make(__f.App.pages[0],'dist',[40,200,140,200])]]){
+      const rf=await eCb(([mk,nm])=>{const f=__f,p=f.App.pages[0],o=eval('('+mk+')')();if(!p.objs.includes(o)) p.objs.push(o);const id=o.id;
+        __set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},o,__mk('cz',140,60,__cms('cz','z'))],[id]);
+        f.arrange('back');return id;},[mk.toString(),nm]);
+      await wCb(150);
+      const s=await eCb(()=>({u:__f.History.undo.length,dirty:__f.App.dirty,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:!!document.querySelector('.dlg'),ann:__f.App.pages[0].objs.filter(o=>o.ann).length}));
+      ok('Send to back on a '+nm+' at the bottom of the comments: it stays a comment, no undo step, the document not changed, the toast says so',s.u===0&&!s.dirty&&s.t==='Notes, highlights and measurements stay comments.'&&!s.dlg&&s.ann===2,[nm,s]);}
+    /* the file follows the screen: Bring forward on the bottom of three comment shapes and a measurement */
+    const cbN0=(facts(path.join(D7,'test.pdf')).annx?.[0]||[]).length;
+    const cbR=await cwSave('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],A=t=>({by:'Me',at:1,re:[],txt:t});f.History.push('Order');
+      p.objs.push({id:'ro1',type:'shape',shape:'rect',x:40,y:360,w:80,h:50,stroke:'#C00000',sw:2,rot:0,ann:A('A1')},{id:'ro2',type:'shape',shape:'ellipse',x:140,y:360,w:80,h:50,stroke:'#1F5FD6',sw:2,rot:0,ann:A('A2')});
+      const m=__fi.MeasureT.make(p,'dist',[260,380,380,380]);m.ann.re=[{id:'ro_r',by:'Me',txt:'reply',at:2}];
+      p.objs.push({id:'ro3',type:'shape',shape:'rect',x:420,y:360,w:80,h:50,stroke:'#C00000',sw:2,rot:0,ann:A('A3')});f.markDirty();f.objsChanged(p);
+        f.Sel.set(p.id,['ro1']);f.arrange('forward');});});
+    const cbF=facts(cbR.out,{}),cbA=(cbF.annx?.[0]||[]).slice(cbN0).filter(a=>a.irt==null);
+    ok('Bring forward among comments reorders them in the saved file too (annotations in list order, replies skipped): A2, A1, the measurement, A3',cbA.map(a=>a.s==='/Square'||a.s==='/Circle'?a.c:a.s).join()==='A2,A1,/Line,A3',cbA);
+    /* what leaves a flat item alone: made through the real path */
+    await eCb(()=>{const f=__f,p=f.App.pages[0];
+      const ink={id:'ai',type:'ink',color:'#C62828',sw:2,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:__cms('ai','')};
+      __set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('as',40,60,__cms('as','')),ink,__mk('ak',140,120,__cms('ak','keep'))],[]);
+      p.objs.find(o=>o.id==='ai').paths=[[100,200,200,220,300,200]];f.setInk(p.objs.find(o=>o.id==='ai'),[[100,200,200,220,300,200]]);f.objsChanged(p);
+      f.Sel.set(p.id,['as']);f.arrange('back');
+      f.Sel.set(p.id,['ai']);f.arrange('backward');
+      f.Sel.clear();f.setSideTab('comments');f.CmList.render();});
+    await wCb(400);
+    const ab=await eCb(()=>{const f=__f,p=f.App.pages[0],g=id=>p.objs.find(o=>o.id===id);return {as:!('ann' in g('as'))&&g('as').flat===true,ai:!('ann' in g('ai'))&&g('ai').flat===true,ak:!!g('ak').ann,
+      panel:['as','ai','ak'].map(id=>!!document.querySelector('#tp-comments .cm-it[data-o="'+id+'"]')).join()};});
+    ok('items made page content through the real path have no ann and are flat; the Comments panel lists the comment only',ab.as&&ab.ai&&ab.ak&&ab.panel==='false,false,true',ab);
+    const flatJs=()=>eCb(()=>JSON.stringify(['as','ai'].map(id=>__f.App.pages[0].objs.find(o=>o.id===id))));
+    const fl0=await flatJs();
+    await eCb(()=>{__f.CmList.deleteAll();});await pCb.waitForSelector('.dlg');await wCb(450);
+    const da=await eCb(()=>document.querySelector('.dlg').textContent);
+    await eCb(()=>__btn('Delete'));await wCb(300);
+    ok('Delete all comments counts only the real comment, deletes it, and leaves the page-content items alone',/1 comment you added/.test(da)&&await eCb(()=>!__f.App.pages[0].objs.some(o=>o.id==='ak'))&&(await flatJs())===fl0,da);
+    await eCb(()=>__f.History.undoNow());await wCb(200);
+    await eCb(()=>{__f.hiddenInfo();});await pCb.waitForSelector('.hid-row');await wCb(400);
+    const hi=await eCb(()=>[...document.querySelectorAll('.hid-row')].map(r=>r.textContent));
+    await eCb(()=>{const rows=[...document.querySelectorAll('.hid-row')];rows.forEach(r=>{const c=r.querySelector('input');if(c&&!/Comments you added/.test(r.textContent)&&c.checked) c.click();});__btn('Remove');});await wCb(300);
+    ok('Remove hidden information counts only the real comment as “Comments you added” and keeps the page-content items',hi.some(t=>/Comments you added/.test(t)&&/1 comment/.test(t))&&await eCb(()=>!__f.App.pages[0].objs.some(o=>o.id==='ak'))&&(await flatJs())===fl0,hi);
+    await eCb(()=>__f.History.undoNow());await wCb(200);
+    await eCb(()=>{__f.Prefs.set('author','Old');__f.App.pages[0].objs.find(o=>o.id==='ak').ann.by='Old';__f.Author.ask();});await pCb.waitForSelector('.dlg input');
+    await pCb.fill('.dlg input','Newname');await pCb.click('.dlg footer .btn.primary');await wCb(300);
+    ok('the author re-sign changes only comments: the real comment is signed with the new name, the page-content items are untouched',await eCb(()=>__f.App.pages[0].objs.find(o=>o.id==='ak').ann.by==='Newname')&&(await flatJs())===fl0);
+    await pCb.close({runBeforeUnload:false}).catch(()=>{});
+  }
   {/* Bring forward on an image in place: toast, over the caption on screen and in the file; Send backward returns it; the keyboard shortcuts and the Inspector */
     let arI={};
     const arR=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{
@@ -2724,7 +2939,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const tsAt=await tsp.evaluate(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+180*z,r.top+260*z];});
     await tsp.mouse.click(tsAt[0],tsAt[1]);await tsp.waitForSelector('textarea',{timeout:5000});await tsp.keyboard.type('BEHIND');await tsp.keyboard.press('Escape');await tsp.waitForTimeout(150);
     await tsp.keyboard.press('v');await tsp.waitForTimeout(150);
-    const tsState=()=>tsp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/BEHIND/.test(x.text||x.runs?.map?.(r=>r.t||r.text).join('')||JSON.stringify(x)));return {tool:f.App.tool,has:!!o,z:o?.z,sel:o?f.Sel.ids.has(o.id):false,cls:o?(f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+o.id+'"]')?.className||''):''};});
+    const tsState=()=>tsp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/BEHIND/.test(x.text||x.runs?.map?.(r=>r.t||r.text).join('')||JSON.stringify(x)));return {tool:f.App.tool,has:!!o,z:o?.z,sel:o?f.Sel.ids.has(o.id):false,cls:o?(f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||''):''};});
     const ts0=await tsState();
     await tsp.keyboard.press('Control+Shift+[');await tsp.waitForTimeout(300);
     const ts1=await tsState();
@@ -2733,6 +2948,39 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the tour’s Arrange step works as written: after Escape and V the text is selected, Ctrl+Shift+[ sends it to the back zone and Ctrl+Shift+] brings it forward again',
       /Escape/.test(tsStep)&&/V for Select/.test(tsStep)&&ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[tsStep,ts0,ts1,ts2]);
     await tsp.close({runBeforeUnload:false}).catch(()=>{});
+  }
+  {/* the tour's Send to back step, followed on the tour's own Annotate page: R, draw a rectangle over the sentence, the quick bar's Fill (yellow, as the step says), Ctrl+Shift+[ (no V: the shape stays selected after drawing) */
+    const tfp=await b.newPage({viewport:{width:1400,height:900}});tfp.on('pageerror',e=>errs.push(e.message));
+    await tfp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await tfp.goto('http://127.0.0.1:'+HP+'/index.html');await tfp.waitForFunction(()=>window.__f);
+    await tfp.evaluate(()=>{__f.Tour.fresh();});
+    await tfp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const tfStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Send to back/.test(l)&&/Fill/.test(l)&&/Ctrl\+Shift\+\[/.test(l))||'');
+    await tfp.evaluate(()=>__f.goToPage(2));await tfp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[2].id)?.canvas,null,{timeout:15000});await tfp.waitForTimeout(900);
+    /* the sentence's place on the tour's page, from its text layer (page points from the top-left) */
+    const tfSn=await tfp.evaluate(async()=>{const f=__f,p=f.App.pages[2],pg=await [...f.App.sources.values()][0].pdf.getPage(3),it=(await pg.getTextContent()).items.find(i=>/Highlight this sentence/.test(i.str));
+      return it?{x:it.transform[4]-p.view[0],y:p.view[3]-it.transform[5],w:it.width}:null;});
+    await tfp.evaluate(y=>{const f=__f,w=f.Viewer.views.get(f.App.pages[2].id).wrap;let e=w.parentElement;while(e&&!(e.scrollHeight>e.clientHeight+5&&/auto|scroll/.test(getComputedStyle(e).overflowY))) e=e.parentElement;
+      if(e) e.scrollTop+=w.getBoundingClientRect().top+y*f.App.z-e.getBoundingClientRect().top-e.clientHeight*0.4;},tfSn?tfSn.y:0);await tfp.waitForTimeout(500);
+    const tfAt=(x,y)=>tfp.evaluate(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[2].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+    const [tfa,tfb]=tfSn?[await tfAt(tfSn.x-4,tfSn.y-15),await tfAt(tfSn.x+tfSn.w+4,tfSn.y+6)]:[[0,0],[0,0]];
+    await tfp.evaluate(()=>__f.setGroup('comment'));await tfp.waitForTimeout(150);await tfp.keyboard.press('r');await tfp.waitForTimeout(150);
+    await tfp.mouse.move(tfa[0],tfa[1]);await tfp.mouse.down();await tfp.mouse.move((tfa[0]+tfb[0])/2,(tfa[1]+tfb[1])/2,{steps:4});await tfp.mouse.move(tfb[0],tfb[1],{steps:4});await tfp.mouse.up();await tfp.waitForTimeout(250);
+    const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool,page:__f.App.pages.indexOf(__f.Sel.p)}:null;});
+    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});
+    const tfY=await tfp.evaluate(()=>{const s=[...document.querySelectorAll('.sw-grid .sw:not(.none)')].find(x=>{const c=(x.getAttribute('data-c')||'').replace('#','');if(c.length!==6) return false;const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);return r>200&&g>150&&b<100;});if(!s) return null;s.click();return s.getAttribute('data-c');});
+    await tfp.waitForTimeout(200);
+    const tfFill=await tfp.evaluate(()=>__f.Sel.objs()[0]?.fill);
+    await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(500);
+    const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[2],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+    /* the sentence is still readable through the multiplied rectangle: dark pixels in a screenshot of its box */
+    const tfClip=tfSn?{x:tfa[0]+4,y:tfa[1]+2,width:tfb[0]-tfa[0]-8,height:tfb[1]-tfa[1]-4}:null;
+    const tfDark=tfClip?await (async()=>{await tfp.mouse.move(5,5);await tfp.waitForTimeout(200);const buf=await tfp.screenshot({clip:tfClip});
+      return tfp.evaluate(async b64=>{const im=new Image();im.src='data:image/png;base64,'+b64;await im.decode();const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+        const d=x.getImageData(0,0,c.width,c.height).data;let dark=0,yel=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]<240)dark++;if(d[i]>200&&d[i+1]>150&&d[i+2]<190)yel++;}return {dark,yel,n:d.length/4};},buf.toString('base64'));})():null;
+    ok('the tour’s Send to back step works as written on the tour’s own Annotate page: a rectangle drawn over the sentence, given the yellow Fill in the quick bar, goes to the back zone as page content and the sentence stays readable',/part of the page/.test(tfStep)&&!!tfSn&&tfAnn&&tfAnn.shape==='rect'&&tfAnn.ann&&tfAnn.tool==='select'&&tfAnn.page===2&&!!tfY&&String(tfFill).toLowerCase()===tfY&&tfO.flat&&tfO.z==='back'&&!tfO.ann&&tfO.fill===tfFill&&/z-back/.test(tfO.cls)&&!/cm/.test(tfO.cls)&&/Now part of the page/.test(tfO.toast)&&!!tfDark&&tfDark.dark>tfDark.n*0.01&&tfDark.yel>tfDark.n*0.2,[tfStep,tfSn,tfAnn,tfY,tfFill,tfO,tfDark]);
+    if(process.env.SHOTS){await tfp.setViewportSize({width:2600,height:900});await tfp.waitForTimeout(900);await SHOT(tfp,'shot-tour-send-back-wide.png');}
+    await tfp.close({runBeforeUnload:false}).catch(()=>{});
   }
   {/* the screen and the file agree after a sequence that crosses the zones: a shape sent backward (front -> back zone), the photo brought forward (in place -> front), the shape brought forward again */
     const arSeq=async(pg,steps)=>{for(const [id,m] of steps){await pg.evaluate(([id,m])=>{const f=__f,p=f.App.pages[0],o=id==='photo'?p.objs.find(x=>x.type==='image'&&x.from):p.objs.find(x=>x.id===id);f.Sel.set(p.id,[o.id]);f.arrange(m);},[id,m]);await pg.waitForTimeout(150);}};
@@ -2746,6 +2994,79 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     scOk('Arrange: photo to the front, shape to the back, photo back in place, shape to the front',o3);
   }
   await pzo.close({runBeforeUnload:false}).catch(()=>{});
+  /* ----- Flat items in the saved file (v1.3.1): a comment sent behind is page content, drawn the comment way, and not an annotation ----- */
+  {
+    const B0={rot:0},fiAdd=(pg,list)=>pg.evaluate(a=>{const f=__f,p=f.App.pages[0];f.History.push('Flat items');for(const o of a) p.objs.push(o);f.markDirty();f.objsChanged(p);},list);
+    /* each kind with a color of its own (0 or 1 channels, so the operator text is known) */
+    const fiK=(z,dy)=>[
+      {id:'fk_rect',type:'shape',shape:'rect',x:40,y:360+dy,w:80,h:50,fill:'#FF0000',flat:true,z,...B0},
+      {id:'fk_ell',type:'shape',shape:'ellipse',x:140,y:360+dy,w:80,h:50,fill:'#00FF00',flat:true,z,...B0},
+      {id:'fk_box',type:'text',text:'',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,bg:'#FFFF00',x:240,y:360+dy,w:100,h:50,flat:true,z,...B0},
+      {id:'fk_line',type:'line',color:'#FF00FF',sw:8,x:40,y:430+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_arrow',type:'line',color:'#00FFFF',sw:8,a1:'open',x:200,y:430+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_ink',type:'ink',color:'#0000FF',sw:8,paths:[[0,0.5,1,0.5]],x:360,y:560+dy,w:120,h:20,flat:true,z,...B0},
+      {id:'fk_tst',type:'stamp',kind:'text',text:'DRAFT',color:'#800000',x:40,y:480+dy,w:140,h:50,flat:true,z,...B0}].map(o=>{if(!z) delete o.z;return o;});
+    const fiBoxes=dy=>[[50,370+dy,110,400+dy],[160,375+dy,200,395+dy],[250,364+dy,330,376+dy],[60,437+dy,140,443+dy],[210,437+dy,280,443+dy],[380,567+dy,460,573+dy]].map(b=>[0,...b]);/* pdfium: [min lum, R, G, B] per box */
+    const fiWant=[[200,0,0],[0,200,0],[200,200,0],[200,0,200],[0,200,200],[0,0,200]];/* a channel at 200 or more, or 60 or less */
+    const fiHit=(px,want)=>!!px&&want.every((w,i)=>{const v=px[1+i];return w>=200?v>=200:v<=60;});
+    /* the front zone: one comment and the flat items; the annotations are the comment's only */
+    const fiF0=facts(path.join(D7,'test.pdf')),fiN0=(fiF0.annx?.[0]||[]).length;
+    const fiR=await cwSave('test.pdf',{},async pg=>{
+      const asset=await pg.evaluate(async()=>{const f=__f,c=document.createElement('canvas');c.width=20;c.height=20;const x=c.getContext('2d');x.fillStyle='#00FFFF';x.fillRect(0,0,20,20);
+        const bl=await new Promise(r=>c.toBlob(r,'image/png'));return f.Img.adopt(await f.Img.load(new File([bl],'fi.png',{type:'image/png'})));});
+      await fiAdd(pg,[...fiK(null,0),{id:'fk_ist',type:'stamp',kind:'image',asset,x:220,y:480,w:60,h:60,flat:true,rot:0},
+        {id:'fk_cm',type:'shape',shape:'rect',x:420,y:480,w:60,h:50,stroke:'#0000FF',sw:3,fill:'#0000FF',ann:{by:'Me',at:1,txt:'a comment',re:[]},rot:0}]);
+    });
+    const fiF=facts(fiR.out,{px:[...fiBoxes(0),[0,40,480,180,530],[0,230,490,270,530],[0,430,490,470,520]]}),fiS=(fiF.annx?.[0]||[]).slice(fiN0).map(a=>a.s);
+    ok('the front zone: a comment and one flat item of each kind save only the comment as an annotation',fiS.join()==='/Square',fiS);
+    ok('each flat item is in the saved file with its own color (pdfium)',fiWant.every((w,i)=>fiHit(fiF.px[i],w))&&fiF.px[6]?.[0]<130&&fiF.px[7]?.[1]<60&&fiF.px[7]?.[2]>200&&fiF.px[7]?.[3]>200&&fiF.px[8]?.[1]<60,fiF.px);
+    /* the back zone, in place: inside the page's content, multiplied, before the photo */
+    const fiB=await cwSave('images.pdf',{pts:[[180,260]]},async pg=>{await fiAdd(pg,[...fiK('back',0),{id:'fk_over',type:'shape',shape:'rect',x:80,y:300,w:120,h:40,fill:'#FF0000',flat:true,z:'back',rot:0}]);});
+    const fiBF=facts(fiB.out,{cs:1,px:[...fiBoxes(0),[0,40,480,180,530],[0,150,300,250,306],[0,100,333,180,338]]}),fiBC=(fiBF.cs?.[0]||[]),fiBa=fiBC.join('\n'),fiDo=fiBa.lastIndexOf(' Do');
+    ok('back zone: the flat items are multiplied and written before the photo (their color operators come before its Do)',fiBF.multiply>=1&&fiDo>0&&['1 0 0 rg','0 1 0 rg','1 1 0 rg','1 0 1 RG','0 1 1 RG','0 0 1 RG'].every(op=>fiBa.indexOf(op)>=0&&fiBa.indexOf(op)<fiDo)&&/0\.50\d* 0 0 RG/.test(fiBa.slice(0,fiDo)),[fiBF.multiply,fiDo,fiBC.length]);
+    ok('back zone: each flat item shows over the white page, the stamp too, and the one under the photo does not cover it',fiWant.every((w,i)=>fiHit(fiBF.px[i],w))&&fiBF.px[6]?.[0]<130&&fiBF.px[7]?.[2]>35&&fiBF.px[7]?.[2]<90&&fiBF.px[8]?.[1]>200&&fiBF.px[8]?.[2]<60,fiBF.px);
+    /* a page saved as a picture: a see-through back item goes over the picture (drawBelow) */
+    const fiP=await cwSave('images.pdf',{marks:[{id:'fkm1',x:150,y:250,w:300,h:150}]},async pg=>{await fiAdd(pg,[{id:'fk_pic',type:'shape',shape:'rect',x:80,y:600,w:200,h:40,fill:'#FF0000',opacity:0.5,flat:true,z:'back',rot:0}]);await cwApply(pg);});
+    const fiPF=facts(fiP.out,{cs:1,gsbm:1,px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[],fiP0=facts(path.join(D7,'images.pdf')),fiPa=(fiPF.cs?.[0]||[]).join(String.fromCharCode(10)),fiPd=fiPa.indexOf(' Do'),fiPr=fiPa.indexOf('1 0 0 rg'),fiPg=[...fiPa.slice(Math.max(fiPd,0),Math.max(fiPr,0)).matchAll(/\/(\S+) gs/g)].pop(),fiPm=fiPg?(fiPF.gsbm?.[0]||{})['/'+fiPg[1]]:null;
+    ok('a page saved as a picture: a see-through flat back item is drawn over the picture, half red',fiPF.images>=1&&fiPx[1]>230&&fiPx[2]>90&&fiPx[2]<170&&fiPx[3]>90&&fiPx[3]<170,[fiPF.images,fiPx]);
+    ok('a page saved as a picture: it really is a picture (the original images are gone, one image is drawn), and between its Do and the flat item’s color a gs operator sets a Multiply state',fiPF.images<fiP0.images&&fiPd>0&&fiPa.indexOf(' Do',fiPd+1)<0&&fiPr>fiPd&&fiPm==='/Multiply',[fiPF.images,fiP0.images,fiPd,fiPr,fiPg&&fiPg[1],fiPm]);
+    /* a page whose only addition is a flat ink: a new content stream, no /Ink annotation */
+    const fiI=await cwSave('test.pdf',{},async pg=>{await fiAdd(pg,[fiK(null,0).find(o=>o.id==='fk_ink')]);});
+    const fiIF=facts(fiI.out,{cs:1,px:[[0,380,567,460,573]]}),fiI0=facts(path.join(D7,'test.pdf'),{cs:1});
+    ok('a flat ink alone saves as a new content stream with its pixels and no /Ink annotation',(fiIF.cs?.[0]||[]).length>(fiI0.cs?.[0]||[]).length&&/0 0 1 RG/.test((fiIF.cs?.[0]||[]).slice(-1)[0]||'')&&fiHit(fiIF.px[0],[0,0,200])&&!(fiIF.annx?.[0]||[]).some(a=>a.s==='/Ink'),[(fiIF.cs?.[0]||[]).length,(fiI0.cs?.[0]||[]).length,fiIF.px]);
+    /* the screen and the file */
+    const fiSc=[
+      {id:'sk_ell',type:'shape',shape:'ellipse',x:40,y:330,w:120,h:60,stroke:'#1F5FD6',sw:4,dash:true,fill:'#FFF2CC',flat:true,rot:0},
+      {id:'sk_box',type:'text',text:'Hello box',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,bd:'#C00000',bw:3,bg:'#FFFBCC',x:200,y:330,w:140,h:50,flat:true,rot:0},
+      {id:'sk_line',type:'line',color:'#1B7F3B',sw:4,a0:'closed',a1:'open',x:380,y:330,w:160,h:30,flat:true,rot:0},
+      {id:'sk_ink',type:'ink',color:'#7B1FA2',sw:5,paths:[[0,0.8,0.3,0.1,0.6,0.9,1,0.2]],x:40,y:430,w:140,h:60,flat:true,rot:0},
+      {id:'sk_tst',type:'stamp',kind:'text',text:'APPROVED',color:'#2E7D32',x:220,y:430,w:160,h:50,flat:true,rot:0},
+      {id:'sk_arr',type:'line',color:'#0000FF',sw:4,a1:'open',x:420,y:440,w:140,h:30,flat:true,rot:30},
+      {id:'sk_tsr',type:'stamp',kind:'text',text:'RECEIVED',color:'#C62828',x:60,y:560,w:160,h:50,flat:true,rot:30},
+      {id:'sk_fill',type:'shape',shape:'rect',x:280,y:560,w:100,h:60,fill:'#D32F2F',opacity:0.5,flat:true,rot:0},
+      {id:'sk_lo',type:'line',color:'#1565C0',sw:8,x:420,y:570,w:140,h:30,opacity:0.5,flat:true,rot:0}];
+    const fiBx=[[40,330,160,390],[200,330,340,380],[380,330,540,360],[40,430,180,490],[220,430,380,480],[425,420,555,490],[50,530,230,620],[280,560,380,620],[420,570,560,600]],
+      fiNm=['a dashed ellipse','a text box with a border','a line with arrowheads','a pen drawing','a text stamp','an arrow turned 30 degrees','a text stamp turned 30 degrees','a see-through fill-only shape','a see-through line'];
+    /* small boxes where only the right drawing paints (a whole-object box's mean hardly moves if the turn, the dash or a head is lost): ink 1 = the file must show ink there, 0 = it must be blank */
+    const fiSm=[
+      ['the turned arrow’s upper end (a level arrow never reaches it)',[430,420,450,432],1],
+      ['where a level arrow would run (the turned one is clear of it)',[500,449,520,459],0],
+      ['the turned stamp’s bottom border, lower right (a level stamp is above it)',[176,633,184,641],1],
+      ['where a level stamp’s bottom border would run (the turned one is clear of it)',[62,602,105,612],0],
+      ['two periods of the dashed ellipse’s top (gaps, not a solid line)',[85,330,115,334],1],
+      ['the closed arrowhead at the line’s start',[379,335,398,355],1],
+      ['the open arrowhead at the line’s end',[522,335,541,355],1]];
+    const fiBx2=[...fiBx,...fiSm.map(q=>q[1])],fiO=await scRun('test.pdf',{},async pg=>{await fiAdd(pg,fiSc);},fiBx2);
+    fiBx.forEach((_,i)=>ok('a flat item, the screen and the saved file agree: '+fiNm[i],!!fiO.C[i]&&Math.max(...fiO.C[i][0].map((v,k)=>Math.abs(v-fiO.C[i][1][k])))<45,fiO.C[i]));
+    fiSm.forEach(([nm,,ink],i)=>{const c=fiO.C[fiBx.length+i],f=c&&c[1];ok('a flat item, the screen and the saved file agree in a small box: '+nm,!!c&&Math.max(...c[0].map((v,k)=>Math.abs(v-f[k])))<45&&(ink?Math.min(...f)<215:Math.min(...f)>235),c);});
+    /* a measurement listed between two shapes keeps its place in the file, and its reply follows it */
+    const fiM=await cwSave('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],A={by:'Me',at:1,re:[]};f.History.push('Order');
+      p.objs.push({id:'fm_a',type:'shape',shape:'rect',x:40,y:360,w:80,h:50,stroke:'#C00000',sw:2,ann:{...A,txt:'first'},rot:0});
+      const m=__fi.MeasureT.make(p,'dist',[200,380,320,380]);m.ann.re=[{id:'fm_r',by:'Me',txt:'reply',at:2}];
+      p.objs.push({id:'fm_b',type:'shape',shape:'ellipse',x:360,y:360,w:80,h:50,stroke:'#1F5FD6',sw:2,ann:{...A,txt:'second'},rot:0});f.markDirty();f.objsChanged(p);});});
+    const fiMF=facts(fiM.out,{}),fiMA=(fiMF.annx?.[0]||[]).slice(fiN0),fiMi=fiMA.findIndex(a=>a.s==='/Line');
+    ok('a measurement listed between two shapes is saved between them, and its reply follows it',fiMA.map(a=>a.s).join()==='/Square,/Line,/Text,/Circle'&&fiMA[2].irt===fiN0+fiMi,fiMA);
+  }
   /* ----- Text edit interaction fixes (C2-4, C2-9, C2-10, C2-11) ----- */
   await e12(()=>{__f.History.undo.length=0;__f.setTool('edittext');});
   const tl12=await e12(async()=>{const f=__f,p=f.App.pages[0],m=await f.TextModel.get(p),l=m.lines.find(l=>/Costs stayed/.test(l.text));
@@ -3964,7 +4285,7 @@ print(json.dumps(out))`);
       await pF.goto('http://127.0.0.1:'+HP+'/index.html');await pF.waitForFunction(()=>window.__f);
       await pF.evaluate(t=>localStorage.setItem('folio:theme',JSON.stringify(t)),th);await pF.reload();await pF.waitForFunction(()=>window.__f);
       const [fcF]=await Promise.all([pF.waitForEvent('filechooser'),pF.click('#hmain .tile[data-act="open"]')]);
-      await fcF.setFiles(path.join(D7,'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+      await fcF.setFiles(path.join(process.argv[2],'test.pdf'));await pF.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
       await pF.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:220,w:140,h:50,rot:0,fill:'#C00000'},
         {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fz',type:'shape',shape:'rect',x:60,y:395,w:480,h:15,rot:0,fill:'#00C800',z:'back'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:110,color:'#C62828',opacity:0.5,rot:0,mode:'behind',pages:''};f.objsChanged(pg);f.WM.all();});
       await pF.waitForTimeout(900);
@@ -4007,10 +4328,13 @@ print(json.dumps(out))`);
    await pE.evaluate(()=>{const f=__f,pg=f.App.pages[0];pg.objs.push({id:'fw',type:'shape',shape:'rect',x:300,y:290,w:140,h:50,rot:0,fill:'#FFFFFF',whiteout:true},{id:'fr',type:'shape',shape:'rect',x:300,y:360,w:140,h:50,rot:0,fill:'#C00000'},
      {id:'fk',type:'shape',shape:'rect',x:100,y:300,w:120,h:40,rot:0,fill:'#000000'},{id:'fh',type:'markup',kind:'hl',color:'#FFD54F',sel:'x',q:[[0,0,120,0,0,40,120,40]],fixed:true,x:100,y:430,w:120,h:40,rot:0,ann:{by:'Me',at:Date.now(),txt:''}});f.objsChanged(pg);
      f.FD.on=true;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);});
+   await pE.evaluate(()=>{const pg=__f.App.pages[0],B={type:'shape',shape:'rect',x:300,y:480,w:140,h:50,rot:0,fill:'#FFFFFF',stroke:'#1F5FD6',sw:2};pg.objs.push({id:'ffl',...B,flat:true},{id:'fcm',...B,y:550,ann:{by:'Me',at:1,txt:''}});__f.objsChanged(pg);});
    await pE.waitForTimeout(500);
    const eE=await pE.evaluate(()=>{const r=document.documentElement,o=id=>document.querySelector('.ob[data-oid="'+id+'"]'),q=id=>{const e=o(id);return e?{fdx:e.classList.contains('fdx'),bg:e.style.background,bd:e.style.borderColor}:null;};
      const h=o('fh');return {theme:r.dataset.theme,cls:r.className,meta:document.querySelector('meta[name="color-scheme"]')?.content,fw:q('fw'),fr:q('fr'),fk:q('fk'),hl:{fdx:!!h&&h.classList.contains('fdx'),boxes:h?h.querySelectorAll('.fd-q i').length:0,fill:h?.querySelector('.fd-q i')?.style.background||''}};});
    ok('emulated forced dark, Light chosen: Folio shows its own dark theme (data-theme dark, the fd and fd-d classes), not the light one it had',preE.theme==='light'&&!/fd-d/.test(preE.cls)&&eE.theme==='dark'&&/\bfd\b/.test(eE.cls)&&/fd-d/.test(eE.cls)&&eE.meta==='dark',[preE,eE.theme,eE.cls,eE.meta]);
+   {const fx=await pE.evaluate(()=>['ffl','fcm'].map(id=>{const e=document.querySelector('.ob[data-oid="'+id+'"]');return {fdx:e.classList.contains('fdx'),bg:e.style.background};}));
+    ok('emulated forced dark: a flat white shape draws like its comment twin (no fdx, no inline background)',fx.every(x=>!x.fdx&&!x.bg),JSON.stringify(fx));}
    ok('emulated forced dark: the whiteout and the highlight carry inverted inline colors (the fdx class; the highlight as boxes cut to shape), red and black shapes keep theirs untouched',eE.fw?.fdx&&eE.fw.bg==='rgb(0, 0, 0)'&&eE.fr&&!eE.fr.fdx&&eE.fr.bg==='rgb(192, 0, 0)'&&eE.fk&&!eE.fk.fdx&&eE.fk.bg==='rgb(0, 0, 0)'&&eE.hl.fdx&&eE.hl.boxes===1&&eE.hl.fill==='rgb(0, 42, 176)',[eE.fw,eE.fr,eE.fk,eE.hl]);
    const pvE=await pE.evaluate(()=>{const f=__f;f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.ToolOpts.open('pen',document.querySelector('#top')||document.body);
      const cv=document.querySelector('.to-prev canvas'),k=cv.width/224,d=cv.getContext('2d').getImageData(Math.round(14*k),Math.round(40*k),1,1).data,w=cv.getContext('2d').getImageData(2,2,1,1).data;
@@ -4106,11 +4430,18 @@ print(json.dumps(out))`);
   await p25.keyboard.press('Backspace');await p25.keyboard.press('Escape');await p25.waitForTimeout(250);
   const m25b=await vals25(),live25=await e25(()=>document.querySelectorAll('#pages .ly-mlive').length);
   ok('Perimeter (double-click finishes) and Area (Enter finishes); Backspace and Escape leave an unfinished one out',m25b.join()==='dist 20.00 ft,perim 30.00 ft,area 200.00 ft\u00b2'&&live25===0,[m25b,live25]);
+  await e25(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='perim');o.ann.re=[{id:'mrp1',by:'Tester',txt:'check this',at:Date.now()}];});/* a reply: it must follow its measurement in the file */
   const [dl40]=await Promise.all([p25.waitForEvent('download',{timeout:30000}),p25.click('#top [data-act="save"]')]);
   const f40=path.join(D7,'measures.pdf');await dl40.saveAs(f40);
-  let A40=[];try{A40=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else ''] for a in P.pages[0].Annots]))`,`${f40}`]).toString());}catch(e){}
+  await e25(()=>{delete __f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='perim').ann.re;});
+  let A40=[];try{A40=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;P=pikepdf.open(sys.argv[1]);A=list(P.pages[0].Annots);og=[a.objgen for a in A];print(json.dumps([[str(a.Subtype),str(a.get('/IT','')),str(a.get('/Contents','')),str(a.Measure.R) if '/Measure' in a else '',('/AP' in a and '/N' in a.AP and len(a.AP.N.read_bytes())>20),len(a.get('/L',[])),len(a.get('/Vertices',[])),[round(float(x)) for x in a.Rect],og.index(a.IRT.objgen) if '/IRT' in a and a.IRT.objgen in og else None,str(a.get('/T',''))] for a in A]))`,`${f40}`]).toString());}catch(e){}
   const has40=(s,it,t)=>A40.some(a=>a[0]===s&&a[1]===it&&a[2]===t&&a[3]==='1 in = 10 ft');
   ok('saved as Line, PolyLine and Polygon annotations with their values and the scale',has40('/Line','/LineDimension','20.00 ft')&&has40('/PolyLine','/PolyLineDimension','30.00 ft')&&has40('/Polygon','/PolygonDimension','200.00 ft\u00b2'),A40);
+  {const M40=A40.filter(a=>a[1]),L40=M40.find(a=>a[0]==='/Line'),P40=M40.find(a=>a[0]==='/PolyLine'),G40=M40.find(a=>a[0]==='/Polygon'),ip=A40.indexOf(P40),rep=A40[ip+1];
+   ok('each saved measurement has an appearance, a /Line of 4 numbers, 3 vertices (6 numbers) for the PolyLine and the Polygon, and a rectangle',M40.length===3&&M40.every(a=>a[4]&&a[7].every(Number.isFinite)&&a[7][2]>a[7][0]&&a[7][3]>a[7][1])&&L40[5]===4&&P40[6]===6&&G40[6]===6,A40);
+   ok('a measurement’s reply is saved right after it, in reply to it',!!rep&&rep[0]==='/Text'&&rep[2]==='check this'&&rep[8]===ip&&A40.filter(a=>a[8]!=null).length===1,A40);
+   let X40={};try{X40=JSON.parse(PYX([`-c`,`import sys,json,pypdfium2 as pd;im=pd.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('RGB');red=lambda x0,x1,y0,y1:sum(1 for x in range(x0,x1) for y in range(y0,y1) if (lambda c:c[0]>150 and c[1]<110 and c[2]<110)(im.getpixel((x,y))));print(json.dumps({'dist':red(100,244,297,304),'perim':red(110,240,397,404),'area':red(320,464,297,304)}))`,`${f40}`]).toString());}catch(e){}
+   ok('pdfium draws each measurement’s line in the saved file (its appearance resources survive)',X40.dist>100&&X40.perim>100&&X40.area>100,X40);}
   await e25(()=>{for(let i=0;i<4;i++) __f.History.undoNow();});await p25.waitForTimeout(300);
   const u25=await labs25();
   ok('undo takes back the area, the perimeter, the label’s move, then the scale',u25.join()==='2.00 in',u25);

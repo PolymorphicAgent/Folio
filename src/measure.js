@@ -236,32 +236,26 @@ PageOps.prototype.measure=async function(o,P,t){
   const B=mBounds([...P,lx-bw/2,ly-bh/2,lx+bw/2,ly+bh/2]),m=sw+6;
   return [B[0]-m,B[1]-m,B[2]+m,B[3]+m].map(v=>+nf(v));
 };
-{
-  const c0=PdfWriter.prototype.comments;
-  PdfWriter.prototype.comments=async function(pg,p){
-    await c0.call(this,pg,p);
-    const list=p.objs.filter(o=>o.type==='measure'&&o.ann&&(o.pts||[]).length>=4);
-    if(!list.length) return;
-    const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
-    let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
-    if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
-    for(const o of list){
-      const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
-      const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
-      const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
-        CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
-        IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
-        Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
-        AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
-      if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
-      if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
-      const ref=ctx.register(ctx.obj(A));
-      arr.push(ref);
-      for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
-    }
-  };
-}
+/* A measurement as an annotation (with its replies): PdfWriter.comments (save.js) calls this where a comment has no routine of its own
+   (type 'measure'), so measurements are written in the page's list order like every other comment. Returns false when there is nothing to write. */
+PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
+  if(o.type!=='measure'||!o.ann||(o.pts||[]).length<4) return false;
+  const {PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
+  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+  const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
+  const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
+  const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
+    CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
+    IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
+    Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+    AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
+  if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
+  if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
+  const ref=ctx.register(ctx.obj(A));
+  arr.push(ref);
+  for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
+  return true;
+};
 /* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures) */
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{

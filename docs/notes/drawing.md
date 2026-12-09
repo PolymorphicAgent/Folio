@@ -22,5 +22,7 @@ A drawing is one `ink` object: `paths` are flat point lists normalized 0 to 1 in
 - **Stylus only** is one setting (`Prefs stylusOnly`) for both tools. A finger pans (`Pen.touchPan`); a stylus press marks the stylus busy (`Pen.penDown`) so a palm during it neither pans nor draws nor erases.
 - **Size**: `[` and `]` (onKeyDown, by the character typed) call the tool's `size(dir)`; `stepLadder` steps through `PEN_LADDER` and `ER_LADDER`. The ring (`PenRing`) is the eraser's diameter 2*R*zoom, at least 6 px.
 
+- **Flat drawings (v1.3.1):** a pen drawing sent behind the comments is page content (`flat`, no `ann`). The Eraser skips it (it works on `o.ann` only), so rubbing across it changes nothing and leaves no undo step; select and delete it instead. The Pen doesn't join a new stroke to it (`Pen.last` is cleared when a drawing is flattened, and the join test needs `ann`).
+
 ## Known gaps
 See status.md: the file's Line, Square, Circle and other kinds without point data erase anywhere in their rectangle; a file's pen drawing goes whole; no pressure.
