@@ -3858,7 +3858,7 @@ const Overlay={
     b.style.left=clamp(C.x,minX,Math.max(minX,maxX))+'px';b.style.top=top+'px';
   },
   buildBar(items){
-    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>o.locked?1:0).join('');
+    const key=(Hooks.barKey?.()||'')+[...Sel.ids].join(',')+'|'+items.map(o=>(o.locked?1:0)+(o.ann?'a':'')).join('');
     if(key===this.barKey) return;
     this.barKey=key;
     const b=this.bar,p=Sel.p,one=items.length===1?items[0]:null,locked=items.every(o=>o.locked);
@@ -4157,17 +4157,41 @@ function nudge(dx,dy){
   for(const o of items){o.x+=nx;o.y+=ny;}
   objsChanged(p);
 }
+let arranging=false;/* a command waits for its dialog: no second one meanwhile */
 function arrange(mode){
   const p=Sel.p;
-  if(!p||!Sel.ids.size) return;
+  if(!p||!Sel.ids.size||arranging) return;
   /* decide first: a command that changes nothing leaves no undo step and doesn't mark the document changed */
   const plan=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
   if(!plan.changed){if(plan.msg) toast(plan.msg);return;}
+  /* comments that become page content lose their text and replies: ask first (a text box has neither) */
+  const ask=o=>{const c=cmCount(o);return o.type!=='text'&&(c.txt||c.re>0);};
+  const asked=p.objs.filter(o=>plan.flat.has(o.id)&&ask(o));
+  if(!asked.length) return arrangeDo(p,plan,mode);
+  const items=asked.map(cmCount),n=items.length,tx=items.filter(c=>c.txt).length,re=items.reduce((t,c)=>t+c.re,0);
+  const one=n===1&&plan.flat.size===1,reps=re===1?'1 reply':re+' replies',what=one?(tx&&re?`Its comment and ${reps} will be deleted.`:tx?'Its comment will be deleted.':`Its ${reps} will be deleted.`)
+    :`${[tx?plural(tx,'comment'):'',re?reps:''].filter(Boolean).join(' and ')} will be deleted.`;
+  arranging=true;
+  const label={back:'Send to back',backward:'Send backward'}[mode]||'OK';
+  Dialog.confirm(plan.flat.size===1?'Make it part of the page?':'Make them part of the page?',what,label,'danger').then(yes=>{
+    arranging=false;
+    if(!yes||Sel.p!==p||!App.pages.includes(p)) return;/* undo during the dialog replaced the page's objects: nothing to apply */
+    const again=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));
+    if(!again.changed) return;
+    const had=new Set(asked.map(o=>o.id));
+    if(p.objs.some(o=>again.flat.has(o.id)&&ask(o)&&!had.has(o.id))) return;
+    arrangeDo(p,again,mode);
+  },()=>{arranging=false;});
+}
+function arrangeDo(p,plan,mode){
+  if(CmPop.cur&&plan.flat.has(CmPop.cur.o.id)) CmPop.close();
+  if(Pen.last&&plan.flat.has(Pen.last.id)) Pen.last=null;
   History.push({front:'Bring to front',back:'Send to back',forward:'Bring forward',backward:'Send backward'}[mode]);
   const byId=new Map(plan.objs.map(o=>[o.id,o]));
   for(const [id,z] of plan.z){const o=byId.get(id);if(z===undefined) delete o.z;else o.z=z;}
+  for(const id of plan.flat){const o=byId.get(id);delete o.ann;o.flat=true;}
   p.objs=plan.objs;
-  if(plan.msg) toast(plan.msg);
+  if(plan.msg) toast(plan.msg,plan.flat.size?{action:{label:'Undo',run:()=>History.undoNow()}}:undefined);
   objsChanged(p);Inspector.render();/* the image's note depends on where it stands */
 }
 function toggleLock(){
@@ -6236,6 +6260,10 @@ function headSvg(kind,x,y,dir,sw,c){
 
 /* ===== Comment object types ===== */
 const cmClass=(el,o)=>el.classList.toggle('cm',!!o.ann);
+/* Decides the look and the editing UI (style panels, quick bar), not the zone and not the class: an item sent behind the page's content (o.flat) keeps its comment look */
+const cmLook=o=>!!(o&&(o.ann||o.flat));
+/* What a comment would lose when it becomes page content: whether it has comment text, and how many replies */
+const cmCount=o=>({txt:!!String(o.ann?.txt||'').trim(),re:o.ann?.re?.length||0});
 const opac=(el,o)=>{el.style.opacity=o.opacity!=null&&o.opacity<1?String(o.opacity):'';};
 function svgIn(el,w,hh){
   let s=el._svg;
@@ -6356,7 +6384,7 @@ ObjTypes.ink={
   const paint0=ObjTypes.shape.paint;
   Object.assign(ObjTypes.shape,{
     paint(o,el,v){
-      if(!o.stroke&&!o.ann){if(el._svg){el._svg.remove();el._svg=null;}paint0(o,el,v);cmClass(el,o);return;}
+      if(!o.stroke&&!cmLook(o)){if(el._svg){el._svg.remove();el._svg=null;}paint0(o,el,v);cmClass(el,o);return;}
       place(el,o);cmClass(el,o);opac(el,o);
       const st=el.style;st.background=st.border=st.borderRadius='';
       const s=svgIn(el,o.w,o.h),sw=o.stroke?o.sw||1:0,W=Math.max(0,o.w-sw),H=Math.max(0,o.h-sw);
@@ -6374,7 +6402,7 @@ ObjTypes.ink={
     el.style.background=o.bg||'';el.firstChild.style.background='';
     el.style.boxShadow=o.bd?`inset 0 0 0 ${zpx(o.bw||1)} ${o.bd}`:'';
   };
-  ObjTypes.text.label=o=>o?.ann?'text box':'text';
+  ObjTypes.text.label=o=>cmLook(o)?'text box':'text';
 }
 
 /* ===== Text markup: highlight, underline, strikethrough ===== */
@@ -6598,7 +6626,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     e.preventDefault();
     if(TextEdit.on) TextEdit.done();
     const v=hit.v,p=hit.p,st=CmStyle.get('ink'),L=Pen.last;
-    let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'):null;
+    let o=L&&L.p===p.id&&performance.now()-L.t<1500?p.objs.find(x=>x.id===L.id&&x.type==='ink'&&x.ann):null;
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
@@ -6832,7 +6860,7 @@ function widthSel(o,p){
 }
 const palOf=o=>o.type==='note'||(o.type==='markup'&&o.kind==='hl')?HLP:PALETTE;
 BarHooks.push((b,btn,items,p,one)=>{
-  if(!one?.ann||one.type==='text') return;
+  if(!cmLook(one)||one.type==='text') return;
   const t=one.type,keep=e=>e.preventDefault();
   const sw=(c,label,fn,none,pal)=>h('button',{type:'button',class:'sb',title:label,'aria-label':label,onpointerdown:keep,
     html:`<span class="swc${c?'':' nofill'}" style="background:${c?esc(c):''}"></span>`,onclick:ev=>colorPop(ev.currentTarget,c,fn,none,pal)});
@@ -6841,7 +6869,7 @@ BarHooks.push((b,btn,items,p,one)=>{
   if(t==='shape') b.append(sw(one.stroke,'Border color',c=>cmSet([one],p,{stroke:c},'Change color','bar'),true,PALETTE),sw(one.fill,'Fill color',c=>cmSet([one],p,{fill:c},'Change fill','bar'),true,PALETTE));
   else if(!ObjTypes[t]?.noColor?.(one)) b.append(sw(one.color,'Color',c=>cmSet([one],p,{color:c||CM_DEF[cmKind(one)]?.color||'#000000'},'Change color','bar'),false,ObjTypes[t]?.palette||palOf(one)));
   if(t==='shape'||t==='line'||t==='ink') b.append(widthSel(one,p));
-  b.append(btn('comment',t==='note'?'Open note':'Comment',()=>CmPop.open(one,p),t==='note'?'Open':null));
+  if(one.ann) b.append(btn('comment',t==='note'?'Open note':'Comment',()=>CmPop.open(one,p),t==='note'?'Open':null));
 });
 MenuHooks.push((L,items,p,locked)=>{
   const one=items.length===1?items[0]:null;
@@ -6920,15 +6948,16 @@ bus.on('cmtext',o=>{
   if(S?.o===o&&document.activeElement!==S.ta){S.ta.value=o.ann.txt||'';CmPop.grow(S.ta);}
   if(P?.o===o&&P.ta.isConnected&&document.activeElement!==P.ta) P.ta.value=o.ann.txt||'';
 });
-for(const t of ['note','markup','line','ink']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),cmSec(o,p,lk));
+for(const t of ['note','markup']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),cmSec(o,p,lk));
+for(const t of ['line','ink']) ObjTypes[t].panel=(o,p,lk)=>h('div',null,styleSec(o,p,lk),o.ann?cmSec(o,p,lk):null);
 {
   const shape0=ObjTypes.shape.panel,text0=ObjTypes.text.panel;
-  ObjTypes.shape.panel=(o,p,lk)=>o.ann?h('div',null,styleSec(o,p,lk),cmSec(o,p,lk)):shape0(o,p,lk);
+  ObjTypes.shape.panel=(o,p,lk)=>cmLook(o)?h('div',null,styleSec(o,p,lk),o.ann?cmSec(o,p,lk):null):shape0(o,p,lk);
   ObjTypes.text.panel=(o,p,lk)=>{
     const s=text0(o,p,lk);
-    if(!o.ann) return s;
+    if(!cmLook(o)) return s;
     s.append(colorRow('Border',o.bd||'',c=>cmSet([o],p,{bd:c},'Change border'),lk,true));
-    return h('div',null,s,cmSec(o,p,lk));
+    return o.ann?h('div',null,s,cmSec(o,p,lk)):s;
   };
 }
 
@@ -7225,8 +7254,11 @@ function movedOut(o){
 
 /* ===== Stacking zones (pure, unit-tested) ===== */
 /* Objects that can go behind the page's content: added images, shapes (not whiteout), text and marks (multiplied under
-   its ink), and images taken from the PDF (back in their own place among it). Comments and fields stay on top. */
-const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout));
+   its ink), images taken from the PDF (back in their own place among it), and annotate items already made page content
+   (o.flat: lines, pen drawings and stamps; shapes and text pass anyway). Comments and fields stay on top. */
+const zOk=o=>!o.ann&&(o.type==='image'||o.type==='mark'||o.type==='text'||(o.type==='shape'&&!o.whiteout)||(!!o.flat&&(o.type==='line'||o.type==='ink'||o.type==='stamp')));
+/* Comments that Send backward / Send to back can turn into page content (the rest stay comments) */
+const FLAT_T=['shape','line','ink','text','stamp'],flatOk=o=>!!o.ann&&FLAT_T.includes(o.type);
 /* In front of the page's content: brought there (Arrange), or moved and not sent back; else in its own place */
 const fromFront=o=>!!o?.from&&(o.z==='front'||(o.z!=='back'&&movedOut(o)));
 /* Multiplied: an object with the blend, or an added one sent to the back (it shows through the page's ink) */
@@ -7255,16 +7287,21 @@ function orderUnknown(objs,pid){
   return ip.length>1&&ip.some(o=>o.from.n==null);
 }
 /* Arrange on one page, as a plan: objs (the page's list), the selected ids, a mode (front, back, forward, backward) and the
-   images' content order (nOf). Returns {objs, z, msg, changed, cross}: the new list, a Map of id to the z to set (undefined
-   deletes it), a toast text ('' for none), whether anything changes and what a zone crossing was ('front', 'back' or ''). The order
+   images' content order (nOf). Returns {objs, z, msg, changed, cross, flat, stayed}: the new list, a Map of id to the z to set (undefined
+   deletes it), a toast text ('' for none), whether anything changes, what a zone crossing was ('front', 'back' or '') and two Sets of
+   ids: flat (comments that become page content: the caller deletes their ann and sets flat) and stayed (comments that were asked
+   to go behind and can't: notes, highlights, measurements). The order
    is the page's one order: the back zone (Behind), images in place (fixed: content order), the front zone. Forward and
    backward step over a neighbor in the same zone; past the end of a zone they cross into the next (an added object between the back
    and front zones, an image in place into the front zone and, moved or unmoved, back to its place); front and back go to the
-   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order; comments, fields and links
-   are never moved. Whiteout and other front-only things move within the front zone but can't go behind the content. */
+   far end. Locked objects keep their place; covers and redboxes (not selectable) keep their order. Comments are one list above the
+   front zone: forward and backward swap them with their neighbor comment, front and back go to its ends (fields and links keep
+   their places). Backward from the bottom of the comments steps down past the front zone's top item and back goes past all of
+   it: a shape, line, pen drawing, text box or stamp then becomes page content (flat), the rest stay comments. Whiteout and other
+   front-only things move within the front zone but can't go behind the content. */
 function arrangePlan(objs,pid,selIds,mode,nOf){
   const S=selIds instanceof Set?selIds:new Set(selIds||[]),Z=stackZones(objs,pid,nOf);
-  const noop=msg=>({objs,z:new Map(),msg,changed:false,cross:''});
+  const noop=(msg,stayed)=>({objs,z:new Map(),msg,changed:false,cross:'',flat:new Set(),stayed:stayed||new Set()});
   const sel=objs.filter(o=>S.has(o.id)&&selectable(o));
   if(!sel.length) return noop('');
   if(sel.every(o=>o.locked)) return noop('Locked objects keep their place');
@@ -7272,7 +7309,8 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
   const B=Z.back.slice(),P=Z.inPlace.filter(selectable),F=Z.front.filter(selectable),A=Z.ann.filter(selectable);
   const canBack=o=>zOk(o)&&(!o.from||o.from.p===pid);
   const rz=o=>movedOut(o)?'back':undefined;/* an image returning to its place */
-  const refused=Z.ann.filter(is),fz=new Map();
+  const refused=Z.ann.filter(o=>is(o)&&!o.ann),fz=new Map();
+  const C0=A.filter(o=>o.ann);let Cn=C0,flatC=[],stayC=[];
   const up=a=>{for(let i=a.length-2;i>=0;i--) if(is(a[i])&&!is(a[i+1])) [a[i],a[i+1]]=[a[i+1],a[i]];return a;};
   const down=a=>{for(let i=1;i<a.length;i++) if(is(a[i])&&!is(a[i-1])) [a[i],a[i-1]]=[a[i-1],a[i]];return a;};
   let Bn=B,Fn=F,leaveP=[],cross='',fromP=false,toBack=false,toPlace=false;
@@ -7282,6 +7320,7 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     fromP=pp.length>0;toFront(b);toFront(pp);
     Bn=B.filter(o=>!is(o));Fn=[...F.filter(o=>!is(o)),...b,...pp,...F.filter(is)];
     leaveP=pp;cross=b.length||pp.length?'front':'';
+    Cn=[...C0.filter(o=>!is(o)),...C0.filter(is)];
   }else if(mode==='forward'){
     Bn=B.slice();const ex=[];
     while(Bn.length&&is(Bn[Bn.length-1])) ex.unshift(Bn.pop());
@@ -7289,12 +7328,16 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     const pp=P.filter(is);fromP=pp.length>0;
     toFront(ex);toFront(pp);leaveP=pp;
     Fn=[...ex,...pp,...up(F.slice())];cross=ex.length||pp.length?'front':'';
+    Cn=up(C0.slice());
   }else if(mode==='back'){
     const mv=[...B.filter(is),...F.filter(o=>is(o)&&canBack(o))],add=mv.filter(o=>!o.from),ret=mv.filter(o=>o.from);
     for(const o of F) if(is(o)&&!canBack(o)) refused.push(o);
     for(const o of add) if(o.z!=='back') fz.set(o.id,'back');
     for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
-    Bn=[...add,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
+    flatC=C0.filter(o=>is(o)&&flatOk(o));stayC=C0.filter(o=>is(o)&&!flatOk(o));
+    for(const o of flatC) fz.set(o.id,'back');
+    Cn=[...stayC,...C0.filter(o=>!is(o)&&!stayC.includes(o)&&!flatC.includes(o))];
+    Bn=[...add,...flatC,...B.filter(o=>!is(o))];Fn=F.filter(o=>!ret.includes(o)&&!add.includes(o));
     toBack=F.some(o=>add.includes(o));toPlace=ret.length>0;
     cross=toBack||toPlace?'back':'';
     P.push(...ret);
@@ -7308,18 +7351,34 @@ function arrangePlan(objs,pid,selIds,mode,nOf){
     for(const o of ret){const v=rz(o);if(o.z!==v) fz.set(o.id,v);}
     Bn=[...Bn,...add];P.push(...ret);toBack=add.length>0;toPlace=ret.length>0;
     cross=ex.length?'back':'';
+    /* the comments at the bottom of their list step down past the front zone's top item; the ones that can't be page content stay */
+    let nb=0;while(nb<C0.length&&is(C0[nb])) nb++;
+    flatC=C0.slice(0,nb).filter(flatOk);stayC=C0.slice(0,nb).filter(o=>!flatOk(o));
+    Cn=down([...stayC,...C0.slice(nb)]);
+    if(flatC.length){
+      const at=Fn.length&&is(Fn[Fn.length-1])?Fn.length:Math.max(Fn.length-1,0);
+      Fn.splice(at,0,...flatC);
+    }
   }
   const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
-  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F);
-  const refMsg=!refused.length?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
-    :refused.find(o=>o.ann)?'Comments stay in front of the page’s content.':refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
+  const flat=new Set(flatC.map(o=>o.id)),stayed=new Set(stayC.map(o=>o.id)),cmoved=!same(Cn,C0);
+  const changed=fz.size>0||!same(Bn,B)||!same(Fn,F)||cmoved||flat.size>0;
+  const stayMsg='Notes, highlights and measurements stay comments.';
+  const refMsg=!refused.length&&!stayed.size?'':refused.find(o=>o.whiteout)?'Whiteout stays in front of the page’s content: behind it, it couldn’t cover anything.'
+    :stayed.size?stayMsg:refused.find(o=>o.type==='field')?'Form fields stay in front of the page’s content.':'This stays in front of the page’s content.';
   if(!changed){
     const mov=sel.filter(is);
-    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'));
+    return noop(refMsg||(mode==='front'||mode==='forward'?'Already at the front':mov.every(o=>P.includes(o))?'Already in its place among the page’s content':'Already at the back'),stayed);
   }
-  const msg=cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):refMsg;
-  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A];
-  return {objs:out,z:fz,msg,changed:true,cross};
+  /* only comments swapped places: a selected field or link next to them is no refusal worth a toast */
+  const cOnly=cmoved&&!flat.size&&!fz.size&&same(Bn,B)&&same(Fn,F)&&!stayed.size;
+  const msg=flat.size?(stayed.size?'Notes, highlights and measurements stay comments; the rest is now part of the page.':flat.size>1?'Now part of the page: other PDF apps won’t list them as comments.':'Now part of the page: other PDF apps won’t list it as a comment.')
+    :cross==='front'?(fromP?'Text printed on it no longer covers it':'In front of the page’s content'):cross==='back'?(toBack?'Behind the page’s content':'Back in its place among the page’s content'):cOnly?'':refMsg;
+  /* the comments in their new order in the comments' slots (fields and links keep theirs; slots of comments that left are dropped) */
+  let ci=0;const A2=[];
+  for(const a of A){if(!a.ann) A2.push(a);else if(ci<Cn.length) A2.push(Cn[ci++]);}
+  const pset=new Set(P),out=[...objs.filter(o=>!selectable(o)),...Bn,...objs.filter(o=>pset.has(o)&&!leaveP.includes(o)),...Fn,...A2];
+  return {objs:out,z:fz,msg,changed:true,cross,flat,stayed};
 }
 /* Objects dropped on another page: taken-out images go in at the bottom of its front zone (before the first selectable front
    object, else the end), the rest at the end. An image from another page loses a z of 'back' (it means nothing there: it stays in the front zone).
@@ -8878,7 +8937,7 @@ ObjTypes.stamp={
   },
   dbl:cmOpen,
   panel(o,p,lk){
-    if(o.kind==='image') return h('div',null,cmSec(o,p,lk));
+    if(o.kind==='image') return o.ann?h('div',null,cmSec(o,p,lk)):null;
     const t=h('input',{class:'field',value:o.text||'','aria-label':'Stamp text',disabled:lk||null});
     t.addEventListener('change',()=>{
       const v=t.value.trim().slice(0,60);
@@ -8890,7 +8949,7 @@ ObjTypes.stamp={
     sub.addEventListener('change',()=>ObjPanel.edit(p,'Change stamp',()=>{if(sub.checked){o.sub=subLine();o.r2=textRatio(o.sub,false);}else{delete o.sub;delete o.r2;}}));
     return h('div',null,h('section','sec',h('h2',null,'Stamp'),h('label','nf-wrap ff-row',h('span','nf-l','Text'),t),
       colorRow('Color',o.color||'',c=>ObjPanel.edit(p,'Change color',()=>{o.color=c||'#C62828';}),lk,false,STAMP_PAL),
-      h('label','chk ff-chk',sub,h('span',null,'Your name and the date'))),cmSec(o,p,lk));
+      h('label','chk ff-chk',sub,h('span',null,'Your name and the date'))),o.ann?cmSec(o,p,lk):null);
   }
 };
 /* Image stamps you've used are kept on this device (Prefs `stamps`, small copies) */
@@ -9912,6 +9971,8 @@ class FormRes{
 }
 const annSub=o=>({note:'Text',line:'Line',ink:'Ink',text:'FreeText',stamp:'Stamp',shape:o.shape==='ellipse'?'Circle':'Square',markup:({hl:'Highlight',ul:'Underline',so:'StrikeOut'})[o.kind]||'Highlight'})[o.type];
 function annSubj(o){const L=ObjTypes[o.type]?.label,t=String((typeof L==='function'?L(o):L)||o.type);return t[0].toUpperCase()+t.slice(1);}
+/* The comment way of drawing, by object type: the comments' appearances and the flat items (page content) use the same routines */
+const CM_DRAW={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'};
 class PageOps{
   constructor(w,pg,R){this.w=w;this.pg=pg;this.R=R||new PageRes(pg);this.s='';this.names=new Map();}
   res(kind,ref,mk){const k=kind+ref.tag;let n=this.names.get(k);if(!n){n=mk().toString();this.names.set(k,n);}return n;}
@@ -10043,11 +10104,13 @@ class PageOps{
     this.s+=s+'Q\n';
   }
   /* One object of the page, whatever its type (the writer's dispatcher). bm: the blend it is drawn with ('Multiply' for the back zone),
-     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here. */
+     for this object only. A cover under a taken-out image (under-patch) is drawn by the in-place zone, and fields and comments aren't drawn here;
+     a flat item (a comment sent behind, page content now) is drawn the comment way (CM_DRAW), so its look is the comment's. */
   async obj(o,v,bm){
     this._bm=bm||null;
     try{
-      if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
+      if(o.flat&&CM_DRAW[o.type]) await this[CM_DRAW[o.type]](o,v);
+      else if(o.type==='patch'){if(!o.under) this.patch(o,v);}/* a text edit's cover isn't needed once its text is gone */
       else if(o.type==='image') await this.image(o,v);
       else if(o.type==='text') await this.text(o,v);
       else if(o.type==='shape') this.shape(o,v);
@@ -10089,13 +10152,13 @@ class PdfWriter{
      Replies are Text annotations in reply to them (IRT), with nothing to draw. */
   async comments(pg,p){
     const list=p.objs.filter(o=>o.ann);
-    if(!list.length) return;
+    if(!list.length) return;/* (a measurement has no routine here: measure.js's annMeasure writes it, in its place in the list) */
     const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),D=t=>PDFString.fromDate(new Date(t||Date.now()));
     let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
     for(const o of list){
-      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw={note:'note',markup:'markup',line:'line',ink:'ink',shape:'shapeCm',text:'textBox',stamp:'stamp'}[o.type];
-      if(!draw) continue;
+      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw=CM_DRAW[o.type];
+      if(!draw){if(o.type==='measure') await this.annMeasure?.(pg,p,o,arr);continue;}
       await g[draw](o,v);
       const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?inkPad(o,sw):o.type==='note'||o.type==='markup'?1:0);
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
@@ -12957,7 +13020,7 @@ const FDX={
   const S=ObjTypes.shape,s0=S.paint;
   S.paint=function(o,el,v){
     s0.call(this,o,el,v);
-    const on=FD.on&&!o.ann&&fdBg(o.fill);/* whiteout and plain shapes; comment shapes draw in SVG */
+    const on=FD.on&&!cmLook(o)&&fdBg(o.fill);/* whiteout and plain shapes; comment shapes and flat ones (sent behind) draw in SVG */
     el.classList.toggle('fdx',on);
     if(on){el.style.background=fdInv(o.fill);if(o.stroke) el.style.borderColor=fdInv(o.stroke);}
   };
@@ -13615,32 +13678,26 @@ PageOps.prototype.measure=async function(o,P,t){
   const B=mBounds([...P,lx-bw/2,ly-bh/2,lx+bw/2,ly+bh/2]),m=sw+6;
   return [B[0]-m,B[1]-m,B[2]+m,B[3]+m].map(v=>+nf(v));
 };
-{
-  const c0=PdfWriter.prototype.comments;
-  PdfWriter.prototype.comments=async function(pg,p){
-    await c0.call(this,pg,p);
-    const list=p.objs.filter(o=>o.type==='measure'&&o.ann&&(o.pts||[]).length>=4);
-    if(!list.length) return;
-    const {PDFHexString,PDFString,PDFArray}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-    const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
-    let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
-    if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
-    for(const o of list){
-      const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
-      const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
-      const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
-        CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
-        IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
-        Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
-        AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
-      if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
-      if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
-      const ref=ctx.register(ctx.obj(A));
-      arr.push(ref);
-      for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
-    }
-  };
-}
+/* A measurement as an annotation (with its replies): PdfWriter.comments (save.js) calls this where a comment has no routine of its own
+   (type 'measure'), so measurements are written in the page's list order like every other comment. Returns false when there is nothing to write. */
+PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
+  if(o.type!=='measure'||!o.ann||(o.pts||[]).length<4) return false;
+  const {PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
+  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+  const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
+  const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
+  const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
+    CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
+    IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
+    Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+    AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
+  if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
+  if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
+  const ref=ctx.register(ctx.obj(A));
+  arr.push(ref);
+  for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
+  return true;
+};
 /* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures) */
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
@@ -15888,14 +15945,15 @@ const TOUR_PAGES=[
     'Press Ctrl+F and search for pelican. Folio finds every one in this tour, on several pages; press Enter to go from one to the next.',
     'Press H for the Hand tool and drag the page around, then V to go back to Select.',
     'Choose Properties in the strip to see this document’s title, author and page size.']},
-  {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page without changing what’s printed on it. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
+  {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
     'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
-    'Choose Rectangle (R) and draw a rectangle around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share one button: it shows the last one you used, and the small arrow beside it lists the others.',
+    'Choose Rectangle (R) and draw around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share a button; the small arrow beside it lists the others.',
+    'Draw a rectangle over the sentence, pick a light Fill (yellow) in the bar above it, then press Ctrl+Shift+[ (Send to back): it goes behind the text and becomes part of the page.',
     'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
     'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
-    'Open the Comments panel: it lists everything you added, and the note this page came with.',
+    'Open the Comments panel: it lists the comments you added, and the note this page came with.',
     'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
@@ -17252,7 +17310,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.2.3';
+const FOLIO_BUILD='v1.3.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
