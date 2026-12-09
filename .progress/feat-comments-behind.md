@@ -116,8 +116,16 @@ The Opus review found no defect in Arrange (arrangePlan walked by hand on many l
 
 - [x] Fix round suites on the final code: unit 466, server 64, browser 970 (961 plus the 9 new checks), none failed, none known (known-failures.json is {}). Docs checked against the round's commits (status, notes, model, extending, files, decisions, testing): nothing missing.
 
+## Review round 2 (the re-review of round 1; decisions in the brief: scratchpad rv131b_fixes.md)
+
+The Opus re-review found no code defect. Its findings, fixed in a short round that the main session reviews itself:
+- [ ] W1 files.md's comments.js row: cmLook doesn't decide Overlay.buildBar's key (that key uses o.ann on purpose).
+- [ ] WN1 The picture check also proves the flat item is multiplied after the picture's Do (a gs with /BM /Multiply between the Do and its color).
+- [ ] WN2 The turned stamp's ink box: a box with more ink, so the ink test passes with a wide margin.
+- [ ] WN3 decisions.md and the roadmap quote the tour step as it now reads (a light Fill, yellow), with the reason.
+
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 2 (implementer, independent check, suites); then the main session's review of the diff and its browser check.
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
