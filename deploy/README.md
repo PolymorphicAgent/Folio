@@ -19,7 +19,7 @@ Dockerfile.folio.dockerignore   the same: an allow-list, so the build sees only 
 Folio/                          a git clone of this repository
 ```
 
-The container runs as the unprivileged `node` user, read-only (only /tmp and the data folder are writable), with no extra capabilities and `no-new-privileges`.
+The container runs as the unprivileged `node` user, read-only (only /tmp and the data folder are writable), with every capability dropped, and no program in it can switch users: the image takes the setuid and setgid bits off every file (Notes says why that stands in for Docker's `no-new-privileges`).
 
 ## Setting it up
 
@@ -36,7 +36,7 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 1. Rename the old folder out of the way (`mv folio folio-old`), then make the clone as above (`Folio/`).
 2. `cp -n folio-old/.env .env`: it keeps its values (if the folder already has a `.env`, `cp -n` leaves it alone: merge Folio's settings into it by hand). Run `bash Folio/deploy/update.sh --no-build`: it names the new settings your `.env` doesn't mention (`TRUSTED_PROXIES`, `LOG_CLIENTS`, `MAX_REPORTS`). The defaults suit this homelab: the tunnel arrives from Docker's own network, which is trusted, and the LAN isn't, so a LAN machine can't claim another address.
 3. Run `sudo chown -R 1000:1000 /mnt/sata512/folio/data` (harmless if the folder is already 1000's): the container's user must be able to write the reports files, and the service refuses to start if it can't.
-4. In the compose file, change the service's `build: ./folio` to `build: {context: ., dockerfile: Dockerfile.folio}`, `env_file` to `./.env`, and add `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]` and `security_opt: [no-new-privileges:true]` (the template shows where), or replace the service with the template's. Keep the ports, but with the IPv4-only binding (`"0.0.0.0:8383:8080"` and `"0.0.0.0:8384:8081"`, as in the template; anyone pasting the service copies it), and the data volume: the reports stay where they are.
+4. In the compose file, change the service's `build: ./folio` to `build: {context: ., dockerfile: Dockerfile.folio}`, `env_file` to `./.env`, and add `read_only: true`, `tmpfs: [/tmp]` and `cap_drop: [ALL]` (the template shows where), or replace the service with the template's. Keep the ports, but with the IPv4-only binding (`"0.0.0.0:8383:8080"` and `"0.0.0.0:8384:8081"`, as in the template; anyone pasting the service copies it), and the data volume: the reports stay where they are.
 5. `bash Folio/deploy/update.sh`. Everyone signs in to the panel once more (sessions are kept by the server now). Then delete `folio-old/`.
 
 ## Updating
@@ -61,7 +61,7 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 8. With `PANEL_KEY=change-me` (try it once) the panel says it is off, `docker logs folio` says why, and Folio still opens.
 9. Sign out in the panel, then press Back: the panel asks for the key.
 10. With `LOG_CLIENTS=1`, a report from outside is logged with the visitor's address as the counted address (see Updating); two visitors on different networks aren't limited together.
-11. `docker exec folio touch /app/x` fails (read-only), and `docker inspect folio` shows `CapDrop ALL`, `no-new-privileges` and user 1000.
+11. `docker exec folio touch /app/x` fails (read-only), `docker inspect folio` shows `CapDrop ALL` and user 1000, and `docker exec folio find / -xdev -perm /6000 -type f 2>/dev/null` prints nothing (no program can switch users).
 12. `docker compose ps` shows folio as healthy, and the build sends about 1.5 MB of context (folio.html and feedback.js), not the whole folder (the allow-list works). `docker exec folio ls -la /app /app/site` lists only feedback.js, data and site/folio.html.
 13. `bash Folio/deploy/update.sh` twice in a row: the second says everything is unchanged and finishes without errors.
 14. Folio opened inside another site's frame is refused.
@@ -78,4 +78,5 @@ The container runs as the unprivileged `node` user, read-only (only /tmp and the
 - The panel listens on every IPv4 address the host has (the ports are published on IPv4 only, see above), so anything on the LAN can reach it, with the key. To narrow it to one address, publish it as `"192.168.1.x:8384:8081"`.
 - On ntfy.sh anyone who knows a topic's name can read what's sent to it, so the example `.env` leaves a report's first line out of notifications (`NTFY_FIRST_LINE=no`): they say only which kind of report arrived. Set it to `yes` for the first line too, ideally with a topic name nobody would guess, or a reserved topic and `NTFY_TOKEN`.
 - If Folio works on the LAN but not through Cloudflare, check that Rocket Loader is off for the domain (it rewrites a page's scripts).
+- Docker's `no-new-privileges` isn't used because some Docker installs refuse it. Snap-installed Docker is one, since AppArmor confines Docker itself there. On those, the container restarts over and over and `docker logs folio` repeats `exec /usr/local/bin/docker-entrypoint.sh: operation not permitted`. If your compose file has `security_opt: [no-new-privileges:true]` from an earlier version of this README, delete it. Instead, the image takes the setuid and setgid bits off every file, which protects the same way here: no program in the container can switch users, and with every capability dropped, none could gain one anyway.
 - Every setting is listed in docs/hosting.md.

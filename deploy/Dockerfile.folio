@@ -5,7 +5,10 @@ FROM node:22-slim
 WORKDIR /app
 EXPOSE 8080 8081
 COPY Folio/server/feedback.js .
-RUN mkdir site data && chown node:node data
+# The setuid and setgid bits come off every file, so no program in the container can switch users: what Docker's
+# no-new-privileges would do, which the compose file leaves out because some Docker installs refuse it (snap-installed
+# Docker does: the container then restarts over and over with "exec ...docker-entrypoint.sh: operation not permitted").
+RUN mkdir site data && chown node:node data && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY Folio/folio.html site/
 ENV SITE_DIR=/app/site DATA_DIR=/app/data
 USER node
