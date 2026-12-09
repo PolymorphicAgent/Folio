@@ -560,11 +560,11 @@ function arrange(mode){
   const asked=p.objs.filter(o=>plan.flat.has(o.id)&&ask(o));
   if(!asked.length) return arrangeDo(p,plan,mode);
   const items=asked.map(cmCount),n=items.length,tx=items.filter(c=>c.txt).length,re=items.reduce((t,c)=>t+c.re,0);
-  const reps=re===1?'1 reply':re+' replies',what=n===1?(tx&&re?`Its comment and ${reps} will be deleted.`:tx?'Its comment will be deleted.':`Its ${reps} will be deleted.`)
+  const one=n===1&&plan.flat.size===1,reps=re===1?'1 reply':re+' replies',what=one?(tx&&re?`Its comment and ${reps} will be deleted.`:tx?'Its comment will be deleted.':`Its ${reps} will be deleted.`)
     :`${[tx?plural(tx,'comment'):'',re?reps:''].filter(Boolean).join(' and ')} will be deleted.`;
   arranging=true;
   const label={back:'Send to back',backward:'Send backward'}[mode]||'OK';
-  Dialog.confirm(n===1?'Make it part of the page?':'Make them part of the page?',what,label,'danger').then(yes=>{
+  Dialog.confirm(plan.flat.size===1?'Make it part of the page?':'Make them part of the page?',what,label,'danger').then(yes=>{
     arranging=false;
     if(!yes||Sel.p!==p||!App.pages.includes(p)) return;/* undo during the dialog replaced the page's objects: nothing to apply */
     const again=arrangePlan(p.objs,p.id,Sel.ids,mode,o=>imgN(p,o));

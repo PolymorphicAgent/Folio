@@ -2659,6 +2659,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const dm=await eCb(()=>document.querySelector('.dlg').textContent);
     ok('the dialog for several items says Make them part of the page and counts the totals',/Make them part of the page\?/.test(dm)&&/2 comments and 2 replies will be deleted\./.test(dm),dm);
     await eCb(()=>__btn('Cancel'));await wCb(450);
+    /* two items become page content, only one has comment text: the title is plural, the body gives totals */
+    await eCb(()=>{__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},__mk('cd',40,60,__cms('cd','x',[])),__mk('ce',140,60,__cms('ce','',[]))],['cd','ce']);});
+    await eCb(()=>__f.arrange('back'));await pCb.waitForSelector('.dlg');await wCb(450);
+    const dmx=await eCb(()=>document.querySelector('.dlg').textContent);
+    ok('the dialog for two items with one comment says Make them part of the page and gives the total, not Its comment',/Make them part of the page\?/.test(dmx)&&/1 comment will be deleted\./.test(dmx)&&!/Its comment/.test(dmx),dmx);
+    await eCb(()=>__btn('Cancel'));await wCb(450);
     /* a text box asks nothing, and a shape with only a blank text and an empty replies list asks nothing (above) */
     await eCb(()=>{const f=__f,p=f.App.pages[0],t=__fi.mkText(p,'Hello');Object.assign(t,{id:'ct',x:40,y:200,w:120,h:40,ann:__cms('ct','')});__set([{id:'fr',type:'shape',shape:'rect',x:300,y:60,w:70,h:40,rot:0,fill:'#EEEEEE'},t],['ct']);});
     await eCb(()=>__f.arrange('backward'));await wCb(200);
