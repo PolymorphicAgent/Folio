@@ -126,8 +126,10 @@ The Opus re-review found no code defect. Its findings, fixed in a short round th
 
 - Group W (W1, WN1, WN2, WN3): files.md's cmLook line says the key uses o.ann on purpose; check_pdf.py has a gsbm fact (ExtGState names to BM per page) and the picture check finds the last gs between the picture's Do and the item's color and asserts it is /Multiply (fails with drawBelow's 'Multiply' turned to null: 1 more failure, gs state ''); the turned stamp's ink box is now its bottom border [176,633,184,641] (file mean 228,154,154: min 154, 61 under the 215 limit; the earlier boxes only reached 209), and with rot dropped in save.js it fails (screen 228,154,154 vs file 255); decisions.md and roadmap.md quote 'a light Fill (yellow)'. Part 2: 401 pass, 0 fail.
 
+- Review round 2 suites (step 2 lane): unit 466 passed, server 64 passed, browser 970 passed, 0 known (tests/known-failures.json is {}). Round 2 changed only checks, files.md, decisions.md and roadmap.md, which already match; no further doc edits needed.
+
 ## Next step
-The main session's review of the diff and its browser check; then the main session's review of the diff and its browser check.
+Opus re-review of the fix round (main session).
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
