@@ -198,9 +198,24 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   on pages 1 and 2 plus a duplicate, coordinates in no stream, pdfium pixels, only S1's tokens removed, reopen and erase S0, picture
   fallback when inPlace says no. Choice: a page's hid/red work is unchanged; ink drops are skipped in the `only` record run.
 
+## Paused (2026-12-09, 17:40)
+
+The main session stopped the lane so the user could shut the machine down for a RAM upgrade. At the stop, step 3's
+independent check was running; its verdict wasn't recorded, so it runs again. Steps 1 to 3 are built and committed
+(0497190), steps 1 and 2 passed their checks, and nothing was left uncommitted.
+
 ## Next step
 
-Step 4 (C9, C10): the tour sentence in src/tour.js, and the docs.
+Step 3's check (C7, C8). Then step 4 (C9, C10): the tour sentence in src/tour.js, and the docs.
+
+## After the lane (the main session does this, not the lane)
+
+The user sent real samples (in the main checkout's root, untracked, until then): opera-ink.pdf (Opera's PDF pen: 6 GOOG
+strokes spelling "Test", each `/GOOG:INKIsInker BMC q 0 0 0 rg ... m ... l h f Q EMC`) and edge-ink.pdf (Edge: 6
+standard Ink annotations, each with a Popup). The fix round commits them as tests/browser/samples/ with checks:
+- Opera: rubbing the T's stem (x about 132.7, y 672 to 725) removes it on screen; the saved file has 5 GOOG paths
+  instead of 6; reopened, the other 5 can still be erased.
+- Edge: rubbing the first Ink (x about 153.6, y about 700, small radius) removes it and its Popup, with no orphans.
 
 ## Gotchas
 
