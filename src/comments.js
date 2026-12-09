@@ -216,6 +216,20 @@ function svgIn(el,w,hh){
   if(s.getAttribute('viewBox')!==vb) s.setAttribute('viewBox',vb);
   return s;
 }
+/* A drawing's SVG is anchored at the page's origin, not at the drawing's box. Chromium rounds an SVG element's position to whole device pixels, so when the box's left or top edge moves by a fraction of a pixel (a stroke joined to the drawing, a part erased, an undo) an SVG that sits at the box drifts by up to a pixel and jumps back, a sawtooth the whole drawing shows. Here the box's left plus the SVG's left is always the page's origin, so the rounding is the same every frame; the viewBox's offset puts the strokes back where the box is, at full precision. X and Y are the numbers place() passes through zpx. */
+function svgPg(el,o,v){
+  let s=el._svg;
+  if(!s){s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','cmsvg');s.setAttribute('preserveAspectRatio','none');el.append(s);el._svg=s;}
+  const X=Math.round(o.x*1000)/1000,Y=Math.round(o.y*1000)/1000,W=v?.p?.w||1000,H=v?.p?.h||1000,st=s.style;
+  const vb=`${-X} ${-Y} ${W} ${H}`;
+  if(s.getAttribute('viewBox')!==vb) s.setAttribute('viewBox',vb);
+  const L=zpx(-X),T=zpx(-Y),Wd=zpx(W),Ht=zpx(H);
+  if(st.left!==L) st.left=L;
+  if(st.top!==T) st.top=T;
+  if(st.width!==Wd) st.width=Wd;
+  if(st.height!==Ht) st.height=Ht;
+  return s;
+}
 const cmIcon=o=>ObjTypes[o.type]?.cmIcon?.(o)||(o.type==='note'?'note':o.type==='markup'?({hl:'highlight',ul:'underline',so:'strike'})[o.kind]||'highlight'
   :o.type==='shape'?(o.shape==='ellipse'?'ellipse':'rect'):o.type==='line'?(objLabel(o)==='arrow'?'arrow':'line'):o.type==='ink'?'ink':'textbox');
 const cmColor=o=>o.type==='shape'?o.stroke||o.fill||'#868FA0':o.type==='text'?o.bd||o.color||'#868FA0':o.color||'#868FA0';
@@ -296,9 +310,9 @@ ObjTypes.line={
 ObjTypes.ink={
   label:'drawing',keepAspect:()=>false,
   make(){return h('div','ob ob-ink');},
-  paint(o,el){
+  paint(o,el,v){
     place(el,o);cmClass(el,o);opac(el,o);
-    const P=o.paths||[],last=P[P.length-1]||[],s=svgIn(el,o.w,o.h),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
+    const P=o.paths||[],last=P[P.length-1]||[],s=svgPg(el,o,v),c=esc(o.color||CM_DEF.ink.color),sw=o.sw||1;
     /* setInk and History restores always give o.paths a new array, so the array itself says the points changed (an interior point can move with every count and the last point the same) */
     const k=[o.w,o.h,c,sw,P.length,P.reduce((n,a)=>n+a.length,0),last[last.length-2],last[last.length-1]].join('|');
     if(s._k===k&&s._p===o.paths) return;
@@ -561,10 +575,13 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
     History.push('Draw');
-    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);}
-    setInk(o,[...base,pts]);syncObjs(v);
-    let raf=0;
-    const draw=()=>{raf=0;setInk(o,[...base,pts]);paintObj(v,o);};
+    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);setInk(o,[pts]);}
+    /* A joined drawing isn't touched until the release: the stroke being drawn is its own path in the drawing's SVG (user units: page points plus the viewBox's offset), so no point of the drawing moves while its box changes. It is merged into the drawing on release. */
+    syncObjs(v);
+    let raf=0;const lp=document.createElementNS('http://www.w3.org/2000/svg','path');
+    for(const [k,val] of [['fill','none'],['stroke',o.color||CM_DEF.ink.color],['stroke-width',o.sw||1],['stroke-linecap','round'],['stroke-linejoin','round']]) lp.setAttribute(k,val);
+    const draw=()=>{raf=0;const s=v.omap?.get(o.id)?._svg;if(!s) return;if(lp.parentNode!==s) s.append(lp);const vb=s.viewBox.baseVal;lp.setAttribute('d',smoothPath(pts.map((q,i)=>i%2?q+vb.y:q+vb.x),1,1));};
+    draw();
     Drag.track(e,ev=>{
       const cs=ev.getCoalescedEvents?.();
       for(const c of cs?.length?cs:[ev]){
@@ -573,11 +590,11 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       }
       if(!raf) raf=requestAnimationFrame(draw);
     },()=>{
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf);lp.remove();
       setInk(o,[...base,simplify(pts,0.35/App.z)]);
       markDirty();Viewer.refresh(p);bus.emit('geom');
       Pen.last={p:p.id,id:o.id,t:performance.now()};
-    },()=>{cancelAnimationFrame(raf);History.revert();});
+    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert();});
   }
 });
 
