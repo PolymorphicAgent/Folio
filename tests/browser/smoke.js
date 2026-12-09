@@ -2796,7 +2796,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await tfp.mouse.move(tfa[0],tfa[1]);await tfp.mouse.down();await tfp.mouse.move((tfa[0]+tfb[0])/2,(tfa[1]+tfb[1])/2,{steps:4});await tfp.mouse.move(tfb[0],tfb[1],{steps:4});await tfp.mouse.up();await tfp.waitForTimeout(250);
     const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool}:null;});
     const tfBar=await tfp.evaluate(()=>({tool:__f.App.tool,sel:__f.Sel.ids.size,n:__f.App.pages[0].objs.length,bar:[...document.querySelectorAll('.so-bar button,.so-bar select')].map(x=>x.getAttribute('aria-label')||x.title)}));
-    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});await tfp.click('.sw-grid .sw:not(.none)',{timeout:4000}).catch(()=>{});await tfp.waitForTimeout(200);
+    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});await tfp.locator('.sw-grid .sw:not(.none)').nth(6).click({timeout:4000}).catch(()=>{});await tfp.waitForTimeout(200);
     const tfFill=await tfp.evaluate(()=>__f.Sel.objs()[0]?.fill);
     await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(400);
     const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});

@@ -108,3 +108,4 @@ The wrap-up: final suites (unit, server, browser) and the main session's merge p
 - smoke.js's sections share one scope: unique variable names; `node --check tests/browser/smoke.js`. In page.evaluate and waitForFunction code use plain DOM, never Playwright-only selectors such as `:has-text`. Never await, inside page.evaluate, an action that opens a Dialog.
 - Saved files are captured in the page (Save.file stubbed, as the suite's helpers do): nothing is downloaded.
 - Fixtures: reportlab, pikepdf and pypdfium2 are in the shared virtual environment (tests/browser/page.py and check_pdf.py show how they're used). Don't download or install anything.
+- Step 4 check: unit check fails on the old tour.js (465/1) and passes on the new (466). The tour check's screenshot showed a black Fill hiding the sentence; the check now picks the yellow swatch so the sentence stays readable (part 2: 392 pass).
