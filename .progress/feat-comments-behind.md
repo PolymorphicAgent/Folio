@@ -114,8 +114,10 @@ The Opus review found no defect in Arrange (arrangePlan walked by hand on many l
 
 - Group T (V2, VN1, VN3, V3, VN4, VN6): tour step now 'pick a light Fill (yellow)', Comments step 'lists the comments you added' (unit 466; part 3 144 pass, room check ok); dialog title plural from plan.flat.size, 'Its ...' body only when one item asked and one flattened, new browser check (fails on old objects.js: 400/1, passes 401/0 in part 2); files.md rows, testing.md rule, decisions.md pointer. The tour check already asserts the fill equals the yellow swatch.
 
+- [x] Fix round suites on the final code: unit 466, server 64, browser 970 (961 plus the 9 new checks), none failed, none known (known-failures.json is {}). Docs checked against the round's commits (status, notes, model, extending, files, decisions, testing): nothing missing.
+
 ## Next step
-Review round 1: the fix round (implementers, independent checks, suites), then the Opus re-review.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
