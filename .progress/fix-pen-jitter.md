@@ -93,7 +93,7 @@ The Opus review found no defect in src/comments.js (the arithmetic, the cancella
 - [x] RT1 The eraser check (b): move the short stroke clear of the long one and clip only the short stroke, so the old code's drift clears the limit by a wide margin.
 - [x] RN1 notes/drawing.md: the leftover movement comes from the model's rounding (setInk's 1e-4 of the box, smoothPath's 0.01 pt).
 - [x] RN2 Check (a): refresh the pen's join timer just before the press; the check still asserts the join and the left edge's move.
-- [x] RN3 notes/drawing.md and this note's gotcha: `.pc`'s `overflow: hidden` (not `.pc`'s `overflow: hidden`) keeps the page-sized SVG from adding scroll area, in the pages, the thumbnails and Organize.
+- [x] RN3 notes/drawing.md and this note's gotcha: `.pc`'s `overflow: hidden` (not `.pw`'s content-visibility) keeps the page-sized SVG from adding scroll area, in the pages, the thumbnails and Organize.
 
 ## Review round 1 fixes (Group R)
 
@@ -102,9 +102,46 @@ The Opus review found no defect in src/comments.js (the arithmetic, the cancella
 - RN1, RN3: wording in notes/drawing.md. RN2: the check sets Pen.last.t just before the press.
 - Suites: browser parts 1 and 2 pass (391, 350, 0 failed).
 
+## Step 2 (the main session, after review round 1's re-review): the stroke being drawn is its own path
+
+**Why.** With the page-anchored SVG alone, a joined stroke still renormalizes the whole drawing every frame. `setInk` stores points to 1e-4 of a box that changes every frame, so the drawing's points move by up to 0.04 pt. Skia's quarter-pixel edge quantization turns that into a shimmer: on the GPU, in the bottom-left case, the smiley's centroid still moves 0.28 CSS px, with up to 31 pixels changing by up to 85/255. For comparison, the old build moved 1.35 px over 377 pixels, and a control where the stroke starts a separate drawing moves exactly 0.
+
+The main session's prototype draws the stroke being drawn as its own path in the drawing's SVG and merges it on release. During the stroke no pixel of the smiley changes: the centroid moves under 0.02 px in four scenarios. On release, when the stroke merges, 5 to 15 pixels change once. Each frame's work also becomes the stroke's own points instead of the whole drawing's.
+
+**Decisions.**
+- **M6 `Pen.down` (src/comments.js).** The lines after the join check change; the join line itself stays as it is (M3).
+  - **At the press.** A joined drawing isn't touched: no setInk until the release. A new drawing gets `setInk(o,[pts])` at the press (its box around the first point), as today; then `syncObjs(v)` as today.
+  - **The live path.** One SVG `path`, created at the press with the visible path's attributes: fill none, stroke the drawing's color, stroke-width its sw, round caps and joins. It is appended to the drawing's SVG (`v.omap.get(o.id)._svg`), and appended again whenever it's found detached: a repaint replaces the SVG's innerHTML, and a re-sync can replace the element.
+  - **Its d.** `smoothPath` of the points in the SVG's user units, with sx = sy = 1. User units are page points plus the viewBox's offset: u = x + vb.x and v = y + vb.y, with vb read from the SVG's viewBox. It's drawn once at the press, so the first point shows at once as today, then on each animation frame.
+  - **On release.** Cancel the frame and remove the live path. Then, as today: setInk with the simplified stroke, markDirty, Viewer.refresh, bus 'geom', Pen.last.
+  - **On cancel** (Escape, blur, pointercancel). Cancel the frame, remove the live path, then History.revert().
+  - **The reference.** The prototype is the main session's scratchpad copy rel123a/src/comments.js (C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/rel123a/src/comments.js). Its Pen.down differs from the branch's only by this change: diff it against the branch's file. Write the code comment in Folio's style.
+- **M7 The eraser keeps renormalizing every frame.** Its strokes change anyway. With the page-anchored SVG, a still stroke moves only by the model's rounding, and only when the box changes.
+
+**Checklist.**
+- [ ] **B1** M6 in Pen.down.
+- [ ] **B2 Check (a) tightened.**
+  - During the joined stroke, the smiley's clip doesn't change at all: no pixel by more than 20 levels at any mid-drag sample, and the centroid within 0.05 px.
+  - Mid-drag, the drawing's visible path's d, the SVG's viewBox and o.paths (the same array) are unchanged.
+  - It must fail on the branch before B1, where the anchoring alone shimmers: see it fail. It must still fail on the old code too.
+- [ ] **B3 New checks in the v1.2.3 block.**
+  - **(e) The live path.** During a drag there is exactly one extra path in the drawing's SVG. It has the drawing's stroke color and width, and its points are where the pointer went: its bounding box matches the pointer's path through nativeToClient within 1 px. After the release it's gone and the drawing has one more path. Escape mid-stroke removes it and leaves the drawing and the undo stack as before. A new drawing's first press shows a dot at once, before any move.
+  - **(f) Opacity.** On a drawing at opacity 0.5, a joined stroke crossing an existing stroke looks the same at the crossing mid-drag as after the release, because the element's opacity groups both paths.
+  - **(g) Forced dark.** In the emulated forced-dark section, with unique names: the live path's color matches the final path's (computed stroke, or pixels).
+- [ ] **B4 The turned screen-against-file case (re-review finding, must-fix).** In the case 'a plain and a turned pen drawing':
+  - Set rot after setInk (`f.setInk(d,[pts]);d.rot=rot;`).
+  - Move the turned drawing's box onto the turned stroke: [377,572,383,578], the point 40 pt below the center, turned 30 degrees.
+  - Add a control box where the unturned stroke would be, [397,577,403,583]. It is blank on screen and in the file.
+  - Pass scOk's `extra`, so the turned box must really show the drawing's purple on screen.
+  - See it fail with the turn dropped on screen (for example place() without its rotate, temporarily), and pass on the real code.
+- [ ] **B5 Docs.**
+  - notes/drawing.md: the live stroke as its own path and why, with the measured numbers. Also the re-review's nit: the Eraser check's old drift is about 0.4 px; the Pen check clips the steep part of the smiley's arc, and the Eraser check clips a short stroke clear of the long one.
+  - The roadmap's v1.2.3 section: a paragraph for step 2 and its checks.
+  - testing.md: the new checks.
+
 ## Next step
 
-Opus re-review of the fix round (main session).
+Step 2 (B1 to B5): the implementer, then the independent check, then the suites; then the Opus review of the branch (main session).
 
 Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, browser 882 passed, 0 failed, none known); docs checked against the code (roadmap, notes/drawing.md, extending.md, testing.md written; status, files, model, tour, shortcuts and README need nothing).
 
