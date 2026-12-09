@@ -1,30 +1,172 @@
-# fix/checkpoint-1 (v1.3.2): what the user's testing at checkpoint 1 finds
+# fix/checkpoint-1 (v1.3.2): what the user's testing at checkpoint 1 found
 
-Goal: fix what the user reports from the CP1 checklist (docs/roadmap.md, "Checkpoint 1"), then merge as v1.3.2 before v1.4.0 and v1.5.0.
-The user is still testing; more findings may come. Merge only once their batch is in (or they say to merge).
+Goal: fix what the user reported from the CP1 checklist (docs/roadmap.md, "v1.3.2 What checkpoint 1 found"), then merge
+as v1.3.2 before v1.4.0 and v1.5.0. The user's testing is complete (2026-12-09): the homelab, touch and stylus (jitter
+fixed), other viewers' order, Opera's Force dark and Safari on an iPhone passed. Two findings: D1 (done) and C (to build).
 
-## Findings
+## D1 The homelab's container never started (done, 34ce5ac; confirmed by the user)
 
-1. [x] Homelab: the folio container restarts over and over; `docker logs folio` repeats
-   `exec /usr/local/bin/docker-entrypoint.sh: operation not permitted`.
-   - Cause: v1.0.0's template added `security_opt: [no-new-privileges:true]` (the stage-8 setup, same image and user, had no
-     hardening options). EPERM at runc's exec, before the entrypoint runs, is what an AppArmor-confined Docker gives under
-     no-new-privileges (snap-installed Docker: Launchpad bug 1908448). cap_drop, read_only and tmpfs can't cause EPERM at exec.
-   - Fix: the compose template drops exactly the two `security_opt` lines (nothing else, so a homelab copy edited by deleting
-     them is byte-identical to the new template and update.sh says "unchanged"); Dockerfile.folio strips setuid/setgid bits
-     (`find / -xdev -perm /6000 -type f -exec chmod a-s {} +`); README (hardening line, migration step 4, checklist 11, a Notes
-     bullet) and decisions.md say why.
-   - Confirmed by the user (2026-12-09): with the two lines deleted on the homelab the container starts, and `docker logs folio`
-     ends with the normal start line (its 6 old reports kept, ntfy on). The new Dockerfile line isn't tested yet (no Docker
-     access on this machine): v1.3.2's update on the homelab is its test, so the release message should ask for checklist item
-     11 (`docker exec folio find / -xdev -perm /6000 -type f 2>/dev/null` prints nothing) after update.sh rebuilds.
+- Cause: v1.0.0's template added `security_opt: [no-new-privileges:true]`. EPERM at runc's exec, before the entrypoint
+  runs, is what an AppArmor-confined Docker gives under no-new-privileges (snap-installed Docker: Launchpad bug 1908448).
+- Fix: the compose template drops exactly the two lines (a homelab copy edited the same way is byte-identical, so
+  update.sh says "unchanged"; keep it that way: no other edit to deploy/docker-compose.folio.yml in this version);
+  Dockerfile.folio strips setuid/setgid bits; README and decisions.md say why. Deploy tests: 111 passed.
+- Confirmed (2026-12-09): with the two lines deleted, the container starts (6 old reports kept, ntfy on). The new
+  Dockerfile line is untested until the homelab updates: after the merge the user runs README checklist item 11
+  (`docker exec folio find / -xdev -perm /6000 -type f 2>/dev/null` prints nothing). Before the update it lists 11
+  setuid/setgid files (mount, chfn, passwd, chage, umount, gpasswd, su, newgrp, expiry, chsh, unix_chkpwd), as expected.
+
+## C The Eraser removes strokes drawn with the pen of Chrome's PDF viewer
+
+The user: "I can't erase ink made in opera's default editor, but I can erase ink made by a folio-exported pdf, and vice
+versa (In opera's editor, I can erase its own ink but not folios after an export-import)."
+
+How Chromium saves them (Chromium source, main: pdf/pdf_ink_constants.h, pdf/pdfium/pdfium_ink_writer.cc,
+pdfium_ink_reader.cc): not as annotations. Each stroke outline is one PDF path page object: FPDFPageObj_CreateNewPath at
+the first outline vertex, FPDFPath_LineTo for the rest, FPDFPath_Close, FPDFPath_SetDrawMode(FILLMODE_WINDING, no
+stroke), fill color = brush RGB with alpha = opacity (a highlighter < 255: PDFium writes it as an ExtGState `ca`),
+coordinates baked in PDF page space, and a content mark named `GOOG:INKIsInker` with no parameters, so in the content
+stream: `/GOOG:INKIsInker BMC` ... `EMC` (PDFium may group consecutive marked objects in one sequence, and usually wraps
+each object in q ... Q with its rg and gs). A stroke can be several such paths (one per outline). Chromium's reader takes a
+path object as an ink stroke when it carries the mark and its first segment is a moveto and every other segment a lineto
+(it doesn't check fill mode, color or the close flag). Chrome's eraser removes whole strokes (page objects).
+
+Main-session decisions (the lane follows these; where they leave room, choose the simplest thing and write it here):
+- M1 A Chrome stroke always goes whole (as in Chrome), in either Eraser mode. No select, move or partial erase.
+- M2 Removed strokes are document state in `App.clean.ink = [{src, si, k, n, p0:[x,y], b:[x1,y1,x2,y2]}]`: src = the
+  source's id, si = the source page index, k = the stroke's index among the page's Chrome strokes in content order
+  (0-based), n = its point count (moveto + linetos), p0 = its first point and b = its bounding box, both in PDF default
+  user space (after the CTM), rounded to 2 decimals. App.clean is already in History snapshots (redact.js) and DOC_KEYS
+  (docs.js). Keyed by source page: every copy of the page loses the stroke, as with deleted file comments.
+- M3 The screen leaves a removed stroke out with a canvas gate matched by geometry (the canvas can't see the mark).
+- M4 Saving drops the removed stroke's path (construction operators and paint operator) from the page's content;
+  everything else in the stream stays. If a removed stroke can't be found or doesn't match, the page is saved as a picture
+  (the existing fallback; it renders through the gate, so the stroke is gone there too).
+- M5 Folio's own pen drawings stay standard Ink comments (Chrome's eraser can't remove them; recorded in decisions.md).
+- M6 Production renders with PDF.js 3.11; the harness has only the PDF.js 5 stand-in until v1.1.1 (chore/tests-pdfjs3,
+  running in parallel) merges. The code must handle both builds' operator lists and canvas calls; unit checks cover the
+  3.11 shapes. If v1.1.1 merges first, this branch merges main in and its release run uses the real 3.11 too.
+
+### Step 1: the fixture, the scan and the model
+
+- [ ] C1 Fixture `crink.pdf`, made by a script beside the other test PDFs (tests/browser/mk*.py; see how page.py builds
+  them). Raw content as PDFium writes it. Page 1 (Letter, a line of Helvetica text):
+  - a region `/GOOG:INKIsInker BMC` with S0 (blue, opaque) and S1 (yellow highlighter, ExtGState /ca 0.4), each
+    `q r g b rg [/GSn gs] x0 y0 m x y l ... h f Q`, 30 to 60 points along a wavy band, then `EMC`;
+  - a second region with S2 (red), inside `q 1 0 0 1 10 20 cm ... Q`, so the scan and the writer follow the CTM;
+  - decoy D1, an unmarked filled polyline (green), and decoy D2, a GOOG-marked filled path with a curve (`c`). Both are
+    not strokes and must stay.
+  - Page 2 has /CropBox [36 36 576 756] and /Rotate 90, with S3.
+  Strokes are placed so that each has a pixel that no other drawing covers (for pixel checks). The main session may add
+  a real Opera-saved file later; don't wait for it.
+- [ ] C2 The scan: a pure walker in a pure block (registered in tests/run_unit_tests.py's build_harness), for example
+  `crinkScan(fnArray, argsArray, OPS)`. It returns `[{k, n, p0, b, P}]` in PDF default user space, where P is the flat
+  point list (for the Eraser's hit test).
+  - Track save, restore and transform (CTM), as imagePlacements does in pdfimages.js.
+  - Marked content: beginMarkedContent [tag] and beginMarkedContentProps [tag, props] push, endMarkedContent pops. A path
+    is in ink while any open sequence's tag is `GOOG:INKIsInker`; normalize the tag (string or Name-like) for both
+    builds.
+  - Inside ink, a painted path (a fill or stroke paint; not endPath) whose segments are one moveto followed only by
+    linetos (a trailing closepath allowed) is a stroke. Curves, rectangles and several subpaths are not strokes, as in
+    Chromium's reader.
+  - PDF.js 3.11: constructPath args `[ops[], args[], minMax]`, followed by a separate paint op.
+  - PDF.js 5 (the stand-in in tests/node_modules): constructPath carries its paint op and a Float32Array of drawing
+    codes. Read the stand-in's source to confirm both shapes, and use pdfjsLib.OPS by name.
+  - The loader, CrInk: one `page.getOperatorList({annotationMode: DISABLE})` per source page, cached by
+    `src.id:si` (dropped when the source closes). It starts when the Eraser tool is entered, for the pages in view (as
+    FileCm.load does), and when an erase starts on a page.
+  - Unit checks with synthetic op lists in both shapes: nested BMC and BDC; q, Q and cm; the shape rule; k counting across
+    regions; empty regions; tag types.
+- [ ] C3 The model: App.clean.ink (M2).
+  - `inkKey(p)`, for the removed strokes of p's source page, joins hidKey in viewer.js, so views re-render when it
+    changes.
+  - grep `App.clean` and make sure its other users (Remove hidden information, redaction, protection, the library, page
+    copies, split and extract) handle the new key correctly, or ignore it as they should.
+
+### Step 2: erasing on screen
+
+- [ ] C4 The Eraser (src/eraser.js, Eraser.start):
+  - Alongside the file comments (fcStart, fcSeg, fcTake), it takes the page's Chrome strokes, mapped into native page
+    points as fcNative does (X=x-vb[0], Y=vb[3]-y with p.view). Each one is tested as a filled polygon: it is touched when
+    the capsule (Sg, R) overlaps it (an edge within R, or the center inside it).
+  - Touched ones get the same dashed outline (`er-fc`) during the drag and go when it ends, in the drag's undo step
+    (`first()`), whatever the mode. Already-removed ones are skipped.
+  - If the list was still loading, the drag's path is replayed when it arrives, as fcStart does (and the late toast).
+  - The stylus's eraser end works through Eraser.start, so it gets this too.
+- [ ] C5 The screen: paintPage leaves removed strokes out with a path gate. It is installed only when the page has
+  removed strokes.
+  - The gate records the current path in device space (native times scale; the render's viewport has rotation 0).
+  - It skips a paint whose path matches a removed stroke: the same point count (closepath ignored), with the first point
+    and bounding box within max(1 px, 0.5% of the stroke's size).
+  - PDF.js 3.11 builds paths with ctx.beginPath, moveTo, lineTo and closePath, and paints with ctx.fill(rule) or
+    ctx.stroke().
+  - PDF.js 5 builds Path2D objects and caches them in its operator list across renders, then paints with
+    ctx.fill(path, rule). So record Path2D points with a wrapper installed once at boot, before any page renders.
+  - Don't call getTransform per lineTo; once per path is enough.
+  - It coexists with gateCtx (both phases), textGate and adoptTransparent (the transparent canvas gets it too).
+- [ ] C6 Every view loses a removed stroke:
+  - the page's thumbnails and the sidebar's live copy;
+  - Organize's grid;
+  - copies of the page (Duplicate, and the page copied into another open document);
+  - OCR and pages saved as pictures, which render through paintPage.
+  grep `.render(` for places that render pages outside paintPage, and route them through it or note why they need not.
+- Browser checks for C4 to C6 (a new smoke.js section on crink.pdf, unique names):
+  - Rub across S1 with the Eraser: a dashed outline during the drag. Afterwards S1's own pixel is page-colored, while
+    S0, S2, D1 and D2 keep theirs, and there is one 'Erase' undo step. Undo brings S1 back (pixel); redo removes it.
+  - Rubbing across D1 and D2 changes nothing and adds no undo step.
+  - A duplicate of page 1 lacks S1 too.
+  - Page 2: erasing S3 works (crop and rotation).
+  - The stylus's eraser end removes S2, if the harness can send pen button 5; otherwise say so in the note.
+  - Both Eraser modes remove a whole stroke.
+
+### Step 3: saving
+
+- [ ] C7 PdfWriter.inPlace (streams.js and save.js) takes a page whose source page has removed strokes, even when nothing
+  else needs it.
+  - It finds the strokes in the decoded content with csOps, following q, Q and cm as csImages does, marked content as
+    the scan does, and the same shape rule and counting k.
+  - It checks each removed k against its stored n, p0 and b (PDF space, tolerance 0.05).
+  - It drops that path's construction operators and its paint operator. The marked-content operators, q, Q, colors and
+    gs stay; they are harmless.
+  - A pure helper does the dropping (for example `csDropInk(ops, src, gone)`), unit-tested.
+  - Mismatch, a missing stroke or unreadable content means the picture path (M4), counted in the save's notes like the
+    other picture fallbacks.
+  - Pages with no removed strokes are saved exactly as before.
+- [ ] C8 Nothing left: after a save, no decoded stream in the file contains the removed stroke's coordinates. The page's
+  old content stream must leave the file when nothing else uses it (sweepDoc).
+- Saved-file checks (check_pdf.py gets the facts it needs: GOOG ink paths per page, whether given coordinates appear in
+  any decoded stream):
+  - Page 1 keeps S0, S2, D1 and D2 and loses S1.
+  - S1's coordinates appear nowhere in the file.
+  - pdfium's render of the saved page has no ink at S1's pixel and keeps the others.
+  - A save with nothing erased keeps the decoded content identical.
+  - The saved file reopened in Folio: S1 is absent, and S0 can still be erased, since the strokes Folio kept are still
+    Chrome strokes.
+
+### Step 4: the tour and the docs
+
+- [ ] C9 The tour: one sentence in the Eraser's step (TOUR_PAGES or TOUR_PRACTICE in src/tour.js): it also erases what
+  Chrome's or Opera's PDF pen drew. WinAnsi only; the page's room check still holds.
+- [ ] C10 Docs:
+  - notes/drawing.md (the Eraser: Chrome strokes, the scan and the gate);
+  - status.md (the Eraser's line, and the known limit that Chrome can't erase Folio's drawings);
+  - model.md (App.clean.ink);
+  - notes/pdf-output.md (inPlace drops removed Chrome strokes);
+  - extending.md (CrInk, the scan, csDropInk, the path gate);
+  - testing.md (crink.pdf);
+  - decisions.md (Claude's choices M1 to M5).
+
+## Done
+
+- D1 (34ce5ac, 4ee0542).
 
 ## Next step
 
-Wait for the rest of the user's CP1 report (they're running the checklist now). Then: more fixes if any; the suites (unit, server, deploy, browser); an Opus review; the browser
-check; release prep (FOLIO_BUILD v1.3.2, root folio.html, roadmap History line, delete this note); merge --no-ff.
+The lane: step 1 (C1 to C3).
 
 ## Gotchas
 
-- Keep the compose template's change to the two deleted lines: any other edit makes the user's hand-edited copy differ from
-  the template, and update.sh would stop with exit 3 until `--applied`.
+- Keep the compose template's change to the two deleted lines (see D1).
+- The current page's sidebar thumbnail draws live copies of that page's objects: document-wide `.ob[data-oid=...]` queries
+  find two elements. Scope DOM queries to `Viewer.views.get(pid).layer('objs')` or `.omap`.
+- In page.evaluate code use plain DOM, never Playwright-only selectors.

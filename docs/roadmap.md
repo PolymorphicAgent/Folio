@@ -254,6 +254,30 @@ Work pauses; the user gets a checklist of only what Claude couldn't test. Expect
 
 What the user finds is fixed in v1.3.2 (fix/checkpoint-1) before v1.4.0 and v1.5.0 start.
 
+### v1.3.2 What checkpoint 1 found (fix/checkpoint-1)
+**The user's testing (2026-12-09):** these all passed:
+- the homelab;
+- touch and stylus, with the jitter gone;
+- other viewers' order;
+- Opera's Force dark;
+- Safari on an iPhone ("iPhone UI is great!").
+
+Two things to fix:
+- **D1 The homelab's container never started** (done; the user confirmed the fix): it restarted over and over with `exec /usr/local/bin/docker-entrypoint.sh: operation not permitted`. v1.0.0's template added `no-new-privileges`, and Docker refuses it when AppArmor confines Docker itself (snap-installed Docker is one). The compose template drops exactly those two lines, so a copy edited by hand the same way matches it. Dockerfile.folio takes the setuid and setgid bits off every file instead. README and decisions.md say why.
+- **C Strokes drawn with the pen of Chrome's PDF viewer** (Chrome, Opera, other Chromium browsers) **can't be erased in Folio.** Chromium doesn't save them as comments.
+  - Each stroke is page content: a filled outline path (a moveto, then linetos, closed, nonzero fill, no stroke). The color is in the fill, and a highlighter's opacity is in the ExtGState's `ca`. The path is in page space and carries the marked-content tag `GOOG:INKIsInker` (`/GOOG:INKIsInker BMC … EMC`; PDFium may group several strokes in one sequence). See Chromium's pdf/pdf_ink_constants.h, pdf/pdfium/pdfium_ink_writer.cc and pdfium_ink_reader.cc.
+  - Chromium's reader treats such a path as a stroke only when its first segment is a moveto and all the others are linetos. Its eraser removes whole strokes.
+  - The Eraser learns to remove them, whole, in either mode:
+    - They are found in the page's operator list (C2).
+    - Removing one is document state, `App.clean.ink`, so undo, the library and backups keep it (C3).
+    - The Eraser touches them like the file's comments, with the dashed outline during the drag (C4).
+    - The screen leaves a removed one out with a canvas gate that matches it by its geometry, on both PDF.js builds (C5), in every view (C6).
+    - Saving drops its path from the page's content stream (C7), and its coordinates leave the file (C8).
+  - Strokes Folio didn't remove stay exactly as Chrome wrote them, so Chrome can still erase them after a Folio save.
+- **Recorded, not changed:** Chrome's eraser removes only its own `GOOG:INKIsInker` paths. So it can't erase Folio's pen drawings, which Folio saves as standard Ink comments that Acrobat and other viewers list and edit. Saving them in Chrome's format would make them page content in every other viewer; it isn't done unless the user asks.
+
+**Done when** the suites pass. Once v1.1.1 is merged, that includes the browser suite on the real PDF.js 3.11 as well as the stand-in, since production renders with 3.11.
+
 ## v1.4: every character in saved files
 
 ### v1.4.0 Text handled by grapheme clusters (feat/graphemes)
