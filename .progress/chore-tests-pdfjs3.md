@@ -72,6 +72,8 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
     `window.__folioPathFonts`, it passes `standardFontDataUrl` (the npm `standard_fonts`, copied into the test folder) and
     `useSystemFonts:false`. Production passes neither and draws such fonts with the system's.
 - T4: no Folio source change was needed. The three differences above are harness differences; nothing for the audit or known failures.
+- Step 1 check: the hash check was proven to fail (a tampered copy exits with the mismatch). Added a smoke check that the page really runs
+  pdfjsLib 3.11.174 with its own worker file in mode 3 (5.x in mode 5); part 1 passes 440/0 in mode 3.
 
 ## Gotchas found
 - The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.

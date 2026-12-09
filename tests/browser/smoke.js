@@ -40,6 +40,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const objs=()=>ev(()=>__f.App.pages[0].objs.map(o=>({type:o.type,kind:o.kind,sel:o.sel,q:o.q?.length,txt:o.ann?.txt,re:o.ann?.re?.length,paths:o.paths?.length,a1:o.a1,bd:o.bd})));
   const last=async()=>(await objs()).at(-1);
 
+  /* the mode is real: the page runs the PDF.js build the run asked for, with Folio's own loader (3.11.174 in mode 3) */
+  const PJV=await ev(()=>({v:pdfjsLib.version,w:pdfjsLib.GlobalWorkerOptions.workerSrc}));
+  ok('the page runs the PDF.js build of the run’s mode (3.11.174 with its own worker file in mode 3, 5.x in mode 5)',PDFJS3?PJV.v==='3.11.174'&&/pdf\.worker\.min\.js$/.test(PJV.w):/^5\./.test(PJV.v),PJV);
   await pg.click('#rail [data-group="comment"]');
   ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===12);
   const L2=await line('Revenue grew');
