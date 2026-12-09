@@ -120,21 +120,21 @@ The main session's prototype draws the stroke being drawn as its own path in the
 
 **Checklist.**
 - [x] **B1** M6 in Pen.down.
-- [ ] **B2 Check (a) tightened.**
+- [x] **B2 Check (a) tightened.**
   - During the joined stroke, the smiley's clip doesn't change at all: no pixel by more than 20 levels at any mid-drag sample, and the centroid within 0.05 px.
   - Mid-drag, the drawing's visible path's d, the SVG's viewBox and o.paths (the same array) are unchanged.
   - It must fail on the branch before B1, where the anchoring alone shimmers: see it fail. It must still fail on the old code too.
-- [ ] **B3 New checks in the v1.2.3 block.**
+- [x] **B3 New checks in the v1.2.3 block.**
   - **(e) The live path.** During a drag there is exactly one extra path in the drawing's SVG. It has the drawing's stroke color and width, and its points are where the pointer went: its bounding box matches the pointer's path through nativeToClient within 1 px. After the release it's gone and the drawing has one more path. Escape mid-stroke removes it and leaves the drawing and the undo stack as before. A new drawing's first press shows a dot at once, before any move.
   - **(f) Opacity.** On a drawing at opacity 0.5, a joined stroke crossing an existing stroke looks the same at the crossing mid-drag as after the release, because the element's opacity groups both paths.
   - **(g) Forced dark.** In the emulated forced-dark section, with unique names: the live path's color matches the final path's (computed stroke, or pixels).
-- [ ] **B4 The turned screen-against-file case (re-review finding, must-fix).** In the case 'a plain and a turned pen drawing':
+- [x] **B4 The turned screen-against-file case (re-review finding, must-fix).** In the case 'a plain and a turned pen drawing':
   - Set rot after setInk (`f.setInk(d,[pts]);d.rot=rot;`).
   - Move the turned drawing's box onto the turned stroke: [377,572,383,578], the point 40 pt below the center, turned 30 degrees.
   - Add a control box where the unturned stroke would be, [397,577,403,583]. It is blank on screen and in the file.
   - Pass scOk's `extra`, so the turned box must really show the drawing's purple on screen.
   - See it fail with the turn dropped on screen (for example place() without its rotate, temporarily), and pass on the real code.
-- [ ] **B5 Docs.**
+- [x] **B5 Docs.**
   - notes/drawing.md: the live stroke as its own path and why, with the measured numbers. Also the re-review's nit: the Eraser check's old drift is about 0.4 px; the Pen check clips the steep part of the smiley's arc, and the Eraser check clips a short stroke clear of the long one.
   - The roadmap's v1.2.3 section: a paragraph for step 2 and its checks.
   - testing.md: the new checks.
@@ -161,3 +161,4 @@ Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, brows
 
 - All Group R items (RA1, RA1b, RT1, RN1, RN2, RN3) ticked above; docs checked against the code, nothing missing.
 - Suites on the final code: unit 429 passed, server 64 passed, browser 883 passed (882 plus the new pen case in the screen-against-file check), 0 failed, none known.
+- Independent check of step 2: all five items read against the code and plan, no defect. Old comments.js put back: part 1 fails 6 checks (centroid/pixels, frozen path, live path, Escape, dot, opacity counts), part 2 fails (g), part 3 passes (no step-2 check there); restored, part 1 passes 396.
