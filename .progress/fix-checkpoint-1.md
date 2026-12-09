@@ -14,12 +14,14 @@ The user is still testing; more findings may come. Merge only once their batch i
      them is byte-identical to the new template and update.sh says "unchanged"); Dockerfile.folio strips setuid/setgid bits
      (`find / -xdev -perm /6000 -type f -exec chmod a-s {} +`); README (hardening line, migration step 4, checklist 11, a Notes
      bullet) and decisions.md say why.
-   - Waiting for: the user's confirmation that deleting the two lines on the homelab lets the container start.
-     Not tested here: no Docker access on this machine (WSL's Docker needs root; AppArmor is off in WSL anyway).
+   - Confirmed by the user (2026-12-09): with the two lines deleted on the homelab the container starts, and `docker logs folio`
+     ends with the normal start line (its 6 old reports kept, ntfy on). The new Dockerfile line isn't tested yet (no Docker
+     access on this machine): v1.3.2's update on the homelab is its test, so the release message should ask for checklist item
+     11 (`docker exec folio find / -xdev -perm /6000 -type f 2>/dev/null` prints nothing) after update.sh rebuilds.
 
 ## Next step
 
-Wait for the user's report. Then: more fixes if any; the suites (unit, server, deploy, browser); an Opus review; the browser
+Wait for the rest of the user's CP1 report (they're running the checklist now). Then: more fixes if any; the suites (unit, server, deploy, browser); an Opus review; the browser
 check; release prep (FOLIO_BUILD v1.3.2, root folio.html, roadmap History line, delete this note); merge --no-ff.
 
 ## Gotchas
