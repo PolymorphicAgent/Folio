@@ -162,3 +162,12 @@ Wrap-up done: suites on the final code (unit 429 passed, server 64 passed, brows
 - All Group R items (RA1, RA1b, RT1, RN1, RN2, RN3) ticked above; docs checked against the code, nothing missing.
 - Suites on the final code: unit 429 passed, server 64 passed, browser 883 passed (882 plus the new pen case in the screen-against-file check), 0 failed, none known.
 - Independent check of step 2: all five items read against the code and plan, no defect. Old comments.js put back: part 1 fails 6 checks (centroid/pixels, frozen path, live path, Escape, dot, opacity counts), part 2 fails (g), part 3 passes (no step-2 check there); restored, part 1 passes 396.
+
+## Wrap-up after step 2
+
+- Suites on the final code (HEAD after step 2): unit 429 passed, server 64 passed, browser 889 passed, 0 failed, none known (794 s).
+- Docs checked against the code (CLAUDE.md's list): roadmap, notes/drawing.md, testing.md and extending.md cover the page-anchored SVG and the live stroke path; status, files, model, tour, shortcuts and README need nothing (no new UI, no key, not listed under Coming in version 2.0).
+
+## Next step
+
+Opus review (main session).
