@@ -93,12 +93,12 @@ Step 4, The tour and the docs:
 - Step 4 (D1 to D4): tour step 'Draw a rectangle over the sentence, pick a Fill in the bar above it and press Ctrl+Shift+[ (Send to back)...' on the Annotate page (Rectangle step trimmed to two lines, intro softened), unit check, browser check 'the tour's Send to back step works as written' (part 2: 392 pass; it needs setGroup('comment') because R only works in the Annotate group on a fresh document; screenshot shot-tour-send-back-wide.png), docs (decisions M1 to M10, status, model, extending, pdf-output, files, drawing, testing, README, audit S-alpha-1) and the roadmap's v1.3.1 section. Unit: 466 pass.
 
 ## Wrap-up
-- [ ] Suites on the final code (unit, server, browser), counts recorded here.
-- [ ] Docs checked against the code (D3), README's Arrange line.
+- [x] Suites on the final code (unit, server, browser), counts recorded here: unit 466, server 64, browser 961, none failed, none known.
+- [x] Docs checked against the code (D3), README's Arrange line: already complete (README, status, decisions, model, extending, files, notes, tour); nothing missing.
 - [ ] Merge preparation (FOLIO_BUILD, root folio.html, roadmap History line, the tag and checkpoint 1's checklist): left for the main session.
 
 ## Next step
-The wrap-up: final suites (unit, server, browser) and the main session's merge preparation.
+Opus review (main session)
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
