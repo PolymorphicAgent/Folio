@@ -119,7 +119,7 @@ The main session's prototype draws the stroke being drawn as its own path in the
 - **M7 The eraser keeps renormalizing every frame.** Its strokes change anyway. With the page-anchored SVG, a still stroke moves only by the model's rounding, and only when the box changes.
 
 **Checklist.**
-- [ ] **B1** M6 in Pen.down.
+- [x] **B1** M6 in Pen.down.
 - [ ] **B2 Check (a) tightened.**
   - During the joined stroke, the smiley's clip doesn't change at all: no pixel by more than 20 levels at any mid-drag sample, and the centroid within 0.05 px.
   - Mid-drag, the drawing's visible path's d, the SVG's viewBox and o.paths (the same array) are unchanged.
@@ -139,7 +139,13 @@ The main session's prototype draws the stroke being drawn as its own path in the
   - The roadmap's v1.2.3 section: a paragraph for step 2 and its checks.
   - testing.md: the new checks.
 
-## Next step
+## Step 2 done (the implementer)
+
+- B1 Pen.down as in the prototype (identical but for a code comment). B2 check (a): clip pixels <=20 levels, centroid 0.05, frozen d/viewBox/paths probed mid-drag; the structure check now reads after the release (the box doesn't move mid-stroke any more), as do the 'joined' counts. B3 (e) live path, Escape, first-press dot; (f) opacity (colour 226,147,147 at crossing and alone); (g) emulated forced dark. B4 rot after setInk, boxes [377,572,383,578] and control [397,577,403,583], scOk extra. B5 docs.
+- Seen failing: before B1 (HEAD's comments.js): the pixel/centroid, frozen and live-path checks, Escape, dot (parts 1); B4 failed with place()'s rotate dropped (part 2). Suites: browser 396 / 351 / 144, 0 failed (one flaky 'initials' failure in a first part 1 run, not seen again).
+- Choice: (f) compares colours (crossing vs alone vs after release) with tolerance 6.
+
+## Next step (before step 2's notes)
 
 Step 2 (B1 to B5): the implementer, then the independent check, then the suites; then the Opus review of the branch (main session).
 

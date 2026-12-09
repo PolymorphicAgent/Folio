@@ -575,10 +575,13 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
     History.push('Draw');
-    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);}
-    setInk(o,[...base,pts]);syncObjs(v);
-    let raf=0;
-    const draw=()=>{raf=0;setInk(o,[...base,pts]);paintObj(v,o);};
+    if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);setInk(o,[pts]);}
+    /* A joined drawing isn't touched until the release: the stroke being drawn is its own path in the drawing's SVG (user units: page points plus the viewBox's offset), so no point of the drawing moves while its box changes. It is merged into the drawing on release. */
+    syncObjs(v);
+    let raf=0;const lp=document.createElementNS('http://www.w3.org/2000/svg','path');
+    for(const [k,val] of [['fill','none'],['stroke',o.color||CM_DEF.ink.color],['stroke-width',o.sw||1],['stroke-linecap','round'],['stroke-linejoin','round']]) lp.setAttribute(k,val);
+    const draw=()=>{raf=0;const s=v.omap?.get(o.id)?._svg;if(!s) return;if(lp.parentNode!==s) s.append(lp);const vb=s.viewBox.baseVal;lp.setAttribute('d',smoothPath(pts.map((q,i)=>i%2?q+vb.y:q+vb.x),1,1));};
+    draw();
     Drag.track(e,ev=>{
       const cs=ev.getCoalescedEvents?.();
       for(const c of cs?.length?cs:[ev]){
@@ -587,11 +590,11 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       }
       if(!raf) raf=requestAnimationFrame(draw);
     },()=>{
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf);lp.remove();
       setInk(o,[...base,simplify(pts,0.35/App.z)]);
       markDirty();Viewer.refresh(p);bus.emit('geom');
       Pen.last={p:p.id,id:o.id,t:performance.now()};
-    },()=>{cancelAnimationFrame(raf);History.revert();});
+    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert();});
   }
 });
 

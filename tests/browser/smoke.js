@@ -1356,11 +1356,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const boxJ=()=>eJ(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='ink');return o&&{x:o.x,y:o.y,w:o.w,h:o.h,n:o.paths.length};});
     const stJ=()=>eJ(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),el=f.Viewer.views.get(p.id).omap.get(o.id),s=el._svg,r4=v=>Math.round(v*1000)/1000;
       return {vb:s.getAttribute('viewBox'),want:`${-r4(o.x)} ${-r4(o.y)} ${p.w} ${p.h}`,l:s.style.left,t:s.style.top,wl:`calc(var(--z) * ${-r4(o.x)}px)`,wt:`calc(var(--z) * ${-r4(o.y)}px)`,el_l:el.style.left,el_t:el.style.top};});
-    const dragJ=async(pts,box,nm)=>{/* centroids at each point of pts (native), the button held */
-      const out=[];
-      for(let i=0;i<pts.length;i++){await mvJ(pts[i][0],pts[i][1],3);await frJ();out.push(await ctJ(box,nm+i));}
+    const dragJ=async(pts,box,nm,probe)=>{/* centroids at each point of pts (native), the button held; probe (in the page) is run at each sample too and its results kept in dragJ.probes */
+      const out=[];dragJ.probes=[];
+      for(let i=0;i<pts.length;i++){await mvJ(pts[i][0],pts[i][1],3);await frJ();out.push(await ctJ(box,nm+i));if(probe) dragJ.probes.push(await eJ(probe));}
       return out;
     };
+    /* the largest difference of any colour channel of any pixel between two clips saved by ctJ */
+    const dfJ=(ref,nms)=>{const F=n=>path.join(process.argv[2],'fix-pen-jitter-'+n+'.png');return JSON.parse(PYX(['-c','import sys,json;from PIL import Image,ImageChops\nA=Image.open(sys.argv[1]).convert("RGB")\nprint(json.dumps([max(e[1] for e in ImageChops.difference(A,Image.open(f).convert("RGB")).getextrema()) for f in sys.argv[2:]]))',F(ref),...nms.map(F)]).toString());};
+    /* what must not change mid-stroke: the drawing's visible path, its viewBox and its paths (the same array) */
+    const frzJ=()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),s=f.Viewer.views.get(p.id).omap.get(o.id)._svg;return JSON.stringify([s.querySelectorAll('path')[1].getAttribute('d'),s.getAttribute('viewBox'),o.paths,o.x,o.y,o.w,o.h]);};
     const maxDJ=(c0,cs)=>Math.max(...cs.map(c=>Math.hypot(c[0]-c0[0],c[1]-c0[1])));
     const fmJ=cs=>cs.map(c=>c&&[+c[0].toFixed(3),+c[1].toFixed(3)]);
     /* (a) the jitter: a stroke joined to a smiley, drawn from its centre toward the bottom left */
@@ -1372,11 +1376,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const jc0=await ctJ(boxA,'a-before'),jb0=await boxJ();
     const jd=await clJ(306,300);await pJ.mouse.move(jd.x,jd.y);await eJ(()=>{__f.Pen.last.t=performance.now();});await pJ.mouse.down();
     const jpath=[0.36,0.4,0.47,0.52,0.6,0.66,0.73,0.81,0.9,1].map(t=>[306-156*t-(t*37%1)*0.6,300+350*t]);/* the left edge keeps moving left, by uneven fractions of a pixel */
-    const jcs=await dragJ(jpath,boxA,'a-mid');
-    const jb1=await boxJ(),jst=await stJ();
+    const jfz0=await eJ(frzJ),jcs=await dragJ(jpath,boxA,'a-mid',frzJ),jfz=dragJ.probes;
+    const jdf=dfJ('a-before',jpath.map((_,i)=>'a-mid'+i));
     await pJ.mouse.up();await wJ(150);
+    const jb1=await boxJ(),jst=await stJ();/* after the release: the box is not touched mid-stroke */
     ok('v1.2.3: the stroke joined the drawing (strokes added to one drawing) and the drag moved its left edge by 30 points or more',jb0&&jb1&&jb0.n===3&&jb1.n===4&&jb0.x-jb1.x>=30,[jb0,jb1]);
-    ok('v1.2.3: while a stroke joins a drawing, the drawing’s upper half stays put on screen (every centroid within 0.15 px of the one before the stroke)',jc0&&jcs.every(Boolean)&&maxDJ(jc0,jcs)<=0.15,[jc0,fmJ(jcs),jcs.every(Boolean)&&maxDJ(jc0,jcs)]);
+    ok('v1.2.3: while a stroke joins a drawing, the drawing’s upper half stays put on screen (no pixel of the clip changes by more than 20 levels, every centroid within 0.05 px of the one before the stroke)',jc0&&jcs.every(Boolean)&&maxDJ(jc0,jcs)<=0.05&&Math.max(...jdf)<=20,[jc0,fmJ(jcs),jcs.every(Boolean)&&maxDJ(jc0,jcs),jdf]);
+    ok('v1.2.3: while a stroke joins a drawing, its visible path’s d, the SVG’s viewBox and o.paths (and the box) don’t change until the release',jfz.length===10&&jfz.every(x=>x===jfz0),[jfz0,jfz.filter(x=>x!==jfz0).length]);
     ok('v1.2.3: the ink’s SVG is anchored at the page’s origin: viewBox -X -Y W H, and left and top the negation of the element’s',jst.vb===jst.want&&jst.l===jst.wl&&jst.t===jst.wt&&jst.el_l===jst.wl.replace('* -','* ')&&jst.el_t===jst.wt.replace('* -','* '),jst);
     /* (b) the eraser: rubbing away a long stroke's left end moves the box's left edge right, and the short stroke near the right end stays put */
     await resetJ();
@@ -1426,6 +1432,56 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       return {on:document.elementFromPoint(a.x,a.y)?.getAttribute('class'),off:document.elementFromPoint(b.x,b.y)?.closest('.cmsvg')!=null,away:document.elementFromPoint(c.x,c.y)?.closest('.cmsvg')!=null};});
     const hc=await clJ(250,640);await pJ.mouse.click(hc.x,hc.y);await wJ(150);
     ok('v1.2.3: in Select the drawing’s stroke is under the pointer and a click on it selects the drawing; the SVG’s empty area takes nothing',hitJ.on==='hit'&&!hitJ.off&&!hitJ.away&&await eJ(()=>__f.Sel.ids.has('ej2')),hitJ);
+    /* (e) the live path: the stroke being drawn is one extra path in the drawing's SVG, where the pointer went; gone after the release (or Escape) */
+    await resetJ();await eJ(()=>{__f.CmStyle.save('ink',{color:'#C62828',sw:4,opacity:1});__f.setTool('pen');});await wJ(150);
+    await strokeJ(circJ);
+    const liveJ=()=>eJ(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),s=f.Viewer.views.get(p.id).omap.get(o.id)._svg,P=[...s.querySelectorAll('path')],l=P[P.length-1],r=l.getBoundingClientRect();
+      return {n:P.length,np:o.paths.length,stroke:l.getAttribute('stroke'),sw:l.getAttribute('stroke-width'),d:l.getAttribute('d'),own:P.length>2&&!l.classList.contains('hit')&&l.getAttribute('stroke')!=='transparent',box:[r.left,r.top,r.right,r.bottom],z:f.App.z,undo:f.History.undo.length};});
+    const lv0=await liveJ();
+    await eJ(()=>{__f.Pen.last.t=performance.now();});
+    const lpts=[[306,300],[330,330],[350,370],[360,420],[380,470]];
+    const lc=await Promise.all(lpts.map(q=>clJ(q[0],q[1])));
+    await pJ.mouse.move(lc[0].x,lc[0].y);await pJ.mouse.down();
+    for(const c of lc.slice(1)) await pJ.mouse.move(c.x,c.y,{steps:4});
+    await frJ();
+    const lv1=await liveJ(),lhw=2*lv1.z;
+    const lbx=[Math.min(...lc.map(c=>c.x)),Math.min(...lc.map(c=>c.y)),Math.max(...lc.map(c=>c.x)),Math.max(...lc.map(c=>c.y))];
+    const lcl=w=>Math.max(...lbx.map((v,i)=>Math.abs(lv1.box[i]-(v+(i<2?-w:w)))));
+    await pJ.mouse.up();await wJ(150);
+    const lv2=await liveJ();
+    ok('v1.2.3: while a joined stroke is drawn there is exactly one extra path in the drawing’s SVG, with the drawing’s color and width, where the pointer went (within 1 px); after the release it is gone and the drawing has one more path',lv0.n===2&&lv1.n===3&&lv1.own&&lv1.stroke==='#C62828'&&lv1.sw==='4'&&lv1.np===lv0.np&&Math.min(lcl(0),lcl(lhw))<=1&&lv2.n===2&&lv2.np===lv0.np+1,[lv0.n,lv1,lbx,lcl(0),lcl(lhw),lv2.n,lv2.np]);
+    /* Escape mid-stroke: the live path goes, the drawing and the undo stack are as before */
+    await eJ(()=>{__f.Pen.last.t=performance.now();});
+    const es0=await liveJ(),esj0=await eJ(()=>JSON.stringify(__f.App.pages[0].objs.find(o=>o.type==='ink').paths));
+    await pJ.mouse.move(lc[0].x,lc[0].y);await pJ.mouse.down();await pJ.mouse.move(lc[2].x,lc[2].y,{steps:4});await frJ();
+    const es1=await liveJ();
+    await pJ.keyboard.press('Escape');await frJ();await pJ.mouse.up();await wJ(150);
+    const es2=await liveJ(),esj2=await eJ(()=>JSON.stringify(__f.App.pages[0].objs.find(o=>o.type==='ink').paths));
+    ok('v1.2.3: Escape in the middle of a joined stroke removes the live path and leaves the drawing and the undo stack as before',es1.n===es0.n+1&&es2.n===es0.n&&es2.np===es0.np&&es2.undo===es0.undo&&esj2===esj0,[es0.n,es1.n,es2.n,es0.np,es2.np,es0.undo,es2.undo,esj2===esj0]);
+    /* a new drawing's first press shows a dot at once, before any move */
+    await resetJ();await eJ(()=>{__f.Pen.last=null;});
+    const ld=await clJ(200,160);await pJ.mouse.move(ld.x,ld.y);await pJ.mouse.down();
+    const dot=await liveJ();
+    await pJ.mouse.up();await wJ(150);
+    ok('v1.2.3: the first press of a new drawing shows a dot at once (the live path exists with its point, before any move)',dot.n===3&&dot.own&&/^M[-\d.]+ [-\d.]+h0\.01$/.test(dot.d)&&dot.box[2]>=dot.box[0],dot);
+    /* (f) opacity: at 0.5 the element's opacity groups the live path with the drawing, so a crossing looks the same mid-stroke as after the release (and the same as one stroke alone) */
+    await resetJ();await eJ(()=>{__f.CmStyle.save('ink',{color:'#C62828',sw:10,opacity:0.5});__f.setTool('pen');});await wJ(150);
+    const avJ=async(box,nm)=>{
+      const a=await clJ(box[0],box[1]),z=await eJ(()=>__f.App.z),f=path.join(process.argv[2],'fix-pen-jitter-'+nm+'.png');
+      await pJ.screenshot({path:f,clip:{x:a.x,y:a.y,width:(box[2]-box[0])*z,height:(box[3]-box[1])*z}});
+      return JSON.parse(PYX(['-c','import sys,json;from PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB");w,h=im.size;px=im.load();n=w*h\nprint(json.dumps([sum(px[x,y][c] for x in range(w) for y in range(h))/n for c in range(3)]))',f]).toString());
+    };
+    await strokeJ([[200,300],[300,300],[400,300]]);
+    await eJ(()=>{__f.Pen.last.t=performance.now();});
+    const fa=await clJ(300,250);await pJ.mouse.move(fa.x,fa.y);await pJ.mouse.down();
+    for(const y of [270,300,330,350]){const c=await clJ(300,y);await pJ.mouse.move(c.x,c.y,{steps:3});}
+    await frJ();
+    const crossJ=[298,298,302,302],aloneJ=[250,298,254,302];
+    const op1=await avJ(crossJ,'f-mid'),op1a=await avJ(aloneJ,'f-alone-mid'),opn=await eJ(()=>__f.App.pages[0].objs.find(o=>o.type==='ink').paths.length);
+    await pJ.mouse.up();await wJ(150);
+    const op2=await avJ(crossJ,'f-end'),op2a=await avJ(aloneJ,'f-alone-end'),opn2=await eJ(()=>__f.App.pages[0].objs.find(o=>o.type==='ink').paths.length);
+    const dOp=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
+    ok('v1.2.3: at opacity 0.5 a joined stroke crossing an old one looks the same at the crossing mid-stroke as after the release, and the same as one stroke alone (the element’s opacity groups the paths)',opn===1&&opn2===2&&dOp(op1,op2)<=6&&dOp(op1,op1a)<=6&&dOp(op2,op2a)<=6&&op1a[1]>100&&op1a[1]<200,[op1,op2,op1a,op2a,opn,opn2]);
     await pJ.close();
   }
 
@@ -2561,9 +2617,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   }
   {/* v1.2.3: pen drawings, plain and turned (the page-anchored SVG on screen against the Ink appearance in the file) */
     const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Pen drawings');
-      const mk=(id,color,rot,pts)=>{const d={id,type:'ink',color,sw:10,paths:[],x:0,y:0,w:1,h:1,rot,ann:{by:'T',at:1,txt:''}};p.objs.push(d);f.setInk(d,[pts]);};
-      mk('scpen1','#00A000',0,[100,450,300,450]);mk('scpen2','#8000C0',30,[400,480,400,600]);f.markDirty();f.objsChanged(p);});},[[180,447,220,453],[397,537,403,543],[497,297,503,303]]);
-    scOk('a plain and a turned pen drawing',o);
+      const mk=(id,color,rot,pts)=>{const d={id,type:'ink',color,sw:10,paths:[],x:0,y:0,w:1,h:1,rot,ann:{by:'T',at:1,txt:''}};p.objs.push(d);f.setInk(d,[pts]);d.rot=rot;};
+      mk('scpen1','#00A000',0,[100,450,300,450]);mk('scpen2','#8000C0',30,[400,480,400,600]);f.markDirty();f.objsChanged(p);});},[[180,447,220,453],[377,572,383,578],[397,577,403,583],[497,297,503,303]]);
+    /* the turned box (the point 40 pt below the centre, turned 30 degrees) must show the purple on screen and in the file; the control box, where the unturned stroke would be, is blank in both */
+    const scT=o.C.length===4&&o.C[1][0][0]<=173&&o.C[1][0][1]<=45&&o.C[1][0][2]>=147&&o.C[2][0].every(v=>v>=230)&&o.C[1][1][0]<=173&&o.C[1][1][2]>=147&&o.C[2][1].every(v=>v>=230);
+    scOk('a plain and a turned pen drawing',o,scT);
   }
   {/* a Behind watermark under a back object */
     const o=await scRun('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Order 2');p.objs.push({id:'scbk',type:'shape',shape:'rect',x:60,y:108,w:290,h:44,rot:0,fill:'#0000FF',z:'back'});
@@ -3962,6 +4020,16 @@ print(json.dumps(out))`);
    const dtE=await pE.evaluate(async()=>{const f=__f;f.Pop?.close?.();document.querySelector('#rail [data-group="comment"]')?.click();await new Promise(r=>setTimeout(r,300));f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});f.setTool('pen');
      const b=document.querySelector('#strip [data-tool="pen"]'),c=getComputedStyle(b,'::after');return {pc:b.style.getPropertyValue('--pc'),inv:b.style.getPropertyValue('--pc-inv'),bg:c.backgroundColor,on:b.getAttribute('aria-pressed')};});
    ok('emulated forced dark: the lit Pen dot carries the inverse color (the button inverts it back)',dtE.on==='true'&&dtE.pc==='#1f5fd6'&&dtE.inv==='#e0a029'&&dtE.bg==='rgb(224, 160, 41)',dtE);
+   {/* v1.2.3 (g): under forced dark the live path of a joined stroke has the same color as the drawing's final path */
+     const cE=(x,y)=>pE.evaluate(([x,y])=>{const f=__f;return f.nativeToClient(f.Viewer.views.get(f.App.pages[0].id),x,y);},[x,y]);
+     const stE=()=>pE.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='ink'),P=[...f.Viewer.views.get(p.id).omap.get(o.id)._svg.querySelectorAll('path')],l=P[P.length-1];return {n:P.length,live:getComputedStyle(l).stroke,vis:getComputedStyle(P[1]).stroke,w:getComputedStyle(l).strokeWidth};});
+     await pE.evaluate(()=>{__f.Viewer.views.get(__f.App.pages[0].id).wrap.scrollIntoView({block:'start'});__f.CmStyle.save('ink',{color:'#1f5fd6',sw:6,opacity:1});__f.setTool('pen');});await pE.waitForTimeout(300);
+     const q=await Promise.all([[150,120],[300,120],[200,90],[200,200]].map(a=>cE(a[0],a[1])));
+     await pE.mouse.move(q[0].x,q[0].y);await pE.mouse.down();await pE.mouse.move(q[1].x,q[1].y,{steps:4});await pE.mouse.up();await pE.waitForTimeout(200);
+     await pE.evaluate(()=>{__f.Pen.last.t=performance.now();});
+     await pE.mouse.move(q[2].x,q[2].y);await pE.mouse.down();await pE.mouse.move(q[3].x,q[3].y,{steps:4});await pE.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+     const gl=await stE();await pE.mouse.up();await pE.waitForTimeout(200);const gf=await stE();
+     ok('emulated forced dark: the live path of a joined stroke has the color of the drawing’s final path (and the same width)',gl.n===3&&gf.n===2&&gl.live===gl.vis&&gl.live===gf.vis&&/^rgb\(/.test(gl.live)&&gl.w==='6px',[gl,gf]);}
    await pE.close();}
   /* ----- Stage 5 part 3b's response: images Folio saved, taken out again (a watermark image; a moved photo) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
