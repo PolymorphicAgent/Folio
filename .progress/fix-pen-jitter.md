@@ -88,7 +88,7 @@ Fix it so that a drawing's strokes never move on screen unless they really moved
 
 ## Next step
 
-The independent check, then the suites (unit 429 passed; the full browser run is the last thing).
+The independent check, then the suites (unit 429 passed, full browser 882 passed, 0 failed, on this commit's code).
 
 ## Gotchas
 
