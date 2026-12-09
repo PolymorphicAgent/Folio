@@ -1,7 +1,9 @@
 /* Comment tools and existing edit flows, end to end. Add checks for each new part. */
 const path=require('path'),fs=require('fs'),os=require('os');
 const E=require(path.join(__dirname,'..','testenv'));
-const {chromium}=require(path.join(E.HERE,'node_modules','playwright'));
+const PW=require(path.join(E.HERE,'node_modules','playwright')),{chromium}=PW;
+/* the browser under test (FOLIO_BROWSER: chromium, the default, firefox or webkit); the Chromium-only sections check CHROMIUM and say so when they skip */
+const BN=E.BROWSER,CHROMIUM=BN==='chromium';
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
 /* screenshots only with SHOTS=1, into SHOTS_DIR (default tests/.cache/shots in the main checkout) (S-infra-39) */
@@ -18,7 +20,7 @@ const near=(a,b,t=1e-3)=>Math.abs(a-b)<=t;
 const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail++;console.log('FAIL (listed in known-failures.json as '+KNOWN[n]+', but passes now: remove it)',n);}else{known++;console.log('KNOWN',KNOWN[n],n);}return;}
   if(c) pass++;else{fail++;console.log('FAIL',n,g===undefined?'':JSON.stringify(g));}};
 (async()=>{
-  const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
+  const b=await PW[BN].launch(BN==='firefox'&&E.FIREFOX?{executablePath:E.FIREFOX}:{}),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
@@ -153,7 +155,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('right-click on a PDF image offers copy and download',['Edit this image','Copy image','Download image'].every(t=>mi.some(x=>x.startsWith(t))),mi);
   const [dl]=await Promise.all([p2.waitForEvent('download',{timeout:10000}),p2.click('.menu [role="menuitem"]:has-text("Download image")')]);
   ok('download a PDF image',/page 1 image 2\.(png|jpg)$/.test(dl.suggestedFilename()),dl.suggestedFilename());
-  await p2.context().grantPermissions(['clipboard-read','clipboard-write']);
+  if(CHROMIUM) await p2.context().grantPermissions(['clipboard-read','clipboard-write']);/* Firefox and WebKit have no such permissions */
   await p2.mouse.click(...rc,{button:'right'});await p2.waitForTimeout(150);
   await p2.click('.menu [role="menuitem"]:has-text("Copy image")');await p2.waitForTimeout(900);
   ok('copy a PDF image to the clipboard',await e2(async()=>{try{const it=await navigator.clipboard.read();return it.some(i=>i.types.includes('image/png'));}catch(e){return 'err '+e.message;}}),await e2(async()=>{try{return (await navigator.clipboard.read()).map(i=>i.types)}catch(e){return e.message;}}));
@@ -4283,7 +4285,7 @@ print(json.dumps(out))`);
   ok('Escape closes it, and the top bar’s keyboard button opens it',!k23c&&k23d,[k23c,k23d]);
   /* ----- Stage 5 part 2: a browser forcing dark pages (Chrome's real flag, full Chromium build): detected, compensated ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
-  let bF=null;try{bF=await chromium.launch({...(E.CHROME?{executablePath:E.CHROME}:{channel:'chromium'}),args:['--enable-features=WebContentsForceDark']});}catch(e){skips.push('forced dark (no full Chromium)');console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
+  let bF=null;if(!CHROMIUM) skips.push('forced dark (Chromium only)');else try{bF=await chromium.launch({...(E.CHROME?{executablePath:E.CHROME}:{channel:'chromium'}),args:['--enable-features=WebContentsForceDark']});}catch(e){skips.push('forced dark (no full Chromium)');console.log('force-dark checks skipped: no full Chromium build',String(e).slice(0,120));}
   if(bF){
     const shot=async(pF,nm,sel)=>{const f=path.join(D7,nm+'.png');await pF.screenshot({path:f});const pts=await pF.evaluate(S=>S.map(s=>{const e=typeof s==='string'?document.querySelector(s):null,r=e?e.getBoundingClientRect():null;return r?[Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]:s;}),sel);
       return JSON.parse(PYX([`-c`,`import sys,json;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');print(json.dumps([im.getpixel(tuple(p)) for p in json.loads(sys.argv[2])]))`,`${f}`,`${JSON.stringify(pts)}`]).toString());};
