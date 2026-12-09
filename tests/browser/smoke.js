@@ -2867,9 +2867,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('back zone: each flat item shows over the white page, the stamp too, and the one under the photo does not cover it',fiWant.every((w,i)=>fiHit(fiBF.px[i],w))&&fiBF.px[6]?.[0]<130&&fiBF.px[7]?.[2]>35&&fiBF.px[7]?.[2]<90&&fiBF.px[8]?.[1]>200&&fiBF.px[8]?.[2]<60,fiBF.px);
     /* a page saved as a picture: a see-through back item goes over the picture (drawBelow) */
     const fiP=await cwSave('images.pdf',{marks:[{id:'fkm1',x:150,y:250,w:300,h:150}]},async pg=>{await fiAdd(pg,[{id:'fk_pic',type:'shape',shape:'rect',x:80,y:600,w:200,h:40,fill:'#FF0000',opacity:0.5,flat:true,z:'back',rot:0}]);await cwApply(pg);});
-    const fiPF=facts(fiP.out,{cs:1,px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[],fiP0=facts(path.join(D7,'images.pdf')),fiPa=(fiPF.cs?.[0]||[]).join(String.fromCharCode(10)),fiPd=fiPa.indexOf(' Do');
+    const fiPF=facts(fiP.out,{cs:1,gsbm:1,px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[],fiP0=facts(path.join(D7,'images.pdf')),fiPa=(fiPF.cs?.[0]||[]).join(String.fromCharCode(10)),fiPd=fiPa.indexOf(' Do'),fiPr=fiPa.indexOf('1 0 0 rg'),fiPg=[...fiPa.slice(Math.max(fiPd,0),Math.max(fiPr,0)).matchAll(/\/(\S+) gs/g)].pop(),fiPm=fiPg?(fiPF.gsbm?.[0]||{})['/'+fiPg[1]]:null;
     ok('a page saved as a picture: a see-through flat back item is drawn over the picture, half red',fiPF.images>=1&&fiPx[1]>230&&fiPx[2]>90&&fiPx[2]<170&&fiPx[3]>90&&fiPx[3]<170,[fiPF.images,fiPx]);
-    ok('a page saved as a picture: it really is a picture (the original images are gone, one image is drawn) and the flat item’s multiplied color comes after it',fiPF.images<fiP0.images&&fiPd>0&&fiPa.indexOf(' Do',fiPd+1)<0&&fiPa.indexOf('1 0 0 rg')>fiPd&&fiPF.multiply>=1,[fiPF.images,fiP0.images,fiPd,fiPa.indexOf('1 0 0 rg'),fiPF.multiply]);
+    ok('a page saved as a picture: it really is a picture (the original images are gone, one image is drawn), and between its Do and the flat item’s color a gs operator sets a Multiply state',fiPF.images<fiP0.images&&fiPd>0&&fiPa.indexOf(' Do',fiPd+1)<0&&fiPr>fiPd&&fiPm==='/Multiply',[fiPF.images,fiP0.images,fiPd,fiPr,fiPg&&fiPg[1],fiPm]);
     /* a page whose only addition is a flat ink: a new content stream, no /Ink annotation */
     const fiI=await cwSave('test.pdf',{},async pg=>{await fiAdd(pg,[fiK(null,0).find(o=>o.id==='fk_ink')]);});
     const fiIF=facts(fiI.out,{cs:1,px:[[0,380,567,460,573]]}),fiI0=facts(path.join(D7,'test.pdf'),{cs:1});
@@ -2891,7 +2891,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const fiSm=[
       ['the turned arrow’s upper end (a level arrow never reaches it)',[430,420,450,432],1],
       ['where a level arrow would run (the turned one is clear of it)',[500,449,520,459],0],
-      ['the turned stamp’s lower right, where its text ends (a level stamp is above it)',[180,615,208,640],1],
+      ['the turned stamp’s bottom border, lower right (a level stamp is above it)',[176,633,184,641],1],
       ['where a level stamp’s bottom border would run (the turned one is clear of it)',[62,602,105,612],0],
       ['two periods of the dashed ellipse’s top (gaps, not a solid line)',[85,330,115,334],1],
       ['the closed arrowhead at the line’s start',[379,335,398,355],1],

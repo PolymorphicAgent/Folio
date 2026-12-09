@@ -232,7 +232,7 @@ Arrange:
 - Undo makes it a comment again. A flat item stays page content otherwise: Bring forward on it stays within the front zone.
 - **Recorded, not changed:** a see-through object's overlapping parts look darker in the file than on screen (S-alpha-1); flat items aren't erased (select and delete); Apply redactions still deletes flat items under a mark.
 - **Tests:** in the saved file, no annotation for it and its pixels in the right order (a flat item of each of the five kinds, with Multiply in the back zone, in place and as a picture); reordering among comments (the file's /Annots order, replies skipped); undo and redo; the dialog (cancel, Escape, the toast's Undo meanwhile); the refusals and a mixed selection; the Inspector and the quick bar for each flat kind (no error); forced dark with a light-filled outlined shape; the item absent from the Comments panel, Delete all comments, Remove hidden information, the re-sign and the eraser; a page whose only addition is a flat pen drawing still saves it.
-- **Tour:** the Annotate page sends a filled rectangle behind its sentence (draw it over the sentence, pick a Fill in the quick bar, Ctrl+Shift+[): it becomes part of the page. The Rectangle step lost a line to make room.
+- **Tour:** the Annotate page sends a filled rectangle behind its sentence (draw it over the sentence, pick a light Fill (yellow) in the quick bar, Ctrl+Shift+[): it becomes part of the page. The Rectangle step lost a line to make room.
 
 ### Checkpoint 1 (after v1.3.1; tag v1.3.1)
 Work pauses; the user gets a checklist of only what Claude couldn't test. Expected:

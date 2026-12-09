@@ -119,13 +119,15 @@ The Opus review found no defect in Arrange (arrangePlan walked by hand on many l
 ## Review round 2 (the re-review of round 1; decisions in the brief: scratchpad rv131b_fixes.md)
 
 The Opus re-review found no code defect. Its findings, fixed in a short round that the main session reviews itself:
-- [ ] W1 files.md's comments.js row: cmLook doesn't decide Overlay.buildBar's key (that key uses o.ann on purpose).
-- [ ] WN1 The picture check also proves the flat item is multiplied after the picture's Do (a gs with /BM /Multiply between the Do and its color).
-- [ ] WN2 The turned stamp's ink box: a box with more ink, so the ink test passes with a wide margin.
-- [ ] WN3 decisions.md and the roadmap quote the tour step as it now reads (a light Fill, yellow), with the reason.
+- [x] W1 files.md's comments.js row: cmLook doesn't decide Overlay.buildBar's key (that key uses o.ann on purpose).
+- [x] WN1 The picture check also proves the flat item is multiplied after the picture's Do (a gs with /BM /Multiply between the Do and its color).
+- [x] WN2 The turned stamp's ink box: a box with more ink, so the ink test passes with a wide margin.
+- [x] WN3 decisions.md and the roadmap quote the tour step as it now reads (a light Fill, yellow), with the reason.
+
+- Group W (W1, WN1, WN2, WN3): files.md's cmLook line says the key uses o.ann on purpose; check_pdf.py has a gsbm fact (ExtGState names to BM per page) and the picture check finds the last gs between the picture's Do and the item's color and asserts it is /Multiply (fails with drawBelow's 'Multiply' turned to null: 1 more failure, gs state ''); the turned stamp's ink box is now its bottom border [176,633,184,641] (file mean 228,154,154: min 154, 61 under the 215 limit; the earlier boxes only reached 209), and with rot dropped in save.js it fails (screen 228,154,154 vs file 255); decisions.md and roadmap.md quote 'a light Fill (yellow)'. Part 2: 401 pass, 0 fail.
 
 ## Next step
-Review round 2 (implementer, independent check, suites); then the main session's review of the diff and its browser check.
+The main session's review of the diff and its browser check; then the main session's review of the diff and its browser check.
 
 ## Gotchas
 - Stay in this worktree (`git -C`, full paths; never cd into the main checkout C:/Users/peter/Documents/Folio). No other lane runs now, but the main session reads main.
