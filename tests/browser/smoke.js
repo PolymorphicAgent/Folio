@@ -2783,24 +2783,36 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       /Escape/.test(tsStep)&&/V for Select/.test(tsStep)&&ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[tsStep,ts0,ts1,ts2]);
     await tsp.close({runBeforeUnload:false}).catch(()=>{});
   }
-  {/* the tour's new Annotate step, followed literally: R, draw over the sentence, the quick bar's Fill, Ctrl+Shift+[ (no V: the shape stays selected after drawing) */
+  {/* the tour's Send to back step, followed on the tour's own Annotate page: R, draw a rectangle over the sentence, the quick bar's Fill (yellow, as the step says), Ctrl+Shift+[ (no V: the shape stays selected after drawing) */
     const tfp=await b.newPage({viewport:{width:1400,height:900}});tfp.on('pageerror',e=>errs.push(e.message));
     await tfp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
     await tfp.goto('http://127.0.0.1:'+HP+'/index.html');await tfp.waitForFunction(()=>window.__f);
-    const [tff]=await Promise.all([tfp.waitForEvent('filechooser'),tfp.click('#hmain .tile[data-act="open"]')]);
-    await tff.setFiles(path.join(D7,'test.pdf'));await tfp.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    await tfp.evaluate(()=>{__f.Tour.fresh();});
+    await tfp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
     const tfStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Send to back/.test(l)&&/Fill/.test(l)&&/Ctrl\+Shift\+\[/.test(l))||'');
-    const tfAt=(x,y)=>tfp.evaluate(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
-    const [tfa,tfb]=[await tfAt(60,100),await tfAt(300,140)];
-    await tfp.evaluate(()=>__f.setGroup('comment'));await tfp.waitForTimeout(150);await tfp.keyboard.press('r');await tfp.waitForTimeout(150);const tfT0=await tfp.evaluate(()=>({tool:__f.App.tool,g:document.querySelector('#strip')?.className,z:__f.App.z,r:JSON.stringify(__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect())}));
+    await tfp.evaluate(()=>__f.goToPage(2));await tfp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[2].id)?.canvas,null,{timeout:15000});await tfp.waitForTimeout(900);
+    /* the sentence's place on the tour's page, from its text layer (page points from the top-left) */
+    const tfSn=await tfp.evaluate(async()=>{const f=__f,p=f.App.pages[2],pg=await [...f.App.sources.values()][0].pdf.getPage(3),it=(await pg.getTextContent()).items.find(i=>/Highlight this sentence/.test(i.str));
+      return it?{x:it.transform[4]-p.view[0],y:p.view[3]-it.transform[5],w:it.width}:null;});
+    await tfp.evaluate(y=>{const f=__f,w=f.Viewer.views.get(f.App.pages[2].id).wrap;let e=w.parentElement;while(e&&!(e.scrollHeight>e.clientHeight+5&&/auto|scroll/.test(getComputedStyle(e).overflowY))) e=e.parentElement;
+      if(e) e.scrollTop+=w.getBoundingClientRect().top+y*f.App.z-e.getBoundingClientRect().top-e.clientHeight*0.4;},tfSn?tfSn.y:0);await tfp.waitForTimeout(500);
+    const tfAt=(x,y)=>tfp.evaluate(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[2].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+    const [tfa,tfb]=tfSn?[await tfAt(tfSn.x-4,tfSn.y-15),await tfAt(tfSn.x+tfSn.w+4,tfSn.y+6)]:[[0,0],[0,0]];
+    await tfp.evaluate(()=>__f.setGroup('comment'));await tfp.waitForTimeout(150);await tfp.keyboard.press('r');await tfp.waitForTimeout(150);
     await tfp.mouse.move(tfa[0],tfa[1]);await tfp.mouse.down();await tfp.mouse.move((tfa[0]+tfb[0])/2,(tfa[1]+tfb[1])/2,{steps:4});await tfp.mouse.move(tfb[0],tfb[1],{steps:4});await tfp.mouse.up();await tfp.waitForTimeout(250);
-    const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool}:null;});
-    const tfBar=await tfp.evaluate(()=>({tool:__f.App.tool,sel:__f.Sel.ids.size,n:__f.App.pages[0].objs.length,bar:[...document.querySelectorAll('.so-bar button,.so-bar select')].map(x=>x.getAttribute('aria-label')||x.title)}));
-    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});await tfp.locator('.sw-grid .sw:not(.none)').nth(6).click({timeout:4000}).catch(()=>{});await tfp.waitForTimeout(200);
+    const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool,page:__f.App.pages.indexOf(__f.Sel.p)}:null;});
+    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});
+    const tfY=await tfp.evaluate(()=>{const s=[...document.querySelectorAll('.sw-grid .sw:not(.none)')].find(x=>{const c=(x.getAttribute('data-c')||'').replace('#','');if(c.length!==6) return false;const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);return r>200&&g>150&&b<100;});if(!s) return null;s.click();return s.getAttribute('data-c');});
+    await tfp.waitForTimeout(200);
     const tfFill=await tfp.evaluate(()=>__f.Sel.objs()[0]?.fill);
-    await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(400);
-    const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
-    ok('the tour’s Send to back step works as written: a rectangle drawn over the sentence, given a Fill in the quick bar, goes to the back zone as page content',/part of the page/.test(tfStep)&&tfAnn&&tfAnn.shape==='rect'&&tfAnn.ann&&tfAnn.tool==='select'&&!!tfFill&&tfO.flat&&tfO.z==='back'&&!tfO.ann&&tfO.fill===tfFill&&/z-back/.test(tfO.cls)&&!/cm/.test(tfO.cls)&&/Now part of the page/.test(tfO.toast),[tfStep,tfT0,tfAnn,tfBar,tfFill,tfO]);
+    await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(500);
+    const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[2],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+    /* the sentence is still readable through the multiplied rectangle: dark pixels in a screenshot of its box */
+    const tfClip=tfSn?{x:tfa[0]+4,y:tfa[1]+2,width:tfb[0]-tfa[0]-8,height:tfb[1]-tfa[1]-4}:null;
+    const tfDark=tfClip?await (async()=>{await tfp.mouse.move(5,5);await tfp.waitForTimeout(200);const buf=await tfp.screenshot({clip:tfClip});
+      return tfp.evaluate(async b64=>{const im=new Image();im.src='data:image/png;base64,'+b64;await im.decode();const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+        const d=x.getImageData(0,0,c.width,c.height).data;let dark=0,yel=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]<240)dark++;if(d[i]>200&&d[i+1]>150&&d[i+2]<190)yel++;}return {dark,yel,n:d.length/4};},buf.toString('base64'));})():null;
+    ok('the tour’s Send to back step works as written on the tour’s own Annotate page: a rectangle drawn over the sentence, given the yellow Fill in the quick bar, goes to the back zone as page content and the sentence stays readable',/part of the page/.test(tfStep)&&!!tfSn&&tfAnn&&tfAnn.shape==='rect'&&tfAnn.ann&&tfAnn.tool==='select'&&tfAnn.page===2&&!!tfY&&String(tfFill).toLowerCase()===tfY&&tfO.flat&&tfO.z==='back'&&!tfO.ann&&tfO.fill===tfFill&&/z-back/.test(tfO.cls)&&!/cm/.test(tfO.cls)&&/Now part of the page/.test(tfO.toast)&&!!tfDark&&tfDark.dark>tfDark.n*0.01&&tfDark.yel>tfDark.n*0.2,[tfStep,tfSn,tfAnn,tfY,tfFill,tfO,tfDark]);
     if(process.env.SHOTS){await tfp.setViewportSize({width:2600,height:900});await tfp.waitForTimeout(900);await SHOT(tfp,'shot-tour-send-back-wide.png');}
     await tfp.close({runBeforeUnload:false}).catch(()=>{});
   }
@@ -2849,8 +2861,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('back zone: each flat item shows over the white page, the stamp too, and the one under the photo does not cover it',fiWant.every((w,i)=>fiHit(fiBF.px[i],w))&&fiBF.px[6]?.[0]<130&&fiBF.px[7]?.[2]>35&&fiBF.px[7]?.[2]<90&&fiBF.px[8]?.[1]>200&&fiBF.px[8]?.[2]<60,fiBF.px);
     /* a page saved as a picture: a see-through back item goes over the picture (drawBelow) */
     const fiP=await cwSave('images.pdf',{marks:[{id:'fkm1',x:150,y:250,w:300,h:150}]},async pg=>{await fiAdd(pg,[{id:'fk_pic',type:'shape',shape:'rect',x:80,y:600,w:200,h:40,fill:'#FF0000',opacity:0.5,flat:true,z:'back',rot:0}]);await cwApply(pg);});
-    const fiPF=facts(fiP.out,{px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[];
+    const fiPF=facts(fiP.out,{cs:1,px:[[0,150,610,250,630]]}),fiPx=fiPF.px?.[0]||[],fiP0=facts(path.join(D7,'images.pdf')),fiPa=(fiPF.cs?.[0]||[]).join(String.fromCharCode(10)),fiPd=fiPa.indexOf(' Do');
     ok('a page saved as a picture: a see-through flat back item is drawn over the picture, half red',fiPF.images>=1&&fiPx[1]>230&&fiPx[2]>90&&fiPx[2]<170&&fiPx[3]>90&&fiPx[3]<170,[fiPF.images,fiPx]);
+    ok('a page saved as a picture: it really is a picture (the original images are gone, one image is drawn) and the flat item’s multiplied color comes after it',fiPF.images<fiP0.images&&fiPd>0&&fiPa.indexOf(' Do',fiPd+1)<0&&fiPa.indexOf('1 0 0 rg')>fiPd&&fiPF.multiply>=1,[fiPF.images,fiP0.images,fiPd,fiPa.indexOf('1 0 0 rg'),fiPF.multiply]);
     /* a page whose only addition is a flat ink: a new content stream, no /Ink annotation */
     const fiI=await cwSave('test.pdf',{},async pg=>{await fiAdd(pg,[fiK(null,0).find(o=>o.id==='fk_ink')]);});
     const fiIF=facts(fiI.out,{cs:1,px:[[0,380,567,460,573]]}),fiI0=facts(path.join(D7,'test.pdf'),{cs:1});
@@ -2868,8 +2881,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       {id:'sk_lo',type:'line',color:'#1565C0',sw:8,x:420,y:570,w:140,h:30,opacity:0.5,flat:true,rot:0}];
     const fiBx=[[40,330,160,390],[200,330,340,380],[380,330,540,360],[40,430,180,490],[220,430,380,480],[425,420,555,490],[50,530,230,620],[280,560,380,620],[420,570,560,600]],
       fiNm=['a dashed ellipse','a text box with a border','a line with arrowheads','a pen drawing','a text stamp','an arrow turned 30 degrees','a text stamp turned 30 degrees','a see-through fill-only shape','a see-through line'];
-    const fiO=await scRun('test.pdf',{},async pg=>{await fiAdd(pg,fiSc);},fiBx);
+    /* small boxes where only the right drawing paints (a whole-object box's mean hardly moves if the turn, the dash or a head is lost): ink 1 = the file must show ink there, 0 = it must be blank */
+    const fiSm=[
+      ['the turned arrow’s upper end (a level arrow never reaches it)',[430,420,450,432],1],
+      ['where a level arrow would run (the turned one is clear of it)',[500,449,520,459],0],
+      ['the turned stamp’s lower right, where its text ends (a level stamp is above it)',[180,615,208,640],1],
+      ['where a level stamp’s bottom border would run (the turned one is clear of it)',[62,602,105,612],0],
+      ['two periods of the dashed ellipse’s top (gaps, not a solid line)',[85,330,115,334],1],
+      ['the closed arrowhead at the line’s start',[379,335,398,355],1],
+      ['the open arrowhead at the line’s end',[522,335,541,355],1]];
+    const fiBx2=[...fiBx,...fiSm.map(q=>q[1])],fiO=await scRun('test.pdf',{},async pg=>{await fiAdd(pg,fiSc);},fiBx2);
     fiBx.forEach((_,i)=>ok('a flat item, the screen and the saved file agree: '+fiNm[i],!!fiO.C[i]&&Math.max(...fiO.C[i][0].map((v,k)=>Math.abs(v-fiO.C[i][1][k])))<45,fiO.C[i]));
+    fiSm.forEach(([nm,,ink],i)=>{const c=fiO.C[fiBx.length+i],f=c&&c[1];ok('a flat item, the screen and the saved file agree in a small box: '+nm,!!c&&Math.max(...c[0].map((v,k)=>Math.abs(v-f[k])))<45&&(ink?Math.min(...f)<215:Math.min(...f)>235),c);});
     /* a measurement listed between two shapes keeps its place in the file, and its reply follows it */
     const fiM=await cwSave('test.pdf',{},async pg=>{await pg.evaluate(()=>{const f=__f,p=f.App.pages[0],A={by:'Me',at:1,re:[]};f.History.push('Order');
       p.objs.push({id:'fm_a',type:'shape',shape:'rect',x:40,y:360,w:80,h:50,stroke:'#C00000',sw:2,ann:{...A,txt:'first'},rot:0});

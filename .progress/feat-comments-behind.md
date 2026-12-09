@@ -100,15 +100,17 @@ Step 4, The tour and the docs:
 ## Review round 1 (the main session's decisions are in the brief: scratchpad rv131_fixes.md)
 
 The Opus review found no defect in Arrange (arrangePlan walked by hand on many lists, the dialog path), the look or the writer. Its findings are in tests, the tour's wording, docs and one dialog title:
-- [ ] V1 The screen-against-file checks for the turned arrow and stamp, the dashed ellipse and the arrowheads compare whole-object box means: add small boxes where only the right drawing paints.
-- [ ] VN2 The 'page saved as a picture' check also asserts that the page really is a picture.
-- [ ] VN5 The tour's Send to back check follows the step on the tour's own Annotate page, as D2 planned, with its screenshot there.
+- [x] V1 The screen-against-file checks for the turned arrow and stamp, the dashed ellipse and the arrowheads compare whole-object box means: add small boxes where only the right drawing paints.
+- [x] VN2 The 'page saved as a picture' check also asserts that the page really is a picture.
+- [x] VN5 The tour's Send to back check follows the step on the tour's own Annotate page, as D2 planned, with its screenshot there.
 - [ ] V2 The tour step names a light Fill (yellow); the check asserts the yellow pick.
 - [ ] VN1 The dialog's title counts every item that becomes page content (plan.flat.size), not only the commented ones.
 - [ ] VN3 The tour's Comments panel step: "it lists the comments you added".
 - [ ] V3 files.md: cmLook, cmCount, FLAT_T, flatOk, arrangeDo, the arranging flag, CM_DRAW and the flat branch.
 - [ ] VN4 testing.md: the real-path rule covers only the Arrange section and the Eraser check.
 - [ ] VN6 decisions.md: v1.3.0's Arrange entry points to v1.3.1 for comments.
+
+- Group S (V1, VN2, VN5): small screen-against-file boxes (turned arrow end and clear spot, turned stamp corner and clear spot, two dash periods, both arrowheads); each failed with rot, dash and heads dropped in the flat branch (arrow end [151,151,255] screen vs [255,255,255] file, level-arrow spot 255 vs 135, stamp 243,209,209 vs 255, dash 142,174,234 vs 31,95,214, heads 105,171,126 vs 204,226,211), save.js restored. The picture check asserts images below the original's and the Do before the multiplied color (mark over the photo; with the mark off the photo it failed 2 vs 2). The tour check runs on the tour's own Annotate page (sentence from the text layer, yellow Fill, dark text pixels), screenshot shot-tour-send-back-wide.png. Part 2: 400 pass, 0 fail.
 
 ## Next step
 Review round 1: the fix round (implementers, independent checks, suites), then the Opus re-review.
