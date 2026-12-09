@@ -15,5 +15,8 @@
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "5.7.284",
     "playwright": "1.65.2"
+  },
+  "devDependencies": {
+    "pdfjs-dist-3": "npm:pdfjs-dist@3.11.174"
   }
 }

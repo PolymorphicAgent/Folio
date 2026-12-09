@@ -31,11 +31,11 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
 
 ## Step 1: the real PDF.js 3.11 mode
 
-- [ ] T1 The npm alias, the recorded hashes and the offline hash check (N1).
-- [ ] T2 The `FOLIO_PDFJS` switch: page.py, and wherever the stand-in is wired (run.mjs, testenv.*). The worker loads
+- [x] T1 The npm alias, the recorded hashes and the offline hash check (N1).
+- [x] T2 The `FOLIO_PDFJS` switch: page.py, and wherever the stand-in is wired (run.mjs, testenv.*). The worker loads
   from the same origin. The mode is printed at the start of a run.
-- [ ] T3 Mode-aware checks (N3): a full `FOLIO_PDFJS=3` run passes, and `FOLIO_PDFJS=5` still passes.
-- [ ] T4 Real 3.11 differences in Folio (N4): fixed, or added to the audit and known failures.
+- [x] T3 Mode-aware checks (N3): a full `FOLIO_PDFJS=3` run passes, and `FOLIO_PDFJS=5` still passes.
+- [x] T4 Real 3.11 differences in Folio (N4): fixed, or added to the audit and known failures.
 
 ## Step 2: Firefox and WebKit
 
@@ -54,11 +54,31 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
 
 ## Done
 
-(nothing yet)
+- T1: `pdfjs-dist-3` (exact 3.11.174, devDependency, lockfile updated). `tests/pdfjs3-hashes.json` holds the SHA-256 of the cdnjs
+  `pdf.min.js` (5b5799e6...6946) and `pdf.worker.min.js` (feabdf30...b8527b); the fetched files and the npm copies were identical.
+  page.py checks the npm copies against the file on every mode-3 run (the comparison, rerun offline) and exits on a mismatch.
+- T2: `FOLIO_PDFJS=3|5` (testenv.py/.js; default now 3, since mode 3 passes). Mode 3: page.py copies the two npm files into the
+  test folder and rewrites the two cdnjs addresses in the built page to `./pdf.min.js` / `./pdf.worker.min.js` (same origin, real
+  worker). Mode 5 keeps the stand-in unchanged. The mode is printed first ("PDF.js mode: 3 (the real 3.11.174 build)").
+- T3: a full run passes in both modes: 439 + 403 + 144 (parts 1, 2, 3), 0 failures each, in mode 3 and in mode 5. Mode-aware spots
+  (smoke.js `PDFJS3`, each with a comment):
+  - badflate.pdf (cut-short deflate): 3.11 rejects the stream ("Bad encoding in flate stream"), so the page has no text model; the
+    check expects `BFpre===null` in mode 3 and the secret text before the save in mode 5. The saved file is checked the same.
+  - v1.2.3 "upper half stays put": under 3.11 the ink's lightest anti-aliased pixels (at most 16 levels) change when the live stroke
+    path is added though the SVG geometry doesn't, centroid shift 0.09 px: the limit is 0.12 px in mode 3 (0.05 in mode 5; the
+    20-level pixel limit is the same). Not a Folio bug visible in geometry; if the user sees a shimmer while joining strokes, look here.
+  - path fonts check: 3.11 draws no glyphs for a non-embedded font (tight.pdf's Helvetica) with disableFontFace unless it reads its
+    standard font data and not the system font; page.py (mode 3 only) wraps `pdfjsLib.getDocument` so that, only with the test flag
+    `window.__folioPathFonts`, it passes `standardFontDataUrl` (the npm `standard_fonts`, copied into the test folder) and
+    `useSystemFonts:false`. Production passes neither and draws such fonts with the system's.
+- T4: no Folio source change was needed. The three differences above are harness differences; nothing for the audit or known failures.
+
+## Gotchas found
+- The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.
 
 ## Next step
 
-The lane: step 1 (T1 to T4).
+Step 2 (T5): `npx playwright install firefox webkit`, the `FOLIO_BROWSER` switch in smoke.js and run.mjs, a first run in mode 3.
 
 ## Gotchas
 
