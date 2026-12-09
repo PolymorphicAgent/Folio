@@ -78,9 +78,22 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
 ## Gotchas found
 - The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.
 
+## Paused (2026-12-09, 17:40)
+
+The main session stopped the lane during step 2's build (T5) so the user could shut the machine down for a RAM upgrade:
+- Committed before the stop: 2161487, the `FOLIO_BROWSER` switch in run.mjs, smoke.js and testenv.js (WIP).
+- Uncommitted at the stop and committed with this note: tests/setup.py's Chromium copy became
+  `browser_copy(name, folder, cache_name)` and also copies Firefox. It compiles; it hasn't been run or checked.
+- Firefox's first run had finished (all three parts in mode 3): 907 passed, 30 failed, forced dark skipped (log
+  chore-tests-pdfjs3-firefox-all.log). The results aren't in testing.md yet.
+- WebKit: part 2 ran (386 passed, 4 failed); parts 1 and 3 ran into the time limit. A full run
+  (chore-tests-pdfjs3-webkit-all.log) had just started and was stopped, so it runs again.
+- If the logs are gone after the restart, rerun the runs; the counts above are what they said.
+
 ## Next step
 
-Step 2 (T5): `npx playwright install firefox webkit`, the `FOLIO_BROWSER` switch in smoke.js and run.mjs, a first run in mode 3.
+Finish step 2 (T5): check the setup.py change, rerun WebKit in mode 3, and write both browsers' results in
+docs/testing.md. Then step 2's check, and step 3 (T6).
 
 ## Gotchas
 
