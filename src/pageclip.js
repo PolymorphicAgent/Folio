@@ -89,14 +89,14 @@ const pcRestricted=()=>{
 const pcOk=doc=>App.docId===doc&&!Docs.entry(doc)?.parked&&!Home.on&&!Dialog.stack.length&&App.pages.length>0;
 const pcNsOf=(k,src)=>{const m=String(k).slice(src.length+1).match(/^(.*)@(d\w+)$/);return m?{name:m[1],ns:m[2]}:{name:String(k).slice(src.length+1),ns:''};};
 Object.assign(PageClip,{
-  /* Copy pages. Everything that depends on the document's state is taken now, in the event; the typed values and the removed
+  /* Copy pages (o.local: for Copy to document… and Move to document…: the capture is returned as a payload, and the clipboard stays as it was). Everything that depends on the document's state is taken now, in the event; the typed values and the removed
      annotations follow after a few awaits. Returns null when refused (nothing changes), else {stamp, done}: done resolves true
-     when the capture was committed, false when it was stopped (the previous clip stays as it was) */
+     when the capture was committed (a local one: the payload), false when it was stopped (the previous clip stays as it was) */
   copy(list,o={}){
     if(!list.length||!App.pages.length) return null;
     if(pcRestricted()) return null;
     if(o.cut&&list.length>=App.pages.length){toast('A document needs at least one page.');return null;}
-    const doc=App.docId,gen=++this.gen,stamp='folio:pages:'+uid('c');
+    const doc=App.docId,local=!!o.local,gen=local?this.gen:++this.gen,stamp='folio:pages:'+uid('c');
     const pages=list.map(p=>pcClone(p));
     for(const p of pages) for(const x of p.objs||[]){
       if(x.pf&&!x.pf.bn){const bn=PdfFonts.of(x)?.bn;if(bn) x.pf.bn=bn;}
@@ -114,13 +114,13 @@ Object.assign(PageClip,{
         recs[p.src]=pcRecs(App.clean,p.src);
       }
     }
-    const snap={pages,assets,vals,srcs,recs,list:list.slice()},done=this.finish(snap,{doc,gen,stamp,cut:!!o.cut}).finally(()=>{if(this.pend?.gen===gen) this.pend=null;});
-    this.pend={stamp,gen,done};
+    const snap={pages,assets,vals,srcs,recs,list:list.slice()},done=this.finish(snap,{doc,gen,stamp,cut:!!o.cut,local}).finally(()=>{if(!local&&this.pend?.gen===gen) this.pend=null;});
+    if(!local) this.pend={stamp,gen,done};
     return {stamp,done};
   },
   async finish(snap,o){
-    const alive=()=>App.docId===o.doc&&this.gen===o.gen&&!Docs.entry(o.doc)?.parked;
-    const stop=()=>{if(this.gen===o.gen&&App.docId!==o.doc) toast('Copying stopped: another document came to the front.');return false;};
+    const alive=()=>App.docId===o.doc&&(o.local||this.gen===o.gen)&&!Docs.entry(o.doc)?.parked;
+    const stop=()=>{if((o.local||this.gen===o.gen)&&App.docId!==o.doc) toast('Copying stopped: another document came to the front.');return false;};
     try{
       const models=await Promise.all(snap.pages.map(p=>FieldModel.get(p)));
       if(!alive()) return stop();
@@ -147,7 +147,9 @@ Object.assign(PageClip,{
         }
       }
       if(!alive()) return stop();
-      Object.assign(this,{stamp:o.stamp,pages:snap.pages,doc:o.doc,cut:o.cut,vals:snap.vals,recs:snap.recs,srcs:snap.srcs,assets:snap.assets,mv:null});
+      const P={stamp:o.stamp,pages:snap.pages,doc:o.doc,cut:o.cut,vals:snap.vals,recs:snap.recs,srcs:snap.srcs,assets:snap.assets};
+      if(o.local) return P;
+      Object.assign(this,P,{mv:null});
       Clip.loose=false;/* the desk's paste must not take this for Folio's object copy */
       return true;
     }catch(e){console.warn('page copy',e);return false;}
@@ -189,18 +191,59 @@ Object.assign(PageClip,{
   async paste(o={}){
     if(this.pend) await this.pend.done.catch(()=>{});
     if(!this.stamp) return null;
+    return this.place(this,o);
+  },
+  /* Put the pages of P (the held clip, or a local capture) into the document in front. Into another document their sources come
+     along: a source of the destination is reused when it is the same one with the same records, else the PDF is loaded again
+     (decrypted first if it was protected), so the destination never holds an encrypted source */
+  async place(P,o={}){
     const doc=App.docId;
     if(!pcOk(doc)) return null;
-    if(this.doc!==doc){toast('Pasting pages into another document isn’t ready yet.');return null;}
+    const foreign=P.doc!==doc,live=P===this,fresh=[],newGone=[],newInk=[];
+    const unload=()=>{
+      for(const s of fresh){App.sources.delete(s.id);try{s.pdf.destroy();}catch(e){}}
+      if(fresh.length) FormNames.rebuild();
+    };
+    let src0=P.pages,vals0=P.vals;
+    if(foreign){
+      for(const p of P.pages) if(p.src!=null&&!P.srcs[p.src]){toast('Those pages’ document is no longer open.');return null;}
+      Busy.start('Pasting pages');
+      try{
+        for(const sid of [...new Set(P.pages.filter(p=>p.src!=null).map(p=>p.src))]){
+          const stub=P.srcs[sid],key=P.doc+':'+sid,rec=P.recs[sid]||{gone:[],ink:[]};
+          let dst=[...App.sources.values()].find(s=>(s.id===stub.id||s.bytes===stub.bytes||s.clipFrom===key)&&pcSameRecs(pcRecs(App.clean,s.id),rec));
+          if(!dst){
+            let bytes=stub.bytes;
+            if(stub.encrypted){
+              const D=await Decrypt.of(stub);
+              if(!pcOk(doc)){unload();return null;}
+              if(!D?.plain){toast(`${stub.name} couldn’t be read.`,{kind:'err'});unload();return null;}
+              bytes=D.plain;
+            }
+            dst=await loadSource(bytes,stub.name);
+            if(!pcOk(doc)){try{dst.pdf.destroy();}catch(e){}unload();return null;}
+            dst.clipFrom=key;App.sources.set(dst.id,dst);fresh.push(dst);
+            for(const x of rec.gone) newGone.push({id:dst.id+':'+x.a,src:dst.id,si:x.si,rect:x.rect?[...x.rect]:null,...(x.field?{field:true}:{})});
+            for(const x of rec.ink) newInk.push({src:dst.id,si:x.si,k:x.k,n:x.n,p0:x.p0,b:x.b});
+          }
+          const r=pcRewrite(src0,null,vals0,stub.id,dst.id);
+          src0=r.pages;vals0=r.vals;
+        }
+      }catch(e){
+        unload();
+        if(!isCancel(e)) toast(errMsg(e,'The pages'),{kind:'err'});
+        return null;
+      }finally{Busy.end();}
+      for(const s of fresh) FormNames.add(s);
+    }else for(const p of P.pages) if(p.src!=null&&!App.sources.has(p.src)){toast('Those pages’ document is no longer open.');return null;}
     await FormNames.q;
-    if(!pcOk(doc)||this.doc!==doc) return null;
+    if(!pcOk(doc)){unload();return null;}
     /* the first paste after a cut, while the cut pages are still out, puts the pages themselves back */
-    const mv=this.mv,move=!!(this.cut&&mv&&!mv.used&&mv.doc===doc&&!this.pages.some(p=>App.pages.some(q=>q.id===p.id)));
+    const mv=live&&!foreign?this.mv:null,move=!!(P.cut&&mv&&!mv.used&&mv.doc===doc&&!P.pages.some(p=>App.pages.some(q=>q.id===p.id)));
     if(mv) mv.used=true;
-    for(const p of this.pages) if(p.src!=null&&!App.sources.has(p.src)){toast('Those pages’ document is no longer open.');return null;}
-    let pages,idMap=new Map(),vals={};
+    let pages,idMap=new Map(),vals={},dropped=0;
     if(move){
-      pages=pcClone(this.pages);
+      pages=pcClone(P.pages);
       const now=fieldNames(),other=new Set(),taken=new Set();
       for(const n of now){
         if(!mv.kept.has(n)){taken.add(n);continue;}
@@ -215,7 +258,7 @@ Object.assign(PageClip,{
         if(theirs&&now.has(x.name)) x.value=theirs.o.value;/* a name a kept page still uses rejoins it: its value is the field's current one */
       }
     }else{
-      const orig=pcClone(this.pages),copies=orig.map(p=>clonePage(p));
+      const orig=pcClone(src0),copies=orig.map(p=>clonePage(p));
       orig.forEach((p,i)=>idMap.set(p.id,copies[i].id));
       const ns=pcNs(orig,{pages:App.pages,keys:Object.keys(App.fields||{})},()=>uid('d'));
       orig.forEach((p,i)=>{
@@ -223,26 +266,69 @@ Object.assign(PageClip,{
         const nn=ns.get(p.src+'|'+(p.fdup||''))||'',c=copies[i];
         if(nn) c.fdup=nn;else delete c.fdup;
       });
-      for(const k of Object.keys(this.vals)){
+      for(const k of Object.keys(vals0)){
         const src=k.slice(0,k.indexOf(':')),{name,ns:on}=pcNsOf(k,src),nn=ns.get(src+'|'+on);
         if(nn===undefined) continue;
-        vals[pcKey(src,name,nn)]=pcClone(this.vals[k]);
+        vals[pcKey(src,name,nn)]=pcClone(vals0[k]);
       }
       pages=pcRename(copies,fieldNames(),dupName).pages;
-      pages=pcLinks(pages,idMap,false).pages;
+      const L=pcLinks(pages,idMap,foreign);
+      pages=L.pages;dropped=L.dropped;
     }
-    for(const a of this.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
-    /* one synchronous block: one undo step covers the pages and their values */
+    for(const a of P.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
+    /* one synchronous block: one undo step covers the pages, their values and what was taken out of them */
     const at=Pages.after();
     Pages.begin(Pages.label(pages.length,'Paste'));
     if(Object.keys(vals).length) App.fields={...App.fields,...vals};
+    if(newGone.length) App.clean.gone=[...(App.clean.gone||[]),...newGone];
+    if(newInk.length) App.clean.ink=[...(App.clean.ink||[]),...newInk];
     App.pages.splice(at,0,...pages);
     const ids=pages.map(p=>p.id);
     PageSel.set(ids,ids[0]);
     Pages.done(ids[0]);
+    if(fresh.length){FileCm.reset();CmList.shown();}
+    if(dropped) toast(dropped===1?'A link to a page of the other document was left out.':`${dropped} links to pages of the other document were left out.`);
     if(o.side) this.refocus(ids[0]);
     for(const p of pages) Lib.refontPage(p).then(b=>{if(b&&App.pages.includes(p)) Viewer.refresh(p);}).catch(()=>{});
     return ids;
+  },
+  /* Copy to document… and Move to document…: as Home.download does it: this document's pages are captured completely, the other
+     document comes to the front, the pages go in, and this one comes back. The clipboard stays as it was */
+  async sendTo(destId,move,list){
+    if(Docs.sw){toast('Wait for the current switch to finish.');return;}
+    if(Docs.busy()) return;
+    const from=App.docId,e=Docs.entry(destId);
+    if(!e||destId===from||!list.length) return;
+    const r=this.copy(list,{cut:!!move,local:true});
+    if(!r) return;
+    const P=await r.done;
+    if(!P||!pcOk(from)) return;
+    const name=Docs.info(e).name,L=list.map(p=>p.id),show={label:'Show',run:()=>Docs.activate(destId)};
+    await Docs.activate(destId);
+    const inFront=id=>App.docId===id&&!!Docs.entry(id)&&!Docs.entry(id).parked;
+    if(!inFront(destId)){
+      toast(`${name} couldn’t be opened.`,{kind:'err'});
+      if(!inFront(from)&&Docs.has(from)) await Docs.activate(from);
+      return;
+    }
+    const ids=await this.place(P,{});
+    await Docs.activate(from);
+    if(!inFront(from)){toast(ids?`The pages are in ${name}.`:`${name} is in front.`);return;}
+    if(!ids){return;}
+    const n=ids.length,w=n===1?'1 page':n+' pages';
+    if(move){
+      const live=L.map(id=>App.pages.find(p=>p.id===id));
+      if(live.every(Boolean)&&live.length<App.pages.length&&Pages.remove(live,{quiet:true})){toast(`Moved ${w} to ${name}.`,{action:show});return;}
+      toast(`Copied ${w} to ${name}. They couldn’t be taken out of this document.`,{action:show});
+      return;
+    }
+    toast(`Copied ${w} to ${name}.`,{action:show});
+  },
+  /* the second menu: the open documents but this one */
+  sendMenu(move,T){
+    const at=Menu.last,pt=at instanceof Element&&at.isConnected?(()=>{const r=at.getBoundingClientRect();return {x:r.left,y:r.bottom};})():at&&!(at instanceof Element)?at:{x:innerWidth/2,y:innerHeight/3};
+    const L=Docs.list.filter(e=>e.id!==App.docId).map(e=>{const i=Docs.info(e);return {label:i.name+' ('+plural(i.pages,'page')+(i.cold?', not loaded':'')+')',run:()=>this.sendTo(e.id,move,T)};});
+    Menu.open(pt,L.length?L:[{label:'No other document is open',disabled:true}]);
   }
 });
 /* Native copy, cut and paste events, never Keys.bind (a bound key that doesn't return false is cancelled, and with it the event).
@@ -286,13 +372,17 @@ Hooks.sidePaste=e=>{
 {
   const cs0=copySel;
   copySel=function(){const ok=cs0.apply(this,arguments);if(ok) PageClip.loose=false;return ok;};/* an object copy disarms the page paste */
+  const open0=Menu.open;
+  Menu.open=function(at){Menu.last=at;return open0.apply(this,arguments);};/* where the page menu was opened, for the second menu */
   const menu0=Pages.menu;
   Pages.menu=function(){
     const L=menu0.call(this),T=PageSel.target(),n=T.length,s=n>1?` ${n} pages`:' page',i=L.findIndex(x=>x&&x.label&&x.label.startsWith('Duplicate'));
     L.splice(i+1,0,
       {label:'Copy'+s,kbd:MOD+'C',run:()=>PageClip.menuCopy(T)},
       {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length||!!App.protect?.lock,run:()=>PageClip.cut(T,{side:!Org.on})},
-      {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({side:!Org.on})});
+      {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({side:!Org.on})},
+      {label:'Copy to document…',disabled:Docs.list.length<2||!!App.protect?.lock,run:()=>PageClip.sendMenu(false,T)},
+      {label:'Move to document…',disabled:Docs.list.length<2||!!App.protect?.lock||n>=App.pages.length,run:()=>PageClip.sendMenu(true,T)});
     return L;
   };
 }
