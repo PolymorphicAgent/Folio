@@ -87,14 +87,21 @@ function catchSections(src) {
   const out = [];
   if(E.BROWSER === 'webkit') out.push(NO_AUTOSAVE);
   if(process.env.FOLIO_TRACE === '2') out.push(TRACE_CALLS);
-  let name = 'the first section (comment tools)';
+  /* FOLIO_SKIP: section names (or parts of them) separated by |, left out of a run: a section that hangs a page call for good (WebKit's
+     Eraser and Stage 7 part 3 here) would otherwise hold the run until its time limit */
+  const skips = (process.env.FOLIO_SKIP || '').split('|').filter(Boolean);
+  const skipped = n => skips.some(x => n.includes(x));
+  let name = 'the first section (comment tools)', skipping = false;
   out.push('try{');
   for(const l of mid) {
     if(/^  \/\* ----- .*\*\/\s*$/.test(l)) {
+      if(skipping) out.push('}');
       out.push("}catch(e){fail++;console.log('CRASH in section: '+" + JSON.stringify(name) + "+' - '+String(e&&e.message||e).split('\\n')[0].slice(0,200));}");
       out.push('try{');
       name = l.replace(/^\s*\/\*\s*-+\s*/, '').replace(/\s*-*\s*\*\/\s*$/, '').slice(0, 90);
       if(process.env.FOLIO_TRACE) out.push('console.log(' + JSON.stringify('section: ' + name) + ');');
+      skipping = skipped(name);
+      if(skipping) out.push("console.log('SKIPPED section (FOLIO_SKIP): '+" + JSON.stringify(name) + ");if(false){");
     }
     out.push(l);
   }
