@@ -138,10 +138,10 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 - Step 3 check (independent): the smoke.js edits left uncommitted after the step (the link-drop toast assertion and the file-comments-list check, 189 checks in part 3) are in; mutations (FileCm.reset removed, foreign links kept, Move not removing the pages) each fail them. The step 3 section is now edited in smoke.js directly (scratch-pc.js was moved out of the tree).
 
 - Step 4 (D1-D3): the tour's Organize step (P15), the sheet's Organize row, docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), smoke section 'step 4' (part 3: 192 passed), screenshots pageclip-sheet-paste(-2400), pageclip-tour-organize(-2400) in tests/.cache/shots. The v1.5.0 sheet check now expects 3 paste rows.
+- Step 4 check (independent): the old tour.js and help.js make the three step 4 checks fail (189 passed, 3 failed); a stray "#Step 4" line in Next step was removed.
 
 ## Next step
 All steps done: the final review and merge preparation are the main session's.
-#Step 4 (D1 to D3): the tour step, the shortcut sheet row, the docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), screenshots.
 
 ## Gotchas
 (add what you learn)
