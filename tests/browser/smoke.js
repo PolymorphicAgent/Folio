@@ -3783,6 +3783,51 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const [dl26k]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26k=path.join(D7,'garden-emoji-saved.pdf');await dl26k.saveAs(f26k);const T26k=facts(f26k).text?.[0]||'';
    ok('an emoji typed mid-word leaves no lone surrogate in the edit or in the saved text, and the rest of the line is kept',o26k.length>=1&&!o26k.some(t=>LONE.test(t))&&!LONE.test(T26k)&&/this year, the beans less so/.test(T26k.replace(/\s+/g,' ')),[o26k,T26k.slice(0,80)]);
+   /* the panel's warning for an object in the PDF's own font lists only what the font lacks (G17): the emoji typed mid-word */
+   const uo26=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({t:o.text,pf:!!o.pf,u:__fg.unsavableOf(o)})));
+   ok('an edit in the PDF\u2019s own font lists just the character that font lacks (the emoji), as one entry',uo26.some(x=>x.pf&&x.u.length===1&&x.u[0]==='\u{1F600}')&&uo26.every(x=>x.u.every(c=>c==='\u{1F600}')),uo26);
+   /* the writer's "?" per cluster (C3), the panel's warning (C2), and the notes in Download, Print, page images and Text (C4 to C6) */
+   const [fc26m]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26m.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const FAMX='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',mk26m=(text,tw)=>e17(([text,tw])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,text,false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});if(tw) o.tw=tw;o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,[o.id]);return o.id;},[text,tw]);
+   const clr26m=()=>e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.type!=='text');__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   const warn26m=()=>e17(()=>({w:document.querySelector('.ppi.low')?.textContent||'',n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
+   await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
+   const wa26=await warn26m();
+   await SHOT(p17,'s-grapheme-warning.png');
+   const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26m=path.join(D7,'cluster-q.pdf');await dl26m.saveAs(f26m);const T26m=(facts(f26m).text?.[0]||'').replace(/\s+/g,' '),ts26m=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once), the toast says 2 characters became "?", and the file reads "? ? x"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&/2 characters the standard fonts can\u2019t show became \u201C\?\u201D/.test(ts26m)&&/x\? \? x/.test(T26m),[wa26,ts26m,T26m]);
+   await clr26m();
+   await mk26m('x'+FAMX+' \u0141 x','carlito');await p17.waitForTimeout(400);
+   const wb26=await warn26m();
+   const [dl26n]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26n=path.join(D7,'cluster-twin.pdf');await dl26n.saveAs(f26n);const T26n=(facts(f26n).text?.[0]||'').replace(/\s+/g,' '),ts26n=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   ok('the same text in a twin: the panel lists only the family, the saved file keeps the \u0141, and the Save toast count equals the panel\u2019s entries',wb26.n.length===1&&wb26.n[0]===FAMX&&!/\u0141/.test(wb26.w)&&/1 character the standard fonts can\u2019t show became/.test(ts26n)&&/x\? \u0141 x/.test(T26n),[wb26,ts26n,T26n]);
+   await clr26m();
+   await mk26m('x'+FAMX+' y');
+   await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};});
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pn26=await e17(()=>({n:window.__prN,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));await clr26m();
+   await mk26m('plain text only');
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pp26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print says how many characters printed as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show printed as \u201C\?\u201D/.test(pn26.t)&&!/printed as/.test(pp26),[pn26,pp26]);
+   await clr26m();await mk26m('x'+FAMX+' y');
+   await e17(()=>{window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
+   await e17(()=>{__fg.Exp.pageImages();});
+   await p17.waitForSelector('.dlg footer .btn.primary');await p17.waitForTimeout(400);await p17.click('.dlg footer .btn.primary');
+   await p17.waitForFunction(()=>window.__svB.length&&[...document.querySelectorAll('.toast')].some(t=>/saved as/.test(t.textContent)),null,{timeout:60000});
+   const pi26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await SHOT(p17,'s-grapheme-pageimg-toast.png');
+   await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
+   await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
+   const tx26=await e17(async()=>({t:await window.__svB[0][0].text(),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+   ok('page images and Text export add the "?" note to their toast, and the .txt holds the "?"',/1 character the standard fonts can\u2019t show became \u201C\?\u201D/.test(pi26)&&/x\? y/.test(tx26.t.replace(/\s+/g,' '))&&/became \u201C\?\u201D/.test(tx26.toast),[pi26,tx26]);
+   await e17(()=>{__fg.Save.file=window.__svF;});await clr26m();
    /* inline's advance is the text it wrote (G6): the written characters are read back from the operation and summed with the widths and spacing inline uses; Tc counts once per written character and Tw on written spaces */
    const adv=await e17(async()=>{
     const f=__f,out={};
@@ -3794,7 +3839,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      out[name]={adv:r.adv,exp,written:ch.join('')};
     }
     return out;});
-   ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b',adv);
+   ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.family.written==='x?y'&&adv.decomposed.written==='é e',adv);
+   ok('inline writes a family as one "?" with one Tc, and a decomposed e + U+0301 as the NFC é with one Tc',adv.family.written.length===3&&Math.abs(adv.family.adv-(adv.family.exp))<1e-6&&adv.decomposed.written.length===3,adv);
   }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);

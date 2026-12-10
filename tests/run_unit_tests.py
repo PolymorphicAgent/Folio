@@ -98,6 +98,7 @@ def build_harness():
         "const MARG={none:0,small:18,large:36};let st;",
         func(core, 'latin1'), func(core, 'rotVec'),
         between(core, '/* ===== Graphemes (pure', '/* ===== end of graphemes'),
+        func(text, 'unsavable'),
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
         cline(app, 'const isSplit='), func(app, 'groupTools'),
@@ -411,6 +412,17 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('an image moved in from another page becomes a plain copy',!o('e').from);
  ok('replies get fresh ids',o('f').ann.re[0].id!=='r1'&&o('f').ann.re[0].txt==='hi');
  ok('the original is untouched',p.objs[1].patch==='a'&&p.objs[3].from.p==='P'&&p.objs[4].from.p==='Q'&&p.objs[5].ann.re[0].id==='r1');}
+
+// --- v1.4.0: what the standard fonts write, one "?" per cluster (stdText, unsavable)
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',r=stdText('A'+FAM+' \u0141\u{1F1E9}\u{1F1EA} 1\uFE0F\u20E3 \u{1F44D}\u{1F3FD}');
+ ok('stdText: one "?" per cluster, and the count is the clusters',r.text==='A? ?? ? ?'&&r.n===5,r);
+ ok('stdText: a decomposed é saves as é; ©, ™ and ® with a variation selector save as themselves',stdText('e\u0301').text==='\u00E9'&&stdText('e\u0301').n===0&&stdText('\u00A9\uFE0F\u2122\uFE0F\u00AE\uFE0F').text==='\u00A9\u2122\u00AE'&&stdText('\u00A9\uFE0F').n===0);
+ ok('stdText: a lone variation selector writes nothing and is not counted; a keycap is one "?"',JSON.stringify(stdText('\uFE0F'))==='{"text":"","n":0}'&&JSON.stringify(stdText('1\uFE0F\u20E3'))==='{"text":"?","n":1}');
+ ok('stdText: a base emoji next to its skin-tone form is two "?"',JSON.stringify(stdText('\u{1F44D}\u{1F44D}\u{1F3FD}'))==='{"text":"??","n":2}');
+ ok('stdText: tabs become spaces; ASCII and WinAnsi text pass unchanged with n=0',stdText('a\tb').text==='a b'&&stdText('caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026').text==='caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026'&&stdText('caf\u00E9 \u20AC\u2014').n===0&&stdText('plain text').n===0);
+ ok('stdText: the font\'s own test is a safety net, per cluster',stdText('a\u00E9b',g=>g!=='\u00E9').text==='a?b'&&stdText('a\u00E9b',g=>g!=='\u00E9').n===1);
+ ok('unsavable: one entry for a family, none for WinAnsi text or ©️, each cluster once',unsavable('x'+FAM+'y').length===1&&unsavable('x'+FAM+'y')[0]===FAM&&unsavable('caf\u00E9 \u20AC\u2014').length===0&&unsavable('\u00A9\uFE0F').length===0&&unsavable('\u0141\u0141\u{1F600}').length===2);
+ ok('unsavable agrees with stdText',['A'+FAM+' \u0141','e\u0301 \u{1F600}','1\uFE0F\u20E3 x'].every(t=>stdText(t).n===[...graphemes(t)].filter(g=>unsavable(g).length).length));}
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
 const BS=String.fromCharCode(92);

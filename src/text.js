@@ -201,11 +201,17 @@ function caretAt(o,P){
   for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
-/* Characters the built-in PDF fonts (WinAnsi) can save */
-const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+/* Characters the built-in PDF fonts (WinAnsi) can't save: clusters, same test the writer uses (stdCluster, save.js), each listed once */
 function unsavable(s){
   const bad=new Set();
-  for(const ch of String(s||'')){const c=ch.codePointAt(0);if(!(c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch))) bad.add(ch);}
+  for(const g of graphemes(String(s??''))) if(stdCluster(g)===null) bad.add(g);
+  return [...bad];
+}
+/* The same for an object: text in the PDF's own font or a twin only counts where it goes to a standard font */
+function unsavableOf(o){
+  if(!(PdfFonts.of(o)||PdfFonts.twinOf(o))) return unsavable(o.text);
+  const bad=new Set();
+  for(const r of txRuns(String(o.text??''),1,PdfFonts.of(o),PdfFonts.twinOf(o),()=>0)) if(r.k==='std') for(const g of unsavable(r.s)) bad.add(g);
   return [...bad];
 }
 
@@ -438,7 +444,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavable(o.text);
+  const bad=unsavableOf(o);
   if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
