@@ -123,7 +123,7 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 
 ## Next step
 
-Review round 1 is done; the main session prepares the merge.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 
@@ -139,3 +139,8 @@ Review round 1 is done; the main session prepares the merge.
 - V4: status.md erase-fc line; roadmap CP item notes it is covered.
 - V9: both limits (0.05 px, 0.12 px in mode 3) in the check's name, testing.md, drawing.md; the 0.09 px shimmer hint in testing.md.
 - VN3: files.md. VN4: testing.md hashes and mode-5-only marks.
+
+## Fix round 1 verification (2026-12-10)
+
+- [x] Groups A, B, C done (V1-V9, VN1, VN3, VN4 ticked above).
+- Counts from this run: unit 466/0, server 64/0, browser mode 3 (default) 987/0 (985 plus the V2 and V5 checks), browser mode 5 (FOLIO_PDFJS=5) 987/0; known failures {}.
