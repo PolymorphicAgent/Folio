@@ -95,8 +95,23 @@ Plan: the roadmap's v1.5.0 section as corrected by the decisions and roadmap cha
 ## Wrap-up
 - [x] Build, unit, server and browser suites on the final code; counts: unit 533, server 64, browser 1080 (mode 3, 0 failed, none known).
 - [x] Docs checked against the code (README: paste moved from Coming into Edit).
-- [ ] Opus review (main session).
+- [x] Opus review (main session, 2026-12-10, at f71594d): four should-fix items upheld, six nits kept; see Review round 1.
 - [ ] Release prep (main session).
+
+## Review round 1 (Opus review at f71594d; findings and the main session's decisions in the session scratchpad's rv150_fixes.md)
+Group A:
+- [ ] P1 scrollToPasted scrolls by the union's corners on screen, every page turn, both axes (a 180 page, a 90 page taller than the desk, a page off screen sideways); goToPage's jump tail shared through a viewer.js helper.
+Group B:
+- [ ] P2 a placeMany check at the right edge and the bottom-right corner (16 pt stagger kept, inside the crop).
+- [ ] P3 the selection-bar check keeps the selection on page 2 and asserts the bar is under the pointer before Ctrl+V.
+- [ ] P4 the turned-page check compares offset vectors for all three members, the highlight included.
+- [ ] PN2 the highlight-group check runs after a paste at the pointer and compares member offsets.
+- [ ] PN3 step 2's first at-the-pointer check uses a pointer away from viewCenter.
+Group C:
+- [ ] PN1 a new key press ends PasteMark's spent swallow (window capture keydown, not on repeats).
+- [ ] PN4 model.md: Clip.last is {pid, x, y, n}.
+- [ ] PN5 roadmap.md: the "either way" sentence matches the code.
+- [ ] PN6 Firefox and the clipboard prompt in status.md, decisions.md, roadmap.md (and its Checkpoint 2 list), the pasteProbe comment and this note's checkpoint list.
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a touch laptop; Ctrl+Shift+V in real Chrome and Opera on Windows (that it pastes once, at the copied place, and that a screenshot from another program lands at the pointer after the browser's clipboard prompt); Firefox and Safari; the homelab page.
@@ -107,7 +122,7 @@ Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a 
 - Step 1 checks run: unit 532 pass; browser parts 1/2/3: 452/445/144 pass, 0 fail (my runs). Seen failing on main's objects.js and imgtools.js: the right-click page and object Paste, the turned-page group, the turned-page step, and the Organize and home guards (6 FAIL). The edge-block and placeMany checks pass on old code too (they are regression guards). No screenshots in step 1 (no new UI).
 
 ## Next step
-Opus review (main session).
+Review round 1, group A (P1), then B, then C; then the suites and an Opus re-review (main session).
 
 - Step 2 (B1-B7): PastePtr + pasteAnchor, PasteMark (keydown arms, 100 ms timer, paste listener takes the mark first), Keys.bind('mod+shift+v') (undefined on repeat, else false), pasteProbe(at,{ask}), isFolioStamp/folioHeld, the new paste listener order (take mark, guards, Home/Org seam, spent swallow, ctx), Hooks.paste(e,c) in imgtools.js and text.js (pastePlace(at) computes page, point and the step synchronously), pasteText(e,c), clipItemImage; pasteSpot(p,at) and screenStep(p,dx,dy) are shared by pasteObjs, pictures and text. page.py __f gains PastePtr, pasteAnchor, PasteMark. Browser section 'Paste at the pointer, step 2' in smoke.js after step 1's (page pQ, helpers pq*): 38 checks. Browser parts 1/2/3: 490/445/144 pass, 0 fail; unit 532 pass (my runs).
 - Claude's choices (for decisions.md in step 3): the swallow window is 1 s and one paste event consumes it; a timer whose guards fail clears the mark instead of spending it; pasteProbe computes the step after its clipboard read (before loadImages), not before the read; the Ctrl+V in-place fallback toast uses MOD ("Press Ctrl+V to paste a picture.", Cmd on Mac).
