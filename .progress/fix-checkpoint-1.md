@@ -210,20 +210,32 @@ of them a refuted finding kept as a docs tidy), plus the user's real samples. Th
 the main session's decisions are in rv132_fixes.md in the main session's scratch folder (the fix round's prompt names
 it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
 
-- [ ] R1 CrInk.load no longer cleans up the shared page, so Edit image still reads the page's images after the Eraser
-- [ ] R3 the gate's tolerance comes from the real error (about 0.05 pt, scaled), not a 1 device px floor
-- [ ] R4 only top-level strokes count, as in Chrome and csDropInk; the docs drop the transparency-group limit
-- [ ] N1 PDF.js 5's extra closepath for s, b and b*
-- [ ] N4 files.md's crink.js row
-- [ ] N5 status.md: "covered by the suite on the real PDF.js 3.11 once v1.1.1 is merged"
+- [x] R1 CrInk.load no longer cleans up the shared page, so Edit image still reads the page's images after the Eraser
+- [x] R3 the gate's tolerance comes from the real error (about 0.05 pt, scaled), not a 1 device px floor
+- [x] R4 only top-level strokes count, as in Chrome and csDropInk; the docs drop the transparency-group limit
+- [x] N1 PDF.js 5's extra closepath for s, b and b*
+- [x] N4 files.md's crink.js row
+- [x] N5 status.md: "covered by the suite on the real PDF.js 3.11 once v1.1.1 is merged"
 - [ ] R2 the home page's thumbnail follows erased Chrome ink (Lib.tkey)
 - [ ] N2 one late-list toast: 'Rub again: the page was still loading.'
 - [ ] S1 the user's Opera and Edge samples as tests/browser/samples/, with checks
 - [ ] N3 CS8 drives the real mismatch inside inPlace
 
+- Review group A (R1, R3, R4, N1, N4, N5): R1 removed `page.cleanup?.()` from CrInk.load; smoke CE15 (images.pdf: ImgOut.pdfFile after
+  CrInk.load must read the image within 2.5 s) fails with the line put back ("timeout"), passes without. R3: tolerance is
+  max(0.05*s, 0.02) device px; measured the largest gap between recorded path and target (first point and box) over the main view,
+  sidebar thumbnail, Organize grid and the cropped, turned page 2 (scales 1, 0.245, 0.215, 0.183): 0.00003 px (0.00005 pt), no
+  systematic offset, so the mapping is fine; unit checks replaced (2 targets 3 pt apart at s=0.2, self matches at 0.2 and 4).
+  R4: crinkScan keeps a form depth (forms and groups; transform and marked-content tracking continue inside) and counts only
+  top-level strokes; unit checks for both builds; status.md and drawing.md no longer name the transparency-group limit.
+  N1: a second h is a no-op in crinkScan; the harness's to5 adds PDF.js 5's closePath for s, b and b*; `h s`/`h b` unit checks for
+  both builds (csDropInk counts `h s` as one stroke already: it reads the raw operators, one h). N4: files.md row extended.
+  N5: refuted as a finding (no checklist line), status.md reworded to "covered by the suite on the real PDF.js 3.11 once v1.1.1 is
+  merged". Unit 509 passed; part 2: 431 passed. The unit checks fail against the old crink.js (6 fail).
+
 ## Next step
 
-Review round 1, group A.
+Review round 1, group B (R2, N2), then C (S1, N3).
 
 ## Wrap-up (2026-12-09, test run lane)
 

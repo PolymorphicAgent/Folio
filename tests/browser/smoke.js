@@ -2718,6 +2718,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* S-redact-3: an image wholly under an applied mark, none taken out: its pixels leave the file, not only its Do */
   {const r=await cwSave('images.pdf',{marks:[{id:'cwim1',x:330,y:350,w:170,h:150}]},cwApply),F=facts(r.out,{px:[[0,350,370,470,480]]}),F0=facts(path.join(D7,'images.pdf'));
    ok('an image wholly under an applied mark, with none taken out, is gone from the saved file (one image stream fewer) and the mark is black',r.info.hid===0&&F0.images>=2&&F.images===F0.images-1&&F.px?.[0]?.[4]<30,[r.info,F0.images,F.images,F.px]);}
+  /* v1.3.2 review R1: the Eraser's scan (CrInk.load) must not clean up the shared page: Edit image still reads the page's images afterwards */
+  {const pgR1=await b.newPage({viewport:{width:1400,height:900}});pgR1.on('pageerror',e=>errs.push(e.message));
+   await pgR1.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   await pgR1.goto('http://127.0.0.1:'+HP+'/index.html');await pgR1.waitForFunction(()=>window.__f);
+   const [fcR1]=await Promise.all([pgR1.waitForEvent('filechooser'),pgR1.click('#hmain .tile[data-act="open"]')]);
+   await fcR1.setFiles(path.join(D7,'images.pdf'));await pgR1.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+   const r1=await pgR1.evaluate(async()=>{const f=__f,fi=__fi,p=f.App.pages[0],m=await f.ImgModel.get(p),g=m?.imgs?.[0];if(!g) return {noImage:true};
+     await f.CrInk.load(p);
+     return Promise.race([fi.ImgOut.pdfFile(p,g,m).then(x=>!!x&&x.blob.size>0),new Promise(r=>setTimeout(()=>r('timeout'),2500))]);});
+   ok('CE15: after the Eraser scanned the page, the page’s images can still be read (Edit image, Copy image)',r1===true,r1);
+   await pgR1.close({runBeforeUnload:false}).catch(()=>{});}
   /* S-redact-7: an image partly under an applied mark can't be taken out, copied or downloaded: the menu, the toast and the shared functions refuse, and the saved file has no unredacted copy */
   {let g7=null;
    const r=await cwSave('images.pdf',{marks:[{id:'cwrm7',x:150,y:250,w:300,h:150}]},async pg=>{

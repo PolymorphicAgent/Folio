@@ -16,7 +16,7 @@ const crR2=v=>Math.round(v*100)/100;
    a separate paint operator, and PDF.js 5's [paintOp, [Float32Array of drawing codes], minMax] with the paint inside. */
 function crinkScan(fn,args,OPS){
   const out=[],st=[],mc=[],PAINT=new Set([OPS.fill,OPS.eoFill,OPS.stroke,OPS.closeStroke,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke].filter(v=>v!=null));
-  let T=[1,0,0,1,0,0],seg=null;
+  let T=[1,0,0,1,0,0],seg=null,depth=0;/* depth: form XObjects and groups open; only top-level strokes count, as in Chromium's reader and csDropInk */
   const pt=(x,y)=>[T[0]*x+T[2]*y+T[4],T[1]*x+T[3]*y+T[5]];
   /* one path segment: kind m, l or h; anything else spoils the shape */
   const add=(kind,x,y)=>{
@@ -24,21 +24,23 @@ function crinkScan(fn,args,OPS){
     if(seg.bad) return;
     if(kind==='m'){if(seg.P.length||seg.closed){seg.bad=true;return;}seg.P.push(...pt(x,y));}
     else if(kind==='l'){if(!seg.P.length||seg.closed){seg.bad=true;return;}seg.P.push(...pt(x,y));}
-    else if(kind==='h'){if(!seg.P.length||seg.closed){seg.bad=true;return;}seg.closed=true;}
+    else if(kind==='h'){if(!seg.P.length){seg.bad=true;return;}seg.closed=true;}/* a second close is a no-op: PDF.js 5 adds one for s, b and b* */
     else seg.bad=true;
   };
   const end=op=>{
     const s=seg;seg=null;
-    if(!s||s.bad||s.P.length<4||!PAINT.has(op)||!mc.some(Boolean)) return;
+    if(!s||s.bad||s.P.length<4||!PAINT.has(op)||depth>0||!mc.some(Boolean)) return;
     const P=s.P,xs=P.filter((v,i)=>!(i%2)),ys=P.filter((v,i)=>i%2);
     out.push({k:out.length,n:P.length/2,p0:[crR2(P[0]),crR2(P[1])],b:[crR2(Math.min(...xs)),crR2(Math.min(...ys)),crR2(Math.max(...xs)),crR2(Math.max(...ys))],P});
   };
   for(let i=0;i<fn.length;i++){
     const f=fn[i],a=args[i]||[];
-    if(f===OPS.save||f===OPS.beginGroup) st.push(T);
-    else if(f===OPS.restore||f===OPS.endGroup||f===OPS.paintFormXObjectEnd){if(st.length) T=st.pop();}
+    if(f===OPS.save) st.push(T);
+    else if(f===OPS.beginGroup){st.push(T);depth++;}
+    else if(f===OPS.endGroup||f===OPS.paintFormXObjectEnd){if(st.length) T=st.pop();depth=Math.max(0,depth-1);}
+    else if(f===OPS.restore){if(st.length) T=st.pop();}
     else if(f===OPS.transform) T=mmul(T,a);
-    else if(f===OPS.paintFormXObjectBegin){st.push(T);if(a[0]&&a[0].length===6) T=mmul(T,a[0]);}
+    else if(f===OPS.paintFormXObjectBegin){st.push(T);depth++;if(a[0]&&a[0].length===6) T=mmul(T,a[0]);}
     else if(f===OPS.beginMarkedContent||f===OPS.beginMarkedContentProps) mc.push(crTag(a[0])===CRINK_TAG);
     else if(f===OPS.endMarkedContent) mc.pop();
     else if(f===OPS.constructPath){
@@ -130,7 +132,7 @@ function crTargets(list,vb,s){
   const X=x=>(x-vb[0])*s,Y=y=>(vb[3]-y)*s;
   return list.map(e=>{
     const xa=X(e.b[0]),xb=X(e.b[2]),ya=Y(e.b[1]),yb=Y(e.b[3]),b=[Math.min(xa,xb),Math.min(ya,yb),Math.max(xa,xb),Math.max(ya,yb)];
-    return {n:e.n,x:X(e.p0[0]),y:Y(e.p0[1]),b,tol:Math.max(1,0.005*Math.max(b[2]-b[0],b[3]-b[1]))};
+    return {n:e.n,x:X(e.p0[0]),y:Y(e.p0[1]),b,tol:Math.max(0.05*s,0.02)};/* the real error: p0 and b are rounded to 0.01 pt, both sides go through the same transform */
   });
 }
 /* Whether a path in device space (flat points, the closing ignored) is one of the targets: same count, first point and box within the tolerance */
@@ -183,7 +185,6 @@ const CrInk={
       try{
         const page=await src.pdf.getPage(p.si+1),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
         e.v=crinkScan(ol.fnArray,ol.argsArray,pdfjsLib.OPS);
-        page.cleanup?.();
       }catch(err){console.warn('Folio: reading a page for Chrome ink',err);e.v=[];}
       return e.v;
     })();

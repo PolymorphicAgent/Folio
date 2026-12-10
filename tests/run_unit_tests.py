@@ -254,11 +254,11 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  /* 3.11: a constructPath of [ops, numbers], then a paint op of its own */
  const v3=(items)=>{const fn=[],ar=[];for(const [o,a] of items){if(o==='path'){fn.push(OPS.constructPath);ar.push([a[0],a[1],[0,0,0,0]]);}else{fn.push(OPS[o]);ar.push(a||[]);}}return crinkScan(fn,ar,OPS);};
  /* 5: the paint op rides in constructPath, with a Float32Array of codes (moveTo 0, lineTo 1, curveTo 2, closePath 4) */
- const to5=(ops,nums)=>{const d=[];let j=0;for(const c of ops){if(c===OPS.moveTo){d.push(0,nums[j],nums[j+1]);j+=2;}else if(c===OPS.lineTo){d.push(1,nums[j],nums[j+1]);j+=2;}else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));j+=6;}else if(c===OPS.closePath) d.push(4);else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);j+=4;}}return new Float32Array(d);};
+ const to5=(ops,nums,cl)=>{const d=[];let j=0;for(const c of ops){if(c===OPS.moveTo){d.push(0,nums[j],nums[j+1]);j+=2;}else if(c===OPS.lineTo){d.push(1,nums[j],nums[j+1]);j+=2;}else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));j+=6;}else if(c===OPS.closePath) d.push(4);else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);j+=4;}}if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
  const v5=(items)=>{const fn=[],ar=[];const pend=[];
    for(const [o,a] of items){
      if(o==='path'){pend.push(a);continue;}
-     if(['fill','eoFill','stroke','closeStroke','fillStroke','eoFillStroke','closeFillStroke','closeEOFillStroke','endPath'].includes(o)){fn.push(OPS.constructPath);const [ops,nums]=pend.length?pend.reduce((q,r)=>[q[0].concat(r[0]),q[1].concat(r[1])]):[[],[]];pend.length=0;ar.push(ops.length?[OPS[o],[to5(ops,nums)],[0,0,0,0]]:[OPS[o],[null],null]);}
+     if(['fill','eoFill','stroke','closeStroke','fillStroke','eoFillStroke','closeFillStroke','closeEOFillStroke','endPath'].includes(o)){fn.push(OPS.constructPath);const [ops,nums]=pend.length?pend.reduce((q,r)=>[q[0].concat(r[0]),q[1].concat(r[1])]):[[],[]];pend.length=0;ar.push(ops.length?[OPS[o],[to5(ops,nums,['closeStroke','closeFillStroke','closeEOFillStroke'].includes(o))],[0,0,0,0]]:[OPS[o],[null],null]);}
      else{fn.push(OPS[o]);ar.push(a||[]);}
    }
    return crinkScan(fn,ar,OPS);};
@@ -278,7 +278,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    ok(nm+': a rectangle (3.11 only: PDF.js 5 turns re into m l l l h), two subpaths and endPath are not strokes',run([['beginMarkedContent',[T]],...(nm==='3.11'?[['path',[[OPS.rectangle],[0,0,5,5]]],['fill']]:[]),['path',sq(0,0)],['endPath'],
      ['path',[[OPS.moveTo,OPS.lineTo,OPS.moveTo,OPS.lineTo],[0,0,1,1,5,5,6,6]]],['fill'],['endMarkedContent']]).length===0);
    ok(nm+': stroke paint and a trailing closepath count; a path of one point does not',run([['beginMarkedContent',[T]],['path',sq(0,0)],['closeStroke'],['path',[[OPS.moveTo],[1,1]]],['fill'],['endMarkedContent']]).length===1);
-   ok(nm+': a form XObject carries its matrix',run([['beginMarkedContent',[T]],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['paintFormXObjectEnd'],['endMarkedContent']])[0]?.p0.join()==='102,2');
+   ok(nm+': h s and h b (a close, then a closing paint) are strokes, and k stays aligned',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['closeStroke'],['path',sq(20,0)],['closeFillStroke'],['path',sq(40,0)],['fill'],['path',sq(60,0)],['closeEOFillStroke'],['endMarkedContent']]);return r.map(x=>x.k+':'+x.p0[0]).join()==='0:0,1:20,2:40,3:60';})());
+   ok(nm+': a stroke inside a form XObject or group is not counted; the matrix and k of the top-level ones after it hold',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['fill'],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['beginGroup',[{}]],['path',sq(3,3)],['fill'],['endGroup'],['paintFormXObjectEnd'],['save'],['transform',[1,0,0,1,7,0]],['path',sq(20,0)],['fill'],['restore'],['endMarkedContent']]);return r.length===2&&r[1].k===1&&r[1].p0.join()==='27,0';})());
  }
  ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
 
@@ -308,8 +309,11 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('gate: a recorded polygon matches (the close is ignored)',crGateSkip(rec(sq),id,T)&&crGateSkip(rec([...sq,['h']]),id,T));
  ok('gate: a path with the same box but another point count does not match',!crGateSkip(rec([...sq,['l',10,30]]),id,T));
  ok('gate: another first point, another box, another position do not match',!crGateSkip(rec([['m',11,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',10,20],['l',50,20],['l',50,45],['l',10,40]]),id,T)&&!crGateSkip(rec(sq),{...id,e:30},T));
- ok('gate: the tolerance is 1 px at least (within), and 0.5% of a large stroke',crGateSkip(rec([['m',10.4,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',11,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)
-   &&(()=>{const E={n:4,p0:[0,0],b:[0,0,1000,10]},TT=crTargets([E],[0,0,1000,1000],1);return crGateSkip(rec([['m',4,0],['l',1000,0],['l',1000,10],['l',0,10]]),{a:1,b:0,c:0,d:-1,e:0,f:1000},TT)===true&&TT[0].tol===5;})());
+ ok('gate: the tolerance comes from the real error: 0.05 pt scaled, at least 0.02 px',crGateSkip(rec([['m',10.02,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',10.2,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&T[0].tol===0.1&&crTargets([ent],vb,0.1)[0].tol===0.02);
+ ok('gate: two same-count targets 3 pt apart do not both match at s=0.2, and each matches itself at s=0.2 and s=4',(()=>{const A={n:4,p0:[10,20],b:[10,20,14,24]},B={n:4,p0:[13,20],b:[13,20,17,24]};
+   const pa=[['m',10,20],['l',14,20],['l',14,24],['l',10,24]],pb=pa.map(([k,x,y])=>[k,x+3,y]);
+   return [0.2,4].every(sc=>{const m={a:sc,b:0,c:0,d:-sc,e:0,f:792*sc},TA=crTargets([A],vb,sc),TB=crTargets([B],vb,sc);
+     return crGateSkip(rec(pa),m,TA)&&crGateSkip(rec(pb),m,TB)&&!crGateSkip(rec(pb),m,TA)&&!crGateSkip(rec(pa),m,TB);});})());
  ok('gate: curves, a second subpath, a segment after the close and a lone point spoil the record',crRecAdd(rec(sq),'x').bad&&rec([...sq,['m',1,1]]).bad&&rec([...sq,['h'],['l',1,1]]).bad&&!crGateSkip(rec([['m',10,20]]),id,T)&&!crGateSkip(null,id,T)&&!crGateSkip(rec([['l',1,1]]),id,T));
  ok('gate: a path longer than the cap is not recorded as a whole',(()=>{let r=null;r=crRecAdd(r,'m',0,0);for(let i=0;i<CR_CAP+5;i++) r=crRecAdd(r,'l',i,i);return r.bad;})());
  ok('gate: a rotated or moved matrix maps the points (a cm in the stream)',crGateSkip(rec(sq.map(([k,x,y])=>[k,x-5,y-5])),{a:s,b:0,c:0,d:-s,e:10,f:792*s-10},T));
