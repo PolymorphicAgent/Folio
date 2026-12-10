@@ -134,7 +134,7 @@ Group C:
 
 ## Review round 3 (the main session's browser check at 0128f5c, after main (v1.5.0) was merged in; the finding and the main session's decision in the session scratchpad's rv140_r3_fixes.md)
 Group A:
-- [ ] F1 a double-click on a text object (or an Annotate text box) with the Select tool gives the editor the keyboard: the textarea gets its focus back after the press (as the comment pop-up does), with real-input browser checks that fail without it, and the grapheme section's double-click check no longer focuses the textarea by hand.
+- [x] F1 a double-click on a text object (or an Annotate text box) with the Select tool gives the editor the keyboard: the textarea gets its focus back after the press (as the comment pop-up does), with real-input browser checks that fail without it, and the grapheme section's double-click check no longer focuses the textarea by hand.
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Opera; the caret in Hebrew or Arabic text (mirrored within the run, as before); printing a document with an emoji to a real printer or Save as PDF; Firefox and Safari; the homelab page.
@@ -146,8 +146,10 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - B9 timing (G18), median ms per keystroke for layoutText on 5,000 characters, measured on this machine in Chromium (before = step 1's head, after = step 2): plain curly 0.4 / 0.4; plain emoji 0.4 / 0.4; twin curly 1.5 / 2.9; twin emoji 1.6 / 2.6. Bound asserted: 25 ms (loose; three times the before median would be under 5 ms, so 25 ms is the floor the plan names). The check is in smoke.js at the end of step 1's graphemes section (it needs no emoji font).
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
+- Review round 3, group A (F1): ObjTypes.text.dbl re-focuses the textarea in a setTimeout after TextEdit.start. Edit text (edittext.js 260, 267) and Add text preventDefault the press, so they hold focus: not affected. Smoke: two real-input checks (text object, Annotate box: End, q, h land in the text, tool stays select) in the grapheme section, whose manual ta.focus() is removed; they fail without the fix (3 failures incl. the typing check). Unit 604 passed; browser part 1 509 passed, 0 failed.
+
 ## Next step
-Review round 3, group A (F1, double-click editing takes the keyboard): see the Review round 3 section and rv140_r3_fixes.md. Then the suites, an Opus re-review of the round, and release prep (main session: merge_prep, build folio.html, merge). Main (v1.5.0) is merged in already (0128f5c).
+Review round 3 group A is done. Next: the suites, an Opus re-review of the round, and release prep (main session: merge_prep, build folio.html, merge). Main (v1.5.0) is merged in already (0128f5c).
 
 Review round 2 (the main session, after the Opus re-review at d2b44d6: one test finding, five nits): the start-edge Find and Redact checks over cafe.pdf's é (a match from the é's mark, U+0301 'll', starts where 'w' ends; Redact leaves the w and no lone e or mark), replacing the Redact of 'we', whose end edge can't move by pfx's design; the plural print note check ('2 characters … print as'); testing.md's B9 figures and X3 explanation; pdffonts.js's header and pfHas comments and text-and-fonts.md (the GFAST fast path copies the predicates); the roadmap's Tests line; Text export of pictured pages and its stale OCR toast recorded under v1.7.2 (pre-existing, not changed here). Both new checks fail on a build with quadsOf's first snap removed and the print verb fixed to 'prints as'.
 

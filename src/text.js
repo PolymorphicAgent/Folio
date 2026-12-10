@@ -238,6 +238,9 @@ ObjTypes.text={
   dbl(o,p){
     const v=viewOf(p),d=lastDown&&performance.now()-lastDown.t<800?lastDown:null;
     TextEdit.start(o,p,{caret:d&&v?caretAt(o,clientToNative(v,d.x,d.y)):String(o.text||'').length});
+    /* the press that opened the editor still moves the focus to the desk afterwards: give the text its focus back (as the comment pop-up does) */
+    const S=TextEdit.on;
+    if(S) setTimeout(()=>{if(TextEdit.on===S&&document.activeElement!==S.ta) S.ta.focus({preventScroll:true});},0);
   },
   setW(o,p,v){delete o.auto;o.w=Math.max(o.size,v);fitText(o,0,0);},
   resizeDrag(e,k,o,p,v){

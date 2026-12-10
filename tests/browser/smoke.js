@@ -2443,9 +2443,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pGr.mouse.dblclick(dc.x,dc.y);await wGr(300);
     const dc1=await eGr(()=>{const S=__fi.TextEdit.on;if(!S) return null;const o=S.o;return {s:S.ta.selectionStart,e:S.ta.selectionEnd,B:__fg.graphemeBounds(o.text)};});
     ok('a double click in the middle of an emoji starts an edit with the caret on a cluster boundary',!!dc1&&dc1.B.includes(dc1.s)&&dc1.B.includes(dc1.e),dc1);
-    if(dc1){await eGr(()=>__fi.TextEdit.on.ta.focus());await pGr.keyboard.press('Home');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.type('q');await wGr(100);}
+    if(dc1){await pGr.keyboard.press('Home');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.type('q');await wGr(100);}
     const ty=await eGr(()=>{const S=__fi.TextEdit.on,t=S?S.o.text:null;if(S) __fi.TextEdit.done();return t;});
     ok('typing a letter next to an emoji leaves no lone surrogate',ty!==null&&!GR_LONE.test(ty)&&/q/.test(ty),ty);
+    /* a double click on a text object or a text box gives the editor the keyboard (review round 3, F1): real input only */
+    for(const [nm,ann] of [['a text object',false],['an Annotate text box',true]]){
+     await eGr(([t,ann])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='abc';o.w=300;o.auto=false;if(ann){o.ann=f.mkAnn();o.bg='#FFFFFF';o.bd='#000000';o.bw=1;}else{delete o.ann;}__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();},[nm,ann]);await wGr(300);
+     const dd=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o);
+      return {x:r.left+(o.x+L.pad+f.Measure.w('a',o)+f.Measure.w('b',o)/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
+     await pGr.mouse.dblclick(dd.x,dd.y);await wGr(300);
+     await pGr.keyboard.press('End');await pGr.keyboard.press('q');await pGr.keyboard.press('h');await wGr(100);
+     const dk=await eGr(()=>{const S=__fi.TextEdit.on,r=S?{text:S.o.text,focus:document.activeElement===S.ta,tool:__f.App.tool}:null;if(S) __fi.TextEdit.done();return r;});
+     ok('a real double click on '+nm+' gives the editor the keyboard: typed letters land in the text and are not tool keys',!!dk&&dk.focus&&dk.text==='abcqh'&&dk.tool==='select',dk);
+    }
     /* a pasted text cut at 20,000 characters does not split a trailing emoji */
     const pt=await eGr(()=>{const f=__f,t='a'.repeat(19999)+'\u{1F600}'+'tail',p=f.App.pages[f.App.cur],n0=p.objs.length;
       const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
