@@ -149,7 +149,9 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
 - Review round 3, group A (F1): ObjTypes.text.dbl re-focuses the textarea in a setTimeout after TextEdit.start. Edit text (edittext.js 260, 267) and Add text preventDefault the press, so they hold focus: not affected. Smoke: two real-input checks (text object, Annotate box: End, q, h land in the text, tool stays select) in the grapheme section, whose manual ta.focus() is removed; they fail without the fix (3 failures incl. the typing check). Unit 604 passed; browser part 1 509 passed, 0 failed.
 
 ## Next step
-Review round 3 group A is done. Next: the suites, an Opus re-review of the round, and release prep (main session: merge_prep, build folio.html, merge). Main (v1.5.0) is merged in already (0128f5c).
+Opus re-review of the fix round (main session). Then release prep (merge_prep, build folio.html, merge). Main (v1.5.0) is merged in already (0128f5c).
+
+Suites on the review round 3 code (164885a): unit 604 passed, server 64 passed, browser 1112 passed (mode 3, 0 failed, 0 known; known-failures.json is {}). Docs checked against the round's commits: the roadmap line covers F1; no other doc needed a change.
 
 Review round 2 (the main session, after the Opus re-review at d2b44d6: one test finding, five nits): the start-edge Find and Redact checks over cafe.pdf's é (a match from the é's mark, U+0301 'll', starts where 'w' ends; Redact leaves the w and no lone e or mark), replacing the Redact of 'we', whose end edge can't move by pfx's design; the plural print note check ('2 characters … print as'); testing.md's B9 figures and X3 explanation; pdffonts.js's header and pfHas comments and text-and-fonts.md (the GFAST fast path copies the predicates); the roadmap's Tests line; Text export of pictured pages and its stale OCR toast recorded under v1.7.2 (pre-existing, not changed here). Both new checks fail on a build with quadsOf's first snap removed and the print verb fixed to 'prints as'.
 
