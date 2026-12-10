@@ -33,6 +33,66 @@ function latin1(b){let s='';for(let i=0;i<b.length;i++) s+=String.fromCharCode(b
 const CANCEL={cancel:true};
 const isCancel=e=>e===CANCEL;
 
+/* ===== Graphemes (pure, unit-tested) =====
+   What the user sees as one character (a joined emoji, a flag, a keycap, a letter with its marks, a surrogate pair) is one
+   cluster. Offsets stay UTF-16 everywhere: these only say where the cluster boundaries are. Results are read-only. */
+/* Text made only of these is one cluster per UTF-16 unit (no joiner, mark, regional indicator or Hangul among them): U+0000 to U+02FF
+   except CR, and the punctuation WinAnsi has above that. It never reaches Intl.Segmenter. */
+const GFAST=/^[\0-\x0C\x0E-\u02FF\u2013\u2014\u2018-\u201A\u201C-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u20AC\u2122]*$/;
+/* The fallback where Intl.Segmenter is missing: close, not exact (docs/notes/text-and-fonts.md lists the differences) */
+function graphemesRx(s){
+  return String(s??'').match(/\r\n|(?:\p{RI}\p{RI}|[^])(?:[\p{M}\p{Emoji_Modifier}\uFE00-\uFE0F\u200C\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]|\u200D\p{Extended_Pictographic}?)*/gu)||[];
+}
+function graphemes(s){
+  s=String(s??'');
+  const g=graphemes;
+  if(s===g.ls) return g.la;
+  let a;
+  if(GFAST.test(s)) a=Object.freeze(s.split(''));
+  else{
+    a=g.cache.get(s);
+    if(!a){
+      if(g.seg===undefined) g.seg=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:'grapheme'}):false;
+      a=Object.freeze(g.seg?Array.from(g.seg.segment(s),x=>x.segment):graphemesRx(s));
+      if(s.length<=2000){
+        if(g.cache.size>=2000||g.units>200000){g.cache.clear();g.units=0;}
+        g.cache.set(s,a);g.units+=s.length;
+      }
+    }
+  }
+  g.ls=s;g.la=a;
+  return a;
+}
+graphemes.seg=undefined;graphemes.cache=new Map();graphemes.units=0;graphemes.ls=undefined;graphemes.la=undefined;
+/* Test hook: graphemes.force(true) makes the fallback run; the returned function puts the Segmenter back */
+graphemes.force=function(off){
+  const g=graphemes,clear=()=>{g.cache.clear();g.units=0;g.ls=undefined;g.la=undefined;};
+  g.seg=off?false:undefined;clear();
+  return ()=>{g.seg=undefined;clear();};
+};
+/* The boundary offsets [0,…,s.length] */
+function graphemeBounds(s){
+  const a=graphemes(s),b=[0];
+  let n=0;
+  for(const x of a) b.push(n+=x.length);
+  return b;
+}
+/* The largest boundary <= i, from the window s.slice(0,i+16) only (a boundary at or below i depends on what comes before it and the next code point) */
+function graphemeSnap(s,i){
+  s=String(s??'');
+  i=Math.min(s.length,Math.max(0,Math.trunc(i)||0));
+  if(i===0||i===s.length) return i;
+  const w=s.slice(0,i+16);
+  if(GFAST.test(w)) return i;
+  const b=graphemeBounds(w);
+  let lo=0,hi=b.length-1;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(b[m]<=i) lo=m;else hi=m-1;}
+  return b[lo];
+}
+/* The first n units of s, never cutting a cluster */
+const graphemeClip=(s,n)=>{s=String(s??'');return s.slice(0,graphemeSnap(s,n));};
+/* ===== end of graphemes ===== */
+
 /* ===== Events, prefs, hooks ===== */
 const bus={m:{},on(n,f){(this.m[n]||=[]).push(f);},emit(n,d){for(const f of this.m[n]||[]){try{f(d);}catch(e){console.error(e);}}}};
 const Prefs={

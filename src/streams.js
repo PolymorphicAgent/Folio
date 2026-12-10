@@ -352,11 +352,15 @@ function stdFontName(n){
 /* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
 const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
 const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
-/* Where an edit changed a line: [a, b] = how many characters at the start and at the end stayed the same */
+/* Where an edit changed a line: [a, b] = how many characters (UTF-16 units) at the start and at the end stayed the same.
+   Both are snapped down to offsets that are cluster boundaries in the old and in the new text, so a kept start or end never
+   cuts a cluster (a letter and the mark typed after it, a family with another member, a flag with another second half). */
 function editSpan(t0,t1){
-  const n=t0.length,m=t1.length;
+  const n=t0.length,m=t1.length,B0=new Set(graphemeBounds(t0)),B1=new Set(graphemeBounds(t1));
   let a=0;while(a<n&&a<m&&t0[a]===t1[a]) a++;
+  while(a>0&&!(B0.has(a)&&B1.has(a))) a--;
   let b=0;while(b<n-a&&b<m-a&&t0[n-1-b]===t1[m-1-b]) b++;
+  while(b>0&&!(B0.has(n-b)&&B1.has(m-b))) b--;
   return [a,b];
 }
 /* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
@@ -404,11 +408,11 @@ function csSplice(o,rec,drop,ins){
 function inlKeyNoLn(k){
   try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
 }
-/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
+/* How many glyphs a text has at least: its non-whitespace clusters (a letter with its marks, an emoji, a flag count once), less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
    the like count as separate glyphs: PDF.js hands us U+FB05/FB06 as 'ſt'/'st'). A lower bound, so a line with ligatures can still count as fully caught. */
 function glyphMin(t){
   t=String(t||'');
-  let n=(t.match(/\S/g)||[]).length;
+  let n=graphemes(t).filter(g=>/\S/.test(g)).length;
   t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
   return Math.max(0,n);
 }
@@ -895,9 +899,14 @@ function lineChars(m,l){
   let end=null;
   for(const it of its){
     if(end!=null&&it.ux-end>0.18*it.size&&!(out.length&&/\s/.test(out[out.length-1].ch))&&!/^\s/.test(it.str)) out.push({ch:' ',x0:end,x1:it.ux,it:null});
-    for(let k=0;k<it.str.length;k++){
-      const x0=uAt(it,k),x1=uAt(it,k+1),L=LIG_SPLIT[it.str[k]]||it.str[k];
-      for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:x0+(x1-x0)*j/L.length,x1:x0+(x1-x0)*(j+1)/L.length,it});
+    const B=graphemeBounds(it.str);/* every unit of a cluster gets the cluster's x0 and x1, so unkeepAt's centres can't pull them apart */
+    for(let q=0;q+1<B.length;q++){
+      const cx0=uAt(it,B[q]),cx1=uAt(it,B[q+1]);
+      for(let k=B[q];k<B[q+1];k++){
+        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it});continue;}
+        const L=LIG_SPLIT[it.str[k]]||it.str[k];
+        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it});
+      }
     }
     end=it.ux+it.w;
   }
@@ -914,7 +923,7 @@ function lineRefine(C,p,m){
   for(const c of C) if(c.it){const L=runs.get(c.it)||[];L.push(c);runs.set(c.it,L);}
   for(const [it,L] of runs){
     const PF=it.font?PdfFonts.load(p.src,it.font,m.page):null;
-    if(!PF||it.dir==='rtl'||L.length!==it.str.length||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
+    if(!PF||it.dir==='rtl'||L.length!==it.str.length||graphemeBounds(it.str).length!==it.str.length+1||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
     const w=L.map(c=>{const g=PF.map.get(c.ch);return g?g.w:charW(c.ch,it.fam)/100;}),tot=w.reduce((a,b)=>a+b,0);
     if(!(tot>0)) continue;
     let acc=0;

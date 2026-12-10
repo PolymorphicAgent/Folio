@@ -11,10 +11,12 @@ const hasAlphaC=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height
 const canvasBytes=async(c,png,q=0.92)=>{const b=await new Promise(r=>c.toBlob(r,png?'image/png':'image/jpeg',q));return b?new Uint8Array(await b.arrayBuffer()):null;};
 const Exp={
   /* The PDF as it would be saved, opened with PDF.js */
-  async doc(pages,label){
+  /* out: an object that gets .notes, the save's notes (Out.build's), for callers that report them */
+  async doc(pages,label,out){
     if(!(await Out.redactFirst(pages))) return null;
     const r=await Out.build(pages,label);
     if(!r) return null;
+    if(out) out.notes=r.notes;
     try{return await pdfjsLib.getDocument({data:r.bytes.slice(),worker:pdfWorker(),isEvalSupported:false}).promise;}
     catch(e){console.error(e);toast('The pages couldn’t be read back for export.',{kind:'err'});return null;}
   },
@@ -29,7 +31,7 @@ const Exp={
     if(!(await Dialog.open({title:'Save pages as images',body,actions:[{label:'Cancel',value:false},{label:'Save',kind:'primary',value:true}]}))) return;
     Prefs.set('expFmt',st.fmt);Prefs.set('expDpi',+st.dpi);
     const pages=st.which==='these'?T:App.pages,nums=pages.map(p=>App.pages.indexOf(p)+1),png=st.fmt==='png',ext=png?'png':'jpg';
-    const pdf=await this.doc(pages,'Saving images');
+    const nt={},pdf=await this.doc(pages,'Saving images',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving images…');
     try{
@@ -47,13 +49,13 @@ const Exp={
       await pdf.destroy();
       const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
         :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
-      if(ok) toast(files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
+      if(ok) Out.report({chars:nt.notes?.chars||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
     }catch(e){console.error(e);toast(`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
   async text(){
     if(!App.pages.length||Out.busy) return;
-    const pdf=await this.doc(App.pages,'Saving text');
+    const nt={},pdf=await this.doc(App.pages,'Saving text',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving text…');
     try{
@@ -67,7 +69,7 @@ const Exp={
       await pdf.destroy();
       const txt=parts.join('\n\n');
       if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
-      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) toast('Text saved');
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },

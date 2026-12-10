@@ -280,7 +280,7 @@ const Fields={
     box.classList.add(f.multi?'ml':'sl');
     Object.assign(box.style,{color:f.color,fontFamily:ffam(f.font),fontSize:zpx(fieldSize(f,s)),justifyContent:['flex-start','center','flex-end'][f.align]||'flex-start',textAlign:['left','center','right'][f.align]||'left'});
     if(!emptyVal(f.orig)){box.style.background=bg;if(f.bd) box.style.boxShadow=`inset 0 0 0 ${zpx(f.bw||1)} ${f.bd}`;}
-    if(f.comb){box.classList.add('comb');for(const ch of s.slice(0,f.max)) box.append(h('span',null,ch));}
+    if(f.comb){box.classList.add('comb');for(const ch of graphemes(s).slice(0,f.max)) box.append(h('span',null,ch));}
     else box.textContent=s;
     el.append(box);
   },
@@ -324,7 +324,7 @@ const Fields={
   set(p,f,v){
     const k=fkey(p,f);
     if(sameVal(fval(p,f),v)) return;
-    History.push('Fill in '+(f.tip||f.name).slice(0,40),{merge:f.t==='text'});
+    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'});
     if(sameVal(v,f.orig)) delete App.fields[k];else App.fields[k]=v;
     markDirty();this.repaint(p.src,f.name);
   },

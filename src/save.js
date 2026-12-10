@@ -157,6 +157,30 @@ function urlAscii(u){
   try{return new URL(u).href;}catch(e){}
   return u.replace(/[^\x00-\x7f]+/g,m=>[...new TextEncoder().encode(m)].map(b=>'%'+b.toString(16).toUpperCase().padStart(2,'0')).join(''));/* a lone surrogate becomes U+FFFD here, where encodeURIComponent throws */
 }
+/* What the standard fonts (WinAnsi) write for one cluster, a cluster at a time (v1.4.0): its invisible joiners and variation selectors dropped, then the cluster
+   as it is if every character is WinAnsi and ok(it) (the font's own encode test), else its NFC form if that is one such character
+   (a decomposed é saves as é), else null (a "?"). A cluster of only such characters writes nothing: ''. */
+const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+const winOk=ch=>{const c=ch.codePointAt(0);return c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch);};
+/* characters that join a cluster without being drawn: ZWNJ, ZWJ, the combining grapheme joiner, variation selectors, tags */
+const INVIS=/[\u034F\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+function stdCluster(g,ok){
+  const d=g.replace(INVIS,'');
+  if(!d) return '';
+  const good=x=>[...x].every(winOk)&&(!ok||ok(x));
+  if(good(d)) return d;
+  const n=d.normalize('NFC');
+  if(n!==d&&[...n].length===1&&good(n)) return n;
+  return null;
+}
+/* Text as the standard fonts write it: tabs as spaces, one "?" per cluster that isn't savable; n counts those clusters */
+function stdText(s,ok){
+  s=String(s??'').replace(/\t/g,' ');
+  if(/^[ -~]*$/.test(s)) return {text:s,n:0};/* printable ASCII: the usual case, no segmenting */
+  let text='',n=0;
+  for(const g of graphemes(s)){const r=stdCluster(g,ok);if(r===null){text+='?';n++;}else text+=r;}
+  return {text,n};
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -660,12 +684,11 @@ class PdfWriter{
       for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:D(r.at),M:D(r.at),AP:{N:this.blankAP()}})));
     }
   }
-  /* Text the standard fonts can encode; anything else becomes '?' */
+  /* Text the standard fonts can encode; each cluster they can't becomes one '?' */
   clean(f,s){
-    s=s.replace(/\t/g,' ');
-    for(const ch of unsavable(s)){this.notes.chars+=s.split(ch).length-1;s=s.split(ch).join('?');}
-    try{f.encodeText(s);return s;}
-    catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
+    const r=stdText(s,g=>{try{f.encodeText(g);return true;}catch(e){return false;}});
+    this.notes.chars+=r.n;
+    return r.text;
   }
   /* One order, bottom to top (the stacking zones, pdfimages.js): the picture, a Behind watermark, the back zone (multiplied), images
      taken out in place (their covers first), the content printed after them; then the header and footer, the front zone (added
@@ -820,6 +843,15 @@ class PdfWriter{
 }
 
 /* ===== Save PDF, Extract, Split ===== */
+/* The sentences of a save's notes (n: pictured, locked, under, chars) */
+function noteBits(n){
+  const bits=[];
+  if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
+  if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
+  if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
+  if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+  return bits;
+}
 const Out={
   busy:false,
   async build(pages,label){
@@ -836,12 +868,12 @@ const Out={
     }finally{this.busy=false;Busy.end();}
   },
   report(n,what){
-    const bits=[];
-    if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
-    if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
-    if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
-    if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+    const bits=noteBits(n);
     toast(bits.length?`${what}. Note: ${bits.join('; ')}.`:what,{ms:bits.length?9000:3400});
+  },
+  /* The note for a print or an export that carries no saved text, only the "?" count: a toast's text, or '' */
+  charNote(chars,verb='became'){
+    return chars?`${plural(chars,'character')} the standard fonts can’t show ${verb} “?”.`:'';
   },
   /* Marks that aren't applied would leave the content in the file */
   async redactFirst(pages){
