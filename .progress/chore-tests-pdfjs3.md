@@ -86,17 +86,25 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
 ## Gotchas found
 - The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.
 
-## Paused (2026-12-09, 17:40)
+## Review round 1 (2026-12-09)
 
-The main session stopped the lane during step 2's build (T5) so the user could shut the machine down for a RAM upgrade:
-- Committed before the stop: 2161487, the `FOLIO_BROWSER` switch in run.mjs, smoke.js and testenv.js (WIP).
-- Uncommitted at the stop and committed with this note: tests/setup.py's Chromium copy became
-  `browser_copy(name, folder, cache_name)` and also copies Firefox. It compiles; it hasn't been run or checked.
-- Firefox's first run had finished (all three parts in mode 3): 907 passed, 30 failed, forced dark skipped (log
-  chore-tests-pdfjs3-firefox-all.log). The results aren't in testing.md yet.
-- WebKit: part 2 ran (386 passed, 4 failed); parts 1 and 3 ran into the time limit. A full run
-  (chore-tests-pdfjs3-webkit-all.log) had just started and was stopped, so it runs again.
-- If the logs are gone after the restart, rerun the runs; the counts above are what they said.
+Opus review of 1faa352 (three areas, a Sonnet skeptic per finding): one must-fix and seven should-fix findings (one of
+them refuted and kept as a docs fix), plus nits. The findings, the skeptics' verdicts and the main session's decisions
+are in rv111_fixes.md in the main session's scratch folder (the fix round's prompt names it). Groups, in order:
+A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
+
+- [ ] V1 tests/.npmrc omits optional packages (the alias's native canvas package was fetched and built without approval)
+- [ ] VN1 page.py says "run npm ci" when pdfjs-dist-3 is missing
+- [ ] V2 a check that a real background worker runs, in both modes
+- [ ] V6 F0f declared on its own line, so the wrapped sections see it
+- [ ] V7 the page.pdf() sections and their nb.pdf readers really skip outside Chromium
+- [ ] V5 a /Fl fixture both builds read; the cut-short stream recorded as a real 3.11 difference
+- [ ] V8 Firefox and WebKit rerun; their record rewritten
+- [ ] V3 decisions.md and roadmap.md: Firefox stays on the user's checklists
+- [ ] V4 status.md: the file-comment geometry is covered on the real 3.11
+- [ ] V9 both centroid limits named (0.05 px, 0.12 px in mode 3), and the shimmer hint kept in testing.md
+- [ ] VN3 files.md
+- [ ] VN4 testing.md: the hashes, mode-5-only lines
 
 ## Wrap-up (2026-12-09, after the restart)
 
@@ -105,7 +113,7 @@ The main session stopped the lane during step 2's build (T5) so the user could s
 
 ## Next step
 
-Opus review (main session).
+Review round 1, group A.
 
 ## Gotchas
 
