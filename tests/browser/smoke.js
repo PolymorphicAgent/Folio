@@ -567,7 +567,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the shortcut sheet lists Copy, cut, paste (at the pointer) and Paste in place with Ctrl+Shift+V (v1.5.0)',!!pxA&&/pointer/.test(pxA[0])&&pxA[1].length===3&&!!pxB&&pxB[1].length===1&&/Shift\+V/.test(pxB[1][0]),[pxA,pxB]);
     await pxp.keyboard.press('?');await pxp.waitForSelector('.ks');await pxp.waitForTimeout(500);
     const pxDlg=await pxp.evaluate(()=>[...document.querySelectorAll('.ks-row')].map(r=>r.textContent).filter(t=>/paste/i.test(t)));
-    ok('the open sheet shows both paste rows',pxDlg.length===2,pxDlg);
+    ok('the open sheet shows the paste rows (Selection, Paste in place, and Organize’s pages row)',pxDlg.length===3,pxDlg);
     await pxp.fill('.ks-q','paste');await pxp.waitForTimeout(200);
     await SHOT(pxp,'shot-shortcuts-paste.png');
     await pxp.setViewportSize({width:2400,height:900});await pxp.waitForTimeout(500);await SHOT(pxp,'shot-shortcuts-paste-wide.png');
@@ -7184,6 +7184,38 @@ print(json.dumps({'nopw':'opened','enc':q.is_encrypted,'n':len(d),'text':d[6].ge
   ok('pages of a protected document land in an unprotected one: the new source isn’t encrypted, the download isn’t either and has the page’s text',fo4.n===7&&fo4.has&&fo4.enc===false&&fo4.dc===1&&pc4.nopw==='opened'&&!pc4.enc&&pc4.n===7&&/Quarterly review/.test(pc4.text),[fo4,pc4]);
   await q4.close();
   }
+  /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
+  {
+    const pdp=await b.newPage({viewport:{width:1400,height:900}});pdp.on('pageerror',e=>errs.push(e.message));
+    await pdp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pdp.goto('http://127.0.0.1:'+HP+'/index.html');await pdp.waitForFunction(()=>window.__f);
+    const pdRows=await pdp.evaluate(()=>__f.Help.sections().find(([t])=>t==='Organize')[1].map(r=>[r[0],r[1].length]));
+    ok('the shortcut sheet’s Organize section has a row for copying, cutting and pasting pages with three keys',pdRows.some(r=>/^Copy, cut, paste pages/.test(r[0])&&r[1]===3),pdRows);
+    await pdp.keyboard.press('?');await pdp.waitForSelector('.ks');await pdp.waitForTimeout(500);
+    await pdp.fill('.ks-q','paste');await pdp.waitForTimeout(250);
+    const pdShown=await pdp.evaluate(()=>[...document.querySelectorAll('.ks-row')].map(r=>r.textContent).filter(t=>/paste/i.test(t)));
+    ok('searching the sheet for paste finds the pages row among its rows',pdShown.length===3&&pdShown.some(t=>/paste pages/.test(t)),pdShown);
+    await SHOT(pdp,'pageclip-sheet-paste.png');
+    await pdp.setViewportSize({width:2400,height:900});await pdp.waitForTimeout(500);await SHOT(pdp,'pageclip-sheet-paste-2400.png');
+    await pdp.setViewportSize({width:1400,height:900});await pdp.keyboard.press('Escape');await pdp.waitForTimeout(300);
+    /* the tour's Organize step, followed literally: select a page, Ctrl+C, Ctrl+V */
+    await pdp.evaluate(()=>{__f.Tour.fresh();});
+    await pdp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const pdStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Select a page and press Ctrl\+C/.test(l))||'');
+    await pdp.evaluate(()=>{const f=__f;f.setGroup('organize');});await pdp.waitForTimeout(600);
+    await pdp.evaluate(()=>{const f=__f,p=f.App.pages[8];f.PageSel.set([p.id],p.id);f.Org.focus(f.Org.views.get(p.id));});
+    const pdN0=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,id:__f.App.pages[8].id}));
+    await pdp.keyboard.press('Control+c');await pdp.waitForTimeout(300);await pdp.keyboard.press('Control+v');
+    await pdp.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:8000}).catch(()=>{});
+    const pdN1=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,ids:__f.App.pages.map(p=>p.id)}));
+    ok('the tour’s Organize step works as written: Ctrl+C then Ctrl+V adds one page right after the selected one, as one undo step',/Ctrl\+V: the copy lands after it/.test(pdStep)&&/Copy to document/.test(pdStep)&&pdN1.n===pdN0.n+1&&pdN1.h===pdN0.h+1&&pdN1.ids[8]===pdN0.id&&pdN1.ids[9]!==pdN0.id,[pdStep,pdN0,pdN1]);
+    await pdp.keyboard.press('Control+z');await pdp.waitForTimeout(300);
+    await pdp.evaluate(()=>{const f=__f;f.setGroup('edit');f.goToPage(6);});await pdp.waitForTimeout(1200);
+    await SHOT(pdp,'pageclip-tour-organize.png');
+    await pdp.setViewportSize({width:2400,height:1000});await pdp.waitForTimeout(700);await SHOT(pdp,'pageclip-tour-organize-2400.png');
+    await pdp.close({runBeforeUnload:false}).catch(()=>{});
+  }
+
   ok('no page errors',!errs.length,errs);
   console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skips.length?'; skipped: '+skips.join(', '):''));
   await b.close();process.exit(fail?1:0);

@@ -115,9 +115,9 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
   - Screenshots: the page menu with the second list of documents, at 1400 and 2400 px wide.
 
 ### Step 4: tour, shortcut sheet, docs
-- [ ] D1 The tour step (P15); the shortcut sheet row (P14); the existing sheet checks (smoke.js:566-570: the 'paste' filter now finds 3 rows; the /^Copy, cut, paste/ check still finds the Selection row first) and a check that follows the new tour step literally on Tour.fresh() in Organize (Ctrl+C, Ctrl+V adds one page), like smoke.js:560-605.
-- [ ] D2 Docs: extending.md (orgPaste defined, sidePaste, PageClip, FormNames.rebuild/add/q, Pages.remove's options), model.md (PageClip outside App, src.clipFrom and its library field, the namespace rule), notes/documents.md (Copy to and Move to, unloaded destinations, undo in two documents, the capture's two phases), notes/pdf-output.md (pasted sources, records, fields, which source a download is based on), status.md (the feature; the gaps: an undone paste keeps its source in the library, Copy to can't be practised in the tour, touch uses the page menu, scripts removed by Remove hidden information come back with pasted pages, pasted measurements take the destination's scale), decisions.md (Claude's choices P2, P4's difference from Duplicate, P8, P10's clipboard rule, P16), the roadmap's v1.5.1 section (the roadmap changes above), README.md.
-- [ ] D3 Screenshots: the tour's Organize page, the sheet filtered on 'paste', also at 2400 px wide.
+- [x] D1 The tour step (P15); the shortcut sheet row (P14); the existing sheet checks (smoke.js:566-570: the 'paste' filter now finds 3 rows; the /^Copy, cut, paste/ check still finds the Selection row first) and a check that follows the new tour step literally on Tour.fresh() in Organize (Ctrl+C, Ctrl+V adds one page), like smoke.js:560-605.
+- [x] D2 Docs: extending.md (orgPaste defined, sidePaste, PageClip, FormNames.rebuild/add/q, Pages.remove's options), model.md (PageClip outside App, src.clipFrom and its library field, the namespace rule), notes/documents.md (Copy to and Move to, unloaded destinations, undo in two documents, the capture's two phases), notes/pdf-output.md (pasted sources, records, fields, which source a download is based on), status.md (the feature; the gaps: an undone paste keeps its source in the library, Copy to can't be practised in the tour, touch uses the page menu, scripts removed by Remove hidden information come back with pasted pages, pasted measurements take the destination's scale), decisions.md (Claude's choices P2, P4's difference from Duplicate, P8, P10's clipboard rule, P16), the roadmap's v1.5.1 section (the roadmap changes above), README.md.
+- [x] D3 Screenshots: the tour's Organize page, the sheet filtered on 'paste', also at 2400 px wide.
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
@@ -137,8 +137,11 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
   Fast loop: scratch-pc.js is built by the scratchpad's asm3.py from part3.js (the section's source; smoke.js gets it inserted by the same script): never edit smoke.js's step 3 by hand without part3.js.
 - Step 3 check (independent): the smoke.js edits left uncommitted after the step (the link-drop toast assertion and the file-comments-list check, 189 checks in part 3) are in; mutations (FileCm.reset removed, foreign links kept, Move not removing the pages) each fail them. The step 3 section is now edited in smoke.js directly (scratch-pc.js was moved out of the tree).
 
+- Step 4 (D1-D3): the tour's Organize step (P15), the sheet's Organize row, docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), smoke section 'step 4' (part 3: 192 passed), screenshots pageclip-sheet-paste(-2400), pageclip-tour-organize(-2400) in tests/.cache/shots. The v1.5.0 sheet check now expects 3 paste rows.
+
 ## Next step
-Step 4 (D1 to D3): the tour step, the shortcut sheet row, the docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), screenshots.
+All steps done: the final review and merge preparation are the main session's.
+#Step 4 (D1 to D3): the tour step, the shortcut sheet row, the docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), screenshots.
 
 ## Gotchas
 (add what you learn)
