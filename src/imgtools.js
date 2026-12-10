@@ -107,10 +107,11 @@ function viewCenter(p){
   return x2>x1&&y2>y1?clientToNative(v,(x1+x2)/2,(y1+y2)/2):fb;
 }
 /* Placed upright as the user sees the page, even on rotated pages */
-function placeImage(p,a,c,size){
+function placeImage(p,a,c,size,opt){
   const sz=size||natSize(a,p),R=rotOf(p);
   const o={id:uid('o'),type:'image',asset:Img.adopt(a),x:c.x-sz.w/2,y:c.y-sz.h/2,w:sz.w,h:sz.h,rot:R?360-R:0};
-  keepInside(o,p);p.objs.push(o);
+  if(!opt||opt.clamp!==false) keepInside(o,p);
+  p.objs.push(o);
   return o;
 }
 function placeMany(assets,at){
@@ -121,18 +122,27 @@ function placeMany(assets,at){
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
-  assets.forEach((a,k)=>ids.push(placeImage(p,a,{x:base.x+k*16,y:base.y+k*16}).id));
+  const made=assets.map((a,k)=>placeImage(p,a,{x:base.x+k*16,y:base.y+k*16},null,{clamp:false}));
+  const kk=keepInsideAll(made,cropOf(p));/* the staggered pictures keep their shape at an edge */
+  for(const o of made){o.x+=kk.dx;o.y+=kk.dy;ids.push(o.id);}
   markDirty();Viewer.refresh(p);
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
   noteToast(assets);
 }
+/* The first picture of a clipboard item as a File named like a pasted screenshot, or null */
+async function clipItemImage(it){
+  const t=it.types.find(x=>x.startsWith('image/'));
+  if(!t) return null;
+  const b=await it.getType(t);
+  return new File([b],'Pasted image.'+(t.split('/')[1]||'png').replace('jpeg','jpg'),{type:t});
+}
 async function pasteSystem(at){
   try{
     for(const it of await navigator.clipboard.read()){
-      const t=it.types.find(x=>x.startsWith('image/'));
-      if(!t) continue;
-      const b=await it.getType(t),as=await loadImages([new File([b],'Pasted image.'+(t.split('/')[1]||'png').replace('jpeg','jpg'),{type:t})]);
+      const f=await clipItemImage(it);
+      if(!f) continue;
+      const as=await loadImages([f]);
       if(as.length) placeMany(as,at);
       return;
     }
@@ -227,12 +237,13 @@ Drops.push((files,e)=>{
   return true;
 });
 /* Paste screenshots and copied images onto the current page */
-Hooks.paste=e=>{
+Hooks.paste=(e,c)=>{
   const files=[...(e.clipboardData?.files||[])].filter(isImgFile);
   if(!files.length) return false;
   e.preventDefault();
   const named=files.map((f,i)=>f.name&&f.name!=='image.png'?f:new File([f],`Pasted image${files.length>1?' '+(i+1):''}.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`,{type:f.type}));
-  loadImages(named).then(as=>{if(as.length) placeMany(as,null);});
+  const spot=c?pastePlace(c.at):null;/* the place and the step are settled now, before the pictures decode */
+  loadImages(named).then(as=>{if(as.length) placeMany(as,spot);});
   return true;
 };
 Hooks.pageMenu=(L,hit)=>{

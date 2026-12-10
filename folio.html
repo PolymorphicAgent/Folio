@@ -1879,9 +1879,15 @@ function goToPage(i,o={}){
     const r=v.wrap.getBoundingClientRect(),c=cropOf(v.p);
     y=v.wrap.offsetTop+(nativeToClient(v,c.x+c.w/2,o.y).y-r.top)-14;
   }
+  deskJump(i,y,null,o.smooth);
+}
+/* Scroll the desk to top (and left, if given) and make page i current; the scroll isn't taken for the reader's own (Viewer.jump) for a moment */
+function deskJump(i,top,left,smooth){
   Viewer.jump=i;
   clearTimeout(Viewer.jumpT);Viewer.jumpT=setTimeout(()=>{Viewer.jump=null;},400);
-  $('#desk').scrollTo({top:Math.max(0,y),behavior:o.smooth?'smooth':'auto'});
+  const to={top:Math.max(0,top),behavior:smooth?'smooth':'auto'};
+  if(left!=null) to.left=Math.max(0,left);
+  $('#desk').scrollTo(to);
   setCur(i);
 }
 async function resolveDest(src,dest,cache){
@@ -3709,10 +3715,41 @@ const objLabel=o=>{const L=ObjTypes[o.type]?.label;return (typeof L==='function'
 const selectable=o=>!ObjTypes[o.type]?.noSelect;
 /* Fixed objects (text markup) stay where their text is; they can be selected and deleted but not moved */
 const movable=o=>!o.locked&&!ObjTypes[o.type]?.fixed;
+/* ===== Paste placement (pure, unit-tested) ===== */
+/* The shift that brings a group inside the crop c as one block (a group wider or taller than the crop is centred on that axis) */
+function keepInsideAll(list,c){
+  const U=unionAABB(list);
+  return {
+    dx:U.w<=c.w?clamp(U.x,c.x,c.x+c.w-U.w)-U.x:c.x+c.w/2-(U.x+U.w/2),
+    dy:U.h<=c.h?clamp(U.y,c.y,c.y+c.h-U.h)-U.y:c.y+c.h/2-(U.y+U.h/2)
+  };
+}
+/* The shift that puts the group's centre on pt */
+function centerShift(list,pt){
+  const U=unionAABB(list);
+  return {dx:pt.x-(U.x+U.w/2),dy:pt.y-(U.y+U.h/2)};
+}
+/* Objects that never turn on their own (ObjTypes' noRotate types; written out because the unit harness has no ObjTypes) */
+const NO_TURN=['measure','markup','link','note'];
+/* Turn a group by dR degrees about ctr, as dragging it to a page turned differently does: each centre goes round ctr, and each object turns with it, except the types that keep rot 0 */
+function turnGroup(list,dR,ctr){
+  if(!dR) return;
+  for(const o of list){
+    const [dx,dy]=rotVec(o.x+o.w/2-ctr.x,o.y+o.h/2-ctr.y,dR);
+    o.x=ctr.x+dx-o.w/2;o.y=ctr.y+dy-o.h/2;
+    if(!NO_TURN.includes(o.type)) o.rot=normDeg((o.rot||0)+dR);
+  }
+}
+/* A paste at the same point of the same page as the last one steps by 12n; tol is the pointer's wobble in points. Returns the step count and the mark to keep */
+function pasteStep(last,pid,pt,tol){
+  const same=!!last&&last.pid===pid&&Math.hypot(pt.x-last.x,pt.y-last.y)<=tol;
+  const n=same?last.n+1:0;
+  return {n,last:same?{...last,n}:{pid,x:pt.x,y:pt.y,n}};
+}
+/* ===== end of paste placement */
 function keepInside(o,p){
-  const c=cropOf(p),b=objAABB(o);
-  o.x+=b.w<=c.w?clamp(b.x,c.x,c.x+c.w-b.w)-b.x:c.x+c.w/2-(b.x+b.w/2);
-  o.y+=b.h<=c.h?clamp(b.y,c.y,c.y+c.h-b.h)-b.y:c.y+c.h/2-(b.y+b.h/2);
+  const s=keepInsideAll([o],cropOf(p));
+  o.x+=s.dx;o.y+=s.dy;
 }
 function cursorFor(k,ang){
   const base={e:0,se:45,s:90,sw:135,w:180,nw:225,n:270,ne:315}[k];
@@ -4090,11 +4127,11 @@ Object.assign(Tools.get('select'),{
 });
 
 /* ===== Operations ===== */
-const Clip={items:null,page:null,n:0,stamp:'',loose:false,doc:null,assets:null};
+const Clip={items:null,page:null,n:0,stamp:'',loose:false,doc:null,assets:null,rot:0,last:null};
 function copySel(){
   const items=Sel.objs();
   if(!items.length) return false;
-  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,stamp:'folio:objects:'+uid('c'),loose:false,doc:App.docId,assets:clipAssets(items)});
+  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,rot:Sel.p?rotOf(Sel.p):0,last:null,stamp:'folio:objects:'+uid('c'),loose:false,doc:App.docId,assets:clipAssets(items)});
   return true;
 }
 function menuCopy(){
@@ -4102,14 +4139,27 @@ function menuCopy(){
   Clip.loose=true;
   try{navigator.clipboard.writeText(Clip.stamp).then(()=>{Clip.loose=false;},()=>{});}catch(e){}
 }
-function addObjs(p,list,label,offset){
+/* A step as seen on screen (right and down), as a shift on a page that may be turned */
+function screenStep(p,dx,dy){
+  const [rx,ry]=rotVec(dx||0,dy||0,-rotOf(p)),r9=v=>Math.round(v*1e9)/1e9;
+  return [r9(rx),r9(ry)];
+}
+/* opts: at (a native point for the group's centre), dx and dy (a step as seen on screen), dR (degrees to turn the group by, for a page turned differently) */
+function addObjs(p,list,label,opts={}){
+  if(!list.length) return;
   History.push(label);
-  const ids=[];
-  for(const it of list){
+  const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
-    keepInside(o,p);p.objs.push(o);ids.push(o.id);
-  }
+    o.id=uid('o');delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    return o;
+  });
+  if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
+  let sx=0,sy=0;
+  if(opts.at){const s=centerShift(copies,opts.at);sx=s.dx;sy=s.dy;}
+  if(opts.dx||opts.dy){const [rx,ry]=screenStep(p,opts.dx,opts.dy);sx+=rx;sy+=ry;}
+  for(const o of copies){o.x+=sx;o.y+=sy;}
+  const k=keepInsideAll(copies,cropOf(p)),ids=[];
+  for(const o of copies){o.x+=k.dx;o.y+=k.dy;p.objs.push(o);ids.push(o.id);}
   markDirty();Viewer.refresh(p);
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
@@ -4130,14 +4180,50 @@ function clipIn(list){
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
-function pasteObjs(target){
-  const p=target||App.pages[App.cur];
-  if(!p||!Clip.items?.length) return;
-  const same=p.id===Clip.page,list=Clip.doc&&Clip.doc!==App.docId?clipIn(Clip.items):Clip.items;
-  if(same) Clip.n++;
-  if(list.length) addObjs(p,list,'Paste',same?12*Clip.n:0);
+/* Paste: at a point of the page (at, native points), else on the visible middle of the page. A paste at the same point as the last one steps down and to the right. mode 'inPlace': at the copied coordinates, on the page they came from */
+function pasteObjs(target,at,mode){
+  if(!Clip.items?.length) return;
+  const foreign=!!Clip.doc&&Clip.doc!==App.docId,inPlace=mode==='inPlace';
+  let p=inPlace?(!foreign&&App.pages.find(q=>q.id===Clip.page))||App.pages[App.cur]:target||App.pages[App.cur];
+  if(!p) return;
+  const list=foreign?clipIn(Clip.items):Clip.items;
+  if(!list.length) return;
+  if(inPlace){
+    Clip.last=null;
+    addObjs(p,list,'Paste',{});
+    scrollToPasted(p);
+    return;
+  }
+  const sp=pasteSpot(p,at);
+  addObjs(p,list,'Paste',{at:sp.pt,dx:12*sp.n,dy:12*sp.n,dR:(Clip.rot||0)-rotOf(p)});
 }
-function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',12);}
+/* Where a paste on page p lands: the anchor (native points of p) or the visible middle, and how many 12 pt steps to add for a paste at the same place as the last one (pictures and text step too). Call it before any await */
+function pasteSpot(p,at){
+  const pt=at&&Number.isFinite(at.x)&&Number.isFinite(at.y)?{x:at.x,y:at.y}:viewCenter(p),st=pasteStep(Clip.last,p.id,pt,1/(App.z||1));
+  Clip.last=st.last;
+  return {pt,n:st.n};
+}
+/* The same for a picture or text: the page (the anchor's, if it is still there, else the current one) and the point with the step added, as {p,x,y} */
+function pastePlace(at){
+  const p=at?.p&&App.pages.includes(at.p)?at.p:App.pages[App.cur];
+  if(!p) return null;
+  const sp=pasteSpot(p,at?.p===p?at:null),[rx,ry]=screenStep(p,12*sp.n,12*sp.n);
+  return {p,x:sp.pt.x+rx,y:sp.pt.y+ry};
+}
+/* After a paste in place: bring the objects into view if they are off screen (their top-left corner 14 px inside the desk, as goToPage places a page) */
+function scrollToPasted(p){
+  const v=viewOf(p),items=Sel.objs();
+  if(!v||!items.length) return;
+  const U=unionAABB(items),d=$('#desk').getBoundingClientRect();
+  const xs=[],ys=[];
+  for(const [x,y] of [[U.x,U.y],[U.x+U.w,U.y],[U.x,U.y+U.h],[U.x+U.w,U.y+U.h]]){const c=nativeToClient(v,x,y);xs.push(c.x);ys.push(c.y);}
+  const hit=Math.max(...xs)>d.left&&Math.min(...xs)<d.right&&Math.max(...ys)>d.top&&Math.min(...ys)<d.bottom;
+  if(hit) return;
+  /* by the corners as they are on screen, so a page turned any way works; each axis only if the objects are out of view in it */
+  const desk=$('#desk'),offY=Math.max(...ys)<=d.top||Math.min(...ys)>=d.bottom,offX=Math.max(...xs)<=d.left||Math.min(...xs)>=d.right;
+  deskJump(App.pages.indexOf(p),offY?desk.scrollTop+Math.min(...ys)-d.top-14:desk.scrollTop,offX?desk.scrollLeft+Math.min(...xs)-d.left-14:null);
+}
+function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',{dx:12,dy:12});}
 function deleteSel(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;
@@ -4217,10 +4303,12 @@ const KB={front:isMac?'⇧⌘]':'Ctrl+Shift+]',fwd:MOD+']',bwd:MOD+'[',back:isMa
 function objMenu(at){
   const items=Sel.objs(),p=Sel.p;
   if(!items.length||!p) return;
+  /* Paste lands where the menu was opened (no point when it opened from the More actions button) */
+  const v=viewOf(p),pt=v&&at&&!(at instanceof Element)&&Number.isFinite(at.x)&&Number.isFinite(at.y)?clientToNative(v,at.x,at.y):null;
   const locked=items.every(o=>o.locked),L=[
     {label:'Cut',kbd:MOD+'X',disabled:locked,run:()=>{menuCopy();deleteSel();}},
     {label:'Copy',kbd:MOD+'C',run:menuCopy},
-    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(p)},
+    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(p,pt)},
     {label:'Duplicate',kbd:MOD+'D',run:duplicateSel},
     {label:'Delete',kbd:'Del',disabled:locked,run:deleteSel}
   ];
@@ -4235,7 +4323,7 @@ function objMenu(at){
 }
 function pageMenu(hit,at){
   const L=[
-    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(hit.p)},
+    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(hit.p,{x:hit.x,y:hit.y})},
     {label:'Select all objects on this page',kbd:hit.p.objs.some(selectable)?MOD+'A':'',disabled:!hit.p.objs.some(selectable),run:()=>Sel.set(hit.p.id,hit.p.objs.filter(selectable).map(o=>o.id))}
   ];
   Hooks.pageMenu?.(L,hit);
@@ -4258,6 +4346,12 @@ Keys.bind(['mod+]'],()=>{if(!canEdit()) return false;arrange('forward');});
 Keys.bind(['mod+['],()=>{if(!canEdit()) return false;arrange('backward');});
 Keys.bind(['mod+shift+]','mod+shift+}'],()=>{if(!canEdit()) return false;arrange('front');});
 Keys.bind(['mod+shift+[','mod+shift+{'],()=>{if(!canEdit()) return false;arrange('back');});
+/* Ctrl+Shift+V pastes in place. It must return false (the browser's own paste event has to happen); on a held key's repeats it returns undefined, so the repeats are cancelled and paste nothing */
+Keys.bind('mod+shift+v',e=>{
+  if(e.repeat) return;
+  if(!Home.on&&!Org.on&&App.pages.length) PasteMark.arm();
+  return false;
+});
 const ARROWS=['arrowleft','arrowright','arrowup','arrowdown'];
 Keys.bind([...ARROWS,...ARROWS.map(k=>'shift+'+k)],e=>{
   if(canEdit()){
@@ -4286,11 +4380,101 @@ document.addEventListener('cut',e=>{
   if(s&&!s.isCollapsed) return;
   if(copySel()){e.clipboardData?.setData('text/plain',Clip.stamp);e.preventDefault();deleteSel();}
 });
+/* The mouse or pen's place, kept for paste: Ctrl+V pastes where the pointer is. Touch has no pointer to speak of, so a touch press forgets the place (the paste then lands on the visible middle of the page) */
+const PastePtr={
+  x:null,y:null,
+  ev(e){
+    if(e.pointerType==='touch'){this.x=this.y=null;return;}
+    if(e.pointerType==='mouse'||e.pointerType==='pen'){this.x=e.clientX;this.y=e.clientY;}
+  },
+  clear(){this.x=this.y=null;}
+};
+for(const t of ['pointermove','pointerdown']) window.addEventListener(t,e=>PastePtr.ev(e),{capture:true,passive:true});
+document.documentElement.addEventListener('pointerleave',()=>PastePtr.clear());
+/* The page under the pointer, as {v,p,x,y} (native points), or null when the pointer isn't over a page (keyboard only, over a side panel, a menu, a dialog, the selection bar, a comment pop-up, the home page, a page gutter) */
+function pasteAnchor(){
+  if(PastePtr.x==null||Home.on||Org.on||Dialog.stack.length||!App.pages.length) return null;
+  const x=PastePtr.x,y=PastePtr.y,d=$('#desk').getBoundingClientRect();
+  if(x<d.left||x>d.right||y<d.top||y>d.bottom) return null;
+  const el=document.elementFromPoint(x,y);
+  if(!el||!el.closest('#desk')||el.closest('.cm-pop,.so-bar,#welcome')) return null;
+  return pageAtPoint(x,y);
+}
+const isFolioStamp=t=>/^folio:objects:/.test(String(t||'').trim());
+/* Folio's own copy is what the clipboard holds: its stamp is the text, or the stamp could not be written */
+const folioHeld=t=>!!Clip.items&&(t===Clip.stamp||Clip.loose);
+/* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste; the swallow ends at the next key press (not a repeat) or after a second */
+const PasteMark={
+  st:null,timer:0,at:0,
+  arm(){
+    clearTimeout(this.timer);
+    this.st='pending';
+    this.timer=setTimeout(()=>this.fire(),100);
+  },
+  take(){
+    const s=this.st;
+    if(s==='pending'){clearTimeout(this.timer);this.st=null;return 'inPlace';}
+    if(s==='spent'){this.st=null;return Date.now()-this.at<1000?'spent':null;}
+    return null;
+  },
+  fire(){
+    if(this.st!=='pending') return;
+    if(Dialog.stack.length||Org.on||Home.on||isTyping(document.activeElement)||!App.pages.length){this.st=null;return;}
+    this.st='spent';this.at=Date.now();
+    pasteProbe(pasteAnchor(),{ask:false});
+  }
+};
+window.addEventListener('keydown',e=>{if(!e.repeat&&PasteMark.st==='spent') PasteMark.st=null;},true);
+/* Paste when there was no paste event to read (the timer), or when the event holds nothing readable (a picture another program copied, which Chrome gives a paste as plain text). Reads the clipboard: with ask (a paste event, so a key press the user just made) the browser may show its clipboard prompt (Chrome asks once, Firefox shows its Paste button each time); without it, only if that permission is already granted */
+async function pasteProbe(at,o){
+  const ask=!!o?.ask,ok=()=>!Dialog.stack.length&&!Org.on&&!Home.on&&App.pages.length&&!isTyping(document.activeElement);
+  const mine=()=>{if(Clip.items) pasteObjs(null,null,'inPlace');};
+  let items=null;
+  if(ask){
+    try{items=await navigator.clipboard.read();}
+    catch(e){if(ok()) toast(`Press ${MOD}V to paste a picture.`);return;}
+  }else{
+    try{
+      const s=await navigator.permissions.query({name:'clipboard-read'});
+      if(s.state==='granted') items=await navigator.clipboard.read();
+    }catch(e){items=null;}
+  }
+  if(!ok()) return;
+  if(!items){mine();return;}
+  let file=null,txt=null;
+  try{
+    for(const it of items){file=await clipItemImage(it);if(file) break;}
+    if(!file) for(const it of items) if(it.types.includes('text/plain')){txt=await (await it.getType('text/plain')).text();break;}
+  }catch(e){if(!ask){if(ok()) mine();return;}if(ok()) toast(`Press ${MOD}V to paste a picture.`);return;}
+  if(!ok()) return;
+  if(file){
+    const sp=pastePlace(at),as=await loadImages([file]);
+    if(!as.length) return;
+    if(!ok()){as.forEach(a=>Img.discard(a));return;}
+    placeMany(as,sp);
+    return;
+  }
+  if(txt==null||!txt.trim()) return;
+  if(folioHeld(txt)){mine();return;}
+  if(isFolioStamp(txt)) return;
+  pasteText({clipboardData:{getData:()=>txt},preventDefault(){}},{at,inPlace:false});
+}
 document.addEventListener('paste',e=>{
+  const mk=PasteMark.take();
   if(isTyping(e.target)||!App.pages.length||Dialog.stack.length) return;
-  if(Hooks.paste?.(e)) return;
+  /* The home page keeps the document loaded behind it, and Organize shows its own pages: no paste onto a page nobody sees (S-clip-21). v1.5.1 (pageclip.js) defines Hooks.orgPaste and decides there what a paste does in Organize */
+  if(Home.on) return;
+  if(Org.on){Hooks.orgPaste?.(e);return;}
+  if(mk==='spent'){e.preventDefault();return;}
+  const ctx={at:pasteAnchor(),inPlace:mk==='inPlace'};
+  if(Hooks.paste?.(e,ctx)) return;
   const t=e.clipboardData?.getData('text/plain')||'';
-  if(Clip.items&&(t===Clip.stamp||!t||Clip.loose)){e.preventDefault();pasteObjs();}
+  if(ctx.inPlace){
+    if(folioHeld(t)){e.preventDefault();pasteObjs(null,null,'inPlace');}
+    else if(!t){e.preventDefault();pasteProbe(ctx.at,{ask:true});}
+    return;
+  }
+  if(folioHeld(t)||(Clip.items&&!t)){e.preventDefault();pasteObjs(ctx.at?.p,ctx.at);}
 });
 
 /* ===== Wiring ===== */
@@ -4433,10 +4617,11 @@ function viewCenter(p){
   return x2>x1&&y2>y1?clientToNative(v,(x1+x2)/2,(y1+y2)/2):fb;
 }
 /* Placed upright as the user sees the page, even on rotated pages */
-function placeImage(p,a,c,size){
+function placeImage(p,a,c,size,opt){
   const sz=size||natSize(a,p),R=rotOf(p);
   const o={id:uid('o'),type:'image',asset:Img.adopt(a),x:c.x-sz.w/2,y:c.y-sz.h/2,w:sz.w,h:sz.h,rot:R?360-R:0};
-  keepInside(o,p);p.objs.push(o);
+  if(!opt||opt.clamp!==false) keepInside(o,p);
+  p.objs.push(o);
   return o;
 }
 function placeMany(assets,at){
@@ -4447,18 +4632,27 @@ function placeMany(assets,at){
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
-  assets.forEach((a,k)=>ids.push(placeImage(p,a,{x:base.x+k*16,y:base.y+k*16}).id));
+  const made=assets.map((a,k)=>placeImage(p,a,{x:base.x+k*16,y:base.y+k*16},null,{clamp:false}));
+  const kk=keepInsideAll(made,cropOf(p));/* the staggered pictures keep their shape at an edge */
+  for(const o of made){o.x+=kk.dx;o.y+=kk.dy;ids.push(o.id);}
   markDirty();Viewer.refresh(p);
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
   noteToast(assets);
 }
+/* The first picture of a clipboard item as a File named like a pasted screenshot, or null */
+async function clipItemImage(it){
+  const t=it.types.find(x=>x.startsWith('image/'));
+  if(!t) return null;
+  const b=await it.getType(t);
+  return new File([b],'Pasted image.'+(t.split('/')[1]||'png').replace('jpeg','jpg'),{type:t});
+}
 async function pasteSystem(at){
   try{
     for(const it of await navigator.clipboard.read()){
-      const t=it.types.find(x=>x.startsWith('image/'));
-      if(!t) continue;
-      const b=await it.getType(t),as=await loadImages([new File([b],'Pasted image.'+(t.split('/')[1]||'png').replace('jpeg','jpg'),{type:t})]);
+      const f=await clipItemImage(it);
+      if(!f) continue;
+      const as=await loadImages([f]);
       if(as.length) placeMany(as,at);
       return;
     }
@@ -4553,12 +4747,13 @@ Drops.push((files,e)=>{
   return true;
 });
 /* Paste screenshots and copied images onto the current page */
-Hooks.paste=e=>{
+Hooks.paste=(e,c)=>{
   const files=[...(e.clipboardData?.files||[])].filter(isImgFile);
   if(!files.length) return false;
   e.preventDefault();
   const named=files.map((f,i)=>f.name&&f.name!=='image.png'?f:new File([f],`Pasted image${files.length>1?' '+(i+1):''}.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`,{type:f.type}));
-  loadImages(named).then(as=>{if(as.length) placeMany(as,null);});
+  const spot=c?pastePlace(c.at):null;/* the place and the step are settled now, before the pictures decode */
+  loadImages(named).then(as=>{if(as.length) placeMany(as,spot);});
   return true;
 };
 Hooks.pageMenu=(L,hit)=>{
@@ -5657,12 +5852,13 @@ function textTargets(){
   Keys.bind('enter',e=>{if(Mode.cur?.enter) return enterPrev(e);return editSel();});
   Keys.bind('f2',editSel);
   const pasteImg=Hooks.paste;
-  Hooks.paste=e=>pasteImg(e)||pasteText(e);
+  Hooks.paste=(e,c)=>pasteImg(e,c)||pasteText(e,c);
 }
-function pasteText(e){
+/* c (from the paste listener): {at} the page and point under the pointer, or no point for the visible middle; a call without c lands on the visible middle of the current page, as it always did */
+function pasteText(e,c){
   const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n');
-  if(!t.trim()||t===Clip.stamp||(Clip.items&&Clip.loose)) return false;
-  const p=App.pages[App.cur];
+  if(!t.trim()||isFolioStamp(t)||(Clip.items&&Clip.loose)) return false;
+  const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
   const cut=t.length>20000,t1=t.slice(0,20000);
@@ -5673,8 +5869,14 @@ function pasteText(e){
   if(!o.auto) o.w=dispSize(p).w*0.6;
   const L=layoutText(o);
   o.w=o.auto?L.W:o.w;o.h=L.H;
-  const c=viewCenter(p);
-  o.x=c.x-o.w/2;o.y=c.y-o.h/2;keepInside(o,p);
+  if(pl&&c.at?.p===p){/* the first line starts at the pointer, as Add text does */
+    const [cx,cy]=rotVec(o.w/2-L.pad,o.h/2-(L.pad+L.lh/2),o.rot);
+    o.x=pl.x+cx-o.w/2;o.y=pl.y+cy-o.h/2;
+  }else{
+    const vc=pl?{x:pl.x,y:pl.y}:viewCenter(p);
+    o.x=vc.x-o.w/2;o.y=vc.y-o.h/2;
+  }
+  keepInside(o,p);
   History.push('Paste text');
   p.objs.push(o);objsChanged(p);
   if(App.tool!=='select') setTool('select');
@@ -13411,7 +13613,7 @@ const Help={
       ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
         ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
         ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Thicker or thinner pen, larger or smaller eraser',[']','['],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
-      ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste',[M('C'),M('X'),M('V')],['mod+c','mod+x','mod+v']],['Duplicate',[M('D')],['mod+d']],
+      ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste (pastes at the pointer)',[M('C'),M('X'),M('V')],null],['Paste in place',[M('Shift+V')],['mod+shift+v']],['Duplicate',[M('D')],['mod+d']],
         ['Select everything on the page',[M('A')],['mod+a']],['Nudge (Shift: 10 points)',['Arrows','Shift+Arrows'],['arrowleft','shift+arrowleft']],['Edit the text',['Enter','F2'],['enter','f2']],
         ['Bring forward, send backward',[M(']'),M('[')],['mod+]','mod+[']],['Bring to front, send to back',[KB.front,KB.back],['mod+shift+]','mod+shift+[']],['Deselect, cancel',['Escape'],['escape']]]],
       ['Text',[['Bold, italic',[M('B'),M('I')],['mod+b','mod+i']],['Finish editing',['Escape',M('Enter')],null],['Add a bookmark (nothing selected)',[M('B')],['mod+b']]]],
@@ -15968,6 +16170,7 @@ const TOUR_PAGES=[
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
+    'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',
     'With the picture taken out by Edit image, choose Add text (T), write BEHIND on it, press Escape, then V for Select. Now press Ctrl+Shift+[ (Send to back) to slide the text behind the picture. Ctrl+Shift+] brings it forward again.',
@@ -17320,7 +17523,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.1.1';
+const FOLIO_BUILD='v1.5.0';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};

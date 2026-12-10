@@ -368,9 +368,15 @@ function goToPage(i,o={}){
     const r=v.wrap.getBoundingClientRect(),c=cropOf(v.p);
     y=v.wrap.offsetTop+(nativeToClient(v,c.x+c.w/2,o.y).y-r.top)-14;
   }
+  deskJump(i,y,null,o.smooth);
+}
+/* Scroll the desk to top (and left, if given) and make page i current; the scroll isn't taken for the reader's own (Viewer.jump) for a moment */
+function deskJump(i,top,left,smooth){
   Viewer.jump=i;
   clearTimeout(Viewer.jumpT);Viewer.jumpT=setTimeout(()=>{Viewer.jump=null;},400);
-  $('#desk').scrollTo({top:Math.max(0,y),behavior:o.smooth?'smooth':'auto'});
+  const to={top:Math.max(0,top),behavior:smooth?'smooth':'auto'};
+  if(left!=null) to.left=Math.max(0,left);
+  $('#desk').scrollTo(to);
   setCur(i);
 }
 async function resolveDest(src,dest,cache){

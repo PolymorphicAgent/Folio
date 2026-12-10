@@ -43,6 +43,7 @@ const TOUR_PAGES=[
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
+    'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',
     'With the picture taken out by Edit image, choose Add text (T), write BEHIND on it, press Escape, then V for Select. Now press Ctrl+Shift+[ (Send to back) to slide the text behind the picture. Ctrl+Shift+] brings it forward again.',
