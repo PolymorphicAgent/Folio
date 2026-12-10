@@ -121,9 +121,24 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 - [x] Unit 466/0, server 64/0, browser mode 3 985/0 (default), browser mode 5 985/0 (FOLIO_PDFJS=5); no known failures.
 - [x] Docs checked against the code; docs/status.md's file-comments line no longer says the harness only runs PDF.js 5.
 
+## Review round 2 (2026-12-10)
+
+Opus re-review of fix round 1 (6aac213), two areas (harness; records and docs), a Sonnet skeptic per finding: four should-fix
+findings (all confirmed) and three nits, all in tests/ and docs. The findings, the skeptics' verdicts and the main session's
+decisions are in rv111_fixes2.md in the main session's scratch folder (the fix round's prompt names it). Groups, in order:
+A (W1), B (W2, W3, W4, WN1, WN2, WN3).
+
+- [ ] W1 the worker check reads `port instanceof Worker` in both modes (PDF.js 5 keeps `#webWorker` private); docs say what the runs show
+- [ ] W2 WebKit part 2 rerun skipping only the Eraser's step C (step D never hung); testing.md's WebKit record from that run
+- [ ] W3 Firefox's v1.2.3 stroke-position clause from the r2 log (grows with zoom, 1.7 to 3.8 px fail; 0.85 px passes)
+- [ ] W4 Firefox on the roadmap's Checkpoints summary and on Checkpoint 2's and the final checkpoint's lists
+- [ ] WN1 the shortfl.pdf wording names unreadable.pdf (S-redact-1's check) as the mode-3 coverage it already had
+- [ ] WN2 Firefox part 3's OCR line from the r2 log, with the Stage 6 part 2 cascade
+- [ ] WN3 the page.pdf() bullet: Print's two blocks once; a skip is named only when its section gets that far
+
 ## Next step
 
-Opus re-review of the fix round (main session)
+Review round 2, group A (W1).
 
 ## Gotchas
 
