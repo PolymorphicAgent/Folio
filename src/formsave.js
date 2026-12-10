@@ -48,7 +48,7 @@ function wrapField(text,width,wOf){
     let line='';
     const put=tk=>{
       if(line&&wOf((line+tk).trimEnd())>width){out.push(line.trimEnd());line='';}
-      if(!line&&wOf(tk.trimEnd())>width){for(const ch of tk){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
+      if(!line&&wOf(tk.trimEnd())>width){for(const ch of graphemes(tk)){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
       line+=tk;
     };
     for(const tk of para.match(/\S+\s*|\s+/g)||[]) put(tk);
@@ -65,7 +65,7 @@ function fieldLines(t,o,wOf){
   t=String(t??'');
   const pad=Math.max(2,(o.bw||0)+1),comb=o.comb&&o.max>0&&!o.multi,z=apSize(o.size||0,o.multi,o.w,o.h,o.multi||comb?0:wOf(t));
   const b=FIELD_BASE[o.fam]??FIELD_BASE.sans,lh=1.15*z,out=[],xOf=s=>{const tw=wOf(s)*z;return o.align===1?(o.w-tw)/2:o.align===2?o.w-pad-tw:pad;};
-  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;[...t].slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
+  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;graphemes(t).slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
   else if(o.multi) wrapField(t,o.w-2*pad,s=>wOf(s)*z).forEach((s,i)=>out.push({s,x:xOf(s),y:o.h-pad-lh/2-b*z-i*lh}));
   else out.push({s:t,x:xOf(t),y:o.h/2-b*z});
   return {size:z,lines:out};

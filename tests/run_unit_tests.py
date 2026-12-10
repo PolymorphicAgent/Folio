@@ -92,11 +92,12 @@ def build_harness():
     js = [
         "const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));",
         "let Units={u:'in'};",
-        "const Measure={w:(s,o)=>[...s].length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
+        "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
         "const viewOf=()=>null,paintObj=()=>{},Overlay={now(){}};",
         "const PAPER={letter:[612,792],a4:[595.28,841.89],legal:[612,1008]};",
         "const MARG={none:0,small:18,large:36};let st;",
         func(core, 'latin1'), func(core, 'rotVec'),
+        between(core, '/* ===== Graphemes (pure', '/* ===== end of graphemes'),
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
         cline(app, 'const isSplit='), func(app, 'groupTools'),
@@ -917,6 +918,54 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  ok('multi-line fields start at the top',L3.lines.length===2&&L3.lines[0].s==='ab'&&near(L3.lines[0].y,60-2-5.75-3.45)&&near(L3.lines[1].y,L3.lines[0].y-11.5),L3);
  const L4=fieldLines('12345',{w:40,h:20,bw:1,size:10,comb:true,max:4,fam:'mono'},W1);
  ok('comb fields: a character per cell, up to the maximum',L4.lines.length===4&&near(L4.lines[1].x,10)&&near(L4.lines[3].x,30)&&L4.size===10,L4);
+}
+
+// --- Graphemes (v1.4.0): clusters, UTF-16 offsets
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',FLAGS='\u{1F1FA}\u{1F1F8}\u{1F1E9}\u{1F1EA}',KEY='1\uFE0F\u20E3',TONE='\u{1F44D}\u{1F3FD}',EA='e\u0301\u0323',TAG='\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+ const J=a=>JSON.stringify(a);
+ const same=(s,exp)=>J(graphemes(s))===J(exp)&&J(graphemesRx(s))===J(exp);
+ ok('graphemes: the long-stable sequences are one cluster each, by the Segmenter and by the fallback',
+   same(FAM,[FAM])&&same(FLAGS,['\u{1F1FA}\u{1F1F8}','\u{1F1E9}\u{1F1EA}'])&&same(KEY,[KEY])&&same(TONE,[TONE])&&same(EA,[EA])&&same(TAG,[TAG])&&same('a'+FAM+'b',['a',FAM,'b']));
+ ok('graphemes: lone surrogates, CRLF, a trailing joiner and a flag with a selector',same('a\uD83D',['a','\uD83D'])&&same('\r\n',['\r\n'])&&same('a\u200D',['a\u200D'])&&same('\u{1F1FA}\u{1F1F8}\uFE0F',['\u{1F1FA}\u{1F1F8}\uFE0F'])&&same('\n\uDC00',['\n','\uDC00']));
+ ok('graphemesRx joins back to the string, for odd strings too',['','\n','\r','a b','\n\uDC00','\u2028x','a\uD83D','\uDE00\uD83D'+FAM,'\r\n\r'].every(s=>graphemesRx(s).join('')===s&&graphemes(s).join('')===s));
+ ok('graphemeBounds and graphemeSnap',J(graphemeBounds('a'+FAM+'b'))===J([0,1,12,13])&&J(graphemeBounds(''))==='[0]'&&graphemeSnap('a'+FAM+'b',5)===1&&graphemeSnap('a'+FAM+'b',12)===12&&graphemeSnap('abc',99)===3&&graphemeSnap('abc',-4)===0&&graphemeSnap('a\u{1F600}',2)===1&&graphemeSnap('a\u{1F600}',3)===3);
+ ok('graphemeClip never cuts a cluster',graphemeClip('ab'+FAM,5)==='ab'&&graphemeClip('abcdef',3)==='abc'&&graphemeClip('ab',9)==='ab'&&graphemeClip(null,3)==='');
+ {let all=true,why='';const set=[];for(let c=0;c<0x300;c++) if(c!==13) set.push(String.fromCharCode(c));for(const c of [0x2013,0x2014,0x2018,0x2019,0x201A,0x201C,0x201D,0x201E,0x2020,0x2021,0x2022,0x2026,0x2030,0x2039,0x203A,0x20AC,0x2122]) set.push(String.fromCharCode(c));
+  const sg=new Intl.Segmenter(undefined,{granularity:'grapheme'}),n=s=>[...sg.segment(s)].length;
+  for(const c of set){if(!GFAST.test(c)){all=false;why='GFAST '+c.charCodeAt(0);break;}for(const s of ['a'+c,c+'a',c+c,c+'\u1100',c+'\u11A8']) if(n(s)!==2&&!(c==='\n'&&0)){all=false;why=c.charCodeAt(0).toString(16)+' in '+J(s);break;}if(!all) break;}
+  ok('the fast path: no character in GFAST joins its neighbours',all&&set.length>0x280,why);}
+ ok('GFAST takes ASCII, Latin-1 and WinAnsi punctuation, and refuses joiners, marks and CR',GFAST.test('“q” – €™… ‘x’ • ‰ † ‡ ‹ › é\n\t')&&!GFAST.test('\u200D')&&!GFAST.test('\u20E3')&&!GFAST.test('e\u0301')&&!GFAST.test('a\r')&&!GFAST.test('\u{1F600}')&&!GFAST.test('\u0394'));
+ ok('the fast path answer equals the Segmenter',(()=>{const s='“q” – €™… ‘x’ • ‰ † ‡ ‹ ›',sg=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s),x=>x.segment);return J(graphemes(s))===J(sg);})());
+ {const big='a'.repeat(1000000),t0=Date.now(),r=graphemeSnap(big,20000);ok('graphemeSnap of a million characters is quick',r===20000&&Date.now()-t0<300,Date.now()-t0);}
+ {const pad=n=>'x'.repeat(n),t=pad(19998)+FAM+'tail';ok('graphemeSnap on a family straddling 20000',graphemeSnap(t,20000)===19998&&graphemeSnap(t,19998+11)===19998+11);
+  const RI='\u{1F1FA}';for(const k of [3,4,5,6]){const s=pad(19998)+RI.repeat(k)+'z',b=graphemeBounds(s);let exp=0;for(const x of b) if(x<=20000) exp=x;ok('graphemeSnap in a run of '+k+' regional indicators',graphemeSnap(s,20000)===exp,[graphemeSnap(s,20000),exp]);}
+  const m=pad(19999)+'e\u0301z';ok('graphemeSnap with a combining mark at 20000',graphemeSnap(m,20000)===19999);}
+ ok('cached results are frozen, and a changed copy leaves the next call alone',(()=>{const g=graphemes('e\u0301x'+Math.random());const c=[...g].reverse();return Object.isFrozen(g)&&J(graphemes(g.join('')))===J(g.slice())&&c.length===g.length;})());
+ ok('the cache keeps short strings only',(()=>{graphemes.force(false);const long='\u0394'.repeat(5000);graphemes(long);const k0=graphemes.cache.size;graphemes('\u0394\u0394');return k0===0&&graphemes.cache.size===1;})());
+ ok('graphemes.force runs the fallback and restores',(()=>{const r=graphemes.force(true),inForce=graphemes.seg===false&&J(graphemes(FAM+'e\u0301'))===J([FAM,'e\u0301']);r();return inForce&&graphemes.seg===undefined&&(graphemes('\u0394'),!!graphemes.seg);})());
+ // layout
+ const bw=(s,o)=>[...s].length*0.5*o.size,wC=Measure.w,WORD=FAM+FLAGS+KEY+EA+TONE+FAM+KEY+'x'+TAG+EA;
+ for(const [nm,fn] of [['cluster',wC],['code point',bw]]) for(const w of [20,30]){
+  Measure.w=fn;LayoutCache.clear();
+  try{const L=layoutText({text:WORD,size:10,pad:0,w,lh:1.2,font:'sans'}),B=new Set(graphemeBounds(WORD)),ends=L.starts.map((s,i)=>s+L.lines[i].length);
+   ok('long cluster words break only between clusters ('+nm+' measure, w='+w+')',L.lines.join('')===WORD&&L.starts.every(s=>B.has(s))&&ends.every(e=>B.has(e)),[L.starts,ends]);
+  }finally{Measure.w=wC;LayoutCache.clear();}}
+ ok('tokens never break inside a cluster',tokens('word-\u0301x').length===1&&tokens('a \u{1F3FD}b').length===1&&tokens('a-\u{E0067}b').length===1&&tokens('a \uFE0Fb').length===1&&tokens('a b-c').join('|')==='a |b-|c');
+ ok('tokens break offsets are cluster boundaries',['a b\u0301 c-d e\u0301-f \u{1F3FD}x',FAM+' '+FLAGS+'-'+KEY+' z'].every(s=>{const B=new Set(graphemeBounds(s));let n=0;return tokens(s).every(t=>B.has(n+=t.length))&&tokens(s).join('')===s;}));
+ ok('layout keeps a trailing joiner and selector',layoutText({text:'ab\u200D',size:10,pad:0,w:100,font:'sans'}).lines.join('')==='ab\u200D'&&layoutText({text:'ab\uFE0F',size:10,pad:0,w:100,font:'sans'}).lines.join('')==='ab\uFE0F');
+ {const T='Caf\u00E9 cr\u00E8me br\u00FBl\u00E9e \u03A9 and a long enough paragraph to wrap over several lines of text here',mk=()=>{LayoutCache.clear();const L=layoutText({text:T,size:10,pad:0,w:70,font:'sans'});return J([L.lines,L.starts,L.widths]);};
+  const a=mk(),r=graphemes.force(true);let b;try{graphemes('\u0394');b=mk();}finally{r();}
+  ok('layout is the same with the fallback for text near the fast path',!GFAST.test(T)&&a===b&&J(JSON.parse(a)[0]).length>40);}
+ // caret
+ {const mkO=t=>{const o={text:t,size:10,pad:0,w:200,lh:1.2,font:'sans'},L=layoutText(o);o.x=0;o.y=0;o.h=L.H;o.rot=0;return o;};
+  const sweep=(t,max)=>{const o=mkO(t),r=new Set();for(let x=0;x<=max;x+=0.5) r.add(caretAt(o,{x,y:6}));return [...r].sort((p,q)=>p-q);};
+  ok('caret: an emoji is never split',J(sweep('a\u{1F600}b',16))===J([0,1,3,4]));
+  ok('caret: a family, e+mark and a flag pair',J(sweep(FAM,6))===J([0,11])&&J(sweep('e\u0301x',11))===J([0,2,3])&&J(sweep(FLAGS,11))===J([0,4,8]));
+  ok('caret: ASCII as before',J(sweep('abc',16))===J([0,1,2,3]));}
+ // comb cells
+ {const W=s=>graphemes(s).length,o={w:60,h:20,bw:1,size:10,comb:true,max:3,fam:'mono'};
+  ok('comb cells hold one cluster each',fieldLines('e\u0301x',o,W).lines.length===2&&fieldLines('e\u0301x',o,W).lines[0].s==='e\u0301'&&fieldLines('\u{1F600}x',o,W).lines.length===2&&fieldLines('abcd',o,W).lines.length===3);
+  ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');}
 }
 
 // --- The home page (stage 7 part 2b)

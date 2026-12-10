@@ -81,12 +81,13 @@ const lhOf=o=>o.size*(o.lh||1.2);
 function tokens(s){
   const out=[];
   let cur='';
+  const B=GFAST.test(s)?null:new Set(graphemeBounds(s));/* a break never falls inside a cluster */
   for(let i=0;i<s.length;i++){
     const c=s[i],n=s[i+1];
     cur+=c;
     if(n===undefined) break;
     const sp=c===' '||c==='\t',nsp=n===' '||n==='\t';
-    if((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1]))){out.push(cur);cur='';}
+    if(((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1])))&&(!B||B.has(i+1))){out.push(cur);cur='';}
   }
   if(cur) out.push(cur);
   return out;
@@ -97,7 +98,7 @@ function wrapPara(para,o,maxW){
   let line='';
   const breakLong=t=>{
     let cur='';
-    for(const ch of t){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
+    for(const ch of graphemes(t)){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
     return cur;
   };
   for(const t of tokens(para)){
@@ -197,7 +198,7 @@ function caretAt(o,P){
   const x=lx+o.w/2-L.pad,y=ly+o.h/2-L.pad,li=clamp(Math.floor(y/L.lh),0,L.lines.length-1),line=L.lines[li].replace(/\s+$/,'');
   const inner=o.w-2*L.pad,off=o.align==='center'?(inner-L.widths[li])/2:o.align==='right'?inner-L.widths[li]:0;
   let ci=0,best=Infinity;
-  for(let i=0;i<=line.length;i++){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
+  for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
 /* Characters the built-in PDF fonts (WinAnsi) can save */
@@ -467,7 +468,7 @@ const TextEdit={
     Overlay.custom=vv=>this.draw(vv);
     Mode.set(this);
     ta.focus({preventScroll:true});
-    const pos=clamp(opt.caret??ta.value.length,0,ta.value.length);
+    const pos=graphemeSnap(ta.value,clamp(opt.caret??ta.value.length,0,ta.value.length));
     ta.setSelectionRange(pos,pos);
     Inspector.render();
   },
@@ -606,7 +607,7 @@ function pasteText(e){
   const p=App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
-  const cut=t.length>20000,t1=t.slice(0,20000);
+  const cut=t.length>20000,t1=cut?t.slice(0,graphemeSnap(t,20000)):t;
   let longest=0;
   for(const l of t1.split('\n')) if(l.length>longest) longest=l.length;
   const o=mkText(p,t1,longest<=70);

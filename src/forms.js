@@ -70,7 +70,7 @@ ObjTypes.field={
 /* ===== Filling them in (Sign group) ===== */
 const FormFill={
   set(name,v){
-    History.push('Fill in '+name.slice(0,40),{merge:true});
+    History.push('Fill in '+graphemeClip(name,40),{merge:true});
     for(const {p,o} of sameName(name)){o.value=v;paintObj(viewOf(p),o);Thumbs.refresh?.(p);}
     markDirty();
   },
@@ -292,7 +292,7 @@ ObjTypes.stamp={
     if(o.kind==='image') return o.ann?h('div',null,cmSec(o,p,lk)):null;
     const t=h('input',{class:'field',value:o.text||'','aria-label':'Stamp text',disabled:lk||null});
     t.addEventListener('change',()=>{
-      const v=t.value.trim().slice(0,60);
+      const v=graphemeClip(t.value.trim(),60);
       if(!v||v===o.text){t.value=o.text;return;}
       ObjPanel.edit(p,'Change stamp text',()=>{const cx=o.x+o.w/2,b=stampBox(textRatio(v,true),o.r2||0,!!o.sub);o.text=v;o.w=b.w*o.h/b.h;o.x=cx-o.w/2;});
     });
@@ -346,7 +346,7 @@ const StampTool={
       h('button',{type:'button',class:'btn sm st-wide',html:icon('textbox','i s')+'<span>Custom text…</span>',onclick:async()=>{
         Pop.close();
         const t=await Dialog.prompt({title:'Custom stamp',label:'Stamp text',value:'',ok:'Use'});
-        if(t?.trim()) this.use(stampSpec(t.trim().slice(0,60),'#C62828',withSub.checked));
+        if(t?.trim()) this.use(stampSpec(graphemeClip(t.trim(),60),'#C62828',withSub.checked));
       }}),
       ...SavedStamps.list().map(s=>h('div','st-saved st-wide',
         h('button',{type:'button',class:'st-it',title:'Use this image stamp',onclick:async()=>{Pop.close();this.use({kind:'image',a:await dataUrlAsset(s.url,s.name||'Stamp.png',s.w,s.h)});}},h('img',{src:s.url,alt:'Saved image stamp'})),

@@ -1969,6 +1969,52 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['f_rect']);});await wF(300);
    await SHOT(pF,'flat-shape-wide.png');
    await pF.close();}
+  /* ----- Grapheme clusters (v1.4.0): a text object's wrapping, caret and cuts keep an emoji family, a flag and a keycap whole ----- */
+  {const pGr=await b.newPage({viewport:{width:1400,height:900}});pGr.on('pageerror',e=>errs.push('graphemes: '+e.message));
+   const eGr=(f,a)=>pGr.evaluate(f,a),wGr=ms=>pGr.waitForTimeout(ms);
+   await pGr.goto('http://127.0.0.1:'+HP+'/index.html');await pGr.waitForFunction(()=>window.__f&&window.__fg);
+   const [fcGr]=await Promise.all([pGr.waitForEvent('filechooser'),pGr.click('#hmain .tile[data-act="open"]')]);
+   await fcGr.setFiles(path.join(process.argv[2],'test.pdf'));await pGr.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const GR_FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',GR_LONE=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+   const grEmoji=await eGr(fam=>{const f=__f,o={font:'sans',size:20,bold:false,italic:false},one=f.Measure.w(fam,o),two=f.Measure.w('\u{1F468}\u{1F469}',o);return {one,two};},GR_FAM);
+   const grOk=grEmoji.one<=26&&grEmoji.two>26;/* this machine's fonts draw the family as one glyph that fits a 26 pt box, and two separate emoji wider */
+   if(!grOk){skips.push('graphemes browser checks (no emoji font that joins the family here)');console.log('SKIP graphemes browser checks',JSON.stringify(grEmoji));}
+   else{
+    const mk=async(text,w=30)=>eGr(([t,w])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,t,false);Object.assign(o,{size:20,pad:2,w,x:100,y:120,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);window.__grO=o.id;return o.id;},[text,w]);
+    const grLines=()=>eGr(()=>{const o=__f.App.pages[0].objs.find(x=>x.id===window.__grO),L=__f.layoutText(o),B=new Set(__fg.graphemeBounds(o.text)),ends=L.starts.map((s,i)=>s+L.lines[i].length);
+      return {text:o.text,n:L.lines.length,starts:L.starts,ends,okS:L.starts.every(s=>B.has(s)),okE:ends.every(e=>B.has(e)),join:L.lines.join('')===o.text||L.lines.join('').replace(/\s+/g,'')===o.text.replace(/\s+/g,'')};});
+    await mk('');
+    await eGr(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);__fi.TextEdit.start(o,p,{isNew:true,noHistory:true,caret:0});});
+    await pGr.keyboard.insertText(GR_FAM+'\u{1F1E9}\u{1F1EA}1\uFE0F\u20E3');await wGr(150);
+    const g1=await grLines();
+    ok('typed emoji wrap in a narrow text box only between clusters (every line start and end is a cluster boundary)',g1.n>=3&&g1.okS&&g1.okE&&g1.join,g1);
+    await eGr(()=>__fi.TextEdit.done());
+    /* the caret: start snaps, and the live caretAt only answers cluster boundaries */
+    await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='\u{1F600}x';o.w=200;o.auto=false;__fg.fitText(o);f.objsChanged(p);__fi.TextEdit.start(o,p,{caret:1});});
+    const c1=await eGr(()=>{const t=__fi.TextEdit.on.ta,r={s:t.selectionStart};__fi.TextEdit.done();return r;});
+    ok('starting an edit with the caret inside an emoji puts it before the emoji',c1.s===0,c1);
+    await eGr(fam=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text=fam+'x';o.w=300;__fg.fitText(o);__fi.TextEdit.start(o,p,{caret:5});},GR_FAM);
+    const c2=await eGr(()=>{const t=__fi.TextEdit.on.ta,r={s:t.selectionStart};__fi.TextEdit.done();return r;});
+    ok('a caret inside a family goes to a boundary of it',c2.s===0||c2.s===11,c2);
+    const sw=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='a\u{1F600}b';o.w=300;__fg.fitText(o);const L=f.layoutText(o),B=__fg.graphemeBounds(o.text),r=new Set();
+      for(let x=-5;x<=60;x++) r.add(__fg.caretAt(o,{x:o.x+L.pad+x,y:o.y+L.pad+8}));return {r:[...r].sort((a,c)=>a-c),B};});
+    ok('the live caretAt answers only cluster boundaries across the line, and reaches both sides of the emoji',sw.r.every(i=>sw.B.includes(i))&&sw.r.includes(1)&&sw.r.includes(3),sw);
+    /* a double click in the middle of the emoji, then typing a letter */
+    await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='a\u{1F600}b';__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();});await wGr(300);
+    const dc=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o),m=f.Measure,a=m.w('a',o),e=m.w('\u{1F600}',o);
+      return {x:r.left+(o.x+L.pad+a+e/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
+    await pGr.mouse.dblclick(dc.x,dc.y);await wGr(300);
+    const dc1=await eGr(()=>{const S=__fi.TextEdit.on;if(!S) return null;const o=S.o;return {s:S.ta.selectionStart,e:S.ta.selectionEnd,B:__fg.graphemeBounds(o.text)};});
+    ok('a double click in the middle of an emoji starts an edit with the caret on a cluster boundary',!!dc1&&dc1.B.includes(dc1.s)&&dc1.B.includes(dc1.e),dc1);
+    if(dc1){await eGr(()=>__fi.TextEdit.on.ta.focus());await pGr.keyboard.press('Home');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.type('q');await wGr(100);}
+    const ty=await eGr(()=>{const S=__fi.TextEdit.on,t=S?S.o.text:null;if(S) __fi.TextEdit.done();return t;});
+    ok('typing a letter next to an emoji leaves no lone surrogate',ty!==null&&!GR_LONE.test(ty)&&/q/.test(ty),ty);
+    /* a pasted text cut at 20,000 characters does not split a trailing emoji */
+    const pt=await eGr(()=>{const f=__f,t='a'.repeat(19999)+'\u{1F600}'+'tail',p=f.App.pages[f.App.cur],n0=p.objs.length;
+      const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
+    ok('a paste cut at 20,000 characters ends at a cluster boundary (no half emoji)',pt.added===1&&pt.len===19999&&pt.last===97,pt);
+   }
+   await pGr.close();}
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
