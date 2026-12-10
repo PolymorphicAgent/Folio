@@ -149,7 +149,7 @@ A (W1), B (W2, W3, W4, WN1, WN2, WN3).
 
 ## Next step
 
-Nothing in review round 2 is left; the main session verifies.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 
@@ -170,3 +170,8 @@ Nothing in review round 2 is left; the main session verifies.
 
 - [x] Groups A, B, C done (V1-V9, VN1, VN3, VN4 ticked above).
 - Counts from this run: unit 466/0, server 64/0, browser mode 3 (default) 987/0 (985 plus the V2 and V5 checks), browser mode 5 (FOLIO_PDFJS=5) 987/0; known failures {}.
+
+## Fix round 2 verification (2026-12-10)
+
+- [x] Groups A and B done (W1 to W4, WN1 to WN3 ticked above); docs checked, they match the round's commits.
+- Counts from this run: unit 466/0, server 64/0, browser mode 3 (default) 987/0, browser mode 5 (FOLIO_PDFJS=5) 987/0; known failures {}.
