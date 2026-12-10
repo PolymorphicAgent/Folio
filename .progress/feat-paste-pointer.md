@@ -93,8 +93,8 @@ Plan: the roadmap's v1.5.0 section as corrected by the decisions and roadmap cha
 - Checks: unit (tour WinAnsi and the new step); node --check tests/browser/smoke.js; the shortcut sheet lists both rows (Help.sections()); the whole browser suite.
 
 ## Wrap-up
-- [ ] Build, unit, server and browser suites on the final code; counts recorded here.
-- [ ] Docs checked against the code.
+- [x] Build, unit, server and browser suites on the final code; counts: unit 533, server 64, browser 1080 (mode 3, 0 failed, none known).
+- [x] Docs checked against the code (README: paste moved from Coming into Edit).
 - [ ] Opus review (main session).
 - [ ] Release prep (main session).
 
@@ -107,7 +107,7 @@ Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a 
 - Step 1 checks run: unit 532 pass; browser parts 1/2/3: 452/445/144 pass, 0 fail (my runs). Seen failing on main's objects.js and imgtools.js: the right-click page and object Paste, the turned-page group, the turned-page step, and the Organize and home guards (6 FAIL). The edge-block and placeMany checks pass on old code too (they are regression guards). No screenshots in step 1 (no new UI).
 
 ## Next step
-Wrap-up: full suites on the final code, Opus review (main session), release prep (main session).
+Opus review (main session).
 
 - Step 2 (B1-B7): PastePtr + pasteAnchor, PasteMark (keydown arms, 100 ms timer, paste listener takes the mark first), Keys.bind('mod+shift+v') (undefined on repeat, else false), pasteProbe(at,{ask}), isFolioStamp/folioHeld, the new paste listener order (take mark, guards, Home/Org seam, spent swallow, ctx), Hooks.paste(e,c) in imgtools.js and text.js (pastePlace(at) computes page, point and the step synchronously), pasteText(e,c), clipItemImage; pasteSpot(p,at) and screenStep(p,dx,dy) are shared by pasteObjs, pictures and text. page.py __f gains PastePtr, pasteAnchor, PasteMark. Browser section 'Paste at the pointer, step 2' in smoke.js after step 1's (page pQ, helpers pq*): 38 checks. Browser parts 1/2/3: 490/445/144 pass, 0 fail; unit 532 pass (my runs).
 - Claude's choices (for decisions.md in step 3): the swallow window is 1 s and one paste event consumes it; a timer whose guards fail clears the mark instead of spending it; pasteProbe computes the step after its clipboard read (before loadImages), not before the read; the Ctrl+V in-place fallback toast uses MOD ("Press Ctrl+V to paste a picture.", Cmd on Mac).
