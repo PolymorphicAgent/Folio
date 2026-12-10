@@ -786,7 +786,7 @@ function pasteAnchor(){
 const isFolioStamp=t=>/^folio:objects:/.test(String(t||'').trim());
 /* Folio's own copy is what the clipboard holds: its stamp is the text, or the stamp could not be written */
 const folioHeld=t=>!!Clip.items&&(t===Clip.stamp||Clip.loose);
-/* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste */
+/* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste; the swallow ends at the next key press (not a repeat) or after a second */
 const PasteMark={
   st:null,timer:0,at:0,
   arm(){
@@ -807,7 +807,8 @@ const PasteMark={
     pasteProbe(pasteAnchor(),{ask:false});
   }
 };
-/* Paste when there was no paste event to read (the timer), or when the event holds nothing readable (a picture another program copied, which Chrome gives a paste as plain text). Reads the clipboard: with ask (a paste event, so a key press the user just made) the browser may show its one-time clipboard prompt; without it, only if that permission is already granted */
+window.addEventListener('keydown',e=>{if(!e.repeat&&PasteMark.st==='spent') PasteMark.st=null;},true);
+/* Paste when there was no paste event to read (the timer), or when the event holds nothing readable (a picture another program copied, which Chrome gives a paste as plain text). Reads the clipboard: with ask (a paste event, so a key press the user just made) the browser may show its clipboard prompt (Chrome asks once, Firefox shows its Paste button each time); without it, only if that permission is already granted */
 async function pasteProbe(at,o){
   const ask=!!o?.ask,ok=()=>!Dialog.stack.length&&!Org.on&&!Home.on&&App.pages.length&&!isTyping(document.activeElement);
   const mine=()=>{if(Clip.items) pasteObjs(null,null,'inPlace');};

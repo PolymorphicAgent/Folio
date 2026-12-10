@@ -419,6 +419,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       /* c: a late paste event is swallowed */
       await pqSynth({});await wQ(300);const hA=(await pqState(0)).hist;await pqPasteEv('STAMP');await wQ(300);
       ok('a paste event after the fallback has pasted is swallowed (still one step)',(await pqState(0)).hist===hA,hA);
+      /* a new key press ends the swallow: after the fallback, a separate Ctrl+V pastes */
+      await pqSynth({});await wQ(300);const hB=(await pqState(0)).hist;
+      await eQ(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));
+        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+      await wQ(300);
+      ok('a Ctrl+V right after the fallback paste is not swallowed',(await pqState(0)).hist===hB+1,hB);
       /* the keydown arms nothing for a later Ctrl+V once the swallow window has passed */
       await wQ(1100);
     }
