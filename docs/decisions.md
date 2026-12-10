@@ -80,6 +80,12 @@ The user's answers to Claude's questions after the move to Claude Code (December
   - A stylus's eraser end erases while the Annotate group is open, in each of its tools, with the Eraser's size and mode, without changing the tool; in other groups it does what it did (nothing). In the Annotate tools whose pages allow panning (all but the Pen, Eraser, Highlight, Underline, Strikethrough, rectangle, ellipse, line and arrow: Select, Hand, Note, Stamp, Text box, Distance, Perimeter, Area), Chrome may turn such a pen drag into scrolling, which cancels the erase and undoes it; that is untested here (checkpoint item).
   - One drag at a time: a palm or second finger during a stylus erase neither erases nor draws (its press is swallowed). In the tools whose pages allow panning, a palm may still scroll the desk natively (the swallow only cancels the press). The eraser end's own press in a typing field goes to the field, as a pen tip's would. A document switch during a drag ends it and keeps what was erased in the parked document.
   - Tour: one step on the Annotate page, after the Pen's. Shortcut sheet: one row for `[` and `]`.
+- Chrome's ink v1.3.2 (the user reported that Opera's pen strokes couldn't be erased in Folio and the reverse), Claude's choices (the user can change them):
+  - A Chrome stroke always goes whole, in either Eraser mode, as in Chrome's own eraser; no select, move or partial cut.
+  - It is outlined while dragging by its box (like a file comment), taken on release in the drag's one 'Erase' step, and left out of every view of the page and of every copy (keyed by source page).
+  - Saving removes just that path from the page's content; if the stroke can't be matched the page is saved as a picture, as other pages Folio can't edit in place are.
+  - Folio's own pen drawings stay standard Ink comments, so Chrome's and Opera's eraser can't remove them (a known limit, in status.md). Writing them as Chrome strokes would lose their editing and undo in Folio.
+  - Tour: one sentence at the Eraser's step.
 
 ## Design direction ("light table")
 - Desk `#E4E7EC` (dark `#14171C`), chrome `#FAFBFC` (dark `#1C2027`), ink `#1E2430`, the blue-pencil accent `#2E5BD8`, and the highlighter `#F5D547` only for the active tool; IBM Plex Sans with tabular numbers.

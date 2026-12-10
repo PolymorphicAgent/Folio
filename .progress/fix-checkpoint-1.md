@@ -145,9 +145,9 @@ Main-session decisions (the lane follows these; where they leave room, choose th
 
 ### Step 4: the tour and the docs
 
-- [ ] C9 The tour: one sentence in the Eraser's step (TOUR_PAGES or TOUR_PRACTICE in src/tour.js): it also erases what
+- [x] C9 The tour: one sentence in the Eraser's step (TOUR_PAGES or TOUR_PRACTICE in src/tour.js): it also erases what
   Chrome's or Opera's PDF pen drew. WinAnsi only; the page's room check still holds.
-- [ ] C10 Docs:
+- [x] C10 Docs:
   - notes/drawing.md (the Eraser: Chrome strokes, the scan and the gate);
   - status.md (the Eraser's line, and the known limit that Chrome can't erase Folio's drawings);
   - model.md (App.clean.ink);
@@ -198,6 +198,11 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   on pages 1 and 2 plus a duplicate, coordinates in no stream, pdfium pixels, only S1's tokens removed, reopen and erase S0, picture
   fallback when inPlace says no. Choice: a page's hid/red work is unchanged; ink drops are skipped in the `only` record run.
 
+- Step 4 (C9, C10): tour.js: the Eraser's step gained "It erases Chrome's and Opera's pen ink too." (kept to two lines: the
+  Annotate page has almost no room left, an estimate with Helvetica widths puts the box's bottom about 25 pt above the page's edge, and a third line would
+  have run over the footer; there is no automatic room check). Docs: drawing.md, status.md, model.md, pdf-output.md, extending.md, testing.md,
+  decisions.md. Unit 505 passed; part 2: 430 passed. Step 3's independent check verdict was not re-run by this agent (main session's job).
+
 ## Paused (2026-12-09, 17:40)
 
 The main session stopped the lane so the user could shut the machine down for a RAM upgrade. At the stop, step 3's
@@ -206,7 +211,7 @@ independent check was running; its verdict wasn't recorded, so it runs again. St
 
 ## Next step
 
-Step 3's check (C7, C8). Then step 4 (C9, C10): the tour sentence in src/tour.js, and the docs.
+Steps 1 to 4 are built. Left: the independent check of steps 3 and 4, the Opus review, then the main session's release prep and the real samples (below).
 
 ## After the lane (the main session does this, not the lane)
 
