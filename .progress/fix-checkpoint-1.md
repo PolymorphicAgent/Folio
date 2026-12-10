@@ -248,9 +248,21 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
   with `if(!drop) return null;` removed the save throws and the suite crashes at CS8's download (timeout); with it, CS8 passes. testing.md says the samples are the
   only binary test files.
 
+## Review round 2 (2026-12-10)
+
+Opus re-review of fix round 1 (f70e9fe): no must-fix or should-fix defect (one should-fix about status.md's wording was refuted
+by its skeptic); three nits. The nits and the main session's decisions are in rv132_fixes2.md in the main session's scratch
+folder (the fix round's prompt names it). One group: A (RR1, RR3). RR2 and RR4 are docs the main session words at release prep.
+
+- [ ] RR1 csDropInk treats a second h on a closed path as a no-op, as crinkScan and crRecAdd do (k stays aligned)
+- [ ] RR3 records are written with thumbV 3; opening an older record whose page 1 has deleted file comments redraws its thumbnail
+- [ ] RR2 (main session, release prep) drawing.md: the measured 0.00003 px is transform noise on crink.pdf (two-decimal
+  coordinates); real files' stored p0 and b are off by up to 0.005 pt (the Opera sample reaches 0.00500 pt), so 0.05*s is a tenfold margin
+- [ ] RR4 (main session, release prep) status.md's Chrome ink line keeps saying the real PDF.js 3.11 build isn't covered by the suite yet
+
 ## Next step
 
-Opus re-review of the fix round (main session).
+Review round 2, group A (RR1, RR3).
 
 ## Wrap-up (2026-12-09, test run lane)
 
