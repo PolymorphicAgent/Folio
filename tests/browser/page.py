@@ -208,6 +208,10 @@ c.drawString(72, H - 160, 'Next meeting: the first Tuesday of the month.')
 c.drawString(72, H - 188, 'Lilli will fill all hills  and  beans less so.')
 c.drawString(72, H - 216, 'The meeting ends at noon sharp')
 c.save()
+# A line whose accents are their own glyphs (e + U+0301, DejaVu has the mark): Find and selection quads end inside the cluster
+c = canvas.Canvas(os.path.join(D, 'cafe.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'Café wéll done')
+c.save()
 # The same kind of line with word spacing (Tw 2, as justified paragraphs have): the line's characters drift from where the font puts them
 c = canvas.Canvas(os.path.join(D, 'gardentw.pdf'), pagesize=letter)
 t = c.beginText(72, H - 132); t.setFont('DejaVu', 12); t.setWordSpace(2); t.textOut('The tomatoes did well this year, the beans less so.'); c.drawText(t)

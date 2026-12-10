@@ -120,11 +120,11 @@ Group A:
 - [x] N4 the print note's wording is true whether the user prints or cancels ("prints as" / "print as").
 - [x] N5 Text export's toast carries the "under" sentence.
 Group B:
-- [ ] X2 the wrapField row runs with a code-point measure too, so it fails on the old loop.
-- [ ] X3 the roadmap's v1.4.0 Tests line says what exists; an end-to-end Find/Redact check over e+U+0301 if PDF.js 3.11's text layer keeps it as two units.
-- [ ] N1 wrapField's tokenizer never splits a space+mark or space+modifier cluster.
-- [ ] N2 quadsOf trims a space-led cluster whole (no zero-width quad).
-- [ ] N6 a unit row that proves graphemeSnap segments only its window.
+- [x] X2 the wrapField row runs with a code-point measure too, so it fails on the old loop.
+- [x] X3 the roadmap's v1.4.0 Tests line says what exists; an end-to-end Find/Redact check over e+U+0301 (PDF.js 3.11 keeps it as two units: cafe.pdf).
+- [x] N1 wrapField's tokenizer never splits a space+mark or space+modifier cluster.
+- [x] N2 quadsOf trims a space-led cluster whole (no zero-width quad).
+- [x] N6 a unit row that proves graphemeSnap segments only its window.
 Group C:
 - [ ] PX1 txRuns, pfShow and pfWidth iterate a GFAST string directly (identical output), with B9's figures measured again.
 - [ ] N3 PdfFonts.width's comment (std(g) per cluster) and files.md's twHas.
@@ -143,7 +143,7 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
-Review round 1: group A is done; group B, then C; then the suites and an Opus re-review (main session).
+Review round 1: groups A and B are done; group C next; then the suites and an Opus re-review (main session).
 
 (Older text follows.)
 Step 4 is done. Wrap-up (main session): final suites, docs check against the code, Opus review, release prep. (Old text follows.)  (Step 3 done; it also removed the entry in tests/known-failures.json (the smoke check 'after a decomposed é typed into "well"...': it passes once clean() writes the NFC é) and add to the inline-advance check (smoke.js, 'PageOps.inline advances by what it wrote') the explicit assertions that a family is written as one "?" with one Tc and a decomposed é as the NFC é (today they are read back...) .)
@@ -156,6 +156,8 @@ Step 4 is done. Wrap-up (main session): final suites, docs check against the cod
 - Step 4 check: docs/files.md's pdffonts row listed the removed pfRuns (now pfPick, pfHas); docs/testing.md said the s-grapheme screenshots come from the part 1 section (they come from part 2's writer-note checks). Fixed.
 
 - Review round 1, group A (X1, N4, N5): stdCluster drops INVIS (u-flag regex) per cluster; print note wording "prints as"/"print as"; Text export passes `under`. Unit 575 passed (2 new rows fail on 8f00404's save.js); browser part 2 457 passed, 0 failed (the new under check fails without the export.js change). Docs: decisions.md, text-and-fonts.md, this note.
+
+- Review round 1, group B (X2, X3, N1, N2, N6): wrapField's splitter glues a piece that starts inside a cluster onto the one before (non-GFAST paragraphs only); quadsOf snaps again after the unit trims (a space-led cluster is trimmed whole); unit rows: wrapField with a code-point measure (fails on main's `for(const ch of tk)` loop), space+mark and space+skin-tone lines in both measures (fail on 8f00404's formsave.js), quadsOf 'a ́b' (fails on 8f00404's comments.js), graphemeSnap's window via a spy on graphemes.seg.segment (fails with the window removed); the million-character row renamed to say ASCII. Unit 582 passed (was 575). X3: cafe.pdf (page.py) and two part 2 checks (Find 'we' ends where 'll' starts; Redact of that match leaves only the untouched Café's mark); PDF.js 3.11 keeps e + U+0301 as two units. These browser checks do NOT fail on the pre-step-2 comments.js (run to confirm): DejaVu's and Chromium's U+0301 have no advance, so the quads coincide; the unit rows carry the regression proof. Redacting 'we' also costs the neighbouring first l (the width model's drift), so only 'l done' is asserted. Browser part 2: 459 passed, 0 failed. Roadmap Tests line now lists what exists.
 
 ## Gotchas
 - page.py: step 1's names are on their own line, `window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText}` (a third src.replace before the index.html write), not in `__f`; smoke.js reads `__fg.x`. Add later steps' names there (or on another own line).

@@ -122,6 +122,10 @@ function quadsOf(items,segs){
     text+=str.slice(c0,c1);pit=it;
     while(c0<c1&&/\s/.test(str[c0])) c0++;
     while(c1>c0&&/\s/.test(str[c1-1])) c1--;
+    if(B.length!==str.length+1){/* a cluster led by a space is trimmed whole */
+      while(c0<c1&&!B.includes(c0)) c0++;
+      while(c1>c0&&!B.includes(c1)) c1--;
+    }
     if(c1<=c0) continue;
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];

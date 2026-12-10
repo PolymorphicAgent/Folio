@@ -51,7 +51,14 @@ function wrapField(text,width,wOf){
       if(!line&&wOf(tk.trimEnd())>width){for(const ch of graphemes(tk)){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
       line+=tk;
     };
-    for(const tk of para.match(/\S+\s*|\s+/g)||[]) put(tk);
+    const tks=[];
+    if(GFAST.test(para)) for(const tk of para.match(/\S+\s*|\s+/g)||[]) tks.push(tk);
+    else{/* a token that starts inside a cluster (a space and its mark or skin tone) stays with the one before */
+      const B=new Set(graphemeBounds(para)),rx=/\S+\s*|\s+/g;
+      let m;
+      while((m=rx.exec(para))){if(tks.length&&!B.has(m.index)) tks[tks.length-1]+=m[0];else tks.push(m[0]);}
+    }
+    for(const tk of tks) put(tk);
     out.push(line.trimEnd());
   }
   return out;

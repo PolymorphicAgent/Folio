@@ -3775,6 +3775,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('a decomposed é typed into "well" is one edit of just the e glyph: the new object holds e + U+0301 (never a lone mark), the cover counts one glyph, and "ll this year" stays as the PDF\u2019s own glyphs',!!o26g&&o26g.text==='e\u0301'&&o26g.text.length===2&&o26g.cc===1&&j26g>0&&!/^\p{M}/u.test(o26g.text),[o26g,t26g.slice(0,40)]);
    ok('the saved file has no lone combining mark',C26g.length>20&&!C26g.some(c=>/^\p{M}$/u.test(c[0])),C26g.map(c=>c[0]).join(''));
    ok('after a decomposed é typed into "well", the "l" starts at or after the right edge of the box before it, and pdfium reads "wéll" with the NFC é',j26g>0&&C26g[j26g][1]>=C26g[j26g-1][3]-0.3&&/did w\u00E9ll this year/.test(t26g),[j26g,C26g.slice(Math.max(0,j26g-3),j26g+1),t26g.slice(0,40)]);
+   /* Find and Redact over a cluster in the PDF's own text (X3): PDF.js 3.11 keeps e + U+0301 as two units, so a match 'we' ends inside the é */
+   const [fc26c]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26c.setFiles(path.join(D7,'cafe.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   const fd26c=async q=>{await e17(q=>{const F=__f.Find;F.open();F.inp.value=q;F.run();},q);await p17.waitForFunction(()=>!__f.Find.busy,null,{timeout:10000});return e17(()=>__f.Find.hits.map(h=>({t:h.text,q:h.quads})));};
+   const hw26c=await fd26c('we'),hl26c=await fd26c('ll');
+   ok('Find: a match that ends inside a decomposed é covers the whole é (its quad ends where the next "l" starts)',hw26c.length===1&&hl26c.length===1&&Math.abs(hw26c[0].q[0][2]-hl26c[0].q[0][0])<0.5,[hw26c,hl26c]);
+   await fd26c('we');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
+   await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
+   const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26c=path.join(D7,'cafe-redacted.pdf');await dl26c.saveAs(f26c);const C26c=facts(f26c,{chars:1}).chars?.[0]||[],t26c=C26c.map(c=>c[0]).join('');
+   ok('Redact of that match takes the whole é with it: only the mark of the untouched "Café" is left in the saved file, and the text after it is intact',C26c.length>5&&C26c.filter(c=>/^\p{M}$/u.test(c[0])).length===1&&!/w/.test(t26c)&&/l done$/.test(t26c),t26c+' '+C26c.filter(c=>/^\p{M}$/u.test(c[0])).length);
    const [fc26k]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
    await fc26k.setFiles(path.join(D7,'garden.pdf'));
    await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);

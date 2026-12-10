@@ -953,7 +953,12 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('the fast path: no character in GFAST joins its neighbours',all&&set.length>0x280,why);}
  ok('GFAST takes ASCII, Latin-1 and WinAnsi punctuation, and refuses joiners, marks and CR',GFAST.test('“q” – €™… ‘x’ • ‰ † ‡ ‹ › é\n\t')&&!GFAST.test('\u200D')&&!GFAST.test('\u20E3')&&!GFAST.test('e\u0301')&&!GFAST.test('a\r')&&!GFAST.test('\u{1F600}')&&!GFAST.test('\u0394'));
  ok('the fast path answer equals the Segmenter',(()=>{const s='“q” – €™… ‘x’ • ‰ † ‡ ‹ ›',sg=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s),x=>x.segment);return J(graphemes(s))===J(sg);})());
- {const big='a'.repeat(1000000),t0=Date.now(),r=graphemeSnap(big,20000);ok('graphemeSnap of a million characters is quick',r===20000&&Date.now()-t0<300,Date.now()-t0);}
+ {const restore=graphemes.force(),unit='a\u0301b\u03B1',s=unit.repeat(12500),i=20001;graphemes('\u0301');graphemes.cache.clear();graphemes.ls=undefined;
+  const seg=graphemes.seg,orig=seg.segment,lens=[];seg.segment=function(x){lens.push(x.length);return orig.call(this,x);};
+  const r=graphemeSnap(s,i);seg.segment=orig;graphemes.cache.clear();graphemes.ls=undefined;
+  const b=graphemeBounds(s);let exp=0;for(const x of b) if(x<=i) exp=x;restore();
+  ok('graphemeSnap segments only its window',r===exp&&lens.length>0&&Math.max(...lens)<=i+16,[r,exp,lens]);}
+ {const big='a'.repeat(1000000),t0=Date.now(),r=graphemeSnap(big,20000);ok('graphemeSnap of a million ASCII characters is quick',r===20000&&Date.now()-t0<300,Date.now()-t0);}
  {const pad=n=>'x'.repeat(n),t=pad(19998)+FAM+'tail';ok('graphemeSnap on a family straddling 20000',graphemeSnap(t,20000)===19998&&graphemeSnap(t,19998+11)===19998+11);
   const RI='\u{1F1FA}';for(const k of [3,4,5,6]){const s=pad(19998)+RI.repeat(k)+'z',b=graphemeBounds(s);let exp=0;for(const x of b) if(x<=20000) exp=x;ok('graphemeSnap in a run of '+k+' regional indicators',graphemeSnap(s,20000)===exp,[graphemeSnap(s,20000),exp]);}
   const m=pad(19999)+'e\u0301z';ok('graphemeSnap with a combining mark at 20000',graphemeSnap(m,20000)===19999);}
@@ -982,7 +987,13 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  // comb cells
  {const W=s=>graphemes(s).length,o={w:60,h:20,bw:1,size:10,comb:true,max:3,fam:'mono'};
   ok('comb cells hold one cluster each',fieldLines('e\u0301x',o,W).lines.length===2&&fieldLines('e\u0301x',o,W).lines[0].s==='e\u0301'&&fieldLines('\u{1F600}x',o,W).lines.length===2&&fieldLines('abcd',o,W).lines.length===3);
-  ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');}
+  ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');
+  const CP=s=>[...s].length;
+  ok('wrapField keeps a cluster whole when the measure counts code points',wrapField(FAM+FAM+FAM,1.5,CP).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,CP).join('|')==='abcde|fghij|kl');
+  for(const [para,w] of [['abcd \u0301efgh',4],['ab \u{1F3FD}cd',2.5]]) for(const [nm,M] of [['clusters',W],['code points',CP]]){
+    const B=new Set(graphemeBounds(para)),L=wrapField(para,w,M);let at=0,good=L.length>1;
+    for(const l of L){const i=para.indexOf(l,at);if(i<0||!B.has(i)||!B.has(i+l.length)||/^[\p{M}\p{Emoji_Modifier}]/u.test(l)) good=false;at=i+l.length;}
+    ok('wrapField never starts a line inside a cluster ('+J(para)+', '+nm+')',good,L);}}
 }
 
 // --- Grapheme clusters in the PDF's own text (v1.4.0 step 2)
@@ -1020,6 +1031,8 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   const cs=[];for(let x=-1;x<=4;x+=0.1) cs.push(charAt(items,{x,y:10},Infinity).c);
   ok('charAt never lands inside a cluster',cs.every(c=>c!==2)&&cs.includes(1)&&cs.includes(3),[...new Set(cs)]);
   const q=quadsOf(items,[{k:0,c0:2,c1:3}]),q2=quadsOf(items,[{k:0,c0:1,c1:3}]);
+  {const it2={str:'a \u0301b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},z=quadsOf([it2],[{k:0,c0:1,c1:3}]),f=quadsOf([it2],[{k:0,c0:0,c1:4}]);
+   ok('quadsOf: a cluster led by a space is trimmed whole (no zero-width quad)',z.quads.length===0&&f.quads.length===1&&near(f.quads[0][2]-f.quads[0][0],3),[z.quads,f.quads]);}
   ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
  // glyphMin
  ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
