@@ -203,15 +203,27 @@ Main-session decisions (the lane follows these; where they leave room, choose th
   have run over the footer; there is no automatic room check). Docs: drawing.md, status.md, model.md, pdf-output.md, extending.md, testing.md,
   decisions.md. Unit 505 passed; part 2: 430 passed. Step 3's independent check verdict was not re-run by this agent (main session's job).
 
-## Paused (2026-12-09, 17:40)
+## Review round 1 (2026-12-09)
 
-The main session stopped the lane so the user could shut the machine down for a RAM upgrade. At the stop, step 3's
-independent check was running; its verdict wasn't recorded, so it runs again. Steps 1 to 3 are built and committed
-(0497190), steps 1 and 2 passed their checks, and nothing was left uncommitted.
+Opus review of af68090 (four areas, a Sonnet skeptic per finding): one must-fix, three should-fix and five nits (one
+of them a refuted finding kept as a docs tidy), plus the user's real samples. The findings, the skeptics' verdicts and
+the main session's decisions are in rv132_fixes.md in the main session's scratch folder (the fix round's prompt names
+it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
+
+- [ ] R1 CrInk.load no longer cleans up the shared page, so Edit image still reads the page's images after the Eraser
+- [ ] R3 the gate's tolerance comes from the real error (about 0.05 pt, scaled), not a 1 device px floor
+- [ ] R4 only top-level strokes count, as in Chrome and csDropInk; the docs drop the transparency-group limit
+- [ ] N1 PDF.js 5's extra closepath for s, b and b*
+- [ ] N4 files.md's crink.js row
+- [ ] N5 status.md: "covered by the suite on the real PDF.js 3.11 once v1.1.1 is merged"
+- [ ] R2 the home page's thumbnail follows erased Chrome ink (Lib.tkey)
+- [ ] N2 one late-list toast: 'Rub again: the page was still loading.'
+- [ ] S1 the user's Opera and Edge samples as tests/browser/samples/, with checks
+- [ ] N3 CS8 drives the real mismatch inside inPlace
 
 ## Next step
 
-Opus review (main session).
+Review round 1, group A.
 
 ## Wrap-up (2026-12-09, test run lane)
 
@@ -219,16 +231,8 @@ Opus review (main session).
   (none known failing, none failed).
 - [x] Docs checked against the code (drawing, status, model, pdf-output, extending, files, testing, decisions, tour); README's
   Annotate line now mentions Chrome's and Opera's pen ink. Nothing was listed under "Coming in version 2.0" for it.
-- [ ] Opus review, release prep (main session).
-
-## After the lane (the main session does this, not the lane)
-
-The user sent real samples (in the main checkout's root, untracked, until then): opera-ink.pdf (Opera's PDF pen: 6 GOOG
-strokes spelling "Test", each `/GOOG:INKIsInker BMC q 0 0 0 rg ... m ... l h f Q EMC`) and edge-ink.pdf (Edge: 6
-standard Ink annotations, each with a Popup). The fix round commits them as tests/browser/samples/ with checks:
-- Opera: rubbing the T's stem (x about 132.7, y 672 to 725) removes it on screen; the saved file has 5 GOOG paths
-  instead of 6; reopened, the other 5 can still be erased.
-- Edge: rubbing the first Ink (x about 153.6, y about 700, small radius) removes it and its Popup, with no orphans.
+- [x] Opus review of af68090 (main session): see Review round 1.
+- [ ] Release prep (main session).
 
 ## Gotchas
 
