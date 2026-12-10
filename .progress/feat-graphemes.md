@@ -132,6 +132,8 @@ Step 4 is done. Wrap-up (main session): final suites, docs check against the cod
 
 - Step 4 (D1 to D4): docs written (text-and-fonts.md's 'Grapheme clusters (v1.4.0)', files.md, extending.md, model.md, status.md, testing.md, decisions.md's Claude's choices G2, G3, G5, G17, the roadmap's v1.4.0 section). The tour and the shortcut sheet are unchanged (G15). Screenshots: smoke.js's SHOT calls now also save the print toast and a 2400 px window of each of the three (s-grapheme-warning(.png|-wide.png), s-grapheme-print-toast(.png|-wide.png), s-grapheme-pageimg-toast(.png|-wide.png)) in tests/.cache/shots of the main checkout, with SHOTS=1. Unit 573 passed; browser part 1 449 and part 2 456 passed, 0 failed (own runs, SHOTS=1; the shots are written in part 2, since the section sits after 'Saving PDFs'; they are in the main checkout's tests/.cache/shots, 6 files).
 
+- Step 4 check: docs/files.md's pdffonts row listed the removed pfRuns (now pfPick, pfHas); docs/testing.md said the s-grapheme screenshots come from the part 1 section (they come from part 2's writer-note checks). Fixed.
+
 ## Gotchas
 - page.py: step 1's names are on their own line, `window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText}` (a third src.replace before the index.html write), not in `__f`; smoke.js reads `__fg.x`. Add later steps' names there (or on another own line).
 - Python edit scripts: write strings with \u escapes as raw strings (r"..."), or Python decodes them itself.
