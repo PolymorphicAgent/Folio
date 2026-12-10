@@ -70,13 +70,13 @@ Plan: the roadmap's v1.5.0 section as corrected by the decisions and roadmap cha
   - Browser, guards: with Clip.items seeded (Control+c) and the clipboard text equal to Clip.stamp, Organize showing, Control+v: History and every page's objs unchanged (S-clip-21); the home page with a document open: the same. Record in this note that the menu and guard checks were seen failing on main.
 
 ### Step 2: the pointer tracker, Ctrl+V at the pointer, Ctrl+Shift+V in place
-- [ ] B1 `PastePtr` and its listeners (M10); `pasteAnchor()` (M10).
-- [ ] B2 The paste listener's new order: `const mk=PasteMark.take();` first; the existing guards; the M4 seam; `if(mk==='spent'){e.preventDefault();return;}`; `ctx={at:pasteAnchor(),inPlace:mk==='inPlace'}`; `if(Hooks.paste?.(e,ctx)) return;`; then text/plain: in place → `folioHeld(t)` → pasteObjs(null,null,'inPlace'), or empty → `pasteProbe(ctx.at,{ask:true})`; Ctrl+V → `folioHeld(t)||(Clip.items&&!t)` → pasteObjs(ctx.at?.p,ctx.at); a stale stamp does nothing. isFolioStamp and folioHeld shared with pasteText.
-- [ ] B3 Hooks.paste(e,c) in imgtools.js (placeMany at the anchor, with the step) and text.js's wrapper; pasteText(e,c) at the anchor with the Add text formula, or viewCenter without one; returns false for empty text and any Folio stamp; a call without c behaves exactly as today for ordinary text.
-- [ ] B4 PasteMark and Keys.bind('mod+shift+v') (M3 a, b), next to the editing keys (objects.js:637-650).
-- [ ] B5 pasteProbe(at,{ask}) (M3 d) and clipItemImage (the notes).
-- [ ] B6 The step rule (M2, M14) shared by objects, pictures and text.
-- [ ] B7 page.py `__f` gains PastePtr, pasteAnchor, PasteMark.
+- [x] B1 `PastePtr` and its listeners (M10); `pasteAnchor()` (M10).
+- [x] B2 The paste listener's new order: `const mk=PasteMark.take();` first; the existing guards; the M4 seam; `if(mk==='spent'){e.preventDefault();return;}`; `ctx={at:pasteAnchor(),inPlace:mk==='inPlace'}`; `if(Hooks.paste?.(e,ctx)) return;`; then text/plain: in place → `folioHeld(t)` → pasteObjs(null,null,'inPlace'), or empty → `pasteProbe(ctx.at,{ask:true})`; Ctrl+V → `folioHeld(t)||(Clip.items&&!t)` → pasteObjs(ctx.at?.p,ctx.at); a stale stamp does nothing. isFolioStamp and folioHeld shared with pasteText.
+- [x] B3 Hooks.paste(e,c) in imgtools.js (placeMany at the anchor, with the step) and text.js's wrapper; pasteText(e,c) at the anchor with the Add text formula, or viewCenter without one; returns false for empty text and any Folio stamp; a call without c behaves exactly as today for ordinary text.
+- [x] B4 PasteMark and Keys.bind('mod+shift+v') (M3 a, b), next to the editing keys (objects.js:637-650).
+- [x] B5 pasteProbe(at,{ask}) (M3 d) and clipItemImage (the notes).
+- [x] B6 The step rule (M2, M14) shared by objects, pictures and text.
+- [x] B7 page.py `__f` gains PastePtr, pasteAnchor, PasteMark.
 - Checks (browser; grants, gating and clipboard state as the notes say):
   - At the pointer: copy a group on page 1; at 50% and 200% zoom, scroll page 2 into view, mouse over a point of page 2, Control+v: the union centre equals clientToNative of the point within 0.5 pt and the selection is on page 2; Control+v again without moving: shifted by the step; move 30 px and paste: no step. The same on page 2 turned 90 and on page 2 cropped (x,y 20,20): inside cropOf, centre at the pointer unless clamped.
   - Off the pages: the pointer over #side, over a page gutter in a 2400 px wide window, over an open comment pop-up, and over the selection bar: centred on viewCenter of the current page. A dispatched touch pointerdown clears the point (viewCenter); a dispatched pen pointermove (buttons 0) over page 2 is tracked.
@@ -107,7 +107,10 @@ Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a 
 - Step 1 checks run: unit 532 pass; browser parts 1/2/3: 452/445/144 pass, 0 fail (my runs). Seen failing on main's objects.js and imgtools.js: the right-click page and object Paste, the turned-page group, the turned-page step, and the Organize and home guards (6 FAIL). The edge-block and placeMany checks pass on old code too (they are regression guards). No screenshots in step 1 (no new UI).
 
 ## Next step
-Step 2 (B1 to B7). Ctrl+V's listener still calls pasteObjs() without an anchor (viewCenter) until B2 passes ctx.at.
+Step 3 (C1 to C4): shortcut sheet, tour, docs, screenshots. Then the wrap-up.
+
+- Step 2 (B1-B7): PastePtr + pasteAnchor, PasteMark (keydown arms, 100 ms timer, paste listener takes the mark first), Keys.bind('mod+shift+v') (undefined on repeat, else false), pasteProbe(at,{ask}), isFolioStamp/folioHeld, the new paste listener order (take mark, guards, Home/Org seam, spent swallow, ctx), Hooks.paste(e,c) in imgtools.js and text.js (pastePlace(at) computes page, point and the step synchronously), pasteText(e,c), clipItemImage; pasteSpot(p,at) and screenStep(p,dx,dy) are shared by pasteObjs, pictures and text. page.py __f gains PastePtr, pasteAnchor, PasteMark. Browser section 'Paste at the pointer, step 2' in smoke.js after step 1's (page pQ, helpers pq*): 38 checks. Browser part 1: 490 pass, 0 fail (my run).
+- Claude's choices (for decisions.md in step 3): the swallow window is 1 s and one paste event consumes it; a timer whose guards fail clears the mark instead of spending it; pasteProbe computes the step after its clipboard read (before loadImages), not before the read; the Ctrl+V in-place fallback toast uses MOD ("Press Ctrl+V to paste a picture.", Cmd on Mac).
 
 ## Gotchas
 - smoke.js menu items: `.menu button:has(>span:text-is("Paste"))`. A real contextmenu click has integer client coordinates: the checks round the point first. Don't launch a second browser run on the same log while one runs (a stopped background task left an orphan).

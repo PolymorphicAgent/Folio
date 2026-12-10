@@ -598,12 +598,13 @@ function textTargets(){
   Keys.bind('enter',e=>{if(Mode.cur?.enter) return enterPrev(e);return editSel();});
   Keys.bind('f2',editSel);
   const pasteImg=Hooks.paste;
-  Hooks.paste=e=>pasteImg(e)||pasteText(e);
+  Hooks.paste=(e,c)=>pasteImg(e,c)||pasteText(e,c);
 }
-function pasteText(e){
+/* c (from the paste listener): {at} the page and point under the pointer, or no point for the visible middle; a call without c lands on the visible middle of the current page, as it always did */
+function pasteText(e,c){
   const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n');
-  if(!t.trim()||t===Clip.stamp||(Clip.items&&Clip.loose)) return false;
-  const p=App.pages[App.cur];
+  if(!t.trim()||isFolioStamp(t)||(Clip.items&&Clip.loose)) return false;
+  const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
   const cut=t.length>20000,t1=t.slice(0,20000);
@@ -614,8 +615,14 @@ function pasteText(e){
   if(!o.auto) o.w=dispSize(p).w*0.6;
   const L=layoutText(o);
   o.w=o.auto?L.W:o.w;o.h=L.H;
-  const c=viewCenter(p);
-  o.x=c.x-o.w/2;o.y=c.y-o.h/2;keepInside(o,p);
+  if(pl&&c.at?.p===p){/* the first line starts at the pointer, as Add text does */
+    const [cx,cy]=rotVec(o.w/2-L.pad,o.h/2-(L.pad+L.lh/2),o.rot);
+    o.x=pl.x+cx-o.w/2;o.y=pl.y+cy-o.h/2;
+  }else{
+    const vc=pl?{x:pl.x,y:pl.y}:viewCenter(p);
+    o.x=vc.x-o.w/2;o.y=vc.y-o.h/2;
+  }
+  keepInside(o,p);
   History.push('Paste text');
   p.objs.push(o);objsChanged(p);
   if(App.tool!=='select') setTool('select');

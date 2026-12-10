@@ -522,6 +522,11 @@ function menuCopy(){
   Clip.loose=true;
   try{navigator.clipboard.writeText(Clip.stamp).then(()=>{Clip.loose=false;},()=>{});}catch(e){}
 }
+/* A step as seen on screen (right and down), as a shift on a page that may be turned */
+function screenStep(p,dx,dy){
+  const [rx,ry]=rotVec(dx||0,dy||0,-rotOf(p)),r9=v=>Math.round(v*1e9)/1e9;
+  return [r9(rx),r9(ry)];
+}
 /* opts: at (a native point for the group's centre), dx and dy (a step as seen on screen), dR (degrees to turn the group by, for a page turned differently) */
 function addObjs(p,list,label,opts={}){
   if(!list.length) return;
@@ -534,10 +539,7 @@ function addObjs(p,list,label,opts={}){
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
   let sx=0,sy=0;
   if(opts.at){const s=centerShift(copies,opts.at);sx=s.dx;sy=s.dy;}
-  if(opts.dx||opts.dy){
-    const [rx,ry]=rotVec(opts.dx||0,opts.dy||0,-rotOf(p)),r9=v=>Math.round(v*1e9)/1e9;
-    sx+=r9(rx);sy+=r9(ry);
-  }
+  if(opts.dx||opts.dy){const [rx,ry]=screenStep(p,opts.dx,opts.dy);sx+=rx;sy+=ry;}
   for(const o of copies){o.x+=sx;o.y+=sy;}
   const k=keepInsideAll(copies,cropOf(p)),ids=[];
   for(const o of copies){o.x+=k.dx;o.y+=k.dy;p.objs.push(o);ids.push(o.id);}
@@ -575,9 +577,21 @@ function pasteObjs(target,at,mode){
     scrollToPasted(p);
     return;
   }
+  const sp=pasteSpot(p,at);
+  addObjs(p,list,'Paste',{at:sp.pt,dx:12*sp.n,dy:12*sp.n,dR:(Clip.rot||0)-rotOf(p)});
+}
+/* Where a paste on page p lands: the anchor (native points of p) or the visible middle, and how many 12 pt steps to add for a paste at the same place as the last one (pictures and text step too). Call it before any await */
+function pasteSpot(p,at){
   const pt=at&&Number.isFinite(at.x)&&Number.isFinite(at.y)?{x:at.x,y:at.y}:viewCenter(p),st=pasteStep(Clip.last,p.id,pt,1/(App.z||1));
   Clip.last=st.last;
-  addObjs(p,list,'Paste',{at:pt,dx:12*st.n,dy:12*st.n,dR:(Clip.rot||0)-rotOf(p)});
+  return {pt,n:st.n};
+}
+/* The same for a picture or text: the page (the anchor's, if it is still there, else the current one) and the point with the step added, as {p,x,y} */
+function pastePlace(at){
+  const p=at?.p&&App.pages.includes(at.p)?at.p:App.pages[App.cur];
+  if(!p) return null;
+  const sp=pasteSpot(p,at?.p===p?at:null),[rx,ry]=screenStep(p,12*sp.n,12*sp.n);
+  return {p,x:sp.pt.x+rx,y:sp.pt.y+ry};
 }
 /* After a paste in place: bring the objects into view if their page is off screen */
 function scrollToPasted(p){
@@ -714,6 +728,12 @@ Keys.bind(['mod+]'],()=>{if(!canEdit()) return false;arrange('forward');});
 Keys.bind(['mod+['],()=>{if(!canEdit()) return false;arrange('backward');});
 Keys.bind(['mod+shift+]','mod+shift+}'],()=>{if(!canEdit()) return false;arrange('front');});
 Keys.bind(['mod+shift+[','mod+shift+{'],()=>{if(!canEdit()) return false;arrange('back');});
+/* Ctrl+Shift+V pastes in place. It must return false (the browser's own paste event has to happen); on a held key's repeats it returns undefined, so the repeats are cancelled and paste nothing */
+Keys.bind('mod+shift+v',e=>{
+  if(e.repeat) return;
+  if(!Home.on&&!Org.on&&App.pages.length) PasteMark.arm();
+  return false;
+});
 const ARROWS=['arrowleft','arrowright','arrowup','arrowdown'];
 Keys.bind([...ARROWS,...ARROWS.map(k=>'shift+'+k)],e=>{
   if(canEdit()){
@@ -742,14 +762,100 @@ document.addEventListener('cut',e=>{
   if(s&&!s.isCollapsed) return;
   if(copySel()){e.clipboardData?.setData('text/plain',Clip.stamp);e.preventDefault();deleteSel();}
 });
+/* The mouse or pen's place, kept for paste: Ctrl+V pastes where the pointer is. Touch has no pointer to speak of, so a touch press forgets the place (the paste then lands on the visible middle of the page) */
+const PastePtr={
+  x:null,y:null,
+  ev(e){
+    if(e.pointerType==='touch'){this.x=this.y=null;return;}
+    if(e.pointerType==='mouse'||e.pointerType==='pen'){this.x=e.clientX;this.y=e.clientY;}
+  },
+  clear(){this.x=this.y=null;}
+};
+for(const t of ['pointermove','pointerdown']) window.addEventListener(t,e=>PastePtr.ev(e),{capture:true,passive:true});
+document.documentElement.addEventListener('pointerleave',()=>PastePtr.clear());
+/* The page under the pointer, as {v,p,x,y} (native points), or null when the pointer isn't over a page (keyboard only, over a side panel, a menu, a dialog, the selection bar, a comment pop-up, the home page, a page gutter) */
+function pasteAnchor(){
+  if(PastePtr.x==null||Home.on||Org.on||Dialog.stack.length||!App.pages.length) return null;
+  const x=PastePtr.x,y=PastePtr.y,d=$('#desk').getBoundingClientRect();
+  if(x<d.left||x>d.right||y<d.top||y>d.bottom) return null;
+  const el=document.elementFromPoint(x,y);
+  if(!el||!el.closest('#desk')||el.closest('.cm-pop,.so-bar,#welcome')) return null;
+  return pageAtPoint(x,y);
+}
+const isFolioStamp=t=>/^folio:objects:/.test(String(t||'').trim());
+/* Folio's own copy is what the clipboard holds: its stamp is the text, or the stamp could not be written */
+const folioHeld=t=>!!Clip.items&&(t===Clip.stamp||Clip.loose);
+/* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste */
+const PasteMark={
+  st:null,timer:0,at:0,
+  arm(){
+    clearTimeout(this.timer);
+    this.st='pending';
+    this.timer=setTimeout(()=>this.fire(),100);
+  },
+  take(){
+    const s=this.st;
+    if(s==='pending'){clearTimeout(this.timer);this.st=null;return 'inPlace';}
+    if(s==='spent'){this.st=null;return Date.now()-this.at<1000?'spent':null;}
+    return null;
+  },
+  fire(){
+    if(this.st!=='pending') return;
+    if(Dialog.stack.length||Org.on||Home.on||isTyping(document.activeElement)||!App.pages.length){this.st=null;return;}
+    this.st='spent';this.at=Date.now();
+    pasteProbe(pasteAnchor(),{ask:false});
+  }
+};
+/* Paste when there was no paste event to read (the timer), or when the event holds nothing readable (a picture another program copied, which Chrome gives a paste as plain text). Reads the clipboard: with ask (a paste event, so a key press the user just made) the browser may show its one-time clipboard prompt; without it, only if that permission is already granted */
+async function pasteProbe(at,o){
+  const ask=!!o?.ask,ok=()=>!Dialog.stack.length&&!Org.on&&!Home.on&&App.pages.length&&!isTyping(document.activeElement);
+  const mine=()=>{if(Clip.items) pasteObjs(null,null,'inPlace');};
+  let items=null;
+  if(ask){
+    try{items=await navigator.clipboard.read();}
+    catch(e){if(ok()) toast(`Press ${MOD}V to paste a picture.`);return;}
+  }else{
+    try{
+      const s=await navigator.permissions.query({name:'clipboard-read'});
+      if(s.state==='granted') items=await navigator.clipboard.read();
+    }catch(e){items=null;}
+  }
+  if(!ok()) return;
+  if(!items){mine();return;}
+  let file=null,txt=null;
+  try{
+    for(const it of items){file=await clipItemImage(it);if(file) break;}
+    if(!file) for(const it of items) if(it.types.includes('text/plain')){txt=await (await it.getType('text/plain')).text();break;}
+  }catch(e){if(!ask){if(ok()) mine();return;}if(ok()) toast(`Press ${MOD}V to paste a picture.`);return;}
+  if(!ok()) return;
+  if(file){
+    const sp=pastePlace(at),as=await loadImages([file]);
+    if(!as.length) return;
+    if(!ok()){as.forEach(a=>Img.discard(a));return;}
+    placeMany(as,sp);
+    return;
+  }
+  if(txt==null||!txt.trim()) return;
+  if(folioHeld(txt)){mine();return;}
+  if(isFolioStamp(txt)) return;
+  pasteText({clipboardData:{getData:()=>txt},preventDefault(){}},{at,inPlace:false});
+}
 document.addEventListener('paste',e=>{
+  const mk=PasteMark.take();
   if(isTyping(e.target)||!App.pages.length||Dialog.stack.length) return;
   /* The home page keeps the document loaded behind it, and Organize shows its own pages: no paste onto a page nobody sees (S-clip-21). v1.5.1 (pageclip.js) defines Hooks.orgPaste and decides there what a paste does in Organize */
   if(Home.on) return;
   if(Org.on){Hooks.orgPaste?.(e);return;}
-  if(Hooks.paste?.(e)) return;
+  if(mk==='spent'){e.preventDefault();return;}
+  const ctx={at:pasteAnchor(),inPlace:mk==='inPlace'};
+  if(Hooks.paste?.(e,ctx)) return;
   const t=e.clipboardData?.getData('text/plain')||'';
-  if(Clip.items&&(t===Clip.stamp||!t||Clip.loose)){e.preventDefault();pasteObjs();}
+  if(ctx.inPlace){
+    if(folioHeld(t)){e.preventDefault();pasteObjs(null,null,'inPlace');}
+    else if(!t){e.preventDefault();pasteProbe(ctx.at,{ask:true});}
+    return;
+  }
+  if(folioHeld(t)||(Clip.items&&!t)){e.preventDefault();pasteObjs(ctx.at?.p,ctx.at);}
 });
 
 /* ===== Wiring ===== */
