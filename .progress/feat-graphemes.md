@@ -132,6 +132,10 @@ Group C:
 - [x] N8 testing.md names the smoke.js sections as written.
 - [x] N9 the s-grapheme-warning shots show the panel's warning line.
 
+## Review round 3 (the main session's browser check at 0128f5c, after main (v1.5.0) was merged in; the finding and the main session's decision in the session scratchpad's rv140_r3_fixes.md)
+Group A:
+- [ ] F1 a double-click on a text object (or an Annotate text box) with the Select tool gives the editor the keyboard: the textarea gets its focus back after the press (as the comment pop-up does), with real-input browser checks that fail without it, and the grapheme section's double-click check no longer focuses the textarea by hand.
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Opera; the caret in Hebrew or Arabic text (mirrored within the run, as before); printing a document with an emoji to a real printer or Save as PDF; Firefox and Safari; the homelab page.
 
@@ -143,7 +147,7 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
-Release prep (main session): merge main (v1.5.0) in, full suites, the main session's browser check, merge_prep, build folio.html, merge.
+Review round 3, group A (F1, double-click editing takes the keyboard): see the Review round 3 section and rv140_r3_fixes.md. Then the suites, an Opus re-review of the round, and release prep (main session: merge_prep, build folio.html, merge). Main (v1.5.0) is merged in already (0128f5c).
 
 Review round 2 (the main session, after the Opus re-review at d2b44d6: one test finding, five nits): the start-edge Find and Redact checks over cafe.pdf's é (a match from the é's mark, U+0301 'll', starts where 'w' ends; Redact leaves the w and no lone e or mark), replacing the Redact of 'we', whose end edge can't move by pfx's design; the plural print note check ('2 characters … print as'); testing.md's B9 figures and X3 explanation; pdffonts.js's header and pfHas comments and text-and-fonts.md (the GFAST fast path copies the predicates); the roadmap's Tests line; Text export of pictured pages and its stale OCR toast recorded under v1.7.2 (pre-existing, not changed here). Both new checks fail on a build with quadsOf's first snap removed and the print verb fixed to 'prints as'.
 
