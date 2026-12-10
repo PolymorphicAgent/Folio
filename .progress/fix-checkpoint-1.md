@@ -228,3 +228,4 @@ standard Ink annotations, each with a Popup). The fix round commits them as test
 - The current page's sidebar thumbnail draws live copies of that page's objects: document-wide `.ob[data-oid=...]` queries
   find two elements. Scope DOM queries to `Viewer.views.get(pid).layer('objs')` or `.omap`.
 - In page.evaluate code use plain DOM, never Playwright-only selectors.
+- Independent check of step 4 (C9, C10): docs match src/crink.js names; added a unit check that the tour's Eraser step mentions Chrome's and Opera's pen ink (failed against the old tour.js, passes now; unit 506). Step 3's check is separate.
