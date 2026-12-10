@@ -111,8 +111,26 @@ Plan: the roadmap's v1.4.0 section as corrected by the decisions and roadmap cha
 ## Wrap-up
 - [x] Build, unit, server and browser suites on the final code; counts: unit 573 passed, server 64 passed, browser 1047 passed (mode 3, 0 failed, 0 known; known-failures.json is {}).
 - [x] Docs checked against the code (README unchanged: the emoji line stays under Coming in version 2.0 until v1.4.1's picture glyphs; the tour and shortcut sheet unchanged, G15).
-- [ ] Opus review (main session).
+- [x] Opus review (main session, 2026-12-10, at 8f00404): three should-fix items upheld (X1, X2, X3), one rejected but kept as a refinement (PX1), nits kept; see Review round 1.
 - [ ] Release prep (main session; ticks S-chars-19 and C2-12 in docs/audit-2026-12.md).
+
+## Review round 1 (Opus review at 8f00404; findings and the main session's decisions in the session scratchpad's rv140_fixes.md)
+Group A:
+- [ ] X1 stdCluster drops the invisible joiners and selectors (ZWNJ, ZWJ, CGJ, FE00-FE0F, tags, E0100-E01EF) before the WinAnsi test, so 'x'+ZWJ writes 'x'.
+- [ ] N4 the print note's wording is true whether the user prints or cancels ("prints as" / "print as").
+- [ ] N5 Text export's toast carries the "under" sentence.
+Group B:
+- [ ] X2 the wrapField row runs with a code-point measure too, so it fails on the old loop.
+- [ ] X3 the roadmap's v1.4.0 Tests line says what exists; an end-to-end Find/Redact check over e+U+0301 if PDF.js 3.11's text layer keeps it as two units.
+- [ ] N1 wrapField's tokenizer never splits a space+mark or space+modifier cluster.
+- [ ] N2 quadsOf trims a space-led cluster whole (no zero-width quad).
+- [ ] N6 a unit row that proves graphemeSnap segments only its window.
+Group C:
+- [ ] PX1 txRuns, pfShow and pfWidth iterate a GFAST string directly (identical output), with B9's figures measured again.
+- [ ] N3 PdfFonts.width's comment (std(g) per cluster) and files.md's twHas.
+- [ ] N7 files.md: glyphMin, the streams.js and comments.js rows.
+- [ ] N8 testing.md names the smoke.js sections as written.
+- [ ] N9 the s-grapheme-warning shots show the panel's warning line.
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Opera; the caret in Hebrew or Arabic text (mirrored within the run, as before); printing a document with an emoji to a real printer or Save as PDF; Firefox and Safari; the homelab page.
@@ -125,7 +143,7 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
-Opus review (main session).
+Review round 1, group A (X1, N4, N5), then B, then C; then the suites and an Opus re-review (main session).
 
 (Older text follows.)
 Step 4 is done. Wrap-up (main session): final suites, docs check against the code, Opus review, release prep. (Old text follows.)  (Step 3 done; it also removed the entry in tests/known-failures.json (the smoke check 'after a decomposed é typed into "well"...': it passes once clean() writes the NFC é) and add to the inline-advance check (smoke.js, 'PageOps.inline advances by what it wrote') the explicit assertions that a family is written as one "?" with one Tc and a decomposed é as the NFC é (today they are read back...) .)
