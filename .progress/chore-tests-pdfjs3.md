@@ -128,7 +128,7 @@ findings (all confirmed) and three nits, all in tests/ and docs. The findings, t
 decisions are in rv111_fixes2.md in the main session's scratch folder (the fix round's prompt names it). Groups, in order:
 A (W1), B (W2, W3, W4, WN1, WN2, WN3).
 
-- [ ] W1 the worker check reads `port instanceof Worker` in both modes (PDF.js 5 keeps `#webWorker` private); docs say what the runs show
+- [x] W1 the worker check reads `port instanceof Worker` in both modes (PDF.js 5 keeps `#webWorker` private); docs say what the runs show
 - [ ] W2 WebKit part 2 rerun skipping only the Eraser's step C (step D never hung); testing.md's WebKit record from that run
 - [ ] W3 Firefox's v1.2.3 stroke-position clause from the r2 log (grows with zoom, 1.7 to 3.8 px fail; 0.85 px passes)
 - [ ] W4 Firefox on the roadmap's Checkpoints summary and on Checkpoint 2's and the final checkpoint's lists
@@ -136,9 +136,13 @@ A (W1), B (W2, W3, W4, WN1, WN2, WN3).
 - [ ] WN2 Firefox part 3's OCR line from the r2 log, with the Stage 6 part 2 cascade
 - [ ] WN3 the page.pdf() bullet: Print's two blocks once; a skip is named only when its section gets that far
 
+## Done in review round 2, group A
+
+- W1: smoke check now `pdfWorker().port instanceof Worker` in both modes (mode 3 also the worker address), no escape. Part 1: mode 3 441/0, mode 5 441/0. With Worker made to throw (scratch edit of smoke.js, restored): fails in both modes ([false, worker address]). testing.md line 19 corrected; viewer.js left alone.
+
 ## Next step
 
-Review round 2, group A (W1).
+Review round 2, group B (W2, W3, W4, WN1, WN2, WN3).
 
 ## Gotchas
 

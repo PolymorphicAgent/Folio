@@ -46,9 +46,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const PJV=await ev(()=>({v:pdfjsLib.version,w:pdfjsLib.GlobalWorkerOptions.workerSrc}));
   ok('the page runs the PDF.js build of the run’s mode (3.11.174 with its own worker file in mode 3, 5.x in mode 5)',PDFJS3?PJV.v==='3.11.174'&&/pdf\.worker\.min\.js$/.test(PJV.w):/^5\./.test(PJV.v),PJV);
   /* ...and a real background worker runs: PDF.js falls back to a main-thread fake worker without a word when new Worker fails (a wrong MIME type, a bad address) */
-  const PJW=await ev(()=>__f.pdfWorker().promise.then(()=>!!__f.pdfWorker()._webWorker));
-  /* in mode 5 the stand-in's worker (./pdf.worker.mjs) is not started as a background worker (not looked into: PDF.js falls back to the main thread), so only mode 3 requires it */
-  ok('PDF.js runs its worker in the background, not the main-thread fallback (the worker file is served and starts)',(!PDFJS3||(PJW===true&&PJV.w==='./pdf.worker.min.js')),[PJW,PJV.w]);
+  const PJW=await ev(()=>__f.pdfWorker().promise.then(()=>__f.pdfWorker().port instanceof Worker));
+  /* the public port is the Worker on the real path and a LoopbackPort on the fake-worker path, in both builds (3.11's _webWorker is a private field in PDF.js 5, so it says nothing there) */
+  ok('PDF.js runs its worker in the background, not the main-thread fallback (the worker file is served and starts)',PJW===true&&(!PDFJS3||PJV.w==='./pdf.worker.min.js'),[PJW,PJV.w]);
   await pg.click('#rail [data-group="comment"]');
   ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===12);
   const L2=await line('Revenue grew');
