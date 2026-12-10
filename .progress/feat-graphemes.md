@@ -143,7 +143,9 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
-Opus re-review of the fix round (main session).
+Release prep (main session): merge main (v1.5.0) in, full suites, the main session's browser check, merge_prep, build folio.html, merge.
+
+Review round 2 (the main session, after the Opus re-review at d2b44d6: one test finding, five nits): the start-edge Find and Redact checks over cafe.pdf's é (a match from the é's mark, U+0301 'll', starts where 'w' ends; Redact leaves the w and no lone e or mark), replacing the Redact of 'we', whose end edge can't move by pfx's design; the plural print note check ('2 characters … print as'); testing.md's B9 figures and X3 explanation; pdffonts.js's header and pfHas comments and text-and-fonts.md (the GFAST fast path copies the predicates); the roadmap's Tests line; Text export of pictured pages and its stale OCR toast recorded under v1.7.2 (pre-existing, not changed here). Both new checks fail on a build with quadsOf's first snap removed and the print verb fixed to 'prints as'.
 
 Review round 1 is done: groups A, B and C and the suites on the final code (unit 583 passed, server 64 passed, browser 1050 passed in mode 3, 0 failed, 0 known); docs checked against the round's commits (no gaps).
 

@@ -3782,12 +3782,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const fd26c=async q=>{await e17(q=>{const F=__f.Find;F.open();F.inp.value=q;F.run();},q);await p17.waitForFunction(()=>!__f.Find.busy,null,{timeout:10000});return e17(()=>__f.Find.hits.map(h=>({t:h.text,q:h.quads})));};
    const hw26c=await fd26c('we'),hl26c=await fd26c('ll');
    ok('Find: a match that ends inside a decomposed é covers the whole é (its quad ends where the next "l" starts)',hw26c.length===1&&hl26c.length===1&&Math.abs(hw26c[0].q[0][2]-hl26c[0].q[0][0])<0.5,[hw26c,hl26c]);
-   await fd26c('we');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   /* that end edge is the é's end by pfx's design (a cluster's whole width sits on its first unit), so it can't show quadsOf's snapping; the start edge can (review round 2): a match from the é's mark ('́ll') must start where 'w' ends */
+   const hm26c=await fd26c('́ll'),hv26c=await fd26c('w');
+   ok('Find: a match that starts inside a decomposed é covers the whole é (its quad starts where "w" ends)',hm26c.length===1&&hv26c.length===1&&Math.abs(hm26c[0].q[0][0]-hv26c[0].q[0][2])<0.5,[hm26c,hv26c]);
+   await fd26c('́ll');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
    await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
    await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
    const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26c=path.join(D7,'cafe-redacted.pdf');await dl26c.saveAs(f26c);const C26c=facts(f26c,{chars:1}).chars?.[0]||[],t26c=C26c.map(c=>c[0]).join('');
-   ok('Redact of that match takes the whole é with it: only the mark of the untouched "Café" is left in the saved file, and the text after it is intact',C26c.length>5&&C26c.filter(c=>/^\p{M}$/u.test(c[0])).length===1&&!/w/.test(t26c)&&/l done$/.test(t26c),t26c+' '+C26c.filter(c=>/^\p{M}$/u.test(c[0])).length);
+   const w26c=t26c.indexOf('w'),mid26c=w26c<0?'':t26c.slice(w26c+1,t26c.lastIndexOf('done'));/* the model's widths can cost a neighbour, so only the w, the tail and what lies between are asserted */
+   ok('Redact of that match takes the whole é with it: the "w" stays, no lone e or mark is left after it, only the untouched "Café" keeps its mark, and the text ends in "done"',C26c.length>5&&C26c.filter(c=>/^\p{M}$/u.test(c[0])).length===1&&w26c>0&&!/[é]/.test(mid26c)&&/done$/.test(t26c),t26c+' | '+C26c.filter(c=>/^\p{M}$/u.test(c[0])).length);
    const [fc26k]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
    await fc26k.setFiles(path.join(D7,'garden.pdf'));
    await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
@@ -3834,6 +3838,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const pp26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
    ok('Print says how many characters print as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show prints as \u201C\?\u201D/.test(pn26.t)&&!/prints? as/.test(pp26),[pn26,pp26]);
+   await clr26m();await mk26m('x'+FAMX+' \u0141 y');/* two clusters: the verb agrees (review round 2) */
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pt26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print with two characters that print as "?" says "2 characters \u2026 print as"',/2 characters the standard fonts can\u2019t show print as \u201C\?\u201D/.test(pt26)&&!/prints as/.test(pt26),pt26);
    await clr26m();await mk26m('x'+FAMX+' y');
    await e17(()=>{window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
    await e17(()=>{__fg.Exp.pageImages();});

@@ -5,7 +5,7 @@
    the PDF's text keeps its font (o.pf = {src, ln, bn}): it's shown with that FontFace, measured with the PDF's own
    widths, and saved with the file's own font resource, so nothing new is embedded and copying text still works. A
    character the font lacks (subset fonts hold only what the document used) falls back to the object's standard family,
-   character by character. */
+   a cluster at a time (a cluster the font only partly has falls back whole). */
 
 /* ===== PDF font tables (pure, unit-tested) ===== */
 /* A font's characters: Unicode character → {c (the PDF's code), f (the glyph's character in PDF.js's FontFace), w (width
@@ -36,7 +36,9 @@ function pfMake(f){
   return {ln:f.loadedName,bn,label:nm||'PDF font',map,two:!!f.composite,A:f.ascent>0&&f.ascent<2?f.ascent:null,D:f.descent<0&&f.descent>-1?-f.descent:null};
 }
 /* Whether the PDF font has every code point of a cluster g, and whether a twin T does: a partly covered cluster goes to
-   the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick) */
+   the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick).
+   A GFAST string goes through txRuns, pfShow and pfWidth a unit at a time with one map lookup, which equals these tests for
+   a single BMP unit: a change to either test must change that fast path too (the unit row 'GFAST text gives the same runs' guards it) */
 const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
 const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
 /* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
