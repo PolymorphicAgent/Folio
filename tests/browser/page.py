@@ -1,9 +1,9 @@
-"""Builds the browser test page in a folder: the built page (dist/folio.html) with PDF.js 5.x standing in for the 3.11
-CDN build, a small v3-compatibility shim, and the reportlab test PDFs.
-PDF.js 5 comes from FOLIO_PDFJS_DIR or tests/node_modules/pdfjs-dist; fonts from FOLIO_FONTS (python tests/fetch_fonts.py).
+"""Builds the browser test page in a folder: the built page (dist/folio.html) with PDF.js, and the reportlab test PDFs.
+FOLIO_PDFJS=3 serves the real 3.11.174 build (tests/node_modules/pdfjs-dist-3, hash-checked against the cdnjs files);
+FOLIO_PDFJS=5 has PDF.js 5.x standing in for it, with a small v3-compatibility shim (from FOLIO_PDFJS_DIR or tests/node_modules/pdfjs-dist); fonts from FOLIO_FONTS (python tests/fetch_fonts.py).
 Usage: python page.py <folder> [path/to/folio.html]
        python page.py --regen-ocr     rewrites the committed OCR fixtures with tesseract (see ocrfix.py)"""
-import os, subprocess, sys
+import os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 import testenv
@@ -23,14 +23,38 @@ POLY = '''for(const C of [Map,WeakMap]){
 }
 '''
 os.makedirs(D, exist_ok=True)
-open(os.path.join(D, 'pdf.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(open(os.path.join(PJ, 'build/pdf.mjs'), encoding='utf-8').read())
-open(os.path.join(D, 'pdf.worker.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(POLY + open(os.path.join(PJ, 'build/pdf.worker.mjs'), encoding='utf-8').read())
-css = open(os.path.join(PJ, 'web/pdf_viewer.css'), encoding='utf-8').read()
-i = css.index('.textLayer{'); j = css.find('.annotationLayer', i)
-tl = css[i:j if j > 0 else len(css)]  # PDF.js 5 positions text-layer spans with these rules
+MODE = testenv.PDFJS_MODE
+if MODE not in ('3', '5'): sys.exit('FOLIO_PDFJS is 3 or 5, not ' + MODE)
+print('PDF.js mode:', MODE, '(the real 3.11.174 build)' if MODE == '3' else '(the PDF.js 5 stand-in)')
 src = open(SRC, encoding='utf-8').read()
 cdn = '<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>'
-shim = '<script>' + POLY + '''</script><script type="module">
+assert src.count(cdn) == 1
+if MODE == '3':
+    # The real build: Folio's own loader and worker address, with the two cdnjs files served from the test folder (same origin, so the real worker runs).
+    # The npm copy must be byte-identical to the cdnjs files (hashes in pdfjs3-hashes.json), which is the comparison made once, rerun offline.
+    import hashlib, json
+    H = json.load(open(os.path.join(os.path.dirname(HERE), 'pdfjs3-hashes.json'), encoding='utf-8'))['files']
+    if not os.path.isdir(os.path.join(testenv.PDFJS3_DIR, 'build')): sys.exit('pdfjs-dist-3 is missing: run npm ci in tests/ (or set FOLIO_PDFJS=5)')
+    for name, want in H.items():
+        data = open(os.path.join(testenv.PDFJS3_DIR, 'build', name), 'rb').read()
+        got = hashlib.sha256(data).hexdigest()
+        if got != want: sys.exit('pdfjs-dist-3 build/%s differs from the cdnjs 3.11.174 file (sha256 %s, expected %s)' % (name, got, want))
+        open(os.path.join(D, name), 'wb').write(data)
+    wk = "workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'"
+    assert src.count(wk) == 1
+    # One harness-only addition, used only by the path-fonts check (the test flag window.__folioPathFonts, which draws every glyph as a path):
+    # PDF.js 3.11 then has no glyph paths for a font the PDF doesn't embed (tight.pdf's Helvetica) unless it reads its own standard font data
+    # instead of the system font; Folio passes neither option (production draws such fonts with the system's), and PDF.js 5 needs neither.
+    shutil.copytree(os.path.join(testenv.PDFJS3_DIR, 'standard_fonts'), os.path.join(D, 'standard_fonts'), dirs_exist_ok=True)
+    shim3 = '<script>{const L=window.pdfjsLib;window.pdfjsLib={...L,getDocument(o){if(globalThis.__folioPathFonts&&o&&typeof o==="object") o={...o,useSystemFonts:false,standardFontDataUrl:new URL("standard_fonts/",location.href).href};return L.getDocument(o);}};}</script>'
+    src = src.replace(cdn, '<script src="./pdf.min.js"></script>' + shim3).replace(wk, "workerSrc='./pdf.worker.min.js'")
+else:
+    open(os.path.join(D, 'pdf.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(open(os.path.join(PJ, 'build/pdf.mjs'), encoding='utf-8').read())
+    open(os.path.join(D, 'pdf.worker.mjs'), 'w', encoding='utf-8', newline=chr(10)).write(POLY + open(os.path.join(PJ, 'build/pdf.worker.mjs'), encoding='utf-8').read())
+    css = open(os.path.join(PJ, 'web/pdf_viewer.css'), encoding='utf-8').read()
+    i = css.index('.textLayer{'); j = css.find('.annotationLayer', i)
+    tl = css[i:j if j > 0 else len(css)]  # PDF.js 5 positions text-layer spans with these rules
+    shim = '<script>' + POLY + '''</script><script type="module">
 import * as L from './pdf.mjs';
 const G=L.GlobalWorkerOptions;G.workerSrc='./pdf.worker.mjs';
 window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){return G.workerSrc;}},
@@ -39,10 +63,9 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
     return {promise:tl.render().then(()=>{if(textDivs) textDivs.push(...tl.textDivs);})};
   }};
 </script><style>''' + tl + '</style>'
-assert src.count(cdn) == 1
-src = src.replace(cdn, shim)
-k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
-src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,CrInk,crGate,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid};')
+    src = src.replace(cdn, shim)
+    k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,CrInk,crGate,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid,pdfWorker};')
 src = src.replace('window.__f={', 'window.__fi={Hooks,imgAt,ImgOut,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
@@ -145,7 +168,7 @@ tpg.obj.Contents = tp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q')
 tpg.obj.Thumb = _timg(9, (200, 60, 60))
 tpg.obj.PieceInfo = pikepdf.Dictionary(Folio=pikepdf.Dictionary(LastModified='D:20260101000000', Private=pikepdf.Dictionary(Copy=b'x')))
 tp.save(os.path.join(D, 'thumbpg.pdf'))
-# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js reads it, pdf-lib's inflate rejects it
+# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js 5 reads it, 3.11 rejects it (a blank page), pdf-lib's inflate rejects it
 import zlib
 bp = pikepdf.new(); bpg = bp.add_blank_page(page_size=(612, 792))
 _raw = b'BT /F1 24 Tf 72 700 Td (BADFLATE-SECRET) Tj ET'
@@ -153,6 +176,11 @@ _z = zlib.compress(_raw)[:-6]
 bpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=bp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
 bpg.obj.Contents = pikepdf.Stream(bp, bytes(_z), Filter=pikepdf.Name.FlateDecode)
 bp.save(os.path.join(D, 'badflate.pdf'))
+# The same page, the stream compressed whole but with the filter named /Fl (the short form): both PDF.js builds read it, pdf-lib decodes only /FlateDecode and rejects it. Saved with stream decoding off so the name stays /Fl
+fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
+fpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=fp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
+fpg.obj.Contents = pikepdf.Stream(fp, zlib.compress(_raw), Filter=pikepdf.Name.Fl)
+fp.save(os.path.join(D, 'shortfl.pdf'), stream_decode_level=pikepdf.StreamDecodeLevel.none)
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')

@@ -1,8 +1,8 @@
-"""The last step of npm run setup (npm ci, then npx playwright install chromium with the pinned Playwright, then this):
+"""The last step of npm run setup (npm ci, then npx playwright install chromium firefox webkit with the pinned Playwright, then this):
 makes sure the shared test tools exist. Run once per worktree; quick when they do.
  1. the virtual environment tests/.venv in the main checkout, with requirements.txt
  2. the test fonts (fetch_fonts.py)
- 3. on Windows, a copy of Playwright's full Chromium in tests/.cache/chrome/chromium-<revision>, because Playwright's own copy
+ 3. on Windows, a copy of Playwright's full Chromium in tests/.cache/chrome/chromium-<revision> (and of Firefox in tests/.cache/firefox/firefox-<revision>), because Playwright's own copy
     under AppData does not start from Node here (SxS error, spawn UNKNOWN) while a copy elsewhere does. The forced-dark section
     needs it. The revision is the pinned Playwright's (node_modules/playwright-core/browsers.json). The copy is made in a
     temporary sibling folder and renamed into place, so a half-finished copy never looks complete."""
@@ -45,7 +45,7 @@ def playwright_base():
 def sweep_stale(cache):
     """Removes temporary copy folders left by a setup that died: its process is gone, or the folder is over an hour old.
     A copy another worktree's setup is making right now is left alone."""
-    for stale in glob.glob(os.path.join(cache, 'chromium-*.tmp-*')):
+    for stale in glob.glob(os.path.join(cache, '*-*.tmp-*')):
         try:
             pid = int(stale.rsplit('.tmp-', 1)[1])
         except ValueError:
@@ -55,30 +55,31 @@ def sweep_stale(cache):
             shutil.rmtree(stale, ignore_errors=True)
 
 
-def chromium_copy():
+def browser_copy(name, folder, cache_name):
+    """Copies Playwright's <name> build (its <folder> inside ms-playwright/<name>-<revision>) to tests/.cache/<cache_name>/<name>-<revision>/<folder>."""
     try:
         with open(os.path.join(HERE, 'node_modules', 'playwright-core', 'browsers.json'), encoding='utf-8') as f:
-            rev = next(b['revision'] for b in json.load(f)['browsers'] if b['name'] == 'chromium')
+            rev = next(b['revision'] for b in json.load(f)['browsers'] if b['name'] == name)
     except Exception as e:
         print('cannot read the Playwright revision (run npm ci first):', e)
         return
-    cache = os.path.join(root, 'tests', '.cache', 'chrome')
-    target = os.path.join(cache, 'chromium-' + rev)
-    exe = os.path.join(target, 'chrome-win64', 'chrome.exe')
+    cache = os.path.join(root, 'tests', '.cache', cache_name)
+    target = os.path.join(cache, name + '-' + rev)
+    exe = os.path.join(target, folder, EXES[name])
     if os.path.isdir(cache):
         sweep_stale(cache)
     if not os.path.exists(exe):
         base = playwright_base()
-        src = os.path.join(base, 'chromium-' + rev, 'chrome-win64')
-        if not os.path.exists(os.path.join(src, 'chrome.exe')):
-            print('Playwright Chromium', rev, 'not found in', base, '(PLAYWRIGHT_BROWSERS_PATH moves it): run npx playwright install chromium, then npm run setup again')
+        src = os.path.join(base, name + '-' + rev, folder)
+        if not os.path.exists(os.path.join(src, EXES[name])):
+            print('Playwright', name, rev, 'not found in', base, '(PLAYWRIGHT_BROWSERS_PATH moves it): run npx playwright install %s, then' % name + ' npm run setup again')
             return
         os.makedirs(cache, exist_ok=True)
-        tmp = os.path.join(cache, 'chromium-%s.tmp-%d' % (rev, os.getpid()))
+        tmp = os.path.join(cache, '%s-%s.tmp-%d' % (name, rev, os.getpid()))
         try:
-            print('copying Chromium', rev, 'to', target)
+            print('copying', name, rev, 'to', target)
             os.makedirs(tmp)
-            shutil.copytree(src, os.path.join(tmp, 'chrome-win64'))
+            shutil.copytree(src, os.path.join(tmp, folder))
             for attempt in range(6):
                 if os.path.exists(exe):  # another setup finished first: nothing left to do
                     break
@@ -101,6 +102,8 @@ def chromium_copy():
         shutil.rmtree(old, ignore_errors=True)
 
 
+EXES = {'chromium': 'chrome.exe', 'firefox': 'firefox.exe'}
 if sys.platform == 'win32':
-    chromium_copy()
+    browser_copy('chromium', 'chrome-win64', 'chrome')
+    browser_copy('firefox', 'firefox', 'firefox')
 print('test tools ready')

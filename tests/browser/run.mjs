@@ -4,7 +4,7 @@
    FOLIO_PART=1|2|3 runs one third of smoke.js (cut in memory, for quick loops; each part adds its own no-page-errors
    check). FOLIO_TIMEOUT (seconds, default 1200; on a timeout the whole process tree is killed and the exit code is 124),
    FOLIO_PORT (the page server's port; smoke.js takes the ones after it, otherwise free ports are asked of the system), FOLIO_PY, FOLIO_FONTS,
-   FOLIO_PDFJS_DIR, SHOTS=1 (screenshots into SHOTS_DIR, default tests/.cache/shots of the main checkout, kept after the run), SMOKE=other.js (another script
+   FOLIO_TRACE (with firefox or webkit: 1 prints each section's name as it starts, to find a hang; 2 also every page call), FOLIO_BROWSER (chromium, the default, firefox or webkit; smoke.js reads it), FOLIO_PDFJS (3, the default: the real PDF.js 3.11.174 build; 5: the PDF.js 5 stand-in; the mode is printed first), FOLIO_PDFJS_DIR, FOLIO_PDFJS3_DIR, SHOTS=1 (screenshots into SHOTS_DIR, default tests/.cache/shots of the main checkout, kept after the run), SMOKE=other.js (another script
    from this folder against the same page). */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,8 +60,60 @@ function cutPart(src, n) {
   return parts[n - 1].join('\n');
 }
 
+/* Firefox and WebKit (FOLIO_BROWSER): a first run must go on after a section crashes, so each section (the lines between two
+   "/* ----- " headers) runs in its own try block, a crash counts as a failure named after the section, and the sections' top-level
+   const and let become var, so a later section still sees (possibly undefined) what an earlier one declared. A crash can cascade into
+   the sections after it: the first FAIL or CRASH line of a run is the one to read. Chromium runs the script as it is. */
+/* FOLIO_TRACE=2: every call on a page prints its name and first argument, so the last lines show where a hang is (the pages of b.newPage and b.newContext too) */
+const TRACE_CALLS = `{const wrapT=p=>{for(const k of ['click','dblclick','hover','fill','evaluate','waitForFunction','waitForSelector','waitForEvent','goto','reload','screenshot','waitForTimeout','$','$$','$eval','$$eval']){const f=p[k];if(!f) continue;p[k]=function(...a){console.log('call',k,String(a[0]).replace(/\\s+/g,' ').slice(0,110));return f.apply(this,a);};}return p;};
+wrapT(pg);const npT=b.newPage.bind(b);b.newPage=async(...a)=>wrapT(await npT(...a));
+const ncT=b.newContext.bind(b);b.newContext=async(...a)=>{const c=await ncT(...a);const cpT=c.newPage.bind(c);c.newPage=async(...x)=>wrapT(await cpT(...x));return c;};}`;
+
+/* WebKit (Playwright's Windows build) fails to store a Blob in IndexedDB (a request error; plain objects and Uint8Arrays are fine), so Folio's
+   library writes fail and anything that parks or flushes a document (opening another one, a blank one) never finishes. A first run turns
+   Save documents automatically off in every page (the pref 'folio:autosave'), so the sections that do not depend on the library can run;
+   the library sections (stage 7) fail on WebKit here and are listed as such in docs/testing.md. Safari itself is the user's to test. */
+const NO_AUTOSAVE = `{const initT=${JSON.stringify("try{if(localStorage.getItem('folio:autosave')===null) localStorage.setItem('folio:autosave','false');}catch(e){}")};
+const offT=async p=>{await p.addInitScript(initT);return p;};
+await pg.evaluate(()=>{try{localStorage.setItem('folio:autosave','false');}catch(e){}});await offT(pg);
+const npA=b.newPage.bind(b);b.newPage=async(...a)=>offT(await npA(...a));
+const ncA=b.newContext.bind(b);b.newContext=async(...a)=>{const c=await ncA(...a);await c.addInitScript(initT);return c;};}`;
+
+function catchSections(src) {
+  const L = src.split('\n');
+  const h = L.findIndex(l => l.includes('@@part-head-end')) + 1, e = L.findIndex(l => l.includes("ok('no page errors'"));
+  if(h <= 0 || e < 0) throw new Error('smoke.js has no @@part-head-end or no page errors check any more: update catchSections in run.mjs');
+  const mid = L.slice(h, e).map(l => /^  (const|let) /.test(l) ? l.replace(/^  (const|let) /, '  var ') : l);
+  const out = [];
+  if(E.BROWSER === 'webkit') out.push(NO_AUTOSAVE);
+  if(process.env.FOLIO_TRACE === '2') out.push(TRACE_CALLS);
+  /* FOLIO_SKIP: section names (or parts of them) separated by |, left out of a run: a section that hangs a page call for good (WebKit's
+     Eraser and Stage 7 part 3 here) would otherwise hold the run until its time limit */
+  const skips = (process.env.FOLIO_SKIP || '').split('|').filter(Boolean);
+  const skipped = n => skips.some(x => n.includes(x));
+  let name = 'the first section (comment tools)', skipping = false;
+  out.push('try{');
+  for(const l of mid) {
+    if(/^  \/\* ----- .*\*\/\s*$/.test(l)) {
+      if(skipping) out.push('}');
+      out.push("}catch(e){fail++;console.log('CRASH in section: '+" + JSON.stringify(name) + "+' - '+String(e&&e.message||e).split('\\n')[0].slice(0,200));}");
+      out.push('try{');
+      name = l.replace(/^\s*\/\*\s*-+\s*/, '').replace(/\s*-*\s*\*\/\s*$/, '').slice(0, 90);
+      if(process.env.FOLIO_TRACE) out.push('console.log(' + JSON.stringify('section: ' + name) + ');');
+      skipping = skipped(name);
+      if(skipping) out.push("console.log('SKIPPED section (FOLIO_SKIP): '+" + JSON.stringify(name) + ");if(false){");
+    }
+    out.push(l);
+  }
+  if(skipping) out.push('}');
+  out.push("}catch(e){fail++;console.log('CRASH in section: '+" + JSON.stringify(name) + "+' - '+String(e&&e.message||e).split('\\n')[0].slice(0,200));}");
+  return L.slice(0, h).concat(out, L.slice(e)).join('\n');
+}
+
 async function main() {
   const t0 = Date.now();
+  if(!['chromium', 'firefox', 'webkit'].includes(E.BROWSER)) { console.error('FOLIO_BROWSER is chromium, firefox or webkit'); return 2; }
+  console.log('Browser:', E.BROWSER + (E.BROWSER === 'chromium' ? '' : ' (a first run: what needs page.pdf() or forced dark mode (Chromium only) skips and is named in the last line, see docs/testing.md)'));
   const built = path.join(E.ROOT, 'dist', 'folio.html');
   if(!fs.existsSync(built)) { console.error('dist/folio.html is missing: run bash build.sh first'); return 2; }
   const D = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-browser-'));
@@ -81,12 +133,15 @@ async function main() {
     srv = await serve(D, hp);
     let script = path.join(here, process.env.SMOKE || 'smoke.js');
     const part = process.env.FOLIO_PART;
-    if(part) {
-      if(!['1', '2', '3'].includes(part)) { console.error('FOLIO_PART is 1, 2 or 3'); return 2; }
+    if(part && !['1', '2', '3'].includes(part)) { console.error('FOLIO_PART is 1, 2 or 3'); return 2; }
+    const wrap = E.BROWSER !== 'chromium' && !process.env.SMOKE;  // another script (SMOKE) is run as it is
+    if(part || wrap) {
+      let src = fs.readFileSync(script, 'utf8');
+      if(part) { src = cutPart(src, +part); console.log('running part', part, 'of smoke.js'); }
+      if(wrap) src = catchSections(src);
       const f = path.join(D, 'smoke-part.js');
-      fs.writeFileSync(f, cutPart(fs.readFileSync(script, 'utf8'), +part).split('__dirname').join(JSON.stringify(here)));
+      fs.writeFileSync(f, src.split('__dirname').join(JSON.stringify(here)));
       script = f;
-      console.log('running part', part, 'of smoke.js');
     }
     const secs = +(process.env.FOLIO_TIMEOUT || 1200);
     const code = await new Promise(res => {
