@@ -6,11 +6,11 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 
 - **Versions and branches.** Each version is one branch (named in its section) and one merge to main (`git merge --no-ff`). A merged version is complete in itself: no half-built feature reaches main, so the homelab can update at any time. Measure and inline LaTeX are one version each, as the user asked ("dedicate a 3rd digit version and add everything"); they're built in steps on their one branch and merge once. (Every version here has three digits; a version each for these two is Claude's reading of the user's "3rd digit version".)
 - **The steps of a version:**
-  1. The main session opens the branch from main and commits its progress note, `.progress/<branch>.md`: the goal, this section as a checklist, the next step.
+  1. The main session opens the branch from main and commits its progress note, `.progress/<branch>.md`: the goal, this section as a checklist, the next step; the version's row in the table below says in progress.
   2. A Sonnet agent implements it, committing after every step with the note updated, so if it's stopped (usage limits), the next agent resumes from the branch alone. Haiku takes the mechanical parts: bulk edits, doc ticks, summaries of test logs.
   3. The suites run: unit, server, and the browser suite (in the background; it takes several minutes).
   4. An Opus review (effort high; for the big versions, several reviewers by area) reads the diff against this section, CLAUDE.md and decisions.md. Its findings are checked against the code, and what holds up is fixed.
-  5. The main session tries the feature in the in-app browser, with screenshots (very wide windows too), then prepares the merge as CLAUDE.md says (up to date with main, `FOLIO_BUILD`, the root folio.html, the roadmap line, audit ticks, progress note deleted) and merges.
+  5. The main session tries the feature in the in-app browser, with screenshots (very wide windows too), then prepares the merge as CLAUDE.md says (up to date with main, `FOLIO_BUILD`, the root folio.html, the roadmap line, its row's status done, audit ticks, progress note deleted) and merges.
 - **Two lanes.** Versions that touch different files run side by side, each in its own worktree ("Runs beside" below). Worktrees share the main checkout's virtual environment and fonts and run `npm run setup` once for their own node_modules (v1.1.0), and each lane runs the suites on ports of its own; until v1.1.0 is merged, the two lanes don't run the server suite at the same time. Merges stay one at a time: the second one merges main in and runs the suites again first.
 - **Checkpoints.** A couple, as the user asked: after v1.3.1 and after v1.6.0, work pauses until the user has tested main with a checklist of only what Claude couldn't test (other PDF viewers, touch screens and styluses, Safari and Firefox on their machine, the homelab, their own documents). What they find is fixed first, in a version of its own (v1.3.2, v1.6.1). A third and last checklist, after v1.9.1, is the user's part of v2.0.0's final review and test.
 - **Tags** mark major commits only: v1.0.0, the two checkpoint releases (v1.3.1 and v1.6.0) and v2.0.0. Claude counts the checkpoint releases as major commits because they're the tested versions the homelab can go back to (Claude's reading; decisions.md).
@@ -21,43 +21,43 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 
 ## At a glance
 
-| Version | Branch | What | Needs | Runs beside | Size |
-|---|---|---|---|---|---|
-| v1.0.0 | chore/claude-code-setup | The handoff, set up for Claude Code | | | done |
-| v1.1.0 | chore/tests-windows | The test suites run on Windows | v1.0.0 | v1.1.2 | M |
-| v1.1.1 | chore/tests-pdfjs3 | The browser suite also runs on the real PDF.js 3.11 (Claude's addition; its downloads need a yes) | v1.1.0 | v1.1.2, v1.1.3 | S–M |
-| v1.1.2 | chore/deploy-git | Deploying by git fast-forward; server and Docker hardening | v1.0.0 | v1.1.0, v1.1.1 | M |
-| v1.1.3 | fix/audit-data | The audit's standalone fixes: data and privacy | v1.1.0 | v1.1.1, v1.1.5, v1.2.x | M |
-| v1.1.4 | fix/audit-output | The audit's standalone fixes: output | v1.1.0 | v1.1.5, v1.2.x | S–M |
-| v1.1.5 | fix/audit-interaction | The audit's standalone fixes: interaction | v1.1.0 | v1.1.3, v1.1.4 | M |
-| v1.1.6 | fix/redact-image | Hotfix: a picture wholly under a redaction leaves the saved file | v1.2.1 | v1.2.2, v1.3.0 | S |
-| v1.2.0 | feat/toolbar | Toolbar: Shapes and Measure buttons, pinned Pen, disabled buttons | v1.1.0 | v1.1.3, v1.1.4, v1.3.0 | M |
-| v1.2.1 | feat/tool-options | Options popover for the pen and shapes; stylus only | v1.2.0 | v1.1.4, v1.3.0 | M |
-| v1.2.2 | feat/eraser | The eraser | v1.2.1 | v1.3.0 | M–L |
-| v1.2.3 | fix/pen-jitter | Hotfix: a drawing jitters while a stroke is added to it | v1.3.0 | v1.3.1 | S |
-| v1.3.0 | feat/stacking | One stacking order per page, the same on screen and in the file | v1.1.4 | v1.2.x | L |
-| v1.3.1 | feat/comments-behind | Annotate items sent behind become page content | v1.2.2, v1.3.0 | | M |
-| **CP1** | | Checkpoint 1; tag v1.3.1 | | | |
-| v1.3.2 | fix/checkpoint-1 | What the user's testing at CP1 found | v1.3.1, then CP1's testing | | M |
-| v1.4.0 | feat/graphemes | Text handled by grapheme clusters | CP1 | v1.5.x | M |
-| v1.4.1 | feat/picture-glyphs | Emoji and every script saved as picture glyphs | v1.4.0 | v1.5.x | L |
-| v1.4.2 | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x | S–M |
-| v1.5.0 | feat/paste-pointer | Paste at the pointer; Ctrl+Shift+V pastes in place | CP1 | v1.4.x | S–M |
-| v1.5.1 | feat/page-clipboard | Copying and moving pages between documents | v1.5.0 | v1.4.x, v1.6.0 | L |
-| v1.6.0 | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | v1.4.1 | v1.5.x | XL |
-| **CP2** | | Checkpoint 2; tag v1.6.0 | | | |
-| v1.6.1 | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
-| v1.7.0 | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
-| v1.7.1 | feat/font-match-installed | Comparing the computer's installed fonts too (Claude's addition) | v1.7.0 | v1.7.2, v1.9.0 | M |
-| v1.7.2 | feat/edit-text-find | Original text under edits hidden; Find searches Folio's text | CP2 | v1.7.0, v1.7.1, v1.8.x | M |
-| v1.8.0 | feat/download-options | Download options: compression and shrinking images | CP2 | v1.7.2, v1.9.0 | L |
-| v1.8.1 | feat/flatten | Flatten pages to images | v1.8.0 | v1.9.0 | M |
-| v1.9.0 | feat/math | Inline LaTeX: `$...$` in text, on screen and in saved files | v1.7.2 | v1.7.0, v1.7.1, v1.8.x | XL |
-| v1.9.1 | chore/final-review | The final review and test (the first half of v2.0.0's) | all of the above | | L |
-| **Final checkpoint** | | The user's last checklist | | | |
-| v2.0.0 | chore/v2-release | What the final checkpoint found; the release; tag v2.0.0 | the final checkpoint | | S–M |
+| Version | Status | Branch | What | Needs | Runs beside | Size |
+|---|---|---|---|---|---|---|
+| v1.0.0 | done | chore/claude-code-setup | The handoff, set up for Claude Code | | | |
+| v1.1.0 | done | chore/tests-windows | The test suites run on Windows | v1.0.0 | v1.1.2 | M |
+| v1.1.1 | done | chore/tests-pdfjs3 | The browser suite also runs on the real PDF.js 3.11 (Claude's addition; its downloads need a yes) | v1.1.0 | v1.1.2, v1.1.3 | S–M |
+| v1.1.2 | done | chore/deploy-git | Deploying by git fast-forward; server and Docker hardening | v1.0.0 | v1.1.0, v1.1.1 | M |
+| v1.1.3 | done | fix/audit-data | The audit's standalone fixes: data and privacy | v1.1.0 | v1.1.1, v1.1.5, v1.2.x | M |
+| v1.1.4 | done | fix/audit-output | The audit's standalone fixes: output | v1.1.0 | v1.1.5, v1.2.x | S–M |
+| v1.1.5 | done | fix/audit-interaction | The audit's standalone fixes: interaction | v1.1.0 | v1.1.3, v1.1.4 | M |
+| v1.1.6 | done | fix/redact-image | Hotfix: a picture wholly under a redaction leaves the saved file | v1.2.1 | v1.2.2, v1.3.0 | S |
+| v1.2.0 | done | feat/toolbar | Toolbar: Shapes and Measure buttons, pinned Pen, disabled buttons | v1.1.0 | v1.1.3, v1.1.4, v1.3.0 | M |
+| v1.2.1 | done | feat/tool-options | Options popover for the pen and shapes; stylus only | v1.2.0 | v1.1.4, v1.3.0 | M |
+| v1.2.2 | done | feat/eraser | The eraser | v1.2.1 | v1.3.0 | M–L |
+| v1.2.3 | done | fix/pen-jitter | Hotfix: a drawing jitters while a stroke is added to it | v1.3.0 | v1.3.1 | S |
+| v1.3.0 | done | feat/stacking | One stacking order per page, the same on screen and in the file | v1.1.4 | v1.2.x | L |
+| v1.3.1 | done | feat/comments-behind | Annotate items sent behind become page content | v1.2.2, v1.3.0 | | M |
+| **CP1** | done | | Checkpoint 1; tag v1.3.1 | | | |
+| v1.3.2 | done | fix/checkpoint-1 | What the user's testing at CP1 found | v1.3.1, then CP1's testing | | M |
+| v1.4.0 | in progress | feat/graphemes | Text handled by grapheme clusters | CP1 | v1.5.x | M |
+| v1.4.1 | next | feat/picture-glyphs | Emoji and every script saved as picture glyphs | v1.4.0 | v1.5.x | L |
+| v1.4.2 | | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x | S–M |
+| v1.5.0 | in progress | feat/paste-pointer | Paste at the pointer; Ctrl+Shift+V pastes in place | CP1 | v1.4.x | S–M |
+| v1.5.1 | next | feat/page-clipboard | Copying and moving pages between documents | v1.5.0 | v1.4.x, v1.6.0 | L |
+| v1.6.0 | | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | v1.4.1 | v1.5.x | XL |
+| **CP2** | | | Checkpoint 2; tag v1.6.0 | | | |
+| v1.6.1 | | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
+| v1.7.0 | | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
+| v1.7.1 | | feat/font-match-installed | Comparing the computer's installed fonts too (Claude's addition) | v1.7.0 | v1.7.2, v1.9.0 | M |
+| v1.7.2 | | feat/edit-text-find | Original text under edits hidden; Find searches Folio's text | CP2 | v1.7.0, v1.7.1, v1.8.x | M |
+| v1.8.0 | | feat/download-options | Download options: compression and shrinking images | CP2 | v1.7.2, v1.9.0 | L |
+| v1.8.1 | | feat/flatten | Flatten pages to images | v1.8.0 | v1.9.0 | M |
+| v1.9.0 | | feat/math | Inline LaTeX: `$...$` in text, on screen and in saved files | v1.7.2 | v1.7.0, v1.7.1, v1.8.x | XL |
+| v1.9.1 | | chore/final-review | The final review and test (the first half of v2.0.0's) | all of the above | | L |
+| **Final checkpoint** | | | The user's last checklist | | | |
+| v2.0.0 | | chore/v2-release | What the final checkpoint found; the release; tag v2.0.0 | the final checkpoint | | S–M |
 
-"CP1" and "CP2" in later versions' Needs include their fix versions (v1.3.2, v1.6.1), which come first. Sizes: S under about 150 changed lines, M up to about 400, L more, XL more than about 1000 (built in steps). The lanes: before CP1, v1.1.0, v1.1.1, v1.1.5 and v1.2.x in one, and v1.1.2, then v1.1.3, v1.1.4 and v1.3.0 in the other (v1.1.3 starts once v1.1.0 is merged); before CP2, v1.4.x and v1.6.0 in one, v1.5.x in the other; before the final review, v1.7.0, v1.7.1 and v1.8.x in one, v1.7.2 and v1.9.0 in the other.
+Status: done is merged to main; in progress is being built, reviewed or prepared for release on its branch; next starts when its lane frees up; blank is later. The main session keeps it current. "CP1" and "CP2" in later versions' Needs include their fix versions (v1.3.2, v1.6.1), which come first. Sizes: S under about 150 changed lines, M up to about 400, L more, XL more than about 1000 (built in steps). The lanes: before CP1, v1.1.0, v1.1.1, v1.1.5 and v1.2.x in one, and v1.1.2, then v1.1.3, v1.1.4 and v1.3.0 in the other (v1.1.3 starts once v1.1.0 is merged); before CP2, v1.4.x and v1.6.0 in one, v1.5.x in the other; before the final review, v1.7.0, v1.7.1 and v1.8.x in one, v1.7.2 and v1.9.0 in the other.
 
 ## v1.0.0: the handoff, set up for Claude Code
 
