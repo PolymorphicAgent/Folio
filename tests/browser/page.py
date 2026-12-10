@@ -34,6 +34,7 @@ if MODE == '3':
     # The npm copy must be byte-identical to the cdnjs files (hashes in pdfjs3-hashes.json), which is the comparison made once, rerun offline.
     import hashlib, json
     H = json.load(open(os.path.join(os.path.dirname(HERE), 'pdfjs3-hashes.json'), encoding='utf-8'))['files']
+    if not os.path.isdir(os.path.join(testenv.PDFJS3_DIR, 'build')): sys.exit('pdfjs-dist-3 is missing: run npm ci in tests/ (or set FOLIO_PDFJS=5)')
     for name, want in H.items():
         data = open(os.path.join(testenv.PDFJS3_DIR, 'build', name), 'rb').read()
         got = hashlib.sha256(data).hexdigest()

@@ -93,8 +93,8 @@ them refuted and kept as a docs fix), plus nits. The findings, the skeptics' ver
 are in rv111_fixes.md in the main session's scratch folder (the fix round's prompt names it). Groups, in order:
 A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 
-- [ ] V1 tests/.npmrc omits optional packages (the alias's native canvas package was fetched and built without approval)
-- [ ] VN1 page.py says "run npm ci" when pdfjs-dist-3 is missing
+- [x] V1 tests/.npmrc omits optional packages (the alias's native canvas package was fetched and built without approval)
+- [x] VN1 page.py says "run npm ci" when pdfjs-dist-3 is missing
 - [ ] V2 a check that a real background worker runs, in both modes
 - [ ] V6 F0f declared on its own line, so the wrapped sections see it
 - [ ] V7 the page.pdf() sections and their nb.pdf readers really skip outside Chromium
