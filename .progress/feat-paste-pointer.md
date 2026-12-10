@@ -104,6 +104,8 @@ Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a 
 ## Done
 - Step 1 (A1-A8): pure block (keepInsideAll, centerShift, turnGroup, pasteStep) after keepInside; addObjs(p,list,label,opts) with one group clamp; Clip.rot/last; pasteObjs(target,at,mode) with the step, M5 turn, in place + scrollToPasted (in place has no caller yet: step 2's Ctrl+Shift+V); objMenu/pageMenu paste at the click; Home/Org seam in the paste listener; placeImage {clamp:false} + placeMany's one group clamp; unit checks (532 pass) and a smoke.js section before 'Fill & Sign' (page pP).
 
+- Step 1 checks run: unit 532 pass; browser parts 1/2/3: 452/445/144 pass, 0 fail (my runs). Seen failing on main's objects.js and imgtools.js: the right-click page and object Paste, the turned-page group, the turned-page step, and the Organize and home guards (6 FAIL). The edge-block and placeMany checks pass on old code too (they are regression guards). No screenshots in step 1 (no new UI).
+
 ## Next step
 Step 2 (B1 to B7). Ctrl+V's listener still calls pasteObjs() without an anchor (viewCenter) until B2 passes ctx.at.
 
