@@ -105,6 +105,7 @@ function catchSections(src) {
     }
     out.push(l);
   }
+  if(skipping) out.push('}');
   out.push("}catch(e){fail++;console.log('CRASH in section: '+" + JSON.stringify(name) + "+' - '+String(e&&e.message||e).split('\\n')[0].slice(0,200));}");
   return L.slice(0, h).concat(out, L.slice(e)).join('\n');
 }

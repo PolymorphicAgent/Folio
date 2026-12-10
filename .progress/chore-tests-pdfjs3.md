@@ -79,6 +79,7 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
   with FOLIO_SKIP="Stage 7" (WebKit's Windows build can't store a Blob in IndexedDB) and FOLIO_SKIP="Eraser" (a hang). Written in docs/testing.md
   ("Firefox and WebKit"); some Firefox failure causes are listed there as not looked into. Added FOLIO_SKIP to run.mjs. testing.md's Setup bullet still
   says chromium only: T6 updates it.
+- T5 check: FOLIO_SKIP of the last section left an unclosed block (syntax error in the wrapped script); fixed in run.mjs, checked by generating the wrapped script with a skipped last section and with Eraser, node --check on both; Chromium part 3 144/0.
 
 ## Gotchas found
 - The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.
