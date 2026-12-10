@@ -7049,7 +7049,7 @@ c.save()
   await foc3([5]);
   await q3.keyboard.press('Control+v');
   await q3.waitForFunction(()=>__f.App.pages.length===8,null,{timeout:20000}).catch(()=>{});await w3(600);
-  const b1=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,src:__f.App.sources.size,sel:__f.PageSel.list().map(p=>__f.App.pages.indexOf(p)),lbl:__f.History.undo.at(-1)?.label}));
+  const b1=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,src:__f.App.sources.size,sel:__f.PageSel.list().map(p=>__f.App.pages.indexOf(p)),lbl:__f.History.undo.at(-1)?.label,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
   await q3.keyboard.press('Control+v');
   await q3.waitForFunction(()=>__f.App.pages.length===10,null,{timeout:20000}).catch(()=>{});await w3(600);
   const b2=await e3(()=>{
@@ -7060,7 +7060,7 @@ c.save()
       gone:(f.App.clean.gone||[]).filter(x=>x.src===ns).map(x=>x.id),ownGone:(f.App.clean.gone||[]).filter(x=>x.src===P[0].src).length,
       clip:f.App.sources.get(ns).clipFrom,names:[...f.FormNames.pdf]};
   });
-  ok('Ctrl+V pastes pages of another document: the PDF comes along once, one undo step for each paste, A untouched',bs0.n===6&&b1.n===8&&b1.src===bs0.src+1&&b1.u===bs0.u+1&&b1.lbl==='Paste 2 pages'&&b1.sel.join()==='6,7'&&b2.n===10&&b2.u===bs0.u+2&&b2.src===bs0.src+1&&b2.same,[bs0,b1,b2]);
+  ok('Ctrl+V pastes pages of another document: the PDF comes along once, one undo step for each paste, A untouched',bs0.n===6&&b1.n===8&&b1.src===bs0.src+1&&b1.u===bs0.u+1&&b1.lbl==='Paste 2 pages'&&b1.sel.join()==='6,7'&&/A link to a page of the other document was left out/.test(b1.toast)&&b2.n===10&&b2.u===bs0.u+2&&b2.src===bs0.src+1&&b2.same,[bs0,b1,b2]);
   ok('the typed value comes along (the second paste under a new namespace), B’s own field is untouched, the field names are known',b2.v6==='Zed'&&b2.v8==='Zed'&&!b2.fd6&&b2.fd8&&b2.own===undefined&&b2.names.includes('Choice')&&b2.names.includes('Name'),b2);
   ok('the deleted note stays deleted on the pasted pages, B’s own comments are unchanged, the source remembers where it came from',b2.gone.length===1&&b2.ownGone===0&&/^[^:]+:/.test(b2.clip||''),[b2.gone,b2.ownGone,b2.clip]);
   const x3=await e3(async()=>{
@@ -7100,8 +7100,11 @@ c.save()
   await e3(async()=>{await __f.FileCm.load();const n=__f.FileCm.list.find(x=>x.txt==='Second note');__f.FileCm.del(n.id);});
   await foc3([0]);await q3.keyboard.press('Control+c');await w3(500);
   await go3(D3);
+  await e3(()=>__f.FileCm.load());
   await foc3([3]);await q3.keyboard.press('Control+v');await q3.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:20000}).catch(()=>{});await w3(600);
-  const dd3=await e3(()=>{const f=__f,P=f.App.pages,g=f.App.clean.gone||[];return {n:f.App.sources.size,own:g.filter(x=>x.src===P[0].src).length,pasted:g.filter(x=>x.src===P[4].src).length,diff:P[4].src!==P[0].src};});
+  const dd3=await e3(()=>{const f=__f,P=f.App.pages,g=f.App.clean.gone||[];return {n:f.App.sources.size,own:g.filter(x=>x.src===P[0].src).length,pasted:g.filter(x=>x.src===P[4].src).length,diff:P[4].src!==P[0].src,src:P[4].src};});
+  const fcl3=await e3(async s=>{await __f.FileCm.load();return __f.FileCm.list.some(x=>x.src===s);},dd3.src);
+  ok('a paste that brings a new source refreshes the file comments list when it was already loaded',fcl3);
   ok('different records: the pasted page lacks the note deleted in A only, the duplicate’s own page keeps it (a new source)',dd3.n===dsrc0+1&&dd3.diff&&dd3.own===1&&dd3.pasted===2,dd3);
   /* Move to document… and Copy to document… from the page menu */
   await go3('clipA.pdf');
