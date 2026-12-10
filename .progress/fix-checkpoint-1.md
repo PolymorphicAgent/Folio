@@ -211,7 +211,15 @@ independent check was running; its verdict wasn't recorded, so it runs again. St
 
 ## Next step
 
-Steps 1 to 4 are built. Left: the independent check of steps 3 and 4, the Opus review, then the main session's release prep and the real samples (below).
+Opus review (main session).
+
+## Wrap-up (2026-12-09, test run lane)
+
+- [x] Build, unit, server and browser suites run on the final code: unit 506 passed, server 64 passed, browser 1011 passed
+  (none known failing, none failed).
+- [x] Docs checked against the code (drawing, status, model, pdf-output, extending, files, testing, decisions, tour); README's
+  Annotate line now mentions Chrome's and Opera's pen ink. Nothing was listed under "Coming in version 2.0" for it.
+- [ ] Opus review, release prep (main session).
 
 ## After the lane (the main session does this, not the lane)
 
