@@ -936,7 +936,7 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  {const pg=[{id:'p1',src:'s1',objs:[]},{id:'p2',src:'s1',objs:[]},{id:'p3',src:'s1',fdup:'d_9',objs:[]}],dest={pages:[{id:'q',src:'s1',objs:[]}],keys:[]},b=J([pg,dest]),m=pcNs(pg,dest,mk);
   ok('namespace: a reused source with a destination page of the same namespace gets ONE fresh one for the pages that shared it; another namespace stays',m.get('s1|')&&m.get('s1|')!==''&&m.get('s1|')===pcNs(pg,dest,()=>m.get('s1|')).get('s1|')&&m.get('s1|d_9')==='d_9'&&m.size===2&&J([pg,dest])===b);}
  ok('namespace: a stale typed value of a deleted page forces a fresh one',pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_4']},mk).get('s1|d_4')!=='d_4'
-   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@d_4','s2:Name']},mk).get('s1|')===''
+   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@d_4','s2:Name']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@dk3f9a1x7q']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@dk3f9a1x7q','s1:Other']},mk).get('s1|')!==''
    &&pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_5']},mk).get('s1|d_4')==='d_4'&&pcNs([{src:null}],{pages:[],keys:[]},mk).size===0);
  const clean={gone:[{id:'s1:12R',src:'s1',si:0,rect:[1,2,3,4]},{id:'s1:9R',src:'s1',si:1,rect:null,field:true},{id:'s2:5R',src:'s2',si:0,rect:[0,0,1,1]}],ink:[{src:'s1',si:0,k:2,n:5,p0:[1,1],b:[0,0,2,2]},{src:'s2',si:0,k:1,n:3,p0:[0,0],b:[0,0,1,1]}]};
  {const b=J(clean),r=pcRecs(clean,'s1'),r2=pcRecs({gone:[...clean.gone].reverse(),ink:[...clean.ink].reverse()},'s1');

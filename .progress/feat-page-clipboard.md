@@ -127,6 +127,7 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 ## Done
 - Step 1 (A1-A6): src/pageclip.js (pure block: pcKey, pcRecs, pcSameRecs, pcNs, pcRewrite, pcRename, pcLinks; plus the `PageClip` state stub, which page.py's `__f` needs to exist); unit rows registered after the organize.js line; FormNames.rebuild/add/q/gen in forms.js; isFolioStamp learns the page stamp; page.py names; smoke.js section 'Page clipboard step 1' (part 3, before 'no page errors').
   Choices: pcRename returns {pages,map} and renames only names in `taken` (a paste passes fieldNames(); the move passes the names made since the cut); pcLinks returns {pages,dropped}; pcRecs returns relative ids `{gone:[{a,si,rect,field}],ink:[{si,k,n,p0,b}]}`; pcRewrite accepts both relative and full-form records; pcNs takes `dest={pages,keys}` and treats an ns-less stale key as one without `@<letter>_<n>` suffix.
+- Step 1 check (independent): the A4 and A5 browser checks fail on the old forms.js and objects.js and pass now. pcNs's stale-key test assumed namespaces look like `d_4`, but uid('d') makes `dk3f9a1x7q`, so every real namespaced key counted as an ns-less one (fresh namespaces more often than needed); it now tests `/@d\w+$/`, with a unit row in the real format that fails on the old regex. Parts 1 to 3: 499, 445, 146 passed; unit 546.
 
 ## Next step
 Step 2 (B1 to B4): PageClip.copy and the paste within one document.

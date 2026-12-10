@@ -26,7 +26,7 @@ function pcNs(pasted,dest,mk){
   const out=new Map(),pages=dest?.pages||[],keys=dest?.keys||[];
   const used=(src,ns)=>pages.some(q=>q.src===src&&(q.fdup||'')===ns)||keys.some(k=>{
     if(!String(k).startsWith(src+':')) return false;
-    return ns?String(k).endsWith('@'+ns):!/@[A-Za-z]_\d+$/.test(k);
+    return ns?String(k).endsWith('@'+ns):!/@d\w+$/.test(k);
   });
   for(const p of pasted){
     if(p.src==null) continue;
