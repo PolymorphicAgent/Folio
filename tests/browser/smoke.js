@@ -2262,6 +2262,35 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
     await pF.close();
+    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone */
+    {
+      const pTv=await b.newPage({viewport:{width:1400,height:1000}});pTv.on('pageerror',e=>errs.push(e.message));
+      await pTv.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      const eTv=(f,a)=>pTv.evaluate(f,a);
+      await pTv.goto('http://127.0.0.1:'+HP+'/index.html');await pTv.waitForFunction(()=>window.__f);
+      const [fcTv]=await Promise.all([pTv.waitForEvent('filechooser'),pTv.click('#hmain .tile[data-act="open"]')]);await fcTv.setFiles(path.join(D7,'comments.pdf'));
+      await pTv.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.FileCm.list.length>=10,null,{timeout:15000});
+      const savedTv=()=>pTv.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t&&__f.Lib.st==='saved',null,{timeout:12000}).catch(()=>{});
+      const oldTv=()=>eTv(async()=>{const f=__f,id=f.App.docId;await f.Docs.close(id);
+        const c=document.createElement('canvas');c.width=150;c.height=194;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,150,194);const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',0.8));
+        await f.LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{S.docs.put({...r.result,thumb:bl,thumbV:2});};return r;});
+        return {id,len:bl.size};});
+      const recTv=id=>eTv(async id=>{const e=(await __f.Lib.list()).find(d=>d.id===id);return {v:e?.thumbV,len:e?.thumb?.size||0};},id);
+      await savedTv();
+      const ctl=await oldTv();
+      await eTv(id=>{__f.Lib.open(id);},ctl.id);
+      await pTv.waitForFunction(id=>__f.App.docId===id&&__f.App.pages.length>0,ctl.id,{timeout:15000});await pTv.waitForTimeout(2500);
+      const ctlR=await recTv(ctl.id);
+      ok('RR3 control: a thumbV 2 record with no watermark and no deleted comment on page 1 is left alone when opened',ctlR.v===2&&ctlR.len===ctl.len,[ctl,ctlR]);
+      await eTv(()=>{const f=__f,e=f.FileCm.list.find(x=>x.si===0&&x.src===f.App.pages[0].src&&x.rect);f.History.push('Delete comment');f.FileCm.drop([e.id]);});
+      await savedTv();
+      const gk=await eTv(()=>(__f.App.clean.gone||[]).filter(g=>g.src===__f.App.pages[0].src&&g.si===__f.App.pages[0].si).length);
+      const old=await oldTv();
+      await eTv(id=>{__f.Lib.open(id);},old.id);
+      let rTv={v:2,len:old.len};for(let i=0;i<25&&rTv.v!==3;i++){await pTv.waitForTimeout(300);rTv=await recTv(old.id);}
+      ok('RR3: a thumbV 2 record whose page 1 has deleted file comments is drawn again when opened (thumbV 3, not the stand-in)',!!gk&&rTv.v===3&&rTv.len!==old.len,[gk,old,rTv]);
+      await pTv.close();
+    }
     /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
     const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
     await pG.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -2287,6 +2316,219 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await rubG([[330,302],[334,303]]);
     ok('D: a diagonal line from a file is erased anywhere in its box (the known gap)',await subsG()==='Ink,Line,PolyLine,Polygon,Squiggly',await subsG());
     await pG.close();
+  }
+  /* ----- Chrome's PDF ink (v1.3.2): the scan of crink.pdf in the PDF.js build under test, and App.clean.ink ----- */
+  {
+    const pCi=await b.newPage({viewport:{width:1400,height:1000}});pCi.on('pageerror',e=>errs.push(e.message));
+    await pCi.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCi=(f,a)=>pCi.evaluate(f,a),crCi=JSON.parse(fs.readFileSync(path.join(process.argv[2],'crink.json'),'utf8'));
+    await pCi.goto('http://127.0.0.1:'+HP+'/index.html');await pCi.waitForFunction(()=>window.__f);
+    const [fcCi]=await Promise.all([pCi.waitForEvent('filechooser'),pCi.click('#hmain .tile[data-act="open"]')]);await fcCi.setFiles(path.join(process.argv[2],'crink.pdf'));
+    await pCi.waitForFunction(()=>__f.App.pages.length===2&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+    const scCi=await eCi(async()=>{const f=__f,out=[];for(const p of f.App.pages) out.push((await f.CrInk.load(p)).map(s=>({k:s.k,n:s.n,p0:s.p0,b:s.b,pts:s.P.length})));return out;});
+    const nearCi=(a,b2)=>Math.abs(a-b2)<0.05;
+    ok('CI1: crink.pdf has three Chrome strokes on page 1 (the unmarked polygon and the marked curve are left out) and one on page 2',scCi[0].length===3&&scCi[1].length===1,scCi.map(l=>l.length));
+    ok('CI2: each stroke has its point count, first point (after the cm for S2) and a box that holds its probe point',
+      [['S0',scCi[0][0]],['S1',scCi[0][1]],['S2',scCi[0][2]],['S3',scCi[1][0]]].every(([nm,s])=>{const m=crCi[nm];return s.n===m.n&&s.pts===2*m.n&&nearCi(s.p0[0],m.p0[0])&&nearCi(s.p0[1],m.p0[1])&&m.probe[0]>s.b[0]&&m.probe[0]<s.b[2]&&m.probe[1]>s.b[1]&&m.probe[1]<s.b[3];}),scCi);
+    ok('CI3: the loader caches (a second load is the same list) and peek returns it',await eCi(async()=>{const f=__f,p=f.App.pages[0];return (await f.CrInk.load(p))===(await f.CrInk.load(p))&&f.CrInk.peek(p)?.length===3;}));
+    const keyCi=await eCi(()=>{const f=__f,[p,q]=f.App.pages,k0=f.hidKey(p);f.History.push('Erase');const n=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2)),k1=f.hidKey(p),again=f.CrInk.take(p,f.CrInk.peek(p).slice(1,2));
+      const o={n,again,k0,k1,kq:f.hidKey(q),ink:JSON.stringify(f.App.clean.ink)};f.History.undoNow();o.undone=f.hidKey(p)===k0&&!(f.App.clean.ink||[]).length;return o;});
+    ok('CI4: taking a stroke out changes the page key (not another page’s), is recorded once, and undo brings it back',keyCi.n===1&&keyCi.again===0&&keyCi.k0!==keyCi.k1&&/\|ink:1$/.test(keyCi.k1)&&keyCi.kq===''&&keyCi.undone&&JSON.parse(keyCi.ink)[0].n===48,keyCi);
+    /* ----- the Eraser removes Chrome's strokes (C4 to C6): pixels on screen, undo, copies, thumbnails, the stylus's eraser end ----- */
+    await eCi(()=>{__f.setZoom(1);__f.goToPage(0);});await pCi.click('#rail [data-group="comment"]');await pCi.waitForTimeout(300);
+    await eCi(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');});await pCi.waitForTimeout(600);
+    /* PDF point -> the native point on page pi; pixel of the page's canvas at a PDF point (the view is rendered at v.rs) */
+    const pxCi=(pi,pt,view)=>eCi(([pi,pt,view])=>{const f=__f,p=f.App.pages[pi],v=(view==='thumb'?f.Thumbs.views:view==='org'?f.Org.views:f.Viewer.views).get(p.id),c=v?.canvas;if(!c) return null;
+      const vb=p.view,s=c.width/p.w;return [...c.getContext('2d').getImageData(Math.round((pt[0]-vb[0])*s),Math.round((vb[3]-pt[1])*s),1,1).data];},[pi,pt,view||'main']);
+    const whiteCi=q=>!!q&&q[0]>245&&q[1]>245&&q[2]>245,inkCi=q=>!!q&&!whiteCi(q);
+    const ptrCi=(type,pi,pt,pen)=>eCi(([type,pi,pt,pen])=>{const f=__f,p=f.App.pages[pi],v=f.Viewer.views.get(p.id),vb=p.view,c=f.nativeToClient(v,pt[0]-vb[0],vb[3]-pt[1]),t=document.elementFromPoint(c.x,c.y);
+      if(!t) throw new Error('no element at '+JSON.stringify([pi,pt,c]));
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:pen?'pen':'mouse',pointerId:pen?31:1,isPrimary:true,button:pen?(type==='pointerdown'?5:-1):(type==='pointermove'?-1:0),buttons:type==='pointerup'?0:pen?32:1,clientX:c.x,clientY:c.y}));},[type,pi,pt,pen]);
+    const rubCi=async(pi,pts,hold,pen)=>{await eCi(i=>__f.goToPage(i),pi);await pCi.waitForTimeout(500);await ptrCi('pointerdown',pi,pts[0],pen);for(const q of pts.slice(1)){await ptrCi('pointermove',pi,q,pen);await pCi.waitForTimeout(15);}if(hold) return;await ptrCi('pointerup',pi,pts.at(-1),pen);await pCi.waitForTimeout(200);};
+    const acrossCi=(pt,d=18)=>[[pt[0]-d,pt[1]],[pt[0],pt[1]],[pt[0]+d,pt[1]]];
+    const settleCi=async(pi,pt,wantWhite,view)=>{for(let i=0;i<40;i++){const q=await pxCi(pi,pt,view);if(whiteCi(q)===wantWhite) return q;await pCi.waitForTimeout(150);}return pxCi(pi,pt,view);};
+    const stepsCi=()=>eCi(()=>__f.History.undo.length);
+    const P1=['S0','S1','S2','D1','D2'].map(k=>crCi[k].probe);
+    ok('CE1: before any erase every drawing of page 1 has its pixel (the highlighter pale, the rest solid)',(await Promise.all(P1.map(q=>pxCi(0,q)))).every(inkCi)&&inkCi(await pxCi(1,crCi.S3.probe)));
+    await eCi(()=>__f.CmStyle.save('eraser',{size:6,mode:'partial'}));
+    const u0Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S1.probe),true);
+    const outCi=await eCi(()=>document.querySelectorAll('.er-fc').length);
+    await SHOT(pCi,'shot-crink-outline.png');
+    await ptrCi('pointerup',0,[crCi.S1.probe[0]+18,crCi.S1.probe[1]]);await pCi.waitForTimeout(200);
+    ok('CE2: rubbing across a Chrome stroke shows one dashed outline during the drag and none after it',outCi===1&&await eCi(()=>document.querySelectorAll('.er-fc').length)===0,outCi);
+    const s1Ci=await settleCi(0,crCi.S1.probe,true);
+    const othersCi=await Promise.all(['S0','S2','D1','D2'].map(k=>pxCi(0,crCi[k].probe)));
+    ok('CE3: afterwards the stroke’s pixel is the page’s, the other strokes and both decoys keep theirs, in one Erase step (partial mode erased it whole)',whiteCi(s1Ci)&&othersCi.every(inkCi)&&await stepsCi()===u0Ci+1&&await eCi(()=>__f.History.undo.at(-1).label)==='Erase'&&await eCi(()=>__f.App.clean.ink.length)===1,[s1Ci,othersCi]);
+    await eCi(()=>__f.History.undoNow());
+    const backCi=await settleCi(0,crCi.S1.probe,false);
+    await eCi(()=>__f.History.redoNow());
+    const againCi=await settleCi(0,crCi.S1.probe,true);
+    ok('CE4: undo brings the stroke back on screen and redo removes it again',inkCi(backCi)&&whiteCi(againCi),[backCi,againCi]);
+    const u1Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.D1.probe,14));await rubCi(0,acrossCi(crCi.D2.probe,14));await pCi.waitForTimeout(400);
+    ok('CE5: rubbing across the unmarked polygon and the marked curve changes nothing and adds no undo step',await stepsCi()===u1Ci&&inkCi(await pxCi(0,crCi.D1.probe))&&inkCi(await pxCi(0,crCi.D2.probe)));
+    /* thumbnails (the sidebar's and the grid's) and a copy of the page lose the stroke too */
+    await eCi(()=>__f.Pages.duplicate([__f.App.pages[0]]));await pCi.waitForTimeout(900);
+    const dupCi=await eCi(()=>__f.App.pages.length);
+    const dupPx=await settleCi(1,crCi.S1.probe,true);
+    ok('CE6: a duplicate of the page lacks the removed stroke too, and keeps the others',dupCi===3&&whiteCi(dupPx)&&inkCi(await pxCi(1,crCi.S0.probe))&&inkCi(await pxCi(1,crCi.S2.probe)),dupPx);
+    await eCi(()=>{__f.Layout.side(true);});await pCi.waitForTimeout(800);
+    const thCi=await eCi(()=>{const f=__f,out=[];for(const p of f.App.pages){const v=f.Thumbs.views.get(p.id);out.push(!!v?.canvas);}return out;});
+    const thPx=thCi[0]?await settleCi(0,crCi.S1.probe,true,'thumb'):null;
+    ok('CE7: the sidebar’s thumbnail of the page leaves the stroke out and keeps the others',thCi[0]&&whiteCi(thPx)&&inkCi(await pxCi(0,crCi.S0.probe,'thumb')),[thCi,thPx]);
+    await pCi.click('#rail [data-group="organize"]');await pCi.waitForTimeout(1500);
+    const orgOn=await eCi(()=>!!__f.Org.on);
+    const orgPx=orgOn?await settleCi(0,crCi.S1.probe,true,'org'):null;
+    ok('CE8: Organize’s grid leaves the stroke out too',orgOn&&whiteCi(orgPx)&&inkCi(await pxCi(0,crCi.S0.probe,'org')),[orgOn,orgPx]);
+    await pCi.click('#rail [data-group="comment"]');await pCi.waitForTimeout(500);await eCi(()=>__f.setTool('eraser'));
+    /* the whole mode, page 2 (crop and rotation), the stylus's eraser end */
+    await eCi(()=>__f.CmStyle.save('eraser',{size:6,mode:'whole'}));
+    await rubCi(2,acrossCi(crCi.S3.probe,10));
+    const s3Ci=await settleCi(2,crCi.S3.probe,true);
+    ok('CE9: on the cropped, turned page the stroke is erased too (whole mode)',whiteCi(s3Ci),s3Ci);
+    const u2Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S2.probe,12),false,true);
+    const s2Ci=await settleCi(0,crCi.S2.probe,true);
+    ok('CE10: the stylus’s eraser end removes a stroke drawn under a cm, in one step',whiteCi(s2Ci)&&await stepsCi()===u2Ci+1&&inkCi(await pxCi(0,crCi.S0.probe)),s2Ci);
+    ok('CE11: the document is dirty and App.clean.ink names the source page of every removed stroke',await eCi(()=>{const f=__f;return f.App.clean.ink.length===3&&f.App.clean.ink.every(x=>x.src!=null&&x.si>=0)&&f.hidKey(f.App.pages[0])===f.hidKey(f.App.pages[1]);}));
+    /* PDF.js 3.11 builds a path on the context (beginPath, moveTo, lineTo, closePath) and paints it with fill(), which the stand-in never does: drive the gate that way */
+    const g311=await eCi(()=>{const f=__f,p=f.App.pages[0],s=1,c=document.createElement('canvas');c.width=612;c.height=792;const x=c.getContext('2d');
+      const rm0=f.CrInk.removed;f.CrInk.removed=()=>[{n:4,p0:[100,100],b:[100,100,200,150],src:p.src,si:p.si,k:0}];
+      const st=f.crGate(x,p,s);x.setTransform(1,0,0,-1,0,792);
+      const sq=(x0,dx)=>{x.beginPath();x.moveTo(x0,100);x.lineTo(x0+dx,100);x.lineTo(x0+dx,150);x.lineTo(x0,150);x.closePath();};
+      x.fillStyle='#000';sq(100,100);x.fill();sq(300,100);x.fill();sq(100,100);x.fill('evenodd');
+      const d=(a,b)=>x.getImageData(a,792-b,1,1).data[3],gone=d(150,125);
+      x.beginPath();x.moveTo(100,100);x.lineTo(200,100);x.lineTo(200,150);x.bezierCurveTo(180,150,120,150,100,150);x.fill();
+      f.CrInk.removed=rm0;
+      return {hits:st.hits,gone,other:d(350,125),curve:d(150,125)};});
+    ok('CE14: the gate for PDF.js 3.11’s calls (beginPath, moveTo, lineTo, closePath, fill) skips the matching path and nothing else, a curve included',g311.hits===2&&g311.gone===0&&g311.other===255&&g311.curve===255,g311);
+    /* the list still loading: a drag held until it arrives is replayed (outline, then gone); one released before it says so and removes nothing */
+    const slowCi=ms=>eCi(ms=>{const C=__f.CrInk,l0=C.load.bind(C);C.hold.clear();C.load=p=>{const r=l0(p);return new Promise(res=>setTimeout(()=>{C.load=l0;res(r);},ms));};},ms);
+    await slowCi(900);const u3Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S0.probe,12),true);await pCi.waitForTimeout(1400);
+    const lateOut=await eCi(()=>document.querySelectorAll('.er-fc').length);
+    await ptrCi('pointerup',0,[crCi.S0.probe[0]+12,crCi.S0.probe[1]]);await pCi.waitForTimeout(200);
+    const s0Ci=await settleCi(0,crCi.S0.probe,true);
+    ok('CE12: a drag held while the list loads is replayed when it arrives (outline during, stroke gone after, one step)',lateOut===1&&whiteCi(s0Ci)&&await stepsCi()===u3Ci+1,[lateOut,s0Ci]);
+    await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.History.undoNow();});await settleCi(0,crCi.S0.probe,false);
+    await slowCi(900);const u4Ci=await stepsCi();
+    await rubCi(0,acrossCi(crCi.S0.probe,12));await pCi.waitForTimeout(1500);
+    ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
+    ok('CE13b: the late-list toast is the one sentence for comments and ink',await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>t.textContent==='Rub again: the page was still loading.')));
+    /* the home page's thumbnail follows erased ink: the library redraws it when page 1's removed strokes change (R2) */
+    const libCi=()=>pCi.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
+    await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.markDirty();});await libCi();
+    const libThCi=()=>eCi(async()=>{const e=await __f.LibDB.tx(['docs'],'readonly',S=>S.docs.get(__f.App.docId));return {k:__f.Lib.thumbKey,len:e?.thumb?.size||0};});
+    const lt0Ci=await libThCi();
+    await eCi(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).slice(0,1));});await libCi();
+    const lt1Ci=await libThCi();
+    await eCi(()=>__f.History.undoNow());await libCi();
+    const lt2Ci=await libThCi();
+    ok('CE16: erasing a Chrome stroke on page 1 redraws the library thumbnail, and undo redraws it again',!!lt0Ci.k&&lt1Ci.k!==lt0Ci.k&&lt2Ci.k===lt0Ci.k&&lt1Ci.len>0,[lt0Ci,lt1Ci,lt2Ci]);
+    await pCi.close();
+  }
+  /* ----- Saving after erasing Chrome's ink (C7, C8): the strokes' paths leave the content and the file ----- */
+  {
+    const pCs=await b.newPage({viewport:{width:1400,height:1000}});pCs.on('pageerror',e=>errs.push(e.message));
+    await pCs.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eCs=(f,a)=>pCs.evaluate(f,a),crCs=JSON.parse(fs.readFileSync(path.join(D7,'crink.json'),'utf8')),srcCs=path.join(D7,'crink.pdf');
+    const openCs=async(file,np=2)=>{await pCs.goto('http://127.0.0.1:'+HP+'/index.html');await pCs.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([pCs.waitForEvent('filechooser'),pCs.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(file);
+      await pCs.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,np,{timeout:15000});await eCs(()=>Promise.all(__f.App.pages.map(p=>__f.CrInk.load(p))));};
+    const saveCs=async(name)=>{const [dl]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await pCs.waitForTimeout(300);return f;};
+    const ptTxt=pt=>`${pt[0].toFixed(2)} ${pt[1].toFixed(2)} m`,tl=(pt,pg)=>[pg,pt[0]-2,792-pt[1]-2,pt[0]+2,792-pt[1]+2];
+    const pxs=['S0','S1','S2','D1','D2'].map(k=>tl(crCs[k].probe,0)).concat([tl(crCs.S3.probe,1)]);/* pages 1 and 2 are unrotated for pdfium's px only on page 1: page 2 is checked by its stroke list */
+    const orig=facts(srcCs,{ink:1,cs:1,find:[ptTxt(crCs.S1.p0)],px:pxs.slice(0,5)});
+    ok('CS0: crink.pdf as made: three strokes on page 1, one on page 2, every probe has ink',orig.ink[0].length===3&&orig.ink[1].length===1&&orig.px.every(r=>r[0]<250),[orig.ink,orig.px]);
+    /* nothing erased: the content is exactly the file's own */
+    await openCs(srcCs);
+    const f0=await saveCs('crink-same.pdf'),F0=facts(f0,{cs:1,ink:1});
+    ok('CS1: a save with nothing erased keeps the decoded content identical (pdf-lib only wraps it in a q and a Q stream)',JSON.stringify(F0.cs.map(l=>l.filter(x=>x!=='q\n'&&x!=='Q\n')))===JSON.stringify(orig.cs)&&F0.ink[0].length===3,[orig.cs.map(l=>l.map(x=>x.length)),F0.cs.map(l=>l.map(x=>x.length)),F0.cs[0]?.[0]?.slice(0,160)]);
+    /* S1 erased on page 1, S3 on page 2; also a duplicate of page 1 (a copy that must lose it too) */
+    await eCs(()=>{const f=__f,[a,c]=f.App.pages;f.History.push('Erase');f.CrInk.take(a,f.CrInk.peek(a).filter(s=>s.k===1));f.CrInk.take(c,f.CrInk.peek(c));f.Pages.duplicate([a]);});
+    await pCs.waitForTimeout(500);
+    const f1=await saveCs('crink-erased.pdf'),F1=facts(f1,{cs:1,ink:1,find:[ptTxt(crCs.S1.p0),ptTxt(crCs.S0.p0),ptTxt(crCs.S3.p0)],px:pxs.slice(0,5)});
+    const toastCs=await eCs(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const nearCs=(a,b2)=>Math.abs(a[0]-b2[0])<0.05&&Math.abs(a[1]-b2[1])<0.05;
+    ok('CS2: page 1 keeps S0, S2 (under its cm) and loses S1; page 2 loses S3; the copy of page 1 lost S1 too',F1.n===3&&F1.ink[0].length===2&&nearCs(F1.ink[0][0][1],crCs.S0.p0)&&nearCs(F1.ink[0][1][1],crCs.S2.p0)&&F1.ink[2].length===0&&F1.ink[1].length===2,F1.ink);
+    ok('CS3: S1’s and S3’s coordinates are in no stream of the file (the old content stream is gone), S0’s still are',!F1.found.includes(ptTxt(crCs.S1.p0))&&!F1.found.includes(ptTxt(crCs.S3.p0))&&F1.found.includes(ptTxt(crCs.S0.p0)),F1.found);
+    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&!/picture/.test(toastCs),[F1.px,toastCs]);
+    const tokCs=(t,o)=>t.split(/\s+/).filter(x=>x===o).length;
+    ok('CS5: the saved page’s content is the original with only S1’s path taken out (its m, 47 l, h and f; the marks, q, Q, colors and gs stay)',(()=>{const o=orig.cs[0].join('\n'),n=F1.cs[0].join('\n'),d=x=>tokCs(o,x)-tokCs(n,x);
+      return d('m')===1&&d('l')===crCs.S1.n-1&&d('h')===1&&d('f')===1&&tokCs(n,'EMC')===tokCs(o,'EMC')&&tokCs(n,'BMC')===tokCs(o,'BMC')&&tokCs(n,'rg')===tokCs(o,'rg')&&n.includes('/GS1 gs');})(),F1.cs[0].join('').slice(0,300));
+    /* the saved file reopened: S1 is absent, and what Folio kept is still Chrome ink that can be erased */
+    await openCs(f1,3);
+    const re=await eCs(async()=>{const f=__f,l=await f.CrInk.load(f.App.pages[0]);return {n:l.length,p:l.map(s=>s.p0)};});
+    ok('CS6: reopened in Folio the saved page has two Chrome strokes (S1 absent)',re.n===2&&Math.abs(re.p[0][0]-crCs.S0.p0[0])<0.05,re);
+    await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).slice(0,1));});
+    const f2=await saveCs('crink-erased2.pdf'),F2=facts(f2,{ink:1,find:[ptTxt(crCs.S0.p0)]});
+    ok('CS7: erasing S0 from the saved file works the same: S2 stays on that page, and the saved copy of the page (another source page) keeps both',F2.ink[0].length===1&&nearCs(F2.ink[0][0][1],crCs.S2.p0)&&F2.ink[1].length===2&&F2.ink[2].length===0,F2.ink);
+    /* a page whose strokes can't be found in the content is saved as a picture, and the stroke is gone from the picture. The real inPlace runs: the
+       removed entry's k names a stroke that isn't there (one past the last), so csDropInk says no inside it; n, p0 and b still match S1, so the picture's render
+       (through the gate) leaves it out. Without `if(!drop) return null;` in streams.js this save throws or keeps the stroke. */
+    await openCs(srcCs);
+    await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).filter(s=>s.k===1));f.App.clean.ink[0].k=f.CrInk.peek(p).length;});
+    const f3=await saveCs('crink-picture.pdf'),F3=facts(f3,{px:pxs.slice(0,5).map(r=>[0,...r.slice(1)])});
+    const toast3=await eCs(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,F3.px]);
+    await pCs.close();
+  }
+  /* ----- The user's real files (v1.3.2, S1): the word "Test" in Opera's PDF pen (Chrome's ink) and in Edge's (standard Ink annotations with Popups) ----- */
+  {
+    const pSa=await b.newPage({viewport:{width:1400,height:1000}});pSa.on('pageerror',e=>errs.push(e.message));
+    await pSa.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    const eSa=(f,a)=>pSa.evaluate(f,a),SAMP=path.join(__dirname,'samples');
+    const openSa=async(file)=>{await pSa.goto('http://127.0.0.1:'+HP+'/index.html');await pSa.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([pSa.waitForEvent('filechooser'),pSa.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(file);
+      await pSa.waitForFunction(()=>__f.App.pages.length===1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+      await pSa.click('#rail [data-group="comment"]');await pSa.waitForTimeout(300);
+      await eSa(()=>{__f.setZoom(1);__f.goToPage(0);__f.setTool('eraser');__f.CmStyle.save('eraser',{size:4,mode:'partial'});});await pSa.waitForTimeout(800);};
+    const saveSa=async(name)=>{const [dl]=await Promise.all([pSa.waitForEvent('download',{timeout:30000}),pSa.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await pSa.waitForTimeout(300);return f;};
+    const pxSa=pt=>eSa(pt=>{const f=__f,p=f.App.pages[0],c=f.Viewer.views.get(p.id)?.canvas;if(!c) return null;const vb=p.view,s=c.width/p.w;
+      return [...c.getContext('2d').getImageData(Math.round((pt[0]-vb[0])*s),Math.round((vb[3]-pt[1])*s),1,1).data];},pt);
+    const whiteSa=q=>!!q&&q[0]>245&&q[1]>245&&q[2]>245,inkSa=q=>!!q&&!whiteSa(q);
+    const ptrSa=(type,pt)=>eSa(([type,pt])=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id),vb=p.view,c=f.nativeToClient(v,pt[0]-vb[0],vb[3]-pt[1]),t=document.elementFromPoint(c.x,c.y);
+      t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:type==='pointermove'?-1:0,buttons:type==='pointerup'?0:1,clientX:c.x,clientY:c.y}));},[type,pt]);
+    const rubSa=async(pts)=>{await ptrSa('pointerdown',pts[0]);for(const q of pts.slice(1)){await ptrSa('pointermove',q);await pSa.waitForTimeout(15);}await ptrSa('pointerup',pts.at(-1));await pSa.waitForTimeout(300);};
+    const settleSa=async(pt,wantWhite)=>{for(let i=0;i<40;i++){const q=await pxSa(pt);if(whiteSa(q)===wantWhite) return q;await pSa.waitForTimeout(150);}return pxSa(pt);};
+    const stepsSa=()=>eSa(()=>__f.History.undo.length);
+    /* a point inside each stroke (the widest stretch of its middle line, or of the line y when given), from the scan's outlines */
+    const probesSa=(y)=>eSa(async y=>{const f=__f,l=await f.CrInk.load(f.App.pages[0]);return l.map(s=>{const P=s.P,yy=y!=null&&s.b[1]<y&&y<s.b[3]?y:(s.b[1]+s.b[3])/2;let best=null;
+      const xs=[];for(let i=0;i<P.length;i+=2){const j=(i+2)%P.length,x0=P[i],y0=P[i+1],x1=P[j],y1=P[j+1];if((y0<=yy)!==(y1<=yy)) xs.push(x0+(yy-y0)/(y1-y0)*(x1-x0));}
+      xs.sort((a,c)=>a-c);for(let i=0;i+1<xs.length;i+=2) if(!best||xs[i+1]-xs[i]>best[1]-best[0]) best=[xs[i],xs[i+1]];
+      return {k:s.k,n:s.n,p0:s.p0,b:s.b,pt:best?[(best[0]+best[1])/2,yy]:null,w:best?best[1]-best[0]:0};});},y);
+    /* Opera */
+    const opSrc=path.join(SAMP,'opera-ink.pdf');
+    const opOrig=facts(opSrc,{ink:1,find:['132.7226 672.05505 m','133.1846 708.26245 l']});
+    ok('SA0: opera-ink.pdf as the user made it: six Chrome strokes on its page, and the stem’s coordinates are in the content',opOrig.ink[0].length===6&&opOrig.found.length===2,[opOrig.ink,opOrig.found]);
+    await openSa(opSrc);
+    const prOp=await probesSa(698);
+    const stemOp=prOp.find(s=>s.b[2]-s.b[0]<6&&s.b[3]-s.b[1]>40&&s.b[0]<135&&s.b[2]>130);
+    ok('SA1: the scan finds six strokes of Opera’s pen on the page, each with a point inside it, and the T’s stem among them',prOp.length===6&&prOp.every(s=>s.pt&&s.w>0.5)&&!!stemOp&&Math.abs(stemOp.p0[0]-132.72)<0.05&&Math.abs(stemOp.p0[1]-672.06)<0.05,prOp.map(s=>[s.k,s.n,s.b,s.pt,s.w]));
+    const othersOp=prOp.filter(s=>s!==stemOp).slice(0,2);
+    ok('SA2: before the rub the stem’s pixel and two other strokes’ pixels are inked',inkSa(await pxSa(stemOp.pt))&&(await Promise.all(othersOp.map(s=>pxSa(s.pt)))).every(inkSa));
+    const u0Sa=await stepsSa();
+    await rubSa([[126,698],[132,698],[139,698]]);
+    const stemPx=await settleSa(stemOp.pt,true),othPx=await Promise.all(othersOp.map(s=>pxSa(s.pt)));
+    ok('SA3: a short rub across the stem takes that stroke only: its pixel is the page’s, two others keep theirs, one Erase step, one removed entry',whiteSa(stemPx)&&othPx.every(inkSa)&&await stepsSa()===u0Sa+1&&await eSa(()=>__f.History.undo.at(-1).label)==='Erase'&&await eSa(()=>__f.App.clean.ink.length)===1,[stemPx,othPx]);
+    const fOp=await saveSa('sample-opera-erased.pdf'),FOp=facts(fOp,{ink:1,find:['132.7226 672.05505 m','133.1846 708.26245 l']});
+    ok('SA4: saved, the page has five Chrome strokes, not six, and the removed stroke’s coordinates are in no stream',FOp.ink[0].length===5&&FOp.found.length===0&&FOp.images===0,[FOp.ink[0].length,FOp.found,FOp.images]);
+    await openSa(fOp);
+    const reOp=await probesSa();
+    ok('SA5: reopened in Folio the saved file has five strokes, and the Eraser takes the T’s bar, one more',reOp.length===5&&await (async()=>{
+      const t=reOp.reduce((a,s)=>s.b[0]<a.b[0]?s:a),u=await stepsSa();await rubSa([[t.pt[0]-5,t.pt[1]],[t.pt[0],t.pt[1]],[t.pt[0]+5,t.pt[1]]]);
+      const px=await settleSa(t.pt,true);return whiteSa(px)&&await stepsSa()===u+1&&await eSa(()=>__f.App.clean.ink.length)===1;})(),reOp.map(s=>[s.k,s.b]));
+    /* Edge */
+    const edSrc=path.join(SAMP,'edge-ink.pdf'),edOrig=facts(edSrc,{pop:1});
+    ok('SA6: edge-ink.pdf as the user made it: six Ink annotations and six Popups, none orphaned or dangling',JSON.stringify(edOrig.pop[0])===JSON.stringify({ink:6,popup:6,orphan:0,dangling:0}),edOrig.pop);
+    await openSa(edSrc);
+    const g0Sa=await eSa(()=>(__f.App.clean.gone||[]).length),uE0=await stepsSa();
+    await rubSa([[146,700],[153,700],[160,700]]);
+    ok('SA7: a short rub across the first Ink takes that annotation only: one Erase step, one comment gone',await stepsSa()===uE0+1&&await eSa(()=>__f.History.undo.at(-1).label)==='Erase'&&await eSa(()=>__f.App.clean.gone.filter(x=>x.rect).map(x=>x.rect[0].toFixed(1)).join())==='152.0',[uE0,await stepsSa(),await eSa(()=>__f.App.clean.gone)]);
+    const fEd=await saveSa('sample-edge-erased.pdf'),FEd=facts(fEd,{pop:1});
+    ok('SA8: saved, five Ink and five Popup annotations remain, no Popup lacks its Ink and no Ink points to a missing Popup',JSON.stringify(FEd.pop[0])===JSON.stringify({ink:5,popup:5,orphan:0,dangling:0}),FEd.pop);
+    await pSa.close();
   }
   /* ----- Form fields in saved PDFs: the PDF's own values, another copy of the form, fields made in Folio, split parts ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});/* earlier sections are done: free the browser */
@@ -2586,6 +2828,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* S-redact-3: an image wholly under an applied mark, none taken out: its pixels leave the file, not only its Do */
   {const r=await cwSave('images.pdf',{marks:[{id:'cwim1',x:330,y:350,w:170,h:150}]},cwApply),F=facts(r.out,{px:[[0,350,370,470,480]]}),F0=facts(path.join(D7,'images.pdf'));
    ok('an image wholly under an applied mark, with none taken out, is gone from the saved file (one image stream fewer) and the mark is black',r.info.hid===0&&F0.images>=2&&F.images===F0.images-1&&F.px?.[0]?.[4]<30,[r.info,F0.images,F.images,F.px]);}
+  /* v1.3.2 review R1: the Eraser's scan (CrInk.load) must not clean up the shared page: Edit image still reads the page's images afterwards */
+  {const pgR1=await b.newPage({viewport:{width:1400,height:900}});pgR1.on('pageerror',e=>errs.push(e.message));
+   await pgR1.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   await pgR1.goto('http://127.0.0.1:'+HP+'/index.html');await pgR1.waitForFunction(()=>window.__f);
+   const [fcR1]=await Promise.all([pgR1.waitForEvent('filechooser'),pgR1.click('#hmain .tile[data-act="open"]')]);
+   await fcR1.setFiles(path.join(D7,'images.pdf'));await pgR1.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
+   const r1=await pgR1.evaluate(async()=>{const f=__f,fi=__fi,p=f.App.pages[0],m=await f.ImgModel.get(p),g=m?.imgs?.[0];if(!g) return {noImage:true};
+     await f.CrInk.load(p);
+     return Promise.race([fi.ImgOut.pdfFile(p,g,m).then(x=>!!x&&x.blob.size>0),new Promise(r=>setTimeout(()=>r('timeout'),2500))]);});
+   ok('CE15: after the Eraser scanned the page, the page’s images can still be read (Edit image, Copy image)',r1===true,r1);
+   await pgR1.close({runBeforeUnload:false}).catch(()=>{});}
   /* S-redact-7: an image partly under an applied mark can't be taken out, copied or downloaded: the menu, the toast and the shared functions refuse, and the saved file has no unredacted copy */
   {let g7=null;
    const r=await cwSave('images.pdf',{marks:[{id:'cwrm7',x:150,y:250,w:300,h:150}]},async pg=>{
@@ -5435,7 +5688,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await e50(id=>{__f.Lib.open(id);},id50);
   let rd50c=0;for(let i=0;i<25&&rd50c<30;i++){await p50.waitForTimeout(300);rd50c=await red50();}
   const tv50=await e50(async id=>(await __f.Lib.list()).find(d=>d.id===id)?.thumbV,id50);
-  ok('the home page’s thumbnail has the watermark too, and one made before this fix is drawn again when its document opens',rd50>30&&rd50b===0&&rd50c>30&&tv50===2,[rd50,rd50b,rd50c,tv50]);
+  ok('the home page’s thumbnail has the watermark too, and one made before this fix is drawn again when its document opens',rd50>30&&rd50b===0&&rd50c>30&&tv50===3,[rd50,rd50b,rd50c,tv50]);
   await e50(()=>{__f.UserFonts.dialog();});await p50.waitForSelector('.dlg .uf-dlg');
   const [fc5a]=await Promise.all([p50.waitForEvent('filechooser'),p50.click('.dlg button:has-text("Add fonts")')]);await fc5a.setFiles(E.font('DejaVuSansMono.ttf'));
   await p50.waitForFunction(()=>__f.UserFonts.list.length===1,null,{timeout:10000}).catch(()=>{});

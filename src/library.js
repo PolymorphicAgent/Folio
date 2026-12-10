@@ -116,7 +116,7 @@ const Lib={
       const hide=this.hideThumb();let thumb=hide?null:this.thumb;const tk=this.tkey(snap);
       if(!hide&&this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
       if(gen!==this.gen) return;
-      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+      const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:3,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
       await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
       if(gen!==this.gen) return;
       this.keepStored(files,App.sources,id);
@@ -146,11 +146,11 @@ const Lib={
     t.width=0;
     return b;
   },
-  /* what the thumbnail shows: page 1, and the watermark when page 1 has one */
-  tkey(snap){return snap.pages[0]+(WM.on(0)?'\n'+snap.wm:'')+(this.hideThumb()?'\nlocked':'');},
+  /* what the thumbnail shows: page 1, the watermark when page 1 has one, and what was erased from page 1's source page (file comments, Chrome's ink: document state outside the page's JSON) */
+  tkey(snap){return snap.pages[0]+goneKey(App.pages[0])+inkKey(App.pages[0])+(WM.on(0)?'\n'+snap.wm:'')+(this.hideThumb()?'\nlocked':'');},
   /* whether the document's thumbnail is left out (protect.js: a document that asks for a password) */
   hideThumb(){return false;},
-  /* a kept thumbnail drawn before watermarks showed in thumbnails is drawn again, once (after stage 7 part 4) */
+  /* a kept thumbnail drawn before watermarks showed in thumbnails (thumbV 2), or before deleted file comments counted (thumbV 3), is drawn again, once */
   async reThumb(id){
     if(this.hideThumb()) return;
     const gen=this.gen;
@@ -158,7 +158,7 @@ const Lib={
       const b=await this.makeThumb();
       if(!b||gen!==this.gen||App.docId!==id) return;
       this.thumb=b;
-      await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(r.result) S.docs.put({...r.result,thumb:b,thumbV:2});};return r;});
+      await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(r.result) S.docs.put({...r.result,thumb:b,thumbV:3});};return r;});
       Recent.later();
     }catch(e){}
   },
@@ -219,7 +219,7 @@ const Lib={
     let thumb=this.thumb;
     const hide=this.hideThumb();
     if(hide) thumb=null;else if(this.thumbKey!==this.tkey(P.snap)){try{thumb=(await this.makeThumb())||thumb;}catch(e){}}
-    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,thumbV:2,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
+    const meta={id,name,created:now,opened:now,edited:now,size:P.size,pages:App.pages.length,thumb:thumb||null,thumbV:3,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
     await LibDB.tx(['docs','states','files'],'readwrite',S=>{for(const [k,v] of P.files) S.files.put(v,k);S.states.put(P.state,id);S.docs.put(meta);});
     return id;
   },
@@ -267,7 +267,7 @@ const Lib={
       goToPage(Math.max(0,Math.min(App.pages.length-1,vw.cur||0)));
       Inspector.render();bus.emit('doc');this.ui();this.refontAll();
       LibDB.tx(['docs'],'readwrite',S=>S.docs.put({...meta,opened:this.opened})).catch(()=>{});
-      if(WM.on(0)&&meta.thumbV!==2) this.reThumb(id);
+      if((WM.on(0)&&!(meta.thumbV>=2))||(goneKey(App.pages[0])&&!(meta.thumbV>=3))) this.reThumb(id);
       return true;
     }catch(e){
       if(!isCancel(e)) toast(e?.message?String(e.message):'That document couldn’t be opened.',{kind:'err'});
