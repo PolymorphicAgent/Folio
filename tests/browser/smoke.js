@@ -3793,9 +3793,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const FAMX='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',mk26m=(text,tw)=>e17(([text,tw])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,text,false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});if(tw) o.tw=tw;o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,[o.id]);return o.id;},[text,tw]);
    const clr26m=()=>e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.type!=='text');__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
    const warn26m=()=>e17(()=>({w:document.querySelector('.ppi.low')?.textContent||'',n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
+   const wide26=async n=>{if(!process.env.SHOTS) return;const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await SHOT(p17,n);await p17.setViewportSize(vp);await p17.waitForTimeout(500);};/* a very wide window too (D4) */
    await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
    const wa26=await warn26m();
    await SHOT(p17,'s-grapheme-warning.png');
+   await wide26('s-grapheme-warning-wide.png');
    const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26m=path.join(D7,'cluster-q.pdf');await dl26m.saveAs(f26m);const T26m=(facts(f26m).text?.[0]||'').replace(/\s+/g,' '),ts26m=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once), the toast says 2 characters became "?", and the file reads "? ? x"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&/2 characters the standard fonts can\u2019t show became \u201C\?\u201D/.test(ts26m)&&/x\? \? x/.test(T26m),[wa26,ts26m,T26m]);
@@ -3810,6 +3812,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};});
    await e17(()=>__f.Print.run(__f.App.pages,72));
    const pn26=await e17(()=>({n:window.__prN,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+   await SHOT(p17,'s-grapheme-print-toast.png');await wide26('s-grapheme-print-toast-wide.png');
    await e17(()=>window.dispatchEvent(new Event('afterprint')));await clr26m();
    await mk26m('plain text only');
    await e17(()=>__f.Print.run(__f.App.pages,72));
@@ -3823,6 +3826,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await p17.waitForFunction(()=>window.__svB.length&&[...document.querySelectorAll('.toast')].some(t=>/saved as/.test(t.textContent)),null,{timeout:60000});
    const pi26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await SHOT(p17,'s-grapheme-pageimg-toast.png');
+   await wide26('s-grapheme-pageimg-toast-wide.png');
    await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
    await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
    const tx26=await e17(async()=>({t:await window.__svB[0][0].text(),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
