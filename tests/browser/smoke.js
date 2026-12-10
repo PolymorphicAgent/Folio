@@ -2250,6 +2250,35 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
     await pF.close();
+    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone */
+    {
+      const pTv=await b.newPage({viewport:{width:1400,height:1000}});pTv.on('pageerror',e=>errs.push(e.message));
+      await pTv.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      const eTv=(f,a)=>pTv.evaluate(f,a);
+      await pTv.goto('http://127.0.0.1:'+HP+'/index.html');await pTv.waitForFunction(()=>window.__f);
+      const [fcTv]=await Promise.all([pTv.waitForEvent('filechooser'),pTv.click('#hmain .tile[data-act="open"]')]);await fcTv.setFiles(path.join(D7,'comments.pdf'));
+      await pTv.waitForFunction(()=>__f.App.docName==='comments.pdf'&&__f.FileCm.list.length>=10,null,{timeout:15000});
+      const savedTv=()=>pTv.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t&&__f.Lib.st==='saved',null,{timeout:12000}).catch(()=>{});
+      const oldTv=()=>eTv(async()=>{const f=__f,id=f.App.docId;await f.Docs.close(id);
+        const c=document.createElement('canvas');c.width=150;c.height=194;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,150,194);const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',0.8));
+        await f.LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{S.docs.put({...r.result,thumb:bl,thumbV:2});};return r;});
+        return {id,len:bl.size};});
+      const recTv=id=>eTv(async id=>{const e=(await __f.Lib.list()).find(d=>d.id===id);return {v:e?.thumbV,len:e?.thumb?.size||0};},id);
+      await savedTv();
+      const ctl=await oldTv();
+      await eTv(id=>{__f.Lib.open(id);},ctl.id);
+      await pTv.waitForFunction(id=>__f.App.docId===id&&__f.App.pages.length>0,ctl.id,{timeout:15000});await pTv.waitForTimeout(2500);
+      const ctlR=await recTv(ctl.id);
+      ok('RR3 control: a thumbV 2 record with no watermark and no deleted comment on page 1 is left alone when opened',ctlR.v===2&&ctlR.len===ctl.len,[ctl,ctlR]);
+      await eTv(()=>{const f=__f,e=f.FileCm.list.find(x=>x.si===0&&x.src===f.App.pages[0].src&&x.rect);f.History.push('Delete comment');f.FileCm.drop([e.id]);});
+      await savedTv();
+      const gk=await eTv(()=>(__f.App.clean.gone||[]).filter(g=>g.src===__f.App.pages[0].src&&g.si===__f.App.pages[0].si).length);
+      const old=await oldTv();
+      await eTv(id=>{__f.Lib.open(id);},old.id);
+      let rTv={v:2,len:old.len};for(let i=0;i<25&&rTv.v!==3;i++){await pTv.waitForTimeout(300);rTv=await recTv(old.id);}
+      ok('RR3: a thumbV 2 record whose page 1 has deleted file comments is drawn again when opened (thumbV 3, not the stand-in)',!!gk&&rTv.v===3&&rTv.len!==old.len,[gk,old,rTv]);
+      await pTv.close();
+    }
     /* a document of its own: a polygon, a polyline, a squiggly, a diagonal line and a two-list ink */
     const pG=await b.newPage({viewport:{width:1400,height:1000}});pG.on('pageerror',e=>errs.push(e.message));
     await pG.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -5632,7 +5661,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await e50(id=>{__f.Lib.open(id);},id50);
   let rd50c=0;for(let i=0;i<25&&rd50c<30;i++){await p50.waitForTimeout(300);rd50c=await red50();}
   const tv50=await e50(async id=>(await __f.Lib.list()).find(d=>d.id===id)?.thumbV,id50);
-  ok('the home page’s thumbnail has the watermark too, and one made before this fix is drawn again when its document opens',rd50>30&&rd50b===0&&rd50c>30&&tv50===2,[rd50,rd50b,rd50c,tv50]);
+  ok('the home page’s thumbnail has the watermark too, and one made before this fix is drawn again when its document opens',rd50>30&&rd50b===0&&rd50c>30&&tv50===3,[rd50,rd50b,rd50c,tv50]);
   await e50(()=>{__f.UserFonts.dialog();});await p50.waitForSelector('.dlg .uf-dlg');
   const [fc5a]=await Promise.all([p50.waitForEvent('filechooser'),p50.click('.dlg button:has-text("Add fonts")')]);await fc5a.setFiles(E.font('DejaVuSansMono.ttf'));
   await p50.waitForFunction(()=>__f.UserFonts.list.length===1,null,{timeout:10000}).catch(()=>{});

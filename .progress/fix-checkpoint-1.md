@@ -254,15 +254,20 @@ Opus re-review of fix round 1 (f70e9fe): no must-fix or should-fix defect (one s
 by its skeptic); three nits. The nits and the main session's decisions are in rv132_fixes2.md in the main session's scratch
 folder (the fix round's prompt names it). One group: A (RR1, RR3). RR2 and RR4 are docs the main session words at release prep.
 
-- [ ] RR1 csDropInk treats a second h on a closed path as a no-op, as crinkScan and crRecAdd do (k stays aligned)
-- [ ] RR3 records are written with thumbV 3; opening an older record whose page 1 has deleted file comments redraws its thumbnail
+- [x] RR1 csDropInk treats a second h on a closed path as a no-op, as crinkScan and crRecAdd do (k stays aligned)
+- [x] RR3 records are written with thumbV 3; opening an older record whose page 1 has deleted file comments redraws its thumbnail
 - [ ] RR2 (main session, release prep) drawing.md: the measured 0.00003 px is transform noise on crink.pdf (two-decimal
   coordinates); real files' stored p0 and b are off by up to 0.005 pt (the Opera sample reaches 0.00500 pt), so 0.05*s is a tenfold margin
 - [ ] RR4 (main session, release prep) status.md's Chrome ink line keeps saying the real PDF.js 3.11 build isn't covered by the suite yet
 
+- Review round 2, group A (RR1, RR3): RR1 csDropInk's second h is a no-op on a closed path (an m or l after the close stays bad); unit check
+  in the csDropInk block (fails on the old line) plus a crinkScan `h h` agreement check in both builds. RR3 records are written with thumbV 3;
+  open() redraws when (watermark and thumbV<2) or (page 1 has deleted comments and thumbV<3). Smoke RR3 control + RR3 (after the Eraser's
+  file-comment section; the watermark check now expects 3); RR3 fails with the old library.js. Unit 512 passed; part 2: 444 passed.
+
 ## Next step
 
-Review round 2, group A (RR1, RR3).
+Review round 2 is done except RR2 and RR4 (main session, release prep).
 
 ## Wrap-up (2026-12-09, test run lane)
 

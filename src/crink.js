@@ -85,7 +85,7 @@ function csDropInk(ops,gone){
     seg||=(seg={P:[],idx:[],closed:false,bad:false});
     if(seg.bad) return;
     seg.idx.push(i);
-    if(kind==='h'){if(!seg.P.length||seg.closed) seg.bad=true;else seg.closed=true;return;}
+    if(kind==='h'){if(!seg.P.length) seg.bad=true;else seg.closed=true;return;}
     if(kind==='x'||a.length<2||typeof a[0]!=='number'||typeof a[1]!=='number'||seg.closed||(kind==='m')!==!seg.P.length){seg.bad=true;return;}
     seg.P.push(T[0]*a[0]+T[2]*a[1]+T[4],T[1]*a[0]+T[3]*a[1]+T[5]);
   };
