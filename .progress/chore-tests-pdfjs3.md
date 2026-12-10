@@ -107,3 +107,4 @@ Step 3 (T6): npm run setup installs everything (npm ci, playwright install chrom
 - In page.evaluate code use plain DOM, never Playwright-only selectors.
 - Name log files with the prefix chore-tests-pdfjs3- in your own scratch folder, and take counts from your own run: the
   other lane runs suites at the same time.
+- T6 check: docs, package.json and setup.py match the code (testenv, page.py, hashes file, Firefox copy path); setup.py docstring named the wrong folder for the Firefox copy, fixed. No src/ change, so no check to break.

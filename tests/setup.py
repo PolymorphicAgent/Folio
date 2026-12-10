@@ -2,7 +2,7 @@
 makes sure the shared test tools exist. Run once per worktree; quick when they do.
  1. the virtual environment tests/.venv in the main checkout, with requirements.txt
  2. the test fonts (fetch_fonts.py)
- 3. on Windows, a copy of Playwright's full Chromium (and of Firefox) in tests/.cache/chrome/chromium-<revision>, because Playwright's own copy
+ 3. on Windows, a copy of Playwright's full Chromium in tests/.cache/chrome/chromium-<revision> (and of Firefox in tests/.cache/firefox/firefox-<revision>), because Playwright's own copy
     under AppData does not start from Node here (SxS error, spawn UNKNOWN) while a copy elsewhere does. The forced-dark section
     needs it. The revision is the pinned Playwright's (node_modules/playwright-core/browsers.json). The copy is made in a
     temporary sibling folder and renamed into place, so a half-finished copy never looks complete."""
