@@ -113,7 +113,7 @@ function catchSections(src) {
 async function main() {
   const t0 = Date.now();
   if(!['chromium', 'firefox', 'webkit'].includes(E.BROWSER)) { console.error('FOLIO_BROWSER is chromium, firefox or webkit'); return 2; }
-  console.log('Browser:', E.BROWSER + (E.BROWSER === 'chromium' ? '' : ' (a first run: the Chromium-only sections skip, see docs/testing.md)'));
+  console.log('Browser:', E.BROWSER + (E.BROWSER === 'chromium' ? '' : ' (a first run: what needs page.pdf() or forced dark mode (Chromium only) skips and is named in the last line, see docs/testing.md)'));
   const built = path.join(E.ROOT, 'dist', 'folio.html');
   if(!fs.existsSync(built)) { console.error('dist/folio.html is missing: run bash build.sh first'); return 2; }
   const D = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-browser-'));

@@ -2,7 +2,7 @@
 const path=require('path'),fs=require('fs'),os=require('os');
 const E=require(path.join(__dirname,'..','testenv'));
 const PW=require(path.join(E.HERE,'node_modules','playwright')),{chromium}=PW;
-/* the browser under test (FOLIO_BROWSER: chromium, the default, firefox or webkit); the Chromium-only sections check CHROMIUM and say so when they skip */
+/* the browser under test (FOLIO_BROWSER: chromium, the default, firefox or webkit); what needs Chromium (page.pdf(), forced dark, the clipboard grant) checks CHROMIUM and is named in the final 'skipped:' line when it doesn't run */
 const BN=E.BROWSER,CHROMIUM=BN==='chromium';
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
@@ -45,6 +45,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* the mode is real: the page runs the PDF.js build the run asked for, with Folio's own loader (3.11.174 in mode 3) */
   const PJV=await ev(()=>({v:pdfjsLib.version,w:pdfjsLib.GlobalWorkerOptions.workerSrc}));
   ok('the page runs the PDF.js build of the run’s mode (3.11.174 with its own worker file in mode 3, 5.x in mode 5)',PDFJS3?PJV.v==='3.11.174'&&/pdf\.worker\.min\.js$/.test(PJV.w):/^5\./.test(PJV.v),PJV);
+  /* ...and a real background worker runs: PDF.js falls back to a main-thread fake worker without a word when new Worker fails (a wrong MIME type, a bad address) */
+  const PJW=await ev(()=>pdfWorker().promise.then(()=>!!PDFW._webWorker));
+  ok('PDF.js runs its worker in the background, not the main-thread fallback (the worker file is served and starts)',PJW===true&&(!PDFJS3||PJV.w==='./pdf.worker.min.js'),[PJW,PJV.w]);
   await pg.click('#rail [data-group="comment"]');
   ok('comment tools in the strip (Shapes and Measure are split buttons)',(await pg.$$eval('#strip [data-tool]',b=>b.length))===12);
   const L2=await line('Revenue grew');
@@ -4164,6 +4167,7 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   const NB20=`<!doctype html><html><head><meta charset="utf-8"><style>${FF20}body{margin:40px;font-family:'DejaVu Sans',sans-serif}.cell{display:flex;gap:8px}.prompt{font:13px/17px 'DejaVu Sans Mono',monospace;color:#307fc1;width:60px;text-align:right;padding-top:5px}.ed{flex:1;background:#f5f5f5;border:1px solid #e0e0e0;padding:4px 6px}pre{margin:0;font:13px/17px 'DejaVu Sans Mono',monospace;color:#212121}.c1{color:#408080;font-style:italic}.k{color:#008000;font-weight:bold}</style></head><body><div class="cell"><div class="prompt">[ ]:</div><div class="ed"><pre><span class="c1"># import required libraries</span>
 <span class="k">import</span> numpy <span class="k">as</span> np
 <span class="k">import</span> scipy.signal <span class="k">as</span> sig</pre></div></div></body></html>`;
+  if(!CHROMIUM) skips.push('An edit in a PDF printed by Chrome (Chromium only, page.pdf)');else{
   {const pn=await b.newPage();await pn.setContent(NB20);await pn.evaluate(()=>document.fonts.ready);require('fs').writeFileSync(path.join(D7,'nb.pdf'),await pn.pdf({format:'Letter',printBackground:true}));await pn.close();}
   require('fs').writeFileSync(path.join(D7,'nchk.py'),`import sys,json,pypdfium2 as pdfium,pikepdf
 f=sys.argv[1];d=pdfium.PdfDocument(f);pg=d[0];tp=pg.get_textpage();t=tp.get_text_range();i=t.find('sinnal');out={'text':t}
@@ -4196,6 +4200,7 @@ print(json.dumps(out))`);
   const f30=path.join(D7,'nb-edited.pdf');await dl30.saveAs(f30);
   let n30={};try{n30=JSON.parse(PYX([`${path.join(D7,'nchk.py')}`,`${f30}`]).toString());}catch(e){console.log('nchk failed',String(e.stderr||e).slice(-300));}
   ok('saved: the new letter is in its line and drawn like its neighbour, from the subset that has it (not Courier)',/scipy\.sinnal/.test(n30.text||'')&&!!n30.ink&&n30.ink[0]>20&&Math.abs(n30.ink[0]-n30.ink[1])<=0.25*n30.ink[1]&&!(n30.fonts||[]).some(x=>/Courier/.test(x)),n30);
+  }
   /* ----- Stage 5 part 1: the logo goes home and keeps the document; palettes; the color-scheme declarations ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p21=await b.newPage({viewport:{width:1400,height:900}});p21.on('pageerror',e=>errs.push(e.message));
@@ -4512,7 +4517,7 @@ print(json.dumps(out))`);
   ok('a strip too narrow for its tools puts the rest in a More menu, which shows the tool in use',s26.more&&s26.fits&&/marea/.test(s26.hid)&&m26.some(t=>/^Area/.test(t))&&s26b.tool==='marea'&&s26b.on==='true',[s26,m26,s26b]);
   await p26.setViewportSize({width:1300,height:900});
   /* ----- Stage 5 part 4: Add fonts… (DejaVu Sans Mono stands in for the user's Consolas) ----- */
-  await open26(path.join(D7,'nb.pdf'));
+  await open26(path.join(D7,CHROMIUM?'nb.pdf':'test.pdf'));
   await p26.click('#rail [data-group="edit"]');await p26.click('#strip [data-act="fonts"]');await p26.waitForSelector('.dlg .uf-dlg');
   const [fc43]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('.dlg button:has-text("Add fonts")')]);await fc43.setFiles(E.font('DejaVuSansMono.ttf'));
   await p26.waitForFunction(()=>document.querySelectorAll('.dlg .uf-row').length===1,null,{timeout:10000}).catch(()=>{});
@@ -4546,6 +4551,7 @@ print(json.dumps(out))`);
   ok('a text box in a user font that was removed paints in its standard family with the page\u2019s other objects, keeps its font name, and measures without error',/Folio U/.test((rm26.withF))&&!rm26.gone.err&&!/Folio U/.test(rm26.gone.a)&&/Times|serif/i.test(rm26.gone.a)&&rm26.gone.b!==''&&rm26.gone.keep&&rm26.gone.face==null&&/^std:/.test(rm26.gone.cur)&&rm26.gone.w>0,rm26);
   ok('saved without the font: the text box is in a standard font and the text is there',(RF26.fonts||[]).length>0&&(RF26.fonts||[]).includes('/Times-Roman')&&/Removed font/.test(RF26.text||'')&&/After it/.test(RF26.text||''),RF26);
   ok('adding the font back gives the text box its font again, and a painting error in one object leaves the others painted',/Folio U/.test(rb26.fam)&&!rb26.err&&rb26.warned>=1&&rb26.after==='Painted after',rb26);
+  if(!CHROMIUM) skips.push('Add fonts: an edit in the printed notebook PDF (Chromium only)');else{
   await p26.click('#desk',{position:{x:5,y:5}});await p26.keyboard.press('Control+0');await p26.waitForTimeout(500);
   const cp26=await e26(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/signal/.test(l.text));return l&&{x:r.left+(l.ux0+60)*z,y:r.top+(l.uy-0.3*l.size)*z};});
   await p26.keyboard.press('e');await p26.mouse.click(cp26.x,cp26.y);await p26.waitForTimeout(500);
@@ -4555,6 +4561,7 @@ print(json.dumps(out))`);
   await save26(path.join(D7,'nb-userfont.pdf'));
   let U26={};try{U26=JSON.parse(PYX([`-c`,`import sys,json,pikepdf,pypdfium2 as pd;P=pikepdf.open(sys.argv[1]);f=[str(v.get('/BaseFont')) for v in P.pages[0].Resources.Font.values()];t=pd.PdfDocument(sys.argv[1])[0].get_textpage().get_text_range();print(json.dumps({'fonts':f,'text':t}))`,`${path.join(D7,'nb-userfont.pdf')}`]).toString());}catch(e){}
   ok('saved: the added font is embedded for that letter, and the line reads right',(U26.fonts||[]).includes('/DejaVuSansMono')&&/scipy\.Zignal/.test(U26.text||''),U26.fonts);
+  }
   await p26.reload();await p26.waitForFunction(()=>window.__f);await p26.waitForTimeout(700);
   const r26=await e26(()=>__f.UserFonts.list.map(x=>x.family+' '+x.st));
   await e26(()=>{__f.App.dirty=false;});
@@ -4627,6 +4634,7 @@ print(json.dumps(out))`);
   if(bar27.dlg) await p27.click('.dlg footer .btn.primary');
   ok('the floating bar’s font menu has More fonts…, which opens the chooser and leaves the menu showing the font',!!sel27&&bar27.dlg&&bar27.v!=='more',bar27);
   await e27(()=>{__f.App.dirty=false;});
+  if(!CHROMIUM) skips.push('Before stage 6: an edit in the printed notebook PDF (Chromium only)');else{
   const [fc46]=await Promise.all([p27.waitForEvent('filechooser'),p27.click('#top [data-act="open"]')]);await fc46.setFiles(path.join(D7,'nb.pdf'));
   await p27.waitForFunction(()=>__f.App.docName==='nb.pdf'&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
   await p27.click('#desk',{position:{x:5,y:5}});await p27.keyboard.press('Control+0');await p27.waitForTimeout(500);
@@ -4635,6 +4643,7 @@ print(json.dumps(out))`);
   await p27.keyboard.press('Control+a');await p27.keyboard.type('import scipy.sinnal as sig');await p27.keyboard.press('Escape');await p27.waitForTimeout(1200);
   const o27=await e27(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.Sel.set(p.id,[o.id]);f.FontPick.apply([o],p,'std:serif',null,'panel');const a={pf:!!o.pf,pf0:!!o.pf0,font:o.font};f.FontPick.apply([o],p,'pdf',null,'panel');return {a,b:{pf:!!o.pf,tw:o.tw||null}};});
   ok('the font detected for edited PDF text can be overridden, and the chooser brings it back',!o27.a.pf&&o27.a.pf0&&o27.a.font==='serif'&&o27.b.pf&&o27.b.tw===null,o27);
+  }
   /* ----- PostScript (CFF) fonts and font collections: added, used for text, embedded as CIDFontType0 with FontFile3 ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   PYX([`-c`,`import sys;from fontTools.ttLib import TTFont;from fontTools.ttLib.ttCollection import TTCollection;lm=sys.argv[1]+'/';c=TTCollection();c.fonts=[TTFont(lm+'lmroman10-regular.otf'),TTFont(lm+'lmroman10-bold.otf')];c.save(sys.argv[2])`,`${E.font('')}`,`${path.join(D7,'lm.otc')}`]);
@@ -5859,14 +5868,14 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.print footer .btn.primary');
   await p70.waitForFunction(()=>window.__pr,null,{timeout:60000}).catch(()=>{});
   const pr70=await e70(()=>window.__pr);
-  const pdf70=await p70.pdf({preferCSSPageSize:true});require('fs').writeFileSync(path.join(D7,'printed.pdf'),pdf70);
-  const sz70=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;q=pikepdf.open(sys.argv[1]);print(json.dumps([[round(float(p.mediabox[2])-float(p.mediabox[0])),round(float(p.mediabox[3])-float(p.mediabox[1])),len(list(p.images))] for p in q.pages]))`,`${path.join(D7,'printed.pdf')}`]).toString());
+  let sz70=null;if(!CHROMIUM) skips.push('Print: the printed PDF and the browser’s own print (Chromium only, page.pdf)');else{const pdf70=await p70.pdf({preferCSSPageSize:true});require('fs').writeFileSync(path.join(D7,'printed.pdf'),pdf70);
+  sz70=JSON.parse(PYX([`-c`,`import pikepdf,json,sys;q=pikepdf.open(sys.argv[1]);print(json.dumps([[round(float(p.mediabox[2])-float(p.mediabox[0])),round(float(p.mediabox[3])-float(p.mediabox[1])),len(list(p.images))] for p in q.pages]))`,`${path.join(D7,'printed.pdf')}`]).toString());}
   await e70(()=>window.dispatchEvent(new Event('afterprint')));await p70.waitForTimeout(150);
   const gone70=await e70(()=>!document.getElementById('print-pages')&&!document.getElementById('print-css')&&!document.body.classList.contains('printing'));
-  const own70=await p70.pdf();require('fs').writeFileSync(path.join(D7,'own.pdf'),own70);
-  const tx70=PYX([`-c`,`import pypdfium2 as p,sys;d=p.PdfDocument(sys.argv[1]);print(d[0].get_textpage().get_text_range())`,`${path.join(D7,'own.pdf')}`]).toString();
+  let tx70='';if(CHROMIUM){const own70=await p70.pdf();require('fs').writeFileSync(path.join(D7,'own.pdf'),own70);
+  tx70=PYX([`-c`,`import pypdfium2 as p,sys;d=p.PdfDocument(sys.argv[1]);print(d[0].get_textpage().get_text_range())`,`${path.join(D7,'own.pdf')}`]).toString();}
   ok('Print (Ctrl+P) prints the pages as they’d download, each at its own size (the landscape page landscape), then cleans up; the browser’s own print prints a note pointing to it',
-    pd70.segs.includes('All 6 pages')&&pd70.segs.includes('Page 1')&&pr70?.n===6&&pr70.on&&pr70.loaded&&pr70.pages[3]==='fp7920x6120'&&/@page fp7920x6120\{size:792pt 612pt/.test(pr70.css)&&sz70.length===6&&sz70[3][0]===792&&sz70[3][1]===612&&sz70[0][0]===612&&sz70[0][1]===792&&sz70.every(x=>x[2]===1)&&gone70&&/usePrintinFolio/.test(tx70.replace(/\s+/g,'')),[pd70,pr70,sz70,gone70,tx70.slice(0,90)]);
+    pd70.segs.includes('All 6 pages')&&pd70.segs.includes('Page 1')&&pr70?.n===6&&pr70.on&&pr70.loaded&&pr70.pages[3]==='fp7920x6120'&&/@page fp7920x6120\{size:792pt 612pt/.test(pr70.css)&&(!CHROMIUM||(sz70.length===6&&sz70[3][0]===792&&sz70[3][1]===612&&sz70[0][0]===612&&sz70[0][1]===792&&sz70.every(x=>x[2]===1)))&&gone70&&(!CHROMIUM||/usePrintinFolio/.test(tx70.replace(/\s+/g,''))),[pd70,pr70,sz70,gone70,tx70.slice(0,90)]);
   await e70(()=>{window.__pr=null;});
   await p70.keyboard.press('Control+p');await p70.waitForSelector('.dlg.print');
   await p70.click('.dlg.print .seg button:text-is("Pages")');await p70.fill('.dlg.print .pr-range input','2, 4');
