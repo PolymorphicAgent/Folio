@@ -149,7 +149,9 @@ A (W1), B (W2, W3, W4, WN1, WN2, WN3).
 
 ## Next step
 
-Opus re-review of the fix round (main session)
+Re-review of fix round 2 (2026-12-10): one docs finding (testing.md's AE2 line misread its log) and a nit (WebKit's part
+times), both fixed by the main session. Then (main session): merge main (v1.3.2) in, resolve page.py and status.md,
+run all suites in modes 3 and 5, browser check, release prep, merge.
 
 ## Gotchas
 
