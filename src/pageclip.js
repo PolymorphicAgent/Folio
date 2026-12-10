@@ -76,5 +76,227 @@ function pcLinks(pages,idMap,foreign){
 }
 /* ===== end of page clipboard ===== */
 
-/* The clipboard of pages: what is held (read-only once committed), outside App so it survives document switches. Step 2 fills it in. */
-const PageClip={stamp:null,pages:null,doc:null,cut:false,loose:false,gen:0,ready:null};
+/* The clipboard of pages: what is held. Read-only once committed (a paste starts from deep copies), and outside App, so it survives
+   document switches and closes. stamp: the text written to the system clipboard; pend: a capture still running ({stamp,gen,done});
+   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the stamp could not be written, so any paste counts. */
+const PageClip={stamp:null,pages:null,doc:null,cut:false,vals:null,recs:null,srcs:null,assets:null,loose:false,gen:0,pend:null,mv:null};
+const pcRestricted=()=>{
+  if(!App.protect?.lock) return false;
+  toast('The file’s author limited this document. Unlock it in Password to copy its pages.',{action:{label:'Password',run:()=>Protect.dialog()}});
+  return true;
+};
+/* The core check after every await of a paste: the same document is in front and nothing covers it */
+const pcOk=doc=>App.docId===doc&&!Docs.entry(doc)?.parked&&!Home.on&&!Dialog.stack.length&&App.pages.length>0;
+const pcNsOf=(k,src)=>{const m=String(k).slice(src.length+1).match(/^(.*)@(d\w+)$/);return m?{name:m[1],ns:m[2]}:{name:String(k).slice(src.length+1),ns:''};};
+Object.assign(PageClip,{
+  /* Copy pages. Everything that depends on the document's state is taken now, in the event; the typed values and the removed
+     annotations follow after a few awaits. Returns null when refused (nothing changes), else {stamp, done}: done resolves true
+     when the capture was committed, false when it was stopped (the previous clip stays as it was) */
+  copy(list,o={}){
+    if(!list.length||!App.pages.length) return null;
+    if(pcRestricted()) return null;
+    if(o.cut&&list.length>=App.pages.length){toast('A document needs at least one page.');return null;}
+    const doc=App.docId,gen=++this.gen,stamp='folio:pages:'+uid('c');
+    const pages=list.map(p=>pcClone(p));
+    for(const p of pages) for(const x of p.objs||[]){
+      if(x.pf&&!x.pf.bn){const bn=PdfFonts.of(x)?.bn;if(bn) x.pf.bn=bn;}
+      if(x.pf0&&!x.pf0.bn){const bn=PdfFonts.of({pf:x.pf0})?.bn;if(bn) x.pf0.bn=bn;}
+    }
+    const js=JSON.stringify(pages),assets=[...App.assets.values()].filter(a=>js.includes(a.id)).map(a=>({...a,url:null}));
+    const vals={},srcs={},recs={};
+    for(const p of pages){
+      if(p.src==null) continue;
+      const pre=p.src+':',ns=p.fdup||'';
+      for(const k of Object.keys(App.fields||{})) if(k.startsWith(pre)&&pcNsOf(k,p.src).ns===ns) vals[k]=pcClone(App.fields[k]);
+      if(!srcs[p.src]){
+        const s=App.sources.get(p.src);
+        if(s) srcs[p.src]={id:s.id,name:s.name,encrypted:s.encrypted,bytes:s.bytes,password:s.password,decP:s.decP,decd:s.decd};
+        recs[p.src]=pcRecs(App.clean,p.src);
+      }
+    }
+    const snap={pages,assets,vals,srcs,recs,list:list.slice()},done=this.finish(snap,{doc,gen,stamp,cut:!!o.cut}).finally(()=>{if(this.pend?.gen===gen) this.pend=null;});
+    this.pend={stamp,gen,done};
+    return {stamp,done};
+  },
+  async finish(snap,o){
+    const alive=()=>App.docId===o.doc&&this.gen===o.gen&&!Docs.entry(o.doc)?.parked;
+    const stop=()=>{if(this.gen===o.gen&&App.docId!==o.doc) toast('Copying stopped: another document came to the front.');return false;};
+    try{
+      const models=await Promise.all(snap.pages.map(p=>FieldModel.get(p)));
+      if(!alive()) return stop();
+      if(models.every((m,i)=>m||snap.pages[i].src==null)){
+        const keep=new Set();
+        snap.pages.forEach((p,i)=>{for(const f of models[i]?.fields||[]) keep.add(pcKey(p.src,f.name,p.fdup||''));});
+        for(const k of Object.keys(snap.vals)) if(!keep.has(k)) delete snap.vals[k];
+      }
+      const cl=App.clean||{};
+      if(cl.annots||cl.files){
+        for(const p of snap.pages){
+          const src=App.sources.get(p.src);
+          if(!src) continue;
+          let anns=[];
+          try{anns=await (await src.pdf.getPage(p.si+1)).getAnnotations({intent:'display'});}catch(e){}
+          if(!alive()) return stop();
+          const R=snap.recs[p.src],have=new Set(R.gone.map(x=>x.a));
+          for(const a of anns){
+            if(!a.id||!a.rect||have.has(String(a.id))) continue;
+            const hide=cl.annots?!['Widget','Link','Popup'].includes(a.subtype):a.subtype==='FileAttachment';
+            if(!hide) continue;
+            have.add(String(a.id));R.gone.push({a:String(a.id),si:p.si,rect:[...a.rect],field:false});
+          }
+        }
+      }
+      if(!alive()) return stop();
+      Object.assign(this,{stamp:o.stamp,pages:snap.pages,doc:o.doc,cut:o.cut,vals:snap.vals,recs:snap.recs,srcs:snap.srcs,assets:snap.assets,mv:null});
+      Clip.loose=false;/* the desk's paste must not take this for Folio's object copy */
+      return true;
+    }catch(e){console.warn('page copy',e);return false;}
+  },
+  /* The focused thumb's page wins in the sidebar (as its Delete key does) */
+  sideTarget(){
+    const p=document.activeElement?.closest?.('#thumbs .thumb')?._v?.p;
+    if(p&&App.pages.includes(p)&&!PageSel.has(p.id)) PageSel.set([p.id],p.id);
+    return PageSel.target();
+  },
+  /* Where the focus goes after a sidebar paste or cut, so the keyboard can go on */
+  refocus(id){
+    const b=Thumbs.views.get(id)?.btn;
+    if(b) b.focus({preventScroll:true});
+  },
+  /* The page menu's Copy: the stamp goes to the system clipboard by hand; until that worked, any paste counts */
+  menuCopy(list){
+    const r=this.copy(list);
+    if(!r) return;
+    this.loose=true;
+    try{navigator.clipboard.writeText(r.stamp).then(()=>{this.loose=false;},()=>{});}catch(e){}
+  },
+  /* Cut: copy completely, then take the pages out (one undo step); a later paste into the same document puts them back (a move) */
+  async cut(list,o={}){
+    const r=this.copy(list,{cut:true});
+    return !!r&&(await r.done)&&this.removeCut(list,o.side);
+  },
+  removeCut(list,side){
+    const doc=App.docId;
+    if(this.doc!==doc||!pcOk(doc)) return false;
+    const live=list.filter(p=>App.pages.includes(p));
+    if(live.length!==list.length||!Pages.remove(live,{msg:'cut'})) return false;
+    this.mv={ids:live.map(p=>p.id),kept:new Set(fieldNames()),used:false,doc};
+    if(side) this.refocus(PageSel.list()[0]?.id);
+    return true;
+  },
+  held(){return !!(this.stamp||this.pend);},
+  /* Paste after the selection (or the current page). Returns the new pages' ids, or null. o.side: the sidebar's, which keeps the focus on a thumb */
+  async paste(o={}){
+    if(this.pend) await this.pend.done.catch(()=>{});
+    if(!this.stamp) return null;
+    const doc=App.docId;
+    if(!pcOk(doc)) return null;
+    if(this.doc!==doc){toast('Pasting pages into another document isn’t ready yet.');return null;}
+    await FormNames.q;
+    if(!pcOk(doc)||this.doc!==doc) return null;
+    /* the first paste after a cut, while the cut pages are still out, puts the pages themselves back */
+    const mv=this.mv,move=!!(this.cut&&mv&&!mv.used&&mv.doc===doc&&!this.pages.some(p=>App.pages.some(q=>q.id===p.id)));
+    if(mv) mv.used=true;
+    for(const p of this.pages) if(p.src!=null&&!App.sources.has(p.src)){toast('Those pages’ document is no longer open.');return null;}
+    let pages,idMap=new Map(),vals={};
+    if(move){
+      pages=pcClone(this.pages);
+      const now=fieldNames(),other=new Set(),taken=new Set();
+      for(const n of now){
+        if(!mv.kept.has(n)){taken.add(n);continue;}
+        const mine=pages.flatMap(p=>p.objs).find(x=>x.type==='field'&&x.name===n),theirs=sameName(n)[0]?.o;
+        if(mine&&theirs&&mine.kind!==theirs.kind) other.add(n);
+      }
+      for(const n of other) taken.add(n);
+      const r=pcRename(pages,taken,dupName);
+      pages=r.pages;
+      for(const x of pages.flatMap(p=>p.objs)) if(x.type==='field'&&!r.map.has(x.name)){
+        const theirs=sameName(x.name).find(e=>e.o.kind===x.kind);
+        if(theirs&&now.has(x.name)) x.value=theirs.o.value;/* a name a kept page still uses rejoins it: its value is the field's current one */
+      }
+    }else{
+      const orig=pcClone(this.pages),copies=orig.map(p=>clonePage(p));
+      orig.forEach((p,i)=>idMap.set(p.id,copies[i].id));
+      const ns=pcNs(orig,{pages:App.pages,keys:Object.keys(App.fields||{})},()=>uid('d'));
+      orig.forEach((p,i)=>{
+        if(p.src==null) return;
+        const nn=ns.get(p.src+'|'+(p.fdup||''))||'',c=copies[i];
+        if(nn) c.fdup=nn;else delete c.fdup;
+      });
+      for(const k of Object.keys(this.vals)){
+        const src=k.slice(0,k.indexOf(':')),{name,ns:on}=pcNsOf(k,src),nn=ns.get(src+'|'+on);
+        if(nn===undefined) continue;
+        vals[pcKey(src,name,nn)]=pcClone(this.vals[k]);
+      }
+      pages=pcRename(copies,fieldNames(),dupName).pages;
+      pages=pcLinks(pages,idMap,false).pages;
+    }
+    for(const a of this.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
+    /* one synchronous block: one undo step covers the pages and their values */
+    const at=Pages.after();
+    Pages.begin(Pages.label(pages.length,'Paste'));
+    if(Object.keys(vals).length) App.fields={...App.fields,...vals};
+    App.pages.splice(at,0,...pages);
+    const ids=pages.map(p=>p.id);
+    PageSel.set(ids,ids[0]);
+    Pages.done(ids[0]);
+    if(o.side) this.refocus(ids[0]);
+    for(const p of pages) Lib.refontPage(p).then(b=>{if(b&&App.pages.includes(p)) Viewer.refresh(p);}).catch(()=>{});
+    return ids;
+  }
+});
+/* Native copy, cut and paste events, never Keys.bind (a bound key that doesn't return false is cancelled, and with it the event).
+   They act in Organize and on a focused thumb of the sidebar; objects.js's own listeners return early there */
+function pcWhere(e){
+  if(e.defaultPrevented||isTyping(e.target)||Dialog.stack.length||Home.on||!App.pages.length) return null;
+  if(Org.on) return 'org';
+  if(!document.activeElement?.closest?.('#thumbs .thumb')) return null;
+  const s=getSelection();
+  return s&&!s.isCollapsed?null:'side';
+}
+const pcPick=w=>w==='side'?PageClip.sideTarget():PageSel.target();
+document.addEventListener('copy',e=>{
+  const w=pcWhere(e);
+  if(!w) return;
+  const r=PageClip.copy(pcPick(w));
+  if(r){e.clipboardData?.setData('text/plain',r.stamp);e.preventDefault();}
+});
+document.addEventListener('cut',e=>{
+  const w=pcWhere(e);
+  if(!w) return;
+  const L=pcPick(w),r=PageClip.copy(L,{cut:true});
+  if(!r) return;
+  e.clipboardData?.setData('text/plain',r.stamp);e.preventDefault();
+  r.done.then(ok=>{if(ok) return PageClip.removeCut(L,w==='side');}).catch(()=>{});
+});
+/* a paste event holds our stamp (or the stamp could not be written) */
+function pcWants(e){
+  const t=(e.clipboardData?.getData('text/plain')||'').trim();
+  if(!PageClip.held()) return false;
+  return (!!t&&(t===PageClip.stamp||t===PageClip.pend?.stamp))||PageClip.loose;
+}
+Hooks.orgPaste=e=>{
+  if(!pcWants(e)) return false;
+  e.preventDefault();PageClip.paste();return true;
+};
+Hooks.sidePaste=e=>{
+  if(!pcWants(e)) return false;
+  e.preventDefault();PageClip.sideTarget();PageClip.paste({side:true});return true;
+};
+{
+  const cs0=copySel;
+  copySel=function(){const ok=cs0.apply(this,arguments);if(ok) PageClip.loose=false;return ok;};/* an object copy disarms the page paste */
+  const menu0=Pages.menu;
+  Pages.menu=function(){
+    const L=menu0.call(this),T=PageSel.target(),n=T.length,s=n>1?` ${n} pages`:' page',i=L.findIndex(x=>x&&x.label&&x.label.startsWith('Duplicate'));
+    L.splice(i+1,0,
+      {label:'Copy'+s,kbd:MOD+'C',run:()=>PageClip.menuCopy(T)},
+      {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length||!!App.protect?.lock,run:()=>PageClip.cut(T,{side:!Org.on})},
+      {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({side:!Org.on})});
+    return L;
+  };
+}
+Boot.push(()=>{
+  /* a press on a thumb clears text selected earlier on the page, so Ctrl+C copies the page, not that text */
+  $('#thumbs').addEventListener('pointerdown',()=>{getSelection()?.removeAllRanges();},true);
+});

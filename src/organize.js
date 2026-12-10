@@ -114,9 +114,10 @@ const Pages={
     }
     this.done();
   },
-  remove(list){
-    if(!list.length) return;
-    if(list.length>=App.pages.length){toast('A document needs at least one page.');return;}
+  /* o: quiet (no toast), msg (the toast's verb: 'cut' says "Page cut"; the undo step is still one "Delete"). Returns true when the pages were removed */
+  remove(list,o={}){
+    if(!list.length) return false;
+    if(list.length>=App.pages.length){toast('A document needs at least one page.');return false;}
     const ids=new Set(list.map(p=>p.id)),first=App.pages.findIndex(p=>ids.has(p.id));
     this.begin(this.label(list.length,'Delete'));
     const gone=ids.has(this.keep?.id);
@@ -124,7 +125,8 @@ const Pages={
     const next=App.pages[Math.min(first,App.pages.length-1)];
     PageSel.set([next.id],next.id);
     this.done(Org.on||gone?next.id:null);
-    toast(list.length===1?'Page deleted':`${list.length} pages deleted`,{action:{label:'Undo',run:()=>History.undoNow()}});
+    if(!o.quiet){const w=o.msg||'deleted';toast(list.length===1?'Page '+w:`${list.length} pages ${w}`,{action:{label:'Undo',run:()=>History.undoNow()}});}
+    return true;
   },
   duplicate(list){
     if(!list.length) return;

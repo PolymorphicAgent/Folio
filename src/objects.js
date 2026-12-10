@@ -848,6 +848,7 @@ document.addEventListener('paste',e=>{
   /* The home page keeps the document loaded behind it, and Organize shows its own pages: no paste onto a page nobody sees (S-clip-21). v1.5.1 (pageclip.js) defines Hooks.orgPaste and decides there what a paste does in Organize */
   if(Home.on) return;
   if(Org.on){Hooks.orgPaste?.(e);return;}
+  if(document.activeElement?.closest?.('#thumbs .thumb')&&Hooks.sidePaste?.(e)) return;
   if(mk==='spent'){e.preventDefault();return;}
   const ctx={at:pasteAnchor(),inPlace:mk==='inPlace'};
   if(Hooks.paste?.(e,ctx)) return;
