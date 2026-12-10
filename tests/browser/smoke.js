@@ -2415,6 +2415,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const GR_FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',GR_LONE=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
    const grEmoji=await eGr(fam=>{const f=__f,o={font:'sans',size:20,bold:false,italic:false},one=f.Measure.w(fam,o),two=f.Measure.w('\u{1F468}\u{1F469}',o);return {one,two};},GR_FAM);
    const grOk=grEmoji.one<=26&&grEmoji.two>26;/* this machine's fonts draw the family as one glyph that fits a 26 pt box, and two separate emoji wider */
+   /* a double click on a text object or a text box gives the editor the keyboard (review round 3, F1): real input only, and whatever the emoji fonts, on an object of its own that goes away after */
+   await eGr(()=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,'abc',false);Object.assign(o,{size:20,pad:2,w:300,x:100,y:120,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);window.__grF1=o.id;});
+   for(const [nm,ann] of [['a text object',false],['an Annotate text box',true]]){
+    await eGr(([t,ann])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grF1);o.text='abc';o.w=300;o.auto=false;if(ann){o.ann=f.mkAnn();o.bg='#FFFFFF';o.bd='#000000';o.bw=1;}else{delete o.ann;}__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();},[nm,ann]);await wGr(300);
+    const dd=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grF1),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o);
+     return {x:r.left+(o.x+L.pad+f.Measure.w('a',o)+f.Measure.w('b',o)/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
+    await pGr.mouse.dblclick(dd.x,dd.y);await wGr(300);
+    await pGr.keyboard.press('End');await pGr.keyboard.press('q');await pGr.keyboard.press('h');await wGr(100);
+    const dk=await eGr(()=>{const S=__fi.TextEdit.on,r=S?{text:S.o.text,focus:document.activeElement===S.ta,tool:__f.App.tool}:null;if(S) __fi.TextEdit.done();return r;});
+    ok('a real double click on '+nm+' gives the editor the keyboard: typed letters land in the text and are not tool keys',!!dk&&dk.focus&&dk.text==='abcqh'&&dk.tool==='select',dk);
+   }
+   await eGr(()=>{const f=__f,p=f.App.pages[0],i=p.objs.findIndex(x=>x.id===window.__grF1);if(i>=0){f.History.push('Delete');p.objs.splice(i,1);f.objsChanged(p);}f.Sel.clear?.();});await wGr(200);
    if(!grOk){skips.push('graphemes browser checks (no emoji font that joins the family here)');console.log('SKIP graphemes browser checks',JSON.stringify(grEmoji));}
    else{
     const mk=async(text,w=30)=>eGr(([t,w])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,t,false);Object.assign(o,{size:20,pad:2,w,x:100,y:120,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);window.__grO=o.id;return o.id;},[text,w]);
@@ -2446,16 +2458,6 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     if(dc1){await pGr.keyboard.press('Home');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.type('q');await wGr(100);}
     const ty=await eGr(()=>{const S=__fi.TextEdit.on,t=S?S.o.text:null;if(S) __fi.TextEdit.done();return t;});
     ok('typing a letter next to an emoji leaves no lone surrogate',ty!==null&&!GR_LONE.test(ty)&&/q/.test(ty),ty);
-    /* a double click on a text object or a text box gives the editor the keyboard (review round 3, F1): real input only */
-    for(const [nm,ann] of [['a text object',false],['an Annotate text box',true]]){
-     await eGr(([t,ann])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='abc';o.w=300;o.auto=false;if(ann){o.ann=f.mkAnn();o.bg='#FFFFFF';o.bd='#000000';o.bw=1;}else{delete o.ann;}__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();},[nm,ann]);await wGr(300);
-     const dd=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o);
-      return {x:r.left+(o.x+L.pad+f.Measure.w('a',o)+f.Measure.w('b',o)/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
-     await pGr.mouse.dblclick(dd.x,dd.y);await wGr(300);
-     await pGr.keyboard.press('End');await pGr.keyboard.press('q');await pGr.keyboard.press('h');await wGr(100);
-     const dk=await eGr(()=>{const S=__fi.TextEdit.on,r=S?{text:S.o.text,focus:document.activeElement===S.ta,tool:__f.App.tool}:null;if(S) __fi.TextEdit.done();return r;});
-     ok('a real double click on '+nm+' gives the editor the keyboard: typed letters land in the text and are not tool keys',!!dk&&dk.focus&&dk.text==='abcqh'&&dk.tool==='select',dk);
-    }
     /* a pasted text cut at 20,000 characters does not split a trailing emoji */
     const pt=await eGr(()=>{const f=__f,t='a'.repeat(19999)+'\u{1F600}'+'tail',p=f.App.pages[f.App.cur],n0=p.objs.length;
       const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
