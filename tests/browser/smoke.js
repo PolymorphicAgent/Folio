@@ -318,7 +318,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pqKey('Control+v');
       const a2=await pqState(1);
       ok(`Ctrl+V again without moving steps by 12 pt at ${z*100}% zoom`,a2.hist===a1.hist+1&&near(a2.cx,m1.x+12,0.5)&&near(a2.cy,m1.y+12,0.5),[a2,m1]);
-      const m2=await pqMove(1,30,0);
+      const m2=await pqMove(1,-Math.round(120*z)+30,Math.round(60*z));/* 30 px from m1 */
       await pqKey('Control+v');
       const a3=await pqState(1);
       ok(`Ctrl+V after the pointer moved 30 px takes no step at ${z*100}% zoom`,a3.hist===a2.hist+1&&pqCenterOk(a3,m2),[a3,m2]);
