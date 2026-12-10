@@ -320,6 +320,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const mT=await pqMove(1);await pqKey('Control+v');
     const aT=await pqState(1);
     ok('Ctrl+V on a page turned 90 puts the group at the pointer, inside the crop',aT.sel&&aT.n===3&&aT.inside&&pqCenterOk(aT,mT),[aT,mT]);
+    await SHOT(pQ,'shot-paste-turned-page.png');
     await eQ(()=>{const p=__f.App.pages[1];p.rot=0;p.crop={x:20,y:20,w:p.w-40,h:p.h-40};__f.Viewer.build();});await wQ(600);
     await pqCopy();
     const mC=await pqMove(1);await pqKey('Control+v');
@@ -501,6 +502,52 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('Ctrl+Shift+V with an empty paste text and no clipboard permission says so and pastes nothing',n1.h===n0.h&&JSON.stringify(n1.n)===JSON.stringify(n0.n)&&n1.toast.some(t=>/Press (Ctrl\+|⌘)V to paste a picture\./.test(t)),[n0,n1]);
       await pN.close();
     }
+  }
+
+  /* ----- Paste at the pointer, step 3 (v1.5.0): the shortcut sheet and the tour's Edit step ----- */
+  {
+    const pxp=await b.newPage({viewport:{width:1400,height:900}});pxp.on('pageerror',e=>errs.push(e.message));
+    await pxp.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
+    await pxp.goto('http://127.0.0.1:'+HP+'/index.html');await pxp.waitForFunction(()=>window.__f);
+    const pxHs=await pxp.evaluate(()=>__f.Help.sections().flatMap(([t,r])=>r));
+    const pxA=pxHs.find(x=>/^Copy, cut, paste/.test(x[0])),pxB=pxHs.find(x=>x[0]==='Paste in place');
+    ok('the shortcut sheet lists Copy, cut, paste (at the pointer) and Paste in place with Ctrl+Shift+V (v1.5.0)',!!pxA&&/pointer/.test(pxA[0])&&pxA[1].length===3&&!!pxB&&pxB[1].length===1&&/Shift\+V/.test(pxB[1][0]),[pxA,pxB]);
+    await pxp.keyboard.press('?');await pxp.waitForSelector('.ks');await pxp.waitForTimeout(500);
+    const pxDlg=await pxp.evaluate(()=>[...document.querySelectorAll('.ks-row')].map(r=>r.textContent).filter(t=>/paste/i.test(t)));
+    ok('the open sheet shows both paste rows',pxDlg.length===2,pxDlg);
+    await pxp.fill('.ks-q','paste');await pxp.waitForTimeout(200);
+    await SHOT(pxp,'shot-shortcuts-paste.png');
+    await pxp.setViewportSize({width:2400,height:900});await pxp.waitForTimeout(500);await SHOT(pxp,'shot-shortcuts-paste-wide.png');
+    await pxp.setViewportSize({width:1400,height:900});await pxp.keyboard.press('Escape');await pxp.waitForTimeout(300);
+    /* the tour's Edit step, followed literally on the tour document: T, click, type, Escape, V, Ctrl+C, point elsewhere, Ctrl+V, Ctrl+Shift+V */
+    await pxp.evaluate(()=>{__f.Tour.fresh();});
+    await pxp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const pxStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Ctrl\+Shift\+V puts a copy/.test(l))||'');
+    await pxp.evaluate(()=>__f.goToPage(3));await pxp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[3].id)?.canvas,null,{timeout:15000});await pxp.waitForTimeout(900);
+    const pxPt=(x,y)=>pxp.evaluate(([x,y])=>{const f=__f,v=f.viewOf(f.App.pages[3]),r=v.wrap.getBoundingClientRect(),z=f.App.z;return [Math.round(r.left+x*z),Math.round(r.top+y*z)];},[x,y]);
+    const pxRect=await pxp.evaluate(()=>{const f=__f,p=f.App.pages[3],c=f.cropOf(p);return {x:c.x,y:c.y,w:c.w,h:c.h,top:f.viewOf(p).wrap.getBoundingClientRect().top};});
+    const pxIn=await pxp.evaluate(()=>{const f=__f,p=f.App.pages[3],r=f.viewOf(p).wrap.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect();return r.top<d.top||r.bottom>d.bottom;});
+    await pxp.evaluate(()=>__f.setGroup('edit'));await pxp.waitForTimeout(150);await pxp.keyboard.press('t');await pxp.waitForTimeout(150);
+    const pxA1=await pxp.evaluate(()=>{const f=__f,v=f.viewOf(f.App.pages[3]),r=v.wrap.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect(),z=f.App.z;
+      const y=Math.max(r.top,d.top)+(Math.min(r.bottom,d.bottom)-Math.max(r.top,d.top))*0.8;return [Math.round(r.left+60*z),Math.round(y)];});
+    await pxp.mouse.click(pxA1[0],pxA1[1]);await pxp.waitForSelector('textarea',{timeout:5000});await pxp.keyboard.type('Hello');await pxp.keyboard.press('Escape');await pxp.waitForTimeout(200);await pxp.keyboard.press('v');await pxp.waitForTimeout(150);
+    const pxTx=()=>pxp.evaluate(()=>{const f=__f,p=f.App.pages[3];return p.objs.filter(o=>o.type==='text'&&!o.from).map(o=>({id:o.id,x:o.x,y:o.y,w:o.w,h:o.h,t:o.text||''}));});
+    const px0=await pxTx();
+    const pxDbg=await pxp.evaluate(()=>({sel:__f.Sel.objs().length,tool:__f.App.tool,ae:document.activeElement.tagName+'#'+document.activeElement.id}));
+    await pxp.keyboard.press('Control+c');await pxp.waitForTimeout(250);
+    const pxA2=[pxA1[0]+300,pxA1[1]-250];await pxp.mouse.move(pxA2[0],pxA2[1]);await pxp.waitForTimeout(100);
+    const pxN=await pxp.evaluate(([cx,cy])=>{const f=__f,n=f.clientToNative(f.viewOf(f.App.pages[3]),cx,cy);return {x:n.x,y:n.y};},pxA2);
+    await pxp.keyboard.press('Control+v');await pxp.waitForTimeout(400);
+    const px1=await pxTx();
+    await pxp.keyboard.press('Control+Shift+v');await pxp.waitForTimeout(500);
+    const px2=await pxTx();
+    const pxCen=o=>o?{x:o.x+o.w/2,y:o.y+o.h/2}:null;
+    const pxO=px0[0],pxP=px1.find(o=>!px0.some(q=>q.id===o.id)),pxQ=px2.find(o=>!px1.some(q=>q.id===o.id));
+    ok('the tour’s paste step works as written on the Edit page: Ctrl+V lands the copy at the pointer, Ctrl+Shift+V puts another over the original, no stray v in the text',
+      /Escape/.test(pxStep)&&/V for Select/.test(pxStep)&&/Ctrl\+C/.test(pxStep)&&px0.length===1&&px0[0].t==='Hello'&&px1.length===2&&!!pxP&&px1.every(o=>o.t==='Hello')&&!!pxCen(pxP)&&near(pxCen(pxP).x,pxN.x,pxP.w/2+2)&&near(pxCen(pxP).y,pxN.y,pxP.h/2+2)&&!(near(pxP.x,pxO.x,1)&&near(pxP.y,pxO.y,1))&&px2.length===3&&!!pxQ&&near(pxQ.x,pxO.x,0.5)&&near(pxQ.y,pxO.y,0.5)&&px2.every(o=>o.t==='Hello'),[pxStep,px0,px1,px2,pxN,pxIn,pxDbg,await pxp.evaluate(()=>[!!__f.Clip.items,__f.Clip.items&&__f.Clip.items.length])]);
+    await pxp.evaluate(()=>{__f.Sel.clear();});await pxp.mouse.move(5,5);await pxp.waitForTimeout(200);
+    await SHOT(pxp,'shot-tour-edit-paste.png');
+    await pxp.close({runBeforeUnload:false}).catch(()=>{});
   }
 
   /* ----- Fill & Sign ----- */
