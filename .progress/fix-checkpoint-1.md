@@ -250,7 +250,7 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
 
 ## Next step
 
-Review round 1 is done; release prep (main session). Unit and parts 1 and 3 were not re-run (only tests, check_pdf.py and docs changed).
+Opus re-review of the fix round (main session).
 
 ## Wrap-up (2026-12-09, test run lane)
 
@@ -260,6 +260,12 @@ Review round 1 is done; release prep (main session). Unit and parts 1 and 3 were
   Annotate line now mentions Chrome's and Opera's pen ink. Nothing was listed under "Coming in version 2.0" for it.
 - [x] Opus review of af68090 (main session): see Review round 1.
 - [ ] Release prep (main session).
+
+## Fix round test run (2026-12-10)
+
+- [x] Review round 1's checklist (R1 to R4, N1 to N5, S1) all done and ticked above.
+- [x] Counts from this run's logs: unit 509 passed, server 64 passed, browser 1023 passed (0 failed, none known; known-failures.json is {}).
+- [x] Docs: files.md and notes/documents.md now say Lib.tkey also follows goneKey and inkKey; the rest matched.
 
 ## Gotchas
 
