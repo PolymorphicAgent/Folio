@@ -98,9 +98,14 @@ The main session stopped the lane during step 2's build (T5) so the user could s
   (chore-tests-pdfjs3-webkit-all.log) had just started and was stopped, so it runs again.
 - If the logs are gone after the restart, rerun the runs; the counts above are what they said.
 
+## Wrap-up (2026-12-09, after the restart)
+
+- [x] Unit 466/0, server 64/0, browser mode 3 985/0 (default), browser mode 5 985/0 (FOLIO_PDFJS=5); no known failures.
+- [x] Docs checked against the code; docs/status.md's file-comments line no longer says the harness only runs PDF.js 5.
+
 ## Next step
 
-Step 3 (T6): npm run setup installs everything (npm ci, playwright install chromium firefox webkit), then the docs (testing.md modes/hashes, CLAUDE.md Tests bullets, decisions.md Testing bullet, roadmap).
+Opus review (main session).
 
 ## Gotchas
 
