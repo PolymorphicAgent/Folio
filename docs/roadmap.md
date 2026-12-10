@@ -96,7 +96,7 @@ Changes:
 - `FOLIO_PDFJS=3`, the default once it passes: page.py keeps Folio's own loader and points the CDN addresses at the local copy (same origin, so the real worker runs). `FOLIO_PDFJS=5` keeps today's stand-in, for a later upgrade.
 - Checks become mode-aware where the builds differ only for the harness (the text layer's DOM, `annotationStorage` with `noView` or `hidden`). A difference that is a real Folio bug under 3.11 is fixed here if small, or added to the audit.
 - `npx playwright install firefox webkit` and a `FOLIO_BROWSER` switch: a first run of the sections that aren't Chromium-specific in Firefox and WebKit, to learn where Folio stands there; recorded in testing.md, not a gate.
-- From here on a merge needs the browser suite in mode 3; checkpoints and the final review run both modes.
+- From here on a merge needs the browser suite in mode 3 (the default); checkpoints and the final review run both modes (`FOLIO_PDFJS=3` and `5`).
 - Docs: testing.md; CLAUDE.md's Tests bullet and decisions.md's Testing bullet (the real PDF.js 3.11 is now covered by the suite, and Firefox and WebKit have had a first run).
 
 **Done when** both modes pass.

@@ -9,7 +9,7 @@
     "server": "node server/test.js",
     "browser": "node browser/run.mjs",
     "fonts": "node py.js fetch_fonts.py",
-    "setup": "npm ci && npx playwright install chromium && node py.js setup.py"
+    "setup": "npm ci && npx playwright install chromium firefox webkit && node py.js setup.py"
   },
   "dependencies": {
     "pdf-lib": "1.17.1",

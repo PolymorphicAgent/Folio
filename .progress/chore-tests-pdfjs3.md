@@ -44,7 +44,7 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
 
 ## Step 3: setup and docs
 
-- [ ] T6 `npm run setup` installs everything for a new worktree (N6). Docs:
+- [x] T6 `npm run setup` installs everything for a new worktree (N6). Docs:
   - testing.md: the modes, the hashes, the browsers;
   - CLAUDE.md's Tests bullets: the real PDF.js 3.11 is covered by the suite in mode 3, which is the default; Firefox and
     WebKit have had a first run; touch, Safari and real devices are still the user's;
@@ -80,6 +80,8 @@ Main-session decisions (where they leave room, choose the simplest thing and wri
   ("Firefox and WebKit"); some Firefox failure causes are listed there as not looked into. Added FOLIO_SKIP to run.mjs. testing.md's Setup bullet still
   says chromium only: T6 updates it.
 - T5 check: FOLIO_SKIP of the last section left an unclosed block (syntax error in the wrapped script); fixed in run.mjs, checked by generating the wrapped script with a skipped last section and with Eraser, node --check on both; Chromium part 3 144/0.
+
+- T6: done. `npm run setup` = npm ci (brings pdfjs-dist-3) + `playwright install chromium firefox webkit` + setup.py (which copies Chromium and Firefox); setup.py ran clean. Docs: testing.md (Setup, env vars, new 'PDF.js modes' section, stale lines), CLAUDE.md Tests/Setup/checkpoint bullets, decisions.md Testing bullet, roadmap v1.1.1 line. Merge prep (FOLIO_BUILD, root folio.html, History line) left for the main session.
 
 ## Gotchas found
 - The part runs (FOLIO_PART=1|2|3) can run side by side; timings: about 220 s, 400 s, 200 s.
