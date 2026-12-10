@@ -98,7 +98,7 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 - [x] V2 a check that a real background worker runs, in both modes
 - [x] V6 F0f declared on its own line, so the wrapped sections see it
 - [x] V7 the page.pdf() sections and their nb.pdf readers really skip outside Chromium
-- [ ] V5 a /Fl fixture both builds read; the cut-short stream recorded as a real 3.11 difference
+- [x] V5 a /Fl fixture both builds read; the cut-short stream recorded as a real 3.11 difference
 - [ ] V8 Firefox and WebKit rerun; their record rewritten
 - [ ] V3 decisions.md and roadmap.md: Firefox stays on the user's checklists
 - [ ] V4 status.md: the file-comment geometry is covered on the real 3.11
@@ -114,6 +114,8 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 - V6: smoke.js's `const F26=...,F0f=...` starts its own line. A scan of smoke.js (script outside the repo) found no other mid-line top-level const or let used by a later section (the other hits were reused or longer names). Wrapped script generated for Firefox: node --check passes and F0f is a var.
 - V7: the three page.pdf() blocks (Chrome-printed edit, Post-merge's two) and the checks that edit nb.pdf (Add fonts, Before stage 6) skip with a named entry outside Chromium; Add fonts' other checks open test.pdf there. Banner and smoke.js comment reworded. Chromium: part 1 441/0 (one new check), part 2 403/0, part 3 144/0. Firefox parts 2 and 3: no F0f crash, the skipped list names the blocks. testing.md line 70 reworded; line 76 and the counts are left for V8's rerun (the F0f cascade claim there is wrong, see V6).
 
+- V5: new fixture shortfl.pdf (same stream compressed whole, filter /Fl, saved with stream decoding off; grep confirms /Filter /Fl stays) and a parallel smoke check (text readable before the save; saved file has an image and no secret), no PDFJS3 branch. badflate check kept, mode-aware, comment says it is a real 3.11 difference. Wording fixed in page.py, testing.md (new 'Real 3.11 differences' bullet, line 42), audit S-redact-5 Check line; status.md known gap. Part 2 (where the check lives) 404/0 in modes 3 and 5 (was 403). Not run without the fix: the fix is in streams.js (S-redact-5), and the check asserts an image and no secret text, which a page kept as content fails. While running mode 5 part 1 found group A's V2 check was never right in mode 5 (crashed: pdfWorker not a global there; then _webWorker false with the stand-in): __f now has pdfWorker, and the background-worker requirement is mode 3 only (cause in mode 5 not looked into). Part 1 441/0 in both modes; unit 466/0.
+
 ## Wrap-up (2026-12-09, after the restart)
 
 - [x] Unit 466/0, server 64/0, browser mode 3 985/0 (default), browser mode 5 985/0 (FOLIO_PDFJS=5); no known failures.
@@ -121,7 +123,7 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 
 ## Next step
 
-Review round 1, group B (V5).
+Review round 1, group C (V8, V3, V4, V9, VN3, VN4).
 
 ## Gotchas
 

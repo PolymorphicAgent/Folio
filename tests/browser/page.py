@@ -65,7 +65,7 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
 </script><style>''' + tl + '</style>'
     src = src.replace(cdn, shim)
     k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
-src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid};')
+src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid,pdfWorker};')
 src = src.replace('window.__f={', 'window.__fi={Hooks,imgAt,ImgOut,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
@@ -168,7 +168,7 @@ tpg.obj.Contents = tp.make_stream(b'q 216 0 0 135 72 457 cm /ImPhoto Do Q')
 tpg.obj.Thumb = _timg(9, (200, 60, 60))
 tpg.obj.PieceInfo = pikepdf.Dictionary(Folio=pikepdf.Dictionary(LastModified='D:20260101000000', Private=pikepdf.Dictionary(Copy=b'x')))
 tp.save(os.path.join(D, 'thumbpg.pdf'))
-# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js reads it, pdf-lib's inflate rejects it
+# A page whose content stream is deflate data cut short (the checksum and the end of the last block are missing): PDF.js 5 reads it, 3.11 rejects it (a blank page), pdf-lib's inflate rejects it
 import zlib
 bp = pikepdf.new(); bpg = bp.add_blank_page(page_size=(612, 792))
 _raw = b'BT /F1 24 Tf 72 700 Td (BADFLATE-SECRET) Tj ET'
@@ -176,6 +176,11 @@ _z = zlib.compress(_raw)[:-6]
 bpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=bp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
 bpg.obj.Contents = pikepdf.Stream(bp, bytes(_z), Filter=pikepdf.Name.FlateDecode)
 bp.save(os.path.join(D, 'badflate.pdf'))
+# The same page, the stream compressed whole but with the filter named /Fl (the short form): both PDF.js builds read it, pdf-lib decodes only /FlateDecode and rejects it. Saved with stream decoding off so the name stays /Fl
+fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
+fpg.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=fp.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))))
+fpg.obj.Contents = pikepdf.Stream(fp, zlib.compress(_raw), Filter=pikepdf.Name.Fl)
+fp.save(os.path.join(D, 'shortfl.pdf'), stream_decode_level=pikepdf.StreamDecodeLevel.none)
 # Close lines: a heading whose box reaches into the line above (its descenders), as in a user's report
 c = canvas.Canvas(os.path.join(D, 'tight.pdf'), pagesize=letter)
 c.setFont('Helvetica', 12); c.drawString(72, H - 100, 'Examples of typography, gaps and jumps')
