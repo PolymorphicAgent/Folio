@@ -99,12 +99,12 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 - [x] V6 F0f declared on its own line, so the wrapped sections see it
 - [x] V7 the page.pdf() sections and their nb.pdf readers really skip outside Chromium
 - [x] V5 a /Fl fixture both builds read; the cut-short stream recorded as a real 3.11 difference
-- [ ] V8 Firefox and WebKit rerun; their record rewritten
-- [ ] V3 decisions.md and roadmap.md: Firefox stays on the user's checklists
-- [ ] V4 status.md: the file-comment geometry is covered on the real 3.11
-- [ ] V9 both centroid limits named (0.05 px, 0.12 px in mode 3), and the shimmer hint kept in testing.md
-- [ ] VN3 files.md
-- [ ] VN4 testing.md: the hashes, mode-5-only lines
+- [x] V8 Firefox and WebKit rerun; their record rewritten
+- [x] V3 decisions.md and roadmap.md: Firefox stays on the user's checklists
+- [x] V4 status.md: the file-comment geometry is covered on the real 3.11
+- [x] V9 both centroid limits named (0.05 px, 0.12 px in mode 3), and the shimmer hint kept in testing.md
+- [x] VN3 files.md
+- [x] VN4 testing.md: the hashes, mode-5-only lines
 
 ## Done in review round 1, group A
 
@@ -123,7 +123,7 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 
 ## Next step
 
-Review round 1, group C (V8, V3, V4, V9, VN3, VN4).
+Review round 1 is done; the main session prepares the merge.
 
 ## Gotchas
 
@@ -131,3 +131,11 @@ Review round 1, group C (V8, V3, V4, V9, VN3, VN4).
 - Name log files with the prefix chore-tests-pdfjs3- in your own scratch folder, and take counts from your own run: the
   other lane runs suites at the same time.
 - T6 check: docs, package.json and setup.py match the code (testenv, page.py, hashes file, Firefox copy path); setup.py docstring named the wrong folder for the Firefox copy, fixed. No src/ change, so no check to break.
+
+## Done in review round 1, group C
+
+- V8: reran Firefox (parts 1-3: 430/6, 370/10, 114/11) and WebKit with FOLIO_SKIP="Stage 7|Eraser" (363/0, 372/0, 50/5); logs chore-tests-pdfjs3-<browser>-r2-<part>.log. Note: FOLIO_SKIP's separator is |, not a comma. testing.md's section rewritten with the review's causes; the F0f and page.pdf() crashes are gone. New Firefox crash noted: Pen colour dot section.
+- V3: decisions.md:15 and roadmap.md:18 reworded: Firefox and Safari stay on the user's checklists (Claude's conservative reading).
+- V4: status.md erase-fc line; roadmap CP item notes it is covered.
+- V9: both limits (0.05 px, 0.12 px in mode 3) in the check's name, testing.md, drawing.md; the 0.09 px shimmer hint in testing.md.
+- VN3: files.md. VN4: testing.md hashes and mode-5-only marks.
