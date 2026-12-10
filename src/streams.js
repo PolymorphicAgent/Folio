@@ -493,7 +493,7 @@ Object.assign(PdfWriter.prototype,{
     }catch(e){
       console.warn('Folio: can’t read a page’s content',e);
       /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
-      if(hid.length||MQ0) return null;
+      if(hid.length||MQ0||(!only&&CrInk.removed(p).length)) return null;
       if(covers.length) this.notes.under+=covers.length;
       return new Set();
     }
@@ -561,6 +561,14 @@ Object.assign(PdfWriter.prototype,{
       if(redDrop&&!bareOf()) return null;
       /* nothing drawn shows inside the marks: an even-odd clip per mark (so overlapping marks stay out too), around everything */
       for(const m of MQ){const P=k=>`${nf(m[k]+v[0])} ${nf(v[3]-m[k+1])}`;clip+=`-100000 -100000 200000 200000 re ${P(0)} m ${P(2)} l ${P(6)} l ${P(4)} l h W* n\n`;}
+    }
+    /* strokes the Eraser removed from Chrome's ink (crink.js): their paths leave the content; none found, or one that doesn't match: a picture */
+    const inkGone=only?[]:CrInk.removed(p);
+    if(inkGone.length){
+      const drop=csDropInk(ops,inkGone);
+      if(!drop) return null;
+      const used=new Set(edits.map(e=>e[0]));
+      for(const i of drop) if(!used.has(i)) edits.push([i,'']);
     }
     if(covers.length||MQ.length){
       const fonts=pLook(ctx,res0?.get(pNm('Font')),PDFDict),memo=new Map(),cnt=new Map(),bump=(c,n)=>cnt.set(c.id,(cnt.get(c.id)||0)+n);

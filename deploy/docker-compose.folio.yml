@@ -16,8 +16,6 @@ services:
       - /tmp
     cap_drop:
       - ALL
-    security_opt:
-      - no-new-privileges:true
     volumes:
       - /mnt/sata512/folio/data:/app/data
     ports:

@@ -15,7 +15,7 @@ function pdfWorker(){
 /* Images that became objects are listed in p.hid (their corners in page units). Rendering skips their draw calls,
    recognized by where they land on the canvas. Everything painted after the first skipped image goes to a second,
    transparent canvas (c._over) that sits above those objects, so text printed over a photo stays on top. */
-const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p)+coverKey(p);/* views re-render when this changes */
+const hidKey=p=>(p.hid?.length?JSON.stringify(p.hid):'')+goneKey(p)+inkKey(p)+coverKey(p);/* views re-render when this changes */
 function hidBox(q,s){const xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]];return [Math.min(...xs)*s,Math.min(...ys)*s,Math.max(...xs)*s,Math.max(...ys)*s];}
 /* A page with blend modes or soft masks is drawn by PDF.js on a full-size "transparent" canvas of its own, made right
    after it fills ours with the page's background, and pasted onto ours at the end; without this, images on such pages
@@ -74,11 +74,13 @@ async function paintPage(page,scale,holder,hid,amode){
   const vp=page.getViewport({scale,rotation:0}),boxes=(hid||[]).map(e=>hidBox(e.q,scale));
   /* text edits: their lines' own glyphs are left out (textGate, streams.js); c._covers counts them per cover */
   const covers=(holder?.p?.objs||[]).filter(o=>o.type==='patch'&&o.base?.length),seen=new Map();
+  const inkOn=!!holder?.p&&CrInk.removed(holder.p).length>0;/* Chrome ink the Eraser removed is left out (crink.js) */
   const mk=()=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));return c;};
   const run=async(c,phase,mode)=>{
     const ctx=c.getContext('2d',{alpha:phase===1}),st=boxes.length?gateCtx(ctx,boxes,phase):null;
     if(covers.length) textGate(ctx,covers,scale,phase?null:seen);
-    adoptTransparent(ctx,t=>{if(st) gateCtx(t,boxes,phase,st);if(covers.length) textGate(t,covers,scale,phase?null:seen);});
+    if(inkOn) crGate(ctx,holder.p,scale);/* last: a skipped stroke isn't drawn (crink.js) */
+    adoptTransparent(ctx,t=>{if(st) gateCtx(t,boxes,phase,st);if(covers.length) textGate(t,covers,scale,phase?null:seen);if(inkOn) crGate(t,holder.p,scale);});
     const task=page.render({canvasContext:ctx,viewport:vp,annotationMode:mode});
     if(holder) holder.task=task;
     try{await task.promise;}finally{if(holder) holder.task=null;}

@@ -36,7 +36,7 @@ const TOUR_PAGES=[
     'Choose Rectangle (R) and draw around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share a button; the small arrow beside it lists the others.',
     'Draw a rectangle over the sentence, pick a light Fill (yellow) in the bar above it, then press Ctrl+Shift+[ (Send to back): it goes behind the text and becomes part of the page.',
     'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
-    'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size.',
+    'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size. It erases Chrome’s and Opera’s pen ink too.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists the comments you added, and the note this page came with.',
     'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},

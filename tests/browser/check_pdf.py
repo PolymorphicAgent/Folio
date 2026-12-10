@@ -73,6 +73,34 @@ def facts(data, q):
         f['gsbm'] = [{str(k): str(v.get('/BM', '')) for k, v in (p.obj.get('/Resources', {}).get('/ExtGState', {}) or {}).items()} for p in pages]
     if q.get('cs'):  # per page: its content streams, decoded, in order (latin-1 text)
         f['cs'] = [[x.read_bytes().decode('latin-1') for x in (list(c) if isinstance(c, pikepdf.Array) else [c])] if (c := p.obj.get('/Contents')) is not None else [] for p in pages]
+    if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
+        f['pop'] = []
+        for pg in pages:
+            ann = list(pg.obj.get('/Annots', [])); og = {a.objgen for a in ann}
+            f['pop'].append({'ink': sum(1 for a in ann if str(a.get('/Subtype')) == '/Ink'), 'popup': sum(1 for a in ann if str(a.get('/Subtype')) == '/Popup'),
+                             'orphan': sum(1 for a in ann if str(a.get('/Subtype')) == '/Popup' and not ('/Parent' in a and a['/Parent'].objgen in og)),
+                             'dangling': sum(1 for a in ann if str(a.get('/Subtype')) == '/Ink' and '/Popup' in a and a['/Popup'].objgen not in og)})
+    if q.get('ink'):  # per page: Chrome's ink strokes (filled m, l.. paths inside /GOOG:INKIsInker marks, the cm followed): [n, first point, rg color]
+        f['ink'] = []
+        for pg in pages:
+            out, mc, st, T, seg, col = [], [], [], [1, 0, 0, 1, 0, 0], None, None
+            for op in pikepdf.parse_content_stream(pg):
+                o, a = str(op.operator), [x for x in op.operands]
+                if o == 'q': st.append(T)
+                elif o == 'Q': T = st.pop() if st else T
+                elif o == 'cm':
+                    m = [float(x) for x in a]; T = [m[0] * T[0] + m[1] * T[2], m[0] * T[1] + m[1] * T[3], m[2] * T[0] + m[3] * T[2], m[2] * T[1] + m[3] * T[3], m[4] * T[0] + m[5] * T[2] + T[4], m[4] * T[1] + m[5] * T[3] + T[5]]
+                elif o in ('BMC', 'BDC'): mc.append(str(a[0]) == '/GOOG:INKIsInker')
+                elif o == 'EMC': mc and mc.pop()
+                elif o == 'rg': col = [float(x) for x in a]
+                elif o in ('m', 'l', 'h', 're', 'c', 'v', 'y'):
+                    seg = seg or {'P': [], 'bad': False}
+                    if o in ('m', 'l') and (o == 'm') == (not seg['P']): x, y = float(a[0]), float(a[1]); seg['P'].append([round(T[0] * x + T[2] * y + T[4], 2), round(T[1] * x + T[3] * y + T[5], 2)])
+                    elif o != 'h': seg['bad'] = True
+                elif o in ('f', 'F', 'f*', 'S', 's', 'B', 'B*', 'b', 'b*', 'n'):
+                    if seg and not seg['bad'] and len(seg['P']) > 1 and o != 'n' and any(mc): out.append([len(seg['P']), seg['P'][0], col])
+                    seg = None
+            f['ink'].append(out)
     doc = pdfium.PdfDocument(data)
     if q.get('forms'): doc.init_forms()
     f['text'] = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]

@@ -133,6 +133,8 @@ def build_harness():
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
         between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
+        between(read('crink.js'), '/* ===== Chrome ink (pure', '/* ===== end of Chrome ink'),
+        between(read('crink.js'), '/* ===== Chrome ink gate (pure', '/* ===== end of Chrome ink gate'),
         between(read('eraser.js'), '/* ===== Size ladders (pure', '/* ===== end of size ladders'),
         between(read('eraser.js'), "/* ===== File comments' geometry (pure", "/* ===== end of file comments' geometry"),
         between(read('fonts.js'), '/* ===== Font files (pure', '/* ===== end of font files'),
@@ -244,6 +246,80 @@ ok('simplify drops collinear points',JSON.stringify(simplify([0,0,1,0,2,0,3,0],0
 ok('simplify keeps corners',JSON.stringify(simplify([0,0,1,0,2,5,3,0,4,0],1))==='[0,0,2,5,4,0]');
 ok('smooth paths',smoothPath([0.5,0.5],10,10)==='M5 5h0.01'&&smoothPath([0,0,1,1],10,20)==='M0 0L10 20'&&smoothPath([0,0,1,0,1,1],10,10)==='M0 0Q10 0 10 5L10 10');
 ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9.5')&&headSvg('none',0,0,1,1,'#000')==='');
+
+// --- Chrome ink (v1.3.2): the scan of an operator list, in PDF.js 3.11's and 5's shapes
+{const OPS={save:10,restore:11,transform:12,moveTo:13,lineTo:14,curveTo:15,closePath:18,rectangle:19,stroke:20,closeStroke:21,fill:22,eoFill:23,fillStroke:24,eoFillStroke:25,closeFillStroke:26,closeEOFillStroke:27,endPath:28,
+   beginMarkedContent:69,beginMarkedContentProps:70,endMarkedContent:71,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,constructPath:91};
+ const sq=(x,y)=>[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.lineTo,OPS.closePath],[x,y,x+10,y,x+10,y+5,x,y+5]];
+ /* 3.11: a constructPath of [ops, numbers], then a paint op of its own */
+ const v3=(items)=>{const fn=[],ar=[];for(const [o,a] of items){if(o==='path'){fn.push(OPS.constructPath);ar.push([a[0],a[1],[0,0,0,0]]);}else{fn.push(OPS[o]);ar.push(a||[]);}}return crinkScan(fn,ar,OPS);};
+ /* 5: the paint op rides in constructPath, with a Float32Array of codes (moveTo 0, lineTo 1, curveTo 2, closePath 4) */
+ const to5=(ops,nums,cl)=>{const d=[];let j=0;for(const c of ops){if(c===OPS.moveTo){d.push(0,nums[j],nums[j+1]);j+=2;}else if(c===OPS.lineTo){d.push(1,nums[j],nums[j+1]);j+=2;}else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));j+=6;}else if(c===OPS.closePath) d.push(4);else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);j+=4;}}if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
+ const v5=(items)=>{const fn=[],ar=[];const pend=[];
+   for(const [o,a] of items){
+     if(o==='path'){pend.push(a);continue;}
+     if(['fill','eoFill','stroke','closeStroke','fillStroke','eoFillStroke','closeFillStroke','closeEOFillStroke','endPath'].includes(o)){fn.push(OPS.constructPath);const [ops,nums]=pend.length?pend.reduce((q,r)=>[q[0].concat(r[0]),q[1].concat(r[1])]):[[],[]];pend.length=0;ar.push(ops.length?[OPS[o],[to5(ops,nums,['closeStroke','closeFillStroke','closeEOFillStroke'].includes(o))],[0,0,0,0]]:[OPS[o],[null],null]);}
+     else{fn.push(OPS[o]);ar.push(a||[]);}
+   }
+   return crinkScan(fn,ar,OPS);};
+ const T='GOOG:INKIsInker';
+ for(const [nm,run] of [['3.11',v3],['5',v5]]){
+   const seq=[['beginMarkedContent',[T]],['save'],['path',sq(0,0)],['fill'],['restore'],['endMarkedContent']];
+   const r=run(seq);
+   ok(nm+': a marked filled polygon is a stroke',r.length===1&&r[0].k===0&&r[0].n===4&&r[0].p0[0]===0&&JSON.stringify(r[0].b)==='[0,0,10,5]'&&r[0].P.length===8,r);
+   ok(nm+': an unmarked path is not',run([['path',sq(0,0)],['fill']]).length===0);
+   ok(nm+': another tag is not',run([['beginMarkedContent',['OC']],['path',sq(0,0)],['fill'],['endMarkedContent']]).length===0);
+   ok(nm+': Name-like and BDC tags, nested',run([['beginMarkedContentProps',[{name:'Span'},{}]],['beginMarkedContentProps',[{name:T},null]],['path',sq(0,0)],['fill'],['endMarkedContent'],['path',sq(20,0)],['fill'],['endMarkedContent'],['beginMarkedContentProps',[{name:T},{}]],['beginMarkedContent',['Span']],['path',sq(40,0)],['fill'],['endMarkedContent'],['endMarkedContent'],['path',sq(60,0)],['fill']]).map(s=>s.k+':'+s.p0[0]).join()==='0:0,1:40');
+   ok(nm+': after the sequence closes, paths are not strokes',run([['beginMarkedContent',[T]],['endMarkedContent'],['path',sq(0,0)],['fill']]).length===0);
+   ok(nm+': q, Q and cm follow the transform',(()=>{const r=run([['beginMarkedContent',[T]],['save'],['transform',[1,0,0,1,10,20]],['path',sq(0,0)],['fill'],['restore'],['path',sq(0,0)],['fill'],['endMarkedContent']]);return r.length===2&&r[0].p0.join()==='10,20'&&r[1].p0.join()==='0,0'&&JSON.stringify(r[0].b)==='[10,20,20,25]';})());
+   ok(nm+': two cm in a row compose (scale, then move)',run([['beginMarkedContent',[T]],['save'],['transform',[2,0,0,2,0,0]],['transform',[1,0,0,1,5,5]],['path',sq(0,0)],['fill'],['restore'],['endMarkedContent']])[0]?.p0.join()==='10,10');
+   ok(nm+': k counts across regions, decoys skipped',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['fill'],['endMarkedContent'],['beginMarkedContent',[T]],['endMarkedContent'],['beginMarkedContent',[T]],
+     ['path',[[OPS.moveTo,OPS.lineTo,OPS.curveTo,OPS.closePath],[0,0,5,5,1,2,3,4,5,6]]],['fill'],['path',sq(30,0)],['fill'],['endMarkedContent']]);return r.length===2&&r[1].k===1&&r[1].p0[0]===30;})());
+   ok(nm+': a rectangle (3.11 only: PDF.js 5 turns re into m l l l h), two subpaths and endPath are not strokes',run([['beginMarkedContent',[T]],...(nm==='3.11'?[['path',[[OPS.rectangle],[0,0,5,5]]],['fill']]:[]),['path',sq(0,0)],['endPath'],
+     ['path',[[OPS.moveTo,OPS.lineTo,OPS.moveTo,OPS.lineTo],[0,0,1,1,5,5,6,6]]],['fill'],['endMarkedContent']]).length===0);
+   ok(nm+': stroke paint and a trailing closepath count; a path of one point does not',run([['beginMarkedContent',[T]],['path',sq(0,0)],['closeStroke'],['path',[[OPS.moveTo],[1,1]]],['fill'],['endMarkedContent']]).length===1);
+   ok(nm+': h s and h b (a close, then a closing paint) are strokes, and k stays aligned',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['closeStroke'],['path',sq(20,0)],['closeFillStroke'],['path',sq(40,0)],['fill'],['path',sq(60,0)],['closeEOFillStroke'],['endMarkedContent']]);return r.map(x=>x.k+':'+x.p0[0]).join()==='0:0,1:20,2:40,3:60';})());
+   ok(nm+': two closes in a row (h h) are one stroke, as csDropInk counts it (RR1)',(()=>{const r=run([['beginMarkedContent',[T]],['path',[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.closePath,OPS.closePath],[0,0,5,0,5,5]]],['fill'],['path',sq(1,1)],['fill'],['endMarkedContent']]);return r.map(x=>x.k+':'+x.p0.join('/')).join()==='0:0/0,1:1/1';})());
+   ok(nm+': a stroke inside a form XObject or group is not counted; the matrix and k of the top-level ones after it hold',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['fill'],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['beginGroup',[{}]],['path',sq(3,3)],['fill'],['endGroup'],['paintFormXObjectEnd'],['save'],['transform',[1,0,0,1,7,0]],['path',sq(20,0)],['fill'],['restore'],['endMarkedContent']]);return r.length===2&&r[1].k===1&&r[1].p0.join()==='27,0';})());
+ }
+ ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
+
+// --- Chrome ink's saving (v1.3.2): csDropInk finds the removed strokes in the decoded content and names their operations
+{const T='/GOOG:INKIsInker',pa=(x,y,col)=>`q ${col||'0 0 1'} rg ${x} ${y} m ${x+10} ${y} l ${x+10} ${y+5} l ${x} ${y+5} l h f Q\n`;
+ const txt=T+' BMC\n'+pa(0,0)+pa(30,0,'1 0 0')+'EMC\n'+'q 1 0 0 1 10 20 cm\n'+T+' BMC\n'+pa(0,0,'0 1 0')+'EMC\nQ\n0 0.6 0 rg 5 5 m 9 5 l 9 9 l f\n'+T+' BMC\n1 1 m 2 2 3 3 4 4 c f\n'+'EMC\n';
+ const ops=csOps(txt),mk=(k,n,p0,b)=>({k,n,p0,b}),cut=ix=>csReplace(txt,ops,ix.map(i=>[i,'']));
+ const g1=mk(1,4,[30,0],[30,0,40,5]),g2=mk(2,4,[10,20],[10,20,20,25]);
+ const d1=csDropInk(ops,[g1]);
+ ok('csDropInk: names the stroke’s m, l, h and paint operations and nothing else',d1&&d1.length===6&&d1.every(i=>'mlhf'.includes(ops[i].op))&&ops[d1[0]].args[0]===30,d1);
+ const out=cut(d1);
+ ok('csDropInk: the stream without them keeps the others, the marks, q, Q, colors; the dropped stroke’s points are gone',!/30 0 m/.test(out)&&/1 0 0 rg/.test(out)&&/0 0 m/.test(out)&&/EMC/.test(out)&&(out.match(/q/g)||[]).length===(txt.match(/q/g)||[]).length&&/5 5 m/.test(out)&&/ c f/.test(out),out);
+ ok('csDropInk: follows q, Q and cm (the stroke under cm is found by its point in page space)',csDropInk(ops,[g2])?.length===6&&csDropInk(ops,[mk(2,4,[0,0],[0,0,10,5])])===null);
+ ok('csDropInk: several removed strokes; none removed drops nothing',csDropInk(ops,[g1,g2]).length===12&&csDropInk(ops,[]).length===0);
+ ok('csDropInk: a mismatch of n, p0 or b is null (the page becomes a picture)',csDropInk(ops,[{...g1,n:5}])===null&&csDropInk(ops,[{...g1,p0:[31,0]}])===null&&csDropInk(ops,[{...g1,b:[30,0,40,6]}])===null&&csDropInk(ops,[{...g1,p0:[30.04,0]}])!==null);
+ ok('csDropInk: a stroke that is not there (k too large) is null; the unmarked polygon and the curve are not counted as strokes',csDropInk(ops,[mk(3,3,[5,5],[5,5,9,9])])===null&&csDropInk(ops,[mk(3,4,[0,0],[0,0,1,1])])===null);
+ ok('csDropInk: the paint operator may be a stroke (S) or closeStroke (s); n ends a path without painting',(()=>{const t=T+' BMC\n0 0 m 5 0 l 5 5 l s\n9 9 m 10 9 l 10 10 l n\n1 1 m 8 1 l 8 8 l S\nEMC\n',o=csOps(t);return csDropInk(o,[mk(1,3,[1,1],[1,1,8,8])])?.length===4&&csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
+ ok('csDropInk: a second h on a closed path is a no-op, so k stays aligned with crinkScan (RR1)',(()=>{const t=T+' BMC\n0 0 m 5 0 l 5 5 l h h f\n1 1 m 8 1 l 8 8 l h f\nEMC\n',o=csOps(t);return csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===6&&csDropInk(o,[mk(1,3,[1,1],[1,1,8,8])])?.length===5;})());
+ ok('csDropInk: BDC and nested marks count as ink',(()=>{const t='/Span <</A 1>> BDC\n'+T+' <</X 1>> BDC\n0 0 m 5 0 l 5 5 l f\nEMC\n0 0 m 7 0 l 7 7 l f\nEMC\n',o=csOps(t);return csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
+}
+
+// --- Chrome ink's gate (v1.3.2): recording a path and matching it to a removed stroke
+{const rec=(segs)=>{let r=null;for(const [k,x,y] of segs) r=crRecAdd(r,k,x,y);return r;};
+ const sq=[['m',10,20],['l',50,20],['l',50,40],['l',10,40]];
+ const ent={n:4,p0:[10,20],b:[10,20,50,40]},vb=[0,0,612,792],s=2;
+ const T=crTargets([ent],vb,s),id={a:s,b:0,c:0,d:-s,e:0,f:792*s};/* user space to the device: the render's own matrix */
+ ok('gate: a target is in device space (y turned, scaled)',T[0].x===20&&T[0].y===(792-20)*2&&JSON.stringify(T[0].b)==='[20,1504,100,1544]'&&T[0].n===4,T);
+ ok('gate: a recorded polygon matches (the close is ignored)',crGateSkip(rec(sq),id,T)&&crGateSkip(rec([...sq,['h']]),id,T));
+ ok('gate: a path with the same box but another point count does not match',!crGateSkip(rec([...sq,['l',10,30]]),id,T));
+ ok('gate: another first point, another box, another position do not match',!crGateSkip(rec([['m',11,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',10,20],['l',50,20],['l',50,45],['l',10,40]]),id,T)&&!crGateSkip(rec(sq),{...id,e:30},T));
+ ok('gate: the tolerance comes from the real error: 0.05 pt scaled, at least 0.02 px',crGateSkip(rec([['m',10.02,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&!crGateSkip(rec([['m',10.2,20],['l',50,20],['l',50,40],['l',10,40]]),id,T)&&T[0].tol===0.1&&crTargets([ent],vb,0.1)[0].tol===0.02);
+ ok('gate: two same-count targets 3 pt apart do not both match at s=0.2, and each matches itself at s=0.2 and s=4',(()=>{const A={n:4,p0:[10,20],b:[10,20,14,24]},B={n:4,p0:[13,20],b:[13,20,17,24]};
+   const pa=[['m',10,20],['l',14,20],['l',14,24],['l',10,24]],pb=pa.map(([k,x,y])=>[k,x+3,y]);
+   return [0.2,4].every(sc=>{const m={a:sc,b:0,c:0,d:-sc,e:0,f:792*sc},TA=crTargets([A],vb,sc),TB=crTargets([B],vb,sc);
+     return crGateSkip(rec(pa),m,TA)&&crGateSkip(rec(pb),m,TB)&&!crGateSkip(rec(pb),m,TA)&&!crGateSkip(rec(pa),m,TB);});})());
+ ok('gate: curves, a second subpath, a segment after the close and a lone point spoil the record',crRecAdd(rec(sq),'x').bad&&rec([...sq,['m',1,1]]).bad&&rec([...sq,['h'],['l',1,1]]).bad&&!crGateSkip(rec([['m',10,20]]),id,T)&&!crGateSkip(null,id,T)&&!crGateSkip(rec([['l',1,1]]),id,T));
+ ok('gate: a path longer than the cap is not recorded as a whole',(()=>{let r=null;r=crRecAdd(r,'m',0,0);for(let i=0;i<CR_CAP+5;i++) r=crRecAdd(r,'l',i,i);return r.bad;})());
+ ok('gate: a rotated or moved matrix maps the points (a cm in the stream)',crGateSkip(rec(sq.map(([k,x,y])=>[k,x-5,y-5])),{a:s,b:0,c:0,d:-s,e:10,f:792*s-10},T));
+}
 
 // --- Images already in the PDF: placements from the operator list, and leaving them out of the render
 {const OPS={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,paintImageXObject:85,paintInlineImageXObject:86,paintImageXObjectRepeat:88};
@@ -870,6 +946,7 @@ ok('a typed name ends in .pdf and loses what file names can’t have',pdfName(' 
 ok('the share of storage used, in words',pctText(0)==='0%'&&pctText(0.004)==='under 0.1%'&&pctText(2.44)==='2.4%'&&pctText(37.6)==='38%'&&pctText(100)==='100%');
 ok('the tour: eleven pages, the upside-down one for Organize, steps on every group page, all in what the standard fonts can write',TOUR_PAGES.length===11&&/completely free/.test(TOUR_PAGES[0].i)&&TOUR_PAGES.findIndex(p=>p.flip)===7&&TOUR_PAGES.filter(p=>p.c).length===9&&TOUR_PAGES.filter(p=>p.c).every(p=>p.s&&p.s.length>=3)&&TOUR_PAGES.every(p=>[p.t,p.i||'',...(p.s||[])].every(s=>tourText(s)===s))&&tourText('a→b✓')==='ab');
 ok('the tour’s Annotate page tells the reader to click the Pen again for its options',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Pen/.test(x)&&/Pen again/.test(x)&&/color, thickness and opacity/.test(x)));
+ok('the tour’s Eraser step says it also erases Chrome’s and Opera’s pen ink (v1.3.2)',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Press E for the Eraser/.test(x)&&/Chrome’s and Opera’s pen ink/.test(x)));
 ok('the tour’s Annotate page has a step that sends a filled rectangle to the back, becoming part of the page',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Send to back/.test(x)&&/Fill/.test(x)&&/Ctrl\+Shift\+\[/.test(x)&&/part of the page/.test(x)));
 ok('the tour’s Annotate page names the buttons the reader sees: Rectangle, Distance, Scale and the small arrow',(a=>/Rectangle/.test(a)&&/Distance/.test(a)&&/Scale/.test(a)&&a.filter(s=>/arrow beside/.test(s)).length===2)(TOUR_PAGES.find(p=>p.p==='annotate').s));
 
