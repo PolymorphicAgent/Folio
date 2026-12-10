@@ -225,7 +225,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const sc=o.map(x=>f.nativeToClient(v,x.x+x.w/2,x.y+x.h/2));return {rots:Object.fromEntries(o.map(x=>[x.type==='markup'?'h':x.fill,x.rot])),cx:U.x+U.w/2,cy:U.y+U.h/2,sc,n:o.length};});
     const sc0=await eP(bef=>{const f=__f,v=f.viewOf(f.App.pages[0]);return bef.map(b=>f.nativeToClient(v,b.x,b.y));},bef);
     const d0=[sc0[1].x-sc0[0].x,sc0[1].y-sc0[0].y],d1=[s4.sc[1].x-s4.sc[0].x,s4.sc[1].y-s4.sc[0].y];/* page 1 is upright: the on-screen offsets match */
-    ok('a group pasted onto a page turned 90: shapes turn by -90, the highlight keeps rot 0, offsets keep their look on screen',s4.n===3&&near(s4.rots['#22aa55'],270)&&near(s4.rots['#aa2255'],300)&&s4.rots.h===0&&near(Math.hypot(...d0),Math.hypot(...d1),0.01)&&near(s4.cx,q4.x,0.5)&&near(s4.cy,q4.y,0.5),[s4,d0,d1,q4]);
+    const vecOk=[1,2].every(i=>near(s4.sc[i].x-s4.sc[0].x,sc0[i].x-sc0[0].x,0.5)&&near(s4.sc[i].y-s4.sc[0].y,sc0[i].y-sc0[0].y,0.5));
+    ok('a group pasted onto a page turned 90: shapes turn by -90, the highlight keeps rot 0, offsets keep their look on screen',s4.n===3&&near(s4.rots['#22aa55'],270)&&near(s4.rots['#aa2255'],300)&&s4.rots.h===0&&vecOk&&near(s4.cx,q4.x,0.5)&&near(s4.cy,q4.y,0.5),[s4,d0,d1,q4]);
     const nt=await eP(()=>[...Object.keys(__f.ObjTypes).filter(k=>__f.ObjTypes[k].noRotate)].sort());
     ok('the rot-0 list of turnGroup equals the types marked noRotate',JSON.stringify(nt)===JSON.stringify(['link','markup','measure','note']),nt);
     /* on a turned page, two pastes at one spot: the second is down and to the right on screen; Duplicate too */
@@ -239,6 +240,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const at={p,x:300,y:300};fi.placeMany([a],at);const o1=f.Sel.objs()[0],u1=f.unionAABB([o1]);fi.placeMany([a],at);const o2=f.Sel.objs()[0],u2=f.unionAABB([o2]);
       return {same:Math.abs(u1.x-u2.x)<1e-6&&Math.abs(u1.y-u2.y)<1e-6,cx:u1.x+u1.w/2,cy:u1.y+u1.h/2};});
     ok('placeMany called twice with one point puts both images at the same spot',pm.same&&near(pm.cx,300,0.5)&&near(pm.cy,300,0.5),pm);
+    /* placeMany at the right edge and the bottom-right corner: one group clamp, the 16 pt stagger kept, all inside the crop */
+    const pmE=await eP(async()=>{const f=__f,fi=__fi,p=f.App.pages[1],c=f.cropOf(p),bl=await (await fetch('tilt.png')).blob(),a=await f.Img.load(new File([bl],'tilt.png',{type:'image/png'}));
+      const run=pt=>{const n0=p.objs.length;fi.placeMany([a,a,a],{p,...pt});const o=f.Sel.objs(),I=o.map(x=>f.unionAABB([x]));
+        const res={n:o.length,ins:I.every(u=>u.x>=c.x-1e-6&&u.y>=c.y-1e-6&&u.x+u.w<=c.x+c.w+1e-6&&u.y+u.h<=c.y+c.h+1e-6),
+          step:I.length===3&&[1,2].every(i=>Math.abs(I[i].x-I[i-1].x-16)<1e-6&&Math.abs(I[i].y-I[i-1].y-16)<1e-6),w:I[0]?.w,h:I[0]?.h};
+        p.objs=p.objs.slice(0,n0);return res;};
+      return {edge:run({x:c.x+c.w-10,y:c.y+300}),corner:run({x:c.x+c.w-10,y:c.y+c.h-10}),cw:c.w,ch:c.h};});
+    ok('placeMany at the right edge and the bottom-right corner keeps the images inside the crop with the 16 pt stagger',pmE.edge.n===3&&pmE.edge.ins&&pmE.edge.step&&pmE.corner.n===3&&pmE.corner.ins&&pmE.corner.step&&pmE.edge.w<pmE.cw&&pmE.edge.h<pmE.ch,pmE);
+    await eP(()=>{__f.Sel.clear?.();__f.Viewer.refresh(__f.App.pages[1]);});
     /* guards: Organize and the home page: Ctrl+V pastes nothing (S-clip-21) */
     await ppCopy();
     await eP(()=>{const t=__f.Clip.stamp;navigator.clipboard.writeText(t).catch(()=>{});});
@@ -301,7 +311,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     for(const z of [0.5,2]){
       await eQ(z=>__f.setZoom(z),z);await wQ(500);
       await pqCopy();
-      const m1=await pqMove(1);
+      const m1=await pqMove(1,-Math.round(120*z),Math.round(60*z));/* well away from the page's visible middle (viewCenter), which Ctrl+V uses without an anchor */
       await pqKey('Control+v');
       const a1=await pqState(1);
       ok(`Ctrl+V pastes the group at the pointer at ${z*100}% zoom`,a1.sel&&a1.n===3&&pqCenterOk(a1,m1),[a1,m1]);
@@ -347,7 +357,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await offCheck('Ctrl+V with the pointer over the selection bar pastes on the visible middle of the current page',async()=>{
       await eQ(()=>{const f=__f,p=f.App.pages[1];f.Sel.set(p.id,[p.objs.at(-1).id]);});await wQ(300);
       const r=await eQ(()=>{const d=document.querySelector('.so-bar').getBoundingClientRect();return {x:d.left+d.width/2,y:d.top+d.height/2};});await pQ.mouse.move(r.x,r.y);
-      await eQ(()=>__f.Sel.set(__f.App.pages[0].id,['pq_a','pq_b','pq_h']));});
+      await wQ(100);
+      const under=await eQ(()=>!!document.elementFromPoint(__f.PastePtr.x,__f.PastePtr.y)?.closest('.so-bar'));
+      ok('the selection-bar check has the pointer on the bar when Ctrl+V comes',under);});
     const barNull=await eQ(()=>{const f=__f;f.Sel.set(f.App.pages[1].id,[f.App.pages[1].objs.at(-1).id]);return new Promise(r=>setTimeout(()=>{const d=document.querySelector('.so-bar').getBoundingClientRect();f.PastePtr.x=d.left+d.width/2;f.PastePtr.y=d.top+d.height/2;r(f.pasteAnchor());},300));});
     ok('the selection bar over a page gives no paste anchor',barNull===null,barNull&&barNull.p.id);
     const popNull=await eQ(()=>{const f=__f,d=document.querySelector('#desk').getBoundingClientRect(),el=document.createElement('div');el.className='cm-pop';el.style.cssText=`position:fixed;left:${d.left+300}px;top:${d.top+200}px;width:200px;height:100px;z-index:50`;document.querySelector('#desk').append(el);
@@ -450,10 +462,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
         return Math.max(a.x,b.x)>d.left&&Math.min(a.x,b.x)<d.right&&Math.max(a.y,b.y)>d.top&&Math.min(a.y,b.y)<d.bottom;});
       ok('Ctrl+Shift+V onto a page scrolled off screen brings the pasted objects into view',off&&vis,[off,vis]);
     }
-    /* a group holding a highlight pastes as one block */
+    /* a group holding a highlight pastes as one block: after a paste at the pointer, far from where it was copied, every member keeps its offset from the group's corner */
+    await pqCopy();
     {
-      const bl=await eQ(()=>{const f=__f,o=f.Sel.objs(),U=f.unionAABB(o),src=f.unionAABB(f.Clip.items);return {n:o.length,hl:o.some(x=>x.type==='markup'),w:U.w,h:U.h,w0:src.w,h0:src.h};});
-      ok('a group holding a highlight pastes as one block',bl.n===3&&bl.hl&&near(bl.w,bl.w0,1e-6)&&near(bl.h,bl.h0,1e-6),bl);
+      const mB=await pqMove(1,60,100);await pqKey('Control+v');
+      const bl=await eQ(()=>{const f=__f,o=f.Sel.objs(),U=f.unionAABB(o),src=f.unionAABB(f.Clip.items);
+        const off=(L,u)=>L.map(x=>{const a=f.unionAABB([x]);return [a.x-u.x,a.y-u.y];});
+        return {n:o.length,hl:o.some(x=>x.type==='markup'),w:U.w,h:U.h,w0:src.w,h0:src.h,cx:U.x+U.w/2,cy:U.y+U.h/2,a:off(o,U),b:off(f.Clip.items,src)};});
+      ok('a group holding a highlight pastes as one block at the pointer, every member at its copied offset',bl.n===3&&bl.hl&&near(bl.w,bl.w0,1e-6)&&near(bl.h,bl.h0,1e-6)&&bl.a.every((q,i)=>near(q[0],bl.b[i][0],0.01)&&near(q[1],bl.b[i][1],0.01))&&Math.hypot(bl.cx-mB.x,bl.cy-mB.y)<1,[bl,mB]);
     }
     /* P1: in place scrolls by the corners on screen, whatever the page's turn, in each axis that needs it */
     {
