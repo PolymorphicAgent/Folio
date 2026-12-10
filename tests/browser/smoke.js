@@ -455,6 +455,37 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const bl=await eQ(()=>{const f=__f,o=f.Sel.objs(),U=f.unionAABB(o),src=f.unionAABB(f.Clip.items);return {n:o.length,hl:o.some(x=>x.type==='markup'),w:U.w,h:U.h,w0:src.w,h0:src.h};});
       ok('a group holding a highlight pastes as one block',bl.n===3&&bl.hl&&near(bl.w,bl.w0,1e-6)&&near(bl.h,bl.h0,1e-6),bl);
     }
+    /* P1: in place scrolls by the corners on screen, whatever the page's turn, in each axis that needs it */
+    {
+      const pqIP=async(rot,z,spot)=>{
+        await eQ(async([rot,z])=>{const f=__f,p=f.App.pages[1];p.rot=rot;f.Viewer.build();await new Promise(r=>setTimeout(r,500));f.setZoom(z);await new Promise(r=>setTimeout(r,600));f.goToPage(1);await new Promise(r=>setTimeout(r,500));
+          document.querySelector('#desk').scrollLeft=0;await new Promise(r=>setTimeout(r,200));},[rot,z]);
+        const pre=await eQ(async spot=>{const f=__f,p=f.App.pages[1],v=f.viewOf(p),r=v.wrap.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect();
+          const cx=spot==='right'?r.right-100:(Math.max(r.left,d.left)+Math.min(r.right,d.right))/2,cy=spot==='right'?(Math.max(r.top,d.top)+Math.min(r.bottom,d.bottom))/2:r.bottom-60;
+          const n=f.clientToNative(v,cx,cy);
+          window.__pqBefore=new Set(p.objs.map(o=>o.id));
+          p.objs.push({id:'pq_i1',type:'shape',shape:'rect',fill:'#22aa55',x:n.x-30,y:n.y-20,w:60,h:40,rot:0},{id:'pq_i2',type:'shape',shape:'rect',fill:'#aa2255',x:n.x-10,y:n.y-5,w:50,h:30,rot:0});
+          f.objsChanged(p);f.Sel.set(p.id,['pq_i1','pq_i2']);return {cx,cy,dl:d.left,dr:d.right};},spot);
+        await pqFocus();await pQ.keyboard.press('Control+c');await wQ(250);
+        const st0=await eQ(spot=>{if(spot!=='right') document.querySelector('#desk').scrollTop=0;return document.querySelector('#desk').scrollLeft;},spot);await wQ(400);
+        const info=()=>eQ(()=>{const f=__f,v=f.viewOf(f.App.pages[1]),U=f.unionAABB(f.Sel.objs()),d=document.querySelector('#desk').getBoundingClientRect(),xs=[],ys=[];
+          for(const [x,y] of [[U.x,U.y],[U.x+U.w,U.y],[U.x,U.y+U.h],[U.x+U.w,U.y+U.h]]){const c=f.nativeToClient(v,x,y);xs.push(c.x);ys.push(c.y);}
+          return {l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys),dl:d.left,dr:d.right,dt:d.top,db:d.bottom,sl:document.querySelector('#desk').scrollLeft,wide:document.querySelector('#desk').scrollWidth>document.querySelector('#desk').clientWidth+1};});
+        const before=await info();
+        await pqSynth({paste:true,text:'STAMP'});await wQ(800);
+        const after=await info();
+        await eQ(()=>{const f=__f,p=f.App.pages[1];p.objs=p.objs.filter(o=>window.__pqBefore.has(o.id)&&!/^pq_i/.test(o.id));p.rot=0;f.Sel.set(p.id,[]);f.objsChanged(p);f.Viewer.build();});await wQ(500);
+        await eQ(()=>__f.setZoom(1));await wQ(500);
+        return {pre,before,after,st0};
+      };
+      const inside=a=>a.l>=a.dl-1&&a.r<=a.dr+1&&a.t>=a.dt-1&&a.b<=a.db+1;
+      const r1=await pqIP(180,1.5,'bottom');
+      ok('Ctrl+Shift+V onto a page turned 180 that is off screen brings the pasted objects into view, their top near the desk top',r1.before.t>=r1.before.db||r1.before.b<=r1.before.dt?inside(r1.after)&&Math.abs(r1.after.t-r1.after.dt)<=40:false,r1);
+      const r2=await pqIP(90,2,'bottom');
+      ok('Ctrl+Shift+V onto a page turned 90 that is taller than the desk, objects low on it, brings them into view',(r2.before.t>=r2.before.db||r2.before.b<=r2.before.dt)&&inside(r2.after),r2);
+      const r3=await pqIP(0,4,'right');
+      ok('Ctrl+Shift+V onto objects off screen sideways on a zoomed page scrolls sideways to them',r3.before.wide&&(r3.before.l>=r3.before.dr||r3.before.r<=r3.before.dl)&&r3.after.sl!==r3.before.sl&&inside(r3.after),r3);
+    }
     /* left alone: a field with focus, an open text edit, Organize, a dialog */
     await pqCopy();
     {

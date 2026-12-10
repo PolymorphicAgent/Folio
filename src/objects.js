@@ -593,7 +593,7 @@ function pastePlace(at){
   const sp=pasteSpot(p,at?.p===p?at:null),[rx,ry]=screenStep(p,12*sp.n,12*sp.n);
   return {p,x:sp.pt.x+rx,y:sp.pt.y+ry};
 }
-/* After a paste in place: bring the objects into view if their page is off screen */
+/* After a paste in place: bring the objects into view if they are off screen (their top-left corner 14 px inside the desk, as goToPage places a page) */
 function scrollToPasted(p){
   const v=viewOf(p),items=Sel.objs();
   if(!v||!items.length) return;
@@ -602,8 +602,9 @@ function scrollToPasted(p){
   for(const [x,y] of [[U.x,U.y],[U.x+U.w,U.y],[U.x,U.y+U.h],[U.x+U.w,U.y+U.h]]){const c=nativeToClient(v,x,y);xs.push(c.x);ys.push(c.y);}
   const hit=Math.max(...xs)>d.left&&Math.min(...xs)<d.right&&Math.max(...ys)>d.top&&Math.min(...ys)<d.bottom;
   if(hit) return;
-  const i=App.pages.indexOf(p);
-  if(rotOf(p)%180===0) goToPage(i,{y:U.y});else goToPage(i);
+  /* by the corners as they are on screen, so a page turned any way works; each axis only if the objects are out of view in it */
+  const desk=$('#desk'),offY=Math.max(...ys)<=d.top||Math.min(...ys)>=d.bottom,offX=Math.max(...xs)<=d.left||Math.min(...xs)>=d.right;
+  deskJump(App.pages.indexOf(p),offY?desk.scrollTop+Math.min(...ys)-d.top-14:desk.scrollTop,offX?desk.scrollLeft+Math.min(...xs)-d.left-14:null);
 }
 function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',{dx:12,dy:12});}
 function deleteSel(){
