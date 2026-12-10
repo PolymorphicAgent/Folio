@@ -333,7 +333,7 @@ const Eraser={
         if(this.cur===S){for(const s of S.path) fcSeg(s);return;}
         /* released before the list came: nothing changes now, but say so if the rub would have touched a file comment */
         const hit=S.path.some(Sg=>S.fc.some(c=>c.test(Sg,S.R)));
-        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
+        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the page was still loading.');}
       });
     };
     /* The file's Chrome ink strokes (v1.3.2): each is a filled polygon, touched when the capsule reaches an edge or its centre is inside; whole, in either mode */
@@ -366,7 +366,7 @@ const Eraser={
         if(this.cur===S){for(const s of S.path) crSeg(s);return;}
         /* released before the list came: say so if the rub would have touched a stroke */
         const hit=S.path.some(Sg=>S.cr.some(c=>erPolyHit(Sg,S.R,c.P,true,true,0)));
-        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the file’s comments were still loading.');}
+        if(hit&&S.released&&!S.dead&&!this.cur&&this.lateTok!==S.tok){this.lateTok=S.tok;toast('Rub again: the page was still loading.');}
       });
     };
     const seg=(x0,y0,x1,y1)=>{

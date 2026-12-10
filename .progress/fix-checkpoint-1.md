@@ -216,8 +216,8 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
 - [x] N1 PDF.js 5's extra closepath for s, b and b*
 - [x] N4 files.md's crink.js row
 - [x] N5 status.md: "covered by the suite on the real PDF.js 3.11 once v1.1.1 is merged"
-- [ ] R2 the home page's thumbnail follows erased Chrome ink (Lib.tkey)
-- [ ] N2 one late-list toast: 'Rub again: the page was still loading.'
+- [x] R2 the home page's thumbnail follows erased Chrome ink (Lib.tkey)
+- [x] N2 one late-list toast: 'Rub again: the page was still loading.'
 - [ ] S1 the user's Opera and Edge samples as tests/browser/samples/, with checks
 - [ ] N3 CS8 drives the real mismatch inside inPlace
 
@@ -233,9 +233,15 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
   N5: refuted as a finding (no checklist line), status.md reworded to "covered by the suite on the real PDF.js 3.11 once v1.1.1 is
   merged". Unit 509 passed; part 2: 431 passed. The unit checks fail against the old crink.js (6 fail).
 
+- Review group B (R2, N2): R2 `Lib.tkey` appends goneKey(App.pages[0]) and inkKey(App.pages[0]) (both cope with no pages: they return ''
+  for a missing page). goneKey too: makeThumb renders through ocrShown and paintPage, which leave deleted file comments out
+  (hideGone), so it was the same bug for App.clean.gone. Smoke CE16 (library thumbKey after Lib autosave: erase page 1's S0, then
+  undo) fails without the change (key unchanged) and passes with it. N2: both toasts in eraser.js say 'Rub again: the page was
+  still loading.'; CE13b checks the exact sentence; no doc quoted the old one. Unit 509 passed; part 2: 433 passed.
+
 ## Next step
 
-Review round 1, group B (R2, N2), then C (S1, N3).
+Review round 1, group C (S1, N3).
 
 ## Wrap-up (2026-12-09, test run lane)
 

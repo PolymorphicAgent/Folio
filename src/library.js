@@ -146,8 +146,8 @@ const Lib={
     t.width=0;
     return b;
   },
-  /* what the thumbnail shows: page 1, and the watermark when page 1 has one */
-  tkey(snap){return snap.pages[0]+(WM.on(0)?'\n'+snap.wm:'')+(this.hideThumb()?'\nlocked':'');},
+  /* what the thumbnail shows: page 1, the watermark when page 1 has one, and what was erased from page 1's source page (file comments, Chrome's ink: document state outside the page's JSON) */
+  tkey(snap){return snap.pages[0]+goneKey(App.pages[0])+inkKey(App.pages[0])+(WM.on(0)?'\n'+snap.wm:'')+(this.hideThumb()?'\nlocked':'');},
   /* whether the document's thumbnail is left out (protect.js: a document that asks for a password) */
   hideThumb(){return false;},
   /* a kept thumbnail drawn before watermarks showed in thumbnails is drawn again, once (after stage 7 part 4) */

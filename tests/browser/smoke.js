@@ -2374,6 +2374,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await slowCi(900);const u4Ci=await stepsCi();
     await rubCi(0,acrossCi(crCi.S0.probe,12));await pCi.waitForTimeout(1500);
     ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
+    ok('CE13b: the late-list toast is the one sentence for comments and ink',await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>t.textContent==='Rub again: the page was still loading.')));
+    /* the home page's thumbnail follows erased ink: the library redraws it when page 1's removed strokes change (R2) */
+    const libCi=()=>pCi.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
+    await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.markDirty();});await libCi();
+    const libThCi=()=>eCi(async()=>{const e=await __f.LibDB.tx(['docs'],'readonly',S=>S.docs.get(__f.App.docId));return {k:__f.Lib.thumbKey,len:e?.thumb?.size||0};});
+    const lt0Ci=await libThCi();
+    await eCi(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).slice(0,1));});await libCi();
+    const lt1Ci=await libThCi();
+    await eCi(()=>__f.History.undoNow());await libCi();
+    const lt2Ci=await libThCi();
+    ok('CE16: erasing a Chrome stroke on page 1 redraws the library thumbnail, and undo redraws it again',!!lt0Ci.k&&lt1Ci.k!==lt0Ci.k&&lt2Ci.k===lt0Ci.k&&lt1Ci.len>0,[lt0Ci,lt1Ci,lt2Ci]);
     await pCi.close();
   }
   /* ----- Saving after erasing Chrome's ink (C7, C8): the strokes' paths leave the content and the file ----- */
