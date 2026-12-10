@@ -267,7 +267,7 @@ folder (the fix round's prompt names it). One group: A (RR1, RR3). RR2 and RR4 a
 
 ## Next step
 
-Review round 2 is done except RR2 and RR4 (main session, release prep).
+Opus re-review of the fix round (main session).
 
 ## Wrap-up (2026-12-09, test run lane)
 
@@ -283,6 +283,12 @@ Review round 2 is done except RR2 and RR4 (main session, release prep).
 - [x] Review round 1's checklist (R1 to R4, N1 to N5, S1) all done and ticked above.
 - [x] Counts from this run's logs: unit 509 passed, server 64 passed, browser 1023 passed (0 failed, none known; known-failures.json is {}).
 - [x] Docs: files.md and notes/documents.md now say Lib.tkey also follows goneKey and inkKey; the rest matched.
+
+## Review round 2 test run (2026-12-10)
+
+- [x] RR1 and RR3 done and ticked above.
+- [x] Counts from this run's logs: unit 512 passed, server 64 passed, browser 1025 passed (0 failed, none known; known-failures.json is {}).
+- [x] Docs: files.md, model.md and notes/documents.md already name thumbV 3 and the redraw; csDropInk's second h is a detail the docs needn't carry.
 
 ## Gotchas
 
