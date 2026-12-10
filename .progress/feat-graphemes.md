@@ -57,14 +57,14 @@ Plan: the roadmap's v1.4.0 section as corrected by the decisions and roadmap cha
 ## Checklist
 
 ### Step 1: the iterator, and text objects' wrapping and caret
-- [ ] A1 src/core.js: the pure block `/* ===== Graphemes (pure, unit-tested) =====` … `/* ===== end of graphemes =====` after the utilities, with GFAST, graphemes (with `.seg`, `.cache`, `.force`), graphemesRx, graphemeBounds, graphemeSnap (G1).
-- [ ] A2 tests/run_unit_tests.py: register the block; the cluster-aware Measure stub (run before and after).
-- [ ] A3 text.js breakLong (98-102): `for(const ch of graphemes(t))`.
-- [ ] A4 text.js tokens() (81-93): G11.
-- [ ] A5 text.js caretAt (195-202): loop over graphemeBounds(line), `L.starts[li]+bestB`, strict `d<best` kept.
-- [ ] A6 text.js:470 TextEdit.start snaps the caret (G12).
-- [ ] A7 The cuts and cells (G12): pasteText's 20,000 (only when it cuts), the stamp text's 60, the History labels' 40, wrapField per cluster, comb cells in fillsign.js:283 and formsave.js:68.
-- [ ] A8 page.py `__f` gains graphemes, graphemeBounds, caretAt.
+- [x] A1 src/core.js: the pure block `/* ===== Graphemes (pure, unit-tested) =====` … `/* ===== end of graphemes =====` after the utilities, with GFAST, graphemes (with `.seg`, `.cache`, `.force`), graphemesRx, graphemeBounds, graphemeSnap (G1).
+- [x] A2 tests/run_unit_tests.py: register the block; the cluster-aware Measure stub (run before and after).
+- [x] A3 text.js breakLong (98-102): `for(const ch of graphemes(t))`.
+- [x] A4 text.js tokens() (81-93): G11.
+- [x] A5 text.js caretAt (195-202): loop over graphemeBounds(line), `L.starts[li]+bestB`, strict `d<best` kept.
+- [x] A6 text.js:470 TextEdit.start snaps the caret (G12).
+- [x] A7 The cuts and cells (G12): pasteText's 20,000 (only when it cuts), the stamp text's 60, the History labels' 40, wrapField per cluster, comb cells in fillsign.js:283 and formsave.js:68.
+- [x] A8 page.py `__f` gains graphemes, graphemeBounds, caretAt.
 - Checks:
   - Unit, the iterator: the G16 table through graphemes and through graphemesRx (`'a\uD83D'` → ['a','\uD83D']; '\r\n' → 1; a trailing ZWJ stays in its cluster; '🇺🇸'+FE0F → 1); joining graphemesRx(s) gives back s for '', '\n', '\r', 'a b', '\n\uDC00', U+2028 and strings with lone surrogates; graphemeBounds and graphemeSnap on each. The fast path's exactness: for every character c in GFAST's set, 'a'+c, c+'a', c+c, c+'ᄀ' and c+'ᆨ' each give two segments with Intl.Segmenter (together these rule out Extend, ZWJ, SpacingMark, Prepend, RI and Hangul). A CP1252 string such as '“q” – €™… ‘x’ • ‰ † ‡ ‹ ›' passes GFAST and equals the Segmenter's answer; strings holding U+200D or U+20E3 fail GFAST. graphemeSnap: a 1,000,000-character ASCII string snaps fast; a family straddling offset 20000; runs of regional indicators of odd and even length across 20000; a combining mark at 20000. A cached result is frozen; a copy changed with .reverse() leaves the next graphemes(s) unchanged; the cache doesn't keep a 5,000-unit string (only the memo does).
   - Unit, layout: a narrow box with a long token of families, flags, keycaps and e+U+0301, at w=20 and w=30 (size 10), with the cluster stub and again with the per-code-point measure: every line start and end is in graphemeBounds(text) (the whole text), and the lines rejoin to the text. The per-code-point variant fails on the old breakLong. tokens('word-́x') and tokens('a \u{1F3FD}b') are one token each; a tag sequence and a VS17 case likewise; tokens' break offsets are always a subset of graphemeBounds(s); ASCII tokens unchanged. A text ending in ZWJ or FE0F comes back intact from layoutText (G14). A paragraph of WinAnsi text with one character outside GFAST's set (a Greek letter or a combining mark; assert GFAST fails on it) lays out identically (lines, starts, widths) with the Segmenter and with graphemes.force(off), and the forced run really used graphemesRx. The existing rows unchanged.
@@ -118,8 +118,13 @@ Plan: the roadmap's v1.4.0 section as corrected by the decisions and roadmap cha
 Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Opera; the caret in Hebrew or Arabic text (mirrored within the run, as before); printing a document with an emoji to a real printer or Save as PDF; Firefox and Safari; the homelab page.
 
 ## Done
+- Step 1 (A1 to A8): the graphemes block in core.js (GFAST, graphemesRx, graphemes with .seg/.cache/.force, graphemeBounds, graphemeSnap, plus graphemeClip(s,n) as Claude's small addition for the 40/60 cuts); breakLong, tokens, caretAt, TextEdit.start, the cuts (paste, stamp text, History labels), wrapField, comb cells. Unit suite 543 passed (was 512; the Measure stub is cluster-aware); FOLIO_PART=1 browser 448 passed, 0 failed. The new browser checks (6) and unit checks (6) fail on the old text.js/formsave.js; the wrapField unit row passes on old code too (the stub counts code points).
 
 ## Next step
-Step 1 (A1 to A8).
+Step 2 (B1 to B9).
 
 ## Gotchas
+- page.py: step 1's names are on their own line, `window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText}` (a third src.replace before the index.html write), not in `__f`; smoke.js reads `__fg.x`. Add later steps' names there (or on another own line).
+- Python edit scripts: write strings with \u escapes as raw strings (r"..."), or Python decodes them itself.
+- The smoke section sits just before 'Saving PDFs' (part 1), opens its own page, and skips itself (skips.push) if this machine's fonts don't draw the family as one glyph of at most 26 pt at size 20 with two plain emoji wider (man+woman without ZWJ: with the ZWJ this machine's font joins them too). Here it runs.
+- pasteText cuts on App.pages[App.cur], not pages[0].
