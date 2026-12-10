@@ -6763,6 +6763,27 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const m95=await e90(()=>({open:!!document.querySelector('.dlg.fbk-dlg'),msg:document.querySelector('.fbk-msg')?.textContent,draft:__f.Prefs.get('fbDraft',null)?.text}));
   await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
+  /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pPc=await b.newPage({viewport:{width:1400,height:900}});
+  pPc.on('pageerror',e=>errs.push(e.message));
+  await pPc.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const ePc=(f,a)=>pPc.evaluate(f,a);
+  await pPc.goto('http://127.0.0.1:'+HP+'/index.html');await pPc.waitForFunction(()=>window.__f);
+  const [fcPc]=await Promise.all([pPc.waitForEvent('filechooser'),pPc.click('#hmain .tile[data-act="open"]')]);
+  await fcPc.setFiles(path.join(D7,'pages.pdf'));await pPc.waitForFunction(()=>__f.App.pages.length===6);
+  await pPc.waitForTimeout(500);
+  const pcA=await ePc(async()=>{await (__f.FormNames.q||Promise.resolve());return {pdf:[...__f.FormNames.pdf],ids:[...__f.FormNames.ids.keys()],n:__f.fieldNames().size};});
+  await ePc(async()=>{const b=await (await fetch('form.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'form.pdf',{type:'application/pdf'}),1);});
+  await pPc.waitForFunction(()=>__f.App.pages.length===7);
+  const pcB=await ePc(async()=>{await (__f.FormNames.q||Promise.resolve());await new Promise(r=>setTimeout(r,300));await __f.FormNames.q;const F=__f.FormNames,src=__f.App.pages[1].src;return {pdf:[...F.pdf],ids:[...F.ids.get('name')||[]],src,names:[...__f.fieldNames()]};});
+  ok('Insert PDF refreshes the field names (S-clip-23)',pcA.pdf.length===0&&pcB.pdf.includes('name')&&pcB.names.includes('name')&&pcB.ids.length>0&&pcB.ids.every(x=>x.startsWith(pcB.src+':')),[pcA,pcB]);
+  const pcC=await ePc(async()=>{const n=__f.App.pages.reduce((k,p)=>k+p.objs.length,0);
+    const dt=new DataTransfer();dt.setData('text/plain','folio:pages:x');
+    document.querySelector('#desk').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+    await new Promise(r=>setTimeout(r,500));
+    return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
+  ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
   ok('no page errors',!errs.length,errs);
   console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skips.length?'; skipped: '+skips.join(', '):''));
   await b.close();process.exit(fail?1:0);

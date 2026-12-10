@@ -124,6 +124,7 @@ def build_harness():
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
         "let uidN=0;const uid=(p='x')=>p+'_'+(uidN++);",
         between(organize, '/* ===== Page operations (pure', '/* ===== end of page operations'),
+        between(read('pageclip.js'), '/* ===== Page clipboard (pure', '/* ===== end of page clipboard'),
         between(save, '/* ===== Writer math (pure', '/* ===== end of writer math'),
         between(formsave, '/* ===== Field appearance math (pure', '/* ===== end of field appearance math'),
         between(streams, '/* ===== Content streams (pure', '/* ===== end of content streams'),
@@ -925,6 +926,39 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
 // --- Names for copies of fields, and a duplicated page's own fields
 ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',new Set())==='Text1_3'&&dupName('a',new Set(['a_2','a_3']))==='a_4');
 {const P={id:'p1',src:'s1',si:0,objs:[]},C=clonePage(P),B=clonePage({id:'p2',src:null,objs:[]});ok('a copy of a PDF page gets fields of its own',!!C.fdup&&C.fdup!==clonePage(P).fdup&&B.fdup===undefined&&P.fdup===undefined);}
+
+// --- Page clipboard (v1.5.1): namespaces, records, rewrite, renames, links; none changes its arguments
+{const J=v=>JSON.stringify(v),fz=v=>J(v);
+ let n=0;const mk=()=>'d_new'+(n++);
+ ok('pcKey is fkey’s format',pcKey('s1','Name','')==='s1:Name'&&pcKey('s1','Name','d_3')==='s1:Name@d_3');
+ {const pg=[{id:'p1',src:'s1',fdup:'',objs:[]}],dest={pages:[],keys:[]},b=J([pg,dest]);
+  ok('namespace: a new source keeps its namespace',pcNs(pg,dest,mk).get('s1|')===''&&J([pg,dest])===b);}
+ {const pg=[{id:'p1',src:'s1',objs:[]},{id:'p2',src:'s1',objs:[]},{id:'p3',src:'s1',fdup:'d_9',objs:[]}],dest={pages:[{id:'q',src:'s1',objs:[]}],keys:[]},b=J([pg,dest]),m=pcNs(pg,dest,mk);
+  ok('namespace: a reused source with a destination page of the same namespace gets ONE fresh one for the pages that shared it; another namespace stays',m.get('s1|')&&m.get('s1|')!==''&&m.get('s1|')===pcNs(pg,dest,()=>m.get('s1|')).get('s1|')&&m.get('s1|d_9')==='d_9'&&m.size===2&&J([pg,dest])===b);}
+ ok('namespace: a stale typed value of a deleted page forces a fresh one',pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_4']},mk).get('s1|d_4')!=='d_4'
+   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@d_4','s2:Name']},mk).get('s1|')===''
+   &&pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_5']},mk).get('s1|d_4')==='d_4'&&pcNs([{src:null}],{pages:[],keys:[]},mk).size===0);
+ const clean={gone:[{id:'s1:12R',src:'s1',si:0,rect:[1,2,3,4]},{id:'s1:9R',src:'s1',si:1,rect:null,field:true},{id:'s2:5R',src:'s2',si:0,rect:[0,0,1,1]}],ink:[{src:'s1',si:0,k:2,n:5,p0:[1,1],b:[0,0,2,2]},{src:'s2',si:0,k:1,n:3,p0:[0,0],b:[0,0,1,1]}]};
+ {const b=J(clean),r=pcRecs(clean,'s1'),r2=pcRecs({gone:[...clean.gone].reverse(),ink:[...clean.ink].reverse()},'s1');
+  ok('records: one source’s, ids without the prefix, the field flag',r.gone.length===2&&r.gone[0].a==='12R'&&r.gone[1].field===true&&r.ink.length===1&&r.ink[0].k===2&&J(clean)===b&&pcRecs(null,'s1').gone.length===0);
+  ok('records: equal whatever the order',pcSameRecs(r,r2)&&pcSameRecs({gone:[],ink:[]},pcRecs(clean,'s9'))&&pcSameRecs(null,{gone:[],ink:[]}));
+  ok('records: deleted in one only, or ink different, are not the same',!pcSameRecs(r,{gone:[r.gone[0]],ink:r.ink})&&!pcSameRecs({gone:[r.gone[0]],ink:r.ink},r)&&!pcSameRecs(r,{gone:r.gone,ink:[{...r.ink[0],k:3}]})&&!pcSameRecs(r,{gone:r.gone,ink:[]}));}
+ {const pages=[{id:'p1',src:'s1',si:0,objs:[{id:'o1',type:'text',pf:{src:'s1',ln:'F1',bn:'Carlito'},pf0:{src:'s1',ln:'F1',bn:'Carlito'}},{id:'o2',type:'text',pf:{src:'s7',ln:'F1',bn:'X'}}]},{id:'p2',src:'s2',si:0,objs:[]}],
+   recs={gone:[{id:'s1:12R',src:'s1',si:0}],ink:[{src:'s1',si:0,k:1}]},vals={'s1:Name@d_2':'Ann','s2:Name':'Bob'},b=J([pages,recs,vals]),r=pcRewrite(pages,recs,vals,'s1','s5');
+  ok('rewrite: pages, fonts (keeping bn), records and value keys move to the new source; other sources stay; the arguments are unchanged',r.pages[0].src==='s5'&&r.pages[1].src==='s2'&&r.pages[0].objs[0].pf.src==='s5'&&r.pages[0].objs[0].pf.bn==='Carlito'&&r.pages[0].objs[0].pf0.src==='s5'&&r.pages[0].objs[1].pf.src==='s7'
+   &&r.recs.gone[0].id==='s5:12R'&&r.recs.gone[0].src==='s5'&&r.recs.ink[0].src==='s5'&&r.vals['s5:Name@d_2']==='Ann'&&r.vals['s2:Name']==='Bob'&&!('s1:Name@d_2' in r.vals)&&J([pages,recs,vals])===b);
+  ok('rewrite: relative records pass through',pcRewrite([],pcRecs(clean,'s1'),{},'s1','s5').recs.gone[0].a==='12R');}
+ {const fld=(id,name,kind)=>({id,type:'field',name,kind:kind||'text'}),pages=[{id:'p1',objs:[fld('a','Text1'),fld('b','Radio'),fld('c','Radio'),fld('d','Mine')]},{id:'p2',objs:[fld('e','Text1')]}],b=J(pages),
+   r=pcRename(pages,new Set(['Text1','Radio']),dupName);
+  ok('rename: one new name per old name across pages; a radio group stays a group; names not taken stay',r.pages[0].objs[0].name==='Text1_2'&&r.pages[1].objs[0].name==='Text1_2'&&r.pages[0].objs[1].name===r.pages[0].objs[2].name&&r.pages[0].objs[1].name==='Radio_2'&&r.pages[0].objs[3].name==='Mine'&&r.map.get('Text1')==='Text1_2'&&J(pages)===b);
+  const t=new Set(['Text1']);const r2=pcRename(pages,t,dupName);
+  ok('rename: only the names in the taken set (a move passes those made since the cut); the set is not changed; a new name avoids taken ones',r2.pages[0].objs[1].name==='Radio'&&r2.pages[0].objs[0].name==='Text1_2'&&t.size===1&&pcRename(pages,new Set(['Text1','Text1_2']),dupName).pages[0].objs[0].name==='Text1_3');}
+ {const lk=(id,page)=>({id,type:'link',page}),pages=[{id:'p1',objs:[lk('l1','p2'),lk('l2','p3'),{id:'x',type:'text'}]}],idm=new Map([['p1','n1'],['p2','n2']]),b=J(pages),
+   same=pcLinks(pages,idm,false),other=pcLinks(pages,idm,true);
+  ok('links: in the set follow the copy; outside are kept within a document',same.pages[0].objs[0].page==='n2'&&same.pages[0].objs[1].page==='p3'&&same.dropped===0&&same.pages[0].objs.length===3);
+  ok('links: outside the set are dropped, and counted, into another document; the arguments are unchanged',other.pages[0].objs.length===2&&other.pages[0].objs[0].page==='n2'&&other.dropped===1&&J(pages)===b);}
+}
+
 // --- Form field appearances in saved PDFs (stage 4 part 4)
 {const da=parseDA('/Helv 12 Tf .1 .1 .1 rg'),d2=parseDA('0 0 1 0 k /TiRo 0 Tf'),d3=parseDA('/Cour 9 Tf 0.5 g');
  ok('DA strings',da.font==='Helv'&&da.size===12&&da.color.join()==='0.1,0.1,0.1'&&d2.font==='TiRo'&&d2.size===0&&d2.color.join()==='1,1,0'&&d3.color.join()==='0.5,0.5,0.5'&&parseDA('').font==='Helv',[da,d2,d3]);

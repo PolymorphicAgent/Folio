@@ -21,7 +21,7 @@ const FFONT={sans:'Helv',serif:'TiRo',mono:'Cour'};
 const fv=o=>o.value??(o.kind==='check'||o.kind==='radio'?'Off':'');
 const fAdapt=o=>({size:o.size||0,multi:o.kind==='multi',h:o.h,w:o.w,font:FFONT[o.font||'sans']});
 /* The PDF's own field names; ids: name → the widgets' 'source:annotation id', so a name taken over by field objects is free again (live) */
-const FormNames={pdf:new Set(),ids:new Map(),live(n){if(!this.pdf.has(n)) return false;const L=this.ids.get(n);if(!L?.length) return true;const G=goneIds();return L.some(id=>!G.has(id));}};
+const FormNames={pdf:new Set(),ids:new Map(),gen:0,q:Promise.resolve(),live(n){if(!this.pdf.has(n)) return false;const L=this.ids.get(n);if(!L?.length) return true;const G=goneIds();return L.some(id=>!G.has(id));}};
 function fieldNames(){const s=new Set(FormNames.pdf);for(const p of App.pages) for(const o of p.objs) if(o.type==='field') s.add(o.name);return s;}
 function freshName(stem){const S=fieldNames();let i=1;while(S.has(stem+i)) i++;return stem+i;}
 const sameName=name=>App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'&&o.name===name).map(o=>({p,o})));
@@ -222,12 +222,30 @@ ObjTypes.field.panel=(o,p,lk)=>{
 Actions.add({id:'formpreview',label:'Fill in',icon:'sign',run:()=>{setGroup('sign');flash('Fill in your form here. Go back to Forms to keep editing it.');}});
 group('forms').items=['ftext','fmulti','fcheck','fradio','fchoice','fsig','finit','|','formpreview'];
 group('forms').note='';
-bus.on('doc',async()=>{
-  const S=new Set(),I=new Map();
-  for(const s of [...App.sources.values()]){try{const F=(await s.pdf.getFieldObjects())||{};for(const n in F){S.add(n);if(!I.has(n)) I.set(n,[]);for(const x of F[n]||[]) if(x?.id&&!x.kidIds) I.get(n).push(s.id+':'+x.id);}}catch(e){}}
-  FormNames.pdf=S;FormNames.ids=I;
-});
-bus.on('reset',()=>{FormNames.pdf=new Set();FormNames.ids=new Map();FormTool.radio=null;});
+/* The PDF's own field names. Both writers wait their turn on FormNames.q, so a rebuild (a new document) and an add (a source joined: Insert PDF, a pasted page's source) never overwrite each other; a reset makes a queued rebuild stale (gen). */
+FormNames.fieldsOf=async function(s){const F=(await s.pdf.getFieldObjects())||{},o=[];for(const n in F){const ids=[];for(const x of F[n]||[]) if(x?.id&&!x.kidIds) ids.push(s.id+':'+x.id);o.push([n,ids]);}return o;};
+FormNames.rebuild=function(){
+  const g=this.gen;
+  return this.q=this.q.then(async()=>{
+    const S=new Set(),I=new Map();
+    for(const s of [...App.sources.values()]){try{for(const [n,ids] of await this.fieldsOf(s)){S.add(n);if(!I.has(n)) I.set(n,[]);I.get(n).push(...ids);}}catch(e){}}
+    if(g===this.gen){this.pdf=S;this.ids=I;}
+  }).catch(()=>{});
+};
+FormNames.add=function(src){
+  const g=this.gen;
+  return this.q=this.q.then(async()=>{
+    let L=[];
+    try{L=await this.fieldsOf(src);}catch(e){}
+    if(g!==this.gen||!L.length) return;
+    const S=new Set(this.pdf),I=new Map(this.ids);
+    for(const [n,ids] of L){S.add(n);I.set(n,[...(I.get(n)||[]),...ids]);}
+    this.pdf=S;this.ids=I;
+  }).catch(()=>{});
+};
+bus.on('doc',()=>FormNames.rebuild());
+bus.on('inserted',({src})=>FormNames.add(src));
+bus.on('reset',()=>{FormNames.gen++;FormNames.pdf=new Set();FormNames.ids=new Map();FormTool.radio=null;});
 /* In Fill & Sign your fields are for filling: keep them out of the selection, whose box would cover them */
 {
   const drop=()=>{

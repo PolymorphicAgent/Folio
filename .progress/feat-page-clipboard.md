@@ -76,12 +76,12 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 ## Checklist
 
 ### Step 1: pure logic, FormNames (S-clip-23), the page stamp
-- [ ] A1 src/pageclip.js, appended at the END of ORDER in build.sh:9 (after crink.js), with a row in docs/files.md.
-- [ ] A2 A pure block `/* ===== Page clipboard (pure, unit-tested) ===== */` … `/* ===== end of page clipboard ===== */` with plain-object arguments only (no App, History or FieldModel), none of them changing its arguments: `pcKey(src,name,ns)` (fkey's format, fillsign.js:222); `pcRecs(clean,srcId)` → `{gone:[{a,si,rect,field}],ink:[{si,k,…}]}` (gone ids without the `${srcId}:` prefix); `pcSameRecs(r1,r2)` (order-insensitive); `pcNs(pasted,dest,mk)` → Map 'src|ns'→ns (P4); `pcRewrite(pages,recs,vals,from,to)` → new {pages,recs,vals} (p.src, o.pf.src, o.pf0.src keeping bn, gone ids and src, ink src, value keys); `pcRename(pages,taken,dupName)` → new pages and the Map (one Map, P6; P8 passes only the names made since the cut as taken); `pcLinks(pages,idMap,foreign)` → new pages and the dropped count (P7).
-- [ ] A3 Register it in tests/run_unit_tests.py build_harness right after the organize.js line (~132) with between(read('pageclip.js'),…), so dupName, clonePage and uid are in scope; unit rows: the namespace rule (a new source keeps ''; a reused source with destination pages of the same ns gets one fresh ns shared by two pages; a stale destination key forces a fresh one); the record comparison (equal; deleted in A only; in B only; ink differs); the rewrite (pages, records, values, fonts); renames across two pages (Text1 on both → Text1_2 on both; a radio group stays one group) and with a restricted taken set (P8); the link remap (in the set → remapped; outside, foreign → dropped and counted; same document → kept); every function leaves its inputs deep-equal to before.
-- [ ] A4 FormNames (P11) in forms.js:225-230.
-- [ ] A5 isFolioStamp's page prefix (P3), objects.js:786.
-- [ ] A6 FormNames, fieldNames and PageClip in page.py's `__f`, on a line of their own.
+- [x] A1 src/pageclip.js, appended at the END of ORDER in build.sh:9 (after crink.js), with a row in docs/files.md.
+- [x] A2 A pure block `/* ===== Page clipboard (pure, unit-tested) ===== */` … `/* ===== end of page clipboard ===== */` with plain-object arguments only (no App, History or FieldModel), none of them changing its arguments: `pcKey(src,name,ns)` (fkey's format, fillsign.js:222); `pcRecs(clean,srcId)` → `{gone:[{a,si,rect,field}],ink:[{si,k,…}]}` (gone ids without the `${srcId}:` prefix); `pcSameRecs(r1,r2)` (order-insensitive); `pcNs(pasted,dest,mk)` → Map 'src|ns'→ns (P4); `pcRewrite(pages,recs,vals,from,to)` → new {pages,recs,vals} (p.src, o.pf.src, o.pf0.src keeping bn, gone ids and src, ink src, value keys); `pcRename(pages,taken,dupName)` → new pages and the Map (one Map, P6; P8 passes only the names made since the cut as taken); `pcLinks(pages,idMap,foreign)` → new pages and the dropped count (P7).
+- [x] A3 Register it in tests/run_unit_tests.py build_harness right after the organize.js line (~132) with between(read('pageclip.js'),…), so dupName, clonePage and uid are in scope; unit rows: the namespace rule (a new source keeps ''; a reused source with destination pages of the same ns gets one fresh ns shared by two pages; a stale destination key forces a fresh one); the record comparison (equal; deleted in A only; in B only; ink differs); the rewrite (pages, records, values, fonts); renames across two pages (Text1 on both → Text1_2 on both; a radio group stays one group) and with a restricted taken set (P8); the link remap (in the set → remapped; outside, foreign → dropped and counted; same document → kept); every function leaves its inputs deep-equal to before.
+- [x] A4 FormNames (P11) in forms.js:225-230.
+- [x] A5 isFolioStamp's page prefix (P3), objects.js:786.
+- [x] A6 FormNames, fieldNames and PageClip in page.py's `__f`, on a line of their own.
 - Checks: the unit rows; browser: open pages.pdf (no fields), assert FormNames.pdf lacks form.pdf's names, Insert PDF of form.pdf, then `await (FormNames.q||Promise.resolve())` and a short wait, then FormNames.pdf, fieldNames() and FormNames.ids (prefixed with the new source's id) hold its names ('Insert PDF refreshes the field names (S-clip-23)'): it fails on 6dc114d's forms.js without throwing; a synthetic paste of 'folio:pages:x' on the desk adds no text object (failing without A5).
 
 ### Step 2: copy, cut and paste within one document (Organize, the sidebar, the page menu)
@@ -125,10 +125,11 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 - A document with pasted pages, downloaded and opened in another PDF viewer.
 
 ## Done
-(nothing yet)
+- Step 1 (A1-A6): src/pageclip.js (pure block: pcKey, pcRecs, pcSameRecs, pcNs, pcRewrite, pcRename, pcLinks; plus the `PageClip` state stub, which page.py's `__f` needs to exist); unit rows registered after the organize.js line; FormNames.rebuild/add/q/gen in forms.js; isFolioStamp learns the page stamp; page.py names; smoke.js section 'Page clipboard step 1' (part 3, before 'no page errors').
+  Choices: pcRename returns {pages,map} and renames only names in `taken` (a paste passes fieldNames(); the move passes the names made since the cut); pcLinks returns {pages,dropped}; pcRecs returns relative ids `{gone:[{a,si,rect,field}],ink:[{si,k,n,p0,b}]}`; pcRewrite accepts both relative and full-form records; pcNs takes `dest={pages,keys}` and treats an ns-less stale key as one without `@<letter>_<n>` suffix.
 
 ## Next step
-Step 1.
+Step 2 (B1 to B4): PageClip.copy and the paste within one document.
 
 ## Gotchas
 (add what you learn)

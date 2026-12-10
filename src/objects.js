@@ -783,7 +783,7 @@ function pasteAnchor(){
   if(!el||!el.closest('#desk')||el.closest('.cm-pop,.so-bar,#welcome')) return null;
   return pageAtPoint(x,y);
 }
-const isFolioStamp=t=>/^folio:objects:/.test(String(t||'').trim());
+const isFolioStamp=t=>/^folio:(objects|pages):/.test(String(t||'').trim());
 /* Folio's own copy is what the clipboard holds: its stamp is the text, or the stamp could not be written */
 const folioHeld=t=>!!Clip.items&&(t===Clip.stamp||Clip.loose);
 /* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste; the swallow ends at the next key press (not a repeat) or after a second */
