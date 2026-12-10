@@ -35,12 +35,16 @@ function pfMake(f){
   const bn=String(f.name||''),nm=bn.replace(/^[A-Z]{6}\+/,'').replace(/(PS)?MT$/,'').replace(/[-,_]+/g,' ').trim();
   return {ln:f.loadedName,bn,label:nm||'PDF font',map,two:!!f.composite,A:f.ascent>0&&f.ascent<2?f.ascent:null,D:f.descent<0&&f.descent>-1?-f.descent:null};
 }
-/* What a string shows in PDF.js's FontFace: the font's glyph characters, other characters as they are (for the standard family) */
-const pfShow=(I,s)=>{let t='';for(const ch of s){const m=I.map.get(ch);t+=m?m.f:ch;}return t;};
-/* A string's width: the PDF's widths for the font's characters, fb(ch) for the others */
-const pfWidth=(I,s,size,fb)=>{let w=0;for(const ch of s){const m=I.map.get(ch);w+=m?m.w*size:fb(ch);}return w;};
-/* How much of a string (spaces aside) the font has, 0 to 1 */
-const pfCover=(I,s)=>{const C=[...String(s)].filter(ch=>/\S/.test(ch));return C.length?C.filter(ch=>I.map.has(ch)).length/C.length:1;};
+/* Whether the PDF font has every code point of a cluster g, and whether a twin T does: a partly covered cluster goes to
+   the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick) */
+const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
+const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
+/* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
+const pfShow=(I,s)=>{let t='';for(const g of graphemes(s)){if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
+/* A string's width: the PDF's widths for the clusters the font has, fb(g) for the others */
+const pfWidth=(I,s,size,fb)=>{let w=0;for(const g of graphemes(s)){if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
+/* How much of a string (spaces aside) the font has, in clusters, 0 to 1 */
+const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHas(I,g)).length/C.length:1;};
 /* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
 function tuParse(src){
   const M=new Map(),hx=t=>parseInt(t,16),u16=t=>{let r='';for(let i=0;i+4<=t.length;i+=4) r+=String.fromCharCode(hx(t.slice(i,i+4)));return r;};
@@ -58,7 +62,7 @@ function tuParse(src){
    a code s needs to other text, or lacks it, can't (another subset of the font); checked ones come first, then the
    operation's own. The index of the best, or -1. */
 function pfPick(I,s,C){
-  const need=[...new Set([...String(s||'')])].filter(ch=>I.map.has(ch));
+  const need=[...new Set(graphemes(String(s||'')).filter(g=>pfHas(I,g)).flatMap(g=>[...g]))];/* the code points of the clusters the font has; a partly covered cluster goes to the standard font */
   let best=-1,bs=-1;
   C.forEach((c,i)=>{
     if(c.T&&!need.every(ch=>c.T.get(I.map.get(ch).c)===ch)) return;
@@ -66,15 +70,6 @@ function pfPick(I,s,C){
     if(sc>bs){bs=sc;best=i;}
   });
   return best;
-}
-/* A line as runs for saving: [{own (in the PDF font), s, w}] */
-function pfRuns(I,s,size,fb){
-  const out=[];
-  for(const ch of s){
-    const own=I.map.has(ch),w=own?I.map.get(ch).w*size:fb(ch),r=out[out.length-1];
-    if(r&&r.own===own){r.s+=ch;r.w+=w;}else out.push({own,s:ch,w});
-  }
-  return out;
 }
 /* A TrueType file's tables: units per em, bounding box, ascent, descent, cap height, italic angle, glyph advances and
    its Unicode map (cmap format 4 or 12) */
@@ -97,15 +92,17 @@ function ttfParse(b){
   return {upm:u16(hd+18),bbox:[i16(hd+36),i16(hd+38),i16(hd+40),i16(hd+42)],asc:i16(hh+4),desc:i16(hh+6),cap:os&&os.l>=90?i16(os.o+88):Math.round(i16(hh+4)*0.7),
     ital:T.post?dv.getInt32(T.post.o+4)/65536:0,adv,map,ng};
 }
-/* A line as runs by font: 'own' (the PDF font I), 'twin' (the bundled twin T), 'std' (a standard font, width std(ch)); widths for size */
+/* A line as runs by font, a cluster at a time: 'own' (the PDF font I, when it has every code point of the cluster), 'twin'
+   (the bundled twin T, likewise), 'std' (a standard font, width std(g) of the whole cluster); widths for size */
 function txRuns(s,size,I,T,std){
   const out=[];
-  for(const ch of s){
+  for(const g of graphemes(s)){
     let k='std',w;
-    const m=I?.map.get(ch),g=T?.t.map.get(ch.codePointAt(0));
-    if(m){k='own';w=m.w*size;}else if(g!=null){k='twin';w=T.t.adv[g]/T.t.upm*size;}else w=std(ch);
+    if(pfHas(I,g)){k='own';w=0;for(const ch of g) w+=I.map.get(ch).w*size;}
+    else if(twHas(T,g)){k='twin';w=0;for(const ch of g) w+=T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm*size;}
+    else w=std(g);
     const r=out[out.length-1];
-    if(r&&r.k===k){r.s+=ch;r.w+=w;}else out.push({k,s:ch,w});
+    if(r&&r.k===k){r.s+=g;r.w+=w;}else out.push({k,s:g,w});
   }
   return out;
 }
@@ -230,6 +227,7 @@ PageOps.prototype.runShow=function(r,c){
     return `${nm} ${nf(c.fs)} Tf <${hx}> Tj\n`;
   }
   const t=this.w.clean(c.f,r.s);
+  r.out=t;/* what was written, so inline's advance is the PDF's */
   return t?`${this.font(c.f)} ${nf(c.fs)} Tf ${c.f.encodeText(t).toString()} Tj\n`:'';
 };
 {
@@ -258,7 +256,7 @@ PageOps.prototype.inline=async function(o,rec){
   let ops='',adv=0;
   for(const r of txRuns(String(o.text||''),1,I,T,std)){
     ops+=this.runShow(r,{I,pr,T,f,fs});
-    for(const ch of r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
+    for(const ch of r.k==='std'?(r.out||''):r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
   }
   return {ops:ops+`${csName(rec.fn)} ${nf(fs)} Tf`,adv};
 };

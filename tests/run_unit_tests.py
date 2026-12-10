@@ -129,6 +129,7 @@ def build_harness():
         between(formsave, '/* ===== Field appearance math (pure', '/* ===== end of field appearance math'),
         between(streams, '/* ===== Content streams (pure', '/* ===== end of content streams'),
         between(pdffonts, '/* ===== PDF font tables (pure', '/* ===== end of PDF font tables'),
+        cline(streams, 'const LIG_SPLIT='), func(streams, 'lineChars'),
         between(read('look.js'), '/* ===== Palettes (pure', '/* ===== end of palettes'),
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
@@ -627,7 +628,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  ok('ToUnicode CMaps: single codes, ranges and range lists, surrogate pairs',TU.get(0x51)==='n'&&TU.get(3)===' '&&TU.get(0x44)==='a'&&TU.get(0x46)==='c'&&TU.get(0x10)==='A'&&TU.get(0x11)==='\ud835\udc00'&&TU.size===7,[...TU]);
  const IN={map:new Map([['n',{c:0x51,f:'n',w:0.6}],[':',{c:0x1d,f:':',w:0.6}]])},sub1=new Map([[0x1d,':']]),sub2=new Map([[0x51,'n'],[0x1d,':']]);
  ok('of several subsets with one name, the one that has the characters is used',pfPick(IN,'n',[{T:sub1},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2}])===0&&pfPick(IN,'n',[{T:sub1}])===-1&&pfPick(IN,'n',[{T:null}])===0&&pfPick(IN,'n',[{T:null},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2,own:true}])===1&&pfPick(IN,'n',[{T:new Map([[0x51,'m']])}])===-1&&pfPick(IN,'xyz',[{T:sub1}])===0&&pfPick(IN,'n',[])===-1);
- ok('shown, measured and split into runs with the font’s own glyphs and widths',pfShow(I,'AxB')==='\ue041x\ue042'&&near(pfWidth(I,'AxB',10,()=>5),16.5)&&near(pfCover(I,'AB x'),2/3)&&JSON.stringify(pfRuns(I,'ABx A',10,()=>4).map(r=>[r.own,r.s]))==='[["true","AB"],["false","x"],["true"," A"]]'.replace(/"(true|false)"/g,'$1'));
+ ok('shown in the font’s own glyphs',pfShow(I,'AxB')==='\ue041x\ue042');
+ ok('measured with the font’s own widths, the fallback for the rest',near(pfWidth(I,'AxB',10,()=>5),16.5));
+ ok('how much of a string the font has, spaces aside',near(pfCover(I,'AB x'),2/3)&&pfCover(I,'  ')===1);
  const calls=[],ctx={T:{a:2,b:0,c:0,d:2,e:0,f:0},getTransform(){return this.T;},fillText(t){calls.push('t'+t);},strokeText(t){calls.push('s'+t);},fill(){calls.push('f');},stroke(){calls.push('k');},drawImage(){calls.push('i');}};
  const seen=new Map();textGate(ctx,[{id:'c',base:[[10,50,40,50,10,3]]}],2,seen);
  ctx.fillText('a',15,50);ctx.fillText('b',15,90);
@@ -966,6 +969,46 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  {const W=s=>graphemes(s).length,o={w:60,h:20,bw:1,size:10,comb:true,max:3,fam:'mono'};
   ok('comb cells hold one cluster each',fieldLines('e\u0301x',o,W).lines.length===2&&fieldLines('e\u0301x',o,W).lines[0].s==='e\u0301'&&fieldLines('\u{1F600}x',o,W).lines.length===2&&fieldLines('abcd',o,W).lines.length===3);
   ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');}
+}
+
+// --- Grapheme clusters in the PDF's own text (v1.4.0 step 2)
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',FLAGDE='\u{1F1E9}\u{1F1EA}',J=a=>JSON.stringify(a);
+ const mk=chars=>({map:new Map(chars.map((c,i)=>[c,{c:30+i,f:String.fromCharCode(0xe000+i),w:0.5}]))});
+ const Ie=mk(['e','x','A',' ']),Ie2=mk(['e','\u0301','x']),Tw=cs=>({t:{map:new Map(cs.map((c,i)=>[c.codePointAt(0),i+1])),adv:Object.assign([],{1:1000,2:1000,3:1000}),upm:2000}});
+ ok('pfHas: every code point of a cluster, or none of it',pfHas(Ie2,'e\u0301')&&!pfHas(Ie,'e\u0301')&&pfHas(Ie,'e')&&!pfHas(null,'e')&&twHas(Tw(['e','\u0301']),'e\u0301')&&!twHas(Tw(['e']),'e\u0301')&&!twHas(null,'e'));
+ let seen=[];
+ const rs=txRuns(FAM,10,null,null,g=>{seen.push(g);return 7;});
+ ok('a family is one standard run, measured once as a whole',J(rs.map(r=>[r.k,r.s,r.w]))===J([['std',FAM,7]])&&seen.length===1&&seen[0]===FAM,[rs,seen]);
+ ok('a letter with a mark the font only half has goes to the standard font as a whole',J(txRuns('e\u0301',10,Ie,null,()=>4).map(r=>[r.k,r.s,r.w]))===J([['std','e\u0301',4]]));
+ ok('with both code points the PDF font has it, and so does a twin',J(txRuns('e\u0301',10,Ie2,null,()=>4).map(r=>[r.k,r.w]))===J([['own',10]])&&J(txRuns('e\u0301',10,null,Tw(['e','\u0301']),()=>4).map(r=>[r.k,r.w]))===J([['twin',10]]));
+ ok('a PDF font beats the twin, then the twin beats the standard font, per cluster',J(txRuns('ex'+FLAGDE,10,mk(['e']),Tw(['x']),()=>3).map(r=>[r.k,r.s]))===J([['own','e'],['twin','x'],['std',FLAGDE]]));
+ ok('pfCover counts non-space clusters',near(pfCover(Ie,'A'+FAM+' q'),1/3)&&near(pfCover(Ie,'A'+FAM+' e'),2/3)&&pfCover(Ie,' ')===1,[pfCover(Ie,'A'+FAM+' e')]);
+ ok('pfShow keeps a partly covered cluster as typed, pfWidth measures it with the fallback',pfShow(Ie,'e\u0301x')==='e\u0301\ue001'&&pfShow(Ie2,'e\u0301x')==='\ue000\ue001\ue002'&&near(pfWidth(Ie,'e\u0301x',10,g=>g.length),7)&&near(pfWidth(Ie2,'e\u0301x',10,g=>9),15));
+ ok('pfPick ignores the code points of partly covered clusters',pfPick(Ie,'e\u0301',[{T:new Map()}])===0&&pfPick(Ie,'\u{1F600}x\u0301e',[{T:new Map([[30,'e']])}])===0&&pfPick(Ie,'ex',[{T:new Map([[30,'e']])}])===-1);
+ // editSpan
+ const es=(a,b)=>editSpan(a,b).join();
+ ok('editSpan: never inside a cluster',es('a\u{1F600}','a\u{1F601}')==='1,0'&&es('\u{1F600}b','\u{1F601}b')==='0,1'&&es('\u{1F468}\u200D\u{1F469}','\u{1F468}\u200D\u{1F467}')==='0,0'&&es('\u{1F1E9}\u{1F1EA}x','\u{1F1E9}\u{1F1F0}x')==='0,1'&&es('xe','xe\u0301')==='1,0'&&es('wel','we\u0301l')==='1,1');
+ {const t0=FAM+'ab',t1=FAM.slice(0,-2)+'\u{1F467}'+'ab',[a,b]=editSpan(FAM+'ab',FAM.slice(0,-2)+'\u{1F467}ab');
+  ok('editSpan: the family with its last member changed starts at 0, no lone surrogate in what is cut',a===0&&b===2&&!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(t1.slice(a,t1.length-b)),[a,b]);}
+ ok('editSpan: a boundary in only one string still snaps',es('e','e\u0301')==='0,0'&&es('ab','ab')==='2,0');
+ // lineChars
+ {const it=(str,ux,w,idx)=>({str,idx,ux,w,uy:100,size:10,asc:0.8,desc:0.2,ang:0,fam:'sans-serif',dir:'ltr'}),m=s=>({items:[it(s,10,s.length*10,0)]}),ln=s=>({key:'0-0',uy:100,size:10,ux0:10,ux1:10+s.length*10,text:s});
+  for(const str of ['a\u{1F600}b','e\u0301x']){
+   const C=lineChars(m(str),ln(str));
+   ok('lineChars: '+str.length+' units rejoin to the line, the units of a cluster share x0 and x1',!!C&&C.map(c=>c.ch).join('')===str&&C.length===str.length,C&&C.map(c=>[c.ch,c.x0,c.x1]));
+   if(C){const k=str[1]==='\uD83D'?1:0;ok('lineChars: a cluster\u2019s units have one x0 and one x1',C[k].x0===C[k+1].x0&&C[k].x1===C[k+1].x1&&C[k].x1>C[k].x0);}
+  }
+  const C0=lineChars(m('ab c'),ln('ab c'));ok('lineChars: plain text is one entry per character as before',C0&&C0.length===4&&C0[2].ch===' '&&near(C0[1].x1,C0[2].x0));}
+ // comments geometry, every character equally wide
+ {const it={str:'a\u{1F600}b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0};
+  ok('pfx: a cluster\u2019s width goes to its first unit',J(pfx(it).map(v=>Math.round(v*1000)/1000))===J([0,0.333,0.667,0.667,1]));
+  const items=[it];
+  const cs=[];for(let x=-1;x<=4;x+=0.1) cs.push(charAt(items,{x,y:10},Infinity).c);
+  ok('charAt never lands inside a cluster',cs.every(c=>c!==2)&&cs.includes(1)&&cs.includes(3),[...new Set(cs)]);
+  const q=quadsOf(items,[{k:0,c0:2,c1:3}]),q2=quadsOf(items,[{k:0,c0:1,c1:3}]);
+  ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
+ // glyphMin
+ ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
 }
 
 // --- The home page (stage 7 part 2b)

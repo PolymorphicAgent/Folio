@@ -2014,6 +2014,21 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
     ok('a paste cut at 20,000 characters ends at a cluster boundary (no half emoji)',pt.added===1&&pt.len===19999&&pt.last===97,pt);
    }
+   /* per keystroke (G18): laying out 5,000 characters after each typed letter, for a plain object and a twin one, curly quotes and dashes alone and with an emoji family on every line. Measured on this machine before step 2 (the head of step 1): plain 0.4 ms, twin 1.5 ms; after: plain 0.4, twin 2.6 to 2.9. The bound is loose (25 ms: far more than three times those) and only catches a layout that costs per keystroke what a render does. */
+   const tmGr=await eGr(()=>{
+    const f=__f,out={},curly='\u201CThe quick\u201D \u2013 it\u2019s \u2018fine\u2019, said Tom\u2026 and \u2014 so on. ',fam='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    const mk=(n,s)=>{let t='';while(t.length<n) t+=s;return t.slice(0,n);};
+    const run=(name,text,extra)=>{
+     const o={type:'text',text,size:12,pad:2,w:520,font:'sans',lh:1.2,...extra};
+     f.layoutText(o);const ts=[];
+     for(let i=0;i<31;i++){o.text+='abcdefghij'[i%10];const t0=performance.now();f.layoutText(o);ts.push(performance.now()-t0);}
+     ts.shift();ts.sort((a,b)=>a-b);out[name]=Math.round(ts[ts.length>>1]*10)/10;
+    };
+    run('plain',mk(5000,curly));run('plain emoji',mk(5000,curly.repeat(2)+fam+' \n'));
+    run('twin',mk(5000,curly),{tw:'carlito'});run('twin emoji',mk(5000,curly.repeat(2)+fam+' \n'),{tw:'carlito'});
+    return out;});
+   console.log('keystroke layout, median ms:',JSON.stringify(tmGr));
+   ok('typing in 5,000 characters of curly quotes, dashes and emoji lays out in well under a frame, for a plain and a twin object',Object.values(tmGr).every(v=>v<25),tmGr);
    await pGr.close();}
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
@@ -3748,6 +3763,39 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl26y]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26y=path.join(D7,'garden-fallback-saved.pdf');await dl26y.saveAs(f26y);const F26y=facts(f26y,{chars:1}),C26y=F26y.chars?.[0]||[],t26y=C26y.map(c=>c[0]).join(''),k26y=t26y.indexOf('the peas'),g26y=k26y<0?null:C26y[k26y+4][1]-C26y[k26y+2][3];
   ok('with the line’s characters estimated, not refined, the space before a replaced word is not picked with it',rf26y&&o26y&&o26y.inl&&g26y!=null&&g26y>=0.8*sp26w,[rf26y,o26y,g26y,(F26y.text?.[0]||'').slice(0,60)]);
+  /* ----- Grapheme clusters in the PDF's own text (v1.4.0): an edit never keeps half a cluster, and the saved text has no lone mark or surrogate ----- */
+  {const LONE=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+   const [fc26g]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26g.setFiles(path.join(D7,'garden.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   await ed26w('tomatoes','The tomatoes did we\u0301ll this year, the beans less so.');
+   const o26g=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),o=pt&&p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return o&&{text:o.text,cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),w:o.w};});
+   const [dl26g]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26g=path.join(D7,'garden-cluster-saved.pdf');await dl26g.saveAs(f26g);const F26g=facts(f26g,{chars:1}),C26g=F26g.chars?.[0]||[],t26g=C26g.map(c=>c[0]).join(''),j26g=t26g.indexOf('ll this year');
+   ok('a decomposed é typed into "well" is one edit of just the e glyph: the new object holds e + U+0301 (never a lone mark), the cover counts one glyph, and "ll this year" stays as the PDF\u2019s own glyphs',!!o26g&&o26g.text==='e\u0301'&&o26g.text.length===2&&o26g.cc===1&&j26g>0&&!/^\p{M}/u.test(o26g.text),[o26g,t26g.slice(0,40)]);
+   ok('the saved file has no lone combining mark',C26g.length>20&&!C26g.some(c=>/^\p{M}$/u.test(c[0])),C26g.map(c=>c[0]).join(''));
+   ok('after a decomposed é typed into "well", the "l" starts at or after the right edge of the box before it, and pdfium reads "wéll" with the NFC é',j26g>0&&C26g[j26g][1]>=C26g[j26g-1][3]-0.3&&/did w\u00E9ll this year/.test(t26g),[j26g,C26g.slice(Math.max(0,j26g-3),j26g+1),t26g.slice(0,40)]);
+   const [fc26k]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26k.setFiles(path.join(D7,'garden.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   await ed26w('tomatoes','The tomatoes did we\u{1F600}ll this year, the beans less so.');
+   const o26k=await e17(()=>{const p=__f.App.pages[0];return p.objs.filter(o=>o.type==='text').map(o=>o.text);});
+   const [dl26k]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26k=path.join(D7,'garden-emoji-saved.pdf');await dl26k.saveAs(f26k);const T26k=facts(f26k).text?.[0]||'';
+   ok('an emoji typed mid-word leaves no lone surrogate in the edit or in the saved text, and the rest of the line is kept',o26k.length>=1&&!o26k.some(t=>LONE.test(t))&&!LONE.test(T26k)&&/this year, the beans less so/.test(T26k.replace(/\s+/g,' ')),[o26k,T26k.slice(0,80)]);
+   /* inline's advance is the text it wrote (G6): the written characters are read back from the operation and summed with the widths and spacing inline uses; Tc counts once per written character and Tw on written spaces */
+   const adv=await e17(async()=>{
+    const f=__f,out={};
+    for(const [name,text] of [['plain','ab c'],['tab','a\tb'],['family','x\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}y'],['decomposed','e\u0301 e']]){
+     const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const pg=w.doc.addPage(),g=new __fg.PageOps(w,pg),o={type:'text',text,font:'sans',size:10};
+     const rec={fn:'F1',fs:10,tc:1,tw:2,th:1},r=await g.inline(o,rec),hex=[...r.ops.matchAll(/<([0-9A-Fa-f]*)>\s*Tj/g)].map(m=>m[1]).join(''),ch=[];
+     for(let i=0;i+1<hex.length;i+=2) ch.push(String.fromCharCode(parseInt(hex.slice(i,i+2),16)));
+     let exp=0;for(const c of ch) exp+=(f.Measure.w(c,{...o,size:1})*10+1+(c===' '?2:0));
+     out[name]={adv:r.adv,exp,written:ch.join('')};
+    }
+    return out;});
+   ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b',adv);
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));

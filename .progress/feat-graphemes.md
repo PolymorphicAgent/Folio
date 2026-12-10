@@ -73,15 +73,15 @@ Plan: the roadmap's v1.4.0 section as corrected by the decisions and roadmap cha
   - Browser (a new smoke.js section): mkText with a size and box width between one and two emoji widths (for example size 20, box w 30, pad 2), first checking on this machine's fonts that Measure.w of the family is at most the content width and Measure.w of man, ZWJ, woman is more; keyboard.insertText of 👨‍👩‍👧‍👦🇩🇪1️⃣: every line start and end is in graphemeBounds(text). TextEdit.start(o,p,{caret:1}) on '😀x' gives selectionStart 0, and a caret inside the family gives 0 or 11 (Chromium's setSelectionRange doesn't snap by itself, so this fails without A6). The live caretAt swept in 1 pt steps across the line: every result in graphemeBounds(o.text), and the sweep reaches both sides of the emoji. Kept as end-to-end guards: a double-click in the middle of the emoji puts selectionStart in graphemeBounds(text) (an A6 check, not an A5 one), and typing a letter leaves no lone surrogate (`/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/`). Pasting 20,001 characters ending in emoji cuts at a boundary. node --check tests/browser/smoke.js; bash build.sh.
 
 ### Step 2: PDF-font helpers and the PDF's own text
-- [ ] B1 pdffonts.js pure block (10-112): pfHas and twHas (G2).
-- [ ] B2 txRuns (101-111) per cluster: own if pfHas, twin if twHas, else std with `w=std(g)` for the whole cluster; same-k runs merged as today.
-- [ ] B3 pfShow (39), pfWidth (41), pfCover (43, over non-space clusters), pfPick (60, code points of pfHas clusters only) per cluster; delete pfRuns (71-78) and split the combined unit assertion that calls it into pfShow, pfWidth and pfCover checks. text.js:33: the std callback's parameter renamed to g.
-- [ ] B4 runShow's std branch sets `r.out`; PageOps.inline's loop uses it (G6).
-- [ ] B5 streams.js editSpan (356-361) snaps in both strings (G7), with a comment on the contract.
-- [ ] B6 streams.js lineChars (889-907) groups clusters, registered in the harness; lineRefine (911-923) skips runs with multi-unit clusters (G8).
-- [ ] B7 streams.js glyphMin (409-415) counts non-space clusters (G9).
-- [ ] B8 comments.js pfx (71-79), charAt (95) and quadsOf (106-130) per cluster (G8); optionally rangeSegs (redact.js:47-57) too.
-- [ ] B9 The keystroke timing check (G18).
+- [x] B1 pdffonts.js pure block (10-112): pfHas and twHas (G2).
+- [x] B2 txRuns (101-111) per cluster: own if pfHas, twin if twHas, else std with `w=std(g)` for the whole cluster; same-k runs merged as today.
+- [x] B3 pfShow (39), pfWidth (41), pfCover (43, over non-space clusters), pfPick (60, code points of pfHas clusters only) per cluster; delete pfRuns (71-78) and split the combined unit assertion that calls it into pfShow, pfWidth and pfCover checks. text.js:33: the std callback's parameter renamed to g.
+- [x] B4 runShow's std branch sets `r.out`; PageOps.inline's loop uses it (G6).
+- [x] B5 streams.js editSpan (356-361) snaps in both strings (G7), with a comment on the contract.
+- [x] B6 streams.js lineChars (889-907) groups clusters, registered in the harness; lineRefine (911-923) skips runs with multi-unit clusters (G8).
+- [x] B7 streams.js glyphMin (409-415) counts non-space clusters (G9).
+- [x] B8 comments.js pfx (71-79), charAt (95) and quadsOf (106-130) per cluster (G8); optionally rangeSegs (redact.js:47-57) too.
+- [x] B9 The keystroke timing check (G18).
 - Checks:
   - Unit, fonts: txRuns('45!') unchanged; the family → one std run with std() called once with the whole string; 'é' with I holding e only → one std run, with both → own, a twin holding both → twin; pfCover on 'A👨‍👩‍👧 B' counts 3 clusters; pfShow keeps a partly covered cluster as typed; pfPick ignores the code points of partly covered clusters; the split pfShow, pfWidth and pfCover checks.
   - Unit, editSpan: 'a😀'→'a😁' [1,0]; '😀b'→'😁b' [0,1]; the family with its last member changed → a=0; '🇩🇪x'→'🇩🇰x' [0,1]; 'xe'→'xé' [1,0]; 'wel'→'wél' [1,1] (main gives [2,1]); a boundary in only one string; t1.slice(a,m-b) never holds a lone surrogate; the existing rows unchanged.
@@ -120,8 +120,12 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
 ## Done
 - Step 1 (A1 to A8): the graphemes block in core.js (GFAST, graphemesRx, graphemes with .seg/.cache/.force, graphemeBounds, graphemeSnap, plus graphemeClip(s,n) as Claude's small addition for the 40/60 cuts); breakLong, tokens, caretAt, TextEdit.start, the cuts (paste, stamp text, History labels), wrapField, comb cells. Unit suite 543 passed (was 512; the Measure stub is cluster-aware); FOLIO_PART=1 browser 448 passed, 0 failed. The new browser checks (6) and unit checks (6) fail on the old text.js/formsave.js; the wrapField unit row passes on old code too (the stub counts code points).
 
+- Step 2 (B1 to B9): pdffonts.js pfHas/twHas (G2); txRuns, pfShow, pfWidth, pfCover, pfPick per cluster; pfRuns deleted (its unit row split into pfShow, pfWidth, pfCover rows); runShow's std branch records `r.out` and inline's advance loops over it (G6); editSpan snaps in both strings (G7); lineChars groups clusters (each unit of a cluster gets the cluster's x0 and x1) and lineRefine skips runs with a multi-unit cluster (G8); glyphMin counts clusters (G9); comments.js pfx (cluster width on its first unit), charAt (boundaries only) and quadsOf (c0 down and c1 up to cluster boundaries, before the text and the trim; rangeSegs left alone, quadsOf covers it). Unit suite 565 passed (was 543 after step 1); the new rows fail on step 1's code (ReferenceError: pfHas). Browser (my own runs): part 1 449 passed, 0 failed; part 2 449 passed, 0 failed, 1 known (the NFC check in known-failures.json); part 3 144 passed, 0 failed.
+  - B9 timing (G18), median ms per keystroke for layoutText on 5,000 characters, measured on this machine in Chromium (before = step 1's head, after = step 2): plain curly 0.4 / 0.4; plain emoji 0.4 / 0.4; twin curly 1.5 / 2.9; twin emoji 1.6 / 2.6. Bound asserted: 25 ms (loose; three times the before median would be under 5 ms, so 25 ms is the floor the plan names). The check is in smoke.js at the end of step 1's graphemes section (it needs no emoji font).
+  - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
+
 ## Next step
-Step 2 (B1 to B9).
+Step 3 (C1 to C7). Step 3 also: remove the entry in tests/known-failures.json (the smoke check 'after a decomposed é typed into "well"...': it passes once clean() writes the NFC é) and add to the inline-advance check (smoke.js, 'PageOps.inline advances by what it wrote') the explicit assertions that a family is written as one "?" with one Tc and a decomposed é as the NFC é (today they are read back from the written operation, so they pass with the old per-code-point "?").
 
 ## Gotchas
 - page.py: step 1's names are on their own line, `window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText}` (a third src.replace before the index.html write), not in `__f`; smoke.js reads `__fg.x`. Add later steps' names there (or on another own line).

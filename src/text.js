@@ -30,7 +30,7 @@ const Measure={
   },
   w(str,o){
     if(!str) return 0;
-    if(o.pf||o.tw){const w=PdfFonts.width(o,str,ch=>this.w(ch,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
+    if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
     const f=this.spec(o),k=f+'\u0001'+str;
     let v=this.cache.get(k);
     if(v===undefined){

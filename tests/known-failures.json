@@ -1,1 +1,3 @@
-{}
+{
+  "after a decomposed é typed into \"well\", the \"l\" starts at or after the right edge of the box before it, and pdfium reads \"wéll\" with the NFC é": "S-chars-19 (v1.4.0 step 3: the writer's NFC form, G3)"
+}
