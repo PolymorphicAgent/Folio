@@ -218,8 +218,8 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
 - [x] N5 status.md: "covered by the suite on the real PDF.js 3.11 once v1.1.1 is merged"
 - [x] R2 the home page's thumbnail follows erased Chrome ink (Lib.tkey)
 - [x] N2 one late-list toast: 'Rub again: the page was still loading.'
-- [ ] S1 the user's Opera and Edge samples as tests/browser/samples/, with checks
-- [ ] N3 CS8 drives the real mismatch inside inPlace
+- [x] S1 the user's Opera and Edge samples as tests/browser/samples/, with checks
+- [x] N3 CS8 drives the real mismatch inside inPlace
 
 - Review group A (R1, R3, R4, N1, N4, N5): R1 removed `page.cleanup?.()` from CrInk.load; smoke CE15 (images.pdf: ImgOut.pdfFile after
   CrInk.load must read the image within 2.5 s) fails with the line put back ("timeout"), passes without. R3: tolerance is
@@ -239,9 +239,18 @@ it). Groups, in order: A (R1, R3, R4, N1, N4, N5), B (R2, N2), C (S1, N3).
   undo) fails without the change (key unchanged) and passes with it. N2: both toasts in eraser.js say 'Rub again: the page was
   still loading.'; CE13b checks the exact sentence; no doc quoted the old one. Unit 509 passed; part 2: 433 passed.
 
+- Review group C (S1, N3): S1 the two samples are committed byte for byte (SHA-256 f4b64a0c... and 44760263..., checked against the originals) in
+  tests/browser/samples/; smoke SA0 to SA8 (after CS8; part 2: 442 passed): Opera's six strokes, the stem found by the scan, a rub at y 698
+  takes it alone (one Erase step, one App.clean.ink entry), saved file has five GOOG paths and no stem coordinates, the reopened file's T bar
+  goes with a second rub; Edge's first Ink goes alone from a rub at y 700, saved: 5 Ink and 5 Popup, no orphan, none dangling (check_pdf.py
+  `pop`). Note: the widest stroke of the reopened file is the t's crossbar, which crosses the t's stem, so the second rub uses the T's bar.
+  N3 CS8 no longer stubs inPlace: it changes the taken entry's k to one past the last, so the real csDropInk returns null inside inPlace;
+  with `if(!drop) return null;` removed the save throws and the suite crashes at CS8's download (timeout); with it, CS8 passes. testing.md says the samples are the
+  only binary test files.
+
 ## Next step
 
-Review round 1, group C (S1, N3).
+Review round 1 is done; release prep (main session). Unit and parts 1 and 3 were not re-run (only tests, check_pdf.py and docs changed).
 
 ## Wrap-up (2026-12-09, test run lane)
 

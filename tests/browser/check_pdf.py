@@ -73,6 +73,13 @@ def facts(data, q):
         f['gsbm'] = [{str(k): str(v.get('/BM', '')) for k, v in (p.obj.get('/Resources', {}).get('/ExtGState', {}) or {}).items()} for p in pages]
     if q.get('cs'):  # per page: its content streams, decoded, in order (latin-1 text)
         f['cs'] = [[x.read_bytes().decode('latin-1') for x in (list(c) if isinstance(c, pikepdf.Array) else [c])] if (c := p.obj.get('/Contents')) is not None else [] for p in pages]
+    if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
+        f['pop'] = []
+        for pg in pages:
+            ann = list(pg.obj.get('/Annots', [])); og = {a.objgen for a in ann}
+            f['pop'].append({'ink': sum(1 for a in ann if str(a.get('/Subtype')) == '/Ink'), 'popup': sum(1 for a in ann if str(a.get('/Subtype')) == '/Popup'),
+                             'orphan': sum(1 for a in ann if str(a.get('/Subtype')) == '/Popup' and not ('/Parent' in a and a['/Parent'].objgen in og)),
+                             'dangling': sum(1 for a in ann if str(a.get('/Subtype')) == '/Ink' and '/Popup' in a and a['/Popup'].objgen not in og)})
     if q.get('ink'):  # per page: Chrome's ink strokes (filled m, l.. paths inside /GOOG:INKIsInker marks, the cm followed): [n, first point, rg color]
         f['ink'] = []
         for pg in pages:
