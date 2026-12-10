@@ -55,14 +55,14 @@ Plan: the roadmap's v1.5.0 section as corrected by the decisions and roadmap cha
 ## Checklist
 
 ### Step 1: group placement, menus at the click, the home and Organize guards
-- [ ] A1 src/objects.js, after keepInside (101-105), before cursorFor: a pure block `/* ===== Paste placement (pure, unit-tested) ===== */` … `/* ===== end of paste placement */` with `keepInsideAll(list,c)` → {dx,dy} (per axis: `U.w<=c.w` ? clamp(U.x,c.x,c.x+c.w-U.w)-U.x : c.x+c.w/2-(U.x+U.w/2); U = unionAABB of objAABBs), `centerShift(list,pt)` → {dx,dy} putting the union centre on pt, `turnGroup(list,dR,ctr)` (M5, with the rot-0 list), `pasteStep(last,pid,pt,tol)` → {n,last}. Re-express keepInside(o,p) through keepInsideAll([o],cropOf(p)) (same result for one object).
-- [ ] A2 addObjs(p,list,label,opts) as in the notes, with M14's screen step; duplicateSel → `addObjs(Sel.p,Sel.objs(),'Duplicate',{dx:12,dy:12})` with the group clamp (M6).
-- [ ] A3 Clip gets `rot` and `last`; copySel sets rot=rotOf(source page) and last=null.
-- [ ] A4 pasteObjs(target,at,mode): 'place' with a finite anchor (M2's step, M5's dR, anchor plus the step); no anchor → viewCenter of the target page (the current page unless a menu gave one) with the same step rule (M1, M7); 'inPlace' (M3/M8): Clip.page when it's this document and still there, else the current page, offsets 0, Clip.last=null, M8's scroll. clipIn when Clip.doc!==App.docId, as today.
-- [ ] A5 objMenu (606-624) captures `clientToNative(viewOf(p),at.x,at.y)` when built, only when `at` isn't an Element and gives finite numbers, and its Paste runs `pasteObjs(p,anchor)` (no anchor for the More button, M7); pageMenu (627) runs `pasteObjs(hit.p,{p:hit.p,x:hit.x,y:hit.y})` (S-clip-22, M7).
-- [ ] A6 The paste listener's home and Organize seam (M4), with the comment for v1.5.1 (S-clip-21).
-- [ ] A7 placeImage's no-clamp option and placeMany's one keepInsideAll (see the notes).
-- [ ] A8 tests: register the block and `func(objects,'unionAABB')` in build_harness; page.py `__f` gains viewCenter, viewOf, unionAABB, rotOf, cropOf, Keys.
+- [x] A1 src/objects.js, after keepInside (101-105), before cursorFor: a pure block `/* ===== Paste placement (pure, unit-tested) ===== */` … `/* ===== end of paste placement */` with `keepInsideAll(list,c)` → {dx,dy} (per axis: `U.w<=c.w` ? clamp(U.x,c.x,c.x+c.w-U.w)-U.x : c.x+c.w/2-(U.x+U.w/2); U = unionAABB of objAABBs), `centerShift(list,pt)` → {dx,dy} putting the union centre on pt, `turnGroup(list,dR,ctr)` (M5, with the rot-0 list), `pasteStep(last,pid,pt,tol)` → {n,last}. Re-express keepInside(o,p) through keepInsideAll([o],cropOf(p)) (same result for one object).
+- [x] A2 addObjs(p,list,label,opts) as in the notes, with M14's screen step; duplicateSel → `addObjs(Sel.p,Sel.objs(),'Duplicate',{dx:12,dy:12})` with the group clamp (M6).
+- [x] A3 Clip gets `rot` and `last`; copySel sets rot=rotOf(source page) and last=null.
+- [x] A4 pasteObjs(target,at,mode): 'place' with a finite anchor (M2's step, M5's dR, anchor plus the step); no anchor → viewCenter of the target page (the current page unless a menu gave one) with the same step rule (M1, M7); 'inPlace' (M3/M8): Clip.page when it's this document and still there, else the current page, offsets 0, Clip.last=null, M8's scroll. clipIn when Clip.doc!==App.docId, as today.
+- [x] A5 objMenu (606-624) captures `clientToNative(viewOf(p),at.x,at.y)` when built, only when `at` isn't an Element and gives finite numbers, and its Paste runs `pasteObjs(p,anchor)` (no anchor for the More button, M7); pageMenu (627) runs `pasteObjs(hit.p,{p:hit.p,x:hit.x,y:hit.y})` (S-clip-22, M7).
+- [x] A6 The paste listener's home and Organize seam (M4), with the comment for v1.5.1 (S-clip-21).
+- [x] A7 placeImage's no-clamp option and placeMany's one keepInsideAll (see the notes).
+- [x] A8 tests: register the block and `func(objects,'unionAABB')` in build_harness; page.py `__f` gains viewCenter, viewOf, unionAABB, rotOf, cropOf, Keys.
 - Checks:
   - Unit: keepInsideAll: inside → unchanged; off each edge → one common vector, offsets kept; wider or taller than the crop → centred; a member turned 90° uses objAABB; a crop at 20,20; one object equals a local `oldKeepInside` (the pre-change formula) within near(), including an object exactly as wide as the crop and a turned one. centerShift. pasteStep 0,1,2 at one point, 0 at 5 pt away, 0 on another page. turnGroup by -90 with a shape (rot changes), a measurement and a markup member (rot stays, x and y move).
   - Browser, menus (match the item by its exact text 'Paste': the page menu also has 'Paste image'): copy a group on page 1 (Sel.set, focus the desk, Control+c); right-click page 2 on a spot with no text-layer span (a blank page, or check elementFromPoint isn't in .textLayer) at least 100 pt from every copied object's coordinates, Paste: the union centre within 0.5 pt of clientToNative of the click AND more than 50 pt from where today's code would land it (S-clip-22); right-click an object, Paste: at that click; the selection bar's More actions › Paste: every pasted member has finite x,y and lies inside cropOf(p).
@@ -102,8 +102,11 @@ Plan: the roadmap's v1.5.0 section as corrected by the decisions and roadmap cha
 Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a touch laptop; Ctrl+Shift+V in real Chrome and Opera on Windows (that it pastes once, at the copied place, and that a screenshot from another program lands at the pointer after the browser's clipboard prompt); Firefox and Safari; the homelab page.
 
 ## Done
+- Step 1 (A1-A8): pure block (keepInsideAll, centerShift, turnGroup, pasteStep) after keepInside; addObjs(p,list,label,opts) with one group clamp; Clip.rot/last; pasteObjs(target,at,mode) with the step, M5 turn, in place + scrollToPasted (in place has no caller yet: step 2's Ctrl+Shift+V); objMenu/pageMenu paste at the click; Home/Org seam in the paste listener; placeImage {clamp:false} + placeMany's one group clamp; unit checks (532 pass) and a smoke.js section before 'Fill & Sign' (page pP).
 
 ## Next step
-Step 1 (A1 to A8).
+Step 2 (B1 to B7). Ctrl+V's listener still calls pasteObjs() without an anchor (viewCenter) until B2 passes ctx.at.
 
 ## Gotchas
+- smoke.js menu items: `.menu button:has(>span:text-is("Paste"))`. A real contextmenu click has integer client coordinates: the checks round the point first. Don't launch a second browser run on the same log while one runs (a stopped background task left an orphan).
+- page.py: v1.5.0's __f names are added by their own `src.replace('window.__f={', ...)` line (not in the long __f line).

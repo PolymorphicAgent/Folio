@@ -166,6 +166,97 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await e2(()=>{const p=__f.App.pages[0];__f.Sel.set(p.id,[p.objs.find(o=>o.type==='image').id]);});await p2.waitForTimeout(150);
   ok('image properties offer Copy and Download',await e2(()=>['Copy','Download'].every(t=>[...document.querySelectorAll('#insp button')].some(b=>b.textContent.trim()===t))));
 
+  /* ----- Paste at the pointer, step 1 (v1.5.0): group placement, menus at the click, the home page and Organize guards ----- */
+  {
+    const pP=await b.newPage({viewport:{width:1400,height:900}});
+    pP.on('pageerror',e=>errs.push(e.message));
+    const eP=(f,a)=>pP.evaluate(f,a),wP=ms=>pP.waitForTimeout(ms);
+    await pP.goto('http://127.0.0.1:'+HP+'/index.html');await pP.waitForFunction(()=>window.__f);
+    const [fcP]=await Promise.all([pP.waitForEvent('filechooser'),pP.click('#hmain .tile[data-act="open"]')]);
+    await fcP.setFiles(path.join(process.argv[2],'pages.pdf'));
+    await pP.waitForFunction(()=>__f.App.pages.length>=2);
+    await pP.click('#desk',{position:{x:5,y:5}});await pP.keyboard.press('Control+0');await wP(700);
+    /* the group: two shapes and a highlight on page 1 */
+    const ppSeed=()=>eP(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>!/^pp_/.test(o.id));
+      p.objs.push({id:'pp_a',type:'shape',shape:'rect',fill:'#22aa55',x:60,y:80,w:90,h:50,rot:0},{id:'pp_b',type:'shape',shape:'rect',fill:'#aa2255',x:200,y:300,w:60,h:60,rot:30},
+        {id:'pp_h',type:'markup',kind:'hl',color:'#ffe14d',rot:0,x:300,y:120,w:80,h:12,q:[[0,0,80,0,0,12,80,12]],sel:'x',ann:f.mkAnn()});
+      f.objsChanged(p);f.Sel.set(p.id,['pp_a','pp_b','pp_h']);});
+    const ppCopy=async()=>{await ppSeed();await eP(()=>document.querySelector('#desk').focus());await pP.keyboard.press('Control+c');await wP(200);};
+    /* a client point for a native point of page i, with the page scrolled in; moved down until no text-layer span is under it */
+    const ppPt=(i,x,y)=>eP(async([i,x,y])=>{const f=__f;f.goToPage(i);await new Promise(r=>setTimeout(r,500));
+      const v=f.viewOf(f.App.pages[i]);for(let k=0;k<40;k++){const c=f.nativeToClient(v,x,y+k*4),el=document.elementFromPoint(c.x,c.y);if(el&&!el.closest('.textLayer span,.ob,#selo')){const rx=Math.round(c.x),ry=Math.round(c.y),n=f.clientToNative(v,rx,ry);return {cx:rx,cy:ry,x:n.x,y:n.y};}}
+      return null;},[i,x,y]);
+    const ppPaste=async()=>{await pP.click('.menu button:has(>span:text-is("Paste"))');await wP(300);};
+    const ppState=pi=>eP(pi=>{const f=__f,p=f.App.pages[pi],o=f.Sel.objs(),U=o.length?f.unionAABB(o):null;return {sel:f.Sel.page===p.id,n:o.length,cx:U&&U.x+U.w/2,cy:U&&U.y+U.h/2,ids:o.map(x=>x.id),rots:o.map(x=>x.rot),hist:f.History.undo.length,fin:o.every(x=>[x.x,x.y,x.w,x.h].every(Number.isFinite)),inside:o.every(x=>{const a=f.unionAABB([x]),c=f.cropOf(p);return a.x>=c.x-1e-6&&a.y>=c.y-1e-6&&a.x+a.w<=c.x+c.w+1e-6&&a.y+a.h<=c.y+c.h+1e-6;})};},pi);
+    await ppCopy();
+    const old=await eP(()=>{const U=__f.unionAABB(__f.Clip.items);return {x:U.x+U.w/2,y:U.y+U.h/2};});
+    /* S-clip-22: right-click a blank spot of page 2, Paste: the group lands at the click */
+    const q1=await ppPt(1,400,420);
+    await pP.mouse.click(q1.cx,q1.cy,{button:'right'});await wP(200);await ppPaste();
+    const s1=await ppState(1);
+    ok('right-click page › Paste lands the group centred on the click (S-clip-22)',s1.sel&&s1.n===3&&near(s1.cx,q1.x,0.5)&&near(s1.cy,q1.y,0.5)&&Math.hypot(s1.cx-old.x,s1.cy-old.y)>50,[s1,q1,old]);
+    /* right-click one of the pasted objects, Paste: lands at that click */
+    const q2=await eP(()=>{const f=__f,p=f.App.pages[1],o=p.objs.find(x=>x.id===f.Sel.ids.values().next().value),v=f.viewOf(p),a=f.unionAABB([o]);const c=f.nativeToClient(v,a.x+a.w/2,a.y+a.h/2);return {x:Math.round(c.x),y:Math.round(c.y)};});
+    await pP.mouse.click(q2.x,q2.y,{button:'right'});await wP(200);await ppPaste();
+    const s2=await ppState(1);
+    const want2=await eP(([x,y])=>{const c=__f.clientToNative(__f.viewOf(__f.App.pages[1]),x,y);return c;},[q2.x,q2.y]);
+    ok('right-click an object › Paste lands the group at that click',s2.n===3&&near(s2.cx,want2.x,0.5)&&near(s2.cy,want2.y,0.5),[s2,want2]);
+    /* the selection bar's More actions › Paste: no point, so the visible middle; every member finite and inside the crop */
+    const h0=(await ppState(1)).hist;
+    await pP.click('.so-bar [aria-label="More actions"]');await wP(200);await ppPaste();
+    const s3=await ppState(1);
+    ok('More actions › Paste puts the group on the page with finite, inside coordinates',s3.n===3&&s3.fin&&s3.inside&&s3.hist===h0+1,s3);
+    /* a group near the right edge keeps its layout; Duplicate of it too */
+    await ppCopy();
+    const edge=await eP(()=>{const f=__f,p=f.App.pages[1],c=f.cropOf(p);f.pasteObjs(p,{x:c.x+c.w-20,y:c.y+300});const o=f.Sel.objs(),I=o.map(x=>f.unionAABB([x])),U=f.unionAABB(o);
+      const c0=f.Clip.items.map(x=>f.unionAABB([x])),U0=f.unionAABB(f.Clip.items);
+      const same=I.every((a,i)=>Math.abs((a.x-U.x)-(c0[i].x-U0.x))<1e-6&&Math.abs((a.y-U.y)-(c0[i].y-U0.y))<1e-6);
+      const ins=U.x>=c.x-1e-6&&U.x+U.w<=c.x+c.w+1e-6;
+      f.duplicateSel();const o2=f.Sel.objs(),U2=f.unionAABB(o2),I2=o2.map(x=>f.unionAABB([x])),same2=I2.every((a,i)=>Math.abs((a.x-U2.x)-(I[i].x-U.x))<1e-6);
+      return {same,ins,same2,ins2:U2.x+U2.w<=c.x+c.w+1e-6};});
+    ok('a group pasted at the right edge stays inside the crop as one block, and Duplicate keeps its layout there',edge.same&&edge.ins&&edge.same2&&edge.ins2,edge);
+    /* turned page: the shapes turn with it, the highlight keeps rot 0 and its on-screen offset */
+    await eP(()=>{const p=__f.App.pages[1];p.rot=90;__f.Viewer.build();});await wP(600);
+    await ppCopy();
+    const q4=await ppPt(1,300,300);
+    const bef=await eP(()=>__f.Clip.items.map(o=>({id:o.id,x:o.x+o.w/2,y:o.y+o.h/2})));
+    await pP.mouse.click(q4.cx,q4.cy,{button:'right'});await wP(200);await ppPaste();
+    const s4=await eP(()=>{const f=__f,p=f.App.pages[1],v=f.viewOf(p),o=f.Sel.objs(),U=f.unionAABB(o);
+      const sc=o.map(x=>f.nativeToClient(v,x.x+x.w/2,x.y+x.h/2));return {rots:Object.fromEntries(o.map(x=>[x.type==='markup'?'h':x.fill,x.rot])),cx:U.x+U.w/2,cy:U.y+U.h/2,sc,n:o.length};});
+    const sc0=await eP(bef=>{const f=__f,v=f.viewOf(f.App.pages[0]);return bef.map(b=>f.nativeToClient(v,b.x,b.y));},bef);
+    const d0=[sc0[1].x-sc0[0].x,sc0[1].y-sc0[0].y],d1=[s4.sc[1].x-s4.sc[0].x,s4.sc[1].y-s4.sc[0].y];/* page 1 is upright: the on-screen offsets match */
+    ok('a group pasted onto a page turned 90: shapes turn by -90, the highlight keeps rot 0, offsets keep their look on screen',s4.n===3&&near(s4.rots['#22aa55'],270)&&near(s4.rots['#aa2255'],300)&&s4.rots.h===0&&near(Math.hypot(...d0),Math.hypot(...d1),0.01)&&near(s4.cx,q4.x,0.5)&&near(s4.cy,q4.y,0.5),[s4,d0,d1,q4]);
+    const nt=await eP(()=>[...Object.keys(__f.ObjTypes).filter(k=>__f.ObjTypes[k].noRotate)].sort());
+    ok('the rot-0 list of turnGroup equals the types marked noRotate',JSON.stringify(nt)===JSON.stringify(['link','markup','measure','note']),nt);
+    /* on a turned page, two pastes at one spot: the second is down and to the right on screen; Duplicate too */
+    const st=await eP(()=>{const f=__f,p=f.App.pages[1],v=f.viewOf(p),pt={x:300,y:300},cl=()=>{const o=f.Sel.objs().find(x=>x.fill==='#22aa55'),r=v.pg?.querySelector?.(`.ob[data-oid="${o.id}"]`)||document.querySelector(`.ob[data-oid="${o.id}"]`).getBoundingClientRect();return r.getBoundingClientRect?r.getBoundingClientRect():r;};
+      f.Clip.last=null;f.pasteObjs(p,pt);const a=cl(),ar={l:a.left,t:a.top};f.pasteObjs(p,pt);const c=cl();const dp={l:c.left,t:c.top};f.duplicateSel();const d=cl();
+      return {dx1:dp.l-ar.l,dy1:dp.t-ar.t,dx2:d.left-dp.l,dy2:d.top-dp.t};});
+    ok('on a page turned 90, the second paste at one spot and a Duplicate step down and to the right on screen',st.dx1>1&&st.dy1>1&&st.dx2>1&&st.dy2>1,st);
+    await eP(()=>{const p=__f.App.pages[1];p.rot=0;__f.Viewer.build();});await wP(500);
+    /* placeMany: one image, then the same spot twice */
+    const pm=await eP(async()=>{const f=__f,fi=__fi,p=f.App.pages[1],bl=await (await fetch('tilt.png')).blob(),a=await f.Img.load(new File([bl],'tilt.png',{type:'image/png'}));
+      const at={p,x:300,y:300};fi.placeMany([a],at);const o1=f.Sel.objs()[0],u1=f.unionAABB([o1]);fi.placeMany([a],at);const o2=f.Sel.objs()[0],u2=f.unionAABB([o2]);
+      return {same:Math.abs(u1.x-u2.x)<1e-6&&Math.abs(u1.y-u2.y)<1e-6,cx:u1.x+u1.w/2,cy:u1.y+u1.h/2};});
+    ok('placeMany called twice with one point puts both images at the same spot',pm.same&&near(pm.cx,300,0.5)&&near(pm.cy,300,0.5),pm);
+    /* guards: Organize and the home page: Ctrl+V pastes nothing (S-clip-21) */
+    await ppCopy();
+    await eP(()=>{const t=__f.Clip.stamp;navigator.clipboard.writeText(t).catch(()=>{});});
+    const snap=()=>eP(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
+    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+    const g0=await snap();await sendPaste();await wP(300);const g1=await snap();
+    ok('the paste listener pastes (control for the guard checks)',g1.h===g0.h+1&&g1.n.reduce((a,c)=>a+c)>g0.n.reduce((a,c)=>a+c),[g0,g1]);
+    await eP(()=>__f.Org.show());
+    await wP(500);const orgOn=await eP(()=>__f.Org.on),o0=await snap();await sendPaste();await wP(300);const o1=await snap();
+    ok('Ctrl+V while Organize shows pastes nothing (S-clip-21)',orgOn&&JSON.stringify(o0)===JSON.stringify(o1),[orgOn,o0,o1]);
+    await eP(()=>__f.Org.hide());await wP(400);
+    await eP(()=>__f.Home.show());await wP(400);
+    const homeOn=await eP(()=>__f.Home.on),h0s=await snap();await sendPaste();await wP(300);const h1s=await snap();
+    ok('Ctrl+V on the home page, with a document open behind it, pastes nothing (S-clip-21)',homeOn&&JSON.stringify(h0s)===JSON.stringify(h1s),[homeOn,h0s,h1s]);
+    await eP(()=>__f.Home.hide());await wP(300);
+    await pP.close();
+  }
+
   /* ----- Fill & Sign ----- */
   const p3=await b.newPage({viewport:{width:1400,height:900}});
   p3.on('pageerror',e=>errs.push(e.message));

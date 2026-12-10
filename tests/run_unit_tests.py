@@ -105,7 +105,7 @@ def build_harness():
         func(images, 'parseTiff'), func(images, 'parseJpeg'), func(images, 'parsePng'),
         func(images, 'webpInfo'), func(images, 'svgSize'), func(images, 'svgPrep'),
         between(images, '  const layout=it=>{', '  const grid=h('),
-        between(objects, 'const D2R', 'function unionAABB'), func(objects, 'cursorFor'),
+        between(objects, 'const D2R', 'function unionAABB'), func(objects, 'unionAABB'), between(objects, '/* ===== Paste placement (pure', '/* ===== end of paste placement'), func(objects, 'cursorFor'),
         between(objects, 'const Snap={', '/* ===== Selection overlay'),
         func(imgtools, 'fullImg'),
         between(imgtools, 'const Crop={', '  handle(e,k0){') + '};',
@@ -168,6 +168,33 @@ ok('groupTools of a group without items',groupTools({}).length===0);
 
 // --- Object geometry and snapping
 {const b=objAABB({x:10,y:20,w:100,h:50,rot:90});ok('AABB of a 90° box',near(b.x,35)&&near(b.y,-5)&&near(b.w,50)&&near(b.h,100),b);}
+/* paste placement (v1.5.0) */
+{
+  const P={w:600,h:800},C={x:0,y:0,w:600,h:800},C2={x:20,y:20,w:500,h:700};
+  const box=(x,y,w,h,rot=0,type='shape')=>({x,y,w,h,rot,type});
+  const oldKeep=(o,c)=>{const b=objAABB(o);return {dx:b.w<=c.w?clamp(b.x,c.x,c.x+c.w-b.w)-b.x:c.x+c.w/2-(b.x+b.w/2),dy:b.h<=c.h?clamp(b.y,c.y,c.y+c.h-b.h)-b.y:c.y+c.h/2-(b.y+b.h/2)};};
+  let k=keepInsideAll([box(10,10,50,50),box(100,100,50,50)],C);ok('keepInsideAll: inside stays',k.dx===0&&k.dy===0,k);
+  k=keepInsideAll([box(-30,100,50,50),box(0,200,50,50)],C);ok('keepInsideAll: off the left edge, one common shift',near(k.dx,30)&&k.dy===0,k);
+  k=keepInsideAll([box(560,100,30,30),box(580,760,50,50)],C);ok('keepInsideAll: off the right and bottom edges',near(k.dx,-30)&&near(k.dy,-10),k);
+  k=keepInsideAll([box(0,0,700,10)],C);ok('keepInsideAll: wider than the crop is centred',near(k.dx,-50),k);
+  k=keepInsideAll([box(0,0,10,900)],C);ok('keepInsideAll: taller than the crop is centred',near(k.dy,-50),k);
+  k=keepInsideAll([box(0,0,100,40,90)],C2);{const b=objAABB(box(0,0,100,40,90));ok('keepInsideAll: a turned member counts by its AABB',near(b.x+k.dx,30)&&near(b.y+k.dy,20),k);}
+  for(const [o,c] of [[box(-5,300,50,50),C],[box(0,0,600,50),C],[box(580,790,50,50,30),C2],[box(100,100,50,50,90),C2]]){
+    const a=keepInsideAll([o],c),b=oldKeep(o,c);ok('keepInsideAll of one object equals the old clamp',near(a.dx,b.dx,1e-9)&&near(a.dy,b.dy,1e-9),[a,b]);
+  }
+  const cs=centerShift([box(0,0,100,100),box(100,100,100,100)],{x:300,y:400});ok('centerShift puts the union centre on the point',near(cs.dx,200)&&near(cs.dy,300),cs);
+  let st=pasteStep(null,'a',{x:100,y:100},1);ok('pasteStep: first paste is step 0',st.n===0);
+  st=pasteStep(st.last,'a',{x:100,y:100},1);ok('pasteStep: same point is step 1',st.n===1);
+  st=pasteStep(st.last,'a',{x:100.5,y:100},1);ok('pasteStep: within the tolerance is step 2',st.n===2);
+  ok('pasteStep: 5 pt away resets',pasteStep(st.last,'a',{x:105,y:100},1).n===0);
+  ok('pasteStep: another page resets',pasteStep(st.last,'b',{x:100,y:100},1).n===0);
+  {const L=[box(100,100,50,30,0,'shape'),box(200,100,40,40,0,'measure'),box(300,100,60,10,0,'markup'),box(400,100,20,20,0,'link'),box(10,10,20,20,0,'note')];
+   const ctr={x:250,y:150},before=L.map(o=>({...o}));turnGroup(L,-90,ctr);
+   ok('turnGroup: a shape turns',near(L[0].rot,270),L[0]);
+   ok('turnGroup: measure, markup, link and note keep rot 0',[1,2,3,4].every(i=>L[i].rot===0));
+   ok('turnGroup: every centre went round the group centre',L.every((o,i)=>{const b=before[i],[dx,dy]=rotVec(b.x+b.w/2-ctr.x,b.y+b.h/2-ctr.y,-90);return near(o.x+o.w/2,ctr.x+dx)&&near(o.y+o.h/2,ctr.y+dy);}));
+   const M=[box(1,2,3,4)];turnGroup(M,0,ctr);ok('turnGroup: no turn changes nothing',M[0].x===1&&M[0].rot===0);}
+}
 ok('normDeg',normDeg(-90)===270&&normDeg(450)===90&&normDeg(359.999)===0);
 ok('handle cursor follows rotation',cursorFor('n',0)==='ns-resize'&&cursorFor('n',90)==='ew-resize');
 Snap.th=()=>7;

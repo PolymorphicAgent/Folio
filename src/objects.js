@@ -98,10 +98,41 @@ const objLabel=o=>{const L=ObjTypes[o.type]?.label;return (typeof L==='function'
 const selectable=o=>!ObjTypes[o.type]?.noSelect;
 /* Fixed objects (text markup) stay where their text is; they can be selected and deleted but not moved */
 const movable=o=>!o.locked&&!ObjTypes[o.type]?.fixed;
+/* ===== Paste placement (pure, unit-tested) ===== */
+/* The shift that brings a group inside the crop c as one block (a group wider or taller than the crop is centred on that axis) */
+function keepInsideAll(list,c){
+  const U=unionAABB(list);
+  return {
+    dx:U.w<=c.w?clamp(U.x,c.x,c.x+c.w-U.w)-U.x:c.x+c.w/2-(U.x+U.w/2),
+    dy:U.h<=c.h?clamp(U.y,c.y,c.y+c.h-U.h)-U.y:c.y+c.h/2-(U.y+U.h/2)
+  };
+}
+/* The shift that puts the group's centre on pt */
+function centerShift(list,pt){
+  const U=unionAABB(list);
+  return {dx:pt.x-(U.x+U.w/2),dy:pt.y-(U.y+U.h/2)};
+}
+/* Objects that never turn on their own (ObjTypes' noRotate types; written out because the unit harness has no ObjTypes) */
+const NO_TURN=['measure','markup','link','note'];
+/* Turn a group by dR degrees about ctr, as dragging it to a page turned differently does: each centre goes round ctr, and each object turns with it, except the types that keep rot 0 */
+function turnGroup(list,dR,ctr){
+  if(!dR) return;
+  for(const o of list){
+    const [dx,dy]=rotVec(o.x+o.w/2-ctr.x,o.y+o.h/2-ctr.y,dR);
+    o.x=ctr.x+dx-o.w/2;o.y=ctr.y+dy-o.h/2;
+    if(!NO_TURN.includes(o.type)) o.rot=normDeg((o.rot||0)+dR);
+  }
+}
+/* A paste at the same point of the same page as the last one steps by 12n; tol is the pointer's wobble in points. Returns the step count and the mark to keep */
+function pasteStep(last,pid,pt,tol){
+  const same=!!last&&last.pid===pid&&Math.hypot(pt.x-last.x,pt.y-last.y)<=tol;
+  const n=same?last.n+1:0;
+  return {n,last:same?{...last,n}:{pid,x:pt.x,y:pt.y,n}};
+}
+/* ===== end of paste placement */
 function keepInside(o,p){
-  const c=cropOf(p),b=objAABB(o);
-  o.x+=b.w<=c.w?clamp(b.x,c.x,c.x+c.w-b.w)-b.x:c.x+c.w/2-(b.x+b.w/2);
-  o.y+=b.h<=c.h?clamp(b.y,c.y,c.y+c.h-b.h)-b.y:c.y+c.h/2-(b.y+b.h/2);
+  const s=keepInsideAll([o],cropOf(p));
+  o.x+=s.dx;o.y+=s.dy;
 }
 function cursorFor(k,ang){
   const base={e:0,se:45,s:90,sw:135,w:180,nw:225,n:270,ne:315}[k];
@@ -479,11 +510,11 @@ Object.assign(Tools.get('select'),{
 });
 
 /* ===== Operations ===== */
-const Clip={items:null,page:null,n:0,stamp:'',loose:false,doc:null,assets:null};
+const Clip={items:null,page:null,n:0,stamp:'',loose:false,doc:null,assets:null,rot:0,last:null};
 function copySel(){
   const items=Sel.objs();
   if(!items.length) return false;
-  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,stamp:'folio:objects:'+uid('c'),loose:false,doc:App.docId,assets:clipAssets(items)});
+  Object.assign(Clip,{items:JSON.parse(JSON.stringify(items)),page:Sel.page,n:0,rot:Sel.p?rotOf(Sel.p):0,last:null,stamp:'folio:objects:'+uid('c'),loose:false,doc:App.docId,assets:clipAssets(items)});
   return true;
 }
 function menuCopy(){
@@ -491,14 +522,25 @@ function menuCopy(){
   Clip.loose=true;
   try{navigator.clipboard.writeText(Clip.stamp).then(()=>{Clip.loose=false;},()=>{});}catch(e){}
 }
-function addObjs(p,list,label,offset){
+/* opts: at (a native point for the group's centre), dx and dy (a step as seen on screen), dR (degrees to turn the group by, for a page turned differently) */
+function addObjs(p,list,label,opts={}){
+  if(!list.length) return;
   History.push(label);
-  const ids=[];
-  for(const it of list){
+  const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');o.x+=offset;o.y+=offset;delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
-    keepInside(o,p);p.objs.push(o);ids.push(o.id);
+    o.id=uid('o');delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    return o;
+  });
+  if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
+  let sx=0,sy=0;
+  if(opts.at){const s=centerShift(copies,opts.at);sx=s.dx;sy=s.dy;}
+  if(opts.dx||opts.dy){
+    const [rx,ry]=rotVec(opts.dx||0,opts.dy||0,-rotOf(p)),r9=v=>Math.round(v*1e9)/1e9;
+    sx+=r9(rx);sy+=r9(ry);
   }
+  for(const o of copies){o.x+=sx;o.y+=sy;}
+  const k=keepInsideAll(copies,cropOf(p)),ids=[];
+  for(const o of copies){o.x+=k.dx;o.y+=k.dy;p.objs.push(o);ids.push(o.id);}
   markDirty();Viewer.refresh(p);
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
@@ -519,14 +561,37 @@ function clipIn(list){
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
-function pasteObjs(target){
-  const p=target||App.pages[App.cur];
-  if(!p||!Clip.items?.length) return;
-  const same=p.id===Clip.page,list=Clip.doc&&Clip.doc!==App.docId?clipIn(Clip.items):Clip.items;
-  if(same) Clip.n++;
-  if(list.length) addObjs(p,list,'Paste',same?12*Clip.n:0);
+/* Paste: at a point of the page (at, native points), else on the visible middle of the page. A paste at the same point as the last one steps down and to the right. mode 'inPlace': at the copied coordinates, on the page they came from */
+function pasteObjs(target,at,mode){
+  if(!Clip.items?.length) return;
+  const foreign=!!Clip.doc&&Clip.doc!==App.docId,inPlace=mode==='inPlace';
+  let p=inPlace?(!foreign&&App.pages.find(q=>q.id===Clip.page))||App.pages[App.cur]:target||App.pages[App.cur];
+  if(!p) return;
+  const list=foreign?clipIn(Clip.items):Clip.items;
+  if(!list.length) return;
+  if(inPlace){
+    Clip.last=null;
+    addObjs(p,list,'Paste',{});
+    scrollToPasted(p);
+    return;
+  }
+  const pt=at&&Number.isFinite(at.x)&&Number.isFinite(at.y)?{x:at.x,y:at.y}:viewCenter(p),st=pasteStep(Clip.last,p.id,pt,1/(App.z||1));
+  Clip.last=st.last;
+  addObjs(p,list,'Paste',{at:pt,dx:12*st.n,dy:12*st.n,dR:(Clip.rot||0)-rotOf(p)});
 }
-function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',12);}
+/* After a paste in place: bring the objects into view if their page is off screen */
+function scrollToPasted(p){
+  const v=viewOf(p),items=Sel.objs();
+  if(!v||!items.length) return;
+  const U=unionAABB(items),d=$('#desk').getBoundingClientRect();
+  const xs=[],ys=[];
+  for(const [x,y] of [[U.x,U.y],[U.x+U.w,U.y],[U.x,U.y+U.h],[U.x+U.w,U.y+U.h]]){const c=nativeToClient(v,x,y);xs.push(c.x);ys.push(c.y);}
+  const hit=Math.max(...xs)>d.left&&Math.min(...xs)<d.right&&Math.max(...ys)>d.top&&Math.min(...ys)<d.bottom;
+  if(hit) return;
+  const i=App.pages.indexOf(p);
+  if(rotOf(p)%180===0) goToPage(i,{y:U.y});else goToPage(i);
+}
+function duplicateSel(){const p=Sel.p,items=Sel.objs();if(p&&items.length) addObjs(p,items,'Duplicate',{dx:12,dy:12});}
 function deleteSel(){
   const p=Sel.p,items=Sel.objs();
   if(!p||!items.length) return;
@@ -606,10 +671,12 @@ const KB={front:isMac?'⇧⌘]':'Ctrl+Shift+]',fwd:MOD+']',bwd:MOD+'[',back:isMa
 function objMenu(at){
   const items=Sel.objs(),p=Sel.p;
   if(!items.length||!p) return;
+  /* Paste lands where the menu was opened (no point when it opened from the More actions button) */
+  const v=viewOf(p),pt=v&&at&&!(at instanceof Element)&&Number.isFinite(at.x)&&Number.isFinite(at.y)?clientToNative(v,at.x,at.y):null;
   const locked=items.every(o=>o.locked),L=[
     {label:'Cut',kbd:MOD+'X',disabled:locked,run:()=>{menuCopy();deleteSel();}},
     {label:'Copy',kbd:MOD+'C',run:menuCopy},
-    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(p)},
+    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(p,pt)},
     {label:'Duplicate',kbd:MOD+'D',run:duplicateSel},
     {label:'Delete',kbd:'Del',disabled:locked,run:deleteSel}
   ];
@@ -624,7 +691,7 @@ function objMenu(at){
 }
 function pageMenu(hit,at){
   const L=[
-    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(hit.p)},
+    {label:'Paste',kbd:MOD+'V',disabled:!Clip.items,run:()=>pasteObjs(hit.p,{x:hit.x,y:hit.y})},
     {label:'Select all objects on this page',kbd:hit.p.objs.some(selectable)?MOD+'A':'',disabled:!hit.p.objs.some(selectable),run:()=>Sel.set(hit.p.id,hit.p.objs.filter(selectable).map(o=>o.id))}
   ];
   Hooks.pageMenu?.(L,hit);
@@ -677,6 +744,9 @@ document.addEventListener('cut',e=>{
 });
 document.addEventListener('paste',e=>{
   if(isTyping(e.target)||!App.pages.length||Dialog.stack.length) return;
+  /* The home page keeps the document loaded behind it, and Organize shows its own pages: no paste onto a page nobody sees (S-clip-21). v1.5.1 (pageclip.js) defines Hooks.orgPaste and decides there what a paste does in Organize */
+  if(Home.on) return;
+  if(Org.on){Hooks.orgPaste?.(e);return;}
   if(Hooks.paste?.(e)) return;
   const t=e.clipboardData?.getData('text/plain')||'';
   if(Clip.items&&(t===Clip.stamp||!t||Clip.loose)){e.preventDefault();pasteObjs();}

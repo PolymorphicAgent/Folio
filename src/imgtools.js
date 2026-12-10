@@ -107,10 +107,11 @@ function viewCenter(p){
   return x2>x1&&y2>y1?clientToNative(v,(x1+x2)/2,(y1+y2)/2):fb;
 }
 /* Placed upright as the user sees the page, even on rotated pages */
-function placeImage(p,a,c,size){
+function placeImage(p,a,c,size,opt){
   const sz=size||natSize(a,p),R=rotOf(p);
   const o={id:uid('o'),type:'image',asset:Img.adopt(a),x:c.x-sz.w/2,y:c.y-sz.h/2,w:sz.w,h:sz.h,rot:R?360-R:0};
-  keepInside(o,p);p.objs.push(o);
+  if(!opt||opt.clamp!==false) keepInside(o,p);
+  p.objs.push(o);
   return o;
 }
 function placeMany(assets,at){
@@ -121,7 +122,9 @@ function placeMany(assets,at){
   if(!p||!assets.length) return;
   History.push(assets.length>1?`Add ${assets.length} images`:'Add image');
   const base=at?{x:at.x,y:at.y}:viewCenter(p),ids=[];
-  assets.forEach((a,k)=>ids.push(placeImage(p,a,{x:base.x+k*16,y:base.y+k*16}).id));
+  const made=assets.map((a,k)=>placeImage(p,a,{x:base.x+k*16,y:base.y+k*16},null,{clamp:false}));
+  const kk=keepInsideAll(made,cropOf(p));/* the staggered pictures keep their shape at an edge */
+  for(const o of made){o.x+=kk.dx;o.y+=kk.dy;ids.push(o.id);}
   markDirty();Viewer.refresh(p);
   if(App.tool!=='select') setTool('select');
   Sel.set(p.id,ids);
