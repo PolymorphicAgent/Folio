@@ -1225,6 +1225,66 @@ function latin1(b){let s='';for(let i=0;i<b.length;i++) s+=String.fromCharCode(b
 const CANCEL={cancel:true};
 const isCancel=e=>e===CANCEL;
 
+/* ===== Graphemes (pure, unit-tested) =====
+   What the user sees as one character (a joined emoji, a flag, a keycap, a letter with its marks, a surrogate pair) is one
+   cluster. Offsets stay UTF-16 everywhere: these only say where the cluster boundaries are. Results are read-only. */
+/* Text made only of these is one cluster per UTF-16 unit (no joiner, mark, regional indicator or Hangul among them): U+0000 to U+02FF
+   except CR, and the punctuation WinAnsi has above that. It never reaches Intl.Segmenter. */
+const GFAST=/^[\0-\x0C\x0E-\u02FF\u2013\u2014\u2018-\u201A\u201C-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u20AC\u2122]*$/;
+/* The fallback where Intl.Segmenter is missing: close, not exact (docs/notes/text-and-fonts.md lists the differences) */
+function graphemesRx(s){
+  return String(s??'').match(/\r\n|(?:\p{RI}\p{RI}|[^])(?:[\p{M}\p{Emoji_Modifier}\uFE00-\uFE0F\u200C\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]|\u200D\p{Extended_Pictographic}?)*/gu)||[];
+}
+function graphemes(s){
+  s=String(s??'');
+  const g=graphemes;
+  if(s===g.ls) return g.la;
+  let a;
+  if(GFAST.test(s)) a=Object.freeze(s.split(''));
+  else{
+    a=g.cache.get(s);
+    if(!a){
+      if(g.seg===undefined) g.seg=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:'grapheme'}):false;
+      a=Object.freeze(g.seg?Array.from(g.seg.segment(s),x=>x.segment):graphemesRx(s));
+      if(s.length<=2000){
+        if(g.cache.size>=2000||g.units>200000){g.cache.clear();g.units=0;}
+        g.cache.set(s,a);g.units+=s.length;
+      }
+    }
+  }
+  g.ls=s;g.la=a;
+  return a;
+}
+graphemes.seg=undefined;graphemes.cache=new Map();graphemes.units=0;graphemes.ls=undefined;graphemes.la=undefined;
+/* Test hook: graphemes.force(true) makes the fallback run; the returned function puts the Segmenter back */
+graphemes.force=function(off){
+  const g=graphemes,clear=()=>{g.cache.clear();g.units=0;g.ls=undefined;g.la=undefined;};
+  g.seg=off?false:undefined;clear();
+  return ()=>{g.seg=undefined;clear();};
+};
+/* The boundary offsets [0,…,s.length] */
+function graphemeBounds(s){
+  const a=graphemes(s),b=[0];
+  let n=0;
+  for(const x of a) b.push(n+=x.length);
+  return b;
+}
+/* The largest boundary <= i, from the window s.slice(0,i+16) only (a boundary at or below i depends on what comes before it and the next code point) */
+function graphemeSnap(s,i){
+  s=String(s??'');
+  i=Math.min(s.length,Math.max(0,Math.trunc(i)||0));
+  if(i===0||i===s.length) return i;
+  const w=s.slice(0,i+16);
+  if(GFAST.test(w)) return i;
+  const b=graphemeBounds(w);
+  let lo=0,hi=b.length-1;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(b[m]<=i) lo=m;else hi=m-1;}
+  return b[lo];
+}
+/* The first n units of s, never cutting a cluster */
+const graphemeClip=(s,n)=>{s=String(s??'');return s.slice(0,graphemeSnap(s,n));};
+/* ===== end of graphemes ===== */
+
 /* ===== Events, prefs, hooks ===== */
 const bus={m:{},on(n,f){(this.m[n]||=[]).push(f);},emit(n,d){for(const f of this.m[n]||[]){try{f(d);}catch(e){console.error(e);}}}};
 const Prefs={
@@ -5284,7 +5344,7 @@ const Measure={
   },
   w(str,o){
     if(!str) return 0;
-    if(o.pf||o.tw){const w=PdfFonts.width(o,str,ch=>this.w(ch,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
+    if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
     const f=this.spec(o),k=f+'\u0001'+str;
     let v=this.cache.get(k);
     if(v===undefined){
@@ -5335,12 +5395,13 @@ const lhOf=o=>o.size*(o.lh||1.2);
 function tokens(s){
   const out=[];
   let cur='';
+  const B=GFAST.test(s)?null:new Set(graphemeBounds(s));/* a break never falls inside a cluster */
   for(let i=0;i<s.length;i++){
     const c=s[i],n=s[i+1];
     cur+=c;
     if(n===undefined) break;
     const sp=c===' '||c==='\t',nsp=n===' '||n==='\t';
-    if((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1]))){out.push(cur);cur='';}
+    if(((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1])))&&(!B||B.has(i+1))){out.push(cur);cur='';}
   }
   if(cur) out.push(cur);
   return out;
@@ -5351,7 +5412,7 @@ function wrapPara(para,o,maxW){
   let line='';
   const breakLong=t=>{
     let cur='';
-    for(const ch of t){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
+    for(const ch of graphemes(t)){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
     return cur;
   };
   for(const t of tokens(para)){
@@ -5451,14 +5512,20 @@ function caretAt(o,P){
   const x=lx+o.w/2-L.pad,y=ly+o.h/2-L.pad,li=clamp(Math.floor(y/L.lh),0,L.lines.length-1),line=L.lines[li].replace(/\s+$/,'');
   const inner=o.w-2*L.pad,off=o.align==='center'?(inner-L.widths[li])/2:o.align==='right'?inner-L.widths[li]:0;
   let ci=0,best=Infinity;
-  for(let i=0;i<=line.length;i++){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
+  for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
-/* Characters the built-in PDF fonts (WinAnsi) can save */
-const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+/* Characters the built-in PDF fonts (WinAnsi) can't save: clusters, same test the writer uses (stdCluster, save.js), each listed once */
 function unsavable(s){
   const bad=new Set();
-  for(const ch of String(s||'')){const c=ch.codePointAt(0);if(!(c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch))) bad.add(ch);}
+  for(const g of graphemes(String(s??''))) if(stdCluster(g)===null) bad.add(g);
+  return [...bad];
+}
+/* The same for an object: text in the PDF's own font or a twin only counts where it goes to a standard font */
+function unsavableOf(o){
+  if(!(PdfFonts.of(o)||PdfFonts.twinOf(o))) return unsavable(o.text);
+  const bad=new Set();
+  for(const r of txRuns(String(o.text??''),1,PdfFonts.of(o),PdfFonts.twinOf(o),()=>0)) if(r.k==='std') for(const g of unsavable(r.s)) bad.add(g);
   return [...bad];
 }
 
@@ -5485,6 +5552,9 @@ ObjTypes.text={
   dbl(o,p){
     const v=viewOf(p),d=lastDown&&performance.now()-lastDown.t<800?lastDown:null;
     TextEdit.start(o,p,{caret:d&&v?caretAt(o,clientToNative(v,d.x,d.y)):String(o.text||'').length});
+    /* the press that opened the editor still moves the focus to the desk afterwards: give the text its focus back (as the comment pop-up does) */
+    const S=TextEdit.on;
+    if(S) setTimeout(()=>{if(TextEdit.on===S&&document.activeElement!==S.ta) S.ta.focus({preventScroll:true});},0);
   },
   setW(o,p,v){delete o.auto;o.w=Math.max(o.size,v);fitText(o,0,0);},
   resizeDrag(e,k,o,p,v){
@@ -5691,7 +5761,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavable(o.text);
+  const bad=unsavableOf(o);
   if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
@@ -5721,7 +5791,7 @@ const TextEdit={
     Overlay.custom=vv=>this.draw(vv);
     Mode.set(this);
     ta.focus({preventScroll:true});
-    const pos=clamp(opt.caret??ta.value.length,0,ta.value.length);
+    const pos=graphemeSnap(ta.value,clamp(opt.caret??ta.value.length,0,ta.value.length));
     ta.setSelectionRange(pos,pos);
     Inspector.render();
   },
@@ -5861,7 +5931,7 @@ function pasteText(e,c){
   const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
-  const cut=t.length>20000,t1=t.slice(0,20000);
+  const cut=t.length>20000,t1=cut?t.slice(0,graphemeSnap(t,20000)):t;
   let longest=0;
   for(const l of t1.split('\n')) if(l.length>longest) longest=l.length;
   const o=mkText(p,t1,longest<=70);
@@ -6326,9 +6396,9 @@ function charW(ch,fam){
 /* Character boundaries of a text run, as fractions of its width */
 function pfx(it){
   if(it._pf) return it._pf;
-  const s=it.str,n=s.length,w=[];
-  let tot=0;
-  for(let i=0;i<n;i++){const c=charW(s[i],it.fam);w.push(c);tot+=c;}
+  const s=it.str,n=s.length,w=new Array(n).fill(0);
+  let tot=0,u=0;/* a cluster's width goes to its first unit, 0 to the rest, so no boundary falls inside it */
+  for(const g of graphemes(s)){const c=charW(g,it.fam);w[u]=c;tot+=c;u+=g.length;}
   const out=[0];
   let acc=0;
   for(let i=0;i<n;i++){acc+=w[i];out.push(tot>0?acc/tot:(i+1)/n);}
@@ -6348,7 +6418,7 @@ function charAt(items,P,maxD){
   if(!best||bd>(maxD??Infinity)) return null;
   const it=items[best.k],n=it.str.length;
   let c=0,cd=Infinity;
-  for(let i=0;i<=n;i++){const d=Math.abs(uAt(it,i)-best.ux);if(d<cd){cd=d;c=i;}}
+  for(const i of graphemeBounds(it.str)){const d=Math.abs(uAt(it,i)-best.ux);if(d<cd){cd=d;c=i;}}
   return {k:best.k,c};
 }
 /* The text between two character positions, in content order (the order a reader's selection follows) */
@@ -6365,15 +6435,23 @@ function quadsOf(items,segs){
   const L=[];
   let text='',pit=null;
   for(const s of segs){
-    const it=items[s.k],str=it.str;
+    const it=items[s.k],str=it.str,B=graphemeBounds(str);
+    let c0=s.c0,c1=s.c1;
+    if(B.length!==str.length+1){/* a selection or match edge inside a cluster covers the whole cluster */
+      while(c0>0&&!B.includes(c0)) c0--;
+      while(c1<str.length&&!B.includes(c1)) c1++;
+    }
     if(pit&&pit!==it){
       const same=Math.abs(pit.ang-it.ang)<1&&Math.abs(pit.uy-it.uy)<0.35*Math.min(pit.size,it.size);
       if(!same||it.ux-(pit.ux+pit.w)>0.18*it.size) text+=' ';
     }
-    text+=str.slice(s.c0,s.c1);pit=it;
-    let c0=s.c0,c1=s.c1;
+    text+=str.slice(c0,c1);pit=it;
     while(c0<c1&&/\s/.test(str[c0])) c0++;
     while(c1>c0&&/\s/.test(str[c1-1])) c1--;
+    if(B.length!==str.length+1){/* a cluster led by a space is trimmed whole */
+      while(c0<c1&&!B.includes(c0)) c0++;
+      while(c1>c0&&!B.includes(c1)) c1--;
+    }
     if(c1<=c0) continue;
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];
@@ -8164,7 +8242,7 @@ const Fields={
     box.classList.add(f.multi?'ml':'sl');
     Object.assign(box.style,{color:f.color,fontFamily:ffam(f.font),fontSize:zpx(fieldSize(f,s)),justifyContent:['flex-start','center','flex-end'][f.align]||'flex-start',textAlign:['left','center','right'][f.align]||'left'});
     if(!emptyVal(f.orig)){box.style.background=bg;if(f.bd) box.style.boxShadow=`inset 0 0 0 ${zpx(f.bw||1)} ${f.bd}`;}
-    if(f.comb){box.classList.add('comb');for(const ch of s.slice(0,f.max)) box.append(h('span',null,ch));}
+    if(f.comb){box.classList.add('comb');for(const ch of graphemes(s).slice(0,f.max)) box.append(h('span',null,ch));}
     else box.textContent=s;
     el.append(box);
   },
@@ -8208,7 +8286,7 @@ const Fields={
   set(p,f,v){
     const k=fkey(p,f);
     if(sameVal(fval(p,f),v)) return;
-    History.push('Fill in '+(f.tip||f.name).slice(0,40),{merge:f.t==='text'});
+    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'});
     if(sameVal(v,f.orig)) delete App.fields[k];else App.fields[k]=v;
     markDirty();this.repaint(p.src,f.name);
   },
@@ -8922,7 +9000,7 @@ ObjTypes.field={
 /* ===== Filling them in (Sign group) ===== */
 const FormFill={
   set(name,v){
-    History.push('Fill in '+name.slice(0,40),{merge:true});
+    History.push('Fill in '+graphemeClip(name,40),{merge:true});
     for(const {p,o} of sameName(name)){o.value=v;paintObj(viewOf(p),o);Thumbs.refresh?.(p);}
     markDirty();
   },
@@ -9144,7 +9222,7 @@ ObjTypes.stamp={
     if(o.kind==='image') return o.ann?h('div',null,cmSec(o,p,lk)):null;
     const t=h('input',{class:'field',value:o.text||'','aria-label':'Stamp text',disabled:lk||null});
     t.addEventListener('change',()=>{
-      const v=t.value.trim().slice(0,60);
+      const v=graphemeClip(t.value.trim(),60);
       if(!v||v===o.text){t.value=o.text;return;}
       ObjPanel.edit(p,'Change stamp text',()=>{const cx=o.x+o.w/2,b=stampBox(textRatio(v,true),o.r2||0,!!o.sub);o.text=v;o.w=b.w*o.h/b.h;o.x=cx-o.w/2;});
     });
@@ -9198,7 +9276,7 @@ const StampTool={
       h('button',{type:'button',class:'btn sm st-wide',html:icon('textbox','i s')+'<span>Custom text…</span>',onclick:async()=>{
         Pop.close();
         const t=await Dialog.prompt({title:'Custom stamp',label:'Stamp text',value:'',ok:'Use'});
-        if(t?.trim()) this.use(stampSpec(t.trim().slice(0,60),'#C62828',withSub.checked));
+        if(t?.trim()) this.use(stampSpec(graphemeClip(t.trim(),60),'#C62828',withSub.checked));
       }}),
       ...SavedStamps.list().map(s=>h('div','st-saved st-wide',
         h('button',{type:'button',class:'st-it',title:'Use this image stamp',onclick:async()=>{Pop.close();this.use({kind:'image',a:await dataUrlAsset(s.url,s.name||'Stamp.png',s.w,s.h)});}},h('img',{src:s.url,alt:'Saved image stamp'})),
@@ -9885,6 +9963,30 @@ function urlAscii(u){
   try{return new URL(u).href;}catch(e){}
   return u.replace(/[^\x00-\x7f]+/g,m=>[...new TextEncoder().encode(m)].map(b=>'%'+b.toString(16).toUpperCase().padStart(2,'0')).join(''));/* a lone surrogate becomes U+FFFD here, where encodeURIComponent throws */
 }
+/* What the standard fonts (WinAnsi) write for one cluster, a cluster at a time (v1.4.0): its invisible joiners and variation selectors dropped, then the cluster
+   as it is if every character is WinAnsi and ok(it) (the font's own encode test), else its NFC form if that is one such character
+   (a decomposed é saves as é), else null (a "?"). A cluster of only such characters writes nothing: ''. */
+const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+const winOk=ch=>{const c=ch.codePointAt(0);return c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch);};
+/* characters that join a cluster without being drawn: ZWNJ, ZWJ, the combining grapheme joiner, variation selectors, tags */
+const INVIS=/[\u034F\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+function stdCluster(g,ok){
+  const d=g.replace(INVIS,'');
+  if(!d) return '';
+  const good=x=>[...x].every(winOk)&&(!ok||ok(x));
+  if(good(d)) return d;
+  const n=d.normalize('NFC');
+  if(n!==d&&[...n].length===1&&good(n)) return n;
+  return null;
+}
+/* Text as the standard fonts write it: tabs as spaces, one "?" per cluster that isn't savable; n counts those clusters */
+function stdText(s,ok){
+  s=String(s??'').replace(/\t/g,' ');
+  if(/^[ -~]*$/.test(s)) return {text:s,n:0};/* printable ASCII: the usual case, no segmenting */
+  let text='',n=0;
+  for(const g of graphemes(s)){const r=stdCluster(g,ok);if(r===null){text+='?';n++;}else text+=r;}
+  return {text,n};
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -10388,12 +10490,11 @@ class PdfWriter{
       for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:D(r.at),M:D(r.at),AP:{N:this.blankAP()}})));
     }
   }
-  /* Text the standard fonts can encode; anything else becomes '?' */
+  /* Text the standard fonts can encode; each cluster they can't becomes one '?' */
   clean(f,s){
-    s=s.replace(/\t/g,' ');
-    for(const ch of unsavable(s)){this.notes.chars+=s.split(ch).length-1;s=s.split(ch).join('?');}
-    try{f.encodeText(s);return s;}
-    catch(e){let out='';for(const ch of s){try{f.encodeText(ch);out+=ch;}catch(_){out+='?';this.notes.chars++;}}return out;}
+    const r=stdText(s,g=>{try{f.encodeText(g);return true;}catch(e){return false;}});
+    this.notes.chars+=r.n;
+    return r.text;
   }
   /* One order, bottom to top (the stacking zones, pdfimages.js): the picture, a Behind watermark, the back zone (multiplied), images
      taken out in place (their covers first), the content printed after them; then the header and footer, the front zone (added
@@ -10548,6 +10649,15 @@ class PdfWriter{
 }
 
 /* ===== Save PDF, Extract, Split ===== */
+/* The sentences of a save's notes (n: pictured, locked, under, chars) */
+function noteBits(n){
+  const bits=[];
+  if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
+  if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
+  if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
+  if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+  return bits;
+}
 const Out={
   busy:false,
   async build(pages,label){
@@ -10564,12 +10674,12 @@ const Out={
     }finally{this.busy=false;Busy.end();}
   },
   report(n,what){
-    const bits=[];
-    if(n.pictured) bits.push(n.pictured===1?'a page with edited PDF images was saved as a picture':`${n.pictured} pages with edited PDF images were saved as pictures`);
-    if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
-    if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
-    if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+    const bits=noteBits(n);
     toast(bits.length?`${what}. Note: ${bits.join('; ')}.`:what,{ms:bits.length?9000:3400});
+  },
+  /* The note for a print or an export that carries no saved text, only the "?" count: a toast's text, or '' */
+  charNote(chars,verb='became'){
+    return chars?`${plural(chars,'character')} the standard fonts can’t show ${verb} “?”.`:'';
   },
   /* Marks that aren't applied would leave the content in the file */
   async redactFirst(pages){
@@ -10904,10 +11014,17 @@ function wrapField(text,width,wOf){
     let line='';
     const put=tk=>{
       if(line&&wOf((line+tk).trimEnd())>width){out.push(line.trimEnd());line='';}
-      if(!line&&wOf(tk.trimEnd())>width){for(const ch of tk){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
+      if(!line&&wOf(tk.trimEnd())>width){for(const ch of graphemes(tk)){if(line&&wOf((line+ch).trimEnd())>width){out.push(line);line='';}line+=ch;}return;}
       line+=tk;
     };
-    for(const tk of para.match(/\S+\s*|\s+/g)||[]) put(tk);
+    const tks=[];
+    if(GFAST.test(para)) for(const tk of para.match(/\S+\s*|\s+/g)||[]) tks.push(tk);
+    else{/* a token that starts inside a cluster (a space and its mark or skin tone) stays with the one before */
+      const B=new Set(graphemeBounds(para)),rx=/\S+\s*|\s+/g;
+      let m;
+      while((m=rx.exec(para))){if(tks.length&&!B.has(m.index)) tks[tks.length-1]+=m[0];else tks.push(m[0]);}
+    }
+    for(const tk of tks) put(tk);
     out.push(line.trimEnd());
   }
   return out;
@@ -10921,7 +11038,7 @@ function fieldLines(t,o,wOf){
   t=String(t??'');
   const pad=Math.max(2,(o.bw||0)+1),comb=o.comb&&o.max>0&&!o.multi,z=apSize(o.size||0,o.multi,o.w,o.h,o.multi||comb?0:wOf(t));
   const b=FIELD_BASE[o.fam]??FIELD_BASE.sans,lh=1.15*z,out=[],xOf=s=>{const tw=wOf(s)*z;return o.align===1?(o.w-tw)/2:o.align===2?o.w-pad-tw:pad;};
-  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;[...t].slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
+  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;graphemes(t).slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
   else if(o.multi) wrapField(t,o.w-2*pad,s=>wOf(s)*z).forEach((s,i)=>out.push({s,x:xOf(s),y:o.h-pad-lh/2-b*z-i*lh}));
   else out.push({s:t,x:xOf(t),y:o.h/2-b*z});
   return {size:z,lines:out};
@@ -11706,11 +11823,15 @@ function stdFontName(n){
 /* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
 const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
 const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
-/* Where an edit changed a line: [a, b] = how many characters at the start and at the end stayed the same */
+/* Where an edit changed a line: [a, b] = how many characters (UTF-16 units) at the start and at the end stayed the same.
+   Both are snapped down to offsets that are cluster boundaries in the old and in the new text, so a kept start or end never
+   cuts a cluster (a letter and the mark typed after it, a family with another member, a flag with another second half). */
 function editSpan(t0,t1){
-  const n=t0.length,m=t1.length;
+  const n=t0.length,m=t1.length,B0=new Set(graphemeBounds(t0)),B1=new Set(graphemeBounds(t1));
   let a=0;while(a<n&&a<m&&t0[a]===t1[a]) a++;
+  while(a>0&&!(B0.has(a)&&B1.has(a))) a--;
   let b=0;while(b<n-a&&b<m-a&&t0[n-1-b]===t1[m-1-b]) b++;
+  while(b>0&&!(B0.has(n-b)&&B1.has(m-b))) b--;
   return [a,b];
 }
 /* A text edit's own glyphs are left out of a render: text whose origin is on one of its baselines, and fills, strokes
@@ -11758,11 +11879,11 @@ function csSplice(o,rec,drop,ins){
 function inlKeyNoLn(k){
   try{const i=k.indexOf('|'),a=JSON.parse(i<0?k:k.slice(0,i));if(!Array.isArray(a)) return null;a[8]='';return JSON.stringify(a)+(i<0?'':k.slice(i));}catch(e){return null;}
 }
-/* How many glyphs a text has at least: its non-whitespace characters, less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
+/* How many glyphs a text has at least: its non-whitespace clusters (a letter with its marks, an emoji, a flag count once), less the joins a font may draw as one glyph (1 per ff, fi, fl; 2 per ffi, ffl; st, ft and
    the like count as separate glyphs: PDF.js hands us U+FB05/FB06 as 'ſt'/'st'). A lower bound, so a line with ligatures can still count as fully caught. */
 function glyphMin(t){
   t=String(t||'');
-  let n=(t.match(/\S/g)||[]).length;
+  let n=graphemes(t).filter(g=>/\S/.test(g)).length;
   t.replace(/ff[il]/g,()=>{n-=2;return '\x01';}).replace(/ff|fi|fl/g,()=>{n-=1;return '\x01';});
   return Math.max(0,n);
 }
@@ -12249,9 +12370,14 @@ function lineChars(m,l){
   let end=null;
   for(const it of its){
     if(end!=null&&it.ux-end>0.18*it.size&&!(out.length&&/\s/.test(out[out.length-1].ch))&&!/^\s/.test(it.str)) out.push({ch:' ',x0:end,x1:it.ux,it:null});
-    for(let k=0;k<it.str.length;k++){
-      const x0=uAt(it,k),x1=uAt(it,k+1),L=LIG_SPLIT[it.str[k]]||it.str[k];
-      for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:x0+(x1-x0)*j/L.length,x1:x0+(x1-x0)*(j+1)/L.length,it});
+    const B=graphemeBounds(it.str);/* every unit of a cluster gets the cluster's x0 and x1, so unkeepAt's centres can't pull them apart */
+    for(let q=0;q+1<B.length;q++){
+      const cx0=uAt(it,B[q]),cx1=uAt(it,B[q+1]);
+      for(let k=B[q];k<B[q+1];k++){
+        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it});continue;}
+        const L=LIG_SPLIT[it.str[k]]||it.str[k];
+        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it});
+      }
     }
     end=it.ux+it.w;
   }
@@ -12268,7 +12394,7 @@ function lineRefine(C,p,m){
   for(const c of C) if(c.it){const L=runs.get(c.it)||[];L.push(c);runs.set(c.it,L);}
   for(const [it,L] of runs){
     const PF=it.font?PdfFonts.load(p.src,it.font,m.page):null;
-    if(!PF||it.dir==='rtl'||L.length!==it.str.length||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
+    if(!PF||it.dir==='rtl'||L.length!==it.str.length||graphemeBounds(it.str).length!==it.str.length+1||[...it.str].some(ch=>LIG_SPLIT[ch])||pfCover(PF,it.str)<1) continue;
     const w=L.map(c=>{const g=PF.map.get(c.ch);return g?g.w:charW(c.ch,it.fam)/100;}),tot=w.reduce((a,b)=>a+b,0);
     if(!(tot>0)) continue;
     let acc=0;
@@ -12371,10 +12497,12 @@ const hasAlphaC=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height
 const canvasBytes=async(c,png,q=0.92)=>{const b=await new Promise(r=>c.toBlob(r,png?'image/png':'image/jpeg',q));return b?new Uint8Array(await b.arrayBuffer()):null;};
 const Exp={
   /* The PDF as it would be saved, opened with PDF.js */
-  async doc(pages,label){
+  /* out: an object that gets .notes, the save's notes (Out.build's), for callers that report them */
+  async doc(pages,label,out){
     if(!(await Out.redactFirst(pages))) return null;
     const r=await Out.build(pages,label);
     if(!r) return null;
+    if(out) out.notes=r.notes;
     try{return await pdfjsLib.getDocument({data:r.bytes.slice(),worker:pdfWorker(),isEvalSupported:false}).promise;}
     catch(e){console.error(e);toast('The pages couldn’t be read back for export.',{kind:'err'});return null;}
   },
@@ -12389,7 +12517,7 @@ const Exp={
     if(!(await Dialog.open({title:'Save pages as images',body,actions:[{label:'Cancel',value:false},{label:'Save',kind:'primary',value:true}]}))) return;
     Prefs.set('expFmt',st.fmt);Prefs.set('expDpi',+st.dpi);
     const pages=st.which==='these'?T:App.pages,nums=pages.map(p=>App.pages.indexOf(p)+1),png=st.fmt==='png',ext=png?'png':'jpg';
-    const pdf=await this.doc(pages,'Saving images');
+    const nt={},pdf=await this.doc(pages,'Saving images',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving images…');
     try{
@@ -12407,13 +12535,13 @@ const Exp={
       await pdf.destroy();
       const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
         :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
-      if(ok) toast(files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
+      if(ok) Out.report({chars:nt.notes?.chars||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
     }catch(e){console.error(e);toast(`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
   async text(){
     if(!App.pages.length||Out.busy) return;
-    const pdf=await this.doc(App.pages,'Saving text');
+    const nt={},pdf=await this.doc(App.pages,'Saving text',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving text…');
     try{
@@ -12427,7 +12555,7 @@ const Exp={
       await pdf.destroy();
       const txt=parts.join('\n\n');
       if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
-      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) toast('Text saved');
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
@@ -12481,7 +12609,7 @@ const TWIN_DATA={
    the PDF's text keeps its font (o.pf = {src, ln, bn}): it's shown with that FontFace, measured with the PDF's own
    widths, and saved with the file's own font resource, so nothing new is embedded and copying text still works. A
    character the font lacks (subset fonts hold only what the document used) falls back to the object's standard family,
-   character by character. */
+   a cluster at a time (a cluster the font only partly has falls back whole). */
 
 /* ===== PDF font tables (pure, unit-tested) ===== */
 /* A font's characters: Unicode character → {c (the PDF's code), f (the glyph's character in PDF.js's FontFace), w (width
@@ -12511,12 +12639,18 @@ function pfMake(f){
   const bn=String(f.name||''),nm=bn.replace(/^[A-Z]{6}\+/,'').replace(/(PS)?MT$/,'').replace(/[-,_]+/g,' ').trim();
   return {ln:f.loadedName,bn,label:nm||'PDF font',map,two:!!f.composite,A:f.ascent>0&&f.ascent<2?f.ascent:null,D:f.descent<0&&f.descent>-1?-f.descent:null};
 }
-/* What a string shows in PDF.js's FontFace: the font's glyph characters, other characters as they are (for the standard family) */
-const pfShow=(I,s)=>{let t='';for(const ch of s){const m=I.map.get(ch);t+=m?m.f:ch;}return t;};
-/* A string's width: the PDF's widths for the font's characters, fb(ch) for the others */
-const pfWidth=(I,s,size,fb)=>{let w=0;for(const ch of s){const m=I.map.get(ch);w+=m?m.w*size:fb(ch);}return w;};
-/* How much of a string (spaces aside) the font has, 0 to 1 */
-const pfCover=(I,s)=>{const C=[...String(s)].filter(ch=>/\S/.test(ch));return C.length?C.filter(ch=>I.map.has(ch)).length/C.length:1;};
+/* Whether the PDF font has every code point of a cluster g, and whether a twin T does: a partly covered cluster goes to
+   the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick).
+   A GFAST string goes through txRuns, pfShow and pfWidth a unit at a time with one map lookup, which equals these tests for
+   a single BMP unit: a change to either test must change that fast path too (the unit row 'GFAST text gives the same runs' guards it) */
+const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
+const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
+/* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
+const pfShow=(I,s)=>{let t='';const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);t+=e?e.f:g;}else if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
+/* A string's width: the PDF's widths for the clusters the font has, fb(g) for the others */
+const pfWidth=(I,s,size,fb)=>{let w=0;const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);w+=e?e.w*size:fb(g);}else if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
+/* How much of a string (spaces aside) the font has, in clusters, 0 to 1 */
+const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHas(I,g)).length/C.length:1;};
 /* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
 function tuParse(src){
   const M=new Map(),hx=t=>parseInt(t,16),u16=t=>{let r='';for(let i=0;i+4<=t.length;i+=4) r+=String.fromCharCode(hx(t.slice(i,i+4)));return r;};
@@ -12534,7 +12668,7 @@ function tuParse(src){
    a code s needs to other text, or lacks it, can't (another subset of the font); checked ones come first, then the
    operation's own. The index of the best, or -1. */
 function pfPick(I,s,C){
-  const need=[...new Set([...String(s||'')])].filter(ch=>I.map.has(ch));
+  const need=[...new Set(graphemes(String(s||'')).filter(g=>pfHas(I,g)).flatMap(g=>[...g]))];/* the code points of the clusters the font has; a partly covered cluster goes to the standard font */
   let best=-1,bs=-1;
   C.forEach((c,i)=>{
     if(c.T&&!need.every(ch=>c.T.get(I.map.get(ch).c)===ch)) return;
@@ -12542,15 +12676,6 @@ function pfPick(I,s,C){
     if(sc>bs){bs=sc;best=i;}
   });
   return best;
-}
-/* A line as runs for saving: [{own (in the PDF font), s, w}] */
-function pfRuns(I,s,size,fb){
-  const out=[];
-  for(const ch of s){
-    const own=I.map.has(ch),w=own?I.map.get(ch).w*size:fb(ch),r=out[out.length-1];
-    if(r&&r.own===own){r.s+=ch;r.w+=w;}else out.push({own,s:ch,w});
-  }
-  return out;
 }
 /* A TrueType file's tables: units per em, bounding box, ascent, descent, cap height, italic angle, glyph advances and
    its Unicode map (cmap format 4 or 12) */
@@ -12573,15 +12698,24 @@ function ttfParse(b){
   return {upm:u16(hd+18),bbox:[i16(hd+36),i16(hd+38),i16(hd+40),i16(hd+42)],asc:i16(hh+4),desc:i16(hh+6),cap:os&&os.l>=90?i16(os.o+88):Math.round(i16(hh+4)*0.7),
     ital:T.post?dv.getInt32(T.post.o+4)/65536:0,adv,map,ng};
 }
-/* A line as runs by font: 'own' (the PDF font I), 'twin' (the bundled twin T), 'std' (a standard font, width std(ch)); widths for size */
+/* A line as runs by font, a cluster at a time (a GFAST string, whose every unit is its own cluster, goes through unit by unit): 'own' (the PDF font I, when it has every code point of the cluster), 'twin'
+   (the bundled twin T, likewise), 'std' (a standard font, width std(g) of the whole cluster); widths for size */
 function txRuns(s,size,I,T,std){
   const out=[];
-  for(const ch of s){
+  const fast=GFAST.test(s);/* every unit its own cluster: iterate the string, one map lookup per unit */
+  for(const g of fast?s:graphemes(s)){
     let k='std',w;
-    const m=I?.map.get(ch),g=T?.t.map.get(ch.codePointAt(0));
-    if(m){k='own';w=m.w*size;}else if(g!=null){k='twin';w=T.t.adv[g]/T.t.upm*size;}else w=std(ch);
+    if(fast){
+      const e=I&&I.map.get(g),ti=T?T.t.map.get(g.charCodeAt(0)):null;
+      if(e){k='own';w=e.w*size;}
+      else if(ti!=null){k='twin';w=T.t.adv[ti]/T.t.upm*size;}
+      else w=std(g);
+    }
+    else if(pfHas(I,g)){k='own';w=0;for(const ch of g) w+=I.map.get(ch).w*size;}
+    else if(twHas(T,g)){k='twin';w=0;for(const ch of g) w+=T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm*size;}
+    else w=std(g);
     const r=out[out.length-1];
-    if(r&&r.k===k){r.s+=ch;r.w+=w;}else out.push({k,s:ch,w});
+    if(r&&r.k===k){r.s+=g;r.w+=w;}else out.push({k,s:g,w});
   }
   return out;
 }
@@ -12614,7 +12748,7 @@ const PdfFonts={
     return F;
   },
   twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
-  /* Width in a PDF font and its twin; std(ch) for characters neither has; null when the object has neither */
+  /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
     const I=this.of(o),T=this.twinOf(o);
     if(!I&&!T) return null;
@@ -12706,6 +12840,7 @@ PageOps.prototype.runShow=function(r,c){
     return `${nm} ${nf(c.fs)} Tf <${hx}> Tj\n`;
   }
   const t=this.w.clean(c.f,r.s);
+  r.out=t;/* what was written, so inline's advance is the PDF's */
   return t?`${this.font(c.f)} ${nf(c.fs)} Tf ${c.f.encodeText(t).toString()} Tj\n`:'';
 };
 {
@@ -12734,7 +12869,7 @@ PageOps.prototype.inline=async function(o,rec){
   let ops='',adv=0;
   for(const r of txRuns(String(o.text||''),1,I,T,std)){
     ops+=this.runShow(r,{I,pr,T,f,fs});
-    for(const ch of r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
+    for(const ch of r.k==='std'?(r.out||''):r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
   }
   return {ops:ops+`${csName(rec.fn)} ${nf(fs)} Tf`,adv};
 };
@@ -17478,7 +17613,7 @@ const Print={
   },
   async run(pages,dpi,note=()=>{}){
     document.getElementById('print-pages')?.remove();document.getElementById('print-css')?.remove();
-    const pdf=await Exp.doc(pages,'Preparing to print');
+    const nt={},pdf=await Exp.doc(pages,'Preparing to print',nt);
     if(!pdf) return false;
     const layer=h('div',{id:'print-pages','aria-hidden':'true'}),urls=[],sizes=[],low=!!(App.protect?.lock&&App.protect.print==='low');
     Busy.start('Preparing to print…');
@@ -17505,6 +17640,7 @@ const Print={
     document.body.classList.add('printing');
     window.addEventListener('afterprint',done,{once:true});
     try{window.print();}catch(e){done();toast('This view can’t print. Download the PDF (Ctrl+E) and print it from a PDF reader.',{kind:'err'});return false;}
+    if(nt.notes?.chars) toast(Out.charNote(nt.notes.chars,nt.notes.chars===1?'prints as':'print as'),{ms:9000});/* the toast doesn't print: head.html hides body>* in print media */
     return true;
   }
 };
@@ -17523,7 +17659,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.5.0';
+const FOLIO_BUILD='v1.4.0';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
