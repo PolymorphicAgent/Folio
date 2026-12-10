@@ -129,20 +129,27 @@ decisions are in rv111_fixes2.md in the main session's scratch folder (the fix r
 A (W1), B (W2, W3, W4, WN1, WN2, WN3).
 
 - [x] W1 the worker check reads `port instanceof Worker` in both modes (PDF.js 5 keeps `#webWorker` private); docs say what the runs show
-- [ ] W2 WebKit part 2 rerun skipping only the Eraser's step C (step D never hung); testing.md's WebKit record from that run
-- [ ] W3 Firefox's v1.2.3 stroke-position clause from the r2 log (grows with zoom, 1.7 to 3.8 px fail; 0.85 px passes)
-- [ ] W4 Firefox on the roadmap's Checkpoints summary and on Checkpoint 2's and the final checkpoint's lists
-- [ ] WN1 the shortfl.pdf wording names unreadable.pdf (S-redact-1's check) as the mode-3 coverage it already had
-- [ ] WN2 Firefox part 3's OCR line from the r2 log, with the Stage 6 part 2 cascade
-- [ ] WN3 the page.pdf() bullet: Print's two blocks once; a skip is named only when its section gets that far
+- [x] W2 WebKit part 2 rerun skipping only the Eraser's step C (step D never hung); testing.md's WebKit record from that run
+- [x] W3 Firefox's v1.2.3 stroke-position clause from the r2 log (grows with zoom, 1.7 to 3.8 px fail; 0.85 px passes)
+- [x] W4 Firefox on the roadmap's Checkpoints summary and on Checkpoint 2's and the final checkpoint's lists
+- [x] WN1 the shortfl.pdf wording names unreadable.pdf (S-redact-1's check) as the mode-3 coverage it already had
+- [x] WN2 Firefox part 3's OCR line from the r2 log, with the Stage 6 part 2 cascade
+- [x] WN3 the page.pdf() bullet: Print's two blocks once; a skip is named only when its section gets that far
 
 ## Done in review round 2, group A
 
 - W1: smoke check now `pdfWorker().port instanceof Worker` in both modes (mode 3 also the worker address), no escape. Part 1: mode 3 441/0, mode 5 441/0. With Worker made to throw (scratch edit of smoke.js, restored): fails in both modes ([false, worker address]). testing.md line 19 corrected; viewer.js left alone.
 
+## Done in review round 2, group B
+
+- W2: reran WebKit part 2 with FOLIO_SKIP="Stage 7|v1.2.2 step C" (FOLIO_TRACE=1, log chore-tests-pdfjs3-webkit-r3-2.log): 393 passed, 1 failed (AE2 toast Undo check, not in step D, not looked into). Step D ran and passed. testing.md: only step C hangs; part 1 skip was step C. Part 1 not rerun (Eraser matched only step C there).
+- W3, WN2, WN3: testing.md's Firefox bullets rewritten from the r2 logs / smoke.js.
+- W4: roadmap Checkpoints summary, Checkpoint 2 and final checkpoint lists name Firefox; Checkpoint 1 left as the record.
+- WN1: confirmed (mkstack.unreadable, smoke 3187-3199, S-redact-1); audit S-redact-5 Check line and testing.md say unreadable.pdf already covered mode 3.
+
 ## Next step
 
-Review round 2, group B (W2, W3, W4, WN1, WN2, WN3).
+Nothing in review round 2 is left; the main session verifies.
 
 ## Gotchas
 

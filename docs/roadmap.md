@@ -12,7 +12,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
   4. An Opus review (effort high; for the big versions, several reviewers by area) reads the diff against this section, CLAUDE.md and decisions.md. Its findings are checked against the code, and what holds up is fixed.
   5. The main session tries the feature in the in-app browser, with screenshots (very wide windows too), then prepares the merge as CLAUDE.md says (up to date with main, `FOLIO_BUILD`, the root folio.html, the roadmap line, audit ticks, progress note deleted) and merges.
 - **Two lanes.** Versions that touch different files run side by side, each in its own worktree ("Runs beside" below). Worktrees share the main checkout's virtual environment and fonts and run `npm run setup` once for their own node_modules (v1.1.0), and each lane runs the suites on ports of its own; until v1.1.0 is merged, the two lanes don't run the server suite at the same time. Merges stay one at a time: the second one merges main in and runs the suites again first.
-- **Checkpoints.** A couple, as the user asked: after v1.3.1 and after v1.6.0, work pauses until the user has tested main with a checklist of only what Claude couldn't test (other PDF viewers, touch screens and styluses, Safari, the homelab, their own documents). What they find is fixed first, in a version of its own (v1.3.2, v1.6.1). A third and last checklist, after v1.9.1, is the user's part of v2.0.0's final review and test.
+- **Checkpoints.** A couple, as the user asked: after v1.3.1 and after v1.6.0, work pauses until the user has tested main with a checklist of only what Claude couldn't test (other PDF viewers, touch screens and styluses, Safari and Firefox on their machine, the homelab, their own documents). What they find is fixed first, in a version of its own (v1.3.2, v1.6.1). A third and last checklist, after v1.9.1, is the user's part of v2.0.0's final review and test.
 - **Tags** mark major commits only: v1.0.0, the two checkpoint releases (v1.3.1 and v1.6.0) and v2.0.0. Claude counts the checkpoint releases as major commits because they're the tested versions the homelab can go back to (Claude's reading; decisions.md).
 - **Deploying.** Claude commits and never pushes. Main reaches the homelab when the user pushes it to GitHub (`origin`) and runs `update.sh` there (v1.1.2).
 - **Downloads.** The user approved v1.1.0's test tools. Anything else waits for their yes, and the steps that need one say so: pdfjs-dist 3.11.174 and Playwright's Firefox and WebKit (v1.1.1, v1.9.1), qpdf and a collection of public PDFs (v1.9.1). "Both PDF.js builds" below holds once v1.1.1 is in. The test browser loads what the page itself loads (MathJax, Google Fonts) from the network, as Folio does for its users. Claude asks once, listing each download with its source and size, and doesn't stop to wait: v1.1.1 runs when the yes comes (until then the stand-in stays), and v1.9.1's items are asked again before v1.9.1 if still open. Firefox stays on the checklists until its failures are fixed or explained, with or without the yes (the first run is not a gate).
@@ -337,6 +337,7 @@ Expected on the checklist:
 - Paste at the pointer with a stylus (the pointer seen while hovering); copying pages between the user's own documents.
 - Measuring with a stylus, and snapping on the user's own dense drawings (maps, floor plans): its speed, and whether the cap for very dense drawings is reached.
 - **The homelab,** if the user wants it on v1.6.0: push main and its tags, then run `update.sh`.
+- **Firefox** on their machine: the main tools, starting with what testing.md's Firefox section lists as failing in Playwright's Firefox (dropped once those are fixed or explained).
 
 What the user finds is fixed in v1.6.1 (fix/checkpoint-2).
 
@@ -425,6 +426,7 @@ The user's part of the final test: a checklist of only what Claude's tests could
 - **Fonts:** the browser's permission prompt for installed fonts, in Chrome and Opera on the homelab; an installed font picked and the saved file opened in Acrobat Reader.
 - **Downloads:** files made with Download options, and flattened files, in Acrobat Reader and a phone's viewer (and Preview, if the user has a Mac); a phone flattening at 300 dpi.
 - **Math:** saved formulas in Acrobat Reader (copy, find), and in Preview if the user has a Mac.
+- **Firefox** on their machine: the main tools, starting with what testing.md's Firefox section lists as failing in Playwright's Firefox (dropped once those are fixed or explained).
 - **Everything:** push main and its tags, then update the homelab to v1.9.1 with `update.sh`; the user's own documents through the main tools; a touch screen and a stylus across the tools; Safari, if the user uses it.
 
 ### v2.0.0 The release (chore/v2-release)
