@@ -96,7 +96,7 @@ A (V1, VN1, V2, V6, V7), B (V5), C (V8, V3, V4, V9, VN3, VN4).
 - [x] V1 tests/.npmrc omits optional packages (the alias's native canvas package was fetched and built without approval)
 - [x] VN1 page.py says "run npm ci" when pdfjs-dist-3 is missing
 - [ ] V2 a check that a real background worker runs, in both modes
-- [ ] V6 F0f declared on its own line, so the wrapped sections see it
+- [x] V6 F0f declared on its own line, so the wrapped sections see it
 - [ ] V7 the page.pdf() sections and their nb.pdf readers really skip outside Chromium
 - [ ] V5 a /Fl fixture both builds read; the cut-short stream recorded as a real 3.11 difference
 - [ ] V8 Firefox and WebKit rerun; their record rewritten

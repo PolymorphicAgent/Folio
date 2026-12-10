@@ -3258,7 +3258,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const pf17=await e17(()=>{const f=__f,p=f.App.pages[0],tx=p.objs.find(o=>o.type==='text'),v=f.Viewer.views.get(p.id),el=tx&&v.pg.querySelector(`.ob[data-oid="${tx.id}"] .tx`);return {text:tx?.text,pf:tx?.pf?.bn,fam:el?.style.fontFamily,shown:el?.textContent};});
   ok('an edit keeps the PDF’s own font, and the full twin for a character the subset lacks, on screen',pf17.text==='45 €'&&/Carlito/.test(pf17.pf||'')&&/^"?g_/.test(pf17.fam||'')&&/Folio Carlito/.test(pf17.fam||''),pf17);
   const [dl26]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
-  const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
+  const f26=path.join(D7,'font-edited.pdf');await dl26.saveAs(f26);
+  const F26=facts(f26),F0f=facts(path.join(D7,'font.pdf')),fset=F=>JSON.stringify([...new Set(F?.fonts?.[0]||[])].sort());
   const ord26=await e17(async()=>{const d=await (await fetch('font-edited.pdf')).arrayBuffer(),doc=await pdfjsLib.getDocument({data:d}).promise,tc=await (await doc.getPage(1)).getTextContent();return tc.items.map(i=>i.str).join('');});
   ok('saved: the edit is written into its line (read in order, so it copies), in the file’s own font plus the embedded twin',/Quarterly figures 2045 €\s*Second line here/.test(ord26)&&/Quarterly figures 2045 €/.test(F26.text?.[0])&&fset(F26)===JSON.stringify([...new Set([...(F0f.fonts?.[0]||[]),'/Carlito'])].sort()),[ord26,F26.text?.[0],F26.fonts?.[0]]);
   /* a record-only run for a left-out redacted page adds none of its glyphs to the twin fonts the extracted page shares (v1.1.6) */
