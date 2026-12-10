@@ -3818,7 +3818,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>__f.Print.run(__f.App.pages,72));
    const pp26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
-   ok('Print says how many characters printed as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show printed as \u201C\?\u201D/.test(pn26.t)&&!/printed as/.test(pp26),[pn26,pp26]);
+   ok('Print says how many characters print as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show prints as \u201C\?\u201D/.test(pn26.t)&&!/prints? as/.test(pp26),[pn26,pp26]);
    await clr26m();await mk26m('x'+FAMX+' y');
    await e17(()=>{window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
    await e17(()=>{__fg.Exp.pageImages();});
@@ -3831,6 +3831,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
    const tx26=await e17(async()=>({t:await window.__svB[0][0].text(),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
    ok('page images and Text export add the "?" note to their toast, and the .txt holds the "?"',/1 character the standard fonts can\u2019t show became \u201C\?\u201D/.test(pi26)&&/x\? y/.test(tx26.t.replace(/\s+/g,' '))&&/became \u201C\?\u201D/.test(tx26.toast),[pi26,tx26]);
+   /* N5: a text edit whose original text stays in the file: Text export names it in its toast, as the Download does */
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Edit text');p.objs.unshift({id:'ptU26',type:'patch',x:60,y:700,w:100,h:14,rot:0,rects:[[0,0,100,14,'#ffffff']],lines:['lzz26']});__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
+   await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
+   const un26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.id!=='ptU26');__f.objsChanged(p);});
+   ok('Text export names the original text of a text edit that stays in the file, as the Download does',/the original text under one text edit stays in the file/.test(un26),un26);
    await e17(()=>{__fg.Save.file=window.__svF;});await clr26m();
    /* inline's advance is the text it wrote (G6): the written characters are read back from the operation and summed with the widths and spacing inline uses; Tc counts once per written character and Tw on written spaces */
    const adv=await e17(async()=>{

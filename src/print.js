@@ -73,7 +73,7 @@ const Print={
     document.body.classList.add('printing');
     window.addEventListener('afterprint',done,{once:true});
     try{window.print();}catch(e){done();toast('This view can’t print. Download the PDF (Ctrl+E) and print it from a PDF reader.',{kind:'err'});return false;}
-    if(nt.notes?.chars) toast(Out.charNote(nt.notes.chars,'printed as'),{ms:9000});/* the toast doesn't print: head.html hides body>* in print media */
+    if(nt.notes?.chars) toast(Out.charNote(nt.notes.chars,nt.notes.chars===1?'prints as':'print as'),{ms:9000});/* the toast doesn't print: head.html hides body>* in print media */
     return true;
   }
 };

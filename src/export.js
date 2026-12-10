@@ -69,7 +69,7 @@ const Exp={
       await pdf.destroy();
       const txt=parts.join('\n\n');
       if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
-      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0},'Text saved');
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },

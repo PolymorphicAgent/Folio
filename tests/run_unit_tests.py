@@ -422,6 +422,8 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('stdText: tabs become spaces; ASCII and WinAnsi text pass unchanged with n=0',stdText('a\tb').text==='a b'&&stdText('caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026').text==='caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026'&&stdText('caf\u00E9 \u20AC\u2014').n===0&&stdText('plain text').n===0);
  ok('stdText: the font\'s own test is a safety net, per cluster',stdText('a\u00E9b',g=>g!=='\u00E9').text==='a?b'&&stdText('a\u00E9b',g=>g!=='\u00E9').n===1);
  ok('unsavable: one entry for a family, none for WinAnsi text or ©️, each cluster once',unsavable('x'+FAM+'y').length===1&&unsavable('x'+FAM+'y')[0]===FAM&&unsavable('caf\u00E9 \u20AC\u2014').length===0&&unsavable('\u00A9\uFE0F').length===0&&unsavable('\u0141\u0141\u{1F600}').length===2);
+ ok('stdText: an invisible joiner or selector after a letter drops and the letter stays; a cluster of only those writes nothing',stdText('x\u200Dy').text==='xy'&&stdText('x\u200Dy').n===0&&stdText('f\u200Cl').text==='fl'&&stdText('a\uFE00').text==='a'&&stdText('a\u034F\u{E0100}\u{E0061}').text==='a'&&JSON.stringify(stdText('\u200C'))==='{"text":"","n":0}'&&stdText('\u{1F468}\u200D\u{1F469}\u200D\u{1F467}').text==='?'&&stdText('\u00A9\uFE0F').text==='\u00A9');
+ ok('unsavable: a letter with an invisible joiner is savable',unsavable('x\u200Dy').length===0&&unsavable('f\u200Cl').length===0&&unsavable('a\uFE00').length===0);
  ok('unsavable agrees with stdText',['A'+FAM+' \u0141','e\u0301 \u{1F600}','1\uFE0F\u20E3 x'].every(t=>stdText(t).n===[...graphemes(t)].filter(g=>unsavable(g).length).length));}
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges

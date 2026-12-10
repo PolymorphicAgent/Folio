@@ -157,13 +157,15 @@ function urlAscii(u){
   try{return new URL(u).href;}catch(e){}
   return u.replace(/[^\x00-\x7f]+/g,m=>[...new TextEncoder().encode(m)].map(b=>'%'+b.toString(16).toUpperCase().padStart(2,'0')).join(''));/* a lone surrogate becomes U+FFFD here, where encodeURIComponent throws */
 }
-/* What the standard fonts (WinAnsi) write for one cluster, a cluster at a time (v1.4.0): its variation selectors dropped, then the cluster
+/* What the standard fonts (WinAnsi) write for one cluster, a cluster at a time (v1.4.0): its invisible joiners and variation selectors dropped, then the cluster
    as it is if every character is WinAnsi and ok(it) (the font's own encode test), else its NFC form if that is one such character
-   (a decomposed é saves as é), else null (a "?"). A lone variation selector writes nothing: ''. */
+   (a decomposed é saves as é), else null (a "?"). A cluster of only such characters writes nothing: ''. */
 const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
 const winOk=ch=>{const c=ch.codePointAt(0);return c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch);};
+/* characters that join a cluster without being drawn: ZWNJ, ZWJ, the combining grapheme joiner, variation selectors, tags */
+const INVIS=/[\u034F\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
 function stdCluster(g,ok){
-  const d=g.replace(/[\uFE0E\uFE0F]/g,'');
+  const d=g.replace(INVIS,'');
   if(!d) return '';
   const good=x=>[...x].every(winOk)&&(!ok||ok(x));
   if(good(d)) return d;
