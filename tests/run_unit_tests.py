@@ -1009,6 +1009,10 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  ok('a PDF font beats the twin, then the twin beats the standard font, per cluster',J(txRuns('ex'+FLAGDE,10,mk(['e']),Tw(['x']),()=>3).map(r=>[r.k,r.s]))===J([['own','e'],['twin','x'],['std',FLAGDE]]));
  ok('pfCover counts non-space clusters',near(pfCover(Ie,'A'+FAM+' q'),1/3)&&near(pfCover(Ie,'A'+FAM+' e'),2/3)&&pfCover(Ie,' ')===1,[pfCover(Ie,'A'+FAM+' e')]);
  ok('pfShow keeps a partly covered cluster as typed, pfWidth measures it with the fallback',pfShow(Ie,'e\u0301x')==='e\u0301\ue001'&&pfShow(Ie2,'e\u0301x')==='\ue000\ue001\ue002'&&near(pfWidth(Ie,'e\u0301x',10,g=>g.length),7)&&near(pfWidth(Ie2,'e\u0301x',10,g=>9),15));
+ {const S='\u201Chi\u201D \u2013 5\u20AC\u2122 \tq\u2026',Iq=mk(['h','\u201C','5','\u20AC',' ','\t']),Tq=Tw(['i','\u2013','\u2122']),st=g=>3;/* GFAST strings go straight through; the reference is the per-cluster path */
+  const ref=[...S].map(g=>pfHas(Iq,g)?['own',g,Iq.map.get(g).w*10]:twHas(Tq,g)?['twin',g,Tq.t.adv[Tq.t.map.get(g.codePointAt(0))]/Tq.t.upm*10]:['std',g,3]),merged=[];
+  for(const r of ref){const l=merged[merged.length-1];if(l&&l[0]===r[0]){l[1]+=r[1];l[2]+=r[2];}else merged.push(r.slice());}
+  ok('GFAST text (curly quotes, dashes, €, ™, a tab) gives the same runs, glyphs and widths as the cluster path',GFAST.test(S)&&J(txRuns(S,10,Iq,Tq,st).map(r=>[r.k,r.s,r.w]))===J(merged)&&pfShow(Iq,S)===[...S].map(g=>pfHas(Iq,g)?Iq.map.get(g).f:g).join('')&&near(pfWidth(Iq,S,10,st),[...S].reduce((a,g)=>a+(pfHas(Iq,g)?Iq.map.get(g).w*10:3),0)));}
  ok('pfPick ignores the code points of partly covered clusters',pfPick(Ie,'e\u0301',[{T:new Map()}])===0&&pfPick(Ie,'\u{1F600}x\u0301e',[{T:new Map([[30,'e']])}])===0&&pfPick(Ie,'ex',[{T:new Map([[30,'e']])}])===-1);
  // editSpan
  const es=(a,b)=>editSpan(a,b).join();

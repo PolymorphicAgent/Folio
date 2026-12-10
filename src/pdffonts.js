@@ -40,9 +40,9 @@ function pfMake(f){
 const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
 const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
 /* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
-const pfShow=(I,s)=>{let t='';for(const g of graphemes(s)){if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
+const pfShow=(I,s)=>{let t='';const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);t+=e?e.f:g;}else if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
 /* A string's width: the PDF's widths for the clusters the font has, fb(g) for the others */
-const pfWidth=(I,s,size,fb)=>{let w=0;for(const g of graphemes(s)){if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
+const pfWidth=(I,s,size,fb)=>{let w=0;const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);w+=e?e.w*size:fb(g);}else if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
 /* How much of a string (spaces aside) the font has, in clusters, 0 to 1 */
 const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHas(I,g)).length/C.length:1;};
 /* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
@@ -92,13 +92,20 @@ function ttfParse(b){
   return {upm:u16(hd+18),bbox:[i16(hd+36),i16(hd+38),i16(hd+40),i16(hd+42)],asc:i16(hh+4),desc:i16(hh+6),cap:os&&os.l>=90?i16(os.o+88):Math.round(i16(hh+4)*0.7),
     ital:T.post?dv.getInt32(T.post.o+4)/65536:0,adv,map,ng};
 }
-/* A line as runs by font, a cluster at a time: 'own' (the PDF font I, when it has every code point of the cluster), 'twin'
+/* A line as runs by font, a cluster at a time (a GFAST string, whose every unit is its own cluster, goes through unit by unit): 'own' (the PDF font I, when it has every code point of the cluster), 'twin'
    (the bundled twin T, likewise), 'std' (a standard font, width std(g) of the whole cluster); widths for size */
 function txRuns(s,size,I,T,std){
   const out=[];
-  for(const g of graphemes(s)){
+  const fast=GFAST.test(s);/* every unit its own cluster: iterate the string, one map lookup per unit */
+  for(const g of fast?s:graphemes(s)){
     let k='std',w;
-    if(pfHas(I,g)){k='own';w=0;for(const ch of g) w+=I.map.get(ch).w*size;}
+    if(fast){
+      const e=I&&I.map.get(g),ti=T?T.t.map.get(g.charCodeAt(0)):null;
+      if(e){k='own';w=e.w*size;}
+      else if(ti!=null){k='twin';w=T.t.adv[ti]/T.t.upm*size;}
+      else w=std(g);
+    }
+    else if(pfHas(I,g)){k='own';w=0;for(const ch of g) w+=I.map.get(ch).w*size;}
     else if(twHas(T,g)){k='twin';w=0;for(const ch of g) w+=T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm*size;}
     else w=std(g);
     const r=out[out.length-1];
@@ -135,7 +142,7 @@ const PdfFonts={
     return F;
   },
   twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
-  /* Width in a PDF font and its twin; std(ch) for characters neither has; null when the object has neither */
+  /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
     const I=this.of(o),T=this.twinOf(o);
     if(!I&&!T) return null;

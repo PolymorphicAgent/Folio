@@ -2014,7 +2014,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
     ok('a paste cut at 20,000 characters ends at a cluster boundary (no half emoji)',pt.added===1&&pt.len===19999&&pt.last===97,pt);
    }
-   /* per keystroke (G18): laying out 5,000 characters after each typed letter, for a plain object and a twin one, curly quotes and dashes alone and with an emoji family on every line. Measured on this machine before step 2 (the head of step 1): plain 0.4 ms, twin 1.5 ms; after: plain 0.4, twin 2.6 to 2.9. The bound is loose (25 ms: far more than three times those) and only catches a layout that costs per keystroke what a render does. */
+   /* per keystroke (G18): laying out 5,000 characters after each typed letter, for a plain object and a twin one, curly quotes and dashes alone and with an emoji family on every line. Measured on this machine before step 2 (the head of step 1): plain 0.4 ms, twin 1.5 ms; after step 2: plain 0.4, twin 2.6 to 2.9; with the GFAST fast path in txRuns, pfShow and pfWidth (review round 1, PX1): plain 0.5 / 0.5, twin 1.7 / 2.1 (curly / emoji). The bound is loose (25 ms: far more than three times those) and only catches a layout that costs per keystroke what a render does. */
    const tmGr=await eGr(()=>{
     const f=__f,out={},curly='\u201CThe quick\u201D \u2013 it\u2019s \u2018fine\u2019, said Tom\u2026 and \u2014 so on. ',fam='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
     const mk=(n,s)=>{let t='';while(t.length<n) t+=s;return t.slice(0,n);};
@@ -3809,8 +3809,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const wide26=async n=>{if(!process.env.SHOTS) return;const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await SHOT(p17,n);await p17.setViewportSize(vp);await p17.waitForTimeout(500);};/* a very wide window too (D4) */
    await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
    const wa26=await warn26m();
+   const sc26=()=>e17(()=>document.querySelector('.ppi.low')?.scrollIntoView({block:'center'}));/* the panel scrolls: show its warning line, not the cut-off bottom */
+   await sc26();await p17.waitForTimeout(200);
    await SHOT(p17,'s-grapheme-warning.png');
-   await wide26('s-grapheme-warning-wide.png');
+   if(process.env.SHOTS){const vp26=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp26.height});await p17.waitForTimeout(700);await sc26();await p17.waitForTimeout(200);await SHOT(p17,'s-grapheme-warning-wide.png');await p17.setViewportSize(vp26);await p17.waitForTimeout(500);}
    const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26m=path.join(D7,'cluster-q.pdf');await dl26m.saveAs(f26m);const T26m=(facts(f26m).text?.[0]||'').replace(/\s+/g,' '),ts26m=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once), the toast says 2 characters became "?", and the file reads "? ? x"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&/2 characters the standard fonts can\u2019t show became \u201C\?\u201D/.test(ts26m)&&/x\? \? x/.test(T26m),[wa26,ts26m,T26m]);
