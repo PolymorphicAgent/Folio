@@ -143,7 +143,9 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
-Review round 1: groups A, B and C are done; then the suites and an Opus re-review (main session).
+Opus re-review of the fix round (main session).
+
+Review round 1 is done: groups A, B and C and the suites on the final code (unit 583 passed, server 64 passed, browser 1050 passed in mode 3, 0 failed, 0 known); docs checked against the round's commits (no gaps).
 
 (Older text follows.)
 Step 4 is done. Wrap-up (main session): final suites, docs check against the code, Opus review, release prep. (Old text follows.)  (Step 3 done; it also removed the entry in tests/known-failures.json (the smoke check 'after a decomposed é typed into "well"...': it passes once clean() writes the NFC é) and add to the inline-advance check (smoke.js, 'PageOps.inline advances by what it wrote') the explicit assertions that a family is written as one "?" with one Tc and a decomposed é as the NFC é (today they are read back...) .)
