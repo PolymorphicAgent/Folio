@@ -109,8 +109,8 @@ Plan: the roadmap's v1.4.0 section as corrected by the decisions and roadmap cha
 - [x] D4 Screenshots: the text panel's warning listing a family emoji as one entry; the print note toast and the page-image toast, in a normal and a very wide (about 2400 px) window.
 
 ## Wrap-up
-- [ ] Build, unit, server and browser suites on the final code; counts recorded here.
-- [ ] Docs checked against the code.
+- [x] Build, unit, server and browser suites on the final code; counts: unit 573 passed, server 64 passed, browser 1047 passed (mode 3, 0 failed, 0 known; known-failures.json is {}).
+- [x] Docs checked against the code (README unchanged: the emoji line stays under Coming in version 2.0 until v1.4.1's picture glyphs; the tour and shortcut sheet unchanged, G15).
 - [ ] Opus review (main session).
 - [ ] Release prep (main session; ticks S-chars-19 and C2-12 in docs/audit-2026-12.md).
 
@@ -125,6 +125,9 @@ Typing emoji with Windows' emoji panel (Win+.) and an IME in real Chrome and Ope
   - Claude's choices: lineRefine skips (not refines) clusters; rangeSegs untouched; the browser check 'after a decomposed é...' is listed in tests/known-failures.json until step 3 (the saved file writes 'e?' today, since clean() still works per code point), the inline-advance check reads the written characters back from the operation so it holds before and after step 3.
 
 ## Next step
+Opus review (main session).
+
+(Older text follows.)
 Step 4 is done. Wrap-up (main session): final suites, docs check against the code, Opus review, release prep. (Old text follows.)  (Step 3 done; it also removed the entry in tests/known-failures.json (the smoke check 'after a decomposed é typed into "well"...': it passes once clean() writes the NFC é) and add to the inline-advance check (smoke.js, 'PageOps.inline advances by what it wrote') the explicit assertions that a family is written as one "?" with one Tc and a decomposed é as the NFC é (today they are read back...) .)
 
 - Step 3 (C1 to C7): save.js writer-math block gained CP1252 (moved from text.js), winOk, stdCluster(g,ok) (null = a "?", '' = lone variation selector) and stdText(s,ok) -> {text,n} (printable-ASCII fast path); PdfWriter.clean goes through it with encodeText as the safety net, notes.chars += n; `noteBits(n)` and `Out.charNote(chars,verb)` split out of Out.report. text.js unsavable (clusters, via stdCluster) and unsavableOf(o) (G17), the panel calls unsavableOf. Exp.doc(pages,label,out) sets out.notes; Page images and Text call Out.report({chars}) (toast "Page saved as an image. Note: N characters ... became “?”."); Print.run toasts "N characters the standard fonts can’t show printed as “?”." after window.print() returns, only when chars. page.py's `__fg` gained unsavable, unsavableOf, Exp, Save. known-failures.json is now `{}`; the inline-advance check asserts 'x?y' and the NFC é. Unit 573 passed (was 565); browser (own runs) part 1 449, part 2 456, part 3 144, all 0 failed. Screenshots: SHOTS=1 saved s-grapheme-warning.png and s-grapheme-pageimg-toast.png (the shots folder is tests/.cache/shots of the main checkout, as SHOT does); the print toast and wide-window shots are left for D4.
