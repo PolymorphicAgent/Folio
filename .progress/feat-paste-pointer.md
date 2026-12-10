@@ -113,6 +113,8 @@ Group C:
 - [x] PN5 roadmap.md: the "either way" sentence matches the code.
 - [x] PN6 Firefox and the clipboard prompt in status.md, decisions.md, roadmap.md (and its Checkpoint 2 list), the pasteProbe comment and this note's checkpoint list.
 
+Fix round suites (my runs, mode 3): unit 533 passed, server 64 passed, browser 1086 passed, 0 failed, none known. Docs checked against the round's commits: no change needed.
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a touch laptop; Ctrl+Shift+V in real Chrome and Opera on Windows (that it pastes once, at the copied place, and that a screenshot from another program lands at the pointer after the browser's clipboard prompt); Ctrl+Shift+V with a picture from another program in Firefox (its Paste button); Firefox and Safari; the homelab page.
 
@@ -122,7 +124,7 @@ Ctrl+V at the pointer with a real stylus hovering; a touch tap then Ctrl+V on a 
 - Step 1 checks run: unit 532 pass; browser parts 1/2/3: 452/445/144 pass, 0 fail (my runs). Seen failing on main's objects.js and imgtools.js: the right-click page and object Paste, the turned-page group, the turned-page step, and the Organize and home guards (6 FAIL). The edge-block and placeMany checks pass on old code too (they are regression guards). No screenshots in step 1 (no new UI).
 
 ## Next step
-Review round 1 is done; the suites and an Opus re-review (main session).
+Opus re-review of the fix round (main session)
 
 - Step 2 (B1-B7): PastePtr + pasteAnchor, PasteMark (keydown arms, 100 ms timer, paste listener takes the mark first), Keys.bind('mod+shift+v') (undefined on repeat, else false), pasteProbe(at,{ask}), isFolioStamp/folioHeld, the new paste listener order (take mark, guards, Home/Org seam, spent swallow, ctx), Hooks.paste(e,c) in imgtools.js and text.js (pastePlace(at) computes page, point and the step synchronously), pasteText(e,c), clipItemImage; pasteSpot(p,at) and screenStep(p,dx,dy) are shared by pasteObjs, pictures and text. page.py __f gains PastePtr, pasteAnchor, PasteMark. Browser section 'Paste at the pointer, step 2' in smoke.js after step 1's (page pQ, helpers pq*): 38 checks. Browser parts 1/2/3: 490/445/144 pass, 0 fail; unit 532 pass (my runs).
 - Claude's choices (for decisions.md in step 3): the swallow window is 1 s and one paste event consumes it; a timer whose guards fail clears the mark instead of spending it; pasteProbe computes the step after its clipboard read (before loadImages), not before the read; the Ctrl+V in-place fallback toast uses MOD ("Press Ctrl+V to paste a picture.", Cmd on Mac).
