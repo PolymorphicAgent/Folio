@@ -520,6 +520,7 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
   ok('colorOf: identical passes are color',colorOf(mk(100,()=>[200,30,30,255]),mk(100,()=>[200,30,30,255]))===true);
   const mix=pc=>colorOf(mk(100,i=>i<pc?[200,30,30,255]:[0,0,0,255]),mk(100,i=>i<pc?[200,30,30,255]:[255,255,255,255]));
   ok('colorOf: 5% and 10% of the pixels in color are plain, 15% is color',mix(5)===false&&mix(10)===false&&mix(15)===true);
+  ok('colorOf: a pixel whose passes differ by 48 kept its color, one that differs by 49 did not',colorOf(mk(10,()=>[100,100,100,255]),mk(10,()=>[148,100,100,255]))===true&&colorOf(mk(10,()=>[100,100,100,255]),mk(10,()=>[149,100,100,255]))===false);
   ok('colorOf: a dark emoji pixel (dark in both passes) still keeps its color; pixels under alpha 128 are not counted',colorOf(mk(10,()=>[10,10,10,255]),mk(10,()=>[20,20,20,255]))===true&&colorOf(mk(10,i=>i<9?[0,0,0,50]:[5,5,5,255]),mk(10,i=>i<9?[255,255,255,50]:[5,5,5,255]))===true&&colorOf(new Uint8ClampedArray(8),new Uint8ClampedArray(8))===false);}
  {const g=[{code:3,w:700,box:[10,-100,690,800]},{code:1,w:1000,box:[-20,-250,1010,900]},{code:2,w:2},{code:7,w:500,box:[0,0,500,700]}],d=type3Desc(g);
   ok('type3Desc: FirstChar, LastChar and Widths with 0 for the codes not used',d.FirstChar===1&&d.LastChar===7&&d.Widths.length===7&&J(d.Widths)===J([1000,2,700,0,0,0,500]),d);
