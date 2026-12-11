@@ -140,8 +140,10 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 - Step 4 (D1-D3): the tour's Organize step (P15), the sheet's Organize row, docs (extending, model, notes/documents, notes/pdf-output, status, decisions, roadmap, README), smoke section 'step 4' (part 3: 192 passed), screenshots pageclip-sheet-paste(-2400), pageclip-tour-organize(-2400) in tests/.cache/shots. The v1.5.0 sheet check now expects 3 paste rows.
 - Step 4 check (independent): the old tour.js and help.js make the three step 4 checks fail (189 passed, 3 failed); a stray "#Step 4" line in Next step was removed.
 
+- Wrap-up (suites and docs): built; unit 546 passed, server 64 passed, browser 1134 passed (mode 3, none known, known-failures.json {}); no failures, no fix rounds. Docs checked against the code: README (the Coming in version 2.0 line for page copying removed; Organize line already updated), files.md (pageclip.js entry now lists the full API); the tour, shortcut sheet, decisions, status, model, extending and notes were already in.
+
 ## Next step
-All steps done: the final review and merge preparation are the main session's.
+Opus review (main session).
 
 ## Gotchas
 (add what you learn)

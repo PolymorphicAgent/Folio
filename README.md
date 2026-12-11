@@ -39,7 +39,6 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
 - Emoji and every script kept in saved files, instead of "?".
-- Copy pages between open documents.
 - Measurements you can drag and resize, with snapping.
 - Font matching by appearance: Folio compares the PDF's letters with its fonts and offers the five closest.
 - Compression and "flatten pages to images" options when downloading.
