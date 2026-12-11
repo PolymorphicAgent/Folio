@@ -378,7 +378,7 @@ async function preload(strings,style,I,T){
 /* The width of a line at size 1, synchronous (the fonts are loaded by preload): std runs by wStd(text), own and twin runs by their fonts,
    pictures and gaps as the screen measures them */
 function mixedWidth(s,style,wStd){
-  const I=PdfFonts.of(style),T=PdfFonts.twinOf(style);
+  const I=PdfFonts.use(style),T=PdfFonts.twinOf(style);
   let w=0;
   for(const r of planRuns(s,hasFor(I,T),I,T)){
     if(r.k==='std') w+=wStd(stdText(r.s).text);
@@ -391,7 +391,7 @@ function mixedWidth(s,style,wStd){
    size, kern, I, T (override the object's fonts), css}. Returns {runs:[{k,s,d,w,gl?}],w}. A picture that can't be made becomes a std run
    "?" (picGlyph has counted it). PageOps-free. */
 async function mixedRuns(s,c){
-  const o=c.o,I=c.I!==undefined?c.I:PdfFonts.of(o),T=c.T!==undefined?c.T:PdfFonts.twinOf(o),sz=c.size,css=c.css||fontOf(o).css;
+  const o=c.o,I=c.I!==undefined?c.I:PdfFonts.use(o),T=c.T!==undefined?c.T:PdfFonts.twinOf(o),sz=c.size,css=c.css||fontOf(o).css;
   await preload([s],o,I,T);
   const runs=planRuns(s,hasFor(I,T),I,T);
   let tot=0;
@@ -418,4 +418,21 @@ PageOps.prototype.runLine=function(runs,c,tm){
     dx+=r.w;
   }
   return s;
+};
+
+/* ===== The transparency group (v1.4.1, C6) =====
+   pdfium draws a Type3 color glyph (d0) opaque whatever the fill opacity, and doubts it for masks. An object with a picture under opacity or a blend is
+   so drawn as a Form XObject with a transparency group, whose Do carries the graphics state: q /GA gs cm /Fm Do Q. The form is in the object's own
+   coordinates (the cm stays outside, so a turned object stays turned) and has its own Resources. */
+const PicG={off:false};
+const picGroupOff=on=>{PicG.off=!!on;};/* test switch: pictures are drawn without the group, for the negative control */
+PageOps.prototype.picGroupWanted=function(o){
+  if(PicG.off||!(o.opacity<1||this._bm)) return false;
+  const I=PdfFonts.use(o),T=PdfFonts.twinOf(o),has=hasFor(I,T);
+  return layoutText(o).lines.some(l=>picUnits(l.replace(/\s+$/,''),has).some(u=>u.k==='pic'));
+};
+PageOps.prototype.picGroup=function(o,v,inner,res){
+  const ctx=this.w.doc.context,m=Math.max(4,o.size||12),
+    ref=ctx.register(ctx.flateStream(inner,{Type:'XObject',Subtype:'Form',BBox:[-m,-m,o.w+m,o.h+m],Group:{S:'Transparency',I:true},Resources:res}));
+  return 'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+this.xo(ref)+' Do\nQ\n';
 };

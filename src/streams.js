@@ -244,11 +244,11 @@ const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.ch
    fontOf(name) → {two (two-byte codes), w(code) (width per unit size)} or null when its widths are unknown. */
 function csText(ops,fontOf){
   const out=[],st=[];
-  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0},Tm=null,Tlm=null,lost=false;
+  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0,tr:0},Tm=null,Tlm=null,lost=false;
   const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
   const show=(i,parts)=>{
     const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
-    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,lost,known:!!F,items:[]};
+    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,tr:T.tr,lost,known:!!F,items:[]};
     for(const p of parts){
       if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
       const s=p?.str;
@@ -278,6 +278,7 @@ function csText(ops,fontOf){
       case 'Tz':T.h=n(0)/100;break;
       case 'TL':T.l=n(0);break;
       case 'Ts':T.r=n(0);break;
+      case 'Tr':T.tr=n(0);break;
       case 'Tf':T.f=a[0]?.name??null;T.fs=n(1);break;
       case 'Td':if(Tlm) move(n(0),n(1));break;
       case 'TD':if(Tlm){T.l=-n(1);move(n(0),n(1));}break;
@@ -600,7 +601,7 @@ Object.assign(PdfWriter.prototype,{
         let t=null;
         if(rec.known){
           const pre=new Map(),used=new Set();
-          for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
+          for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) {const R=await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec);if(R) pre.set(cid,R);}
           t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }

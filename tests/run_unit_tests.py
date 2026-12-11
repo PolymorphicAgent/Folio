@@ -1145,6 +1145,13 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  ok('a PDF font beats the twin, then the twin beats the standard font, per cluster',J(txRuns('ex'+FLAGDE,10,mk(['e']),Tw(['x']),()=>3).map(r=>[r.k,r.s]))===J([['own','e'],['twin','x'],['std',FLAGDE]]));
  ok('pfCover counts non-space clusters',near(pfCover(Ie,'A'+FAM+' q'),1/3)&&near(pfCover(Ie,'A'+FAM+' e'),2/3)&&pfCover(Ie,' ')===1,[pfCover(Ie,'A'+FAM+' e')]);
  ok('pfShow keeps a partly covered cluster as typed, pfWidth measures it with the fallback',pfShow(Ie,'e\u0301x')==='e\u0301\ue001'&&pfShow(Ie2,'e\u0301x')==='\ue000\ue001\ue002'&&near(pfWidth(Ie,'e\u0301x',10,g=>g.length),7)&&near(pfWidth(Ie2,'e\u0301x',10,g=>9),15));
+ {/* v1.4.1 (Q6): the screen follows the file */
+  const IH=mk(['a','b',',',' ','1','\u05E9','\u05DC','\u05D5','\u05DD','\u05E2']),HEB='\u05E9\u05DC\u05D5\u05DD, \u05E2\u05D5\u05DC\u05DD 123';
+  ok('pfHas and twHas are false for a cluster of a right-to-left or shaping script, pfHasCp keeps the raw test; pfCover counts the raw test',pfHasCp(IH,'\u05E9')&&!pfHas(IH,'\u05E9')&&!twHas(Tw(['\u0915']),'\u0915')&&pfHas(IH,'a')&&near(pfCover(IH,'\u05E9\u05DC'),1));
+  const sh=pfShow(IH,HEB);
+  ok('pfShow of a Hebrew line has no glyph character between the two words (a picture and a stretch are shown as typed), and a left-to-right word beside it is still in the font\u2019s glyphs',sh===HEB&&!/[\ue000-\uf8ff]/.test(sh)&&pfShow(IH,'ab '+'\u05E9\u05DC').startsWith('\ue000\ue001\ue003'),[sh]);
+  ok('pfWidth (keepLine\u2019s measure) gives a Hebrew cluster the fallback width, not the font\u2019s',near(pfWidth(IH,'\u05E9',10,g=>9),9)&&near(pfWidth(IH,'a',10,g=>9),IH.map.get('a').w*10));
+ }
  {const S='\u201Chi\u201D \u2013 5\u20AC\u2122 \tq\u2026',Iq=mk(['h','\u201C','5','\u20AC',' ','\t']),Tq=Tw(['i','\u2013','\u2122']),st=g=>3;/* GFAST strings go straight through; the reference is the per-cluster path */
   const ref=[...S].map(g=>pfHas(Iq,g)?['own',g,Iq.map.get(g).w*10]:twHas(Tq,g)?['twin',g,Tq.t.adv[Tq.t.map.get(g.codePointAt(0))]/Tq.t.upm*10]:['std',g,3]),merged=[];
   for(const r of ref){const l=merged[merged.length-1];if(l&&l[0]===r[0]){l[1]+=r[1];l[2]+=r[2];}else merged.push(r.slice());}

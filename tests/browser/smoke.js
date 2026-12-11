@@ -4249,6 +4249,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const [dl26k]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26k=path.join(D7,'garden-emoji-saved.pdf');await dl26k.saveAs(f26k);const T26k=facts(f26k).text?.[0]||'';
    ok('an emoji typed mid-word leaves no lone surrogate in the edit or in the saved text, and the rest of the line is kept',o26k.length>=1&&!o26k.some(t=>LONE.test(t))&&!LONE.test(T26k)&&/this year, the beans less so/.test(T26k.replace(/\s+/g,' ')),[o26k,T26k.slice(0,80)]);
+   {const FK=facts(f26k,{t3:1,cs:1}),t3k=Object.values(FK.t3||{}),tk=T26k.replace(/\s+/g,' ');
+   ok('the emoji of that edit is written into the line (inline): the text reads "we\u{1F600}ll" in order, no "?", one picture pool with the emoji, the cover isn\u2019t drawn twice',/did we\u{1F600}ll this year/.test(tk)&&!/we\?ll/.test(tk)&&t3k.length===1&&Object.values(t3k[0].tu||{}).includes('\u{1F600}'),[tk.slice(0,100),t3k.length,t3k[0]&&t3k[0].tu]);}
    /* the panel's warning for an object in the PDF's own font lists only what the font lacks (G17): the emoji typed mid-word */
    const uo26=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({t:o.text,pf:!!o.pf,u:__fg.unsavableOf(o)})));
    ok('an edit in the PDF\u2019s own font lists just the character that font lacks (the emoji), as one entry',uo26.some(x=>x.pf&&x.u.length===1&&x.u[0]==='\u{1F600}')&&uo26.every(x=>x.u.every(c=>c==='\u{1F600}')),uo26);
@@ -4258,11 +4260,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
    const FAMX='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',mk26m=(text,tw)=>e17(([text,tw])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,text,false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});if(tw) o.tw=tw;o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,[o.id]);return o.id;},[text,tw]);
    const clr26m=()=>e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.type!=='text');__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
-   const warn26m=()=>e17(()=>({w:document.querySelector('.ppi.low')?.textContent||'',n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
+   const warn26m=()=>e17(()=>({w:[...document.querySelectorAll('.ppi')].map(x=>x.textContent).find(t=>/saved as pictures/.test(t))||'',low:!!document.querySelector('.ppi.low'),n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
    const wide26=async n=>{if(!process.env.SHOTS) return;const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await SHOT(p17,n);await p17.setViewportSize(vp);await p17.waitForTimeout(500);};/* a very wide window too (D4) */
    await e17(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
    const wa26=await warn26m();
-   const sc26=()=>e17(()=>document.querySelector('.ppi.low')?.scrollIntoView({block:'center'}));/* the panel scrolls: show its warning line, not the cut-off bottom */
+   const sc26=()=>e17(()=>document.querySelector('.ppi')?.scrollIntoView({block:'center'}));/* the panel scrolls: show its warning line, not the cut-off bottom */
    await sc26();await p17.waitForTimeout(200);
    await SHOT(p17,'s-grapheme-warning.png');
    if(process.env.SHOTS){const vp26=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp26.height});await p17.waitForTimeout(700);await sc26();await p17.waitForTimeout(200);await SHOT(p17,'s-grapheme-warning-wide.png');await p17.setViewportSize(vp26);await p17.waitForTimeout(500);}
@@ -4311,19 +4313,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.id!=='ptU26');__f.objsChanged(p);});
    ok('Text export names the original text of a text edit that stays in the file, as the Download does',/the original text under one text edit stays in the file/.test(un26),un26);
    await e17(()=>{__fg.Save.file=window.__svF;});await clr26m();
-   /* inline's advance is the text it wrote (G6): the written characters are read back from the operation and summed with the widths and spacing inline uses; Tc counts once per written character and Tw on written spaces */
+   /* inline's advance is what it wrote: the runs' widths (the standard font's, a picture's glyphs) plus Tc once per code written (a picture's tail glyph included) and Tw on written one-byte spaces */
    const adv=await e17(async()=>{
     const f=__f,out={};
-    for(const [name,text] of [['plain','ab c'],['tab','a\tb'],['family','x\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}y'],['decomposed','e\u0301 e']]){
+    for(const [name,text] of [['plain','ab c'],['tab','a\tb'],['family','x\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}y'],['decomposed','e\u0301 e'],['gap','p\u2009q'],['emoji','a\u{1F600}b c']]){
      const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const pg=w.doc.addPage(),g=new __fg.PageOps(w,pg),o={type:'text',text,font:'sans',size:10};
-     const rec={fn:'F1',fs:10,tc:1,tw:2,th:1},r=await g.inline(o,rec),hex=[...r.ops.matchAll(/<([0-9A-Fa-f]*)>\s*Tj/g)].map(m=>m[1]).join(''),ch=[];
-     for(let i=0;i+1<hex.length;i+=2) ch.push(String.fromCharCode(parseInt(hex.slice(i,i+2),16)));
-     let exp=0;for(const c of ch) exp+=(f.Measure.w(c,{...o,size:1})*10+1+(c===' '?2:0));
-     out[name]={adv:r.adv,exp,written:ch.join('')};
+     const rec={fn:'F1',fs:10,tc:1,tw:2,th:1,tr:0},r=await g.inline(o,rec),fnt=await w.font(o);
+     const M=await __fp.mixedRuns(text,{w,o,f:fnt,size:10,kern:'none'});
+     const body=r.ops.replace(/\/F1 10 Tf$/,''),codes=[...body.matchAll(/<([0-9A-Fa-f]*)>/g)].map(m=>m[1]).join(''),ch=[];
+     for(let i=0;i+1<codes.length;i+=2) ch.push(parseInt(codes.slice(i,i+2),16));
+     /* the gap is one TJ-shown space whose offset makes it as wide as the screen's gap: its code counts once, as the other bytes do */
+     const n=ch.length,sp=ch.filter(c=>c===32).length;
+     out[name]={adv:r.adv,exp:M.w+n*1+sp*2,n,kinds:M.runs.map(x=>x.k).join(),written:String.fromCharCode(...ch.filter(c=>c>=32))};
     }
+    const dr=await (async()=>{const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const g=new __fg.PageOps(w,w.doc.addPage());return g.inline({type:'text',text:'a\u{1F600}',font:'sans',size:10},{fn:'F1',fs:10,tc:0,tw:0,th:1,tr:3});})();
+    out.invisible=dr;
     return out;});
-   ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.family.written==='x?y'&&adv.decomposed.written==='é e',adv);
-   ok('inline writes a family as one "?" with one Tc, and a decomposed e + U+0301 as the NFC é with one Tc',adv.family.written.length===3&&Math.abs(adv.family.adv-(adv.family.exp))<1e-6&&adv.decomposed.written.length===3,adv);
+   ok('PageOps.inline advances by what it wrote: the runs\u2019 widths, Tc once per code (a picture\u2019s tail glyph too), Tw on written spaces',Object.entries(adv).filter(([k])=>k!=='invisible').every(([k,v])=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.decomposed.written==='\u00e9 e',adv);
+   ok('inline writes a family and an emoji as pictures (pool codes in the line, not "?") and a thin space as a space; a text operation drawn invisibly or stroked (Tr 3) declines (null), so the edit stays its own object',adv.family.kinds==='std,pic,std'&&!/\?/.test(adv.family.written)&&adv.emoji.kinds==='std,pic,std'&&adv.gap.kinds==='std,gap,std'&&adv.invisible===null,adv);
   }
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
@@ -4561,6 +4568,69 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const mid=r=>r&&r.file&&r.file.l!=null?(r.file.l+r.file.r)/2:null;
    ok('left, centered and right alignment use the mixed width: the ink of the same line sits at the left, in the middle and at the right of the box',ixm.length===8&&ixm[1].file.l!=null&&ixm[1].file.l<8&&Math.abs(mid(ixm[2])-150)<5&&ixm[3].file.r>=292&&ixm[3].file.r<=300,ixm.slice(1,4).map(r=>r&&r.file));
    ok('a line of only a zero-width space writes nothing, and the Tj of the first line holds the pool\u2019s code between the std runs',ixm[6]&&ixm[6].file.l==null&&/<01> Tj/.test((FM.cs?.[0]||[]).join('\n')),[ixm[6]&&ixm[6].file,(FM.cs?.[0]||[]).join('\n').slice(-300)]);
+  }
+  /* ----- Pictures under opacity (v1.4.1, C6), the panel's note and the "?" note through a form field (C7) ----- */
+  {
+   const [fcGp]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcGp.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const gpO=[['gp1','\u{1F600}',100,1,0,'#000000'],['gp2','\u{1F600}',200,0.5,0,'#000000'],['gp3','\u{1F600}\u4E2D',320,0.5,30,'#cc0000']];
+   await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Opacity');
+    p.objs=o.map(([id,text,y,op,rot,color])=>({id,type:'text',text,font:'sans',size:40,color,align:'left',lh:1.2,pad:2,auto:false,x:60,y,w:120,h:56,rot,opacity:op,bg:null}));
+    f.markDirty();f.objsChanged(p);},gpO);
+   const gpSave=async n=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,n);await d.saveAs(fp);return facts(fp,{t3:1,grp:1,px:[[0,60,100,170,160],[0,60,200,170,260]]});};
+   const G1=await gpSave('opacity-group.pdf');
+   await e17(()=>__fp.picGroupOff(true));
+   let G0;try{G0=await gpSave('opacity-nogroup.pdf');}finally{await e17(()=>__fp.picGroupOff(false));}
+   ok('an object with a picture at 50% opacity is a transparency group form (the turned one too, with its box and a margin as BBox, its own fonts), and the opaque one is drawn plainly',G1.grp.length===2&&G1.grp.every(g=>g.tj>=1&&g.bbox.length===4&&g.bbox[0]<0&&g.bbox[2]>120&&!g.k)&&Object.values(G1.t3||{}).length===1&&G0.grp.length===0,[G1.grp,G0.grp.length,Object.keys(G1.t3||{})]);
+   const bl=G=>G.px.map(x=>x[3]);
+   ok('in pdfium the grouped 50% emoji is lighter than the opaque one (the group applies the opacity), and without the group it is drawn opaque, as the opaque one: the group is what makes it right',bl(G1)[1]>bl(G1)[0]+20&&Math.abs(bl(G0)[1]-bl(G0)[0])<10,[bl(G1),bl(G0)]);
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
+   /* the panel's note (C7): neutral, lists what is saved as pictures */
+   await e17(()=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,'Hi \u{1F600} \u4E2D \u0645\u0631\u062D\u0628\u0627',false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,[o.id]);});
+   await p17.waitForTimeout(400);
+   const pn=await e17(()=>{const n=[...document.querySelectorAll('.ppi')].find(x=>/saved as pictures/.test(x.textContent));return {t:n?.textContent||'',low:!!n?.classList.contains('low')};});
+   ok('the text panel lists emoji, Chinese and an Arabic word as pictures in a neutral note (not the warning style) with the reassurance',/\u{1F600}/u.test(pn.t)&&/\u4E2D/.test(pn.t)&&/\u0645\u0631\u062D\u0628\u0627/.test(pn.t)&&/can still be searched and copied/.test(pn.t)&&!pn.low,pn);
+   await e17(()=>document.querySelector('.ppi')?.scrollIntoView({block:'center'}));await p17.waitForTimeout(200);
+   await SHOT(p17,'s-picture-note.png');
+   if(process.env.SHOTS){const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await e17(()=>document.querySelector('.ppi')?.scrollIntoView({block:'center'}));await SHOT(p17,'s-picture-note-wide.png');await p17.setViewportSize(vp);await p17.waitForTimeout(500);}
+   /* the "?" note is for what is still replaced: a form field's value (v1.4.2 gives fields pictures too) */
+   await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Remove');p.objs=[];f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Add field');p.objs.push({id:'ffq1',type:'field',kind:'text',name:'fq',value:'x\u{1F600} y',x:60,y:300,w:200,h:24,rot:0,bd:'#6B7A99',color:'#000000'});
+    const o=__fi.mkText(p,'plain line',false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});o.h=f.layoutText(o).H;p.objs.push(o);f.markDirty();f.objsChanged(p);});
+   const [dlFq]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fFq=path.join(D7,'field-q.pdf');await dlFq.saveAs(fFq);const tFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   const FFq=facts(fFq,{forms:true});
+   ok('a form field with an emoji still says "?" in the Download toast (1 character), and its value is saved as typed',/1 character[^|]*became/.test(tFq)&&(FFq.fields||[]).some(x=>x.name==='fq'),[tFq,(FFq.fields||[]).map(x=>[x.name,x.v])]);
+   await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const prFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print names the field\u2019s character ("prints as ?"), where a text object\u2019s emoji needs no note',/prints? as/.test(prFq),prFq);
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  }
+  /* ----- Writer-driven reader cases (v1.4.1, B7b): the lines a user types, saved by the writer and read back by pdfium and PDF.js; the same file is the checkpoint sample ----- */
+  {
+   const [fcB7]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcB7.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const A1='\u0645\u0631\u062D\u0628\u0627',A2='\u0639\u0627\u0644\u0645',VW='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',H1='\u05E9\u05DC\u05D5\u05DD',H2='\u05E2\u05D5\u05DC\u05DD';
+   const b7=[['vowelled Arabic',VW],['vowelled Arabic, sliced',(VW+' ').repeat(9).trim()],['Arabic with digits',A1+' 123 '+A2],['Hebrew with digits',H1+' 123 '+H2],['Hebrew with a percent',H1+' 50%'],['brackets in Arabic',A1+' (\u0646\u0635) '+A1],['an emoji between Arabic words',A1+' \u{1F600} '+A2],['a thin space','p\u202Fq'],['Latin, Arabic, Latin','go '+A1+' ok'],['Devanagari conjunct','\u0915\u094D\u0937\u093F'],['Persian with ZWNJ','\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645']];
+   await e17(L=>{const f=__f,p=f.App.pages[0];f.History.push('Reader cases');
+    p.objs=L.flatMap(([nm,t],i)=>[{id:'bn'+i,type:'text',text:String(i+1),font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:20,y:30+i*58,w:30,h:24,rot:0},
+      {id:'bt'+i,type:'text',text:t,font:'sans',size:22,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:60,y:30+i*58,w:500,h:30,rot:0}]);
+    f.markDirty();f.objsChanged(p);},b7);
+   const [dB7]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fB7=path.join(D7,'reader-cases.pdf');await dB7.saveAs(fB7);
+   const FB7=facts(fB7,{t3:1,inkx:{boxes:b7.map((r,i)=>[0,60,30+i*58,560,60+i*58])}}),tB7=String(FB7.text?.[0]||'').replace(/\s+/g,' ');
+   const pjB7=await e17(async()=>{const d=await (await fetch('reader-cases.pdf')).arrayBuffer(),pg=await (await pdfjsLib.getDocument({data:d}).promise).getPage(1),tc=await pg.getTextContent();return tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ');});
+   const words=t=>t.split(/[\s()]+/).filter(Boolean),inT=(T,t)=>words(t).every(w=>T.includes(w));
+   try{fs.writeFileSync(path.join(E.commonRoot(),'tests','.cache','checkpoint2-sample.txt'),b7.map(([nm,t],i)=>(i+1)+'\t'+nm+'\t'+t).join('\n')+'\n','utf8');fs.copyFileSync(fB7,path.join(E.commonRoot(),'tests','.cache','checkpoint2-sample.pdf'));}catch(e){}
+   ok('the reader cases make no "?" in pdfium\u2019s text, and the case numbers (standard font) are read as well',!/\?/.test(tB7)&&/\b1\b.*\b11\b/.test(tB7),tB7.slice(0,300));
+   ok('pdfium reads each case\u2019s words (compared as words: it decides a mixed line\u2019s direction itself)',b7.every(([nm,t])=>inT(tB7,t.replace(/\u200C/g,''))||words(t).every(w=>[...w].every(ch=>tB7.includes(ch)))),b7.map(([nm,t])=>[nm,inT(tB7,t)]).filter(x=>!x[1]));
+   ok('PDF.js (3.11 or the stand-in) reads the plain Arabic, Hebrew and percent cases back in logical order, the emoji case exact, and the mixed line in order',pjB7.includes(A1+' 123 '+A2)&&pjB7.includes(H1+' 123 '+H2)&&pjB7.includes(H1+' 50%')&&pjB7.includes(A1+' \u{1F600} '+A2)&&/go\s*\u0645\u0631\u062D\u0628\u0627\s*ok/.test(pjB7),pjB7.slice(0,500));
+   ok('every case line has ink in pdfium, and one Type3 pool serves all of them (one pool: the distinct units fit in 254 codes)',(FB7.inkx||[]).length===b7.length&&FB7.inkx.every(r=>r.file&&r.file.l!=null)&&Object.keys(FB7.t3||{}).length===1,[Object.keys(FB7.t3||{}).length,(FB7.inkx||[]).map(r=>r.file&&r.file.l)]);
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
   }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);

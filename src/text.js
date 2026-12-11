@@ -232,7 +232,7 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const I=PdfFonts.of(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
+    const I=PdfFonts.use(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
@@ -453,8 +453,9 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavableOf(o);
-  if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
+  /* what is saved as a picture (v1.4.1): a neutral note, not a warning */
+  const pics=picturesOf(o.text,hasFor(PdfFonts.use(o),PdfFonts.twinOf(o)));
+  if(pics.length) s.append(h('p','ppi',h('span',{html:icon('info','i s')}),h('span',null,`These characters (${pics.slice(0,5).join(' ')}) are saved as pictures: they look the same, and the text can still be searched and copied.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
 };

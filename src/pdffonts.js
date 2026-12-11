@@ -39,14 +39,26 @@ function pfMake(f){
    the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick).
    A GFAST string goes through txRuns, pfShow and pfWidth a unit at a time with one map lookup, which equals these tests for
    a single BMP unit: a change to either test must change that fast path too (the unit row 'GFAST text gives the same runs' guards it) */
-const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
-const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
+const pfHasCp=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
+/* pfHas and twHas are false for a cluster of a script that needs shaping or runs right to left: Folio writes glyphs one by one, so such text is a picture (v1.4.1);
+   pfHasCp is the raw test, for how much of a text the font has (pfCover, adopting a font) */
+const pfHas=(I,g)=>pfHasCp(I,g)&&!picShaped(g);
+const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return !picShaped(g);};
 /* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
-const pfShow=(I,s)=>{let t='';const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);t+=e?e.f:g;}else if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
+const pfShow=(I,s)=>{
+  let t='';
+  if(GFAST.test(s)){for(const g of s){const e=I&&I.map.get(g);t+=e?e.f:g;}return t;}
+  /* by unit (v1.4.1): the PDF font's glyph characters only in text units; a picture's string and a gap are shown as typed, so no glyph character (a left-to-right one) sits inside a right-to-left stretch */
+  for(const u of picUnits(s,g=>pfHas(I,g)||stdCluster(g)!==null)){
+    if(u.k!=='text') t+=u.d;
+    else for(const g of graphemes(u.s)){if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}
+  }
+  return t;
+};
 /* A string's width: the PDF's widths for the clusters the font has, fb(g) for the others */
 const pfWidth=(I,s,size,fb)=>{let w=0;const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);w+=e?e.w*size:fb(g);}else if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
 /* How much of a string (spaces aside) the font has, in clusters, 0 to 1 */
-const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHas(I,g)).length/C.length:1;};
+const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHasCp(I,g)).length/C.length:1;};
 /* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
 function tuParse(src){
   const M=new Map(),hx=t=>parseInt(t,16),u16=t=>{let r='';for(let i=0;i+4<=t.length;i+=4) r+=String.fromCharCode(hx(t.slice(i,i+4)));return r;};
@@ -129,9 +141,24 @@ const PdfFonts={
     return I;
   },
   of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
+  /* The PDF font an object is shown and saved in: of(o), except null when its text holds a character of a script that needs shaping or runs right to left that the font has
+     (v1.4.1): PDF.js's rebuilt font has no shaping tables, so such text is a picture in the twin or standard family instead. o.pf stays, so the font comes back when that text goes. */
+  use(o){
+    const I=this.of(o),t=I&&o.text!=null?String(o.text):'';
+    if(!I||!/[\u0590-\uFFFF\u{10000}-\u{10FFFF}]/u.test(t)) return I;
+    const M=this.uc||(this.uc=new Map()),k=I.ln+'|'+t;
+    let v=M.get(k);
+    if(v===undefined){
+      v=true;
+      for(const ch of t) if(I.map.has(ch)&&picShaped(ch)){v=false;break;}
+      if(M.size>500) M.clear();
+      M.set(k,v);
+    }
+    return v?I:null;
+  },
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.of(o),tk0=I?I.tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
+    const I=this.use(o),tk0=I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -146,9 +173,14 @@ const PdfFonts={
   twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
   /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
-    const I=this.of(o),T=this.twinOf(o);
+    const I=this.use(o),T=this.twinOf(o);
     if(!I&&!T) return null;
-    return txRuns(str,o.size,I,T,std).reduce((a,r)=>a+r.w,0);
+    const tot=s=>txRuns(s,o.size,I,T,std).reduce((a,r)=>a+r.w,0);
+    if(GFAST.test(str)) return tot(str);
+    /* by unit (v1.4.1): text units in the fonts' widths, pictures and gaps as typed (what the screen draws and the file's picture holds) */
+    let w=0;
+    for(const u of picUnits(str,hasFor(I,T))) w+=u.k==='text'?tot(u.s):Measure.raw(u.d,o);
+    return w;
   },
   /* A text object takes the PDF's font when the font has nearly all of its characters, or when the twin fills the gaps;
      a Calibri or Cambria that can't be used (not embedded) gets its twin */
@@ -253,7 +285,12 @@ PageOps.prototype.runShow=function(r,c){
     }
     return s+'> Tj\n';
   }
-  if(r.k==='gap'){r.out=' ';return `${tf(this.font(c.f))}${c.f.encodeText(' ').toString()} Tj\n`;}
+  if(r.k==='gap'){
+    r.out=' ';
+    /* an inline edit has no Tm to place the next run by: the space is shown with a TJ offset that makes its advance the gap's width */
+    if(c.rel) return `${tf(this.font(c.f))}[${c.f.encodeText(' ').toString()} ${nf((c.f.widthOfTextAtSize(' ',c.fs)-r.w)/c.fs*1000)}] TJ\n`;
+    return `${tf(this.font(c.f))}${c.f.encodeText(' ').toString()} Tj\n`;
+  }
   const t=this.w.clean(c.f,r.s);
   r.out=t;/* what was written, so inline's advance is the PDF's */
   return t?`${tf(this.font(c.f))}${c.f.encodeText(t).toString()} Tj\n`:'';
@@ -261,11 +298,18 @@ PageOps.prototype.runShow=function(r,c){
 /* An edit written into the text operation it replaces, so viewers read (and copy) it with its line: the new characters
    in the operation's size and spacing, switching fonts as needed and leaving the operation's font as it was. rec from csText. */
 PageOps.prototype.inline=async function(o,rec){
-  const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text,rec.fn),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,std=ch=>Measure.w(ch,{...o,size:1,pf:undefined,tw:undefined});
+  /* a picture can't be invisible or stroked: the edit is written as a separate object then */
+  if(rec.tr) return null;
+  const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text,rec.fn),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,th=rec.th,tc=rec.tc||0,tw=rec.tw||0;
+  const M=await mixedRuns(String(o.text||''),{w:this.w,o,f,size:fs,I,T,kern:'none'}),c={I,pr,T,f,fs,st:{cur:null},rel:true};
   let ops='',adv=0;
-  for(const r of txRuns(String(o.text||''),1,I,T,std)){
-    ops+=this.runShow(r,{I,pr,T,f,fs});
-    for(const ch of r.k==='std'?(r.out||''):r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
+  for(const r of M.runs){
+    const t=this.runShow(r,c);
+    if(!t) continue;
+    ops+=t;
+    /* a run's advance: its width plus Tc per code (a picture's tail included) and Tw for each one-byte space */
+    const n=r.k==='pic'?r.gl.length:r.k==='gap'?1:[...(r.k==='std'?r.out||'':r.s)].length,sp=r.k==='gap'||r.k==='std'?[...(r.k==='std'?r.out||'':' ')].filter(ch=>ch===' ').length:r.k==='own'&&!I.two?[...r.s].filter(ch=>ch===' ').length:0;
+    adv+=(r.w+tc*n+tw*sp)*th;
   }
   return {ops:ops+`${csName(rec.fn)} ${nf(fs)} Tf`,adv};
 };

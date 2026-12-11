@@ -201,6 +201,8 @@ const PU_RX={
   gap:/^[\u1680\u2000-\u200A\u202F\u205F\u3000]$/,
   space:/^[\p{Zs}\t\n]+$/u
 };
+/* Whether a cluster holds a code point of a script that needs shaping or runs right to left: no font is "had" for it, because Folio writes glyphs one by one (v1.4.1, Q6) */
+const picShaped=g=>{g=String(g);if(g.length===1&&g.charCodeAt(0)<0x590) return false;return /[\u0590-\uFFFF\u{10000}-\u{10FFFF}]/u.test(g)&&(PU_RX.shape.test(g)||PU_RX.rtlSc.test(g)||PU_RX.rtlPunct.test(g)||PU_RX.an.test(g));};
 function picUnits(line,has){
   line=String(line??'');
   if(!line) return [];
@@ -600,9 +602,19 @@ class PageOps{
      twin) and for pictures (v1.4.1): a line with nothing to picture is written as it always was; a line with pictures, gaps or invisible characters
      is cut into runs (mixedRuns), each with its own Tm. */
   async text(o,v){
-    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
+    /* a picture under opacity or a blend: the whole object is a transparency group (glyphs.js), whose fonts are its own */
+    const G=this.picGroupWanted(o);
+    if(!G) return this.textBody(o,v,null);
+    const R0=this.R,n0=this.names,FR=new FormRes();
+    this.R=FR;this.names=new Map();
+    let inner;
+    try{inner=await this.textBody(o,v,true);}finally{this.R=R0;this.names=n0;}
+    this.s+=this.picGroup(o,v,inner,FR.d);
+  }
+  async textBody(o,v,grp){
+    const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
     const L=layoutText(o),f=await this.w.font(o),sz=o.size,has=own?hasFor(I,T):undefined,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    let s=grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
     if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
     const tf=`${this.font(f)} ${nf(sz)} Tf`,st={cur:own?null:tf};
     s+='BT\n'+pdfFill(o.color||'#000')+(own?'':tf+'\n');
@@ -631,6 +643,7 @@ class PageOps{
         s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
       }
     }
+    if(grp) return s+'ET\nQ\n';
     this.s+=s+'ET\nQ\n';
   }
   patch(o,v){
