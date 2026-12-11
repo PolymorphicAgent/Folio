@@ -40,11 +40,11 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | **CP1** | done | | Checkpoint 1; tag v1.3.1 | | | |
 | v1.3.2 | done | fix/checkpoint-1 | What the user's testing at CP1 found | v1.3.1, then CP1's testing | | M |
 | v1.4.0 | done | feat/graphemes | Text handled by grapheme clusters | CP1 | v1.5.x | M |
-| v1.4.1 | next | feat/picture-glyphs | Emoji and every script saved as picture glyphs | v1.4.0 | v1.5.x | L |
-| v1.4.2 | | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x | S–M |
+| v1.4.1 | in progress | feat/picture-glyphs | Emoji and every script saved as picture glyphs | v1.4.0 | v1.5.x | L |
+| v1.4.2 | next | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x | S–M |
 | v1.5.0 | done | feat/paste-pointer | Paste at the pointer; Ctrl+Shift+V pastes in place | CP1 | v1.4.x | S–M |
 | v1.5.1 | in progress | feat/page-clipboard | Copying and moving pages between documents | v1.5.0 | v1.4.x, v1.6.0 | L |
-| v1.6.0 | | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | v1.4.1 | v1.5.x | XL |
+| v1.6.0 | next | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | v1.4.1 | v1.5.x | XL |
 | **CP2** | | | Checkpoint 2; tag v1.6.0 | | | |
 | v1.6.1 | | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
 | v1.7.0 | | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
