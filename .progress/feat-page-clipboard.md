@@ -166,6 +166,20 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 - [x] P11 R13's reverse case asserts the note on the pasted page
 - [x] P12 unique names for w3 and rv3
 
+## Review round 3 (the re-review of round 2; details and the main session's decisions in the main session's scratchpad file rv151_r3_fixes.md, path in the fix round's prompt)
+
+Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s, so run the full suite as `FOLIO_TIMEOUT=1500 npm run browser`).
+
+### Group A: the code
+- [ ] Q1 paste() tests the asked stamp before the null-stamp test, so a stopped capture with no older clip held toasts 'Copying stopped.' once
+- [ ] Q2 writeStamp clears loose only when the written stamp is still the newest
+- [ ] Q3 the move keeps a name only while a field that held it at the cut still holds it, or no field object holds it (taken-over PDF names included); documents.md:45
+### Group B: tests and docs
+- [ ] Q4 the quiet branch at 205 gets its check; check (b) really reaches paste() (Organize in B, an older clip held, defaultPrevented)
+- [ ] Q5 check (d) waits on state, not 600 ms
+- [ ] Q6 unique names: p4, n5, the group A blocks' b
+- [ ] Q7 testing.md's v1.5.1 entry: where round 2's and round 3's checks sit, cA to cH
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
 - Firefox and Safari: Ctrl+C, X and V on pages (whether the browser fires the clipboard events there).
@@ -204,7 +218,7 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 - Review round 2, group B (P5, P6): a foreign paste's pcRename gets avoid=fieldNames() read after the fresh sources joined (taken0 still decides what is renamed); PageClip.mv.kept is a Map of name to the ids of the fields that held it at the cut, and the put-back counts a name kept only while one of them still holds it (an empty id set, a PDF field not taken over, stays kept while in use). Browser (part 3: 218 passed): P5 (cG.pdf with Hello and Hello_2, cH.pdf with Hello; the take-over steps around FormTake's quick path, whose fake event has no preventDefault; page.py exposes FormTake in __fi) and P6 (a freed and re-used name 'Shr' after the cut) in the put-back section. Docs: notes/documents.md, testing.md.
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 3, group A (Q1, Q2, Q3).
 
 ## Gotchas
 (add what you learn)
