@@ -7112,7 +7112,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
   {
   const rcq=await pcOpen('pages.pdf',6);
-  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
   const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
   await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
   /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
@@ -7175,7 +7175,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   };
   const pwHold=()=>pwE(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__pwFm=o;const g=new Promise(r=>{window.__pwGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
   const pwFree=()=>pwE(()=>{__f.FieldModel.get=window.__pwFm;window.__pwGate();});
-  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
   const pwClear=()=>pwE(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
   const pwToasts=()=>pwE(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
   const pwIdle=()=>pwq.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});
@@ -7196,18 +7196,31 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     await pwGo('pages.pdf');
     await pwFree();await pwIdle();await pwq.waitForTimeout(500);
     const a=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
-    await pwGo('form.pdf');const b=await pwSt();
-    ok('a paste asked in B that waited for A’s capture does not land in A or B ('+via+'): one toast, "Pasting stopped"',a.n===pwA0.n&&a.h===pwA0.h&&b.n===pwB0.n&&b.h===pwB0.h&&t.length===1&&/^Pasting stopped/.test(t[0]),[a,b,pwA0,pwB0,t]);
+    await pwGo('form.pdf');const pwB=await pwSt();
+    ok('a paste asked in B that waited for A’s capture does not land in A or B ('+via+'): one toast, "Pasting stopped"',a.n===pwA0.n&&a.h===pwA0.h&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Pasting stopped/.test(t[0]),[a,pwB,pwA0,pwB0,t]);
     await pwE(()=>{__f.PageClip.stamp=null;__f.PageClip.pages=null;});
   }
-  /* (b) the capture itself stops while B is in front: its own toast, the paste says nothing more */
+  /* (b) the capture itself stops while B is in front: its own toast, the paste says nothing more. An older clip is held, and B is in Organize, so the paste event reaches paste() */
   await pwGo('pages.pdf');
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();__f.PageClip.stamp=null;__f.PageClip.pages=null;__f.PageClip.loose=false;});await pwFocusA();
+  ok('the page copy committed',await pcCopy(pwq));
+  const pwOldB=await pwE(()=>__f.PageClip.stamp);
   const pwSt1=await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]]).stamp));
-  await pwGo('form.pdf');await pwClear();
-  await pwPaste(pwSt1);await pwq.waitForTimeout(200);
+  await pwGo('form.pdf');await pwE(()=>{__f.setGroup('organize');});await pwq.waitForTimeout(300);await pwClear();
+  const pwTook=await pwPaste(pwSt1);await pwq.waitForTimeout(200);
   await pwFree();await pwIdle();await pwq.waitForTimeout(500);
-  {const b=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
-  ok('a capture that stops while B is in front: no pages are added, and one toast, the capture’s own',b.n===pwB0.n&&b.h===pwB0.h&&t.length===1&&/^Copying stopped: another document/.test(t[0]),[b,t]);}
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  ok('a capture that stops while B is in front, an older clip held: the page paste took the event, no pages are added, and one toast, the capture’s own',pwTook===true&&!!pwOldB&&pwOldB!==pwSt1&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Copying stopped: another document/.test(t[0]),[pwTook,pwB,t]);}
+  /* (b2) the paste starts in A, A's capture stops because B comes to the front: the paste is quiet, the capture's toast is the only one */
+  await pwGo('pages.pdf');
+  const pwA2=await pwSt();
+  await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]])));
+  await pwMenuPaste();await pwq.waitForTimeout(200);
+  await pwGo('form.pdf');await pwClear();
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  await pwGo('pages.pdf');const a=await pwSt();
+  ok('a paste asked in A whose capture stops when B comes to the front: nothing is added in A or B, and one toast',a.n===pwA2.n&&a.h===pwA2.h&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Copying stopped: another document/.test(t[0]),[a,pwA2,pwB,t]);}
   /* (c) a refused clipboard write (loose) does not make the paste take an older clip */
   await pwGo('pages.pdf');
   await pwE(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'));});
@@ -7220,8 +7233,8 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await pwGo('form.pdf');await pwClear();
   await pwMenuPaste();await pwq.waitForTimeout(200);
   await pwFree();await pwIdle();await pwq.waitForTimeout(500);
-  {const b=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
-  ok('a loose paste in B while A’s capture is held pastes neither the new nor the older clip: one toast',pwLoose===true&&!!pwOld&&b.n===pwB0.n&&b.h===pwB0.h&&t.length===1,[pwLoose,b,t]);}
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  ok('a loose paste in B while A’s capture is held pastes neither the new nor the older clip: one toast',pwLoose===true&&!!pwOld&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1,[pwLoose,pwB,t]);}
   /* (d) the clipboard still holds the first stamp while the newer copy's write is pending: the paste takes the newer copy, with no false toast */
   await pwGo('pages.pdf');await pwFocusA();
   await pwE(()=>{__f.PageClip.stamp=null;});
@@ -7233,7 +7246,8 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const pwS2=await pwE(()=>{const f=__f,r=f.PageClip.copy([f.App.pages[2]]);f.PageClip.writeStamp(r.stamp);return r.stamp;});
   await pwClear();await pwPaste(pwS1);await pwq.waitForTimeout(200);
   await pwE(()=>{window.__pwW();});await pwq.waitForTimeout(100);/* the write resolves first: loose is false when the capture commits */
-  await pwFree();await pwIdle();await pwq.waitForTimeout(600);
+  await pwFree();await pwIdle();
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,pwA1.n,{timeout:5000}).catch(()=>{});await pwq.waitForTimeout(150);/* state first; the settle is for the no-toast part */
   {const a=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
   ok('Ctrl+V with the older stamp on the clipboard while a newer copy commits: the newer copy is pasted, no toast',pwS1!==pwS2&&a.n===pwA1.n+1&&t.length===0,[a,pwA1,t]);}
   /* Q1: nothing held, the capture stopped without a toast of its own: the paste says so, once */
@@ -7266,18 +7280,18 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await pwq.close();
   /* P4: a cut whose other pages are gone ends as a copy with one toast */
   {
-  const p4=await pcOpen('pages.pdf',6);
-  await p4.evaluate(()=>{const f=__f;f.Pages.remove(f.App.pages.slice(3),{quiet:true});});
-  await p4.waitForFunction(()=>__f.App.pages.length===3);
-  await pcFocus(p4,[0,1]);
-  await p4.evaluate(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__p4Fm=o;const g=new Promise(r=>{window.__p4Gate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
-  await p4.keyboard.press('Control+x');
-  await p4.evaluate(()=>{const f=__f;f.Pages.remove([f.App.pages[2]],{quiet:true});document.querySelectorAll('.toast').forEach(t=>t.remove());});
-  await p4.evaluate(()=>{__f.FieldModel.get=window.__p4Fm;window.__p4Gate();});
-  await p4.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});await p4.waitForTimeout(400);
-  const p4r=await p4.evaluate(()=>({n:__f.App.pages.length,held:!!__f.PageClip.stamp,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())}));
-  ok('a cut that ends as a copy because its other pages went: one toast, the pages stay, the clip is held',p4r.n===2&&p4r.held&&p4r.t.length===1&&/copied, not cut/.test(p4r.t[0]),p4r);
-  await p4.close();
+  const cutCopyPg=await pcOpen('pages.pdf',6);
+  await cutCopyPg.evaluate(()=>{const f=__f;f.Pages.remove(f.App.pages.slice(3),{quiet:true});});
+  await cutCopyPg.waitForFunction(()=>__f.App.pages.length===3);
+  await pcFocus(cutCopyPg,[0,1]);
+  await cutCopyPg.evaluate(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__cutCopyFm=o;const g=new Promise(r=>{window.__cutCopyGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
+  await cutCopyPg.keyboard.press('Control+x');
+  await cutCopyPg.evaluate(()=>{const f=__f;f.Pages.remove([f.App.pages[2]],{quiet:true});document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  await cutCopyPg.evaluate(()=>{__f.FieldModel.get=window.__cutCopyFm;window.__cutCopyGate();});
+  await cutCopyPg.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});await cutCopyPg.waitForTimeout(400);
+  const cutCopyR=await cutCopyPg.evaluate(()=>({n:__f.App.pages.length,held:!!__f.PageClip.stamp,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())}));
+  ok('a cut that ends as a copy because its other pages went: one toast, the pages stay, the clip is held',cutCopyR.n===2&&cutCopyR.held&&cutCopyR.t.length===1&&/copied, not cut/.test(cutCopyR.t[0]),cutCopyR);
+  await cutCopyPg.close();
   }
   }
   /* within one document: typed values, shared names, links */
@@ -7721,9 +7735,9 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   await e5(()=>{__f.setGroup('organize');});
   await send5('cH.pdf',[0]);
   await go5('cH.pdf');
-  const n5=await e5(async()=>{await __f.FormNames.q;const o=__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'));return {names:o.map(x=>x.name),live:o[0]&&__f.FormNames.live(o[0].name)};});
+  const p5Names=await e5(async()=>{await __f.FormNames.q;const o=__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'));return {names:o.map(x=>x.name),live:o[0]&&__f.FormNames.live(o[0].name)};});
   ok('set-up for P5: Hello was taken over in G, whose Hello_2 stays a PDF field',tk5.objs.join()==='Hello'&&tk5.gone===1,tk5);
-  ok('a renamed pasted field avoids the PDF field names of its own source: Hello_3, not the live Hello_2',n5.names.length===1&&n5.names[0]==='Hello_3'&&!n5.live,n5);
+  ok('a renamed pasted field avoids the PDF field names of its own source: Hello_3, not the live Hello_2',p5Names.names.length===1&&p5Names.names[0]==='Hello_3'&&!p5Names.live,p5Names);
   /* Q3: the put-back's kept rule through a taken-over PDF name: kept while a field that held it at the cut still holds it, or while no field object holds it */
   await e5(()=>{__f.setGroup('edit');});await open5('cI.pdf');await open5('cJ.pdf');
   const q3Take=()=>e5(async()=>{
