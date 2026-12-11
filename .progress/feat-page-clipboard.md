@@ -146,6 +146,26 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - [x] R15 the thumb-focused text paste lands on the page
 - [x] D-nits: the Ctrl+X check's counts; docs say finish() and pend.done; restricted-document menu items reach the Password toast; testing.md's v1.5.1 entry
 
+## Review round 2 (the re-review of round 1; details and the main session's decisions in the main session's scratchpad file rv151_r2_fixes.md, path in the fix round's prompt)
+
+Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
+
+### Group A: the paste's wait
+- [ ] P1 a paste that waited keeps to the document it was asked in ('Pasting stopped: another document came to the front.')
+- [ ] P2 one rule for which copy a paste asks for (loose first in pcWants; paste() refuses a stamp that isn't held, with the toast only for the capture it waited for)
+- [ ] P3 checks: two documents, the capture stopping while B is in front, the loose menu case, the pending stamp write, exact toast counts
+- [ ] P4 a cut that ends as a copy shows one toast
+### Group B: field names
+- [ ] P5 a foreign paste's new names avoid the fresh source's live PDF names (Hello_3, not Hello_2)
+- [ ] P6 the put-back rejoins only a field that held the name at the cut (kept by identity)
+### Group C: docs, the download's Info, test hygiene
+- [ ] P7 docs: cutPages, writeStamp, cut as the flag, paste({stamp}), pcNsOf, pcRename's avoid, pdf-output.md:6 and :42, testing.md
+- [ ] P8 a download made only of pasted pages gets Producer and dates, nothing from the pasted source's Info
+- [ ] P9 pcCopy and pcCopy3 return booleans that callers assert
+- [ ] P10 the limited-document menu check reads after the wait
+- [ ] P11 R13's reverse case asserts the note on the pasted page
+- [ ] P12 unique names for w3 and rv3
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
 - Firefox and Safari: Ctrl+C, X and V on pages (whether the browser fires the clipboard events there).
@@ -180,7 +200,7 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - Fix round verification (all three suites, one full run each after group D): unit 620 passed, server 64 passed, browser 1177 passed, 0 failed (mode 3, none known; known-failures.json is {}). Docs checked against the round (status, model, extending, files, decisions, notes/documents, notes/pdf-output, testing): nothing missing. Review round 1's checklist is ticked.
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 2, group A (P1, P2, P3, P4).
 
 ## Gotchas
 (add what you learn)
