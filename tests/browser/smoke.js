@@ -7173,17 +7173,33 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
       l1:c1.objs.find(o=>o.type==='link'&&o.page===c2.id)?1:0,l3:c1.objs.find(o=>o.type==='link'&&o.page===e.id)?1:0,shared:c1.fdup===c2.fdup,fresh:c1.fdup&&c1.fdup!==a.fdup&&c1.fdup!==b2.fdup};});
   ok('paste within a document: typed values travel under a new namespace, a name shared by two pages is renamed once for both, links follow the copies',w1.n===5&&w1.orig==='Alice'&&w1.pasted==='Alice'&&w1.names.join('|')==='Text1|Text1|Text1_2|Text1_2'&&w1.l1===1&&w1.l3===1&&w1.fresh&&!w1.shared,w1);
   /* the move rejoins a kept name and takes its current value; a value typed since the cut stays */
-  const idB2=await q2.evaluate(()=>__f.App.pages[1].id);
+  const idB2=await q2.evaluate(()=>{const f=__f,b=f.App.pages[1],k=b.src+':';f.App.fields[k+'name@'+b.fdup]='Typed before';f.App.fields[k+'city@'+b.fdup]='City before';return b.id;});
   await q2.evaluate(()=>{const f=__f;f.PageSel.set([f.App.pages[1].id],f.App.pages[1].id);f.Org.focus(f.Org.views.get(f.App.pages[1].id));});
   await q2.keyboard.press('Control+x');
   await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
-  await q2.evaluate(()=>{const f=__f,s=f.App.pages[0].src,ns=f.App.pages[0].fdup;f.App.fields[s+':name@'+ns]='Typed after';const o=f.App.pages[0].objs.find(x=>x.name==='Text1');o.value='kept value';
-    const p=f.App.pages[0];p.objs.push({id:'fnew',type:'field',kind:'text',name:'Newly',x:20,y:340,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+  /* since the cut: one of the cut page's typed values changed, the other reset (deleted); a kept name's field changed; a new field */
+  await q2.evaluate(id=>{const f=__f,s=f.App.pages[0].src,X=f.PageClip.pages.find(p=>p.id===id).fdup;f.App.fields[s+':name@'+X]='Typed after';delete f.App.fields[s+':city@'+X];
+    const o=f.App.pages[0].objs.find(x=>x.name==='Text1');o.value='kept value';
+    const p=f.App.pages[0];p.objs.push({id:'fnew',type:'field',kind:'text',name:'Newly',x:20,y:340,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);},idB2);
   await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
   await q2.keyboard.press('Control+v');
   await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
-  const w2=await q2.evaluate(id=>{const f=__f,s=f.App.pages[0].src,b2=f.App.pages.find(p=>p.id===id);return {n:f.App.pages.length,v:f.App.fields[s+':name@'+f.App.pages[0].fdup],ns:b2.fdup,value:b2.objs.find(o=>o.type==='field')?.value,nm:b2.objs.filter(o=>o.type==='field').map(o=>o.name).join()};},idB2);
-  ok('the put-back keeps the value typed since the cut, and a kept name rejoins its field’s current value',w2.n===5&&w2.v==='Typed after'&&w2.value==='kept value'&&w2.nm==='Text1',w2);
+  const w2=await q2.evaluate(id=>{const f=__f,s=f.App.pages[0].src,b2=f.App.pages.find(p=>p.id===id),X=b2.fdup;return {n:f.App.pages.length,v:f.App.fields[s+':name@'+X],hasCity:(s+':city@'+X) in f.App.fields,ns:X,value:b2.objs.find(o=>o.type==='field')?.value,nm:b2.objs.filter(o=>o.type==='field').map(o=>o.name).join()};},idB2);
+  ok('the put-back keeps a value changed since the cut (a reset one stays reset, the clip’s own are not written back), and a kept name rejoins its field’s current value',w2.n===5&&!!w2.ns&&w2.v==='Typed after'&&w2.hasCity===false&&w2.value==='kept value'&&w2.nm==='Text1',w2);
+  /* a name made after the cut that the cut page has: the put-back field gets a name used nowhere else and keeps its own value */
+  await q2.evaluate(()=>{const f=__f,F=(id,n,v)=>({id,type:'field',kind:'text',name:n,x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:v}),[a,,,,e]=f.App.pages;
+    a.objs.push(F('zk','Zed_2','Other'));f.objsChanged(a);e.objs.push(F('zm','Zed','Mine'));f.objsChanged(e);});
+  const idE=await q2.evaluate(()=>__f.App.pages[4].id);
+  await q2.evaluate(id=>{const f=__f;f.PageSel.set([id],id);f.Org.focus(f.Org.views.get(id));},idE);
+  await q2.keyboard.press('Control+x');
+  await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
+  await q2.evaluate(()=>{const f=__f,a=f.App.pages[0];a.objs.push({id:'zn',type:'field',kind:'text',name:'Zed',x:20,y:390,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'Newer'});f.objsChanged(a);});
+  await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const w3=await q2.evaluate(id=>{const f=__f,fl=f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field')),back=f.App.pages.find(p=>p.id===id)?.objs.find(o=>o.type==='field');
+    return {n:f.App.pages.length,back:back&&{name:back.name,value:back.value},others:Object.fromEntries(fl.filter(o=>o!==back).map(o=>[o.id,o.name+'='+o.value]))};},idE);
+  ok('the put-back of a field whose name was taken after the cut: a name used nowhere else (not a kept page’s), its own value, the others untouched',w3.n===5&&w3.back?.value==='Mine'&&!['Zed','Zed_2'].includes(w3.back?.name)&&w3.others.zk==='Zed_2=Other'&&w3.others.zn==='Zed=Newer',w3);
   /* restricted documents refuse Copy and Cut */
   if(fs.existsSync(path.join(D7,'lim6.pdf'))){
     const q3=await pcOpen('lim6.pdf',2);

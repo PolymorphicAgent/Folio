@@ -21,12 +21,14 @@ function pcSameRecs(r1,r2){
 }
 /* The namespace each (source, namespace) of the pasted pages gets in the destination: it is kept unless the destination has a page
    with the same pair or typed values left under it; then one fresh namespace (mk()) for the pair, so pages that shared fields
-   still share them. pasted: pages, already on destination source ids; dest: {pages, keys: App.fields' keys}. Map 'src|ns' -> ns */
+   still share them (a key belongs to a namespace only if it ends in one a page of that source has). pasted: pages, already on destination source ids; dest: {pages, keys: App.fields' keys}. Map 'src|ns' -> ns */
 function pcNs(pasted,dest,mk){
   const out=new Map(),pages=dest?.pages||[],keys=dest?.keys||[];
+  /* the namespaces in use for a source: a key ends in one of them, or it is a plain name (no guessing from the key's shape) */
+  const nssOf=src=>[...pages,...pasted].filter(q=>q.src===src&&q.fdup).map(q=>q.fdup);
   const used=(src,ns)=>pages.some(q=>q.src===src&&(q.fdup||'')===ns)||keys.some(k=>{
     if(!String(k).startsWith(src+':')) return false;
-    return ns?String(k).endsWith('@'+ns):!/@d\w+$/.test(k);
+    return ns?String(k).endsWith('@'+ns):!nssOf(src).some(n=>String(k).endsWith('@'+n));
   });
   for(const p of pasted){
     if(p.src==null) continue;
@@ -52,11 +54,13 @@ function pcRewrite(pages,recs,vals,from,to){
   return {pages:P,recs:R,vals:V};
 }
 /* Fields you made (objects of type field) whose name is in `taken` get a new name from dupName; one Map for the whole paste, so a
-   name shared by several pages stays one name. Returns {pages, map: old -> new} */
-function pcRename(pages,taken,dupName){
-  const P=pcClone(pages||[]),t=new Set(taken||[]),map=new Map();
-  for(const p of P) for(const o of p.objs||[]) if(o.type==='field'&&o.name&&t.has(o.name)){
-    if(!map.has(o.name)){const n=dupName(o.name,t);map.set(o.name,n);t.add(n);}
+   name shared by several pages stays one name. The new name avoids `taken`, `avoid` (names in use elsewhere), every field name on
+   the pasted pages and the names made so far. Returns {pages, map: old -> new} */
+function pcRename(pages,taken,dupName,avoid){
+  const P=pcClone(pages||[]),ren=new Set(taken||[]),map=new Map(),A=new Set([...ren,...(avoid||[])]);
+  for(const p of P) for(const o of p.objs||[]) if(o.type==='field'&&o.name) A.add(o.name);
+  for(const p of P) for(const o of p.objs||[]) if(o.type==='field'&&o.name&&ren.has(o.name)){
+    if(!map.has(o.name)){const n=dupName(o.name,A);map.set(o.name,n);A.add(n);}
     o.name=map.get(o.name);
   }
   return {pages:P,map};
@@ -74,6 +78,8 @@ function pcLinks(pages,idMap,foreign){
   });
   return {pages:P,dropped};
 }
+/* A typed value's key split into name and namespace: only a suffix that is one of nss (the namespaces in use) counts */
+const pcNsOf=(k,src,nss)=>{const r=String(k).slice(src.length+1);for(const n of nss||[]) if(n&&r.endsWith('@'+n)) return {name:r.slice(0,-n.length-1),ns:n};return {name:r,ns:''};};
 /* ===== end of page clipboard ===== */
 
 /* The clipboard of pages: what is held. Read-only once committed (a paste starts from deep copies), and outside App, so it survives
@@ -87,7 +93,6 @@ const pcRestricted=()=>{
 };
 /* The core check after every await of a paste: the same document is in front and nothing covers it */
 const pcOk=doc=>App.docId===doc&&!Docs.entry(doc)?.parked&&!Home.on&&!Dialog.stack.length&&App.pages.length>0;
-const pcNsOf=(k,src)=>{const m=String(k).slice(src.length+1).match(/^(.*)@(d\w+)$/);return m?{name:m[1],ns:m[2]}:{name:String(k).slice(src.length+1),ns:''};};
 Object.assign(PageClip,{
   /* Copy pages (o.local: for Copy to document… and Move to document…: the capture is returned as a payload, and the clipboard stays as it was). Everything that depends on the document's state is taken now, in the event; the typed values and the removed
      annotations follow after a few awaits. Returns null when refused (nothing changes), else {stamp, done}: done resolves true
@@ -106,8 +111,8 @@ Object.assign(PageClip,{
     const vals={},srcs={},recs={};
     for(const p of pages){
       if(p.src==null) continue;
-      const pre=p.src+':',ns=p.fdup||'';
-      for(const k of Object.keys(App.fields||{})) if(k.startsWith(pre)&&pcNsOf(k,p.src).ns===ns) vals[k]=pcClone(App.fields[k]);
+      const pre=p.src+':',ns=p.fdup||'',nss=App.pages.filter(q=>q.src===p.src).map(q=>q.fdup);
+      for(const k of Object.keys(App.fields||{})) if(k.startsWith(pre)&&pcNsOf(k,p.src,nss).ns===ns) vals[k]=pcClone(App.fields[k]);
       if(!srcs[p.src]){
         const s=App.sources.get(p.src);
         if(s) srcs[p.src]={id:s.id,name:s.name,encrypted:s.encrypted,bytes:s.bytes,password:s.password,decP:s.decP,decd:s.decd};
@@ -261,12 +266,12 @@ Object.assign(PageClip,{
         if(mine&&theirs&&mine.kind!==theirs.kind) other.add(n);
       }
       for(const n of other) taken.add(n);
-      const r=pcRename(pages,taken,dupName);
-      pages=r.pages;
-      for(const x of pages.flatMap(p=>p.objs)) if(x.type==='field'&&!r.map.has(x.name)){
+      /* a name a kept page still uses rejoins it: its value is the field's current one (decided by the name as the cut page has it) */
+      for(const x of pages.flatMap(p=>p.objs)) if(x.type==='field'&&!taken.has(x.name)){
         const theirs=sameName(x.name).find(e=>e.o.kind===x.kind);
-        if(theirs&&now.has(x.name)) x.value=theirs.o.value;/* a name a kept page still uses rejoins it: its value is the field's current one */
+        if(theirs&&now.has(x.name)) x.value=theirs.o.value;
       }
+      pages=pcRename(pages,taken,dupName,now).pages;
     }else{
       const orig=pcClone(src0),copies=orig.map(p=>clonePage(p));
       orig.forEach((p,i)=>idMap.set(p.id,copies[i].id));
@@ -276,8 +281,9 @@ Object.assign(PageClip,{
         const nn=ns.get(p.src+'|'+(p.fdup||''))||'',c=copies[i];
         if(nn) c.fdup=nn;else delete c.fdup;
       });
+      const nss0=src=>orig.filter(p=>p.src===src).map(p=>p.fdup);
       for(const k of Object.keys(vals0)){
-        const src=k.slice(0,k.indexOf(':')),{name,ns:on}=pcNsOf(k,src),nn=ns.get(src+'|'+on);
+        const src=k.slice(0,k.indexOf(':')),{name,ns:on}=pcNsOf(k,src,nss0(src)),nn=ns.get(src+'|'+on);
         if(nn===undefined) continue;
         vals[pcKey(src,name,nn)]=pcClone(vals0[k]);
       }

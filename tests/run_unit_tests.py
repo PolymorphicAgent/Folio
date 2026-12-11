@@ -954,7 +954,8 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  {const pg=[{id:'p1',src:'s1',objs:[]},{id:'p2',src:'s1',objs:[]},{id:'p3',src:'s1',fdup:'d_9',objs:[]}],dest={pages:[{id:'q',src:'s1',objs:[]}],keys:[]},b=J([pg,dest]),m=pcNs(pg,dest,mk);
   ok('namespace: a reused source with a destination page of the same namespace gets ONE fresh one for the pages that shared it; another namespace stays',m.get('s1|')&&m.get('s1|')!==''&&m.get('s1|')===pcNs(pg,dest,()=>m.get('s1|')).get('s1|')&&m.get('s1|d_9')==='d_9'&&m.size===2&&J([pg,dest])===b);}
  ok('namespace: a stale typed value of a deleted page forces a fresh one',pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_4']},mk).get('s1|d_4')!=='d_4'
-   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@d_4','s2:Name']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@dk3f9a1x7q']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name@dk3f9a1x7q','s1:Other']},mk).get('s1|')!==''
+   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:Name']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[{src:'s1',fdup:'d_4'}],keys:['s1:Name@d_4','s2:Name']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[{src:'s1',fdup:'dk3f9a1x7q'}],keys:['s1:Name@dk3f9a1x7q']},mk).get('s1|')===''&&pcNs([{src:'s1'}],{pages:[{src:'s1',fdup:'dk3f9a1x7q'}],keys:['s1:Name@dk3f9a1x7q','s1:Other']},mk).get('s1|')!==''
+   &&pcNs([{src:'s1'}],{pages:[],keys:['s1:x@dogs']},mk).get('s1|')!==''&&pcNs([{src:'s1'}],{pages:[{src:'s1',fdup:'d_4'}],keys:['s1:x@dogs','s1:Name@d_4']},mk).get('s1|')!==''
    &&pcNs([{src:'s1',fdup:'d_4'}],{pages:[],keys:['s1:Name@d_5']},mk).get('s1|d_4')==='d_4'&&pcNs([{src:null}],{pages:[],keys:[]},mk).size===0);
  const clean={gone:[{id:'s1:12R',src:'s1',si:0,rect:[1,2,3,4]},{id:'s1:9R',src:'s1',si:1,rect:null,field:true},{id:'s2:5R',src:'s2',si:0,rect:[0,0,1,1]}],ink:[{src:'s1',si:0,k:2,n:5,p0:[1,1],b:[0,0,2,2]},{src:'s2',si:0,k:1,n:3,p0:[0,0],b:[0,0,1,1]}]};
  {const b=J(clean),r=pcRecs(clean,'s1'),r2=pcRecs({gone:[...clean.gone].reverse(),ink:[...clean.ink].reverse()},'s1');
@@ -970,7 +971,14 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
    r=pcRename(pages,new Set(['Text1','Radio']),dupName);
   ok('rename: one new name per old name across pages; a radio group stays a group; names not taken stay',r.pages[0].objs[0].name==='Text1_2'&&r.pages[1].objs[0].name==='Text1_2'&&r.pages[0].objs[1].name===r.pages[0].objs[2].name&&r.pages[0].objs[1].name==='Radio_2'&&r.pages[0].objs[3].name==='Mine'&&r.map.get('Text1')==='Text1_2'&&J(pages)===b);
   const t=new Set(['Text1']);const r2=pcRename(pages,t,dupName);
-  ok('rename: only the names in the taken set (a move passes those made since the cut); the set is not changed; a new name avoids taken ones',r2.pages[0].objs[1].name==='Radio'&&r2.pages[0].objs[0].name==='Text1_2'&&t.size===1&&pcRename(pages,new Set(['Text1','Text1_2']),dupName).pages[0].objs[0].name==='Text1_3');}
+  ok('rename: only the names in the taken set (a move passes those made since the cut); the set is not changed; a new name avoids taken ones',r2.pages[0].objs[1].name==='Radio'&&r2.pages[0].objs[0].name==='Text1_2'&&t.size===1&&pcRename(pages,new Set(['Text1','Text1_2']),dupName).pages[0].objs[0].name==='Text1_3');
+  const fl=(n)=>({type:'field',name:n,kind:'text'}),nm=r=>r.pages.flatMap(p=>p.objs).map(o=>o.name).join(','),tk=()=>new Set(['Text1']),
+   a1=pcRename([{objs:[fl('Text1_2')]},{objs:[fl('Text1')]}],tk(),dupName),a2=pcRename([{objs:[fl('Text1')]},{objs:[fl('Text1_2')]}],tk(),dupName),a3=pcRename([{objs:[fl('Text1'),fl('Text1_2')]}],tk(),dupName),
+   a4=pcRename([{objs:[fl('Name')]}],new Set(['Name']),dupName,new Set(['Name','Name_2']));
+  ok('rename: the pasted pages’ own names are never taken (any order), and only names in taken are renamed',nm(a1)==='Text1_2,Text1_3'&&nm(a2)==='Text1_3,Text1_2'&&nm(a3)==='Text1_3,Text1_2'&&a3.map.size===1);
+  ok('rename: a name in use elsewhere (avoid) is not given out',nm(a4)==='Name_3'&&a4.map.get('Name')==='Name_3');}
+ {const k=(s,n,ns)=>s+':'+n+(ns?'@'+ns:'');
+  ok('typed value keys: a field named with @d… keeps its name; only a namespace in use is split off',JSON.stringify(pcNsOf('s1:x@dogs','s1',[]))===JSON.stringify({name:'x@dogs',ns:''})&&JSON.stringify(pcNsOf('s1:x@dogs','s1',['d_2']))===JSON.stringify({name:'x@dogs',ns:''})&&JSON.stringify(pcNsOf('s1:Name@d_2','s1',['d_2']))===JSON.stringify({name:'Name',ns:'d_2'})&&k('s1','a','d_2')==='s1:a@d_2');}
  {const lk=(id,page)=>({id,type:'link',page}),pages=[{id:'p1',objs:[lk('l1','p2'),lk('l2','p3'),{id:'x',type:'text'}]}],idm=new Map([['p1','n1'],['p2','n2']]),b=J(pages),
    same=pcLinks(pages,idm,false),other=pcLinks(pages,idm,true);
   ok('links: in the set follow the copy; outside are kept within a document',same.pages[0].objs[0].page==='n2'&&same.pages[0].objs[1].page==='p3'&&same.dropped===0&&same.pages[0].objs.length===3);

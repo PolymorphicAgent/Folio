@@ -129,10 +129,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - [x] R3 place() works from a snapshot of the clip taken at its start
 - [x] A-nits: loose cleared when a keyboard copy writes its stamp; a cut that ends as a copy says so in one sentence
 ### Group B: renames, namespaces and the move
-- [ ] R4 (must-fix) the move never renames a field onto a name in use, and only a field that kept its name can rejoin
-- [ ] R5 pcRename(pages,taken,dupName,avoid): renames only names in taken, avoids every name on the pasted pages and in avoid
-- [ ] R6 the move's typed-value, reset and new-name checks use real keys and can fail
-- [ ] B-nit namespace suffixes matched against the namespaces in use, not '@d…'
+- [x] R4 (must-fix) the move never renames a field onto a name in use, and only a field that kept its name can rejoin
+- [x] R5 pcRename(pages,taken,dupName,avoid): renames only names in taken, avoids every name on the pasted pages and in avoid
+- [x] R6 the move's typed-value, reset and new-name checks use real keys and can fail
+- [x] B-nit namespace suffixes matched against the namespaces in use, not '@d…'
 ### Group C: between documents, and what a download writes
 - [ ] R7 an aborted foreign paste removes its source from the destination's own map; dead sources are never reused
 - [ ] R8 gone records from getAnnotations({intent:'any'}) (hidden annotations stay removed)
@@ -170,9 +170,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - Wrap-up (suites and docs): built; unit 546 passed, server 64 passed, browser 1134 passed (mode 3, none known, known-failures.json {}); no failures, no fix rounds. Docs checked against the code: README (the Coming in version 2.0 line for page copying removed; Organize line already updated), files.md (pageclip.js entry now lists the full API); the tour, shortcut sheet, decisions, status, model, extending and notes were already in.
 
 - Review round 1, group A (R1, R2, R3, A-nits): paste({stamp}) waits and refuses a stamp that never committed (toast only if finish() showed none: fo.shown); writeStamp shared by menuCopy and the menu's Cut (renamed cutPages); place() works from a copy of the clip and mv0; loose cleared by keyboard copy and cut; removeCut toasts 'The pages were copied, not cut.' Six smoke checks in part 3 (198 passed), all six fail on the old pageclip.js; unit 617.
+- Review round 1, group B (R4, R5, R6=R11, B-nit): pcRename(pages,taken,dupName,avoid) renames only what is in taken and avoids avoid, every name on the pasted pages and the names it made; the move passes the names in use now as avoid and decides the rejoin by the cut page's own name (before renaming); pcNsOf(k,src,nss) and pcNs split a key only on a namespace a page of that source has (pcNsOf moved into the pure block); units: rename both orders, avoid, 'x@dogs'; browser: the put-back's value/reset check on real keys and the name-taken-after-the-cut check, both shown to fail without the fix (a mutant writing P.vals into App.fields; the old pageclip.js). Suites: unit 620, browser part 3 199.
 
 ## Next step
-Review round 1, group B (R4 first).
+Review round 1, group C (R7 first).
 
 ## Gotchas
 (add what you learn)
