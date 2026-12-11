@@ -119,6 +119,33 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 - [x] D2 Docs: extending.md (orgPaste defined, sidePaste, PageClip, FormNames.rebuild/add/q, Pages.remove's options), model.md (PageClip outside App, src.clipFrom and its library field, the namespace rule), notes/documents.md (Copy to and Move to, unloaded destinations, undo in two documents, the capture's two phases), notes/pdf-output.md (pasted sources, records, fields, which source a download is based on), status.md (the feature; the gaps: an undone paste keeps its source in the library, Copy to can't be practised in the tour, touch uses the page menu, scripts removed by Remove hidden information come back with pasted pages, pasted measurements take the destination's scale), decisions.md (Claude's choices P2, P4's difference from Duplicate, P8, P10's clipboard rule, P16), the roadmap's v1.5.1 section (the roadmap changes above), README.md.
 - [x] D3 Screenshots: the tour's Organize page, the sheet filtered on 'paste', also at 2400 px wide.
 
+## Review round 1 (the Opus review's confirmed findings; details and the main session's decisions in the main session's scratchpad file rv151_r1_fixes.md, path in the fix round's prompt)
+
+Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617).
+
+### Group A: the capture, the paste's wait and the page menu
+- [ ] R1 a paste that waited for a capture that stopped pastes nothing (the event's stamp must be the committed one)
+- [ ] R2 the page menu's Cut writes the page stamp (writeStamp shared with menuCopy), so Ctrl+V after it works
+- [ ] R3 place() works from a snapshot of the clip taken at its start
+- [ ] A-nits: loose cleared when a keyboard copy writes its stamp; a cut that ends as a copy says so in one sentence
+### Group B: renames, namespaces and the move
+- [ ] R4 (must-fix) the move never renames a field onto a name in use, and only a field that kept its name can rejoin
+- [ ] R5 pcRename(pages,taken,dupName,avoid): renames only names in taken, avoids every name on the pasted pages and in avoid
+- [ ] R6 the move's typed-value, reset and new-name checks use real keys and can fail
+- [ ] B-nit namespace suffixes matched against the namespaces in use, not '@d…'
+### Group C: between documents, and what a download writes
+- [ ] R7 an aborted foreign paste removes its source from the destination's own map; dead sources are never reused
+- [ ] R8 gone records from getAnnotations({intent:'any'}) (hidden annotations stay removed)
+- [ ] R9 a foreign paste takes the names to avoid before its fresh sources join FormNames
+- [ ] R10 the writer's base is never a pasted source while the document's own sources have pages; a pasted base brings no attachments, scripts or metadata
+- [ ] C-nits: fresh sources compared with their records in the same paste; the Move fallback toast in one sentence
+### Group D: tests and docs
+- [ ] R12 copies wait for the commit before a switch or a stamp read
+- [ ] R13 the Duplicate's reverse case
+- [ ] R14 the text-selection check asserts its set-up and fails without the thumb pointerdown listener
+- [ ] R15 the thumb-focused text paste lands on the page
+- [ ] D-nits: the Ctrl+X check's counts; docs say finish() and pend.done; restricted-document menu items reach the Password toast; testing.md's v1.5.1 entry
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
 - Firefox and Safari: Ctrl+C, X and V on pages (whether the browser fires the clipboard events there).
@@ -143,7 +170,7 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 - Wrap-up (suites and docs): built; unit 546 passed, server 64 passed, browser 1134 passed (mode 3, none known, known-failures.json {}); no failures, no fix rounds. Docs checked against the code: README (the Coming in version 2.0 line for page copying removed; Organize line already updated), files.md (pageclip.js entry now lists the full API); the tour, shortcut sheet, decisions, status, model, extending and notes were already in.
 
 ## Next step
-Opus review (main session).
+Review round 1, group A (R1, R2, R3, A-nits).
 
 ## Gotchas
 (add what you learn)
