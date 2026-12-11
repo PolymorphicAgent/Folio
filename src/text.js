@@ -22,7 +22,8 @@ const FONTS={
 const fontOf=o=>((o?.pf||o?.tw)&&PdfFonts.face(o))||FONTS[o?.font]||FONTS.sans;/* a PDF font (pdffonts.js) first */
 const Measure={
   ctx:null,last:'',cache:new Map(),am0:new Map(),
-  spec(o){return `${o.italic?'italic ':''}${o.bold?700:400} 100px ${fontOf(o).css}`;},
+  spec(o){return this.specAt(o,100);},
+  specAt(o,px){return `${o.italic?'italic ':''}${o.bold?700:400} ${px}px ${fontOf(o).css}`;},
   c(f){
     if(!this.ctx){this.ctx=document.createElement('canvas').getContext('2d');try{this.ctx.fontKerning='none';}catch(e){}}
     if(f!==this.last){this.ctx.font=f;this.last=f;}
@@ -31,6 +32,11 @@ const Measure={
   w(str,o){
     if(!str) return 0;
     if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
+    return this.raw(str,o);
+  },
+  /* A string measured as typed in the object's font (no PDF font or twin widths), at the object's size */
+  raw(str,o){
+    if(!str) return 0;
     const f=this.spec(o),k=f+'\u0001'+str;
     let v=this.cache.get(k);
     if(v===undefined){

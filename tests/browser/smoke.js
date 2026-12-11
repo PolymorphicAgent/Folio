@@ -4369,6 +4369,96 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('the classifier\u2019s stretches are blocks on screen: no character outside one sits inside its visual extent, on the left of it before it and on the right after it',sG.length===12&&sG.every(x=>x.joined&&x.a>=0&&x.bad.length===0),sG.filter(x=>x.bad.length||x.a<0||!x.joined));
    ok('every name on window.__fp is a function',await e17(()=>Object.keys(window.__fp).length>=5&&Object.values(window.__fp).every(f=>typeof f==='function')));
   }
+  /* ----- The picture rasterizer, the visual order, picGlyph and picsDone (v1.4.1, B2 to B5): units drawn on a canvas, written into Type3 pools, read back with pdf-lib and PDF.js ----- */
+  {
+   const rpg=await e17(async()=>{
+    const f=__f,P=__fp,css='Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',base={css,bold:false,italic:false,kern:'none',size:24};
+    const mk=async()=>{const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const pg=w.doc.addPage([300,200]);return {w,pg};};
+    /* the Type3 fonts of a saved file: their numbers, ToUnicode map, CharProcs and the images they reach */
+    const t3=async bytes=>{
+     const d=await PDFLib.PDFDocument.load(bytes),N=n=>PDFLib.PDFName.of(n),out=[],dec=s=>new TextDecoder('latin1').decode(PDFLib.decodePDFRawStream(s).decode());
+     for(const [ref,o] of d.context.enumerateIndirectObjects()){
+      if(!(o instanceof PDFLib.PDFDict)||o.get(N('Subtype'))?.toString()!=='/Type3') continue;
+      const arr=k=>o.lookup(N(k),PDFLib.PDFArray).asArray().map(x=>x.asNumber?x.asNumber():x.toString()),cm={},cmt=dec(d.context.lookup(o.get(N('ToUnicode'))));
+      for(const m of cmt.matchAll(/<([0-9A-F]{2})> <([0-9A-F]+)>/g)){let s='';for(let i=0;i<m[2].length;i+=4) s+=String.fromCharCode(parseInt(m[2].slice(i,i+4),16));cm[parseInt(m[1],16)]=s;}
+      const cp=o.lookup(N('CharProcs'),PDFLib.PDFDict),procs={};
+      for(const [k,v] of cp.entries()) procs[+k.toString().slice(2)]=dec(d.context.lookup(v));
+      const xo=o.lookup(N('Resources'),PDFLib.PDFDict).lookup(N('XObject'),PDFLib.PDFDict),imgs={};
+      for(const [k,v] of xo.entries()){const im=d.context.lookup(v);imgs[k.toString().slice(1)]={mask:im.dict.get(N('ImageMask'))?.toString()==='true',sm:!!im.dict.get(N('SMask')),dec:im.dict.has(N('Decode')),bpc:+im.dict.get(N('BitsPerComponent')).toString(),w:+im.dict.get(N('Width')).toString()};}
+      out.push({ref:ref.toString(),name:o.get(N('Name'))?.toString(),first:o.lookup(N('FirstChar')).asNumber(),last:o.lookup(N('LastChar')).asNumber(),widths:arr('Widths'),bbox:arr('FontBBox'),fm:arr('FontMatrix'),cm,procs,imgs});
+     }
+     return out;};
+    const draw=(w,pg,units,sz=24)=>{/* units: [{d,rtl}] on one line in the first pool */
+     const ctx=w.doc.context,gs=units.map(u=>w.picGlyph('',{...base,size:sz,...u}));
+     const flat=gs.flat().filter(Boolean);
+     if(flat.length){pg.node.set(PDFLib.PDFName.of('Resources'),ctx.obj({Font:{F1:flat[0].ref}}));
+      pg.node.addContentStream(ctx.register(ctx.flateStream(`BT /F1 ${sz} Tf 20 100 Td <${flat.filter(g=>g.pool===flat[0].pool).map(g=>g.code.toString(16).padStart(2,'0')).join('')}> Tj ET`)));}
+     return gs;};
+    const out={};
+    const gate={emoji:P.picBitmap({...base,d:'\u{1F600}'})?.pieces[0].kind,han:P.picBitmap({...base,d:'\u4E2D'})?.pieces[0].kind};
+    out.gate=gate;
+    if(gate.emoji!=='d0'||gate.han!=='d1') return out;
+    /* units of every kind in one pool */
+    const logical={ar:'\u0645\u0631\u062D\u0628\u0627',arn:'\u0645\u0631\u062D\u0628\u0627 123',arb:'\u0645\u0631\u062D\u0628\u0627 (\u0646\u0635) \u0645\u0631\u062D\u0628\u0627',he:'\u05E9\u05DC\u05D5\u05DD 50%'};
+    const long=Array(20).fill('\u0645\u0631\u062D\u0628\u0627').join(' ');
+    const {w,pg}=await mk();
+    const d0=P.picStats().draws;
+    const U=[{d:'\u{1F600}'},{d:'\u4E2D'},{d:'\u0915\u094D\u0937\u093F'},{d:logical.ar,rtl:true},{d:logical.arn,rtl:true},{d:logical.arb,rtl:true},{d:logical.he,rtl:true},{d:long,rtl:true},{d:'\u2764\uFE0F'},{d:'\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'},{d:'\u{1F600}'}];
+    const gs=draw(w,pg,U);out.draws=P.picStats().draws-d0;
+    out.counts=gs.map(g=>g&&g.length);out.same=gs[0]===gs[10];
+    w.twinsDone();const bytes=await w.doc.save();
+    const T=await t3(bytes);out.t3=T.length;const F=T[0];
+    out.name=F.name;out.fm=F.fm;out.bbox=F.bbox;out.wl=F.widths.length===F.last-F.first+1;out.first=F.first;out.last=F.last;
+    out.codes=Object.keys(F.procs).map(Number);out.cmcodes=Object.keys(F.cm).map(Number);
+    const tx=g=>g.map(x=>F.cm[x.code]||'').join(''),px=g=>F.procs[g.code];
+    out.text=gs.map(tx);out.kinds=gs.map(g=>g.map(x=>{const p=F.procs[x.code];return /\bd1\b/.test(p)?'d1':/ d0\n.*Do/.test(p)?'d0':'tail';}));
+    out.imgs=gs.map(g=>g.map(x=>{const m=/\/(Im\d+) Do/.exec(F.procs[x.code]);return m?F.imgs[m[1]]:null;}));
+    out.wid=gs.map(g=>g.map(x=>F.widths[x.code-F.first]));out.ew=gs.map(g=>g.map(x=>x.w*1000));
+    out.tail=F.procs[gs[2][1].code];out.led=gs.map(g=>g.some(x=>x.markLed));
+    out.ndev=gs[2].length;out.devText=gs[2].map(x=>F.cm[x.code]);out.longExp=P.mirrorRtl([...long].reverse().join(''));out.sliceTx=gs[7].map(x=>F.cm[x.code]||'');
+    /* PDF.js reads it */
+    const pd=await pdfjsLib.getDocument({data:bytes.slice()}).promise,tc=await (await pd.getPage(1)).getTextContent();
+    out.pjs=tc.items.map(i=>i.str).join('');
+    {const pgx=await pd.getPage(1),vp=pgx.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d',{willReadFrequently:true});await pgx.render({canvasContext:cx,viewport:vp}).promise;
+     const px=cx.getImageData(0,0,cv.width,cv.height).data;let n=0;for(let i=0;i<px.length;i+=4) if(px[i]<200||px[i+1]<200||px[i+2]<200) n++;out.ink=n;}
+    /* the cache: a second writer draws nothing again */
+    const w2=(await mk()),d1=P.picStats().draws;draw(w2.w,w2.pg,[{d:'\u{1F600}'},{d:'\u4E2D'}]);out.again=P.picStats().draws-d1;
+    /* an astral right-to-left script stays in logical order */
+    const ad='\u{1E921}\u{1E922}\u{1E923}',ab=P.picBitmap({...base,d:ad,rtl:true});
+    if(ab){const w3=await mk(),g3=draw(w3.w,w3.pg,[{d:ad,rtl:true}]);w3.w.twinsDone();const T3=await t3(await w3.w.doc.save());out.adlam=g3[0].map(x=>T3[0].cm[x.code]).join('')===ad;}
+    /* no pictures, no Type3 */
+    const w4=await mk();w4.w.twinsDone();out.none=(await t3(await w4.w.doc.save())).length;
+    /* a forced failure: null, counted, and the file stays valid */
+    const w5=await mk();P.picForce(true);const bad=w5.w.picGlyph('',{...base,d:'\u{1F601}'});P.picForce(false);w5.w.twinsDone();
+    out.fail={nul:bad===null,chars:w5.w.notes.chars,t3:(await t3(await w5.w.doc.save())).length};
+    /* a pool rolls over: 253 singles fill the first pool but one code, and a two-glyph unit starts the second */
+    const w6=await mk(),g6=[];
+    for(let i=0;i<253;i++) g6.push(w6.w.picGlyph('',{...base,d:String.fromCodePoint(0x4E00+i)}));
+    const dv=w6.w.picGlyph('',{...base,d:'\u0915\u094D\u0937\u093F'});g6.push(dv);
+    w6.w.twinsDone();const T6=await t3(await w6.w.doc.save());
+    out.roll={pools:T6.length,n0:Object.keys(T6[0]?.procs||{}).length,n1:Object.keys(T6[1]?.procs||{}).length,dvPools:dv.map(x=>x.pool),bad:T6.some(F=>Object.keys(F.procs).some(c=>+c===0||+c===32)),one:g6.filter(g=>!g).length};
+    return out;});
+   if(!rpg.t3){skips.push('picture glyph rasterizer checks (no emoji or CJK font on this machine)');console.log('SKIP picture glyph rasterizer checks',JSON.stringify(rpg.gate));}
+   else{
+    ok('the rasterizer draws a unit once per distinct string and the glyph list is shared by repeats',rpg.draws===8&&rpg.same,rpg);
+    ok('the pools hold one Type3 font with a marker name, Folio\u2019s FontMatrix, a real FontBBox and Widths from FirstChar to LastChar',rpg.t3===1&&rpg.name==='/FolioPics1'&&rpg.fm.join()==='0.001,0,0,0.001,0,0'&&rpg.wl&&rpg.bbox[2]>rpg.bbox[0]&&rpg.bbox[3]>rpg.bbox[1],rpg);
+    ok('no glyph uses code 0 or 32, and every CharProc has an entry in the ToUnicode map unless it is a tail',rpg.codes.every(c=>c>0&&c<256&&c!==32)&&rpg.cmcodes.length>0,[rpg.codes,rpg.cmcodes]);
+    ok('an emoji is a color glyph (d0 with an SMask), Chinese a 1-bit mask (d1, ImageMask, no Decode)',rpg.kinds[0][0]==='d0'&&rpg.imgs[0][0].sm&&rpg.imgs[0][0].bpc===8&&rpg.kinds[1][0]==='d1'&&rpg.imgs[1][0].mask&&rpg.imgs[1][0].bpc===1&&!rpg.imgs[1][0].dec&&!rpg.imgs[1][0].sm,[rpg.kinds,rpg.imgs.slice(0,2)]);
+    ok('text of the pictures: the emoji, Chinese, ❤ without its selector, the family whole',rpg.text[0]==='\u{1F600}'&&rpg.text[1]==='\u4E2D'&&rpg.text[8]==='\u2764'&&rpg.text[9]==='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',rpg.text);
+    ok('a Devanagari conjunct is a picture and a tail: the tail draws nothing and takes 2/1000 em, the picture is that much narrower',rpg.ndev===2&&/^2 0 d0\s*$/.test(rpg.tail)&&rpg.wid[2][1]===2&&rpg.devText[0]==='\u0915'&&rpg.devText[1]==='\u094D\u0937\u093F'&&rpg.kinds[2][0]==='d1',[rpg.tail,rpg.wid[2],rpg.devText]);
+    ok('Widths hold each glyph\u2019s advance',rpg.wid.every((a,i)=>a.every((v,j)=>Math.abs(v-rpg.ew[i][j])<0.01)),[rpg.wid,rpg.ew]);
+    ok('Arabic: one picture, in visual order (a word reversed, digits after it staying in order)',rpg.counts[3]===1&&rpg.text[3]==='\u0627\u0628\u062D\u0631\u0645'&&rpg.text[4]==='123 \u0627\u0628\u062D\u0631\u0645',[rpg.text[3],rpg.text[4]]);
+    ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
+    ok('a stretch over 63 units is cut into slices of at most 63 units, none starting with whitespace, that read as the whole in visual order',rpg.counts[7]>=2&&rpg.sliceTx.every(x=>x.length<=63&&!/^\s/.test(x))&&rpg.sliceTx.join('')===rpg.longExp,[rpg.counts[7],rpg.sliceTx,rpg.longExp]);
+    ok('a pool takes 254 glyphs and a unit stays whole in one pool: 253 singles, then a two-glyph unit opens the second pool',rpg.roll.pools===2&&rpg.roll.n0===253&&rpg.roll.n1===2&&rpg.roll.dvPools.every(x=>x===1)&&!rpg.roll.bad&&rpg.roll.one===0,rpg.roll);
+    ok('PDF.js reads the pictures\u2019 text (emoji and Chinese) from the saved file',rpg.pjs.includes('\u{1F600}')&&rpg.pjs.includes('\u4E2D'),rpg.pjs);
+    ok('PDF.js draws the glyph images of the page (ink on the page)',rpg.ink>300,rpg.ink);
+    ok('a second writer draws nothing again for strings the cache holds',rpg.again===0,rpg.again);
+    ok('a writer with no pictures makes no Type3 font',rpg.none===0,rpg.none);
+    ok('a rasterizer failure gives null (the "?" fallback), is counted in notes.chars and leaves a valid file with no Type3 font made from it',rpg.fail.nul&&rpg.fail.chars===1&&rpg.fail.t3===0,rpg.fail);
+    if(rpg.adlam!==undefined) ok('an Adlam word (astral, right to left) keeps its logical order in the ToUnicode map',rpg.adlam===true,rpg.adlam);
+   }
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));

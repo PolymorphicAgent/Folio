@@ -320,21 +320,21 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
   - ppemFor(widthEm,heightEm,sizePt): Q2's area and side caps, null when the 64 floor can't meet them;
   - markSplit(text): Q4c's split, or one glyph marked mark-led, or one glyph;
   - slices(clusters,max=63): Q4d.
-- [ ] B2 The rasterizer (Q2): its canvas, Measure.specAt, the two passes and colorOf, trimming and packing, the fallbacks, the cross-build cache.
-- [ ] B3 The visual order (Q4b):
+- [x] B2 The rasterizer (Q2): its canvas, Measure.specAt, the two passes and colorOf, trimming and packing, the fallbacks, the cross-build cache.
+- [x] B3 The visual order (Q4b):
   - the hidden span and the clusters ordered by Range.getClientRects;
   - BMP right-to-left clusters reversed, astral-only stretches left logical;
   - brackets mirrored;
   - Q4a applied per cluster before any reversal;
   - Q4d's cut columns from the same positions.
-- [ ] B4 `PdfWriter.prototype.picGlyph(key,{d,s,css,bold,italic,kern,size})`, synchronous (mixedRuns has awaited the fonts):
+- [x] B4 `PdfWriter.prototype.picGlyph(key,{d,s,css,bold,italic,kern,size})`, synchronous (mixedRuns has awaited the fonts):
   - measures the width as Measure.raw does;
   - allocates a unit's codes together (Q3);
   - registers the image XObject(s) and the CharProc at once;
   - records each code's text for ToUnicode;
   - returns `[{ref,code,w,markLed}]` in order;
   - uses the cross-build bitmap cache.
-- [ ] B5 picsDone, wrapping twinsDone at the end of glyphs.js (Q3).
+- [x] B5 picsDone, wrapping twinsDone at the end of glyphs.js (Q3).
 - [ ] B6 tests/browser/check_pdf.py, with each item usable by the later checks:
   - **q.t3:**
     - Type3 fonts found by walking page /Resources, Annots' /AP /N /Resources and nested form XObjects, keyed by object number (objgen), with where each was found;
@@ -507,8 +507,10 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 - Step 2 B1 done (unit 679 passed, 0 failed; seven mutations of glyphs.js each failed a row). src/glyphs.js (last in build.sh's ORDER, on its own line; docs/files.md row) holds the pure block 'Picture glyphs', registered in build_harness after the pdffonts block. Names: picState, picCodes(st,n) (state {pool,used}, returns {pool,codes} or null for n over 254), picU16, cmapText1([[code,text]]), charProcText(kind 'd1'|'d0'|'tail',wx,box,imgName), maskDict, packMask, colorShare and colorOf, type3Desc({code,w,box?}[]), ppemBucket and ppemFor, markSplit (returns {k:'one'|'led'|'split',t,tail?}), slices(texts,max) (returns [{a,b,t}] cluster ranges and text, or null). All are on page.py's __fp line (every one is a function). Unit rows 'v1.4.1: picture glyph pools' in run_unit_tests.py.
 - Step 2 B1 check: read glyphs.js against Q2 to Q4 (no defects); a mutation of the color tolerance from 48 to 60 passed every row, so a row now pins the boundary (48 kept, 49 not); unit 680 passed, 0 failed.
 
+- Step 2b (B2 to B5) done. src/glyphs.js, after the pure block: PicR/picBitmap/picDraw (B2), picClusters/picCls/picVisual/picPlan (B3), PdfWriter.picGlyph and picsDone, the latter run from a twinsDone wrapper (B4, B5). text.js: Measure.raw (the cached whole-string measure, which Measure.w now ends in) and Measure.specAt(o,px) (spec is specAt(o,100)). page.py __fp gained picBitmap, picClusters, picVisual, picPlan, picForce, picStats. Smoke part 2 section 'The picture rasterizer, the visual order, picGlyph and picsDone' (before 'Ligature glyphs'): gate on emoji d0 and Chinese d1, then pdf-lib reads back the Type3 fonts (Widths, FontBBox, marker, ToUnicode, CharProcs, images), PDF.js text and ink, cache, no pictures, forced failure, pool rollover. B6 and B7a (check_pdf's q.t3 and q.inkx, pdfium readers) are not done; the section reads the file with pdf-lib in the page instead.
+- B2 to B5 choices (Claude's): picGlyph(key,P) with P={d,rtl,css,bold,italic,kern,size}; css is the family stack (the caller passes fontOf(o).css, or the stack without the PDF font), the glyph key holds key, style, kerning, the size bucket, rtl and d; it returns [{ref (the pool's font ref),pool,code,w (em),markLed,tail}] or null, and it counts notes.chars itself when it returns null (the caller writes "?" and must not count again). The cross-build cache holds the raw packed bitmaps (max 2000 units and 96 MB, oldest out), each build compresses them again (there is no pako global). A piece's glyph advance is its share of the canvas width at the drawing size; slice cuts come from the span's cluster left edges at 100 px; an astral-only right-to-left stretch is never sliced by position (known limit). Neutral clusters (brackets) are mirrored only between two right-to-left clusters (digits count as right-to-left there), at a stretch's end they stay (they draw left to right). The mark split applies to color glyphs too. picsDone gives a minimal Type3 font when a pool can't be assembled. picForce(true) is the test switch that makes the rasterizer throw.
 ## Next step
-Step 2, B2 (the rasterizer: its canvas, Measure.specAt, the two passes with colorOf, trimming and packing with packMask, the fallbacks, the cross-build cache), then B3 to B7a. The pure block is done; the later parts of glyphs.js go below `/* ===== end of picture glyphs`. Add each new name to page.py's __fp line in the commit that defines it.
+Step 2 B6 (check_pdf.py: q.t3, ToUnicode parser, q.inkx, group forms, facts() fallback keys) and B7a (reader checks with pdfium and PDF.js on hand-composed pages, PDF.js 5 run), then step 3. glyphs.js's later parts (planRuns, preload, mixedWidth, mixedRuns, the run writer) go after picsDone; add each new name to page.py's __fp line in the commit that defines it.
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

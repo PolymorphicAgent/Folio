@@ -132,3 +132,218 @@ function slices(texts,max=63){
   return out;
 }
 /* ===== end of picture glyphs */
+
+/* ===== The rasterizer (v1.4.1, B2 and B3) =====
+   A unit (a string no font holds, or a right-to-left stretch, or a shaping run) is drawn on a canvas of its own with the object's font
+   stack, twice (a black fill, then white); picBitmap turns the passes into the pieces a Type3 font holds. A piece is {w, box, kind, ...}:
+   w the advance and box [llx,lly,urx,ury] the image's place, in thousandths of an em, kind 'd0' (color: RGB with an alpha) or 'd1' (a 1-bit
+   mask that takes the text color), with its text for ToUnicode. A unit has one piece, except a right-to-left stretch whose text is over 63
+   UTF-16 units, which is cut into slices at its spaces (Q4d). Everything is synchronous: the caller has awaited document.fonts.load. */
+const PicR={cv:null,draws:0,fail:false,cache:new Map(),bytes:0};
+const PIC_CACHE_BYTES=96e6,PIC_CACHE_N=2000;
+const picForce=on=>{PicR.fail=!!on;};/* test switch: the rasterizer throws, so every picture falls back to "?" */
+const picStats=()=>({draws:PicR.draws,cached:PicR.cache.size,bytes:PicR.bytes});
+const picSpec=(P,px)=>`${P.italic?'italic ':''}${P.bold?700:400} ${px}px ${P.css}`;
+function picSetup(ctx,spec,kern){
+  ctx.font=spec;ctx.direction='ltr';ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  try{ctx.textRendering='geometricPrecision';}catch(e){}
+  try{ctx.fontKerning=kern==='none'?'none':'auto';}catch(e){}
+  if('lang' in ctx){try{ctx.lang=document.documentElement.lang||'inherit';}catch(e){}}
+}
+/* The grapheme clusters of d in logical order with their left and right edges on screen in em ({g,x0,x1}, x null for a cluster that
+   takes no room): the string is laid out by the browser in a hidden span (never display:none, which gives no rectangles) in the
+   object's font, left to right, and each cluster measured with a Range. This is how the visual order of a right-to-left stretch is
+   found without bidi code. */
+function picClusters(d,P){
+  const sp=document.createElement('span'),node=document.createTextNode(d),out=[];
+  sp.style.cssText='position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;direction:ltr;unicode-bidi:normal;font-variant-ligatures:none;font-kerning:'+(P.kern==='none'?'none':'auto');
+  sp.style.font=picSpec(P,100);
+  sp.append(node);document.body.append(sp);
+  try{
+    const base=sp.getBoundingClientRect().left,rg=document.createRange();let off=0;
+    for(const g of graphemes(d)){
+      rg.setStart(node,off);rg.setEnd(node,off+g.length);off+=g.length;
+      const rs=[...rg.getClientRects()].filter(r=>r.width>0);
+      out.push(rs.length?{g,x0:(Math.min(...rs.map(r=>r.left))-base)/100,x1:(Math.max(...rs.map(r=>r.right))-base)/100}:{g,x0:null,x1:null});
+    }
+  }finally{sp.remove();}
+  return out;
+}
+/* A cluster's bidi kind: 'R' strong right-to-left, 'D' a digit (acts as R next to a neutral), 'L' strong left-to-right, 'N' neutral */
+function picCls(g){
+  const R=PU_RX,ch=String.fromCodePoint(g.codePointAt(0));
+  if(R.an.test(ch)) return 'D';
+  if((R.rtlSc.test(ch)&&/\p{L}/u.test(ch))||R.rtlPunct.test(ch)) return 'R';
+  if(/\p{Nd}/u.test(ch)) return 'D';
+  if(R.letter.test(ch)) return 'L';
+  return 'N';
+}
+const picCT=g=>picText('\u2603'+g).slice(1);/* a cluster's text, whitespace kept (picText cuts leading whitespace) */
+/* The texts of a right-to-left stretch's clusters in the order they appear on screen, left to right (Q4b): each cluster's text is
+   picText'd, the characters of a BMP right-to-left cluster reversed, and a neutral cluster (a bracket) between two right-to-left
+   ones mirrored, as drawn. A stretch of only astral right-to-left clusters stays in logical order (readers don't reverse surrogates).
+   Returns [{g,t,x0,x1,i}] in visual order. */
+function picVisual(cl){
+  const K=cl.map(c=>picCls(c.g)),n=cl.length,R=k=>k==='R'||k==='D';
+  const it=cl.map((c,i)=>{
+    let t=picCT(c.g);
+    if(K[i]==='R'&&c.g.codePointAt(0)<=0xFFFF) t=[...t].reverse().join('');
+    else if(K[i]==='N'){
+      let a=i-1,b=i+1;while(a>=0&&K[a]==='N') a--;while(b<n&&K[b]==='N') b++;
+      if(a>=0&&b<n&&R(K[a])&&R(K[b])) t=mirrorRtl(t);
+    }
+    return {g:c.g,t,x0:c.x0,x1:c.x1,i};
+  });
+  const rs=K.map((k,i)=>k==='R'?i:-1).filter(i=>i>=0);
+  if(rs.length&&rs.every(i=>cl[i].g.codePointAt(0)>0xFFFF)) return it;
+  /* stable order by left edge; a cluster that takes no room keeps its place after the one before it */
+  let last=-1;const key=it.map(c=>{if(c.x0!=null) last=c.x0;return last;});
+  return it.map((c,i)=>({c,k:key[i],i})).sort((a,b)=>a.k-b.k||a.i-b.i).map(o=>o.c);
+}
+/* What a unit is made of: [{t,b0,b1,a,b}], one per piece, t the piece's text, b0 and b1 its edges in em (null for a unit drawn whole).
+   Null when the text is too long for a unit that can't be sliced. */
+function picPlan(P,total){
+  if(!P.rtl){
+    const t=picText(P.d);
+    return t.length>63?null:[{t,b0:0,b1:total}];
+  }
+  const vis=picVisual(picClusters(P.d,P)),texts=vis.map(c=>c.t),one=texts.join('').replace(/^\s+/,'');
+  if(one.length<=63) return [{t:one,b0:0,b1:total}];
+  const sl=slices(texts,63);
+  if(!sl) return null;
+  const E=sl.map((s,k)=>{
+    if(!k) return 0;
+    const xs=vis.slice(s.a,s.b).map(c=>c.x0).filter(x=>x!=null);
+    return xs.length?Math.min(...xs):null;
+  });
+  let prev=0;
+  for(let k=0;k<E.length;k++){if(E[k]==null||E[k]<prev) E[k]=prev;if(E[k]>total) E[k]=total;prev=E[k];}
+  return sl.map((s,k)=>({t:s.t,b0:E[k],b1:k+1<sl.length?E[k+1]:total}));
+}
+/* Draws a unit and cuts it into pieces. P: {d,rtl,css,bold,italic,kern,size}. Returns {pieces,bytes} or throws. */
+function picDraw(P){
+  const cv=PicR.cv||(PicR.cv=document.createElement('canvas'));
+  cv.width=cv.height=1;
+  const ctx=cv.getContext('2d',{alpha:true,willReadFrequently:true});
+  picSetup(ctx,picSpec(P,256),P.kern);
+  const m=ctx.measureText(P.d),pad=0.08,total0=m.width/256;
+  const Lm=Math.max(m.actualBoundingBoxLeft||0,0)/256+pad,Rm=Math.max(m.width,m.actualBoundingBoxRight||0)/256+pad;
+  const Am=Math.max(m.actualBoundingBoxAscent||0,m.fontBoundingBoxAscent||0,0)/256+pad,Dm=Math.max(m.actualBoundingBoxDescent||0,m.fontBoundingBoxDescent||0,0)/256+pad;
+  const plan=picPlan(P,total0);
+  if(!plan) throw new Error('unit too long');
+  let ppem=ppemFor(Lm+Rm,Am+Dm,P.size||12);
+  if(!ppem) throw new Error('unit too big');
+  let ox,oy,cw,ch;
+  for(;;){
+    ox=Math.ceil(Lm*ppem);oy=Math.ceil(Am*ppem);cw=ox+Math.ceil(Rm*ppem);ch=oy+Math.ceil(Dm*ppem);
+    if(cw*ch<=PIC_MAXPX&&cw<=PIC_MAXSIDE&&ch<=PIC_MAXSIDE) break;
+    ppem=Math.floor(ppem*0.98);if(ppem<PIC_MINPPEM) throw new Error('unit too big');
+  }
+  cv.width=cw;cv.height=ch;
+  picSetup(ctx,picSpec(P,ppem),P.kern);
+  const total=ctx.measureText(P.d).width/ppem;
+  ctx.fillStyle='#000';ctx.fillText(P.d,ox,oy);
+  const blk=ctx.getImageData(0,0,cw,ch).data;
+  ctx.clearRect(0,0,cw,ch);ctx.fillStyle='#fff';ctx.fillText(P.d,ox,oy);
+  const wht=ctx.getImageData(0,0,cw,ch).data;
+  PicR.draws++;
+  const color=colorOf(blk,wht),thr=color?1:128;
+  cv.width=cv.height=1;/* the canvas is let go */
+  const pieces=[];let bytes=0;
+  const edge=k=>k<=0?0:k>=plan.length?cw:Math.round(ox+Math.min(plan[k].b0,total)*ppem);
+  for(let k=0;k<plan.length;k++){
+    const pl=plan[k],c0=edge(k),c1=k+1<plan.length?edge(k+1):cw;
+    let x0=cw,x1=-1,y0=ch,y1=-1;
+    for(let y=0;y<ch;y++){
+      const row=y*cw*4;
+      for(let x=c0;x<c1;x++) if(blk[row+x*4+3]>=thr){if(x<x0) x0=x;if(x>x1) x1=x;if(y<y0) y0=y;if(y>y1) y1=y;}
+    }
+    if(x1<0) throw new Error('blank');
+    const w=x1-x0+1,h=y1-y0+1,org=ox+(k?pl.b0:0)*ppem,alpha=new Uint8Array(w*h);
+    let rgb=null,mask=null;
+    if(color) rgb=new Uint8Array(w*h*3);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const s=((y0+y)*cw+x0+x)*4,i=y*w+x;
+      alpha[i]=blk[s+3];
+      if(rgb){rgb[i*3]=blk[s];rgb[i*3+1]=blk[s+1];rgb[i*3+2]=blk[s+2];}
+    }
+    if(!color) mask=packMask(alpha,w,h,128);
+    const r2=v=>Math.round(v*100)/100,th=v=>r2(v*1000/ppem);
+    const wv=r2(((k+1<plan.length?plan[k+1].b0:total)-(k?pl.b0:0))*1000);
+    pieces.push({t:pl.t,w:wv,box:[th(x0-org),th(oy-(y1+1)),th(x1+1-org),th(oy-y0)],kind:color?'d0':'d1',iw:w,ih:h,rgb,alpha:color?alpha:null,mask});
+    bytes+=(rgb?rgb.length+alpha.length:mask.length);
+  }
+  return {pieces,bytes,ppem};
+}
+/* The bitmap record of a unit, from the cache or drawn (null when it can't be: the caller writes "?" and counts it). The cache keeps
+   what Print, Page images and a second download would draw again, bounded by count and bytes. */
+function picBitmap(P){
+  const key=[P.italic?1:0,P.bold?1:0,P.kern==='none'?0:1,ppemBucket(P.size||12),P.rtl?1:0,P.css,P.d].join('\u0001'),C=PicR.cache;
+  let rec=C.get(key);
+  if(rec){C.delete(key);C.set(key,rec);return rec;}
+  try{
+    if(PicR.fail) throw new Error('forced');
+    rec=picDraw(P);
+  }catch(e){return null;}
+  C.set(key,rec);PicR.bytes+=rec.bytes;
+  for(const [k,v] of C){if(C.size<=PIC_CACHE_N&&PicR.bytes<=PIC_CACHE_BYTES||C.size<=1) break;C.delete(k);PicR.bytes-=v.bytes;}
+  return rec;
+}
+/* ===== Picture glyph pools in a file (v1.4.1, B4 and B5) =====
+   A writer keeps its pools in this.picPools: {ref (reserved when the pool opens), glyphs:[{code,w,box,text,proc,img}]}; the Type3
+   dictionaries are assembled by picsDone, at the end of the build (twinsDone calls it). */
+const r2p=v=>Math.round(v*100)/100;
+PdfWriter.prototype.picGlyph=function(key,P){
+  const ctx=this.doc.context,k=[key||'',P.italic?1:0,P.bold?1:0,P.kern==='none'?0:1,ppemBucket(P.size||12),P.rtl?1:0,P.css,P.d].join('\u0001'),M=this.pics||(this.pics=new Map());
+  let G=M.get(k);
+  if(G) return G;
+  const rec=picBitmap(P);
+  if(!rec){this.notes.chars++;return null;}
+  const gl=[];
+  for(const pc of rec.pieces){/* the mark split (Q4c): a picture whose text holds a nonspacing mark is a head glyph and a 2/1000 em tail */
+    const sp=markSplit(pc.t);
+    if(sp.k==='split'&&pc.w>2) gl.push({pc,w:r2p(pc.w-2),text:sp.t,led:false},{pc:null,w:2,text:sp.tail,tail:true});
+    else gl.push({pc,w:pc.w,text:pc.t,led:sp.k==='led'});
+  }
+  const out=[],al=picCodes(this.picSt||(this.picSt=picState()),gl.length);
+  if(!al){this.notes.chars++;return null;}
+  const pools=this.picPools||(this.picPools=[]);
+  while(pools.length<=al.pool) pools.push({ref:ctx.nextRef(),glyphs:[]});
+  const pool=pools[al.pool];
+  gl.forEach((g,j)=>{
+    const c=al.codes[j];
+    let img=null,proc;
+    if(g.tail) proc=charProcText('tail',2);
+    else{
+      const pc=g.pc,nm='Im'+c;
+      if(pc.kind==='d0'){
+        const sm=ctx.register(ctx.flateStream(pc.alpha,{Type:'XObject',Subtype:'Image',Width:pc.iw,Height:pc.ih,ColorSpace:'DeviceGray',BitsPerComponent:8}));
+        img=ctx.register(ctx.flateStream(pc.rgb,{Type:'XObject',Subtype:'Image',Width:pc.iw,Height:pc.ih,ColorSpace:'DeviceRGB',BitsPerComponent:8,SMask:sm}));
+      }else img=ctx.register(ctx.flateStream(pc.mask,maskDict(pc.iw,pc.ih)));
+      proc=charProcText(pc.kind,g.w,pc.box,nm);
+    }
+    pool.glyphs.push({code:c,w:g.w,box:g.tail?undefined:g.pc.box,text:g.text,proc:ctx.register(ctx.flateStream(proc)),img});
+    out.push({ref:pool.ref,pool:al.pool,code:c,w:g.w/1000,markLed:!!g.led,tail:!!g.tail});
+  });
+  M.set(k,out);
+  return out;
+};
+/* Assembles the Type3 fonts of the pools (synchronous, and it never throws: a pool that can't be assembled gets a minimal valid font, so no
+   reserved reference is left empty) */
+PdfWriter.prototype.picsDone=function(){
+  const ctx=this.doc.context;
+  (this.picPools||[]).forEach((P,i)=>{
+    let dict;
+    try{
+      const D=type3Desc(P.glyphs.map(g=>({code:g.code,w:g.w,box:g.box}))),CP={},XO={};
+      for(const g of P.glyphs){CP['g'+g.code]=g.proc;if(g.img) XO['Im'+g.code]=g.img;}
+      dict=ctx.obj({Type:'Font',Subtype:'Type3',Name:'FolioPics'+(i+1),FontBBox:D.FontBBox,FontMatrix:D.FontMatrix,CharProcs:CP,Encoding:{Type:'Encoding',Differences:D.Differences},
+        FirstChar:D.FirstChar,LastChar:D.LastChar,Widths:D.Widths,Resources:{XObject:XO},ToUnicode:ctx.register(ctx.flateStream(cmapText1(P.glyphs.map(g=>[g.code,g.text]))))});
+    }catch(e){
+      console.warn('Folio: a picture font could not be assembled',e);
+      dict=ctx.obj({Type:'Font',Subtype:'Type3',Name:'FolioPics'+(i+1),FontBBox:[0,0,1000,1000],FontMatrix:[0.001,0,0,0.001,0,0],CharProcs:{},Encoding:{Type:'Encoding',Differences:[]},FirstChar:0,LastChar:0,Widths:[0],Resources:{}});
+    }
+    ctx.assign(P.ref,dict);
+  });
+};
+{const tw0=PdfWriter.prototype.twinsDone;PdfWriter.prototype.twinsDone=function(){tw0?.call(this);this.picsDone();};}
