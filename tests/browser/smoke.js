@@ -2482,7 +2482,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
-    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],info:{},found:[],annots:[]};}};
+    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],t3:{},grp:[],inkx:[],err:['check_pdf failed'],info:{},found:[],annots:[]};}};
   const p7=await b.newPage({viewport:{width:1400,height:900}});
   p7.on('pageerror',e=>errs.push(e.message));
   await p7.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -4458,6 +4458,66 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a writer with no pictures makes no Type3 font',rpg.none===0,rpg.none);
     ok('a rasterizer failure gives null (the "?" fallback), is counted in notes.chars and leaves a valid file with no Type3 font made from it',rpg.fail.nul&&rpg.fail.chars===1&&rpg.fail.t3===0,rpg.fail);
     if(rpg.adlam!==undefined) ok('an Adlam word (astral, right to left) keeps its logical order in the ToUnicode map',rpg.adlam===true,rpg.adlam);
+   }
+  }
+  /* ----- Picture glyphs read by other readers (v1.4.1, B6 and B7a): hand-composed pages of Type3 pictures, read back with pikepdf, pdfium and the suite's PDF.js ----- */
+  {
+   const rdr=await e17(async()=>{try{
+    const f=__f,P=__fp,css='Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',base={css,bold:false,italic:false,kern:'none',size:24};
+    const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const ctx=w.doc.context,out={cases:[]};
+    const AR='مرحبا',long=Array(20).fill(AR).join(' ');
+    const hx=g=>g.map(x=>x.code.toString(16).padStart(2,'0')).join('');
+    /* a case: its units on their own page in the pool's font, at a size, in a color */
+    const page=(units,sz,rg,pw=400,ph=200)=>{
+     const pg=w.doc.addPage([pw,ph]),gs=units.map(u=>w.picGlyph('',{...base,size:sz,...u})),flat=gs.flat().filter(Boolean);
+     if(flat.length){pg.node.set(PDFLib.PDFName.of('Resources'),ctx.obj({Font:{F1:flat[0].ref}}));
+      pg.node.addContentStream(ctx.register(ctx.flateStream(`BT /F1 ${sz} Tf ${rg} 20 ${ph-sz-30} Td <${hx(flat.filter(g=>g.pool===flat[0].pool))}> Tj ET`)));}
+     return gs;};
+    const gate=P.picBitmap({...base,d:'\u{1F600}'})?.pieces[0].kind;
+    out.gate=gate;
+    if(gate!=='d0') return out;
+    const AD='\u{1E921}\u{1E922}\u{1E923}',cases=[['emoji',[{d:'\u{1F600}'}],60,'0 g'],['family',[{d:'\u{1F468}‍\u{1F469}‍\u{1F467}'}],60,'0 g'],['han',[{d:'中'}],60,'1 0 0 rg'],['dev',[{d:'क्षि'}],60,'0 g'],
+     ['long',[{d:long,rtl:true}],16,'0 g']];
+    if(P.picBitmap({...base,d:AD,rtl:true})) cases.push(['adlam',[{d:AD,rtl:true}],60,'0 g']);
+    for(const [nm,u,sz,rg] of cases){const gs=page(u,sz,rg).flat().filter(Boolean);out.cases.push({nm,n:gs.length,led:gs.some(g=>g.markLed)});}
+    /* the compiled path (a small mask, under 1000 px) next to a dense glyph over 1000 px (a wide Arabic stretch at a large size) */
+    {const pg=w.doc.addPage([400,260]),a=w.picGlyph('',{...base,size:12,d:'\u4E00'}),b=w.picGlyph('',{...base,size:60,d:AR+' '+AR+' '+AR,rtl:true}),all=[...a,...b];
+     pg.node.set(PDFLib.PDFName.of('Resources'),ctx.obj({Font:{F1:all[0].ref}}));
+     pg.node.addContentStream(ctx.register(ctx.flateStream(`BT /F1 12 Tf 30 220 Td <${hx(a)}> Tj ET BT /F1 60 Tf 30 60 Td <${hx(b)}> Tj ET`)));
+     out.cases.push({nm:'sizes',n:a.length+b.length});}
+    /* a picture inside a transparency-group form, as the opacity writers will make it */
+    {const pg=w.doc.addPage([400,200]),g=w.picGlyph('',{...base,size:40,d:'\u{1F600}'}),fm=ctx.register(ctx.flateStream(`BT /F1 40 Tf 20 100 Td <${hx(g)}> Tj ET`,{Type:'XObject',Subtype:'Form',BBox:[0,0,400,200],Group:{S:'Transparency',CS:'DeviceRGB',K:false},Resources:{Font:{F1:g[0].ref}}}));
+     pg.node.set(PDFLib.PDFName.of('Resources'),ctx.obj({XObject:{Fm1:fm}}));pg.node.addContentStream(ctx.register(ctx.flateStream('/Fm1 Do')));out.cases.push({nm:'group',n:1});}
+    w.twinsDone();const bytes=await w.doc.save(),n=out.cases.length;
+    let bin='';for(const c of bytes) bin+=String.fromCharCode(c);out.b64=btoa(bin);
+    const pd=await pdfjsLib.getDocument({data:bytes.slice()}).promise;out.pjs=[];out.ink=[];
+    for(let i=1;i<=n;i++){const pgx=await pd.getPage(i),tc=await pgx.getTextContent();out.pjs.push(tc.items.map(x=>x.str).join(''));
+     const vp=pgx.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d',{willReadFrequently:true});cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+     await pgx.render({canvasContext:cx,viewport:vp}).promise;
+     const d=cx.getImageData(0,0,cv.width,cv.height).data,cnt=(x0,y0,x1,y1)=>{let k=0;for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){const o=(y*cv.width+x)*4;if(d[o]<200||d[o+1]<200||d[o+2]<200) k++;}return k;};
+     out.ink.push({all:cnt(0,0,cv.width,cv.height),small:cnt(20,20,110,60),dense:cnt(30,140,300,230)});}
+    return out;}catch(e){return {fatal:String(e&&e.stack||e)};}});
+   if(rdr.fatal) ok('the reader-check section runs without a thrown error',false,rdr.fatal);
+   else if(!rdr.b64){skips.push('picture glyph reader checks (no emoji font on this machine)');}
+   else{
+    const fR=path.join(D7,'readers-pics.pdf');fs.writeFileSync(fR,Buffer.from(rdr.b64,'base64'));
+    const nR=rdr.cases.length,ix=Object.fromEntries(rdr.cases.map((c,i)=>[c.nm,i])),AR='\u0645\u0631\u062D\u0628\u0627',long=Array(20).fill(AR).join(' ');
+    const FR=facts(fR,{t3:1,grp:1,px:[[ix.emoji,30,50,130,130],[ix.han,30,50,130,130],[ix.sizes,20,20,110,60],[ix.sizes,30,80,300,200]],inkx:{boxes:[[ix.han,0,0,400,200],[ix.long,0,0,400,200]]}});
+    const T3=Object.values(FR.t3||{}),F3=T3[0]||{glyphs:{},tu:{},tj:[],where:[],fm:[]},kd=c=>F3.glyphs[c]||{},tjAll=F3.tj.flat(),pt=i=>String(FR.text[i]||'').replace(/\s+/g,' ').trim();
+    const exp={emoji:'\u{1F600}',family:'\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',han:'\u4E2D',dev:'\u0915\u094D\u0937\u093F',long,adlam:'\u{1E921}\u{1E922}\u{1E923}'},ks=['emoji','family','han','dev','long',...(ix.adlam!==undefined?['adlam']:[])];
+    ok('the reader file has one Type3 pool font with Folio\u2019s marker name and FontMatrix, found on the first page and inside the transparency form, and every code in its text strings is a real code (not 0 or 32)',T3.length===1&&F3.name==='/FolioPics1'&&F3.where.includes('page0')&&F3.where.some(x=>/^form:/.test(x))&&tjAll.length>5&&tjAll.every(c=>c>0&&c<256&&c!==32)&&F3.fm.join()==='0.001,0,0,0.001,0,0'&&!(FR.err||[]).length,[T3.length,F3.name,F3.where,FR.err]);
+    ok('q.t3 reads the glyphs: the emoji and the family are d0 with an SMask, Chinese and the conjunct d1 with an ImageMask, the tail a d0 with no image',kd(1).kind==='d0'&&kd(1).img?.smask&&kd(2).kind==='d0'&&kd(2).img?.smask&&kd(3).kind==='d1'&&kd(3).img?.mask&&!kd(3).img.smask&&kd(4).kind==='d1'&&kd(5).kind==='d0'&&kd(5).img===null&&/^\s*2 0 d0/.test(kd(5).body),[1,2,3,4,5].map(kd));
+    ok('the ToUnicode map, as the check parses it, splits the conjunct (consonant, then the mark tail), maps the others whole and keeps the Arabic in visual order',F3.tu?.[1]===exp.emoji&&F3.tu[2]===exp.family&&F3.tu[3]===exp.han&&F3.tu[4]==='\u0915'&&F3.tu[5]==='\u094D\u0937\u093F'&&F3.tu[6]?.startsWith('\u0627\u0628\u062D\u0631\u0645 ')&&!/\u0645\u0631\u062D\u0628\u0627/.test(F3.tu[6]||''),F3.tu);
+    ok('pdfium reads each case\u2019s logical text from the pictures (emoji, family, Chinese, a Devanagari word, an Arabic stretch cut into slices, Adlam when this machine has a font)',ks.every(k=>pt(ix[k])===exp[k]),ks.map(k=>[k,pt(ix[k])]));
+    ok('PDF.js ('+(PDFJS3?'3.11':'the stand-in')+') reads the same logical text from the pictures',ks.every(k=>String(rdr.pjs[ix[k]]).replace(/\s+/g,' ').trim()===exp[k]),rdr.pjs);
+    ok('pdfium draws the emoji in color (its box has spread RGB means) and the Chinese character in the fill color red',Math.max(...FR.px[0].slice(1,4))-Math.min(...FR.px[0].slice(1,4))>=15&&FR.px[1][1]>FR.px[1][2]+15&&Math.abs(FR.px[1][2]-FR.px[1][3])<8,FR.px);
+    ok('PDF.js draws the pictures of every case (ink on each page)',rdr.ink.every(x=>x.all>300),rdr.ink);
+    const gW=Object.values(F3.glyphs).map(g=>g.img?.w||0);
+    ok('a small mask (\u4E00 at 12 pt, PDF.js\u2019s compiled path) and a mask over 1000 px wide both draw, in PDF.js and in pdfium',gW.some(w=>w>0&&w<1000)&&gW.some(w=>w>1000)&&rdr.ink[ix.sizes].small>=8&&rdr.ink[ix.sizes].dense>1000&&FR.px[2][0]<128&&FR.px[3][0]<128,[gW,rdr.ink[ix.sizes],FR.px.slice(2)]);
+    ok('q.grp finds the transparency-group form, its BBox and the one Tj it draws, and q.t3 follows the pool font into it',(FR.grp||[]).length===1&&FR.grp[0].bbox.join()==='0,0,400,200'&&FR.grp[0].tj===1,FR.grp);
+    {const I=FR.inkx||[],h=I[0]?.file,l=I[1]?.file;
+     ok('q.inkx gives the ink edges of a page in pdfium\u2019s render: the character starts at its Td and ends inside the page, and the Arabic slices are separate runs',!!h&&h.l>=19&&h.l<40&&h.r>h.l+20&&h.r<300&&!!l&&l.runs.length>=2&&l.l>=19&&I[0].shot===null,I);}
+    ok('the reader check\u2019s file is valid for pikepdf and pdfium (every page counted, no errors printed)',FR.n===nR&&FR.text.length===nR&&!(FR.err||[]).length,[FR.n,nR,FR.err]);
    }
   }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
