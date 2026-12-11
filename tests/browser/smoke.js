@@ -7098,6 +7098,59 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const m3=await q1b.evaluate(()=>[...document.querySelectorAll('.menu button')].map(b=>b.textContent.replace(/\s+/g,' ').trim()));
   ok('the sidebar page menu lists Copy, Cut and Paste',m3.some(t=>/^Copy page/.test(t))&&m3.some(t=>/^Cut page/.test(t))&&m3.some(t=>/^Paste/.test(t)),m3);
   await q1b.keyboard.press('Escape');
+  /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
+  {
+  const rcq=await pcOpen('pages.pdf',6);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
+  await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
+  /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
+  await pcFocus(rcq,[1]);await rcq.keyboard.press('Control+c');
+  await rcq.waitForFunction(()=>__f.PageClip.stamp&&!__f.PageClip.pend,null,{timeout:4000}).catch(()=>{});
+  const rcSt0=await rcq.evaluate(()=>__f.PageClip.stamp);
+  const rcSt1=await rcq.evaluate(()=>{
+    const f=__f,o=f.FieldModel.get;window.__rcFm=o;
+    const g=new Promise(r=>{window.__rcGate=r;});
+    f.FieldModel.get=async function(){await g;return o.apply(this,arguments);};
+    return f.PageClip.copy([f.App.pages[2]]).stamp;
+  });
+  await rcPaste(rcSt1);
+  await rcq.evaluate(()=>{__f.PageClip.gen++;window.__rcGate();});/* a newer copy bumps gen: the capture stops */
+  await rcq.waitForTimeout(500);
+  await rcq.evaluate(()=>{__f.FieldModel.get=window.__rcFm;});
+  ok('a paste that waited for a capture that stopped pastes nothing, not the older clip',!!rcSt0&&(await rcN())===6&&(await rcq.evaluate(()=>__f.PageClip.stamp))===rcSt0&&(await rcq.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/Copying stopped/.test(t.textContent)))));
+  /* R3: a copy committed during a paste does not change what that paste puts in */
+  await pcFocus(rcq,[1]);
+  const rcId=await rcq.evaluate(()=>__f.App.pages[1].id);
+  await rcq.evaluate(async()=>{await __f.PageClip.cutPages([__f.App.pages[1]]);});
+  await rcq.evaluate(()=>{const f=__f;f.FormNames.q=new Promise(r=>{window.__rcGate2=r;});window.__rcPp=f.PageClip.paste();});
+  await rcq.waitForTimeout(150);
+  await rcq.evaluate(async()=>{const r=__f.PageClip.copy([__f.App.pages[0]]);await r.done;});
+  await rcq.evaluate(()=>{__f.FormNames.q=Promise.resolve();window.__rcGate2();});
+  const rcIds=await rcq.evaluate(()=>window.__rcPp);
+  ok('a copy committed during a paste does not change that paste: the cut page still returns as itself',Array.isArray(rcIds)&&rcIds[0]===rcId&&(await rcN())===6,[rcIds,rcId]);
+  /* R2: the page menu's Cut writes the stamp, so Ctrl+V puts the page back (written, and refused: the loose path) */
+  for(const [mode,tag] of [['res','written'],['rej','refused']]){
+    await rcq.evaluate(m=>{window.__rcW=null;navigator.clipboard.writeText=t=>{if(m==='rej') return Promise.reject(new Error('no'));window.__rcW=t;return Promise.resolve();};},mode);
+    const id=await rcq.evaluate(()=>__f.App.pages[2].id);
+    await rcq.evaluate(async()=>{await __f.PageClip.cutPages([__f.App.pages[2]]);});
+    await rcq.waitForTimeout(100);
+    const w=await rcq.evaluate(()=>window.__rcW);
+    const n5=await rcN();
+    await rcPaste(w||'');
+    await rcq.waitForFunction(()=>__f.App.pages.length===6,null,{timeout:3000}).catch(()=>{});
+    ok('the page menu’s Cut, stamp '+tag+': Ctrl+V puts the page back with its id',n5===5&&(mode==='rej'||w===(await rcq.evaluate(()=>__f.PageClip.stamp)))&&(await rcq.evaluate(id=>__f.App.pages.some(p=>p.id===id),id)),[n5,w]);
+  }
+  /* A-nits: a keyboard copy clears loose; a cut that cannot remove its pages says it was a copy */
+  await rcq.evaluate(()=>{__f.PageClip.loose=true;});
+  await pcFocus(rcq,[0]);await rcq.keyboard.press('Control+c');await rcq.waitForTimeout(300);
+  ok('a keyboard page copy that writes its stamp clears loose',(await rcq.evaluate(()=>__f.PageClip.loose))===false);
+  await pcFocus(rcq,[1]);
+  await rcq.evaluate(()=>{const f=__f;window.__rcCut=f.PageClip.cutPages([f.App.pages[1]]);f.App.pages.splice(1,1);});/* the pages change before the capture ends */
+  await rcq.evaluate(()=>window.__rcCut);
+  ok('a cut that could not take its pages out says they were copied',await rcq.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/copied, not cut/.test(t.textContent))));
+  await rcq.close();
+  }
   /* within one document: typed values, shared names, links */
   const q2=await pcOpen('form.pdf',1);
   await q2.evaluate(async()=>{

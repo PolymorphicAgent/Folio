@@ -114,13 +114,13 @@ Object.assign(PageClip,{
         recs[p.src]=pcRecs(App.clean,p.src);
       }
     }
-    const snap={pages,assets,vals,srcs,recs,list:list.slice()},done=this.finish(snap,{doc,gen,stamp,cut:!!o.cut,local}).finally(()=>{if(!local&&this.pend?.gen===gen) this.pend=null;});
-    if(!local) this.pend={stamp,gen,done};
+    const snap={pages,assets,vals,srcs,recs,list:list.slice()},fo={doc,gen,stamp,cut:!!o.cut,local,shown:false},done=this.finish(snap,fo).finally(()=>{if(!local&&this.pend?.gen===gen) this.pend=null;});
+    if(!local) this.pend={stamp,gen,done,fo};
     return {stamp,done};
   },
   async finish(snap,o){
     const alive=()=>App.docId===o.doc&&(o.local||this.gen===o.gen)&&!Docs.entry(o.doc)?.parked;
-    const stop=()=>{if((o.local||this.gen===o.gen)&&App.docId!==o.doc) toast('Copying stopped: another document came to the front.');return false;};
+    const stop=()=>{if((o.local||this.gen===o.gen)&&App.docId!==o.doc){o.shown=true;toast('Copying stopped: another document came to the front.');}return false;};
     try{
       const models=await Promise.all(snap.pages.map(p=>FieldModel.get(p)));
       if(!alive()) return stop();
@@ -168,20 +168,24 @@ Object.assign(PageClip,{
   /* The page menu's Copy: the stamp goes to the system clipboard by hand; until that worked, any paste counts */
   menuCopy(list){
     const r=this.copy(list);
-    if(!r) return;
+    if(r) this.writeStamp(r.stamp);
+  },
+  writeStamp(stamp){
     this.loose=true;
-    try{navigator.clipboard.writeText(r.stamp).then(()=>{this.loose=false;},()=>{});}catch(e){}
+    try{navigator.clipboard.writeText(stamp).then(()=>{this.loose=false;},()=>{});}catch(e){}
   },
   /* Cut: copy completely, then take the pages out (one undo step); a later paste into the same document puts them back (a move) */
-  async cut(list,o={}){
+  async cutPages(list,o={}){
     const r=this.copy(list,{cut:true});
-    return !!r&&(await r.done)&&this.removeCut(list,o.side);
+    if(!r) return false;
+    this.writeStamp(r.stamp);/* the page menu's Cut: the stamp goes to the system clipboard by hand, so Ctrl+V can put the pages back */
+    return !!(await r.done)&&this.removeCut(list,o.side);
   },
   removeCut(list,side){
-    const doc=App.docId;
-    if(this.doc!==doc||!pcOk(doc)) return false;
+    const doc=App.docId,fail=()=>{toast('The pages were copied, not cut.');return false;};
+    if(this.doc!==doc||!pcOk(doc)) return fail();
     const live=list.filter(p=>App.pages.includes(p));
-    if(live.length!==list.length||!Pages.remove(live,{msg:'cut'})) return false;
+    if(live.length!==list.length||!Pages.remove(live,{msg:'cut'})) return fail();
     this.mv={ids:live.map(p=>p.id),kept:new Set(fieldNames()),used:false,doc};
     if(side) this.refocus(PageSel.list()[0]?.id);
     return true;
@@ -189,8 +193,11 @@ Object.assign(PageClip,{
   held(){return !!(this.stamp||this.pend);},
   /* Paste after the selection (or the current page). Returns the new pages' ids, or null. o.side: the sidebar's, which keeps the focus on a thumb */
   async paste(o={}){
-    if(this.pend) await this.pend.done.catch(()=>{});
+    const pend=this.pend,want=o.stamp;
+    if(pend) await pend.done.catch(()=>{});
     if(!this.stamp) return null;
+    /* the event named a stamp that never became the held clip (its capture was stopped): the older clip is not what was asked for */
+    if(want&&this.stamp!==want&&!this.loose){if(!pend?.fo?.shown) toast('Copying stopped.');return null;}
     return this.place(this,o);
   },
   /* Put the pages of P (the held clip, or a local capture) into the document in front. Into another document their sources come
@@ -199,7 +206,10 @@ Object.assign(PageClip,{
   async place(P,o={}){
     const doc=App.docId;
     if(!pcOk(doc)) return null;
-    const foreign=P.doc!==doc,live=P===this,fresh=[],newGone=[],newInk=[];
+    /* a copy committed during the awaits below changes the held clip: work from a snapshot of this one */
+    const live=P===this,mv0=live?this.mv:null;
+    P={...P};
+    const foreign=P.doc!==doc,fresh=[],newGone=[],newInk=[];
     const unload=()=>{
       for(const s of fresh){App.sources.delete(s.id);try{s.pdf.destroy();}catch(e){}}
       if(fresh.length) FormNames.rebuild();
@@ -239,7 +249,7 @@ Object.assign(PageClip,{
     await FormNames.q;
     if(!pcOk(doc)){unload();return null;}
     /* the first paste after a cut, while the cut pages are still out, puts the pages themselves back */
-    const mv=live&&!foreign?this.mv:null,move=!!(P.cut&&mv&&!mv.used&&mv.doc===doc&&!P.pages.some(p=>App.pages.some(q=>q.id===p.id)));
+    const mv=live&&!foreign?mv0:null,move=!!(P.cut&&mv&&!mv.used&&mv.doc===doc&&!P.pages.some(p=>App.pages.some(q=>q.id===p.id)));
     if(mv) mv.used=true;
     let pages,idMap=new Map(),vals={},dropped=0;
     if(move){
@@ -345,29 +355,32 @@ document.addEventListener('copy',e=>{
   const w=pcWhere(e);
   if(!w) return;
   const r=PageClip.copy(pcPick(w));
-  if(r){e.clipboardData?.setData('text/plain',r.stamp);e.preventDefault();}
+  if(r){e.clipboardData?.setData('text/plain',r.stamp);PageClip.loose=false;e.preventDefault();}
 });
 document.addEventListener('cut',e=>{
   const w=pcWhere(e);
   if(!w) return;
   const L=pcPick(w),r=PageClip.copy(L,{cut:true});
   if(!r) return;
-  e.clipboardData?.setData('text/plain',r.stamp);e.preventDefault();
+  e.clipboardData?.setData('text/plain',r.stamp);PageClip.loose=false;e.preventDefault();
   r.done.then(ok=>{if(ok) return PageClip.removeCut(L,w==='side');}).catch(()=>{});
 });
 /* a paste event holds our stamp (or the stamp could not be written) */
 function pcWants(e){
   const t=(e.clipboardData?.getData('text/plain')||'').trim();
-  if(!PageClip.held()) return false;
-  return (!!t&&(t===PageClip.stamp||t===PageClip.pend?.stamp))||PageClip.loose;
+  if(!PageClip.held()) return null;
+  if(t&&(t===PageClip.stamp||t===PageClip.pend?.stamp)) return {stamp:t};
+  return PageClip.loose?{}:null;
 }
 Hooks.orgPaste=e=>{
-  if(!pcWants(e)) return false;
-  e.preventDefault();PageClip.paste();return true;
+  const w=pcWants(e);
+  if(!w) return false;
+  e.preventDefault();PageClip.paste(w);return true;
 };
 Hooks.sidePaste=e=>{
-  if(!pcWants(e)) return false;
-  e.preventDefault();PageClip.sideTarget();PageClip.paste({side:true});return true;
+  const w=pcWants(e);
+  if(!w) return false;
+  e.preventDefault();PageClip.sideTarget();PageClip.paste({...w,side:true});return true;
 };
 {
   const cs0=copySel;
@@ -379,8 +392,8 @@ Hooks.sidePaste=e=>{
     const L=menu0.call(this),T=PageSel.target(),n=T.length,s=n>1?` ${n} pages`:' page',i=L.findIndex(x=>x&&x.label&&x.label.startsWith('Duplicate'));
     L.splice(i+1,0,
       {label:'Copy'+s,kbd:MOD+'C',run:()=>PageClip.menuCopy(T)},
-      {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length||!!App.protect?.lock,run:()=>PageClip.cut(T,{side:!Org.on})},
-      {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({side:!Org.on})},
+      {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length||!!App.protect?.lock,run:()=>PageClip.cutPages(T,{side:!Org.on})},
+      {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({stamp:PageClip.pend?.stamp||PageClip.stamp,side:!Org.on})},
       {label:'Copy to document…',disabled:Docs.list.length<2||!!App.protect?.lock,run:()=>PageClip.sendMenu(false,T)},
       {label:'Move to document…',disabled:Docs.list.length<2||!!App.protect?.lock||n>=App.pages.length,run:()=>PageClip.sendMenu(true,T)});
     return L;

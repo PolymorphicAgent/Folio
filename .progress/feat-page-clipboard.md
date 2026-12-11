@@ -124,10 +124,10 @@ Plan: the roadmap's v1.5.1 section as corrected by the decisions and roadmap cha
 Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617).
 
 ### Group A: the capture, the paste's wait and the page menu
-- [ ] R1 a paste that waited for a capture that stopped pastes nothing (the event's stamp must be the committed one)
-- [ ] R2 the page menu's Cut writes the page stamp (writeStamp shared with menuCopy), so Ctrl+V after it works
-- [ ] R3 place() works from a snapshot of the clip taken at its start
-- [ ] A-nits: loose cleared when a keyboard copy writes its stamp; a cut that ends as a copy says so in one sentence
+- [x] R1 a paste that waited for a capture that stopped pastes nothing (the event's stamp must be the committed one)
+- [x] R2 the page menu's Cut writes the page stamp (writeStamp shared with menuCopy), so Ctrl+V after it works
+- [x] R3 place() works from a snapshot of the clip taken at its start
+- [x] A-nits: loose cleared when a keyboard copy writes its stamp; a cut that ends as a copy says so in one sentence
 ### Group B: renames, namespaces and the move
 - [ ] R4 (must-fix) the move never renames a field onto a name in use, and only a field that kept its name can rejoin
 - [ ] R5 pcRename(pages,taken,dupName,avoid): renames only names in taken, avoids every name on the pasted pages and in avoid
@@ -169,8 +169,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 
 - Wrap-up (suites and docs): built; unit 546 passed, server 64 passed, browser 1134 passed (mode 3, none known, known-failures.json {}); no failures, no fix rounds. Docs checked against the code: README (the Coming in version 2.0 line for page copying removed; Organize line already updated), files.md (pageclip.js entry now lists the full API); the tour, shortcut sheet, decisions, status, model, extending and notes were already in.
 
+- Review round 1, group A (R1, R2, R3, A-nits): paste({stamp}) waits and refuses a stamp that never committed (toast only if finish() showed none: fo.shown); writeStamp shared by menuCopy and the menu's Cut (renamed cutPages); place() works from a copy of the clip and mv0; loose cleared by keyboard copy and cut; removeCut toasts 'The pages were copied, not cut.' Six smoke checks in part 3 (198 passed), all six fail on the old pageclip.js; unit 617.
+
 ## Next step
-Review round 1, group A (R1, R2, R3, A-nits).
+Review round 1, group B (R4 first).
 
 ## Gotchas
 (add what you learn)
