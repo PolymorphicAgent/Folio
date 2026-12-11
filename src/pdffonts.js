@@ -226,38 +226,38 @@ PdfWriter.prototype.toUni=function(r,d){
   M.set(r.tag,T);
   return T;
 };
-/* One run of a line: PDF-font codes, twin glyph ids (2 bytes) or standard-font text. c: {I, pr (PDF font resource), T, f (standard font), fs} */
+/* One run of a line: PDF-font codes, twin glyph ids (2 bytes), standard-font text, a picture (the codes of a Type3 pool, v1.4.1) or a gap (a standard-font
+   space: the next run has its own Tm). c: {I, pr (PDF font resource), T, f (standard font), fs, st}. With c.st ({cur}) a Tf that repeats the font in
+   force is left out; without it every run writes its Tf. */
 PageOps.prototype.runShow=function(r,c){
-  if(r.k==='own') return `${c.pr} ${nf(c.fs)} Tf <${[...r.s].map(ch=>c.I.map.get(ch).c.toString(16).padStart(c.I.two?4:2,'0')).join('')}> Tj\n`;
+  const tf=nm=>{const op=`${nm} ${nf(c.fs)} Tf`;if(c.st){if(c.st.cur===op) return '';c.st.cur=op;}return op+' ';};
+  if(r.k==='own') return `${tf(c.pr)}<${[...r.s].map(ch=>c.I.map.get(ch).c.toString(16).padStart(c.I.two?4:2,'0')).join('')}> Tj\n`;
   if(r.k==='twin'){
     const E=this.w.twinFont(c.T),nm=this.res('f',E.ref,()=>this.R.font(E.ref));
     let hx='';
     for(const ch of r.s){const g=c.T.t.map.get(ch.codePointAt(0)),code=c.T.cid?c.T.cid[g]??g:g;E.used.set(code,ch);hx+=code.toString(16).padStart(4,'0');}
-    return `${nm} ${nf(c.fs)} Tf <${hx}> Tj\n`;
+    return `${tf(nm)}<${hx}> Tj\n`;
   }
+  if(r.k==='pic'){
+    let s='',pool=null;
+    for(const g of r.gl){
+      if(g.ref!==pool){/* a unit's glyphs share a pool; a Tf per pool if they ever don't */
+        if(pool!==null) s+='> Tj ';
+        const nm=this.res('f',g.ref,()=>this.R.font(g.ref));
+        /* a picture that starts with a mark is glued to the text before it by PDF.js unless a font change comes first (Q4c) */
+        let sw='';
+        if(g.markLed&&pool===null&&c.st&&c.st.cur===`${nm} ${nf(c.fs)} Tf`){sw=`${this.font(c.f)} ${nf(c.fs)} Tf `;c.st.cur=null;}
+        s+=sw+tf(nm)+'<';pool=g.ref;
+      }
+      s+=g.code.toString(16).padStart(2,'0');
+    }
+    return s+'> Tj\n';
+  }
+  if(r.k==='gap'){r.out=' ';return `${tf(this.font(c.f))}${c.f.encodeText(' ').toString()} Tj\n`;}
   const t=this.w.clean(c.f,r.s);
   r.out=t;/* what was written, so inline's advance is the PDF's */
-  return t?`${this.font(c.f)} ${nf(c.fs)} Tf ${c.f.encodeText(t).toString()} Tj\n`:'';
+  return t?`${tf(this.font(c.f))}${c.f.encodeText(t).toString()} Tj\n`:'';
 };
-{
-  const t0=PageOps.prototype.text;
-  PageOps.prototype.text=async function(o,v){
-    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o);
-    if(!I&&!T) return t0.call(this,o,v);
-    const L=layoutText(o),f=await this.w.font(o),sz=o.size,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
-    if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
-    s+='BT\n'+pdfFill(o.color||'#000');
-    L.lines.forEach((line,i)=>{
-      const t=line.replace(/\s+$/,'');
-      if(!t) return;
-      const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0),y=nf(baselineOf(o,i));
-      let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
-      for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
-    });
-    this.s+=s+'ET\nQ\n';
-  };
-}
 /* An edit written into the text operation it replaces, so viewers read (and copy) it with its line: the new characters
    in the operation's size and spacing, switching fonts as needed and leaving the operation's font as it was. rec from csText. */
 PageOps.prototype.inline=async function(o,rec){

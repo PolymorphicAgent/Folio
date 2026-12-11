@@ -596,18 +596,41 @@ class PageOps{
     if(!a) return;
     this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
-  /* Lines and baselines come from layoutText, as on screen; never re-wrapped */
+  /* Lines and baselines come from layoutText, as on screen; never re-wrapped. One loop for every font an object is written in (standard, the PDF's own, a
+     twin) and for pictures (v1.4.1): a line with nothing to picture is written as it always was; a line with pictures, gaps or invisible characters
+     is cut into runs (mixedRuns), each with its own Tm. */
   async text(o,v){
-    const L=layoutText(o),f=await this.w.font(o),sz=o.size;
+    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
+    const L=layoutText(o),f=await this.w.font(o),sz=o.size,has=own?hasFor(I,T):undefined,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
     let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
     if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
-    s+='BT\n'+pdfFill(o.color||'#000')+`${this.font(f)} ${nf(sz)} Tf\n`;
-    L.lines.forEach((line,i)=>{
-      const t=this.w.clean(f,line.replace(/\s+$/,''));
-      if(!t) return;
-      const lw=f.widthOfTextAtSize(t,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
-      s+=`1 0 0 -1 ${nf(x)} ${nf(baselineOf(o,i))} Tm ${f.encodeText(t).toString()} Tj\n`;
-    });
+    const tf=`${this.font(f)} ${nf(sz)} Tf`,st={cur:own?null:tf};
+    s+='BT\n'+pdfFill(o.color||'#000')+(own?'':tf+'\n');
+    for(let i=0;i<L.lines.length;i++){
+      const t=L.lines[i].replace(/\s+$/,'');
+      if(!t) continue;
+      const us=picUnits(t,has),y=nf(baselineOf(o,i));
+      if(!us.length) continue;/* nothing but characters that aren't drawn */
+      const plain=us.length===1&&us[0].k==='text'&&us[0].s===t;
+      if(plain&&own){
+        const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0);
+        let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
+        st.cur=null;
+      }
+      else if(plain){
+        const tt=this.w.clean(f,t);
+        if(!tt) continue;
+        const lw=f.widthOfTextAtSize(tt,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        if(st.cur!==tf){s+=tf+'\n';st.cur=tf;}
+        s+=`1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(tt).toString()} Tj\n`;
+      }
+      else{
+        const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:'none'});
+        const x0=o.align==='center'?(o.w-M.w)/2:o.align==='right'?o.w-L.pad-M.w:L.pad;
+        s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
+      }
+    }
     this.s+=s+'ET\nQ\n';
   }
   patch(o,v){

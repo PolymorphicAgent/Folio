@@ -4260,7 +4260,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const clr26m=()=>e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.type!=='text');__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
    const warn26m=()=>e17(()=>({w:document.querySelector('.ppi.low')?.textContent||'',n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
    const wide26=async n=>{if(!process.env.SHOTS) return;const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await SHOT(p17,n);await p17.setViewportSize(vp);await p17.waitForTimeout(500);};/* a very wide window too (D4) */
-   await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
+   await e17(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
    const wa26=await warn26m();
    const sc26=()=>e17(()=>document.querySelector('.ppi.low')?.scrollIntoView({block:'center'}));/* the panel scrolls: show its warning line, not the cut-off bottom */
    await sc26();await p17.waitForTimeout(200);
@@ -4268,13 +4268,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    if(process.env.SHOTS){const vp26=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp26.height});await p17.waitForTimeout(700);await sc26();await p17.waitForTimeout(200);await SHOT(p17,'s-grapheme-warning-wide.png');await p17.setViewportSize(vp26);await p17.waitForTimeout(500);}
    const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26m=path.join(D7,'cluster-q.pdf');await dl26m.saveAs(f26m);const T26m=(facts(f26m).text?.[0]||'').replace(/\s+/g,' '),ts26m=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-   ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once), the toast says 2 characters became "?", and the file reads "? ? x"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&/2 characters the standard fonts can\u2019t show became \u201C\?\u201D/.test(ts26m)&&/x\? \? x/.test(T26m),[wa26,ts26m,T26m]);
+   ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once; C7 turns it into the picture note), the Save toast has no "?" note (both are pictures), and the file reads "x\u2026 \u0141 x" with no "?"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&!/became/.test(ts26m)&&/ \u0141 x/.test(T26m)&&!/x\? /.test(T26m)&&!/ \? x/.test(T26m),[wa26,ts26m,T26m]);
    await clr26m();
    await mk26m('x'+FAMX+' \u0141 x','carlito');await p17.waitForTimeout(400);
    const wb26=await warn26m();
    const [dl26n]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
    const f26n=path.join(D7,'cluster-twin.pdf');await dl26n.saveAs(f26n);const T26n=(facts(f26n).text?.[0]||'').replace(/\s+/g,' '),ts26n=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-   ok('the same text in a twin: the panel lists only the family, the saved file keeps the \u0141, and the Save toast count equals the panel\u2019s entries',wb26.n.length===1&&wb26.n[0]===FAMX&&!/\u0141/.test(wb26.w)&&/1 character the standard fonts can\u2019t show became/.test(ts26n)&&/x\? \u0141 x/.test(T26n),[wb26,ts26n,T26n]);
+   ok('the same text in a twin: the panel lists only the family, the saved file keeps the \u0141, and the family is a picture, so the Save toast has no "?" note',wb26.n.length===1&&wb26.n[0]===FAMX&&!/\u0141/.test(wb26.w)&&!/became/.test(ts26n)&&/ \u0141 x/.test(T26n)&&!/x\? /.test(T26n),[wb26,ts26n,T26n]);
    await clr26m();
    await mk26m('x'+FAMX+' y');
    await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};});
@@ -4286,12 +4286,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>__f.Print.run(__f.App.pages,72));
    const pp26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
-   ok('Print says how many characters print as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show prints as \u201C\?\u201D/.test(pn26.t)&&!/prints? as/.test(pp26),[pn26,pp26]);
+   ok('Print has no "?" note for a family in a text object (a picture now; a form field\u2019s version comes with C7)',pn26.n===1&&!/prints? as/.test(pn26.t)&&!/prints? as/.test(pp26),[pn26,pp26]);
    await clr26m();await mk26m('x'+FAMX+' \u0141 y');/* two clusters: the verb agrees (review round 2) */
    await e17(()=>__f.Print.run(__f.App.pages,72));
    const pt26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
-   ok('Print with two characters that print as "?" says "2 characters \u2026 print as"',/2 characters the standard fonts can\u2019t show print as \u201C\?\u201D/.test(pt26)&&!/prints as/.test(pt26),pt26);
+   ok('Print with a family and an \u0141 in a text object has no "?" note',!/print/.test(pt26),pt26);
    await clr26m();await mk26m('x'+FAMX+' y');
    await e17(()=>{window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
    await e17(()=>{__fg.Exp.pageImages();});
@@ -4303,7 +4303,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
    await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
    const tx26=await e17(async()=>({t:await window.__svB[0][0].text(),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
-   ok('page images and Text export add the "?" note to their toast, and the .txt holds the "?"',/1 character the standard fonts can\u2019t show became \u201C\?\u201D/.test(pi26)&&/x\? y/.test(tx26.t.replace(/\s+/g,' '))&&/became \u201C\?\u201D/.test(tx26.toast),[pi26,tx26]);
+   ok('page images and Text export have no "?" note for a family in a text object, and the .txt holds the family',!/became/.test(pi26)&&/x\S* y/.test(tx26.t.replace(/\s+/g,' '))&&!/x\? y/.test(tx26.t)&&!/became/.test(tx26.toast),[pi26,tx26]);
    /* N5: a text edit whose original text stays in the file: Text export names it in its toast, as the Download does */
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Edit text');p.objs.unshift({id:'ptU26',type:'patch',x:60,y:700,w:100,h:14,rot:0,rects:[[0,0,100,14,'#ffffff']],lines:['lzz26']});__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
    await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
@@ -4402,7 +4402,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const logical={ar:'\u0645\u0631\u062D\u0628\u0627',arn:'\u0645\u0631\u062D\u0628\u0627 123',arb:'\u0645\u0631\u062D\u0628\u0627 (\u0646\u0635) \u0645\u0631\u062D\u0628\u0627',he:'\u05E9\u05DC\u05D5\u05DD 50%'};
     const long=Array(20).fill('\u0645\u0631\u062D\u0628\u0627').join(' ');
     const {w,pg}=await mk();
-    const d0=P.picStats().draws;
+    P.picClear();const d0=P.picStats().draws;
     const U=[{d:'\u{1F600}'},{d:'\u4E2D'},{d:'\u0915\u094D\u0937\u093F'},{d:logical.ar,rtl:true},{d:logical.arn,rtl:true},{d:logical.arb,rtl:true},{d:logical.he,rtl:true},{d:long,rtl:true},{d:'\u2764\uFE0F'},{d:'\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'},{d:'\u{1F600}'}];
     const gs=draw(w,pg,U);out.draws=P.picStats().draws-d0;
     out.counts=gs.map(g=>g&&g.length);out.same=gs[0]===gs[10];
@@ -4441,7 +4441,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    if(rpg.fatal) ok('the picture rasterizer section runs without a thrown error',false,rpg.fatal);
    else if(!rpg.t3){skips.push('picture glyph rasterizer checks (no emoji or CJK font on this machine)');console.log('SKIP picture glyph rasterizer checks',JSON.stringify(rpg.gate));}
    else{
-    ok('the rasterizer draws a unit once per distinct string and the glyph list is shared by repeats',rpg.draws===8&&rpg.same,rpg);
+    ok('the rasterizer draws a unit once per distinct string and the glyph list is shared by repeats',rpg.draws===10&&rpg.same,rpg);
     ok('the pools hold one Type3 font with a marker name, Folio\u2019s FontMatrix, a real FontBBox and Widths from FirstChar to LastChar',rpg.t3===1&&rpg.name==='/FolioPics1'&&rpg.fm.join()==='0.001,0,0,0.001,0,0'&&rpg.wl&&rpg.bbox[2]>rpg.bbox[0]&&rpg.bbox[3]>rpg.bbox[1],rpg);
     ok('no glyph uses code 0 or 32, and every CharProc has an entry in the ToUnicode map unless it is a tail',rpg.codes.every(c=>c>0&&c<256&&c!==32)&&rpg.cmcodes.length>0,[rpg.codes,rpg.cmcodes]);
     ok('an emoji is a color glyph (d0 with an SMask), Chinese a 1-bit mask (d1, ImageMask, no Decode)',rpg.kinds[0][0]==='d0'&&rpg.imgs[0][0].sm&&rpg.imgs[0][0].bpc===8&&rpg.kinds[1][0]==='d1'&&rpg.imgs[1][0].mask&&rpg.imgs[1][0].bpc===1&&!rpg.imgs[1][0].dec&&!rpg.imgs[1][0].sm,[rpg.kinds,rpg.imgs.slice(0,2)]);
@@ -4519,6 +4519,48 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      ok('q.inkx gives the ink edges of a page in pdfium\u2019s render: the character starts at its Td and ends inside the page, and the Arabic slices are separate runs',!!h&&h.l>=19&&h.l<40&&h.r>h.l+20&&h.r<300&&!!l&&l.runs.length>=2&&l.l>=19&&I[0].shot===null,I);}
     ok('the reader check\u2019s file is valid for pikepdf and pdfium (every page counted, no errors printed)',FR.n===nR&&FR.text.length===nR&&!(FR.err||[]).length,[FR.n,nR,FR.err]);
    }
+  }
+  /* ----- Mixed lines through the writer (v1.4.1, C1 to C3): planRuns, mixedRuns and mixedWidth, then text objects with pictures and gaps saved and read back ----- */
+  {
+   const mxA=await e17(async()=>{try{
+    const f=__f,P=__fp,w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();w.doc.addPage();
+    const o={font:'sans',size:20},fnt=await w.font(o),runsOf=(s,x)=>P.mixedRuns(s,{w,o,f:fnt,size:20,kern:'none',...x}),out={};
+    P.picClear();
+    const A=await runsOf('ab \u{1F600} cd\u2009e');
+    out.kinds=A.runs.map(r=>r.k).join();
+    out.sum=Math.abs(A.runs.reduce((a,r)=>a+r.w,0)-A.w)<1e-9;
+    out.stdW=Math.abs(A.runs[0].w-fnt.widthOfTextAtSize('ab ',20))<1e-9;
+    out.picW=Math.abs(A.runs[1].w-A.runs[1].gl.reduce((a,g)=>a+g.w,0)*20)<1e-9&&A.runs[1].w>5;
+    out.gapW=Math.abs(A.runs[3].w-f.Measure.raw('\u2009',{...o,size:20}))<1e-9&&A.runs[3].w>0;
+    const B=await runsOf('plain'),wStd=s=>fnt.widthOfTextAtSize(s,1);
+    out.plain=B.runs.length===1&&B.runs[0].k==='std'&&Math.abs(P.mixedWidth('plain',o,wStd)-B.w/20)<1e-9&&Math.abs(P.mixedWidth('plain',o,wStd)-fnt.widthOfTextAtSize('plain',1))<1e-9;
+    const mw=P.mixedWidth('ab \u{1F600} cd\u2009e',o,wStd);out.mw=[mw,A.w/20];
+    out.mwOk=Math.abs(mw-A.w/20)<0.03*A.w/20;
+    out.none=(await runsOf('\u200B')).runs.length===0;
+    P.picClear();P.picForce(true);
+    try{const w9=new f.PdfWriter('t');w9.doc=await PDFLib.PDFDocument.create();w9.doc.addPage();const F=await P.mixedRuns('x\u{1F600}y',{w:w9,o,f:fnt,size:20,kern:'none'});out.fail={kinds:F.runs.map(r=>r.k).join(),s:F.runs[1].s,chars:w9.notes.chars,w:F.runs[1].w>0};}finally{P.picForce(false);}
+    return out;}catch(e){return {err:String(e&&e.stack||e)};}});
+   ok('mixedRuns: a line of std, picture and gap runs with widths that sum to its width (std by the font, a picture by its glyphs, a gap by the screen\u2019s measure)',!mxA.err&&mxA.kinds==='std,pic,std,gap,std'&&mxA.sum&&mxA.stdW&&mxA.picW&&mxA.gapW,mxA);
+   ok('mixedWidth equals the font\u2019s width for WinAnsi text, and is within 3% of mixedRuns for a line with a picture and a gap; a line of only invisibles has no runs',mxA.plain&&mxA.mwOk&&mxA.none,mxA);
+   ok('mixedRuns: a picture that can\u2019t be drawn becomes a std "?" run with its width, counted once in notes.chars',mxA.fail?.kinds==='std,std,std'&&mxA.fail.s==='?'&&mxA.fail.chars===1&&mxA.fail.w,mxA.fail);
+   const [fcMx]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcMx.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const AMX='\u0645\u0631\u062D\u0628\u0627',mxO=[['m1','x\u{1F600}y',220,'left'],['m2','ab \u{1F600}',260,'left'],['m3','ab \u{1F600}',300,'center'],['m4','ab \u{1F600}',340,'right'],['m5','p\u2009s',380,'left'],['m6','q\u200Br',420,'left'],['m7','\u200B',460,'left'],['m8',AMX+' 12',500,'left']];
+   await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Mixed');
+    p.objs=o.map(([id,text,y,al])=>({id,type:'text',text,font:'sans',size:18,color:'#112233',align:al,lh:1.2,pad:2,auto:false,x:60,y,w:300,h:30,rot:0,bg:'#ffffff'}));
+    f.markDirty();f.objsChanged(p);},mxO);
+   const [dMx]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fMx=path.join(D7,'mixed-lines.pdf');await dMx.saveAs(fMx);
+   const FM=facts(fMx,{cs:1,t3:1,inkx:{boxes:mxO.map(r=>[0,60,r[2],360,r[2]+30])}});
+   const T3m=Object.values(FM.t3||{}),F3m=T3m[0]||{glyphs:{},tu:{},tj:[]},TXm=String(FM.text?.[0]||'').replace(/\s+/g,' '),ixm=FM.inkx||[];
+   ok('a text object with pictures writes one Type3 pool for all of them: the distinct units are the glyphs (the emoji once for four lines)',T3m.length===1&&Object.keys(F3m.glyphs).length===2&&Object.values(F3m.tu).includes('\u{1F600}'),[T3m.length,Object.keys(F3m.glyphs),F3m.tu,FM.err]);
+   ok('the pictures read back through pdfium: the emoji between std letters in order, a thin space still a space, a zero-width space gone (no "?"), the Arabic word readable',TXm.includes('x\u{1F600}y')&&/p\s+s\b/.test(TXm)&&/qr\b/.test(TXm)&&!/q\?r/.test(TXm)&&TXm.includes(AMX),TXm.slice(0,400));
+   const wExp=await e17(async()=>{const f=__f,w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();w.doc.addPage();const o={font:'sans',size:18};return (await __fp.mixedRuns('ab \u{1F600}',{w,o,f:await w.font(o),size:18,kern:'none'})).w;});
+   ok('the runs follow each other: the ink of "ab" and the emoji spans the line’s computed width (a run starts where the one before ends)',ixm.length===8&&ixm[1].file.l!=null&&Math.abs((ixm[1].file.r-ixm[1].file.l)-wExp)<7,[ixm[1]&&ixm[1].file,wExp]);
+   const mid=r=>r&&r.file&&r.file.l!=null?(r.file.l+r.file.r)/2:null;
+   ok('left, centered and right alignment use the mixed width: the ink of the same line sits at the left, in the middle and at the right of the box',ixm.length===8&&ixm[1].file.l!=null&&ixm[1].file.l<8&&Math.abs(mid(ixm[2])-150)<5&&ixm[3].file.r>=292&&ixm[3].file.r<=300,ixm.slice(1,4).map(r=>r&&r.file));
+   ok('a line of only a zero-width space writes nothing, and the Tj of the first line holds the pool\u2019s code between the std runs',ixm[6]&&ixm[6].file.l==null&&/<01> Tj/.test((FM.cs?.[0]||[]).join('\n')),[ixm[6]&&ixm[6].file,(FM.cs?.[0]||[]).join('\n').slice(-300)]);
   }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);

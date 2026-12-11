@@ -554,6 +554,14 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
   const wsOnly=slices(['a'.repeat(63),' ',' ','b'.repeat(63)]);ok('slices: a whitespace-only piece joins its neighbour (its text is cut back to 63 units)',wsOnly.length===2&&wsOnly[0].b===3&&wsOnly[0].t==='a'.repeat(63)&&wsOnly[1].t==='b'.repeat(63),wsOnly);}
 }
 
+// --- v1.4.1: runs of a mixed line (planRuns, hasFor)
+{const I={map:new Map([['\u0416',{w:0.7,c:1,f:'\u0416'}]]),two:false},T={t:{map:new Map([[0x141,5]]),adv:{5:600},upm:1000}},K=r=>r.map(x=>x.k[0]+':'+x.s).join('|');
+ const has=hasFor(I,T),AR='\u0645\u0631\u062D\u0628\u0627';
+ ok('planRuns: a line of WinAnsi text is std runs whose text joins to stdText\'s',(()=>{const r=planRuns('caf\u00E9 \u201Cx\u201D \u20AC',hasFor(null,null),null,null);return r.length===1&&r[0].k==='std'&&r.map(x=>x.s).join('')===stdText('caf\u00E9 \u201Cx\u201D \u20AC').text;})());
+ ok('planRuns: runs by kind, own and twin from the fonts, a picture for what none holds',K(planRuns('a\u0416\u0141\u{1F600} b',has,I,T))==='s:a|o:\u0416|t:\u0141|p:\u{1F600}|s: b'&&planRuns('a\u0416\u0141',has,I,T).filter(r=>r.k!=='std').map(r=>r.w).join()==='0.7,0.6');
+ ok('planRuns: a standard-font object makes \u0141 a picture, an Arabic word one right-to-left picture',K(planRuns('\u0141',hasFor(null,null),null,null))==='p:\u0141'&&(r=>r.length===1&&r[0].k==='pic'&&r[0].rtl===true)(planRuns(AR,hasFor(null,null),null,null)));
+ ok('planRuns: a gap run for a thin space, nothing for a zero-width space or an empty line',K(planRuns('a\u2009b\u200Bc',hasFor(null,null),null,null))==='s:a|g:\u2009|s:bc'&&planRuns('',has,I,T).length===0&&planRuns('\u200B',has,I,T).length===0);
+ ok('hasFor: with no PDF font or twin the standard fonts only',hasFor(null,null)('a')===true&&hasFor(null,null)('\u0141')===false&&has('\u0416')===true&&has('\u0141')===true&&has('\u{1F600}')===false);}
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
 const BS=String.fromCharCode(92);
 ok('urlAscii: a plain address stays, parentheses stay, a backslash and non-ASCII are made ASCII',urlAscii('https://example.com/a?b=1')==='https://example.com/a?b=1'&&urlAscii('https://example.com/a(b'+BS+'c/ü?q=ä')==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&urlAscii('https://bücher.example/x')==='https://xn--bcher-kva.example/x'&&urlAscii('not a url ü('+BS)==='not a url %C3%BC('+BS&&/^[ -~]*$/.test(urlAscii('https://example.com/ü?q=ä'))&&urlAscii('not a url \ud800 x')==='not a url %EF%BF%BD x'&&urlAscii('mailto:a@b.c')==='mailto:a@b.c');

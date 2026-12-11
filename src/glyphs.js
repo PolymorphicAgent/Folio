@@ -131,6 +131,19 @@ function slices(texts,max=63){
   for(const s of out){let t=lead(texts.slice(s.a,s.b).join(''));if(t.length>max) t=t.trimEnd();s.t=t;}
   return out;
 }
+/* Which clusters the fonts an object is written with hold: the standard fonts, and its PDF font or twin (v1.4.1, C1) */
+const hasFor=(I,T)=>(I||T)?(g=>pfHas(I,g)||twHas(T,g)||stdCluster(g)!==null):(g=>stdCluster(g)!==null);
+/* A line as runs to write, in order: picUnits with the object's has, then txRuns on the text units (which splits them into own, twin and std
+   runs). Returns [{k:'own'|'twin'|'std'|'pic'|'gap', s, d, rtl?, w?}]; w is the width in em of an own or twin run (std, pic and gap runs are
+   measured by the writer); what picUnits drops is left out. */
+function planRuns(s,has,I,T){
+  const out=[];
+  for(const u of picUnits(s,has)){
+    if(u.k==='text'){for(const r of txRuns(u.s,1,I,T,()=>0)) out.push({k:r.k,s:r.s,d:r.s,w:r.k==='std'?0:r.w});}
+    else out.push({k:u.k,s:u.s,d:u.d,rtl:u.rtl});
+  }
+  return out;
+}
 /* ===== end of picture glyphs */
 
 /* ===== The rasterizer (v1.4.1, B2 and B3) =====
@@ -142,6 +155,7 @@ function slices(texts,max=63){
 const PicR={cv:null,draws:0,fail:false,cache:new Map(),bytes:0};
 const PIC_CACHE_BYTES=96e6,PIC_CACHE_N=2000;
 const picForce=on=>{PicR.fail=!!on;};/* test switch: the rasterizer throws, so every picture falls back to "?" */
+const picClear=()=>{PicR.cache.clear();PicR.bytes=0;};/* test switch: forget the bitmaps drawn so far */
 const picStats=()=>({draws:PicR.draws,cached:PicR.cache.size,bytes:PicR.bytes});
 const picSpec=(P,px)=>`${P.italic?'italic ':''}${P.bold?700:400} ${px}px ${P.css}`;
 function picSetup(ctx,spec,kern){
@@ -347,3 +361,61 @@ PdfWriter.prototype.picsDone=function(){
   });
 };
 {const tw0=PdfWriter.prototype.twinsDone;PdfWriter.prototype.twinsDone=function(){tw0?.call(this);this.picsDone();};}
+
+/* ===== Mixed lines (v1.4.1, C1): widths and runs for the writers ===== */
+/* Loads the fonts the pictures of strings are drawn in (the canvas draws only what is loaded). style: an object-like {font,bold,italic,pf,tw} */
+async function preload(strings,style,I,T){
+  const has=hasFor(I,T),spec=Measure.specAt(style,100),seen=new Set(),jobs=[];
+  for(const s of strings) for(const u of picUnits(s,has)){
+    if(u.k==='text') continue;
+    const k=u.d;
+    if(seen.has(k)) continue;
+    seen.add(k);
+    try{jobs.push(document.fonts.load(spec,u.d).catch(()=>0));}catch(e){}
+  }
+  await Promise.all(jobs);
+}
+/* The width of a line at size 1, synchronous (the fonts are loaded by preload): std runs by wStd(text), own and twin runs by their fonts,
+   pictures and gaps as the screen measures them */
+function mixedWidth(s,style,wStd){
+  const I=PdfFonts.of(style),T=PdfFonts.twinOf(style);
+  let w=0;
+  for(const r of planRuns(s,hasFor(I,T),I,T)){
+    if(r.k==='std') w+=wStd(stdText(r.s).text);
+    else if(r.k==='own'||r.k==='twin') w+=r.w;
+    else w+=Measure.raw(r.d,{...style,size:1});
+  }
+  return w;
+}
+/* A line as runs with widths in points at c.size, the pictures made in the writer c.w: c={w (PdfWriter), o (style), f (the standard font),
+   size, kern, I, T (override the object's fonts), css}. Returns {runs:[{k,s,d,w,gl?}],w}. A picture that can't be made becomes a std run
+   "?" (picGlyph has counted it). PageOps-free. */
+async function mixedRuns(s,c){
+  const o=c.o,I=c.I!==undefined?c.I:PdfFonts.of(o),T=c.T!==undefined?c.T:PdfFonts.twinOf(o),sz=c.size,css=c.css||fontOf(o).css;
+  await preload([s],o,I,T);
+  const runs=planRuns(s,hasFor(I,T),I,T);
+  let tot=0;
+  for(const r of runs){
+    if(r.k==='own'||r.k==='twin') r.w*=sz;
+    else if(r.k==='gap') r.w=Measure.raw(r.d,{...o,size:sz});
+    else if(r.k==='pic'){
+      const gl=c.w.picGlyph('',{d:r.d,rtl:r.rtl,css,bold:!!o.bold,italic:!!o.italic,kern:c.kern,size:sz});
+      if(gl){r.gl=gl;r.w=gl.reduce((a,g)=>a+g.w,0)*sz;}
+      else{r.k='std';r.s='?';r.w=c.f.widthOfTextAtSize('?',sz);}
+    }
+    if(r.k==='std') r.w=c.f.widthOfTextAtSize(stdText(r.s).text,sz);
+    tot+=r.w;
+  }
+  return {runs,w:tot};
+}
+/* The run writer (v1.4.1, C1): a line's runs, each with its own Tm at its place (tm(dx) gives the operator text for an offset of dx points along the
+   line, with its trailing space) and a Tf only when the font changes. c: runShow's {f,fs,I,pr,T,st}. A run that writes nothing writes no Tm. */
+PageOps.prototype.runLine=function(runs,c,tm){
+  let s='',dx=0;
+  for(const r of runs){
+    const t=this.runShow(r,c);
+    if(t) s+=tm(dx)+t;
+    dx+=r.w;
+  }
+  return s;
+};
