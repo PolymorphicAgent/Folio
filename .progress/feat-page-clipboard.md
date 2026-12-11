@@ -219,7 +219,7 @@ Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s,
 - Review round 2, group B (P5, P6): a foreign paste's pcRename gets avoid=fieldNames() read after the fresh sources joined (taken0 still decides what is renamed); PageClip.mv.kept is a Map of name to the ids of the fields that held it at the cut, and the put-back counts a name kept only while one of them still holds it (an empty id set, a PDF field not taken over, stays kept while in use). Browser (part 3: 218 passed): P5 (cG.pdf with Hello and Hello_2, cH.pdf with Hello; the take-over steps around FormTake's quick path, whose fake event has no preventDefault; page.py exposes FormTake in __fi) and P6 (a freed and re-used name 'Shr' after the cut) in the put-back section. Docs: notes/documents.md, testing.md.
 
 ## Next step
-Review round 3 verification: full suites (unit, server, `FOLIO_TIMEOUT=1500 npm run browser`).
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 (add what you learn)
@@ -230,3 +230,5 @@ Review round 3 verification: full suites (unit, server, `FOLIO_TIMEOUT=1500 npm 
 
 - Review round 3, group B (Q4-Q7): pwPaste returns whether the event was taken; check (b) now has Organize in B and an older clip held, and asserts the page paste took the event; new check (b2) starts the paste in A through the menu and lets B come to the front (the quiet branch); (d) waits for the page count; renamed cutCopyPg, p5Names, pwB; testing.md's v1.5.1 entry corrected (cA to cH, where P5, P6, Q1-Q5 sit). Mutation: removing both `!pend.fo?.shown` guards fails (b), (b2) and the loose check. Part 3: 236 passed; unit 620.
 - Round 3 group B verified by a second agent: mutation fails (b), (b2) and the loose check; fixed a docs fragment in testing.md.
+
+- Review round 3 verification (all three suites, one full run each after group B): unit 620 passed (unchanged: round 3 touched no pure block), server 64 passed, browser 1204 passed, 0 failed (mode 3, none known; known-failures.json is {}; 1092 s). Docs checked against the round (documents.md, testing.md): nothing missing. Review round 3's checklist is ticked.
