@@ -4324,13 +4324,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      for(let i=0;i+1<codes.length;i+=2) ch.push(parseInt(codes.slice(i,i+2),16));
      /* the gap is one TJ-shown space whose offset makes it as wide as the screen's gap: its code counts once, as the other bytes do */
      const n=ch.length,sp=ch.filter(c=>c===32).length;
-     out[name]={adv:r.adv,exp:M.w+n*1+sp*2,n,kinds:M.runs.map(x=>x.k).join(),written:String.fromCharCode(...ch.filter(c=>c>=32))};
+     out[name]={adv:r.adv,tj:/\] TJ/.test(r.ops),exp:M.w+n*1+sp*2,n,kinds:M.runs.map(x=>x.k).join(),written:String.fromCharCode(...ch.filter(c=>c>=32))};
     }
     const dr=await (async()=>{const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const g=new __fg.PageOps(w,w.doc.addPage());return g.inline({type:'text',text:'a\u{1F600}',font:'sans',size:10},{fn:'F1',fs:10,tc:0,tw:0,th:1,tr:3});})();
     out.invisible=dr;
     return out;});
    ok('PageOps.inline advances by what it wrote: the runs\u2019 widths, Tc once per code (a picture\u2019s tail glyph too), Tw on written spaces',Object.entries(adv).filter(([k])=>k!=='invisible').every(([k,v])=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.decomposed.written==='\u00e9 e',adv);
-   ok('inline writes a family and an emoji as pictures (pool codes in the line, not "?") and a thin space as a space; a text operation drawn invisibly or stroked (Tr 3) declines (null), so the edit stays its own object',adv.family.kinds==='std,pic,std'&&!/\?/.test(adv.family.written)&&adv.emoji.kinds==='std,pic,std'&&adv.gap.kinds==='std,gap,std'&&adv.invisible===null,adv);
+   ok('inline writes a family and an emoji as pictures (pool codes in the line, not "?") and a thin space as a space; a text operation drawn invisibly or stroked (Tr 3) declines (null), so the edit stays its own object',adv.family.kinds==='std,pic,std'&&!/\?/.test(adv.family.written)&&adv.emoji.kinds==='std,pic,std'&&adv.gap.kinds==='std,gap,std'&&adv.gap.tj&&!adv.plain.tj&&adv.invisible===null,adv);
   }
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
