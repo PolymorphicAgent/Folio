@@ -4325,6 +4325,50 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.family.written==='x?y'&&adv.decomposed.written==='é e',adv);
    ok('inline writes a family as one "?" with one Tc, and a decomposed e + U+0301 as the NFC é with one Tc',adv.family.written.length===3&&Math.abs(adv.family.adv-(adv.family.exp))<1e-6&&adv.decomposed.written.length===3,adv);
   }
+  /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
+  {
+   const [fcG]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcG.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   await e17(()=>{const f=__f,p=f.App.pages[0],A=txt=>({by:'Ann',at:Date.UTC(2026,9,8,12),txt}),
+    T=(id,text,y)=>({id,type:'text',text,font:'sans',size:14,color:'#112233',align:'left',lh:1.2,pad:2,auto:false,x:60,y,w:480,h:24,rot:0});
+    f.History.push('Golden');
+    p.objs=[T('g1','Plain ASCII text, left aligned.',40),T('g2','caf\u00E9 \u2013 \u201Cx\u201D \u20AC',70),T('g3','e\u0301 decomposed',100),T('g4','x\u200D joined',130),
+     {...T('g5','A text box',160),w:200,h:40,bg:'#FFFBCC',bd:'#C00000',bw:1,ann:A('')},
+     {id:'g6',type:'stamp',kind:'text',text:'APPROVED',sub:'Guest, 10 Dec 2026',color:'#1F7A3A',x:60,y:230,w:200,h:50,rot:0,ann:A('')}];
+    f.App.hf={top:{l:'',c:'Quarterly report',r:''},bot:{l:'Confidential \u201Cdraft\u201D \u20AC',c:'',r:'Page'},size:10,font:'sans',color:'#445566',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+    f.App.wm={kind:'text',text:'ABOVE',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'above',pages:''};
+    f.markDirty();f.objsChanged(p);});
+   const svG=async nm=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,nm);await d.saveAs(fp);return facts(fp,{cs:1,ap:1});};
+   const nmG=s=>{const m=new Map();return s.replace(/\/([A-Za-z][\w.\-]*)(?= [-\d.]+ Tf| gs\b| Do\b)/g,(x,n)=>{if(!m.has(n)) m.set(n,'/R'+m.size);return m.get(n);});};
+   const gG=r=>({cs:(r.cs?.[0]||[]).map(nmG),ap:(r.ap?.[0]||[]).map(x=>x==null?null:nmG(x)),fonts:r.fonts?.[0]||[]});
+   const g1=gG(await svG('golden-a.pdf'));
+   await e17(()=>{const f=__f;f.History.push('Golden 2');f.App.wm={kind:'text',text:'BEHIND',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:45,mode:'behind',pages:''};f.markDirty();f.objsChanged(f.App.pages[0]);});
+   const g2=gG(await svG('golden-b.pdf'));
+   const nowG={above:g1,behind:g2},gfG=path.join(__dirname,'golden-v141.json');
+   if(process.env.FOLIO_GOLDEN==='write'){fs.writeFileSync(gfG,JSON.stringify(nowG,null,1)+'\n');console.log('wrote',gfG);}
+   const wantG=fs.existsSync(gfG)?JSON.parse(fs.readFileSync(gfG,'utf8')):null;
+   ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&JSON.stringify(wantG)===JSON.stringify(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
+  }
+  /* ----- Picture glyphs (v1.4.1, A1 to A4): the classifier's right-to-left stretches sit where the browser puts them ----- */
+  {
+   const sG=await e17(()=>{
+    const AR='\u0645\u0631\u062D\u0628\u0627',HE='\u05E9\u05DC\u05D5\u05DD',AR2='\u0639\u0627\u0644\u0645',P=__fp;
+    const strs=[AR+' 123','123 '+AR,'abc '+AR+' def '+HE+' ghi',HE+' 50%',AR+' 50%',HE+' (123)','abc ('+HE+') def',HE+' abc 123',AR+' 5.',AR+'!','x '+AR+' '+AR2+' y','a '+HE+', '+HE+' 123 z'],out=[];
+    for(const s of strs){
+     const sp=document.createElement('span');sp.style.cssText='position:absolute;left:0;top:0;white-space:pre;font:20px sans-serif;direction:ltr';sp.textContent=s;document.body.append(sp);
+     const tn=sp.firstChild,us=P.picUnits(s);let at=0,a=-1,b=-1;
+     for(const u of us){if(u.rtl){a=at;b=at+u.s.length;}at+=u.s.length;}
+     const R=[];for(let i=0;i<s.length;i++){const r=document.createRange();r.setStart(tn,i);r.setEnd(tn,i+1);const q=r.getClientRects()[0];R.push(q?[q.left,q.right]:null);}
+     sp.remove();
+     let lo=1e9,hi=-1e9;for(let i=a;i<b&&a>=0;i++) if(R[i]){lo=Math.min(lo,R[i][0]);hi=Math.max(hi,R[i][1]);}
+     const bad=[];for(let i=0;i<s.length;i++){if(!R[i]||(i>=a&&i<b)) continue;if(i<a?R[i][1]>lo+0.6:R[i][0]<hi-0.6) bad.push(i);}
+     out.push({s,a,b,joined:us.map(u=>u.s).join('')===s,bad});
+    }
+    return out;});
+   ok('the classifier\u2019s stretches are blocks on screen: no character outside one sits inside its visual extent, on the left of it before it and on the right after it',sG.length===12&&sG.every(x=>x.joined&&x.a>=0&&x.bad.length===0),sG.filter(x=>x.bad.length||x.a<0||!x.joined));
+   ok('every name on window.__fp is a function',await e17(()=>Object.keys(window.__fp).length>=5&&Object.values(window.__fp).every(f=>typeof f==='function')));
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));

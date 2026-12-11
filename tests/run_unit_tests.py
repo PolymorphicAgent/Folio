@@ -453,6 +453,43 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('unsavable: a letter with an invisible joiner is savable',unsavable('x\u200Dy').length===0&&unsavable('f\u200Cl').length===0&&unsavable('a\uFE00').length===0);
  ok('unsavable agrees with stdText',['A'+FAM+' \u0141','e\u0301 \u{1F600}','1\uFE0F\u20E3 x'].every(t=>stdText(t).n===[...graphemes(t)].filter(g=>unsavable(g).length).length));}
 
+// --- v1.4.1: what becomes a picture (picUnits, picturesOf, picText, mirrorRtl)
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',FLAG='\u{1F1E9}\u{1F1EA}',KEY='1\uFE0F\u20E3',J=a=>JSON.stringify(a),U=(s,has)=>picUnits(s,has),K=(s,has)=>U(s,has).map(u=>u.k[0]+':'+u.s).join('|');
+ const std=g=>stdCluster(g)!==null,twin=g=>std(g)||'\u0141\u0151'.includes(g);
+ ok('picUnits: an emoji, the family, a flag and a keycap are one picture each, repeats equal',K('a\u{1F600}b')==='t:a|p:\u{1F600}|t:b'&&J(U(FAM).map(u=>[u.k,u.s]))===J([['pic',FAM]])&&J(U(FLAG).map(u=>[u.k,u.s]))===J([['pic',FLAG]])&&J(U(KEY).map(u=>[u.k,u.s]))===J([['pic',KEY]])&&K('\u{1F600}\u{1F600}')==='p:\u{1F600}|p:\u{1F600}');
+ ok('picUnits: Chinese and Japanese are one picture per cluster',K('\u4E2D\u6587')==='p:\u4E2D|p:\u6587'&&K('x\u3042\u30A2y')==='t:x|p:\u3042|p:\u30A2|t:y');
+ ok('picUnits: \u0141 and \u0151 are pictures for a standard-font object and text when has() says a twin holds them',K('a\u0141\u0151')==='t:a|p:\u0141|p:\u0151'&&K('a\u0141\u0151',twin)==='t:a\u0141\u0151');
+ ok('picUnits: a Devanagari conjunct word and a Thai word are one unit each',J(U('\u0915\u094D\u0937\u093F').map(u=>[u.k,u.s,u.rtl]))===J([['pic','\u0915\u094D\u0937\u093F',false]])&&K('x \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35 y')==='t:x |p:\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35|t: y'&&K('\u0915\u0916\u0964\u0916')==='p:\u0915\u0916\u0964\u0916');
+ ok('picUnits: two shaping words apart are two units; two scripts side by side too',K('\u0915\u0916 \u0917')==='p:\u0915\u0916|t: |p:\u0917'&&K('\u0915\u0916\u0E01\u0E02')==='p:\u0915\u0916|p:\u0E01\u0E02');
+ const AR='\u0645\u0631\u062D\u0628\u0627',HE='\u05E9\u05DC\u05D5\u05DD',AR2='\u0639\u0627\u0644\u0645';
+ ok('picUnits: an Arabic word and lam-alef are one right-to-left unit each',J(U(AR).map(u=>[u.k,u.s,u.rtl]))===J([['pic',AR,true]])&&J(U('\u0644\u0627').map(u=>[u.k,u.s,u.rtl]))===J([['pic','\u0644\u0627',true]]));
+ ok('picUnits: digits after the Arabic go inside the stretch, digits before it stay outside',K(AR+' 123')==='p:'+AR+' 123'&&K('123 '+AR)==='t:123 |p:'+AR);
+ ok('picUnits: Latin between two right-to-left words is inside the stretch, the Latin around it is not',K('abc '+AR+' def '+HE+' ghi')==='t:abc |p:'+AR+' def '+HE+'|t: ghi');
+ ok('picUnits: a percent sign and brackets after Hebrew stay inside; an opening bracket before it stays outside',K(HE+' 50%')==='p:'+HE+' 50%'&&K(AR+' 50%')==='p:'+AR+' 50%'&&K(HE+' (123)')==='p:'+HE+' (123)'&&K('abc ('+HE+') def')==='t:abc (|p:'+HE+')|t: def');
+ ok('picUnits: the stretch ends at the last right-to-left letter when a Latin word follows',K(HE+' abc 123')==='p:'+HE+'|t: abc 123');
+ ok('picUnits: trailing punctuation stays inside, trailing whitespace outside',K(AR+' 5.')==='p:'+AR+' 5.'&&K(AR+'!')==='p:'+AR+'!'&&K(AR+'  ')==='p:'+AR+'|t:  ');
+ ok('picUnits: a line with an RLM is one stretch from it (or from the first letter) to the end',K('abc\u200Fdef')==='t:abc|p:\u200Fdef'&&K('ab '+AR+'\u200F cd')==='t:ab |p:'+AR+'\u200F cd'&&K('x\u202Bya')==='t:x|p:\u202Bya');
+ ok('picUnits: a thin space inside an Arabic phrase is part of its unit',K(AR+'\u2009'+AR2)==='p:'+AR+'\u2009'+AR2);
+ ok('picUnits: a ZWNJ inside a Persian word is kept in s and d',J(U('\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645').map(u=>[u.k,u.s,u.d]))===J([['pic','\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645','\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645']]));
+ ok('picUnits: a narrow no-break space outside a stretch is a gap, joined with its neighbours',J(U('a\u202Fb').map(u=>[u.k,u.s]))===J([['text','a'],['gap','\u202F'],['text','b']])&&K('a\u2009\u2009b')==='t:a|g:\u2009\u2009|t:b'&&K('a\u00A0b')==='t:a\u00A0b');
+ ok('picUnits: ZWSP, LRM, BOM and a word joiner outside a stretch are dropped',K('a\u200Bb\u200Ec\uFEFFd\u2060e')==='t:abcde'&&K('x\u2028\u2029y')==='t:xy');
+ ok('picUnits: an LRM inside a stretch stays in what is drawn',J(U(AR+'\u200E 1 '+HE).map(u=>[u.k,u.d]))===J([['pic',AR+'\u200E 1 '+HE]]));
+ ok('picUnits: C0 and C1 controls such as U+0001 and U+0085 are dropped',K('a\u0001b\u0085c')==='t:abc');
+ ok('picUnits: a string of only invisibles or controls writes nothing',U('\u200B\u200E\uFEFF\u0001').length===0&&U('').length===0&&U('\uFE0F').length===0&&U('\u200F').length===0);
+ ok('picUnits: a tab and a newline stay in a text unit as stdText has them',K('a\tb')==='t:a\tb'&&K('a\nb')==='t:a\nb'&&K('a\tb\u{1F600}')==='t:a\tb|p:\u{1F600}'&&stdText('a\tb').text==='a b');
+ ok('picUnits: a tab inside a stretch is a space in what is drawn',J(U(AR+'\t'+AR2).map(u=>u.d))===J([AR+' '+AR2]));
+ const WIN=['Hello, world.','caf\u00E9 \u2013 \u201Cx\u201D \u20AC','x\u200Dy','e\u0301 decomposed','\u00A9\uFE0F \u2122\uFE0F','tab\there','\u00C4\u00D6\u00DC \u00DF','   '];
+ ok('picUnits: WinAnsi samples are exactly one text unit equal to the input',WIN.every(s=>{const u=U(s);return u.length===1&&u[0].k==='text'&&u[0].s===s&&u[0].d===s&&u[0].rtl===false;}),WIN.map(s=>U(s)));
+ const GF=['\u201Chi\u201D \u2013 5\u20AC\u2122 \tq\u2026','a\u2018b\u2019','x\u2014y','\u2022 item \u2020'],all=g=>true;
+ ok('picUnits: GFAST samples with a has that holds every cluster are one text unit',GF.every(s=>{const u=U(s,all);return u.length===1&&u[0].k==='text'&&u[0].s===s;}));
+ ok('picUnits: has() decides each cluster of a mixed line, and the units keep the text in order',K('ab\u4E2Dcd\u{1F600}e',g=>g>='a'&&g<='z')==='t:ab|p:\u4E2D|t:cd|p:\u{1F600}|t:e'&&U('ab\u4E2Dcd\u{1F600}e',g=>g>='a'&&g<='z').map(u=>u.s).join('')==='ab\u4E2Dcd\u{1F600}e');
+ ok('picUnits: a shaping or right-to-left cluster is a picture whatever has() holds',K('a'+AR,all)==='t:a|p:'+AR&&K('\u0915\u0916',all)==='p:\u0915\u0916');
+ ok('picturesOf: the distinct pictures in order, a family once, an Arabic word as one',J(picturesOf('x'+FAM+' \u0141 '+FAM+'\n'+AR+' '+AR))===J([FAM,'\u0141',AR+' '+AR])&&picturesOf('caf\u00E9 \u20AC').length===0&&J(picturesOf('\u0141\u4E2D',twin))===J(['\u4E2D']));
+ ok('picText: a heart with its selector is the heart, a keycap is its digit and U+20E3',picText('\u2764\uFE0F')==='\u2764'&&picText(KEY)==='1\u20E3');
+ ok('picText: a decomposed \u00E9 is composed; a trailing ZWJ or ZWNJ is dropped, a family kept whole',picText('e\u0301')==='\u00E9'&&picText('\u0645\u200C')==='\u0645'&&picText('\u{1F600}\u200D')==='\u{1F600}'&&picText(FAM)===FAM);
+ ok('picText: NBSP and thin spaces become U+0020 and the text never starts with whitespace',picText('a\u00A0b\u2009c')==='a b c'&&picText(' \u2009\u00A0x')==='x'&&picText('\u{1F44D}\u{1F3FD}')==='\u{1F44D}\u{1F3FD}'&&picText('\u200Ex\u200F')==='x'&&picText('\u{E0067}\u{1F3F4}')==='\u{1F3F4}');
+ ok('mirrorRtl: the brackets swap, letters, digits and the hyphen stay',mirrorRtl('()[]{}<>\u00AB\u00BB\u2039\u203A')===')(][}{><\u00BB\u00AB\u203A\u2039'&&mirrorRtl('a1-\u05D0')==='a1-\u05D0'&&mirrorRtl('(x)')===')x('&&mirrorRtl('\u{1F600}(')==='\u{1F600})');}
+
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
 const BS=String.fromCharCode(92);
 ok('urlAscii: a plain address stays, parentheses stay, a backslash and non-ASCII are made ASCII',urlAscii('https://example.com/a?b=1')==='https://example.com/a?b=1'&&urlAscii('https://example.com/a(b'+BS+'c/ü?q=ä')==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&urlAscii('https://bücher.example/x')==='https://xn--bcher-kva.example/x'&&urlAscii('not a url ü('+BS)==='not a url %C3%BC('+BS&&/^[ -~]*$/.test(urlAscii('https://example.com/ü?q=ä'))&&urlAscii('not a url \ud800 x')==='not a url %EF%BF%BD x'&&urlAscii('mailto:a@b.c')==='mailto:a@b.c');

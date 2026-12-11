@@ -1,6 +1,7 @@
 """Facts about a saved PDF, or a zip of PDFs, as JSON for the browser smoke test.
 Usage: python check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
 pic boxes ([page, x0, y0, x1, y1] in points) give the mean R, G, B inside the page's largest /Image.
+ap: each annotation's /AP /N stream, decoded.
 px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
 import io, json, sys, zipfile
 import pikepdf, pypdfium2 as pdfium
@@ -73,6 +74,13 @@ def facts(data, q):
         f['gsbm'] = [{str(k): str(v.get('/BM', '')) for k, v in (p.obj.get('/Resources', {}).get('/ExtGState', {}) or {}).items()} for p in pages]
     if q.get('cs'):  # per page: its content streams, decoded, in order (latin-1 text)
         f['cs'] = [[x.read_bytes().decode('latin-1') for x in (list(c) if isinstance(c, pikepdf.Array) else [c])] if (c := p.obj.get('/Contents')) is not None else [] for p in pages]
+    if q.get('ap'):  # per page: each annotation's normal appearance stream, decoded (latin-1 text), or None
+        def apn(a):
+            try:
+                n = a['/AP']['/N']
+                return n.read_bytes().decode('latin-1') if isinstance(n, pikepdf.Stream) else None
+            except Exception: return None
+        f['ap'] = [[apn(a) for a in p.obj.get('/Annots', [])] for p in pages]
     if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
         f['pop'] = []
         for pg in pages:

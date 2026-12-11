@@ -260,7 +260,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 ## Checklist
 
 ### Step 1: units, the classifier, the goldens and the test plumbing
-- [ ] A0 Golden content streams, captured before anything else changes. A check in smoke.js part 2 saves fixed objects, then compares or writes:
+- [x] A0 Golden content streams, captured before anything else changes. A check in smoke.js part 2 saves fixed objects, then compares or writes:
   - The objects:
     - text objects with ASCII, with 'café – “x” €', with a decomposed é and with x+ZWJ;
     - a text box;
@@ -271,10 +271,10 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
   - It reads the page content stream (q.cs) and, for the text box and the stamp, the annotation's /AP /N stream (add that to check_pdf.py if it isn't there). pdf-lib's resource names are normalized.
   - `FOLIO_GOLDEN=write` writes tests/browser/golden-v141.json; otherwise the check compares exactly. Run it once on the unmodified build and commit the JSON.
   - The goldens are this machine's; the suite's gate runs here.
-- [ ] A1 picUnits by Q1, in save.js's writer-math block (save.js:160-184, registered at run_unit_tests.py:129).
-- [ ] A2 picturesOf(s,has) (the distinct picture strings, for the panel note), picText(s) (Q4a) and mirrorRtl(ch) (Q4b's bracket table), all pure.
-- [ ] A4 tests/browser/page.py gets one new line, `window.__fp={…}`, listing every name the new checks use. Each name goes in with the commit that defines it: picUnits, picturesOf, picText, mirrorRtl, stdText, and later colorOf, packMask, ppemFor, markSplit, slices, planRuns, preload, mixedWidth and mixedRuns. __fg's unsavableOf stays.
-- [ ] A5 run.mjs's default FOLIO_TIMEOUT goes to 1500 s (line 146, and the comment at line 5); testing.md says so.
+- [x] A1 picUnits by Q1, in save.js's writer-math block (save.js:160-184, registered at run_unit_tests.py:129).
+- [x] A2 picturesOf(s,has) (the distinct picture strings, for the panel note), picText(s) (Q4a) and mirrorRtl(ch) (Q4b's bracket table), all pure.
+- [x] A4 tests/browser/page.py gets one new line, `window.__fp={…}`, listing every name the new checks use. Each name goes in with the commit that defines it: picUnits, picturesOf, picText, mirrorRtl, stdText, and later colorOf, packMask, ppemFor, markSplit, slices, planRuns, preload, mixedWidth and mixedRuns. __fg's unsavableOf stays.
+- [x] A5 run.mjs's default FOLIO_TIMEOUT goes to 1500 s (line 146, and the comment at line 5); testing.md says so.
 - Checks (unit rows next to v1.4.0's at 443-454 and 970-1042):
   - picUnits:
     - emoji, the family, a flag and a keycap: one picture per cluster, repeats equal;
@@ -502,10 +502,12 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 - That shaping and right-to-left scripts become pictures even in the user's own fonts, and that an edit of an Arabic or Hebrew PDF's own text is shown and saved in the twin or standard font (Q11): does it suit them?
 
 ## Done
-(nothing yet)
+- Step 1 (A0 to A5) done (unit 634 passed; part 2 464 passed, 0 failed). A0: smoke.js part 2 section 'Golden content streams' (before the 'Ligature glyphs' section) saves one document (text objects g1-g4, a text box, a stamp with o.sub, a header and footer, a watermark Above), then the same with a watermark Behind, and compares the page content streams and every annotation's /AP /N stream (check_pdf.py's new `ap` query) with tests/browser/golden-v141.json, resource names normalized to /R0, /R1. `FOLIO_GOLDEN=write` rewrites it; it was written on the unmodified v1.4.0 build (part 2 run, 482 s, 462 passed). A1/A2: picUnits, picturesOf, picText, mirrorRtl at the end of save.js's writer-math block; unit rows 'v1.4.1: what becomes a picture' in run_unit_tests.py. A4: page.py's `window.__fp={picUnits,picturesOf,picText,mirrorRtl,stdText}` line, and a smoke row (after the golden section) that the classifier's stretches are visual blocks per Range.getClientRects, and that every __fp name is a function. A5: run.mjs default 1500 s, testing.md says so.
 
 ## Next step
-Step 1, A0: capture the goldens before anything else changes.
+Step 2, B1: src/glyphs.js (the pure block, registered in build_harness, ORDER entry on its own line, docs/files.md row). Add each new name to page.py's __fp line in the commit that defines it.
 
 ## Gotchas
-(add what you learn)
+- The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
+- picUnits details decided in step 1 (Claude's choices): at most one stretch per line (it runs to the first strong L after the last R, AL or AN character); a stretch holding only bidi controls and whitespace is no stretch; a tab or newline inside a stretch is a space in s and d; tab and newline outside a stretch stay in the text unit as they are; ZWSP, WJ, BOM, LS, PS and C0/C1 controls are dropped even inside a stretch, bidi controls only outside; the quick exit returns [] when stdText's text is empty (a lone variation selector); every unit has an rtl boolean. Bidi classes come from script and category tests (JS regexes have no Bidi_Class): a letter of a right-to-left script or a small punctuation list is R/AL, the Arabic-indic digits and signs are AN, any other letter, Nl and LRM are strong L.
+- mirrorRtl takes a string (one character included) and swaps each mirrored character with its partner: brackets, quotation marks, a few math pairs, CJK brackets.

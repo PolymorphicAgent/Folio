@@ -181,6 +181,99 @@ function stdText(s,ok){
   for(const g of graphemes(s)){const r=stdCluster(g,ok);if(r===null){text+='?';n++;}else text+=r;}
   return {text,n};
 }
+/* What becomes a picture (v1.4.1): a line cut into units. has(g) says a font the object is written with holds the cluster g (default: the standard fonts).
+   A unit is {k:'text'|'pic'|'gap', s (the text, logical), d (the string drawn on the canvas), rtl (true for a right-to-left stretch)}; what isn't drawn at all is left out.
+   The rules apply in this order: controls and invisibles, a right-to-left stretch, a shaping run, a gap, a cluster no font holds (a picture), text.
+   Folio writes glyphs one by one without shaping, so a script that needs shaping or runs right to left is always a picture, whatever the fonts hold. */
+const PU_RTL_SC=['Hebr','Arab','Syrc','Thaa','Nkoo','Samr','Mand','Adlm','Rohg','Mend','Phnx','Armi','Avst','Prti','Phli','Phlp','Lydi','Nbat','Palm','Hatr','Cprt','Sogd','Sogo','Elym','Chrs','Yezi','Mani','Orkh','Hung','Merc','Mero','Khar'];
+const PU_SHAPE_SC=['Deva','Beng','Guru','Gujr','Orya','Taml','Telu','Knda','Mlym','Sinh','Thai','Laoo','Khmr','Mymr','Tibt','Mong','Java','Bali','Sund','Batk','Bugi','Cham','Kthi','Limb','Lana','Talu','Tale','Tavt','Lepc','Rjng','Saur','Kali','Phag','Brah','Takr','Cakm','Shrd','Gran','Newa','Sidd','Khoj','Modi','Tirh','Ahom','Bhks','Marc','Gonm','Soyo','Zanb','Diak','Kawi','Sind'];
+const PU_RX={
+  rtlSc:new RegExp('[\\p{sc='+PU_RTL_SC.join('}\\p{sc=')+'}]','u'),/* a letter of these scripts is strong R or AL */
+  rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u066D\u06D4\u07FA]/,
+  an:/[\u0600-\u0605\u0660-\u0669\u066B\u066C\u06DD\u08E2\u{10E60}-\u{10E7E}]/u,/* Arabic-indic digits and signs (bidi class AN) */
+  letter:/[\p{L}\p{Nl}\u200E]/u,
+  shape:new RegExp('[\\p{scx='+PU_SHAPE_SC.join('}\\p{scx=')+'}]','u'),
+  shapeOf:PU_SHAPE_SC.map(x=>new RegExp('[\\p{scx='+x+'}]','u')),
+  gone:/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u2060\uFEFF\u2028\u2029]/g,/* never drawn, whatever the context */
+  bidi:/^[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* a bidi control: dropped outside a stretch, kept for drawing inside one */
+  explicit:/^[\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* the ones that make the rest of the line one stretch */
+  gap:/^[\u1680\u2000-\u200A\u202F\u205F\u3000]$/,
+  space:/^[\p{Zs}\t\n]+$/u
+};
+function picUnits(line,has){
+  line=String(line??'');
+  if(!line) return [];
+  has=has||(g=>stdCluster(g)!==null);
+  const quick=stdText(line);
+  if(quick.n===0) return quick.text===''?[]:[{k:'text',s:line,d:line,rtl:false}];/* WinAnsi text and its invisible joiners: one unit, no more work */
+  const R=PU_RX,C=[];
+  for(const g0 of graphemes(line)){
+    const g=g0.replace(R.gone,m=>'');/* "\r\n" keeps its "\n" */
+    if(g==='') continue;
+    let r=false,L=false;
+    for(const ch of g){
+      if(R.an.test(ch)||(R.rtlSc.test(ch)&&/\p{L}/u.test(ch))||R.rtlPunct.test(ch)) r=true;
+      else if(R.letter.test(ch)) L=true;
+    }
+    C.push({g,r,L,b:R.bidi.test(g),x:R.explicit.test(g),w:R.space.test(g)});
+  }
+  /* the right-to-left stretch: from the first strong R, AL or AN character to just before the first strong L after the last one (or the line's end), or to the line's end after an explicit control; trailing whitespace stays out. At most one per line. */
+  let a=-1,b=-1;
+  const fr=C.findIndex(c=>c.r),fx=C.findIndex(c=>c.x);
+  if(fr>=0||fx>=0){
+    a=fr<0?fx:fx<0?fr:Math.min(fr,fx);
+    if(fx>=0) b=C.length;
+    else{
+      let last=C.length-1;while(!C[last].r) last--;
+      b=last+1;while(b<C.length&&!C[b].L) b++;
+    }
+    while(b>a&&C[b-1].w) b--;
+    if(b<=a||C.slice(a,b).every(c=>c.b||c.w)) a=b=-1;
+  }
+  const out=[],add=(k,s,d,rtl)=>{
+    const t=out[out.length-1];
+    if(t&&t.k===k&&(k==='text'||k==='gap')){t.s+=s;t.d+=d;return;}
+    out.push({k,s,d,rtl:!!rtl});
+  };
+  for(let i=0;i<C.length;i++){
+    if(i===a){
+      const s=C.slice(a,b).map(c=>c.g).join('').replace(/[\t\n]/g,' ');
+      out.push({k:'pic',s,d:s,rtl:true});
+      i=b-1;continue;
+    }
+    const c=C[i],g=c.g;
+    if(c.b) continue;
+    if(R.gap.test(g)){add('gap',g,g);continue;}
+    if(g==='\t'||g==='\n'||g===' '){add('text',g,g);continue;}
+    if(R.shape.test(g)){
+      const rx=R.shapeOf.find(x=>x.test(g));let j=i;
+      while(j+1<C.length&&(a<0||j+1<a||j+1>=b)&&!C[j+1].b&&rx.test(C[j+1].g)) j++;
+      const s=C.slice(i,j+1).map(x=>x.g).join('');
+      out.push({k:'pic',s,d:s,rtl:false});i=j;continue;
+    }
+    if(has(g)) add('text',g,g);else out.push({k:'pic',s:g,d:g,rtl:false});
+  }
+  return out;
+}
+/* The distinct strings drawn as pictures in a text (one line at a time), in the order they first appear: the panel's note */
+function picturesOf(s,has){
+  const seen=new Set(),out=[];
+  for(const ln of String(s??'').split('\n')) for(const u of picUnits(ln,has)) if(u.k==='pic'&&!seen.has(u.s)){seen.add(u.s);out.push(u.s);}
+  return out;
+}
+/* What a picture's text is (its ToUnicode entry), one unit's text in logical order: NFC; variation selectors, tag characters and the controls and
+   invisibles of picUnits removed; space-like characters as U+0020; a ZWJ or ZWNJ at the end dropped (PDF.js drops a text that ends in a format
+   character); no whitespace at the start (PDF.js takes the glyph for a space) */
+function picText(s){
+  let t=String(s??'').replace(PU_RX.gone,'').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,'').normalize('NFC');
+  t=t.replace(/[\p{Zs}]/gu,' ').replace(/[\u200C\u200D]+$/,'').replace(/^\s+/,'');
+  return t;
+}
+/* Characters a right-to-left run mirrors (Bidi_Mirrored): the readers mirror them back when they extract the text, so a picture's text holds them as drawn */
+const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u208E\u2264\u2265\u226A\u226B\u2208\u220B\u2282\u2283\u2286\u2287\u227A\u227B\u2308\u2309\u230A\u230B\u2329\u232A\u27E6\u27E7\u27E8\u27E9\u27EA\u27EB\u3008\u3009\u300A\u300B\u300C\u300D\u300E\u300F\u3010\u3011\u3014\u3015\u3016\u3017\u3018\u3019\u301A\u301B\uFF08\uFF09\uFF3B\uFF3D\uFF5B\uFF5D\uFF1C\uFF1E';
+function mirrorRtl(s){
+  return String(s??'').replace(/[^]/gu,ch=>{const i=MIRRORS.indexOf(ch);return i<0?ch:MIRRORS[i^1];});
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
