@@ -204,9 +204,11 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 - Review round 2, group B (P5, P6): a foreign paste's pcRename gets avoid=fieldNames() read after the fresh sources joined (taken0 still decides what is renamed); PageClip.mv.kept is a Map of name to the ids of the fields that held it at the cut, and the put-back counts a name kept only while one of them still holds it (an empty id set, a PDF field not taken over, stays kept while in use). Browser (part 3: 218 passed): P5 (cG.pdf with Hello and Hello_2, cH.pdf with Hello; the take-over steps around FormTake's quick path, whose fake event has no preventDefault; page.py exposes FormTake in __fi) and P6 (a freed and re-used name 'Shr' after the cut) in the put-back section. Docs: notes/documents.md, testing.md.
 
 ## Next step
-Review round 2, group C (P7-P12).
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 (add what you learn)
 
 - Review round 2, group C (P7-P12): writeInfo keeps Producer 'Folio' and new Mod/CreationDate for a pasted base (nothing else of its Info or XMP; Remove hidden information's metadata still drops them); pcCopy/pcCopy3 return booleans and callers assert 'the page copy committed'; the limited-document Cut check reads after the wait (Copy to/Move to not opened: needs a second document, same code path, comment says so); R13's reverse case asserts the note on the pasted page; w3 (R4) is zedPut, rv3 (R13) is rev13. Docs: extending.md, files.md, pdf-output.md (6 and 42), testing.md. Browser part 3: 229 passed; the P8 check fails on the old save.js (228 passed, 1 failed).
+
+- Review round 2 verification (all three suites, one full run each after group C): unit 620 passed (unchanged: round 2 touched no pure block), server 64 passed, browser 1197 passed, 0 failed (mode 3, none known; known-failures.json is {}). Docs checked against the round (status, model, extending, files, decisions, notes/documents, notes/pdf-output, testing): nothing missing. Review round 2's checklist is ticked.
