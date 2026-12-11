@@ -84,8 +84,9 @@ const pcNsOf=(k,src,nss)=>{const r=String(k).slice(src.length+1);for(const n of 
 
 /* The clipboard of pages: what is held. Read-only once committed (a paste starts from deep copies), and outside App, so it survives
    document switches and closes. stamp: the text written to the system clipboard; pend: a capture still running ({stamp,gen,done});
-   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the newest stamp is not (yet) on the system clipboard, so any paste asks for the newest copy. */
-const PageClip={stamp:null,pages:null,doc:null,cut:false,vals:null,recs:null,srcs:null,assets:null,loose:false,gen:0,pend:null,mv:null};
+   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the newest stamp is not (yet) on the system clipboard, so any paste asks for the newest copy;
+   last: the newest copy's stamp (not a local one), whether its capture committed or stopped: only its write clears loose. */
+const PageClip={stamp:null,pages:null,doc:null,cut:false,vals:null,recs:null,srcs:null,assets:null,loose:false,gen:0,pend:null,mv:null,last:null};
 const pcRestricted=()=>{
   if(!App.protect?.lock) return false;
   toast('The file’s author limited this document. Unlock it in Password to copy its pages.',{action:{label:'Password',run:()=>Protect.dialog()}});
@@ -120,7 +121,7 @@ Object.assign(PageClip,{
       }
     }
     const snap={pages,assets,vals,srcs,recs,list:list.slice()},fo={doc,gen,stamp,cut:!!o.cut,local,shown:false},done=this.finish(snap,fo).finally(()=>{if(!local&&this.pend?.gen===gen) this.pend=null;});
-    if(!local) this.pend={stamp,gen,done,fo};
+    if(!local){this.pend={stamp,gen,done,fo};this.last=stamp;}
     return {stamp,done};
   },
   async finish(snap,o){
@@ -177,8 +178,9 @@ Object.assign(PageClip,{
   },
   writeStamp(stamp){
     this.loose=true;
-    /* only the newest copy's write clears it: an older write resolving later leaves the clipboard holding an older stamp */
-    try{navigator.clipboard.writeText(stamp).then(()=>{if(this.pend?this.pend.stamp===stamp:this.stamp===stamp) this.loose=false;},()=>{});}catch(e){}
+    /* only the newest copy's write clears it, whether its capture committed or stopped: an older write resolving later leaves the
+       clipboard holding an older stamp, and the newest one's stamp on the clipboard asks for nothing once its capture stopped */
+    try{navigator.clipboard.writeText(stamp).then(()=>{if(this.last===stamp) this.loose=false;},()=>{});}catch(e){}
   },
   /* Cut: copy completely, then take the pages out (one undo step); a later paste into the same document puts them back (a move) */
   async cutPages(list,o={}){

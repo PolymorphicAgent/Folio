@@ -7277,6 +7277,21 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   ok('an older stamp’s write resolving leaves loose set while a newer copy is pending, and Ctrl+V with the older stamp pastes the newer copy',pwQ2s1!==pwQ2s2&&pwQ2loose===true&&pwQ2.n===pwQ2n+1&&pwQ2.same,[pwQ2loose,pwQ2]);
   await pwE(()=>{window.__q2W.forEach(r=>r());navigator.clipboard.writeText=()=>Promise.resolve();});
   await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
+  /* Round 4: a menu copy whose capture failed before its write resolved: that write is the newest copy's and clears loose, so a
+     later paste of something else takes no older clip */
+  await pwFocusA();
+  const r4Old=await pwE(()=>__f.PageClip.stamp),r4n0=await pwSt();
+  await pwE(()=>{const f=__f;window.__r4W=[];navigator.clipboard.writeText=()=>new Promise(r=>{window.__r4W.push(r);});window.__r4Fm=f.FieldModel.get;f.FieldModel.get=()=>Promise.reject(new Error('round 4: the capture fails'));});
+  const r4s=await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[1]]);return P.last;});
+  await pwIdle();
+  const r4Mid=await pwE(()=>({loose:__f.PageClip.loose,stamp:__f.PageClip.stamp}));
+  await pwE(()=>{__f.FieldModel.get=window.__r4Fm;window.__r4W.forEach(r=>r());});await pwq.waitForTimeout(150);
+  const r4Loose=await pwE(()=>__f.PageClip.loose);
+  await pwFocusA();await pwClear();
+  const r4Took=await pwPaste('Some text copied in another app');
+  await pwq.waitForTimeout(400);
+  {const a=await pwSt();
+  ok('a menu copy whose capture failed before its write resolved: the write clears loose, and a later paste of other text pastes no older clip',!!r4Old&&r4s!==r4Old&&r4Mid.loose===true&&r4Mid.stamp===r4Old&&r4Loose===false&&r4Took===false&&a.n===r4n0.n&&a.h===r4n0.h,[r4Old,r4s,r4Mid,r4Loose,r4Took,a,r4n0]);}
   await pwq.close();
   /* P4: a cut whose other pages are gone ends as a copy with one toast */
   {
