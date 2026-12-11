@@ -397,8 +397,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 ## Checklist
 
 ### Step 1: foundations and the audit fixes (refit, legacy, C2-5, C2-7, C2-8, S-measure-25, the comment in Contents)
-- [ ] A1 Pure (the measurement block, measure.js:15-55): mRefit(P), mAbs(o), mScaleAbout(P,s,cx,cy), mNF(c). make() uses mRefit.
-- [ ] A2 MeasureT.refit(o,P) and the legacy normalisation (M1: turned points, turned lab, then refit).
+- [x] A1 Pure (the measurement block, measure.js:15-55): mRefit(P), mAbs(o), mScaleAbout(P,s,cx,cy), mNF(c). make() uses mRefit.
+- [x] A2 MeasureT.refit(o,P) and the legacy normalisation (M1: turned points, turned lab, then refit).
 - [ ] A3 C2-7, Distance: Drag.track in MeasureT.down, plus the button and isPrimary guards (M5).
 - [ ] A4 C2-7, the label drag on Drag.track as MeasureT.labelDrag (measure.js:260-279):
   - per move: o.lab, paintObj and Overlay.now() (one rAF);
@@ -410,8 +410,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - [ ] A7 C2-8, mNF in annMeasure (M10), and the comment in Contents (M10).
 - [ ] A8 S-measure-25: the scaled call and ObjTypes.measure.scaled (M4).
 - [x] A9 The roadmap's at-a-glance row: done by the main session on main (ca5bad2: Needs CP1, Runs beside v1.4.x), together with the status. Don't edit the table in this branch.
-- [ ] A10 page.py: one v1.6.0 line, `window.__fm={mRefit,mAbs,...}`, inserted as its own replace line before the `window.__f={` line; later steps extend the same line. testing.md mentions __fm.
-- [ ] A11 check_pdf.py: annx gains it, l, v, r, f, mc (the /Measure C, D and F values).
+- [x] A10 page.py: one v1.6.0 line, `window.__fm={mRefit,mAbs,...}`, inserted as its own replace line before the `window.__f={` line; later steps extend the same line. testing.md mentions __fm.
+- [x] A11 check_pdf.py: annx gains it, l, v, r, f, mc (the /Measure C, D and F values).
   - It also gains apn, the decoded /AP /N stream, opt-in only: present only when the query passes `apn: true` (the Measure checks do) and only for Line, PolyLine and Polygon annotations.
   - It is decoded only when /AP /N is a pikepdf.Stream (checkbox and radio widgets have a state dictionary there), inside try/except, and null in every other case.
   - Every other check's facts stay as they are.
@@ -724,10 +724,12 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - **Turned pages:** labels in Acrobat Reader and a phone's viewer; Acrobat's display of rounded and fractional values (it reads /Measure; PDF.js and pdfium don't).
 
 ## Done
-(nothing yet)
+- Step 1a (A1, A2, A10, A11): the pure mRefit, mAbs, mScaleAbout (optional 5th argument sy), mNF and mLegacy (the legacy rule of M1 as a pure function: null when a box is right, else the turned points and label) in the measurement math block; make() uses mRefit; MeasureT.refit(o,P) and MeasureT.legacy() (run on 'doc' and after History.restore, no History step); page.py's `window.__fm={...}` line; check_pdf.py's annx facts (it, l, v, r, f, mc as [C,D,F] triples per X/D/A, apn opt-in). Unit rows after the label row; a smoke section 'v1.6.0 step 1a' in part 2 after the Measure section.
+- Not yet: the browser checks of steps A3 to A8 (the rest of step 1's list).
 
 ## Next step
-Step 1, A1.
+Step 1, A3 (C2-7, Distance on Drag.track).
 
 ## Gotchas
-(add what you learn)
+- mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
+- The legacy check in smoke.js mutates rot and box BEFORE History.push, so the snapshot holds the legacy state and undo exercises the restore wrapper.

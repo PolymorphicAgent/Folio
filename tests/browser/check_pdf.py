@@ -16,12 +16,30 @@ def facts(data, q):
          'pok': all(a.get('/P') is None or a.get('/P').objgen == p.obj.objgen for p in pages for a in p.obj.get('/Annots', []))}
     def annx(p):
         arr = list(p.obj.get('/Annots', [])); og = [a.objgen for a in arr]; out = []
+        def rnd(x):
+            return round(float(x), 6)
+        def nfs(arr):
+            # a /Measure number format array as [C, D, F] triples (C at full precision)
+            return [[float(n.get('/C', 0)), int(n.get('/D', 0)), str(n.get('/F', ''))] for n in arr]
         for a in arr:
             irt = a.get('/IRT')
+            m = a.get('/Measure')
+            ap = a.get('/AP')
+            apn = None
+            if q.get('apn') and str(a.get('/Subtype')) in ('/Line', '/PolyLine', '/Polygon'):
+                # the decoded appearance stream (a widget's state dictionary is not a stream)
+                try:
+                    n = ap.get('/N') if ap is not None else None
+                    if isinstance(n, pikepdf.Stream): apn = n.read_bytes().decode('latin-1')
+                except Exception:
+                    apn = None
             out.append({'s': str(a.get('/Subtype')), 't': str(a.get('/T', '')), 'c': str(a.get('/Contents', '')), 'ap': '/AP' in a,
                         'irt': og.index(irt.objgen) if irt is not None and irt.objgen in og else None,
                         'q': len(a.get('/QuadPoints', [])), 'ink': len(a.get('/InkList', [])), 'le': [str(x) for x in a.get('/LE', [])],
-                        'uri': str(a['/A'].get('/URI', '')) if '/A' in a else '', 'dest': idx.get(a['/Dest'][0].objgen) if '/Dest' in a and len(a['/Dest']) else None})
+                        'uri': str(a['/A'].get('/URI', '')) if '/A' in a else '', 'dest': idx.get(a['/Dest'][0].objgen) if '/Dest' in a and len(a['/Dest']) else None,
+                        'it': str(a.get('/IT', '')), 'l': [rnd(x) for x in a.get('/L', [])], 'v': [rnd(x) for x in a.get('/Vertices', [])],
+                        'r': [rnd(x) for x in a.get('/Rect', [])], 'f': int(a.get('/F', 0)),
+                        'mc': {k[1:]: nfs(m[k]) for k in ('/X', '/D', '/A') if k in m} if m is not None else None, 'apn': apn})
         return out
     f['annx'] = [annx(p) for p in pages]
     def inh(x, key):

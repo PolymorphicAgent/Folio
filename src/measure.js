@@ -52,6 +52,30 @@ const mLabel=(kind,P,lab)=>{const d=mLabelAt(kind,P);return {...d,x:d.x+(lab?.[0
 /* The scale from a line drawn along something of known length: L page units long stand for value ru (1 pu = rv ru) */
 const mCalib=(L,value,ru,pu)=>({pv:1,pu,rv:value/(L/(M_UNITS[pu]||72)),ru});
 const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
+/* The one geometry rule: a measurement's box is its points' bounds padded by 6, and pts are relative to it, rounded to 0.01 */
+function mRefit(P){const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;return {x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*100)/100)};}
+/* A measurement's points in page units */
+const mAbs=o=>(o.pts||[]).map((v,i)=>v+(i%2?o.y:o.x));
+/* Points scaled about (cx,cy): by s, or by s across and sy down */
+const mScaleAbout=(P,s,cx,cy,sy=s)=>P.map((v,i)=>i%2?cy+(v-cy)*sy:cx+(v-cx)*s);
+/* A /Measure number format's factor at full precision (a 1 cm = 1 m scale must not become 0.0012) */
+const mNF=c=>Number(c.toPrecision(10));
+/* A measurement the old Inspector or a group resize left turned (rot) or in a box that doesn't bound its points: its points as they
+   were seen (turned about the box's centre, as the screen turned the whole div) and its label offset turned the same way, or null
+   when its box is already right. The caller refits the result with rot 0. */
+function mLegacy(o){
+  if(!o||!o.pts||o.pts.length<4) return null;
+  const th=(o.rot||0)*Math.PI/180,c=Math.cos(th),sn=Math.sin(th),cx=o.x+o.w/2,cy=o.y+o.h/2;let P=mAbs(o),lab=o.lab&&[o.lab[0],o.lab[1]];
+  if(o.rot){
+    const T=(x,y)=>[x*c-y*sn,x*sn+y*c],Q=[];
+    for(let i=0;i+1<P.length;i+=2){const [u,w]=T(P[i]-cx,P[i+1]-cy);Q.push(cx+u,cy+w);}
+    P=Q;
+    if(lab){const [u,w]=T(lab[0],lab[1]);lab=[Math.round(u*100)/100,Math.round(w*100)/100];}
+  }
+  const R=mRefit(P),e=0.02;
+  if(!o.rot&&Math.abs(R.x-o.x)<e&&Math.abs(R.y-o.y)<e&&Math.abs(R.w-o.w)<e&&Math.abs(R.h-o.h)<e) return null;
+  return {P,lab};
+}
 /* ===== end of measurement math ===== */
 
 const M_KIND={dist:'Distance',perim:'Perimeter',area:'Area'},M_COLOR='#D32F2F',SVGNS='http://www.w3.org/2000/svg';
@@ -59,7 +83,7 @@ App.mscale={...M_DEF};
 {
   const snap0=History.snap,rest0=History.restore;
   History.snap=label=>({...snap0(label),ms:JSON.stringify(App.mscale)});
-  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.repaint(false);};
+  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.legacy();MeasureT.repaint(false);};
 }
 /* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
 function mSvg(kind,P,c,sw,t,lab){
@@ -162,11 +186,24 @@ const MeasureT={
   make(p,kind,P){
     if(!App.pages.includes(p)) return;
     if(this.cal&&kind==='dist'){this.cal=false;status('');this.calAsk(mLen(P));return null;}/* drawing a known length for the scale */
-    const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;
-    const o={id:uid('o'),type:'measure',kind,x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,rot:0,color:M_COLOR,sw:1.5,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*100)/100),ann:mkAnn()};
+    const o={id:uid('o'),type:'measure',kind,rot:0,color:M_COLOR,sw:1.5,...mRefit(P),ann:mkAnn()};
     History.push(M_KIND[kind]);
     p.objs.push(o);objsChanged(p);
     return o;
+  },
+  /* Every edit of a measurement's points goes through here: the box follows the points (turn 0), the label offset stays */
+  refit(o,P){Object.assign(o,mRefit(P),{rot:0});return o;},
+  /* Old measurements may be turned or in a box that doesn't bound them: refit them as they were seen, without a History step */
+  legacy(){
+    let n=0;
+    for(const p of App.pages) for(const o of p.objs||[]){
+      if(o.type!=='measure') continue;
+      const L=mLegacy(o);
+      if(!L) continue;
+      this.refit(o,L.P);if(L.lab) o.lab=L.lab;n++;
+    }
+    if(n) this.repaint(false);
+    return n;
   },
   repaint(dirty=true){for(const p of App.pages) if(p.objs.some(o=>o.type==='measure')){if(dirty) objsChanged(p);else for(const V of [Viewer.views.get(p.id),Thumbs.views.get(p.id)]) if(V) try{syncObjs(V);}catch(e){}}},
   /* the length the drawn line stands for */
@@ -215,6 +252,7 @@ for(const [id,kind,label,key,hint] of [
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
 group('comment').items.push({id:'measure',label:'Measure',items:['mdist','mperim','marea','-','mscale']});
 bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
+bus.on('doc',()=>MeasureT.legacy());
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */
 PageOps.prototype.measure=async function(o,P,t){

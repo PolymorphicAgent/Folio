@@ -5349,6 +5349,37 @@ print(json.dumps(out))`);
   await p25.keyboard.press('Escape');
   const sb25=await e25(()=>{const s=getComputedStyle(document.querySelector('#desk'));return [s.scrollbarWidth,s.scrollbarColor];});
   ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&sb25[0]==='thin'&&sb25[1]!=='auto',[k25,sb25]);
+  /* ----- v1.6.0 step 1a: the one refit and legacy measurements (a turned box, a box wider than its points) ----- */
+  {const pM=await b.newPage({viewport:{width:1300,height:900}});pM.on('pageerror',e=>errs.push(e.message));
+   await pM.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eM=(f,a)=>pM.evaluate(f,a);
+   await pM.goto('http://127.0.0.1:'+HP+'/index.html');await pM.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcM]=await Promise.all([pM.waitForEvent('filechooser'),pM.click('#hmain .tile[data-act="open"]')]);await fcM.setFiles(path.join(D7,'test.pdf'));
+   await pM.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pM.click('#desk',{position:{x:5,y:5}});await pM.keyboard.press('Control+0');await pM.waitForTimeout(500);
+   /* the screen positions of a measurement's points (the SVG's own transform includes any turn of the box) */
+   const scrM=id=>eM(id=>{const el=document.querySelector(`#pages .ob-ms[data-oid="${id}"]`),s=el.querySelector('svg'),m=s.getScreenCTM(),o=__f.App.pages[0].objs.find(x=>x.id===id),r=[];
+     for(let i=0;i+1<o.pts.length;i+=2){const q=new DOMPoint(o.pts[i],o.pts[i+1]).matrixTransform(m);r.push(q.x,q.y);}
+     const lb=el.querySelector('.mlab rect').getBoundingClientRect();return {r,lab:[lb.left+lb.width/2,lb.top+lb.height/2]};},id);
+   const closeM=(a,c,t=0.5)=>a.length===c.length&&a.every((v,i)=>Math.abs(v-c[i])<=t);
+   const idM=await eM(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,200,260,200]);o.lab=[0,-25];o.rot=30;o.w=o.w+40;f.objsChanged(p);return o.id;});
+   await pM.waitForTimeout(150);const seenM=await scrM(idM);
+   await eM(id=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===id);f.History.push('Move');o.x+=20;f.objsChanged(f.App.pages[0]);},idM);
+   await eM(()=>__f.History.undoNow());await pM.waitForTimeout(150);
+   const afM=await eM(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),P=__fm.mAbs(o);return {rot:o.rot,P,lab:o.lab,v3:p.view[3],box:[o.x,o.y,o.w,o.h],pts:o.pts};},idM),backM=await scrM(idM);
+   ok('a turned measurement is refitted as it looked after an undo: rot 0, the corners and the label where the screen showed them',afM.rot===0&&closeM(backM.r,seenM.r)&&closeM(backM.lab,seenM.lab,1.5),[seenM,backM,afM]);
+   await eM(()=>{const f=__f,p=f.App.pages[0];f.Sel.clear();});
+   const fM=path.join(D7,'refit.pdf'),[dlM]=await Promise.all([pM.waitForEvent('download',{timeout:30000}),pM.click('#top [data-act="save"]')]);await dlM.saveAs(fM);
+   const FM=facts(fM,{apn:true}),aM=FM.annx[0].find(a=>a.s==='/Line'),expM=afM.P.map((v,i)=>i%2?afM.v3-v:v+0);
+   ok('the saved /L is the turned points, and the facts carry /IT, /Rect, /F, /Measure C and F and the appearance stream',!!aM&&closeM(aM.l,expM,0.02)&&aM.it==='/LineDimension'&&aM.r.length===4&&aM.f===4&&aM.mc?.X?.[0]?.[2]==='/D'&&aM.mc.X[0][0]>0&&typeof aM.apn==='string'&&aM.apn.includes(' l'),[aM,expM]);
+   /* a box wider than its points, never turned: a plain refit, nothing moves on screen */
+   const id2M=await eM(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'perim',[100,300,200,300,200,400]);f.objsChanged(p);return o.id;});
+   await pM.waitForTimeout(150);const seen2M=await scrM(id2M);
+   await eM(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);o.w+=60;o.h+=30;f.History.push('Move');o.x+=5;f.objsChanged(p);},id2M);
+   await eM(()=>__f.History.undoNow());await pM.waitForTimeout(150);
+   const bk2M=await scrM(id2M),bx2M=await eM(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [o.x,o.y,o.w,o.h,o.pts.join()];},id2M);
+   ok('a box wider than its points is refitted on undo: padded by 6 around the points, with no change on screen',closeM(bk2M.r,seen2M.r)&&bx2M[2]===112&&bx2M[3]===112&&bx2M[4]==='6,6,106,6,106,106',[bx2M,seen2M,bk2M]);
+   await pM.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
