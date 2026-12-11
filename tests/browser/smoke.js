@@ -4371,7 +4371,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   }
   /* ----- The picture rasterizer, the visual order, picGlyph and picsDone (v1.4.1, B2 to B5): units drawn on a canvas, written into Type3 pools, read back with pdf-lib and PDF.js ----- */
   {
-   const rpg=await e17(async()=>{
+   const rpg=await e17(async()=>{try{
     const f=__f,P=__fp,css='Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',base={css,bold:false,italic:false,kern:'none',size:24};
     const mk=async()=>{const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const pg=w.doc.addPage([300,200]);return {w,pg};};
     /* the Type3 fonts of a saved file: their numbers, ToUnicode map, CharProcs and the images they reach */
@@ -4437,8 +4437,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const dv=w6.w.picGlyph('',{...base,d:'\u0915\u094D\u0937\u093F'});g6.push(dv);
     w6.w.twinsDone();const T6=await t3(await w6.w.doc.save());
     out.roll={pools:T6.length,n0:Object.keys(T6[0]?.procs||{}).length,n1:Object.keys(T6[1]?.procs||{}).length,dvPools:dv.map(x=>x.pool),bad:T6.some(F=>Object.keys(F.procs).some(c=>+c===0||+c===32)),one:g6.filter(g=>!g).length};
-    return out;});
-   if(!rpg.t3){skips.push('picture glyph rasterizer checks (no emoji or CJK font on this machine)');console.log('SKIP picture glyph rasterizer checks',JSON.stringify(rpg.gate));}
+    return out;}catch(e){return {fatal:String(e&&e.stack||e)};}});/* a throw in the page is a failed check, not a crashed run */
+   if(rpg.fatal) ok('the picture rasterizer section runs without a thrown error',false,rpg.fatal);
+   else if(!rpg.t3){skips.push('picture glyph rasterizer checks (no emoji or CJK font on this machine)');console.log('SKIP picture glyph rasterizer checks',JSON.stringify(rpg.gate));}
    else{
     ok('the rasterizer draws a unit once per distinct string and the glyph list is shared by repeats',rpg.draws===8&&rpg.same,rpg);
     ok('the pools hold one Type3 font with a marker name, Folio\u2019s FontMatrix, a real FontBBox and Widths from FirstChar to LastChar',rpg.t3===1&&rpg.name==='/FolioPics1'&&rpg.fm.join()==='0.001,0,0,0.001,0,0'&&rpg.wl&&rpg.bbox[2]>rpg.bbox[0]&&rpg.bbox[3]>rpg.bbox[1],rpg);
