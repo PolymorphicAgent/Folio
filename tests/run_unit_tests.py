@@ -130,6 +130,7 @@ def build_harness():
         between(formsave, '/* ===== Field appearance math (pure', '/* ===== end of field appearance math'),
         between(streams, '/* ===== Content streams (pure', '/* ===== end of content streams'),
         between(pdffonts, '/* ===== PDF font tables (pure', '/* ===== end of PDF font tables'),
+        between(read('glyphs.js'), '/* ===== Picture glyphs (pure', '/* ===== end of picture glyphs'),
         cline(streams, 'const LIG_SPLIT='), func(streams, 'lineChars'),
         between(read('look.js'), '/* ===== Palettes (pure', '/* ===== end of palettes'),
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
@@ -490,6 +491,67 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('picText: a decomposed \u00E9 is composed; a trailing ZWJ or ZWNJ is dropped, a family kept whole',picText('e\u0301')==='\u00E9'&&picText('\u0645\u200C')==='\u0645'&&picText('\u{1F600}\u200D')==='\u{1F600}'&&picText(FAM)===FAM);
  ok('picText: NBSP and thin spaces become U+0020 and the text never starts with whitespace',picText('a\u00A0b\u2009c')==='a b c'&&picText(' \u2009\u00A0x')==='x'&&picText('\u{1F44D}\u{1F3FD}')==='\u{1F44D}\u{1F3FD}'&&picText('\u200Ex\u200F')==='x'&&picText('\u{E0067}\u{1F3F4}')==='\u{1F3F4}');
  ok('mirrorRtl: the brackets swap, letters, digits and the hyphen stay',mirrorRtl('()[]{}<>\u00AB\u00BB\u2039\u203A')===')(][}{><\u00BB\u00AB\u203A\u2039'&&mirrorRtl('a1-\u05D0')==='a1-\u05D0'&&mirrorRtl('(x)')===')x('&&mirrorRtl('\u{1F600}(')==='\u{1F600})');}
+
+// --- v1.4.1: picture glyph pools (src/glyphs.js)
+{const J=a=>JSON.stringify(a),A=s=>/^[\x00-\x7f]*$/.test(s);
+ {const st=picState(),all=[];for(let i=0;i<254;i++) all.push(...picCodes(st,1).codes);
+  ok('picCodes: 254 codes per pool, 1-31 and 33-255, never 0 or 32',all.length===254&&all[0]===1&&all[30]===31&&all[31]===33&&all[253]===255&&!all.includes(0)&&!all.includes(32)&&new Set(all).size===254&&st.pool===0,all.length);
+  const r=picCodes(st,1);ok('picCodes: the 255th glyph opens pool 1 with code 1',r.pool===1&&r.codes[0]===1&&st.pool===1);}
+ {const st=picState();picCodes(st,252);const r=picCodes(st,2);ok('picCodes: a 2-code request fits at the end of a pool',r.pool===0&&r.codes.length===2&&r.codes[1]===255,r);
+  const r2=picCodes(st,2);ok('picCodes: the next request opens a pool',r2.pool===1&&r2.codes.join()==='1,2',r2);
+  const st2=picState();picCodes(st2,253);const r3=picCodes(st2,2);ok('picCodes: a 2-code request that does not fit keeps both codes together in the next pool',r3.pool===1&&r3.codes.join()==='1,2'&&st2.used===2,r3);
+  ok('picCodes: a request over 254 or under 1 gives null',picCodes(picState(),255)===null&&picCodes(picState(),0)===null&&picCodes(picState(),254).codes.length===254);}
+ ok('picU16: a character, an emoji and an empty string',picU16('x')==='0078'&&picU16('\u{1F600}')==='D83DDE00'&&picU16('')==='');
+ {const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',cm=cmapText1([[2,'\u{1F600}'],[1,'x'],[3,FAM],[4,'\u0644\u0627'],[5,'\u0915\u094D\u0937\u093F'],[6,'']]);
+  ok('cmapText1: the 1-byte codespace, x to 0078 and an emoji to its surrogates',cm.includes('<00> <FF>')&&cm.includes('<01> <0078>')&&cm.includes('<02> <D83DDE00>')&&!cm.includes('<0000>'),cm);
+  ok('cmapText1: the family sequence, lam-alef and a conjunct are mapped whole; an empty text is left out',cm.includes('<03> <D83DDC68200DD83DDC69200DD83DDC67>')&&cm.includes('<04> <06440627>')&&cm.includes('<05> <0915094D0937093F>')&&!cm.includes('<06>')&&cm.includes('5 beginbfchar'),cm);
+  ok('cmapText1: ASCII only, a block of at most 100 entries',A(cm)&&(()=>{const E=[];for(let i=1;i<=250;i++) E.push([i,'a']);const c=cmapText1(E);return (c.match(/beginbfchar/g)||[]).length===3&&c.includes('100 beginbfchar')&&c.includes('50 beginbfchar')&&!c.includes('101 beginbfchar');})());}
+ {const d1=charProcText('d1',720.5,[10.2,-200,700,800.4],'Im3'),d0=charProcText('d0',1000,[0,-200,1000,800],'Im4'),tl=charProcText('tail',2);
+  ok('charProcText: d1 holds one mask Do and no color operator, with a box that encloses the image',/^720\.5 0 10 -200 700 801 d1\n/.test(d1)&&(d1.match(/ Do /g)||[]).length===1&&!/\s(rg|RG|g|G|k|K|cs|CS|sc|scn|SC|SCN)\s/.test(d1),d1);
+  ok('charProcText: d0 draws the color image, a tail is "2 0 d0" and draws nothing',/^1000 0 d0\n/.test(d0)&&d0.includes('/Im4 Do')&&tl==='2 0 d0\n'&&!tl.includes('Do'),[d0,tl]);}
+ {const m=maskDict(9,4);ok('maskDict: an image mask of one bit, no Decode, no ColorSpace',m.ImageMask===true&&m.BitsPerComponent===1&&m.Width===9&&m.Height===4&&!('Decode' in m)&&!('ColorSpace' in m)&&m.Subtype==='Image',m);}
+ {const w=9,h=2,al=new Uint8Array(w*h).fill(255);al[0]=0;al[8]=0;al[w+3]=0;const p=packMask(al,w,h);
+  ok('packMask: pixels without ink (alpha under 128) set their bit, ink clears it, rows pad to whole bytes',p.length===4&&p[0]===0x80&&p[1]===0x80&&p[2]===0x10&&p[3]===0x00,[...p]);
+  ok('packMask: all ink gives zero bytes, no ink sets the pixel bits only (padding stays 0)',packMask(new Uint8Array(9*2).fill(255),9,2).every(v=>v===0)&&J([...packMask(new Uint8Array(9).fill(0),9,1)])===J([0xff,0x80]));
+  ok('packMask: the threshold is alpha 128',packMask(Uint8Array.of(127,128),2,1)[0]===0x80&&packMask(Uint8Array.of(127,128),2,1,129)[0]===0xc0);}
+ {const mk=(n,fn)=>{const a=new Uint8ClampedArray(n*4);for(let i=0;i<n;i++){const v=fn(i);a.set(v,i*4);}return a;};
+  /* a plain glyph: black pass black, white pass white */
+  ok('colorOf: every pixel follows the fill is plain',colorOf(mk(100,()=>[0,0,0,255]),mk(100,()=>[255,255,255,255]))===false&&colorShare(mk(100,()=>[0,0,0,255]),mk(100,()=>[255,255,255,255]))===0);
+  ok('colorOf: identical passes are color',colorOf(mk(100,()=>[200,30,30,255]),mk(100,()=>[200,30,30,255]))===true);
+  const mix=pc=>colorOf(mk(100,i=>i<pc?[200,30,30,255]:[0,0,0,255]),mk(100,i=>i<pc?[200,30,30,255]:[255,255,255,255]));
+  ok('colorOf: 5% and 10% of the pixels in color are plain, 15% is color',mix(5)===false&&mix(10)===false&&mix(15)===true);
+  ok('colorOf: a dark emoji pixel (dark in both passes) still keeps its color; pixels under alpha 128 are not counted',colorOf(mk(10,()=>[10,10,10,255]),mk(10,()=>[20,20,20,255]))===true&&colorOf(mk(10,i=>i<9?[0,0,0,50]:[5,5,5,255]),mk(10,i=>i<9?[255,255,255,50]:[5,5,5,255]))===true&&colorOf(new Uint8ClampedArray(8),new Uint8ClampedArray(8))===false);}
+ {const g=[{code:3,w:700,box:[10,-100,690,800]},{code:1,w:1000,box:[-20,-250,1010,900]},{code:2,w:2},{code:7,w:500,box:[0,0,500,700]}],d=type3Desc(g);
+  ok('type3Desc: FirstChar, LastChar and Widths with 0 for the codes not used',d.FirstChar===1&&d.LastChar===7&&d.Widths.length===7&&J(d.Widths)===J([1000,2,700,0,0,0,500]),d);
+  ok('type3Desc: the FontBBox holds every glyph box (a tail has none), the FontMatrix is a thousandth',J(d.FontBBox)===J([-20,-250,1010,900])&&J(d.FontMatrix)===J([0.001,0,0,0.001,0,0]),d);
+  ok('type3Desc: Differences name the used codes in runs',J(d.Differences)===J([1,'g1','g2','g3',7,'g7']),d.Differences);
+  ok('type3Desc: a font of tails only still has a box',type3Desc([{code:1,w:2}]).FontBBox.length===4);}
+ {const px=(w,h,p)=>Math.ceil(w*p)*Math.ceil(h*p);
+  ok('ppemFor: 3 pixels per point, at least 256, a bucket of 256, 384, 512, 768, 1024',ppemFor(1,1.5,12)===256&&ppemFor(1,1.5,100)===384&&ppemFor(1,1.5,150)===512&&ppemFor(1,1.5,60)===256&&ppemBucket(70)===256&&ppemBucket(86)===384&&ppemBucket(171)===768&&ppemBucket(300)===1024&&ppemBucket(500)===1536);
+  ok('ppemFor: the size is raised for 150 pt (over 256)',ppemFor(1,1.5,150)>ppemFor(1,1.5,12));
+  let ok1=true;for(const [w,h,s] of [[1,1.5,12],[10,1.5,12],[50,1.5,40],[100,1.5,12],[200,1.5,12],[30,1.5,150],[5,5,300],[60,1.5,500]]){const p=ppemFor(w,h,s);if(p===null) continue;if(px(w,h,p)>4e6||Math.ceil(w*p)>16384||Math.ceil(h*p)>16384||p<64) ok1=false;}
+  ok('ppemFor: width times height stays within 4,000,000 pixels and each side within 16,384',ok1);
+  ok('ppemFor: null under 64 pixels per em (a 600 em stretch), a size for 200 em',ppemFor(600,1.5,12)===null&&ppemFor(200,1.5,12)>=64&&ppemFor(200,1.5,12)<256,ppemFor(200,1.5,12));
+  ok('ppemFor: a 100 em line is drawn under the caps',(()=>{const p=ppemFor(100,1.5,12);return p>=64&&px(100,1.5,p)<=4e6;})());}
+ {const S=s=>markSplit(s),cp=(...a)=>String.fromCodePoint(...a);
+  const ks=S('\u0915\u094D\u0937\u093F');ok('markSplit: a Devanagari conjunct is split at its first mark (the virama)',ks.k==='split'&&ks.t==='\u0915'&&ks.tail==='\u094D\u0937\u093F',ks);
+  const th=S('\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35');ok('markSplit: a Thai word splits at the first nonspacing vowel sign',th.k==='split'&&th.t==='\u0E2A\u0E27'&&th.tail==='\u0E31\u0E2A\u0E14\u0E35',th);
+  const ar=S('\u064E\u0645\u0631');ok('markSplit: a vowelled Arabic visual string that starts with a mark is mark-led and stays one glyph',ar.k==='led'&&ar.t==='\u064E\u0645\u0631'&&ar.tail===undefined,ar);
+  ok('markSplit: plain text and an emoji are one glyph',J(S('abc'))===J({k:'one',t:'abc'})&&S('\u{1F600}').k==='one'&&S('\u2764').k==='one'&&S('').k==='one');
+  const zw=S('\u06A9\u200D\u064E\u0645');ok('markSplit: a first part ending in a format character gives it to the tail',zw.k==='split'&&zw.t==='\u06A9'&&zw.tail==='\u200D\u064E\u0645',zw);
+  ok('markSplit: a spacing combining mark (Mc) is not a mark for PDF.js, so \u093F alone does not split',S('\u0915\u093F').k==='one');
+  ok('markSplit: astral nonspacing marks split too',S(cp(0x1E900)+cp(0x1E944)).k==='split');
+  ok('markSplit: the parts together are the text',[...['\u0915\u094D\u0937\u093F','\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35','\u06A9\u200D\u064E\u0645']].every(t=>{const r=S(t);return (r.t+(r.tail||''))===t;}));}
+ {const words=[];for(let i=0;i<40;i++) words.push('w'+i);const toks=[];words.forEach((w,i)=>{toks.push(...[...w]);toks.push(i%7===3?'  ':i%11===5?'\u00A0':' ');});/* about 150 units, double spaces and an NBSP */
+  const tot=toks.join('').length,sl=slices(toks);
+  ok('slices: a long stretch is cut into pieces of at most 63 units that start without whitespace',tot>=130&&sl&&sl.length>=3&&sl.every(s=>s.t.length<=63&&!/^\s/.test(s.t)&&s.t.length>0),sl&&sl.map(s=>s.t));
+  ok('slices: the cuts fall at spaces (a piece ends in whitespace) and the pieces cover the clusters in order',sl.slice(0,-1).every(s=>/\s$/.test(toks[s.b-1]))&&sl[0].a===0&&sl.at(-1).b===toks.length&&sl.every((s,i)=>i===0||s.a===sl[i-1].b),sl.map(s=>[s.a,s.b]));
+  ok('slices: the text of the pieces together is the text without the leading whitespace of each',sl.map(s=>s.t).join('').replace(/\s/g,'')===toks.join('').replace(/\s/g,''));
+  const one=slices(['a','b',' ','c']);ok('slices: a short unit is one piece',one.length===1&&one[0].t==='ab c');
+  const w70=[];for(let i=0;i<70;i++) w70.push('x');const sw=slices(w70);ok('slices: one word over 63 units is cut between clusters',sw.length===2&&sw[0].t.length===63&&sw[1].t.length===7&&sw[0].b===63);
+  ok('slices: one cluster over 63 units gives null',slices(['a','x'.repeat(64)])===null);
+  const wsOnly=slices(['a'.repeat(63),' ',' ','b'.repeat(63)]);ok('slices: a whitespace-only piece joins its neighbour (its text is cut back to 63 units)',wsOnly.length===2&&wsOnly[0].b===3&&wsOnly[0].t==='a'.repeat(63)&&wsOnly[1].t==='b'.repeat(63),wsOnly);}
+}
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
 const BS=String.fromCharCode(92);
