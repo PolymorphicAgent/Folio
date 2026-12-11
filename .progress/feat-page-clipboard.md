@@ -134,11 +134,11 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - [x] R6 the move's typed-value, reset and new-name checks use real keys and can fail
 - [x] B-nit namespace suffixes matched against the namespaces in use, not '@d…'
 ### Group C: between documents, and what a download writes
-- [ ] R7 an aborted foreign paste removes its source from the destination's own map; dead sources are never reused
-- [ ] R8 gone records from getAnnotations({intent:'any'}) (hidden annotations stay removed)
-- [ ] R9 a foreign paste takes the names to avoid before its fresh sources join FormNames
-- [ ] R10 the writer's base is never a pasted source while the document's own sources have pages; a pasted base brings no attachments, scripts or metadata
-- [ ] C-nits: fresh sources compared with their records in the same paste; the Move fallback toast in one sentence
+- [x] R7 an aborted foreign paste removes its source from the destination's own map; dead sources are never reused
+- [x] R8 gone records from getAnnotations({intent:'any'}) (hidden annotations stay removed)
+- [x] R9 a foreign paste takes the names to avoid before its fresh sources join FormNames
+- [x] R10 the writer's base is never a pasted source while the document's own sources have pages; a pasted base brings no attachments, scripts or metadata
+- [x] C-nits: fresh sources compared with their records in the same paste; the Move fallback toast in one sentence
 ### Group D: tests and docs
 - [ ] R12 copies wait for the commit before a switch or a stamp read
 - [ ] R13 the Duplicate's reverse case
@@ -172,8 +172,11 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - Review round 1, group A (R1, R2, R3, A-nits): paste({stamp}) waits and refuses a stamp that never committed (toast only if finish() showed none: fo.shown); writeStamp shared by menuCopy and the menu's Cut (renamed cutPages); place() works from a copy of the clip and mv0; loose cleared by keyboard copy and cut; removeCut toasts 'The pages were copied, not cut.' Six smoke checks in part 3 (198 passed), all six fail on the old pageclip.js; unit 617.
 - Review round 1, group B (R4, R5, R6=R11, B-nit): pcRename(pages,taken,dupName,avoid) renames only what is in taken and avoids avoid, every name on the pasted pages and the names it made; the move passes the names in use now as avoid and decides the rejoin by the cut page's own name (before renaming); pcNsOf(k,src,nss) and pcNs split a key only on a namespace a page of that source has (pcNsOf moved into the pure block); units: rename both orders, avoid, 'x@dogs'; browser: the put-back's value/reset check on real keys and the name-taken-after-the-cut check, both shown to fail without the fix (a mutant writing P.vals into App.fields; the old pageclip.js). Suites: unit 620, browser part 3 199.
 
+- Review round 1, group C (R7-R10, C-nits): place() keeps the destination's own source map (`M`), unload() deletes from it and marks `dead` (reuse skips dead sources), rebuilds FormNames only when the destination is still in front; finish() uses getAnnotations({intent:'any'}); a foreign paste awaits FormNames.q and takes `taken0=fieldNames()` before its fresh sources join FormNames, and pcRename uses it; fresh sources are compared with their own records (freshRecs); build() picks the base among sources without clipFrom while any has pages, a pasted base gets cleanDoc with js+files and writeInfo drops XMP/Info extras; the Move fallback toast is one sentence. Docs: notes/pdf-output.md (lines 6 and 42). Browser: section 'review round 1, group C' (part 3, before step 4: R10 x2, R8, R9 x3, R7); all but the R8 variant with only Hidden fail on the old code (R8 fails with a NoView annotation: PDF.js 'display' still lists a Hidden one, so the reviewer's Hidden case was half right; 'any' covers NoView). Suites: unit 620, browser part 2 461, part 3 206.
+  Not tested: the fresh-source-records nit (two stubs of one paste with equal bytes), by code only.
+
 ## Next step
-Review round 1, group C (R7 first).
+Review round 1, group D.
 
 ## Gotchas
 (add what you learn)

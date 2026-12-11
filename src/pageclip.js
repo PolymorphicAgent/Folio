@@ -140,7 +140,7 @@ Object.assign(PageClip,{
           const src=App.sources.get(p.src);
           if(!src) continue;
           let anns=[];
-          try{anns=await (await src.pdf.getPage(p.si+1)).getAnnotations({intent:'display'});}catch(e){}
+          try{anns=await (await src.pdf.getPage(p.si+1)).getAnnotations({intent:'any'});}catch(e){}
           if(!alive()) return stop();
           const R=snap.recs[p.src],have=new Set(R.gone.map(x=>x.a));
           for(const a of anns){
@@ -214,11 +214,13 @@ Object.assign(PageClip,{
     /* a copy committed during the awaits below changes the held clip: work from a snapshot of this one */
     const live=P===this,mv0=live?this.mv:null;
     P={...P};
-    const foreign=P.doc!==doc,fresh=[],newGone=[],newInk=[];
+    const foreign=P.doc!==doc,fresh=[],newGone=[],newInk=[],freshRecs=new Map(),M=App.sources;
+    /* the destination's own map, as it was: a tab switch during the paste parks it by reference and App.sources is another one then */
     const unload=()=>{
-      for(const s of fresh){App.sources.delete(s.id);try{s.pdf.destroy();}catch(e){}}
-      if(fresh.length) FormNames.rebuild();
+      for(const s of fresh){s.dead=true;M.delete(s.id);try{s.pdf.destroy();}catch(e){}}
+      if(fresh.length&&App.docId===doc) FormNames.rebuild();
     };
+    let taken0=null;
     let src0=P.pages,vals0=P.vals;
     if(foreign){
       for(const p of P.pages) if(p.src!=null&&!P.srcs[p.src]){toast('Those pages’ document is no longer open.');return null;}
@@ -226,7 +228,7 @@ Object.assign(PageClip,{
       try{
         for(const sid of [...new Set(P.pages.filter(p=>p.src!=null).map(p=>p.src))]){
           const stub=P.srcs[sid],key=P.doc+':'+sid,rec=P.recs[sid]||{gone:[],ink:[]};
-          let dst=[...App.sources.values()].find(s=>(s.id===stub.id||s.bytes===stub.bytes||s.clipFrom===key)&&pcSameRecs(pcRecs(App.clean,s.id),rec));
+          let dst=[...M.values()].find(s=>!s.dead&&(s.id===stub.id||s.bytes===stub.bytes||s.clipFrom===key)&&pcSameRecs(freshRecs.get(s.id)||pcRecs(App.clean,s.id),rec));
           if(!dst){
             let bytes=stub.bytes;
             if(stub.encrypted){
@@ -237,7 +239,7 @@ Object.assign(PageClip,{
             }
             dst=await loadSource(bytes,stub.name);
             if(!pcOk(doc)){try{dst.pdf.destroy();}catch(e){}unload();return null;}
-            dst.clipFrom=key;App.sources.set(dst.id,dst);fresh.push(dst);
+            dst.clipFrom=key;M.set(dst.id,dst);fresh.push(dst);freshRecs.set(dst.id,rec);
             for(const x of rec.gone) newGone.push({id:dst.id+':'+x.a,src:dst.id,si:x.si,rect:x.rect?[...x.rect]:null,...(x.field?{field:true}:{})});
             for(const x of rec.ink) newInk.push({src:dst.id,si:x.si,k:x.k,n:x.n,p0:x.p0,b:x.b});
           }
@@ -249,6 +251,10 @@ Object.assign(PageClip,{
         if(!isCancel(e)) toast(errMsg(e,'The pages'),{kind:'err'});
         return null;
       }finally{Busy.end();}
+      /* the names in use are taken before the fresh sources join: their own fields are the pasted ones, not a clash */
+      await FormNames.q;
+      if(!pcOk(doc)){unload();return null;}
+      taken0=fieldNames();
       for(const s of fresh) FormNames.add(s);
     }else for(const p of P.pages) if(p.src!=null&&!App.sources.has(p.src)){toast('Those pages’ document is no longer open.');return null;}
     await FormNames.q;
@@ -287,7 +293,7 @@ Object.assign(PageClip,{
         if(nn===undefined) continue;
         vals[pcKey(src,name,nn)]=pcClone(vals0[k]);
       }
-      pages=pcRename(copies,fieldNames(),dupName).pages;
+      pages=pcRename(copies,taken0||fieldNames(),dupName).pages;
       const L=pcLinks(pages,idMap,foreign);
       pages=L.pages;dropped=L.dropped;
     }
@@ -335,7 +341,7 @@ Object.assign(PageClip,{
     if(move){
       const live=L.map(id=>App.pages.find(p=>p.id===id));
       if(live.every(Boolean)&&live.length<App.pages.length&&Pages.remove(live,{quiet:true})){toast(`Moved ${w} to ${name}.`,{action:show});return;}
-      toast(`Copied ${w} to ${name}. They couldn’t be taken out of this document.`,{action:show});
+      toast(`Copied ${w} to ${name}, but couldn’t take them out of this document.`,{action:show});
       return;
     }
     toast(`Copied ${w} to ${name}.`,{action:show});

@@ -422,17 +422,17 @@ function writeOutline(doc,refOf){
   cat.set(pNm('Outlines'),root);
 }
 const META_KEYS=[['title','Title'],['author','Author'],['subject','Subject'],['keywords','Keywords']];
-function writeInfo(doc,src){
+function writeInfo(doc,src,drop){
   const {PDFHexString,PDFString}=PDFLib,info=doc.getInfoDict(),M=App.meta||{},cat=doc.catalog;
   for(const [k,K] of META_KEYS){const v=String(M[k]||'').trim();if(v) info.set(pNm(K),PDFHexString.fromText(v));else info.delete(pNm(K));}
-  if(App.clean?.meta){for(const [k] of info.entries()) if(!META_KEYS.some(([,K])=>K===k.decodeText())) info.delete(k);cat.delete(pNm('Metadata'));return;}
+  if(App.clean?.meta||drop){for(const [k] of info.entries()) if(!META_KEYS.some(([,K])=>K===k.decodeText())) info.delete(k);cat.delete(pNm('Metadata'));return;}
   const now=PDFString.fromDate(new Date()),was=src?.meta?.info||{};
   info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),now);
   if(!info.has(pNm('CreationDate'))) info.set(pNm('CreationDate'),now);
   if(!src||META_KEYS.some(([k,K])=>String(M[k]||'').trim()!==String(was[K]||'').trim())) cat.delete(pNm('Metadata'));/* the XMP copy would be stale */
 }
-function cleanDoc(ctx,cat){
-  const {PDFDict}=PDFLib,c=App.clean||{},names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
+function cleanDoc(ctx,cat,pasted){
+  const {PDFDict}=PDFLib,c=pasted?{...App.clean,js:true,files:true}:(App.clean||{}),names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
   if(c.js){
     cat.delete(pNm('AA'));names?.delete(pNm('JavaScript'));
     const oa=pLook(ctx,cat.get(pNm('OpenAction')),PDFDict);
@@ -720,7 +720,13 @@ class PdfWriter{
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
     let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
-    for(const [id,n] of tally) if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
+    /* a pasted source (clipFrom) is the base only when no source of the document itself has pages here: another document's attachments, scripts and metadata stay out */
+    const own=[...tally.keys()].some(id=>!App.sources.get(id)?.clipFrom);
+    for(const [id,n] of tally){
+      if(own&&App.sources.get(id)?.clipFrom) continue;
+      if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
+    }
+    const pastedBase=!!(base&&App.sources.get(base)?.clipFrom);
     const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog;
     const orig=base?doc.getPages():[],origIdx=new Map(orig.map((pg,i)=>[pg.ref.tag,i]));
     for(const pg of orig) for(const k of ['Resources','MediaBox','CropBox','Rotate']){
@@ -833,9 +839,9 @@ class PdfWriter{
     await this.fillFields();
     await this.newFields(plan);
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
-    cleanDoc(ctx,cat);
+    cleanDoc(ctx,cat,pastedBase);
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
-    writeInfo(doc,base?App.sources.get(base):null);
+    writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
     sweepDoc(doc);
     return doc.save({useObjectStreams:true,updateFieldAppearances:false});

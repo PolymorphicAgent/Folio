@@ -7439,6 +7439,126 @@ print(json.dumps({'nopw':'opened','enc':q.is_encrypted,'n':len(d),'text':d[6].ge
   ok('pages of a protected document land in an unprotected one: the new source isn’t encrypted, the download isn’t either and has the page’s text',fo4.n===7&&fo4.has&&fo4.enc===false&&fo4.dc===1&&pc4.nopw==='opened'&&!pc4.enc&&pc4.n===7&&/Quarterly review/.test(pc4.text),[fo4,pc4]);
   await q4.close();
   }
+  /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  require('fs').writeFileSync(path.join(D7,'mkclipc.py'),`import sys,os
+d,t=sys.argv[1],sys.argv[2]
+sys.path.insert(0,t)
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+W,H=letter
+def mk(fn,pages,field=None):
+    c=canvas.Canvas(d+'/'+fn,pagesize=letter);f=c.acroForm
+    for i in range(pages):
+        c.setFont('Helvetica',12);c.drawString(72,H-100,fn+' page %d'%(i+1))
+        if i==0 and field: f.textfield(name=field,tooltip=field,x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+        c.showPage()
+    c.save()
+mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1)
+p=pikepdf.open(d+'/cA.pdf',allow_overwriting_input=True)
+p.attachments['a.txt']=b'from A'
+p.Root.Names.JavaScript=p.make_indirect(Dictionary(Names=Array([String('j'),Dictionary(S=Name.JavaScript,JS=String('app.alert(1)'))])))
+pg=p.pages[0]
+hid=p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([400,600,420,620]),Contents=String('Hidden note'),F=2))
+pg.Annots.append(hid)
+pg.Annots.append(p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([430,600,450,620]),Contents=String('NoView note'),F=32)))
+p.save(d+'/cA.pdf')
+q=pikepdf.open(d+'/cB.pdf',allow_overwriting_input=True)
+q.attachments['b.txt']=b'from B'
+q.save(d+'/cB.pdf')
+`);
+  PYX([`${path.join(D7,'mkclipc.py')}`,`${D7}`,`${path.join(__dirname,'..')}`]);
+  const q5=await b.newPage({viewport:{width:1400,height:900}});
+  q5.on('pageerror',e=>errs.push(e.message));
+  await q5.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const e5=(f,a)=>q5.evaluate(f,a),w5=ms=>q5.waitForTimeout(ms);
+  await q5.goto('http://127.0.0.1:'+HP+'/index.html');await q5.waitForFunction(()=>window.__f);
+  const open5=async(f,first)=>{
+    const [fc]=await Promise.all([q5.waitForEvent('filechooser'),q5.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,f));
+    await q5.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await w5(400);
+  };
+  const go5=async n=>{
+    await e5(async n=>{const e=__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n);await __f.Docs.activate(e.id);},n);
+    await q5.waitForFunction(n=>__f.App.docName===n&&!__f.Docs.entry()?.parked&&__f.App.pages.length>0,n,{timeout:20000});await w5(500);
+  };
+  const id5=n=>e5(n=>(__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n)||{}).id,n);
+  const dl5=async name=>{const dp=q5.waitForEvent('download',{timeout:30000});await q5.keyboard.press('Control+e');const sa=q5.locator('.dlg footer button:has-text("Save anyway")');await sa.click({timeout:4000}).catch(()=>{});const d=await dp;const f=path.join(D7,name);await d.saveAs(f);await w5(150);return f;};
+  const send5=async(to,ix)=>{await e5(async a=>{await __f.PageClip.sendTo(__f.Docs.list.find(x=>x.name===a.to).id,false,a.ix.map(i=>__f.App.pages[i]));},{to,ix});await w5(1200);};
+  const inf5=f=>JSON.parse(PYX([`-c`,`import pikepdf,json,sys
+q=pikepdf.open(sys.argv[1]);N=q.Root.get('/Names')
+print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(N is not None and '/JavaScript' in N),
+ 'annots':[len(p.get('/Annots',[]) or []) for p in q.pages],'fields':sorted(str(x.get('/T')) for x in (q.Root.AcroForm.Fields if '/AcroForm' in q.Root else []))}))`,`${f}`]).toString().trim());
+  await open5('cB.pdf',true);await open5('cA.pdf');
+  await e5(()=>__f.setGroup('organize'));
+  /* R10: two pasted pages outnumber B's one: B's file keeps B's attachment and takes none of A's */
+  await send5('cB.pdf',[0,1]);
+  await go5('cB.pdf');
+  const f10=await dl5('cB-r10.pdf'),i10=inf5(f10);
+  ok('a download with more pasted pages than its own keeps its own attachments and takes no attachment or script of the other document',i10.n===3&&i10.att.join()==='b.txt'&&!i10.js,i10);
+  /* R8: what Remove hidden information took out of A, Hidden and NoView annotations too, stays out of the page pasted into a fresh document */
+  await e5(()=>{__f.setGroup('edit');});await open5('cF.pdf');await go5('cA.pdf');
+  await e5(()=>{__f.setGroup('organize');__f.App.clean={...(__f.App.clean||{}),annots:true};});
+  await send5('cF.pdf',[0]);
+  await e5(()=>{const c={...__f.App.clean};delete c.annots;__f.App.clean=c;});
+  await go5('cF.pdf');
+  const f8=await dl5('cF-r8.pdf'),i8=inf5(f8);
+  ok('Hidden and NoView annotations A’s Remove hidden information took out stay out of the page pasted into another document',i8.n===2&&i8.annots.join()==='0,1'/* the field's widget only */&&i8.fields.length===1,i8);
+  /* R10, the pasted base: a blank document holding only a pasted page */
+  await go5('cA.pdf');
+  await e5(async()=>{await __f.newBlank();});
+  await q5.waitForFunction(()=>__f.App.docName==='Untitled.pdf'&&!__f.Docs.sw,null,{timeout:20000}).catch(()=>{});await w5(500);
+  await go5('cA.pdf');
+  await send5('Untitled.pdf',[0]);
+  await go5('Untitled.pdf');
+  const f10b=await dl5('blank-r10.pdf'),i10b=inf5(f10b);
+  ok('a document holding only a pasted page: the download has none of the other document’s attachments or scripts',i10b.n===2&&i10b.att.length===0&&!i10b.js,i10b);
+  /* R9: a taken-over PDF field keeps its name in a document that doesn't use it, and is renamed in one that does */
+  await go5('cA.pdf');
+  const tk9=await e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields[0]);
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    return {objs:p.objs.filter(o=>o.type==='field').map(o=>o.name),gone:(f.App.clean.gone||[]).filter(g=>g.field).length};
+  });
+  await e5(()=>{__f.setGroup('edit');});
+  await open5('cD.pdf');await open5('cC.pdf');
+  await go5('cA.pdf');
+  await e5(()=>{__f.setGroup('organize');});
+  await send5('cD.pdf',[0]);await send5('cC.pdf',[0]);
+  await go5('cD.pdf');
+  const n9d=await e5(async()=>{await __f.FormNames.q;return {names:__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field').map(o=>o.name)),live:__f.FormNames.live('Hello')};});
+  await go5('cC.pdf');
+  const n9c=await e5(()=>({names:__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field').map(o=>o.name))}));
+  ok('set-up for R9: the PDF field was taken over in A',tk9.objs.includes('Hello')&&tk9.gone===1,tk9);
+  ok('a taken-over PDF field pasted into a document that doesn’t use its name keeps the name',n9d.names.join()==='Hello'&&!n9d.live,n9d);
+  ok('pasted into a document that has a field of that name, it is renamed',n9c.names.length===1&&n9c.names[0]!=='Hello'&&/^Hello/.test(n9c.names[0]),n9c);
+  /* R7: a paste that stops while its source is loading takes the source out of the destination's own sources */
+  await e5(()=>{__f.setGroup('edit');});await open5('cE.pdf');
+  await go5('cA.pdf');
+  await e5(()=>{const f=__f;f.setGroup('organize');f.PageClip.copy([f.App.pages[1]]);});
+  await q5.waitForFunction(()=>__f.PageClip.stamp&&!__f.PageClip.pend,null,{timeout:6000}).catch(()=>{});
+  await go5('cE.pdf');
+  const s7=await e5(()=>__f.App.sources.size);
+  await e5(()=>{const f=__f;f.FormNames.q=new Promise(r=>{window.__g7=r;});window.__p7=f.PageClip.paste();});
+  await q5.waitForFunction(n=>__f.App.sources.size===n+1,s7,{timeout:15000}).catch(()=>{});
+  await go5('cA.pdf');
+  await e5(()=>{__f.FormNames.q=Promise.resolve();window.__g7();});await w5(500);
+  await go5('cE.pdf');
+  const mid7=await e5(()=>({src:__f.App.sources.size,n:__f.App.pages.length,dead:[...__f.App.sources.values()].some(s=>s.dead)}));
+  await e5(()=>{__f.setGroup('organize');return __f.PageClip.paste();});await w5(1500);
+  const end7=await e5(async()=>{
+    const f=__f,P=f.App.pages,s=f.App.sources.get(P.at(-1).src);
+    let page=null;try{page=await s.pdf.getPage(1);}catch(e){}
+    return {n:P.length,src:f.App.sources.size,page:!!page};
+  });
+  ok('a foreign paste that stopped after loading its source leaves no source behind, and the next paste of the same pages gets a working one',mid7.src===s7&&mid7.n===end7.n-1&&end7.page&&end7.src===s7+1,[s7,mid7,end7]);
+  await q5.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
   {
     const pdp=await b.newPage({viewport:{width:1400,height:900}});pdp.on('pageerror',e=>errs.push(e.message));
