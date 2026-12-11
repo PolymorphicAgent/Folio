@@ -67,7 +67,7 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
     k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
 src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,CrInk,crGate,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid,pdfWorker};')
 src = src.replace('window.__f={', 'window.__fi={Hooks,imgAt,ImgOut,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
-src = src.replace('window.__f={', 'window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText,PageOps,unsavable,unsavableOf,Exp,Save};'+chr(10)+'window.__f={', 1)  # v1.4.0: the grapheme iterator and caretAt (its own line)
+src = src.replace('window.__f={', 'window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText,PageOps,unsavable,unsavableOf,Exp,Save,PdfFonts};'+chr(10)+'window.__f={', 1)  # v1.4.0: the grapheme iterator and caretAt (its own line)
 src = src.replace('window.__f={', 'window.__fp={picUnits,picturesOf,picText,mirrorRtl,stdText,picCodes,picState,picU16,cmapText1,charProcText,maskDict,packMask,colorOf,colorShare,type3Desc,ppemFor,ppemBucket,markSplit,slices,picBitmap,picClusters,picVisual,picPlan,picForce,picStats,picClear,picGroupOff,picShaped,hasFor,planRuns,preload,mixedWidth,mixedRuns};'+chr(10)+'window.__f={', 1)  # v1.4.1 picture glyphs: its own names, each added by the commit that defines it
 src = src.replace('window.__f={', 'window.__f={viewCenter,viewOf,unionAABB,rotOf,cropOf,Keys,PastePtr,pasteAnchor,PasteMark,', 1)  # v1.5.0 paste at the pointer: its own names
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
@@ -209,6 +209,11 @@ c.drawString(72, H - 132, 'The tomatoes did well this year, the beans less so.')
 c.drawString(72, H - 160, 'Next meeting: the first Tuesday of the month.')
 c.drawString(72, H - 188, 'Lilli will fill all hills  and  beans less so.')
 c.drawString(72, H - 216, 'The meeting ends at noon sharp')
+c.save()
+# Hebrew and Arabic lines in the embedded DejaVu Sans (v1.4.1): the PDF's own font holds the letters, but Folio can't shape or order them, so an edit is shown and saved as pictures
+c = canvas.Canvas(os.path.join(D, 'dvrtl.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'Hello \u05E9\u05DC\u05D5\u05DD, \u05E2\u05D5\u05DC\u05DD 123 end')
+c.drawString(72, H - 160, 'Hi \u0645\u0631\u062D\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645 now')
 c.save()
 # A line whose accents are their own glyphs (e + U+0301, DejaVu has the mark): Find and selection quads end inside the cluster
 c = canvas.Canvas(os.path.join(D, 'cafe.pdf'), pagesize=letter); c.setFont('DejaVu', 12)

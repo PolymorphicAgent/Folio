@@ -373,14 +373,14 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 - [x] C1 planRuns (pure, in glyphs.js's block), preload, mixedWidth and mixedRuns (Q5); the shared run writer (Q7).
 - [x] C2 PageOps.text as one loop in save.js (Q7); delete the pdffonts.js wrapper; textBox follows.
 - [x] C3 runShow's 'pic' and 'gap' branches (Q7), the mark-led switch (Q4c) and the one-pool check (Q3). The std branch keeps clean() as the safety net.
-- [ ] C4 Inline edits write pictures and gaps (Q7); streams.js:603.
-- [ ] C5 The screen (Q6):
+- [x] C4 Inline edits write pictures and gaps (Q7); streams.js:603.
+- [x] C5 The screen (Q6):
   - pfHas and twHas, pfHasCp and pfCover;
   - pfShow and PdfFonts.width by unit;
   - the accessor that leaves the PDF font out;
   - Measure.raw and Measure.specAt.
-- [ ] C6 The transparency group (Q7) for text objects and text boxes, as a glyphs.js helper the step 4 writers reuse. Add a test-only switch that turns it off, for the negative control.
-- [ ] C7 In the same commit as the writer change:
+- [x] C6 The transparency group (Q7) for text objects and text boxes, as a glyphs.js helper the step 4 writers reuse. Add a test-only switch that turns it off, for the negative control.
+- [x] C7 In the same commit as the writer change:
   - the panel note (Q8), with picturesOf for the object;
   - the "?" checks re-driven through a form field. The field's value is 'x😀 y', on a page that also holds a line of ordinary text. Assert:
     - the Download, Print and Page images toasts, and notes.chars;
@@ -388,7 +388,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
     - the field's /AP stream, through pikepdf.
   - the text-object versions assert no "?" note and the real characters in the .txt;
   - the checks listed in the gotchas, rewritten.
-- [ ] B7b Writer-driven reader cases, through text objects and PageOps.text (part 2):
+- [x] B7b Writer-driven reader cases, through text objects and PageOps.text (part 2):
   - the cases:
     - a vowelled Arabic word (mark-led, after a font change);
     - a 2-slice vowelled line whose right slice is mark-led, and a 3-slice one whose middle slice is;
@@ -514,8 +514,12 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 
 - Step 3a (C1 to C3) done. glyphs.js: `hasFor(I,T)` and `planRuns(s,has,I,T)` in the pure block (runs {k,s,d,rtl?,w?}: own and twin runs carry their width in em), then after picsDone `preload(strings,style,I,T)`, `mixedWidth(s,style,wStd)`, `mixedRuns(s,c)` (c={w,o,f,size,kern,I,T,css}; a picture that fails becomes a std '?' run, picGlyph has counted it) and `PageOps.prototype.runLine(runs,c,tm)` (the run writer: a Tm per run from tm(dx), nothing for a run that writes nothing). pdffonts.js: runShow has 'pic' (the unit's codes in one Tj, a Tf per pool, the mark-led switch to the std font when the pool is already in force) and 'gap' (a std space) branches; with c.st={cur} a repeated Tf is left out, without it every run writes its Tf (inline stays as it was); the PageOps.text wrapper is deleted. save.js: PageOps.text is one loop: a line whose picUnits is one text unit equal to the line is written as before (std: header Tf, clean; own/twin: txRuns with the screen's std widths, a Tf per run), a line with nothing drawn is skipped (it loses its '?': the one golden exception), any other line goes through mixedRuns + runLine. textBox follows (it calls text). Unit rows 'runs of a mixed line' (685 passed). page.py __fp: hasFor, planRuns, preload, mixedWidth, mixedRuns, picClear. New smoke section 'Mixed lines through the writer' before 'Ligature glyphs'. The v1.4.0 '?' checks through text objects (panel check kept; the toasts, Print, page images, Text export, the .txt) now assert no '?' note: C7 re-drives them through a form field.
 
+- Step 3b (C4 to C7, B7b) done. C4: PageOps.inline (pdffonts.js) is mixedRuns + runShow with c.rel (a gap is a std space shown by a TJ offset that makes it as wide as the screen's gap, since an inline edit has no Tm) and c.st={cur:null}; advance = sum of run widths + Tc per code (tail glyphs too) + Tw per one-byte space, all x Th; it returns null when csText's new rec.tr (Tr, tracked now) is not 0; streams.js sets pre only for a non-null result (the trap). C5: picShaped(g) (save.js, before picUnits); pfHas/twHas false for shaped clusters, pfHasCp raw (pfCover uses it); pfShow and PdfFonts.width by picUnits unit (pictures and gaps as typed / Measure.raw; GFAST fast paths kept); PdfFonts.use(o) (null when the text holds a shaping or RTL code point the PDF font has; memo by font+text) used by face, width, the text panel's key, PageOps.text, inline, mixedRuns and mixedWidth; face() takes the twin from of(o).tw when use is null. C6: PageOps.textBody(o,v,grp) is the old text(); text() wraps it: picGroupWanted(o) (opacity<1 or the back zone's blend, and a 'pic' unit in some line, per hasFor(use(o),twin)) swaps this.R to a FormRes and this.names to a fresh Map, builds the object in box-local coordinates, and picGroup() writes a Form XObject (BBox [-m,-m,w+m,h+m], /Group /S /Transparency /I true, own Resources) drawn as q alpha cm /Fm Do Q; the textBox's text goes through the same path. picGroupOff(true) is the test switch. C7: the text panel's note is a neutral 'ppi' with picturesOf (info icon, up to 5, wording as in Q8); the form-field '?' checks are driven through a field object; B7b: section 'Writer-driven reader cases' (11 lines, numbered, saved, read by pdfium by words and by PDF.js; it also writes tests/.cache/checkpoint2-sample.pdf/.txt), section 'A PDF in a font that holds Hebrew and Arabic' (new fixture dvrtl.pdf in page.py, __fg gained PdfFonts), section 'Pictures under opacity, the panel's note and the ? note through a form field'. Unit 688 passed; full browser run (mode 3) 1163 passed, 0 failed (916 s).
+- Step 3b findings: pdfium without the group does not draw a d0 emoji fully opaque at 50% (box mean B 228 against 241 grouped and 208 opaque) but keeps its dark parts (eyes, outline) at full strength (darkest pixel 42 against 148 grouped), so the check compares the darkest pixel; the Hebrew fixture drawn by reportlab is logical-order LTR, and PDF.js reads the line reversed, so the edit finds a line by its Latin words. A turned object under opacity is checked structurally (a group form with BBox), not by pdfium pixels against the screen.
+- Step 3b not done (left open, with the reason): a user font holding Arabic through the Fonts dialog (the smoke.js:5403 pattern) giving pictures; the FreeText appearance's pool and render check in pdfium and PDF.js; ink against the screen (q.inkx shot side) for the edited Hebrew/Arabic fixture lines and lam-alef as a ligature; pfCover/adopt rows on the fixture (the unit row covers pfCover raw); the status.md note on re-opened grouped text (not checked either: Folio's editor on a saved group form).
+
 ## Next step
-Step 3b: C4 (inline edits write pictures and gaps, streams.js:603), C5 (the screen follows the file), C6 (the transparency group, with a test-only switch), C7 (the panel note, '?' checks through a form field, rewrite the checks in the gotchas list), B7b. Not done yet from the 3a part: the transparency group (a text object with a picture under opacity or a blend is still written without a group), the screen's PDF-font handling (C5), so for an object with a PDF font that holds Arabic the file now has a picture while the screen still shows the PDF font.
+Step 4 (D1 to D6: stamp, header and footer, watermarks, labels comment, dates, redaction of pictured text). Use PageOps.picGroup(o,v,inner,res) for the stamp and watermark routes (it takes an object with w, h, size, opacity and a box matrix; the stamp and watermark have their own cm, so pass what boxCM gives). Then the open checks of step 3b above.
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
