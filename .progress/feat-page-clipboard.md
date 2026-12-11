@@ -159,12 +159,12 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 - [x] P5 a foreign paste's new names avoid the fresh source's live PDF names (Hello_3, not Hello_2)
 - [x] P6 the put-back rejoins only a field that held the name at the cut (kept by identity)
 ### Group C: docs, the download's Info, test hygiene
-- [ ] P7 docs: cutPages, writeStamp, cut as the flag, paste({stamp}), pcNsOf, pcRename's avoid, pdf-output.md:6 and :42, testing.md
-- [ ] P8 a download made only of pasted pages gets Producer and dates, nothing from the pasted source's Info
-- [ ] P9 pcCopy and pcCopy3 return booleans that callers assert
-- [ ] P10 the limited-document menu check reads after the wait
-- [ ] P11 R13's reverse case asserts the note on the pasted page
-- [ ] P12 unique names for w3 and rv3
+- [x] P7 docs: cutPages, writeStamp, cut as the flag, paste({stamp}), pcNsOf, pcRename's avoid, pdf-output.md:6 and :42, testing.md
+- [x] P8 a download made only of pasted pages gets Producer and dates, nothing from the pasted source's Info
+- [x] P9 pcCopy and pcCopy3 return booleans that callers assert
+- [x] P10 the limited-document menu check reads after the wait
+- [x] P11 R13's reverse case asserts the note on the pasted page
+- [x] P12 unique names for w3 and rv3
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
@@ -208,3 +208,5 @@ Review round 2, group C (P7-P12).
 
 ## Gotchas
 (add what you learn)
+
+- Review round 2, group C (P7-P12): writeInfo keeps Producer 'Folio' and new Mod/CreationDate for a pasted base (nothing else of its Info or XMP; Remove hidden information's metadata still drops them); pcCopy/pcCopy3 return booleans and callers assert 'the page copy committed'; the limited-document Cut check reads after the wait (Copy to/Move to not opened: needs a second document, same code path, comment says so); R13's reverse case asserts the note on the pasted page; w3 (R4) is zedPut, rv3 (R13) is rev13. Docs: extending.md, files.md, pdf-output.md (6 and 42), testing.md. Browser part 3: 229 passed; the P8 check fails on the old save.js (228 passed, 1 failed).

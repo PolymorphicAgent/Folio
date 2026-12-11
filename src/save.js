@@ -425,7 +425,13 @@ const META_KEYS=[['title','Title'],['author','Author'],['subject','Subject'],['k
 function writeInfo(doc,src,drop){
   const {PDFHexString,PDFString}=PDFLib,info=doc.getInfoDict(),M=App.meta||{},cat=doc.catalog;
   for(const [k,K] of META_KEYS){const v=String(M[k]||'').trim();if(v) info.set(pNm(K),PDFHexString.fromText(v));else info.delete(pNm(K));}
-  if(App.clean?.meta||drop){for(const [k] of info.entries()) if(!META_KEYS.some(([,K])=>K===k.decodeText())) info.delete(k);cat.delete(pNm('Metadata'));return;}
+  if(App.clean?.meta||drop){
+    for(const [k] of info.entries()) if(!META_KEYS.some(([,K])=>K===k.decodeText())) info.delete(k);
+    cat.delete(pNm('Metadata'));
+    if(App.clean?.meta) return;
+    /* a pasted base: nothing of its own stays, but the download still gets Folio's Producer and dates */
+    const t=PDFString.fromDate(new Date());info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),t);info.set(pNm('CreationDate'),t);return;
+  }
   const now=PDFString.fromDate(new Date()),was=src?.meta?.info||{};
   info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),now);
   if(!info.has(pNm('CreationDate'))) info.set(pNm('CreationDate'),now);
