@@ -7303,6 +7303,20 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const w3=await q2.evaluate(id=>{const f=__f,fl=f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field')),back=f.App.pages.find(p=>p.id===id)?.objs.find(o=>o.type==='field');
     return {n:f.App.pages.length,back:back&&{name:back.name,value:back.value},others:Object.fromEntries(fl.filter(o=>o!==back).map(o=>[o.id,o.name+'='+o.value]))};},idE);
   ok('the put-back of a field whose name was taken after the cut: a name used nowhere else (not a kept page’s), its own value, the others untouched',w3.n===5&&w3.back?.value==='Mine'&&!['Zed','Zed_2'].includes(w3.back?.name)&&w3.others.zk==='Zed_2=Other'&&w3.others.zn==='Zed=Newer',w3);
+  /* P6: a name freed and used again after the cut is another field's: the put-back doesn't rejoin it or take its value */
+  await q2.evaluate(()=>{const f=__f,F=(id,n,v)=>({id,type:'field',kind:'text',name:n,x:20,y:420,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:v}),P=f.App.pages;
+    P[2].objs.push(F('sh1','Shr','Kept'));f.objsChanged(P[2]);P[4].objs.push(F('sh2','Shr','Cut'));f.objsChanged(P[4]);});
+  await q2.evaluate(id=>{const f=__f;f.PageSel.set([id],id);f.Org.focus(f.Org.views.get(id));},idE);
+  await q2.keyboard.press('Control+x');
+  await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
+  await q2.evaluate(()=>{const f=__f,P=f.App.pages,F={id:'sh3',type:'field',kind:'text',name:'Shr',x:20,y:450,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'B'};
+    P[2].objs=P[2].objs.filter(o=>o.id!=='sh1');f.objsChanged(P[2]);P[3].objs.push(F);f.objsChanged(P[3]);});
+  await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const w4=await q2.evaluate(id=>{const f=__f,fl=f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field')),back=f.App.pages.find(p=>p.id===id)?.objs.find(o=>o.id==='sh2'),other=fl.find(o=>o.id==='sh3');
+    return {n:f.App.pages.length,back:back&&{name:back.name,value:back.value},other:other&&{name:other.name,value:other.value}};},idE);
+  ok('the put-back rejoins only a field that held its name at the cut: a name freed and used again is another field’s, and the pasted field keeps its own value',w4.n===5&&w4.back?.value==='Cut'&&w4.back.name!=='Shr'&&w4.other?.name==='Shr'&&w4.other.value==='B',w4);
   /* restricted documents refuse Copy and Cut */
   if(fs.existsSync(path.join(D7,'lim6.pdf'))){
     const q3=await pcOpen('lim6.pdf',2);
@@ -7576,10 +7590,11 @@ def mk(fn,pages,field=None):
     c=canvas.Canvas(d+'/'+fn,pagesize=letter);f=c.acroForm
     for i in range(pages):
         c.setFont('Helvetica',12);c.drawString(72,H-100,fn+' page %d'%(i+1))
-        if i==0 and field: f.textfield(name=field,tooltip=field,x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+        if i==0 and field:
+            for j,nm in enumerate(field.split(',')): f.textfield(name=nm,tooltip=nm,x=72,y=H-150-40*j,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
         c.showPage()
     c.save()
-mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1)
+mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1);mk('cG.pdf',1,'Hello,Hello_2');mk('cH.pdf',1,'Hello')
 p=pikepdf.open(d+'/cA.pdf',allow_overwriting_input=True)
 p.attachments['a.txt']=b'from A'
 p.Root.Names.JavaScript=p.make_indirect(Dictionary(Names=Array([String('j'),Dictionary(S=Name.JavaScript,JS=String('app.alert(1)'))])))
@@ -7659,6 +7674,24 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   ok('set-up for R9: the PDF field was taken over in A',tk9.objs.includes('Hello')&&tk9.gone===1,tk9);
   ok('a taken-over PDF field pasted into a document that doesn’t use its name keeps the name',n9d.names.join()==='Hello'&&!n9d.live,n9d);
   ok('pasted into a document that has a field of that name, it is renamed',n9c.names.length===1&&n9c.names[0]!=='Hello'&&/^Hello/.test(n9c.names[0]),n9c);
+  /* P5: a renamed pasted field avoids the fresh source's own live PDF field names (Hello_2 here) */
+  await e5(()=>{__f.setGroup('edit');});await open5('cG.pdf');await open5('cH.pdf');
+  await go5('cG.pdf');
+  const tk5=await e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};/* not the quick path (the first call only), which starts a drag from the event */
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Hello'));
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    __fi.FormTake.now=now0;
+    return {objs:p.objs.filter(o=>o.type==='field').map(o=>o.name),gone:(f.App.clean.gone||[]).filter(g=>g.field).length};
+  });
+  await e5(()=>{__f.setGroup('organize');});
+  await send5('cH.pdf',[0]);
+  await go5('cH.pdf');
+  const n5=await e5(async()=>{await __f.FormNames.q;const o=__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'));return {names:o.map(x=>x.name),live:o[0]&&__f.FormNames.live(o[0].name)};});
+  ok('set-up for P5: Hello was taken over in G, whose Hello_2 stays a PDF field',tk5.objs.join()==='Hello'&&tk5.gone===1,tk5);
+  ok('a renamed pasted field avoids the PDF field names of its own source: Hello_3, not the live Hello_2',n5.names.length===1&&n5.names[0]==='Hello_3'&&!n5.live,n5);
   /* R7: a paste that stops while its source is loading takes the source out of the destination's own sources */
   await e5(()=>{__f.setGroup('edit');});await open5('cE.pdf');
   await go5('cA.pdf');

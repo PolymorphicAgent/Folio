@@ -156,8 +156,8 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 - [x] P3 checks: two documents, the capture stopping while B is in front, the loose menu case, the pending stamp write, exact toast counts
 - [x] P4 a cut that ends as a copy shows one toast
 ### Group B: field names
-- [ ] P5 a foreign paste's new names avoid the fresh source's live PDF names (Hello_3, not Hello_2)
-- [ ] P6 the put-back rejoins only a field that held the name at the cut (kept by identity)
+- [x] P5 a foreign paste's new names avoid the fresh source's live PDF names (Hello_3, not Hello_2)
+- [x] P6 the put-back rejoins only a field that held the name at the cut (kept by identity)
 ### Group C: docs, the download's Info, test hygiene
 - [ ] P7 docs: cutPages, writeStamp, cut as the flag, paste({stamp}), pcNsOf, pcRename's avoid, pdf-output.md:6 and :42, testing.md
 - [ ] P8 a download made only of pasted pages gets Producer and dates, nothing from the pasted source's Info
@@ -201,8 +201,10 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 
 - Review round 2, group A (P1-P4): paste() pins App.docId and stops with 'Pasting stopped: another document came to the front.' (quiet when the capture showed its own toast); pcWants tests loose first (pending stamp, else the held clip); paste() pastes nothing for a stamp that isn't held, toasting only for the capture it waited for; removeCut tests the count before Pages.remove. Browser (part 3, 215 passed): 6 new checks before 'within one document' (two documents, event and menu; capture stops in B; loose menu case; pending write; P4) and the R1 check counts toasts; 5 of them fail on the old pageclip.js (the capture-stops-in-B case and the R1 count already held). Unit 620. Docs: notes/documents.md.
 
+- Review round 2, group B (P5, P6): a foreign paste's pcRename gets avoid=fieldNames() read after the fresh sources joined (taken0 still decides what is renamed); PageClip.mv.kept is a Map of name to the ids of the fields that held it at the cut, and the put-back counts a name kept only while one of them still holds it (an empty id set, a PDF field not taken over, stays kept while in use). Browser (part 3: 218 passed): P5 (cG.pdf with Hello and Hello_2, cH.pdf with Hello; the take-over steps around FormTake's quick path, whose fake event has no preventDefault; page.py exposes FormTake in __fi) and P6 (a freed and re-used name 'Shr' after the cut) in the put-back section. Docs: notes/documents.md, testing.md.
+
 ## Next step
-Review round 2, group B (P5, P6).
+Review round 2, group C (P7-P12).
 
 ## Gotchas
 (add what you learn)

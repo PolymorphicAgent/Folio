@@ -191,7 +191,7 @@ Object.assign(PageClip,{
     if(this.doc!==doc||!pcOk(doc)) return fail();
     const live=list.filter(p=>App.pages.includes(p));
     if(live.length!==list.length||live.length>=App.pages.length||!Pages.remove(live,{msg:'cut'})) return fail();
-    this.mv={ids:live.map(p=>p.id),kept:new Set(fieldNames()),used:false,doc};
+    this.mv={ids:live.map(p=>p.id),kept:new Map([...fieldNames()].map(n=>[n,new Set(sameName(n).map(e=>e.o.id))])),used:false,doc};
     if(side) this.refocus(PageSel.list()[0]?.id);
     return true;
   },
@@ -271,7 +271,9 @@ Object.assign(PageClip,{
       pages=pcClone(P.pages);
       const now=fieldNames(),other=new Set(),taken=new Set();
       for(const n of now){
-        if(!mv.kept.has(n)){taken.add(n);continue;}
+        /* a name is kept only while a field that held it at the cut still holds it (a freed and re-used name is another field's) */
+        const ids=mv.kept.get(n);
+        if(!ids||(ids.size&&!sameName(n).some(e=>ids.has(e.o.id)))){taken.add(n);continue;}
         const mine=pages.flatMap(p=>p.objs).find(x=>x.type==='field'&&x.name===n),theirs=sameName(n)[0]?.o;
         if(mine&&theirs&&mine.kind!==theirs.kind) other.add(n);
       }
@@ -297,7 +299,7 @@ Object.assign(PageClip,{
         if(nn===undefined) continue;
         vals[pcKey(src,name,nn)]=pcClone(vals0[k]);
       }
-      pages=pcRename(copies,taken0||fieldNames(),dupName).pages;
+      pages=pcRename(copies,taken0||fieldNames(),dupName,taken0?fieldNames():undefined).pages;
       const L=pcLinks(pages,idMap,foreign);
       pages=L.pages;dropped=L.dropped;
     }
