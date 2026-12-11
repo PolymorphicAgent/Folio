@@ -7236,6 +7236,32 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await pwFree();await pwIdle();await pwq.waitForTimeout(600);
   {const a=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
   ok('Ctrl+V with the older stamp on the clipboard while a newer copy commits: the newer copy is pasted, no toast',pwS1!==pwS2&&a.n===pwA1.n+1&&t.length===0,[a,pwA1,t]);}
+  /* Q1: nothing held, the capture stopped without a toast of its own: the paste says so, once */
+  await pwGo('pages.pdf');await pwFocusA();
+  await pwE(()=>{const P=__f.PageClip;P.stamp=null;P.pages=null;P.loose=false;});
+  const pwQ1a=await pwSt();
+  const pwQ1s=await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]]).stamp));
+  await pwClear();await pwPaste(pwQ1s);await pwq.waitForTimeout(200);
+  await pwE(()=>{__f.PageClip.gen++;});/* a newer copy: the capture stops */
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const a=await pwSt(),t=(await pwToasts()).filter(x=>/Copying stopped/.test(x));
+  ok('a paste that waited for a capture that stopped, with no older clip held, says "Copying stopped" once and adds nothing',a.n===pwQ1a.n&&a.h===pwQ1a.h&&t.length===1&&!(await pwE(()=>__f.PageClip.stamp)),[a,pwQ1a,t]);}
+  /* Q2: an older stamp's write resolving does not clear loose while a newer copy is the clipboard's owner */
+  await pwE(()=>{window.__q2W=[];navigator.clipboard.writeText=()=>new Promise(r=>{window.__q2W.push(r);});});
+  await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[0]]);});
+  const pwQ2s1=await pwE(()=>{const P=__f.PageClip;return P.pend?.stamp||P.stamp;});
+  await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[2]]);});
+  await pwIdle();
+  const pwQ2s2=await pwE(()=>__f.PageClip.stamp);
+  await pwE(()=>{window.__q2W[0]();});await pwq.waitForTimeout(150);
+  const pwQ2loose=await pwE(()=>__f.PageClip.loose),pwQ2n=(await pwSt()).n;
+  const pwQ2id=await pwE(()=>__f.App.pages[2].id);
+  await pwE(()=>{const f=__f;f.setGroup('organize');f.PageSel.set([f.App.pages[0].id],null);f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await pwPaste(pwQ2s1);
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,pwQ2n,{timeout:5000}).catch(()=>{});
+  const pwQ2=await pwE(id=>{const P=__f.App.pages,c=P[1];return {n:P.length,txt:c&&c.objs.length,same:!!c&&c.src===P.find(p=>p.id===id)?.src&&c.si===P.find(p=>p.id===id)?.si,si:c?.si,want:P.find(p=>p.id===id)?.si};},pwQ2id);
+  ok('an older stamp’s write resolving leaves loose set while a newer copy is pending, and Ctrl+V with the older stamp pastes the newer copy',pwQ2s1!==pwQ2s2&&pwQ2loose===true&&pwQ2.n===pwQ2n+1&&pwQ2.same,[pwQ2loose,pwQ2]);
+  await pwE(()=>{window.__q2W.forEach(r=>r());navigator.clipboard.writeText=()=>Promise.resolve();});
   await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
   await pwq.close();
   /* P4: a cut whose other pages are gone ends as a copy with one toast */
@@ -7596,7 +7622,7 @@ def mk(fn,pages,field=None):
             for j,nm in enumerate(field.split(',')): f.textfield(name=nm,tooltip=nm,x=72,y=H-150-40*j,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
         c.showPage()
     c.save()
-mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1);mk('cG.pdf',1,'Hello,Hello_2');mk('cH.pdf',1,'Hello')
+mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1);mk('cG.pdf',1,'Hello,Hello_2');mk('cH.pdf',1,'Hello');mk('cI.pdf',2,'Hello');mk('cJ.pdf',2,'Hello')
 p=pikepdf.open(d+'/cA.pdf',allow_overwriting_input=True)
 p.attachments['a.txt']=b'from A'
 p.docinfo['/Title']='Title from A'
@@ -7698,6 +7724,47 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   const n5=await e5(async()=>{await __f.FormNames.q;const o=__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'));return {names:o.map(x=>x.name),live:o[0]&&__f.FormNames.live(o[0].name)};});
   ok('set-up for P5: Hello was taken over in G, whose Hello_2 stays a PDF field',tk5.objs.join()==='Hello'&&tk5.gone===1,tk5);
   ok('a renamed pasted field avoids the PDF field names of its own source: Hello_3, not the live Hello_2',n5.names.length===1&&n5.names[0]==='Hello_3'&&!n5.live,n5);
+  /* Q3: the put-back's kept rule through a taken-over PDF name: kept while a field that held it at the cut still holds it, or while no field object holds it */
+  await e5(()=>{__f.setGroup('edit');});await open5('cI.pdf');await open5('cJ.pdf');
+  const q3Take=()=>e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Hello'));
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    __fi.FormTake.now=now0;
+    const o=p.objs.find(x=>x.type==='field'&&x.name==='Hello');if(o) o.value='Mine';
+    f.setGroup('organize');
+    return {has:!!o,live:f.FormNames.live('Hello'),pdf:f.FormNames.pdf.has('Hello')};
+  });
+  /* (a) a newcomer takes the name after the cut */
+  await go5('cI.pdf');
+  const q3a0=await q3Take();
+  const q3a=await e5(async()=>{
+    const f=__f;
+    const cutId=f.App.pages[0].id;
+    await f.PageClip.cutPages([f.App.pages[0]]);
+    const p=f.App.pages[0];p.objs.push({id:'q3n',type:'field',kind:'text',name:'Hello',x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'B'});f.objsChanged(p);
+    await f.PageClip.paste();
+    const back=f.App.pages.find(x=>x.id===cutId),bo=back?.objs.find(o=>o.type==='field'),no=f.App.pages.flatMap(x=>x.objs).find(o=>o.id==='q3n');
+    return {n:f.App.pages.length,back:bo&&{name:bo.name,value:bo.value},other:no&&{name:no.name,value:no.value}};
+  });
+  ok('set-up for Q3: the PDF field Hello was taken over and is still a PDF name',q3a0.has&&!q3a0.live&&q3a0.pdf,q3a0);
+  ok('a taken-over PDF name that a new field took after the cut is that field’s: the put-back is renamed and keeps its own value',q3a.n===2&&q3a.back?.name!=='Hello'&&q3a.back?.value==='Mine'&&q3a.other?.name==='Hello'&&q3a.other.value==='B',q3a);
+  /* (b) the other holders are gone: the put-back keeps its name and value */
+  await go5('cJ.pdf');
+  const q3b0=await q3Take();
+  const q3b=await e5(async()=>{
+    const f=__f,p2=f.App.pages[1];
+    p2.objs.push({id:'q3m',type:'field',kind:'text',name:'Hello',x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'Mine'});f.objsChanged(p2);
+    const cutId=f.App.pages[0].id;
+    await f.PageClip.cutPages([f.App.pages[0]]);
+    const q=f.App.pages[0];q.objs=q.objs.filter(o=>o.id!=='q3m');f.objsChanged(q);
+    await f.PageClip.paste();
+    const back=f.App.pages.find(x=>x.id===cutId),bo=back?.objs.find(o=>o.type==='field');
+    return {n:f.App.pages.length,back:bo&&{name:bo.name,value:bo.value}};
+  });
+  ok('a taken-over name whose other holders were deleted after the cut keeps its name and value on the put-back',q3b0.has&&q3b.n===2&&q3b.back?.name==='Hello'&&q3b.back?.value==='Mine',[q3b0,q3b]);
   /* R7: a paste that stops while its source is loading takes the source out of the destination's own sources */
   await e5(()=>{__f.setGroup('edit');});await open5('cE.pdf');
   await go5('cA.pdf');

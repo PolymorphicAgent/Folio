@@ -171,9 +171,9 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s, so run the full suite as `FOLIO_TIMEOUT=1500 npm run browser`).
 
 ### Group A: the code
-- [ ] Q1 paste() tests the asked stamp before the null-stamp test, so a stopped capture with no older clip held toasts 'Copying stopped.' once
-- [ ] Q2 writeStamp clears loose only when the written stamp is still the newest
-- [ ] Q3 the move keeps a name only while a field that held it at the cut still holds it, or no field object holds it (taken-over PDF names included); documents.md:45
+- [x] Q1 paste() tests the asked stamp before the null-stamp test, so a stopped capture with no older clip held toasts 'Copying stopped.' once
+- [x] Q2 writeStamp clears loose only when the written stamp is still the newest
+- [x] Q3 the move keeps a name only while a field that held it at the cut still holds it, or no field object holds it (taken-over PDF names included); documents.md:45
 ### Group B: tests and docs
 - [ ] Q4 the quiet branch at 205 gets its check; check (b) really reaches paste() (Organize in B, an older clip held, defaultPrevented)
 - [ ] Q5 check (d) waits on state, not 600 ms
@@ -186,6 +186,7 @@ Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s,
 - A document with pasted pages, downloaded and opened in another PDF viewer.
 
 ## Done
+- Review round 3, group A (Q1-Q3): paste() tests the asked stamp before the null-stamp test; writeStamp clears loose only for the newest copy; the move's kept rule is `!ids||(S.length&&!S.some(held at cut))` (documents.md:45 updated). Checks in smoke.js: Q1 and Q2 after check (d) in the round 2 group A block; Q3 (a) and (b) after P5's check (fixtures cI.pdf, cJ.pdf in mkclipc.py). All four fail on the old pageclip.js; part 3: 234 passed; unit 620. Next: group B (Q4-Q7).
 - Step 1 (A1-A6): src/pageclip.js (pure block: pcKey, pcRecs, pcSameRecs, pcNs, pcRewrite, pcRename, pcLinks; plus the `PageClip` state stub, which page.py's `__f` needs to exist); unit rows registered after the organize.js line; FormNames.rebuild/add/q/gen in forms.js; isFolioStamp learns the page stamp; page.py names; smoke.js section 'Page clipboard step 1' (part 3, before 'no page errors').
   Choices: pcRename returns {pages,map} and renames only names in `taken` (a paste passes fieldNames(); the move passes the names made since the cut); pcLinks returns {pages,dropped}; pcRecs returns relative ids `{gone:[{a,si,rect,field}],ink:[{si,k,n,p0,b}]}`; pcRewrite accepts both relative and full-form records; pcNs takes `dest={pages,keys}` and treats an ns-less stale key as one without `@<letter>_<n>` suffix.
 - Step 1 check (independent): the A4 and A5 browser checks fail on the old forms.js and objects.js and pass now. pcNs's stale-key test assumed namespaces look like `d_4`, but uid('d') makes `dk3f9a1x7q`, so every real namespaced key counted as an ns-less one (fresh namespaces more often than needed); it now tests `/@d\w+$/`, with a unit row in the real format that fails on the old regex. Parts 1 to 3: 499, 445, 146 passed; unit 546.

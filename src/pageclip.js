@@ -177,7 +177,8 @@ Object.assign(PageClip,{
   },
   writeStamp(stamp){
     this.loose=true;
-    try{navigator.clipboard.writeText(stamp).then(()=>{this.loose=false;},()=>{});}catch(e){}
+    /* only the newest copy's write clears it: an older write resolving later leaves the clipboard holding an older stamp */
+    try{navigator.clipboard.writeText(stamp).then(()=>{if(this.pend?this.pend.stamp===stamp:this.stamp===stamp) this.loose=false;},()=>{});}catch(e){}
   },
   /* Cut: copy completely, then take the pages out (one undo step); a later paste into the same document puts them back (a move) */
   async cutPages(list,o={}){
@@ -204,9 +205,9 @@ Object.assign(PageClip,{
       /* another document came to the front during the wait: the paste was asked in this one, so nothing goes anywhere else */
       if(App.docId!==doc){if(!pend.fo?.shown) toast('Pasting stopped: another document came to the front.');return null;}
     }
-    if(!this.stamp) return null;
-    /* a stamp was asked for and it isn't the held clip: its capture was stopped, and the older clip is not what was asked for */
+    /* a stamp was asked for and it isn't the held clip: its capture was stopped, and the older clip (if any) is not what was asked for */
     if(want&&this.stamp!==want){if(pend&&want===pend.stamp&&!pend.fo?.shown) toast('Copying stopped.');return null;}
+    if(!this.stamp) return null;
     return this.place(this,o);
   },
   /* Put the pages of P (the held clip, or a local capture) into the document in front. Into another document their sources come
@@ -271,10 +272,11 @@ Object.assign(PageClip,{
       pages=pcClone(P.pages);
       const now=fieldNames(),other=new Set(),taken=new Set();
       for(const n of now){
-        /* a name is kept only while a field that held it at the cut still holds it (a freed and re-used name is another field's) */
-        const ids=mv.kept.get(n);
-        if(!ids||(ids.size&&!sameName(n).some(e=>ids.has(e.o.id)))){taken.add(n);continue;}
-        const mine=pages.flatMap(p=>p.objs).find(x=>x.type==='field'&&x.name===n),theirs=sameName(n)[0]?.o;
+        /* a name is kept while a field that held it at the cut still holds it, or while no field object holds it at all (a PDF
+           field alone, as before the cut); a name now held only by other fields is theirs (freed and re-used) */
+        const S=sameName(n),ids=mv.kept.get(n);
+        if(!ids||(S.length&&!S.some(e=>ids.has(e.o.id)))){taken.add(n);continue;}
+        const mine=pages.flatMap(p=>p.objs).find(x=>x.type==='field'&&x.name===n),theirs=S[0]?.o;
         if(mine&&theirs&&mine.kind!==theirs.kind) other.add(n);
       }
       for(const n of other) taken.add(n);
