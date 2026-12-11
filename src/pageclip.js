@@ -84,7 +84,7 @@ const pcNsOf=(k,src,nss)=>{const r=String(k).slice(src.length+1);for(const n of 
 
 /* The clipboard of pages: what is held. Read-only once committed (a paste starts from deep copies), and outside App, so it survives
    document switches and closes. stamp: the text written to the system clipboard; pend: a capture still running ({stamp,gen,done});
-   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the stamp could not be written, so any paste counts. */
+   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the newest stamp is not (yet) on the system clipboard, so any paste asks for the newest copy. */
 const PageClip={stamp:null,pages:null,doc:null,cut:false,vals:null,recs:null,srcs:null,assets:null,loose:false,gen:0,pend:null,mv:null};
 const pcRestricted=()=>{
   if(!App.protect?.lock) return false;
@@ -170,7 +170,7 @@ Object.assign(PageClip,{
     const b=Thumbs.views.get(id)?.btn;
     if(b) b.focus({preventScroll:true});
   },
-  /* The page menu's Copy: the stamp goes to the system clipboard by hand; until that worked, any paste counts */
+  /* The page menu's Copy: the stamp goes to the system clipboard by hand; until that worked, any paste asks for this copy */
   menuCopy(list){
     const r=this.copy(list);
     if(r) this.writeStamp(r.stamp);
@@ -190,7 +190,7 @@ Object.assign(PageClip,{
     const doc=App.docId,fail=()=>{toast('The pages were copied, not cut.');return false;};
     if(this.doc!==doc||!pcOk(doc)) return fail();
     const live=list.filter(p=>App.pages.includes(p));
-    if(live.length!==list.length||!Pages.remove(live,{msg:'cut'})) return fail();
+    if(live.length!==list.length||live.length>=App.pages.length||!Pages.remove(live,{msg:'cut'})) return fail();
     this.mv={ids:live.map(p=>p.id),kept:new Set(fieldNames()),used:false,doc};
     if(side) this.refocus(PageSel.list()[0]?.id);
     return true;
@@ -198,11 +198,15 @@ Object.assign(PageClip,{
   held(){return !!(this.stamp||this.pend);},
   /* Paste after the selection (or the current page). Returns the new pages' ids, or null. o.side: the sidebar's, which keeps the focus on a thumb */
   async paste(o={}){
-    const pend=this.pend,want=o.stamp;
-    if(pend) await pend.done.catch(()=>{});
+    const pend=this.pend,want=o.stamp,doc=App.docId;
+    if(pend){
+      await pend.done.catch(()=>{});
+      /* another document came to the front during the wait: the paste was asked in this one, so nothing goes anywhere else */
+      if(App.docId!==doc){if(!pend.fo?.shown) toast('Pasting stopped: another document came to the front.');return null;}
+    }
     if(!this.stamp) return null;
-    /* the event named a stamp that never became the held clip (its capture was stopped): the older clip is not what was asked for */
-    if(want&&this.stamp!==want&&!this.loose){if(!pend?.fo?.shown) toast('Copying stopped.');return null;}
+    /* a stamp was asked for and it isn't the held clip: its capture was stopped, and the older clip is not what was asked for */
+    if(want&&this.stamp!==want){if(pend&&want===pend.stamp&&!pend.fo?.shown) toast('Copying stopped.');return null;}
     return this.place(this,o);
   },
   /* Put the pages of P (the held clip, or a local capture) into the document in front. Into another document their sources come
@@ -381,8 +385,10 @@ document.addEventListener('cut',e=>{
 function pcWants(e){
   const t=(e.clipboardData?.getData('text/plain')||'').trim();
   if(!PageClip.held()) return null;
+  /* the newest copy's stamp is not on the clipboard (it could not be written): any paste asks for the newest copy */
+  if(PageClip.loose) return PageClip.pend?{stamp:PageClip.pend.stamp}:{};
   if(t&&(t===PageClip.stamp||t===PageClip.pend?.stamp)) return {stamp:t};
-  return PageClip.loose?{}:null;
+  return null;
 }
 Hooks.orgPaste=e=>{
   const w=pcWants(e);

@@ -151,10 +151,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 
 ### Group A: the paste's wait
-- [ ] P1 a paste that waited keeps to the document it was asked in ('Pasting stopped: another document came to the front.')
-- [ ] P2 one rule for which copy a paste asks for (loose first in pcWants; paste() refuses a stamp that isn't held, with the toast only for the capture it waited for)
-- [ ] P3 checks: two documents, the capture stopping while B is in front, the loose menu case, the pending stamp write, exact toast counts
-- [ ] P4 a cut that ends as a copy shows one toast
+- [x] P1 a paste that waited keeps to the document it was asked in ('Pasting stopped: another document came to the front.')
+- [x] P2 one rule for which copy a paste asks for (loose first in pcWants; paste() refuses a stamp that isn't held, with the toast only for the capture it waited for)
+- [x] P3 checks: two documents, the capture stopping while B is in front, the loose menu case, the pending stamp write, exact toast counts
+- [x] P4 a cut that ends as a copy shows one toast
 ### Group B: field names
 - [ ] P5 a foreign paste's new names avoid the fresh source's live PDF names (Hello_3, not Hello_2)
 - [ ] P6 the put-back rejoins only a field that held the name at the cut (kept by identity)
@@ -199,8 +199,10 @@ Round 1 ended at ec1371f with unit 620, server 64, browser 1177 (mode 3).
 
 - Fix round verification (all three suites, one full run each after group D): unit 620 passed, server 64 passed, browser 1177 passed, 0 failed (mode 3, none known; known-failures.json is {}). Docs checked against the round (status, model, extending, files, decisions, notes/documents, notes/pdf-output, testing): nothing missing. Review round 1's checklist is ticked.
 
+- Review round 2, group A (P1-P4): paste() pins App.docId and stops with 'Pasting stopped: another document came to the front.' (quiet when the capture showed its own toast); pcWants tests loose first (pending stamp, else the held clip); paste() pastes nothing for a stamp that isn't held, toasting only for the capture it waited for; removeCut tests the count before Pages.remove. Browser (part 3, 215 passed): 6 new checks before 'within one document' (two documents, event and menu; capture stops in B; loose menu case; pending write; P4) and the R1 check counts toasts; 5 of them fail on the old pageclip.js (the capture-stops-in-B case and the R1 count already held). Unit 620. Docs: notes/documents.md.
+
 ## Next step
-Review round 2, group A (P1, P2, P3, P4).
+Review round 2, group B (P5, P6).
 
 ## Gotchas
 (add what you learn)
