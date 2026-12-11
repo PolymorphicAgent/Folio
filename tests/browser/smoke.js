@@ -567,7 +567,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the shortcut sheet lists Copy, cut, paste (at the pointer) and Paste in place with Ctrl+Shift+V (v1.5.0)',!!pxA&&/pointer/.test(pxA[0])&&pxA[1].length===3&&!!pxB&&pxB[1].length===1&&/Shift\+V/.test(pxB[1][0]),[pxA,pxB]);
     await pxp.keyboard.press('?');await pxp.waitForSelector('.ks');await pxp.waitForTimeout(500);
     const pxDlg=await pxp.evaluate(()=>[...document.querySelectorAll('.ks-row')].map(r=>r.textContent).filter(t=>/paste/i.test(t)));
-    ok('the open sheet shows both paste rows',pxDlg.length===2,pxDlg);
+    ok('the open sheet shows the paste rows (Selection, Paste in place, and Organize’s pages row)',pxDlg.length===3,pxDlg);
     await pxp.fill('.ks-q','paste');await pxp.waitForTimeout(200);
     await SHOT(pxp,'shot-shortcuts-paste.png');
     await pxp.setViewportSize({width:2400,height:900});await pxp.waitForTimeout(500);await SHOT(pxp,'shot-shortcuts-paste-wide.png');
@@ -6949,6 +6949,924 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const m95=await e90(()=>({open:!!document.querySelector('.dlg.fbk-dlg'),msg:document.querySelector('.fbk-msg')?.textContent,draft:__f.Prefs.get('fbDraft',null)?.text}));
   await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
+  /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pPc=await b.newPage({viewport:{width:1400,height:900}});
+  pPc.on('pageerror',e=>errs.push(e.message));
+  await pPc.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const ePc=(f,a)=>pPc.evaluate(f,a);
+  await pPc.goto('http://127.0.0.1:'+HP+'/index.html');await pPc.waitForFunction(()=>window.__f);
+  const [fcPc]=await Promise.all([pPc.waitForEvent('filechooser'),pPc.click('#hmain .tile[data-act="open"]')]);
+  await fcPc.setFiles(path.join(D7,'pages.pdf'));await pPc.waitForFunction(()=>__f.App.pages.length===6);
+  await pPc.waitForTimeout(500);
+  const pcA=await ePc(async()=>{await (__f.FormNames.q||Promise.resolve());return {pdf:[...__f.FormNames.pdf],ids:[...__f.FormNames.ids.keys()],n:__f.fieldNames().size};});
+  await ePc(async()=>{const b=await (await fetch('form.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'form.pdf',{type:'application/pdf'}),1);});
+  await pPc.waitForFunction(()=>__f.App.pages.length===7);
+  const pcB=await ePc(async()=>{await (__f.FormNames.q||Promise.resolve());await new Promise(r=>setTimeout(r,300));await __f.FormNames.q;const F=__f.FormNames,src=__f.App.pages[1].src;return {pdf:[...F.pdf],ids:[...F.ids.get('name')||[]],src,names:[...__f.fieldNames()]};});
+  ok('Insert PDF refreshes the field names (S-clip-23)',pcA.pdf.length===0&&pcB.pdf.includes('name')&&pcB.names.includes('name')&&pcB.ids.length>0&&pcB.ids.every(x=>x.startsWith(pcB.src+':')),[pcA,pcB]);
+  const pcC=await ePc(async()=>{const n=__f.App.pages.reduce((k,p)=>k+p.objs.length,0);
+    const dt=new DataTransfer();dt.setData('text/plain','folio:pages:x');
+    document.querySelector('#desk').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+    await new Promise(r=>setTimeout(r,500));
+    return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
+  ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
+  /* ----- Page clipboard (v1.5.1), step 2: copy, cut and paste within one document (Organize, the sidebar, the page menu) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pcOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(path.join(D7,file));await q.waitForFunction(k=>__f.App.pages.length===k,n);
+    await q.waitForTimeout(400);
+    return q;
+  };
+  const pcFocus=(q,ids)=>q.evaluate(ids=>{const f=__f;if(!f.Org.on) f.setGroup('organize');f.PageSel.set(ids.map(i=>typeof i==='number'?f.App.pages[i].id:i),null);const v=f.Org.views.get(f.PageSel.list()[0].id);f.Org.focus(v);},ids);
+  /* a copy is done when its stamp has changed and the capture is no longer pending (never a fixed sleep) */
+  const pcCopy=async(q,key)=>{const old=await q.evaluate(()=>__f.PageClip.stamp);await q.keyboard.press(key||'Control+c');return q.waitForFunction(s=>!__f.PageClip.pend&&!!__f.PageClip.stamp&&__f.PageClip.stamp!==s,old,{timeout:10000}).then(()=>true,()=>false);};
+  /* 1: Ctrl+C then Ctrl+V at once in Organize */
+  const q1=await pcOpen('pages.pdf',6);
+  await q1.evaluate(()=>{__f.setGroup('organize');});await q1.waitForTimeout(400);
+  await pcFocus(q1,[1,2]);
+  const h1=await q1.evaluate(()=>__f.History.undo.length);
+  await q1.keyboard.press('Control+c');
+  await q1.evaluate(()=>{const f=__f;f.PageSel.set([f.App.pages[5].id],f.App.pages[5].id);f.Org.focus(f.Org.views.get(f.App.pages[5].id));});
+  await q1.keyboard.press('Control+v');
+  await q1.waitForFunction(()=>__f.App.pages.length===8,null,{timeout:5000}).catch(()=>{});
+  const r1=await q1.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,sel:__f.PageSel.list().map(p=>__f.App.pages.indexOf(p)),si:__f.App.pages.map(p=>p.si),lbl:__f.History.undo.at(-1)?.label,stamp:!!__f.PageClip.stamp}));
+  ok('Organize: Ctrl+C then Ctrl+V pastes the pages after the selection as one undo step, selected',r1.n===8&&r1.h===h1+1&&r1.si.join()==='0,1,2,3,4,5,1,2'&&r1.sel.join()==='6,7'&&r1.stamp,r1);
+  await q1.keyboard.press('Control+z');await q1.waitForTimeout(200);
+  ok('Ctrl+Z takes the pasted pages out again',(await q1.evaluate(()=>__f.App.pages.length))===6);
+  /* cut, undo, then paste: copies with new ids */
+  await pcFocus(q1,[0]);
+  const id0=await q1.evaluate(()=>__f.App.pages[0].id);
+  const hx0=await q1.evaluate(()=>__f.History.undo.length);
+  await q1.keyboard.press('Control+x');
+  await q1.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const hx1=await q1.evaluate(()=>[__f.App.pages.length,__f.History.undo.length,__f.History.undo.at(-1).label]);
+  ok('Ctrl+X cuts the page out as one step',hx1[0]===5&&hx1[1]===hx0+1&&hx1[2]==='Delete page',hx1);
+  await q1.keyboard.press('Control+z');await q1.waitForTimeout(250);
+  await q1.keyboard.press('Control+v');
+  await q1.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:5000}).catch(()=>{});
+  const r2=await q1.evaluate(()=>({n:__f.App.pages.length,ids:__f.App.pages.map(p=>p.id)}));
+  ok('cut, undo, then Ctrl+V pastes a copy with a new id',r2.n===7&&r2.ids.filter(i=>i===id0).length===1&&r2.ids[1]!==id0);
+  await q1.keyboard.press('Control+z');await q1.waitForTimeout(200);
+  /* the move: cut a page, paste it back with its id */
+  await q1.evaluate(()=>{const f=__f,[p0,p1,p2]=f.App.pages;p0.objs.push({id:'lk1',type:'link',x:50,y:50,w:80,h:30,rot:0,page:p2.id});f.App.outline=[{id:'bk1',title:'Third',page:p2.id,y:null,url:null,bold:false,italic:false,color:null,open:false,kids:[]}];f.objsChanged(p0);});
+  await pcFocus(q1,[2]);
+  const id2=await q1.evaluate(()=>__f.App.pages[2].id);
+  await q1.keyboard.press('Control+x');
+  await q1.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  await pcFocus(q1,[0]);
+  await q1.keyboard.press('Control+v');
+  await q1.waitForFunction(()=>__f.App.pages.length===6,null,{timeout:5000}).catch(()=>{});
+  const r3=await q1.evaluate(id2=>({idx:__f.App.pages.findIndex(p=>p.id===id2),link:__f.App.pages[0].objs.find(o=>o.id==='lk1')?.page===id2,bm:__f.App.outline[0].page===id2,n:__f.App.pages.length}),id2);
+  ok('cut and paste back is a move: the page returns with its id, so its link and bookmark work again',r3.idx===1&&r3.link&&r3.bm&&r3.n===6,r3);
+  await q1.keyboard.press('Control+v');
+  await q1.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:5000}).catch(()=>{});
+  const r4=await q1.evaluate(id2=>({n:__f.App.pages.length,same:__f.App.pages.filter(p=>p.id===id2).length,ids:new Set(__f.App.pages.map(p=>p.id)).size}),id2);
+  ok('a second Ctrl+V pastes a copy with a new id',r4.n===7&&r4.same===1&&r4.ids===7,r4);
+  await q1.keyboard.press('Control+z');await q1.waitForTimeout(200);
+  /* refusals leave the clip alone */
+  const q1b=await pcOpen('pages.pdf',6);
+  await q1b.evaluate(()=>{__f.setGroup('organize');});await q1b.waitForTimeout(300);
+  await pcFocus(q1b,[0,1,2,3,4,5]);
+  const s0=await q1b.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages.length,st:__f.PageClip.stamp}));
+  await q1b.keyboard.press('Control+x');await q1b.waitForTimeout(500);
+  const s1=await q1b.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages.length,st:__f.PageClip.stamp,pend:!!__f.PageClip.pend,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  ok('cutting every page is refused: nothing changes and nothing is held',s1.h===s0.h&&s1.n===6&&!s1.st&&!s1.pend&&/at least one page/.test(s1.t),s1);
+  await pcFocus(q1b,[0]);ok('the page copy committed',await pcCopy(q1b));
+  const st1=await q1b.evaluate(()=>__f.PageClip.stamp);
+  await pcFocus(q1b,[0,1,2,3,4,5]);await q1b.keyboard.press('Control+x');await q1b.waitForTimeout(300);
+  ok('after a copy, a refused cut leaves that copy pasteable',!!st1&&(await q1b.evaluate(()=>__f.PageClip.stamp))===st1&&(await q1b.evaluate(()=>__f.App.pages.length))===6);
+  /* the desk: a page copy never pastes as an object, and S-clip-21's rule holds */
+  await q1b.evaluate(()=>{__f.setGroup('view');});await q1b.waitForTimeout(300);
+  await q1b.evaluate(()=>{document.querySelector('#desk').focus();});
+  const d1=await q1b.evaluate(()=>__f.App.pages.reduce((k,p)=>k+p.objs.length,0));
+  await q1b.keyboard.press('Control+v');await q1b.waitForTimeout(400);
+  ok('after a page copy the desk’s Ctrl+V changes nothing',(await q1b.evaluate(()=>[__f.App.pages.length,__f.App.pages.reduce((k,p)=>k+p.objs.length,0)])).join()===[6,d1].join());
+  /* an object copy disarms the page paste (the page menu's Copy with its write refused sets PageClip.loose) */
+  await q1b.evaluate(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'));});
+  await q1b.evaluate(()=>{__f.setGroup('organize');});await q1b.waitForTimeout(300);
+  await pcFocus(q1b,[1]);
+  await q1b.evaluate(()=>{__f.PageClip.menuCopy([__f.App.pages[1]]);});await q1b.waitForTimeout(300);
+  const lo1=await q1b.evaluate(()=>__f.PageClip.loose);
+  await q1b.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'ob1',type:'rect',x:20,y:20,w:50,h:40,rot:0,bd:'#000000',bw:1,fill:null});f.Sel.set(p.id,['ob1']);f.copySel();});
+  const lo2=await q1b.evaluate(()=>__f.PageClip.loose);
+  await pcFocus(q1b,[0]);await q1b.keyboard.press('Control+v');await q1b.waitForTimeout(400);
+  ok('an object copy disarms the page paste',lo1===true&&lo2===false&&(await q1b.evaluate(()=>__f.App.pages.length))===6,[lo1,lo2]);
+  await q1b.evaluate(()=>{__f.PageClip.loose=true;});
+  await q1b.keyboard.press('Control+v');await q1b.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:4000}).catch(()=>{});
+  ok('with the stamp unwritable (loose), Ctrl+V in Organize pastes the pages held',(await q1b.evaluate(()=>__f.App.pages.length))===7);
+  /* the page menu */
+  const mn=async sel=>{await q1b.click(sel,{button:'right'});await q1b.waitForSelector('.menu');return q1b.evaluate(()=>[...document.querySelectorAll('.menu button')].map(b=>({t:b.textContent.replace(/\s+/g,' ').trim(),d:b.disabled})));};
+  const m1=await mn('#org .og-card >> nth=0');
+  ok('the Organize page menu lists Copy, Cut and Paste after Duplicate',/^Duplicate page/.test(m1.find(x=>/^Duplicate/.test(x.t))?.t||'')&&m1.findIndex(x=>/^Copy page/.test(x.t))===m1.findIndex(x=>/^Duplicate/.test(x.t))+1&&m1.some(x=>/^Cut page/.test(x.t)&&!x.d)&&m1.some(x=>/^Paste/.test(x.t)&&!x.d),m1);
+  if(process.env.SHOTS){await q1b.waitForTimeout(300);await SHOT(q1b,'pageclip-menu-org.png');}
+  await q1b.keyboard.press('Escape');
+  await pcFocus(q1b,[0,1,2,3,4,5,6]);
+  const m2=await mn('#org .og-card >> nth=0');
+  ok('Cut is disabled when every page is selected',m2.some(x=>/^Cut/.test(x.t)&&x.d),m2);
+  await q1b.keyboard.press('Escape');
+  /* the sidebar */
+  await q1b.evaluate(()=>{__f.setGroup('view');__f.PageSel.clear();});await q1b.waitForTimeout(400);
+  await q1b.click('#thumbs .thumb >> nth=1');
+  const n0=await q1b.evaluate(()=>__f.App.pages.length);
+  await q1b.keyboard.press('Control+c');await q1b.keyboard.press('Control+v');
+  await q1b.waitForFunction(n=>__f.App.pages.length===n+1,n0,{timeout:5000}).catch(()=>{});
+  const sd1=await q1b.evaluate(()=>({n:__f.App.pages.length,si:__f.App.pages.map(p=>p.si).join(),foc:!!document.activeElement?.closest('#thumbs .thumb')}));
+  ok('sidebar: click a thumb, Ctrl+C, Ctrl+V: the copy lands after that page and the focus stays on a thumb',sd1.n===n0+1&&sd1.si.split(',')[1]===sd1.si.split(',')[2]&&sd1.foc,sd1);
+  await q1b.keyboard.press('Control+v');await q1b.waitForFunction(n=>__f.App.pages.length===n+2,n0,{timeout:5000}).catch(()=>{});
+  ok('a second Ctrl+V in the sidebar pastes again',(await q1b.evaluate(()=>__f.App.pages.length))===n0+2);
+  await q1b.evaluate(()=>{const b=[...document.querySelectorAll('#thumbs .thumb')][4];b.focus();});
+  const pg4=await q1b.evaluate(()=>__f.App.pages[4].id);
+  await q1b.keyboard.press('Control+v');await q1b.waitForFunction(n=>__f.App.pages.length===n+3,n0,{timeout:5000}).catch(()=>{});
+  const sd2=await q1b.evaluate(id=>({i:__f.App.pages.findIndex(p=>p.id===id),sel:__f.PageSel.list().map(p=>__f.App.pages.indexOf(p)).join()}),pg4);
+  ok('a Tab or arrow to another thumb makes it the place: the pages land after the focused thumb and become the selection',sd2.i===4&&sd2.sel==='5',sd2);
+  /* text selected on the page, then a thumb clicked: pages are copied, not the text */
+  await q1b.waitForSelector('.textLayer span',{timeout:8000});
+  const pre1=await q1b.evaluate(()=>{const s=document.querySelector('.textLayer span');const r=document.createRange();r.selectNodeContents(s);getSelection().removeAllRanges();getSelection().addRange(r);return !getSelection().isCollapsed;});
+  await q1b.click('#thumbs .thumb >> nth=0');
+  const sel1=pre1&&await q1b.evaluate(()=>getSelection().isCollapsed);
+  await pcCopy(q1b).catch(()=>{});await q1b.keyboard.press('Control+v');
+  await q1b.waitForFunction(n=>__f.App.pages.length===n+4,n0,{timeout:5000}).catch(()=>{});
+  ok('text selected earlier does not turn Ctrl+C on a thumb into a text copy',sel1&&(await q1b.evaluate(()=>__f.App.pages.length))===n0+4,sel1);
+  /* a picture or other text pasted with a thumb focused still lands on the page, not as pages */
+  await q1b.evaluate(()=>{__f.PageClip.loose=false;});
+  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return {n,o};});
+  await q1b.waitForTimeout(600);
+  const pa2=await q1b.evaluate(o=>{const f=__f;const d=f.App.pages.map((p,i)=>p.objs.length-o[i]);const pg=f.App.pages[d.findIndex(x=>x>0)];return {n:f.App.pages.length,d,txt:pg?pg.objs.filter(x=>x.type==='text').map(x=>x.text):null,lbl:f.History.undo.at(-1)?.label};},pa1.o);
+  ok('a text paste with a thumb focused lands on the page as text, not as pages',pa2.n===pa1.n&&pa2.d.reduce((a,b)=>a+b,0)===1&&pa2.txt&&pa2.txt.includes('some words')&&pa2.lbl==='Paste text',[pa1,pa2]);
+  /* the positive control: the real stamp as the clipboard text adds pages and no text object */
+  const pa3=await q1b.evaluate(()=>({st:__f.PageClip.stamp}));
+  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},pa3.st);
+  await q1b.waitForFunction(n=>__f.App.pages.length>n,pa1.n,{timeout:5000}).catch(()=>{});
+  ok('the same paste with the page stamp adds pages and no text object',pa3.st&&(await q1b.evaluate(()=>__f.App.pages.length))>pa1.n&&!(await q1b.evaluate(()=>__f.App.pages.some(p=>p.objs.some(o=>/folio:pages/.test(o.text||''))))),[pa3.st,pa1.n]);
+  if(process.env.SHOTS){await SHOT(q1b,'pageclip-sidebar-1400.png');await q1b.setViewportSize({width:2400,height:1100});await q1b.waitForTimeout(400);await SHOT(q1b,'pageclip-sidebar-2400.png');await q1b.setViewportSize({width:1400,height:900});}
+  await q1b.click('#thumbs .thumb >> nth=0',{button:'right'});await q1b.waitForSelector('.menu');
+  const m3=await q1b.evaluate(()=>[...document.querySelectorAll('.menu button')].map(b=>b.textContent.replace(/\s+/g,' ').trim()));
+  ok('the sidebar page menu lists Copy, Cut and Paste',m3.some(t=>/^Copy page/.test(t))&&m3.some(t=>/^Cut page/.test(t))&&m3.some(t=>/^Paste/.test(t)),m3);
+  await q1b.keyboard.press('Escape');
+  /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
+  {
+  const rcq=await pcOpen('pages.pdf',6);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
+  await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
+  /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
+  await pcFocus(rcq,[1]);ok('the page copy committed',await pcCopy(rcq));
+  const rcSt0=await rcq.evaluate(()=>__f.PageClip.stamp);
+  const rcSt1=await rcq.evaluate(()=>{
+    const f=__f,o=f.FieldModel.get;window.__rcFm=o;
+    const g=new Promise(r=>{window.__rcGate=r;});
+    f.FieldModel.get=async function(){await g;return o.apply(this,arguments);};
+    return f.PageClip.copy([f.App.pages[2]]).stamp;
+  });
+  await rcq.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  await rcPaste(rcSt1);
+  await rcq.evaluate(()=>{__f.PageClip.gen++;window.__rcGate();});/* a newer copy bumps gen: the capture stops */
+  await rcq.waitForTimeout(500);
+  await rcq.evaluate(()=>{__f.FieldModel.get=window.__rcFm;});
+  ok('a paste that waited for a capture that stopped pastes nothing, not the older clip',!!rcSt0&&(await rcN())===6&&(await rcq.evaluate(()=>__f.PageClip.stamp))===rcSt0&&(await rcq.evaluate(()=>[...document.querySelectorAll('.toast')].filter(t=>/Copying stopped/.test(t.textContent)).length))===1);
+  /* R3: a copy committed during a paste does not change what that paste puts in */
+  await pcFocus(rcq,[1]);
+  const rcId=await rcq.evaluate(()=>__f.App.pages[1].id);
+  await rcq.evaluate(async()=>{await __f.PageClip.cutPages([__f.App.pages[1]]);});
+  await rcq.evaluate(()=>{const f=__f;f.FormNames.q=new Promise(r=>{window.__rcGate2=r;});window.__rcPp=f.PageClip.paste();});
+  await rcq.waitForTimeout(150);
+  await rcq.evaluate(async()=>{const r=__f.PageClip.copy([__f.App.pages[0]]);await r.done;});
+  await rcq.evaluate(()=>{__f.FormNames.q=Promise.resolve();window.__rcGate2();});
+  const rcIds=await rcq.evaluate(()=>window.__rcPp);
+  ok('a copy committed during a paste does not change that paste: the cut page still returns as itself',Array.isArray(rcIds)&&rcIds[0]===rcId&&(await rcN())===6,[rcIds,rcId]);
+  /* R2: the page menu's Cut writes the stamp, so Ctrl+V puts the page back (written, and refused: the loose path) */
+  for(const [mode,tag] of [['res','written'],['rej','refused']]){
+    await rcq.evaluate(m=>{window.__rcW=null;navigator.clipboard.writeText=t=>{if(m==='rej') return Promise.reject(new Error('no'));window.__rcW=t;return Promise.resolve();};},mode);
+    const id=await rcq.evaluate(()=>__f.App.pages[2].id);
+    await rcq.evaluate(async()=>{await __f.PageClip.cutPages([__f.App.pages[2]]);});
+    await rcq.waitForTimeout(100);
+    const w=await rcq.evaluate(()=>window.__rcW);
+    const n5=await rcN();
+    await rcPaste(w||'');
+    await rcq.waitForFunction(()=>__f.App.pages.length===6,null,{timeout:3000}).catch(()=>{});
+    ok('the page menu’s Cut, stamp '+tag+': Ctrl+V puts the page back with its id',n5===5&&(mode==='rej'||w===(await rcq.evaluate(()=>__f.PageClip.stamp)))&&(await rcq.evaluate(id=>__f.App.pages.some(p=>p.id===id),id)),[n5,w]);
+  }
+  /* A-nits: a keyboard copy clears loose; a cut that cannot remove its pages says it was a copy */
+  await rcq.evaluate(()=>{__f.PageClip.loose=true;});
+  await pcFocus(rcq,[0]);ok('the page copy committed',await pcCopy(rcq));
+  ok('a keyboard page copy that writes its stamp clears loose',(await rcq.evaluate(()=>__f.PageClip.loose))===false);
+  await pcFocus(rcq,[1]);
+  await rcq.evaluate(()=>{const f=__f;window.__rcCut=f.PageClip.cutPages([f.App.pages[1]]);f.App.pages.splice(1,1);});/* the pages change before the capture ends */
+  await rcq.evaluate(()=>window.__rcCut);
+  ok('a cut that could not take its pages out says they were copied',await rcq.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/copied, not cut/.test(t.textContent))));
+  await rcq.close();
+  }
+  /* review round 2, group A (P1-P4): a paste that waited keeps to its own document, one rule for which copy it asks for, exact toast counts */
+  {
+  const pwq=await pcOpen('pages.pdf',6);
+  const pwE=(fn,a)=>pwq.evaluate(fn,a);
+  const [pwFc]=await Promise.all([pwq.waitForEvent('filechooser'),pwq.click('#top [data-act="open"]')]);
+  await pwFc.setFiles(path.join(D7,'form.pdf'));
+  await pwq.waitForFunction(()=>__f.App.docName==='form.pdf'&&__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await pwq.waitForTimeout(400);
+  const pwGo=async n=>{
+    await pwE(async n=>{const e=__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n);await __f.Docs.activate(e.id);},n);
+    await pwq.waitForFunction(n=>__f.App.docName===n&&!__f.Docs.entry()?.parked&&__f.App.pages.length>0,n,{timeout:20000});await pwq.waitForTimeout(400);
+  };
+  const pwHold=()=>pwE(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__pwFm=o;const g=new Promise(r=>{window.__pwGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
+  const pwFree=()=>pwE(()=>{__f.FieldModel.get=window.__pwFm;window.__pwGate();});
+  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const pwClear=()=>pwE(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  const pwToasts=()=>pwE(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
+  const pwIdle=()=>pwq.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});
+  const pwMenuPaste=async()=>{await pwE(()=>{__f.setGroup('edit');});await pwq.waitForTimeout(300);await pwq.click('#thumbs .thumb >> nth=0',{button:'right'});await pwq.waitForSelector('.menu');await pwq.click('.menu button:has-text("Paste")');};
+  const pwFocusA=()=>pwE(()=>{const f=__f;if(!f.Org.on) f.setGroup('organize');f.PageSel.set([f.App.pages[0].id],null);f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  const pwSt=()=>pwE(()=>({n:__f.App.pages.length,h:__f.History.undo.length}));
+  await pwGo('pages.pdf');await pwE(()=>{__f.setGroup('organize');});await pwq.waitForTimeout(300);
+  const pwA0=await pwSt();
+  await pwGo('form.pdf');await pwE(()=>{__f.setGroup('organize');});await pwq.waitForTimeout(300);
+  const pwB0=await pwSt();
+  /* P1: copy in A with the capture held, paste in B (the event, then the page menu's Paste), A comes back, the capture ends */
+  for(const via of ['the paste event','the page menu’s Paste']){
+    await pwGo('pages.pdf');
+    const st=await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]]).stamp));
+    await pwGo('form.pdf');await pwClear();
+    if(via==='the paste event') await pwPaste(st);else await pwMenuPaste();
+    await pwq.waitForTimeout(200);
+    await pwGo('pages.pdf');
+    await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+    const a=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+    await pwGo('form.pdf');const pwB=await pwSt();
+    ok('a paste asked in B that waited for A’s capture does not land in A or B ('+via+'): one toast, "Pasting stopped"',a.n===pwA0.n&&a.h===pwA0.h&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Pasting stopped/.test(t[0]),[a,pwB,pwA0,pwB0,t]);
+    await pwE(()=>{__f.PageClip.stamp=null;__f.PageClip.pages=null;});
+  }
+  /* (b) the capture itself stops while B is in front: its own toast, the paste says nothing more. An older clip is held, and B is in Organize, so the paste event reaches paste() */
+  await pwGo('pages.pdf');
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();__f.PageClip.stamp=null;__f.PageClip.pages=null;__f.PageClip.loose=false;});await pwFocusA();
+  ok('the page copy committed',await pcCopy(pwq));
+  const pwOldB=await pwE(()=>__f.PageClip.stamp);
+  const pwSt1=await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]]).stamp));
+  await pwGo('form.pdf');await pwE(()=>{__f.setGroup('organize');});await pwq.waitForTimeout(300);await pwClear();
+  const pwTook=await pwPaste(pwSt1);await pwq.waitForTimeout(200);
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  ok('a capture that stops while B is in front, an older clip held: the page paste took the event, no pages are added, and one toast, the capture’s own',pwTook===true&&!!pwOldB&&pwOldB!==pwSt1&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Copying stopped: another document/.test(t[0]),[pwTook,pwB,t]);}
+  /* (b2) the paste starts in A, A's capture stops because B comes to the front: the paste is quiet, the capture's toast is the only one */
+  await pwGo('pages.pdf');
+  const pwA2=await pwSt();
+  await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]])));
+  await pwMenuPaste();await pwq.waitForTimeout(200);
+  await pwGo('form.pdf');await pwClear();
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  await pwGo('pages.pdf');const a=await pwSt();
+  ok('a paste asked in A whose capture stops when B comes to the front: nothing is added in A or B, and one toast',a.n===pwA2.n&&a.h===pwA2.h&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1&&/^Copying stopped: another document/.test(t[0]),[a,pwA2,pwB,t]);}
+  /* (c) a refused clipboard write (loose) does not make the paste take an older clip */
+  await pwGo('pages.pdf');
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'));});
+  await pwE(()=>{__f.PageClip.stamp=null;});await pwFocusA();
+  ok('the page copy committed',await pcCopy(pwq));
+  const pwOld=await pwE(()=>__f.PageClip.stamp);
+  await pwHold();
+  await pwE(()=>{__f.PageClip.menuCopy([__f.App.pages[2]]);});
+  const pwLoose=await pwE(()=>__f.PageClip.loose);
+  await pwGo('form.pdf');await pwClear();
+  await pwMenuPaste();await pwq.waitForTimeout(200);
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const pwB=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  ok('a loose paste in B while A’s capture is held pastes neither the new nor the older clip: one toast',pwLoose===true&&!!pwOld&&pwB.n===pwB0.n&&pwB.h===pwB0.h&&t.length===1,[pwLoose,pwB,t]);}
+  /* (d) the clipboard still holds the first stamp while the newer copy's write is pending: the paste takes the newer copy, with no false toast */
+  await pwGo('pages.pdf');await pwFocusA();
+  await pwE(()=>{__f.PageClip.stamp=null;});
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
+  ok('the page copy committed',await pcCopy(pwq));
+  const pwS1=await pwE(()=>__f.PageClip.stamp),pwA1=await pwSt();
+  await pwE(()=>{navigator.clipboard.writeText=()=>new Promise(r=>{window.__pwW=r;});});
+  await pwHold();
+  const pwS2=await pwE(()=>{const f=__f,r=f.PageClip.copy([f.App.pages[2]]);f.PageClip.writeStamp(r.stamp);return r.stamp;});
+  await pwClear();await pwPaste(pwS1);await pwq.waitForTimeout(200);
+  await pwE(()=>{window.__pwW();});await pwq.waitForTimeout(100);/* the write resolves first: loose is false when the capture commits */
+  await pwFree();await pwIdle();
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,pwA1.n,{timeout:5000}).catch(()=>{});await pwq.waitForTimeout(150);/* state first; the settle is for the no-toast part */
+  {const a=await pwSt(),t=(await pwToasts()).filter(x=>/stopped/.test(x));
+  ok('Ctrl+V with the older stamp on the clipboard while a newer copy commits: the newer copy is pasted, no toast',pwS1!==pwS2&&a.n===pwA1.n+1&&t.length===0,[a,pwA1,t]);}
+  /* Q1: nothing held, the capture stopped without a toast of its own: the paste says so, once */
+  await pwGo('pages.pdf');await pwFocusA();
+  await pwE(()=>{const P=__f.PageClip;P.stamp=null;P.pages=null;P.loose=false;});
+  const pwQ1a=await pwSt();
+  const pwQ1s=await pwHold().then(()=>pwE(()=>__f.PageClip.copy([__f.App.pages[1]]).stamp));
+  await pwClear();await pwPaste(pwQ1s);await pwq.waitForTimeout(200);
+  await pwE(()=>{__f.PageClip.gen++;});/* a newer copy: the capture stops */
+  await pwFree();await pwIdle();await pwq.waitForTimeout(500);
+  {const a=await pwSt(),t=(await pwToasts()).filter(x=>/Copying stopped/.test(x));
+  ok('a paste that waited for a capture that stopped, with no older clip held, says "Copying stopped" once and adds nothing',a.n===pwQ1a.n&&a.h===pwQ1a.h&&t.length===1&&!(await pwE(()=>__f.PageClip.stamp)),[a,pwQ1a,t]);}
+  /* Q2: an older stamp's write resolving does not clear loose while a newer copy is the clipboard's owner */
+  await pwE(()=>{window.__q2W=[];navigator.clipboard.writeText=()=>new Promise(r=>{window.__q2W.push(r);});});
+  await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[0]]);});
+  const pwQ2s1=await pwE(()=>{const P=__f.PageClip;return P.pend?.stamp||P.stamp;});
+  await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[2]]);});
+  await pwIdle();
+  const pwQ2s2=await pwE(()=>__f.PageClip.stamp);
+  await pwE(()=>{window.__q2W[0]();});await pwq.waitForTimeout(150);
+  const pwQ2loose=await pwE(()=>__f.PageClip.loose),pwQ2n=(await pwSt()).n;
+  const pwQ2id=await pwE(()=>__f.App.pages[2].id);
+  await pwE(()=>{const f=__f;f.setGroup('organize');f.PageSel.set([f.App.pages[0].id],null);f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await pwPaste(pwQ2s1);
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,pwQ2n,{timeout:5000}).catch(()=>{});
+  const pwQ2=await pwE(id=>{const P=__f.App.pages,c=P[1];return {n:P.length,txt:c&&c.objs.length,same:!!c&&c.src===P.find(p=>p.id===id)?.src&&c.si===P.find(p=>p.id===id)?.si,si:c?.si,want:P.find(p=>p.id===id)?.si};},pwQ2id);
+  ok('an older stamp’s write resolving leaves loose set while a newer copy is pending, and Ctrl+V with the older stamp pastes the newer copy',pwQ2s1!==pwQ2s2&&pwQ2loose===true&&pwQ2.n===pwQ2n+1&&pwQ2.same,[pwQ2loose,pwQ2]);
+  await pwE(()=>{window.__q2W.forEach(r=>r());navigator.clipboard.writeText=()=>Promise.resolve();});
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
+  /* Round 4: a menu copy whose capture failed before its write resolved: that write is the newest copy's and clears loose, so a
+     later paste of something else takes no older clip */
+  await pwFocusA();
+  const r4Old=await pwE(()=>__f.PageClip.stamp),r4n0=await pwSt();
+  await pwE(()=>{const f=__f;window.__r4W=[];navigator.clipboard.writeText=()=>new Promise(r=>{window.__r4W.push(r);});window.__r4Fm=f.FieldModel.get;f.FieldModel.get=()=>Promise.reject(new Error('round 4: the capture fails'));});
+  const r4s=await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[1]]);return P.last;});
+  await pwIdle();
+  const r4Mid=await pwE(()=>({loose:__f.PageClip.loose,stamp:__f.PageClip.stamp}));
+  await pwE(()=>{__f.FieldModel.get=window.__r4Fm;window.__r4W.forEach(r=>r());});await pwq.waitForTimeout(150);
+  const r4Loose=await pwE(()=>__f.PageClip.loose);
+  await pwFocusA();await pwClear();
+  const r4Took=await pwPaste('Some text copied in another app');
+  await pwq.waitForTimeout(400);
+  {const a=await pwSt();
+  ok('a menu copy whose capture failed before its write resolved: the write clears loose, and a later paste of other text pastes no older clip',!!r4Old&&r4s!==r4Old&&r4Mid.loose===true&&r4Mid.stamp===r4Old&&r4Loose===false&&r4Took===false&&a.n===r4n0.n&&a.h===r4n0.h,[r4Old,r4s,r4Mid,r4Loose,r4Took,a,r4n0]);}
+  /* Round 5: the newest copy's write refused and its capture failed: loose stays set but asks for nothing once that capture stopped,
+     so a paste of something else takes no older clip, and the older clip still pastes for its own stamp */
+  await pwFocusA();
+  const r5Old=await pwE(()=>__f.PageClip.stamp),r5n0=await pwSt();
+  await pwE(()=>{const f=__f;navigator.clipboard.writeText=()=>Promise.reject(new Error('round 5: the write is refused'));window.__r5Fm=f.FieldModel.get;f.FieldModel.get=()=>Promise.reject(new Error('round 5: the capture fails'));});
+  const r5s=await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[1]]);return P.last;});
+  await pwIdle();await pwq.waitForTimeout(100);
+  const r5Mid=await pwE(()=>({loose:__f.PageClip.loose,stamp:__f.PageClip.stamp,pend:!!__f.PageClip.pend}));
+  await pwE(()=>{__f.FieldModel.get=window.__r5Fm;});
+  await pwFocusA();await pwClear();
+  const r5Other=await pwPaste('Some text copied in another app');
+  await pwq.waitForTimeout(400);
+  const r5a=await pwSt();
+  const r5Own=await pwPaste(r5Old);
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,r5n0.n,{timeout:5000}).catch(()=>{});
+  const r5b=await pwSt();
+  ok('a menu copy whose write was refused and whose capture failed: loose stays set but asks for nothing, a paste of other text adds nothing, and the older clip still pastes for its own stamp',
+    !!r5Old&&r5s!==r5Old&&r5Mid.loose===true&&r5Mid.stamp===r5Old&&!r5Mid.pend&&r5Other===false&&r5a.n===r5n0.n&&r5a.h===r5n0.h&&r5Own===true&&r5b.n===r5n0.n+1,[r5Old,r5s,r5Mid,r5Other,r5a,r5Own,r5b,r5n0]);
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
+  await pwq.close();
+  /* P4: a cut whose other pages are gone ends as a copy with one toast */
+  {
+  const cutCopyPg=await pcOpen('pages.pdf',6);
+  await cutCopyPg.evaluate(()=>{const f=__f;f.Pages.remove(f.App.pages.slice(3),{quiet:true});});
+  await cutCopyPg.waitForFunction(()=>__f.App.pages.length===3);
+  await pcFocus(cutCopyPg,[0,1]);
+  await cutCopyPg.evaluate(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__cutCopyFm=o;const g=new Promise(r=>{window.__cutCopyGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
+  await cutCopyPg.keyboard.press('Control+x');
+  await cutCopyPg.evaluate(()=>{const f=__f;f.Pages.remove([f.App.pages[2]],{quiet:true});document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  await cutCopyPg.evaluate(()=>{__f.FieldModel.get=window.__cutCopyFm;window.__cutCopyGate();});
+  await cutCopyPg.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});await cutCopyPg.waitForTimeout(400);
+  const cutCopyR=await cutCopyPg.evaluate(()=>({n:__f.App.pages.length,held:!!__f.PageClip.stamp,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())}));
+  ok('a cut that ends as a copy because its other pages went: one toast, the pages stay, the clip is held',cutCopyR.n===2&&cutCopyR.held&&cutCopyR.t.length===1&&/copied, not cut/.test(cutCopyR.t[0]),cutCopyR);
+  await cutCopyPg.close();
+  }
+  }
+  /* within one document: typed values, shared names, links */
+  const q2=await pcOpen('form.pdf',1);
+  await q2.evaluate(async()=>{
+    const f=__f;f.Pages.duplicate([f.App.pages[0]]);f.Pages.insertBlank(2);
+    const [p1,p2,p3]=f.App.pages;
+    f.App.fields[p1.src+':name']='Alice';
+    const F=(id,x)=>({id,type:'field',kind:'text',name:'Text1',x,y:300,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});
+    p1.objs.push(F('fa',20),{id:'la',type:'link',x:20,y:400,w:50,h:20,rot:0,page:p2.id},{id:'lb',type:'link',x:80,y:400,w:50,h:20,rot:0,page:p3.id});
+    p2.objs.push(F('fb',20));
+    f.objsChanged(p1);f.objsChanged(p2);
+    f.setGroup('organize');
+  });
+  await q2.waitForTimeout(500);
+  await pcFocus(q2,[0,1]);
+  await q2.keyboard.press('Control+c');await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:6000}).catch(()=>{});
+  const w1=await q2.evaluate(()=>{const f=__f,[a,b2,c1,c2,e]=f.App.pages,s=a.src;
+    const nm=p=>p.objs.filter(o=>o.type==='field').map(o=>o.name).join();
+    return {n:f.App.pages.length,ns:[a.fdup||'',c1.fdup||''],orig:f.App.fields[s+':name'],pasted:f.App.fields[s+':name@'+c1.fdup],names:[nm(a),nm(b2),nm(c1),nm(c2)],
+      l1:c1.objs.find(o=>o.type==='link'&&o.page===c2.id)?1:0,l3:c1.objs.find(o=>o.type==='link'&&o.page===e.id)?1:0,shared:c1.fdup===c2.fdup,fresh:c1.fdup&&c1.fdup!==a.fdup&&c1.fdup!==b2.fdup};});
+  ok('paste within a document: typed values travel under a new namespace, a name shared by two pages is renamed once for both, links follow the copies',w1.n===5&&w1.orig==='Alice'&&w1.pasted==='Alice'&&w1.names.join('|')==='Text1|Text1|Text1_2|Text1_2'&&w1.l1===1&&w1.l3===1&&w1.fresh&&!w1.shared,w1);
+  /* the move rejoins a kept name and takes its current value; a value typed since the cut stays */
+  const idB2=await q2.evaluate(()=>{const f=__f,b=f.App.pages[1],k=b.src+':';f.App.fields[k+'name@'+b.fdup]='Typed before';f.App.fields[k+'city@'+b.fdup]='City before';return b.id;});
+  await q2.evaluate(()=>{const f=__f;f.PageSel.set([f.App.pages[1].id],f.App.pages[1].id);f.Org.focus(f.Org.views.get(f.App.pages[1].id));});
+  await q2.keyboard.press('Control+x');
+  await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
+  /* since the cut: one of the cut page's typed values changed, the other reset (deleted); a kept name's field changed; a new field */
+  await q2.evaluate(id=>{const f=__f,s=f.App.pages[0].src,X=f.PageClip.pages.find(p=>p.id===id).fdup;f.App.fields[s+':name@'+X]='Typed after';delete f.App.fields[s+':city@'+X];
+    const o=f.App.pages[0].objs.find(x=>x.name==='Text1');o.value='kept value';
+    const p=f.App.pages[0];p.objs.push({id:'fnew',type:'field',kind:'text',name:'Newly',x:20,y:340,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);},idB2);
+  await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const w2=await q2.evaluate(id=>{const f=__f,s=f.App.pages[0].src,b2=f.App.pages.find(p=>p.id===id),X=b2.fdup;return {n:f.App.pages.length,v:f.App.fields[s+':name@'+X],hasCity:(s+':city@'+X) in f.App.fields,ns:X,value:b2.objs.find(o=>o.type==='field')?.value,nm:b2.objs.filter(o=>o.type==='field').map(o=>o.name).join()};},idB2);
+  ok('the put-back keeps a value changed since the cut (a reset one stays reset, the clip’s own are not written back), and a kept name rejoins its field’s current value',w2.n===5&&!!w2.ns&&w2.v==='Typed after'&&w2.hasCity===false&&w2.value==='kept value'&&w2.nm==='Text1',w2);
+  /* a name made after the cut that the cut page has: the put-back field gets a name used nowhere else and keeps its own value */
+  await q2.evaluate(()=>{const f=__f,F=(id,n,v)=>({id,type:'field',kind:'text',name:n,x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:v}),[a,,,,e]=f.App.pages;
+    a.objs.push(F('zk','Zed_2','Other'));f.objsChanged(a);e.objs.push(F('zm','Zed','Mine'));f.objsChanged(e);});
+  const idE=await q2.evaluate(()=>__f.App.pages[4].id);
+  await q2.evaluate(id=>{const f=__f;f.PageSel.set([id],id);f.Org.focus(f.Org.views.get(id));},idE);
+  await q2.keyboard.press('Control+x');
+  await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
+  await q2.evaluate(()=>{const f=__f,a=f.App.pages[0];a.objs.push({id:'zn',type:'field',kind:'text',name:'Zed',x:20,y:390,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'Newer'});f.objsChanged(a);});
+  await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const zedPut=await q2.evaluate(id=>{const f=__f,fl=f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field')),back=f.App.pages.find(p=>p.id===id)?.objs.find(o=>o.type==='field');
+    return {n:f.App.pages.length,back:back&&{name:back.name,value:back.value},others:Object.fromEntries(fl.filter(o=>o!==back).map(o=>[o.id,o.name+'='+o.value]))};},idE);
+  ok('the put-back of a field whose name was taken after the cut: a name used nowhere else (not a kept page’s), its own value, the others untouched',zedPut.n===5&&zedPut.back?.value==='Mine'&&!['Zed','Zed_2'].includes(zedPut.back?.name)&&zedPut.others.zk==='Zed_2=Other'&&zedPut.others.zn==='Zed=Newer',zedPut);
+  /* P6: a name freed and used again after the cut is another field's: the put-back doesn't rejoin it or take its value */
+  await q2.evaluate(()=>{const f=__f,F=(id,n,v)=>({id,type:'field',kind:'text',name:n,x:20,y:420,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:v}),P=f.App.pages;
+    P[2].objs.push(F('sh1','Shr','Kept'));f.objsChanged(P[2]);P[4].objs.push(F('sh2','Shr','Cut'));f.objsChanged(P[4]);});
+  await q2.evaluate(id=>{const f=__f;f.PageSel.set([id],id);f.Org.focus(f.Org.views.get(id));},idE);
+  await q2.keyboard.press('Control+x');
+  await q2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:5000}).catch(()=>{});
+  await q2.evaluate(()=>{const f=__f,P=f.App.pages,F={id:'sh3',type:'field',kind:'text',name:'Shr',x:20,y:450,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'B'};
+    P[2].objs=P[2].objs.filter(o=>o.id!=='sh1');f.objsChanged(P[2]);P[3].objs.push(F);f.objsChanged(P[3]);});
+  await q2.evaluate(()=>{const f=__f;f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  await q2.keyboard.press('Control+v');
+  await q2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:5000}).catch(()=>{});
+  const w4=await q2.evaluate(id=>{const f=__f,fl=f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field')),back=f.App.pages.find(p=>p.id===id)?.objs.find(o=>o.id==='sh2'),other=fl.find(o=>o.id==='sh3');
+    return {n:f.App.pages.length,back:back&&{name:back.name,value:back.value},other:other&&{name:other.name,value:other.value}};},idE);
+  ok('the put-back rejoins only a field that held its name at the cut: a name freed and used again is another field’s, and the pasted field keeps its own value',w4.n===5&&w4.back?.value==='Cut'&&w4.back.name!=='Shr'&&w4.other?.name==='Shr'&&w4.other.value==='B',w4);
+  /* restricted documents refuse Copy and Cut */
+  if(fs.existsSync(path.join(D7,'lim6.pdf'))){
+    const q3=await pcOpen('lim6.pdf',2);
+    await q3.evaluate(()=>{__f.setGroup('organize');});await q3.waitForTimeout(300);
+    await pcFocus(q3,[0]);await q3.keyboard.press('Control+c');await q3.waitForTimeout(400);
+    const lm=await q3.evaluate(()=>({st:__f.PageClip.stamp,pend:!!__f.PageClip.pend,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+    ok('a document limited by its author refuses Copy until it is unlocked, and holds nothing',!lm.st&&!lm.pend&&/author limited this document/.test(lm.t)&&/Password/.test(lm.t),lm);
+    /* the page menu leaves Cut enabled (the lock is the only reason), so it reaches the Password toast */
+    await q3.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const lmm=await q3.evaluate(()=>{const f=__f,L=f.Pages.menu(),c=L.find(x=>x&&/^Cut page/.test(x.label||''));const off=c?!!c.disabled:null;if(c) c.run();return {off};});
+    await q3.waitForTimeout(400);
+    Object.assign(lmm,await q3.evaluate(()=>({st:__f.PageClip.stamp,pend:!!__f.PageClip.pend,n:__f.App.pages.length})));/* read after the wait: a cut that went through would show here */
+    /* Copy to document… and Move to document… are enabled only with a second document open; their refusal is the same code path (PageClip.copy), so it isn't opened here */
+    ok('the page menu’s Cut on a limited document is enabled and ends in the Password toast, nothing cut',lmm.off===false&&!lmm.st&&!lmm.pend&&lmm.n===2&&(await q3.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/author limited this document/.test(t.textContent)))),lmm);
+    const q4=await b.newPage({viewport:{width:1400,height:900}});
+    q4.on('pageerror',e=>errs.push(e.message));
+    await q4.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q4.goto('http://127.0.0.1:'+HP+'/index.html');await q4.waitForFunction(()=>window.__f);
+    const [fc4]=await Promise.all([q4.waitForEvent('filechooser'),q4.click('#hmain .tile[data-act="open"]')]);await fc4.setFiles(path.join(D7,'prot6.pdf'));
+    await q4.waitForSelector('.dlg input[type="password"]',{timeout:10000});await q4.fill('.dlg input[type="password"]','u1');await q4.click('.dlg footer .btn.primary');
+    await q4.waitForFunction(()=>__f.App.docName==='prot6.pdf'&&__f.App.pages.length===2,null,{timeout:15000});
+    await q4.evaluate(()=>{__f.setGroup('organize');});await q4.waitForTimeout(400);
+    await pcFocus(q4,[0]);await q4.keyboard.press('Control+x');await q4.waitForTimeout(500);
+    const lm2=await q4.evaluate(()=>({st:__f.PageClip.stamp,n:__f.App.pages.length,lock:!!__f.App.protect?.lock}));
+    ok('a protected PDF opened with its open password is still locked: Cut is refused too',lm2.lock&&!lm2.st&&lm2.n===2,lm2);
+  }
+  }
+  /* ----- Page clipboard (v1.5.1), step 3: into another document, Copy to document… and Move to document… ----- */
+  {
+  const pcCopy3=async(q,key)=>{const old=await q.evaluate(()=>__f.PageClip.stamp);await q.keyboard.press(key||'Control+c');return q.waitForFunction(s=>!__f.PageClip.pend&&!!__f.PageClip.stamp&&__f.PageClip.stamp!==s,old,{timeout:10000}).then(()=>true,()=>false);};
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  require('fs').writeFileSync(path.join(D7,'mkclip.py'),`import sys,os
+d,t=sys.argv[1],sys.argv[2]
+sys.path.insert(0,t)
+import testenv
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+pdfmetrics.registerFont(TTFont('Carlito',testenv.font('Carlito-Regular.ttf')))
+W,H=letter
+c=canvas.Canvas(d+'/clipA.pdf',pagesize=letter);f=c.acroForm
+c.setFont('Carlito',16);c.drawString(72,H-100,'Alpha line one')
+f.textfield(name='Name',tooltip='Name',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.radio(name='Choice',tooltip='Choice',value='yes',selected=False,x=72,y=H-200,size=16,buttonStyle='circle',forceBorder=True)
+f.radio(name='Choice',tooltip='Choice',value='no',selected=False,x=140,y=H-200,size=16,buttonStyle='circle',forceBorder=True)
+c.textAnnotation('First note',Rect=(400,H-140,420,H-120),relative=0)
+c.textAnnotation('Second note',Rect=(400,H-200,420,H-180),relative=0)
+c.textAnnotation('Third note',Rect=(400,H-260,420,H-240),relative=0)
+c.showPage()
+c.setFont('Carlito',16);c.drawString(72,H-100,'Beta line two');c.showPage()
+c.setFont('Helvetica',12);c.drawString(72,H-100,'Gamma plain');c.save()
+c=canvas.Canvas(d+'/clipB.pdf',pagesize=letter);f=c.acroForm
+for i in range(6):
+    c.setFont('Helvetica',12);c.drawString(72,H-100,'Bee page %d'%(i+1))
+    if i==0: f.textfield(name='Name',tooltip='Name',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+    c.showPage()
+c.save()
+`);
+  PYX([`${path.join(D7,'mkclip.py')}`,`${D7}`,`${path.join(__dirname,'..')}`]);
+  const q3=await b.newPage({viewport:{width:1400,height:900}});
+  q3.on('pageerror',e=>errs.push(e.message));
+  await q3.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const e3=(f,a)=>q3.evaluate(f,a),w3=ms=>q3.waitForTimeout(ms);
+  await q3.goto('http://127.0.0.1:'+HP+'/index.html');await q3.waitForFunction(()=>window.__f);
+  const open3=async(f,first,pw)=>{
+    const [fc]=await Promise.all([q3.waitForEvent('filechooser'),q3.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,f));
+    if(pw){await q3.waitForSelector('.dlg input[type="password"]',{timeout:10000});await q3.fill('.dlg input[type="password"]',pw);await q3.click('.dlg footer .btn.primary');}
+    await q3.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await w3(400);
+  };
+  const go3=async n=>{
+    await e3(async n=>{const e=__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n);await __f.Docs.activate(e.id);},n);
+    await q3.waitForFunction(n=>__f.App.docName===n&&!__f.Docs.entry()?.parked&&__f.App.pages.length>0,n,{timeout:20000});await w3(500);
+  };
+  const id3=n=>e3(n=>(__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n)||{}).id,n);
+  const foc3=(ids)=>e3(ids=>{const f=__f;if(!f.Org.on) f.setGroup('organize');f.PageSel.set(ids.map(i=>typeof i==='number'?f.App.pages[i].id:i),null);const v=f.Org.views.get(f.PageSel.list()[0].id);f.Org.focus(v);},ids);
+  const dl3=async name=>{const dp=q3.waitForEvent('download',{timeout:30000});await q3.keyboard.press('Control+e');const sa=q3.locator('.dlg footer button:has-text("Save anyway")');await sa.click({timeout:4000}).catch(()=>{});const d=await dp;const f=path.join(D7,name);await d.saveAs(f);await w3(150);return f;};
+  const toasts3=()=>e3(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
+  /* B first, with its own scale; then A, in front */
+  await open3('clipB.pdf',true);
+  await e3(()=>{__f.History.push('Scale');__f.App.mscale={pv:1,pu:'in',rv:10,ru:'ft',prec:2};__f.Lib.setAuto(true);});
+  await open3('clipA.pdf');
+  const A3=await id3('clipA.pdf'),B3=await id3('clipB.pdf');
+  await e3(()=>__f.setGroup('edit'));
+  /* in A: an edit in the PDF's own font, a typed value, one note deleted, links, a measurement */
+  await q3.click('#desk',{position:{x:5,y:5}});await q3.keyboard.press('Control+0');await w3(600);
+  await q3.waitForFunction(()=>!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:10000});
+  const fp3=await e3(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/Alpha/.test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await q3.click('#rail [data-group="edit"]');await q3.keyboard.press('e');
+  await q3.mouse.click(fp3.x,fp3.y);await w3(500);
+  await q3.keyboard.press('Control+a');await q3.keyboard.type('Alpha edited');await q3.keyboard.press('Escape');await w3(1200);
+  const setA3=await e3(async()=>{
+    const f=__f,[p0,p1,p2]=f.App.pages;
+    f.History.push('Typed');f.App.fields={...f.App.fields,[p0.src+':Name']:'Zed'};
+    await f.FileCm.load();
+    const n1=f.FileCm.list.find(x=>x.txt==='First note');f.FileCm.del(n1.id);
+    f.History.push('Links');
+    p0.objs.push({id:'lk2',type:'link',x:20,y:600,w:50,h:20,rot:0,page:p1.id},{id:'lk3',type:'link',x:80,y:600,w:50,h:20,rot:0,page:p2.id});
+    p1.objs.push({id:'ms1',type:'measure',kind:'dist',x:50,y:300,w:150,h:40,rot:0,pts:[0,20,144,20],color:'#D32F2F'});
+    f.objsChanged(p0);f.objsChanged(p1);
+    const tx=p0.objs.find(o=>o.type==='text');
+    return {src:p0.src,pf:tx?.pf?.bn,text:tx?.text,ed:tx?.id,gone:(f.App.clean.gone||[]).length};
+  });
+  ok('step 3 set-up: an edit in the PDF’s own font, a typed value and a deleted note in A',!!setA3.pf&&/edited/.test(setA3.text||'')&&setA3.gone===1,setA3);
+  const hA0=await e3(()=>__f.History.undo.length);
+  /* copy pages 1 and 2 of A, paste twice into B */
+  await foc3([0,1]);ok('the page copy committed',await pcCopy3(q3));
+  await go3('clipB.pdf');
+  const bs0=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,src:__f.App.sources.size}));
+  await foc3([5]);
+  await q3.keyboard.press('Control+v');
+  await q3.waitForFunction(()=>__f.App.pages.length===8,null,{timeout:20000}).catch(()=>{});await w3(600);
+  const b1=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,src:__f.App.sources.size,sel:__f.PageSel.list().map(p=>__f.App.pages.indexOf(p)),lbl:__f.History.undo.at(-1)?.label,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  await q3.keyboard.press('Control+v');
+  await q3.waitForFunction(()=>__f.App.pages.length===10,null,{timeout:20000}).catch(()=>{});await w3(600);
+  const b2=await e3(()=>{
+    const f=__f,P=f.App.pages,ns=P[6].src;
+    return {n:P.length,u:f.History.undo.length,src:f.App.sources.size,
+      same:P[6].src===P[8].src&&P[6].src!==P[0].src&&!f.App.sources.get(ns).encrypted,
+      v6:f.App.fields[P[6].src+':Name'],v8:f.App.fields[P[8].src+':Name'+(P[8].fdup?'@'+P[8].fdup:'')],fd6:!!P[6].fdup,fd8:!!P[8].fdup,own:f.App.fields[P[0].src+':Name'],
+      gone:(f.App.clean.gone||[]).filter(x=>x.src===ns).map(x=>x.id),ownGone:(f.App.clean.gone||[]).filter(x=>x.src===P[0].src).length,
+      clip:f.App.sources.get(ns).clipFrom,names:[...f.FormNames.pdf]};
+  });
+  ok('Ctrl+V pastes pages of another document: the PDF comes along once, one undo step for each paste, A untouched',bs0.n===6&&b1.n===8&&b1.src===bs0.src+1&&b1.u===bs0.u+1&&b1.lbl==='Paste 2 pages'&&b1.sel.join()==='6,7'&&/A link to a page of the other document was left out/.test(b1.toast)&&b2.n===10&&b2.u===bs0.u+2&&b2.src===bs0.src+1&&b2.same,[bs0,b1,b2]);
+  ok('the typed value comes along (the second paste under a new namespace), B’s own field is untouched, the field names are known',b2.v6==='Zed'&&b2.v8==='Zed'&&!b2.fd6&&b2.fd8&&b2.own===undefined&&b2.names.includes('Choice')&&b2.names.includes('Name'),b2);
+  ok('the deleted note stays deleted on the pasted pages, B’s own comments are unchanged, the source remembers where it came from',b2.gone.length===1&&b2.ownGone===0&&/^[^:]+:/.test(b2.clip||''),[b2.gone,b2.ownGone,b2.clip]);
+  const x3=await e3(async()=>{
+    const f=__f,P=f.App.pages,src=P[6].src;
+    await f.FileCm.load();
+    const second=f.FileCm.list.find(x=>x.src===src&&x.txt==='Second note'),first=f.FileCm.list.find(x=>x.src===src&&x.txt==='First note');
+    const ed=P[6].objs.find(o=>o.type==='text');
+    let ok=false;for(let i=0;i<40&&!ok;i++){ok=!!(ed&&f.PdfFonts.of(ed));if(!ok) await new Promise(r=>setTimeout(r,250));}
+    const links=P[6].objs.filter(o=>o.type==='link').map(o=>o.page);
+    return {gone:(f.App.clean.gone||[]).some(x=>x.id===first?.id),notGone:!(f.App.clean.gone||[]).some(x=>x.id===second?.id),fontOk:ok,links,toLink:P[7].id,
+      ms:P[7].objs.some(o=>o.type==='measure'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')};
+  });
+  ok('the pasted edit finds the PDF’s own font again; a link between copied pages follows the copy, one to a page left behind is dropped with a note',x3.gone&&x3.notGone&&x3.fontOk&&x3.links.length===1&&x3.links[0]===x3.toLink,x3);
+  await e3(async()=>{__f.setGroup('edit');__f.goToPage(7);});await w3(900);
+  const ms3=await e3(()=>document.querySelector('.ob-ms')?.textContent||'');
+  ok('a pasted measurement shows the destination’s scale',/20(\.00)? ft/.test(ms3),ms3);
+  /* B's download */
+  const fB3=await dl3('clipB-out.pdf'),FB=facts(fB3,{});
+  const names3=FB.fields.map(x=>x.name),zed3=FB.fields.filter(x=>x.v==='Zed').length;
+  ok('B’s download: 10 pages, field names unique, the pasted values and the edit’s font kept, no deleted note on the pasted pages, a link only between the copied pages, pdfium reads the text',
+    FB.n===10&&new Set(names3).size===names3.length&&zed3>=2&&FB.fonts[6].some(n=>/Carlito/.test(n))&&FB.annots[6].filter(s=>s==='/Text').length===2&&FB.annots[8].filter(s=>s==='/Text').length===2&&FB.annx[0].every(a=>a.s!=='/Text')&&FB.annx[6].some(a=>a.dest===7)&&!FB.annx[6].some(a=>a.dest===2)&&/edited/.test(FB.text[6])&&/Beta line two/.test(FB.text[7]),
+    [FB.n,names3,zed3,FB.fonts[6],FB.annots[6],FB.annots[8],FB.annx[6].map(a=>a.dest),FB.text[6]]);
+  /* undo in B removes the paste, A kept its own history */
+  await foc3([0]);await q3.keyboard.press('Control+z');await w3(300);
+  ok('Ctrl+Z in B takes the last paste out; A’s history was never touched',(await e3(()=>__f.App.pages.length))===8&&(await (async()=>{await go3('clipA.pdf');return e3(()=>__f.History.undo.length);})())===hA0);
+  /* Duplicate: the same source ids */
+  await e3(async id=>{await __f.Docs.duplicate(id);},A3);await q3.waitForFunction(()=>/copy/.test(__f.App.docName)&&__f.App.pages.length===3,null,{timeout:20000});await w3(600);
+  const D3=await e3(()=>__f.App.docName);
+  await go3('clipA.pdf');
+  await foc3([0]);ok('the page copy committed',await pcCopy3(q3));
+  await go3(D3);
+  const dsrc0=await e3(()=>__f.App.sources.size);
+  await foc3([2]);await q3.keyboard.press('Control+v');await q3.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:20000}).catch(()=>{});await w3(500);
+  const dsrc1=await e3(()=>({n:__f.App.sources.size,pages:__f.App.pages.length}));
+  ok('equal records: a paste into a duplicate of the document reuses the source it already has',dsrc1.n===dsrc0&&dsrc1.pages===4,[dsrc0,dsrc1]);
+  await go3('clipA.pdf');
+  await e3(async()=>{await __f.FileCm.load();const n=__f.FileCm.list.find(x=>x.txt==='Second note');__f.FileCm.del(n.id);});
+  await foc3([0]);ok('the page copy committed',await pcCopy3(q3));
+  await go3(D3);
+  await e3(()=>__f.FileCm.load());
+  await foc3([3]);await q3.keyboard.press('Control+v');await q3.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:20000}).catch(()=>{});await w3(600);
+  const dd3=await e3(()=>{const f=__f,P=f.App.pages,g=f.App.clean.gone||[];return {n:f.App.sources.size,own:g.filter(x=>x.src===P[0].src).length,pasted:g.filter(x=>x.src===P[4].src).length,diff:P[4].src!==P[0].src,src:P[4].src};});
+  const fcl3=await e3(async s=>{await __f.FileCm.load();return __f.FileCm.list.some(x=>x.src===s);},dd3.src);
+  ok('a paste that brings a new source refreshes the file comments list when it was already loaded',fcl3);
+  ok('different records: the pasted page lacks the note deleted in A only, the duplicate’s own page keeps it (a new source)',dd3.n===dsrc0+1&&dd3.diff&&dd3.own===1&&dd3.pasted===2,dd3);
+  /* the reverse: a note deleted in a duplicate only (A still has it) stays on the pasted page, and the duplicate keeps its own record */
+  await go3('clipA.pdf');
+  await e3(async id=>{await __f.Docs.duplicate(id);},A3);await q3.waitForFunction(()=>/copy/.test(__f.App.docName)&&__f.App.pages.length===3,null,{timeout:20000});await w3(600);
+  const D4=await e3(()=>__f.App.docName);
+  const th3=await e3(async()=>{await __f.FileCm.load();const n=__f.FileCm.list.find(x=>x.src===__f.App.pages[0].src&&x.txt==='Third note');__f.FileCm.del(n.id);return {a:String(n.id).slice(n.src.length+1)};});
+  await go3('clipA.pdf');
+  await foc3([0]);ok('the page copy committed',await pcCopy3(q3));
+  await go3(D4);
+  const rsrc0=await e3(()=>__f.App.sources.size);
+  await foc3([2]);await q3.keyboard.press('Control+v');await q3.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:20000}).catch(()=>{});await w3(600);
+  const rev13=await e3(async a=>{await __f.FileCm.load();const f=__f,P=f.App.pages,own=P[0].src,ps=P[3].src,g=f.App.clean.gone||[];const has=(s)=>g.some(x=>x.src===s&&String(x.id).slice(s.length+1)===a);return {n:f.App.sources.size,pages:P.length,diff:ps!==own,ownGone:g.filter(x=>x.src===own).length,pastedGone:g.filter(x=>x.src===ps).length,ownHas:has(own),pastedHas:has(ps),third:__f.FileCm.list.some(x=>x.src===ps&&x.txt==='Third note')};},th3.a);
+  ok('the reverse case: a note deleted only in the duplicate stays on the pasted page (a new source, no record for it), and the duplicate keeps its own record',rev13.pages===4&&rev13.diff&&rev13.n===rsrc0+1&&rev13.ownGone===3&&rev13.ownHas&&rev13.pastedGone===2&&!rev13.pastedHas&&rev13.third,[rsrc0,rev13]);
+  /* Move to document… and Copy to document… from the page menu */
+  await go3('clipA.pdf');
+  await foc3([2]);
+  const hA1=await e3(()=>__f.History.undo.length);
+  await q3.click('#org .og-card >> nth=2',{button:'right'});await w3(300);
+  const m1=await e3(()=>[...document.querySelectorAll('.menu button')].map(x=>x.textContent.replace(/\s+/g,' ').trim()+(x.disabled?' (off)':'')));
+  await q3.click('.menu button:has-text("Move to document")');await w3(400);
+  const m2=await e3(()=>[...document.querySelectorAll('.menu button')].map(x=>x.textContent.replace(/\s+/g,' ').trim()));
+  if(process.env.SHOTS){await w3(250);await SHOT(q3,'pageclip-sendto-1400.png');await q3.setViewportSize({width:2400,height:1100});await w3(400);await SHOT(q3,'pageclip-sendto-2400.png');await q3.setViewportSize({width:1400,height:900});await w3(300);}
+  ok('the page menu offers Copy to document… and Move to document…, the second menu lists the other open documents',m1.some(t=>/^Copy to document/.test(t))&&m1.some(t=>/^Move to document/.test(t))&&m2.length===3&&m2.some(t=>/^clipB\.pdf/.test(t))&&!m2.some(t=>/^clipA\.pdf/.test(t)),[m1,m2]);
+  await q3.click('.menu button:has-text("clipB.pdf")');
+  await q3.waitForFunction(()=>__f.App.docName==='clipA.pdf'&&__f.App.pages.length===2&&!__f.Docs.sw,null,{timeout:30000}).catch(()=>{});await w3(800);
+  const mv3=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  ok('Move to document…: the page leaves A (one step) and a toast says where it went',mv3.n===2&&mv3.u===hA1+1&&/Moved 1 page to clipB\.pdf/.test(mv3.toast),mv3);
+  await e3(async()=>{__f.History.undoNow();});await w3(400);
+  const mvu=await e3(()=>__f.App.pages.length);
+  await go3('clipB.pdf');
+  const mvb=await e3(()=>({n:__f.App.pages.length,u:__f.History.undo.length,sel:__f.PageSel.list().length}));
+  ok('undo in A brings the page back there only; B keeps its copy as one step of its own',mvu===3&&mvb.n===9&&mvb.u>=3,[mvu,mvb]);
+  await e3(()=>__f.History.undoNow());await w3(400);
+  ok('undo in B takes the copy out',(await e3(()=>__f.App.pages.length))===8);
+  /* Move of every page is refused, nothing is pasted */
+  await go3('clipA.pdf');
+  const all3=await e3(()=>{const f=__f;f.PageSel.set(f.App.pages.map(p=>p.id),null);return {n:f.App.pages.length,u:f.History.undo.length};});
+  const rb3=await e3(async()=>{await __f.PageClip.sendTo(__f.Docs.list.find(x=>x.name==='clipB.pdf').id,true,__f.App.pages.slice());return {n:__f.App.pages.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),front:__f.App.docName};});
+  await go3('clipB.pdf');
+  ok('Move of every page is refused: nothing is pasted, nothing is taken out',rb3.n===3&&rb3.front==='clipA.pdf'&&/at least one page/.test(rb3.toast)&&(await e3(()=>__f.App.pages.length))===8,[rb3]);
+  /* Copy to document… leaves the clipboard alone */
+  await go3('clipA.pdf');
+  const st3=await e3(()=>__f.PageClip.stamp);
+  await e3(async()=>{await __f.PageClip.sendTo(__f.Docs.list.find(x=>x.name==='clipB.pdf').id,false,[__f.App.pages[2]]);});await w3(800);
+  const cp3=await e3(()=>({stamp:__f.PageClip.stamp,front:__f.App.docName,n:__f.App.pages.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  await go3('clipB.pdf');
+  ok('Copy to document…: B gains the page, A is back in front and unchanged, the held clip stays',cp3.stamp===st3&&cp3.front==='clipA.pdf'&&cp3.n===3&&/Copied 1 page to clipB\.pdf/.test(cp3.toast)&&(await e3(()=>__f.App.pages.length))===9,[st3,cp3]);
+  /* an unloaded destination */
+  await go3('clipA.pdf');
+  await e3(()=>{__f.Lib.setAuto(true);__f.Prefs.set('unloadAfter',0.0001);});await w3(300);await e3(()=>__f.Docs.sweep());await w3(800);
+  const cold3=await e3(()=>__f.Docs.list.filter(e=>e.parked?.unloaded).map(e=>e.name));
+  const sendCold3=async()=>{await e3(async()=>{await __f.PageClip.sendTo(__f.Docs.list.find(x=>x.name==='clipB.pdf').id,false,[__f.App.pages[1]]);});await w3(1500);};
+  await sendCold3();
+  const cc1=await e3(()=>({front:__f.App.docName}));
+  await go3('clipB.pdf');
+  const cs1=await e3(()=>({n:__f.App.pages.length,src:__f.App.sources.size}));
+  await go3('clipA.pdf');
+  await e3(()=>__f.Docs.sweep());await w3(800);
+  const cold3b=await e3(()=>__f.Docs.list.filter(e=>e.parked?.unloaded).map(e=>e.name));
+  await sendCold3();
+  await e3(()=>{__f.Prefs.set('unloadAfter',10);});
+  await go3('clipB.pdf');
+  const cs2=await e3(()=>({n:__f.App.pages.length,src:__f.App.sources.size}));
+  ok('an unloaded document takes pages too and comes back from the library; sent again after being unloaded, it reuses the source the first copy brought',cold3.includes('clipB.pdf')&&cold3b.includes('clipB.pdf')&&cc1.front==='clipA.pdf'&&cs1.n===10&&cs2.n===11&&cs2.src===cs1.src,[cold3,cold3b,cc1,cs1,cs2]);
+  await e3(()=>{__f.Lib.setAuto(false);});
+  await q3.close();
+  /* a protected document opened with its password (not locked) goes into an unprotected one without its encryption */
+  const q4=await b.newPage({viewport:{width:1400,height:900}});
+  q4.on('pageerror',e=>errs.push(e.message));
+  await q4.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await q4.goto('http://127.0.0.1:'+HP+'/index.html');await q4.waitForFunction(()=>window.__f);
+  const op4=async(f,first,pw)=>{const [fc]=await Promise.all([q4.waitForEvent('filechooser'),q4.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);await fc.setFiles(path.join(D7,f));if(pw){await q4.waitForSelector('.dlg input[type="password"]',{timeout:10000});await q4.fill('.dlg input[type="password"]',pw);await q4.click('.dlg footer .btn.primary');}await q4.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0,f,{timeout:20000});await q4.waitForTimeout(500);};
+  await op4('pages.pdf',true);await op4('open7.pdf',false,'u7');
+  await q4.evaluate(()=>{const f=__f;f.setGroup('organize');f.PageSel.set([f.App.pages[0].id],null);f.Org.focus(f.Org.views.get(f.App.pages[0].id));});
+  ok('the page copy committed',await pcCopy3(q4));
+  const dc4=await q4.evaluate(()=>{window.__dc=0;const o=__f.Decrypt.of;__f.Decrypt.of=function(){window.__dc++;return o.apply(this,arguments);};return __f.App.pages.length;});
+  await q4.keyboard.press('Control+v');await q4.waitForFunction(()=>__f.App.pages.length===3,null,{timeout:15000}).catch(()=>{});await q4.waitForTimeout(500);
+  const in4=await q4.evaluate(()=>({n:__f.App.pages.length,src:__f.App.sources.size,dc:window.__dc}));
+  ok('a paste within a protected document needs no decrypting and adds no source',dc4===2&&in4.n===3&&in4.src===1&&in4.dc===0,[dc4,in4]);
+  await q4.evaluate(async()=>{const f=__f,e=f.Docs.list.find(x=>x.name==='pages.pdf');await f.Docs.activate(e.id);});
+  await q4.waitForFunction(()=>__f.App.docName==='pages.pdf',null,{timeout:15000});await q4.waitForTimeout(500);
+  await q4.evaluate(()=>{const f=__f;f.setGroup('organize');f.PageSel.set([f.App.pages[5].id],null);f.Org.focus(f.Org.views.get(f.App.pages[5].id));});
+  await q4.keyboard.press('Control+v');await q4.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:20000}).catch(()=>{});await q4.waitForTimeout(600);
+  const fo4=await q4.evaluate(()=>{const s=[...__f.App.sources.values()].find(x=>x.name==='open7.pdf');return {n:__f.App.pages.length,enc:s?.encrypted,has:!!s,dc:window.__dc};});
+  const fP4=await (async()=>{const dp=q4.waitForEvent('download',{timeout:30000});await q4.keyboard.press('Control+e');await q4.locator('.dlg footer button:has-text("Save anyway")').click({timeout:3000}).catch(()=>{});const d=await dp;const f=path.join(D7,'open7-into.pdf');await d.saveAs(f);return f;})();
+  const pc4=JSON.parse(PYX([`-c`,`import pikepdf,pypdfium2 as pdfium,json,sys
+f=sys.argv[1];q=pikepdf.open(f);d=pdfium.PdfDocument(f)
+print(json.dumps({'nopw':'opened','enc':q.is_encrypted,'n':len(d),'text':d[6].get_textpage().get_text_range()[:60]}))`,`${fP4}`]).toString().trim());
+  ok('pages of a protected document land in an unprotected one: the new source isn’t encrypted, the download isn’t either and has the page’s text',fo4.n===7&&fo4.has&&fo4.enc===false&&fo4.dc===1&&pc4.nopw==='opened'&&!pc4.enc&&pc4.n===7&&/Quarterly review/.test(pc4.text),[fo4,pc4]);
+  await q4.close();
+  }
+  /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  require('fs').writeFileSync(path.join(D7,'mkclipc.py'),`import sys,os
+d,t=sys.argv[1],sys.argv[2]
+sys.path.insert(0,t)
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+W,H=letter
+def mk(fn,pages,field=None):
+    c=canvas.Canvas(d+'/'+fn,pagesize=letter);f=c.acroForm
+    for i in range(pages):
+        c.setFont('Helvetica',12);c.drawString(72,H-100,fn+' page %d'%(i+1))
+        if i==0 and field:
+            for j,nm in enumerate(field.split(',')): f.textfield(name=nm,tooltip=nm,x=72,y=H-150-40*j,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+        c.showPage()
+    c.save()
+mk('cA.pdf',2,'Hello');mk('cB.pdf',1);mk('cC.pdf',1,'Hello');mk('cD.pdf',1);mk('cE.pdf',1);mk('cF.pdf',1);mk('cG.pdf',1,'Hello,Hello_2');mk('cH.pdf',1,'Hello');mk('cI.pdf',2,'Hello');mk('cJ.pdf',2,'Hello')
+p=pikepdf.open(d+'/cA.pdf',allow_overwriting_input=True)
+p.attachments['a.txt']=b'from A'
+p.docinfo['/Title']='Title from A'
+p.docinfo['/Author']='Author from A'
+p.Root.Names.JavaScript=p.make_indirect(Dictionary(Names=Array([String('j'),Dictionary(S=Name.JavaScript,JS=String('app.alert(1)'))])))
+pg=p.pages[0]
+hid=p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([400,600,420,620]),Contents=String('Hidden note'),F=2))
+pg.Annots.append(hid)
+pg.Annots.append(p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([430,600,450,620]),Contents=String('NoView note'),F=32)))
+p.save(d+'/cA.pdf')
+q=pikepdf.open(d+'/cB.pdf',allow_overwriting_input=True)
+q.attachments['b.txt']=b'from B'
+q.save(d+'/cB.pdf')
+`);
+  PYX([`${path.join(D7,'mkclipc.py')}`,`${D7}`,`${path.join(__dirname,'..')}`]);
+  const q5=await b.newPage({viewport:{width:1400,height:900}});
+  q5.on('pageerror',e=>errs.push(e.message));
+  await q5.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const e5=(f,a)=>q5.evaluate(f,a),w5=ms=>q5.waitForTimeout(ms);
+  await q5.goto('http://127.0.0.1:'+HP+'/index.html');await q5.waitForFunction(()=>window.__f);
+  const open5=async(f,first)=>{
+    const [fc]=await Promise.all([q5.waitForEvent('filechooser'),q5.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,f));
+    await q5.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await w5(400);
+  };
+  const go5=async n=>{
+    await e5(async n=>{const e=__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n);await __f.Docs.activate(e.id);},n);
+    await q5.waitForFunction(n=>__f.App.docName===n&&!__f.Docs.entry()?.parked&&__f.App.pages.length>0,n,{timeout:20000});await w5(500);
+  };
+  const id5=n=>e5(n=>(__f.Docs.list.find(x=>(x.id===__f.App.docId?__f.App.docName:x.name)===n)||{}).id,n);
+  const dl5=async name=>{const dp=q5.waitForEvent('download',{timeout:30000});await q5.keyboard.press('Control+e');const sa=q5.locator('.dlg footer button:has-text("Save anyway")');await sa.click({timeout:4000}).catch(()=>{});const d=await dp;const f=path.join(D7,name);await d.saveAs(f);await w5(150);return f;};
+  const send5=async(to,ix)=>{await e5(async a=>{await __f.PageClip.sendTo(__f.Docs.list.find(x=>x.name===a.to).id,false,a.ix.map(i=>__f.App.pages[i]));},{to,ix});await w5(1200);};
+  const inf5=f=>JSON.parse(PYX([`-c`,`import pikepdf,json,sys
+q=pikepdf.open(sys.argv[1]);N=q.Root.get('/Names')
+print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(N is not None and '/JavaScript' in N),
+ 'info':{str(k):str(v) for k,v in q.docinfo.items()},'annots':[len(p.get('/Annots',[]) or []) for p in q.pages],'fields':sorted(str(x.get('/T')) for x in (q.Root.AcroForm.Fields if '/AcroForm' in q.Root else []))}))`,`${f}`]).toString().trim());
+  await open5('cB.pdf',true);await open5('cA.pdf');
+  await e5(()=>__f.setGroup('organize'));
+  /* R10: two pasted pages outnumber B's one: B's file keeps B's attachment and takes none of A's */
+  await send5('cB.pdf',[0,1]);
+  await go5('cB.pdf');
+  const f10=await dl5('cB-r10.pdf'),i10=inf5(f10);
+  ok('a download with more pasted pages than its own keeps its own attachments and takes no attachment or script of the other document',i10.n===3&&i10.att.join()==='b.txt'&&!i10.js,i10);
+  /* R8: what Remove hidden information took out of A, Hidden and NoView annotations too, stays out of the page pasted into a fresh document */
+  await e5(()=>{__f.setGroup('edit');});await open5('cF.pdf');await go5('cA.pdf');
+  await e5(()=>{__f.setGroup('organize');__f.App.clean={...(__f.App.clean||{}),annots:true};});
+  await send5('cF.pdf',[0]);
+  await e5(()=>{const c={...__f.App.clean};delete c.annots;__f.App.clean=c;});
+  await go5('cF.pdf');
+  const f8=await dl5('cF-r8.pdf'),i8=inf5(f8);
+  ok('Hidden and NoView annotations A’s Remove hidden information took out stay out of the page pasted into another document',i8.n===2&&i8.annots.join()==='0,1'/* the field's widget only */&&i8.fields.length===1,i8);
+  /* R10, the pasted base: a blank document holding only a pasted page */
+  await go5('cA.pdf');
+  await e5(async()=>{await __f.newBlank();});
+  await q5.waitForFunction(()=>__f.App.docName==='Untitled.pdf'&&!__f.Docs.sw,null,{timeout:20000}).catch(()=>{});await w5(500);
+  await go5('cA.pdf');
+  await send5('Untitled.pdf',[0]);
+  await go5('Untitled.pdf');
+  const f10b=await dl5('blank-r10.pdf'),i10b=inf5(f10b);
+  ok('a document holding only a pasted page: the download has none of the other document’s attachments or scripts',i10b.n===2&&i10b.att.length===0&&!i10b.js,i10b);
+  /* P8: the same download has Folio's Producer and dates, and nothing of A's Info */
+  ok('a document holding only a pasted page: the download has Producer Folio and a creation date, and none of the other document’s Title or Author',i10b.info['/Producer']==='Folio'&&!!i10b.info['/CreationDate']&&!!i10b.info['/ModDate']&&!/from A/.test(JSON.stringify(i10b.info)),i10b.info);
+  /* R9: a taken-over PDF field keeps its name in a document that doesn't use it, and is renamed in one that does */
+  await go5('cA.pdf');
+  const tk9=await e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields[0]);
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    return {objs:p.objs.filter(o=>o.type==='field').map(o=>o.name),gone:(f.App.clean.gone||[]).filter(g=>g.field).length};
+  });
+  await e5(()=>{__f.setGroup('edit');});
+  await open5('cD.pdf');await open5('cC.pdf');
+  await go5('cA.pdf');
+  await e5(()=>{__f.setGroup('organize');});
+  await send5('cD.pdf',[0]);await send5('cC.pdf',[0]);
+  await go5('cD.pdf');
+  const n9d=await e5(async()=>{await __f.FormNames.q;return {names:__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field').map(o=>o.name)),live:__f.FormNames.live('Hello')};});
+  await go5('cC.pdf');
+  const n9c=await e5(()=>({names:__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field').map(o=>o.name))}));
+  ok('set-up for R9: the PDF field was taken over in A',tk9.objs.includes('Hello')&&tk9.gone===1,tk9);
+  ok('a taken-over PDF field pasted into a document that doesn’t use its name keeps the name',n9d.names.join()==='Hello'&&!n9d.live,n9d);
+  ok('pasted into a document that has a field of that name, it is renamed',n9c.names.length===1&&n9c.names[0]!=='Hello'&&/^Hello/.test(n9c.names[0]),n9c);
+  /* P5: a renamed pasted field avoids the fresh source's own live PDF field names (Hello_2 here) */
+  await e5(()=>{__f.setGroup('edit');});await open5('cG.pdf');await open5('cH.pdf');
+  await go5('cG.pdf');
+  const tk5=await e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};/* not the quick path (the first call only), which starts a drag from the event */
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Hello'));
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    __fi.FormTake.now=now0;
+    return {objs:p.objs.filter(o=>o.type==='field').map(o=>o.name),gone:(f.App.clean.gone||[]).filter(g=>g.field).length};
+  });
+  await e5(()=>{__f.setGroup('organize');});
+  await send5('cH.pdf',[0]);
+  await go5('cH.pdf');
+  const p5Names=await e5(async()=>{await __f.FormNames.q;const o=__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'));return {names:o.map(x=>x.name),live:o[0]&&__f.FormNames.live(o[0].name)};});
+  ok('set-up for P5: Hello was taken over in G, whose Hello_2 stays a PDF field',tk5.objs.join()==='Hello'&&tk5.gone===1,tk5);
+  ok('a renamed pasted field avoids the PDF field names of its own source: Hello_3, not the live Hello_2',p5Names.names.length===1&&p5Names.names[0]==='Hello_3'&&!p5Names.live,p5Names);
+  /* Q3: the put-back's kept rule through a taken-over PDF name: kept while a field that held it at the cut still holds it, or while no field object holds it */
+  await e5(()=>{__f.setGroup('edit');});await open5('cI.pdf');await open5('cJ.pdf');
+  const q3Take=()=>e5(async()=>{
+    const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);
+    f.setGroup('forms');
+    const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+    __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Hello'));
+    for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+    __fi.FormTake.now=now0;
+    const o=p.objs.find(x=>x.type==='field'&&x.name==='Hello');if(o) o.value='Mine';
+    f.setGroup('organize');
+    return {has:!!o,live:f.FormNames.live('Hello'),pdf:f.FormNames.pdf.has('Hello')};
+  });
+  /* (a) a newcomer takes the name after the cut */
+  await go5('cI.pdf');
+  const q3a0=await q3Take();
+  const q3a=await e5(async()=>{
+    const f=__f;
+    const cutId=f.App.pages[0].id;
+    await f.PageClip.cutPages([f.App.pages[0]]);
+    const p=f.App.pages[0];p.objs.push({id:'q3n',type:'field',kind:'text',name:'Hello',x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'B'});f.objsChanged(p);
+    await f.PageClip.paste();
+    const back=f.App.pages.find(x=>x.id===cutId),bo=back?.objs.find(o=>o.type==='field'),no=f.App.pages.flatMap(x=>x.objs).find(o=>o.id==='q3n');
+    return {n:f.App.pages.length,back:bo&&{name:bo.name,value:bo.value},other:no&&{name:no.name,value:no.value}};
+  });
+  ok('set-up for Q3: the PDF field Hello was taken over and is still a PDF name',q3a0.has&&!q3a0.live&&q3a0.pdf,q3a0);
+  ok('a taken-over PDF name that a new field took after the cut is that field’s: the put-back is renamed and keeps its own value',q3a.n===2&&q3a.back?.name!=='Hello'&&q3a.back?.value==='Mine'&&q3a.other?.name==='Hello'&&q3a.other.value==='B',q3a);
+  /* (b) the other holders are gone: the put-back keeps its name and value */
+  await go5('cJ.pdf');
+  const q3b0=await q3Take();
+  const q3b=await e5(async()=>{
+    const f=__f,p2=f.App.pages[1];
+    p2.objs.push({id:'q3m',type:'field',kind:'text',name:'Hello',x:20,y:360,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000',value:'Mine'});f.objsChanged(p2);
+    const cutId=f.App.pages[0].id;
+    await f.PageClip.cutPages([f.App.pages[0]]);
+    const q=f.App.pages[0];q.objs=q.objs.filter(o=>o.id!=='q3m');f.objsChanged(q);
+    await f.PageClip.paste();
+    const back=f.App.pages.find(x=>x.id===cutId),bo=back?.objs.find(o=>o.type==='field');
+    return {n:f.App.pages.length,back:bo&&{name:bo.name,value:bo.value}};
+  });
+  ok('a taken-over name whose other holders were deleted after the cut keeps its name and value on the put-back',q3b0.has&&q3b.n===2&&q3b.back?.name==='Hello'&&q3b.back?.value==='Mine',[q3b0,q3b]);
+  /* R7: a paste that stops while its source is loading takes the source out of the destination's own sources */
+  await e5(()=>{__f.setGroup('edit');});await open5('cE.pdf');
+  await go5('cA.pdf');
+  await e5(()=>{const f=__f;f.setGroup('organize');f.PageClip.copy([f.App.pages[1]]);});
+  await q5.waitForFunction(()=>__f.PageClip.stamp&&!__f.PageClip.pend,null,{timeout:6000}).catch(()=>{});
+  await go5('cE.pdf');
+  const s7=await e5(()=>__f.App.sources.size);
+  await e5(()=>{const f=__f;f.FormNames.q=new Promise(r=>{window.__g7=r;});window.__p7=f.PageClip.paste();});
+  await q5.waitForFunction(n=>__f.App.sources.size===n+1,s7,{timeout:15000}).catch(()=>{});
+  await go5('cA.pdf');
+  await e5(()=>{__f.FormNames.q=Promise.resolve();window.__g7();});await w5(500);
+  await go5('cE.pdf');
+  const mid7=await e5(()=>({src:__f.App.sources.size,n:__f.App.pages.length,dead:[...__f.App.sources.values()].some(s=>s.dead)}));
+  await e5(()=>{__f.setGroup('organize');return __f.PageClip.paste();});await w5(1500);
+  const end7=await e5(async()=>{
+    const f=__f,P=f.App.pages,s=f.App.sources.get(P.at(-1).src);
+    let page=null;try{page=await s.pdf.getPage(1);}catch(e){}
+    return {n:P.length,src:f.App.sources.size,page:!!page};
+  });
+  ok('a foreign paste that stopped after loading its source leaves no source behind, and the next paste of the same pages gets a working one',mid7.src===s7&&mid7.n===end7.n-1&&end7.page&&end7.src===s7+1,[s7,mid7,end7]);
+  await q5.close();
+  }
+  /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
+  {
+    const pdp=await b.newPage({viewport:{width:1400,height:900}});pdp.on('pageerror',e=>errs.push(e.message));
+    await pdp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pdp.goto('http://127.0.0.1:'+HP+'/index.html');await pdp.waitForFunction(()=>window.__f);
+    const pdRows=await pdp.evaluate(()=>__f.Help.sections().find(([t])=>t==='Organize')[1].map(r=>[r[0],r[1].length]));
+    ok('the shortcut sheet’s Organize section has a row for copying, cutting and pasting pages with three keys',pdRows.some(r=>/^Copy, cut, paste pages/.test(r[0])&&r[1]===3),pdRows);
+    await pdp.keyboard.press('?');await pdp.waitForSelector('.ks');await pdp.waitForTimeout(500);
+    await pdp.fill('.ks-q','paste');await pdp.waitForTimeout(250);
+    const pdShown=await pdp.evaluate(()=>[...document.querySelectorAll('.ks-row')].map(r=>r.textContent).filter(t=>/paste/i.test(t)));
+    ok('searching the sheet for paste finds the pages row among its rows',pdShown.length===3&&pdShown.some(t=>/paste pages/.test(t)),pdShown);
+    await SHOT(pdp,'pageclip-sheet-paste.png');
+    await pdp.setViewportSize({width:2400,height:900});await pdp.waitForTimeout(500);await SHOT(pdp,'pageclip-sheet-paste-2400.png');
+    await pdp.setViewportSize({width:1400,height:900});await pdp.keyboard.press('Escape');await pdp.waitForTimeout(300);
+    /* the tour's Organize step, followed literally: select a page, Ctrl+C, Ctrl+V */
+    await pdp.evaluate(()=>{__f.Tour.fresh();});
+    await pdp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const pdStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Select a page and press Ctrl\+C/.test(l))||'');
+    await pdp.evaluate(()=>{const f=__f;f.setGroup('organize');});await pdp.waitForTimeout(600);
+    await pdp.evaluate(()=>{const f=__f,p=f.App.pages[8];f.PageSel.set([p.id],p.id);f.Org.focus(f.Org.views.get(p.id));});
+    const pdN0=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,id:__f.App.pages[8].id}));
+    await pdp.keyboard.press('Control+c');await pdp.waitForTimeout(300);await pdp.keyboard.press('Control+v');
+    await pdp.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:8000}).catch(()=>{});
+    const pdN1=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,ids:__f.App.pages.map(p=>p.id)}));
+    ok('the tour’s Organize step works as written: Ctrl+C then Ctrl+V adds one page right after the selected one, as one undo step',/Ctrl\+V: the copy lands after it/.test(pdStep)&&/Copy to document/.test(pdStep)&&pdN1.n===pdN0.n+1&&pdN1.h===pdN0.h+1&&pdN1.ids[8]===pdN0.id&&pdN1.ids[9]!==pdN0.id,[pdStep,pdN0,pdN1]);
+    await pdp.keyboard.press('Control+z');await pdp.waitForTimeout(300);
+    await pdp.evaluate(()=>{const f=__f;f.setGroup('edit');f.goToPage(6);});await pdp.waitForTimeout(1200);
+    await SHOT(pdp,'pageclip-tour-organize.png');
+    await pdp.setViewportSize({width:2400,height:1000});await pdp.waitForTimeout(700);await SHOT(pdp,'pageclip-tour-organize-2400.png');
+    await pdp.close({runBeforeUnload:false}).catch(()=>{});
+  }
+
   ok('no page errors',!errs.length,errs);
   console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skips.length?'; skipped: '+skips.join(', '):''));
   await b.close();process.exit(fail?1:0);

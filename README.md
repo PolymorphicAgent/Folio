@@ -15,7 +15,7 @@ Use it at **https://folio.polimorph.dev**, or run your own copy (below).
 - **Edit:** change the PDF's own text (keeping its font where it can) or add new text; place images and edit the ones already in the PDF (move, crop, flip, rotate, replace, fade); whiteout; links; crop pages; headers and footers with page and Bates numbers; watermarks; bring things forward or send them back, in front of or behind anything, the PDF's own images included (one stacking order per page, the same on screen and in the saved file). Shapes, lines, pen drawings, text boxes and stamps from Annotate can go behind too: they then become part of the page, and other PDF apps no longer list them as comments. Add your own fonts (TrueType, OpenType and collections), kept in your browser. Pasted objects, pictures and text land where your pointer is; Ctrl+Shift+V pastes in place.
 - **Fill & Sign:** fill in a PDF's form; draw, type or upload your signature and initials, kept on your device.
 - **Forms:** make fillable forms with text, multi-line, checkbox, radio, dropdown, signature and initials fields, and get a warning when required fields are empty.
-- **Organize:** drag pages to reorder them; rotate, duplicate and delete; insert blank pages, other PDFs and images; extract pages, or split the document into several files.
+- **Organize:** drag pages to reorder them; rotate, duplicate and delete; copy, cut and paste pages (Ctrl+C, X, V), within a document or into another open one; insert blank pages, other PDFs and images; extract pages, or split the document into several files.
 - **Redact:** true redaction. What's under a mark is removed from the saved file, not just covered. Remove hidden information too.
 - **OCR:** recognize the text in scans (33 languages) so you can select, search and copy it, and keep it in the saved file; straighten tilted scans.
 - **Export:** download the PDF with your changes (flattened, or with real comments and form fields); protect it with a password (AES-256) and limits on printing, changing and copying; print; save pages as images, the text as a .txt file, or every image in a zip.
@@ -39,7 +39,6 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
 - Emoji and every script kept in saved files, instead of "?".
-- Copy pages between open documents.
 - Measurements you can drag and resize, with snapping.
 - Font matching by appearance: Folio compares the PDF's letters with its fonts and offers the five closest.
 - Compression and "flatten pages to images" options when downloading.

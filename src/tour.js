@@ -62,6 +62,7 @@ const TOUR_PAGES=[
     'Open Organize to see every page at once. The slider makes the thumbnails bigger or smaller.',
     'The next page is upside down. Click it and press R twice to turn it the right way up.',
     'Drag a page to move it. Select several with Shift or Ctrl and drag them together.',
+    'Select a page and press Ctrl+C, then Ctrl+V: the copy lands after it. To send pages to another open document, right-click them and choose Copy to document…',
     'Insert blank pages, another PDF or images. Extract makes a new PDF of the pages you select; Split cuts the document into parts.']},
   {t:'Turn me the right way up',flip:true},
   {t:'Redact',c:'remove private information for good',i:'Remove private information for good. A black box on top isn’t enough: redaction deletes what’s underneath.',p:'redact',s:[
