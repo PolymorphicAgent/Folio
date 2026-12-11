@@ -483,7 +483,7 @@ Boot.push(()=>{
   desk.addEventListener('pointerup',e=>{
     if(e.pointerType!=='touch'||pin||App.pinching||!App.pages.length) return;
     const now=performance.now();
-    if(now-dT>300||Math.hypot(e.clientX-dX,e.clientY-dY)>12||App.tool==='zoom'||e.target.closest('a,button,.textLayer span')){tap=null;return;}
+    if(now-dT>300||Math.hypot(e.clientX-dX,e.clientY-dY)>12||App.tool==='zoom'||/^m(dist|perim|area)$/.test(App.tool)||e.target.closest('a,button,.textLayer span')){tap=null;return;}
     if(tap&&now-tap.t<330&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<32){
       tap=null;
       const fw=fitZ('width'),at={x:e.clientX,y:e.clientY};

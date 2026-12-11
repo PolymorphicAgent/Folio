@@ -5380,6 +5380,74 @@ print(json.dumps(out))`);
    const bk2M=await scrM(id2M),bx2M=await eM(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [o.x,o.y,o.w,o.h,o.pts.join()];},id2M);
    ok('a box wider than its points is refitted on undo: padded by 6 around the points, with no change on screen',closeM(bk2M.r,seen2M.r)&&bx2M[2]===112&&bx2M[3]===112&&bx2M[4]==='6,6,106,6,106,106',[bx2M,seen2M,bk2M]);
    await pM.close();}
+  /* ----- v1.6.0 step 1b: drags, touch and stylus (Distance and the label drag on Drag.track, touch corners on release, the guards) ----- */
+  {const pN=await b.newPage({viewport:{width:1300,height:900}});pN.on('pageerror',e=>errs.push(e.message));
+   await pN.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eN=(f,a)=>pN.evaluate(f,a);
+   await pN.goto('http://127.0.0.1:'+HP+'/index.html');await pN.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcN]=await Promise.all([pN.waitForEvent('filechooser'),pN.click('#hmain .tile[data-act="open"]')]);await fcN.setFiles(path.join(D7,'test.pdf'));
+   await pN.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pN.click('#desk',{position:{x:5,y:5}});await pN.keyboard.press('Control+0');await pN.waitForTimeout(500);
+   /* page units to client, and dispatched pointer events of any type (each press has its own id and ends with its own pointerup) */
+   await eN(()=>{window.__cN=(x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+x*z,r.top+y*z];};
+     window.__fN=(t,x,y,o={})=>{const [cx,cy]=__cN(x,y),el=document.elementFromPoint(cx,cy)||document.body;el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:o.button??0,buttons:t==='pointerup'||t==='pointercancel'?0:1,pointerId:o.id??7,isPrimary:o.pr!==false,pointerType:o.type||'mouse',clientX:cx,clientY:cy,shiftKey:!!o.shift}));};
+     window.__sN=()=>{const T=__fi.MeasureT.st;return {st:!!T,n:T?T.P.length:-1,live:document.querySelectorAll('#pages .ly-mlive').length,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};});
+   await pN.click('#rail [data-group="comment"]');await pN.keyboard.press('d');await pN.waitForTimeout(100);
+   /* Distance: a press, then each way a drag can end badly leaves no drawing, no measurement and no drag behind */
+   const cancelN={};
+   for(const how of ['pointercancel','Escape','blur']){
+     const mid=await eN(()=>{__fN('pointerdown',100,500);__fN('pointermove',200,500);return __sN();});
+     if(how==='pointercancel') await eN(()=>__fN('pointercancel',200,500));
+     else if(how==='Escape') await pN.keyboard.press('Escape');
+     else await eN(()=>window.dispatchEvent(new Event('blur')));
+     await pN.waitForTimeout(60);
+     await eN(()=>__fN('pointermove',250,520));await pN.waitForTimeout(60);
+     cancelN[how]={mid,after:await eN(()=>({...__sN(),tool:__f.App.tool}))};
+   }
+   ok('Distance: a press then pointercancel, Escape or the window losing focus leaves no live drawing, no measurement and no drag, and the tool stays',['pointercancel','Escape','blur'].every(k=>{const c=cancelN[k];return c.mid.st&&c.mid.live===1&&c.mid.drag&&!c.after.st&&c.after.live===0&&c.after.ms===0&&!c.after.drag&&c.after.tool==='mdist';}),cancelN);
+   const okN=await eN(()=>{__fN('pointerdown',100,500);__fN('pointermove',172,500);__fN('pointerup',172,500);return __sN();});
+   ok('Distance: a drag that ends normally still adds one measurement and leaves no drag behind',okN.ms===1&&!okN.st&&!okN.drag,okN);
+   await eN(()=>__f.History.undoNow());
+   /* Perimeter: the guards, then a finger */
+   await pickTool(pN,'mperim');await pN.waitForTimeout(100);
+   const gN=await eN(()=>{const r={};
+     __fN('pointerdown',100,300,{button:2,id:11});r.mouse2=__sN();__fN('pointerup',100,300,{button:2,id:11});
+     __fN('pointerdown',100,300,{button:2,id:12,type:'pen'});r.pen2=__sN();__fN('pointerup',100,300,{button:2,id:12,type:'pen'});
+     __fN('pointerdown',100,300,{id:13,pr:false});r.second=__sN();__fN('pointerup',100,300,{id:13,pr:false});
+     return r;});
+   ok('Perimeter: a right click, a pen’s barrel button and a second finger place nothing',['mouse2','pen2','second'].every(k=>!gN[k].st&&gN[k].live===0),gN);
+   const tN=await eN(()=>{const r={};
+     __fN('pointerdown',100,300,{id:21,type:'touch'});__fN('pointermove',110,305,{id:21,type:'touch'});r.held=__sN();
+     __fN('pointerup',110,305,{id:21,type:'touch'});r.lifted=__sN();
+     /* a second press, then a pinch: nothing is placed, and no preview is left */
+     __fN('pointerdown',200,300,{id:22,type:'touch'});__fN('pointermove',210,300,{id:22,type:'touch'});r.held2=__sN();
+     __f.App.pinching=true;__fi.bus.emit('pinch');r.pinched=__sN();__fN('pointerup',210,300,{id:22,type:'touch'});r.after=__sN();
+     __f.App.pinching=false;
+     __fN('pointerdown',200,300,{id:23,type:'touch'});__fN('pointermove',200,300,{id:23,type:'touch'});__fN('pointercancel',200,300,{id:23,type:'touch'});r.cancelled=__sN();
+     return r;});
+   ok('Perimeter, a finger: the corner follows it and is placed where it lifts; a pinch or a cancel places nothing',tN.held.n===0&&tN.held.live===1&&tN.held.drag&&tN.lifted.n===2&&!tN.lifted.drag&&tN.held2.n===2&&tN.held2.live===1&&tN.pinched.n===2&&tN.pinched.live===1&&!tN.pinched.drag&&tN.after.n===2&&tN.cancelled.n===2&&!tN.cancelled.drag,tN);
+   await pN.keyboard.press('Escape');
+   /* a double tap finishes it and does not also zoom; the same two taps in Select do zoom (so the check can fail) */
+   const dtN=await eN(()=>{const z0=__f.App.z,tap=(x,y,id)=>{__fN('pointerdown',x,y,{id,type:'touch'});__fN('pointerup',x,y,{id,type:'touch'});};
+     tap(100,300,31);tap(200,300,32);tap(200,400,33);const m0=__sN().ms;tap(204,402,34);const a=__sN();return {z0,z1:__f.App.z,m0,a,pts:__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.pts.length)};});
+   const zsN=await eN(()=>{__f.setTool('select');const z0=__f.App.z;__fN('pointerdown',300,300,{id:41,type:'touch'});__fN('pointerup',300,300,{id:41,type:'touch'});__fN('pointerdown',300,300,{id:42,type:'touch'});__fN('pointerup',300,300,{id:42,type:'touch'});return {z0,z1:__f.App.z};});
+   ok('Perimeter, a double tap on the last corner finishes it (3 corners) without zooming the page; in Select the same taps zoom',dtN.m0===0&&dtN.a.ms===1&&!dtN.a.st&&dtN.pts[0]===6&&Math.abs(dtN.z1-dtN.z0)<1e-9&&Math.abs(zsN.z1-zsN.z0)>1e-6,[dtN,zsN]);
+   /* touch-action on the pages while a measuring tool is chosen */
+   const taN=await eN(()=>{const r={},ta=()=>getComputedStyle(document.querySelector('#pages>.pw')).touchAction;for(const t of ['mdist','mperim','marea','select']){__f.setTool(t);r[t]=ta();}return r;});
+   ok('the pages hold still under a finger with Distance, Perimeter or Area (touch-action none), and not in Select',taN.mdist==='none'&&taN.mperim==='none'&&taN.marea==='none'&&taN.select!=='none',taN);
+   /* the label drag: cancelled, it is restored with no undo step; a touch does not start it */
+   const lN=await eN(async()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,150,300,150]);f.setTool('select');f.Sel.clear();await new Promise(r=>setTimeout(r,150));
+     document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,150));
+     const g=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"] .mlab rect`).getBoundingClientRect(),cx=g.left+g.width/2,cy=g.top+g.height/2,ev=(t,x,y,ty='mouse',id=51)=>(document.elementFromPoint(x,y)||document.body).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:true,pointerType:ty,clientX:x,clientY:y})),
+       get=()=>f.App.pages[0].objs.find(x=>x.id===o.id),u0=f.History.undo.length,r={};
+     ev('pointerdown',cx,cy,'touch',50);ev('pointermove',cx+30,cy-40,'touch',50);r.touch={lab:get().lab,u:f.History.undo.length-u0};ev('pointerup',cx+30,cy-40,'touch',50);
+     ev('pointerdown',cx,cy);ev('pointermove',cx+20,cy-20);ev('pointermove',cx+30,cy-45);r.moved={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur};
+     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+     r.cancelled={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur,sel:[...f.Sel.ids].includes(o.id)};
+     ev('pointerdown',cx,cy);ev('pointermove',cx+20,cy-20);ev('pointermove',cx+30,cy-45);ev('pointerup',cx+30,cy-45);r.done={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur};
+     return r;});
+   ok('the label drag: a touch does not start it; cancelled with Escape it is restored with no undo step; finished it is one step',!lN.touch.lab&&lN.touch.u===0&&lN.moved.lab&&lN.moved.lab[1]<-20&&lN.moved.drag&&!lN.cancelled.lab&&lN.cancelled.u===0&&!lN.cancelled.drag&&lN.done.lab&&lN.done.lab[1]<-20&&lN.done.u===1&&!lN.done.drag,lN);
+   await pN.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

@@ -1100,6 +1100,8 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
 .pen-ring{position:fixed;left:0;top:0;z-index:860;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:none;box-sizing:border-box}
 .pen-ring[hidden]{display:none}
+/* Measure: a finger draws with the page held still */
+#desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) #pages>.pw{touch-action:none}
 /* @@CSS */
 </style>
 </head>

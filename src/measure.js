@@ -124,7 +124,9 @@ const MeasureT={
     let svg=el.firstChild;
     if(!svg){svg=document.createElementNS(SVGNS,'svg');svg.setAttribute('class','cmsvg');svg.setAttribute('preserveAspectRatio','none');el.append(svg);}
     svg.setAttribute('viewBox',`0 0 ${S.p.w} ${S.p.h}`);
-    const P=[...S.P,...(S.cur||[])],live=S.kind==='area'&&P.length===4?'perim':S.kind;
+    const P=[...S.P,...(S.cur||[])];
+    if(!P.length){el.firstChild?.replaceChildren?.();return;}
+    const live=S.kind==='area'&&P.length===4?'perim':S.kind;
     svg.innerHTML=P.length>=4?mSvg(live,P,M_COLOR,1.5,mText(live,P,App.mscale)):`<circle cx="${P[0]}" cy="${P[1]}" r="2.4" fill="${M_COLOR}"/>`;
   },
   clear(){
@@ -135,35 +137,45 @@ const MeasureT={
   cancel(){this.clear();},
   at(S,e){const Q=clientToNative(S.v,e.clientX,e.clientY);return [Q.x,Q.y];},
   down(e,hit,kind){
-    if(App.pinching||!hit?.p||!hit.v) return;
+    if(App.pinching||!hit?.p||!hit.v||Drag.cur) return;
+    /* the main button, a touch or a pen's tip only: a right click or a pen's barrel button places nothing, nor does a second finger */
+    if(e.button!==0||e.isPrimary===false) return;
     const p=hit.p,v=hit.v;
     if(kind==='dist'){
       this.clear();
       const S=this.st={kind,p,v,P:[hit.x,hit.y],cur:null};
-      const mv=ev=>{let b=this.at(S,ev);if(ev.shiftKey) b=mSnap(S.P[0],S.P[1],b[0],b[1]);S.cur=b;this.draw();};
-      const unf=scrollFollow(e,mv);
-      const up=()=>{unf();window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);
-        if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);
-        if(this.st===S) this.clear();};
-      window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+      Drag.track(e,ev=>{let b=this.at(S,ev);if(ev.shiftKey) b=mSnap(S.P[0],S.P[1],b[0],b[1]);S.cur=b;this.draw();},
+        ()=>{if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
+        ()=>{if(this.st===S) this.clear();});
       this.draw();
       return;
     }
     if(this.st&&(this.st.p!==p||this.st.kind!==kind)) this.finish();
-    const T=this.st,now=performance.now();
-    if(!T){this.st={kind,p,v,P:[hit.x,hit.y],cur:null,t:now};this.keys(true);this.draw();return;}
-    const n=T.P.length,lx=T.P[n-2],ly=T.P[n-1];
-    let q=[hit.x,hit.y];
-    if(e.shiftKey) q=mSnap(lx,ly,q[0],q[1]);
-    /* the second press of a double-click lands on the corner the first one added: that finishes it */
-    if(now-T.t<450&&Math.hypot(q[0]-lx,q[1]-ly)<=4/Math.max(0.2,App.z||1)){this.finish();return;}
-    T.P.push(q[0],q[1]);T.t=now;T.cur=null;this.draw();
+    const touch=e.pointerType==='touch';
+    let T=this.st;
+    if(!T){T=this.st={kind,p,v,P:[],cur:null,t:-1e9,raw:null};this.keys(true);}
+    /* a corner, from a raw point: Shift keeps the segment level, upright or at 45° */
+    const cand=ev=>{let q=this.at(T,ev);const n=T.P.length;if(ev.shiftKey&&n>=2) q=mSnap(T.P[n-2],T.P[n-1],q[0],q[1]);return q;};
+    /* the second press of a double-click (or double tap) lands where the first one added a corner: that finishes it. The test uses the raw point,
+       before Shift: within 4 screen px for a mouse or pen, 12 for a finger, within 450 ms */
+    const place=ev=>{
+      if(this.st!==T) return;
+      const now=performance.now(),raw=this.at(T,ev);
+      if(T.P.length&&T.raw&&now-T.t<450&&Math.hypot(raw[0]-T.raw[0],raw[1]-T.raw[1])<=(touch?12:4)/Math.max(0.2,App.z||1)){this.finish();return;}
+      const q=cand(ev);
+      T.P.push(q[0],q[1]);T.t=now;T.raw=raw;T.cur=null;this.draw();
+    };
+    if(!touch){place(e);return;}
+    /* a finger: the corner follows it, with the snapped preview, and is placed where it lifts; a pinch or a cancel places nothing */
+    const mv=ev=>{if(this.st!==T) return;T.cur=cand(ev);this.draw();};
+    Drag.track(e,mv,ev=>{place(ev);},()=>{if(this.st!==T) return;T.cur=null;if(T.P.length) this.draw();else this.clear();});
+    mv(e);
   },
   move(e){
     const S=this.st;
     if(!S||S.kind==='dist') return;
     let b=this.at(S,e);
-    if(e.shiftKey){const n=S.P.length;b=mSnap(S.P[n-2],S.P[n-1],b[0],b[1]);}
+    if(e.shiftKey){const n=S.P.length;if(n>=2) b=mSnap(S.P[n-2],S.P[n-1],b[0],b[1]);}
     S.cur=b;this.draw();
   },
   finish(){
@@ -294,24 +306,27 @@ PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
   for(const r of o.ann.re||[]) arr.push(ctx.register(ctx.obj({Type:'Annot',Subtype:'Text',Rect:rect,F:28,P:pg.ref,IRT:ref,RT:'R',Name:'Comment',NM:S(r.id),T:S(r.by),Contents:S(r.txt),CreationDate:Dt(r.at),M:Dt(r.at),AP:{N:this.blankAP()}})));
   return true;
 };
-/* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures) */
+/* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures). A touch drags it by its grip instead (step 2) */
+Object.assign(MeasureT,{
+  labelDrag(e,v,p,o){
+    const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
+    let moved=false;
+    Drag.track(e,ev=>{
+      const q=clientToNative(v,ev.clientX,ev.clientY);
+      if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');Overlay.dragging=true;}
+      o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];paintObj(v,o);Overlay.now();
+    },()=>{Drag.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
+    ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+  }
+});
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
     const g=e.target.closest?.('.ob-ms .mlab');
-    if(!g||e.button!==0||App.tool!=='select'||Eraser.cur||Drag.cur) return;/* not during an erase or any other drag */
+    if(!g||e.button!==0||e.pointerType==='touch'||e.isPrimary===false||App.tool!=='select'||Eraser.cur||Drag.cur) return;/* not during an erase or any other drag */
     const el=g.closest('.ob'),v=[...Viewer.views.values()].find(V=>V.pg?.contains(el)),p=v?.p,o=p?.objs.find(x=>x.id===el?.dataset.oid);
     if(!o||o.locked) return;
     e.preventDefault();e.stopPropagation();
     if(!(Sel.page===p.id&&Sel.ids.size===1&&Sel.ids.has(o.id))) Sel.set(p.id,[o.id]);
-    const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
-    let moved=false;
-    const mv=ev=>{
-      const q=clientToNative(v,ev.clientX,ev.clientY);
-      if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');}
-      o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];objsChanged(p);
-    };
-    const unf=scrollFollow(e,mv);
-    const up=()=>{unf();window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
-    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+    MeasureT.labelDrag(e,v,p,o);
   },true);
 });
