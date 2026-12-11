@@ -67,6 +67,7 @@ window.pdfjsLib={...L,GlobalWorkerOptions:{set workerSrc(v){},get workerSrc(){re
     k = src.rindex('<script>'); src = src[:k] + '<script type="module">' + src[k + len('<script>'):]  # runs after the PDF.js module
 src = src.replace('/* @@JS */\nboot();', '/* @@JS */\nboot();\nwindow.__f={ungate,fillQuads,paintPage,drawImgObj,ocrCanvas,ocrOwn,PdfWriter,stackZones,imgN,duplicateSel,pasteObjs,copySel,setInk,paintObj,syncObjs,inkAbs,hiddenInfo,Drag,pageAtPoint,clientToNative,fbScrub,Clip,Dialog,setTool,FDX,Feedback,FbErr,FbConf,toast,Docs,Lib,Prefs,Palette,LibDB,Recent,Settings,Home,PdfFonts,newBlank,Ocr,OcrData,OcrShow,OcrView,OcrCheck,ocrLines,ocrItems,ocrLive,nativeToClient,Pages,blankPage,App,Sel,History,CmPop,CmList,FileCm,TextModel,Viewer,lineEnds,SelBar,Layout,setSideTab,hidKey,Render,restoreImage,setGroup,FieldModel,Fields,Sigs,Sign,Find,Redact,TextModel,Org,PageSel,Pages,Thumbs,Img,objsChanged,moveIdx,clonePage,Out,zipStore,goToPage,Author,FcTip,insertPdf,ImgEdit,PdfFonts,pfMake,CrInk,crGate,Measure,fontOf,baselineOf,layoutText,setZoom,WM,FD,Theme,Help,movedOut,ImgModel,MeasureT,mText,UserFonts,arrange,FontPick,Backup,markDirty,HF,Tour,Protect,Wipe,Decrypt,Print,ObjTypes,setTextProp,TextEdit,inlKey,styleKey,EditKeep,textGate,eachAction,goToFixer,pdfLib,Tools,Actions,Groups,groupTools,stripBtn,CmStyle,HLP,cmLook,flatOk,ToolOpts,Pen,Eraser,PenRing,StripFit,mkAnn,uid,pdfWorker};')
 src = src.replace('window.__f={', 'window.__fi={Hooks,imgAt,ImgOut,Outline,bus,placeMany,MeasureT,TextEdit,pasteText,TeHover,TextCache,Crop,Tools,flipSel,mkText,ObjPanel,Actions,Pop};'+chr(10)+'window.__f={', 1)  # the interaction fixes' extra hooks
+src = src.replace('window.__f={', 'window.__fg={graphemes,graphemeBounds,graphemeSnap,graphemeClip,graphemesRx,caretAt,fitText,PageOps,unsavable,unsavableOf,Exp,Save};'+chr(10)+'window.__f={', 1)  # v1.4.0: the grapheme iterator and caretAt (its own line)
 src = src.replace('window.__f={', 'window.__f={viewCenter,viewOf,unionAABB,rotOf,cropOf,Keys,PastePtr,pasteAnchor,PasteMark,', 1)  # v1.5.0 paste at the pointer: its own names
 src = src.replace('window.__f={', 'window.__f={FormNames,fieldNames,PageClip,', 1)  # v1.5.1 page clipboard: its own names
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
@@ -208,6 +209,10 @@ c.drawString(72, H - 132, 'The tomatoes did well this year, the beans less so.')
 c.drawString(72, H - 160, 'Next meeting: the first Tuesday of the month.')
 c.drawString(72, H - 188, 'Lilli will fill all hills  and  beans less so.')
 c.drawString(72, H - 216, 'The meeting ends at noon sharp')
+c.save()
+# A line whose accents are their own glyphs (e + U+0301, DejaVu has the mark): Find and selection quads end inside the cluster
+c = canvas.Canvas(os.path.join(D, 'cafe.pdf'), pagesize=letter); c.setFont('DejaVu', 12)
+c.drawString(72, H - 132, 'Café wéll done')
 c.save()
 # The same kind of line with word spacing (Tw 2, as justified paragraphs have): the line's characters drift from where the font puts them
 c = canvas.Canvas(os.path.join(D, 'gardentw.pdf'), pagesize=letter)

@@ -2406,6 +2406,79 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await eF(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['f_rect']);});await wF(300);
    await SHOT(pF,'flat-shape-wide.png');
    await pF.close();}
+  /* ----- Grapheme clusters (v1.4.0): a text object's wrapping, caret and cuts keep an emoji family, a flag and a keycap whole ----- */
+  {const pGr=await b.newPage({viewport:{width:1400,height:900}});pGr.on('pageerror',e=>errs.push('graphemes: '+e.message));
+   const eGr=(f,a)=>pGr.evaluate(f,a),wGr=ms=>pGr.waitForTimeout(ms);
+   await pGr.goto('http://127.0.0.1:'+HP+'/index.html');await pGr.waitForFunction(()=>window.__f&&window.__fg);
+   const [fcGr]=await Promise.all([pGr.waitForEvent('filechooser'),pGr.click('#hmain .tile[data-act="open"]')]);
+   await fcGr.setFiles(path.join(process.argv[2],'test.pdf'));await pGr.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const GR_FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',GR_LONE=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+   const grEmoji=await eGr(fam=>{const f=__f,o={font:'sans',size:20,bold:false,italic:false},one=f.Measure.w(fam,o),two=f.Measure.w('\u{1F468}\u{1F469}',o);return {one,two};},GR_FAM);
+   const grOk=grEmoji.one<=26&&grEmoji.two>26;/* this machine's fonts draw the family as one glyph that fits a 26 pt box, and two separate emoji wider */
+   /* a double click on a text object or a text box gives the editor the keyboard (review round 3, F1): real input only, and whatever the emoji fonts, on an object of its own that goes away after */
+   await eGr(()=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,'abc',false);Object.assign(o,{size:20,pad:2,w:300,x:100,y:120,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);window.__grF1=o.id;});
+   for(const [nm,ann] of [['a text object',false],['an Annotate text box',true]]){
+    await eGr(([t,ann])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grF1);o.text='abc';o.w=300;o.auto=false;if(ann){o.ann=f.mkAnn();o.bg='#FFFFFF';o.bd='#000000';o.bw=1;}else{delete o.ann;}__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();},[nm,ann]);await wGr(300);
+    const dd=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grF1),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o);
+     return {x:r.left+(o.x+L.pad+f.Measure.w('a',o)+f.Measure.w('b',o)/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
+    await pGr.mouse.dblclick(dd.x,dd.y);await wGr(300);
+    await pGr.keyboard.press('End');await pGr.keyboard.press('q');await pGr.keyboard.press('h');await wGr(100);
+    const dk=await eGr(()=>{const S=__fi.TextEdit.on,r=S?{text:S.o.text,focus:document.activeElement===S.ta,tool:__f.App.tool}:null;if(S) __fi.TextEdit.done();return r;});
+    ok('a real double click on '+nm+' gives the editor the keyboard: typed letters land in the text and are not tool keys',!!dk&&dk.focus&&dk.text==='abcqh'&&dk.tool==='select',dk);
+   }
+   await eGr(()=>{const f=__f,p=f.App.pages[0],i=p.objs.findIndex(x=>x.id===window.__grF1);if(i>=0){f.History.push('Delete');p.objs.splice(i,1);f.objsChanged(p);}f.Sel.clear?.();});await wGr(200);
+   if(!grOk){skips.push('graphemes browser checks (no emoji font that joins the family here)');console.log('SKIP graphemes browser checks',JSON.stringify(grEmoji));}
+   else{
+    const mk=async(text,w=30)=>eGr(([t,w])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,t,false);Object.assign(o,{size:20,pad:2,w,x:100,y:120,font:'sans'});o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);window.__grO=o.id;return o.id;},[text,w]);
+    const grLines=()=>eGr(()=>{const o=__f.App.pages[0].objs.find(x=>x.id===window.__grO),L=__f.layoutText(o),B=new Set(__fg.graphemeBounds(o.text)),ends=L.starts.map((s,i)=>s+L.lines[i].length);
+      return {text:o.text,n:L.lines.length,starts:L.starts,ends,okS:L.starts.every(s=>B.has(s)),okE:ends.every(e=>B.has(e)),join:L.lines.join('')===o.text||L.lines.join('').replace(/\s+/g,'')===o.text.replace(/\s+/g,'')};});
+    await mk('');
+    await eGr(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);__fi.TextEdit.start(o,p,{isNew:true,noHistory:true,caret:0});});
+    await pGr.keyboard.insertText(GR_FAM+'\u{1F1E9}\u{1F1EA}1\uFE0F\u20E3');await wGr(150);
+    const g1=await grLines();
+    ok('typed emoji wrap in a narrow text box only between clusters (every line start and end is a cluster boundary)',g1.n>=3&&g1.okS&&g1.okE&&g1.join,g1);
+    await eGr(()=>__fi.TextEdit.done());
+    /* the caret: start snaps, and the live caretAt only answers cluster boundaries */
+    await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='\u{1F600}x';o.w=200;o.auto=false;__fg.fitText(o);f.objsChanged(p);__fi.TextEdit.start(o,p,{caret:1});});
+    const c1=await eGr(()=>{const t=__fi.TextEdit.on.ta,r={s:t.selectionStart};__fi.TextEdit.done();return r;});
+    ok('starting an edit with the caret inside an emoji puts it before the emoji',c1.s===0,c1);
+    await eGr(fam=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text=fam+'x';o.w=300;__fg.fitText(o);__fi.TextEdit.start(o,p,{caret:5});},GR_FAM);
+    const c2=await eGr(()=>{const t=__fi.TextEdit.on.ta,r={s:t.selectionStart};__fi.TextEdit.done();return r;});
+    ok('a caret inside a family goes to a boundary of it',c2.s===0||c2.s===11,c2);
+    const sw=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='a\u{1F600}b';o.w=300;__fg.fitText(o);const L=f.layoutText(o),B=__fg.graphemeBounds(o.text),r=new Set();
+      for(let x=-5;x<=60;x++) r.add(__fg.caretAt(o,{x:o.x+L.pad+x,y:o.y+L.pad+8}));return {r:[...r].sort((a,c)=>a-c),B};});
+    ok('the live caretAt answers only cluster boundaries across the line, and reaches both sides of the emoji',sw.r.every(i=>sw.B.includes(i))&&sw.r.includes(1)&&sw.r.includes(3),sw);
+    /* a double click in the middle of the emoji, then typing a letter */
+    await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO);o.text='a\u{1F600}b';__fg.fitText(o);f.objsChanged(p);f.setTool('select');f.goToPage(0);f.Sel.clear?.();});await wGr(300);
+    const dc=await eGr(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===window.__grO),v=f.Viewer.views.get(p.id),r=v.wrap.getBoundingClientRect(),z=f.App.z,L=f.layoutText(o),m=f.Measure,a=m.w('a',o),e=m.w('\u{1F600}',o);
+      return {x:r.left+(o.x+L.pad+a+e/2)*z,y:r.top+(o.y+L.pad+o.size*0.6)*z};});
+    await pGr.mouse.dblclick(dc.x,dc.y);await wGr(300);
+    const dc1=await eGr(()=>{const S=__fi.TextEdit.on;if(!S) return null;const o=S.o;return {s:S.ta.selectionStart,e:S.ta.selectionEnd,B:__fg.graphemeBounds(o.text)};});
+    ok('a double click in the middle of an emoji starts an edit with the caret on a cluster boundary',!!dc1&&dc1.B.includes(dc1.s)&&dc1.B.includes(dc1.e),dc1);
+    if(dc1){await pGr.keyboard.press('Home');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.press('ArrowRight');await pGr.keyboard.type('q');await wGr(100);}
+    const ty=await eGr(()=>{const S=__fi.TextEdit.on,t=S?S.o.text:null;if(S) __fi.TextEdit.done();return t;});
+    ok('typing a letter next to an emoji leaves no lone surrogate',ty!==null&&!GR_LONE.test(ty)&&/q/.test(ty),ty);
+    /* a pasted text cut at 20,000 characters does not split a trailing emoji */
+    const pt=await eGr(()=>{const f=__f,t='a'.repeat(19999)+'\u{1F600}'+'tail',p=f.App.pages[f.App.cur],n0=p.objs.length;
+      const ret=__fi.pasteText({clipboardData:{getData:()=>t},preventDefault(){}});const o=p.objs[p.objs.length-1];return {ret,added:p.objs.length-n0,len:o.text.length,last:o.text.charCodeAt(o.text.length-1)};});
+    ok('a paste cut at 20,000 characters ends at a cluster boundary (no half emoji)',pt.added===1&&pt.len===19999&&pt.last===97,pt);
+   }
+   /* per keystroke (G18): laying out 5,000 characters after each typed letter, for a plain object and a twin one, curly quotes and dashes alone and with an emoji family on every line. Measured on this machine before step 2 (the head of step 1): plain 0.4 ms, twin 1.5 ms; after step 2: plain 0.4, twin 2.6 to 2.9; with the GFAST fast path in txRuns, pfShow and pfWidth (review round 1, PX1): plain 0.5 / 0.5, twin 1.7 / 2.1 (curly / emoji). The bound is loose (25 ms: far more than three times those) and only catches a layout that costs per keystroke what a render does. */
+   const tmGr=await eGr(()=>{
+    const f=__f,out={},curly='\u201CThe quick\u201D \u2013 it\u2019s \u2018fine\u2019, said Tom\u2026 and \u2014 so on. ',fam='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    const mk=(n,s)=>{let t='';while(t.length<n) t+=s;return t.slice(0,n);};
+    const run=(name,text,extra)=>{
+     const o={type:'text',text,size:12,pad:2,w:520,font:'sans',lh:1.2,...extra};
+     f.layoutText(o);const ts=[];
+     for(let i=0;i<31;i++){o.text+='abcdefghij'[i%10];const t0=performance.now();f.layoutText(o);ts.push(performance.now()-t0);}
+     ts.shift();ts.sort((a,b)=>a-b);out[name]=Math.round(ts[ts.length>>1]*10)/10;
+    };
+    run('plain',mk(5000,curly));run('plain emoji',mk(5000,curly.repeat(2)+fam+' \n'));
+    run('twin',mk(5000,curly),{tw:'carlito'});run('twin emoji',mk(5000,curly.repeat(2)+fam+' \n'),{tw:'carlito'});
+    return out;});
+   console.log('keystroke layout, median ms:',JSON.stringify(tmGr));
+   ok('typing in 5,000 characters of curly quotes, dashes and emoji lays out in well under a frame, for a plain and a twin object',Object.values(tmGr).every(v=>v<25),tmGr);
+   await pGr.close();}
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
@@ -4139,6 +4212,119 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl26y]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
   const f26y=path.join(D7,'garden-fallback-saved.pdf');await dl26y.saveAs(f26y);const F26y=facts(f26y,{chars:1}),C26y=F26y.chars?.[0]||[],t26y=C26y.map(c=>c[0]).join(''),k26y=t26y.indexOf('the peas'),g26y=k26y<0?null:C26y[k26y+4][1]-C26y[k26y+2][3];
   ok('with the line’s characters estimated, not refined, the space before a replaced word is not picked with it',rf26y&&o26y&&o26y.inl&&g26y!=null&&g26y>=0.8*sp26w,[rf26y,o26y,g26y,(F26y.text?.[0]||'').slice(0,60)]);
+  /* ----- Grapheme clusters in the PDF's own text (v1.4.0): an edit never keeps half a cluster, and the saved text has no lone mark or surrogate ----- */
+  {const LONE=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+   const [fc26g]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26g.setFiles(path.join(D7,'garden.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   await ed26w('tomatoes','The tomatoes did we\u0301ll this year, the beans less so.');
+   const o26g=await e17(()=>{const f=__f,p=f.App.pages[0],pt=p.objs.find(o=>o.type==='patch'&&o.base?.length),o=pt&&p.objs.find(x=>x.type==='text'&&x.patch===pt.id);return o&&{text:o.text,cc:pt.base.reduce((k,b)=>k+(b[5]||0),0),w:o.w};});
+   const [dl26g]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26g=path.join(D7,'garden-cluster-saved.pdf');await dl26g.saveAs(f26g);const F26g=facts(f26g,{chars:1}),C26g=F26g.chars?.[0]||[],t26g=C26g.map(c=>c[0]).join(''),j26g=t26g.indexOf('ll this year');
+   ok('a decomposed é typed into "well" is one edit of just the e glyph: the new object holds e + U+0301 (never a lone mark), the cover counts one glyph, and "ll this year" stays as the PDF\u2019s own glyphs',!!o26g&&o26g.text==='e\u0301'&&o26g.text.length===2&&o26g.cc===1&&j26g>0&&!/^\p{M}/u.test(o26g.text),[o26g,t26g.slice(0,40)]);
+   ok('the saved file has no lone combining mark',C26g.length>20&&!C26g.some(c=>/^\p{M}$/u.test(c[0])),C26g.map(c=>c[0]).join(''));
+   ok('after a decomposed é typed into "well", the "l" starts at or after the right edge of the box before it, and pdfium reads "wéll" with the NFC é',j26g>0&&C26g[j26g][1]>=C26g[j26g-1][3]-0.3&&/did w\u00E9ll this year/.test(t26g),[j26g,C26g.slice(Math.max(0,j26g-3),j26g+1),t26g.slice(0,40)]);
+   /* Find and Redact over a cluster in the PDF's own text (X3): PDF.js 3.11 keeps e + U+0301 as two units, so a match 'we' ends inside the é */
+   const [fc26c]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26c.setFiles(path.join(D7,'cafe.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   const fd26c=async q=>{await e17(q=>{const F=__f.Find;F.open();F.inp.value=q;F.run();},q);await p17.waitForFunction(()=>!__f.Find.busy,null,{timeout:10000});return e17(()=>__f.Find.hits.map(h=>({t:h.text,q:h.quads})));};
+   const hw26c=await fd26c('we'),hl26c=await fd26c('ll');
+   ok('Find: a match that ends inside a decomposed é covers the whole é (its quad ends where the next "l" starts)',hw26c.length===1&&hl26c.length===1&&Math.abs(hw26c[0].q[0][2]-hl26c[0].q[0][0])<0.5,[hw26c,hl26c]);
+   /* that end edge is the é's end by pfx's design (a cluster's whole width sits on its first unit), so it can't show quadsOf's snapping; the start edge can (review round 2): a match from the é's mark ('́ll') must start where 'w' ends */
+   const hm26c=await fd26c('́ll'),hv26c=await fd26c('w');
+   ok('Find: a match that starts inside a decomposed é covers the whole é (its quad starts where "w" ends)',hm26c.length===1&&hv26c.length===1&&Math.abs(hm26c[0].q[0][0]-hv26c[0].q[0][2])<0.5,[hm26c,hv26c]);
+   await fd26c('́ll');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
+   await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
+   const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26c=path.join(D7,'cafe-redacted.pdf');await dl26c.saveAs(f26c);const C26c=facts(f26c,{chars:1}).chars?.[0]||[],t26c=C26c.map(c=>c[0]).join('');
+   const w26c=t26c.indexOf('w'),mid26c=w26c<0?'':t26c.slice(w26c+1,t26c.lastIndexOf('done'));/* the model's widths can cost a neighbour, so only the w, the tail and what lies between are asserted */
+   ok('Redact of that match takes the whole é with it: the "w" stays, no lone e or mark is left after it, only the untouched "Café" keeps its mark, and the text ends in "done"',C26c.length>5&&C26c.filter(c=>/^\p{M}$/u.test(c[0])).length===1&&w26c>0&&!/[é]/.test(mid26c)&&/done$/.test(t26c),t26c+' | '+C26c.filter(c=>/^\p{M}$/u.test(c[0])).length);
+   const [fc26k]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26k.setFiles(path.join(D7,'garden.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await p17.waitForTimeout(800);
+   await ed26w('tomatoes','The tomatoes did we\u{1F600}ll this year, the beans less so.');
+   const o26k=await e17(()=>{const p=__f.App.pages[0];return p.objs.filter(o=>o.type==='text').map(o=>o.text);});
+   const [dl26k]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26k=path.join(D7,'garden-emoji-saved.pdf');await dl26k.saveAs(f26k);const T26k=facts(f26k).text?.[0]||'';
+   ok('an emoji typed mid-word leaves no lone surrogate in the edit or in the saved text, and the rest of the line is kept',o26k.length>=1&&!o26k.some(t=>LONE.test(t))&&!LONE.test(T26k)&&/this year, the beans less so/.test(T26k.replace(/\s+/g,' ')),[o26k,T26k.slice(0,80)]);
+   /* the panel's warning for an object in the PDF's own font lists only what the font lacks (G17): the emoji typed mid-word */
+   const uo26=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({t:o.text,pf:!!o.pf,u:__fg.unsavableOf(o)})));
+   ok('an edit in the PDF\u2019s own font lists just the character that font lacks (the emoji), as one entry',uo26.some(x=>x.pf&&x.u.length===1&&x.u[0]==='\u{1F600}')&&uo26.every(x=>x.u.every(c=>c==='\u{1F600}')),uo26);
+   /* the writer's "?" per cluster (C3), the panel's warning (C2), and the notes in Download, Print, page images and Text (C4 to C6) */
+   const [fc26m]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fc26m.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const FAMX='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',mk26m=(text,tw)=>e17(([text,tw])=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,text,false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});if(tw) o.tw=tw;o.h=f.layoutText(o).H;f.History.push('Add text');p.objs.push(o);f.objsChanged(p);f.Sel.set(p.id,[o.id]);return o.id;},[text,tw]);
+   const clr26m=()=>e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.type!=='text');__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   const warn26m=()=>e17(()=>({w:document.querySelector('.ppi.low')?.textContent||'',n:__fg.unsavableOf(__f.App.pages[0].objs.find(o=>o.type==='text'))}));
+   const wide26=async n=>{if(!process.env.SHOTS) return;const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await SHOT(p17,n);await p17.setViewportSize(vp);await p17.waitForTimeout(500);};/* a very wide window too (D4) */
+   await mk26m('x'+FAMX+' \u0141 x');await p17.waitForTimeout(400);
+   const wa26=await warn26m();
+   const sc26=()=>e17(()=>document.querySelector('.ppi.low')?.scrollIntoView({block:'center'}));/* the panel scrolls: show its warning line, not the cut-off bottom */
+   await sc26();await p17.waitForTimeout(200);
+   await SHOT(p17,'s-grapheme-warning.png');
+   if(process.env.SHOTS){const vp26=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp26.height});await p17.waitForTimeout(700);await sc26();await p17.waitForTimeout(200);await SHOT(p17,'s-grapheme-warning-wide.png');await p17.setViewportSize(vp26);await p17.waitForTimeout(500);}
+   const [dl26m]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26m=path.join(D7,'cluster-q.pdf');await dl26m.saveAs(f26m);const T26m=(facts(f26m).text?.[0]||'').replace(/\s+/g,' '),ts26m=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   ok('a family and an \u0141 in a standard font: the panel lists 2 entries (the family once), the toast says 2 characters became "?", and the file reads "? ? x"',wa26.n.length===2&&wa26.n[0]===FAMX&&/\u0141/.test(wa26.w)&&!/\u200D/.test(wa26.w.replace(FAMX,''))&&/2 characters the standard fonts can\u2019t show became \u201C\?\u201D/.test(ts26m)&&/x\? \? x/.test(T26m),[wa26,ts26m,T26m]);
+   await clr26m();
+   await mk26m('x'+FAMX+' \u0141 x','carlito');await p17.waitForTimeout(400);
+   const wb26=await warn26m();
+   const [dl26n]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const f26n=path.join(D7,'cluster-twin.pdf');await dl26n.saveAs(f26n);const T26n=(facts(f26n).text?.[0]||'').replace(/\s+/g,' '),ts26n=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   ok('the same text in a twin: the panel lists only the family, the saved file keeps the \u0141, and the Save toast count equals the panel\u2019s entries',wb26.n.length===1&&wb26.n[0]===FAMX&&!/\u0141/.test(wb26.w)&&/1 character the standard fonts can\u2019t show became/.test(ts26n)&&/x\? \u0141 x/.test(T26n),[wb26,ts26n,T26n]);
+   await clr26m();
+   await mk26m('x'+FAMX+' y');
+   await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};});
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pn26=await e17(()=>({n:window.__prN,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+   await SHOT(p17,'s-grapheme-print-toast.png');await wide26('s-grapheme-print-toast-wide.png');
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));await clr26m();
+   await mk26m('plain text only');
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pp26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print says how many characters print as "?" only when there were some',pn26.n===1&&/1 character the standard fonts can\u2019t show prints as \u201C\?\u201D/.test(pn26.t)&&!/prints? as/.test(pp26),[pn26,pp26]);
+   await clr26m();await mk26m('x'+FAMX+' \u0141 y');/* two clusters: the verb agrees (review round 2) */
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pt26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print with two characters that print as "?" says "2 characters \u2026 print as"',/2 characters the standard fonts can\u2019t show print as \u201C\?\u201D/.test(pt26)&&!/prints as/.test(pt26),pt26);
+   await clr26m();await mk26m('x'+FAMX+' y');
+   await e17(()=>{window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
+   await e17(()=>{__fg.Exp.pageImages();});
+   await p17.waitForSelector('.dlg footer .btn.primary');await p17.waitForTimeout(400);await p17.click('.dlg footer .btn.primary');
+   await p17.waitForFunction(()=>window.__svB.length&&[...document.querySelectorAll('.toast')].some(t=>/saved as/.test(t.textContent)),null,{timeout:60000});
+   const pi26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await SHOT(p17,'s-grapheme-pageimg-toast.png');
+   await wide26('s-grapheme-pageimg-toast-wide.png');
+   await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
+   await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
+   const tx26=await e17(async()=>({t:await window.__svB[0][0].text(),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+   ok('page images and Text export add the "?" note to their toast, and the .txt holds the "?"',/1 character the standard fonts can\u2019t show became \u201C\?\u201D/.test(pi26)&&/x\? y/.test(tx26.t.replace(/\s+/g,' '))&&/became \u201C\?\u201D/.test(tx26.toast),[pi26,tx26]);
+   /* N5: a text edit whose original text stays in the file: Text export names it in its toast, as the Download does */
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Edit text');p.objs.unshift({id:'ptU26',type:'patch',x:60,y:700,w:100,h:14,rot:0,rects:[[0,0,100,14,'#ffffff']],lines:['lzz26']});__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
+   await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
+   const un26=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=p.objs.filter(o=>o.id!=='ptU26');__f.objsChanged(p);});
+   ok('Text export names the original text of a text edit that stays in the file, as the Download does',/the original text under one text edit stays in the file/.test(un26),un26);
+   await e17(()=>{__fg.Save.file=window.__svF;});await clr26m();
+   /* inline's advance is the text it wrote (G6): the written characters are read back from the operation and summed with the widths and spacing inline uses; Tc counts once per written character and Tw on written spaces */
+   const adv=await e17(async()=>{
+    const f=__f,out={};
+    for(const [name,text] of [['plain','ab c'],['tab','a\tb'],['family','x\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}y'],['decomposed','e\u0301 e']]){
+     const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const pg=w.doc.addPage(),g=new __fg.PageOps(w,pg),o={type:'text',text,font:'sans',size:10};
+     const rec={fn:'F1',fs:10,tc:1,tw:2,th:1},r=await g.inline(o,rec),hex=[...r.ops.matchAll(/<([0-9A-Fa-f]*)>\s*Tj/g)].map(m=>m[1]).join(''),ch=[];
+     for(let i=0;i+1<hex.length;i+=2) ch.push(String.fromCharCode(parseInt(hex.slice(i,i+2),16)));
+     let exp=0;for(const c of ch) exp+=(f.Measure.w(c,{...o,size:1})*10+1+(c===' '?2:0));
+     out[name]={adv:r.adv,exp,written:ch.join('')};
+    }
+    return out;});
+   ok('PageOps.inline advances by what it wrote: Tc once per written character, Tw on written spaces (a tab is written as a space)',Object.values(adv).every(v=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.family.written==='x?y'&&adv.decomposed.written==='é e',adv);
+   ok('inline writes a family as one "?" with one Tc, and a decomposed e + U+0301 as the NFC é with one Tc',adv.family.written.length===3&&Math.abs(adv.family.adv-(adv.family.exp))<1e-6&&adv.decomposed.written.length===3,adv);
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));

@@ -92,11 +92,13 @@ def build_harness():
     js = [
         "const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));",
         "let Units={u:'in'};",
-        "const Measure={w:(s,o)=>[...s].length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
+        "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
         "const viewOf=()=>null,paintObj=()=>{},Overlay={now(){}};",
         "const PAPER={letter:[612,792],a4:[595.28,841.89],legal:[612,1008]};",
         "const MARG={none:0,small:18,large:36};let st;",
         func(core, 'latin1'), func(core, 'rotVec'),
+        between(core, '/* ===== Graphemes (pure', '/* ===== end of graphemes'),
+        func(text, 'unsavable'),
         between(core, 'const rotOf=', 'function setGeom'),
         func(app, 'imgKind'),
         cline(app, 'const isSplit='), func(app, 'groupTools'),
@@ -129,6 +131,7 @@ def build_harness():
         between(formsave, '/* ===== Field appearance math (pure', '/* ===== end of field appearance math'),
         between(streams, '/* ===== Content streams (pure', '/* ===== end of content streams'),
         between(pdffonts, '/* ===== PDF font tables (pure', '/* ===== end of PDF font tables'),
+        cline(streams, 'const LIG_SPLIT='), func(streams, 'lineChars'),
         between(read('look.js'), '/* ===== Palettes (pure', '/* ===== end of palettes'),
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
@@ -438,6 +441,19 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('replies get fresh ids',o('f').ann.re[0].id!=='r1'&&o('f').ann.re[0].txt==='hi');
  ok('the original is untouched',p.objs[1].patch==='a'&&p.objs[3].from.p==='P'&&p.objs[4].from.p==='Q'&&p.objs[5].ann.re[0].id==='r1');}
 
+// --- v1.4.0: what the standard fonts write, one "?" per cluster (stdText, unsavable)
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',r=stdText('A'+FAM+' \u0141\u{1F1E9}\u{1F1EA} 1\uFE0F\u20E3 \u{1F44D}\u{1F3FD}');
+ ok('stdText: one "?" per cluster, and the count is the clusters',r.text==='A? ?? ? ?'&&r.n===5,r);
+ ok('stdText: a decomposed é saves as é; ©, ™ and ® with a variation selector save as themselves',stdText('e\u0301').text==='\u00E9'&&stdText('e\u0301').n===0&&stdText('\u00A9\uFE0F\u2122\uFE0F\u00AE\uFE0F').text==='\u00A9\u2122\u00AE'&&stdText('\u00A9\uFE0F').n===0);
+ ok('stdText: a lone variation selector writes nothing and is not counted; a keycap is one "?"',JSON.stringify(stdText('\uFE0F'))==='{"text":"","n":0}'&&JSON.stringify(stdText('1\uFE0F\u20E3'))==='{"text":"?","n":1}');
+ ok('stdText: a base emoji next to its skin-tone form is two "?"',JSON.stringify(stdText('\u{1F44D}\u{1F44D}\u{1F3FD}'))==='{"text":"??","n":2}');
+ ok('stdText: tabs become spaces; ASCII and WinAnsi text pass unchanged with n=0',stdText('a\tb').text==='a b'&&stdText('caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026').text==='caf\u00E9 \u20AC\u2014 \u201Cq\u201D \u2026'&&stdText('caf\u00E9 \u20AC\u2014').n===0&&stdText('plain text').n===0);
+ ok('stdText: the font\'s own test is a safety net, per cluster',stdText('a\u00E9b',g=>g!=='\u00E9').text==='a?b'&&stdText('a\u00E9b',g=>g!=='\u00E9').n===1);
+ ok('unsavable: one entry for a family, none for WinAnsi text or ©️, each cluster once',unsavable('x'+FAM+'y').length===1&&unsavable('x'+FAM+'y')[0]===FAM&&unsavable('caf\u00E9 \u20AC\u2014').length===0&&unsavable('\u00A9\uFE0F').length===0&&unsavable('\u0141\u0141\u{1F600}').length===2);
+ ok('stdText: an invisible joiner or selector after a letter drops and the letter stays; a cluster of only those writes nothing',stdText('x\u200Dy').text==='xy'&&stdText('x\u200Dy').n===0&&stdText('f\u200Cl').text==='fl'&&stdText('a\uFE00').text==='a'&&stdText('a\u034F\u{E0100}\u{E0061}').text==='a'&&JSON.stringify(stdText('\u200C'))==='{"text":"","n":0}'&&stdText('\u{1F468}\u200D\u{1F469}\u200D\u{1F467}').text==='?'&&stdText('\u00A9\uFE0F').text==='\u00A9');
+ ok('unsavable: a letter with an invisible joiner is savable',unsavable('x\u200Dy').length===0&&unsavable('f\u200Cl').length===0&&unsavable('a\uFE00').length===0);
+ ok('unsavable agrees with stdText',['A'+FAM+' \u0141','e\u0301 \u{1F600}','1\uFE0F\u20E3 x'].every(t=>stdText(t).n===[...graphemes(t)].filter(g=>unsavable(g).length).length));}
+
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges
 const BS=String.fromCharCode(92);
 ok('urlAscii: a plain address stays, parentheses stay, a backslash and non-ASCII are made ASCII',urlAscii('https://example.com/a?b=1')==='https://example.com/a?b=1'&&urlAscii('https://example.com/a(b'+BS+'c/ü?q=ä')==='https://example.com/a(b/c/%C3%BC?q=%C3%A4'&&urlAscii('https://bücher.example/x')==='https://xn--bcher-kva.example/x'&&urlAscii('not a url ü('+BS)==='not a url %C3%BC('+BS&&/^[ -~]*$/.test(urlAscii('https://example.com/ü?q=ä'))&&urlAscii('not a url \ud800 x')==='not a url %EF%BF%BD x'&&urlAscii('mailto:a@b.c')==='mailto:a@b.c');
@@ -654,7 +670,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  ok('ToUnicode CMaps: single codes, ranges and range lists, surrogate pairs',TU.get(0x51)==='n'&&TU.get(3)===' '&&TU.get(0x44)==='a'&&TU.get(0x46)==='c'&&TU.get(0x10)==='A'&&TU.get(0x11)==='\ud835\udc00'&&TU.size===7,[...TU]);
  const IN={map:new Map([['n',{c:0x51,f:'n',w:0.6}],[':',{c:0x1d,f:':',w:0.6}]])},sub1=new Map([[0x1d,':']]),sub2=new Map([[0x51,'n'],[0x1d,':']]);
  ok('of several subsets with one name, the one that has the characters is used',pfPick(IN,'n',[{T:sub1},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2}])===0&&pfPick(IN,'n',[{T:sub1}])===-1&&pfPick(IN,'n',[{T:null}])===0&&pfPick(IN,'n',[{T:null},{T:sub2}])===1&&pfPick(IN,':',[{T:sub1},{T:sub2,own:true}])===1&&pfPick(IN,'n',[{T:new Map([[0x51,'m']])}])===-1&&pfPick(IN,'xyz',[{T:sub1}])===0&&pfPick(IN,'n',[])===-1);
- ok('shown, measured and split into runs with the font’s own glyphs and widths',pfShow(I,'AxB')==='\ue041x\ue042'&&near(pfWidth(I,'AxB',10,()=>5),16.5)&&near(pfCover(I,'AB x'),2/3)&&JSON.stringify(pfRuns(I,'ABx A',10,()=>4).map(r=>[r.own,r.s]))==='[["true","AB"],["false","x"],["true"," A"]]'.replace(/"(true|false)"/g,'$1'));
+ ok('shown in the font’s own glyphs',pfShow(I,'AxB')==='\ue041x\ue042');
+ ok('measured with the font’s own widths, the fallback for the rest',near(pfWidth(I,'AxB',10,()=>5),16.5));
+ ok('how much of a string the font has, spaces aside',near(pfCover(I,'AB x'),2/3)&&pfCover(I,'  ')===1);
  const calls=[],ctx={T:{a:2,b:0,c:0,d:2,e:0,f:0},getTransform(){return this.T;},fillText(t){calls.push('t'+t);},strokeText(t){calls.push('s'+t);},fill(){calls.push('f');},stroke(){calls.push('k');},drawImage(){calls.push('i');}};
  const seen=new Map();textGate(ctx,[{id:'c',base:[[10,50,40,50,10,3]]}],2,seen);
  ctx.fillText('a',15,50);ctx.fillText('b',15,90);
@@ -978,6 +996,111 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  ok('multi-line fields start at the top',L3.lines.length===2&&L3.lines[0].s==='ab'&&near(L3.lines[0].y,60-2-5.75-3.45)&&near(L3.lines[1].y,L3.lines[0].y-11.5),L3);
  const L4=fieldLines('12345',{w:40,h:20,bw:1,size:10,comb:true,max:4,fam:'mono'},W1);
  ok('comb fields: a character per cell, up to the maximum',L4.lines.length===4&&near(L4.lines[1].x,10)&&near(L4.lines[3].x,30)&&L4.size===10,L4);
+}
+
+// --- Graphemes (v1.4.0): clusters, UTF-16 offsets
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',FLAGS='\u{1F1FA}\u{1F1F8}\u{1F1E9}\u{1F1EA}',KEY='1\uFE0F\u20E3',TONE='\u{1F44D}\u{1F3FD}',EA='e\u0301\u0323',TAG='\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+ const J=a=>JSON.stringify(a);
+ const same=(s,exp)=>J(graphemes(s))===J(exp)&&J(graphemesRx(s))===J(exp);
+ ok('graphemes: the long-stable sequences are one cluster each, by the Segmenter and by the fallback',
+   same(FAM,[FAM])&&same(FLAGS,['\u{1F1FA}\u{1F1F8}','\u{1F1E9}\u{1F1EA}'])&&same(KEY,[KEY])&&same(TONE,[TONE])&&same(EA,[EA])&&same(TAG,[TAG])&&same('a'+FAM+'b',['a',FAM,'b']));
+ ok('graphemes: lone surrogates, CRLF, a trailing joiner and a flag with a selector',same('a\uD83D',['a','\uD83D'])&&same('\r\n',['\r\n'])&&same('a\u200D',['a\u200D'])&&same('\u{1F1FA}\u{1F1F8}\uFE0F',['\u{1F1FA}\u{1F1F8}\uFE0F'])&&same('\n\uDC00',['\n','\uDC00']));
+ ok('graphemesRx joins back to the string, for odd strings too',['','\n','\r','a b','\n\uDC00','\u2028x','a\uD83D','\uDE00\uD83D'+FAM,'\r\n\r'].every(s=>graphemesRx(s).join('')===s&&graphemes(s).join('')===s));
+ ok('graphemeBounds and graphemeSnap',J(graphemeBounds('a'+FAM+'b'))===J([0,1,12,13])&&J(graphemeBounds(''))==='[0]'&&graphemeSnap('a'+FAM+'b',5)===1&&graphemeSnap('a'+FAM+'b',12)===12&&graphemeSnap('abc',99)===3&&graphemeSnap('abc',-4)===0&&graphemeSnap('a\u{1F600}',2)===1&&graphemeSnap('a\u{1F600}',3)===3);
+ ok('graphemeClip never cuts a cluster',graphemeClip('ab'+FAM,5)==='ab'&&graphemeClip('abcdef',3)==='abc'&&graphemeClip('ab',9)==='ab'&&graphemeClip(null,3)==='');
+ {let all=true,why='';const set=[];for(let c=0;c<0x300;c++) if(c!==13) set.push(String.fromCharCode(c));for(const c of [0x2013,0x2014,0x2018,0x2019,0x201A,0x201C,0x201D,0x201E,0x2020,0x2021,0x2022,0x2026,0x2030,0x2039,0x203A,0x20AC,0x2122]) set.push(String.fromCharCode(c));
+  const sg=new Intl.Segmenter(undefined,{granularity:'grapheme'}),n=s=>[...sg.segment(s)].length;
+  for(const c of set){if(!GFAST.test(c)){all=false;why='GFAST '+c.charCodeAt(0);break;}for(const s of ['a'+c,c+'a',c+c,c+'\u1100',c+'\u11A8']) if(n(s)!==2&&!(c==='\n'&&0)){all=false;why=c.charCodeAt(0).toString(16)+' in '+J(s);break;}if(!all) break;}
+  ok('the fast path: no character in GFAST joins its neighbours',all&&set.length>0x280,why);}
+ ok('GFAST takes ASCII, Latin-1 and WinAnsi punctuation, and refuses joiners, marks and CR',GFAST.test('“q” – €™… ‘x’ • ‰ † ‡ ‹ › é\n\t')&&!GFAST.test('\u200D')&&!GFAST.test('\u20E3')&&!GFAST.test('e\u0301')&&!GFAST.test('a\r')&&!GFAST.test('\u{1F600}')&&!GFAST.test('\u0394'));
+ ok('the fast path answer equals the Segmenter',(()=>{const s='“q” – €™… ‘x’ • ‰ † ‡ ‹ ›',sg=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s),x=>x.segment);return J(graphemes(s))===J(sg);})());
+ {const restore=graphemes.force(),unit='a\u0301b\u03B1',s=unit.repeat(12500),i=20001;graphemes('\u0301');graphemes.cache.clear();graphemes.ls=undefined;
+  const seg=graphemes.seg,orig=seg.segment,lens=[];seg.segment=function(x){lens.push(x.length);return orig.call(this,x);};
+  const r=graphemeSnap(s,i);seg.segment=orig;graphemes.cache.clear();graphemes.ls=undefined;
+  const b=graphemeBounds(s);let exp=0;for(const x of b) if(x<=i) exp=x;restore();
+  ok('graphemeSnap segments only its window',r===exp&&lens.length>0&&Math.max(...lens)<=i+16,[r,exp,lens]);}
+ {const big='a'.repeat(1000000),t0=Date.now(),r=graphemeSnap(big,20000);ok('graphemeSnap of a million ASCII characters is quick',r===20000&&Date.now()-t0<300,Date.now()-t0);}
+ {const pad=n=>'x'.repeat(n),t=pad(19998)+FAM+'tail';ok('graphemeSnap on a family straddling 20000',graphemeSnap(t,20000)===19998&&graphemeSnap(t,19998+11)===19998+11);
+  const RI='\u{1F1FA}';for(const k of [3,4,5,6]){const s=pad(19998)+RI.repeat(k)+'z',b=graphemeBounds(s);let exp=0;for(const x of b) if(x<=20000) exp=x;ok('graphemeSnap in a run of '+k+' regional indicators',graphemeSnap(s,20000)===exp,[graphemeSnap(s,20000),exp]);}
+  const m=pad(19999)+'e\u0301z';ok('graphemeSnap with a combining mark at 20000',graphemeSnap(m,20000)===19999);}
+ ok('cached results are frozen, and a changed copy leaves the next call alone',(()=>{const g=graphemes('e\u0301x'+Math.random());const c=[...g].reverse();return Object.isFrozen(g)&&J(graphemes(g.join('')))===J(g.slice())&&c.length===g.length;})());
+ ok('the cache keeps short strings only',(()=>{graphemes.force(false);const long='\u0394'.repeat(5000);graphemes(long);const k0=graphemes.cache.size;graphemes('\u0394\u0394');return k0===0&&graphemes.cache.size===1;})());
+ ok('graphemes.force runs the fallback and restores',(()=>{const r=graphemes.force(true),inForce=graphemes.seg===false&&J(graphemes(FAM+'e\u0301'))===J([FAM,'e\u0301']);r();return inForce&&graphemes.seg===undefined&&(graphemes('\u0394'),!!graphemes.seg);})());
+ // layout
+ const bw=(s,o)=>[...s].length*0.5*o.size,wC=Measure.w,WORD=FAM+FLAGS+KEY+EA+TONE+FAM+KEY+'x'+TAG+EA;
+ for(const [nm,fn] of [['cluster',wC],['code point',bw]]) for(const w of [20,30]){
+  Measure.w=fn;LayoutCache.clear();
+  try{const L=layoutText({text:WORD,size:10,pad:0,w,lh:1.2,font:'sans'}),B=new Set(graphemeBounds(WORD)),ends=L.starts.map((s,i)=>s+L.lines[i].length);
+   ok('long cluster words break only between clusters ('+nm+' measure, w='+w+')',L.lines.join('')===WORD&&L.starts.every(s=>B.has(s))&&ends.every(e=>B.has(e)),[L.starts,ends]);
+  }finally{Measure.w=wC;LayoutCache.clear();}}
+ ok('tokens never break inside a cluster',tokens('word-\u0301x').length===1&&tokens('a \u{1F3FD}b').length===1&&tokens('a-\u{E0067}b').length===1&&tokens('a \uFE0Fb').length===1&&tokens('a b-c').join('|')==='a |b-|c');
+ ok('tokens break offsets are cluster boundaries',['a b\u0301 c-d e\u0301-f \u{1F3FD}x',FAM+' '+FLAGS+'-'+KEY+' z'].every(s=>{const B=new Set(graphemeBounds(s));let n=0;return tokens(s).every(t=>B.has(n+=t.length))&&tokens(s).join('')===s;}));
+ ok('layout keeps a trailing joiner and selector',layoutText({text:'ab\u200D',size:10,pad:0,w:100,font:'sans'}).lines.join('')==='ab\u200D'&&layoutText({text:'ab\uFE0F',size:10,pad:0,w:100,font:'sans'}).lines.join('')==='ab\uFE0F');
+ {const T='Caf\u00E9 cr\u00E8me br\u00FBl\u00E9e \u03A9 and a long enough paragraph to wrap over several lines of text here',mk=()=>{LayoutCache.clear();const L=layoutText({text:T,size:10,pad:0,w:70,font:'sans'});return J([L.lines,L.starts,L.widths]);};
+  const a=mk(),r=graphemes.force(true);let b;try{graphemes('\u0394');b=mk();}finally{r();}
+  ok('layout is the same with the fallback for text near the fast path',!GFAST.test(T)&&a===b&&J(JSON.parse(a)[0]).length>40);}
+ // caret
+ {const mkO=t=>{const o={text:t,size:10,pad:0,w:200,lh:1.2,font:'sans'},L=layoutText(o);o.x=0;o.y=0;o.h=L.H;o.rot=0;return o;};
+  const sweep=(t,max)=>{const o=mkO(t),r=new Set();for(let x=0;x<=max;x+=0.5) r.add(caretAt(o,{x,y:6}));return [...r].sort((p,q)=>p-q);};
+  ok('caret: an emoji is never split',J(sweep('a\u{1F600}b',16))===J([0,1,3,4]));
+  ok('caret: a family, e+mark and a flag pair',J(sweep(FAM,6))===J([0,11])&&J(sweep('e\u0301x',11))===J([0,2,3])&&J(sweep(FLAGS,11))===J([0,4,8]));
+  ok('caret: ASCII as before',J(sweep('abc',16))===J([0,1,2,3]));}
+ // comb cells
+ {const W=s=>graphemes(s).length,o={w:60,h:20,bw:1,size:10,comb:true,max:3,fam:'mono'};
+  ok('comb cells hold one cluster each',fieldLines('e\u0301x',o,W).lines.length===2&&fieldLines('e\u0301x',o,W).lines[0].s==='e\u0301'&&fieldLines('\u{1F600}x',o,W).lines.length===2&&fieldLines('abcd',o,W).lines.length===3);
+  ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');
+  const CP=s=>[...s].length;
+  ok('wrapField keeps a cluster whole when the measure counts code points',wrapField(FAM+FAM+FAM,1.5,CP).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,CP).join('|')==='abcde|fghij|kl');
+  for(const [para,w] of [['abcd \u0301efgh',4],['ab \u{1F3FD}cd',2.5]]) for(const [nm,M] of [['clusters',W],['code points',CP]]){
+    const B=new Set(graphemeBounds(para)),L=wrapField(para,w,M);let at=0,good=L.length>1;
+    for(const l of L){const i=para.indexOf(l,at);if(i<0||!B.has(i)||!B.has(i+l.length)||/^[\p{M}\p{Emoji_Modifier}]/u.test(l)) good=false;at=i+l.length;}
+    ok('wrapField never starts a line inside a cluster ('+J(para)+', '+nm+')',good,L);}}
+}
+
+// --- Grapheme clusters in the PDF's own text (v1.4.0 step 2)
+{const FAM='\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}',FLAGDE='\u{1F1E9}\u{1F1EA}',J=a=>JSON.stringify(a);
+ const mk=chars=>({map:new Map(chars.map((c,i)=>[c,{c:30+i,f:String.fromCharCode(0xe000+i),w:0.5}]))});
+ const Ie=mk(['e','x','A',' ']),Ie2=mk(['e','\u0301','x']),Tw=cs=>({t:{map:new Map(cs.map((c,i)=>[c.codePointAt(0),i+1])),adv:Object.assign([],{1:1000,2:1000,3:1000}),upm:2000}});
+ ok('pfHas: every code point of a cluster, or none of it',pfHas(Ie2,'e\u0301')&&!pfHas(Ie,'e\u0301')&&pfHas(Ie,'e')&&!pfHas(null,'e')&&twHas(Tw(['e','\u0301']),'e\u0301')&&!twHas(Tw(['e']),'e\u0301')&&!twHas(null,'e'));
+ let seen=[];
+ const rs=txRuns(FAM,10,null,null,g=>{seen.push(g);return 7;});
+ ok('a family is one standard run, measured once as a whole',J(rs.map(r=>[r.k,r.s,r.w]))===J([['std',FAM,7]])&&seen.length===1&&seen[0]===FAM,[rs,seen]);
+ ok('a letter with a mark the font only half has goes to the standard font as a whole',J(txRuns('e\u0301',10,Ie,null,()=>4).map(r=>[r.k,r.s,r.w]))===J([['std','e\u0301',4]]));
+ ok('with both code points the PDF font has it, and so does a twin',J(txRuns('e\u0301',10,Ie2,null,()=>4).map(r=>[r.k,r.w]))===J([['own',10]])&&J(txRuns('e\u0301',10,null,Tw(['e','\u0301']),()=>4).map(r=>[r.k,r.w]))===J([['twin',10]]));
+ ok('a PDF font beats the twin, then the twin beats the standard font, per cluster',J(txRuns('ex'+FLAGDE,10,mk(['e']),Tw(['x']),()=>3).map(r=>[r.k,r.s]))===J([['own','e'],['twin','x'],['std',FLAGDE]]));
+ ok('pfCover counts non-space clusters',near(pfCover(Ie,'A'+FAM+' q'),1/3)&&near(pfCover(Ie,'A'+FAM+' e'),2/3)&&pfCover(Ie,' ')===1,[pfCover(Ie,'A'+FAM+' e')]);
+ ok('pfShow keeps a partly covered cluster as typed, pfWidth measures it with the fallback',pfShow(Ie,'e\u0301x')==='e\u0301\ue001'&&pfShow(Ie2,'e\u0301x')==='\ue000\ue001\ue002'&&near(pfWidth(Ie,'e\u0301x',10,g=>g.length),7)&&near(pfWidth(Ie2,'e\u0301x',10,g=>9),15));
+ {const S='\u201Chi\u201D \u2013 5\u20AC\u2122 \tq\u2026',Iq=mk(['h','\u201C','5','\u20AC',' ','\t']),Tq=Tw(['i','\u2013','\u2122']),st=g=>3;/* GFAST strings go straight through; the reference is the per-cluster path */
+  const ref=[...S].map(g=>pfHas(Iq,g)?['own',g,Iq.map.get(g).w*10]:twHas(Tq,g)?['twin',g,Tq.t.adv[Tq.t.map.get(g.codePointAt(0))]/Tq.t.upm*10]:['std',g,3]),merged=[];
+  for(const r of ref){const l=merged[merged.length-1];if(l&&l[0]===r[0]){l[1]+=r[1];l[2]+=r[2];}else merged.push(r.slice());}
+  ok('GFAST text (curly quotes, dashes, €, ™, a tab) gives the same runs, glyphs and widths as the cluster path',GFAST.test(S)&&J(txRuns(S,10,Iq,Tq,st).map(r=>[r.k,r.s,r.w]))===J(merged)&&pfShow(Iq,S)===[...S].map(g=>pfHas(Iq,g)?Iq.map.get(g).f:g).join('')&&near(pfWidth(Iq,S,10,st),[...S].reduce((a,g)=>a+(pfHas(Iq,g)?Iq.map.get(g).w*10:3),0)));}
+ ok('pfPick ignores the code points of partly covered clusters',pfPick(Ie,'e\u0301',[{T:new Map()}])===0&&pfPick(Ie,'\u{1F600}x\u0301e',[{T:new Map([[30,'e']])}])===0&&pfPick(Ie,'ex',[{T:new Map([[30,'e']])}])===-1);
+ // editSpan
+ const es=(a,b)=>editSpan(a,b).join();
+ ok('editSpan: never inside a cluster',es('a\u{1F600}','a\u{1F601}')==='1,0'&&es('\u{1F600}b','\u{1F601}b')==='0,1'&&es('\u{1F468}\u200D\u{1F469}','\u{1F468}\u200D\u{1F467}')==='0,0'&&es('\u{1F1E9}\u{1F1EA}x','\u{1F1E9}\u{1F1F0}x')==='0,1'&&es('xe','xe\u0301')==='1,0'&&es('wel','we\u0301l')==='1,1');
+ {const t0=FAM+'ab',t1=FAM.slice(0,-2)+'\u{1F467}'+'ab',[a,b]=editSpan(FAM+'ab',FAM.slice(0,-2)+'\u{1F467}ab');
+  ok('editSpan: the family with its last member changed starts at 0, no lone surrogate in what is cut',a===0&&b===2&&!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(t1.slice(a,t1.length-b)),[a,b]);}
+ ok('editSpan: a boundary in only one string still snaps',es('e','e\u0301')==='0,0'&&es('ab','ab')==='2,0');
+ // lineChars
+ {const it=(str,ux,w,idx)=>({str,idx,ux,w,uy:100,size:10,asc:0.8,desc:0.2,ang:0,fam:'sans-serif',dir:'ltr'}),m=s=>({items:[it(s,10,s.length*10,0)]}),ln=s=>({key:'0-0',uy:100,size:10,ux0:10,ux1:10+s.length*10,text:s});
+  for(const str of ['a\u{1F600}b','e\u0301x']){
+   const C=lineChars(m(str),ln(str));
+   ok('lineChars: '+str.length+' units rejoin to the line, the units of a cluster share x0 and x1',!!C&&C.map(c=>c.ch).join('')===str&&C.length===str.length,C&&C.map(c=>[c.ch,c.x0,c.x1]));
+   if(C){const k=str[1]==='\uD83D'?1:0;ok('lineChars: a cluster\u2019s units have one x0 and one x1',C[k].x0===C[k+1].x0&&C[k].x1===C[k+1].x1&&C[k].x1>C[k].x0);}
+  }
+  const C0=lineChars(m('ab c'),ln('ab c'));ok('lineChars: plain text is one entry per character as before',C0&&C0.length===4&&C0[2].ch===' '&&near(C0[1].x1,C0[2].x0));}
+ // comments geometry, every character equally wide
+ {const it={str:'a\u{1F600}b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0};
+  ok('pfx: a cluster\u2019s width goes to its first unit',J(pfx(it).map(v=>Math.round(v*1000)/1000))===J([0,0.333,0.667,0.667,1]));
+  const items=[it];
+  const cs=[];for(let x=-1;x<=4;x+=0.1) cs.push(charAt(items,{x,y:10},Infinity).c);
+  ok('charAt never lands inside a cluster',cs.every(c=>c!==2)&&cs.includes(1)&&cs.includes(3),[...new Set(cs)]);
+  const q=quadsOf(items,[{k:0,c0:2,c1:3}]),q2=quadsOf(items,[{k:0,c0:1,c1:3}]);
+  {const it2={str:'a \u0301b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},z=quadsOf([it2],[{k:0,c0:1,c1:3}]),f=quadsOf([it2],[{k:0,c0:0,c1:4}]);
+   ok('quadsOf: a cluster led by a space is trimmed whole (no zero-width quad)',z.quads.length===0&&f.quads.length===1&&near(f.quads[0][2]-f.quads[0][0],3),[z.quads,f.quads]);}
+  ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
+ // glyphMin
+ ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
 }
 
 // --- The home page (stage 7 part 2b)

@@ -30,7 +30,7 @@ const Measure={
   },
   w(str,o){
     if(!str) return 0;
-    if(o.pf||o.tw){const w=PdfFonts.width(o,str,ch=>this.w(ch,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
+    if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
     const f=this.spec(o),k=f+'\u0001'+str;
     let v=this.cache.get(k);
     if(v===undefined){
@@ -81,12 +81,13 @@ const lhOf=o=>o.size*(o.lh||1.2);
 function tokens(s){
   const out=[];
   let cur='';
+  const B=GFAST.test(s)?null:new Set(graphemeBounds(s));/* a break never falls inside a cluster */
   for(let i=0;i<s.length;i++){
     const c=s[i],n=s[i+1];
     cur+=c;
     if(n===undefined) break;
     const sp=c===' '||c==='\t',nsp=n===' '||n==='\t';
-    if((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1]))){out.push(cur);cur='';}
+    if(((sp&&!nsp)||(c==='-'&&!nsp&&n!=='-'&&cur.length>1&&!/\s/.test(s[i-1])))&&(!B||B.has(i+1))){out.push(cur);cur='';}
   }
   if(cur) out.push(cur);
   return out;
@@ -97,7 +98,7 @@ function wrapPara(para,o,maxW){
   let line='';
   const breakLong=t=>{
     let cur='';
-    for(const ch of t){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
+    for(const ch of graphemes(t)){if(cur&&!fits(cur+ch)){out.push(cur);cur=ch;}else cur+=ch;}
     return cur;
   };
   for(const t of tokens(para)){
@@ -197,14 +198,20 @@ function caretAt(o,P){
   const x=lx+o.w/2-L.pad,y=ly+o.h/2-L.pad,li=clamp(Math.floor(y/L.lh),0,L.lines.length-1),line=L.lines[li].replace(/\s+$/,'');
   const inner=o.w-2*L.pad,off=o.align==='center'?(inner-L.widths[li])/2:o.align==='right'?inner-L.widths[li]:0;
   let ci=0,best=Infinity;
-  for(let i=0;i<=line.length;i++){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
+  for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
-/* Characters the built-in PDF fonts (WinAnsi) can save */
-const CP1252='€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+/* Characters the built-in PDF fonts (WinAnsi) can't save: clusters, same test the writer uses (stdCluster, save.js), each listed once */
 function unsavable(s){
   const bad=new Set();
-  for(const ch of String(s||'')){const c=ch.codePointAt(0);if(!(c===10||c===9||(c>=32&&c<=126)||(c>=160&&c<=255)||CP1252.includes(ch))) bad.add(ch);}
+  for(const g of graphemes(String(s??''))) if(stdCluster(g)===null) bad.add(g);
+  return [...bad];
+}
+/* The same for an object: text in the PDF's own font or a twin only counts where it goes to a standard font */
+function unsavableOf(o){
+  if(!(PdfFonts.of(o)||PdfFonts.twinOf(o))) return unsavable(o.text);
+  const bad=new Set();
+  for(const r of txRuns(String(o.text??''),1,PdfFonts.of(o),PdfFonts.twinOf(o),()=>0)) if(r.k==='std') for(const g of unsavable(r.s)) bad.add(g);
   return [...bad];
 }
 
@@ -231,6 +238,9 @@ ObjTypes.text={
   dbl(o,p){
     const v=viewOf(p),d=lastDown&&performance.now()-lastDown.t<800?lastDown:null;
     TextEdit.start(o,p,{caret:d&&v?caretAt(o,clientToNative(v,d.x,d.y)):String(o.text||'').length});
+    /* the press that opened the editor still moves the focus to the desk afterwards: give the text its focus back (as the comment pop-up does) */
+    const S=TextEdit.on;
+    if(S) setTimeout(()=>{if(TextEdit.on===S&&document.activeElement!==S.ta) S.ta.focus({preventScroll:true});},0);
   },
   setW(o,p,v){delete o.auto;o.w=Math.max(o.size,v);fitText(o,0,0);},
   resizeDrag(e,k,o,p,v){
@@ -437,7 +447,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavable(o.text);
+  const bad=unsavableOf(o);
   if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
@@ -467,7 +477,7 @@ const TextEdit={
     Overlay.custom=vv=>this.draw(vv);
     Mode.set(this);
     ta.focus({preventScroll:true});
-    const pos=clamp(opt.caret??ta.value.length,0,ta.value.length);
+    const pos=graphemeSnap(ta.value,clamp(opt.caret??ta.value.length,0,ta.value.length));
     ta.setSelectionRange(pos,pos);
     Inspector.render();
   },
@@ -607,7 +617,7 @@ function pasteText(e,c){
   const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;
   e.preventDefault();
-  const cut=t.length>20000,t1=t.slice(0,20000);
+  const cut=t.length>20000,t1=cut?t.slice(0,graphemeSnap(t,20000)):t;
   let longest=0;
   for(const l of t1.split('\n')) if(l.length>longest) longest=l.length;
   const o=mkText(p,t1,longest<=70);

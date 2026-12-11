@@ -46,7 +46,7 @@ const Print={
   },
   async run(pages,dpi,note=()=>{}){
     document.getElementById('print-pages')?.remove();document.getElementById('print-css')?.remove();
-    const pdf=await Exp.doc(pages,'Preparing to print');
+    const nt={},pdf=await Exp.doc(pages,'Preparing to print',nt);
     if(!pdf) return false;
     const layer=h('div',{id:'print-pages','aria-hidden':'true'}),urls=[],sizes=[],low=!!(App.protect?.lock&&App.protect.print==='low');
     Busy.start('Preparing to print…');
@@ -73,6 +73,7 @@ const Print={
     document.body.classList.add('printing');
     window.addEventListener('afterprint',done,{once:true});
     try{window.print();}catch(e){done();toast('This view can’t print. Download the PDF (Ctrl+E) and print it from a PDF reader.',{kind:'err'});return false;}
+    if(nt.notes?.chars) toast(Out.charNote(nt.notes.chars,nt.notes.chars===1?'prints as':'print as'),{ms:9000});/* the toast doesn't print: head.html hides body>* in print media */
     return true;
   }
 };

@@ -70,9 +70,9 @@ function charW(ch,fam){
 /* Character boundaries of a text run, as fractions of its width */
 function pfx(it){
   if(it._pf) return it._pf;
-  const s=it.str,n=s.length,w=[];
-  let tot=0;
-  for(let i=0;i<n;i++){const c=charW(s[i],it.fam);w.push(c);tot+=c;}
+  const s=it.str,n=s.length,w=new Array(n).fill(0);
+  let tot=0,u=0;/* a cluster's width goes to its first unit, 0 to the rest, so no boundary falls inside it */
+  for(const g of graphemes(s)){const c=charW(g,it.fam);w[u]=c;tot+=c;u+=g.length;}
   const out=[0];
   let acc=0;
   for(let i=0;i<n;i++){acc+=w[i];out.push(tot>0?acc/tot:(i+1)/n);}
@@ -92,7 +92,7 @@ function charAt(items,P,maxD){
   if(!best||bd>(maxD??Infinity)) return null;
   const it=items[best.k],n=it.str.length;
   let c=0,cd=Infinity;
-  for(let i=0;i<=n;i++){const d=Math.abs(uAt(it,i)-best.ux);if(d<cd){cd=d;c=i;}}
+  for(const i of graphemeBounds(it.str)){const d=Math.abs(uAt(it,i)-best.ux);if(d<cd){cd=d;c=i;}}
   return {k:best.k,c};
 }
 /* The text between two character positions, in content order (the order a reader's selection follows) */
@@ -109,15 +109,23 @@ function quadsOf(items,segs){
   const L=[];
   let text='',pit=null;
   for(const s of segs){
-    const it=items[s.k],str=it.str;
+    const it=items[s.k],str=it.str,B=graphemeBounds(str);
+    let c0=s.c0,c1=s.c1;
+    if(B.length!==str.length+1){/* a selection or match edge inside a cluster covers the whole cluster */
+      while(c0>0&&!B.includes(c0)) c0--;
+      while(c1<str.length&&!B.includes(c1)) c1++;
+    }
     if(pit&&pit!==it){
       const same=Math.abs(pit.ang-it.ang)<1&&Math.abs(pit.uy-it.uy)<0.35*Math.min(pit.size,it.size);
       if(!same||it.ux-(pit.ux+pit.w)>0.18*it.size) text+=' ';
     }
-    text+=str.slice(s.c0,s.c1);pit=it;
-    let c0=s.c0,c1=s.c1;
+    text+=str.slice(c0,c1);pit=it;
     while(c0<c1&&/\s/.test(str[c0])) c0++;
     while(c1>c0&&/\s/.test(str[c1-1])) c1--;
+    if(B.length!==str.length+1){/* a cluster led by a space is trimmed whole */
+      while(c0<c1&&!B.includes(c0)) c0++;
+      while(c1>c0&&!B.includes(c1)) c1--;
+    }
     if(c1<=c0) continue;
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];
