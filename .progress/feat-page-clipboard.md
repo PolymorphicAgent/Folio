@@ -183,9 +183,15 @@ Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s,
 ## Review round 4 (the re-review of round 3: no findings in the code, one docs finding, two nits; the main session's own round)
 - [x] Docs: testing.md's v1.5.1 entry placed round 2's checks on pages of their own; now `pwq` holds the paste-wait checks, P4 has `cutCopyPg`, and round 3's sentence says where (b2), Q1 and Q2 sit.
 - [x] Nit 2 (a regression of Q2): a menu copy whose capture stopped before its write resolved left `loose` set, so a later Ctrl+V of anything in Organize pasted the older clip. `PageClip.last` is the newest non-local copy's stamp, committed or not, and only its write clears `loose`. Check after Q2 (fails on round 3's code: loose stays true and the older clip is pasted).
-- [x] Nit 1 not fixed, recorded as a gap (status.md, notes/documents.md): a put-back keeps a field name that a PDF inserted after the cut now has, the clash Insert PDF itself leaves with your own fields' names.
+- [x] Nit 1 not fixed, recorded as a gap (status.md, notes/documents.md; wording made exact in round 5): a put-back keeps a field name that a PDF brought in after the cut also has, when no field object holds the name any more.
 - [x] Suites on round 4: unit 620, server 64, browser 1205, 0 failed (mode 3, 997 s). The mutation run (round 3's guard, part 3) failed the new check (loose stayed true, the older clip was pasted); the same run also failed the backup check 'Replace what's here ... leaves exactly the backup's documents' once (r54.edit: the library's pages.pdf kept the newer local edit), which passed in the full run: a flake outside v1.5.1, noted for later.
-- [ ] Opus re-review of round 4's commit (main session).
+- [x] Opus re-review of round 4's commit (three areas, Sonnet skeptics): one should-fix, found by two reviewers (a refused write plus a stopped capture still left `loose` answering every paste with the older clip), and two docs nits (the gap's wording). The state area found nothing new.
+
+## Review round 5 (the re-review of round 4; the main session's own round)
+- [x] pcWants: `loose` counts only while the newest copy is pending or held (`pend || last===stamp`); once its capture stopped, the older clip is pasted only for its own stamp. Check after round 4's on `pwq` (write refused, capture failed): a paste of other text adds nothing and isn't taken, the older stamp still pastes.
+- [x] Docs: the gap's exact wording in status.md and notes/documents.md (deleted other holder or the PDF's own name; Insert PDF, Copy to document… or Move to document…; what Download writes in each case); testing.md places round 5's check.
+- [x] Mutation run (round 4's pcWants, part 3): the new check failed (the paste of other text was taken: 8 pages became 9), 237 passed, 1 failed; the backup flake didn't recur. Suites on round 5: unit 620, server 64, browser 1206, 0 failed (mode 3, 1071 s).
+- [ ] Opus re-review of round 5's commit (main session).
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
@@ -226,7 +232,7 @@ Round 2 ended at c6aaca3 with unit 620, server 64, browser 1197 (mode 3; 1106 s,
 - Review round 2, group B (P5, P6): a foreign paste's pcRename gets avoid=fieldNames() read after the fresh sources joined (taken0 still decides what is renamed); PageClip.mv.kept is a Map of name to the ids of the fields that held it at the cut, and the put-back counts a name kept only while one of them still holds it (an empty id set, a PDF field not taken over, stays kept while in use). Browser (part 3: 218 passed): P5 (cG.pdf with Hello and Hello_2, cH.pdf with Hello; the take-over steps around FormTake's quick path, whose fake event has no preventDefault; page.py exposes FormTake in __fi) and P6 (a freed and re-used name 'Shr' after the cut) in the put-back section. Docs: notes/documents.md, testing.md.
 
 ## Next step
-Opus re-review of round 4's commit (main session), then the main session's browser check and the release.
+Opus re-review of round 5's commit (main session); then the release (the main session's browser check passed on round 4's build).
 
 ## Gotchas
 (add what you learn)

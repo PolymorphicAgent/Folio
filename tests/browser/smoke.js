@@ -7292,6 +7292,25 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await pwq.waitForTimeout(400);
   {const a=await pwSt();
   ok('a menu copy whose capture failed before its write resolved: the write clears loose, and a later paste of other text pastes no older clip',!!r4Old&&r4s!==r4Old&&r4Mid.loose===true&&r4Mid.stamp===r4Old&&r4Loose===false&&r4Took===false&&a.n===r4n0.n&&a.h===r4n0.h,[r4Old,r4s,r4Mid,r4Loose,r4Took,a,r4n0]);}
+  /* Round 5: the newest copy's write refused and its capture failed: loose stays set but asks for nothing once that capture stopped,
+     so a paste of something else takes no older clip, and the older clip still pastes for its own stamp */
+  await pwFocusA();
+  const r5Old=await pwE(()=>__f.PageClip.stamp),r5n0=await pwSt();
+  await pwE(()=>{const f=__f;navigator.clipboard.writeText=()=>Promise.reject(new Error('round 5: the write is refused'));window.__r5Fm=f.FieldModel.get;f.FieldModel.get=()=>Promise.reject(new Error('round 5: the capture fails'));});
+  const r5s=await pwE(()=>{const f=__f,P=f.PageClip;P.menuCopy([f.App.pages[1]]);return P.last;});
+  await pwIdle();await pwq.waitForTimeout(100);
+  const r5Mid=await pwE(()=>({loose:__f.PageClip.loose,stamp:__f.PageClip.stamp,pend:!!__f.PageClip.pend}));
+  await pwE(()=>{__f.FieldModel.get=window.__r5Fm;});
+  await pwFocusA();await pwClear();
+  const r5Other=await pwPaste('Some text copied in another app');
+  await pwq.waitForTimeout(400);
+  const r5a=await pwSt();
+  const r5Own=await pwPaste(r5Old);
+  await pwq.waitForFunction(n=>__f.App.pages.length===n+1,r5n0.n,{timeout:5000}).catch(()=>{});
+  const r5b=await pwSt();
+  ok('a menu copy whose write was refused and whose capture failed: loose stays set but asks for nothing, a paste of other text adds nothing, and the older clip still pastes for its own stamp',
+    !!r5Old&&r5s!==r5Old&&r5Mid.loose===true&&r5Mid.stamp===r5Old&&!r5Mid.pend&&r5Other===false&&r5a.n===r5n0.n&&r5a.h===r5n0.h&&r5Own===true&&r5b.n===r5n0.n+1,[r5Old,r5s,r5Mid,r5Other,r5a,r5Own,r5b,r5n0]);
+  await pwE(()=>{navigator.clipboard.writeText=()=>Promise.resolve();});
   await pwq.close();
   /* P4: a cut whose other pages are gone ends as a copy with one toast */
   {

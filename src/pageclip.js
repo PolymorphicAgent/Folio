@@ -84,8 +84,9 @@ const pcNsOf=(k,src,nss)=>{const r=String(k).slice(src.length+1);for(const n of 
 
 /* The clipboard of pages: what is held. Read-only once committed (a paste starts from deep copies), and outside App, so it survives
    document switches and closes. stamp: the text written to the system clipboard; pend: a capture still running ({stamp,gen,done});
-   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the newest stamp is not (yet) on the system clipboard, so any paste asks for the newest copy;
-   last: the newest copy's stamp (not a local one), whether its capture committed or stopped: only its write clears loose. */
+   mv: after a cut, {ids,kept,used} for the put-back (a move); loose: the newest stamp is not (yet) on the system clipboard, so while that
+   copy is pending or held, any paste asks for it; last: the newest copy's stamp (not a local one), whether its capture committed or
+   stopped: only its write clears loose, and once its capture stopped, loose asks for nothing (pcWants). */
 const PageClip={stamp:null,pages:null,doc:null,cut:false,vals:null,recs:null,srcs:null,assets:null,loose:false,gen:0,pend:null,mv:null,last:null};
 const pcRestricted=()=>{
   if(!App.protect?.lock) return false;
@@ -391,8 +392,9 @@ document.addEventListener('cut',e=>{
 function pcWants(e){
   const t=(e.clipboardData?.getData('text/plain')||'').trim();
   if(!PageClip.held()) return null;
-  /* the newest copy's stamp is not on the clipboard (it could not be written): any paste asks for the newest copy */
-  if(PageClip.loose) return PageClip.pend?{stamp:PageClip.pend.stamp}:{};
+  /* the newest copy's stamp is not on the clipboard (not yet written, or refused): while that copy is pending or held, any paste asks
+     for it; once its capture stopped, the older clip is pasted only for its own stamp */
+  if(PageClip.loose&&(PageClip.pend||PageClip.last===PageClip.stamp)) return PageClip.pend?{stamp:PageClip.pend.stamp}:{};
   if(t&&(t===PageClip.stamp||t===PageClip.pend?.stamp)) return {stamp:t};
   return null;
 }
