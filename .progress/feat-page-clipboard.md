@@ -177,8 +177,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 
 - Review round 1, group D (R12-R15, D-nits): `pcCopy(q)` / `pcCopy3(q)` wait for the commit (pend clear, stamp changed) after Ctrl+C before a switch or stamp read (R12); the reverse Duplicate case (R13) uses a second duplicate D4 of A made after A's two deletions, Third note added to clipA.pdf (B's download now expects 2 notes per pasted page; the second-menu check expects 3 documents); R14 asserts the selection set-up and fails without the thumb pointerdown listener (seen: removed it, 'text selected earlier...' failed; the check's copy wait no longer crashes); R15 asserts one new text object 'some words', label 'Paste text', and the stamp as clipboard text adds pages and no text object; Ctrl+X check counts pages and steps. Code: the page menu leaves Cut, Copy to and Move to enabled on a limited document (they reach the Password toast; Cut still off when every page is selected), new browser check fails with the old disabled flag. pageclip.js header, extending.md and notes/documents.md say finish() and pend.done; testing.md has the v1.5.1 entry. Suites: unit 620, browser part 3 209.
 
+- Fix round verification (all three suites, one full run each after group D): unit 620 passed, server 64 passed, browser 1177 passed, 0 failed (mode 3, none known; known-failures.json is {}). Docs checked against the round (status, model, extending, files, decisions, notes/documents, notes/pdf-output, testing): nothing missing. Review round 1's checklist is ticked.
+
 ## Next step
-Review round 1 is done; the main session checks the whole branch (parts 1 and 2 not rerun for group D: only smoke.js part 3's section and pageclip.js's menu changed).
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 (add what you learn)
