@@ -1,4 +1,4 @@
-/* Page clipboard (v1.5.1): copying, cutting and pasting pages within a document and between open ones. This file so far holds the pure helpers; the clipboard itself (PageClip) follows. */
+/* Page clipboard (v1.5.1): copying, cutting and pasting pages within a document and between open ones. First the pure helpers (unit-tested), then PageClip: copy() takes a synchronous snapshot and finishes it asynchronously (finish(), whose promise is pend.done and the returned done); paste() waits for that, then place() puts the pages in; the native clipboard events, the menus and the second menu for another document come last. */
 
 /* ===== Page clipboard (pure, unit-tested) =====
    Plain objects in, new objects out: none of these functions changes its arguments.
@@ -404,10 +404,10 @@ Hooks.sidePaste=e=>{
     const L=menu0.call(this),T=PageSel.target(),n=T.length,s=n>1?` ${n} pages`:' page',i=L.findIndex(x=>x&&x.label&&x.label.startsWith('Duplicate'));
     L.splice(i+1,0,
       {label:'Copy'+s,kbd:MOD+'C',run:()=>PageClip.menuCopy(T)},
-      {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length||!!App.protect?.lock,run:()=>PageClip.cutPages(T,{side:!Org.on})},
+      {label:'Cut'+s,kbd:MOD+'X',disabled:n>=App.pages.length,run:()=>PageClip.cutPages(T,{side:!Org.on})},
       {label:'Paste',kbd:MOD+'V',disabled:!PageClip.held(),run:()=>PageClip.paste({stamp:PageClip.pend?.stamp||PageClip.stamp,side:!Org.on})},
-      {label:'Copy to document…',disabled:Docs.list.length<2||!!App.protect?.lock,run:()=>PageClip.sendMenu(false,T)},
-      {label:'Move to document…',disabled:Docs.list.length<2||!!App.protect?.lock||n>=App.pages.length,run:()=>PageClip.sendMenu(true,T)});
+      {label:'Copy to document…',disabled:Docs.list.length<2,run:()=>PageClip.sendMenu(false,T)},
+      {label:'Move to document…',disabled:Docs.list.length<2||n>=App.pages.length,run:()=>PageClip.sendMenu(true,T)});
     return L;
   };
 }

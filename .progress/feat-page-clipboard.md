@@ -140,11 +140,11 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - [x] R10 the writer's base is never a pasted source while the document's own sources have pages; a pasted base brings no attachments, scripts or metadata
 - [x] C-nits: fresh sources compared with their records in the same paste; the Move fallback toast in one sentence
 ### Group D: tests and docs
-- [ ] R12 copies wait for the commit before a switch or a stamp read
-- [ ] R13 the Duplicate's reverse case
-- [ ] R14 the text-selection check asserts its set-up and fails without the thumb pointerdown listener
-- [ ] R15 the thumb-focused text paste lands on the page
-- [ ] D-nits: the Ctrl+X check's counts; docs say finish() and pend.done; restricted-document menu items reach the Password toast; testing.md's v1.5.1 entry
+- [x] R12 copies wait for the commit before a switch or a stamp read
+- [x] R13 the Duplicate's reverse case
+- [x] R14 the text-selection check asserts its set-up and fails without the thumb pointerdown listener
+- [x] R15 the thumb-focused text paste lands on the page
+- [x] D-nits: the Ctrl+X check's counts; docs say finish() and pend.done; restricted-document menu items reach the Password toast; testing.md's v1.5.1 entry
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - Touch and stylus: the page menu by long press on a thumbnail and on an Organize card (a long press may start a drag).
@@ -175,8 +175,10 @@ Main (v1.4.0) was merged in at 705261a before this round (no conflicts; unit 617
 - Review round 1, group C (R7-R10, C-nits): place() keeps the destination's own source map (`M`), unload() deletes from it and marks `dead` (reuse skips dead sources), rebuilds FormNames only when the destination is still in front; finish() uses getAnnotations({intent:'any'}); a foreign paste awaits FormNames.q and takes `taken0=fieldNames()` before its fresh sources join FormNames, and pcRename uses it; fresh sources are compared with their own records (freshRecs); build() picks the base among sources without clipFrom while any has pages, a pasted base gets cleanDoc with js+files and writeInfo drops XMP/Info extras; the Move fallback toast is one sentence. Docs: notes/pdf-output.md (lines 6 and 42). Browser: section 'review round 1, group C' (part 3, before step 4: R10 x2, R8, R9 x3, R7); all but the R8 variant with only Hidden fail on the old code (R8 fails with a NoView annotation: PDF.js 'display' still lists a Hidden one, so the reviewer's Hidden case was half right; 'any' covers NoView). Suites: unit 620, browser part 2 461, part 3 206.
   Not tested: the fresh-source-records nit (two stubs of one paste with equal bytes), by code only.
 
+- Review round 1, group D (R12-R15, D-nits): `pcCopy(q)` / `pcCopy3(q)` wait for the commit (pend clear, stamp changed) after Ctrl+C before a switch or stamp read (R12); the reverse Duplicate case (R13) uses a second duplicate D4 of A made after A's two deletions, Third note added to clipA.pdf (B's download now expects 2 notes per pasted page; the second-menu check expects 3 documents); R14 asserts the selection set-up and fails without the thumb pointerdown listener (seen: removed it, 'text selected earlier...' failed; the check's copy wait no longer crashes); R15 asserts one new text object 'some words', label 'Paste text', and the stamp as clipboard text adds pages and no text object; Ctrl+X check counts pages and steps. Code: the page menu leaves Cut, Copy to and Move to enabled on a limited document (they reach the Password toast; Cut still off when every page is selected), new browser check fails with the old disabled flag. pageclip.js header, extending.md and notes/documents.md say finish() and pend.done; testing.md has the v1.5.1 entry. Suites: unit 620, browser part 3 209.
+
 ## Next step
-Review round 1, group D.
+Review round 1 is done; the main session checks the whole branch (parts 1 and 2 not rerun for group D: only smoke.js part 3's section and pageclip.js's menu changed).
 
 ## Gotchas
 (add what you learn)
