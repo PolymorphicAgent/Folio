@@ -187,13 +187,14 @@ function stdText(s,ok){
    Folio writes glyphs one by one without shaping, so a script that needs shaping or runs right to left is always a picture, whatever the fonts hold. */
 const PU_RTL_SC=['Hebr','Arab','Syrc','Thaa','Nkoo','Samr','Mand','Adlm','Rohg','Mend','Phnx','Armi','Avst','Prti','Phli','Phlp','Lydi','Nbat','Palm','Hatr','Cprt','Sogd','Sogo','Elym','Chrs','Yezi','Mani','Orkh','Hung','Merc','Mero','Khar'];
 const PU_SHAPE_SC=['Deva','Beng','Guru','Gujr','Orya','Taml','Telu','Knda','Mlym','Sinh','Thai','Laoo','Khmr','Mymr','Tibt','Mong','Java','Bali','Sund','Batk','Bugi','Cham','Kthi','Limb','Lana','Talu','Tale','Tavt','Lepc','Rjng','Saur','Kali','Phag','Brah','Takr','Cakm','Shrd','Gran','Newa','Sidd','Khoj','Modi','Tirh','Ahom','Bhks','Marc','Gonm','Soyo','Zanb','Diak','Kawi','Sind'];
+const puSc=(names,prop)=>names.filter(n=>{try{new RegExp('\\p{'+prop+'='+n+'}','u');return true;}catch(e){return false;}});/* a browser that doesn't know a script name leaves it out instead of failing the whole page */
 const PU_RX={
-  rtlSc:new RegExp('[\\p{sc='+PU_RTL_SC.join('}\\p{sc=')+'}]','u'),/* a letter of these scripts is strong R or AL */
-  rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u066D\u06D4\u07FA]/,
+  rtlSc:new RegExp('[\\p{sc='+puSc(PU_RTL_SC,'sc').join('}\\p{sc=')+'}]','u'),/* a letter of these scripts is strong R or AL */
+  rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u0640\u066D\u06D4\u07FA\uFDFC]/,/* strong R or AL outside the letters: the Arabic tatweel and rial sign are Common, not Arabic, to the script test */
   an:/[\u0600-\u0605\u0660-\u0669\u066B\u066C\u06DD\u08E2\u{10E60}-\u{10E7E}]/u,/* Arabic-indic digits and signs (bidi class AN) */
   letter:/[\p{L}\p{Nl}\u200E]/u,
-  shape:new RegExp('[\\p{scx='+PU_SHAPE_SC.join('}\\p{scx=')+'}]','u'),
-  shapeOf:PU_SHAPE_SC.map(x=>new RegExp('[\\p{scx='+x+'}]','u')),
+  shape:new RegExp('[\\p{scx='+puSc(PU_SHAPE_SC,'scx').join('}\\p{scx=')+'}]','u'),
+  shapeOf:puSc(PU_SHAPE_SC,'scx').map(x=>new RegExp('[\\p{scx='+x+'}]','u')),
   gone:/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u2060\uFEFF\u2028\u2029]/g,/* never drawn, whatever the context */
   bidi:/^[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* a bidi control: dropped outside a stretch, kept for drawing inside one */
   explicit:/^[\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* the ones that make the rest of the line one stretch */

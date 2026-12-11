@@ -470,6 +470,7 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('picUnits: trailing punctuation stays inside, trailing whitespace outside',K(AR+' 5.')==='p:'+AR+' 5.'&&K(AR+'!')==='p:'+AR+'!'&&K(AR+'  ')==='p:'+AR+'|t:  ');
  ok('picUnits: a line with an RLM is one stretch from it (or from the first letter) to the end',K('abc\u200Fdef')==='t:abc|p:\u200Fdef'&&K('ab '+AR+'\u200F cd')==='t:ab |p:'+AR+'\u200F cd'&&K('x\u202Bya')==='t:x|p:\u202Bya');
  ok('picUnits: a thin space inside an Arabic phrase is part of its unit',K(AR+'\u2009'+AR2)==='p:'+AR+'\u2009'+AR2);
+ ok('picUnits: an Arabic tatweel at the end of a word stays in its stretch (it is strong AL, though Common to the script test)',K('مرحبـ')==='p:مرحبـ');
  ok('picUnits: a ZWNJ inside a Persian word is kept in s and d',J(U('\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645').map(u=>[u.k,u.s,u.d]))===J([['pic','\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645','\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645']]));
  ok('picUnits: a narrow no-break space outside a stretch is a gap, joined with its neighbours',J(U('a\u202Fb').map(u=>[u.k,u.s]))===J([['text','a'],['gap','\u202F'],['text','b']])&&K('a\u2009\u2009b')==='t:a|g:\u2009\u2009|t:b'&&K('a\u00A0b')==='t:a\u00A0b');
  ok('picUnits: ZWSP, LRM, BOM and a word joiner outside a stretch are dropped',K('a\u200Bb\u200Ec\uFEFFd\u2060e')==='t:abcde'&&K('x\u2028\u2029y')==='t:xy');
