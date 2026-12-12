@@ -5636,6 +5636,10 @@ print(json.dumps(out))`);
    ok('a zero or unreadable length is refused',g1c.P.join()===g1.P.join()&&g1c.u===g1.u,g1c);
    await eS(()=>__f.History.undoNow());await pS.waitForTimeout(150);
    const gU=await getS(idD);ok('undo puts the length back',gU.P.join()===g0.P.join(),[g0,gU]);
+   /* an irregular length shows trimmed to 4 decimals; Enter in the untouched field must not round the line to what it shows */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,171.3,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   const r0=await getS(idD),rShown=(await inpS())[2][1];await typeS('Length',rShown);const r1=await getS(idD);
+   ok('Enter in an untouched Length that shows a rounded value leaves the line exactly as it was',r1.u===r0.u&&r1.P.join()===r0.P.join()&&/^9\.9028$/.test(rShown),[rShown,r0,r1]);
    /* improvement C: a 2 in distance answered 5 cm gives 1 in = 2.5 cm; undo returns the scale and the Inspector shows it */
    await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,244,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
    const c0=await getS(idD);await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(5,'cm');const c1=await getS(idD);iS=await inpS();
