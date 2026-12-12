@@ -509,11 +509,11 @@ Group D, redaction:
 - [x] RV7 (must-fix) a document-wide pass blanks cleared codes no holder draws (other pages, group forms, /AP), Extract's record-only pass included
 - [x] RV8 (must-fix) a split picture's head and tail are redacted together
 Group E, the writers' checks:
-- [ ] RV9 the inline gap's TJ number is checked
-- [ ] RV10 the garden inline edit is checked to be inline (pool Tf inside the line's BT, no cover, no extra BT)
-- [ ] RV11 the header's word after the vowelled Arabic is measured against the screen
-- [ ] RV12 the form field's '?' notes: Print's plural, Page images, Text export, the field's /AP
-- [ ] RV13 the watermark's pictures use the browser's default kerning, as the screen does
+- [x] RV9 the inline gap's TJ number is checked
+- [x] RV10 the garden inline edit is checked to be inline (pool Tf inside the line's BT, no cover, no extra BT)
+- [x] RV11 the header's word after the vowelled Arabic is measured against the screen
+- [x] RV12 the form field's '?' notes: Print's plural, Page images, Text export, the field's /AP
+- [x] RV13 the watermark's pictures use the browser's default kerning, as the screen does
 Group F, the gate, the roadmap's claims, the docs:
 - [x] RV14 the font gate: testing.md says what the code does; one picGate skips the later colour and pixel rows
 - [x] RV15 a flag row and a Find row; the roadmap's Tests line lists only what exists
@@ -554,6 +554,11 @@ Group F, the gate, the roadmap's claims, the docs:
 - Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
 
 ## Next step
+Opus re-review of the fix round (main session).
+
+Test run after review round 1 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1209 passed, 0 failed, no skips (the three parts 509 + 558 + 144 = 1211, as each part adds its own no-page-errors check). Docs checked against the round (status, text-and-fonts, pdf-output, testing, files already match); testing.md now says 1209 for the full run.
+
+History:
 Review round 1, group A (RV1) done: PU_RX.shape and picShaped use Script (sc); shapeOf holds sc and scx per script, scx only extends a run. Unit rows (3 fail without the fix) and a smoke.js PdfFonts.use check (part 2, 539/0; not mutated back out, it rests on the same picShaped the unit rows prove). No docs mention the test. Next: group B (RV2).
 
 Review round 1, group B (RV2, RV3, RV4) done: picText split into picBase (NFC, removals, Zs; joiners and whitespace kept) and picTail (trailing joiners), picCT is picBase, picPlan shares picCut between the right-to-left branch and a new left-to-right branch for text over 63 units (clusters in logical order, no reversal); the tail strip is applied once to the whole text and to each slice. picClusters sets the font shorthand first, then fontVariantLigatures and fontKerning. Checks: a unit row (picBase/picTail), four smoke.js rows in part 2 (Persian ZWNJ in the ToUnicode text, picPlan on Thai, Thai with ZWSP, Tibetan and Khmer, the saved file's glyphs and no "?" note, the span's computed kerning); all four fail on the old code (539/4), pass on the new (543/0); unit 699/0. Next: group C (RV5, RV6).
