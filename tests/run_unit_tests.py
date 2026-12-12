@@ -121,6 +121,7 @@ def build_harness():
         between(comments, '/* ===== Comment geometry', '/* ===== end of comment geometry'),
         func(viewer, 'hidBox'), func(viewer, 'gateCtx'),
         between(pdfimages, '/* ===== Image placements', '/* ===== end of image placements'),
+        between(read('pathsnap.js'), '/* ===== PDF paths (pure', '/* ===== end of PDF paths'),
         "const ObjTypes={redbox:{noSelect:true},patch:{noSelect:true}};const selectable=o=>!ObjTypes[o.type]?.noSelect;",
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
@@ -885,6 +886,80 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('xfStep: a form without a matrix keeps the transform, and a form, a group and their ends are balanced',(()=>{const X=xfNew();xfStep(X,O.paintFormXObjectBegin,[null,null],O);xfStep(X,O.beginGroup,[{}],O);xfStep(X,O.transform,[3,0,0,3,0,0],O);xfStep(X,O.endGroup,[],O);xfStep(X,O.paintFormXObjectEnd,[],O);xfStep(X,O.restore,[],O);return X.T.join()==='1,0,0,1,0,0'&&X.st.length===0;})());
    const Q=imagePlacements([O.paintFormXObjectBegin,O.paintImageXObject],[[new Float32Array([2,0,0,2,10,10]),[0,0,1,1]],['a',1,1]],O);
    ok('imagePlacements: an image in a form whose matrix is a Float32Array is placed',Q.length===1&&Q[0].q.join()==='10,12,12,12,10,10,12,10',Q.map(g=>g.q));}
+  // --- v1.6.0 step 4b: the path walker and the segment grid, in PDF.js 3.11's and 5's operator lists
+  {const O={...OPS_STANDIN};
+   /* prims: ['m',x,y] ['l',x,y] ['c',x1,y1,x2,y2,x,y] ['v',x2,y2,x,y] ['y',x1,y1,x,y] ['h'] ['re',x,y,w,h] ['q',cx,cy,x,y] (5 only) */
+   const c3=pr=>{const ops=[],nums=[];for(const [k,...a] of pr){if(k==='m') ops.push(O.moveTo);else if(k==='l') ops.push(O.lineTo);else if(k==='c') ops.push(O.curveTo);else if(k==='v') ops.push(O.curveTo2);else if(k==='y') ops.push(O.curveTo3);else if(k==='h') ops.push(O.closePath);else if(k==='re') ops.push(O.rectangle);else throw new Error(k);nums.push(...a);}return [ops,nums,[0,0,0,0]];};
+   const c5=pr=>{const d=[];let cx=0,cy=0;for(const [k,...a] of pr){if(k==='m'||k==='l'){d.push(k==='m'?0:1,a[0],a[1]);cx=a[0];cy=a[1];}else if(k==='c'){d.push(2,...a);cx=a[4];cy=a[5];}else if(k==='v'){d.push(2,cx,cy,...a);cx=a[2];cy=a[3];}else if(k==='y'){d.push(2,a[0],a[1],a[2],a[3],a[2],a[3]);cx=a[2];cy=a[3];}else if(k==='q'){d.push(3,...a);cx=a[2];cy=a[3];}else if(k==='h') d.push(4);else if(k==='re') d.push(0,a[0],a[1],1,a[0]+a[2],a[1],1,a[0]+a[2],a[1]+a[3],1,a[0],a[1]+a[3],4);}return new Float32Array(d);};
+   const PAINT=['stroke','closeStroke','fill','eoFill','fillStroke','eoFillStroke','closeFillStroke','closeEOFillStroke','endPath'];
+   const build=(items,fmt)=>{const fn=[],ar=[];let pend=[];
+     for(const [o,a] of items){
+       if(o==='path'){if(fmt===3){fn.push(O.constructPath);ar.push(c3(a));}else pend.push(...a);}
+       else if(fmt===5&&PAINT.includes(o)){fn.push(O.constructPath);ar.push(pend.length?[O[o],[c5(pend)],null]:[O[o],[null],null]);pend=[];}
+       else{if(fmt===3||o!=='clip'||true){fn.push(O[o]);ar.push(a||[]);}}
+     }
+     return [fn,ar];};
+   const walk=(items,fmt,opt,stop)=>{const [fn,ar]=build(items,fmt),st=pathNew(opt);pathWalk(fn,ar,O,st,stop);return st;};
+   const rows=st=>{const r=[];for(let i=0;i<st.fl.length;i++) r.push([0,1,2,3].map(j=>+st.out[4*i+j].toFixed(3)).join(',')+':'+st.fl[i]);return r;};
+   const both=(items,opt)=>[3,5].map(f=>rows(walk(items,f,opt)));
+   const same=(items,opt)=>{const [a,b]=both(items,opt);return a.join('|')===b.join('|')?a:null;};
+   const sq=[['m',0,0],['l',10,0],['l',10,5],['l',0,5]];
+   ok('pathWalk: a stroked line is a segment with both ends vertices, in 3.11 and 5',JSON.stringify(same([['path',[['m',1,2],['l',4,6]]],['stroke']]))==='["1,2,4,6:3"]',both([['path',[['m',1,2],['l',4,6]]],['stroke']]));
+   ok('pathWalk: endPath drops the path, a clip-only path (W n) drops too, and W S strokes it',(()=>{const l=[['path',[['m',0,0],['l',5,5]]]];return same([...l,['endPath']]).length===0&&same([...l,['clip'],['endPath']]).length===0&&same([...l,['clip'],['stroke']]).length===1;})());
+   ok('pathWalk: a rectangle (3.11 re) and m l l l h (5) give the same four sides, all vertices',(()=>{const r=same([['path',[['re',2,3,10,5]]],['stroke']]);return !!r&&r.length===4&&r.every(s=>s.endsWith(':3'))&&r.includes('2,3,12,3:3')&&r.includes('2,8,2,3:3');})());
+   ok('pathWalk: curve, v and y end where they should, their inside is not a vertex, and 3.11 and 5 agree',(()=>{
+     const r=same([['path',[['m',0,0],['c',0,10,10,10,10,0],['v',20,10,20,0],['y',20,-10,30,0]]],['stroke']]);
+     if(!r) return false;
+     const v=r.filter(s=>s.endsWith(':1')||s.endsWith(':2')||s.endsWith(':3')).length,inner=r.filter(s=>s.endsWith(':0')).length;
+     return r.length>=6&&v>=6&&inner>0&&r[0].startsWith('0,0,')&&r[r.length-1].includes(',30,0:');})(),both([['path',[['m',0,0],['c',0,10,10,10,10,0]]],['stroke']]));
+   ok('pathWalk: v and y in the middle of a path continue from the right point (a segment after them starts where they end)',(()=>{const r=same([['path',[['m',0,0],['l',10,0],['v',20,10,20,0],['l',30,0]]],['stroke']]);return !!r&&r[r.length-1]==='20,0,30,0:3';})());
+   ok('pathWalk: m m l is one segment from the second moveTo',JSON.stringify(same([['path',[['m',1,1],['m',5,5],['l',9,5]]],['stroke']]))==='["5,5,9,5:3"]');
+   ok('pathWalk: closing edges: S leaves an open path open, s closes it, f closes every subpath, h closes in the path itself',(()=>{
+     const P=[['m',0,0],['l',10,0],['l',10,10]],Q=[...P,['m',20,0],['l',30,0],['l',30,10]];
+     return same([['path',P],['stroke']]).length===2&&same([['path',P],['closeStroke']]).length===3&&same([['path',Q],['fill']]).length===6&&same([['path',Q],['closeStroke']]).length===5&&same([['path',[...P,['h']]],['stroke']]).length===3&&same([['path',[['m',0,0],['l',5,5]]],['fill']]).length===1;})());
+   ok('pathWalk: two paths in a row do not leak into each other, and a path with only a moveTo is nothing',same([['path',[['m',0,0],['l',1,1]]],['stroke'],['path',[['m',5,5]]],['stroke']]).length===1);
+   ok('pathWalk: a 5 path with no points ([null] buffer) is ignored, and a quadratic code 3 is read to its end and the codes after it',(()=>{
+     const st=walk([['path',[['m',0,0],['q',5,10,10,0],['l',20,0]]],['stroke']],5),e=walk([['stroke']],5);
+     const r=rows(st);return e.fl.length===0&&r.length>=3&&r[r.length-1]==='10,0,20,0:3'&&r[0].startsWith('0,0,')&&st.fl.length>=3;})());
+   ok('pathWalk: a path split across save, constructPath and restore keeps its current point (3.11 in a text object)',(()=>{
+     const items=[['beginText'],['save'],['path',[['m',10,10]]],['restore'],['save'],['path',[['l',50,10]]],['restore'],['stroke'],['endText']];
+     const r=rows(walk(items,3));return JSON.stringify(r)==='["10,10,50,10:3"]';})());
+   ok('pathWalk: save, cm and restore move the points, and a form matrix as an Array or a Float32Array is the same',(()=>{
+     const base=[['path',[['m',0,0],['l',5,0]]],['stroke']];
+     const a=rows(walk([['save'],['transform',[2,0,0,2,10,10]],...base,['restore']],3)),
+       f=m=>rows(walk([['paintFormXObjectBegin',[m,[0,0,9,9]]],...base,['paintFormXObjectEnd']],3));
+     return a[0]==='10,10,20,10:3'&&f([2,0,0,2,10,10])[0]==='10,10,20,10:3'&&f(new Float32Array([2,0,0,2,10,10]))[0]==='10,10,20,10:3'&&rows(walk([...base],5)).join()==='0,0,5,0:3';})());
+   ok('pathWalk: an optional-content group that is hidden, nested in another marked content, hides its paths until its end',(()=>{
+     const L=[['path',[['m',0,0],['l',1,0]]],['stroke']],vis=d=>d!=='hid',
+       it=[['beginMarkedContentProps',[{name:'Span'},{}]],['beginMarkedContentProps',['OC','hid']],['beginMarkedContent',['X']],...L,['endMarkedContent'],...L,['endMarkedContent'],...L,['endMarkedContent'],...L];
+     return [3,5].every(f=>rows(walk(it,f,{vis})).length===2)&&[3,5].every(f=>rows(walk([['beginMarkedContentProps',['OC','ok']],...L,['endMarkedContent']],f,{vis})).length===1)&&rows(walk(it.slice(1,2).concat(L),3)).length===1;})());
+   ok('pathWalk: a stroke at CA 0 is skipped, a fill at CA 0 (ca 1) is kept, a fill and stroke only when both are 0',(()=>{
+     const L=[['path',[['m',0,0],['l',10,0],['l',10,10]]]],g=(CA,ca)=>['setGState',[[['CA',CA],['ca',ca]]]],n=(p,CA,ca)=>[3,5].map(f=>walk([['save'],g(CA,ca),...L,[p]],f).fl.length).join();
+     return n('stroke',0,1)==='0,0'&&n('fill',0,1)==='3,3'&&n('fill',1,0)==='0,0'&&n('fillStroke',0,1)==='3,3'&&n('fillStroke',1,0)==='3,3'&&n('fillStroke',0,0)==='0,0'&&n('stroke',1,0)==='2,2';})());
+   ok('pathWalk: segments wholly outside the bounds are dropped, one that crosses them is kept',(()=>{
+     const r=rows(walk([['path',[['m',-100,5],['l',-90,5],['l',50,5],['m',500,500],['l',600,600]]],['stroke']],3,{bounds:[0,0,100,100]}));return r.length===1&&r[0]==='-90,5,50,5:3';})());
+   ok('pathWalk: with a small cap the walk stops inside one constructPath, truncated, with exactly the cap kept',(()=>{
+     const pts=[['m',0,0]];for(let i=1;i<=10;i++) pts.push(['l',i,i*i]);
+     return [3,5].every(f=>{const st=walk([['path',pts],['stroke'],['path',[['m',100,100],['l',101,101]]],['stroke']],f,{cap:5});return st.trunc&&st.done&&st.fl.length===5&&rows(st).every(s=>!s.startsWith('100,100'));});})());
+   ok('pathWalk: stopping every step and resuming gives the same segments as one pass, in both formats, mid-constructPath too',(()=>{
+     const items=[['path',[['m',0,0],['l',10,0],['c',10,5,20,5,20,0],['re',30,0,5,5],['h'],['v',50,5,50,0]]],['stroke'],['save'],['transform',[1,0,0,1,5,5]],['path',[['m',0,0],['l',3,3],['l',3,9]]],['closeStroke'],['restore'],['path',[['m',1,1],['l',2,2]]],['fill']];
+     return [3,5].every(f=>{const one=rows(walk(items,f)),[fn,ar]=build(items,f),st=pathNew({every:1});let pauses=0;while(!pathWalk(fn,ar,O,st,()=>{pauses++;return true;})){if(pauses>5000) return false;}
+       return pauses>10&&rows(st).join('|')===one.join('|')&&one.length>10;});})());
+   {const R=(n,seed=7)=>{let s=seed;const r=()=>(s=(s*16807)%2147483647)/2147483647;return Array.from({length:n},()=>[r()*600,r()*800,r()*30-15,r()*30-15]);};
+    const mk=(S,flag=3)=>{const F=new Float32Array(S.length*4),fl=new Uint8Array(S.length).fill(flag);S.forEach(([x,y,dx,dy],i)=>{F[4*i]=x;F[4*i+1]=y;F[4*i+2]=x+dx;F[4*i+3]=y+dy;});return {F,fl};};
+    const S=R(3000),{F,fl}=mk(S),g=segGrid(F,fl);
+    const brute=(x,y,r)=>{let n=0;for(let i=0;i<S.length;i++){const ax=F[4*i],ay=F[4*i+1],ex=F[4*i+2]-ax,ey=F[4*i+3]-ay,L=ex*ex+ey*ey,t=L<1e-12?0:Math.max(0,Math.min(1,((x-ax)*ex+(y-ay)*ey)/L));if(Math.hypot(ax+ex*t-x,ay+ey*t-y)<=r) n++;}return n;};
+    let agree=true;const Q=R(150,11);
+    for(const [x,y] of Q){const got=gridNear(g,x,y,7).segs.length/4;if(got!==brute(x,y,7)){agree=false;break;}}
+    ok('segGrid and gridNear: 150 queries over 3000 random segments give what a brute-force scan gives',agree&&g.gx*g.gy<=65536);
+    const V=mk([[10,10,30,0],[100,100,0,0.0001]]),gv=segGrid(V.F,new Uint8Array([2,3]));
+    ok('gridNear: only flagged ends are vertices (a curve\u2019s inside is not), the segment is there for edge snapping, and a far query is empty',(()=>{const a=gridNear(gv,10.5,10.5,3),b=gridNear(gv,40.5,10.5,3),c=gridNear(gv,300,300,50);return a.pts.length===0&&a.segs.length===4&&b.pts.join()==='40,10'&&c.segs.length===0&&c.pts.length===0;})());
+    const H=mk([[0,0,100,0],[0,0,0,100]]),gh=segGrid(H.F,H.fl);
+    ok('gridNear: a long segment is found from every cell it crosses, at cell borders too',[0,7.9,8,8.1,16,40,64,99.9].every(x=>gridNear(gh,x,2,3).segs.length>=4)&&gridNear(gh,50,50,3).segs.length===0);
+    const d=gridNear(segGrid(...(()=>{const m=mk([[5,5,10,0],[5,5,0,10],[15,5,0,5]]);return [m.F,m.fl];})()),5,5,2);
+    ok('gridNear: a shared vertex is reported once, with both its segments',d.pts.join()==='5,5'&&d.segs.length===8,d);
+    ok('segGrid: building in steps (stop at every check) gives the same grid as in one go, an empty list is fine',(()=>{const a=segGridNew(F,fl);let n=0;while(!segGridRun(a,()=>{n++;return true;})){if(n>100000) return false;}const b=segGrid(F,fl),e=segGrid(new Float32Array(0),new Uint8Array(0));return n>0&&a.idx.join()===b.idx.join()&&a.start.join()===b.start.join()&&gridNear(e,0,0,5).segs.length===0;})());}
+  }
   {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};
    ok('measurement math: lengths, areas, a scale, decimals and separators',near(mLen([0,0,3,4,3,10]),11)&&near(mArea(sq),5184)&&mText('dist',[0,0,72,0],M_DEF)==='1.00 in'&&mText('dist',[0,0,144,0],S10)==='20.00 ft'&&mText('area',sq,S10)==='100.00 ft\u00b2'&&mText('perim',[0,0,72,0,72,72],{...S10,prec:0})==='20 ft'&&mText('dist',[0,0,7200,0],{pv:1,pu:'in',rv:1,ru:'in',prec:1})==='100.0 in'&&mNum(1234567.891,2)==='1,234,567.89'&&mText('dist',[0,0,25.4*72/25.4*10,0],{pv:10,pu:'mm',rv:1,ru:'m',prec:3})!==''&&mScaleStr(S10)==='1 in = 10 ft'&&mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})==='2.5 cm = 100 m',[mText('area',sq,S10),mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})]);
    const c1=mCalib(72,10,'ft','in'),c2=mCalib(3.7795,1.33,'mm','mm');

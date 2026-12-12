@@ -5822,6 +5822,28 @@ print(json.dumps(out))`);
    const w2=await eW(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=M.make(p,'dist',[50,50,150,50]);f.setTool('select');__fm.ImgModel.cache.clear();__fm.TextModel.cache.clear();M.dropCands();M.failedModels.clear();const a=!__fm.ImgModel.peek(p);f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,1200));return {a,img:!!__fm.ImgModel.peek(p),txt:!!__fm.TextModel.peek(p)};});
    ok('choosing a Measure tool, and selecting a measurement, load the visible pages\u2019 images and text ahead of the first pick',w1.a&&w1.img&&w1.txt&&w2.a&&w2.img&&w2.txt,[w1,w2]);
    await pW.close();}
+  /* ----- v1.6.0 step 4b: PathModel, the lines of a page's own content (D3) ----- */
+  {const pX=await b.newPage({viewport:{width:1300,height:900}});pX.on('pageerror',e=>errs.push(e.message));
+   await pX.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eX=(f,a)=>pX.evaluate(f,a);
+   await pX.goto('http://127.0.0.1:'+HP+'/index.html');await pX.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcX]=await Promise.all([pX.waitForEvent('filechooser'),pX.click('#hmain .tile[data-act="open"]')]);await fcX.setFiles(path.join(D7,'crink.pdf'));
+   await pX.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   /* crink.pdf page 1: four filled polygons of 40, 48, 30 and 5 corners (the second at ca 0.4, the third under a cm) and a shape with a curve;
+      page 2 has a CropBox, so its points are relative to the crop */
+   const xa=await eX(async()=>{const f=__f,M=__fm.PathModel,p=f.App.pages[0],pre=[!M.peek(p),!M.has(p)];
+     const m=await M.get(p),near=(x,y)=>{const r=__fm.gridNear(m.grid,x,y,0.5);return r.pts.some((v,i)=>i%2===0&&Math.abs(v-x)<0.01&&Math.abs(r.pts[i+1]-y)<0.01);};
+     return {pre,n:m.n,trunc:m.trunc,v:[near(80,138),near(90,338),near(400,192)],same:M.peek(p)===m,slice:M.stats.maxSlice,far:__fm.gridNear(m.grid,5,5,3).segs.length};});
+   ok('PathModel: nothing before the load; crink.pdf page 1 has its polygons\u2019 sides and curve (128 to 142 segments), the vertices sit where the file puts them (a cm and a ca too), peek returns the model',xa.pre.every(Boolean)&&xa.n>=128&&xa.n<=142&&!xa.trunc&&xa.v.every(Boolean)&&xa.same&&xa.far===0,xa);
+   ok('PathModel: a walk and a grid build run in slices well under 50 ms',xa.slice<50,xa.slice);
+   const xb=await eX(async()=>{const f=__f,M=__fm.PathModel,p=f.App.pages[1],m=await M.get(p),r=__fm.gridNear(m.grid,64,352,0.5);
+     return {n:m.n,v:r.pts.some((v,i)=>i%2===0&&Math.abs(v-64)<0.01&&Math.abs(r.pts[i+1]-352)<0.01)};});
+   ok('PathModel: a cropped page\u2019s points are relative to its CropBox (the first corner of its polygon at 64,352)',xb.n>=40&&xb.v,xb);
+   const xc=await eX(async()=>{const f=__f,M=__fm.PathModel,p0=f.App.pages[0],p1=f.App.pages[1];M.map.clear();M.max=1;await M.get(p0);await M.get(p1);const a=!M.peek(p0)&&!!M.peek(p1)&&M.map.size===1;M.max=12;M.map.clear();
+     const g0=M.gen,pr=M.get(p1);__fi.bus.emit('reset');const m=await pr;
+     return {a,reset:M.gen===g0+1&&M.map.size===0&&m===null&&!M.peek(p1)};});
+   ok('PathModel: at most max pages are kept (the oldest goes), and a build that outlives a reset writes nothing',xc.a&&xc.reset,xc);
+   await pX.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
