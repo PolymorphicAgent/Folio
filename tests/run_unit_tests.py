@@ -89,7 +89,9 @@ def build_harness():
     fillsign, redact, forms = read('fillsign.js'), read('redact.js'), read('forms.js')
     organize, save, formsave, streams, pdffonts, twins, pagetools = read('organize.js'), read('save.js'), read('formsave.js'), read('streams.js'), read('pdffonts.js'), read('twins.js'), read('pagetools.js')
     cline = lambda s, start: next(l for l in s.split('\n') if l.startswith(start))
+    standin = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ops-standin.json'), encoding='utf-8').read()
     js = [
+        'const OPS_STANDIN=' + standin.strip() + ';',
         "const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));",
         "let Units={u:'in'};",
         "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
@@ -280,13 +282,21 @@ ok('smooth paths',smoothPath([0.5,0.5],10,10)==='M5 5h0.01'&&smoothPath([0,0,1,1
 ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9.5')&&headSvg('none',0,0,1,1,'#000')==='');
 
 // --- Chrome ink (v1.3.2): the scan of an operator list, in PDF.js 3.11's and 5's shapes
-{const OPS={save:10,restore:11,transform:12,moveTo:13,lineTo:14,curveTo:15,closePath:18,rectangle:19,stroke:20,closeStroke:21,fill:22,eoFill:23,fillStroke:24,eoFillStroke:25,closeFillStroke:26,closeEOFillStroke:27,endPath:28,
-   beginMarkedContent:69,beginMarkedContentProps:70,endMarkedContent:71,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,constructPath:91};
+{const OPS={...OPS_STANDIN};
  const sq=(x,y)=>[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.lineTo,OPS.closePath],[x,y,x+10,y,x+10,y+5,x,y+5]];
  /* 3.11: a constructPath of [ops, numbers], then a paint op of its own */
  const v3=(items)=>{const fn=[],ar=[];for(const [o,a] of items){if(o==='path'){fn.push(OPS.constructPath);ar.push([a[0],a[1],[0,0,0,0]]);}else{fn.push(OPS[o]);ar.push(a||[]);}}return crinkScan(fn,ar,OPS);};
  /* 5: the paint op rides in constructPath, with a Float32Array of codes (moveTo 0, lineTo 1, curveTo 2, closePath 4) */
- const to5=(ops,nums,cl)=>{const d=[];let j=0;for(const c of ops){if(c===OPS.moveTo){d.push(0,nums[j],nums[j+1]);j+=2;}else if(c===OPS.lineTo){d.push(1,nums[j],nums[j+1]);j+=2;}else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));j+=6;}else if(c===OPS.closePath) d.push(4);else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);j+=4;}}if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
+ const to5=(ops,nums,cl)=>{const d=[];let j=0,cx=0,cy=0,sx=0,sy=0;for(const c of ops){
+   if(c===OPS.moveTo){cx=sx=nums[j];cy=sy=nums[j+1];d.push(0,cx,cy);j+=2;}
+   else if(c===OPS.lineTo){cx=nums[j];cy=nums[j+1];d.push(1,cx,cy);j+=2;}
+   else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));cx=nums[j+4];cy=nums[j+5];j+=6;}
+   else if(c===OPS.curveTo2){d.push(2,cx,cy,...nums.slice(j,j+4));cx=nums[j+2];cy=nums[j+3];j+=4;}/* v: the first control point is the current point */
+   else if(c===OPS.curveTo3){d.push(2,nums[j],nums[j+1],nums[j+2],nums[j+3],nums[j+2],nums[j+3]);cx=nums[j+2];cy=nums[j+3];j+=4;}/* y: the second control point is the end */
+   else if(c===OPS.closePath){d.push(4);cx=sx;cy=sy;}
+   else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);cx=sx=nums[j];cy=sy=nums[j+1];j+=4;}
+   else throw new Error('to5: an operator it does not know: '+c);}
+  if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
  const v5=(items)=>{const fn=[],ar=[];const pend=[];
    for(const [o,a] of items){
      if(o==='path'){pend.push(a);continue;}
@@ -314,6 +324,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    ok(nm+': two closes in a row (h h) are one stroke, as csDropInk counts it (RR1)',(()=>{const r=run([['beginMarkedContent',[T]],['path',[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.closePath,OPS.closePath],[0,0,5,0,5,5]]],['fill'],['path',sq(1,1)],['fill'],['endMarkedContent']]);return r.map(x=>x.k+':'+x.p0.join('/')).join()==='0:0/0,1:1/1';})());
    ok(nm+': a stroke inside a form XObject or group is not counted; the matrix and k of the top-level ones after it hold',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['fill'],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['beginGroup',[{}]],['path',sq(3,3)],['fill'],['endGroup'],['paintFormXObjectEnd'],['save'],['transform',[1,0,0,1,7,0]],['path',sq(20,0)],['fill'],['restore'],['endMarkedContent']]);return r.length===2&&r[1].k===1&&r[1].p0.join()==='27,0';})());
  }
+ ok('5 stand-in: v and y become full curves from the current point, which lineTo and a close move on',(()=>{const r=Array.from(to5([OPS.moveTo,OPS.lineTo,OPS.curveTo2,OPS.curveTo3,OPS.closePath,OPS.curveTo2],[0,0,9,9,1,2,3,4,5,6,7,8,1,1,2,2]));return r.join()==='0,0,0,1,9,9,2,9,9,1,2,3,4,2,5,6,7,8,7,8,4,2,0,0,1,1,2,2';})());
+ ok('5 stand-in: an operator it does not know throws',(()=>{try{to5([2],[1]);return false;}catch(e){return /does not know/.test(e.message);}})());
  ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
 
 // --- Chrome ink's saving (v1.3.2): csDropInk finds the removed strokes in the decoded content and names their operations
@@ -354,7 +366,7 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
 }
 
 // --- Images already in the PDF: placements from the operator list, and leaving them out of the render
-{const OPS={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,paintImageXObject:85,paintInlineImageXObject:86,paintImageXObjectRepeat:88};
+{const OPS={...OPS_STANDIN};
  const run=ops=>imagePlacements(ops.map(o=>OPS[o[0]]),ops.map(o=>o[1]||[]),OPS).map(g=>({...g,q:natQ(g.q,[0,0,612,792])}));
  const up=run([['save'],['transform',[200,0,0,100,72,600]],['paintImageXObject',['img_p0_1',400,200]],['restore']])[0];
  ok('upright image corners',JSON.stringify(up.q)==='[72,92,272,92,72,192,272,192]'&&up.id==='img_p0_1'&&up.pw===400,up);
@@ -863,6 +875,16 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
   }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
    ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}
+  {const O={...OPS_STANDIN},S=xfNew();
+   const st=(f,a)=>xfStep(S,O[f],a||[],O);
+   st('save');st('setGState',[[['ca',0.5],['CA',0.25],['BM','multiply']]]);st('transform',[2,0,0,2,10,10]);
+   ok('xfStep: tracks the transform, both alphas and the blend mode, and save and restore bring them back',S.ca===0.5&&S.CA===0.25&&S.BM==='multiply'&&S.T.join()==='2,0,0,2,10,10'&&(st('restore'),S.ca===1&&S.CA===1&&S.BM===''&&S.T.join()==='1,0,0,1,0,0'),S);
+   ok('xfStep: an operator it does not handle is left alone and reported',xfStep(S,O.moveTo,[0,0],O)===false&&xfStep(S,O.paintImageXObject,['a'],O)===false&&xfStep(S,O.constructPath,[],O)===false);
+   const fm=m=>{const X=xfNew();xfStep(X,O.paintFormXObjectBegin,[m,[0,0,1,1]],O);xfStep(X,O.transform,[10,0,0,10,0,0],O);return X.T.join();};
+   ok('xfStep: a form matrix as a Float32Array (PDF.js 5) works like an Array (3.11)',fm([2,0,0,2,10,10])===fm(new Float32Array([2,0,0,2,10,10]))&&fm([2,0,0,2,10,10])==='20,0,0,20,10,10',[fm([2,0,0,2,10,10]),fm(new Float32Array([2,0,0,2,10,10]))]);
+   ok('xfStep: a form without a matrix keeps the transform, and a form, a group and their ends are balanced',(()=>{const X=xfNew();xfStep(X,O.paintFormXObjectBegin,[null,null],O);xfStep(X,O.beginGroup,[{}],O);xfStep(X,O.transform,[3,0,0,3,0,0],O);xfStep(X,O.endGroup,[],O);xfStep(X,O.paintFormXObjectEnd,[],O);xfStep(X,O.restore,[],O);return X.T.join()==='1,0,0,1,0,0'&&X.st.length===0;})());
+   const Q=imagePlacements([O.paintFormXObjectBegin,O.paintImageXObject],[[new Float32Array([2,0,0,2,10,10]),[0,0,1,1]],['a',1,1]],O);
+   ok('imagePlacements: an image in a form whose matrix is a Float32Array is placed',Q.length===1&&Q[0].q.join()==='10,12,12,12,10,10,12,10',Q.map(g=>g.q));}
   {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};
    ok('measurement math: lengths, areas, a scale, decimals and separators',near(mLen([0,0,3,4,3,10]),11)&&near(mArea(sq),5184)&&mText('dist',[0,0,72,0],M_DEF)==='1.00 in'&&mText('dist',[0,0,144,0],S10)==='20.00 ft'&&mText('area',sq,S10)==='100.00 ft\u00b2'&&mText('perim',[0,0,72,0,72,72],{...S10,prec:0})==='20 ft'&&mText('dist',[0,0,7200,0],{pv:1,pu:'in',rv:1,ru:'in',prec:1})==='100.0 in'&&mNum(1234567.891,2)==='1,234,567.89'&&mText('dist',[0,0,25.4*72/25.4*10,0],{pv:10,pu:'mm',rv:1,ru:'m',prec:3})!==''&&mScaleStr(S10)==='1 in = 10 ft'&&mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})==='2.5 cm = 100 m',[mText('area',sq,S10),mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})]);
    const c1=mCalib(72,10,'ft','in'),c2=mCalib(3.7795,1.33,'mm','mm');

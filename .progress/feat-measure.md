@@ -547,7 +547,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - **regressions:** the existing Measure checks still pass (FOLIO_PART=2).
 
 ### Step 4: the PDF's own lines (the shared table, the transform helper, the walker, PathModel and its grid)
-- [ ] D0 The unit builders:
+- [x] D0 The unit builders:
   - **tests/ops-standin.json:** the 3.11 values of every op pathWalk and imagePlacements read:
     - the path ops (13-19) and constructPath (91);
     - clip (29) and eoClip (30);
@@ -560,7 +560,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - it emits 5's codes, converting 'v' to [cur,x1,y1,x,y] and 'y' to [x1,y1,x,y,x,y];
     - it throws on an op it doesn't know;
     - the crink rows stay green.
-- [ ] D1 xfStep with its {T, ca, CA, BM} state in the Image placements block, with imagePlacements using it (M7). Its rows stay green.
+- [x] D1 xfStep with its {T, ca, CA, BM} state in the Image placements block, with imagePlacements using it (M7). Its rows stay green.
 - [ ] D2 src/pathsnap.js:
   - at the end of ORDER, on a line of its own, plus a row in docs/files.md (fix its stale order);
   - its pure block '/* ===== PDF paths (pure, unit-tested)' … '/* ===== end of PDF paths' is registered in build_harness after the pdfimages block;
@@ -737,7 +737,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 
 - Step 3b (C4 to C8): a hit on the drawing's own first corner is marked `close` (snapOwn live, snapPick carries it); place() finishes on it with 3 or more corners placed (an Area adds no point, a Perimeter adds P[0]; a snap of another target on the very same spot closes too) and drops a press within 0.5 pt of the last corner; MeasureT.hover (mouse/pen, no drag, not over a dialog) picks with no click; draw() is one rAF (drawNow paints; clear cancels); MeasureT.track wraps Drag.track and keeps dragCb for the replay; MeasureT.mods/rec/seq and note() are fed by capture listeners on pointermove/down/up and key events; every move handler reads Shift/Ctrl/Meta from mods; replay() (one rAF, skipped if a newer pointer event came) on Shift/Ctrl/Meta keys, #desk scroll without a drag, 'zoom' and modelDone; lose() on blur, visibilitychange, 'pinch', Dialog.open and desk pointerleave; warm() on tool enter and when one measurement is selected (Img and Text only; PathModel joins in step 4). Smoke section 'v1.6.0 step 3b' (hover, zoom, scroll, Shift live, closing, the one frame, warm-ups) in part 2; the old step 1b checks' __sN helper flushes the one-frame paint. Part 2: 528/0, unit 659/0.
 
+- Step 4a (D0, D1): tests/ops-standin.json (the 3.11 values of the path, clip, gstate, text-object, image, marked-content, form and group ops, plus constructPath); run_unit_tests.py injects it as `OPS_STANDIN` at the top of the harness and the crink and imagePlacements blocks use `{...OPS_STANDIN}`; to5 rewritten (tracks the current point and subpath start, v and y become full curves, throws on an unknown op). src/pdfimages.js: `xfNew()` and `xfStep(S,f,a,OPS)` (state {T,ca,CA,BM,st}; handles save, restore, transform, setGState ca/CA/BM, beginGroup/endGroup, form begin/end; form matrix tested by `a[0]&&a[0].length===6`; returns false for any other op); imagePlacements uses them (the Image placements block). Unit rows for xfStep, the Float32Array matrix and to5 (666/0). The browser-side OPS subset check comes with D5/D6 (the key set is the same in 3.11 and 5.7: checked by reading both tables).
+
 ## Next step
+Step 4b: D2 src/pathsnap.js (pathWalk and segGrid, using xfNew/xfStep and OPS_STANDIN in the harness), then D3 onward.
 (Step 3b is done; the paragraph below is the older text.) Step 4: the PDF's own lines (PathModel, pathsnap.js). Its warm-up joins MeasureT.warm (at most 6 pages, queued).
 
 Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind,P:T.P,live:true}` from the Perimeter and Area press/rubber band: snapOwn already gives P[0] once 3 corners are placed), C5 hover, C6, C7 replay (MeasureT.modelDone(p) is the empty hook a model's arrival calls; pick reads modifiers from its event until C7), C8 warm-ups. Then step 4.
