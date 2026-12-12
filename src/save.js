@@ -603,13 +603,7 @@ class PageOps{
      is cut into runs (mixedRuns), each with its own Tm. */
   async text(o,v){
     /* a picture under opacity or a blend: the whole object is a transparency group (glyphs.js), whose fonts are its own */
-    const G=this.picGroupWanted(o);
-    if(!G) return this.textBody(o,v,null);
-    const R0=this.R,n0=this.names,FR=new FormRes();
-    this.R=FR;this.names=new Map();
-    let inner;
-    try{inner=await this.textBody(o,v,true);}finally{this.R=R0;this.names=n0;}
-    this.s+=this.picGroup(o,v,inner,FR.d);
+    return this.picWrap(o,v,this.picGroupWanted(o),g=>this.textBody(o,v,g));
   }
   async textBody(o,v,grp){
     const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
@@ -718,15 +712,28 @@ class PageOps{
   async stamp(o,v){
     if(o.kind==='image') return this.image({...o,crop:null,flipH:false,flipV:false},v);
     const W=o.w,H=o.h,c=o.color||'#C62828',sw=Math.max(0.8,H*0.055),two=!!o.sub,pad=H*0.24,fs=two?H*0.42:H*0.56,ss=H*0.2;
-    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'});
-    const line=(f,size,text,base,len)=>{
-      const t=this.w.clean(f,text||'');
-      if(!t) return '';
-      const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
-      return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'}),has=hasFor(null,null);
+    /* a line is written as it always was unless it holds pictures, gaps or characters that aren't drawn (then a Tm per run, scaled by Tz, v1.4.1) */
+    const plainOf=text=>{const us=picUnits(String(text||''),has);return us.length===1&&us[0].k==='text'&&us[0].s===String(text||'');};
+    const line=async(f,size,text,base,len,bold)=>{
+      if(plainOf(text)){
+        const t=this.w.clean(f,text||'');
+        if(!t) return '';
+        const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
+        return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+      }
+      if(!picUnits(String(text||''),has).length) return '';
+      const M=await mixedRuns(String(text),{w:this.w,o:{font:'sans',bold},f,size,I:null,T:null}),nat=M.w,tz=len&&nat>0?len/nat*100:100,x0=W/2-nat*tz/100/2;
+      const ops=this.runLine(M.runs,{f,fs:size,I:null,pr:null,T:null,st:{cur:null}},dx=>`1 0 0 -1 ${nf(x0+dx*tz/100)} ${nf(base)} Tm `);
+      return ops?`BT ${nf(tz)} Tz\n${ops}ET\n`:'';
     };
-    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
-      +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
+    const want=!PicG.off&&(o.opacity<1||this._bm)&&[o.text,o.sub].some(t=>picUnits(String(t||''),has).some(u=>u.k==='pic'));
+    await this.picWrap({...o,size:fs},v,want,async grp=>{
+      const s=(grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v)))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
+        +await line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad,true)+(two?await line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0,false):'')+'Q\n';
+      if(grp) return s;
+      this.s+=s;
+    });
   }
   redact(o,v){/* an applied redaction: black */
     let s='q 0 0 0 rg\n';

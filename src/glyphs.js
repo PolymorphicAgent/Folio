@@ -431,6 +431,16 @@ PageOps.prototype.picGroupWanted=function(o){
   const I=PdfFonts.use(o),T=PdfFonts.twinOf(o),has=hasFor(I,T);
   return layoutText(o).lines.some(l=>picUnits(l.replace(/\s+$/,''),has).some(u=>u.k==='pic'));
 };
+/* Runs build(grp) as a transparency group when want is true: the group's own fonts and gs names, the result drawn by picGroup. build(true) returns the
+   object's operators (in its own coordinates, without the cm); build(false) appends to this.s as the object always did. o: {w,h,size,opacity}. */
+PageOps.prototype.picWrap=async function(o,v,want,build){
+  if(!want) return build(false);
+  const R0=this.R,n0=this.names,FR=new FormRes();
+  this.R=FR;this.names=new Map();
+  let inner;
+  try{inner=await build(true);}finally{this.R=R0;this.names=n0;}
+  this.s+=this.picGroup(o,v,inner,FR.d);
+};
 PageOps.prototype.picGroup=function(o,v,inner,res){
   const ctx=this.w.doc.context,m=Math.max(4,o.size||12),
     ref=ctx.register(ctx.flateStream(inner,{Type:'XObject',Subtype:'Form',BBox:[-m,-m,o.w+m,o.h+m],Group:{S:'Transparency',I:true},Resources:res}));

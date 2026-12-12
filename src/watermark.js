@@ -127,20 +127,35 @@ bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
 /* Saving: the Behind watermark goes at the bottom of the back zone, an Above one after the front zone (the writer calls wmBehind and wmAbove) */
 PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
   const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
-  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),mode==='above'?null:'Multiply');
+  const bm=mode==='above'?null:'Multiply',op=clamp(+w.opacity||0.25,0.02,1),txt0=(w.text||'').trim();
+  /* text with pictures, gaps or characters that aren't drawn goes the text-object route, whose group carries the opacity and the blend itself (v1.4.1) */
+  let picR=false;
+  if(w.kind!=='image'&&txt0){
+    const us=picUnits(txt0,hasFor(null,PdfFonts.twinOf({font:w.font||'sans',tw:w.tw,bold:!!w.bold})));
+    picR=!(us.length===1&&us[0].k==='text'&&us[0].s===txt0);
+  }
+  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+(picR?'':g.alpha(op,bm));
   if(w.kind==='image'){
     const B=WM.imgBox(w,p);
     if(!B) return;
     /* drawn as an image object would be (crop, flips and the photo's EXIF orientation), centred and turned */
     const o={type:'image',asset:B.a.id,x:n.x-B.w/2,y:n.y-B.h/2,w:B.w,h:B.h,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
     const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.image(o,v);s+=g2.s;
-  }else if(w.tw){
-    /* a twin or one of the user's fonts: written as a text object would be, so its glyphs are embedded (stage 7 part 4) */
-    const txt=(w.text||'').trim();
+  }else if(w.tw||picR){
+    /* a twin or one of the user's fonts, or text with pictures: written as a text object would be, so its glyphs are embedded (stage 7 part 4, v1.4.1) */
+    const txt=txt0;
     if(!txt) return;
-    const sz=WM.textSize(w,p),tw=Measure.w(txt,{type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1})*sz,hh=sz*1.25;
+    const st={type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1},sz=WM.textSize(w,p);
+    let tw;
+    if(picR){/* the pictures' fonts are loaded first; the width is the line's as the writer will write it */
+      const f=await this.font({font:w.font||'sans',bold:!!w.bold});
+      await preload([txt],st,null,PdfFonts.twinOf(st));
+      tw=mixedWidth(txt,st,t=>f.widthOfTextAtSize(t,1))*sz;
+    }else tw=Measure.w(txt,st)*sz;
+    const hh=sz*1.25;
     const o={id:'wm',type:'text',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
-    const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.text(o,v);s+=g2.s;
+    if(picR) o.opacity=op;
+    const g2=new PageOps(this,pg,g.R);g2.names=g.names;g2._bm=picR?bm:null;await g2.text(o,v);s+=g2.s;
   }else{
     const f=await this.font({font:w.font||'sans',bold:!!w.bold}),sz=WM.textSize(w,p),t=this.clean(f,w.text||'');
     if(!t) return;

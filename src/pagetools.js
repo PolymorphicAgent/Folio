@@ -224,11 +224,22 @@ PdfWriter.prototype.hfDraw=async function(pg,p){
   const i=App.pages.indexOf(p),L=i>=0?HF.items(p,i):[];
   if(!L.length) return;
   const hf=App.hf,sz=+hf.size||10,g=new PageOps(this,pg),f=await this.font({font:hf.font||'sans'}),R=rotOf(p)*Math.PI/180,c=Math.cos(R),s=Math.sin(R),v=p.view,FF=FONTS[hf.font]||FONTS.sans,A=FF.A,D=FF.D;
-  let ops='q\nBT\n'+pdfFill(hf.color||'#000')+`${g.font(f)} ${nf(sz)} Tf\n`;
+  const tf0=`${g.font(f)} ${nf(sz)} Tf`,st={cur:tf0},has=hasFor(null,null);
+  let ops='q\nBT\n'+pdfFill(hf.color||'#000')+tf0+'\n';
   for(const it of L){
-    const t=this.clean(f,it.t),w=f.widthOfTextAtSize(t,sz),du=it.al==='c'?-w/2:it.al==='r'?-w:0,lh=sz*1.2,bv=it.v+(lh-(A+D)*sz)/2+A*sz;/* the baseline, where the line box puts it on screen */
+    const us=picUnits(it.t,has),lh=sz*1.2,bv=it.v+(lh-(A+D)*sz)/2+A*sz;/* the baseline, where the line box puts it on screen */
+    if(us.length===1&&us[0].k==='text'&&us[0].s===it.t){/* nothing to picture: written as it always was */
+      const t=this.clean(f,it.t),w=f.widthOfTextAtSize(t,sz),du=it.al==='c'?-w/2:it.al==='r'?-w:0;
+      const n=dispToNative(p,it.u+du,bv),X=n.x+v[0],Y=v[3]-n.y;
+      if(st.cur!==tf0){ops+=tf0+'\n';st.cur=tf0;}/* a picture item before this one changed the font */
+      ops+=`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X)} ${nf(Y)} Tm ${f.encodeText(t).toString()} Tj\n`;
+      continue;
+    }
+    if(!us.length) continue;
+    /* pictures, gaps or characters that aren't drawn: a Tm per run along the item's direction (upright: the page is not flipped here) */
+    const M=await mixedRuns(it.t,{w:this,o:{font:hf.font||'sans'},f,size:sz,I:null,T:null}),du=it.al==='c'?-M.w/2:it.al==='r'?-M.w:0;
     const n=dispToNative(p,it.u+du,bv),X=n.x+v[0],Y=v[3]-n.y;
-    ops+=`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X)} ${nf(Y)} Tm ${f.encodeText(t).toString()} Tj\n`;
+    ops+=g.runLine(M.runs,{f,fs:sz,I:null,pr:null,T:null,st},dx=>`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X+c*dx)} ${nf(Y+s*dx)} Tm `);
   }
   g.s+=ops+'ET\nQ\n';g.done();
 };
