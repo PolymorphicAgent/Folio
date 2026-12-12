@@ -143,12 +143,133 @@ const mCalibArea=(A,value,ru,pu)=>mCalib(Math.sqrt(A),Math.sqrt(value),ru,pu);
 function mLabelBox(kind,P,lab,w,h=14,R=0){const L=mLabel(kind,P,lab),q=Math.abs(Math.round(R/90))%2===1,bw=q?h:w,bh=q?w:h;return {x:L.x-bw/2,y:L.y-bh/2,w:bw,h:bh};}
 /* ===== end of measurement math ===== */
 
+/* ===== Snapping (pure, unit-tested) ===== */
+/* A source of snap targets is {id, pts:[x,y,…], segs:[x0,y0,x1,y1,…]} (id: the measurement or object it belongs to, or null). The 45° ray Shift
+   holds a point on, from (ax,ay) towards (bx,by): {x,y,dx,dy}, dx and dy a unit vector. */
+function snapRay(ax,ay,bx,by){const a=Math.round(Math.atan2(by-ay,bx-ax)/(Math.PI/4))*(Math.PI/4);return {x:ax,y:ay,dx:Math.cos(a),dy:Math.sin(a)};}
+/* The snap target for the point (x,y): the nearest point within th of any source, else the nearest point on a side within th. With a ray (the point
+   is already on it), points within th of the ray count and are moved onto it, and a side counts where the ray crosses it within th of the point.
+   opt.ex: ids of sources to leave out. Returns {x,y,kind:'pt'|'edge',d,seg?} or null. */
+function snapPick(srcs,x,y,th,opt={}){
+  const ex=opt.ex,ray=opt.ray,uq=ray?(x-ray.x)*ray.dx+(y-ray.y)*ray.dy:0;
+  let best=null,bd=Infinity;
+  for(const s of srcs){
+    const P=s.pts;
+    if(!P||(ex&&s.id!=null&&ex.has(s.id))) continue;
+    for(let i=0;i+1<P.length;i+=2){
+      if(ray){
+        const rx=P[i]-ray.x,ry=P[i+1]-ray.y,u=rx*ray.dx+ry*ray.dy,w=Math.abs(rx*ray.dy-ry*ray.dx);
+        if(u<0||w>th||Math.abs(u-uq)>th) continue;
+        const d=Math.hypot(w,u-uq);
+        if(d<bd){bd=d;best={x:ray.x+u*ray.dx,y:ray.y+u*ray.dy,kind:'pt',d};}
+      }else{
+        const d=Math.hypot(P[i]-x,P[i+1]-y);
+        if(d<=th&&d<bd){bd=d;best={x:P[i],y:P[i+1],kind:'pt',d};}
+      }
+    }
+  }
+  if(best) return best;
+  for(const s of srcs){
+    const G=s.segs;
+    if(!G||(ex&&s.id!=null&&ex.has(s.id))) continue;
+    for(let i=0;i+3<G.length;i+=4){
+      const ax=G[i],ay=G[i+1],ex2=G[i+2]-ax,ey=G[i+3]-ay,L=ex2*ex2+ey*ey;
+      if(L<1e-12) continue;
+      if(ray){
+        const den=ray.dx*ey-ray.dy*ex2;
+        if(Math.abs(den)<1e-9*Math.sqrt(L)) continue;
+        const wx=ax-ray.x,wy=ay-ray.y,t=(wx*ey-wy*ex2)/den,k=(wx*ray.dy-wy*ray.dx)/den;
+        if(k<-1e-9||k>1+1e-9||t<0) continue;
+        const d=Math.abs(t-uq);
+        if(d<=th&&d<bd){bd=d;best={x:ray.x+t*ray.dx,y:ray.y+t*ray.dy,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
+      }else{
+        const t=Math.max(0,Math.min(1,((x-ax)*ex2+(y-ay)*ey)/L)),px=ax+ex2*t,py=ay+ey*t,d=Math.hypot(px-x,py-y);
+        if(d<=th&&d<bd){bd=d;best={x:px,y:py,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
+      }
+    }
+  }
+  return best;
+}
+/* A closed ring of points as sides */
+const snapRing=Q=>{const G=[];for(let i=0;i<Q.length;i+=2){const j=(i+2)%Q.length;G.push(Q[i],Q[i+1],Q[j],Q[j+1]);}return G;};
+/* A box's targets, turned with it: corners, edge midpoints, centre (an ellipse only the midpoints and centre, a note only the centre) */
+function snapBoxSet(o,mode){
+  const B=(u,v)=>boxPt(o,u,v),c=B(0.5,0.5);
+  if(mode==='note') return {pts:[...c],segs:[]};
+  const m=[...B(0.5,0),...B(1,0.5),...B(0.5,1),...B(0,0.5)];
+  if(mode==='ellipse') return {pts:[...m,...c],segs:[]};
+  const q=[...B(0,0),...B(1,0),...B(1,1),...B(0,1)];
+  return {pts:[...q,...m,...c],segs:snapRing(q)};
+}
+const SNAP_INK_CAP=300;
+/* An object's targets {pts,segs}, or null when it has none (patches and redaction boxes are left out) */
+function objSnapPts(o){
+  if(!o||!selectable(o)) return null;
+  const t=o.type;
+  if(t==='measure'){
+    const P=mAbs(o),n=Math.floor(P.length/2),u=mCorners(o.kind,P),segs=[];
+    if(n<2) return null;
+    for(let i=0;i+1<n;i++) segs.push(P[2*i],P[2*i+1],P[2*i+2],P[2*i+3]);
+    if(o.kind==='area'&&n>2) segs.push(P[2*n-2],P[2*n-1],P[0],P[1]);
+    return {pts:P.slice(0,2*u),segs};
+  }
+  if(t==='line'){const [a,b]=lineEnds(o);return {pts:[a.x,a.y,b.x,b.y,(a.x+b.x)/2,(a.y+b.y)/2],segs:[a.x,a.y,b.x,b.y]};}
+  if(t==='ink'){
+    const pts=[],segs=[];
+    for(const P of inkAbs(o)){
+      const n=P.length/2,st=Math.max(1,Math.ceil(n/SNAP_INK_CAP)),idx=[];let lx=null,ly=null;
+      for(let i=0;i<n;i+=st) idx.push(i);
+      if(n&&idx[idx.length-1]!==n-1) idx.push(n-1);
+      for(const i of idx){
+        const x=P[2*i],y=P[2*i+1];
+        pts.push(x,y);
+        if(lx!=null) segs.push(lx,ly,x,y);
+        lx=x;ly=y;
+      }
+    }
+    return {pts,segs};
+  }
+  if(t==='markup'){
+    const pts=[];
+    for(const q of o.q||[]) for(let i=0;i+1<q.length;i+=2) pts.push(q[i]+o.x,q[i+1]+o.y);
+    return {pts,segs:[]};
+  }
+  if(t==='note') return snapBoxSet(o,'note');
+  return snapBoxSet(o,t==='shape'&&o.shape==='ellipse'?'ellipse':'box');
+}
+/* The page's crop: corners, midpoints and sides */
+function snapCropSet(c){
+  const x1=c.x+c.w,y1=c.y+c.h,xm=c.x+c.w/2,ym=c.y+c.h/2;
+  return {pts:[c.x,c.y,x1,c.y,x1,y1,c.x,y1,xm,c.y,x1,ym,xm,y1,c.x,ym],segs:snapRing([c.x,c.y,x1,c.y,x1,y1,c.x,y1])};
+}
+/* The ends of each text line's baseline, ascender and descender lines (the lines under edits are left out) */
+function snapTextPts(lines,used){
+  const pts=[];
+  for(const l of lines||[]){
+    if(used&&used.has(l.key)) continue;
+    for(const y of [l.uy,l.uy-l.asc*l.size,l.uy+l.desc*l.size]) for(const x of [l.ux0,l.ux1]) pts.push(...rotVec(x,y,l.ang));
+  }
+  return pts;
+}
+/* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none; a closed perimeter's
+   closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed */
+function snapOwn(kind,P,i,live){
+  const n=Math.floor(P.length/2);
+  if(kind==='dist') return null;
+  if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[]}:null;
+  const cl=mClosed(kind,P),ci=k=>cl&&kind==='perim'&&k===n-1?0:k,pts=[],segs=[],u=mCorners(kind,P);
+  for(let k=0;k<u;k++) if(k!==i) pts.push(P[2*k],P[2*k+1]);
+  for(let k=0;k<(kind==='area'?n:n-1);k++){const j=(k+1)%n;if(ci(k)===i||ci(j)===i) continue;segs.push(P[2*k],P[2*k+1],P[2*j],P[2*j+1]);}
+  return {id:null,pts,segs};
+}
+/* ===== end of snapping ===== */
+
 const M_KIND={dist:'Distance',perim:'Perimeter',area:'Area'},M_COLOR='#D32F2F',SVGNS='http://www.w3.org/2000/svg';
 App.mscale={...M_DEF};
 {
   const snap0=History.snap,rest0=History.restore;
   History.snap=label=>({...snap0(label),ms:JSON.stringify(App.mscale)});
-  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.legacy();MeasureT.repaint(false);};
+  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.legacy();MeasureT.dropCands();MeasureT.repaint(false);};
 }
 /* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
 function mSvg(kind,P,c,sw,t,lab){
@@ -273,16 +394,21 @@ const MeasureT={
   clear(){
     const S=this.st;
     if(S){S.v.layers?.mlive?.remove();if(S.v.layers) delete S.v.layers.mlive;}
-    this.st=null;this.keys(false);
+    this.st=null;this.keys(false);this.snapUnmark();
   },
   cancel(){this.clear();},
   at(S,e){const Q=clientToNative(S.v,e.clientX,e.clientY);return [Q.x,Q.y];},
   /* The one place a point of a measurement is picked: from the raw pointer point q (page units), Shift holds it on its 45° ray from the
-     fixed neighbour opt.ref ([x,y], or none). Every press, drag and hover goes through it (snapping joins it in step 3). */
+     fixed neighbour opt.ref ([x,y], or none), then snaps it to the nearest target (MeasureT.cands; opt.ex is the id of a measurement being edited, which
+     is left out, opt.own its own targets). Ctrl or Meta turns snapping off; the threshold is 7 screen px, 12 for a finger. */
   pick(v,p,q,ev,opt={}){
-    const r=opt.ref;
-    if(ev?.shiftKey&&r) return mSnap(r[0],r[1],q[0],q[1]);
-    return q;
+    const r=opt.ref;let x=q[0],y=q[1],ray=null;
+    if(ev?.shiftKey&&r){[x,y]=mSnap(r[0],r[1],q[0],q[1]);ray=snapRay(r[0],r[1],q[0],q[1]);}
+    if(ev&&(ev.ctrlKey||ev.metaKey)){this.snapUnmark();return [x,y];}/* Ctrl or Meta: snapping off */
+    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own),x,y,th,{ray});
+    if(!hit){this.snapUnmark();return [x,y];}
+    this.snapMark(v,hit);
+    return [hit.x,hit.y];
   },
   corner:null,/* the selected corner {id,i} (not document state) */
   /* The selected corner, only while its measurement is the one unlocked selection and still has it */
@@ -310,7 +436,7 @@ const MeasureT={
     const p=hit.p,v=hit.v;
     if(kind==='dist'){
       this.clear();
-      const S=this.st={kind,p,v,P:[hit.x,hit.y],cur:null};
+      const S=this.st={kind,p,v,P:this.pick(v,p,[hit.x,hit.y],e),cur:null};
       Drag.track(e,ev=>{S.cur=this.pick(v,p,this.at(S,ev),ev,{ref:S.P});this.draw();},
         ()=>{if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
         ()=>{if(this.st===S) this.clear();});
@@ -515,14 +641,14 @@ Object.assign(MeasureT,{
     let moved=false;
     Drag.track(e,ev=>{
       if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Move corner');Overlay.dragging=true;}
-      const Q=clientToNative(v,ev.clientX,ev.clientY),q=this.pick(v,p,[Q.x,Q.y],ev,{ref});
+      const Q=clientToNative(v,ev.clientX,ev.clientY),q=this.pick(v,p,[Q.x,Q.y],ev,{ref,ex:o.id,own:{kind,P:P0,drag:i}});
       this.refit(o,mMoveCorner(kind,P0,i,q[0],q[1]));
       paintObj(v,o);Readout.show(ev,mText(kind,mAbs(o),App.mscale));Overlay.now();
     },()=>{
-      Drag.done();
+      Drag.done();this.snapUnmark();
       if(moved){this.corner=null;markDirty();Viewer.refresh(p);bus.emit('geom');}else this.corner={id:o.id,i};
       Overlay.update();
-    },()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+    },()=>{Drag.done();this.snapUnmark();if(moved) History.revert();else Overlay.update();});
   },
   labelDrag(e,v,p,o){
     const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
@@ -535,6 +661,94 @@ Object.assign(MeasureT,{
     ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
   }
 });
+/* ----- Snapping: the targets of a page (cached), the ring and the highlighted side ----- */
+Object.assign(MeasureT,{
+  snapCache:new WeakMap(),/* page -> {objs, n, list: the sources of the page and its objects} */
+  objEnt:new WeakMap(),/* object -> {sig, src}: its targets, rebuilt when it changes */
+  loading:new Set(),failedModels:new Set(),gen:0,
+  /* a page's cached targets are forgotten (every page when none is given) */
+  dropCands(p){if(p) this.snapCache.delete(p);else this.snapCache=new WeakMap();},
+  /* an object's targets as a source, rebuilt only when its geometry changed */
+  objSrc(o){
+    const sig=[o.x,o.y,o.w,o.h,o.rot,o.paths,o.pts,o.q,o.shape,o.kind,o.type],E=this.objEnt.get(o);
+    if(E&&E.sig.every((v,i)=>v===sig[i])) return E.src;
+    const t=objSnapPts(o),src=t?{id:o.id,pts:t.pts,segs:t.segs}:null;
+    this.objEnt.set(o,{sig,src});
+    return src;
+  },
+  /* A model (images, text) the page hasn't got yet is loaded now and the page's targets rebuilt when it arrives; a load that failed isn't tried again */
+  want(p){
+    const g=this.gen,ks=[];
+    if(p.src!=null&&!ImgModel.peek(p)) ks.push(['i'+p.src+':'+p.si,()=>ImgModel.get(p)]);
+    if((p.src!=null||TextModel.has(p))&&!TextModel.peek(p)) ks.push(['t'+TextModel.key(p),()=>TextModel.get(p)]);
+    for(const [k,load] of ks){
+      if(this.loading.has(k)||this.failedModels.has(k)) continue;
+      this.loading.add(k);
+      load().then(m=>m,()=>null).then(m=>{
+        if(g!==this.gen) return;
+        this.loading.delete(k);
+        if(!m) this.failedModels.add(k);
+        for(const q of App.pages) if(q===p||(p.src!=null&&q.src===p.src&&q.si===p.si)) this.dropCands(q);
+        this.modelDone(p);
+      });
+    }
+  },
+  /* a page's model arrived (or failed): the replay of the pointer joins here in a later step */
+  modelDone(p){},
+  /* The page's cached sources: its crop, the images and text lines of the PDF, and every object's targets */
+  build(p){
+    const list=[],c=cropOf(p),cs=snapCropSet(c);
+    list.push({id:null,...cs});
+    const im=ImgModel.peek(p),tx=TextModel.peek(p);
+    if(im){const pts=[];for(const g of im.imgs) if(!isHidden(p,g)) pts.push(...g.q);if(pts.length) list.push({id:null,pts,segs:[]});}
+    if(tx){const pts=snapTextPts(tx.lines,usedLines(p));if(pts.length) list.push({id:null,pts,segs:[]});}
+    if(!im||!tx) this.want(p);
+    for(const o of p.objs){const s=this.objSrc(o);if(s) list.push(s);}
+    return {objs:p.objs,n:p.objs.length,list};
+  },
+  /* The targets for a point on page p: the cached sources without the measurement ex (by id), plus own: {kind,P,drag} (a corner drag of that
+     measurement: its other corners and the sides not touching the corner) or {kind,P,live:true} (one being drawn: its first corner once 3 are placed) */
+  cands(p,ex,own){
+    let E=this.snapCache.get(p);
+    if(!(E&&E.objs===p.objs&&E.n===p.objs.length)){E=this.build(p);this.snapCache.set(p,E);}
+    let L=E.list;
+    if(ex!=null) L=L.filter(s=>s.id!==ex);
+    const o=own&&snapOwn(own.kind,own.P,own.drag,own.live);
+    return o?[...L,o]:L;
+  },
+  /* The ring at a snapped point and, for a side, the side highlighted (one frame later, in place) */
+  snapMark(v,hit){
+    const S=this.sm||(this.sm={ring:null,seg:null,raf:0,v:null,hit:null,sv:null});
+    S.v=v;S.hit=hit;
+    if(!S.raf) S.raf=requestAnimationFrame(()=>{S.raf=0;this.snapPaint();});
+  },
+  snapPaint(){
+    const S=this.sm,v=S?.v,hit=S?.hit;
+    if(!hit||!v?.alive){this.snapUnmark();return;}
+    if(!S.ring){S.ring=h('div',{class:'snap-ring','aria-hidden':'true'});document.body.append(S.ring);}
+    const c=nativeToClient(v,hit.x,hit.y);
+    S.ring.style.transform=`translate(${c.x}px,${c.y}px)`;S.ring.hidden=false;S.ring.dataset.kind=hit.kind;
+    if(hit.kind==='edge'&&hit.seg){
+      if(S.sv&&S.sv!==v) this.segHide();
+      const L=v.layer('msnap');
+      let svg=L.firstChild;
+      if(!svg){svg=document.createElementNS(SVGNS,'svg');svg.setAttribute('class','cmsvg');svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='<line class="snap-seg" vector-effect="non-scaling-stroke"/>';L.append(svg);}
+      svg.setAttribute('viewBox',`0 0 ${v.p.w} ${v.p.h}`);
+      const ln=svg.firstChild;
+      ['x1','y1','x2','y2'].forEach((a,i)=>ln.setAttribute(a,hit.seg[i]));
+      S.sv=v;
+    }else this.segHide();
+  },
+  segHide(){const S=this.sm;if(S?.sv){S.sv.layers?.msnap?.remove();if(S.sv.layers) delete S.sv.layers.msnap;S.sv=null;}},
+  snapUnmark(){
+    const S=this.sm;if(!S) return;
+    if(S.raf){cancelAnimationFrame(S.raf);S.raf=0;}
+    S.hit=null;if(S.ring) S.ring.hidden=true;this.segHide();
+  }
+});
+bus.on('reset',()=>{MeasureT.gen++;MeasureT.loading.clear();MeasureT.failedModels.clear();MeasureT.dropCands();MeasureT.snapUnmark();});
+bus.on('doc',()=>{MeasureT.failedModels.clear();MeasureT.dropCands();});
+for(const ev of ['dirty','geom','restore']) bus.on(ev,()=>MeasureT.dropCands());
 Boot.push(()=>{
   $('#desk').addEventListener('pointerdown',e=>{
     const g=e.target.closest?.('.ob-ms .mlab');

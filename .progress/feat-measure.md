@@ -500,14 +500,14 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - **screenshots:** the dots and grip on a selected area, and the Inspector for a distance and an area, also at 2560 px wide.
 
 ### Step 3: snapping, the core (the picker, the sources other than the PDF's lines, the ring, modifiers, hover)
-- [ ] C1 Pure:
+- [x] C1 Pure:
   - snapPick(cands,x,y,th,opt): points before edges, the Shift ray rule, an exclusion set;
   - objSnapPts' pure parts (M6).
-- [ ] C2 MeasureT.cands(p,exId) (M6):
+- [x] C2 MeasureT.cands(p,exId) (M6):
   - the per-page WeakMap cache and its invalidation ('dirty', 'geom', 'reset', restore, a model resolving, the p.objs guard);
   - the on-demand model loads with remembered failures;
   - the live and dragged measurement's own candidates.
-- [ ] C3 MeasureT.pick(v,p,q,ev,opt) gains the snap after its Shift ray (step 2 already put Shift there): Ctrl or Meta off, the threshold by pointer type, candidates projected onto the ray and the ray-edge intersections, the ring and the segment. It is called from the press, the Distance drag, the rubber band and the corner drags; delete any direct mSnap call left over.
+- [x] C3 MeasureT.pick(v,p,q,ev,opt) gains the snap after its Shift ray (step 2 already put Shift there): Ctrl or Meta off, the threshold by pointer type, candidates projected onto the ray and the ray-edge intersections, the ring and the segment. It is called from the press, the Distance drag, the rubber band and the corner drags; delete any direct mSnap call left over.
 - [ ] C4 Closing on the first corner, and the zero-length guard (M6).
 - [ ] C5 Hover before the first click, and the ring's and segment's lifecycle (M6).
 - [ ] C6 One rAF for MeasureT.draw; touch's snapped preview while pressed.
@@ -735,9 +735,14 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 2c check: the 'untouched Length' check could not fail (the length was round, so the field's own 1e-9 test already skipped it); added a check on an irregular length (9.9028 shown, 4 decimals) that fails without the 5e-5 guard and passes with it (part 2: 506/0).
 
 ## Next step
-Step 3 (snapping, the core).
+Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind,P:T.P,live:true}` from the Perimeter and Area press/rubber band: snapOwn already gives P[0] once 3 corners are placed), C5 hover, C6, C7 replay (MeasureT.modelDone(p) is the empty hook a model's arrival calls; pick reads modifiers from its event until C7), C8 warm-ups. Then step 4.
+
+- Step 3a (C1, C2, C3): the pure block '/* ===== Snapping (pure, unit-tested)' in measure.js (registered in build_harness after the measurement math): snapRay, snapPick(srcs,x,y,th,{ex,ray}) (sources {id,pts,segs}; points before sides; the ray rule), snapBoxSet, objSnapPts(o), snapCropSet, snapTextPts, snapOwn(kind,P,i,live), SNAP_INK_CAP 300. MeasureT: snapCache (WeakMap page -> {objs,n,list}), objEnt (per-object targets, rebuilt only when x,y,w,h,rot,paths,pts,q,shape,kind changed), cands(p,exId,own) (crop, images not taken out, text lines not under edit, every selectable object; loads missing Img/Text models on demand with remembered failures in failedModels, drops the page's entry when one arrives and calls the empty modelDone(p)), dropCands (on 'dirty', 'geom', 'restore', 'doc', 'reset' and History.restore), pick with the snap (Ctrl/Meta off, 7 px, 12 for touch, the Shift ray projection), snapMark/snapPaint/snapUnmark (one fixed .snap-ring on body, the side as .snap-seg in a 'msnap' page layer, painted one rAF later; unmarked by clear() and the corner drags' ends). The Distance's first point goes through pick; the corner drag passes ex and own. Unit rows after the mLabelBox row; smoke sections 'v1.6.0 step 3a' (12 checks, one page on test.pdf, one on images.pdf) in part 2; page.py's __fm line gained snapPick, snapRay, objSnapPts, snapOwn, ImgModel, TextModel. The old real-mouse Measure checks needed no Ctrl (part 2 passed 506/0 with snapping on; nothing is near their points).
 
 ## Gotchas
+- Snapping choices: sides of rectangle-like objects (text boxes, images, rectangles, stamps) are side targets too; an ellipse and a note only points; markups only quad corners; the thinning of a long stroke keeps every Nth point and the last. A press on a Perimeter's or Area's own first corner is not a target yet (C4 passes own.live).
+- The ring is only shown while drawing or dragging (hover is C5); in tests, ring reads need ~120 ms after the move (rAF).
+- A smoke check that presses at a spot 60 px below the target fails at zoom 2 when that spot is off the 900 px viewport: keep drag starts near the target.
 - mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
 - The legacy check in smoke.js mutates rot and box BEFORE History.push, so the snapshot holds the legacy state and undo exercises the restore wrapper.
 - MeasureT.labelDrag takes (e,v,p,o), the page view, page and object; step 2's resizeDrag 'lab' route calls it the same way. In a test, scroll the measurement into view before elementFromPoint (Control+0 leaves page 1's lower part off screen).

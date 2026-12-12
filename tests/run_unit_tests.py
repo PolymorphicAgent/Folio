@@ -136,6 +136,7 @@ def build_harness():
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
+        between(read('measure.js'), '/* ===== Snapping (pure', '/* ===== end of snapping'),
         between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
         between(read('crink.js'), '/* ===== Chrome ink (pure', '/* ===== end of Chrome ink'),
         between(read('crink.js'), '/* ===== Chrome ink gate (pure', '/* ===== end of Chrome ink gate'),
@@ -897,6 +898,52 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('mCalibArea calibrates by the square root: a square drawn 2 in by 2 in answered 16 ft\u00b2 is the scale of a 2 in line answered 4 ft',sqA.pv===1&&sqA.pu==='in'&&sqA.ru==='ft'&&near(sqA.rv,sqL.rv,1e-9)&&near(sqA.rv,2,1e-9),[sqA,sqL]);
    const LB=mLabelBox('dist',[0,50,100,50],null,40),LQ=mLabelBox('dist',[0,50,100,50],[10,5],40,14,90);
    ok('mLabelBox: the label\u2019s rectangle centred where it goes (above a distance, or at its dragged offset); a quarter turn of the page swaps its sides',near(LB.x,30)&&near(LB.y,33)&&LB.w===40&&LB.h===14&&near(LQ.x,50+10-7)&&near(LQ.y,50-10+5-20)&&LQ.w===14&&LQ.h===40,[LB,LQ]);}
+// --- Snapping (v1.6.0): the picker and the objects' targets
+{const A=(id,pts,segs=[])=>({id,pts,segs}),P1=[A('a',[10,10,50,50])],near2=(h,x,y)=>h&&near(h.x,x,1e-6)&&near(h.y,y,1e-6);
+ const h1=snapPick([A('p',[100,100]),A('e',[],[0,103,200,103])],102,102,7);
+ ok('snapPick: a point within the threshold beats a nearer side',h1&&h1.kind==='pt'&&near2(h1,100,100),h1);
+ const h2=snapPick([A('e',[],[0,103,200,103])],50,100,7);
+ ok('snapPick: with no point near, the nearest point of a side wins',h2&&h2.kind==='edge'&&near2(h2,50,103)&&h2.seg.length===4,h2);
+ ok('snapPick: nothing beyond the threshold',snapPick([A('p',[100,100],[0,120,200,120])],100,108,7)===null&&snapPick([],5,5,7)===null);
+ ok('snapPick: the nearest of two points wins, and a side end counts as the side\u2019s nearest point',near2(snapPick([A('p',[10,0,13,0])],12,0,7),13,0)&&near2(snapPick([A('e',[],[0,0,10,0])],20,3,12),10,0));
+ ok('snapPick: a zero-length side is no target',snapPick([A('z',[],[5,5,5,5])],5,6,7)===null);
+ const hx=snapPick([A('m',[10,10]),A('n',[100,100])],11,11,7,{ex:new Set(['m'])});
+ ok('snapPick: the exclusion set leaves a source out (by id), points and sides alike',hx===null&&snapPick([A('m',[],[0,0,100,0])],50,2,7,{ex:new Set(['m'])})===null&&snapPick([A('m',[10,10]),A('n',[12,10])],11,10,7,{ex:new Set(['m'])}).x===12);
+ const ray=snapRay(0,0,100,3);
+ ok('snapRay: the nearest multiple of 45\u00b0, as a unit vector',near(ray.dx,1)&&near(ray.dy,0)&&near(snapRay(0,0,10,9).dx,Math.SQRT1_2)&&near(snapRay(0,0,-1,-50).dy,-1));
+ const hr=snapPick([A('p',[100,4])],100,0,7,{ray});
+ ok('snapPick with a ray: a point within the threshold of the ray is projected onto it',hr&&hr.kind==='pt'&&near2(hr,100,0),hr);
+ ok('snapPick with a ray: a point too far off the ray, behind its start, or too far along it is no target',snapPick([A('p',[100,9]),A('q',[-20,0]),A('r',[130,0])],100,0,7,{ray})===null);
+ const he=snapPick([A('e',[],[60,-40,60,40])],62,0,7,{ray});
+ ok('snapPick with a ray: a side crossed within the threshold of the point gives the crossing',he&&he.kind==='edge'&&near2(he,60,0),he);
+ ok('snapPick with a ray: a side crossed far from the point, or parallel to the ray, is no target',snapPick([A('e',[],[60,-40,60,40]),A('f',[],[0,2,200,2])],100,0,7,{ray})===null);
+ const hd=snapRay(0,0,50,50),hq=snapPick([A('p',[53,47])],50,50,7,{ray:hd});
+ ok('snapPick with a 45\u00b0 ray: the projection lies on the diagonal',hq&&near(hq.x,hq.y,1e-9)&&near(hq.x,50,1e-9),hq);
+ const rot=objSnapPts({type:'text',x:100,y:100,w:40,h:20,rot:90}),cs=[];for(let i=0;i<8;i+=2) cs.push(rot.pts[i].toFixed(1)+','+rot.pts[i+1].toFixed(1));
+ ok('objSnapPts: a turned box gives its true corners (not its bounding box), edge midpoints and centre',cs.join(' ')==='130.0,90.0 130.0,130.0 110.0,130.0 110.0,90.0'&&rot.pts.length===18&&near(rot.pts[16],120)&&near(rot.pts[17],110)&&rot.segs.length===16,[cs,rot.pts.length]);
+ const el=objSnapPts({type:'shape',shape:'ellipse',x:0,y:0,w:40,h:20,rot:0}),nt=objSnapPts({type:'note',x:10,y:10,w:20,h:20,rot:0});
+ ok('objSnapPts: an ellipse gives only its midpoints and centre, a note only its centre',el.pts.join()==='20,0,40,10,20,20,0,10,20,10'&&el.segs.length===0&&nt.pts.join()==='20,20'&&nt.segs.length===0,[el,nt]);
+ const ln=objSnapPts({type:'line',x:0,y:0,w:100,h:2,rot:0});
+ ok('objSnapPts: a line gives its ends and middle and its side',near(ln.pts[0],0)&&near(ln.pts[2],100)&&near(ln.pts[4],50)&&ln.segs.length===4,ln);
+ ok('objSnapPts: patches and redaction boxes are left out, and so is nothing else of a measurement',objSnapPts({type:'patch',x:0,y:0,w:5,h:5})===null&&objSnapPts({type:'redbox',x:0,y:0,w:5,h:5})===null);
+ const mo=objSnapPts({type:'measure',kind:'area',x:0,y:0,w:100,h:100,rot:0,pts:[6,6,96,6,96,96]}),mp=objSnapPts({type:'measure',kind:'perim',x:0,y:0,w:100,h:100,rot:0,pts:[6,6,96,6,96,96,6,6]});
+ ok('objSnapPts: an area gives its corners and its closing side; a closed perimeter its corners once',mo.pts.length===6&&mo.segs.length===12&&mp.pts.length===6&&mp.segs.length===12,[mo,mp]);
+ const mk=objSnapPts({type:'markup',kind:'hl',x:10,y:20,w:30,h:8,rot:0,q:[[0,0,30,0,0,8,30,8]]}),mk2=objSnapPts({type:'ink',x:0,y:0,w:100,h:100,rot:0,paths:[[0,0,0.5,0.5,1,1]]});
+ ok('objSnapPts: a markup\u2019s quad corners, an ink stroke\u2019s points and segments',mk.pts.join()==='10,20,40,20,10,28,40,28'&&mk2.pts.length===6&&mk2.segs.length===8,[mk,mk2]);
+ const big=[];for(let i=0;i<3000;i++) big.push(i/3000,0.5);const bk=objSnapPts({type:'ink',x:0,y:0,w:100,h:100,rot:0,paths:[big]});
+ ok('objSnapPts: a long stroke is thinned to a cap of points, keeping its last one',bk.pts.length<=2*(SNAP_INK_CAP+1)&&near(bk.pts[bk.pts.length-2],100*(2999/3000),0.01)&&bk.segs.length===2*(bk.pts.length/2-1)*2,[bk.pts.length,bk.segs.length]);
+ const sc=snapCropSet({x:10,y:20,w:100,h:50});
+ ok('snapCropSet: the crop\u2019s corners and midpoints, and its four sides',sc.pts.length===16&&sc.segs.length===16&&sc.pts[0]===10&&sc.pts[1]===20&&near(sc.pts[8],60),sc);
+ const tp=snapTextPts([{key:'a',ux0:10,ux1:50,uy:100,asc:0.8,desc:0.2,size:10,ang:0},{key:'b',ux0:0,ux1:5,uy:0,asc:1,desc:0,size:1,ang:0}],new Set(['b']));
+ ok('snapTextPts: the ends of the baseline, ascender and descender lines, leaving out a line under edit',tp.length===12&&tp.slice(0,4).join()==='10,100,50,100'&&tp.slice(4,8).join()==='10,92,50,92'&&tp.slice(8).join()==='10,102,50,102',tp);
+ const ro=snapTextPts([{key:'a',ux0:0,ux1:10,uy:0,asc:0,desc:0,size:1,ang:90}]);
+ ok('snapTextPts: a turned line\u2019s ends turn with it',near(ro[2],0)&&near(ro[3],10),ro);
+ const sq=[0,0,100,0,100,100,0,100],o4=snapOwn('area',sq,2),o5=snapOwn('area',sq,0);
+ ok('snapOwn: a dragged corner\u2019s other corners and the sides not touching it',o4.pts.length===6&&o4.segs.length===8&&!o4.pts.join().includes('100,100')&&o5.segs.join()==='100,0,100,100,100,100,0,100',[o4,o5]);
+ const cl=snapOwn('perim',[0,0,100,0,100,100,0,0],0);
+ ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); a distance gives nothing',cl.pts.join()==='100,0,100,100'&&cl.segs.join()==='100,0,100,100'&&snapOwn('dist',[0,0,5,5],0)===null,cl);
+ ok('snapOwn while drawing: the first corner only once three are placed',snapOwn('area',[1,2,3,4],0,true)===null&&snapOwn('area',[1,2,3,4,5,6],0,true).pts.join()==='1,2'&&snapOwn('perim',[1,2,3,4],0,true)===null);
+}
   if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);
    ok('a font rebuilt table by table, and trimmed, still has every glyph',Object.keys(T0).sort().join()===Object.keys(T1).sort().join()&&Object.keys(T0).every(t=>t==='head'||T0[t].length===T1[t].length&&T0[t].every((v,i)=>v===T1[t][i]))&&tr.length<dj.length&&ttfParse(tr).ng===ttfParse(dj).ng&&!sfTables(tr).GSUB&&sfInfo(tr).family==='DejaVu Sans Mono',[dj.length,tr.length]);

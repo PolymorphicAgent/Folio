@@ -5662,6 +5662,94 @@ print(json.dumps(out))`);
    const t1=await eS(id=>{const p=__f.App.pages[1],o=p.objs.find(x=>x.id===id);return {...__fm.toDisp(p,o.x+o.pts[0],o.y+o.pts[1]),z:__f.App.z};},idT),d1=await dotS();
    ok('on a turned, cropped page, typing X moves the first point right by that amount, on screen too',Math.abs(t1.x-t0.x-20)<0.02&&Math.abs(t1.y-t0.y)<0.02&&Math.abs(d1[0]-d0[0]-20*t1.z)<1.5&&Math.abs(d1[1]-d0[1])<1.5,[t0,t1,d0,d1]);
    await pS.close();}
+  /* ----- v1.6.0 step 3a: snapping, the picker, the targets and their cache, the models loaded on demand (C1 to C3) ----- */
+  {const pT=await b.newPage({viewport:{width:1300,height:900}});pT.on('pageerror',e=>errs.push(e.message));
+   await pT.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eT=(f,a)=>pT.evaluate(f,a),wT=ms=>pT.waitForTimeout(ms);
+   await pT.goto('http://127.0.0.1:'+HP+'/index.html');await pT.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcT]=await Promise.all([pT.waitForEvent('filechooser'),pT.click('#hmain .tile[data-act="open"]')]);await fcT.setFiles(path.join(D7,'test.pdf'));
+   await pT.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pT.click('#desk',{position:{x:5,y:5}});await pT.keyboard.press('Control+0');await wT(500);
+   /* targets: a measurement's corner, a turned rectangle's true corner; the client point of a native one */
+   await eT(()=>{const f=__f,p=f.App.pages[0];__fi.MeasureT.make(p,'dist',[200,160,360,160]);
+     p.objs.push({id:'rT1',type:'shape',shape:'rect',x:300,y:220,w:100,h:50,rot:30,fill:'#2040FF'});f.objsChanged(p);f.setTool('mdist');f.goToPage(0);});await wT(400);
+   const clT=async(x,y,pi=0)=>eT(([x,y,pi])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[pi]),x,y);return [c.x,c.y];},[x,y,pi]);
+   const rcT=await eT(()=>{const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),dx=-50,dy=-25;return [350+dx*c-dy*s,245+dx*s+dy*c];});/* the turned rectangle's top-left corner */
+   const ringT=async()=>{await wT(120);return eT(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return {c:[q.left+q.width/2,q.top+q.height/2],kind:r.dataset.kind,seg:!!document.querySelector('.ly-msnap .snap-seg')};});};
+   /* a drag of Distance from a free spot, moved to (cx,cy) and read: the ring */
+   const dragT=async(to,mods=[],shot)=>{const fr=[to[0]+30,to[1]+60];await pT.mouse.move(fr[0],fr[1]);for(const m of mods) await pT.keyboard.down(m);await pT.mouse.down();await pT.mouse.move(to[0]-40,to[1]-20,{steps:3});await pT.mouse.move(to[0],to[1],{steps:2});const r=await ringT();if(shot) await SHOT(pT,shot);
+     await pT.keyboard.press('Escape');await pT.mouse.up();for(const m of mods) await pT.keyboard.up(m);return r;};
+   const sd=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+   const rings={};
+   for(const z of [0.5,1,2]){
+     await eT(z=>{__f.setZoom(z);__f.goToPage(0);},z);await wT(600);
+     for(const [nm,t] of [['measurement',[200,160]],['turned',rcT]]){
+       const c=await clT(t[0],t[1]),r5=await dragT([c[0]-3.5,c[1]-3.5],[],z===1&&nm==='turned'?'shot-measure-snap-ring.png':undefined),r9=await dragT([c[0]-6.7,c[1]-6.7]);
+       rings[nm+z]=[r5&&sd(r5.c,c)<1.5,r9===null];
+     }
+   }
+   ok('the ring shows at another measurement\u2019s corner and at a turned shape\u2019s true corner 5 px away, and is hidden 9 px away, at three zooms',Object.values(rings).every(a=>a[0]&&a[1]),rings);
+   await eT(()=>{__f.setZoom(1);__f.goToPage(0);});await wT(600);
+   /* a side: the ring on the nearest point of a measurement's side, the side highlighted */
+   const cm=await clT(280,160),rs=await dragT([cm[0]+1,cm[1]+4],[],'shot-measure-snap-segment.png');
+   ok('near a measurement\u2019s side (no corner close) the ring sits on the side and the side is highlighted',!!rs&&rs.kind==='edge'&&rs.seg&&sd(rs.c,cm)<1.5,[rs,cm]);
+   /* drawing from a target starts exactly there; Ctrl gives the raw point */
+   const drawT=async(from,to,mods=[])=>{await pT.mouse.move(from[0],from[1]);for(const m of mods) await pT.keyboard.down(m);await pT.mouse.down();await pT.mouse.move(to[0],to[1],{steps:4});await pT.mouse.up();for(const m of mods) await pT.keyboard.up(m);await wT(150);
+     return eT(()=>{const o=__f.App.pages[0].objs.at(-1);return {n:__f.App.pages[0].objs.length,P:__fm.mAbs(o),id:o.id};});};
+   const nT0=await eT(()=>__f.App.pages[0].objs.length),tc=await clT(200,160),fp=[tc[0]+4,tc[1]+3];
+   const dr=await drawT(fp,[tc[0]+4,tc[1]+150]);
+   ok('a Distance pressed 5 px from a corner starts exactly at that corner',dr.n===nT0+1&&Math.abs(dr.P[0]-200)<0.01&&Math.abs(dr.P[1]-160)<0.01,dr);
+   await eT(id=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==id);__f.objsChanged(p);},dr.id);
+   const raw=await eT(([x,y])=>{const f=__f,q=f.clientToNative(f.viewOf(f.App.pages[0]),x,y);return [q.x,q.y];},fp),dc=await drawT(fp,[tc[0]+4,tc[1]+150],['Control']);
+   ok('with Ctrl held the same press places the raw point',Math.abs(dc.P[0]-raw[0])<0.05&&Math.abs(dc.P[1]-raw[1])<0.05&&Math.abs(dc.P[0]-200)>1,[dc,raw]);
+   await eT(id=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==id);__f.objsChanged(p);},dc.id);
+   /* Shift: the point slides along the 45° ray onto a target on it */
+   const pk=(q,ev)=>eT(([q,ev])=>{const f=__f,p=f.App.pages[0];return __fi.MeasureT.pick(f.viewOf(p),p,q,{pointerType:'mouse',...ev.e},ev.opt);},[q,ev]);
+   const pS1=await pk([365,163],{e:{shiftKey:true},opt:{ref:[200,160]}}),pS2=await pk([365,163],{e:{},opt:{ref:[200,160]}}),pS3=await pk([361,163],{e:{shiftKey:true,ctrlKey:true},opt:{ref:[200,160]}});
+   ok('with Shift a point 3 px off the ray snaps onto the measurement\u2019s end on it; without Shift it snaps to the end as well, and Shift with Ctrl only holds the ray',Math.abs(pS1[0]-360)<0.01&&Math.abs(pS1[1]-160)<0.01&&Math.abs(pS2[0]-360)<0.01&&Math.abs(pS3[0]-361)<0.01&&Math.abs(pS3[1]-160)<0.01,[pS1,pS2,pS3]);
+   /* the cache: a deleted measurement's corner stops snapping, a pasted copy snaps, an object pushed without any event is seen (the length guard) */
+   const idm=await eT(()=>__f.App.pages[0].objs.find(o=>o.type==='measure').id);
+   const cK=await eT(async id=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=p.objs.find(x=>x.id===id),at=()=>M.pick(f.viewOf(p),p,[203,162],{pointerType:'mouse'}),r={};
+     r.a=at();const copy=JSON.parse(JSON.stringify(o));p.objs=p.objs.filter(x=>x.id!==id);f.objsChanged(p);r.b=at();
+     copy.id='mT9';p.objs.push(copy);f.objsChanged(p);r.c=at();
+     p.objs.push({id:'rT2',type:'shape',shape:'rect',x:500,y:500,w:40,h:40,rot:0});r.d=M.pick(f.viewOf(p),p,[503,502],{pointerType:'mouse'});
+     p.objs=p.objs.filter(x=>x.id!=='rT2');f.objsChanged(p);return r;},idm);
+   ok('the cache follows changes: a deleted measurement\u2019s corner no longer snaps, a pasted copy does, and an object added with no event is seen',Math.abs(cK.a[0]-200)<0.01&&Math.abs(cK.b[0]-203)<0.01&&Math.abs(cK.c[0]-200)<0.01&&Math.abs(cK.d[0]-500)<0.01&&Math.abs(cK.d[1]-500)<0.01,cK);
+   /* drags in Select: a distance's end dragged 3 px off its own line doesn't snap back; a corner snaps to the crop corner; a text baseline's end snaps */
+   const selT=async(kind,P)=>eT(async([kind,P])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);f.setTool('select');f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P]);
+   const dotsT=()=>eT(()=>[...document.querySelectorAll('#selo .so-outl .so-md')].map(d=>{const r=d.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];}));
+   const dragDot=async(i,to)=>{const d=(await dotsT())[i];await pT.mouse.move(d[0],d[1]);await pT.mouse.down();await pT.mouse.move((d[0]+to[0])/2,(d[1]+to[1])/2,{steps:3});await pT.mouse.move(to[0],to[1],{steps:3});await pT.mouse.up();await wT(150);};
+   const ptsT=id=>eT(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return __fm.mAbs(o);},id);
+   const idD=await selT('dist',[100,500,260,500]),eD=await clT(260,500);await dragDot(1,[eD[0],eD[1]+3]);const PD=await ptsT(idD);
+   ok('a distance\u2019s end dragged 3 px off its own line doesn\u2019t snap back onto the line',Math.abs(PD[2]-260)<0.05&&Math.abs(PD[3]-503)<0.05&&PD[0]===100&&PD[1]===500,PD);
+   const idA=await selT('area',[40,40,120,40,80,100]),c0=await clT(0,0);await dragDot(0,[c0[0]+3,c0[1]+3]);const PA=await ptsT(idA);
+   ok('a corner dragged to 4 px from the page\u2019s corner snaps to the crop corner',Math.abs(PA[0])<0.01&&Math.abs(PA[1])<0.01&&PA[2]===120,PA);
+   const tl=await eT(async()=>{const f=__f,p=f.App.pages[0],m=await __fm.TextModel.get(p),l=m.lines[0],r=Math.PI*(l.ang||0)/180,x=l.ux1*Math.cos(r)-l.uy*Math.sin(r),y=l.ux1*Math.sin(r)+l.uy*Math.cos(r);__fi.MeasureT.dropCands(p);return {x,y,ang:l.ang||0};});
+   const idL=await selT('dist',[300,560,460,560]),ct=await clT(tl.x,tl.y);await dragDot(1,[ct[0]+4,ct[1]-3]);const PL2=await ptsT(idL);
+   ok('a corner dragged to 5 px from the end of a text line\u2019s baseline snaps to it',tl.ang===0&&Math.abs(PL2[2]-tl.x)<0.01&&Math.abs(PL2[3]-tl.y)<0.01&&Math.abs(PL2[0]-300)<0.01,[PL2,tl]);
+   /* a turned page: the ring on the target and the snapped point on it in native coordinates */
+   await eT(()=>{__f.Sel.clear();const p=__f.App.pages[0];p.rot=90;__f.Viewer.build();});await wT(700);await eT(()=>{__f.setTool('mdist');__f.goToPage(0);});await wT(500);
+   const tt=await clT(360,160),rt=await dragT([tt[0]+4,tt[1]+2]),pt90=await eT(()=>{const f=__f,p=f.App.pages[0],q=f.clientToNative(f.viewOf(p),0,0);return __fi.MeasureT.pick(f.viewOf(p),p,[361.5,158.5],{pointerType:'mouse'});});
+   ok('on a page turned 90 degrees the ring sits on the target and the snapped point is the target in native coordinates',!!rt&&sd(rt.c,tt)<1.5&&Math.abs(pt90[0]-360)<0.01&&Math.abs(pt90[1]-160)<0.01,[rt,tt,pt90]);
+   await eT(()=>{const p=__f.App.pages[0];p.rot=0;__f.Viewer.build();});await wT(500);
+   await pT.close();}
+  /* the models are loaded when a Measure tool first needs them: an image's corner snaps once its page's images are read */
+  {const pU=await b.newPage({viewport:{width:1300,height:900}});pU.on('pageerror',e=>errs.push(e.message));
+   await pU.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eU=(f,a)=>pU.evaluate(f,a),wU=ms=>pU.waitForTimeout(ms);
+   await pU.goto('http://127.0.0.1:'+HP+'/index.html');await pU.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcU]=await Promise.all([pU.waitForEvent('filechooser'),pU.click('#hmain .tile[data-act="open"]')]);await fcU.setFiles(path.join(D7,'images.pdf'));
+   await pU.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'));
+   await pU.click('#desk',{position:{x:5,y:5}});await pU.keyboard.press('Control+0');await wU(500);
+   const R=await eU(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT;__fm.ImgModel.cache.clear();M.dropCands();f.setTool('mdist');
+     const v=f.viewOf(p),first=__fm.ImgModel.peek(p),pre=M.cands(p);
+     await new Promise(r=>setTimeout(r,1200));const im=__fm.ImgModel.peek(p),q=im.imgs[0].q,at=M.pick(v,p,[q[0]+3,q[1]+2],{pointerType:'mouse'});
+     return {first,loaded:!!im,q,at,again:M.cands(p)!==pre,fail:[...M.failedModels]};});
+   ok('a page\u2019s images are loaded on the first pick and snap after they arrive: an image corner 3 px off snaps exactly',!R.first&&R.loaded&&R.again&&Math.abs(R.at[0]-R.q[0])<0.01&&Math.abs(R.at[1]-R.q[1])<0.01&&R.fail.length===0,R);
+   const rf=await eU(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.failedModels.clear();const k='t'+__fm.TextModel.key(p),orig=__fm.TextModel.get;__fm.TextModel.cache.clear();let n=0;__fm.TextModel.get=async()=>{n++;return null;};
+     M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));__fm.TextModel.get=orig;return {n,failed:M.failedModels.has(k)};});
+   ok('a model whose load failed is remembered and not asked for again',rf.n===1&&rf.failed,rf);
+   await pU.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
