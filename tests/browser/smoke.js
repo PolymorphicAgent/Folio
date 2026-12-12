@@ -5608,6 +5608,56 @@ print(json.dumps(out))`);
      return new Promise(res=>setTimeout(()=>res([z0,__f.App.z]),300));});
    ok('a double tap on a selected measurement doesn\u2019t zoom the page',zT[0]===zT[1],zT);
    await pR.close();}
+  /* ----- v1.6.0 step 2c: the Inspector and the scale from a measurement (B6, B7) ----- */
+  {const pS=await b.newPage({viewport:{width:1300,height:900}});pS.on('pageerror',e=>errs.push(e.message));
+   await pS.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eS=(f,a)=>pS.evaluate(f,a);
+   await pS.goto('http://127.0.0.1:'+HP+'/index.html');await pS.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcS]=await Promise.all([pS.waitForEvent('filechooser'),pS.click('#hmain .tile[data-act="open"]')]);await fcS.setFiles(path.join(D7,'test.pdf'));
+   await pS.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pS.click('#desk',{position:{x:5,y:5}});await pS.keyboard.press('Control+0');await pS.waitForTimeout(500);
+   const selS=async(kind,P,pi=0)=>eS(async([kind,P,pi])=>{const f=__f,p=f.App.pages[pi],o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,pi]);
+   const inpS=()=>eS(()=>[...document.querySelectorAll('#insp-body input.nf')].map(i=>[i.getAttribute('aria-label'),i.value]));
+   const typeS=async(l,v)=>{const i=pS.locator(`#insp-body input.nf[aria-label="${l}"]`);await i.click();await i.fill(v);await pS.keyboard.press('Enter');await pS.waitForTimeout(150);};
+   const getS=id=>eS(id=>{const f=__f;let o;for(const p of f.App.pages){o=p.objs.find(x=>x.id===id);if(o) break;}return {P:__fm.mAbs(o),box:[o.x,o.y,o.w,o.h],rot:o.rot,u:f.History.undo.length,sc:{...f.App.mscale}};},id);
+   const dlgS=async(val,unit)=>{await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);await pS.fill('.dlg input[type=number]',String(val));await pS.selectOption('.dlg select',unit);await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);};
+   /* S-measure-24: a measurement's Inspector has X, Y and (for a distance) Length, and no Width, Height or Rotation */
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));
+   const idD=await selS('dist',[100,300,172,300]);let iS=await inpS();
+   ok('the Inspector for a distance has X, Y and Length, and no Width, Height or Rotation (S-measure-24)',iS.map(a=>a[0]).join()==='X,Y,Length'&&iS[2][1]==='10',iS);
+   await SHOT(pS,'shot-measure-inspector-dist.png');
+   /* Length: 12 ft at 1 in = 10 ft is 1.2 in, the first point stays; an untouched field changes nothing */
+   let g0=await getS(idD);await typeS('Length','12 ft');let g1=await getS(idD);
+   ok('typing 12 ft as a distance’s Length makes the line 1.2 in long and keeps its first point',g1.P[0]===100&&g1.P[1]===300&&Math.abs(g1.P[2]-186.4)<0.02&&Math.abs(g1.P[3]-300)<0.02&&g1.rot===0&&g1.u===g0.u+1,[g0,g1]);
+   const lenOld=(await inpS())[2][1];await typeS('Length',lenOld);const g1b=await getS(idD);
+   ok('pressing Enter in an untouched Length field leaves the line as it was',g1b.u===g1.u&&g1b.P.join()===g1.P.join()&&lenOld==='12',[lenOld,g1b]);
+   await typeS('Length','0');await typeS('Length','abc');const g1c=await getS(idD);
+   ok('a zero or unreadable length is refused',g1c.P.join()===g1.P.join()&&g1c.u===g1.u,g1c);
+   await eS(()=>__f.History.undoNow());await pS.waitForTimeout(150);
+   const gU=await getS(idD);ok('undo puts the length back',gU.P.join()===g0.P.join(),[g0,gU]);
+   /* improvement C: a 2 in distance answered 5 cm gives 1 in = 2.5 cm; undo returns the scale and the Inspector shows it */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,244,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   const c0=await getS(idD);await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(5,'cm');const c1=await getS(idD);iS=await inpS();
+   ok('Set the scale from a 2 in distance answered 5 cm gives 1 in = 2.5 cm, one undo step, and the Inspector shows 5 cm',Math.abs(c1.sc.rv-2.5)<1e-6&&c1.sc.ru==='cm'&&c1.sc.pu==='in'&&c1.sc.pv===1&&c1.u===c0.u+1&&iS[2][1]==='5',[c0.sc,c1.sc,iS]);
+   await eS(()=>__f.History.undoNow());await pS.waitForTimeout(250);const c2=await getS(idD);iS=await inpS();
+   ok('undoing a scale from a measurement returns the old scale, and the Inspector shows the old length',c2.sc.rv===10&&c2.sc.ru==='ft'&&iS[2][1]==='20'&&c2.P.join()===c0.P.join(),[c2.sc,iS]);
+   /* an area: its Inspector shows area and perimeter; answering in m² follows the square root */
+   const idA=await selS('area',[100,100,244,100,244,244,100,244]);
+   const aS=await eS(()=>[...document.querySelectorAll('#insp-body dl.kv')].map(d=>d.textContent).join('|'));
+   ok('the Inspector for an area shows its area and perimeter (read-only) and no Length field',/Area/.test(aS)&&/Perimeter/.test(aS)&&/400\.00 ft²/.test(aS)&&(await inpS()).map(a=>a[0]).join()==='X,Y',aS);
+   await SHOT(pS,'shot-measure-inspector-area.png');
+   await pS.setViewportSize({width:2560,height:900});await pS.waitForTimeout(500);await SHOT(pS,'shot-measure-inspector-area-wide.png');await pS.setViewportSize({width:1300,height:900});await pS.waitForTimeout(400);
+   await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(16,'m');const a1=await getS(idA);
+   ok('Set the scale from a 2 in square answered 16 m² gives 1 in = 2 m (the square root)',Math.abs(a1.sc.rv-2)<1e-6&&a1.sc.ru==='m'&&a1.sc.pu==='in',a1.sc);
+   /* X and Y on a turned, cropped page: X moves the first point right on screen */
+   await eS(()=>{const p=__f.App.pages[1];p.rot=90;p.crop={x:30,y:20,w:p.w-80,h:p.h-60};__f.Viewer.build();});await pS.waitForTimeout(700);
+   const idT=await selS('dist',[100,200,220,260],1),dotS=()=>eS(()=>{const r=document.querySelector('#selo .so-md').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
+   const t0=await eS(id=>{const p=__f.App.pages[1],o=p.objs.find(x=>x.id===id);return __fm.toDisp(p,o.x+o.pts[0],o.y+o.pts[1]);},idT),d0=await dotS();
+   await typeS('X',(t0.x+20)+'pt');
+   const t1=await eS(id=>{const p=__f.App.pages[1],o=p.objs.find(x=>x.id===id);return {...__fm.toDisp(p,o.x+o.pts[0],o.y+o.pts[1]),z:__f.App.z};},idT),d1=await dotS();
+   ok('on a turned, cropped page, typing X moves the first point right by that amount, on screen too',Math.abs(t1.x-t0.x-20)<0.02&&Math.abs(t1.y-t0.y)<0.02&&Math.abs(d1[0]-d0[0]-20*t1.z)<1.5&&Math.abs(d1[1]-d0[1])<1.5,[t0,t1,d0,d1]);
+   await pS.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

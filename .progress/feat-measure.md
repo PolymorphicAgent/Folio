@@ -464,8 +464,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - elsewhere, CmPop.open;
   - the desk's double-tap zoom skipped for a tap in #selo on one selected measurement.
 - [x] B5 Remove a corner (M2): MeasureT.selCorner(), Delete and Backspace, the bar's 'Remove corner', Escape first, the minimums' flash.
-- [ ] B6 The Inspector (M3): geo with X and Y of the first point (display coordinates), Length for a distance, the values for a perimeter and an area, and 'Set the scale from this measurement'.
-- [ ] B7 MeasureT.setScale (M3), used by the Scale dialog, calAsk and the button.
+- [x] B6 The Inspector (M3): geo with X and Y of the first point (display coordinates), Length for a distance, the values for a perimeter and an area, and 'Set the scale from this measurement'.
+- [x] B7 MeasureT.setScale (M3), used by the Scale dialog, calAsk and the button.
 - Checks:
   - **unit:**
     - mMoveCorner, then mRefit (the bounds after a move);
@@ -731,9 +731,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Not yet (superseded): The double-tap zoom guard for a tap in #selo on one selected measurement belongs to step 2 (the corner dots).
 - Step 2b (B4, B5): ObjTypes.measure.dbl (insert within 8 screen px of a side via lastDown, a refused insert does nothing, else CmPop.open); MeasureT.swallowAt with a Hooks.overlayDown wrapper (50 ms); view2.js's double-tap zoom skips a tap in #selo on one selected measurement; MeasureT.removeCorner() with wrapped delete/backspace keys, Hooks.escapeFirst, Hooks.barKey and a BarHooks 'Remove corner' button (not for a distance); flash texts 'A distance keeps both ends', 'This shape needs at least 3 corners', 'A perimeter needs at least 2 corners'. Smoke section 'v1.6.0 step 2b' in part 2 (11 checks; part 2 passes, 495/0). Not seen failing on old code (the behaviours did not exist).
 - Step 2b check: the double-tap zoom check could not fail (the selection box stops its own presses, so the desk's tap timer was never stamped); the smoke now stamps it with a button-2 touch press on the desk first, and the double-click check wobbles 9 px. Both fail on the old view2.js and without the 50 ms swallow, pass on the new code (part 2: 495/0).
+- Step 2c (B6, B7): ObjTypes.measure.geo (X and Y of the first point in display coordinates, Length for a distance typed with mParseLen and never rounded, an untouched field changes nothing; perimeter Length, area Area and Perimeter as read-only kv rows pushed on ObjPanel.fields so they follow edits; the button 'Set the scale from this measurement'); MeasureT.setScale(S,label) (one History step, `{...App.mscale,...S}`, repaint, Inspector.render, toast) used by the dialog, calAsk and the button; MeasureT.calFrom(o) and calAsk(L,kind) (an area asks for its real area with ² units, mCalibArea). setScale does not apply mRndFor yet: it doesn't exist before step 6, which must add it to setScale (S without its own rnd). page.py's __fm line gained mLen, mK, toDisp. Smoke section 'v1.6.0 step 2c' in part 2 (9 checks). Step 2 is complete.
 
 ## Next step
-Step 2c: B6 (the Inspector), B7 (MeasureT.setScale). Then the rest of step 2's browser checks (S-measure-24, X on a turned page, Length, improvement C, screenshots of the Inspector, also at 2560 px).
+Step 3 (snapping, the core).
 
 ## Gotchas
 - mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.

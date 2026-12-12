@@ -229,6 +229,30 @@ ObjTypes.measure={
     }
     if(o.ann) CmPop.open(o,p);
   },
+  /* The Inspector: X and Y are the first point (in the page as shown), then the measurement's values; a distance's length can be typed. No
+     width, height or turn: the box follows the points. */
+  geo(o,p,lk){
+    const F=v=>Units.fmt(v),pt=()=>toDisp(p,o.x+(o.pts[0]||0),o.y+(o.pts[1]||0));
+    const fx=ObjPanel.num('X',Units.u,()=>pt().x,v=>ObjPanel.edit(p,'Move',()=>moveDisp(o,p,v-pt().x,0)),lenStep,F,parseLen,lk);
+    const fy=ObjPanel.num('Y',Units.u,()=>pt().y,v=>ObjPanel.edit(p,'Move',()=>moveDisp(o,p,0,v-pt().y)),lenStep,F,parseLen,lk);
+    const k=()=>mK(App.mscale),len=()=>mLen(mAbs(o))*k(),trim=v=>mNum(v,4).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+    const sec=h('section','sec',ObjPanel.head(cap(objLabel(o)),[o]),h('div','op-grid',fx.el,fy.el));
+    if(o.kind==='dist'){
+      const L=ObjPanel.num('Length',App.mscale.ru,len,v=>{
+        if(Math.abs(v-len())<5e-5) return;/* an untouched field must not round the length to what it shows */
+        ObjPanel.edit(p,'Resize',()=>MeasureT.refit(o,mSetLength(mAbs(o),v/k())));
+      },()=>Math.pow(10,-(App.mscale.prec??2)),trim,s=>mParseLen(s,App.mscale.ru),lk);
+      sec.append(h('div','op-grid',L.el));
+    }else{
+      const dl=h('dl','kv'),rows=[['Perimeter',()=>mText('perim',mAbs(o),App.mscale)]];
+      if(o.kind==='area') rows.unshift(['Area',()=>mText('area',mAbs(o),App.mscale)]);
+      if(o.kind==='perim') rows[0][0]='Length';
+      for(const [n,fn] of rows){const dd=h('dd',null,fn());dl.append(h('dt',null,n),dd);ObjPanel.fields.push({show:()=>{dd.textContent=fn();}});}
+      sec.append(dl);
+    }
+    sec.append(h('div','op-row',h('button',{type:'button',class:'btn sm',html:icon('mscale','i s')+'<span>Set the scale from this measurement</span>',onclick:()=>MeasureT.calFrom(o)})));
+    return sec;
+  },
   cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
   cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
 };
@@ -360,20 +384,30 @@ const MeasureT={
     return n;
   },
   repaint(dirty=true){for(const p of App.pages) if(p.objs.some(o=>o.type==='measure')){if(dirty) objsChanged(p);else for(const V of [Viewer.views.get(p.id),Thumbs.views.get(p.id)]) if(V) try{syncObjs(V);}catch(e){}}},
-  /* the length the drawn line stands for */
-  async calAsk(L){
-    if(!(L>0.5)) return;
-    const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
-    const val=h('input',{class:'field',type:'number',min:'0',step:'any',value:'1',style:{width:'110px'},'aria-label':'The line’s real length'});
-    const un=h('select',{class:'field','aria-label':'Its unit'});for(const u of U) un.append(h('option',{value:u,selected:u===sc.ru||null},u));
-    const body=h('div','hf-dlg ms-dlg',h('p','ms-note',`The line you drew is ${mNum(L/(M_UNITS[sc.pu]||72),3)} ${sc.pu} long on the page. How long is it really?`),h('div','op-row',h('span','lab','It is'),val,un));
+  /* Every change of the scale (the dialog, the drawn length, a measurement's value) goes through here: one undo step, other fields of the scale kept */
+  setScale(S,label='Measurement scale'){
+    History.push(label);
+    App.mscale={...App.mscale,...S};
+    markDirty();this.repaint();
+    if(Sel.ids.size) Inspector.render();
+    toast(`Scale: ${mScaleStr(App.mscale)}`);
+  },
+  /* The scale from a measurement the user knows the size of */
+  calFrom(o){return this.calAsk(o.kind==='area'?mArea(mAbs(o)):mLen(mAbs(o)),o.kind);},
+  /* the size the drawn line (L, page units; for kind 'area', the page area) stands for */
+  async calAsk(L,kind='dist'){
+    const ar=kind==='area';
+    if(!(L>(ar?0.25:0.5))) return;
+    const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS),pu=M_UNITS[sc.pu]||72;
+    const val=h('input',{class:'field',type:'number',min:'0',step:'any',value:'1',style:{width:'110px'},'aria-label':ar?'The area’s real size':kind==='perim'?'The perimeter’s real length':'The line’s real length'});
+    const un=h('select',{class:'field','aria-label':'Its unit'});for(const u of U) un.append(h('option',{value:u,selected:u===sc.ru||null},ar?u+'²':u));
+    const note=ar?`The area is ${mNum(L/(pu*pu),3)} ${sc.pu}² on the page. How big is it really?`
+      :`The ${kind==='perim'?'perimeter':'line'} you ${kind==='perim'?'selected':'drew'} is ${mNum(L/pu,3)} ${sc.pu} long on the page. How long is it really?`;
+    const body=h('div','hf-dlg ms-dlg',h('p','ms-note',note),h('div','op-row',h('span','lab','It is'),val,un));
     const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>{val.focus();val.select();}});
     const n=parseFloat(val.value);
     if(v!=='on'||!(n>0)) return;
-    const S={...mCalib(L,n,un.value,sc.pu),prec:sc.prec??2};
-    History.push('Measurement scale');
-    App.mscale=S;markDirty();this.repaint();
-    toast(`Scale: ${mScaleStr(S)}`);
+    this.setScale({...(ar?mCalibArea(L,n,un.value,sc.pu):mCalib(L,n,un.value,sc.pu)),prec:sc.prec??2});
   },
   async dialog(){
     if(!App.pages.length) return;
@@ -390,9 +424,7 @@ const MeasureT={
     if(v==='draw'){setTool('mdist');this.cal=true;status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
     const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec};
-    History.push('Measurement scale');
-    App.mscale=n;markDirty();this.repaint();
-    toast(`Scale: ${mScaleStr(n)}`);
+    this.setScale(n);
   }
 };
 for(const [id,kind,label,key,hint] of [
