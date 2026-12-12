@@ -427,6 +427,22 @@ function wsCode(T,two,code){
   if(T&&T.has(code)) return /^\s+$/.test(T.get(code));
   return !two&&(code===32||code===160);
 }
+/* Redacting pictured text (v1.4.1, Q10): Folio's picture fonts are Type3 fonts named FolioPics<n>. A mark that drops codes of one takes their
+   pictures and their text out of the page's own copy of the font, except the codes the page still draws elsewhere. */
+const RP_FONT=/^FolioPics\d+$/;
+/* [{f (font name), c (code), k ('drop' a mark took it out, 'keep' still drawn)}] to Map(font name -> codes to clear): dropped and not kept, ascending */
+function rpSets(list){
+  const D=new Map(),K=new Map();
+  for(const e of list){const M=e.k==='drop'?D:e.k==='keep'?K:null;if(!M) continue;if(!M.has(e.f)) M.set(e.f,new Set());M.get(e.f).add(e.c);}
+  const out=new Map();
+  for(const [f,S] of D){const a=[...S].filter(c=>!K.get(f)?.has(c)).sort((x,y)=>x-y);if(a.length) out.set(f,a);}
+  return out;
+}
+/* A ToUnicode map (Map code -> text) without the codes in clear, as [[code,text]] */
+const rpUni=(T,clear)=>{const C=new Set(clear);return [...T].filter(e=>!C.has(e[0]));};
+/* The image names a glyph procedure draws, and its advance (the first number of its d0 or d1) */
+const rpImgs=t=>[...String(t).matchAll(/\/([^\s\/<>[\]()%]+)\s+Do\b/g)].map(m=>m[1]);
+const rpWx=t=>{const m=/^\s*(-?\d*\.?\d+)\s+-?\d*\.?\d+\s+(?:-?\d*\.?\d+\s+){0,4}d[01]\b/.exec(String(t));return m?+m[1]:0;};
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -602,7 +618,7 @@ Object.assign(PdfWriter.prototype,{
         if(rec.known){
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) {const R=await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec);if(R) pre.set(cid,R);}
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}if(MQ.length>0&&hitsM(nq(it.q))){it._m=1;return true;}return false;},
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -611,6 +627,17 @@ Object.assign(PdfWriter.prototype,{
           if(!rec.lost){const c=pick(rec.o0[0],rec.o0[1],...rec.start);if(c&&csSafe(ops,rec.i)){bump(c,o.args.reduce((n,a)=>n+(a?.str?.length||0),0)||1);t=csLead(o).trim();}}
         }
         if(t!=null) edits.push([rec.i,t]);
+      }
+      /* Folio's picture fonts (Type3, FolioPics<n>): the codes a mark took out leave the page's own copy of the font, with their pictures and text,
+         unless the page draws the code elsewhere (rpSets); a font that can't be cloned makes the page a picture */
+      if(MQ.length&&recs.some(r=>r.items.some(it=>it._m))){
+        const L=[];
+        for(const rec of recs) if(rec.known&&rec.fn!=null&&!rec.F.two&&RP_FONT.test(pName(pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict)?.get(pNm('Name'))))) for(const it of rec.items) if(it.s!=null&&!it._c) L.push({f:rec.fn,c:it.s.charCodeAt(0),k:it._m?'drop':'keep'});
+        const S=rpSets(L);
+        if(S.size){
+          own();
+          if(!this.picRedact(pg,fonts,S)) return null;
+        }
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
@@ -658,6 +685,69 @@ Object.assign(PdfWriter.prototype,{
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
   },
+  /* Folio picture fonts and a redaction (Q10): for each font name in S (name -> codes to clear), the page gets its own copy of the Type3 font
+     whose cleared codes draw nothing (an empty procedure that keeps the advance), whose pictures are out of its resources and whose ToUnicode lacks
+     them. The old font stays for the pages that share it, and sweepDoc drops it (and its pictures) when nothing else does. false when a font can't be
+     read or copied: the caller saves the page as a picture. */
+  picRedact(pg,fonts,S){
+    const {PDFDict,PDFRef,PDFName}=PDFLib,ctx=this.doc.context;
+    try{
+      const res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),nfonts=fonts.clone(ctx);
+      for(const [nm,clear] of S){
+        const ref=fonts.get(pNm(nm)),d=pLook(ctx,ref,PDFDict),cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict),r0=pLook(ctx,d.get(pNm('Resources')),PDFDict),xo0=r0&&pLook(ctx,r0.get(pNm('XObject')),PDFDict);
+        if(!(ref instanceof PDFRef)||!cp||!r0||!xo0) return false;
+        const nd=d.clone(ctx),ncp=cp.clone(ctx),gone=new Set(),keep=new Set(),C=new Set(clear);
+        for(const [k,pr] of cp.entries()){
+          const t=streamText(ctx,ctx.lookup(pr));
+          if(t==null) return false;
+          const m=/^g(\d+)$/.exec(k.decodeText());
+          if(m&&C.has(+m[1])){
+            for(const n of rpImgs(t)) gone.add(n);
+            ncp.set(k,ctx.register(ctx.flateStream(nf(rpWx(t))+' 0 d0\n')));
+            C.delete(+m[1]);
+          }else for(const n of rpImgs(t)) keep.add(n);
+        }
+        if(C.size) return false;/* a code without a procedure of Folio's naming */
+        const nxo=xo0.clone(ctx);
+        for(const n of gone) if(!keep.has(n)) nxo.delete(pNm(n));
+        const nr=r0.clone(ctx);nr.set(pNm('XObject'),nxo);
+        nd.set(pNm('CharProcs'),ncp);nd.set(pNm('Resources'),nr);
+        const T=this.toUni(ref,d);
+        if(T) nd.set(pNm('ToUnicode'),ctx.register(ctx.flateStream(cmapText1(rpUni(T,clear)))));
+        else if(d.get(pNm('ToUnicode'))) return false;
+        nfonts.set(pNm(nm),ctx.register(nd));
+        (this.picOld||(this.picOld=new Set())).add(ref.tag);
+      }
+      res.set(pNm('Font'),nfonts);
+      return true;
+    }catch(e){console.warn('Folio: a picture font could not be cleared',e);return false;}
+  },
+  /* The picture fonts picRedact replaced (this.picOld, their ref tags) leave every saved page that only lists them (pages sharing one /Resources or
+     inheriting it), so the old font, its pictures and its text go with sweepDoc. A page that draws the font (a Tf of its name), or whose content can't
+     be read, or that has a form without its own /Resources (it would draw with the page's), keeps the name. */
+  dropPicFonts(nodes){
+    if(!this.picOld?.size) return;
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,R=pNm('Resources'),FN=pNm('Font');
+    for(const node of nodes){
+      const res0=pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict),fonts=res0&&pLook(ctx,res0.get(FN),PDFDict);
+      if(!fonts) continue;
+      const listed=[...fonts.entries()].filter(([,r])=>r instanceof PDFRef&&this.picOld.has(r.tag)).map(e=>e[0]);
+      if(!listed.length) continue;
+      const xo=pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+      if(xo&&[...xo.entries()].some(([,r])=>{const x=ctx.lookup(r);return pName(x?.dict?.get(pNm('Subtype')))==='Form'&&!x.dict.get(R);})) continue;
+      const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];
+      let t='',bad=false;
+      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){bad=true;break;}t+=u+'\n';}
+      if(bad) continue;
+      const used=new Set(csOps(t).filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
+      const del=listed.filter(k=>!used.has(k.decodeText()));
+      if(!del.length) continue;
+      const res=res0.clone(ctx),nf2=fonts.clone(ctx);
+      for(const k of del) nf2.delete(k);
+      res.set(FN,nf2);
+      node.set(R,res);
+    }
+  },
   /* Record a picture or form XObject a redaction took out of a page: its ref's tag, and a fingerprint of its stream (a duplicated page
      carries its own copy of every listed picture, under new refs, that has the same bytes) */
   redAdd(r){
@@ -699,6 +789,7 @@ Object.assign(PdfWriter.prototype,{
      that lists it without drawing it, such as pages that share one /Resources or inherit it from the page tree; sweepDoc then
      drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
   dropGone(nodes){
+    this.dropPicFonts(nodes);
     if(!this.redGone?.size) return;
     this.recMemo=new Map();
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');
