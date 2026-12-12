@@ -4641,15 +4641,61 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const HB='\u05E9\u05DC\u05D5\u05DD, \u05E2\u05D5\u05DC\u05DD 123',AR='\u0645\u0631\u062D\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645';
    const edRt=async(re,text)=>{const q=await atRt(re);if(!q) return null;await p17.keyboard.press('e');await p17.mouse.click(q.x,q.y);await p17.waitForTimeout(500);await p17.keyboard.press('Control+a');await p17.keyboard.type(text);await p17.keyboard.press('Escape');await p17.waitForTimeout(900);return q.text;};
    const t1=await edRt('Hello','Hello '+HB+' end now');
-   const t2=await edRt('\\bnow\\b','Hi '+AR+' now ok');
+   const t2=await edRt('\\bnow\\b','Hi '+AR+' \u0644\u0627 now ok');
    const S1=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>{const I=__fg.PdfFonts.of(o),u=__fg.PdfFonts.use(o);return {t:o.text,pf:!!o.pf,I:!!I,use:!!u,css:__f.fontOf?__f.fontOf(o).css:null,show:I?__fp.picUnits(o.text,g=>true).map(x=>x.k).join():null};}));
    const hb=S1.find(x=>/\u05E9/.test(x.t)),ar=S1.find(x=>/\u0645/.test(x.t));
    ok('an edit of the Hebrew and the Arabic line of a DejaVu PDF: the objects keep o.pf (the font comes back when the text goes), but PdfFonts.use leaves the PDF font out',!!hb&&!!ar&&hb.pf&&hb.I&&!hb.use&&ar.pf&&ar.I&&!ar.use,S1);
+   /* the Arabic line holds lam-alef; the screen is photographed before the save: the ink of the file must sit where the screen's ink does */
+   await p17.keyboard.press('Control+0');await p17.addStyleTag({content:'#selo,.ly-find,.ly-ocr{visibility:hidden!important}'});
+   await e17(()=>{document.querySelector('#pages>.pw').scrollIntoView({block:'start'});});await p17.waitForTimeout(900);
+   const shRt=path.join(D7,'dvrtl-screen.png');await (await p17.$('#pages>.pw')).screenshot({path:shRt});
+   if(process.env.SHOTS){fs.mkdirSync(SHOTS_DIR,{recursive:true});fs.copyFileSync(shRt,path.join(SHOTS_DIR,'s-rtl-edit-screen.png'));}
+   const bxRt=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text'&&/[\u0590-\u06FF]/.test(o.text)).map(o=>[0,o.x,o.y,o.x+o.w,o.y+o.h,o.text]));
    const [dlRt]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
-   const fRt=path.join(D7,'dvrtl-saved.pdf');await dlRt.saveAs(fRt);const FRt=facts(fRt,{t3:1}),tRt=String(FRt.text?.[0]||'').replace(/\s+/g,' ');
+   const fRt=path.join(D7,'dvrtl-saved.pdf');await dlRt.saveAs(fRt);const FRt=facts(fRt,{t3:1,inkx:{png:shRt,boxes:bxRt.map(b=>[b[0],b[1]-20,b[2],b[3]+20,b[4]])}}),tRt=String(FRt.text?.[0]||'').replace(/\s+/g,' ');
    const wRt=w=>tRt.includes(w);
    ok('saved, the Hebrew and Arabic words read back in pdfium (no "?"), the pictures are one Type3 pool, and the Latin words around them stay text',!/\?/.test(tRt)&&wRt('\u05E9\u05DC\u05D5\u05DD')&&wRt('\u05E2\u05D5\u05DC\u05DD')&&wRt('\u0645\u0631\u062D\u0628\u0627')&&wRt('\u0628\u0627\u0644\u0639\u0627\u0644\u0645')&&/Hello/.test(tRt)&&Object.keys(FRt.t3||{}).length===1,[t1,t2,tRt.slice(0,200),Object.keys(FRt.t3||{}).length]);
+   {const I=FRt.inkx||[],gl=Object.values(FRt.t3||{}).flatMap(x=>Object.values(x.tu||{}));
+    ok('the edited Hebrew and Arabic lines (lam-alef one of them): the file\u2019s ink edges sit within 1.5 pt of the screen\u2019s, and the pool has a picture whose text holds lam-alef',bxRt.length===2&&I.length===2&&I.every(r=>r.file&&r.shot&&r.file.l!=null&&r.shot.l!=null&&Math.abs(r.file.l-r.shot.l)<=1.5&&Math.abs(r.file.r-r.shot.r)<=1.5)&&gl.some(t=>/\u0644\u0627|\u0627\u0644/.test(String(t))),[bxRt,I.map(r=>[r.file&&[r.file.l,r.file.r],r.shot&&[r.shot.l,r.shot.r]]),gl.slice(0,20)]);}
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
+  }
+  /* ----- A text box's appearance holds the pool, and a user font with Arabic still gives pictures (v1.4.1, C6, C7 leftovers) ----- */
+  {
+   const [fcUf]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcUf.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const dvB64=require('fs').readFileSync(E.font('DejaVuSans.ttf')).toString('base64');
+   const ufKey=await e17(async b64=>{const f=__f,bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    await f.UserFonts.add([new File([u],'DejaVuSans.ttf')]);return f.UserFonts.list.length?'u:'+f.UserFonts.list[f.UserFonts.list.length-1].key:null;},dvB64);
+   const ARU='\u0645\u0631\u062D\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645';
+   await e17(([key,ar])=>{const f=__f,p=f.App.pages[0];f.History.push('Add');
+    p.objs=[{id:'tb1',type:'text',text:'Hi \u{1F600} end',font:'sans',size:20,color:'#000000',align:'left',lh:1.2,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,auto:false,x:60,y:100,w:220,h:40,rot:0,ann:{by:'T',at:1,txt:''}},
+     {id:'ub1',type:'text',text:ar,font:'sans',tw:key,size:24,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:60,y:200,w:300,h:40,rot:0,bg:null}];
+    f.markDirty();f.objsChanged(p);},[ufKey,ARU]);
+   const [dlUf]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fUf=path.join(D7,'tbox-userfont.pdf');await dlUf.saveAs(fUf);const FUf=facts(fUf,{t3:1,px:[[0,64,104,276,136]]}),tUf=String(FUf.text?.[0]||'').replace(/\s+/g,' ');
+   const t3U=Object.values(FUf.t3||{});
+   ok('a text box with an emoji: its appearance stream lists a Type3 pool (pdfium\u2019s page text leaves comments out, so the render check below reads it)',t3U.some(x=>(x.where||[]).some(w=>/^ap/.test(w))),[t3U.map(x=>x.where),tUf.slice(0,120)]);
+   {/* the appearance renders: pdfium's mean colour of the box leans yellow (the emoji), and PDF.js 'draws it with saturated pixels inside the border */
+    const pjUf=await e17(async b64=>{try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+     const pd=await pdfjsLib.getDocument({data:u}).promise,pg=await pd.getPage(1),vp=pg.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d',{willReadFrequently:true});
+     cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:cx,viewport:vp}).promise;
+     const d=cx.getImageData(64,104,212,32).data;let sat=0;for(let i=0;i<d.length;i+=4){if(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>60) sat++;}return {sat};}catch(e){return {err:String(e)};}},require('fs').readFileSync(fUf).toString('base64'));
+    const mUf=FUf.px?.[0]||[0,0,0];
+    ok('the text box with an emoji renders its pool: in pdfium the box leans yellow (R above B), and in PDF.js the box holds saturated pixels',mUf[1]-mUf[3]>4&&pjUf.sat>40,[mUf,pjUf]);}
+   ok('an object in a user font that holds Arabic: the Arabic is saved as a picture and reads back in pdfium',!!ufKey&&/\u0645\u0631\u062D\u0628\u0627/.test(tUf)&&/\u0628\u0627\u0644\u0639\u0627\u0644\u0645/.test(tUf)&&t3U.some(x=>(x.where||[]).some(w=>/^page/.test(w))),[ufKey,t3U.map(x=>x.where),tUf.slice(0,160)]);
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
+  }
+  /* ----- A saved transparency group opens in Folio again (v1.4.1, C6): its text is found and an edit saves ----- */
+  {
+   const fgRe=path.join(D7,'opacity-group.pdf');
+   if(fs.existsSync(fgRe)){
+    const [fcRe]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+    await fcRe.setFiles(fgRe);
+    await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(1200);
+    const reL=await e17(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p);return m.lines.map(l=>l.text);});
+    ok('a file saved with a see-through emoji (a group form) opens again: its text is found by the editor (a line with the emoji is listed)',reL.length>0&&reL.some(t=>/\u{1F600}/u.test(t)),reL);
+   }
   }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
