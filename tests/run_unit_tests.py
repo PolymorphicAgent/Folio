@@ -575,6 +575,8 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('rpSets: a code kept by another font name does not save the dropped one',JSON.stringify([...rpSets([{f:'A',c:4,k:'drop'},{f:'B',c:4,k:'keep'}])])==='[["A",[4]]]','');
  ok('rpUni: a ToUnicode map without the cleared codes, the others intact (an emoji pair included)',JSON.stringify(rpUni(new Map([[1,'a'],[2,'\u{1F600}'],[3,'bc']]),[2]))==='[[1,"a"],[3,"bc"]]'&&rpUni(new Map(),[1]).length===0,'');
  ok('rpImgs and rpWx: the image a glyph procedure draws, and its advance from d0 or d1',JSON.stringify(rpImgs('620 0 -4 -200 650 800 d1\nq 654 0 0 1000 -4 -200 cm /Im7 Do Q\n'))==='["Im7"]'&&rpImgs('600 0 d0\n').length===0&&rpWx('620 0 -4 -200 650 800 d1\nq')===620&&rpWx('1000 0 d0\n')===1000&&rpWx('garbage')===0&&rpWx('12.5 0 d0')===12.5,'');
+{const a={s:'\x01'},b={s:'\x02'},n={n:-50},c={s:'\x03'},d={s:'\x04'},M=rpPairs([a,b,n,c,d],new Set([2,4]));
+ ok('rpPairs: a tail pairs with the code before it (TJ numbers skipped), both ways; a code without a tail has no partner',M.get(a)===b&&M.get(b)===a&&M.get(c)===d&&M.get(d)===c&&M.size===4&&rpPairs([b,a],new Set([2])).size===0&&rpPairs([a,b,d],new Set([2,4])).size===2,'');}
 }
 
 // --- Writer math: number format, colors, frames, EXIF orientation, SVG paths, zip, page ranges

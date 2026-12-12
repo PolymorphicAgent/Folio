@@ -438,6 +438,18 @@ function rpSets(list){
   for(const [f,S] of D){const a=[...S].filter(c=>!K.get(f)?.has(c)).sort((x,y)=>x-y);if(a.length) out.set(f,a);}
   return out;
 }
+/* A split picture's head and tail: items (as csText makes them, TJ numbers skipped) -> Map(item -> its partner) for each code of the tail set that follows a code that isn't one; a mark on either takes both */
+function rpPairs(items,tails){
+  const M=new Map();
+  let prev=null;
+  for(const it of items){
+    if(it.s==null) continue;
+    const t=tails.has(it.s.charCodeAt(0));
+    if(t&&prev){M.set(prev,it);M.set(it,prev);}
+    prev=t?null:it;
+  }
+  return M;
+}
 /* A ToUnicode map (Map code -> text) without the codes in clear, as [[code,text]] */
 const rpUni=(T,clear)=>{const C=new Set(clear);return [...T].filter(e=>!C.has(e[0]));};
 /* The image names a glyph procedure draws, and its advance (the first number of its d0 or d1) */
@@ -608,6 +620,14 @@ Object.assign(PdfWriter.prototype,{
       const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
+      const tailMemo=new Map(),tailsOf=nm=>{
+        if(!tailMemo.has(nm)){
+          const S=new Set(),d=pLook(ctx,fonts?.get(pNm(nm)),PDFDict),cp=d&&pLook(ctx,d.get(pNm('CharProcs')),PDFDict);
+          if(cp) for(const [k,pr] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText()),t=streamText(ctx,ctx.lookup(pr));if(m&&t!=null&&!rpImgs(t).length) S.add(+m[1]);}
+          tailMemo.set(nm,S);
+        }
+        return tailMemo.get(nm);
+      };
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
       if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
@@ -618,7 +638,23 @@ Object.assign(PdfWriter.prototype,{
         if(rec.known){
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) {const R=await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec);if(R) pre.set(cid,R);}
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}if(MQ.length>0&&hitsM(nq(it.q))){it._m=1;return true;}return false;},
+          /* a split picture is one glyph: its head and its tail (no picture, 2/1000 em) go together (RV8) */
+          const pp=rec.fn!=null&&RP_FONT.test(pName(pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict)?.get(pNm('Name'))))?rpPairs(rec.items,tailsOf(rec.fn)):new Map(),dec=new Map();
+          const base=it=>{
+            if(dec.has(it)) return dec.get(it);
+            let r=false;
+            const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;
+            if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;r=true;}
+            else if(MQ.length>0&&hitsM(nq(it.q))){it._m=1;r=true;}
+            dec.set(it,r);
+            return r;
+          };
+          t=csSplice(o,rec,it=>{
+            let r=base(it);
+            const q=pp.get(it);
+            if(!r&&q&&base(q)){r=true;if(q._m) it._m=1;else it._c=q._c;dec.set(it,true);}
+            return r;
+          },
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -690,37 +726,124 @@ Object.assign(PdfWriter.prototype,{
      them. The old font stays for the pages that share it, and sweepDoc drops it (and its pictures) when nothing else does. false when a font can't be
      read or copied: the caller saves the page as a picture. */
   picRedact(pg,fonts,S){
-    const {PDFDict,PDFRef,PDFName}=PDFLib,ctx=this.doc.context;
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context;
     try{
       const res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),nfonts=fonts.clone(ctx);
       for(const [nm,clear] of S){
-        const ref=fonts.get(pNm(nm)),d=pLook(ctx,ref,PDFDict),cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict),r0=pLook(ctx,d.get(pNm('Resources')),PDFDict),xo0=r0&&pLook(ctx,r0.get(pNm('XObject')),PDFDict);
-        if(!(ref instanceof PDFRef)||!cp||!r0||!xo0) return false;
-        const nd=d.clone(ctx),ncp=cp.clone(ctx),gone=new Set(),keep=new Set(),C=new Set(clear);
-        for(const [k,pr] of cp.entries()){
-          const t=streamText(ctx,ctx.lookup(pr));
-          if(t==null) return false;
-          const m=/^g(\d+)$/.exec(k.decodeText());
-          if(m&&C.has(+m[1])){
-            for(const n of rpImgs(t)) gone.add(n);
-            ncp.set(k,ctx.register(ctx.flateStream(nf(rpWx(t))+' 0 d0\n')));
-            C.delete(+m[1]);
-          }else for(const n of rpImgs(t)) keep.add(n);
-        }
-        if(C.size) return false;/* a code without a procedure of Folio's naming */
-        const nxo=xo0.clone(ctx);
-        for(const n of gone) if(!keep.has(n)) nxo.delete(pNm(n));
-        const nr=r0.clone(ctx);nr.set(pNm('XObject'),nxo);
-        nd.set(pNm('CharProcs'),ncp);nd.set(pNm('Resources'),nr);
-        const T=this.toUni(ref,d);
-        if(T) nd.set(pNm('ToUnicode'),ctx.register(ctx.flateStream(cmapText1(rpUni(T,clear)))));
-        else if(d.get(pNm('ToUnicode'))) return false;
+        const ref=fonts.get(pNm(nm)),d=pLook(ctx,ref,PDFDict);
+        if(!(ref instanceof PDFRef)||!d) return false;
+        const nd=this.picBlank(ref,d,clear);
+        if(!nd) return false;
         nfonts.set(pNm(nm),ctx.register(nd));
         (this.picOld||(this.picOld=new Set())).add(ref.tag);
+        /* the codes cleared, by what the font holds (a copy of it has the same): blankPicFonts clears them in the font itself where no other holder draws them */
+        const fp=this.picFp(d);
+        if(fp){const M=this.picClr||(this.picClr=new Map());if(!M.has(fp)) M.set(fp,new Set());for(const c of clear) M.get(fp).add(c);}
       }
       res.set(pNm('Font'),nfonts);
       return true;
     }catch(e){console.warn('Folio: a picture font could not be cleared',e);return false;}
+  },
+  /* A copy of a Folio picture font (dict d, ref) whose codes in clear draw nothing (an empty procedure that keeps the advance), whose pictures
+     are out of its resources (unless another glyph draws them) and whose ToUnicode lacks them; null when the font can't be read. */
+  picBlank(ref,d,clear){
+    const {PDFDict}=PDFLib,ctx=this.doc.context;
+    const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict),r0=pLook(ctx,d.get(pNm('Resources')),PDFDict),xo0=r0&&pLook(ctx,r0.get(pNm('XObject')),PDFDict);
+    if(!cp||!r0||!xo0) return null;
+    const nd=d.clone(ctx),ncp=cp.clone(ctx),gone=new Set(),keep=new Set(),C=new Set(clear);
+    for(const [k,pr] of cp.entries()){
+      const t=streamText(ctx,ctx.lookup(pr));
+      if(t==null) return null;
+      const m=/^g(\d+)$/.exec(k.decodeText());
+      if(m&&C.has(+m[1])){
+        for(const n of rpImgs(t)) gone.add(n);
+        ncp.set(k,ctx.register(ctx.flateStream(nf(rpWx(t))+' 0 d0\n')));
+        C.delete(+m[1]);
+      }else for(const n of rpImgs(t)) keep.add(n);
+    }
+    if(C.size) return null;/* a code without a procedure of Folio's naming */
+    const nxo=xo0.clone(ctx);
+    for(const n of gone) if(!keep.has(n)) nxo.delete(pNm(n));
+    const nr=r0.clone(ctx);nr.set(pNm('XObject'),nxo);
+    nd.set(pNm('CharProcs'),ncp);nd.set(pNm('Resources'),nr);
+    const T=this.toUni(ref,d);
+    if(T) nd.set(pNm('ToUnicode'),ctx.register(ctx.flateStream(cmapText1(rpUni(T,clear)))));
+    else if(d.get(pNm('ToUnicode'))) return null;
+    return nd;
+  },
+  /* What a picture font holds, as a key: its name and its procedures' names and lengths (null when it can't be read). Two copies of one font have one key. */
+  picFp(d){
+    const ctx=this.doc.context,cp=pLook(ctx,d.get(pNm('CharProcs')),PDFLib.PDFDict);
+    if(!cp) return null;
+    const a=[];
+    for(const [k,pr] of cp.entries()){const t=streamText(ctx,ctx.lookup(pr));if(t==null) return null;a.push(k.decodeText()+':'+t.length);}
+    return pName(d.get(pNm('Name')))+'|'+a.sort().join(',');
+  },
+  /* After the page loop (RV7): a code a mark cleared (this.picClr, by font key) leaves the font itself, with its picture and its text, when no
+     saved page, form XObject or annotation appearance that lists the font draws it. Every holder is read with the Tf-aware scan; one that can't
+     be read (or a form without resources of its own, which draws with its page's) counts as drawing every code of the fonts it lists, so a
+     font such a holder lists is left as it is. */
+  blankPicFonts(nodes){
+    if(!this.picClr?.size) return;
+    const {PDFDict,PDFRef,PDFArray}=PDFLib,ctx=this.doc.context,R=pNm('Resources'),FN=pNm('Font'),XO=pNm('XObject');
+    const drawn=new Map(),tg=new Map(),seen=new Set(),fpMemo=new Map();
+    const D=fp=>{let x=drawn.get(fp);if(!x){x={all:false,codes:new Set()};drawn.set(fp,x);}return x;};
+    const fpOfFont=r=>{
+      if(!(r instanceof PDFRef)) return null;
+      if(!fpMemo.has(r.tag)){
+        const d=pLook(ctx,r,PDFDict),fp=d&&pName(d.get(pNm('Subtype')))==='Type3'&&RP_FONT.test(pName(d.get(pNm('Name'))))?this.picFp(d):null;
+        fpMemo.set(r.tag,fp&&this.picClr.has(fp)?fp:null);
+      }
+      return fpMemo.get(r.tag);
+    };
+    const form=(x,parent)=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form') return;
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      if(!fr){if(parent) scan(parent,null);return;}
+      if(seen.has(x)) return;
+      seen.add(x);
+      scan(fr,streamText(ctx,x));
+    };
+    const scan=(res,text)=>{
+      const fonts=res&&pLook(ctx,res.get(FN),PDFDict),L=new Map();
+      if(fonts) for(const [k,r] of fonts.entries()){const fp=fpOfFont(r);if(fp){L.set(k.decodeText(),fp);if(!tg.has(fp)) tg.set(fp,new Map());tg.get(fp).set(r.tag,r);}}
+      if(L.size){
+        if(text==null) for(const fp of L.values()) D(fp).all=true;
+        else for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+          const fp=rec.fn!=null?L.get(rec.fn):null;
+          if(!fp) continue;
+          const x=D(fp);
+          if(rec.lost||!rec.known) x.all=true;
+          else for(const it of rec.items) if(it.s!=null) x.codes.add(it.s.charCodeAt(0));
+        }
+      }
+      const xo=res&&pLook(ctx,res.get(XO),PDFDict);
+      if(xo) for(const [,r] of xo.entries()) form(ctx.lookup(r),res);
+    };
+    for(const node of nodes){
+      const res0=pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict),C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      let t='';
+      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){t=null;break;}t+=u+'\n';}
+      scan(res0,t);
+      const an=pLook(ctx,node.get(pNm('Annots')),PDFArray);
+      if(an) for(const r of an.asArray()){
+        const ap=pLook(ctx,pLook(ctx,r,PDFDict)?.get(pNm('AP')),PDFDict),N=ap&&ctx.lookup(ap.get(pNm('N')));
+        if(!N) continue;
+        if(N.dict) form(N,null);
+        else if(N instanceof PDFDict) for(const [,q] of N.entries()) form(ctx.lookup(q),null);
+      }
+    }
+    for(const [fp,M] of tg){
+      const x=drawn.get(fp);
+      if(x?.all) continue;
+      const clear=[...this.picClr.get(fp)].filter(c=>!x?.codes.has(c)).sort((p,q)=>p-q);
+      if(!clear.length) continue;
+      for(const [,ref] of M){
+        const d=pLook(ctx,ref,PDFDict),nd=d&&this.picBlank(ref,d,clear);
+        if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
+        for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
+      }
+    }
   },
   /* The picture fonts picRedact replaced (this.picOld, their ref tags) leave every saved page that only lists them (pages sharing one /Resources or
      inheriting it), so the old font, its pictures and its text go with sweepDoc. A page that draws the font (a Tf of its name), or whose content can't
@@ -790,6 +913,7 @@ Object.assign(PdfWriter.prototype,{
      drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
   dropGone(nodes){
     this.dropPicFonts(nodes);
+    this.blankPicFonts(nodes);
     if(!this.redGone?.size) return;
     this.recMemo=new Map();
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');

@@ -506,8 +506,8 @@ Group C, right-to-left pictures:
 - [x] RV5 mirroring from the measured layout (a closing bracket at a stretch's end)
 - [x] RV6 colour per piece: a right-to-left stretch is cut at its emoji, letters take the text colour, emoji keep theirs
 Group D, redaction:
-- [ ] RV7 (must-fix) a document-wide pass blanks cleared codes no holder draws (other pages, group forms, /AP), Extract's record-only pass included
-- [ ] RV8 (must-fix) a split picture's head and tail are redacted together
+- [x] RV7 (must-fix) a document-wide pass blanks cleared codes no holder draws (other pages, group forms, /AP), Extract's record-only pass included
+- [x] RV8 (must-fix) a split picture's head and tail are redacted together
 Group E, the writers' checks:
 - [ ] RV9 the inline gap's TJ number is checked
 - [ ] RV10 the garden inline edit is checked to be inline (pool Tf inside the line's BT, no cover, no extra BT)
@@ -559,6 +559,8 @@ Review round 1, group A (RV1) done: PU_RX.shape and picShaped use Script (sc); s
 Review round 1, group B (RV2, RV3, RV4) done: picText split into picBase (NFC, removals, Zs; joiners and whitespace kept) and picTail (trailing joiners), picCT is picBase, picPlan shares picCut between the right-to-left branch and a new left-to-right branch for text over 63 units (clusters in logical order, no reversal); the tail strip is applied once to the whole text and to each slice. picClusters sets the font shorthand first, then fontVariantLigatures and fontKerning. Checks: a unit row (picBase/picTail), four smoke.js rows in part 2 (Persian ZWNJ in the ToUnicode text, picPlan on Thai, Thai with ZWSP, Tibetan and Khmer, the saved file's glyphs and no "?" note, the span's computed kerning); all four fail on the old code (539/4), pass on the new (543/0); unit 699/0. Next: group C (RV5, RV6).
 
 Review round 1, group C (RV5, RV6) done: picVisual mirrors a neutral cluster when its x1 is at or before the nearest earlier measured cluster's x0 (0.005 em tolerance: layout units are 1/64 px, 1e-6 failed); picPlan cuts a right-to-left stretch into runs by picSegs (colour or plain; whitespace and clusters with no room join the run before) and picCut now takes (vis,texts,b0,b1); picDraw calls colorOf on each piece's columns (colorShare/colorOf take optional cw,c0,c1). Checks: unit row for the column range (700/0), two smoke.js rows in part 2 (545/0). Not covered: the pdfium red-ink reading of a saved line (the piece kinds d1,d0,d1 are asserted instead). Next: group D (RV7, RV8).
+
+Review round 1, group D (RV7, RV8) done: streams.js picBlank (shared by picRedact), picFp, picClr (cleared codes by font fingerprint), blankPicFonts (run from dropGone: union of codes drawn by saved pages, forms and /AP; unreadable holder = draws all), rpPairs (pure; head and tail decided together in inPlace's predicate). Checks: unit row for rpPairs (701/0); four smoke.js rows in the redaction section (part 2 549/0); without the streams.js fix the three leak rows fail (546/3). Next: group E (RV9 to RV13).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

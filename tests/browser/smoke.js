@@ -4817,18 +4817,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const rdPut=(F,t3)=>Object.values(F.t3||{});
    const rdCodes=(F,txt)=>{const out=[];for(const ch of txt){let k=null;for(const f of Object.values(F.t3||{})) for(const [c,t] of Object.entries(f.tu||{})) if(t===ch) k=+c;out.push(k);}return out;};
    const rdFor=(F,page)=>Object.values(F.t3||{}).find(f=>(f.where||[]).includes('page'+page));
-   const rdDo=async(src,n,tag,pg1)=>{
+   const rdDo=async(src,n,tag,pg1,tb,words,marks)=>{
     await rdOpen(path.join(D7,src),n);
-    await e17(([W,P1])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+    await e17(([W,P1,TB])=>{const f=__f,P=f.App.pages;f.History.push('Words');
      const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
      P[0].objs=W.map((t,i)=>mk(P[0],t,220+i*80));
      if(P1) P[1].objs=P1.map((t,i)=>mk(P[1],t,220+i*80));
-     f.markDirty();f.objsChanged(P[0]);if(P1) f.objsChanged(P[1]);},[rdW,pg1||null]);
+     if(TB) P[1].objs.push({id:'rdtb',type:'text',text:'Hi \u{1F600} end',font:'sans',size:20,color:'#000000',align:'left',lh:1.2,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,auto:false,x:60,y:500,w:220,h:40,rot:0,ann:{by:'T',at:1,txt:''}});
+     f.markDirty();f.objsChanged(P[0]);if(P1) f.objsChanged(P[1]);},[words||rdW,pg1||null,!!tb]);
     await p17.waitForTimeout(400);
     const f1=await rdSave('rd-'+tag+'-1.pdf'),F1=facts(f1,{t3:1,chars:1,text:1}),v=await e17(()=>__f.App.pages[0].view);
-    const bz=rdBox(F1,0,rdZh,v),be=rdBox(F1,0,rdEm,v);
+    const MK=marks?marks(F1,v):[rdBox(F1,0,rdZh,v),rdBox(F1,0,rdEm,v)],bz=MK[0],be=MK[1];
     await rdOpen(f1,n);
-    await e17(([a,b])=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'rdm1',type:'redbox',rot:0,...a},{id:'rdm2',type:'redbox',rot:0,...b});f.objsChanged(p);},[bz,be]);
+    await e17(M=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');M.filter(Boolean).forEach((a,i)=>p.objs.push({id:'rdm'+(i+1),type:'redbox',rot:0,...a}));f.objsChanged(p);},MK);
     await p17.waitForTimeout(400);
     const f2=await rdSave('rd-'+tag+'-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1});
     return {f1,f2,F1,F2,bz,be};
@@ -4845,6 +4846,21 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const R2=await rdDo('pages.pdf',6,'two',[rdW[0],rdW[1]]);
    {const {F1,F2}=R2,zc=rdCodes(F1,rdZh),f0=rdFor(F2,0),f1=rdFor(F2,1),t0=String(F2.text?.[0]||''),t1=String(F2.text?.[1]||'');
     ok('with the pool shared by two pages, the marked page has its own font without the redacted word, and the other page keeps its font, the word\u2019s glyphs and its text',!!f0&&!!f1&&f0!==f1&&!t0.includes(rdZh)&&t1.includes(rdZh)&&t1.includes(rdEm)&&zc.every(c=>c!=null&&!!f1.glyphs[String(c)]&&!!f1.glyphs[String(c)].img&&f1.tu[String(c)]&&!f0.glyphs[String(c)].img&&!(String(c) in (f0.tu||{}))),[Object.keys(F2.t3||{}),t0.slice(0,80),t1.slice(0,80),f0&&f0.tu,f1&&f1.tu]);}
+   /* RV7: another page that draws only other codes of the pool, and a text box's appearance that lists it, must not keep the redacted word in the old font */
+   const rdLeak=(F,f,zc)=>{const gl=Object.values(F.t3||{}).flatMap(t=>zc.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img));return [rdIn(f,'\u4E2D'),rdIn(f,'\u6587'),gl.filter(Boolean).length];};
+   const R3=await rdDo('pages.pdf',6,'three',[rdW[2]]);
+   {const zc=rdCodes(R3.F1,rdZh),L=rdLeak(R3.F2,R3.f2,zc);
+    ok('a redacted word stays out of the file when another page draws only other glyphs of the same pool: no ToUnicode entry and no picture of it in any font',zc.every(c=>c!=null)&&L.every(n=>n===0)&&/Eps\s*\u{1F600}\s*Zeta/u.test(String(R3.F2.text?.[1]||'')),[L,zc,String(R3.F2.text?.[1]||'').slice(0,60)]);}
+   const R4=await rdDo('pages.pdf',6,'four',[],true);
+   {const zc=rdCodes(R4.F1,rdZh),L=rdLeak(R4.F2,R4.f2,zc);
+    ok('a redacted word stays out of the file when a text box\u2019s appearance on another page lists the same pool: no ToUnicode entry and no picture of it in any font',zc.every(c=>c!=null)&&L.every(n=>n===0)&&Object.values(R4.F2.t3||{}).some(t=>(t.where||[]).some(w=>/^ap/.test(w))),[L,zc,Object.values(R4.F2.t3||{}).map(t=>t.where)]);}
+   /* RV8: a split picture (a word with a nonspacing mark is a head and a 2/1000 em tail): a mark on the head only takes the tail too */
+   const rdAr='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',rdHi='\u0939\u093F\u0902\u0926\u0940',rdMid=b=>b&&{x:b.x+b.w*0.3,y:b.y,w:b.w*0.4,h:b.h};
+   const rdMarks=(F,v)=>[rdMid(rdBox(F,0,rdAr,v)),rdMid(rdBox(F,0,rdHi,v))];
+   const R5=await rdDo('pages.pdf',6,'five',null,false,['Mu '+rdAr+' Nu','Ka '+rdHi+' La'],rdMarks);
+   {const tU=s=>rdStreams(R5.f2).filter(z=>new RegExp('<(?:[0-9A-F]{4})*'+s+'(?:[0-9A-F]{4})*>','i').test(z)).length,t2=String(R5.F2.text?.[0]||'');
+    ok('the vowelled Arabic word and the Hindi word with an anusvara are marked in the middle, short of the end of their advance: the setup found both boxes',!!R5.bz&&!!R5.be&&/Nu/.test(t2)&&/La/.test(t2),[R5.bz,R5.be,t2.slice(0,80)]);
+    ok('a mark on the head of a split picture takes its tail too: no ToUnicode entry holds the marks, the Arabic base letters or the anusvara, and pdfium reads none of the two words',tU('064E')===0&&tU('064B')===0&&tU('0902')===0&&!t2.includes('\u064E')&&!t2.includes('\u0902')&&!t2.includes('\u0645')&&!t2.includes('\u0939')&&/Mu/.test(t2)&&/Ka/.test(t2),[tU('064E'),tU('064B'),tU('0902'),t2.slice(0,100)]);}
    if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
   }
   /* ----- Size and time (v1.4.1, E4): 300 distinct Han characters, a long Arabic line, and a stretch too wide to draw ----- */
