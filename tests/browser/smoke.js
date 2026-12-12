@@ -4444,6 +4444,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const dv=w6.w.picGlyph('',{...base,d:'\u0915\u094D\u0937\u093F'});g6.push(dv);
     w6.w.twinsDone();const T6=await t3(await w6.w.doc.save());
     out.roll={pools:T6.length,n0:Object.keys(T6[0]?.procs||{}).length,n1:Object.keys(T6[1]?.procs||{}).length,dvPools:dv.map(x=>x.pool),bad:T6.some(F=>Object.keys(F.procs).some(c=>+c===0||+c===32)),one:g6.filter(g=>!g).length};
+    /* RV5: brackets are mirrored as drawn, from the measured layout (a pair at a stretch's end too); RV6: a stretch with an emoji is cut at it */
+    {const rev=x=>[...x].reverse().join(''),H='\u05E9\u05DC\u05D5\u05DD',C='\u05E2\u05D5\u05DC\u05DD',A5='\u0645\u0631\u062D\u0628\u0627',tx5=d=>P.picBitmap({...base,d,rtl:true})?.pieces.map(q=>q.t).join('');
+     out.rv5={a:tx5(H+' (123)'),aE:'(123) '+rev(H),b:tx5(H+' ('+C+')'),bE:'('+rev(C)+') '+rev(H),c:tx5(A5+' [\u0661]'),cE:'[\u0661] '+rev(A5),d:tx5(H+' 5)'),e:tx5(A5+' (\u0646\u0635) '+A5)};
+     const pc=d=>P.picBitmap({...base,d,rtl:true})?.pieces.map(q=>[q.kind,q.t])||[];
+     out.rv6={a:pc(H+' \u{1F600} '+C),aE:rev(C)+' \u{1F600} '+rev(H),b:pc(Array(15).fill(A5).join(' ')+' \u{1F600} '+Array(15).fill(A5).join(' '))};}
     return out;}catch(e){return {fatal:String(e&&e.stack||e)};}});/* a throw in the page is a failed check, not a crashed run */
    if(rpg.fatal) ok('the picture rasterizer section runs without a thrown error',false,rpg.fatal);
    else if(!rpg.t3){skips.push('picture glyph rasterizer checks (no emoji or CJK font on this machine)');console.log('SKIP picture glyph rasterizer checks',JSON.stringify(rpg.gate));}
@@ -4457,6 +4462,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Widths hold each glyph\u2019s advance',rpg.wid.every((a,i)=>a.every((v,j)=>Math.abs(v-rpg.ew[i][j])<0.01)),[rpg.wid,rpg.ew]);
     ok('Arabic: one picture, in visual order (a word reversed, digits after it staying in order)',rpg.counts[3]===1&&rpg.text[3]==='\u0627\u0628\u062D\u0631\u0645'&&rpg.text[4]==='123 \u0627\u0628\u062D\u0631\u0645',[rpg.text[3],rpg.text[4]]);
     ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
+    ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
+    ok('a right-to-left stretch with an emoji is cut at it: the letters are 1-bit masks (the text color), the emoji a color piece, in order; a long Arabic line has exactly one color piece',rpg.rv6.a.map(x=>x[0]).join()==='d1,d0,d1'&&rpg.rv6.a.map(x=>x[1]).join('')===rpg.rv6.aE&&rpg.rv6.b.filter(x=>x[0]==='d0').length===1&&rpg.rv6.b.find(x=>x[0]==='d0')[1].includes('\u{1F600}')&&rpg.rv6.b.length>=3,rpg.rv6);
     ok('a stretch over 63 units is cut into slices of at most 63 units, none starting with whitespace, that read as the whole in visual order',rpg.counts[7]>=2&&rpg.sliceTx.every(x=>x.length<=63&&!/^\s/.test(x))&&rpg.sliceTx.join('')===rpg.longExp,[rpg.counts[7],rpg.sliceTx,rpg.longExp]);
     ok('a pool takes 254 glyphs and a unit stays whole in one pool: 253 singles, then a two-glyph unit opens the second pool',rpg.roll.pools===2&&rpg.roll.n0===253&&rpg.roll.n1===2&&rpg.roll.dvPools.every(x=>x===1)&&!rpg.roll.bad&&rpg.roll.one===0,rpg.roll);
     ok('PDF.js reads the pictures\u2019 text (emoji and Chinese) from the saved file',rpg.pjs.includes('\u{1F600}')&&rpg.pjs.includes('\u4E2D'),rpg.pjs);

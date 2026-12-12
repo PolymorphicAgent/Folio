@@ -48,16 +48,17 @@ function packMask(alpha,w,h,thr=128){
 /* Does a glyph keep its own colors? black and white are the RGBA of the same glyph drawn with a black and with a white fill.
    Of the pixels with alpha at least 128 in both, those whose largest channel difference is at most 48 kept their color; the
    glyph is in color when they are more than 10% of those pixels. colorShare is that fraction */
-function colorShare(black,white){
+function colorShare(black,white,cw,c0,c1){
   let n=0,k=0;
   for(let i=0;i+3<black.length;i+=4){
+    if(cw){const x=(i>>2)%cw;if(x<c0||x>=c1) continue;}/* optional: only the columns c0 to c1 of an image cw wide */
     if(black[i+3]<128||white[i+3]<128) continue;
     n++;
     if(Math.max(Math.abs(black[i]-white[i]),Math.abs(black[i+1]-white[i+1]),Math.abs(black[i+2]-white[i+2]))<=48) k++;
   }
   return n?k/n:0;
 }
-const colorOf=(black,white)=>colorShare(black,white)>0.1;
+const colorOf=(black,white,cw,c0,c1)=>colorShare(black,white,cw,c0,c1)>0.1;
 /* The Type3 font's numbers. glyphs: [{code,w,box?}] (w in thousandths; a tail has no box). FontBBox is the union of the
    boxes (an all-zero box makes PDF.js work the boxes out per character); Widths run from FirstChar to LastChar with 0 for
    codes not used; Differences name each used code 'g<code>' in runs of consecutive codes */
@@ -196,16 +197,18 @@ function picCls(g){
 const picCT=g=>picBase(g);/* a cluster's text, whitespace and joiners kept (a joiner is dropped only at the end of a glyph's text) */
 /* The texts of a right-to-left stretch's clusters in the order they appear on screen, left to right (Q4b): each cluster's text is
    picText'd, the characters of a BMP right-to-left cluster reversed, and a neutral cluster (a bracket) between two right-to-left
-   ones mirrored, as drawn. A stretch of only astral right-to-left clusters stays in logical order (readers don't reverse surrogates).
+   ones mirrored when drawn left of the cluster before it. A stretch of only astral right-to-left clusters stays in logical order (readers don't reverse surrogates).
    Returns [{g,t,x0,x1,i}] in visual order. */
 function picVisual(cl){
-  const K=cl.map(c=>picCls(c.g)),n=cl.length,R=k=>k==='R'||k==='D';
+  const K=cl.map(c=>picCls(c.g));
   const it=cl.map((c,i)=>{
     let t=picCT(c.g);
     if(K[i]==='R'&&c.g.codePointAt(0)<=0xFFFF) t=[...t].reverse().join('');
-    else if(K[i]==='N'){
-      let a=i-1,b=i+1;while(a>=0&&K[a]==='N') a--;while(b<n&&K[b]==='N') b++;
-      if(a>=0&&b<n&&R(K[a])&&R(K[b])) t=mirrorRtl(t);
+    else if(K[i]==='N'&&c.x0!=null){
+      /* mirrored as drawn: the browser's bidi pass drew it left of the nearest earlier cluster that takes room (a bracket pair around
+         right-to-left content, or a pair at the stretch's end). mirrorRtl only changes bracket-like characters */
+      let a=i-1;while(a>=0&&cl[a].x0==null) a--;
+      if(a>=0&&c.x1<=cl[a].x0+0.005) t=mirrorRtl(t);
     }
     return {g:c.g,t,x0:c.x0,x1:c.x1,i};
   });
@@ -223,16 +226,49 @@ function picPlan(P,total){
     if(t.length<=63) return [{t,b0:0,b1:total}];
     /* a shaping run over 63 units: cut between clusters, which are already in screen order */
     const cl=picClusters(P.d,P);
-    return picCut(cl.map(c=>({x0:c.x0})),cl.map(c=>picCT(c.g)),total);
+    return picCut(cl.map(c=>({x0:c.x0})),cl.map(c=>picCT(c.g)),0,total);
   }
-  const vis=picVisual(picClusters(P.d,P));
-  return picCut(vis,vis.map(c=>c.t),total);
+  const vis=picVisual(picClusters(P.d,P)),segs=picSegs(vis);
+  if(segs.length<2) return picCut(vis,vis.map(c=>c.t),0,total);
+  /* cut at the edges of the colour clusters (RV6): each segment is drawn, classified and sliced on its own; a segment starts where
+     its first cluster that takes room starts, clamped to be in order */
+  const S=segs.map((sg,k)=>{
+    if(!k) return 0;
+    const xs=sg.map(c=>c.x0).filter(x=>x!=null);
+    return xs.length?Math.min(...xs):null;
+  });
+  let prev=0;
+  for(let k=0;k<S.length;k++){if(S[k]==null||S[k]<prev) S[k]=prev;if(S[k]>total) S[k]=total;prev=S[k];}
+  const out=[];
+  for(let k=0;k<segs.length;k++){
+    const r=picCut(segs[k],segs[k].map(c=>c.t),S[k],k+1<segs.length?S[k+1]:total);
+    if(!r) return null;
+    out.push(...r);
+  }
+  return out;
+}
+/* Does a cluster draw in color: an emoji, a flag, a keycap, or another astral pictograph */
+const picIsColor=g=>/\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F|\u20E3/u.test(g)||(g.codePointAt(0)>0xFFFF&&/\p{Extended_Pictographic}/u.test(g));
+/* The clusters of a right-to-left stretch (screen order) in runs that are all color or all plain. Whitespace and clusters that take no
+   room join the run before them, so a run always holds something to draw */
+function picSegs(vis){
+  const out=[];let cur=null,col=false;
+  for(const c of vis){
+    const free=c.x0==null||!c.g.trim();
+    if(!cur){cur=[c];col=!free&&picIsColor(c.g);out.push(cur);continue;}
+    if(!free&&picIsColor(c.g)!==col){
+      if(out.length===1&&cur.every(d=>d.x0==null||!d.g.trim())){col=!col;cur.push(c);continue;}/* nothing but blanks so far: they join this run */
+      col=!col;cur=[c];out.push(cur);continue;
+    }
+    cur.push(c);
+  }
+  return out;
 }
 /* The pieces of a unit from its clusters in screen order (items with x0) and their texts: one piece when the text is 63 units or
    fewer, else slices whose edges are the first x0 of each slice's clusters, clamped to be in order and inside the unit. */
-function picCut(vis,texts,total){
+function picCut(vis,texts,b0,b1){
   const one=picTail(texts.join('').replace(/^\s+/,''));
-  if(one.length<=63) return [{t:one,b0:0,b1:total}];
+  if(one.length<=63) return [{t:one,b0,b1}];
   const sl=slices(texts,63);
   if(!sl) return null;
   const E=sl.map((s,k)=>{
@@ -240,9 +276,10 @@ function picCut(vis,texts,total){
     const xs=vis.slice(s.a,s.b).map(c=>c.x0).filter(x=>x!=null);
     return xs.length?Math.min(...xs):null;
   });
-  let prev=0;
-  for(let k=0;k<E.length;k++){if(E[k]==null||E[k]<prev) E[k]=prev;if(E[k]>total) E[k]=total;prev=E[k];}
-  return sl.map((s,k)=>({t:picTail(s.t),b0:E[k],b1:k+1<sl.length?E[k+1]:total}));
+  E[0]=b0;
+  let prev=b0;
+  for(let k=0;k<E.length;k++){if(E[k]==null||E[k]<prev) E[k]=prev;if(E[k]>b1) E[k]=b1;prev=E[k];}
+  return sl.map((s,k)=>({t:picTail(s.t),b0:E[k],b1:k+1<sl.length?E[k+1]:b1}));
 }
 /* Draws a unit and cuts it into pieces. P: {d,rtl,css,bold,italic,kern,size}. Returns {pieces,bytes} or throws. */
 function picDraw(P){
@@ -271,12 +308,12 @@ function picDraw(P){
   ctx.clearRect(0,0,cw,ch);ctx.fillStyle='#fff';ctx.fillText(P.d,ox,oy);
   const wht=ctx.getImageData(0,0,cw,ch).data;
   PicR.draws++;
-  const color=colorOf(blk,wht),thr=color?1:128;
   cv.width=cv.height=1;/* the canvas is let go */
   const pieces=[];let bytes=0;
   const edge=k=>k<=0?0:k>=plan.length?cw:Math.round(ox+Math.min(plan[k].b0,total)*ppem);
   for(let k=0;k<plan.length;k++){
     const pl=plan[k],c0=edge(k),c1=k+1<plan.length?edge(k+1):cw;
+    const color=colorOf(blk,wht,cw,c0,c1),thr=color?1:128;/* per piece: letters take the text color, an emoji keeps its own */
     let x0=cw,x1=-1,y0=ch,y1=-1;
     for(let y=0;y<ch;y++){
       const row=y*cw*4;
