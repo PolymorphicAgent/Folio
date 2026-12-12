@@ -145,7 +145,7 @@ PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
     /* a twin or one of the user's fonts, or text with pictures: written as a text object would be, so its glyphs are embedded (stage 7 part 4, v1.4.1) */
     const txt=txt0;
     if(!txt) return;
-    const st={type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1},sz=WM.textSize(w,p);
+    const st={type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1,kern:'auto'},sz=WM.textSize(w,p);
     let tw;
     if(picR){/* the pictures' fonts are loaded first; the width is the line's as the writer will write it */
       const f=await this.font({font:w.font||'sans',bold:!!w.bold});
@@ -153,7 +153,7 @@ PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
       tw=mixedWidth(txt,st,t=>f.widthOfTextAtSize(t,1))*sz;
     }else tw=Measure.w(txt,st)*sz;
     const hh=sz*1.25;
-    const o={id:'wm',type:'text',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
+    const o={id:'wm',type:'text',kern:'auto',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
     if(picR) o.opacity=op;
     const g2=new PageOps(this,pg,g.R);g2.names=g.names;g2._bm=picR?bm:null;await g2.text(o,v);s+=g2.s;
   }else{

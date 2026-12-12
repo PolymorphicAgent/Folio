@@ -4250,7 +4250,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const f26k=path.join(D7,'garden-emoji-saved.pdf');await dl26k.saveAs(f26k);const T26k=facts(f26k).text?.[0]||'';
    ok('an emoji typed mid-word leaves no lone surrogate in the edit or in the saved text, and the rest of the line is kept',o26k.length>=1&&!o26k.some(t=>LONE.test(t))&&!LONE.test(T26k)&&/this year, the beans less so/.test(T26k.replace(/\s+/g,' ')),[o26k,T26k.slice(0,80)]);
    {const FK=facts(f26k,{t3:1,cs:1}),t3k=Object.values(FK.t3||{}),tk=T26k.replace(/\s+/g,' ');
-   ok('the emoji of that edit is written into the line (inline): the text reads "we\u{1F600}ll" in order, no "?", one picture pool with the emoji, the cover isn\u2019t drawn twice',/did we\u{1F600}ll this year/u.test(tk)&&!/we\?ll/.test(tk)&&t3k.length===1&&Object.values(t3k[0].tu||{}).includes('\u{1F600}'),[tk.slice(0,100),t3k.length,t3k[0]&&t3k[0].tu]);}
+   ok('the emoji of that edit is written into the line (inline): the text reads "we\u{1F600}ll" in order, no "?", one picture pool with the emoji',/did we\u{1F600}ll this year/u.test(tk)&&!/we\?ll/.test(tk)&&t3k.length===1&&Object.values(t3k[0].tu||{}).includes('\u{1F600}'),[tk.slice(0,100),t3k.length,t3k[0]&&t3k[0].tu]);
+   /* inline means the pool's Tf and its code sit in the same BT...ET as the PDF font's own Tf and the neighbouring words, and neither a second BT nor a new white cover is added to the unedited file's stream (RV10) */
+   const cs26k=(FK.cs?.[0]||[]).join('\n'),cs26o=(facts(path.join(D7,'garden.pdf'),{cs:1}).cs?.[0]||[]).join('\n'),bt26=s=>s.match(/\bBT\b[\s\S]*?\bET\b/g)||[],wh26=s=>(s.match(/\b1 1 1 rg\s+[-\d. ]+\s+re\s+f\b/g)||[]).length,pn26=(t3k[0]&&t3k[0].rn||[])[0],pb26=pn26&&bt26(cs26k).find(b=>b.includes(pn26+' ')&&b.includes(' Tf')),fts26=pb26?[...pb26.matchAll(/(\/\S+)\s+[\d.]+\s+Tf/g)].map(m=>m[1]):[];
+   ok('the inline edit shares one text object with its neighbours: the pool\u2019s Tf sits in a BT that starts with the PDF font\u2019s own Tf, and around at least three shows, and the page has no extra BT and no new white cover',!!pn26&&!!pb26&&fts26[0]!==pn26&&fts26.includes(pn26)&&(pb26.match(/\b(Tj|TJ)\b/g)||[]).length>=3&&bt26(cs26k).length===bt26(cs26o).length&&wh26(cs26k)===wh26(cs26o),[pn26,fts26,pb26&&pb26.slice(0,300),bt26(cs26k).length,bt26(cs26o).length,wh26(cs26k),wh26(cs26o)]);}
    /* the panel's warning for an object in the PDF's own font lists only what the font lacks (G17): the emoji typed mid-word */
    const uo26=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({t:o.text,pf:!!o.pf,u:__fg.unsavableOf(o)})));
    ok('an edit in the PDF\u2019s own font lists just the character that font lacks (the emoji), as one entry',uo26.some(x=>x.pf&&x.u.length===1&&x.u[0]==='\u{1F600}')&&uo26.every(x=>x.u.every(c=>c==='\u{1F600}')),uo26);
@@ -4325,12 +4328,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      /* the gap is one TJ-shown space whose offset makes it as wide as the screen's gap: its code counts once, as the other bytes do */
      const n=ch.length,sp=ch.filter(c=>c===32).length;
      out[name]={adv:r.adv,tj:/\] TJ/.test(r.ops),exp:M.w+n*1+sp*2,n,kinds:M.runs.map(x=>x.k).join(),written:String.fromCharCode(...ch.filter(c=>c>=32))};
+     /* the gap's own TJ number, read back: the space's width less that offset is the gap run's width, and the line's advance holds that written advance */
+     const gr=M.runs.find(x=>x.k==='gap'),gm=/\[<([0-9a-fA-F]+)>\s+(-?[\d.]+)\] TJ/.exec(r.ops);
+     if(gr&&gm){const ws=fnt.widthOfTextAtSize(' ',10),gw=ws-parseFloat(gm[2])/1000*10;out[name].gap={gw,rw:gr.w,adv2:r.adv-(M.w-gr.w+(n-1)*1+(sp-1)*2)-1-2};}
     }
     const dr=await (async()=>{const w=new f.PdfWriter('t');w.doc=await PDFLib.PDFDocument.create();const g=new __fg.PageOps(w,w.doc.addPage());return g.inline({type:'text',text:'a\u{1F600}',font:'sans',size:10},{fn:'F1',fs:10,tc:0,tw:0,th:1,tr:3});})();
     out.invisible=dr;
     return out;});
    ok('PageOps.inline advances by what it wrote: the runs\u2019 widths, Tc once per code (a picture\u2019s tail glyph too), Tw on written spaces',Object.entries(adv).filter(([k])=>k!=='invisible').every(([k,v])=>Math.abs(v.adv-v.exp)<1e-6)&&adv.tab.written==='a b'&&adv.decomposed.written==='\u00e9 e',adv);
    ok('inline writes a family and an emoji as pictures (pool codes in the line, not "?") and a thin space as a space; a text operation drawn invisibly or stroked (Tr 3) declines (null), so the edit stays its own object',adv.family.kinds==='std,pic,std'&&!/\?/.test(adv.family.written)&&adv.emoji.kinds==='std,pic,std'&&adv.gap.kinds==='std,gap,std'&&adv.gap.tj&&!adv.plain.tj&&adv.invisible===null,adv);
+   ok('the gap\u2019s TJ number makes the space as wide as the screen\u2019s gap, and with Tc 1 and Tw 2 the line\u2019s advance holds that written width plus Tc and Tw',!!adv.gap.gap&&Math.abs(adv.gap.gap.gw-adv.gap.gap.rw)<1e-3&&Math.abs(adv.gap.gap.adv2-adv.gap.gap.gw)<1e-3,adv.gap);
   }
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
@@ -4614,6 +4621,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const prFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
    ok('Print names the field\u2019s character ("prints as ?"), where a text object\u2019s emoji needs no note',/prints? as/.test(prFq),prFq);
+   /* two clusters in the field's value: the verb agrees in Print, and Page images, Text export and the file's appearance stream all carry the field's "?" (RV12) */
+   await e17(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='field');o.value='x\u{1F600} y\u{1F601}';__f.markDirty();document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   await e17(()=>__f.Print.run(__f.App.pages,72));
+   const pr2Fq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>window.dispatchEvent(new Event('afterprint')));
+   ok('Print with two characters in the field says "2 characters ... print as", not "prints as"',/2 characters[^|]*print as/.test(pr2Fq)&&!/prints as/.test(pr2Fq),pr2Fq);
+   await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
+   await e17(()=>{__fg.Exp.pageImages();});
+   await p17.waitForSelector('.dlg footer .btn.primary');await p17.waitForTimeout(400);await p17.click('.dlg footer .btn.primary');
+   await p17.waitForFunction(()=>window.__svB.length&&[...document.querySelectorAll('.toast')].some(t=>/saved as/.test(t.textContent)),null,{timeout:60000});
+   const piFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
+   await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
+   const txFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   await e17(()=>{__fg.Save.file=window.__svF;});
+   ok('Page images say "2 characters ... became" for the field, and Text export names them too (the plain line is there as well)',/2 characters[^|]*became/.test(piFq)&&/became/.test(txFq),[piFq,txFq]);
+   const [dlFq2]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fFq2=path.join(D7,'field-q2.pdf');await dlFq2.saveAs(fFq2);
+   const apFq=(facts(fFq2,{ap:1}).ap?.[0]||[]).filter(x=>x).join('\n');
+   const apTx=apFq.replace(/<([0-9a-fA-F]+)>/g,(m,h)=>'('+h.match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join('')+')');
+   ok('the field\u2019s appearance stream holds "?" where the emoji were, and no emoji',/\(x\? y\?\)/.test(apTx)&&!/[\ud800-\udfff]/.test(apFq),apFq.slice(0,300));
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
   }
   /* ----- Writer-driven reader cases (v1.4.1, B7b): the lines a user types, saved by the writer and read back by pdfium and PDF.js; the same file is the checkpoint sample ----- */
@@ -4735,15 +4763,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const hfSave=async(nm,boxes,png,q)=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,nm);await d.saveAs(fp);return facts(fp,{t3:1,chars:1,...q,inkx:{png,boxes:boxes.map(x=>[0,...x.b])}});};
    const glN=F=>Object.values(F.t3||{}).map(x=>Object.values(x.glyphs).filter(g=>g.img).length);
    /* D2: a header and footer with an emoji, Chinese and a vowelled Arabic word on six pages */
-   await hfSet({...hfBase,top:{l:VWh,c:'\u{1F600} \u4E2D',r:'End'},bot:{l:'Pg {page}',c:'',r:'\u{1F600} \u4E2D'}});
+   await hfSet({...hfBase,top:{l:VWh+' End',c:'\u{1F600} \u4E2D',r:'End'},bot:{l:'Pg {page}',c:'',r:'\u{1F600} \u4E2D'}});
    await p17.waitForTimeout(400);
    const hb1=await hfBoxes(),shH1=await scShot(p17,path.join(D7,'hf-screen.png'));
    const FH1=await hfSave('hf-pics.pdf',hb1,shH1);
    const IH1=FH1.inkx||[],tH1=Object.values(FH1.t3||{});
    ok('a header and footer with an emoji, Chinese and a vowelled Arabic word on six pages: one Type3 pool (one object) serves every page, its pictures are the distinct units (the emoji, the Chinese, the Arabic) and the tail',tH1.length===1&&tH1[0].where.length>=1&&glN(FH1)[0]===3&&Object.keys(tH1[0].glyphs).length===4&&Object.values(tH1[0].tu).includes('\u{1F600}'),[tH1.length,glN(FH1),tH1[0]&&Object.keys(tH1[0].glyphs).length,FH1.err]);
    ok('the header\u2019s pictured items (left, center and bottom right) have their ink edges within 2.5 pt of the screen\u2019s DOM text (two pixels of the 0.9 px per pt screenshot)',hb1.length===5&&IH1.length===5&&[0,1,2,3,4].every(i=>inkOk(IH1,i,2.5)),[hb1.map(x=>x.t),IH1.map(r=>r.file&&r.shot&&[r.file.l,r.file.r,r.shot.l,r.shot.r])]);
-   {const C=FH1.chars?.[0]||[],T=C.map(c=>c[0]).join(''),k=T.indexOf('End'),sl=IH1[2]&&IH1[2].shot&&IH1[2].shot.l,lf=k>=0&&hb1[2]?C[k][1]:null;
-    ok('the item after the vowelled Arabic picture (End) starts where pdfium puts it, within 2 pt of the screen\u2019s ink',k>=0&&sl!=null&&lf!=null&&Math.abs(lf-(hb1[2].b[0]+sl))<=2,[k,lf,hb1[2]&&hb1[2].b[0],sl]);
+   {const C=FH1.chars?.[0]||[],T=C.map(c=>c[0]).join(''),off=C.flatMap((c,i)=>[...c[0]].map(()=>i)),ks=[...T.matchAll(/End/g)].map(m=>off[m.index]).sort((a,b)=>C[a][1]-C[b][1]),kw=ks[0],k=ks[ks.length-1],sl=IH1[2]&&IH1[2].shot&&IH1[2].shot.l,lf=k>=0&&hb1[2]?C[k][1]:null;
+    const ex=await e17(()=>{const w=document.querySelector('#pages>.pw'),el=[...w.querySelectorAll('.hf-t')].find(e=>/\u0645.* End$/.test(e.textContent)),n=el&&document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode();if(!n) return null;const r=document.createRange(),i=n.data.length-3;r.setStart(n,i);r.setEnd(n,i+1);return (r.getClientRects()[0].left-w.getBoundingClientRect().left)/__f.App.z;});
+    ok('the word after the vowelled Arabic picture in the same item (" End") starts where the screen puts its E (a Range over the text), within 2 pt',ks.length===2&&ex!=null&&Math.abs(C[kw][1]-ex)<=2,[ks,kw!=null&&C[kw],ex]);
+    ok('the separate right-aligned item after it (End) starts where pdfium puts it, within 2 pt of the screen\u2019s ink',k>=0&&sl!=null&&lf!=null&&Math.abs(lf-(hb1[2].b[0]+sl))<=2,[k,lf,hb1[2]&&hb1[2].b[0],sl]);
     const tx=String(FH1.text?.[0]||'');ok('pdfium reads the header\u2019s words without a "?": the Arabic word, the emoji-free page label and End',!/\?/.test(tx)&&tx.includes('\u0645')&&tx.includes('End')&&/Pg\s*1/.test(tx),tx.slice(0,200));}
    if(process.env.SHOTS) await SHOT(p17,'s-picture-header.png');
    /* the same on a page turned 90: the pictures are upright (the ink sits where the screen's does) */
@@ -4794,6 +4824,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a watermark ('+mode+') with an emoji and an Arabic word is saved as pictures inside its Artifact: a transparency group form drawn under the opacity'+(mode==='behind'?' and Multiply':'')+', the emoji in color (d0 with a soft mask), the Arabic word readable',!!t3&&Object.values(t3.glyphs).some(g=>g.img&&g.img.smask)&&/\/Subtype \/Watermark>> BDC[\s\S]*\bDo\b[\s\S]*EMC/.test(cs)&&(FW.grp||[]).length>=1&&tW.includes('\u0645\u0631\u062D\u0628\u0627')&&!/\?/.test(tW),[FW.err,(FW.grp||[]).length,tW.slice(0,80),cs.slice(0,300)]);
     ok('a watermark ('+mode+'): colours kept, and the box means of the screen and of pdfium\u2019s render agree within 45, the emoji\u2019s box leaning to yellow-red (R above B)',C.length===2&&dm<45&&FW.px[0][1]>FW.px[0][3]+10,[dm,C,FW.px]);
    }
+   /* RV13: a picture in a watermark is drawn with the browser's default kerning, as the .wm-t on screen has it: a kerned Latin word inside an Arabic stretch has the screen's width */
+   await e17(m=>{const f=__f;f.History.push('Watermark');f.App.wm={kind:'text',text:'\u0645\u0631\u062D\u0628\u0627 AVAVAVAV To \u0645\u0631\u062D\u0628\u0627',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:0,mode:'above',pages:''};f.markDirty();f.WM.all();});
+   await p17.waitForTimeout(500);
+   const kw=await e17(()=>{const w=document.querySelector('#pages>.pw'),e=w.querySelector('.wm-t'),b=e.getBoundingClientRect();return {w:b.width/__f.App.z,kern:getComputedStyle(e).fontKerning,fs:parseFloat(getComputedStyle(e).fontSize)/__f.App.z};});
+   const [dK]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fK=path.join(D7,'wm-kern.pdf');await dK.saveAs(fK);
+   const FK2=facts(fK,{t3:1,cs:1}),t3K=Object.values(FK2.t3||{})[0],csK=(FK2.cs?.[0]||[]).join('\n'),emK=t3K?t3K.tj[0].reduce((a,c)=>a+(t3K.widths[c-t3K.first]||0),0)*(t3K.fm[0]||0.001):0,szK=1;
+   ok('a watermark with a kerned Latin word inside an Arabic stretch: the picture is as wide as the screen\u2019s text (default kerning), within 0.5 %',!!t3K&&!!szK&&kw.kern!=='none'&&Math.abs(emK*kw.fs-kw.w)<=kw.w*0.005,[emK,emK*kw.fs,kw,t3K&&t3K.tj,t3K&&t3K.widths,t3K&&t3K.fm]);
    await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Remove');f.App.wm=null;f.markDirty();f.WM.all();f.objsChanged(p);});
   }
   /* ----- Redacting pictured text in a re-opened saved file (v1.4.1, D6, Q10) ----- */

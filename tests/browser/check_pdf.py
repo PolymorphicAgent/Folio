@@ -77,6 +77,7 @@ def t3facts(pdf, pages, want_t3, want_grp):
             elif o == 'Tf':
                 fd = fres.get(a[0]) if a else None
                 cur = note_font(fd, where) if fd is not None and str(fd.get('/Subtype')) == '/Type3' else None
+                if cur is not None and str(a[0]) not in fonts[cur].setdefault('rn', []): fonts[cur]['rn'].append(str(a[0]))  # the resource names a content stream shows it by
             elif o in ('Tj', "'", '"') and cur: fonts[cur]['tj'].append(list(bytes(a[-1])))
             elif o == 'TJ' and cur: fonts[cur]['tj'].append([c for x in a[0] if isinstance(x, pikepdf.String) for c in bytes(x)])
             elif o == 'Do' and a and a[0] in xres:

@@ -636,7 +636,7 @@ class PageOps{
         s+=`1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(tt).toString()} Tj\n`;
       }
       else{
-        const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:'none'});
+        const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:o.kern||'none'});
         const x0=o.align==='center'?(o.w-M.w)/2:o.align==='right'?o.w-L.pad-M.w:L.pad;
         s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
       }

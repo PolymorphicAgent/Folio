@@ -37,10 +37,13 @@ const Measure={
   /* A string measured as typed in the object's font (no PDF font or twin widths), at the object's size */
   raw(str,o){
     if(!str) return 0;
-    const f=this.spec(o),k=f+'\u0001'+str;
+    const kr=o.kern==='auto',f=this.spec(o),k=f+(kr?'\u0002':'\u0001')+str;/* kern 'auto': the browser's default kerning, as the watermark on screen has it */
     let v=this.cache.get(k);
     if(v===undefined){
-      v=this.c(f).measureText(str).width/100;
+      const cx=this.c(f);
+      if(kr) try{cx.fontKerning='auto';}catch(e){}
+      v=cx.measureText(str).width/100;
+      if(kr) try{cx.fontKerning='none';}catch(e){}
       if(this.cache.size>40000) this.cache.clear();
       this.cache.set(k,v);
     }
