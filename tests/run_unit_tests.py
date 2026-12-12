@@ -943,6 +943,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  const cl=snapOwn('perim',[0,0,100,0,100,100,0,0],0);
  ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); a distance gives nothing',cl.pts.join()==='100,0,100,100'&&cl.segs.join()==='100,0,100,100'&&snapOwn('dist',[0,0,5,5],0)===null,cl);
  ok('snapOwn while drawing: the first corner only once three are placed',snapOwn('area',[1,2,3,4],0,true)===null&&snapOwn('area',[1,2,3,4,5,6],0,true).pts.join()==='1,2'&&snapOwn('perim',[1,2,3,4],0,true)===null);
+ ok('snapPick marks a hit on the drawing\u2019s own first corner as closing, and no other hit',snapPick([snapOwn('area',[1,2,3,4,5,6],0,true)],2,3,5).close===true&&snapPick([{id:'a',pts:[1,2],segs:[]}],2,3,5).close===false)
 }
   if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);

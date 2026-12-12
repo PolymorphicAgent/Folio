@@ -161,10 +161,10 @@ function snapPick(srcs,x,y,th,opt={}){
         const rx=P[i]-ray.x,ry=P[i+1]-ray.y,u=rx*ray.dx+ry*ray.dy,w=Math.abs(rx*ray.dy-ry*ray.dx);
         if(u<0||w>th||Math.abs(u-uq)>th) continue;
         const d=Math.hypot(w,u-uq);
-        if(d<bd){bd=d;best={x:ray.x+u*ray.dx,y:ray.y+u*ray.dy,kind:'pt',d};}
+        if(d<bd){bd=d;best={x:ray.x+u*ray.dx,y:ray.y+u*ray.dy,kind:'pt',d,close:!!s.close};}
       }else{
         const d=Math.hypot(P[i]-x,P[i+1]-y);
-        if(d<=th&&d<bd){bd=d;best={x:P[i],y:P[i+1],kind:'pt',d};}
+        if(d<=th&&d<bd){bd=d;best={x:P[i],y:P[i+1],kind:'pt',d,close:!!s.close};}
       }
     }
   }
@@ -256,7 +256,7 @@ function snapTextPts(lines,used){
 function snapOwn(kind,P,i,live){
   const n=Math.floor(P.length/2);
   if(kind==='dist') return null;
-  if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[]}:null;
+  if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[],close:true}:null;
   const cl=mClosed(kind,P),ci=k=>cl&&kind==='perim'&&k===n-1?0:k,pts=[],segs=[],u=mCorners(kind,P);
   for(let k=0;k<u;k++) if(k!==i) pts.push(P[2*k],P[2*k+1]);
   for(let k=0;k<(kind==='area'?n:n-1);k++){const j=(k+1)%n;if(ci(k)===i||ci(j)===i) continue;segs.push(P[2*k],P[2*k+1],P[2*j],P[2*j+1]);}
@@ -379,7 +379,9 @@ ObjTypes.measure={
 };
 const MeasureT={
   st:null,/* the measurement being drawn: {kind, p, v, P (page units), cur, t} */
-  draw(){
+  /* One paint a frame: draw() only asks for it */
+  draw(){if(!this.dr) this.dr=requestAnimationFrame(()=>{this.dr=0;this.drawNow();});},
+  drawNow(){
     const S=this.st;
     if(!S||!S.v.alive) return;
     const el=S.v.layer('mlive');
@@ -393,6 +395,7 @@ const MeasureT={
   },
   clear(){
     const S=this.st;
+    if(this.dr){cancelAnimationFrame(this.dr);this.dr=0;}
     if(S){S.v.layers?.mlive?.remove();if(S.v.layers) delete S.v.layers.mlive;}
     this.st=null;this.keys(false);this.snapUnmark();
   },
@@ -400,14 +403,15 @@ const MeasureT={
   at(S,e){const Q=clientToNative(S.v,e.clientX,e.clientY);return [Q.x,Q.y];},
   /* The one place a point of a measurement is picked: from the raw pointer point q (page units), Shift holds it on its 45° ray from the
      fixed neighbour opt.ref ([x,y], or none), then snaps it to the nearest target (MeasureT.cands; opt.ex is the id of a measurement being edited, which
-     is left out, opt.own its own targets). Ctrl or Meta turns snapping off; the threshold is 7 screen px, 12 for a finger. */
+     is left out, opt.own its own targets). Shift, Ctrl and Meta are read from the live state (this.mods), never from ev. Ctrl or Meta turns snapping off; the threshold is 7 screen px, 12 for a finger. */
   pick(v,p,q,ev,opt={}){
-    const r=opt.ref;let x=q[0],y=q[1],ray=null;
-    if(ev?.shiftKey&&r){[x,y]=mSnap(r[0],r[1],q[0],q[1]);ray=snapRay(r[0],r[1],q[0],q[1]);}
-    if(ev&&(ev.ctrlKey||ev.metaKey)){this.snapUnmark();return [x,y];}/* Ctrl or Meta: snapping off */
+    const r=opt.ref,M=this.mods;let x=q[0],y=q[1],ray=null;
+    this.lastHit=null;
+    if(M.shift&&r){[x,y]=mSnap(r[0],r[1],q[0],q[1]);ray=snapRay(r[0],r[1],q[0],q[1]);}
+    if(M.ctrl||M.meta){this.snapUnmark();return [x,y];}/* Ctrl or Meta: snapping off */
     const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own),x,y,th,{ray});
     if(!hit){this.snapUnmark();return [x,y];}
-    this.snapMark(v,hit);
+    this.lastHit=hit;this.snapMark(v,hit);
     return [hit.x,hit.y];
   },
   corner:null,/* the selected corner {id,i} (not document state) */
@@ -437,7 +441,7 @@ const MeasureT={
     if(kind==='dist'){
       this.clear();
       const S=this.st={kind,p,v,P:this.pick(v,p,[hit.x,hit.y],e),cur:null};
-      Drag.track(e,ev=>{S.cur=this.pick(v,p,this.at(S,ev),ev,{ref:S.P});this.draw();},
+      this.track(e,ev=>{S.cur=this.pick(v,p,this.at(S,ev),ev,{ref:S.P});this.draw();},
         ()=>{if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
         ()=>{if(this.st===S) this.clear();});
       this.draw();
@@ -448,27 +452,44 @@ const MeasureT={
     let T=this.st;
     if(!T){T=this.st={kind,p,v,P:[],cur:null,t:-1e9,raw:null};this.keys(true);}
     /* a corner, from a raw point: Shift keeps the segment level, upright or at 45° */
-    const cand=ev=>{const n=T.P.length;return this.pick(v,p,this.at(T,ev),ev,{ref:n>=2?[T.P[n-2],T.P[n-1]]:null});};
+    const cand=ev=>{const n=T.P.length;return this.pick(v,p,this.at(T,ev),ev,{ref:n>=2?[T.P[n-2],T.P[n-1]]:null,own:{kind,P:T.P,live:true}});};
     /* the second press of a double-click (or double tap) lands where the first one added a corner: that finishes it. The test uses the raw point,
        before Shift: within 4 screen px for a mouse or pen, 12 for a finger, within 450 ms */
     const place=ev=>{
       if(this.st!==T) return;
       const now=performance.now(),raw=this.at(T,ev);
       if(T.P.length&&T.raw&&now-T.t<450&&Math.hypot(raw[0]-T.raw[0],raw[1]-T.raw[1])<=(touch?12:4)/Math.max(0.2,App.z||1)){this.finish();return;}
-      const q=cand(ev);
+      const q=cand(ev),n=T.P.length;
+      /* a press snapped to the first corner (three or more are placed) closes the shape: an area adds no point, a perimeter ends on its first point */
+      if(n>=6&&(this.lastHit?.close||Math.hypot(q[0]-T.P[0],q[1]-T.P[1])<0.01)){/* (another target on the same spot counts too) */if(kind==='perim') T.P.push(T.P[0],T.P[1]);this.finish();return;}
+      if(n&&Math.hypot(q[0]-T.P[n-2],q[1]-T.P[n-1])<0.5) return;/* no zero-length side, whatever the time */
       T.P.push(q[0],q[1]);T.t=now;T.raw=raw;T.cur=null;this.draw();
     };
     if(!touch){place(e);return;}
     /* a finger: the corner follows it, with the snapped preview, and is placed where it lifts; a pinch or a cancel places nothing */
     const mv=ev=>{if(this.st!==T) return;T.cur=cand(ev);this.draw();};
-    Drag.track(e,mv,ev=>{place(ev);},()=>{if(this.st!==T) return;T.cur=null;if(T.P.length) this.draw();else this.clear();});
+    this.track(e,mv,ev=>{place(ev);},()=>{if(this.st!==T) return;T.cur=null;if(T.P.length) this.draw();else this.clear();});
     mv(e);
   },
   move(e){
     const S=this.st;
-    if(!S||S.kind==='dist') return;
+    if(!S){this.hover(e);return;}
+    if(S.kind==='dist') return;
     const n=S.P.length;
-    S.cur=this.pick(S.v,S.p,this.at(S,e),e,{ref:n>=2?[S.P[n-2],S.P[n-1]]:null});this.draw();
+    S.cur=this.pick(S.v,S.p,this.at(S,e),e,{ref:n>=2?[S.P[n-2],S.P[n-1]]:null,own:{kind:S.kind,P:S.P,live:true}});this.draw();
+  },
+  /* A pointer drag of Measure on Drag.track; the move callback is kept (dragCb) so a key, a zoom or a model arriving can run it again */
+  track(e,move,end,cancel){
+    const t={move};this.dragCb=t;
+    const fin=()=>{if(this.dragCb===t) this.dragCb=null;};
+    Drag.track(e,move,ev=>{fin();end?.(ev);},()=>{fin();cancel?.();});
+  },
+  /* Hover with a Measure tool before the first click (a mouse or pen over a page): the ring at what a click there would snap to */
+  hover(e){
+    if(this.st||Drag.cur||App.pinching||e.pointerType==='touch'||e.buttons){return;}
+    const hit=hitPage(e);
+    if(!hit||Dialog.stack.length){this.snapUnmark();return;}
+    this.pick(hit.v,hit.p,[hit.x,hit.y],e,{});
   },
   finish(){
     const S=this.st;
@@ -558,7 +579,7 @@ for(const [id,kind,label,key,hint] of [
   ['mperim','perim','Perimeter',null,'Click each corner; double-click or press Enter to finish. Backspace takes back a corner.'],
   ['marea','area','Area',null,'Click each corner of the area; double-click or press Enter to finish.']])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
-    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);},leave(){status('');MeasureT.clear();MeasureT.cal=false;},
+    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
@@ -639,7 +660,7 @@ Object.assign(MeasureT,{
     if(!(i>=0&&i<u)) return;
     const j=i>0?i-1:Math.min(1,u-1),ref=j===i?null:[P0[2*j],P0[2*j+1]];/* Shift's fixed neighbour: the previous corner, the next one for the first */
     let moved=false;
-    Drag.track(e,ev=>{
+    this.track(e,ev=>{
       if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Move corner');Overlay.dragging=true;}
       const Q=clientToNative(v,ev.clientX,ev.clientY),q=this.pick(v,p,[Q.x,Q.y],ev,{ref,ex:o.id,own:{kind,P:P0,drag:i}});
       this.refit(o,mMoveCorner(kind,P0,i,q[0],q[1]));
@@ -653,7 +674,7 @@ Object.assign(MeasureT,{
   labelDrag(e,v,p,o){
     const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
     let moved=false;
-    Drag.track(e,ev=>{
+    this.track(e,ev=>{
       const q=clientToNative(v,ev.clientX,ev.clientY);
       if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');Overlay.dragging=true;}
       o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];paintObj(v,o);Overlay.now();
@@ -693,8 +714,8 @@ Object.assign(MeasureT,{
       });
     }
   },
-  /* a page's model arrived (or failed): the replay of the pointer joins here in a later step */
-  modelDone(p){},
+  /* a page's model arrived (or failed): the pointer's last place is picked again */
+  modelDone(p){this.replay();},
   /* The page's cached sources: its crop, the images and text lines of the PDF, and every object's targets */
   build(p){
     const list=[],c=cropOf(p),cs=snapCropSet(c);
@@ -749,7 +770,56 @@ Object.assign(MeasureT,{
 bus.on('reset',()=>{MeasureT.gen++;MeasureT.loading.clear();MeasureT.failedModels.clear();MeasureT.dropCands();MeasureT.snapUnmark();});
 bus.on('doc',()=>{MeasureT.failedModels.clear();MeasureT.dropCands();});
 for(const ev of ['dirty','geom','restore']) bus.on(ev,()=>MeasureT.dropCands());
+/* ----- The pointer's record, the live modifiers and the replay -----
+   Every Measure move handler reads Shift, Ctrl and Meta from MeasureT.mods (kept by every pointer and key event), never from its own event, so real
+   moves, scrollFollow's synthetic ones and the replays agree. A replay runs the current move callback again with the pointer where it last was:
+   when Shift, Ctrl or Meta is pressed or released, the desk scrolls under a still pointer (hover only: scrollFollow covers a drag), the zoom changes
+   and a model arrives. It does nothing when the tool changed or a newer pointer event arrived. */
+Object.assign(MeasureT,{
+  mods:{shift:false,ctrl:false,meta:false},rec:null,seq:0,rp:0,dragCb:null,
+  note(e){
+    this.mods={shift:!!e.shiftKey,ctrl:!!e.ctrlKey,meta:!!e.metaKey};
+    if(e.type!=='keydown'&&e.type!=='keyup'){this.rec={id:e.pointerId,type:e.pointerType,x:e.clientX,y:e.clientY,target:e.target,buttons:e.buttons||0};this.seq++;}
+  },
+  replay(){
+    if(this.rp||!this.rec) return;
+    const q=this.seq;
+    this.rp=requestAnimationFrame(()=>{this.rp=0;if(q===this.seq) this.replayNow();});
+  },
+  replayNow(){
+    const r=this.rec,M=this.mods;
+    if(!r) return;
+    const ev={pointerId:r.id,pointerType:r.type,clientX:r.x,clientY:r.y,shiftKey:M.shift,ctrlKey:M.ctrl,metaKey:M.meta,altKey:false,button:0,buttons:r.buttons,target:r.target,type:'pointermove',replay:true,preventDefault(){},stopPropagation(){}};
+    if(this.dragCb){this.dragCb.move(ev);return;}
+    if(Drag.cur||!/^m(dist|perim|area)$/.test(App.tool)||r.type==='touch') return;
+    ev.target=document.elementFromPoint(r.x,r.y)||r.target;
+    this.move(ev);
+  },
+  /* the models of the visible pages are asked for ahead of the first pick */
+  warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p) this.want(v.p);},
+  /* everything shown for a snap is hidden (a dialog, a blur, a pinch, the pointer leaving the desk) */
+  lose(){this.snapUnmark();}
+});
+for(const t of ['pointermove','pointerdown','pointerup']) window.addEventListener(t,e=>MeasureT.note(e),true);
+for(const t of ['keydown','keyup']) window.addEventListener(t,e=>{
+  MeasureT.note(e);
+  if(e.key==='Shift'||e.key==='Control'||e.key==='Meta') MeasureT.replay();
+},true);
+window.addEventListener('blur',()=>{MeasureT.mods={shift:false,ctrl:false,meta:false};MeasureT.lose();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){MeasureT.mods={shift:false,ctrl:false,meta:false};MeasureT.lose();}});
+bus.on('pinch',()=>MeasureT.lose());
+bus.on('zoom',()=>MeasureT.replay());
+bus.on('sel',()=>{
+  const o=Sel.ids.size===1?Sel.p?.objs.find(x=>Sel.ids.has(x.id)):null;
+  if(o?.type==='measure') MeasureT.warm();
+});
+{
+  const open0=Dialog.open;
+  Dialog.open=function(){MeasureT.lose();return open0.apply(this,arguments);};
+}
 Boot.push(()=>{
+  $('#desk').addEventListener('scroll',()=>{if(!Drag.cur) MeasureT.replay();},{passive:true});
+  $('#desk').addEventListener('pointerleave',()=>{if(!MeasureT.dragCb) MeasureT.lose();});
   $('#desk').addEventListener('pointerdown',e=>{
     const g=e.target.closest?.('.ob-ms .mlab');
     if(!g||e.button!==0||e.pointerType==='touch'||e.isPrimary===false||App.tool!=='select'||Eraser.cur||Drag.cur) return;/* not during an erase or any other drag */

@@ -5391,7 +5391,7 @@ print(json.dumps(out))`);
    /* page units to client, and dispatched pointer events of any type (each press has its own id and ends with its own pointerup) */
    await eN(()=>{window.__cN=(x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+x*z,r.top+y*z];};
      window.__fN=(t,x,y,o={})=>{const [cx,cy]=__cN(x,y),el=document.elementFromPoint(cx,cy)||document.body;el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:o.button??0,buttons:t==='pointerup'||t==='pointercancel'?0:1,pointerId:o.id??7,isPrimary:o.pr!==false,pointerType:o.type||'mouse',clientX:cx,clientY:cy,shiftKey:!!o.shift}));};
-     window.__sN=()=>{const T=__fi.MeasureT.st;return {st:!!T,n:T?T.P.length:-1,live:document.querySelectorAll('#pages .ly-mlive').length,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};});
+     window.__sN=()=>{const T=__fi.MeasureT.st;if(__fi.MeasureT.dr) __fi.MeasureT.drawNow();/* a paint is one frame later: flush it */return {st:!!T,n:T?T.P.length:-1,live:document.querySelectorAll('#pages .ly-mlive').length,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};});
    await pN.click('#rail [data-group="comment"]');await pN.keyboard.press('d');await pN.waitForTimeout(100);
    /* Distance: a press, then each way a drag can end badly leaves no drawing, no measurement and no drag behind */
    const cancelN={};
@@ -5704,7 +5704,7 @@ print(json.dumps(out))`);
    ok('with Ctrl held the same press places the raw point',Math.abs(dc.P[0]-raw[0])<0.05&&Math.abs(dc.P[1]-raw[1])<0.05&&Math.abs(dc.P[0]-200)>1,[dc,raw]);
    await eT(id=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==id);__f.objsChanged(p);},dc.id);
    /* Shift: the point slides along the 45° ray onto a target on it */
-   const pk=(q,ev)=>eT(([q,ev])=>{const f=__f,p=f.App.pages[0];return __fi.MeasureT.pick(f.viewOf(p),p,q,{pointerType:'mouse',...ev.e},ev.opt);},[q,ev]);
+   const pk=(q,ev)=>eT(([q,ev])=>{const f=__f,p=f.App.pages[0];const M=__fi.MeasureT,e=ev.e||{};M.mods={shift:!!e.shiftKey,ctrl:!!e.ctrlKey,meta:!!e.metaKey};try{return M.pick(f.viewOf(p),p,q,{pointerType:'mouse'},ev.opt);}finally{M.mods={shift:false,ctrl:false,meta:false};}},[q,ev]);
    const pS1=await pk([365,163],{e:{shiftKey:true},opt:{ref:[200,160]}}),pS2=await pk([365,163],{e:{},opt:{ref:[200,160]}}),pS3=await pk([361,163],{e:{shiftKey:true,ctrlKey:true},opt:{ref:[200,160]}});
    ok('with Shift a point 3 px off the ray snaps onto the measurement\u2019s end on it; without Shift it snaps to the end as well, and Shift with Ctrl only holds the ray',Math.abs(pS1[0]-360)<0.01&&Math.abs(pS1[1]-160)<0.01&&Math.abs(pS2[0]-360)<0.01&&Math.abs(pS3[0]-361)<0.01&&Math.abs(pS3[1]-160)<0.01,[pS1,pS2,pS3]);
    /* the cache: a deleted measurement's corner stops snapping, a pasted copy snaps, an object pushed without any event is seen (the length guard) */
@@ -5754,6 +5754,74 @@ print(json.dumps(out))`);
      M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));__fm.TextModel.get=orig;return {n,failed:M.failedModels.has(k)};});
    ok('a model whose load failed is remembered and not asked for again',rf.n===1&&rf.failed,rf);
    await pU.close();}
+  /* ----- v1.6.0 step 3b: closing on the first corner, hover, the replay, one frame a paint, the warm-ups (C4 to C8) ----- */
+  {const pV=await b.newPage({viewport:{width:1300,height:900}});pV.on('pageerror',e=>errs.push(e.message));
+   await pV.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eV=(f,a)=>pV.evaluate(f,a),wV=ms=>pV.waitForTimeout(ms);
+   await pV.goto('http://127.0.0.1:'+HP+'/index.html');await pV.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcV]=await Promise.all([pV.waitForEvent('filechooser'),pV.click('#hmain .tile[data-act="open"]')]);await fcV.setFiles(path.join(D7,'test.pdf'));
+   await pV.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pV.click('#desk',{position:{x:5,y:5}});await pV.keyboard.press('Control+0');await wV(500);
+   await eV(()=>{const f=__f,p=f.App.pages[0];__fi.MeasureT.make(p,'dist',[200,160,360,160]);f.setTool('mdist');f.goToPage(0);});await wV(400);
+   const clV=async(x,y)=>eV(([x,y])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
+   const ringV=async()=>{await wV(120);return eV(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2];});};
+   const sdV=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   const stV=()=>eV(()=>{const S=__fi.MeasureT.st;return S?{n:S.P.length,cur:S.cur}:null;});
+   const lastV=()=>eV(()=>{const p=__f.App.pages[0],o=p.objs.at(-1);return {n:p.objs.length,P:o?__fm.mAbs(o):null,kind:o?.kind};});
+   /* hover: before any click the ring shows near a target, and goes when the pointer is further, over a toolbar, or Ctrl is held */
+   const c1=await clV(200,160);
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);const h1=await ringV();
+   await pV.mouse.move(c1[0]-6.7,c1[1]-6.7);const h2=await ringV();
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);await ringV();
+   await pV.keyboard.down('Control');const h3=await ringV();await pV.keyboard.up('Control');const h4=await ringV();
+   await pV.mouse.move(600,5);const h5=await ringV();
+   ok('hover with Distance chosen: the ring shows 5 px from another measurement\u2019s corner before any click, not 9 px away; Ctrl hides it with the mouse still and releasing Ctrl brings it back; it goes when the pointer leaves the desk',!!h1&&sdV(h1,c1)<1.5&&h2===null&&h3===null&&!!h4&&sdV(h4,c1)<1.5&&h5===null,[h1,h2,h3,h4,h5,c1]);
+   /* the zoom: a still pointer is picked again after it (the corner is now further than the threshold in screen px) */
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);await ringV();
+   await eV(([x,y])=>{__f.setZoom(__f.App.z*2,{at:{x,y}});},[c1[0]-3.5,c1[1]-3.5]);const hz=await ringV();
+   await eV(()=>{__f.setZoom(__f.App.z/2);__f.goToPage(0);});await wV(500);
+   ok('after a zoom the ring is picked again for the still pointer (it was 5 px away, now 10)',hz===null,hz);
+   /* the scroll with the mouse still re-picks: the page moves under the pointer */
+   const c1b=await clV(200,160);await pV.mouse.move(c1b[0]-3.5,c1b[1]-3.5);const hs0=await ringV();
+   await pV.mouse.wheel(0,60);await wV(250);const hs1=await ringV();await pV.mouse.wheel(0,-60);await wV(250);
+   ok('a wheel scroll with the mouse still hides the ring when the target has moved away',!!hs0&&hs1===null,[hs0,hs1]);
+   /* Shift pressed in a Distance drag with the mouse still holds the point on its 45° ray, and a scroll after it keeps it there */
+   const a0=await clV(200,480);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
+   const d0=await stV();await pV.keyboard.down('Shift');await wV(200);const d1=await stV();
+   await pV.mouse.wheel(0,24);await wV(250);const d2=await stV();
+   await pV.keyboard.up('Shift');await pV.keyboard.press('Escape');await pV.mouse.up();await eV(()=>{__f.goToPage(0);});await wV(300);
+   const onRay=(S,s0)=>{const dx=S.cur[0]-s0[0],dy=S.cur[1]-s0[1];return Math.abs(Math.abs(dx)-Math.abs(dy))<0.05||Math.abs(dx)<0.05||Math.abs(dy)<0.05;};
+   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,[200,480])&&onRay(d1,[200,480])&&onRay(d2,[200,480]),[d0,d1,d2]);
+   /* closing on the first corner */
+   await eV(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.kind!=='perim'&&o.kind!=='area');__f.objsChanged(p);__f.setTool('marea');__f.goToPage(0);});await wV(300);
+   const A=await clV(100,500),B=await clV(200,500),C=await clV(200,600),Af=[A[0]+3,A[1]+2];
+   const clk=async c=>{await pV.mouse.click(c[0],c[1]);await wV(120);};
+   await clk(A);await clk(B);await pV.mouse.move(Af[0],Af[1]);const rg2=await ringV();await clk(Af);const s2=await stV();
+   ok('with only 2 corners placed no ring shows at the first corner and a click there places an ordinary third point',rg2===null&&s2&&s2.n===6,[rg2,s2]);
+   await pV.keyboard.press('Escape');await wV(100);
+   await clk(A);await clk(B);await clk(C);await wV(500);
+   await pV.mouse.move(C[0],C[1]);await clk(C);const s3=await stV();
+   await pV.mouse.move(Af[0],Af[1]);const rg3=await ringV();const n0=(await lastV()).n;await clk(Af);const L3=await lastV();
+   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-100)<0.01&&Math.abs(L3.P[1]-500)<0.01,[s3,rg3,L3]);
+   await eV(()=>{__f.setTool('mperim');});await wV(200);
+   await clk(A);await clk(B);await clk(C);await clk(Af);await wV(200);const L4=await lastV(),cl4=await eV(()=>__fm.mClosed('perim',__fm.mAbs(__f.App.pages[0].objs.at(-1))));
+   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-100)<0.01&&Math.abs(L4.P[7]-500)<0.01&&cl4===true,[L4,cl4]);
+   /* one paint a frame */
+   const fr=await eV(async()=>{const M=__fi.MeasureT;let n=0;const d0=M.drawNow;M.drawNow=function(){n++;return d0.apply(this,arguments);};M.draw();M.draw();M.draw();const sync=n;await new Promise(r=>setTimeout(r,100));M.drawNow=d0;return {sync,n};});
+   ok('MeasureT.draw paints once a frame however often it is asked',fr.sync===0&&fr.n===1,fr);
+   await pV.close();}
+  /* the warm-up: choosing a Measure tool, or selecting a measurement, reads the visible pages' images and text before the first pick */
+  {const pW=await b.newPage({viewport:{width:1300,height:900}});pW.on('pageerror',e=>errs.push(e.message));
+   await pW.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eW=(f,a)=>pW.evaluate(f,a),wW=ms=>pW.waitForTimeout(ms);
+   await pW.goto('http://127.0.0.1:'+HP+'/index.html');await pW.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcW]=await Promise.all([pW.waitForEvent('filechooser'),pW.click('#hmain .tile[data-act="open"]')]);await fcW.setFiles(path.join(D7,'images.pdf'));
+   await pW.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'));
+   await pW.click('#desk',{position:{x:5,y:5}});await pW.keyboard.press('Control+0');await wW(600);
+   const w1=await eW(async()=>{const f=__f,p=f.App.pages[0];__fm.ImgModel.cache.clear();__fm.TextModel.cache.clear();__fi.MeasureT.dropCands();const a=!__fm.ImgModel.peek(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,1200));return {a,img:!!__fm.ImgModel.peek(p),txt:!!__fm.TextModel.peek(p)};});
+   const w2=await eW(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=M.make(p,'dist',[50,50,150,50]);f.setTool('select');__fm.ImgModel.cache.clear();__fm.TextModel.cache.clear();M.dropCands();M.failedModels.clear();const a=!__fm.ImgModel.peek(p);f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,1200));return {a,img:!!__fm.ImgModel.peek(p),txt:!!__fm.TextModel.peek(p)};});
+   ok('choosing a Measure tool, and selecting a measurement, load the visible pages\u2019 images and text ahead of the first pick',w1.a&&w1.img&&w1.txt&&w2.a&&w2.img&&w2.txt,[w1,w2]);
+   await pW.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

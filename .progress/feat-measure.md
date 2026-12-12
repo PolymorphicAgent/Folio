@@ -508,11 +508,11 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - the on-demand model loads with remembered failures;
   - the live and dragged measurement's own candidates.
 - [x] C3 MeasureT.pick(v,p,q,ev,opt) gains the snap after its Shift ray (step 2 already put Shift there): Ctrl or Meta off, the threshold by pointer type, candidates projected onto the ray and the ray-edge intersections, the ring and the segment. It is called from the press, the Distance drag, the rubber band and the corner drags; delete any direct mSnap call left over.
-- [ ] C4 Closing on the first corner, and the zero-length guard (M6).
-- [ ] C5 Hover before the first click, and the ring's and segment's lifecycle (M6).
-- [ ] C6 One rAF for MeasureT.draw; touch's snapped preview while pressed.
-- [ ] C7 The replay (M6): the pointer record and the live modifier state, read by every Measure move handler; replays on keys, #desk scroll (hover only), 'zoom' and model loads.
-- [ ] C8 Warm-ups (Measure tools' enter, a measurement selected; PathModel's capped and queued from step 4). Hold Control in the old real-mouse Measure checks where a snap could move them (M12).
+- [x] C4 Closing on the first corner, and the zero-length guard (M6).
+- [x] C5 Hover before the first click, and the ring's and segment's lifecycle (M6).
+- [x] C6 One rAF for MeasureT.draw; touch's snapped preview while pressed.
+- [x] C7 The replay (M6): the pointer record and the live modifier state, read by every Measure move handler; replays on keys, #desk scroll (hover only), 'zoom' and model loads.
+- [x] C8 Warm-ups (Measure tools' enter, a measurement selected; PathModel's capped and queued from step 4). Hold Control in the old real-mouse Measure checks where a snap could move them (M12).
 - Checks:
   - **unit:**
     - snapPick:
@@ -735,12 +735,18 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 2c check: the 'untouched Length' check could not fail (the length was round, so the field's own 1e-9 test already skipped it); added a check on an irregular length (9.9028 shown, 4 decimals) that fails without the 5e-5 guard and passes with it (part 2: 506/0).
 - Step 3a check: the 'deleted measurement' cache check also passed with the 'dirty'/'geom'/'restore' invalidation removed (a new objects array trips the identity guard); added a check that moves an object in place and calls objsChanged, which fails without the event hooks. Also confirmed Ctrl, the length guard and the hooks each make a check fail when removed (part 2: 519/0).
 
+- Step 3b (C4 to C8): a hit on the drawing's own first corner is marked `close` (snapOwn live, snapPick carries it); place() finishes on it with 3 or more corners placed (an Area adds no point, a Perimeter adds P[0]; a snap of another target on the very same spot closes too) and drops a press within 0.5 pt of the last corner; MeasureT.hover (mouse/pen, no drag, not over a dialog) picks with no click; draw() is one rAF (drawNow paints; clear cancels); MeasureT.track wraps Drag.track and keeps dragCb for the replay; MeasureT.mods/rec/seq and note() are fed by capture listeners on pointermove/down/up and key events; every move handler reads Shift/Ctrl/Meta from mods; replay() (one rAF, skipped if a newer pointer event came) on Shift/Ctrl/Meta keys, #desk scroll without a drag, 'zoom' and modelDone; lose() on blur, visibilitychange, 'pinch', Dialog.open and desk pointerleave; warm() on tool enter and when one measurement is selected (Img and Text only; PathModel joins in step 4). Smoke section 'v1.6.0 step 3b' (hover, zoom, scroll, Shift live, closing, the one frame, warm-ups) in part 2; the old step 1b checks' __sN helper flushes the one-frame paint. Part 2: 528/0, unit 659/0.
+
 ## Next step
+(Step 3b is done; the paragraph below is the older text.) Step 4: the PDF's own lines (PathModel, pathsnap.js). Its warm-up joins MeasureT.warm (at most 6 pages, queued).
+
 Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind,P:T.P,live:true}` from the Perimeter and Area press/rubber band: snapOwn already gives P[0] once 3 corners are placed), C5 hover, C6, C7 replay (MeasureT.modelDone(p) is the empty hook a model's arrival calls; pick reads modifiers from its event until C7), C8 warm-ups. Then step 4.
 
 - Step 3a (C1, C2, C3): the pure block '/* ===== Snapping (pure, unit-tested)' in measure.js (registered in build_harness after the measurement math): snapRay, snapPick(srcs,x,y,th,{ex,ray}) (sources {id,pts,segs}; points before sides; the ray rule), snapBoxSet, objSnapPts(o), snapCropSet, snapTextPts, snapOwn(kind,P,i,live), SNAP_INK_CAP 300. MeasureT: snapCache (WeakMap page -> {objs,n,list}), objEnt (per-object targets, rebuilt only when x,y,w,h,rot,paths,pts,q,shape,kind changed), cands(p,exId,own) (crop, images not taken out, text lines not under edit, every selectable object; loads missing Img/Text models on demand with remembered failures in failedModels, drops the page's entry when one arrives and calls the empty modelDone(p)), dropCands (on 'dirty', 'geom', 'restore', 'doc', 'reset' and History.restore), pick with the snap (Ctrl/Meta off, 7 px, 12 for touch, the Shift ray projection), snapMark/snapPaint/snapUnmark (one fixed .snap-ring on body, the side as .snap-seg in a 'msnap' page layer, painted one rAF later; unmarked by clear() and the corner drags' ends). The Distance's first point goes through pick; the corner drag passes ex and own. Unit rows after the mLabelBox row; smoke sections 'v1.6.0 step 3a' (12 checks, one page on test.pdf, one on images.pdf) in part 2; page.py's __fm line gained snapPick, snapRay, objSnapPts, snapOwn, ImgModel, TextModel. The old real-mouse Measure checks needed no Ctrl (part 2 passed 506/0 with snapping on; nothing is near their points).
 
 ## Gotchas
+- Since step 3b a live preview is painted one frame after the event: a test reading '#pages .ly-mlive' right after a dispatched event must flush with MeasureT.drawNow() (smoke's __sN does).
+- Step 3b: the hover's ring is not shown for touch; hiding over a toolbar relies on the desk's pointerleave.
 - Snapping choices: sides of rectangle-like objects (text boxes, images, rectangles, stamps) are side targets too; an ellipse and a note only points; markups only quad corners; the thinning of a long stroke keeps every Nth point and the last. A press on a Perimeter's or Area's own first corner is not a target yet (C4 passes own.live).
 - The ring is only shown while drawing or dragging (hover is C5); in tests, ring reads need ~120 ms after the move (rAF).
 - A smoke check that presses at a spot 60 px below the target fails at zoom 2 when that spot is off the 900 px viewport: keep drag starts near the target.
