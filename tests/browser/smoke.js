@@ -5715,6 +5715,10 @@ print(json.dumps(out))`);
      p.objs.push({id:'rT2',type:'shape',shape:'rect',x:500,y:500,w:40,h:40,rot:0});r.d=M.pick(f.viewOf(p),p,[503,502],{pointerType:'mouse'});
      p.objs=p.objs.filter(x=>x.id!=='rT2');f.objsChanged(p);return r;},idm);
    ok('the cache follows changes: a deleted measurement\u2019s corner no longer snaps, a pasted copy does, and an object added with no event is seen',Math.abs(cK.a[0]-200)<0.01&&Math.abs(cK.b[0]-203)<0.01&&Math.abs(cK.c[0]-200)<0.01&&Math.abs(cK.d[0]-500)<0.01&&Math.abs(cK.d[1]-500)<0.01,cK);
+   /* an object moved in place (the same objects array) is seen after the event that says so */
+   const cM=await eT(([c])=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=p.objs.find(x=>x.id==='rT1'),at=q=>M.pick(f.viewOf(p),p,q,{pointerType:'mouse'}),r={};
+     r.a=at([c[0]+3,c[1]+2]);o.x+=200;f.objsChanged(p);r.b=at([c[0]+3,c[1]+2]);r.c=at([c[0]+203,c[1]+2]);o.x-=200;f.objsChanged(p);r.d=at([c[0]+3,c[1]+2]);return r;},[rcT]);
+   ok('an object moved in place stops snapping at its old corner and snaps at the new one after objsChanged',Math.abs(cM.a[0]-rcT[0])<0.01&&Math.abs(cM.b[0]-(rcT[0]+3))<0.01&&Math.abs(cM.c[0]-(rcT[0]+200))<0.01&&Math.abs(cM.c[1]-rcT[1])<0.01&&Math.abs(cM.d[0]-rcT[0])<0.01,[cM,rcT]);
    /* drags in Select: a distance's end dragged 3 px off its own line doesn't snap back; a corner snaps to the crop corner; a text baseline's end snaps */
    const selT=async(kind,P)=>eT(async([kind,P])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);f.setTool('select');f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P]);
    const dotsT=()=>eT(()=>[...document.querySelectorAll('#selo .so-outl .so-md')].map(d=>{const r=d.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];}));
