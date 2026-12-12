@@ -126,6 +126,14 @@ def facts(data, q):
         f['chars'] = []
         for i in range(len(doc)):
             tp = doc[i].get_textpage(); f['chars'].append([[tp.get_text_range(k, 1)] + [round(v, 2) for v in tp.get_charbox(k)] for k in range(tp.count_chars())])
+    if q.get('flatchars'):  # as chars, after pdfium flattens each page's annotations into its content (its text page has no annotation text otherwise)
+        import pypdfium2.raw as pdfraw
+        fd = pdfium.PdfDocument(data)
+        for i in range(len(fd)): pdfraw.FPDFPage_Flatten(fd[i].raw, pdfraw.FLAT_NORMALDISPLAY)
+        buf = io.BytesIO(); fd.save(buf); fd = pdfium.PdfDocument(buf.getvalue())
+        f['flatchars'] = []
+        for i in range(len(fd)):
+            tp = fd[i].get_textpage(); f['flatchars'].append([[tp.get_text_range(k, 1)] + [round(v, 2) for v in tp.get_charbox(k)] for k in range(tp.count_chars())])
     f['px'] = []
     for pi, x0, y0, x1, y1 in q.get('px', []):
         im = doc[pi].render(scale=2).to_pil().convert('RGB').crop((int(x0 * 2), int(y0 * 2), int(x1 * 2), int(y1 * 2)))

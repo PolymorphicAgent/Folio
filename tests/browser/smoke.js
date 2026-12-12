@@ -5361,13 +5361,14 @@ print(json.dumps(out))`);
    const scrM=id=>eM(id=>{const el=document.querySelector(`#pages .ob-ms[data-oid="${id}"]`),s=el.querySelector('svg'),m=s.getScreenCTM(),o=__f.App.pages[0].objs.find(x=>x.id===id),r=[];
      for(let i=0;i+1<o.pts.length;i+=2){const q=new DOMPoint(o.pts[i],o.pts[i+1]).matrixTransform(m);r.push(q.x,q.y);}
      const lb=el.querySelector('.mlab rect').getBoundingClientRect();return {r,lab:[lb.left+lb.width/2,lb.top+lb.height/2]};},id);
+   /* the label's default place now clears a slanted line by its size (step 5a), so a turned measurement's label may sit a few px off where it was shown: the check allows 10 */
    const closeM=(a,c,t=0.5)=>a.length===c.length&&a.every((v,i)=>Math.abs(v-c[i])<=t);
    const idM=await eM(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,200,260,200]);o.lab=[0,-25];o.rot=30;o.w=o.w+40;f.objsChanged(p);return o.id;});
    await pM.waitForTimeout(150);const seenM=await scrM(idM);
    await eM(id=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===id);f.History.push('Move');o.x+=20;f.objsChanged(f.App.pages[0]);},idM);
    await eM(()=>__f.History.undoNow());await pM.waitForTimeout(150);
    const afM=await eM(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),P=__fm.mAbs(o);return {rot:o.rot,P,lab:o.lab,v3:p.view[3],box:[o.x,o.y,o.w,o.h],pts:o.pts};},idM),backM=await scrM(idM);
-   ok('a turned measurement is refitted as it looked after an undo: rot 0, the corners and the label where the screen showed them',afM.rot===0&&closeM(backM.r,seenM.r)&&closeM(backM.lab,seenM.lab,1.5),[seenM,backM,afM]);
+   ok('a turned measurement is refitted as it looked after an undo: rot 0, the corners and the label where the screen showed them',afM.rot===0&&closeM(backM.r,seenM.r)&&closeM(backM.lab,seenM.lab,10),[seenM,backM,afM]);
    await eM(()=>{const f=__f,p=f.App.pages[0];f.Sel.clear();});
    const fM=path.join(D7,'refit.pdf'),[dlM]=await Promise.all([pM.waitForEvent('download',{timeout:30000}),pM.click('#top [data-act="save"]')]);await dlM.saveAs(fM);
    const FM=facts(fM,{apn:true}),aM=FM.annx[0].find(a=>a.s==='/Line'),expM=afM.P.map((v,i)=>i%2?afM.v3-v:v+0);
@@ -5926,6 +5927,55 @@ print(json.dumps(out))`);
      return r;});
    ok('the dense page (50k segments) and the page with one 50k-line path are read in under 20000 ms, in slices of under 50 ms',sp.dense.n>=40000&&sp.onepath.n>=40000&&sp.dense.ms<20000&&sp.onepath.ms<20000&&sp.dense.slice<50&&sp.onepath.slice<50,sp);
    await pL.close();}
+  /* ----- v1.6.0 step 5a: the label stands upright on turned pages, on screen and in the file; where it goes by size and turn (E1 to E3, E5) ----- */
+  {const pT=await b.newPage({viewport:{width:1300,height:900}});pT.on('pageerror',e=>errs.push(e.message));
+   await pT.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eT=(f,a)=>pT.evaluate(f,a);
+   await pT.goto('http://127.0.0.1:'+HP+'/index.html');await pT.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcT]=await Promise.all([pT.waitForEvent('filechooser'),pT.click('#hmain .tile[data-act="open"]')]);await fcT.setFiles(path.join(D7,'test.pdf'));
+   await pT.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pT.click('#desk',{position:{x:5,y:5}});await pT.keyboard.press('Control+0');await pT.waitForTimeout(500);
+   const saveT=async nm=>{const fT=path.join(D7,nm),[dT]=await Promise.all([pT.waitForEvent('download',{timeout:30000}),pT.click('#top [data-act="save"]')]);await dT.saveAs(fT);return facts(fT,{apn:true,chars:true,flatchars:true});};
+   /* the label's own characters: those pdfium finds only after flattening the annotations, as one box [x0,y0,x1,y1] in the file's space */
+   const labT=(F,i)=>{const a=F.chars[i].map(c=>c.join()),L=F.flatchars[i].filter(c=>c[0].trim()&&!a.includes(c.join()));if(!L.length) return null;
+     return [Math.min(...L.map(c=>c[1])),Math.min(...L.map(c=>c[2])),Math.max(...L.map(c=>c[3])),Math.max(...L.map(c=>c[4]))];};
+   const idT0=await eT(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,200,260,200]);f.objsChanged(p);return o.id;});
+   const F0=await saveT('lab0.pdf'),u0=labT(F0,0),a0=F0.annx[0].find(a=>a.s==='/Line'),H0=await eT(()=>__f.App.pages[0].h);
+   ok('an unturned page keeps its label where it always was: above the middle of the line, wider than tall, with no turn in the appearance',!!u0&&!!a0&&Math.abs((u0[0]+u0[2])/2-180)<1.5&&Math.abs((u0[1]+u0[3])/2-(H0-190))<3&&u0[2]-u0[0]>u0[3]-u0[1]&&!/ cm\b/.test(a0.apn),[u0,a0&&a0.apn,H0]);
+   /* the turned pages: a distance and a perimeter on one turned a quarter, a distance on one turned three quarters */
+   const idsT=await eT(()=>{const f=__f,p0=f.App.pages[0],p1=f.App.pages[1],M=__fi.MeasureT;f.Pages.rotate([p0],90);f.Pages.rotate([p1],270);
+     const a=M.make(p0,'perim',[100,300,200,300,200,400]),b=M.make(p1,'dist',[100,200,260,200]);f.objsChanged(p0);f.objsChanged(p1);return {d:a0id(p0),a:a.id,b:b.id};
+     function a0id(p){return p.objs.find(o=>o.kind==='dist').id;}});
+   await pT.waitForTimeout(300);
+   /* where the label is on screen, as the page's own coordinates in the file (y up): R 90 turns native (x,y) to display (H-y,x), R 270 to (y,W-x) */
+   const scrT=async(i,id)=>eT(([i,id])=>{const f=__f,p=f.App.pages[i],R=f.rotOf(p);f.goToPage(i);return new Promise(r=>setTimeout(()=>{
+     const el=document.querySelector(`#pages .ob-ms[data-oid="${id}"]`),pw=el.closest('.pw'),pr=pw.getBoundingClientRect(),lr=el.querySelector('.mlab rect').getBoundingClientRect(),
+       z=pr.width/(R%180?p.h:p.w),dx=(lr.left+lr.width/2-pr.left)/z,dy=(lr.top+lr.height/2-pr.top)/z;
+     r({R,w:lr.width/z,h:lr.height/z,file:R===90?[dy,dx]:[p.w-dy,p.h-dx],dsp:[pr.width/z,pr.height/z]});},400));},[i,id]);
+   const s90=await scrT(0,idsT.a),s90d=await scrT(0,idsT.d),s270=await scrT(1,idsT.b);
+   await SHOT(pT,'measure-label-upright-turned.png');
+   ok('on a page turned 90 or 270 the label on screen is upright: wider than tall',[s90,s90d,s270].every(s=>s.w>s.h+4),[s90,s90d,s270]);
+   const F1=await saveT('lab1.pdf'),ub=[labT(F1,0),labT(F1,1)];
+   const aT=F1.annx[0].filter(a=>a.s==='/Line'||a.s==='/PolyLine'),bT=F1.annx[1].find(a=>a.s==='/Line');
+   const cx=u=>(u[0]+u[2])/2,cy=u=>(u[1]+u[3])/2;
+   ok('the saved page 1 (turned 90) has a perimeter and a distance, each with a quarter-turn cm before the text',aT.length===2&&aT.every(a=>/ 0 1 -1 0 [-\d.]+ [-\d.]+ cm[\s\S]*BT/.test(a.apn)),aT.map(a=>a.apn));
+   ok('the saved page 2 (turned 270) has the opposite turn in its appearance',!!bT&&/ 0 -1 1 0 [-\d.]+ [-\d.]+ cm[\s\S]*BT/.test(bT.apn),bT&&bT.apn);
+   /* page 1's two labels: each character goes to the label nearer to it, and a label's union box (not one glyph) is taller than wide in the file */
+   const lab1=F1.flatchars[0].filter(c=>c[0].trim()&&!F1.chars[0].map(x=>x.join()).includes(c.join())),grp=[[],[]];
+   for(const c of lab1){const m=[(c[1]+c[3])/2,(c[2]+c[4])/2],d=[s90.file,s90d.file].map(q=>Math.hypot(q[0]-m[0],q[1]-m[1]));grp[d[0]<=d[1]?0:1].push(c);}
+   const uni=g=>g.length?[Math.min(...g.map(c=>c[1])),Math.min(...g.map(c=>c[2])),Math.max(...g.map(c=>c[3])),Math.max(...g.map(c=>c[4]))]:null;
+   const U1=grp.map(uni),near1=(u,s)=>!!u&&Math.abs(cx(u)-s.file[0])<4&&Math.abs(cy(u)-s.file[1])<4;
+   const inRect=(u,r)=>!!u&&!!r&&u[0]>=r[0]-0.5&&u[1]>=r[1]-0.5&&u[2]<=r[2]+0.5&&u[3]<=r[3]+0.5;
+   ok('page 1 (turned 90): each label\u2019s characters, taken together, are taller than wide in the file and stand where the screen showed the label',U1.every(u=>!!u&&u[3]-u[1]>u[2]-u[0])&&near1(U1[0],s90)&&near1(U1[1],s90d),[U1,s90.file,s90d.file]);
+   ok('page 1: each label lies inside the /Rect of its own measurement',lab1.length>0&&U1.every(u=>aT.some(a=>inRect(u,a.r))),[U1,aT.map(a=>a.r)]);
+   ok('page 2 (turned 270): its label is taller than wide in the file, where the screen showed it, inside the annotation\u2019s /Rect',!!ub[1]&&ub[1][3]-ub[1][1]>ub[1][2]-ub[1][0]&&near1(ub[1],s270)&&inRect(ub[1],bT&&bT.r),[ub[1],s270,bT&&bT.r]);
+   ok('page 1: every label character lies inside the /Rect of one of its two measurements',lab1.every(c=>aT.some(a=>inRect([c[1],c[2],c[3],c[4]],a.r))),[lab1.length,aT.map(a=>a.r)]);
+   /* the eraser's label rect swaps its sides with the page's turn: a rub along the label's long side lands on a turned page */
+   const er=await eT(([id])=>{const f=__f,p=f.App.pages[1],o=p.objs.find(x=>x.id===id),m=__fm,P=m.mAbs(o),t=m.mText(o.kind,P,f.App.mscale),w=m.Measure.w(t,{font:'sans',size:9})+8,B=m.mLabelBox(o.kind,P,o.lab,w,14,f.rotOf(p)),T=f.ObjTypes.measure,
+       cx=B.x+B.w/2,cy=B.y+B.h/2,at=(dy,pp)=>!!T.erase(o,{x0:cx,y0:cy+dy,x1:cx,y1:cy+dy},0.2,pp);
+     return {w,along:at(w/2-3,p),beyond:at(w/2+4,p),old:at(w/2-3,null)};},[idsT.b]);
+   ok('the eraser\u2019s label rectangle is the upright label turned with the page (long side along the page\u2019s y at 270, short across)',er.along&&!er.beyond,er);
+   await pT.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

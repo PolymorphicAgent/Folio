@@ -994,7 +994,14 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    const sqA=mCalibArea(72*72*4,16,'ft','in'),sqL=mCalib(144,4,'ft','in');
    ok('mCalibArea calibrates by the square root: a square drawn 2 in by 2 in answered 16 ft\u00b2 is the scale of a 2 in line answered 4 ft',sqA.pv===1&&sqA.pu==='in'&&sqA.ru==='ft'&&near(sqA.rv,sqL.rv,1e-9)&&near(sqA.rv,2,1e-9),[sqA,sqL]);
    const LB=mLabelBox('dist',[0,50,100,50],null,40),LQ=mLabelBox('dist',[0,50,100,50],[10,5],40,14,90);
-   ok('mLabelBox: the label\u2019s rectangle centred where it goes (above a distance, or at its dragged offset); a quarter turn of the page swaps its sides',near(LB.x,30)&&near(LB.y,33)&&LB.w===40&&LB.h===14&&near(LQ.x,50+10-7)&&near(LQ.y,50-10+5-20)&&LQ.w===14&&LQ.h===40,[LB,LQ]);}
+   ok('mLabelBox: the label\u2019s rectangle centred where it goes (above a distance, or at its dragged offset); a quarter turn of the page swaps its sides',near(LB.x,30)&&near(LB.y,33)&&LB.w===40&&LB.h===14&&near(LQ.x,50+10-7)&&near(LQ.y,50+23+5-20)&&LQ.w===14&&LQ.h===40,[LB,LQ]);
+   const VL=[50,0,50,100],HL=[0,50,100,50],LA=(P,R)=>mLabelAt('dist',P,40,14,R),sqM=[0,0,100,0,100,100,0,100];
+   ok('mLabelAt on a turned page: the label goes up on screen (a side level on screen, the left one), clearing the line by half its extent across it plus 3, in the page\u2019s own coordinates',
+     near(LA(VL,90).x,50-10)&&near(LA(VL,90).y,50)&&near(LA(HL,90).y,50+23)&&near(LA(HL,90).x,50)&&near(LA(VL,270).x,50+10)&&near(LA(HL,270).y,50-23)&&near(LA(VL,0).x,50+23)&&near(LA(HL,0).y,50-10)&&near(LA(HL,180).y,50+10),
+     [LA(VL,90),LA(HL,90),LA(VL,270),LA(HL,270),LA(VL,0),LA(HL,180)]);
+   ok('mLabelAt: the defaults keep the old place (10 above a level line), an area\u2019s label ignores size and turn, and mLabel and mLabelBox pass them on',
+     near(mLabelAt('dist',HL).y,40)&&near(mLabelAt('area',sqM,40,14,90).x,mLabelAt('area',sqM).x)&&near(mLabelAt('area',sqM,40,14,90).y,mLabelAt('area',sqM).y)&&near(mLabel('dist',VL,[3,4],40,14,90).x,50-10+3)&&near(mLabelBox('dist',VL,null,40,14,90).x,40-7)&&mLabelBox('dist',VL,null,40,14,90).w===14);
+   ok('mLabelAt: a slanted line at any turn puts the label on the up side of the screen',[0,90,180,270].every(R=>{const P=[10,10,60,40],L=mLabelAt('dist',P,40,14,R),a=R*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=L.x-L.ax,dy=L.y-L.ay;return dx*s+dy*c<-1e-9;}));}
 // --- Snapping (v1.6.0): the picker and the objects' targets
 {const A=(id,pts,segs=[])=>({id,pts,segs}),P1=[A('a',[10,10,50,50])],near2=(h,x,y)=>h&&near(h.x,x,1e-6)&&near(h.y,y,1e-6);
  const h1=snapPick([A('p',[100,100]),A('e',[],[0,103,200,103])],102,102,7);

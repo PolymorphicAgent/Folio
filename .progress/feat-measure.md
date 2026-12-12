@@ -604,18 +604,18 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - **speed:** pages 3 and 4 build within a bound written in docs/testing.md, and PathModel.stats.maxSlice stays under 50 ms (after the page has rendered, with its operator list loaded).
 
 ### Step 5: labels (the default place by size and turn, upright on screen and in files, snap back, the Shift lock, guides)
-- [ ] E1 Pure: mLabelAt(kind,P,w=0,h=14,R=0), mLabel(kind,P,lab,w=0,h=14,R=0), mLabelBox(…), snapLabel(lab,def,th,shift,ctrl,others) (M8).
-- [ ] E2 Screen:
+- [x] E1 Pure: mLabelAt(kind,P,w=0,h=14,R=0), mLabel(kind,P,lab,w=0,h=14,R=0), mLabelBox(…), snapLabel(lab,def,th,shift,ctrl,others) (M8).
+- [x] E2 Screen:
   - paint takes R from its view, with R in the cache key;
   - mSvg rotates the label;
   - MeasureT.draw passes rotOf(S.p);
   - the eraser's label rect and the grip use mLabelBox.
-- [ ] E3 File:
+- [x] E3 File:
   - PageOps.measure(o,P,t,R) with the q…cm…Q about the label's centre, and /Rect and the BBox including it;
   - annMeasure passes rotOf(p);
   - keep v1.4.1's comment at measure.js:232 when the branches meet; labels stay on clean().
 - [ ] E4 The label drag (M8): snap back, the Shift lock (an area to the page axes), the guides, Ctrl or Meta off, no empty undo step.
-- [ ] E5 check_pdf.py: a q.flatchars option. It runs pdfium's FPDFPage_Flatten (FLAT_NORMALDISPLAY) on each page, saves to bytes, reopens, then returns the chars with their boxes; pdfium's text page has no annotation text without it.
+- [x] E5 check_pdf.py: a q.flatchars option. It runs pdfium's FPDFPage_Flatten (FLAT_NORMALDISPLAY) on each page, saves to bytes, reopens, then returns the chars with their boxes; pdfium's text page has no annotation text without it.
 - Checks:
   - **unit:**
     - **side and offset:**
@@ -742,7 +742,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 
 - Step 4c (D4, D5, D6): MeasureT.cands(p,ex,own,q) takes the pick's {x,y,r} and adds the PDF's lines near it as one more source (points only inside cropOf(p), sides when they touch the crop widened by r: Claude's choice, a point just outside the crop would be an invisible target); build() and want(p,paths) load PathModel on demand like Img and Text (a page with no lines is not a 'failure'); warm() reads the lines of the 6 pages nearest App.cur, one at a time (MeasureT.pq, pump), 'reset' clears the queue. tests/browser/mkmeasure.py (lines.pdf 10 pages, lines.json; page.py calls it after mkcrink); smoke section 'v1.6.0 step 4c' in part 2 (model vs lines.json, rings for 10 kinds of point and a side, what must not snap, Distances drawn end to end within 0.01, the turned and cropped page, a duplicated page with one copy cropped, the OPS subset check, the warm-up cap, speed: mode 5 shows 73 ms / 19 ms slice for the 50k-segment page and 12 ms for the single 50k path). docs/testing.md has the fixture. Part 2: mode 3 and mode 5 pass. Checks not seen failing on old code (the feature did not exist: no source, no ring).
 
+- Step 5a (E1, E2, E3, E5): mLabelAt(kind,P,w,h,R)/mLabel/mLabelBox take the label's upright size and the page's turn (up on screen, clearance by the extent across the line + 3); paint(o,el,v) puts R in its cache key and mSvg rotates the label group by -R about its centre (the leader stays); draw() passes rotOf; the grip and the eraser use mLabelBox with R; PageOps.measure(o,P,t,R) and annMeasure (rotOf(p)) draw the label counter-clockwise by R about its centre with /Rect covering it; check_pdf.py's q.flatchars. Unit rows and a smoke section 'v1.6.0 step 5a' in part 2 after step 4c; page.py's __fm line gained mLabelAt, mLabel, Measure.
+
 ## Next step
+Step 5b: E4 (the label drag: snap back, the Shift lock, guides, Ctrl or Meta off, no empty undo step) and snapLabel(lab,def,th,shift,ctrl,others), which step 5a left to E4 (its semantics belong to the drag). Step 5a (E1 mLabelAt/mLabel/mLabelBox with size and turn, E2, E3, E5) is done. Older text:
 Step 5 (labels). Step 4 is complete (part 2 mode 3: 542/0; mode 5 passed per the earlier run; unit 687/0). Older text:
 Step 4c: D4 (PathModel in MeasureT.cands and warm, capped at 6 pages queued), D5 fixtures (mkmeasure.py, lines.json, the OPS subset check), the remaining step-4 browser checks. Real 5 order seen: for W n, `clip` comes BEFORE constructPath(endPath).
 (Older:) Step 4b: D2 src/pathsnap.js (pathWalk and segGrid, using xfNew/xfStep and OPS_STANDIN in the harness), then D3 onward.
@@ -753,6 +756,7 @@ Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind
 - Step 3a (C1, C2, C3): the pure block '/* ===== Snapping (pure, unit-tested)' in measure.js (registered in build_harness after the measurement math): snapRay, snapPick(srcs,x,y,th,{ex,ray}) (sources {id,pts,segs}; points before sides; the ray rule), snapBoxSet, objSnapPts(o), snapCropSet, snapTextPts, snapOwn(kind,P,i,live), SNAP_INK_CAP 300. MeasureT: snapCache (WeakMap page -> {objs,n,list}), objEnt (per-object targets, rebuilt only when x,y,w,h,rot,paths,pts,q,shape,kind changed), cands(p,exId,own) (crop, images not taken out, text lines not under edit, every selectable object; loads missing Img/Text models on demand with remembered failures in failedModels, drops the page's entry when one arrives and calls the empty modelDone(p)), dropCands (on 'dirty', 'geom', 'restore', 'doc', 'reset' and History.restore), pick with the snap (Ctrl/Meta off, 7 px, 12 for touch, the Shift ray projection), snapMark/snapPaint/snapUnmark (one fixed .snap-ring on body, the side as .snap-seg in a 'msnap' page layer, painted one rAF later; unmarked by clear() and the corner drags' ends). The Distance's first point goes through pick; the corner drag passes ex and own. Unit rows after the mLabelBox row; smoke sections 'v1.6.0 step 3a' (12 checks, one page on test.pdf, one on images.pdf) in part 2; page.py's __fm line gained snapPick, snapRay, objSnapPts, snapOwn, ImgModel, TextModel. The old real-mouse Measure checks needed no Ctrl (part 2 passed 506/0 with snapping on; nothing is near their points).
 
 ## Gotchas
+- Step 5a: a side level on screen takes the right-hand one when the page is upright (as today: today's rule gives nx>0) and the left-hand one when turned (so R=90 on a native horizontal line puts the label at y>50, as the note's check wants); M8's 'as today' and 'screen x below 0' disagree at R=0, and keeping today's side keeps legacy dragged labels where they were. The grip is drawn upright (no rotate) at the label's upright size. PageOps.measure draws a turned label inside `q cs sn -sn cs lx ly cm`, with the box and text about the origin; R=0 emits the old text unchanged. The eraser's measure.erase takes the page as a 4th argument. The old unit row for mLabelBox at R=90 changed with the new place (50+23+5).
 - Since step 3b a live preview is painted one frame after the event: a test reading '#pages .ly-mlive' right after a dispatched event must flush with MeasureT.drawNow() (smoke's __sN does).
 - Step 3b: the hover's ring is not shown for touch; hiding over a toolbar relies on the desk's pointerleave.
 - Snapping choices: sides of rectangle-like objects (text boxes, images, rectangles, stamps) are side targets too; an ellipse and a note only points; markups only quad corners; the thinning of a long stroke keeps every Nth point and the last. A press on a Perimeter's or Area's own first corner is not a target yet (C4 passes own.live).

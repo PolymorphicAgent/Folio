@@ -31,8 +31,10 @@ function mText(kind,P,sc){
 const mScaleStr=sc=>{const t=v=>mNum(v,4).replace(/\.?0+$/,'');return `${t(sc.pv)} ${sc.pu} = ${t(sc.rv)} ${sc.ru}`;};
 /* Shift: b moved onto the nearest level, upright or 45° line from a (how far the pointer went along it) */
 function mSnap(ax,ay,bx,by){const dx=bx-ax,dy=by-ay,a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),c=Math.cos(a),sn=Math.sin(a),L=Math.max(0,dx*c+dy*sn);return [ax+L*c,ay+L*sn];}
-/* Where the label goes (y down): above the middle of a distance, of a perimeter's longest side, or at an area's centroid */
-function mLabelAt(kind,P){
+/* Where the label goes (y down): above the middle of a distance, of a perimeter's longest side, or at an area's centroid. w and h are the label's
+   size as it stands on screen (upright); on a page turned a quarter its sides swap in the page's own coordinates. R is the page's turn: the side
+   chosen is the one that is up on screen, and the label clears the line by half its extent across it (+3). */
+function mLabelAt(kind,P,w=0,h=14,R=0){
   const n=Math.floor(P.length/2);
   if(kind==='area'&&n>=3){
     let A=0,cx=0,cy=0;
@@ -44,11 +46,14 @@ function mLabelAt(kind,P){
   for(let i=0;i+1<n;i++){const l=Math.hypot(P[2*i+2]-P[2*i],P[2*i+3]-P[2*i+1]);if(l>bl){bl=l;b=i;}}
   const x0=P[2*b],y0=P[2*b+1],x1=P[2*b+2]??x0,y1=P[2*b+3]??y0,L=Math.hypot(x1-x0,y1-y0)||1;
   let nx=(y1-y0)/L,ny=-(x1-x0)/L;
-  if(ny>0||(ny===0&&nx<0)){nx=-nx;ny=-ny;}
-  return {x:(x0+x1)/2+nx*10,y:(y0+y1)/2+ny*10,ax:(x0+x1)/2,ay:(y0+y1)/2};
+  const r=R*Math.PI/180,c=Math.cos(r),s=Math.sin(r),sx=nx*c-ny*s,sy=nx*s+ny*c,q=Math.abs(Math.round(R/90))%2===1,nw=q?h:w,nh=q?w:h;
+  /* up on screen; a side level on screen takes the right one when the page is upright (as it always did), else the left one */
+  if(Math.abs(sy)<1e-9?(((Math.round(R/90)%4)+4)%4===0?sx<0:sx>0):sy>0){nx=-nx;ny=-ny;}
+  const d=Math.abs(nx)*nw/2+Math.abs(ny)*nh/2+3;
+  return {x:(x0+x1)/2+nx*d,y:(y0+y1)/2+ny*d,ax:(x0+x1)/2,ay:(y0+y1)/2};
 }
 /* The label where it was dragged to (lab: its offset from where it goes by itself), and the point its leader starts at */
-const mLabel=(kind,P,lab)=>{const d=mLabelAt(kind,P);return {...d,x:d.x+(lab?.[0]||0),y:d.y+(lab?.[1]||0),moved:Math.hypot(lab?.[0]||0,lab?.[1]||0)>1};};
+const mLabel=(kind,P,lab,w=0,h=14,R=0)=>{const d=mLabelAt(kind,P,w,h,R);return {...d,x:d.x+(lab?.[0]||0),y:d.y+(lab?.[1]||0),moved:Math.hypot(lab?.[0]||0,lab?.[1]||0)>1};};
 /* The scale from a line drawn along something of known length: L page units long stand for value ru (1 pu = rv ru) */
 const mCalib=(L,value,ru,pu)=>({pv:1,pu,rv:value/(L/(M_UNITS[pu]||72)),ru});
 const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
@@ -140,7 +145,7 @@ function mParseLen(s,ru){
 /* The scale from an area of known size: A page units squared stand for value ru squared, so the length scale is the square root of each */
 const mCalibArea=(A,value,ru,pu)=>mCalib(Math.sqrt(A),Math.sqrt(value),ru,pu);
 /* A label's box in page units (w wide and h high, upright on screen; a quarter turn of the page swaps them), centred where the label goes */
-function mLabelBox(kind,P,lab,w,h=14,R=0){const L=mLabel(kind,P,lab),q=Math.abs(Math.round(R/90))%2===1,bw=q?h:w,bh=q?w:h;return {x:L.x-bw/2,y:L.y-bh/2,w:bw,h:bh};}
+function mLabelBox(kind,P,lab,w,h=14,R=0){const L=mLabel(kind,P,lab,w,h,R),q=Math.abs(Math.round(R/90))%2===1,bw=q?h:w,bh=q?w:h;return {x:L.x-bw/2,y:L.y-bh/2,w:bw,h:bh};}
 /* ===== end of measurement math ===== */
 
 /* ===== Snapping (pure, unit-tested) ===== */
@@ -272,7 +277,7 @@ App.mscale={...M_DEF};
   History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.legacy();MeasureT.dropCands();MeasureT.repaint(false);};
 }
 /* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
-function mSvg(kind,P,c,sw,t,lab){
+function mSvg(kind,P,c,sw,t,lab,R=0){
   const r=v=>Math.round(v*100)/100,n=Math.floor(P.length/2),pts=[];
   for(let i=0;i<n;i++) pts.push(`${r(P[2*i])},${r(P[2*i+1])}`);
   let s=kind==='area'&&n>=3?`<polygon class="q" points="${pts.join(' ')}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"/>`
@@ -282,9 +287,9 @@ function mSvg(kind,P,c,sw,t,lab){
     for(const i of [0,2]) s+=`<line x1="${r(P[i]-nx)}" y1="${r(P[i+1]-ny)}" x2="${r(P[i]+nx)}" y2="${r(P[i+1]+ny)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
   }else for(let i=0;i<n;i++) s+=`<circle cx="${r(P[2*i])}" cy="${r(P[2*i+1])}" r="${r(sw+0.9)}" fill="${c}"/>`;
   if(t&&n>=2){
-    const L=mLabel(kind,P,lab),fs=9,w=Measure.w(t,{font:'sans',size:fs})+8,hh=fs+5;
+    const fs=9,w=Measure.w(t,{font:'sans',size:fs})+8,hh=fs+5,L=mLabel(kind,P,lab,w,hh,R);
     if(L.moved) s+=`<line x1="${r(L.ax)}" y1="${r(L.ay)}" x2="${r(L.x)}" y2="${r(L.y)}" stroke="${c}" stroke-width=".75" stroke-dasharray="2.5 1.5"/>`;
-    s+=`<g class="mlab"><rect x="${r(L.x-w/2)}" y="${r(L.y-hh/2)}" width="${r(w)}" height="${r(hh)}" rx="2" fill="#fff" stroke="${c}" stroke-width=".75"/><text x="${r(L.x)}" y="${r(L.y+fs*0.35)}" text-anchor="middle" font-size="${fs}" font-family="Arimo, Arial, Helvetica, sans-serif" fill="#1E2430">${esc(t)}</text></g>`;
+    s+=`<g class="mlab"${R?` transform="rotate(${-R} ${r(L.x)} ${r(L.y)})"`:''}><rect x="${r(L.x-w/2)}" y="${r(L.y-hh/2)}" width="${r(w)}" height="${r(hh)}" rx="2" fill="#fff" stroke="${c}" stroke-width=".75"/><text x="${r(L.x)}" y="${r(L.y+fs*0.35)}" text-anchor="middle" font-size="${fs}" font-family="Arimo, Arial, Helvetica, sans-serif" fill="#1E2430">${esc(t)}</text></g>`;
   }
   return s;
 }
@@ -292,11 +297,11 @@ ObjTypes.measure={
   label:o=>(M_KIND[o?.kind]||'Distance').toLowerCase(),
   handles:[],noRotate:true,ownOutline:true,
   make(){return h('div','ob ob-ms');},
-  paint(o,el){
+  paint(o,el,v){
     place(el,o);cmClass(el,o);opac(el,o);
-    const P=o.pts||[],c=esc(o.color||M_COLOR),sw=o.sw||1.5,t=mText(o.kind,P,App.mscale),s=svgIn(el,o.w,o.h),k=[o.kind,c,sw,o.w,o.h,P.join(),t,o.lab?.join()].join('|');
+    const P=o.pts||[],c=esc(o.color||M_COLOR),sw=o.sw||1.5,t=mText(o.kind,P,App.mscale),s=svgIn(el,o.w,o.h),R=v?rotOf(v.p):0,k=[o.kind,c,sw,o.w,o.h,P.join(),t,o.lab?.join(),R].join('|');
     if(s._k===k) return;
-    s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t,o.lab);
+    s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t,o.lab,R);
   },
   /* A group resize: the points scale about the box's centre from where they were at the press (stashed on b), the box is refitted
      around them and the label's offset scales too; the caller then re-centres the box */
@@ -324,8 +329,9 @@ ObjTypes.measure={
     const z=App.z,sc=MeasureT.selCorner();
     for(let i=0;i<u;i++){const e=root.children[i],q=deskPt(v,P[2*i],P[2*i+1]);e.style.left=q.x+'px';e.style.top=q.y+'px';e.classList.toggle('on',!!sc&&sc.id===o.id&&sc.i===i);}
     if(t){
-      const B=mLabelBox(o.kind,P,o.lab,Measure.w(t,{font:'sans',size:9})+8,14,0),q=deskPt(v,B.x+B.w/2,B.y+B.h/2),e=root.lastElementChild;
-      Object.assign(e.style,{left:(q.x-B.w*z/2)+'px',top:(q.y-B.h*z/2)+'px',width:B.w*z+'px',height:B.h*z+'px',transform:`rotate(${rotOf(v.p)}deg)`});
+      /* the label stands upright on screen: the grip is its upright size, centred where the label goes */
+      const lw=Measure.w(t,{font:'sans',size:9})+8,B=mLabelBox(o.kind,P,o.lab,lw,14,rotOf(v.p)),q=deskPt(v,B.x+B.w/2,B.y+B.h/2),e=root.lastElementChild;
+      Object.assign(e.style,{left:(q.x-lw*z/2)+'px',top:(q.y-14*z/2)+'px',width:lw*z+'px',height:14*z+'px',transform:''});
     }
   },
   /* The dots and the grip route here from Drag.resize (the data-h of 'c0', 'c1', … and 'lab') */
@@ -391,7 +397,7 @@ const MeasureT={
     const P=[...S.P,...(S.cur||[])];
     if(!P.length){el.firstChild?.replaceChildren?.();return;}
     const live=S.kind==='area'&&P.length===4?'perim':S.kind;
-    svg.innerHTML=P.length>=4?mSvg(live,P,M_COLOR,1.5,mText(live,P,App.mscale)):`<circle cx="${P[0]}" cy="${P[1]}" r="2.4" fill="${M_COLOR}"/>`;
+    svg.innerHTML=P.length>=4?mSvg(live,P,M_COLOR,1.5,mText(live,P,App.mscale),null,rotOf(S.p)):`<circle cx="${P[0]}" cy="${P[1]}" r="2.4" fill="${M_COLOR}"/>`;
   },
   clear(){
     const S=this.st;
@@ -612,7 +618,7 @@ for(const ev of ['sel','reset','tool']) bus.on(ev,()=>{MeasureT.corner=null;});
 }
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */
-PageOps.prototype.measure=async function(o,P,t){
+PageOps.prototype.measure=async function(o,P,t,R=0){
   const c=o.color||M_COLOR,sw=o.sw||1.5,n=Math.floor(P.length/2),f=await this.w.font({font:'sans'}),fs=9,k=0.5523;
   const path=()=>{let s=`${nf(P[0])} ${nf(P[1])} m `;for(let i=1;i<n;i++) s+=`${nf(P[2*i])} ${nf(P[2*i+1])} l `;return s+(o.kind==='area'?'h ':'');};
   let s='q\n'+this.alpha(o.opacity)+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w 1 J 1 j\n`;
@@ -624,11 +630,17 @@ PageOps.prototype.measure=async function(o,P,t){
   }else for(let i=0;i<n;i++){const x=P[2*i],y=P[2*i+1],r=sw+0.9;s+=`${nf(x+r)} ${nf(y)} m ${nf(x+r)} ${nf(y+k*r)} ${nf(x+k*r)} ${nf(y+r)} ${nf(x)} ${nf(y+r)} c ${nf(x-k*r)} ${nf(y+r)} ${nf(x-r)} ${nf(y+k*r)} ${nf(x-r)} ${nf(y)} c ${nf(x-r)} ${nf(y-k*r)} ${nf(x-k*r)} ${nf(y-r)} ${nf(x)} ${nf(y-r)} c ${nf(x+k*r)} ${nf(y-r)} ${nf(x+r)} ${nf(y-k*r)} ${nf(x+r)} ${nf(y)} c f\n`;}
   /* the label, upright, where the screen puts it (mLabelAt works y down, so in PDF space with y turned) */
   const Y=[];for(let i=0;i<n;i++) Y.push(P[2*i],-P[2*i+1]);
-  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  const tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5,La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]],bw,bh,R),lx=La.x,ly=-La.y;
   if(La.moved) s+=`q 0.75 w [2.5 1.5] 0 d ${nf(La.ax)} ${nf(-La.ay)} m ${nf(lx)} ${nf(ly)} l S Q\n`;
-  s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
+  const sp=Math.abs(Math.round(R/90))%2===1,ew=sp?bh:bw,eh=sp?bw:bh;/* the label's extents in the page's own coordinates */
+  if(!R) s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
+  else{
+    /* on a turned page the viewer turns the page clockwise by R: the label is drawn counter-clockwise by R about its centre, so it stands upright */
+    const a=R*Math.PI/180,cs=Math.round(Math.cos(a)*1e6)/1e6,sn=Math.round(Math.sin(a)*1e6)/1e6;
+    s+=`q ${nf(cs)} ${nf(sn)} ${nf(-sn)} ${nf(cs)} ${nf(lx)} ${nf(ly)} cm\nq 1 g 0.75 w ${nf(-bw/2)} ${nf(-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(-tw/2)} ${nf(-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\nQ\n`;
+  }
   this.s+=s;
-  const B=mBounds([...P,lx-bw/2,ly-bh/2,lx+bw/2,ly+bh/2]),m=sw+6;
+  const B=mBounds([...P,lx-ew/2,ly-eh/2,lx+ew/2,ly+eh/2]),m=sw+6;
   return [B[0]-m,B[1]-m,B[2]+m,B[3]+m].map(v=>+nf(v));
 };
 /* A measurement as an annotation (with its replies): PdfWriter.comments (save.js) calls this where a comment has no routine of its own
@@ -638,7 +650,7 @@ PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
   const {PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
   const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:mNF(c),D:10**(sc.prec??2),F:'D'});
   const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
-  const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
+  const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t,rotOf(p));
   const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.ann.txt?.trim()?t+'\n'+o.ann.txt.trim():t),Subj:S(M_KIND[o.kind]),
     CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
     IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
