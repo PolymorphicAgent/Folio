@@ -461,12 +461,12 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
     - with the pool shared by two pages, the unredacted page keeps its glyph.
 
 ### Step 5: landing (tour, docs, performance and the checkpoint sample)
-- [ ] E1 Tour:
+- [x] E1 Tour:
   - on the Edit page (src/tour.js:43-50), after 'Choose Add text (T)…', a WinAnsi-only step, for example "Type an emoji in a text box (on Windows press the Windows key and the period): it’s kept, looking the same, when you download.";
   - a unit row beside run_unit_tests.py:1098 (emoji, text box and download, and tourText(x)===x);
   - look at the tour's Edit page in its screenshot.
-- [ ] E2 No new Keys.bind combo, so the shortcut sheet is unchanged: say so here.
-- [ ] E3 Docs:
+- [x] E2 No new Keys.bind combo, so the shortcut sheet is unchanged: say so here.
+- [x] E3 Docs:
   - text-and-fonts.md:
     - a 'Picture glyphs (v1.4.1)' part: units and stretches, the invisible and space sets, the screen following the file, the PDF font left out, the panel note;
     - corrections to its G2, G3, G17 and 'Where it is used' paragraphs.
@@ -523,6 +523,8 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 
 - Step 4 (D1 to D6) done; part 2 of the browser suite is the last check (see below for its count). D1 to D3: PageOps.picWrap(o,v,want,build) (glyphs.js) runs a build as a transparency group when wanted (text() uses it too); the stamp's line() is async, writes the old bytes when picUnits is one plain text unit and otherwise one BT with `<tz> Tz` and a Tm per run (x scaled by Tz); the header and footer and the watermark take the runs route in pagetools.js and watermark.js (a savable watermark keeps its bytes). D4: a comment at measure.js's label and a unit row (every unit and kind's mText passes stdText). D5: smoke checks only (a header date in Arabic-Indic digits, a French date with U+202F in a text object). D6: streams.js: inPlace notes the codes a mark dropped (it._m) and the ones the page keeps (rpSets) per FolioPics font, and PdfWriter.picRedact(pg,fonts,S) gives the page its own clone of the Type3 font whose cleared codes draw "wx 0 d0", whose resources lack their images (unless another glyph draws them) and whose ToUnicode lacks them; a font that can't be read or cloned returns false and the page is saved as a picture. dropPicFonts (called at the top of dropGone) takes the replaced font's name out of every saved page that lists it without a Tf of it (pages sharing one /Resources do list it), so sweepDoc drops the old font, ToUnicode and images; a page that draws it keeps it. Unit rows: rpSets, rpUni, rpImgs, rpWx. Smoke part 2 sections: the 4a/4b block after 'A saved transparency group opens in Folio again' (header, dates, stamps, watermarks, redaction on one page and on two sharing the pool).
 - Step 4 findings and check changes: (1) pdfium leaves a space character out of its page text when the hole between the neighbouring characters is under about 0.16 em (probe: Tm of the next run moved from 2.2 to 2.8 pt at 16 pt brings it back; Tz, a smaller Tf and moving the space itself don't), so a U+202F gap (0.139 em) is written as a real space character but pdfium's text reads "10déc.2026"; PDF.js keeps it. The checks assert the space characters in the content (`<20> Tj` count) and no "?", and pdfium by `\s*`. Known limit for status.md: Chrome's own viewer drops narrow spaces on copy. (2) Ink-edge checks against the screenshot use 2.5 pt (two pixels of the 0.9 px per pt screenshot): the same stamp measured 1 px apart on two rows, and the 1.5 pt of the plan is under the quantization. (3) A stamp is a /Stamp annotation with an /AP: pdfium's page text leaves it out, so the stamp's space and "?" checks read the AP stream (check_pdf's ap). (4) Stamps are annotations: the transparency group sits in the AP's own resources.
+
+- Step 5 (E1 to E3): the tour's Edit page has the emoji step after 'Choose Add text (T)...' (unit row beside the paste row; the existing tour-edit screenshot 'shot-tour-edit-paste.png' shows the page). E2: no Keys.bind combo was added, so Help.sections() and the shortcut sheet are unchanged. E3: text-and-fonts.md ('Picture glyphs (v1.4.1)', G2 and G3 and G17 corrected), pdf-output.md, extending.md (recipe for new writers and v1.4.2), decisions.md (Q11 as Claude's choices), status.md, testing.md, the roadmap's v1.4.1 section, audit line references. README lists no limit, so unchanged.
 
 ## Next step
 Step 5 (E1 to E5: tour, shortcut sheet note, docs, performance and size figures, the checkpoint sample's name in testing.md). Then the full part 3 and the unit run, and the Opus review.

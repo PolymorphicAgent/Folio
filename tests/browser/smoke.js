@@ -4822,6 +4822,45 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('with the pool shared by two pages, the marked page has its own font without the redacted word, and the other page keeps its font, the word\u2019s glyphs and its text',!!f0&&!!f1&&f0!==f1&&!t0.includes(rdZh)&&t1.includes(rdZh)&&t1.includes(rdEm)&&zc.every(c=>c!=null&&!!f1.glyphs[String(c)]&&!!f1.glyphs[String(c)].img&&f1.tu[String(c)]&&!f0.glyphs[String(c)].img&&!(String(c) in (f0.tu||{}))),[Object.keys(F2.t3||{}),t0.slice(0,80),t1.slice(0,80),f0&&f0.tu,f1&&f1.tu]);}
    if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
   }
+  /* ----- Size and time (v1.4.1, E4): 300 distinct Han characters, a long Arabic line, and a stretch too wide to draw ----- */
+  {
+   const [fcPf]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcPf.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const pfSave=async n=>{const t0=Date.now();const [d]=await Promise.all([p17.waitForEvent('download',{timeout:60000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,n);await d.saveAs(fp);return {fp,ms:Date.now()-t0,bytes:fs.statSync(fp).size};};
+   const pfGate=await e17(()=>__fp.picBitmap({d:String.fromCodePoint(0x4E2D),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:12,rtl:false,kern:'none'})?.pieces?.[0]?.kind);
+   if(pfGate!=='d1'){skips.push('size and time of picture glyphs (no font for Han characters here)');}
+   else{
+    /* 300 distinct characters in one text object */
+    await e17(()=>{const f=__f,p=f.App.pages[0],t=Array.from({length:300},(_,i)=>String.fromCodePoint(0x4E00+i)).join('');f.History.push('Han');
+     const o={id:'pf1',type:'text',text:t,font:'sans',size:12,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:20,y:40,w:540,h:200,rot:0};o.h=f.layoutText(o).H;p.objs=[o];f.markDirty();f.objsChanged(p);__fp.picClear();window.__pfD0=__fp.picStats().draws;});
+    const S1=await pfSave('perf-han-1.pdf');
+    const dr1=await e17(()=>__fp.picStats().draws-window.__pfD0),F1=facts(S1.fp,{t3:1}),T1=Object.values(F1.t3||{});
+    const S2=await pfSave('perf-han-2.pdf');
+    const dr2=await e17(()=>__fp.picStats().draws-window.__pfD0-300);
+    const nG=T1.reduce((a,t)=>a+Object.keys(t.glyphs||{}).length,0),pen=T1.map(t=>t.n);
+    console.log('E4 figures: 300 Han: save '+S1.ms+' ms, second save '+S2.ms+' ms, file '+S1.bytes+' bytes, draws '+dr1+', then '+dr2+', pools '+T1.length+' ('+pen.join(',')+' glyphs)');
+    ok('300 distinct Han characters make exactly two pools holding 300 glyphs, and 300 pictures are drawn',T1.length===2&&nG===300&&dr1===300,[T1.length,nG,dr1]);
+    ok('a second download of the same document draws no picture again (the cache)',dr2===0,dr2);
+    ok('the file with 300 pictures stays under 1.5 MB (measured: see the log line E4 figures), and each save takes under 30 s',S1.bytes<1500000&&S1.ms<30000&&S2.ms<30000,[S1.bytes,S1.ms,S2.ms]);
+    /* about 100 em of Arabic in one line, and one over 256 em */
+    await e17(()=>{const f=__f,p=f.App.pages[0],W='\u0645\u0631\u062D\u0628\u0627 \u0639\u0627\u0644\u0645 ',em=s=>f.Measure.raw(s,{font:'sans',size:1});
+     const mk=(n,size)=>{let s='';while(em(s)<n) s+=W;s=s.trim();return s;};
+     const a=mk(100),b=mk(300);window.__pfA=a;window.__pfB=b;window.__pfEm=[em(a),em(b)];
+     f.History.push('Arabic');p.objs=[{id:'pa',type:'text',text:a,font:'sans',size:5,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:20,y:40,w:540,h:20,rot:0},
+      {id:'pb',type:'text',text:b,font:'sans',size:1.8,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:20,y:100,w:560,h:20,rot:0}];
+     for(const o of p.objs) o.h=f.layoutText(o).H;f.markDirty();f.objsChanged(p);window.__pfN=f.App.notes;});
+    const em=await e17(()=>window.__pfEm);
+    const lines=await e17(()=>__f.App.pages[0].objs.map(o=>__f.layoutText(o).lines?.length));
+    await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const S3=await pfSave('perf-arabic.pdf'),F3=facts(S3.fp,{t3:1}),T3=Object.values(F3.t3||{});
+    const imgs=T3.flatMap(t=>Object.values(t.glyphs||{}).map(g=>g.img).filter(Boolean));
+    const tt=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    console.log('E4 figures: Arabic lines of '+em.map(x=>x.toFixed(0)).join(' and ')+' em, '+imgs.length+' images, largest '+Math.max(0,...imgs.map(i=>i.w*i.h))+' px, wide side '+Math.max(0,...imgs.map(i=>Math.max(i.w,i.h)))+', save '+S3.ms+' ms');
+    ok('a line of about 100 em of Arabic is saved as pictures none over 4 MP and none with a side over 16,384 px; the 256-em-plus line is replaced by "?" and counted, and the file is valid',em[0]>=100&&em[1]>=300&&lines.every(n=>n===1)&&imgs.length>=1&&imgs.every(i=>i.w*i.h<=4e6&&i.w<=16384&&i.h<=16384)&&/(\d+|1) character[^|]*became/.test(tt)&&!F3.err?.length,[em,lines,imgs.length,tt,F3.err]);
+    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   }
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));
