@@ -530,7 +530,9 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 - Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
 
 ## Next step
-Step 5 is done. Next: the Opus review, then the main session's merge preparation (main merged in, FOLIO_BUILD, root folio.html, roadmap line, audit ticks).
+Opus review (main session).
+
+Wrap-up (step 6, test run and docs): done. Counts from this lane's own run at the branch head: unit 694 passed, 0 failed; server 64 passed, 0 failed; browser (mode 3, none known, known-failures.json {}) 1189 passed, 0 failed (935 s). README: the emoji line moved from 'Coming in version 2.0' into 'What it does' (Edit); the other docs were already landed in step 5.
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
