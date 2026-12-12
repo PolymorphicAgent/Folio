@@ -445,7 +445,7 @@ const Drag={
           const cx=A.x+(b.x+b.w/2-A.x)*s,cy=A.y+(b.y+b.h/2-A.y)*s;
           b.o.w=b.w*s;b.o.h=b.h*s;
           if(b.o.type==='text'){b.o.size=clamp(Math.round(b.size*s*2)/2,2,400);fitText(b.o);}
-          ObjTypes[b.o.type]?.scaled?.(b.o);
+          ObjTypes[b.o.type]?.scaled?.(b.o,s,b);
           b.o.x=cx-b.o.w/2;b.o.y=cy-b.o.h/2;paintObj(v,b.o);
         }
         Readout.show(ev,Units.size(U.w*s,U.h*s));Overlay.now();

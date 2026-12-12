@@ -112,6 +112,14 @@ ObjTypes.measure={
     if(s._k===k) return;
     s._k=k;s.innerHTML=mSvg(o.kind,P,c,sw,t,o.lab);
   },
+  /* A group resize: the points scale about the box's centre from where they were at the press (stashed on b), the box is refitted
+     around them and the label's offset scales too; the caller then re-centres the box */
+  scaled(o,s,b){
+    if(!b||!(s>0)) return;
+    if(!b.mP){b.mP=mAbs({...o,x:b.x,y:b.y});b.mLab=o.lab&&[...o.lab];}
+    MeasureT.refit(o,mScaleAbout(b.mP,s,b.x+b.w/2,b.y+b.h/2));
+    if(b.mLab) o.lab=[Math.round(b.mLab[0]*s*100)/100,Math.round(b.mLab[1]*s*100)/100];
+  },
   cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
   cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
 };
@@ -245,7 +253,7 @@ const MeasureT={
       h('div','op-row',h('span','lab','Decimals'),seg([[0,'0'],[1,'1'],[2,'2'],[3,'3']],st.prec,v=>{st.prec=+v;})),
       h('p','ms-note','Every measurement in this document uses this scale.'));
     const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Draw a known length…',value:'draw'},{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
-    if(v==='draw'){this.cal=true;setTool('mdist');status('Drag along something whose length you know, then type that length.');return;}
+    if(v==='draw'){setTool('mdist');this.cal=true;status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
     const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec};
     History.push('Measurement scale');
@@ -291,10 +299,10 @@ PageOps.prototype.measure=async function(o,P,t){
 PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
   if(o.type!=='measure'||!o.ann||(o.pts||[]).length<4) return false;
   const {PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:fx(c),D:10**(sc.prec??2),F:'D'});
+  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:mNF(c),D:10**(sc.prec??2),F:'D'});
   const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
   const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t);
-  const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(t),Subj:S(M_KIND[o.kind]),
+  const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.ann.txt?.trim()?t+'\n'+o.ann.txt.trim():t),Subj:S(M_KIND[o.kind]),
     CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
     IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
     Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},

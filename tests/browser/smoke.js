@@ -5448,6 +5448,45 @@ print(json.dumps(out))`);
      return r;});
    ok('the label drag: a touch does not start it; cancelled with Escape it is restored with no undo step; finished it is one step',!lN.touch.lab&&lN.touch.u===0&&lN.moved.lab&&lN.moved.lab[1]<-20&&lN.moved.drag&&!lN.cancelled.lab&&lN.cancelled.u===0&&!lN.cancelled.drag&&lN.done.lab&&lN.done.lab[1]<-20&&lN.done.u===1&&!lN.done.drag,lN);
    await pN.close();}
+  /* ----- v1.6.0 step 1c: a known length from Perimeter or Area (C2-5), a group resize (S-measure-25), the /Measure factors (C2-8), the comment in Contents ----- */
+  {const pO=await b.newPage({viewport:{width:1300,height:900}});pO.on('pageerror',e=>errs.push(e.message));
+   await pO.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eO=(f,a)=>pO.evaluate(f,a);
+   await pO.goto('http://127.0.0.1:'+HP+'/index.html');await pO.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcO]=await Promise.all([pO.waitForEvent('filechooser'),pO.click('#hmain .tile[data-act="open"]')]);await fcO.setFiles(path.join(D7,'test.pdf'));
+   await pO.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pO.click('#desk',{position:{x:5,y:5}});await pO.keyboard.press('Control+0');await pO.waitForTimeout(500);
+   await eO(()=>{window.__cO=(x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+x*z,r.top+y*z];};
+     window.__fO=(t,x,y,id)=>{const [cx,cy]=__cO(x,y),el=document.elementFromPoint(cx,cy)||document.body;el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'?0:1,pointerId:id,isPrimary:true,pointerType:'mouse',clientX:cx,clientY:cy}));};});
+   /* C2-5: from Perimeter and from Area, Scale's Draw a known length keeps the length request through the tool change */
+   const calO={};await pO.click('#rail [data-group="comment"]');
+   for(const t of ['mperim','marea']){
+     await pickTool(pO,t);await pO.waitForTimeout(100);
+     await eO(()=>{__fi.MeasureT.dialog();});await pO.waitForSelector('.dlg');await pO.click('.dlg footer button:has-text("Draw a known length")');await pO.waitForTimeout(250);
+     const st=await eO(()=>({tool:__f.App.tool,cal:!!__fi.MeasureT.cal}));
+     await eO(()=>{__fO('pointerdown',100,500,61);__fO('pointermove',172,500,61);__fO('pointerup',172,500,61);});
+     await pO.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     await pO.fill('.dlg input[aria-label="The line’s real length"]','5');await pO.selectOption('.dlg select[aria-label="Its unit"]','cm');await pO.click('.dlg footer .btn.primary');await pO.waitForTimeout(250);
+     calO[t]={st,after:await eO(()=>({sc:__f.App.mscale,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,cal:!!__fi.MeasureT.cal}))};
+     await eO(()=>__f.History.undoNow());
+   }
+   ok('Scale, Draw a known length from Perimeter or Area: the drag asks for the length, sets the scale and adds no measurement',['mperim','marea'].every(t=>calO[t].st.tool==='mdist'&&calO[t].st.cal&&calO[t].after.ms===0&&!calO[t].after.cal&&calO[t].after.sc.ru==='cm'&&Math.abs(calO[t].after.sc.rv-5)<1e-6),calO);
+   /* S-measure-25: a group resize of a measurement and a rectangle scales its points, label and box */
+   const gO=await eO(async()=>{const f=__f,p=f.App.pages[0],m=__fi.MeasureT.make(p,'dist',[100,200,300,200]);m.lab=[0,-20];m.ann.txt='check the width';
+     p.objs.push({id:'rO1',type:'shape',shape:'rect',x:100,y:260,w:200,h:80,rot:0,fill:'#FF2020'});f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[m.id,'rO1']);
+     await new Promise(r=>setTimeout(r,200));return {id:m.id,P:__fm.mAbs(m),lab:m.lab};});
+   const hO=await pO.evaluate(()=>{const r=document.querySelector('#selo .so-h[data-h="se"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
+   await pO.mouse.move(hO[0],hO[1]);await pO.mouse.down();await pO.mouse.move(hO[0]+60,hO[1]+60,{steps:6});await pO.mouse.up();await pO.waitForTimeout(200);
+   const g2O=await eO(id=>{const m=__f.App.pages[0].objs.find(o=>o.id===id),P=__fm.mAbs(m),R=__fm.mRefit(P);return {P,lab:m.lab,box:[m.x,m.y,m.w,m.h],R:[R.x,R.y,R.w,R.h],rot:m.rot};},gO.id);
+   const sO=(g2O.P[2]-g2O.P[0])/(gO.P[2]-gO.P[0]);
+   ok('a group resize scales a measurement: its points and label by the same factor, the box fits the points, no turn',sO>1.05&&Math.abs((g2O.P[3]-g2O.P[1]))<0.02&&Math.abs(g2O.lab[1]-(-20*sO))<0.02&&g2O.box.every((v,i)=>Math.abs(v-g2O.R[i])<0.02)&&g2O.rot===0,[gO,g2O,sO]);
+   /* C2-8 and the comment: the saved factors, /L, and Contents with the comment */
+   await eO(()=>{const p=__f.App.pages[0];__fi.MeasureT.make(p,'area',[100,420,200,420,200,500]);__f.Sel.clear();});
+   const fO=path.join(D7,'known-len.pdf'),[dlO]=await Promise.all([pO.waitForEvent('download',{timeout:30000}),pO.click('#top [data-act="save"]')]);await dlO.saveAs(fO);
+   const FO=facts(fO,{}),aO=FO.annx[0].find(a=>a.s==='/Line'),arO=FO.annx[0].find(a=>a.s==='/Polygon'),v3O=await eO(()=>__f.App.pages[0].view[3]);
+   ok('the saved /Measure factors keep full precision (1 in = 1 in: X is 1/72, A is 1/72 squared)',!!aO&&!!arO&&Math.abs(aO.mc.X[0][0]-1/72)<1e-9&&Math.abs(arO.mc.A[0][0]-1/5184)<1e-11&&arO.mc.A[0][0]>1.9e-4,[aO?.mc,arO?.mc]);
+   ok('the saved /L is the scaled points, and /Contents holds the measurement then the comment',!!aO&&Math.abs(aO.l[0]-g2O.P[0])<0.02&&Math.abs(aO.l[2]-g2O.P[2])<0.02&&Math.abs(aO.l[1]-(v3O-g2O.P[1]))<0.02&&/^[^\n]+ in\ncheck the width$/.test(aO.c.replace(/\r/g,'')),[aO?.l,aO?.c]);
+   await pO.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
