@@ -5560,10 +5560,10 @@ print(json.dumps(out))`);
        await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
    const domR=()=>eR(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c),on:document.querySelectorAll('#selo .so-md.on').length,bar:[...document.querySelectorAll('#selo .so-bar button')].map(x=>x.getAttribute('aria-label'))};});
    const getR=id=>eR(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o?{P:__fm.mAbs(o),u:__f.History.undo.length,n:__f.App.pages[0].objs.length,pop:!!document.querySelector('.cm-pop'),st:document.querySelector('#status').textContent,sel:[...__f.Sel.ids].join()}:null;},id);
-   /* a real double-click on a side's midpoint adds a corner there; a 2-3 px wobble on the second press leaves every corner where it was */
+   /* a real double-click on a side's midpoint adds a corner there; a wobble of several px on the second press leaves every corner where it was */
    const idR=await selR('perim',[100,300,200,300,200,380]);let dR=await domR();const r0=await getR(idR);
    const mx=(dR.dots[0][0]+dR.dots[1][0])/2,my=(dR.dots[0][1]+dR.dots[1][1])/2;
-   await pR.mouse.move(mx,my);await pR.mouse.down();await pR.mouse.up();await pR.mouse.move(mx+1,my+1);await pR.mouse.down({clickCount:2});await pR.mouse.move(mx+3,my+2,{steps:3});await pR.mouse.up({clickCount:2});await pR.waitForTimeout(300);
+   await pR.mouse.move(mx,my);await pR.mouse.down();await pR.mouse.up();await pR.mouse.move(mx+1,my+1);await pR.mouse.down({clickCount:2});await pR.mouse.move(mx+3,my+9,{steps:4});await pR.mouse.up({clickCount:2});await pR.waitForTimeout(300);
    let r1=await getR(idR);
    ok('a double-click on a perimeter\u2019s side adds a corner there, with the others unmoved even after a wobble, as one undo step; no comment pop-up',r1.P.length===8&&r1.P[0]===100&&r1.P[1]===300&&r1.P[6]===200&&r1.P[7]===380&&r1.P[4]===200&&Math.abs(r1.P[3]-300)<0.01&&Math.abs(r1.P[2]-150)<4&&r1.u===r0.u+1&&!r1.pop,[r0,r1]);
    /* a double-click on a dot adds nothing and opens nothing */
@@ -5603,7 +5603,8 @@ print(json.dumps(out))`);
    ok('a closed perimeter: a double-click on its closing side adds a corner, and removing corner 0 closes it again on the new first point',k1.P.length===12&&k1.P[0]===k1.P[10]&&Math.abs(k1.P[8]-100)<0.01&&Math.abs(k1.P[9]-340)<4&&k2.P.length===10&&k2.P[0]===k2.P[8]&&k2.P[1]===k2.P[9]&&k2.P[0]===200&&k2.P[1]===300,[k1,k2]);
    /* a double tap on a selected measurement doesn't zoom the page (the dots and the box keep the tap) */
    const zT=await eR(()=>{const d=document.querySelector('#desk'),so=document.querySelector('#selo .so-box'),r=so.getBoundingClientRect(),z0=__f.App.z,mk=(t,x,y)=>new PointerEvent(t,{pointerType:'touch',isPrimary:true,pointerId:7,bubbles:true,clientX:x,clientY:y});
-     const x=r.left+r.width/2,y=r.top+r.height/2;for(let i=0;i<2;i++){so.dispatchEvent(mk('pointerdown',x,y));so.dispatchEvent(mk('pointerup',x,y));}
+     const x=r.left+r.width/2,y=r.top+r.height/2;d.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',isPrimary:false,pointerId:8,button:2,bubbles:true,clientX:x,clientY:y}));/* a touch press that reached the desk just before and stamps its tap timer (the selection box stops its own presses; the Select tool ignores button 2) */
+     for(let i=0;i<2;i++){so.dispatchEvent(mk('pointerdown',x,y));so.dispatchEvent(mk('pointerup',x,y));}
      return new Promise(res=>setTimeout(()=>res([z0,__f.App.z]),300));});
    ok('a double tap on a selected measurement doesn\u2019t zoom the page',zT[0]===zT[1],zT);
    await pR.close();}
