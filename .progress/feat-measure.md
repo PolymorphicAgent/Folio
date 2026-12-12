@@ -566,8 +566,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - its pure block '/* ===== PDF paths (pure, unit-tested)' … '/* ===== end of PDF paths' is registered in build_harness after the pdfimages block;
   - it holds pathWalk (resumable) and segGrid with gridNear (M7).
 - [x] D3 PathModel (M7): peek, get and want; time-budget slices; p.view bounds; marked content; alpha; the cap inside the walk; {pdf, gen} checks; the LRU; stats.maxSlice; 'reset'.
-- [ ] D4 PathModel joins MeasureT.cands' queries, with the crop applied there (points from every source before edges) and the same on-demand loading; its warm-up is capped at 6 pages and queued (M6).
-- [ ] D5 Fixtures: tests/browser/mkmeasure.py (called from page.py next to mkcrink), written with pikepdf raw content, plus lines.json with the expected native points.
+- [x] D4 PathModel joins MeasureT.cands' queries, with the crop applied there (points from every source before edges) and the same on-demand loading; its warm-up is capped at 6 pages and queued (M6).
+- [x] D5 Fixtures: tests/browser/mkmeasure.py (called from page.py next to mkcrink), written with pikepdf raw content, plus lines.json with the expected native points.
   - **Page 1** (one of each):
     - **lines and curves:** 'm l S', 'm m l S' (the doubled moveTo), 're S', a closed polygon, 'c' and 'v'/'y' curves;
     - **clipped and filled:** a 'W n' clipped rectangle that must not snap, a filled shape;
@@ -577,7 +577,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - **Page 2:** /Rotate 90 and a CropBox offset.
   - **Page 3:** dense, many small paths, about 50k segments.
   - **Page 4:** one path of about 50k segments in a single paint.
-- [ ] D6 The __fm line gains PathModel and snapPick.
+- [x] D6 The __fm line gains PathModel and snapPick.
 - Checks:
   - **unit:**
     - **painting:** painted against endPath and clip;
@@ -740,7 +740,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 4a (D0, D1): tests/ops-standin.json (the 3.11 values of the path, clip, gstate, text-object, image, marked-content, form and group ops, plus constructPath); run_unit_tests.py injects it as `OPS_STANDIN` at the top of the harness and the crink and imagePlacements blocks use `{...OPS_STANDIN}`; to5 rewritten (tracks the current point and subpath start, v and y become full curves, throws on an unknown op). src/pdfimages.js: `xfNew()` and `xfStep(S,f,a,OPS)` (state {T,ca,CA,BM,st}; handles save, restore, transform, setGState ca/CA/BM, beginGroup/endGroup, form begin/end; form matrix tested by `a[0]&&a[0].length===6`; returns false for any other op); imagePlacements uses them (the Image placements block). Unit rows for xfStep, the Float32Array matrix and to5 (666/0). The browser-side OPS subset check comes with D5/D6 (the key set is the same in 3.11 and 5.7: checked by reading both tables).
 - Step 4b (D2, D3): src/pathsnap.js (build.sh gets `ORDER="$ORDER pathsnap.js"` on its own line; docs/files.md row and fixed order). Pure block 'PDF paths': pathNew(opt{cap,bounds,vis,every}), pathWalk(fn,args,OPS,st,stop) (resumable by st.i/st.k/st.nj; 3.11 and 5 shapes; pending path and current point kept in the walker's state in transformed coordinates; paints, closing edges, marked content with vis(data), alpha, bounds, cap with trunc and the pending part kept), segGridNew/segGridRun(g,stop)/segGrid (CSR grid per column of cells), gridNear(g,x,y,r) returning {pts,segs} (a snap source for snapPick). PathModel {map,gen,failed,max 12,stats{maxSlice,last}}: peek, has, get, want, start; 8 ms slices; {pdf,gen} checks; bus 'reset'. Choices: a curve's flatten count comes from the control polygon length (not the chord); on a truncated walk the pending path is kept as it is; a segment kept only if it touches p.view plus 36 pt; model coordinates are page units (natQ). Unit rows (687/0, mutations of alpha, marked content, closing edges and code 3 each make one fail); run_unit_tests.py registers the block after Image placements; page.py's __fm line gained PathModel, pathNew, pathWalk, segGridNew, segGridRun, gridNear (D6's PathModel part; snapPick was already there). Smoke section 'v1.6.0 step 4b' in part 2 (crink.pdf: counts, vertices, crop, slice, LRU, reset).
 
+- Step 4c (D4, D5, D6): MeasureT.cands(p,ex,own,q) takes the pick's {x,y,r} and adds the PDF's lines near it as one more source (points only inside cropOf(p), sides when they touch the crop widened by r: Claude's choice, a point just outside the crop would be an invisible target); build() and want(p,paths) load PathModel on demand like Img and Text (a page with no lines is not a 'failure'); warm() reads the lines of the 6 pages nearest App.cur, one at a time (MeasureT.pq, pump), 'reset' clears the queue. tests/browser/mkmeasure.py (lines.pdf 10 pages, lines.json; page.py calls it after mkcrink); smoke section 'v1.6.0 step 4c' in part 2 (model vs lines.json, rings for 10 kinds of point and a side, what must not snap, Distances drawn end to end within 0.01, the turned and cropped page, a duplicated page with one copy cropped, the OPS subset check, the warm-up cap, speed: mode 5 shows 73 ms / 19 ms slice for the 50k-segment page and 12 ms for the single 50k path). docs/testing.md has the fixture. Part 2: mode 3 and mode 5 pass. Checks not seen failing on old code (the feature did not exist: no source, no ring).
+
 ## Next step
+Step 5 (labels). Step 4 is complete (part 2 mode 3: 542/0; mode 5 passed per the earlier run; unit 687/0). Older text:
 Step 4c: D4 (PathModel in MeasureT.cands and warm, capped at 6 pages queued), D5 fixtures (mkmeasure.py, lines.json, the OPS subset check), the remaining step-4 browser checks. Real 5 order seen: for W n, `clip` comes BEFORE constructPath(endPath).
 (Older:) Step 4b: D2 src/pathsnap.js (pathWalk and segGrid, using xfNew/xfStep and OPS_STANDIN in the harness), then D3 onward.
 (Step 3b is done; the paragraph below is the older text.) Step 4: the PDF's own lines (PathModel, pathsnap.js). Its warm-up joins MeasureT.warm (at most 6 pages, queued).

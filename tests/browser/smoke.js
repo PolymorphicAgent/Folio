@@ -5844,6 +5844,88 @@ print(json.dumps(out))`);
      return {a,reset:M.gen===g0+1&&M.map.size===0&&m===null&&!M.peek(p1)};});
    ok('PathModel: at most max pages are kept (the oldest goes), and a build that outlives a reset writes nothing',xc.a&&xc.reset,xc);
    await pX.close();}
+  /* ----- v1.6.0 step 4c: the PDF's own lines in snapping (D4 to D6) ----- */
+  {const pL=await b.newPage({viewport:{width:1300,height:900}});pL.on('pageerror',e=>errs.push(e.message));
+   await pL.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eL=(f,a)=>pL.evaluate(f,a),wL=ms=>pL.waitForTimeout(ms),LJ=JSON.parse(fs.readFileSync(path.join(D7,'lines.json'),'utf8'));
+   await pL.goto('http://127.0.0.1:'+HP+'/index.html');await pL.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcL]=await Promise.all([pL.waitForEvent('filechooser'),pL.click('#hmain .tile[data-act="open"]')]);await fcL.setFiles(path.join(D7,'lines.pdf'));
+   await pL.waitForFunction(()=>__f.App.pages.length===10&&!!document.querySelector('#pages .pw canvas'));
+   await pL.click('#desk',{position:{x:5,y:5}});await pL.keyboard.press('Control+0');await wL(500);
+   /* the model: the vertices where the file puts them, what must not snap is absent */
+   const ma=await eL(async([J])=>{const f=__f,M=__fm.PathModel,p=f.App.pages[0],m=await M.get(p);
+     const at=(x,y,r=0.3)=>__fm.gridNear(m.grid,x,y,r),hasV=([x,y])=>{const r=at(x,y);return r.pts.some((v,i)=>i%2===0&&Math.abs(v-x)<0.01&&Math.abs(r.pts[i+1]-y)<0.01);};
+     const miss=[];for(const [k,L] of Object.entries(J.nat)) for(const q of L) if(!hasV(q)) miss.push(k+q);
+     const absent={};for(const [k,L] of Object.entries(J.absent)) absent[k]=L.filter(q=>at(q[0],q[1],1.5).segs.length>0).length;
+     const mid=at(J.curveMid[0],J.curveMid[1]);
+     return {n:m.n,trunc:m.trunc,miss,absent,midSeg:mid.segs.length>0,midPt:mid.pts.length};},[LJ.p1]);
+   ok('PathModel on lines.pdf: every line end, rectangle and triangle corner, curve end, form, cm, text-object and CA 0 fill point is where the file puts it; the clipped rectangle, the hidden layer, the CA 0 stroke and the image add nothing; a curve\u2019s middle is a side, not a vertex',ma.miss.length===0&&Object.values(ma.absent).every(v=>v===0)&&ma.midSeg&&ma.midPt===0&&ma.n>=60&&ma.n<=110&&!ma.trunc,ma);
+   /* the shown ring: hover a mouse near a point or a side */
+   await eL(()=>{const f=__f;f.setTool('mdist');f.setZoom(1);f.goToPage(0);});await wL(700);
+   await pL.waitForFunction(()=>!!__fm.PathModel.peek(__f.App.pages[0]));
+   const clL=async(x,y,pi=0)=>eL(([x,y,pi])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[pi]),x,y);return [c.x,c.y];},[x,y,pi]);
+   const hovL=async(to,pi=0)=>{await pL.mouse.move(to[0]+60,to[1]+60);await pL.mouse.move(to[0],to[1],{steps:3});await wL(180);
+     return eL(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return {c:[q.left+q.width/2,q.top+q.height/2],kind:r.dataset.kind};});};
+   const dL=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   const ringAt=async(nat,off,pi=0)=>{const c=await clL(nat[0],nat[1],pi),r=await hovL([c[0]+off[0],c[1]+off[1]],pi);return {r,c,ok:!!r&&dL(r.c,c)<1.5};};
+   const N1=LJ.p1.nat,rings={};
+   rings.lineEnd=await ringAt(N1.A[0],[3,-3]);
+   rings.doubled=await ringAt(N1.B[1],[-3,3]);
+   rings.curveEnd=await ringAt(N1.E[1],[3,3]);
+   rings.vcurve=await ringAt(N1.F[1],[-3,-3]);
+   rings.form=await ringAt(N1.I[0],[3,3]);
+   rings.cm=await ringAt(N1.J[1],[-3,3]);
+   rings.text=await ringAt(N1.K[0],[3,-3]);
+   rings.after=await ringAt(N1.Lafter[1],[3,3]);
+   rings.fillCA0=await ringAt(N1.M[2],[3,3]);
+   rings.tri=await ringAt(N1.D[2],[0,-4]);
+   const side=await clL((N1.C[0][0]+N1.C[1][0])/2,N1.C[0][1]);const rs=await hovL([side[0],side[1]+4]);
+   rings.side={r:rs,ok:!!rs&&rs.kind==='edge'&&dL(rs.c,side)<1.5};
+   await SHOT(pL,'shot-measure-snap-pdf-line.png');
+   const gone={};
+   for(const [k,q] of [['clip',LJ.p1.absent.clip[0]],['hidden',LJ.p1.absent.hidden[1]],['ca0',LJ.p1.absent.ca0[1]]]){const c=await clL(q[0],q[1]);gone[k]=await hovL([c[0]+2,c[1]+2])===null;}
+   ok('hovering Distance within 7 px of a line end, a doubled moveTo, a curve end (c, v and y), a point in a form, a cm block, a text object, a CA 0 fill, a triangle corner or a rectangle side shows the ring on it',Object.values(rings).every(v=>v.ok),rings);
+   ok('the clipped rectangle\u2019s corner, the hidden layer\u2019s line and a CA 0 stroke show no ring',Object.values(gone).every(Boolean),gone);
+   /* a Distance drawn from one end to the other equals the line's ends (0.01 pt); a curve's end */
+   const drawL=async(a,b2,pi=0)=>{const A=await clL(a[0],a[1],pi),B=await clL(b2[0],b2[1],pi);await pL.mouse.move(A[0]+3,A[1]-3);await pL.mouse.down();await pL.mouse.move((A[0]+B[0])/2,(A[1]+B[1])/2,{steps:3});await pL.mouse.move(B[0]-3,B[1]+3,{steps:3});await pL.mouse.up();await wL(200);
+     return eL(pi=>{const p=__f.App.pages[pi],o=p.objs.at(-1);return {t:o.type,P:__fm.mAbs(o)};},pi);};
+   const d1=await drawL(N1.A[0],N1.A[1]),d2=await drawL(N1.E[0],N1.E[1]);
+   const eq=(d,a,b2)=>d.t==='measure'&&Math.abs(d.P[0]-a[0])<0.01&&Math.abs(d.P[1]-a[1])<0.01&&Math.abs(d.P[2]-b2[0])<0.01&&Math.abs(d.P[3]-b2[1])<0.01;
+   ok('a Distance drawn from one end of a stroked line to the other, and from one end of a curve to the other, equals the ends within 0.01',eq(d1,N1.A[0],N1.A[1])&&eq(d2,N1.E[0],N1.E[1]),[d1,d2]);
+   /* the turned page with a CropBox */
+   await eL(()=>{__f.goToPage(1);});await wL(700);
+   await pL.waitForFunction(()=>!!__fm.PathModel.peek(__f.App.pages[1]));
+   const N2=LJ.p2.nat,r2={};
+   r2.end=await ringAt(N2.line[0],[3,3],1);r2.corner=await ringAt(N2.rect[2],[-3,3],1);
+   const sc=await clL((N2.rect[0][0]+N2.rect[1][0])/2,N2.rect[0][1],1),s0=await clL(N2.rect[0][0],N2.rect[0][1],1),s1=await clL(N2.rect[1][0],N2.rect[1][1],1);const rs2=await hovL([sc[0]+3,sc[1]+4],1);
+   const onSeg=q=>{const ex=s1[0]-s0[0],ey=s1[1]-s0[1],u=Math.max(0,Math.min(1,((q[0]-s0[0])*ex+(q[1]-s0[1])*ey)/(ex*ex+ey*ey)));return Math.hypot(s0[0]+ex*u-q[0],s0[1]+ey*u-q[1]);};
+   r2.side={r:rs2,ok:!!rs2&&rs2.kind==='edge'&&onSeg(rs2.c)<1.5};
+   ok('on the turned, cropped page the ring shows at a line end, at a rectangle\u2019s corner and on its side',Object.values(r2).every(v=>v.ok),r2);
+   const d3=await drawL(N2.line[0],N2.line[1],1);
+   ok('a Distance drawn along the line on the turned, cropped page equals its ends within 0.01',eq(d3,N2.line[0],N2.line[1]),d3);
+   /* a duplicated page, one copy cropped: the uncropped copy still snaps to a line outside that crop */
+   const dq=await eL(async([zz])=>{const f=__f,p0=f.App.pages[0],M=__fm.PathModel,mc=__fi.MeasureT;f.Pages.duplicate([p0]);const pa=f.App.pages[1];
+     pa.crop={x:60,y:0,w:p0.w-60,h:p0.h};await M.get(p0);
+     const has=p=>{const L=mc.cands(p,null,null,{x:zz[0],y:zz[1],r:7});return L.some(s=>s.pts.some((v,i)=>i%2===0&&Math.abs(v-zz[0])<0.01&&Math.abs(s.pts[i+1]-zz[1])<0.01));};
+     const r={orig:has(p0),cropped:has(pa),sameModel:M.peek(p0)===M.peek(pa)};f.Pages.remove([pa],{quiet:true});return r;},[LJ.p1.nat.Z[0]]);
+   ok('the lines page duplicated and one copy cropped: the uncropped copy still has the line end outside that crop as a target, the cropped one does not, and they share one model',dq.orig&&!dq.cropped&&dq.sameModel,dq);
+   /* the shared OPS table: every stand-in key has the same value in this PDF.js */
+   const so=JSON.parse(fs.readFileSync(path.join(E.HERE,'ops-standin.json'),'utf8')),ops=await eL(()=>({...pdfjsLib.OPS}));
+   const bad=Object.entries(so).filter(([k,v])=>ops[k]!==v);
+   ok('every key of tests/ops-standin.json has the same value in the PDF.js build under test',bad.length===0&&Object.keys(so).length>30,bad);
+   /* the warm-up: at most 6 pages' lines are read ahead (the page nearest the current one first), one at a time */
+   const wm=await eL(async()=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT;f.setTool('select');f.setZoom(0.1,{mode:'custom',keep:false});f.goToPage(0);await new Promise(r=>setTimeout(r,900));M.map.clear();mc.failedModels.clear();mc.loading.clear();
+     const vis=[...f.Viewer.views.values()].filter(v=>v.visible).length;
+     f.setTool('mdist');const t0=performance.now();
+     while((mc.pq.length||mc.pqRun||mc.loading.size)&&performance.now()-t0<90000) await new Promise(r=>setTimeout(r,100));
+     return {vis,n:M.map.size,cur:M.has(f.App.pages[f.App.cur]),pages:f.App.pages.length,ms:Math.round(performance.now()-t0)};});
+   ok('with more than 6 pages in view, choosing Distance reads the lines of at most 6 of them, the current page\u2019s among them',wm.vis>6&&wm.n<=6&&wm.n>=1&&wm.cur,wm);
+   /* speed: the dense pages (about 50k segments, and one path of 50k lines) build in slices */
+   const sp=await eL(async()=>{const f=__f,M=__fm.PathModel,r={};f.setTool('select');f.setZoom(1);
+     for(const [k,i] of [['dense',2],['onepath',3]]){f.goToPage(i);await new Promise(x=>setTimeout(x,1500));M.map.clear();M.stats.maxSlice=0;const t0=performance.now(),m=await M.get(f.App.pages[i]);r[k]={n:m?.n,ms:Math.round(performance.now()-t0),slice:Math.round(M.stats.maxSlice),trunc:m?.trunc};}
+     return r;});
+   ok('the dense page (50k segments) and the page with one 50k-line path are read in under 20000 ms, in slices of under 50 ms',sp.dense.n>=40000&&sp.onepath.n>=40000&&sp.dense.ms<20000&&sp.onepath.ms<20000&&sp.dense.slice<50&&sp.onepath.slice<50,sp);
+   await pL.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

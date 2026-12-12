@@ -409,7 +409,7 @@ const MeasureT={
     this.lastHit=null;
     if(M.shift&&r){[x,y]=mSnap(r[0],r[1],q[0],q[1]);ray=snapRay(r[0],r[1],q[0],q[1]);}
     if(M.ctrl||M.meta){this.snapUnmark();return [x,y];}/* Ctrl or Meta: snapping off */
-    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own),x,y,th,{ray});
+    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th}),x,y,th,{ray});
     if(!hit){this.snapUnmark();return [x,y];}
     this.lastHit=hit;this.snapMark(v,hit);
     return [hit.x,hit.y];
@@ -697,22 +697,25 @@ Object.assign(MeasureT,{
     this.objEnt.set(o,{sig,src});
     return src;
   },
-  /* A model (images, text) the page hasn't got yet is loaded now and the page's targets rebuilt when it arrives; a load that failed isn't tried again */
-  want(p){
-    const g=this.gen,ks=[];
+  /* A model (images, text, the PDF's lines) the page hasn't got yet is loaded now and the page's targets rebuilt when it arrives; a load that failed
+     isn't tried again. paths false leaves out the lines (a warm-up asks for them separately, a few pages at a time). It returns when the loads are over. */
+  want(p,paths=true){
+    const g=this.gen,ks=[],all=[];
     if(p.src!=null&&!ImgModel.peek(p)) ks.push(['i'+p.src+':'+p.si,()=>ImgModel.get(p)]);
     if((p.src!=null||TextModel.has(p))&&!TextModel.peek(p)) ks.push(['t'+TextModel.key(p),()=>TextModel.get(p)]);
+    if(paths&&p.src!=null&&!PathModel.has(p)) ks.push(['p'+PathModel.key(p),()=>PathModel.get(p)]);
     for(const [k,load] of ks){
       if(this.loading.has(k)||this.failedModels.has(k)) continue;
       this.loading.add(k);
-      load().then(m=>m,()=>null).then(m=>{
+      all.push(load().then(m=>m,()=>null).then(m=>{
         if(g!==this.gen) return;
         this.loading.delete(k);
-        if(!m) this.failedModels.add(k);
+        if(!m&&k[0]!=='p') this.failedModels.add(k);/* a page with no lines has no model, and isn't a failure */
         for(const q of App.pages) if(q===p||(p.src!=null&&q.src===p.src&&q.si===p.si)) this.dropCands(q);
         this.modelDone(p);
-      });
+      }));
     }
+    return Promise.all(all);
   },
   /* a page's model arrived (or failed): the pointer's last place is picked again */
   modelDone(p){this.replay();},
@@ -723,18 +726,30 @@ Object.assign(MeasureT,{
     const im=ImgModel.peek(p),tx=TextModel.peek(p);
     if(im){const pts=[];for(const g of im.imgs) if(!isHidden(p,g)) pts.push(...g.q);if(pts.length) list.push({id:null,pts,segs:[]});}
     if(tx){const pts=snapTextPts(tx.lines,usedLines(p));if(pts.length) list.push({id:null,pts,segs:[]});}
-    if(!im||!tx) this.want(p);
+    if(!im||!tx||(p.src!=null&&!PathModel.has(p))) this.want(p);
     for(const o of p.objs){const s=this.objSrc(o);if(s) list.push(s);}
     return {objs:p.objs,n:p.objs.length,list};
   },
   /* The targets for a point on page p: the cached sources without the measurement ex (by id), plus own: {kind,P,drag} (a corner drag of that
-     measurement: its other corners and the sides not touching the corner) or {kind,P,live:true} (one being drawn: its first corner once 3 are placed) */
-  cands(p,ex,own){
+     measurement: its other corners and the sides not touching the corner) or {kind,P,live:true} (one being drawn: its first corner once 3 are placed).
+     With q {x,y,r} (a pick) the lines of the PDF's own content within r of the point are added: its points only inside the crop, its sides when
+     they touch the crop widened by r. The crop is applied here, not in the model, so a duplicated or later cropped page gets its own. */
+  cands(p,ex,own,q){
     let E=this.snapCache.get(p);
     if(!(E&&E.objs===p.objs&&E.n===p.objs.length)){E=this.build(p);this.snapCache.set(p,E);}
     let L=E.list;
     if(ex!=null) L=L.filter(s=>s.id!==ex);
-    const o=own&&snapOwn(own.kind,own.P,own.drag,own.live);
+    const o=own&&snapOwn(own.kind,own.P,own.drag,own.live),pm=q&&PathModel.peek(p);
+    if(pm){
+      const c=cropOf(p),r=q.r,R=gridNear(pm.grid,q.x,q.y,r),pts=[],segs=[];
+      for(let i=0;i<R.pts.length;i+=2) if(R.pts[i]>=c.x&&R.pts[i]<=c.x+c.w&&R.pts[i+1]>=c.y&&R.pts[i+1]<=c.y+c.h) pts.push(R.pts[i],R.pts[i+1]);
+      for(let i=0;i<R.segs.length;i+=4){
+        const a=R.segs[i],b=R.segs[i+1],d=R.segs[i+2],e=R.segs[i+3];
+        if(Math.max(a,d)<c.x-r||Math.min(a,d)>c.x+c.w+r||Math.max(b,e)<c.y-r||Math.min(b,e)>c.y+c.h+r) continue;
+        segs.push(a,b,d,e);
+      }
+      L=[...L,{id:null,pts,segs}];
+    }
     return o?[...L,o]:L;
   },
   /* The ring at a snapped point and, for a side, the side highlighted (one frame later, in place) */
@@ -767,7 +782,7 @@ Object.assign(MeasureT,{
     S.hit=null;if(S.ring) S.ring.hidden=true;this.segHide();
   }
 });
-bus.on('reset',()=>{MeasureT.gen++;MeasureT.loading.clear();MeasureT.failedModels.clear();MeasureT.dropCands();MeasureT.snapUnmark();});
+bus.on('reset',()=>{MeasureT.gen++;MeasureT.pq=[];MeasureT.loading.clear();MeasureT.failedModels.clear();MeasureT.dropCands();MeasureT.snapUnmark();});
 bus.on('doc',()=>{MeasureT.failedModels.clear();MeasureT.dropCands();});
 for(const ev of ['dirty','geom','restore']) bus.on(ev,()=>MeasureT.dropCands());
 /* ----- The pointer's record, the live modifiers and the replay -----
@@ -796,7 +811,20 @@ Object.assign(MeasureT,{
     this.move(ev);
   },
   /* the models of the visible pages are asked for ahead of the first pick */
-  warm(){for(const v of Viewer.views.values()) if(v.visible&&v.p) this.want(v.p);},
+  warm(){
+    const vs=[...Viewer.views.values()].filter(v=>v.visible&&v.p).sort((a,b)=>a.prio()-b.prio()),ps=[];
+    for(const v of vs) this.want(v.p,false);
+    for(const v of vs) if(!ps.includes(v.p)&&!ps.some(q=>q.src===v.p.src&&q.si===v.p.si)) ps.push(v.p);
+    for(const p of ps.slice(0,6)) if(p.src!=null&&!PathModel.has(p)&&!this.pq.includes(p)) this.pq.push(p);
+    this.pump();
+  },
+  /* the lines of the nearest pages (the current one first) are read one page at a time, so a zoomed-out view doesn't read them all at once */
+  pq:[],pqRun:false,
+  async pump(){
+    if(this.pqRun) return;
+    this.pqRun=true;
+    try{while(this.pq.length){const p=this.pq.shift();if(!PathModel.has(p)) await this.want(p);}}finally{this.pqRun=false;}
+  },
   /* everything shown for a snap is hidden (a dialog, a blur, a pinch, the pointer leaving the desk) */
   lose(){this.snapUnmark();}
 });
