@@ -1102,6 +1102,12 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 .pen-ring[hidden]{display:none}
 /* Measure: a finger draws with the page held still */
 #desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) #pages>.pw{touch-action:none}
+/* Measure: a selected measurement's corner dots and label grip (HTML, so touch-action holds on a finger) */
+.so-md{position:absolute;z-index:2;width:10px;height:10px;margin:-5px 0 0 -5px;box-sizing:border-box;border-radius:50%;background:#fff;border:1.5px solid var(--accent);pointer-events:auto;touch-action:none;cursor:move}
+.so-md::after{content:"";position:absolute;inset:-7px}
+.so-md.on{background:var(--accent)}
+.so-ml{position:absolute;z-index:1;border-radius:3px;box-shadow:0 0 0 1px var(--accent);pointer-events:auto;touch-action:none;cursor:move;transform-origin:50% 50%}
+@media (pointer:coarse){.so-md{width:14px;height:14px;margin:-7px 0 0 -7px}.so-md::after{inset:-11px}.so-ml::after{content:"";position:absolute;inset:-6px}}
 /* @@CSS */
 </style>
 </head>

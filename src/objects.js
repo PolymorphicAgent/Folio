@@ -260,7 +260,7 @@ const Overlay={
     this.rot.hidden=this.rl.hidden=locked||!one||!!T1?.noRotate||!!T1?.noKnob;
     this.box.classList.toggle('fixed',!!T1?.fixed);
     this.lk.hidden=!locked;
-    this.outl.textContent='';
+    if(!(one&&T1?.ownOutline)) this.outl.textContent='';/* a type with ownOutline keeps its own elements in place */
     if(one) T1?.outline?.(one,v,this.outl);
     else for(const o of items){
       const c=deskPt(v,o.x+o.w/2,o.y+o.h/2);

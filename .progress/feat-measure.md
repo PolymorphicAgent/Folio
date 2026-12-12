@@ -440,7 +440,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
       - a box wider than its points (rot 0) is refitted with no change on screen.
 
 ### Step 2: corners, the label grip and the Inspector (S-measure-24, improvement C)
-- [ ] B1 Pure:
+- [x] B1 Pure:
   - mClosed(kind,P) (M2), used by every corner rule below;
   - mMoveCorner (corner 0 of a closed Perimeter moves its last point too);
   - mNearestEdge(P,closed,x,y)→{i,t,x,y,d};
@@ -449,11 +449,11 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - mSetLength (the first point kept; zero length → +x);
   - mParseLen(s,ru);
   - mCalibArea.
-- [ ] B2 The outline:
+- [x] B2 The outline:
   - ObjTypes.measure.ownOutline and the objects.js:263 test;
   - the outline hook drawing the dots and the label grip, updated in place;
   - their CSS before the /* @@CSS */ marker: z-index, pointer-events auto, touch-action none, and the coarse `::after`.
-- [ ] B3 ObjTypes.measure.resizeDrag:
+- [x] B3 ObjTypes.measure.resizeDrag:
   - 'lab' goes to MeasureT.labelDrag; 'cN' starts the corner drag (M2);
   - the corner drag: Drag.track, the 2 px threshold, History, the readout, the corner selection on a click, the cancel;
   - every point goes through MeasureT.pick(v,p,q,ev,opt), which from this step takes the fixed neighbour and applies Shift (mSnap) itself (it snaps to nothing until step 3; it reads Shift from its event until C7 brings the live modifier state);
@@ -727,13 +727,17 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 1a (A1, A2, A10, A11): the pure mRefit, mAbs, mScaleAbout (optional 5th argument sy), mNF and mLegacy (the legacy rule of M1 as a pure function: null when a box is right, else the turned points and label) in the measurement math block; make() uses mRefit; MeasureT.refit(o,P) and MeasureT.legacy() (run on 'doc' and after History.restore, no History step); page.py's `window.__fm={...}` line; check_pdf.py's annx facts (it, l, v, r, f, mc as [C,D,F] triples per X/D/A, apn opt-in). Unit rows after the label row; a smoke section 'v1.6.0 step 1a' in part 2 after the Measure section.
 - Step 1b (A3, A4, A5): MeasureT.down ignores button!==0, isPrimary false and a press during another drag (Drag.cur); Distance runs on Drag.track (cancel clears the drawing); Perimeter and Area keep mouse/pen placement on pointerdown, and a finger runs on Drag.track with the preview from the first touch (st.P may be empty then; draw() and keys handle it) and the corner placed on release; the finish test (place()) uses the raw point stored as st.raw, 4 screen px for mouse and pen, 12 for touch, 450 ms; MeasureT.labelDrag(e,v,p,o) on Drag.track (History.push at 1 unit of movement, revert on cancel; the capture listener skips touch and non-primary); head.html rule for touch-action none on the pages for mdist, mperim, marea; view2.js's double-tap zoom skips those tools. Smoke section 'v1.6.0 step 1b' in part 2 (7 checks, all fail against the old code).
 - Step 1c (A6, A7, A8): dialog() calls setTool('mdist') before setting cal (C2-5); the /Measure C factors use mNF; Contents is the measurement's text, then the comment's text on a new line; objects.js passes (o,s,b) to scaled(), and ObjTypes.measure.scaled scales the points stashed on b about the box's centre, refits, scales lab. Smoke section 'v1.6.0 step 1c' in part 2 (4 checks; the C2-5 check fails on the old code; S-measure-25, C2-8 and the comment are checked on the new code only). Step 1 is complete.
+- Step 2a (B1, B2, B3): the pure mClosed, mCorners, mMoveCorner, mNearestEdge, mInsertCorner (returns {P,i,x,y} or null; the caller checks the 8 px edge test with mNearestEdge first), mRemoveCorner, mSetLength, mParseLen, mCalibArea and mLabelBox (R swaps the sides) in the math block (unit rows; page.py's __fm line has them); ObjTypes.measure.ownOutline with the objects.js test, the outline hook (root .so-mroot with data-k, dots .so-md data-h cN, grip .so-ml data-h lab, CSS before the marker) and resizeDrag; MeasureT.pick(v,p,q,ev,opt{ref}) (Shift only, the one place Distance, Perimeter, Area and hover pick a point), MeasureT.cornerDrag, MeasureT.selCorner() and MeasureT.corner (cleared on sel, reset, tool). Smoke section 'v1.6.0 step 2a' in part 2 after step 1c.
 - Not yet (superseded): The double-tap zoom guard for a tap in #selo on one selected measurement belongs to step 2 (the corner dots).
 
 ## Next step
-Step 2 (B1 to B7: corners, the label grip, the Inspector).
+Step 2b: B4 (double-click add a corner, the swallowed press, the double-tap zoom guard in #selo), B5 (remove a corner: selCorner() exists already, with MeasureT.corner cleared on 'sel', 'reset' and 'tool'), B6 (the Inspector), B7 (MeasureT.setScale). Then the rest of step 2's browser checks (S-measure-24, X on a turned page, Length, improvement C, screenshots of the Inspector, also at 2560 px).
 
 ## Gotchas
 - mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
 - The legacy check in smoke.js mutates rot and box BEFORE History.push, so the snapshot holds the legacy state and undo exercises the restore wrapper.
 - MeasureT.labelDrag takes (e,v,p,o), the page view, page and object; step 2's resizeDrag 'lab' route calls it the same way. In a test, scroll the measurement into view before elementFromPoint (Control+0 leaves page 1's lower part off screen).
 - A touch's first press creates MeasureT.st with P=[] (preview only); anything that reads st.P must tolerate it (finish and Backspace already do).
+- Step 2a choices: a dragged corner is not selected afterwards (only a click selects one; a drag clears the selection), the drag puts the corner under the pointer (no offset from the press), the History label is 'Move corner', the dots are 10 px circles (14 px on coarse pointers), the grip a 1 px outline over the label. mInsertCorner measures the dot radius from the new point on the side, not the pointer.
+- The label grip (.so-ml) is drawn rotating with the page, because today the label turns with the page; step 5 (labels upright) must change the grip with it (no rotate; mLabelBox with R, which already swaps the sides) and the outline hook's mLabelBox call (R 0 now).
+- Screenshots: smoke's SHOT helper saves into the main checkout's tests/.cache/shots by default; lanes run with SHOTS=1 SHOTS_DIR=<scratch>.

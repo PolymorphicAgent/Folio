@@ -76,6 +76,71 @@ function mLegacy(o){
   if(!o.rot&&Math.abs(R.x-o.x)<e&&Math.abs(R.y-o.y)<e&&Math.abs(R.w-o.w)<e&&Math.abs(R.h-o.h)<e) return null;
   return {P,lab};
 }
+/* ----- Corners (step 2) ----- */
+/* Whether the path closes on itself: an area always does; a perimeter does when its last point is on its first (0.01 pt) and it has
+   at least 4 points (3 corners and the closing point) */
+function mClosed(kind,P){const n=Math.floor(P.length/2);if(kind==='area') return true;if(kind!=='perim'||n<4) return false;return Math.hypot(P[2*n-2]-P[0],P[2*n-1]-P[1])<=0.01;}
+/* The corners that can be dragged: every point, but a closed perimeter's closing point is its first corner again */
+const mCorners=(kind,P)=>{const n=Math.floor(P.length/2);return n-(kind==='perim'&&mClosed(kind,P)?1:0);};
+/* Corner i moved to (x,y); a closed perimeter's first corner takes its closing point along */
+function mMoveCorner(kind,P,i,x,y){
+  const Q=P.slice(),n=Math.floor(P.length/2);
+  if(!(i>=0&&i<n)) return Q;
+  Q[2*i]=x;Q[2*i+1]=y;
+  if(i===0&&kind==='perim'&&mClosed(kind,P)){Q[2*n-2]=x;Q[2*n-1]=y;}
+  return Q;
+}
+/* The point of the nearest side to (x,y): side i runs from point i to the next (a closed path also has the side from its last point to its first), t is how far along it */
+function mNearestEdge(P,closed,x,y){
+  const n=Math.floor(P.length/2),m=closed?n:n-1;let best=null;
+  for(let i=0;i<m;i++){
+    const j=(i+1)%n,ax=P[2*i],ay=P[2*i+1],dx=P[2*j]-ax,dy=P[2*j+1]-ay,L=dx*dx+dy*dy,t=L>0?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/L)):0,px=ax+dx*t,py=ay+dy*t,d=Math.hypot(x-px,y-py);
+    if(!best||d<best.d) best={i,t,x:px,y:py,d};
+  }
+  return best;
+}
+/* A corner added on the side nearest to (x,y): {P, i (the new corner), x, y}, or null for a distance, within r of a corner, or at the very end of a side */
+function mInsertCorner(kind,P,x,y,r=0){
+  if(kind!=='perim'&&kind!=='area') return null;
+  const E=mNearestEdge(P,mClosed(kind,P),x,y);
+  if(!E||E.t<0.01||E.t>0.99) return null;
+  const u=mCorners(kind,P);
+  for(let k=0;k<u;k++) if(Math.hypot(E.x-P[2*k],E.y-P[2*k+1])<=r) return null;
+  return {P:[...P.slice(0,2*E.i+2),E.x,E.y,...P.slice(2*E.i+2)],i:E.i+1,x:E.x,y:E.y};
+}
+/* Corner i taken away, or null when too few would be left (an open perimeter keeps 2 corners, a closed one and an area 3; a distance keeps both).
+   A closed perimeter's first corner takes its closing point with it and the path closes again on the new first point */
+function mRemoveCorner(kind,P,i){
+  if(kind!=='perim'&&kind!=='area') return null;
+  const u=mCorners(kind,P),cl=mClosed(kind,P);
+  if(!(i>=0&&i<u)||u<=(cl?3:2)) return null;
+  const Q=P.slice();
+  if(kind==='perim'&&cl&&i===0){Q.splice(0,2);Q.splice(Q.length-2,2);Q.push(Q[0],Q[1]);}else Q.splice(2*i,2);
+  return Q;
+}
+/* A distance made L long: its first point stays, the second moves along the line (along +x when the line has no length) */
+function mSetLength(P,L){
+  const Q=P.slice();let dx=P[2]-P[0],dy=P[3]-P[1],d=Math.hypot(dx,dy);
+  if(d<1e-9){dx=1;dy=0;d=1;}
+  Q[2]=P[0]+dx/d*L;Q[3]=P[1]+dy/d*L;return Q;
+}
+/* A typed length in the unit ru: '12 ft', '3.5 m', '12 1/2', '\u00bd in', 12' or 6", a bare number in ru; null for anything else, zero or negative */
+function mParseLen(s,ru){
+  const t=String(s??'').trim().toLowerCase().replace(/[\u2019\u2032]/g,"'").replace(/[\u201d\u2033]/g,'"').replace(/,/g,'');
+  const m=/^(\d+(?:\.\d+)?|\.\d+)?\s*(?:(\d+)\s*\/\s*(\d+)|([\u00bc\u00bd\u00be]))?\s*([a-z'"]*)$/.exec(t);
+  if(!m||(m[1]==null&&m[2]==null&&m[4]==null)) return null;
+  let v=m[1]!=null?parseFloat(m[1]):0;
+  if(m[2]!=null){if(!(+m[3]>0)) return null;v+=+m[2]/+m[3];}
+  else if(m[4]!=null) v+=({'\u00bc':0.25,'\u00bd':0.5,'\u00be':0.75})[m[4]];
+  let f=1;
+  if(m[5]){const u=m[5]==="'"?'ft':m[5]==='"'?'in':m[5];if(!M_UNITS[u]) return null;f=M_UNITS[u]/(M_UNITS[ru]||72);}
+  v*=f;
+  return v>0&&isFinite(v)?v:null;
+}
+/* The scale from an area of known size: A page units squared stand for value ru squared, so the length scale is the square root of each */
+const mCalibArea=(A,value,ru,pu)=>mCalib(Math.sqrt(A),Math.sqrt(value),ru,pu);
+/* A label's box in page units (w wide and h high, upright on screen; a quarter turn of the page swaps them), centred where the label goes */
+function mLabelBox(kind,P,lab,w,h=14,R=0){const L=mLabel(kind,P,lab),q=Math.abs(Math.round(R/90))%2===1,bw=q?h:w,bh=q?w:h;return {x:L.x-bw/2,y:L.y-bh/2,w:bw,h:bh};}
 /* ===== end of measurement math ===== */
 
 const M_KIND={dist:'Distance',perim:'Perimeter',area:'Area'},M_COLOR='#D32F2F',SVGNS='http://www.w3.org/2000/svg';
@@ -104,7 +169,7 @@ function mSvg(kind,P,c,sw,t,lab){
 }
 ObjTypes.measure={
   label:o=>(M_KIND[o?.kind]||'Distance').toLowerCase(),
-  handles:[],noRotate:true,
+  handles:[],noRotate:true,ownOutline:true,
   make(){return h('div','ob ob-ms');},
   paint(o,el){
     place(el,o);cmClass(el,o);opac(el,o);
@@ -119,6 +184,33 @@ ObjTypes.measure={
     if(!b.mP){b.mP=mAbs({...o,x:b.x,y:b.y});b.mLab=o.lab&&[...o.lab];}
     MeasureT.refit(o,mScaleAbout(b.mP,s,b.x+b.w/2,b.y+b.h/2));
     if(b.mLab) o.lab=[Math.round(b.mLab[0]*s*100)/100,Math.round(b.mLab[1]*s*100)/100];
+  },
+  /* A selected, unlocked measurement shows a dot on each corner and a grip over its label (HTML, so a finger can hold them: Chromium
+     ignores touch-action on SVG children). The hook owns the whole container: it updates in place while it holds the same dots and
+     rebuilds otherwise (it keeps its key on its own root, so a draw that cleared the container never leaves it half there). */
+  outline(o,v,c){
+    const P=mAbs(o),u=mCorners(o.kind,P),t=P.length>=4?mText(o.kind,P,App.mscale):'',lock=!!o.locked,key=o.id+'|'+u+'|'+(lock?1:0)+'|'+(t?1:0);
+    let root=c.firstElementChild;
+    if(!(root&&c.childElementCount===1&&root.dataset.k===key)){
+      c.textContent='';root=h('div',{class:'so-mroot','data-k':key});
+      if(!lock){
+        for(let i=0;i<u;i++) root.append(h('i',{class:'so-md','data-h':'c'+i,title:'Drag to move this corner'}));
+        if(t) root.append(h('i',{class:'so-ml','data-h':'lab',title:'Drag to move the label'}));
+      }
+      c.append(root);
+    }
+    if(lock) return;
+    const z=App.z,sc=MeasureT.selCorner();
+    for(let i=0;i<u;i++){const e=root.children[i],q=deskPt(v,P[2*i],P[2*i+1]);e.style.left=q.x+'px';e.style.top=q.y+'px';e.classList.toggle('on',!!sc&&sc.id===o.id&&sc.i===i);}
+    if(t){
+      const B=mLabelBox(o.kind,P,o.lab,Measure.w(t,{font:'sans',size:9})+8,14,0),q=deskPt(v,B.x+B.w/2,B.y+B.h/2),e=root.lastElementChild;
+      Object.assign(e.style,{left:(q.x-B.w*z/2)+'px',top:(q.y-B.h*z/2)+'px',width:B.w*z+'px',height:B.h*z+'px',transform:`rotate(${rotOf(v.p)}deg)`});
+    }
+  },
+  /* The dots and the grip route here from Drag.resize (the data-h of 'c0', 'c1', … and 'lab') */
+  resizeDrag(e,k,o,p,v){
+    if(k==='lab') MeasureT.labelDrag(e,v,p,o);
+    else if(/^c\d+$/.test(k)) MeasureT.cornerDrag(e,v,p,o,+k.slice(1));
   },
   cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
   cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
@@ -144,6 +236,20 @@ const MeasureT={
   },
   cancel(){this.clear();},
   at(S,e){const Q=clientToNative(S.v,e.clientX,e.clientY);return [Q.x,Q.y];},
+  /* The one place a point of a measurement is picked: from the raw pointer point q (page units), Shift holds it on its 45° ray from the
+     fixed neighbour opt.ref ([x,y], or none). Every press, drag and hover goes through it (snapping joins it in step 3). */
+  pick(v,p,q,ev,opt={}){
+    const r=opt.ref;
+    if(ev?.shiftKey&&r) return mSnap(r[0],r[1],q[0],q[1]);
+    return q;
+  },
+  corner:null,/* the selected corner {id,i} (not document state) */
+  /* The selected corner, only while its measurement is the one unlocked selection and still has it */
+  selCorner(){
+    const c=this.corner;if(!c) return null;
+    const o=Sel.ids.size===1&&Sel.ids.has(c.id)?Sel.p?.objs.find(x=>x.id===c.id):null;
+    return o&&o.type==='measure'&&!o.locked&&c.i<mCorners(o.kind,mAbs(o))?c:null;
+  },
   down(e,hit,kind){
     if(App.pinching||!hit?.p||!hit.v||Drag.cur) return;
     /* the main button, a touch or a pen's tip only: a right click or a pen's barrel button places nothing, nor does a second finger */
@@ -152,7 +258,7 @@ const MeasureT={
     if(kind==='dist'){
       this.clear();
       const S=this.st={kind,p,v,P:[hit.x,hit.y],cur:null};
-      Drag.track(e,ev=>{let b=this.at(S,ev);if(ev.shiftKey) b=mSnap(S.P[0],S.P[1],b[0],b[1]);S.cur=b;this.draw();},
+      Drag.track(e,ev=>{S.cur=this.pick(v,p,this.at(S,ev),ev,{ref:S.P});this.draw();},
         ()=>{if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
         ()=>{if(this.st===S) this.clear();});
       this.draw();
@@ -163,7 +269,7 @@ const MeasureT={
     let T=this.st;
     if(!T){T=this.st={kind,p,v,P:[],cur:null,t:-1e9,raw:null};this.keys(true);}
     /* a corner, from a raw point: Shift keeps the segment level, upright or at 45° */
-    const cand=ev=>{let q=this.at(T,ev);const n=T.P.length;if(ev.shiftKey&&n>=2) q=mSnap(T.P[n-2],T.P[n-1],q[0],q[1]);return q;};
+    const cand=ev=>{const n=T.P.length;return this.pick(v,p,this.at(T,ev),ev,{ref:n>=2?[T.P[n-2],T.P[n-1]]:null});};
     /* the second press of a double-click (or double tap) lands where the first one added a corner: that finishes it. The test uses the raw point,
        before Shift: within 4 screen px for a mouse or pen, 12 for a finger, within 450 ms */
     const place=ev=>{
@@ -182,9 +288,8 @@ const MeasureT={
   move(e){
     const S=this.st;
     if(!S||S.kind==='dist') return;
-    let b=this.at(S,e);
-    if(e.shiftKey){const n=S.P.length;if(n>=2) b=mSnap(S.P[n-2],S.P[n-1],b[0],b[1]);}
-    S.cur=b;this.draw();
+    const n=S.P.length;
+    S.cur=this.pick(S.v,S.p,this.at(S,e),e,{ref:n>=2?[S.P[n-2],S.P[n-1]]:null});this.draw();
   },
   finish(){
     const S=this.st;
@@ -273,6 +378,7 @@ Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pag
 group('comment').items.push({id:'measure',label:'Measure',items:['mdist','mperim','marea','-','mscale']});
 bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
 bus.on('doc',()=>MeasureT.legacy());
+for(const ev of ['sel','reset','tool']) bus.on(ev,()=>{MeasureT.corner=null;});
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */
 PageOps.prototype.measure=async function(o,P,t){
@@ -316,6 +422,24 @@ PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
 };
 /* The label moves on its own: drag it with Select (a dashed leader joins it to what it measures). A touch drags it by its grip instead (step 2) */
 Object.assign(MeasureT,{
+  /* A corner dragged: it follows the pointer (Shift keeps its side level, upright or at 45° from its neighbour), and the box refits around the points
+     as they were at the press. One undo step, after 2 px; a click without moving selects the corner; Escape, a cancel or a pinch puts it back. */
+  cornerDrag(e,v,p,o,i){
+    const kind=o.kind,P0=mAbs(o),u=mCorners(kind,P0);
+    if(!(i>=0&&i<u)) return;
+    const j=i>0?i-1:Math.min(1,u-1),ref=j===i?null:[P0[2*j],P0[2*j+1]];/* Shift's fixed neighbour: the previous corner, the next one for the first */
+    let moved=false;
+    Drag.track(e,ev=>{
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Move corner');Overlay.dragging=true;}
+      const Q=clientToNative(v,ev.clientX,ev.clientY),q=this.pick(v,p,[Q.x,Q.y],ev,{ref});
+      this.refit(o,mMoveCorner(kind,P0,i,q[0],q[1]));
+      paintObj(v,o);Readout.show(ev,mText(kind,mAbs(o),App.mscale));Overlay.now();
+    },()=>{
+      Drag.done();
+      if(moved){this.corner=null;markDirty();Viewer.refresh(p);bus.emit('geom');}else this.corner={id:o.id,i};
+      Overlay.update();
+    },()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+  },
   labelDrag(e,v,p,o){
     const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
     let moved=false;
