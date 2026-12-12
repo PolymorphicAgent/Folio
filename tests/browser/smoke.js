@@ -4697,6 +4697,131 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a file saved with a see-through emoji (a group form) opens again: its text is found by the editor (a line with the emoji is listed)',reL.length>0&&reL.some(t=>/\u{1F600}/u.test(t)),reL);
    }
   }
+  /* ----- The header and footer, stamps, watermarks and dates with pictures (v1.4.1, step 4a: D1 to D5; labels D4 are a unit row) ----- */
+  const inkOk=(I,i,tol)=>!!I[i]&&!!I[i].file&&!!I[i].shot&&I[i].file.l!=null&&I[i].shot.l!=null&&Math.abs(I[i].file.l-I[i].shot.l)<=tol&&Math.abs(I[i].file.r-I[i].shot.r)<=tol;
+  {
+   const [fcH]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcH.setFiles(path.join(D7,'pages.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length===6&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   await p17.addStyleTag({content:'#selo,.ly-find,.ly-ocr{visibility:hidden!important}'});
+   const VWh='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',hfBase={size:14,font:'sans',color:'#223344',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+   const hfSet=hf=>e17(h=>{const f=__f;f.History.push('Header');f.App.hf=h;f.markDirty();f.HF.all();},hf);
+   const hfBoxes=()=>e17(()=>{const w=document.querySelector('#pages>.pw'),r=w.getBoundingClientRect(),z=__f.App.z;return [...w.querySelectorAll('.hf-t')].map(e=>{const b=e.getBoundingClientRect();return {t:e.textContent,b:[(b.left-r.left)/z-1.5,(b.top-r.top)/z-1,(b.right-r.left)/z+1.5,(b.bottom-r.top)/z+1]};});});
+   const hfSave=async(nm,boxes,png,q)=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,nm);await d.saveAs(fp);return facts(fp,{t3:1,chars:1,...q,inkx:{png,boxes:boxes.map(x=>[0,...x.b])}});};
+   const glN=F=>Object.values(F.t3||{}).map(x=>Object.values(x.glyphs).filter(g=>g.img).length);
+   /* D2: a header and footer with an emoji, Chinese and a vowelled Arabic word on six pages */
+   await hfSet({...hfBase,top:{l:VWh,c:'\u{1F600} \u4E2D',r:'End'},bot:{l:'Pg {page}',c:'',r:'\u{1F600} \u4E2D'}});
+   await p17.waitForTimeout(400);
+   const hb1=await hfBoxes(),shH1=await scShot(p17,path.join(D7,'hf-screen.png'));
+   const FH1=await hfSave('hf-pics.pdf',hb1,shH1);
+   const IH1=FH1.inkx||[],tH1=Object.values(FH1.t3||{});
+   ok('a header and footer with an emoji, Chinese and a vowelled Arabic word on six pages: one Type3 pool (one object) serves every page, its pictures are the distinct units (the emoji, the Chinese, the Arabic) and the tail',tH1.length===1&&tH1[0].where.length>=1&&glN(FH1)[0]===3&&Object.keys(tH1[0].glyphs).length===4&&Object.values(tH1[0].tu).includes('\u{1F600}'),[tH1.length,glN(FH1),tH1[0]&&Object.keys(tH1[0].glyphs).length,FH1.err]);
+   ok('the header\u2019s pictured items (left, center and bottom right) have their ink edges within 2.5 pt of the screen\u2019s DOM text (two pixels of the 0.9 px per pt screenshot)',hb1.length===5&&IH1.length===5&&[0,1,2,3,4].every(i=>inkOk(IH1,i,2.5)),[hb1.map(x=>x.t),IH1.map(r=>r.file&&r.shot&&[r.file.l,r.file.r,r.shot.l,r.shot.r])]);
+   {const C=FH1.chars?.[0]||[],T=C.map(c=>c[0]).join(''),k=T.indexOf('End'),sl=IH1[2]&&IH1[2].shot&&IH1[2].shot.l,lf=k>=0&&hb1[2]?C[k][1]:null;
+    ok('the item after the vowelled Arabic picture (End) starts where pdfium puts it, within 2 pt of the screen\u2019s ink',k>=0&&sl!=null&&lf!=null&&Math.abs(lf-(hb1[2].b[0]+sl))<=2,[k,lf,hb1[2]&&hb1[2].b[0],sl]);
+    const tx=String(FH1.text?.[0]||'');ok('pdfium reads the header\u2019s words without a "?": the Arabic word, the emoji-free page label and End',!/\?/.test(tx)&&tx.includes('\u0645')&&tx.includes('End')&&/Pg\s*1/.test(tx),tx.slice(0,200));}
+   if(process.env.SHOTS) await SHOT(p17,'s-picture-header.png');
+   /* the same on a page turned 90: the pictures are upright (the ink sits where the screen's does) */
+   await e17(()=>{const f=__f;f.Pages.rotate([f.App.pages[0]],90);});await p17.waitForTimeout(700);
+   const hb2=await hfBoxes(),shH2=await scShot(p17,path.join(D7,'hf-screen-90.png'));
+   const FH2=await hfSave('hf-pics-90.pdf',hb2,shH2);
+   const IH2=FH2.inkx||[];
+   ok('on a page turned 90 the header\u2019s pictured items are upright and in place: ink edges within 2.5 pt of the screen\u2019s',hb2.length===5&&IH2.length===5&&[0,1,2,3,4].every(i=>inkOk(IH2,i,2.5))&&IH2.every(r=>r.file&&r.file.n>10),[hb2.map(x=>x.b.map(Math.round)),IH2.map(r=>r.file&&r.shot&&[r.file.l,r.file.r,r.shot.l,r.shot.r])]);
+   await e17(()=>{const f=__f;f.Pages.rotate([f.App.pages[0]],270);});
+   /* D5: a date in another locale (Arabic-Indic digits and a month name) and a French thin space, in the header; a date text object (the Date tool writes one) */
+   const AD='\u0661\u0660 \u062F\u064A\u0633\u0645\u0628\u0631 \u0662\u0660\u0662\u0666';
+   await e17(d=>{__f.HF.date0=__f.HF.date;__f.HF.date=()=>d;},AD);
+   await hfSet({...hfBase,top:{l:'',c:'{date}',r:''},bot:{l:'',c:'',r:''}});
+   await e17(()=>{const f=__f,p=f.App.pages[0],o=__fi.mkText(p,'le 10\u202Fd\u00E9c.\u202F2026',true);Object.assign(o,{size:16,x:60,y:300,font:'sans'});o.w=200;o.h=f.layoutText(o).H;f.History.push('Add date');p.objs.push(o);f.markDirty();f.objsChanged(p);});
+   await p17.waitForTimeout(400);
+   const FH3=await hfSave('hf-date.pdf',[{b:[0,0,10,10]}],shH1,{cs:1}),tH3=String(FH3.text?.[0]||'').replace(/\s+/g,' ');
+   ok('a date in another locale (Arabic-Indic digits and a month name) in the header, and a French date with narrow no-break spaces in a text object, are read by pdfium without a "?" (the spaces are gaps written as space characters: pdfium itself leaves out a space narrower than about 0.16 em, PDF.js keeps it)',!/\?/.test(tH3)&&/\u062F\u064A\u0633\u0645\u0628\u0631/.test(tH3)&&/le 10\s*d\u00E9c\.\s*2026/.test(tH3)&&(FH3.cs?.[0]||[]).join('\n').split('<20> Tj').length>=3,tH3.slice(0,200));
+   await e17(()=>{const f=__f,p=f.App.pages[0];f.HF.date=f.HF.date0;f.History.push('Reset');p.objs=[];f.App.hf=null;f.markDirty();f.HF.all();f.objsChanged(p);});
+  }
+  {
+   /* D1 and D3: stamps and watermarks with pictures */
+   const [fcS]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcS.setFiles(path.join(D7,'test.pdf'));
+   await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   const VWs='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',SUB='Guest, 10 Dec 2026\u202F11:05\u202FPM';
+   const stO=[['OK \u{1F600}','',0,1,140],['APPROVED',SUB,1,1,200],['APPROVED',SUB,0,1,200],['Go '+VWs+' ok','',0,1,220],['OK \u{1F600}','',0,0.5,140]];
+   await e17(L=>{const f=__f,p=f.App.pages[0],A=txt=>({by:'Ann',at:Date.UTC(2026,9,8,12),txt});f.History.push('Stamps');
+    p.objs=L.map(([text,sub,r2,op,w],i)=>{const o={id:'st'+i,type:'stamp',kind:'text',text,color:'#1F7A3A',x:60,y:50+i*75,w,h:50,rot:0,opacity:op,ann:A('')};if(sub){o.sub=sub;if(r2) o.r2=f.Measure.w(sub,{font:'sans',size:1});}return o;});
+    f.markDirty();f.objsChanged(p);},stO);
+   await p17.waitForTimeout(400);
+   const shS=await scShot(p17,path.join(D7,'stamps-screen.png'));
+   const stB=stO.map((r,i)=>({b:[66,56+i*75,54+r[4],94+i*75]}));
+   const FS=await (async()=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,'stamps-pics.pdf');await d.saveAs(fp);return facts(fp,{t3:1,grp:1,ap:1,inkx:{png:shS,boxes:stB.map(x=>[0,...x.b])}});})();
+   const IS=FS.inkx||[],tS=String(FS.text?.[0]||'').replace(/\s+/g,' ');
+   ok('stamps with an emoji, a vowelled Arabic name and a name-and-date line holding narrow no-break spaces: their ink edges sit within 2.5 pt of the SVG\u2019s (two pixels of the 0.9 px per pt screenshot) (a stamp with r2 and an older one without it, which keeps its natural width)',IS.length===5&&[0,1,2,3].every(i=>inkOk(IS,i,2.5)),IS.map(r=>r.file&&r.shot&&[r.file.l,r.file.r,r.shot.l,r.shot.r]));
+   ok('stamps\u2019 pictures make one Type3 pool, the name-and-date line with its narrow no-break spaces is written as space characters between its runs (no "?"; pdfium\u2019s page text leaves annotations out), and a stamp at 50% opacity with a picture is a transparency group',(()=>{const A=FS.ap?.[0]||[],ln=k=>String(A[k]||'');return Object.keys(FS.t3||{}).length>=1&&[2,3].every(k=>ln(k).split('<20> Tj').length===3&&!/<(?:[0-9A-F]{2})*3F(?:[0-9A-F]{2})*>/.test(ln(k)))&&(FS.grp||[]).some(g=>g.tj>=1);})(),[Object.keys(FS.t3||{}).length,(FS.grp||[]).map(g=>[g.tj,g.bbox]),(FS.ap?.[0]||[]).map(x=>String(x||'').length)]);
+   if(process.env.SHOTS) await SHOT(p17,'s-picture-stamps.png');
+   /* watermarks: Behind (Multiply) and Above, with an emoji and an Arabic word */
+   await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Clear');p.objs=[];f.markDirty();f.objsChanged(p);});
+   const wmSet=mode=>e17(m=>{const f=__f;f.History.push('Watermark');f.App.wm={kind:'text',text:'\u{1F600} \u0645\u0631\u062D\u0628\u0627',font:'sans',bold:true,size:0,color:'#C62828',opacity:0.5,rot:0,mode:m,pages:''};f.markDirty();f.WM.all();},mode);
+   const wmBox=()=>e17(()=>{const w=document.querySelector('#pages>.pw'),r=w.getBoundingClientRect(),z=__f.App.z,e=w.querySelector('.wm-t'),b=e.getBoundingClientRect(),X=v=>(v-r.left)/z,Y=v=>(v-r.top)/z,h=Y(b.bottom)-Y(b.top);return {all:[X(b.left),Y(b.top),X(b.right),Y(b.bottom)],emoji:[X(b.left),Y(b.top),X(b.left)+h*0.8,Y(b.bottom)]};});
+   for(const mode of ['behind','above']){
+    await wmSet(mode);await p17.waitForTimeout(500);
+    const bx=await wmBox(),shW=await scShot(p17,path.join(D7,'wm-screen-'+mode+'.png'));
+    const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fw=path.join(D7,'wm-pics-'+mode+'.pdf');await d.saveAs(fw);
+    const FW=facts(fw,{t3:1,grp:1,cs:1,cmp:{png:shW,boxes:[bx.emoji,bx.all]},px:[[0,...bx.emoji]]}),cs=(FW.cs?.[0]||[]).join('\n'),C=FW.cmp||[],t3=Object.values(FW.t3||{})[0],tW=String(FW.text?.[0]||'');
+    const dm=Math.max(0,...C.map(([a,c])=>Math.max(...a.map((v,i)=>Math.abs(v-c[i])))));
+    ok('a watermark ('+mode+') with an emoji and an Arabic word is saved as pictures inside its Artifact: a transparency group form drawn under the opacity'+(mode==='behind'?' and Multiply':'')+', the emoji in color (d0 with a soft mask), the Arabic word readable',!!t3&&Object.values(t3.glyphs).some(g=>g.img&&g.img.smask)&&/\/Subtype \/Watermark>> BDC[\s\S]*\bDo\b[\s\S]*EMC/.test(cs)&&(FW.grp||[]).length>=1&&tW.includes('\u0645\u0631\u062D\u0628\u0627')&&!/\?/.test(tW),[FW.err,(FW.grp||[]).length,tW.slice(0,80),cs.slice(0,300)]);
+    ok('a watermark ('+mode+'): colours kept, and the box means of the screen and of pdfium\u2019s render agree within 45, the emoji\u2019s box leaning to yellow-red (R above B)',C.length===2&&dm<45&&FW.px[0][1]>FW.px[0][3]+10,[dm,C,FW.px]);
+   }
+   await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Remove');f.App.wm=null;f.markDirty();f.WM.all();f.objsChanged(p);});
+  }
+  /* ----- Redacting pictured text in a re-opened saved file (v1.4.1, D6, Q10) ----- */
+  {
+   const rdW=['Gamma \u4E2D\u6587 Delta','Alpha \u{1F600} Beta','Eps \u{1F600} Zeta','Eta \u0645\u0631\u062D\u0628\u0627 Iota'],rdZh='\u4E2D\u6587',rdEm='\u{1F600}';
+   const rdOpen=async(file,n)=>{const [fc]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);await fc.setFiles(file);
+    await p17.waitForFunction(k=>__f.App.pages.length===k&&!!document.querySelector('#pages .pw'),n,{timeout:20000});await p17.waitForTimeout(700);};
+   const rdSave=async nm=>{const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fp=path.join(D7,nm);await d.saveAs(fp);return fp;};
+   /* the file's streams, inflated (a ToUnicode is a stream): text to search for a word's UTF-16BE */
+   const rdStreams=fp=>{const b=fs.readFileSync(fp),s=b.toString('latin1'),zl=require('zlib'),out=[],re=/stream\r?\n/g;let m;
+    while((m=re.exec(s))){const st=m.index+m[0].length,en=s.indexOf('endstream',st);if(en<0) break;try{out.push(zl.inflateSync(b.subarray(st,en),{finishFlush:zl.constants.Z_SYNC_FLUSH}).toString('latin1'));}catch(e){}re.lastIndex=en+9;}return out;};
+   const rdHex=t=>[...t].map(c=>c.codePointAt(0)).flatMap(c=>c>0xFFFF?[0xD800+((c-0x10000)>>10),0xDC00+((c-0x10000)&1023)]:[c]).map(c=>c.toString(16).padStart(4,'0').toUpperCase()).join('');
+   const rdIn=(fp,t)=>{const h=new RegExp('<'+rdHex(t)+'>','i');return rdStreams(fp).filter(s=>h.test(s)).length;};
+   /* a word's box in the first file, from pdfium's characters (bottom-left origin) to a mark in page units (top down, from the view's origin) */
+   const rdBox=(F,pi,word,v)=>{const C=F.chars?.[pi]||[];let S=null;
+    for(let i=0;i<C.length&&!S;i++){let acc='';for(let j=i;j<C.length&&acc.length<word.length;j++){acc+=C[j][0];if(acc===word){S=C.slice(i,j+1);break;}if(!word.startsWith(acc)) break;}}
+    if(!S&&word.codePointAt(0)>0xFFFF){/* an astral character comes as two entries with no text (lone surrogates don't survive the JSON), one box */const i=C.findIndex((c,k)=>c[0]===''&&C[k+1]&&C[k+1][0]==='');if(i>=0) S=[C[i]];}
+    if(!S) return null;
+    const l=Math.min(...S.map(c=>c[1])),b=Math.min(...S.map(c=>c[2])),r=Math.max(...S.map(c=>c[3])),t=Math.max(...S.map(c=>c[4]));
+    return {x:l+1-v[0],y:v[3]-t,w:Math.max(2,r-l-2),h:t-b};};
+   const rdPut=(F,t3)=>Object.values(F.t3||{});
+   const rdCodes=(F,txt)=>{const out=[];for(const ch of txt){let k=null;for(const f of Object.values(F.t3||{})) for(const [c,t] of Object.entries(f.tu||{})) if(t===ch) k=+c;out.push(k);}return out;};
+   const rdFor=(F,page)=>Object.values(F.t3||{}).find(f=>(f.where||[]).includes('page'+page));
+   const rdDo=async(src,n,tag,pg1)=>{
+    await rdOpen(path.join(D7,src),n);
+    await e17(([W,P1])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+     const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+     P[0].objs=W.map((t,i)=>mk(P[0],t,220+i*80));
+     if(P1) P[1].objs=P1.map((t,i)=>mk(P[1],t,220+i*80));
+     f.markDirty();f.objsChanged(P[0]);if(P1) f.objsChanged(P[1]);},[rdW,pg1||null]);
+    await p17.waitForTimeout(400);
+    const f1=await rdSave('rd-'+tag+'-1.pdf'),F1=facts(f1,{t3:1,chars:1,text:1}),v=await e17(()=>__f.App.pages[0].view);
+    const bz=rdBox(F1,0,rdZh,v),be=rdBox(F1,0,rdEm,v);
+    await rdOpen(f1,n);
+    await e17(([a,b])=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'rdm1',type:'redbox',rot:0,...a},{id:'rdm2',type:'redbox',rot:0,...b});f.objsChanged(p);},[bz,be]);
+    await p17.waitForTimeout(400);
+    const f2=await rdSave('rd-'+tag+'-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1});
+    return {f1,f2,F1,F2,bz,be};
+   };
+   /* one page: the Chinese word only under a mark, the emoji under one mark and drawn again outside it, an Arabic word untouched */
+   const R1=await rdDo('pages.pdf',6,'one');
+   {const {F1,F2,f1,f2}=R1,t1=String(F1.text?.[0]||''),t2=String(F2.text?.[0]||''),zc=rdCodes(F1,rdZh),ec=rdCodes(F1,rdEm)[0],fo=rdFor(F2,0),has=c=>!!fo&&!!fo.glyphs[String(c)],img=c=>has(c)&&!!fo.glyphs[String(c)].img;
+    ok('the first file has the pictured words in one pool, found by pdfium with their boxes (the setup of the redaction checks)',!!R1.bz&&!!R1.be&&zc.every(c=>c!=null)&&ec!=null&&t1.includes(rdZh)&&Object.keys(F1.t3||{}).length===1&&rdIn(f1,'\u4E2D')>=1,[R1.bz,R1.be,zc,ec,Object.keys(F1.t3||{}).length,rdIn(f1,'\u4E2D')]);
+    ok('redacting a pictured word: the saved file has no text of it (pdfium), no ToUnicode entry for it in any stream, and its pictures are gone from the page\u2019s font; the other words stay',!t2.includes('\u4E2D')&&!t2.includes('\u6587')&&rdIn(f2,'\u4E2D')===0&&rdIn(f2,'\u6587')===0&&zc.every(c=>has(c)&&!img(c)&&!(String(c) in (fo.tu||{})))&&/Gamma/.test(t2)&&/Delta/.test(t2)&&/Alpha/.test(t2),[t2.slice(0,120),rdIn(f2,'\u4E2D'),zc,fo&&fo.glyphs,fo&&fo.tu]);
+    const em=(t2.match(/\u{1F600}/gu)||[]).length;
+    ok('the emoji under a mark leaves its line, and the same picture drawn outside the mark stays: its ToUnicode entry and image are kept, an untouched Arabic word still extracts',em===1&&/Eps\s*\u{1F600}\s*Zeta/u.test(t2)&&!/Alpha\s*\u{1F600}/u.test(t2)&&img(ec)&&fo.tu[String(ec)]===rdEm&&t2.includes('\u0645\u0631\u062D\u0628\u0627')&&rdIn(f2,rdEm)>=1,[t2.slice(0,160),em,fo&&fo.tu,img(ec),rdIn(f2,rdEm),rdIn(f1,rdEm),rdStreams(f2).length,rdHex(rdEm)]);
+    ok('the unredacted glyphs keep their pictures and widths: every other glyph of the pool is as in the first file, the cleared ones keep their advances',(()=>{const a=Object.values(F1.t3)[0];if(!fo) return false;return Object.keys(a.glyphs).every(c=>zc.includes(+c)||(!!fo.glyphs[c]&&!!fo.glyphs[c].img===!!a.glyphs[c].img))&&fo.widths.join()===a.widths.join();})(),[fo&&Object.keys(fo.glyphs)]);}
+   /* two pages sharing the pool: the page without a mark keeps its glyph and its text (its own, unchanged font) */
+   const R2=await rdDo('pages.pdf',6,'two',[rdW[0],rdW[1]]);
+   {const {F1,F2}=R2,zc=rdCodes(F1,rdZh),f0=rdFor(F2,0),f1=rdFor(F2,1),t0=String(F2.text?.[0]||''),t1=String(F2.text?.[1]||'');
+    ok('with the pool shared by two pages, the marked page has its own font without the redacted word, and the other page keeps its font, the word\u2019s glyphs and its text',!!f0&&!!f1&&f0!==f1&&!t0.includes(rdZh)&&t1.includes(rdZh)&&t1.includes(rdEm)&&zc.every(c=>c!=null&&!!f1.glyphs[String(c)]&&!!f1.glyphs[String(c)].img&&f1.tu[String(c)]&&!f0.glyphs[String(c)].img&&!(String(c) in (f0.tu||{}))),[Object.keys(F2.t3||{}),t0.slice(0,80),t1.slice(0,80),f0&&f0.tu,f1&&f1.tu]);}
+   if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
+  }
   /* ----- Ligature glyphs in the counts (AK2) ----- */
   const [fc26l]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
   await fc26l.setFiles(path.join(D7,'ligs.pdf'));
