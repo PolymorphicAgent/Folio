@@ -170,8 +170,9 @@ function picSetup(ctx,spec,kern){
    found without bidi code. */
 function picClusters(d,P){
   const sp=document.createElement('span'),node=document.createTextNode(d),out=[];
-  sp.style.cssText='position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;direction:ltr;unicode-bidi:normal;font-variant-ligatures:none;font-kerning:'+(P.kern==='none'?'none':'auto');
-  sp.style.font=picSpec(P,100);
+  sp.style.cssText='position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;direction:ltr;unicode-bidi:normal';
+  sp.style.font=picSpec(P,100);/* the shorthand resets kerning and ligatures, so they are set after it */
+  sp.style.fontVariantLigatures='none';sp.style.fontKerning=P.kern==='none'?'none':'auto';
   sp.append(node);document.body.append(sp);
   try{
     const base=sp.getBoundingClientRect().left,rg=document.createRange();let off=0;
@@ -192,7 +193,7 @@ function picCls(g){
   if(R.letter.test(ch)) return 'L';
   return 'N';
 }
-const picCT=g=>picText('\u2603'+g).slice(1);/* a cluster's text, whitespace kept (picText cuts leading whitespace) */
+const picCT=g=>picBase(g);/* a cluster's text, whitespace and joiners kept (a joiner is dropped only at the end of a glyph's text) */
 /* The texts of a right-to-left stretch's clusters in the order they appear on screen, left to right (Q4b): each cluster's text is
    picText'd, the characters of a BMP right-to-left cluster reversed, and a neutral cluster (a bracket) between two right-to-left
    ones mirrored, as drawn. A stretch of only astral right-to-left clusters stays in logical order (readers don't reverse surrogates).
@@ -219,9 +220,18 @@ function picVisual(cl){
 function picPlan(P,total){
   if(!P.rtl){
     const t=picText(P.d);
-    return t.length>63?null:[{t,b0:0,b1:total}];
+    if(t.length<=63) return [{t,b0:0,b1:total}];
+    /* a shaping run over 63 units: cut between clusters, which are already in screen order */
+    const cl=picClusters(P.d,P);
+    return picCut(cl.map(c=>({x0:c.x0})),cl.map(c=>picCT(c.g)),total);
   }
-  const vis=picVisual(picClusters(P.d,P)),texts=vis.map(c=>c.t),one=texts.join('').replace(/^\s+/,'');
+  const vis=picVisual(picClusters(P.d,P));
+  return picCut(vis,vis.map(c=>c.t),total);
+}
+/* The pieces of a unit from its clusters in screen order (items with x0) and their texts: one piece when the text is 63 units or
+   fewer, else slices whose edges are the first x0 of each slice's clusters, clamped to be in order and inside the unit. */
+function picCut(vis,texts,total){
+  const one=picTail(texts.join('').replace(/^\s+/,''));
   if(one.length<=63) return [{t:one,b0:0,b1:total}];
   const sl=slices(texts,63);
   if(!sl) return null;
@@ -232,7 +242,7 @@ function picPlan(P,total){
   });
   let prev=0;
   for(let k=0;k<E.length;k++){if(E[k]==null||E[k]<prev) E[k]=prev;if(E[k]>total) E[k]=total;prev=E[k];}
-  return sl.map((s,k)=>({t:s.t,b0:E[k],b1:k+1<sl.length?E[k+1]:total}));
+  return sl.map((s,k)=>({t:picTail(s.t),b0:E[k],b1:k+1<sl.length?E[k+1]:total}));
 }
 /* Draws a unit and cuts it into pieces. P: {d,rtl,css,bold,italic,kern,size}. Returns {pieces,bytes} or throws. */
 function picDraw(P){

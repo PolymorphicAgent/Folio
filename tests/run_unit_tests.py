@@ -495,6 +495,7 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('picText: a heart with its selector is the heart, a keycap is its digit and U+20E3',picText('\u2764\uFE0F')==='\u2764'&&picText(KEY)==='1\u20E3');
  ok('picText: a decomposed \u00E9 is composed; a trailing ZWJ or ZWNJ is dropped, a family kept whole',picText('e\u0301')==='\u00E9'&&picText('\u0645\u200C')==='\u0645'&&picText('\u{1F600}\u200D')==='\u{1F600}'&&picText(FAM)===FAM);
  ok('picText: NBSP and thin spaces become U+0020 and the text never starts with whitespace',picText('a\u00A0b\u2009c')==='a b c'&&picText(' \u2009\u00A0x')==='x'&&picText('\u{1F44D}\u{1F3FD}')==='\u{1F44D}\u{1F3FD}'&&picText('\u200Ex\u200F')==='x'&&picText('\u{E0067}\u{1F3F4}')==='\u{1F3F4}');
+ const pers=[...'\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645'];ok('picBase: a joiner inside a text stays (the per-cluster texts of a Persian word keep U+200C); picTail drops one only at the end',pers.map(picBase).join('').includes('\u200C')&&picTail('a\u200Cb')==='a\u200Cb'&&picTail('\u0645\u200C\u200D')==='\u0645'&&picText('\u0645\u200C')==='\u0645'&&picBase(' \u00A0')==='  ');
  ok('mirrorRtl: the brackets swap, letters, digits and the hyphen stay',mirrorRtl('()[]{}<>\u00AB\u00BB\u2039\u203A')===')(][}{><\u00BB\u00AB\u203A\u2039'&&mirrorRtl('a1-\u05D0')==='a1-\u05D0'&&mirrorRtl('(x)')===')x('&&mirrorRtl('\u{1F600}(')==='\u{1F600})');}
 
 // --- v1.4.1: picture glyph pools (src/glyphs.js)

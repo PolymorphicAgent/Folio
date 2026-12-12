@@ -499,9 +499,9 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 Group A, what becomes a picture:
 - [x] RV1 (must-fix) the shaping test starts a run by Script (sc), extends it by Script_Extensions (scx): CJK punctuation, U+202F, U+02BC and combining accents stay text, PDF fonts stay
 Group B, slicing and the cluster texts:
-- [ ] RV2 (must-fix) a left-to-right shaping run over 63 units is sliced between clusters, not one "?"
-- [ ] RV3 a ZWNJ or ZWJ inside a right-to-left stretch stays in the ToUnicode text (stripped only at a glyph text's end)
-- [ ] RV4 the hidden span keeps its font-kerning and font-variant-ligatures after the font shorthand
+- [x] RV2 (must-fix) a left-to-right shaping run over 63 units is sliced between clusters, not one "?"
+- [x] RV3 a ZWNJ or ZWJ inside a right-to-left stretch stays in the ToUnicode text (stripped only at a glyph text's end)
+- [x] RV4 the hidden span keeps its font-kerning and font-variant-ligatures after the font shorthand
 Group C, right-to-left pictures:
 - [ ] RV5 mirroring from the measured layout (a closing bracket at a stretch's end)
 - [ ] RV6 colour per piece: a right-to-left stretch is cut at its emoji, letters take the text colour, emoji keep theirs
@@ -555,6 +555,8 @@ Group F, the gate, the roadmap's claims, the docs:
 
 ## Next step
 Review round 1, group A (RV1) done: PU_RX.shape and picShaped use Script (sc); shapeOf holds sc and scx per script, scx only extends a run. Unit rows (3 fail without the fix) and a smoke.js PdfFonts.use check (part 2, 539/0; not mutated back out, it rests on the same picShaped the unit rows prove). No docs mention the test. Next: group B (RV2).
+
+Review round 1, group B (RV2, RV3, RV4) done: picText split into picBase (NFC, removals, Zs; joiners and whitespace kept) and picTail (trailing joiners), picCT is picBase, picPlan shares picCut between the right-to-left branch and a new left-to-right branch for text over 63 units (clusters in logical order, no reversal); the tail strip is applied once to the whole text and to each slice. picClusters sets the font shorthand first, then fontVariantLigatures and fontKerning. Checks: a unit row (picBase/picTail), four smoke.js rows in part 2 (Persian ZWNJ in the ToUnicode text, picPlan on Thai, Thai with ZWSP, Tibetan and Khmer, the saved file's glyphs and no "?" note, the span's computed kerning); all four fail on the old code (539/4), pass on the new (543/0); unit 699/0. Next: group C (RV5, RV6).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

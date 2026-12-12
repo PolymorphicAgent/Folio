@@ -268,10 +268,14 @@ function picturesOf(s,has){
    invisibles of picUnits removed; space-like characters as U+0020; a ZWJ or ZWNJ at the end dropped (PDF.js drops a text that ends in a format
    character); no whitespace at the start (PDF.js takes the glyph for a space) */
 function picText(s){
-  let t=String(s??'').replace(PU_RX.gone,'').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,'').normalize('NFC');
-  t=t.replace(/[\p{Zs}]/gu,' ').replace(/[\u200C\u200D]+$/,'').replace(/^\s+/,'');
-  return t;
+  return picTail(picBase(s)).replace(/^\s+/,'');
 }
+/* The part of picText that holds for any piece of a text: NFC, the removals and Zs as U+0020, with joiners and whitespace kept (a cluster's text) */
+function picBase(s){
+  return String(s??'').replace(PU_RX.gone,'').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,'').normalize('NFC').replace(/[\p{Zs}]/gu,' ');
+}
+/* A glyph's text without the ZWJ and ZWNJ at its end (a joiner inside it stays) */
+const picTail=t=>t.replace(/[\u200C\u200D]+$/,'');
 /* Characters a right-to-left run mirrors (Bidi_Mirrored): the readers mirror them back when they extract the text, so a picture's text holds them as drawn */
 const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u208E\u2264\u2265\u226A\u226B\u2208\u220B\u2282\u2283\u2286\u2287\u227A\u227B\u2308\u2309\u230A\u230B\u2329\u232A\u27E6\u27E7\u27E8\u27E9\u27EA\u27EB\u3008\u3009\u300A\u300B\u300C\u300D\u300E\u300F\u3010\u3011\u3014\u3015\u3016\u3017\u3018\u3019\u301A\u301B\uFF08\uFF09\uFF3B\uFF3D\uFF5B\uFF5D\uFF1C\uFF1E';
 function mirrorRtl(s){

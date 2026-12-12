@@ -4629,8 +4629,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('the reader cases make no "?" in pdfium\u2019s text, and the case numbers (standard font) are read as well',!/\?/.test(tB7)&&/\b1\b.*\b11\b/.test(tB7),tB7.slice(0,300));
    ok('pdfium reads each case\u2019s words (compared as words: it decides a mixed line\u2019s direction itself)',b7.every(([nm,t])=>inT(tB7z,t)),b7.map(([nm,t])=>[nm,inT(tB7,t)]).filter(x=>!x[1]));
    ok('PDF.js (3.11 or the stand-in) reads the plain Arabic, Hebrew and percent cases back in logical order, the emoji case exact, and the mixed line in order',pjB7.includes(A1+' 123 '+A2)&&pjB7.includes(H1+' 123 '+H2)&&pjB7.includes(H1+' 50%')&&pjB7.includes(A1+' \u{1F600} '+A2)&&/go\s*\u0645\u0631\u062D\u0628\u0627\s*ok/.test(pjB7),pjB7.slice(0,500));
+   {const tuB7=Object.values(FB7.t3||{}).flatMap(x=>Object.values(x.tu||{}));
+   ok('the Persian line keeps its ZWNJ in the ToUnicode text (a joiner is dropped only at the end of a glyph\u2019s text)',tuB7.join('').includes('\u200C'),tuB7);}
    ok('every case line has ink in pdfium, and one Type3 pool serves all of them (one pool: the distinct units fit in 254 codes)',(FB7.inkx||[]).length===b7.length&&FB7.inkx.every(r=>r.file&&r.file.l!=null)&&Object.keys(FB7.t3||{}).length===1,[Object.keys(FB7.t3||{}).length,(FB7.inkx||[]).map(r=>r.file&&r.file.l)]);
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
+   /* ----- v1.4.1 review RV2 and RV4: a left-to-right shaping run over 63 units is cut between clusters; the hidden span keeps its kerning ----- */
+   {const TH='\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35\u0E04\u0E23\u0E31\u0E1A',KH='\u179F\u17BD\u179F\u17D2\u178F\u17B8\u1796\u17B7\u1797\u1796\u179B\u17C4\u1780',TB='\u0F56\u0F40\u0FB2\u0F0B\u0F64\u0F72\u0F66\u0F0B\u0F56\u0F51\u0F7A\u0F0B\u0F63\u0F7A\u0F42\u0F66';
+   const rv2=[['Thai without spaces',TH.repeat(8)],['Thai with ZWSP',(TH+'\u200B').repeat(8)],['Tibetan',TB.repeat(6)],['Khmer',KH.repeat(6)]];
+   const pl2=await e17(async L=>{const P=__fp,css='Arimo, Arial, Helvetica, "Liberation Sans", sans-serif';return L.map(([nm,t])=>{const r=P.picPlan({d:t,rtl:false,css,bold:false,italic:false,kern:'none',size:12},4);return {nm,n:r&&r.length,max:r&&Math.max(...r.map(x=>x.t.length)),ok:!!r&&r.every((x,k)=>k===0?x.b0===0:x.b0>=r[k-1].b0)&&r.at(-1).b1===4,txt:r&&r.map(x=>x.t).join('')};});},rv2);
+   ok('picPlan cuts a left-to-right shaping run over 63 units between clusters (Thai, Thai with ZWSP, Tibetan, Khmer): several pieces of at most 63 units, edges in order, the text kept without the removed characters',pl2.every((r,i)=>r.n>1&&r.max<=63&&r.ok&&r.txt===rv2[i][1].replace(/\u200B/g,'').normalize('NFC')),pl2);
+   await e17(L=>{const f=__f,p=f.App.pages[0];f.History.push('Long runs');
+    p.objs=L.map(([nm,t],i)=>({id:'rl'+i,type:'text',text:t,font:'sans',size:10,color:'#000000',align:'left',lh:1.2,pad:2,auto:false,x:30,y:30+i*50,w:520,h:30,rot:0}));f.markDirty();f.objsChanged(p);},rv2);
+   const [dRl]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
+   const fRl=path.join(D7,'long-runs.pdf');await dRl.saveAs(fRl);
+   const FRl=facts(fRl,{t3:1,inkx:{boxes:rv2.map((r,i)=>[0,30,30+i*50,560,60+i*50])}}),tuRl=Object.entries(Object.values(FRl.t3||{})[0]?.tu||{}).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),tsRl=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   ok('saved, each long run is several glyphs of at most 63 units, no "?" note in the toast, ink in every line, and the glyph texts together hold each run (without U+200B)',tuRl.length>=8&&tuRl.every(t=>t.length<=63)&&!/became/.test(tsRl)&&(FRl.inkx||[]).length===4&&FRl.inkx.every(r=>r.file&&r.file.l!=null)&&rv2.every(([nm,t])=>tuRl.join('').includes(t.replace(/\u200B/g,'').normalize('NFC'))),[tuRl.map(t=>t.length),tsRl,FRl.inkx]);
+   await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
+   const kr4=await e17(()=>{const o=Element.prototype.remove,r=[];Element.prototype.remove=function(){if(this.tagName==='SPAN'&&this.style.left==='-99999px'){const c=getComputedStyle(this);r.push(c.fontKerning+'/'+c.fontVariantLigatures);}return o.call(this);};try{for(const k of ['none','auto']) __fp.picClusters('Ab',{css:'Arimo, Arial, sans-serif',bold:false,italic:false,kern:k,size:12});}finally{Element.prototype.remove=o;}return r;});
+   ok('the hidden cluster span keeps the kerning asked for (none for a text object) and no ligatures after the font shorthand',kr4.length===2&&kr4[0]==='none/none'&&kr4[1]==='auto/none',kr4);}
   }
   /* ----- A PDF in a font that holds Hebrew and Arabic (v1.4.1, C5, C7): an edit is shown and saved without the PDF's font, its text as pictures ----- */
   {
