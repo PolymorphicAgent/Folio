@@ -212,6 +212,23 @@ ObjTypes.measure={
     if(k==='lab') MeasureT.labelDrag(e,v,p,o);
     else if(/^c\d+$/.test(k)) MeasureT.cornerDrag(e,v,p,o,+k.slice(1));
   },
+  /* A double-click: within 8 screen px of a side of a perimeter or area it adds a corner there (where the press landed, read from lastDown, since
+     the three callers of Hooks.objDbl pass no event); a refused insert (on a dot, at a side's end) does nothing; elsewhere it opens the comment */
+  dbl(o,p){
+    const d=lastDown&&performance.now()-lastDown.t<800?lastDown:null,v=d&&viewOf(p);
+    if(v&&!o.locked&&(o.kind==='perim'||o.kind==='area')){
+      const Q=clientToNative(v,d.x,d.y),P=mAbs(o),E=mNearestEdge(P,mClosed(o.kind,P),Q.x,Q.y),z=Math.max(0.2,App.z||1);
+      if(E&&E.d*z<=8){
+        const r=mInsertCorner(o.kind,P,Q.x,Q.y,8/z);
+        if(r){
+          History.push('Add corner');MeasureT.refit(o,r.P);MeasureT.corner=null;MeasureT.swallowAt=performance.now();
+          objsChanged(p);bus.emit('geom');Overlay.update();
+        }
+        return;
+      }
+    }
+    if(o.ann) CmPop.open(o,p);
+  },
   cmIcon:o=>o.kind==='area'?'marea':o.kind==='perim'?'mperim':'mdist',
   cmQuote:o=>`${M_KIND[o.kind]||'Distance'}: ${mText(o.kind,o.pts||[],App.mscale)}`
 };
@@ -249,6 +266,18 @@ const MeasureT={
     const c=this.corner;if(!c) return null;
     const o=Sel.ids.size===1&&Sel.ids.has(c.id)?Sel.p?.objs.find(x=>x.id===c.id):null;
     return o&&o.type==='measure'&&!o.locked&&c.i<mCorners(o.kind,mAbs(o))?c:null;
+  },
+  /* The selected corner taken away (Delete, Backspace, the bar's button): true when it handled the key, with a flash when too few corners would be left */
+  removeCorner(){
+    const c=this.selCorner();if(!c) return false;
+    const p=Sel.p,o=p.objs.find(x=>x.id===c.id),P=mAbs(o),Q=mRemoveCorner(o.kind,P,c.i);
+    if(!Q){
+      flash(o.kind==='dist'?'A distance keeps both ends':o.kind==='area'||mClosed(o.kind,P)?'This shape needs at least 3 corners':'A perimeter needs at least 2 corners');
+      return true;
+    }
+    History.push('Remove corner');this.refit(o,Q);this.corner=null;
+    objsChanged(p);bus.emit('geom');Overlay.barKey='';Overlay.update();
+    return true;
   },
   down(e,hit,kind){
     if(App.pinching||!hit?.p||!hit.v||Drag.cur) return;
@@ -379,6 +408,29 @@ group('comment').items.push({id:'measure',label:'Measure',items:['mdist','mperim
 bus.on('reset',()=>{MeasureT.clear();App.mscale={...M_DEF};});
 bus.on('doc',()=>MeasureT.legacy());
 for(const ev of ['sel','reset','tool']) bus.on(ev,()=>{MeasureT.corner=null;});
+/* The press right after a double-click that added a corner is swallowed (one arriving within 50 ms), so a wobble can't move the measurement */
+{
+  const od0=Hooks.overlayDown;
+  Hooks.overlayDown=function(e){
+    const s=MeasureT.swallowAt;MeasureT.swallowAt=0;
+    if(s&&performance.now()-s<50) return true;
+    return od0.call(this,e);
+  };
+  for(const k of ['delete','backspace']){
+    const prev=Keys.m.get(k).fn;
+    Keys.bind(k,e=>{if(canEdit()&&MeasureT.removeCorner()) return;return prev(e);});
+  }
+  const esc0=Hooks.escapeFirst;
+  Hooks.escapeFirst=function(){
+    if(MeasureT.selCorner()){MeasureT.corner=null;Overlay.update();return true;}
+    return esc0.call(this);
+  };
+  const bk0=Hooks.barKey;
+  Hooks.barKey=function(){return bk0.call(this)+(MeasureT.selCorner()?'mc':'');};
+  BarHooks.push((b,btn,items,p,one)=>{
+    if(one?.type==='measure'&&one.kind!=='dist'&&MeasureT.selCorner()) b.append(btn('trash','Remove corner',()=>MeasureT.removeCorner(),true));
+  });
+}
 /* Saving: Line, PolyLine and Polygon annotations with the measurement as their text, a /Measure dictionary for viewers
    that read it, and an appearance drawn as on screen */
 PageOps.prototype.measure=async function(o,P,t){

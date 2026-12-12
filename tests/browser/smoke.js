@@ -5548,6 +5548,65 @@ print(json.dumps(out))`);
    const FS=facts(fS,{}),aS=FS.annx[0].find(a=>a.s==='/Polygon'),expS=sS.P.map((v,i)=>i%2?v3S[1]-v:v+v3S[0]);
    ok('a saved measurement after a corner drag: /Vertices are the dragged points',!!aS&&aS.v.length===6&&aS.v.every((v,i)=>Math.abs(v-expS[i])<0.02)&&sS.P[4]>190,[aS?.v,expS]);
    await pQ.close();}
+  /* ----- v1.6.0 step 2b: a double-click adds a corner, Delete removes one (B4, B5) ----- */
+  {const pR=await b.newPage({viewport:{width:1300,height:900}});pR.on('pageerror',e=>errs.push(e.message));
+   await pR.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eR=(f,a)=>pR.evaluate(f,a);
+   await pR.goto('http://127.0.0.1:'+HP+'/index.html');await pR.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcR]=await Promise.all([pR.waitForEvent('filechooser'),pR.click('#hmain .tile[data-act="open"]')]);await fcR.setFiles(path.join(D7,'test.pdf'));
+   await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
+   const selR=async(kind,P,extra)=>eR(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);if(extra) Object.assign(o,extra);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
+   const domR=()=>eR(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c),on:document.querySelectorAll('#selo .so-md.on').length,bar:[...document.querySelectorAll('#selo .so-bar button')].map(x=>x.getAttribute('aria-label'))};});
+   const getR=id=>eR(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o?{P:__fm.mAbs(o),u:__f.History.undo.length,n:__f.App.pages[0].objs.length,pop:!!document.querySelector('.cm-pop'),st:document.querySelector('#status').textContent,sel:[...__f.Sel.ids].join()}:null;},id);
+   /* a real double-click on a side's midpoint adds a corner there; a 2-3 px wobble on the second press leaves every corner where it was */
+   const idR=await selR('perim',[100,300,200,300,200,380]);let dR=await domR();const r0=await getR(idR);
+   const mx=(dR.dots[0][0]+dR.dots[1][0])/2,my=(dR.dots[0][1]+dR.dots[1][1])/2;
+   await pR.mouse.move(mx,my);await pR.mouse.down();await pR.mouse.up();await pR.mouse.move(mx+1,my+1);await pR.mouse.down({clickCount:2});await pR.mouse.move(mx+3,my+2,{steps:3});await pR.mouse.up({clickCount:2});await pR.waitForTimeout(300);
+   let r1=await getR(idR);
+   ok('a double-click on a perimeter\u2019s side adds a corner there, with the others unmoved even after a wobble, as one undo step; no comment pop-up',r1.P.length===8&&r1.P[0]===100&&r1.P[1]===300&&r1.P[6]===200&&r1.P[7]===380&&r1.P[4]===200&&Math.abs(r1.P[3]-300)<0.01&&Math.abs(r1.P[2]-150)<4&&r1.u===r0.u+1&&!r1.pop,[r0,r1]);
+   /* a double-click on a dot adds nothing and opens nothing */
+   dR=await domR();await pR.mouse.dblclick(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(300);const r2=await getR(idR);
+   ok('a double-click on a corner dot adds no corner and opens no comment',r2.P.join()===r1.P.join()&&r2.u===r1.u&&!r2.pop,[r1,r2]);
+   /* a click on a dot, then Delete: the corner goes (one step), and the bar offers the same button */
+   await pR.mouse.click(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(200);dR=await domR();
+   ok('a selected corner shows a Remove corner button on the bar',dR.on===1&&dR.bar.includes('Remove corner'),dR);
+   await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r3=await getR(idR);dR=await domR();
+   ok('Delete removes the selected corner (one undo step) and leaves the measurement selected',r3&&r3.P.length===6&&r3.P.join()===[100,300,200,300,200,380].join()&&r3.u===r1.u+1&&r3.sel===idR&&dR.on===0&&!dR.bar.includes('Remove corner'),[r3,dR]);
+   /* at 2 corners Delete leaves it and says why; the bar's button does the same as Delete */
+   await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);dR=await domR();
+   await pR.click('#selo .so-bar [aria-label="Remove corner"]');await pR.waitForTimeout(250);const r4=await getR(idR);dR=await domR();
+   await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r5=await getR(idR);
+   ok('the bar\u2019s Remove corner works like Delete; at the minimum of 2 corners Delete leaves it and flashes',r4.P.length===4&&r4.u===r3.u+1&&r5&&r5.P.join()===r4.P.join()&&r5.u===r4.u&&/at least 2 corners/.test(r5.st),[r4,r5]);
+   /* with no corner selected Delete deletes the measurement; Escape clears a selected corner first */
+   dR=await domR();await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Escape');await pR.waitForTimeout(150);
+   const r6=await getR(idR),d6=await domR();await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r7=await getR(idR);
+   ok('Escape clears the selected corner first and keeps the measurement; Delete with no corner selected deletes it',d6.on===0&&r6&&r6.sel===idR&&r7===null,[d6,r6,r7]);
+   /* a selected corner, then Lock, then Delete: nothing is removed and the lock flash shows */
+   const idL=await selR('perim',[100,300,200,300,200,380,100,380]);dR=await domR();await pR.mouse.click(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(150);
+   await eR(id=>{const p=__f.App.pages[0];p.objs.find(x=>x.id===id).locked=true;__f.objsChanged(p);},idL);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r8=await getR(idL);
+   ok('a corner selected, then Lock, then Delete: the corner count is unchanged and the lock message shows',r8&&r8.P.length===8&&/locked/.test(r8.st),r8);
+   /* a double-click away from every side opens the comment; so does one on a distance */
+   const idD=await selR('dist',[100,500,260,500]);dR=await domR();const r9=await getR(idD);
+   await pR.mouse.dblclick((dR.dots[0][0]+dR.dots[1][0])/2,dR.dots[0][1]);await pR.waitForTimeout(300);const r10=await getR(idD);
+   ok('a double-click on a distance opens its comment',r10.pop&&r10.P.join()===r9.P.join()&&r10.u===r9.u,[r9,r10]);
+   await pR.keyboard.press('Escape');
+   const idA=await selR('area',[80,620,200,630,170,720]);dR=await domR();const a0=await getR(idA);
+   await pR.mouse.dblclick(dR.dots[0][0]+(dR.dots[2][0]-dR.dots[0][0])*0.3+60,dR.dots[0][1]+(dR.dots[2][1]-dR.dots[0][1])*0.3+20);await pR.waitForTimeout(300);const a1=await getR(idA);
+   ok('a double-click inside an area, away from its sides, opens the comment and adds no corner',a1.pop&&a1.P.length===a0.P.length&&a1.u===a0.u,[a0,a1]);
+   await pR.keyboard.press('Escape');
+   /* a closed perimeter: n-1 dots, a corner inserted on its closing side, and removing corner 0 closes it again on the new first point */
+   const idK=await selR('perim',[100,300,200,300,200,380,100,380,100,300]);dR=await domR();
+   await pR.mouse.dblclick((dR.dots[3][0]+dR.dots[0][0])/2,(dR.dots[3][1]+dR.dots[0][1])/2);await pR.waitForTimeout(300);const k1=await getR(idK);
+   dR=await domR();await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const k2=await getR(idK);
+   ok('a closed perimeter: a double-click on its closing side adds a corner, and removing corner 0 closes it again on the new first point',k1.P.length===12&&k1.P[0]===k1.P[10]&&Math.abs(k1.P[8]-100)<0.01&&Math.abs(k1.P[9]-340)<4&&k2.P.length===10&&k2.P[0]===k2.P[8]&&k2.P[1]===k2.P[9]&&k2.P[0]===200&&k2.P[1]===300,[k1,k2]);
+   /* a double tap on a selected measurement doesn't zoom the page (the dots and the box keep the tap) */
+   const zT=await eR(()=>{const d=document.querySelector('#desk'),so=document.querySelector('#selo .so-box'),r=so.getBoundingClientRect(),z0=__f.App.z,mk=(t,x,y)=>new PointerEvent(t,{pointerType:'touch',isPrimary:true,pointerId:7,bubbles:true,clientX:x,clientY:y});
+     const x=r.left+r.width/2,y=r.top+r.height/2;for(let i=0;i<2;i++){so.dispatchEvent(mk('pointerdown',x,y));so.dispatchEvent(mk('pointerup',x,y));}
+     return new Promise(res=>setTimeout(()=>res([z0,__f.App.z]),300));});
+   ok('a double tap on a selected measurement doesn\u2019t zoom the page',zT[0]===zT[1],zT);
+   await pR.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

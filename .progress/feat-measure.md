@@ -458,12 +458,12 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - the corner drag: Drag.track, the 2 px threshold, History, the readout, the corner selection on a click, the cancel;
   - every point goes through MeasureT.pick(v,p,q,ev,opt), which from this step takes the fixed neighbour and applies Shift (mSnap) itself (it snaps to nothing until step 3; it reads Shift from its event until C7 brings the live modifier state);
   - no caller calls mSnap directly: the corner drag passes the raw point, and so do the Distance drag and the Perimeter and Area presses (measure.js:119, 133, 142), which move onto pick in this step.
-- [ ] B4 Double-click (M2):
+- [x] B4 Double-click (M2):
   - add a corner near an edge, through lastDown, with the guards;
   - the press's Drag.move swallowed after an insert;
   - elsewhere, CmPop.open;
   - the desk's double-tap zoom skipped for a tap in #selo on one selected measurement.
-- [ ] B5 Remove a corner (M2): MeasureT.selCorner(), Delete and Backspace, the bar's 'Remove corner', Escape first, the minimums' flash.
+- [x] B5 Remove a corner (M2): MeasureT.selCorner(), Delete and Backspace, the bar's 'Remove corner', Escape first, the minimums' flash.
 - [ ] B6 The Inspector (M3): geo with X and Y of the first point (display coordinates), Length for a distance, the values for a perimeter and an area, and 'Set the scale from this measurement'.
 - [ ] B7 MeasureT.setScale (M3), used by the Scale dialog, calAsk and the button.
 - Checks:
@@ -729,9 +729,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 1c (A6, A7, A8): dialog() calls setTool('mdist') before setting cal (C2-5); the /Measure C factors use mNF; Contents is the measurement's text, then the comment's text on a new line; objects.js passes (o,s,b) to scaled(), and ObjTypes.measure.scaled scales the points stashed on b about the box's centre, refits, scales lab. Smoke section 'v1.6.0 step 1c' in part 2 (4 checks; the C2-5 check fails on the old code; S-measure-25, C2-8 and the comment are checked on the new code only). Step 1 is complete.
 - Step 2a (B1, B2, B3): the pure mClosed, mCorners, mMoveCorner, mNearestEdge, mInsertCorner (returns {P,i,x,y} or null; the caller checks the 8 px edge test with mNearestEdge first), mRemoveCorner, mSetLength, mParseLen, mCalibArea and mLabelBox (R swaps the sides) in the math block (unit rows; page.py's __fm line has them); ObjTypes.measure.ownOutline with the objects.js test, the outline hook (root .so-mroot with data-k, dots .so-md data-h cN, grip .so-ml data-h lab, CSS before the marker) and resizeDrag; MeasureT.pick(v,p,q,ev,opt{ref}) (Shift only, the one place Distance, Perimeter, Area and hover pick a point), MeasureT.cornerDrag, MeasureT.selCorner() and MeasureT.corner (cleared on sel, reset, tool). Smoke section 'v1.6.0 step 2a' in part 2 after step 1c.
 - Not yet (superseded): The double-tap zoom guard for a tap in #selo on one selected measurement belongs to step 2 (the corner dots).
+- Step 2b (B4, B5): ObjTypes.measure.dbl (insert within 8 screen px of a side via lastDown, a refused insert does nothing, else CmPop.open); MeasureT.swallowAt with a Hooks.overlayDown wrapper (50 ms); view2.js's double-tap zoom skips a tap in #selo on one selected measurement; MeasureT.removeCorner() with wrapped delete/backspace keys, Hooks.escapeFirst, Hooks.barKey and a BarHooks 'Remove corner' button (not for a distance); flash texts 'A distance keeps both ends', 'This shape needs at least 3 corners', 'A perimeter needs at least 2 corners'. Smoke section 'v1.6.0 step 2b' in part 2 (11 checks; part 2 passes, 495/0). Not seen failing on old code (the behaviours did not exist).
 
 ## Next step
-Step 2b: B4 (double-click add a corner, the swallowed press, the double-tap zoom guard in #selo), B5 (remove a corner: selCorner() exists already, with MeasureT.corner cleared on 'sel', 'reset' and 'tool'), B6 (the Inspector), B7 (MeasureT.setScale). Then the rest of step 2's browser checks (S-measure-24, X on a turned page, Length, improvement C, screenshots of the Inspector, also at 2560 px).
+Step 2c: B6 (the Inspector), B7 (MeasureT.setScale). Then the rest of step 2's browser checks (S-measure-24, X on a turned page, Length, improvement C, screenshots of the Inspector, also at 2560 px).
 
 ## Gotchas
 - mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
