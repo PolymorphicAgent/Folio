@@ -497,7 +497,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 
 ## Review round 1 (the Opus review's 14 confirmed findings; details and the main session's decisions in the main session's scratchpad file rv141_r1_fixes.md, path in the fix round's prompt)
 Group A, what becomes a picture:
-- [ ] RV1 (must-fix) the shaping test starts a run by Script (sc), extends it by Script_Extensions (scx): CJK punctuation, U+202F, U+02BC and combining accents stay text, PDF fonts stay
+- [x] RV1 (must-fix) the shaping test starts a run by Script (sc), extends it by Script_Extensions (scx): CJK punctuation, U+202F, U+02BC and combining accents stay text, PDF fonts stay
 Group B, slicing and the cluster texts:
 - [ ] RV2 (must-fix) a left-to-right shaping run over 63 units is sliced between clusters, not one "?"
 - [ ] RV3 a ZWNJ or ZWJ inside a right-to-left stretch stays in the ToUnicode text (stripped only at a glyph text's end)
@@ -554,7 +554,7 @@ Group F, the gate, the roadmap's claims, the docs:
 - Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
 
 ## Next step
-Review round 1, group A (RV1).
+Review round 1, group A (RV1) done: PU_RX.shape and picShaped use Script (sc); shapeOf holds sc and scx per script, scx only extends a run. Unit rows (3 fail without the fix) and a smoke.js PdfFonts.use check (part 2, 539/0; not mutated back out, it rests on the same picShaped the unit rows prove). No docs mention the test. Next: group B (RV2).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

@@ -193,8 +193,8 @@ const PU_RX={
   rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u0640\u066D\u06D4\u07FA\uFDFC]/,/* strong R or AL outside the letters: the Arabic tatweel and rial sign are Common, not Arabic, to the script test */
   an:/[\u0600-\u0605\u0660-\u0669\u066B\u066C\u06DD\u08E2\u{10E60}-\u{10E7E}]/u,/* Arabic-indic digits and signs (bidi class AN) */
   letter:/[\p{L}\p{Nl}\u200E]/u,
-  shape:new RegExp('[\\p{scx='+puSc(PU_SHAPE_SC,'scx').join('}\\p{scx=')+'}]','u'),
-  shapeOf:puSc(PU_SHAPE_SC,'scx').map(x=>new RegExp('[\\p{scx='+x+'}]','u')),
+  shape:new RegExp('[\\p{sc='+puSc(PU_SHAPE_SC,'sc').join('}\\p{sc=')+'}]','u'),/* starts a shaping run: the Script property, so CJK punctuation, U+202F and combining accents (Common or Inherited) don't */
+  shapeOf:puSc(PU_SHAPE_SC,'sc').map(x=>({sc:new RegExp('[\\p{sc='+x+'}]','u'),scx:new RegExp('[\\p{scx='+x+'}]','u')})),/* scx only extends a run that has started, so a danda after a Devanagari letter still joins */
   gone:/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u2060\uFEFF\u2028\u2029]/g,/* never drawn, whatever the context */
   bidi:/^[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* a bidi control: dropped outside a stretch, kept for drawing inside one */
   explicit:/^[\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* the ones that make the rest of the line one stretch */
@@ -249,7 +249,7 @@ function picUnits(line,has){
     if(R.gap.test(g)){add('gap',g,g);continue;}
     if(g==='\t'||g==='\n'||g===' '){add('text',g,g);continue;}
     if(R.shape.test(g)){
-      const rx=R.shapeOf.find(x=>x.test(g));let j=i;
+      const rx=R.shapeOf.find(x=>x.sc.test(g)).scx;let j=i;
       while(j+1<C.length&&(a<0||j+1<a||j+1>=b)&&!C[j+1].b&&rx.test(C[j+1].g)) j++;
       const s=C.slice(i,j+1).map(x=>x.g).join('');
       out.push({k:'pic',s,d:s,rtl:false});i=j;continue;

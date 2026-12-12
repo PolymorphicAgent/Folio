@@ -4645,6 +4645,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const S1=await e17(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>{const I=__fg.PdfFonts.of(o),u=__fg.PdfFonts.use(o);return {t:o.text,pf:!!o.pf,I:!!I,use:!!u,css:__f.fontOf?__f.fontOf(o).css:null,show:I?__fp.picUnits(o.text,g=>true).map(x=>x.k).join():null};}));
    const hb=S1.find(x=>/\u05E9/.test(x.t)),ar=S1.find(x=>/\u0645/.test(x.t));
    ok('an edit of the Hebrew and the Arabic line of a DejaVu PDF: the objects keep o.pf (the font comes back when the text goes), but PdfFonts.use leaves the PDF font out',!!hb&&!!ar&&hb.pf&&hb.I&&!hb.use&&ar.pf&&ar.I&&!ar.use,S1);
+   {const rv1=await e17(()=>{const P=__fg.PdfFonts,of0=P.of,mp=new Map();for(const c of ['\u4F60','\u597D','\u3002','\u3001','e','\u0301','\u0915']) mp.set(c,{f:c,w:1});const I={ln:'rv1font',map:mp},o={text:''},r={};P.of=()=>I;try{for(const [k,t] of [['han','\u4F60\u597D\u3002'],['comma','\u4F60\u3001\u597D'],['accent','e\u0301'],['deva','\u0915']]){o.text=t;P.uc&&P.uc.clear();r[k]=!!P.use(o);}}finally{P.of=of0;P.uc&&P.uc.clear();}return r;});
+   ok('PdfFonts.use keeps a PDF font that maps Han and CJK punctuation or a combining accent, and drops it for a Devanagari letter',rv1.han&&rv1.comma&&rv1.accent&&!rv1.deva,rv1);}
    /* the Arabic line holds lam-alef; the screen is photographed before the save: the ink of the file must sit where the screen's ink does */
    await p17.keyboard.press('Control+0');await p17.addStyleTag({content:'#selo,.ly-find,.ly-ocr{visibility:hidden!important}'});
    await e17(()=>{document.querySelector('#pages>.pw').scrollIntoView({block:'start'});});await p17.waitForTimeout(900);

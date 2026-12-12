@@ -462,6 +462,11 @@ ok('move to the end',moveIdx(5,[2],5).join()==='0,1,3,4,2');
  ok('picUnits: \u0141 and \u0151 are pictures for a standard-font object and text when has() says a twin holds them',K('a\u0141\u0151')==='t:a|p:\u0141|p:\u0151'&&K('a\u0141\u0151',twin)==='t:a\u0141\u0151');
  ok('picUnits: a Devanagari conjunct word and a Thai word are one unit each',J(U('\u0915\u094D\u0937\u093F').map(u=>[u.k,u.s,u.rtl]))===J([['pic','\u0915\u094D\u0937\u093F',false]])&&K('x \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35 y')==='t:x |p:\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35|t: y'&&K('\u0915\u0916\u0964\u0916')==='p:\u0915\u0916\u0964\u0916');
  ok('picUnits: two shaping words apart are two units; two scripts side by side too',K('\u0915\u0916 \u0917')==='p:\u0915\u0916|t: |p:\u0917'&&K('\u0915\u0916\u0E01\u0E02')==='p:\u0915\u0916|p:\u0E01\u0E02');
+ ok('picShaped: CJK punctuation, U+202F, U+02BC and combining accents are not shaped, letters of shaping scripts are',['\u3002','\u3001','\u300A','\u202F','\u02BC','\u0301','\u0308'].every(c=>!picShaped(c))&&!picShaped('e\u0301')&&picShaped('\u0915')&&picShaped('\u0E01')&&picShaped('\u0915\u0301')&&picShaped('\u0964')===false);
+ const all0=g=>true;
+ ok('picUnits: Han text with CJK punctuation and a decomposed accent stay text when the font has them',K('\u4F60\u597D\u3002',all0)==='t:\u4F60\u597D\u3002'&&K('e\u0301',all0)==='t:e\u0301'&&K('a\u02BCb',all0)==='t:a\u02BCb');
+ ok('picUnits: a danda after a Devanagari letter still joins its unit',K('\u0915\u0964',all0)==='p:\u0915\u0964'&&K('\u0915\u0916\u0964\u0916',all0)==='p:\u0915\u0916\u0964\u0916');
+ {ok('picUnits: a GFAST string with U+02BC gives the same runs through planRuns and txRuns',GFAST.test('a\u02BCb')&&planRuns('a\u02BCb',all0,null,null).map(r=>r.s).join()===txRuns('a\u02BCb',1,null,null,()=>0).map(r=>r.s).join());}
  const AR='\u0645\u0631\u062D\u0628\u0627',HE='\u05E9\u05DC\u05D5\u05DD',AR2='\u0639\u0627\u0644\u0645';
  ok('picUnits: an Arabic word and lam-alef are one right-to-left unit each',J(U(AR).map(u=>[u.k,u.s,u.rtl]))===J([['pic',AR,true]])&&J(U('\u0644\u0627').map(u=>[u.k,u.s,u.rtl]))===J([['pic','\u0644\u0627',true]]));
  ok('picUnits: digits after the Arabic go inside the stretch, digits before it stay outside',K(AR+' 123')==='p:'+AR+' 123'&&K('123 '+AR)==='t:123 |p:'+AR);
