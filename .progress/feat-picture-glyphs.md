@@ -495,6 +495,30 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
   - A stretch over 256 em: "?" counted, and a valid file.
 - [x] E5 The checkpoint sample: make sure B7b writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored), and name them in testing.md. The main session sends them to the user at checkpoint 2.
 
+## Review round 1 (the Opus review's 14 confirmed findings; details and the main session's decisions in the main session's scratchpad file rv141_r1_fixes.md, path in the fix round's prompt)
+Group A, what becomes a picture:
+- [ ] RV1 (must-fix) the shaping test starts a run by Script (sc), extends it by Script_Extensions (scx): CJK punctuation, U+202F, U+02BC and combining accents stay text, PDF fonts stay
+Group B, slicing and the cluster texts:
+- [ ] RV2 (must-fix) a left-to-right shaping run over 63 units is sliced between clusters, not one "?"
+- [ ] RV3 a ZWNJ or ZWJ inside a right-to-left stretch stays in the ToUnicode text (stripped only at a glyph text's end)
+- [ ] RV4 the hidden span keeps its font-kerning and font-variant-ligatures after the font shorthand
+Group C, right-to-left pictures:
+- [ ] RV5 mirroring from the measured layout (a closing bracket at a stretch's end)
+- [ ] RV6 colour per piece: a right-to-left stretch is cut at its emoji, letters take the text colour, emoji keep theirs
+Group D, redaction:
+- [ ] RV7 (must-fix) a document-wide pass blanks cleared codes no holder draws (other pages, group forms, /AP), Extract's record-only pass included
+- [ ] RV8 (must-fix) a split picture's head and tail are redacted together
+Group E, the writers' checks:
+- [ ] RV9 the inline gap's TJ number is checked
+- [ ] RV10 the garden inline edit is checked to be inline (pool Tf inside the line's BT, no cover, no extra BT)
+- [ ] RV11 the header's word after the vowelled Arabic is measured against the screen
+- [ ] RV12 the form field's '?' notes: Print's plural, Page images, Text export, the field's /AP
+- [ ] RV13 the watermark's pictures use the browser's default kerning, as the screen does
+Group F, the gate, the roadmap's claims, the docs:
+- [ ] RV14 the font gate: testing.md says what the code does; one picGate skips the later colour and pixel rows
+- [ ] RV15 a flag row and a Find row; the roadmap's Tests line lists only what exists
+- [ ] RV16 docs nits (testing.md counts, tolerances and fallback; the tour step's wording; unit kinds; lineRefine; 'can edit it'; status.md's limits, including the inline ppem limit)
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - The sample file checkpoint2-sample.pdf, with numbered lines and its expected text. Per line number: how it looks, and what copying gives, in Acrobat Reader, a phone's viewer and macOS Preview (optional). The same for the user's own saved emoji, Chinese, Arabic, Hebrew and Hindi text.
 - Firefox's PDF viewer (PDF.js 5) on such a file: vowelled Arabic or pointed Hebrew copied glued to the text before it, and brackets in Arabic copied swapped (the known limits).
@@ -530,9 +554,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 - Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
 
 ## Next step
-Opus review (main session).
-
-Wrap-up (step 6, test run and docs): done. Counts from this lane's own run at the branch head: unit 694 passed, 0 failed; server 64 passed, 0 failed; browser (mode 3, none known, known-failures.json {}) 1189 passed, 0 failed (935 s). README: the emoji line moved from 'Coming in version 2.0' into 'What it does' (Edit); the other docs were already landed in step 5.
+Review round 1, group A (RV1).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
