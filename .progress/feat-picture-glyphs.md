@@ -485,7 +485,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
   - the roadmap's v1.4.1 section: the roadmap changes above.
   - README.md, if it lists the limit.
   - audit-2026-12.md: correct S-chars-14's and S-chars-15's line references (the main session ticks them at merge).
-- [ ] E4 Performance and size, measured, then bounded (write both figures down here):
+- [x] E4 Performance and size, measured, then bounded (write both figures down here):
   - 300 distinct Chinese characters in one text object:
     - exactly two pools;
     - 300 pictures drawn (count the rasterizer's draws), and none on a second download of the same document;
@@ -493,7 +493,7 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
     - the save under a loose 30 s (note the idle figure).
   - A ~100 em Arabic line: one picture, no image over 4 MP, and no side over 16,384 px.
   - A stretch over 256 em: "?" counted, and a valid file.
-- [ ] E5 The checkpoint sample: make sure B7b writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored), and name them in testing.md. The main session sends them to the user at checkpoint 2.
+- [x] E5 The checkpoint sample: make sure B7b writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored), and name them in testing.md. The main session sends them to the user at checkpoint 2.
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - The sample file checkpoint2-sample.pdf, with numbered lines and its expected text. Per line number: how it looks, and what copying gives, in Acrobat Reader, a phone's viewer and macOS Preview (optional). The same for the user's own saved emoji, Chinese, Arabic, Hebrew and Hindi text.
@@ -526,8 +526,11 @@ Plan: the roadmap's v1.4.1 section as corrected by the decisions and roadmap cha
 
 - Step 5 (E1 to E3): the tour's Edit page has the emoji step after 'Choose Add text (T)...' (unit row beside the paste row; the existing tour-edit screenshot 'shot-tour-edit-paste.png' shows the page). E2: no Keys.bind combo was added, so Help.sections() and the shortcut sheet are unchanged. E3: text-and-fonts.md ('Picture glyphs (v1.4.1)', G2 and G3 and G17 corrected), pdf-output.md, extending.md (recipe for new writers and v1.4.2), decisions.md (Q11 as Claude's choices), status.md, testing.md, the roadmap's v1.4.1 section, audit line references. README lists no limit, so unchanged.
 
+- Step 5 E4 (smoke part 2, section 'Size and time', before 'Ligature glyphs'): measured on this machine, 300 distinct Han characters at 12 pt in one text object: exactly two pools (254 and 46 glyphs), 300 pictures drawn, 0 on the second download; the file grew to 297 KB (about 1 KB a glyph; bound asserted: under 600 KB); the save took 0.8 to 1.8 s (first run, cold) and the second 0.3 to 0.5 s (bound asserted: 30 s). A 101 em Arabic line at 5 pt: one unit, five slice images (63-unit slices), the largest 0.53 MP and 3,335 px wide, none over 4 MP or 16,384 px; a 303 em line at 1.8 pt gives "?" counted in the Download toast and a valid file. (The facts() error for annotations without /AP in test.pdf is ignored by the check.) Part 2 in mode 3: 538 passed, 0 failed (458 s).
+- Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
+
 ## Next step
-Step 5 (E1 to E5: tour, shortcut sheet note, docs, performance and size figures, the checkpoint sample's name in testing.md). Then the full part 3 and the unit run, and the Opus review.
+Step 5 is done. Next: the Opus review, then the main session's merge preparation (main merged in, FOLIO_BUILD, root folio.html, roadmap line, audit ticks).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
