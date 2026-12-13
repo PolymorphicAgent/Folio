@@ -803,7 +803,7 @@ Object.assign(PdfWriter.prototype,{
       catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
     }
   },
-  /* A page that leaves the save (deleted, left out, saved as a picture; RV35, RV36): every code of each Folio pool font it lists goes into picClr, a font
+  /* A page that leaves the save (deleted, left out, saved as a picture; RV35, RV36): every code (with a procedure; code 32 has none) of each Folio pool font it lists goes into picClr, a font
      listed by its /Resources (own or inherited), by the forms its /XObject entries list (recursively, through each form's own /Resources), and, with
      annots, by the forms of its annotations' appearances. No content is read. Recording a code nobody drew is safe: blankPicFonts keeps every code a
      saved page, form or appearance still draws (and every code of the fonts a holder it can't read lists), so only glyphs nothing draws go.
@@ -817,13 +817,13 @@ Object.assign(PdfWriter.prototype,{
       if(fonts) for(const [,fr] of fonts.entries()){
         const d=pLook(ctx,fr,PDFDict);
         if(!d||!(fr instanceof PDFRef)||pName(d.get(pNm('Subtype')))!=='Type3'||!RP_FONT.test(pName(d.get(pNm('Name'))))) continue;
-        const fc=ctx.lookup(d.get(pNm('FirstChar'))),w=pLook(ctx,d.get(pNm('Widths')),PDFArray);
-        if(!fc?.asNumber||!w) continue;
+        const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict);
+        if(!cp) continue;
         const fp=(own&&this.picCopy?.get(fr.tag))||this.picFp(d,ctx);
         if(!fp) continue;
         const S=M();
         if(!S.has(fp)) S.set(fp,new Set());
-        for(let i=0;i<w.size();i++) S.get(fp).add(fc.asNumber()+i);
+        for(const [k] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText());if(m) S.get(fp).add(+m[1]);}/* the codes it has procedures for, code 32 has none */
       }
       const xo=r&&pLook(ctx,r.get(XO),PDFDict);
       if(xo) for(const [,q] of xo.entries()) form(ctx.lookup(q));
@@ -932,9 +932,12 @@ Object.assign(PdfWriter.prototype,{
       for(const [tag,ref] of M){
         const x=drawn.get(tag);
         if(x?.all) continue;
-        const clear=[...this.picClr.get(fp)].filter(c=>!x?.codes.has(c)).sort((p,q)=>p-q);
+        const d=pLook(ctx,ref,PDFDict),cp=d&&pLook(ctx,d.get(pNm('CharProcs')),PDFDict),has=new Set();
+        if(cp) for(const [k] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText());if(m) has.add(+m[1]);}
+        /* only codes this object has a procedure for: a code none has (32, in the /Widths gap) would make picBlank refuse the whole font */
+        const clear=[...this.picClr.get(fp)].filter(c=>has.has(c)&&!x?.codes.has(c)).sort((p,q)=>p-q);
         if(!clear.length) continue;
-        const d=pLook(ctx,ref,PDFDict),nd=d&&this.picBlank(ref,d,clear);
+        const nd=d&&this.picBlank(ref,d,clear);
         if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
         for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
       }
