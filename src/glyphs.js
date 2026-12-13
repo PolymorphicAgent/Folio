@@ -151,8 +151,9 @@ function planRuns(s,has,I,T){
    A unit (a string no font holds, or a right-to-left stretch, or a shaping run) is drawn on a canvas of its own with the object's font
    stack, twice (a black fill, then white); picBitmap turns the passes into the pieces a Type3 font holds. A piece is {w, box, kind, ...}:
    w the advance and box [llx,lly,urx,ury] the image's place, in thousandths of an em, kind 'd0' (color: RGB with an alpha) or 'd1' (a 1-bit
-   mask that takes the text color), with its text for ToUnicode. A unit has one piece, except a right-to-left stretch whose text is over 63
-   UTF-16 units, which is cut into slices at its spaces (Q4d). Everything is synchronous: the caller has awaited document.fonts.load. */
+   mask that takes the text color), with its text for ToUnicode. A unit has one piece, except one whose text is over 63 units (cut at its spaces
+   or between clusters), and a right-to-left stretch holding colour clusters (cut at them, each piece d0 or d1 on its own). A stretch kept in
+   logical order is one piece and mirrors nothing. Cluster texts are picBase'd (joiners kept); picTail strips joiners only at a glyph text's end. Everything is synchronous: the caller has awaited document.fonts.load. */
 const PicR={cv:null,draws:0,fail:false,cache:new Map(),bytes:0};
 const PIC_CACHE_BYTES=96e6,PIC_CACHE_N=2000;
 const picForce=on=>{PicR.fail=!!on;};/* test switch: the rasterizer throws, so every picture falls back to "?" */
@@ -197,7 +198,8 @@ function picCls(g){
 const picCT=g=>picBase(g);/* a cluster's text, whitespace and joiners kept (a joiner is dropped only at the end of a glyph's text) */
 /* The texts of a right-to-left stretch's clusters in the order they appear on screen, left to right (Q4b): each cluster's text is
    picText'd, the characters of a BMP right-to-left cluster reversed, and a neutral cluster (a bracket) between two right-to-left
-   ones mirrored when drawn left of the cluster before it. A stretch of only astral right-to-left clusters stays in logical order (readers don't reverse surrogates).
+   ones mirrored when drawn left of the cluster before it; a leading bracket is decided from the next drawn cluster. A stretch of only astral
+   right-to-left clusters stays in logical order and mirrors nothing (readers don't reverse surrogates).
    Returns [{g,t,x0,x1,i}] in visual order. */
 function picVisual(cl){
   const K=cl.map(c=>picCls(c.g));

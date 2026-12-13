@@ -526,6 +526,8 @@ Group G, redaction of picture glyphs:
 - [x] RV19 the hidden span keeps the canvas's ligatures (no fontVariantLigatures line)
 - [x] RV20 picVisual marks an all-astral right-to-left stretch `logical` and mirrors nothing; picPlan gives one piece or null for it
 - [x] RV21 a leading neutral with no earlier cluster is mirrored when drawn right of the next cluster that takes room
+- [x] RV22 the watermark row's colour clause depends on picGate
+- [x] RV23 glyphs.js comments, testing.md gates and fallback keys, roadmap Tests line
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - The sample file checkpoint2-sample.pdf, with numbered lines and its expected text. Per line number: how it looks, and what copying gives, in Acrobat Reader, a phone's viewer and macOS Preview (optional). The same for the user's own saved emoji, Chinese, Arabic, Hebrew and Hindi text.
@@ -582,6 +584,7 @@ Review round 1, group F (RV14 to RV16) done: smoke.js part 2 has picGate (emoji 
 Review round 2, group G (RV17, RV18) done: streams.js blankPicFonts (listed(), per-tag drawn, form() marks the parent's fonts), picRedact (picCopy). Smoke part 2: rdDo takes a marks callback with a page index and a mid-step (rdForm adds a resource-less form with pdf-lib); rows 'two pages sharing a pool each redact another pictured word' without and with the form. Old streams.js: the first row fails and the form row times out (the save fails); new: part 2 560/0, unit 701/0. With the form, page 1's own fonts (and the original it still lists) stay whole by the decision, so the row checks page 2's own font only; pdf-output.md corrected. Next: group H (RV19 to RV21).
 
 Review round 2, group H (RV19 to RV21) done: glyphs.js picClusters, picVisual, picPlan; smoke.js part 2 rows RV19, RV20, RV21 and the kr4 row ('none/normal', 'auto/normal'); status.md limits. Old glyphs.js: 559/4 failed (RV19, RV20, RV21, kr4); new: part 2 563/0; unit 701/0. Next: group I (RV22, RV23).
+Review round 2, group I (RV22, RV23) done: smoke.js watermark row (colour clause behind picGate; okPx records the skip), facts() fallback gains ap, cs, chars; glyphs.js comments; testing.md gates; roadmap Tests line. No mutation (gate logic). Part 2 run and unit 701/0 checked. Next: nothing in round 2.
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

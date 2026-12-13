@@ -2482,7 +2482,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
-    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],t3:{},grp:[],inkx:[],err:['check_pdf failed'],info:{},found:[],annots:[]};}};
+    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],t3:{},grp:[],inkx:[],err:['check_pdf failed'],info:{},found:[],annots:[],ap:[],cs:[],chars:[]};}};
   const p7=await b.newPage({viewport:{width:1400,height:900}});
   p7.on('pageerror',e=>errs.push(e.message));
   await p7.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -4861,7 +4861,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const [d]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);const fw=path.join(D7,'wm-pics-'+mode+'.pdf');await d.saveAs(fw);
     const FW=facts(fw,{t3:1,grp:1,cs:1,cmp:{png:shW,boxes:[bx.emoji,bx.all]},px:[[0,...bx.emoji]]}),cs=(FW.cs?.[0]||[]).join('\n'),C=FW.cmp||[],t3=Object.values(FW.t3||{})[0],tW=String(FW.text?.[0]||'');
     const dm=Math.max(0,...C.map(([a,c])=>Math.max(...a.map((v,i)=>Math.abs(v-c[i])))));
-    ok('a watermark ('+mode+') with an emoji and an Arabic word is saved as pictures inside its Artifact: a transparency group form drawn under the opacity'+(mode==='behind'?' and Multiply':'')+', the emoji in color (d0 with a soft mask), the Arabic word readable',!!t3&&Object.values(t3.glyphs).some(g=>g.img&&g.img.smask)&&/\/Subtype \/Watermark>> BDC[\s\S]*\bDo\b[\s\S]*EMC/.test(cs)&&(FW.grp||[]).length>=1&&tW.includes('\u0645\u0631\u062D\u0628\u0627')&&!/\?/.test(tW),[FW.err,(FW.grp||[]).length,tW.slice(0,80),cs.slice(0,300)]);
+    ok('a watermark ('+mode+') with an emoji and an Arabic word is saved as pictures inside its Artifact: a transparency group form drawn under the opacity'+(mode==='behind'?' and Multiply':'')+', the emoji in color (d0 with a soft mask), the Arabic word readable',!!t3&&(!picGate||Object.values(t3.glyphs).some(g=>g.img&&g.img.smask))&&/\/Subtype \/Watermark>> BDC[\s\S]*\bDo\b[\s\S]*EMC/.test(cs)&&(FW.grp||[]).length>=1&&tW.includes('\u0645\u0631\u062D\u0628\u0627')&&!/\?/.test(tW),[FW.err,(FW.grp||[]).length,tW.slice(0,80),cs.slice(0,300)]);
     okPx('a watermark ('+mode+'): colours kept, and the box means of the screen and of pdfium\u2019s render agree within 45, the emoji\u2019s box leaning to yellow-red (R above B)',C.length===2&&dm<45&&FW.px[0][1]>FW.px[0][3]+10,[dm,C,FW.px]);
    }
    /* RV13: a picture in a watermark is drawn with the browser's default kerning, as the .wm-t on screen has it: a kerned Latin word inside an Arabic stretch has the screen's width */
