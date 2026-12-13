@@ -15,7 +15,7 @@ Object.assign(ICONS,{
 /* ===== Measurement math (pure, unit-tested) ===== */
 /* Points per unit */
 const M_UNITS={pt:1,in:72,ft:864,yd:2592,mi:4561920,mm:72/25.4,cm:72/2.54,m:7200/2.54,km:7200000/2.54};
-const M_DEF={pv:1,pu:'in',rv:1,ru:'in',prec:2};
+const M_DEF={pv:1,pu:'in',rv:1,ru:'in',prec:2,rnd:0};
 /* A path's length (page units), and the area it encloses (shoelace) */
 function mLen(P){let L=0;for(let i=0;i+3<P.length;i+=2) L+=Math.hypot(P[i+2]-P[i],P[i+3]-P[i+1]);return L;}
 function mArea(P){const n=Math.floor(P.length/2);let A=0;for(let i=0;i<n;i++){const j=(i+1)%n;A+=P[2*i]*P[2*j+1]-P[2*j]*P[2*i+1];}return Math.abs(A)/2;}
@@ -23,10 +23,40 @@ function mArea(P){const n=Math.floor(P.length/2);let A=0;for(let i=0;i<n;i++){co
 const mK=sc=>(sc.rv/(sc.pv||1))/(M_UNITS[sc.pu]||72);
 /* A number with a fixed count of decimals and thousands separators */
 function mNum(v,prec){const s=(Math.round(v*10**prec)/10**prec).toFixed(prec),[i,d]=s.split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d?'.'+d:'');}
+/* The steps "Round lengths to" offers for a real unit (in that unit): inches take fractions up to a whole inch, feet, yards and miles decimal steps,
+   metric units and points powers of ten */
+const M_RND={in:[1/32,1/16,1/8,1/4,1/2,1],ft:[0.1,0.25,0.5,1,5,10],yd:[0.1,0.25,0.5,1,5,10],mi:[0.1,0.25,0.5,1,5,10]};
+const mRndSteps=ru=>M_RND[ru]||[0.001,0.01,0.1,1,10,100];
+/* The step rnd if the unit ru offers it (the offered value itself), else 0 (off) */
+function mRndFor(ru,rnd){const r=+rnd;if(!(r>0)) return 0;for(const v of mRndSteps(ru)) if(Math.abs(v-r)<1e-9) return v;return 0;}
+/* The denominator when the scale rounds to a fraction of an inch (1/2 to 1/32), else 0 */
+function mDen(sc){const r=+(sc.rnd??0),d=Math.round(1/r);return sc.ru==='in'&&r>0&&r<1&&d>=2&&d<=32&&Math.abs(1/r-d)<1e-6?d:0;}
+/* A length (page units) rounded to the scale's step along its own direction; a length that would round to nothing stays as it is */
+function mRound(L,sc){
+  const r=+(sc.rnd??0);if(!(r>0)||!(L>0)) return L;
+  const k=mK(sc),n=Math.round(L*k/r);
+  return n>0?n*r/k:L;
+}
+/* The decimals a length shows: the scale's, or more when the step needs them (a step of 0.25 shows two) */
+function mDec(sc){
+  const pr=sc.prec??2,r=+(sc.rnd??0);let d=0;
+  if(r>0&&r<1) while(d<6&&Math.abs(r*10**d-Math.round(r*10**d))>1e-9) d++;
+  return Math.max(pr,d);
+}
+/* A number written with a fraction of den (2 to 32): whole part with thousands separators, then ¼ ½ ¾ or a/b (reduced); nothing but a/b for under 1 */
+function mFrac(v,den){
+  let w=Math.floor(v+1e-9),n=Math.round((v-w)*den);
+  if(n>=den){w++;n=0;}
+  const g=(a,b)=>b?g(b,a%b):a,d=g(n,den),a=n/d,b=den/d;
+  const W=String(w).replace(/\B(?=(\d{3})+(?!\d))/g,','),F=n?(b===4&&a===1?'\u00bc':b===2?'\u00bd':b===4?'\u00be':a+'/'+b):'';
+  return F?(w?W+' '+F:F):W;
+}
 /* A measurement's value as shown: kind dist, perim or area; P its points in page units */
 function mText(kind,P,sc){
   const k=mK(sc),pr=sc.prec??2;
-  return kind==='area'?`${mNum(mArea(P)*k*k,pr)} ${sc.ru}²`:`${mNum(mLen(P)*k,pr)} ${sc.ru}`;
+  if(kind==='area') return `${mNum(mArea(P)*k*k,pr)} ${sc.ru}²`;
+  const den=mDen(sc);
+  return den?`${mFrac(mLen(P)*k,den)} ${sc.ru}`:`${mNum(mLen(P)*k,mDec(sc))} ${sc.ru}`;
 }
 const mScaleStr=sc=>{const t=v=>mNum(v,4).replace(/\.?0+$/,'');return `${t(sc.pv)} ${sc.pu} = ${t(sc.rv)} ${sc.ru}`;};
 /* Shift: b moved onto the nearest level, upright or 45° line from a (how far the pointer went along it) */
@@ -394,7 +424,7 @@ ObjTypes.measure={
       const L=ObjPanel.num('Length',App.mscale.ru,len,v=>{
         if(Math.abs(v-len())<5e-5) return;/* an untouched field must not round the length to what it shows */
         ObjPanel.edit(p,'Resize',()=>MeasureT.refit(o,mSetLength(mAbs(o),v/k())));
-      },()=>Math.pow(10,-(App.mscale.prec??2)),trim,s=>mParseLen(s,App.mscale.ru),lk);
+      },()=>Math.pow(10,-mDec(App.mscale)),trim,s=>mParseLen(s,App.mscale.ru),lk);
       sec.append(h('div','op-grid',L.el));
     }else{
       const dl=h('dl','kv'),rows=[['Perimeter',()=>mText('perim',mAbs(o),App.mscale)]];
@@ -440,9 +470,15 @@ const MeasureT={
     const r=opt.ref,M=this.mods;let x=q[0],y=q[1],ray=null;
     this.lastHit=null;
     if(M.shift&&r){[x,y]=mSnap(r[0],r[1],q[0],q[1]);ray=snapRay(r[0],r[1],q[0],q[1]);}
-    if(M.ctrl||M.meta){this.snapUnmark();return [x,y];}/* Ctrl or Meta: snapping off */
+    /* "Round lengths to": the length from the fixed neighbour rounded along its ray, when nothing snapped (not while a known length is drawn) */
+    const rnd=()=>{
+      if(!r||this.cal||!(+(App.mscale.rnd??0)>0)) return [x,y];
+      const L=Math.hypot(x-r[0],y-r[1]),L2=mRound(L,App.mscale);
+      return L>0&&L2!==L?[r[0]+(x-r[0])*L2/L,r[1]+(y-r[1])*L2/L]:[x,y];
+    };
+    if(M.ctrl||M.meta){this.snapUnmark();return rnd();}/* Ctrl or Meta: snapping off */
     const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th}),x,y,th,{ray});
-    if(!hit){this.snapUnmark();return [x,y];}
+    if(!hit){this.snapUnmark();return rnd();}
     this.lastHit=hit;this.snapMark(v,hit);
     return [hit.x,hit.y];
   },
@@ -566,7 +602,9 @@ const MeasureT={
   /* Every change of the scale (the dialog, the drawn length, a measurement's value) goes through here: one undo step, other fields of the scale kept */
   setScale(S,label='Measurement scale'){
     History.push(label);
-    App.mscale={...App.mscale,...S};
+    const m={...App.mscale,...S};
+    if(!('rnd' in S)) m.rnd=mRndFor(m.ru,m.rnd);/* a step the new unit doesn't offer goes off */
+    App.mscale=m;
     markDirty();this.repaint();
     if(Sel.ids.size) Inspector.render();
     toast(`Scale: ${mScaleStr(App.mscale)}`);
@@ -593,16 +631,24 @@ const MeasureT={
     const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
     const num=(v,lab)=>h('input',{class:'field',type:'number',min:'0',step:'any',value:String(v),style:{width:'96px'},'aria-label':lab});
     const sel=(v,lab)=>{const s=h('select',{class:'field','aria-label':lab});for(const u of U) s.append(h('option',{value:u,selected:u===v||null},u));return s;};
-    const pv=num(sc.pv,'Length on the page'),pu=sel(sc.pu,'Unit on the page'),rv=num(sc.rv,'Length it stands for'),ru=sel(sc.ru,'Unit it stands for'),st={prec:sc.prec??2};
+    const pv=num(sc.pv,'Length on the page'),pu=sel(sc.pu,'Unit on the page'),rv=num(sc.rv,'Length it stands for'),ru=sel(sc.ru,'Unit it stands for'),st={prec:sc.prec??2,rnd:mRndFor(sc.ru,sc.rnd)};
+    /* "Round lengths to": the steps of the unit it stands for, rebuilt when that unit changes (a step the new unit doesn't offer goes to Off) */
+    const rd=h('select',{class:'field ms-rnd','aria-label':'Round lengths to'}),fillRnd=()=>{
+      st.rnd=mRndFor(ru.value,st.rnd);rd.textContent='';
+      rd.append(h('option',{value:'0',selected:!st.rnd||null},'Off'));
+      for(const v of mRndSteps(ru.value)){const n=Math.round(1/v),t=ru.value==='in'&&v<1?`1/${n}`:mNum(v,3).replace(/\.?0+$/,'');rd.append(h('option',{value:String(v),selected:v===st.rnd||null},`${t} ${ru.value}`));}
+    };
+    fillRnd();rd.addEventListener('change',()=>{st.rnd=+rd.value;});ru.addEventListener('change',fillRnd);
     const body=h('div','hf-dlg ms-dlg',
       h('div','op-row',h('span','lab','On the page'),pv,pu),
       h('div','op-row',h('span','lab','Stands for'),rv,ru),
       h('div','op-row',h('span','lab','Decimals'),seg([[0,'0'],[1,'1'],[2,'2'],[3,'3']],st.prec,v=>{st.prec=+v;})),
+      h('div','op-row',h('span','lab','Round lengths to'),rd),
       h('p','ms-note','Every measurement in this document uses this scale.'));
     const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Draw a known length…',value:'draw'},{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
     if(v==='draw'){setTool('mdist');this.cal=true;status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
-    const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec};
+    const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec,rnd:mRndFor(ru.value,st.rnd)};
     this.setScale(n);
   }
 };
@@ -674,13 +720,13 @@ PageOps.prototype.measure=async function(o,P,t,R=0){
 PdfWriter.prototype.annMeasure=async function(pg,p,o,arr){
   if(o.type!=='measure'||!o.ann||(o.pts||[]).length<4) return false;
   const {PDFHexString,PDFString}=PDFLib,ctx=this.doc.context,v=p.view,S=t=>PDFHexString.fromText(String(t||'')),Dt=t=>PDFString.fromDate(new Date(t||Date.now()));
-  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),NF=(u,c)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:mNF(c),D:10**(sc.prec??2),F:'D'});
+  const sc={...M_DEF,...App.mscale},k=mK(sc),fx=n=>+nf(n),den=mDen(sc),NF=(u,c,kind)=>({Type:'NumberFormat',U:PDFHexString.fromText(u),C:mNF(c),...kind!=='A'&&den?{D:den,F:'F'}:{D:10**(kind==='A'?sc.prec??2:mDec(sc)),F:'D'}});
   const P=[];for(let i=0;i+1<o.pts.length;i+=2) P.push(o.x+o.pts[i]+v[0],v[3]-(o.y+o.pts[i+1]));
   const t=mText(o.kind,o.pts,sc),g=new PageOps(this,pg,new FormRes()),rect=await g.measure(o,P,t,rotOf(p));
   const A={Type:'Annot',Subtype:o.kind==='dist'?'Line':o.kind==='perim'?'PolyLine':'Polygon',Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.ann.txt?.trim()?t+'\n'+o.ann.txt.trim():t),Subj:S(M_KIND[o.kind]),
     CreationDate:Dt(o.ann.at),M:Dt(o.ann.mod||o.ann.at),C:(rgbOf(o.color||M_COLOR)||[0.83,0.18,0.18]).map(fx),BS:{W:fx(o.sw||1.5)},
     IT:o.kind==='dist'?'LineDimension':o.kind==='perim'?'PolyLineDimension':'PolygonDimension',
-    Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k)],D:[NF(sc.ru,k)],A:[NF(sc.ru+'\u00b2',k*k)]},
+    Measure:{Type:'Measure',Subtype:'RL',R:PDFHexString.fromText(mScaleStr(sc)),X:[NF(sc.ru,k,'X')],D:[NF(sc.ru,k,'D')],A:[NF(sc.ru+'\u00b2',k*k,'A')]},
     AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
   if(o.kind==='dist') Object.assign(A,{L:P.slice(0,4).map(fx),Cap:true});else A.Vertices=P.map(fx);
   if(o.opacity!=null&&o.opacity<1) A.CA=o.opacity;
