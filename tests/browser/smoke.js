@@ -4367,6 +4367,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const wantG=fs.existsSync(gfG)?JSON.parse(fs.readFileSync(gfG,'utf8')):null;
    ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&JSON.stringify(wantG)===JSON.stringify(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
   }
+  /* ----- Field appearance goldens (v1.4.2, F0): plain field values stay byte for byte what v1.4.1's writer wrote, so the picture-glyph writer can't disturb a field without pictures. golden-v142-fields.json was written on v1.4.1's apText: never regenerate it ----- */
+  {
+   const [fcFg]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcFg.setFiles(path.join(D7,'formpic.pdf'));
+   await p17.waitForFunction(()=>__f.App.docName==='formpic.pdf'&&__f.App.pages.length===1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   await e17(()=>{const f=__f,p=f.App.pages[0],F=(id,kind,name,y,w,h,more)=>({id,type:'field',kind,name,x:400,y,w,h,rot:0,bd:'#6B7A99',color:'#000000',...more});
+    f.History.push('Field golden');
+    Object.assign(f.App.fields,{[p.src+':single']:'Plain value',[p.src+':auto']:'A rather long plain value that has to shrink a good deal to fit this box',[p.src+':multi']:'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen',[p.src+':comb']:'AB12',[p.src+':right']:'Right',[p.src+':pick']:'Banana',[p.src+':size']:'Small'});
+    p.objs.push(F('fg42o0','text','fg42t0',100,190,22,{value:'Left plain',align:0}),F('fg42o1','text','fg42t1',130,190,22,{value:'Centered',align:1}),F('fg42o2','text','fg42t2',160,190,22,{value:'Right aligned, auto size, a rather long plain line to shrink',align:2,size:0}),
+     F('fg42o3','multi','fg42t3',190,190,70,{value:'First line\nthen a second line that has to wrap around',font:'serif'}),F('fg42o4','choice','fg42t4',280,150,22,{opts:['Red','Green'],value:'Green'}),
+     F('fg42o5','text','fg42t5',330,150,22,{value:'Turned',rot:270}));
+    f.markDirty();f.objsChanged(p);});
+   const fgS=async nm=>{const d=p17.waitForEvent('download',{timeout:30000});await p17.click('#top [data-act="save"]');
+    if(await p17.waitForSelector('.dlg footer button:has-text("Save anyway")',{timeout:1500}).then(()=>true,()=>false)) await p17.click('.dlg footer button:has-text("Save anyway")');
+    const fp=path.join(D7,nm);await (await d).saveAs(fp);return facts(fp,{ap:1,forms:true});};
+   const fgR=await fgS('golden-fields.pdf');
+   const nowFg={fields:(fgR.fields||[]).map(x=>[x.name,x.v]).sort((a,b)=>a[0]<b[0]?-1:1),ap:fgR.ap?.[0]||[]},gfFg=path.join(__dirname,'golden-v142-fields.json');
+   if(process.env.FOLIO_GOLDEN==='write'){fs.writeFileSync(gfFg,JSON.stringify(nowFg,null,1)+'\n');console.log('wrote',gfFg);}
+   const wantFg=fs.existsSync(gfFg)?JSON.parse(fs.readFileSync(gfFg,'utf8')):null;
+   ok('golden: the appearances of the PDF\u2019s own fields (left, auto size, multi-line, comb, right, list box, dropdown) and of fields made in Folio (three alignments, auto size, multi-line, dropdown, turned), all plain, are what v1.4.1 wrote',!!wantFg&&JSON.stringify(wantFg)===JSON.stringify(nowFg)&&nowFg.fields.length>=14&&nowFg.ap.filter(x=>x&&x.includes('BT /F0')).length>=12&&!nowFg.ap.some(x=>x&&/Type3|\/F1 /.test(x)),wantFg?[nowFg.fields.length,nowFg.ap.map(x=>x&&x.length)]:'tests/browser/golden-v142-fields.json is missing: run once with FOLIO_GOLDEN=write on a build whose field writer is v1.4.1\u2019s');
+  }
   /* ----- Picture glyphs (v1.4.1, A1 to A4): the classifier's right-to-left stretches sit where the browser puts them ----- */
   {
    const sG=await e17(()=>{

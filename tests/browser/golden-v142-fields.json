@@ -1,0 +1,76 @@
+{
+ "fields": [
+  [
+   "auto",
+   "A rather long plain value that has to shrink a good deal to fit this box"
+  ],
+  [
+   "comb",
+   "AB12"
+  ],
+  [
+   "fg42t0",
+   "Left plain"
+  ],
+  [
+   "fg42t1",
+   "Centered"
+  ],
+  [
+   "fg42t2",
+   "Right aligned, auto size, a rather long plain line to shrink"
+  ],
+  [
+   "fg42t3",
+   "First line\nthen a second line that has to wrap around"
+  ],
+  [
+   "fg42t4",
+   "Green"
+  ],
+  [
+   "fg42t5",
+   "Turned"
+  ],
+  [
+   "multi",
+   "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen"
+  ],
+  [
+   "pick",
+   "Banana"
+  ],
+  [
+   "pickpic",
+   "😀 smile"
+  ],
+  [
+   "right",
+   "Right"
+  ],
+  [
+   "single",
+   "Plain value"
+  ],
+  [
+   "size",
+   "Small"
+  ]
+ ],
+ "ap": [
+  "1 1 1 rg 0 0 220 24 re f\n0 0 0 RG 1 w 0.5 0.5 219 23 re S\n/Tx BMC\nq 1 1 218 22 re W n\nBT /F0 12 Tf 0.1 0.1 0.1 rg\n1 0 0 1 2 7.86 Tm <506C61696E2076616C7565> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 220 24 re f\n0 0 0 RG 1 w 0.5 0.5 219 23 re S\n/Tx BMC\nq 1 1 218 22 re W n\nBT /F0 7.1947 Tf 0.1 0.1 0.1 rg\n1 0 0 1 2 9.5178 Tm <4120726174686572206C6F6E6720706C61696E2076616C756520746861742068617320746F20736872696E6B206120676F6F64206465616C20746F20666974207468697320626F78> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 300 60 re f\n0 0 0 RG 1 w 0.5 0.5 299 59 re S\n/Tx BMC\nq 1 1 298 58 re W n\nBT /F0 10 Tf 0.1 0.1 0.1 rg\n1 0 0 1 2 48.8 Tm <6F6E652074776F20746872656520666F757220666976652073697820736576656E206569676874206E696E652074656E20656C6576656E207477656C7665> Tj\n1 0 0 1 2 37.3 Tm <746869727465656E20666F75727465656E206669667465656E207369787465656E20736576656E7465656E> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 180 24 re f\n0 0 0 RG 1 w 0.5 0.5 179 23 re S\n/Tx BMC\nq 1 1 178 22 re W n\nBT /F0 14 Tf 0.1 0.1 0.1 rg\n1 0 0 1 10.331 7.17 Tm <41> Tj\n1 0 0 1 40.331 7.17 Tm <42> Tj\n1 0 0 1 71.108 7.17 Tm <31> Tj\n1 0 0 1 101.108 7.17 Tm <32> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 220 24 re f\n0 0 0 RG 1 w 0.5 0.5 219 23 re S\n/Tx BMC\nq 1 1 218 22 re W n\nBT /F0 12 Tf 0.1 0.1 0.1 rg\n1 0 0 1 189.992 7.86 Tm <5269676874> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 150 60 re f\n0 0 0 RG 1 w 0.5 0.5 149 59 re S\n/Tx BMC\nq 1 1 148 58 re W n\n0.6 0.75 0.86 rg 1 30.4 148 13.8 re f\nBT /F0 12 Tf 0.1 0.1 0.1 rg\n1 0 0 1 3 46.96 Tm <4170706C65> Tj\n1 0 0 1 3 33.16 Tm <42616E616E61> Tj\n1 0 0 1 3 19.36 Tm <436865727279> Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg\n0 0 150 60 re\nf\n0 0 0 RG\n1 w\n0.5 0.5 149 59 re\ns\n/Tx BMC \nq\n2 2 146 56 re\nW\nn\n0.600006 0.756866 0.854904 rg\n2 39.33333 146 18.66667 re\nf\n0 g\n0 G\nBT\n/Helv 12 Tf\n0 g\n4 46 Td\n(Apple) Tj\nET\nBT\n.1 .1 .1 rg\n4 27.33333 Td\n(Banana) Tj\nET\nBT\n.1 .1 .1 rg\n4 8.666667 Td\n(Cherry) Tj\nET\nQ\nEMC\n",
+  "1 1 1 rg 0 0 180 24 re f\n0 0 0 RG 1 w 0.5 0.5 179 23 re S\n/Tx BMC\nq 1 1 178 22 re W n\nBT /F0 12 Tf 0.1 0.1 0.1 rg\n1 0 0 1 2 7.86 Tm <536D616C6C> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 189 21 re S\n/Tx BMC\nq 1 1 188 20 re W n\nBT /F0 12 Tf 0 0 0 rg\n1 0 0 1 2 6.86 Tm <4C65667420706C61696E> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 189 21 re S\n/Tx BMC\nq 1 1 188 20 re W n\nBT /F0 12 Tf 0 0 0 rg\n1 0 0 1 70.322 6.86 Tm <43656E7465726564> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 189 21 re S\n/Tx BMC\nq 1 1 188 20 re W n\nBT /F0 7.494 Tf 0 0 0 rg\n1 0 0 1 2 8.4146 Tm <526967687420616C69676E65642C206175746F2073697A652C206120726174686572206C6F6E6720706C61696E206C696E6520746F20736872696E6B> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 189 69 re S\n/Tx BMC\nq 1 1 188 68 re W n\nBT /F0 10 Tf 0 0 0 rg\n1 0 0 1 2 58.87 Tm <4669727374206C696E65> Tj\n1 0 0 1 2 47.37 Tm <7468656E2061207365636F6E64206C696E6520746861742068617320746F20777261702061726F756E64> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 149 21 re S\n/Tx BMC\nq 1 1 148 20 re W n\nBT /F0 12 Tf 0 0 0 rg\n1 0 0 1 2 6.86 Tm <477265656E> Tj\nET\nQ\nEMC\n",
+  "0.4196 0.4784 0.6 RG 1 w 0.5 0.5 149 21 re S\n/Tx BMC\nq 1 1 148 20 re W n\nBT /F0 12 Tf 0 0 0 rg\n1 0 0 1 2 6.86 Tm <5475726E6564> Tj\nET\nQ\nEMC\n"
+ ]
+}

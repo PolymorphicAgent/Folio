@@ -71,12 +71,14 @@ const FIELD_BASE={sans:0.345,serif:0.338,mono:0.267};
 function fieldLines(t,o,wOf){
   t=String(t??'');
   const pad=Math.max(2,(o.bw||0)+1),comb=o.comb&&o.max>0&&!o.multi,z=apSize(o.size||0,o.multi,o.w,o.h,o.multi||comb?0:wOf(t));
-  const b=FIELD_BASE[o.fam]??FIELD_BASE.sans,lh=1.15*z,out=[],xOf=s=>{const tw=wOf(s)*z;return o.align===1?(o.w-tw)/2:o.align===2?o.w-pad-tw:pad;};
-  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;graphemes(t).slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y}));}
-  else if(o.multi) wrapField(t,o.w-2*pad,s=>wOf(s)*z).forEach((s,i)=>out.push({s,x:xOf(s),y:o.h-pad-lh/2-b*z-i*lh}));
-  else out.push({s:t,x:xOf(t),y:o.h/2-b*z});
+  const b=FIELD_BASE[o.fam]??FIELD_BASE.sans,lh=1.15*z,out=[],al=o.align===1?0.5:o.align===2?1:0,xOf=s=>{const tw=wOf(s)*z;return o.align===1?(o.w-tw)/2:o.align===2?o.w-pad-tw:pad;};
+  if(comb){const cell=o.w/o.max,y=o.h/2-b*z;graphemes(t).slice(0,o.max).forEach((ch,i)=>out.push({s:ch,x:i*cell+(cell-wOf(ch)*z)/2,y,lw:wOf(ch)*z,a:0.5}));}
+  else if(o.multi) wrapField(t,o.w-2*pad,s=>wOf(s)*z).forEach((s,i)=>out.push({s,x:xOf(s),y:o.h-pad-lh/2-b*z-i*lh,lw:wOf(s)*z,a:al}));
+  else out.push({s:t,x:xOf(t),y:o.h/2-b*z,lw:wOf(t)*z,a:al});
   return {size:z,lines:out};
 }
+/* Where a line goes when it is written w wide instead of the l.lw it was laid out with: center and right keep their anchor (l.a: 0 left, 0.5 center, 1 right) */
+function fieldX(l,w){return !l.a?l.x:l.x+(l.lw-w)*l.a;}
 /* ===== end of field appearance math ===== */
 
 /* Form trees: a field's inherited entries, its full name, and the terminal fields under a node */

@@ -189,6 +189,7 @@ def facts(data, q):
         for d in pdf.Root.get('/AcroForm', {}).get('/Fields', []): walk(d, '', 0)
         return out
     f['fields'] = fields()
+    f['na'] = bool(pdf.Root.get('/AcroForm', {}).get('/NeedAppearances', False))  # v1.4.2: Folio neither sets nor drops it
     f['fonts'] = [[str(x.get('/BaseFont')) for x in p.obj.get('/Resources', {}).get('/Font', {}).values()] if '/Font' in p.obj.get('/Resources', {}) else [] for p in pages]
     f['multiply'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/BM', '')) == '/Multiply')  # blend modes written
     f['resetgs'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/SMask', '')) == '/None' and str(o.get('/BM', '')) == '/Normal' and str(o.get('/OP', '')) == 'False')  # the reset states of an inserted back zone

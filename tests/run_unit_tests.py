@@ -1131,6 +1131,10 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
  ok('multi-line fields start at the top',L3.lines.length===2&&L3.lines[0].s==='ab'&&near(L3.lines[0].y,60-2-5.75-3.45)&&near(L3.lines[1].y,L3.lines[0].y-11.5),L3);
  const L4=fieldLines('12345',{w:40,h:20,bw:1,size:10,comb:true,max:4,fam:'mono'},W1);
  ok('comb fields: a character per cell, up to the maximum',L4.lines.length===4&&near(L4.lines[1].x,10)&&near(L4.lines[3].x,30)&&L4.size===10,L4);
+ /* v1.4.2 G4: the width a line was placed with (lw) and its anchor (a: 0 left, 0.5 center and comb cells, 1 right), and fieldX for a line written at another width */
+ const L5=fieldLines('Hi',{w:100,h:20,bw:1,size:10,align:1,fam:'sans'},W1),L6=fieldLines('ab cd',{w:30,h:60,bw:1,size:10,multi:true,align:2,fam:'sans'},W1);
+ ok('field lines carry lw and a in all four layouts',L1.lines[0].lw===20&&L1.lines[0].a===0&&L2.lines[0].lw===20&&L2.lines[0].a===1&&L5.lines[0].lw===20&&L5.lines[0].a===0.5&&L3.lines.every(l=>l.lw===20&&l.a===0)&&L6.lines.every(l=>l.lw===20&&l.a===1)&&L4.lines.every(l=>l.lw===10&&l.a===0.5),[L1,L2,L5,L6,L4]);
+ ok('fieldX: left stays, center and right keep their anchor, a comb cell stays centered',fieldX({x:3,a:0},5)===3&&fieldX(L1.lines[0],33)===L1.lines[0].x&&near(fieldX(L5.lines[0],30)+15,50)&&near(fieldX(L2.lines[0],35)+35,98)&&near(fieldX(L4.lines[1],4)+2,15)&&near(fieldX(L4.lines[1],10),L4.lines[1].x),[fieldX(L5.lines[0],30),fieldX(L2.lines[0],35),fieldX(L4.lines[1],4)]);
 }
 
 // --- Graphemes (v1.4.0): clusters, UTF-16 offsets
@@ -1182,6 +1186,14 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('caret: ASCII as before',J(sweep('abc',16))===J([0,1,2,3]));}
  // comb cells
  {const W=s=>graphemes(s).length,o={w:60,h:20,bw:1,size:10,comb:true,max:3,fam:'mono'};
+  {/* v1.4.2 G5: pictures are wider than text: a measure that counts an emoji or a Han character as 1.2 and the rest as 0.5 */
+   const P=s=>graphemes(s).reduce((t,g)=>t+(g.codePointAt(0)>0x2FFF?1.2:0.5),0),E='\u{1F600}',H='\u4E2D';
+   const z0=apSize(0,false,100,20,P('x'+E.repeat(10))),z1=apSize(0,false,100,20,P('x'+E)),zp=apSize(0,false,100,20,P('xxxxxxxxxxx'));
+   ok('apSize shrinks a single line of wide clusters and keeps a narrow one at the cap',z0<12&&near(z0*P('x'+E.repeat(10)),96)&&z1===12&&zp===12,[z0,z1,zp]);
+   const Wd=wrapField(E.repeat(9)+' '+H.repeat(9),10,P),Wn=wrapField(E.repeat(9),3,P);
+   ok('wrapField with wide clusters never splits one and keeps every line within the width',Wd.join('').replace(/ /g,'')===E.repeat(9)+H.repeat(9)&&Wd.length>=3&&Wd.every(l=>P(l)<=10&&graphemes(l).every(g=>g===E||g===H||g===' '))&&Wn.every(l=>P(l)<=3)&&Wn.join('')===E.repeat(9),[Wd,Wn]);
+   const Lc=fieldLines(E+H+'a'+E,{w:80,h:20,bw:1,size:10,comb:true,max:4,fam:'mono'},P);
+   ok('comb cells hold one emoji each, centered in their cell',Lc.lines.length===4&&Lc.lines[0].s===E&&Lc.lines[3].s===E&&near(Lc.lines[0].x+Lc.lines[0].lw/2,10)&&near(fieldX(Lc.lines[0],8)+4,10)&&near(Lc.lines[2].x+Lc.lines[2].lw/2,50),Lc);}
   ok('comb cells hold one cluster each',fieldLines('e\u0301x',o,W).lines.length===2&&fieldLines('e\u0301x',o,W).lines[0].s==='e\u0301'&&fieldLines('\u{1F600}x',o,W).lines.length===2&&fieldLines('abcd',o,W).lines.length===3);
   ok('wrapField keeps a cluster whole in a long word',wrapField(FAM+FAM+FAM,1.5,W).join('|')===[FAM,FAM,FAM].join('|')&&wrapField('abcdefghijkl',5,W).join('|')==='abcde|fghij|kl');
   const CP=s=>[...s].length;
