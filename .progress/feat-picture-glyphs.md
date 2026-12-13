@@ -571,6 +571,8 @@ Group J, redaction of picture glyphs, round 3:
 ## Next step
 Opus re-review of the fix round (main session).
 
+Test run after review round 6 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1229 passed, 0 failed (1023 s). Docs checked against the round (status, pdf-output already updated by group P); testing.md says 1229. Round 6 checklist RV39, RV40 ticked.
+
 Test run after review round 5 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1226 passed, 0 failed (1048 s). Docs checked against the round (status, pdf-output already updated by groups N and O); testing.md says 1226. Round 5 checklist RV36 to RV38 all ticked.
 
 Test run after review round 1 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1209 passed, 0 failed, no skips (the three parts 509 + 558 + 144 = 1211, as each part adds its own no-page-errors check). Docs checked against the round (status, text-and-fonts, pdf-output, testing, files already match); testing.md now says 1209 for the full run.
