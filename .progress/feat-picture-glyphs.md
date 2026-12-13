@@ -607,6 +607,7 @@ Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForm
 
 ## Review round 5 (the re-review's confirmed findings; decisions in the main session's scratchpad file rv141_r5_fixes.md)
 - [x] RV36 picPage walks resources (every code of the pool fonts a leaving page lists); base pass for pages not 'base', prep for unused pages of copied sources
+- [x] RV37, RV38 (group O, docs)
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
@@ -623,3 +624,5 @@ Review round 4, group L (RV31, RV33, RV35, RV32) done: save.js annLeaves, dropGo
 Review round 4, group M (RV34) done: docs only. status.md (form/appearance clause, the astral clause split, Redact entry as group L left the code, new limit for saving only some pages: Split builds the whole document and copyPages copies each pool font whole, so each part holds the other parts' pictured text), roadmap.md limits line, pdf-output.md. Confirmed as a defect. Next: Opus re-review (main session).
 
 Review round 5, group N (RV36) done: streams.js picPage(node,ctx,annots) records every code (FirstChar..+Widths) of the pool fonts the page's resources, forms and (annots) appearances list, no content read; recordOut calls picPage(pg.node); save.js records every orig page that isn't a 'base' entry before dropGone, and prep records unused pages of copied sources (id!==base). Smoke part 2 rows RV36 a to d (deleted page, Extract, deleted page's comment, deleted copy of an inserted file's page): old src 571/4 failed, new 575/0; unit 701/0. RV35's row passes unchanged. Confirmed as a defect. pdf-output.md and status.md updated. Next: group O (docs).
+
+Review round 5, group O (RV37, RV38) done: docs only. status.md: the picture-glyph limit keeps only Split's half (checked save.js parts: copyPages copies each pool font whole); Redact entry says a leaving page's pictured text leaves unless a saved page, form or appearance draws it, except a gone comment's appearance that can't be read. pdf-output.md already held group N's picPage sentence and the Split-only sentence; unchanged. Both confirmed as defects. Next: Opus re-review (main session).
