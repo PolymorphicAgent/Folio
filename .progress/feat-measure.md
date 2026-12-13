@@ -640,15 +640,15 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - **screenshots:** a label snapped with guides, and an upright label on a turned page.
 
 ### Step 6: rounded lengths and fractions
-- [ ] F1 rnd in M_DEF; mText and mRound read `sc.rnd??0` (M9).
-- [ ] F2 Pure:
+- [x] F1 rnd in M_DEF; mText and mRound read `sc.rnd??0` (M9).
+- [x] F2 Pure:
   - mRound(L,sc), mFrac(v,den), mDec(sc), mRndFor(ru,rnd);
   - mText uses mFrac for inches with a fraction step, otherwise decimals at mDec for lengths and prec for areas.
-- [ ] F3 Rounding in MeasureT.pick: after the Shift ray, only if no snap hit, along the ray from the fixed neighbour, never while MeasureT.cal is set.
-- [ ] F4 The Scale dialog's 'Round lengths to' select (aria-label 'Round lengths to'):
+- [x] F3 Rounding in MeasureT.pick: after the Shift ray, only if no snap hit, along the ray from the fixed neighbour, never while MeasureT.cal is set.
+- [x] F4 The Scale dialog's 'Round lengths to' select (aria-label 'Round lengths to'):
   - options by unit through mRndFor, rebuilt on a unit change;
   - setScale applies mRndFor when S has no rnd of its own.
-- [ ] F5 The saved /Measure: NF(u,c,kind). X and D get F 'F' and D = the denominator with fractions, otherwise F 'D' and D 10^mDec; A always gets F 'D' and D 10^prec.
+- [x] F5 The saved /Measure: NF(u,c,kind). X and D get F 'F' and D = the denominator with fractions, otherwise F 'D' and D 10^mDec; A always gets F 'D' and D 10^prec.
 - Checks:
   - **unit:**
     - **mRound:** at 1 in = 10 ft with a 1 ft step, and at 1:100 metric with a 0.1 m step; with a scale object that has no rnd;
@@ -743,8 +743,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 4c (D4, D5, D6): MeasureT.cands(p,ex,own,q) takes the pick's {x,y,r} and adds the PDF's lines near it as one more source (points only inside cropOf(p), sides when they touch the crop widened by r: Claude's choice, a point just outside the crop would be an invisible target); build() and want(p,paths) load PathModel on demand like Img and Text (a page with no lines is not a 'failure'); warm() reads the lines of the 6 pages nearest App.cur, one at a time (MeasureT.pq, pump), 'reset' clears the queue. tests/browser/mkmeasure.py (lines.pdf 10 pages, lines.json; page.py calls it after mkcrink); smoke section 'v1.6.0 step 4c' in part 2 (model vs lines.json, rings for 10 kinds of point and a side, what must not snap, Distances drawn end to end within 0.01, the turned and cropped page, a duplicated page with one copy cropped, the OPS subset check, the warm-up cap, speed: mode 5 shows 73 ms / 19 ms slice for the 50k-segment page and 12 ms for the single 50k path). docs/testing.md has the fixture. Part 2: mode 3 and mode 5 pass. Checks not seen failing on old code (the feature did not exist: no source, no ring).
 
 - Step 5a (E1, E2, E3, E5): mLabelAt(kind,P,w,h,R)/mLabel/mLabelBox take the label's upright size and the page's turn (up on screen, clearance by the extent across the line + 3); paint(o,el,v) puts R in its cache key and mSvg rotates the label group by -R about its centre (the leader stays); draw() passes rotOf; the grip and the eraser use mLabelBox with R; PageOps.measure(o,P,t,R) and annMeasure (rotOf(p)) draw the label counter-clockwise by R about its centre with /Rect covering it; check_pdf.py's q.flatchars. Unit rows and a smoke section 'v1.6.0 step 5a' in part 2 after step 4c; page.py's __fm line gained mLabelAt, mLabel, Measure.
+- Step 6 (F1 to F5): M_DEF gets rnd:0; pure mRndSteps(ru)/mRndFor(ru,rnd), mDen(sc) (the denominator 2 to 32 when the unit is in and the step is a fraction below 1), mRound(L,sc) (rounds the real length to the step along its own direction; a length that would round to 0 stays as it is, so a click makes no line), mDec(sc), mFrac(v,den) in the measurement math block; mText uses mFrac or mDec for lengths and prec for areas. MeasureT.pick rounds after the Shift ray when no snap hit and a ref exists, never while MeasureT.cal; MeasureT.setScale applies mRndFor when S has no rnd; the Scale dialog has 'Round lengths to' (rebuilt on a unit change, Apply passes mRndFor); the Inspector's Length step uses mDec; annMeasure's NF(u,c,kind) writes F /F with D = the denominator for X and D with fractions, else F /D with D 10^mDec; A is F /D with D 10^prec. Unit rows (701/0) and a smoke section 'v1.6.0 step 6' in part 2 (shot-scale-round.png); page.py's __fm line gained mRound, mFrac, mDec, mRndFor, mRndSteps.
 
 ## Next step
+Step 7 (landing). Step 6 is done (older text follows).
 Step 5b: E4 (the label drag: snap back, the Shift lock, guides, Ctrl or Meta off, no empty undo step) and snapLabel(lab,def,th,shift,ctrl,others), which step 5a left to E4 (its semantics belong to the drag). Step 5a (E1 mLabelAt/mLabel/mLabelBox with size and turn, E2, E3, E5) is done. Older text:
 Step 5 (labels). Step 4 is complete (part 2 mode 3: 542/0; mode 5 passed per the earlier run; unit 687/0). Older text:
 Step 4c: D4 (PathModel in MeasureT.cands and warm, capped at 6 pages queued), D5 fixtures (mkmeasure.py, lines.json, the OPS subset check), the remaining step-4 browser checks. Real 5 order seen: for W n, `clip` comes BEFORE constructPath(endPath).
@@ -770,3 +772,6 @@ Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind
 - The label grip (.so-ml) is drawn rotating with the page, because today the label turns with the page; step 5 (labels upright) must change the grip with it (no rotate; mLabelBox with R, which already swaps the sides) and the outline hook's mLabelBox call (R 0 now).
 - Screenshots: smoke's SHOT helper saves into the main checkout's tests/.cache/shots by default; lanes run with SHOTS=1 SHOTS_DIR=<scratch>.
 - Step 5b done: E4. snapLabel (pure, unit-tested) and MeasureT.labelDrag: back to place within th (lab deleted), alignment to other labels' boxes and Snap.cands edges with Guides, Shift along or across the segment (an area's to the page axes) from the drag's start offset, Ctrl or Meta off (read from MeasureT.mods), a drag ending where it began drops its undo step (History.drop(ent)), Escape reverts with its entry. Smoke checks in part 2 after the Measure section ('v1.6.0 step 5b'); shot-label-guides.png. Test gotcha: after an undo, Escape or a drag the grip is rebuilt, so the checks wait 350 ms before reading the grip (an earlier version was flaky). Part 2 in mode 3: 557 passed; unit 695 passed. Not run: the checks against the pre-change labelDrag, and part 2 under FOLIO_PDFJS=5. Next: step 6 (F1 to F5).
+- Step 6 choices (Claude's, for decisions.md in step 7): the steps offered are in: 1/32 to 1; ft, yd, mi: 0.1, 0.25, 0.5, 1, 5, 10; metric and pt: 0.001 to 100 by powers of ten. Ctrl or Meta turn snapping off but NOT rounding (the rule is 'only if no snap hit'; a smoke check holds Ctrl so a nearby target cannot take the end). Rounding applies to every side of a Distance, Perimeter and Area (from the previous corner, or the next one for corner 0), never to an area's value. A length that would round to 0 stays as drawn. A step of 1 in with inches is decimals ('2.50 in'), not a fraction; fractions are steps below 1 in.
+- The Scale dialog check: a step both units offer is kept on a unit change (1 ft to 1 in stays '1'), one the new unit lacks goes to Off (1/8 in to cm, 5 ft to in). Not run: the step-6 checks against the old code (the select and the NumberFormat kinds did not exist), FOLIO_PDFJS=5.
+
