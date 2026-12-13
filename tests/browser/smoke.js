@@ -5293,6 +5293,12 @@ print(json.dumps(out))`);
   const vals25=()=>e25(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.kind+' '+__f.mText(o.kind,o.pts,__f.App.mscale)));
   const labs25=()=>e25(()=>[...document.querySelectorAll('#pages .ob-ms text')].map(t=>t.textContent));
   await p25.click('#rail [data-group="comment"]');await p25.keyboard.press('d');
+  /* the real-mouse checks below run with snapping on and no Control held: no target of test.pdf (its text, its crop sides) lies within the threshold of their points */
+  {await p25.waitForTimeout(1500);
+   const sn=await e25(async pts=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,th=7/f.App.z;await __fm.PathModel.get(p).catch(()=>null);M.dropCands();
+     return pts.map(([x,y])=>{const h=__fm.snapPick(M.cands(p,null,null,{x,y,r:th}),x,y,th,{});return h?[x,y,h.x,h.y]:null;});},
+     [[100,300],[244,300],[100,400],[244,400],[244,472],[320,300],[464,300],[464,444],[320,520],[400,520],[400,600]]);
+   ok('the old real-mouse Measure checks need no Control: no snap target of test.pdf lies within 7 screen px of any of their points',sn.every(h=>h===null),sn);}
   {const [a,b1]=await C25(100,300),[c,d]=await C25(244,300);await p25.mouse.move(a,b1);await p25.mouse.down();await p25.mouse.move((a+c)/2,b1+3,{steps:4});await p25.keyboard.down('Shift');await p25.mouse.move(c,d+6,{steps:3});await p25.mouse.up();await p25.keyboard.up('Shift');}
   await p25.waitForTimeout(200);
   const m25=await vals25();
@@ -5778,10 +5784,11 @@ print(json.dumps(out))`);
    await pV.mouse.move(600,5);const h5=await ringV();
    ok('hover with Distance chosen: the ring shows 5 px from another measurement\u2019s corner before any click, not 9 px away; Ctrl hides it with the mouse still and releasing Ctrl brings it back; it goes when the pointer leaves the desk',!!h1&&sdV(h1,c1)<1.5&&h2===null&&h3===null&&!!h4&&sdV(h4,c1)<1.5&&h5===null,[h1,h2,h3,h4,h5,c1]);
    /* the zoom: a still pointer is picked again after it (the corner is now further than the threshold in screen px) */
-   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);await ringV();
-   await eV(([x,y])=>{__f.setZoom(__f.App.z*2,{at:{x,y}});},[c1[0]-3.5,c1[1]-3.5]);const hz=await ringV();
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);const hz0=await ringV();
+   /* the replay count is read in the same evaluate, before any scroll event can ask for one: only the 'zoom' hook can have made it */
+   const hzN=await eV(([x,y])=>{const M=__fi.MeasureT,r0=M.replay;let n=0;M.replay=function(){n++;return r0.apply(this,arguments);};try{__f.setZoom(__f.App.z*2,{at:{x,y}});}finally{M.replay=r0;}return n;},[c1[0]-3.5,c1[1]-3.5]);const hz=await ringV();
    await eV(()=>{__f.setZoom(__f.App.z/2);__f.goToPage(0);});await wV(500);
-   ok('after a zoom the ring is picked again for the still pointer (it was 5 px away, now 10)',hz===null,hz);
+   ok('after a zoom the ring is picked again for the still pointer (it was 5 px away, now 10): the zoom itself asks for the replay',!!hz0&&sdV(hz0,c1)<1.5&&hzN>=1&&hz===null,[hz0,hzN,hz]);
    /* the scroll with the mouse still re-picks: the page moves under the pointer */
    const c1b=await clV(200,160);await pV.mouse.move(c1b[0]-3.5,c1b[1]-3.5);const hs0=await ringV();
    await pV.mouse.wheel(0,60);await wV(250);const hs1=await ringV();await pV.mouse.wheel(0,-60);await wV(250);
@@ -7085,8 +7092,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
   for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
-  /* the practice box ends 23 pt under the 10 m label: tourBox(c,TOUR_ANNO_BOX) ends at b.top-186 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
-  const ER_BOXGAP=await e42(()=>__fi.TOUR_ANNO_BOX)-172+9;
+  /* the practice box ends 23 pt under the 10 m label: the line is drawn 14 pt above the box's bottom edge and the label 9 pt above the line (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
+  const ER_BOXGAP=14+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */

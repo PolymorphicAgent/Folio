@@ -978,7 +978,8 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('mRefit pads the points\u2019 bounds by 6 and rounds to 0.01 (6,6,166,6; box 94, 172 wide)',R.pts.join()==='6,6,166,6'&&R.x===94&&R.y===94&&R.w===172&&R.h===12&&R2.pts.join()==='6,6,36,35.99',[R,R2]);
    ok('mAbs returns the points in page units, mScaleAbout keeps the centre',abs.join()==='100,100,260,100'&&S.join()==='-5,-10,15,30'&&mScaleAbout([5,10],2,5,10).join()==='5,10'&&S2.join()==='-5,-20,15,40',[abs,S,S2]);
    const c=1/72/72,n=mNF(c);
-   ok('mNF keeps ten significant digits (1/72/72 is not 2e-4; 1 cm = 1 m stays exact)',Math.abs(n-c)/c<1e-9&&n===Number(c.toPrecision(10))&&n!==2e-4&&mNF(0.0138888888888889)===0.01388888889,[n]);
+   const kcm=mK({pv:1,pu:'cm',rv:1,ru:'m'});
+   ok('mNF keeps ten significant digits (1/72/72 is not 2e-4; 1 cm = 1 m stays exact)',Math.abs(n-c)/c<1e-9&&n===Number(c.toPrecision(10))&&n!==2e-4&&mNF(0.0138888888888889)===0.01388888889&&mNF(kcm)===Number(kcm.toPrecision(10))&&Math.abs(mNF(kcm)-kcm)/kcm<1e-9,[n,kcm]);
    const bx=(x,y,w,h,pts,x2)=>({type:'measure',kind:'dist',x,y,w,h,rot:0,pts,...x2});
    const L0=mLegacy(bx(94,94,172,12,[6,6,166,6])),L1=mLegacy(bx(94,94,300,80,[6,6,166,6])),L2=mLegacy(bx(94,94,172,12,[6,6,166,6],{rot:90,lab:[0,-10]}));
    ok('mLegacy: a right box is left alone; a wider box is refitted unmoved; a turned one keeps what was seen (points and label offset turned)',L0===null&&L1&&L1.P.join()==='100,100,260,100'&&L1.lab==null&&L2&&near(L2.P[0],180,1e-9)&&near(L2.P[1],20,1e-9)&&near(L2.P[2],180,1e-9)&&near(L2.P[3],180,1e-9)&&near(L2.lab[0],10,1e-9)&&near(L2.lab[1],0,1e-9),[L0,L1,L2]);}
