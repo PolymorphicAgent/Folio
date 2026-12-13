@@ -601,7 +601,7 @@ Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForm
 - [x] RV33 Remove hidden information's annotations recorded and dropped with the gone ones (annLeaves)
 - [x] RV35 recordOut records the page's own pool codes (picPage)
 - [x] RV32 check for the copied-source recorder
-(Group M, RV34, is not in this group.)
+- [x] RV34 (group M, docs)
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
@@ -614,3 +614,5 @@ Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForm
 Review round 3, group K (RV27 to RV30) done: docs only (status.md picture-glyph limits and Redact entry, roadmap.md v1.4.1 limits line, pdf-output.md three sentences) and the rasterizer header comment in src/glyphs.js. All four confirmed as defects.
 
 Review round 4, group L (RV31, RV33, RV35, RV32) done: save.js annLeaves, dropGone(...,clean) and the base pass over every page of orig; streams.js picGone split into picWalk (shared) plus picPage, recordOut calls picPage; smoke.js part 2 rows RV31, RV33, RV32, RV35 after the RV24 rows. Old src: RV31, RV33, RV35 fail (568/3); recorder argument removed from prep: RV32 fails (570/1); fixed: part 2 571/0. All four confirmed as defects. pdf-output.md updated. Next: group M (RV34).
+
+Review round 4, group M (RV34) done: docs only. status.md (form/appearance clause, the astral clause split, Redact entry as group L left the code, new limit for saving only some pages: Split builds the whole document and copyPages copies each pool font whole, so each part holds the other parts' pictured text), roadmap.md limits line, pdf-output.md. Confirmed as a defect. Next: Opus re-review (main session).
