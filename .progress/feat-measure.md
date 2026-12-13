@@ -757,6 +757,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - [x] MV6 snapOwn leaves out corner i's neighbours (an open perimeter's ends stay targets of each other); unit rows changed; docs/notes/snapping.md
 
 - [x] MV7 closedAt {p,t,raw} set after a close on the first corner; down() ignores a press within 450 ms and 4 px (12 touch) of it (cleared on tool leave); MV8 Distance's 2 pt test on the raw points (S.r0, S.raw); MV9 track() keeps the pointerId, replayNow feeds only that pointer; MV10 the touch track's end and cancel call snapUnmark; MV11 cands asks gridNear with r*sqrt2 while a ray is active. Smoke 'v1.6.0 review round 1, group B' (5 checks, all fail on the old code; part 2: 577/0).
+- [x] MV12 cands asks for the lines only (want(p,true,true)) when the page has a source and PathModel lacks it; smoke check in the 4c section (cands counts before, after eviction, after the reload; fails on the old code). MV13 segGrid takes the walk's bounds (nb, natQ form) and clamps ends before bb, and leaves out segments with a non-finite end; unit rows (fail on the old code). MV14 s.cv in pwCurve, used in pwClose and pwPaint; unit row for h and fill after one curve. Docs: snapping.md. Group C done.
 
 ## Next step
 Opus review (main session).

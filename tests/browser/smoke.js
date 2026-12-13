@@ -5914,6 +5914,11 @@ print(json.dumps(out))`);
    const so=JSON.parse(fs.readFileSync(path.join(E.HERE,'ops-standin.json'),'utf8')),ops=await eL(()=>({...pdfjsLib.OPS}));
    const bad=Object.entries(so).filter(([k,v])=>ops[k]!==v);
    ok('every key of tests/ops-standin.json has the same value in the PDF.js build under test',bad.length===0&&Object.keys(so).length>30,bad);
+   /* MV12: a page whose lines were evicted reads them again on the next pick (its snap cache is still valid) */
+   const ev0=await eL(async([nat])=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT,p0=f.App.pages[0],p1=f.App.pages[1],q={x:nat[0],y:nat[1],r:6};f.setTool('mdist');f.goToPage(0);await new Promise(r=>setTimeout(r,300));await M.get(p0);const cnt=()=>mc.cands(p0,null,null,q).reduce((a,s)=>a+(s.id===null?s.pts.length+s.segs.length:0),0),nB=cnt();
+     M.map.clear();M.max=1;await M.get(p0);await M.get(p1);const gone=!M.has(p0),cache=!!mc.snapCache.get(p0),n0=cnt();
+     await new Promise(r=>setTimeout(r,500));const n1=cnt();M.max=12;return {nB,gone,cache,n0,n1,back:M.has(p0)};},[N1.A[0]]);
+   ok('a page whose lines were evicted by the cap reads them again when a pick comes (its snap cache still valid), and the line end is a target',ev0.gone&&ev0.cache&&ev0.nB>0&&ev0.n0<ev0.nB&&ev0.back&&ev0.n1===ev0.nB,ev0);
    /* the warm-up: at most 6 pages' lines are read ahead (the page nearest the current one first), one at a time */
    const wm=await eL(async()=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT;f.setTool('select');f.setZoom(0.1,{mode:'custom',keep:false});f.goToPage(0);await new Promise(r=>setTimeout(r,900));M.map.clear();mc.failedModels.clear();mc.loading.clear();
      const vis=[...f.Viewer.views.values()].filter(v=>v.visible).length;

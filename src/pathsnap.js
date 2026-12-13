@@ -27,7 +27,7 @@ function pwDump(st){
   for(let i=0;i<f.length;i++){st.out.push(a[4*i],a[4*i+1],a[4*i+2],a[4*i+3]);st.fl.push(f[i]);}
   st.pa=[];st.pf=[];
 }
-function pwMove(st,x,y){st.cx=x;st.cy=y;st.has=true;st.sub={sx:x,sy:y,ex:x,ey:y,n:0,closed:false};st.subs.push(st.sub);}
+function pwMove(st,x,y){st.cx=x;st.cy=y;st.has=true;st.sub={sx:x,sy:y,ex:x,ey:y,n:0,cv:false,closed:false};st.subs.push(st.sub);}
 /* a subpath to add to: the open one, or a new one at the current point (after a close); false with no current point */
 function pwOpen(st){
   if(!st.has) return false;
@@ -51,12 +51,12 @@ function pwCurve(st,x1,y1,x2,y2,x3,y3){
     pwSeg(st,px,py,x,y,(k===1?1:0)|(k===N?2:0));
     px=x;py=y;
   }
-  s.n++;s.ex=st.cx=x3;s.ey=st.cy=y3;
+  s.n++;s.cv=true;s.ex=st.cx=x3;s.ey=st.cy=y3;
 }
 function pwClose(st){
   const s=st.sub;
   if(!s||s.closed||!st.has) return;
-  if(s.n>1) pwSeg(st,st.cx,st.cy,s.sx,s.sy,3);
+  if(s.n>1||s.cv) pwSeg(st,st.cx,st.cy,s.sx,s.sy,3);
   s.closed=true;st.cx=s.sx;st.cy=s.sy;
 }
 function pwClear(st){st.pa=[];st.pf=[];st.subs=[];st.sub=null;st.has=false;}
@@ -67,7 +67,7 @@ function pwPaint(st,stroke,fill,close){
   if(show&&!st.done){
     const n=st.subs.length;
     st.subs.forEach((s,j)=>{
-      if(s.closed||s.n<2||(!fill&&!(close&&j===n-1))) return;
+      if(s.closed||(s.n<2&&!s.cv)||(!fill&&!(close&&j===n-1))) return;
       if(Math.abs(s.ex-s.sx)>1e-6||Math.abs(s.ey-s.sy)>1e-6) pwSeg(st,s.ex,s.ey,s.sx,s.sy,3);
     });
     pwDump(st);
@@ -166,13 +166,16 @@ function pathWalk(fn,args,OPS,st,stop){
 /* The segments in a grid of cells (CSR: start[c] to start[c+1] index idx, the segments touching cell c), about 4 a cell, at most
    about 65k cells of 8 pt or more. F is a Float32Array of x0,y0,x1,y1 and fl a Uint8Array of the flags of pathWalk. Built in
    steps: segGridNew, then segGridRun(g,stop) until it says true (segGrid does both at once). */
-function segGridNew(F,fl){
-  return {F,fl,n:fl.length,x0:0,y0:0,s:8,gx:1,gy:1,start:null,idx:null,phase:0,pos:0,mark:null,q:0,bb:[Infinity,Infinity,-Infinity,-Infinity]};
+function segGridNew(F,fl,nb){
+  return {F,fl,nb:nb||null,n:fl.length,x0:0,y0:0,s:8,gx:1,gy:1,start:null,idx:null,phase:0,pos:0,mark:null,q:0,bb:[Infinity,Infinity,-Infinity,-Infinity]};
 }
 const SG_EPS=1e-3;
+/* a segment with an end that is not a number is left out of the grid (it can never be found) */
+function sgOk(F,i){return Number.isFinite(F[4*i]+F[4*i+1]+F[4*i+2]+F[4*i+3]);}
 /* the cells segment i touches, one call of fn(cell) each: per column of cells, the rows its part there spans */
 function sgEach(g,i,fn){
   const F=g.F,s=g.s;
+  if(!sgOk(F,i)) return;
   let ax=F[4*i]-g.x0,ay=F[4*i+1]-g.y0,bx=F[4*i+2]-g.x0,by=F[4*i+3]-g.y0;
   if(ax>bx){let t=ax;ax=bx;bx=t;t=ay;ay=by;by=t;}
   const c0=Math.max(0,Math.floor((ax-SG_EPS)/s)),c1=Math.min(g.gx-1,Math.floor((bx+SG_EPS)/s)),dx=bx-ax;
@@ -191,10 +194,11 @@ function segGridRun(g,stop){
     const b=g.bb;
     while(g.pos<n){
       const i=g.pos++;
-      for(let e=0;e<4;e+=2){const x=F[4*i+e],y=F[4*i+e+1];if(x<b[0]) b[0]=x;if(x>b[2]) b[2]=x;if(y<b[1]) b[1]=y;if(y>b[3]) b[3]=y;}
+      if(!sgOk(F,i)) continue;
+      for(let e=0;e<4;e+=2){let x=F[4*i+e],y=F[4*i+e+1];if(g.nb){x=Math.max(g.nb[0],Math.min(g.nb[2],x));y=Math.max(g.nb[1],Math.min(g.nb[3],y));}if(x<b[0]) b[0]=x;if(x>b[2]) b[2]=x;if(y<b[1]) b[1]=y;if(y>b[3]) b[3]=y;}
       if(tick()) return false;
     }
-    if(!n){g.phase=4;return true;}
+    if(!(b[0]<=b[2])){g.phase=4;g.n=0;return true;}
     const w=Math.max(b[2]-b[0],1e-3),h=Math.max(b[3]-b[1],1e-3);
     let s=Math.max(8,Math.sqrt(w*h/Math.max(1,Math.min(65536,n/4))));
     while(Math.ceil(w/s)*Math.ceil(h/s)>65536) s*=1.25;
@@ -216,7 +220,7 @@ function segGridRun(g,stop){
   }
   return true;
 }
-function segGrid(F,fl){const g=segGridNew(F,fl);segGridRun(g);return g;}
+function segGrid(F,fl,nb){const g=segGridNew(F,fl,nb);segGridRun(g);return g;}
 /* What is near (x,y) within r: {pts:[x,y,…] the vertices, segs:[x0,y0,x1,y1,…] the segments} (a snap source of Measure's picker).
    A segment is in when its nearest point to (x,y) is within r, which also covers every crossing of the Shift ray near the point. */
 function gridNear(g,x,y,r){
@@ -307,7 +311,7 @@ const PathModel={
         if(!await this.slices(e,stop=>pathWalk(ol.fnArray,ol.argsArray,pdfjsLib.OPS,st,stop))) return null;
         const n=st.fl.length,F=new Float32Array(n*4),fl=Uint8Array.from(st.fl);
         for(let i=0;i<n;i++){F[4*i]=st.out[4*i]-vb[0];F[4*i+1]=vb[3]-st.out[4*i+1];F[4*i+2]=st.out[4*i+2]-vb[0];F[4*i+3]=vb[3]-st.out[4*i+3];}
-        const g=segGridNew(F,fl);
+        const g=segGridNew(F,fl,[-m,-m,vb[2]-vb[0]+m,vb[3]-vb[1]+m]);
         if(!await this.slices(e,stop=>segGridRun(g,stop))) return null;
         if(st.trunc) console.warn('Folio: a page with more lines than snapping reads ('+n+' kept)');
         this.stats.last={n,ms:performance.now()-t0,trunc:st.trunc};

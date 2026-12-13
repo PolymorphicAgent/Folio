@@ -945,6 +945,10 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
      const items=[['path',[['m',0,0],['l',10,0],['c',10,5,20,5,20,0],['re',30,0,5,5],['h'],['v',50,5,50,0]]],['stroke'],['save'],['transform',[1,0,0,1,5,5]],['path',[['m',0,0],['l',3,3],['l',3,9]]],['closeStroke'],['restore'],['path',[['m',1,1],['l',2,2]]],['fill']];
      return [3,5].every(f=>{const one=rows(walk(items,f)),[fn,ar]=build(items,f),st=pathNew({every:1});let pauses=0;while(!pathWalk(fn,ar,O,st,()=>{pauses++;return true;})){if(pauses>5000) return false;}
        return pauses>10&&rows(st).join('|')===one.join('|')&&one.length>10;});})());
+   ok('pathWalk: a subpath of one curve closed by h or by a fill keeps its closing straight side (the chord)',(()=>{
+     const cv=['c',10,5,20,5,20,0],last=it=>{const r=rows(walk(it,3));return r[r.length-1];};
+     return [3,5].every(f=>{const hs=rows(walk([['path',[['m',0,0],cv,['h']]],['stroke']],f)),fl=rows(walk([['path',[['m',0,0],cv]],['fill']],f)),op=rows(walk([['path',[['m',0,0],cv]],['stroke']],f));
+       return hs[hs.length-1]==='20,0,0,0:3'&&fl[fl.length-1]==='20,0,0,0:3'&&op.length===hs.length-1;});})());
    {const R=(n,seed=7)=>{let s=seed;const r=()=>(s=(s*16807)%2147483647)/2147483647;return Array.from({length:n},()=>[r()*600,r()*800,r()*30-15,r()*30-15]);};
     const mk=(S,flag=3)=>{const F=new Float32Array(S.length*4),fl=new Uint8Array(S.length).fill(flag);S.forEach(([x,y,dx,dy],i)=>{F[4*i]=x;F[4*i+1]=y;F[4*i+2]=x+dx;F[4*i+3]=y+dy;});return {F,fl};};
     const S=R(3000),{F,fl}=mk(S),g=segGrid(F,fl);
@@ -954,6 +958,10 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('segGrid and gridNear: 150 queries over 3000 random segments give what a brute-force scan gives',agree&&g.gx*g.gy<=65536);
     const V=mk([[10,10,30,0],[100,100,0,0.0001]]),gv=segGrid(V.F,new Uint8Array([2,3]));
     ok('gridNear: only flagged ends are vertices (a curve\u2019s inside is not), the segment is there for edge snapping, and a far query is empty',(()=>{const a=gridNear(gv,10.5,10.5,3),b=gridNear(gv,40.5,10.5,3),c=gridNear(gv,300,300,50);return a.pts.length===0&&a.segs.length===4&&b.pts.join()==='40,10'&&c.segs.length===0&&c.pts.length===0;})());
+    {const nb=[-36,-36,636,836],B=mk([...S,[10,10,5,5],[20,20,5,5]]),base=segGrid(B.F,B.fl,nb),O=mk([...S,[0,0,1e6,1e6],[300,300,-1e6,5e5]]),go=segGrid(O.F,O.fl,nb);
+     ok('segGrid: with the walk\u2019s bounds, a segment of 1e6 pt among short ones keeps the cell size, and it is still found near its start',go.s<base.s*1.2&&go.gx>=base.gx*0.8&&segGrid(O.F,O.fl).s>1000&&gridNear(go,50,50,3).segs.length>=4);
+     const I=mk([...S,[0,0,Infinity,5],[1,1,NaN,2]]),gi=segGrid(I.F,I.fl,nb);
+     ok('segGrid: a segment with an end that is not a number is left out, the others stay queryable',gi.s<base.s*1.2&&gridNear(gi,Q[0][0],Q[0][1],7).segs.length/4===brute(Q[0][0],Q[0][1],7)&&gridNear(gi,0.5,0.5,3).segs.length%4===0)}
     const H=mk([[0,0,100,0],[0,0,0,100]]),gh=segGrid(H.F,H.fl);
     ok('gridNear: a long segment is found from every cell it crosses, at cell borders too',[0,7.9,8,8.1,16,40,64,99.9].every(x=>gridNear(gh,x,2,3).segs.length>=4)&&gridNear(gh,50,50,3).segs.length===0);
     const d=gridNear(segGrid(...(()=>{const m=mk([[5,5,10,0],[5,5,0,10],[15,5,0,5]]);return [m.F,m.fl];})()),5,5,2);

@@ -828,11 +828,11 @@ Object.assign(MeasureT,{
     return src;
   },
   /* A model (images, text, the PDF's lines) the page hasn't got yet is loaded now and the page's targets rebuilt when it arrives; a load that failed
-     isn't tried again. paths false leaves out the lines (a warm-up asks for them separately, a few pages at a time). It returns when the loads are over. */
-  want(p,paths=true){
+     isn't tried again. paths false leaves out the lines (a warm-up asks for them separately, a few pages at a time); only true asks for the lines alone (a page whose lines were evicted). It returns when the loads are over. */
+  want(p,paths=true,only=false){
     const g=this.gen,ks=[],all=[];
-    if(p.src!=null&&!ImgModel.peek(p)) ks.push(['i'+p.src+':'+p.si,()=>ImgModel.get(p)]);
-    if((p.src!=null||TextModel.has(p))&&!TextModel.peek(p)) ks.push(['t'+TextModel.key(p),()=>TextModel.get(p)]);
+    if(!only&&p.src!=null&&!ImgModel.peek(p)) ks.push(['i'+p.src+':'+p.si,()=>ImgModel.get(p)]);
+    if(!only&&(p.src!=null||TextModel.has(p))&&!TextModel.peek(p)) ks.push(['t'+TextModel.key(p),()=>TextModel.get(p)]);
     if(paths&&p.src!=null&&!PathModel.has(p)) ks.push(['p'+PathModel.key(p),()=>PathModel.get(p)]);
     for(const [k,load] of ks){
       if(this.loading.has(k)||this.failedModels.has(k)) continue;
@@ -870,6 +870,7 @@ Object.assign(MeasureT,{
     let L=E.list;
     if(ex!=null) L=L.filter(s=>s.id!==ex);
     const o=own&&snapOwn(own.kind,own.P,own.drag,own.live),pm=q&&PathModel.peek(p);
+    if(q&&p.src!=null&&!PathModel.has(p)) this.want(p,true,true);/* the page's lines were evicted: read them again (the arrival drops the cache and replays) */
     if(pm){
       const c=cropOf(p),r=q.r,R=gridNear(pm.grid,q.x,q.y,q.ray?r*Math.SQRT2:r),pts=[],segs=[];
       for(let i=0;i<R.pts.length;i+=2) if(R.pts[i]>=c.x&&R.pts[i]<=c.x+c.w&&R.pts[i+1]>=c.y&&R.pts[i+1]<=c.y+c.h) pts.push(R.pts[i],R.pts[i+1]);
