@@ -568,6 +568,8 @@ Opus re-review of the fix round (main session).
 
 Test run after review round 1 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1209 passed, 0 failed, no skips (the three parts 509 + 558 + 144 = 1211, as each part adds its own no-page-errors check). Docs checked against the round (status, text-and-fonts, pdf-output, testing, files already match); testing.md now says 1209 for the full run.
 
+Test run after review round 2 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1214 passed, 0 failed (1340 s). Docs checked against the round; testing.md says 1214. Round 2 checklist RV17 to RV23 all ticked.
+
 History:
 Review round 1, group A (RV1) done: PU_RX.shape and picShaped use Script (sc); shapeOf holds sc and scx per script, scx only extends a run. Unit rows (3 fail without the fix) and a smoke.js PdfFonts.use check (part 2, 539/0; not mutated back out, it rests on the same picShaped the unit rows prove). No docs mention the test. Next: group B (RV2).
 
