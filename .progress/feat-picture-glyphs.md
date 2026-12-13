@@ -528,6 +528,11 @@ Group G, redaction of picture glyphs:
 - [x] RV21 a leading neutral with no earlier cluster is mirrored when drawn right of the next cluster that takes room
 - [x] RV22 the watermark row's colour clause depends on picGate
 - [x] RV23 glyphs.js comments, testing.md gates and fallback keys, roadmap Tests line
+Group J, redaction of picture glyphs, round 3:
+- [x] RV25 picFp keys a pool font on /Name, /FirstChar, /Widths and procedure names (no lengths), with a ctx parameter; a font a redaction saved earlier keeps its origin's key
+- [x] RV24 picGone (streams.js) records the codes a gone annotation's /N, /D and /R draw; save.js dropGone takes a recorder and the writer removes the base pages' gone annotations just before its dropGone; blankPicFonts' holder scan reads /N, /D and /R (apForms)
+- [x] RV26 the 'seven' row also asserts page 1's saved content still has /FmNoRes Do
+
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - The sample file checkpoint2-sample.pdf, with numbered lines and its expected text. Per line number: how it looks, and what copying gives, in Acrobat Reader, a phone's viewer and macOS Preview (optional). The same for the user's own saved emoji, Chinese, Arabic, Hebrew and Hindi text.
@@ -587,6 +592,7 @@ Review round 2, group G (RV17, RV18) done: streams.js blankPicFonts (listed(), p
 
 Review round 2, group H (RV19 to RV21) done: glyphs.js picClusters, picVisual, picPlan; smoke.js part 2 rows RV19, RV20, RV21 and the kr4 row ('none/normal', 'auto/normal'); status.md limits. Old glyphs.js: 559/4 failed (RV19, RV20, RV21, kr4); new: part 2 563/0; unit 701/0. Next: group I (RV22, RV23).
 Review round 2, group I (RV22, RV23) done: smoke.js watermark row (colour clause behind picGate; okPx records the skip), facts() fallback gains ap, cs, chars; glyphs.js comments; testing.md gates; roadmap Tests line. No mutation (gate logic). Part 2 run and unit 701/0 checked. Next: nothing in round 2.
+Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForms, picGone, blankPicFonts reads N/D/R; save.js dropGone(d,id,gone,rec) and the base block before the writer's dropGone (PDFArray added to its destructuring); smoke.js part 2 rows RV25 (two saves), RV24 (text box under a mark, deleted, stamp; the 4 rows fail on the old code, 563/4 against 567/0 part 2) and the inCs clause of the 'seven' row; pdf-output.md and status.md. Unit 701/0.
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

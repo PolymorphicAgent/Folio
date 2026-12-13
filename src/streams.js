@@ -430,6 +430,18 @@ function wsCode(T,two,code){
 /* Redacting pictured text (v1.4.1, Q10): Folio's picture fonts are Type3 fonts named FolioPics<n>. A mark that drops codes of one takes their
    pictures and their text out of the page's own copy of the font, except the codes the page still draws elsewhere. */
 const RP_FONT=/^FolioPics\d+$/;
+/* The forms an annotation's appearance holds: its /AP's /N, /D and /R, each a stream or a dictionary of state streams */
+function apForms(ctx,a){
+  const {PDFDict}=PDFLib,ap=pLook(ctx,a?.get(pNm('AP')),PDFDict),out=[];
+  if(!ap) return out;
+  for(const k of ['N','D','R']){
+    const N=ctx.lookup(ap.get(pNm(k)));
+    if(!N) continue;
+    if(N.dict) out.push(N);
+    else if(N instanceof PDFDict) for(const [,q] of N.entries()){const x=ctx.lookup(q);if(x?.dict) out.push(x);}
+  }
+  return out;
+}
 /* [{f (font name), c (code), k ('drop' a mark took it out, 'keep' still drawn)}] to Map(font name -> codes to clear): dropped and not kept, ascending */
 function rpSets(list){
   const D=new Map(),K=new Map();
@@ -772,13 +784,48 @@ Object.assign(PdfWriter.prototype,{
     else if(d.get(pNm('ToUnicode'))) return null;
     return nd;
   },
-  /* What a picture font holds, as a key: its name and its procedures' names and lengths (null when it can't be read). Two copies of one font have one key. */
-  picFp(d){
-    const ctx=this.doc.context,cp=pLook(ctx,d.get(pNm('CharProcs')),PDFLib.PDFDict);
+  /* What a picture font holds that picBlank and blankPicFonts leave as it is, as a key: its name, /FirstChar, /Widths and its procedures' names (null
+     when it can't be read). Two copies of one font, and the font after a redaction saved earlier, have one key. ctx: the document the font is in. */
+  picFp(d,ctx){
+    ctx=ctx||this.doc.context;
+    const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFLib.PDFDict),w=pLook(ctx,d.get(pNm('Widths')),PDFLib.PDFArray);
     if(!cp) return null;
-    const a=[];
-    for(const [k,pr] of cp.entries()){const t=streamText(ctx,ctx.lookup(pr));if(t==null) return null;a.push(k.decodeText()+':'+t.length);}
-    return pName(d.get(pNm('Name')))+'|'+a.sort().join(',');
+    const a=[...cp.keys()].map(k=>k.decodeText()).sort(),ws=w?w.asArray().map(v=>{const n=ctx.lookup(v);return n?.asNumber?n.asNumber():'?';}):[],fc=ctx.lookup(d.get(pNm('FirstChar')));
+    return pName(d.get(pNm('Name')))+'|'+(fc?.asNumber?fc.asNumber():'')+'|'+ws.join(' ')+'|'+a.join(',');
+  },
+  /* Annotations about to leave the file (deleted or redacted comments, fields a field object took over): the codes their appearances draw from Folio
+     pool fonts go into picClr, so blankPicFonts takes them out of the shared font unless a saved page still draws them. ctx: the document the
+     annotations are in. An appearance that can't be read records nothing (its glyphs stay in the font). */
+  picGone(ctx,refs){
+    const {PDFDict}=PDFLib,own=ctx===this.doc.context,seen=new Set(),FN=pNm('Font'),R=pNm('Resources'),XO=pNm('XObject');
+    const scan=(res,text,walk)=>{
+      const fonts=res&&pLook(ctx,res.get(FN),PDFDict),L=new Map();
+      if(fonts) for(const [k,r] of fonts.entries()){
+        const d=pLook(ctx,r,PDFDict);
+        if(!d||!(r instanceof PDFLib.PDFRef)||pName(d.get(pNm('Subtype')))!=='Type3'||!RP_FONT.test(pName(d.get(pNm('Name'))))) continue;
+        const fp=(own&&this.picCopy?.get(r.tag))||this.picFp(d,ctx);
+        if(fp) L.set(k.decodeText(),fp);
+      }
+      if(L.size&&text!=null) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+        const fp=rec.fn!=null?L.get(rec.fn):null;
+        if(!fp||rec.lost||!rec.known) continue;
+        const M=this.picClr||(this.picClr=new Map());
+        if(!M.has(fp)) M.set(fp,new Set());
+        for(const it of rec.items) if(it.s!=null) M.get(fp).add(it.s.charCodeAt(0));
+      }
+      const xo=walk&&res&&pLook(ctx,res.get(XO),PDFDict);
+      if(xo) for(const [,r] of xo.entries()) form(ctx.lookup(r),res);
+    };
+    const form=(x,parent)=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form'||seen.has(x)) return;
+      seen.add(x);
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      scan(fr||parent,streamText(ctx,x),!!fr);
+    };
+    for(const r of refs){
+      try{for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x,null);}
+      catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
+    }
   },
   /* After the page loop (RV7): a code a mark cleared (this.picClr, by font key) leaves the font itself, with its picture and its text, when no
      saved page, form XObject or annotation appearance that lists the font draws it. Every holder is read with the Tf-aware scan; one that can't
@@ -837,10 +884,7 @@ Object.assign(PdfWriter.prototype,{
       scan(res0,t);
       const an=pLook(ctx,node.get(pNm('Annots')),PDFArray);
       if(an) for(const r of an.asArray()){
-        const ap=pLook(ctx,pLook(ctx,r,PDFDict)?.get(pNm('AP')),PDFDict),N=ap&&ctx.lookup(ap.get(pNm('N')));
-        if(!N) continue;
-        if(N.dict) form(N,null);
-        else if(N instanceof PDFDict) for(const [,q] of N.entries()) form(ctx.lookup(q),null);
+        for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x,null);
       }
     }
     for(const [fp,M] of tg){

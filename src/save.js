@@ -437,10 +437,16 @@ function annGone(ctx,r,isG){
   return !!a&&(isG(a.get(pNm('IRT')))||pName(a.get(pNm('Subtype')))==='Popup'&&isG(a.get(pNm('Parent'))));
 }
 /* Comments of the file that were deleted in Folio, before copying pages out of it */
-function dropGone(d,id,gone){
+function dropGone(d,id,gone,rec){
   if(!gone.size) return;
   const {PDFArray,PDFRef}=PDFLib,ctx=d.context,isG=r=>r instanceof PDFRef&&gone.has(annKey(id,r));
-  for(const pg of d.getPages()){const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);if(arr) pg.node.set(pNm('Annots'),ctx.obj(arr.asArray().filter(r=>!annGone(ctx,r,isG))));}
+  for(const pg of d.getPages()){
+    const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr) continue;
+    const all=arr.asArray(),go=all.filter(r=>annGone(ctx,r,isG));
+    if(go.length&&rec) rec(ctx,go);/* the pictures their appearances draw (streams.js picGone), before they leave */
+    pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+  }
 }
 /* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
 function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
@@ -856,7 +862,7 @@ class PdfWriter{
     g.done();
   }
   async build(pages){
-    const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
+    const {PDFDocument,PDFDict,PDFArray,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
@@ -879,7 +885,7 @@ class PdfWriter{
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
-    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone);destsToIdx(d);prepped.add(d);}};
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone,(c,l)=>this.picGone(c,l));destsToIdx(d);prepped.add(d);}};
     for(const id of ids){
       const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
       if(!list.length) continue;
@@ -934,6 +940,15 @@ class PdfWriter{
       const pg=(await doc.copyPages(d,[p.si]))[0],n0={...this.notes};
       try{if(!(await this.inPlace(pg,p,true))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
       this.notes=n0;
+    }
+    if(gone.size) for(const s of plan){/* the base document's gone annotations leave now, so the font scan no longer counts their appearances as drawing */
+      if(s.kind!=='base') continue;
+      const arr=pLook(ctx,s.pg.node.get(pNm('Annots')),PDFArray);
+      if(!arr) continue;
+      const all=arr.asArray(),isG=r=>r instanceof PDFRef&&gone.has(annKey(base,r)),go=all.filter(r=>annGone(ctx,r,isG));
+      if(!go.length) continue;
+      this.picGone(ctx,go);
+      s.pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */
