@@ -6025,6 +6025,93 @@ print(json.dumps(out))`);
    await selL(idL.c);await dragL(40,-25,['Shift']);await pL.mouse.up();await pL.keyboard.up('Shift');const sa=await stL(idL.c);
    ok('Shift keeps a distance\u2019s label on its normal and an area\u2019s on the page\u2019s axes',sh.lab&&Math.abs(sh.lab[0])<0.01&&sh.lab[1]<-10&&sa.lab&&(Math.abs(sa.lab[0])<0.01||Math.abs(sa.lab[1])<0.01)&&Math.abs(sa.lab[0])+Math.abs(sa.lab[1])>10,[sh,sa]);
    await pL.close();}
+  /* ----- v1.6.0 step 6: rounded lengths and fractions (F1 to F5) ----- */
+  {const pR=await b.newPage({viewport:{width:1300,height:900}});pR.on('pageerror',e=>errs.push(e.message));
+   await pR.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eR=(f,a)=>pR.evaluate(f,a);
+   await pR.goto('http://127.0.0.1:'+HP+'/index.html');await pR.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcR]=await Promise.all([pR.waitForEvent('filechooser'),pR.click('#hmain .tile[data-act="open"]')]);await fcR.setFiles(path.join(D7,'test.pdf'));
+   await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
+   const cR=(x,y)=>eR(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+   /* a real drag from page point to page point; Control (snapping off, rounding stays) keeps a nearby target from taking the end */
+   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=await cR(x0,y0),[c,d]=await cR(x1,y1);if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
+   const measR=()=>eR(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>({id:o.id,kind:o.kind,len:__fm.mLen(__fm.mAbs(o)),t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale)})));
+   const scaleR=async o=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
+     if(o.ru) await pR.selectOption('.dlg select[aria-label="Unit it stands for"]',o.ru);
+     if(o.rv) await pR.fill('.dlg input[aria-label="Length it stands for"]',String(o.rv));
+     if(o.rnd!==undefined) await pR.selectOption('.dlg select[aria-label="Round lengths to"]',String(o.rnd));
+     if(o.shot){await pR.waitForTimeout(350);await SHOT(pR,o.shot);}
+     await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
+   const optsR=()=>pR.$$eval('.dlg select[aria-label="Round lengths to"] option',os=>os.map(o=>o.textContent));
+   const selR=()=>pR.$eval('.dlg select[aria-label="Round lengths to"]',s=>s.value);
+   const calR=async(x1)=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');await pR.click('.dlg footer button:has-text("Draw a known length")');await pR.waitForTimeout(250);
+     await dragR(100,400,x1,400);await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     await pR.fill('.dlg input[aria-label="The line’s real length"]','5');await pR.selectOption('.dlg select[aria-label="Its unit"]','cm');await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
+   await pR.click('#rail [data-group="comment"]');await pickTool(pR,'mdist');
+   /* the dialog: Off first; the steps follow the unit, and a unit change drops a step the new unit does not offer */
+   await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
+   const o0=await optsR(),d0=await selR();
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');const o1=await optsR();
+   await pR.selectOption('.dlg select[aria-label="Round lengths to"]','1');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','in');const o2=await optsR(),v2=await selR();
+   await pR.selectOption('.dlg select[aria-label="Round lengths to"]','0.125');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','cm');const o3=await optsR(),v3=await selR();
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');await pR.selectOption('.dlg select[aria-label="Round lengths to"]','5');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','in');const v4=await selR();
+   await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
+   ok('Scale, Round lengths to: Off first, fractions for inches, decimal steps for feet, powers of ten for metric; a unit change keeps a step the new unit offers (1 ft to 1 in) and drops one it does not (1/8 in to cm, 5 ft to in)',o0[0]==='Off'&&d0==='0'&&o0.includes('1/8 in')&&o0.includes('1/32 in')&&o1.includes('0.25 ft')&&!o1.includes('1/8 in')&&o2.includes('1/8 in')&&v2==='1'&&o3.includes('0.1 cm')&&v3==='0'&&v4==='0',[o0,o1,o3,v2,v3,v4]);
+   /* whole feet at 1 in = 10 ft: a freehand Distance shows whole feet, a snapped end keeps its exact length */
+   await scaleR({ru:'ft',rv:10,rnd:1,shot:'shot-scale-round.png'});
+   const a1=await eR(()=>({rnd:__f.App.mscale.rnd,ru:__f.App.mscale.ru}));
+   await dragR(100,500,200.3,500);const m1=await measR();
+   ok('Round lengths to 1 ft at 1 in = 10 ft: a freehand Distance of 13.9 ft shows 14 ft, and the line is that long (also with Ctrl held)',a1.rnd===1&&a1.ru==='ft'&&m1.length===1&&Math.abs(m1[0].len-100.8)<0.02&&m1[0].t==='14.00 ft',[a1,m1]);
+   /* the end is dropped 1.5 pt from a target: the snapped length stays exact */
+   const t1=await eR(()=>{const p=__f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[300,600,300,700]);__f.objsChanged(p);return o.id;});
+   await dragR(200,600,301.5,698.8,false);const m2=(await measR()).filter(m=>m.id!==t1&&m.id!==m1[0].id);
+   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(100,100))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
+   await eR(()=>{__f.Sel.clear();});
+   /* Perimeter: each side, from its previous corner, is rounded */
+   await pickTool(pR,'mperim');
+   {await pR.keyboard.down('Control');for(const [x,y] of [[420,100],[520.3,100],[520.3,170.5]]){const [cx,cy]=await cR(x,y);await pR.mouse.move(cx,cy);await pR.mouse.click(cx,cy);await pR.waitForTimeout(80);}
+    await pR.keyboard.press('Enter');await pR.keyboard.up('Control');await pR.waitForTimeout(150);}
+   const m3=(await measR()).find(m=>m.kind==='perim');
+   ok('a Perimeter rounds each side from the corner before it (100.3 and 70.5 page units become 14 ft and 10 ft)',!!m3&&Math.abs(m3.len-(100.8+72))<0.05,[m3]);
+   /* a known length is drawn exactly: the step does not touch the calibration line */
+   await pickTool(pR,'mdist');
+   await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
+   await calR(172.3);
+   const calL=await eR(()=>window.__calL),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
+   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-72.3)<0.05&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   /* a calibration from inches with a 1/8 step to cm */
+   await scaleR({ru:'in',rv:1,rnd:0.125});
+   const a2=await eR(()=>({...__f.App.mscale}));
+   await calR(172.3);
+   await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');const v5=await selR();await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
+   const c2=await eR(()=>({...__f.App.mscale}));
+   ok('a calibration from inches with a 1/8 step to centimetres ends with the step off, and the dialog shows Off',a2.rnd===0.125&&a2.ru==='in'&&c2.ru==='cm'&&c2.rnd===0&&v5==='0',[a2,c2,v5]);
+   /* fractions: inches with 1/8 */
+   await eR(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__f.objsChanged(p);});
+   await scaleR({ru:'in',rv:1,rnd:0.125});
+   await eR(()=>{__f.App.mscale={...__f.App.mscale,pv:1,pu:'in',rv:1,ru:'in'};});
+   await pickTool(pR,'mdist');await dragR(100,500,272.8,500);
+   await eR(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='measure');o.ann=o.ann||{by:'T',at:Date.now(),txt:'check this'};__f.Layout.side(true);__f.setSideTab('comments');__f.CmList.render();});await pR.waitForTimeout(250);
+   const fr=await eR(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale),len:__fm.mLen(__fm.mAbs(o)),dom:[...document.querySelectorAll(`#pages .ob-ms[data-oid="${o.id}"] text`)].map(t=>t.textContent)};});
+   const panel=await pR.$$eval('#tp-comments .cm-it',L=>L.map(x=>x.textContent));
+   ok('inches with a 1/8 step: a 2.4 in drag shows 2 3/8 in on the line and in the Comments panel, and is 171 page units long',fr.t==='2 3/8 in'&&Math.abs(fr.len-171)<0.05&&fr.dom.includes('2 3/8 in')&&panel.some(t=>t.includes('2 3/8 in')),[fr,panel]);
+   /* the saved annotation */
+   await eR(()=>{const p=__f.App.pages[0];__fi.MeasureT.make(p,'area',[300,300,400,300,400,400,300,400]);__f.Sel.clear();});
+   const fR=path.join(D7,'round-frac.pdf'),[dlR]=await Promise.all([pR.waitForEvent('download',{timeout:30000}),pR.click('#top [data-act="save"]')]);await dlR.saveAs(fR);
+   const FR=facts(fR,{}),lnR=FR.annx[0].find(a=>a.s==='/Line'),arR=FR.annx[0].find(a=>a.s==='/Polygon');
+   ok('saved with fractions: Contents begins with the screen’s label; /X and /D are F /F with D 8, /A is F /D with D 100',!!lnR&&!!arR&&lnR.c.replace(/\r/g,'').startsWith('2 3/8 in')&&lnR.mc.X[0][2]==='/F'&&lnR.mc.X[0][1]===8&&lnR.mc.D[0][2]==='/F'&&lnR.mc.D[0][1]===8&&lnR.mc.A[0][2]==='/D'&&lnR.mc.A[0][1]===100&&Math.abs(lnR.mc.X[0][0]-1/72)<1e-9,[lnR?.c,lnR?.mc,arR?.mc]);
+   /* decimals: a quarter-foot step shows two decimals though Decimals is 0 */
+   await scaleR({ru:'ft',rv:10,rnd:0.25});
+   await eR(()=>{__f.App.mscale={...__f.App.mscale,prec:0};__fi.MeasureT.repaint();});
+   const dc=await eR(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='dist');return {t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale),d:__fm.mDec(__f.App.mscale)};});
+   const fD=path.join(D7,'round-dec.pdf'),[dlD]=await Promise.all([pR.waitForEvent('download',{timeout:30000}),pR.click('#top [data-act="save"]')]);await dlD.saveAs(fD);
+   const FD2=facts(fD,{}),lnD=FD2.annx[0].find(a=>a.s==='/Line'),arD=FD2.annx[0].find(a=>a.s==='/Polygon');
+   ok('saved with a decimal step: /X and /D are F /D with D 100 (the step’s two decimals, though Decimals is 0), /A is F /D with D 1, and Contents begins with the label',/^\d[\d,]*\.\d\d ft$/.test(dc.t)&&dc.d===2&&!!lnD&&lnD.c.replace(/\r/g,'').startsWith(dc.t)&&lnD.mc.X[0][2]==='/D'&&lnD.mc.X[0][1]===100&&lnD.mc.D[0][1]===100&&arD.mc.A[0][2]==='/D'&&arD.mc.A[0][1]===1,[dc,lnD?.c,lnD?.mc,arD?.mc]);
+   await pR.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
