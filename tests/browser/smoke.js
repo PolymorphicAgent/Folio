@@ -5976,6 +5976,55 @@ print(json.dumps(out))`);
      return {w,along:at(w/2-3,p),beyond:at(w/2+4,p),old:at(w/2-3,null)};},[idsT.b]);
    ok('the eraser\u2019s label rectangle is the upright label turned with the page (long side along the page\u2019s y at 270, short across)',er.along&&!er.beyond,er);
    await pT.close();}
+  /* ----- v1.6.0 step 5b: the label drag snaps (back to its place, lined up with other labels, Shift, Ctrl) and leaves no empty undo step (E4) ----- */
+  {const pL=await b.newPage({viewport:{width:1300,height:900}});pL.on('pageerror',e=>errs.push(e.message));
+   await pL.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eL=(f,a)=>pL.evaluate(f,a);
+   await pL.goto('http://127.0.0.1:'+HP+'/index.html');await pL.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcL]=await Promise.all([pL.waitForEvent('filechooser'),pL.click('#hmain .tile[data-act="open"]')]);await fcL.setFiles(path.join(D7,'test.pdf'));
+   await pL.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pL.click('#desk',{position:{x:5,y:5}});await pL.keyboard.press('Control+0');await pL.waitForTimeout(500);
+   /* a measurement chosen and in view; its label grip's centre in client pixels; the state worth comparing */
+   const selL=async id=>{await eL(async id=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.Sel.set(p.id,[id]);document.querySelector(`#pages .ob-ms[data-oid="${id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,200));},id);await pL.waitForTimeout(150);};
+   const undL=async id=>{await eL(()=>{__f.History.undoNow();});await pL.waitForTimeout(250);await selL(id);};
+   const gripL=()=>eL(()=>{const r=document.querySelector('#selo .so-ml').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,__f.App.z];});
+   const stL=id=>eL(id=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===id);return {lab:o.lab&&[...o.lab],u:f.History.undo.length,r:f.History.redo.length,top:f.History.undo.at(-1)?.label,guides:document.querySelectorAll('#pages .guide').length,drag:!!f.Drag.cur};},id);
+   const boxL=id=>eL(id=>{const f=__f,m=__fm,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),P=m.mAbs(o),w=m.Measure.w(m.mText(o.kind,P,f.App.mscale),{font:'sans',size:9})+8;return m.mLabelBox(o.kind,P,o.lab,w,14,f.rotOf(p));},id);
+   const dragL=async(dx,dy,mods=[],end='up')=>{await pL.waitForTimeout(350);const [x,y]=await gripL();await pL.mouse.move(x,y);await pL.mouse.down();await pL.mouse.move(x+Math.sign(dx)*2,y+Math.sign(dy)*2);
+     for(const m of mods) await pL.keyboard.down(m);
+     await pL.mouse.move(x+dx,y+dy,{steps:3});await pL.waitForTimeout(80);return {x,y};};
+   const idL=await eL(()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,a=M.make(p,'dist',[100,150,260,150]),b=M.make(p,'dist',[100,300,300,300]),c=M.make(p,'area',[400,100,500,100,500,200,400,200]);f.objsChanged(p);f.History.push('x');f.History.undoNow();return {a:a.id,b:b.id,c:c.id};});
+   await selL(idL.a);
+   /* snap back: 4 px from its place and dropped leaves no lab, no leader, and the undo and redo stacks as they were */
+   const s0=await stL(idL.a);await dragL(0,-4);const sm=await stL(idL.a);await pL.mouse.up();const s1=await stL(idL.a);
+   ok('a label dragged a few pixels and dropped goes back to its place: no lab, no step, the redo stack kept',!s0.lab&&!s1.lab&&!sm.lab&&s1.u===s0.u&&s1.r===s0.r&&s0.r>0&&s1.guides===0&&!s1.drag,[s0,sm,s1]);
+   /* a real move is one step; Escape in the middle gives the label back with no step */
+   await dragL(0,-50);const m1=await stL(idL.a);await pL.keyboard.press('Escape');await pL.mouse.up();const e1=await stL(idL.a);
+   await dragL(-30,-50);await pL.mouse.up();const d1=await stL(idL.a);
+   ok('a label dragged away is one undo step Move label; Escape in the middle restores it with no step',!!m1.lab&&!e1.lab&&e1.u===s0.u&&!e1.drag&&d1.u===s0.u+1&&d1.top==='Move label'&&d1.lab&&d1.lab[1]<-10,[m1,e1,d1]);
+   /* a drag that ends exactly where it began leaves no step and the same lab */
+   await pL.waitForTimeout(350);const [gx,gy]=await gripL();await pL.mouse.move(gx,gy);await pL.mouse.down();await pL.mouse.move(gx+30,gy-30,{steps:3});await pL.mouse.move(gx,gy,{steps:3});await pL.mouse.up();const r1=await stL(idL.a);
+   ok('a drag that ends where it began leaves no undo step and the label as it was',r1.u===d1.u&&r1.lab&&r1.lab.join()===d1.lab.join()&&!r1.drag,[d1,r1]);
+   await undL(idL.a);
+   /* it lines up with another measurement's label: guides while dragging, equal centres when dropped */
+   const bB=await boxL(idL.b),aB=await boxL(idL.a),zL=(await gripL())[2];
+   const dxA=(bB.x+bB.w/2-(aB.x+aB.w/2))*zL+3;await dragL(dxA,-70);
+   const al=await stL(idL.a);await SHOT(pL,'shot-label-guides.png');await pL.mouse.up();
+   const aB2=await boxL(idL.a);
+   ok('a label dragged near another label\u2019s centre shows a guide and lines up with it within 0.01',al.guides>0&&Math.abs(aB2.x+aB2.w/2-(bB.x+bB.w/2))<0.01,[al,aB2,bB]);
+   await undL(idL.a);
+   /* Ctrl turns it off: no guide, no alignment, no snap back */
+   await dragL(dxA,-70,['Control']);const nc=await stL(idL.a);await pL.mouse.up();await pL.keyboard.up('Control');const aB3=await boxL(idL.a);
+   await undL(idL.a);
+   await dragL(0,-3,['Control']);await pL.mouse.up();await pL.keyboard.up('Control');const nb=await stL(idL.a);
+   await undL(idL.a);
+   ok('Ctrl or Meta turns the label\u2019s snapping off: no guide, no alignment, no snap back',nc.guides===0&&Math.abs(aB3.x+aB3.w/2-(bB.x+bB.w/2))>0.5&&!!nb.lab,[nc,aB3,nb]);
+   /* Shift keeps the move on the segment's normal (a level line: straight up), and an area's label on the page's axes */
+   await dragL(25,-45,['Shift']);await pL.mouse.up();await pL.keyboard.up('Shift');const sh=await stL(idL.a);
+   await undL(idL.a);
+   await selL(idL.c);await dragL(40,-25,['Shift']);await pL.mouse.up();await pL.keyboard.up('Shift');const sa=await stL(idL.c);
+   ok('Shift keeps a distance\u2019s label on its normal and an area\u2019s on the page\u2019s axes',sh.lab&&Math.abs(sh.lab[0])<0.01&&sh.lab[1]<-10&&sa.lab&&(Math.abs(sa.lab[0])<0.01||Math.abs(sa.lab[1])<0.01)&&Math.abs(sa.lab[0])+Math.abs(sa.lab[1])>10,[sh,sa]);
+   await pL.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

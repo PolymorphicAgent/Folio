@@ -614,7 +614,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - PageOps.measure(o,P,t,R) with the q…cm…Q about the label's centre, and /Rect and the BBox including it;
   - annMeasure passes rotOf(p);
   - keep v1.4.1's comment at measure.js:232 when the branches meet; labels stay on clean().
-- [ ] E4 The label drag (M8): snap back, the Shift lock (an area to the page axes), the guides, Ctrl or Meta off, no empty undo step.
+- [x] E4 The label drag (M8): snap back, the Shift lock (an area to the page axes), the guides, Ctrl or Meta off, no empty undo step.
 - [x] E5 check_pdf.py: a q.flatchars option. It runs pdfium's FPDFPage_Flatten (FLAT_NORMALDISPLAY) on each page, saves to bytes, reopens, then returns the chars with their boxes; pdfium's text page has no annotation text without it.
 - Checks:
   - **unit:**
@@ -769,3 +769,4 @@ Step 3b: C4 (closing on the first corner, the zero-length guard; pass `own:{kind
 - Step 2a choices: a dragged corner is not selected afterwards (only a click selects one; a drag clears the selection), the drag puts the corner under the pointer (no offset from the press), the History label is 'Move corner', the dots are 10 px circles (14 px on coarse pointers), the grip a 1 px outline over the label. mInsertCorner measures the dot radius from the new point on the side, not the pointer.
 - The label grip (.so-ml) is drawn rotating with the page, because today the label turns with the page; step 5 (labels upright) must change the grip with it (no rotate; mLabelBox with R, which already swaps the sides) and the outline hook's mLabelBox call (R 0 now).
 - Screenshots: smoke's SHOT helper saves into the main checkout's tests/.cache/shots by default; lanes run with SHOTS=1 SHOTS_DIR=<scratch>.
+- Step 5b done: E4. snapLabel (pure, unit-tested) and MeasureT.labelDrag: back to place within th (lab deleted), alignment to other labels' boxes and Snap.cands edges with Guides, Shift along or across the segment (an area's to the page axes) from the drag's start offset, Ctrl or Meta off (read from MeasureT.mods), a drag ending where it began drops its undo step (History.drop(ent)), Escape reverts with its entry. Smoke checks in part 2 after the Measure section ('v1.6.0 step 5b'); shot-label-guides.png. Test gotcha: after an undo, Escape or a drag the grip is rebuilt, so the checks wait 350 ms before reading the grip (an earlier version was flaky). Part 2 in mode 3: 557 passed; unit 695 passed. Not run: the checks against the pre-change labelDrag, and part 2 under FOLIO_PDFJS=5. Next: step 6 (F1 to F5).

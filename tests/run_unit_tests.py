@@ -1001,6 +1001,14 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
      [LA(VL,90),LA(HL,90),LA(VL,270),LA(HL,270),LA(VL,0),LA(HL,180)]);
    ok('mLabelAt: the defaults keep the old place (10 above a level line), an area\u2019s label ignores size and turn, and mLabel and mLabelBox pass them on',
      near(mLabelAt('dist',HL).y,40)&&near(mLabelAt('area',sqM,40,14,90).x,mLabelAt('area',sqM).x)&&near(mLabelAt('area',sqM,40,14,90).y,mLabelAt('area',sqM).y)&&near(mLabel('dist',VL,[3,4],40,14,90).x,50-10+3)&&near(mLabelBox('dist',VL,null,40,14,90).x,40-7)&&mLabelBox('dist',VL,null,40,14,90).w===14);
+   {const D={x:50,y:40,ax:50,ay:50,w:40,h:14,l0:[0,0]},O={xs:[100,200],ys:[300]},sl=(lab,d,sh,ct,o)=>snapLabel(lab,d||D,7,sh,ct,o===undefined?O:o);
+    ok('snapLabel: within the threshold of its place the label goes back (lab null), with Ctrl or Meta it stays',sl([3,4]).lab===null&&sl([3,4],D,false,true).lab&&near(sl([3,4],D,false,true).lab[0],3)&&sl([8,0]).lab!==null);
+    ok('snapLabel: the label lines up with another edge or centre within the threshold, with a guide; far from any it stays',near(snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).lab[0],50)&&snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).g[0].axis==='x'&&snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).g[0].v===100&&snapLabel([20,-20],D,7,false,false,{xs:[300],ys:[]}).g.length===0&&near(snapLabel([0,-10],D,7,false,false,{xs:[],ys:[300]}).lab[1],-10));
+    ok('snapLabel: Ctrl turns the alignment off',snapLabel([48,-20],D,7,false,true,{xs:[100],ys:[]}).g.length===0&&near(snapLabel([48,-20],D,7,false,true,{xs:[100],ys:[]}).lab[0],48));
+    const SN=snapLabel([30,-40],D,7,true,false,O),ST=snapLabel([40,-10],D,7,true,false,O),AR=snapLabel([30,-10],{...D,area:true},7,true,false,O),AY=snapLabel([5,-30],{...D,area:true},7,true,false,O);
+    ok('snapLabel: Shift keeps the label on the segment\u2019s normal or along it, whichever the pointer went nearer; an area\u2019s keeps to the page axes; no alignment',near(SN.lab[0],0)&&near(SN.lab[1],-40)&&near(ST.lab[0],40)&&near(ST.lab[1],0)&&near(AR.lab[0],30)&&near(AR.lab[1],0)&&near(AY.lab[0],0)&&near(AY.lab[1],-30)&&SN.g.length===0,[SN,ST,AR,AY]);
+    const SL=snapLabel([20,-60],{...D,l0:[20,-30]},7,true,false,O);
+    ok('snapLabel: Shift works from where the drag started',near(SL.lab[0],20)&&near(SL.lab[1],-60),SL);}
    ok('mLabelAt: a slanted line at any turn puts the label on the up side of the screen',[0,90,180,270].every(R=>{const P=[10,10,60,40],L=mLabelAt('dist',P,40,14,R),a=R*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=L.x-L.ax,dy=L.y-L.ay;return dx*s+dy*c<-1e-9;}));}
 // --- Snapping (v1.6.0): the picker and the objects' targets
 {const A=(id,pts,segs=[])=>({id,pts,segs}),P1=[A('a',[10,10,50,50])],near2=(h,x,y)=>h&&near(h.x,x,1e-6)&&near(h.y,y,1e-6);

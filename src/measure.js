@@ -146,6 +146,32 @@ function mParseLen(s,ru){
 const mCalibArea=(A,value,ru,pu)=>mCalib(Math.sqrt(A),Math.sqrt(value),ru,pu);
 /* A label's box in page units (w wide and h high, upright on screen; a quarter turn of the page swaps them), centred where the label goes */
 function mLabelBox(kind,P,lab,w,h=14,R=0){const L=mLabel(kind,P,lab,w,h,R),q=Math.abs(Math.round(R/90))%2===1,bw=q?h:w,bh=q?w:h;return {x:L.x-bw/2,y:L.y-bh/2,w:bw,h:bh};}
+/* Where a dragged label lands. lab is the offset the pointer asks for, from where the label goes by itself, def the default place
+   {x,y: its centre, ax,ay: the point its leader starts at, w,h: its box in page units, l0: the offset the drag started from, area: true for an
+   area's}, th the threshold in page units, others {xs,ys}: edges and centres of other labels and objects. Order: Shift keeps the move on the
+   segment's normal or along it (the nearer to the pointer's motion; an area's label keeps to the page's axes); then, unless Ctrl or Meta is held,
+   a label within th of its default place goes back to it (lab null) and otherwise lines up with the others, each of its left, centre and right
+   edges and top, centre and bottom edges alone. Returns {lab, g: the guides [{axis:'x'|'y', v}]}; Shift gives no alignment. */
+function snapLabel(lab,def,th,shift,ctrl,others){
+  let lx=lab[0],ly=lab[1];
+  if(shift){
+    const l0=def.l0||[0,0],dx=lx-l0[0],dy=ly-l0[1];
+    let tx=1,ty=0,nx=0,ny=1;
+    if(!def.area){const ex=def.x-def.ax,ey=def.y-def.ay,L=Math.hypot(ex,ey);if(L>1e-9){nx=ex/L;ny=ey/L;tx=-ny;ty=nx;}}
+    const dn=dx*nx+dy*ny,dt=dx*tx+dy*ty;
+    if(Math.abs(dn)>=Math.abs(dt)){lx=l0[0]+nx*dn;ly=l0[1]+ny*dn;}else{lx=l0[0]+tx*dt;ly=l0[1]+ty*dt;}
+  }
+  if(ctrl) return {lab:[lx,ly],g:[]};
+  if(Math.hypot(lx,ly)<=th) return {lab:null,g:[]};
+  const g=[];
+  if(!shift&&others){
+    const best=(es,list)=>{let b=null;for(const e of es) for(const v of list){const d=v-e;if(Math.abs(d)<=th&&(!b||Math.abs(d)<Math.abs(b.d))) b={d,v};}return b;};
+    const cx=def.x+lx,cy=def.y+ly,sx=best([cx-def.w/2,cx,cx+def.w/2],others.xs||[]),sy=best([cy-def.h/2,cy,cy+def.h/2],others.ys||[]);
+    if(sx){lx+=sx.d;g.push({axis:'x',v:sx.v});}
+    if(sy){ly+=sy.d;g.push({axis:'y',v:sy.v});}
+  }
+  return {lab:[lx,ly],g};
+}
 /* ===== end of measurement math ===== */
 
 /* ===== Snapping (pure, unit-tested) ===== */
@@ -683,15 +709,40 @@ Object.assign(MeasureT,{
       Overlay.update();
     },()=>{Drag.done();this.snapUnmark();if(moved) History.revert();else Overlay.update();});
   },
+  /* The label drag. It snaps (snapLabel): back to its place within the threshold, lined up with other labels and objects (guides), Shift along or
+     across its segment, Ctrl or Meta off. A drag that ends where it started leaves no undo step; a cancel gives the label back. */
   labelDrag(e,v,p,o){
-    const s=clientToNative(v,e.clientX,e.clientY),l0=[...(o.lab||[0,0])];
-    let moved=false;
+    const s=clientToNative(v,e.clientX,e.clientY),l0=o.lab&&[...o.lab],R=rotOf(p);
+    let moved=false,st=null,ent=null;
+    const setup=()=>{
+      const P=mAbs(o),lw=Measure.w(mText(o.kind,P,App.mscale),{font:'sans',size:9})+8,B=mLabelBox(o.kind,P,null,lw,14,R),d=mLabelAt(o.kind,P,lw,14,R),
+        C=Snap.cands(p,new Set([o])),xs=[...C.xs],ys=[...C.ys];
+      for(const m of p.objs){
+        if(m===o||m.type!=='measure'||!m.pts||m.pts.length<4) continue;
+        const Q=mAbs(m),t=mText(m.kind,Q,App.mscale);if(!t) continue;
+        const b=mLabelBox(m.kind,Q,m.lab,Measure.w(t,{font:'sans',size:9})+8,14,R);
+        xs.push(b.x,b.x+b.w/2,b.x+b.w);ys.push(b.y,b.y+b.h/2,b.y+b.h);
+      }
+      st={def:{x:d.x,y:d.y,ax:d.ax,ay:d.ay,w:B.w,h:B.h,l0:l0||[0,0],area:o.kind==='area'},others:{xs,ys}};
+    };
+    const same=()=>(!o.lab&&!l0)||(o.lab&&l0&&o.lab[0]===l0[0]&&o.lab[1]===l0[1])||(!o.lab&&l0&&!l0[0]&&!l0[1])||(o.lab&&!l0&&!o.lab[0]&&!o.lab[1]);
     this.track(e,ev=>{
-      const q=clientToNative(v,ev.clientX,ev.clientY);
-      if(!moved){if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;moved=true;History.push('Move label');Overlay.dragging=true;}
-      o.lab=[Math.round((l0[0]+q.x-s.x)*100)/100,Math.round((l0[1]+q.y-s.y)*100)/100];paintObj(v,o);Overlay.now();
-    },()=>{Drag.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+      const q=clientToNative(v,ev.clientX,ev.clientY),M=this.mods;
+      if(!moved){
+        if(Math.hypot(q.x-s.x,q.y-s.y)<1) return;
+        moved=true;History.push('Move label');ent=History.undo.at(-1);Overlay.dragging=true;setup();
+      }
+      const w=snapLabel([(l0?l0[0]:0)+q.x-s.x,(l0?l0[1]:0)+q.y-s.y],st.def,Snap.th(),M.shift,M.ctrl||M.meta,st.others);
+      if(w.lab) o.lab=[Math.round(w.lab[0]*100)/100,Math.round(w.lab[1]*100)/100];else delete o.lab;
+      Guides.show(v,w.g);paintObj(v,o);Overlay.now();
+    },()=>{
+      Drag.done();
+      if(moved){
+        if(same()){if(l0) o.lab=l0;else delete o.lab;History.drop(ent);paintObj(v,o);}
+        else{markDirty();Viewer.refresh(p);bus.emit('geom');}
+      }
+      Overlay.update();
+    },()=>{Drag.done();if(moved) History.revert(ent);else Overlay.update();});
   }
 });
 /* ----- Snapping: the targets of a page (cached), the ring and the highlighted side ----- */
