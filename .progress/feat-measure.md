@@ -707,8 +707,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - **testing.md:** mkmeasure.py, __fm, ops-standin.json, flatchars and apn, the dense pages' timing;
   - **README's Measure line;**
   - **the roadmap's v1.6.0 section:** the roadmap changes above.
-- [ ] G4 Screenshots (after the dialogs' fade-in), including a very wide window (2560 px or more): corner dots and the grip, the snap ring and a highlighted segment, the Inspector, the Scale dialog, a label with guides, and an upright label on a turned page.
-- [ ] G5 No merge preparation: the main session does it (FOLIO_BUILD, the root folio.html, the roadmap History line, the audit ticks, the tag).
+- [x] G4 Screenshots (after the dialogs' fade-in), including a very wide window (2560 px or more): corner dots and the grip, the snap ring and a highlighted segment, the Inspector, the Scale dialog, a label with guides, and an upright label on a turned page.
+- [x] G5 No merge preparation: the main session does it (FOLIO_BUILD, the root folio.html, the roadmap History line, the audit ticks, the tag).
 
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - **Stylus:** measuring, the hover ring, dragging corners, the readout, and the eraser end placing nothing.
@@ -747,7 +747,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - Step 7 (G1 to G3): tour.js's Distance step rewritten (two lines) plus a new step on corner dots and Set the scale from this measurement, the Annotate practice box 214 -> 186 (smoke's ER_BOXGAP follows: 186-172+9); MODK in core.js; help.js's Measure rows (the Shift row reworded, rows for MODK, Add a corner, Remove the selected corner, Keep a label on its line); the three tool hints name MODK; smoke section 'v1.6.0 step 7' (sheet rows, no kbd ending in '+', hints, a 2600 px shot of corners and grip); docs: decisions.md (Claude's choices), status.md, model.md, files.md, extending.md, notes/pdf-output.md, new notes/snapping.md (and CLAUDE.md's docs map), testing.md, README, roadmap's 'As built'. Existing shots: corners, snap ring, Inspector (incl. wide), Scale dialog, label guides, upright turned label were taken by earlier steps; step 7 adds shot-measure-corners-wide.png.
 
 ## Next step
-Step 7 is done once the parts 1 to 3 run is green; then the main session merges (G5).
+Step 7 is done (full run 1312 passed, the one failure was the sheet check wrongly rejecting Zoom in's real key Ctrl++, fixed; part 2 rerun 568 passed). The main session merges (G5).
 Step 7 (landing). Step 6 is done (older text follows).
 Step 5b: E4 (the label drag: snap back, the Shift lock, guides, Ctrl or Meta off, no empty undo step) and snapLabel(lab,def,th,shift,ctrl,others), which step 5a left to E4 (its semantics belong to the drag). Step 5a (E1 mLabelAt/mLabel/mLabelBox with size and turn, E2, E3, E5) is done. Older text:
 Step 5 (labels). Step 4 is complete (part 2 mode 3: 542/0; mode 5 passed per the earlier run; unit 687/0). Older text:
