@@ -4457,6 +4457,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* RV5: brackets are mirrored as drawn, from the measured layout (a pair at a stretch's end too); RV6: a stretch with an emoji is cut at it */
     {const rev=x=>[...x].reverse().join(''),H='\u05E9\u05DC\u05D5\u05DD',C='\u05E2\u05D5\u05DC\u05DD',A5='\u0645\u0631\u062D\u0628\u0627',tx5=d=>P.picBitmap({...base,d,rtl:true})?.pieces.map(q=>q.t).join('');
      out.rv5={a:tx5(H+' (123)'),aE:'(123) '+rev(H),b:tx5(H+' ('+C+')'),bE:'('+rev(C)+') '+rev(H),c:tx5(A5+' [\u0661]'),cE:'[\u0661] '+rev(A5),d:tx5(H+' 5)'),e:tx5(A5+' (\u0646\u0635) '+A5)};
+     const vt=cl=>P.picVisual(cl).map(c=>c.t).join('');
+     out.rv21={rlm:tx5('\u200F('+H+')'),rle:tx5('\u202B('+H+')\u202C'),rli:tx5('\u2067('+H+')\u2069'),lre:tx5('\u202A('+H+')\u202C'),
+      hand:vt([{g:'\u200F',x0:null,x1:null},{g:'(',x0:4,x1:4.5},{g:'\u05E9',x0:3.5,x1:4},{g:'\u05DC',x0:3,x1:3.5},{g:'\u05D5',x0:2.5,x1:3},{g:'\u05DD',x0:2,x1:2.5},{g:')',x0:1.5,x1:2}]),
+      handL:vt([{g:'(',x0:0,x1:0.3},{g:'\u05E9',x0:1.5,x1:2},{g:'\u05DC',x0:1,x1:1.5},{g:'\u05D5',x0:0.5,x1:1},{g:'\u05DD',x0:0.3,x1:0.5},{g:')',x0:2,x1:2.3}])};
+     const AD1='\u{1E900}\u{1E901}',AD2='\u{1E902}\u{1E903}',al=[{g:'\u{1E900}',x0:6,x1:7},{g:'\u{1E901}',x0:5,x1:6},{g:' ',x0:4.5,x1:5},{g:'(',x0:4,x1:4.5},{g:'\u{1E902}',x0:3,x1:4},{g:'\u{1E903}',x0:2,x1:3},{g:')',x0:1.5,x1:2}],av=P.picVisual(al);
+     out.rv20={logical:av.logical===true,txt:av.map(c=>c.t).join(''),exp:AD1+' ('+AD2+')'};
+     const ap=P.picPlan({d:AD1+' \u{1F600} '+AD2,rtl:true,css:base.css,bold:false,italic:false,kern:'none',size:24},6);
+     out.rv20p={n:ap.length,ok:ap.length===1&&ap[0].b0<ap[0].b1};
+     const apl=P.picPlan({d:Array(24).fill(AD1).join(' ')+' \u{1F600}',rtl:true,css:base.css,bold:false,italic:false,kern:'none',size:24},60);
+     out.rv20n=apl===null;
+     {const cv=document.createElement('canvas').getContext('2d'),AL='\u0645\u0631\u062D\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645 \u0644\u0627 \u0625\u0644\u0647 \u0625\u0644\u0627 \u0627\u0644\u0644\u0647\u060C \u0643\u064A\u0641 \u062D\u0627\u0644\u0643 \u0627\u0644\u064A\u0648\u0645\u061F';
+      out.rv19=['none','auto'].map(k=>{cv.font='400 256px '+base.css;try{cv.fontKerning=k==='none'?'none':'auto';}catch(e){}try{cv.textRendering='geometricPrecision';}catch(e){}
+       const cl=P.picClusters(AL,{...base,kern:k});return [Math.max(...cl.filter(c=>c.x1!=null).map(c=>c.x1)),cv.measureText(AL).width/256];});}
      const pc=d=>P.picBitmap({...base,d,rtl:true})?.pieces.map(q=>[q.kind,q.t])||[];
      out.rv6={a:pc(H+' \u{1F600} '+C),aE:rev(C)+' \u{1F600} '+rev(H),b:pc(Array(15).fill(A5).join(' ')+' \u{1F600} '+Array(15).fill(A5).join(' '))};}
     return out;}catch(e){return {fatal:String(e&&e.stack||e)};}});/* a throw in the page is a failed check, not a crashed run */
@@ -4473,6 +4486,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('Arabic: one picture, in visual order (a word reversed, digits after it staying in order)',rpg.counts[3]===1&&rpg.text[3]==='\u0627\u0628\u062D\u0631\u0645'&&rpg.text[4]==='123 \u0627\u0628\u062D\u0631\u0645',[rpg.text[3],rpg.text[4]]);
     ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
     ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
+    ok('RV21: a bracket drawn first after a right-to-left control is mirrored as drawn, an LRE-led one stays as typed (visual text (letters reversed))',[rpg.rv21.rlm,rpg.rv21.rle,rpg.rv21.rli,rpg.rv21.hand].every(x=>x==='(\u05DD\u05D5\u05DC\u05E9)')&&rpg.rv21.lre==='(\u05DD\u05D5\u05DC\u05E9)'&&rpg.rv21.handL==='(\u05DD\u05D5\u05DC\u05E9)',rpg.rv21);
+    ok('RV20: an astral right-to-left stretch stays in logical order with nothing mirrored, and is one piece (or none over 63 units) even with an emoji',rpg.rv20.logical&&rpg.rv20.txt===rpg.rv20.exp&&rpg.rv20p.ok&&rpg.rv20n,[rpg.rv20,rpg.rv20p,rpg.rv20n]);
+    ok('RV19: the hidden span is as wide as the canvas draws an Arabic line with lam-alef and Allah (ligatures as the canvas has them), kerning none or auto',rpg.rv19.every(([a,b])=>Math.abs(a-b)<0.02),rpg.rv19);
     ok('a right-to-left stretch with an emoji is cut at it: the letters are 1-bit masks (the text color), the emoji a color piece, in order; a long Arabic line has exactly one color piece',rpg.rv6.a.map(x=>x[0]).join()==='d1,d0,d1'&&rpg.rv6.a.map(x=>x[1]).join('')===rpg.rv6.aE&&rpg.rv6.b.filter(x=>x[0]==='d0').length===1&&rpg.rv6.b.find(x=>x[0]==='d0')[1].includes('\u{1F600}')&&rpg.rv6.b.length>=3,rpg.rv6);
     ok('a stretch over 63 units is cut into slices of at most 63 units, none starting with whitespace, that read as the whole in visual order',rpg.counts[7]>=2&&rpg.sliceTx.every(x=>x.length<=63&&!/^\s/.test(x))&&rpg.sliceTx.join('')===rpg.longExp,[rpg.counts[7],rpg.sliceTx,rpg.longExp]);
     ok('a pool takes 254 glyphs and a unit stays whole in one pool: 253 singles, then a two-glyph unit opens the second pool',rpg.roll.pools===2&&rpg.roll.n0===253&&rpg.roll.n1===2&&rpg.roll.dvPools.every(x=>x===1)&&!rpg.roll.bad&&rpg.roll.one===0,rpg.roll);
@@ -4684,7 +4700,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('saved, each long run is several glyphs of at most 63 units, no "?" note in the toast, ink in every line, and the glyph texts together hold each run (without U+200B)',tuRl.length>=8&&tuRl.every(t=>t.length<=63)&&!/became/.test(tsRl)&&(FRl.inkx||[]).length===4&&FRl.inkx.every(r=>r.file&&r.file.l!=null)&&rv2.every(([nm,t])=>tuRl.join('').includes(t.replace(/\u200B/g,'').normalize('NFC'))),[tuRl.map(t=>t.length),tsRl,FRl.inkx]);
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);});
    const kr4=await e17(()=>{const o=Element.prototype.remove,r=[];Element.prototype.remove=function(){if(this.tagName==='SPAN'&&this.style.left==='-99999px'){const c=getComputedStyle(this);r.push(c.fontKerning+'/'+c.fontVariantLigatures);}return o.call(this);};try{for(const k of ['none','auto']) __fp.picClusters('Ab',{css:'Arimo, Arial, sans-serif',bold:false,italic:false,kern:k,size:12});}finally{Element.prototype.remove=o;}return r;});
-   ok('the hidden cluster span keeps the kerning asked for (none for a text object) and no ligatures after the font shorthand',kr4.length===2&&kr4[0]==='none/none'&&kr4[1]==='auto/none',kr4);}
+   ok('the hidden cluster span keeps the kerning asked for (none for a text object, auto otherwise) and leaves ligatures as the canvas draws them (normal)',kr4.length===2&&kr4[0]==='none/normal'&&kr4[1]==='auto/normal',kr4);}
   }
   /* ----- A PDF in a font that holds Hebrew and Arabic (v1.4.1, C5, C7): an edit is shown and saved without the PDF's font, its text as pictures ----- */
   {

@@ -172,8 +172,8 @@ function picSetup(ctx,spec,kern){
 function picClusters(d,P){
   const sp=document.createElement('span'),node=document.createTextNode(d),out=[];
   sp.style.cssText='position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;direction:ltr;unicode-bidi:normal';
-  sp.style.font=picSpec(P,100);/* the shorthand resets kerning and ligatures, so they are set after it */
-  sp.style.fontVariantLigatures='none';sp.style.fontKerning=P.kern==='none'?'none':'auto';
+  sp.style.font=picSpec(P,100);/* the shorthand resets kerning, so it is set after it; ligatures stay as the canvas draws them (it can't turn them off) */
+  sp.style.fontKerning=P.kern==='none'?'none':'auto';
   sp.append(node);document.body.append(sp);
   try{
     const base=sp.getBoundingClientRect().left,rg=document.createRange();let off=0;
@@ -201,19 +201,25 @@ const picCT=g=>picBase(g);/* a cluster's text, whitespace and joiners kept (a jo
    Returns [{g,t,x0,x1,i}] in visual order. */
 function picVisual(cl){
   const K=cl.map(c=>picCls(c.g));
+  const rs=K.map((k,i)=>k==='R'?i:-1).filter(i=>i>=0);
+  const logical=rs.length>0&&rs.every(i=>cl[i].g.codePointAt(0)>0xFFFF);/* readers neither reverse nor mirror astral text */
   const it=cl.map((c,i)=>{
     let t=picCT(c.g);
+    if(logical) return {g:c.g,t,x0:c.x0,x1:c.x1,i};
     if(K[i]==='R'&&c.g.codePointAt(0)<=0xFFFF) t=[...t].reverse().join('');
     else if(K[i]==='N'&&c.x0!=null){
       /* mirrored as drawn: the browser's bidi pass drew it left of the nearest earlier cluster that takes room (a bracket pair around
-         right-to-left content, or a pair at the stretch's end). mirrorRtl only changes bracket-like characters */
+         right-to-left content, or a pair at the stretch's end); with none before it (the stretch starts at a control), right of the next one that takes room. mirrorRtl only changes bracket-like characters */
       let a=i-1;while(a>=0&&cl[a].x0==null) a--;
-      if(a>=0&&c.x1<=cl[a].x0+0.005) t=mirrorRtl(t);
+      if(a>=0){if(c.x1<=cl[a].x0+0.005) t=mirrorRtl(t);}
+      else{
+        let n=i+1;while(n<cl.length&&cl[n].x0==null) n++;
+        if(n<cl.length&&c.x0>=cl[n].x1-0.005) t=mirrorRtl(t);
+      }
     }
     return {g:c.g,t,x0:c.x0,x1:c.x1,i};
   });
-  const rs=K.map((k,i)=>k==='R'?i:-1).filter(i=>i>=0);
-  if(rs.length&&rs.every(i=>cl[i].g.codePointAt(0)>0xFFFF)) return it;
+  if(logical){it.logical=true;return it;}
   /* stable order by left edge; a cluster that takes no room keeps its place after the one before it */
   let last=-1;const key=it.map(c=>{if(c.x0!=null) last=c.x0;return last;});
   return it.map((c,i)=>({c,k:key[i],i})).sort((a,b)=>a.k-b.k||a.i-b.i).map(o=>o.c);
@@ -228,7 +234,12 @@ function picPlan(P,total){
     const cl=picClusters(P.d,P);
     return picCut(cl.map(c=>({x0:c.x0})),cl.map(c=>picCT(c.g)),0,total);
   }
-  const vis=picVisual(picClusters(P.d,P)),segs=picSegs(vis);
+  const vis=picVisual(picClusters(P.d,P));
+  if(vis.logical){/* astral right-to-left text stays in logical order: x-based cuts would be wrong, so one piece or none */
+    const one=picTail(vis.map(c=>c.t).join('').replace(/^\s+/,''));
+    return one.length<=63?[{t:one,b0:0,b1:total}]:null;
+  }
+  const segs=picSegs(vis);
   if(segs.length<2) return picCut(vis,vis.map(c=>c.t),0,total);
   /* cut at the edges of the colour clusters (RV6): each segment is drawn, classified and sliced on its own; a segment starts where
      its first cluster that takes room starts, clamped to be in order */
