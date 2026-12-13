@@ -4878,7 +4878,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const rdPut=(F,t3)=>Object.values(F.t3||{});
    const rdCodes=(F,txt)=>{const out=[];for(const ch of txt){let k=null;for(const f of Object.values(F.t3||{})) for(const [c,t] of Object.entries(f.tu||{})) if(t===ch) k=+c;out.push(k);}return out;};
    const rdFor=(F,page)=>Object.values(F.t3||{}).find(f=>(f.where||[]).includes('page'+page));
-   const rdDo=async(src,n,tag,pg1,tb,words,marks)=>{
+   const rdDo=async(src,n,tag,pg1,tb,words,marks,mid)=>{
     await rdOpen(path.join(D7,src),n);
     await e17(([W,P1,TB])=>{const f=__f,P=f.App.pages;f.History.push('Words');
      const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
@@ -4887,10 +4887,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      if(TB) P[1].objs.push({id:'rdtb',type:'text',text:'Hi \u{1F600} end',font:'sans',size:20,color:'#000000',align:'left',lh:1.2,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,auto:false,x:60,y:500,w:220,h:40,rot:0,ann:{by:'T',at:1,txt:''}});
      f.markDirty();f.objsChanged(P[0]);if(P1) f.objsChanged(P[1]);},[words||rdW,pg1||null,!!tb]);
     await p17.waitForTimeout(400);
-    const f1=await rdSave('rd-'+tag+'-1.pdf'),F1=facts(f1,{t3:1,chars:1,text:1}),v=await e17(()=>__f.App.pages[0].view);
-    const MK=marks?marks(F1,v):[rdBox(F1,0,rdZh,v),rdBox(F1,0,rdEm,v)],bz=MK[0],be=MK[1];
-    await rdOpen(f1,n);
-    await e17(M=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');M.filter(Boolean).forEach((a,i)=>p.objs.push({id:'rdm'+(i+1),type:'redbox',rot:0,...a}));f.objsChanged(p);},MK);
+    const f1=await rdSave('rd-'+tag+'-1.pdf'),F1=facts(f1,{t3:1,chars:1,text:1}),v=await e17(()=>__f.App.pages[0].view),vs=await e17(()=>__f.App.pages.map(q=>q.view));
+    const MK=marks?marks(F1,v,vs):[rdBox(F1,0,rdZh,v),rdBox(F1,0,rdEm,v)],bz=MK[0],be=MK[1];
+    await rdOpen(mid?await mid(f1):f1,n);
+    await e17(M=>{const f=__f,P=f.App.pages;f.History.push('Mark');M.filter(Boolean).forEach((a,i)=>{const {pi,...b}=a,p=P[pi||0];p.objs.push({id:'rdm'+(i+1),type:'redbox',rot:0,...b});});for(const p of P) f.objsChanged(p);},MK);
     await p17.waitForTimeout(400);
     const f2=await rdSave('rd-'+tag+'-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1});
     return {f1,f2,F1,F2,bz,be};
@@ -4915,6 +4915,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const R4=await rdDo('pages.pdf',6,'four',[],true);
    {const zc=rdCodes(R4.F1,rdZh),L=rdLeak(R4.F2,R4.f2,zc);
     ok('a redacted word stays out of the file when a text box\u2019s appearance on another page lists the same pool: no ToUnicode entry and no picture of it in any font',zc.every(c=>c!=null)&&L.every(n=>n===0)&&Object.values(R4.F2.t3||{}).some(t=>(t.where||[]).some(w=>/^ap/.test(w))),[L,zc,Object.values(R4.F2.t3||{}).map(t=>t.where)]);}
+   /* RV17, RV18: two pages share one pool, each redacts another pictured word; page 1 may also list a form XObject with no /Resources */
+   const rdZ2='\u65E5\u672C',rdPl=['Alpha '+rdZh,'Beta '+rdZ2];
+   const rdForm=async f1=>{const PDFL=require(PL),N=PDFL.PDFName.of,pd=await PDFL.PDFDocument.load(fs.readFileSync(f1)),cx=pd.context,pg=pd.getPage(0),rs=pg.node.Resources();
+    const fm=cx.stream('0.5 g 10 10 30 30 re f',{Type:'XObject',Subtype:'Form',BBox:[0,0,60,60]}),fr=cx.register(fm);
+    let xo=rs.get(N('XObject'));xo=xo?cx.lookup(xo):null;if(!xo){xo=cx.obj({});rs.set(N('XObject'),xo);}
+    xo.set(N('FmNoRes'),fr);
+    const cs=pg.node.Contents(),ex=cx.register(cx.stream('q /FmNoRes Do Q')),arr=cx.lookup(pg.node.get(N('Contents')));
+    if(arr instanceof PDFL.PDFArray) arr.push(ex);else pg.node.set(N('Contents'),cx.obj([pg.node.get(N('Contents')),ex]));
+    const o=f1.replace(/\.pdf$/,'-form.pdf');fs.writeFileSync(o,await pd.save());return o;};
+   const rdTwo=async(tag,withForm)=>{
+    const R=await rdDo('pages.pdf',6,tag,[rdPl[1]],false,[rdPl[0]],(F,v,vs)=>[{pi:0,...rdBox(F,0,rdZh,vs[0])},{pi:1,...rdBox(F,1,rdZ2,vs[1])}],withForm?rdForm:null);
+    const ids=[rdZh[0],rdZh[1],rdZ2[0],rdZ2[1]],cs=ids.map(c=>rdCodes(R.F1,c)[0]),fonts=Object.values(R.F2.t3||{});
+    const img=fonts.flatMap(t=>cs.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img)).filter(Boolean).length;
+    let drawsForm=true;if(withForm){const PDFL=require(PL),pd=await PDFL.PDFDocument.load(fs.readFileSync(R.f2)),xo=pd.getPage(0).node.Resources().get(PDFL.PDFName.of('XObject'));drawsForm=!!xo&&[...pd.context.lookup(xo).entries()].some(([,r])=>{const x=pd.context.lookup(r);return x&&x.dict&&String(x.dict.get(PDFL.PDFName.of('Subtype')))==='/Form'&&!x.dict.get(PDFL.PDFName.of('Resources'));});}
+    return {R,ids,cs,img,drawsForm,tIn:ids.map(c=>rdIn(R.f2,c)),t0:String(R.F2.text?.[0]||''),t1:String(R.F2.text?.[1]||'')};};
+   /* without the form: nothing of the four characters is left anywhere; with it, page 1's list of the pool font is read as drawing everything
+      (a form with no /Resources draws with it), so page 0's fonts stay whole, but page 2's own font (the copy only it lists) still loses the other page's word */
+   for(const [tag,wf] of [['six',false],['seven',true]]){
+    const X=await rdTwo(tag,wf),fo1=rdFor(X.R.F2,1),own=!!fo1&&!(fo1.where||[]).includes('page0'),clean=!!fo1&&X.cs.every(c=>!(fo1.glyphs[String(c)]&&fo1.glyphs[String(c)].img)&&!(String(c) in (fo1.tu||{})));
+    ok('two pages sharing a pool each redact another pictured word'+(wf?' (page 1 also lists a form with no /Resources): page 2\u2019s own font has none of the four characters, no picture and no ToUnicode entry, the words outside the marks still draw and the form is still drawn':': no ToUnicode entry and no picture of the four characters in any font of the saved file, the words outside the marks still draw'),
+     Object.keys(X.R.F1.t3||{}).length===1&&X.cs.every(c=>c!=null)&&(wf?own&&clean:X.tIn.every(n=>n===0)&&X.img===0)&&/Alpha/.test(X.t0)&&/Beta/.test(X.t1)&&X.drawsForm&&!X.t0.includes(rdZh)&&!X.t1.includes(rdZ2),[tag,X.tIn,X.img,X.cs,own,clean,X.t0.slice(0,60),X.t1.slice(0,60),X.drawsForm]);}
    /* RV8: a split picture (a word with a nonspacing mark is a head and a 2/1000 em tail): a mark on the head only takes the tail too */
    const rdAr='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',rdHi='\u0939\u093F\u0902\u0926\u0940',rdMid=b=>b&&{x:b.x+b.w*0.3,y:b.y,w:b.w*0.4,h:b.h};
    const rdMarks=(F,v)=>[rdMid(rdBox(F,0,rdAr,v)),rdMid(rdBox(F,0,rdHi,v))];

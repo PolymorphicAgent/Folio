@@ -519,6 +519,11 @@ Group F, the gate, the roadmap's claims, the docs:
 - [x] RV15 a flag row and a Find row; the roadmap's Tests line lists only what exists
 - [x] RV16 docs nits (testing.md counts, tolerances and fallback; the tour step's wording; unit kinds; lineRefine; 'can edit it'; status.md's limits, including the inline ppem limit)
 
+## Review round 2 (the re-review's confirmed findings; decisions in the main session's scratchpad file rv141_r2_fixes.md)
+Group G, redaction of picture glyphs:
+- [x] RV17 (must-fix) a form XObject with no /Resources no longer makes blankPicFonts recurse: it marks the pool fonts its parent lists as drawing every code
+- [x] RV18 (must-fix) drawn codes are tracked per font object (ref tag); picRedact records each clone's origin fingerprint in this.picCopy; every font object blanks picClr's codes minus its own holders' codes
+
 ## Checkpoint 2 items for the user (only what Claude can't test)
 - The sample file checkpoint2-sample.pdf, with numbered lines and its expected text. Per line number: how it looks, and what copying gives, in Acrobat Reader, a phone's viewer and macOS Preview (optional). The same for the user's own saved emoji, Chinese, Arabic, Hebrew and Hindi text.
 - Firefox's PDF viewer (PDF.js 5) on such a file: vowelled Arabic or pointed Hebrew copied glued to the text before it, and brackets in Arabic copied swapped (the known limits).
@@ -570,6 +575,8 @@ Review round 1, group D (RV7, RV8) done: streams.js picBlank (shared by picRedac
 Review round 1, group E (RV9 to RV13) done: smoke.js rows (gap TJ number read back; garden inline edit shares one BT, no extra BT or white cover, via check_pdf t3facts 'rn'; header's ' End' word against a Range; two-cluster field in Print, Page images, Text export and the /AP; watermark kerning width), Measure.raw takes o.kern==='auto', textBody passes kern:o.kern||'none', wmOps sets kern:'auto'. Part 2 556/0.
 
 Review round 1, group F (RV14 to RV16) done: smoke.js part 2 has picGate (emoji d0 and Han d1) before the golden section and okPx (skips with one 'skipped:' entry) on the colour and pixel rows; a new section 'A flag, and Find over pictured text' (flag d1 on Windows, d0 elsewhere; Find finds the Latin word, the Han word and the emoji in a saved file); the roadmap's Tests line lists only what exists and names the whole-roadmap-string check as not done; the tour step says 'in your text' (unit row fails on the old tour, 700/1; now 701/0); docs: testing.md (gate, tolerances, counts: unit 701, server 64, browser 509+558+144 = 1211), text-and-fonts.md, pdf-output.md, status.md's limits. Server 64/0. Not mutated: the gate rows (they only skip). Next: nothing in this round.
+
+Review round 2, group G (RV17, RV18) done: streams.js blankPicFonts (listed(), per-tag drawn, form() marks the parent's fonts), picRedact (picCopy). Smoke part 2: rdDo takes a marks callback with a page index and a mid-step (rdForm adds a resource-less form with pdf-lib); rows 'two pages sharing a pool each redact another pictured word' without and with the form. Old streams.js: the first row fails and the form row times out (the save fails); new: part 2 560/0, unit 701/0. With the form, page 1's own fonts (and the original it still lists) stay whole by the decision, so the row checks page 2's own font only; pdf-output.md corrected. Next: group H (RV19 to RV21).
 
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.

@@ -734,11 +734,12 @@ Object.assign(PdfWriter.prototype,{
         if(!(ref instanceof PDFRef)||!d) return false;
         const nd=this.picBlank(ref,d,clear);
         if(!nd) return false;
-        nfonts.set(pNm(nm),ctx.register(nd));
+        const nref=ctx.register(nd);
+        nfonts.set(pNm(nm),nref);
         (this.picOld||(this.picOld=new Set())).add(ref.tag);
         /* the codes cleared, by what the font holds (a copy of it has the same): blankPicFonts clears them in the font itself where no other holder draws them */
-        const fp=this.picFp(d);
-        if(fp){const M=this.picClr||(this.picClr=new Map());if(!M.has(fp)) M.set(fp,new Set());for(const c of clear) M.get(fp).add(c);}
+        const fp=(this.picCopy||new Map()).get(ref.tag)||this.picFp(d);
+        if(fp){(this.picCopy||(this.picCopy=new Map())).set(nref.tag,fp);const M=this.picClr||(this.picClr=new Map());if(!M.has(fp)) M.set(fp,new Set());for(const c of clear) M.get(fp).add(c);}
       }
       res.set(pNm('Font'),nfonts);
       return true;
@@ -787,32 +788,41 @@ Object.assign(PdfWriter.prototype,{
     if(!this.picClr?.size) return;
     const {PDFDict,PDFRef,PDFArray}=PDFLib,ctx=this.doc.context,R=pNm('Resources'),FN=pNm('Font'),XO=pNm('XObject');
     const drawn=new Map(),tg=new Map(),seen=new Set(),fpMemo=new Map();
-    const D=fp=>{let x=drawn.get(fp);if(!x){x={all:false,codes:new Set()};drawn.set(fp,x);}return x;};
+    const D=tag=>{let x=drawn.get(tag);if(!x){x={all:false,codes:new Set()};drawn.set(tag,x);}return x;};
     const fpOfFont=r=>{
       if(!(r instanceof PDFRef)) return null;
       if(!fpMemo.has(r.tag)){
-        const d=pLook(ctx,r,PDFDict),fp=d&&pName(d.get(pNm('Subtype')))==='Type3'&&RP_FONT.test(pName(d.get(pNm('Name'))))?this.picFp(d):null;
+        let fp=this.picCopy?.get(r.tag)||null;
+        if(!fp){const d=pLook(ctx,r,PDFDict);fp=d&&pName(d.get(pNm('Subtype')))==='Type3'&&RP_FONT.test(pName(d.get(pNm('Name'))))?this.picFp(d):null;}
         fpMemo.set(r.tag,fp&&this.picClr.has(fp)?fp:null);
       }
       return fpMemo.get(r.tag);
     };
+    /* the pool font objects a resource dictionary lists, by name: name -> ref tag (the object is what draws, not what it holds) */
+    const listed=(res,L)=>{
+      const fonts=res&&pLook(ctx,res.get(FN),PDFDict);
+      if(fonts) for(const [k,r] of fonts.entries()){const fp=fpOfFont(r);if(fp){L.set(k.decodeText(),r.tag);if(!tg.has(fp)) tg.set(fp,new Map());tg.get(fp).set(r.tag,r);}}
+    };
     const form=(x,parent)=>{
       if(pName(x?.dict?.get(pNm('Subtype')))!=='Form') return;
       const fr=pLook(ctx,x.dict.get(R),PDFDict);
-      if(!fr){if(parent) scan(parent,null);return;}
+      if(!fr){/* it draws with its parent's resources: every pool font the parent lists may be drawn whole (the parent's own scan walks the forms) */
+        if(parent){const L=new Map();listed(parent,L);for(const t of L.values()) D(t).all=true;}
+        return;
+      }
       if(seen.has(x)) return;
       seen.add(x);
       scan(fr,streamText(ctx,x));
     };
     const scan=(res,text)=>{
-      const fonts=res&&pLook(ctx,res.get(FN),PDFDict),L=new Map();
-      if(fonts) for(const [k,r] of fonts.entries()){const fp=fpOfFont(r);if(fp){L.set(k.decodeText(),fp);if(!tg.has(fp)) tg.set(fp,new Map());tg.get(fp).set(r.tag,r);}}
+      const L=new Map();
+      listed(res,L);
       if(L.size){
-        if(text==null) for(const fp of L.values()) D(fp).all=true;
+        if(text==null) for(const t of L.values()) D(t).all=true;
         else for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
-          const fp=rec.fn!=null?L.get(rec.fn):null;
-          if(!fp) continue;
-          const x=D(fp);
+          const t=rec.fn!=null?L.get(rec.fn):null;
+          if(t==null) continue;
+          const x=D(t);
           if(rec.lost||!rec.known) x.all=true;
           else for(const it of rec.items) if(it.s!=null) x.codes.add(it.s.charCodeAt(0));
         }
@@ -834,11 +844,11 @@ Object.assign(PdfWriter.prototype,{
       }
     }
     for(const [fp,M] of tg){
-      const x=drawn.get(fp);
-      if(x?.all) continue;
-      const clear=[...this.picClr.get(fp)].filter(c=>!x?.codes.has(c)).sort((p,q)=>p-q);
-      if(!clear.length) continue;
-      for(const [,ref] of M){
+      for(const [tag,ref] of M){
+        const x=drawn.get(tag);
+        if(x?.all) continue;
+        const clear=[...this.picClr.get(fp)].filter(c=>!x?.codes.has(c)).sort((p,q)=>p-q);
+        if(!clear.length) continue;
         const d=pLook(ctx,ref,PDFDict),nd=d&&this.picBlank(ref,d,clear);
         if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
         for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
