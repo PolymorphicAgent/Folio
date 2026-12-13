@@ -337,7 +337,7 @@ Two things to fix:
 ## v1.6: Measure
 
 ### v1.6.0 Measure: corners and lengths, snapping, labels (feat/measure)
-**Goal:** all of the Measure feedback ("snapping for distances and distance labels", "distance resizing") in one version, as the user asked ("dedicate a 3rd digit version and add everything", snapping to the PDF's own lines included), and improvement C. Built in three steps on the branch, merged once.
+**Goal:** all of the Measure feedback ("snapping for distances and distance labels", "distance resizing") in one version, as the user asked ("dedicate a 3rd digit version and add everything", snapping to the PDF's own lines included), and improvement C. Built in seven steps on the branch, merged once. The plan below was corrected while planning (an Opus review and a re-check against the code, PDF.js 3.11 and 5.7 and pdfium); the corrections are in "As built" at the end of this section.
 
 **Step 1: corners, exact lengths, the scale from a measurement.**
 - A selected measurement shows a dot on each corner; dragging one moves it, with Shift keeping 45° steps and the value updating live. On perimeters and areas, double-clicking an edge adds a corner and Delete removes the selected one (keeping at least two or three; Claude's addition). Built on the overlay's outline hook and a type `resizeDrag`, as lines are.
@@ -358,6 +358,16 @@ Two things to fix:
 
 - **Tests:** unit (bounds after a move, moving a corner, scaling a length, adding and removing corners; the snap picker, the walker on made-up operator lists in both formats and against imagePlacements' transform, the grid; label snapping, rounding); browser (drag a corner, type a length, set the scale, undo, the saved annotation's points; snapping on a reportlab drawing of known lines, at exact coordinates, under both PDF.js builds; snap back, the Shift lock, rounded values, a turned page's label in pdfium).
 - **Tour** and shortcut sheet: dragging corners, snapping, and its modifier keys.
+
+**As built (the plan's changes):**
+- **Corners:** the dots and a label grip are drawn by the outline hook above the selection box and routed through `data-h` to the type's `resizeDrag`, as the line's handles are. One shared refit (`mRefit`); legacy measurements kept as they looked; Remove corner on the selection bar; Escape clears a selected corner; a double-click away from an edge opens the comment; the area's scale is calibrated by area; X and Y are the first point in display coordinates; the comment is saved in Contents.
+- **C2-7:** button and `isPrimary` guards; touch presses on `Drag.track`, corners placed on release and a pinch cancelling; HTML dots and grip for touch (Chromium ignores `touch-action` on SVG children); the double-tap zoom kept out of measuring.
+- **Snapping:** 12 px for touch; the Shift and snap rule; closing on the first corner; no zero-length sides; the measurement being edited left out; the cache dropped on every change; models loaded on demand; the replay with live modifiers on keys, scroll and zoom; optional content and alpha 0 skipped; paths kept across save and restore; the `imagePlacements` fix for PDF.js 5 (Float32Array matrices); PathModel bounded by the source page and time-sliced; PDF.js's retention of operator lists documented (docs/notes/snapping.md).
+- **Labels:** the default place by size and turn (existing labels shift slightly); one label box for screen, file, eraser and grip; an area's Shift locks to the page axes; no empty undo step.
+- **Rounding:** the fixed neighbour's ray; never typed lengths, areas or calibration; steps checked per unit; decimals widened for finer steps; fractions only in inches (WinAnsi); /Measure F and D for lengths only.
+- **Tour and shortcut sheet:** the Annotate page's Distance step mentions snapping and Ctrl, with a new step for corner dots and Set the scale from this measurement; the practice box is shorter to make room. The sheet has rows for snapping off (Ctrl or Command), adding and removing a corner and keeping a label on its line, and the tool hints name the key.
+- **Tests:** Ctrl held in the old real-mouse Measure drags; a fixture module `tests/browser/mkmeasure.py`; a `window.__fm` line in page.py; `tests/ops-standin.json` shared by the unit harness and the browser check; check_pdf.py's annx gains /IT, /L, /Vertices, /Rect, /F, the /Measure C, D and F values and the appearance stream, plus a flattened-chars option.
+- **Wording outside this branch:** the v1.4.1 Writers bullet and decisions.md still say labels go through mixedRuns; v1.4.1 keeps them on clean() (their text is WinAnsi by construction).
 
 ### Checkpoint 2 (after v1.6.0; tag v1.6.0)
 Expected on the checklist:

@@ -668,7 +668,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
     - **a screenshot** of the Scale dialog with 'Round lengths to'.
 
 ### Step 7: landing (tour, shortcut sheet, docs, screenshots)
-- [ ] G1 Tour (src/tour.js), the Annotate page (it has about 12.6 pt to spare; smoke.js:6214-6226's ta42 check and unit row 1102 guard it):
+- [x] G1 Tour (src/tour.js), the Annotate page (it has about 12.6 pt to spare; smoke.js:6214-6226's ta42 check and unit row 1102 guard it):
   - **The budget:** about 12.6 pt to spare, plus 28 pt from the box shrink, is about 40 pt. A new two-line step costs about 37 pt, so the Distance step must stay at two lines (a third line costs about 16 pt).
   - **Make room:** shrink the practice box first, tourBox(c,214) to about 186 (the 10 m line is at b.top-172, with ticks at ±6, so the box can't go below about 180). Measure the box's bottom after the build: it must stay at least 46 pt above the page's bottom (ta42). Re-derive smoke.js's ER_BOXGAP from the constants (186-172+9) rather than editing a number.
   - **Reword the Distance step** (tour.js:42) within its two lines, keeping 'Distance', 'Scale' (capital S) and 'arrow beside'. Row 1102 needs /Scale/ and exactly two steps with 'arrow beside': this step and tour.js:36. For example, "Choose Distance (D): ends snap to lines and corners (hold Ctrl to place freely). For the scale, open the small arrow beside Distance, choose Scale, then draw the 10 m line."
@@ -676,14 +676,14 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - **If ta42 fails after the build:** shorten the wording rather than the box. Cmd for Macs is named in the shortcut sheet and the tool hints, not on this page.
   - WinAnsi only (no ⌘).
   - Run unit row 1102 and smoke.js part 3 (ta42).
-- [ ] G2 The shortcut sheet and hints:
+- [x] G2 The shortcut sheet and hints:
   - **MODK:** add `const MODK=isMac?'⌘':'Ctrl'` next to MOD in core.js (MOD is 'Ctrl+', which would show 'Ctrl+' for a held key).
   - **help.js's Measure entry:**
     - **New rows:** 'Snap off while measuring or dragging' [MODK]; 'Add a corner' (Double-click an edge); 'Remove the selected corner' (Delete); 'Keep a label on its line' (Shift while dragging a label).
     - **The existing Shift row** 'Keep a side level, upright or at 45°' is reworded to cover corners, sides and the 45° ray, instead of adding a second Shift row.
   - **The tool hints** (measure.js:208-210) become template literals that mention MODK.
   - **A check:** no kbd text in the sheet ends in '+'.
-- [ ] G3 Docs:
+- [x] G3 Docs:
   - **decisions.md:** Claude's choices from M1 to M9:
     - legacy turns kept as seen;
     - X and Y as the first point;
@@ -744,8 +744,10 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 
 - Step 5a (E1, E2, E3, E5): mLabelAt(kind,P,w,h,R)/mLabel/mLabelBox take the label's upright size and the page's turn (up on screen, clearance by the extent across the line + 3); paint(o,el,v) puts R in its cache key and mSvg rotates the label group by -R about its centre (the leader stays); draw() passes rotOf; the grip and the eraser use mLabelBox with R; PageOps.measure(o,P,t,R) and annMeasure (rotOf(p)) draw the label counter-clockwise by R about its centre with /Rect covering it; check_pdf.py's q.flatchars. Unit rows and a smoke section 'v1.6.0 step 5a' in part 2 after step 4c; page.py's __fm line gained mLabelAt, mLabel, Measure.
 - Step 6 (F1 to F5): M_DEF gets rnd:0; pure mRndSteps(ru)/mRndFor(ru,rnd), mDen(sc) (the denominator 2 to 32 when the unit is in and the step is a fraction below 1), mRound(L,sc) (rounds the real length to the step along its own direction; a length that would round to 0 stays as it is, so a click makes no line), mDec(sc), mFrac(v,den) in the measurement math block; mText uses mFrac or mDec for lengths and prec for areas. MeasureT.pick rounds after the Shift ray when no snap hit and a ref exists, never while MeasureT.cal; MeasureT.setScale applies mRndFor when S has no rnd; the Scale dialog has 'Round lengths to' (rebuilt on a unit change, Apply passes mRndFor); the Inspector's Length step uses mDec; annMeasure's NF(u,c,kind) writes F /F with D = the denominator for X and D with fractions, else F /D with D 10^mDec; A is F /D with D 10^prec. Unit rows (701/0) and a smoke section 'v1.6.0 step 6' in part 2 (shot-scale-round.png); page.py's __fm line gained mRound, mFrac, mDec, mRndFor, mRndSteps.
+- Step 7 (G1 to G3): tour.js's Distance step rewritten (two lines) plus a new step on corner dots and Set the scale from this measurement, the Annotate practice box 214 -> 186 (smoke's ER_BOXGAP follows: 186-172+9); MODK in core.js; help.js's Measure rows (the Shift row reworded, rows for MODK, Add a corner, Remove the selected corner, Keep a label on its line); the three tool hints name MODK; smoke section 'v1.6.0 step 7' (sheet rows, no kbd ending in '+', hints, a 2600 px shot of corners and grip); docs: decisions.md (Claude's choices), status.md, model.md, files.md, extending.md, notes/pdf-output.md, new notes/snapping.md (and CLAUDE.md's docs map), testing.md, README, roadmap's 'As built'. Existing shots: corners, snap ring, Inspector (incl. wide), Scale dialog, label guides, upright turned label were taken by earlier steps; step 7 adds shot-measure-corners-wide.png.
 
 ## Next step
+Step 7 is done once the parts 1 to 3 run is green; then the main session merges (G5).
 Step 7 (landing). Step 6 is done (older text follows).
 Step 5b: E4 (the label drag: snap back, the Shift lock, guides, Ctrl or Meta off, no empty undo step) and snapLabel(lab,def,th,shift,ctrl,others), which step 5a left to E4 (its semantics belong to the drag). Step 5a (E1 mLabelAt/mLabel/mLabelBox with size and turn, E2, E3, E5) is done. Older text:
 Step 5 (labels). Step 4 is complete (part 2 mode 3: 542/0; mode 5 passed per the earlier run; unit 687/0). Older text:

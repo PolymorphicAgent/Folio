@@ -39,7 +39,7 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
 - Emoji and every script kept in saved files, instead of "?".
-- Measurements you can drag and resize, with snapping.
+- Measure: drag corners, add and remove them, type an exact length, snap to other objects, the page edge, text and the PDF's own lines (Ctrl turns it off), labels that stay upright and snap back to their line, rounded lengths and fractions of an inch, and a scale you can set from any measurement.
 - Font matching by appearance: Folio compares the PDF's letters with its fonts and offers the five closest.
 - Compression and "flatten pages to images" options when downloading.
 - Math in text: write `$...$` (LaTeX) in a text box.

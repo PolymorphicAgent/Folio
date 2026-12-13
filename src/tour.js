@@ -39,7 +39,8 @@ const TOUR_PAGES=[
     'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size. It erases Chrome’s and Opera’s pen ink too.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists the comments you added, and the note this page came with.',
-    'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
+    'Choose Distance (D): ends snap to lines and corners (hold Ctrl to place freely). For the scale, open the small arrow beside Distance, choose Scale, then draw the 10 m line.',
+    'In Select, click your measurement and drag a corner dot (Shift keeps 45 degrees); in Properties, Set the scale from this measurement.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
@@ -118,7 +119,7 @@ const starPath=(R,r)=>Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.P
 const TOUR_PRACTICE={
   view(c){const b=tourBox(c,84);c.pg.drawText('Here is a pelican. More are hiding further on, one of them in a scan.',{x:b.x+14,y:b.top-52,size:13,font:c.F.r,color:c.C.ink});},
   annotate(c){
-    const {pg,F,C,L}=c,b=tourBox(c,214),x=b.x+14;
+    const {pg,F,C,L}=c,b=tourBox(c,186),x=b.x+14;
     pg.drawText('Highlight this sentence: the quick brown fox jumps over the lazy dog.',{x,y:b.top-50,size:12,font:F.r,color:C.ink});
     pg.drawSvgPath(starPath(26,11),{x:x+36,y:b.top-70,color:L.rgb(.96,.73,.18),borderColor:L.rgb(.78,.53,.04),borderWidth:1});
     const ly=b.top-172;

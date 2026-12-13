@@ -6112,6 +6112,22 @@ print(json.dumps(out))`);
    const FD2=facts(fD,{}),lnD=FD2.annx[0].find(a=>a.s==='/Line'),arD=FD2.annx[0].find(a=>a.s==='/Polygon');
    ok('saved with a decimal step: /X and /D are F /D with D 100 (the step’s two decimals, though Decimals is 0), /A is F /D with D 1, and Contents begins with the label',/^\d[\d,]*\.\d\d ft$/.test(dc.t)&&dc.d===2&&!!lnD&&lnD.c.replace(/\r/g,'').startsWith(dc.t)&&lnD.mc.X[0][2]==='/D'&&lnD.mc.X[0][1]===100&&lnD.mc.D[0][1]===100&&arD.mc.A[0][2]==='/D'&&arD.mc.A[0][1]===1,[dc,lnD?.c,lnD?.mc,arD?.mc]);
    await pR.close();}
+  /* ----- v1.6.0 step 7: the shortcut sheet and the tool hints (G2), a wide shot of the corners and the grip (G4) ----- */
+  {const pH=await b.newPage({viewport:{width:2600,height:1000}});pH.on('pageerror',e=>errs.push(e.message));
+   await pH.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eH=(f,a)=>pH.evaluate(f,a);
+   await pH.goto('http://127.0.0.1:'+HP+'/index.html');await pH.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcH]=await Promise.all([pH.waitForEvent('filechooser'),pH.click('#hmain .tile[data-act="open"]')]);await fcH.setFiles(path.join(D7,'test.pdf'));
+   await pH.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const shH=await eH(()=>{const m=__f.Help.sections().find(s=>s[0]==='Measure');return m?m[1].map(r=>[r[0],r[1]]):null;});
+   const allH=await eH(()=>__f.Help.sections().flatMap(s=>s[1].flatMap(r=>r[1])));
+   ok('the shortcut sheet lists the snap-off key (Ctrl or the Command key), adding and removing a corner and keeping a label on its line, and no key ends in a plus',!!shH&&shH.some(r=>/Snap off/.test(r[0])&&/^(Ctrl|⌘)$/.test(r[1][0]))&&shH.some(r=>/Add a corner/.test(r[0]))&&shH.some(r=>/Remove the selected corner/.test(r[0])&&r[1][0]==='Delete')&&shH.some(r=>/label on its line/.test(r[0]))&&shH.filter(r=>r[1][0]==='Shift').length===2&&allH.every(k=>!/\+$/.test(k)),[shH,allH.filter(k=>/\+$/.test(k))]);
+   const hiH=await eH(()=>{const t=__f.Tools.m,out={};for(const id of ['mdist','mperim','marea']){__f.setTool(id);out[id]=document.querySelector('#status')?.textContent||'';}__f.setTool('select');return out;});
+   ok('the Distance, Perimeter and Area hints tell how to turn snapping off',Object.values(hiH).every(t=>/Hold (Ctrl|⌘) |hold (Ctrl|⌘) /.test(t)),hiH);
+   await pH.click('#desk',{position:{x:5,y:5}});await pH.keyboard.press('Control+0');await pH.waitForTimeout(500);
+   await eH(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'perim',[120,200,300,180,360,320]);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);});
+   await pH.waitForTimeout(500);await SHOT(pH,'shot-measure-corners-wide.png');
+   await pH.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
@@ -6974,8 +6990,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
   for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
-  /* the practice box ends 51 pt under the '10 m' label: tourBox(c,214) ends at b.top-214 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
-  const ER_BOXGAP=214-172+9;
+  /* the practice box ends 51 pt under the '10 m' label: tourBox(c,186) ends at b.top-186 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
+  const ER_BOXGAP=186-172+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
