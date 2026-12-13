@@ -161,7 +161,15 @@ function mSetLength(P,L){
 }
 /* A typed length in the unit ru: '12 ft', '3.5 m', '12 1/2', '\u00bd in', 12' or 6", a bare number in ru; null for anything else, zero or negative */
 function mParseLen(s,ru){
-  const t=String(s??'').trim().toLowerCase().replace(/[\u2019\u2032]/g,"'").replace(/[\u201d\u2033]/g,'"').replace(/,/g,'');
+  let t=String(s??'').trim().toLowerCase().replace(/[\u2019\u2032]/g,"'").replace(/[\u201d\u2033]/g,'"');
+  /* commas: proper thousands groups are dropped, one comma between digits is the decimal point (as X and Y read it), any other is refused */
+  const run=/^[\d.,]+/.exec(t);
+  if(run&&run[0].includes(',')){
+    const r=run[0],n=/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(r)?r.replace(/,/g,''):/^\d+,\d+$/.test(r)?r.replace(',','.'):null;
+    if(n==null) return null;
+    t=n+t.slice(r.length);
+  }
+  if(t.includes(',')) return null;
   const m=/^(\d+(?:\.\d+)?|\.\d+)?\s*(?:(\d+)\s*\/\s*(\d+)|([\u00bc\u00bd\u00be]))?\s*([a-z'"]*)$/.exec(t);
   if(!m||(m[1]==null&&m[2]==null&&m[4]==null)) return null;
   let v=m[1]!=null?parseFloat(m[1]):0;
@@ -319,7 +327,9 @@ function snapOwn(kind,P,i,live){
   if(kind==='dist') return null;
   if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[],close:true}:null;
   const cl=mClosed(kind,P),ci=k=>cl&&kind==='perim'&&k===n-1?0:k,pts=[],segs=[],u=mCorners(kind,P);
-  for(let k=0;k<u;k++) if(k!==i) pts.push(P[2*k],P[2*k+1]);
+  /* the corners next to i along its sides are left out (a short side is wanted, not none); an open perimeter's two ends stay targets of each other */
+  const nb=k=>{if(k===i) return true;if(kind==='perim'&&!cl) return Math.abs(k-i)===1;const a=(i+1)%u,b=(i+u-1)%u;return k===a||k===b;};
+  for(let k=0;k<u;k++) if(!nb(k)) pts.push(P[2*k],P[2*k+1]);
   for(let k=0;k<(kind==='area'?n:n-1);k++){const j=(k+1)%n;if(ci(k)===i||ci(j)===i) continue;segs.push(P[2*k],P[2*k+1],P[2*j],P[2*j+1]);}
   return {id:null,pts,segs};
 }
@@ -400,6 +410,8 @@ ObjTypes.measure={
   dbl(o,p){
     const d=lastDown&&performance.now()-lastDown.t<800?lastDown:null,v=d&&viewOf(p);
     if(v&&!o.locked&&(o.kind==='perim'||o.kind==='area')){
+      /* a press that landed on a corner dot (its whole hit area) adds nothing and opens nothing */
+      if(document.elementFromPoint(d.x,d.y)?.closest('.so-md')) return;
       const Q=clientToNative(v,d.x,d.y),P=mAbs(o),E=mNearestEdge(P,mClosed(o.kind,P),Q.x,Q.y),z=Math.max(0.2,App.z||1);
       if(E&&E.d*z<=8){
         const r=mInsertCorner(o.kind,P,Q.x,Q.y,8/z);
@@ -422,7 +434,7 @@ ObjTypes.measure={
     const sec=h('section','sec',ObjPanel.head(cap(objLabel(o)),[o]),h('div','op-grid',fx.el,fy.el));
     if(o.kind==='dist'){
       const L=ObjPanel.num('Length',App.mscale.ru,len,v=>{
-        if(Math.abs(v-len())<5e-5) return;/* an untouched field must not round the length to what it shows */
+        if(!(v>0)||Math.abs(v-len())<5e-5) return;/* a length not above 0 is refused; an untouched field must not round the length to what it shows */
         ObjPanel.edit(p,'Resize',()=>MeasureT.refit(o,mSetLength(mAbs(o),v/k())));
       },()=>Math.pow(10,-mDec(App.mscale)),trim,s=>mParseLen(s,App.mscale.ru),lk);
       sec.append(h('div','op-grid',L.el));
@@ -487,6 +499,7 @@ const MeasureT={
   selCorner(){
     const c=this.corner;if(!c) return null;
     const o=Sel.ids.size===1&&Sel.ids.has(c.id)?Sel.p?.objs.find(x=>x.id===c.id):null;
+    if(o&&o.locked) this.corner=null;/* locking lets go of the corner: it must not come back on Unlock */
     return o&&o.type==='measure'&&!o.locked&&c.i<mCorners(o.kind,mAbs(o))?c:null;
   },
   /* The selected corner taken away (Delete, Backspace, the bar's button): true when it handled the key, with a flash when too few corners would be left */
@@ -743,9 +756,9 @@ Object.assign(MeasureT,{
     const kind=o.kind,P0=mAbs(o),u=mCorners(kind,P0);
     if(!(i>=0&&i<u)) return;
     const j=i>0?i-1:Math.min(1,u-1),ref=j===i?null:[P0[2*j],P0[2*j+1]];/* Shift's fixed neighbour: the previous corner, the next one for the first */
-    let moved=false;
+    let moved=false,ent=null;
     this.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Move corner');Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Move corner');ent=History.undo.at(-1);Overlay.dragging=true;}
       const Q=clientToNative(v,ev.clientX,ev.clientY),q=this.pick(v,p,[Q.x,Q.y],ev,{ref,ex:o.id,own:{kind,P:P0,drag:i}});
       this.refit(o,mMoveCorner(kind,P0,i,q[0],q[1]));
       paintObj(v,o);Readout.show(ev,mText(kind,mAbs(o),App.mscale));Overlay.now();
@@ -753,7 +766,7 @@ Object.assign(MeasureT,{
       Drag.done();this.snapUnmark();
       if(moved){this.corner=null;markDirty();Viewer.refresh(p);bus.emit('geom');}else this.corner={id:o.id,i};
       Overlay.update();
-    },()=>{Drag.done();this.snapUnmark();if(moved) History.revert();else Overlay.update();});
+    },()=>{Drag.done();this.snapUnmark();if(moved) History.revert(ent);else Overlay.update();});
   },
   /* The label drag. It snaps (snapLabel): back to its place within the threshold, lined up with other labels and objects (guides), Shift along or
      across its segment, Ctrl or Meta off. A drag that ends where it started leaves no undo step; a cancel gives the label back. */

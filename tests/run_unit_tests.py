@@ -991,6 +991,8 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('mParseLen: units (longest first: mi against m, mm against m), fractions, \u00bd, feet and inches marks, a bare number in the scale\u2019s unit; null for bad strings, zero and negatives',
      PL('12 ft','in')===144&&near(PL('3.5 m','ft'),3.5*M_UNITS.m/M_UNITS.ft,1e-9)&&PL('12 1/2','in')===12.5&&PL('\u00bd','ft')===0.5&&PL('1/2 in','in')===0.5&&PL('12\u00bd','in')===12.5&&near(PL('5mi','m'),5*M_UNITS.mi/M_UNITS.m,1e-6)&&near(PL('5 m','mi'),5*M_UNITS.m/M_UNITS.mi,1e-9)&&PL('5 mm','cm')>0.49&&PL('5 mm','cm')<0.51&&PL("6'",'in')===72&&PL('6"','ft')===0.5&&PL('1,234.5','m')===1234.5&&PL('  7  ','cm')===7&&
      [PL('','in'),PL('abc','in'),PL('0','in'),PL('-3','in'),PL('3 parsecs','in'),PL('1/0','in'),PL('1 2','in'),PL('ft','in'),PL('0 ft','in')].every(x=>x===null),[PL('5mi','m'),PL('12 ft','in')]);
+   ok('mParseLen: a comma between digits is the decimal point, proper thousands groups are dropped, any other comma is refused',
+     PL('1,5','m')===1.5&&PL('12,5 m','m')===12.5&&PL('1,234','m')===1234&&PL('1,234 1/2 in','in')===1234.5&&PL('1,2,3','m')===null&&PL('1,23,4','m')===null&&PL('1 ,5','m')===null&&PL('5,','m')===null,[PL('1,5','m'),PL('1,234','m')]);
    const sqA=mCalibArea(72*72*4,16,'ft','in'),sqL=mCalib(144,4,'ft','in');
    ok('mCalibArea calibrates by the square root: a square drawn 2 in by 2 in answered 16 ft\u00b2 is the scale of a 2 in line answered 4 ft',sqA.pv===1&&sqA.pu==='in'&&sqA.ru==='ft'&&near(sqA.rv,sqL.rv,1e-9)&&near(sqA.rv,2,1e-9),[sqA,sqL]);
    const LB=mLabelBox('dist',[0,50,100,50],null,40),LQ=mLabelBox('dist',[0,50,100,50],[10,5],40,14,90);
@@ -1064,9 +1066,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  const ro=snapTextPts([{key:'a',ux0:0,ux1:10,uy:0,asc:0,desc:0,size:1,ang:90}]);
  ok('snapTextPts: a turned line\u2019s ends turn with it',near(ro[2],0)&&near(ro[3],10),ro);
  const sq=[0,0,100,0,100,100,0,100],o4=snapOwn('area',sq,2),o5=snapOwn('area',sq,0);
- ok('snapOwn: a dragged corner\u2019s other corners and the sides not touching it',o4.pts.length===6&&o4.segs.length===8&&!o4.pts.join().includes('100,100')&&o5.segs.join()==='100,0,100,100,100,100,0,100',[o4,o5]);
- const cl=snapOwn('perim',[0,0,100,0,100,100,0,0],0);
- ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); a distance gives nothing',cl.pts.join()==='100,0,100,100'&&cl.segs.join()==='100,0,100,100'&&snapOwn('dist',[0,0,5,5],0)===null,cl);
+ ok('snapOwn: a dragged corner\u2019s targets leave out its neighbours along the sides (a square\u2019s corner 2 keeps only corner 0), and the sides not touching it',o4.pts.join()==='0,0'&&o4.segs.join()==='0,0,100,0,0,100,0,0'&&o5.pts.join()==='100,100'&&o5.segs.join()==='100,0,100,100,100,100,0,100',[o4,o5]);
+ const cl=snapOwn('perim',[0,0,100,0,100,100,0,0],0),op=snapOwn('perim',[0,0,100,0,100,100,50,150],3),op1=snapOwn('perim',[0,0,100,0,100,100,50,150],1);
+ ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); an open one\u2019s ends stay targets of each other; a distance gives nothing',cl.pts.join()===''&&cl.segs.join()==='100,0,100,100'&&op.pts.join()==='0,0,100,0'&&op1.pts.join()==='50,150'&&snapOwn('dist',[0,0,5,5],0)===null,[cl,op,op1]);
  ok('snapOwn while drawing: the first corner only once three are placed',snapOwn('area',[1,2,3,4],0,true)===null&&snapOwn('area',[1,2,3,4,5,6],0,true).pts.join()==='1,2'&&snapOwn('perim',[1,2,3,4],0,true)===null);
  ok('snapPick marks a hit on the drawing\u2019s own first corner as closing, and no other hit',snapPick([snapOwn('area',[1,2,3,4,5,6],0,true)],2,3,5).close===true&&snapPick([{id:'a',pts:[1,2],segs:[]}],2,3,5).close===false)
 }

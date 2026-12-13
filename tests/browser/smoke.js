@@ -6128,6 +6128,39 @@ print(json.dumps(out))`);
    await eH(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'perim',[120,200,300,180,360,320]);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);});
    await pH.waitForTimeout(500);await SHOT(pH,'shot-measure-corners-wide.png');
    await pH.close();}
+  /* ----- v1.6.0 review round 1, group A: a double-click near a dot (MV1), the Length field's ArrowDown (MV3), Lock then Unlock with a corner selected (MV5) ----- */
+  {const pV=await b.newPage({viewport:{width:1300,height:900}});pV.on('pageerror',e=>errs.push(e.message));
+   await pV.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eV=(f,a)=>pV.evaluate(f,a);
+   await pV.goto('http://127.0.0.1:'+HP+'/index.html');await pV.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcV]=await Promise.all([pV.waitForEvent('filechooser'),pV.click('#hmain .tile[data-act="open"]')]);await fcV.setFiles(path.join(D7,'test.pdf'));
+   await pV.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pV.click('#desk',{position:{x:5,y:5}});await pV.keyboard.press('Control+0');await pV.waitForTimeout(500);
+   const selV=async(kind,P)=>eV(async([kind,P])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P]);
+   const domV=()=>eV(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c),on:document.querySelectorAll('#selo .so-md.on').length,bar:[...document.querySelectorAll('#selo .so-bar [aria-label]')].map(e=>e.getAttribute('aria-label'))};});
+   const getV=id=>eV(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o?{P:__fm.mAbs(o),u:__f.History.undo.length,pop:!!document.querySelector('.cm-pop')}:null;},id);
+   /* MV1: a double-click about 10 px from a dot, along a side, is on the dot's hit area: no corner, no comment, no undo step */
+   const idA=await selV('perim',[100,300,260,300,260,380]);let dV=await domV();const a0=await getV(idA);
+   await pV.mouse.dblclick(dV.dots[0][0]+10,dV.dots[0][1]);await pV.waitForTimeout(300);const a1=await getV(idA);
+   ok('a double-click about 10 px from a corner dot, on its hit area, adds no corner and opens no comment',a1.P.join()===a0.P.join()&&a1.u===a0.u&&!a1.pop,[a0,a1]);
+   await pV.keyboard.press('Escape');
+   /* MV3: ArrowDown on a distance of exactly one step, and Shift+ArrowDown on a short one, leave the points and add no undo step */
+   await eV(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in'},'Scale'));
+   const stV=await eV(()=>Math.pow(10,-__fm.mDec(__f.App.mscale)));
+   const idD=await selV('dist',[100,500,100+72*stV,500]);const d0=await getV(idD);
+   const fld=pV.locator('#insp-body input.nf[aria-label="Length"]');await fld.click();await pV.keyboard.press('ArrowDown');await pV.waitForTimeout(150);const d1=await getV(idD);
+   const shown1=await fld.inputValue();
+   await pV.keyboard.press('Shift+ArrowDown');await pV.waitForTimeout(150);const d2=await getV(idD);
+   ok('ArrowDown on a distance one step long, then Shift+ArrowDown, leave its points and add no undo step; the field shows the length',d1.P.join()===d0.P.join()&&d2.P.join()===d0.P.join()&&d1.u===d0.u&&d2.u===d0.u&&parseFloat(shown1)>0,[stV,d0,d1,d2,shown1]);
+   await pV.keyboard.press('Escape');await eV(()=>__f.Sel.clear());
+   /* MV5: a corner selected, Lock, Unlock: no corner is selected after it, the bar has no Remove corner, and Delete deletes the measurement */
+   const idL=await selV('perim',[100,300,200,300,200,380,100,380]);dV=await domV();await pV.mouse.click(dV.dots[1][0],dV.dots[1][1]);await pV.waitForTimeout(150);
+   await pV.click('#insp-body [aria-label="Lock"]');await pV.waitForTimeout(250);await pV.click('#insp-body [aria-label="Unlock"]');await pV.waitForTimeout(250);dV=await domV();
+   ok('a corner selected, then Lock and Unlock: no corner stays selected and the bar has no Remove corner',dV.on===0&&!dV.bar.includes('Remove corner'),dV);
+   await pV.keyboard.press('Delete');await pV.waitForTimeout(250);const l1=await getV(idL);
+   ok('Delete after Lock and Unlock deletes the measurement, not a corner',l1===null,l1);
+   await pV.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
