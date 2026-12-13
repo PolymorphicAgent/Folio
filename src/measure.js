@@ -489,7 +489,7 @@ const MeasureT={
       return L>0&&L2!==L?[r[0]+(x-r[0])*L2/L,r[1]+(y-r[1])*L2/L]:[x,y];
     };
     if(M.ctrl||M.meta){this.snapUnmark();return rnd();}/* Ctrl or Meta: snapping off */
-    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th}),x,y,th,{ray});
+    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th,ray:!!ray}),x,y,th,{ray});
     if(!hit){this.snapUnmark();return rnd();}
     this.lastHit=hit;this.snapMark(v,hit);
     return [hit.x,hit.y];
@@ -521,15 +521,23 @@ const MeasureT={
     const p=hit.p,v=hit.v;
     if(kind==='dist'){
       this.clear();
-      const S=this.st={kind,p,v,P:this.pick(v,p,[hit.x,hit.y],e),cur:null};
-      this.track(e,ev=>{S.cur=this.pick(v,p,this.at(S,ev),ev,{ref:S.P});this.draw();},
-        ()=>{if(this.st===S&&S.cur&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
+      const S=this.st={kind,p,v,P:this.pick(v,p,[hit.x,hit.y],e),cur:null,r0:[hit.x,hit.y],raw:null};
+      /* the 2 pt test for a click is on the raw points: a rounding step must not turn a wobble into a line */
+      this.track(e,ev=>{S.raw=this.at(S,ev);S.cur=this.pick(v,p,S.raw,ev,{ref:S.P});this.draw();},
+        ()=>{if(this.st===S&&S.cur&&Math.hypot((S.raw||S.cur)[0]-S.r0[0],(S.raw||S.cur)[1]-S.r0[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
         ()=>{if(this.st===S) this.clear();});
       this.draw();
       return;
     }
     if(this.st&&(this.st.p!==p||this.st.kind!==kind)) this.finish();
     const touch=e.pointerType==='touch';
+    /* the second press of a double-click on the first corner has just closed the shape: it starts nothing */
+    const ca=this.closedAt;
+    if(ca&&!this.st){
+      const q=clientToNative(v,e.clientX,e.clientY);
+      if(ca.p===p&&performance.now()-ca.t<450&&Math.hypot(q.x-ca.raw[0],q.y-ca.raw[1])<=(touch?12:4)/Math.max(0.2,App.z||1)) return;
+      this.closedAt=null;
+    }
     let T=this.st;
     if(!T){T=this.st={kind,p,v,P:[],cur:null,t:-1e9,raw:null};this.keys(true);}
     /* a corner, from a raw point: Shift keeps the segment level, upright or at 45° */
@@ -542,14 +550,14 @@ const MeasureT={
       if(T.P.length&&T.raw&&now-T.t<450&&Math.hypot(raw[0]-T.raw[0],raw[1]-T.raw[1])<=(touch?12:4)/Math.max(0.2,App.z||1)){this.finish();return;}
       const q=cand(ev),n=T.P.length;
       /* a press snapped to the first corner (three or more are placed) closes the shape: an area adds no point, a perimeter ends on its first point */
-      if(n>=6&&(this.lastHit?.close||Math.hypot(q[0]-T.P[0],q[1]-T.P[1])<0.01)){/* (another target on the same spot counts too) */if(kind==='perim') T.P.push(T.P[0],T.P[1]);this.finish();return;}
+      if(n>=6&&(this.lastHit?.close||Math.hypot(q[0]-T.P[0],q[1]-T.P[1])<0.01)){/* (another target on the same spot counts too) */if(kind==='perim') T.P.push(T.P[0],T.P[1]);this.finish();this.closedAt={p,t:now,raw};return;}
       if(n&&Math.hypot(q[0]-T.P[n-2],q[1]-T.P[n-1])<0.5) return;/* no zero-length side, whatever the time */
       T.P.push(q[0],q[1]);T.t=now;T.raw=raw;T.cur=null;this.draw();
     };
     if(!touch){place(e);return;}
     /* a finger: the corner follows it, with the snapped preview, and is placed where it lifts; a pinch or a cancel places nothing */
     const mv=ev=>{if(this.st!==T) return;T.cur=cand(ev);this.draw();};
-    this.track(e,mv,ev=>{place(ev);},()=>{if(this.st!==T) return;T.cur=null;if(T.P.length) this.draw();else this.clear();});
+    this.track(e,mv,ev=>{place(ev);if(this.st===T) this.snapUnmark();},()=>{this.snapUnmark();if(this.st!==T) return;T.cur=null;if(T.P.length) this.draw();else this.clear();});
     mv(e);
   },
   move(e){
@@ -561,7 +569,7 @@ const MeasureT={
   },
   /* A pointer drag of Measure on Drag.track; the move callback is kept (dragCb) so a key, a zoom or a model arriving can run it again */
   track(e,move,end,cancel){
-    const t={move};this.dragCb=t;
+    const t={move,id:e.pointerId};this.dragCb=t;
     const fin=()=>{if(this.dragCb===t) this.dragCb=null;};
     Drag.track(e,move,ev=>{fin();end?.(ev);},()=>{fin();cancel?.();});
   },
@@ -670,7 +678,7 @@ for(const [id,kind,label,key,hint] of [
   ['mperim','perim','Perimeter',null,`Click each corner; double-click or press Enter to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
   ['marea','area','Area',null,`Click each corner of the area; double-click or press Enter to finish. Hold ${MODK} to turn snapping off.`]])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
-    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.cal=false;},
+    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.closedAt=null;MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});
@@ -863,7 +871,7 @@ Object.assign(MeasureT,{
     if(ex!=null) L=L.filter(s=>s.id!==ex);
     const o=own&&snapOwn(own.kind,own.P,own.drag,own.live),pm=q&&PathModel.peek(p);
     if(pm){
-      const c=cropOf(p),r=q.r,R=gridNear(pm.grid,q.x,q.y,r),pts=[],segs=[];
+      const c=cropOf(p),r=q.r,R=gridNear(pm.grid,q.x,q.y,q.ray?r*Math.SQRT2:r),pts=[],segs=[];
       for(let i=0;i<R.pts.length;i+=2) if(R.pts[i]>=c.x&&R.pts[i]<=c.x+c.w&&R.pts[i+1]>=c.y&&R.pts[i+1]<=c.y+c.h) pts.push(R.pts[i],R.pts[i+1]);
       for(let i=0;i<R.segs.length;i+=4){
         const a=R.segs[i],b=R.segs[i+1],d=R.segs[i+2],e=R.segs[i+3];
@@ -927,7 +935,7 @@ Object.assign(MeasureT,{
     const r=this.rec,M=this.mods;
     if(!r) return;
     const ev={pointerId:r.id,pointerType:r.type,clientX:r.x,clientY:r.y,shiftKey:M.shift,ctrlKey:M.ctrl,metaKey:M.meta,altKey:false,button:0,buttons:r.buttons,target:r.target,type:'pointermove',replay:true,preventDefault(){},stopPropagation(){}};
-    if(this.dragCb){this.dragCb.move(ev);return;}
+    if(this.dragCb){if(this.dragCb.id==null||this.dragCb.id===r.id) this.dragCb.move(ev);return;}
     if(Drag.cur||!/^m(dist|perim|area)$/.test(App.tool)||r.type==='touch') return;
     ev.target=document.elementFromPoint(r.x,r.y)||r.target;
     this.move(ev);

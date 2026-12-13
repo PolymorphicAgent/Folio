@@ -6161,6 +6161,63 @@ print(json.dumps(out))`);
    await pV.keyboard.press('Delete');await pV.waitForTimeout(250);const l1=await getV(idL);
    ok('Delete after Lock and Unlock deletes the measurement, not a corner',l1===null,l1);
    await pV.close();}
+  /* ----- v1.6.0 review round 1, group B: a double-click on the first corner (MV7), a wobble with a small step (MV8), the replay and another pointer (MV9), the ring after a finger (MV10), a vertex in the ray's square corner (MV11) ----- */
+  {const pW=await b.newPage({viewport:{width:1300,height:900}});pW.on('pageerror',e=>errs.push(e.message));
+   await pW.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eW=(f,a)=>pW.evaluate(f,a);
+   await pW.goto('http://127.0.0.1:'+HP+'/index.html');await pW.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcW]=await Promise.all([pW.waitForEvent('filechooser'),pW.click('#hmain .tile[data-act="open"]')]);await fcW.setFiles(path.join(D7,'test.pdf'));
+   await pW.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pW.click('#desk',{position:{x:5,y:5}});await pW.keyboard.press('Control+0');await pW.waitForTimeout(500);
+   await eW(()=>{window.__fW=(t,x,y,o={})=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z,cx=r.left+x*z,cy=r.top+y*z,el=document.elementFromPoint(cx,cy)||document.body;
+       el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'||t==='pointercancel'?0:1,pointerId:o.id??7,isPrimary:o.pr!==false,pointerType:o.type||'mouse',clientX:cx,clientY:cy,shiftKey:!!o.shift}));};
+     window.__sW=()=>{const T=__fi.MeasureT.st;if(__fi.MeasureT.dr) __fi.MeasureT.drawNow();return {st:!!T,n:T?T.P.length:-1,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};
+     window.__rW=()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__fi.MeasureT.clear();};});
+   await pW.click('#rail [data-group="comment"]');await pW.waitForTimeout(100);
+   /* MV7: the second press of a double-click (a double tap) on the first corner starts nothing, for an Area and a Perimeter */
+   const dcW={};
+   for(const [tool,type] of [['marea','mouse'],['mperim','mouse'],['marea','touch'],['mperim','touch']]){
+     dcW[tool+type]=await eW(async([tool,type])=>{__rW();__f.setTool(tool);await new Promise(r=>setTimeout(r,100));const o={type},click=(x,y,id)=>{__fW('pointerdown',x,y,{...o,id});__fW('pointerup',x,y,{...o,id});};
+       click(100,300,61);click(220,300,62);click(220,420,63);const n3=__sW();click(100,300,64);const closed=__sW();click(100,300,65);const second=__sW();
+       await new Promise(r=>setTimeout(r,600));click(300,500,66);const later=__sW();__rW();__f.setTool('select');return {n3,closed,second,later};},[tool,type]);}
+   ok('a double click or tap on the first corner of an Area or a Perimeter closes it once: no stray drawing, one measurement; a press later starts a new one',
+     Object.values(dcW).every(r=>r.n3.n===6&&r.closed.ms===1&&!r.closed.st&&r.second.ms===1&&!r.second.st&&r.later.st&&r.later.ms===1),dcW);
+   /* MV8: with a 1/32 in step, a press and release 1.5 pt apart makes no measurement; a real drag does */
+   const wbW=await eW(async()=>{__rW();__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in',rnd:0.03125},'Scale');__f.setTool('mdist');await new Promise(r=>setTimeout(r,100));
+     __fW('pointerdown',100,500);__fW('pointermove',101.5,500);__fW('pointerup',101.5,500);const wob=__sW();
+     __fW('pointerdown',100,500);__fW('pointermove',172,500);__fW('pointerup',172,500);const real=__sW();__rW();__f.setTool('select');return {wob,real};});
+   ok('with a small rounding step a click with a slight wobble makes no measurement, a real drag still does',wbW.wob.ms===0&&!wbW.wob.st&&wbW.real.ms===1,wbW);
+   /* MV9: a record of another pointer is not fed to a running drag when Shift is pressed */
+   const rpW=await eW(async()=>{__rW();__f.setTool('mdist');await new Promise(r=>setTimeout(r,100));
+     __fW('pointerdown',100,500,{id:7});__fW('pointermove',150,500,{id:7});await new Promise(r=>setTimeout(r,50));
+     __fW('pointermove',300,200,{id:9,pr:false});window.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',shiftKey:true,bubbles:true}));await new Promise(r=>setTimeout(r,150));
+     const cur=__fi.MeasureT.st?.cur&&[...__fi.MeasureT.st.cur],P=__fi.MeasureT.st&&[...__fi.MeasureT.st.P];
+     window.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));__fW('pointerup',150,500,{id:7});__rW();__f.setTool('select');return {cur,P};});
+   ok('Shift during a drag does not move the dragged point to where another pointer last was',!!rpW.cur&&rpW.cur[1]>rpW.P[1]-60&&rpW.cur[0]<200,rpW);
+   /* MV10: a finger's corner placed on a snap target leaves no ring behind */
+   const rgW=await eW(async()=>{__rW();const p=__f.App.pages[0];__fi.MeasureT.make(p,'dist',[100,200,300,200]);__f.setTool('mperim');await new Promise(r=>setTimeout(r,150));
+     const ring=()=>{const r=document.querySelector('.snap-ring');return !!r&&!r.hidden;};
+     __fW('pointerdown',102,201,{id:71,type:'touch'});__fW('pointermove',102,201,{id:71,type:'touch'});await new Promise(r=>setTimeout(r,120));const held=ring();
+     __fW('pointerup',102,201,{id:71,type:'touch'});await new Promise(r=>setTimeout(r,120));const after=ring(),n=__sW().n;
+     __fW('pointerdown',200,300,{id:72,type:'touch'});__fW('pointermove',100,200,{id:72,type:'touch'});await new Promise(r=>setTimeout(r,120));const held2=ring();
+     __fW('pointercancel',100,200,{id:72,type:'touch'});await new Promise(r=>setTimeout(r,120));const after2=ring();__rW();__f.setTool('select');return {held,after,n,held2,after2};});
+   ok('after a finger places a corner, or its drag is cancelled, the snap ring is gone',rgW.held&&!rgW.after&&rgW.n===2&&rgW.held2&&!rgW.after2,rgW);
+   await pW.close();
+   /* MV11: with Shift, a vertex of the page's own line in the corner of the ray's search square snaps */
+   const pX=await b.newPage({viewport:{width:1300,height:900}});pX.on('pageerror',e=>errs.push(e.message));
+   await pX.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const LJX=JSON.parse(fs.readFileSync(path.join(D7,'lines.json'),'utf8'));
+   await pX.goto('http://127.0.0.1:'+HP+'/index.html');await pX.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcX]=await Promise.all([pX.waitForEvent('filechooser'),pX.click('#hmain .tile[data-act="open"]')]);await fcX.setFiles(path.join(D7,'lines.pdf'));
+   await pX.waitForFunction(()=>__f.App.pages.length===10&&!!document.querySelector('#pages .pw canvas'));
+   await pX.click('#desk',{position:{x:5,y:5}});await pX.keyboard.press('Control+0');await pX.waitForTimeout(500);
+   const vxW=await pX.evaluate(async([V])=>{const f=__f,M=__fi.MeasureT,p=f.App.pages[0];f.setZoom(1);await M.want(p,true);const v=f.viewOf(p),d=6*Math.SQRT2;
+     /* the vertex is 6 along and 6 across a 45 degree ray from q: dy 8.5 from q, outside a 7 unit square */
+     const q=[V[0],V[1]-d],ref=[q[0]-80,q[1]-80];M.mods={shift:true,ctrl:false,meta:false};
+     const r=M.pick(v,p,q,null,{ref}),hit=M.lastHit;M.mods={shift:false,ctrl:false,meta:false};M.snapUnmark();
+     return {r,hit:hit&&{kind:hit.kind},want:[q[0]+6/Math.SQRT2,q[1]+6/Math.SQRT2],z:f.App.z};},[LJX.p1.nat.A[0]]);
+   ok('with Shift, a vertex of the page\u2019s own lines in the corner of the ray\u2019s search square snaps (its point on the ray)',vxW.hit&&vxW.hit.kind==='pt'&&Math.hypot(vxW.r[0]-vxW.want[0],vxW.r[1]-vxW.want[1])<0.05,vxW);
+   await pX.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

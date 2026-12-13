@@ -756,6 +756,8 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - [x] MV5 selCorner clears MeasureT.corner when its measurement is locked; smoke: Lock, Unlock, no corner, Delete deletes the measurement
 - [x] MV6 snapOwn leaves out corner i's neighbours (an open perimeter's ends stay targets of each other); unit rows changed; docs/notes/snapping.md
 
+- [x] MV7 closedAt {p,t,raw} set after a close on the first corner; down() ignores a press within 450 ms and 4 px (12 touch) of it (cleared on tool leave); MV8 Distance's 2 pt test on the raw points (S.r0, S.raw); MV9 track() keeps the pointerId, replayNow feeds only that pointer; MV10 the touch track's end and cancel call snapUnmark; MV11 cands asks gridNear with r*sqrt2 while a ray is active. Smoke 'v1.6.0 review round 1, group B' (5 checks, all fail on the old code; part 2: 577/0).
+
 ## Next step
 Opus review (main session).
 
