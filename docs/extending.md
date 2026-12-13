@@ -96,3 +96,13 @@
 - **`FormNames`** (forms.js) is serialized: `FormNames.rebuild()` (a new document) and `FormNames.add(src)` (a source joined: Insert PDF, a paste) wait their turn on `FormNames.q`, and a `reset` bumps `FormNames.gen` so a stale answer is dropped (S-clip-23).
 - **`Pages.remove(list,opts)`** takes `{quiet,msg}` (no toast, or a toast of its own) and returns true or false; Move to document… removes quietly and toasts itself.
 - **Page menu:** `Pages.menu()` is wrapped in pageclip.js (Copy, Cut, Paste, Copy to document…, Move to document…); `Menu.last` holds the position of the last opened menu so the document list opens in the same place.
+
+## Writing text that may hold pictures (v1.4.1)
+
+A new writer of text (anything that wrote `PdfWriter.clean(...)`) goes through `src/glyphs.js`:
+- `await preload(strings, style)`: awaits `document.fonts.load` for every picture unit the strings hold (the canvas needs the font loaded). `style` is `{font, bold, italic, tw}` like the object's own.
+- `mixedWidth(s, style, wStd)`: a synchronous width at size 1, for use after `preload`: `wStd` measures a standard-font run, pictures and gaps use `Measure.raw`, own and twin runs the font's widths. It is built for line breaking: it can be called on whole values, substrings and comb cells.
+- `await mixedRuns(s, c)`: per line, returns `{runs, w}` at `c.size` (`c = {w, o, f, size, kern, I, T, css}`); each run is `{k:'own'|'twin'|'std'|'pic'|'gap', ...}` with its width. A picture that fails becomes a std "?" run and has been counted in `notes.chars`. Then write the runs with `PageOps.runLine(runs, c, tm)` (a Tm per run from `tm(dx)`, a Tf on change, the mark-led switch and the one-pool check), or `runShow`'s 'pic' and 'gap' branches in an operation you build yourself. When pictures can be see-through, wrap the object in `PageOps.picWrap(o, v, want, build)`.
+- Never let a document's text reach a feedback report (`fbScrub`).
+
+**v1.4.2's recipe for form fields:** `await preload` the value, run `fieldLines` with `mixedWidth` as its `wOf`, then call `mixedRuns` per output line at the size `fieldLines` returns, and write them in the appearance stream through FormRes. formsave.js's two `clean` callers go away; the save note's count stays as a safety net.

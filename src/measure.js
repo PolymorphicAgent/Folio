@@ -229,7 +229,7 @@ PageOps.prototype.measure=async function(o,P,t){
   }else for(let i=0;i<n;i++){const x=P[2*i],y=P[2*i+1],r=sw+0.9;s+=`${nf(x+r)} ${nf(y)} m ${nf(x+r)} ${nf(y+k*r)} ${nf(x+k*r)} ${nf(y+r)} ${nf(x)} ${nf(y+r)} c ${nf(x-k*r)} ${nf(y+r)} ${nf(x-r)} ${nf(y+k*r)} ${nf(x-r)} ${nf(y)} c ${nf(x-r)} ${nf(y-k*r)} ${nf(x-k*r)} ${nf(y-r)} ${nf(x)} ${nf(y-r)} c ${nf(x+k*r)} ${nf(y-r)} ${nf(x+r)} ${nf(y-k*r)} ${nf(x+r)} ${nf(y)} c f\n`;}
   /* the label, upright, where the screen puts it (mLabelAt works y down, so in PDF space with y turned) */
   const Y=[];for(let i=0;i<n;i++) Y.push(P[2*i],-P[2*i+1]);
-  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),/* clean() is enough here: t is mText (digits, ',', '.', a unit from M_UNITS' ASCII keys and '\u00b2'), all WinAnsi by construction, so a label never holds a picture (v1.4.1; a unit row checks it) */tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
   if(La.moved) s+=`q 0.75 w [2.5 1.5] 0 d ${nf(La.ax)} ${nf(-La.ay)} m ${nf(lx)} ${nf(ly)} l S Q\n`;
   s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
   this.s+=s;

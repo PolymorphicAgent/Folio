@@ -22,7 +22,8 @@ const FONTS={
 const fontOf=o=>((o?.pf||o?.tw)&&PdfFonts.face(o))||FONTS[o?.font]||FONTS.sans;/* a PDF font (pdffonts.js) first */
 const Measure={
   ctx:null,last:'',cache:new Map(),am0:new Map(),
-  spec(o){return `${o.italic?'italic ':''}${o.bold?700:400} 100px ${fontOf(o).css}`;},
+  spec(o){return this.specAt(o,100);},
+  specAt(o,px){return `${o.italic?'italic ':''}${o.bold?700:400} ${px}px ${fontOf(o).css}`;},
   c(f){
     if(!this.ctx){this.ctx=document.createElement('canvas').getContext('2d');try{this.ctx.fontKerning='none';}catch(e){}}
     if(f!==this.last){this.ctx.font=f;this.last=f;}
@@ -31,10 +32,18 @@ const Measure={
   w(str,o){
     if(!str) return 0;
     if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
-    const f=this.spec(o),k=f+'\u0001'+str;
+    return this.raw(str,o);
+  },
+  /* A string measured as typed in the object's font (no PDF font or twin widths), at the object's size */
+  raw(str,o){
+    if(!str) return 0;
+    const kr=o.kern==='auto',f=this.spec(o),k=f+(kr?'\u0002':'\u0001')+str;/* kern 'auto': the browser's default kerning, as the watermark on screen has it */
     let v=this.cache.get(k);
     if(v===undefined){
-      v=this.c(f).measureText(str).width/100;
+      const cx=this.c(f);
+      if(kr) try{cx.fontKerning='auto';}catch(e){}
+      v=cx.measureText(str).width/100;
+      if(kr) try{cx.fontKerning='none';}catch(e){}
       if(this.cache.size>40000) this.cache.clear();
       this.cache.set(k,v);
     }
@@ -226,7 +235,7 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const I=PdfFonts.of(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
+    const I=PdfFonts.use(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
@@ -447,8 +456,9 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavableOf(o);
-  if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
+  /* what is saved as a picture (v1.4.1): a neutral note, not a warning */
+  const pics=picturesOf(o.text,hasFor(PdfFonts.use(o),PdfFonts.twinOf(o)));
+  if(pics.length) s.append(h('p','ppi',h('span',{html:icon('info','i s')}),h('span',null,`These characters (${pics.slice(0,5).join(' ')}) are saved as pictures: they look the same, and the text can still be searched and copied.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
 };

@@ -5337,7 +5337,8 @@ const FONTS={
 const fontOf=o=>((o?.pf||o?.tw)&&PdfFonts.face(o))||FONTS[o?.font]||FONTS.sans;/* a PDF font (pdffonts.js) first */
 const Measure={
   ctx:null,last:'',cache:new Map(),am0:new Map(),
-  spec(o){return `${o.italic?'italic ':''}${o.bold?700:400} 100px ${fontOf(o).css}`;},
+  spec(o){return this.specAt(o,100);},
+  specAt(o,px){return `${o.italic?'italic ':''}${o.bold?700:400} ${px}px ${fontOf(o).css}`;},
   c(f){
     if(!this.ctx){this.ctx=document.createElement('canvas').getContext('2d');try{this.ctx.fontKerning='none';}catch(e){}}
     if(f!==this.last){this.ctx.font=f;this.last=f;}
@@ -5346,10 +5347,18 @@ const Measure={
   w(str,o){
     if(!str) return 0;
     if(o.pf||o.tw){const w=PdfFonts.width(o,str,g=>this.w(g,{...o,pf:undefined,tw:undefined}));if(w!=null) return w;}/* the PDF's own widths, and the twin's */
-    const f=this.spec(o),k=f+'\u0001'+str;
+    return this.raw(str,o);
+  },
+  /* A string measured as typed in the object's font (no PDF font or twin widths), at the object's size */
+  raw(str,o){
+    if(!str) return 0;
+    const kr=o.kern==='auto',f=this.spec(o),k=f+(kr?'\u0002':'\u0001')+str;/* kern 'auto': the browser's default kerning, as the watermark on screen has it */
     let v=this.cache.get(k);
     if(v===undefined){
-      v=this.c(f).measureText(str).width/100;
+      const cx=this.c(f);
+      if(kr) try{cx.fontKerning='auto';}catch(e){}
+      v=cx.measureText(str).width/100;
+      if(kr) try{cx.fontKerning='none';}catch(e){}
       if(this.cache.size>40000) this.cache.clear();
       this.cache.set(k,v);
     }
@@ -5541,7 +5550,7 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const I=PdfFonts.of(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
+    const I=PdfFonts.use(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
@@ -5762,8 +5771,9 @@ ObjTypes.text.panel=(o,p,lk)=>{
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
     colorRow('Background',o.bg||'',c=>set('bg',c),lk,true));
-  const bad=unsavableOf(o);
-  if(bad.length) s.append(h('p','ppi low',h('span',{html:icon('warn','i s')}),h('span',null,`Some characters (${bad.slice(0,5).join(' ')}) aren't in the built-in PDF fonts, so they'll be replaced when you save.`)));
+  /* what is saved as a picture (v1.4.1): a neutral note, not a warning */
+  const pics=picturesOf(o.text,hasFor(PdfFonts.use(o),PdfFonts.twinOf(o)));
+  if(pics.length) s.append(h('p','ppi',h('span',{html:icon('info','i s')}),h('span',null,`These characters (${pics.slice(0,5).join(' ')}) are saved as pictures: they look the same, and the text can still be searched and copied.`)));
   if(o.patch&&p.objs.some(x=>x.id===o.patch)) s.append(h('div','op-row',h('button',{type:'button',class:'btn sm',disabled:lk||null,html:icon('restore','i s')+'<span>Restore original text</span>',onclick:()=>restoreOriginal(o,p)})));
   return s;
 };
@@ -10008,6 +10018,106 @@ function stdText(s,ok){
   for(const g of graphemes(s)){const r=stdCluster(g,ok);if(r===null){text+='?';n++;}else text+=r;}
   return {text,n};
 }
+/* What becomes a picture (v1.4.1): a line cut into units. has(g) says a font the object is written with holds the cluster g (default: the standard fonts).
+   A unit is {k:'text'|'pic'|'gap', s (the text, logical), d (the string drawn on the canvas), rtl (true for a right-to-left stretch)}; what isn't drawn at all is left out.
+   The rules apply in this order: controls and invisibles, a right-to-left stretch, a shaping run, a gap, a cluster no font holds (a picture), text.
+   Folio writes glyphs one by one without shaping, so a script that needs shaping or runs right to left is always a picture, whatever the fonts hold. */
+const PU_RTL_SC=['Hebr','Arab','Syrc','Thaa','Nkoo','Samr','Mand','Adlm','Rohg','Mend','Phnx','Armi','Avst','Prti','Phli','Phlp','Lydi','Nbat','Palm','Hatr','Cprt','Sogd','Sogo','Elym','Chrs','Yezi','Mani','Orkh','Hung','Merc','Mero','Khar'];
+const PU_SHAPE_SC=['Deva','Beng','Guru','Gujr','Orya','Taml','Telu','Knda','Mlym','Sinh','Thai','Laoo','Khmr','Mymr','Tibt','Mong','Java','Bali','Sund','Batk','Bugi','Cham','Kthi','Limb','Lana','Talu','Tale','Tavt','Lepc','Rjng','Saur','Kali','Phag','Brah','Takr','Cakm','Shrd','Gran','Newa','Sidd','Khoj','Modi','Tirh','Ahom','Bhks','Marc','Gonm','Soyo','Zanb','Diak','Kawi','Sind'];
+const puSc=(names,prop)=>names.filter(n=>{try{new RegExp('\\p{'+prop+'='+n+'}','u');return true;}catch(e){return false;}});/* a browser that doesn't know a script name leaves it out instead of failing the whole page */
+const PU_RX={
+  rtlSc:new RegExp('[\\p{sc='+puSc(PU_RTL_SC,'sc').join('}\\p{sc=')+'}]','u'),/* a letter of these scripts is strong R or AL */
+  rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u0640\u066D\u06D4\u07FA\uFDFC]/,/* strong R or AL outside the letters: the Arabic tatweel and rial sign are Common, not Arabic, to the script test */
+  an:/[\u0600-\u0605\u0660-\u0669\u066B\u066C\u06DD\u08E2\u{10E60}-\u{10E7E}]/u,/* Arabic-indic digits and signs (bidi class AN) */
+  letter:/[\p{L}\p{Nl}\u200E]/u,
+  shape:new RegExp('[\\p{sc='+puSc(PU_SHAPE_SC,'sc').join('}\\p{sc=')+'}]','u'),/* starts a shaping run: the Script property, so CJK punctuation, U+202F and combining accents (Common or Inherited) don't */
+  shapeOf:puSc(PU_SHAPE_SC,'sc').map(x=>({sc:new RegExp('[\\p{sc='+x+'}]','u'),scx:new RegExp('[\\p{scx='+x+'}]','u')})),/* scx only extends a run that has started, so a danda after a Devanagari letter still joins */
+  gone:/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u2060\uFEFF\u2028\u2029]/g,/* never drawn, whatever the context */
+  bidi:/^[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* a bidi control: dropped outside a stretch, kept for drawing inside one */
+  explicit:/^[\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* the ones that make the rest of the line one stretch */
+  gap:/^[\u1680\u2000-\u200A\u202F\u205F\u3000]$/,
+  space:/^[\p{Zs}\t\n]+$/u
+};
+/* Whether a cluster holds a code point of a script that needs shaping or runs right to left: no font is "had" for it, because Folio writes glyphs one by one (v1.4.1, Q6) */
+const picShaped=g=>{g=String(g);if(g.length===1&&g.charCodeAt(0)<0x590) return false;return /[\u0590-\uFFFF\u{10000}-\u{10FFFF}]/u.test(g)&&(PU_RX.shape.test(g)||PU_RX.rtlSc.test(g)||PU_RX.rtlPunct.test(g)||PU_RX.an.test(g));};
+function picUnits(line,has){
+  line=String(line??'');
+  if(!line) return [];
+  has=has||(g=>stdCluster(g)!==null);
+  const quick=stdText(line);
+  if(quick.n===0) return quick.text===''?[]:[{k:'text',s:line,d:line,rtl:false}];/* WinAnsi text and its invisible joiners: one unit, no more work */
+  const R=PU_RX,C=[];
+  for(const g0 of graphemes(line)){
+    const g=g0.replace(R.gone,m=>'');/* "\r\n" keeps its "\n" */
+    if(g==='') continue;
+    let r=false,L=false;
+    for(const ch of g){
+      if(R.an.test(ch)||(R.rtlSc.test(ch)&&/\p{L}/u.test(ch))||R.rtlPunct.test(ch)) r=true;
+      else if(R.letter.test(ch)) L=true;
+    }
+    C.push({g,r,L,b:R.bidi.test(g),x:R.explicit.test(g),w:R.space.test(g)});
+  }
+  /* the right-to-left stretch: from the first strong R, AL or AN character to just before the first strong L after the last one (or the line's end), or to the line's end after an explicit control; trailing whitespace stays out. At most one per line. */
+  let a=-1,b=-1;
+  const fr=C.findIndex(c=>c.r),fx=C.findIndex(c=>c.x);
+  if(fr>=0||fx>=0){
+    a=fr<0?fx:fx<0?fr:Math.min(fr,fx);
+    if(fx>=0) b=C.length;
+    else{
+      let last=C.length-1;while(!C[last].r) last--;
+      b=last+1;while(b<C.length&&!C[b].L) b++;
+    }
+    while(b>a&&C[b-1].w) b--;
+    if(b<=a||C.slice(a,b).every(c=>c.b||c.w)) a=b=-1;
+  }
+  const out=[],add=(k,s,d,rtl)=>{
+    const t=out[out.length-1];
+    if(t&&t.k===k&&(k==='text'||k==='gap')){t.s+=s;t.d+=d;return;}
+    out.push({k,s,d,rtl:!!rtl});
+  };
+  for(let i=0;i<C.length;i++){
+    if(i===a){
+      const s=C.slice(a,b).map(c=>c.g).join('').replace(/[\t\n]/g,' ');
+      out.push({k:'pic',s,d:s,rtl:true});
+      i=b-1;continue;
+    }
+    const c=C[i],g=c.g;
+    if(c.b) continue;
+    if(R.gap.test(g)){add('gap',g,g);continue;}
+    if(g==='\t'||g==='\n'||g===' '){add('text',g,g);continue;}
+    if(R.shape.test(g)){
+      const rx=R.shapeOf.find(x=>x.sc.test(g)).scx;let j=i;
+      while(j+1<C.length&&(a<0||j+1<a||j+1>=b)&&!C[j+1].b&&rx.test(C[j+1].g)) j++;
+      const s=C.slice(i,j+1).map(x=>x.g).join('');
+      out.push({k:'pic',s,d:s,rtl:false});i=j;continue;
+    }
+    if(has(g)) add('text',g,g);else out.push({k:'pic',s:g,d:g,rtl:false});
+  }
+  return out;
+}
+/* The distinct strings drawn as pictures in a text (one line at a time), in the order they first appear: the panel's note */
+function picturesOf(s,has){
+  const seen=new Set(),out=[];
+  for(const ln of String(s??'').split('\n')) for(const u of picUnits(ln,has)) if(u.k==='pic'&&!seen.has(u.s)){seen.add(u.s);out.push(u.s);}
+  return out;
+}
+/* What a picture's text is (its ToUnicode entry), one unit's text in logical order: NFC; variation selectors, tag characters and the controls and
+   invisibles of picUnits removed; space-like characters as U+0020; a ZWJ or ZWNJ at the end dropped (PDF.js drops a text that ends in a format
+   character); no whitespace at the start (PDF.js takes the glyph for a space) */
+function picText(s){
+  return picTail(picBase(s)).replace(/^\s+/,'');
+}
+/* The part of picText that holds for any piece of a text: NFC, the removals and Zs as U+0020, with joiners and whitespace kept (a cluster's text) */
+function picBase(s){
+  return String(s??'').replace(PU_RX.gone,'').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,'').normalize('NFC').replace(/[\p{Zs}]/gu,' ');
+}
+/* A glyph's text without the ZWJ and ZWNJ at its end (a joiner inside it stays) */
+const picTail=t=>t.replace(/[\u200C\u200D]+$/,'');
+/* Characters a right-to-left run mirrors (Bidi_Mirrored): the readers mirror them back when they extract the text, so a picture's text holds them as drawn */
+const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u208E\u2264\u2265\u226A\u226B\u2208\u220B\u2282\u2283\u2286\u2287\u227A\u227B\u2308\u2309\u230A\u230B\u2329\u232A\u27E6\u27E7\u27E8\u27E9\u27EA\u27EB\u3008\u3009\u300A\u300B\u300C\u300D\u300E\u300F\u3010\u3011\u3014\u3015\u3016\u3017\u3018\u3019\u301A\u301B\uFF08\uFF09\uFF3B\uFF3D\uFF5B\uFF5D\uFF1C\uFF1E';
+function mirrorRtl(s){
+  return String(s??'').replace(/[^]/gu,ch=>{const i=MIRRORS.indexOf(ch);return i<0?ch:MIRRORS[i^1];});
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -10163,11 +10273,27 @@ function annGone(ctx,r,isG){
   const a=pLook(ctx,r,PDFLib.PDFDict);
   return !!a&&(isG(a.get(pNm('IRT')))||pName(a.get(pNm('Subtype')))==='Popup'&&isG(a.get(pNm('Parent'))));
 }
-/* Comments of the file that were deleted in Folio, before copying pages out of it */
-function dropGone(d,id,gone){
-  if(!gone.size) return;
+/* Does an annotation leave the file before the writer's page loop (RV33): deleted in Folio (annGone), or taken out by the Remove hidden information
+   options fixAnnots applies (every annotation that isn't a Widget or a Link; a FileAttachment) */
+function annLeaves(ctx,r,isG,clean){
+  if(annGone(ctx,r,isG)) return true;
+  if(!clean.annots&&!clean.files) return false;
+  const a=pLook(ctx,r,PDFLib.PDFDict);
+  if(!a) return false;
+  const sub=pName(a.get(pNm('Subtype')));
+  return !!(clean.annots&&sub!=='Widget'&&sub!=='Link'||clean.files&&sub==='FileAttachment');
+}
+/* Comments of the file that were deleted in Folio (and the annotations Remove hidden information takes out), before copying pages out of it */
+function dropGone(d,id,gone,rec,clean={}){
+  if(!gone.size&&!clean.annots&&!clean.files) return;
   const {PDFArray,PDFRef}=PDFLib,ctx=d.context,isG=r=>r instanceof PDFRef&&gone.has(annKey(id,r));
-  for(const pg of d.getPages()){const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);if(arr) pg.node.set(pNm('Annots'),ctx.obj(arr.asArray().filter(r=>!annGone(ctx,r,isG))));}
+  for(const pg of d.getPages()){
+    const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr) continue;
+    const all=arr.asArray(),go=all.filter(r=>annLeaves(ctx,r,isG,clean));
+    if(go.length&&rec) rec(ctx,go);/* the pictures their appearances draw (streams.js picGone), before they leave */
+    pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+  }
 }
 /* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
 function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
@@ -10335,18 +10461,46 @@ class PageOps{
     if(!a) return;
     this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
-  /* Lines and baselines come from layoutText, as on screen; never re-wrapped */
+  /* Lines and baselines come from layoutText, as on screen; never re-wrapped. One loop for every font an object is written in (standard, the PDF's own, a
+     twin) and for pictures (v1.4.1): a line with nothing to picture is written as it always was; a line with pictures, gaps or invisible characters
+     is cut into runs (mixedRuns), each with its own Tm. */
   async text(o,v){
-    const L=layoutText(o),f=await this.w.font(o),sz=o.size;
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    /* a picture under opacity or a blend: the whole object is a transparency group (glyphs.js), whose fonts are its own */
+    return this.picWrap(o,v,this.picGroupWanted(o),g=>this.textBody(o,v,g));
+  }
+  async textBody(o,v,grp){
+    const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
+    const L=layoutText(o),f=await this.w.font(o),sz=o.size,has=own?hasFor(I,T):undefined,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
+    let s=grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
     if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
-    s+='BT\n'+pdfFill(o.color||'#000')+`${this.font(f)} ${nf(sz)} Tf\n`;
-    L.lines.forEach((line,i)=>{
-      const t=this.w.clean(f,line.replace(/\s+$/,''));
-      if(!t) return;
-      const lw=f.widthOfTextAtSize(t,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
-      s+=`1 0 0 -1 ${nf(x)} ${nf(baselineOf(o,i))} Tm ${f.encodeText(t).toString()} Tj\n`;
-    });
+    const tf=`${this.font(f)} ${nf(sz)} Tf`,st={cur:own?null:tf};
+    s+='BT\n'+pdfFill(o.color||'#000')+(own?'':tf+'\n');
+    for(let i=0;i<L.lines.length;i++){
+      const t=L.lines[i].replace(/\s+$/,'');
+      if(!t) continue;
+      const us=picUnits(t,has),y=nf(baselineOf(o,i));
+      if(!us.length) continue;/* nothing but characters that aren't drawn */
+      const plain=us.length===1&&us[0].k==='text'&&us[0].s===t;
+      if(plain&&own){
+        const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0);
+        let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
+        st.cur=null;
+      }
+      else if(plain){
+        const tt=this.w.clean(f,t);
+        if(!tt) continue;
+        const lw=f.widthOfTextAtSize(tt,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        if(st.cur!==tf){s+=tf+'\n';st.cur=tf;}
+        s+=`1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(tt).toString()} Tj\n`;
+      }
+      else{
+        const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:o.kern||'none'});
+        const x0=o.align==='center'?(o.w-M.w)/2:o.align==='right'?o.w-L.pad-M.w:L.pad;
+        s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
+      }
+    }
+    if(grp) return s+'ET\nQ\n';
     this.s+=s+'ET\nQ\n';
   }
   patch(o,v){
@@ -10421,15 +10575,28 @@ class PageOps{
   async stamp(o,v){
     if(o.kind==='image') return this.image({...o,crop:null,flipH:false,flipV:false},v);
     const W=o.w,H=o.h,c=o.color||'#C62828',sw=Math.max(0.8,H*0.055),two=!!o.sub,pad=H*0.24,fs=two?H*0.42:H*0.56,ss=H*0.2;
-    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'});
-    const line=(f,size,text,base,len)=>{
-      const t=this.w.clean(f,text||'');
-      if(!t) return '';
-      const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
-      return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'}),has=hasFor(null,null);
+    /* a line is written as it always was unless it holds pictures, gaps or characters that aren't drawn (then a Tm per run, scaled by Tz, v1.4.1) */
+    const plainOf=text=>{const us=picUnits(String(text||''),has);return us.length===1&&us[0].k==='text'&&us[0].s===String(text||'');};
+    const line=async(f,size,text,base,len,bold)=>{
+      if(plainOf(text)){
+        const t=this.w.clean(f,text||'');
+        if(!t) return '';
+        const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
+        return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+      }
+      if(!picUnits(String(text||''),has).length) return '';
+      const M=await mixedRuns(String(text),{w:this.w,o:{font:'sans',bold},f,size,I:null,T:null}),nat=M.w,tz=len&&nat>0?len/nat*100:100,x0=W/2-nat*tz/100/2;
+      const ops=this.runLine(M.runs,{f,fs:size,I:null,pr:null,T:null,st:{cur:null}},dx=>`1 0 0 -1 ${nf(x0+dx*tz/100)} ${nf(base)} Tm `);
+      return ops?`BT ${nf(tz)} Tz\n${ops}ET\n`:'';
     };
-    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
-      +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
+    const want=!PicG.off&&(o.opacity<1||this._bm)&&[o.text,o.sub].some(t=>picUnits(String(t||''),has).some(u=>u.k==='pic'));
+    await this.picWrap({...o,size:fs},v,want,async grp=>{
+      const s=(grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v)))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
+        +await line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad,true)+(two?await line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0,false):'')+'Q\n';
+      if(grp) return s;
+      this.s+=s;
+    });
   }
   redact(o,v){/* an applied redaction: black */
     let s='q 0 0 0 rg\n';
@@ -10548,7 +10715,7 @@ class PdfWriter{
     g.done();
   }
   async build(pages){
-    const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
+    const {PDFDocument,PDFDict,PDFArray,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
@@ -10577,7 +10744,11 @@ class PdfWriter{
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
-    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone);destsToIdx(d);prepped.add(d);}};
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){
+      dropGone(d,id,gone,(c,l)=>this.picGone(c,l),clean);destsToIdx(d);prepped.add(d);
+      /* a copied source's pages that no copy uses leave with their pool codes (RV36); copyPages takes each pool font whole */
+      if(id!==base){const used=new Set(plan.filter(s=>s.p.src===id).map(s=>s.p.si)),pgs=d.getPages();for(let i=0;i<pgs.length;i++) if(!used.has(i)) this.picPage(pgs[i].node,d.context,true);}
+    }};
     for(const id of ids){
       const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
       if(!list.length) continue;
@@ -10632,6 +10803,18 @@ class PdfWriter{
       const pg=(await doc.copyPages(d,[p.si]))[0],n0={...this.notes};
       try{if(!(await this.inPlace(pg,p,true))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
       this.notes=n0;
+    }
+    if(base!=null&&(gone.size||clean.annots||clean.files)) for(const pg of orig){/* the base document's gone annotations leave now, on every page of it (a page left out too), so the font scan no longer counts their appearances as drawing */
+      const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+      if(!arr) continue;
+      const all=arr.asArray(),isG=r=>r instanceof PDFRef&&gone.has(annKey(base,r)),go=all.filter(r=>annLeaves(ctx,r,isG,clean));
+      if(!go.length) continue;
+      this.picGone(ctx,go);
+      pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+    }
+    {/* the base document's pages that left (deleted, or left out of a partial save) give up the pool codes of their fonts, comments included (RV36) */
+      const kept=new Set(plan.filter(s=>s.kind==='base').map(s=>s.pg.ref.tag));
+      for(const pg of orig) if(!kept.has(pg.ref.tag)) this.picPage(pg.node,ctx,true);
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */
@@ -11748,11 +11931,11 @@ const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.ch
    fontOf(name) → {two (two-byte codes), w(code) (width per unit size)} or null when its widths are unknown. */
 function csText(ops,fontOf){
   const out=[],st=[];
-  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0},Tm=null,Tlm=null,lost=false;
+  let C=[1,0,0,1,0,0],T={c:0,w:0,h:1,l:0,f:null,fs:0,r:0,tr:0},Tm=null,Tlm=null,lost=false;
   const move=(tx,ty)=>{Tlm=mmul(Tlm,[1,0,0,1,tx,ty]);Tm=Tlm;lost=false;};
   const show=(i,parts)=>{
     const F=T.f!=null?fontOf(T.f):null,M=()=>mmul(mmul(C,Tm),[T.fs*T.h,0,0,T.fs,0,T.r]),m0=M();
-    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,lost,known:!!F,items:[]};
+    const rec={i,F,fs:T.fs,th:T.h,start:[m0[0]*0.25+m0[2]*0.35+m0[4],m0[1]*0.25+m0[3]*0.35+m0[5]],o0:[m0[4],m0[5]],fn:T.f,tc:T.c,tw:T.w,tr:T.tr,lost,known:!!F,items:[]};
     for(const p of parts){
       if(typeof p==='number'){Tm=mmul(Tm,[1,0,0,1,-p/1000*T.fs*T.h,0]);rec.items.push({n:p});continue;}
       const s=p?.str;
@@ -11782,6 +11965,7 @@ function csText(ops,fontOf){
       case 'Tz':T.h=n(0)/100;break;
       case 'TL':T.l=n(0);break;
       case 'Ts':T.r=n(0);break;
+      case 'Tr':T.tr=n(0);break;
       case 'Tf':T.f=a[0]?.name??null;T.fs=n(1);break;
       case 'Td':if(Tlm) move(n(0),n(1));break;
       case 'TD':if(Tlm){T.l=-n(1);move(n(0),n(1));}break;
@@ -11930,6 +12114,46 @@ function wsCode(T,two,code){
   if(T&&T.has(code)) return /^\s+$/.test(T.get(code));
   return !two&&(code===32||code===160);
 }
+/* Redacting pictured text (v1.4.1, Q10): Folio's picture fonts are Type3 fonts named FolioPics<n>. A mark that drops codes of one takes their
+   pictures and their text out of the page's own copy of the font, except the codes the page still draws elsewhere. */
+const RP_FONT=/^FolioPics\d+$/;
+/* The forms an annotation's appearance holds: its /AP's /N, /D and /R, each a stream or a dictionary of state streams */
+function apForms(ctx,a){
+  const {PDFDict}=PDFLib,ap=pLook(ctx,a?.get(pNm('AP')),PDFDict),out=[];
+  if(!ap) return out;
+  for(const k of ['N','D','R']){
+    const N=ctx.lookup(ap.get(pNm(k)));
+    if(!N) continue;
+    if(N.dict) out.push(N);
+    else if(N instanceof PDFDict) for(const [,q] of N.entries()){const x=ctx.lookup(q);if(x?.dict) out.push(x);}
+  }
+  return out;
+}
+/* [{f (font name), c (code), k ('drop' a mark took it out, 'keep' still drawn)}] to Map(font name -> codes to clear): dropped and not kept, ascending */
+function rpSets(list){
+  const D=new Map(),K=new Map();
+  for(const e of list){const M=e.k==='drop'?D:e.k==='keep'?K:null;if(!M) continue;if(!M.has(e.f)) M.set(e.f,new Set());M.get(e.f).add(e.c);}
+  const out=new Map();
+  for(const [f,S] of D){const a=[...S].filter(c=>!K.get(f)?.has(c)).sort((x,y)=>x-y);if(a.length) out.set(f,a);}
+  return out;
+}
+/* A split picture's head and tail: items (as csText makes them, TJ numbers skipped) -> Map(item -> its partner) for each code of the tail set that follows a code that isn't one; a mark on either takes both */
+function rpPairs(items,tails){
+  const M=new Map();
+  let prev=null;
+  for(const it of items){
+    if(it.s==null) continue;
+    const t=tails.has(it.s.charCodeAt(0));
+    if(t&&prev){M.set(prev,it);M.set(it,prev);}
+    prev=t?null:it;
+  }
+  return M;
+}
+/* A ToUnicode map (Map code -> text) without the codes in clear, as [[code,text]] */
+const rpUni=(T,clear)=>{const C=new Set(clear);return [...T].filter(e=>!C.has(e[0]));};
+/* The image names a glyph procedure draws, and its advance (the first number of its d0 or d1) */
+const rpImgs=t=>[...String(t).matchAll(/\/([^\s\/<>[\]()%]+)\s+Do\b/g)].map(m=>m[1]);
+const rpWx=t=>{const m=/^\s*(-?\d*\.?\d+)\s+-?\d*\.?\d+\s+(?:-?\d*\.?\d+\s+){0,4}d[01]\b/.exec(String(t));return m?+m[1]:0;};
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -12095,6 +12319,14 @@ Object.assign(PdfWriter.prototype,{
       const band=MQ.map(m=>{const xs=[m[0],m[2],m[4],m[6]],ys=[m[1],m[3],m[5],m[7]];return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];});
       /* an edit still where its cover is goes into the operation it replaces (when all of the cover's glyphs are in one), so
          viewers read it, and copy it, with its line */
+      const tailMemo=new Map(),tailsOf=nm=>{
+        if(!tailMemo.has(nm)){
+          const S=new Set(),d=pLook(ctx,fonts?.get(pNm(nm)),PDFDict),cp=d&&pLook(ctx,d.get(pNm('CharProcs')),PDFDict);
+          if(cp) for(const [k,pr] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText()),t=streamText(ctx,ctx.lookup(pr));if(m&&t!=null&&!rpImgs(t).length) S.add(+m[1]);}
+          tailMemo.set(nm,S);
+        }
+        return tailMemo.get(nm);
+      };
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
       if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
@@ -12104,8 +12336,24 @@ Object.assign(PdfWriter.prototype,{
         let t=null;
         if(rec.known){
           const pre=new Map(),used=new Set();
-          for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) pre.set(cid,await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec));
-          t=csSplice(o,rec,it=>{const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;return true;}return MQ.length>0&&hitsM(nq(it.q));},
+          for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) {const R=await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec);if(R) pre.set(cid,R);}
+          /* a split picture is one glyph: its head and its tail (no picture, 2/1000 em) go together (RV8) */
+          const pp=rec.fn!=null&&RP_FONT.test(pName(pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict)?.get(pNm('Name'))))?rpPairs(rec.items,tailsOf(rec.fn)):new Map(),dec=new Map();
+          const base=it=>{
+            if(dec.has(it)) return dec.get(it);
+            let r=false;
+            const c=covers.length?pick(it.ox,it.oy,it.x,it.y,it.ws):null;
+            if(c){if(!it.ws||!c.gm) bump(c,1);it._c=c.id;r=true;}
+            else if(MQ.length>0&&hitsM(nq(it.q))){it._m=1;r=true;}
+            dec.set(it,r);
+            return r;
+          };
+          t=csSplice(o,rec,it=>{
+            let r=base(it);
+            const q=pp.get(it);
+            if(!r&&q&&base(q)){r=true;if(q._m) it._m=1;else it._c=q._c;dec.set(it,true);}
+            return r;
+          },
             it=>{const k=it._c;if(k&&pre.has(k)&&!used.has(k)){used.add(k);skip.add(inl.get(k).id);return pre.get(k);}return null;});
         }
         else{
@@ -12114,6 +12362,17 @@ Object.assign(PdfWriter.prototype,{
           if(!rec.lost){const c=pick(rec.o0[0],rec.o0[1],...rec.start);if(c&&csSafe(ops,rec.i)){bump(c,o.args.reduce((n,a)=>n+(a?.str?.length||0),0)||1);t=csLead(o).trim();}}
         }
         if(t!=null) edits.push([rec.i,t]);
+      }
+      /* Folio's picture fonts (Type3, FolioPics<n>): the codes a mark took out leave the page's own copy of the font, with their pictures and text,
+         unless the page draws the code elsewhere (rpSets); a font that can't be cloned makes the page a picture */
+      if(MQ.length&&recs.some(r=>r.items.some(it=>it._m))){
+        const L=[];
+        for(const rec of recs) if(rec.known&&rec.fn!=null&&!rec.F.two&&RP_FONT.test(pName(pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict)?.get(pNm('Name'))))) for(const it of rec.items) if(it.s!=null&&!it._c) L.push({f:rec.fn,c:it.s.charCodeAt(0),k:it._m?'drop':'keep'});
+        const S=rpSets(L);
+        if(S.size){
+          own();
+          if(!this.picRedact(pg,fonts,S)) return null;
+        }
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
@@ -12161,6 +12420,242 @@ Object.assign(PdfWriter.prototype,{
     pg.node.set(pNm('Contents'),ctx.obj([ctx.register(ctx.flateStream(B))]));
     return skip;
   },
+  /* Folio picture fonts and a redaction (Q10): for each font name in S (name -> codes to clear), the page gets its own copy of the Type3 font
+     whose cleared codes draw nothing (an empty procedure that keeps the advance), whose pictures are out of its resources and whose ToUnicode lacks
+     them. The old font stays for the pages that share it, and sweepDoc drops it (and its pictures) when nothing else does. false when a font can't be
+     read or copied: the caller saves the page as a picture. */
+  picRedact(pg,fonts,S){
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context;
+    try{
+      const res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),nfonts=fonts.clone(ctx);
+      for(const [nm,clear] of S){
+        const ref=fonts.get(pNm(nm)),d=pLook(ctx,ref,PDFDict);
+        if(!(ref instanceof PDFRef)||!d) return false;
+        const nd=this.picBlank(ref,d,clear);
+        if(!nd) return false;
+        const nref=ctx.register(nd);
+        nfonts.set(pNm(nm),nref);
+        (this.picOld||(this.picOld=new Set())).add(ref.tag);
+        /* the codes cleared, by what the font holds (a copy of it has the same): blankPicFonts clears them in the font itself where no other holder draws them */
+        const fp=(this.picCopy||new Map()).get(ref.tag)||this.picFp(d);
+        if(fp){(this.picCopy||(this.picCopy=new Map())).set(nref.tag,fp);const M=this.picClr||(this.picClr=new Map());if(!M.has(fp)) M.set(fp,new Set());for(const c of clear) M.get(fp).add(c);}
+      }
+      res.set(pNm('Font'),nfonts);
+      return true;
+    }catch(e){console.warn('Folio: a picture font could not be cleared',e);return false;}
+  },
+  /* A copy of a Folio picture font (dict d, ref) whose codes in clear draw nothing (an empty procedure that keeps the advance), whose pictures
+     are out of its resources (unless another glyph draws them) and whose ToUnicode lacks them; null when the font can't be read. */
+  picBlank(ref,d,clear){
+    const {PDFDict}=PDFLib,ctx=this.doc.context;
+    const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict),r0=pLook(ctx,d.get(pNm('Resources')),PDFDict),xo0=r0&&pLook(ctx,r0.get(pNm('XObject')),PDFDict);
+    if(!cp||!r0||!xo0) return null;
+    const nd=d.clone(ctx),ncp=cp.clone(ctx),gone=new Set(),keep=new Set(),C=new Set(clear);
+    for(const [k,pr] of cp.entries()){
+      const t=streamText(ctx,ctx.lookup(pr));
+      if(t==null) return null;
+      const m=/^g(\d+)$/.exec(k.decodeText());
+      if(m&&C.has(+m[1])){
+        for(const n of rpImgs(t)) gone.add(n);
+        ncp.set(k,ctx.register(ctx.flateStream(nf(rpWx(t))+' 0 d0\n')));
+        C.delete(+m[1]);
+      }else for(const n of rpImgs(t)) keep.add(n);
+    }
+    if(C.size) return null;/* a code without a procedure of Folio's naming */
+    const nxo=xo0.clone(ctx);
+    for(const n of gone) if(!keep.has(n)) nxo.delete(pNm(n));
+    const nr=r0.clone(ctx);nr.set(pNm('XObject'),nxo);
+    nd.set(pNm('CharProcs'),ncp);nd.set(pNm('Resources'),nr);
+    const T=this.toUni(ref,d);
+    if(T) nd.set(pNm('ToUnicode'),ctx.register(ctx.flateStream(cmapText1(rpUni(T,clear)))));
+    else if(d.get(pNm('ToUnicode'))) return null;
+    return nd;
+  },
+  /* What a picture font holds that picBlank and blankPicFonts leave as it is, as a key: its name, /FirstChar, /Widths and its procedures' names (null
+     when it can't be read). Two copies of one font, and the font after a redaction saved earlier, have one key. ctx: the document the font is in. */
+  picFp(d,ctx){
+    ctx=ctx||this.doc.context;
+    const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFLib.PDFDict),w=pLook(ctx,d.get(pNm('Widths')),PDFLib.PDFArray);
+    if(!cp) return null;
+    const a=[...cp.keys()].map(k=>k.decodeText()).sort(),ws=w?w.asArray().map(v=>{const n=ctx.lookup(v);return n?.asNumber?n.asNumber():'?';}):[],fc=ctx.lookup(d.get(pNm('FirstChar')));
+    return pName(d.get(pNm('Name')))+'|'+(fc?.asNumber?fc.asNumber():'')+'|'+ws.join(' ')+'|'+a.join(',');
+  },
+  /* Annotations about to leave the file (deleted or redacted comments, fields a field object took over): the codes their appearances draw from Folio
+     pool fonts go into picClr, so blankPicFonts takes them out of the shared font unless a saved page still draws them. ctx: the document the
+     annotations are in. An appearance that can't be read records nothing (its glyphs stay in the font). */
+  picGone(ctx,refs){
+    const {form}=this.picWalk(ctx);
+    for(const r of refs){
+      try{for(const x of apForms(ctx,pLook(ctx,r,PDFLib.PDFDict))) form(x,null);}
+      catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
+    }
+  },
+  /* A page that leaves the save (deleted, left out, saved as a picture; RV35, RV36): every code (with a procedure; code 32 has none) of each Folio pool font it lists goes into picClr, a font
+     listed by its /Resources (own or inherited), by the forms its /XObject entries list (recursively, through each form's own /Resources), and, with
+     annots, by the forms of its annotations' appearances. No content is read. Recording a code nobody drew is safe: blankPicFonts keeps every code a
+     saved page, form or appearance still draws (and every code of the fonts a holder it can't read lists), so only glyphs nothing draws go.
+     ctx: the document the page is in (default: the output document). */
+  picPage(node,ctx,annots){
+    const {PDFDict,PDFRef,PDFArray}=PDFLib,R=pNm('Resources'),FN=pNm('Font'),XO=pNm('XObject'),seen=new Set();
+    ctx=ctx||this.doc.context;
+    const own=ctx===this.doc.context,M=()=>this.picClr||(this.picClr=new Map());
+    const res=r=>{
+      const fonts=r&&pLook(ctx,r.get(FN),PDFDict);
+      if(fonts) for(const [,fr] of fonts.entries()){
+        const d=pLook(ctx,fr,PDFDict);
+        if(!d||!(fr instanceof PDFRef)||pName(d.get(pNm('Subtype')))!=='Type3'||!RP_FONT.test(pName(d.get(pNm('Name'))))) continue;
+        const cp=pLook(ctx,d.get(pNm('CharProcs')),PDFDict);
+        if(!cp) continue;
+        const fp=(own&&this.picCopy?.get(fr.tag))||this.picFp(d,ctx);
+        if(!fp) continue;
+        const S=M();
+        if(!S.has(fp)) S.set(fp,new Set());
+        for(const [k] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText());if(m) S.get(fp).add(+m[1]);}/* the codes it has procedures for, code 32 has none */
+      }
+      const xo=r&&pLook(ctx,r.get(XO),PDFDict);
+      if(xo) for(const [,q] of xo.entries()) form(ctx.lookup(q));
+    };
+    const form=x=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form'||seen.has(x)) return;
+      seen.add(x);
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      if(fr) res(fr);/* a form without its own /Resources draws with its parent's, which is walked */
+    };
+    try{
+      res(pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict));
+      if(annots){const an=pLook(ctx,node.get(pNm('Annots')),PDFArray);if(an) for(const r of an.asArray()) for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x);}
+    }catch(e){console.warn('Folio: a page that leaves the save could not be read for its picture glyphs',e);}
+  },
+  /* The scan picGone uses: scan(resources,text,walkForms) records the pool codes the text draws; form(x,parent) does a form XObject. */
+  picWalk(ctx){
+    const {PDFDict}=PDFLib,own=ctx===this.doc.context,seen=new Set(),FN=pNm('Font'),R=pNm('Resources'),XO=pNm('XObject');
+    const scan=(res,text,walk)=>{
+      const fonts=res&&pLook(ctx,res.get(FN),PDFDict),L=new Map();
+      if(fonts) for(const [k,r] of fonts.entries()){
+        const d=pLook(ctx,r,PDFDict);
+        if(!d||!(r instanceof PDFLib.PDFRef)||pName(d.get(pNm('Subtype')))!=='Type3'||!RP_FONT.test(pName(d.get(pNm('Name'))))) continue;
+        const fp=(own&&this.picCopy?.get(r.tag))||this.picFp(d,ctx);
+        if(fp) L.set(k.decodeText(),fp);
+      }
+      if(L.size&&text!=null) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+        const fp=rec.fn!=null?L.get(rec.fn):null;
+        if(!fp||rec.lost||!rec.known) continue;
+        const M=this.picClr||(this.picClr=new Map());
+        if(!M.has(fp)) M.set(fp,new Set());
+        for(const it of rec.items) if(it.s!=null) M.get(fp).add(it.s.charCodeAt(0));
+      }
+      const xo=walk&&res&&pLook(ctx,res.get(XO),PDFDict);
+      if(xo) for(const [,r] of xo.entries()) form(ctx.lookup(r),res);
+    };
+    const form=(x,parent)=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form'||seen.has(x)) return;
+      seen.add(x);
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      scan(fr||parent,streamText(ctx,x),!!fr);
+    };
+    return {scan,form};
+  },
+  /* After the page loop (RV7): a code a mark cleared (this.picClr, by font key) leaves the font itself, with its picture and its text, when no
+     saved page, form XObject or annotation appearance that lists the font draws it. Every holder is read with the Tf-aware scan; one that can't
+     be read (or a form without resources of its own, which draws with its page's) counts as drawing every code of the fonts it lists, so a
+     font such a holder lists is left as it is. */
+  blankPicFonts(nodes){
+    if(!this.picClr?.size) return;
+    const {PDFDict,PDFRef,PDFArray}=PDFLib,ctx=this.doc.context,R=pNm('Resources'),FN=pNm('Font'),XO=pNm('XObject');
+    const drawn=new Map(),tg=new Map(),seen=new Set(),fpMemo=new Map();
+    const D=tag=>{let x=drawn.get(tag);if(!x){x={all:false,codes:new Set()};drawn.set(tag,x);}return x;};
+    const fpOfFont=r=>{
+      if(!(r instanceof PDFRef)) return null;
+      if(!fpMemo.has(r.tag)){
+        let fp=this.picCopy?.get(r.tag)||null;
+        if(!fp){const d=pLook(ctx,r,PDFDict);fp=d&&pName(d.get(pNm('Subtype')))==='Type3'&&RP_FONT.test(pName(d.get(pNm('Name'))))?this.picFp(d):null;}
+        fpMemo.set(r.tag,fp&&this.picClr.has(fp)?fp:null);
+      }
+      return fpMemo.get(r.tag);
+    };
+    /* the pool font objects a resource dictionary lists, by name: name -> ref tag (the object is what draws, not what it holds) */
+    const listed=(res,L)=>{
+      const fonts=res&&pLook(ctx,res.get(FN),PDFDict);
+      if(fonts) for(const [k,r] of fonts.entries()){const fp=fpOfFont(r);if(fp){L.set(k.decodeText(),r.tag);if(!tg.has(fp)) tg.set(fp,new Map());tg.get(fp).set(r.tag,r);}}
+    };
+    const form=(x,parent)=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form') return;
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      if(!fr){/* it draws with its parent's resources: every pool font the parent lists may be drawn whole (the parent's own scan walks the forms) */
+        if(parent){const L=new Map();listed(parent,L);for(const t of L.values()) D(t).all=true;}
+        return;
+      }
+      if(seen.has(x)) return;
+      seen.add(x);
+      scan(fr,streamText(ctx,x));
+    };
+    const scan=(res,text)=>{
+      const L=new Map();
+      listed(res,L);
+      if(L.size){
+        if(text==null) for(const t of L.values()) D(t).all=true;
+        else for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+          const t=rec.fn!=null?L.get(rec.fn):null;
+          if(t==null) continue;
+          const x=D(t);
+          if(rec.lost||!rec.known) x.all=true;
+          else for(const it of rec.items) if(it.s!=null) x.codes.add(it.s.charCodeAt(0));
+        }
+      }
+      const xo=res&&pLook(ctx,res.get(XO),PDFDict);
+      if(xo) for(const [,r] of xo.entries()) form(ctx.lookup(r),res);
+    };
+    for(const node of nodes){
+      const res0=pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict),C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      let t='';
+      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){t=null;break;}t+=u+'\n';}
+      scan(res0,t);
+      const an=pLook(ctx,node.get(pNm('Annots')),PDFArray);
+      if(an) for(const r of an.asArray()){
+        for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x,null);
+      }
+    }
+    for(const [fp,M] of tg){
+      for(const [tag,ref] of M){
+        const x=drawn.get(tag);
+        if(x?.all) continue;
+        const d=pLook(ctx,ref,PDFDict),cp=d&&pLook(ctx,d.get(pNm('CharProcs')),PDFDict),has=new Set();
+        if(cp) for(const [k] of cp.entries()){const m=/^g(\d+)$/.exec(k.decodeText());if(m) has.add(+m[1]);}
+        /* only codes this object has a procedure for: a code none has (32, in the /Widths gap) would make picBlank refuse the whole font */
+        const clear=[...this.picClr.get(fp)].filter(c=>has.has(c)&&!x?.codes.has(c)).sort((p,q)=>p-q);
+        if(!clear.length) continue;
+        const nd=d&&this.picBlank(ref,d,clear);
+        if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
+        for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
+      }
+    }
+  },
+  /* The picture fonts picRedact replaced (this.picOld, their ref tags) leave every saved page that only lists them (pages sharing one /Resources or
+     inheriting it), so the old font, its pictures and its text go with sweepDoc. A page that draws the font (a Tf of its name), or whose content can't
+     be read, or that has a form without its own /Resources (it would draw with the page's), keeps the name. */
+  dropPicFonts(nodes){
+    if(!this.picOld?.size) return;
+    const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,R=pNm('Resources'),FN=pNm('Font');
+    for(const node of nodes){
+      const res0=pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict),fonts=res0&&pLook(ctx,res0.get(FN),PDFDict);
+      if(!fonts) continue;
+      const listed=[...fonts.entries()].filter(([,r])=>r instanceof PDFRef&&this.picOld.has(r.tag)).map(e=>e[0]);
+      if(!listed.length) continue;
+      const xo=pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+      if(xo&&[...xo.entries()].some(([,r])=>{const x=ctx.lookup(r);return pName(x?.dict?.get(pNm('Subtype')))==='Form'&&!x.dict.get(R);})) continue;
+      const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];
+      let t='',bad=false;
+      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){bad=true;break;}t+=u+'\n';}
+      if(bad) continue;
+      const used=new Set(csOps(t).filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
+      const del=listed.filter(k=>!used.has(k.decodeText()));
+      if(!del.length) continue;
+      const res=res0.clone(ctx),nf2=fonts.clone(ctx);
+      for(const k of del) nf2.delete(k);
+      res.set(FN,nf2);
+      node.set(R,res);
+    }
+  },
   /* Record a picture or form XObject a redaction took out of a page: its ref's tag, and a fingerprint of its stream (a duplicated page
      carries its own copy of every listed picture, under new refs, that has the same bytes) */
   redAdd(r){
@@ -12194,6 +12689,7 @@ Object.assign(PdfWriter.prototype,{
   /* A page saved as a picture lists no pictures any more: its pictures and forms (the refs of its /XObject entries) are recorded for
      dropGone, which keeps any that another saved page or form still draws */
   recordOut(pg){
+    this.picPage(pg.node);/* the pool codes of the fonts it lists (RV35) */
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
     if(!xo) return;
     for(const [,r] of xo.entries()) if(r instanceof PDFRef&&['Image','Form'].includes(pName(ctx.lookup(r)?.dict?.get(pNm('Subtype'))))) this.redAdd(r);
@@ -12202,6 +12698,8 @@ Object.assign(PdfWriter.prototype,{
      that lists it without drawing it, such as pages that share one /Resources or inherit it from the page tree; sweepDoc then
      drops it from the file. An owner whose content can't be read keeps the name. Only owners that list such a picture are read. */
   dropGone(nodes){
+    this.dropPicFonts(nodes);
+    this.blankPicFonts(nodes);
     if(!this.redGone?.size) return;
     this.recMemo=new Map();
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,seen=new Set(),R=pNm('Resources'),X=pNm('XObject');
@@ -12676,14 +13174,26 @@ function pfMake(f){
    the standard font whole, so it's never drawn in two fonts (the same test in txRuns, pfShow, pfWidth, pfCover and pfPick).
    A GFAST string goes through txRuns, pfShow and pfWidth a unit at a time with one map lookup, which equals these tests for
    a single BMP unit: a change to either test must change that fast path too (the unit row 'GFAST text gives the same runs' guards it) */
-const pfHas=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
-const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return true;};
+const pfHasCp=(I,g)=>{if(!I) return false;for(const ch of g) if(!I.map.has(ch)) return false;return true;};
+/* pfHas and twHas are false for a cluster of a script that needs shaping or runs right to left: Folio writes glyphs one by one, so such text is a picture (v1.4.1);
+   pfHasCp is the raw test, for how much of a text the font has (pfCover, adopting a font) */
+const pfHas=(I,g)=>pfHasCp(I,g)&&!picShaped(g);
+const twHas=(T,g)=>{if(!T) return false;for(const ch of g) if(T.t.map.get(ch.codePointAt(0))==null) return false;return !picShaped(g);};
 /* What a string shows in PDF.js's FontFace: the font's glyph characters for the clusters it has, other clusters as they are (for the standard family) */
-const pfShow=(I,s)=>{let t='';const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);t+=e?e.f:g;}else if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}return t;};
+const pfShow=(I,s)=>{
+  let t='';
+  if(GFAST.test(s)){for(const g of s){const e=I&&I.map.get(g);t+=e?e.f:g;}return t;}
+  /* by unit (v1.4.1): the PDF font's glyph characters only in text units; a picture's string and a gap are shown as typed, so no glyph character (a left-to-right one) sits inside a right-to-left stretch */
+  for(const u of picUnits(s,g=>pfHas(I,g)||stdCluster(g)!==null)){
+    if(u.k!=='text') t+=u.d;
+    else for(const g of graphemes(u.s)){if(pfHas(I,g)){for(const ch of g) t+=I.map.get(ch).f;}else t+=g;}
+  }
+  return t;
+};
 /* A string's width: the PDF's widths for the clusters the font has, fb(g) for the others */
 const pfWidth=(I,s,size,fb)=>{let w=0;const fast=GFAST.test(s);for(const g of fast?s:graphemes(s)){if(fast){const e=I&&I.map.get(g);w+=e?e.w*size:fb(g);}else if(pfHas(I,g)){for(const ch of g) w+=I.map.get(ch).w*size;}else w+=fb(g);}return w;};
 /* How much of a string (spaces aside) the font has, in clusters, 0 to 1 */
-const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHas(I,g)).length/C.length:1;};
+const pfCover=(I,s)=>{const C=graphemes(String(s)).filter(g=>/\S/.test(g));return C.length?C.filter(g=>pfHasCp(I,g)).length/C.length:1;};
 /* A ToUnicode CMap's mappings: code → text (bfchar entries, and bfrange entries with one start or a list) */
 function tuParse(src){
   const M=new Map(),hx=t=>parseInt(t,16),u16=t=>{let r='';for(let i=0;i+4<=t.length;i+=4) r+=String.fromCharCode(hx(t.slice(i,i+4)));return r;};
@@ -12766,9 +13276,24 @@ const PdfFonts={
     return I;
   },
   of(o){return o?.pf?this.cache.get(o.pf.src+'|'+o.pf.ln)||null:null;},
+  /* The PDF font an object is shown and saved in: of(o), except null when its text holds a character of a script that needs shaping or runs right to left that the font has
+     (v1.4.1): PDF.js's rebuilt font has no shaping tables, so such text is a picture in the twin or standard family instead. o.pf stays, so the font comes back when that text goes. */
+  use(o){
+    const I=this.of(o),t=I&&o.text!=null?String(o.text):'';
+    if(!I||!/[\u0590-\uFFFF\u{10000}-\u{10FFFF}]/u.test(t)) return I;
+    const M=this.uc||(this.uc=new Map()),k=I.ln+'|'+t;
+    let v=M.get(k);
+    if(v===undefined){
+      v=true;
+      for(const ch of t) if(I.map.has(ch)&&picShaped(ch)){v=false;break;}
+      if(M.size>500) M.clear();
+      M.set(k,v);
+    }
+    return v?I:null;
+  },
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.of(o),tk0=I?I.tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
+    const I=this.use(o),tk0=I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -12783,9 +13308,14 @@ const PdfFonts={
   twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
   /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
-    const I=this.of(o),T=this.twinOf(o);
+    const I=this.use(o),T=this.twinOf(o);
     if(!I&&!T) return null;
-    return txRuns(str,o.size,I,T,std).reduce((a,r)=>a+r.w,0);
+    const tot=s=>txRuns(s,o.size,I,T,std).reduce((a,r)=>a+r.w,0);
+    if(GFAST.test(str)) return tot(str);
+    /* by unit (v1.4.1): text units in the fonts' widths, pictures and gaps as typed (what the screen draws and the file's picture holds) */
+    let w=0;
+    for(const u of picUnits(str,hasFor(I,T))) w+=u.k==='text'?tot(u.s):Measure.raw(u.d,o);
+    return w;
   },
   /* A text object takes the PDF's font when the font has nearly all of its characters, or when the twin fills the gaps;
      a Calibri or Cambria that can't be used (not embedded) gets its twin */
@@ -12863,46 +13393,58 @@ PdfWriter.prototype.toUni=function(r,d){
   M.set(r.tag,T);
   return T;
 };
-/* One run of a line: PDF-font codes, twin glyph ids (2 bytes) or standard-font text. c: {I, pr (PDF font resource), T, f (standard font), fs} */
+/* One run of a line: PDF-font codes, twin glyph ids (2 bytes), standard-font text, a picture (the codes of a Type3 pool, v1.4.1) or a gap (a standard-font
+   space: the next run has its own Tm). c: {I, pr (PDF font resource), T, f (standard font), fs, st}. With c.st ({cur}) a Tf that repeats the font in
+   force is left out; without it every run writes its Tf. */
 PageOps.prototype.runShow=function(r,c){
-  if(r.k==='own') return `${c.pr} ${nf(c.fs)} Tf <${[...r.s].map(ch=>c.I.map.get(ch).c.toString(16).padStart(c.I.two?4:2,'0')).join('')}> Tj\n`;
+  const tf=nm=>{const op=`${nm} ${nf(c.fs)} Tf`;if(c.st){if(c.st.cur===op) return '';c.st.cur=op;}return op+' ';};
+  if(r.k==='own') return `${tf(c.pr)}<${[...r.s].map(ch=>c.I.map.get(ch).c.toString(16).padStart(c.I.two?4:2,'0')).join('')}> Tj\n`;
   if(r.k==='twin'){
     const E=this.w.twinFont(c.T),nm=this.res('f',E.ref,()=>this.R.font(E.ref));
     let hx='';
     for(const ch of r.s){const g=c.T.t.map.get(ch.codePointAt(0)),code=c.T.cid?c.T.cid[g]??g:g;E.used.set(code,ch);hx+=code.toString(16).padStart(4,'0');}
-    return `${nm} ${nf(c.fs)} Tf <${hx}> Tj\n`;
+    return `${tf(nm)}<${hx}> Tj\n`;
+  }
+  if(r.k==='pic'){
+    let s='',pool=null;
+    for(const g of r.gl){
+      if(g.ref!==pool){/* a unit's glyphs share a pool; a Tf per pool if they ever don't */
+        if(pool!==null) s+='> Tj ';
+        const nm=this.res('f',g.ref,()=>this.R.font(g.ref));
+        /* a picture that starts with a mark is glued to the text before it by PDF.js unless a font change comes first (Q4c) */
+        let sw='';
+        if(g.markLed&&pool===null&&c.st&&c.st.cur===`${nm} ${nf(c.fs)} Tf`){sw=`${this.font(c.f)} ${nf(c.fs)} Tf `;c.st.cur=null;}
+        s+=sw+tf(nm)+'<';pool=g.ref;
+      }
+      s+=g.code.toString(16).padStart(2,'0');
+    }
+    return s+'> Tj\n';
+  }
+  if(r.k==='gap'){
+    r.out=' ';
+    /* an inline edit has no Tm to place the next run by: the space is shown with a TJ offset that makes its advance the gap's width */
+    if(c.rel) return `${tf(this.font(c.f))}[${c.f.encodeText(' ').toString()} ${nf((c.f.widthOfTextAtSize(' ',c.fs)-r.w)/c.fs*1000)}] TJ\n`;
+    return `${tf(this.font(c.f))}${c.f.encodeText(' ').toString()} Tj\n`;
   }
   const t=this.w.clean(c.f,r.s);
   r.out=t;/* what was written, so inline's advance is the PDF's */
-  return t?`${this.font(c.f)} ${nf(c.fs)} Tf ${c.f.encodeText(t).toString()} Tj\n`:'';
+  return t?`${tf(this.font(c.f))}${c.f.encodeText(t).toString()} Tj\n`:'';
 };
-{
-  const t0=PageOps.prototype.text;
-  PageOps.prototype.text=async function(o,v){
-    const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o);
-    if(!I&&!T) return t0.call(this,o,v);
-    const L=layoutText(o),f=await this.w.font(o),sz=o.size,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
-    if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
-    s+='BT\n'+pdfFill(o.color||'#000');
-    L.lines.forEach((line,i)=>{
-      const t=line.replace(/\s+$/,'');
-      if(!t) return;
-      const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0),y=nf(baselineOf(o,i));
-      let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
-      for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
-    });
-    this.s+=s+'ET\nQ\n';
-  };
-}
 /* An edit written into the text operation it replaces, so viewers read (and copy) it with its line: the new characters
    in the operation's size and spacing, switching fonts as needed and leaving the operation's font as it was. rec from csText. */
 PageOps.prototype.inline=async function(o,rec){
-  const I0=PdfFonts.of(o),pr=I0&&this.pdfFont(I0,o.text,rec.fn),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,std=ch=>Measure.w(ch,{...o,size:1,pf:undefined,tw:undefined});
+  /* a picture can't be invisible or stroked: the edit is written as a separate object then */
+  if(rec.tr) return null;
+  const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text,rec.fn),I=pr?I0:null,T=PdfFonts.twinOf(o),f=await this.w.font(o),fs=rec.fs,th=rec.th,tc=rec.tc||0,tw=rec.tw||0;
+  const M=await mixedRuns(String(o.text||''),{w:this.w,o,f,size:fs,I,T,kern:'none'}),c={I,pr,T,f,fs,st:{cur:null},rel:true};
   let ops='',adv=0;
-  for(const r of txRuns(String(o.text||''),1,I,T,std)){
-    ops+=this.runShow(r,{I,pr,T,f,fs});
-    for(const ch of r.k==='std'?(r.out||''):r.s){const w0=r.k==='own'?I.map.get(ch).w:r.k==='twin'?T.t.adv[T.t.map.get(ch.codePointAt(0))]/T.t.upm:std(ch);adv+=(w0*fs+(rec.tc||0)+(ch===' '&&(r.k==='std'||(r.k==='own'&&!I.two))?rec.tw||0:0))*rec.th;}
+  for(const r of M.runs){
+    const t=this.runShow(r,c);
+    if(!t) continue;
+    ops+=t;
+    /* a run's advance: its width plus Tc per code (a picture's tail included) and Tw for each one-byte space */
+    const n=r.k==='pic'?r.gl.length:r.k==='gap'?1:[...(r.k==='std'?r.out||'':r.s)].length,sp=r.k==='gap'||r.k==='std'?[...(r.k==='std'?r.out||'':' ')].filter(ch=>ch===' ').length:r.k==='own'&&!I.two?[...r.s].filter(ch=>ch===' ').length:0;
+    adv+=(r.w+tc*n+tw*sp)*th;
   }
   return {ops:ops+`${csName(rec.fn)} ${nf(fs)} Tf`,adv};
 };
@@ -13155,11 +13697,22 @@ PdfWriter.prototype.hfDraw=async function(pg,p){
   const i=App.pages.indexOf(p),L=i>=0?HF.items(p,i):[];
   if(!L.length) return;
   const hf=App.hf,sz=+hf.size||10,g=new PageOps(this,pg),f=await this.font({font:hf.font||'sans'}),R=rotOf(p)*Math.PI/180,c=Math.cos(R),s=Math.sin(R),v=p.view,FF=FONTS[hf.font]||FONTS.sans,A=FF.A,D=FF.D;
-  let ops='q\nBT\n'+pdfFill(hf.color||'#000')+`${g.font(f)} ${nf(sz)} Tf\n`;
+  const tf0=`${g.font(f)} ${nf(sz)} Tf`,st={cur:tf0},has=hasFor(null,null);
+  let ops='q\nBT\n'+pdfFill(hf.color||'#000')+tf0+'\n';
   for(const it of L){
-    const t=this.clean(f,it.t),w=f.widthOfTextAtSize(t,sz),du=it.al==='c'?-w/2:it.al==='r'?-w:0,lh=sz*1.2,bv=it.v+(lh-(A+D)*sz)/2+A*sz;/* the baseline, where the line box puts it on screen */
+    const us=picUnits(it.t,has),lh=sz*1.2,bv=it.v+(lh-(A+D)*sz)/2+A*sz;/* the baseline, where the line box puts it on screen */
+    if(us.length===1&&us[0].k==='text'&&us[0].s===it.t){/* nothing to picture: written as it always was */
+      const t=this.clean(f,it.t),w=f.widthOfTextAtSize(t,sz),du=it.al==='c'?-w/2:it.al==='r'?-w:0;
+      const n=dispToNative(p,it.u+du,bv),X=n.x+v[0],Y=v[3]-n.y;
+      if(st.cur!==tf0){ops+=tf0+'\n';st.cur=tf0;}/* a picture item before this one changed the font */
+      ops+=`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X)} ${nf(Y)} Tm ${f.encodeText(t).toString()} Tj\n`;
+      continue;
+    }
+    if(!us.length) continue;
+    /* pictures, gaps or characters that aren't drawn: a Tm per run along the item's direction (upright: the page is not flipped here) */
+    const M=await mixedRuns(it.t,{w:this,o:{font:hf.font||'sans'},f,size:sz,I:null,T:null}),du=it.al==='c'?-M.w/2:it.al==='r'?-M.w:0;
     const n=dispToNative(p,it.u+du,bv),X=n.x+v[0],Y=v[3]-n.y;
-    ops+=`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X)} ${nf(Y)} Tm ${f.encodeText(t).toString()} Tj\n`;
+    ops+=g.runLine(M.runs,{f,fs:sz,I:null,pr:null,T:null,st},dx=>`${nf(c)} ${nf(s)} ${nf(-s)} ${nf(c)} ${nf(X+c*dx)} ${nf(Y+s*dx)} Tm `);
   }
   g.s+=ops+'ET\nQ\n';g.done();
 };
@@ -13678,20 +14231,35 @@ bus.on('pages',()=>WM.all());bus.on('reset',()=>{App.wm=null;});
 /* Saving: the Behind watermark goes at the bottom of the back zone, an Above one after the front zone (the writer calls wmBehind and wmAbove) */
 PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
   const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
-  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+g.alpha(clamp(+w.opacity||0.25,0.02,1),mode==='above'?null:'Multiply');
+  const bm=mode==='above'?null:'Multiply',op=clamp(+w.opacity||0.25,0.02,1),txt0=(w.text||'').trim();
+  /* text with pictures, gaps or characters that aren't drawn goes the text-object route, whose group carries the opacity and the blend itself (v1.4.1) */
+  let picR=false;
+  if(w.kind!=='image'&&txt0){
+    const us=picUnits(txt0,hasFor(null,PdfFonts.twinOf({font:w.font||'sans',tw:w.tw,bold:!!w.bold})));
+    picR=!(us.length===1&&us[0].k==='text'&&us[0].s===txt0);
+  }
+  let s='q\n/Artifact <</Type /Pagination /Subtype /Watermark>> BDC\n'+(picR?'':g.alpha(op,bm));
   if(w.kind==='image'){
     const B=WM.imgBox(w,p);
     if(!B) return;
     /* drawn as an image object would be (crop, flips and the photo's EXIF orientation), centred and turned */
     const o={type:'image',asset:B.a.id,x:n.x-B.w/2,y:n.y-B.h/2,w:B.w,h:B.h,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
     const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.image(o,v);s+=g2.s;
-  }else if(w.tw){
-    /* a twin or one of the user's fonts: written as a text object would be, so its glyphs are embedded (stage 7 part 4) */
-    const txt=(w.text||'').trim();
+  }else if(w.tw||picR){
+    /* a twin or one of the user's fonts, or text with pictures: written as a text object would be, so its glyphs are embedded (stage 7 part 4, v1.4.1) */
+    const txt=txt0;
     if(!txt) return;
-    const sz=WM.textSize(w,p),tw=Measure.w(txt,{type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1})*sz,hh=sz*1.25;
-    const o={id:'wm',type:'text',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
-    const g2=new PageOps(this,pg,g.R);g2.names=g.names;await g2.text(o,v);s+=g2.s;
+    const st={type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1,kern:'auto'},sz=WM.textSize(w,p);
+    let tw;
+    if(picR){/* the pictures' fonts are loaded first; the width is the line's as the writer will write it */
+      const f=await this.font({font:w.font||'sans',bold:!!w.bold});
+      await preload([txt],st,null,PdfFonts.twinOf(st));
+      tw=mixedWidth(txt,st,t=>f.widthOfTextAtSize(t,1))*sz;
+    }else tw=Measure.w(txt,st)*sz;
+    const hh=sz*1.25;
+    const o={id:'wm',type:'text',kern:'auto',text:txt,font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:sz,color:w.color||'#666666',x:n.x-tw/2-2,y:n.y-hh/2,w:tw+4+sz*0.2,h:hh,rot:(((-(+w.rot||0)-rotOf(p))%360)+360)%360};
+    if(picR) o.opacity=op;
+    const g2=new PageOps(this,pg,g.R);g2.names=g.names;g2._bm=picR?bm:null;await g2.text(o,v);s+=g2.s;
   }else{
     const f=await this.font({font:w.font||'sans',bold:!!w.bold}),sz=WM.textSize(w,p),t=this.clean(f,w.text||'');
     if(!t) return;
@@ -14051,7 +14619,7 @@ PageOps.prototype.measure=async function(o,P,t){
   }else for(let i=0;i<n;i++){const x=P[2*i],y=P[2*i+1],r=sw+0.9;s+=`${nf(x+r)} ${nf(y)} m ${nf(x+r)} ${nf(y+k*r)} ${nf(x+k*r)} ${nf(y+r)} ${nf(x)} ${nf(y+r)} c ${nf(x-k*r)} ${nf(y+r)} ${nf(x-r)} ${nf(y+k*r)} ${nf(x-r)} ${nf(y)} c ${nf(x-r)} ${nf(y-k*r)} ${nf(x-k*r)} ${nf(y-r)} ${nf(x)} ${nf(y-r)} c ${nf(x+k*r)} ${nf(y-r)} ${nf(x+r)} ${nf(y-k*r)} ${nf(x+r)} ${nf(y)} c f\n`;}
   /* the label, upright, where the screen puts it (mLabelAt works y down, so in PDF space with y turned) */
   const Y=[];for(let i=0;i<n;i++) Y.push(P[2*i],-P[2*i+1]);
-  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
+  const La=mLabel(o.kind,Y,o.lab&&[o.lab[0],o.lab[1]]),lx=La.x,ly=-La.y,tt=this.w.clean(f,t),/* clean() is enough here: t is mText (digits, ',', '.', a unit from M_UNITS' ASCII keys and '\u00b2'), all WinAnsi by construction, so a label never holds a picture (v1.4.1; a unit row checks it) */tw=f.widthOfTextAtSize(tt,fs),bw=tw+8,bh=fs+5;
   if(La.moved) s+=`q 0.75 w [2.5 1.5] 0 d ${nf(La.ax)} ${nf(-La.ay)} m ${nf(lx)} ${nf(ly)} l S Q\n`;
   s+=`q 1 g 0.75 w ${nf(lx-bw/2)} ${nf(ly-bh/2)} ${nf(bw)} ${nf(bh)} re B Q\nBT\n${pdfFill('#1E2430')}${this.font(f)} ${nf(fs)} Tf ${nf(lx-tw/2)} ${nf(ly-fs*0.35)} Td ${f.encodeText(tt).toString()} Tj\nET\nQ\n`;
   this.s+=s;
@@ -16338,6 +16906,7 @@ const TOUR_PAGES=[
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
+    'Type an emoji in your text (on Windows press the Windows key and the period): it’s kept, looking the same, when you download.',
     'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',
@@ -17693,7 +18262,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.5.1';
+const FOLIO_BUILD='v1.4.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -19292,6 +19861,515 @@ Boot.push(()=>{
   /* a press on a thumb clears text selected earlier on the page, so Ctrl+C copies the page, not that text */
   $('#thumbs').addEventListener('pointerdown',()=>{getSelection()?.removeAllRanges();},true);
 });
+// @@file glyphs.js
+/* ===== v1.4.1: picture glyphs =====
+   Emoji and every character the fonts Folio writes with can't hold (or can't shape) are saved as the pictures they are on
+   screen, as glyphs of Type3 fonts ("pools" of 254 glyphs), with a ToUnicode map so the text still searches and copies.
+   This file holds the pure parts (below), then the rasterizer and the writer's parts (later in the file). The decisions
+   (Q1 to Q12) are in .progress/feat-picture-glyphs.md and, once merged, in docs/notes/pdf-output.md. */
+
+/* ===== Picture glyphs (pure, unit-tested) ===== */
+/* Codes of a Type3 pool: 1-31 and 33-255 (0 is left out; 32 because word spacing applies to it), so 254 glyphs. The state is
+   {pool,used}: picCodes(st,n) hands out n codes that stay together in one pool (a new pool opens when fewer than n are free)
+   and returns {pool,codes}, or null when n can't fit in any pool (n over 254) */
+const PIC_CODES=(()=>{const a=[];for(let c=1;c<256;c++) if(c!==32) a.push(c);return a;})();
+const picState=()=>({pool:0,used:0});
+function picCodes(st,n){
+  if(!(n>=1)||n>PIC_CODES.length) return null;
+  if(st.used+n>PIC_CODES.length){st.pool++;st.used=0;}
+  const codes=PIC_CODES.slice(st.used,st.used+n);st.used+=n;
+  return {pool:st.pool,codes};
+}
+/* UTF-16BE as hex, surrogates included ('x' is 0078, an emoji D83DDE00) */
+const picU16=s=>{let r='';for(let i=0;i<s.length;i++) r+=s.charCodeAt(i).toString(16).padStart(4,'0').toUpperCase();return r;};
+/* A ToUnicode CMap for a font of 1-byte codes: entries [[code,text],...] (entries with no text are left out), bfchar blocks of
+   at most 100, ASCII only (flateStream turns a string into bytes by charCodeAt) */
+function cmapText1(entries){
+  const E=entries.filter(e=>e[1]).sort((a,b)=>a[0]-b[0]);
+  let cm='/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n';
+  for(let i=0;i<E.length;i+=100){const B=E.slice(i,i+100);cm+=`${B.length} beginbfchar\n`+B.map(e=>`<${e[0].toString(16).padStart(2,'0').toUpperCase()}> <${picU16(e[1])}>`).join('\n')+'\nendbfchar\n';}
+  return cm+'endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n';
+}
+/* A glyph's procedure. kind 'd1': a 1-bit image mask that takes the text color (no color operators, a box that encloses the
+   image); 'd0': the color image (with its SMask); 'tail': draws nothing and only advances (the second half of a split picture).
+   wx is the advance and box [llx,lly,urx,ury] the image's place, both in glyph space (thousandths of an em) */
+function charProcText(kind,wx,box,imgName){
+  if(kind==='tail') return `${nf(wx)} 0 d0\n`;
+  const [x0,y0,x1,y1]=box,Do=`q ${nf(x1-x0)} 0 0 ${nf(y1-y0)} ${nf(x0)} ${nf(y0)} cm /${imgName} Do Q\n`;
+  return kind==='d1'?`${nf(wx)} 0 ${nf(Math.floor(x0))} ${nf(Math.floor(y0))} ${nf(Math.ceil(x1))} ${nf(Math.ceil(y1))} d1\n${Do}`:`${nf(wx)} 0 d0\n${Do}`;
+}
+/* The image mask's dictionary: sample 0 paints (the default Decode, so no /Decode entry) */
+const maskDict=(w,h)=>({Type:'XObject',Subtype:'Image',Width:w,Height:h,ImageMask:true,BitsPerComponent:1});
+/* alpha (w*h values) to the mask's bits: 0 where the pixel is ink (alpha at least thr), rows padded to whole bytes (the
+   padding bits are 0 too, so a solid mask is all zero bytes) */
+function packMask(alpha,w,h,thr=128){
+  const rb=(w+7)>>3,out=new Uint8Array(rb*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(alpha[y*w+x]<thr) out[y*rb+(x>>3)]|=0x80>>(x&7);
+  /* ink is 0: the loop sets the bits of the pixels without ink, then the padding bits of each row are cleared again */
+  if(w&7){const m=(0xff<<(8-(w&7)))&0xff;for(let y=0;y<h;y++) out[y*rb+rb-1]&=m;}
+  return out;
+}
+/* Does a glyph keep its own colors? black and white are the RGBA of the same glyph drawn with a black and with a white fill.
+   Of the pixels with alpha at least 128 in both, those whose largest channel difference is at most 48 kept their color; the
+   glyph is in color when they are more than 10% of those pixels. colorShare is that fraction */
+function colorShare(black,white,cw,c0,c1){
+  let n=0,k=0;
+  for(let i=0;i+3<black.length;i+=4){
+    if(cw){const x=(i>>2)%cw;if(x<c0||x>=c1) continue;}/* optional: only the columns c0 to c1 of an image cw wide */
+    if(black[i+3]<128||white[i+3]<128) continue;
+    n++;
+    if(Math.max(Math.abs(black[i]-white[i]),Math.abs(black[i+1]-white[i+1]),Math.abs(black[i+2]-white[i+2]))<=48) k++;
+  }
+  return n?k/n:0;
+}
+const colorOf=(black,white,cw,c0,c1)=>colorShare(black,white,cw,c0,c1)>0.1;
+/* The Type3 font's numbers. glyphs: [{code,w,box?}] (w in thousandths; a tail has no box). FontBBox is the union of the
+   boxes (an all-zero box makes PDF.js work the boxes out per character); Widths run from FirstChar to LastChar with 0 for
+   codes not used; Differences name each used code 'g<code>' in runs of consecutive codes */
+function type3Desc(glyphs){
+  const G=[...glyphs].sort((a,b)=>a.code-b.code),first=G[0].code,last=G[G.length-1].code,Widths=new Array(last-first+1).fill(0);
+  let bb=null;const Differences=[];let prev=-2;
+  for(const g of G){
+    Widths[g.code-first]=g.w;
+    if(g.box){const [a,b,c,d]=g.box;bb=bb?[Math.min(bb[0],a),Math.min(bb[1],b),Math.max(bb[2],c),Math.max(bb[3],d)]:[a,b,c,d];}
+    if(g.code!==prev+1) Differences.push(g.code);
+    Differences.push('g'+g.code);prev=g.code;
+  }
+  bb=bb?[Math.floor(bb[0]),Math.floor(bb[1]),Math.ceil(bb[2]),Math.ceil(bb[3])]:[0,0,Math.max(1,...Widths),1000];
+  return {FirstChar:first,LastChar:last,Widths,FontBBox:bb,FontMatrix:[0.001,0,0,0.001,0,0],Differences};
+}
+/* The size (pixels per em) a unit is drawn at: 3 per point of the size it is used at, at least 256, the wanted size rounded
+   up to a bucket (256, 384, 512, 768, 1024, 1536, ...) so that sizes near each other share a glyph; then lowered until the
+   bitmap is within 4,000,000 pixels and 16,384 on a side. widthEm and heightEm are the unit's box in em. Null when that
+   takes it under 64 */
+const PIC_MAXPX=4e6,PIC_MAXSIDE=16384,PIC_MINPPEM=64;
+function ppemBucket(sizePt){
+  const want=Math.max(256,3*sizePt);let b=256,big=true;/* 256, 384, 512, 768, 1024, 1536, ... */
+  while(b<want){b=big?b*3/2:b*4/3;big=!big;}
+  return b;
+}
+function ppemFor(widthEm,heightEm,sizePt){
+  let p=Math.min(ppemBucket(sizePt),Math.floor(PIC_MAXSIDE/Math.max(widthEm,heightEm,1e-6)),Math.floor(Math.sqrt(PIC_MAXPX/Math.max(widthEm*heightEm,1e-6))));
+  while(p>=PIC_MINPPEM&&(Math.ceil(widthEm*p)*Math.ceil(heightEm*p)>PIC_MAXPX||Math.ceil(widthEm*p)>PIC_MAXSIDE||Math.ceil(heightEm*p)>PIC_MAXSIDE)) p--;
+  return p>=PIC_MINPPEM?p:null;
+}
+/* Does a picture glyph need splitting for PDF.js? It treats a glyph whose text holds a nonspacing mark anywhere as a
+   zero-width diacritic glued to the item before it. So text with a mark after a first part is written as two glyphs: the
+   picture, mapped to the text up to the first mark (its advance 2/1000 em shorter), and a tail glyph with the rest. Text that
+   starts with a mark stays one glyph, marked 'led' (the writer then makes sure a font change comes before it); text with no
+   mark is one glyph. A first part that ends in a format character (ZWJ, ZWNJ, ...) gives that character to the tail, because
+   PDF.js drops a whole text that ends with one. Returns {k:'one'|'led'|'split',t,tail?} */
+function markSplit(text){
+  const m=/\p{Mn}/u.exec(text);
+  if(!m) return {k:'one',t:text};
+  let head=text.slice(0,m.index),rest=text.slice(m.index);
+  const cf=/\p{Cf}+$/u.exec(head);
+  if(cf){head=head.slice(0,cf.index);rest=cf[0]+rest;}
+  return head?{k:'split',t:head,tail:rest}:{k:'led',t:text};
+}
+/* Cuts a long unit into slices of text of at most max UTF-16 units (pdfium ignores a mapping of 64 or more). texts: the
+   texts of the unit's clusters, in the order they are mapped. Cuts fall between words, whitespace going to the slice on its
+   left, so no slice's text starts with whitespace (leading whitespace stays in the picture, not in the text); a word over max
+   is cut between clusters; a slice of only whitespace joins a neighbour. Returns [{a,b,t}] (clusters a up to b, and the text),
+   or null when one cluster alone is over max */
+function slices(texts,max=63){
+  const n=texts.length,len=i=>texts[i].length,isWs=t=>/^\s*$/.test(t),lead=t=>t.replace(/^\s+/,'');
+  if(texts.some(t=>t.length>max)) return null;
+  const out=[];let i=0;
+  while(i<n){
+    let j=i,sum=0;
+    while(j<n&&sum+len(j)<=max){sum+=len(j);j++;}
+    if(j<n){
+      let c=j;
+      while(c>i+1&&!(isWs(texts[c-1])&&!isWs(texts[c]))) c--;
+      j=c>i+1?c:j;
+    }
+    out.push({a:i,b:j});i=j;
+  }
+  for(let k=0;k<out.length;k++){/* a slice of only whitespace joins its neighbour */
+    const s=out[k];
+    if(isWs(texts.slice(s.a,s.b).join(''))&&out.length>1){
+      if(k>0) out[k-1].b=s.b;else out[k+1].a=s.a;
+      out.splice(k,1);k--;
+    }
+  }
+  for(const s of out){let t=lead(texts.slice(s.a,s.b).join(''));if(t.length>max) t=t.trimEnd();s.t=t;}
+  return out;
+}
+/* Which clusters the fonts an object is written with hold: the standard fonts, and its PDF font or twin (v1.4.1, C1) */
+const hasFor=(I,T)=>(I||T)?(g=>pfHas(I,g)||twHas(T,g)||stdCluster(g)!==null):(g=>stdCluster(g)!==null);
+/* A line as runs to write, in order: picUnits with the object's has, then txRuns on the text units (which splits them into own, twin and std
+   runs). Returns [{k:'own'|'twin'|'std'|'pic'|'gap', s, d, rtl?, w?}]; w is the width in em of an own or twin run (std, pic and gap runs are
+   measured by the writer); what picUnits drops is left out. */
+function planRuns(s,has,I,T){
+  const out=[];
+  for(const u of picUnits(s,has)){
+    if(u.k==='text'){for(const r of txRuns(u.s,1,I,T,()=>0)) out.push({k:r.k,s:r.s,d:r.s,w:r.k==='std'?0:r.w});}
+    else out.push({k:u.k,s:u.s,d:u.d,rtl:u.rtl});
+  }
+  return out;
+}
+/* ===== end of picture glyphs */
+
+/* ===== The rasterizer (v1.4.1, B2 and B3) =====
+   A unit (a string no font holds, or a right-to-left stretch, or a shaping run) is drawn on a canvas of its own with the object's font
+   stack, twice (a black fill, then white); picBitmap turns the passes into the pieces a Type3 font holds. A piece is {w, box, kind, ...}:
+   w the advance and box [llx,lly,urx,ury] the image's place, in thousandths of an em, kind 'd0' (color: RGB with an alpha) or 'd1' (a 1-bit
+   mask that takes the text color), with its text for ToUnicode. A unit has one piece, except one whose text is over 63 units (cut at its spaces
+   or between clusters), and a right-to-left stretch holding colour clusters (cut at them, each piece d0 or d1 on its own). A stretch kept in
+   logical order is one piece (none, so "?", over 63 units) and mirrors nothing. Cluster texts are picBase'd (joiners kept); picTail strips joiners only at a glyph text's end. Everything is synchronous: the caller has awaited document.fonts.load. */
+const PicR={cv:null,draws:0,fail:false,cache:new Map(),bytes:0};
+const PIC_CACHE_BYTES=96e6,PIC_CACHE_N=2000;
+const picForce=on=>{PicR.fail=!!on;};/* test switch: the rasterizer throws, so every picture falls back to "?" */
+const picClear=()=>{PicR.cache.clear();PicR.bytes=0;};/* test switch: forget the bitmaps drawn so far */
+const picStats=()=>({draws:PicR.draws,cached:PicR.cache.size,bytes:PicR.bytes});
+const picSpec=(P,px)=>`${P.italic?'italic ':''}${P.bold?700:400} ${px}px ${P.css}`;
+function picSetup(ctx,spec,kern){
+  ctx.font=spec;ctx.direction='ltr';ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  try{ctx.textRendering='geometricPrecision';}catch(e){}
+  try{ctx.fontKerning=kern==='none'?'none':'auto';}catch(e){}
+  if('lang' in ctx){try{ctx.lang=document.documentElement.lang||'inherit';}catch(e){}}
+}
+/* The grapheme clusters of d in logical order with their left and right edges on screen in em ({g,x0,x1}, x null for a cluster that
+   takes no room): the string is laid out by the browser in a hidden span (never display:none, which gives no rectangles) in the
+   object's font, left to right, and each cluster measured with a Range. This is how the visual order of a right-to-left stretch is
+   found without bidi code. */
+function picClusters(d,P){
+  const sp=document.createElement('span'),node=document.createTextNode(d),out=[];
+  sp.style.cssText='position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;direction:ltr;unicode-bidi:normal';
+  sp.style.font=picSpec(P,100);/* the shorthand resets kerning, so it is set after it; ligatures stay as the canvas draws them (it can't turn them off) */
+  sp.style.fontKerning=P.kern==='none'?'none':'auto';
+  sp.append(node);document.body.append(sp);
+  try{
+    const base=sp.getBoundingClientRect().left,rg=document.createRange();let off=0;
+    for(const g of graphemes(d)){
+      rg.setStart(node,off);rg.setEnd(node,off+g.length);off+=g.length;
+      const rs=[...rg.getClientRects()].filter(r=>r.width>0);
+      out.push(rs.length?{g,x0:(Math.min(...rs.map(r=>r.left))-base)/100,x1:(Math.max(...rs.map(r=>r.right))-base)/100}:{g,x0:null,x1:null});
+    }
+  }finally{sp.remove();}
+  return out;
+}
+/* A cluster's bidi kind: 'R' strong right-to-left, 'D' a digit (acts as R next to a neutral), 'L' strong left-to-right, 'N' neutral */
+function picCls(g){
+  const R=PU_RX,ch=String.fromCodePoint(g.codePointAt(0));
+  if(R.an.test(ch)) return 'D';
+  if((R.rtlSc.test(ch)&&/\p{L}/u.test(ch))||R.rtlPunct.test(ch)) return 'R';
+  if(/\p{Nd}/u.test(ch)) return 'D';
+  if(R.letter.test(ch)) return 'L';
+  return 'N';
+}
+const picCT=g=>picBase(g);/* a cluster's text, whitespace and joiners kept (a joiner is dropped only at the end of a glyph's text) */
+/* The texts of a right-to-left stretch's clusters in the order they appear on screen, left to right (Q4b): each cluster's text is
+   picText'd, the characters of a BMP right-to-left cluster reversed, and a neutral cluster (a bracket) between two right-to-left
+   ones mirrored when drawn left of the cluster before it; a leading bracket is decided from the next drawn cluster. A stretch of only astral
+   right-to-left clusters stays in logical order and mirrors nothing (readers don't reverse surrogates).
+   Returns [{g,t,x0,x1,i}] in visual order. */
+function picVisual(cl){
+  const K=cl.map(c=>picCls(c.g));
+  const rs=K.map((k,i)=>k==='R'?i:-1).filter(i=>i>=0);
+  const logical=rs.length>0&&rs.every(i=>cl[i].g.codePointAt(0)>0xFFFF);/* readers neither reverse nor mirror astral text */
+  const it=cl.map((c,i)=>{
+    let t=picCT(c.g);
+    if(logical) return {g:c.g,t,x0:c.x0,x1:c.x1,i};
+    if(K[i]==='R'&&c.g.codePointAt(0)<=0xFFFF) t=[...t].reverse().join('');
+    else if(K[i]==='N'&&c.x0!=null){
+      /* mirrored as drawn: the browser's bidi pass drew it left of the nearest earlier cluster that takes room (a bracket pair around
+         right-to-left content, or a pair at the stretch's end); with none before it (the stretch starts at a control), right of the next one that takes room. mirrorRtl only changes bracket-like characters */
+      let a=i-1;while(a>=0&&cl[a].x0==null) a--;
+      if(a>=0){if(c.x1<=cl[a].x0+0.005) t=mirrorRtl(t);}
+      else{
+        let n=i+1;while(n<cl.length&&cl[n].x0==null) n++;
+        if(n<cl.length&&c.x0>=cl[n].x1-0.005) t=mirrorRtl(t);
+      }
+    }
+    return {g:c.g,t,x0:c.x0,x1:c.x1,i};
+  });
+  if(logical){it.logical=true;return it;}
+  /* stable order by left edge; a cluster that takes no room keeps its place after the one before it */
+  let last=-1;const key=it.map(c=>{if(c.x0!=null) last=c.x0;return last;});
+  return it.map((c,i)=>({c,k:key[i],i})).sort((a,b)=>a.k-b.k||a.i-b.i).map(o=>o.c);
+}
+/* What a unit is made of: [{t,b0,b1,a,b}], one per piece, t the piece's text, b0 and b1 its edges in em (null for a unit drawn whole).
+   Null when the text is too long for a unit that can't be sliced. */
+function picPlan(P,total){
+  if(!P.rtl){
+    const t=picText(P.d);
+    if(t.length<=63) return [{t,b0:0,b1:total}];
+    /* a shaping run over 63 units: cut between clusters, which are already in screen order */
+    const cl=picClusters(P.d,P);
+    return picCut(cl.map(c=>({x0:c.x0})),cl.map(c=>picCT(c.g)),0,total);
+  }
+  const vis=picVisual(picClusters(P.d,P));
+  if(vis.logical){/* astral right-to-left text stays in logical order: x-based cuts would be wrong, so one piece or none */
+    const one=picTail(vis.map(c=>c.t).join('').replace(/^\s+/,''));
+    return one.length<=63?[{t:one,b0:0,b1:total}]:null;
+  }
+  const segs=picSegs(vis);
+  if(segs.length<2) return picCut(vis,vis.map(c=>c.t),0,total);
+  /* cut at the edges of the colour clusters (RV6): each segment is drawn, classified and sliced on its own; a segment starts where
+     its first cluster that takes room starts, clamped to be in order */
+  const S=segs.map((sg,k)=>{
+    if(!k) return 0;
+    const xs=sg.map(c=>c.x0).filter(x=>x!=null);
+    return xs.length?Math.min(...xs):null;
+  });
+  let prev=0;
+  for(let k=0;k<S.length;k++){if(S[k]==null||S[k]<prev) S[k]=prev;if(S[k]>total) S[k]=total;prev=S[k];}
+  const out=[];
+  for(let k=0;k<segs.length;k++){
+    const r=picCut(segs[k],segs[k].map(c=>c.t),S[k],k+1<segs.length?S[k+1]:total);
+    if(!r) return null;
+    out.push(...r);
+  }
+  return out;
+}
+/* Does a cluster draw in color: an emoji, a flag, a keycap, or another astral pictograph */
+const picIsColor=g=>/\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F|\u20E3/u.test(g)||(g.codePointAt(0)>0xFFFF&&/\p{Extended_Pictographic}/u.test(g));
+/* The clusters of a right-to-left stretch (screen order) in runs that are all color or all plain. Whitespace and clusters that take no
+   room join the run before them, so a run always holds something to draw */
+function picSegs(vis){
+  const out=[];let cur=null,col=false;
+  for(const c of vis){
+    const free=c.x0==null||!c.g.trim();
+    if(!cur){cur=[c];col=!free&&picIsColor(c.g);out.push(cur);continue;}
+    if(!free&&picIsColor(c.g)!==col){
+      if(out.length===1&&cur.every(d=>d.x0==null||!d.g.trim())){col=!col;cur.push(c);continue;}/* nothing but blanks so far: they join this run */
+      col=!col;cur=[c];out.push(cur);continue;
+    }
+    cur.push(c);
+  }
+  return out;
+}
+/* The pieces of a unit from its clusters in screen order (items with x0) and their texts: one piece when the text is 63 units or
+   fewer, else slices whose edges are the first x0 of each slice's clusters, clamped to be in order and inside the unit. */
+function picCut(vis,texts,b0,b1){
+  const one=picTail(texts.join('').replace(/^\s+/,''));
+  if(one.length<=63) return [{t:one,b0,b1}];
+  const sl=slices(texts,63);
+  if(!sl) return null;
+  const E=sl.map((s,k)=>{
+    if(!k) return 0;
+    const xs=vis.slice(s.a,s.b).map(c=>c.x0).filter(x=>x!=null);
+    return xs.length?Math.min(...xs):null;
+  });
+  E[0]=b0;
+  let prev=b0;
+  for(let k=0;k<E.length;k++){if(E[k]==null||E[k]<prev) E[k]=prev;if(E[k]>b1) E[k]=b1;prev=E[k];}
+  return sl.map((s,k)=>({t:picTail(s.t),b0:E[k],b1:k+1<sl.length?E[k+1]:b1}));
+}
+/* Draws a unit and cuts it into pieces. P: {d,rtl,css,bold,italic,kern,size}. Returns {pieces,bytes} or throws. */
+function picDraw(P){
+  const cv=PicR.cv||(PicR.cv=document.createElement('canvas'));
+  cv.width=cv.height=1;
+  const ctx=cv.getContext('2d',{alpha:true,willReadFrequently:true});
+  picSetup(ctx,picSpec(P,256),P.kern);
+  const m=ctx.measureText(P.d),pad=0.08,total0=m.width/256;
+  const Lm=Math.max(m.actualBoundingBoxLeft||0,0)/256+pad,Rm=Math.max(m.width,m.actualBoundingBoxRight||0)/256+pad;
+  const Am=Math.max(m.actualBoundingBoxAscent||0,m.fontBoundingBoxAscent||0,0)/256+pad,Dm=Math.max(m.actualBoundingBoxDescent||0,m.fontBoundingBoxDescent||0,0)/256+pad;
+  const plan=picPlan(P,total0);
+  if(!plan) throw new Error('unit too long');
+  let ppem=ppemFor(Lm+Rm,Am+Dm,P.size||12);
+  if(!ppem) throw new Error('unit too big');
+  let ox,oy,cw,ch;
+  for(;;){
+    ox=Math.ceil(Lm*ppem);oy=Math.ceil(Am*ppem);cw=ox+Math.ceil(Rm*ppem);ch=oy+Math.ceil(Dm*ppem);
+    if(cw*ch<=PIC_MAXPX&&cw<=PIC_MAXSIDE&&ch<=PIC_MAXSIDE) break;
+    ppem=Math.floor(ppem*0.98);if(ppem<PIC_MINPPEM) throw new Error('unit too big');
+  }
+  cv.width=cw;cv.height=ch;
+  picSetup(ctx,picSpec(P,ppem),P.kern);
+  const total=ctx.measureText(P.d).width/ppem;
+  ctx.fillStyle='#000';ctx.fillText(P.d,ox,oy);
+  const blk=ctx.getImageData(0,0,cw,ch).data;
+  ctx.clearRect(0,0,cw,ch);ctx.fillStyle='#fff';ctx.fillText(P.d,ox,oy);
+  const wht=ctx.getImageData(0,0,cw,ch).data;
+  PicR.draws++;
+  cv.width=cv.height=1;/* the canvas is let go */
+  const pieces=[];let bytes=0;
+  const edge=k=>k<=0?0:k>=plan.length?cw:Math.round(ox+Math.min(plan[k].b0,total)*ppem);
+  for(let k=0;k<plan.length;k++){
+    const pl=plan[k],c0=edge(k),c1=k+1<plan.length?edge(k+1):cw;
+    const color=colorOf(blk,wht,cw,c0,c1),thr=color?1:128;/* per piece: letters take the text color, an emoji keeps its own */
+    let x0=cw,x1=-1,y0=ch,y1=-1;
+    for(let y=0;y<ch;y++){
+      const row=y*cw*4;
+      for(let x=c0;x<c1;x++) if(blk[row+x*4+3]>=thr){if(x<x0) x0=x;if(x>x1) x1=x;if(y<y0) y0=y;if(y>y1) y1=y;}
+    }
+    if(x1<0) throw new Error('blank');
+    const w=x1-x0+1,h=y1-y0+1,org=ox+(k?pl.b0:0)*ppem,alpha=new Uint8Array(w*h);
+    let rgb=null,mask=null;
+    if(color) rgb=new Uint8Array(w*h*3);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const s=((y0+y)*cw+x0+x)*4,i=y*w+x;
+      alpha[i]=blk[s+3];
+      if(rgb){rgb[i*3]=blk[s];rgb[i*3+1]=blk[s+1];rgb[i*3+2]=blk[s+2];}
+    }
+    if(!color) mask=packMask(alpha,w,h,128);
+    const r2=v=>Math.round(v*100)/100,th=v=>r2(v*1000/ppem);
+    const wv=r2(((k+1<plan.length?plan[k+1].b0:total)-(k?pl.b0:0))*1000);
+    pieces.push({t:pl.t,w:wv,box:[th(x0-org),th(oy-(y1+1)),th(x1+1-org),th(oy-y0)],kind:color?'d0':'d1',iw:w,ih:h,rgb,alpha:color?alpha:null,mask});
+    bytes+=(rgb?rgb.length+alpha.length:mask.length);
+  }
+  return {pieces,bytes,ppem};
+}
+/* The bitmap record of a unit, from the cache or drawn (null when it can't be: the caller writes "?" and counts it). The cache keeps
+   what Print, Page images and a second download would draw again, bounded by count and bytes. */
+function picBitmap(P){
+  const key=[P.italic?1:0,P.bold?1:0,P.kern==='none'?0:1,ppemBucket(P.size||12),P.rtl?1:0,P.css,P.d].join('\u0001'),C=PicR.cache;
+  let rec=C.get(key);
+  if(rec){C.delete(key);C.set(key,rec);return rec;}
+  try{
+    if(PicR.fail) throw new Error('forced');
+    rec=picDraw(P);
+  }catch(e){return null;}
+  C.set(key,rec);PicR.bytes+=rec.bytes;
+  for(const [k,v] of C){if(C.size<=PIC_CACHE_N&&PicR.bytes<=PIC_CACHE_BYTES||C.size<=1) break;C.delete(k);PicR.bytes-=v.bytes;}
+  return rec;
+}
+/* ===== Picture glyph pools in a file (v1.4.1, B4 and B5) =====
+   A writer keeps its pools in this.picPools: {ref (reserved when the pool opens), glyphs:[{code,w,box,text,proc,img}]}; the Type3
+   dictionaries are assembled by picsDone, at the end of the build (twinsDone calls it). */
+const r2p=v=>Math.round(v*100)/100;
+PdfWriter.prototype.picGlyph=function(key,P){
+  const ctx=this.doc.context,k=[key||'',P.italic?1:0,P.bold?1:0,P.kern==='none'?0:1,ppemBucket(P.size||12),P.rtl?1:0,P.css,P.d].join('\u0001'),M=this.pics||(this.pics=new Map());
+  let G=M.get(k);
+  if(G) return G;
+  const rec=picBitmap(P);
+  if(!rec){this.notes.chars++;return null;}
+  const gl=[];
+  for(const pc of rec.pieces){/* the mark split (Q4c): a picture whose text holds a nonspacing mark is a head glyph and a 2/1000 em tail */
+    const sp=markSplit(pc.t);
+    if(sp.k==='split'&&pc.w>2) gl.push({pc,w:r2p(pc.w-2),text:sp.t,led:false},{pc:null,w:2,text:sp.tail,tail:true});
+    else gl.push({pc,w:pc.w,text:pc.t,led:sp.k==='led'});
+  }
+  const out=[],al=picCodes(this.picSt||(this.picSt=picState()),gl.length);
+  if(!al){this.notes.chars++;return null;}
+  const pools=this.picPools||(this.picPools=[]);
+  while(pools.length<=al.pool) pools.push({ref:ctx.nextRef(),glyphs:[]});
+  const pool=pools[al.pool];
+  gl.forEach((g,j)=>{
+    const c=al.codes[j];
+    let img=null,proc;
+    if(g.tail) proc=charProcText('tail',2);
+    else{
+      const pc=g.pc,nm='Im'+c;
+      if(pc.kind==='d0'){
+        const sm=ctx.register(ctx.flateStream(pc.alpha,{Type:'XObject',Subtype:'Image',Width:pc.iw,Height:pc.ih,ColorSpace:'DeviceGray',BitsPerComponent:8}));
+        img=ctx.register(ctx.flateStream(pc.rgb,{Type:'XObject',Subtype:'Image',Width:pc.iw,Height:pc.ih,ColorSpace:'DeviceRGB',BitsPerComponent:8,SMask:sm}));
+      }else img=ctx.register(ctx.flateStream(pc.mask,maskDict(pc.iw,pc.ih)));
+      proc=charProcText(pc.kind,g.w,pc.box,nm);
+    }
+    pool.glyphs.push({code:c,w:g.w,box:g.tail?undefined:g.pc.box,text:g.text,proc:ctx.register(ctx.flateStream(proc)),img});
+    out.push({ref:pool.ref,pool:al.pool,code:c,w:g.w/1000,markLed:!!g.led,tail:!!g.tail});
+  });
+  M.set(k,out);
+  return out;
+};
+/* Assembles the Type3 fonts of the pools (synchronous, and it never throws: a pool that can't be assembled gets a minimal valid font, so no
+   reserved reference is left empty) */
+PdfWriter.prototype.picsDone=function(){
+  const ctx=this.doc.context;
+  (this.picPools||[]).forEach((P,i)=>{
+    let dict;
+    try{
+      const D=type3Desc(P.glyphs.map(g=>({code:g.code,w:g.w,box:g.box}))),CP={},XO={};
+      for(const g of P.glyphs){CP['g'+g.code]=g.proc;if(g.img) XO['Im'+g.code]=g.img;}
+      dict=ctx.obj({Type:'Font',Subtype:'Type3',Name:'FolioPics'+(i+1),FontBBox:D.FontBBox,FontMatrix:D.FontMatrix,CharProcs:CP,Encoding:{Type:'Encoding',Differences:D.Differences},
+        FirstChar:D.FirstChar,LastChar:D.LastChar,Widths:D.Widths,Resources:{XObject:XO},ToUnicode:ctx.register(ctx.flateStream(cmapText1(P.glyphs.map(g=>[g.code,g.text]))))});
+    }catch(e){
+      console.warn('Folio: a picture font could not be assembled',e);
+      dict=ctx.obj({Type:'Font',Subtype:'Type3',Name:'FolioPics'+(i+1),FontBBox:[0,0,1000,1000],FontMatrix:[0.001,0,0,0.001,0,0],CharProcs:{},Encoding:{Type:'Encoding',Differences:[]},FirstChar:0,LastChar:0,Widths:[0],Resources:{}});
+    }
+    ctx.assign(P.ref,dict);
+  });
+};
+{const tw0=PdfWriter.prototype.twinsDone;PdfWriter.prototype.twinsDone=function(){tw0?.call(this);this.picsDone();};}
+
+/* ===== Mixed lines (v1.4.1, C1): widths and runs for the writers ===== */
+/* Loads the fonts the pictures of strings are drawn in (the canvas draws only what is loaded). style: an object-like {font,bold,italic,pf,tw} */
+async function preload(strings,style,I,T){
+  const has=hasFor(I,T),spec=Measure.specAt(style,100),seen=new Set(),jobs=[];
+  for(const s of strings) for(const u of picUnits(s,has)){
+    if(u.k==='text') continue;
+    const k=u.d;
+    if(seen.has(k)) continue;
+    seen.add(k);
+    try{jobs.push(document.fonts.load(spec,u.d).catch(()=>0));}catch(e){}
+  }
+  await Promise.all(jobs);
+}
+/* The width of a line at size 1, synchronous (the fonts are loaded by preload): std runs by wStd(text), own and twin runs by their fonts,
+   pictures and gaps as the screen measures them */
+function mixedWidth(s,style,wStd){
+  const I=PdfFonts.use(style),T=PdfFonts.twinOf(style);
+  let w=0;
+  for(const r of planRuns(s,hasFor(I,T),I,T)){
+    if(r.k==='std') w+=wStd(stdText(r.s).text);
+    else if(r.k==='own'||r.k==='twin') w+=r.w;
+    else w+=Measure.raw(r.d,{...style,size:1});
+  }
+  return w;
+}
+/* A line as runs with widths in points at c.size, the pictures made in the writer c.w: c={w (PdfWriter), o (style), f (the standard font),
+   size, kern, I, T (override the object's fonts), css}. Returns {runs:[{k,s,d,w,gl?}],w}. A picture that can't be made becomes a std run
+   "?" (picGlyph has counted it). PageOps-free. */
+async function mixedRuns(s,c){
+  const o=c.o,I=c.I!==undefined?c.I:PdfFonts.use(o),T=c.T!==undefined?c.T:PdfFonts.twinOf(o),sz=c.size,css=c.css||fontOf(o).css;
+  await preload([s],o,I,T);
+  const runs=planRuns(s,hasFor(I,T),I,T);
+  let tot=0;
+  for(const r of runs){
+    if(r.k==='own'||r.k==='twin') r.w*=sz;
+    else if(r.k==='gap') r.w=Measure.raw(r.d,{...o,size:sz});
+    else if(r.k==='pic'){
+      const gl=c.w.picGlyph('',{d:r.d,rtl:r.rtl,css,bold:!!o.bold,italic:!!o.italic,kern:c.kern,size:sz});
+      if(gl){r.gl=gl;r.w=gl.reduce((a,g)=>a+g.w,0)*sz;}
+      else{r.k='std';r.s='?';r.w=c.f.widthOfTextAtSize('?',sz);}
+    }
+    if(r.k==='std') r.w=c.f.widthOfTextAtSize(stdText(r.s).text,sz);
+    tot+=r.w;
+  }
+  return {runs,w:tot};
+}
+/* The run writer (v1.4.1, C1): a line's runs, each with its own Tm at its place (tm(dx) gives the operator text for an offset of dx points along the
+   line, with its trailing space) and a Tf only when the font changes. c: runShow's {f,fs,I,pr,T,st}. A run that writes nothing writes no Tm. */
+PageOps.prototype.runLine=function(runs,c,tm){
+  let s='',dx=0;
+  for(const r of runs){
+    const t=this.runShow(r,c);
+    if(t) s+=tm(dx)+t;
+    dx+=r.w;
+  }
+  return s;
+};
+
+/* ===== The transparency group (v1.4.1, C6) =====
+   pdfium draws a Type3 color glyph (d0) opaque whatever the fill opacity, and doubts it for masks. An object with a picture under opacity or a blend is
+   so drawn as a Form XObject with a transparency group, whose Do carries the graphics state: q /GA gs cm /Fm Do Q. The form is in the object's own
+   coordinates (the cm stays outside, so a turned object stays turned) and has its own Resources. */
+const PicG={off:false};
+const picGroupOff=on=>{PicG.off=!!on;};/* test switch: pictures are drawn without the group, for the negative control */
+PageOps.prototype.picGroupWanted=function(o){
+  if(PicG.off||!(o.opacity<1||this._bm)) return false;
+  const I=PdfFonts.use(o),T=PdfFonts.twinOf(o),has=hasFor(I,T);
+  return layoutText(o).lines.some(l=>picUnits(l.replace(/\s+$/,''),has).some(u=>u.k==='pic'));
+};
+/* Runs build(grp) as a transparency group when want is true: the group's own fonts and gs names, the result drawn by picGroup. build(true) returns the
+   object's operators (in its own coordinates, without the cm); build(false) appends to this.s as the object always did. o: {w,h,size,opacity}. */
+PageOps.prototype.picWrap=async function(o,v,want,build){
+  if(!want) return build(false);
+  const R0=this.R,n0=this.names,FR=new FormRes();
+  this.R=FR;this.names=new Map();
+  let inner;
+  try{inner=await build(true);}finally{this.R=R0;this.names=n0;}
+  this.s+=this.picGroup(o,v,inner,FR.d);
+};
+PageOps.prototype.picGroup=function(o,v,inner,res){
+  const ctx=this.w.doc.context,m=Math.max(4,o.size||12),
+    ref=ctx.register(ctx.flateStream(inner,{Type:'XObject',Subtype:'Form',BBox:[-m,-m,o.w+m,o.h+m],Group:{S:'Transparency',I:true},Resources:res}));
+  return 'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+this.xo(ref)+' Do\nQ\n';
+};
 /* @@JS */
 boot();
 </script>
