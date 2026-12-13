@@ -153,7 +153,7 @@ function planRuns(s,has,I,T){
    w the advance and box [llx,lly,urx,ury] the image's place, in thousandths of an em, kind 'd0' (color: RGB with an alpha) or 'd1' (a 1-bit
    mask that takes the text color), with its text for ToUnicode. A unit has one piece, except one whose text is over 63 units (cut at its spaces
    or between clusters), and a right-to-left stretch holding colour clusters (cut at them, each piece d0 or d1 on its own). A stretch kept in
-   logical order is one piece and mirrors nothing. Cluster texts are picBase'd (joiners kept); picTail strips joiners only at a glyph text's end. Everything is synchronous: the caller has awaited document.fonts.load. */
+   logical order is one piece (none, so "?", over 63 units) and mirrors nothing. Cluster texts are picBase'd (joiners kept); picTail strips joiners only at a glyph text's end. Everything is synchronous: the caller has awaited document.fonts.load. */
 const PicR={cv:null,draws:0,fail:false,cache:new Map(),bytes:0};
 const PIC_CACHE_BYTES=96e6,PIC_CACHE_N=2000;
 const picForce=on=>{PicR.fail=!!on;};/* test switch: the rasterizer throws, so every picture falls back to "?" */
