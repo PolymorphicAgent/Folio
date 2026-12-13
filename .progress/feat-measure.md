@@ -760,8 +760,21 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - [x] MV12 cands asks for the lines only (want(p,true,true)) when the page has a source and PathModel lacks it; smoke check in the 4c section (cands counts before, after eviction, after the reload; fails on the old code). MV13 segGrid takes the walk's bounds (nb, natQ form) and clamps ends before bb, and leaves out segments with a non-finite end; unit rows (fail on the old code). MV14 s.cv in pwCurve, used in pwClose and pwPaint; unit row for h and fill after one curve. Docs: snapping.md. Group C done.
 - [x] MV15 the zoom check wraps MeasureT.replay, counts the calls made synchronously by setZoom (>=1) and asserts the ring before (within 1.5 px of the corner) and after (hidden); fails with the 'zoom' hook removed (seen: count 0). MV16 roadmap 'As built' and C8 corrected; a smoke check picks (snapPick over cands) at every point of the old real-mouse checks and finds no snap (seen failing with a point on the text). MV17 the tour step reads 'Choose Distance (D) and measure something: ... then Draw a known length on the 10 m line.'; it wrapped to a third line, so TOUR_ANNO_BOX is 170 and the line sits 14 pt above the box's bottom (relative), smoke's ER_BOXGAP is 14+9; shot s-tour-p3.png. MV18 the mNF row also tests 1 cm = 1 m (an extra assertion of a property that already held: it cannot fail on the old code). MV19 docs: status.md and snapping.md limits, decisions.md (M1, M5, M8, MV6/MV3/MV4 choices), roadmap (labels, Checkpoint 2), model.md, pdf-output.md, extending.md, snapping.md modifiers. Group D done.
 
+## Review round 2 (the re-review's findings; decisions in the main session's scratchpad file rv160_r2_fixes.md, path in the fix round's prompt)
+Group E, drawing and corner snapping:
+- [ ] MV20 Distance: the release also needs the stored points 0.5 apart (no 0-length distance from a snapped wobble); make()'s calibration branch keeps cal and its status when the length would be refused
+- [ ] MV21 snapAvoid(kind,P,i) and snapPick's avoid: a dragged corner skips any target within 0.5 of the corners next to it, in every pass and from every source; pick() passes it for a corner drag only
+- [ ] MV30 the double-click control check (30 and 20 px from dot 0 along a side) written again, its failure's cause found and fixed where it is
+Group F, the Length field, the lines reload and two checks:
+- [ ] MV24 mParseLen's thousands groups start with 1-9 ('0,250' is 0.25); decisions.md M1 states the comma rule
+- [ ] MV29 MeasureT.want and cands skip a page in PathModel.failed
+- [ ] MV22 MV13's unit row checks finiteness and the count (fails without sgEach's guard)
+- [ ] MV28 the 'nothing snaps near the old points' check waits for the text and image models and asserts the text source
+Group G, docs:
+- [ ] MV23 snapping.md Touch; MV25 roadmap 'As built' Labels; MV26 snapping.md grid bounds; MV27 tour.js's TOUR_ANNO_BOX comment
+
 ## Next step
-Opus re-review of the fix round (main session).
+Review round 2, group E (MV20, MV21, MV30).
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
