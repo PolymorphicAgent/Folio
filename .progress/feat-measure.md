@@ -761,7 +761,9 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 - [x] MV15 the zoom check wraps MeasureT.replay, counts the calls made synchronously by setZoom (>=1) and asserts the ring before (within 1.5 px of the corner) and after (hidden); fails with the 'zoom' hook removed (seen: count 0). MV16 roadmap 'As built' and C8 corrected; a smoke check picks (snapPick over cands) at every point of the old real-mouse checks and finds no snap (seen failing with a point on the text). MV17 the tour step reads 'Choose Distance (D) and measure something: ... then Draw a known length on the 10 m line.'; it wrapped to a third line, so TOUR_ANNO_BOX is 170 and the line sits 14 pt above the box's bottom (relative), smoke's ER_BOXGAP is 14+9; shot s-tour-p3.png. MV18 the mNF row also tests 1 cm = 1 m (an extra assertion of a property that already held: it cannot fail on the old code). MV19 docs: status.md and snapping.md limits, decisions.md (M1, M5, M8, MV6/MV3/MV4 choices), roadmap (labels, Checkpoint 2), model.md, pdf-output.md, extending.md, snapping.md modifiers. Group D done.
 
 ## Next step
-Opus review (main session).
+Opus re-review of the fix round (main session).
+
+Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
 
