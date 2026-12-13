@@ -5032,6 +5032,35 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      await p17.waitForTimeout(400);
      const f2=await rdSave('rd-fifteen-2.pdf'),tt=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1,F2},f2,'\u6587');
      ok('a page saved as a picture because a mark covers part of a picture: its old text\u2019s pool code leaves the font the other page shares (no picture, no ToUnicode entry), and the other page\u2019s pictures still draw (RV35)',!!bx&&/saved as a picture/.test(tt)&&L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u4E2D')>=1,[!!bx,tt,L,rdIn(f2,'\u4E2D')]);}
+    /* RV36: a page that leaves the save (deleted, left out by Extract, a deleted copy of an inserted file, a deleted page's comment) gives up every code of the pool fonts it lists */
+    {const PDFL=require(PL),rqBox={id:'rqtb',type:'text',text:'Beta '+rdZ2,font:'sans',size:20,color:'#000000',align:'left',lh:1.2,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,auto:false,x:60,y:500,w:220,h:40,rot:0,ann:{by:'T',at:1,txt:''}};
+     const rqMake=async(tag,pageTxt)=>{
+      await rdOpen(path.join(D7,'pages.pdf'),6);
+      await e17(([T,O])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+       const mk=(p,t)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y:220,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+       P[0].objs=[mk(P[0],T[0])];P[1].objs=O?[O]:[mk(P[1],T[1])];f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[1]);},[pageTxt,tag.O]);
+      await p17.waitForTimeout(400);
+      const f1=await rdSave('rd-'+tag.n+'-1.pdf');return {f1,F1:facts(f1,{t3:1,chars:1,text:1})};};
+     const rqLeak=(F1,F2,f,words)=>{const cs=[...words].map(c=>rdCodes(F1,c)[0]),t3=Object.values(F2.t3||{});return {cs,img:t3.flatMap(t=>cs.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img)).filter(Boolean).length,tu:t3.flatMap(t=>cs.filter(c=>String(c) in (t.tu||{}))).length,inF:[...words].map(c=>rdIn(f,c))};};
+     const rqOk=(L,f)=>L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f,'\u4E2D')>=1&&rdIn(f,'\u6587')>=1;
+     const A=await rqMake({n:'seventeen'},['Alpha '+rdZh,'Beta '+rdZ2]);
+     await rdOpen(A.f1,6);await e17(()=>{__f.Pages.remove([__f.App.pages[1]]);});await p17.waitForTimeout(400);
+     {const f2=await rdSave('rd-seventeen-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak(A.F1,F2,f2,rdZ2);
+      ok('a page of a re-opened file deleted in Folio takes its pictured text out of the shared pool font (no picture, no ToUnicode entry), and the other page\u2019s pictures still draw (RV36)',rqOk(L,f2),[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}
+     await rdOpen(A.f1,6);await p17.waitForTimeout(300);
+     {const B=await e17(async()=>{const r=await __f.Out.build([__f.App.pages[0]],'Extracting');return [...r.bytes];}),f2=path.join(D7,'rd-seventeen-3.pdf');fs.writeFileSync(f2,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
+      const F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak(A.F1,F2,f2,rdZ2);
+      ok('Extract of page 1 of a re-opened file, nothing marked: the left-out page\u2019s pictured text leaves the shared pool font, and page 1\u2019s pictures still draw (RV36)',rqOk(L,f2),[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}
+     const C=await rqMake({n:'eighteen',O:rqBox},['Alpha '+rdZh]);
+     await rdOpen(C.f1,6);await e17(()=>{__f.Pages.remove([__f.App.pages[1]]);});await p17.waitForTimeout(400);
+     {const f2=await rdSave('rd-eighteen-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak(C.F1,F2,f2,rdZ2);
+      ok('a deleted page\u2019s pictured comment, nothing marked: its pictures and ToUnicode entries leave the shared pool font, and the other page\u2019s pictures still draw (RV36)',rqOk(L,f2),[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}
+     await rdOpen(path.join(D7,'pages.pdf'),6);
+     await e17(async b64=>{const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));await __f.insertPdf(new File([bin],'rd-seventeen-1.pdf',{type:'application/pdf'}),1);},fs.readFileSync(A.f1).toString('base64'));
+     await p17.waitForTimeout(3000);await p17.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:20000});await p17.waitForTimeout(700);
+     await e17(()=>{const f=__f,P=f.App.pages,s=P[0].src,i=P.findIndex(p=>p.src!==s&&p.si===1);f.Pages.remove([P[i]]);});await p17.waitForTimeout(400);
+     {const f2=await rdSave('rd-seventeen-4.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak(A.F1,F2,f2,rdZ2);
+      ok('a deleted copy of the page of an inserted file takes its pictured text out of the shared pool font, and the other page\u2019s pictures still draw (RV36)',rqOk(L,f2),[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}}
    }
    /* RV8: a split picture (a word with a nonspacing mark is a head and a 2/1000 em tail): a mark on the head only takes the tail too */
    const rdAr='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',rdHi='\u0939\u093F\u0902\u0926\u0940',rdMid=b=>b&&{x:b.x+b.w*0.3,y:b.y,w:b.w*0.4,h:b.h};

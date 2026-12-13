@@ -803,18 +803,43 @@ Object.assign(PdfWriter.prototype,{
       catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
     }
   },
-  /* A page about to be saved as a picture (RV35): the codes its own content and the forms its resources list draw go into picClr. Content that can't
-     be read records nothing (its glyphs stay in the font). Called before the page's /Contents and /Resources are replaced. */
-  picPage(pg){
-    const {PDFDict,PDFArray}=PDFLib,ctx=this.doc.context,{scan}=this.picWalk(ctx),node=pg.node;
+  /* A page that leaves the save (deleted, left out, saved as a picture; RV35, RV36): every code of each Folio pool font it lists goes into picClr, a font
+     listed by its /Resources (own or inherited), by the forms its /XObject entries list (recursively, through each form's own /Resources), and, with
+     annots, by the forms of its annotations' appearances. No content is read. Recording a code nobody drew is safe: blankPicFonts keeps every code a
+     saved page, form or appearance still draws (and every code of the fonts a holder it can't read lists), so only glyphs nothing draws go.
+     ctx: the document the page is in (default: the output document). */
+  picPage(node,ctx,annots){
+    const {PDFDict,PDFRef,PDFArray}=PDFLib,R=pNm('Resources'),FN=pNm('Font'),XO=pNm('XObject'),seen=new Set();
+    ctx=ctx||this.doc.context;
+    const own=ctx===this.doc.context,M=()=>this.picClr||(this.picClr=new Map());
+    const res=r=>{
+      const fonts=r&&pLook(ctx,r.get(FN),PDFDict);
+      if(fonts) for(const [,fr] of fonts.entries()){
+        const d=pLook(ctx,fr,PDFDict);
+        if(!d||!(fr instanceof PDFRef)||pName(d.get(pNm('Subtype')))!=='Type3'||!RP_FONT.test(pName(d.get(pNm('Name'))))) continue;
+        const fc=ctx.lookup(d.get(pNm('FirstChar'))),w=pLook(ctx,d.get(pNm('Widths')),PDFArray);
+        if(!fc?.asNumber||!w) continue;
+        const fp=(own&&this.picCopy?.get(fr.tag))||this.picFp(d,ctx);
+        if(!fp) continue;
+        const S=M();
+        if(!S.has(fp)) S.set(fp,new Set());
+        for(let i=0;i<w.size();i++) S.get(fp).add(fc.asNumber()+i);
+      }
+      const xo=r&&pLook(ctx,r.get(XO),PDFDict);
+      if(xo) for(const [,q] of xo.entries()) form(ctx.lookup(q));
+    };
+    const form=x=>{
+      if(pName(x?.dict?.get(pNm('Subtype')))!=='Form'||seen.has(x)) return;
+      seen.add(x);
+      const fr=pLook(ctx,x.dict.get(R),PDFDict);
+      if(fr) res(fr);/* a form without its own /Resources draws with its parent's, which is walked */
+    };
     try{
-      const res=pLook(ctx,node.get(pNm('Resources'))||node.getInheritableAttribute?.(pNm('Resources')),PDFDict),C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
-      let t='';
-      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){t=null;break;}t+=u+'\n';}
-      scan(res,t,true);
-    }catch(e){console.warn('Folio: a page saved as a picture could not be read for its picture glyphs',e);}
+      res(pLook(ctx,node.get(R)||node.getInheritableAttribute?.(R),PDFDict));
+      if(annots){const an=pLook(ctx,node.get(pNm('Annots')),PDFArray);if(an) for(const r of an.asArray()) for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x);}
+    }catch(e){console.warn('Folio: a page that leaves the save could not be read for its picture glyphs',e);}
   },
-  /* The scan picGone and picPage share: scan(resources,text,walkForms) records the pool codes the text draws; form(x,parent) does a form XObject. */
+  /* The scan picGone uses: scan(resources,text,walkForms) records the pool codes the text draws; form(x,parent) does a form XObject. */
   picWalk(ctx){
     const {PDFDict}=PDFLib,own=ctx===this.doc.context,seen=new Set(),FN=pNm('Font'),R=pNm('Resources'),XO=pNm('XObject');
     const scan=(res,text,walk)=>{
@@ -974,7 +999,7 @@ Object.assign(PdfWriter.prototype,{
   /* A page saved as a picture lists no pictures any more: its pictures and forms (the refs of its /XObject entries) are recorded for
      dropGone, which keeps any that another saved page or form still draws */
   recordOut(pg){
-    this.picPage(pg);/* the pool codes its content draws (RV35) */
+    this.picPage(pg.node);/* the pool codes of the fonts it lists (RV35) */
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
     if(!xo) return;
     for(const [,r] of xo.entries()) if(r instanceof PDFRef&&['Image','Form'].includes(pName(ctx.lookup(r)?.dict?.get(pNm('Subtype'))))) this.redAdd(r);

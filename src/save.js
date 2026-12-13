@@ -895,7 +895,11 @@ class PdfWriter{
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
-    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone,(c,l)=>this.picGone(c,l),clean);destsToIdx(d);prepped.add(d);}};
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){
+      dropGone(d,id,gone,(c,l)=>this.picGone(c,l),clean);destsToIdx(d);prepped.add(d);
+      /* a copied source's pages that no copy uses leave with their pool codes (RV36); copyPages takes each pool font whole */
+      if(id!==base){const used=new Set(plan.filter(s=>s.p.src===id).map(s=>s.p.si)),pgs=d.getPages();for(let i=0;i<pgs.length;i++) if(!used.has(i)) this.picPage(pgs[i].node,d.context,true);}
+    }};
     for(const id of ids){
       const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
       if(!list.length) continue;
@@ -958,6 +962,10 @@ class PdfWriter{
       if(!go.length) continue;
       this.picGone(ctx,go);
       pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+    }
+    {/* the base document's pages that left (deleted, or left out of a partial save) give up the pool codes of their fonts, comments included (RV36) */
+      const kept=new Set(plan.filter(s=>s.kind==='base').map(s=>s.pg.ref.tag));
+      for(const pg of orig) if(!kept.has(pg.ref.tag)) this.picPage(pg.node,ctx,true);
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */
