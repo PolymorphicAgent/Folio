@@ -596,6 +596,13 @@ Review round 2, group H (RV19 to RV21) done: glyphs.js picClusters, picVisual, p
 Review round 2, group I (RV22, RV23) done: smoke.js watermark row (colour clause behind picGate; okPx records the skip), facts() fallback gains ap, cs, chars; glyphs.js comments; testing.md gates; roadmap Tests line. No mutation (gate logic). Part 2 run and unit 701/0 checked. Next: nothing in round 2.
 Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForms, picGone, blankPicFonts reads N/D/R; save.js dropGone(d,id,gone,rec) and the base block before the writer's dropGone (PDFArray added to its destructuring); smoke.js part 2 rows RV25 (two saves), RV24 (text box under a mark, deleted, stamp; the 4 rows fail on the old code, 563/4 against 567/0 part 2) and the inCs clause of the 'seven' row; pdf-output.md and status.md. Unit 701/0.
 
+## Review round 4 (the re-review's confirmed findings; decisions in the main session's scratchpad file rv141_r4_fixes.md)
+- [x] RV31 base pass walks every page of orig
+- [x] RV33 Remove hidden information's annotations recorded and dropped with the gone ones (annLeaves)
+- [x] RV35 recordOut records the page's own pool codes (picPage)
+- [x] RV32 check for the copied-source recorder
+(Group M, RV34, is not in this group.)
+
 ## Gotchas
 - The Edit and Write tools turn \uXXXX escapes in the text they are given into literal characters (invisible ones included, even U+2028, which breaks a JS line). After writing code with escapes, grep for non-ASCII characters, or insert the code with a Python script that reads it from a file; src/save.js's new block was fixed by a Python pass that escapes every non-ASCII character in it. Heredocs through Bash keep escapes, but a double-quoted node -e eats backslashes.
 - picUnits details decided in step 1 (Claude's choices): at most one stretch per line (it runs to the first strong L after the last R, AL or AN character); a stretch holding only bidi controls and whitespace is no stretch; a tab or newline inside a stretch is a space in s and d; tab and newline outside a stretch stay in the text unit as they are; ZWSP, WJ, BOM, LS, PS and C0/C1 controls are dropped even inside a stretch, bidi controls only outside; the quick exit returns [] when stdText's text is empty (a lone variation selector); every unit has an rtl boolean. Bidi classes come from script and category tests (JS regexes have no Bidi_Class): a letter of a right-to-left script or a small punctuation list is R/AL, the Arabic-indic digits and signs are AN, any other letter, Nl and LRM are strong L.
@@ -605,3 +612,5 @@ Review round 3, group J (RV25, RV24, RV26) done: streams.js picFp(d,ctx), apForm
 - Step 5 check: tour unit row fails on the old tour.js (693/1) and passes on the new (694/0); corrected unsavableOf line ref in the audit.
 
 Review round 3, group K (RV27 to RV30) done: docs only (status.md picture-glyph limits and Redact entry, roadmap.md v1.4.1 limits line, pdf-output.md three sentences) and the rasterizer header comment in src/glyphs.js. All four confirmed as defects.
+
+Review round 4, group L (RV31, RV33, RV35, RV32) done: save.js annLeaves, dropGone(...,clean) and the base pass over every page of orig; streams.js picGone split into picWalk (shared) plus picPage, recordOut calls picPage; smoke.js part 2 rows RV31, RV33, RV32, RV35 after the RV24 rows. Old src: RV31, RV33, RV35 fail (568/3); recorder argument removed from prep: RV32 fails (570/1); fixed: part 2 571/0. All four confirmed as defects. pdf-output.md updated. Next: group M (RV34).

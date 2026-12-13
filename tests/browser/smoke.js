@@ -4989,6 +4989,50 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await p17.waitForTimeout(400);
       const f2=await rdSave('rd-twelve-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1:M.F1,F2},f2,'\u{1F600}');
       ok('a pictured stamp with an emoji under a mark in a re-opened file: its annotation, the emoji\u2019s picture and its ToUnicode entry leave the file, and another emoji drawn by the page text stays (RV24)',(await rqAnn(f2,1))===0&&L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u{1F389}')>=1,[await rqAnn(f2,1),L,rdIn(f2,'\u{1F389}')]);}}
+   /* RV31: a comment on a base-document page left out of the save (Extract page 1) still takes its picture glyphs out of the shared pool font */
+   {const PDFL=require(PL),rqAnn=async(f,pi)=>{const pd=await PDFL.PDFDocument.load(fs.readFileSync(f)),a=pd.getPage(pi).node.Annots();return a?a.size():0;};
+    const rqBox={id:'rqtb',type:'text',text:'Beta '+rdZ2,font:'sans',size:20,color:'#000000',align:'left',lh:1.2,pad:4,bg:'#FFFFFF',bd:'#C62828',bw:1,auto:false,x:60,y:500,w:220,h:40,rot:0,ann:{by:'T',at:1,txt:''}};
+    const rqMake=async(tag,page0,obj)=>{
+     await rdOpen(path.join(D7,'pages.pdf'),6);
+     await e17(([T,O])=>{const f=__f,P=f.App.pages;f.History.push('Words');const o=__fi.mkText(P[0],T,true);Object.assign(o,{size:20,x:60,y:220,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;P[0].objs=[o];P[1].objs=[O];f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[1]);},[page0,obj]);
+     await p17.waitForTimeout(400);
+     const f1=await rdSave('rd-'+tag+'-1.pdf');return {f1,F1:facts(f1,{t3:1,chars:1,text:1})};};
+    const rqLeak=(F,f,words)=>{const cs=[...words].map(c=>rdCodes(F.F1,c)[0]),t3=Object.values(F.F2.t3||{});return {cs,img:t3.flatMap(t=>cs.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img)).filter(Boolean).length,tu:t3.flatMap(t=>cs.filter(c=>String(c) in (t.tu||{}))).length,inF:[...words].map(c=>rdIn(f,c))};};
+    const rqMark=h=>e17(async h=>{const f=__f,P=f.App.pages;f.History.push('Mark');const o={id:'rqm',type:'redact',x:50,y:490,w:240,h:60,rot:0};P[h].objs.push(o);await f.Redact.mark(P[h],[o]);f.markDirty();for(const p of P) f.objsChanged(p);},h);
+    {const M=await rqMake('thirteen','Alpha '+rdZh,rqBox);
+     await rdOpen(M.f1,6);await rqMark(1);await p17.waitForTimeout(400);
+     const B=await e17(async()=>{const r=await __f.Out.build([__f.App.pages[0]],'Extracting');return [...r.bytes];}),f2=path.join(D7,'rd-thirteen-2.pdf');fs.writeFileSync(f2,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});/* the mark was never saved: the next open must not ask */
+     const F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1:M.F1,F2},f2,rdZ2);
+     ok('Extract of page 1 of a re-opened file whose page 2 has a pictured comment under a mark: the left-out page\u2019s comment takes its pictures and ToUnicode entries out of the shared pool font, and page 1\u2019s pictures still draw (RV31)',L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u4E2D')>=1&&rdIn(f2,'\u6587')>=1&&String(F2.text?.[0]||'').includes(rdZh),[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}
+    /* RV33: Remove hidden information with the file's comments ticked takes the comments' pictured text out of the shared font */
+    {const M=await rqMake('fourteen','Alpha '+rdZh,rqBox);
+     await rdOpen(M.f1,6);await e17(()=>{const f=__f;f.History.push('Remove hidden information');f.App.clean.annots=true;f.markDirty();});await p17.waitForTimeout(300);
+     const f2=await rdSave('rd-fourteen-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1:M.F1,F2},f2,rdZ2);
+     ok('Remove hidden information with the comments already in the file removes a pictured text box comment and its pictures and ToUnicode entries from the shared pool font, and the page text\u2019s pictures still draw (RV33)',(await rqAnn(f2,1))===0&&L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u4E2D')>=1&&rdIn(f2,'\u6587')>=1,[await rqAnn(f2,1),L]);}
+    /* RV32: the same file inserted into a longer document is a copied source (six pages into six: a tie goes to the file opened first, so the inserted one is copied) */
+    {const M=await rqMake('sixteen','Alpha '+rdZh,rqBox);
+     await rdOpen(path.join(D7,'pages.pdf'),6);
+     await e17(async b64=>{const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));await __f.insertPdf(new File([bin],'rd-sixteen-1.pdf',{type:'application/pdf'}),1);},fs.readFileSync(M.f1).toString('base64'));
+     await p17.waitForTimeout(3000);await p17.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:20000});await p17.waitForTimeout(700);
+     await rqMark(2);await p17.waitForTimeout(400);
+     const f2=await rdSave('rd-sixteen-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1:M.F1,F2},f2,rdZ2);
+     ok('a re-opened file inserted into a longer document: its pictured comment under a mark takes its pictures and ToUnicode entries out of the shared pool font, and the page text\u2019s pictures still draw (RV32)',L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u4E2D')>=1&&rdIn(f2,'\u6587')>=1,[L,rdIn(f2,'\u4E2D'),rdIn(f2,'\u6587')]);}
+    /* RV35: a page saved as a picture (a mark over part of a picture) gives up the pool codes of its old text */
+    {await rdOpen(path.join(D7,'pages.pdf'),6);
+     await e17(async()=>{const f=__f,P=f.App.pages;f.History.push('Words');
+      const c=document.createElement('canvas');c.width=40;c.height=20;c.getContext('2d').fillRect(0,0,40,20);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=await f.Img.load(new File([bl],'t.png',{type:'image/png'}));
+      const mk=(p,t)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y:220,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+      P[0].objs=[mk(P[0],'Alpha '+'\u4E2D\u6587'),{id:'rqim',type:'image',asset:f.Img.adopt(a),x:300,y:215,w:100,h:40,rot:0}];P[1].objs=[mk(P[1],'Beta \u4E2D\u56FD')];
+      f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[1]);});
+     await p17.waitForTimeout(400);
+     const f1=await rdSave('rd-fifteen-1.pdf'),F1=facts(f1,{t3:1,chars:1,text:1}),v=await e17(()=>__f.App.pages[0].view),bx=rdBox(F1,0,'\u6587',v);
+     await rdOpen(f1,6);
+     await e17(b=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'rqm',type:'redbox',rot:0,x:b.x,y:b.y-5,w:350-b.x,h:b.h+10});f.objsChanged(P[0]);},bx);
+     await p17.waitForTimeout(400);
+     const f2=await rdSave('rd-fifteen-2.pdf'),tt=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')),F2=facts(f2,{t3:1,chars:1,text:1}),L=rqLeak({F1,F2},f2,'\u6587');
+     ok('a page saved as a picture because a mark covers part of a picture: its old text\u2019s pool code leaves the font the other page shares (no picture, no ToUnicode entry), and the other page\u2019s pictures still draw (RV35)',!!bx&&/saved as a picture/.test(tt)&&L.cs.every(c=>c!=null)&&L.img===0&&L.tu===0&&L.inF.every(n=>n===0)&&rdIn(f2,'\u4E2D')>=1,[!!bx,tt,L,rdIn(f2,'\u4E2D')]);}
+   }
    /* RV8: a split picture (a word with a nonspacing mark is a head and a 2/1000 em tail): a mark on the head only takes the tail too */
    const rdAr='\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627',rdHi='\u0939\u093F\u0902\u0926\u0940',rdMid=b=>b&&{x:b.x+b.w*0.3,y:b.y,w:b.w*0.4,h:b.h};
    const rdMarks=(F,v)=>[rdMid(rdBox(F,0,rdAr,v)),rdMid(rdBox(F,0,rdHi,v))];

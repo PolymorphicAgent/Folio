@@ -797,6 +797,25 @@ Object.assign(PdfWriter.prototype,{
      pool fonts go into picClr, so blankPicFonts takes them out of the shared font unless a saved page still draws them. ctx: the document the
      annotations are in. An appearance that can't be read records nothing (its glyphs stay in the font). */
   picGone(ctx,refs){
+    const {form}=this.picWalk(ctx);
+    for(const r of refs){
+      try{for(const x of apForms(ctx,pLook(ctx,r,PDFLib.PDFDict))) form(x,null);}
+      catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
+    }
+  },
+  /* A page about to be saved as a picture (RV35): the codes its own content and the forms its resources list draw go into picClr. Content that can't
+     be read records nothing (its glyphs stay in the font). Called before the page's /Contents and /Resources are replaced. */
+  picPage(pg){
+    const {PDFDict,PDFArray}=PDFLib,ctx=this.doc.context,{scan}=this.picWalk(ctx),node=pg.node;
+    try{
+      const res=pLook(ctx,node.get(pNm('Resources'))||node.getInheritableAttribute?.(pNm('Resources')),PDFDict),C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
+      let t='';
+      for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){t=null;break;}t+=u+'\n';}
+      scan(res,t,true);
+    }catch(e){console.warn('Folio: a page saved as a picture could not be read for its picture glyphs',e);}
+  },
+  /* The scan picGone and picPage share: scan(resources,text,walkForms) records the pool codes the text draws; form(x,parent) does a form XObject. */
+  picWalk(ctx){
     const {PDFDict}=PDFLib,own=ctx===this.doc.context,seen=new Set(),FN=pNm('Font'),R=pNm('Resources'),XO=pNm('XObject');
     const scan=(res,text,walk)=>{
       const fonts=res&&pLook(ctx,res.get(FN),PDFDict),L=new Map();
@@ -822,10 +841,7 @@ Object.assign(PdfWriter.prototype,{
       const fr=pLook(ctx,x.dict.get(R),PDFDict);
       scan(fr||parent,streamText(ctx,x),!!fr);
     };
-    for(const r of refs){
-      try{for(const x of apForms(ctx,pLook(ctx,r,PDFDict))) form(x,null);}
-      catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
-    }
+    return {scan,form};
   },
   /* After the page loop (RV7): a code a mark cleared (this.picClr, by font key) leaves the font itself, with its picture and its text, when no
      saved page, form XObject or annotation appearance that lists the font draws it. Every holder is read with the Tf-aware scan; one that can't
@@ -958,6 +974,7 @@ Object.assign(PdfWriter.prototype,{
   /* A page saved as a picture lists no pictures any more: its pictures and forms (the refs of its /XObject entries) are recorded for
      dropGone, which keeps any that another saved page or form still draws */
   recordOut(pg){
+    this.picPage(pg);/* the pool codes its content draws (RV35) */
     const {PDFDict,PDFRef}=PDFLib,ctx=this.doc.context,res=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo=res&&pLook(ctx,res.get(pNm('XObject')),PDFDict);
     if(!xo) return;
     for(const [,r] of xo.entries()) if(r instanceof PDFRef&&['Image','Form'].includes(pName(ctx.lookup(r)?.dict?.get(pNm('Subtype'))))) this.redAdd(r);
