@@ -569,7 +569,9 @@ Group J, redaction of picture glyphs, round 3:
 - Step 5 E5: B7b already writes tests/.cache/checkpoint2-sample.pdf and .txt (gitignored); testing.md names them.
 
 ## Next step
-Opus re-review of the fix round (main session).
+Release (main session): merge main into the branch, merge_prep (v1.4.1, audit S-chars-15 and S-chars-14), build folio.html, the suites in mode 3, the main session's browser check, then the release commit and `git merge --no-ff`.
+
+Re-review of round 6 (main session, Opus, 6aab9e7..12117fd): no findings, two nits, both applied by the main session. (1) RV39 row (b) checked one leaving glyph only (code 2); the page saved as a picture now has 32 glyphs of its own after 文 (U+4E88 to U+4EA7), and the row asserts that its codes lie on both sides of 32 and that all of them leave the shared font. Proof: with picPage mutated to drop codes above 32 when called without annots (recordOut's call only), part 2 must fail on that row only. (2) pdf-output.md: picPage's codes don't come from /FirstChar and /Widths, which only the key (picFp) reads.
 
 Test run after review round 6 (own runs, mode 3, none known): unit 701 passed, 0 failed; server 64 passed, 0 failed; browser 1229 passed, 0 failed (1023 s). Docs checked against the round (status, pdf-output already updated by group P); testing.md says 1229. Round 6 checklist RV39, RV40 ticked.
 
