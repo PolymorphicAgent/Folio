@@ -368,7 +368,7 @@ Expected on the checklist:
 - **The homelab,** if the user wants it on v1.6.0: push main and its tags, then run `update.sh`.
 - **Firefox** on their machine: the main tools, starting with what testing.md's Firefox section lists as failing in Playwright's Firefox (dropped once those are fixed or explained).
 
-What the user finds is fixed in v1.6.1 (fix/checkpoint-2).
+What the user finds is fixed in v1.6.1 (fix/checkpoint-2), together with audit item R-drag-1 (a drag still running across a document switch), which v1.6.0's review found.
 
 ## v1.7: text edits: fonts and Find
 
