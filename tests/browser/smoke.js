@@ -6230,6 +6230,48 @@ print(json.dumps(out))`);
      return {r,hit:hit&&{kind:hit.kind},want:[q[0]+6/Math.SQRT2,q[1]+6/Math.SQRT2],z:f.App.z};},[LJX.p1.nat.A[0]]);
    ok('with Shift, a vertex of the page\u2019s own lines in the corner of the ray\u2019s search square snaps (its point on the ray)',vxW.hit&&vxW.hit.kind==='pt'&&Math.hypot(vxW.r[0]-vxW.want[0],vxW.r[1]-vxW.want[1])<0.05,vxW);
    await pX.close();}
+  /* ----- v1.6.0 review round 2, group E: a snapped wobble makes no 0-length distance (MV20), a dragged corner never lands on its neighbour (MV21), a double-click along a side away from the dots (MV30) ----- */
+  {const pE=await b.newPage({viewport:{width:1300,height:900}});pE.on('pageerror',e=>errs.push(e.message));
+   await pE.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eE=(f,a)=>pE.evaluate(f,a);
+   await pE.goto('http://127.0.0.1:'+HP+'/index.html');await pE.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcE]=await Promise.all([pE.waitForEvent('filechooser'),pE.click('#hmain .tile[data-act="open"]')]);await fcE.setFiles(path.join(D7,'test.pdf'));
+   await pE.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pE.click('#desk',{position:{x:5,y:5}});await pE.keyboard.press('Control+0');await pE.waitForTimeout(500);
+   await eE(()=>{window.__fE=(t,x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z,cx=r.left+x*z,cy=r.top+y*z,el=document.elementFromPoint(cx,cy)||document.body;
+       el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'?0:1,pointerId:7,isPrimary:true,pointerType:'mouse',clientX:cx,clientY:cy}));};
+     window.__rE=()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__fi.MeasureT.clear();__fi.MeasureT.cal=false;};});
+   await pE.click('#rail [data-group="comment"]');await pE.waitForTimeout(100);
+   /* MV20: press 3 pt before a snap target and release 3 pt past it: both ends snap onto it, no measurement, no undo step; with "Draw a known length" the calibration stays on and no dialog opens */
+   const snE=await eE(async()=>{__rE();const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.make(p,'dist',[100,200,300,200]);f.objsChanged(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,150));
+     const u0=f.History.undo.length,n0=p.objs.filter(o=>o.type==='measure').length;
+     __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,100));
+     const a={n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
+     M.cal=true;
+     __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,200));
+     const c={cal:M.cal,dlg:!!document.querySelector('.dlg'),n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
+     M.cal=false;__fE('pointerdown',100,400);__fE('pointermove',150,400);__fE('pointermove',200,400);__fE('pointerup',200,400);await new Promise(r=>setTimeout(r,100));
+     const real=p.objs.filter(o=>o.type==='measure').length-n0;__rE();f.setTool('select');return {a,c,real};});
+   ok('a drag whose two ends snap onto the same target makes no distance and no undo step; with a known length being drawn, calibration stays on and no dialog opens; a drag between two places still makes one',snE.a.n===0&&snE.a.u===0&&snE.c.cal===true&&!snE.c.dlg&&snE.c.n===0&&snE.c.u===0&&snE.real===1,snE);
+   /* MV21: a rectangle Area whose corner 1 has a snap target (the end of a distance, as a PDF vertex would be) under it; corner 2 dragged with the mouse to 3 px from corner 1 does not land on it */
+   const selE=async(kind,P,extra)=>eE(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0];__rE();if(extra) __fi.MeasureT.make(p,'dist',extra);const o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
+   const domE=()=>eE(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c)};});
+   const idR=await selE('area',[100,100,220,100,220,220,100,220],[220,100,300,100]);let dE=await domE();
+   const u0E=await eE(()=>__f.History.undo.length);
+   await pE.mouse.move(dE.dots[2][0],dE.dots[2][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[1][0]+10,dE.dots[1][1]+40,{steps:5});await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]+3,{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+   const rE=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idR);
+   ok('a corner dragged to 3 px from its neighbour (a snap target under the neighbour) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rE.P[4]-rE.P[2],rE.P[5]-rE.P[3])>=0.5&&rE.u===u0E+1&&rE.l==='Move corner',[rE,u0E]);
+   /* MV30: a selected perimeter, a real double-click 30 px and 20 px from dot 0 along side 0-1 adds a corner */
+   for(const off of [30,20]){
+     const idP=await selE('perim',[100,300,260,300,260,380]);dE=await domE();const nP0=await eE(id=>__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,idP),uP0=await eE(()=>__f.History.undo.length);
+     await pE.mouse.dblclick(dE.dots[0][0]+off,dE.dots[0][1]);await pE.waitForTimeout(300);
+     const rP=await eE(id=>({n:__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,u:__f.History.undo.length,pop:!!document.querySelector('.cm-pop')}),idP);
+     ok('a double-click '+off+' px from a corner dot, along a side, adds a corner',rP.n===nP0+2&&rP.u===uP0+1&&!rP.pop,[nP0,uP0,rP]);
+     await pE.keyboard.press('Escape');await eE(()=>__f.Sel.clear());
+   }
+   await eE(()=>__rE());
+   await pE.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));

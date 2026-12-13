@@ -1080,6 +1080,15 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); an open one\u2019s ends stay targets of each other; a distance gives nothing',cl.pts.join()===''&&cl.segs.join()==='100,0,100,100'&&op.pts.join()==='0,0,100,0'&&op1.pts.join()==='50,150'&&snapOwn('dist',[0,0,5,5],0)===null,[cl,op,op1]);
  ok('snapOwn while drawing: the first corner only once three are placed',snapOwn('area',[1,2,3,4],0,true)===null&&snapOwn('area',[1,2,3,4,5,6],0,true).pts.join()==='1,2'&&snapOwn('perim',[1,2,3,4],0,true)===null);
  ok('snapPick marks a hit on the drawing\u2019s own first corner as closing, and no other hit',snapPick([snapOwn('area',[1,2,3,4,5,6],0,true)],2,3,5).close===true&&snapPick([{id:'a',pts:[1,2],segs:[]}],2,3,5).close===false)
+ const sqA=[0,0,100,0,100,100,0,100],av=snapAvoid('area',sqA,2),srcA=[snapOwn('area',sqA,2)],nA=(x,y,o)=>{const h=snapPick(srcA,x,y,7,{avoid:av,...o});return !h||!(Math.abs(h.x-100)<0.5&&Math.abs(h.y)<0.5);};
+ ok('snapPick with avoid: a dragged corner dropped near its neighbour (an end of a kept side) is not put on it',nA(100,5)&&nA(103,3)&&nA(101,1)&&snapPick(srcA,100,5,7,{}).x===100&&snapPick(srcA,100,5,7,{}).y===0);
+ const vp=[{id:null,pts:[100,0,103,3],segs:[]}],vh=snapPick(vp,101,1,7,{avoid:av});
+ ok('snapPick with avoid: a point source at a neighbour is skipped and a second point 3 units off still snaps',vh&&vh.x===103&&vh.y===3&&snapPick(vp,100,0,7,{avoid:[100,0]}).x===103);
+ const rr=snapPick(srcA,100,3,7,{ray:{x:100,y:0,dx:0,dy:1},avoid:av});
+ ok('snapPick with avoid: the ray from a neighbour does not return the neighbour',!rr||!(Math.abs(rr.x-100)<0.5&&Math.abs(rr.y)<0.5),[rr]);
+ const opn=[0,0,100,0,100,100,50,150],ap=snapAvoid('perim',opn,3);
+ ok('snapPick with avoid: an open perimeter\u2019s end still snaps onto its start',snapPick([snapOwn('perim',opn,3)],1,1,7,{avoid:ap}).x===0&&snapAvoid('perim',opn,0).join()==='100,0');
+ ok('snapAvoid: the corners next to i (an area wraps, a closed perimeter wraps over its corners, an open one only has i-1 and i+1 that exist, a distance none)',snapAvoid('area',sqA,0).join()==='100,0,0,100'&&snapAvoid('perim',[0,0,100,0,100,100,0,0],0).join()==='100,0,100,100'&&ap.join()==='100,100'&&snapAvoid('dist',[0,0,5,5],0).length===0);
 }
   if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);

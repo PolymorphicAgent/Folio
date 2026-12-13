@@ -762,9 +762,9 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 
 ## Review round 2 (the re-review's findings; decisions in the main session's scratchpad file rv160_r2_fixes.md, path in the fix round's prompt)
 Group E, drawing and corner snapping:
-- [ ] MV20 Distance: the release also needs the stored points 0.5 apart (no 0-length distance from a snapped wobble); make()'s calibration branch keeps cal and its status when the length would be refused
-- [ ] MV21 snapAvoid(kind,P,i) and snapPick's avoid: a dragged corner skips any target within 0.5 of the corners next to it, in every pass and from every source; pick() passes it for a corner drag only
-- [ ] MV30 the double-click control check (30 and 20 px from dot 0 along a side) written again, its failure's cause found and fixed where it is
+- [x] MV20 Distance: the release also needs the stored points 0.5 apart (no 0-length distance from a snapped wobble); make()'s calibration branch keeps cal and its status when the length would be refused
+- [x] MV21 snapAvoid(kind,P,i) and snapPick's avoid: a dragged corner skips any target within 0.5 of the corners next to it, in every pass and from every source; pick() passes it for a corner drag only
+- [x] MV30 the double-click control check (30 and 20 px from dot 0 along a side) written again, its failure's cause found and fixed where it is
 Group F, the Length field, the lines reload and two checks:
 - [ ] MV24 mParseLen's thousands groups start with 1-9 ('0,250' is 0.25); decisions.md M1 states the comma rule
 - [ ] MV29 MeasureT.want and cands skip a page in PathModel.failed
@@ -773,14 +773,17 @@ Group F, the Length field, the lines reload and two checks:
 Group G, docs:
 - [ ] MV23 snapping.md Touch; MV25 roadmap 'As built' Labels; MV26 snapping.md grid bounds; MV27 tour.js's TOUR_ANNO_BOX comment
 
+- [x] Group E done: MV20 release needs S.cur 0.5 from S.P, make()'s calibration returns early on !(L>0.5) before clearing cal; MV21 snapNear/snapAvoid, snapPick opt.avoid (all passes), pick() passes it for a corner drag; MV30 the double-click check (30 and 20 px from dot 0) rewritten in smoke 'v1.6.0 review round 2, group E' and both pass on the unchanged app: the app was right (see MV30 cause below). Unit 710.
+
 ## Next step
-Review round 2, group E (MV20, MV21, MV30).
+Review round 2, group F (MV24, MV29, MV22, MV28).
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
 
 ## Gotchas
+- MV30 cause: not an app defect. The removed round 1 check could not be reproduced as a failure; the rewritten one (selected perimeter [100,300,260,300,260,380], real mouse.dblclick 30 and 20 px from dot 0 along side 0-1, expecting +2 coordinates and one undo step, no comment popup) passes on the unchanged code, so the earlier setup was wrong (most likely it did not scroll the selection into view / read the dots before the selection's overlay existed, or expected a corner count rather than the coordinate count).
 - Step 5a: a side level on screen takes the right-hand one when the page is upright (as today: today's rule gives nx>0) and the left-hand one when turned (so R=90 on a native horizontal line puts the label at y>50, as the note's check wants); M8's 'as today' and 'screen x below 0' disagree at R=0, and keeping today's side keeps legacy dragged labels where they were. The grip is drawn upright (no rotate) at the label's upright size. PageOps.measure draws a turned label inside `q cs sn -sn cs lx ly cm`, with the box and text about the origin; R=0 emits the old text unchanged. The eraser's measure.erase takes the page as a 4th argument. The old unit row for mLabelBox at R=90 changed with the new place (50+23+5).
 - Since step 3b a live preview is painted one frame after the event: a test reading '#pages .ly-mlive' right after a dispatched event must flush with MeasureT.drawNow() (smoke's __sN does).
 - Step 3b: the hover's ring is not shown for touch; hiding over a toolbar relies on the desk's pointerleave.

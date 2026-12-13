@@ -218,9 +218,10 @@ function snapLabel(lab,def,th,shift,ctrl,others){
 function snapRay(ax,ay,bx,by){const a=Math.round(Math.atan2(by-ay,bx-ax)/(Math.PI/4))*(Math.PI/4);return {x:ax,y:ay,dx:Math.cos(a),dy:Math.sin(a)};}
 /* The snap target for the point (x,y): the nearest point within th of any source, else the nearest point on a side within th. With a ray (the point
    is already on it), points within th of the ray count and are moved onto it, and a side counts where the ray crosses it within th of the point.
-   opt.ex: ids of sources to leave out. Returns {x,y,kind:'pt'|'edge',d,seg?} or null. */
+   opt.ex: ids of sources to leave out. opt.avoid: flat points (a dragged corner's neighbours) whose own place, within 0.5, is never returned: that hit is skipped and the search goes on. Returns {x,y,kind:'pt'|'edge',d,seg?} or null. */
 function snapPick(srcs,x,y,th,opt={}){
-  const ex=opt.ex,ray=opt.ray,uq=ray?(x-ray.x)*ray.dx+(y-ray.y)*ray.dy:0;
+  const ex=opt.ex,ray=opt.ray,uq=ray?(x-ray.x)*ray.dx+(y-ray.y)*ray.dy:0,av=opt.avoid;
+  const bad=(hx,hy)=>{if(av) for(let k=0;k+1<av.length;k+=2) if(Math.hypot(hx-av[k],hy-av[k+1])<=0.5) return true;return false;};
   let best=null,bd=Infinity;
   for(const s of srcs){
     const P=s.pts;
@@ -230,10 +231,10 @@ function snapPick(srcs,x,y,th,opt={}){
         const rx=P[i]-ray.x,ry=P[i+1]-ray.y,u=rx*ray.dx+ry*ray.dy,w=Math.abs(rx*ray.dy-ry*ray.dx);
         if(u<0||w>th||Math.abs(u-uq)>th) continue;
         const d=Math.hypot(w,u-uq);
-        if(d<bd){bd=d;best={x:ray.x+u*ray.dx,y:ray.y+u*ray.dy,kind:'pt',d,close:!!s.close};}
+        if(d<bd&&!bad(ray.x+u*ray.dx,ray.y+u*ray.dy)){bd=d;best={x:ray.x+u*ray.dx,y:ray.y+u*ray.dy,kind:'pt',d,close:!!s.close};}
       }else{
         const d=Math.hypot(P[i]-x,P[i+1]-y);
-        if(d<=th&&d<bd){bd=d;best={x:P[i],y:P[i+1],kind:'pt',d,close:!!s.close};}
+        if(d<=th&&d<bd&&!bad(P[i],P[i+1])){bd=d;best={x:P[i],y:P[i+1],kind:'pt',d,close:!!s.close};}
       }
     }
   }
@@ -250,10 +251,10 @@ function snapPick(srcs,x,y,th,opt={}){
         const wx=ax-ray.x,wy=ay-ray.y,t=(wx*ey-wy*ex2)/den,k=(wx*ray.dy-wy*ray.dx)/den;
         if(k<-1e-9||k>1+1e-9||t<0) continue;
         const d=Math.abs(t-uq);
-        if(d<=th&&d<bd){bd=d;best={x:ray.x+t*ray.dx,y:ray.y+t*ray.dy,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
+        if(d<=th&&d<bd&&!bad(ray.x+t*ray.dx,ray.y+t*ray.dy)){bd=d;best={x:ray.x+t*ray.dx,y:ray.y+t*ray.dy,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
       }else{
         const t=Math.max(0,Math.min(1,((x-ax)*ex2+(y-ay)*ey)/L)),px=ax+ex2*t,py=ay+ey*t,d=Math.hypot(px-x,py-y);
-        if(d<=th&&d<bd){bd=d;best={x:px,y:py,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
+        if(d<=th&&d<bd&&!bad(px,py)){bd=d;best={x:px,y:py,kind:'edge',d,seg:[ax,ay,G[i+2],G[i+3]]};}
       }
     }
   }
@@ -322,13 +323,24 @@ function snapTextPts(lines,used){
 }
 /* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none; a closed perimeter's
    closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed */
+function snapNear(kind,cl,u,i){
+  if(kind==='perim'&&!cl) return [i-1,i+1].filter(k=>k>=0&&k<u);
+  return [(i+1)%u,(i+u-1)%u];
+}
+/* The positions of the corners next to corner i along its sides, flat [x,y,...] (what a dragged corner never snaps onto) */
+function snapAvoid(kind,P,i){
+  if(kind==='dist') return [];
+  const u=mCorners(kind,P),o=[];
+  for(const k of snapNear(kind,mClosed(kind,P),u,i)) o.push(P[2*k],P[2*k+1]);
+  return o;
+}
 function snapOwn(kind,P,i,live){
   const n=Math.floor(P.length/2);
   if(kind==='dist') return null;
   if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[],close:true}:null;
   const cl=mClosed(kind,P),ci=k=>cl&&kind==='perim'&&k===n-1?0:k,pts=[],segs=[],u=mCorners(kind,P);
   /* the corners next to i along its sides are left out (a short side is wanted, not none); an open perimeter's two ends stay targets of each other */
-  const nb=k=>{if(k===i) return true;if(kind==='perim'&&!cl) return Math.abs(k-i)===1;const a=(i+1)%u,b=(i+u-1)%u;return k===a||k===b;};
+  const nb=k=>k===i||snapNear(kind,cl,u,i).includes(k);
   for(let k=0;k<u;k++) if(!nb(k)) pts.push(P[2*k],P[2*k+1]);
   for(let k=0;k<(kind==='area'?n:n-1);k++){const j=(k+1)%n;if(ci(k)===i||ci(j)===i) continue;segs.push(P[2*k],P[2*k+1],P[2*j],P[2*j+1]);}
   return {id:null,pts,segs};
@@ -489,7 +501,7 @@ const MeasureT={
       return L>0&&L2!==L?[r[0]+(x-r[0])*L2/L,r[1]+(y-r[1])*L2/L]:[x,y];
     };
     if(M.ctrl||M.meta){this.snapUnmark();return rnd();}/* Ctrl or Meta: snapping off */
-    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th,ray:!!ray}),x,y,th,{ray});
+    const th=(ev?.pointerType==='touch'?12:7)/Math.max(0.05,App.z||1),hit=snapPick(this.cands(p,opt.ex,opt.own,{x,y,r:th,ray:!!ray}),x,y,th,{ray,avoid:opt.own&&opt.own.drag!=null&&!opt.own.live?snapAvoid(opt.own.kind,opt.own.P,opt.own.drag):null});
     if(!hit){this.snapUnmark();return rnd();}
     this.lastHit=hit;this.snapMark(v,hit);
     return [hit.x,hit.y];
@@ -524,7 +536,7 @@ const MeasureT={
       const S=this.st={kind,p,v,P:this.pick(v,p,[hit.x,hit.y],e),cur:null,r0:[hit.x,hit.y],raw:null};
       /* the 2 pt test for a click is on the raw points: a rounding step must not turn a wobble into a line */
       this.track(e,ev=>{S.raw=this.at(S,ev);S.cur=this.pick(v,p,S.raw,ev,{ref:S.P});this.draw();},
-        ()=>{if(this.st===S&&S.cur&&Math.hypot((S.raw||S.cur)[0]-S.r0[0],(S.raw||S.cur)[1]-S.r0[1])>=2) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
+        ()=>{if(this.st===S&&S.cur&&Math.hypot((S.raw||S.cur)[0]-S.r0[0],(S.raw||S.cur)[1]-S.r0[1])>=2&&Math.hypot(S.cur[0]-S.P[0],S.cur[1]-S.P[1])>=0.5) this.make(p,kind,[...S.P,...S.cur]);if(this.st===S) this.clear();},
         ()=>{if(this.st===S) this.clear();});
       this.draw();
       return;
@@ -599,7 +611,7 @@ const MeasureT={
   },
   make(p,kind,P){
     if(!App.pages.includes(p)) return;
-    if(this.cal&&kind==='dist'){this.cal=false;status('');this.calAsk(mLen(P));return null;}/* drawing a known length for the scale */
+    if(this.cal&&kind==='dist'){const L=mLen(P);if(!(L>0.5)) return null;this.cal=false;status('');this.calAsk(L);return null;}/* drawing a known length for the scale */
     const o={id:uid('o'),type:'measure',kind,rot:0,color:M_COLOR,sw:1.5,...mRefit(P),ann:mkAnn()};
     History.push(M_KIND[kind]);
     p.objs.push(o);objsChanged(p);
