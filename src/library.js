@@ -94,7 +94,7 @@ const Lib={
     const all=Object.values(snap).map(v=>typeof v==='string'?v:Array.isArray(v)?v.join('\n'):JSON.stringify(v??null)).join('\n');
     const used=[...App.assets.values()].filter(a=>all.includes(a.id));
     const state={v:1,snap,docName:App.docName,primary:App.primary,cur:App.cur,z:App.z,zoomMode:App.zoomMode,
-      sources:srcs.map(s=>({id:s.id,name:s.name,pids:s.pids||null,encrypted:!!s.encrypted})),assets:used.map(libAsset)};
+      sources:srcs.map(s=>({id:s.id,name:s.name,pids:s.pids||null,encrypted:!!s.encrypted,clipFrom:s.clipFrom||null})),assets:used.map(libAsset)};
     const K=s=>`${id}/s/${s.id}`,A=a=>`${id}/a/${a.id}`,files=[];
     const every=[...srcs.map(s=>[K(s),s.bytes]),...used.filter(a=>a.blob).map(a=>[A(a),a.blob])];
     for(const f of every) if(!stored.has(f[0])) files.push(f);
@@ -250,7 +250,7 @@ const Lib={
         const v=vals[i];
         if(!v) throw new Error(`${s.name} is missing from this browser’s copy.`);
         const src=await loadSource(v instanceof Uint8Array?v:new Uint8Array(v instanceof Blob?await v.arrayBuffer():v),s.name);
-        src.id=s.id;src.pids=s.pids||src.pids;srcs.push(src);
+        src.id=s.id;src.pids=s.pids||src.pids;src.clipFrom=s.clipFrom||null;srcs.push(src);
       }
       const as=state.assets.map((a,i)=>{const blob=vals[state.sources.length+i];return blob?{...a,blob,url:URL.createObjectURL(blob)}:null;}).filter(Boolean);
       resetDoc();

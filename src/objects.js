@@ -783,7 +783,7 @@ function pasteAnchor(){
   if(!el||!el.closest('#desk')||el.closest('.cm-pop,.so-bar,#welcome')) return null;
   return pageAtPoint(x,y);
 }
-const isFolioStamp=t=>/^folio:objects:/.test(String(t||'').trim());
+const isFolioStamp=t=>/^folio:(objects|pages):/.test(String(t||'').trim());
 /* Folio's own copy is what the clipboard holds: its stamp is the text, or the stamp could not be written */
 const folioHeld=t=>!!Clip.items&&(t===Clip.stamp||Clip.loose);
 /* Ctrl+Shift+V pastes in place. The keydown marks it pending and starts a short timer; the paste event, if it comes, takes the mark and pastes in place itself. If the timer runs first the paste event is swallowed, so one press is one paste; the swallow ends at the next key press (not a repeat) or after a second */
@@ -848,6 +848,7 @@ document.addEventListener('paste',e=>{
   /* The home page keeps the document loaded behind it, and Organize shows its own pages: no paste onto a page nobody sees (S-clip-21). v1.5.1 (pageclip.js) defines Hooks.orgPaste and decides there what a paste does in Organize */
   if(Home.on) return;
   if(Org.on){Hooks.orgPaste?.(e);return;}
+  if(document.activeElement?.closest?.('#thumbs .thumb')&&Hooks.sidePaste?.(e)) return;
   if(mk==='spent'){e.preventDefault();return;}
   const ctx={at:pasteAnchor(),inPlace:mk==='inPlace'};
   if(Hooks.paste?.(e,ctx)) return;
