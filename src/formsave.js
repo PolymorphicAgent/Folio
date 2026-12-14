@@ -298,8 +298,9 @@ Object.assign(PdfWriter.prototype,{
         if(st.cur!==tf){r+=tf+'\n';st.cur=tf;}
         return r+`1 0 0 1 ${nf(x)} ${nf(y)} Tm ${f.encodeText(t).toString()} Tj\n`;
       }
+      const n0=this.notes.chars;
       let M=await mixedRuns(s,{w:this,o:style,f,size:z,kern:'auto',I:null,T:null});
-      if(o.fit&&M.w>o.fit&&M.w>0){z=z*o.fit/M.w;M=await mixedRuns(s,{w:this,o:style,f,size:z,kern:'auto',I:null,T:null});y=o.yOf(z);}
+      if(o.fit>0&&M.w>o.fit){const z2=Math.max(4,z*o.fit/M.w);if(z2<z){z=z2;this.notes.chars=n0;M=await mixedRuns(s,{w:this,o:style,f,size:z,kern:'auto',I:null,T:null});y=o.yOf(z);}}
       const x0=fieldX({x,lw,a},M.w);
       return g.runLine(M.runs,{f,fs:z,I:null,pr:null,T:null,st},dx=>`1 0 0 1 ${nf(x0+dx)} ${nf(y)} Tm `);
     };

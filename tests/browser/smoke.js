@@ -4714,6 +4714,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await fqSet([fqF('fau1','text','fu1',60,100,200,24,{value:(q42EMJ+'\u{1F601}').repeat(14),size:0})]);
    const q42rU=await fqS('field-auto.pdf',{inkx:{boxes:[[0,60,100,260,124]]}}),q42szs=[...fqApAll(q42rU.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
    ok('an auto-sized field with 28 emoji shrinks below 12 pt and keeps its ink inside the box',q42szs.length&&Math.min(...q42szs)<12&&(q42rU.F.inkx?.[0]?.file?.r??999)<=198+1.5,[q42szs,q42rU.F.inkx?.[0]?.file]);
+   /* the rescale keeps the 4 pt floor (PV2) and counts a failed picture once (PV3) */
+   await fqSet([fqF('fau2','text','fu2',60,100,150,24,{value:'abcdefghij '.repeat(9)+q42EMJ+' end',size:0})]);
+   const q42rU2=await fqS('field-auto-floor.pdf',{}),q42sz2=[...fqApAll(q42rU2.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
+   ok('an auto-sized field of about 100 characters with an emoji stays at the 4 pt floor, no smaller',q42sz2.length>0&&Math.min(...q42sz2)>=3.99&&Math.min(...q42sz2)<=4.01,q42sz2);
+   await fqSet([fqF('fau3','text','fu3',60,100,200,24,{value:q42EMJ.repeat(9)+'\u{1F601}'.repeat(5),size:0})]);
+   await e17(()=>{__fp.picClear();__fp.picForce(true);});
+   let q42rN;try{q42rN=await fqS('field-auto-net.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
+   ok('an auto-sized field with 14 failed pictures counts each once in the note (guard: a failed picture is a narrower \u201C?\u201D, so the rescale does not run under picForce and this row passes without the PV3 fix too)',/14 characters[^|]*became/.test(q42rN.toast),q42rN.toast);
    /* (f) a turned field: colour inside its rectangle */
    await fqSet([fqF('ftu1','text','ft1',300,236,150,22,{value:'x'+q42EMJ+' y',rot:270})]);
    const q42rT=await fqS('field-turn.pdf',{px:[[0,364,236,386,386]]});
@@ -5274,6 +5282,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await p17.waitForTimeout(400);
     {const f2=await rdSave('fo42-three-3.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(A1,f2,F2);
      ok('a field a field object took over, with a plain value (m3): the old widget\u2019s pictures leave the pool font',fo42Ok(L),L);}
+    /* (m4) the pool font is cleared twice in one build (a left-out page's word first, the field's old value second): the second pass must not bring the first one's text back */
+    await rdOpen(path.join(D7,'pages.pdf'),6);
+    await e17(([A,J,V])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+     const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+     P[0].objs=[mk(P[0],'Zeta '+J,300)];P[1].objs=[mk(P[1],'Alpha '+A,220),{id:'fo42f',type:'field',kind:'text',name:'fo42',value:V,x:60,y:500,w:300,h:26,rot:0,bd:null,bg:'#ffffff',color:'#000000',size:14}];
+     f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[1]);},[fo42AR,fo42JA,fo42Val]);
+    await p17.waitForTimeout(500);
+    const f4a=await rdSave('fo42-four-1.pdf'),F4a=facts(f4a,{t3:1,chars:1,text:1});
+    ok('set-up for m4: the page to leave out, the kept page\u2019s text and the field share one pool font, and the file maps the Japanese word',Object.values(F4a.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).includes('page1')&&(t.where||[]).some(w=>/^ap1\./.test(w)))&&fo42In(f4a,fo42JA[0])>=1,[Object.values(F4a.t3||{}).map(t=>t.where),fo42In(f4a,fo42JA[0])]);
+    await rdOpen(f4a,6);await fo42Set(1,'plain');await p17.waitForTimeout(300);
+    {const B=await e17(async()=>{const r=await __f.Out.build(__f.App.pages.slice(1),'Extracting');return [...r.bytes];}),f4b=path.join(D7,'fo42-four-2.pdf');fs.writeFileSync(f4b,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
+     const F4b=facts(f4b,{t3:1,chars:1,text:1}),t4=String(F4b.text?.[0]||'');
+     ok('a field whose old value had pictures, in a build that also leaves out a pictured page (m4): no ToUnicode maps the left-out page\u2019s Japanese or the old emoji and Chinese, and the kept page\u2019s Arabic and text still extract',fo42In(f4b,fo42JA[0])===0&&fo42In(f4b,fo42JA[1])===0&&fo42In(f4b,fo42EM)===0&&fo42In(f4b,fo42ZH)===0&&fo42In(f4b,'\u0645')>=1&&/Alpha/.test(t4),[fo42In(f4b,fo42JA[0]),fo42In(f4b,fo42EM),fo42In(f4b,'\u0645'),t4.slice(0,60)]);}
    }
    if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
   }

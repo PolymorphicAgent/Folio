@@ -111,9 +111,9 @@
 
 ## Review round 1 (the Opus review's findings; decisions in the main session's scratchpad file rv142_r1_fixes.md, path in the fix round's prompt)
 Group A, the writer:
-- [ ] PV1 toUni's cache dropped when a font is cleared in place (blankPicFonts runs twice since step 2b, and the second pass rebuilt ToUnicode from the map before the first, bringing back deleted or redacted text); every other in-place writer checked; pdf-output.md F8; row (m4) with its set-up row
-- [ ] PV2 the auto-size rescale keeps the 4 pt floor and a positive size; status.md; the (d) row
-- [ ] PV3 the save note counts a failed picture once when the rescale runs mixedRuns again; a check
+- [x] PV1 toUni's cache dropped when a font is cleared in place (blankPicFonts runs twice since step 2b, and the second pass rebuilt ToUnicode from the map before the first, bringing back deleted or redacted text); every other in-place writer checked; pdf-output.md F8; row (m4) with its set-up row
+- [x] PV2 the auto-size rescale keeps the 4 pt floor and a positive size; status.md; the (d) row
+- [x] PV3 the save note counts a failed picture once when the rescale runs mixedRuns again; a check
 Group B, the checks and the notes:
 - [ ] PV4 the m3 fixture gives the field's page a /Font dict of its own (pages.pdf's pages share one, so the row couldn't fail without picPage's annots walk); a set-up row; the mutation seen failing; the open question below answered
 - [ ] PV5 the PDF's own comb and size fields and the Folio choice each checked on their own appearance
@@ -124,9 +124,11 @@ Group B, the checks and the notes:
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full suites in both modes run at the release, after merging main with v1.6.0).
 
 ## Next step
-Review round 1, group A (PV1 to PV3). Never regenerate golden-v142-fields.json.
+Review round 1, group B (PV4 to PV9). Never regenerate golden-v142-fields.json.
 - Step 2b (R1 to R3): fieldAP calls `picOldAP(wr)` (streams.js) before replacing /AP: picGone over the widget's old /N, /D, /R forms with `this.picClr` swapped for a map of its own (`this.fpClr`); save.js's build calls `picOldDone(nodes)` after newFields and before twinsDone, which runs blankPicFonts with that map (fpClr) as picClr. R3 needed no new code: the only widgets that leave a saved page are fields a field object took over (App.clean.gone, recorded by build's picGone before the base pages' dropGone, and dropGone(d,...) for inserted files) and widgets on pages that leave (picPage with annots); pruneFields only takes entries out of /Fields, never a widget off a page, and Remove hidden information leaves widgets (annLeaves). Rows (m), (m2), (m3 left-out page), (m3 takeover) after the v1.4.1 redaction rows, prefix fo42. Mutations: F8 off fails (m), (m2); picGone at the base's gone annotations off fails the takeover row (and v1.4.1's RV24/RV33 rows).
 - Step 2b gotcha: mutating picPage's annots walk out (annots false) at the left-out-page call does NOT fail the (m3) Extract row, though the field's page and the text page share one pool (a set-up row checks that). Some other path clears the codes there (not found); the row stays as a guard. Open question for the review, not a bug.
+
+- Review round 1 group A: PV1 blankPicFonts drops `this.tus` for the font it cleared (the only in-place writer of /CharProcs, /Resources, /ToUnicode; the others build clones with new refs), pdf-output.md F8; row (m4) plus set-up row. PV2 the rescale is `fit>0` and floors at 4 pt (status.md); row 'stays at the 4 pt floor'. A field narrower than 4 pt: fit<=0 skips the rescale, no row (Forms' minimum size isn't below it; not built). PV3 the first mixedRuns' note count is restored before the second; no value triggers the rescale under picForce (a failed picture is a narrower '?'), so the net row passes without the fix too and is labelled a guard. Seen failing on the old code: m4 and the floor row. Part 2 610 passed, unit 723.
 
 ## Gotchas
 - Anything new that records pool codes for clearing (F8's second pass included) records only codes the font has a `g<n>` procedure for. Pools use codes 1-31 and 33-255, and /Widths covers code 32 with a 0 width but no procedure, so a code range taken from /FirstChar and /Widths makes picBlank refuse the whole font (v1.4.1 round 6, RV39). Test pools of 33 glyphs or more as well as small ones.

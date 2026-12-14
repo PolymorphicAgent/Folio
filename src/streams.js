@@ -953,6 +953,7 @@ Object.assign(PdfWriter.prototype,{
         const nd=d&&this.picBlank(ref,d,clear);
         if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
         for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
+        this.tus?.delete(ref.tag);/* toUni reads the new ToUnicode: the build can clear a font twice */
       }
     }
   },
