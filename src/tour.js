@@ -107,7 +107,7 @@ const tourScan=()=>tourCanvas(1275,900,(g,w,hh)=>{
   ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
   g.restore();
 },'image/jpeg',0.86);
-/* the Annotate page's practice box height (smoke.js reads it to check the box ends above the footer) */
+/* the Annotate page's practice box height; the scale line sits 14 pt above the box's bottom edge, and smoke.js's ER_BOXGAP (14+9) assumes that gap when it checks the box ends above the footer */
 const TOUR_ANNO_BOX=170;
 /* the practice box under a page's steps */
 function tourBox(c,bh,label='Practice'){

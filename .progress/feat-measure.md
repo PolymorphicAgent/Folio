@@ -771,14 +771,16 @@ Group F, the Length field, the lines reload and two checks:
 - [x] MV22 MV13's unit row checks finiteness and the count (fails without sgEach's guard)
 - [x] MV28 the 'nothing snaps near the old points' check waits for the text and image models and asserts the text source
 Group G, docs:
-- [ ] MV23 snapping.md Touch; MV25 roadmap 'As built' Labels; MV26 snapping.md grid bounds; MV27 tour.js's TOUR_ANNO_BOX comment
+- [x] MV23 snapping.md Touch; MV25 roadmap 'As built' Labels; MV26 snapping.md grid bounds; MV27 tour.js's TOUR_ANNO_BOX comment
 
 - [x] Group E done: MV20 release needs S.cur 0.5 from S.P, make()'s calibration returns early on !(L>0.5) before clearing cal; MV21 snapNear/snapAvoid, snapPick opt.avoid (all passes), pick() passes it for a corner drag; MV30 the double-click check (30 and 20 px from dot 0) rewritten in smoke 'v1.6.0 review round 2, group E' and both pass on the unchanged app: the app was right (see MV30 cause below). Unit 710.
 
 - [x] Group F done: MV24 regex /^[1-9]\d{0,2}(,\d{3})+.../ (unit rows 1,250 / 0,250 / 00,123; decisions.md M1 states the whole comma rule); MV29 MeasureT.want and cands skip a page in PathModel.failed (smoke check counting PathModel.start); MV22 the row checks every segment is finite and the count equals brute (seen failing without sgEach's guard); MV28 the old-points check awaits TextModel and ImgModel and asserts the text source. Unit 710, part 2 585/0. Not seen failing: the MV29 and MV28 checks on the old code (not run), MV24 rows.
 
+- [x] Group G done: MV23, MV25, MV26 reworded as decided; MV27 comment in tour.js names ER_BOXGAP (14+9) (no shared constant). All four were real.
+
 ## Next step
-Review round 2, group G (docs: MV23, MV25, MV26, MV27).
+Review round 2 is finished; the main session runs the final checks.
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
