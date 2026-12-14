@@ -764,7 +764,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
 Group E, drawing and corner snapping:
 - [x] MV20 Distance: the release also needs the stored points 0.5 apart (no 0-length distance from a snapped wobble); make()'s calibration branch keeps cal and its status when the length would be refused
 - [x] MV21 snapAvoid(kind,P,i) and snapPick's avoid: a dragged corner skips any target within 0.5 of the corners next to it, in every pass and from every source; pick() passes it for a corner drag only
-- [x] MV30 the double-click control check (30 and 20 px from dot 0 along a side) written again, its failure's cause found and fixed where it is
+- [x] MV30 the double-click control check (30 and 20 px from dot 0 along a side) written again: not reproduced; the checks pass on old and new code, the cause of round 1's failure is unknown (its check was not kept); they stay as controls
 Group F, the Length field, the lines reload and two checks:
 - [x] MV24 mParseLen's thousands groups start with 1-9 ('0,250' is 0.25); decisions.md M1 states the comma rule
 - [x] MV29 MeasureT.want and cands skip a page in PathModel.failed
@@ -773,7 +773,7 @@ Group F, the Length field, the lines reload and two checks:
 Group G, docs:
 - [x] MV23 snapping.md Touch; MV25 roadmap 'As built' Labels; MV26 snapping.md grid bounds; MV27 tour.js's TOUR_ANNO_BOX comment
 
-- [x] Group E done: MV20 release needs S.cur 0.5 from S.P, make()'s calibration returns early on !(L>0.5) before clearing cal; MV21 snapNear/snapAvoid, snapPick opt.avoid (all passes), pick() passes it for a corner drag; MV30 the double-click check (30 and 20 px from dot 0) rewritten in smoke 'v1.6.0 review round 2, group E' and both pass on the unchanged app: the app was right (see MV30 cause below). Unit 710.
+- [x] Group E done: MV20 release needs S.cur 0.5 from S.P, make()'s calibration returns early on !(L>0.5) before clearing cal; MV21 snapNear/snapAvoid, snapPick opt.avoid (all passes), pick() passes it for a corner drag; MV30 the double-click check (30 and 20 px from dot 0) rewritten in smoke 'v1.6.0 review round 2, group E' and both pass on the unchanged app: not reproduced, cause unknown (see MV30 below). Unit 710.
 
 - [x] Group F done: MV24 regex /^[1-9]\d{0,2}(,\d{3})+.../ (unit rows 1,250 / 0,250 / 00,123; decisions.md M1 states the whole comma rule); MV29 MeasureT.want and cands skip a page in PathModel.failed (smoke check counting PathModel.start); MV22 the row checks every segment is finite and the count equals brute (seen failing without sgEach's guard); MV28 the old-points check awaits TextModel and ImgModel and asserts the text source. Unit 710, part 2 585/0. Not seen failing: the MV29 and MV28 checks on the old code (not run), MV24 rows.
 
@@ -781,21 +781,22 @@ Group G, docs:
 
 ## Review round 3 (the re-review's findings; decisions in the main session's scratchpad file rv160_r3_fixes.md, path in the fix round's prompt)
 Group H, the distance's other end, the calibration checks, the notes:
-- [ ] MV31 snapAvoid for a distance returns its other end (a dragged end never lands on it); unit rows and a browser row
-- [ ] MV32 snapping.md: an open perimeter's ends aren't neighbours of each other unless it has 2 corners; a distance's end avoids its other end
-- [ ] MV33 calibration started through the real UI path, #status checked after the snapped wobble; a direct make() check that fails without its guard
-- [ ] MV34 the MV30 lines say: not reproduced, cause unknown, the two checks are controls
+- [x] MV31 snapAvoid for a distance returns its other end (a dragged end never lands on it); unit rows and a browser row
+- [x] MV32 snapping.md: an open perimeter's ends aren't neighbours of each other unless it has 2 corners; a distance's end avoids its other end
+- [x] MV33 calibration started through the real UI path, #status checked after the snapped wobble; a direct make() check that fails without its guard
+- [x] MV34 the MV30 lines say: not reproduced, cause unknown, the two checks are controls
+- [x] Group H done: MV31 snapAvoid('dist') returns the other end (pick() already passes it for a distance's corner drag): unit rows (the old row changed; a snapPick row for a point and a ray; both seen failing on old code) and a smoke check in group E (end B dragged to 3 px from end A, which has another distance's end under it); MV32 snapping.md and decisions.md M1 reworded; MV33 the MV20 check starts calibration through the Scale dialog's Draw a known length, asserts #status, and calls make() directly with [100,200,100.2,200] (returns null, cal, status, no dialog, no undo step); MV34 reworded. Unit 711.
 Suites: the first full browser run since round 1 (round 2's died with its agent); docs against rounds 2 and 3.
 
 ## Next step
-Review round 3, group H (MV31 to MV34).
+Review round 3: the suites run (full browser mode 3, FOLIO_PDFJS=5 PART=2), docs check against rounds 2 and 3.
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
 
 ## Gotchas
-- MV30 cause: not an app defect. The removed round 1 check could not be reproduced as a failure; the rewritten one (selected perimeter [100,300,260,300,260,380], real mouse.dblclick 30 and 20 px from dot 0 along side 0-1, expecting +2 coordinates and one undo step, no comment popup) passes on the unchanged code, so the earlier setup was wrong (most likely it did not scroll the selection into view / read the dots before the selection's overlay existed, or expected a corner count rather than the coordinate count).
+- MV30: not reproduced; the rewritten checks (30 and 20 px from dot 0) pass on old and new code, so the app's double-click insert is right; the cause of round 1's failure is unknown (its check was not kept). One untested possibility: it ran on the same page right after the MV1 double-click and Escape, so the selection or lastDown carried over. The two checks stay as controls.
 - Step 5a: a side level on screen takes the right-hand one when the page is upright (as today: today's rule gives nx>0) and the left-hand one when turned (so R=90 on a native horizontal line puts the label at y>50, as the note's check wants); M8's 'as today' and 'screen x below 0' disagree at R=0, and keeping today's side keeps legacy dragged labels where they were. The grip is drawn upright (no rotate) at the label's upright size. PageOps.measure draws a turned label inside `q cs sn -sn cs lx ly cm`, with the box and text about the origin; R=0 emits the old text unchanged. The eraser's measure.erase takes the page as a 4th argument. The old unit row for mLabelBox at R=90 changed with the new place (50+23+5).
 - Since step 3b a live preview is painted one frame after the event: a test reading '#pages .ly-mlive' right after a dispatched event must flush with MeasureT.drawNow() (smoke's __sN does).
 - Step 3b: the hover's ring is not shown for touch; hiding over a toolbar relies on the desk's pointerleave.

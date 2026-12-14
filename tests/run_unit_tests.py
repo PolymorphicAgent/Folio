@@ -1088,7 +1088,8 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
  ok('snapPick with avoid: the ray from a neighbour does not return the neighbour',!rr||!(Math.abs(rr.x-100)<0.5&&Math.abs(rr.y)<0.5),[rr]);
  const opn=[0,0,100,0,100,100,50,150],ap=snapAvoid('perim',opn,3);
  ok('snapPick with avoid: an open perimeter\u2019s end still snaps onto its start',snapPick([snapOwn('perim',opn,3)],1,1,7,{avoid:ap}).x===0&&snapAvoid('perim',opn,0).join()==='100,0');
- ok('snapAvoid: the corners next to i (an area wraps, a closed perimeter wraps over its corners, an open one only has i-1 and i+1 that exist, a distance none)',snapAvoid('area',sqA,0).join()==='100,0,0,100'&&snapAvoid('perim',[0,0,100,0,100,100,0,0],0).join()==='100,0,100,100'&&ap.join()==='100,100'&&snapAvoid('dist',[0,0,5,5],0).length===0);
+ ok('snapAvoid: the corners next to i (an area wraps, a closed perimeter wraps over its corners, an open one only has i-1 and i+1 that exist, a distance its other end)',snapAvoid('area',sqA,0).join()==='100,0,0,100'&&snapAvoid('perim',[0,0,100,0,100,100,0,0],0).join()==='100,0,100,100'&&ap.join()==='100,100'&&snapAvoid('dist',[0,0,5,5],0).join()==='5,5'&&snapAvoid('dist',[0,0,5,5],1).join()==='0,0');
+ ok('snapPick with a distance\u2019s avoid: the other end is never returned, by a point or by a ray from it',(()=>{const av=snapAvoid('dist',[0,0,5,5],1),f=h=>!h||Math.hypot(h.x,h.y)>=0.5;return f(snapPick([{id:null,pts:[0,0],segs:[]}],1,1,7,{avoid:av}))&&f(snapPick([{id:null,pts:[0,0],segs:[]}],1,0,7,{avoid:av,ray:{x:0,y:0,dx:1,dy:0}}));})());
 }
   if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);

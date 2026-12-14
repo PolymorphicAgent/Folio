@@ -321,15 +321,15 @@ function snapTextPts(lines,used){
   }
   return pts;
 }
-/* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none; a closed perimeter's
+/* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none of its own targets, but its dragged end avoids its other end; a closed perimeter's
    closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed */
 function snapNear(kind,cl,u,i){
   if(kind==='perim'&&!cl) return [i-1,i+1].filter(k=>k>=0&&k<u);
   return [(i+1)%u,(i+u-1)%u];
 }
-/* The positions of the corners next to corner i along its sides, flat [x,y,...] (what a dragged corner never snaps onto) */
+/* The positions of the corners next to corner i along its sides, flat [x,y,...] (what a dragged corner never snaps onto); for a distance, its other end */
 function snapAvoid(kind,P,i){
-  if(kind==='dist') return [];
+  if(kind==='dist'){const k=i===0?1:0;return P.length>=4?[P[2*k],P[2*k+1]]:[];}
   const u=mCorners(kind,P),o=[];
   for(const k of snapNear(kind,mClosed(kind,P),u,i)) o.push(P[2*k],P[2*k+1]);
   return o;

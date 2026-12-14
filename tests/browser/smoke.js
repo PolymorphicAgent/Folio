@@ -6250,16 +6250,23 @@ print(json.dumps(out))`);
      window.__rE=()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__fi.MeasureT.clear();__fi.MeasureT.cal=false;};});
    await pE.click('#rail [data-group="comment"]');await pE.waitForTimeout(100);
    /* MV20: press 3 pt before a snap target and release 3 pt past it: both ends snap onto it, no measurement, no undo step; with "Draw a known length" the calibration stays on and no dialog opens */
-   const snE=await eE(async()=>{__rE();const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.make(p,'dist',[100,200,300,200]);f.objsChanged(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,150));
+   const snE0=await eE(async()=>{__rE();const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.make(p,'dist',[100,200,300,200]);f.objsChanged(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,150));
      const u0=f.History.undo.length,n0=p.objs.filter(o=>o.type==='measure').length;
      __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,100));
-     const a={n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
-     M.cal=true;
+     return {n0,u0,a:{n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0}};});
+   /* calibration started the real way: the Scale dialog's Draw a known length (it sets cal and the status line) */
+   await eE(()=>{__fi.MeasureT.dialog();});await pE.waitForSelector('.dlg');await pE.click('.dlg footer button:has-text("Draw a known length")');await pE.waitForTimeout(300);
+   const calSt='Drag along something whose length you know, then type that length.';
+   const snE1=await eE(async([snE0,calSt])=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,{n0,u0}=snE0,st0=document.querySelector('#status').textContent,cal0=M.cal;
      __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,200));
-     const c={cal:M.cal,dlg:!!document.querySelector('.dlg'),n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
+     const c={cal0,st0,cal:M.cal,st:document.querySelector('#status').textContent,dlg:!!document.querySelector('.dlg'),n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
+     /* make() itself, with calibration on: a snapped wobble (0.2 pt) is refused, nothing else changes */
+     const u1=f.History.undo.length,r=M.make(p,'dist',[100,200,100.2,200]);
+     c.mk={r,cal:M.cal,st:document.querySelector('#status').textContent,dlg:!!document.querySelector('.dlg'),u:f.History.undo.length-u1};
      M.cal=false;__fE('pointerdown',100,400);__fE('pointermove',150,400);__fE('pointermove',200,400);__fE('pointerup',200,400);await new Promise(r=>setTimeout(r,100));
-     const real=p.objs.filter(o=>o.type==='measure').length-n0;__rE();f.setTool('select');return {a,c,real};});
-   ok('a drag whose two ends snap onto the same target makes no distance and no undo step; with a known length being drawn, calibration stays on and no dialog opens; a drag between two places still makes one',snE.a.n===0&&snE.a.u===0&&snE.c.cal===true&&!snE.c.dlg&&snE.c.n===0&&snE.c.u===0&&snE.real===1,snE);
+     const real=p.objs.filter(o=>o.type==='measure').length-n0;__rE();f.setTool('select');return {c,real};},[snE0,calSt]);
+   const snE={a:snE0.a,c:snE1.c,real:snE1.real};
+   ok('a drag whose two ends snap onto the same target makes no distance and no undo step; with a known length being drawn (started from the Scale dialog), calibration and its status line stay and no dialog opens; make() refuses a 0.2 pt length without touching calibration, status or undo; a drag between two places still makes one',snE.a.n===0&&snE.a.u===0&&snE.c.cal0===true&&snE.c.st0===calSt&&snE.c.cal===true&&snE.c.st===calSt&&!snE.c.dlg&&snE.c.n===0&&snE.c.u===0&&snE.c.mk.r===null&&snE.c.mk.cal===true&&snE.c.mk.st===calSt&&!snE.c.mk.dlg&&snE.c.mk.u===0&&snE.real===1,snE);
    /* MV21: a rectangle Area whose corner 1 has a snap target (the end of a distance, as a PDF vertex would be) under it; corner 2 dragged with the mouse to 3 px from corner 1 does not land on it */
    const selE=async(kind,P,extra)=>eE(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0];__rE();if(extra) __fi.MeasureT.make(p,'dist',extra);const o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
        await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
@@ -6269,6 +6276,12 @@ print(json.dumps(out))`);
    await pE.mouse.move(dE.dots[2][0],dE.dots[2][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[1][0]+10,dE.dots[1][1]+40,{steps:5});await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]+3,{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
    const rE=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idR);
    ok('a corner dragged to 3 px from its neighbour (a snap target under the neighbour) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rE.P[4]-rE.P[2],rE.P[5]-rE.P[3])>=0.5&&rE.u===u0E+1&&rE.l==='Move corner',[rE,u0E]);
+   /* MV31: a Distance whose end A has a snap target under it (the end of another distance); end B dragged with the mouse to 3 px from A and dropped does not land on A */
+   const idD=await selE('dist',[100,200,200,300],[100,200,300,200]);dE=await domE();
+   const u0D=await eE(()=>__f.History.undo.length);
+   await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[0][0]+10,dE.dots[0][1]+30,{steps:5});await pE.mouse.move(dE.dots[0][0]+3,dE.dots[0][1],{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+   const rD=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idD);
+   ok('a distance\u2019s end dragged to 3 px from its other end (a snap target under that end) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rD.P[2]-rD.P[0],rD.P[3]-rD.P[1])>=0.5&&rD.u===u0D+1&&rD.l==='Move corner',[rD,u0D]);
    /* MV30: a selected perimeter, a real double-click 30 px and 20 px from dot 0 along side 0-1 adds a corner */
    for(const off of [30,20]){
      const idP=await selE('perim',[100,300,260,300,260,380]);dE=await domE();const nP0=await eE(id=>__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,idP),uP0=await eE(()=>__f.History.undo.length);
