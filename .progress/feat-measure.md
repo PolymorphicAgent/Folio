@@ -788,8 +788,14 @@ Group H, the distance's other end, the calibration checks, the notes:
 - [x] Group H done: MV31 snapAvoid('dist') returns the other end (pick() already passes it for a distance's corner drag): unit rows (the old row changed; a snapPick row for a point and a ray; both seen failing on old code) and a smoke check in group E (end B dragged to 3 px from end A, which has another distance's end under it); MV32 snapping.md and decisions.md M1 reworded; MV33 the MV20 check starts calibration through the Scale dialog's Draw a known length, asserts #status, and calls make() directly with [100,200,100.2,200] (returns null, cal, status, no dialog, no undo step); MV34 reworded. Unit 711.
 Suites: the first full browser run since round 1 (round 2's died with its agent); docs against rounds 2 and 3.
 
+## Review round 4 (the re-review's findings; decisions in the main session's scratchpad file rv160_r4_fixes.md, path in the fix round's prompt)
+Group I, a 3-corner perimeter's ends, the docs:
+- [ ] MV35 an open perimeter with 3 corners: its two ends are neighbours of each other in snapNear (as with 2 corners), so they never snap onto each other; comments, snapping.md and decisions.md M1 say the ends close a perimeter from 4 corners; unit rows and a browser row
+- [ ] MV36 files.md names snapNear and snapAvoid; extending.md names snapPick's opt.avoid; the rounds 2 and 3 docs line corrected
+Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the main session runs the full browser suite at the release, after merging main).
+
 ## Next step
-Opus re-review of the fix round (main session).
+Review round 4, group I (MV35, MV36).
 
 Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 passed, server 64 passed, browser 1331 passed (mode 3, 0 failed, 1137 s); FOLIO_PDFJS=5 FOLIO_PART=2: 586 passed. Docs checked against rounds 2 and 3 (decisions M1, snapping, status, model, extending, files): only the MV29 failed-page rule was missing from snapping.md, added. Suites and docs items of review round 3 ticked.
 
