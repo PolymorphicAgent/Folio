@@ -9,23 +9,32 @@ Object.assign(ICONS,{
 
 /* ===== Image placements (pure; unit-tested) ===== */
 const mmul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+/* The graphics state an operator list is read with: the transform, the fill and stroke alpha and the blend mode, and the
+   stack save, beginGroup and a form's start push. xfNew makes one; xfStep applies one operator to it and says whether
+   it was one of these (imagePlacements and the path walker both read lists through it). A form's matrix is tested by
+   its length, because PDF.js 5 hands it over as a Float32Array. */
+const xfNew=()=>({T:[1,0,0,1,0,0],ca:1,CA:1,BM:'',st:[]});
+function xfStep(S,f,a,OPS){
+  if(f===OPS.save||f===OPS.beginGroup) S.st.push([S.T,S.ca,S.CA,S.BM]);
+  else if(f===OPS.restore||f===OPS.endGroup||f===OPS.paintFormXObjectEnd){if(S.st.length) [S.T,S.ca,S.CA,S.BM]=S.st.pop();}
+  else if(f===OPS.transform) S.T=mmul(S.T,a);
+  else if(OPS.setGState!=null&&f===OPS.setGState){for(const [k,v] of a[0]||[]){if(k==='ca') S.ca=+v;else if(k==='CA') S.CA=+v;else if(k==='BM') S.BM=String(v||'');}}
+  else if(f===OPS.paintFormXObjectBegin){S.st.push([S.T,S.ca,S.CA,S.BM]);if(a[0]&&a[0].length===6) S.T=mmul(S.T,a[0]);}
+  else return false;
+  return true;
+}
 /* Every image a page paints, in drawing order, with the corners of the image (top-left, top-right, bottom-left,
    bottom-right) in PDF coordinates. Follows the transform through save/restore, form XObjects and groups. */
 function imagePlacements(fn,args,OPS){
-  const out=[],st=[];
-  let T=[1,0,0,1,0,0],A=1,B='';/* the transform, and the fill alpha and blend mode an image is painted with */
+  const out=[],S=xfNew();
   const add=(kind,id,M,data,pw,ph)=>{
     const P=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
-    out.push({kind,id,data:data||null,pw:pw||0,ph:ph||0,alpha:A,blend:B,q:[...P(0,1),...P(1,1),...P(0,0),...P(1,0)]});
+    out.push({kind,id,data:data||null,pw:pw||0,ph:ph||0,alpha:S.ca,blend:S.BM,q:[...P(0,1),...P(1,1),...P(0,0),...P(1,0)]});
   };
   for(let i=0;i<fn.length;i++){
-    const f=fn[i],a=args[i]||[];
-    if(f===OPS.save||f===OPS.beginGroup) st.push([T,A,B]);
-    else if(f===OPS.restore||f===OPS.endGroup||f===OPS.paintFormXObjectEnd){if(st.length) [T,A,B]=st.pop();}
-    else if(f===OPS.transform) T=mmul(T,a);
-    else if(OPS.setGState!=null&&f===OPS.setGState){for(const [k,v] of a[0]||[]){if(k==='ca') A=+v;else if(k==='BM') B=String(v||'');}}
-    else if(f===OPS.paintFormXObjectBegin){st.push([T,A,B]);if(Array.isArray(a[0])&&a[0].length===6) T=mmul(T,a[0]);}
-    else if(f===OPS.paintImageXObject) add('x',a[0],T,null,a[1],a[2]);
+    const f=fn[i],a=args[i]||[],T=S.T;
+    if(xfStep(S,f,a,OPS)) continue;
+    if(f===OPS.paintImageXObject) add('x',a[0],T,null,a[1],a[2]);
     else if(f===OPS.paintInlineImageXObject) add('inline',null,T,a[0],a[0]?.width,a[0]?.height);
     else if(f===OPS.paintImageXObjectRepeat) for(let j=0;j+1<(a[3]||[]).length;j+=2) add('x',a[0],mmul(T,[a[1],0,0,a[2],a[3][j],a[3][j+1]]),null);
   }

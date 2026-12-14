@@ -23,7 +23,7 @@ const uid=(p='x')=>p+Date.now().toString(36).slice(-4)+(uidN++).toString(36)+Mat
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const debounce=(fn,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};};
 const isMac=/Mac|iPhone|iPad|iPod/.test(navigator.platform||navigator.userAgent);
-const MOD=isMac?'⌘':'Ctrl+';
+const MOD=isMac?'⌘':'Ctrl+',MODK=isMac?'⌘':'Ctrl';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const zpx=v=>`calc(var(--z) * ${Math.round(v*1000)/1000}px)`;
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;

@@ -39,7 +39,8 @@ const TOUR_PAGES=[
     'Press E for the Eraser and rub out part of your scribble. In its options, Whole stroke removes a stroke in one touch, and [ and ] change its size. It erases Chrome’s and Opera’s pen ink too.',
     'Press M for Stamp and place an Approved stamp anywhere on the page.',
     'Open the Comments panel: it lists the comments you added, and the note this page came with.',
-    'Choose Distance (D) and measure anything. To set the scale first, open the small arrow beside Distance, choose Scale, then draw a known length on the 10 m line.']},
+    'Choose Distance (D) and measure something: ends snap to lines and corners (hold Ctrl to place freely). For the scale, open the small arrow beside Distance, choose Scale, then Draw a known length on the 10 m line.',
+    'In Select, click your measurement and drag a corner dot (Shift keeps 45 degrees); in Properties, Set the scale from this measurement.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
@@ -107,6 +108,8 @@ const tourScan=()=>tourCanvas(1275,900,(g,w,hh)=>{
   ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
   g.restore();
 },'image/jpeg',0.86);
+/* the Annotate page's practice box height; the scale line sits 14 pt above the box's bottom edge, and smoke.js's ER_BOXGAP (14+9) assumes that gap when it checks the box ends above the footer */
+const TOUR_ANNO_BOX=170;
 /* the practice box under a page's steps */
 function tourBox(c,bh,label='Practice'){
   const {pg,C,F,M,W}=c,top=c.y,x=M,w=W-2*M;
@@ -119,10 +122,10 @@ const starPath=(R,r)=>Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.P
 const TOUR_PRACTICE={
   view(c){const b=tourBox(c,84);c.pg.drawText('Here is a pelican. More are hiding further on, one of them in a scan.',{x:b.x+14,y:b.top-52,size:13,font:c.F.r,color:c.C.ink});},
   annotate(c){
-    const {pg,F,C,L}=c,b=tourBox(c,214),x=b.x+14;
+    const {pg,F,C,L}=c,b=tourBox(c,TOUR_ANNO_BOX),x=b.x+14;
     pg.drawText('Highlight this sentence: the quick brown fox jumps over the lazy dog.',{x,y:b.top-50,size:12,font:F.r,color:C.ink});
     pg.drawSvgPath(starPath(26,11),{x:x+36,y:b.top-70,color:L.rgb(.96,.73,.18),borderColor:L.rgb(.78,.53,.04),borderWidth:1});
-    const ly=b.top-172;
+    const ly=b.top-(TOUR_ANNO_BOX-14);/* the line sits 14 pt above the box's bottom edge */
     pg.drawLine({start:{x,y:ly},end:{x:x+240,y:ly},thickness:1.5,color:C.ink});
     for(const e of [x,x+240]) pg.drawLine({start:{x:e,y:ly-6},end:{x:e,y:ly+6},thickness:1.5,color:C.ink});
     pg.drawText('10 m',{x:x+108,y:ly+9,size:10,font:F.b,color:C.ink2});
