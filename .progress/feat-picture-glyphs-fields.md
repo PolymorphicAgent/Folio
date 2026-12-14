@@ -109,8 +109,22 @@
 - [x] Docs checked against the final code (README's form-fields line, files.md fieldX).
 - [ ] Merge preparation (main session).
 
+## Review round 1 (the Opus review's findings; decisions in the main session's scratchpad file rv142_r1_fixes.md, path in the fix round's prompt)
+Group A, the writer:
+- [ ] PV1 toUni's cache dropped when a font is cleared in place (blankPicFonts runs twice since step 2b, and the second pass rebuilt ToUnicode from the map before the first, bringing back deleted or redacted text); every other in-place writer checked; pdf-output.md F8; row (m4) with its set-up row
+- [ ] PV2 the auto-size rescale keeps the 4 pt floor and a positive size; status.md; the (d) row
+- [ ] PV3 the save note counts a failed picture once when the rescale runs mixedRuns again; a check
+Group B, the checks and the notes:
+- [ ] PV4 the m3 fixture gives the field's page a /Font dict of its own (pages.pdf's pages share one, so the row couldn't fail without picPage's annots walk); a set-up row; the mutation seen failing; the open question below answered
+- [ ] PV5 the PDF's own comb and size fields and the Folio choice each checked on their own appearance
+- [ ] PV6 the turned field's colour box on its real footprint
+- [ ] PV7 fo42A1, fo42A2, fo42A3
+- [ ] PV8 the pdfjsLib render check of W7(g) (or the reason it can't be reliable)
+- [ ] PV9 text-and-fonts.md: unsavableOf stays as a diagnostic
+Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full suites in both modes run at the release, after merging main with v1.6.0).
+
 ## Next step
-Opus review (main session). Never regenerate golden-v142-fields.json.
+Review round 1, group A (PV1 to PV3). Never regenerate golden-v142-fields.json.
 - Step 2b (R1 to R3): fieldAP calls `picOldAP(wr)` (streams.js) before replacing /AP: picGone over the widget's old /N, /D, /R forms with `this.picClr` swapped for a map of its own (`this.fpClr`); save.js's build calls `picOldDone(nodes)` after newFields and before twinsDone, which runs blankPicFonts with that map (fpClr) as picClr. R3 needed no new code: the only widgets that leave a saved page are fields a field object took over (App.clean.gone, recorded by build's picGone before the base pages' dropGone, and dropGone(d,...) for inserted files) and widgets on pages that leave (picPage with annots); pruneFields only takes entries out of /Fields, never a widget off a page, and Remove hidden information leaves widgets (annLeaves). Rows (m), (m2), (m3 left-out page), (m3 takeover) after the v1.4.1 redaction rows, prefix fo42. Mutations: F8 off fails (m), (m2); picGone at the base's gone annotations off fails the takeover row (and v1.4.1's RV24/RV33 rows).
 - Step 2b gotcha: mutating picPage's annots walk out (annots false) at the left-out-page call does NOT fail the (m3) Extract row, though the field's page and the text page share one pool (a set-up row checks that). Some other path clears the codes there (not found); the row stays as a guard. Open question for the review, not a bug.
 
