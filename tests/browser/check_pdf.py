@@ -1,9 +1,151 @@
 """Facts about a saved PDF, or a zip of PDFs, as JSON for the browser smoke test.
 Usage: python check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
 pic boxes ([page, x0, y0, x1, y1] in points) give the mean R, G, B inside the page's largest /Image.
+t3: Type3 fonts (glyphs, widths, ToUnicode, Tj codes); grp: transparency-group forms; inkx: {png, boxes} ink edges and column runs in pdfium's render and a screenshot.
+ap: each annotation's /AP /N stream, decoded.
 px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
 import io, json, sys, zipfile
 import pikepdf, pypdfium2 as pdfium
+
+def t3facts(pdf, pages, want_t3, want_grp):
+    """Type3 fonts (q.t3) and transparency-group forms (q.grp) found by walking the pages' resources, annotation appearances and nested forms.
+    A font is keyed by object number and generation ('n,g'); where lists where it was found ('page0', 'ap0.1', 'form:n,g')."""
+    fonts, groups, err = {}, [], []
+    def cmap(tu):
+        out = {}
+        try: txt = tu.read_bytes().decode('latin-1')
+        except Exception as e: err.append('tounicode: %s' % e); return out
+        def dec(h):
+            raw = bytes.fromhex(h)
+            return raw.decode('utf-16-be', 'surrogatepass') if len(raw) % 2 == 0 else raw.decode('latin-1')
+        import re
+        for blk in re.findall(r'beginbfchar(.*?)endbfchar', txt, re.S):
+            for a, b in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>', blk): out[int(a, 16)] = dec(b)
+        for blk in re.findall(r'beginbfrange(.*?)endbfrange', txt, re.S):
+            for a, b, c in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>', blk):
+                for k in range(int(a, 16), int(b, 16) + 1):
+                    base = dec(c); out[k] = base[:-1] + chr(ord(base[-1]) + k - int(a, 16)) if base else ''
+        return out
+    def note_font(fd, where):
+        key = '%d,%d' % fd.objgen
+        if key in fonts:
+            if where not in fonts[key]['where']: fonts[key]['where'].append(where)
+            return key
+        cps = fd.get('/CharProcs', {}); glyphs = {}
+        enc = fd.get('/Encoding', {}); diff = list(enc.get('/Differences', [])) if hasattr(enc, 'get') else []
+        names, cur = {}, 0
+        for x in diff:
+            if isinstance(x, pikepdf.Name): names[str(x)[1:]] = cur; cur += 1
+            else: cur = int(x)
+        res = fd.get('/Resources', {}); xo = res.get('/XObject', {}) if hasattr(res, 'get') else {}
+        for nm, st in cps.items():
+            code = names.get(str(nm)[1:])
+            if code is None:
+                try: code = int(str(nm)[1:])
+                except Exception: code = None
+            try: body = st.read_bytes().decode('latin-1')
+            except Exception: body = ''
+            import re
+            kind = 'd1' if re.search(r'(?<![A-Za-z0-9])d1(?![A-Za-z0-9])', body) else 'd0'
+            g = {'kind': kind, 'img': None}
+            import re
+            m = re.search(r'/(\S+) Do', body)
+            if m and ('/' + m.group(1)) in xo:
+                im = xo['/' + m.group(1)]
+                g['img'] = {'mask': bool(im.get('/ImageMask', False)), 'smask': '/SMask' in im, 'w': int(im['/Width']), 'h': int(im['/Height']), 'bpc': int(im.get('/BitsPerComponent', 0)), 'decode': '/Decode' in im}
+            g['body'] = body[:200]
+            glyphs[str(code)] = g
+        fonts[key] = {'name': str(fd.get('/Name', '')), 'basefont': str(fd.get('/BaseFont', '')), 'where': [where], 'n': len(cps),
+                      'first': int(fd.get('/FirstChar', 0)), 'last': int(fd.get('/LastChar', 0)),
+                      'widths': [float(x) for x in fd.get('/Widths', [])], 'fm': [float(x) for x in fd.get('/FontMatrix', [])],
+                      'bbox': [float(x) for x in fd.get('/FontBBox', [])], 'glyphs': glyphs,
+                      'tu': {str(k): v for k, v in cmap(fd['/ToUnicode']).items()} if '/ToUnicode' in fd else None, 'tj': [], 'codes': sorted(int(k) for k in glyphs if k != 'None')}
+        return key
+    seen_forms = set()
+    def scan(stream, res, where, depth):
+        """walk one content stream: the Tj and TJ bytes per Type3 font (Tf-aware), and the forms it draws"""
+        if depth > 8: return
+        fres = res.get('/Font', {}) if res is not None and hasattr(res, 'get') else {}
+        xres = res.get('/XObject', {}) if res is not None and hasattr(res, 'get') else {}
+        cur, st = None, []
+        try: ops = list(pikepdf.parse_content_stream(stream))
+        except Exception as e: err.append('content: %s' % e); return
+        for op in ops:
+            o, a = str(op.operator), list(op.operands)
+            if o == 'q': st.append(cur)
+            elif o == 'Q': cur = st.pop() if st else cur
+            elif o == 'Tf':
+                fd = fres.get(a[0]) if a else None
+                cur = note_font(fd, where) if fd is not None and str(fd.get('/Subtype')) == '/Type3' else None
+                if cur is not None and str(a[0]) not in fonts[cur].setdefault('rn', []): fonts[cur]['rn'].append(str(a[0]))  # the resource names a content stream shows it by
+            elif o in ('Tj', "'", '"') and cur: fonts[cur]['tj'].append(list(bytes(a[-1])))
+            elif o == 'TJ' and cur: fonts[cur]['tj'].append([c for x in a[0] if isinstance(x, pikepdf.String) for c in bytes(x)])
+            elif o == 'Do' and a and a[0] in xres:
+                fx = xres[a[0]]
+                if str(fx.get('/Subtype')) == '/Form': form(fx, res, where, depth + 1)
+    def form(fx, parent_res, where, depth):
+        key = '%d,%d' % fx.objgen
+        r = fx.get('/Resources', parent_res)
+        if '/Group' in fx and str(fx['/Group'].get('/S')) == '/Transparency' and key not in seen_forms:
+            seen_forms.add(key)
+            try: body = fx.read_bytes().decode('latin-1')
+            except Exception: body = ''
+            groups.append({'id': key, 'where': where, 'bbox': [round(float(x), 2) for x in fx.get('/BBox', [])], 'tj': body.count(' Tj') + body.count('>Tj'), 'do': body.count(' Do'),
+                           'k': bool(fx['/Group'].get('/K', False)), 'cs': str(fx['/Group'].get('/CS', '')), 'text': body[:300]})
+        if (key, where) in seen_forms: return
+        seen_forms.add((key, where))
+        for fk, fd in (r.get('/Font', {}) if hasattr(r, 'get') else {}).items():
+            if str(fd.get('/Subtype')) == '/Type3': note_font(fd, 'form:' + key)
+        scan(fx, r, 'form:' + key, depth)
+    for i, p in enumerate(pages):
+        r = p.obj.get('/Resources', {})
+        for fk, fd in (r.get('/Font', {}) if hasattr(r, 'get') else {}).items():
+            if str(fd.get('/Subtype')) == '/Type3': note_font(fd, 'page%d' % i)
+        try: scan(p, r, 'page%d' % i, 0)
+        except Exception as e: err.append('page %d: %s' % (i, e))
+        # a page's own xobject forms that no content reaches are still read below
+        for xk, fx in (r.get('/XObject', {}) if hasattr(r, 'get') else {}).items():
+            if str(fx.get('/Subtype')) == '/Form': form(fx, r, 'page%d' % i, 1)
+        for j, a in enumerate(p.obj.get('/Annots', [])):
+            try:
+                n = a['/AP']['/N']
+                if isinstance(n, pikepdf.Stream):
+                    ar = n.get('/Resources', {})
+                    for fk, fd in (ar.get('/Font', {}) if hasattr(ar, 'get') else {}).items():
+                        if str(fd.get('/Subtype')) == '/Type3': note_font(fd, 'ap%d.%d' % (i, j))
+                    form(n, ar, 'ap%d.%d' % (i, j), 1)
+            except Exception as e: err.append('annot %d.%d: %s' % (i, j, e))
+    return fonts, groups, err
+
+def inkx(doc, q, pages):
+    """q.inkx: {png (a screenshot of page 0, optional), boxes: [[page, x0, y0, x1, y1] in pt from the top-left]}.
+    Per box the ink edges (left, right, in pt from the box's left) and the column runs (runs closer than 1 pt merged), in pdfium's render of the page
+    and, when a screenshot is given, in the screenshot at the same scale. Ink is a pixel differing from the band's own background (the median of its corners) by more than 40."""
+    from PIL import Image
+    c = q['inkx']; sh = Image.open(c['png']).convert('RGB') if c.get('png') else None
+    def edges(im, x0, y0, x1, y1, sc):
+        im = im.crop((int(round(x0 * sc)), int(round(y0 * sc)), int(round(x1 * sc)), int(round(y1 * sc)))); w, h = im.size
+        if not w or not h: return {'l': None, 'r': None, 'runs': [], 'n': 0}
+        px = im.load(); cs = sorted(px[x, y] for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)))
+        bg = tuple(sorted(v[k] for v in cs)[1] for k in range(3))
+        cols = [any(max(abs(px[x, y][k] - bg[k]) for k in range(3)) > 40 for y in range(h)) for x in range(w)]
+        runs, st = [], None
+        for x in range(w + 1):
+            on = x < w and cols[x]
+            if on and st is None: st = x
+            if not on and st is not None:
+                a, b = st / sc, x / sc
+                if runs and a - runs[-1][1] < 1: runs[-1][1] = b
+                else: runs.append([a, b])
+                st = None
+        return {'l': round(runs[0][0], 2) if runs else None, 'r': round(runs[-1][1], 2) if runs else None, 'runs': [[round(a, 2), round(b, 2)] for a, b in runs], 'n': sum(cols)}
+    out = []
+    for pi, x0, y0, x1, y1 in c['boxes']:
+        pg = doc[pi]; pw = pg.get_size()[0]
+        sc = sh.width / pw if sh is not None else 2
+        fi = pg.render(scale=sc).to_pil().convert('RGB')
+        out.append({'file': edges(fi, x0, y0, x1, y1, sc), 'shot': edges(sh, x0, y0, x1, y1, sc) if sh is not None else None})
+    return out
 
 def facts(data, q):
     pdf = pikepdf.open(io.BytesIO(data))
@@ -91,6 +233,13 @@ def facts(data, q):
         f['gsbm'] = [{str(k): str(v.get('/BM', '')) for k, v in (p.obj.get('/Resources', {}).get('/ExtGState', {}) or {}).items()} for p in pages]
     if q.get('cs'):  # per page: its content streams, decoded, in order (latin-1 text)
         f['cs'] = [[x.read_bytes().decode('latin-1') for x in (list(c) if isinstance(c, pikepdf.Array) else [c])] if (c := p.obj.get('/Contents')) is not None else [] for p in pages]
+    if q.get('ap'):  # per page: each annotation's normal appearance stream, decoded (latin-1 text), or None
+        def apn(a):
+            try:
+                n = a['/AP']['/N']
+                return n.read_bytes().decode('latin-1') if isinstance(n, pikepdf.Stream) else None
+            except Exception: return None
+        f['ap'] = [[apn(a) for a in p.obj.get('/Annots', [])] for p in pages]
     if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
         f['pop'] = []
         for pg in pages:
@@ -150,6 +299,18 @@ def facts(data, q):
             pim = max(ims, key=lambda i: i.width * i.height).as_pil_image().convert('RGB'); sc = pim.width / (mb[2] - mb[0])
             b = pim.crop((int(x0 * sc), int(y0 * sc), max(int(x0 * sc) + 1, int(x1 * sc)), max(int(y0 * sc) + 1, int(y1 * sc)))).resize((1, 1), 1).getpixel((0, 0))
             f['pic'].append(list(b))
+    if q.get('t3') or q.get('grp'):  # Type3 fonts and transparency-group forms, see t3facts
+        try:
+            fn, gr, er = t3facts(pdf, pages, q.get('t3'), q.get('grp'))
+            if q.get('t3'): f['t3'] = fn
+            if q.get('grp'): f['grp'] = gr
+            f['err'] = er
+            for e in er: print('check_pdf: ' + e, file=sys.stderr)
+        except Exception as e:
+            print('check_pdf t3: %r' % e, file=sys.stderr); f['err'] = [repr(e)]
+    if q.get('inkx'):
+        try: f['inkx'] = inkx(doc, q, pages)
+        except Exception as e: print('check_pdf inkx: %r' % e, file=sys.stderr); f['inkx'] = []; f.setdefault('err', []).append(repr(e))
     if q.get('cmp'):
         # screen vs file: the mean colour of each box (in points) in a screenshot of the page (q.cmp.png) and in pdfium's render at its scale
         from PIL import Image

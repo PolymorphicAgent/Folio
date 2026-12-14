@@ -181,6 +181,106 @@ function stdText(s,ok){
   for(const g of graphemes(s)){const r=stdCluster(g,ok);if(r===null){text+='?';n++;}else text+=r;}
   return {text,n};
 }
+/* What becomes a picture (v1.4.1): a line cut into units. has(g) says a font the object is written with holds the cluster g (default: the standard fonts).
+   A unit is {k:'text'|'pic'|'gap', s (the text, logical), d (the string drawn on the canvas), rtl (true for a right-to-left stretch)}; what isn't drawn at all is left out.
+   The rules apply in this order: controls and invisibles, a right-to-left stretch, a shaping run, a gap, a cluster no font holds (a picture), text.
+   Folio writes glyphs one by one without shaping, so a script that needs shaping or runs right to left is always a picture, whatever the fonts hold. */
+const PU_RTL_SC=['Hebr','Arab','Syrc','Thaa','Nkoo','Samr','Mand','Adlm','Rohg','Mend','Phnx','Armi','Avst','Prti','Phli','Phlp','Lydi','Nbat','Palm','Hatr','Cprt','Sogd','Sogo','Elym','Chrs','Yezi','Mani','Orkh','Hung','Merc','Mero','Khar'];
+const PU_SHAPE_SC=['Deva','Beng','Guru','Gujr','Orya','Taml','Telu','Knda','Mlym','Sinh','Thai','Laoo','Khmr','Mymr','Tibt','Mong','Java','Bali','Sund','Batk','Bugi','Cham','Kthi','Limb','Lana','Talu','Tale','Tavt','Lepc','Rjng','Saur','Kali','Phag','Brah','Takr','Cakm','Shrd','Gran','Newa','Sidd','Khoj','Modi','Tirh','Ahom','Bhks','Marc','Gonm','Soyo','Zanb','Diak','Kawi','Sind'];
+const puSc=(names,prop)=>names.filter(n=>{try{new RegExp('\\p{'+prop+'='+n+'}','u');return true;}catch(e){return false;}});/* a browser that doesn't know a script name leaves it out instead of failing the whole page */
+const PU_RX={
+  rtlSc:new RegExp('[\\p{sc='+puSc(PU_RTL_SC,'sc').join('}\\p{sc=')+'}]','u'),/* a letter of these scripts is strong R or AL */
+  rtlPunct:/[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u061B\u061F\u0640\u066D\u06D4\u07FA\uFDFC]/,/* strong R or AL outside the letters: the Arabic tatweel and rial sign are Common, not Arabic, to the script test */
+  an:/[\u0600-\u0605\u0660-\u0669\u066B\u066C\u06DD\u08E2\u{10E60}-\u{10E7E}]/u,/* Arabic-indic digits and signs (bidi class AN) */
+  letter:/[\p{L}\p{Nl}\u200E]/u,
+  shape:new RegExp('[\\p{sc='+puSc(PU_SHAPE_SC,'sc').join('}\\p{sc=')+'}]','u'),/* starts a shaping run: the Script property, so CJK punctuation, U+202F and combining accents (Common or Inherited) don't */
+  shapeOf:puSc(PU_SHAPE_SC,'sc').map(x=>({sc:new RegExp('[\\p{sc='+x+'}]','u'),scx:new RegExp('[\\p{scx='+x+'}]','u')})),/* scx only extends a run that has started, so a danda after a Devanagari letter still joins */
+  gone:/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u2060\uFEFF\u2028\u2029]/g,/* never drawn, whatever the context */
+  bidi:/^[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* a bidi control: dropped outside a stretch, kept for drawing inside one */
+  explicit:/^[\u200F\u061C\u202A-\u202E\u2066-\u2069]$/,/* the ones that make the rest of the line one stretch */
+  gap:/^[\u1680\u2000-\u200A\u202F\u205F\u3000]$/,
+  space:/^[\p{Zs}\t\n]+$/u
+};
+/* Whether a cluster holds a code point of a script that needs shaping or runs right to left: no font is "had" for it, because Folio writes glyphs one by one (v1.4.1, Q6) */
+const picShaped=g=>{g=String(g);if(g.length===1&&g.charCodeAt(0)<0x590) return false;return /[\u0590-\uFFFF\u{10000}-\u{10FFFF}]/u.test(g)&&(PU_RX.shape.test(g)||PU_RX.rtlSc.test(g)||PU_RX.rtlPunct.test(g)||PU_RX.an.test(g));};
+function picUnits(line,has){
+  line=String(line??'');
+  if(!line) return [];
+  has=has||(g=>stdCluster(g)!==null);
+  const quick=stdText(line);
+  if(quick.n===0) return quick.text===''?[]:[{k:'text',s:line,d:line,rtl:false}];/* WinAnsi text and its invisible joiners: one unit, no more work */
+  const R=PU_RX,C=[];
+  for(const g0 of graphemes(line)){
+    const g=g0.replace(R.gone,m=>'');/* "\r\n" keeps its "\n" */
+    if(g==='') continue;
+    let r=false,L=false;
+    for(const ch of g){
+      if(R.an.test(ch)||(R.rtlSc.test(ch)&&/\p{L}/u.test(ch))||R.rtlPunct.test(ch)) r=true;
+      else if(R.letter.test(ch)) L=true;
+    }
+    C.push({g,r,L,b:R.bidi.test(g),x:R.explicit.test(g),w:R.space.test(g)});
+  }
+  /* the right-to-left stretch: from the first strong R, AL or AN character to just before the first strong L after the last one (or the line's end), or to the line's end after an explicit control; trailing whitespace stays out. At most one per line. */
+  let a=-1,b=-1;
+  const fr=C.findIndex(c=>c.r),fx=C.findIndex(c=>c.x);
+  if(fr>=0||fx>=0){
+    a=fr<0?fx:fx<0?fr:Math.min(fr,fx);
+    if(fx>=0) b=C.length;
+    else{
+      let last=C.length-1;while(!C[last].r) last--;
+      b=last+1;while(b<C.length&&!C[b].L) b++;
+    }
+    while(b>a&&C[b-1].w) b--;
+    if(b<=a||C.slice(a,b).every(c=>c.b||c.w)) a=b=-1;
+  }
+  const out=[],add=(k,s,d,rtl)=>{
+    const t=out[out.length-1];
+    if(t&&t.k===k&&(k==='text'||k==='gap')){t.s+=s;t.d+=d;return;}
+    out.push({k,s,d,rtl:!!rtl});
+  };
+  for(let i=0;i<C.length;i++){
+    if(i===a){
+      const s=C.slice(a,b).map(c=>c.g).join('').replace(/[\t\n]/g,' ');
+      out.push({k:'pic',s,d:s,rtl:true});
+      i=b-1;continue;
+    }
+    const c=C[i],g=c.g;
+    if(c.b) continue;
+    if(R.gap.test(g)){add('gap',g,g);continue;}
+    if(g==='\t'||g==='\n'||g===' '){add('text',g,g);continue;}
+    if(R.shape.test(g)){
+      const rx=R.shapeOf.find(x=>x.sc.test(g)).scx;let j=i;
+      while(j+1<C.length&&(a<0||j+1<a||j+1>=b)&&!C[j+1].b&&rx.test(C[j+1].g)) j++;
+      const s=C.slice(i,j+1).map(x=>x.g).join('');
+      out.push({k:'pic',s,d:s,rtl:false});i=j;continue;
+    }
+    if(has(g)) add('text',g,g);else out.push({k:'pic',s:g,d:g,rtl:false});
+  }
+  return out;
+}
+/* The distinct strings drawn as pictures in a text (one line at a time), in the order they first appear: the panel's note */
+function picturesOf(s,has){
+  const seen=new Set(),out=[];
+  for(const ln of String(s??'').split('\n')) for(const u of picUnits(ln,has)) if(u.k==='pic'&&!seen.has(u.s)){seen.add(u.s);out.push(u.s);}
+  return out;
+}
+/* What a picture's text is (its ToUnicode entry), one unit's text in logical order: NFC; variation selectors, tag characters and the controls and
+   invisibles of picUnits removed; space-like characters as U+0020; a ZWJ or ZWNJ at the end dropped (PDF.js drops a text that ends in a format
+   character); no whitespace at the start (PDF.js takes the glyph for a space) */
+function picText(s){
+  return picTail(picBase(s)).replace(/^\s+/,'');
+}
+/* The part of picText that holds for any piece of a text: NFC, the removals and Zs as U+0020, with joiners and whitespace kept (a cluster's text) */
+function picBase(s){
+  return String(s??'').replace(PU_RX.gone,'').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu,'').normalize('NFC').replace(/[\p{Zs}]/gu,' ');
+}
+/* A glyph's text without the ZWJ and ZWNJ at its end (a joiner inside it stays) */
+const picTail=t=>t.replace(/[\u200C\u200D]+$/,'');
+/* Characters a right-to-left run mirrors (Bidi_Mirrored): the readers mirror them back when they extract the text, so a picture's text holds them as drawn */
+const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u208E\u2264\u2265\u226A\u226B\u2208\u220B\u2282\u2283\u2286\u2287\u227A\u227B\u2308\u2309\u230A\u230B\u2329\u232A\u27E6\u27E7\u27E8\u27E9\u27EA\u27EB\u3008\u3009\u300A\u300B\u300C\u300D\u300E\u300F\u3010\u3011\u3014\u3015\u3016\u3017\u3018\u3019\u301A\u301B\uFF08\uFF09\uFF3B\uFF3D\uFF5B\uFF5D\uFF1C\uFF1E';
+function mirrorRtl(s){
+  return String(s??'').replace(/[^]/gu,ch=>{const i=MIRRORS.indexOf(ch);return i<0?ch:MIRRORS[i^1];});
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -336,11 +436,27 @@ function annGone(ctx,r,isG){
   const a=pLook(ctx,r,PDFLib.PDFDict);
   return !!a&&(isG(a.get(pNm('IRT')))||pName(a.get(pNm('Subtype')))==='Popup'&&isG(a.get(pNm('Parent'))));
 }
-/* Comments of the file that were deleted in Folio, before copying pages out of it */
-function dropGone(d,id,gone){
-  if(!gone.size) return;
+/* Does an annotation leave the file before the writer's page loop (RV33): deleted in Folio (annGone), or taken out by the Remove hidden information
+   options fixAnnots applies (every annotation that isn't a Widget or a Link; a FileAttachment) */
+function annLeaves(ctx,r,isG,clean){
+  if(annGone(ctx,r,isG)) return true;
+  if(!clean.annots&&!clean.files) return false;
+  const a=pLook(ctx,r,PDFLib.PDFDict);
+  if(!a) return false;
+  const sub=pName(a.get(pNm('Subtype')));
+  return !!(clean.annots&&sub!=='Widget'&&sub!=='Link'||clean.files&&sub==='FileAttachment');
+}
+/* Comments of the file that were deleted in Folio (and the annotations Remove hidden information takes out), before copying pages out of it */
+function dropGone(d,id,gone,rec,clean={}){
+  if(!gone.size&&!clean.annots&&!clean.files) return;
   const {PDFArray,PDFRef}=PDFLib,ctx=d.context,isG=r=>r instanceof PDFRef&&gone.has(annKey(id,r));
-  for(const pg of d.getPages()){const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);if(arr) pg.node.set(pNm('Annots'),ctx.obj(arr.asArray().filter(r=>!annGone(ctx,r,isG))));}
+  for(const pg of d.getPages()){
+    const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+    if(!arr) continue;
+    const all=arr.asArray(),go=all.filter(r=>annLeaves(ctx,r,isG,clean));
+    if(go.length&&rec) rec(ctx,go);/* the pictures their appearances draw (streams.js picGone), before they leave */
+    pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+  }
 }
 /* An output page's annotations: /P is the page, links point at pages in this file (or go), and Remove hidden info applies */
 function fixAnnots(ctx,pg,{num,ref,names,clean={},isGone=null}){
@@ -508,18 +624,46 @@ class PageOps{
     if(!a) return;
     this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
-  /* Lines and baselines come from layoutText, as on screen; never re-wrapped */
+  /* Lines and baselines come from layoutText, as on screen; never re-wrapped. One loop for every font an object is written in (standard, the PDF's own, a
+     twin) and for pictures (v1.4.1): a line with nothing to picture is written as it always was; a line with pictures, gaps or invisible characters
+     is cut into runs (mixedRuns), each with its own Tm. */
   async text(o,v){
-    const L=layoutText(o),f=await this.w.font(o),sz=o.size;
-    let s='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
+    /* a picture under opacity or a blend: the whole object is a transparency group (glyphs.js), whose fonts are its own */
+    return this.picWrap(o,v,this.picGroupWanted(o),g=>this.textBody(o,v,g));
+  }
+  async textBody(o,v,grp){
+    const I0=PdfFonts.use(o),pr=I0&&this.pdfFont(I0,o.text),I=pr?I0:null,T=PdfFonts.twinOf(o),own=!!(I||T);
+    const L=layoutText(o),f=await this.w.font(o),sz=o.size,has=own?hasFor(I,T):undefined,std=ch=>Measure.w(ch,{...o,pf:undefined,tw:undefined});
+    let s=grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v));
     if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
-    s+='BT\n'+pdfFill(o.color||'#000')+`${this.font(f)} ${nf(sz)} Tf\n`;
-    L.lines.forEach((line,i)=>{
-      const t=this.w.clean(f,line.replace(/\s+$/,''));
-      if(!t) return;
-      const lw=f.widthOfTextAtSize(t,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
-      s+=`1 0 0 -1 ${nf(x)} ${nf(baselineOf(o,i))} Tm ${f.encodeText(t).toString()} Tj\n`;
-    });
+    const tf=`${this.font(f)} ${nf(sz)} Tf`,st={cur:own?null:tf};
+    s+='BT\n'+pdfFill(o.color||'#000')+(own?'':tf+'\n');
+    for(let i=0;i<L.lines.length;i++){
+      const t=L.lines[i].replace(/\s+$/,'');
+      if(!t) continue;
+      const us=picUnits(t,has),y=nf(baselineOf(o,i));
+      if(!us.length) continue;/* nothing but characters that aren't drawn */
+      const plain=us.length===1&&us[0].k==='text'&&us[0].s===t;
+      if(plain&&own){
+        const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0);
+        let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
+        st.cur=null;
+      }
+      else if(plain){
+        const tt=this.w.clean(f,t);
+        if(!tt) continue;
+        const lw=f.widthOfTextAtSize(tt,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        if(st.cur!==tf){s+=tf+'\n';st.cur=tf;}
+        s+=`1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(tt).toString()} Tj\n`;
+      }
+      else{
+        const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:o.kern||'none'});
+        const x0=o.align==='center'?(o.w-M.w)/2:o.align==='right'?o.w-L.pad-M.w:L.pad;
+        s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
+      }
+    }
+    if(grp) return s+'ET\nQ\n';
     this.s+=s+'ET\nQ\n';
   }
   patch(o,v){
@@ -594,15 +738,28 @@ class PageOps{
   async stamp(o,v){
     if(o.kind==='image') return this.image({...o,crop:null,flipH:false,flipV:false},v);
     const W=o.w,H=o.h,c=o.color||'#C62828',sw=Math.max(0.8,H*0.055),two=!!o.sub,pad=H*0.24,fs=two?H*0.42:H*0.56,ss=H*0.2;
-    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'});
-    const line=(f,size,text,base,len)=>{
-      const t=this.w.clean(f,text||'');
-      if(!t) return '';
-      const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
-      return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+    const fb=await this.w.font({font:'sans',bold:true}),fr=await this.w.font({font:'sans'}),has=hasFor(null,null);
+    /* a line is written as it always was unless it holds pictures, gaps or characters that aren't drawn (then a Tm per run, scaled by Tz, v1.4.1) */
+    const plainOf=text=>{const us=picUnits(String(text||''),has);return us.length===1&&us[0].k==='text'&&us[0].s===String(text||'');};
+    const line=async(f,size,text,base,len,bold)=>{
+      if(plainOf(text)){
+        const t=this.w.clean(f,text||'');
+        if(!t) return '';
+        const nat=f.widthOfTextAtSize(t,size),tz=len&&nat>0?len/nat*100:100,wd=nat*tz/100;
+        return `BT ${this.font(f)} ${nf(size)} Tf ${nf(tz)} Tz 1 0 0 -1 ${nf(W/2-wd/2)} ${nf(base)} Tm ${f.encodeText(t).toString()} Tj ET\n`;
+      }
+      if(!picUnits(String(text||''),has).length) return '';
+      const M=await mixedRuns(String(text),{w:this.w,o:{font:'sans',bold},f,size,I:null,T:null}),nat=M.w,tz=len&&nat>0?len/nat*100:100,x0=W/2-nat*tz/100/2;
+      const ops=this.runLine(M.runs,{f,fs:size,I:null,pr:null,T:null,st:{cur:null}},dx=>`1 0 0 -1 ${nf(x0+dx*tz/100)} ${nf(base)} Tm `);
+      return ops?`BT ${nf(tz)} Tz\n${ops}ET\n`:'';
     };
-    this.s+='q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
-      +line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad)+(two?line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0):'')+'Q\n';
+    const want=!PicG.off&&(o.opacity<1||this._bm)&&[o.text,o.sub].some(t=>picUnits(String(t||''),has).some(u=>u.k==='pic'));
+    await this.picWrap({...o,size:fs},v,want,async grp=>{
+      const s=(grp?'q\n':'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v)))+pdfStroke(c)+pdfFill(c)+`${nf(sw)} w\n`+roundRectOps(sw/2,sw/2,W-sw,H-sw,H*0.16)+'S\n'
+        +await line(fb,fs,o.text,two?H*0.5:H*0.69,W-2*pad,true)+(two?await line(fr,ss,o.sub,H*0.82,o.r2?Math.min(W-2*pad,o.r2*ss):0,false):'')+'Q\n';
+      if(grp) return s;
+      this.s+=s;
+    });
   }
   redact(o,v){/* an applied redaction: black */
     let s='q 0 0 0 rg\n';
@@ -721,7 +878,7 @@ class PdfWriter{
     g.done();
   }
   async build(pages){
-    const {PDFDocument,PDFDict,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
+    const {PDFDocument,PDFDict,PDFArray,PDFNumber,PDFRef,degrees}=PDFLib,clean=App.clean||{};
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
@@ -750,7 +907,11 @@ class PdfWriter{
       if(!rep) first.set(key,i);
       return {p,kind:rep?'repeat':p.src===base?'base':'copy'};
     });
-    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){dropGone(d,id,gone);destsToIdx(d);prepped.add(d);}};
+    const gone=new Set((App.clean?.gone||[]).map(g=>g.id)),prepped=new Set(),prep=(d,id)=>{if(!prepped.has(d)){
+      dropGone(d,id,gone,(c,l)=>this.picGone(c,l),clean);destsToIdx(d);prepped.add(d);
+      /* a copied source's pages that no copy uses leave with their pool codes (RV36); copyPages takes each pool font whole */
+      if(id!==base){const used=new Set(plan.filter(s=>s.p.src===id).map(s=>s.p.si)),pgs=d.getPages();for(let i=0;i<pgs.length;i++) if(!used.has(i)) this.picPage(pgs[i].node,d.context,true);}
+    }};
     for(const id of ids){
       const list=plan.filter(s=>s.kind==='copy'&&s.p.src===id);
       if(!list.length) continue;
@@ -805,6 +966,18 @@ class PdfWriter{
       const pg=(await doc.copyPages(d,[p.si]))[0],n0={...this.notes};
       try{if(!(await this.inPlace(pg,p,true))) this.recordOut(pg);}catch(e){console.warn('Folio: a left-out page could not be read for redaction',e);}
       this.notes=n0;
+    }
+    if(base!=null&&(gone.size||clean.annots||clean.files)) for(const pg of orig){/* the base document's gone annotations leave now, on every page of it (a page left out too), so the font scan no longer counts their appearances as drawing */
+      const arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
+      if(!arr) continue;
+      const all=arr.asArray(),isG=r=>r instanceof PDFRef&&gone.has(annKey(base,r)),go=all.filter(r=>annLeaves(ctx,r,isG,clean));
+      if(!go.length) continue;
+      this.picGone(ctx,go);
+      pg.node.set(pNm('Annots'),ctx.obj(all.filter(r=>!go.includes(r))));
+    }
+    {/* the base document's pages that left (deleted, or left out of a partial save) give up the pool codes of their fonts, comments included (RV36) */
+      const kept=new Set(plan.filter(s=>s.kind==='base').map(s=>s.pg.ref.tag));
+      for(const pg of orig) if(!kept.has(pg.ref.tag)) this.picPage(pg.node,ctx,true);
     }
     this.dropGone(plan.map(s=>s.pg.node));/* pictures a redaction took out leave pages that only list them (streams.js) */
     /* A flat page tree in the new order */
