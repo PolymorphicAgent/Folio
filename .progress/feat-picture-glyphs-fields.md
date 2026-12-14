@@ -115,20 +115,22 @@ Group A, the writer:
 - [x] PV2 the auto-size rescale keeps the 4 pt floor and a positive size; status.md; the (d) row
 - [x] PV3 the save note counts a failed picture once when the rescale runs mixedRuns again; a check
 Group B, the checks and the notes:
-- [ ] PV4 the m3 fixture gives the field's page a /Font dict of its own (pages.pdf's pages share one, so the row couldn't fail without picPage's annots walk); a set-up row; the mutation seen failing; the open question below answered
-- [ ] PV5 the PDF's own comb and size fields and the Folio choice each checked on their own appearance
-- [ ] PV6 the turned field's colour box on its real footprint
-- [ ] PV7 fo42A1, fo42A2, fo42A3
-- [ ] PV8 the pdfjsLib render check of W7(g) (or the reason it can't be reliable)
-- [ ] PV9 text-and-fonts.md: unsavableOf stays as a diagnostic
+- [x] PV4 the m3 fixture gives the field's page a /Font dict of its own (pages.pdf's pages share one, so the row couldn't fail without picPage's annots walk); a set-up row; the mutation seen failing; the open question below answered
+- [x] PV5 the PDF's own comb and size fields and the Folio choice each checked on their own appearance
+- [x] PV6 the turned field's colour box on its real footprint
+- [x] PV7 fo42A1, fo42A2, fo42A3
+- [x] PV8 the pdfjsLib render check of W7(g) (or the reason it can't be reliable)
+- [x] PV9 text-and-fonts.md: unsavableOf stays as a diagnostic
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full suites in both modes run at the release, after merging main with v1.6.0).
 
 ## Next step
-Review round 1, group B (PV4 to PV9). Never regenerate golden-v142-fields.json.
+Review round 1, group B is done; the main session's release preparation follows. Never regenerate golden-v142-fields.json.
 - Step 2b (R1 to R3): fieldAP calls `picOldAP(wr)` (streams.js) before replacing /AP: picGone over the widget's old /N, /D, /R forms with `this.picClr` swapped for a map of its own (`this.fpClr`); save.js's build calls `picOldDone(nodes)` after newFields and before twinsDone, which runs blankPicFonts with that map (fpClr) as picClr. R3 needed no new code: the only widgets that leave a saved page are fields a field object took over (App.clean.gone, recorded by build's picGone before the base pages' dropGone, and dropGone(d,...) for inserted files) and widgets on pages that leave (picPage with annots); pruneFields only takes entries out of /Fields, never a widget off a page, and Remove hidden information leaves widgets (annLeaves). Rows (m), (m2), (m3 left-out page), (m3 takeover) after the v1.4.1 redaction rows, prefix fo42. Mutations: F8 off fails (m), (m2); picGone at the base's gone annotations off fails the takeover row (and v1.4.1's RV24/RV33 rows).
-- Step 2b gotcha: mutating picPage's annots walk out (annots false) at the left-out-page call does NOT fail the (m3) Extract row, though the field's page and the text page share one pool (a set-up row checks that). Some other path clears the codes there (not found); the row stays as a guard. Open question for the review, not a bug.
+- Step 2b gotcha, answered (PV4): pages.pdf's six pages share one /Font dict, and pdf-lib adds the pool font to it in place, so the field's page listed the pool font itself and picPage recorded its codes from the resources alone. The m3 row now opens pages-ownfont.pdf (page.py: every page a /Font dict of its own), its set-up row checks that the pool font's `where` has no 'page1', and the mutation (save.js:980 picPage(...,false)) now fails the row ({img:2, tu:[1,1]}).
 
 - Review round 1 group A: PV1 blankPicFonts drops `this.tus` for the font it cleared (the only in-place writer of /CharProcs, /Resources, /ToUnicode; the others build clones with new refs), pdf-output.md F8; row (m4) plus set-up row. PV2 the rescale is `fit>0` and floors at 4 pt (status.md); row 'stays at the 4 pt floor'. A field narrower than 4 pt: fit<=0 skips the rescale, no row (Forms' minimum size isn't below it; not built). PV3 the first mixedRuns' note count is restored before the second; no value triggers the rescale under picForce (a failed picture is a narrower '?'), so the net row passes without the fix too and is labelled a guard. Seen failing on the old code: m4 and the floor row. Part 2 610 passed, unit 723.
+
+- Review round 1 group B: PV4 above. PV5 check_pdf's `ap` also returns `apr` (each annotation's rectangle) so a widget's own appearance is found by its rectangle; rows for the comb (pool Tf, one Tm in each of its four 30 pt cells, rather than Tm's 30 pt apart, which differ with the characters' widths), the size dropdown and the Folio choice (own Type3 font, ToUnicode with their emoji/Han), and the comb's emoji cell colour against the same cell saved with 'ABCD'. PV6 the turned field's box is [0,364,174,386,320]. PV7 fo42A1..3. PV8 a fresh pdfjsLib render of the saved bytes (base64 into the page, as the text box row does) after the Folio-canvas check. PV9 text-and-fonts.md line 53.
 
 ## Gotchas
 - Anything new that records pool codes for clearing (F8's second pass included) records only codes the font has a `g<n>` procedure for. Pools use codes 1-31 and 33-255, and /Widths covers code 32 with a 0 width but no procedure, so a code range taken from /FirstChar and /Widths makes picBlank refuse the whole font (v1.4.1 round 6, RV39). Test pools of 33 glyphs or more as well as small ones.

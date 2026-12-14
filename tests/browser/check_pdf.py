@@ -223,6 +223,7 @@ def facts(data, q):
                 return n.read_bytes().decode('latin-1') if isinstance(n, pikepdf.Stream) else None
             except Exception: return None
         f['ap'] = [[apn(a) for a in p.obj.get('/Annots', [])] for p in pages]
+        f['apr'] = [[[round(float(x), 1) for x in a.get('/Rect', [])] for a in p.obj.get('/Annots', [])] for p in pages]  # the same annotations' rectangles, to find a widget's own appearance
     if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
         f['pop'] = []
         for pg in pages:

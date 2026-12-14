@@ -116,6 +116,11 @@ import pikepdf
 with pikepdf.open(os.path.join(D, 'sharedimg.pdf'), allow_overwriting_input=True) as sp:
     sp.pages[1].obj.Resources = sp.make_indirect(sp.pages[0].obj.Resources)
     sp.save(os.path.join(D, 'sharedimg.pdf'))
+# pages.pdf's six pages share one /Font dictionary (reportlab); pages-ownfont.pdf gives every page a /Font dictionary of its own (the same fonts), so a font added to one page's list stays off the others'
+with pikepdf.open(os.path.join(D, 'pages.pdf')) as sp:
+    for pg in sp.pages:
+        pg.obj.Resources.Font = sp.make_indirect(pikepdf.Dictionary({k: v for k, v in pg.obj.Resources.Font.items()}))
+    sp.save(os.path.join(D, 'pages-ownfont.pdf'))
 # A page whose logo is drawn only by a form XObject without /Resources of its own (it uses the page's), next to a photo
 fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
 def _img(w, h, rgb):
