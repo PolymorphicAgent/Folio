@@ -798,7 +798,7 @@ Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (t
 ## Next step
 Review round 4: group I is committed; next, the suites agent's run.
 
-Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 passed, server 64 passed, browser 1331 passed (mode 3, 0 failed, 1137 s); FOLIO_PDFJS=5 FOLIO_PART=2: 586 passed. Docs checked against rounds 2 and 3 (decisions M1, snapping, status, model, extending, files): only the MV29 failed-page rule was missing from snapping.md, added. Suites and docs items of review round 3 ticked.
+Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 passed, server 64 passed, browser 1331 passed (mode 3, 0 failed, 1137 s); FOLIO_PDFJS=5 FOLIO_PART=2: 586 passed. Docs checked against rounds 2 and 3 (decisions M1, snapping, status, model, extending, files): only the MV29 failed-page rule was missing from snapping.md, added; files.md and extending.md were also missing snapNear, snapAvoid and opt.avoid (found in round 4, MV36, added). Suites and docs items of review round 3 ticked.
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
