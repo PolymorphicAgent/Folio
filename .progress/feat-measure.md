@@ -779,8 +779,16 @@ Group G, docs:
 
 - [x] Group G done: MV23, MV25, MV26 reworded as decided; MV27 comment in tour.js names ER_BOXGAP (14+9) (no shared constant). All four were real.
 
+## Review round 3 (the re-review's findings; decisions in the main session's scratchpad file rv160_r3_fixes.md, path in the fix round's prompt)
+Group H, the distance's other end, the calibration checks, the notes:
+- [ ] MV31 snapAvoid for a distance returns its other end (a dragged end never lands on it); unit rows and a browser row
+- [ ] MV32 snapping.md: an open perimeter's ends aren't neighbours of each other unless it has 2 corners; a distance's end avoids its other end
+- [ ] MV33 calibration started through the real UI path, #status checked after the snapped wobble; a direct make() check that fails without its guard
+- [ ] MV34 the MV30 lines say: not reproduced, cause unknown, the two checks are controls
+Suites: the first full browser run since round 1 (round 2's died with its agent); docs against rounds 2 and 3.
+
 ## Next step
-Review round 2 is finished; the main session runs the final checks.
+Review round 3, group H (MV31 to MV34).
 
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
