@@ -1017,6 +1017,7 @@ class PdfWriter{
     for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */
     await this.fillFields();
     await this.newFields(plan);
+    this.picOldDone(plan.map(s=>s.pg.node));/* a replaced field value's old pictures leave the pool fonts (F8) */
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
     cleanDoc(ctx,cat,pastedBase);
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);

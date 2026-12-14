@@ -5222,6 +5222,55 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    {const tU=s=>rdStreams(R5.f2).filter(z=>new RegExp('<(?:[0-9A-F]{4})*'+s+'(?:[0-9A-F]{4})*>','i').test(z)).length,t2=String(R5.F2.text?.[0]||'');
     ok('the vowelled Arabic word and the Hindi word with an anusvara are marked in the middle, short of the end of their advance: the setup found both boxes',!!R5.bz&&!!R5.be&&/Nu/.test(t2)&&/La/.test(t2),[R5.bz,R5.be,t2.slice(0,80)]);
     ok('a mark on the head of a split picture takes its tail too: no ToUnicode entry holds the marks, the Arabic base letters or the anusvara, and pdfium reads none of the two words',tU('064E')===0&&tU('064B')===0&&tU('0902')===0&&!t2.includes('\u064E')&&!t2.includes('\u0902')&&!t2.includes('\u0645')&&!t2.includes('\u0939')&&/Mu/.test(t2)&&/Ka/.test(t2),[tU('064E'),tU('064B'),tU('0902'),t2.slice(0,100)]);}
+   /* ----- A replaced field value's old pictures (v1.4.2, F8, R1 to R3) ----- */
+   {
+    const fo42EM='\u{1F600}',fo42ZH='\u4E2D',fo42AR='\u0645\u0631\u062D\u0628\u0627',fo42JA='\u65E5\u672C',fo42Val='x'+fo42EM+' '+fo42ZH+' y';
+    const fo42In=(fp,t)=>{const h=rdHex(t);return rdStreams(fp).filter(z=>new RegExp('<(?:[0-9A-F]{4})*'+h+'(?:[0-9A-F]{4})*>','i').test(z)).length;};
+    /* the first file: a pictured Arabic word on page 1 (and a Japanese word to mark), a Folio text field with emoji and Chinese on page fp (0 or 1) */
+    const fo42Make=async(tag,fp,ja)=>{
+     await rdOpen(path.join(D7,'pages.pdf'),6);
+     await e17(([A,J,V,F])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+      const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+      P[0].objs=[mk(P[0],'Alpha '+A,220)];if(J) P[0].objs.push(mk(P[0],'Zeta '+J,300));
+      P[F].objs.push({id:'fo42f',type:'field',kind:'text',name:'fo42',value:V,x:60,y:500,w:300,h:26,rot:0,bd:null,bg:'#ffffff',color:'#000000',size:14});
+      f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[F]);},[fo42AR,ja?fo42JA:null,fo42Val,fp]);
+     await p17.waitForTimeout(500);
+     const f1=await rdSave('fo42-'+tag+'-1.pdf');return {f1,F1:facts(f1,{t3:1,chars:1,text:1})};};
+    const fo42Leak=(A,f2,F2)=>{const cs=[fo42EM,fo42ZH].map(c=>rdCodes(A.F1,c)[0]),t3=Object.values(F2.t3||{});
+     return {cs,img:t3.flatMap(t=>cs.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img)).filter(Boolean).length,tu:[fo42EM,fo42ZH].map(c=>fo42In(f2,c)),ar:fo42In(f2,'\u0645'),arImg:t3.some(t=>Object.values(t.glyphs||{}).some(g=>g.img))};};
+    const fo42Ok=L=>L.cs.every(c=>c!=null)&&L.img===0&&L.tu.every(n=>n===0)&&L.ar>=1&&L.arImg;
+    const fo42Set=async(pi,v)=>{await e17(([i,v])=>{const f=__f,p=f.App.pages[i];f.History.push('Value');f.App.fields[p.src+':fo42']=v;f.markDirty();},[pi,v]);};
+    /* the first save is checked to hold what the rows then look for */
+    const A1=await fo42Make('one',0,false);
+    ok('set-up for F8: the first file holds the field\u2019s emoji and Chinese in a pool its page text shares (a ToUnicode entry for each, a Type3 font listed by the page and the widget)',[fo42EM,fo42ZH].every(c=>fo42In(A1.f1,c)>=1)&&Object.values(A1.F1.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).some(w=>/^ap0\./.test(w))),[Object.values(A1.F1.t3||{}).map(t=>t.where),fo42In(A1.f1,fo42EM)]);
+    /* (m) the value replaced with a plain one */
+    await rdOpen(A1.f1,6);await fo42Set(0,'plain');await p17.waitForTimeout(300);
+    {const f2=await rdSave('fo42-one-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1,ap:1,forms:true}),L=fo42Leak(A1,f2,F2);
+     ok('a re-opened field whose value is replaced with a plain one leaves none of its old pictures in the file (m): no ToUnicode entry holds the emoji or the Chinese, no Type3 font has a picture for their codes, and the page text\u2019s pictures still draw',fo42Ok(L)&&!Object.values(F2.t3||{}).some(t=>(t.where||[]).some(w=>/^ap0\./.test(w))),[L,Object.values(F2.t3||{}).map(t=>t.where)]);}
+    /* (m2) a mark elsewhere on the page over pictured text: the redaction's copy of the pool font loses the old codes too */
+    const A2=await fo42Make('two',0,true);
+    await rdOpen(A2.f1,6);
+    {const v=await e17(()=>__f.App.pages[0].view),bj=rdBox(A2.F1,0,fo42JA,v);
+     await fo42Set(0,'plain');
+     await e17(b=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'fo42m',type:'redbox',rot:0,...b});f.objsChanged(P[0]);},bj);await p17.waitForTimeout(400);
+     const f2=await rdSave('fo42-two-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(A2,f2,F2),t2=String(F2.text?.[0]||'');
+     ok('the same with a mark over other pictured text on that page (m2): the copy of the pool font the redaction made loses the old value\u2019s pictures too, and the marked word is gone',!!bj&&fo42Ok(L)&&fo42In(f2,fo42JA[0])===0&&!t2.includes(fo42JA)&&/Alpha/.test(t2),[L,bj,t2.slice(0,80)]);}
+    /* (m3) a widget whose page is left out of the save, and a field a field object took over: their old pictures leave the pool font as well */
+    const A3=await fo42Make('three',1,false);
+    await rdOpen(A3.f1,6);await p17.waitForTimeout(300);
+    {const B=await e17(async()=>{const r=await __f.Out.build([__f.App.pages[0]],'Extracting');return [...r.bytes];}),f2=path.join(D7,'fo42-three-2.pdf');fs.writeFileSync(f2,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
+     const F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(A3,f2,F2);
+     ok('Extract of page 1 of a re-opened file whose field is on page 2 (m3): the left-out widget\u2019s pictures leave the shared pool font',fo42Ok(L),L);}
+    await rdOpen(A1.f1,6);await p17.waitForTimeout(300);
+    await e17(async()=>{const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);f.setGroup('forms');
+     const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+     __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='fo42'));
+     for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+     __fi.FormTake.now=now0;f.History.push('Value');const o=p.objs.find(x=>x.type==='field'&&x.name==='fo42');o.value='plain';f.objsChanged(p);f.setGroup('edit');});
+    await p17.waitForTimeout(400);
+    {const f2=await rdSave('fo42-three-3.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(A1,f2,F2);
+     ok('a field a field object took over, with a plain value (m3): the old widget\u2019s pictures leave the pool font',fo42Ok(L),L);}
+   }
    if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
   }
   /* ----- Size and time (v1.4.1, E4): 300 distinct Han characters, a long Arabic line, and a stretch too wide to draw ----- */

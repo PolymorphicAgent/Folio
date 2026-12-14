@@ -258,6 +258,7 @@ Object.assign(PdfWriter.prototype,{
       if(ff&131072) p.text=vals.length?opts.find(o=>o.v===vals[0])?.l??vals[0]:'';
       else p.list={items:opts.map(o=>o.l),sel:new Set(vals.map(x=>opts.findIndex(o=>o.v===x))),top:N(fInh(ctx,T,'TI'))};
     }else p.text=V!=null?pTxt(V):'';
+    this.picOldAP(wr);/* the old appearance's pictures, before it goes (F8) */
     W.set(pNm('AP'),ctx.obj({N:await this.apText(p)}));
   },
   /* Background and border of a w×h widget (inside its box, as on screen) */
