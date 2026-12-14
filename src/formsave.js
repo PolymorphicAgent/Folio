@@ -277,26 +277,56 @@ Object.assign(PdfWriter.prototype,{
     const ctx=this.doc.context;
     return ctx.register(ctx.flateStream(s,{Type:'XObject',Subtype:'Form',BBox:[0,0,+nf(p.w),+nf(p.h)],Matrix:apMatrix(p.R,p.w,p.h).map(v=>+nf(v)),Resources:fonts?{Font:fonts}:{}}));
   },
-  /* A text, dropdown or list widget: box, then the value between /Tx BMC and EMC (where viewers put their own when editing) */
+  /* A text, dropdown or list widget: box, then the value between /Tx BMC and EMC (where viewers put their own when editing). The value goes through the
+     picture pipeline (v1.4.2): a line of plain WinAnsi text is written as it always was (one Tj in /F0); a line with emoji or other scripts is cut into
+     runs (mixedRuns), the pictures being Type3 pool fonts listed in the appearance's own /Resources (F1, F2…), never in the form's /DR. */
   async apText(p){
-    const f=await this.font({font:p.fam}),wOf=s=>f.widthOfTextAtSize(s,1),k=p.bd?p.bw||0:0,E=s=>f.encodeText(s).toString();
+    const f=await this.font({font:p.fam}),k=p.bd?p.bw||0:0,style={font:p.fam,bold:false,italic:false,kern:'auto'},has=hasFor(null,null);
+    const FR=new FormRes(),g=new PageOps(this,null,FR);
+    FR.d.Font={F0:f.ref};g.names.set('f'+f.ref.tag,'/F0');
+    /* one line: plain text as before; otherwise runs at size z, placed by their real width (fit: shrink a line that would pass the clip) */
+    const show=async(s,x,y,z,lw,a,st,tf,o)=>{
+      o=o||{};
+      if(s==='') return o.row?`1 0 0 1 ${nf(x)} ${nf(y)} Tm <> Tj\n`:'';
+      const us=picUnits(s,has);
+      if(!us.length) return '';
+      if(us.length===1&&us[0].k==='text'&&us[0].s===s){
+        const t=this.clean(f,s);
+        if(!t&&!o.row) return '';
+        let r='';
+        if(st.cur!==tf){r+=tf+'\n';st.cur=tf;}
+        return r+`1 0 0 1 ${nf(x)} ${nf(y)} Tm ${f.encodeText(t).toString()} Tj\n`;
+      }
+      let M=await mixedRuns(s,{w:this,o:style,f,size:z,kern:'auto',I:null,T:null});
+      if(o.fit&&M.w>o.fit&&M.w>0){z=z*o.fit/M.w;M=await mixedRuns(s,{w:this,o:style,f,size:z,kern:'auto',I:null,T:null});y=o.yOf(z);}
+      const x0=fieldX({x,lw,a},M.w);
+      return g.runLine(M.runs,{f,fs:z,I:null,pr:null,T:null,st},dx=>`1 0 0 1 ${nf(x0+dx)} ${nf(y)} Tm `);
+    };
     let body='';
     if(p.list){
       const z=p.size>0?p.size:12,lh=1.15*z,b=FIELD_BASE[p.fam]??FIELD_BASE.sans;
+      await preload(p.list.items,style,null,null);
+      const tf=`/F0 ${nf(z)} Tf`,st={cur:tf};
       let hl='',tx='',y=p.h-2;
       for(let i=p.list.top||0;i<p.list.items.length&&y>0;i++,y-=lh){
         if(p.list.sel.has(i)) hl+=`0.6 0.75 0.86 rg ${nf(k)} ${nf(y-lh)} ${nf(p.w-2*k)} ${nf(lh)} re f\n`;
-        tx+=`1 0 0 1 ${nf(2+k)} ${nf(y-lh/2-b*z)} Tm ${E(this.clean(f,p.list.items[i]))} Tj\n`;
+        tx+=await show(String(p.list.items[i]??''),2+k,y-lh/2-b*z,z,0,0,st,tf,{row:true});
       }
       body=hl+(tx?`BT /F0 ${nf(z)} Tf ${fCol(p.color)} rg\n${tx}ET\n`:'');
     }else{
-      const t=p.multi?String(p.text??'').split(/\r\n|\r|\n/).map(x=>this.clean(f,x)).join('\n'):this.clean(f,String(p.text??'').replace(/[\r\n]+/g,' '));
-      const L=fieldLines(t,{...p,bw:k},wOf);
+      const t=p.multi?String(p.text??'').replace(/\r\n|\r/g,'\n'):String(p.text??'').replace(/[\r\n]+/g,' ');
+      await preload(t.split('\n'),style,null,null);
+      const memo=new Map(),wOf=s=>{let w=memo.get(s);if(w===undefined){w=mixedWidth(s,style,x=>f.widthOfTextAtSize(x,1));memo.set(s,w);}return w;};
+      const L=fieldLines(t,{...p,bw:k},wOf),tf=`/F0 ${nf(L.size)} Tf`,st={cur:tf},b=FIELD_BASE[p.fam]??FIELD_BASE.sans,single=!p.multi&&!(p.comb&&p.max>0);
       let tx='';
-      for(const l of L.lines) if(l.s) tx+=`1 0 0 1 ${nf(l.x)} ${nf(l.y)} Tm ${E(l.s)} Tj\n`;
+      for(const l of L.lines){
+        if(!l.s) continue;
+        const o=single&&!(p.size>0)?{fit:p.w-4,yOf:z=>p.h/2-b*z}:null;
+        tx+=await show(l.s,l.x,l.y,L.size,l.lw,l.a,st,tf,o);
+      }
       if(tx) body=`BT /F0 ${nf(L.size)} Tf ${fCol(p.color)} rg\n${tx}ET\n`;
     }
-    return this.apForm(`${this.apBox(p)}/Tx BMC\nq ${nf(k)} ${nf(k)} ${nf(p.w-2*k)} ${nf(p.h-2*k)} re W n\n${body}Q\nEMC\n`,p,{F0:f.ref});
+    return this.apForm(`${this.apBox(p)}/Tx BMC\nq ${nf(k)} ${nf(k)} ${nf(p.w-2*k)} ${nf(p.h-2*k)} re W n\n${body}Q\nEMC\n`,p,FR.d.Font);
   },
   /* A checkbox or radio button: its on and off appearances (the mark as on screen: inside 84% of the box) */
   apButton(p,on){
