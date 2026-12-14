@@ -104,8 +104,13 @@
 
 - Step 3 review: tour row fails on the old tour.js; the shot fields ran past the page edge (x 380, w 260 on a 612 pt page), now x 340, w 240; part 2 606 passed; fixed garbled L1-L3 labels.
 
+## Wrap-up
+- [x] Unit 723 passed, server 64 passed, browser mode 3 1351 passed (known failures none), mode 5 part 2 606 passed; all 0 failed.
+- [x] Docs checked against the final code (README's form-fields line, files.md fieldX).
+- [ ] Merge preparation (main session).
+
 ## Next step
-Step 3 is done. What is left is the review, the full browser runs (mode 3 and once mode 5) and merge preparation by the main session. Never regenerate golden-v142-fields.json.
+Opus review (main session). Never regenerate golden-v142-fields.json.
 - Step 2b (R1 to R3): fieldAP calls `picOldAP(wr)` (streams.js) before replacing /AP: picGone over the widget's old /N, /D, /R forms with `this.picClr` swapped for a map of its own (`this.fpClr`); save.js's build calls `picOldDone(nodes)` after newFields and before twinsDone, which runs blankPicFonts with that map (fpClr) as picClr. R3 needed no new code: the only widgets that leave a saved page are fields a field object took over (App.clean.gone, recorded by build's picGone before the base pages' dropGone, and dropGone(d,...) for inserted files) and widgets on pages that leave (picPage with annots); pruneFields only takes entries out of /Fields, never a widget off a page, and Remove hidden information leaves widgets (annLeaves). Rows (m), (m2), (m3 left-out page), (m3 takeover) after the v1.4.1 redaction rows, prefix fo42. Mutations: F8 off fails (m), (m2); picGone at the base's gone annotations off fails the takeover row (and v1.4.1's RV24/RV33 rows).
 - Step 2b gotcha: mutating picPage's annots walk out (annots false) at the left-out-page call does NOT fail the (m3) Extract row, though the field's page and the text page share one pool (a set-up row checks that). Some other path clears the codes there (not found); the row stays as a guard. Open question for the review, not a bug.
 
