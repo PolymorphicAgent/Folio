@@ -45,11 +45,11 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.5.0 | done | feat/paste-pointer | Paste at the pointer; Ctrl+Shift+V pastes in place | CP1 | v1.4.x | S–M |
 | v1.5.1 | done | feat/page-clipboard | Copying and moving pages between documents | v1.5.0 | v1.4.x | L |
 | v1.6.0 | done | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | CP1 | v1.4.x | XL |
-| **CP2** | in progress | | Checkpoint 2; tag v1.6.0 | v1.6.0, v1.4.2 | | |
-| v1.6.1 | next | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
-| v1.7.0 | | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
+| **CP2** | done | | Checkpoint 2; tag v1.6.0 | v1.6.0, v1.4.2 | | |
+| v1.6.1 | in progress | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
+| v1.7.0 | next | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
 | v1.7.1 | | feat/font-match-installed | Comparing the computer's installed fonts too (Claude's addition) | v1.7.0 | v1.7.2, v1.9.0 | M |
-| v1.7.2 | | feat/edit-text-find | Original text under edits hidden; Find searches Folio's text | CP2 | v1.7.0, v1.7.1, v1.8.x | M |
+| v1.7.2 | next | feat/edit-text-find | Original text under edits hidden; Find searches Folio's text | CP2 | v1.7.0, v1.7.1, v1.8.x | M |
 | v1.8.0 | | feat/download-options | Download options: compression and shrinking images | CP2 | v1.7.2, v1.9.0 | L |
 | v1.8.1 | | feat/flatten | Flatten pages to images | v1.8.0 | v1.9.0 | M |
 | v1.9.0 | | feat/math | Inline LaTeX: `$...$` in text, on screen and in saved files | v1.7.2 | v1.7.0, v1.7.1, v1.8.x | XL |
