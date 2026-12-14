@@ -98,6 +98,7 @@
 - Step 1 (G1 to G5): formpic.pdf and formpic-na.pdf in page.py (after the form.pdf block; reportlab 'pick' has no empty first option, so no patch; the fillColor is white); check_pdf.py's `na`; fieldLines' lw and a and the pure fieldX (formsave.js, unit rows incl. the picture-wide measure P); smoke.js section 'Field appearance goldens (v1.4.2, F0)' before the v1.4.1 A1 section, golden-v142-fields.json written on v1.4.1's apText (fields and page 0's raw /AP strings; the Folio fields sit at x 400 right of formpic's).
 
 - Step 2a (W1 to W7): apText writes through FormRes/PageOps with /F0 seeded, a line writer `show` (plain path byte for byte; otherwise mixedRuns with kern 'auto', placed by fieldX; auto-size single lines with pictures rescale once to w-4), list rows through the same writer with one shared st, apForm takes FR.d.Font; the C7 section rewritten and rows (a) to (l) added (n skipped, optional). Choice: the smoke rows' Folio fields carry bg white so page content stays out of inkx boxes.
+- Step 2a check: list box rows were guarded only by the highlight (a mutation writing rows through clean passed every row); added a row on the list box's own /AP (a pool Tf and 3+ Tj beside the highlight), which fails on that mutation. Old apText fails 14 new rows. Part 2 600 passed, unit 722.
 
 ## Next step
 Step 2a is built and part 2 passes (see Done); step 2b (F8, R1 to R3) is next. Never regenerate golden-v142-fields.json.

@@ -4736,6 +4736,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const q42apE=q42rE.F.ap?.[0]||[],q42tuE=fqTu(q42rE.F);
     ok('their appearances hold pictures: a Type3 font under the widgets whose ToUnicode has the emoji and the Han characters, and the comb has one Tm per cell',fqT3(q42rE.F).length>=1&&q42tuE.includes(q42EMJ)&&q42tuE.includes(q42HAN)&&[...q42apE.join('\n').matchAll(/ Tm /g)].length>=10,[fqT3(q42rE.F).length,q42tuE]);
     okPx('pdfium shows the single field\u2019s emoji in colour, and the list box keeps its selected row\u2019s highlight',fqRB(q42rE.F.px?.[0])>8&&q42rE.F.px?.[1]&&q42rE.F.px[1][3]>q42rE.F.px[1][1]+20,q42rE.F.px);
+    const q42lb=q42apE.find(x=>x&&/0\.6 0\.75 0\.86 rg/.test(x))||'';
+    ok('the list box\u2019s own appearance writes its emoji and Han rows as pictures (a pool font set with Tf in its strings), with the selected row\u2019s highlight kept',/\/F[1-9]\d* [\d.]+ Tf/.test(q42lb)&&(q42lb.match(/ Tj/g)||[]).length>=3,q42lb.slice(0,400));
     const q42ie=q42rE.F.inkx?.[0]?.file||{};
     ok('a comb cell with an emoji has it centered in its cell',q42ie.l!=null&&Math.abs((q42ie.l+q42ie.r)/2-14)<4,q42ie);
     /* (g) the saved file re-opened */
