@@ -961,7 +961,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     {const nb=[-36,-36,636,836],B=mk([...S,[10,10,5,5],[20,20,5,5]]),base=segGrid(B.F,B.fl,nb),O=mk([...S,[0,0,1e6,1e6],[300,300,-1e6,5e5]]),go=segGrid(O.F,O.fl,nb);
      ok('segGrid: with the walk\u2019s bounds, a segment of 1e6 pt among short ones keeps the cell size, and it is still found near its start',go.s<base.s*1.2&&go.gx>=base.gx*0.8&&segGrid(O.F,O.fl).s>1000&&gridNear(go,50,50,3).segs.length>=4);
      const I=mk([...S,[0,0,Infinity,5],[1,1,NaN,2]]),gi=segGrid(I.F,I.fl,nb);
-     ok('segGrid: a segment with an end that is not a number is left out, the others stay queryable',gi.s<base.s*1.2&&gridNear(gi,Q[0][0],Q[0][1],7).segs.length/4===brute(Q[0][0],Q[0][1],7)&&gridNear(gi,0.5,0.5,3).segs.length%4===0)}
+     ok('segGrid: a segment with an end that is not a number is left out, the others stay queryable',gi.s<base.s*1.2&&gridNear(gi,Q[0][0],Q[0][1],7).segs.length/4===brute(Q[0][0],Q[0][1],7)&&(r=>r.segs.every(Number.isFinite)&&r.segs.length/4===brute(0.5,0.5,3))(gridNear(gi,0.5,0.5,3)))}
     const H=mk([[0,0,100,0],[0,0,0,100]]),gh=segGrid(H.F,H.fl);
     ok('gridNear: a long segment is found from every cell it crosses, at cell borders too',[0,7.9,8,8.1,16,40,64,99.9].every(x=>gridNear(gh,x,2,3).segs.length>=4)&&gridNear(gh,50,50,3).segs.length===0);
     const d=gridNear(segGrid(...(()=>{const m=mk([[5,5,10,0],[5,5,0,10],[15,5,0,5]]);return [m.F,m.fl];})()),5,5,2);
@@ -1001,7 +1001,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
      PL('12 ft','in')===144&&near(PL('3.5 m','ft'),3.5*M_UNITS.m/M_UNITS.ft,1e-9)&&PL('12 1/2','in')===12.5&&PL('\u00bd','ft')===0.5&&PL('1/2 in','in')===0.5&&PL('12\u00bd','in')===12.5&&near(PL('5mi','m'),5*M_UNITS.mi/M_UNITS.m,1e-6)&&near(PL('5 m','mi'),5*M_UNITS.m/M_UNITS.mi,1e-9)&&PL('5 mm','cm')>0.49&&PL('5 mm','cm')<0.51&&PL("6'",'in')===72&&PL('6"','ft')===0.5&&PL('1,234.5','m')===1234.5&&PL('  7  ','cm')===7&&
      [PL('','in'),PL('abc','in'),PL('0','in'),PL('-3','in'),PL('3 parsecs','in'),PL('1/0','in'),PL('1 2','in'),PL('ft','in'),PL('0 ft','in')].every(x=>x===null),[PL('5mi','m'),PL('12 ft','in')]);
    ok('mParseLen: a comma between digits is the decimal point, proper thousands groups are dropped, any other comma is refused',
-     PL('1,5','m')===1.5&&PL('12,5 m','m')===12.5&&PL('1,234','m')===1234&&PL('1,234 1/2 in','in')===1234.5&&PL('1,2,3','m')===null&&PL('1,23,4','m')===null&&PL('1 ,5','m')===null&&PL('5,','m')===null,[PL('1,5','m'),PL('1,234','m')]);
+     PL('1,5','m')===1.5&&PL('12,5 m','m')===12.5&&PL('1,234','m')===1234&&PL('1,234 1/2 in','in')===1234.5&&PL('1,250','m')===1250&&near(PL('0,250','m'),0.25)&&near(PL('00,123','m'),0.123)&&PL('1,2,3','m')===null&&PL('1,23,4','m')===null&&PL('1 ,5','m')===null&&PL('5,','m')===null,[PL('1,5','m'),PL('1,234','m')]);
    const sqA=mCalibArea(72*72*4,16,'ft','in'),sqL=mCalib(144,4,'ft','in');
    ok('mCalibArea calibrates by the square root: a square drawn 2 in by 2 in answered 16 ft\u00b2 is the scale of a 2 in line answered 4 ft',sqA.pv===1&&sqA.pu==='in'&&sqA.ru==='ft'&&near(sqA.rv,sqL.rv,1e-9)&&near(sqA.rv,2,1e-9),[sqA,sqL]);
    const LB=mLabelBox('dist',[0,50,100,50],null,40),LQ=mLabelBox('dist',[0,50,100,50],[10,5],40,14,90);

@@ -165,7 +165,7 @@ function mParseLen(s,ru){
   /* commas: proper thousands groups are dropped, one comma between digits is the decimal point (as X and Y read it), any other is refused */
   const run=/^[\d.,]+/.exec(t);
   if(run&&run[0].includes(',')){
-    const r=run[0],n=/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(r)?r.replace(/,/g,''):/^\d+,\d+$/.test(r)?r.replace(',','.'):null;
+    const r=run[0],n=/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(r)?r.replace(/,/g,''):/^\d+,\d+$/.test(r)?r.replace(',','.'):null;
     if(n==null) return null;
     t=n+t.slice(r.length);
   }
@@ -845,7 +845,7 @@ Object.assign(MeasureT,{
     const g=this.gen,ks=[],all=[];
     if(!only&&p.src!=null&&!ImgModel.peek(p)) ks.push(['i'+p.src+':'+p.si,()=>ImgModel.get(p)]);
     if(!only&&(p.src!=null||TextModel.has(p))&&!TextModel.peek(p)) ks.push(['t'+TextModel.key(p),()=>TextModel.get(p)]);
-    if(paths&&p.src!=null&&!PathModel.has(p)) ks.push(['p'+PathModel.key(p),()=>PathModel.get(p)]);
+    if(paths&&p.src!=null&&!PathModel.has(p)&&!PathModel.failed.has(PathModel.key(p))) ks.push(['p'+PathModel.key(p),()=>PathModel.get(p)]);
     for(const [k,load] of ks){
       if(this.loading.has(k)||this.failedModels.has(k)) continue;
       this.loading.add(k);
@@ -882,7 +882,7 @@ Object.assign(MeasureT,{
     let L=E.list;
     if(ex!=null) L=L.filter(s=>s.id!==ex);
     const o=own&&snapOwn(own.kind,own.P,own.drag,own.live),pm=q&&PathModel.peek(p);
-    if(q&&p.src!=null&&!PathModel.has(p)) this.want(p,true,true);/* the page's lines were evicted: read them again (the arrival drops the cache and replays) */
+    if(q&&p.src!=null&&!PathModel.has(p)&&!PathModel.failed.has(PathModel.key(p))) this.want(p,true,true);/* the page's lines were evicted: read them again (the arrival drops the cache and replays) */
     if(pm){
       const c=cropOf(p),r=q.r,R=gridNear(pm.grid,q.x,q.y,q.ray?r*Math.SQRT2:r),pts=[],segs=[];
       for(let i=0;i<R.pts.length;i+=2) if(R.pts[i]>=c.x&&R.pts[i]<=c.x+c.w&&R.pts[i+1]>=c.y&&R.pts[i+1]<=c.y+c.h) pts.push(R.pts[i],R.pts[i+1]);

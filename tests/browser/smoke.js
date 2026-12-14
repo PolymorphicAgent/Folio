@@ -5295,10 +5295,11 @@ print(json.dumps(out))`);
   await p25.click('#rail [data-group="comment"]');await p25.keyboard.press('d');
   /* the real-mouse checks below run with snapping on and no Control held: no target of test.pdf (its text, its crop sides) lies within the threshold of their points */
   {await p25.waitForTimeout(1500);
-   const sn=await e25(async pts=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,th=7/f.App.z;await __fm.PathModel.get(p).catch(()=>null);M.dropCands();
-     return pts.map(([x,y])=>{const h=__fm.snapPick(M.cands(p,null,null,{x,y,r:th}),x,y,th,{});return h?[x,y,h.x,h.y]:null;});},
+   const sn=await e25(async pts=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,th=7/f.App.z;await __fm.PathModel.get(p).catch(()=>null);await __fm.TextModel.get(p);await __fm.ImgModel.get(p);M.dropCands();
+     const tl=__fm.TextModel.peek(p).lines,yy=tl.map(l=>l.uy),L0=tl[0],tp=[L0.ux0,L0.uy],tr=M.cands(p,null,null,{x:tp[0],y:tp[1],r:1}),src=tr.some(s=>s.id===null&&s.pts.some((v,i)=>i%2===0&&Math.abs(v-tp[0])<0.01&&Math.abs(s.pts[i+1]-tp[1])<0.01)),out=pts.map(([x,y])=>{const h=__fm.snapPick(M.cands(p,null,null,{x,y,r:th}),x,y,th,{});return h?[x,y,h.x,h.y]:null;});return {out,src,n:tl.length,ymin:Math.min(...yy),ymax:Math.max(...yy),ang:L0.ang};},
      [[100,300],[244,300],[100,400],[244,400],[244,472],[320,300],[464,300],[464,444],[320,520],[400,520],[400,600]]);
-   ok('the old real-mouse Measure checks need no Control: no snap target of test.pdf lies within 7 screen px of any of their points',sn.every(h=>h===null),sn);}
+   ok('the text source is there (a first text line\u2019s baseline end is a target, so the check below would see a text target near a point)',sn.src&&sn.n>0&&sn.ang===0,sn);
+   ok('the old real-mouse Measure checks need no Control: no snap target of test.pdf lies within 7 screen px of any of their points',sn.out.every(h=>h===null),sn);}
   {const [a,b1]=await C25(100,300),[c,d]=await C25(244,300);await p25.mouse.move(a,b1);await p25.mouse.down();await p25.mouse.move((a+c)/2,b1+3,{steps:4});await p25.keyboard.down('Shift');await p25.mouse.move(c,d+6,{steps:3});await p25.mouse.up();await p25.keyboard.up('Shift');}
   await p25.waitForTimeout(200);
   const m25=await vals25();
@@ -5926,6 +5927,12 @@ print(json.dumps(out))`);
      M.map.clear();M.max=1;await M.get(p0);await M.get(p1);const gone=!M.has(p0),cache=!!mc.snapCache.get(p0),n0=cnt();
      await new Promise(r=>setTimeout(r,500));const n1=cnt();M.max=12;return {nB,gone,cache,n0,n1,back:M.has(p0)};},[N1.A[0]]);
    ok('a page whose lines were evicted by the cap reads them again when a pick comes (its snap cache still valid), and the line end is a target',ev0.gone&&ev0.cache&&ev0.nB>0&&ev0.n0<ev0.nB&&ev0.back&&ev0.n1===ev0.nB,ev0);
+   /* MV29: a page whose walk failed isn't read again when its entry is evicted */
+   const ev1=await eL(async([nat])=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT,p0=f.App.pages[0],q={x:nat[0],y:nat[1],r:6};f.setTool('mdist');f.goToPage(0);await new Promise(r=>setTimeout(r,300));await M.get(p0);
+     mc.dropCands(p0);const k=M.key(p0),st=M.start,wk=mc.want;let n=0;M.start=function(...a){n++;return st.apply(this,a);};
+     M.map.delete(k);M.failed.add(k);mc.loading.clear();mc.cands(p0,null,null,q);mc.dropCands(p0);mc.cands(p0,null,null,q);await mc.want(p0);await new Promise(r=>setTimeout(r,400));
+     M.start=st;M.failed.delete(k);return {n,has:M.has(p0)};},[N1.A[0]]);
+   ok('a page in PathModel.failed isn\u2019t read again by a pick, a cache rebuild or want, even with its entry gone',ev1.n===0&&!ev1.has,ev1);
    /* the warm-up: at most 6 pages' lines are read ahead (the page nearest the current one first), one at a time */
    const wm=await eL(async()=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT;f.setTool('select');f.setZoom(0.1,{mode:'custom',keep:false});f.goToPage(0);await new Promise(r=>setTimeout(r,900));M.map.clear();mc.failedModels.clear();mc.loading.clear();
      const vis=[...f.Viewer.views.values()].filter(v=>v.visible).length;
