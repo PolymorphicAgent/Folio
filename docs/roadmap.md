@@ -370,7 +370,6 @@ Two things to fix:
 - **Rounding:** the fixed neighbour's ray; never typed lengths, areas or calibration; steps checked per unit; decimals widened for finer steps; fractions only in inches (WinAnsi); /Measure F and D for lengths only.
 - **Tour and shortcut sheet:** the Annotate page's Distance step mentions snapping and Ctrl, with a new step for corner dots and Set the scale from this measurement; the practice box is shorter to make room. The sheet has rows for snapping off (Ctrl or Command), adding and removing a corner and keeping a label on its line, and the tool hints name the key.
 - **Tests:** the old real-mouse Measure checks are left as they were (no snap target of test.pdf is within the threshold of their points: a check picks at each of them and finds none); a fixture module `tests/browser/mkmeasure.py`; a `window.__fm` line in page.py; `tests/ops-standin.json` shared by the unit harness and the browser check; check_pdf.py's annx gains /IT, /L, /Vertices, /Rect, /F, the /Measure C, D and F values and the appearance stream, plus a flattened-chars option.
-- **Wording outside this branch:** the v1.4.1 Writers bullet and decisions.md still say labels go through mixedRuns; v1.4.1 keeps them on clean() (their text is WinAnsi by construction).
 
 ### Checkpoint 2 (after v1.6.0; tag v1.6.0)
 Expected on the checklist:

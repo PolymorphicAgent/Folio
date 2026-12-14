@@ -811,8 +811,18 @@ Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (t
 - [x] MV44 this note: the second 0.01 gotcha and the screenshot's viewport corrected
 Suites: unit, browser part 2 in mode 3 (the full suites, in both modes since v1.6.0 is a checkpoint, run at the release after merging main).
 
+Round 6 test run (the main session's): unit 713, browser FOLIO_PART=2 mode 3: 591 passed, 0 failed; the hint shots at 1500 px ("Click each corner; double-click or press ...") and 2560 px (all but the Ctrl sentence).
+
+## Release (main session)
+- [x] main (v1.4.1) merged in (517e041): five conflicts resolved by the main session's script (build.sh, README, files.md, measure.js's label line, page.py's __fi); unit 810, server 64 after the merge
+- [x] docs that each side wrote without the other: roadmap's 'Wording outside this branch' bullet dropped (main's v1.4.1 Writers bullet already says labels are WinAnsi by construction), decisions.md's picture-glyph entry no longer lists measurement labels, pdf-output.md's label characters gain the fractions, '/' and the space
+- [ ] the full browser suite in mode 3 and FOLIO_PDFJS=5 (v1.6.0 is a checkpoint release)
+- [ ] an Opus review of round 6 and the merge
+- [ ] the main session's browser check of the merged build
+- [ ] merge_prep (FOLIO_BUILD, History line, done, audit ticks S-measure-24, S-measure-25, C2-5, C2-7, C2-8, this note deleted), folio.html, testing.md's counts, the release commit
+
 ## Next step
-Release (main session): merge main into feat/measure (5 conflicts, settled by the main session's resolver), the full suites in mode 3 and FOLIO_PDFJS=5, an Opus review of round 6 and the merge, the main session's browser check, then the release commit
+The full browser suites and the release review (main session)
 
 Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
