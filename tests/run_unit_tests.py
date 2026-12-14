@@ -89,7 +89,9 @@ def build_harness():
     fillsign, redact, forms = read('fillsign.js'), read('redact.js'), read('forms.js')
     organize, save, formsave, streams, pdffonts, twins, pagetools = read('organize.js'), read('save.js'), read('formsave.js'), read('streams.js'), read('pdffonts.js'), read('twins.js'), read('pagetools.js')
     cline = lambda s, start: next(l for l in s.split('\n') if l.startswith(start))
+    standin = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ops-standin.json'), encoding='utf-8').read()
     js = [
+        'const OPS_STANDIN=' + standin.strip() + ';',
         "const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));",
         "let Units={u:'in'};",
         "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
@@ -119,6 +121,7 @@ def build_harness():
         between(comments, '/* ===== Comment geometry', '/* ===== end of comment geometry'),
         func(viewer, 'hidBox'), func(viewer, 'gateCtx'),
         between(pdfimages, '/* ===== Image placements', '/* ===== end of image placements'),
+        between(read('pathsnap.js'), '/* ===== PDF paths (pure', '/* ===== end of PDF paths'),
         "const ObjTypes={redbox:{noSelect:true},patch:{noSelect:true}};const selectable=o=>!ObjTypes[o.type]?.noSelect;",
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
@@ -137,6 +140,7 @@ def build_harness():
         between(read('watermark.js'), '/* ===== Watermark geometry (pure', '/* ===== end of watermark geometry'),
         between(read('ocr.js'), '/* ===== OCR math (pure', '/* ===== end of OCR math'),
         between(read('measure.js'), '/* ===== Measurement math (pure', '/* ===== end of measurement math'),
+        between(read('measure.js'), '/* ===== Snapping (pure', '/* ===== end of snapping'),
         between(read('eraser.js'), '/* ===== Eraser geometry (pure', '/* ===== end of eraser geometry'),
         between(read('crink.js'), '/* ===== Chrome ink (pure', '/* ===== end of Chrome ink'),
         between(read('crink.js'), '/* ===== Chrome ink gate (pure', '/* ===== end of Chrome ink gate'),
@@ -280,13 +284,21 @@ ok('smooth paths',smoothPath([0.5,0.5],10,10)==='M5 5h0.01'&&smoothPath([0,0,1,1
 ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9.5')&&headSvg('none',0,0,1,1,'#000')==='');
 
 // --- Chrome ink (v1.3.2): the scan of an operator list, in PDF.js 3.11's and 5's shapes
-{const OPS={save:10,restore:11,transform:12,moveTo:13,lineTo:14,curveTo:15,closePath:18,rectangle:19,stroke:20,closeStroke:21,fill:22,eoFill:23,fillStroke:24,eoFillStroke:25,closeFillStroke:26,closeEOFillStroke:27,endPath:28,
-   beginMarkedContent:69,beginMarkedContentProps:70,endMarkedContent:71,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,constructPath:91};
+{const OPS={...OPS_STANDIN};
  const sq=(x,y)=>[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.lineTo,OPS.closePath],[x,y,x+10,y,x+10,y+5,x,y+5]];
  /* 3.11: a constructPath of [ops, numbers], then a paint op of its own */
  const v3=(items)=>{const fn=[],ar=[];for(const [o,a] of items){if(o==='path'){fn.push(OPS.constructPath);ar.push([a[0],a[1],[0,0,0,0]]);}else{fn.push(OPS[o]);ar.push(a||[]);}}return crinkScan(fn,ar,OPS);};
  /* 5: the paint op rides in constructPath, with a Float32Array of codes (moveTo 0, lineTo 1, curveTo 2, closePath 4) */
- const to5=(ops,nums,cl)=>{const d=[];let j=0;for(const c of ops){if(c===OPS.moveTo){d.push(0,nums[j],nums[j+1]);j+=2;}else if(c===OPS.lineTo){d.push(1,nums[j],nums[j+1]);j+=2;}else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));j+=6;}else if(c===OPS.closePath) d.push(4);else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);j+=4;}}if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
+ const to5=(ops,nums,cl)=>{const d=[];let j=0,cx=0,cy=0,sx=0,sy=0;for(const c of ops){
+   if(c===OPS.moveTo){cx=sx=nums[j];cy=sy=nums[j+1];d.push(0,cx,cy);j+=2;}
+   else if(c===OPS.lineTo){cx=nums[j];cy=nums[j+1];d.push(1,cx,cy);j+=2;}
+   else if(c===OPS.curveTo){d.push(2,...nums.slice(j,j+6));cx=nums[j+4];cy=nums[j+5];j+=6;}
+   else if(c===OPS.curveTo2){d.push(2,cx,cy,...nums.slice(j,j+4));cx=nums[j+2];cy=nums[j+3];j+=4;}/* v: the first control point is the current point */
+   else if(c===OPS.curveTo3){d.push(2,nums[j],nums[j+1],nums[j+2],nums[j+3],nums[j+2],nums[j+3]);cx=nums[j+2];cy=nums[j+3];j+=4;}/* y: the second control point is the end */
+   else if(c===OPS.closePath){d.push(4);cx=sx;cy=sy;}
+   else if(c===OPS.rectangle){d.push(0,nums[j],nums[j+1],1,nums[j]+nums[j+2],nums[j+1],1,nums[j]+nums[j+2],nums[j+1]+nums[j+3],1,nums[j],nums[j+1]+nums[j+3],4);cx=sx=nums[j];cy=sy=nums[j+1];j+=4;}
+   else throw new Error('to5: an operator it does not know: '+c);}
+  if(cl) d.push(4);/* PDF.js 5 adds a closePath for s, b and b* */return new Float32Array(d);};
  const v5=(items)=>{const fn=[],ar=[];const pend=[];
    for(const [o,a] of items){
      if(o==='path'){pend.push(a);continue;}
@@ -314,6 +326,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    ok(nm+': two closes in a row (h h) are one stroke, as csDropInk counts it (RR1)',(()=>{const r=run([['beginMarkedContent',[T]],['path',[[OPS.moveTo,OPS.lineTo,OPS.lineTo,OPS.closePath,OPS.closePath],[0,0,5,0,5,5]]],['fill'],['path',sq(1,1)],['fill'],['endMarkedContent']]);return r.map(x=>x.k+':'+x.p0.join('/')).join()==='0:0/0,1:1/1';})());
    ok(nm+': a stroke inside a form XObject or group is not counted; the matrix and k of the top-level ones after it hold',(()=>{const r=run([['beginMarkedContent',[T]],['path',sq(0,0)],['fill'],['paintFormXObjectBegin',[[2,0,0,2,100,0],[0,0,9,9]]],['path',sq(1,1)],['fill'],['beginGroup',[{}]],['path',sq(3,3)],['fill'],['endGroup'],['paintFormXObjectEnd'],['save'],['transform',[1,0,0,1,7,0]],['path',sq(20,0)],['fill'],['restore'],['endMarkedContent']]);return r.length===2&&r[1].k===1&&r[1].p0.join()==='27,0';})());
  }
+ ok('5 stand-in: v and y become full curves from the current point, which lineTo and a close move on',(()=>{const r=Array.from(to5([OPS.moveTo,OPS.lineTo,OPS.curveTo2,OPS.curveTo3,OPS.closePath,OPS.curveTo2],[0,0,9,9,1,2,3,4,5,6,7,8,1,1,2,2]));return r.join()==='0,0,0,1,9,9,2,9,9,1,2,3,4,2,5,6,7,8,7,8,4,2,0,0,1,1,2,2';})());
+ ok('5 stand-in: an operator it does not know throws',(()=>{try{to5([2],[1]);return false;}catch(e){return /does not know/.test(e.message);}})());
  ok('5: a path without points (null buffer) is ignored',crinkScan([OPS.beginMarkedContent,OPS.constructPath,OPS.endMarkedContent],[[T],[OPS.endPath,[null],null],[]],OPS).length===0);}
 
 // --- Chrome ink's saving (v1.3.2): csDropInk finds the removed strokes in the decoded content and names their operations
@@ -354,7 +368,7 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
 }
 
 // --- Images already in the PDF: placements from the operator list, and leaving them out of the render
-{const OPS={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,beginGroup:76,endGroup:77,paintImageXObject:85,paintInlineImageXObject:86,paintImageXObjectRepeat:88};
+{const OPS={...OPS_STANDIN};
  const run=ops=>imagePlacements(ops.map(o=>OPS[o[0]]),ops.map(o=>o[1]||[]),OPS).map(g=>({...g,q:natQ(g.q,[0,0,612,792])}));
  const up=run([['save'],['transform',[200,0,0,100,72,600]],['paintImageXObject',['img_p0_1',400,200]],['restore']])[0];
  ok('upright image corners',JSON.stringify(up.q)==='[72,92,272,92,72,192,272,192]'&&up.id==='img_p0_1'&&up.pw===400,up);
@@ -988,6 +1002,98 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
   }
   {const O={save:1,restore:2,transform:3,paintImageXObject:4,setGState:5},G=imagePlacements([1,5,4,2,4],[[],[[['ca',0.25],['CA',0.25],['BM','multiply']]],['a',1,1],[],['b',1,1]],O);
    ok('an image keeps the opacity and blend mode it was painted with, until the state is restored',G.length===2&&G[0].alpha===0.25&&G[0].blend==='multiply'&&G[1].alpha===1&&G[1].blend==='',G.map(g=>[g.alpha,g.blend]));}
+  {const O={...OPS_STANDIN},S=xfNew();
+   const st=(f,a)=>xfStep(S,O[f],a||[],O);
+   st('save');st('setGState',[[['ca',0.5],['CA',0.25],['BM','multiply']]]);st('transform',[2,0,0,2,10,10]);
+   ok('xfStep: tracks the transform, both alphas and the blend mode, and save and restore bring them back',S.ca===0.5&&S.CA===0.25&&S.BM==='multiply'&&S.T.join()==='2,0,0,2,10,10'&&(st('restore'),S.ca===1&&S.CA===1&&S.BM===''&&S.T.join()==='1,0,0,1,0,0'),S);
+   ok('xfStep: an operator it does not handle is left alone and reported',xfStep(S,O.moveTo,[0,0],O)===false&&xfStep(S,O.paintImageXObject,['a'],O)===false&&xfStep(S,O.constructPath,[],O)===false);
+   const fm=m=>{const X=xfNew();xfStep(X,O.paintFormXObjectBegin,[m,[0,0,1,1]],O);xfStep(X,O.transform,[10,0,0,10,0,0],O);return X.T.join();};
+   ok('xfStep: a form matrix as a Float32Array (PDF.js 5) works like an Array (3.11)',fm([2,0,0,2,10,10])===fm(new Float32Array([2,0,0,2,10,10]))&&fm([2,0,0,2,10,10])==='20,0,0,20,10,10',[fm([2,0,0,2,10,10]),fm(new Float32Array([2,0,0,2,10,10]))]);
+   ok('xfStep: a form without a matrix keeps the transform, and a form, a group and their ends are balanced',(()=>{const X=xfNew();xfStep(X,O.paintFormXObjectBegin,[null,null],O);xfStep(X,O.beginGroup,[{}],O);xfStep(X,O.transform,[3,0,0,3,0,0],O);xfStep(X,O.endGroup,[],O);xfStep(X,O.paintFormXObjectEnd,[],O);xfStep(X,O.restore,[],O);return X.T.join()==='1,0,0,1,0,0'&&X.st.length===0;})());
+   const Q=imagePlacements([O.paintFormXObjectBegin,O.paintImageXObject],[[new Float32Array([2,0,0,2,10,10]),[0,0,1,1]],['a',1,1]],O);
+   ok('imagePlacements: an image in a form whose matrix is a Float32Array is placed',Q.length===1&&Q[0].q.join()==='10,12,12,12,10,10,12,10',Q.map(g=>g.q));}
+  // --- v1.6.0 step 4b: the path walker and the segment grid, in PDF.js 3.11's and 5's operator lists
+  {const O={...OPS_STANDIN};
+   /* prims: ['m',x,y] ['l',x,y] ['c',x1,y1,x2,y2,x,y] ['v',x2,y2,x,y] ['y',x1,y1,x,y] ['h'] ['re',x,y,w,h] ['q',cx,cy,x,y] (5 only) */
+   const c3=pr=>{const ops=[],nums=[];for(const [k,...a] of pr){if(k==='m') ops.push(O.moveTo);else if(k==='l') ops.push(O.lineTo);else if(k==='c') ops.push(O.curveTo);else if(k==='v') ops.push(O.curveTo2);else if(k==='y') ops.push(O.curveTo3);else if(k==='h') ops.push(O.closePath);else if(k==='re') ops.push(O.rectangle);else throw new Error(k);nums.push(...a);}return [ops,nums,[0,0,0,0]];};
+   const c5=pr=>{const d=[];let cx=0,cy=0;for(const [k,...a] of pr){if(k==='m'||k==='l'){d.push(k==='m'?0:1,a[0],a[1]);cx=a[0];cy=a[1];}else if(k==='c'){d.push(2,...a);cx=a[4];cy=a[5];}else if(k==='v'){d.push(2,cx,cy,...a);cx=a[2];cy=a[3];}else if(k==='y'){d.push(2,a[0],a[1],a[2],a[3],a[2],a[3]);cx=a[2];cy=a[3];}else if(k==='q'){d.push(3,...a);cx=a[2];cy=a[3];}else if(k==='h') d.push(4);else if(k==='re') d.push(0,a[0],a[1],1,a[0]+a[2],a[1],1,a[0]+a[2],a[1]+a[3],1,a[0],a[1]+a[3],4);}return new Float32Array(d);};
+   const PAINT=['stroke','closeStroke','fill','eoFill','fillStroke','eoFillStroke','closeFillStroke','closeEOFillStroke','endPath'];
+   const build=(items,fmt)=>{const fn=[],ar=[];let pend=[];
+     for(const [o,a] of items){
+       if(o==='path'){if(fmt===3){fn.push(O.constructPath);ar.push(c3(a));}else pend.push(...a);}
+       else if(fmt===5&&PAINT.includes(o)){fn.push(O.constructPath);ar.push(pend.length?[O[o],[c5(pend)],null]:[O[o],[null],null]);pend=[];}
+       else{if(fmt===3||o!=='clip'||true){fn.push(O[o]);ar.push(a||[]);}}
+     }
+     return [fn,ar];};
+   const walk=(items,fmt,opt,stop)=>{const [fn,ar]=build(items,fmt),st=pathNew(opt);pathWalk(fn,ar,O,st,stop);return st;};
+   const rows=st=>{const r=[];for(let i=0;i<st.fl.length;i++) r.push([0,1,2,3].map(j=>+st.out[4*i+j].toFixed(3)).join(',')+':'+st.fl[i]);return r;};
+   const both=(items,opt)=>[3,5].map(f=>rows(walk(items,f,opt)));
+   const same=(items,opt)=>{const [a,b]=both(items,opt);return a.join('|')===b.join('|')?a:null;};
+   const sq=[['m',0,0],['l',10,0],['l',10,5],['l',0,5]];
+   ok('pathWalk: a stroked line is a segment with both ends vertices, in 3.11 and 5',JSON.stringify(same([['path',[['m',1,2],['l',4,6]]],['stroke']]))==='["1,2,4,6:3"]',both([['path',[['m',1,2],['l',4,6]]],['stroke']]));
+   ok('pathWalk: endPath drops the path, a clip-only path (W n) drops too, and W S strokes it',(()=>{const l=[['path',[['m',0,0],['l',5,5]]]];return same([...l,['endPath']]).length===0&&same([...l,['clip'],['endPath']]).length===0&&same([...l,['clip'],['stroke']]).length===1;})());
+   ok('pathWalk: a rectangle (3.11 re) and m l l l h (5) give the same four sides, all vertices',(()=>{const r=same([['path',[['re',2,3,10,5]]],['stroke']]);return !!r&&r.length===4&&r.every(s=>s.endsWith(':3'))&&r.includes('2,3,12,3:3')&&r.includes('2,8,2,3:3');})());
+   ok('pathWalk: curve, v and y end where they should, their inside is not a vertex, and 3.11 and 5 agree',(()=>{
+     const r=same([['path',[['m',0,0],['c',0,10,10,10,10,0],['v',20,10,20,0],['y',20,-10,30,0]]],['stroke']]);
+     if(!r) return false;
+     const v=r.filter(s=>s.endsWith(':1')||s.endsWith(':2')||s.endsWith(':3')).length,inner=r.filter(s=>s.endsWith(':0')).length;
+     return r.length>=6&&v>=6&&inner>0&&r[0].startsWith('0,0,')&&r[r.length-1].includes(',30,0:');})(),both([['path',[['m',0,0],['c',0,10,10,10,10,0]]],['stroke']]));
+   ok('pathWalk: v and y in the middle of a path continue from the right point (a segment after them starts where they end)',(()=>{const r=same([['path',[['m',0,0],['l',10,0],['v',20,10,20,0],['l',30,0]]],['stroke']]);return !!r&&r[r.length-1]==='20,0,30,0:3';})());
+   ok('pathWalk: m m l is one segment from the second moveTo',JSON.stringify(same([['path',[['m',1,1],['m',5,5],['l',9,5]]],['stroke']]))==='["5,5,9,5:3"]');
+   ok('pathWalk: closing edges: S leaves an open path open, s closes it, f closes every subpath, h closes in the path itself',(()=>{
+     const P=[['m',0,0],['l',10,0],['l',10,10]],Q=[...P,['m',20,0],['l',30,0],['l',30,10]];
+     return same([['path',P],['stroke']]).length===2&&same([['path',P],['closeStroke']]).length===3&&same([['path',Q],['fill']]).length===6&&same([['path',Q],['closeStroke']]).length===5&&same([['path',[...P,['h']]],['stroke']]).length===3&&same([['path',[['m',0,0],['l',5,5]]],['fill']]).length===1;})());
+   ok('pathWalk: two paths in a row do not leak into each other, and a path with only a moveTo is nothing',same([['path',[['m',0,0],['l',1,1]]],['stroke'],['path',[['m',5,5]]],['stroke']]).length===1);
+   ok('pathWalk: a 5 path with no points ([null] buffer) is ignored, and a quadratic code 3 is read to its end and the codes after it',(()=>{
+     const st=walk([['path',[['m',0,0],['q',5,10,10,0],['l',20,0]]],['stroke']],5),e=walk([['stroke']],5);
+     const r=rows(st);return e.fl.length===0&&r.length>=3&&r[r.length-1]==='10,0,20,0:3'&&r[0].startsWith('0,0,')&&st.fl.length>=3;})());
+   ok('pathWalk: a path split across save, constructPath and restore keeps its current point (3.11 in a text object)',(()=>{
+     const items=[['beginText'],['save'],['path',[['m',10,10]]],['restore'],['save'],['path',[['l',50,10]]],['restore'],['stroke'],['endText']];
+     const r=rows(walk(items,3));return JSON.stringify(r)==='["10,10,50,10:3"]';})());
+   ok('pathWalk: save, cm and restore move the points, and a form matrix as an Array or a Float32Array is the same',(()=>{
+     const base=[['path',[['m',0,0],['l',5,0]]],['stroke']];
+     const a=rows(walk([['save'],['transform',[2,0,0,2,10,10]],...base,['restore']],3)),
+       f=m=>rows(walk([['paintFormXObjectBegin',[m,[0,0,9,9]]],...base,['paintFormXObjectEnd']],3));
+     return a[0]==='10,10,20,10:3'&&f([2,0,0,2,10,10])[0]==='10,10,20,10:3'&&f(new Float32Array([2,0,0,2,10,10]))[0]==='10,10,20,10:3'&&rows(walk([...base],5)).join()==='0,0,5,0:3';})());
+   ok('pathWalk: an optional-content group that is hidden, nested in another marked content, hides its paths until its end',(()=>{
+     const L=[['path',[['m',0,0],['l',1,0]]],['stroke']],vis=d=>d!=='hid',
+       it=[['beginMarkedContentProps',[{name:'Span'},{}]],['beginMarkedContentProps',['OC','hid']],['beginMarkedContent',['X']],...L,['endMarkedContent'],...L,['endMarkedContent'],...L,['endMarkedContent'],...L];
+     return [3,5].every(f=>rows(walk(it,f,{vis})).length===2)&&[3,5].every(f=>rows(walk([['beginMarkedContentProps',['OC','ok']],...L,['endMarkedContent']],f,{vis})).length===1)&&rows(walk(it.slice(1,2).concat(L),3)).length===1;})());
+   ok('pathWalk: a stroke at CA 0 is skipped, a fill at CA 0 (ca 1) is kept, a fill and stroke only when both are 0',(()=>{
+     const L=[['path',[['m',0,0],['l',10,0],['l',10,10]]]],g=(CA,ca)=>['setGState',[[['CA',CA],['ca',ca]]]],n=(p,CA,ca)=>[3,5].map(f=>walk([['save'],g(CA,ca),...L,[p]],f).fl.length).join();
+     return n('stroke',0,1)==='0,0'&&n('fill',0,1)==='3,3'&&n('fill',1,0)==='0,0'&&n('fillStroke',0,1)==='3,3'&&n('fillStroke',1,0)==='3,3'&&n('fillStroke',0,0)==='0,0'&&n('stroke',1,0)==='2,2';})());
+   ok('pathWalk: segments wholly outside the bounds are dropped, one that crosses them is kept',(()=>{
+     const r=rows(walk([['path',[['m',-100,5],['l',-90,5],['l',50,5],['m',500,500],['l',600,600]]],['stroke']],3,{bounds:[0,0,100,100]}));return r.length===1&&r[0]==='-90,5,50,5:3';})());
+   ok('pathWalk: with a small cap the walk stops inside one constructPath, truncated, with exactly the cap kept',(()=>{
+     const pts=[['m',0,0]];for(let i=1;i<=10;i++) pts.push(['l',i,i*i]);
+     return [3,5].every(f=>{const st=walk([['path',pts],['stroke'],['path',[['m',100,100],['l',101,101]]],['stroke']],f,{cap:5});return st.trunc&&st.done&&st.fl.length===5&&rows(st).every(s=>!s.startsWith('100,100'));});})());
+   ok('pathWalk: stopping every step and resuming gives the same segments as one pass, in both formats, mid-constructPath too',(()=>{
+     const items=[['path',[['m',0,0],['l',10,0],['c',10,5,20,5,20,0],['re',30,0,5,5],['h'],['v',50,5,50,0]]],['stroke'],['save'],['transform',[1,0,0,1,5,5]],['path',[['m',0,0],['l',3,3],['l',3,9]]],['closeStroke'],['restore'],['path',[['m',1,1],['l',2,2]]],['fill']];
+     return [3,5].every(f=>{const one=rows(walk(items,f)),[fn,ar]=build(items,f),st=pathNew({every:1});let pauses=0;while(!pathWalk(fn,ar,O,st,()=>{pauses++;return true;})){if(pauses>5000) return false;}
+       return pauses>10&&rows(st).join('|')===one.join('|')&&one.length>10;});})());
+   ok('pathWalk: a subpath of one curve closed by h or by a fill keeps its closing straight side (the chord)',(()=>{
+     const cv=['c',10,5,20,5,20,0],last=it=>{const r=rows(walk(it,3));return r[r.length-1];};
+     return [3,5].every(f=>{const hs=rows(walk([['path',[['m',0,0],cv,['h']]],['stroke']],f)),fl=rows(walk([['path',[['m',0,0],cv]],['fill']],f)),op=rows(walk([['path',[['m',0,0],cv]],['stroke']],f));
+       return hs[hs.length-1]==='20,0,0,0:3'&&fl[fl.length-1]==='20,0,0,0:3'&&op.length===hs.length-1;});})());
+   {const R=(n,seed=7)=>{let s=seed;const r=()=>(s=(s*16807)%2147483647)/2147483647;return Array.from({length:n},()=>[r()*600,r()*800,r()*30-15,r()*30-15]);};
+    const mk=(S,flag=3)=>{const F=new Float32Array(S.length*4),fl=new Uint8Array(S.length).fill(flag);S.forEach(([x,y,dx,dy],i)=>{F[4*i]=x;F[4*i+1]=y;F[4*i+2]=x+dx;F[4*i+3]=y+dy;});return {F,fl};};
+    const S=R(3000),{F,fl}=mk(S),g=segGrid(F,fl);
+    const brute=(x,y,r)=>{let n=0;for(let i=0;i<S.length;i++){const ax=F[4*i],ay=F[4*i+1],ex=F[4*i+2]-ax,ey=F[4*i+3]-ay,L=ex*ex+ey*ey,t=L<1e-12?0:Math.max(0,Math.min(1,((x-ax)*ex+(y-ay)*ey)/L));if(Math.hypot(ax+ex*t-x,ay+ey*t-y)<=r) n++;}return n;};
+    let agree=true;const Q=R(150,11);
+    for(const [x,y] of Q){const got=gridNear(g,x,y,7).segs.length/4;if(got!==brute(x,y,7)){agree=false;break;}}
+    ok('segGrid and gridNear: 150 queries over 3000 random segments give what a brute-force scan gives',agree&&g.gx*g.gy<=65536);
+    const V=mk([[10,10,30,0],[100,100,0,0.0001]]),gv=segGrid(V.F,new Uint8Array([2,3]));
+    ok('gridNear: only flagged ends are vertices (a curve\u2019s inside is not), the segment is there for edge snapping, and a far query is empty',(()=>{const a=gridNear(gv,10.5,10.5,3),b=gridNear(gv,40.5,10.5,3),c=gridNear(gv,300,300,50);return a.pts.length===0&&a.segs.length===4&&b.pts.join()==='40,10'&&c.segs.length===0&&c.pts.length===0;})());
+    {const nb=[-36,-36,636,836],B=mk([...S,[10,10,5,5],[20,20,5,5]]),base=segGrid(B.F,B.fl,nb),O=mk([...S,[0,0,1e6,1e6],[300,300,-1e6,5e5]]),go=segGrid(O.F,O.fl,nb);
+     ok('segGrid: with the walk\u2019s bounds, a segment of 1e6 pt among short ones keeps the cell size, and it is still found near its start',go.s<base.s*1.2&&go.gx>=base.gx*0.8&&segGrid(O.F,O.fl).s>1000&&gridNear(go,50,50,3).segs.length>=4);
+     const I=mk([...S,[0,0,Infinity,5],[1,1,NaN,2]]),gi=segGrid(I.F,I.fl,nb);
+     ok('segGrid: a segment with an end that is not a number is left out, the others stay queryable',gi.s<base.s*1.2&&gridNear(gi,Q[0][0],Q[0][1],7).segs.length/4===brute(Q[0][0],Q[0][1],7)&&(r=>r.segs.every(Number.isFinite)&&r.segs.length/4===brute(0.5,0.5,3))(gridNear(gi,0.5,0.5,3)))}
+    const H=mk([[0,0,100,0],[0,0,0,100]]),gh=segGrid(H.F,H.fl);
+    ok('gridNear: a long segment is found from every cell it crosses, at cell borders too',[0,7.9,8,8.1,16,40,64,99.9].every(x=>gridNear(gh,x,2,3).segs.length>=4)&&gridNear(gh,50,50,3).segs.length===0);
+    const d=gridNear(segGrid(...(()=>{const m=mk([[5,5,10,0],[5,5,0,10],[15,5,0,5]]);return [m.F,m.fl];})()),5,5,2);
+    ok('gridNear: a shared vertex is reported once, with both its segments',d.pts.join()==='5,5'&&d.segs.length===8,d);
+    ok('segGrid: building in steps (stop at every check) gives the same grid as in one go, an empty list is fine',(()=>{const a=segGridNew(F,fl);let n=0;while(!segGridRun(a,()=>{n++;return true;})){if(n>100000) return false;}const b=segGrid(F,fl),e=segGrid(new Float32Array(0),new Uint8Array(0));return n>0&&a.idx.join()===b.idx.join()&&a.start.join()===b.start.join()&&gridNear(e,0,0,5).segs.length===0;})());}
+  }
   {const sq=[0,0,72,0,72,72,0,72],S10={pv:1,pu:'in',rv:10,ru:'ft',prec:2};
    ok('measurement math: lengths, areas, a scale, decimals and separators',near(mLen([0,0,3,4,3,10]),11)&&near(mArea(sq),5184)&&mText('dist',[0,0,72,0],M_DEF)==='1.00 in'&&mText('dist',[0,0,144,0],S10)==='20.00 ft'&&mText('area',sq,S10)==='100.00 ft\u00b2'&&mText('perim',[0,0,72,0,72,72],{...S10,prec:0})==='20 ft'&&mText('dist',[0,0,7200,0],{pv:1,pu:'in',rv:1,ru:'in',prec:1})==='100.0 in'&&mNum(1234567.891,2)==='1,234,567.89'&&mText('dist',[0,0,25.4*72/25.4*10,0],{pv:10,pu:'mm',rv:1,ru:'m',prec:3})!==''&&mScaleStr(S10)==='1 in = 10 ft'&&mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})==='2.5 cm = 100 m',[mText('area',sq,S10),mScaleStr({pv:2.5,pu:'cm',rv:100,ru:'m'})]);
    const c1=mCalib(72,10,'ft','in'),c2=mCalib(3.7795,1.33,'mm','mm');
@@ -995,6 +1101,128 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('a scale set by drawing a known length: one inch drawn as 10 ft, a 1.33 mm line as 1.33 mm',c1.pv===1&&c1.pu==='in'&&near(c1.rv,10)&&c1.ru==='ft'&&mText('dist',[0,0,144,0],{...c1,prec:1})==='20.0 ft'&&near(c2.rv,1.33/(3.7795/(72/25.4)),1e-9)&&mText('dist',[0,0,3.7795,0],{...c2,prec:2})==='1.33 mm',[c1,c2]);
    const sn=mSnap(0,0,10,1),L=mLabelAt('dist',[0,50,100,50]),C=mLabelAt('area',sq);
    ok('a side kept level by Shift, and labels placed above a line and in the middle of an area',near(sn[1],0,1e-9)&&near(sn[0],10,1e-9)&&near(mSnap(0,0,10,9)[0],mSnap(0,0,10,9)[1],1e-9)&&near(L.x,50)&&near(L.y,40)&&near(L.ax,50)&&near(L.ay,50)&&near(C.x,36)&&near(C.y,36)&&mLabel('dist',[0,50,100,50],[5,-20]).y===20&&mLabel('dist',[0,50,100,50],[5,-20]).moved&&!mLabel('dist',[0,50,100,50]).moved,[sn,L,C]);}
+   {const R=mRefit([100,100,260,100]),R2=mRefit([10.004,20.006,40,50]),abs=mAbs({x:94,y:94,pts:R.pts}),S=mScaleAbout([0,0,10,20],2,5,10),S2=mScaleAbout([0,0,10,20],2,5,10,3);
+   ok('mRefit pads the points\u2019 bounds by 6 and keeps them to 1e-9 (6,6,166,6; box 94, 172 wide; 6,6,35.996,35.994)',R.pts.join()==='6,6,166,6'&&R.x===94&&R.y===94&&R.w===172&&R.h===12&&R2.pts.join()==='6,6,35.996,35.994',[R,R2]);
+   ok('mAbs returns the points in page units, mScaleAbout keeps the centre',abs.join()==='100,100,260,100'&&S.join()==='-5,-10,15,30'&&mScaleAbout([5,10],2,5,10).join()==='5,10'&&S2.join()==='-5,-20,15,40',[abs,S,S2]);
+   const c=1/72/72,n=mNF(c);
+   const kcm=mK({pv:1,pu:'cm',rv:1,ru:'m'});
+   ok('mNF keeps ten significant digits (1/72/72 is not 2e-4; 1 cm = 1 m stays exact)',Math.abs(n-c)/c<1e-9&&n===Number(c.toPrecision(10))&&n!==2e-4&&mNF(0.0138888888888889)===0.01388888889&&mNF(kcm)===Number(kcm.toPrecision(10))&&Math.abs(mNF(kcm)-kcm)/kcm<1e-9,[n,kcm]);
+   const bx=(x,y,w,h,pts,x2)=>({type:'measure',kind:'dist',x,y,w,h,rot:0,pts,...x2});
+   const L0=mLegacy(bx(94,94,172,12,[6,6,166,6])),L1=mLegacy(bx(94,94,300,80,[6,6,166,6])),L2=mLegacy(bx(94,94,172,12,[6,6,166,6],{rot:90,lab:[0,-10]}));
+   ok('mLegacy: a right box is left alone; a wider box is refitted unmoved; a turned one keeps what was seen (points and label offset turned)',L0===null&&L1&&L1.P.join()==='100,100,260,100'&&L1.lab==null&&L2&&near(L2.P[0],180,1e-9)&&near(L2.P[1],20,1e-9)&&near(L2.P[2],180,1e-9)&&near(L2.P[3],180,1e-9)&&near(L2.lab[0],10,1e-9)&&near(L2.lab[1],0,1e-9),[L0,L1,L2]);}
+  {const op=[0,0,100,0,100,100],cl=[0,0,100,0,100,100,0,0],sq=[0,0,72,0,72,72,0,72];
+   ok('mClosed: an area always; a perimeter ending on its first point (4 or more points); an open one, a distance and [P0,P1,P0] are not',mClosed('area',sq)&&mClosed('perim',cl)&&!mClosed('perim',op)&&!mClosed('perim',[0,0,50,0,0,0])&&!mClosed('dist',[0,0,10,0])&&!mClosed('perim',[0,0,100,0,100,100,0,0.5])&&mCorners('perim',cl)===3&&mCorners('perim',op)===3&&mCorners('area',sq)===4&&mCorners('dist',[0,0,5,5])===2);
+   const M1=mMoveCorner('perim',op,1,120,10),M0=mMoveCorner('perim',cl,0,-5,-6),Ma=mMoveCorner('area',sq,0,9,9),R1=mRefit(M1);
+   ok('mMoveCorner moves one corner and leaves the input alone; corner 0 of a closed perimeter takes its closing point along; mRefit then bounds the move',M1.join()==='0,0,120,10,100,100'&&op.join()==='0,0,100,0,100,100'&&M0.join()==='-5,-6,100,0,100,100,-5,-6'&&mClosed('perim',M0)&&Ma.join()==='9,9,72,0,72,72,0,72'&&R1.x===-6&&R1.w===132&&R1.pts.join()==='6,6,126,16,106,106',[M1,M0,R1]);
+   const E=mNearestEdge(op,false,50,-3),E2=mNearestEdge(sq,true,-4,30),E3=mNearestEdge(op,false,-10,-10),E4=mNearestEdge([5,5],false,0,0);
+   ok('mNearestEdge: the point on the nearest side, its side and how far along it; a closed path has its closing side; the ends clamp; a lone point has none',E.i===0&&near(E.t,0.5)&&near(E.x,50)&&near(E.y,0)&&near(E.d,3)&&E2.i===3&&near(E2.t,0.583333333,1e-6)&&near(E2.x,0)&&near(E2.y,30)&&near(E2.d,4)&&E3.i===0&&E3.t===0&&near(E3.d,Math.hypot(10,10))&&E4===null,[E,E2,E3]);
+   const I1=mInsertCorner('perim',op,50,2,8),I2=mInsertCorner('area',sq,-3,30,8),I3=mInsertCorner('perim',cl,50,50,8),I4=mInsertCorner('perim',op,3,2,8),I5=mInsertCorner('perim',op,50,2,0),I6=mInsertCorner('dist',[0,0,10,0],5,0,8),I7=mInsertCorner('perim',op,0.5,0,0);
+   ok('mInsertCorner: a corner on the nearest side (open path, an area\u2019s closing side, a closed perimeter\u2019s closing side); null within the dot radius of a corner, at a side\u2019s end, and for a distance',I1&&I1.P.join()==='0,0,50,0,100,0,100,100'&&I1.i===1&&I2&&I2.P.join()==='0,0,72,0,72,72,0,72,0,30'&&I2.i===4&&I3&&I3.P.join()==='0,0,100,0,100,100,50,50,0,0'&&I3.i===3&&mClosed('perim',I3.P)&&I4===null&&I5&&I6===null&&I7===null,[I1,I2,I3]);
+   const RM=[mRemoveCorner('perim',[0,0,10,0,10,10,20,20],1),mRemoveCorner('perim',op,1),mRemoveCorner('perim',[0,0,10,0],0),mRemoveCorner('area',sq,2),mRemoveCorner('area',[0,0,10,0,10,10],1),mRemoveCorner('dist',[0,0,10,0],0),mRemoveCorner('perim',cl,1),mRemoveCorner('perim',op,7)];
+   const c4=[0,0,100,0,100,100,0,100,0,0],R4=mRemoveCorner('perim',c4,0),R5=mRemoveCorner('perim',c4,2);
+   ok('mRemoveCorner keeps the minimum (an open perimeter 2 corners, a closed one and an area 3, a distance 2); a closed perimeter\u2019s first corner takes its closing point and it closes again on the new first',RM[0].join()==='0,0,10,10,20,20'&&RM[1].join()==='0,0,100,100'&&RM[2]===null&&RM[3].join()==='0,0,72,0,0,72'&&RM[4]===null&&RM[5]===null&&RM[6]===null&&RM[7]===null&&R4.join()==='100,0,100,100,0,100,100,0'&&mClosed('perim',R4)&&R5.join()==='0,0,100,0,0,100,0,0',[RM,R4,R5]);
+   const SL=mSetLength([10,20,13,24],10),SZ=mSetLength([5,5,5,5],7);
+   ok('mSetLength keeps the first point and sets the length along the line (along +x for a zero-length line)',SL[0]===10&&SL[1]===20&&near(SL[2],16)&&near(SL[3],28)&&SZ[0]===5&&SZ[1]===5&&SZ[2]===12&&SZ[3]===5,[SL,SZ]);
+   {const SP=[100,92,200,112],len=(L)=>{const A=mAbs(mRefit(mSetLength(SP,L)));return Math.hypot(A[2]-A[0],A[3]-A[1]);},k1=mK({pv:1,pu:'in',rv:10,ru:'ft'}),k2=mK({pv:1,pu:'in',rv:1,ru:'in'});
+   const L2=len(2/k2),L12=len(12/k1),f=(L,k)=>mNum(L*k,4).replace(/\.?0+$/,'');
+   ok('a typed length survives mRefit and mAbs (MV37: 2 in on a slanted line reads 2, 12 ft at 1 in = 10 ft reads 12)',Math.abs(L2-144)<1e-6&&f(L2,k2)==='2'&&f(L12,k1)==='12',[L2,L12]);}
+   const PL=(s,u)=>mParseLen(s,u);
+   ok('mParseLen: units (longest first: mi against m, mm against m), fractions, \u00bd, feet and inches marks, a bare number in the scale\u2019s unit; null for bad strings, zero and negatives',
+     PL('12 ft','in')===144&&near(PL('3.5 m','ft'),3.5*M_UNITS.m/M_UNITS.ft,1e-9)&&PL('12 1/2','in')===12.5&&PL('\u00bd','ft')===0.5&&PL('1/2 in','in')===0.5&&PL('12\u00bd','in')===12.5&&near(PL('5mi','m'),5*M_UNITS.mi/M_UNITS.m,1e-6)&&near(PL('5 m','mi'),5*M_UNITS.m/M_UNITS.mi,1e-9)&&PL('5 mm','cm')>0.49&&PL('5 mm','cm')<0.51&&PL("6'",'in')===72&&PL('6"','ft')===0.5&&PL('1,234.5','m')===1234.5&&PL('  7  ','cm')===7&&
+     [PL('','in'),PL('abc','in'),PL('0','in'),PL('-3','in'),PL('3 parsecs','in'),PL('1/0','in'),PL('1 2','in'),PL('ft','in'),PL('0 ft','in')].every(x=>x===null),[PL('5mi','m'),PL('12 ft','in')]);
+   ok('mParseLen: a comma between digits is the decimal point, proper thousands groups are dropped, any other comma is refused',
+     PL('1,5','m')===1.5&&PL('12,5 m','m')===12.5&&PL('1,234','m')===1234&&PL('1,234 1/2 in','in')===1234.5&&PL('1,250','m')===1250&&near(PL('0,250','m'),0.25)&&near(PL('00,123','m'),0.123)&&PL('1,2,3','m')===null&&PL('1,23,4','m')===null&&PL('1 ,5','m')===null&&PL('5,','m')===null,[PL('1,5','m'),PL('1,234','m')]);
+   const sqA=mCalibArea(72*72*4,16,'ft','in'),sqL=mCalib(144,4,'ft','in');
+   ok('mCalibArea calibrates by the square root: a square drawn 2 in by 2 in answered 16 ft\u00b2 is the scale of a 2 in line answered 4 ft',sqA.pv===1&&sqA.pu==='in'&&sqA.ru==='ft'&&near(sqA.rv,sqL.rv,1e-9)&&near(sqA.rv,2,1e-9),[sqA,sqL]);
+   const LB=mLabelBox('dist',[0,50,100,50],null,40),LQ=mLabelBox('dist',[0,50,100,50],[10,5],40,14,90);
+   ok('mLabelBox: the label\u2019s rectangle centred where it goes (above a distance, or at its dragged offset); a quarter turn of the page swaps its sides',near(LB.x,30)&&near(LB.y,33)&&LB.w===40&&LB.h===14&&near(LQ.x,50+10-7)&&near(LQ.y,50+23+5-20)&&LQ.w===14&&LQ.h===40,[LB,LQ]);
+   const VL=[50,0,50,100],HL=[0,50,100,50],LA=(P,R)=>mLabelAt('dist',P,40,14,R),sqM=[0,0,100,0,100,100,0,100];
+   ok('mLabelAt on a turned page: the label goes up on screen (a side level on screen, the left one), clearing the line by half its extent across it plus 3, in the page\u2019s own coordinates',
+     near(LA(VL,90).x,50-10)&&near(LA(VL,90).y,50)&&near(LA(HL,90).y,50+23)&&near(LA(HL,90).x,50)&&near(LA(VL,270).x,50+10)&&near(LA(HL,270).y,50-23)&&near(LA(VL,0).x,50+23)&&near(LA(HL,0).y,50-10)&&near(LA(HL,180).y,50+10),
+     [LA(VL,90),LA(HL,90),LA(VL,270),LA(HL,270),LA(VL,0),LA(HL,180)]);
+   ok('mLabelAt: the defaults keep the old place (10 above a level line), an area\u2019s label ignores size and turn, and mLabel and mLabelBox pass them on',
+     near(mLabelAt('dist',HL).y,40)&&near(mLabelAt('area',sqM,40,14,90).x,mLabelAt('area',sqM).x)&&near(mLabelAt('area',sqM,40,14,90).y,mLabelAt('area',sqM).y)&&near(mLabel('dist',VL,[3,4],40,14,90).x,50-10+3)&&near(mLabelBox('dist',VL,null,40,14,90).x,40-7)&&mLabelBox('dist',VL,null,40,14,90).w===14);
+   {const S1={pv:1,pu:'in',rv:10,ru:'ft',prec:2,rnd:1},M1={pv:1,pu:'in',rv:100,ru:'m',prec:2,rnd:0.1};
+    /* 1 in = 10 ft: 72 page units are 10 ft; 1:100 metric: 1 pt = 100 pt of real length */
+    ok('mRound: 1 ft steps at 1 in = 10 ft, 0.1 m steps at a metric scale, a scale object with no rnd, a length that rounds to nothing',near(mRound(100,S1),100.8)&&near(mRound(130,S1),129.6)&&near(mRound(100,{...M_DEF,pv:1,pu:'in',rv:10,ru:'ft'}),100)&&near(mRound(10,{...M1})*mK(M1),Math.round(10*mK(M1)/0.1)*0.1)&&mRound(3,S1)===3&&mRound(0,S1)===0,[mRound(100,S1),mRound(130,S1),mRound(10,M1)]);
+    ok('mFrac: ½, ¼, ¾ and reduced a/b, a thousands separator, nothing for a whole number, a carry into the next whole',mFrac(12.5,2)==='12 \u00bd'&&mFrac(1.125,8)==='1 1/8'&&mFrac(1234.25,4)==='1,234 \u00bc'&&mFrac(0.0625,16)==='1/16'&&mFrac(2.75,8)==='2 \u00be'&&mFrac(3,8)==='3'&&mFrac(2.999,8)==='3'&&mFrac(0.5,32)==='\u00bd'&&mFrac(0.3125,32)==='5/16'&&mFrac(0,8)==='0',[mFrac(12.5,2),mFrac(1.125,8),mFrac(1234.25,4),mFrac(0.0625,16)]);
+    ok('mDec: the step needs decimals the scale does not show (0.25 with prec 0 shows two), never fewer than prec, none for a whole step',mDec({prec:0,rnd:0.25})===2&&mDec({prec:3,rnd:0.25})===3&&mDec({prec:0,rnd:1})===0&&mDec({prec:1,rnd:0.001})===3&&mDec({prec:2})===2&&mText('dist',[0,0,147.6,0],{pv:1,pu:'in',rv:10,ru:'ft',prec:0,rnd:0.25})==='20.50 ft',[mText('dist',[0,0,147.6,0],{pv:1,pu:'in',rv:10,ru:'ft',prec:0,rnd:0.25})]);
+    ok('mRndFor: a step the unit does not offer goes off (in to cm with 1/8), one it offers is kept (mm to cm with 0.1; in with 1/8; ft with 1)',mRndFor('cm',1/8)===0&&mRndFor('in',1/8)===1/8&&mRndFor('ft',1/8)===0&&mRndFor('ft',1)===1&&mRndFor('cm',0.1)===0.1&&mRndFor('mm',0.1)===0.1&&mRndFor('in',0)===0&&mRndFor('in',undefined)===0&&mRndFor('m',3)===0);
+    const SF={pv:1,pu:'in',rv:1,ru:'in',prec:2,rnd:1/8},SD={pv:1,pu:'in',rv:10,ru:'ft',prec:0,rnd:0.25};
+    ok('mText: inches with a fraction step read as fractions (a length of 2 3/8 in), other steps as decimals at mDec, an area keeps its decimals',mText('dist',[0,0,72*2.375,0],SF)==='2 3/8 in'&&mText('dist',[0,0,72*2.4,0],SF)==='2 3/8 in'&&mText('dist',[0,0,72*2.5,0],{...SF,rnd:1/2})==='2 \u00bd in'&&mText('dist',[0,0,72*2.5,0],{...SF,rnd:1})==='2.50 in'&&mText('dist',[0,0,144,0],SD)==='20.00 ft'&&mText('dist',[0,0,144+3.6,0],SD)==='20.50 ft'&&mText('area',[0,0,72,0,72,72,0,72],{...SF,rnd:1/8})==='1.00 in\u00b2'&&mText('dist',[0,0,72,0],{...SF,rnd:undefined})==='1.00 in'&&mText('dist',[0,0,72*1234.25,0],{...SF,rnd:1/4})==='1,234 \u00bc in',[mText('dist',[0,0,72*2.375,0],SF),mText('dist',[0,0,144+3.6,0],SD)]);
+    {const bad=[];
+     for(const ru of Object.keys(M_UNITS)) for(const r of [0,...mRndSteps(ru)]) for(const kind of ['dist','perim','area']) for(const len of [0.0625,1234.25,12.5,3,0.999,2.375,100000.125]){
+       const sc={pv:1,pu:'in',rv:1,ru,prec:2,rnd:r},P=[0,0,len/mK(sc),0],t=mText(kind,kind==='area'?[0,0,10,0,10,10,0,10]:P,sc);
+       if(unsavable(t).length||stdText(t).text!==t||stdText(t).n) bad.push(ru+' '+r+' '+kind+' '+t);}
+     ok('every unit, step and kind writes WinAnsi: no cluster the standard fonts lack, and stdText leaves it unchanged',bad.length===0,bad.slice(0,4));}}
+   {const D={x:50,y:40,ax:50,ay:50,w:40,h:14,l0:[0,0]},O={xs:[100,200],ys:[300]},sl=(lab,d,sh,ct,o)=>snapLabel(lab,d||D,7,sh,ct,o===undefined?O:o);
+    ok('snapLabel: within the threshold of its place the label goes back (lab null), with Ctrl or Meta it stays',sl([3,4]).lab===null&&sl([3,4],D,false,true).lab&&near(sl([3,4],D,false,true).lab[0],3)&&sl([8,0]).lab!==null);
+    ok('snapLabel: the label lines up with another edge or centre within the threshold, with a guide; far from any it stays',near(snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).lab[0],50)&&snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).g[0].axis==='x'&&snapLabel([48,-20],D,7,false,false,{xs:[100],ys:[]}).g[0].v===100&&snapLabel([20,-20],D,7,false,false,{xs:[300],ys:[]}).g.length===0&&near(snapLabel([0,-10],D,7,false,false,{xs:[],ys:[300]}).lab[1],-10));
+    ok('snapLabel: Ctrl turns the alignment off',snapLabel([48,-20],D,7,false,true,{xs:[100],ys:[]}).g.length===0&&near(snapLabel([48,-20],D,7,false,true,{xs:[100],ys:[]}).lab[0],48));
+    const SN=snapLabel([30,-40],D,7,true,false,O),ST=snapLabel([40,-10],D,7,true,false,O),AR=snapLabel([30,-10],{...D,area:true},7,true,false,O),AY=snapLabel([5,-30],{...D,area:true},7,true,false,O);
+    ok('snapLabel: Shift keeps the label on the segment\u2019s normal or along it, whichever the pointer went nearer; an area\u2019s keeps to the page axes; no alignment',near(SN.lab[0],0)&&near(SN.lab[1],-40)&&near(ST.lab[0],40)&&near(ST.lab[1],0)&&near(AR.lab[0],30)&&near(AR.lab[1],0)&&near(AY.lab[0],0)&&near(AY.lab[1],-30)&&SN.g.length===0,[SN,ST,AR,AY]);
+    const SL=snapLabel([20,-60],{...D,l0:[20,-30]},7,true,false,O);
+    ok('snapLabel: Shift works from where the drag started',near(SL.lab[0],20)&&near(SL.lab[1],-60),SL);}
+   ok('mLabelAt: a slanted line at any turn puts the label on the up side of the screen',[0,90,180,270].every(R=>{const P=[10,10,60,40],L=mLabelAt('dist',P,40,14,R),a=R*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=L.x-L.ax,dy=L.y-L.ay;return dx*s+dy*c<-1e-9;}));}
+// --- Snapping (v1.6.0): the picker and the objects' targets
+{const A=(id,pts,segs=[])=>({id,pts,segs}),P1=[A('a',[10,10,50,50])],near2=(h,x,y)=>h&&near(h.x,x,1e-6)&&near(h.y,y,1e-6);
+ const h1=snapPick([A('p',[100,100]),A('e',[],[0,103,200,103])],102,102,7);
+ ok('snapPick: a point within the threshold beats a nearer side',h1&&h1.kind==='pt'&&near2(h1,100,100),h1);
+ const h2=snapPick([A('e',[],[0,103,200,103])],50,100,7);
+ ok('snapPick: with no point near, the nearest point of a side wins',h2&&h2.kind==='edge'&&near2(h2,50,103)&&h2.seg.length===4,h2);
+ ok('snapPick: nothing beyond the threshold',snapPick([A('p',[100,100],[0,120,200,120])],100,108,7)===null&&snapPick([],5,5,7)===null);
+ ok('snapPick: the nearest of two points wins, and a side end counts as the side\u2019s nearest point',near2(snapPick([A('p',[10,0,13,0])],12,0,7),13,0)&&near2(snapPick([A('e',[],[0,0,10,0])],20,3,12),10,0));
+ ok('snapPick: a zero-length side is no target',snapPick([A('z',[],[5,5,5,5])],5,6,7)===null);
+ const hx=snapPick([A('m',[10,10]),A('n',[100,100])],11,11,7,{ex:new Set(['m'])});
+ ok('snapPick: the exclusion set leaves a source out (by id), points and sides alike',hx===null&&snapPick([A('m',[],[0,0,100,0])],50,2,7,{ex:new Set(['m'])})===null&&snapPick([A('m',[10,10]),A('n',[12,10])],11,10,7,{ex:new Set(['m'])}).x===12);
+ const ray=snapRay(0,0,100,3);
+ ok('snapRay: the nearest multiple of 45\u00b0, as a unit vector',near(ray.dx,1)&&near(ray.dy,0)&&near(snapRay(0,0,10,9).dx,Math.SQRT1_2)&&near(snapRay(0,0,-1,-50).dy,-1));
+ const hr=snapPick([A('p',[100,4])],100,0,7,{ray});
+ ok('snapPick with a ray: a point within the threshold of the ray is projected onto it',hr&&hr.kind==='pt'&&near2(hr,100,0),hr);
+ ok('snapPick with a ray: a point too far off the ray, behind its start, or too far along it is no target',snapPick([A('p',[100,9]),A('q',[-20,0]),A('r',[130,0])],100,0,7,{ray})===null);
+ const he=snapPick([A('e',[],[60,-40,60,40])],62,0,7,{ray});
+ ok('snapPick with a ray: a side crossed within the threshold of the point gives the crossing',he&&he.kind==='edge'&&near2(he,60,0),he);
+ ok('snapPick with a ray: a side crossed far from the point, or parallel to the ray, is no target',snapPick([A('e',[],[60,-40,60,40]),A('f',[],[0,2,200,2])],100,0,7,{ray})===null);
+ const hd=snapRay(0,0,50,50),hq=snapPick([A('p',[53,47])],50,50,7,{ray:hd});
+ ok('snapPick with a 45\u00b0 ray: the projection lies on the diagonal',hq&&near(hq.x,hq.y,1e-9)&&near(hq.x,50,1e-9),hq);
+ const rot=objSnapPts({type:'text',x:100,y:100,w:40,h:20,rot:90}),cs=[];for(let i=0;i<8;i+=2) cs.push(rot.pts[i].toFixed(1)+','+rot.pts[i+1].toFixed(1));
+ ok('objSnapPts: a turned box gives its true corners (not its bounding box), edge midpoints and centre',cs.join(' ')==='130.0,90.0 130.0,130.0 110.0,130.0 110.0,90.0'&&rot.pts.length===18&&near(rot.pts[16],120)&&near(rot.pts[17],110)&&rot.segs.length===16,[cs,rot.pts.length]);
+ const el=objSnapPts({type:'shape',shape:'ellipse',x:0,y:0,w:40,h:20,rot:0}),nt=objSnapPts({type:'note',x:10,y:10,w:20,h:20,rot:0});
+ ok('objSnapPts: an ellipse gives only its midpoints and centre, a note only its centre',el.pts.join()==='20,0,40,10,20,20,0,10,20,10'&&el.segs.length===0&&nt.pts.join()==='20,20'&&nt.segs.length===0,[el,nt]);
+ const ln=objSnapPts({type:'line',x:0,y:0,w:100,h:2,rot:0});
+ ok('objSnapPts: a line gives its ends and middle and its side',near(ln.pts[0],0)&&near(ln.pts[2],100)&&near(ln.pts[4],50)&&ln.segs.length===4,ln);
+ ok('objSnapPts: patches and redaction boxes are left out, and so is nothing else of a measurement',objSnapPts({type:'patch',x:0,y:0,w:5,h:5})===null&&objSnapPts({type:'redbox',x:0,y:0,w:5,h:5})===null);
+ const mo=objSnapPts({type:'measure',kind:'area',x:0,y:0,w:100,h:100,rot:0,pts:[6,6,96,6,96,96]}),mp=objSnapPts({type:'measure',kind:'perim',x:0,y:0,w:100,h:100,rot:0,pts:[6,6,96,6,96,96,6,6]});
+ ok('objSnapPts: an area gives its corners and its closing side; a closed perimeter its corners once',mo.pts.length===6&&mo.segs.length===12&&mp.pts.length===6&&mp.segs.length===12,[mo,mp]);
+ const mk=objSnapPts({type:'markup',kind:'hl',x:10,y:20,w:30,h:8,rot:0,q:[[0,0,30,0,0,8,30,8]]}),mk2=objSnapPts({type:'ink',x:0,y:0,w:100,h:100,rot:0,paths:[[0,0,0.5,0.5,1,1]]});
+ ok('objSnapPts: a markup\u2019s quad corners, an ink stroke\u2019s points and segments',mk.pts.join()==='10,20,40,20,10,28,40,28'&&mk2.pts.length===6&&mk2.segs.length===8,[mk,mk2]);
+ const big=[];for(let i=0;i<3000;i++) big.push(i/3000,0.5);const bk=objSnapPts({type:'ink',x:0,y:0,w:100,h:100,rot:0,paths:[big]});
+ ok('objSnapPts: a long stroke is thinned to a cap of points, keeping its last one',bk.pts.length<=2*(SNAP_INK_CAP+1)&&near(bk.pts[bk.pts.length-2],100*(2999/3000),0.01)&&bk.segs.length===2*(bk.pts.length/2-1)*2,[bk.pts.length,bk.segs.length]);
+ const sc=snapCropSet({x:10,y:20,w:100,h:50});
+ ok('snapCropSet: the crop\u2019s corners and midpoints, and its four sides',sc.pts.length===16&&sc.segs.length===16&&sc.pts[0]===10&&sc.pts[1]===20&&near(sc.pts[8],60),sc);
+ const tp=snapTextPts([{key:'a',ux0:10,ux1:50,uy:100,asc:0.8,desc:0.2,size:10,ang:0},{key:'b',ux0:0,ux1:5,uy:0,asc:1,desc:0,size:1,ang:0}],new Set(['b']));
+ ok('snapTextPts: the ends of the baseline, ascender and descender lines, leaving out a line under edit',tp.length===12&&tp.slice(0,4).join()==='10,100,50,100'&&tp.slice(4,8).join()==='10,92,50,92'&&tp.slice(8).join()==='10,102,50,102',tp);
+ const ro=snapTextPts([{key:'a',ux0:0,ux1:10,uy:0,asc:0,desc:0,size:1,ang:90}]);
+ ok('snapTextPts: a turned line\u2019s ends turn with it',near(ro[2],0)&&near(ro[3],10),ro);
+ const sq=[0,0,100,0,100,100,0,100],o4=snapOwn('area',sq,2),o5=snapOwn('area',sq,0);
+ ok('snapOwn: a dragged corner\u2019s targets leave out its neighbours along the sides (a square\u2019s corner 2 keeps only corner 0), and the sides not touching it',o4.pts.join()==='0,0'&&o4.segs.join()==='0,0,100,0,0,100,0,0'&&o5.pts.join()==='100,100'&&o5.segs.join()==='100,0,100,100,100,100,0,100',[o4,o5]);
+ const cl=snapOwn('perim',[0,0,100,0,100,100,0,0],0),op=snapOwn('perim',[0,0,100,0,100,100,50,150],3),op1=snapOwn('perim',[0,0,100,0,100,100,50,150],1);
+ ok('snapOwn: a closed perimeter\u2019s corner 0 is its closing point too (both sides touching it are left out); an open one\u2019s ends stay targets of each other; a distance gives nothing',cl.pts.join()===''&&cl.segs.join()==='100,0,100,100'&&op.pts.join()==='0,0,100,0'&&op1.pts.join()==='50,150'&&snapOwn('dist',[0,0,5,5],0)===null,[cl,op,op1]);
+ ok('snapOwn while drawing: the first corner only once three are placed',snapOwn('area',[1,2,3,4],0,true)===null&&snapOwn('area',[1,2,3,4,5,6],0,true).pts.join()==='1,2'&&snapOwn('perim',[1,2,3,4],0,true)===null);
+ ok('snapPick marks a hit on the drawing\u2019s own first corner as closing, and no other hit',snapPick([snapOwn('area',[1,2,3,4,5,6],0,true)],2,3,5).close===true&&snapPick([{id:'a',pts:[1,2],segs:[]}],2,3,5).close===false)
+ const sqA=[0,0,100,0,100,100,0,100],av=snapAvoid('area',sqA,2),srcA=[snapOwn('area',sqA,2)],nA=(x,y,o)=>{const h=snapPick(srcA,x,y,7,{avoid:av,...o});return !h||!(Math.abs(h.x-100)<0.5&&Math.abs(h.y)<0.5);};
+ ok('snapPick with avoid: a dragged corner dropped near its neighbour (an end of a kept side) is not put on it',nA(100,5)&&nA(103,3)&&nA(101,1)&&snapPick(srcA,100,5,7,{}).x===100&&snapPick(srcA,100,5,7,{}).y===0);
+ const vp=[{id:null,pts:[100,0,103,3],segs:[]}],vh=snapPick(vp,101,1,7,{avoid:av});
+ ok('snapPick with avoid: a point source at a neighbour is skipped and a second point 3 units off still snaps',vh&&vh.x===103&&vh.y===3&&snapPick(vp,100,0,7,{avoid:[100,0]}).x===103);
+ const rr=snapPick(srcA,100,3,7,{ray:{x:100,y:0,dx:0,dy:1},avoid:av});
+ ok('snapPick with avoid: the ray from a neighbour does not return the neighbour',!rr||!(Math.abs(rr.x-100)<0.5&&Math.abs(rr.y)<0.5),[rr]);
+ const opn=[0,0,100,0,100,100,50,150],ap=snapAvoid('perim',opn,3);
+ ok('snapPick with avoid: an open perimeter\u2019s end still snaps onto its start',snapPick([snapOwn('perim',opn,3)],1,1,7,{avoid:ap}).x===0&&snapAvoid('perim',opn,0).join()==='100,0');
+ const tri=[0,0,100,0,50,80],ss=a=>[...a].sort().join(),o3=snapOwn('perim',tri,2),av3=snapAvoid('perim',tri,2);
+ ok('an open perimeter with 3 corners: its two ends are neighbours of each other (never snapped onto each other, each avoids the other); with 4 corners or 2 nothing changes',ss(snapNear('perim',false,3,2))==='0,1'&&ss(snapNear('perim',false,3,0))==='1,2'&&ss(snapNear('perim',false,3,1))==='0,2'&&snapNear('perim',false,4,3).join()==='2'&&snapNear('perim',false,2,1).join()==='0'&&o3.pts.length===0&&o3.segs.join()==='0,0,100,0'&&av3.length===4&&ss(av3)==='0,0,0,100'&&!(()=>{const h=snapPick([o3],1,1,7,{avoid:av3});return h&&Math.hypot(h.x,h.y)<0.5;})(),[o3,av3]);
+ ok('snapAvoid: the corners next to i (an area wraps, a closed perimeter wraps over its corners, an open one only has i-1 and i+1 that exist, a distance its other end)',snapAvoid('area',sqA,0).join()==='100,0,0,100'&&snapAvoid('perim',[0,0,100,0,100,100,0,0],0).join()==='100,0,100,100'&&ap.join()==='100,100'&&snapAvoid('dist',[0,0,5,5],0).join()==='5,5'&&snapAvoid('dist',[0,0,5,5],1).join()==='0,0');
+ ok('snapPick with a distance\u2019s avoid: the other end is never returned, by a point or by a ray from it',(()=>{const av=snapAvoid('dist',[0,0,5,5],1),f=h=>!h||Math.hypot(h.x,h.y)>=0.5;return f(snapPick([{id:null,pts:[0,0],segs:[]}],1,1,7,{avoid:av}))&&f(snapPick([{id:null,pts:[0,0],segs:[]}],1,0,7,{avoid:av,ray:{x:0,y:0,dx:1,dy:0}}));})());
+}
   if(!process.env.FOLIO_DJ) SKIP('DejaVu Sans Mono'); else {const fs=require('fs'),dj=new Uint8Array(fs.readFileSync(process.env.FOLIO_DJ)),I=sfInfo(dj),tr=sfTrim(dj),T0=sfTables(dj),T1=sfTables(sfBuild(T0));
    ok('a font file’s family, style, PostScript name, outlines and embedding',I.family==='DejaVu Sans Mono'&&I.st==='r'&&I.ps==='DejaVuSansMono'&&I.glyf&&!I.cff&&I.embed&&!I.bitmap,I);
    ok('a font rebuilt table by table, and trimmed, still has every glyph',Object.keys(T0).sort().join()===Object.keys(T1).sort().join()&&Object.keys(T0).every(t=>t==='head'||T0[t].length===T1[t].length&&T0[t].every((v,i)=>v===T1[t][i]))&&tr.length<dj.length&&ttfParse(tr).ng===ttfParse(dj).ng&&!sfTables(tr).GSUB&&sfInfo(tr).family==='DejaVu Sans Mono',[dj.length,tr.length]);

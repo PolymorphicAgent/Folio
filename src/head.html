@@ -701,6 +701,7 @@ html.fd .fdx{filter:invert(1)}
 .ly-mlive{pointer-events:none}
 #desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) .pg{cursor:crosshair}
 .hf-dlg.ms-dlg .op-row>select.field{width:84px;flex:none}
+.hf-dlg.ms-dlg .op-row>select.ms-rnd{width:110px}
 .hf-dlg.ms-dlg .op-row>input.field[type=number]{flex:none}
 .ms-note{color:var(--ink-3);font-size:12.5px;margin:6px 0 0}
 /* ===== Stage 5 part 4: arrange behind the page's content, the strip's More menu, measure labels ===== */
@@ -1100,6 +1101,19 @@ html.fd .split.on>.tool{background:var(--hl-inv);color:var(--hl-ink-inv);filter:
 html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var(--pc-inv,#39d7d7)}
 .pen-ring{position:fixed;left:0;top:0;z-index:860;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7);pointer-events:none;box-sizing:border-box}
 .pen-ring[hidden]{display:none}
+/* Measure: a finger draws with the page held still */
+#desk:is([data-tool="mdist"],[data-tool="mperim"],[data-tool="marea"]) #pages>.pw{touch-action:none}
+/* Measure: a selected measurement's corner dots and label grip (HTML, so touch-action holds on a finger) */
+.so-md{position:absolute;z-index:2;width:10px;height:10px;margin:-5px 0 0 -5px;box-sizing:border-box;border-radius:50%;background:#fff;border:1.5px solid var(--accent);pointer-events:auto;touch-action:none;cursor:move}
+.so-md::after{content:"";position:absolute;inset:-7px}
+.so-md.on{background:var(--accent)}
+.so-ml{position:absolute;z-index:1;border-radius:3px;box-shadow:0 0 0 1px var(--accent);pointer-events:auto;touch-action:none;cursor:move;transform-origin:50% 50%}
+@media (pointer:coarse){.so-md{width:14px;height:14px;margin:-7px 0 0 -7px}.so-md::after{inset:-11px}.so-ml::after{content:"";position:absolute;inset:-6px}}
+/* Measure: the ring at a snapped point and the highlighted side */
+.snap-ring{position:fixed;left:0;top:0;z-index:860;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border-radius:50%;border:2px solid var(--guide);box-shadow:0 0 0 1px #fff,inset 0 0 0 1px #fff;pointer-events:none}
+.snap-ring[hidden]{display:none}
+.ly-msnap{z-index:14}
+.snap-seg{stroke:var(--guide);stroke-width:3;stroke-linecap:round;opacity:.8}
 /* @@CSS */
 </style>
 </head>

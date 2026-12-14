@@ -259,13 +259,13 @@ function stepLadder(L,v,dir){
     return erLineHit(erLocal(S,o),R,0,o.h/2,o.w,o.h/2,sw,o.a0,o.a1);
   }});
   Object.assign(ObjTypes.markup,{erase:(o,S,R)=>erQuadsHit(erLocal(S,o),R,(o.q||[]).flat())});
-  Object.assign(ObjTypes.measure,{erase(o,S,R){
+  Object.assign(ObjTypes.measure,{erase(o,S,R,p){
     const P=o.pts||[],L=erLocal(S,o),sw=o.sw||1.5,area=o.kind==='area'&&P.length>=6;
     if(erPolyHit(L,R,P,area,area,sw/2)) return true;
     const t=mText(o.kind,P,App.mscale);
     if(!t||P.length<4) return false;
-    const lb=mLabel(o.kind,P,o.lab),w=Measure.w(t,{font:'sans',size:9})+8,hh=14;
-    return erRectHit(L,R,lb.x-w/2,lb.y-hh/2,lb.x+w/2,lb.y+hh/2);
+    const lb=mLabelBox(o.kind,P,o.lab,Measure.w(t,{font:'sans',size:9})+8,14,p?rotOf(p):0);
+    return erRectHit(L,R,lb.x,lb.y,lb.x+lb.w,lb.y+lb.h);
   }});
 }
 /* A file comment's geometry (fcGeom, PDF space) in native page points, once per drag: {id, rect:[x1,y1,x2,y2] (its own rect), test(Sg,R)} */
@@ -387,7 +387,7 @@ const Eraser={
           if(!res){keep.push(o);continue;}
           goes=!res.length;
         }else{
-          goes=T.erase?!!T.erase(o,Sg,R):erBoxHit(Sg,R,o);
+          goes=T.erase?!!T.erase(o,Sg,R,p):erBoxHit(Sg,R,o);
           if(!goes){keep.push(o);continue;}
         }
         if(o.locked){

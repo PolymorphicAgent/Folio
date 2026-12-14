@@ -6332,6 +6332,13 @@ print(json.dumps(out))`);
   const vals25=()=>e25(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.kind+' '+__f.mText(o.kind,o.pts,__f.App.mscale)));
   const labs25=()=>e25(()=>[...document.querySelectorAll('#pages .ob-ms text')].map(t=>t.textContent));
   await p25.click('#rail [data-group="comment"]');await p25.keyboard.press('d');
+  /* the real-mouse checks below run with snapping on and no Control held: no target of test.pdf (its text, its crop sides) lies within the threshold of their points */
+  {await p25.waitForTimeout(1500);
+   const sn=await e25(async pts=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,th=7/f.App.z;await __fm.PathModel.get(p).catch(()=>null);await __fm.TextModel.get(p);await __fm.ImgModel.get(p);M.dropCands();
+     const tl=__fm.TextModel.peek(p).lines,yy=tl.map(l=>l.uy),L0=tl[0],tp=[L0.ux0,L0.uy],tr=M.cands(p,null,null,{x:tp[0],y:tp[1],r:1}),src=tr.some(s=>s.id===null&&s.pts.some((v,i)=>i%2===0&&Math.abs(v-tp[0])<0.01&&Math.abs(s.pts[i+1]-tp[1])<0.01)),out=pts.map(([x,y])=>{const h=__fm.snapPick(M.cands(p,null,null,{x,y,r:th}),x,y,th,{});return h?[x,y,h.x,h.y]:null;});return {out,src,n:tl.length,ymin:Math.min(...yy),ymax:Math.max(...yy),ang:L0.ang};},
+     [[100,300],[244,300],[100,400],[244,400],[244,472],[320,300],[464,300],[464,444],[320,520],[400,520],[400,600]]);
+   ok('the text source is there (a first text line\u2019s baseline end is a target, so the check below would see a text target near a point)',sn.src&&sn.n>0&&sn.ang===0,sn);
+   ok('the old real-mouse Measure checks need no Control: no snap target of test.pdf lies within 7 screen px of any of their points',sn.out.every(h=>h===null),sn);}
   {const [a,b1]=await C25(100,300),[c,d]=await C25(244,300);await p25.mouse.move(a,b1);await p25.mouse.down();await p25.mouse.move((a+c)/2,b1+3,{steps:4});await p25.keyboard.down('Shift');await p25.mouse.move(c,d+6,{steps:3});await p25.mouse.up();await p25.keyboard.up('Shift');}
   await p25.waitForTimeout(200);
   const m25=await vals25();
@@ -6388,6 +6395,980 @@ print(json.dumps(out))`);
   await p25.keyboard.press('Escape');
   const sb25=await e25(()=>{const s=getComputedStyle(document.querySelector('#desk'));return [s.scrollbarWidth,s.scrollbarColor];});
   ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&sb25[0]==='thin'&&sb25[1]!=='auto',[k25,sb25]);
+  /* ----- v1.6.0 step 1a: the one refit and legacy measurements (a turned box, a box wider than its points) ----- */
+  {const pM=await b.newPage({viewport:{width:1300,height:900}});pM.on('pageerror',e=>errs.push(e.message));
+   await pM.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eM=(f,a)=>pM.evaluate(f,a);
+   await pM.goto('http://127.0.0.1:'+HP+'/index.html');await pM.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcM]=await Promise.all([pM.waitForEvent('filechooser'),pM.click('#hmain .tile[data-act="open"]')]);await fcM.setFiles(path.join(D7,'test.pdf'));
+   await pM.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pM.click('#desk',{position:{x:5,y:5}});await pM.keyboard.press('Control+0');await pM.waitForTimeout(500);
+   /* the screen positions of a measurement's points (the SVG's own transform includes any turn of the box) */
+   const scrM=id=>eM(id=>{const el=document.querySelector(`#pages .ob-ms[data-oid="${id}"]`),s=el.querySelector('svg'),m=s.getScreenCTM(),o=__f.App.pages[0].objs.find(x=>x.id===id),r=[];
+     for(let i=0;i+1<o.pts.length;i+=2){const q=new DOMPoint(o.pts[i],o.pts[i+1]).matrixTransform(m);r.push(q.x,q.y);}
+     const lb=el.querySelector('.mlab rect').getBoundingClientRect();return {r,lab:[lb.left+lb.width/2,lb.top+lb.height/2]};},id);
+   /* the label's default place now clears a slanted line by its size (step 5a), so a turned measurement's label may sit a few px off where it was shown: the check allows 10 */
+   const closeM=(a,c,t=0.5)=>a.length===c.length&&a.every((v,i)=>Math.abs(v-c[i])<=t);
+   const idM=await eM(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,200,260,200]);o.lab=[0,-25];o.rot=30;o.w=o.w+40;f.objsChanged(p);return o.id;});
+   await pM.waitForTimeout(150);const seenM=await scrM(idM);
+   await eM(id=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===id);f.History.push('Move');o.x+=20;f.objsChanged(f.App.pages[0]);},idM);
+   await eM(()=>__f.History.undoNow());await pM.waitForTimeout(150);
+   const afM=await eM(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),P=__fm.mAbs(o);return {rot:o.rot,P,lab:o.lab,v3:p.view[3],box:[o.x,o.y,o.w,o.h],pts:o.pts};},idM),backM=await scrM(idM);
+   ok('a turned measurement is refitted as it looked after an undo: rot 0, the corners and the label where the screen showed them',afM.rot===0&&closeM(backM.r,seenM.r)&&closeM(backM.lab,seenM.lab,10),[seenM,backM,afM]);
+   await eM(()=>{const f=__f,p=f.App.pages[0];f.Sel.clear();});
+   const fM=path.join(D7,'refit.pdf'),[dlM]=await Promise.all([pM.waitForEvent('download',{timeout:30000}),pM.click('#top [data-act="save"]')]);await dlM.saveAs(fM);
+   const FM=facts(fM,{apn:true}),aM=FM.annx[0].find(a=>a.s==='/Line'),expM=afM.P.map((v,i)=>i%2?afM.v3-v:v+0);
+   ok('the saved /L is the turned points, and the facts carry /IT, /Rect, /F, /Measure C and F and the appearance stream',!!aM&&closeM(aM.l,expM,0.02)&&aM.it==='/LineDimension'&&aM.r.length===4&&aM.f===4&&aM.mc?.X?.[0]?.[2]==='/D'&&aM.mc.X[0][0]>0&&typeof aM.apn==='string'&&aM.apn.includes(' l'),[aM,expM]);
+   /* a box wider than its points, never turned: a plain refit, nothing moves on screen */
+   const id2M=await eM(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'perim',[100,300,200,300,200,400]);f.objsChanged(p);return o.id;});
+   await pM.waitForTimeout(150);const seen2M=await scrM(id2M);
+   await eM(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);o.w+=60;o.h+=30;f.History.push('Move');o.x+=5;f.objsChanged(p);},id2M);
+   await eM(()=>__f.History.undoNow());await pM.waitForTimeout(150);
+   const bk2M=await scrM(id2M),bx2M=await eM(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [o.x,o.y,o.w,o.h,o.pts.join()];},id2M);
+   ok('a box wider than its points is refitted on undo: padded by 6 around the points, with no change on screen',closeM(bk2M.r,seen2M.r)&&bx2M[2]===112&&bx2M[3]===112&&bx2M[4]==='6,6,106,6,106,106',[bx2M,seen2M,bk2M]);
+   await pM.close();}
+  /* ----- v1.6.0 step 1b: drags, touch and stylus (Distance and the label drag on Drag.track, touch corners on release, the guards) ----- */
+  {const pN=await b.newPage({viewport:{width:1300,height:900}});pN.on('pageerror',e=>errs.push(e.message));
+   await pN.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eN=(f,a)=>pN.evaluate(f,a);
+   await pN.goto('http://127.0.0.1:'+HP+'/index.html');await pN.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcN]=await Promise.all([pN.waitForEvent('filechooser'),pN.click('#hmain .tile[data-act="open"]')]);await fcN.setFiles(path.join(D7,'test.pdf'));
+   await pN.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pN.click('#desk',{position:{x:5,y:5}});await pN.keyboard.press('Control+0');await pN.waitForTimeout(500);
+   /* page units to client, and dispatched pointer events of any type (each press has its own id and ends with its own pointerup) */
+   await eN(()=>{window.__cN=(x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+x*z,r.top+y*z];};
+     window.__fN=(t,x,y,o={})=>{const [cx,cy]=__cN(x,y),el=document.elementFromPoint(cx,cy)||document.body;el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:o.button??0,buttons:t==='pointerup'||t==='pointercancel'?0:1,pointerId:o.id??7,isPrimary:o.pr!==false,pointerType:o.type||'mouse',clientX:cx,clientY:cy,shiftKey:!!o.shift}));};
+     window.__sN=()=>{const T=__fi.MeasureT.st;if(__fi.MeasureT.dr) __fi.MeasureT.drawNow();/* a paint is one frame later: flush it */return {st:!!T,n:T?T.P.length:-1,live:document.querySelectorAll('#pages .ly-mlive').length,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};});
+   await pN.click('#rail [data-group="comment"]');await pN.keyboard.press('d');await pN.waitForTimeout(100);
+   /* Distance: a press, then each way a drag can end badly leaves no drawing, no measurement and no drag behind */
+   const cancelN={};
+   for(const how of ['pointercancel','Escape','blur']){
+     const mid=await eN(()=>{__fN('pointerdown',100,500);__fN('pointermove',200,500);return __sN();});
+     if(how==='pointercancel') await eN(()=>__fN('pointercancel',200,500));
+     else if(how==='Escape') await pN.keyboard.press('Escape');
+     else await eN(()=>window.dispatchEvent(new Event('blur')));
+     await pN.waitForTimeout(60);
+     await eN(()=>__fN('pointermove',250,520));await pN.waitForTimeout(60);
+     cancelN[how]={mid,after:await eN(()=>({...__sN(),tool:__f.App.tool}))};
+   }
+   ok('Distance: a press then pointercancel, Escape or the window losing focus leaves no live drawing, no measurement and no drag, and the tool stays',['pointercancel','Escape','blur'].every(k=>{const c=cancelN[k];return c.mid.st&&c.mid.live===1&&c.mid.drag&&!c.after.st&&c.after.live===0&&c.after.ms===0&&!c.after.drag&&c.after.tool==='mdist';}),cancelN);
+   const okN=await eN(()=>{__fN('pointerdown',100,500);__fN('pointermove',172,500);__fN('pointerup',172,500);return __sN();});
+   ok('Distance: a drag that ends normally still adds one measurement and leaves no drag behind',okN.ms===1&&!okN.st&&!okN.drag,okN);
+   await eN(()=>__f.History.undoNow());
+   /* Perimeter: the guards, then a finger */
+   await pickTool(pN,'mperim');await pN.waitForTimeout(100);
+   const gN=await eN(()=>{const r={};
+     __fN('pointerdown',100,300,{button:2,id:11});r.mouse2=__sN();__fN('pointerup',100,300,{button:2,id:11});
+     __fN('pointerdown',100,300,{button:2,id:12,type:'pen'});r.pen2=__sN();__fN('pointerup',100,300,{button:2,id:12,type:'pen'});
+     __fN('pointerdown',100,300,{id:13,pr:false});r.second=__sN();__fN('pointerup',100,300,{id:13,pr:false});
+     return r;});
+   ok('Perimeter: a right click, a pen’s barrel button and a second finger place nothing',['mouse2','pen2','second'].every(k=>!gN[k].st&&gN[k].live===0),gN);
+   const tN=await eN(()=>{const r={};
+     __fN('pointerdown',100,300,{id:21,type:'touch'});__fN('pointermove',110,305,{id:21,type:'touch'});r.held=__sN();
+     __fN('pointerup',110,305,{id:21,type:'touch'});r.lifted=__sN();
+     /* a second press, then a pinch: nothing is placed, and no preview is left */
+     __fN('pointerdown',200,300,{id:22,type:'touch'});__fN('pointermove',210,300,{id:22,type:'touch'});r.held2=__sN();
+     __f.App.pinching=true;__fi.bus.emit('pinch');r.pinched=__sN();__fN('pointerup',210,300,{id:22,type:'touch'});r.after=__sN();
+     __f.App.pinching=false;
+     __fN('pointerdown',200,300,{id:23,type:'touch'});__fN('pointermove',200,300,{id:23,type:'touch'});__fN('pointercancel',200,300,{id:23,type:'touch'});r.cancelled=__sN();
+     return r;});
+   ok('Perimeter, a finger: the corner follows it and is placed where it lifts; a pinch or a cancel places nothing',tN.held.n===0&&tN.held.live===1&&tN.held.drag&&tN.lifted.n===2&&!tN.lifted.drag&&tN.held2.n===2&&tN.held2.live===1&&tN.pinched.n===2&&tN.pinched.live===1&&!tN.pinched.drag&&tN.after.n===2&&tN.cancelled.n===2&&!tN.cancelled.drag,tN);
+   await pN.keyboard.press('Escape');
+   /* a double tap finishes it and does not also zoom; the same two taps in Select do zoom (so the check can fail) */
+   const dtN=await eN(()=>{const z0=__f.App.z,tap=(x,y,id)=>{__fN('pointerdown',x,y,{id,type:'touch'});__fN('pointerup',x,y,{id,type:'touch'});};
+     tap(100,300,31);tap(200,300,32);tap(200,400,33);const m0=__sN().ms;tap(204,402,34);const a=__sN();return {z0,z1:__f.App.z,m0,a,pts:__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.pts.length)};});
+   const zsN=await eN(()=>{__f.setTool('select');const z0=__f.App.z;__fN('pointerdown',300,300,{id:41,type:'touch'});__fN('pointerup',300,300,{id:41,type:'touch'});__fN('pointerdown',300,300,{id:42,type:'touch'});__fN('pointerup',300,300,{id:42,type:'touch'});return {z0,z1:__f.App.z};});
+   ok('Perimeter, a double tap on the last corner finishes it (3 corners) without zooming the page; in Select the same taps zoom',dtN.m0===0&&dtN.a.ms===1&&!dtN.a.st&&dtN.pts[0]===6&&Math.abs(dtN.z1-dtN.z0)<1e-9&&Math.abs(zsN.z1-zsN.z0)>1e-6,[dtN,zsN]);
+   /* touch-action on the pages while a measuring tool is chosen */
+   const taN=await eN(()=>{const r={},ta=()=>getComputedStyle(document.querySelector('#pages>.pw')).touchAction;for(const t of ['mdist','mperim','marea','select']){__f.setTool(t);r[t]=ta();}return r;});
+   ok('the pages hold still under a finger with Distance, Perimeter or Area (touch-action none), and not in Select',taN.mdist==='none'&&taN.mperim==='none'&&taN.marea==='none'&&taN.select!=='none',taN);
+   /* the label drag: cancelled, it is restored with no undo step; a touch does not start it */
+   const lN=await eN(async()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,150,300,150]);f.setTool('select');f.Sel.clear();await new Promise(r=>setTimeout(r,150));
+     document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,150));
+     const g=document.querySelector(`#pages .ob-ms[data-oid="${o.id}"] .mlab rect`).getBoundingClientRect(),cx=g.left+g.width/2,cy=g.top+g.height/2,ev=(t,x,y,ty='mouse',id=51)=>(document.elementFromPoint(x,y)||document.body).dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:1,pointerId:id,isPrimary:true,pointerType:ty,clientX:x,clientY:y})),
+       get=()=>f.App.pages[0].objs.find(x=>x.id===o.id),u0=f.History.undo.length,r={};
+     ev('pointerdown',cx,cy,'touch',50);ev('pointermove',cx+30,cy-40,'touch',50);r.touch={lab:get().lab,u:f.History.undo.length-u0};ev('pointerup',cx+30,cy-40,'touch',50);
+     ev('pointerdown',cx,cy);ev('pointermove',cx+20,cy-20);ev('pointermove',cx+30,cy-45);r.moved={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur};
+     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+     r.cancelled={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur,sel:[...f.Sel.ids].includes(o.id)};
+     ev('pointerdown',cx,cy);ev('pointermove',cx+20,cy-20);ev('pointermove',cx+30,cy-45);ev('pointerup',cx+30,cy-45);r.done={lab:get().lab,u:f.History.undo.length-u0,drag:!!f.Drag.cur};
+     return r;});
+   ok('the label drag: a touch does not start it; cancelled with Escape it is restored with no undo step; finished it is one step',!lN.touch.lab&&lN.touch.u===0&&lN.moved.lab&&lN.moved.lab[1]<-20&&lN.moved.drag&&!lN.cancelled.lab&&lN.cancelled.u===0&&!lN.cancelled.drag&&lN.done.lab&&lN.done.lab[1]<-20&&lN.done.u===1&&!lN.done.drag,lN);
+   await pN.close();}
+  /* ----- v1.6.0 step 1c: a known length from Perimeter or Area (C2-5), a group resize (S-measure-25), the /Measure factors (C2-8), the comment in Contents ----- */
+  {const pO=await b.newPage({viewport:{width:1300,height:900}});pO.on('pageerror',e=>errs.push(e.message));
+   await pO.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eO=(f,a)=>pO.evaluate(f,a);
+   await pO.goto('http://127.0.0.1:'+HP+'/index.html');await pO.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcO]=await Promise.all([pO.waitForEvent('filechooser'),pO.click('#hmain .tile[data-act="open"]')]);await fcO.setFiles(path.join(D7,'test.pdf'));
+   await pO.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pO.click('#desk',{position:{x:5,y:5}});await pO.keyboard.press('Control+0');await pO.waitForTimeout(500);
+   await eO(()=>{window.__cO=(x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+x*z,r.top+y*z];};
+     window.__fO=(t,x,y,id)=>{const [cx,cy]=__cO(x,y),el=document.elementFromPoint(cx,cy)||document.body;el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'?0:1,pointerId:id,isPrimary:true,pointerType:'mouse',clientX:cx,clientY:cy}));};});
+   /* C2-5: from Perimeter and from Area, Scale's Draw a known length keeps the length request through the tool change */
+   const calO={};await pO.click('#rail [data-group="comment"]');
+   for(const t of ['mperim','marea']){
+     await pickTool(pO,t);await pO.waitForTimeout(100);
+     await eO(()=>{__fi.MeasureT.dialog();});await pO.waitForSelector('.dlg');await pO.click('.dlg footer button:has-text("Draw a known length")');await pO.waitForTimeout(250);
+     const st=await eO(()=>({tool:__f.App.tool,cal:!!__fi.MeasureT.cal}));
+     await eO(()=>{__fO('pointerdown',100,500,61);__fO('pointermove',172,500,61);__fO('pointerup',172,500,61);});
+     await pO.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     await pO.fill('.dlg input[aria-label="The line’s real length"]','5');await pO.selectOption('.dlg select[aria-label="Its unit"]','cm');await pO.click('.dlg footer .btn.primary');await pO.waitForTimeout(250);
+     calO[t]={st,after:await eO(()=>({sc:__f.App.mscale,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,cal:!!__fi.MeasureT.cal}))};
+     await eO(()=>__f.History.undoNow());
+   }
+   ok('Scale, Draw a known length from Perimeter or Area: the drag asks for the length, sets the scale and adds no measurement',['mperim','marea'].every(t=>calO[t].st.tool==='mdist'&&calO[t].st.cal&&calO[t].after.ms===0&&!calO[t].after.cal&&calO[t].after.sc.ru==='cm'&&Math.abs(calO[t].after.sc.rv-5)<1e-6),calO);
+   /* S-measure-25: a group resize of a measurement and a rectangle scales its points, label and box */
+   const gO=await eO(async()=>{const f=__f,p=f.App.pages[0],m=__fi.MeasureT.make(p,'dist',[100,200,300,200]);m.lab=[0,-20];m.ann.txt='check the width';
+     p.objs.push({id:'rO1',type:'shape',shape:'rect',x:100,y:260,w:200,h:80,rot:0,fill:'#FF2020'});f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[m.id,'rO1']);
+     await new Promise(r=>setTimeout(r,200));return {id:m.id,P:__fm.mAbs(m),lab:m.lab};});
+   const hO=await pO.evaluate(()=>{const r=document.querySelector('#selo .so-h[data-h="se"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
+   await pO.mouse.move(hO[0],hO[1]);await pO.mouse.down();await pO.mouse.move(hO[0]+60,hO[1]+60,{steps:6});await pO.mouse.up();await pO.waitForTimeout(200);
+   const g2O=await eO(id=>{const m=__f.App.pages[0].objs.find(o=>o.id===id),P=__fm.mAbs(m),R=__fm.mRefit(P);return {P,lab:m.lab,box:[m.x,m.y,m.w,m.h],R:[R.x,R.y,R.w,R.h],rot:m.rot};},gO.id);
+   const sO=(g2O.P[2]-g2O.P[0])/(gO.P[2]-gO.P[0]);
+   ok('a group resize scales a measurement: its points and label by the same factor, the box fits the points, no turn',sO>1.05&&Math.abs((g2O.P[3]-g2O.P[1]))<0.02&&Math.abs(g2O.lab[1]-(-20*sO))<0.02&&g2O.box.every((v,i)=>Math.abs(v-g2O.R[i])<0.02)&&g2O.rot===0,[gO,g2O,sO]);
+   /* C2-8 and the comment: the saved factors, /L, and Contents with the comment */
+   await eO(()=>{const p=__f.App.pages[0];__fi.MeasureT.make(p,'area',[100,420,200,420,200,500]);__f.Sel.clear();});
+   const fO=path.join(D7,'known-len.pdf'),[dlO]=await Promise.all([pO.waitForEvent('download',{timeout:30000}),pO.click('#top [data-act="save"]')]);await dlO.saveAs(fO);
+   const FO=facts(fO,{}),aO=FO.annx[0].find(a=>a.s==='/Line'),arO=FO.annx[0].find(a=>a.s==='/Polygon'),v3O=await eO(()=>__f.App.pages[0].view[3]);
+   ok('the saved /Measure factors keep full precision (1 in = 1 in: X is 1/72, A is 1/72 squared)',!!aO&&!!arO&&Math.abs(aO.mc.X[0][0]-1/72)<1e-9&&Math.abs(arO.mc.A[0][0]-1/5184)<1e-11&&arO.mc.A[0][0]>1.9e-4,[aO?.mc,arO?.mc]);
+   ok('the saved /L is the scaled points, and /Contents holds the measurement then the comment',!!aO&&Math.abs(aO.l[0]-g2O.P[0])<0.02&&Math.abs(aO.l[2]-g2O.P[2])<0.02&&Math.abs(aO.l[1]-(v3O-g2O.P[1]))<0.02&&/^[^\n]+ in\ncheck the width$/.test(aO.c.replace(/\r/g,'')),[aO?.l,aO?.c]);
+   await pO.close();}
+  /* ----- v1.6.0 step 2a: corner dots, the label grip and the corner drag (B1 to B3) ----- */
+  {const pQ=await b.newPage({viewport:{width:1300,height:900}});pQ.on('pageerror',e=>errs.push(e.message));
+   await pQ.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eQ=(f,a)=>pQ.evaluate(f,a);
+   await pQ.goto('http://127.0.0.1:'+HP+'/index.html');await pQ.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcQ]=await Promise.all([pQ.waitForEvent('filechooser'),pQ.click('#hmain .tile[data-act="open"]')]);await fcQ.setFiles(path.join(D7,'test.pdf'));
+   await pQ.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pQ.click('#desk',{position:{x:5,y:5}});await pQ.keyboard.press('Control+0');await pQ.waitForTimeout(500);
+   /* a measurement made, selected in Select and scrolled to the middle of the desk; the dots' and the grip's centres on screen */
+   const selQ=async(kind,P,extra)=>{const id=await eQ(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);if(extra) Object.assign(o,extra);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);return id;};
+   const domQ=()=>eQ(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];},d=[...document.querySelectorAll('#selo .so-outl .so-md')];
+     return {dots:d.map(c),grip:document.querySelector('#selo .so-outl .so-ml')?c(document.querySelector('#selo .so-outl .so-ml')):null,kids:document.querySelector('#selo .so-outl').children.length,all:document.querySelector('#selo .so-outl').querySelectorAll('*').length,so:document.querySelectorAll('#selo .so-outl .so-o,#selo .so-outl .so-q').length,
+       ta:{dot:d[0]?getComputedStyle(d[0]).touchAction:null,grip:document.querySelector('#selo .so-ml')?getComputedStyle(document.querySelector('#selo .so-ml')).touchAction:null},on:document.querySelectorAll('#selo .so-md.on').length};});
+   const getQ=id=>eQ(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return {P:__fm.mAbs(o),lab:o.lab,box:[o.x,o.y,o.w,o.h],u:__f.History.undo.length,rot:o.rot};},id);
+   /* a corner drag with Shift: on the 45° line from the other corner, the label updates live, the dot is the same node, undo restores, Escape reverts without a step */
+   const idQ=await selQ('dist',[100,300,260,300]);let dq=await domQ();
+   ok('a selected distance shows a dot on each corner and a grip over its label; both hold touch-action none',dq.dots.length===2&&!!dq.grip&&dq.kids===1&&dq.all===4&&dq.ta.dot==='none'&&dq.ta.grip==='none',dq);
+   const q0=await getQ(idQ);await eQ(()=>{window.__dotQ=document.querySelectorAll('#selo .so-md')[1];});
+   await pQ.mouse.move(dq.dots[1][0],dq.dots[1][1]);await pQ.keyboard.down('Shift');await pQ.mouse.down();const dsQ=dq.dots[1][0]-dq.dots[0][0];await pQ.mouse.move(dq.dots[1][0]-dsQ/4,dq.dots[1][1]+dsQ/2,{steps:4});await pQ.mouse.move(dq.dots[0][0]+dsQ*0.95,dq.dots[0][1]+dsQ*1.1,{steps:4});
+   const mid=await eQ(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),t=document.querySelector(`#pages .ob-ms[data-oid="${id}"] .mlab text`)?.textContent;return {t,want:__fm.mText('dist',__fm.mAbs(o),__f.App.mscale),same:document.querySelectorAll('#selo .so-md')[1]===window.__dotQ&&window.__dotQ.isConnected,P:__fm.mAbs(o),u:__f.History.undo.length};},idQ);
+   await pQ.mouse.up();await pQ.keyboard.up('Shift');await pQ.waitForTimeout(150);
+   const q1=await getQ(idQ),dxq=q1.P[2]-q1.P[0],dyq=q1.P[3]-q1.P[1];
+   ok('dragging a corner with Shift: it lies on the 45\u00b0 line from the other corner, the label shows the live value, the dot stays the same node, one undo step',q1.P[0]===100&&q1.P[1]===300&&Math.abs(Math.abs(dxq)-Math.abs(dyq))<0.02&&Math.abs(dxq)>30&&mid.t===mid.want&&mid.t!==''&&mid.same&&mid.u===q0.u+1&&q1.u===q0.u+1&&q1.rot===0&&q1.box.every((v,i)=>Math.abs(v-[q1.P[0]-6,q1.P[1]-6,Math.abs(dxq)+12,Math.abs(dyq)+12][i])<0.02||i<2),[mid,q0,q1]);
+   await eQ(()=>__f.History.undoNow());await pQ.waitForTimeout(150);
+   const q2=await getQ(idQ);
+   ok('undo puts the corner back where it was',q2.P.join()===q0.P.join()&&q2.u===q0.u,[q0,q2]);
+   await eQ(id=>{__f.Sel.set(__f.App.pages[0].id,[id]);},idQ);await pQ.waitForTimeout(200);dq=await domQ();
+   await pQ.mouse.move(dq.dots[1][0],dq.dots[1][1]);await pQ.mouse.down();await pQ.mouse.move(dq.dots[1][0]+40,dq.dots[1][1]+40,{steps:5});
+   const mid2=await getQ(idQ);await pQ.keyboard.press('Escape');await pQ.mouse.up();await pQ.waitForTimeout(200);const q3=await getQ(idQ);
+   ok('Escape in the middle of a corner drag puts the measurement back and leaves no undo step',mid2.P[2]>q0.P[2]+20&&q3.P.join()===q0.P.join()&&q3.u===q0.u&&!(await eQ(()=>!!__f.Drag.cur)),[q0,mid2,q3]);
+   /* a click on a dot selects the corner (no change to the measurement, no step) */
+   dq=await domQ();await pQ.mouse.click(dq.dots[0][0],dq.dots[0][1]);await pQ.waitForTimeout(150);
+   const cq=await eQ(()=>({sc:__fi.MeasureT.selCorner(),on:document.querySelectorAll('#selo .so-md.on').length}));const q4=await getQ(idQ);
+   ok('a click on a dot selects that corner (shown filled) and changes nothing',cq.sc&&cq.sc.i===0&&cq.on===1&&q4.P.join()===q0.P.join()&&q4.u===q0.u,[cq,q4]);
+   /* the label grip drags the label: one step; the measurement itself stays */
+   dq=await domQ();const l0=q4.lab;
+   await pQ.mouse.move(dq.grip[0],dq.grip[1]);await pQ.mouse.down();await pQ.mouse.move(dq.grip[0]+20,dq.grip[1]-30,{steps:5});await pQ.mouse.up();await pQ.waitForTimeout(150);
+   const q5=await getQ(idQ);
+   ok('the label grip drags the label (one undo step) and the measurement stays where it is',!l0&&q5.lab&&q5.lab[1]<-20&&q5.u===q4.u+1&&q5.P.join()===q0.P.join(),[l0,q5]);
+   /* the outline after other selections: only the dots and the grip, whatever was drawn in between */
+   const outQ=await eQ(async()=>{const f=__f,p=f.App.pages[0],r={},w=ms=>new Promise(x=>setTimeout(x,ms)),shape={id:'rQ1',type:'shape',shape:'rect',x:300,y:100,w:80,h:40,rot:0,fill:'#2040FF'};p.objs.push(shape);f.objsChanged(p);
+     const probe=()=>{const c=document.querySelector('#selo .so-outl');return {kids:c.children.length,dots:c.querySelectorAll('.so-md').length,grip:c.querySelectorAll('.so-ml').length,so:c.querySelectorAll('.so-o,.so-q').length};},id=document.querySelector('#pages .ob-ms').dataset.oid;
+     f.Sel.set(p.id,[id]);await w(150);r.a=probe();f.Sel.set(p.id,['rQ1']);await w(150);r.rect=probe();f.Sel.set(p.id,[id]);await w(150);r.b=probe();
+     f.Sel.set(p.id,[id,'rQ1']);await w(150);r.multi=probe();f.Sel.set(p.id,[id]);await w(150);r.c=probe();
+     f.Sel.set(p.id,['rQ1']);f.Sel.clear();p.objs=p.objs.filter(o=>o.id!=='rQ1');f.objsChanged(p);return r;});
+   ok('the outline after other selections (a rectangle, a multi-selection) holds exactly the dots and the grip',['a','b','c'].every(k=>outQ[k].kids===1&&outQ[k].dots===2&&outQ[k].grip===1&&outQ[k].so===0)&&outQ.rect.dots===0&&outQ.multi.dots===0&&outQ.multi.so>=1,outQ);
+   /* a closed perimeter shows n-1 dots and keeps closed when its first corner moves (its closing point goes with it) */
+   const idC=await selQ('perim',[100,300,200,300,200,380,100,300]);dq=await domQ();
+   await pQ.mouse.move(dq.dots[0][0],dq.dots[0][1]);await pQ.mouse.down();await pQ.mouse.move(dq.dots[0][0]-25,dq.dots[0][1]+15,{steps:5});await pQ.mouse.up();await pQ.waitForTimeout(150);
+   const cC=await getQ(idC),nC=cC.P.length;
+   ok('a closed perimeter shows one dot for its first and last point; dragging corner 0 moves both and keeps it closed',dq.dots.length===3&&nC===8&&cC.P[0]!==100&&cC.P[0]===cC.P[6]&&cC.P[1]===cC.P[7]&&Math.abs(cC.P[2]-200)<0.01,[dq.dots.length,cC]);
+   /* a corner dragged, then saved: /L equals the points (the page's view offset, y flipped) */
+   await eQ(()=>__f.Sel.clear());
+   const idS=await selQ('area',[80,420,200,430,170,520]);dq=await domQ();await SHOT(pQ,'shot-measure-corners-area.png');
+   await pQ.mouse.move(dq.dots[2][0],dq.dots[2][1]);await pQ.mouse.down();await pQ.mouse.move(dq.dots[2][0]+30,dq.dots[2][1]+20,{steps:5});await pQ.mouse.up();await pQ.waitForTimeout(150);
+   const sS=await getQ(idS),v3S=await eQ(()=>[__f.App.pages[0].view[0],__f.App.pages[0].view[3]]);await eQ(()=>__f.Sel.clear());
+   const fS=path.join(D7,'corner-drag.pdf'),[dlS]=await Promise.all([pQ.waitForEvent('download',{timeout:30000}),pQ.click('#top [data-act="save"]')]);await dlS.saveAs(fS);
+   const FS=facts(fS,{}),aS=FS.annx[0].find(a=>a.s==='/Polygon'),expS=sS.P.map((v,i)=>i%2?v3S[1]-v:v+v3S[0]);
+   ok('a saved measurement after a corner drag: /Vertices are the dragged points',!!aS&&aS.v.length===6&&aS.v.every((v,i)=>Math.abs(v-expS[i])<0.02)&&sS.P[4]>190,[aS?.v,expS]);
+   await pQ.close();}
+  /* ----- v1.6.0 step 2b: a double-click adds a corner, Delete removes one (B4, B5) ----- */
+  {const pR=await b.newPage({viewport:{width:1300,height:900}});pR.on('pageerror',e=>errs.push(e.message));
+   await pR.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eR=(f,a)=>pR.evaluate(f,a);
+   await pR.goto('http://127.0.0.1:'+HP+'/index.html');await pR.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcR]=await Promise.all([pR.waitForEvent('filechooser'),pR.click('#hmain .tile[data-act="open"]')]);await fcR.setFiles(path.join(D7,'test.pdf'));
+   await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
+   const selR=async(kind,P,extra)=>eR(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);if(extra) Object.assign(o,extra);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
+   const domR=()=>eR(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c),on:document.querySelectorAll('#selo .so-md.on').length,bar:[...document.querySelectorAll('#selo .so-bar button')].map(x=>x.getAttribute('aria-label'))};});
+   const getR=id=>eR(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o?{P:__fm.mAbs(o),u:__f.History.undo.length,n:__f.App.pages[0].objs.length,pop:!!document.querySelector('.cm-pop'),st:document.querySelector('#status').textContent,sel:[...__f.Sel.ids].join()}:null;},id);
+   /* a real double-click on a side's midpoint adds a corner there; a wobble of several px on the second press leaves every corner where it was */
+   const idR=await selR('perim',[100,300,200,300,200,380]);let dR=await domR();const r0=await getR(idR);
+   const mx=(dR.dots[0][0]+dR.dots[1][0])/2,my=(dR.dots[0][1]+dR.dots[1][1])/2;
+   await pR.mouse.move(mx,my);await pR.mouse.down();await pR.mouse.up();await pR.mouse.move(mx+1,my+1);await pR.mouse.down({clickCount:2});await pR.mouse.move(mx+3,my+9,{steps:4});await pR.mouse.up({clickCount:2});await pR.waitForTimeout(300);
+   let r1=await getR(idR);
+   ok('a double-click on a perimeter\u2019s side adds a corner there, with the others unmoved even after a wobble, as one undo step; no comment pop-up',r1.P.length===8&&r1.P[0]===100&&r1.P[1]===300&&r1.P[6]===200&&r1.P[7]===380&&r1.P[4]===200&&Math.abs(r1.P[3]-300)<0.01&&Math.abs(r1.P[2]-150)<4&&r1.u===r0.u+1&&!r1.pop,[r0,r1]);
+   /* a double-click on a dot adds nothing and opens nothing */
+   dR=await domR();await pR.mouse.dblclick(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(300);const r2=await getR(idR);
+   ok('a double-click on a corner dot adds no corner and opens no comment',r2.P.join()===r1.P.join()&&r2.u===r1.u&&!r2.pop,[r1,r2]);
+   /* a click on a dot, then Delete: the corner goes (one step), and the bar offers the same button */
+   await pR.mouse.click(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(200);dR=await domR();
+   ok('a selected corner shows a Remove corner button on the bar',dR.on===1&&dR.bar.includes('Remove corner'),dR);
+   await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r3=await getR(idR);dR=await domR();
+   ok('Delete removes the selected corner (one undo step) and leaves the measurement selected',r3&&r3.P.length===6&&r3.P.join()===[100,300,200,300,200,380].join()&&r3.u===r1.u+1&&r3.sel===idR&&dR.on===0&&!dR.bar.includes('Remove corner'),[r3,dR]);
+   /* at 2 corners Delete leaves it and says why; the bar's button does the same as Delete */
+   await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);dR=await domR();
+   await pR.click('#selo .so-bar [aria-label="Remove corner"]');await pR.waitForTimeout(250);const r4=await getR(idR);dR=await domR();
+   await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r5=await getR(idR);
+   ok('the bar\u2019s Remove corner works like Delete; at the minimum of 2 corners Delete leaves it and flashes',r4.P.length===4&&r4.u===r3.u+1&&r5&&r5.P.join()===r4.P.join()&&r5.u===r4.u&&/at least 2 corners/.test(r5.st),[r4,r5]);
+   /* with no corner selected Delete deletes the measurement; Escape clears a selected corner first */
+   dR=await domR();await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Escape');await pR.waitForTimeout(150);
+   const r6=await getR(idR),d6=await domR();await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r7=await getR(idR);
+   ok('Escape clears the selected corner first and keeps the measurement; Delete with no corner selected deletes it',d6.on===0&&r6&&r6.sel===idR&&r7===null,[d6,r6,r7]);
+   /* a selected corner, then Lock, then Delete: nothing is removed and the lock flash shows */
+   const idL=await selR('perim',[100,300,200,300,200,380,100,380]);dR=await domR();await pR.mouse.click(dR.dots[1][0],dR.dots[1][1]);await pR.waitForTimeout(150);
+   await eR(id=>{const p=__f.App.pages[0];p.objs.find(x=>x.id===id).locked=true;__f.objsChanged(p);},idL);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const r8=await getR(idL);
+   ok('a corner selected, then Lock, then Delete: the corner count is unchanged and the lock message shows',r8&&r8.P.length===8&&/locked/.test(r8.st),r8);
+   /* a double-click away from every side opens the comment; so does one on a distance */
+   const idD=await selR('dist',[100,500,260,500]);dR=await domR();const r9=await getR(idD);
+   await pR.mouse.dblclick((dR.dots[0][0]+dR.dots[1][0])/2,dR.dots[0][1]);await pR.waitForTimeout(300);const r10=await getR(idD);
+   ok('a double-click on a distance opens its comment',r10.pop&&r10.P.join()===r9.P.join()&&r10.u===r9.u,[r9,r10]);
+   await pR.keyboard.press('Escape');
+   const idA=await selR('area',[80,620,200,630,170,720]);dR=await domR();const a0=await getR(idA);
+   await pR.mouse.dblclick(dR.dots[0][0]+(dR.dots[2][0]-dR.dots[0][0])*0.3+60,dR.dots[0][1]+(dR.dots[2][1]-dR.dots[0][1])*0.3+20);await pR.waitForTimeout(300);const a1=await getR(idA);
+   ok('a double-click inside an area, away from its sides, opens the comment and adds no corner',a1.pop&&a1.P.length===a0.P.length&&a1.u===a0.u,[a0,a1]);
+   await pR.keyboard.press('Escape');
+   /* a closed perimeter: n-1 dots, a corner inserted on its closing side, and removing corner 0 closes it again on the new first point */
+   const idK=await selR('perim',[100,300,200,300,200,380,100,380,100,300]);dR=await domR();
+   await pR.mouse.dblclick((dR.dots[3][0]+dR.dots[0][0])/2,(dR.dots[3][1]+dR.dots[0][1])/2);await pR.waitForTimeout(300);const k1=await getR(idK);
+   dR=await domR();await pR.mouse.click(dR.dots[0][0],dR.dots[0][1]);await pR.waitForTimeout(150);await pR.keyboard.press('Delete');await pR.waitForTimeout(250);const k2=await getR(idK);
+   ok('a closed perimeter: a double-click on its closing side adds a corner, and removing corner 0 closes it again on the new first point',k1.P.length===12&&k1.P[0]===k1.P[10]&&Math.abs(k1.P[8]-100)<0.01&&Math.abs(k1.P[9]-340)<4&&k2.P.length===10&&k2.P[0]===k2.P[8]&&k2.P[1]===k2.P[9]&&k2.P[0]===200&&k2.P[1]===300,[k1,k2]);
+   /* a double tap on a selected measurement doesn't zoom the page (the dots and the box keep the tap) */
+   const zT=await eR(()=>{const d=document.querySelector('#desk'),so=document.querySelector('#selo .so-box'),r=so.getBoundingClientRect(),z0=__f.App.z,mk=(t,x,y)=>new PointerEvent(t,{pointerType:'touch',isPrimary:true,pointerId:7,bubbles:true,clientX:x,clientY:y});
+     const x=r.left+r.width/2,y=r.top+r.height/2;d.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',isPrimary:false,pointerId:8,button:2,bubbles:true,clientX:x,clientY:y}));/* a touch press that reached the desk just before and stamps its tap timer (the selection box stops its own presses; the Select tool ignores button 2) */
+     for(let i=0;i<2;i++){so.dispatchEvent(mk('pointerdown',x,y));so.dispatchEvent(mk('pointerup',x,y));}
+     return new Promise(res=>setTimeout(()=>res([z0,__f.App.z]),300));});
+   ok('a double tap on a selected measurement doesn\u2019t zoom the page',zT[0]===zT[1],zT);
+   await pR.close();}
+  /* ----- v1.6.0 step 2c: the Inspector and the scale from a measurement (B6, B7) ----- */
+  {const pS=await b.newPage({viewport:{width:1300,height:900}});pS.on('pageerror',e=>errs.push(e.message));
+   await pS.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eS=(f,a)=>pS.evaluate(f,a);
+   await pS.goto('http://127.0.0.1:'+HP+'/index.html');await pS.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcS]=await Promise.all([pS.waitForEvent('filechooser'),pS.click('#hmain .tile[data-act="open"]')]);await fcS.setFiles(path.join(D7,'test.pdf'));
+   await pS.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pS.click('#desk',{position:{x:5,y:5}});await pS.keyboard.press('Control+0');await pS.waitForTimeout(500);
+   const selS=async(kind,P,pi=0)=>eS(async([kind,P,pi])=>{const f=__f,p=f.App.pages[pi],o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,pi]);
+   const inpS=()=>eS(()=>[...document.querySelectorAll('#insp-body input.nf')].map(i=>[i.getAttribute('aria-label'),i.value]));
+   const typeS=async(l,v)=>{const i=pS.locator(`#insp-body input.nf[aria-label="${l}"]`);await i.click();await i.fill(v);await pS.keyboard.press('Enter');await pS.waitForTimeout(150);};
+   const getS=id=>eS(id=>{const f=__f;let o;for(const p of f.App.pages){o=p.objs.find(x=>x.id===id);if(o) break;}return {P:__fm.mAbs(o),box:[o.x,o.y,o.w,o.h],rot:o.rot,u:f.History.undo.length,sc:{...f.App.mscale}};},id);
+   const dlgS=async(val,unit)=>{await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);await pS.fill('.dlg input[type=number]',String(val));await pS.selectOption('.dlg select',unit);await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);};
+   /* S-measure-24: a measurement's Inspector has X, Y and (for a distance) Length, and no Width, Height or Rotation */
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));
+   const idD=await selS('dist',[100,300,172,300]);let iS=await inpS();
+   ok('the Inspector for a distance has X, Y and Length, and no Width, Height or Rotation (S-measure-24)',iS.map(a=>a[0]).join()==='X,Y,Length'&&iS[2][1]==='10',iS);
+   await SHOT(pS,'shot-measure-inspector-dist.png');
+   /* Length: 12 ft at 1 in = 10 ft is 1.2 in, the first point stays; an untouched field changes nothing */
+   let g0=await getS(idD);await typeS('Length','12 ft');let g1=await getS(idD);
+   ok('typing 12 ft as a distance’s Length makes the line 1.2 in long and keeps its first point',g1.P[0]===100&&g1.P[1]===300&&Math.abs(g1.P[2]-186.4)<0.02&&Math.abs(g1.P[3]-300)<0.02&&g1.rot===0&&g1.u===g0.u+1,[g0,g1]);
+   const lenOld=(await inpS())[2][1];await typeS('Length',lenOld);const g1b=await getS(idD);
+   ok('pressing Enter in an untouched Length field leaves the line as it was',g1b.u===g1.u&&g1b.P.join()===g1.P.join()&&lenOld==='12',[lenOld,g1b]);
+   await typeS('Length','0');await typeS('Length','abc');const g1c=await getS(idD);
+   ok('a zero or unreadable length is refused',g1c.P.join()===g1.P.join()&&g1c.u===g1.u,g1c);
+   await eS(()=>__f.History.undoNow());await pS.waitForTimeout(150);
+   const gU=await getS(idD);ok('undo puts the length back',gU.P.join()===g0.P.join(),[g0,gU]);
+   /* an irregular length shows trimmed to 4 decimals; Enter in the untouched field must not round the line to what it shows */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,171.3,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   const r0=await getS(idD),rShown=(await inpS())[2][1];await typeS('Length',rShown);const r1=await getS(idD);
+   ok('Enter in an untouched Length that shows a rounded value leaves the line exactly as it was',r1.u===r0.u&&r1.P.join()===r0.P.join()&&/^9\.9028$/.test(rShown),[rShown,r0,r1]);
+   /* v1.6.0 review round 5, MV37: a typed length on a slanted distance reads back as typed and a scale set from it is exact */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,92,200,112]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   await typeS('Length','12 ft');const m37a=(await inpS())[2][1];await typeS('Length','2 ft');
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in'},'Scale'));await pS.waitForTimeout(250);await typeS('Length','2 in');const m37b=(await inpS())[2][1];
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));await pS.waitForTimeout(250);
+   await typeS('Length','20 ft');const m37c=(await inpS())[2][1];
+   await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(20,'ft');const m37d=await getS(idD);
+   ok('a typed Length on a slanted distance reads back as typed (12 ft; 2 in at 1 in = 1 in; 20 ft) and a scale set from it is exact (MV37)',m37a==='12'&&m37b==='2'&&m37c==='20'&&Math.abs(m37d.sc.rv-10)<1e-9,[m37a,m37b,m37c,m37d.sc]);
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));await pS.waitForTimeout(150);
+   /* MV38: the Scale dialog shows 10 significant digits; a field left as shown keeps the stored value */
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10.000256182683605,ru:'ft'},'Scale'));
+   await eS(()=>{__fi.MeasureT.dialog();});await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);
+   const m38a=await pS.inputValue('.dlg input[type=number] >> nth=1');
+   await pS.click('.dlg .ms-dlg button:has-text("3")');await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);
+   const m38b=await eS(()=>({...__f.App.mscale}));
+   await eS(()=>{__fi.MeasureT.dialog();});await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);
+   await pS.fill('.dlg input[type=number] >> nth=1','12');await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);
+   const m38c=await eS(()=>({...__f.App.mscale}));
+   ok('the Scale dialog shows 10.00025618, Apply with only Decimals changed keeps rv exactly, and a typed 12 is read as typed (MV38)',m38a==='10.00025618'&&m38b.rv===10.000256182683605&&m38b.prec===3&&m38c.rv===12,[m38a,m38b,m38c]);
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft',prec:2},'Scale'));await pS.waitForTimeout(150);
+   /* MV39, MV41: the Perimeter and Area hints keep "double-click or press Enter" first (a narrow window cuts the status bar short), then say that clicking the first corner again finishes; both say Backspace takes back a corner.
+      The shots: nothing selected, no toasts, at 1500 and 2560 px */
+   await eS(()=>{__f.Sel.clear();document.querySelectorAll('#toasts .toast').forEach(t=>t.remove());});
+   /* the tools are chosen as a user does (Annotate, then the Measure button's menu), so the shots show the real toolbar */
+   await pS.click('#rail [data-group="comment"]');await pS.waitForTimeout(200);
+   const m39=[];for(const t of ['mperim','marea']){await pickTool(pS,t);await pS.waitForTimeout(200);m39.push(await pS.textContent('#status'));
+     if(t==='mperim'){for(const [wM39,nM39] of [[1500,'shot-measure-perimeter-hint.png'],[2560,'shot-measure-perimeter-hint-wide.png']]){await pS.setViewportSize({width:wM39,height:900});await pS.waitForTimeout(400);await SHOT(pS,nM39);}await pS.setViewportSize({width:1300,height:900});await pS.waitForTimeout(400);}}
+   await pS.click('#rail [data-group="view"]');await pS.waitForTimeout(200);await eS(()=>__f.setTool('select'));
+   ok('the Perimeter and Area hints start with double-click or Enter, then say clicking the first corner again finishes, and both name Backspace (MV39, MV41)',/^Click each corner; double-click or press Enter to finish, or click the first corner again to close it\. Backspace takes back a corner\. /.test(m39[0])&&/^Click each corner of the area; double-click, press Enter or click the first corner again to finish\. Backspace takes back a corner\. /.test(m39[1]),m39);
+   /* improvement C: a 2 in distance answered 5 cm gives 1 in = 2.5 cm; undo returns the scale and the Inspector shows it */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,244,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   const c0=await getS(idD);await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(5,'cm');const c1=await getS(idD);iS=await inpS();
+   ok('Set the scale from a 2 in distance answered 5 cm gives 1 in = 2.5 cm, one undo step, and the Inspector shows 5 cm',Math.abs(c1.sc.rv-2.5)<1e-6&&c1.sc.ru==='cm'&&c1.sc.pu==='in'&&c1.sc.pv===1&&c1.u===c0.u+1&&iS[2][1]==='5',[c0.sc,c1.sc,iS]);
+   await eS(()=>__f.History.undoNow());await pS.waitForTimeout(250);const c2=await getS(idD);iS=await inpS();
+   ok('undoing a scale from a measurement returns the old scale, and the Inspector shows the old length',c2.sc.rv===10&&c2.sc.ru==='ft'&&iS[2][1]==='20'&&c2.P.join()===c0.P.join(),[c2.sc,iS]);
+   /* an area: its Inspector shows area and perimeter; answering in m² follows the square root */
+   const idA=await selS('area',[100,100,244,100,244,244,100,244]);
+   const aS=await eS(()=>[...document.querySelectorAll('#insp-body dl.kv')].map(d=>d.textContent).join('|'));
+   ok('the Inspector for an area shows its area and perimeter (read-only) and no Length field',/Area/.test(aS)&&/Perimeter/.test(aS)&&/400\.00 ft²/.test(aS)&&(await inpS()).map(a=>a[0]).join()==='X,Y',aS);
+   await SHOT(pS,'shot-measure-inspector-area.png');
+   await pS.setViewportSize({width:2560,height:900});await pS.waitForTimeout(500);await SHOT(pS,'shot-measure-inspector-area-wide.png');await pS.setViewportSize({width:1300,height:900});await pS.waitForTimeout(400);
+   await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(16,'m');const a1=await getS(idA);
+   ok('Set the scale from a 2 in square answered 16 m² gives 1 in = 2 m (the square root)',Math.abs(a1.sc.rv-2)<1e-6&&a1.sc.ru==='m'&&a1.sc.pu==='in',a1.sc);
+   /* X and Y on a turned, cropped page: X moves the first point right on screen */
+   await eS(()=>{const p=__f.App.pages[1];p.rot=90;p.crop={x:30,y:20,w:p.w-80,h:p.h-60};__f.Viewer.build();});await pS.waitForTimeout(700);
+   const idT=await selS('dist',[100,200,220,260],1),dotS=()=>eS(()=>{const r=document.querySelector('#selo .so-md').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];});
+   const t0=await eS(id=>{const p=__f.App.pages[1],o=p.objs.find(x=>x.id===id);return __fm.toDisp(p,o.x+o.pts[0],o.y+o.pts[1]);},idT),d0=await dotS();
+   await typeS('X',(t0.x+20)+'pt');
+   const t1=await eS(id=>{const p=__f.App.pages[1],o=p.objs.find(x=>x.id===id);return {...__fm.toDisp(p,o.x+o.pts[0],o.y+o.pts[1]),z:__f.App.z};},idT),d1=await dotS();
+   ok('on a turned, cropped page, typing X moves the first point right by that amount, on screen too',Math.abs(t1.x-t0.x-20)<0.02&&Math.abs(t1.y-t0.y)<0.02&&Math.abs(d1[0]-d0[0]-20*t1.z)<1.5&&Math.abs(d1[1]-d0[1])<1.5,[t0,t1,d0,d1]);
+   await pS.close();}
+  /* ----- v1.6.0 step 3a: snapping, the picker, the targets and their cache, the models loaded on demand (C1 to C3) ----- */
+  {const pT=await b.newPage({viewport:{width:1300,height:900}});pT.on('pageerror',e=>errs.push(e.message));
+   await pT.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eT=(f,a)=>pT.evaluate(f,a),wT=ms=>pT.waitForTimeout(ms);
+   await pT.goto('http://127.0.0.1:'+HP+'/index.html');await pT.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcT]=await Promise.all([pT.waitForEvent('filechooser'),pT.click('#hmain .tile[data-act="open"]')]);await fcT.setFiles(path.join(D7,'test.pdf'));
+   await pT.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pT.click('#desk',{position:{x:5,y:5}});await pT.keyboard.press('Control+0');await wT(500);
+   /* targets: a measurement's corner, a turned rectangle's true corner; the client point of a native one */
+   await eT(()=>{const f=__f,p=f.App.pages[0];__fi.MeasureT.make(p,'dist',[200,160,360,160]);
+     p.objs.push({id:'rT1',type:'shape',shape:'rect',x:300,y:220,w:100,h:50,rot:30,fill:'#2040FF'});f.objsChanged(p);f.setTool('mdist');f.goToPage(0);});await wT(400);
+   const clT=async(x,y,pi=0)=>eT(([x,y,pi])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[pi]),x,y);return [c.x,c.y];},[x,y,pi]);
+   const rcT=await eT(()=>{const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),dx=-50,dy=-25;return [350+dx*c-dy*s,245+dx*s+dy*c];});/* the turned rectangle's top-left corner */
+   const ringT=async()=>{await wT(120);return eT(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return {c:[q.left+q.width/2,q.top+q.height/2],kind:r.dataset.kind,seg:!!document.querySelector('.ly-msnap .snap-seg')};});};
+   /* a drag of Distance from a free spot, moved to (cx,cy) and read: the ring */
+   const dragT=async(to,mods=[],shot)=>{const fr=[to[0]+30,to[1]+60];await pT.mouse.move(fr[0],fr[1]);for(const m of mods) await pT.keyboard.down(m);await pT.mouse.down();await pT.mouse.move(to[0]-40,to[1]-20,{steps:3});await pT.mouse.move(to[0],to[1],{steps:2});const r=await ringT();if(shot) await SHOT(pT,shot);
+     await pT.keyboard.press('Escape');await pT.mouse.up();for(const m of mods) await pT.keyboard.up(m);return r;};
+   const sd=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+   const rings={};
+   for(const z of [0.5,1,2]){
+     await eT(z=>{__f.setZoom(z);__f.goToPage(0);},z);await wT(600);
+     for(const [nm,t] of [['measurement',[200,160]],['turned',rcT]]){
+       const c=await clT(t[0],t[1]),r5=await dragT([c[0]-3.5,c[1]-3.5],[],z===1&&nm==='turned'?'shot-measure-snap-ring.png':undefined),r9=await dragT([c[0]-6.7,c[1]-6.7]);
+       rings[nm+z]=[r5&&sd(r5.c,c)<1.5,r9===null];
+     }
+   }
+   ok('the ring shows at another measurement\u2019s corner and at a turned shape\u2019s true corner 5 px away, and is hidden 9 px away, at three zooms',Object.values(rings).every(a=>a[0]&&a[1]),rings);
+   await eT(()=>{__f.setZoom(1);__f.goToPage(0);});await wT(600);
+   /* a side: the ring on the nearest point of a measurement's side, the side highlighted */
+   const cm=await clT(280,160),rs=await dragT([cm[0]+1,cm[1]+4],[],'shot-measure-snap-segment.png');
+   ok('near a measurement\u2019s side (no corner close) the ring sits on the side and the side is highlighted',!!rs&&rs.kind==='edge'&&rs.seg&&sd(rs.c,cm)<1.5,[rs,cm]);
+   /* drawing from a target starts exactly there; Ctrl gives the raw point */
+   const drawT=async(from,to,mods=[])=>{await pT.mouse.move(from[0],from[1]);for(const m of mods) await pT.keyboard.down(m);await pT.mouse.down();await pT.mouse.move(to[0],to[1],{steps:4});await pT.mouse.up();for(const m of mods) await pT.keyboard.up(m);await wT(150);
+     return eT(()=>{const o=__f.App.pages[0].objs.at(-1);return {n:__f.App.pages[0].objs.length,P:__fm.mAbs(o),id:o.id};});};
+   const nT0=await eT(()=>__f.App.pages[0].objs.length),tc=await clT(200,160),fp=[tc[0]+4,tc[1]+3];
+   const dr=await drawT(fp,[tc[0]+4,tc[1]+150]);
+   ok('a Distance pressed 5 px from a corner starts exactly at that corner',dr.n===nT0+1&&Math.abs(dr.P[0]-200)<0.01&&Math.abs(dr.P[1]-160)<0.01,dr);
+   await eT(id=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==id);__f.objsChanged(p);},dr.id);
+   const raw=await eT(([x,y])=>{const f=__f,q=f.clientToNative(f.viewOf(f.App.pages[0]),x,y);return [q.x,q.y];},fp),dc=await drawT(fp,[tc[0]+4,tc[1]+150],['Control']);
+   ok('with Ctrl held the same press places the raw point',Math.abs(dc.P[0]-raw[0])<0.05&&Math.abs(dc.P[1]-raw[1])<0.05&&Math.abs(dc.P[0]-200)>1,[dc,raw]);
+   await eT(id=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!==id);__f.objsChanged(p);},dc.id);
+   /* Shift: the point slides along the 45° ray onto a target on it */
+   const pk=(q,ev)=>eT(([q,ev])=>{const f=__f,p=f.App.pages[0];const M=__fi.MeasureT,e=ev.e||{};M.mods={shift:!!e.shiftKey,ctrl:!!e.ctrlKey,meta:!!e.metaKey};try{return M.pick(f.viewOf(p),p,q,{pointerType:'mouse'},ev.opt);}finally{M.mods={shift:false,ctrl:false,meta:false};}},[q,ev]);
+   const pS1=await pk([365,163],{e:{shiftKey:true},opt:{ref:[200,160]}}),pS2=await pk([365,163],{e:{},opt:{ref:[200,160]}}),pS3=await pk([361,163],{e:{shiftKey:true,ctrlKey:true},opt:{ref:[200,160]}});
+   ok('with Shift a point 3 px off the ray snaps onto the measurement\u2019s end on it; without Shift it snaps to the end as well, and Shift with Ctrl only holds the ray',Math.abs(pS1[0]-360)<0.01&&Math.abs(pS1[1]-160)<0.01&&Math.abs(pS2[0]-360)<0.01&&Math.abs(pS3[0]-361)<0.01&&Math.abs(pS3[1]-160)<0.01,[pS1,pS2,pS3]);
+   /* the cache: a deleted measurement's corner stops snapping, a pasted copy snaps, an object pushed without any event is seen (the length guard) */
+   const idm=await eT(()=>__f.App.pages[0].objs.find(o=>o.type==='measure').id);
+   const cK=await eT(async id=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=p.objs.find(x=>x.id===id),at=()=>M.pick(f.viewOf(p),p,[203,162],{pointerType:'mouse'}),r={};
+     r.a=at();const copy=JSON.parse(JSON.stringify(o));p.objs=p.objs.filter(x=>x.id!==id);f.objsChanged(p);r.b=at();
+     copy.id='mT9';p.objs.push(copy);f.objsChanged(p);r.c=at();
+     p.objs.push({id:'rT2',type:'shape',shape:'rect',x:500,y:500,w:40,h:40,rot:0});r.d=M.pick(f.viewOf(p),p,[503,502],{pointerType:'mouse'});
+     p.objs=p.objs.filter(x=>x.id!=='rT2');f.objsChanged(p);return r;},idm);
+   ok('the cache follows changes: a deleted measurement\u2019s corner no longer snaps, a pasted copy does, and an object added with no event is seen',Math.abs(cK.a[0]-200)<0.01&&Math.abs(cK.b[0]-203)<0.01&&Math.abs(cK.c[0]-200)<0.01&&Math.abs(cK.d[0]-500)<0.01&&Math.abs(cK.d[1]-500)<0.01,cK);
+   /* an object moved in place (the same objects array) is seen after the event that says so */
+   const cM=await eT(([c])=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=p.objs.find(x=>x.id==='rT1'),at=q=>M.pick(f.viewOf(p),p,q,{pointerType:'mouse'}),r={};
+     r.a=at([c[0]+3,c[1]+2]);o.x+=200;f.objsChanged(p);r.b=at([c[0]+3,c[1]+2]);r.c=at([c[0]+203,c[1]+2]);o.x-=200;f.objsChanged(p);r.d=at([c[0]+3,c[1]+2]);return r;},[rcT]);
+   ok('an object moved in place stops snapping at its old corner and snaps at the new one after objsChanged',Math.abs(cM.a[0]-rcT[0])<0.01&&Math.abs(cM.b[0]-(rcT[0]+3))<0.01&&Math.abs(cM.c[0]-(rcT[0]+200))<0.01&&Math.abs(cM.c[1]-rcT[1])<0.01&&Math.abs(cM.d[0]-rcT[0])<0.01,[cM,rcT]);
+   /* drags in Select: a distance's end dragged 3 px off its own line doesn't snap back; a corner snaps to the crop corner; a text baseline's end snaps */
+   const selT=async(kind,P)=>eT(async([kind,P])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);f.setTool('select');f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P]);
+   const dotsT=()=>eT(()=>[...document.querySelectorAll('#selo .so-outl .so-md')].map(d=>{const r=d.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];}));
+   const dragDot=async(i,to)=>{const d=(await dotsT())[i];await pT.mouse.move(d[0],d[1]);await pT.mouse.down();await pT.mouse.move((d[0]+to[0])/2,(d[1]+to[1])/2,{steps:3});await pT.mouse.move(to[0],to[1],{steps:3});await pT.mouse.up();await wT(150);};
+   const ptsT=id=>eT(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return __fm.mAbs(o);},id);
+   const idD=await selT('dist',[100,500,260,500]),eD=await clT(260,500);await dragDot(1,[eD[0],eD[1]+3]);const PD=await ptsT(idD);
+   ok('a distance\u2019s end dragged 3 px off its own line doesn\u2019t snap back onto the line',Math.abs(PD[2]-260)<0.05&&Math.abs(PD[3]-503)<0.05&&PD[0]===100&&PD[1]===500,PD);
+   const idA=await selT('area',[40,40,120,40,80,100]),c0=await clT(0,0);await dragDot(0,[c0[0]+3,c0[1]+3]);const PA=await ptsT(idA);
+   ok('a corner dragged to 4 px from the page\u2019s corner snaps to the crop corner',Math.abs(PA[0])<0.01&&Math.abs(PA[1])<0.01&&PA[2]===120,PA);
+   const tl=await eT(async()=>{const f=__f,p=f.App.pages[0],m=await __fm.TextModel.get(p),l=m.lines[0],r=Math.PI*(l.ang||0)/180,x=l.ux1*Math.cos(r)-l.uy*Math.sin(r),y=l.ux1*Math.sin(r)+l.uy*Math.cos(r);__fi.MeasureT.dropCands(p);return {x,y,ang:l.ang||0};});
+   const idL=await selT('dist',[300,560,460,560]),ct=await clT(tl.x,tl.y);await dragDot(1,[ct[0]+4,ct[1]-3]);const PL2=await ptsT(idL);
+   ok('a corner dragged to 5 px from the end of a text line\u2019s baseline snaps to it',tl.ang===0&&Math.abs(PL2[2]-tl.x)<0.01&&Math.abs(PL2[3]-tl.y)<0.01&&Math.abs(PL2[0]-300)<0.01,[PL2,tl]);
+   /* a turned page: the ring on the target and the snapped point on it in native coordinates */
+   await eT(()=>{__f.Sel.clear();const p=__f.App.pages[0];p.rot=90;__f.Viewer.build();});await wT(700);await eT(()=>{__f.setTool('mdist');__f.goToPage(0);});await wT(500);
+   const tt=await clT(360,160),rt=await dragT([tt[0]+4,tt[1]+2]),pt90=await eT(()=>{const f=__f,p=f.App.pages[0],q=f.clientToNative(f.viewOf(p),0,0);return __fi.MeasureT.pick(f.viewOf(p),p,[361.5,158.5],{pointerType:'mouse'});});
+   ok('on a page turned 90 degrees the ring sits on the target and the snapped point is the target in native coordinates',!!rt&&sd(rt.c,tt)<1.5&&Math.abs(pt90[0]-360)<0.01&&Math.abs(pt90[1]-160)<0.01,[rt,tt,pt90]);
+   await eT(()=>{const p=__f.App.pages[0];p.rot=0;__f.Viewer.build();});await wT(500);
+   await pT.close();}
+  /* the models are loaded when a Measure tool first needs them: an image's corner snaps once its page's images are read */
+  {const pU=await b.newPage({viewport:{width:1300,height:900}});pU.on('pageerror',e=>errs.push(e.message));
+   await pU.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eU=(f,a)=>pU.evaluate(f,a),wU=ms=>pU.waitForTimeout(ms);
+   await pU.goto('http://127.0.0.1:'+HP+'/index.html');await pU.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcU]=await Promise.all([pU.waitForEvent('filechooser'),pU.click('#hmain .tile[data-act="open"]')]);await fcU.setFiles(path.join(D7,'images.pdf'));
+   await pU.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'));
+   await pU.click('#desk',{position:{x:5,y:5}});await pU.keyboard.press('Control+0');await wU(500);
+   const R=await eU(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT;__fm.ImgModel.cache.clear();M.dropCands();f.setTool('mdist');
+     const v=f.viewOf(p),first=__fm.ImgModel.peek(p),pre=M.cands(p);
+     await new Promise(r=>setTimeout(r,1200));const im=__fm.ImgModel.peek(p),q=im.imgs[0].q,at=M.pick(v,p,[q[0]+3,q[1]+2],{pointerType:'mouse'});
+     return {first,loaded:!!im,q,at,again:M.cands(p)!==pre,fail:[...M.failedModels]};});
+   ok('a page\u2019s images are loaded on the first pick and snap after they arrive: an image corner 3 px off snaps exactly',!R.first&&R.loaded&&R.again&&Math.abs(R.at[0]-R.q[0])<0.01&&Math.abs(R.at[1]-R.q[1])<0.01&&R.fail.length===0,R);
+   const rf=await eU(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.failedModels.clear();const k='t'+__fm.TextModel.key(p),orig=__fm.TextModel.get;__fm.TextModel.cache.clear();let n=0;__fm.TextModel.get=async()=>{n++;return null;};
+     M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));M.dropCands();M.cands(p);await new Promise(r=>setTimeout(r,200));__fm.TextModel.get=orig;return {n,failed:M.failedModels.has(k)};});
+   ok('a model whose load failed is remembered and not asked for again',rf.n===1&&rf.failed,rf);
+   await pU.close();}
+  /* ----- v1.6.0 step 3b: closing on the first corner, hover, the replay, one frame a paint, the warm-ups (C4 to C8) ----- */
+  {const pV=await b.newPage({viewport:{width:1300,height:900}});pV.on('pageerror',e=>errs.push(e.message));
+   await pV.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eV=(f,a)=>pV.evaluate(f,a),wV=ms=>pV.waitForTimeout(ms);
+   await pV.goto('http://127.0.0.1:'+HP+'/index.html');await pV.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcV]=await Promise.all([pV.waitForEvent('filechooser'),pV.click('#hmain .tile[data-act="open"]')]);await fcV.setFiles(path.join(D7,'test.pdf'));
+   await pV.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pV.click('#desk',{position:{x:5,y:5}});await pV.keyboard.press('Control+0');await wV(500);
+   await eV(()=>{const f=__f,p=f.App.pages[0];__fi.MeasureT.make(p,'dist',[200,160,360,160]);f.setTool('mdist');f.goToPage(0);});await wV(400);
+   const clV=async(x,y)=>eV(([x,y])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
+   const ringV=async()=>{await wV(120);return eV(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2];});};
+   const sdV=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   const stV=()=>eV(()=>{const S=__fi.MeasureT.st;return S?{n:S.P.length,cur:S.cur}:null;});
+   const lastV=()=>eV(()=>{const p=__f.App.pages[0],o=p.objs.at(-1);return {n:p.objs.length,P:o?__fm.mAbs(o):null,kind:o?.kind};});
+   /* hover: before any click the ring shows near a target, and goes when the pointer is further, over a toolbar, or Ctrl is held */
+   const c1=await clV(200,160);
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);const h1=await ringV();
+   await pV.mouse.move(c1[0]-6.7,c1[1]-6.7);const h2=await ringV();
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);await ringV();
+   await pV.keyboard.down('Control');const h3=await ringV();await pV.keyboard.up('Control');const h4=await ringV();
+   await pV.mouse.move(600,5);const h5=await ringV();
+   ok('hover with Distance chosen: the ring shows 5 px from another measurement\u2019s corner before any click, not 9 px away; Ctrl hides it with the mouse still and releasing Ctrl brings it back; it goes when the pointer leaves the desk',!!h1&&sdV(h1,c1)<1.5&&h2===null&&h3===null&&!!h4&&sdV(h4,c1)<1.5&&h5===null,[h1,h2,h3,h4,h5,c1]);
+   /* the zoom: a still pointer is picked again after it (the corner is now further than the threshold in screen px) */
+   await pV.mouse.move(c1[0]-3.5,c1[1]-3.5);const hz0=await ringV();
+   /* the replay count is read in the same evaluate, before any scroll event can ask for one: only the 'zoom' hook can have made it */
+   const hzN=await eV(([x,y])=>{const M=__fi.MeasureT,r0=M.replay;let n=0;M.replay=function(){n++;return r0.apply(this,arguments);};try{__f.setZoom(__f.App.z*2,{at:{x,y}});}finally{M.replay=r0;}return n;},[c1[0]-3.5,c1[1]-3.5]);const hz=await ringV();
+   await eV(()=>{__f.setZoom(__f.App.z/2);__f.goToPage(0);});await wV(500);
+   ok('after a zoom the ring is picked again for the still pointer (it was 5 px away, now 10): the zoom itself asks for the replay',!!hz0&&sdV(hz0,c1)<1.5&&hzN>=1&&hz===null,[hz0,hzN,hz]);
+   /* the scroll with the mouse still re-picks: the page moves under the pointer */
+   const c1b=await clV(200,160);await pV.mouse.move(c1b[0]-3.5,c1b[1]-3.5);const hs0=await ringV();
+   await pV.mouse.wheel(0,60);await wV(250);const hs1=await ringV();await pV.mouse.wheel(0,-60);await wV(250);
+   ok('a wheel scroll with the mouse still hides the ring when the target has moved away',!!hs0&&hs1===null,[hs0,hs1]);
+   /* Shift pressed in a Distance drag with the mouse still holds the point on its 45° ray, and a scroll after it keeps it there */
+   const a0=await clV(200,480);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
+   const d0=await stV();await pV.keyboard.down('Shift');await wV(200);const d1=await stV();
+   await pV.mouse.wheel(0,24);await wV(250);const d2=await stV();
+   await pV.keyboard.up('Shift');await pV.keyboard.press('Escape');await pV.mouse.up();await eV(()=>{__f.goToPage(0);});await wV(300);
+   const onRay=(S,s0)=>{const dx=S.cur[0]-s0[0],dy=S.cur[1]-s0[1];return Math.abs(Math.abs(dx)-Math.abs(dy))<0.05||Math.abs(dx)<0.05||Math.abs(dy)<0.05;};
+   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,[200,480])&&onRay(d1,[200,480])&&onRay(d2,[200,480]),[d0,d1,d2]);
+   /* closing on the first corner */
+   await eV(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.kind!=='perim'&&o.kind!=='area');__f.objsChanged(p);__f.setTool('marea');__f.goToPage(0);});await wV(300);
+   const A=await clV(100,500),B=await clV(200,500),C=await clV(200,600),Af=[A[0]+3,A[1]+2];
+   const clk=async c=>{await pV.mouse.click(c[0],c[1]);await wV(120);};
+   await clk(A);await clk(B);await pV.mouse.move(Af[0],Af[1]);const rg2=await ringV();await clk(Af);const s2=await stV();
+   ok('with only 2 corners placed no ring shows at the first corner and a click there places an ordinary third point',rg2===null&&s2&&s2.n===6,[rg2,s2]);
+   await pV.keyboard.press('Escape');await wV(100);
+   await clk(A);await clk(B);await clk(C);await wV(500);
+   await pV.mouse.move(C[0],C[1]);await clk(C);const s3=await stV();
+   await pV.mouse.move(Af[0],Af[1]);const rg3=await ringV();const n0=(await lastV()).n;await clk(Af);const L3=await lastV();
+   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-100)<0.01&&Math.abs(L3.P[1]-500)<0.01,[s3,rg3,L3]);
+   await eV(()=>{__f.setTool('mperim');});await wV(200);
+   await clk(A);await clk(B);await clk(C);await clk(Af);await wV(200);const L4=await lastV(),cl4=await eV(()=>__fm.mClosed('perim',__fm.mAbs(__f.App.pages[0].objs.at(-1))));
+   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-100)<0.01&&Math.abs(L4.P[7]-500)<0.01&&cl4===true,[L4,cl4]);
+   /* one paint a frame */
+   const fr=await eV(async()=>{const M=__fi.MeasureT;let n=0;const d0=M.drawNow;M.drawNow=function(){n++;return d0.apply(this,arguments);};M.draw();M.draw();M.draw();const sync=n;await new Promise(r=>setTimeout(r,100));M.drawNow=d0;return {sync,n};});
+   ok('MeasureT.draw paints once a frame however often it is asked',fr.sync===0&&fr.n===1,fr);
+   await pV.close();}
+  /* the warm-up: choosing a Measure tool, or selecting a measurement, reads the visible pages' images and text before the first pick */
+  {const pW=await b.newPage({viewport:{width:1300,height:900}});pW.on('pageerror',e=>errs.push(e.message));
+   await pW.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eW=(f,a)=>pW.evaluate(f,a),wW=ms=>pW.waitForTimeout(ms);
+   await pW.goto('http://127.0.0.1:'+HP+'/index.html');await pW.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcW]=await Promise.all([pW.waitForEvent('filechooser'),pW.click('#hmain .tile[data-act="open"]')]);await fcW.setFiles(path.join(D7,'images.pdf'));
+   await pW.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'));
+   await pW.click('#desk',{position:{x:5,y:5}});await pW.keyboard.press('Control+0');await wW(600);
+   const w1=await eW(async()=>{const f=__f,p=f.App.pages[0];__fm.ImgModel.cache.clear();__fm.TextModel.cache.clear();__fi.MeasureT.dropCands();const a=!__fm.ImgModel.peek(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,1200));return {a,img:!!__fm.ImgModel.peek(p),txt:!!__fm.TextModel.peek(p)};});
+   const w2=await eW(async()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,o=M.make(p,'dist',[50,50,150,50]);f.setTool('select');__fm.ImgModel.cache.clear();__fm.TextModel.cache.clear();M.dropCands();M.failedModels.clear();const a=!__fm.ImgModel.peek(p);f.Sel.set(p.id,[o.id]);await new Promise(r=>setTimeout(r,1200));return {a,img:!!__fm.ImgModel.peek(p),txt:!!__fm.TextModel.peek(p)};});
+   ok('choosing a Measure tool, and selecting a measurement, load the visible pages\u2019 images and text ahead of the first pick',w1.a&&w1.img&&w1.txt&&w2.a&&w2.img&&w2.txt,[w1,w2]);
+   await pW.close();}
+  /* ----- v1.6.0 step 4b: PathModel, the lines of a page's own content (D3) ----- */
+  {const pX=await b.newPage({viewport:{width:1300,height:900}});pX.on('pageerror',e=>errs.push(e.message));
+   await pX.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eX=(f,a)=>pX.evaluate(f,a);
+   await pX.goto('http://127.0.0.1:'+HP+'/index.html');await pX.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcX]=await Promise.all([pX.waitForEvent('filechooser'),pX.click('#hmain .tile[data-act="open"]')]);await fcX.setFiles(path.join(D7,'crink.pdf'));
+   await pX.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   /* crink.pdf page 1: four filled polygons of 40, 48, 30 and 5 corners (the second at ca 0.4, the third under a cm) and a shape with a curve;
+      page 2 has a CropBox, so its points are relative to the crop */
+   const xa=await eX(async()=>{const f=__f,M=__fm.PathModel,p=f.App.pages[0],pre=[!M.peek(p),!M.has(p)];
+     const m=await M.get(p),near=(x,y)=>{const r=__fm.gridNear(m.grid,x,y,0.5);return r.pts.some((v,i)=>i%2===0&&Math.abs(v-x)<0.01&&Math.abs(r.pts[i+1]-y)<0.01);};
+     return {pre,n:m.n,trunc:m.trunc,v:[near(80,138),near(90,338),near(400,192)],same:M.peek(p)===m,slice:M.stats.maxSlice,far:__fm.gridNear(m.grid,5,5,3).segs.length};});
+   ok('PathModel: nothing before the load; crink.pdf page 1 has its polygons\u2019 sides and curve (128 to 142 segments), the vertices sit where the file puts them (a cm and a ca too), peek returns the model',xa.pre.every(Boolean)&&xa.n>=128&&xa.n<=142&&!xa.trunc&&xa.v.every(Boolean)&&xa.same&&xa.far===0,xa);
+   ok('PathModel: a walk and a grid build run in slices well under 50 ms',xa.slice<50,xa.slice);
+   const xb=await eX(async()=>{const f=__f,M=__fm.PathModel,p=f.App.pages[1],m=await M.get(p),r=__fm.gridNear(m.grid,64,352,0.5);
+     return {n:m.n,v:r.pts.some((v,i)=>i%2===0&&Math.abs(v-64)<0.01&&Math.abs(r.pts[i+1]-352)<0.01)};});
+   ok('PathModel: a cropped page\u2019s points are relative to its CropBox (the first corner of its polygon at 64,352)',xb.n>=40&&xb.v,xb);
+   const xc=await eX(async()=>{const f=__f,M=__fm.PathModel,p0=f.App.pages[0],p1=f.App.pages[1];M.map.clear();M.max=1;await M.get(p0);await M.get(p1);const a=!M.peek(p0)&&!!M.peek(p1)&&M.map.size===1;M.max=12;M.map.clear();
+     const g0=M.gen,pr=M.get(p1);__fi.bus.emit('reset');const m=await pr;
+     return {a,reset:M.gen===g0+1&&M.map.size===0&&m===null&&!M.peek(p1)};});
+   ok('PathModel: at most max pages are kept (the oldest goes), and a build that outlives a reset writes nothing',xc.a&&xc.reset,xc);
+   await pX.close();}
+  /* ----- v1.6.0 step 4c: the PDF's own lines in snapping (D4 to D6) ----- */
+  {const pL=await b.newPage({viewport:{width:1300,height:900}});pL.on('pageerror',e=>errs.push(e.message));
+   await pL.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eL=(f,a)=>pL.evaluate(f,a),wL=ms=>pL.waitForTimeout(ms),LJ=JSON.parse(fs.readFileSync(path.join(D7,'lines.json'),'utf8'));
+   await pL.goto('http://127.0.0.1:'+HP+'/index.html');await pL.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcL]=await Promise.all([pL.waitForEvent('filechooser'),pL.click('#hmain .tile[data-act="open"]')]);await fcL.setFiles(path.join(D7,'lines.pdf'));
+   await pL.waitForFunction(()=>__f.App.pages.length===10&&!!document.querySelector('#pages .pw canvas'));
+   await pL.click('#desk',{position:{x:5,y:5}});await pL.keyboard.press('Control+0');await wL(500);
+   /* the model: the vertices where the file puts them, what must not snap is absent */
+   const ma=await eL(async([J])=>{const f=__f,M=__fm.PathModel,p=f.App.pages[0],m=await M.get(p);
+     const at=(x,y,r=0.3)=>__fm.gridNear(m.grid,x,y,r),hasV=([x,y])=>{const r=at(x,y);return r.pts.some((v,i)=>i%2===0&&Math.abs(v-x)<0.01&&Math.abs(r.pts[i+1]-y)<0.01);};
+     const miss=[];for(const [k,L] of Object.entries(J.nat)) for(const q of L) if(!hasV(q)) miss.push(k+q);
+     const absent={};for(const [k,L] of Object.entries(J.absent)) absent[k]=L.filter(q=>at(q[0],q[1],1.5).segs.length>0).length;
+     const mid=at(J.curveMid[0],J.curveMid[1]);
+     return {n:m.n,trunc:m.trunc,miss,absent,midSeg:mid.segs.length>0,midPt:mid.pts.length};},[LJ.p1]);
+   ok('PathModel on lines.pdf: every line end, rectangle and triangle corner, curve end, form, cm, text-object and CA 0 fill point is where the file puts it; the clipped rectangle, the hidden layer, the CA 0 stroke and the image add nothing; a curve\u2019s middle is a side, not a vertex',ma.miss.length===0&&Object.values(ma.absent).every(v=>v===0)&&ma.midSeg&&ma.midPt===0&&ma.n>=60&&ma.n<=110&&!ma.trunc,ma);
+   /* the shown ring: hover a mouse near a point or a side */
+   await eL(()=>{const f=__f;f.setTool('mdist');f.setZoom(1);f.goToPage(0);});await wL(700);
+   await pL.waitForFunction(()=>!!__fm.PathModel.peek(__f.App.pages[0]));
+   const clL=async(x,y,pi=0)=>eL(([x,y,pi])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[pi]),x,y);return [c.x,c.y];},[x,y,pi]);
+   const hovL=async(to,pi=0)=>{await pL.mouse.move(to[0]+60,to[1]+60);await pL.mouse.move(to[0],to[1],{steps:3});await wL(180);
+     return eL(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return {c:[q.left+q.width/2,q.top+q.height/2],kind:r.dataset.kind};});};
+   const dL=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   const ringAt=async(nat,off,pi=0)=>{const c=await clL(nat[0],nat[1],pi),r=await hovL([c[0]+off[0],c[1]+off[1]],pi);return {r,c,ok:!!r&&dL(r.c,c)<1.5};};
+   const N1=LJ.p1.nat,rings={};
+   rings.lineEnd=await ringAt(N1.A[0],[3,-3]);
+   rings.doubled=await ringAt(N1.B[1],[-3,3]);
+   rings.curveEnd=await ringAt(N1.E[1],[3,3]);
+   rings.vcurve=await ringAt(N1.F[1],[-3,-3]);
+   rings.form=await ringAt(N1.I[0],[3,3]);
+   rings.cm=await ringAt(N1.J[1],[-3,3]);
+   rings.text=await ringAt(N1.K[0],[3,-3]);
+   rings.after=await ringAt(N1.Lafter[1],[3,3]);
+   rings.fillCA0=await ringAt(N1.M[2],[3,3]);
+   rings.tri=await ringAt(N1.D[2],[0,-4]);
+   const side=await clL((N1.C[0][0]+N1.C[1][0])/2,N1.C[0][1]);const rs=await hovL([side[0],side[1]+4]);
+   rings.side={r:rs,ok:!!rs&&rs.kind==='edge'&&dL(rs.c,side)<1.5};
+   await SHOT(pL,'shot-measure-snap-pdf-line.png');
+   const gone={};
+   for(const [k,q] of [['clip',LJ.p1.absent.clip[0]],['hidden',LJ.p1.absent.hidden[1]],['ca0',LJ.p1.absent.ca0[1]]]){const c=await clL(q[0],q[1]);gone[k]=await hovL([c[0]+2,c[1]+2])===null;}
+   ok('hovering Distance within 7 px of a line end, a doubled moveTo, a curve end (c, v and y), a point in a form, a cm block, a text object, a CA 0 fill, a triangle corner or a rectangle side shows the ring on it',Object.values(rings).every(v=>v.ok),rings);
+   ok('the clipped rectangle\u2019s corner, the hidden layer\u2019s line and a CA 0 stroke show no ring',Object.values(gone).every(Boolean),gone);
+   /* a Distance drawn from one end to the other equals the line's ends (0.01 pt); a curve's end */
+   const drawL=async(a,b2,pi=0)=>{const A=await clL(a[0],a[1],pi),B=await clL(b2[0],b2[1],pi);await pL.mouse.move(A[0]+3,A[1]-3);await pL.mouse.down();await pL.mouse.move((A[0]+B[0])/2,(A[1]+B[1])/2,{steps:3});await pL.mouse.move(B[0]-3,B[1]+3,{steps:3});await pL.mouse.up();await wL(200);
+     return eL(pi=>{const p=__f.App.pages[pi],o=p.objs.at(-1);return {t:o.type,P:__fm.mAbs(o)};},pi);};
+   const d1=await drawL(N1.A[0],N1.A[1]),d2=await drawL(N1.E[0],N1.E[1]);
+   const eq=(d,a,b2)=>d.t==='measure'&&Math.abs(d.P[0]-a[0])<0.01&&Math.abs(d.P[1]-a[1])<0.01&&Math.abs(d.P[2]-b2[0])<0.01&&Math.abs(d.P[3]-b2[1])<0.01;
+   ok('a Distance drawn from one end of a stroked line to the other, and from one end of a curve to the other, equals the ends within 0.01',eq(d1,N1.A[0],N1.A[1])&&eq(d2,N1.E[0],N1.E[1]),[d1,d2]);
+   /* the turned page with a CropBox */
+   await eL(()=>{__f.goToPage(1);});await wL(700);
+   await pL.waitForFunction(()=>!!__fm.PathModel.peek(__f.App.pages[1]));
+   const N2=LJ.p2.nat,r2={};
+   r2.end=await ringAt(N2.line[0],[3,3],1);r2.corner=await ringAt(N2.rect[2],[-3,3],1);
+   const sc=await clL((N2.rect[0][0]+N2.rect[1][0])/2,N2.rect[0][1],1),s0=await clL(N2.rect[0][0],N2.rect[0][1],1),s1=await clL(N2.rect[1][0],N2.rect[1][1],1);const rs2=await hovL([sc[0]+3,sc[1]+4],1);
+   const onSeg=q=>{const ex=s1[0]-s0[0],ey=s1[1]-s0[1],u=Math.max(0,Math.min(1,((q[0]-s0[0])*ex+(q[1]-s0[1])*ey)/(ex*ex+ey*ey)));return Math.hypot(s0[0]+ex*u-q[0],s0[1]+ey*u-q[1]);};
+   r2.side={r:rs2,ok:!!rs2&&rs2.kind==='edge'&&onSeg(rs2.c)<1.5};
+   ok('on the turned, cropped page the ring shows at a line end, at a rectangle\u2019s corner and on its side',Object.values(r2).every(v=>v.ok),r2);
+   const d3=await drawL(N2.line[0],N2.line[1],1);
+   ok('a Distance drawn along the line on the turned, cropped page equals its ends within 0.01',eq(d3,N2.line[0],N2.line[1]),d3);
+   /* a duplicated page, one copy cropped: the uncropped copy still snaps to a line outside that crop */
+   const dq=await eL(async([zz])=>{const f=__f,p0=f.App.pages[0],M=__fm.PathModel,mc=__fi.MeasureT;f.Pages.duplicate([p0]);const pa=f.App.pages[1];
+     pa.crop={x:60,y:0,w:p0.w-60,h:p0.h};await M.get(p0);
+     const has=p=>{const L=mc.cands(p,null,null,{x:zz[0],y:zz[1],r:7});return L.some(s=>s.pts.some((v,i)=>i%2===0&&Math.abs(v-zz[0])<0.01&&Math.abs(s.pts[i+1]-zz[1])<0.01));};
+     const r={orig:has(p0),cropped:has(pa),sameModel:M.peek(p0)===M.peek(pa)};f.Pages.remove([pa],{quiet:true});return r;},[LJ.p1.nat.Z[0]]);
+   ok('the lines page duplicated and one copy cropped: the uncropped copy still has the line end outside that crop as a target, the cropped one does not, and they share one model',dq.orig&&!dq.cropped&&dq.sameModel,dq);
+   /* the shared OPS table: every stand-in key has the same value in this PDF.js */
+   const so=JSON.parse(fs.readFileSync(path.join(E.HERE,'ops-standin.json'),'utf8')),ops=await eL(()=>({...pdfjsLib.OPS}));
+   const bad=Object.entries(so).filter(([k,v])=>ops[k]!==v);
+   ok('every key of tests/ops-standin.json has the same value in the PDF.js build under test',bad.length===0&&Object.keys(so).length>30,bad);
+   /* MV12: a page whose lines were evicted reads them again on the next pick (its snap cache is still valid) */
+   const ev0=await eL(async([nat])=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT,p0=f.App.pages[0],p1=f.App.pages[1],q={x:nat[0],y:nat[1],r:6};f.setTool('mdist');f.goToPage(0);await new Promise(r=>setTimeout(r,300));await M.get(p0);const cnt=()=>mc.cands(p0,null,null,q).reduce((a,s)=>a+(s.id===null?s.pts.length+s.segs.length:0),0),nB=cnt();
+     M.map.clear();M.max=1;await M.get(p0);await M.get(p1);const gone=!M.has(p0),cache=!!mc.snapCache.get(p0),n0=cnt();
+     await new Promise(r=>setTimeout(r,500));const n1=cnt();M.max=12;return {nB,gone,cache,n0,n1,back:M.has(p0)};},[N1.A[0]]);
+   ok('a page whose lines were evicted by the cap reads them again when a pick comes (its snap cache still valid), and the line end is a target',ev0.gone&&ev0.cache&&ev0.nB>0&&ev0.n0<ev0.nB&&ev0.back&&ev0.n1===ev0.nB,ev0);
+   /* MV29: a page whose walk failed isn't read again when its entry is evicted */
+   const ev1=await eL(async([nat])=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT,p0=f.App.pages[0],q={x:nat[0],y:nat[1],r:6};f.setTool('mdist');f.goToPage(0);await new Promise(r=>setTimeout(r,300));await M.get(p0);
+     mc.dropCands(p0);const k=M.key(p0),st=M.start,wk=mc.want;let n=0;M.start=function(...a){n++;return st.apply(this,a);};
+     M.map.delete(k);M.failed.add(k);mc.loading.clear();mc.cands(p0,null,null,q);mc.dropCands(p0);mc.cands(p0,null,null,q);await mc.want(p0);await new Promise(r=>setTimeout(r,400));
+     M.start=st;M.failed.delete(k);return {n,has:M.has(p0)};},[N1.A[0]]);
+   ok('a page in PathModel.failed isn\u2019t read again by a pick, a cache rebuild or want, even with its entry gone',ev1.n===0&&!ev1.has,ev1);
+   /* the warm-up: at most 6 pages' lines are read ahead (the page nearest the current one first), one at a time */
+   const wm=await eL(async()=>{const f=__f,M=__fm.PathModel,mc=__fi.MeasureT;f.setTool('select');f.setZoom(0.1,{mode:'custom',keep:false});f.goToPage(0);await new Promise(r=>setTimeout(r,900));M.map.clear();mc.failedModels.clear();mc.loading.clear();
+     const vis=[...f.Viewer.views.values()].filter(v=>v.visible).length;
+     f.setTool('mdist');const t0=performance.now();
+     while((mc.pq.length||mc.pqRun||mc.loading.size)&&performance.now()-t0<90000) await new Promise(r=>setTimeout(r,100));
+     return {vis,n:M.map.size,cur:M.has(f.App.pages[f.App.cur]),pages:f.App.pages.length,ms:Math.round(performance.now()-t0)};});
+   ok('with more than 6 pages in view, choosing Distance reads the lines of at most 6 of them, the current page\u2019s among them',wm.vis>6&&wm.n<=6&&wm.n>=1&&wm.cur,wm);
+   /* speed: the dense pages (about 50k segments, and one path of 50k lines) build in slices */
+   const sp=await eL(async()=>{const f=__f,M=__fm.PathModel,r={};f.setTool('select');f.setZoom(1);
+     for(const [k,i] of [['dense',2],['onepath',3]]){f.goToPage(i);await new Promise(x=>setTimeout(x,1500));M.map.clear();M.stats.maxSlice=0;const t0=performance.now(),m=await M.get(f.App.pages[i]);r[k]={n:m?.n,ms:Math.round(performance.now()-t0),slice:Math.round(M.stats.maxSlice),trunc:m?.trunc};}
+     return r;});
+   ok('the dense page (50k segments) and the page with one 50k-line path are read in under 20000 ms, in slices of under 50 ms',sp.dense.n>=40000&&sp.onepath.n>=40000&&sp.dense.ms<20000&&sp.onepath.ms<20000&&sp.dense.slice<50&&sp.onepath.slice<50,sp);
+   await pL.close();}
+  /* ----- v1.6.0 step 5a: the label stands upright on turned pages, on screen and in the file; where it goes by size and turn (E1 to E3, E5) ----- */
+  {const pT=await b.newPage({viewport:{width:1300,height:900}});pT.on('pageerror',e=>errs.push(e.message));
+   await pT.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eT=(f,a)=>pT.evaluate(f,a);
+   await pT.goto('http://127.0.0.1:'+HP+'/index.html');await pT.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcT]=await Promise.all([pT.waitForEvent('filechooser'),pT.click('#hmain .tile[data-act="open"]')]);await fcT.setFiles(path.join(D7,'test.pdf'));
+   await pT.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pT.click('#desk',{position:{x:5,y:5}});await pT.keyboard.press('Control+0');await pT.waitForTimeout(500);
+   const saveT=async nm=>{const fT=path.join(D7,nm),[dT]=await Promise.all([pT.waitForEvent('download',{timeout:30000}),pT.click('#top [data-act="save"]')]);await dT.saveAs(fT);return facts(fT,{apn:true,chars:true,flatchars:true});};
+   /* the label's own characters: those pdfium finds only after flattening the annotations, as one box [x0,y0,x1,y1] in the file's space */
+   const labT=(F,i)=>{const a=F.chars[i].map(c=>c.join()),L=F.flatchars[i].filter(c=>c[0].trim()&&!a.includes(c.join()));if(!L.length) return null;
+     return [Math.min(...L.map(c=>c[1])),Math.min(...L.map(c=>c[2])),Math.max(...L.map(c=>c[3])),Math.max(...L.map(c=>c[4]))];};
+   const idT0=await eT(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[100,200,260,200]);f.objsChanged(p);return o.id;});
+   const F0=await saveT('lab0.pdf'),u0=labT(F0,0),a0=F0.annx[0].find(a=>a.s==='/Line'),H0=await eT(()=>__f.App.pages[0].h);
+   ok('an unturned page keeps its label where it always was: above the middle of the line, wider than tall, with no turn in the appearance',!!u0&&!!a0&&Math.abs((u0[0]+u0[2])/2-180)<1.5&&Math.abs((u0[1]+u0[3])/2-(H0-190))<3&&u0[2]-u0[0]>u0[3]-u0[1]&&!/ cm\b/.test(a0.apn),[u0,a0&&a0.apn,H0]);
+   /* the turned pages: a distance and a perimeter on one turned a quarter, a distance on one turned three quarters */
+   const idsT=await eT(()=>{const f=__f,p0=f.App.pages[0],p1=f.App.pages[1],M=__fi.MeasureT;f.Pages.rotate([p0],90);f.Pages.rotate([p1],270);
+     const a=M.make(p0,'perim',[100,300,200,300,200,400]),b=M.make(p1,'dist',[100,200,260,200]);f.objsChanged(p0);f.objsChanged(p1);return {d:a0id(p0),a:a.id,b:b.id};
+     function a0id(p){return p.objs.find(o=>o.kind==='dist').id;}});
+   await pT.waitForTimeout(300);
+   /* where the label is on screen, as the page's own coordinates in the file (y up): R 90 turns native (x,y) to display (H-y,x), R 270 to (y,W-x) */
+   const scrT=async(i,id)=>eT(([i,id])=>{const f=__f,p=f.App.pages[i],R=f.rotOf(p);f.goToPage(i);return new Promise(r=>setTimeout(()=>{
+     const el=document.querySelector(`#pages .ob-ms[data-oid="${id}"]`),pw=el.closest('.pw'),pr=pw.getBoundingClientRect(),lr=el.querySelector('.mlab rect').getBoundingClientRect(),
+       z=pr.width/(R%180?p.h:p.w),dx=(lr.left+lr.width/2-pr.left)/z,dy=(lr.top+lr.height/2-pr.top)/z;
+     r({R,w:lr.width/z,h:lr.height/z,file:R===90?[dy,dx]:[p.w-dy,p.h-dx],dsp:[pr.width/z,pr.height/z]});},400));},[i,id]);
+   const s90=await scrT(0,idsT.a),s90d=await scrT(0,idsT.d),s270=await scrT(1,idsT.b);
+   await SHOT(pT,'measure-label-upright-turned.png');
+   ok('on a page turned 90 or 270 the label on screen is upright: wider than tall',[s90,s90d,s270].every(s=>s.w>s.h+4),[s90,s90d,s270]);
+   const F1=await saveT('lab1.pdf'),ub=[labT(F1,0),labT(F1,1)];
+   const aT=F1.annx[0].filter(a=>a.s==='/Line'||a.s==='/PolyLine'),bT=F1.annx[1].find(a=>a.s==='/Line');
+   const cx=u=>(u[0]+u[2])/2,cy=u=>(u[1]+u[3])/2;
+   ok('the saved page 1 (turned 90) has a perimeter and a distance, each with a quarter-turn cm before the text',aT.length===2&&aT.every(a=>/ 0 1 -1 0 [-\d.]+ [-\d.]+ cm[\s\S]*BT/.test(a.apn)),aT.map(a=>a.apn));
+   ok('the saved page 2 (turned 270) has the opposite turn in its appearance',!!bT&&/ 0 -1 1 0 [-\d.]+ [-\d.]+ cm[\s\S]*BT/.test(bT.apn),bT&&bT.apn);
+   /* page 1's two labels: each character goes to the label nearer to it, and a label's union box (not one glyph) is taller than wide in the file */
+   const lab1=F1.flatchars[0].filter(c=>c[0].trim()&&!F1.chars[0].map(x=>x.join()).includes(c.join())),grp=[[],[]];
+   for(const c of lab1){const m=[(c[1]+c[3])/2,(c[2]+c[4])/2],d=[s90.file,s90d.file].map(q=>Math.hypot(q[0]-m[0],q[1]-m[1]));grp[d[0]<=d[1]?0:1].push(c);}
+   const uni=g=>g.length?[Math.min(...g.map(c=>c[1])),Math.min(...g.map(c=>c[2])),Math.max(...g.map(c=>c[3])),Math.max(...g.map(c=>c[4]))]:null;
+   const U1=grp.map(uni),near1=(u,s)=>!!u&&Math.abs(cx(u)-s.file[0])<4&&Math.abs(cy(u)-s.file[1])<4;
+   const inRect=(u,r)=>!!u&&!!r&&u[0]>=r[0]-0.5&&u[1]>=r[1]-0.5&&u[2]<=r[2]+0.5&&u[3]<=r[3]+0.5;
+   ok('page 1 (turned 90): each label\u2019s characters, taken together, are taller than wide in the file and stand where the screen showed the label',U1.every(u=>!!u&&u[3]-u[1]>u[2]-u[0])&&near1(U1[0],s90)&&near1(U1[1],s90d),[U1,s90.file,s90d.file]);
+   ok('page 1: each label lies inside the /Rect of its own measurement',lab1.length>0&&U1.every(u=>aT.some(a=>inRect(u,a.r))),[U1,aT.map(a=>a.r)]);
+   ok('page 2 (turned 270): its label is taller than wide in the file, where the screen showed it, inside the annotation\u2019s /Rect',!!ub[1]&&ub[1][3]-ub[1][1]>ub[1][2]-ub[1][0]&&near1(ub[1],s270)&&inRect(ub[1],bT&&bT.r),[ub[1],s270,bT&&bT.r]);
+   ok('page 1: every label character lies inside the /Rect of one of its two measurements',lab1.every(c=>aT.some(a=>inRect([c[1],c[2],c[3],c[4]],a.r))),[lab1.length,aT.map(a=>a.r)]);
+   /* the eraser's label rect swaps its sides with the page's turn: a rub along the label's long side lands on a turned page */
+   const er=await eT(([id])=>{const f=__f,p=f.App.pages[1],o=p.objs.find(x=>x.id===id),m=__fm,P=m.mAbs(o),t=m.mText(o.kind,P,f.App.mscale),w=m.Measure.w(t,{font:'sans',size:9})+8,B=m.mLabelBox(o.kind,P,o.lab,w,14,f.rotOf(p)),T=f.ObjTypes.measure,
+       cx=B.x+B.w/2,cy=B.y+B.h/2,at=(dy,pp)=>!!T.erase(o,{x0:cx,y0:cy+dy,x1:cx,y1:cy+dy},0.2,pp);
+     return {w,along:at(w/2-3,p),beyond:at(w/2+4,p),old:at(w/2-3,null)};},[idsT.b]);
+   ok('the eraser\u2019s label rectangle is the upright label turned with the page (long side along the page\u2019s y at 270, short across)',er.along&&!er.beyond,er);
+   await pT.close();}
+  /* ----- v1.6.0 step 5b: the label drag snaps (back to its place, lined up with other labels, Shift, Ctrl) and leaves no empty undo step (E4) ----- */
+  {const pL=await b.newPage({viewport:{width:1300,height:900}});pL.on('pageerror',e=>errs.push(e.message));
+   await pL.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eL=(f,a)=>pL.evaluate(f,a);
+   await pL.goto('http://127.0.0.1:'+HP+'/index.html');await pL.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcL]=await Promise.all([pL.waitForEvent('filechooser'),pL.click('#hmain .tile[data-act="open"]')]);await fcL.setFiles(path.join(D7,'test.pdf'));
+   await pL.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pL.click('#desk',{position:{x:5,y:5}});await pL.keyboard.press('Control+0');await pL.waitForTimeout(500);
+   /* a measurement chosen and in view; its label grip's centre in client pixels; the state worth comparing */
+   const selL=async id=>{await eL(async id=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.Sel.set(p.id,[id]);document.querySelector(`#pages .ob-ms[data-oid="${id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,200));},id);await pL.waitForTimeout(150);};
+   const undL=async id=>{await eL(()=>{__f.History.undoNow();});await pL.waitForTimeout(250);await selL(id);};
+   const gripL=()=>eL(()=>{const r=document.querySelector('#selo .so-ml').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,__f.App.z];});
+   const stL=id=>eL(id=>{const f=__f,o=f.App.pages[0].objs.find(x=>x.id===id);return {lab:o.lab&&[...o.lab],u:f.History.undo.length,r:f.History.redo.length,top:f.History.undo.at(-1)?.label,guides:document.querySelectorAll('#pages .guide').length,drag:!!f.Drag.cur};},id);
+   const boxL=id=>eL(id=>{const f=__f,m=__fm,p=f.App.pages[0],o=p.objs.find(x=>x.id===id),P=m.mAbs(o),w=m.Measure.w(m.mText(o.kind,P,f.App.mscale),{font:'sans',size:9})+8;return m.mLabelBox(o.kind,P,o.lab,w,14,f.rotOf(p));},id);
+   const dragL=async(dx,dy,mods=[],end='up')=>{await pL.waitForTimeout(350);const [x,y]=await gripL();await pL.mouse.move(x,y);await pL.mouse.down();await pL.mouse.move(x+Math.sign(dx)*2,y+Math.sign(dy)*2);
+     for(const m of mods) await pL.keyboard.down(m);
+     await pL.mouse.move(x+dx,y+dy,{steps:3});await pL.waitForTimeout(80);return {x,y};};
+   const idL=await eL(()=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,a=M.make(p,'dist',[100,150,260,150]),b=M.make(p,'dist',[100,300,300,300]),c=M.make(p,'area',[400,100,500,100,500,200,400,200]);f.objsChanged(p);f.History.push('x');f.History.undoNow();return {a:a.id,b:b.id,c:c.id};});
+   await selL(idL.a);
+   /* snap back: 4 px from its place and dropped leaves no lab, no leader, and the undo and redo stacks as they were */
+   const s0=await stL(idL.a);await dragL(0,-4);const sm=await stL(idL.a);await pL.mouse.up();const s1=await stL(idL.a);
+   ok('a label dragged a few pixels and dropped goes back to its place: no lab, no step, the redo stack kept',!s0.lab&&!s1.lab&&!sm.lab&&s1.u===s0.u&&s1.r===s0.r&&s0.r>0&&s1.guides===0&&!s1.drag,[s0,sm,s1]);
+   /* a real move is one step; Escape in the middle gives the label back with no step */
+   await dragL(0,-50);const m1=await stL(idL.a);await pL.keyboard.press('Escape');await pL.mouse.up();const e1=await stL(idL.a);
+   await dragL(-30,-50);await pL.mouse.up();const d1=await stL(idL.a);
+   ok('a label dragged away is one undo step Move label; Escape in the middle restores it with no step',!!m1.lab&&!e1.lab&&e1.u===s0.u&&!e1.drag&&d1.u===s0.u+1&&d1.top==='Move label'&&d1.lab&&d1.lab[1]<-10,[m1,e1,d1]);
+   /* a drag that ends exactly where it began leaves no step and the same lab */
+   await pL.waitForTimeout(350);const [gx,gy]=await gripL();await pL.mouse.move(gx,gy);await pL.mouse.down();await pL.mouse.move(gx+30,gy-30,{steps:3});await pL.mouse.move(gx,gy,{steps:3});await pL.mouse.up();const r1=await stL(idL.a);
+   ok('a drag that ends where it began leaves no undo step and the label as it was',r1.u===d1.u&&r1.lab&&r1.lab.join()===d1.lab.join()&&!r1.drag,[d1,r1]);
+   await undL(idL.a);
+   /* it lines up with another measurement's label: guides while dragging, equal centres when dropped */
+   const bB=await boxL(idL.b),aB=await boxL(idL.a),zL=(await gripL())[2];
+   const dxA=(bB.x+bB.w/2-(aB.x+aB.w/2))*zL+3;await dragL(dxA,-70);
+   const al=await stL(idL.a);await SHOT(pL,'shot-label-guides.png');await pL.mouse.up();
+   const aB2=await boxL(idL.a);
+   ok('a label dragged near another label\u2019s centre shows a guide and lines up with it within 0.01',al.guides>0&&Math.abs(aB2.x+aB2.w/2-(bB.x+bB.w/2))<0.01,[al,aB2,bB]);
+   await undL(idL.a);
+   /* Ctrl turns it off: no guide, no alignment, no snap back */
+   await dragL(dxA,-70,['Control']);const nc=await stL(idL.a);await pL.mouse.up();await pL.keyboard.up('Control');const aB3=await boxL(idL.a);
+   await undL(idL.a);
+   await dragL(0,-3,['Control']);await pL.mouse.up();await pL.keyboard.up('Control');const nb=await stL(idL.a);
+   await undL(idL.a);
+   ok('Ctrl or Meta turns the label\u2019s snapping off: no guide, no alignment, no snap back',nc.guides===0&&Math.abs(aB3.x+aB3.w/2-(bB.x+bB.w/2))>0.5&&!!nb.lab,[nc,aB3,nb]);
+   /* Shift keeps the move on the segment's normal (a level line: straight up), and an area's label on the page's axes */
+   await dragL(25,-45,['Shift']);await pL.mouse.up();await pL.keyboard.up('Shift');const sh=await stL(idL.a);
+   await undL(idL.a);
+   await selL(idL.c);await dragL(40,-25,['Shift']);await pL.mouse.up();await pL.keyboard.up('Shift');const sa=await stL(idL.c);
+   ok('Shift keeps a distance\u2019s label on its normal and an area\u2019s on the page\u2019s axes',sh.lab&&Math.abs(sh.lab[0])<0.01&&sh.lab[1]<-10&&sa.lab&&(Math.abs(sa.lab[0])<0.01||Math.abs(sa.lab[1])<0.01)&&Math.abs(sa.lab[0])+Math.abs(sa.lab[1])>10,[sh,sa]);
+   await pL.close();}
+  /* ----- v1.6.0 step 6: rounded lengths and fractions (F1 to F5) ----- */
+  {const pR=await b.newPage({viewport:{width:1300,height:900}});pR.on('pageerror',e=>errs.push(e.message));
+   await pR.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eR=(f,a)=>pR.evaluate(f,a);
+   await pR.goto('http://127.0.0.1:'+HP+'/index.html');await pR.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcR]=await Promise.all([pR.waitForEvent('filechooser'),pR.click('#hmain .tile[data-act="open"]')]);await fcR.setFiles(path.join(D7,'test.pdf'));
+   await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
+   const cR=(x,y)=>eR(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+   /* a real drag from page point to page point; Control (snapping off, rounding stays) keeps a nearby target from taking the end */
+   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=await cR(x0,y0),[c,d]=await cR(x1,y1);if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
+   const measR=()=>eR(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>({id:o.id,kind:o.kind,len:__fm.mLen(__fm.mAbs(o)),t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale)})));
+   const scaleR=async o=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
+     if(o.ru) await pR.selectOption('.dlg select[aria-label="Unit it stands for"]',o.ru);
+     if(o.rv) await pR.fill('.dlg input[aria-label="Length it stands for"]',String(o.rv));
+     if(o.rnd!==undefined) await pR.selectOption('.dlg select[aria-label="Round lengths to"]',String(o.rnd));
+     if(o.shot){await pR.waitForTimeout(350);await SHOT(pR,o.shot);}
+     await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
+   const optsR=()=>pR.$$eval('.dlg select[aria-label="Round lengths to"] option',os=>os.map(o=>o.textContent));
+   const selR=()=>pR.$eval('.dlg select[aria-label="Round lengths to"]',s=>s.value);
+   const calR=async(x1)=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');await pR.click('.dlg footer button:has-text("Draw a known length")');await pR.waitForTimeout(250);
+     await dragR(100,400,x1,400);await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     await pR.fill('.dlg input[aria-label="The line’s real length"]','5');await pR.selectOption('.dlg select[aria-label="Its unit"]','cm');await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
+   await pR.click('#rail [data-group="comment"]');await pickTool(pR,'mdist');
+   /* the dialog: Off first; the steps follow the unit, and a unit change drops a step the new unit does not offer */
+   await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
+   const o0=await optsR(),d0=await selR();
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');const o1=await optsR();
+   await pR.selectOption('.dlg select[aria-label="Round lengths to"]','1');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','in');const o2=await optsR(),v2=await selR();
+   await pR.selectOption('.dlg select[aria-label="Round lengths to"]','0.125');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','cm');const o3=await optsR(),v3=await selR();
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','ft');await pR.selectOption('.dlg select[aria-label="Round lengths to"]','5');
+   await pR.selectOption('.dlg select[aria-label="Unit it stands for"]','in');const v4=await selR();
+   await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
+   ok('Scale, Round lengths to: Off first, fractions for inches, decimal steps for feet, powers of ten for metric; a unit change keeps a step the new unit offers (1 ft to 1 in) and drops one it does not (1/8 in to cm, 5 ft to in)',o0[0]==='Off'&&d0==='0'&&o0.includes('1/8 in')&&o0.includes('1/32 in')&&o1.includes('0.25 ft')&&!o1.includes('1/8 in')&&o2.includes('1/8 in')&&v2==='1'&&o3.includes('0.1 cm')&&v3==='0'&&v4==='0',[o0,o1,o3,v2,v3,v4]);
+   /* whole feet at 1 in = 10 ft: a freehand Distance shows whole feet, a snapped end keeps its exact length */
+   await scaleR({ru:'ft',rv:10,rnd:1,shot:'shot-scale-round.png'});
+   const a1=await eR(()=>({rnd:__f.App.mscale.rnd,ru:__f.App.mscale.ru}));
+   await dragR(100,500,200.3,500);const m1=await measR();
+   ok('Round lengths to 1 ft at 1 in = 10 ft: a freehand Distance of 13.9 ft shows 14 ft, and the line is that long (also with Ctrl held)',a1.rnd===1&&a1.ru==='ft'&&m1.length===1&&Math.abs(m1[0].len-100.8)<0.02&&m1[0].t==='14.00 ft',[a1,m1]);
+   /* the end is dropped 1.5 pt from a target: the snapped length stays exact */
+   const t1=await eR(()=>{const p=__f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[300,600,300,700]);__f.objsChanged(p);return o.id;});
+   await dragR(200,600,301.5,698.8,false);const m2=(await measR()).filter(m=>m.id!==t1&&m.id!==m1[0].id);
+   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(100,100))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
+   await eR(()=>{__f.Sel.clear();});
+   /* Perimeter: each side, from its previous corner, is rounded */
+   await pickTool(pR,'mperim');
+   {await pR.keyboard.down('Control');for(const [x,y] of [[420,100],[520.3,100],[520.3,170.5]]){const [cx,cy]=await cR(x,y);await pR.mouse.move(cx,cy);await pR.mouse.click(cx,cy);await pR.waitForTimeout(80);}
+    await pR.keyboard.press('Enter');await pR.keyboard.up('Control');await pR.waitForTimeout(150);}
+   const m3=(await measR()).find(m=>m.kind==='perim');
+   ok('a Perimeter rounds each side from the corner before it (100.3 and 70.5 page units become 14 ft and 10 ft)',!!m3&&Math.abs(m3.len-(100.8+72))<0.05,[m3]);
+   /* a known length is drawn exactly: the step does not touch the calibration line */
+   await pickTool(pR,'mdist');
+   await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
+   await calR(172.3);
+   const calL=await eR(()=>window.__calL),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
+   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-72.3)<0.05&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   /* a calibration from inches with a 1/8 step to cm */
+   await scaleR({ru:'in',rv:1,rnd:0.125});
+   const a2=await eR(()=>({...__f.App.mscale}));
+   await calR(172.3);
+   await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');const v5=await selR();await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
+   const c2=await eR(()=>({...__f.App.mscale}));
+   ok('a calibration from inches with a 1/8 step to centimetres ends with the step off, and the dialog shows Off',a2.rnd===0.125&&a2.ru==='in'&&c2.ru==='cm'&&c2.rnd===0&&v5==='0',[a2,c2,v5]);
+   /* fractions: inches with 1/8 */
+   await eR(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__f.objsChanged(p);});
+   await scaleR({ru:'in',rv:1,rnd:0.125});
+   await eR(()=>{__f.App.mscale={...__f.App.mscale,pv:1,pu:'in',rv:1,ru:'in'};});
+   await pickTool(pR,'mdist');await dragR(100,500,272.8,500);
+   await eR(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='measure');o.ann=o.ann||{by:'T',at:Date.now(),txt:'check this'};__f.Layout.side(true);__f.setSideTab('comments');__f.CmList.render();});await pR.waitForTimeout(250);
+   const fr=await eR(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure');return {t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale),len:__fm.mLen(__fm.mAbs(o)),dom:[...document.querySelectorAll(`#pages .ob-ms[data-oid="${o.id}"] text`)].map(t=>t.textContent)};});
+   const panel=await pR.$$eval('#tp-comments .cm-it',L=>L.map(x=>x.textContent));
+   ok('inches with a 1/8 step: a 2.4 in drag shows 2 3/8 in on the line and in the Comments panel, and is 171 page units long',fr.t==='2 3/8 in'&&Math.abs(fr.len-171)<0.05&&fr.dom.includes('2 3/8 in')&&panel.some(t=>t.includes('2 3/8 in')),[fr,panel]);
+   /* the saved annotation */
+   await eR(()=>{const p=__f.App.pages[0];__fi.MeasureT.make(p,'area',[300,300,400,300,400,400,300,400]);__f.Sel.clear();});
+   const fR=path.join(D7,'round-frac.pdf'),[dlR]=await Promise.all([pR.waitForEvent('download',{timeout:30000}),pR.click('#top [data-act="save"]')]);await dlR.saveAs(fR);
+   const FR=facts(fR,{}),lnR=FR.annx[0].find(a=>a.s==='/Line'),arR=FR.annx[0].find(a=>a.s==='/Polygon');
+   ok('saved with fractions: Contents begins with the screen’s label; /X and /D are F /F with D 8, /A is F /D with D 100',!!lnR&&!!arR&&lnR.c.replace(/\r/g,'').startsWith('2 3/8 in')&&lnR.mc.X[0][2]==='/F'&&lnR.mc.X[0][1]===8&&lnR.mc.D[0][2]==='/F'&&lnR.mc.D[0][1]===8&&lnR.mc.A[0][2]==='/D'&&lnR.mc.A[0][1]===100&&Math.abs(lnR.mc.X[0][0]-1/72)<1e-9,[lnR?.c,lnR?.mc,arR?.mc]);
+   /* decimals: a quarter-foot step shows two decimals though Decimals is 0 */
+   await scaleR({ru:'ft',rv:10,rnd:0.25});
+   await eR(()=>{__f.App.mscale={...__f.App.mscale,prec:0};__fi.MeasureT.repaint();});
+   const dc=await eR(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='measure'&&o.kind==='dist');return {t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale),d:__fm.mDec(__f.App.mscale)};});
+   const fD=path.join(D7,'round-dec.pdf'),[dlD]=await Promise.all([pR.waitForEvent('download',{timeout:30000}),pR.click('#top [data-act="save"]')]);await dlD.saveAs(fD);
+   const FD2=facts(fD,{}),lnD=FD2.annx[0].find(a=>a.s==='/Line'),arD=FD2.annx[0].find(a=>a.s==='/Polygon');
+   ok('saved with a decimal step: /X and /D are F /D with D 100 (the step’s two decimals, though Decimals is 0), /A is F /D with D 1, and Contents begins with the label',/^\d[\d,]*\.\d\d ft$/.test(dc.t)&&dc.d===2&&!!lnD&&lnD.c.replace(/\r/g,'').startsWith(dc.t)&&lnD.mc.X[0][2]==='/D'&&lnD.mc.X[0][1]===100&&lnD.mc.D[0][1]===100&&arD.mc.A[0][2]==='/D'&&arD.mc.A[0][1]===1,[dc,lnD?.c,lnD?.mc,arD?.mc]);
+   await pR.close();}
+  /* ----- v1.6.0 step 7: the shortcut sheet and the tool hints (G2), a wide shot of the corners and the grip (G4) ----- */
+  {const pH=await b.newPage({viewport:{width:2600,height:1000}});pH.on('pageerror',e=>errs.push(e.message));
+   await pH.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eH=(f,a)=>pH.evaluate(f,a);
+   await pH.goto('http://127.0.0.1:'+HP+'/index.html');await pH.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcH]=await Promise.all([pH.waitForEvent('filechooser'),pH.click('#hmain .tile[data-act="open"]')]);await fcH.setFiles(path.join(D7,'test.pdf'));
+   await pH.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   const shH=await eH(()=>{const m=__f.Help.sections().find(s=>s[0]==='Measure');return m?m[1].map(r=>[r[0],r[1]]):null;});
+   const allH=await eH(()=>__f.Help.sections().flatMap(s=>s[1].flatMap(r=>r[1])));
+   ok('the shortcut sheet lists the snap-off key (Ctrl or the Command key), adding and removing a corner and keeping a label on its line, and no key ends in a plus',!!shH&&shH.some(r=>/Snap off/.test(r[0])&&/^(Ctrl|⌘)$/.test(r[1][0]))&&shH.some(r=>/Add a corner/.test(r[0]))&&shH.some(r=>/Remove the selected corner/.test(r[0])&&r[1][0]==='Delete')&&shH.some(r=>/label on its line/.test(r[0]))&&shH.filter(r=>r[1][0]==='Shift').length===2&&allH.every(k=>!/[^+]\+$/.test(k)),[shH,allH.filter(k=>/[^+]\+$/.test(k))]);
+   const hiH=await eH(()=>{const t=__f.Tools.m,out={};for(const id of ['mdist','mperim','marea']){__f.setTool(id);out[id]=document.querySelector('#status')?.textContent||'';}__f.setTool('select');return out;});
+   ok('the Distance, Perimeter and Area hints tell how to turn snapping off',Object.values(hiH).every(t=>/Hold (Ctrl|⌘) |hold (Ctrl|⌘) /.test(t)),hiH);
+   await pH.click('#desk',{position:{x:5,y:5}});await pH.keyboard.press('Control+0');await pH.waitForTimeout(500);
+   await eH(()=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,'perim',[120,200,300,180,360,320]);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);});
+   await pH.waitForTimeout(500);await SHOT(pH,'shot-measure-corners-wide.png');
+   await pH.close();}
+  /* ----- v1.6.0 review round 1, group A: a double-click near a dot (MV1), the Length field's ArrowDown (MV3), Lock then Unlock with a corner selected (MV5) ----- */
+  {const pV=await b.newPage({viewport:{width:1300,height:900}});pV.on('pageerror',e=>errs.push(e.message));
+   await pV.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eV=(f,a)=>pV.evaluate(f,a);
+   await pV.goto('http://127.0.0.1:'+HP+'/index.html');await pV.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcV]=await Promise.all([pV.waitForEvent('filechooser'),pV.click('#hmain .tile[data-act="open"]')]);await fcV.setFiles(path.join(D7,'test.pdf'));
+   await pV.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pV.click('#desk',{position:{x:5,y:5}});await pV.keyboard.press('Control+0');await pV.waitForTimeout(500);
+   const selV=async(kind,P)=>eV(async([kind,P])=>{const f=__f,p=f.App.pages[0],o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P]);
+   const domV=()=>eV(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c),on:document.querySelectorAll('#selo .so-md.on').length,bar:[...document.querySelectorAll('#selo .so-bar [aria-label]')].map(e=>e.getAttribute('aria-label'))};});
+   const getV=id=>eV(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return o?{P:__fm.mAbs(o),u:__f.History.undo.length,pop:!!document.querySelector('.cm-pop')}:null;},id);
+   /* MV1: a double-click about 10 px from a dot, along a side, is on the dot's hit area: no corner, no comment, no undo step */
+   const idA=await selV('perim',[100,300,260,300,260,380]);let dV=await domV();const a0=await getV(idA);
+   await pV.mouse.dblclick(dV.dots[0][0]+10,dV.dots[0][1]);await pV.waitForTimeout(300);const a1=await getV(idA);
+   ok('a double-click about 10 px from a corner dot, on its hit area, adds no corner and opens no comment',a1.P.join()===a0.P.join()&&a1.u===a0.u&&!a1.pop,[a0,a1]);
+   await pV.keyboard.press('Escape');
+   /* MV3: ArrowDown on a distance of exactly one step, and Shift+ArrowDown on a short one, leave the points and add no undo step */
+   await eV(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in'},'Scale'));
+   const stV=await eV(()=>Math.pow(10,-__fm.mDec(__f.App.mscale)));
+   const idD=await selV('dist',[100,500,100+72*stV,500]);const d0=await getV(idD);
+   const fld=pV.locator('#insp-body input.nf[aria-label="Length"]');await fld.click();await pV.keyboard.press('ArrowDown');await pV.waitForTimeout(150);const d1=await getV(idD);
+   const shown1=await fld.inputValue();
+   await pV.keyboard.press('Shift+ArrowDown');await pV.waitForTimeout(150);const d2=await getV(idD);
+   ok('ArrowDown on a distance one step long, then Shift+ArrowDown, leave its points and add no undo step; the field shows the length',d1.P.join()===d0.P.join()&&d2.P.join()===d0.P.join()&&d1.u===d0.u&&d2.u===d0.u&&parseFloat(shown1)>0,[stV,d0,d1,d2,shown1]);
+   await pV.keyboard.press('Escape');await eV(()=>__f.Sel.clear());
+   /* MV5: a corner selected, Lock, Unlock: no corner is selected after it, the bar has no Remove corner, and Delete deletes the measurement */
+   const idL=await selV('perim',[100,300,200,300,200,380,100,380]);dV=await domV();await pV.mouse.click(dV.dots[1][0],dV.dots[1][1]);await pV.waitForTimeout(150);
+   await pV.click('#insp-body [aria-label="Lock"]');await pV.waitForTimeout(250);await pV.click('#insp-body [aria-label="Unlock"]');await pV.waitForTimeout(250);dV=await domV();
+   ok('a corner selected, then Lock and Unlock: no corner stays selected and the bar has no Remove corner',dV.on===0&&!dV.bar.includes('Remove corner'),dV);
+   await pV.keyboard.press('Delete');await pV.waitForTimeout(250);const l1=await getV(idL);
+   ok('Delete after Lock and Unlock deletes the measurement, not a corner',l1===null,l1);
+   await pV.close();}
+  /* ----- v1.6.0 review round 1, group B: a double-click on the first corner (MV7), a wobble with a small step (MV8), the replay and another pointer (MV9), the ring after a finger (MV10), a vertex in the ray's square corner (MV11) ----- */
+  {const pW=await b.newPage({viewport:{width:1300,height:900}});pW.on('pageerror',e=>errs.push(e.message));
+   await pW.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eW=(f,a)=>pW.evaluate(f,a);
+   await pW.goto('http://127.0.0.1:'+HP+'/index.html');await pW.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcW]=await Promise.all([pW.waitForEvent('filechooser'),pW.click('#hmain .tile[data-act="open"]')]);await fcW.setFiles(path.join(D7,'test.pdf'));
+   await pW.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pW.click('#desk',{position:{x:5,y:5}});await pW.keyboard.press('Control+0');await pW.waitForTimeout(500);
+   await eW(()=>{window.__fW=(t,x,y,o={})=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z,cx=r.left+x*z,cy=r.top+y*z,el=document.elementFromPoint(cx,cy)||document.body;
+       el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'||t==='pointercancel'?0:1,pointerId:o.id??7,isPrimary:o.pr!==false,pointerType:o.type||'mouse',clientX:cx,clientY:cy,shiftKey:!!o.shift}));};
+     window.__sW=()=>{const T=__fi.MeasureT.st;if(__fi.MeasureT.dr) __fi.MeasureT.drawNow();return {st:!!T,n:T?T.P.length:-1,ms:__f.App.pages[0].objs.filter(o=>o.type==='measure').length,drag:!!__f.Drag.cur};};
+     window.__rW=()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__fi.MeasureT.clear();};});
+   await pW.click('#rail [data-group="comment"]');await pW.waitForTimeout(100);
+   /* MV7: the second press of a double-click (a double tap) on the first corner starts nothing, for an Area and a Perimeter */
+   const dcW={};
+   for(const [tool,type] of [['marea','mouse'],['mperim','mouse'],['marea','touch'],['mperim','touch']]){
+     dcW[tool+type]=await eW(async([tool,type])=>{__rW();__f.setTool(tool);await new Promise(r=>setTimeout(r,100));const o={type},click=(x,y,id)=>{__fW('pointerdown',x,y,{...o,id});__fW('pointerup',x,y,{...o,id});};
+       click(100,300,61);click(220,300,62);click(220,420,63);const n3=__sW();click(100,300,64);const closed=__sW();click(100,300,65);const second=__sW();
+       await new Promise(r=>setTimeout(r,600));click(300,500,66);const later=__sW();__rW();__f.setTool('select');return {n3,closed,second,later};},[tool,type]);}
+   ok('a double click or tap on the first corner of an Area or a Perimeter closes it once: no stray drawing, one measurement; a press later starts a new one',
+     Object.values(dcW).every(r=>r.n3.n===6&&r.closed.ms===1&&!r.closed.st&&r.second.ms===1&&!r.second.st&&r.later.st&&r.later.ms===1),dcW);
+   /* MV8: with a 1/32 in step, a press and release 1.5 pt apart makes no measurement; a real drag does */
+   const wbW=await eW(async()=>{__rW();__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in',rnd:0.03125},'Scale');__f.setTool('mdist');await new Promise(r=>setTimeout(r,100));
+     __fW('pointerdown',100,500);__fW('pointermove',101.5,500);__fW('pointerup',101.5,500);const wob=__sW();
+     __fW('pointerdown',100,500);__fW('pointermove',172,500);__fW('pointerup',172,500);const real=__sW();__rW();__f.setTool('select');return {wob,real};});
+   ok('with a small rounding step a click with a slight wobble makes no measurement, a real drag still does',wbW.wob.ms===0&&!wbW.wob.st&&wbW.real.ms===1,wbW);
+   /* MV9: a record of another pointer is not fed to a running drag when Shift is pressed */
+   const rpW=await eW(async()=>{__rW();__f.setTool('mdist');await new Promise(r=>setTimeout(r,100));
+     __fW('pointerdown',100,500,{id:7});__fW('pointermove',150,500,{id:7});await new Promise(r=>setTimeout(r,50));
+     __fW('pointermove',300,200,{id:9,pr:false});window.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',shiftKey:true,bubbles:true}));await new Promise(r=>setTimeout(r,150));
+     const cur=__fi.MeasureT.st?.cur&&[...__fi.MeasureT.st.cur],P=__fi.MeasureT.st&&[...__fi.MeasureT.st.P];
+     window.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));__fW('pointerup',150,500,{id:7});__rW();__f.setTool('select');return {cur,P};});
+   ok('Shift during a drag does not move the dragged point to where another pointer last was',!!rpW.cur&&rpW.cur[1]>rpW.P[1]-60&&rpW.cur[0]<200,rpW);
+   /* MV10: a finger's corner placed on a snap target leaves no ring behind */
+   const rgW=await eW(async()=>{__rW();const p=__f.App.pages[0];__fi.MeasureT.make(p,'dist',[100,200,300,200]);__f.setTool('mperim');await new Promise(r=>setTimeout(r,150));
+     const ring=()=>{const r=document.querySelector('.snap-ring');return !!r&&!r.hidden;};
+     __fW('pointerdown',102,201,{id:71,type:'touch'});__fW('pointermove',102,201,{id:71,type:'touch'});await new Promise(r=>setTimeout(r,120));const held=ring();
+     __fW('pointerup',102,201,{id:71,type:'touch'});await new Promise(r=>setTimeout(r,120));const after=ring(),n=__sW().n;
+     __fW('pointerdown',200,300,{id:72,type:'touch'});__fW('pointermove',100,200,{id:72,type:'touch'});await new Promise(r=>setTimeout(r,120));const held2=ring();
+     __fW('pointercancel',100,200,{id:72,type:'touch'});await new Promise(r=>setTimeout(r,120));const after2=ring();__rW();__f.setTool('select');return {held,after,n,held2,after2};});
+   ok('after a finger places a corner, or its drag is cancelled, the snap ring is gone',rgW.held&&!rgW.after&&rgW.n===2&&rgW.held2&&!rgW.after2,rgW);
+   await pW.close();
+   /* MV11: with Shift, a vertex of the page's own line in the corner of the ray's search square snaps */
+   const pX=await b.newPage({viewport:{width:1300,height:900}});pX.on('pageerror',e=>errs.push(e.message));
+   await pX.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const LJX=JSON.parse(fs.readFileSync(path.join(D7,'lines.json'),'utf8'));
+   await pX.goto('http://127.0.0.1:'+HP+'/index.html');await pX.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcX]=await Promise.all([pX.waitForEvent('filechooser'),pX.click('#hmain .tile[data-act="open"]')]);await fcX.setFiles(path.join(D7,'lines.pdf'));
+   await pX.waitForFunction(()=>__f.App.pages.length===10&&!!document.querySelector('#pages .pw canvas'));
+   await pX.click('#desk',{position:{x:5,y:5}});await pX.keyboard.press('Control+0');await pX.waitForTimeout(500);
+   const vxW=await pX.evaluate(async([V])=>{const f=__f,M=__fi.MeasureT,p=f.App.pages[0];f.setZoom(1);await M.want(p,true);const v=f.viewOf(p),d=6*Math.SQRT2;
+     /* the vertex is 6 along and 6 across a 45 degree ray from q: dy 8.5 from q, outside a 7 unit square */
+     const q=[V[0],V[1]-d],ref=[q[0]-80,q[1]-80];M.mods={shift:true,ctrl:false,meta:false};
+     const r=M.pick(v,p,q,null,{ref}),hit=M.lastHit;M.mods={shift:false,ctrl:false,meta:false};M.snapUnmark();
+     return {r,hit:hit&&{kind:hit.kind},want:[q[0]+6/Math.SQRT2,q[1]+6/Math.SQRT2],z:f.App.z};},[LJX.p1.nat.A[0]]);
+   ok('with Shift, a vertex of the page\u2019s own lines in the corner of the ray\u2019s search square snaps (its point on the ray)',vxW.hit&&vxW.hit.kind==='pt'&&Math.hypot(vxW.r[0]-vxW.want[0],vxW.r[1]-vxW.want[1])<0.05,vxW);
+   await pX.close();}
+  /* ----- v1.6.0 review round 2, group E: a snapped wobble makes no 0-length distance (MV20), a dragged corner never lands on its neighbour (MV21), a double-click along a side away from the dots (MV30) ----- */
+  {const pE=await b.newPage({viewport:{width:1300,height:900}});pE.on('pageerror',e=>errs.push(e.message));
+   await pE.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+   const eE=(f,a)=>pE.evaluate(f,a);
+   await pE.goto('http://127.0.0.1:'+HP+'/index.html');await pE.waitForFunction(()=>window.__f&&window.__fm);
+   const [fcE]=await Promise.all([pE.waitForEvent('filechooser'),pE.click('#hmain .tile[data-act="open"]')]);await fcE.setFiles(path.join(D7,'test.pdf'));
+   await pE.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
+   await pE.click('#desk',{position:{x:5,y:5}});await pE.keyboard.press('Control+0');await pE.waitForTimeout(500);
+   await eE(()=>{window.__fE=(t,x,y)=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect(),z=__f.App.z,cx=r.left+x*z,cy=r.top+y*z,el=document.elementFromPoint(cx,cy)||document.body;
+       el.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,button:0,buttons:t==='pointerup'?0:1,pointerId:7,isPrimary:true,pointerType:'mouse',clientX:cx,clientY:cy}));};
+     window.__rE=()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='measure');__fi.MeasureT.clear();__fi.MeasureT.cal=false;};});
+   await pE.click('#rail [data-group="comment"]');await pE.waitForTimeout(100);
+   /* MV20: press 3 pt before a snap target and release 3 pt past it: both ends snap onto it, no measurement, no undo step; with "Draw a known length" the calibration stays on and no dialog opens */
+   const snE0=await eE(async()=>{__rE();const f=__f,p=f.App.pages[0],M=__fi.MeasureT;M.make(p,'dist',[100,200,300,200]);f.objsChanged(p);f.setTool('mdist');await new Promise(r=>setTimeout(r,150));
+     const u0=f.History.undo.length,n0=p.objs.filter(o=>o.type==='measure').length;
+     __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,100));
+     return {n0,u0,a:{n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0}};});
+   /* calibration started the real way: the Scale dialog's Draw a known length (it sets cal and the status line) */
+   await eE(()=>{__fi.MeasureT.dialog();});await pE.waitForSelector('.dlg');await pE.click('.dlg footer button:has-text("Draw a known length")');await pE.waitForTimeout(300);
+   const calSt='Drag along something whose length you know, then type that length.';
+   const snE1=await eE(async([snE0,calSt])=>{const f=__f,p=f.App.pages[0],M=__fi.MeasureT,{n0,u0}=snE0,st0=document.querySelector('#status').textContent,cal0=M.cal;
+     __fE('pointerdown',97,200);__fE('pointermove',100,200);__fE('pointermove',103,200);__fE('pointerup',103,200);await new Promise(r=>setTimeout(r,200));
+     const c={cal0,st0,cal:M.cal,st:document.querySelector('#status').textContent,dlg:!!document.querySelector('.dlg'),n:p.objs.filter(o=>o.type==='measure').length-n0,u:f.History.undo.length-u0};
+     /* make() itself, with calibration on: a snapped wobble (0.2 pt) is refused, nothing else changes */
+     const u1=f.History.undo.length,r=M.make(p,'dist',[100,200,100.2,200]);
+     c.mk={r,cal:M.cal,st:document.querySelector('#status').textContent,dlg:!!document.querySelector('.dlg'),u:f.History.undo.length-u1};
+     M.cal=false;__fE('pointerdown',100,400);__fE('pointermove',150,400);__fE('pointermove',200,400);__fE('pointerup',200,400);await new Promise(r=>setTimeout(r,100));
+     const real=p.objs.filter(o=>o.type==='measure').length-n0;__rE();f.setTool('select');return {c,real};},[snE0,calSt]);
+   const snE={a:snE0.a,c:snE1.c,real:snE1.real};
+   ok('a drag whose two ends snap onto the same target makes no distance and no undo step; with a known length being drawn (started from the Scale dialog), calibration and its status line stay and no dialog opens; make() refuses a 0.2 pt length without touching calibration, status or undo; a drag between two places still makes one',snE.a.n===0&&snE.a.u===0&&snE.c.cal0===true&&snE.c.st0===calSt&&snE.c.cal===true&&snE.c.st===calSt&&!snE.c.dlg&&snE.c.n===0&&snE.c.u===0&&snE.c.mk.r===null&&snE.c.mk.cal===true&&snE.c.mk.st===calSt&&!snE.c.mk.dlg&&snE.c.mk.u===0&&snE.real===1,snE);
+   /* MV21: a rectangle Area whose corner 1 has a snap target (the end of a distance, as a PDF vertex would be) under it; corner 2 dragged with the mouse to 3 px from corner 1 does not land on it */
+   const selE=async(kind,P,extra)=>eE(async([kind,P,extra])=>{const f=__f,p=f.App.pages[0];__rE();if(extra) __fi.MeasureT.make(p,'dist',extra);const o=__fi.MeasureT.make(p,kind,P);f.objsChanged(p);f.setTool('select');f.Sel.set(p.id,[o.id]);
+       await new Promise(r=>setTimeout(r,200));document.querySelector(`#pages .ob-ms[data-oid="${o.id}"]`).scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,250));return o.id;},[kind,P,extra]);
+   const domE=()=>eE(()=>{const c=r=>{const b=r.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];};return {dots:[...document.querySelectorAll('#selo .so-outl .so-md')].map(c)};});
+   const idR=await selE('area',[100,100,220,100,220,220,100,220],[220,100,300,100]);let dE=await domE();
+   const u0E=await eE(()=>__f.History.undo.length);
+   await pE.mouse.move(dE.dots[2][0],dE.dots[2][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[1][0]+10,dE.dots[1][1]+40,{steps:5});await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]+3,{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+   const rE=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idR);
+   ok('a corner dragged to 3 px from its neighbour (a snap target under the neighbour) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rE.P[4]-rE.P[2],rE.P[5]-rE.P[3])>=0.5&&rE.u===u0E+1&&rE.l==='Move corner',[rE,u0E]);
+   /* MV31: a Distance whose end A has a snap target under it (the end of another distance); end B dragged with the mouse to 3 px from A and dropped does not land on A */
+   const idD=await selE('dist',[100,200,200,300],[100,200,300,200]);dE=await domE();
+   const u0D=await eE(()=>__f.History.undo.length);
+   await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[0][0]+10,dE.dots[0][1]+30,{steps:5});await pE.mouse.move(dE.dots[0][0]+3,dE.dots[0][1],{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+   const rD=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idD);
+   ok('a distance\u2019s end dragged to 3 px from its other end (a snap target under that end) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rD.P[2]-rD.P[0],rD.P[3]-rD.P[1])>=0.5&&rD.u===u0D+1&&rD.l==='Move corner',[rD,u0D]);
+   /* MV35: an open perimeter with 3 corners: corner 2 dragged to 3 px from corner 0 stays open (its ends are neighbours); with 4 corners the same drag onto the first corner closes it */
+   for(const [nm,P35,last] of [['3',[100,300,260,300,260,380],2],['4',[100,300,260,300,260,380,180,420],3]]){
+     const id35=await selE('perim',P35);dE=await domE();const u35=await eE(()=>__f.History.undo.length);
+     await pE.mouse.move(dE.dots[last][0],dE.dots[last][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[0][0]+10,dE.dots[0][1]+30,{steps:5});await pE.mouse.move(dE.dots[0][0]+3,dE.dots[0][1],{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+     const r35=await eE(id=>{const P=__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id));return {P,cl:__fm.mClosed('perim',P),u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},id35);
+     if(nm==='3') ok('an open perimeter with 3 corners: its last corner dragged to 3 px from its first stays a 3-corner open perimeter (not a line drawn there and back), one \u2018Move corner\u2019 step',r35.P.length===6&&!r35.cl&&Math.hypot(r35.P[4]-r35.P[0],r35.P[5]-r35.P[1])>=0.5&&r35.u===u35+1&&r35.l==='Move corner',[r35,u35]);
+     else ok('an open perimeter with 4 corners: its last corner dragged to 3 px from its first closes it',r35.cl&&r35.P.length===8&&r35.u===u35+1,[r35,u35]);
+     await pE.keyboard.press('Escape');await eE(()=>__f.Sel.clear());
+   }
+   /* MV30: a selected perimeter, a real double-click 30 px and 20 px from dot 0 along side 0-1 adds a corner */
+   for(const off of [30,20]){
+     const idP=await selE('perim',[100,300,260,300,260,380]);dE=await domE();const nP0=await eE(id=>__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,idP),uP0=await eE(()=>__f.History.undo.length);
+     await pE.mouse.dblclick(dE.dots[0][0]+off,dE.dots[0][1]);await pE.waitForTimeout(300);
+     const rP=await eE(id=>({n:__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,u:__f.History.undo.length,pop:!!document.querySelector('.cm-pop')}),idP);
+     ok('a double-click '+off+' px from a corner dot, along a side, adds a corner',rP.n===nP0+2&&rP.u===uP0+1&&!rP.pop,[nP0,uP0,rP]);
+     await pE.keyboard.press('Escape');await eE(()=>__f.Sel.clear());
+   }
+   await eE(()=>__rE());
+   await pE.close();}
   /* ----- Stage 5 part 4's response: arrange past the page's content, the strip's More menu, right-clicking a file comment ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p26=await b.newPage({viewport:{width:1300,height:900}});p26.on('pageerror',e=>errs.push(e.message));
@@ -7250,8 +8231,8 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
   ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
   for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
-  /* the practice box ends 51 pt under the '10 m' label: tourBox(c,214) ends at b.top-214 and the label is drawn at ly+9 with ly=b.top-172 (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
-  const ER_BOXGAP=214-172+9;
+  /* the practice box ends 23 pt under the 10 m label: the line is drawn 14 pt above the box's bottom edge and the label 9 pt above the line (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
+  const ER_BOXGAP=14+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
