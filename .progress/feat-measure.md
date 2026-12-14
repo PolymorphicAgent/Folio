@@ -796,7 +796,9 @@ Group I, a 3-corner perimeter's ends, the docs:
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the main session runs the full browser suite at the release, after merging main).
 
 ## Next step
-Review round 4: group I is committed; next, the suites agent's run.
+Opus re-review of the fix round (main session)
+
+Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
 Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 passed, server 64 passed, browser 1331 passed (mode 3, 0 failed, 1137 s); FOLIO_PDFJS=5 FOLIO_PART=2: 586 passed. Docs checked against rounds 2 and 3 (decisions M1, snapping, status, model, extending, files): only the MV29 failed-page rule was missing from snapping.md, added; files.md and extending.md were also missing snapNear, snapAvoid and opt.avoid (found in round 4, MV36, added). Suites and docs items of review round 3 ticked.
 
