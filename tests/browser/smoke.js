@@ -5257,6 +5257,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
      ok('the same with a mark over other pictured text on that page (m2): the copy of the pool font the redaction made loses the old value\u2019s pictures too, and the marked word is gone',!!bj&&fo42Ok(L)&&fo42In(f2,fo42JA[0])===0&&!t2.includes(fo42JA)&&/Alpha/.test(t2),[L,bj,t2.slice(0,80)]);}
     /* (m3) a widget whose page is left out of the save, and a field a field object took over: their old pictures leave the pool font as well */
     const A3=await fo42Make('three',1,false);
+    ok('set-up for m3: the field on page 2 and the text on page 1 share one pool font',Object.values(A3.F1.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).some(w=>/^ap1\./.test(w))),Object.values(A3.F1.t3||{}).map(t=>t.where));
     await rdOpen(A3.f1,6);await p17.waitForTimeout(300);
     {const B=await e17(async()=>{const r=await __f.Out.build([__f.App.pages[0]],'Extracting');return [...r.bytes];}),f2=path.join(D7,'fo42-three-2.pdf');fs.writeFileSync(f2,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
      const F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(A3,f2,F2);
