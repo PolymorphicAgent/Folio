@@ -224,6 +224,13 @@ def facts(data, q):
             except Exception: return None
         f['ap'] = [[apn(a) for a in p.obj.get('/Annots', [])] for p in pages]
         f['apr'] = [[[round(float(x), 1) for x in a.get('/Rect', [])] for a in p.obj.get('/Annots', [])] for p in pages]  # the same annotations' rectangles, to find a widget's own appearance
+        def apf(a):  # the Type3 fonts a normal appearance lists in its own /Resources: {resource name: the font's key in t3}
+            try:
+                n = a['/AP']['/N']
+                fr = n.get('/Resources', {}).get('/Font', {}) if isinstance(n, pikepdf.Stream) else {}
+                return {str(k): '%d,%d' % fd.objgen for k, fd in fr.items() if str(fd.get('/Subtype')) == '/Type3'}
+            except Exception: return {}
+        f['apf'] = [[apf(a) for a in p.obj.get('/Annots', [])] for p in pages]
     if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
         f['pop'] = []
         for pg in pages:

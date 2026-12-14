@@ -123,8 +123,15 @@ Group B, the checks and the notes:
 - [x] PV9 text-and-fonts.md: unsavableOf stays as a diagnostic
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full suites in both modes run at the release, after merging main with v1.6.0).
 
+## Review round 2 (the re-review of round 1 upheld two should-fix points and two nits, all in tests and docs; the main session fixes them)
+- [x] PV10 a check that fails without PV3's restore: 40 dotless i in an auto-size field under picForce (each fails and becomes a "?" twice as wide, so the line is rescaled and mixedRuns runs twice); the 14-emoji row relabelled
+- [x] PV11 testing.md names pages-ownfont.pdf, `apr`, `apf`, (m4) and round 1's rows
+- [x] PV12 status.md's form-field sentence as it was; the 4 pt floor (and the wider "?") on the auto-size sentence
+- [x] PV13 the dropdown and Folio-choice rows decode what each widget's own appearance writes (check_pdf's `apf`), not the shared pool's map
+- [ ] Mutation run: with `this.notes.chars=n0` removed and the dropdown label's emoji made "?" in fieldAP, part 2 fails exactly the PV10 row and the dropdown row
+
 ## Next step
-Opus re-review of the fix round (main session). Never regenerate golden-v142-fields.json.
+Merge main (v1.6.0) in, the mutation run, then the release: the full suites in both modes and the release review (main session). Never regenerate golden-v142-fields.json.
 Fix round counts: unit 723 passed, server 64 passed, browser part 2 614 passed in mode 3 and 614 in mode 5, all 0 failed, none known. Round 1's checklist is ticked.
 - Step 2b (R1 to R3): fieldAP calls `picOldAP(wr)` (streams.js) before replacing /AP: picGone over the widget's old /N, /D, /R forms with `this.picClr` swapped for a map of its own (`this.fpClr`); save.js's build calls `picOldDone(nodes)` after newFields and before twinsDone, which runs blankPicFonts with that map (fpClr) as picClr. R3 needed no new code: the only widgets that leave a saved page are fields a field object took over (App.clean.gone, recorded by build's picGone before the base pages' dropGone, and dropGone(d,...) for inserted files) and widgets on pages that leave (picPage with annots); pruneFields only takes entries out of /Fields, never a widget off a page, and Remove hidden information leaves widgets (annLeaves). Rows (m), (m2), (m3 left-out page), (m3 takeover) after the v1.4.1 redaction rows, prefix fo42. Mutations: F8 off fails (m), (m2); picGone at the base's gone annotations off fails the takeover row (and v1.4.1's RV24/RV33 rows).
 - Step 2b gotcha, answered (PV4): pages.pdf's six pages share one /Font dict, and pdf-lib adds the pool font to it in place, so the field's page listed the pool font itself and picPage recorded its codes from the resources alone. The m3 row now opens pages-ownfont.pdf (page.py: every page a /Font dict of its own), its set-up row checks that the pool font's `where` has no 'page1', and the mutation (save.js:980 picPage(...,false)) now fails the row ({img:2, tu:[1,1]}).

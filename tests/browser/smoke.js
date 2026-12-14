@@ -4721,7 +4721,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await fqSet([fqF('fau3','text','fu3',60,100,200,24,{value:q42EMJ.repeat(9)+'\u{1F601}'.repeat(5),size:0})]);
    await e17(()=>{__fp.picClear();__fp.picForce(true);});
    let q42rN;try{q42rN=await fqS('field-auto-net.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
-   ok('an auto-sized field with 14 failed pictures counts each once in the note (guard: a failed picture is a narrower \u201C?\u201D, so the rescale does not run under picForce and this row passes without the PV3 fix too)',/14 characters[^|]*became/.test(q42rN.toast),q42rN.toast);
+   ok('an auto-sized field with 14 failed emoji counts each once in the note (a failed emoji is a narrower \u201C?\u201D, so this line is not rescaled)',/14 characters[^|]*became/.test(q42rN.toast),q42rN.toast);
+   /* a failed narrow picture is a wider "?": 40 dotless i measure about 133 pt at 12 pt and their 40 "?" about 267, past the 196 pt fit, so the line is
+      rescaled and mixedRuns runs twice; the note must still count 40 (80 without PV3's restore of the count) */
+   await fqSet([fqF('fau4','text','fu4',60,100,200,24,{value:'\u0131'.repeat(40),size:0})]);
+   await e17(()=>{__fp.picClear();__fp.picForce(true);});
+   let q42rN4;try{q42rN4=await fqS('field-auto-net4.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
+   const q42sz4=[...fqApAll(q42rN4.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
+   ok('an auto-sized field of 40 dotless i whose pictures fail is rescaled below 12 pt by their wider "?" and the note counts 40 characters, not 80 (PV3)',q42sz4.length>0&&Math.min(...q42sz4)<12&&/\b40 characters[^|]*became/.test(q42rN4.toast),[q42sz4,q42rN4.toast]);
    /* (f) a turned field: colour inside its rectangle */
    await fqSet([fqF('ftu1','text','ft1',300,236,150,22,{value:'x'+q42EMJ+' y',rot:270})]);
    const q42rT=await fqS('field-turn.pdf',{px:[[0,364,174,386,320]]});
@@ -4752,12 +4759,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const q42ie=q42rE.F.inkx?.[0]?.file||{};
     ok('a comb cell with an emoji has it centered in its cell',q42ie.l!=null&&Math.abs((q42ie.l+q42ie.r)/2-14)<4,q42ie);
     /* each widget's own appearance (PV5): found by its rectangle, so the single field's pictures can't stand in for the comb's, the dropdown's or the Folio choice's */
+    /* shown: the strings the widget's own appearance writes in its pool fonts, decoded through the font each Tf names in that appearance's /Resources (apf) */
     const q42own=(F,nm)=>{const fd=(F.fields||[]).find(x=>x.name===nm),r=fd?.w?.[0]?.r,i=(F.apr?.[0]||[]).findIndex(a=>r&&a.length===r.length&&a.every((v,k)=>Math.abs(v-r[k])<0.2)),t3=Object.values(F.t3||{}).filter(t=>(t.where||[]).includes('ap0.'+i));
-     return {i,ap:i>=0?(F.ap?.[0]?.[i]||''):'',t3:t3.length,tu:t3.flatMap(t=>Object.values(t.tu||{})).join('')};};
+     const ap=i>=0?(F.ap?.[0]?.[i]||''):'',rn=i>=0?(F.apf?.[0]?.[i]||{}):{};let cur=null,shown='';
+     for(const m of ap.matchAll(/(\/[A-Za-z0-9]+)\s+[\d.]+\s+Tf|<([0-9a-fA-F]*)>\s*Tj/g)){if(m[1]) cur=rn[m[1]]?F.t3?.[rn[m[1]]]||null:null;else if(cur) shown+=(m[2].match(/../g)||[]).map(h=>cur.tu?.[String(parseInt(h,16))]??'\uFFFD').join('');}
+     return {i,ap,t3:t3.length,tu:t3.flatMap(t=>Object.values(t.tu||{})).join(''),shown};};
     const q42oC=q42own(q42rE.F,'comb'),q42cTm=[...q42oC.ap.matchAll(/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/g)].map(m=>+m[1]);
     ok('the comb field\u2019s own appearance sets a pool font and puts each of its four characters in its own 30 pt cell (one Tm per cell)',q42oC.i>=0&&/\/F[1-9]\d* [\d.]+ Tf/.test(q42oC.ap)&&q42oC.t3>=1&&q42cTm.length===4&&q42cTm.every((x,k)=>x>=30*k-0.01&&x<30*k+30),[q42oC.i,q42cTm,q42oC.ap.slice(0,300)]);
     const q42oS=q42own(q42rE.F,'size'),q42oF=q42own(q42rE.F,'fpchoice');
-    ok('the dropdown\u2019s own appearance has a Type3 font whose map holds its label\u2019s emoji and Han character, and the Folio choice\u2019s own appearance one whose map holds its Han value',q42oS.i>=0&&q42oS.t3>=1&&q42oS.tu.includes(q42EMJ)&&q42oS.tu.includes(q42HAN)&&q42oF.i>=0&&q42oF.t3>=1&&q42oF.tu.includes(q42HAN),[q42oS,q42oF]);
+    ok('the dropdown\u2019s own appearance shows its label\u2019s emoji and Han character in its pool font with no "?" in /F0, and the Folio choice\u2019s own appearance its Han value (decoded from the strings each appearance writes, not the shared pool\u2019s whole map)',q42oS.i>=0&&q42oS.t3>=1&&q42oS.shown.includes(q42EMJ)&&q42oS.shown.includes(q42HAN)&&!fqDec(q42oS.ap).includes('?')&&q42oF.i>=0&&q42oF.t3>=1&&q42oF.shown.includes(q42HAN),[q42oS.shown,q42oF.shown,fqDec(q42oS.ap),q42oS.ap.slice(0,300)]);
     /* the comb's emoji cell in colour, against the same cell with a plain value (a '?' or a missing picture is not yellow) */
     await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Plain comb');f.App.fields[p.src+':comb']=o;f.markDirty();},'ABCD');
     const q42rE0=await fqS('formpic-comb0.pdf',{px:[[0,104,248,132,268]]});
