@@ -6282,6 +6282,15 @@ print(json.dumps(out))`);
    await pE.mouse.move(dE.dots[1][0],dE.dots[1][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[0][0]+10,dE.dots[0][1]+30,{steps:5});await pE.mouse.move(dE.dots[0][0]+3,dE.dots[0][1],{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
    const rD=await eE(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),P=__fm.mAbs(o);return {P,u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},idD);
    ok('a distance\u2019s end dragged to 3 px from its other end (a snap target under that end) does not land on it, and is one \u2018Move corner\u2019 step',Math.hypot(rD.P[2]-rD.P[0],rD.P[3]-rD.P[1])>=0.5&&rD.u===u0D+1&&rD.l==='Move corner',[rD,u0D]);
+   /* MV35: an open perimeter with 3 corners: corner 2 dragged to 3 px from corner 0 stays open (its ends are neighbours); with 4 corners the same drag onto the first corner closes it */
+   for(const [nm,P35,last] of [['3',[100,300,260,300,260,380],2],['4',[100,300,260,300,260,380,180,420],3]]){
+     const id35=await selE('perim',P35);dE=await domE();const u35=await eE(()=>__f.History.undo.length);
+     await pE.mouse.move(dE.dots[last][0],dE.dots[last][1]);await pE.mouse.down();await pE.mouse.move(dE.dots[0][0]+10,dE.dots[0][1]+30,{steps:5});await pE.mouse.move(dE.dots[0][0]+3,dE.dots[0][1],{steps:5});await pE.mouse.up();await pE.waitForTimeout(250);
+     const r35=await eE(id=>{const P=__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id));return {P,cl:__fm.mClosed('perim',P),u:__f.History.undo.length,l:__f.History.undo.at(-1)?.label};},id35);
+     if(nm==='3') ok('an open perimeter with 3 corners: its last corner dragged to 3 px from its first stays a 3-corner open perimeter (not a line drawn there and back), one \u2018Move corner\u2019 step',r35.P.length===6&&!r35.cl&&Math.hypot(r35.P[4]-r35.P[0],r35.P[5]-r35.P[1])>=0.5&&r35.u===u35+1&&r35.l==='Move corner',[r35,u35]);
+     else ok('an open perimeter with 4 corners: its last corner dragged to 3 px from its first closes it',r35.cl&&r35.P.length===8&&r35.u===u35+1,[r35,u35]);
+     await pE.keyboard.press('Escape');await eE(()=>__f.Sel.clear());
+   }
    /* MV30: a selected perimeter, a real double-click 30 px and 20 px from dot 0 along side 0-1 adds a corner */
    for(const off of [30,20]){
      const idP=await selE('perim',[100,300,260,300,260,380]);dE=await domE();const nP0=await eE(id=>__fm.mAbs(__f.App.pages[0].objs.find(x=>x.id===id)).length,idP),uP0=await eE(()=>__f.History.undo.length);

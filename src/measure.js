@@ -322,9 +322,10 @@ function snapTextPts(lines,used){
   return pts;
 }
 /* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none of its own targets, but its dragged end avoids its other end; a closed perimeter's
-   closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed */
+   closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed. An open perimeter's two ends are neighbours of each other
+   with 2 or 3 corners (joined they would be a line drawn there and back, not a closed shape); from 4 corners they stay targets of each other, and dragging one onto the other closes it */
 function snapNear(kind,cl,u,i){
-  if(kind==='perim'&&!cl) return [i-1,i+1].filter(k=>k>=0&&k<u);
+  if(kind==='perim'&&!cl){const o=[i-1,i+1].filter(k=>k>=0&&k<u);if(u===3&&i!==1) o.push(2-i);return o;}
   return [(i+1)%u,(i+u-1)%u];
 }
 /* The positions of the corners next to corner i along its sides, flat [x,y,...] (what a dragged corner never snaps onto); for a distance, its other end */
@@ -339,7 +340,7 @@ function snapOwn(kind,P,i,live){
   if(kind==='dist') return null;
   if(live) return n>=3?{id:null,pts:[P[0],P[1]],segs:[],close:true}:null;
   const cl=mClosed(kind,P),ci=k=>cl&&kind==='perim'&&k===n-1?0:k,pts=[],segs=[],u=mCorners(kind,P);
-  /* the corners next to i along its sides are left out (a short side is wanted, not none); an open perimeter's two ends stay targets of each other */
+  /* the corners next to i along its sides are left out (a short side is wanted, not none); from 4 corners an open perimeter's two ends stay targets of each other (with 2 or 3 they are neighbours) */
   const nb=k=>k===i||snapNear(kind,cl,u,i).includes(k);
   for(let k=0;k<u;k++) if(!nb(k)) pts.push(P[2*k],P[2*k+1]);
   for(let k=0;k<(kind==='area'?n:n-1);k++){const j=(k+1)%n;if(ci(k)===i||ci(j)===i) continue;segs.push(P[2*k],P[2*k+1],P[2*j],P[2*j+1]);}

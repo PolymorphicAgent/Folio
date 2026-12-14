@@ -790,12 +790,13 @@ Suites: the first full browser run since round 1 (round 2's died with its agent)
 
 ## Review round 4 (the re-review's findings; decisions in the main session's scratchpad file rv160_r4_fixes.md, path in the fix round's prompt)
 Group I, a 3-corner perimeter's ends, the docs:
-- [ ] MV35 an open perimeter with 3 corners: its two ends are neighbours of each other in snapNear (as with 2 corners), so they never snap onto each other; comments, snapping.md and decisions.md M1 say the ends close a perimeter from 4 corners; unit rows and a browser row
-- [ ] MV36 files.md names snapNear and snapAvoid; extending.md names snapPick's opt.avoid; the rounds 2 and 3 docs line corrected
+- [x] MV35 an open perimeter with 3 corners: its two ends are neighbours of each other in snapNear (as with 2 corners), so they never snap onto each other; comments, snapping.md and decisions.md M1 say the ends close a perimeter from 4 corners; unit rows and a browser row
+- [x] MV36 files.md names snapNear and snapAvoid; extending.md names snapPick's opt.avoid; the rounds 2 and 3 docs line corrected
+- [x] Group I done: MV35 snapNear makes an open perimeter's two ends neighbours at 3 corners (code, comments, snapping.md, decisions.md M1); unit row and smoke checks in group E (3 corners stays open, 4 corners closes), seen failing on old code (unit 712 pass; FOLIO_PART=2 588 pass). MV36 files.md and extending.md now name snapNear, snapAvoid and opt.avoid; they were missing from the rounds 2 and 3 docs check (the line saying they were checked is corrected in round 4).
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the main session runs the full browser suite at the release, after merging main).
 
 ## Next step
-Review round 4, group I (MV35, MV36).
+Review round 4: group I is committed; next, the suites agent's run.
 
 Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 passed, server 64 passed, browser 1331 passed (mode 3, 0 failed, 1137 s); FOLIO_PDFJS=5 FOLIO_PART=2: 586 passed. Docs checked against rounds 2 and 3 (decisions M1, snapping, status, model, extending, files): only the MV29 failed-page rule was missing from snapping.md, added. Suites and docs items of review round 3 ticked.
 
