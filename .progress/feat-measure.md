@@ -805,7 +805,7 @@ Group J, exact typed lengths, the Scale dialog's numbers, the drawing hints, a c
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full browser suite runs at the release, after merging main).
 
 ## Next step
-Review round 5: group J done; the main session re-reviews, runs the full browser suite at the release and prepares the merge.
+Opus re-review of the fix round (main session)
 
 Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
@@ -816,6 +816,8 @@ Review round 1 test run (this branch's own run, known-failures {}): unit 705 pas
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
 
 Group J done: MV37 mRefit rounds to 1e-9 (checked: mLegacy's 0.02 tolerance, mClosed's 0.01 test, make() and drags' no-change tests, annMeasure's nf, History and library JSON are all unaffected); unit row and smoke checks (12 ft, 2 in, 20 ft read back as typed, scale from a slanted typed distance within 1e-9). MV38 dialog fields via mNF, a field left as shown keeps the stored value. MV39 hints (nothing else quoted them), shot shot-measure-perimeter-hint.png (SHOTS_DIR in the lane's temp folder, 1500 px viewport per smoke defaults). MV40 comments and docs. Unit 713, FOLIO_PART=2 mode 3: 591 passed, 0 failed. Not run: the new checks against the old code, FOLIO_PDFJS=5.
+
+Round 5 test run (this branch's own run, known-failures {}): unit 713 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 591 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 591 passed, 0 failed (591 = 588 + MV37, MV38, MV39). Docs checked against round 5 (decisions M1, snapping.md, model.md, files.md already carry MV37 to MV40; status.md needs nothing). Suites item of review round 5 ticked.
 
 ## Gotchas
 - MV30: not reproduced; the rewritten checks (30 and 20 px from dot 0) pass on old and new code, so the app's double-click insert is right; the cause of round 1's failure is unknown (its check was not kept). One untested possibility: it ran on the same page right after the MV1 double-click and Escape, so the selection or lastDown carried over. The two checks stay as controls.
