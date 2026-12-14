@@ -794,9 +794,18 @@ Group I, a 3-corner perimeter's ends, the docs:
 - [x] MV36 files.md names snapNear and snapAvoid; extending.md names snapPick's opt.avoid; the rounds 2 and 3 docs line corrected
 - [x] Group I done: MV35 snapNear makes an open perimeter's two ends neighbours at 3 corners (code, comments, snapping.md, decisions.md M1); unit row and smoke checks in group E (3 corners stays open, 4 corners closes), seen failing on old code (unit 712 pass; FOLIO_PART=2 588 pass). MV36 files.md and extending.md now name snapNear, snapAvoid and opt.avoid; they were missing from the rounds 2 and 3 docs check (the line saying they were checked is corrected in round 4).
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the main session runs the full browser suite at the release, after merging main).
+- [x] Round 4's re-review (main session): no findings; one wording nit, taken into round 5 as MV40.
+
+## Review round 5 (the main session's browser check and round 4's re-review nit; decisions in the main session's scratchpad file rv160_r5_fixes.md, path in the fix round's prompt)
+Group J, exact typed lengths, the Scale dialog's numbers, the drawing hints, a comment:
+- [ ] MV37 mRefit keeps points to 1e-9 pt (not 0.01), so a typed Length reads back as typed ("2 in" on a slanted line read 1.9999) and a scale set from it is exact; comments, docs and the gotcha; unit row and browser rows
+- [ ] MV38 the Scale dialog shows its numbers with 10 significant digits (mNF), and a field left as shown keeps the stored value on Apply; browser row
+- [ ] MV39 the Perimeter and Area hints say clicking the first corner again finishes (and closes a perimeter); tour, help and tests checked; a screenshot
+- [ ] MV40 snapAvoid's comment and files.md name snapNear's neighbours (an open 3-corner perimeter's other end too); the 2-corner reason is a zero-length line, the 3-corner one a line drawn there and back (snapNear comment, snapping.md, decisions.md M1)
+Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full browser suite runs at the release, after merging main).
 
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 5, group J (MV37 to MV40).
 
 Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
