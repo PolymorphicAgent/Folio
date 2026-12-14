@@ -4728,7 +4728,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>{__fp.picClear();__fp.picForce(true);});
    let q42rN4;try{q42rN4=await fqS('field-auto-net4.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
    const q42sz4=[...fqApAll(q42rN4.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
-   ok('an auto-sized field of 40 dotless i whose pictures fail is rescaled below 12 pt by their wider "?" and the note counts 40 characters, not 80 (PV3)',q42sz4.length>0&&Math.min(...q42sz4)<12&&/\b40 characters[^|]*became/.test(q42rN4.toast),[q42sz4,q42rN4.toast]);
+   ok('an auto-sized field of 40 dotless i whose pictures fail is laid out at 12 pt, rescaled below it by their wider "?", and the note counts 40 characters, not 80 (PV3)',q42sz4.length>0&&Math.max(...q42sz4)===12&&Math.min(...q42sz4)<12&&/\b40 characters[^|]*became/.test(q42rN4.toast),[q42sz4,q42rN4.toast]);
    /* (f) a turned field: colour inside its rectangle */
    await fqSet([fqF('ftu1','text','ft1',300,236,150,22,{value:'x'+q42EMJ+' y',rot:270})]);
    const q42rT=await fqS('field-turn.pdf',{px:[[0,364,174,386,320]]});

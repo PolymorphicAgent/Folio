@@ -12,7 +12,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
   4. An Opus review (effort high; for the big versions, several reviewers by area) reads the diff against this section, CLAUDE.md and decisions.md. Its findings are checked against the code, and what holds up is fixed.
   5. The main session tries the feature in the in-app browser, with screenshots (very wide windows too), then prepares the merge as CLAUDE.md says (up to date with main, `FOLIO_BUILD`, the root folio.html, the roadmap line, its row's status done, audit ticks, progress note deleted) and merges.
 - **Two lanes.** Versions that touch different files run side by side, each in its own worktree ("Runs beside" below). Worktrees share the main checkout's virtual environment and fonts and run `npm run setup` once for their own node_modules (v1.1.0), and each lane runs the suites on ports of its own; until v1.1.0 is merged, the two lanes don't run the server suite at the same time. Merges stay one at a time: the second one merges main in and runs the suites again first.
-- **Checkpoints.** A couple, as the user asked: after v1.3.1 and after v1.6.0, work pauses until the user has tested main with a checklist of only what Claude couldn't test (other PDF viewers, touch screens and styluses, Safari and Firefox on their machine, the homelab, their own documents). What they find is fixed first, in a version of its own (v1.3.2, v1.6.1). A third and last checklist, after v1.9.1, is the user's part of v2.0.0's final review and test.
+- **Checkpoints.** A couple, as the user asked: after v1.3.1 and after v1.6.0 (with v1.4.2, which finished after it), work pauses until the user has tested main with a checklist of only what Claude couldn't test (other PDF viewers, touch screens and styluses, Safari and Firefox on their machine, the homelab, their own documents). What they find is fixed first, in a version of its own (v1.3.2, v1.6.1). A third and last checklist, after v1.9.1, is the user's part of v2.0.0's final review and test.
 - **Tags** mark major commits only: v1.0.0, the two checkpoint releases (v1.3.1 and v1.6.0) and v2.0.0. Claude counts the checkpoint releases as major commits because they're the tested versions the homelab can go back to (Claude's reading; decisions.md).
 - **Deploying.** Claude commits and never pushes. Main reaches the homelab when the user pushes it to GitHub (`origin`) and runs `update.sh` there (v1.1.2).
 - **Downloads.** The user approved v1.1.0's test tools. Anything else waits for their yes, and the steps that need one say so: pdfjs-dist 3.11.174 and Playwright's Firefox and WebKit (v1.1.1, v1.9.1), qpdf and a collection of public PDFs (v1.9.1). "Both PDF.js builds" below holds once v1.1.1 is in. The test browser loads what the page itself loads (MathJax, Google Fonts) from the network, as Folio does for its users. Claude asks once, listing each download with its source and size, and doesn't stop to wait: v1.1.1 runs when the yes comes (until then the stand-in stays), and v1.9.1's items are asked again before v1.9.1 if still open. Firefox stays on the checklists until its failures are fixed or explained, with or without the yes (the first run is not a gate).
@@ -41,11 +41,11 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.3.2 | done | fix/checkpoint-1 | What the user's testing at CP1 found | v1.3.1, then CP1's testing | | M |
 | v1.4.0 | done | feat/graphemes | Text handled by grapheme clusters | CP1 | v1.5.x | M |
 | v1.4.1 | done | feat/picture-glyphs | Emoji and every script saved as picture glyphs | v1.4.0 | v1.5.x | L |
-| v1.4.2 | in progress | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x | S–M |
+| v1.4.2 | in progress | feat/picture-glyphs-fields | Picture glyphs in form fields | v1.4.1 | v1.5.x, v1.6.0 | S–M |
 | v1.5.0 | done | feat/paste-pointer | Paste at the pointer; Ctrl+Shift+V pastes in place | CP1 | v1.4.x | S–M |
 | v1.5.1 | done | feat/page-clipboard | Copying and moving pages between documents | v1.5.0 | v1.4.x, v1.6.0 | L |
 | v1.6.0 | done | feat/measure | Measure: corners and lengths, snapping, labels, the scale from a measurement | CP1 | v1.4.x | XL |
-| **CP2** | next | | Checkpoint 2; tag v1.6.0 | | | |
+| **CP2** | next | | Checkpoint 2; tag v1.6.0 | v1.6.0, v1.4.2 | | |
 | v1.6.1 | | fix/checkpoint-2 | What the user's testing at CP2 found | v1.6.0, then CP2's testing | | ? |
 | v1.7.0 | | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
 | v1.7.1 | | feat/font-match-installed | Comparing the computer's installed fonts too (Claude's addition) | v1.7.0 | v1.7.2, v1.9.0 | M |
@@ -57,7 +57,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | **Final checkpoint** | | | The user's last checklist | | | |
 | v2.0.0 | | chore/v2-release | What the final checkpoint found; the release; tag v2.0.0 | the final checkpoint | | S–M |
 
-Status: done is merged to main; in progress is being built, reviewed or prepared for release on its branch; next starts when its lane frees up; blank is later. The main session keeps it current. "CP1" and "CP2" in later versions' Needs include their fix versions (v1.3.2, v1.6.1), which come first. Sizes: S under about 150 changed lines, M up to about 400, L more, XL more than about 1000 (built in steps). The lanes: before CP1, v1.1.0, v1.1.1, v1.1.5 and v1.2.x in one, and v1.1.2, then v1.1.3, v1.1.4 and v1.3.0 in the other (v1.1.3 starts once v1.1.0 is merged); before CP2, v1.4.x and v1.6.0 in one, v1.5.x in the other; before the final review, v1.7.0, v1.7.1 and v1.8.x in one, v1.7.2 and v1.9.0 in the other.
+Status: done is merged to main; in progress is being built, reviewed or prepared for release on its branch; next starts when its lane frees up; blank is later. The main session keeps it current. "CP1" and "CP2" in later versions' Needs include their fix versions (v1.3.2, v1.6.1), which come first. Sizes: S under about 150 changed lines, M up to about 400, L more, XL more than about 1000 (built in steps). The lanes: before CP1, v1.1.0, v1.1.1, v1.1.5 and v1.2.x in one, and v1.1.2, then v1.1.3, v1.1.4 and v1.3.0 in the other (v1.1.3 starts once v1.1.0 is merged); before CP2, v1.4.x in one, and v1.5.x, then v1.6.0, in the other; before the final review, v1.7.0, v1.7.1 and v1.8.x in one, v1.7.2 and v1.9.0 in the other.
 
 ## v1.0.0: the handoff, set up for Claude Code
 
@@ -376,14 +376,15 @@ Two things to fix:
 - **Tour and shortcut sheet:** the Annotate page's Distance step mentions snapping and Ctrl, with a new step for corner dots and Set the scale from this measurement; the practice box is shorter to make room. The sheet has rows for snapping off (Ctrl or Command), adding and removing a corner and keeping a label on its line, and the tool hints name the key.
 - **Tests:** the old real-mouse Measure checks are left as they were (no snap target of test.pdf is within the threshold of their points: a check picks at each of them and finds none); a fixture module `tests/browser/mkmeasure.py`; a `window.__fm` line in page.py; `tests/ops-standin.json` shared by the unit harness and the browser check; check_pdf.py's annx gains /IT, /L, /Vertices, /Rect, /F, the /Measure C, D and F values and the appearance stream, plus a flattened-chars option.
 
-### Checkpoint 2 (after v1.6.0; tag v1.6.0)
+### Checkpoint 2 (after v1.6.0 and v1.4.2; tag v1.6.0)
+v1.4.2 merged after the tag, so main at the checkpoint (its build named v1.4.2) holds both; the tag stays on v1.6.0's merge.
 Expected on the checklist:
 - Saved emoji, Chinese, Arabic and Hindi text in Acrobat Reader and a phone's viewer (and macOS Preview, if the user has a Mac): how it looks, search and copy.
 - Typing emoji with Windows' emoji panel (Win+.) and an IME in Chrome and Opera; the caret in Hebrew or Arabic text; printing a document with an emoji (a printer, or Save as PDF); with a finger, double-tapping a text box and typing on the on-screen keyboard, also in the middle of a short one-line box, where the resize handles' touch areas may take the tap.
 - Paste at the pointer with a stylus (the pointer seen while hovering); copying pages between the user's own documents; Ctrl+Shift+V with a picture from another program (Firefox's Paste button).
 - Labels on turned pages and on steep lines: a label may sit on the other side from before, and a dragged one moves with it.
 - Measuring with a stylus, and snapping on the user's own dense drawings (maps, floor plans): its speed, and whether the cap for very dense drawings is reached.
-- **The homelab,** if the user wants it on v1.6.0: push main and its tags, then run `update.sh`.
+- **The homelab,** if the user wants it on main (v1.6.0 and v1.4.2): push main and its tags, then run `update.sh`.
 - Form fields with picture glyphs (v1.4.2): a saved file with an emoji and Chinese in a text field and in a dropdown, in Chrome's or Opera's PDF viewer and in Acrobat Reader: how the fields look as the file opens, before any click (Chrome and Opera may redraw the dropdown at once); then click into the text field and leave it (the viewer redraws it from its /DA font): what shows. Printing that file from those viewers. Firefox's PDF viewer (forms mode draws the value in an input box from /V), and Safari or macOS Preview if you have a Mac.
 - **Firefox** on their machine: the main tools, starting with what testing.md's Firefox section lists as failing in Playwright's Firefox (dropped once those are fixed or explained).
 

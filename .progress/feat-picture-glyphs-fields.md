@@ -128,7 +128,10 @@ Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (t
 - [x] PV11 testing.md names pages-ownfont.pdf, `apr`, `apf`, (m4) and round 1's rows
 - [x] PV12 status.md's form-field sentence as it was; the 4 pt floor (and the wider "?") on the auto-size sentence
 - [x] PV13 the dropdown and Folio-choice rows decode what each widget's own appearance writes (check_pdf's `apf`), not the shared pool's map
-- [ ] Mutation run: with `this.notes.chars=n0` removed and the dropdown label's emoji made "?" in fieldAP, part 2 fails exactly the PV10 row and the dropdown row
+- [x] Mutation run (merged build): with `this.notes.chars=n0` removed and the dropdown label's emoji made "?" in fieldAP, part 2 gave 743 passed, 2 failed: exactly the PV10 row (sizes [12, 8.81], "80 characters") and the dropdown row (" ? large")
+
+## Release review (after merging main with v1.6.0; three areas: round 2, the merged code and tests, the merged docs)
+No code findings. Fixed in the docs: decisions.md's 'Claude's choices in v1.4.2' entry; the roadmap's checkpoint 2 lines (after v1.6.0 and v1.4.2; the tag stays on v1.6.0's merge), the lanes sentence and v1.4.2's Runs beside; text-and-fonts.md's sentence on which exports show the "?" note; files.md's streams.js and save.js rows (picOldAP, picOldDone and v1.4.1's clearing functions). Nit fixed: the PV10 row also requires the line laid out at 12 pt (Math.max of its Tf sizes), so it can't pass on a line apSize already shrank.
 
 ## Next step
 Merge main (v1.6.0) in, the mutation run, then the release: the full suites in both modes and the release review (main session). Never regenerate golden-v142-fields.json.
