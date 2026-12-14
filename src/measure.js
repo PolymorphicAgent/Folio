@@ -688,8 +688,9 @@ const MeasureT={
 };
 for(const [id,kind,label,key,hint] of [
   ['mdist','dist','Distance','d',`Drag from one point to another. Ends snap to lines and corners (hold ${MODK} to place freely). Shift keeps it level, upright or at 45°.`],/* also draws the known length for Scale */
-  ['mperim','perim','Perimeter',null,`Click each corner; click the first one again to close it, or double-click or press Enter to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
-  ['marea','area','Area',null,`Click each corner of the area; click the first one again, double-click or press Enter to finish. Hold ${MODK} to turn snapping off.`]])
+  /* the commonest way to finish comes first: the status bar cuts a long hint short in a narrow window */
+  ['mperim','perim','Perimeter',null,`Click each corner; double-click or press Enter to finish, or click the first corner again to close it. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
+  ['marea','area','Area',null,`Click each corner of the area; double-click, press Enter or click the first corner again to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`]])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
     enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.closedAt=null;MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},

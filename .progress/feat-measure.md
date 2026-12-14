@@ -804,8 +804,15 @@ Group J, exact typed lengths, the Scale dialog's numbers, the drawing hints, a c
 - [x] MV40 snapAvoid's comment and files.md name snapNear's neighbours (an open 3-corner perimeter's other end too); the 2-corner reason is a zero-length line, the 3-corner one a line drawn there and back (snapNear comment, snapping.md, decisions.md M1)
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full browser suite runs at the release, after merging main).
 
+## Review round 6 (round 5's re-review: one upheld finding about the hint's screenshot, three nits; the main session's own fixes, re-reviewed together with the release merge)
+- [x] MV41 the Perimeter and Area hints start with "double-click or press Enter" again, then say that clicking the first corner again finishes (the status bar cuts a long hint short: at 1300 px only "Click each corner; click t…" showed, without a way to finish); the hint screenshot retaken at 1500 and 2560 px, with nothing selected and no toasts (shot-measure-perimeter-hint.png, shot-measure-perimeter-hint-wide.png); the MV39 check reads both hints from their start
+- [x] MV42 the Area hint says Backspace takes back a corner, as the Perimeter hint does (the key works while drawing either)
+- [x] MV43 files.md: snapNear's neighbours include an open 3-corner perimeter's other end
+- [x] MV44 this note: the second 0.01 gotcha and the screenshot's viewport corrected
+Suites: unit, browser part 2 in mode 3 (the full suites, in both modes since v1.6.0 is a checkpoint, run at the release after merging main).
+
 ## Next step
-Opus re-review of the fix round (main session)
+Release (main session): merge main into feat/measure (5 conflicts, settled by the main session's resolver), the full suites in mode 3 and FOLIO_PDFJS=5, an Opus review of round 6 and the merge, the main session's browser check, then the release commit
 
 Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
@@ -815,7 +822,7 @@ Review round 1 test run (this branch's own run, known-failures {}): unit 705 pas
 
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
 
-Group J done: MV37 mRefit rounds to 1e-9 (checked: mLegacy's 0.02 tolerance, mClosed's 0.01 test, make() and drags' no-change tests, annMeasure's nf, History and library JSON are all unaffected); unit row and smoke checks (12 ft, 2 in, 20 ft read back as typed, scale from a slanted typed distance within 1e-9). MV38 dialog fields via mNF, a field left as shown keeps the stored value. MV39 hints (nothing else quoted them), shot shot-measure-perimeter-hint.png (SHOTS_DIR in the lane's temp folder, 1500 px viewport per smoke defaults). MV40 comments and docs. Unit 713, FOLIO_PART=2 mode 3: 591 passed, 0 failed. Not run: the new checks against the old code, FOLIO_PDFJS=5.
+Group J done: MV37 mRefit rounds to 1e-9 (checked: mLegacy's 0.02 tolerance, mClosed's 0.01 test, make() and drags' no-change tests, annMeasure's nf, History and library JSON are all unaffected); unit row and smoke checks (12 ft, 2 in, 20 ft read back as typed, scale from a slanted typed distance within 1e-9). MV38 dialog fields via mNF, a field left as shown keeps the stored value. MV39 hints (nothing else quoted them), shot shot-measure-perimeter-hint.png (SHOTS_DIR in the lane's temp folder; it was taken at the block's 1300 px viewport, with toasts and a selection in view, and was retaken in round 6 at 1500 and 2560 px, MV41). MV40 comments and docs. Unit 713, FOLIO_PART=2 mode 3: 591 passed, 0 failed. Not run: the new checks against the old code, FOLIO_PDFJS=5.
 
 Round 5 test run (this branch's own run, known-failures {}): unit 713 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 591 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 591 passed, 0 failed (591 = 588 + MV37, MV38, MV39). Docs checked against round 5 (decisions M1, snapping.md, model.md, files.md already carry MV37 to MV40; status.md needs nothing). Suites item of review round 5 ticked.
 
@@ -827,7 +834,7 @@ Round 5 test run (this branch's own run, known-failures {}): unit 713 passed, se
 - Snapping choices: sides of rectangle-like objects (text boxes, images, rectangles, stamps) are side targets too; an ellipse and a note only points; markups only quad corners; the thinning of a long stroke keeps every Nth point and the last. A press on a Perimeter's or Area's own first corner is not a target yet (C4 passes own.live).
 - The ring is only shown while drawing or dragging (hover is C5); in tests, ring reads need ~120 ms after the move (rAF).
 - A smoke check that presses at a spot 60 px below the target fails at zoom 2 when that spot is off the 900 px viewport: keep drag starts near the target.
-- mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts rounded to 0.01, so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
+- mLegacy treats a box off by more than 0.02 from mRefit(points) as legacy; make() leaves x,y unrounded and pts kept to 1e-9 pt (since round 5, MV37), so a fresh measurement is never legacy. A group resize that scales the box but not the points (S-measure-25) is refitted on the next 'doc' or restore, which is how the legacy rule reads it; A8's scaled() must refit itself.
 - The legacy check in smoke.js mutates rot and box BEFORE History.push, so the snapshot holds the legacy state and undo exercises the restore wrapper.
 - MeasureT.labelDrag takes (e,v,p,o), the page view, page and object; step 2's resizeDrag 'lab' route calls it the same way. In a test, scroll the measurement into view before elementFromPoint (Control+0 leaves page 1's lower part off screen).
 - A touch's first press creates MeasureT.st with P=[] (preview only); anything that reads st.P must tolerate it (finish and Backspace already do).
