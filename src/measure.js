@@ -87,8 +87,8 @@ const mLabel=(kind,P,lab,w=0,h=14,R=0)=>{const d=mLabelAt(kind,P,w,h,R);return {
 /* The scale from a line drawn along something of known length: L page units long stand for value ru (1 pu = rv ru) */
 const mCalib=(L,value,ru,pu)=>({pv:1,pu,rv:value/(L/(M_UNITS[pu]||72)),ru});
 const mBounds=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(let i=0;i+1<P.length;i+=2){a=Math.min(a,P[i]);b=Math.min(b,P[i+1]);c=Math.max(c,P[i]);d=Math.max(d,P[i+1]);}return [a,b,c,d];};
-/* The one geometry rule: a measurement's box is its points' bounds padded by 6, and pts are relative to it, rounded to 0.01 */
-function mRefit(P){const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;return {x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*100)/100)};}
+/* The one geometry rule: a measurement's box is its points' bounds padded by 6, and pts are relative to it, kept to 1e-9 pt (only float noise is cleared, so a typed length reads back as typed) */
+function mRefit(P){const B=mBounds(P),pad=6,x=B[0]-pad,y=B[1]-pad;return {x,y,w:B[2]-B[0]+2*pad,h:B[3]-B[1]+2*pad,pts:P.map((v,i)=>Math.round((v-(i%2?y:x))*1e9)/1e9)};}
 /* A measurement's points in page units */
 const mAbs=o=>(o.pts||[]).map((v,i)=>v+(i%2?o.y:o.x));
 /* Points scaled about (cx,cy): by s, or by s across and sy down */
@@ -323,12 +323,12 @@ function snapTextPts(lines,used){
 }
 /* A corner drag's own targets: the measurement's other corners and the sides not touching corner i (a distance gives none of its own targets, but its dragged end avoids its other end; a closed perimeter's
    closing point is its first corner), and while drawing (live) its first corner once 3 corners are placed. An open perimeter's two ends are neighbours of each other
-   with 2 or 3 corners (joined they would be a line drawn there and back, not a closed shape); from 4 corners they stay targets of each other, and dragging one onto the other closes it */
+   with 2 or 3 corners (with 2, joining them would make a zero-length line; with 3, a line drawn there and back, not a closed shape); from 4 corners they stay targets of each other, and dragging one onto the other closes it */
 function snapNear(kind,cl,u,i){
   if(kind==='perim'&&!cl){const o=[i-1,i+1].filter(k=>k>=0&&k<u);if(u===3&&i!==1) o.push(2-i);return o;}
   return [(i+1)%u,(i+u-1)%u];
 }
-/* The positions of the corners next to corner i along its sides, flat [x,y,...] (what a dragged corner never snaps onto); for a distance, its other end */
+/* The positions of corner i's neighbours from snapNear (the corners next to it along its sides, and an open 3-corner perimeter's other end), flat [x,y,...] (what a dragged corner never snaps onto); for a distance, its other end */
 function snapAvoid(kind,P,i){
   if(kind==='dist'){const k=i===0?1:0;return P.length>=4?[P[2*k],P[2*k+1]]:[];}
   const u=mCorners(kind,P),o=[];
@@ -663,7 +663,7 @@ const MeasureT={
   async dialog(){
     if(!App.pages.length) return;
     const sc={...M_DEF,...App.mscale},U=Object.keys(M_UNITS);
-    const num=(v,lab)=>h('input',{class:'field',type:'number',min:'0',step:'any',value:String(v),style:{width:'96px'},'aria-label':lab});
+    const num=(v,lab)=>h('input',{class:'field',type:'number',min:'0',step:'any',value:String(mNF(v)),style:{width:'96px'},'aria-label':lab});
     const sel=(v,lab)=>{const s=h('select',{class:'field','aria-label':lab});for(const u of U) s.append(h('option',{value:u,selected:u===v||null},u));return s;};
     const pv=num(sc.pv,'Length on the page'),pu=sel(sc.pu,'Unit on the page'),rv=num(sc.rv,'Length it stands for'),ru=sel(sc.ru,'Unit it stands for'),st={prec:sc.prec??2,rnd:mRndFor(sc.ru,sc.rnd)};
     /* "Round lengths to": the steps of the unit it stands for, rebuilt when that unit changes (a step the new unit doesn't offer goes to Off) */
@@ -682,14 +682,14 @@ const MeasureT={
     const v=await Dialog.open({title:'Measurement scale',body,actions:[{label:'Draw a known length…',value:'draw'},{label:'Cancel',value:null},{label:'Apply',kind:'primary',value:'on'}],init:()=>rv.focus()});
     if(v==='draw'){setTool('mdist');this.cal=true;status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
-    const n={pv:Math.max(1e-6,parseFloat(pv.value)||1),pu:pu.value,rv:Math.max(1e-6,parseFloat(rv.value)||1),ru:ru.value,prec:st.prec,rnd:mRndFor(ru.value,st.rnd)};
+    const keep=(f,v)=>f.value===String(mNF(v))?v:parseFloat(f.value),n={pv:Math.max(1e-6,keep(pv,sc.pv)||1),pu:pu.value,rv:Math.max(1e-6,keep(rv,sc.rv)||1),ru:ru.value,prec:st.prec,rnd:mRndFor(ru.value,st.rnd)};
     this.setScale(n);
   }
 };
 for(const [id,kind,label,key,hint] of [
   ['mdist','dist','Distance','d',`Drag from one point to another. Ends snap to lines and corners (hold ${MODK} to place freely). Shift keeps it level, upright or at 45°.`],/* also draws the known length for Scale */
-  ['mperim','perim','Perimeter',null,`Click each corner; double-click or press Enter to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
-  ['marea','area','Area',null,`Click each corner of the area; double-click or press Enter to finish. Hold ${MODK} to turn snapping off.`]])
+  ['mperim','perim','Perimeter',null,`Click each corner; click the first one again to close it, or double-click or press Enter to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
+  ['marea','area','Area',null,`Click each corner of the area; click the first one again, double-click or press Enter to finish. Hold ${MODK} to turn snapping off.`]])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
     enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.closedAt=null;MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},

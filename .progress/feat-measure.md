@@ -25,7 +25,7 @@
 ## Decisions (the main session's; Claude's choices go into decisions.md as such, the user can change them)
 
 ### M1 One geometry rule
-- **The object:** a measurement stays `{kind, pts (flat, relative to a box padded by 6, rounded to 0.01), lab, color, sw, ann, rot 0, x, y, w, h}`. No new object field.
+- **The object:** a measurement stays `{kind, pts (flat, relative to a box padded by 6, kept to 1e-9 pt since round 5), lab, color, sw, ann, rot 0, x, y, w, h}`. No new object field.
 - **One refit:**
   - one pure `mRefit(P)` (absolute points → {x,y,w,h,pts}) is the math make() uses today (measure.js:165-166);
   - `MeasureT.refit(o,P)` applies it with rot 0;
@@ -366,7 +366,7 @@ MeasureT.dialog (measure.js:199) calls setTool('mdist') first, then sets cal and
   - check_pdf.py's annx gains /IT, /L, /Vertices, /Rect, /F, the /Measure C, D and F values and the appearance stream ('apn'), plus a flattened-chars option.
 
 ## Implementation notes (gotchas)
-- **Fixed values:** smoke.js:854 asserts pts==='6,6,166,6': keep the pad of 6 and the 0.01 rounding in mRefit.
+- **Fixed values:** smoke.js:854 asserts pts==='6,6,166,6': keep the pad of 6 in mRefit (its rounding is 1e-9 since round 5, MV37; whole numbers stay as they are).
 - **paint's cache key:** paint (measure.js:81-93) ignores its third argument today (the view); it is called as paint(o,el,v) (objects.js:96, core.js:366). Its cache key (kind, color, sw, w, h, pts, text, lab) must gain R.
 - **The label is outside the object's box** (mBounds uses only points), so anything that needs the label's rect uses mLabelBox.
 - **The label and the selection box:** for a selected measurement, the .so-box covers part of a label near its line, so a press there moves the measurement today. The grip, above .so-box, fixes that.
@@ -798,14 +798,14 @@ Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (t
 
 ## Review round 5 (the main session's browser check and round 4's re-review nit; decisions in the main session's scratchpad file rv160_r5_fixes.md, path in the fix round's prompt)
 Group J, exact typed lengths, the Scale dialog's numbers, the drawing hints, a comment:
-- [ ] MV37 mRefit keeps points to 1e-9 pt (not 0.01), so a typed Length reads back as typed ("2 in" on a slanted line read 1.9999) and a scale set from it is exact; comments, docs and the gotcha; unit row and browser rows
-- [ ] MV38 the Scale dialog shows its numbers with 10 significant digits (mNF), and a field left as shown keeps the stored value on Apply; browser row
-- [ ] MV39 the Perimeter and Area hints say clicking the first corner again finishes (and closes a perimeter); tour, help and tests checked; a screenshot
-- [ ] MV40 snapAvoid's comment and files.md name snapNear's neighbours (an open 3-corner perimeter's other end too); the 2-corner reason is a zero-length line, the 3-corner one a line drawn there and back (snapNear comment, snapping.md, decisions.md M1)
+- [x] MV37 mRefit keeps points to 1e-9 pt (not 0.01), so a typed Length reads back as typed ("2 in" on a slanted line read 1.9999) and a scale set from it is exact; comments, docs and the gotcha; unit row and browser rows
+- [x] MV38 the Scale dialog shows its numbers with 10 significant digits (mNF), and a field left as shown keeps the stored value on Apply; browser row
+- [x] MV39 the Perimeter and Area hints say clicking the first corner again finishes (and closes a perimeter); tour, help and tests checked; a screenshot
+- [x] MV40 snapAvoid's comment and files.md name snapNear's neighbours (an open 3-corner perimeter's other end too); the 2-corner reason is a zero-length line, the 3-corner one a line drawn there and back (snapNear comment, snapping.md, decisions.md M1)
 Suites: unit, server, browser part 2 in mode 3 and FOLIO_PDFJS=5 FOLIO_PART=2 (the full browser suite runs at the release, after merging main).
 
 ## Next step
-Review round 5, group J (MV37 to MV40).
+Review round 5: group J done; the main session re-reviews, runs the full browser suite at the release and prepares the merge.
 
 Round 4 test run (this branch's own run, known-failures {}): unit 712 passed, server 64 passed, browser FOLIO_PART=2 mode 3: 588 passed, 0 failed; FOLIO_PDFJS=5 FOLIO_PART=2: 588 passed, 0 failed. Docs checked against round 4 (snapping.md, decisions M1, files.md, extending.md: MV35 and MV36 already in; status.md needs nothing). Suites item of review round 4 ticked.
 
@@ -814,6 +814,8 @@ Rounds 2 and 3 test run (this branch's own run, known-failures {}): unit 711 pas
 Review round 1 test run (this branch's own run, known-failures {}): unit 705 passed, server 64 passed, browser 1324 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 579 passed. Docs checked against the round's commits (decisions, status, model, extending, pdf-output, snapping, roadmap): nothing missing.
 
 Test run at the wrap-up (this branch's own run, tests/known-failures.json is {}): unit 701 passed, server 64 passed, browser 1313 passed (mode 3, 0 failed); FOLIO_PDFJS=5 FOLIO_PART=2: 568 passed. Docs checked against the final code (CLAUDE.md, README: the Measure line moved from "Coming in version 2.0" into "What it does", decisions, status, files, model, extending, notes, testing). Wrap-up items ticked; merge preparation (G5) is the main session's.
+
+Group J done: MV37 mRefit rounds to 1e-9 (checked: mLegacy's 0.02 tolerance, mClosed's 0.01 test, make() and drags' no-change tests, annMeasure's nf, History and library JSON are all unaffected); unit row and smoke checks (12 ft, 2 in, 20 ft read back as typed, scale from a slanted typed distance within 1e-9). MV38 dialog fields via mNF, a field left as shown keeps the stored value. MV39 hints (nothing else quoted them), shot shot-measure-perimeter-hint.png (SHOTS_DIR in the lane's temp folder, 1500 px viewport per smoke defaults). MV40 comments and docs. Unit 713, FOLIO_PART=2 mode 3: 591 passed, 0 failed. Not run: the new checks against the old code, FOLIO_PDFJS=5.
 
 ## Gotchas
 - MV30: not reproduced; the rewritten checks (30 and 20 px from dot 0) pass on old and new code, so the app's double-click insert is right; the cause of round 1's failure is unknown (its check was not kept). One untested possibility: it ran on the same page right after the MV1 double-click and Escape, so the selection or lastDown carried over. The two checks stay as controls.

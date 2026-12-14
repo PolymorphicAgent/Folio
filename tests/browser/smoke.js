@@ -5648,6 +5648,30 @@ print(json.dumps(out))`);
    await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,171.3,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
    const r0=await getS(idD),rShown=(await inpS())[2][1];await typeS('Length',rShown);const r1=await getS(idD);
    ok('Enter in an untouched Length that shows a rounded value leaves the line exactly as it was',r1.u===r0.u&&r1.P.join()===r0.P.join()&&/^9\.9028$/.test(rShown),[rShown,r0,r1]);
+   /* v1.6.0 review round 5, MV37: a typed length on a slanted distance reads back as typed and a scale set from it is exact */
+   await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,92,200,112]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
+   await typeS('Length','12 ft');const m37a=(await inpS())[2][1];await typeS('Length','2 ft');
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:1,ru:'in'},'Scale'));await pS.waitForTimeout(250);await typeS('Length','2 in');const m37b=(await inpS())[2][1];
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));await pS.waitForTimeout(250);
+   await typeS('Length','20 ft');const m37c=(await inpS())[2][1];
+   await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(20,'ft');const m37d=await getS(idD);
+   ok('a typed Length on a slanted distance reads back as typed (12 ft; 2 in at 1 in = 1 in; 20 ft) and a scale set from it is exact (MV37)',m37a==='12'&&m37b==='2'&&m37c==='20'&&Math.abs(m37d.sc.rv-10)<1e-9,[m37a,m37b,m37c,m37d.sc]);
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft'},'Scale'));await pS.waitForTimeout(150);
+   /* MV38: the Scale dialog shows 10 significant digits; a field left as shown keeps the stored value */
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10.000256182683605,ru:'ft'},'Scale'));
+   await eS(()=>{__fi.MeasureT.dialog();});await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);
+   const m38a=await pS.inputValue('.dlg input[type=number] >> nth=1');
+   await pS.click('.dlg .ms-dlg button:has-text("3")');await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);
+   const m38b=await eS(()=>({...__f.App.mscale}));
+   await eS(()=>{__fi.MeasureT.dialog();});await pS.waitForSelector('.dlg .ms-dlg');await pS.waitForTimeout(350);
+   await pS.fill('.dlg input[type=number] >> nth=1','12');await pS.click('.dlg footer .btn.primary');await pS.waitForTimeout(300);
+   const m38c=await eS(()=>({...__f.App.mscale}));
+   ok('the Scale dialog shows 10.00025618, Apply with only Decimals changed keeps rv exactly, and a typed 12 is read as typed (MV38)',m38a==='10.00025618'&&m38b.rv===10.000256182683605&&m38b.prec===3&&m38c.rv===12,[m38a,m38b,m38c]);
+   await eS(()=>__fi.MeasureT.setScale({pv:1,pu:'in',rv:10,ru:'ft',prec:2},'Scale'));await pS.waitForTimeout(150);
+   /* MV39: the Perimeter and Area hints say that clicking the first corner finishes */
+   const m39=[];for(const t of ['mperim','marea']){await eS(t=>__f.setTool(t),t);await pS.waitForTimeout(200);m39.push(await pS.textContent('#status'));if(t==='mperim') await SHOT(pS,'shot-measure-perimeter-hint.png');}
+   await eS(()=>__f.setTool('select'));
+   ok('the Perimeter and Area hints say clicking the first corner again finishes (MV39)',/click the first one again to close it/.test(m39[0])&&/click the first one again, double-click/.test(m39[1]),m39);
    /* improvement C: a 2 in distance answered 5 cm gives 1 in = 2.5 cm; undo returns the scale and the Inspector shows it */
    await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,244,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);
    const c0=await getS(idD);await pS.click('#insp-body button:has-text("Set the scale from this measurement")');await dlgS(5,'cm');const c1=await getS(idD);iS=await inpS();

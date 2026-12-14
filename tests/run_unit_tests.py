@@ -975,7 +975,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    const sn=mSnap(0,0,10,1),L=mLabelAt('dist',[0,50,100,50]),C=mLabelAt('area',sq);
    ok('a side kept level by Shift, and labels placed above a line and in the middle of an area',near(sn[1],0,1e-9)&&near(sn[0],10,1e-9)&&near(mSnap(0,0,10,9)[0],mSnap(0,0,10,9)[1],1e-9)&&near(L.x,50)&&near(L.y,40)&&near(L.ax,50)&&near(L.ay,50)&&near(C.x,36)&&near(C.y,36)&&mLabel('dist',[0,50,100,50],[5,-20]).y===20&&mLabel('dist',[0,50,100,50],[5,-20]).moved&&!mLabel('dist',[0,50,100,50]).moved,[sn,L,C]);}
    {const R=mRefit([100,100,260,100]),R2=mRefit([10.004,20.006,40,50]),abs=mAbs({x:94,y:94,pts:R.pts}),S=mScaleAbout([0,0,10,20],2,5,10),S2=mScaleAbout([0,0,10,20],2,5,10,3);
-   ok('mRefit pads the points\u2019 bounds by 6 and rounds to 0.01 (6,6,166,6; box 94, 172 wide)',R.pts.join()==='6,6,166,6'&&R.x===94&&R.y===94&&R.w===172&&R.h===12&&R2.pts.join()==='6,6,36,35.99',[R,R2]);
+   ok('mRefit pads the points\u2019 bounds by 6 and keeps them to 1e-9 (6,6,166,6; box 94, 172 wide; 6,6,35.996,35.994)',R.pts.join()==='6,6,166,6'&&R.x===94&&R.y===94&&R.w===172&&R.h===12&&R2.pts.join()==='6,6,35.996,35.994',[R,R2]);
    ok('mAbs returns the points in page units, mScaleAbout keeps the centre',abs.join()==='100,100,260,100'&&S.join()==='-5,-10,15,30'&&mScaleAbout([5,10],2,5,10).join()==='5,10'&&S2.join()==='-5,-20,15,40',[abs,S,S2]);
    const c=1/72/72,n=mNF(c);
    const kcm=mK({pv:1,pu:'cm',rv:1,ru:'m'});
@@ -996,6 +996,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
    ok('mRemoveCorner keeps the minimum (an open perimeter 2 corners, a closed one and an area 3, a distance 2); a closed perimeter\u2019s first corner takes its closing point and it closes again on the new first',RM[0].join()==='0,0,10,10,20,20'&&RM[1].join()==='0,0,100,100'&&RM[2]===null&&RM[3].join()==='0,0,72,0,0,72'&&RM[4]===null&&RM[5]===null&&RM[6]===null&&RM[7]===null&&R4.join()==='100,0,100,100,0,100,100,0'&&mClosed('perim',R4)&&R5.join()==='0,0,100,0,0,100,0,0',[RM,R4,R5]);
    const SL=mSetLength([10,20,13,24],10),SZ=mSetLength([5,5,5,5],7);
    ok('mSetLength keeps the first point and sets the length along the line (along +x for a zero-length line)',SL[0]===10&&SL[1]===20&&near(SL[2],16)&&near(SL[3],28)&&SZ[0]===5&&SZ[1]===5&&SZ[2]===12&&SZ[3]===5,[SL,SZ]);
+   {const SP=[100,92,200,112],len=(L)=>{const A=mAbs(mRefit(mSetLength(SP,L)));return Math.hypot(A[2]-A[0],A[3]-A[1]);},k1=mK({pv:1,pu:'in',rv:10,ru:'ft'}),k2=mK({pv:1,pu:'in',rv:1,ru:'in'});
+   const L2=len(2/k2),L12=len(12/k1),f=(L,k)=>mNum(L*k,4).replace(/\.?0+$/,'');
+   ok('a typed length survives mRefit and mAbs (MV37: 2 in on a slanted line reads 2, 12 ft at 1 in = 10 ft reads 12)',Math.abs(L2-144)<1e-6&&f(L2,k2)==='2'&&f(L12,k1)==='12',[L2,L12]);}
    const PL=(s,u)=>mParseLen(s,u);
    ok('mParseLen: units (longest first: mi against m, mm against m), fractions, \u00bd, feet and inches marks, a bare number in the scale\u2019s unit; null for bad strings, zero and negatives',
      PL('12 ft','in')===144&&near(PL('3.5 m','ft'),3.5*M_UNITS.m/M_UNITS.ft,1e-9)&&PL('12 1/2','in')===12.5&&PL('\u00bd','ft')===0.5&&PL('1/2 in','in')===0.5&&PL('12\u00bd','in')===12.5&&near(PL('5mi','m'),5*M_UNITS.mi/M_UNITS.m,1e-6)&&near(PL('5 m','mi'),5*M_UNITS.m/M_UNITS.mi,1e-9)&&PL('5 mm','cm')>0.49&&PL('5 mm','cm')<0.51&&PL("6'",'in')===72&&PL('6"','ft')===0.5&&PL('1,234.5','m')===1234.5&&PL('  7  ','cm')===7&&
