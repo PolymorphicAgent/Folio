@@ -6487,9 +6487,11 @@ print(json.dumps(out))`);
    /* MV39, MV41: the Perimeter and Area hints keep "double-click or press Enter" first (a narrow window cuts the status bar short), then say that clicking the first corner again finishes; both say Backspace takes back a corner.
       The shots: nothing selected, no toasts, at 1500 and 2560 px */
    await eS(()=>{__f.Sel.clear();document.querySelectorAll('#toasts .toast').forEach(t=>t.remove());});
-   const m39=[];for(const t of ['mperim','marea']){await eS(t=>__f.setTool(t),t);await pS.waitForTimeout(200);m39.push(await pS.textContent('#status'));
+   /* the tools are chosen as a user does (Annotate, then the Measure button's menu), so the shots show the real toolbar */
+   await pS.click('#rail [data-group="comment"]');await pS.waitForTimeout(200);
+   const m39=[];for(const t of ['mperim','marea']){await pickTool(pS,t);await pS.waitForTimeout(200);m39.push(await pS.textContent('#status'));
      if(t==='mperim'){for(const [wM39,nM39] of [[1500,'shot-measure-perimeter-hint.png'],[2560,'shot-measure-perimeter-hint-wide.png']]){await pS.setViewportSize({width:wM39,height:900});await pS.waitForTimeout(400);await SHOT(pS,nM39);}await pS.setViewportSize({width:1300,height:900});await pS.waitForTimeout(400);}}
-   await eS(()=>__f.setTool('select'));
+   await pS.click('#rail [data-group="view"]');await pS.waitForTimeout(200);await eS(()=>__f.setTool('select'));
    ok('the Perimeter and Area hints start with double-click or Enter, then say clicking the first corner again finishes, and both name Backspace (MV39, MV41)',/^Click each corner; double-click or press Enter to finish, or click the first corner again to close it\. Backspace takes back a corner\. /.test(m39[0])&&/^Click each corner of the area; double-click, press Enter or click the first corner again to finish\. Backspace takes back a corner\. /.test(m39[1]),m39);
    /* improvement C: a 2 in distance answered 5 cm gives 1 in = 2.5 cm; undo returns the scale and the Inspector shows it */
    await eS(id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.MeasureT.refit(o,[100,300,244,300]);f.objsChanged(p);f.Sel.set(p.id,[id]);},idD);await pS.waitForTimeout(250);

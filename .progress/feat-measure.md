@@ -816,9 +816,9 @@ Round 6 test run (the main session's): unit 713, browser FOLIO_PART=2 mode 3: 59
 ## Release (main session)
 - [x] main (v1.4.1) merged in (517e041): five conflicts resolved by the main session's script (build.sh, README, files.md, measure.js's label line, page.py's __fi); unit 810, server 64 after the merge
 - [x] docs that each side wrote without the other: roadmap's 'Wording outside this branch' bullet dropped (main's v1.4.1 Writers bullet already says labels are WinAnsi by construction), decisions.md's picture-glyph entry no longer lists measurement labels, pdf-output.md's label characters gain the fractions, '/' and the space
-- [ ] the full browser suite in mode 3 and FOLIO_PDFJS=5 (v1.6.0 is a checkpoint release)
-- [ ] an Opus review of round 6 and the merge
-- [ ] the main session's browser check of the merged build
+- [x] the full browser suite: 1453 passed, 0 failed in mode 3 (1301 s) and in FOLIO_PDFJS=5 (1267 s); unit 810, server 64
+- [x] an Opus review of round 6 and the merge (four areas): no code findings; files.md's build order now names glyphs, status.md's Saving gap no longer says characters become "?", CLAUDE.md's docs map names picture glyphs, and the hint shots choose the tool through Annotate (part 2: 708 passed, 0 failed)
+- [x] the main session's browser check of the merged build (the main session's scratchpad file v160_maincheck_findings.md, second check)
 - [ ] merge_prep (FOLIO_BUILD, History line, done, audit ticks S-measure-24, S-measure-25, C2-5, C2-7, C2-8, this note deleted), folio.html, testing.md's counts, the release commit
 
 ## Next step
