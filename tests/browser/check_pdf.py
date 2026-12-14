@@ -207,6 +207,7 @@ def facts(data, q):
         for d in pdf.Root.get('/AcroForm', {}).get('/Fields', []): walk(d, '', 0)
         return out
     f['fields'] = fields()
+    f['na'] = bool(pdf.Root.get('/AcroForm', {}).get('/NeedAppearances', False))  # v1.4.2: Folio neither sets nor drops it
     f['fonts'] = [[str(x.get('/BaseFont')) for x in p.obj.get('/Resources', {}).get('/Font', {}).values()] if '/Font' in p.obj.get('/Resources', {}) else [] for p in pages]
     f['multiply'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/BM', '')) == '/Multiply')  # blend modes written
     f['resetgs'] = sum(1 for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/SMask', '')) == '/None' and str(o.get('/BM', '')) == '/Normal' and str(o.get('/OP', '')) == 'False')  # the reset states of an inserted back zone
@@ -240,6 +241,14 @@ def facts(data, q):
                 return n.read_bytes().decode('latin-1') if isinstance(n, pikepdf.Stream) else None
             except Exception: return None
         f['ap'] = [[apn(a) for a in p.obj.get('/Annots', [])] for p in pages]
+        f['apr'] = [[[round(float(x), 1) for x in a.get('/Rect', [])] for a in p.obj.get('/Annots', [])] for p in pages]  # the same annotations' rectangles, to find a widget's own appearance
+        def apf(a):  # the Type3 fonts a normal appearance lists in its own /Resources: {resource name: the font's key in t3}
+            try:
+                n = a['/AP']['/N']
+                fr = n.get('/Resources', {}).get('/Font', {}) if isinstance(n, pikepdf.Stream) else {}
+                return {str(k): '%d,%d' % fd.objgen for k, fd in fr.items() if str(fd.get('/Subtype')) == '/Type3'}
+            except Exception: return {}
+        f['apf'] = [[apf(a) for a in p.obj.get('/Annots', [])] for p in pages]
     if q.get('pop'):  # per page: Ink and Popup counts, Popups whose /Parent is not an annotation of the page, Ink whose /Popup is not one
         f['pop'] = []
         for pg in pages:

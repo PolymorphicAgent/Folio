@@ -117,6 +117,11 @@ import pikepdf
 with pikepdf.open(os.path.join(D, 'sharedimg.pdf'), allow_overwriting_input=True) as sp:
     sp.pages[1].obj.Resources = sp.make_indirect(sp.pages[0].obj.Resources)
     sp.save(os.path.join(D, 'sharedimg.pdf'))
+# pages.pdf's six pages share one /Font dictionary (reportlab); pages-ownfont.pdf gives every page a /Font dictionary of its own (the same fonts), so a font added to one page's list stays off the others'
+with pikepdf.open(os.path.join(D, 'pages.pdf')) as sp:
+    for pg in sp.pages:
+        pg.obj.Resources.Font = sp.make_indirect(pikepdf.Dictionary({k: v for k, v in pg.obj.Resources.Font.items()}))
+    sp.save(os.path.join(D, 'pages-ownfont.pdf'))
 # A page whose logo is drawn only by a form XObject without /Resources of its own (it uses the page's), next to a photo
 fp = pikepdf.new(); fpg = fp.add_blank_page(page_size=(612, 792))
 def _img(w, h, rgb):
@@ -245,6 +250,35 @@ f.radio(name='plan', tooltip='Plan', value='pro', selected=False, x=140, y=H - 2
 f.choice(name='country', tooltip='Country', value='Canada', options=['Canada', 'France', 'Japan'], x=72, y=H - 290, width=150, height=20, fontSize=12, forceBorder=True)
 f.textfield(name='notes', tooltip='Notes', x=72, y=H - 380, width=300, height=60, fontSize=10, fieldFlags='multiline', borderWidth=1, forceBorder=True)
 c.save()
+# v1.4.2: a form for the picture glyphs in fields, one of each layout the writer has (reportlab's default light-blue fill is switched off: a colour check must not pass on it).
+# 'single' size 12, 'auto' size 0, 'multi' 300x60, 'comb' (6 cells), 'right' (/Q 2), 'pick' a list box of plain options, 'pickpic' a list box with an emoji and a Han option
+# (its /V, /DV and /I name its second option), 'size' a dropdown whose option 'L' has the label '中 😀 large'. formpic-na.pdf is the same with /NeedAppearances true.
+c = canvas.Canvas(os.path.join(D, 'formpic.pdf'), pagesize=letter); f = c.acroForm
+c.setFont('Helvetica', 12); c.drawString(72, H - 60, 'Picture form')
+from reportlab.lib.colors import black, white
+TF = dict(borderWidth=1, forceBorder=True, fillColor=white, borderColor=black)
+f.textfield(name='single', tooltip='Single', x=72, y=H - 110, width=220, height=24, fontSize=12, **TF)
+f.textfield(name='auto', tooltip='Auto', x=72, y=H - 150, width=220, height=24, fontSize=0, **TF)
+f.textfield(name='multi', tooltip='Multi', x=72, y=H - 230, width=300, height=60, fontSize=10, fieldFlags='multiline', **TF)
+f.textfield(name='comb', tooltip='Comb', x=72, y=H - 270, width=180, height=24, fontSize=14, maxlen=6, fieldFlags='comb', **TF)
+f.textfield(name='right', tooltip='Right', x=72, y=H - 310, width=220, height=24, fontSize=12, **TF)
+f.listbox(name='pick', tooltip='Pick', value='Banana', options=['Apple', 'Banana', 'Cherry'], x=72, y=H - 400, width=150, height=60, fontSize=12, **TF)
+f.listbox(name='pickpic', tooltip='Pick pictures', value='Apple', options=['Apple', 'Banana', 'Cherry'], x=260, y=H - 400, width=150, height=60, fontSize=12, **TF)
+f.choice(name='size', tooltip='Size', value='Small', options=['Small', 'Large'], x=72, y=H - 440, width=180, height=24, fontSize=12, **TF)
+c.save()
+import pikepdf
+def _formpic():
+    q = pikepdf.open(os.path.join(D, 'formpic.pdf'), allow_overwriting_input=True); S = pikepdf.String
+    byname = {str(x.T): x for x in q.Root.AcroForm.Fields}
+    byname['right'].Q = 2
+    for fn, opts in (('pick', None), ('pickpic', ['Apple', '\U0001F600 smile', '\u4E2D\u6587 text']), ('size', ['Small', ['L', '\u4E2D \U0001F600 large']])):
+        d = byname[fn]
+        if opts: d.Opt = pikepdf.Array([pikepdf.Array([S(o[0]), S(o[1])]) if isinstance(o, list) else S(o) for o in opts])
+    byname['pickpic'].V = S('\U0001F600 smile'); byname['pickpic'].DV = S('\U0001F600 smile'); byname['pickpic'].I = pikepdf.Array([1])
+    byname['size'].V = S('Small')
+    q.save(os.path.join(D, 'formpic.pdf'))
+    q = pikepdf.open(os.path.join(D, 'formpic.pdf')); q.Root.AcroForm.NeedAppearances = True; q.save(os.path.join(D, 'formpic-na.pdf'))
+_formpic()
 
 # ----- Stage 6: OCR. A scanned page (an image of text, no text of its own) and a page with text, what the native
 # the words in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in), a stand-in for tesseract.js, language-data files

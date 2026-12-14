@@ -803,6 +803,19 @@ Object.assign(PdfWriter.prototype,{
       catch(e){console.warn('Folio: a removed annotation could not be read for its picture glyphs',e);}
     }
   },
+  /* A re-opened field's old appearance is replaced after blankPicFonts has run (the widget still drew its pictures then): the codes it draws go into a
+     map of their own (this.fpClr), and picOldDone clears them from the pool fonts once the new appearances are in place. */
+  picOldAP(wr){
+    const keep=this.picClr;
+    this.picClr=this.fpClr||(this.fpClr=new Map());
+    try{this.picGone(this.doc.context,[wr]);}finally{this.picClr=keep;}
+  },
+  picOldDone(nodes){
+    if(!this.fpClr?.size) return;
+    const keep=this.picClr;
+    this.picClr=this.fpClr;
+    try{this.blankPicFonts(nodes);}finally{this.picClr=keep;}
+  },
   /* A page that leaves the save (deleted, left out, saved as a picture; RV35, RV36): every code (with a procedure; code 32 has none) of each Folio pool font it lists goes into picClr, a font
      listed by its /Resources (own or inherited), by the forms its /XObject entries list (recursively, through each form's own /Resources), and, with
      annots, by the forms of its annotations' appearances. No content is read. Recording a code nobody drew is safe: blankPicFonts keeps every code a
@@ -940,6 +953,7 @@ Object.assign(PdfWriter.prototype,{
         const nd=d&&this.picBlank(ref,d,clear);
         if(!nd){console.warn('Folio: a picture font could not be cleared');continue;}
         for(const k of ['CharProcs','Resources','ToUnicode']) if(nd.get(pNm(k))) d.set(pNm(k),nd.get(pNm(k)));
+        this.tus?.delete(ref.tag);/* toUni reads the new ToUnicode: the build can clear a font twice */
       }
     }
   },

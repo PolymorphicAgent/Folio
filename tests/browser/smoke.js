@@ -4367,6 +4367,27 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    const wantG=fs.existsSync(gfG)?JSON.parse(fs.readFileSync(gfG,'utf8')):null;
    ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&JSON.stringify(wantG)===JSON.stringify(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
   }
+  /* ----- Field appearance goldens (v1.4.2, F0): plain field values stay byte for byte what v1.4.1's writer wrote, so the picture-glyph writer can't disturb a field without pictures. golden-v142-fields.json was written on v1.4.1's apText: never regenerate it ----- */
+  {
+   const [fcFg]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+   await fcFg.setFiles(path.join(D7,'formpic.pdf'));
+   await p17.waitForFunction(()=>__f.App.docName==='formpic.pdf'&&__f.App.pages.length===1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+   await e17(()=>{const f=__f,p=f.App.pages[0],F=(id,kind,name,y,w,h,more)=>({id,type:'field',kind,name,x:400,y,w,h,rot:0,bd:'#6B7A99',color:'#000000',...more});
+    f.History.push('Field golden');
+    Object.assign(f.App.fields,{[p.src+':single']:'Plain value',[p.src+':auto']:'A rather long plain value that has to shrink a good deal to fit this box',[p.src+':multi']:'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen',[p.src+':comb']:'AB12',[p.src+':right']:'Right',[p.src+':pick']:'Banana',[p.src+':size']:'Small'});
+    p.objs.push(F('fg42o0','text','fg42t0',100,190,22,{value:'Left plain',align:0}),F('fg42o1','text','fg42t1',130,190,22,{value:'Centered',align:1}),F('fg42o2','text','fg42t2',160,190,22,{value:'Right aligned, auto size, a rather long plain line to shrink',align:2,size:0}),
+     F('fg42o3','multi','fg42t3',190,190,70,{value:'First line\nthen a second line that has to wrap around',font:'serif'}),F('fg42o4','choice','fg42t4',280,150,22,{opts:['Red','Green'],value:'Green'}),
+     F('fg42o5','text','fg42t5',330,150,22,{value:'Turned',rot:270}));
+    f.markDirty();f.objsChanged(p);});
+   const fgS=async nm=>{const d=p17.waitForEvent('download',{timeout:30000});await p17.click('#top [data-act="save"]');
+    if(await p17.waitForSelector('.dlg footer button:has-text("Save anyway")',{timeout:1500}).then(()=>true,()=>false)) await p17.click('.dlg footer button:has-text("Save anyway")');
+    const fp=path.join(D7,nm);await (await d).saveAs(fp);return facts(fp,{ap:1,forms:true});};
+   const fgR=await fgS('golden-fields.pdf');
+   const nowFg={fields:(fgR.fields||[]).map(x=>[x.name,x.v]).sort((a,b)=>a[0]<b[0]?-1:1),ap:fgR.ap?.[0]||[]},gfFg=path.join(__dirname,'golden-v142-fields.json');
+   if(process.env.FOLIO_GOLDEN==='write'){fs.writeFileSync(gfFg,JSON.stringify(nowFg,null,1)+'\n');console.log('wrote',gfFg);}
+   const wantFg=fs.existsSync(gfFg)?JSON.parse(fs.readFileSync(gfFg,'utf8')):null;
+   ok('golden: the appearances of the PDF\u2019s own fields (left, auto size, multi-line, comb, right, list box, dropdown) and of fields made in Folio (three alignments, auto size, multi-line, dropdown, turned), all plain, are what v1.4.1 wrote',!!wantFg&&JSON.stringify(wantFg)===JSON.stringify(nowFg)&&nowFg.fields.length>=14&&nowFg.ap.filter(x=>x&&x.includes('BT /F0')).length>=12&&!nowFg.ap.some(x=>x&&/Type3|\/F1 /.test(x)),wantFg?[nowFg.fields.length,nowFg.ap.map(x=>x&&x.length)]:'tests/browser/golden-v142-fields.json is missing: run once with FOLIO_GOLDEN=write on a build whose field writer is v1.4.1\u2019s');
+  }
   /* ----- Picture glyphs (v1.4.1, A1 to A4): the classifier's right-to-left stretches sit where the browser puts them ----- */
   {
    const sG=await e17(()=>{
@@ -4602,7 +4623,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    ok('left, centered and right alignment use the mixed width: the ink of the same line sits at the left, in the middle and at the right of the box',ixm.length===8&&ixm[1].file.l!=null&&ixm[1].file.l<8&&Math.abs(mid(ixm[2])-150)<5&&ixm[3].file.r>=292&&ixm[3].file.r<=300,ixm.slice(1,4).map(r=>r&&r.file));
    ok('a line of only a zero-width space writes nothing, and the Tj of the first line holds the pool\u2019s code between the std runs',ixm[6]&&ixm[6].file.l==null&&/<01> Tj/.test((FM.cs?.[0]||[]).join('\n')),[ixm[6]&&ixm[6].file,(FM.cs?.[0]||[]).join('\n').slice(-300)]);
   }
-  /* ----- Pictures under opacity (v1.4.1, C6), the panel's note and the "?" note through a form field (C7) ----- */
+  /* ----- Pictures under opacity (v1.4.1, C6), the panel's note, and form fields saving pictures with the "?" note as a safety net (C7, v1.4.2) ----- */
   {
    const [fcGp]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
    await fcGp.setFiles(path.join(D7,'test.pdf'));
@@ -4627,41 +4648,180 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    await e17(()=>document.querySelector('.ppi')?.scrollIntoView({block:'center'}));await p17.waitForTimeout(200);
    await SHOT(p17,'s-picture-note.png');
    if(process.env.SHOTS){const vp=p17.viewportSize();await p17.setViewportSize({width:2400,height:vp.height});await p17.waitForTimeout(700);await e17(()=>document.querySelector('.ppi')?.scrollIntoView({block:'center'}));await SHOT(p17,'s-picture-note-wide.png');await p17.setViewportSize(vp);await p17.waitForTimeout(500);}
-   /* the "?" note is for what is still replaced: a form field's value (v1.4.2 gives fields pictures too) */
+   /* ----- Form fields save pictures (v1.4.2): the "?" note stays only as a safety net ----- */
+   const fqS=async(nm,q)=>{const d=p17.waitForEvent('download',{timeout:30000});await p17.click('#top [data-act="save"]');
+    if(await p17.waitForSelector('.dlg footer button:has-text("Save anyway")',{timeout:1500}).then(()=>true,()=>false)) await p17.click('.dlg footer button:has-text("Save anyway")');
+    const fp=path.join(D7,nm);await (await d).saveAs(fp);await p17.waitForTimeout(300);
+    const toast=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    return {fp,toast,F:facts(fp,{forms:true,ap:1,t3:1,...q})};};
+   const fqF=(id,kind,name,x,y,w,h,more)=>({id,type:'field',kind,name,x,y,w,h,rot:0,bd:null,bg:'#ffffff',color:'#000000',size:12,...more});
+   const fqSet=objs=>e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Fields');p.objs=o;f.markDirty();f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());},objs);
+   /* the strings shown while /F0 is the current font (Tf-aware), decoded: a saved /AP holds hex strings, never a literal "?" */
+   const fqDec=ap=>{let cur='',out='';for(const m of String(ap||'').matchAll(/(\/F\d+)\s+[\d.]+\s+Tf|<([0-9a-fA-F]*)>\s*Tj/g)){if(m[1]) cur=m[1];else if(cur==='/F0') out+=(m[2].match(/../g)||[]).map(x=>String.fromCharCode(parseInt(x,16))).join('');}return out;};
+   const fqT3=F=>Object.values(F.t3||{}).filter(x=>(x.where||[]).some(w=>/^ap0\./.test(w)));
+   const fqTu=F=>fqT3(F).flatMap(x=>Object.values(x.tu||{})).join('');
+   const fqApAll=F=>(F.ap?.[0]||[]).filter(x=>x).join('\n');
+   const fqRB=r=>r?r[1]-r[3]:0;/* mean R minus mean B of a px box: yellow raises it */
+   const q42EMJ='\u{1F600}',q42HAN='\u4E2D';
    await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Remove');p.objs=[];f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
-   await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Add field');p.objs.push({id:'ffq1',type:'field',kind:'text',name:'fq',value:'x\u{1F600} y',x:60,y:300,w:200,h:24,rot:0,bd:'#6B7A99',color:'#000000'});
-    const o=__fi.mkText(p,'plain line',false);Object.assign(o,{size:18,w:300,x:60,y:400,font:'sans'});o.h=f.layoutText(o).H;p.objs.push(o);f.markDirty();f.objsChanged(p);});
-   const [dlFq]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
-   const fFq=path.join(D7,'field-q.pdf');await dlFq.saveAs(fFq);const tFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-   const FFq=facts(fFq,{forms:true});
-   ok('a form field with an emoji still says "?" in the Download toast (1 character), and its value is saved as typed',/1 character[^|]*became/.test(tFq)&&(FFq.fields||[]).some(x=>x.name==='fq'),[tFq,(FFq.fields||[]).map(x=>[x.name,x.v])]);
+   /* (a) a Folio field with an emoji: no note, the value as typed, a Type3 font under the widget's appearance, its colour in pdfium */
+   await fqSet([fqF('ffq1','text','fq',60,300,200,24,{value:'x'+q42EMJ+' y'})]);
+   const q42rA=await fqS('field-q.pdf',{px:[[0,60,300,100,324]]});
+   await fqSet([fqF('ffq1','text','fq',60,300,200,24,{value:'x y'})]);
+   const q42rA0=await fqS('field-q0.pdf',{px:[[0,60,300,100,324]]});
+   const q42fdA=(q42rA.F.fields||[]).find(x=>x.name==='fq');
+   ok('a Folio field with an emoji saves it with no "became" note, its value as typed',!/became/.test(q42rA.toast)&&q42fdA?.v==='x'+q42EMJ+' y',[q42rA.toast,q42fdA]);
+   ok('the emoji is a picture: a Type3 font under the widget\u2019s appearance whose ToUnicode holds it, and no "?" among the strings shown in /F0',fqT3(q42rA.F).length===1&&fqTu(q42rA.F).includes(q42EMJ)&&!fqDec(fqApAll(q42rA.F)).includes('?')&&fqDec(fqApAll(q42rA.F))==='x y',[fqT3(q42rA.F).length,fqTu(q42rA.F),fqDec(fqApAll(q42rA.F))]);
+   okPx('pdfium draws the emoji in colour inside the field (with its form layer) where the plain value has none',fqRB(q42rA.F.px?.[0])>fqRB(q42rA0.F.px?.[0])+8,[q42rA.F.px,q42rA0.F.px]);
+   ok('a plain field value has no Type3 font under its appearance',fqT3(q42rA0.F).length===0,fqT3(q42rA0.F).length);
+   /* (b) Print, Page images and Text export need no note for it */
+   await fqSet([fqF('ffq1','text','fq',60,300,200,24,{value:'x'+q42EMJ+' y'+'\u{1F601}'})]);
    await e17(()=>{window.__prN=0;window.print=()=>{window.__prN++;};document.querySelectorAll('.toast').forEach(t=>t.remove());});
    await e17(()=>__f.Print.run(__f.App.pages,72));
-   const prFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   const q42prFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>window.dispatchEvent(new Event('afterprint')));
-   ok('Print names the field\u2019s character ("prints as ?"), where a text object\u2019s emoji needs no note',/prints? as/.test(prFq),prFq);
-   /* two clusters in the field's value: the verb agrees in Print, and Page images, Text export and the file's appearance stream all carry the field's "?" (RV12) */
-   await e17(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='field');o.value='x\u{1F600} y\u{1F601}';__f.markDirty();document.querySelectorAll('.toast').forEach(t=>t.remove());});
-   await e17(()=>__f.Print.run(__f.App.pages,72));
-   const pr2Fq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
-   await e17(()=>window.dispatchEvent(new Event('afterprint')));
-   ok('Print with two characters in the field says "2 characters ... print as", not "prints as"',/2 characters[^|]*print as/.test(pr2Fq)&&!/prints as/.test(pr2Fq),pr2Fq);
+   ok('Print says nothing about the field\u2019s emoji',!/prints? as/.test(q42prFq),q42prFq);
    await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];window.__svF=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};});
    await e17(()=>{__fg.Exp.pageImages();});
    await p17.waitForSelector('.dlg footer .btn.primary');await p17.waitForTimeout(400);await p17.click('.dlg footer .btn.primary');
    await p17.waitForFunction(()=>window.__svB.length&&[...document.querySelectorAll('.toast')].some(t=>/saved as/.test(t.textContent)),null,{timeout:60000});
-   const piFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   const q42piFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];return __fg.Exp.text();});
    await p17.waitForFunction(()=>window.__svB.length,null,{timeout:60000});await p17.waitForTimeout(300);
-   const txFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+   const q42txFq=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
    await e17(()=>{__fg.Save.file=window.__svF;});
-   ok('Page images say "2 characters ... became" for the field, and Text export names them too (the plain line is there as well)',/2 characters[^|]*became/.test(piFq)&&/became/.test(txFq),[piFq,txFq]);
-   const [dlFq2]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
-   const fFq2=path.join(D7,'field-q2.pdf');await dlFq2.saveAs(fFq2);
-   const apFq=(facts(fFq2,{ap:1}).ap?.[0]||[]).filter(x=>x).join('\n');
-   const apTx=apFq.replace(/<([0-9a-fA-F]+)>/g,(m,h)=>'('+h.match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join('')+')');
-   ok('the field\u2019s appearance stream holds "?" where the emoji were, and no emoji',/\(x\? y\?\)/.test(apTx)&&!/[\ud800-\udfff]/.test(apFq),apFq.slice(0,300));
+   ok('Page images and Text export name no characters for the field (Text export never carried a field\u2019s text)',!/became/.test(q42piFq)&&!/became/.test(q42txFq),[q42piFq,q42txFq]);
+   /* (c) the safety net: a picture that can't be made is "?" and counted */
+   const fqNet=async(nm,val)=>{await fqSet([fqF('ffq1','text','fq',60,300,200,24,{value:val})]);await e17(()=>{__fp.picClear();__fp.picForce(true);});
+    try{return await fqS(nm,{});}finally{await e17(()=>__fp.picForce(false));}};
+   const q42rC=await fqNet('field-qnet.pdf','x'+q42EMJ+' y');
+   ok('with pictures failing, the field saves "x? y" and the note counts 1 character',/1 character[^|]*became/.test(q42rC.toast)&&fqDec(fqApAll(q42rC.F))==='x? y'&&fqT3(q42rC.F).length===0,[q42rC.toast,fqDec(fqApAll(q42rC.F)),fqT3(q42rC.F).length]);
+   await fqSet([fqF('ffq1','text','fq',60,300,200,24,{value:'x'+q42EMJ+' y'+'\u{1F601}'})]);
+   await e17(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__fp.picClear();__fp.picForce(true);});
+   let q42prNet='';
+   try{await e17(()=>__f.Print.run(__f.App.pages,72));q42prNet=await e17(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));}finally{await e17(()=>{__fp.picForce(false);window.dispatchEvent(new Event('afterprint'));});}
+   ok('Print with two failed pictures says "2 characters ... print as"',/2 characters[^|]*print as/.test(q42prNet),q42prNet);
+   /* (d) alignment, wrapping and auto size with pictures */
+   const q42mixed='x'+q42EMJ+' '+q42HAN+' y',fqA=[0,1,2].map(i=>fqF('fal'+i,'text','fa'+i,60,100+i*40,200,24,{value:q42mixed,align:i}));
+   await fqSet(fqA);
+   const q42rD=await fqS('field-align.pdf',{inkx:{boxes:[0,1,2].map(i=>[0,60,100+i*40,260,124+i*40])}});
+   const q42ix=q42rD.F.inkx||[],q42ed=i=>q42ix[i]?.file||{};
+   ok('left, centered and right fields place the q42mixed line by its real width: left ink at the left, the middle near the middle, the right edge at or before the padding',q42ed(0).l!=null&&q42ed(0).l<6&&Math.abs((q42ed(1).l+q42ed(1).r)/2-100)<6&&q42ed(2).r!=null&&q42ed(2).r<=198+1.5&&q42ed(2).r>=188,[q42ed(0),q42ed(1),q42ed(2)]);
+   const q42wr='x'+q42EMJ+' '+q42HAN+' y \u{1F601} hello world '+q42EMJ+' more words here';
+   await fqSet([fqF('fml1','multi','fm1',60,100,90,80,{value:q42wr})]);
+   const q42rM=await fqS('field-multi.pdf',{inkx:{boxes:[[0,60,100,150,180]]}}),q42apM=fqApAll(q42rM.F),q42bl=[...new Set([...q42apM.matchAll(/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/g)].map(m=>+m[2]))].sort((a,b)=>b-a);
+   ok('a narrow multi-line field wraps a line with pictures: at least two baselines about 1.15 times the size apart, the ink inside the padding, every picture in the font\u2019s map',q42bl.length>=2&&Math.abs((q42bl[0]-q42bl[1])-13.8)<1.5&&(q42rM.F.inkx?.[0]?.file?.r??999)<=88+1.5&&[q42EMJ,q42HAN,'\u{1F601}'].every(c=>fqTu(q42rM.F).includes(c)),[q42bl,q42rM.F.inkx?.[0]?.file,fqTu(q42rM.F)]);
+   await fqSet([fqF('fau1','text','fu1',60,100,200,24,{value:(q42EMJ+'\u{1F601}').repeat(14),size:0})]);
+   const q42rU=await fqS('field-auto.pdf',{inkx:{boxes:[[0,60,100,260,124]]}}),q42szs=[...fqApAll(q42rU.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
+   ok('an auto-sized field with 28 emoji shrinks below 12 pt and keeps its ink inside the box',q42szs.length&&Math.min(...q42szs)<12&&(q42rU.F.inkx?.[0]?.file?.r??999)<=198+1.5,[q42szs,q42rU.F.inkx?.[0]?.file]);
+   /* the rescale keeps the 4 pt floor (PV2) and counts a failed picture once (PV3) */
+   await fqSet([fqF('fau2','text','fu2',60,100,150,24,{value:'abcdefghij '.repeat(9)+q42EMJ+' end',size:0})]);
+   const q42rU2=await fqS('field-auto-floor.pdf',{}),q42sz2=[...fqApAll(q42rU2.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
+   ok('an auto-sized field of about 100 characters with an emoji stays at the 4 pt floor, no smaller',q42sz2.length>0&&Math.min(...q42sz2)>=3.99&&Math.min(...q42sz2)<=4.01,q42sz2);
+   await fqSet([fqF('fau3','text','fu3',60,100,200,24,{value:q42EMJ.repeat(9)+'\u{1F601}'.repeat(5),size:0})]);
+   await e17(()=>{__fp.picClear();__fp.picForce(true);});
+   let q42rN;try{q42rN=await fqS('field-auto-net.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
+   ok('an auto-sized field with 14 failed emoji counts each once in the note (a failed emoji is a narrower \u201C?\u201D, so this line is not rescaled)',/14 characters[^|]*became/.test(q42rN.toast),q42rN.toast);
+   /* a failed narrow picture is a wider "?": 40 dotless i measure about 133 pt at 12 pt and their 40 "?" about 267, past the 196 pt fit, so the line is
+      rescaled and mixedRuns runs twice; the note must still count 40 (80 without PV3's restore of the count) */
+   await fqSet([fqF('fau4','text','fu4',60,100,200,24,{value:'\u0131'.repeat(40),size:0})]);
+   await e17(()=>{__fp.picClear();__fp.picForce(true);});
+   let q42rN4;try{q42rN4=await fqS('field-auto-net4.pdf',{});}finally{await e17(()=>__fp.picForce(false));}
+   const q42sz4=[...fqApAll(q42rN4.F).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)].map(m=>+m[1]);
+   ok('an auto-sized field of 40 dotless i whose pictures fail is laid out at 12 pt, rescaled below it by their wider "?", and the note counts 40 characters, not 80 (PV3)',q42sz4.length>0&&Math.max(...q42sz4)===12&&Math.min(...q42sz4)<12&&/\b40 characters[^|]*became/.test(q42rN4.toast),[q42sz4,q42rN4.toast]);
+   /* (f) a turned field: colour inside its rectangle */
+   await fqSet([fqF('ftu1','text','ft1',300,236,150,22,{value:'x'+q42EMJ+' y',rot:270})]);
+   const q42rT=await fqS('field-turn.pdf',{px:[[0,364,174,386,320]]});
+   await fqSet([fqF('ftu1','text','ft1',300,236,150,22,{value:'x y',rot:270})]);
+   const q42rT0=await fqS('field-turn0.pdf',{px:[[0,364,174,386,320]]});
+   okPx('a field turned 270 with an emoji shows its colour inside its rectangle (the box is its footprint, x 364 to 386 and y 172 to 322, inset 2 pt along its length)',fqRB(q42rT.F.px?.[0])>fqRB(q42rT0.F.px?.[0])+3&&fqT3(q42rT.F).length===1,[q42rT.F.px,q42rT0.F.px]);
+   /* (j) NeedAppearances is neither added nor dropped, (k) below with formpic-na.pdf */
+   ok('a Folio-made field with an emoji does not set NeedAppearances',q42rA.F.na===false,q42rA.F.na);
    await e17(()=>{const p=__f.App.pages[0];__f.History.push('Remove');p.objs=[];__f.objsChanged(p);document.querySelectorAll('.toast').forEach(t=>t.remove());});
+   /* (e) the PDF's own fields */
+   {
+    const [q42fcFp]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+    await q42fcFp.setFiles(path.join(D7,'formpic.pdf'));
+    await p17.waitForFunction(()=>__f.App.docName==='formpic.pdf'&&__f.App.pages.length===1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
+    await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Picture fields');Object.assign(f.App.fields,{[p.src+':single']:o.s,[p.src+':comb']:o.c,[p.src+':pickpic']:o.pp,[p.src+':size']:'L'});
+     p.objs.push({id:'fpc1',type:'field',kind:'choice',name:'fpchoice',x:300,y:600,w:150,h:22,rot:0,bd:null,color:'#000000',opts:['x'+o.e,o.h],value:o.h,size:12});f.markDirty();f.objsChanged(p);},{s:'x'+q42EMJ+' '+q42HAN,c:'A'+q42EMJ+'1'+q42HAN,pp:'\u4E2D\u6587 text',e:q42EMJ,h:q42HAN});
+    if(process.env.SHOTS){/* the filled fields as they look on screen, in a normal and a very wide window (v1.4.2) */
+     const fg0=await e17(()=>__f.App.group);await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Shot fields');for(const [id,y,v] of [['fps1',90,'Caf\u00E9 '+o.e+' \u4E2D\u6587 \u0645\u0631\u062D\u0628\u0627'],['fps2',124,o.h+' '+o.e+' text']]) p.objs.push({id,type:'field',kind:'text',name:id,x:340,y,w:240,h:26,rot:0,bd:'#6B7A99',bg:'#ffffff',color:'#000000',value:v,align:0,size:14});f.markDirty();f.objsChanged(p);},{e:q42EMJ,h:q42HAN});await e17(()=>{__f.setGroup('sign');__f.Viewer.build();document.querySelectorAll('.toast').forEach(t=>t.remove());});await p17.waitForSelector('#pages .pf-v',{timeout:8000}).catch(()=>{});await p17.waitForTimeout(900);await SHOT(p17,'s-field-pictures.png');
+     const vpf=p17.viewportSize();await p17.setViewportSize({width:2400,height:vpf.height});await p17.waitForTimeout(900);await SHOT(p17,'s-field-pictures-wide.png');await p17.setViewportSize(vpf);await p17.waitForTimeout(500);await e17(g=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='fps1'&&o.id!=='fps2');__f.objsChanged(p);__f.setGroup(g);},fg0);}
+    const q42rE=await fqS('formpic-out.pdf',{px:[[0,74,88,134,108],[0,262,371,408,382],[0,104,248,132,268]],inkx:{boxes:[[0,104,248,132,268]]}});
+    const q42fdE=Object.fromEntries((q42rE.F.fields||[]).map(x=>[x.name,x]));
+    ok('the PDF\u2019s own fields keep their values: single, comb, the list box\u2019s selection, the dropdown\u2019s export value, and the Folio dropdown',q42fdE.single?.v==='x'+q42EMJ+' '+q42HAN&&q42fdE.comb?.v==='A'+q42EMJ+'1'+q42HAN&&q42fdE.pickpic?.v==='\u4E2D\u6587 text'&&q42fdE.size?.v==='L'&&q42fdE.fpchoice?.v===q42HAN,Object.values(q42fdE).map(x=>[x.name,x.v]));
+    const q42apE=q42rE.F.ap?.[0]||[],q42tuE=fqTu(q42rE.F);
+    ok('their appearances hold pictures: a Type3 font under the widgets whose ToUnicode has the emoji and the Han characters, and the comb has one Tm per cell',fqT3(q42rE.F).length>=1&&q42tuE.includes(q42EMJ)&&q42tuE.includes(q42HAN)&&[...q42apE.join('\n').matchAll(/ Tm /g)].length>=10,[fqT3(q42rE.F).length,q42tuE]);
+    okPx('pdfium shows the single field\u2019s emoji in colour, and the list box keeps its selected row\u2019s highlight',fqRB(q42rE.F.px?.[0])>8&&q42rE.F.px?.[1]&&q42rE.F.px[1][3]>q42rE.F.px[1][1]+20,q42rE.F.px);
+    const q42lb=q42apE.find(x=>x&&/0\.6 0\.75 0\.86 rg/.test(x))||'';
+    ok('the list box\u2019s own appearance writes its emoji and Han rows as pictures (a pool font set with Tf in its strings), with the selected row\u2019s highlight kept',/\/F[1-9]\d* [\d.]+ Tf/.test(q42lb)&&(q42lb.match(/ Tj/g)||[]).length>=3,q42lb.slice(0,400));
+    const q42ie=q42rE.F.inkx?.[0]?.file||{};
+    ok('a comb cell with an emoji has it centered in its cell',q42ie.l!=null&&Math.abs((q42ie.l+q42ie.r)/2-14)<4,q42ie);
+    /* each widget's own appearance (PV5): found by its rectangle, so the single field's pictures can't stand in for the comb's, the dropdown's or the Folio choice's */
+    /* shown: the strings the widget's own appearance writes in its pool fonts, decoded through the font each Tf names in that appearance's /Resources (apf) */
+    const q42own=(F,nm)=>{const fd=(F.fields||[]).find(x=>x.name===nm),r=fd?.w?.[0]?.r,i=(F.apr?.[0]||[]).findIndex(a=>r&&a.length===r.length&&a.every((v,k)=>Math.abs(v-r[k])<0.2)),t3=Object.values(F.t3||{}).filter(t=>(t.where||[]).includes('ap0.'+i));
+     const ap=i>=0?(F.ap?.[0]?.[i]||''):'',rn=i>=0?(F.apf?.[0]?.[i]||{}):{};let cur=null,shown='';
+     for(const m of ap.matchAll(/(\/[A-Za-z0-9]+)\s+[\d.]+\s+Tf|<([0-9a-fA-F]*)>\s*Tj/g)){if(m[1]) cur=rn[m[1]]?F.t3?.[rn[m[1]]]||null:null;else if(cur) shown+=(m[2].match(/../g)||[]).map(h=>cur.tu?.[String(parseInt(h,16))]??'\uFFFD').join('');}
+     return {i,ap,t3:t3.length,tu:t3.flatMap(t=>Object.values(t.tu||{})).join(''),shown};};
+    const q42oC=q42own(q42rE.F,'comb'),q42cTm=[...q42oC.ap.matchAll(/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/g)].map(m=>+m[1]);
+    ok('the comb field\u2019s own appearance sets a pool font and puts each of its four characters in its own 30 pt cell (one Tm per cell)',q42oC.i>=0&&/\/F[1-9]\d* [\d.]+ Tf/.test(q42oC.ap)&&q42oC.t3>=1&&q42cTm.length===4&&q42cTm.every((x,k)=>x>=30*k-0.01&&x<30*k+30),[q42oC.i,q42cTm,q42oC.ap.slice(0,300)]);
+    const q42oS=q42own(q42rE.F,'size'),q42oF=q42own(q42rE.F,'fpchoice');
+    ok('the dropdown\u2019s own appearance shows its label\u2019s emoji and Han character in its pool font with no "?" in /F0, and the Folio choice\u2019s own appearance its Han value (decoded from the strings each appearance writes, not the shared pool\u2019s whole map)',q42oS.i>=0&&q42oS.t3>=1&&q42oS.shown.includes(q42EMJ)&&q42oS.shown.includes(q42HAN)&&!fqDec(q42oS.ap).includes('?')&&q42oF.i>=0&&q42oF.t3>=1&&q42oF.shown.includes(q42HAN),[q42oS.shown,q42oF.shown,fqDec(q42oS.ap),q42oS.ap.slice(0,300)]);
+    /* the comb's emoji cell in colour, against the same cell with a plain value (a '?' or a missing picture is not yellow) */
+    await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Plain comb');f.App.fields[p.src+':comb']=o;f.markDirty();},'ABCD');
+    const q42rE0=await fqS('formpic-comb0.pdf',{px:[[0,104,248,132,268]]});
+    okPx('the comb field\u2019s emoji cell shows the emoji in colour in pdfium, where the same cell with a plain letter does not',fqRB(q42rE.F.px?.[2])>fqRB(q42rE0.F.px?.[0])+3,[q42rE.F.px?.[2],q42rE0.F.px?.[0]]);
+    /* (g) the saved file re-opened */
+    const [q42fcRe]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+    await q42fcRe.setFiles(q42rE.fp);
+    await p17.waitForFunction(()=>__f.App.docName==='formpic-out.pdf'&&__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:15000});await p17.waitForTimeout(1200);
+    const q42rb=await e17(async()=>{const p=__f.App.pages[0],m=await __f.FieldModel.get(p);return Object.fromEntries((m?.fields||[]).map(x=>[x.name,x.orig]));});
+    ok('Folio reads the values back from the saved file',q42rb.single==='x'+q42EMJ+' '+q42HAN&&q42rb.comb==='A'+q42EMJ+'1'+q42HAN&&q42rb.size==='L',q42rb);
+    const q42inkRe=await e17(()=>{const c=document.querySelector('#pages .pw canvas'),k=c.width/612,x=c.getContext('2d'),d=x.getImageData(Math.round(74*k),Math.round(88*k),Math.round(60*k),Math.round(20*k)).data;let ink=0,col=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]<600) ink++;if(d[i]>180&&d[i+1]>150&&d[i+2]<120) col++;}return {ink,col};});
+    okPx('PDF.js draws the saved appearance: ink and the emoji\u2019s colour inside the single field',q42inkRe.ink>20&&q42inkRe.col>5,q42inkRe);
+    /* a fresh pdfjsLib render of the saved bytes in the default annotation mode (W7(g)'s second check): ink and the emoji's colour inside the single field */
+    const q42pj=await e17(async b64=>{try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+     const pd=await pdfjsLib.getDocument({data:u}).promise,pg=await pd.getPage(1),vp=pg.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d',{willReadFrequently:true});
+     cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:cx,viewport:vp}).promise;
+     const d=cx.getImageData(74,88,60,20).data;let ink=0,col=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]<600) ink++;if(d[i]>180&&d[i+1]>150&&d[i+2]<120) col++;}return {ink,col};}catch(e){return {err:String(e)};}},fs.readFileSync(q42rE.fp).toString('base64'));
+    okPx('a fresh PDF.js render of the saved bytes (default annotation mode) has ink and the emoji\u2019s colour inside the single field',q42pj.ink>20&&q42pj.col>5,q42pj);
+    /* (i) a second copy of the form inserted: its own field single_2 gets pictures too */
+    await e17(async()=>{const b=await (await fetch('formpic.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'formpic.pdf',{type:'application/pdf'}),1);});
+    await p17.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:15000});
+    await e17(o=>{const f=__f,c=f.App.pages[1];f.History.push('Second copy');f.App.fields[c.src+':single']=o;f.markDirty();},'y'+q42EMJ+' '+q42HAN);
+    const q42rI=await fqS('formpic-two.pdf',{});
+    const q42sg2=(q42rI.F.fields||[]).find(x=>x.name==='single_2');
+    ok('a second inserted copy of the form: its field single_2 holds the value and its appearance has a Type3 font',q42sg2?.v==='y'+q42EMJ+' '+q42HAN&&Object.values(q42rI.F.t3||{}).some(x=>(x.where||[]).some(w=>/^ap1\./.test(w))),[q42sg2?.v,Object.values(q42rI.F.t3||{}).map(x=>x.where)]);
+    /* (h) Split and Extract keep the pictures */
+    await e17(()=>{__f.Out.split();});await p17.waitForSelector('.dlg input[type="number"]');await p17.waitForTimeout(100);
+    const [q42dlS]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('.dlg footer .btn.primary')]);
+    const q42fS=path.join(D7,'formpic-split.zip');await q42dlS.saveAs(q42fS);
+    const q42partS=path.join(D7,'formpic-part.pdf');
+    PYX(['-c','import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);n=sorted(z.namelist())[-1];open(sys.argv[2],"wb").write(z.read(n))',q42fS,q42partS]);
+    const q42FS=facts(q42partS,{t3:1,forms:true});
+    ok('a split part keeps the field’s pictures: a Type3 font under its appearance with the emoji in its map',fqT3(q42FS).length>=1&&fqTu(q42FS).includes(q42EMJ),[fqT3(q42FS).length,fqTu(q42FS)]);
+    const q42dlX=p17.waitForEvent('download',{timeout:30000});
+    await e17(()=>{__f.Out.extract([__f.App.pages[1]]);});await p17.waitForSelector('.dlg footer .btn.primary');await p17.waitForTimeout(300);await p17.click('.dlg footer .btn.primary');
+    const q42fX=path.join(D7,'formpic-extract.pdf');await (await q42dlX).saveAs(q42fX);
+    const q42FX=facts(q42fX,{t3:1,forms:true});
+    ok('an extracted page keeps the field’s pictures',fqT3(q42FX).length>=1&&fqTu(q42FX).includes(q42EMJ),[fqT3(q42FX).length,fqTu(q42FX)]);
+    /* (k) NeedAppearances is neither added nor dropped */
+    ok('the formpic save has NeedAppearances unset',q42rE.F.na===false&&q42rI.F.na===false,[q42rE.F.na,q42rI.F.na]);
+    const [q42fcNa]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+    await q42fcNa.setFiles(path.join(D7,'formpic-na.pdf'));
+    await p17.waitForFunction(()=>__f.App.docName==='formpic-na.pdf'&&__f.App.pages.length===1,null,{timeout:15000});await p17.waitForTimeout(500);
+    await e17(o=>{const f=__f,p=f.App.pages[0];f.History.push('Na');f.App.fields[p.src+':single']=o;f.markDirty();},'z'+q42EMJ);
+    const q42rNa=await fqS('formpic-na-out.pdf',{});
+    ok('a file that already has NeedAppearances keeps it (a documented limit: viewers redraw its fields from /V)',q42rNa.F.na===true,q42rNa.F.na);
+    /* (l) hang guard: 30 distinct Han characters in a multi-line field save in a short time */
+    const [q42fcHg]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
+    await q42fcHg.setFiles(path.join(D7,'formpic.pdf'));
+    await p17.waitForFunction(()=>__f.App.docName==='formpic.pdf'&&__f.App.pages.length===1,null,{timeout:15000});await p17.waitForTimeout(500);
+    await e17(()=>{const f=__f,p=f.App.pages[0];f.History.push('Han');f.App.fields[p.src+':multi']=Array.from({length:30},(_,i)=>String.fromCodePoint(0x4E00+i*7)).join('');f.markDirty();});
+    const q42t0Hg=Date.now(),q42rHg=await fqS('formpic-han.pdf',{});
+    ok('hang guard: a multi-line field with 30 distinct Han characters saves in under 15 seconds, as pictures',Date.now()-q42t0Hg<15000&&fqT3(q42rHg.F).length>=1,[Date.now()-q42t0Hg,fqT3(q42rHg.F).length]);
+   }
   }
   /* ----- Writer-driven reader cases (v1.4.1, B7b): the lines a user types, saved by the writer and read back by pdfium and PDF.js; the same file is the checkpoint sample ----- */
   {
@@ -5100,6 +5260,69 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    {const tU=s=>rdStreams(R5.f2).filter(z=>new RegExp('<(?:[0-9A-F]{4})*'+s+'(?:[0-9A-F]{4})*>','i').test(z)).length,t2=String(R5.F2.text?.[0]||'');
     ok('the vowelled Arabic word and the Hindi word with an anusvara are marked in the middle, short of the end of their advance: the setup found both boxes',!!R5.bz&&!!R5.be&&/Nu/.test(t2)&&/La/.test(t2),[R5.bz,R5.be,t2.slice(0,80)]);
     ok('a mark on the head of a split picture takes its tail too: no ToUnicode entry holds the marks, the Arabic base letters or the anusvara, and pdfium reads none of the two words',tU('064E')===0&&tU('064B')===0&&tU('0902')===0&&!t2.includes('\u064E')&&!t2.includes('\u0902')&&!t2.includes('\u0645')&&!t2.includes('\u0939')&&/Mu/.test(t2)&&/Ka/.test(t2),[tU('064E'),tU('064B'),tU('0902'),t2.slice(0,100)]);}
+   /* ----- A replaced field value's old pictures (v1.4.2, F8, R1 to R3) ----- */
+   {
+    const fo42EM='\u{1F600}',fo42ZH='\u4E2D',fo42AR='\u0645\u0631\u062D\u0628\u0627',fo42JA='\u65E5\u672C',fo42Val='x'+fo42EM+' '+fo42ZH+' y';
+    const fo42In=(fp,t)=>{const h=rdHex(t);return rdStreams(fp).filter(z=>new RegExp('<(?:[0-9A-F]{4})*'+h+'(?:[0-9A-F]{4})*>','i').test(z)).length;};
+    /* the first file: a pictured Arabic word on page 1 (and a Japanese word to mark), a Folio text field with emoji and Chinese on page fp (0 or 1) */
+    const fo42Make=async(tag,fp,ja,own)=>{
+     await rdOpen(path.join(D7,own?'pages-ownfont.pdf':'pages.pdf'),6);
+     await e17(([A,J,V,F])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+      const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+      P[0].objs=[mk(P[0],'Alpha '+A,220)];if(J) P[0].objs.push(mk(P[0],'Zeta '+J,300));
+      P[F].objs.push({id:'fo42f',type:'field',kind:'text',name:'fo42',value:V,x:60,y:500,w:300,h:26,rot:0,bd:null,bg:'#ffffff',color:'#000000',size:14});
+      f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[F]);},[fo42AR,ja?fo42JA:null,fo42Val,fp]);
+     await p17.waitForTimeout(500);
+     const f1=await rdSave('fo42-'+tag+'-1.pdf');return {f1,F1:facts(f1,{t3:1,chars:1,text:1})};};
+    const fo42Leak=(A,f2,F2)=>{const cs=[fo42EM,fo42ZH].map(c=>rdCodes(A.F1,c)[0]),t3=Object.values(F2.t3||{});
+     return {cs,img:t3.flatMap(t=>cs.map(c=>t.glyphs&&t.glyphs[String(c)]&&t.glyphs[String(c)].img)).filter(Boolean).length,tu:[fo42EM,fo42ZH].map(c=>fo42In(f2,c)),ar:fo42In(f2,'\u0645'),arImg:t3.some(t=>Object.values(t.glyphs||{}).some(g=>g.img))};};
+    const fo42Ok=L=>L.cs.every(c=>c!=null)&&L.img===0&&L.tu.every(n=>n===0)&&L.ar>=1&&L.arImg;
+    const fo42Set=async(pi,v)=>{await e17(([i,v])=>{const f=__f,p=f.App.pages[i];f.History.push('Value');f.App.fields[p.src+':fo42']=v;f.markDirty();},[pi,v]);};
+    /* the first save is checked to hold what the rows then look for */
+    const fo42A1=await fo42Make('one',0,false);
+    ok('set-up for F8: the first file holds the field\u2019s emoji and Chinese in a pool its page text shares (a ToUnicode entry for each, a Type3 font listed by the page and the widget)',[fo42EM,fo42ZH].every(c=>fo42In(fo42A1.f1,c)>=1)&&Object.values(fo42A1.F1.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).some(w=>/^ap0\./.test(w))),[Object.values(fo42A1.F1.t3||{}).map(t=>t.where),fo42In(fo42A1.f1,fo42EM)]);
+    /* (m) the value replaced with a plain one */
+    await rdOpen(fo42A1.f1,6);await fo42Set(0,'plain');await p17.waitForTimeout(300);
+    {const f2=await rdSave('fo42-one-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1,ap:1,forms:true}),L=fo42Leak(fo42A1,f2,F2);
+     ok('a re-opened field whose value is replaced with a plain one leaves none of its old pictures in the file (m): no ToUnicode entry holds the emoji or the Chinese, no Type3 font has a picture for their codes, and the page text\u2019s pictures still draw',fo42Ok(L)&&!Object.values(F2.t3||{}).some(t=>(t.where||[]).some(w=>/^ap0\./.test(w))),[L,Object.values(F2.t3||{}).map(t=>t.where)]);}
+    /* (m2) a mark elsewhere on the page over pictured text: the redaction's copy of the pool font loses the old codes too */
+    const fo42A2=await fo42Make('two',0,true);
+    await rdOpen(fo42A2.f1,6);
+    {const v=await e17(()=>__f.App.pages[0].view),bj=rdBox(fo42A2.F1,0,fo42JA,v);
+     await fo42Set(0,'plain');
+     await e17(b=>{const f=__f,P=f.App.pages;f.History.push('Mark');P[0].objs.push({id:'fo42m',type:'redbox',rot:0,...b});f.objsChanged(P[0]);},bj);await p17.waitForTimeout(400);
+     const f2=await rdSave('fo42-two-2.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(fo42A2,f2,F2),t2=String(F2.text?.[0]||'');
+     ok('the same with a mark over other pictured text on that page (m2): the copy of the pool font the redaction made loses the old value\u2019s pictures too, and the marked word is gone',!!bj&&fo42Ok(L)&&fo42In(f2,fo42JA[0])===0&&!t2.includes(fo42JA)&&/Alpha/.test(t2),[L,bj,t2.slice(0,80)]);}
+    /* (m3) a widget whose page is left out of the save, and a field a field object took over: their old pictures leave the pool font as well */
+    const fo42A3=await fo42Make('three',1,false,true);
+    ok('set-up for m3: the field on page 2 and the text on page 1 share one pool font, and the field\u2019s page does not list it (its own /Font dictionary), so only the page walk through its widgets finds the codes',Object.values(fo42A3.F1.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).some(w=>/^ap1\./.test(w))&&!(t.where||[]).includes('page1')),Object.values(fo42A3.F1.t3||{}).map(t=>t.where));
+    await rdOpen(fo42A3.f1,6);await p17.waitForTimeout(300);
+    {const B=await e17(async()=>{const r=await __f.Out.build([__f.App.pages[0]],'Extracting');return [...r.bytes];}),f2=path.join(D7,'fo42-three-2.pdf');fs.writeFileSync(f2,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
+     const F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(fo42A3,f2,F2);
+     ok('Extract of page 1 of a re-opened file whose field is on page 2 (m3): the left-out widget\u2019s pictures leave the shared pool font',fo42Ok(L),L);}
+    await rdOpen(fo42A1.f1,6);await p17.waitForTimeout(300);
+    await e17(async()=>{const f=__f,p=f.App.pages[0],m=await f.FieldModel.get(p);f.setGroup('forms');
+     const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+     __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='fo42'));
+     for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+     __fi.FormTake.now=now0;f.History.push('Value');const o=p.objs.find(x=>x.type==='field'&&x.name==='fo42');o.value='plain';f.objsChanged(p);f.setGroup('edit');});
+    await p17.waitForTimeout(400);
+    {const f2=await rdSave('fo42-three-3.pdf'),F2=facts(f2,{t3:1,chars:1,text:1}),L=fo42Leak(fo42A1,f2,F2);
+     ok('a field a field object took over, with a plain value (m3): the old widget\u2019s pictures leave the pool font',fo42Ok(L),L);}
+    /* (m4) the pool font is cleared twice in one build (a left-out page's word first, the field's old value second): the second pass must not bring the first one's text back */
+    await rdOpen(path.join(D7,'pages.pdf'),6);
+    await e17(([A,J,V])=>{const f=__f,P=f.App.pages;f.History.push('Words');
+     const mk=(p,t,y)=>{const o=__fi.mkText(p,t,true);Object.assign(o,{size:20,x:60,y,font:'sans',color:'#000000'});o.w=420;o.h=f.layoutText(o).H;return o;};
+     P[0].objs=[mk(P[0],'Zeta '+J,300)];P[1].objs=[mk(P[1],'Alpha '+A,220),{id:'fo42f',type:'field',kind:'text',name:'fo42',value:V,x:60,y:500,w:300,h:26,rot:0,bd:null,bg:'#ffffff',color:'#000000',size:14}];
+     f.markDirty();f.objsChanged(P[0]);f.objsChanged(P[1]);},[fo42AR,fo42JA,fo42Val]);
+    await p17.waitForTimeout(500);
+    const f4a=await rdSave('fo42-four-1.pdf'),F4a=facts(f4a,{t3:1,chars:1,text:1});
+    ok('set-up for m4: the page to leave out, the kept page\u2019s text and the field share one pool font, and the file maps the Japanese word',Object.values(F4a.t3||{}).some(t=>(t.where||[]).includes('page0')&&(t.where||[]).includes('page1')&&(t.where||[]).some(w=>/^ap1\./.test(w)))&&fo42In(f4a,fo42JA[0])>=1,[Object.values(F4a.t3||{}).map(t=>t.where),fo42In(f4a,fo42JA[0])]);
+    await rdOpen(f4a,6);await fo42Set(1,'plain');await p17.waitForTimeout(300);
+    {const B=await e17(async()=>{const r=await __f.Out.build(__f.App.pages.slice(1),'Extracting');return [...r.bytes];}),f4b=path.join(D7,'fo42-four-2.pdf');fs.writeFileSync(f4b,Buffer.from(B));await e17(()=>{__f.App.dirty=false;});
+     const F4b=facts(f4b,{t3:1,chars:1,text:1}),t4=String(F4b.text?.[0]||'');
+     ok('a field whose old value had pictures, in a build that also leaves out a pictured page (m4): no ToUnicode maps the left-out page\u2019s Japanese or the old emoji and Chinese, and the kept page\u2019s Arabic and text still extract',fo42In(f4b,fo42JA[0])===0&&fo42In(f4b,fo42JA[1])===0&&fo42In(f4b,fo42EM)===0&&fo42In(f4b,fo42ZH)===0&&fo42In(f4b,'\u0645')>=1&&/Alpha/.test(t4),[fo42In(f4b,fo42JA[0]),fo42In(f4b,fo42EM),fo42In(f4b,'\u0645'),t4.slice(0,60)]);}
+   }
    if(process.env.SHOTS){await e17(()=>{});await SHOT(p17,'s-picture-redaction.png');}
   }
   /* ----- Size and time (v1.4.1, E4): 300 distinct Han characters, a long Arabic line, and a stretch too wide to draw ----- */
