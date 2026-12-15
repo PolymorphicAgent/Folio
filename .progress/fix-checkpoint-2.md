@@ -49,8 +49,18 @@ Suites: unit, server, deploy, browser part runs while working; the full suite in
 - Group B (B1 to B3) built: `Drag.abortAll()` (objects.js; `Drag.pre` hooks, `Drag.extra` set for the sortable grids) called in park (twice), _close's front branch and resetDoc; `ent`/`History.revert(ent)`/`drop(ent)` in each listed drag; Crop's cancels guard `this.on!==S`; the Eraser marks its drag dead through `Drag.pre`. D6e recorded in decisions.md and extending.md. B4 rows written (part 3: 251 pass, the text-width row needed a taller box: a text box's height follows its lines).
 - B4 checked: part 3 passes (252) on the built tree; mutation (abortAll returning at once in dist) fails all 12 drag rows (240 passed, 12 failed); part 2 (M16) passed earlier (fix-checkpoint-2-p2.log).
 
+## Review round 1
+The Opus review (helpers/v161_review.md in the main session's folder) found no must-fix defect: one wrong sentence in deploy/README.md and five nits, all to be fixed. The findings and the main session's decisions are in its scratchpad file rv161_r1_fixes.md (the fix agents get its path).
+- [ ] V1 deploy/README.md: the hash names the "Release vX" commit; every other description agrees
+- [ ] V2 CLAUDE.md's Merging bullet in the order things happen; roadmap.md's step 5
+- [ ] V3 files.md: folioCommit and Home.version (home.js row), the report's build detail (feedback.js row)
+- [ ] V6 dragBox and the Zoom tool's box end on Drag.abortAll (Drag.extra); other drags outside Drag.track listed; rows
+- [ ] V5 a drag row with autosave on (park's second abort); resetDoc's backstop if cheap
+- [ ] V4 unit rows for build.sh's git path on a scratch repository
+- [ ] Suites (unit, server, browser part 3 in modes 3 and 5) and docs
+
 ## Next step
-Opus review (main session).
+Review round 1: group A (V1 to V3), then group B (V6, V5, V4).
 
 Wrap-up done (2026-12-15, at bd561c9): unit 816 passed, server 64 passed, deploy 112 passed, browser mode 3 full run 1504 passed, 0 failed (none known); mode 5 part 3 (holds all new and changed checks) 252 passed. Docs checked against the final code: nothing missing.
 
