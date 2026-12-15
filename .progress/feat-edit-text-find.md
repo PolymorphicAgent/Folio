@@ -183,6 +183,8 @@ Suites: unit, server and browser part runs while working; the full browser suite
 
 - 3d: smoke.js's shotsFnd saves the two Find shots at 1500 and 2560 px, light and dark, with SHOTS=1 (shot-find-across-edit-<w>-<theme>.png, shot-find-turned-text-...). Part 1 passed (547).
 
+- Check of step 3: docs/testing.md had no v1.7.2 entry and status.md's Export line didn't mention the Text export sentence: both added. The Text export rows fail on the old export.js (3 fail) and pass on the new (part 2: 750 passed). Shots looked right.
+
 ## Next step
 The full browser run at the end of the lane (both PDF.js modes), then the main session's merge preparation.
 
