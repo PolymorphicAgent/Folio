@@ -789,6 +789,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await pEtf.click('.selbar [aria-label="Underline"]');await wEtf(200);
   const mEtfb=(await objsEtf()).at(-1);
   ok('Underline across a one-letter gap: two quads, the letter left out',mEtfb.kind==='ul'&&!/flat/.test(mEtfb.sel)&&/^Costs stayed f/.test(mEtfb.sel)&&mEtfb.q.length===2&&mEtfb.q[1][0]>mEtfb.q[0][2]+0.3,mEtfb);
+  /* Firefox splits a selection around the covered text into several ranges (Chromium keeps one): a stand-in selection of two real ranges */
+  const mEtfs=await eEtf(async()=>{
+    const v=__f.Viewer.views.get(__f.App.pages[0].id),sp=[...v.layers.text.querySelectorAll('span')].find(s=>/^Revenue grew/.test(s.textContent)),tn=[];
+    const w=document.createTreeWalker(sp,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()) tn.push(n);
+    const r1=document.createRange(),r2=document.createRange(),a=tn[0],c=tn[tn.length-1];
+    r1.setStart(a,0);r1.setEnd(a,a.length);r2.setStart(c,0);r2.setEnd(c,c.length);
+    const rs=[r1,r2],fake={rangeCount:2,isCollapsed:false,anchorNode:a,focusNode:c,getRangeAt:i=>rs[i]};
+    const n0=__f.App.pages[0].objs.length;
+    await __f.markRange(__f.selRange(fake),'hl');
+    const o=__f.App.pages[0].objs.at(-1);
+    return {added:__f.App.pages[0].objs.length-n0,kind:o.kind,sel:o.sel,q:o.q&&o.q.map(q=>q.slice(0,4)),nodes:tn.length};
+  });
+  ok('a selection split into two ranges (Firefox) marks both parts, the covered text left out',mEtfs.added===1&&mEtfs.kind==='hl'&&mEtfs.nodes>=2&&/^Revenue grew twe/.test(mEtfs.sel)&&/percent compared/.test(mEtfs.sel)&&!/lve|twelve/.test(mEtfs.sel)&&mEtfs.q.length===2,mEtfs);
   /* the Highlight tool's own drag */
   await pEtf.click('#rail [data-group="comment"]');await pEtf.click('#strip [data-tool="highlight"]');
   await dragEtf([rvEtf.x0+1,rvEtf.y],[rvEtf.x1-1,rvEtf.y]);
@@ -963,6 +976,24 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
   const hmG=await eFnd2(()=>[0,1].map(i=>__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo|zzz/.test(o.text)).length));
   ok('a mark whose text changed, and a mark drawn by hand, still delete the object under them',hmG.join()==='0,0',hmG);
+  /* Find's marks and a hand mark in one box: judged before the cut, not against the reflowed text */
+  const mkG=async(hand)=>{
+    await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);});
+    await fnd2('alpha');
+    await eFnd2(h=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+      const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
+      p.objs.push({id:'hm10',type:'redact',x:x0,y:y0,w:Math.max(...xs)-x0,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},hand);
+    const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
+    if(pre!==2) return ['no ot marks',pre];
+    await eFnd2(()=>{__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');await pFnd2.click('.dlg footer .btn.danger');
+    await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+    return eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.id==='alp2').map(o=>o.text));
+  };
+  const hnG1=await mkG('charlie');
+  ok('Find\u2019s marks and a hand mark over a word that stays: the box is deleted, its other words don\u2019t slide out from under the mark',hnG1.length===0,hnG1);
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG2=await mkG('alpha');
+  ok('Find\u2019s marks and a hand mark over a word that is cut anyway: the box keeps its other words',hnG2.length===1&&hnG2[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG2);
   await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});
 
   /* ----- Creating form fields, filling them, stamps ----- */

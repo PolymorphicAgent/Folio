@@ -399,6 +399,18 @@ function mkMarkup(kind,Q){
 }
 const inTextLayer=n=>!!(n&&(n.nodeType===1?n:n.parentElement)?.closest?.('.textLayer'));
 const selInText=s=>!!(s&&s.rangeCount&&!s.isCollapsed&&(inTextLayer(s.anchorNode)||inTextLayer(s.focusNode)));
+/* One range over the whole selection: Firefox splits a selection around text that can't be selected (the covered text of an edit) into several ranges */
+function selRange(s){
+  const r0=s.getRangeAt(0);
+  if(s.rangeCount<2) return r0;
+  const r=r0.cloneRange();
+  for(let i=1;i<s.rangeCount;i++){
+    const x=s.getRangeAt(i);
+    if(x.compareBoundaryPoints(Range.START_TO_START,r)<0) r.setStart(x.startContainer,x.startOffset);
+    if(x.compareBoundaryPoints(Range.END_TO_END,r)>0) r.setEnd(x.endContainer,x.endOffset);
+  }
+  return r;
+}
 /* Turn the browser's text selection into markup, one comment per page it touches */
 async function markRange(range,kind){
   const made=[];
@@ -478,7 +490,7 @@ function markTool(id,kind,key){
       status(kind==='hl'?'Drag across text to highlight it, or drag anywhere else to highlight an area.':`Drag across text to ${kind==='ul'?'underline':'strike through'} it.`);
       for(const v of Viewer.views.values()) if(v.visible&&(v.p.src!=null||TextModel.has(v.p))) TextModel.get(v.p);
       const s=getSelection();
-      if(selInText(s)) markRange(s.getRangeAt(0),kind);
+      if(selInText(s)) markRange(selRange(s),kind);
     },
     leave(){status('');},
     down(e,hit){markDown(e,hit,kind);}
@@ -967,7 +979,7 @@ const SelBar={
   show(){
     const s=getSelection();
     if(App.tool!=='select'||Dialog.stack.length||!selInText(s)){this.hide();return;}
-    const rs=[...s.getRangeAt(0).getClientRects()].filter(r=>r.width>0&&r.height>0);
+    const rs=[...selRange(s).getClientRects()].filter(r=>r.width>0&&r.height>0);
     if(!rs.length){this.hide();return;}
     if(!this.el) this.build();
     const e=this.el;
@@ -978,7 +990,7 @@ const SelBar={
     e.style.left=clamp((L+R)/2-bw/2,8,innerWidth-bw-8)+'px';e.style.top=clamp(y,8,innerHeight-bh-8)+'px';
   },
   hide(){if(this.el) this.el.hidden=true;},
-  run(kind){const s=getSelection();if(selInText(s)) markRange(s.getRangeAt(0),kind);else this.hide();},
+  run(kind){const s=getSelection();if(selInText(s)) markRange(selRange(s),kind);else this.hide();},
   copy(){
     let ok=false;
     try{ok=document.execCommand('copy');}catch(e){}

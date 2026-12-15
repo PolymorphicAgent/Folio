@@ -77,12 +77,17 @@ function rangeSegs(T,a,b){
   }
   return segs;
 }
-/* text without the given [a, b) ranges (merged, widened to whole grapheme clusters), cut from the highest down */
-function cutRanges(text,ranges){
+/* the given [a, b) ranges of a text, merged and widened to whole grapheme clusters, sorted */
+function cutSpans(text,ranges){
   const B=new Set(graphemeBounds(text)),n=text.length;
   const R=ranges.map(([a,b])=>{a=Math.max(0,Math.min(n,a));b=Math.max(0,Math.min(n,b));while(a>0&&!B.has(a)) a--;while(b<n&&!B.has(b)) b++;return [a,b];})
     .filter(r=>r[1]>r[0]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]),M=[];
   for(const r of R){const L=M[M.length-1];if(L&&r[0]<=L[1]) L[1]=Math.max(L[1],r[1]);else M.push([...r]);}
+  return M;
+}
+/* text without the given [a, b) ranges (merged, widened to whole grapheme clusters), cut from the highest down */
+function cutRanges(text,ranges){
+  const M=cutSpans(text,ranges);
   let out=text;
   for(let i=M.length-1;i>=0;i--) out=out.slice(0,M[i][0])+out.slice(M[i][1]);
   return out;
@@ -411,6 +416,8 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
+/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
+function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   markHits(){
