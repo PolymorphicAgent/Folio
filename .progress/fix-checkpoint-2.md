@@ -28,12 +28,12 @@
 ## Checklist
 
 Group A, the version:
-- [ ] A1 build.sh's stamp (D1, D2, the root page's refusal) and split_html.py (D2)
-- [ ] A2 the home page line (D3), its CSS immediately before the `/* @@CSS */` marker, and the contextmenu exception
-- [ ] A3 the feedback report's build detail (D4); smoke.js's two rows that pin `details.build` to a bare version (around 8832, the preview, and around 8920, what the stub server received) accept the optional ` (hash)` and require it to equal the page's own FOLIO_COMMIT when it has one: they become the D4 check
-- [ ] A4 deploy/update.sh prints the page's version and stamp after the pull (D5); tests/deploy/test-update.sh's stand-in page and check; run the deploy test
-- [ ] A5 docs: decisions.md (the user's request, and Claude's choices D1 to D5, with what the hash means); status.md (the home page shows the version and commit); files.md (build.sh's stamp, split_html.py); CLAUDE.md's Merging bullet (D5, the refusal) and the folio.html row; README (one line: what the hash is); deploy/README.md (the printed line); testing.md (the new checks; mutation and preview builds from archive copies pass FOLIO_COMMIT); the roadmap: a section "### v1.6.1 What checkpoint 2 found (fix/checkpoint-2)" right after the Checkpoint 2 section (the user's testing above, then the items, as v1.3.2's), and on the final checkpoint's list a line for what checkpoint 2's light test didn't reach (other viewers with form-field pictures and measurements, IME and the emoji panel, touch and stylus Measure, Firefox on the user's machine)
-- [ ] A6 checks. Unit (self-contained, no dependency on dist): build into a temporary file with `FOLIO_COMMIT=0000000 bash build.sh <tmp>`, split it with split_html.py into a temporary folder, and require every src file and head.html to come back exactly, with the stamp line in the page and not in head.html; a second run with `FOLIO_COMMIT=bogus` must fail; an older page without the line still splits. Browser (mode 3 and mode 5; read FOLIO_BUILD from src/feedback.js in Node and FOLIO_COMMIT from dist/folio.html's stamp line, since page.evaluate can't see FOLIO_BUILD in mode 5): the home page's last line reads "Folio <FOLIO_BUILD> · <stamp>" and is below #hdocs; the stamp is non-empty and its hash is a commit of the repository (`git cat-file -e <hash>^{commit}`); its computed user-select is text. With SHOTS=1, the home page's bottom at 1500 and 2560 px, light and dark. Each check fails without its change.
+- [x] A1 build.sh's stamp (D1, D2, the root page's refusal) and split_html.py (D2)
+- [x] A2 the home page line (D3), its CSS immediately before the `/* @@CSS */` marker, and the contextmenu exception
+- [x] A3 the feedback report's build detail (D4); smoke.js's two rows that pin `details.build` to a bare version (around 8832, the preview, and around 8920, what the stub server received) accept the optional ` (hash)` and require it to equal the page's own FOLIO_COMMIT when it has one: they become the D4 check
+- [x] A4 deploy/update.sh prints the page's version and stamp after the pull (D5); tests/deploy/test-update.sh's stand-in page and check; run the deploy test
+- [x] A5 docs: decisions.md (the user's request, and Claude's choices D1 to D5, with what the hash means); status.md (the home page shows the version and commit); files.md (build.sh's stamp, split_html.py); CLAUDE.md's Merging bullet (D5, the refusal) and the folio.html row; README (one line: what the hash is); deploy/README.md (the printed line); testing.md (the new checks; mutation and preview builds from archive copies pass FOLIO_COMMIT); the roadmap: a section "### v1.6.1 What checkpoint 2 found (fix/checkpoint-2)" right after the Checkpoint 2 section (the user's testing above, then the items, as v1.3.2's), and on the final checkpoint's list a line for what checkpoint 2's light test didn't reach (other viewers with form-field pictures and measurements, IME and the emoji panel, touch and stylus Measure, Firefox on the user's machine)
+- [x] A6 checks. Unit (self-contained, no dependency on dist): build into a temporary file with `FOLIO_COMMIT=0000000 bash build.sh <tmp>`, split it with split_html.py into a temporary folder, and require every src file and head.html to come back exactly, with the stamp line in the page and not in head.html; a second run with `FOLIO_COMMIT=bogus` must fail; an older page without the line still splits. Browser (mode 3 and mode 5; read FOLIO_BUILD from src/feedback.js in Node and FOLIO_COMMIT from dist/folio.html's stamp line, since page.evaluate can't see FOLIO_BUILD in mode 5): the home page's last line reads "Folio <FOLIO_BUILD> · <stamp>" and is below #hdocs; the stamp is non-empty and its hash is a commit of the repository (`git cat-file -e <hash>^{commit}`); its computed user-select is text. With SHOTS=1, the home page's bottom at 1500 and 2560 px, light and dark. Each check fails without its change.
 
 Group B, R-drag-1:
 - [ ] B1 the aborts of D6a (park twice, _close, resetDoc) and Crop's cancels safe without `this.on`
@@ -43,7 +43,13 @@ Group B, R-drag-1:
 
 Suites: unit, server, deploy, browser part runs while working; the full suite in both modes at the release. Landing: no tour change (no new tool); no new key, so the shortcut sheet is unchanged; screenshots as in A6.
 
+## Done
+- Group A checks: unit 816 + stamp rows pass, deploy test 112 pass, browser part 3 passes in mode 3 and mode 5 (240 each). Not run: parts 1 and 2 (untouched by A except nothing).
+- Group A (A1 to A6) built and committed: build.sh stamp and split_html (A1), home page line `#hver` in home.js (`Home.version`, `folioCommit()` also used by feedback.js), contextmenu exception, update.sh's "The page says ..." line, docs, unit/deploy/browser rows. Choice: the version line is a plain `p.hm-ver` after #hdocs, the hash in a span with the tooltip.
+
 ## Next step
+Group B (B1 to B4), by the next agent. (Group A's part 3 browser run is recorded below if it finished.)
+
 The lane (main session's workflow): group A, then group B, each with an independent check, then the suites and an Opus review.
 
 ## Gotchas

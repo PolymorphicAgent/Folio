@@ -11,6 +11,10 @@ const SHOTS_DIR=process.env.SHOTS_DIR||path.join(E.commonRoot(),'tests','.cache'
 if(process.env.SHOTS) console.log('screenshots go to',SHOTS_DIR);
 const SHOT=async(pg,name,o={})=>{if(!process.env.SHOTS) return;fs.mkdirSync(SHOTS_DIR,{recursive:true});await pg.screenshot({path:path.join(SHOTS_DIR,name),...o});};
 const HP=process.env.FOLIO_HTTP_PORT||'8765';
+/* the version indicator (v1.6.1): FOLIO_BUILD from src/feedback.js and the stamp build.sh wrote into dist/folio.html (page.evaluate can't see FOLIO_BUILD in mode 5, where the main script is a module) */
+const BUILD_NAME=(fs.readFileSync(path.join(E.ROOT,'src','feedback.js'),'utf8').match(/^const FOLIO_BUILD='([^']+)';/m)||[])[1]||'';
+const BUILD_STAMP=(fs.readFileSync(path.join(E.ROOT,'dist','folio.html'),'utf8').match(/^<script>const FOLIO_COMMIT='([0-9a-f]*\+?)';<\/script>$/m)||[])[1];
+const stampSfx=s=>s?' ('+s+')':'';
 let pass=0,fail=0,known=0;const skips=[];/* sections that could not run here, named in the final line */
 const KNOWN=JSON.parse(fs.readFileSync(path.join(__dirname,'..','known-failures.json'),'utf8'));
 /* the PDF.js the page runs: '3' is the real 3.11.174 build, '5' the stand-in (FOLIO_PDFJS); a check that differs between them says why next to it */
@@ -8027,6 +8031,20 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const nw38=await e35(()=>{const n=document.querySelector('#hnav').getBoundingClientRect(),vis=s=>!!document.querySelector(s)?.offsetParent;return {nh:n.height,nw:n.width,vw:innerWidth,opened:vis('#hdocs .hd-head .c-opened'),pages:vis('#hdocs .hd-head .c-pages'),keys:vis('#hnav [data-act="keys"]')};});
   await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   ok('in a narrow window the pane becomes a row along the top and the table drops the columns it has no room for',nw38.nh<60&&Math.abs(nw38.nw-nw38.vw)<1&&!nw38.opened&&nw38.pages&&!nw38.keys,nw38);
+  /* ----- the version indicator at the bottom of the home page (v1.6.1) ----- */
+  await e35(()=>{__f.Home.show();});await p35.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
+  const vi41=await e35(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
+    const vr=v?.getBoundingClientRect(),dr=d.getBoundingClientRect(),hr=hm.getBoundingClientRect();
+    return {text:v?.textContent,hash:c?.textContent||'',title:c?.title||'',us:v&&getComputedStyle(v).userSelect,below:!!vr&&vr.top>=dr.bottom-1,inside:!!vr&&vr.bottom<=hr.bottom+1&&vr.width>0,last:document.querySelector('.hm-in').lastElementChild===v,stamp:typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:null};});
+  let gv41=false;if(BUILD_STAMP){try{require('child_process').execFileSync('git',['-C',E.ROOT,'cat-file','-e',BUILD_STAMP.replace(/\+$/,'')+'^{commit}'],{stdio:'ignore'});gv41=true;}catch(e){}}
+  ok('the home page ends with a line naming the version and the commit the page was built from, below the documents, in text that can be selected',
+    vi41.text==='Folio '+BUILD_NAME+' \u00b7 '+BUILD_STAMP&&!!BUILD_STAMP&&vi41.stamp===BUILD_STAMP&&vi41.below&&vi41.inside&&vi41.last&&vi41.us==='text'&&/^Built from commit [0-9a-f]{7,40}/.test(vi41.title),[vi41,BUILD_STAMP,BUILD_NAME]);
+  ok('the commit on the home page is one of the repository\u2019s own',gv41,[BUILD_STAMP]);
+  for(const [w41,t41] of [[1500,'light'],[1500,'dark'],[2560,'light'],[2560,'dark']]){
+    await p35.setViewportSize({width:w41,height:900});await e35(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await p35.waitForTimeout(300);
+    await SHOT(p35,'shot-home-version-'+w41+'-'+t41+'.png');
+  }
+  await e35(()=>__f.Theme.set('light'));await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   /* ----- Stage 7 part 2b, second half: the tab row like a browser's ----- */
   await open35('test.pdf');await open35('images.pdf');
   const tb39=await e35(()=>[...document.querySelectorAll('#tabs .dtab')].map(t=>{const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}));
@@ -8829,7 +8847,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
   ok('the preview shows the report as it would go; technical details only once ticked (build, browser, system, window; no errors yet)',
     pv85a==='Folio feedback: a problem\n\nWhat happened:\nThe zoom jumps when I pinch.\n\nSteps:\nPinch with two fingers.\n\nEmail: me@example.com'
-    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
+    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
   await e80(()=>{window.__clip80=null;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:t=>{window.__clip80=t;return Promise.resolve();}});});
   await p80.click('.dlg.fbk-dlg footer .btn.primary');await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
   const c86=await e80(()=>({clip:window.__clip80,draft:__f.Prefs.get('fbDraft',null),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|')}));
@@ -8917,7 +8935,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const l92=await api90('/api/reports');
   ok('Send posts the report; the service keeps it (with its details, not the hidden field or the time) and tells ntfy, on its topic, the kind and first line only',
     !s92.open&&/Thanks\. Your report was sent\./.test(s92.toast)&&s92.draft===null&&l92?.length===28&&l92[0].text==='Sent for real.\nSecond line.'&&l92[0].email==='me@example.com'&&l92[0].kind==='problem'
-    &&/^(?:v\d+\.\d+\.\d+|stage \d+ part \w+)$/.test(l92[0].details?.build||'')&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
+    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
   await a93.goto('http://127.0.0.1:'+PP+'/');

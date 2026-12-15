@@ -872,7 +872,7 @@ Boot.push(()=>{
   new ResizeObserver(()=>Overlay.update()).observe($('#pages'));
   desk.addEventListener('pointerdown',e=>{if(!e.target.closest('input,textarea,select,button,a,[contenteditable]')) desk.focus({preventScroll:true});},true);
   desk.addEventListener('contextmenu',e=>{
-    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar')) return;
+    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar,#welcome')) return;
     e.preventDefault();
     if(e.pointerType==='touch'||Date.now()-lpAt<1000||Overlay.custom) return;
     const at={x:e.clientX,y:e.clientY};

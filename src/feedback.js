@@ -155,7 +155,7 @@ const Feedback={
     const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
-      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD,errors:FbErr.list,names};
+      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD+(folioCommit()?' ('+folioCommit()+')':''),errors:FbErr.list,names};
   },
   /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
   seen:new Set(),

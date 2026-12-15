@@ -6,7 +6,7 @@ Folio is a PDF editor that runs in your browser, in one self-contained HTML file
 
 **Folio is completely free:** no account, no subscription, no ads, and nothing added to your downloads.
 
-Use it at **https://folio.polimorph.dev**, or run your own copy (below).
+Use it at **https://folio.polimorph.dev**, or run your own copy (below). The last line of the home page names the version and the commit the page was built from (for example "Folio v1.6.1 · 7c2e9d0"); that commit is the release's own, which is not necessarily the newest commit on GitHub.
 
 ## What it does
 

@@ -390,6 +390,13 @@ Expected on the checklist:
 
 What the user finds is fixed in v1.6.1 (fix/checkpoint-2), together with audit item R-drag-1 (a drag still running across a document switch), which v1.6.0's review found.
 
+### v1.6.1 What checkpoint 2 found (fix/checkpoint-2)
+**The user's testing (2026-12-14):** a light test found nothing to fix, the phone looked good, and main is pushed and live at folio.polimorph.dev. One request: a version indicator with the commit hash at the bottom of the home page ("just for dummy-proofing").
+- **A The version indicator:** build.sh stamps the page with the commit it was built from (`+` for uncommitted changes; the root folio.html only from committed files, as a second release commit); the home page's last line reads "Folio v1.6.1 · 7c2e9d0"; feedback reports carry it; update.sh prints the page's own version and hash after the pull. Checks: unit (the stamp, split_html's round trip, bad values), the deploy test, browser rows on the home page and the report.
+- **B Audit item R-drag-1:** a drag still running across a document switch acts on the other document: a switch or a close aborts the drag while its own document is active; each drag's cancel reverts only its own history entry; the Eraser keeps its documented behavior; page drags in the sidebar and Organize end without a drop.
+
+**Done when** the suites pass and the Opus review leaves nothing to fix.
+
 ## v1.7: text edits: fonts and Find
 
 ### v1.7.0 Font matching by appearance (feat/font-match)
@@ -477,6 +484,7 @@ The user's part of the final test: a checklist of only what Claude's tests could
 - **Downloads:** files made with Download options, and flattened files, in Acrobat Reader and a phone's viewer (and Preview, if the user has a Mac); a phone flattening at 300 dpi.
 - **Math:** saved formulas in Acrobat Reader (copy, find), and in Preview if the user has a Mac.
 - **Firefox** on their machine: the main tools, starting with what testing.md's Firefox section lists as failing in Playwright's Firefox (dropped once those are fixed or explained).
+- **What checkpoint 2's light test didn't reach:** other viewers with form-field pictures (v1.4.2) and measurements (v1.6.0), IME and the emoji panel, touch and stylus Measure, Firefox on their machine.
 - **Everything:** push main and its tags, then update the homelab to v1.9.1 with `update.sh`; the user's own documents through the main tools; a touch screen and a stylus across the tools; Safari, if the user uses it.
 
 ### v2.0.0 The release (chore/v2-release)

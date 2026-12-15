@@ -1728,7 +1728,65 @@ Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known
     return '\n'.join(js) + tests
 
 
+def find_bash():
+    """Git Bash on Windows (a bare `bash` can be WSL's or Cygwin's); plain bash elsewhere. Fails clearly when there is none."""
+    import shutil
+    if os.name != 'nt':
+        b = shutil.which('bash')
+    else:
+        g = shutil.which('git')
+        b, up = None, os.path.dirname(g) if g else None
+        for _ in range(3):  # git is in Git/cmd or Git/mingw64/bin: Git/bin/bash.exe is one to two folders up
+            up = os.path.dirname(up) if up else None
+            if up and os.path.exists(os.path.join(up, 'bin', 'bash.exe')):
+                b = os.path.join(up, 'bin', 'bash.exe')
+                break
+    if not b:
+        print('FAIL the build-stamp checks need Git Bash (bin/bash.exe beside the git on PATH), and there is none')
+        sys.exit(1)
+    return b
+
+
+def build_stamp_checks():
+    """build.sh's commit stamp and tools/split_html.py (v1.6.1): the stamp line is in the page and not in head.html, the split
+    gives every source file and head.html back exactly, a bad FOLIO_COMMIT fails the build, and an older page (no stamp line) still splits."""
+    import re
+    bash, bad = find_bash(), 0
+
+    def check(name, cond, got=''):
+        nonlocal bad
+        print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else '  ' + str(got)))
+        bad += 0 if cond else 1
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, FOLIO_COMMIT='0000000')
+        page, out = os.path.join(d, 'page.html'), os.path.join(d, 'split')
+        r = subprocess.run([bash, 'build.sh', page], cwd=ROOT, env=env, capture_output=True, text=True)
+        check('build.sh builds with FOLIO_COMMIT given', r.returncode == 0, r.stdout + r.stderr)
+        if r.returncode != 0:
+            return bad
+        html = open(page, encoding='utf-8', newline='').read()
+        line = "<script>const FOLIO_COMMIT='0000000';</script>\n"
+        check('the page carries the stamp line once, between head.html and the main script', html.count(line) == 1 and html.index(line) < html.index('<script>\n// @@file '), '')
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'split_html.py'), page, out], check=True, capture_output=True)
+        names = os.listdir(out)
+        same = [n for n in names if open(os.path.join(out, n), encoding='utf-8', newline='').read() != open(os.path.join(SRC, n), encoding='utf-8', newline='').read()]
+        check('split_html.py gives head.html and every source file back exactly', not same and 'head.html' in names and len(names) > 40, same)
+        check('head.html has no stamp line', 'FOLIO_COMMIT' not in open(os.path.join(out, 'head.html'), encoding='utf-8').read(), '')
+        old, out2 = os.path.join(d, 'old.html'), os.path.join(d, 'split2')
+        open(old, 'w', encoding='utf-8', newline='').write(html.replace(line, ''))
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'split_html.py'), old, out2], check=True, capture_output=True)
+        check('a page built before the stamp existed still splits to the same head.html', open(os.path.join(out2, 'head.html'), encoding='utf-8', newline='').read() == open(os.path.join(SRC, 'head.html'), encoding='utf-8', newline='').read(), '')
+        for v in ('bogus', '12345', 'ABCDEF1', '0000000++'):
+            r = subprocess.run([bash, 'build.sh', os.path.join(d, 'x.html')], cwd=ROOT, env=dict(os.environ, FOLIO_COMMIT=v), capture_output=True, text=True)
+            check('a bad FOLIO_COMMIT (' + v + ') fails the build', r.returncode == 1 and not os.path.exists(os.path.join(d, 'x.html')), r.stdout + r.stderr)
+        r = subprocess.run([bash, 'build.sh', os.path.join(d, 'y.html')], cwd=ROOT, env=dict(os.environ, FOLIO_COMMIT='abcdef0+'), capture_output=True, text=True)
+        check('a stamp with + is accepted and written', r.returncode == 0 and "const FOLIO_COMMIT='abcdef0+';" in open(os.path.join(d, 'y.html'), encoding='utf-8').read(), r.stderr)
+    return bad
+
+
 def main():
+    if build_stamp_checks():
+        sys.exit(1)
     with tempfile.TemporaryDirectory() as d:
         harness = os.path.join(d, 'harness.js')
         with open(harness, 'w', encoding='utf-8') as f:
