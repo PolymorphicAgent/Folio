@@ -57,13 +57,13 @@ The Opus review (helpers/v161_review.md in the main session's folder) found no m
 - [x] V6 dragBox and the Zoom tool's box end on Drag.abortAll (Drag.extra); other drags outside Drag.track listed; rows
 - [x] V5 a drag row with autosave on (park's second abort); resetDoc's backstop if cheap
 - [x] V4 unit rows for build.sh's git path on a scratch repository
-- [ ] Suites (unit, server, browser part 3 in modes 3 and 5) and docs
+- [x] Suites (unit 816 + stamp rows, browser part 3 in mode 3 and mode 5: 256 passed each) and docs
 
 - V6, V5 done: dragBox and the Zoom box register in Drag.extra (rows for Crop page, Link, Zoom); a pDg row with autosave on and a pending Lib.flush (park's second abort). With the old pagetools.js/view2.js and docs.js's second abortAll removed, all 4 rows fail (252 passed, 4 failed); with the fix part 3 gives 256 passed. Other pointer drags outside Drag.track checked: the tab row (docs.js), the hand tool's pan (viewer.js startPan), the panel splitters, the signature pad (modal) and the touch long-press timer change no document or leave no UI behind, so no change. No row for resetDoc's backstop: its callers (restore, confirmDiscard fallbacks) all run after park or a Docs close that has already aborted, so no cheap path reaches it alone.
 - V4 done: build_git_checks in run_unit_tests.py (scratch repository from copies of build.sh and src/, git -c core.autocrlf=false, no global config). Mutations: dirty test removed fails the + and refusal rows; refusal removed fails the refusal row; status over the whole tree fails the untracked-file row.
 
 ## Next step
-Review round 1: group B (V6, V5, V4). Group A (V1 to V3, docs only) done: deploy/README.md, README.md, CLAUDE.md Merging bullet, roadmap step 5, files.md; decisions.md, status.md, testing.md, update.sh already said the hash names the first commit.
+Review round 1 done (V1 to V6); next: the merge preparation by the main session. Group A (V1 to V3, docs only) done: deploy/README.md, README.md, CLAUDE.md Merging bullet, roadmap step 5, files.md; decisions.md, status.md, testing.md, update.sh already said the hash names the first commit.
 
 Wrap-up done (2026-12-15, at bd561c9): unit 816 passed, server 64 passed, deploy 112 passed, browser mode 3 full run 1504 passed, 0 failed (none known); mode 5 part 3 (holds all new and changed checks) 252 passed. Docs checked against the final code: nothing missing.
 
