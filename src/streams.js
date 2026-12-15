@@ -1173,7 +1173,7 @@ Object.assign(Redact,{
       History.push('Apply redactions');
       for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,this.cutText(p,marks));done++;}
     }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
-    finally{Busy.end();}
+    finally{this.tight=null;Busy.end();}
     Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
     toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
   },
@@ -1197,9 +1197,10 @@ Object.assign(Redact,{
       cuts.get(o).push([a,a+w.length]);done.add(mk);
     }
     if(!done.size) return marks;
+    this.tight=new Set();/* objects cut here: mark tests their characters, not their box, so the PDF's part of the same hit can't delete what's left */
     for(const [o,R] of cuts){
       o.text=cutRanges(o.text,R);
-      if(!o.text.trim()) p.objs=p.objs.filter(x=>x!==o);else fitText(o);
+      if(!o.text.trim()) p.objs=p.objs.filter(x=>x!==o);else{fitText(o);this.tight.add(o);}
     }
     p.objs=p.objs.filter(x=>!done.has(x));
     objsChanged(p);
@@ -1207,7 +1208,9 @@ Object.assign(Redact,{
   },
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
-    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!hit(objQuad(o)))
+    /* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
+    const inQ=q=>{const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];};
+    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.tight?.has(o)?textQuads(o,0,o.text.length).map(inQ).some(hit):hit(objQuad(o))))
       .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{})}:o);
     if(p.src==null) return;
     let anns=[];

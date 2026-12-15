@@ -179,6 +179,8 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - Group 2 (2a to 2c) and 3a to 3c written. pageText(items,cov,splices) with `gap` (indices after a hole); rangeSegs splits on gap or a change of run, object pieces are `{o,c0,c1}`; cutRanges and textQuads (text.js, after caretAt) are pure and unit-tested (856 unit checks). Find: `pageData` (cache `Find.pages`, per page id, key = TextModel.key + coverTextKey + spliced objects), `pageHits`, `run(quiet)`, `again` (250 ms) on geom, restore and Viewer.refresh. Redact.markHits stores `ot`; Redact.cutText (streams.js) cuts at Apply; clonePage remaps ot[0]; addObjs drops ot. Export toasts (E8). Tour sentence, docs.
 - Choices: a hit's text with object pieces is T.s.slice(a,b); `Find.hits[i].pdf` ({quads,text}) and `.objs` ([{id,a,b,quads,text}]) hold the parts; the quiet rerun picks the first hit at or after the old current one, else 0; rangeSegs splits only at a hole (T.gap), so a dropped double space inside a run doesn't split it.
 
+- Check of step 2: a hit across the PDF text and an edit, Apply: the PDF part's mark (padded by 0.0001 of its size) overlapped the edit's first remaining character by 0.002 px and deleted the edit even with the tight test. Redact.mark now draws a tight object's line quads in 0.5 px from their ends (inQ); the new smoke row fails without it. Part 1: 547 passed, part 2: 750 passed, unit 856 (own runs).
+
 ## Next step
 3d screenshots (1500 and 2560 px, light and dark; smoke.js saves 1400 px ones with SHOTS=1: shot-find-across-edit-1400.png, shot-find-turned-text-1400.png). Then the full browser run at the end of the lane (both PDF.js modes).
 

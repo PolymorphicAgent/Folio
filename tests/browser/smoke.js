@@ -872,6 +872,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
   ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
   await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
+  /* a hit that ends inside the edit: the PDF part becomes a black box, the edit keeps what wasn't marked */
+  const hF7=(await fnd('wen')).filter(h=>h.pg===0);
+  await eFnd(()=>{__f.Redact.markHits();});
+  const preF7=await eFnd(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {o:[o.x,o.y,o.w,o.h,o.text,o.pad],tq:__f.textQuads(o,0,3),mk:p.objs.filter(x=>x.type==='redact').map(m=>({ot:m.ot,x:m.x,y:m.y,w:m.w,h:m.h,q:m.q}))};});
+  await eFnd(()=>{__f.Redact.apply();});await pFnd.waitForSelector('.dlg footer .btn.danger');await pFnd.click('.dlg footer .btn.danger');
+  await pFnd.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await wFnd(600);
+  const apF7=await eFnd(()=>{const p=__f.App.pages[0];return {t:p.objs.filter(o=>o.type==='text').map(o=>o.text),box:p.objs.filter(o=>o.type==='redbox').length};});
+  ok('Apply on a hit across the PDF text and an edit: the PDF part is boxed and the edit keeps its unmarked characters',hF7.length===1&&apF7.box===1&&apF7.t.join()==='ty',[hF7.length,apF7,preF7]);
+  await eFnd(()=>{__f.History.undoNow();__f.History.undoNow();__f.Find.close();});await wFnd(400);
   /* a whole-line edit, a turned text object, a bordered box on an inserted blank page */
   await editFnd('The quick','A short replacement line!');
   const hF3=(await fnd('replacement')).filter(h=>h.pg===0),hF4=(await fnd('quick brown')).filter(h=>h.pg===0);
