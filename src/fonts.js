@@ -428,8 +428,10 @@ const FontPick={
     const fk=fontKey,k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
+      const fm=o.fm||!!o.pf;/* a match's fill-in twin stays when the PDF's font comes back */
       if(o.pf) o.pf0=o.pf;
-      if(id==='pdf'){if(o.pf0){o.pf=o.pf0;delete o.tw;}}
+      if(o.pfk){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
+      if(id==='pdf'){if(o.pf0){const keepTw=fm&&o.tw&&!PdfFonts.cache.get(o.pf0.src+'|'+o.pf0.ln)?.tw;o.pf=o.pf0;if(!keepTw) delete o.tw;}}
       else if(id.startsWith('std:')){delete o.pf;delete o.tw;o.font=id.slice(4);}
       else{delete o.pf;o.tw=id;}
       if(st){if(st.includes('b')) o.bold=true;else delete o.bold;if(st.includes('i')) o.italic=true;else delete o.italic;}

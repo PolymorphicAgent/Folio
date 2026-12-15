@@ -126,6 +126,7 @@ const fmPct=s=>Math.round(Math.max(0,Math.min(1,s))*100);
 /* ===== The browser part: samples, candidates, runs and the cache =====
    A run draws up to 8 characters of a PDF font the way PDF.js draws them (FontMatch.samples), draws the same characters in each candidate font (FontMatch.cands), scores and
    ranks the candidates (the pure block above) in slices, and keeps the result for the session (FontMatch.cache, docId|key). Applying a result is a later part (FontMatch.deliver). */
+const STD_OF={arimo:'sans',tinos:'serif',cousine:'mono'};/* a candidate's id to the standard family (o.font) it stands for */
 const FontMatch={
   cache:new Map(),/* docId|key -> {key, rows:[{id,c,b,i,score,worst}], ok, n (samples), letters, ms}; session state, not document state */
   runs:new Map(),/* docId|key -> the run in progress: {ck,docId,key,gen,font,I,src,ln,pid,waiting:[[docId,objId]],done (a promise of the result, which resolves when the scoring is done even while held)} */
@@ -240,20 +241,31 @@ const FontMatch={
     return v;
   },
   /* A document's session state is dropped with the candidates: UserFonts.changed */
-  reset(){this.gen++;this.cache.clear();this.ctiles.clear();this.gcov.clear();},
+  reset(){this.gen++;this.pend.clear();this.cache.clear();this.ctiles.clear();this.gcov.clear();},
+  pend:new Map(),/* edit id -> {docId,id,res,t}: a result for an edit whose editor has closed, waiting for the app to be idle */
+  sig:new Map(),/* edit id -> {sk,x,y}: its style and place when its editor last closed */
+  auto:new Map(),/* edit id -> the whole match 'auto' gave it while its editor was open (the toast, once the edit is kept) */
+  toasted:new Set(),
+  valid(m){return !!m&&(!!STD_OF[m.c]||!!TWINS[m.c]);},
+  find(id){for(const p of App.pages){const o=p.objs.find(x=>x.id===id);if(o) return {p,o};}return null;},
   open(docId){return !!docId&&(App.docId===docId||Docs.has(docId));},
   /* Called by the adopt wrapper: the font of the characters an edit replaced. Sets o.pfk; a cached result is delivered, otherwise the edit joins the font's run. */
   seen(o,src,ln,page){
-    if(!ln) return;/* keepLine can pass none: the edit keeps what it had */
-    let font=null;
-    try{if(page?.commonObjs?.has(ln)) font=page.commonObjs.get(ln);}catch(e){}
-    const key=fmKey(font?.name);
-    if(!key){delete o.pfk;return;}
-    o.pfk=key;
+    let font=null,key=o.pfk;/* keepLine can pass no font: the edit keeps the key it had */
+    if(ln){
+      try{if(page?.commonObjs?.has(ln)) font=page.commonObjs.get(ln);}catch(e){}
+      key=fmKey(font?.name);
+      if(!key){delete o.pfk;return;}
+      o.pfk=key;
+    }
+    if(!key) return;
     const docId=App.docId;
     if(!docId) return;
+    const mp=App.fontMap?.[key];
+    if(mp&&this.valid(mp)){this.apply(App.pages.find(q=>q.objs.includes(o)),o,mp,'map');return;}/* the user's own choice for this font comes first */
     const ck=docId+'|'+key;
     if(this.cache.has(ck)){this.arrived(docId,o,this.cache.get(ck));return;}
+    if(!ln) return;
     let r=this.runs.get(ck);
     if(!r){
       if(window.__folioNoMatch) return;
@@ -265,8 +277,8 @@ const FontMatch={
     }
     if(!r.waiting.some(w=>w[1]===o.id)) r.waiting.push([docId,o.id]);
   },
-  /* A cached result reaching an edit (step 3 applies it) */
-  arrived(docId,o,res){},
+  /* A cached result reaching an edit (the adopt wrapper): applied as the top match, provisionally */
+  arrived(docId,o,res){this.autoApply(App.pages.find(q=>q.objs.includes(o)),o,res,false);},
   /* The run: the PDF's tiles are drawn at once (a closing document takes its FontFaces with it), the rest in slices */
   async go(r){
     const end=res=>{
@@ -316,8 +328,137 @@ const FontMatch={
     if(App.docId===r.docId) this.deliver(r,res);
     r.waiting=[];
   },
-  /* A result for the edits that waited for it (step 3 applies it) */
-  deliver(r,res){},
+  /* A result for the edits that waited for it: applied now when its editor is open, otherwise it waits for the app to be idle (late) */
+  deliver(r,res){
+    for(const [d,id] of r.waiting){
+      if(d!==App.docId) continue;
+      const f=this.find(id);
+      if(!f||f.o.pfk!==r.key) continue;/* the edit is gone, or keepLine gave it another font (a line in two fonts) since it queued */
+      if(TextEdit.on&&TextEdit.on.o===f.o){this.autoApply(f.p,f.o,res,false);continue;}
+      if(res.ok&&res.rows.length) this.pend.set(id,{docId:d,id,res,t:Date.now()});
+    }
+    if(this.pend.size) this.lateSoon();
+  },
+  /* ---- Applying (F6) ---- */
+  /* Sets the match's fields on an object (or a copy of one): 'keep' when the PDF's own font stays and the match only fills in what it lacks, 'whole' otherwise */
+  mutate(o,m,how){
+    const keep=how==='auto'&&!!o.pf,std=STD_OF[m.c];
+    if(!keep&&o.pf){o.pf0=o.pf;delete o.pf;}
+    if(std){o.font=std;delete o.tw;}else o.tw=m.c;
+    if(m.b) o.bold=true;else delete o.bold;
+    if(m.i) o.italic=true;else delete o.italic;
+    if(how!=='auto'){o.fm=1;delete o.fk;}
+    return keep?'keep':'whole';
+  },
+  /* Whether an automatic match may touch this edit at all: not one the user styled, picked or locked, not one without a font key, not one whose font has a real twin of its name */
+  canAuto(o){return !!o&&o.type==='text'&&!o.locked&&!o.fk&&!o.fm&&!!o.pfk&&!o.tw&&!PdfFonts.of(o)?.tw;},
+  /* The match on an edit. how: 'auto' (a match nobody chose), 'pick' (a click in the Closest match group, Use for all), 'map' (App.fontMap's choice, when the edit starts).
+     Returns 'whole' or 'keep' when it changed the edit, false otherwise. */
+  apply(p,o,m,how){
+    if(!p||!o||o.type!=='text'||o.locked||!this.valid(m)) return false;
+    const S=TextEdit.on,open=!!(S&&S.o===o);
+    if(how==='auto'){
+      if(!this.canAuto(o)) return false;
+      if(open&&(S.fontSet||styleKey(o)!==S.style0)) return false;/* the session was restyled: the match is only cached */
+    }
+    const b0=baselineOf(o,0),inlOk=!!o.inl&&o.inl===inlKey(o),sg=x=>[x.font||'',x.tw||'',!!x.bold,!!x.italic,x.pf?.ln||''].join('|'),s0=sg(o);
+    if(how==='pick'&&open) S.fk0??=fontKey(o);
+    const r=this.mutate(o,m,how);
+    if(how==='auto'&&sg(o)===s0) return false;
+    fitText(o);
+    /* the baseline stays where the line's is: a new family's ascent and descent would move the text */
+    const [dx,dy]=rotVec(0,b0-baselineOf(o,0),o.rot||0);
+    o.x+=dx;o.y+=dy;
+    if(inlOk){o.inl=inlKey(o);o.inlS=styleKey(o);o.inlA=[o.x,o.y];}
+    if(open){
+      if(how==='pick') S.fontSet=true;else S.style0=styleKey(o);
+      TextEdit.style();
+    }
+    objsChanged(p);
+    if(open||(Sel.page===p.id&&Sel.ids.has(o.id))){Overlay.barKey='';Overlay.update();Inspector.render();}
+    return r;
+  },
+  /* The user's choice for a font, for the document's later edits in it (a click in the Closest match group; App.fontMap) */
+  choose(key,m){if(key&&this.valid(m)) App.fontMap[key]={c:m.c,b:!!m.b,i:!!m.i};},
+  /* A result as the top match, for the edit's whole font or its fill-in; a whole match is remembered for the toast */
+  autoApply(p,o,res,late){
+    if(!p||!res?.ok||!res.rows?.length) return false;
+    const m=res.rows[0],r=this.apply(p,o,m,'auto');
+    if(r==='whole'){
+      if(late) this.toastFor(o,res.key,m);
+      else this.auto.set(o.id,{docId:App.docId,key:res.key,m});
+    }
+    return !!r;
+  },
+  /* "Closest font: Carlito Bold, 94%." with "Top 5…", once per font and document */
+  toastFor(o,key,m){
+    const k=App.docId+'|'+key;
+    if(this.toasted.has(k)) return;
+    this.toasted.add(k);
+    const docId=App.docId,id=o.id;
+    toast(`Closest font: ${this.name(m.c,m.b,m.i)}, ${fmPct(m.score)}%.`,{ms:8000,action:{label:'Top 5…',run:()=>this.top(docId,id)}});
+  },
+  /* The toast's action: the font dialog on that edit (another open edit is closed first; a gone edit does nothing) */
+  top(docId,id){
+    if(App.docId!==docId) return;
+    let f=this.find(id);
+    if(!f) return;
+    if(TextEdit.on&&TextEdit.on.o.id!==id){TextEdit.done();f=this.find(id);if(!f) return;}
+    if(typeof FontPick!=='undefined') FontPick.open([f.o],f.p,'toast');
+  },
+  /* The font and style keepLine measures an edit's letters the PDF font lacks in: what the match will give them (null: the usual) */
+  keepSt(o,ln,page){
+    try{
+      if(!ln||!page?.commonObjs?.has(ln)||o.fk||o.fm||o.locked) return null;
+      const font=page.commonObjs.get(ln),key=fmKey(font?.name);
+      if(!key) return null;
+      let m=null,whole=false;
+      const mp=App.fontMap?.[key];
+      if(mp&&this.valid(mp)){m=mp;whole=true;}
+      else if(!twinFor(font.name)){const res=this.cache.get(App.docId+'|'+key);if(res?.ok&&res.rows.length) m=res.rows[0];}
+      if(!m) return null;
+      const std=STD_OF[m.c];
+      return {font:std||o.font,tw:std?undefined:m.c,bold:!!m.b,italic:!!m.i,whole};
+    }catch(e){return null;}
+  },
+  /* An edit's session ended (TextEdit.done, keepLine included): its style and place are recorded for a late result, and a whole match it was given is announced */
+  ended(S){
+    const f=S?.o&&this.find(S.o.id);
+    if(!f) return;
+    if(f.o.pfk) this.sig.set(f.o.id,{sk:styleKey(f.o),x:f.o.x,y:f.o.y});
+    const a=this.auto.get(f.o.id);
+    if(a){this.auto.delete(f.o.id);if(a.docId===App.docId) this.toastFor(f.o,a.key,a.m);}
+    if(this.pend.size) this.lateSoon();
+  },
+  /* ---- Late results: an edit whose editor has closed ---- */
+  idle(){return !TextEdit.on&&!Mode.cur&&!Drag.cur&&!Dialog.stack.length&&!History.redo.length&&!Busy.n;},
+  lateSoon(ms=150){
+    if(this.lt||!this.pend.size) return;
+    this.lt=setTimeout(()=>{this.lt=0;try{this.lateRun();}catch(e){console.warn('Folio: font matching',e);}},ms);
+  },
+  lateRun(){
+    for(const [id,e] of [...this.pend]){
+      const f=e.docId===App.docId&&Date.now()-e.t<120000&&this.find(id),sg=this.sig.get(id);
+      /* gone, restyled, moved or too old: the result stays in the cache for the next edit in that font */
+      if(!f||!sg||f.o.pfk!==e.res.key||styleKey(f.o)!==sg.sk||f.o.x!==sg.x||f.o.y!==sg.y||!this.canAuto(f.o)){this.pend.delete(id);continue;}
+    }
+    if(!this.pend.size) return;
+    if(!this.idle()){this.lateSoon(300);return;}
+    for(const [id,e] of [...this.pend]){
+      this.pend.delete(id);
+      const f=this.find(id),m=e.res.rows[0];
+      if(!f||!m) continue;
+      /* a kept middle's ends stay the PDF's: a match that would change its width by more than keepLine allows is only cached */
+      if(f.o.kl){
+        const c=JSON.parse(JSON.stringify(f.o));
+        this.mutate(c,m,'auto');
+        if(Math.abs(Measure.w(c.text||'',c)-Measure.w(f.o.text||'',f.o))>Math.max(0.5,0.15*f.o.size)) continue;
+      }
+      History.push('Closest font');
+      const h0=History.undo[History.undo.length-1];
+      if(!this.autoApply(f.p,f.o,e.res,true)) History.drop(h0);
+    }
+  },
   release(){this.hold=false;const h=this.held.splice(0);for(const f of h) f();},
   /* For the tests: resolves with the result when that key's run in the document in front is scored (even while held), at once with what is cached otherwise */
   wait(key){
@@ -329,10 +470,29 @@ const FontMatch={
   const ad0=PdfFonts.adopt;
   PdfFonts.adopt=function(o,src,ln,page){
     const r=ad0.apply(this,arguments);
-    try{FontMatch.seen(o,src,ln,page);}catch(e){console.warn('Folio: font matching',e);}
+    try{
+      FontMatch.seen(o,src,ln,page);
+      if(TextEdit.on?.o===o) TextEdit.style();/* the editor started before adopt chose the PDF's font: it shows it now */
+    }catch(e){console.warn('Folio: font matching',e);}
     return r;
   };
   const uc0=UserFonts.changed;
   UserFonts.changed=function(...a){FontMatch.reset();return uc0.apply(this,a);};
+  /* an edit's session ends (keepLine runs inside TextEdit.done, so this wraps it from outside) */
+  const d0=TextEdit.done;
+  TextEdit.done=function(...a){
+    const S=this.on,r=d0.apply(this,a);
+    const fin=()=>{try{FontMatch.ended(S);}catch(e){console.warn('Folio: font matching',e);}};
+    if(r&&typeof r.then==='function') r.then(fin);else fin();
+    return r;
+  };
+  /* the user's choices per font belong to the document: undo, the library, parked documents and backups keep them (like the watermark) */
+  App.fontMap={};
+  const snap0=History.snap,rest0=History.restore;
+  History.snap=label=>({...snap0(label),fm:JSON.stringify(App.fontMap)});
+  History.restore=s=>{App.fontMap=s.fm?JSON.parse(s.fm):{};rest0(s);};
+  bus.on('reset',()=>{App.fontMap={};});
+  bus.on('restore',()=>FontMatch.lateSoon());
+  bus.on('doc',()=>FontMatch.lateSoon());
 }
 /* ===== end of the browser part ===== */

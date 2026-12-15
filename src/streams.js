@@ -1303,7 +1303,8 @@ function keepLine(o,p,t0){
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
   const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
   let mid=t1.slice(a,t1.length-b);
-  const PF=PdfFonts.load(p.src,it?.font,m.page),wOf=x=>PF&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,st)):Measure.w(x,st);
+  const PF=PdfFonts.load(p.src,it?.font,m.page),mf=typeof FontMatch!=='undefined'?FontMatch.keepSt(o,it?.font,m.page):null,sw=mf?{...st,...mf}:st;/* the middle's letters the PDF font lacks are measured in the font the closest match will give them (fontmatch.js) */
+  const wOf=x=>PF&&!mf?.whole&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,sw)):Measure.w(x,sw);
   const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?wOf(mid):0;
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
@@ -1315,6 +1316,7 @@ function keepLine(o,p,t0){
   Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
+  if(b) o.kl=1;else delete o.kl;/* the line's end stays the PDF's: a font match must not change this edit's width much (fontmatch.js) */
   PdfFonts.adopt(o,p.src,it?.font,m.page);/* the characters it replaces were in that font */
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});

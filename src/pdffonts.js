@@ -158,7 +158,7 @@ const PdfFonts={
   },
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.use(o),tk0=I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
+    const I=this.use(o),tk0=o.pf&&o.tw?o.tw:I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -170,7 +170,7 @@ const PdfFonts={
     M.set(key,F);
     return F;
   },
-  twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
+  twinOf(o){const k=o?.pf?o.tw||this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
   /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
     const I=this.use(o),T=this.twinOf(o);

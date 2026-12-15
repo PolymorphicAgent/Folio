@@ -22,7 +22,7 @@ const tabMove=(L,i,to)=>{const a=L.slice(),[x]=a.splice(i,1);a.splice(to,0,x);re
 /* the tab a key goes to: d is 1 or -1, wrapping round; -1 when there are none */
 const tabStep=(i,d,n)=>n?((i+d)%n+n)%n:-1;
 /* ===== end of tab math ===== */
-const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
+const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','fontMap','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
 const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
 const Docs={
   list:[],pend:null,after:null,w:0,sw:false,
