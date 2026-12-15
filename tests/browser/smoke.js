@@ -8146,7 +8146,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     {n:'drawing a line',prep:()=>eDg(()=>{__f.setTool('line');}),start:()=>nat(200,300),d:[90,40]},
     {n:'drawing with the Pen',prep:()=>eDg(()=>{__f.setTool('pen');}),start:()=>nat(200,300),d:[90,40]},
     {n:'marking text for redaction',prep:()=>eDg(()=>{__f.setTool('redtext');}),start:async()=>{const r=await eDg(()=>{const s=[...document.querySelectorAll('#pages .pw:first-child .textLayer span')].find(x=>/quick/.test(x.textContent));if(!s) return null;const b=s.getBoundingClientRect();return [b.left+3,b.top+b.height/2];});return r;},d:[160,0]},
-    {n:'dragging a page in the sidebar',prep:()=>eDg(()=>{__f.setTool('select');}),start:()=>ctr('#thumbs .thumb:nth-child(1)'),d:[0,150]}
+    {n:'dragging a page in the sidebar',prep:()=>eDg(()=>{__f.setTool('select');}),start:()=>ctr('#thumbs .thumb:nth-child(1)'),d:[0,300]}
   ];
   const resDg={};
   for(const K of kindsDg){
@@ -8159,7 +8159,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
       const S=await K.start();
       if(!S){resDg[key]={err:'no start point'};continue;}
       await pDg.mouse.move(S[0],S[1]);await pDg.mouse.down();await pDg.mouse.move(S[0]+K.d[0]/2,S[1]+K.d[1]/2,{steps:5});await pDg.mouse.move(S[0]+K.d[0],S[1]+K.d[1],{steps:5});
-      const inDrag=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur||!!document.querySelector('#thumbs .thumb.dragging')}));
+      const inDrag=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur||(!!document.querySelector('#thumbs .thumb.dragging')&&document.querySelector('#thumbs .th-mark').style.display==='block')/* the page drag's drop mark: a drop would move the page */}));
       await pDg.keyboard.press('Control+Alt+ArrowRight');
       await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
       if(fin==='Escape') await pDg.keyboard.press('Escape');
