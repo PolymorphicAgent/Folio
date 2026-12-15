@@ -257,8 +257,24 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - Suites on the final code: unit 834 passed (816 + 18 new), server 64 passed, browser mode 3 1584 passed (1490 + 94 new), 0 failed, none known. FOLIO_PDFJS=5 parts 1, 2 and 3: 509, 839 and 238 passed, 0 failed.
 - Docs checked against the final code (decisions, status, files, model, extending, text-and-fonts, testing, README, tour); nothing missing. No new key.
 
+## Review round 1
+The lane's Opus review (helpers/v170_review.md in the main session's folder) upheld eight findings (one pair is the same bug) and seven nits, all to be fixed. The findings and the main session's decisions are in its scratchpad file rv170_r1_fixes.md (the fix agents get its path).
+- [ ] R1 coverage of Arimo, Tinos and Cousine: the face's unicodeRange and the width test in the candidate's own style; gcov by style; fmRange/fmInRange (pure)
+- [ ] R2 a candidate that only timed out: the result is partial, not cached, not applied automatically; gcov not stored before the face loads
+- [ ] R3 reset() restarts pending runs under the new generation; seen/state ignore a stale run; the group asks again on a null result
+- [ ] R4 keepSt mirrors seen: App.fontMap first (o.locked still refuses)
+- [ ] R5 ended(): toast only an edit that still shows its automatic match
+- [ ] R6 Use for all inside an editor keeps the session's undo step (S.extra)
+- [ ] R7 the once-per-font toast row can fail
+- [ ] R8 the Top 5... after undo row uses the real edit
+- [ ] R9 the Use for all undo row checks App.fontMap
+- [ ] R10 mkfontmatch.py: a missing font is reported, not a crash
+- [ ] R11 text-and-fonts.md and decisions.md sentences
+- [ ] R12 testing.md's browser count and time (the suites step)
+- [ ] Suites (unit, server, browser mode 3) and docs
+
 ## Next step
-Opus review (main session)
+Review round 1: group A (R1 to R3), then group B (R4 to R6), then group C (R7 to R12)
 
 ## Gotchas
 - Google Fonts was reachable when measuring (Arimo, Tinos and Cousine loaded); the rows gated on it are skipped otherwise, and without them dejavu and lm still pass (their predicates accept Carlito and Caladea).
