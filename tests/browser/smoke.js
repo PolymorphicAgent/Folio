@@ -719,6 +719,127 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p4.click('.dlg footer .btn.danger');await p4.waitForTimeout(150);
   ok('hidden information removed',await e4(()=>!__f.App.meta.title&&!__f.App.meta.author&&__f.App.clean.meta===true&&__f.App.clean.annots===true));
 
+  /* ----- The original text under a text edit can't be selected, copied or marked (v1.7.2): the text layer, the selection and the markup tools ----- */
+  const cxEtf=await b.newContext({viewport:{width:1400,height:900}});
+  if(CHROMIUM) await cxEtf.grantPermissions(['clipboard-read','clipboard-write']);
+  const pEtf=await cxEtf.newPage();
+  pEtf.on('pageerror',e=>errs.push(e.message));
+  const eEtf=(f,a)=>pEtf.evaluate(f,a),wEtf=ms=>pEtf.waitForTimeout(ms);
+  await pEtf.goto('http://127.0.0.1:'+HP+'/index.html');await pEtf.waitForFunction(()=>window.__f);
+  const [fcEtf]=await Promise.all([pEtf.waitForEvent('filechooser'),pEtf.click('#hmain .tile[data-act="open"]')]);
+  await fcEtf.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pEtf.waitForFunction(()=>__f.App.pages.length===2);
+  await pEtf.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEtf.click('#desk',{position:{x:5,y:5}});await pEtf.keyboard.press('Control+0');await wEtf(600);
+  const linEtf=t=>eEtf(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
+    return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
+  const dragEtf=async(a,c,steps=10)=>{await pEtf.mouse.move(...a);await pEtf.mouse.down();await pEtf.mouse.move(...c,{steps});await pEtf.mouse.up();await wEtf(150);};
+  /* edits a line the way a user does: Edit text, a click at fx along the line, the whole text replaced, Escape */
+  const editEtf=async(t,txt,fx=0.5)=>{const L=await linEtf(t);await eEtf(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await pEtf.mouse.click(L.x0+(L.x1-L.x0)*fx,L.y);await wEtf(500);await pEtf.keyboard.press('Control+a');await pEtf.keyboard.type(txt);await pEtf.keyboard.press('Escape');await wEtf(900);
+    await eEtf(()=>__f.setTool('select'));await wEtf(200);};
+  const spEtf=re=>eEtf(re=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return [...v.layers.text.querySelectorAll('span')].filter(s=>new RegExp(re).test(s.textContent)).map(s=>({t:s.textContent,x:s.classList.contains('cov-x'),vis:getComputedStyle(s).visibility,us:getComputedStyle(s).userSelect,i:[...s.querySelectorAll('i.cov-i')].map(i=>i.textContent),n:s.childNodes.length,box:(r=>[Math.round(r.left),Math.round(r.width)])(s.getBoundingClientRect())}));},re);
+  const selEtf=()=>eEtf(()=>getSelection().toString().replace(/\s+/g,' ').trim());
+  const objsEtf=()=>eEtf(()=>__f.App.pages[0].objs.map(o=>({id:o.id,type:o.type,kind:o.kind,sel:o.sel,q:o.q&&o.q.map(q=>q.slice(0,4)),x:o.x,w:o.w,ci:o.ci,patch:o.patch,text:o.text})));
+  const spEtfa=await spEtf('quick brown');
+  ok('before an edit the text layer has no hidden text',spEtfa.length===1&&!spEtfa[0].x&&spEtfa[0].vis==='visible'&&spEtfa[0].i.length===0,spEtfa);
+  /* a full-line edit */
+  await editEtf('The quick','A short replacement line!');
+  const spEtfb=await spEtf('quick brown');
+  ok('a full-line edit hides the original span: cov-x, hidden, not selectable, and the span keeps its box',spEtfb.length===1&&spEtfb[0].x&&spEtfb[0].vis==='hidden'&&spEtfb[0].us==='none'&&spEtfb[0].box[1]===spEtfa[0].box[1]&&spEtfb[0].box[0]===spEtfa[0].box[0],spEtfb);
+  const qEtf=await linEtf('Quarterly'),rEtf=await linEtf('Costs stayed');
+  await dragEtf([qEtf.x0+3,qEtf.y],[rEtf.x1-4,rEtf.y],14);
+  const sEtf=await selEtf();
+  ok('a selection across a full-line edit holds the text around it only',/Quarterly review/.test(sEtf)&&/Revenue grew twelve/.test(sEtf)&&/Costs stayed/.test(sEtf)&&!/quick|brown|fox|river/.test(sEtf),sEtf);
+  if(CHROMIUM){await pEtf.keyboard.press('Control+c');await wEtf(300);
+    const cEtf=await eEtf(()=>navigator.clipboard.readText()).then(t=>t.replace(/\s+/g,' ').trim());
+    ok('copying that selection puts the text around the edit on the clipboard',/Quarterly review/.test(cEtf)&&/Revenue grew twelve/.test(cEtf)&&!/quick|brown|fox|river/.test(cEtf),cEtf);}
+  else skips.push('covered text: clipboard row (Chromium only)');
+  await eEtf(()=>getSelection().removeAllRanges());
+  /* undo brings the original back, redo hides it again */
+  await eEtf(()=>__f.History.undoNow());await wEtf(700);
+  const spEtfc=await spEtf('quick brown');
+  ok('undo brings the original text back, visible and selectable',spEtfc.length===1&&!spEtfc[0].x&&spEtfc[0].vis==='visible'&&spEtfc[0].us!=='none',spEtfc);
+  await dragEtf([qEtf.x0+3,qEtf.y],[rEtf.x1-4,rEtf.y],14);
+  ok('after the undo a selection across the line holds the original text',/quick brown fox/.test(await selEtf()),await selEtf());
+  await eEtf(()=>getSelection().removeAllRanges());
+  await eEtf(()=>__f.History.redoNow());await wEtf(900);
+  const spEtfd=await spEtf('quick brown');
+  ok('redo hides the original again',spEtfd.length===1&&spEtfd[0].x&&spEtfd[0].vis==='hidden',spEtfd);
+  /* an edit in the middle of a line, its ends kept: the long gap is "lve", the short one the single letter "l" */
+  await editEtf('Revenue grew','Revenue grew twenty percent compared with the same period last year.',0.33);
+  await editEtf('Costs stayed','Costs stayed fiat while the team shipped three new product features.',0.52);
+  const obEtf=await objsEtf(),ptEtf=obEtf.filter(o=>o.type==='patch');
+  ok('the two mid-line edits keep their line ends: covers with the characters they hide (ci)',ptEtf.length===3&&ptEtf.filter(o=>o.ci).length===2,ptEtf);
+  const spEtfe=await spEtf('Revenue grew'),spEtff=await spEtf('Costs stayed');
+  ok('a mid-line edit splits its span around the covered characters and the span keeps its box',spEtfe.length===1&&!spEtfe[0].x&&spEtfe[0].i.join()==='lve'&&spEtfe[0].t==='Revenue grew twelve percent compared with the same period last year.'&&spEtfe[0].vis==='visible',spEtfe);
+  ok('a one-letter edit hides that letter alone',spEtff.length===1&&spEtff[0].i.join()==='l'&&spEtff[0].t==='Costs stayed flat while the team shipped three new product features.',spEtff);
+  const rvEtf=await linEtf('Revenue grew'),csEtf=await linEtf('Costs stayed');
+  await dragEtf([rvEtf.x0+2,rvEtf.y],[rvEtf.x1-2,rvEtf.y]);
+  const sEtfb=await selEtf();
+  ok('the kept words of a mid-line edit can be selected, the covered ones can’t',/^Revenue grew twe percent compared with the same period/.test(sEtfb)&&!/lve/.test(sEtfb),sEtfb);
+  await dragEtf([csEtf.x0+2,csEtf.y],[csEtf.x1-2,csEtf.y]);
+  ok('a one-letter gap is skipped in the selection too',/^Costs stayed f(\s?)at while the team shipped/.test(await selEtf()),await selEtf());
+  /* markup from a selection: quads and sel leave the covered characters out, no quad bridges either gap */
+  await dragEtf([rvEtf.x0+2,rvEtf.y],[rvEtf.x1-2,rvEtf.y]);
+  await pEtf.click('.selbar [aria-label="Highlight"]');await wEtf(200);
+  const mEtf=(await objsEtf()).at(-1);
+  ok('Highlight from a selection across a mid-line edit: sel leaves the covered text out, two quads with a gap',mEtf.kind==='hl'&&/^Revenue grew twe percent compared/.test(mEtf.sel)&&!/lve|twelve/.test(mEtf.sel)&&mEtf.q.length===2&&mEtf.q[1][0]>mEtf.q[0][2]+8,mEtf);
+  await dragEtf([csEtf.x0+2,csEtf.y],[csEtf.x1-2,csEtf.y]);
+  await pEtf.click('.selbar [aria-label="Underline"]');await wEtf(200);
+  const mEtfb=(await objsEtf()).at(-1);
+  ok('Underline across a one-letter gap: two quads, the letter left out',mEtfb.kind==='ul'&&!/flat/.test(mEtfb.sel)&&/^Costs stayed f/.test(mEtfb.sel)&&mEtfb.q.length===2&&mEtfb.q[1][0]>mEtfb.q[0][2]+0.3,mEtfb);
+  /* the Highlight tool's own drag */
+  await pEtf.click('#rail [data-group="comment"]');await pEtf.click('#strip [data-tool="highlight"]');
+  await dragEtf([rvEtf.x0+1,rvEtf.y],[rvEtf.x1-1,rvEtf.y]);
+  const mEtfc=(await objsEtf()).at(-1);
+  ok('the Highlight tool’s drag across a mid-line edit leaves the covered word out of sel and of the quads',mEtfc.kind==='hl'&&mEtfc.id!==mEtf.id&&!/lve|twelve/.test(mEtfc.sel)&&/^Revenue grew twe percent/.test(mEtfc.sel)&&mEtfc.q.length===2&&mEtfc.q[1][0]>mEtfc.q[0][2]+8,mEtfc);
+  await pEtf.click('#rail [data-group="redact"]');await pEtf.click('#strip [data-tool="redtext"]');
+  await dragEtf([rvEtf.x0+1,rvEtf.y],[rvEtf.x1-1,rvEtf.y]);
+  const mEtfd=(await objsEtf()).at(-1);
+  ok('Mark text across a mid-line edit leaves the covered characters out of the mark',mEtfd.type==='redact'&&await eEtf(()=>{const o=__f.App.pages[0].objs.at(-1);return !/lve|twelve/.test(o.txt)&&/^Revenue grew twe percent/.test(o.txt)&&o.q.length===2;}),mEtfd);
+  await eEtf(()=>__f.setTool('select'));
+  /* both covered and redacted: a span keeps its red-x after Apply (its box is still measured) */
+  await eEtf(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='redact');});
+  await eEtf(()=>__f.setGroup('redact'));
+  await eEtf(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='patch'&&!o.ci);__f.History.push('Mark for redaction');
+    p.objs.push({id:'rm9',type:'redact',x:o.x+2,y:o.y+2,w:o.w-4,h:o.h-4,rot:0});__f.Viewer.refresh(p);});
+  await eEtf(()=>{__f.Redact.apply();});await pEtf.waitForSelector('.dlg footer .btn.danger');await pEtf.click('.dlg footer .btn.danger');
+  await pEtf.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await wEtf(900);
+  const spEtfg=await eEtf(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return [...v.layers.text.querySelectorAll('span')].filter(s=>/quick brown/.test(s.textContent)).map(s=>({x:s.classList.contains('cov-x'),r:s.classList.contains('red-x'),d:getComputedStyle(s).display}));});
+  ok('a span both covered and redacted keeps red-x',spEtfg.length===1&&spEtfg[0].x&&spEtfg[0].r&&spEtfg[0].d==='none',spEtfg);
+  await pEtf.close({runBeforeUnload:false}).catch(()=>{});await cxEtf.close().catch(()=>{});
+  /* a duplicated page edited on one copy only; recognized words under a cover */
+  const cxEtfb=await b.newContext({viewport:{width:1400,height:900}});
+  const pEtfb=await cxEtfb.newPage();
+  pEtfb.on('pageerror',e=>errs.push(e.message));
+  const eEtfb=(f,a)=>pEtfb.evaluate(f,a),wEtfb=ms=>pEtfb.waitForTimeout(ms);
+  await pEtfb.goto('http://127.0.0.1:'+HP+'/index.html');await pEtfb.waitForFunction(()=>window.__f);
+  const [fcEtfb]=await Promise.all([pEtfb.waitForEvent('filechooser'),pEtfb.click('#hmain .tile[data-act="open"]')]);
+  await fcEtfb.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pEtfb.waitForFunction(()=>__f.App.pages.length===2);
+  await pEtfb.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEtfb.click('#desk',{position:{x:5,y:5}});await pEtfb.keyboard.press('Control+0');await wEtfb(600);
+  await eEtfb(()=>{__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pEtfb.waitForFunction(()=>__f.App.pages.length===3&&[...__f.Viewer.views.values()].filter(v=>v.layers.text?.querySelector('span')).length>=2,null,{timeout:15000});await wEtfb(500);
+  const clEtf=idx=>eEtfb(async idx=>{const p=__f.App.pages[idx],m=await __f.TextModel.get(p),v=__f.Viewer.views.get(p.id);v.wrap.scrollIntoView({block:'start'});await new Promise(r=>setTimeout(r,500));const r=v.wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Costs stayed'));
+    return {x:r.left+(l.ux0+(l.ux1-l.ux0)*0.5)*z,y:r.top+(l.uy-0.3*l.size)*z};},idx);
+  const LEtfb=await clEtf(1);
+  await eEtfb(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+  await pEtfb.mouse.click(LEtfb.x,LEtfb.y);await wEtfb(500);await pEtfb.keyboard.press('Control+a');await pEtfb.keyboard.type('Just this copy changed!');await pEtfb.keyboard.press('Escape');await wEtfb(900);
+  const stEtf=await eEtfb(()=>__f.App.pages.slice(0,3).map(p=>{const v=__f.Viewer.views.get(p.id),S=[...(v?.layers.text?.querySelectorAll('span')||[])].filter(s=>/Costs stayed/.test(s.textContent));return {cov:p.objs.filter(o=>o.type==='patch').length,spans:S.map(s=>s.classList.contains('cov-x'))};}));
+  ok('a duplicated page edited on one copy only: that copy hides its original line, the other copies show theirs',stEtf[1].cov===1&&stEtf[1].spans.join()==='true'&&stEtf[0].cov===0&&stEtf[0].spans.join()==='false'&&stEtf[2].spans.length<=1&&(stEtf[2].spans[0]===undefined||stEtf[2].spans[0]===false),stEtf);
+  /* recognized words under a cover: a word is hidden whole when its box's middle is in a cover (the saver's rule) */
+  await eEtfb(()=>{const p=__f.App.pages[0];p.ocr={id:'o9',lines:[{a:0,s:12,w:[['alpha',72,400,34,90],['beta',112,400,26,90]]}]};__f.OcrView.sync();});
+  await pEtfb.waitForFunction(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text?.querySelectorAll("span")||[]].some(s=>/alpha/.test(s.textContent)),null,{timeout:15000});await wEtfb(300);
+  await eEtfb(()=>{const p=__f.App.pages[0];__f.History.push('Edit text');p.objs.unshift({id:'pc9',type:'patch',x:70,y:388,w:40,h:16,rot:0,rects:[[0,0,40,16,'#ffffff']],lines:['l9']});__f.objsChanged(p);});
+  await wEtfb(700);
+  const ocEtf=await eEtfb(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text.querySelectorAll('span')].filter(s=>/alpha|beta/.test(s.textContent)).map(s=>[s.textContent.trim(),s.classList.contains('cov-x')]));
+  ok('a recognized word whose box middle is under a cover is hidden whole, its neighbour is not',JSON.stringify(ocEtf)==='[["alpha",true],["beta",false]]',ocEtf);
+  await eEtfb(()=>__f.History.undoNow());await wEtfb(700);
+  ok('undo shows the recognized word again',await eEtfb(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text.querySelectorAll('span.cov-x')].filter(s=>/alpha/.test(s.textContent)).length===0));
+  await pEtfb.close({runBeforeUnload:false}).catch(()=>{});await cxEtfb.close().catch(()=>{});
+
   /* ----- Creating form fields, filling them, stamps ----- */
   const p5=await b.newPage({viewport:{width:1400,height:900}});
   p5.on('pageerror',e=>errs.push(e.message));

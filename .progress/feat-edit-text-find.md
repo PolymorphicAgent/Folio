@@ -111,7 +111,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 ## Checklist
 
 Group 1, the covered characters, the text layer and marks:
-- [ ] 1a `ci` in keepLine's cover; the offset on lineChars' entries; coveredChars (E1). Unit rows:
+- [x] 1a `ci` in keepLine's cover; the offset on lineChars' entries; coveredChars (E1). Unit rows:
   - a keepLine cover by `ci`;
   - a full-line edit;
   - a turned line;
@@ -120,8 +120,8 @@ Group 1, the covered characters, the text layer and marks:
   - clusters whole;
   - right to left;
   - an OCR word by ocrIn.
-- [ ] 1b coverText (E2), the cover key and the triggers; E3's covered-ranges argument in quadsOf or segsBetween; markRange's text nodes; markDown and Redact's drag passing the ranges.
-- [ ] 1c Browser rows, in part 1 or 2 beside the existing selection and Find rows, at 1400 × 900 (mode 5's native selection quirk, testing.md). Clipboard rows sit inside the suite's CHROMIUM guard with the permission granted.
+- [x] 1b coverText (E2), the cover key and the triggers; E3's covered-ranges argument in quadsOf or segsBetween; markRange's text nodes; markDown and Redact's drag passing the ranges.
+- [x] 1c Browser rows, in part 1 or 2 beside the existing selection and Find rows, at 1400 × 900 (mode 5's native selection quirk, testing.md). Clipboard rows sit inside the suite's CHROMIUM guard with the permission granted.
   - **A full-line edit:** its span is hidden; a selection across the line, copied, gives the text around it only (getSelection().toString() and the clipboard).
   - **An edit in the middle of a line, its ends kept:** the kept words can be selected and copied, the covered ones can't.
   - **Undo and redo:** undo brings the original back, selectable; redo hides it again.
@@ -172,10 +172,17 @@ Group 3, Text export and landing:
 
 Suites: unit, server and browser part runs while working; the full browser suite at the end of the lane. No new key, so the shortcut sheet is unchanged.
 
+## Done
+- Group 1 (1a to 1c): `coveredChars(items, covers, lines)` in streams.js's pure block (the third argument is the model's `lines`, which the ci route needs; no separate `pos`); `ci:[a,e]` (e exclusive) set in keepLine and deleted by unkeepAt; lineChars' entries carry `off`; `coveredOf(p,m)` (cached per page in a WeakMap) and `coverText(v)` / `uncoverText` / `coverTextKey` at the end of streams.js; CSS `cov-x` and `cov-i` before the CSS marker; `quadsOf(items,segs,cov)` with `cov` = the Map coveredChars returns (breaks quads at covered gaps even when the segs were already split, as markRange's are); markRange reads all of a span's text nodes; markDown and redDown pass `cov`. Unit rows: coveredChars (12) and quadsOf with cov (4). Browser rows: smoke.js 'The original text under a text edit can't be selected...' (part 1, before 'Creating form fields'), 21 checks, run in PDF.js 3 and 5; seen failing with coverText disabled (11 fail). page.py: `coveredChars,coveredOf,coverText,quadsOf` on a `__f` line of its own.
+- Choices: the quads' text joins across a covered gap with no space (like the clipboard); an OCR word's box middle uses item.w scaled by the trimmed length (the saver uses w[3], unknown to the item); the cover key (coverTextKey) is separate from coverKey so hidKey doesn't change.
+
 ## Next step
-The lane: group 1, then group 2, then group 3, each with an independent check, then the suites and an Opus review.
+Group 2 (Find, 2a to 2c): pageText's skip and splice (redact.js), rangeSegs' split, the cache; Find passes `coveredOf` to quadsOf.
 
 ## Gotchas
+- Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
+- Mode 5's native selection ends a few characters early at line ends: the selection rows don't test the last characters.
+- keepLine only keeps a line's end when the new characters are about as wide as the old: 'twelve' to 'twenty' covers 'lve' (the prefix 'twe' matches); 'twelve' to 'ten' covers up to the end of the line (b=0).
 - TextModel's cache is keyed `src:si`, so duplicated pages share one model: `m._ft` and `m.byIdx` live on it.
 - editRuns calls only `Viewer.refresh(p)`, with no 'geom' event, so a hook on 'geom' alone misses the first cover.
 - The suite's existing waits on `#pages .pw .textLayer span` still find a hidden span: it stays in the DOM.

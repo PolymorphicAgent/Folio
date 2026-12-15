@@ -110,7 +110,20 @@ function quadsOf(items,segs,cov){
   let text='',pit=null,brk=false;
   /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
   const pieces=[];
+  let prevK=-1,prevEnd=0;
+  /* covered text between the previous piece and this one: another item's, or ranges of this item between them */
+  const gapBefore=s=>{
+    if(!cov) return false;
+    for(const [k,R] of cov){
+      if(k>prevK&&k<s.k) return true;
+      if(k===s.k){if(R.some(r=>r[1]>(prevK===k?prevEnd:0)&&r[0]<s.c0)) return true;}
+      else if(k===prevK&&R.some(r=>r[1]>prevEnd)) return true;
+    }
+    return false;
+  };
   for(const s of segs){
+    if(gapBefore(s)) brk=true;
+    prevK=s.k;prevEnd=s.c1;
     const R=cov?.get(s.k);
     if(!R){if(brk&&s.c1>s.c0){pieces.push({...s,brk:true});brk=false;}else pieces.push(s);continue;}
     let at=s.c0;
