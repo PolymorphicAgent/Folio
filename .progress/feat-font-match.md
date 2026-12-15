@@ -152,7 +152,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 ## Checklist
 
 Group 1, foundations (nothing a user sees):
-- [ ] 1a src/fontmatch.js at the end of build.sh's ORDER (and docs/files.md). Its pure block "Font matching" holds fmKey, fmPick, fmBlur, fmJaccard (with the offset), fmScore (the coverage zero, the floor), fmRank (top N, ties by the worst sample), fmCoarse and fmWord, registered in build_harness. Unit rows on synthetic bitmaps:
+- [x] 1a src/fontmatch.js at the end of build.sh's ORDER (and docs/files.md). Its pure block "Font matching" holds fmKey, fmPick, fmBlur, fmJaccard (with the offset), fmScore (the coverage zero, the floor), fmRank (top N, ties by the worst sample), fmCoarse and fmWord, registered in build_harness. Unit rows on synthetic bitmaps:
   - identity;
   - a 1 or 2 px shift found by the offset search;
   - a thickened copy scoring below the original;
@@ -164,7 +164,7 @@ Group 1, foundations (nothing a user sees):
   - the floor;
   - the picker's order and limit;
   - fmKey on subset tags.
-- [ ] 1b Fixtures in tests/browser/page.py (F9), one PDF per font, each with a long line, a short heading and a line in two fonts. Also:
+- [x] 1b Fixtures in tests/browser/page.py (F9), one PDF per font, each with a long line, a short heading and a line in two fonts. Also:
   - the bold font named Regular;
   - Latin Modern through pikepdf;
   - lines in non-embedded Helvetica, Times-Roman and Courier;
@@ -242,10 +242,17 @@ Group 4, choosing and landing:
 
 Suites: unit, server and browser part runs while working; the full browser suite at the end of the lane. No new key, so the shortcut sheet is unchanged.
 
+## Done
+- Step 1 (1a, 1b). src/fontmatch.js (end of ORDER, files.md) holds only the pure block "Font matching" so far: FM_* constants, fmKey, fmPick(have,n,skip), fmBlur (3x3 box), fmSum/fmInk, fmBox, fmJaccard(a,b,r=2) (best offset, ink-box limited), fmLive (drops tiles under FM_INK_MIN=4), fmScore(P,C) (85% mean Jaccard + 15% advances; lacking letter = t null scores 0; returns {score,worst,per}), fmRank(rows,n,floor) ({rows,ok}), fmShrink, fmCoarse(P,C,keep=30,limit=60) (returns indices), fmWord, fmPct. 24 unit rows in run_unit_tests.py (block registered before the feedback block; rows before `Promise.all(LATER)`). Tiles are square Float32Array, FM_N=96; fmScore expects tiles already blurred (callers fmBlur once).
+- **Thresholds are provisional** (FM_WORDS 0.88/0.80/0.72, FM_FLOOR 0.72, from the review's numbers); 2b must set them from the fixtures' measured scores and record them in decisions.md.
+- Fixtures: tests/browser/mkfontmatch.py (`make(D)`, called by one line at the end of page.py): fm-<name>.pdf for carlito, carlitob, caladea (decoded from twins.js), dejavu, greek (DejaVu with Greek and Cyrillic), arial, arialbd, calibri, cambriab, times (Windows fonts, FOLIO_WINFONTS overrides C:/Windows/Fonts), boldreg (arialbd renamed; BaseFont ArialMT), lm (Latin Modern via pikepdf), helv, timesstd, courier. Each page: heading y=740 (size 24), long line y=700 (size 16), two-font line y=660 (the font, then Times-Roman; Helvetica for timesstd). A missing font is reported and skipped (MISSING list returned), the smoke row must fail and say so.
+
 ## Next step
-The lane: groups 1 to 4 in turn, each with an independent check, then the suites and an Opus review.
+Group 2 (2a): FontMatch.samples/cands/runs/cache in src/fontmatch.js after the pure block, the `__f` names (`window.__fm`-style own line in page.py: FontMatch and the fm* functions), then 2b measurements and rows.
 
 ## Gotchas
+- Measured in Chromium on PDF.js 3.11 (all fixtures): every embedded one has a loaded FontFace and pfMake reads it (Latin Modern named LMRoman10Regular, 216 chars; Arial/Times/Calibri/Cambria names are AAAAAA+ArialMT, Arial-BoldMT, TimesNewRomanPSMT, Calibri, Cambria-Bold). `I.tw` is carlito for Calibri and Carlito, caladea for Cambria and Caladea, null for Arial, Times, DejaVu, LM. Non-embedded Helvetica, Times-Roman and Courier are systemFontInfo fonts (missingFile true, css like `g_d12_sf2,sans-serif`, family loaded), pfMake null; Helvetica and Times-Roman have defaultWidth 0 (so no width term unless font.widths has them), Courier 600.
+- Chromium's PDF.js font ln (g_dN_fM) counts per document: probe scripts must open documents in the same page in turn.
 - adopt runs after TextEdit.start (the editRuns wrapper in streams.js), so `S.style0` and `S.orig` never include pf or tw. styleKey ignores pf and tw; fontKey ignores o.font, bold and italic.
 - History.restore parses the pages again: never hold `o` or `p` across an await or an undo; hold ids.
 - `PdfFonts.cache` is keyed `src|loadedName` and cleared on 'reset', which every document switch fires (park calls resetDoc). Lib.reset sets App.docId to null meanwhile.
