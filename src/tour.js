@@ -45,6 +45,7 @@ const TOUR_PAGES=[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new.',
     'Type an emoji in your text (on Windows press the Windows key and the period): it’s kept, looking the same, when you download.',
+    'Folio matches the font of the line you edit. To see the five closest fonts, choose More fonts… in the Font menu while editing.',
     'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
     'Choose Edit image, then move, resize or rotate the picture. Crop it from the panel on the right.',

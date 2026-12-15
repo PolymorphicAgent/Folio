@@ -217,8 +217,8 @@ Group 3, applying:
   - **Keeping it:** the choice is kept across a document switch and reopening from the library.
 
 Group 4, choosing and landing:
-- [ ] 4a The Closest match group (F7) and Use for all.
-- [ ] 4b Browser rows:
+- [x] 4a The Closest match group (F7) and Use for all.
+- [x] 4b Browser rows:
   - **The group:**
     - five rows with percents and previews;
     - the preview is longer than o.text after a keepLine edit;
@@ -230,8 +230,8 @@ Group 4, choosing and landing:
     - an edit in a Type3 font, or a recognized line, has no group.
   - **The toast:** Top 5… clicked after the editor has closed, and after Ctrl+Z.
   - **Screenshots** of the dialog at 1500 and 2560 px, light and dark.
-- [ ] 4c Tour: a step on TOUR_PAGES' Edit page, on a line of its own (v1.7.2 edits the same array), worded around the lasting route. For example: "Folio matches the line's font; to see the five closest, choose More fonts... in the Font menu while editing." The tour's line is in non-embedded Helvetica, so its match is Sans and nothing visibly changes. WinAnsi only; a unit row checks /More fonts/ and /closest/.
-- [ ] 4d Docs:
+- [x] 4c Tour: a step on TOUR_PAGES' Edit page, on a line of its own (v1.7.2 edits the same array), worded around the lasting route. For example: "Folio matches the line's font; to see the five closest, choose More fonts... in the Font menu while editing." The tour's line is in non-embedded Helvetica, so its match is Sans and nothing visibly changes. WinAnsi only; a unit row checks /More fonts/ and /closest/.
+- [x] 4d Docs:
   - decisions.md: Claude's choices F1 to F9, the thresholds, the names, the floor, `font-synthesis:none`;
   - status.md: Edit text matching, Fonts for edits, the faked bold and italic gap;
   - text-and-fonts.md: a section on matching;
@@ -243,6 +243,7 @@ Group 4, choosing and landing:
 Suites: unit, server and browser part runs while working; the full browser suite at the end of the lane. No new key, so the shortcut sheet is unchanged.
 
 ## Done
+- Step 4 (4a to 4d). fonts.js: FontPick.open draws the Closest match group (fmBox) above the list for one edit (not for a callback `from`): rows with percent and word, previews (the cover's line via FontMatch.previewText, face loaded before use), Use for all switch, a click calls FontMatch.pick. fontmatch.js: canSample (samples uses it), startRun (seen uses it), state(o,p) (result / run / null; async lookup of the font by key on the page for reopened edits), css, isCur, previewText, pick. CSS .fp-fm etc. before the marker. Choices: the group closes the dialog on a click; a result with n=0 (not sampleable) hides the group; 'No close match found' for a run that ends with no rows. Tour: a step 'Folio matches the font... More fonts…' on the Edit page, line of its own, unit row. smoke.js section 'The Closest match group' (12 checks, before 'Golden content streams'; screenshots font-match-group-*). Docs: decisions (Claude's choices), status, text-and-fonts, model, extending, files, testing, README.
 - Step 3 (3a, 3b). fontmatch.js: `FontMatch.apply(p,o,m,how)` (how 'auto'|'pick'|'map'; mutate/canAuto/baseline fix/inl/S.style0/fontSet), `autoApply`, `choose` (App.fontMap), `deliver`, `arrived`, late path (`pend`, `sig`, `lateRun`, idle test, kept-middle width guard via `o.kl` set by keepLine), the toast (`toastFor`, `top` opens FontPick.open([o],p,'toast')), `keepSt` (keepLine's hook), TextEdit.done wrapper (`ended`), App.fontMap in History.snap/restore and DOC_KEYS, clipIn deletes pfk; `o.fk` in FontPick.apply and setTextProp; PdfFonts.face/twinOf prefer o.tw with o.pf; `font-synthesis:none` on PDF-font objects and the textarea; both hand paths. smoke.js section 'Applying the closest font' (31 checks, before 'Golden content streams'). Choice: a pick/'map' passes how 'pick'|'map' to mutate (both whole). FontMatch.apply for 'map' is called from seen(). Not done here: FontPick.open's 'toast' caller arg is used by step 4 (the Closest match group); until then Top 5… just opens the dialog.
 - Step 2 (2a, 2b). src/fontmatch.js browser part: `FontMatch` (cache `docId|key`, runs, gen, hold/held/release, wait(key)), samples (F2: tile drawn as PDF.js's setFont does, `font.systemFontInfo` route or pfMake's `.f` route, advance from I.map or by inverting toUnicode with font.widths/defaultWidth), cands (F3: 12 Google rows + twins + user fonts, `document.fonts.load` with a 5 s cap, family check, `gHas` = same width in serif, sans-serif and monospace fallbacks), ctile (cached blurred tile, null when the font lacks the letter), `go` (run in 16 ms slices), `finish`, `seen` (called by the wrapper of `PdfFonts.adopt`; sets o.pfk, queues), a wrapper of `UserFonts.changed` (reset: gen++, cache cleared). The run starts 60 ms after queueing. `__fx` line in page.py. smoke.js: head wrapper sets `__folioNoMatch` in every page (F5), section 'Font matching (v1.7.0): ...' before 'Golden content streams' (17 fixtures' top matches, the heading, letters, both routes, Courier's advances, a symbol font under the floor, Greek, candidates and stubs, user font, hooks, generation, pruning, the Chromium-printed page). 53 checks; seen failing under mutations (no gen check, no pruning, no hold, no NoMatch).
 - Measurements (F9, all at the fixtures): see decisions.md; thresholds are now FM_WORDS 0.83/0.74/0.45 and FM_FLOOR 0.45 (the unit rows follow). DejaVu Sans: Sans 0.738 over Mono 0.639. Courier New (embedded 'cour' and system Courier): Mono 0.508 (the width term helps little; thin strokes). Run times 15 to 30 ms after the first, about 120 ms the first.
@@ -253,7 +254,7 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - Check of step 1: the unit rows fail under mutations (no offset search, no advance term, no tie-break, no coarse pass); docs/files.md lacked a table row for fontmatch.js, added.
 
 ## Next step
-Group 4 (4a: the Closest match group in FontPick.open, Use for all). (Group 3 is done; old text follows.) Group 3 (3a): FontMatch.apply (F6) and the rest of 3a. The hooks are in place in src/fontmatch.js: `FontMatch.arrived(docId,o,res)` (a cached result reaching an edit in the adopt wrapper) and `FontMatch.deliver(r,res)` (a fresh result for `r.waiting` [[docId,objId]], called by `finish` when r's document is in front) are empty methods: implement or wrap them. `o.pfk` is already set by the wrapper; clipIn's `delete pfk` is 3a. Result shape: `{key,rows:[{id,c,b,i,score,worst}],ok,n,letters,ms}` (`c` is 'arimo'|'tinos'|'cousine' for o.font sans|serif|mono, 'carlito'|'caladea'|'u:<key>' for o.tw; `FontMatch.name(c,b,i)` names a row).
+Step 4 is done. Left for the main session: the full browser run (the group's section ran alone in a cut file and passed; unit 834 passed), merge prep.
 
 ## Gotchas
 - Google Fonts was reachable when measuring (Arimo, Tinos and Cousine loaded); the rows gated on it are skipped otherwise, and without them dejavu and lm still pass (their predicates accept Carlito and Caladea).

@@ -88,6 +88,12 @@
 - **Fonts for things that aren't text:** `FontPick.open([a stand-in text object], page, id => …)`. **Menus:** set `Menu.cur.onClose` right after `Menu.open` to hear when the menu closes; `Menu.cur.at` is the anchor it opened from.
 - **Feedback (stage 8 part 2):** `Feedback.open({kind, shown})` opens the form (`shown`: the message being reported). `toast(msg, {kind: 'err'})` without an action of its own gets Report this from `Hooks.errAction` (pass an `action` to keep yours). `FbErr.add({msg, frames, kind})` keeps an error for the details; the window's error listeners call `Feedback.caught(msg, frames, src)`. Update `FOLIO_BUILD` (feedback.js) in every part, since reports name it. Nothing in a report may come from a document: run new details through `fbScrub`, and code that shows a document or file name the session got without a picker passes it to `Hooks.seen([...])`. Sending (3a): `FbConf.url` and `FbConf.contact` (folio.config.json, read once at load and checked by `fbConf`); `fbSend(url, body, ms)` resolves to `{ok, status, error, retry}`. A field added to reports goes into `fbPayload` and server/feedback.js's `validate` together.
 
+## Font matching (v1.7.0, fontmatch.js)
+
+- A result is applied through `FontMatch.apply(p,o,m,how)` only; never set `o.tw` or `o.font` for a match by hand. A hand font choice sets `o.fk` (FontPick.apply and setTextProp do).
+- The font dialog's Closest match group is drawn by `FontPick.open` from `FontMatch.state(o,p)` (a result, a run to wait for, or nothing) and `FontMatch.pick(p,o,m,all)`.
+- Test hooks, through `__fx`: `FontMatch.hold`, `release()`, `wait(key)`, and `window.__folioNoMatch` (stops matching).
+
 ## Page clipboard (v1.5.1, pageclip.js)
 
 - **Native events, not Keys.bind:** Ctrl+C, X and V on pages go through the document's `copy`, `cut` and `paste` events (`pcWhere(e)` says `'org'` while Organize shows, `'side'` when a sidebar thumbnail has the focus, else null so the object clipboard keeps the event). `Keys.bind` calls `preventDefault` on a bound key that doesn't return false, which would cancel the event.
