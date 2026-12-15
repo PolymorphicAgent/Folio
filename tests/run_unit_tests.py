@@ -1722,8 +1722,41 @@ LATER.push((async()=>{
    &&/didn’t accept/.test(fbWhy({status:400}))&&/had a problem/.test(fbWhy({status:500}))&&/didn’t answer/.test(fbWhy({status:0,error:'timeout'}))&&/couldn’t be reached/.test(fbWhy({status:0,error:'network'})));
  ok('feedback: one send every 30 s',fbWait(0,5e3)===0&&fbWait(1e6,1e6+1e3)===29&&fbWait(1e6,1e6+30e3)===0&&fbWait(1e6,1e6+29.5e3)===1);}
 
+// --- Font matching (v1.7.0): the pure scoring block
+{const N=FM_N,blob=(cx,cy,w,h,v=1)=>{const t=new Float32Array(N*N);for(let y=cy;y<cy+h;y++)for(let x=cx;x<cx+w;x++)t[y*N+x]=v;return t;};
+ const near=(a,b,e=1e-6)=>Math.abs(a-b)<e;
+ ok('fontmatch: the key drops a subset tag and nothing else',fmKey('ABCDEF+Arial-BoldMT')==='Arial-BoldMT'&&fmKey('Arial-BoldMT')==='Arial-BoldMT'&&fmKey('abcdef+X')==='abcdef+X'&&fmKey('ABCDE+X')==='ABCDE+X'&&fmKey('')===''&&fmKey(undefined)===''&&fmKey(' QWERTY+Calibri ')==='Calibri');
+ const a=blob(30,20,20,40);
+ ok('fontmatch: a tile against itself is 1, against an empty tile or a far one 0',near(fmJaccard(a,a),1)&&fmJaccard(a,new Float32Array(N*N))===0&&fmJaccard(new Float32Array(N*N),a)===0&&fmJaccard(a,blob(70,20,20,40))===0);
+ ok('fontmatch: a shift of 1 or 2 px is found by the offset search, 5 px is not',near(fmJaccard(a,blob(31,22,20,40)),1)&&near(fmJaccard(a,blob(28,18,20,40)),1)&&fmJaccard(a,blob(35,20,20,40))<0.8);
+ ok('fontmatch: a thickened copy scores below the original, a thinner one too',fmJaccard(a,blob(28,18,24,44))<fmJaccard(a,a)-0.2&&fmJaccard(a,blob(33,25,10,30))<0.6);
+ const ba=fmBlur(blob(40,40,1,1));
+ ok('fontmatch: the blur is a 3 x 3 box that keeps the coverage',near(ba[40*N+40],1/9)&&near(ba[41*N+39],1/9)&&ba[42*N+40]===0&&near(fmSum(ba),1)&&near(fmSum(fmBlur(a)),fmSum(a),1e-3));
+ const mk=(ch,t,w=0)=>({ch,t:fmBlur(t),w});
+ const P=[mk('a',blob(20,20,20,40),0.5),mk('b',blob(50,10,10,50),0.6)];
+ const same=fmScore(P,[mk('a',blob(20,20,20,40),0.5),mk('b',blob(50,10,10,50),0.6)]);
+ ok('fontmatch: the same shapes and advances score 1',near(same.score,1)&&near(same.worst,1)&&same.per.length===2);
+ const lack=fmScore(P,[mk('a',blob(20,20,20,40),0.5),{ch:'b',t:null,w:0}]);
+ ok('fontmatch: a candidate lacking a letter scores 0 there, and its advance counts as 0',lack.per[1]===0&&lack.worst===0&&lack.score<0.5&&lack.score<same.score);
+ const wide=fmScore(P,[mk('a',blob(20,20,20,40),0.9),mk('b',blob(50,10,10,50),1.0)]);
+ ok('fontmatch: the advances count 15%: right shapes with wrong widths score lower',near(wide.score,0.85+0.15*(1-(1.9-1.1)/1.9),1e-3)&&wide.score<same.score);
+ const P0=P.map(s=>({...s,w:0})),nw=fmScore(P0,[mk('a',blob(20,20,20,40),0.9),mk('b',blob(50,10,10,50),1.0)]);
+ ok('fontmatch: with no advances from the PDF font, the overlap counts alone',near(nw.score,1));
+ ok('fontmatch: a tile with no ink is dropped, a small one with ink is kept',fmLive([{ch:'x',t:new Float32Array(N*N),w:0},{ch:'.',t:blob(10,10,3,3),w:0},{ch:'y',t:blob(10,10,1,2,0.5),w:0}]).map(s=>s.ch).join('')==='.');
+ const R=fmRank([{id:'a',score:0.5,worst:0.1},{id:'b',score:0.9,worst:0.2},{id:'c',score:0.9,worst:0.6},{id:'d',score:0.9,worst:0.6},{id:'e',score:0.7,worst:0.7}],3);
+ ok('fontmatch: ranking by score, ties by the worst sample then by order, limited to n',R.rows.map(r=>r.id).join('')==='cdb'&&R.ok);
+ ok('fontmatch: under the floor nothing is applied by itself, the rows are still listed',(r=>!r.ok&&r.rows.length===2)(fmRank([{id:'a',score:0.41,worst:0},{id:'b',score:0.3,worst:0}],5))&&!fmRank([],5).ok&&fmRank([{id:'a',score:0.72,worst:0}],5).ok);
+ ok('fontmatch: the percent and its word',fmPct(0.946)===95&&fmWord(0.95)==='very close'&&fmWord(0.85)==='close'&&fmWord(0.75)==='similar'&&fmWord(0.5)===''&&fmPct(1.2)===100);
+ ok('fontmatch: the picker takes the telling letters first, distinct, up to n',fmPick('Hello world, a gRetkyMQ2 test',8)+''==='g,R,e,t,k,y,M,Q'&&fmPick('abcabc',2)+''==='a,b'&&fmPick('zzz',5)+''==='z'&&fmPick('',3).length===0&&fmPick('a b\t',9)+''==='a,b');
+ ok('fontmatch: the picker skips what skip() refuses and what is not one character',fmPick('gRb',3,c=>c==='g')+''==='R,b'&&fmPick(['g','ab','R'],3)+''==='g,R'&&fmPick(new Set(['e','g']),1)+''==='g');
+ const cands=Array.from({length:80},(_,i)=>[i===47?a:blob(2+i%40,2,3,3)]);
+ const keep=fmCoarse([a],cands,30);
+ ok('fontmatch: the coarse pass keeps all up to 60 candidates, else the best 30, the right one first',fmCoarse([a],cands.slice(0,60),30).length===60&&keep.length===30&&keep[0]===47&&new Set(keep).size===30);
+ ok('fontmatch: the coarse pass skips a candidate lacking the letter',(k=>k.length===30&&!k.includes(47))(fmCoarse([a],cands.map((c,i)=>i===47?[null]:c),30)));}
+
 Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});
 '''
+    js.append(between(read('fontmatch.js'), '/* ===== Font matching (pure', '/* ===== end of font matching'))
     js.append(between(read('feedback.js'), '/* ===== Feedback report (pure, unit-tested)', '/* ===== Feedback (the form)'))
     return '\n'.join(js) + tests
 
