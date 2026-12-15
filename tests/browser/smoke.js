@@ -859,6 +859,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const fnd=q=>eFnd(async q=>{const F=__f.Find;F.open();F.inp.value=q;await F.run();return F.hits.map(h=>({pg:__f.App.pages.indexOf(h.p),t:h.text,n:h.quads.length,o:(h.objs||[]).length,pq:h.pdf?h.pdf.quads.length:-1,pr:h.pdf&&h.pdf.quads.length?Math.max(...h.pdf.quads.map(z=>z[2])):null,ol:h.objs&&h.objs.length?Math.min(...h.objs[0].quads.map(z=>z[0])):null,q:h.quads}));},q);
   const addFnd=(pi,o)=>eFnd(([pi,o])=>{const p=__f.App.pages[pi],t={id:'fx'+Math.random().toString(36).slice(2,7),type:'text',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20,...o},L=__f.layoutText(t);
     t.w=t.auto?L.W:t.w;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;},[pi,o]);
+  const shotsFnd=async n=>{if(!process.env.SHOTS) return;const vp=pFnd.viewportSize();/* 1500 and 2560 px wide, light and dark (v1.7.2) */
+    for(const w of [1500,2560]) for(const th of ['light','dark']){await pFnd.setViewportSize({width:w,height:900});await eFnd(t=>__f.Theme.set(t),th);await wFnd(700);await SHOT(pFnd,'shot-'+n+'-'+w+'-'+th+'.png');}
+    await eFnd(()=>__f.Theme.set('light'));await pFnd.setViewportSize(vp);await wFnd(500);};
   /* an edit in the middle of a word, its ends kept: 'twelve' became 'twenty' (the PDF keeps "twe", the edit holds "nty") */
   await editFnd('Revenue grew','Revenue grew twenty percent compared with the same period last year.',0.33);
   const hF1=(await fnd('twenty')).filter(h=>h.pg===0),hF2=(await fnd('grew twenty percent')).filter(h=>h.pg===0);
@@ -866,7 +869,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('the highlight of that hit runs on from the PDF text into the edit, without a gap',hF1[0]&&Math.abs(hF1[0].ol-hF1[0].pr)<4,hF1);
   ok('the text an edit replaced isn\u2019t found, whole or in part',(await fnd('twelve')).filter(h=>h.pg===0).length===0&&(await fnd('lve percent')).filter(h=>h.pg===0).length===0&&(await fnd('Revenue grew twe')).filter(h=>h.pg===0).length===1);
   await fnd('grew twenty percent');await wFnd(300);
-  await SHOT(pFnd,'shot-find-across-edit-1400.png');
+  await SHOT(pFnd,'shot-find-across-edit-1400.png');await shotsFnd('find-across-edit');
   /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
   await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
   const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
@@ -889,7 +892,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const hF5=(await fnd('words')).filter(h=>h.pg===0),qT=hF5[0]&&hF5[0].q[0],angT=qT&&Math.atan2(qT[3]-qT[1],qT[2]-qT[0])*180/Math.PI;
   const exT=await eFnd(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return __f.textQuads(o,7,12)[0];},idT);
   ok('a turned text object is found, with a highlight in its own frame',hF5.length===1&&hF5[0].o===1&&Math.abs(angT-30)<0.5&&qT.every((v,i)=>Math.abs(v-exT[i])<0.01),[hF5,angT,exT]);
-  await wFnd(200);await SHOT(pFnd,'shot-find-turned-text-1400.png');
+  await wFnd(200);await SHOT(pFnd,'shot-find-turned-text-1400.png');await shotsFnd('find-turned-text');
   await eFnd(()=>{__f.Find.close();__f.Pages.insertBlank(2);});
   await wFnd(400);
   const idB=await addFnd(2,{text:'A bordered box on a new page',x:80,y:100,bd:'#C00000',bw:2,bg:'#FFFBCC',pad:6,auto:false,w:200});

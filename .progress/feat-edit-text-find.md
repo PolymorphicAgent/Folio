@@ -168,7 +168,7 @@ Group 3, Text export and landing:
   - extending.md if a hook or event changes;
   - testing.md;
   - README.md: What it does, moving any line from "Coming in version 2.0".
-- [ ] 3d Screenshots: a Find highlight across an edit in the middle of a line, and on a turned text object, at 1500 and 2560 px, light and dark.
+- [x] 3d Screenshots: a Find highlight across an edit in the middle of a line, and on a turned text object, at 1500 and 2560 px, light and dark.
 
 Suites: unit, server and browser part runs while working; the full browser suite at the end of the lane. No new key, so the shortcut sheet is unchanged.
 
@@ -181,8 +181,10 @@ Suites: unit, server and browser part runs while working; the full browser suite
 
 - Check of step 2: a hit across the PDF text and an edit, Apply: the PDF part's mark (padded by 0.0001 of its size) overlapped the edit's first remaining character by 0.002 px and deleted the edit even with the tight test. Redact.mark now draws a tight object's line quads in 0.5 px from their ends (inQ); the new smoke row fails without it. Part 1: 547 passed, part 2: 750 passed, unit 856 (own runs).
 
+- 3d: smoke.js's shotsFnd saves the two Find shots at 1500 and 2560 px, light and dark, with SHOTS=1 (shot-find-across-edit-<w>-<theme>.png, shot-find-turned-text-...). Part 1 passed (547).
+
 ## Next step
-3d screenshots (1500 and 2560 px, light and dark; smoke.js saves 1400 px ones with SHOTS=1: shot-find-across-edit-1400.png, shot-find-turned-text-1400.png). Then the full browser run at the end of the lane (both PDF.js modes).
+The full browser run at the end of the lane (both PDF.js modes), then the main session's merge preparation.
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
