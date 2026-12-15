@@ -925,6 +925,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eFnd(()=>{const o=__f.App.pages[2].objs.find(x=>x.type==='text');__f.History.push('Move');o.y+=30;__f.objsChanged(__f.App.pages[2]);});
   await wFnd(900);
   ok('Find reruns after a move on another page and keeps its place',await eFnd(st=>__f.Find.hits.length===1&&__f.Find.cur===0&&document.querySelector('#desk').scrollTop===st.sc,stF0));
+  /* the current hit is the same hit after a rerun and after an undo, wherever it sits in the list; undo and redo reruns are quiet (v1.7.2 review) */
+  const hT0=(await fnd('the')).filter(h=>h.pg===0);
+  const yBox=hT0.length>=2?(Math.min(...hT0[0].q.map(z=>z[1]))+Math.min(...hT0[1].q.map(z=>z[1])))/2-8:0;
+  await addFnd(0,{text:'the box here',x:420,y:yBox});await wFnd(500);
+  const stT=await eFnd(async()=>{const F=__f.Find;await F.run();const i=F.hits.findIndex(h=>(h.objs||[]).length&&h.objs[0].text==='the');F.cur=i;F.show();await new Promise(r=>setTimeout(r,500));
+    return {i,n:F.hits.length,sc:document.querySelector('#desk').scrollTop,last:F.hits.length-1};});
+  ok('setup: the text box\u2019s hit lies between two PDF hits on the page but last in the list',stT.i===stT.last&&hT0.length>=2,[stT,hT0.length]);
+  await eFnd(()=>{const o=__f.App.pages[0].objs.find(x=>x.rot===30);__f.History.push('Move');o.y+=20;__f.objsChanged(__f.App.pages[0]);});
+  await wFnd(900);
+  const cuT=await eFnd(()=>{const F=__f.Find,h=F.hits[F.cur];return {cur:F.cur,o:h&&(h.objs||[]).length,t:h&&h.objs&&h.objs[0]&&h.objs[0].text,sc:document.querySelector('#desk').scrollTop};});
+  ok('after a move, the current hit is still the text box\u2019s, though PDF hits follow it on the page',cuT.cur===stT.i&&cuT.t==='the'&&cuT.sc===stT.sc,[stT,cuT]);
+  await eFnd(()=>{window.__fmin=1e9;const pt0=__f.Find.paint;window.__fpt0=pt0;__f.Find.paint=function(...a){window.__fmin=Math.min(window.__fmin,this.hits.length);return pt0.apply(this,a);};__f.History.undoNow();});
+  await wFnd(700);
+  const unT=await eFnd(()=>{__f.Find.paint=window.__fpt0;const F=__f.Find,h=F.hits[F.cur];return {cur:F.cur,t:h&&h.objs&&h.objs[0]&&h.objs[0].text,sc:document.querySelector('#desk').scrollTop,min:window.__fmin,n:F.hits.length};});
+  ok('after an undo, the current hit stays the same hit and the desk stays',unT.cur===stT.i&&unT.t==='the'&&unT.sc===stT.sc,[stT,unT]);
+  ok('after an undo, Find never repaints with its hits emptied during an undo (no loud rerun)',unT.min>=unT.n,unT);
+  await eFnd(()=>__f.History.undoNow());await wFnd(600);
+  /* two edited lines in a row: both edits' texts are found */
+  await editFnd('Costs stayed','Alpha third line');await editFnd('Next quarter','Beta fourth line');
+  const hR2=(await fnd('Beta fourth')).filter(h=>h.pg===0),hR2b=(await fnd('Alpha third')).filter(h=>h.pg===0);
+  ok('the second of two edited lines in a row is found, and so is the first',hR2.length===1&&hR2[0].o===1&&hR2b.length===1&&hR2b[0].o===1,[hR2,hR2b]);
+  await eFnd(()=>{__f.History.undoNow();__f.History.undoNow();});await wFnd(400);
   await eFnd(()=>__f.Find.close());
   await pFnd.close({runBeforeUnload:false}).catch(()=>{});await cxFnd.close().catch(()=>{});
   /* a duplicated page edited on one copy; marked words in a text box, cut on both pages by Apply */
@@ -994,6 +1016,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
   const hnG2=await mkG('alpha');
   ok('Find\u2019s marks and a hand mark over a word that is cut anyway: the box keeps its other words',hnG2.length===1&&hnG2[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG2);
+  /* text added on top of an old black box is ordinary text: found (v1.7.2 review) */
+  await eFnd2(()=>{const p=__f.App.pages[0],t={id:'wh61',type:'text',text:'Withheld under section 5',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Mark');p.objs.push({id:'rb61',type:'redbox',rot:0,x:90,y:630,w:300,h:40},t);__f.objsChanged(p);});
+  const hRb=await fnd2('Withheld under');
+  ok('text put on top of an old black box is found',hRb.length===1&&hRb[0].pg===0&&hRb[0].o===1,hRb);
+  await eFnd2(()=>__f.Find.close());
   await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});
 
   /* ----- Creating form fields, filling them, stamps ----- */

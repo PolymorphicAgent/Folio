@@ -193,16 +193,18 @@ Suites: unit, server and browser part runs while working; the full browser suite
 The lane's Opus review found six things (helpers/v172_review.md in the main session's folder); the findings and the main session's decisions are in its scratchpad file rv172_r1_fixes.md (the fix agents get its path).
 - [x] R1 Apply: test the other marks against an object's remaining characters before cutting it; cut objects are skipped by mark() (must-fix, redaction leak)
 - [x] R5 selRange(s): one range over all of a selection's ranges (Firefox splits it around covered text)
-- [ ] R2 pageText: a splice is looked up whatever `filled` says; pageData's `used` = the ids actually spliced (must-fix)
-- [ ] R3 undo and redo: the 'pages' rerun is quiet while History.restore runs (Find.restoring)
-- [ ] R4 quiet rerun: read the old hit at the end, match pages by id, the same hit first, else the nearest at or after
-- [ ] R6 redHit only on a hit's PDF quads
+- [x] R2 pageText: a splice is looked up whatever `filled` says; pageData's `used` = the ids actually spliced (must-fix)
+- [x] R3 undo and redo: the 'pages' rerun is quiet while History.restore runs (Find.restoring)
+- [x] R4 quiet rerun: read the old hit at the end, match pages by id, the same hit first, else the nearest at or after
+- [x] R6 redHit only on a hit's PDF quads
 - [ ] Suites (unit, server, browser mode 3) and docs
 
 - Group A done: R1 (cutText judges the other marks against the characters that stay before cutting; cut objects go into Redact.cut and mark skips them; cutSpans in redact.js, redInQ shared; two smoke rows after 'a mark whose text changed...', both seen failing on the old streams.js, with Find's text at y 700 because Find doesn't find text over an old redbox: that is R6) and R5 (selRange in comments.js at the three places; smoke row with a stand-in two-range selection, seen failing with selRange returning the first range; Firefox not run). Docs: pdf-output.md, decisions.md, testing.md. Unit 856, part 1 passed.
 
+- Group B done: R2 (pageText looks the splice up whatever `filled` says, adds a space between two; `spliced` set feeds `used`), R3 (Find.restoring set by the History.restore wrapper in redact.js; 'pages' then repaints and calls Find.again), R4 (old hit read at the end, pages by id, same hit first, else nearest at or after), R6 (redHit on the PDF quads only). 4 unit rows, 5 smoke rows in the Find section, all seen failing on the old redact.js. Unit 860, browser part 1 passed (556).
+
 ## Next step
-Review round 1: group B (R2, R3, R4, R6)
+Suites (server, parts 2 and 3) and docs check of the review round
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.

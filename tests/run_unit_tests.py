@@ -1522,6 +1522,14 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('pageText: an edit\u2019s text found by its own words, and the old text isn\u2019t',findIn(T1,'ten').length===1&&!findIn(T1,'twelve').length&&!findIn(T1,'welve').length);
   const wh=pageText([{str:'ab',ux:0,w:2,uy:0,size:10,ang:0},{str:'XXXX',ux:2,w:4,uy:0,size:10,ang:0},{str:'cd',ux:6,w:2,uy:0,size:10,ang:0}],new Map([[1,[[0,4]]]]));
   ok('pageText: a covered item between two others is a break',wh.s==='ab cd'&&!findIn(wh,'bc').length);
+  const l2=[{str:'Old line one',ux:0,w:12,uy:20,size:10,ang:0},{str:'Old line two',ux:0,w:12,uy:10,size:10,ang:0},{str:'After',ux:0,w:5,uy:0,size:10,ang:0}],c2=new Map([[0,[[0,12]]],[1,[[0,12]]]]),
+   s2=new Map([['0:0',{id:'a',text:'New first'}],['1:0',{id:'b',text:'New second'}]]),T2=pageText(l2,c2,s2);
+  ok('pageText: two whole-line covers in a row, both edits spliced as two words',T2.s==='New first New second After'&&findIn(T2,'New second').length===1&&findIn(T2,'first New').length===1,T2.s);
+  ok('pageText: the spliced set lists the ids put in',[...T2.spliced].sort().join()==='a,b'&&pageText(l2,c2).spliced.size===0);
+  const l3=[{str:'abcdef',ux:0,w:6,uy:10,size:10,ang:0},{str:'ghijkl',ux:6,w:6,uy:10,size:10,ang:0}],T3=pageText(l3,new Map([[0,[[3,6]]],[1,[[0,3]]]]),new Map([['0:3',{id:'a',text:'X'}],['1:0',{id:'b',text:'Y'}]]));
+  ok('pageText: a cover to the end of one item then one from the start of the next',T3.s==='abcX Yjkl'&&[...T3.spliced].sort().join()==='a,b',T3.s);
+  const T4=pageText(l3,new Map([[0,[[3,6]]]]),new Map([['0:3',{id:'a',text:'X'}],['0:3x',{id:'b',text:'Y'}]]));
+  ok('pageText: an edit whose splice is never reached isn\u2019t in the spliced set',T4.spliced.has('a')&&!T4.spliced.has('b'));
   const OT=pageText([{str:'one  two\tthree\n\nfour'}]);
   ok('an object\u2019s pseudo-run: whitespace collapsed to single spaces, found by a single-space query',OT.s==='one two three four'&&findIn(OT,'three four').length===1&&J(rangeSegs(OT,...findIn(OT,'two three')[0]))==='[{"k":0,"c0":5,"c1":14}]',[OT.s,rangeSegs(OT,...findIn(OT,'two three')[0])]);}
  // textQuads (every character 5 wide at size 10; a line is 12 high, the padding 2)
