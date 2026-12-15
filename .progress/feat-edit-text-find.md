@@ -185,8 +185,12 @@ Suites: unit, server and browser part runs while working; the full browser suite
 
 - Check of step 3: docs/testing.md had no v1.7.2 entry and status.md's Export line didn't mention the Text export sentence: both added. The Text export rows fail on the old export.js (3 fail) and pass on the new (part 2: 750 passed). Shots looked right.
 
+## Wrap-up (suite run)
+- [x] build, unit, server, browser (mode 3), mode 5 parts 1 and 2; docs checked against the final code.
+- Counts (own runs): unit 856, server 64, browser 1533 (mode 3, known failures none); mode 5 part 1: 547, part 2: 750.
+
 ## Next step
-The full browser run at the end of the lane (both PDF.js modes), then the main session's merge preparation.
+Opus review (main session)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
