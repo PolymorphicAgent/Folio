@@ -68,8 +68,17 @@ const Exp={
       }
       await pdf.destroy();
       const txt=parts.join('\n\n');
-      if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
-      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
+      /* a page saved as a picture (edited PDF images, ink, a redaction, a protected source) has lost its original text in the file; Folio's own text and recognized words on it are still written */
+      const pic=(nt.notes?.pictured||0)+(nt.notes?.locked||0),picNote=`The original text of ${plural(pic,'page')} saved as ${pic===1?'a picture':'pictures'} isn’t in the file.`;
+      if(!txt.trim()){
+        if(pic) toast(picNote);
+        else toast('No text found: recognize text in the OCR group first.',{action:{label:'Open OCR',run:()=>setGroup('ocr')}});
+        return;
+      }
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')){
+        if(!pic) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
+        else{const bits=noteBits({chars:nt.notes?.chars||0,under:nt.notes?.under||0});toast(`Text saved. ${picNote}${bits.length?` Note: ${bits.join('; ')}.`:''}`,{ms:9000});}
+      }
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },

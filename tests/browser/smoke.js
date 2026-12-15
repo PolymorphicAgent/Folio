@@ -840,6 +840,119 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('undo shows the recognized word again',await eEtfb(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text.querySelectorAll('span.cov-x')].filter(s=>/alpha/.test(s.textContent)).length===0));
   await pEtfb.close({runBeforeUnload:false}).catch(()=>{});await cxEtfb.close().catch(()=>{});
 
+  /* ----- Find skips the covered text, finds the text of an edit and Folio's own text; reruns quietly; redacts found words in objects (v1.7.2) ----- */
+  const cxFnd=await b.newContext({viewport:{width:1400,height:900}});
+  const pFnd=await cxFnd.newPage();
+  pFnd.on('pageerror',e=>errs.push(e.message));
+  const eFnd=(f,a)=>pFnd.evaluate(f,a),wFnd=ms=>pFnd.waitForTimeout(ms);
+  await pFnd.goto('http://127.0.0.1:'+HP+'/index.html');await pFnd.waitForFunction(()=>window.__f);
+  const [fcFnd]=await Promise.all([pFnd.waitForEvent('filechooser'),pFnd.click('#hmain .tile[data-act="open"]')]);
+  await fcFnd.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pFnd.waitForFunction(()=>__f.App.pages.length===2);
+  await pFnd.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pFnd.click('#desk',{position:{x:5,y:5}});await pFnd.keyboard.press('Control+0');await wFnd(600);
+  const linFnd=t=>eFnd(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
+    return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
+  const editFnd=async(t,txt,fx=0.5)=>{const L=await linFnd(t);await eFnd(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await pFnd.mouse.click(L.x0+(L.x1-L.x0)*fx,L.y);await wFnd(500);await pFnd.keyboard.press('Control+a');await pFnd.keyboard.type(txt);await pFnd.keyboard.press('Escape');await wFnd(900);
+    await eFnd(()=>__f.setTool('select'));await wFnd(200);};
+  const fnd=q=>eFnd(async q=>{const F=__f.Find;F.open();F.inp.value=q;await F.run();return F.hits.map(h=>({pg:__f.App.pages.indexOf(h.p),t:h.text,n:h.quads.length,o:(h.objs||[]).length,pq:h.pdf?h.pdf.quads.length:-1,pr:h.pdf&&h.pdf.quads.length?Math.max(...h.pdf.quads.map(z=>z[2])):null,ol:h.objs&&h.objs.length?Math.min(...h.objs[0].quads.map(z=>z[0])):null,q:h.quads}));},q);
+  const addFnd=(pi,o)=>eFnd(([pi,o])=>{const p=__f.App.pages[pi],t={id:'fx'+Math.random().toString(36).slice(2,7),type:'text',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20,...o},L=__f.layoutText(t);
+    t.w=t.auto?L.W:t.w;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;},[pi,o]);
+  /* an edit in the middle of a word, its ends kept: 'twelve' became 'twenty' (the PDF keeps "twe", the edit holds "nty") */
+  await editFnd('Revenue grew','Revenue grew twenty percent compared with the same period last year.',0.33);
+  const hF1=(await fnd('twenty')).filter(h=>h.pg===0),hF2=(await fnd('grew twenty percent')).filter(h=>h.pg===0);
+  ok('Find finds the text of an edit in the middle of a word, across the PDF text and the edit',hF1.length===1&&hF1[0].o===1&&hF1[0].pq>=1&&hF1[0].n>=2&&hF1[0].t==='twenty'&&hF2.length===1&&hF2[0].t==='grew twenty percent',[hF1,hF2]);
+  ok('the highlight of that hit runs on from the PDF text into the edit, without a gap',hF1[0]&&Math.abs(hF1[0].ol-hF1[0].pr)<4,hF1);
+  ok('the text an edit replaced isn\u2019t found, whole or in part',(await fnd('twelve')).filter(h=>h.pg===0).length===0&&(await fnd('lve percent')).filter(h=>h.pg===0).length===0&&(await fnd('Revenue grew twe')).filter(h=>h.pg===0).length===1);
+  await fnd('grew twenty percent');await wFnd(300);
+  await SHOT(pFnd,'shot-find-across-edit-1400.png');
+  /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
+  await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
+  const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
+  ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
+  await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
+  /* a whole-line edit, a turned text object, a bordered box on an inserted blank page */
+  await editFnd('The quick','A short replacement line!');
+  const hF3=(await fnd('replacement')).filter(h=>h.pg===0),hF4=(await fnd('quick brown')).filter(h=>h.pg===0);
+  ok('a whole-line edit is found, and its original line isn\u2019t',hF3.length===1&&hF3[0].o===1&&hF3[0].pq<=0&&hF4.length===0,[hF3,hF4]);
+  const idT=await addFnd(0,{text:'Turned words here',rot:30,x:330,y:520});
+  const hF5=(await fnd('words')).filter(h=>h.pg===0),qT=hF5[0]&&hF5[0].q[0],angT=qT&&Math.atan2(qT[3]-qT[1],qT[2]-qT[0])*180/Math.PI;
+  const exT=await eFnd(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return __f.textQuads(o,7,12)[0];},idT);
+  ok('a turned text object is found, with a highlight in its own frame',hF5.length===1&&hF5[0].o===1&&Math.abs(angT-30)<0.5&&qT.every((v,i)=>Math.abs(v-exT[i])<0.01),[hF5,angT,exT]);
+  await wFnd(200);await SHOT(pFnd,'shot-find-turned-text-1400.png');
+  await eFnd(()=>{__f.Find.close();__f.Pages.insertBlank(2);});
+  await wFnd(400);
+  const idB=await addFnd(2,{text:'A bordered box on a new page',x:80,y:100,bd:'#C00000',bw:2,bg:'#FFFBCC',pad:6,auto:false,w:200});
+  const hF6=await fnd('bordered box');
+  ok('a text box with a border is found on an inserted blank page',hF6.length===1&&hF6[0].pg===2&&hF6[0].o===1,hF6);
+  /* reruns: an edit, an undo and a move on another page; the current hit and the desk stay where they are */
+  await fnd('words');
+  await eFnd(()=>{__f.Find.cur=0;__f.Find.show();});await wFnd(500);
+  const stF0=await eFnd(()=>({sc:document.querySelector('#desk').scrollTop,cur:__f.Find.cur,n:__f.Find.hits.length,x:__f.Find.hits[0].quads[0][0]}));
+  await addFnd(2,{text:'more words on the new page',x:80,y:300});
+  await pFnd.waitForFunction(()=>__f.Find.hits.length===2,null,{timeout:8000});await wFnd(300);
+  const stF1=await eFnd(()=>({sc:document.querySelector('#desk').scrollTop,cur:__f.Find.cur,n:__f.Find.hits.length,x:__f.Find.hits[0].quads[0][0],busy:__f.Find.busy}));
+  ok('Find reruns after an edit on another page: the new hit counts, the current hit and the desk stay',stF1.n===2&&stF1.cur===stF0.cur&&stF1.sc===stF0.sc&&!stF1.busy&&Math.abs(stF1.x-stF0.x)<0.01,[stF0,stF1]);
+  await eFnd(()=>__f.History.undoNow());
+  await pFnd.waitForFunction(()=>__f.Find.hits.length===1,null,{timeout:8000});await wFnd(300);
+  ok('Find reruns after an undo',await eFnd(st=>__f.Find.hits.length===1&&__f.Find.cur===0&&document.querySelector('#desk').scrollTop===st.sc&&/1 of 1/.test(__f.Find.count.textContent),stF0));
+  await eFnd(()=>{const o=__f.App.pages[2].objs.find(x=>x.type==='text');__f.History.push('Move');o.y+=30;__f.objsChanged(__f.App.pages[2]);});
+  await wFnd(900);
+  ok('Find reruns after a move on another page and keeps its place',await eFnd(st=>__f.Find.hits.length===1&&__f.Find.cur===0&&document.querySelector('#desk').scrollTop===st.sc,stF0));
+  await eFnd(()=>__f.Find.close());
+  await pFnd.close({runBeforeUnload:false}).catch(()=>{});await cxFnd.close().catch(()=>{});
+  /* a duplicated page edited on one copy; marked words in a text box, cut on both pages by Apply */
+  const cxFnd2=await b.newContext({viewport:{width:1400,height:900}});
+  const pFnd2=await cxFnd2.newPage();
+  pFnd2.on('pageerror',e=>errs.push(e.message));
+  const eFnd2=(f,a)=>pFnd2.evaluate(f,a),wFnd2=ms=>pFnd2.waitForTimeout(ms);
+  await pFnd2.goto('http://127.0.0.1:'+HP+'/index.html');await pFnd2.waitForFunction(()=>window.__f);
+  const [fcFnd2]=await Promise.all([pFnd2.waitForEvent('filechooser'),pFnd2.click('#hmain .tile[data-act="open"]')]);
+  await fcFnd2.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===2);
+  await pFnd2.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pFnd2.click('#desk',{position:{x:5,y:5}});await pFnd2.keyboard.press('Control+0');await wFnd2(600);
+  const fnd2=q=>eFnd2(async q=>{const F=__f.Find;F.open();F.inp.value=q;await F.run();return F.hits.map(h=>({pg:__f.App.pages.indexOf(h.p),t:h.text,o:(h.objs||[]).length}));},q);
+  await eFnd2(()=>{__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===3&&[...__f.Viewer.views.values()].filter(v=>v.layers.text?.querySelector('span')).length>=2,null,{timeout:15000});await wFnd2(500);
+  const LFnd2=await eFnd2(async()=>{const p=__f.App.pages[1],m=await __f.TextModel.get(p),v=__f.Viewer.views.get(p.id);v.wrap.scrollIntoView({block:'start'});await new Promise(r=>setTimeout(r,500));const r=v.wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Costs stayed'));
+    return {x:r.left+(l.ux0+(l.ux1-l.ux0)*0.5)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await eFnd2(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+  await pFnd2.mouse.click(LFnd2.x,LFnd2.y);await wFnd2(500);await pFnd2.keyboard.press('Control+a');await pFnd2.keyboard.type('Just this copy changed!');await pFnd2.keyboard.press('Escape');await wFnd2(900);
+  await eFnd2(()=>__f.setTool('select'));
+  const hG1=await fnd2('Costs stayed'),hG2=await fnd2('Just this copy');
+  ok('a duplicated page with an edit on one copy: the other copies\u2019 text is still found, the edited copy\u2019s original isn\u2019t',hG1.some(h=>h.pg===0)&&!hG1.some(h=>h.pg===1)&&hG2.length===1&&hG2[0].pg===1&&hG2[0].o===1,[hG1,hG2]);
+  await eFnd2(()=>__f.Find.close());
+  /* marked words in a text box */
+  const idA=await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp1',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;});
+  const hG3=await fnd2('alpha');
+  await eFnd2(()=>{__f.History.push('Mark for redaction');__f.Redact.markHits();});
+  const mG=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.ot));
+  ok('Find finds the same word twice in a text box, and marks both by their characters',hG3.length===2&&hG3.every(h=>h.pg===0&&h.o===1)&&mG.length===2&&mG.every(t=>t&&t[0]===idA&&t[3]==='alpha'),[hG3,mG]);
+  await eFnd2(()=>{__f.Find.close();__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});await wFnd2(400);
+  const cpG=await eFnd2(()=>{const q=__f.App.pages[1],o=q.objs.find(x=>x.type==='text'&&x.text==='alpha bravo alpha charlie');return {own:!!o&&o.id!==__f.App.pages[0].objs.find(x=>x.text==='alpha bravo alpha charlie').id,marks:q.objs.filter(x=>x.type==='redact').map(x=>x.ot&&x.ot[0]===o.id)};});
+  ok('a duplicated page\u2019s mark on text points at its own copy of the text box',cpG.own&&cpG.marks.length===2&&cpG.marks.every(Boolean),cpG);
+  await eFnd2(()=>{__f.setGroup('redact');__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');
+  ok('the Apply dialog says text found with Find loses only the marked words',/except text found with Find, which loses only the marked words/.test(await pFnd2.textContent('.dlg')));
+  await pFnd2.click('.dlg footer .btn.danger');
+  await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+  const apG=await eFnd2(()=>[0,1].map(i=>({t:__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo/.test(o.text)).map(o=>o.text),box:__f.App.pages[i].objs.filter(o=>o.type==='redbox').length,n:__f.App.pages[i].objs.length})));
+  ok('Apply cuts only the marked words out of the text box on both pages, and draws no box over it',apG.every(g=>g.t.length===1&&g.t[0].replace(/\s+/g,' ').trim()==='bravo charlie'&&g.box===0),apG);
+  await eFnd2(()=>__f.History.undoNow());await wFnd2(500);
+  const unG=await eFnd2(()=>[0,1].map(i=>({t:__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo/.test(o.text)).map(o=>o.text),m:__f.App.pages[i].objs.filter(o=>o.type==='redact').length})));
+  ok('undo brings the words and their marks back',unG.every(g=>g.t.join()==='alpha bravo alpha charlie'&&g.m===2),unG);
+  /* a mark whose text no longer matches is applied like one drawn by hand: the object under it goes. A mark drawn by hand over text deletes it too */
+  await eFnd2(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/bravo/.test(x.text));__f.History.push('Change');o.text='zzz yyy';const L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.objsChanged(p);
+    const q=__f.App.pages[1],t=q.objs.find(x=>x.type==='text'&&/bravo/.test(x.text));q.objs.filter(x=>x.type==='redact').forEach(x=>{delete x.ot;});
+    q.objs.push({id:'hm9',type:'redact',x:t.x,y:t.y,w:t.w,h:t.h,rot:0});__f.Viewer.refresh(q);});
+  await eFnd2(()=>{__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');await pFnd2.click('.dlg footer .btn.danger');
+  await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+  const hmG=await eFnd2(()=>[0,1].map(i=>__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo|zzz/.test(o.text)).length));
+  ok('a mark whose text changed, and a mark drawn by hand, still delete the object under them',hmG.join()==='0,0',hmG);
+  await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});
+
   /* ----- Creating form fields, filling them, stamps ----- */
   const p5=await b.newPage({viewport:{width:1400,height:900}});
   p5.on('pageerror',e=>errs.push(e.message));
@@ -4068,6 +4181,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F21=facts(f21,{find:['Revenue grew','Costs stayed'],px:[[0,75,138,225,148],[0,236,139,280,148]]});
   ok('saved with true redaction: the marked text is gone, the rest of the page is still text',!F21.found?.includes('Revenue grew')&&F21.found?.includes('Costs stayed')&&!/Revenue grew/.test(F21.text?.[0])&&/compared with the same/.test(F21.text?.[0])&&/The quick brown fox/.test(F21.text?.[0])&&F21.images===0,[F21.found,F21.text?.[0],F21.images]);
   ok('the marks are black boxes, the rest of the line keeps its place, and the note under a mark is gone',F21.px?.[0]?.[0]<30&&F21.px?.[0]?.[1]<40&&F21.px?.[1]?.[0]<110&&!(F21.annots?.[0]||[]).includes('/Text'),[F21.px,F21.annots?.[0]]);
+  /* Found words in a text box: the saved file lacks the cut characters and keeps the rest (v1.7.2) */
+  const p14t=await b.newPage({viewport:{width:1400,height:900}});
+  p14t.on('pageerror',e=>errs.push(e.message));
+  await p14t.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await p14t.goto('http://127.0.0.1:'+HP+'/index.html');await p14t.waitForFunction(()=>window.__f);
+  const [fc21t]=await Promise.all([p14t.waitForEvent('filechooser'),p14t.click('#hmain .tile[data-act="open"]')]);
+  await fc21t.setFiles(path.join(D7,'test.pdf'));await p14t.waitForFunction(()=>__f.App.pages.length===2);
+  await p14t.evaluate(async()=>{const p=__f.App.pages[0],o={id:'otx1',type:'text',text:'ZEBRAWORD kept ZEBRAWORD stays',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Redact.apply();});
+  await p14t.waitForSelector('.dlg footer .btn.danger');await p14t.click('.dlg footer .btn.danger');
+  await p14t.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await p14t.waitForTimeout(500);
+  const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
+  const f21t=path.join(D7,'redacted-text.pdf');await dl21t.saveAs(f21t);await p14t.waitForTimeout(200);
+  const F21t=facts(f21t,{find:['ZEBRAWORD','kept','stays']});
+  ok('saved after cutting found words from a text box: the cut characters are absent, the rest is present, no black box was needed',!F21t.found?.includes('ZEBRAWORD')&&F21t.found?.includes('kept')&&F21t.found?.includes('stays')&&!/ZEBRAWORD/.test(F21t.text?.[0]||'')&&/kept\s+stays/.test(F21t.text?.[0]||''),[F21t.found,F21t.text?.[0]?.slice(-200)]);
+  await p14t.close();
   /* ----- A page whose content can't be read still loses what a redaction covers (S-redact-1: it is saved as a picture) ----- */
   const p14u=await b.newPage({viewport:{width:1400,height:900}});
   p14u.on('pageerror',e=>errs.push(e.message));
@@ -4082,6 +4211,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const fu=path.join(D7,'unreadable-saved.pdf');await dlu.saveAs(fu);await p14u.waitForTimeout(200);
   const Fu=facts(fu,{find:['SECRETCODE4711'],px:[[0,70,76,200,96]]});
   ok('a redacted page whose content can’t be read is saved as a picture: the covered text is gone from the file',!Fu.found?.includes('SECRETCODE4711')&&!/SECRETCODE4711/.test(Fu.text?.[0])&&Fu.images>=1&&Fu.px?.[0]?.[0]<30,[Fu.found,Fu.text?.[0],Fu.images,Fu.px]);
+  /* Text export on pages saved as a picture, and with no text at all (v1.7.2) */
+  const txF=()=>p14u.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];window.__svF0=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};
+    await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=window.__svF0;
+    return {t:window.__svB.length?await window.__svB[0][0].text():null,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),act:[...document.querySelectorAll('.toast button')].map(x=>x.textContent).join()};});
+  const txF1=await txF();
+  ok('Text export of a document whose only page is a picture and has no other text: the sentence about the picture, not the OCR pointer',txF1.t===null&&/The original text of 1 page saved as a picture isn.t in the file\./.test(txF1.toast)&&!/OCR/.test(txF1.toast),txF1);
+  await p14u.evaluate(()=>{const p=__f.App.pages[0],o={id:'txb1',type:'text',text:'Box on a picture page',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:60,y:400,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);});
+  const txF2=await txF();
+  ok('Text export of a page saved as a picture still holds the text box on it, and the toast says what isn\u2019t in the file',/Box on a picture page/.test(txF2.t||'')&&/The original text of 1 page saved as a picture isn.t in the file\./.test(txF2.toast),txF2);
+  const cxTn=await b.newContext({viewport:{width:1400,height:900}}),pTn=await cxTn.newPage();
+  pTn.on('pageerror',e=>errs.push(e.message));
+  await pTn.goto('http://127.0.0.1:'+HP+'/index.html');await pTn.waitForFunction(()=>window.__f);
+  await pTn.evaluate(async()=>{await __f.newBlank();});await pTn.waitForTimeout(700);
+  await pTn.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __fg.Exp.text();});await pTn.waitForTimeout(400);
+  const txF3=await pTn.evaluate(()=>({toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),btn:[...document.querySelectorAll('.toast button')].map(x=>x.textContent).join()}));
+  ok('Text export with no text at all points to the OCR group instead of stage 6',/No text found: recognize text in the OCR group first\./.test(txF3.toast)&&!/stage 6/.test(txF3.toast)&&/Open OCR/.test(txF3.btn),txF3);
+  await pTn.evaluate(()=>[...document.querySelectorAll('.toast button')].find(x=>/Open OCR/.test(x.textContent)).click());await pTn.waitForTimeout(300);
+  ok('its Open OCR action opens the OCR group',await pTn.evaluate(()=>__f.App.group==='ocr'));
+  await cxTn.close().catch(()=>{});
   await p14u.close();
   /* ----- A text edit keeps the rest of its line: the words it doesn't change keep their colors and bold ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
