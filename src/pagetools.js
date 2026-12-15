@@ -46,7 +46,7 @@ function dragBox(e,hit,done){
   e.preventDefault();
   const mv=ev=>{if(ev.pointerId!==id) return;({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
   const unf=scrollFollow(e,mv);
-  const end=()=>{unf();BoxDrags.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
+  const end=()=>{unf();BoxDrags.delete(cancel);Drag.extra.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
   const up=ev=>{
     if(ev.pointerId!==id) return;
     ({x:x0,y:y0}=pin());end();
@@ -57,7 +57,7 @@ function dragBox(e,hit,done){
   const cancel=()=>end();
   const pc=ev=>{if(ev.pointerId===id) end();};
   const key=ev=>{if(ev.key==='Escape'){ev.preventDefault();end();}};
-  BoxDrags.add(cancel);
+  BoxDrags.add(cancel);Drag.extra.add(cancel);/* a document switch ends the box too (Drag.abortAll) */
   document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',pc,true);document.addEventListener('keydown',key,true);addEventListener('blur',cancel);
 }
 

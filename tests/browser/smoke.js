@@ -8173,6 +8173,39 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   for(const [k,r] of Object.entries(resDg)){
     ok('a drag running across a document switch: '+k+' leaves the next document alone and undoes itself in its own',!r.err&&r.inDrag.cur&&(/page in the sidebar/.test(k)||r.inDrag.u>r.u1)&&r.b.same&&r.a.u===r.u1&&r.a.objs&&r.a.order,[k,r]);
   }
+  /* a box drag (Crop page, Link, the Zoom tool) running across a switch ends with no box left, no toast and no zoom (V6) */
+  for(const T of [{t:'crop',n:'the Crop page tool'},{t:'link',n:'the Link tool'},{t:'zoom',n:'the Zoom tool'}]){
+    await goDg(id1Dg);await fixDg();await eDg(tt=>{__f.setTool(tt);},T.t);await pDg.waitForTimeout(250);
+    const b0z=await (async()=>{await goDg(id2Dg);const s0=await stB();const z=await eDg(()=>__f.App.z);await goDg(id1Dg);return {s0,z};})();
+    await eDg(tt=>{__f.setTool(tt);document.querySelectorAll('#toasts .toast').forEach(x=>x.remove());},T.t);await pDg.waitForTimeout(250);
+    const Sz=await nat(150,150);
+    await pDg.mouse.move(Sz[0],Sz[1]);await pDg.mouse.down();await pDg.mouse.move(Sz[0]+80,Sz[1]+60,{steps:6});
+    const boxIn=await eDg(()=>document.querySelectorAll('.zbox').length);
+    await pDg.keyboard.press('Control+Alt+ArrowRight');
+    await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+    await pDg.mouse.up();await pDg.waitForTimeout(300);
+    const zN=await eDg(()=>({box:document.querySelectorAll('.zbox').length,toasts:document.querySelectorAll('#toasts .toast').length,z:__f.App.z}));
+    const bNz=await stB();
+    ok('a box drag across a document switch ('+T.n+') leaves no box and no toast, and the next document alone',boxIn===1&&zN.box===0&&zN.toasts===0&&zN.z===b0z.z&&JSON.stringify(bNz)===JSON.stringify(b0z.s0),[T.t,boxIn,zN,b0z,bNz]);
+    await eDg(()=>__f.setTool('select'));
+  }
+  /* autosave on: park's second abort, for a drag that starts while its save is pending (V5) */
+  {
+    await goDg(id1Dg);const u1f=await fixDg();await eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);});await pDg.waitForTimeout(250);
+    const b0f=await (async()=>{await goDg(id2Dg);const s0=await stB();await goDg(id1Dg);return s0;})();
+    await eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);window.__dgOldFlush=__f.Lib.flush;__f.Lib.setAuto(true);__f.Lib.flush=()=>new Promise(r=>{window.__dgRel=r;});});await pDg.waitForTimeout(250);
+    const Sf=await ctr('#selo .so-box');
+    await pDg.keyboard.press('Control+Alt+ArrowRight');
+    await pDg.waitForFunction(()=>!!window.__dgRel,null,{timeout:5000}).catch(()=>{});
+    await pDg.mouse.move(Sf[0],Sf[1]);await pDg.mouse.down();await pDg.mouse.move(Sf[0]+30,Sf[1]+20,{steps:5});await pDg.mouse.move(Sf[0]+60,Sf[1]+40,{steps:5});
+    const inF=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur}));
+    await eDg(()=>{window.__dgRel(true);});
+    await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+    await pDg.mouse.up();await pDg.waitForTimeout(300);
+    await eDg(()=>{__f.Lib.flush=window.__dgOldFlush;__f.Lib.setAuto(false);});
+    const bNf=await stB(),aNf=await stA();
+    ok('with autosave on, a drag that starts while the save is pending ends with the switch and undoes itself in its own document',inF.cur&&inF.u>u1f&&JSON.stringify(bNf)===JSON.stringify(b0f)&&aNf?.u===u1f,[inF,u1f,b0f,bNf,aNf]);
+  }
   /* closing the front document with a drag running */
   await goDg(id1Dg);const u1c=await fixDg();await eDg(()=>__f.Sel.set(__f.App.pages[0].id,['dgt']));await pDg.waitForTimeout(250);
   const b0c=await (async()=>{await goDg(id2Dg);const s=await stB();await goDg(id1Dg);return s;})();
