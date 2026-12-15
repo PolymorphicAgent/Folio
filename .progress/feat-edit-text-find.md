@@ -133,14 +133,14 @@ Group 1, the covered characters, the text layer and marks:
   - All of it also in a mode 5 part run.
 
 Group 2, Find:
-- [ ] 2a pageText's skip and splice; rangeSegs' split; the cache (E4); Folio's text objects in Find; textQuads (E5); E6's marks, clonePage's remap, the copy, cutRanges and Apply; E7's quiet reruns.
-- [ ] 2b Unit rows:
+- [x] 2a pageText's skip and splice; rangeSegs' split; the cache (E4); Folio's text objects in Find; textQuads (E5); E6's marks, clonePage's remap, the copy, cutRanges and Apply; E7's quiet reruns.
+- [x] 2b Unit rows:
   - pageText with covered ranges (a hole no edit fills is a word break) and with a splice;
   - rangeSegs across a hole (two segments, no covered characters in the text);
   - an object's pseudo-run (double spaces, a tab, a blank line found by a single-space query);
   - textQuads: left, centred, right; wrapped lines; a range across lines; padding; a turned object;
   - cutRanges: two ranges, overlapping ranges, a range across a cluster.
-- [ ] 2c Browser rows:
+- [x] 2c Browser rows:
   - **An edit in the middle of a word**, "twelve" to "ten": "ten" and "grew ten percent" are found, the old text isn't, and the highlight runs across the PDF text and the edit.
   - **A whole-line edit and a turned text object:** found, with highlights in their frames.
   - **A text box** is found, also on an inserted blank page.
@@ -154,12 +154,12 @@ Group 2, Find:
     - a mark drawn by hand over an object still deletes it.
 
 Group 3, Text export and landing:
-- [ ] 3a E8's toasts, with browser rows:
+- [x] 3a E8's toasts, with browser rows:
   - a document with a page saved as a picture and a text box on it: the .txt holds the box's text, and the toast has the sentence;
   - a document whose every page is a picture and has no other text: the sentence, not the OCR pointer;
   - a document with no text: the OCR pointer, whose action opens the OCR group.
-- [ ] 3b Tour: TOUR_PAGES' Edit page says Find finds the text you added, and not the text an edit replaced. WinAnsi only (its unit row). Add the step on a line of its own: v1.7.0 edits the same page.
-- [ ] 3c Docs:
+- [x] 3b Tour: TOUR_PAGES' Edit page says Find finds the text you added, and not the text an edit replaced. WinAnsi only (its unit row). Add the step on a line of its own: v1.7.0 edits the same page.
+- [x] 3c Docs:
   - decisions.md: Claude's choices E2, E4's splice, E6 with M9's line, E8;
   - status.md: the "Hidden text is still selectable" gap closes; the Find gap shrinks to what isn't searched;
   - text-and-fonts.md: the covered characters, `ci`, the text layer, decomposed ligatures;
@@ -176,8 +176,11 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - Group 1 (1a to 1c): `coveredChars(items, covers, lines)` in streams.js's pure block (the third argument is the model's `lines`, which the ci route needs; no separate `pos`); `ci:[a,e]` (e exclusive) set in keepLine and deleted by unkeepAt; lineChars' entries carry `off`; `coveredOf(p,m)` (cached per page in a WeakMap) and `coverText(v)` / `uncoverText` / `coverTextKey` at the end of streams.js; CSS `cov-x` and `cov-i` before the CSS marker; `quadsOf(items,segs,cov)` with `cov` = the Map coveredChars returns (breaks quads at covered gaps even when the segs were already split, as markRange's are); markRange reads all of a span's text nodes; markDown and redDown pass `cov`. Unit rows: coveredChars (12) and quadsOf with cov (4). Browser rows: smoke.js 'The original text under a text edit can't be selected...' (part 1, before 'Creating form fields'), 21 checks, run in PDF.js 3 and 5; seen failing with coverText disabled (11 fail). page.py: `coveredChars,coveredOf,coverText,quadsOf` on a `__f` line of its own.
 - Choices: the quads' text joins across a covered gap with no space (like the clipboard); an OCR word's box middle uses item.w scaled by the trimmed length (the saver uses w[3], unknown to the item); the cover key (coverTextKey) is separate from coverKey so hidKey doesn't change.
 
+- Group 2 (2a to 2c) and 3a to 3c written. pageText(items,cov,splices) with `gap` (indices after a hole); rangeSegs splits on gap or a change of run, object pieces are `{o,c0,c1}`; cutRanges and textQuads (text.js, after caretAt) are pure and unit-tested (856 unit checks). Find: `pageData` (cache `Find.pages`, per page id, key = TextModel.key + coverTextKey + spliced objects), `pageHits`, `run(quiet)`, `again` (250 ms) on geom, restore and Viewer.refresh. Redact.markHits stores `ot`; Redact.cutText (streams.js) cuts at Apply; clonePage remaps ot[0]; addObjs drops ot. Export toasts (E8). Tour sentence, docs.
+- Choices: a hit's text with object pieces is T.s.slice(a,b); `Find.hits[i].pdf` ({quads,text}) and `.objs` ([{id,a,b,quads,text}]) hold the parts; the quiet rerun picks the first hit at or after the old current one, else 0; rangeSegs splits only at a hole (T.gap), so a dropped double space inside a run doesn't split it.
+
 ## Next step
-Group 2 (Find, 2a to 2c): pageText's skip and splice (redact.js), rangeSegs' split, the cache; Find passes `coveredOf` to quadsOf.
+3d screenshots (1500 and 2560 px, light and dark; smoke.js saves 1400 px ones with SHOTS=1: shot-find-across-edit-1400.png, shot-find-turned-text-1400.png). Then the full browser run at the end of the lane (both PDF.js modes).
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
@@ -188,3 +191,5 @@ Group 2 (Find, 2a to 2c): pageText's skip and splice (redact.js), rangeSegs' spl
 - The suite's existing waits on `#pages .pw .textLayer span` still find a hidden span: it stays in the DOM.
 - `_ti` is the index into PDF.js's `tc.items`, which equals the model item's `idx`; `m.byIdx` maps it back (comments.js).
 - TextModel.peek(p) is null after every 'reset', which a document switch fires; use TextModel.get.
+- A mark on the PDF part of a spliced hit could, if its quads overlap the edit's box slightly, delete the edit as an object under a hand-style mark (only touching edges are safe).
+- Find's text objects: locked and hidden ones are searched like any other.
