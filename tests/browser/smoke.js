@@ -4751,6 +4751,138 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('font match applying: undo takes the document’s choice back with the step that made it',undone14==='{}',undone14);
   await pAP.close();
   }
+  /* ----- The Closest match group of the font dialog (v1.7.0, step 4): five rows with percents and previews, a click, Use for all, its states, the toast's Top 5… ----- */
+  {
+  const pCG=await b.newPage({viewport:{width:1500,height:950}});pCG.on('pageerror',e=>errs.push('closest match group: '+e.message));
+  await pCG.addInitScript(()=>{window.__folioNoMatch=false;});/* F5: these sections clear it */
+  const eCG=(f,a)=>pCG.evaluate(f,a);
+  await pCG.goto('http://127.0.0.1:'+HP+'/index.html');await pCG.waitForFunction(()=>window.__f&&window.__fx);
+  const cgOpen=async nm=>{
+    const home=await eCG(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pCG.waitForEvent('filechooser'),pCG.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-'+nm+'.pdf'));
+    await pCG.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCG.waitForTimeout(500);
+    await pCG.click('#desk',{position:{x:5,y:5}});await pCG.keyboard.press('Control+0');await pCG.waitForTimeout(400);
+    await pCG.click('#rail [data-group="edit"]');
+  };
+  const cgEdit=async (L,dx=20)=>{
+    const pos=await eCG(async ([L,dx])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+dx)*z,y:r.top+(l.uy-0.3*l.size)*z};},[L,dx]);
+    if(!pos) return null;
+    await pCG.keyboard.press('e');await pCG.mouse.click(pos.x,pos.y);await pCG.waitForTimeout(300);
+    return pos;
+  };
+  const cgSt=()=>eCG(()=>{const f=__f,p=f.App.pages[0];return {undo:f.History.undo.length,label:f.History.undo.at(-1)?.label,fmap:JSON.stringify(f.App.fontMap),
+    objs:p.objs.filter(o=>o.type==='text').map(o=>({id:o.id,t:o.text,font:o.font,tw:o.tw,b:!!o.bold,i:!!o.italic,fk:o.fk,fm:o.fm,pfk:o.pfk,y:o.y}))};});
+  const cgDlg=()=>pCG.evaluate(()=>({n:document.querySelectorAll('.dlg .fp-fmr').length,h:[...document.querySelectorAll('.dlg .fp-fm .fp-h')].map(x=>x.textContent),
+    rows:[...document.querySelectorAll('.dlg .fp-fmr')].map(r=>({name:r.querySelector('.fp-name')?.textContent,pc:r.querySelector('.fp-pc')?.textContent,pv:r.querySelector('.fp-pv')?.textContent,pvf:r.querySelector('.fp-pv')?.style.fontFamily,cur:r.classList.contains('cur')})),
+    empty:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),all:!!document.querySelector('.dlg .fp-all input'),open:!!document.querySelector('.dlg .fp')}));
+  const cgClose=async()=>{await pCG.evaluate(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pCG.waitForTimeout(400);};
+  /* opens the dialog on the first text object, or on the editor's (the object a user selects, or edits, and chooses More fonts… for) */
+  const cgFonts=async id=>{await eCG(id=>{const f=__f,p=f.App.pages[0],o=id?p.objs.find(x=>x.id===id):f.TextEdit.on.o;f.FontPick.open([o],p,'panel');},id);await pCG.waitForTimeout(700);};
+
+  /* 1. an edit in non-embedded Helvetica: five rows, each with a percent and a preview of the line */
+  await cgOpen('helv');
+  await cgEdit('Quarterly');
+  const cgk=await eCG(()=>__f.TextEdit.on.o.pfk);
+  await eCG(async k=>{await __fx.FontMatch.wait(k);},cgk);await pCG.waitForTimeout(300);
+  await cgFonts();
+  const g1=await cgDlg();
+  await SHOT(pCG,'font-match-group-1500-light.png');
+  ok('closest match group: the font dialog of an edit has a Closest match group of five rows, each with a percent (and a word) and a preview of the line in that font',g1.n===5&&g1.h[0]==='Closest match'&&g1.rows.every(r=>/^\d+%/.test(r.pc||'')&&/^Quarterly/.test(r.pv||'')&&/Arimo|Tinos|Cousine|Folio|\bu\b/.test(r.pvf||''))&&g1.rows[0].pc.includes('%'),g1);
+  ok('closest match group: the group sits above the list, and a Use for all text in this font switch is off',g1.all&&await eCG(()=>{const a=document.querySelector('.dlg .fp-fm'),b=document.querySelector('.dlg .fp-list');return !!a&&!!b&&!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_PRECEDING)&&!document.querySelector('.dlg .fp-all input').checked;}),g1.all);
+  await pCG.setViewportSize({width:2560,height:1200});await pCG.waitForTimeout(400);
+  await SHOT(pCG,'font-match-group-2560-light.png');
+  await eCG(()=>{__f.Theme.set('dark');});await pCG.waitForTimeout(500);
+  await SHOT(pCG,'font-match-group-2560-dark.png');
+  await pCG.setViewportSize({width:1500,height:950});await pCG.waitForTimeout(400);
+  await SHOT(pCG,'font-match-group-1500-dark.png');
+  await eCG(()=>{__f.Theme.set('light');});await pCG.waitForTimeout(300);
+  /* 2. a click on a row other than the top one: family, style and the document's choice; it belongs to the edit's session */
+  const row2=g1.rows[1].name,res1=await eCG(k=>__fx.FontMatch.cache.get(__f.App.docId+'|'+k).rows[1],cgk);
+  await pCG.click('.dlg .fp-fmr:nth-of-type(3) .fp-name,.dlg .fp-fmr:has(.fp-name:text-is("'+row2+'")) .fp-name');await pCG.waitForTimeout(500);
+  const g2=await eCG(k=>{const o=__f.TextEdit.on?.o;return {open:!!o,font:o?.font,tw:o?.tw,b:!!o?.bold,i:!!o?.italic,fm:o?.fm,fk:o?.fk,fmap:__f.App.fontMap[k],dlg:!!document.querySelector('.dlg .fp')};},cgk);
+  ok('closest match group: a click applies that row’s family and style to the edit, sets its closest-match flag (not the hand flag), remembers the choice in App.fontMap and closes the dialog',g2.open&&!g2.dlg&&g2.fm===1&&g2.fk===undefined&&(res1.c==='arimo'||res1.c==='tinos'||res1.c==='cousine'?g2.font==={arimo:'sans',tinos:'serif',cousine:'mono'}[res1.c]:g2.tw===res1.c)&&g2.b===!!res1.b&&g2.i===!!res1.i&&g2.fmap&&g2.fmap.c===res1.c&&!!g2.fmap.b===!!res1.b,[g2,res1]);
+  await pCG.keyboard.press('Control+End');await pCG.keyboard.type('X');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  /* 3. later edits in that font start with the choice; Use for all skips an edit the user styled by hand and updates the others in one undo step */
+  await cgEdit('Quality');await pCG.keyboard.press('Control+End');await pCG.keyboard.type('Y');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  await cgEdit('Mixed',10);await pCG.keyboard.press('Control+Home');await pCG.keyboard.type('Z');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  const g3=await cgSt();
+  const heading=g3.objs.find(o=>/Y$/.test(o.t||'')),mixed=g3.objs.find(o=>/^Z/.test(o.t||'')),quart=g3.objs.find(o=>/X$/.test(o.t||''));
+  ok('closest match group: later edits in that font start with the choice (flag set, the same family and style as the first)',!!heading&&!!mixed&&heading.fm===1&&mixed.fm===1&&heading.font===quart.font&&heading.tw===quart.tw&&heading.b===quart.b&&mixed.tw===quart.tw,[heading,mixed,quart]);
+  await eCG(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.fk=1;delete o.fm;o.font='mono';delete o.tw;delete o.bold;delete o.italic;},heading.id);
+  const u3=(await cgSt()).undo;
+  await cgFonts(quart.id);
+  const g3d=await cgDlg();
+  const top3=g3d.rows[0];
+  await pCG.click('.dlg .fp-all input');await pCG.waitForTimeout(100);
+  await pCG.click('.dlg .fp-fmr:first-of-type .fp-name,.dlg .fp-fmr:has(.fp-name:text-is("'+top3.name+'")) .fp-name');await pCG.waitForTimeout(600);
+  const g4=await cgSt(),h4=g4.objs.find(o=>o.id===heading.id),m4=g4.objs.find(o=>o.id===mixed.id),q4=g4.objs.find(o=>o.id===quart.id);
+  const nameOf=o=>eCG(o=>__fx.FontMatch.name(o.tw||({sans:'arimo',serif:'tinos',mono:'cousine'})[o.font],o.b,o.i),o);
+  const [n4m,n4q]=[await nameOf(m4),await nameOf(q4)];
+  ok('closest match group: Use for all gives the other edits in that font the choice in one undo step ("Change font") and skips an edit the user styled by hand',g4.undo===u3+1&&g4.label==='Change font'&&n4m===top3.name&&n4q===top3.name&&h4.font==='mono'&&h4.fk===1&&!h4.tw,[g4.undo,u3,g4.label,n4m,n4q,top3.name,h4]);
+  await eCG(()=>__f.History.undoNow());await pCG.waitForTimeout(400);
+  const g5=await cgSt(),m5=g5.objs.find(o=>o.id===mixed.id);
+  ok('closest match group: one undo takes Use for all back (and the document’s choice)',g5.undo===u3&&m5.tw===mixed.tw&&m5.font===mixed.font&&m5.b===mixed.b,[g5.undo,m5,mixed]);
+  /* 5. states: a result that isn't cached is found again; a font that can't be sampled and an edit with no font key have no group */
+  await eCG(()=>{__fx.FontMatch.cache.clear();});
+  await cgFonts(quart.id);
+  const g6=await cgDlg();
+  await pCG.waitForFunction(()=>document.querySelectorAll('.dlg .fp-fmr').length===5,null,{timeout:10000}).catch(()=>{});
+  const g6b=await cgDlg();
+  ok('closest match group: on an edit whose result isn’t at hand (a reopened or undone one) the group says it is looking, then fills in',(g6.n===5||g6.empty.some(x=>/Finding/.test(x)))&&g6b.n===5,[g6,g6b.n]);
+  await cgClose();
+  await eCG(k=>{const X=__fx.FontMatch;X.cache.set(__f.App.docId+'|'+k,{key:k,rows:[],ok:false,n:0,letters:[],ms:0});},cgk);
+  await cgFonts(quart.id);const g7=await cgDlg();await cgClose();
+  await eCG(k=>{__fx.FontMatch.cache.delete(__f.App.docId+'|'+k);},cgk);
+  await eCG(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);o._pk=o.pfk;delete o.pfk;},quart.id);
+  await cgFonts(quart.id);const g8=await cgDlg();await cgClose();
+  await eCG(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.pfk=o._pk;delete o._pk;},quart.id);
+  ok('closest match group: a font nothing could be sampled from, and an edit without a font key (a recognized line, a new text), have no group',g7.n===0&&!g7.h.length&&g8.n===0&&!g8.h.length&&g7.open&&g8.open,[g7,g8]);
+  await pCG.close();
+
+  /* 6. the toast's Top 5…: after the editor has closed, and after Ctrl+Z */
+  const pCT=await b.newPage({viewport:{width:1500,height:950}});pCT.on('pageerror',e=>errs.push('closest match toast: '+e.message));
+  await pCT.addInitScript(()=>{window.__folioNoMatch=false;});
+  const eCT=(f,a)=>pCT.evaluate(f,a);
+  await pCT.goto('http://127.0.0.1:'+HP+'/index.html');await pCT.waitForFunction(()=>window.__f&&window.__fx);
+  {
+    const home=await eCT(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pCT.waitForEvent('filechooser'),pCT.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-helv.pdf'));
+    await pCT.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCT.waitForTimeout(500);
+    await pCT.click('#desk',{position:{x:5,y:5}});await pCT.keyboard.press('Control+0');await pCT.waitForTimeout(400);
+    await pCT.click('#rail [data-group="edit"]');
+  }
+  const ctEdit=async L=>{
+    const pos=await eCT(async L=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};},L);
+    await pCT.keyboard.press('e');await pCT.mouse.click(pos.x,pos.y);await pCT.waitForTimeout(300);
+  };
+  /* a result of our own for the font: Carlito Bold on top (Sans, the measured top for Helvetica, would change nothing and so announce nothing) */
+  await eCT(()=>{const X=__fx.FontMatch,f0=X.finish;X.finish=function(r,res){res={...res,rows:[{id:'carlito-b',c:'carlito',b:true,i:false,score:0.93,worst:0.9},...res.rows.filter(x=>x.id!=='carlito-b')].slice(0,5),ok:true};return f0.call(this,r,res);};});
+  /* the preview is the cover's line, longer than a kept middle's text after a keepLine edit (matching off, so the edit is narrowed) */
+  await eCT(()=>{window.__folioNoMatch=true;});
+  await ctEdit('Quarterly');await pCT.keyboard.press('Control+Home');await pCT.keyboard.press('Shift+ArrowRight');await pCT.keyboard.type('O');await pCT.keyboard.press('Escape');await pCT.waitForTimeout(600);
+  const pv=await eCT(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {len:(o.text||'').length,gm:p.objs.find(x=>x.id===o.patch)?.gm,pv:__fx.FontMatch.previewText(o,p,null)};});
+  ok('closest match group: the preview shows the line of the original (longer than the kept middle’s text after a keepLine edit)',pv.pv.length>pv.len&&pv.gm===1&&/^Quarterly/.test(pv.pv),pv);
+  await eCT(()=>{__f.History.undoNow();window.__folioNoMatch=false;});await pCT.waitForTimeout(400);
+  await eCT(()=>{__fx.FontMatch.hold=true;});
+  await ctEdit('Quarterly');
+  await eCT(async()=>{const o=__f.TextEdit.on.o;await __fx.FontMatch.wait(o.pfk);});
+  await pCT.keyboard.press('Control+End');await pCT.keyboard.type('X');await pCT.keyboard.press('Escape');await pCT.waitForTimeout(500);
+  await eCT(()=>__fx.FontMatch.release());await pCT.waitForTimeout(900);
+  const t1=await eCT(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent),label:__f.History.undo.at(-1)?.label}));
+  await eCT(()=>{[...document.querySelectorAll('#toasts .toast')].find(t=>/Closest font/.test(t.textContent))?.querySelector('button')?.click();});await pCT.waitForTimeout(900);
+  const t2=await eCT(()=>({n:document.querySelectorAll('.dlg .fp-fmr').length,sel:__f.Sel.ids.size}));
+  ok('closest match group: Top 5… on the toast, after the editor has closed, opens the font dialog on that edit with its five rows',t1.toasts.some(x=>/Closest font: .*%/.test(x)&&/Top 5/.test(x))&&t2.n===5,[t1,t2]);
+  await eCT(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pCT.waitForTimeout(400);
+  /* after Ctrl+Z the edit is gone: the toast does nothing */
+  await eCT(()=>{__f.History.undoNow();});await pCT.waitForTimeout(400);
+  await eCT(()=>{__fx.FontMatch.toasted.clear();});
+  const t3=await eCT(()=>{__fx.FontMatch.top(__f.App.docId,'o-gone');return {dlg:!!document.querySelector('.dlg .fp'),errs:0};});
+  ok('closest match group: Top 5… for an edit that undo has taken away does nothing',!t3.dlg,t3);
+  await pCT.close();
+  }
+
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
    const [fcG]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);

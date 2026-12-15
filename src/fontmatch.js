@@ -163,10 +163,14 @@ const FontMatch={
   },
   /* The PDF's samples [{ch,t (raw coverage),w (advance in em, 0 = unknown)}] drawn as PDF.js's CanvasGraphics.setFont draws them; null when the font can't be sampled
      (Type3, a CMap pfMake can't read, a font that isn't embedded and has no system font, or a face that isn't loaded). font: PDF.js's font object, I: PdfFonts.load's result. */
-  samples(font,I,have,n=10){
-    if(!font||font.isType3Font||font.vertical) return null;
+  canSample(font,I){
+    if(!font||font.isType3Font||font.vertical) return false;
     const sys=font.systemFontInfo,fam=I?font.loadedName:sys?.loadedName;
-    if(!I&&!sys||!fam||!this.faceLoaded(fam)) return null;
+    return !(!I&&!sys||!fam||!this.faceLoaded(fam));
+  },
+  samples(font,I,have,n=10){
+    if(!this.canSample(font,I)) return null;
+    const sys=font.systemFontInfo;
     const bold=font.black?(font.bold?'bolder':'bold'):(font.bold?'bold':'normal'),ital=font.italic?'italic':'normal';
     const face=`${ital} ${bold} ${FM_EM}px ${sys?.css||`"${font.loadedName}", ${font.fallbackName}`}`;
     const chars=fmPick(I?[...I.map.keys()]:have,n,picShaped);
@@ -189,6 +193,13 @@ const FontMatch={
   name(c,b,i){
     const f=c==='arimo'?'Sans':c==='tinos'?'Serif':c==='cousine'?'Mono':TWINS[c]?.name||c;
     return f+(b&&i?' Bold Italic':b?' Bold':i?' Italic':'');
+  },
+  /* A candidate's CSS family, for a row's preview */
+  css(c){return c==='arimo'?'"Arimo"':c==='tinos'?'"Tinos"':c==='cousine'?'"Cousine"':TWINS[c]?.css||'sans-serif';},
+  /* Whether a match is what the edit shows now */
+  isCur(o,m){
+    const std=STD_OF[m.c];
+    return !!m.b===!!o.bold&&!!m.i===!!o.italic&&(std?!o.pf&&!o.tw&&(o.font||'sans')===std:!o.pf&&o.tw===m.c);
   },
   /* Whether a Google family really has a character: the same width and ink in front of three different generic fallbacks */
   gHas(fam,ch){
@@ -270,12 +281,17 @@ const FontMatch={
     if(!r){
       if(window.__folioNoMatch) return;
       const p=App.pages.find(q=>q.objs.includes(o));
-      r={ck,docId,key,gen:this.gen,font,I:PdfFonts.load(src,ln,page),src,ln,pid:p?.id,waiting:[]};
-      r.done=new Promise(res=>{r.res=res;});
-      this.runs.set(ck,r);
-      setTimeout(()=>this.go(r),60);/* after the editor has shown */
+      r=this.startRun(docId,key,font,src,ln,page,p?.id);
     }
     if(!r.waiting.some(w=>w[1]===o.id)) r.waiting.push([docId,o.id]);
+  },
+  /* A run for a font of the document in front, started after the editor has shown */
+  startRun(docId,key,font,src,ln,page,pid){
+    const ck=docId+'|'+key,r={ck,docId,key,gen:this.gen,font,I:PdfFonts.load(src,ln,page),src,ln,pid,waiting:[]};
+    r.done=new Promise(res=>{r.res=res;});
+    this.runs.set(ck,r);
+    setTimeout(()=>this.go(r),60);
+    return r;
   },
   /* A cached result reaching an edit (the adopt wrapper): applied as the top match, provisionally */
   arrived(docId,o,res){this.autoApply(App.pages.find(q=>q.objs.includes(o)),o,res,false);},
@@ -458,6 +474,59 @@ const FontMatch={
       const h0=History.undo[History.undo.length-1];
       if(!this.autoApply(f.p,f.o,e.res,true)) History.drop(h0);
     }
+  },
+  /* ---- The Closest match group of the font dialog (F7) ---- */
+  /* The group's state for an edit: {res} (a result in the cache), {run} (a result is on its way: run.done), {none:true} (a font that can't be sampled: no group), or a promise of one of these
+     (the font is looked up on the page first, for an edit that was reopened, copied or undone, whose run isn't pending). Null: no group (no key, or a recognized line). */
+  state(o,p){
+    if(!o?.pfk||o.type!=='text'||!p||!App.docId) return null;
+    const docId=App.docId,key=o.pfk,ck=docId+'|'+key,res=this.cache.get(ck);
+    if(res) return res.n>0?{res}:null;
+    const r=this.runs.get(ck);
+    if(r) return this.canSample(r.font,r.I)?{run:r}:null;
+    return this.lookup(o,p,docId,key,ck);
+  },
+  async lookup(o,p,docId,key,ck){
+    try{
+      const m=await TextModel.get(p);
+      if(!m?.page||App.docId!==docId||!this.open(docId)) return null;
+      let hit=this.runs.get(ck);
+      if(!hit){
+        let ln=null,font=null;
+        for(const it of m.items){
+          if(!it.font||it.font===ln) continue;
+          try{if(m.page.commonObjs.has(it.font)){const f=m.page.commonObjs.get(it.font);if(fmKey(f?.name)===key){ln=it.font;font=f;break;}}}catch(e){}
+        }
+        if(!font) return null;
+        const I=PdfFonts.load(p.src,ln,m.page);
+        if(!this.canSample(font,I)) return null;
+        if(window.__folioNoMatch) return null;
+        hit=this.startRun(docId,key,font,p.src,ln,m.page,p.id);
+      }
+      return {run:hit};
+    }catch(e){return null;}
+  },
+  /* The text a row's preview shows: the cover's line (it may be longer than a kept middle), else the edit's text, else the letters sampled */
+  previewText(o,p,res){
+    let t='';
+    try{
+      const pt=o.patch&&p.objs.find(x=>x.id===o.patch),m=TextModel.peek(p),k=pt?.lines?.[0];
+      if(k&&m){const l=m.lines.find(x=>x.key===k);t=l?.text||'';}
+    }catch(e){}
+    t=(t||o.text||'').replace(/\s+/g,' ').trim();
+    return t||(res?.letters||[]).join('');
+  },
+  /* A click in the group: the match goes to the edit (and, with `all`, to the document's other edits in that font), and is kept for the later ones */
+  pick(p,o,m,all){
+    const S=TextEdit.on,key=o.pfk;
+    if(!S) History.push('Change font');
+    this.apply(p,o,m,'pick');
+    if(key) this.choose(key,m);
+    if(all&&key) for(const q of App.pages) for(const x of q.objs.slice()){
+      if(x===o||x.type!=='text'||x.pfk!==key||x.fk||x.locked) continue;
+      this.apply(q,x,m,'pick');
+    }
+    if(S) S.ta?.focus({preventScroll:true});
   },
   release(){this.hold=false;const h=this.held.splice(0);for(const f of h) f();},
   /* For the tests: resolves with the result when that key's run in the document in front is scored (even while held), at once with what is cached otherwise */
