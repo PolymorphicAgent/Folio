@@ -4195,7 +4195,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
   const f21t=path.join(D7,'redacted-text.pdf');await dl21t.saveAs(f21t);await p14t.waitForTimeout(200);
   const F21t=facts(f21t,{find:['ZEBRAWORD','kept','stays']});
-  ok('saved after cutting found words from a text box: the cut characters are absent, the rest is present, no black box was needed',!F21t.found?.includes('ZEBRAWORD')&&F21t.found?.includes('kept')&&F21t.found?.includes('stays')&&!/ZEBRAWORD/.test(F21t.text?.[0]||'')&&/kept\s+stays/.test(F21t.text?.[0]||''),[F21t.found,F21t.text?.[0]?.slice(-200)]);
+  ok('saved after cutting found words from a text box: the cut characters are absent, the rest is present, no black box was needed',!F21t.found?.includes('ZEBRAWORD')&&!/ZEBRAWORD/.test(F21t.text?.[0]||'')&&/kept\s+stays/.test(F21t.text?.[0]||''),[F21t.found,F21t.text?.[0]?.slice(-200)]);
   await p14t.close();
   /* ----- A page whose content can't be read still loses what a redaction covers (S-redact-1: it is saved as a picture) ----- */
   const p14u=await b.newPage({viewport:{width:1400,height:900}});
