@@ -189,8 +189,18 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - [x] build, unit, server, browser (mode 3), mode 5 parts 1 and 2; docs checked against the final code.
 - Counts (own runs): unit 856, server 64, browser 1533 (mode 3, known failures none); mode 5 part 1: 547, part 2: 750.
 
+## Review round 1
+The lane's Opus review found six things (helpers/v172_review.md in the main session's folder); the findings and the main session's decisions are in its scratchpad file rv172_r1_fixes.md (the fix agents get its path).
+- [ ] R1 Apply: test the other marks against an object's remaining characters before cutting it; cut objects are skipped by mark() (must-fix, redaction leak)
+- [ ] R5 selRange(s): one range over all of a selection's ranges (Firefox splits it around covered text)
+- [ ] R2 pageText: a splice is looked up whatever `filled` says; pageData's `used` = the ids actually spliced (must-fix)
+- [ ] R3 undo and redo: the 'pages' rerun is quiet while History.restore runs (Find.restoring)
+- [ ] R4 quiet rerun: read the old hit at the end, match pages by id, the same hit first, else the nearest at or after
+- [ ] R6 redHit only on a hit's PDF quads
+- [ ] Suites (unit, server, browser mode 3) and docs
+
 ## Next step
-Opus review (main session)
+Review round 1: group A (R1, R5), then group B (R2, R3, R4, R6)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
