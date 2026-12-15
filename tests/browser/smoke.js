@@ -22,6 +22,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
 (async()=>{
   const b=await PW[BN].launch(BN==='firefox'&&E.FIREFOX?{executablePath:E.FIREFOX}:{}),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
+  /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch), and the font matching sections clear it */
+  {const npM=b.newPage.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};await pg.addInitScript(offM);}
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
   const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
@@ -4342,6 +4344,140 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* the font gate of the v1.4.1 sections after the rasterizer's: the colour and pixel rows (opacity's darkest pixel, the text box's yellow, the watermark's colours, the ink edges against the screen, pdfium's colour) need an emoji in colour (d0) and a plain Han character (d1); without them okPx skips, with one entry in the final 'skipped:' line (ToUnicode, codes, widths, goldens and the "?" note stay on) */
   const picGate=await e17(()=>__fp.picBitmap({d:String.fromCodePoint(0x1F600),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:12,rtl:false,kern:'none'})?.pieces?.[0]?.kind==='d0'&&__fp.picBitmap({d:String.fromCodePoint(0x4E2D),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:12,rtl:false,kern:'none'})?.pieces?.[0]?.kind==='d1');
   const okPx=(n,c,d)=>{if(picGate) ok(n,c,d);else if(!skips.includes('picture glyph colour and pixel checks (no emoji in colour or plain Han here)')) skips.push('picture glyph colour and pixel checks (no emoji in colour or plain Han here)');};
+  /* ----- Font matching (v1.7.0): the PDF's characters drawn and compared with each candidate font; the run, its cache and the test hooks (F9 measurements, 2a, 2b) ----- */
+  const pFM=await b.newPage({viewport:{width:1400,height:900}});pFM.on('pageerror',e=>errs.push('font matching: '+e.message));
+  await pFM.addInitScript(()=>{window.__folioNoMatch=false;});/* F5: the suite sets __folioNoMatch for the older sections; the font matching ones clear it */
+  const eFM=(f,a)=>pFM.evaluate(f,a);
+  await pFM.goto('http://127.0.0.1:'+HP+'/index.html');await pFM.waitForFunction(()=>window.__f&&window.__fx);
+  const fmGoogle=await eFM(async()=>{const r=[];for(const f of ['Arimo','Tinos','Cousine']) r.push((await document.fonts.load('16px '+f,'a')).length>0);return r.every(Boolean);});
+  if(!fmGoogle) skips.push('Font matching: Sans, Serif and Mono rows (Google Fonts not reachable here)');
+  const fmOpen=async nm=>{
+    const home=await eFM(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pFM.waitForEvent('filechooser'),pFM.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-'+nm+'.pdf'));
+    await pFM.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pFM.waitForTimeout(500);
+    await pFM.click('#desk',{position:{x:5,y:5}});await pFM.keyboard.press('Control+0');await pFM.waitForTimeout(400);
+    await pFM.click('#rail [data-group="edit"]');
+  };
+  /* click a line of the page to start its edit (the first that starts with L, or the second line for '*'), and give the font's result once its run has ended */
+  const fmEdit=async L=>{
+    const pos=await eFM(async L=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=L==='*'?m.lines[1]:m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};},L);
+    if(!pos) return null;
+    await pFM.keyboard.press('e');await pFM.mouse.click(pos.x,pos.y);await pFM.waitForTimeout(300);
+    return pos;
+  };
+  const fmRes=()=>eFM(async()=>{
+    const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');
+    if(!o) return {edit:false};
+    const k=o.pfk,res=k?await X.wait(k):null;
+    return {edit:true,k,pf:!!o.pf,docId:__f.App.docId,runs:X.runs.size,res:res&&{n:res.n,letters:res.letters.join(''),ok:res.ok,ms:res.ms,rows:res.rows.map(r=>({c:r.c,b:r.b,i:r.i,id:r.id,name:X.name(r.c,r.b,r.i),score:r.score,worst:r.worst}))}};
+  });
+  /* each fixture's top match (F9's measurements: the best wrong candidates scored 0.71 to 0.75, the right ones 0.70 to 1.00, a symbol font 0.37) */
+  const fmTop=(c,bo,it)=>r=>r.c===c&&!!r.b===!!bo&&!!r.i===!!it;
+  const FMX=[['carlito',fmTop('carlito'),0],['carlitob',fmTop('carlito',1),0],['caladea',fmTop('caladea'),0],['calibri',fmTop('carlito'),0],['cambriab',fmTop('caladea',1),0],
+    ['arial',fmTop('arimo'),1],['arialbd',fmTop('arimo',1),1],['ariali',fmTop('arimo',0,1),1],['times',fmTop('tinos'),1],['boldreg',r=>r.c==='arimo'&&r.b,1],
+    ['helv',fmTop('arimo'),1],['timesstd',fmTop('tinos'),1],['courier',fmTop('cousine'),1],['cour',fmTop('cousine'),1],['consola',fmTop('cousine'),1],
+    ['dejavu',r=>['arimo','carlito'].includes(r.c)&&!r.b&&!r.i,0],['lm',r=>['tinos','caladea'].includes(r.c)&&!r.b&&!r.i,0]];
+  const fmGot={},fmIds=[],fmMs=[];
+  for(const [nm,pred,g] of FMX){
+    const f=path.join(D7,'fm-'+nm+'.pdf');
+    if(!fs.existsSync(f)){ok('font matching fixture fm-'+nm+'.pdf exists (it needs a font of this machine: see tests/browser/mkfontmatch.py)',false);continue;}
+    if(g&&!fmGoogle) continue;
+    await fmOpen(nm);
+    /* the heading is matched as the long line is: its edit starts the run, the long line's edit finds the result */
+    await fmEdit('Quality');const rh=await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(200);
+    await fmEdit('Quarterly');const rl=await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(200);
+    fmGot[nm]=rl;fmIds.push(rl.docId);if(rl.res) fmMs.push(rl.res.ms);
+    ok('font matching: '+nm+' matches the expected face (its top row)',!!rl.res&&rl.res.rows.length>0&&pred(rl.res.rows[0]),rl.res?.rows.map(r=>r.name+' '+r.score.toFixed(3)));
+    ok('font matching: '+nm+': the heading and the long line share one result (the font’s key, one run), the key has no subset tag',!!rh.k&&rh.k===rl.k&&!/^[A-Z]{6}\+/.test(rl.k)&&!!rh.res&&rh.res.rows[0].id===rl.res?.rows[0].id&&rl.runs===0,[rh.k,rl.k,rl.runs]);
+  }
+  if(fmGot.carlito){
+    const R=fmGot.carlito.res,top=R.rows[0];
+    ok('font matching: a right match scores high and the word says so (Carlito against its twin)',top.score>0.88&&R.rows.slice(1).every(r=>r.score<top.score-0.1)&&R.ok,R.rows.map(r=>r.score));
+    ok('font matching: eight telling letters are sampled in the picker’s order (a PDF font pfMake reads: the letters come from its characters)',R.n===8&&R.letters==='gRetkyMQ'&&fmGot.carlito.pf,R);
+  }
+  if(fmGot.carlitob) ok('font matching: the same shapes score 1 (Carlito Bold is the twin Folio holds), and the style comes from the scores',fmGot.carlitob.res.rows[0].score>0.99&&fmGot.carlitob.res.rows[0].b===true,fmGot.carlitob.res.rows[0]);
+  if(fmGot.courier) ok('font matching: Courier is a system font (no pfMake map): letters from the page’s text, Mono first, though its score is low',!fmGot.courier.pf&&fmGot.courier.res.n===8&&/^gRetky/.test(fmGot.courier.res.letters),fmGot.courier.res);
+  if(fmGot.helv) ok('font matching: non-embedded Helvetica is sampled through its system font, with letters taken from the text',!fmGot.helv.pf&&fmGot.helv.res.n===8&&fmGot.helv.res.rows[0].score>0.8,fmGot.helv.res);
+  ok('font matching: a run takes well under a second here ('+fmMs.join(', ')+' ms)',fmMs.length>5&&Math.max(...fmMs)<2000,fmMs);
+  console.log('font matching run times (ms, 8 samples, up to 20 candidates):',fmMs.join(' '));
+  /* the symbol font and the floor: a best of 0.37 is listed but never applied by itself */
+  if(fs.existsSync(path.join(D7,'fm-wingdings.pdf'))){
+    await fmOpen('wingdings');await fmEdit('*');const rw=await fmRes();await pFM.keyboard.press('Escape');fmIds.push(rw.docId);
+    ok('font matching: a symbol font gets rows but is under the floor (ok false)',!!rw.res&&rw.res.rows.length===5&&rw.res.ok===false&&rw.res.rows[0].score<0.45,rw.res&&rw.res.rows.map(r=>r.score));
+  }else ok('font matching fixture fm-wingdings.pdf exists',false);
+  /* Greek and Cyrillic: the twins lack the letters, so they score 0 there; a candidate never draws a letter in the browser's fallback */
+  await fmOpen('greek');await fmEdit('Quality');const rg=await fmRes();await pFM.keyboard.press('Escape');fmIds.push(rg.docId);
+  const gk=await eFM(async()=>{const X=__fx.FontMatch,C=await X.cands(['g','Σ','ж']),tw=C.find(x=>x.id==='carlito'),ar=C.find(x=>x.id==='arimo');
+    return {ids:C.map(x=>x.id),tw:['g','Σ','ж'].map(ch=>!!X.ctile(tw,ch).t),ar:ar&&['g','Σ','ж'].map(ch=>!!X.ctile(ar,ch).t)};});
+  ok('font matching: a twin has no tile for a Greek or Cyrillic letter (scores 0 there), a letter it has is drawn',JSON.stringify(gk.tw)==='[true,false,false]'&&(!fmGoogle||JSON.stringify(gk.ar)==='[true,true,true]'),gk);
+  ok('font matching: the Greek fixture’s line still gets a match (its sampled letters are the Latin ones, which the twins have)',!!rg.res&&rg.res.rows.length>0&&rg.res.rows[0].score>0.7,rg.res&&rg.res.rows.map(r=>r.name+' '+r.score.toFixed(2)));
+  /* both routes' advances: Courier's 600 units a letter, read by inverting its toUnicode map */
+  if(fs.existsSync(path.join(D7,'fm-courier.pdf'))){
+    await fmOpen('courier');
+    const cw=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],m=await __f.TextModel.get(p),ln=m.lines[1].font,font=m.page.commonObjs.get(ln),I=__f.PdfFonts.load(p.src,ln,m.page),S=X.samples(font,I,X.textOf(p.src,ln,p.id));return {sys:!!font.systemFontInfo,I:!!I,w:S.map(s=>s.w),ink:S.map(s=>s.t.reduce((a,v)=>a+v,0)>4)};});
+    ok('font matching: a system font’s advances are read from its widths (Courier: 0.6 em for each letter), every tile has ink',cw.sys&&!cw.I&&cw.w.length===10&&cw.w.every(w=>Math.abs(w-0.6)<1e-6)&&cw.ink.every(Boolean),cw);
+  }
+  /* the candidates: the three Google families, the twins and the user's fonts, each in the styles they really have; a face that doesn't load drops out */
+  await fmOpen('carlito');
+  const cd=await eFM(async()=>{
+    const X=__fx.FontMatch,ids=async()=>(await X.cands(['g','R'])).map(x=>x.id),all=await ids(),l0=document.fonts.load.bind(document.fonts);
+    const out={all};
+    document.fonts.load=(s,t)=>/Folio Carlito/.test(s)?Promise.resolve([]):l0(s,t);out.noCarlito=await ids();
+    document.fonts.load=(s,t)=>/Arimo/.test(s)?Promise.reject(new Error('offline')):l0(s,t);out.noArimo=await ids();
+    document.fonts.load=l0;return out;});
+  const cdTw=['carlito','carlito-b','carlito-i','carlito-b-i','caladea','caladea-b','caladea-i','caladea-b-i'];
+  ok('font matching: the candidates are the twins and the Google families, four styles each',cdTw.every(i=>cd.all.includes(i))&&(!fmGoogle||(['arimo','tinos','cousine'].every(f=>[f,f+'-b',f+'-i',f+'-b-i'].every(i=>cd.all.includes(i)))&&cd.all.length===20)),cd.all);
+  ok('font matching: a candidate whose load resolves empty is dropped (a stub for Carlito), and one whose load rejects too (Arimo, as when Google Fonts is offline)',!cd.noCarlito.some(i=>i.startsWith('carlito'))&&cd.noCarlito.includes('caladea')&&!cd.noArimo.some(i=>i.startsWith('arimo'))&&cd.noArimo.includes('carlito'),[cd.noCarlito,cd.noArimo]);
+  /* the user's own fonts are candidates in the styles the file has, and a change of the list drops the cache and the runs in progress (the generation) */
+  const dmB64=fs.readFileSync(E.font('DejaVuSansMono.ttf')).toString('base64');
+  const uf=await eFM(async b64=>{const X=__fx.FontMatch,u=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    const n0=X.cache.size,g0=X.gen;await __f.UserFonts.add([new File([u],'DejaVuSansMono.ttf')]);
+    const C=await X.cands(['g','R']);return {n0,g0,g1:X.gen,n1:X.cache.size,user:C.filter(x=>x.c.startsWith('u:')).map(x=>x.id+' '+X.name(x.c,x.b,x.i))};},dmB64);
+  ok('font matching: adding a font bumps the generation and clears the cache; the font is a candidate in the one style the file has, named by its family',uf.g1===uf.g0+1&&uf.n0>0&&uf.n1===0&&uf.user.length===1&&/DejaVu Sans Mono$/.test(uf.user[0]),uf);
+  /* the test hooks, and a run's identity */
+  await fmOpen('carlito');
+  await eFM(()=>{window.__folioNoMatch=true;});await fmEdit('Quarterly');
+  const nm1=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {pfk:o?.pfk,runs:X.runs.size,cached:X.cache.has(__f.App.docId+'|'+o?.pfk)};});
+  await pFM.waitForTimeout(500);
+  const nm2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {runs:X.runs.size,cached:X.cache.has(__f.App.docId+'|'+o.pfk)};});
+  ok('font matching: __folioNoMatch stops matching (no run, nothing cached), and the edit still has its key',nm1.pfk==='Carlito-Regular'&&nm1.runs===0&&!nm1.cached&&nm2.runs===0&&!nm2.cached,[nm1,nm2]);
+  await pFM.keyboard.press('Escape');await eFM(()=>{window.__folioNoMatch=false;});
+  await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const h1=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,res=await X.wait(k);return {done:!!res&&res.rows.length>0,cached:X.cache.has(__f.App.docId+'|'+k),held:X.held.length};});
+  const h2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');X.release();return {cached:X.cache.has(__f.App.docId+'|'+o.pfk),held:X.held.length,hold:X.hold};});
+  ok('font matching: a held result is computed but not delivered until release()',h1.done&&!h1.cached&&h1.held===1&&h2.cached&&h2.held===0&&!h2.hold,[h1,h2]);
+  await pFM.keyboard.press('Escape');
+  /* a result of an older generation is dropped when it is released */
+  await fmOpen('calibri');await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const gn=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k;await X.wait(k);__f.UserFonts.changed();X.release();return {cached:X.cache.has(ck),held:X.held.length,runs:X.runs.size};});
+  ok('font matching: a run that finished before the candidates changed (a font added or removed) drops its result',!gn.cached&&gn.held===0&&gn.runs===0,gn);
+  await pFM.keyboard.press('Escape');
+  /* the cache holds the documents that are open: a run's start prunes the rest */
+  for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
+  const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
+  await eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);
+  await pFM.waitForTimeout(300);
+  await fmOpen(fmGoogle?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
+  const pr1=await eFM(()=>({keys:[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]),open:__f.Docs.list.map(d=>d.id)}));
+  ok('font matching: a run’s start drops the cache entries of documents that are no longer open',new Set(pr0).size>=3&&pr1.keys.length>0&&pr1.keys.every(i=>pr1.open.includes(i)),[new Set(pr0).size,pr1]);
+  await pFM.close();
+  /* an edit in a PDF printed by Chromium: its own subset font (Identity-H) is sampled and matches the face it was printed from */
+  if(!CHROMIUM) skips.push('Font matching: an edit in a PDF printed by Chromium (page.pdf)');else{
+    const cb64=fs.readFileSync(E.font('Carlito-Regular.ttf')).toString('base64');
+    {const pn=await b.newPage();await pn.setContent(`<!doctype html><style>@font-face{font-family:FMC;src:url(data:font/ttf;base64,${cb64})}body{margin:60px;font:20px FMC}</style><body><p>Quarterly Review: the Market grew by 12 percent, key results kept going.</p><p>Quality Report 2024</p>`);await pn.evaluate(()=>document.fonts.ready);fs.writeFileSync(path.join(D7,'fm-chrome.pdf'),await pn.pdf({format:'Letter',printBackground:true}));await pn.close();}
+    const pCh=await b.newPage({viewport:{width:1400,height:900}});pCh.on('pageerror',e=>errs.push('font matching: '+e.message));
+    await pCh.addInitScript(()=>{window.__folioNoMatch=false;});
+    await pCh.goto('http://127.0.0.1:'+HP+'/index.html');await pCh.waitForFunction(()=>window.__f&&window.__fx);
+    const [fcc]=await Promise.all([pCh.waitForEvent('filechooser'),pCh.click('#hmain .tile[data-act="open"]')]);await fcc.setFiles(path.join(D7,'fm-chrome.pdf'));
+    await pCh.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCh.waitForTimeout(500);
+    await pCh.click('#desk',{position:{x:5,y:5}});await pCh.keyboard.press('Control+0');await pCh.waitForTimeout(400);await pCh.click('#rail [data-group="edit"]');
+    const cpos=await pCh.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Quarterly'));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await pCh.keyboard.press('e');await pCh.mouse.click(cpos.x,cpos.y);await pCh.waitForTimeout(400);
+    const rc=await pCh.evaluate(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o?.pfk,res=k&&await X.wait(k);return {k,pf:!!o?.pf,res:res&&{n:res.n,rows:res.rows.map(r=>({c:r.c,b:r.b,i:r.i,score:r.score}))}};});
+    ok('font matching: an edit in a PDF printed by Chromium (Carlito, an Identity-H subset) matches Carlito',!!rc.res&&rc.res.n>=6&&rc.res.rows[0].c==='carlito'&&!rc.res.rows[0].b&&rc.res.rows[0].score>0.85&&rc.pf,rc);
+    await pCh.close();
+  }
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
    const [fcG]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
