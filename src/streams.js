@@ -467,6 +467,54 @@ const rpUni=(T,clear)=>{const C=new Set(clear);return [...T].filter(e=>!C.has(e[
 /* The image names a glyph procedure draws, and its advance (the first number of its d0 or d1) */
 const rpImgs=t=>[...String(t).matchAll(/\/([^\s\/<>[\]()%]+)\s+Do\b/g)].map(m=>m[1]);
 const rpWx=t=>{const m=/^\s*(-?\d*\.?\d+)\s+-?\d*\.?\d+\s+(?:-?\d*\.?\d+\s+){0,4}d[01]\b/.exec(String(t));return m?+m[1]:0;};
+/* The characters of a page's text items that Edit text covers: Map(item index k in items -> [[c0, c1], ...], UTF-16 ranges of its str, ascending, merged).
+   items are TextModel's (page units from the view's top-left, y down), covers the page's patches, lines the model's lines.
+   A patch counts when it has lines (under-patches have none) and rects, by one of three rules:
+   - a cover keepLine made (ci: [a, e), indices into its line's text) covers exactly those characters of its line (lineChars' offsets), whatever the fonts' widths;
+   - a cover with base covers each glyph whose origin sits on a baseline (onBase, the saver's rule; a right-to-left glyph's origin is its smaller boundary);
+   - an older cover without base covers each glyph whose middle (origin, half its advance, 0.35 em up) is in a rect (coverAt).
+   Recognized words (font folio-ocr, folio-ocr-o) follow ocrDraw: a whole word is covered when its box's middle is in a patch with lines.
+   A grapheme cluster is covered whole or not at all. */
+const OCR_FONTS=['folio-ocr','folio-ocr-o'];
+function coveredChars(items,covers,lines){
+  const out=new Map(),cv=(covers||[]).filter(c=>c?.type==='patch'&&c.lines?.length);
+  if(!cv.length||!items?.length) return out;
+  const flags=new Map(),ixOf=new Map(items.map((it,k)=>[it,k])),rest=[];
+  const mark=(k,c0,c1)=>{let F=flags.get(k);if(!F) flags.set(k,F=new Uint8Array(items[k].str.length));F.fill(1,c0,c1);};
+  for(const c of cv){
+    const l=c.ci&&c.rects?.length?lines?.find(x=>x.key===c.lines[0]):null,C=l?lineChars({items},l):null;
+    if(C){for(let i=Math.max(0,c.ci[0]);i<Math.min(C.length,c.ci[1]);i++){const e=C[i],k=e.it?ixOf.get(e.it):null;if(k!=null&&e.off!=null) mark(k,e.off,e.off+1);}continue;}
+    if(c.rects?.length) rest.push(c);
+  }
+  items.forEach((it,k)=>{
+    if(!it.str) return;
+    const a=it.ang||0;
+    if(OCR_FONTS.includes(it.font)){
+      const t=it.str.replace(/\s+$/,''),[x,y]=rotVec(it.ux+it.w*(t.length/it.str.length)/2,it.uy-0.3*it.size,a);/* a word's box runs 0.8 em up and 0.2 down */
+      if(cv.some(c=>ocrIn(c,x,y))) mark(k,0,it.str.length);
+      return;
+    }
+    if(!rest.length) return;
+    const B=graphemeBounds(it.str);
+    for(let q=0;q+1<B.length;q++){
+      const ua=uAt(it,B[q]),ub=uAt(it,B[q+1]),lo=Math.min(ua,ub),hi=Math.max(ua,ub),ws=/^\s+$/.test(it.str.slice(B[q],B[q+1]));
+      const [ox,oy]=rotVec(lo,it.uy,a),[mx,my]=rotVec((lo+hi)/2,it.uy-0.35*it.size,a);
+      if(rest.some(c=>c.base?.length?onBase(c.base,ox,oy,ws):coverAt([c],mx,my)===0)) mark(k,B[q],B[q+1]);
+    }
+  });
+  for(const [k,F] of flags){
+    const B=graphemeBounds(items[k].str),R=[];
+    for(let q=0;q+1<B.length;q++){
+      let on=false;
+      for(let u=B[q];u<B[q+1];u++) if(F[u]) on=true;
+      if(!on) continue;
+      const L=R[R.length-1];
+      if(L&&L[1]===B[q]) L[1]=B[q+1];else R.push([B[q],B[q+1]]);
+    }
+    if(R.length) out.set(k,R);
+  }
+  return out;
+}
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -1219,7 +1267,7 @@ const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o
 /* background, opacity and line spacing count only when set, so the key of an edit saved before they did stays the same */
 function inlKeyMore(o){const m=[o.bg||'',o.opacity!=null&&o.opacity!==1?o.opacity:'',o.lh&&o.lh!==1.2?o.lh:''];return m.some(x=>x!=='')?'|'+m.join(','):'';}
 const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
-/* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
+/* A TextModel line's characters, [{ch, x0, x1, it, off (the unit's offset in it.str)}], built the way its text is; null when they don't match its text */
 function lineChars(m,l){
   const [a,b]=String(l.key).split('-').map(Number),lo=Math.min(a,b),hi=Math.max(a,b);
   const its=m.items.filter(it=>it.idx>=lo&&it.idx<=hi&&it.str&&Math.abs(it.uy-l.uy)<0.5*l.size&&it.ux>=l.ux0-0.5&&it.ux<=l.ux1+0.5).sort((p,q)=>p.ux-q.ux);
@@ -1232,9 +1280,9 @@ function lineChars(m,l){
     for(let q=0;q+1<B.length;q++){
       const cx0=uAt(it,B[q]),cx1=uAt(it,B[q+1]);
       for(let k=B[q];k<B[q+1];k++){
-        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it});continue;}
+        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it,off:k});continue;}
         const L=LIG_SPLIT[it.str[k]]||it.str[k];
-        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it});
+        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it,off:k});
       }
     }
     end=it.ux+it.w;
@@ -1308,7 +1356,7 @@ function keepLine(o,p,t0){
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-    Object.assign(pt,{gm:1,x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+    Object.assign(pt,{gm:1,ci:[a,n-b],x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
@@ -1340,4 +1388,65 @@ function keepLine(o,p,t0){
     if(r&&typeof r.then==='function') r.then(after);else after();
     return r;
   };
+}
+
+/* ===== Original text under an edit stays hidden (v1.7.2) =====
+   The characters an Edit text cover hides (coveredChars) can't be selected, copied or marked: coverText hides them in the
+   text layer (a whole span: cov-x, visibility:hidden and no selection, so it keeps its box; part of one: an <i class="cov-i">
+   around them, so the span keeps its own geometry), and coveredOf gives the same ranges to the selection and Find. */
+const coverTextKey=p=>{let k=coverKey(p);for(const o of p?.objs||[]) if(o.type==='patch'&&o.lines?.length) k+='|ct:'+o.id+':'+(o.ci||'')+':'+(o.base?'':JSON.stringify([o.x,o.y,o.w,o.h,o.rot||0,o.rects]));return k;};
+const COVOF=new WeakMap();
+/* Map(item index -> covered ranges) of a page's model, or null when nothing is covered */
+function coveredOf(p,m){
+  if(!p||!m||!p.objs.some(o=>o.type==='patch'&&o.lines?.length)) return null;
+  const k=coverTextKey(p),c=COVOF.get(p);
+  if(c&&c.m===m&&c.k===k) return c.v;
+  const v=coveredChars(m.items,p.objs.filter(o=>o.type==='patch'),m.lines);
+  COVOF.set(p,{m,k,v:v.size?v:null});
+  return v.size?v:null;
+}
+function uncoverText(v){
+  for(const L of [v.layers?.text,v.layers?.otext]) if(L){
+    for(const sp of L.querySelectorAll('span.cov-x')) sp.classList.remove('cov-x');
+    for(const sp of new Set([...L.querySelectorAll('i.cov-i')].map(i=>i.parentNode))){
+      for(const i of sp.querySelectorAll(':scope>i.cov-i')) i.replaceWith(...i.childNodes);
+      sp.normalize();
+    }
+  }
+}
+function coverText(v){
+  const p=v?.p;
+  if(!p||!v.alive) return;
+  uncoverText(v);
+  v.ck=coverTextKey(p);
+  if(!p.objs.some(o=>o.type==='patch'&&o.lines?.length)) return;
+  const run=m=>{
+    if(!m||!v.alive||v.p!==p||(v.tk||'')!==TextModel.key(p)) return;
+    uncoverText(v);
+    const C=coveredOf(p,m);
+    if(!C) return;
+    const ix=m.byIdx||(m.byIdx=new Map(m.items.map((it,k)=>[it.idx,k])));
+    for(const L of [v.layers?.text,v.layers?.otext]) if(L) for(const sp of L.querySelectorAll('span')){
+      const k=ix.get(sp._ti),R=k!=null?C.get(k):null,str=k!=null?m.items[k].str:'';
+      if(!R||sp.textContent!==str) continue;
+      if(R.length===1&&R[0][0]===0&&R[0][1]>=str.length){sp.classList.add('cov-x');continue;}
+      sp.textContent='';
+      let at=0;
+      for(const [a,b] of R){
+        if(a>at) sp.append(str.slice(at,a));
+        const i=document.createElement('i');i.className='cov-i';i.textContent=str.slice(a,b);sp.append(i);at=b;
+      }
+      if(at<str.length) sp.append(str.slice(at));
+    }
+  };
+  const m=TextModel.peek(p);
+  if(m) run(m);else TextModel.get(p).then(run);
+}
+const coverAll=()=>{for(const v of Viewer.views.values()) coverText(v);};
+bus.on('text',v=>coverText(v));
+bus.on('restore',()=>{coverAll();requestAnimationFrame(coverAll);});
+bus.on('pages',()=>coverAll());
+{
+  const r0=Viewer.refresh;
+  Viewer.refresh=function(p,...a){const r=r0.call(this,p,...a),v=p&&viewOf(p);if(v&&v.layers?.text&&v.ck!==coverTextKey(p)) coverText(v);return r;};
 }

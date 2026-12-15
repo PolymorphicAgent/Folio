@@ -220,12 +220,12 @@ function redDown(e,hit,area){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
-  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,cov;
   if(!area&&!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{({x:x0,y:y0}=pin());
-    if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';}
+    if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';if(mode==='text') cov=coveredOf(p,m);}
     if(mode==='text'){
-      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
+      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
       if(!o){History.push('Mark for redaction');o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
       else Object.assign(o,redFromQuads(Q.quads),{txt:Q.text.slice(0,500)});

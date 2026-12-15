@@ -105,11 +105,26 @@ function segsBetween(items,a,b){
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
    bottom-right in page units (the PDF QuadPoints order), plus the selected text itself */
-function quadsOf(items,segs){
+function quadsOf(items,segs,cov){
   const L=[];
-  let text='',pit=null;
+  let text='',pit=null,brk=false;
+  /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
+  const pieces=[];
   for(const s of segs){
-    const it=items[s.k],str=it.str,B=graphemeBounds(str);
+    const R=cov?.get(s.k);
+    if(!R){if(brk&&s.c1>s.c0){pieces.push({...s,brk:true});brk=false;}else pieces.push(s);continue;}
+    let at=s.c0;
+    for(const [r0,r1] of R){
+      if(r1<=at||r0>=s.c1) continue;
+      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk});brk=false;}
+      brk=true;at=Math.max(at,r1);
+    }
+    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk});brk=false;}else brk=true;
+  }
+  let pend=false;
+  for(const s of pieces){
+    const bk=s.brk||pend,it=items[s.k],str=it.str,B=graphemeBounds(str);
+    pend=false;
     let c0=s.c0,c1=s.c1;
     if(B.length!==str.length+1){/* a selection or match edge inside a cluster covers the whole cluster */
       while(c0>0&&!B.includes(c0)) c0--;
@@ -126,11 +141,11 @@ function quadsOf(items,segs){
       while(c0<c1&&!B.includes(c0)) c0++;
       while(c1>c0&&!B.includes(c1)) c1--;
     }
-    if(c1<=c0) continue;
+    if(c1<=c0){pend=bk;continue;}
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];
     const t=it.uy-it.asc*it.size,b=it.uy+it.desc*it.size,q=L[L.length-1];
-    if(q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
+    if(!bk&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
       q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
     }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
   }
@@ -381,13 +396,21 @@ async function markRange(range,kind){
     if(!m) continue;
     const ix=m.byIdx||(m.byIdx=new Map(m.items.map((it,k)=>[it.idx,k]))),segs=[];
     for(const sp of L.querySelectorAll('span')){
-      const k=ix.get(sp._ti),tn=sp.firstChild;
-      if(k==null||!tn||tn.nodeType!==3||!range.intersectsNode(tn)) continue;
-      const n=m.items[k].str.length,c0=range.startContainer===tn?range.startOffset:0,c1=range.endContainer===tn?range.endOffset:tn.length;
-      if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      const k=ix.get(sp._ti);
+      if(k==null) continue;
+      /* a span split around hidden text (coverText) reads as one string: each text node's offset counts the hidden text too */
+      let off=0;
+      const n=m.items[k].str.length;
+      for(const tn of sp.childNodes){
+        const len=tn.nodeType===3?tn.length:(tn.textContent||'').length,at=off;
+        off+=len;
+        if(tn.nodeType!==3||!range.intersectsNode(tn)) continue;
+        const c0=at+(range.startContainer===tn?range.startOffset:0),c1=at+(range.endContainer===tn?range.endOffset:tn.length);
+        if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      }
     }
     segs.sort((a,b)=>a.k-b.k);
-    const Q=quadsOf(m.items,segs);
+    const Q=quadsOf(m.items,segs,coveredOf(v.p,m));
     if(Q.quads.length) made.push({p:v.p,o:mkMarkup(kind,Q)});
   }
   if(!made.length){flash('Select text on the page first');return false;}
@@ -402,16 +425,17 @@ function markDown(e,hit,kind){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
-  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,cov;
   if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
       if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;
       mode=a?'text':kind==='hl'?'area':'none';
+      if(mode==='text') cov=coveredOf(p,m);
       if(mode==='none'){flash(`There’s no text here to ${kind==='ul'?'underline':'strike through'}`);return;}
     }
     if(mode==='text'){
-      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
+      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
       if(!o){History.push(MK[kind]);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
       Object.assign(o,markupBox(Q.quads));o.sel=Q.text.slice(0,2000);

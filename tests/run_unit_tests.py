@@ -1471,6 +1471,24 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
    if(C){const k=str[1]==='\uD83D'?1:0;ok('lineChars: a cluster\u2019s units have one x0 and one x1',C[k].x0===C[k+1].x0&&C[k].x1===C[k+1].x1&&C[k].x1>C[k].x0);}
   }
   const C0=lineChars(m('ab c'),ln('ab c'));ok('lineChars: plain text is one entry per character as before',C0&&C0.length===4&&C0[2].ch===' '&&near(C0[1].x1,C0[2].x0));}
+ // coveredChars (v1.7.2): every character is 1 unit wide here, so a 19-character item at ux 10 with w 190 has its glyph i at x = 10 + 10 i
+ {const it=(str,o={})=>({str,idx:0,ux:10,w:str.length*10,uy:100,size:10,asc:0.8,desc:0.2,ang:0,fam:'sans-serif',dir:'ltr',font:'f',...o}),
+  patch=(o)=>({type:'patch',id:'c',lines:['0-0'],rects:[[0,0,40,12,'#fff']],x:0,y:0,w:40,h:12,rot:0,...o}),
+  cc=(items,covers,lines)=>J([...coveredChars(items,covers,lines)]),T0='grew twelve percent',L0=[{key:'0-0',uy:100,size:10,ux0:10,ux1:200,text:T0}];
+  ok('coveredChars: a keepLine cover covers its ci characters, whatever its base says',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0)==='[[0,[[6,11]]]]',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0));
+  ok('coveredChars: a ci cover maps through the items of its line (two items)',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}])==='[[0,[[6,8]]],[1,[[0,3]]]]',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}]));
+  ok('coveredChars: a full-line edit covers every glyph on its baseline',cc([it(T0)],[patch({base:[[10,100,200,100,10,19]]})],L0)==='[[0,[[0,19]]]]');
+  ok('coveredChars: a cover of part of a baseline covers the glyphs there',cc([it(T0)],[patch({base:[[50,100,80,100,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]');
+  ok('coveredChars: another baseline of the page is not covered',cc([it(T0)],[patch({base:[[10,130,200,130,10,19]]})],L0)==='[]');
+  ok('coveredChars: a turned line is judged by its glyphs\u2019 origins',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0));
+  ok('coveredChars: an older cover without base covers the glyphs whose middles are in its rects',cc([it(T0)],[patch({x:50,y:90,w:40,h:12,rects:[[0,0,40,12,'#fff']]})],L0)==='[[0,[[4,8]]]]',cc([it(T0)],[patch({x:50,y:90,w:40,h:12})],L0));
+  ok('coveredChars: under-patches (no lines) and covers without rects cover nothing',cc([it(T0)],[patch({lines:[],base:[[10,100,200,100,10,19]]}),patch({rects:[],base:[[10,100,200,100,10,19]]}),patch({rects:undefined,x:0,y:90,w:300,h:20})],L0)==='[]');
+  ok('coveredChars: a cluster is covered whole or not at all',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[]));
+  ok('coveredChars: a right-to-left glyph\u2019s origin is its smaller boundary',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[]));
+  ok('coveredChars: whitespace before the span\u2019s start, where b[8] says so, stays uncovered',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[])==='[[0,[[3,5]]]]',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[]));
+  const W=it('word ',{font:'folio-ocr',ux:100,uy:200,w:40});
+  ok('coveredChars: a recognized word is covered whole when its box\u2019s middle is in a patch with lines',cc([W],[patch({x:110,y:190,w:20,h:15,base:undefined})],[])==='[[0,[[0,5]]]]'&&cc([W],[patch({x:130,y:190,w:20,h:15})],[])==='[]'&&cc([W],[patch({lines:[],x:110,y:190,w:20,h:15})],[])==='[]'&&cc([{...W,font:'folio-ocr-o'}],[patch({x:110,y:190,w:20,h:15,rects:undefined})],[])==='[[0,[[0,5]]]]');
+  ok('coveredChars: no covers, no result',cc([it(T0)],[],L0)==='[]'&&cc([],[patch({})],[])==='[]');}
  // comments geometry, every character equally wide
  {const it={str:'a\u{1F600}b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0};
   ok('pfx: a cluster\u2019s width goes to its first unit',J(pfx(it).map(v=>Math.round(v*1000)/1000))===J([0,0.333,0.667,0.667,1]));
@@ -1481,6 +1499,15 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   {const it2={str:'a \u0301b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},z=quadsOf([it2],[{k:0,c0:1,c1:3}]),f=quadsOf([it2],[{k:0,c0:0,c1:4}]);
    ok('quadsOf: a cluster led by a space is trimmed whole (no zero-width quad)',z.quads.length===0&&f.quads.length===1&&near(f.quads[0][2]-f.quads[0][0],3),[z.quads,f.quads]);}
   ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
+ // quadsOf with covered characters (v1.7.2): 'grew twelve percent' as one item of 19 equal glyphs
+ {const t='grew twelve percent',it={str:t,ux:0,w:19,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},seg=[{k:0,c0:0,c1:19}],
+   a=quadsOf([it],seg,new Map([[0,[[6,11]]]])),b=quadsOf([it],seg,new Map([[0,[[8,9]]]])),c=quadsOf([it],seg);
+  ok('quadsOf: a long covered gap leaves its characters out of the text and splits the quads',a.text==='grew t percent'&&a.quads.length===2&&near(a.quads[0][2],6)&&near(a.quads[1][0],12),[a.text,a.quads]);
+  ok('quadsOf: a one-letter covered gap splits the quads too',b.quads.length===2&&near(b.quads[0][2],8)&&near(b.quads[1][0],9)&&b.text==='grew twelve percent'.slice(0,8)+'grew twelve percent'.slice(9),[b.text,b.quads]);
+  ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
+  const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
+  ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
+  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
  // glyphMin
  ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
 }
