@@ -1746,7 +1746,7 @@ LATER.push((async()=>{
  const R=fmRank([{id:'a',score:0.5,worst:0.1},{id:'b',score:0.9,worst:0.2},{id:'c',score:0.9,worst:0.6},{id:'d',score:0.9,worst:0.6},{id:'e',score:0.7,worst:0.7}],3);
  ok('fontmatch: ranking by score, ties by the worst sample then by order, limited to n',R.rows.map(r=>r.id).join('')==='cdb'&&R.ok);
  ok('fontmatch: under the floor nothing is applied by itself, the rows are still listed',(r=>!r.ok&&r.rows.length===2)(fmRank([{id:'a',score:0.41,worst:0},{id:'b',score:0.3,worst:0}],5))&&!fmRank([],5).ok&&fmRank([{id:'a',score:0.72,worst:0}],5).ok);
- ok('fontmatch: the percent and its word',fmPct(0.946)===95&&fmWord(0.95)==='very close'&&fmWord(0.85)==='close'&&fmWord(0.75)==='similar'&&fmWord(0.5)===''&&fmPct(1.2)===100);
+ ok('fontmatch: the percent and its word',fmPct(0.946)===95&&fmWord(0.95)==='very close'&&fmWord(0.85)==='very close'&&fmWord(0.78)==='close'&&fmWord(0.6)==='similar'&&fmWord(0.4)===''&&fmPct(1.2)===100);
  ok('fontmatch: the picker takes the telling letters first, distinct, up to n',fmPick('Hello world, a gRetkyMQ2 test',8)+''==='g,R,e,t,k,y,M,Q'&&fmPick('abcabc',2)+''==='a,b'&&fmPick('zzz',5)+''==='z'&&fmPick('',3).length===0&&fmPick('a b\t',9)+''==='a,b');
  ok('fontmatch: the picker skips what skip() refuses and what is not one character',fmPick('gRb',3,c=>c==='g')+''==='R,b'&&fmPick(['g','ab','R'],3)+''==='g,R'&&fmPick(new Set(['e','g']),1)+''==='g');
  const cands=Array.from({length:80},(_,i)=>[i===47?a:blob(2+i%40,2,3,3)]);

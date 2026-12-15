@@ -11,8 +11,8 @@ const FM_W_JAC=0.85,FM_W_ADV=0.15; // the share of the glyph overlap and of the 
 const FM_INK_MIN=4;                // a PDF tile with less ink than this (in full pixels) is not a sample: no outline to compare
 const FM_COARSE_N=16,FM_COARSE_ABOVE=60,FM_COARSE_KEEP=30;
 /* The words for a percent, and the floor under which nothing is applied by itself. Set from the measured scores of the test fixtures (docs/decisions.md, "Font matching"). */
-const FM_WORDS=[[0.88,'very close'],[0.80,'close'],[0.72,'similar']];
-const FM_FLOOR=0.72;
+const FM_WORDS=[[0.83,'very close'],[0.74,'close'],[0.45,'similar']];
+const FM_FLOOR=0.45;
 /* Characters whose shapes tell fonts apart, in the order a sample picks them; the rest follow. */
 const FM_TELLING='gRetkyMQ2aGfJ&rWKS';
 const fmSide=t=>Math.round(Math.sqrt(t.length));
@@ -122,3 +122,217 @@ const fmWord=s=>{for(const [t,w] of FM_WORDS) if(s>=t) return w;return '';};
 /* The percent shown for a score. */
 const fmPct=s=>Math.round(Math.max(0,Math.min(1,s))*100);
 /* ===== end of font matching ===== */
+
+/* ===== The browser part: samples, candidates, runs and the cache =====
+   A run draws up to 8 characters of a PDF font the way PDF.js draws them (FontMatch.samples), draws the same characters in each candidate font (FontMatch.cands), scores and
+   ranks the candidates (the pure block above) in slices, and keeps the result for the session (FontMatch.cache, docId|key). Applying a result is a later part (FontMatch.deliver). */
+const FontMatch={
+  cache:new Map(),/* docId|key -> {key, rows:[{id,c,b,i,score,worst}], ok, n (samples), letters, ms}; session state, not document state */
+  runs:new Map(),/* docId|key -> the run in progress: {ck,docId,key,gen,font,I,src,ln,pid,waiting:[[docId,objId]],done (a promise of the result, which resolves when the scoring is done even while held)} */
+  gen:0,/* bumped when the candidates change (UserFonts.changed): older runs drop their results */
+  hold:false,held:[],/* for the tests: with hold on, a finished run's result waits for release() */
+  ctiles:new Map(),gcov:new Map(),
+  cv:null,
+  ctx(){
+    if(!this.cv){this.cv=document.createElement('canvas');this.cv.width=this.cv.height=FM_N;this.c2=this.cv.getContext('2d',{willReadFrequently:true});}
+    return this.c2;
+  },
+  /* One glyph alone in a 96 x 96 tile: coverage 0 to 1, the origin FM_OX from the left and the baseline FM_OY from the top */
+  tile(ch,font){
+    const c=this.ctx();
+    c.clearRect(0,0,FM_N,FM_N);
+    c.font=font;c.textBaseline='alphabetic';c.fillStyle='#000';
+    c.fillText(ch,FM_OX,FM_OY);
+    const d=c.getImageData(0,0,FM_N,FM_N).data,t=new Float32Array(FM_N*FM_N);
+    for(let i=0;i<t.length;i++) t[i]=d[i*4+3]/255;
+    return t;
+  },
+  /* Whether a face of this family has finished loading (PDF.js's FontFaces are in document.fonts until its document is destroyed) */
+  faceLoaded(family){
+    let ok=false;
+    try{document.fonts.forEach(f=>{if(!ok&&f.status==='loaded'&&String(f.family).replace(/^["']|["']$/g,'')===family) ok=true;});}catch(e){}
+    return ok;
+  },
+  /* The text of a font on the pages of its source (this page's first), for the letters of a font pfMake can't read */
+  textOf(src,ln,pid){
+    let s='';
+    const ps=App.pages.filter(q=>q.src===src).sort((a,b)=>(b.id===pid)-(a.id===pid));
+    for(const q of ps){const m=TextModel.peek(q);if(m) for(const it of m.items) if(it.font===ln) s+=it.str;}
+    return s;
+  },
+  /* The PDF's samples [{ch,t (raw coverage),w (advance in em, 0 = unknown)}] drawn as PDF.js's CanvasGraphics.setFont draws them; null when the font can't be sampled
+     (Type3, a CMap pfMake can't read, a font that isn't embedded and has no system font, or a face that isn't loaded). font: PDF.js's font object, I: PdfFonts.load's result. */
+  samples(font,I,have,n=10){
+    if(!font||font.isType3Font||font.vertical) return null;
+    const sys=font.systemFontInfo,fam=I?font.loadedName:sys?.loadedName;
+    if(!I&&!sys||!fam||!this.faceLoaded(fam)) return null;
+    const bold=font.black?(font.bold?'bolder':'bold'):(font.bold?'bold':'normal'),ital=font.italic?'italic':'normal';
+    const face=`${ital} ${bold} ${FM_EM}px ${sys?.css||`"${font.loadedName}", ${font.fallbackName}`}`;
+    const chars=fmPick(I?[...I.map.keys()]:have,n,picShaped);
+    let inv=null;
+    const adv=ch=>{
+      if(I) return I.map.get(ch)?.w||0;
+      if(!inv){
+        inv=new Map();
+        const tu=font.toUnicode,T=tu?._map||tu;
+        if(T) for(const k of Object.keys(T)){const u=T[k];if(typeof u==='string'&&!inv.has(u)) inv.set(u,+k);}
+      }
+      const code=inv.get(ch);
+      if(code==null) return 0;
+      const w=+((font.widths?.[code])??font.defaultWidth);
+      return w>0?w/1000:0;
+    };
+    return chars.map(ch=>({ch,t:this.tile(I?I.map.get(ch).f:ch,face),w:adv(ch)}));
+  },
+  /* A candidate's name as the menus call it: Sans, Serif and Mono for the standard families, then Carlito, Caladea or the user's family; its style follows */
+  name(c,b,i){
+    const f=c==='arimo'?'Sans':c==='tinos'?'Serif':c==='cousine'?'Mono':TWINS[c]?.name||c;
+    return f+(b&&i?' Bold Italic':b?' Bold':i?' Italic':'');
+  },
+  /* Whether a Google family really has a character: the same width and ink in front of three different generic fallbacks */
+  gHas(fam,ch){
+    const k=fam+'|'+ch;
+    let v=this.gcov.get(k);
+    if(v===undefined){
+      const c=this.ctx(),w=g=>{c.font=`${FM_EM}px "${fam}", ${g}`;return c.measureText(ch).width;};
+      v=w('serif')===w('sans-serif')&&w('serif')===w('monospace');
+      this.gcov.set(k,v);
+    }
+    return v;
+  },
+  /* The candidates [{id,c,b,i,fam,spec,T}] with their faces loaded for these letters: the Google families of the page, the bundled twins and the user's fonts, each in the styles it really has.
+     A face that doesn't load (Google Fonts offline) drops out. */
+  async cands(letters){
+    const L=[];
+    const add=(c,b,i,fam,spec,T)=>L.push({id:c+(b?'-b':'')+(i?'-i':''),c,b,i,fam,spec:`${i?'italic':'normal'} ${b?700:400} ${FM_EM}px ${spec}`,T,
+      load:`${i?'italic':'normal'} ${b?700:400} ${FM_EM}px ${spec}`});
+    for(const [c,fam] of [['arimo','Arimo'],['tinos','Tinos'],['cousine','Cousine']]) for(const st of ['r','b','i','bi']) add(c,st.includes('b'),st.includes('i'),fam,`"${fam}"`,null);
+    for(const k of Object.keys(TWINS)){
+      const own=TWINS[k].user?UserFonts.list.filter(x=>'u:'+x.key===k):null;
+      for(const st of ['r','b','i','bi']){
+        if(own?!own.some(x=>x.st===st):!TWIN_DATA[k]?.[st]) continue;
+        const T=Twin.get(k,st.includes('b'),st.includes('i'));
+        if(T&&T.st===st) add(k,st.includes('b'),st.includes('i'),TWINS[k].css.replace(/"/g,''),TWINS[k].css,T);
+      }
+    }
+    const text=letters.join('');
+    const ok=await Promise.all(L.map(async x=>{
+      try{
+        const r=await Promise.race([document.fonts.load(x.load,text),sleep(5000).then(()=>[])]);
+        return r.some(f=>String(f.family).replace(/^["']|["']$/g,'')===x.fam&&f.status==='loaded');
+      }catch(e){return false;}
+    }));
+    return L.filter((_,i)=>ok[i]);
+  },
+  /* A candidate's blurred sample of a character, or {t:null,w:0} when it lacks it */
+  ctile(x,ch){
+    const k=this.gen+'|'+x.id+'|'+ch;
+    let v=this.ctiles.get(k);
+    if(v) return v;
+    const cp=ch.codePointAt(0);
+    if(x.T){
+      const g=x.T.t.map.get(cp);
+      v=g==null?{ch,t:null,w:0}:{ch,t:fmBlur(this.tile(ch,x.spec)),w:x.T.t.adv[g]/x.T.t.upm};
+    }else if(!this.gHas(x.fam,ch)) v={ch,t:null,w:0};
+    else{const t=this.tile(ch,x.spec);v={ch,t:fmBlur(t),w:this.ctx().measureText(ch).width/FM_EM};}
+    if(this.ctiles.size>6000) this.ctiles.clear();
+    this.ctiles.set(k,v);
+    return v;
+  },
+  /* A document's session state is dropped with the candidates: UserFonts.changed */
+  reset(){this.gen++;this.cache.clear();this.ctiles.clear();this.gcov.clear();},
+  open(docId){return !!docId&&(App.docId===docId||Docs.has(docId));},
+  /* Called by the adopt wrapper: the font of the characters an edit replaced. Sets o.pfk; a cached result is delivered, otherwise the edit joins the font's run. */
+  seen(o,src,ln,page){
+    if(!ln) return;/* keepLine can pass none: the edit keeps what it had */
+    let font=null;
+    try{if(page?.commonObjs?.has(ln)) font=page.commonObjs.get(ln);}catch(e){}
+    const key=fmKey(font?.name);
+    if(!key){delete o.pfk;return;}
+    o.pfk=key;
+    const docId=App.docId;
+    if(!docId) return;
+    const ck=docId+'|'+key;
+    if(this.cache.has(ck)){this.arrived(docId,o,this.cache.get(ck));return;}
+    let r=this.runs.get(ck);
+    if(!r){
+      if(window.__folioNoMatch) return;
+      const p=App.pages.find(q=>q.objs.includes(o));
+      r={ck,docId,key,gen:this.gen,font,I:PdfFonts.load(src,ln,page),src,ln,pid:p?.id,waiting:[]};
+      r.done=new Promise(res=>{r.res=res;});
+      this.runs.set(ck,r);
+      setTimeout(()=>this.go(r),60);/* after the editor has shown */
+    }
+    if(!r.waiting.some(w=>w[1]===o.id)) r.waiting.push([docId,o.id]);
+  },
+  /* A cached result reaching an edit (step 3 applies it) */
+  arrived(docId,o,res){},
+  /* The run: the PDF's tiles are drawn at once (a closing document takes its FontFaces with it), the rest in slices */
+  async go(r){
+    const end=res=>{
+      if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
+      r.res(res);
+    };
+    try{
+      if(window.__folioNoMatch||r.gen!==this.gen||!this.open(r.docId)){end(null);return;}
+      for(const k of [...this.cache.keys()]){const d=k.slice(0,k.indexOf('|'));if(!this.open(d)) this.cache.delete(k);}
+      const t0=performance.now();
+      const raw=this.samples(r.font,r.I,r.I?'':this.textOf(r.src,r.ln,r.pid));
+      let P=raw?fmLive(raw).slice(0,8):[];
+      P=P.map(s=>({ch:s.ch,t:fmBlur(s.t),w:s.w}));
+      let res={key:r.key,rows:[],ok:false,n:P.length,letters:P.map(s=>s.ch),ms:0};
+      if(P.length){
+        const X=await this.cands(res.letters);
+        let t1=performance.now();
+        const tick=async()=>{if(performance.now()-t1>16){await sleep(0);t1=performance.now();}};
+        const C=[];
+        for(const x of X){C.push(res.letters.map(ch=>this.ctile(x,ch)));await tick();}
+        const idx=fmCoarse(P.map(s=>s.t),C.map(l=>l.map(s=>s.t)));
+        const rows=[];
+        for(const i of idx){
+          const s=fmScore(P,C[i]);
+          rows.push({id:X[i].id,c:X[i].c,b:X[i].b,i:X[i].i,score:s.score,worst:s.worst});
+          await tick();
+        }
+        const rk=fmRank(rows,5);
+        res={...res,rows:rk.rows,ok:rk.ok};
+      }
+      res.ms=Math.round(performance.now()-t0);
+      if(r.gen!==this.gen||!this.open(r.docId)){end(null);return;}
+      const fin=()=>this.finish(r,res);
+      if(this.hold){this.held.push(fin);r.res(res);if(this.runs.get(r.ck)===r) r.held=true;}
+      else{fin();r.res(res);}
+    }catch(e){
+      console.warn('Folio: font matching',e);
+      this.runs.delete(r.ck);
+      r.res(null);
+    }
+  },
+  /* A finished run: cached when its document is still open, delivered to the edits that waited when that document is the one in front */
+  finish(r,res){
+    if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
+    if(r.gen!==this.gen||!this.open(r.docId)) return;
+    this.cache.set(r.ck,res);
+    if(App.docId===r.docId) this.deliver(r,res);
+    r.waiting=[];
+  },
+  /* A result for the edits that waited for it (step 3 applies it) */
+  deliver(r,res){},
+  release(){this.hold=false;const h=this.held.splice(0);for(const f of h) f();},
+  /* For the tests: resolves with the result when that key's run in the document in front is scored (even while held), at once with what is cached otherwise */
+  wait(key){
+    const ck=(App.docId||'')+'|'+key,r=this.runs.get(ck);
+    return r?r.done:Promise.resolve(this.cache.get(ck)||null);
+  }
+};
+{
+  const ad0=PdfFonts.adopt;
+  PdfFonts.adopt=function(o,src,ln,page){
+    const r=ad0.apply(this,arguments);
+    try{FontMatch.seen(o,src,ln,page);}catch(e){console.warn('Folio: font matching',e);}
+    return r;
+  };
+  const uc0=UserFonts.changed;
+  UserFonts.changed=function(...a){FontMatch.reset();return uc0.apply(this,a);};
+}
+/* ===== end of the browser part ===== */

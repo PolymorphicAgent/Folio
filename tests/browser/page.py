@@ -72,6 +72,7 @@ src = src.replace('window.__f={', 'window.__fp={picUnits,picturesOf,picText,mirr
 src = src.replace('window.__f={', 'window.__f={viewCenter,viewOf,unionAABB,rotOf,cropOf,Keys,PastePtr,pasteAnchor,PasteMark,', 1)  # v1.5.0 paste at the pointer: its own names
 src = src.replace('window.__f={', 'window.__fm={mRefit,mAbs,mScaleAbout,mNF,mLegacy,mBounds,M_DEF,M_UNITS,mText,mRound,mFrac,mDec,mRndFor,mRndSteps,mClosed,mCorners,mMoveCorner,mNearestEdge,mInsertCorner,mRemoveCorner,mSetLength,mParseLen,mCalibArea,mLabelBox,mLabelAt,mLabel,snapLabel,Measure,mLen,mK,toDisp,snapPick,snapRay,objSnapPts,snapOwn,ImgModel,TextModel,PathModel,pathNew,pathWalk,segGridNew,segGridRun,gridNear};'+chr(10)+'window.__f={', 1)  # v1.6.0 Measure: its pure helpers (its own line)
 src = src.replace('window.__f={', 'window.__f={FormNames,fieldNames,PageClip,', 1)  # v1.5.1 page clipboard: its own names
+src = src.replace('window.__f={', 'window.__fx={FontMatch,fmKey,fmPick,fmBlur,fmJaccard,fmScore,fmRank,fmCoarse,fmWord,fmPct,FM_WORDS,FM_FLOOR};'+chr(10)+'window.__f={', 1)  # v1.7.0 font matching: its own line
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter
