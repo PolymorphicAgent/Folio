@@ -255,11 +255,11 @@ ObjTypes.text={
   resizeDrag(e,k,o,p,v){
     const corner=k.length===2,ax=k.includes('w')?1:0,ay=corner&&k.includes('n')?1:0,r=o.rot||0;
     const [px,py]=rotVec((ax-0.5)*o.w,(ay-0.5)*o.h,r),A={x:o.x+o.w/2+px,y:o.y+o.h/2+py},w0=o.w,s0=o.size,auto0=!!o.auto;
-    let moved=false;
+    let moved=false,ent=null;
     Drag.track(e,ev=>{
       if(!moved){
         if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;
-        moved=true;History.push(corner?'Resize text':'Change text width');Overlay.dragging=true;
+        moved=true;History.push(corner?'Resize text':'Change text width');ent=History.undo.at(-1);Overlay.dragging=true;
       }
       const P=clientToNative(v,ev.clientX,ev.clientY),[lx]=rotVec(P.x-A.x,P.y-A.y,-r),nw=Math.max(4,ax?-lx:lx);
       if(corner){
@@ -277,7 +277,7 @@ ObjTypes.text={
       Overlay.dragging=false;Readout.hide();
       if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');Inspector.render();}
       Overlay.update();
-    },()=>{Overlay.dragging=false;Readout.hide();if(moved) History.revert();else Overlay.update();});
+    },()=>{Overlay.dragging=false;Readout.hide();if(moved) History.revert(ent);else Overlay.update();});
   }
 };
 ObjTypes.shape={

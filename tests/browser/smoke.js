@@ -11,6 +11,10 @@ const SHOTS_DIR=process.env.SHOTS_DIR||path.join(E.commonRoot(),'tests','.cache'
 if(process.env.SHOTS) console.log('screenshots go to',SHOTS_DIR);
 const SHOT=async(pg,name,o={})=>{if(!process.env.SHOTS) return;fs.mkdirSync(SHOTS_DIR,{recursive:true});await pg.screenshot({path:path.join(SHOTS_DIR,name),...o});};
 const HP=process.env.FOLIO_HTTP_PORT||'8765';
+/* the version indicator (v1.6.1): FOLIO_BUILD from src/feedback.js and the stamp build.sh wrote into dist/folio.html (page.evaluate can't see FOLIO_BUILD in mode 5, where the main script is a module) */
+const BUILD_NAME=(fs.readFileSync(path.join(E.ROOT,'src','feedback.js'),'utf8').match(/^const FOLIO_BUILD='([^']+)';/m)||[])[1]||'';
+const BUILD_STAMP=(fs.readFileSync(path.join(E.ROOT,'dist','folio.html'),'utf8').match(/^<script>const FOLIO_COMMIT='([0-9a-f]*\+?)';<\/script>$/m)||[])[1];
+const stampSfx=s=>s?' ('+s+')':'';
 let pass=0,fail=0,known=0;const skips=[];/* sections that could not run here, named in the final line */
 const KNOWN=JSON.parse(fs.readFileSync(path.join(__dirname,'..','known-failures.json'),'utf8'));
 /* the PDF.js the page runs: '3' is the real 3.11.174 build, '5' the stand-in (FOLIO_PDFJS); a check that differs between them says why next to it */
@@ -8027,6 +8031,20 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const nw38=await e35(()=>{const n=document.querySelector('#hnav').getBoundingClientRect(),vis=s=>!!document.querySelector(s)?.offsetParent;return {nh:n.height,nw:n.width,vw:innerWidth,opened:vis('#hdocs .hd-head .c-opened'),pages:vis('#hdocs .hd-head .c-pages'),keys:vis('#hnav [data-act="keys"]')};});
   await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   ok('in a narrow window the pane becomes a row along the top and the table drops the columns it has no room for',nw38.nh<60&&Math.abs(nw38.nw-nw38.vw)<1&&!nw38.opened&&nw38.pages&&!nw38.keys,nw38);
+  /* ----- the version indicator at the bottom of the home page (v1.6.1) ----- */
+  await e35(()=>{__f.Home.show();});await p35.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
+  const vi41=await e35(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
+    const vr=v?.getBoundingClientRect(),dr=d.getBoundingClientRect(),hr=hm.getBoundingClientRect();
+    return {text:v?.textContent,hash:c?.textContent||'',title:c?.title||'',us:v&&getComputedStyle(v).userSelect,below:!!vr&&vr.top>=dr.bottom-1,inside:!!vr&&vr.bottom<=hr.bottom+1&&vr.width>0,last:document.querySelector('.hm-in').lastElementChild===v,stamp:typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:null};});
+  let gv41=false;if(BUILD_STAMP){try{require('child_process').execFileSync('git',['-C',E.ROOT,'cat-file','-e',BUILD_STAMP.replace(/\+$/,'')+'^{commit}'],{stdio:'ignore'});gv41=true;}catch(e){}}
+  ok('the home page ends with a line naming the version and the commit the page was built from, below the documents, in text that can be selected',
+    vi41.text==='Folio '+BUILD_NAME+' \u00b7 '+BUILD_STAMP&&!!BUILD_STAMP&&vi41.stamp===BUILD_STAMP&&vi41.below&&vi41.inside&&vi41.last&&vi41.us==='text'&&/^Built from commit [0-9a-f]{7,40}/.test(vi41.title),[vi41,BUILD_STAMP,BUILD_NAME]);
+  ok('the commit on the home page is one of the repository\u2019s own',gv41,[BUILD_STAMP]);
+  for(const [w41,t41] of [[1500,'light'],[1500,'dark'],[2560,'light'],[2560,'dark']]){
+    await p35.setViewportSize({width:w41,height:900});await e35(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await p35.waitForTimeout(300);
+    await SHOT(p35,'shot-home-version-'+w41+'-'+t41+'.png');
+  }
+  await e35(()=>__f.Theme.set('light'));await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   /* ----- Stage 7 part 2b, second half: the tab row like a browser's ----- */
   await open35('test.pdf');await open35('images.pdf');
   const tb39=await e35(()=>[...document.querySelectorAll('#tabs .dtab')].map(t=>{const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}));
@@ -8096,6 +8114,109 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await SHOT(p35,'s-2c.png');
   await p35.keyboard.press('Escape');
   ok('a document with unsaved changes stays loaded, and Settings has the time after which to unload',dt40.parked&&!dt40.cold&&dt40.dirty&&se40==='10',[dt40,se40]);
+  /* ----- v1.6.1 R-drag-1: a drag running across a document switch or a close acts on its own document only ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pDg=await b.newPage({viewport:{width:1400,height:900}});pDg.on('pageerror',e=>errs.push(e.message));
+  const eDg=(f,a)=>pDg.evaluate(f,a);
+  const openDg=async(f,sel)=>{const [fc]=await Promise.all([pDg.waitForEvent('filechooser'),pDg.click(sel||'#top [data-act="open"]')]);await fc.setFiles(path.join(D7,f));await pDg.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:15000});await pDg.waitForTimeout(300);};
+  await pDg.goto('http://127.0.0.1:'+HP+'/index.html');await pDg.waitForFunction(()=>window.__f);
+  await openDg('test.pdf','#hmain .tile[data-act="open"]');await openDg('pages.pdf');
+  await eDg(()=>__f.Lib.setAuto(false));
+  const idsDg=await eDg(()=>{const L=__f.Docs.list;return [L[0].id,L[1].id];});
+  const [id1Dg,id2Dg]=idsDg;
+  const goDg=async id=>{await eDg(i=>__f.Docs.activate(i),id);await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw&&!!document.querySelector('#pages .pw canvas'),id,{timeout:15000});await pDg.waitForTimeout(300);};
+  /* the next document gets an undo entry and is clean */
+  await goDg(id2Dg);
+  await eDg(()=>{const f=__f,p=f.App.pages[0];f.History.push('Dg test');p.objs.push({id:'dgb',type:'shape',shape:'rect',fill:'#3366aa',x:90,y:90,w:60,h:40,rot:0});f.objsChanged(p);f.App.dirty=false;});
+  const stB=()=>eDg(()=>({id:__f.App.docId,u:__f.History.undo.length,dirty:__f.App.dirty,objs:JSON.stringify(__f.App.pages.map(p=>p.objs)),order:__f.App.pages.map(p=>p.id).join()}));
+  const stA=()=>eDg(i=>{const st=__f.Docs.entry(i)?.parked;return st?{u:st.hist.undo.length,objs:JSON.stringify(st.pages.map(p=>p.objs)),order:st.pages.map(p=>p.id).join()}:null;},id1Dg);
+  const ctr=async sel=>eDg(s=>{const e=document.querySelector(s);if(!e) return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];},sel);
+  const nat=(x,y)=>eDg(([x,y])=>{const c=__f.nativeToClient(__f.viewOf(__f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
+  const fixDg=()=>eDg(()=>{const f=__f,p=f.App.pages[0];f.Layout.side(true);f.setSideTab('pages');f.setTool('select');f.goToPage(0);p.objs.length=0;
+    const t=__fi.mkText(p,'one\ntwo\nthree\nfour',false);/* a text box is as tall as its lines (autoH): four of them keep its width handles shown */Object.assign(t,{id:'dgt',x:300,y:400,w:140,h:90,pad:4});
+    p.objs.push(t,{id:'dgs',type:'shape',shape:'rect',fill:'#cc5533',x:300,y:540,w:100,h:60,rot:0});f.objsChanged(p);f.Sel.clear();f.App.dirty=false;
+    return f.History.undo.length;});
+  /* kinds: how to set up (tool, selection) and where the press is */
+  const kindsDg=[
+    {n:'moving a text box',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);}),start:()=>ctr('#selo .so-box'),d:[60,40]},
+    {n:'resizing a shape',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgs']);}),start:()=>ctr('#selo .so-h[data-h="se"]'),d:[40,30]},
+    {n:'changing a text box’s width',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);}),start:()=>ctr('#selo .so-h[data-h="e"]'),d:[50,0]},
+    {n:'rotating a shape',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgs']);}),start:()=>ctr('#selo .so-r'),d:[70,10]},
+    {n:'drawing a rectangle',prep:()=>eDg(()=>{__f.setTool('rect');}),start:()=>nat(200,300),d:[90,60]},
+    {n:'drawing a line',prep:()=>eDg(()=>{__f.setTool('line');}),start:()=>nat(200,300),d:[90,40]},
+    {n:'drawing with the Pen',prep:()=>eDg(()=>{__f.setTool('pen');}),start:()=>nat(200,300),d:[90,40]},
+    {n:'marking text for redaction',prep:()=>eDg(()=>{__f.setTool('redtext');}),start:async()=>{const r=await eDg(()=>{const s=[...document.querySelectorAll('#pages .pw:first-child .textLayer span')].find(x=>/quick/.test(x.textContent));if(!s) return null;const b=s.getBoundingClientRect();return [b.left+3,b.top+b.height/2];});return r;},d:[160,0]},
+    {n:'dragging a page in the sidebar',prep:()=>eDg(()=>{__f.setTool('select');}),start:()=>ctr('#thumbs .thumb:nth-child(1)'),d:[0,300]}
+  ];
+  const resDg={};
+  for(const K of kindsDg){
+    for(const fin of (K.n==='moving a text box'?['release','Escape','blur']:['release'])){
+      const key=K.n+' / '+fin;
+      await goDg(id1Dg);const u1=await fixDg();await eDg(()=>{__f.Sel.clear();});await K.prep();await pDg.waitForTimeout(250);
+      const a0=await eDg(()=>JSON.stringify(__f.App.pages.map(p=>p.objs))),o0=await eDg(()=>__f.App.pages.map(p=>p.id).join());
+      const b0=await (async()=>{await goDg(id2Dg);const s=await stB();await goDg(id1Dg);return s;})();
+      await K.prep();await pDg.waitForTimeout(250);
+      const S=await K.start();
+      if(!S){resDg[key]={err:'no start point'};continue;}
+      await pDg.mouse.move(S[0],S[1]);await pDg.mouse.down();await pDg.mouse.move(S[0]+K.d[0]/2,S[1]+K.d[1]/2,{steps:5});await pDg.mouse.move(S[0]+K.d[0],S[1]+K.d[1],{steps:5});
+      const inDrag=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur||(!!document.querySelector('#thumbs .thumb.dragging')&&document.querySelector('#thumbs .th-mark').style.display==='block')/* the page drag's drop mark: a drop would move the page */}));
+      await pDg.keyboard.press('Control+Alt+ArrowRight');
+      await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+      if(fin==='Escape') await pDg.keyboard.press('Escape');
+      else if(fin==='blur') await eDg(()=>window.dispatchEvent(new Event('blur')));
+      else await pDg.mouse.up();
+      await pDg.waitForTimeout(300);await pDg.mouse.up().catch(()=>{});
+      const bN=await stB(),aN=await stA(),aEnd=aN;
+      resDg[key]={inDrag,u1,b:{same:JSON.stringify(bN)===JSON.stringify(b0),bN,b0},a:{u:aN?.u,objs:aN?.objs===a0,order:aN?.order===o0}};
+    }
+  }
+  for(const [k,r] of Object.entries(resDg)){
+    ok('a drag running across a document switch: '+k+' leaves the next document alone and undoes itself in its own',!r.err&&r.inDrag.cur&&(/page in the sidebar/.test(k)||r.inDrag.u>r.u1)&&r.b.same&&r.a.u===r.u1&&r.a.objs&&r.a.order,[k,r]);
+  }
+  /* a box drag (Crop page, Link, the Zoom tool) running across a switch ends with no box left, no toast and no zoom (V6) */
+  for(const T of [{t:'crop',n:'the Crop page tool'},{t:'link',n:'the Link tool'},{t:'zoom',n:'the Zoom tool'}]){
+    await goDg(id1Dg);await fixDg();await eDg(tt=>{__f.setTool(tt);},T.t);await pDg.waitForTimeout(250);
+    const b0z=await (async()=>{await goDg(id2Dg);const s0=await stB();const z=await eDg(()=>__f.App.z);await goDg(id1Dg);return {s0,z};})();
+    await eDg(tt=>{__f.setTool(tt);document.querySelectorAll('#toasts .toast').forEach(x=>x.remove());},T.t);await pDg.waitForTimeout(250);
+    const Sz=await nat(150,150);
+    await pDg.mouse.move(Sz[0],Sz[1]);await pDg.mouse.down();await pDg.mouse.move(Sz[0]+80,Sz[1]+60,{steps:6});
+    const boxIn=await eDg(()=>document.querySelectorAll('.zbox').length);
+    await pDg.keyboard.press('Control+Alt+ArrowRight');
+    await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+    await pDg.mouse.up();await pDg.waitForTimeout(300);
+    const zN=await eDg(()=>({box:document.querySelectorAll('.zbox').length,toasts:document.querySelectorAll('#toasts .toast').length,z:__f.App.z}));
+    const bNz=await stB();
+    ok('a box drag across a document switch ('+T.n+') leaves no box and no toast, and the next document alone',boxIn===1&&zN.box===0&&zN.toasts===0&&zN.z===b0z.z&&JSON.stringify(bNz)===JSON.stringify(b0z.s0),[T.t,boxIn,zN,b0z,bNz]);
+    await eDg(()=>__f.setTool('select'));
+  }
+  /* autosave on: park's second abort, for a drag that starts while its save is pending (V5) */
+  {
+    await goDg(id1Dg);const u1f=await fixDg();await eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);});await pDg.waitForTimeout(250);
+    const b0f=await (async()=>{await goDg(id2Dg);const s0=await stB();await goDg(id1Dg);return s0;})();
+    await eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);window.__dgOldFlush=__f.Lib.flush;__f.Lib.setAuto(true);__f.Lib.flush=()=>new Promise(r=>{window.__dgRel=r;});});await pDg.waitForTimeout(250);
+    const Sf=await ctr('#selo .so-box');
+    await pDg.keyboard.press('Control+Alt+ArrowRight');
+    await pDg.waitForFunction(()=>!!window.__dgRel,null,{timeout:5000}).catch(()=>{});
+    await pDg.mouse.move(Sf[0],Sf[1]);await pDg.mouse.down();await pDg.mouse.move(Sf[0]+30,Sf[1]+20,{steps:5});await pDg.mouse.move(Sf[0]+60,Sf[1]+40,{steps:5});
+    const inF=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur}));
+    await eDg(()=>{window.__dgRel(true);});
+    await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+    await pDg.mouse.up();await pDg.waitForTimeout(300);
+    await eDg(()=>{__f.Lib.flush=window.__dgOldFlush;__f.Lib.setAuto(false);});
+    const bNf=await stB(),aNf=await stA();
+    ok('with autosave on, a drag that starts while the save is pending ends with the switch and undoes itself in its own document',inF.cur&&inF.u>u1f&&JSON.stringify(bNf)===JSON.stringify(b0f)&&aNf?.u===u1f,[inF,u1f,b0f,bNf,aNf]);
+  }
+  /* closing the front document with a drag running */
+  await goDg(id1Dg);const u1c=await fixDg();await eDg(()=>__f.Sel.set(__f.App.pages[0].id,['dgt']));await pDg.waitForTimeout(250);
+  const b0c=await (async()=>{await goDg(id2Dg);const s=await stB();await goDg(id1Dg);return s;})();
+  await eDg(()=>__f.Sel.set(__f.App.pages[0].id,['dgt']));await pDg.waitForTimeout(250);
+  const Sc=await ctr('#selo .so-box');
+  await pDg.mouse.move(Sc[0],Sc[1]);await pDg.mouse.down();await pDg.mouse.move(Sc[0]+40,Sc[1]+30,{steps:8});
+  await eDg(i=>{window.__dgClose=__f.Docs.close(i);},id1Dg);
+  await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+  await pDg.keyboard.press('Escape');await pDg.mouse.up();await pDg.waitForTimeout(300);
+  const bCl=await stB(),goneCl=await eDg(i=>({has:__f.Docs.has(i),cur:!!__f.Drag.cur}),id1Dg);
+  ok('closing the front document with a drag running leaves the next document’s undo stack, objects and clean state alone, and the drag is gone',JSON.stringify(bCl)===JSON.stringify(b0c)&&!goneCl.has&&!goneCl.cur&&bCl.u===b0c.u&&bCl.dirty===false,[b0c,bCl,goneCl,u1c]);
   /* ----- Stage 7 part 3: the rest of the home page; the fixes after 2c (user reports) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p41=await b.newPage({viewport:{width:1400,height:900}});p41.on('pageerror',e=>errs.push(e.message));
@@ -8829,7 +8950,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
   ok('the preview shows the report as it would go; technical details only once ticked (build, browser, system, window; no errors yet)',
     pv85a==='Folio feedback: a problem\n\nWhat happened:\nThe zoom jumps when I pinch.\n\nSteps:\nPinch with two fingers.\n\nEmail: me@example.com'
-    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
+    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
   await e80(()=>{window.__clip80=null;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:t=>{window.__clip80=t;return Promise.resolve();}});});
   await p80.click('.dlg.fbk-dlg footer .btn.primary');await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
   const c86=await e80(()=>({clip:window.__clip80,draft:__f.Prefs.get('fbDraft',null),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|')}));
@@ -8917,7 +9038,7 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const l92=await api90('/api/reports');
   ok('Send posts the report; the service keeps it (with its details, not the hidden field or the time) and tells ntfy, on its topic, the kind and first line only',
     !s92.open&&/Thanks\. Your report was sent\./.test(s92.toast)&&s92.draft===null&&l92?.length===28&&l92[0].text==='Sent for real.\nSecond line.'&&l92[0].email==='me@example.com'&&l92[0].kind==='problem'
-    &&/^(?:v\d+\.\d+\.\d+|stage \d+ part \w+)$/.test(l92[0].details?.build||'')&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
+    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
   await a93.goto('http://127.0.0.1:'+PP+'/');

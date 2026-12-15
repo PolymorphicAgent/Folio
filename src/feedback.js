@@ -8,7 +8,7 @@
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.4.2';
+const FOLIO_BUILD='v1.6.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -155,7 +155,7 @@ const Feedback={
     const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
-      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD,errors:FbErr.list,names};
+      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD+(folioCommit()?' ('+folioCommit()+')':''),errors:FbErr.list,names};
   },
   /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
   seen:new Set(),

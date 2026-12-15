@@ -470,6 +470,7 @@ bus.on('cmstyle',k=>{if(k==='eraser'&&Eraser.cur) Eraser.cur.R=Math.max(1,Eraser
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
 /* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */
 bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});
+Drag.pre.push(()=>{if(Eraser.cur) Eraser.cur.dead=true;});
 ToolOpts.add('eraser',{title:'Eraser',style:'eraser',controls:[
   {type:'range',key:'size',label:'Size',min:2,max:60,step:1,unit:' pt',presets:[4,8,16,32]},
   {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file, and ink from Chrome’s PDF pen, is erased whole.'},

@@ -304,9 +304,9 @@ ObjTypes.line={
   /* The two handles are the endpoints: drag one and the other stays put. Shift snaps to 45°. */
   resizeDrag(e,k,o,p,v){
     const [A0,B0]=lineEnds(o),F0=k==='w'?B0:A0;
-    let moved=false;
+    let moved=false,ent=null;
     Drag.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));ent=History.undo.at(-1);Overlay.dragging=true;}
       const F=nativeToClient(v,F0.x,F0.y);
       let dx=ev.clientX-F.x,dy=ev.clientY-F.y;
       if(ev.shiftKey){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
@@ -314,7 +314,7 @@ ObjTypes.line={
       if(k==='w') setLine(o,P,F0);else setLine(o,F0,P);
       paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);Overlay.now();
     },()=>{Drag.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+    ()=>{Drag.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   scaled(o){o.h=Math.max(0.25,o.sw||1);},
   dbl:cmOpen
@@ -402,7 +402,7 @@ function markDown(e,hit,kind){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
-  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
   if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
@@ -413,7 +413,7 @@ function markDown(e,hit,kind){
     if(mode==='text'){
       const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push(MK[kind]);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
+      if(!o){History.push(MK[kind]);ent=History.undo.at(-1);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
       Object.assign(o,markupBox(Q.quads));o.sel=Q.text.slice(0,2000);
       paintObj(v,o);
     }else if(mode==='area'){
@@ -422,7 +422,7 @@ function markDown(e,hit,kind){
     }
   },ev=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop(ent);Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect();
@@ -433,7 +433,7 @@ function markDown(e,hit,kind){
       const n=mkMarkup(kind,{quads:[c.flatMap(q=>[q.x,q.y])],text:''});
       p.objs.push(n);markDirty();Viewer.refresh(p);
     }
-  },()=>{box?.remove();if(o) History.revert();});
+  },()=>{box?.remove();if(o) History.revert(ent);});
 }
 function markTool(id,kind,key){
   Tools.add({id,label:MK[kind],icon:id,key,
@@ -485,10 +485,10 @@ function shapeTool(id,shape,key){
       if(st.dash) o.dash=true;
       if(st.opacity<1) o.opacity=st.opacity;
       if(!o.stroke&&!o.fill) o.stroke=CM_DEF.shape.stroke;
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
         let w=Math.abs(ev.clientX-x0),hh=Math.abs(ev.clientY-y0);
-        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         if(ev.shiftKey) w=hh=Math.max(w,hh);
         const C=clientToNative(v,(ev.clientX<x0?x0-w:x0)+w/2,(ev.clientY<y0?y0-hh:y0)+hh/2);
         o.w=Math.max(1,w/App.z);o.h=Math.max(1,hh/App.z);o.x=C.x-o.w/2;o.y=C.y-o.h/2;
@@ -498,7 +498,7 @@ function shapeTool(id,shape,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);keepInside(o,p);p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -524,9 +524,9 @@ function lineTool(id,arrow,key){
         if(snap){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
         return clientToNative(v,x0+dx,y0+dy);
       };
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
-        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         setLine(o,A,to(ev.clientX,ev.clientY,ev.shiftKey));
         paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);
       },()=>{
@@ -534,7 +534,7 @@ function lineTool(id,arrow,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);setLine(o,A,to(x0+72*App.z,y0,false));p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -586,7 +586,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
-    History.push('Draw');
+    History.push('Draw');const ent=History.undo.at(-1);
     if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);setInk(o,[pts]);}
     /* A joined drawing isn't touched until the release: the stroke being drawn is its own path in the drawing's SVG (user units: page points plus the viewBox's offset), so no point of the drawing moves while its box changes. It is merged into the drawing on release. */
     syncObjs(v);
@@ -606,7 +606,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       setInk(o,[...base,simplify(pts,0.35/App.z)]);
       markDirty();Viewer.refresh(p);bus.emit('geom');
       Pen.last={p:p.id,id:o.id,t:performance.now()};
-    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert();});
+    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert(ent);});
   }
 });
 

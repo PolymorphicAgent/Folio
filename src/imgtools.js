@@ -418,7 +418,7 @@ const Crop={
       S.fx=x1;S.fy=y1;S.fw=x2-x1;S.fh=y2-y1;
       this.apply();Readout.show(ev,Units.size(S.fw,S.fh));
     },()=>{Overlay.dragging=false;Readout.hide();Overlay.update();},
-    ()=>{Overlay.dragging=false;Readout.hide();S.fx=st.x1;S.fy=st.y1;S.fw=st.x2-st.x1;S.fh=st.y2-st.y1;this.apply();});
+    ()=>{Overlay.dragging=false;Readout.hide();if(this.on!==S) return;S.fx=st.x1;S.fy=st.y1;S.fw=st.x2-st.x1;S.fh=st.y2-st.y1;this.apply();});
   },
   pan(e){
     const S=this.on,o=S.o,v=viewOf(S.p),C={x:o.x+o.w/2,y:o.y+o.h/2},P0=clientToNative(v,e.clientX,e.clientY),st={fx:S.fx,fy:S.fy,G:S.G};
@@ -431,7 +431,7 @@ const Crop={
       S.fx=clamp(st.fx-dx,0,S.FW-S.fw);S.fy=clamp(st.fy-dy,0,S.FH-S.fh);
       this.recenter(C);this.apply();
     },()=>{Overlay.dragging=false;Overlay.update();},
-    ()=>{Overlay.dragging=false;S.fx=st.fx;S.fy=st.fy;S.G=st.G;this.apply();});
+    ()=>{Overlay.dragging=false;if(this.on!==S) return;S.fx=st.fx;S.fy=st.fy;S.G=st.G;this.apply();});
   },
   arrow(dx,dy){
     const S=this.on,o=S.o,C={x:o.x+o.w/2,y:o.y+o.h/2},[nx,ny]=rotVec(dx,dy,-rotOf(S.p));

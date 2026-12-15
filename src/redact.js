@@ -220,14 +220,14 @@ function redDown(e,hit,area){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
-  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
   if(!area&&!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{({x:x0,y:y0}=pin());
     if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';}
     if(mode==='text'){
       const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push('Mark for redaction');o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
+      if(!o){History.push('Mark for redaction');ent=History.undo.at(-1);o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
       else Object.assign(o,redFromQuads(Q.quads),{txt:Q.text.slice(0,500)});
       paintObj(v,o);
     }else{
@@ -236,7 +236,7 @@ function redDown(e,hit,area){
     }
   },()=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop(ent);Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect(),R=rotOf(p);
@@ -247,7 +247,7 @@ function redDown(e,hit,area){
       p.objs.push({id:uid('o'),type:'redact',x:C.x-w/2,y:C.y-hh/2,w,h:hh,rot:R?360-R:0});
       markDirty();Viewer.refresh(p);
     }
-  },()=>{box?.remove();if(o) History.revert();});
+  },()=>{box?.remove();if(o) History.revert(ent);});
 }
 for(const [id,label,icon,key,area] of [['redtext','Mark text','redText','t',false],['redarea','Mark area','redArea','a',true]]){
   Tools.add({id,label,icon,key,

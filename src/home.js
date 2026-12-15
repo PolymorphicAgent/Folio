@@ -191,6 +191,18 @@ Home.chrome=function(){
   if(b){const on=this.on&&App.pages.length>0;b.hidden=!on;if(on){b.title=`Back to ${App.docName} (Esc)`;b.setAttribute('aria-label',`Back to ${App.docName}`);}}
 };
 Home.card=function(){Recent.render();};
+/* the line at the bottom of the home page: the version and the commit the page was built from (build.sh's stamp, FOLIO_COMMIT) */
+const folioCommit=()=>typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:'';
+Home.version=function(){
+  const el=$('#hver');if(!el) return;
+  const c=folioCommit();
+  el.textContent='Folio '+FOLIO_BUILD;
+  if(!c) return;
+  const s=document.createElement('span');
+  s.textContent=c;
+  s.title='Built from commit '+c.replace('+','')+(c.endsWith('+')?', with changes not yet committed':'');
+  el.append(' \u00b7 ',s);
+};
 /* Escape in a search with text clears it first */
 Home.esc=function(e){const f=e.target?.closest?.('#hfind');if(!f||!e.target.value) return false;e.target.value='';Recent.q='';Recent.render();return true;};
 Boot.push(()=>{
@@ -206,6 +218,7 @@ Boot.push(()=>{
   setTimeout(()=>Lib.purge(),4000);setInterval(()=>Lib.purge(),36e5);
   $('#hnav .hn[aria-current="page"]')?.addEventListener('click',()=>$('#hmain')?.scrollTo({top:0,behavior:'smooth'}));
   Home.chrome();
+  Home.version();
 });
 /* at home the key guard hands the list its keys */
 {const own0=Home.own;Home.own=e=>{if(e.target.closest?.('#hdocs')) Recent.key(e);else own0(e);};}
