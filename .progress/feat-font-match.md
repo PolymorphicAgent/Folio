@@ -2,126 +2,252 @@
 
 **Goal:** the user's design (docs/decisions.md, "Font matching"): render a few characters from the PDF, compare them pixel by pixel with each candidate font, rank the fonts by percent match averaged over the samples, and let the user choose among the top 5 or override. Claude's refinements, which the user can change (the roadmap's v1.7.0 section): the blur, the offset search and the width term in the score, up to 8 samples, the top match applied provisionally, and "Use for all text in this font". The roadmap's v1.7.0 section is the spec, as corrected by the decisions below.
 
-**Base:** main at 1ea1604. Size L. **Runs beside** v1.7.2 (feat/edit-text-find, in .worktrees/feat-edit-text-find) and v1.6.1 (fix/checkpoint-2), which may merge into main while this lane works; the main session merges main in later. Both v1.7 lanes touch tour.js's Edit page, FOLIO_BUILD, smoke.js, tests/browser/page.py and tests/run_unit_tests.py: add your sections, fixtures, `__f` names and harness rows on lines of your own. Keep out of Find (redact.js), the text layer (viewer.js's PageView.text, streams.js's redactText) and export.js, which v1.7.2 changes.
+**Base:** main at 1ea1604. Size L.
 
-**Plan review:** (filled in after the Opus plan review.)
+**Runs beside:**
+- v1.7.2 (feat/edit-text-find, in .worktrees/feat-edit-text-find);
+- v1.6.1 (fix/checkpoint-2), which may merge into main while this lane works. The main session merges main in later.
+
+**Shared files.** Both v1.7 lanes touch tour.js's Edit page, FOLIO_BUILD, smoke.js, tests/browser/page.py and tests/run_unit_tests.py. Add your sections, fixtures, `__f` names and harness rows on lines of your own.
+
+**Hands off.** Keep out of these, which v1.7.2 changes:
+- Find (redact.js);
+- the text layer (viewer.js's PageView.text, streams.js's redactText);
+- comments.js's quadsOf, segsBetween and markRange;
+- export.js.
+
+**v1.7.2's two small changes beside your code.** Don't rewrite those lines:
+- the field `ci` in keepLine's `Object.assign(pt,{…})` of the cover;
+- an offset field on lineChars' entries.
+
+**Plan review:** an Opus review in three lenses (samples and scoring, applying, choosing) gave 45 findings. A Sonnet skeptic upheld 42 of them; they are folded in below. The reviewer measured in Chromium on the real PDF.js 3.11:
+- F2's drawing reproduces PDF.js's (setFont builds ctx.font the same way in 3.11 and 5.7);
+- the expected candidate ranks first for Arial, Arial Bold, Calibri, Cambria Bold and Carlito, by 0.1 to 0.13;
+- a 20-candidate run is about 0.1 s of work.
+
+Follow the decisions exactly. If the code contradicts the note, write it in Gotchas, keep the item open and say so; don't improvise around it.
 
 ## Decisions (the main session's; Claude's choices go into decisions.md as such)
 
-- **F1 The font key.** A PDF font is known by its base name without the subset tag: `fmKey(name)`, PDF.js's font `name` with a leading `ABCDEF+` removed, so the subsets of one font (Chrome prints them so) share a match, and the key survives a document switch, reopening and copying pages (PDF.js's loadedName, `g_d0_f1`, doesn't). A font without a name gets no key and is never matched. An edit made from PDF text records the key of the font of the characters it replaced, `o.pfk` (set where adopt runs: the editRuns wrapper and keepLine); copying an object keeps it.
-- **F2 Samples (`FontMatch.samples`).** A glyph is drawn the way PDF.js 3.11's CanvasGraphics.setFont draws it, without rendering the page: `ctx.font = \`${italic} ${bold} 64px ${typeface}\``, where typeface is `font.systemFontInfo?.css || \`"${font.loadedName}", ${font.fallbackName}\`` and bold and italic come from the font object's `black`, `bold` and `italic` (PDF.js sets those only for fonts it draws with a system font). The character drawn is `I.map.get(ch).f` when pfMake reads the font (PdfFonts.load), otherwise, for a font PDF.js draws with a system font (`missingFile`, or `systemFontInfo`), the character itself. Any other font gets no samples and so no match, and its edits keep today's fonts: Type3, a composite font with a CMap pfMake can't read, and a font whose FontFace isn't in `document.fonts` (as in the suite's `__folioPathFonts` mode). Turned lines (|ang| > 0.5), OCR text (font names starting `folio-ocr`), and right-to-left or shaping scripts (picShaped) are never sampled. This replaces the roadmap's recorder: each sample is one glyph alone in its tile, so no background, image or highlight can reach it, and its origin is the tile's (Claude's choice). The letters: up to 8 distinct "telling" characters, picked by a pure, unit-tested `fmPick(have, n)` in a fixed order of preference (letters whose shapes tell fonts apart, such as a g R e t k y M Q 2, then the others). They come from the characters the font has (I.map's keys) when pfMake reads it, otherwise from the text in that font on this page, then on the document's other pages whose text model is loaded (TextModel.peek). Each sample is a 96 × 96 coverage tile (alpha 0 to 1) at 64 px per em, with the origin 16 px from the left and the baseline 72 px from the top, plus its advance (I.map's w, else the font object's own widths when PDF.js gives them, else none).
-- **F3 Candidates (`FontMatch.cands`).** Arimo, Tinos and Cousine (the Google Fonts stylesheet in head.html), Carlito and Caladea (the twins, Twin.get), each in four styles; and the user's fonts in the styles they really have (UserFonts.list's records), never Twin.get's nearest-style stand-ins. A candidate is drawn only after `document.fonts.load(spec, letters)` resolves with a face of its family; a load that rejects or resolves empty drops it, so with Google Fonts offline Arimo, Tinos and Cousine drop out instead of being measured in Arial (`document.fonts.check` can't tell: it is true for a family nobody defined). Candidate ids: `arimo`, `tinos` and `cousine` (o.font sans, serif, mono), `carlito` and `caladea` (o.tw), `u:<key>` (o.tw), each with bold and italic.
-- **F4 Scoring** (a pure, unit-tested "Font matching" block in fontmatch.js). Both tiles are blurred slightly (a 3 × 3 box, or a Gaussian of about 1 px). The score is the weighted Jaccard (Σ min ÷ Σ max) at the best offset within ±2 px, worth 85%, plus 15% for the advances, 1 − |Σp − Σc| ÷ max(Σp, Σc), when the PDF font gives them (otherwise the Jaccard alone). It is averaged over the samples, and the worst sample breaks ties; a sample whose two tiles are both empty is left out. With more than 60 candidates, a coarse pass on 16 × 16 tiles picks the 30 to score in full. The percent is shown with a word, very close, close or similar, at thresholds chosen from the fixtures' scores and written into decisions.md. Bold and italic come from the scores, not the font's name.
-- **F5 When it runs.** In the editRuns wrapper, after adopt, for each new edit with a key: when the session cache (`FontMatch.cache`, keyed `App.docId + '|' + key`) has the key's result, it is applied at once (F6). Otherwise one run per key starts, and the edit's id joins that key's waiting list. The run is in the background: started after the editor has opened, in slices of about 16 ms, after the render queue, never awaited by the edit. Results are not document state: a reopened document matches again at its first edit, with the same result. A document's entries go when it closes, and all of them on UserFonts.changed() (new candidates).
-- **F6 Applying: one routine, `FontMatch.apply(p, o, m, how)`,** used for a fresh result, a cached one at the next edit, the adopt wrapper, a pick in the Closest match group and Use for all. It never touches an object with `o.fk`, a font the user picked by hand (FontPick.apply and setTextProp's font branch set `o.fk=1`), nor an object without `o.pfk`.
-  - **how 'auto'** (a match nobody chose). An edit in a PDF font Folio uses (o.pf) keeps it ("Detected in the PDF" stays first). The match only becomes the family that fills in the characters the subset lacks: `o.tw` for a twin or user font, otherwise `o.font`. Its bold and italic stay as adopt and keepLine set them, so the PDF's own glyphs draw as before. PdfFonts.face and PdfFonts.twinOf prefer `o.tw` to the PDF font's own twin (I.tw) when the edit has one; today an edit never holds both pf and tw.
-  - An edit in a font Folio can't use gets the whole match: o.font or o.tw, bold and italic. Once per key and document, a toast says "Closest font: Carlito Bold, 94%." with the action "Top 5…", which opens More fonts… on that edit at the Closest match group.
-  - **how 'pick'** (the Closest match group, Use for all, and later edits through App.fontMap). The whole match, as FontPick.apply does for its other rows: o.pf moves to o.pf0, so the "This PDF" row puts it back. It sets no o.fk and leaves the recent fonts list alone.
+- **F1 The font key.** A PDF font is known by its base name without the subset tag: `fmKey(name)`, PDF.js's font `name` with a leading `ABCDEF+` removed. The subsets of one font (Chrome prints them so) then share a match, and the key survives a document switch, reopening and copying pages (PDF.js's loadedName, `g_d0_f1`, doesn't). A font without a name gets no key and is never matched; recognized text (font `folio-ocr`) has no PDF.js font and so no key.
+  - **`o.pfk`** is the key of the font of the characters an edit replaced, set where adopt runs (F5).
+  - **Copies.** Copying within a document and duplicating pages keep it. Pasting into another document drops it: objects.js's clipIn deletes `pfk` next to `pf`.
+- **F2 Samples (`FontMatch.samples`).** A glyph is drawn the way PDF.js's CanvasGraphics.setFont draws it, without rendering the page: `ctx.font = \`${italic} ${bold} 64px ${typeface}\``. Here:
+  - typeface is `font.systemFontInfo?.css || \`"${font.loadedName}", ${font.fallbackName}\``;
+  - bold and italic come from the font object's `black`, `bold` and `italic`, which PDF.js sets only for fonts it draws with a system font.
+  - **Which fonts.** The face PDF.js draws with is the family `font.systemFontInfo ? font.systemFontInfo.loadedName : font.loadedName`. A font is sampled only when a face of that family in `document.fonts` has status 'loaded'. Otherwise, and for these, there are no samples and so no match, and the edit keeps today's fonts:
+    - Type3;
+    - a composite font with a CMap pfMake can't read;
+    - a `missingFile` font without systemFontInfo, which would be measured in the browser's generic sans-serif and always come out Sans;
+    - fonts in the suite's `__folioPathFonts` mode.
+  - **The character drawn.** When pfMake reads the font (PdfFonts.load), it is `I.map.get(ch).f`. For a font PDF.js draws with a system font (systemFontInfo), it is the character itself.
+  - **The letters.** Up to 8 distinct "telling" characters, picked by a pure, unit-tested `fmPick(have, n)` in a fixed order of preference: letters whose shapes tell fonts apart, such as a g R e t k y M Q 2, then the others. picShaped letters are never picked.
+    - Where pfMake reads the font, the letters come from the characters it has (I.map's keys).
+    - Otherwise they come from the text in that font on this page, then on the document's other pages whose text model is loaded (TextModel.peek).
+  - **Upright tiles.** Each glyph is drawn upright in its own tile, so turned lines are sampled like any other.
+  - **The tile.** Each sample is a 96 × 96 coverage tile (alpha 0 to 1) at 64 px per em, with the origin 16 px from the left and the baseline 72 px from the top.
+  - **The advance:**
+    - I.map's w where pfMake reads the font;
+    - for a system-font face, `font.widths[code] ?? font.defaultWidth`, with the code found by inverting `font.toUnicode` (Courier has empty widths and defaultWidth 600);
+    - 0 counts as none.
+  - **No ink, no sample.** A sample whose PDF tile has (nearly) no ink is dropped, as with a glyphless OCR font's empty outlines. With no samples left, there is no result.
+  - **Drawn at the start.** All of a run's PDF tiles are drawn synchronously when it starts, before any await or slice. Closing a document destroys its PDF, and PDF.js then removes its FontFaces from document.fonts.
+  - **Claude's choice.** This replaces the roadmap's recorder: each sample is one glyph alone in its tile, so no background, image or highlight can reach it, and its origin is the tile's.
+  - **A known gap** (status.md): bold faked with text render mode 2 and italic faked with a skewed matrix aren't in the samples, so such text matches as regular.
+- **F3 Candidates (`FontMatch.cands`).**
+  - **Which:** Arimo, Tinos and Cousine (the Google Fonts stylesheet in head.html), Carlito and Caladea (the twins, Twin.get), each in four styles, plus the user's fonts in the styles they really have (UserFonts.list's records), never Twin.get's nearest-style stand-ins.
+  - **Loading.** A candidate is drawn only after `document.fonts.load(spec, letters)` resolves with a face of its family. A load that rejects or resolves empty drops it, so with Google Fonts offline Arimo, Tinos and Cousine drop out instead of being measured in Arial (`document.fonts.check` can't tell: it is true for a family nobody defined).
+  - **Coverage.** For each sample letter, each candidate's coverage is checked:
+    - twins and user fonts through `Twin.get(...).t.map`;
+    - Google families by comparing measureText against a sentinel fallback face.
+    A candidate that lacks a letter scores 0 on that sample; it is never drawn in the browser's fallback. The twins have no Greek or Cyrillic.
+  - **Ids:** `arimo`, `tinos` and `cousine` (o.font sans, serif, mono), `carlito` and `caladea` (o.tw), `u:<key>` (o.tw), each with bold and italic.
+  - **Names** (Claude's choice, recorded in decisions.md). Every name the user sees calls them as Folio's menus do: Sans, Serif and Mono for the standard families (with their existing notes, such as "Helvetica in saved files"), Carlito and Caladea, a user font by its family. Each is followed by its style: "Sans Bold", "Carlito Italic". The toast, the Closest match group, the menu and the tests all use these names.
+- **F4 Scoring** (a pure, unit-tested "Font matching" block in fontmatch.js).
+  - **Blur.** Both tiles are blurred slightly: a 3 × 3 box, or a Gaussian of about 1 px.
+  - **The score per sample** is the weighted Jaccard (Σ min ÷ Σ max) at the best offset within ±2 px, worth 85%. Limiting each offset's loop to the union of the two tiles' ink boxes is a cheap speed-up.
+  - **The width term,** worth 15%, is 1 − |Σp − Σc| ÷ max(Σp, Σc) over the advances, when the PDF font gives them. Otherwise the Jaccard counts alone.
+  - **Averaging.** The scores are averaged over the samples, and the worst sample breaks ties.
+  - **The coarse pass.** With more than 60 candidates, a pass on 16 × 16 tiles picks the 30 to score in full. Keep `fmCoarse` pure: v1.7.1 needs it.
+  - **Thresholds.** The percent is shown with a word: very close, close or similar. Set the thresholds from the fixtures' measured scores, not round numbers, and record them in decisions.md. The review measured right matches at about 0.84 to 0.95 (even the same font scores about 0.945 against its unhinted twin) and the best wrong one at about 0.71 to 0.75.
+  - **A floor** below the "similar" threshold: under it, 'auto' applies nothing, while the Closest match group still lists the rows. A symbol or script font would otherwise get a meaningless "Closest font: X, 41%".
+  - **Style.** Bold and italic come from the scores, not the font's name.
+- **F5 When it runs: one hook, a wrapper of `PdfFonts.adopt`.** adopt runs after TextEdit.start for every new edit (the editRuns wrapper in streams.js), and again in keepLine for the narrowed edit. The wrapper, after the original adopt, does in order:
+  1. Set `o.pfk` from the font (keep the previous one when `ln` is missing: keepLine can pass undefined).
+  2. If App.fontMap has the key, apply that choice ('pick', F6) and stop. No run is queued and no 'auto' is applied for that edit.
+  3. Otherwise, if the session cache has the key's result, apply it ('auto').
+  4. Otherwise queue the edit on the key's run, starting one if none is pending. The start is deferred until the editor has shown; the queuing isn't. The editRuns wrapper then needs no change.
+  - **A run's identity.** It captures `App.docId` and the cache's generation when it starts, and is keyed `docId|key`. Its waiting list holds `[docId, id]` pairs.
+  - **How it runs.** It works in slices of about 16 ms after the render queue, and is never awaited by the edit.
+  - **When it ends.** If its document is no longer open, or the generation changed (UserFonts.changed bumps it and clears the cache), the result is dropped. If its document is open but no longer active, the result is cached and the waiting list dropped.
+  - **The cache** (`FontMatch.cache`, `docId|key`) is session state, not document state. A reopened document matches again at its first edit, with the same result. Entries of documents that are no longer open are pruned when a run starts: neither App.docId nor `Docs.has(docId)`.
+  - **For the tests**, exposed through page.py's `__f`:
+    - `FontMatch.hold` keeps results until `FontMatch.release()`;
+    - `FontMatch.wait(key)` resolves when that key's run ends;
+    - `window.__folioNoMatch`, read when a run would start, stops matching altogether. The suite sets it by default for the sections written before v1.7.0 (about 14 rows check fonts, Helvetica or undo counts on PDF edits); the new sections clear it. testing.md says so.
+- **F6 Applying: one routine, `FontMatch.apply(p, o, m, how)`,** for every source:
+  - a cached result applied by the adopt wrapper;
+  - a fresh result while the editor is open;
+  - a late result;
+  - an App.fontMap choice;
+  - a click in the Closest match group;
+  - Use for all.
+  - **Flags.**
+    - `o.fk=1`: the user set this edit's font or style by hand. Set by FontPick.apply (every row outside the Closest match group, 'This PDF' included), setTextProp's font branch, and setTextProp's bold and italic branch.
+    - `o.fm=1`: the edit's font came from a Closest match pick, Use for all or an App.fontMap choice.
+    - Copying keeps both.
+  - **how 'auto'** (a match nobody chose) never touches:
+    - an object with `o.fk`, `o.fm` or `o.locked`;
+    - an object without `o.pfk`;
+    - an edit with a name-based twin: `I.tw` (the PDF font's own twin, PdfFonts.load), or an `o.tw` that adopt set by name (twinFor finds the user's own font of that family first, then Carlito for Calibri and Caladea for Cambria). Those are real full fonts of that family (decisions.md, "Fonts"); the match is then only offered in the Closest match group.
+    - Otherwise, in one of two ways:
+      - **An edit in a PDF font Folio uses** (o.pf) keeps it, so "Detected in the PDF" stays first. The match becomes the face that fills in the characters the subset lacks: `o.tw` for a twin or user font, otherwise `o.font`, with bold and italic from the match, which pick the fill-in's face. PdfFonts.face and PdfFonts.twinOf prefer `o.tw` to I.tw (I.tw is null here). The `.tx` element and the editor's textarea of an object drawn in a PDF font (PdfFonts.use(o)) get `font-synthesis:none`. PDF.js registers its FontFaces with normal weight and style, so o.bold and o.italic never faux-bold or slant the PDF's own glyphs. This also ends today's mismatch, where an embedded "Arial-BoldMT" edit is faux-bolded on screen but not in the saved file.
+      - **An edit in a font Folio can't use** gets the whole match (provisional): o.font or o.tw, bold and italic.
+    - **An open editor.** 'auto' applies to it only while the session hasn't been restyled: `!S.fontSet && styleKey(o)===S.style0`. Otherwise the result is only cached.
+  - **how 'pick'** (a group click, Use for all, an App.fontMap choice) applies the whole match, as FontPick.apply does for its other rows: o.pf moves to o.pf0, so the "This PDF" row puts it back. It sets `o.fm`, clears `o.fk`, and leaves the recent fonts list alone.
+    - A group click always applies to its own edit, even one with `o.fk` (it is a hand choice).
+    - Use for all skips the other edits with `o.fk` or `o.locked`.
   - **Afterwards:**
-    1. If `o.inl` was valid (`o.inl===inlKey(o)`), it recomputes o.inl and o.inlS.
-    2. It runs fitText(o).
-    3. If the edit is open in TextEdit, it refreshes the session's starting style: `S.style0=styleKey(o)`, and `S.fk0=fontKey(o)` when S.fk0 is set; S.fontSet is unchanged. Then TextEdit.style().
-    4. It runs objsChanged(p).
-  - **Undo.** A match applied while its edit's editor is open belongs to the edit's 'Edit text' step. A result arriving after the editor closed gets a step of its own, `History.push('Closest font')`, only when all three hold:
-    - the object is still on a page in App.pages (found by id);
-    - no editor is open (if one is, the result waits until it closes);
-    - the redo list is empty.
-    Otherwise it is only cached, for the next edit in that font.
-  - **keepLine.** Its width test measures the new middle in the font the match will give it, through a hook keepLine calls when it exists (`typeof FontMatch!=='undefined'`). The adopt wrapper re-applies the match, whole, after keepLine's adopt. A late match can change the middle's width by more than keepLine's tolerance (max(0.5, 0.15 × size)) on an edit whose ends were kept. Then the whole line goes back into the edit (as unkeepAt does), and the match is applied.
-- **F7 Choosing.** For a single edit with a key, FontPick's dialog gets a "Closest match" group at the top. It is hidden for the watermark's callback and for objects without o.pfk.
-  - It has five rows. Each shows a family and style ("Carlito Bold"), its percent and word, and a preview of the edit's text in that face. Previews load the face first, so bold and italic aren't synthesized.
-  - While the run is pending, a "Finding the closest fonts…" row stands in until it ends.
-  - A click applies 'pick' to the edit and sets `App.fontMap[key]={c,b,i}`.
-  - The group's switch "Use for all text in this font" is off by default. When on, the click also applies to every other edit with that key and no o.fk, all in one undo step, "Change font".
-  - Search, favourites and recent use don't apply to the group.
-- **F8 `App.fontMap`.** Per document, it maps a key to the user's Closest match choice. It goes into the History snapshots (wrap snap and restore as watermark.js does for App.wm) and DOC_KEYS, and resets to {} on 'reset' with a new document; the library and backups keep it through those. The adopt wrapper applies an App.fontMap choice ('pick') before any automatic match. A choice whose user font was removed is ignored.
-- **F9 Test fonts: no downloads.**
-  - Fonts tests/.cache/fonts already has: Carlito Regular, DejaVu Sans and Latin Modern Roman (lmroman10-regular.otf, a CFF serif). Latin Modern Roman replaces the roadmap's DejaVu Serif, which isn't fetched.
-  - Carlito Bold and Caladea, decoded from src/twins.js's TWIN_DATA.
-  - This machine's Windows fonts in C:/Windows/Fonts: arial.ttf, arialbd.ttf, calibri.ttf, cambriab.ttf (cambria.ttc is a collection) and times.ttf. reportlab embeds them into fixtures that are never committed. A row whose Windows font is missing fails and says so: the suite runs here.
-  - Rows that expect Arimo, Tinos or Cousine depend on Google Fonts loading, as other rows already do.
+    1. **The baseline stays.** Record the edit's baseline point, turned with o.rot, before the change. Run fitText(o). Then set o.y (and o.x for a turned edit) so `baselineOf(o,0)` lands on that point again, on screen and in the saved file. fitText alone keeps the box's corner, and a new family's ascent and descent would move the text up to about 0.08 em off its line.
+    2. If `o.inl` was valid (`o.inl===inlKey(o)`), recompute o.inl, o.inlS and o.inlA.
+    3. **An open editor.** Only automatic applications ('auto', and an App.fontMap choice in the adopt wrapper) refresh the session's starting style, `S.style0=styleKey(o)`. A 'pick' inside a session does what FontPick.apply does: `S.fk0??=fontKey(o)` before the change, then `S.fontSet=true`. The pick, Use for all and App.fontMap then survive closing the editor unchanged; the session's revert would otherwise take them back, the bug smoke row AC2 (around line 4087) guards against. keepLine and the inline route treat the session as restyled, as decisions.md says for a font change in a session.
+    4. Run TextEdit.style() if the editor is open, then objsChanged(p).
+    5. If the edit is open or selected, rebuild the bar and the panel: `Overlay.barKey='';Overlay.update();Inspector.render()`.
+  - **Two hand paths** that would lose the match:
+    - setTextProp's bold and italic branch keeps `o.tw||PdfFonts.of(o)?.tw`;
+    - FontPick.apply's 'pdf' row keeps the match's o.tw when the PDF font has no I.tw.
+  - **Undo.** A match applied while its edit's editor is open belongs to the edit's 'Edit text' step (a pick there too). A result for an edit whose editor has closed is a late result:
+    - It is deferred to a later task, never applied inside TextEdit.done or History.step.
+    - It is applied, with a step of its own, `History.push('Closest font')`, only when the app is idle: `!TextEdit.on && !Mode.cur && !Drag.cur && !Dialog.stack.length && !History.redo.length`, and not busy. It is retried on done, 'restore', 'doc' and a short timer.
+    - Only if the edit is still on a page in App.pages (found by id) and unchanged since its editor closed: its styleKey, x and y as recorded when the waiting edit's session ended.
+    - Otherwise it is only cached, for the next edit in that font.
+  - **keepLine.** Its width test measures the new middle in the font the match will give it, through a hook keepLine calls when it exists (`typeof FontMatch!=='undefined'`). The adopt wrapper re-applies the match after keepLine's adopt. A late result that would change a kept middle's width by more than keepLine's tolerance (max(0.5, 0.15 × size)) isn't applied; it is only cached, and the Closest match group still offers it.
+  - **The toast.** When 'auto' gives a whole match to an edit the user keeps (at its editor's close, or when a late result is applied), a toast shows, once per key and document: "Closest font: Carlito Bold, 94%.", with the action "Top 5…" and a life of about 8 s.
+    - The toast holds the document's, page's and object's ids, and resolves them when clicked.
+    - If that edit is open, the dialog opens on it. If another edit is open, TextEdit.done() runs first. If the edit is gone, nothing happens.
+- **F7 Choosing.** FontPick's dialog gets a "Closest match" group at the top, for a single edit with a key whose font can be sampled (FontMatch.samples decides up front). It is hidden for the watermark's callback and for other objects.
+  - **Rows.** Five, one per face (family and style, named as F3 says): its percent and word, and a preview in that face of the text of the cover's line, read from TextModel by the patch's line keys. The preview falls back to o.text, then to the sampled letters, and is cut with a CSS ellipsis (after keepLine, o.text may be a single letter). Previews load the face first, so bold and italic aren't synthesized.
+  - **States.** If the key has no result and nothing pending (a reopened, copied or undone edit), opening the dialog starts a run. While it runs, a "Finding the closest fonts…" row stands in. "No close match found" shows for a run that ends empty or fails. The run redraws the open dialog through a listener that goes when the dialog closes.
+  - **A click** applies 'pick' to the edit and sets `App.fontMap[key]={c,b,i}`.
+  - **The switch** "Use for all text in this font" is off by default and kept across the dialog's redraws. When on, the click also applies to the other edits with that key (F6's guards). Outside an editor, all of it is one undo step, "Change font"; inside one, it belongs to the 'Edit text' step (F6, step 3).
+  - **Not the group's:** search, favourites and recent use.
+- **F8 `App.fontMap`.** Per document, it maps a key to the user's Closest match choice.
+  - It goes into the History snapshots (wrap snap and restore as watermark.js does for App.wm) and DOC_KEYS, and resets to {} on 'reset' with a new document. The library and backups keep it through those.
+  - The adopt wrapper applies a choice before anything else (F5, step 2).
+  - A choice whose user font was removed is ignored.
+- **F9 Fixtures and test fonts: no downloads.**
+  - **Fonts tests/.cache/fonts already has:**
+    - Carlito Regular and DejaVu Sans, embedded with reportlab;
+    - Latin Modern Roman (lmroman10-regular.otf, a CFF serif). reportlab can't embed CFF outlines, and Chromium prints a CFF web font as an unnamed Type3, so page.py builds this one with pikepdf: a simple font with /FontFile3 /Subtype /OpenType holding the .otf, WinAnsiEncoding, and /Widths from its hmtx (fontTools). Check that PDF.js names it and pfMake reads it. Latin Modern replaces the roadmap's DejaVu Serif, which isn't fetched.
+  - **Carlito Bold and Caladea,** decoded from src/twins.js's TWIN_DATA.
+  - **This machine's Windows fonts** in C:/Windows/Fonts: arial.ttf, arialbd.ttf, calibri.ttf, cambriab.ttf (cambria.ttc is a collection) and times.ttf. reportlab embeds them into fixtures that are never committed. A row whose Windows font is missing fails and says so: the suite runs here.
+  - **The bold font named Regular.** arialbd.ttf, renamed with fontTools first: name IDs 1, 2, 4 and 6 to Arial, Regular, Arial and ArialMT; the bold bits of OS/2 fsSelection and head.macStyle cleared; usWeightClass 400. reportlab takes the BaseFont from the PostScript name, so without the rename the PDF would still say Arial-BoldMT. The row asserts the BaseFont.
+  - **The page printed by Chromium** is made in smoke.js beside the new rows, as NB20's is (page.py runs before the browser), with a TrueType face that is a candidate (Carlito or a decoded twin). It sits inside the suite's CHROMIUM guard.
+  - **Google Fonts gate.** Rows that expect Sans, Serif or Mono (Arimo, Tinos, Cousine) are gated: if `document.fonts.load('16px Arimo','a')` (and Tinos, Cousine) resolves empty, they are skipped with one 'skipped:' entry, as the suite's font gates do. No row depends on Google Fonts today. The twin and user-font rows always run.
+  - **Measure first.** Before writing 2b's expectations, measure in the page with the real faces:
+    - DejaVu Sans against Cousine (its advances favour Mono);
+    - Courier New (PDF.js's system face for Courier) against Cousine.
+    "A sans" means Sans or Carlito.
 
 ## Checklist
 
 Group 1, foundations (nothing a user sees):
-- [ ] 1a src/fontmatch.js at the end of build.sh's ORDER (and docs/files.md). Its pure block "Font matching" holds fmKey, fmPick, fmBlur, fmJaccard (with the offset), fmScore, fmRank (top N, ties by the worst sample), fmCoarse and fmWord, registered in build_harness. Unit rows on synthetic bitmaps:
-  - identity is 100%;
-  - a 1 or 2 px shift is found by the offset search;
-  - a thickened copy scores below the original;
-  - empty tiles;
+- [ ] 1a src/fontmatch.js at the end of build.sh's ORDER (and docs/files.md). Its pure block "Font matching" holds fmKey, fmPick, fmBlur, fmJaccard (with the offset), fmScore (the coverage zero, the floor), fmRank (top N, ties by the worst sample), fmCoarse and fmWord, registered in build_harness. Unit rows on synthetic bitmaps:
+  - identity;
+  - a 1 or 2 px shift found by the offset search;
+  - a thickened copy scoring below the original;
+  - an empty PDF tile dropped;
+  - a candidate lacking a letter scoring 0 there;
   - the blur;
-  - the coarse pass keeps the best;
+  - the coarse pass keeping the best;
   - ties;
+  - the floor;
   - the picker's order and limit;
   - fmKey on subset tags.
-- [ ] 1b Fixtures in tests/browser/page.py (F9), one PDF per font. Each has a long line, a short heading, the same line over an image and a highlight, and a line in two fonts. Also:
-  - a bold font named Regular (arialbd.ttf embedded under a regular name);
+- [ ] 1b Fixtures in tests/browser/page.py (F9), one PDF per font, each with a long line, a short heading and a line in two fonts. Also:
+  - the bold font named Regular;
+  - Latin Modern through pikepdf;
   - lines in non-embedded Helvetica, Times-Roman and Courier;
-  - a page printed by Chromium with a web font, as smoke.js's NB20 prints one.
+  - a Greek or Cyrillic line in a font a twin lacks.
 
 Group 2, matching:
-- [ ] 2a FontMatch.samples (F2), FontMatch.cands (F3) and FontMatch.run (F5: background, time slices, the cache, the waiting lists), exposed to the tests through page.py's `__f`.
-- [ ] 2b Browser rows:
+- [ ] 2a FontMatch.samples (F2), FontMatch.cands (F3), the runs and the cache (F5: the adopt wrapper's queue, slices, docId and generation, pruning), and the test hooks (hold, release, wait, `__folioNoMatch`), exposed through page.py's `__f`.
+- [ ] 2b Browser rows, after the measurements F9 asks for:
   - **Each fixture's top match:**
     - Carlito → Carlito;
-    - Arial → Arimo, and Arial Bold → Arimo Bold;
+    - Arial → Sans, and Arial Bold → Sans Bold;
     - Calibri → Carlito;
     - Cambria Bold → Caladea Bold;
-    - Times New Roman → Tinos;
-    - non-embedded Helvetica, Times and Courier → Arimo, Tinos and Cousine;
+    - Times New Roman → Serif;
+    - non-embedded Helvetica, Times and Courier → Sans, Serif and Mono, or what the measurement shows;
     - the Chromium page → its font;
     - the bold font named Regular → a bold face;
     - DejaVu Sans → a sans;
-    - Latin Modern → a serif.
+    - Latin Modern → Serif or Caladea.
   - The heading is still matched.
-  - The line over an image and a highlight matches as the plain one.
-  - Both sampling routes, and the letters sampled.
+  - The Greek line doesn't make a twin win through the fallback.
+  - Both sampling routes, the letters sampled, and Courier's width term.
   - A candidate whose load resolves empty is dropped (a stub).
   - A run's time, recorded in testing.md.
 
 Group 3, applying:
-- [ ] 3a FontMatch.apply (F6); o.fk in FontPick.apply and setTextProp; o.pfk; the adopt wrapper; keepLine's hook and the late path; PdfFonts.face and twinOf preferring o.tw; the toast; App.fontMap (F8).
-- [ ] 3b Browser rows:
+- [ ] 3a FontMatch.apply (F6) with the flags (`o.fk` in FontPick.apply and both setTextProp branches; `o.fm`); `o.pfk` and clipIn's delete; the adopt wrapper (F5); keepLine's hook; the late path; PdfFonts.face and twinOf preferring o.tw; `font-synthesis:none` on PDF-font objects; the two hand paths; the toast; App.fontMap (F8).
+- [ ] 3b Browser rows, each using `FontMatch.hold`/`release`/`wait` so it fails without its change:
   - **Applying:**
-    - a provisional match applied while the editor is open (the editor's font on screen), and its undo;
+    - a provisional match applied while the editor is open (the editor's font on screen, and the menu's name read while it is open), and its undo;
     - the cached match at the second edit, for a standard face and a bold one;
+    - the baseline after a match that changes the family equals the line's within 0.05 pt;
     - an edit in the middle of a line while a match is pending: keepLine still ran, and the ends stay the PDF's glyphs;
+    - the line in two fonts: the narrowed edit gets the second font's match;
     - an edit opened and closed unchanged while a match arrives leaves nothing: no object, cover or undo entry.
-  - **Late results and hand picks:**
-    - a late result (editor closed) gets its own 'Closest font' step, and none while the redo list isn't empty;
-    - a hand-picked font is never overridden.
+  - **Restyles and picks inside an open editor:**
+    - an in-session Bold, then a held result released: not applied, and the Bold stays;
+    - a Closest match pick during a session, closed without typing: the pick, App.fontMap and the Use for all changes stay, and `!o.inl` (like AC2).
+  - **Late results:**
+    - a late result (editor closed) gets its own 'Closest font' step;
+    - none while the redo list isn't empty;
+    - a held result released during a redo with the editor open leaves redo working;
+    - one released during a drag waits until the drag ends.
+  - **Hand choices:** a hand-picked font and a hand Italic are never overridden.
+  - **The user's own font:** with a user font of the PDF font's family added, an edit keeps it after the match arrives.
   - **The PDF's own font:**
     - an edit in a font Folio uses keeps it (the saved file's own-font runs), and its missing characters use the match (saved twin runs);
+    - the bold-named-Regular fixture's missing character is drawn and saved in a bold face;
     - the saved edit is still inside its line's text operation after a match (check_pdf.py).
-  - **Keeping it:**
-    - the choice is kept across a document switch and reopening from the library;
-    - the font menu names the match.
+  - **Keeping it:** the choice is kept across a document switch and reopening from the library.
 
 Group 4, choosing and landing:
 - [ ] 4a The Closest match group (F7) and Use for all.
 - [ ] 4b Browser rows:
-  - five rows with percents and previews;
-  - a click sets family, style and App.fontMap;
-  - Use for all updates the other edits in one undo step and skips o.fk;
-  - later edits in that font use the choice;
-  - screenshots of the dialog, at 1500 and 2560 px, light and dark.
-- [ ] 4c Tour: TOUR_PAGES' Edit page says that Folio matches the font, and where Top 5 is; WinAnsi only (its unit row).
+  - **The group:**
+    - five rows with percents and previews;
+    - the preview is longer than o.text after a keepLine edit;
+    - a click sets family, style and App.fontMap;
+    - Use for all updates the other edits in one undo step and skips `o.fk`;
+    - later edits in that font use the choice.
+  - **Its states:**
+    - the group on a reopened document fills in;
+    - an edit in a Type3 font, or a recognized line, has no group.
+  - **The toast:** Top 5… clicked after the editor has closed, and after Ctrl+Z.
+  - **Screenshots** of the dialog at 1500 and 2560 px, light and dark.
+- [ ] 4c Tour: a step on TOUR_PAGES' Edit page, on a line of its own (v1.7.2 edits the same array), worded around the lasting route. For example: "Folio matches the line's font; to see the five closest, choose More fonts... in the Font menu while editing." The tour's line is in non-embedded Helvetica, so its match is Sans and nothing visibly changes. WinAnsi only; a unit row checks /More fonts/ and /closest/.
 - [ ] 4d Docs:
-  - decisions.md: Claude's choices F1 to F9;
-  - status.md: Edit text matching, Fonts for edits;
+  - decisions.md: Claude's choices F1 to F9, the thresholds, the names, the floor, `font-synthesis:none`;
+  - status.md: Edit text matching, Fonts for edits, the faked bold and italic gap;
   - text-and-fonts.md: a section on matching;
-  - model.md: o.pfk, o.fk, App.fontMap;
+  - model.md: o.pfk, o.fk, o.fm, App.fontMap;
   - extending.md, files.md;
-  - testing.md: the fixtures, the Windows fonts, the run's time;
-  - README.md: What it does.
+  - testing.md: the fixtures, the Windows fonts, the Google Fonts gate, `__folioNoMatch`, the hold, the run's time;
+  - README.md: move "Font matching by appearance…" from "Coming in version 2.0" to "What it does".
 
 Suites: unit, server and browser part runs while working; the full browser suite at the end of the lane. No new key, so the shortcut sheet is unchanged.
 
 ## Next step
-The Opus plan review (main session), then the lane.
+The lane: groups 1 to 4 in turn, each with an independent check, then the suites and an Opus review.
 
 ## Gotchas
-- adopt runs after TextEdit.start (the editRuns wrapper in streams.js), so `S.style0` and `S.orig` never include pf or tw. styleKey ignores pf and tw, and fontKey ignores o.font, bold and italic.
-- History.restore parses the pages again: never hold `o` or `p` across an await; hold ids.
-- `PdfFonts.cache` is keyed `src|loadedName` and cleared on 'reset', which a document switch fires.
-- Arimo, Tinos and Cousine are screen faces only: an edit in them is saved in Helvetica, Times or Courier (not embedded), as every standard-family text is today.
+- adopt runs after TextEdit.start (the editRuns wrapper in streams.js), so `S.style0` and `S.orig` never include pf or tw. styleKey ignores pf and tw; fontKey ignores o.font, bold and italic.
+- History.restore parses the pages again: never hold `o` or `p` across an await or an undo; hold ids.
+- `PdfFonts.cache` is keyed `src|loadedName` and cleared on 'reset', which every document switch fires (park calls resetDoc). Lib.reset sets App.docId to null meanwhile.
+- unkeepAt needs a pointer event and pushes its own step: don't reuse it for a late result (F6 leaves such a result in the cache instead).
+- Sans, Serif and Mono (Arimo, Tinos, Cousine) are screen faces only. An edit in them is saved in Helvetica, Times or Courier, not embedded, as all standard-family text is today.
