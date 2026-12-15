@@ -51,16 +51,16 @@ Suites: unit, server, deploy, browser part runs while working; the full suite in
 
 ## Review round 1
 The Opus review (helpers/v161_review.md in the main session's folder) found no must-fix defect: one wrong sentence in deploy/README.md and five nits, all to be fixed. The findings and the main session's decisions are in its scratchpad file rv161_r1_fixes.md (the fix agents get its path).
-- [ ] V1 deploy/README.md: the hash names the "Release vX" commit; every other description agrees
-- [ ] V2 CLAUDE.md's Merging bullet in the order things happen; roadmap.md's step 5
-- [ ] V3 files.md: folioCommit and Home.version (home.js row), the report's build detail (feedback.js row)
+- [x] V1 deploy/README.md: the hash names the "Release vX" commit; every other description agrees
+- [x] V2 CLAUDE.md's Merging bullet in the order things happen; roadmap.md's step 5
+- [x] V3 files.md: folioCommit and Home.version (home.js row), the report's build detail (feedback.js row)
 - [ ] V6 dragBox and the Zoom tool's box end on Drag.abortAll (Drag.extra); other drags outside Drag.track listed; rows
 - [ ] V5 a drag row with autosave on (park's second abort); resetDoc's backstop if cheap
 - [ ] V4 unit rows for build.sh's git path on a scratch repository
 - [ ] Suites (unit, server, browser part 3 in modes 3 and 5) and docs
 
 ## Next step
-Review round 1: group A (V1 to V3), then group B (V6, V5, V4).
+Review round 1: group B (V6, V5, V4). Group A (V1 to V3, docs only) done: deploy/README.md, README.md, CLAUDE.md Merging bullet, roadmap step 5, files.md; decisions.md, status.md, testing.md, update.sh already said the hash names the first commit.
 
 Wrap-up done (2026-12-15, at bd561c9): unit 816 passed, server 64 passed, deploy 112 passed, browser mode 3 full run 1504 passed, 0 failed (none known); mode 5 part 3 (holds all new and changed checks) 252 passed. Docs checked against the final code: nothing missing.
 
