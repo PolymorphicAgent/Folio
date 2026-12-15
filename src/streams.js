@@ -1165,17 +1165,45 @@ Object.assign(Redact,{
   async apply(){
     const {n,pg}=this.count();
     if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted.`,'Apply','danger');
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.`,'Apply','danger');
     if(!ok) return;
     Busy.start('Applying redactions');
     let done=0;
     try{
       History.push('Apply redactions');
-      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,marks);done++;}
+      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,this.cutText(p,marks));done++;}
     }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
     finally{Busy.end();}
     Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
     toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
+  },
+  /* Marks made from text in an object you added (ot: [object id, a, b, text]) cut those characters out of it and go; the rest are returned.
+     A mark whose object, text or place no longer matches is applied like one drawn by hand. All are checked before anything is cut. */
+  cutText(p,marks){
+    const cuts=new Map(),done=new Set();
+    for(const mk of marks){
+      const t=mk.ot,o=t&&p.objs.find(x=>x.id===t[0]&&x.type==='text');
+      if(!o||!o.text) continue;
+      const w=String(t[3]||'');
+      let a=t[1];
+      if(!w||o.text.slice(a,a+w.length)!==w){
+        a=-1;
+        for(let i=o.text.indexOf(w);i>=0;i=o.text.indexOf(w,i+1)) if(a<0||Math.abs(i-t[1])<Math.abs(a-t[1])) a=i;
+      }
+      if(a<0) continue;
+      const mq=redQuads(mk);
+      if(!textQuads(o,a,a+w.length).some(q=>mq.some(m=>quadsHit(q,m)))) continue;
+      if(!cuts.has(o)) cuts.set(o,[]);
+      cuts.get(o).push([a,a+w.length]);done.add(mk);
+    }
+    if(!done.size) return marks;
+    for(const [o,R] of cuts){
+      o.text=cutRanges(o.text,R);
+      if(!o.text.trim()) p.objs=p.objs.filter(x=>x!==o);else fitText(o);
+    }
+    p.objs=p.objs.filter(x=>!done.has(x));
+    objsChanged(p);
+    return marks.filter(x=>!done.has(x));
   },
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));

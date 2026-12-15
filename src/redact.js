@@ -15,20 +15,41 @@ const LIGS={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'f
 /* Lowercase that keeps every character at its index */
 const foldCase=s=>{let o='';for(const ch of s){const l=ch.toLowerCase();o+=l.length===ch.length?l:ch;}return o;};
 /* A page's searchable text: runs in content order, one space between lines and wide gaps, ligatures spelled out.
-   map[i] is [run index, character index] for character i (null for spaces added between runs). */
-function pageText(items){
-  let s='',prev=null;
-  const map=[],add=(ch,at)=>{if(ch===' '&&(!s.length||s[s.length-1]===' ')) return;s+=ch;map.push(at);};
+   map[i] is [run index, character index] for character i (null for spaces added between runs).
+   cov (optional): Map(run index -> covered [c0, c1] ranges), characters Edit text hides: left out. A hole is a word break, unless an edit fills it.
+   splices (optional): Map('run:char' -> {id, text}), an edit's text put in where its cover's characters began; its characters map to {o:id, c}.
+   gap is the set of character indices that start after a hole: a match never runs on across one. */
+function pageText(items,cov,splices){
+  let s='',prev=null,hole=false,filled=false,pend=false;
+  const map=[],gap=new Set(),add=(ch,at)=>{
+    if(ch===' '&&(!s.length||s[s.length-1]===' ')) return;
+    s+=ch;map.push(at);
+    if(pend&&at){gap.add(map.length-1);pend=false;}
+  };
+  const emit=(str,at)=>{for(let c=0;c<str.length;c++){const ch=str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);for(const x of e) add(x,at(c));}};
   items.forEach((it,k)=>{
     if(!it.str) return;
     if(prev){
       const same=Math.abs(prev.ang-it.ang)<1&&Math.abs(prev.uy-it.uy)<0.35*Math.min(prev.size,it.size);
       if(!same||it.ux-(prev.ux+prev.w)>0.18*it.size) add(' ',null);
     }
-    for(let c=0;c<it.str.length;c++){const ch=it.str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);for(const x of e) add(x,[k,c]);}
+    const R=cov?.get(k);
+    let ri=0;
+    for(let c=0;c<it.str.length;c++){
+      while(R&&ri<R.length&&R[ri][1]<=c) ri++;
+      if(R&&ri<R.length&&c>=R[ri][0]){
+        if(!hole){hole=true;filled=false;}
+        const sp=!filled&&splices?.get(k+':'+c);
+        if(sp){emit(sp.text,j=>({o:sp.id,c:j}));filled=true;}
+        continue;
+      }
+      if(hole){hole=false;if(!filled) add(' ',null);pend=true;}
+      const ch=it.str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);
+      for(const x of e) add(x,[k,c]);
+    }
     prev=it;
   });
-  return {s,map};
+  return {s,map,gap};
 }
 const WORDCH=/[\p{L}\p{N}_]/u;
 /* Non-overlapping matches as [start, end) in the page text */
@@ -43,17 +64,28 @@ function findIn(T,q,opt={}){
   }
   return out;
 }
-/* A match back to text pieces {k, c0, c1}, ready for quadsOf */
+/* A match back to text pieces, ready for quadsOf ({k, c0, c1}, a run of the PDF's) or textQuads ({o, c0, c1}, an edit's own text).
+   A piece ends where the next character isn't in its run or comes after a hole. */
 function rangeSegs(T,a,b){
   const segs=[];
   for(let i=a;i<b;i++){
     const m=T.map[i];
     if(!m) continue;
-    const L=segs[segs.length-1];
-    if(L&&L.k===m[0]){L.c0=Math.min(L.c0,m[1]);L.c1=Math.max(L.c1,m[1]+1);}
-    else segs.push({k:m[0],c0:m[1],c1:m[1]+1});
+    const arr=Array.isArray(m),c=arr?m[1]:m.c,L=segs[segs.length-1];
+    if(L&&(arr?L.k===m[0]:L.o===m.o)&&!T.gap?.has(i)){L.c0=Math.min(L.c0,c);L.c1=Math.max(L.c1,c+1);}
+    else segs.push(arr?{k:m[0],c0:c,c1:c+1}:{o:m.o,c0:c,c1:c+1});
   }
   return segs;
+}
+/* text without the given [a, b) ranges (merged, widened to whole grapheme clusters), cut from the highest down */
+function cutRanges(text,ranges){
+  const B=new Set(graphemeBounds(text)),n=text.length;
+  const R=ranges.map(([a,b])=>{a=Math.max(0,Math.min(n,a));b=Math.max(0,Math.min(n,b));while(a>0&&!B.has(a)) a--;while(b<n&&!B.has(b)) b++;return [a,b];})
+    .filter(r=>r[1]>r[0]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]),M=[];
+  for(const r of R){const L=M[M.length-1];if(L&&r[0]<=L[1]) L[1]=Math.max(L[1],r[1]);else M.push([...r]);}
+  let out=text;
+  for(let i=M.length-1;i>=0;i--) out=out.slice(0,M[i][0])+out.slice(M[i][1]);
+  return out;
 }
 /* A point of a box given in box-relative 0–1 units (rotation included) */
 function boxPt(o,u,v){const [dx,dy]=rotVec((u-0.5)*o.w,(v-0.5)*o.h,o.rot||0);return [o.x+o.w/2+dx,o.y+o.h/2+dy];}
@@ -124,25 +156,78 @@ const Find={
     this.el.style.top=(r.top+10)+'px';this.el.style.right=Math.max(8,innerWidth-r.right+18)+'px';
   },
   soon:debounce(()=>Find.run(),200),
-  async run(){
-    const tok=++this.tok,q=this.inp.value,start=App.cur;
-    this.hits=[];this.cur=-1;this.paint();
-    if(!q.trim()){this.busy=false;this.status();return;}
-    this.busy=true;this.status();
-    const pages=[...App.pages];
+  again:debounce(()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.run(true);},250),
+  pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes */
+  /* A page's text for Find: the PDF's (covered characters left out, an edit still in its line spliced into its hole) and the model it came from */
+  async pageData(p){
+    const m=p.src!=null||TextModel.has(p)?await TextModel.get(p):null;
+    if(!m) return {m:null,T:null,used:new Set()};
+    const cand=[];
+    for(const c of p.objs) if(c.type==='patch'&&c.lines?.length){
+      const o=p.objs.find(x=>x.type==='text'&&x.patch===c.id&&x.text&&!/\n/.test(x.text)&&x.inlA&&Math.abs(x.x-x.inlA[0])<0.01&&Math.abs(x.y-x.inlA[1])<0.01);
+      if(o&&!cand.some(e=>e[1]===o)) cand.push([c,o]);
+    }
+    const key=[TextModel.key(p),coverTextKey(p),...cand.map(([c,o])=>[c.id,o.id,o.text,o.x,o.y].join(':'))].join('|'),e=this.pages.get(p.id);
+    if(e&&e.key===key&&e.m===m) return e;
+    const cov=coveredOf(p,m),sp=new Map(),used=new Set();
+    for(const [c,o] of cand){
+      const cm=coveredChars(m.items,[c],m.lines);
+      if(!cm.size) continue;
+      const k=Math.min(...cm.keys());
+      sp.set(k+':'+cm.get(k)[0][0],{id:o.id,text:o.text});used.add(o.id);
+    }
+    const r={key,m,T:pageText(m.items,cov,sp),used,cov};
+    this.pages.set(p.id,r);
+    return r;
+  },
+  /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
+  async pageHits(p,q){
+    const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
+    const add=(quads,text,pdf,objs)=>{if(quads.length&&!redHit(p,quads)) out.push({p,quads,text,...(objs.length?{pdf,objs}:{})});};/* redacted text isn't found */
+    if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
+      const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
+      const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:''};
+      const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
+      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text},objs);
+    }
+    for(const o of p.objs){
+      if(o.type!=='text'||!o.text||D.used.has(o.id)) continue;
+      const T=pageText([{str:o.text}]);
+      for(const [a,b] of findIn(T,q,this.opt)){
+        const sg=rangeSegs(T,a,b);
+        if(!sg.length) continue;
+        const c0=Math.min(...sg.map(x=>x.c0)),c1=Math.max(...sg.map(x=>x.c1)),quads=textQuads(o,c0,c1);
+        add(quads,T.s.slice(a,b),{quads:[],text:''},[{id:o.id,a:c0,b:c1,quads,text:o.text.slice(c0,c1)}]);
+      }
+    }
+    return out;
+  },
+  /* quiet: a rerun after an edit, a move, undo or redo: the old hits stay painted until the new ones are ready, and nothing scrolls */
+  async run(quiet){
+    const tok=++this.tok,q=this.inp.value,start=App.cur,old=quiet?this.hits[this.cur]:null;
+    if(!quiet){this.hits=[];this.cur=-1;this.paint();}
+    if(!q.trim()){this.hits=[];this.cur=-1;this.paint();this.busy=false;this.status();return;}
+    if(!quiet){this.busy=true;this.status();}
+    const out=quiet?[]:this.hits,pages=[...App.pages];
     for(let i=0;i<pages.length;i++){
       const p=pages[i];
-      if(p.src==null&&!TextModel.has(p)) continue;
-      const m=await TextModel.get(p);
+      if(p.src==null&&!TextModel.has(p)&&!p.objs.some(o=>o.type==='text')) continue;
+      const L=await this.pageHits(p,q);
       if(tok!==this.tok) return;
-      if(!m) continue;
-      const T=m._ft||(m._ft=pageText(m.items));
-      for(const [a,b] of findIn(T,q,this.opt)){
-        const Q=quadsOf(m.items,rangeSegs(T,a,b));
-        if(Q.quads.length&&!redHit(p,Q.quads)) this.hits.push({p,quads:Q.quads,text:Q.text});/* redacted text isn't found */
-      }
-      if(this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
-      if(i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
+      out.push(...L);
+      if(!quiet&&this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
+      if(!quiet&&i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
+      else if(quiet&&i%8===7){await sleep(0);if(tok!==this.tok) return;}
+    }
+    if(quiet){
+      /* the current hit becomes the first at or after the old one (its page, then its place on the page) */
+      const at=x=>{const ys=x.quads.flatMap(z=>[z[1],z[3],z[5],z[7]]),xs=x.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return [App.pages.indexOf(x.p),Math.min(...ys),Math.min(...xs)];};
+      const ge=(a,b)=>a[0]!==b[0]?a[0]>b[0]:Math.abs(a[1]-b[1])>0.01?a[1]>b[1]:a[2]>=b[2]-0.01;
+      const o0=old&&at(old);
+      this.hits=out;this.busy=false;
+      this.cur=!out.length?-1:o0?Math.max(0,out.findIndex(x=>ge(at(x),o0))):Math.max(0,out.findIndex(x=>App.pages.indexOf(x.p)>=start));
+      this.paint();this.status();
+      return;
     }
     this.busy=false;
     if(this.cur<0&&this.hits.length){this.cur=0;this.show();}
@@ -196,7 +281,10 @@ Keys.bind('mod+f',e=>{if(!App.pages.length) return false;Find.open();},{inInput:
 Keys.bind(['f3','mod+g'],()=>{if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);});
 Keys.bind(['shift+f3','mod+shift+g'],()=>{if(Find.el&&!Find.el.hidden) Find.go(-1);});
 bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.soon();});
-bus.on('reset',()=>{Find.close();});
+bus.on('geom',()=>Find.again());
+bus.on('restore',()=>Find.again());
+{const r0=Viewer.refresh;Viewer.refresh=function(...a){const r=r0.apply(this,a);Find.again();return r;};}
+bus.on('reset',()=>{Find.close();Find.pages.clear();});
 bus.on('group',()=>Find.mark());
 
 /* ===== Redaction marks ===== */
@@ -330,7 +418,14 @@ const Redact={
     if(!H.length) return;
     History.push('Mark for redaction');
     const touched=new Set();
-    for(const x of H){x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads),txt:x.text.slice(0,500)});touched.add(x.p);}
+    for(const x of H){
+      /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
+      if(x.objs?.length){
+        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads),txt:x.pdf.text.slice(0,500)});
+        for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
+      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads),txt:x.text.slice(0,500)});
+      touched.add(x.p);
+    }
     for(const p of touched) Viewer.refresh(p);
     markDirty();
     toast(`Marked ${plural(H.length,'result')} for redaction. Choose Apply redactions to remove ${H.length===1?'it':'them'}.`);

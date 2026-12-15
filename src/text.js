@@ -210,6 +210,19 @@ function caretAt(o,P){
   for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
+/* The quads of characters a..b of a text object's text on the page ({x, y} of a page's top-left, rotation included): one per line,
+   [TLx, TLy, TRx, TRy, BLx, BLy, BRx, BRy], from the line's top to its bottom. A line starts where the box's padding and alignment put it (the CSS's and the writer's). */
+function textQuads(o,a,b){
+  const L=layoutText(o),pad=L.pad,out=[],W=o.w||1,H=o.h||1;
+  L.lines.forEach((line,i)=>{
+    const s=L.starts[i],vis=line.replace(/\s+$/,'').length,lo=Math.max(a,s),hi=Math.min(b,s+vis);
+    if(hi<=lo) return;
+    const x0=Measure.w(line.slice(0,lo-s),o),x1=Measure.w(line.slice(0,hi-s),o),wd=L.widths[i],al=o.align||'left';
+    const off=al==='center'?(W-wd)/2:al==='right'?W-pad-wd:pad,u0=(off+x0)/W,u1=(off+x1)/W,v0=(pad+i*L.lh)/H,v1=(pad+(i+1)*L.lh)/H;
+    out.push([...boxPt(o,u0,v0),...boxPt(o,u1,v0),...boxPt(o,u0,v1),...boxPt(o,u1,v1)]);
+  });
+  return out;
+}
 /* Characters the built-in PDF fonts (WinAnsi) can't save: clusters, same test the writer uses (stdCluster, save.js), each listed once */
 function unsavable(s){
   const bad=new Set();
