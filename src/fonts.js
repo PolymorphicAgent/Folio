@@ -497,8 +497,19 @@ const FontPick={
     if(typeof from!=='function'&&list.length===1&&typeof FontMatch!=='undefined'){
       Promise.resolve(FontMatch.state(o,p)).then(st=>{
         if(!st||!fmBox.isConnected) return;
-        fmSt=st;fmDraw();/* a run still going: the group says so, and fills in when it ends */
-        if(!st.res) st.run.done.then(r=>{if(!fmBox.isConnected) return;fmSt={res:r||{rows:[]}};fmDraw();});
+        const show=(st,n)=>{
+          fmSt=st;fmDraw();/* a run still going: the group says so, and fills in when it ends */
+          if(!st.res) st.run.done.then(async r=>{
+            if(!fmBox.isConnected) return;
+            if(!r&&n<3){/* the run was dropped (the user's fonts changed): ask again, there is a fresh run or a result */
+              const st2=await FontMatch.state(o,p);
+              if(!fmBox.isConnected) return;
+              if(st2){show(st2,n+1);return;}
+            }
+            fmSt={res:r||{rows:[]}};fmDraw();
+          });
+        };
+        show(st,0);
       });
     }
     const add=h('button',{type:'button',class:'btn sm',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await UserFonts.add(fs);draw();}}},'Add fonts…');

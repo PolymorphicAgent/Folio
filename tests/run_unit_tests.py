@@ -1753,6 +1753,8 @@ LATER.push((async()=>{
  const cands=Array.from({length:80},(_,i)=>[i===47?a:blob(2+i%40,2,3,3)]);
  const keep=fmCoarse([a],cands,30);
  ok('fontmatch: the coarse pass keeps all up to 60 candidates, else the best 30, the right one first',fmCoarse([a],cands.slice(0,60),30).length===60&&keep.length===30&&keep[0]===47&&new Set(keep).size===30);
+ ok('fontmatch: a unicodeRange is parsed (single, range, wildcard, the default, several parts)',JSON.stringify(fmRange('U+0041'))==='[[65,65]]'&&JSON.stringify(fmRange('U+0-10FFFF'))==='[[0,1114111]]'&&JSON.stringify(fmRange('U+4??'))==='[[1024,1279]]'&&JSON.stringify(fmRange('U+0000-00FF, U+0131, u+0152-0153'))==='[[0,255],[305,305],[338,339]]'&&fmRange('').length===0&&fmRange(undefined)[0][1]===0x10FFFF);
+ ok('fontmatch: a code point is in a range list when it is in any part, not between parts',(r=>fmInRange(r,0x41)&&fmInRange(r,0x131)&&fmInRange(r,0x153)&&!fmInRange(r,0x100)&&!fmInRange(r,0x4E2D)&&!fmInRange(r,0x21C4))(fmRange('U+0000-00FF, U+0131, U+0152-0153'))&&fmInRange(fmRange('U+0-10FFFF'),0x4E2D)&&fmInRange(fmRange('U+4??'),0x4AB)&&!fmInRange(fmRange('U+4??'),0x500));
  ok('fontmatch: the coarse pass skips a candidate lacking the letter',(k=>k.length===30&&!k.includes(47))(fmCoarse([a],cands.map((c,i)=>i===47?[null]:c),30)));}
 
 Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});

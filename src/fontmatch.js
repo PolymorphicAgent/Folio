@@ -121,6 +121,20 @@ const fmCoarse=(P,C,keep=FM_COARSE_KEEP,limit=FM_COARSE_ABOVE)=>{
 const fmWord=s=>{for(const [t,w] of FM_WORDS) if(s>=t) return w;return '';};
 /* The percent shown for a score. */
 const fmPct=s=>Math.round(Math.max(0,Math.min(1,s))*100);
+/* A FontFace's unicodeRange ("U+0-FF, U+131, U+4??") as [[lo,hi],...]; the default "U+0-10FFFF" contains everything. */
+const fmRange=str=>{
+  const out=[];
+  for(const part of String(str==null?'U+0-10FFFF':str).split(',')){
+    const m=/^\s*U\+([0-9a-f?]+)(?:-([0-9a-f]+))?\s*$/i.exec(part);
+    if(!m) continue;
+    const a=m[1];
+    if(a.includes('?')) out.push([parseInt(a.replace(/\?/g,'0'),16),parseInt(a.replace(/\?/g,'F'),16)]);
+    else out.push([parseInt(a,16),m[2]?parseInt(m[2],16):parseInt(a,16)]);
+  }
+  return out;
+};
+/* Whether a code point is in the ranges fmRange returns */
+const fmInRange=(ranges,cp)=>ranges.some(r=>cp>=r[0]&&cp<=r[1]);
 /* ===== end of font matching ===== */
 
 /* ===== The browser part: samples, candidates, runs and the cache =====
@@ -133,6 +147,7 @@ const FontMatch={
   gen:0,/* bumped when the candidates change (UserFonts.changed): older runs drop their results */
   hold:false,held:[],/* for the tests: with hold on, a finished run's result waits for release() */
   ctiles:new Map(),gcov:new Map(),
+  loadMs:5000,/* how long a candidate's face may take to load before the result counts as partial (the tests shorten it) */
   cv:null,
   ctx(){
     if(!this.cv){this.cv=document.createElement('canvas');this.cv.width=this.cv.height=FM_N;this.c2=this.cv.getContext('2d',{willReadFrequently:true});}
@@ -201,15 +216,27 @@ const FontMatch={
     const std=STD_OF[m.c];
     return !!m.b===!!o.bold&&!!m.i===!!o.italic&&(std?!o.pf&&!o.tw&&(o.font||'sans')===std:!o.pf&&o.tw===m.c);
   },
-  /* Whether a Google family really has a character: the same width and ink in front of three different generic fallbacks */
-  gHas(fam,ch){
-    const k=fam+'|'+ch;
+  /* Whether a Google family really has a character: one of its faces in this weight and style declares the code point in its unicodeRange, and in that face the width is the same in front of three different
+     generic fallbacks (a made-up family measures the same in all three). Null while the face isn't loaded yet (nothing is stored then). */
+  gHas(x,ch){
+    const k=x.id+'|'+ch;
     let v=this.gcov.get(k);
-    if(v===undefined){
-      const c=this.ctx(),w=g=>{c.font=`${FM_EM}px "${fam}", ${g}`;return c.measureText(ch).width;};
+    if(v!==undefined) return v;
+    const cp=ch.codePointAt(0),wt=x.b?700:400,st=x.i?'italic':'normal';
+    let any=false,loaded=false;
+    try{document.fonts.forEach(f=>{
+      if(String(f.family).replace(/^["']|["']$/g,'')!==x.fam||(f.style||'normal')!==st) return;
+      const ws=String(f.weight||'400').split(/\s+/).map(Number),lo=ws[0],hi=ws[ws.length-1];
+      if(!(wt>=lo&&wt<=hi)||!fmInRange(fmRange(f.unicodeRange),cp)) return;
+      any=true;if(f.status==='loaded') loaded=true;
+    });}catch(e){}
+    if(!any) v=false;
+    else if(!loaded) return null;
+    else{
+      const c=this.ctx(),w=g=>{c.font=`${x.spec}, ${g}`;return c.measureText(ch).width;};
       v=w('serif')===w('sans-serif')&&w('serif')===w('monospace');
-      this.gcov.set(k,v);
     }
+    this.gcov.set(k,v);
     return v;
   },
   /* The candidates [{id,c,b,i,fam,spec,T}] with their faces loaded for these letters: the Google families of the page, the bundled twins and the user's fonts, each in the styles it really has.
@@ -228,13 +255,17 @@ const FontMatch={
       }
     }
     const text=letters.join('');
+    let partial=false;
     const ok=await Promise.all(L.map(async x=>{
       try{
-        const r=await Promise.race([document.fonts.load(x.load,text),sleep(5000).then(()=>[])]);
+        const r=await Promise.race([document.fonts.load(x.load,text),sleep(this.loadMs).then(()=>null)]);
+        if(r===null){partial=true;return false;}/* too slow, not missing: the result is not kept */
         return r.some(f=>String(f.family).replace(/^["']|["']$/g,'')===x.fam&&f.status==='loaded');
       }catch(e){return false;}
     }));
-    return L.filter((_,i)=>ok[i]);
+    const X=L.filter((_,i)=>ok[i]);
+    X.partial=partial;
+    return X;
   },
   /* A candidate's blurred sample of a character, or {t:null,w:0} when it lacks it */
   ctile(x,ch){
@@ -245,14 +276,20 @@ const FontMatch={
     if(x.T){
       const g=x.T.t.map.get(cp);
       v=g==null?{ch,t:null,w:0}:{ch,t:fmBlur(this.tile(ch,x.spec)),w:x.T.t.adv[g]/x.T.t.upm};
-    }else if(!this.gHas(x.fam,ch)) v={ch,t:null,w:0};
-    else{const t=this.tile(ch,x.spec);v={ch,t:fmBlur(t),w:this.ctx().measureText(ch).width/FM_EM};}
+    }else if(!this.gHas(x,ch)){
+      v={ch,t:null,w:0};
+      if(this.gHas(x,ch)===null) return v;/* the face isn't loaded yet: not recorded */
+    }else{const t=this.tile(ch,x.spec);v={ch,t:fmBlur(t),w:this.ctx().measureText(ch).width/FM_EM};}
     if(this.ctiles.size>6000) this.ctiles.clear();
     this.ctiles.set(k,v);
     return v;
   },
   /* A document's session state is dropped with the candidates: UserFonts.changed */
-  reset(){this.gen++;this.pend.clear();this.cache.clear();this.ctiles.clear();this.gcov.clear();},
+  reset(){
+    this.gen++;this.pend.clear();this.cache.clear();this.ctiles.clear();this.gcov.clear();
+    /* a run in progress would drop its result (older generation) and leave its edits without a match: it restarts under the new one */
+    for(const r of [...this.runs.values()]){const n=this.startRun(r.docId,r.key,r.font,r.src,r.ln,null,r.pid,r.I);n.waiting=r.waiting.slice();}
+  },
   pend:new Map(),/* edit id -> {docId,id,res,t}: a result for an edit whose editor has closed, waiting for the app to be idle */
   sig:new Map(),/* edit id -> {sk,x,y}: its style and place when its editor last closed */
   auto:new Map(),/* edit id -> the whole match 'auto' gave it while its editor was open (the toast, once the edit is kept) */
@@ -278,6 +315,7 @@ const FontMatch={
     if(this.cache.has(ck)){this.arrived(docId,o,this.cache.get(ck));return;}
     if(!ln) return;
     let r=this.runs.get(ck);
+    if(r&&r.gen!==this.gen) r=null;
     if(!r){
       if(window.__folioNoMatch) return;
       const p=App.pages.find(q=>q.objs.includes(o));
@@ -286,8 +324,8 @@ const FontMatch={
     if(!r.waiting.some(w=>w[1]===o.id)) r.waiting.push([docId,o.id]);
   },
   /* A run for a font of the document in front, started after the editor has shown */
-  startRun(docId,key,font,src,ln,page,pid){
-    const ck=docId+'|'+key,r={ck,docId,key,gen:this.gen,font,I:PdfFonts.load(src,ln,page),src,ln,pid,waiting:[]};
+  startRun(docId,key,font,src,ln,page,pid,I){
+    const ck=docId+'|'+key,r={ck,docId,key,gen:this.gen,font,I:I||PdfFonts.load(src,ln,page),src,ln,pid,waiting:[]};
     r.done=new Promise(res=>{r.res=res;});
     this.runs.set(ck,r);
     setTimeout(()=>this.go(r),60);
@@ -308,7 +346,7 @@ const FontMatch={
       const raw=this.samples(r.font,r.I,r.I?'':this.textOf(r.src,r.ln,r.pid));
       let P=raw?fmLive(raw).slice(0,8):[];
       P=P.map(s=>({ch:s.ch,t:fmBlur(s.t),w:s.w}));
-      let res={key:r.key,rows:[],ok:false,n:P.length,letters:P.map(s=>s.ch),ms:0};
+      let res={key:r.key,rows:[],ok:false,n:P.length,letters:P.map(s=>s.ch),ms:0,partial:false};
       if(P.length){
         const X=await this.cands(res.letters);
         let t1=performance.now();
@@ -323,7 +361,7 @@ const FontMatch={
           await tick();
         }
         const rk=fmRank(rows,5);
-        res={...res,rows:rk.rows,ok:rk.ok};
+        res={...res,rows:rk.rows,ok:rk.ok,partial:!!X.partial};
       }
       res.ms=Math.round(performance.now()-t0);
       if(r.gen!==this.gen||!this.open(r.docId)){end(null);return;}
@@ -332,7 +370,7 @@ const FontMatch={
       else{fin();r.res(res);}
     }catch(e){
       console.warn('Folio: font matching',e);
-      this.runs.delete(r.ck);
+      if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
       r.res(null);
     }
   },
@@ -340,6 +378,7 @@ const FontMatch={
   finish(r,res){
     if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
     if(r.gen!==this.gen||!this.open(r.docId)) return;
+    if(res.partial){r.waiting=[];return;}/* a candidate only timed out: the group shows the rows, but nothing is kept or applied, and the next edit runs again */
     this.cache.set(r.ck,res);
     if(App.docId===r.docId) this.deliver(r,res);
     r.waiting=[];
@@ -483,7 +522,7 @@ const FontMatch={
     const docId=App.docId,key=o.pfk,ck=docId+'|'+key,res=this.cache.get(ck);
     if(res) return res.n>0?{res}:null;
     const r=this.runs.get(ck);
-    if(r) return this.canSample(r.font,r.I)?{run:r}:null;
+    if(r&&r.gen===this.gen) return this.canSample(r.font,r.I)?{run:r}:null;
     return this.lookup(o,p,docId,key,ck);
   },
   async lookup(o,p,docId,key,ck){
@@ -491,6 +530,7 @@ const FontMatch={
       const m=await TextModel.get(p);
       if(!m?.page||App.docId!==docId||!this.open(docId)) return null;
       let hit=this.runs.get(ck);
+      if(hit&&hit.gen!==this.gen) hit=null;
       if(!hit){
         let ln=null,font=null;
         for(const it of m.items){

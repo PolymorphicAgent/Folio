@@ -4451,8 +4451,45 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* a result of an older generation is dropped when it is released */
   await fmOpen('calibri');await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
   const gn=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k;await X.wait(k);__f.UserFonts.changed();X.release();return {cached:X.cache.has(ck),held:X.held.length,runs:X.runs.size};});
-  ok('font matching: a run that finished before the candidates changed (a font added or removed) drops its result',!gn.cached&&gn.held===0&&gn.runs===0,gn);
-  await pFM.keyboard.press('Escape');
+  ok('font matching: a run that finished before the candidates changed (a font added or removed) drops its result, and the run starts again under the new generation',!gn.cached&&gn.held===0&&gn.runs===1,gn);
+  await pFM.keyboard.press('Escape');await pFM.waitForTimeout(500);
+  /* a run still going when the user's fonts change restarts with its waiting edits; the open group follows it instead of saying "No close match found" */
+  await fmOpen('calibri');await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const rs1=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),ck=__f.App.docId+'|'+o.pfk,old=X.runs.get(ck);await X.wait(o.pfk);
+    __f.UserFonts.changed();const r=X.runs.get(ck);return {fresh:!!r&&r!==old&&r.gen===X.gen&&r.waiting.some(w=>w[1]===o.id),state:(await X.state(o,__f.App.pages[0]))?.run===r};});
+  await eFM(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});await pFM.waitForTimeout(500);
+  await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');await X.wait(o.pfk);X.release();});await pFM.waitForTimeout(700);
+  const rs2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {rows:document.querySelectorAll('.dlg .fp-fmr').length,empty:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),cached:X.cache.has(__f.App.docId+'|'+o.pfk),runs:X.runs.size,fm:o.fm||0,tw:o.tw||null};});
+  await eFM(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pFM.waitForTimeout(300);await pFM.keyboard.press('Escape');
+  ok('font matching: after the user’s fonts change, the pending run restarts with its waiting edit, the dialog’s group follows it and shows rows, and the result is cached',rs1.fresh&&rs1.state&&rs2.rows>0&&!rs2.empty.some(t=>/No close match/.test(t))&&rs2.cached&&rs2.runs===0,[rs1,rs2]);
+  /* a candidate that only times out: the result is partial, never cached or applied by itself; one whose load fails is cached (it is not there) */
+  if(fmGoogle){
+    await fmOpen('carlito');
+    await eFM(()=>{const X=__fx.FontMatch,l0=document.fonts.load.bind(document.fonts);window.__fmL0=l0;X.loadMs=300;document.fonts.load=(s,t)=>/\"Arimo\"/.test(s)&&/ 700 /.test(s)?new Promise(()=>{}):l0(s,t);});
+    await fmEdit('Quarterly');
+    const pa=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,res=await X.wait(k);
+      return {part:!!res&&res.partial===true,rows:res?.rows.length,cached:X.cache.has(ck),runs:X.runs.size,fm:o.fm||0,pf:!!o.pf,tw:o.tw||null};});
+    await pFM.keyboard.press('Escape');await pFM.waitForTimeout(400);
+    await eFM(()=>{__fx.FontMatch.hold=false;});await fmEdit('Quarterly');
+    const pb=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,r=X.runs.get(ck),res=await X.wait(k);return {again:!!r,part:res?.partial===true,cached:X.cache.has(ck)};});
+    await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);
+    await eFM(()=>{const X=__fx.FontMatch,l0=window.__fmL0;X.loadMs=5000;document.fonts.load=(s,t)=>/\"Arimo\"/.test(s)&&/ 700 /.test(s)?Promise.reject(new Error('offline')):l0(s,t);});
+    await fmEdit('Quarterly');
+    const pc=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,res=await X.wait(k);const out={part:res?.partial,cached:X.cache.has(__f.App.docId+'|'+k),ids:res?.rows.length};document.fonts.load=window.__fmL0;return out;});
+    await pFM.keyboard.press('Escape');
+    ok('font matching: a candidate that only timed out makes the result partial (rows, but not cached, not applied, no run left), and the next edit in that font runs again',pa.part&&pa.rows>0&&!pa.cached&&pa.runs===0&&!pa.fm&&!pa.tw&&pb.again&&!pb.cached,[pa,pb]);
+    ok('font matching: a candidate whose load fails is simply dropped, and the result is cached (offline)',pc.part===false&&pc.cached,pc);
+  }
+  /* coverage of Arimo, Tinos and Cousine: the face's unicodeRange and the width in the candidate's own style; a letter it lacks is never drawn in the browser's fallback */
+  if(fmGoogle){
+    const cv=await eFM(async()=>{const X=__fx.FontMatch,L=['g','Σ','ж','中','あ','한','\u21C4'],C=await X.cands(L),ar=C.find(x=>x.id==='arimo'),ab=C.find(x=>x.id==='arimo-b-i'),co=C.find(x=>x.id==='cousine');
+      const has=x=>L.map(ch=>X.ctile(x,ch).t?'1':'0').join('');
+      const cj=['中','あ','한'],P=cj.map(ch=>({ch,t:__fx.fmBlur(X.tile(ch,'64px sans-serif')),w:1}));
+      const rows=C.filter(x=>!x.T).map(x=>({id:x.id,worst:0,score:__fx.fmScore(P,cj.map(ch=>X.ctile(x,ch))).score}));
+      return {ar:has(ar),ab:has(ab),co:has(co),max:Math.max(...rows.map(r=>r.score)),ok:__fx.fmRank(rows,5).ok};});
+    ok('font matching: Arimo, Tinos and Cousine have no tile for Han, Kana, Hangul or an arrow (the browser’s fallback is never drawn), and still have Latin, Greek and Cyrillic in every style',cv.ar==='1110000'&&cv.ab==='1110000'&&cv.co==='1110000',cv);
+    ok('font matching: a sample of letters no Google face has scores 0 for every one of them: no row above the floor, nothing applied',cv.max===0&&!cv.ok,cv);
+  }
   /* the cache holds the documents that are open: a run's start prunes the rest */
   for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
   const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
