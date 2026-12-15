@@ -8114,6 +8114,76 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await SHOT(p35,'s-2c.png');
   await p35.keyboard.press('Escape');
   ok('a document with unsaved changes stays loaded, and Settings has the time after which to unload',dt40.parked&&!dt40.cold&&dt40.dirty&&se40==='10',[dt40,se40]);
+  /* ----- v1.6.1 R-drag-1: a drag running across a document switch or a close acts on its own document only ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pDg=await b.newPage({viewport:{width:1400,height:900}});pDg.on('pageerror',e=>errs.push(e.message));
+  const eDg=(f,a)=>pDg.evaluate(f,a);
+  const openDg=async(f,sel)=>{const [fc]=await Promise.all([pDg.waitForEvent('filechooser'),pDg.click(sel||'#top [data-act="open"]')]);await fc.setFiles(path.join(D7,f));await pDg.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:15000});await pDg.waitForTimeout(300);};
+  await pDg.goto('http://127.0.0.1:'+HP+'/index.html');await pDg.waitForFunction(()=>window.__f);
+  await openDg('test.pdf','#hmain .tile[data-act="open"]');await openDg('pages.pdf');
+  await eDg(()=>__f.Lib.setAuto(false));
+  const idsDg=await eDg(()=>{const L=__f.Docs.list;return [L[0].id,L[1].id];});
+  const [id1Dg,id2Dg]=idsDg;
+  const goDg=async id=>{await eDg(i=>__f.Docs.activate(i),id);await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw&&!!document.querySelector('#pages .pw canvas'),id,{timeout:15000});await pDg.waitForTimeout(300);};
+  /* the next document gets an undo entry and is clean */
+  await goDg(id2Dg);
+  await eDg(()=>{const f=__f,p=f.App.pages[0];f.History.push('Dg test');p.objs.push({id:'dgb',type:'shape',shape:'rect',fill:'#3366aa',x:90,y:90,w:60,h:40,rot:0});f.objsChanged(p);f.App.dirty=false;});
+  const stB=()=>eDg(()=>({id:__f.App.docId,u:__f.History.undo.length,dirty:__f.App.dirty,objs:JSON.stringify(__f.App.pages.map(p=>p.objs)),order:__f.App.pages.map(p=>p.id).join()}));
+  const stA=()=>eDg(i=>{const st=__f.Docs.entry(i)?.parked;return st?{u:st.hist.undo.length,objs:JSON.stringify(st.pages.map(p=>p.objs)),order:st.pages.map(p=>p.id).join()}:null;},id1Dg);
+  const ctr=async sel=>eDg(s=>{const e=document.querySelector(s);if(!e) return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];},sel);
+  const nat=(x,y)=>eDg(([x,y])=>{const c=__f.nativeToClient(__f.viewOf(__f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
+  const fixDg=()=>eDg(()=>{const f=__f,p=f.App.pages[0];f.Layout.side(true);f.setSideTab('pages');f.setTool('select');f.goToPage(0);p.objs.length=0;
+    const t=__fi.mkText(p,'one\ntwo\nthree\nfour',false);/* a text box is as tall as its lines (autoH): four of them keep its width handles shown */Object.assign(t,{id:'dgt',x:300,y:400,w:140,h:90,pad:4});
+    p.objs.push(t,{id:'dgs',type:'shape',shape:'rect',fill:'#cc5533',x:300,y:540,w:100,h:60,rot:0});f.objsChanged(p);f.Sel.clear();f.App.dirty=false;
+    return f.History.undo.length;});
+  /* kinds: how to set up (tool, selection) and where the press is */
+  const kindsDg=[
+    {n:'moving a text box',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);}),start:()=>ctr('#selo .so-box'),d:[60,40]},
+    {n:'resizing a shape',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgs']);}),start:()=>ctr('#selo .so-h[data-h="se"]'),d:[40,30]},
+    {n:'changing a text box’s width',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgt']);}),start:()=>ctr('#selo .so-h[data-h="e"]'),d:[50,0]},
+    {n:'rotating a shape',prep:()=>eDg(()=>{__f.Sel.set(__f.App.pages[0].id,['dgs']);}),start:()=>ctr('#selo .so-r'),d:[70,10]},
+    {n:'drawing a rectangle',prep:()=>eDg(()=>{__f.setTool('rect');}),start:()=>nat(200,300),d:[90,60]},
+    {n:'drawing a line',prep:()=>eDg(()=>{__f.setTool('line');}),start:()=>nat(200,300),d:[90,40]},
+    {n:'drawing with the Pen',prep:()=>eDg(()=>{__f.setTool('pen');}),start:()=>nat(200,300),d:[90,40]},
+    {n:'marking text for redaction',prep:()=>eDg(()=>{__f.setTool('redtext');}),start:async()=>{const r=await eDg(()=>{const s=[...document.querySelectorAll('#pages .pw:first-child .textLayer span')].find(x=>/quick/.test(x.textContent));if(!s) return null;const b=s.getBoundingClientRect();return [b.left+3,b.top+b.height/2];});return r;},d:[160,0]},
+    {n:'dragging a page in the sidebar',prep:()=>eDg(()=>{__f.setTool('select');}),start:()=>ctr('#thumbs .thumb:nth-child(1)'),d:[0,150]}
+  ];
+  const resDg={};
+  for(const K of kindsDg){
+    for(const fin of (K.n==='moving a text box'?['release','Escape','blur']:['release'])){
+      const key=K.n+' / '+fin;
+      await goDg(id1Dg);const u1=await fixDg();await eDg(()=>{__f.Sel.clear();});await K.prep();await pDg.waitForTimeout(250);
+      const a0=await eDg(()=>JSON.stringify(__f.App.pages.map(p=>p.objs))),o0=await eDg(()=>__f.App.pages.map(p=>p.id).join());
+      const b0=await (async()=>{await goDg(id2Dg);const s=await stB();await goDg(id1Dg);return s;})();
+      await K.prep();await pDg.waitForTimeout(250);
+      const S=await K.start();
+      if(!S){resDg[key]={err:'no start point'};continue;}
+      await pDg.mouse.move(S[0],S[1]);await pDg.mouse.down();await pDg.mouse.move(S[0]+K.d[0]/2,S[1]+K.d[1]/2,{steps:5});await pDg.mouse.move(S[0]+K.d[0],S[1]+K.d[1],{steps:5});
+      const inDrag=await eDg(()=>({u:__f.History.undo.length,cur:!!__f.Drag.cur||!!document.querySelector('#thumbs .thumb.dragging')}));
+      await pDg.keyboard.press('Control+Alt+ArrowRight');
+      await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+      if(fin==='Escape') await pDg.keyboard.press('Escape');
+      else if(fin==='blur') await eDg(()=>window.dispatchEvent(new Event('blur')));
+      else await pDg.mouse.up();
+      await pDg.waitForTimeout(300);await pDg.mouse.up().catch(()=>{});
+      const bN=await stB(),aN=await stA(),aEnd=aN;
+      resDg[key]={inDrag,u1,b:{same:JSON.stringify(bN)===JSON.stringify(b0),bN,b0},a:{u:aN?.u,objs:aN?.objs===a0,order:aN?.order===o0}};
+    }
+  }
+  for(const [k,r] of Object.entries(resDg)){
+    ok('a drag running across a document switch: '+k+' leaves the next document alone and undoes itself in its own',!r.err&&r.inDrag.cur&&(/page in the sidebar/.test(k)||r.inDrag.u>r.u1)&&r.b.same&&r.a.u===r.u1&&r.a.objs&&r.a.order,[k,r]);
+  }
+  /* closing the front document with a drag running */
+  await goDg(id1Dg);const u1c=await fixDg();await eDg(()=>__f.Sel.set(__f.App.pages[0].id,['dgt']));await pDg.waitForTimeout(250);
+  const b0c=await (async()=>{await goDg(id2Dg);const s=await stB();await goDg(id1Dg);return s;})();
+  await eDg(()=>__f.Sel.set(__f.App.pages[0].id,['dgt']));await pDg.waitForTimeout(250);
+  const Sc=await ctr('#selo .so-box');
+  await pDg.mouse.move(Sc[0],Sc[1]);await pDg.mouse.down();await pDg.mouse.move(Sc[0]+40,Sc[1]+30,{steps:8});
+  await eDg(i=>{window.__dgClose=__f.Docs.close(i);},id1Dg);
+  await pDg.waitForFunction(i=>__f.App.docId===i&&!__f.Docs.sw,id2Dg,{timeout:15000}).catch(()=>{});await pDg.waitForTimeout(300);
+  await pDg.keyboard.press('Escape');await pDg.mouse.up();await pDg.waitForTimeout(300);
+  const bCl=await stB(),goneCl=await eDg(i=>({has:__f.Docs.has(i),cur:!!__f.Drag.cur}),id1Dg);
+  ok('closing the front document with a drag running leaves the next document’s undo stack, objects and clean state alone, and the drag is gone',JSON.stringify(bCl)===JSON.stringify(b0c)&&!goneCl.has&&!goneCl.cur&&bCl.u===b0c.u&&bCl.dirty===false,[b0c,bCl,goneCl,u1c]);
   /* ----- Stage 7 part 3: the rest of the home page; the fixes after 2c (user reports) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p41=await b.newPage({viewport:{width:1400,height:900}});p41.on('pageerror',e=>errs.push(e.message));

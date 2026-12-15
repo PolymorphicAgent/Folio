@@ -317,6 +317,7 @@ function pagesFrom(src){
 }
 
 function resetDoc(){
+  Drag.abortAll();
   for(const s of App.sources.values()){try{s.pdf.destroy();}catch(e){}}
   App.sources.clear();
   for(const a of App.assets.values()) URL.revokeObjectURL(a.url);

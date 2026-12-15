@@ -36,9 +36,9 @@ Group A, the version:
 - [x] A6 checks. Unit (self-contained, no dependency on dist): build into a temporary file with `FOLIO_COMMIT=0000000 bash build.sh <tmp>`, split it with split_html.py into a temporary folder, and require every src file and head.html to come back exactly, with the stamp line in the page and not in head.html; a second run with `FOLIO_COMMIT=bogus` must fail; an older page without the line still splits. Browser (mode 3 and mode 5; read FOLIO_BUILD from src/feedback.js in Node and FOLIO_COMMIT from dist/folio.html's stamp line, since page.evaluate can't see FOLIO_BUILD in mode 5): the home page's last line reads "Folio <FOLIO_BUILD> · <stamp>" and is below #hdocs; the stamp is non-empty and its hash is a commit of the repository (`git cat-file -e <hash>^{commit}`); its computed user-select is text. With SHOTS=1, the home page's bottom at 1500 and 2560 px, light and dark. Each check fails without its change.
 
 Group B, R-drag-1:
-- [ ] B1 the aborts of D6a (park twice, _close, resetDoc) and Crop's cancels safe without `this.on`
-- [ ] B2 `History.revert(ent)` and `History.drop(ent)` in each listed drag (D6b)
-- [ ] B3 the Eraser (D6c) and the page drags (D6d); D6e recorded as checked
+- [x] B1 the aborts of D6a (park twice, _close, resetDoc) and Crop's cancels safe without `this.on`
+- [x] B2 `History.revert(ent)` and `History.drop(ent)` in each listed drag (D6b)
+- [x] B3 the Eraser (D6c) and the page drags (D6d); D6e recorded as checked
 - [ ] B4 checks (browser, a real mouse through Playwright, one FOLIO_PART, unique names). For each run: give the next document an undo entry and make it clean first; press Ctrl+Alt+Right mid-drag (`keyboard.press` while the mouse button is held, as the tab-key rows around smoke.js:8047 do); wait for `__f.App.docId===id2&&!__f.Docs.sw` before ending; assert document 1 from its parked entry (`Docs.entry(id1).parked`: its pages and `hist.undo.length`), and document 2's undo stack, objects and clean state. Gestures: move a text box (Drag.move); resize a shape or an image (objects.js's resize); resize a text box's width (text.js's resizeDrag); rotate; draw a rectangle and a line with the shape tools (comments.js); a Pen stroke; Mark text for redaction across the PDF's own text; drag a page in #thumbs (then release: document 2's page order and undo stack unchanged). Escape, a release and a window blur (`dispatchEvent(new Event('blur'))`) as separate runs where they differ. Also: closing the front document with a drag running (a middle-click on its tab, or the close action) leaves the next document's undo stack and clean state alone. M16 (the Eraser) passes unchanged. Each new check fails on the old code (a mutation run of the merged build: the main session runs one).
 
 Suites: unit, server, deploy, browser part runs while working; the full suite in both modes at the release. Landing: no tour change (no new tool); no new key, so the shortcut sheet is unchanged; screenshots as in A6.
@@ -46,9 +46,10 @@ Suites: unit, server, deploy, browser part runs while working; the full suite in
 ## Done
 - Group A checks: unit 816 + stamp rows pass, deploy test 112 pass, browser part 3 passes in mode 3 and mode 5 (240 each). Not run: parts 1 and 2 (untouched by A except nothing).
 - Group A (A1 to A6) built and committed: build.sh stamp and split_html (A1), home page line `#hver` in home.js (`Home.version`, `folioCommit()` also used by feedback.js), contextmenu exception, update.sh's "The page says ..." line, docs, unit/deploy/browser rows. Choice: the version line is a plain `p.hm-ver` after #hdocs, the hash in a span with the tooltip.
+- Group B (B1 to B3) built: `Drag.abortAll()` (objects.js; `Drag.pre` hooks, `Drag.extra` set for the sortable grids) called in park (twice), _close's front branch and resetDoc; `ent`/`History.revert(ent)`/`drop(ent)` in each listed drag; Crop's cancels guard `this.on!==S`; the Eraser marks its drag dead through `Drag.pre`. D6e recorded in decisions.md and extending.md. B4 rows written (part 3: 251 pass, the text-width row needed a taller box: a text box's height follows its lines).
 
 ## Next step
-Group B (B1 to B4), by the next agent. (Group A's part 3 browser run is recorded below if it finished.)
+B4: its rows are in smoke.js before 'Stage 7 part 3' (pDg); confirm the text-width row passes in a part 3 run, then a mutation run (patch dist's `abortAll(){` to return at once) shows the rows fail. Then the Opus review. (Group A's part 3 browser run is recorded below if it finished.)
 
 The lane (main session's workflow): group A, then group B, each with an independent check, then the suites and an Opus review.
 
