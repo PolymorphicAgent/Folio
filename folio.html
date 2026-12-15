@@ -1114,6 +1114,9 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 .snap-ring[hidden]{display:none}
 .ly-msnap{z-index:14}
 .snap-seg{stroke:var(--guide);stroke-width:3;stroke-linecap:round;opacity:.8}
+/* the version line at the bottom of the home page */
+.hm-ver{margin:18px 0 0;padding-bottom:4px;color:var(--ink-3);font-size:12px;-webkit-user-select:text;user-select:text}
+.hm-ver:empty{display:none}
 /* @@CSS */
 </style>
 </head>
@@ -1187,6 +1190,7 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
      </div>
      <p class="hm-note">Folio is free to use. Everything runs in your browser, and your files never leave this device.</p>
      <div id="hdocs" class="hd" role="table" aria-label="Documents"></div>
+     <p class="hm-ver" id="hver"></p>
     </div>
    </div>
   </section>
@@ -1202,6 +1206,7 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="f-open" accept=".pdf,application/pdf,image/*" multiple hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>const FOLIO_COMMIT='21826b2';</script>
 <script>
 // @@file core.js
 "use strict";
@@ -2408,6 +2413,7 @@ function pagesFrom(src){
 }
 
 function resetDoc(){
+  Drag.abortAll();
   for(const s of App.sources.values()){try{s.pdf.destroy();}catch(e){}}
   App.sources.clear();
   for(const a of App.assets.values()) URL.revokeObjectURL(a.url);
@@ -3020,8 +3026,9 @@ Tools.add({id:'zoom',label:'Zoom',icon:'zoom',key:'z',
       if(!box&&Math.hypot(x-x0,y-y0)>6){box=h('div','zbox');document.body.append(box);}
       if(box) Object.assign(box.style,{left:Math.min(x,x0)+'px',top:Math.min(y,y0)+'px',width:Math.abs(x-x0)+'px',height:Math.abs(y-y0)+'px'});
     };
+    const stopZ=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',fin);window.removeEventListener('pointercancel',fin);Drag.extra.delete(abortZ);};
     const fin=ev=>{
-      window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',fin);window.removeEventListener('pointercancel',fin);
+      stopZ();
       if(ev.type==='pointercancel'||App.pinching){box?.remove();return;}
       if(touch&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>10) return;
       if(box){
@@ -3031,6 +3038,8 @@ Tools.add({id:'zoom',label:'Zoom',icon:'zoom',key:'z',
       }
       zoomStep(out?-1:1,{x:x0,y:y0});
     };
+    const abortZ=()=>{stopZ();box?.remove();};/* a document switch ends the box without zooming (Drag.abortAll) */
+    Drag.extra.add(abortZ);
     window.addEventListener('pointermove',mv);window.addEventListener('pointerup',fin);window.addEventListener('pointercancel',fin);
   }
 });
@@ -3411,6 +3420,7 @@ function sortable(host,o){
     if(ctl&&ctl!==el) return;
     const touch=e.pointerType==='touch';
     const st=s={el,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,to:-1,from:[],ghost:null,raf:0,timer:0};
+    const stopNow=()=>end(false);Drag.extra.add(stopNow);/* a document switch ends the drag without a drop (Drag.abortAll) */
     const track=()=>{
       st.ghost.style.transform=`translate(${st.x-st.gx}px,${st.y-st.gy}px) rotate(1.5deg)`;
       const list=els();
@@ -3490,7 +3500,7 @@ function sortable(host,o){
         $$('.dragging',host).forEach(x=>x.classList.remove('dragging'));
         suppressClick();
       }
-      s=null;
+      s=null;Drag.extra.delete(stopNow);
       if(commit&&st.to>=0) o.onDrop(st.from,st.to);
     };
     if(touch) st.timer=setTimeout(begin,300);
@@ -4031,6 +4041,10 @@ const Drag={
     this.cur={cancel:blur};
   },
   abort(){this.cur?.cancel();},
+  /* Before a document switch or close, while the document is still the front one: every drag in flight ends and undoes its own change.
+     pre: hooks that run first (the Eraser marks its drag dead, so it keeps what it erased); extra: ends of drags that don't use track (the sortable grids) */
+  pre:[],extra:new Set(),
+  abortAll(){for(const f of this.pre) f();this.abort();for(const f of [...this.extra]) f();},
   done(){Guides.hide();Readout.hide();Overlay.dragging=false;},
   move(e,opt={}){
     let p=Sel.p,v=viewOf(p);
@@ -4039,13 +4053,13 @@ const Drag={
     if(!items.length){if(all.some(o=>o.locked)) flash(all.length>1?'These objects are locked':'This object is locked');return;}
     const touched=new Set([p]),base=items.map(o=>({o,x:o.x,y:o.y}));
     /* the move is the pointer's way on the page from the pressed point, so the objects come along when the desk scrolls mid-drag */
-    let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false;
+    let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false,ent=null;
     const backIds=new Set(items.filter(o=>o.from&&o.z==='back').map(o=>o.id));/* dropOnto drops z 'back' over another page; a drop on the image's own page gives it back */
     this.track(e,ev=>{
       if(!moved){
         const S=nativeToClient(v,P0.x,P0.y);
         if(Math.hypot(ev.clientX-S.x,ev.clientY-S.y)<(ev.pointerType==='touch'?6:3)) return;
-        moved=true;History.push(items.length>1?`Move ${items.length} objects`:'Move '+objLabel(items[0]));Overlay.dragging=true;
+        moved=true;History.push(items.length>1?`Move ${items.length} objects`:'Move '+objLabel(items[0]));ent=History.undo.at(-1);Overlay.dragging=true;
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
@@ -4085,22 +4099,22 @@ const Drag={
         Hooks.objClick?.(ev);
       }
       Overlay.update();
-    },()=>{this.done();if(moved) History.revert();else Overlay.update();});
+    },()=>{this.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   resize(e,k){
     const p=Sel.p,v=viewOf(p),items=Sel.objs().filter(movable);
     if(!v||!items.length) return;
     if(items.length===1&&ObjTypes[items[0].type]?.resizeDrag){ObjTypes[items[0].type].resizeDrag(e,k,items[0],p,v);return;}
     const sx=k.includes('e')?1:k.includes('w')?-1:0,sy=k.includes('s')?1:k.includes('n')?-1:0,base=items.map(o=>({o,x:o.x,y:o.y,w:o.w,h:o.h,size:o.size}));
-    let moved=false;
+    let moved=false,ent=null;
     const begin=ev=>{
       if(moved) return true;
       if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return false;
-      moved=true;History.push(items.length>1?`Resize ${items.length} objects`:'Resize '+objLabel(items[0]));Overlay.dragging=true;
+      moved=true;History.push(items.length>1?`Resize ${items.length} objects`:'Resize '+objLabel(items[0]));ent=History.undo.at(-1);Overlay.dragging=true;
       return true;
     };
     const end=()=>{this.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();};
-    const cancel=()=>{this.done();if(moved) History.revert();else Overlay.update();};
+    const cancel=()=>{this.done();if(moved) History.revert(ent);else Overlay.update();};
     if(items.length===1){
       const o=items[0],th=o.rot||0,w0=o.w,h0=o.h,c0={x:o.x+w0/2,y:o.y+h0/2},ar=w0/h0,A={x:-sx*w0/2,y:-sy*h0/2},MIN=Math.max(2,6/App.z);
       this.track(e,ev=>{
@@ -4147,16 +4161,16 @@ const Drag={
     const p=Sel.p,v=viewOf(p),o=Sel.objs()[0];
     if(!v||!o||o.locked) return;
     const c={x:o.x+o.w/2,y:o.y+o.h/2},P0=clientToNative(v,e.clientX,e.clientY),a0=Math.atan2(P0.y-c.y,P0.x-c.x),r0=o.rot||0;
-    let moved=false;
+    let moved=false,ent=null;
     this.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Rotate '+objLabel(o));Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Rotate '+objLabel(o));ent=History.undo.at(-1);Overlay.dragging=true;}
       const P=clientToNative(v,ev.clientX,ev.clientY);
       let r=r0+(Math.atan2(P.y-c.y,P.x-c.x)-a0)/D2R;
       if(!ev.altKey) r=Math.round(r/15)*15;
       o.rot=normDeg(r);
       paintObj(v,o);Readout.show(ev,`${Math.round(o.rot*10)/10}°`);Overlay.now();
     },()=>{this.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{this.done();if(moved) History.revert();else Overlay.update();});
+    ()=>{this.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   marquee(e,hit){
     const v=hit.v,p=hit.p,pin=pinAt(v,e),prev=e.shiftKey&&Sel.page===p.id?[...Sel.ids]:[];
@@ -4563,7 +4577,7 @@ Boot.push(()=>{
   new ResizeObserver(()=>Overlay.update()).observe($('#pages'));
   desk.addEventListener('pointerdown',e=>{if(!e.target.closest('input,textarea,select,button,a,[contenteditable]')) desk.focus({preventScroll:true});},true);
   desk.addEventListener('contextmenu',e=>{
-    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar')) return;
+    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar,#welcome')) return;
     e.preventDefault();
     if(e.pointerType==='touch'||Date.now()-lpAt<1000||Overlay.custom) return;
     const at={x:e.clientX,y:e.clientY};
@@ -5003,7 +5017,7 @@ const Crop={
       S.fx=x1;S.fy=y1;S.fw=x2-x1;S.fh=y2-y1;
       this.apply();Readout.show(ev,Units.size(S.fw,S.fh));
     },()=>{Overlay.dragging=false;Readout.hide();Overlay.update();},
-    ()=>{Overlay.dragging=false;Readout.hide();S.fx=st.x1;S.fy=st.y1;S.fw=st.x2-st.x1;S.fh=st.y2-st.y1;this.apply();});
+    ()=>{Overlay.dragging=false;Readout.hide();if(this.on!==S) return;S.fx=st.x1;S.fy=st.y1;S.fw=st.x2-st.x1;S.fh=st.y2-st.y1;this.apply();});
   },
   pan(e){
     const S=this.on,o=S.o,v=viewOf(S.p),C={x:o.x+o.w/2,y:o.y+o.h/2},P0=clientToNative(v,e.clientX,e.clientY),st={fx:S.fx,fy:S.fy,G:S.G};
@@ -5016,7 +5030,7 @@ const Crop={
       S.fx=clamp(st.fx-dx,0,S.FW-S.fw);S.fy=clamp(st.fy-dy,0,S.FH-S.fh);
       this.recenter(C);this.apply();
     },()=>{Overlay.dragging=false;Overlay.update();},
-    ()=>{Overlay.dragging=false;S.fx=st.fx;S.fy=st.fy;S.G=st.G;this.apply();});
+    ()=>{Overlay.dragging=false;if(this.on!==S) return;S.fx=st.fx;S.fy=st.fy;S.G=st.G;this.apply();});
   },
   arrow(dx,dy){
     const S=this.on,o=S.o,C={x:o.x+o.w/2,y:o.y+o.h/2},[nx,ny]=rotVec(dx,dy,-rotOf(S.p));
@@ -5584,11 +5598,11 @@ ObjTypes.text={
   resizeDrag(e,k,o,p,v){
     const corner=k.length===2,ax=k.includes('w')?1:0,ay=corner&&k.includes('n')?1:0,r=o.rot||0;
     const [px,py]=rotVec((ax-0.5)*o.w,(ay-0.5)*o.h,r),A={x:o.x+o.w/2+px,y:o.y+o.h/2+py},w0=o.w,s0=o.size,auto0=!!o.auto;
-    let moved=false;
+    let moved=false,ent=null;
     Drag.track(e,ev=>{
       if(!moved){
         if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;
-        moved=true;History.push(corner?'Resize text':'Change text width');Overlay.dragging=true;
+        moved=true;History.push(corner?'Resize text':'Change text width');ent=History.undo.at(-1);Overlay.dragging=true;
       }
       const P=clientToNative(v,ev.clientX,ev.clientY),[lx]=rotVec(P.x-A.x,P.y-A.y,-r),nw=Math.max(4,ax?-lx:lx);
       if(corner){
@@ -5606,7 +5620,7 @@ ObjTypes.text={
       Overlay.dragging=false;Readout.hide();
       if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');Inspector.render();}
       Overlay.update();
-    },()=>{Overlay.dragging=false;Readout.hide();if(moved) History.revert();else Overlay.update();});
+    },()=>{Overlay.dragging=false;Readout.hide();if(moved) History.revert(ent);else Overlay.update();});
   }
 };
 ObjTypes.shape={
@@ -6655,9 +6669,9 @@ ObjTypes.line={
   /* The two handles are the endpoints: drag one and the other stays put. Shift snaps to 45°. */
   resizeDrag(e,k,o,p,v){
     const [A0,B0]=lineEnds(o),F0=k==='w'?B0:A0;
-    let moved=false;
+    let moved=false,ent=null;
     Drag.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));ent=History.undo.at(-1);Overlay.dragging=true;}
       const F=nativeToClient(v,F0.x,F0.y);
       let dx=ev.clientX-F.x,dy=ev.clientY-F.y;
       if(ev.shiftKey){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
@@ -6665,7 +6679,7 @@ ObjTypes.line={
       if(k==='w') setLine(o,P,F0);else setLine(o,F0,P);
       paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);Overlay.now();
     },()=>{Drag.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+    ()=>{Drag.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   scaled(o){o.h=Math.max(0.25,o.sw||1);},
   dbl:cmOpen
@@ -6753,7 +6767,7 @@ function markDown(e,hit,kind){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
-  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
   if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
@@ -6764,7 +6778,7 @@ function markDown(e,hit,kind){
     if(mode==='text'){
       const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push(MK[kind]);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
+      if(!o){History.push(MK[kind]);ent=History.undo.at(-1);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
       Object.assign(o,markupBox(Q.quads));o.sel=Q.text.slice(0,2000);
       paintObj(v,o);
     }else if(mode==='area'){
@@ -6773,7 +6787,7 @@ function markDown(e,hit,kind){
     }
   },ev=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop(ent);Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect();
@@ -6784,7 +6798,7 @@ function markDown(e,hit,kind){
       const n=mkMarkup(kind,{quads:[c.flatMap(q=>[q.x,q.y])],text:''});
       p.objs.push(n);markDirty();Viewer.refresh(p);
     }
-  },()=>{box?.remove();if(o) History.revert();});
+  },()=>{box?.remove();if(o) History.revert(ent);});
 }
 function markTool(id,kind,key){
   Tools.add({id,label:MK[kind],icon:id,key,
@@ -6836,10 +6850,10 @@ function shapeTool(id,shape,key){
       if(st.dash) o.dash=true;
       if(st.opacity<1) o.opacity=st.opacity;
       if(!o.stroke&&!o.fill) o.stroke=CM_DEF.shape.stroke;
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
         let w=Math.abs(ev.clientX-x0),hh=Math.abs(ev.clientY-y0);
-        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         if(ev.shiftKey) w=hh=Math.max(w,hh);
         const C=clientToNative(v,(ev.clientX<x0?x0-w:x0)+w/2,(ev.clientY<y0?y0-hh:y0)+hh/2);
         o.w=Math.max(1,w/App.z);o.h=Math.max(1,hh/App.z);o.x=C.x-o.w/2;o.y=C.y-o.h/2;
@@ -6849,7 +6863,7 @@ function shapeTool(id,shape,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);keepInside(o,p);p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -6875,9 +6889,9 @@ function lineTool(id,arrow,key){
         if(snap){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
         return clientToNative(v,x0+dx,y0+dy);
       };
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
-        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         setLine(o,A,to(ev.clientX,ev.clientY,ev.shiftKey));
         paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);
       },()=>{
@@ -6885,7 +6899,7 @@ function lineTool(id,arrow,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);setLine(o,A,to(x0+72*App.z,y0,false));p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -6937,7 +6951,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
-    History.push('Draw');
+    History.push('Draw');const ent=History.undo.at(-1);
     if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);setInk(o,[pts]);}
     /* A joined drawing isn't touched until the release: the stroke being drawn is its own path in the drawing's SVG (user units: page points plus the viewBox's offset), so no point of the drawing moves while its box changes. It is merged into the drawing on release. */
     syncObjs(v);
@@ -6957,7 +6971,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       setInk(o,[...base,simplify(pts,0.35/App.z)]);
       markDirty();Viewer.refresh(p);bus.emit('geom');
       Pen.last={p:p.id,id:o.id,t:performance.now()};
-    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert();});
+    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert(ent);});
   }
 });
 
@@ -8793,14 +8807,14 @@ function redDown(e,hit,area){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
-  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
   if(!area&&!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{({x:x0,y:y0}=pin());
     if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';}
     if(mode==='text'){
       const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push('Mark for redaction');o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
+      if(!o){History.push('Mark for redaction');ent=History.undo.at(-1);o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
       else Object.assign(o,redFromQuads(Q.quads),{txt:Q.text.slice(0,500)});
       paintObj(v,o);
     }else{
@@ -8809,7 +8823,7 @@ function redDown(e,hit,area){
     }
   },()=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop(ent);Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect(),R=rotOf(p);
@@ -8820,7 +8834,7 @@ function redDown(e,hit,area){
       p.objs.push({id:uid('o'),type:'redact',x:C.x-w/2,y:C.y-hh/2,w,h:hh,rot:R?360-R:0});
       markDirty();Viewer.refresh(p);
     }
-  },()=>{box?.remove();if(o) History.revert();});
+  },()=>{box?.remove();if(o) History.revert(ent);});
 }
 for(const [id,label,icon,key,area] of [['redtext','Mark text','redText','t',false],['redarea','Mark area','redArea','a',true]]){
   Tools.add({id,label,icon,key,
@@ -13591,7 +13605,7 @@ function dragBox(e,hit,done){
   e.preventDefault();
   const mv=ev=>{if(ev.pointerId!==id) return;({x:x0,y:y0}=pin());Object.assign(box.style,{left:Math.min(x0,ev.clientX)+'px',top:Math.min(y0,ev.clientY)+'px',width:Math.abs(ev.clientX-x0)+'px',height:Math.abs(ev.clientY-y0)+'px'});};
   const unf=scrollFollow(e,mv);
-  const end=()=>{unf();BoxDrags.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
+  const end=()=>{unf();BoxDrags.delete(cancel);Drag.extra.delete(cancel);for(const t of ['pointermove','pointerup','pointercancel'])document.removeEventListener(t,t==='pointermove'?mv:t==='pointerup'?up:pc,true);document.removeEventListener('keydown',key,true);removeEventListener('blur',cancel);box.remove();};
   const up=ev=>{
     if(ev.pointerId!==id) return;
     ({x:x0,y:y0}=pin());end();
@@ -13602,7 +13616,7 @@ function dragBox(e,hit,done){
   const cancel=()=>end();
   const pc=ev=>{if(ev.pointerId===id) end();};
   const key=ev=>{if(ev.key==='Escape'){ev.preventDefault();end();}};
-  BoxDrags.add(cancel);
+  BoxDrags.add(cancel);Drag.extra.add(cancel);/* a document switch ends the box too (Drag.abortAll) */
   document.addEventListener('pointermove',mv,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',pc,true);document.addEventListener('keydown',key,true);addEventListener('blur',cancel);
 }
 
@@ -17058,10 +17072,12 @@ const Docs={
   async park(){
     const e=this.entry();
     if(!e||!App.pages.length) return false;
+    Drag.abortAll();/* a drag in flight undoes its change while its own document is still the front one */
     Mode.cur?.commit?.();
     for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
     if(this.entry()!==e||!App.pages.length) return false;/* another switch got in during the save */
+    Drag.abortAll();/* a drag may have started during the save */
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
@@ -17132,6 +17148,7 @@ const Docs={
       this.list.splice(this.list.indexOf(e),1);
     }else{
       if(this.busy()) return;
+      Drag.abortAll();
       Mode.cur?.commit?.();
       if(!(await this.closeOk())) return;
       if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
@@ -17640,6 +17657,18 @@ Home.chrome=function(){
   if(b){const on=this.on&&App.pages.length>0;b.hidden=!on;if(on){b.title=`Back to ${App.docName} (Esc)`;b.setAttribute('aria-label',`Back to ${App.docName}`);}}
 };
 Home.card=function(){Recent.render();};
+/* the line at the bottom of the home page: the version and the commit the page was built from (build.sh's stamp, FOLIO_COMMIT) */
+const folioCommit=()=>typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:'';
+Home.version=function(){
+  const el=$('#hver');if(!el) return;
+  const c=folioCommit();
+  el.textContent='Folio '+FOLIO_BUILD;
+  if(!c) return;
+  const s=document.createElement('span');
+  s.textContent=c;
+  s.title='Built from commit '+c.replace('+','')+(c.endsWith('+')?', with changes not yet committed':'');
+  el.append(' \u00b7 ',s);
+};
 /* Escape in a search with text clears it first */
 Home.esc=function(e){const f=e.target?.closest?.('#hfind');if(!f||!e.target.value) return false;e.target.value='';Recent.q='';Recent.render();return true;};
 Boot.push(()=>{
@@ -17655,6 +17684,7 @@ Boot.push(()=>{
   setTimeout(()=>Lib.purge(),4000);setInterval(()=>Lib.purge(),36e5);
   $('#hnav .hn[aria-current="page"]')?.addEventListener('click',()=>$('#hmain')?.scrollTo({top:0,behavior:'smooth'}));
   Home.chrome();
+  Home.version();
 });
 /* at home the key guard hands the list its keys */
 {const own0=Home.own;Home.own=e=>{if(e.target.closest?.('#hdocs')) Recent.key(e);else own0(e);};}
@@ -19063,7 +19093,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.4.2';
+const FOLIO_BUILD='v1.6.1';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -19210,7 +19240,7 @@ const Feedback={
     const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
-      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD,errors:FbErr.list,names};
+      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD+(folioCommit()?' ('+folioCommit()+')':''),errors:FbErr.list,names};
   },
   /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
   seen:new Set(),
@@ -19979,6 +20009,7 @@ bus.on('cmstyle',k=>{if(k==='eraser'&&Eraser.cur) Eraser.cur.R=Math.max(1,Eraser
 bus.on('prefs',k=>{if(k==='stylusOnly'&&App.tool==='eraser') Eraser.hint();});
 /* A document switch mid-drag: the drag ends without undoing (its history entry belongs to the parked document, which keeps the erase made so far) */
 bus.on('reset',()=>{if(Eraser.cur){Eraser.cur.dead=true;Drag.abort();}});
+Drag.pre.push(()=>{if(Eraser.cur) Eraser.cur.dead=true;});
 ToolOpts.add('eraser',{title:'Eraser',style:'eraser',controls:[
   {type:'range',key:'size',label:'Size',min:2,max:60,step:1,unit:' pt',presets:[4,8,16,32]},
   {type:'choice',key:'mode',label:'Erase',options:[['partial','Partial'],['whole','Whole stroke']],note:'A pen drawing already in the file, and ink from Chrome’s PDF pen, is erased whole.'},
