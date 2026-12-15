@@ -253,8 +253,12 @@ Suites: unit, server and browser part runs while working; the full browser suite
 - Fixtures: tests/browser/mkfontmatch.py (`make(D)`, called by one line at the end of page.py): fm-<name>.pdf for carlito, carlitob, caladea (decoded from twins.js), dejavu, greek (DejaVu with Greek and Cyrillic), arial, arialbd, calibri, cambriab, times (Windows fonts, FOLIO_WINFONTS overrides C:/Windows/Fonts), boldreg (arialbd renamed; BaseFont ArialMT), lm (Latin Modern via pikepdf), helv, timesstd, courier. Each page: heading y=740 (size 24), long line y=700 (size 16), two-font line y=660 (the font, then Times-Roman; Helvetica for timesstd). A missing font is reported and skipped (MISSING list returned), the smoke row must fail and say so.
 - Check of step 1: the unit rows fail under mutations (no offset search, no advance term, no tie-break, no coarse pass); docs/files.md lacked a table row for fontmatch.js, added.
 
+## Wrap-up (done)
+- Suites on the final code: unit 834 passed (816 + 18 new), server 64 passed, browser mode 3 1584 passed (1490 + 94 new), 0 failed, none known. FOLIO_PDFJS=5 parts 1, 2 and 3: 509, 839 and 238 passed, 0 failed.
+- Docs checked against the final code (decisions, status, files, model, extending, text-and-fonts, testing, README, tour); nothing missing. No new key.
+
 ## Next step
-Step 4 is done. Left for the main session: the full browser run (the group's section ran alone in a cut file and passed; unit 834 passed), merge prep.
+Opus review (main session)
 
 ## Gotchas
 - Google Fonts was reachable when measuring (Arimo, Tinos and Cousine loaded); the rows gated on it are skipped otherwise, and without them dejavu and lm still pass (their predicates accept Carlito and Caladea).
