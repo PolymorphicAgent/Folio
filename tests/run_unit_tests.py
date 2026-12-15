@@ -1781,7 +1781,54 @@ def build_stamp_checks():
             check('a bad FOLIO_COMMIT (' + v + ') fails the build', r.returncode == 1 and not os.path.exists(os.path.join(d, 'x.html')), r.stdout + r.stderr)
         r = subprocess.run([bash, 'build.sh', os.path.join(d, 'y.html')], cwd=ROOT, env=dict(os.environ, FOLIO_COMMIT='abcdef0+'), capture_output=True, text=True)
         check('a stamp with + is accepted and written', r.returncode == 0 and "const FOLIO_COMMIT='abcdef0+';" in open(os.path.join(d, 'y.html'), encoding='utf-8').read(), r.stderr)
+    build_git_checks(bash, check)
     return bad
+
+
+def build_git_checks(bash, check):
+    """build.sh's git path (no FOLIO_COMMIT), on a scratch repository made from copies of build.sh and src/: the stamp is HEAD's short
+    hash, an untracked file in src/ doesn't mark it, a changed input adds +, and the root folio.html is refused until everything is committed."""
+    import re, shutil
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copy(os.path.join(ROOT, 'build.sh'), d)
+        shutil.copytree(SRC, os.path.join(d, 'src'))
+        env = {k: v for k, v in os.environ.items() if k != 'FOLIO_COMMIT' and not k.startswith('GIT_')}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+
+        def git(*a):
+            return subprocess.run(['git', '-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false'] + list(a), cwd=d, env=env, capture_output=True, text=True)
+
+        def build(out):
+            r = subprocess.run([bash, 'build.sh', out], cwd=d, env=env, capture_output=True, text=True)
+            m = re.search(r"const FOLIO_COMMIT='([^']*)';", open(os.path.join(d, out), encoding='utf-8').read()) if r.returncode == 0 and os.path.exists(os.path.join(d, out)) else None
+            return r, (m.group(1) if m else None)
+        git('init', '-q')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'scratch')
+        head = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        check('scratch repository for the stamp checks has a commit', len(head) >= 7, git('log').stderr)
+        r, st = build('out.html')
+        check('without FOLIO_COMMIT the stamp is the short hash of HEAD', st == head, [st, head, r.stderr])
+        open(os.path.join(d, 'src', 'zz.js'), 'w', encoding='utf-8', newline='').write('// scratch\n')
+        r, st = build('out.html')
+        check('an untracked file in src/ does not mark the stamp', st == head, [st, head])
+        os.remove(os.path.join(d, 'src', 'zz.js'))
+        with open(os.path.join(d, 'src', 'core.js'), 'a', encoding='utf-8', newline='') as f:
+            f.write('// changed\n')
+        r, st = build('out.html')
+        check('a changed input adds + to the stamp', st == head + '+', [st, head])
+        open(os.path.join(d, 'folio.html'), 'w', encoding='utf-8', newline='').write('old release page\n')
+        git('add', 'folio.html')
+        git('commit', '-q', '-m', 'page')
+        head2 = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        r = subprocess.run([bash, 'build.sh', 'folio.html'], cwd=d, env=env, capture_output=True, text=True)
+        check('the root folio.html is refused while an input has uncommitted changes, and is left as it was', r.returncode != 0 and open(os.path.join(d, 'folio.html'), encoding='utf-8', newline='').read() == 'old release page\n', [r.returncode, r.stderr])
+        git('add', '-A')
+        git('commit', '-q', '-m', 'change')
+        head3 = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        r, st = build('folio.html')
+        check('once everything is committed the root folio.html builds, stamped with the new HEAD', r.returncode == 0 and st == head3 and head3 != head2, [r.returncode, st, head3, r.stderr])
+    return 0
 
 
 def main():
