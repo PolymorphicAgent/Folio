@@ -50,7 +50,9 @@ Suites: unit, server, deploy, browser part runs while working; the full suite in
 - B4 checked: part 3 passes (252) on the built tree; mutation (abortAll returning at once in dist) fails all 12 drag rows (240 passed, 12 failed); part 2 (M16) passed earlier (fix-checkpoint-2-p2.log).
 
 ## Next step
-Group B is done. Next: the Opus review and the full suites at the release. (B4 rows are in smoke.js before 'Stage 7 part 3' (pDg); confirm the text-width row passes in a part 3 run, then a mutation run (patch dist's `abortAll(){` to return at once) shows the rows fail. Then the Opus review. (Group A's part 3 browser run is recorded below if it finished.)
+Opus review (main session).
+
+Wrap-up done (2026-12-15, at bd561c9): unit 816 passed, server 64 passed, deploy 112 passed, browser mode 3 full run 1504 passed, 0 failed (none known); mode 5 part 3 (holds all new and changed checks) 252 passed. Docs checked against the final code: nothing missing.
 
 The lane (main session's workflow): group A, then group B, each with an independent check, then the suites and an Opus review.
 
