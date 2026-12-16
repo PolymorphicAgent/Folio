@@ -280,15 +280,17 @@ The lane's Opus review (helpers/v170_review.md in the main session's folder) uph
 
 ## Review round 2
 The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder) upheld five findings and four nits. The main session also added R20, an edit-colour bug from its browser check of v1.7.2: main has had it since stage 5c, and it is fixed here because this branch already changes keepLine. The findings and the main session's decisions are in its scratchpad file rv170_r2_fixes.md (the fix agents get its path).
-- [ ] R13 a timed-out run on fm-arial.pdf (no twin, so canAuto is true) applies nothing, in-session or late; deliver/autoApply spies see no partial result
-- [ ] R16 a row for the group's retry: the dialog open on a run still in cands() when the user's fonts change (no hold); fails with the fonts.js retry reverted
-- [ ] R17 fmOpen/apOpen/cgOpen skip a block on a missing fixture with one failing row named after it (shown in a scratch run)
-- [ ] R18 the "next edit runs again" check counts startRun calls
+- [x] R13 a timed-out run on fm-arial.pdf (no twin, so canAuto is true) applies nothing, in-session or late; deliver/autoApply spies see no partial result
+- [x] R16 a row for the group's retry: the dialog open on a run still in cands() when the user's fonts change (no hold); fails with the fonts.js retry reverted
+- [x] R17 fmOpen/apOpen/cgOpen skip a block on a missing fixture with one failing row named after it (shown in a scratch run)
+- [x] R18 the "next edit runs again" check counts startRun calls
 - [ ] R15 pick's `all` loop sets S.extra only for an edit that changed; rows: map only (fails without line 566), unchanged Use for all (no step); the R6 row checks App.fontMap
 - [ ] R20 edit colours: a pure block (inkColor, editColorAt), charColors skips whitespace, keepLine uses editColorAt; unit rows; browser rows that fail on the old code; a red-word control; docs
 - [ ] R14 text-and-fonts.md and the gHas comment state the width test as the code does
 - [ ] R19 testing.md (unit count), files.md (fmRange, fmInRange, the Edit colours block), FontMatch.loadMs in the test-hook lists
 - [ ] Suites (unit, server, browser mode 3) and docs; testing.md's Unit and Browser lines
 
+- Group A (round 2) done: R13 (a boldreg run with Arimo Italic stalled: partial, top row Arimo Bold not applied in the open editor or after it closes; spies on deliver/autoApply count 0), R16 (the group opened on a run still in cands(), fonts change, group follows; fails with the fonts.js retry reverted), R17 (fmHave in fmOpen/apOpen/cgOpen: one failing row per missing fixture, block skipped; scratch run with FOLIO_WINFONTS lacking calibri.ttf reached the end with only that row failing), R18 (startRun counted). With a mutated finish() (delivers a partial result) and the retry reverted, part 2 failed exactly the R13, R16 and spy rows (5 failed with the missing calibri row); unmutated part 2: 852 passed, 0 failed.
+
 ## Next step
-Review round 2, group A (R13, R16, R17, R18), then B (R15), C (R20) and D (R14, R19), then the suites; then the main session's Opus re-review.
+Review round 2, group B (R15), C (R20) and D (R14, R19), then the suites; then the main session's Opus re-review.
