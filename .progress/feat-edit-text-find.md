@@ -232,8 +232,17 @@ Round 2's re-review (helpers/v172_rereview2.md in the main session's folder) fou
 
 - Review round 3 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64, browser part 1 569 in mode 3 and 569 in mode 5; 0 failed, known failures none. Docs (decisions.md E7, pdf-output.md Apply, text-and-fonts.md) already match the round.
 
+## Review round 4
+Round 3's re-review (helpers/v172_rereview3.md in the main session's folder) upheld three small findings and two nits, each with an exact fix; the decisions are in the main session's scratchpad file rv172_r4_fixes.md.
+- [ ] R16 the R12 row: the second move lands after the box's page's hits are computed (a pageHits wrapper)
+- [ ] R17 typing marks the hits stale before the debounced search (input handler)
+- [ ] R18 the restoring branch cancels a run in flight (Find.tok++) before remap
+- [ ] R19 Find.soon does nothing once the bar is closed
+- [ ] R20 the document-switch row: a real switch, or the first-page check
+- [ ] Suites (unit, server, browser part 1 in both modes) and docs
+
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 4: group A (R16 to R20)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
