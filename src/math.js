@@ -1,0 +1,498 @@
+/* ===== Inline LaTeX (v1.9.0): $...$ in text objects and text boxes, typeset by MathJax on screen and drawn as paths in saved files =====
+   This file: the pure block (Pandoc's dollar rules, the cache key, ActualText, the SVG whitelist), then the browser part
+   (settings in memory, the loader, the cache). The layout, the paint wrapper, editing and the writer join it in later steps. */
+
+/* ===== Math (pure, unit-tested) ===== */
+/* MathJax's version, its output (svg), the packages left out, and Folio's own tree format (t1): in every cache key */
+const MJ_V='3.2.2/svg/-html-require-noundefined-newcommand-action/t1';
+const mathKey=(tex,disp)=>MJ_V+'|'+(disp?'D':'I')+'|'+tex;
+/* The ActualText hex of a formula's source (UTF-16BE with the byte order mark), and the operator that opens the span */
+function mathActualHex(src){let h='FEFF';const s=String(src);for(let i=0;i<s.length;i++) h+=s.charCodeAt(i).toString(16).toUpperCase().padStart(4,'0');return h;}
+const mathActual=src=>'/Span <</ActualText <'+mathActualHex(src)+'>>> BDC\n';
+
+/* Where TeX ends, scanning from `from` (to `lim`): the first unescaped `$` (`$$` for display) outside a {…} group, or a blank
+   line (which cancels any formula), else the end. A backslash escapes the next character, so `\$`, `\{` and `\}` count for nothing. */
+function mathScan(s,from,disp,lim=s.length){
+  let k=from,depth=0;
+  while(k<lim){
+    const c=s[k];
+    if(c==='\\'){k+=2;continue;}
+    if(c==='\n'){let m=k+1;while(s[m]===' '||s[m]==='\t'||s[m]==='\r') m++;if(s[m]==='\n') return {k,kind:'blank'};}
+    else if(c==='{') depth++;
+    else if(c==='}'){if(depth>0) depth--;}
+    else if(c==='$'&&depth===0&&(!disp||(s[k+1]==='$'&&k+1<lim))) return {k,kind:'dollar'};
+    k++;
+  }
+  return {k:lim,kind:'end',depth};
+}
+const mathWs=c=>c===' '||c==='\t'||c==='\n'||c==='\r';
+/* A formula that opens at the unescaped `$` at i (display first, then inline), as Pandoc reads it; null when there is none */
+function mathOpen(s,i){
+  if(s[i+1]==='$'){
+    const r=mathScan(s,i+2,true);
+    if(r.kind!=='dollar') return null;
+    let ta=i+2,tb=r.k;
+    while(ta<tb&&mathWs(s[ta])) ta++;
+    while(tb>ta&&mathWs(s[tb-1])) tb--;
+    return tb>ta?{k:'m',a:i,b:r.k+2,ta,tb,disp:true}:null;
+  }
+  const nx=s[i+1];
+  if(nx===undefined||mathWs(nx)) return null;
+  const r=mathScan(s,i+1,false);
+  if(r.kind!=='dollar') return null;
+  const k=r.k,af=s[k+1];
+  if(mathWs(s[k-1])||(af>='0'&&af<='9')) return null;
+  return {k:'m',a:i,b:k+1,ta:i+1,tb:k,disp:false};
+}
+const MATH_MEMO=new Map();
+/* The segments of a text in order, covering it: {k:'t',a,b} text, {k:'d',a,b} an escaped dollar (`\$`, shown as `$`),
+   {k:'m',a,b,ta,tb,disp} a formula (a..b with its delimiters, the TeX is text.slice(ta,tb)). Memoized for the last 200
+   texts: the result is shared, never change it. */
+function mathSegs(text){
+  text=String(text);
+  const hit=MATH_MEMO.get(text);
+  if(hit) return hit;
+  const n=text.length,out=[];
+  let ts=0,i=0;
+  const flush=e=>{if(e>ts) out.push({k:'t',a:ts,b:e});};
+  while(i<n){
+    const c=text[i];
+    if(c==='\\'){
+      let j=i;while(text[j]==='\\') j++;
+      if(text[j]==='$'&&(j-i)%2===1){flush(j-1);out.push({k:'d',a:j-1,b:j+1});i=j+1;ts=i;}
+      else i=j;
+      continue;
+    }
+    if(c==='$'){
+      const f=mathOpen(text,i);
+      if(f){flush(i);out.push(f);i=f.b;ts=i;continue;}
+    }
+    i++;
+  }
+  flush(n);
+  if(MATH_MEMO.size>=200) MATH_MEMO.delete(MATH_MEMO.keys().next().value);
+  MATH_MEMO.set(text,out);
+  return out;
+}
+/* For the preview: when the caret is not inside a formula, the formula being typed, {a,ta,tb:caret,disp}, if the nearest
+   `$` before the caret opens one that nothing has ended yet (no closing `$`, no blank line); else null */
+function mathOpenAt(text,caret){
+  text=String(text);
+  const segs=mathSegs(text);
+  if(segs.some(s=>s.k==='m'&&s.a<caret&&caret<s.b)) return null;
+  const free=c=>segs.some(s=>s.k==='t'&&s.a<=c&&c<s.b);
+  let tried=0;
+  for(let c=Math.min(caret,text.length)-1;c>=0&&tried<8;c--){
+    if(text[c]!=='$'||!free(c)) continue;
+    tried++;
+    if(text[c-1]==='$'&&free(c-1)&&c-1>=0&&text[c-2]!=='\\') continue;/* the second half of a `$$`: the first decides */
+    const disp=text[c+1]==='$'&&c+1<caret;
+    const from=c+(disp?2:1);
+    if(from>=caret) continue;
+    if(!disp&&mathWs(text[c+1])) continue;
+    if(mathScan(text,from,disp,caret).kind!=='end') return null;
+    let ta=from;while(ta<caret&&mathWs(text[ta])) ta++;
+    return {a:c,ta,tb:caret,disp};
+  }
+  return null;
+}
+/* [a, b) ranges, each widened to the whole formula or `\$` it touches, merged and sorted */
+function mathWiden(text,R){
+  const S=mathSegs(text).filter(s=>s.k!=='t');
+  const W=R.map(([a,b])=>{
+    let lo=a,hi=b;
+    for(const s of S) if(a===b?(s.a<a&&a<s.b):(a<s.b&&b>s.a)){lo=Math.min(lo,s.a);hi=Math.max(hi,s.b);}
+    return [lo,hi];
+  }).sort((x,y)=>x[0]-y[0]||x[1]-y[1]),M=[];
+  for(const r of W){const L=M[M.length-1];if(L&&r[0]<=L[1]) L[1]=Math.max(L[1],r[1]);else M.push([...r]);}
+  return M;
+}
+
+/* The whitelist: MathJax's SVG tree [tag, {attrs}, ...children] is rebuilt from what is known to be safe and drawable, and
+   what is left out is listed in `lost`. Names that mean nothing for drawing are dropped without a mention. */
+const MJ_TAGS=new Set(['svg','g','path','rect','line','polyline','polygon','ellipse','circle','text']);
+const MJ_GEO={svg:['x','y','width','height'],g:[],path:[],rect:['x','y','width','height','rx','ry'],line:['x1','y1','x2','y2'],polyline:[],polygon:[],
+  ellipse:['cx','cy','rx','ry'],circle:['cx','cy','r'],text:['x','y']};
+const MJ_IGN=/^(data-(?!variant$).*|class|id|style|role|aria-.*|focusable|xmlns(:.*)?|pointer-events|title)$/;
+const MJ_NUMRX=/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?$/i;
+const mjNum=v=>{
+  if(typeof v==='string'&&MJ_NUMRX.test(v.trim())) v=parseFloat(v);
+  return typeof v==='number'&&isFinite(v)&&Math.abs(v)<=1e6?v:undefined;
+};
+const mjNums=(v,min,max)=>{
+  const a=Array.isArray(v)?v:typeof v==='string'&&/^[-+0-9.eE,\s]*$/.test(v)?v.trim().split(/[\s,]+/).filter(Boolean).map(Number):null;
+  return a&&a.length>=min&&a.length<=max&&a.every(n=>typeof n==='number'&&isFinite(n)&&Math.abs(n)<=1e6)?a:null;
+};
+const MJ_TRN={translate:[1,2],scale:[1,2],rotate:[1,3],matrix:[6,6]};
+/* a transform list of translate, scale, rotate and matrix with numbers, as given; null when anything else */
+function mjTransform(v){
+  if(typeof v!=='string'||v.length>2000) return null;
+  const s=v.trim(),re=/\s*(translate|scale|rotate|matrix)\(([^()]*)\)\s*,?/y;
+  let p=0;
+  while(p<s.length){
+    re.lastIndex=p;
+    const m=re.exec(s);
+    if(!m) return null;
+    const n=mjNums(m[2],MJ_TRN[m[1]][0],MJ_TRN[m[1]][1]);
+    if(!n||(m[1]==='rotate'&&n.length===2)) return null;
+    p=re.lastIndex;
+  }
+  return s;
+}
+function mjColor(v){
+  if(typeof v!=='string') return undefined;
+  const t=v.trim();
+  if(/^currentcolor$/i.test(t)) return 'currentColor';
+  if(t==='none') return 'none';
+  if(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(t)) return t.toLowerCase();
+  if(/^rgba?\(\s*[\d.]+%?\s*[, ]\s*[\d.]+%?\s*[, ]\s*[\d.]+%?\s*([,/]\s*[\d.]+%?\s*)?\)$/i.test(t)) return t;
+  return undefined;
+}
+function mjViewBox(v){const n=mjNums(v,4,4);return n?n.join(' '):undefined;}
+const MJ_PAR=/^(none|x(Min|Mid|Max)Y(Min|Mid|Max))(\s+(meet|slice))?$/;
+/* one attribute of an element: the cleaned value, or undefined when it is not allowed */
+function mjAttr(tag,k,v){
+  if(MJ_GEO[tag].includes(k)) return mjNum(v);
+  switch(k){
+    case 'transform': return mjTransform(v)??undefined;
+    case 'fill': case 'stroke': return mjColor(v);
+    case 'stroke-width': return mjNum(v);
+    case 'stroke-linecap': return ['butt','round','square'].includes(v)?v:undefined;
+    case 'stroke-linejoin': return ['miter','round','bevel'].includes(v)?v:undefined;
+    case 'stroke-dasharray': {if(v==='none') return 'none';const n=mjNums(typeof v==='number'?[v]:v,1,16);return n?n.join(','):undefined;}
+    case 'd': return tag==='path'&&typeof v==='string'&&v.length<=2e6&&/^[MLHVCSQTAZmlhvcsqtaz0-9.eE+\-,\s]*$/.test(v)?v:undefined;
+    case 'points': {if(tag!=='polyline'&&tag!=='polygon') return undefined;const n=mjNums(v,0,1e5);return n&&n.length%2===0?n.join(' '):undefined;}
+    case 'viewBox': return tag==='svg'?mjViewBox(v):undefined;
+    case 'preserveAspectRatio': return tag==='svg'&&typeof v==='string'&&MJ_PAR.test(v.trim())?v.trim():undefined;
+    case 'font-size': return tag==='text'?mjNum(v):undefined;
+    case 'font-family': return tag==='text'?(['serif','sans-serif','monospace','cursive','fantasy'].includes(String(v).trim())?String(v).trim():'serif'):undefined;
+    case 'font-weight': return tag==='text'&&(['normal','bold','bolder','lighter'].includes(String(v))||/^[1-9]00$/.test(String(v)))?String(v):undefined;
+    case 'font-style': return tag==='text'&&['normal','italic','oblique'].includes(String(v))?String(v):undefined;
+    case 'data-variant': return tag==='text'&&typeof v==='string'&&/^[\w-]{1,40}$/.test(v)?v:undefined;
+  }
+  return undefined;
+}
+/* The whitelisted copy of a MathJax tree: {t, lost}. t is null when the root isn't an svg or the tree is past the limits
+   (depth 64, 50,000 nodes). lost lists what was dropped (a tag's name, or '@' and an attribute's name), without the ignorable. */
+function mjClean(tree){
+  const lost=new Set();
+  let nodes=0,over=false;
+  const walk=(n,depth)=>{
+    if(over) return null;
+    if(++nodes>50000||depth>64){over=true;return null;}
+    if(!Array.isArray(n)||typeof n[0]!=='string'){lost.add('node');return null;}
+    const tag=n[0],at=n[1]&&typeof n[1]==='object'&&!Array.isArray(n[1])?n[1]:{};
+    if(tag==='title') return null;
+    if(!MJ_TAGS.has(tag)){lost.add(tag);return null;}
+    const out={};
+    for(const k of Object.keys(at)){
+      if(depth===0&&tag==='svg'&&(k==='width'||k==='height')) continue;
+      const v=mjAttr(tag,k,at[k]);
+      if(v!==undefined) out[k]=v;
+      else if(!MJ_IGN.test(k)) lost.add('@'+k);
+    }
+    const kids=[];
+    for(let i=2;i<n.length;i++){
+      const c=n[i];
+      if(typeof c==='string'){
+        if(tag==='text'){if(c.length>1000) lost.add('#text');else kids.push(c);}
+        else if(c.trim()) lost.add('#text');
+      }else{const w=walk(c,depth+1);if(w) kids.push(w);}
+    }
+    return [tag,out,...kids];
+  };
+  const t=Array.isArray(tree)&&tree[0]==='svg'?walk(tree,0):null;
+  if(!Array.isArray(tree)||tree[0]!=='svg') lost.add('root');
+  if(over) lost.add('limits');
+  return {t:over?null:t,lost:[...lost]};
+}
+/* ===== end of math ===== */
+
+/* ===== Settings in memory, the editor's source object, mathFor ===== */
+/* Typeset math (default on) and Typeset $…$ in new text (default on): read once, because layoutText asks on every call */
+const MathPrefs={
+  on:Prefs.get('mathOn',true)!==false,
+  newOn:Prefs.get('mathNew',true)!==false,
+  /* a changed setting: written, kept, announced; "Typeset math" also refits every text of the open document */
+  set(k,v){
+    Prefs.set(k,v);
+    if(k==='mathOn'){const was=this.on;this.on=!!v;if(was!==this.on) mathRefitAll();}
+    else if(k==='mathNew') this.newOn=!!v;
+    bus.emit('prefs',k);
+  },
+  /* after a backup came back: the same values read again, without writing */
+  reread(){
+    const on=Prefs.get('mathOn',true)!==false;
+    this.newOn=Prefs.get('mathNew',true)!==false;
+    if(on!==this.on){this.on=on;mathRefitAll();}
+    bus.emit('prefs','mathOn');
+  }
+};
+/* the text object whose source is being edited: mathFor is false for it, so the textarea and the painted lines match */
+const MathEdit={src:null};
+/* The one test everything uses: this text object is laid out and drawn as math. Only text with a formula or a `\$` takes the
+   math path, so prices like "Total $5" keep the old one. */
+function mathFor(o){
+  return o.type==='text'&&o.math===true&&!o.patch&&MathPrefs.on&&o!==MathEdit.src&&typeof o.text==='string'&&o.text.includes('$')
+    &&mathSegs(o.text).some(s=>s.k!=='t');
+}
+/* text objects with a formula, or `\$`, of the open document */
+function mathObjs(){
+  const out=[];
+  for(const p of App.pages) for(const o of p.objs) if(o.type==='text'&&o.math===true&&!o.patch&&typeof o.text==='string'&&o.text.includes('$')) out.push([p,o]);
+  return out;
+}
+function mathRefitAll(){try{refitAll();}catch(e){}}
+/* Refit math objects without a History step or a change mark (as for a font arriving): every one, or those `want` says */
+function refitMath(want){
+  try{
+    if(!App.pages.length) return;
+    const pg=new Set();
+    for(const [p,o] of mathObjs()) if(!want||want(o)){fitText(o);pg.add(p);}
+    for(const p of pg) Viewer.refresh(p);
+    if(pg.size){if(TextEdit.on) TextEdit.style();Overlay.update();}
+  }catch(e){}
+}
+bus.on('doc',()=>refitMath());
+bus.on('restore',()=>refitMath());
+bus.on('reset',()=>{MathEdit.src=null;});
+{const ap0=Backup.applyPrefs;Backup.applyPrefs=function(){const r=ap0.apply(this,arguments);try{MathPrefs.reread();}catch(e){}return r;};}
+
+/* ===== Loading MathJax ===== */
+const MATHJAX_URLS=['https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js','https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js'];
+/* a promise that fails after ms (and lets go of its timer when p settles first) */
+function mjRace(p,ms){
+  let t;
+  return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('timeout')),ms);})]).finally(()=>clearTimeout(t));
+}
+/* MathJax is fetched only when a formula needs it (MathCache.need), as text with an abort, and run once from a blob: script.
+   A hung network can make one address wait 20 s, so a total failure can take 40 s. A second copy of MathJax breaks it for the
+   page (it throws, and typesetting hangs), so once a copy has run and isn't ready, math stays off for the session. A failure
+   is remembered for 30 s (`win`): the formulas show as typed, then they ask again. */
+const MathJaxLoad={
+  p:null,failAt:0,win:30000,ms:20000,timer:0,toasted:false,dead:false,cfg:false,
+  ready(){const M=window.MathJax;return !!M&&typeof M.tex2svgPromise==='function';},
+  /* true while formulas show as typed because MathJax can't be had now */
+  off(){return this.dead||(this.failAt>0&&Date.now()-this.failAt<this.win);},
+  get(){
+    if(this.ready()) return Promise.resolve(window.MathJax);
+    if(this.off()) return Promise.reject(new Error('off'));
+    if(!this.p) this.p=this.load().then(m=>{this.toasted=false;return m;},e=>{this.fail();throw e;});
+    return this.p;
+  },
+  async load(){
+    if(!this.cfg&&!(window.MathJax&&window.MathJax.version)){
+      window.MathJax={startup:{typeset:false},svg:{fontCache:'none'},options:{enableMenu:false},tex:{packages:{'[-]':['html','require','noundefined','newcommand','action']}}};
+      this.cfg=true;
+    }
+    for(const url of MATHJAX_URLS){
+      if(window.MathJax&&window.MathJax.version) break;/* a copy has run: never a second one */
+      const t0=Date.now(),ac=new AbortController(),tm=setTimeout(()=>ac.abort(),this.ms);
+      let text;
+      try{
+        const r=await fetch(url,{signal:ac.signal,credentials:'omit'});
+        if(!r.ok) throw new Error('http');
+        text=await r.text();
+      }catch(e){continue;}finally{clearTimeout(tm);}
+      /* a blob: script, not inline text: an error inside inline code would carry the page's own file name */
+      const u=URL.createObjectURL(new Blob([text],{type:'text/javascript'}));
+      try{
+        await new Promise((ok,bad)=>{const s=document.createElement('script');s.src=u;s.onload=()=>{s.remove();ok();};s.onerror=()=>{s.remove();bad(new Error('script'));};document.head.append(s);});
+      }catch(e){continue;}finally{URL.revokeObjectURL(u);}
+      try{await mjRace(Promise.resolve(window.MathJax.startup.promise),Math.max(1000,this.ms-(Date.now()-t0)));}catch(e){}
+      if(this.ready()) return window.MathJax;
+      break;
+    }
+    if(window.MathJax&&window.MathJax.version) this.dead=true;
+    throw new Error('unavailable');
+  },
+  fail(){
+    this.p=null;this.failAt=Date.now();
+    MathCache.drop();
+    MathCache.refitMissing();
+    if(!this.toasted){this.toasted=true;try{toast('Math couldn’t be loaded, so formulas show as typed.');}catch(e){}}
+    clearTimeout(this.timer);
+    if(!this.dead) this.timer=setTimeout(()=>{this.timer=0;MathCache.refitMissing();},this.win);
+  }
+};
+
+/* ===== Typesetting and the cache ===== */
+/* MathJax's own stylesheet isn't in Folio's page, so what its rules say for the elements it draws is written into the tree
+   (fill, stroke and the stroke's width, dashes and caps), read from MathJax.svgStylesheet() once */
+let MJ_RULES=null,mjCx=null,mjPx=null;
+function mjRules(){
+  if(MJ_RULES) return MJ_RULES;
+  let txt='';
+  try{txt=window.MathJax.svgStylesheet().textContent||'';}catch(e){}
+  const rules=[],keep=/^(fill|stroke|stroke-width|stroke-dasharray|stroke-linecap|stroke-linejoin)$/;
+  for(const m of txt.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
+    const decl={};let n=0;
+    for(const d of m[2].split(';')){const i=d.indexOf(':');if(i<0) continue;const k=d.slice(0,i).trim();if(keep.test(k)){decl[k]=d.slice(i+1).trim();n++;}}
+    if(n) rules.push({sels:m[1].split(',').map(s=>s.trim()).filter(Boolean),decl});
+  }
+  if(txt) MJ_RULES=rules;
+  return rules;
+}
+const mjVal=s=>{const t=String(s).trim();return MJ_NUMRX.test(t)?parseFloat(t):t;};
+/* a paint as 'currentColor', 'none', '#rrggbb' or 'rgba(r, g, b, a)': the browser's own reading through a canvas, with two
+   sentinels to tell an invalid color from one that equals the sentinel; transparent becomes 'none', an invalid one currentColor */
+function mjPaint(c){
+  if(typeof c!=='string') return 'currentColor';
+  const t=c.trim();
+  if(/^currentcolor$/i.test(t)) return 'currentColor';
+  if(t==='none') return 'none';
+  try{
+    const x=mjCx||(mjCx=document.createElement('canvas').getContext('2d'));
+    x.fillStyle='#010203';x.fillStyle=t;let v=x.fillStyle;
+    if(v==='#010203'){x.fillStyle='#040506';x.fillStyle=t;v=x.fillStyle;if(v==='#040506') return 'currentColor';}
+    if(!/^#[0-9a-f]{6}$/i.test(v)&&!/^rgba\(/.test(v)){/* a form like color(srgb …) or oklch(…): its pixel */
+      const y=mjPx||(mjPx=(()=>{const cv=document.createElement('canvas');cv.width=cv.height=1;return cv.getContext('2d',{willReadFrequently:true});})());
+      y.clearRect(0,0,1,1);y.fillStyle=v;y.fillRect(0,0,1,1);
+      const d=y.getImageData(0,0,1,1).data;
+      v=d[3]===255?'#'+[d[0],d[1],d[2]].map(n=>n.toString(16).padStart(2,'0')).join(''):`rgba(${d[0]}, ${d[1]}, ${d[2]}, ${+(d[3]/255).toFixed(3)})`;
+    }
+    const m=/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/.exec(v);
+    if(m&&parseFloat(m[1])===0) return 'none';
+    return v.toLowerCase();
+  }catch(e){return 'currentColor';}
+}
+/* MathJax's SVG element as the raw tree [tag, {attrs}, ...children] (a text element's content as its one string child):
+   numbers as numbers, MathJax's stylesheet and inline style resolved into attributes, colors read by the browser */
+function mjTree(svg){
+  const rules=mjRules(),PROPS=['fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin'];
+  const one=(el,depth)=>{
+    const at={};
+    for(const a of el.attributes) at[a.name]=mjVal(a.value);
+    for(const r of rules){
+      let hit=false;
+      for(const s of r.sels){try{if(el.matches(s)){hit=true;break;}}catch(e){}}
+      if(hit) for(const k in r.decl) at[k]=mjVal(r.decl[k]);
+    }
+    const st=el.getAttribute('style');
+    if(st) for(const d of st.split(';')){const i=d.indexOf(':');if(i<0) continue;const k=d.slice(0,i).trim();if(PROPS.includes(k)) at[k]=mjVal(d.slice(i+1));}
+    for(const k of ['fill','stroke']) if(k in at) at[k]=mjPaint(String(at[k]));
+    if('viewBox' in at) at.viewBox=el.getAttribute('viewBox');
+    const tag=el.localName,out=[tag,at];
+    if(tag==='text') out.push(el.textContent);
+    else if(depth<200) for(const c of el.children) out.push(one(c,depth+1));
+    return out;
+  };
+  return one(svg,0);
+}
+function mjTimeout(){return {err:'Folio couldn’t typeset this formula.',tr:1};}
+/* The cache of typeset formulas, by mathKey: {w,a,d,t} (width, height above and depth below the baseline in em, and the cleaned
+   tree), {err} (a TeX error or a formula Folio can't draw: kept), or {err,tr:1} (MathJax threw or didn't answer: this session
+   only). Not on App, not in History: a formula is typeset again when it's missing. */
+const MathCache={
+  seq:0,map:new Map(),old:new Map(),prev:new Map(),queue:[],queued:new Map(),running:false,landed:new Set(),landedPrev:false,lt:0,
+  /* the entry for a formula; preview lookups see the preview entries too, other lookups promote one into the main map; an entry
+     of an older MathJax_V with the same tree format stands in until the new one lands */
+  get(tex,disp,o){
+    const k=mathKey(tex,disp);
+    let e=this.map.get(k);
+    if(e) return e;
+    e=this.prev.get(k);
+    if(e){
+      if(o&&o.preview){this.prev.delete(k);this.prev.set(k,e);}
+      else{this.prev.delete(k);this.map.set(k,e);}
+      return e;
+    }
+    return this.old.get((disp?'D':'I')+'|'+tex)||null;
+  },
+  /* queue a formula that has no entry; the queue typesets one at a time */
+  need(tex,disp,o){
+    const pv=!!(o&&o.preview),k=mathKey(tex,disp);
+    if(this.map.has(k)||(pv&&this.prev.has(k))) return;
+    if(!pv&&this.old.has((disp?'D':'I')+'|'+tex)&&!MathJaxLoad.ready()) return;/* an older entry stands: MathJax isn't loaded just for that */
+    const q=this.queued.get(k);
+    if(q){if(!pv) q.preview=false;return;}
+    const it={k,tex,disp,preview:pv};
+    this.queue.push(it);this.queued.set(k,it);
+    this.pump();
+  },
+  async pump(){
+    if(this.running) return;
+    this.running=true;
+    try{
+      while(this.queue.length){
+        const it=this.queue.shift();
+        let mj;
+        try{mj=await MathJaxLoad.get();}catch(e){this.queued.delete(it.k);this.drop();break;}
+        let ent;
+        try{
+          mj.texReset();
+          ent=this.make(await mjRace(mj.tex2svgPromise(it.tex,{display:it.disp}),10000));
+        }catch(e){ent=mjTimeout();}
+        this.queued.delete(it.k);
+        ent.id=++this.seq;
+        this.put(it.k,ent,it.preview);
+        await new Promise(r=>setTimeout(r,0));/* a macrotask between formulas: input and frames go on */
+      }
+    }catch(e){}
+    finally{this.running=false;}
+  },
+  put(k,ent,preview){
+    if(preview){
+      this.prev.delete(k);this.prev.set(k,ent);
+      while(this.prev.size>40) this.prev.delete(this.prev.keys().next().value);
+      this.landedPrev=true;
+    }else{this.map.set(k,ent);this.landed.add(k);}
+    this.land();
+  },
+  /* an entry from MathJax's container node */
+  make(node){
+    const bad={err:'Folio can’t draw part of this formula.'};
+    const svg=node&&node.querySelector&&node.querySelector('svg');
+    if(!svg) return bad;
+    const me=svg.querySelector('[data-mml-node="merror"]');
+    if(me) return {err:String(me.getAttribute('data-mjx-error')||me.getAttribute('title')||'This formula has an error.').slice(0,500)};
+    const c=mjClean(mjTree(svg));
+    if(!c.t||c.lost.length) return bad;
+    const vb=String(c.t[1].viewBox||'').split(' ').map(Number);
+    if(vb.length!==4||!vb.every(isFinite)) return bad;
+    const w=vb[2]/1000,a=-vb[1]/1000,d=(vb[3]+vb[1])/1000;
+    if(![w,a,d].every(isFinite)||w<0) return bad;
+    return {w,a,d,t:c.t};
+  },
+  /* entries land in batches: the objects that use them are laid out again, as a font arriving does (no History step, no change mark) */
+  land(){
+    if(this.lt) return;
+    this.lt=setTimeout(()=>{
+      this.lt=0;
+      const L=this.landed,pv=this.landedPrev;
+      this.landed=new Set();this.landedPrev=false;
+      try{
+        if(L.size) refitMath(o=>mathSegs(o.text).some(s=>s.k==='m'&&L.has(mathKey(o.text.slice(s.ta,s.tb),s.disp))));
+        else if(pv) Overlay.update();
+      }catch(e){}
+    },30);
+  },
+  /* a failed load: nothing is waiting for MathJax any more */
+  drop(){this.queue.length=0;this.queued.clear();},
+  /* objects with a formula that has no entry are laid out again (they show as typed, or ask again) */
+  refitMissing(){refitMath(o=>mathSegs(o.text).some(s=>s.k==='m'&&!this.get(o.text.slice(s.ta,s.tb),s.disp)));},
+  /* the entries of a library state (untrusted: a backup can come from anywhere): each is checked on its own and skipped when wrong */
+  load(m){
+    if(!m||typeof m!=='object'||Array.isArray(m)) return;
+    let n=0;
+    for(const k of Object.keys(m)){
+      if(++n>5000) break;
+      try{
+        const km=/^([^|]{1,200})\|([DI])\|/.exec(k),e=m[k];
+        if(!km||k.length>20000||!/\/t1$/.test(km[1])||!e||typeof e!=='object') continue;
+        let ent;
+        if(typeof e.err==='string'){if(e.err.length>500||e.tr) continue;ent={err:e.err};}
+        else{
+          const {w,a,d}=e;
+          if(![w,a,d].every(v=>typeof v==='number'&&isFinite(v))||w<0||w>1000||Math.abs(a)>1000||Math.abs(d)>1000||!Array.isArray(e.t)) continue;
+          const c=mjClean(e.t);
+          if(!c.t||c.lost.length) continue;
+          ent={w,a,d,t:c.t};
+        }
+        ent.id=++this.seq;
+        if(km[1]===MJ_V){if(!this.map.has(k)) this.map.set(k,ent);}
+        else this.old.set(km[2]+'|'+k.slice(km[0].length),ent);
+      }catch(x){}
+    }
+  }
+};

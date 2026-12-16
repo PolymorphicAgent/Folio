@@ -153,6 +153,7 @@ def build_harness():
         between(read('home.js'), '/* ===== Home page lists (pure', '/* ===== end of home page lists'),
         between(read('docs.js'), '/* ===== Tab math (pure', '/* ===== end of tab math'),
         between(read('tour.js'), '/* ===== Tour text (pure', '/* ===== end of tour text'),
+        between(read('math.js'), '/* ===== Math (pure', '/* ===== end of math'),
         between(read('backup.js'), '/* ===== Backup files (pure', '/* ===== end of backup files'),
         between(read('protect.js'), '/* ===== PDF encryption (pure', '/* ===== end of PDF encryption'),
         between(read('protect.js'), '/* ===== PDF decryption (pure', '/* ===== end of PDF decryption'),
@@ -1743,6 +1744,63 @@ LATER.push((async()=>{
   const K=await r6Keys(pwBytes('same'),pwBytes('same'),-4),S={R:6,V:5,U:K.U,O:K.O,UE:K.UE,OE:K.OE},a=await secKey(S,'same'),o=await secKey(V6,'Folio-o'),oo=await secKey(V6,'Folio-o',true);
   ok('a password that is both the owner’s and the user’s (Folio’s own files without limits) gives full rights and is the open password too',a?.auth==='owner'&&a.user==='same'&&o?.auth==='owner'&&o.user===undefined&&oo?.auth==='owner');
 })().catch(e=>ok('the both-passwords check ran',false,String(e))));
+
+// --- v1.9.0 Inline LaTeX: Pandoc's dollar rules, the cache key, ActualText, the SVG whitelist, svgPathOps T and the matrix
+{const F=t=>mathSegs(t).filter(s=>s.k==='m').map(s=>t.slice(s.ta,s.tb)).join('¦'),cov=t=>{let p=0;for(const s of mathSegs(t)){if(s.a!==p||s.b<=s.a) return false;p=s.b;}return p===t.length;},K=t=>mathSegs(t).map(s=>s.k).join('');
+ ok('mathSegs: plain text is one text segment, and every case covers the whole text in order',K('plain text')==='t'&&K('')===''&&['$x$','a $x$ b','\\$a','$$x$$ y','$5 and $10','$a\n\nb$','x\\\\$y$'].every(cov));
+ ok('mathSegs: $x$',F('$x$')==='x'&&JSON.stringify(mathSegs('a $x$ b').find(s=>s.k==='m'))===JSON.stringify({k:'m',a:2,b:5,ta:3,tb:4,disp:false}));
+ ok('mathSegs: "$5 and $10" and "$20,000 and $30,000" are text, as in Pandoc',F('$5 and $10')===''&&F('$20,000 and $30,000')===''&&K('$5 and $10')==='t');
+ ok('mathSegs: "It costs $5, and $x^2$ is math" holds only x^2; "Pay $5 or $x$" only x',F('It costs $5, and $x^2$ is math')==='x^2'&&F('Pay $5 or $x$')==='x');
+ ok('mathSegs: "$x $y$" holds only y; "$a$5 $b$" only b',F('$x $y$')==='y'&&F('$a$5 $b$')==='b');
+ ok('mathSegs: a space after the opener or before the closer, and a digit after the closer, make no formula',F('$ x$')===''&&F('$x $')===''&&F('$x$5')===''&&F('$x$ $y$')==='x¦y');
+ ok('mathSegs: an escaped dollar outside a formula is its own segment and opens nothing',K('a \\$5 b')==='tdt'&&F('a \\$5 and $x$')==='x'&&mathSegs('a \\$5')[1].a===2&&mathSegs('a \\$5')[1].b===4);
+ ok('mathSegs: an escaped dollar inside a formula is TeX and never closes it',F('$a\\$b$')==='a\\$b'&&F('$\\text{\\$}$')==='\\text{\\$}');
+ ok('mathSegs: an even run of backslashes does not escape: \\\\$x$ is a formula',F('\\\\$x$')==='x'&&K('\\\\$x$')==='tm');
+ ok('mathSegs: a {…} group is opaque, so a $ inside it does not close',F('$\\text{a $b$ c}$')==='\\text{a $b$ c}'&&mathSegs('$\\text{a $b$ c}$').filter(s=>s.k==='m').length===1);
+ ok('mathSegs: \\{ and \\} do not count as a group, an extra } is ignored, an open group fails the attempt',F('$\\{ a$')==='\\{ a'&&F('$a}$')==='a}'&&F('$\\frac{$')===''&&K('$\\frac{$')==='t');
+ ok('mathSegs: $$x$$, with spaces, and across single newlines; ta and tb leave the blanks out',(t=>{const s=mathSegs(t)[0];return s.k==='m'&&s.disp&&t.slice(s.ta,s.tb)==='x'&&s.a===0&&s.b===t.length;})('$$ x $$')&&F('$$\nx\n$$')==='x'&&mathSegs('$$\nx\n$$')[0].disp);
+ ok('mathSegs: $$$$ is text; $$x$ is a $ and the formula x',K('$$$$')==='t'&&K('$$x$')==='tm'&&F('$$x$')==='x'&&mathSegs('$$x$')[0].b===1);
+ ok('mathSegs: display, then the first later $$ closes; an empty or unclosed one is text',F('a $$x$$ b')==='x'&&K('$$ $$')==='t'&&K('$$x')==='t');
+ ok('mathSegs: a blank line cancels an opening of either kind, also inside braces',F('$a\n\nb$')===''&&F('$$a\n \nb$$')===''&&F('$\\frac{a\n\nb}{c}$')===''&&F('$$\\frac{a\n\nb}$$')==='');
+ ok('mathSegs: a single newline may be inside a formula',F('$a\nb$')==='a\nb'&&F('$$a\nb$$')==='a\nb');
+ ok('mathSegs: unclosed openers are text',F('a $x')===''&&F('a $$x')===''&&F('$')===''&&F('$$')==='');
+ ok('mathSegs: several formulas, display flags in order',F('$a$ and $$b$$ and $c$')==='a¦b¦c'&&mathSegs('$a$ and $$b$$ and $c$').filter(s=>s.k==='m').map(s=>s.disp?'D':'I').join('')==='IDI');
+ ok('mathSegs: the memo returns the same array for the same text',mathSegs('$q$')===mathSegs('$q$')&&mathSegs('$q$')!==mathSegs('$r$'));
+ {const o=mathOpenAt('a $x^2',6);ok('mathOpenAt: an opener with TeX so far',!!o&&o.a===2&&o.ta===3&&o.tb===6&&!o.disp,o);}
+ {const o=mathOpenAt('$$ x',4);ok('mathOpenAt: a display opener, the blanks left out',!!o&&o.a===0&&o.ta===3&&o.disp,o);}
+ ok('mathOpenAt: "$5 and $10" is an opener at the second $ (the preview refuses digits)',mathOpenAt('$5 and $10',10)?.a===7);
+ ok('mathOpenAt: none inside a formula, after a closer, across a blank line, after an escaped dollar',mathOpenAt('$x^2$',3)===null&&mathOpenAt('$x$ and ',8)===null&&mathOpenAt('$a\n\nb',5)===null&&mathOpenAt('a \\$x',5)===null&&mathOpenAt('plain',5)===null);
+ ok('mathOpenAt: a formula after another formula',mathOpenAt('$x$ $y',6)?.a===4);
+ ok('mathWiden: a range inside a formula takes the whole formula, one touching its edge does not',JSON.stringify(mathWiden('a $x^2$ b',[[4,5]]))==='[[2,7]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[7,8]]))==='[[7,8]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[4,4]]))==='[[2,7]]');
+ ok('mathWiden: an escaped dollar widens to backslash and dollar; ranges in one formula merge; others are kept',JSON.stringify(mathWiden('a \\$5',[[3,5]]))==='[[2,5]]'&&JSON.stringify(mathWiden('$a$ b $c$',[[1,2],[2,3],[5,6]]))==='[[0,3],[5,6]]'&&JSON.stringify(mathWiden('plain',[[1,3]]))==='[[1,3]]');
+ ok('mathKey: inline and display differ, the version is in it, and so is the TeX',mathKey('x',true)!==mathKey('x',false)&&mathKey('x',true)===MJ_V+'|D|x'&&mathKey('x^2',false)===MJ_V+'|I|x^2'&&/\/t1$/.test(MJ_V));
+ ok('mathActual: UTF-16BE with the byte order mark, a surrogate pair kept, inside the span operator',mathActualHex('$x$')==='FEFF002400780024'&&mathActualHex('é')==='FEFF00E9'&&mathActualHex('😀')==='FEFFD83DDE00'&&mathActual('$é$')==='/Span <</ActualText <FEFF002400E90024>>> BDC\n');
+}
+{const SV=(...k)=>['svg',{viewBox:'0 -833.9 1008.6 844.9',width:'1ex',height:'2ex',style:'vertical-align: -0.1ex;',role:'img','aria-hidden':'true',focusable:'false',xmlns:'http://www.w3.org/2000/svg'},...k];
+ const good=SV(['g',{stroke:'currentColor',fill:'currentColor','stroke-width':0,transform:'scale(1,-1)','data-mml-node':'math',class:'c',id:'i'},['path',{d:'M0 0L10 10Q5 5 6 6T7 7Z',transform:'translate(1, 2) rotate(30 1 2) matrix(1 0 0 1 0 0)','data-c':'x'}],['title',{},'tip'],['rect',{x:1,y:2,width:3,height:4,rx:1,fill:'rgba(1, 2, 3, 0.5)'}]]);
+ const C=mjClean(good);
+ ok('mjClean: the whitelist is kept (rotate, matrix, rgba), the ignorable names go without a mention, the root keeps its viewBox only',C.lost.length===0&&C.t[0]==='svg'&&C.t[1].viewBox==='0 -833.9 1008.6 844.9'&&C.t[1].width===undefined&&C.t[1].style===undefined&&C.t[2][0]==='g'&&C.t[2][1].transform==='scale(1,-1)'&&C.t[2][1]['data-mml-node']===undefined&&C.t[2][2][1].transform==='translate(1, 2) rotate(30 1 2) matrix(1 0 0 1 0 0)'&&C.t[2].length===4&&C.t[2][3][1].fill==='rgba(1, 2, 3, 0.5)',C);
+ const D=mjClean(SV(['script',{},'alert(1)'],['foreignObject',{}],['use',{href:'#a'}],['defs',{}],['a',{href:'javascript:x'}],['path',{d:'M0 0 X',onclick:'x()',transform:'skew(3)',fill:'url(#a)',stroke:'red'}]));
+ ok('mjClean: script, foreignObject, use, defs, a, on* attributes, a d with other letters, an unknown transform, url() and a color name are dropped and listed',['script','foreignObject','use','defs','a','@onclick','@d','@transform','@fill','@stroke'].every(n=>D.lost.includes(n))&&D.t.length===3&&Object.keys(D.t[2][1]).length===0,D);
+ ok('mjClean: a text element keeps its string, its size without px and a known family; an unknown family becomes serif',(t=>t.lost.length===0&&t.t[2][1]['font-size']===884&&t.t[2][1]['font-family']==='serif'&&t.t[2][1]['data-variant']==='bold'&&t.t[2][2]==='é')(mjClean(SV(['text',{'font-size':'884px','font-family':'Helvetica','data-variant':'bold',transform:'scale(1,-1)'},'é']))));
+ ok('mjClean: bad numbers are dropped (1e308, NaN, a string)',mjClean(SV(['rect',{x:1e308,y:'abc',width:NaN,height:4}])).lost.sort().join()==='@width,@x,@y');
+ ok('mjClean: colors: #hex and rgb(a) and currentColor and none are kept, hsl() and transparent are not',(t=>t.lost.join()==='@fill'&&t.t[2][1].stroke==='currentColor')(mjClean(SV(['path',{d:'M0 0',fill:'hsl(1,2%,3%)',stroke:'currentColor'}])))&&mjClean(SV(['path',{d:'M0 0',fill:'#F00',stroke:'none'}])).lost.length===0&&mjClean(SV(['path',{d:'M0 0',fill:'transparent'}])).lost.join()==='@fill');
+ ok('mjClean: a root that is not an svg gives no tree',mjClean(['g',{}]).t===null&&mjClean(null).t===null&&mjClean('x').lost.includes('root'));
+ const deep=n=>{let t=['g',{}];for(let i=0;i<n;i++) t=['g',{},t];return SV(t);};
+ ok('mjClean: depth 64 is allowed, deeper loses the whole tree',mjClean(deep(60)).t!==null&&mjClean(deep(80)).t===null&&mjClean(deep(80)).lost.includes('limits'));
+ ok('mjClean: more than 50,000 nodes lose the whole tree',mjClean(SV(...Array.from({length:50001},()=>['g',{}]))).t===null&&mjClean(SV(...Array.from({length:40000},()=>['g',{}]))).t!==null);
+ ok('mjClean: viewBox must be four numbers, preserveAspectRatio its grammar, points numbers',mjClean(['svg',{viewBox:'0 0 1'}]).lost.includes('@viewBox')&&mjClean(['svg',{viewBox:[0,0,1,2],preserveAspectRatio:'xMidYMid meet'}]).lost.length===0&&mjClean(['svg',{preserveAspectRatio:'alert'}]).lost.includes('@preserveAspectRatio')&&mjClean(SV(['polygon',{points:'0,0 1,1 2,0'}])).lost.length===0&&mjClean(SV(['polygon',{points:'0,0 x'}])).lost.includes('@points'));
+ ok('mjClean: it does not change its input',(t=>{const a=JSON.stringify(t);mjClean(t);return a===JSON.stringify(t);})(good));
+}
+{const eq=(a,b)=>svgPathOps(a)===svgPathOps(b);
+ ok('svgPathOps: T after Q reflects the control, a T chain keeps reflecting, a relative t too',eq('M0 0Q10 10 20 0T40 0','M0 0Q10 10 20 0Q30 -10 40 0')&&eq('M0 0Q10 10 20 0T40 0T60 0','M0 0Q10 10 20 0Q30 -10 40 0Q50 10 60 0')&&eq('M0 0Q10 10 20 0t20 0','M0 0Q10 10 20 0Q30 -10 40 0'));
+ ok('svgPathOps: T after L (or M) has its control at the current point',eq('M0 0L10 0T20 0','M0 0L10 0Q10 0 20 0')&&eq('M5 5T9 9','M5 5Q5 5 9 9'));
+ ok('svgPathOps: S after Q has its control at the current point, S after C reflects, S after S too',eq('M0 0Q10 10 20 0S30 30 40 0','M0 0Q10 10 20 0C20 0 30 30 40 0')&&eq('M0 0C1 2 3 4 5 6S7 8 9 10','M0 0C1 2 3 4 5 6C7 8 7 8 9 10')&&eq('M0 0C1 2 3 4 5 6S7 8 9 10S1 1 2 2','M0 0C1 2 3 4 5 6C7 8 7 8 9 10C11 12 1 1 2 2'));
+ ok('svgPathOps: T after a Q whose T-reflection follows a C does not reflect the C',eq('M0 0C1 2 3 4 5 6T9 9','M0 0C1 2 3 4 5 6Q5 6 9 9'));
+ ok('svgPathOps: implicit repeats after L, M and Q',eq('M0 0L1 1 2 2','M0 0L1 1L2 2')&&eq('M0 0 1 1','M0 0L1 1')&&eq('M0 0Q1 1 2 0 3 -1 4 0','M0 0Q1 1 2 0Q3 -1 4 0')&&eq('m0 0 1 1 1 1','M0 0L1 1L2 2'));
+ ok('svgPathOps: a matrix with a flip, then the scale and the offset',svgPathOps('M0 0L10 5',1,0,0,[1,0,0,-1,0,100])==='0 100 m\n10 95 l\n'&&svgPathOps('M1 2L3 4',2,1,1,[0,1,1,0,0,0])==='5 3 m\n9 7 l\n',[svgPathOps('M1 2L3 4',2,1,1,[0,1,1,0,0,0])]);
+ ok('svgPathOps: the matrix reaches the control points of curves and arcs; without it nothing changes',svgPathOps('M0 0Q10 10 20 0',1,0,0,[1,0,0,1,5,5])===svgPathOps('M5 5Q15 15 25 5')&&!/NaN/.test(svgPathOps('M0 0A10 10 0 0 1 10 10',1,0,0,[2,0,0,-2,1,1]))&&svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1,null)==='11 26 m\n20 35 l\n39 16 l\n');
+}
 
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',

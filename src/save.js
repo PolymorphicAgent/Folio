@@ -32,35 +32,40 @@ function ellipseOps(cx,cy,rx,ry){
   return `${P(cx+rx,cy)} m ${P(cx+rx,cy+b)} ${P(cx+a,cy+ry)} ${P(cx,cy+ry)} c ${P(cx-a,cy+ry)} ${P(cx-rx,cy+b)} ${P(cx-rx,cy)} c `+
     `${P(cx-rx,cy-b)} ${P(cx-a,cy-ry)} ${P(cx,cy-ry)} c ${P(cx+a,cy-ry)} ${P(cx+rx,cy-b)} ${P(cx+rx,cy)} c h\n`;
 }
-/* SVG path data (M L H V C S Q A Z, absolute or relative) as PDF path operators, scaled by k and moved by (ox, oy) */
-function svgPathOps(d,k=1,ox=0,oy=0){
+/* SVG path data (M L H V C S Q T A Z, absolute or relative) as PDF path operators: each point goes through the optional
+   matrix M [a,b,c,d,e,f] first, then is scaled by k and moved by (ox, oy). S reflects the last cubic control only after
+   C or S, and T the last quadratic control only after Q or T; otherwise the control is the current point. */
+function svgPathOps(d,k=1,ox=0,oy=0,M=null){
   const t=String(d||'').match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[a-zA-Z]/g)||[],isCmd=s=>/^[a-zA-Z]$/.test(s);
-  const P=(x,y)=>nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
-  let i=0,cmd='',x=0,y=0,sx=0,sy=0,qx=0,qy=0,out='';
+  const P=(x,y)=>M?nf(ox+(M[0]*x+M[2]*y+M[4])*k)+' '+nf(oy+(M[1]*x+M[3]*y+M[5])*k):nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
+  let i=0,cmd='',x=0,y=0,sx=0,sy=0,cx=0,cy=0,pk='',out='';
   while(i<t.length){
     if(isCmd(t[i])) cmd=t[i++];
     else if(!cmd){i++;continue;}
     const C=cmd.toUpperCase(),r=cmd!==C,bx=r?x:0,by=r?y:0;
-    if(C==='Z'){out+='h\n';x=sx;y=sy;qx=x;qy=y;cmd='';continue;}
+    if(C==='Z'){out+='h\n';x=sx;y=sy;pk='';cmd='';continue;}
     if(i>=t.length||isCmd(t[i])){cmd='';continue;}
+    let nk='';
     if(C==='M'){x=bx+num();y=by+num();sx=x;sy=y;out+=P(x,y)+' m\n';cmd=r?'l':'L';}
     else if(C==='L'){x=bx+num();y=by+num();out+=P(x,y)+' l\n';}
     else if(C==='H'){x=bx+num();out+=P(x,y)+' l\n';}
     else if(C==='V'){y=by+num();out+=P(x,y)+' l\n';}
     else if(C==='C'||C==='S'){
-      let x1=2*x-qx,y1=2*y-qy;
+      let x1=pk==='C'?2*x-cx:x,y1=pk==='C'?2*y-cy:y;
       if(C==='C'){x1=bx+num();y1=by+num();}
-      const x2=bx+num(),y2=by+num();x=bx+num();y=by+num();
-      out+=`${P(x1,y1)} ${P(x2,y2)} ${P(x,y)} c\n`;qx=x2;qy=y2;continue;
-    }else if(C==='Q'){
-      const cx=bx+num(),cy=by+num(),ex=bx+num(),ey=by+num();
-      out+=`${P(x+2/3*(cx-x),y+2/3*(cy-y))} ${P(ex+2/3*(cx-ex),ey+2/3*(cy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;qx=cx;qy=cy;continue;
+      const x2=bx+num(),y2=by+num(),ex=bx+num(),ey=by+num();
+      out+=`${P(x1,y1)} ${P(x2,y2)} ${P(ex,ey)} c\n`;x=ex;y=ey;cx=x2;cy=y2;nk='C';
+    }else if(C==='Q'||C==='T'){
+      let qx=pk==='Q'?2*x-cx:x,qy=pk==='Q'?2*y-cy:y;
+      if(C==='Q'){qx=bx+num();qy=by+num();}
+      const ex=bx+num(),ey=by+num();
+      out+=`${P(x+2/3*(qx-x),y+2/3*(qy-y))} ${P(ex+2/3*(qx-ex),ey+2/3*(qy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;cx=qx;cy=qy;nk='Q';
     }else if(C==='A'){
       const rx=num(),ry=num(),ph=num()*Math.PI/180,fa=num()?1:0,fs=num()?1:0,ex=bx+num(),ey=by+num();
       for(const c of arcToCubics(x,y,rx,ry,ph,fa,fs,ex,ey)) out+=`${P(c[0],c[1])} ${P(c[2],c[3])} ${P(c[4],c[5])} c\n`;
       x=ex;y=ey;
     }else{i++;continue;}
-    qx=x;qy=y;
+    pk=nk;
   }
   return out;
 }
