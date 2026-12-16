@@ -1108,7 +1108,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* review 4: typing makes the hits stale at once (R17); an undo cancels a quiet run in flight (R18); a pending search does nothing once the bar is closed (R19) */
   await fnd2('zqxmark');await wFnd2(300);
   const stI1=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),n0=nm(),nh=F.hits.length;
-    f.History.push('Add');const bx={id:'zqt1',type:'text',x:30,y:200,w:200,h:20,rot:0,text:'zqxmarkq',size:12,font:'Helvetica',color:'#000000'};p.objs.push(bx);f.objsChanged(p);
+    f.History.push('Add');const bx={id:'zqt1',type:'text',x:30,y:200,w:200,h:20,rot:0,text:'zqxmarkq',size:12,font:'Helvetica',color:'#000000'};p.objs.push(bx);f.objsChanged(p);await new Promise(r=>setTimeout(r,50));await F.run(true);/* the hits are fresh (the shorter query's, the box included) before typing */
     F.inp.value='zqxmarkq';F.inp.dispatchEvent(new Event('input'));const mn=f.Redact.markNow,sn={};/* what Mark sees at the moment it marks */
     f.Redact.markNow=function(){sn.stale=F.stale;sn.nHits=F.hits.length;sn.inBox=F.hits.length===1&&(F.hits[0].objs||[]).some(o=>o.id===bx.id);return mn.apply(this,arguments);};
     try{await f.Redact.markHits();}finally{f.Redact.markNow=mn;}

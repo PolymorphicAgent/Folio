@@ -246,10 +246,12 @@ Round 3's re-review (helpers/v172_rereview3.md in the main session's folder) uph
 - Review round 4 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64 (one run failed a check that was itself flaky: it required the random cookie token not to contain the letters 'pw', the test key; it now compares the cookie with the key), browser part 1 572 in mode 3 and 572 in mode 5; 0 failed, known failures none. decisions.md E7 now mentions typing marking hits stale and the closed bar; text-and-fonts.md already matched.
 
 ## Review round 5 (the last before the release)
-The re-review of round 4 (helpers/v172_r4_result.json in the main session's folder) found no defect in the product code. It upheld one finding in a row and reported one nit; the main session's decisions are in its scratchpad file rv172_r5_fixes.md (the fix agents get its path). Correction to round 4's note: the R20 row did not close its blank document (newBlank returns nothing); R21 fixes that.
-- [ ] R21 the real-switch row records the blank document's id after the switch, closes it (and its library record) once the original is back, and checks it is gone
-- [ ] R22 the typing row is a positive case: a box with 'zqxmarkq', Mark within the debounce makes exactly its one mark (fails when markHits gives up while stale, and with round 4's input-handler change reverted)
+The re-review of round 4 (helpers/v172_r4_result.json in the main session's folder) found no defect in the product code. It upheld one finding in a row and reported one nit; the main session's decisions are in its scratchpad file rv172_r5_fixes.md (the fix agents get its path). Correction to round 4's note: the R20 row did not close its blank document (newBlank returns nothing); R21 fixes that (it now records App.docId after the switch, closes that document and its library record, and checks Docs.has is false).
+- [x] R21 the real-switch row records the blank document's id after the switch, closes it (and its library record) once the original is back, and checks it is gone
+- [x] R22 the typing row is a positive case: a box with 'zqxmarkq', Mark within the debounce makes exactly its one mark (fails when markHits gives up while stale, and with round 4's input-handler change reverted)
 - [ ] Release suites: unit, server, browser FULL in both modes; testing.md's Unit and Browser lines
+
+- Review round 5 group A done: R21 (stH4 closes the blank document by its id and checks it is gone; seen failing with the close left out), R22 (stI1 is a positive case: a box 'zqxmarkq', hits made fresh before typing, exactly one mark with ot naming the box, stale false, one hit in the box, then undone; seen failing with markHits giving up while stale for that query, and with round 4's input-handler change reverted). Part 1 572 passed in mode 3; unit ok. Full release suites still to run.
 
 ## Next step
 Review round 5, group A (R21, R22), then the release suites (full, both modes); then the main session's Opus re-review and the release.
