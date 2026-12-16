@@ -249,12 +249,14 @@ Round 3's re-review (helpers/v172_rereview3.md in the main session's folder) uph
 The re-review of round 4 (helpers/v172_r4_result.json in the main session's folder) found no defect in the product code. It upheld one finding in a row and reported one nit; the main session's decisions are in its scratchpad file rv172_r5_fixes.md (the fix agents get its path). Correction to round 4's note: the R20 row did not close its blank document (newBlank returns nothing); R21 fixes that (it now records App.docId after the switch, closes that document and its library record, and checks Docs.has is false).
 - [x] R21 the real-switch row records the blank document's id after the switch, closes it (and its library record) once the original is back, and checks it is gone
 - [x] R22 the typing row is a positive case: a box with 'zqxmarkq', Mark within the debounce makes exactly its one mark (fails when markHits gives up while stale, and with round 4's input-handler change reverted)
-- [ ] Release suites: unit, server, browser FULL in both modes; testing.md's Unit and Browser lines
+- [x] Release suites: unit, server, browser FULL in both modes; testing.md's Unit and Browser lines
 
 - Review round 5 group A done: R21 (stH4 closes the blank document by its id and checks it is gone; seen failing with the close left out), R22 (stI1 is a positive case: a box 'zqxmarkq', hits made fresh before typing, exactly one mark with ot naming the box, stale false, one hit in the box, then undone; seen failing with markHits giving up while stale for that query, and with round 4's input-handler change reverted). Part 1 572 passed in mode 3; unit ok. Full release suites still to run.
 
+- Review round 5 release suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64, browser FULL mode 3 1576 passed in 1405 s and mode 5 1576 passed in 2031 s; 0 failed, known failures none. A first mode 3 run (both modes at once, with another lane running) failed 1 check, CS8 (the Chrome-ink picture note's toast was not on screen when read; the pixels and picture were right), passed in mode 5 and on the rerun: a timing flake under load, not touched by this branch. Docs match the round (no product change).
+
 ## Next step
-Review round 5, group A (R21, R22), then the release suites (full, both modes); then the main session's Opus re-review and the release.
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
