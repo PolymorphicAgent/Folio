@@ -1116,6 +1116,9 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 .snap-seg{stroke:var(--guide);stroke-width:3;stroke-linecap:round;opacity:.8}
 .textLayer span.cov-x,.textLayer i.cov-i{visibility:hidden;-webkit-user-select:none;user-select:none}
 .textLayer i.cov-i{font-style:inherit}
+/* the version line at the bottom of the home page */
+.hm-ver{margin:18px 0 0;padding-bottom:4px;color:var(--ink-3);font-size:12px;-webkit-user-select:text;user-select:text}
+.hm-ver:empty{display:none}
 /* @@CSS */
 </style>
 </head>
@@ -1189,6 +1192,7 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
      </div>
      <p class="hm-note">Folio is free to use. Everything runs in your browser, and your files never leave this device.</p>
      <div id="hdocs" class="hd" role="table" aria-label="Documents"></div>
+     <p class="hm-ver" id="hver"></p>
     </div>
    </div>
   </section>

@@ -37,10 +37,12 @@ const Docs={
   async park(){
     const e=this.entry();
     if(!e||!App.pages.length) return false;
+    Drag.abortAll();/* a drag in flight undoes its change while its own document is still the front one */
     Mode.cur?.commit?.();
     for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
     if(this.entry()!==e||!App.pages.length) return false;/* another switch got in during the save */
+    Drag.abortAll();/* a drag may have started during the save */
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
@@ -111,6 +113,7 @@ const Docs={
       this.list.splice(this.list.indexOf(e),1);
     }else{
       if(this.busy()) return;
+      Drag.abortAll();
       Mode.cur?.commit?.();
       if(!(await this.closeOk())) return;
       if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */

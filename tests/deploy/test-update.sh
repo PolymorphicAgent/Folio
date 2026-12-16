@@ -15,7 +15,9 @@ git config --global --get user.email >/dev/null 2>&1 || export GIT_AUTHOR_NAME=t
 mkdir "$tmp/origin" && cd "$tmp/origin" && git init -q -b main .
 mkdir -p deploy server
 cp "$here"/deploy/{Dockerfile.folio,Dockerfile.folio.dockerignore,docker-compose.folio.yml,.env.example,update.sh} deploy/
-echo "// feedback" > server/feedback.js; echo "<html>" > folio.html
+echo "// feedback" > server/feedback.js
+# a stand-in page with the two lines update.sh reads (the stamp line, then the version in the script)
+printf "<html>\n<script>const FOLIO_COMMIT='7c2e9d0';</script>\n<script>\nconst FOLIO_BUILD='v1.6.1';\n</script>\n" > folio.html
 git add -A && git commit -qm one && git tag v1.0.0
 tplfile=deploy/docker-compose.folio.yml
 
@@ -35,6 +37,7 @@ mkdir "$tmp/c1" && cd "$tmp/c1" && git clone -q "$tmp/origin" Folio
 cp Folio/deploy/docker-compose.folio.yml .
 out=$(bash Folio/deploy/update.sh 2>&1); rc=$?
 ok "first run succeeds" $rc
+has "$out" "The page says Folio v1.6.1 · 7c2e9d0."; ok "prints the page's own version and commit" $?
 ok "Dockerfile.folio added" $([ -f Dockerfile.folio ]; echo $?)
 ok "dockerignore added" $([ -f Dockerfile.folio.dockerignore ]; echo $?)
 ok "no .bak when nothing changed" $([ ! -e Dockerfile.folio.bak ]; echo $?)
