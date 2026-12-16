@@ -219,8 +219,17 @@ Round 1's re-review (helpers/v172_rereview1.md in the main session's folder) uph
 
 - Review round 2 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64, browser part 1 562 in mode 3 and 562 in mode 5, part 3 mode 3 256; 0 failed, known failures none. Docs: decisions.md E7 and testing.md gained a line each; pdf-output.md and text-and-fonts.md already match.
 
+## Review round 3
+Round 2's re-review (helpers/v172_rereview2.md in the main session's folder) found the merge clean and upheld three should-fix findings in round 2's Find code and two nits; the decisions are in the main session's scratchpad file rv172_r3_fixes.md.
+- [ ] R11 the restoring 'pages' branch: paint and status, no show() (nothing scrolls on undo, redo or revert)
+- [ ] R12 a staleness generation: a run clears stale only if nothing went stale since it began
+- [ ] R13 markHits keeps the click's query, options and document, and marks only fresh, complete hits
+- [ ] R14 a row for remap itself
+- [ ] R15 pdf-output.md: a mark reaching into a kept word's line counts (doc only)
+- [ ] Suites (unit, server, browser part 1 in both modes) and docs
+
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 3: group A (R11 to R15)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
