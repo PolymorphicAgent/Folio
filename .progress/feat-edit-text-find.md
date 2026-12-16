@@ -226,12 +226,14 @@ Round 2's re-review (helpers/v172_rereview2.md in the main session's folder) fou
 - [x] R13 markHits keeps the click's query, options and document, and marks only fresh, complete hits
 - [x] R14 a row for remap itself
 - [x] R15 pdf-output.md: a mark reaching into a kept word's line counts (doc only)
-- [ ] Suites (unit, server, browser part 1 in both modes) and docs
+- [x] Suites (unit, server, browser part 1 in both modes) and docs
 
 - Review round 3 group A done: R11 (restoring branch: paint, again, status; no show()), R12 (Find.sgen generation; runs clear stale only when it matches), R13 (markHits keeps query, options, docId or first page, bar open; 'Still searching' flash otherwise), R14 (rows for remap: seen failing with remap disabled), R15 (doc only, pdf-output.md). 7 smoke rows after stG3 in the pFnd2 section; the five for R11 to R13 seen failing on the old redact.js, the two remap rows on a build without remap. Part 1 569 passed. Docs: pdf-output.md, decisions.md E7, text-and-fonts.md.
 
+- Review round 3 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64, browser part 1 569 in mode 3 and 569 in mode 5; 0 failed, known failures none. Docs (decisions.md E7, pdf-output.md Apply, text-and-fonts.md) already match the round.
+
 ## Next step
-Round 3 suites (unit, server, browser) if not yet run, then the merge preparation by the main session
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
