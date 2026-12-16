@@ -211,14 +211,16 @@ Round 1's re-review (helpers/v172_rereview1.md in the main session's folder) uph
 - [x] R8 an object left whole by another mark is deleted in cutText itself
 - [x] R9 Find's stale flag; hits moved to the new page objects after a restore; markHits searches first when stale
 - [x] R10 the quiet rerun's fallback when the old hit's page is gone
-- [ ] Suites (unit, server, browser part 1 in both modes, part 3 in mode 3) and docs
+- [x] Suites (unit, server, browser part 1 in both modes, part 3 in mode 3) and docs
 
 - Round 2 group A done: R7 (cutText tests only the kept non-whitespace runs), R8 (cutText deletes the object itself when another mark touches its kept characters); smoke rows for 3 pt wider mark, 9 pt mark into the next word, and a narrow box with an overflowing kept letter. Docs: pdf-output.md.
 
 - Round 2 group B done: R9 (Find.stale, again() wrapper over _again, Find.remap in the restoring 'pages' branch, async Redact.markHits that reruns Find quietly while stale, markNow does the marking), R10 (no old hit or its page gone: first hit at or after App.cur). Three smoke rows at the end of the pFnd2 section, seen failing on the old redact.js. Part 1 passed (562). Docs: text-and-fonts.md.
 
+- Review round 2 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64, browser part 1 562 in mode 3 and 562 in mode 5, part 3 mode 3 256; 0 failed, known failures none. Docs: decisions.md E7 and testing.md gained a line each; pdf-output.md and text-and-fonts.md already match.
+
 ## Next step
-Review round 2: the full suites (unit, server, browser parts in both modes) and docs check
+Opus re-review of the fix round (main session)
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
