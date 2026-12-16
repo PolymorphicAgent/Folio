@@ -723,6 +723,420 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await p4.click('.dlg footer .btn.danger');await p4.waitForTimeout(150);
   ok('hidden information removed',await e4(()=>!__f.App.meta.title&&!__f.App.meta.author&&__f.App.clean.meta===true&&__f.App.clean.annots===true));
 
+  /* ----- The original text under a text edit can't be selected, copied or marked (v1.7.2): the text layer, the selection and the markup tools ----- */
+  const cxEtf=await b.newContext({viewport:{width:1400,height:900}});
+  if(CHROMIUM) await cxEtf.grantPermissions(['clipboard-read','clipboard-write']);
+  const pEtf=await cxEtf.newPage();
+  pEtf.on('pageerror',e=>errs.push(e.message));
+  const eEtf=(f,a)=>pEtf.evaluate(f,a),wEtf=ms=>pEtf.waitForTimeout(ms);
+  await pEtf.goto('http://127.0.0.1:'+HP+'/index.html');await pEtf.waitForFunction(()=>window.__f);
+  const [fcEtf]=await Promise.all([pEtf.waitForEvent('filechooser'),pEtf.click('#hmain .tile[data-act="open"]')]);
+  await fcEtf.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pEtf.waitForFunction(()=>__f.App.pages.length===2);
+  await pEtf.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEtf.click('#desk',{position:{x:5,y:5}});await pEtf.keyboard.press('Control+0');await wEtf(600);
+  const linEtf=t=>eEtf(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
+    return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
+  const dragEtf=async(a,c,steps=10)=>{await pEtf.mouse.move(...a);await pEtf.mouse.down();await pEtf.mouse.move(...c,{steps});await pEtf.mouse.up();await wEtf(150);};
+  /* edits a line the way a user does: Edit text, a click at fx along the line, the whole text replaced, Escape */
+  const editEtf=async(t,txt,fx=0.5)=>{const L=await linEtf(t);await eEtf(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await pEtf.mouse.click(L.x0+(L.x1-L.x0)*fx,L.y);await wEtf(500);await pEtf.keyboard.press('Control+a');await pEtf.keyboard.type(txt);await pEtf.keyboard.press('Escape');await wEtf(900);
+    await eEtf(()=>__f.setTool('select'));await wEtf(200);};
+  const spEtf=re=>eEtf(re=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return [...v.layers.text.querySelectorAll('span')].filter(s=>new RegExp(re).test(s.textContent)).map(s=>({t:s.textContent,x:s.classList.contains('cov-x'),vis:getComputedStyle(s).visibility,us:getComputedStyle(s).userSelect,i:[...s.querySelectorAll('i.cov-i')].map(i=>i.textContent),n:s.childNodes.length,box:(r=>[Math.round(r.left),Math.round(r.width)])(s.getBoundingClientRect())}));},re);
+  const selEtf=()=>eEtf(()=>getSelection().toString().replace(/\s+/g,' ').trim());
+  const objsEtf=()=>eEtf(()=>__f.App.pages[0].objs.map(o=>({id:o.id,type:o.type,kind:o.kind,sel:o.sel,q:o.q&&o.q.map(q=>q.slice(0,4)),x:o.x,w:o.w,ci:o.ci,patch:o.patch,text:o.text})));
+  const spEtfa=await spEtf('quick brown');
+  ok('before an edit the text layer has no hidden text',spEtfa.length===1&&!spEtfa[0].x&&spEtfa[0].vis==='visible'&&spEtfa[0].i.length===0,spEtfa);
+  /* a full-line edit */
+  await editEtf('The quick','A short replacement line!');
+  const spEtfb=await spEtf('quick brown');
+  ok('a full-line edit hides the original span: cov-x, hidden, not selectable, and the span keeps its box',spEtfb.length===1&&spEtfb[0].x&&spEtfb[0].vis==='hidden'&&spEtfb[0].us==='none'&&spEtfb[0].box[1]===spEtfa[0].box[1]&&spEtfb[0].box[0]===spEtfa[0].box[0],spEtfb);
+  const qEtf=await linEtf('Quarterly'),rEtf=await linEtf('Costs stayed');
+  await dragEtf([qEtf.x0+3,qEtf.y],[rEtf.x1-4,rEtf.y],14);
+  const sEtf=await selEtf();
+  ok('a selection across a full-line edit holds the text around it only',/Quarterly review/.test(sEtf)&&/Revenue grew twelve/.test(sEtf)&&/Costs stayed/.test(sEtf)&&!/quick|brown|fox|river/.test(sEtf),sEtf);
+  if(CHROMIUM){await pEtf.keyboard.press('Control+c');await wEtf(300);
+    const cEtf=await eEtf(()=>navigator.clipboard.readText()).then(t=>t.replace(/\s+/g,' ').trim());
+    ok('copying that selection puts the text around the edit on the clipboard',/Quarterly review/.test(cEtf)&&/Revenue grew twelve/.test(cEtf)&&!/quick|brown|fox|river/.test(cEtf),cEtf);}
+  else skips.push('covered text: clipboard row (Chromium only)');
+  await eEtf(()=>getSelection().removeAllRanges());
+  /* undo brings the original back, redo hides it again */
+  await eEtf(()=>__f.History.undoNow());await wEtf(700);
+  const spEtfc=await spEtf('quick brown');
+  ok('undo brings the original text back, visible and selectable',spEtfc.length===1&&!spEtfc[0].x&&spEtfc[0].vis==='visible'&&spEtfc[0].us!=='none',spEtfc);
+  await dragEtf([qEtf.x0+3,qEtf.y],[rEtf.x1-4,rEtf.y],14);
+  ok('after the undo a selection across the line holds the original text',/quick brown fox/.test(await selEtf()),await selEtf());
+  await eEtf(()=>getSelection().removeAllRanges());
+  await eEtf(()=>__f.History.redoNow());await wEtf(900);
+  const spEtfd=await spEtf('quick brown');
+  ok('redo hides the original again',spEtfd.length===1&&spEtfd[0].x&&spEtfd[0].vis==='hidden',spEtfd);
+  /* an edit in the middle of a line, its ends kept: the long gap is "lve", the short one the single letter "l" */
+  await editEtf('Revenue grew','Revenue grew twenty percent compared with the same period last year.',0.33);
+  await editEtf('Costs stayed','Costs stayed fiat while the team shipped three new product features.',0.52);
+  const obEtf=await objsEtf(),ptEtf=obEtf.filter(o=>o.type==='patch');
+  ok('the two mid-line edits keep their line ends: covers with the characters they hide (ci)',ptEtf.length===3&&ptEtf.filter(o=>o.ci).length===2,ptEtf);
+  const spEtfe=await spEtf('Revenue grew'),spEtff=await spEtf('Costs stayed');
+  ok('a mid-line edit splits its span around the covered characters and the span keeps its box',spEtfe.length===1&&!spEtfe[0].x&&spEtfe[0].i.join()==='lve'&&spEtfe[0].t==='Revenue grew twelve percent compared with the same period last year.'&&spEtfe[0].vis==='visible',spEtfe);
+  ok('a one-letter edit hides that letter alone',spEtff.length===1&&spEtff[0].i.join()==='l'&&spEtff[0].t==='Costs stayed flat while the team shipped three new product features.',spEtff);
+  const rvEtf=await linEtf('Revenue grew'),csEtf=await linEtf('Costs stayed');
+  await dragEtf([rvEtf.x0+2,rvEtf.y],[rvEtf.x1-2,rvEtf.y]);
+  const sEtfb=await selEtf();
+  ok('the kept words of a mid-line edit can be selected, the covered ones can’t',/^Revenue grew twe percent compared with the same period/.test(sEtfb)&&!/lve/.test(sEtfb),sEtfb);
+  await dragEtf([csEtf.x0+2,csEtf.y],[csEtf.x1-2,csEtf.y]);
+  ok('a one-letter gap is skipped in the selection too',/^Costs stayed f(\s?)at while the team shipped/.test(await selEtf()),await selEtf());
+  /* markup from a selection: quads and sel leave the covered characters out, no quad bridges either gap */
+  await dragEtf([rvEtf.x0+2,rvEtf.y],[rvEtf.x1-2,rvEtf.y]);
+  await pEtf.click('.selbar [aria-label="Highlight"]');await wEtf(200);
+  const mEtf=(await objsEtf()).at(-1);
+  ok('Highlight from a selection across a mid-line edit: sel leaves the covered text out, two quads with a gap',mEtf.kind==='hl'&&/^Revenue grew twe percent compared/.test(mEtf.sel)&&!/lve|twelve/.test(mEtf.sel)&&mEtf.q.length===2&&mEtf.q[1][0]>mEtf.q[0][2]+8,mEtf);
+  await dragEtf([csEtf.x0+2,csEtf.y],[csEtf.x1-2,csEtf.y]);
+  await pEtf.click('.selbar [aria-label="Underline"]');await wEtf(200);
+  const mEtfb=(await objsEtf()).at(-1);
+  ok('Underline across a one-letter gap: two quads, the letter left out',mEtfb.kind==='ul'&&!/flat/.test(mEtfb.sel)&&/^Costs stayed f/.test(mEtfb.sel)&&mEtfb.q.length===2&&mEtfb.q[1][0]>mEtfb.q[0][2]+0.3,mEtfb);
+  /* Firefox splits a selection around the covered text into several ranges (Chromium keeps one): a stand-in selection of two real ranges */
+  const mEtfs=await eEtf(async()=>{
+    const v=__f.Viewer.views.get(__f.App.pages[0].id),sp=[...v.layers.text.querySelectorAll('span')].find(s=>/^Revenue grew/.test(s.textContent)),tn=[];
+    const w=document.createTreeWalker(sp,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()) tn.push(n);
+    const r1=document.createRange(),r2=document.createRange(),a=tn[0],c=tn[tn.length-1];
+    r1.setStart(a,0);r1.setEnd(a,a.length);r2.setStart(c,0);r2.setEnd(c,c.length);
+    const rs=[r1,r2],fake={rangeCount:2,isCollapsed:false,anchorNode:a,focusNode:c,getRangeAt:i=>rs[i]};
+    const n0=__f.App.pages[0].objs.length;
+    await __f.markRange(__f.selRange(fake),'hl');
+    const o=__f.App.pages[0].objs.at(-1);
+    return {added:__f.App.pages[0].objs.length-n0,kind:o.kind,sel:o.sel,q:o.q&&o.q.map(q=>q.slice(0,4)),nodes:tn.length};
+  });
+  ok('a selection split into two ranges (Firefox) marks both parts, the covered text left out',mEtfs.added===1&&mEtfs.kind==='hl'&&mEtfs.nodes>=2&&/^Revenue grew twe/.test(mEtfs.sel)&&/percent compared/.test(mEtfs.sel)&&!/lve|twelve/.test(mEtfs.sel)&&mEtfs.q.length===2,mEtfs);
+  /* the Highlight tool's own drag */
+  await pEtf.click('#rail [data-group="comment"]');await pEtf.click('#strip [data-tool="highlight"]');
+  await dragEtf([rvEtf.x0+1,rvEtf.y],[rvEtf.x1-1,rvEtf.y]);
+  const mEtfc=(await objsEtf()).at(-1);
+  ok('the Highlight tool’s drag across a mid-line edit leaves the covered word out of sel and of the quads',mEtfc.kind==='hl'&&mEtfc.id!==mEtf.id&&!/lve|twelve/.test(mEtfc.sel)&&/^Revenue grew twe percent/.test(mEtfc.sel)&&mEtfc.q.length===2&&mEtfc.q[1][0]>mEtfc.q[0][2]+8,mEtfc);
+  await pEtf.click('#rail [data-group="redact"]');await pEtf.click('#strip [data-tool="redtext"]');
+  await dragEtf([rvEtf.x0+1,rvEtf.y],[rvEtf.x1-1,rvEtf.y]);
+  const mEtfd=(await objsEtf()).at(-1);
+  ok('Mark text across a mid-line edit leaves the covered characters out of the mark',mEtfd.type==='redact'&&await eEtf(()=>{const o=__f.App.pages[0].objs.at(-1);return !/lve|twelve/.test(o.txt)&&/^Revenue grew twe percent/.test(o.txt)&&o.q.length===2;}),mEtfd);
+  await eEtf(()=>__f.setTool('select'));
+  /* both covered and redacted: a span keeps its red-x after Apply (its box is still measured) */
+  await eEtf(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='redact');});
+  await eEtf(()=>__f.setGroup('redact'));
+  await eEtf(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='patch'&&!o.ci);__f.History.push('Mark for redaction');
+    p.objs.push({id:'rm9',type:'redact',x:o.x+2,y:o.y+2,w:o.w-4,h:o.h-4,rot:0});__f.Viewer.refresh(p);});
+  await eEtf(()=>{__f.Redact.apply();});await pEtf.waitForSelector('.dlg footer .btn.danger');await pEtf.click('.dlg footer .btn.danger');
+  await pEtf.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await wEtf(900);
+  const spEtfg=await eEtf(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return [...v.layers.text.querySelectorAll('span')].filter(s=>/quick brown/.test(s.textContent)).map(s=>({x:s.classList.contains('cov-x'),r:s.classList.contains('red-x'),d:getComputedStyle(s).display}));});
+  ok('a span both covered and redacted keeps red-x',spEtfg.length===1&&spEtfg[0].x&&spEtfg[0].r&&spEtfg[0].d==='none',spEtfg);
+  await pEtf.close({runBeforeUnload:false}).catch(()=>{});await cxEtf.close().catch(()=>{});
+  /* a duplicated page edited on one copy only; recognized words under a cover */
+  const cxEtfb=await b.newContext({viewport:{width:1400,height:900}});
+  const pEtfb=await cxEtfb.newPage();
+  pEtfb.on('pageerror',e=>errs.push(e.message));
+  const eEtfb=(f,a)=>pEtfb.evaluate(f,a),wEtfb=ms=>pEtfb.waitForTimeout(ms);
+  await pEtfb.goto('http://127.0.0.1:'+HP+'/index.html');await pEtfb.waitForFunction(()=>window.__f);
+  const [fcEtfb]=await Promise.all([pEtfb.waitForEvent('filechooser'),pEtfb.click('#hmain .tile[data-act="open"]')]);
+  await fcEtfb.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pEtfb.waitForFunction(()=>__f.App.pages.length===2);
+  await pEtfb.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEtfb.click('#desk',{position:{x:5,y:5}});await pEtfb.keyboard.press('Control+0');await wEtfb(600);
+  await eEtfb(()=>{__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pEtfb.waitForFunction(()=>__f.App.pages.length===3&&[...__f.Viewer.views.values()].filter(v=>v.layers.text?.querySelector('span')).length>=2,null,{timeout:15000});await wEtfb(500);
+  const clEtf=idx=>eEtfb(async idx=>{const p=__f.App.pages[idx],m=await __f.TextModel.get(p),v=__f.Viewer.views.get(p.id);v.wrap.scrollIntoView({block:'start'});await new Promise(r=>setTimeout(r,500));const r=v.wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Costs stayed'));
+    return {x:r.left+(l.ux0+(l.ux1-l.ux0)*0.5)*z,y:r.top+(l.uy-0.3*l.size)*z};},idx);
+  const LEtfb=await clEtf(1);
+  await eEtfb(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+  await pEtfb.mouse.click(LEtfb.x,LEtfb.y);await wEtfb(500);await pEtfb.keyboard.press('Control+a');await pEtfb.keyboard.type('Just this copy changed!');await pEtfb.keyboard.press('Escape');await wEtfb(900);
+  const stEtf=await eEtfb(()=>__f.App.pages.slice(0,3).map(p=>{const v=__f.Viewer.views.get(p.id),S=[...(v?.layers.text?.querySelectorAll('span')||[])].filter(s=>/Costs stayed/.test(s.textContent));return {cov:p.objs.filter(o=>o.type==='patch').length,spans:S.map(s=>s.classList.contains('cov-x'))};}));
+  ok('a duplicated page edited on one copy only: that copy hides its original line, the other copies show theirs',stEtf[1].cov===1&&stEtf[1].spans.join()==='true'&&stEtf[0].cov===0&&stEtf[0].spans.join()==='false'&&stEtf[2].spans.length<=1&&(stEtf[2].spans[0]===undefined||stEtf[2].spans[0]===false),stEtf);
+  /* recognized words under a cover: a word is hidden whole when its box's middle is in a cover (the saver's rule) */
+  await eEtfb(()=>{const p=__f.App.pages[0];p.ocr={id:'o9',lines:[{a:0,s:12,w:[['alpha',72,400,34,90],['beta',112,400,26,90]]}]};__f.OcrView.sync();});
+  await pEtfb.waitForFunction(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text?.querySelectorAll("span")||[]].some(s=>/alpha/.test(s.textContent)),null,{timeout:15000});await wEtfb(300);
+  await eEtfb(()=>{const p=__f.App.pages[0];__f.History.push('Edit text');p.objs.unshift({id:'pc9',type:'patch',x:70,y:388,w:40,h:16,rot:0,rects:[[0,0,40,16,'#ffffff']],lines:['l9']});__f.objsChanged(p);});
+  await wEtfb(700);
+  const ocEtf=await eEtfb(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text.querySelectorAll('span')].filter(s=>/alpha|beta/.test(s.textContent)).map(s=>[s.textContent.trim(),s.classList.contains('cov-x')]));
+  ok('a recognized word whose box middle is under a cover is hidden whole, its neighbour is not',JSON.stringify(ocEtf)==='[["alpha",true],["beta",false]]',ocEtf);
+  await eEtfb(()=>__f.History.undoNow());await wEtfb(700);
+  ok('undo shows the recognized word again',await eEtfb(()=>[...__f.Viewer.views.get(__f.App.pages[0].id).layers.text.querySelectorAll('span.cov-x')].filter(s=>/alpha/.test(s.textContent)).length===0));
+  await pEtfb.close({runBeforeUnload:false}).catch(()=>{});await cxEtfb.close().catch(()=>{});
+
+  /* ----- Find skips the covered text, finds the text of an edit and Folio's own text; reruns quietly; redacts found words in objects (v1.7.2) ----- */
+  const cxFnd=await b.newContext({viewport:{width:1400,height:900}});
+  const pFnd=await cxFnd.newPage();
+  pFnd.on('pageerror',e=>errs.push(e.message));
+  const eFnd=(f,a)=>pFnd.evaluate(f,a),wFnd=ms=>pFnd.waitForTimeout(ms);
+  await pFnd.goto('http://127.0.0.1:'+HP+'/index.html');await pFnd.waitForFunction(()=>window.__f);
+  const [fcFnd]=await Promise.all([pFnd.waitForEvent('filechooser'),pFnd.click('#hmain .tile[data-act="open"]')]);
+  await fcFnd.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pFnd.waitForFunction(()=>__f.App.pages.length===2);
+  await pFnd.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pFnd.click('#desk',{position:{x:5,y:5}});await pFnd.keyboard.press('Control+0');await wFnd(600);
+  const linFnd=t=>eFnd(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
+    return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
+  const editFnd=async(t,txt,fx=0.5)=>{const L=await linFnd(t);await eFnd(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await pFnd.mouse.click(L.x0+(L.x1-L.x0)*fx,L.y);await wFnd(500);await pFnd.keyboard.press('Control+a');await pFnd.keyboard.type(txt);await pFnd.keyboard.press('Escape');await wFnd(900);
+    await eFnd(()=>__f.setTool('select'));await wFnd(200);};
+  const fnd=q=>eFnd(async q=>{const F=__f.Find;F.open();F.inp.value=q;await F.run();return F.hits.map(h=>({pg:__f.App.pages.indexOf(h.p),t:h.text,n:h.quads.length,o:(h.objs||[]).length,pq:h.pdf?h.pdf.quads.length:-1,pr:h.pdf&&h.pdf.quads.length?Math.max(...h.pdf.quads.map(z=>z[2])):null,ol:h.objs&&h.objs.length?Math.min(...h.objs[0].quads.map(z=>z[0])):null,q:h.quads}));},q);
+  const addFnd=(pi,o)=>eFnd(([pi,o])=>{const p=__f.App.pages[pi],t={id:'fx'+Math.random().toString(36).slice(2,7),type:'text',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20,...o},L=__f.layoutText(t);
+    t.w=t.auto?L.W:t.w;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;},[pi,o]);
+  const shotsFnd=async n=>{if(!process.env.SHOTS) return;const vp=pFnd.viewportSize();/* 1500 and 2560 px wide, light and dark (v1.7.2) */
+    for(const w of [1500,2560]) for(const th of ['light','dark']){await pFnd.setViewportSize({width:w,height:900});await eFnd(t=>__f.Theme.set(t),th);await wFnd(700);await SHOT(pFnd,'shot-'+n+'-'+w+'-'+th+'.png');}
+    await eFnd(()=>__f.Theme.set('light'));await pFnd.setViewportSize(vp);await wFnd(500);};
+  /* an edit in the middle of a word, its ends kept: 'twelve' became 'twenty' (the PDF keeps "twe", the edit holds "nty") */
+  await editFnd('Revenue grew','Revenue grew twenty percent compared with the same period last year.',0.33);
+  const hF1=(await fnd('twenty')).filter(h=>h.pg===0),hF2=(await fnd('grew twenty percent')).filter(h=>h.pg===0);
+  ok('Find finds the text of an edit in the middle of a word, across the PDF text and the edit',hF1.length===1&&hF1[0].o===1&&hF1[0].pq>=1&&hF1[0].n>=2&&hF1[0].t==='twenty'&&hF2.length===1&&hF2[0].t==='grew twenty percent',[hF1,hF2]);
+  ok('the highlight of that hit runs on from the PDF text into the edit, without a gap',hF1[0]&&Math.abs(hF1[0].ol-hF1[0].pr)<4,hF1);
+  ok('the text an edit replaced isn\u2019t found, whole or in part',(await fnd('twelve')).filter(h=>h.pg===0).length===0&&(await fnd('lve percent')).filter(h=>h.pg===0).length===0&&(await fnd('Revenue grew twe')).filter(h=>h.pg===0).length===1);
+  await fnd('grew twenty percent');await wFnd(300);
+  await SHOT(pFnd,'shot-find-across-edit-1400.png');await shotsFnd('find-across-edit');
+  /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
+  await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
+  const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
+  ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
+  await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
+  /* a hit that ends inside the edit: the PDF part becomes a black box, the edit keeps what wasn't marked */
+  const hF7=(await fnd('wen')).filter(h=>h.pg===0);
+  await eFnd(()=>{__f.Redact.markHits();});
+  const preF7=await eFnd(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {o:[o.x,o.y,o.w,o.h,o.text,o.pad],tq:__f.textQuads(o,0,3),mk:p.objs.filter(x=>x.type==='redact').map(m=>({ot:m.ot,x:m.x,y:m.y,w:m.w,h:m.h,q:m.q}))};});
+  await eFnd(()=>{__f.Redact.apply();});await pFnd.waitForSelector('.dlg footer .btn.danger');await pFnd.click('.dlg footer .btn.danger');
+  await pFnd.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await wFnd(600);
+  const apF7=await eFnd(()=>{const p=__f.App.pages[0];return {t:p.objs.filter(o=>o.type==='text').map(o=>o.text),box:p.objs.filter(o=>o.type==='redbox').length};});
+  ok('Apply on a hit across the PDF text and an edit: the PDF part is boxed and the edit keeps its unmarked characters',hF7.length===1&&apF7.box===1&&apF7.t.join()==='ty',[hF7.length,apF7,preF7]);
+  await eFnd(()=>{__f.History.undoNow();__f.History.undoNow();__f.Find.close();});await wFnd(400);
+  /* a whole-line edit, a turned text object, a bordered box on an inserted blank page */
+  await editFnd('The quick','A short replacement line!');
+  const hF3=(await fnd('replacement')).filter(h=>h.pg===0),hF4=(await fnd('quick brown')).filter(h=>h.pg===0);
+  ok('a whole-line edit is found, and its original line isn\u2019t',hF3.length===1&&hF3[0].o===1&&hF3[0].pq<=0&&hF4.length===0,[hF3,hF4]);
+  const idT=await addFnd(0,{text:'Turned words here',rot:30,x:330,y:520});
+  const hF5=(await fnd('words')).filter(h=>h.pg===0),qT=hF5[0]&&hF5[0].q[0],angT=qT&&Math.atan2(qT[3]-qT[1],qT[2]-qT[0])*180/Math.PI;
+  const exT=await eFnd(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return __f.textQuads(o,7,12)[0];},idT);
+  ok('a turned text object is found, with a highlight in its own frame',hF5.length===1&&hF5[0].o===1&&Math.abs(angT-30)<0.5&&qT.every((v,i)=>Math.abs(v-exT[i])<0.01),[hF5,angT,exT]);
+  await wFnd(200);await SHOT(pFnd,'shot-find-turned-text-1400.png');await shotsFnd('find-turned-text');
+  await eFnd(()=>{__f.Find.close();__f.Pages.insertBlank(2);});
+  await wFnd(400);
+  const idB=await addFnd(2,{text:'A bordered box on a new page',x:80,y:100,bd:'#C00000',bw:2,bg:'#FFFBCC',pad:6,auto:false,w:200});
+  const hF6=await fnd('bordered box');
+  ok('a text box with a border is found on an inserted blank page',hF6.length===1&&hF6[0].pg===2&&hF6[0].o===1,hF6);
+  /* reruns: an edit, an undo and a move on another page; the current hit and the desk stay where they are */
+  await fnd('words');
+  await eFnd(()=>{__f.Find.cur=0;__f.Find.show();});await wFnd(500);
+  const stF0=await eFnd(()=>({sc:document.querySelector('#desk').scrollTop,cur:__f.Find.cur,n:__f.Find.hits.length,x:__f.Find.hits[0].quads[0][0]}));
+  await addFnd(2,{text:'more words on the new page',x:80,y:300});
+  await pFnd.waitForFunction(()=>__f.Find.hits.length===2,null,{timeout:8000});await wFnd(300);
+  const stF1=await eFnd(()=>({sc:document.querySelector('#desk').scrollTop,cur:__f.Find.cur,n:__f.Find.hits.length,x:__f.Find.hits[0].quads[0][0],busy:__f.Find.busy}));
+  ok('Find reruns after an edit on another page: the new hit counts, the current hit and the desk stay',stF1.n===2&&stF1.cur===stF0.cur&&stF1.sc===stF0.sc&&!stF1.busy&&Math.abs(stF1.x-stF0.x)<0.01,[stF0,stF1]);
+  await eFnd(()=>__f.History.undoNow());
+  await pFnd.waitForFunction(()=>__f.Find.hits.length===1,null,{timeout:8000});await wFnd(300);
+  ok('Find reruns after an undo',await eFnd(st=>__f.Find.hits.length===1&&__f.Find.cur===0&&document.querySelector('#desk').scrollTop===st.sc&&/1 of 1/.test(__f.Find.count.textContent),stF0));
+  await eFnd(()=>{const o=__f.App.pages[2].objs.find(x=>x.type==='text');__f.History.push('Move');o.y+=30;__f.objsChanged(__f.App.pages[2]);});
+  await wFnd(900);
+  ok('Find reruns after a move on another page and keeps its place',await eFnd(st=>__f.Find.hits.length===1&&__f.Find.cur===0&&document.querySelector('#desk').scrollTop===st.sc,stF0));
+  /* the current hit is the same hit after a rerun and after an undo, wherever it sits in the list; undo and redo reruns are quiet (v1.7.2 review) */
+  const hT0=(await fnd('the')).filter(h=>h.pg===0);
+  const yBox=hT0.length>=2?(Math.min(...hT0[0].q.map(z=>z[1]))+Math.min(...hT0[1].q.map(z=>z[1])))/2-8:0;
+  await addFnd(0,{text:'the box here',x:420,y:yBox});await wFnd(500);
+  const stT=await eFnd(async()=>{const F=__f.Find;await F.run();const i=F.hits.findIndex(h=>(h.objs||[]).length&&h.objs[0].text==='the');F.cur=i;F.show();await new Promise(r=>setTimeout(r,500));
+    return {i,n:F.hits.length,sc:document.querySelector('#desk').scrollTop,last:F.hits.length-1};});
+  ok('setup: the text box\u2019s hit lies between two PDF hits on the page but last in the list',stT.i===stT.last&&hT0.length>=2,[stT,hT0.length]);
+  await eFnd(()=>{const o=__f.App.pages[0].objs.find(x=>x.rot===30);__f.History.push('Move');o.y+=20;__f.objsChanged(__f.App.pages[0]);});
+  await wFnd(900);
+  const cuT=await eFnd(()=>{const F=__f.Find,h=F.hits[F.cur];return {cur:F.cur,o:h&&(h.objs||[]).length,t:h&&h.objs&&h.objs[0]&&h.objs[0].text,sc:document.querySelector('#desk').scrollTop};});
+  ok('after a move, the current hit is still the text box\u2019s, though PDF hits follow it on the page',cuT.cur===stT.i&&cuT.t==='the'&&cuT.sc===stT.sc,[stT,cuT]);
+  await eFnd(()=>{window.__fmin=1e9;const pt0=__f.Find.paint;window.__fpt0=pt0;__f.Find.paint=function(...a){window.__fmin=Math.min(window.__fmin,this.hits.length);return pt0.apply(this,a);};__f.History.undoNow();});
+  await wFnd(700);
+  const unT=await eFnd(()=>{__f.Find.paint=window.__fpt0;const F=__f.Find,h=F.hits[F.cur];return {cur:F.cur,t:h&&h.objs&&h.objs[0]&&h.objs[0].text,sc:document.querySelector('#desk').scrollTop,min:window.__fmin,n:F.hits.length};});
+  ok('after an undo, the current hit stays the same hit and the desk stays',unT.cur===stT.i&&unT.t==='the'&&unT.sc===stT.sc,[stT,unT]);
+  ok('after an undo, Find never repaints with its hits emptied during an undo (no loud rerun)',unT.min>=unT.n,unT);
+  await eFnd(()=>__f.History.undoNow());await wFnd(600);
+  /* two edited lines in a row: both edits' texts are found */
+  await editFnd('Costs stayed','Alpha third line');await editFnd('Next quarter','Beta fourth line');
+  const hR2=(await fnd('Beta fourth')).filter(h=>h.pg===0),hR2b=(await fnd('Alpha third')).filter(h=>h.pg===0);
+  ok('the second of two edited lines in a row is found, and so is the first',hR2.length===1&&hR2[0].o===1&&hR2b.length===1&&hR2b[0].o===1,[hR2,hR2b]);
+  await eFnd(()=>{__f.History.undoNow();__f.History.undoNow();});await wFnd(400);
+  await eFnd(()=>__f.Find.close());
+  await pFnd.close({runBeforeUnload:false}).catch(()=>{});await cxFnd.close().catch(()=>{});
+  /* a duplicated page edited on one copy; marked words in a text box, cut on both pages by Apply */
+  const cxFnd2=await b.newContext({viewport:{width:1400,height:900}});
+  const pFnd2=await cxFnd2.newPage();
+  pFnd2.on('pageerror',e=>errs.push(e.message));
+  const eFnd2=(f,a)=>pFnd2.evaluate(f,a),wFnd2=ms=>pFnd2.waitForTimeout(ms);
+  await pFnd2.goto('http://127.0.0.1:'+HP+'/index.html');await pFnd2.waitForFunction(()=>window.__f);
+  const [fcFnd2]=await Promise.all([pFnd2.waitForEvent('filechooser'),pFnd2.click('#hmain .tile[data-act="open"]')]);
+  await fcFnd2.setFiles(path.join(process.argv[2],'test.pdf'));
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===2);
+  await pFnd2.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pFnd2.click('#desk',{position:{x:5,y:5}});await pFnd2.keyboard.press('Control+0');await wFnd2(600);
+  const fnd2=q=>eFnd2(async q=>{const F=__f.Find;F.open();F.inp.value=q;await F.run();return F.hits.map(h=>({pg:__f.App.pages.indexOf(h.p),t:h.text,o:(h.objs||[]).length}));},q);
+  await eFnd2(()=>{__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===3&&[...__f.Viewer.views.values()].filter(v=>v.layers.text?.querySelector('span')).length>=2,null,{timeout:15000});await wFnd2(500);
+  const LFnd2=await eFnd2(async()=>{const p=__f.App.pages[1],m=await __f.TextModel.get(p),v=__f.Viewer.views.get(p.id);v.wrap.scrollIntoView({block:'start'});await new Promise(r=>setTimeout(r,500));const r=v.wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Costs stayed'));
+    return {x:r.left+(l.ux0+(l.ux1-l.ux0)*0.5)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+  await eFnd2(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+  await pFnd2.mouse.click(LFnd2.x,LFnd2.y);await wFnd2(500);await pFnd2.keyboard.press('Control+a');await pFnd2.keyboard.type('Just this copy changed!');await pFnd2.keyboard.press('Escape');await wFnd2(900);
+  await eFnd2(()=>__f.setTool('select'));
+  const hG1=await fnd2('Costs stayed'),hG2=await fnd2('Just this copy');
+  ok('a duplicated page with an edit on one copy: the other copies\u2019 text is still found, the edited copy\u2019s original isn\u2019t',hG1.some(h=>h.pg===0)&&!hG1.some(h=>h.pg===1)&&hG2.length===1&&hG2[0].pg===1&&hG2[0].o===1,[hG1,hG2]);
+  await eFnd2(()=>__f.Find.close());
+  /* marked words in a text box */
+  const idA=await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp1',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;});
+  const hG3=await fnd2('alpha');
+  await eFnd2(()=>{__f.History.push('Mark for redaction');__f.Redact.markHits();});
+  const mG=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.ot));
+  ok('Find finds the same word twice in a text box, and marks both by their characters',hG3.length===2&&hG3.every(h=>h.pg===0&&h.o===1)&&mG.length===2&&mG.every(t=>t&&t[0]===idA&&t[3]==='alpha'),[hG3,mG]);
+  await eFnd2(()=>{__f.Find.close();__f.Pages.duplicate([__f.App.pages[0]]);});
+  await pFnd2.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});await wFnd2(400);
+  const cpG=await eFnd2(()=>{const q=__f.App.pages[1],o=q.objs.find(x=>x.type==='text'&&x.text==='alpha bravo alpha charlie');return {own:!!o&&o.id!==__f.App.pages[0].objs.find(x=>x.text==='alpha bravo alpha charlie').id,marks:q.objs.filter(x=>x.type==='redact').map(x=>x.ot&&x.ot[0]===o.id)};});
+  ok('a duplicated page\u2019s mark on text points at its own copy of the text box',cpG.own&&cpG.marks.length===2&&cpG.marks.every(Boolean),cpG);
+  await eFnd2(()=>{__f.setGroup('redact');__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');
+  ok('the Apply dialog says text found with Find loses only the marked words',/except text found with Find, which loses only the marked words/.test(await pFnd2.textContent('.dlg')));
+  await pFnd2.click('.dlg footer .btn.danger');
+  await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+  const apG=await eFnd2(()=>[0,1].map(i=>({t:__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo/.test(o.text)).map(o=>o.text),box:__f.App.pages[i].objs.filter(o=>o.type==='redbox').length,n:__f.App.pages[i].objs.length})));
+  ok('Apply cuts only the marked words out of the text box on both pages, and draws no box over it',apG.every(g=>g.t.length===1&&g.t[0].replace(/\s+/g,' ').trim()==='bravo charlie'&&g.box===0),apG);
+  await eFnd2(()=>__f.History.undoNow());await wFnd2(500);
+  const unG=await eFnd2(()=>[0,1].map(i=>({t:__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo/.test(o.text)).map(o=>o.text),m:__f.App.pages[i].objs.filter(o=>o.type==='redact').length})));
+  ok('undo brings the words and their marks back',unG.every(g=>g.t.join()==='alpha bravo alpha charlie'&&g.m===2),unG);
+  /* a mark whose text no longer matches is applied like one drawn by hand: the object under it goes. A mark drawn by hand over text deletes it too */
+  await eFnd2(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text'&&/bravo/.test(x.text));__f.History.push('Change');o.text='zzz yyy';const L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.objsChanged(p);
+    const q=__f.App.pages[1],t=q.objs.find(x=>x.type==='text'&&/bravo/.test(x.text));q.objs.filter(x=>x.type==='redact').forEach(x=>{delete x.ot;});
+    q.objs.push({id:'hm9',type:'redact',x:t.x,y:t.y,w:t.w,h:t.h,rot:0});__f.Viewer.refresh(q);});
+  await eFnd2(()=>{__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');await pFnd2.click('.dlg footer .btn.danger');
+  await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+  const hmG=await eFnd2(()=>[0,1].map(i=>__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo|zzz/.test(o.text)).length));
+  ok('a mark whose text changed, and a mark drawn by hand, still delete the object under them',hmG.join()==='0,0',hmG);
+  /* Find's marks and a hand mark in one box: judged before the cut, not against the reflowed text */
+  const mkG=async(hand,pad=0,txt='alpha bravo alpha charlie',small=false)=>{
+    await eFnd2(a=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:a.txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;if(a.small){t.auto=false;t.w=3;t.h=__f.layoutText(t).H;}__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},{txt,small});
+    await fnd2('alpha');
+    await eFnd2(([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+      const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
+      const x1=Math.max(...xs);p.objs.push({id:'hm10',type:'redact',x:small?x1-4:x0-pad,y:y0,w:small?4:x1-x0+2*pad,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},[hand,pad,small]);
+    const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
+    if(pre!==2) return ['no ot marks',pre];
+    await eFnd2(()=>{__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');await pFnd2.click('.dlg footer .btn.danger');
+    await pFnd2.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:20000});await wFnd2(600);
+    return eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.id==='alp2').map(o=>o.text));
+  };
+  const hnG1=await mkG('charlie');
+  ok('Find\u2019s marks and a hand mark over a word that stays: the box is deleted, its other words don\u2019t slide out from under the mark',hnG1.length===0,hnG1);
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG2=await mkG('alpha');
+  ok('Find\u2019s marks and a hand mark over a word that is cut anyway: the box keeps its other words',hnG2.length===1&&hnG2[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG2);
+  /* a hand mark a little wider than the word reaches into the spaces beside it, which draw nothing: still the same outcome (v1.7.2 review 2, R7) */
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG3=await mkG('alpha',3);
+  ok('a hand mark 3 pt wider than a word that is cut anyway, into the spaces beside it: the box keeps its other words',hnG3.length===1&&hnG3[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG3);
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG4=await mkG('alpha',9);
+  ok('a hand mark that reaches into the next word\u2019s glyphs: the box is deleted',hnG4.length===0,hnG4);
+  /* an object left whole by another mark goes in Apply itself, even when its stored box doesn't reach the kept words (R8) */
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG5=await mkG('delta',0,'alpha delta alpha',true);
+  ok('a text box narrower than one letter, a hand mark over the part of a kept letter outside it: the box is deleted',hnG5.length===0,hnG5);
+  /* text added on top of an old black box is ordinary text: found (v1.7.2 review) */
+  await eFnd2(()=>{const p=__f.App.pages[0],t={id:'wh61',type:'text',text:'Withheld under section 5',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Mark');p.objs.push({id:'rb61',type:'redbox',rot:0,x:90,y:630,w:300,h:40},t);__f.objsChanged(p);});
+  const hRb=await fnd2('Withheld under');
+  ok('text put on top of an old black box is found',hRb.length===1&&hRb[0].pg===0&&hRb[0].o===1,hRb);
+  /* hits that are out of date: Mark for redaction searches first (v1.7.2 review 2, R9), and the quiet rerun without the old hit's page falls back to the current page (R10) */
+  await eFnd2(()=>{__f.Find.close();__f.History.push('Add text');for(const p of __f.App.pages){const t={id:'zq'+p.id,type:'text',text:'zqxmark',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:560,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;p.objs.push(t);__f.objsChanged(p);}});
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG1=await eFnd2(async()=>{const f=__f;f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);
+    f.History.undoNow();const n0=f.Find.hits.length;await f.Redact.markHits();
+    const m=f.App.pages.map(p=>p.objs.filter(o=>o.type==='redact'&&o.ot).length);return {n0,m,np:f.App.pages.length};});
+  ok('Mark for redaction right after an undo marks the pages that are in the document, one mark for each hit',stG1.n0===stG1.np&&stG1.m.every(k=>k===1),stG1);
+  await eFnd2(()=>{__f.History.undoNow();});await wFnd2(500);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG2=await eFnd2(async()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id);f.History.push('Move');o.x+=150;f.objsChanged(p);
+    await f.Redact.markHits();const mk=p.objs.find(x=>x.type==='redact'&&x.ot),q=f.textQuads(o,0,o.text.length)[0],x0=Math.min(q[0],q[2],q[4],q[6]);return {mx:mk&&mk.x,x0};});
+  ok('Mark for redaction right after a move marks where the text is now',stG2.mx!=null&&Math.abs(stG2.mx-stG2.x0)<3,stG2);
+  await eFnd2(()=>{__f.History.undoNow();__f.Find.close();});await wFnd2(500);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG3=await eFnd2(async()=>{const f=__f,F=f.Find;F.cur=0;F.hits[0]={...F.hits[0],p:{id:'gone-page'}};f.App.cur=1;await F.run(true);return {cur:F.cur,n:F.hits.length,pg:F.hits[F.cur]&&f.App.pages.indexOf(F.hits[F.cur].p)};});
+  ok('a quiet rerun whose old hit\u2019s page is gone picks the first hit on or after the current page',stG3.n>=2&&stG3.cur===1&&stG3.pg===1,stG3);
+  /* review 3: an undo leaves the desk where it is (R11); a run that began before the latest change leaves the hits stale (R12); Mark keeps the click's context (R13); remap moves the hits to the new pages (R14) */
+  await fnd2('zqxmark');await wFnd2(300);
+  const stH1=await eFnd2(async()=>{const f=__f,F=f.Find,d=document.querySelector('#desk');F.cur=F.hits.length-1;F.paint();F.status();d.scrollTop=0;
+    f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu2',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);
+    f.History.undoNow();await new Promise(r=>setTimeout(r,500));return {top:d.scrollTop,cur:F.cur,n:F.hits.length,txt:F.count.textContent};});
+  ok('an undo with the Find bar open leaves the desk where it is and keeps the count right',stH1.top===0&&stH1.txt===`${stH1.cur+1} of ${stH1.n}`&&stH1.n>=2,stH1);
+  const stH2=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id);await F.run(true);
+    f.History.push('Move');o.x+=40;f.objsChanged(p);
+    /* the second move lands after the run has computed this page's hits, so they are out of date by the time it ends */
+    const ph=F.pageHits;let st,mk,x0;
+    try{F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(pp===p){F.pageHits=ph;o.x+=60;f.objsChanged(p);}return L;};
+      await F.run(true);st=F.stale;
+      await f.Redact.markHits();mk=p.objs.find(x=>x.type==='redact'&&x.ot);const q=f.textQuads(o,0,o.text.length)[0];x0=Math.min(q[0],q[2],q[4],q[6]);
+    }finally{F.pageHits=ph;}
+    f.History.undoNow();f.History.undoNow();return {st,mx:mk&&mk.x,x0};});
+  ok('a run that began before the latest move leaves the hits stale, and Mark right then marks where the text is now',stH2.st===true&&stH2.mx!=null&&Math.abs(stH2.mx-stH2.x0)<3,stH2);
+  await wFnd2(500);await fnd2('zqxmark');await wFnd2(300);
+  const stH3=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id),nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),R={},go=async fn=>{
+      const s0=nm();f.History.push('Move');o.x+=10;f.objsChanged(p);document.querySelector('#status').textContent='';const m=f.Redact.markHits();fn();await m;const out={n:nm()-s0,st:document.querySelector('#status').textContent};
+      f.History.undoNow();await new Promise(r=>setTimeout(r,500));return out;};
+    R.type=await go(()=>{F.inp.value='zqx';});F.inp.value='zqxmark';await F.run();
+    R.close=await go(()=>F.close());await new Promise(r=>setTimeout(r,300));
+    return R;});
+  ok('Mark for redaction marks nothing when the query changes while it waits',stH3.type.n===0,stH3);
+  ok('Mark for redaction marks nothing, and says nothing, when the bar is closed while it waits',stH3.close.n===0&&!/result|No results|Still/.test(stH3.close.st),stH3);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stH4=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id),nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),id0=f.App.docId;
+    /* a real switch: hold markHits' search on a gate, open a second document, release, and count the marks in both */
+    f.History.push('Move');o.x+=10;f.objsChanged(p);
+    const ph=F.pageHits;let release;const gate=new Promise(r=>release=r);let held=false;
+    F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(!held){held=true;await gate;}return L;};
+    let n=-1,nParked=-1,bid='',sw=false;
+    try{const m=f.Redact.markHits();await new Promise(r=>setTimeout(r,50));
+      await f.newBlank();bid=f.App.docId;sw=bid!==id0;
+      release();await m;
+      n=nm();
+    }finally{F.pageHits=ph;release&&release();}
+    await f.Docs.activate(id0);await new Promise(r=>setTimeout(r,600));
+    nParked=nm();
+    if(bid&&bid!==id0){await f.Docs.close(bid);await f.Lib.remove(bid);}
+    await new Promise(r=>setTimeout(r,400));
+    f.History.undoNow();await new Promise(r=>setTimeout(r,400));return {n,nParked,sw,back:f.App.docId===id0,gone:!!bid&&!f.Docs.has(bid)};});
+  ok('Mark for redaction marks nothing when the document changes while it waits (a real switch), in either document',stH4.sw&&stH4.n===0&&stH4.nParked===0&&stH4.back&&stH4.gone,stH4);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stH5=await eFnd2(()=>{const f=__f,F=f.Find,n0=F.hits.length,id=F.hits[n0-1].p.id;F.cur=n0-1;
+    f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu3',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);f.History.undoNow();
+    return {n0,n:F.hits.length,inPages:F.hits.every(x=>f.App.pages.includes(x.p)),same:F.hits[F.cur]&&F.hits[F.cur].p.id===id};});
+  ok('after an undo the hits are on the pages that are now in the document, and the current hit is the same hit',stH5.inPages&&stH5.same&&stH5.n===stH5.n0,stH5);
+  await wFnd2(500);
+  const stH6=await eFnd2(async()=>{const f=__f,F=f.Find;await F.run(true);f.Pages.duplicate([f.App.pages[0]]);await F.run(true);
+    const k=F.hits.findIndex(x=>x.p===f.App.pages[1]),nb=F.hits.length;F.cur=k;const nxt=F.hits[k+1]&&F.hits[k+1].p.id;
+    f.History.undoNow();
+    const r={k,nb,n:F.hits.length,inPages:F.hits.every(x=>f.App.pages.includes(x.p)),cur:F.cur,nxt:F.hits[F.cur]&&F.hits[F.cur].p.id,want:nxt,txt:F.count.textContent};await new Promise(r=>setTimeout(r,500));return r;});
+  ok('after an undo that removes the page holding the current hit, the current hit is the next kept one and the count reads right',stH6.k!==-1&&stH6.inPages&&stH6.n===stH6.nb-1&&stH6.nxt===stH6.want&&stH6.txt===`${stH6.cur+1} of ${stH6.n}`,stH6);
+  /* review 4: typing makes the hits stale at once (R17); an undo cancels a quiet run in flight (R18); a pending search does nothing once the bar is closed (R19) */
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI1=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),n0=nm(),nh=F.hits.length;
+    f.History.push('Add');const bx={id:'zqt1',type:'text',x:30,y:200,w:200,h:20,rot:0,text:'zqxmarkq',size:12,font:'Helvetica',color:'#000000'};p.objs.push(bx);f.objsChanged(p);await new Promise(r=>setTimeout(r,50));await F.run(true);/* the hits are fresh (the shorter query's, the box included) before typing */
+    F.inp.value='zqxmarkq';F.inp.dispatchEvent(new Event('input'));const mn=f.Redact.markNow,sn={};/* what Mark sees at the moment it marks */
+    f.Redact.markNow=function(){sn.stale=F.stale;sn.nHits=F.hits.length;sn.inBox=F.hits.length===1&&(F.hits[0].objs||[]).some(o=>o.id===bx.id);return mn.apply(this,arguments);};
+    try{await f.Redact.markHits();}finally{f.Redact.markNow=mn;}
+    const n1=nm(),ms=p.objs.filter(x=>x.type==='redact'&&x.ot),r={nh,n:n1-n0,ot:ms.length===1&&ms[0].ot[0]===bx.id,stale:sn.stale,nHits:sn.nHits,inBox:sn.inBox};
+    for(let i=0;i<4&&(nm()>n0||f.App.pages[0].objs.some(x=>x.id===bx.id));i++){f.History.undoNow();await new Promise(r=>setTimeout(r,100));}
+    r.boxGone=!f.App.pages[0].objs.some(x=>x.id===bx.id);r.nBack=nm()===n0;
+    F.inp.value='zqxmark';await F.run();return r;});
+  ok('typing more letters and clicking Mark within the debounce searches the typed query first and marks only its hits',stI1.nh>=2&&stI1.n===1&&stI1.ot&&stI1.stale===false&&stI1.nHits===1&&stI1.inBox&&stI1.boxGone&&stI1.nBack,stI1);
+  await wFnd2(400);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI2=await eFnd2(async()=>{const f=__f,F=f.Find;await F.run(true);
+    const ph=F.pageHits;let release;const gate=new Promise(r=>release=r);let k=0,out;
+    try{F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(++k===1) await gate;return L;};
+      const r=F.run(true);await new Promise(r=>setTimeout(r,50));
+      f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu4',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);f.History.undoNow();
+      release();await r;out=F.hits.every(x=>f.App.pages.includes(x.p));
+    }finally{F.pageHits=ph;release&&release();}
+    await new Promise(r=>setTimeout(r,600));return {out,after:F.hits.every(x=>f.App.pages.includes(x.p)),n:F.hits.length};});
+  ok('a quiet run in flight at an undo leaves no hits on the old pages',stI2.out&&stI2.after&&stI2.n>=2,stI2);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI3=await eFnd2(async()=>{const f=__f,F=f.Find,d=document.querySelector('#desk');F.close();d.scrollTop=0;
+    F.open();F.inp.value='zqxmark';F.inp.dispatchEvent(new Event('input'));F.close();
+    await new Promise(r=>setTimeout(r,400));return {top:d.scrollTop,layers:[...f.Viewer.views.values()].filter(v=>v.layers.find).length,n:F.hits.length};});
+  ok('a search waiting in the debounce does nothing once the bar is closed',stI3.top===0&&stI3.layers===0&&stI3.n===0,stI3);
+  await eFnd2(()=>{__f.Find.close();for(const p of __f.App.pages){p.objs=p.objs.filter(o=>!/^zq/.test(o.id)&&o.type!=='redact');__f.objsChanged(p);}});await wFnd2(300);
+  await eFnd2(()=>__f.Find.close());
+  await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});
+
   /* ----- Creating form fields, filling them, stamps ----- */
   const p5=await b.newPage({viewport:{width:1400,height:900}});
   p5.on('pageerror',e=>errs.push(e.message));
@@ -3951,6 +4365,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const F21=facts(f21,{find:['Revenue grew','Costs stayed'],px:[[0,75,138,225,148],[0,236,139,280,148]]});
   ok('saved with true redaction: the marked text is gone, the rest of the page is still text',!F21.found?.includes('Revenue grew')&&F21.found?.includes('Costs stayed')&&!/Revenue grew/.test(F21.text?.[0])&&/compared with the same/.test(F21.text?.[0])&&/The quick brown fox/.test(F21.text?.[0])&&F21.images===0,[F21.found,F21.text?.[0],F21.images]);
   ok('the marks are black boxes, the rest of the line keeps its place, and the note under a mark is gone',F21.px?.[0]?.[0]<30&&F21.px?.[0]?.[1]<40&&F21.px?.[1]?.[0]<110&&!(F21.annots?.[0]||[]).includes('/Text'),[F21.px,F21.annots?.[0]]);
+  /* Found words in a text box: the saved file lacks the cut characters and keeps the rest (v1.7.2) */
+  const p14t=await b.newPage({viewport:{width:1400,height:900}});
+  p14t.on('pageerror',e=>errs.push(e.message));
+  await p14t.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await p14t.goto('http://127.0.0.1:'+HP+'/index.html');await p14t.waitForFunction(()=>window.__f);
+  const [fc21t]=await Promise.all([p14t.waitForEvent('filechooser'),p14t.click('#hmain .tile[data-act="open"]')]);
+  await fc21t.setFiles(path.join(D7,'test.pdf'));await p14t.waitForFunction(()=>__f.App.pages.length===2);
+  await p14t.evaluate(async()=>{const p=__f.App.pages[0],o={id:'otx1',type:'text',text:'ZEBRAWORD kept ZEBRAWORD stays',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Redact.apply();});
+  await p14t.waitForSelector('.dlg footer .btn.danger');await p14t.click('.dlg footer .btn.danger');
+  await p14t.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await p14t.waitForTimeout(500);
+  const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
+  const f21t=path.join(D7,'redacted-text.pdf');await dl21t.saveAs(f21t);await p14t.waitForTimeout(200);
+  const F21t=facts(f21t,{find:['ZEBRAWORD','kept','stays']});
+  ok('saved after cutting found words from a text box: the cut characters are absent, the rest is present, no black box was needed',!F21t.found?.includes('ZEBRAWORD')&&!/ZEBRAWORD/.test(F21t.text?.[0]||'')&&/kept\s+stays/.test(F21t.text?.[0]||''),[F21t.found,F21t.text?.[0]?.slice(-200)]);
+  await p14t.close();
   /* ----- A page whose content can't be read still loses what a redaction covers (S-redact-1: it is saved as a picture) ----- */
   const p14u=await b.newPage({viewport:{width:1400,height:900}});
   p14u.on('pageerror',e=>errs.push(e.message));
@@ -3965,6 +4395,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const fu=path.join(D7,'unreadable-saved.pdf');await dlu.saveAs(fu);await p14u.waitForTimeout(200);
   const Fu=facts(fu,{find:['SECRETCODE4711'],px:[[0,70,76,200,96]]});
   ok('a redacted page whose content can’t be read is saved as a picture: the covered text is gone from the file',!Fu.found?.includes('SECRETCODE4711')&&!/SECRETCODE4711/.test(Fu.text?.[0])&&Fu.images>=1&&Fu.px?.[0]?.[0]<30,[Fu.found,Fu.text?.[0],Fu.images,Fu.px]);
+  /* Text export on pages saved as a picture, and with no text at all (v1.7.2) */
+  const txF=()=>p14u.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__svB=[];window.__svF0=__fg.Save.file;__fg.Save.file=async(b,n)=>{window.__svB.push([b,n]);return true;};
+    await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=window.__svF0;
+    return {t:window.__svB.length?await window.__svB[0][0].text():null,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),act:[...document.querySelectorAll('.toast button')].map(x=>x.textContent).join()};});
+  const txF1=await txF();
+  ok('Text export of a document whose only page is a picture and has no other text: the sentence about the picture, not the OCR pointer',txF1.t===null&&/The original text of 1 page saved as a picture isn.t in the file\./.test(txF1.toast)&&!/OCR/.test(txF1.toast),txF1);
+  await p14u.evaluate(()=>{const p=__f.App.pages[0],o={id:'txb1',type:'text',text:'Box on a picture page',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:60,y:400,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);});
+  const txF2=await txF();
+  ok('Text export of a page saved as a picture still holds the text box on it, and the toast says what isn\u2019t in the file',/Box on a picture page/.test(txF2.t||'')&&/The original text of 1 page saved as a picture isn.t in the file\./.test(txF2.toast),txF2);
+  const cxTn=await b.newContext({viewport:{width:1400,height:900}}),pTn=await cxTn.newPage();
+  pTn.on('pageerror',e=>errs.push(e.message));
+  await pTn.goto('http://127.0.0.1:'+HP+'/index.html');await pTn.waitForFunction(()=>window.__f);
+  await pTn.evaluate(async()=>{await __f.newBlank();});await pTn.waitForTimeout(700);
+  await pTn.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __fg.Exp.text();});await pTn.waitForTimeout(400);
+  const txF3=await pTn.evaluate(()=>({toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),btn:[...document.querySelectorAll('.toast button')].map(x=>x.textContent).join()}));
+  ok('Text export with no text at all points to the OCR group instead of stage 6',/No text found: recognize text in the OCR group first\./.test(txF3.toast)&&!/stage 6/.test(txF3.toast)&&/Open OCR/.test(txF3.btn),txF3);
+  await pTn.evaluate(()=>[...document.querySelectorAll('.toast button')].find(x=>/Open OCR/.test(x.textContent)).click());await pTn.waitForTimeout(300);
+  ok('its Open OCR action opens the OCR group',await pTn.evaluate(()=>__f.App.group==='ocr'));
+  await cxTn.close().catch(()=>{});
   await p14u.close();
   /* ----- A text edit keeps the rest of its line: the words it doesn't change keep their colors and bold ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

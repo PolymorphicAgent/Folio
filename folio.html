@@ -1114,6 +1114,8 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 .snap-ring[hidden]{display:none}
 .ly-msnap{z-index:14}
 .snap-seg{stroke:var(--guide);stroke-width:3;stroke-linecap:round;opacity:.8}
+.textLayer span.cov-x,.textLayer i.cov-i{visibility:hidden;-webkit-user-select:none;user-select:none}
+.textLayer i.cov-i{font-style:inherit}
 /* the version line at the bottom of the home page */
 .hm-ver{margin:18px 0 0;padding-bottom:4px;color:var(--ink-3);font-size:12px;-webkit-user-select:text;user-select:text}
 .hm-ver:empty{display:none}
@@ -1206,7 +1208,7 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="f-open" accept=".pdf,application/pdf,image/*" multiple hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>const FOLIO_COMMIT='21826b2';</script>
+<script>const FOLIO_COMMIT='343dfc8';</script>
 <script>
 // @@file core.js
 "use strict";
@@ -4238,7 +4240,7 @@ function addObjs(p,list,label,opts={}){
   History.push(label);
   const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    o.id=uid('o');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     return o;
   });
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
@@ -5553,6 +5555,19 @@ function caretAt(o,P){
   for(const i of graphemeBounds(line)){const d=Math.abs(Measure.w(line.slice(0,i),o)-(x-off));if(d<best){best=d;ci=i;}}
   return L.starts[li]+ci;
 }
+/* The quads of characters a..b of a text object's text on the page ({x, y} of a page's top-left, rotation included): one per line,
+   [TLx, TLy, TRx, TRy, BLx, BLy, BRx, BRy], from the line's top to its bottom. A line starts where the box's padding and alignment put it (the CSS's and the writer's). */
+function textQuads(o,a,b){
+  const L=layoutText(o),pad=L.pad,out=[],W=o.w||1,H=o.h||1;
+  L.lines.forEach((line,i)=>{
+    const s=L.starts[i],vis=line.replace(/\s+$/,'').length,lo=Math.max(a,s),hi=Math.min(b,s+vis);
+    if(hi<=lo) return;
+    const x0=Measure.w(line.slice(0,lo-s),o),x1=Measure.w(line.slice(0,hi-s),o),wd=L.widths[i],al=o.align||'left';
+    const off=al==='center'?(W-wd)/2:al==='right'?W-pad-wd:pad,u0=(off+x0)/W,u1=(off+x1)/W,v0=(pad+i*L.lh)/H,v1=(pad+(i+1)*L.lh)/H;
+    out.push([...boxPt(o,u0,v0),...boxPt(o,u1,v0),...boxPt(o,u0,v1),...boxPt(o,u1,v1)]);
+  });
+  return out;
+}
 /* Characters the built-in PDF fonts (WinAnsi) can't save: clusters, same test the writer uses (stdCluster, save.js), each listed once */
 function unsavable(s){
   const bad=new Set();
@@ -6208,6 +6223,7 @@ function unkeepAt(p,hit,e){
   History.push('Edit text');
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
   Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
+  delete pt.ci;
   o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
@@ -6470,11 +6486,39 @@ function segsBetween(items,a,b){
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
    bottom-right in page units (the PDF QuadPoints order), plus the selected text itself */
-function quadsOf(items,segs){
+function quadsOf(items,segs,cov){
   const L=[];
-  let text='',pit=null;
+  let text='',pit=null,brk=false;
+  /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
+  const pieces=[];
+  let prevK=-1,prevEnd=0;
+  /* covered text between the previous piece and this one: another item's, or ranges of this item between them */
+  const gapBefore=s=>{
+    if(!cov) return false;
+    for(const [k,R] of cov){
+      if(k>prevK&&k<s.k) return true;
+      if(k===s.k){if(R.some(r=>r[1]>(prevK===k?prevEnd:0)&&r[0]<s.c0)) return true;}
+      else if(k===prevK&&R.some(r=>r[1]>prevEnd)) return true;
+    }
+    return false;
+  };
   for(const s of segs){
-    const it=items[s.k],str=it.str,B=graphemeBounds(str);
+    if(gapBefore(s)) brk=true;
+    prevK=s.k;prevEnd=s.c1;
+    const R=cov?.get(s.k);
+    if(!R){if(brk&&s.c1>s.c0){pieces.push({...s,brk:true});brk=false;}else pieces.push(s);continue;}
+    let at=s.c0;
+    for(const [r0,r1] of R){
+      if(r1<=at||r0>=s.c1) continue;
+      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk});brk=false;}
+      brk=true;at=Math.max(at,r1);
+    }
+    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk});brk=false;}else brk=true;
+  }
+  let pend=false;
+  for(const s of pieces){
+    const bk=s.brk||pend,it=items[s.k],str=it.str,B=graphemeBounds(str);
+    pend=false;
     let c0=s.c0,c1=s.c1;
     if(B.length!==str.length+1){/* a selection or match edge inside a cluster covers the whole cluster */
       while(c0>0&&!B.includes(c0)) c0--;
@@ -6491,11 +6535,11 @@ function quadsOf(items,segs){
       while(c0<c1&&!B.includes(c0)) c0++;
       while(c1>c0&&!B.includes(c1)) c1--;
     }
-    if(c1<=c0) continue;
+    if(c1<=c0){pend=bk;continue;}
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];
     const t=it.uy-it.asc*it.size,b=it.uy+it.desc*it.size,q=L[L.length-1];
-    if(q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
+    if(!bk&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
       q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
     }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
   }
@@ -6736,6 +6780,18 @@ function mkMarkup(kind,Q){
 }
 const inTextLayer=n=>!!(n&&(n.nodeType===1?n:n.parentElement)?.closest?.('.textLayer'));
 const selInText=s=>!!(s&&s.rangeCount&&!s.isCollapsed&&(inTextLayer(s.anchorNode)||inTextLayer(s.focusNode)));
+/* One range over the whole selection: Firefox splits a selection around text that can't be selected (the covered text of an edit) into several ranges */
+function selRange(s){
+  const r0=s.getRangeAt(0);
+  if(s.rangeCount<2) return r0;
+  const r=r0.cloneRange();
+  for(let i=1;i<s.rangeCount;i++){
+    const x=s.getRangeAt(i);
+    if(x.compareBoundaryPoints(Range.START_TO_START,r)<0) r.setStart(x.startContainer,x.startOffset);
+    if(x.compareBoundaryPoints(Range.END_TO_END,r)>0) r.setEnd(x.endContainer,x.endOffset);
+  }
+  return r;
+}
 /* Turn the browser's text selection into markup, one comment per page it touches */
 async function markRange(range,kind){
   const made=[];
@@ -6746,13 +6802,21 @@ async function markRange(range,kind){
     if(!m) continue;
     const ix=m.byIdx||(m.byIdx=new Map(m.items.map((it,k)=>[it.idx,k]))),segs=[];
     for(const sp of L.querySelectorAll('span')){
-      const k=ix.get(sp._ti),tn=sp.firstChild;
-      if(k==null||!tn||tn.nodeType!==3||!range.intersectsNode(tn)) continue;
-      const n=m.items[k].str.length,c0=range.startContainer===tn?range.startOffset:0,c1=range.endContainer===tn?range.endOffset:tn.length;
-      if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      const k=ix.get(sp._ti);
+      if(k==null) continue;
+      /* a span split around hidden text (coverText) reads as one string: each text node's offset counts the hidden text too */
+      let off=0;
+      const n=m.items[k].str.length;
+      for(const tn of sp.childNodes){
+        const len=tn.nodeType===3?tn.length:(tn.textContent||'').length,at=off;
+        off+=len;
+        if(tn.nodeType!==3||!range.intersectsNode(tn)) continue;
+        const c0=at+(range.startContainer===tn?range.startOffset:0),c1=at+(range.endContainer===tn?range.endOffset:tn.length);
+        if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      }
     }
     segs.sort((a,b)=>a.k-b.k);
-    const Q=quadsOf(m.items,segs);
+    const Q=quadsOf(m.items,segs,coveredOf(v.p,m));
     if(Q.quads.length) made.push({p:v.p,o:mkMarkup(kind,Q)});
   }
   if(!made.length){flash('Select text on the page first');return false;}
@@ -6767,16 +6831,17 @@ function markDown(e,hit,kind){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
-  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
+  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,cov,ent=null;
   if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
       if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;
       mode=a?'text':kind==='hl'?'area':'none';
+      if(mode==='text') cov=coveredOf(p,m);
       if(mode==='none'){flash(`There’s no text here to ${kind==='ul'?'underline':'strike through'}`);return;}
     }
     if(mode==='text'){
-      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
+      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
       if(!o){History.push(MK[kind]);ent=History.undo.at(-1);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
       Object.assign(o,markupBox(Q.quads));o.sel=Q.text.slice(0,2000);
@@ -6806,7 +6871,7 @@ function markTool(id,kind,key){
       status(kind==='hl'?'Drag across text to highlight it, or drag anywhere else to highlight an area.':`Drag across text to ${kind==='ul'?'underline':'strike through'} it.`);
       for(const v of Viewer.views.values()) if(v.visible&&(v.p.src!=null||TextModel.has(v.p))) TextModel.get(v.p);
       const s=getSelection();
-      if(selInText(s)) markRange(s.getRangeAt(0),kind);
+      if(selInText(s)) markRange(selRange(s),kind);
     },
     leave(){status('');},
     down(e,hit){markDown(e,hit,kind);}
@@ -7295,7 +7360,7 @@ const SelBar={
   show(){
     const s=getSelection();
     if(App.tool!=='select'||Dialog.stack.length||!selInText(s)){this.hide();return;}
-    const rs=[...s.getRangeAt(0).getClientRects()].filter(r=>r.width>0&&r.height>0);
+    const rs=[...selRange(s).getClientRects()].filter(r=>r.width>0&&r.height>0);
     if(!rs.length){this.hide();return;}
     if(!this.el) this.build();
     const e=this.el;
@@ -7306,7 +7371,7 @@ const SelBar={
     e.style.left=clamp((L+R)/2-bw/2,8,innerWidth-bw-8)+'px';e.style.top=clamp(y,8,innerHeight-bh-8)+'px';
   },
   hide(){if(this.el) this.el.hidden=true;},
-  run(kind){const s=getSelection();if(selInText(s)) markRange(s.getRangeAt(0),kind);else this.hide();},
+  run(kind){const s=getSelection();if(selInText(s)) markRange(selRange(s),kind);else this.hide();},
   copy(){
     let ok=false;
     try{ok=document.execCommand('copy');}catch(e){}
@@ -8602,20 +8667,41 @@ const LIGS={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'f
 /* Lowercase that keeps every character at its index */
 const foldCase=s=>{let o='';for(const ch of s){const l=ch.toLowerCase();o+=l.length===ch.length?l:ch;}return o;};
 /* A page's searchable text: runs in content order, one space between lines and wide gaps, ligatures spelled out.
-   map[i] is [run index, character index] for character i (null for spaces added between runs). */
-function pageText(items){
-  let s='',prev=null;
-  const map=[],add=(ch,at)=>{if(ch===' '&&(!s.length||s[s.length-1]===' ')) return;s+=ch;map.push(at);};
+   map[i] is [run index, character index] for character i (null for spaces added between runs).
+   cov (optional): Map(run index -> covered [c0, c1] ranges), characters Edit text hides: left out. A hole is a word break, unless an edit fills it.
+   splices (optional): Map('run:char' -> {id, text}), an edit's text put in where its cover's characters began (two edits in one hole are two words; the result's spliced is the ids actually put in); its characters map to {o:id, c}.
+   gap is the set of character indices that start after a hole: a match never runs on across one. */
+function pageText(items,cov,splices){
+  let s='',prev=null,hole=false,filled=false,pend=false;
+  const map=[],gap=new Set(),spliced=new Set(),add=(ch,at)=>{
+    if(ch===' '&&(!s.length||s[s.length-1]===' ')) return;
+    s+=ch;map.push(at);
+    if(pend&&at){gap.add(map.length-1);pend=false;}
+  };
+  const emit=(str,at)=>{for(let c=0;c<str.length;c++){const ch=str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);for(const x of e) add(x,at(c));}};
   items.forEach((it,k)=>{
     if(!it.str) return;
     if(prev){
       const same=Math.abs(prev.ang-it.ang)<1&&Math.abs(prev.uy-it.uy)<0.35*Math.min(prev.size,it.size);
       if(!same||it.ux-(prev.ux+prev.w)>0.18*it.size) add(' ',null);
     }
-    for(let c=0;c<it.str.length;c++){const ch=it.str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);for(const x of e) add(x,[k,c]);}
+    const R=cov?.get(k);
+    let ri=0;
+    for(let c=0;c<it.str.length;c++){
+      while(R&&ri<R.length&&R[ri][1]<=c) ri++;
+      if(R&&ri<R.length&&c>=R[ri][0]){
+        if(!hole){hole=true;filled=false;}
+        const sp=splices?.get(k+':'+c);
+        if(sp){if(filled) add(' ',null);emit(sp.text,j=>({o:sp.id,c:j}));filled=true;spliced.add(sp.id);}
+        continue;
+      }
+      if(hole){hole=false;if(!filled) add(' ',null);pend=true;}
+      const ch=it.str[c],e=LIGS[ch]||(/\s/.test(ch)?' ':ch);
+      for(const x of e) add(x,[k,c]);
+    }
     prev=it;
   });
-  return {s,map};
+  return {s,map,gap,spliced};
 }
 const WORDCH=/[\p{L}\p{N}_]/u;
 /* Non-overlapping matches as [start, end) in the page text */
@@ -8630,17 +8716,33 @@ function findIn(T,q,opt={}){
   }
   return out;
 }
-/* A match back to text pieces {k, c0, c1}, ready for quadsOf */
+/* A match back to text pieces, ready for quadsOf ({k, c0, c1}, a run of the PDF's) or textQuads ({o, c0, c1}, an edit's own text).
+   A piece ends where the next character isn't in its run or comes after a hole. */
 function rangeSegs(T,a,b){
   const segs=[];
   for(let i=a;i<b;i++){
     const m=T.map[i];
     if(!m) continue;
-    const L=segs[segs.length-1];
-    if(L&&L.k===m[0]){L.c0=Math.min(L.c0,m[1]);L.c1=Math.max(L.c1,m[1]+1);}
-    else segs.push({k:m[0],c0:m[1],c1:m[1]+1});
+    const arr=Array.isArray(m),c=arr?m[1]:m.c,L=segs[segs.length-1];
+    if(L&&(arr?L.k===m[0]:L.o===m.o)&&!T.gap?.has(i)){L.c0=Math.min(L.c0,c);L.c1=Math.max(L.c1,c+1);}
+    else segs.push(arr?{k:m[0],c0:c,c1:c+1}:{o:m.o,c0:c,c1:c+1});
   }
   return segs;
+}
+/* the given [a, b) ranges of a text, merged and widened to whole grapheme clusters, sorted */
+function cutSpans(text,ranges){
+  const B=new Set(graphemeBounds(text)),n=text.length;
+  const R=ranges.map(([a,b])=>{a=Math.max(0,Math.min(n,a));b=Math.max(0,Math.min(n,b));while(a>0&&!B.has(a)) a--;while(b<n&&!B.has(b)) b++;return [a,b];})
+    .filter(r=>r[1]>r[0]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]),M=[];
+  for(const r of R){const L=M[M.length-1];if(L&&r[0]<=L[1]) L[1]=Math.max(L[1],r[1]);else M.push([...r]);}
+  return M;
+}
+/* text without the given [a, b) ranges (merged, widened to whole grapheme clusters), cut from the highest down */
+function cutRanges(text,ranges){
+  const M=cutSpans(text,ranges);
+  let out=text;
+  for(let i=M.length-1;i>=0;i--) out=out.slice(0,M[i][0])+out.slice(M[i][1]);
+  return out;
 }
 /* A point of a box given in box-relative 0–1 units (rotation included) */
 function boxPt(o,u,v){const [dx,dy]=rotVec((u-0.5)*o.w,(v-0.5)*o.h,o.rot||0);return [o.x+o.w/2+dx,o.y+o.h/2+dy];}
@@ -8669,7 +8771,7 @@ function quadsHit(A,B){
 
 /* ===== Find bar (Ctrl+F) ===== */
 const Find={
-  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,
+  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,stale:false,
   build(){
     const keep=e=>e.preventDefault(),ib=(ic,label,fn)=>h('button',{type:'button',class:'ib',title:label,'aria-label':label,html:icon(ic,'i s'),onpointerdown:keep,onclick:fn});
     const tog=(k,text,label)=>{
@@ -8681,7 +8783,7 @@ const Find={
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
       tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>this.close()));
-    this.inp.addEventListener('input',()=>this.soon());
+    this.inp.addEventListener('input',()=>{this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
       else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
@@ -8702,7 +8804,7 @@ const Find={
   },
   close(){
     if(!this.el||this.el.hidden) return;
-    this.el.hidden=true;this.tok++;this.busy=false;this.hits=[];this.cur=-1;this.paint();
+    this.el.hidden=true;this.tok++;this.busy=false;this.stale=false;this.hits=[];this.cur=-1;this.paint();
     $('#desk').focus({preventScroll:true});
   },
   place(){
@@ -8710,28 +8812,105 @@ const Find={
     const r=$('#desk').getBoundingClientRect();
     this.el.style.top=(r.top+10)+'px';this.el.style.right=Math.max(8,innerWidth-r.right+18)+'px';
   },
-  soon:debounce(()=>Find.run(),200),
-  async run(){
-    const tok=++this.tok,q=this.inp.value,start=App.cur;
-    this.hits=[];this.cur=-1;this.paint();
-    if(!q.trim()){this.busy=false;this.status();return;}
-    this.busy=true;this.status();
-    const pages=[...App.pages];
+  soon:debounce(()=>{if(Find.el&&!Find.el.hidden) Find.run();},200),
+  _again:debounce(()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.run(true);},250),
+  /* the hits are out of date until the quiet rerun has set new ones (Mark for redaction searches first meanwhile) */
+  again(){if(this.el&&!this.el.hidden&&this.inp.value.trim()){this.stale=true;this.sgen=(this.sgen|0)+1;}this._again();},
+  /* after an undo or redo the pages are new objects: the kept hits move to them by id (those whose page is gone drop out) so painting and Enter work */
+  remap(){
+    const out=[];let cur=0;
+    this.hits.forEach((x,i)=>{
+      const p=App.pages.find(q=>q.id===x.p.id);
+      if(!p) return;
+      x.p=p;out.push(x);
+      if(i<this.cur) cur=out.length;
+    });
+    /* the current hit if it is kept, else the next kept one */
+    if(this.cur<0) cur=-1;
+    else if(cur>=out.length) cur=out.length-1;
+    this.hits=out;this.cur=out.length?cur:-1;
+  },
+  pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes */
+  /* A page's text for Find: the PDF's (covered characters left out, an edit still in its line spliced into its hole) and the model it came from */
+  async pageData(p){
+    const m=p.src!=null||TextModel.has(p)?await TextModel.get(p):null;
+    if(!m) return {m:null,T:null,used:new Set()};
+    const cand=[];
+    for(const c of p.objs) if(c.type==='patch'&&c.lines?.length){
+      const o=p.objs.find(x=>x.type==='text'&&x.patch===c.id&&x.text&&!/\n/.test(x.text)&&x.inlA&&Math.abs(x.x-x.inlA[0])<0.01&&Math.abs(x.y-x.inlA[1])<0.01);
+      if(o&&!cand.some(e=>e[1]===o)) cand.push([c,o]);
+    }
+    const key=[TextModel.key(p),coverTextKey(p),...cand.map(([c,o])=>[c.id,o.id,o.text,o.x,o.y].join(':'))].join('|'),e=this.pages.get(p.id);
+    if(e&&e.key===key&&e.m===m) return e;
+    const cov=coveredOf(p,m),sp=new Map();
+    for(const [c,o] of cand){
+      const cm=coveredChars(m.items,[c],m.lines);
+      if(!cm.size) continue;
+      const k=Math.min(...cm.keys());
+      sp.set(k+':'+cm.get(k)[0][0],{id:o.id,text:o.text});
+    }
+    const T=pageText(m.items,cov,sp),r={key,m,T,used:T.spliced,cov};
+    this.pages.set(p.id,r);
+    return r;
+  },
+  /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
+  async pageHits(p,q){
+    const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
+    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
+    if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
+      const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
+      const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:''};
+      const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
+      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text},objs);
+    }
+    for(const o of p.objs){
+      if(o.type!=='text'||!o.text||D.used.has(o.id)) continue;
+      const T=pageText([{str:o.text}]);
+      for(const [a,b] of findIn(T,q,this.opt)){
+        const sg=rangeSegs(T,a,b);
+        if(!sg.length) continue;
+        const c0=Math.min(...sg.map(x=>x.c0)),c1=Math.max(...sg.map(x=>x.c1)),quads=textQuads(o,c0,c1);
+        add(quads,T.s.slice(a,b),{quads:[],text:''},[{id:o.id,a:c0,b:c1,quads,text:o.text.slice(c0,c1)}]);
+      }
+    }
+    return out;
+  },
+  /* quiet: a rerun after an edit, a move, undo or redo: the old hits stay painted until the new ones are ready, and nothing scrolls */
+  async run(quiet){
+    const tok=++this.tok,q=this.inp.value,start=App.cur,sg=this.sgen|0;/* a run clears stale only if nothing went stale since it began */
+    if(!quiet){this.hits=[];this.cur=-1;this.paint();}
+    if(!q.trim()){this.hits=[];this.cur=-1;this.stale=false;this.paint();this.busy=false;this.status();return;}
+    if(!quiet){this.busy=true;this.status();}
+    const out=quiet?[]:this.hits,pages=[...App.pages];
     for(let i=0;i<pages.length;i++){
       const p=pages[i];
-      if(p.src==null&&!TextModel.has(p)) continue;
-      const m=await TextModel.get(p);
+      if(p.src==null&&!TextModel.has(p)&&!p.objs.some(o=>o.type==='text')) continue;
+      const L=await this.pageHits(p,q);
       if(tok!==this.tok) return;
-      if(!m) continue;
-      const T=m._ft||(m._ft=pageText(m.items));
-      for(const [a,b] of findIn(T,q,this.opt)){
-        const Q=quadsOf(m.items,rangeSegs(T,a,b));
-        if(Q.quads.length&&!redHit(p,Q.quads)) this.hits.push({p,quads:Q.quads,text:Q.text});/* redacted text isn't found */
-      }
-      if(this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
-      if(i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
+      out.push(...L);
+      if(!quiet&&this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
+      if(!quiet&&i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
+      else if(quiet&&i%8===7){await sleep(0);if(tok!==this.tok) return;}
     }
-    this.busy=false;
+    if(quiet){
+      /* the current hit stays the same hit if it is still there; else it becomes the one at or after its place (page, top, left); the old one is read now, so Enter or F3 during the run counts */
+      const old=this.hits[this.cur],pix=x=>App.pages.findIndex(q=>q.id===x.p.id);
+      const at=x=>{const ys=x.quads.flatMap(z=>[z[1],z[3],z[5],z[7]]),xs=x.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return [pix(x),Math.min(...ys),Math.min(...xs)];};
+      const cmp=(a,b)=>a[0]!==b[0]?a[0]-b[0]:Math.abs(a[1]-b[1])>0.01?a[1]-b[1]:Math.abs(a[2]-b[2])>0.01?a[2]-b[2]:0;
+      const pq=x=>x.objs?x.pdf.quads:x.quads,near=(a,b)=>a.length===b.length&&a.every((z,i)=>z.every((v,j)=>Math.abs(v-b[i][j])<0.01));
+      const same=x=>x.p.id===old.p.id&&(x.objs||[]).length===(old.objs||[]).length&&(x.objs||[]).every((o,i)=>o.id===old.objs[i].id&&o.a===old.objs[i].a&&o.b===old.objs[i].b)&&near(pq(x),pq(old));
+      let ci=-1;
+      if(out.length){
+        if(old&&pix(old)>=0){
+          ci=out.findIndex(same);
+          if(ci<0){const o0=at(old);let best=null;out.forEach((x,i)=>{const a=at(x);if(cmp(a,o0)>=0&&(!best||cmp(a,best[0])<0)) best=[a,i];});ci=best?best[1]:0;}
+        }else ci=Math.max(0,out.findIndex(x=>pix(x)>=App.cur));
+      }
+      this.hits=out;this.busy=false;if(sg===(this.sgen|0)) this.stale=false;this.cur=ci;
+      this.paint();this.status();
+      return;
+    }
+    this.busy=false;if(sg===(this.sgen|0)) this.stale=false;
     if(this.cur<0&&this.hits.length){this.cur=0;this.show();}
     this.paint();this.status();
   },
@@ -8782,8 +8961,12 @@ group('view').items.push('|','find');
 Keys.bind('mod+f',e=>{if(!App.pages.length) return false;Find.open();},{inInput:true});
 Keys.bind(['f3','mod+g'],()=>{if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);});
 Keys.bind(['shift+f3','mod+shift+g'],()=>{if(Find.el&&!Find.el.hidden) Find.go(-1);});
-bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.soon();});
-bus.on('reset',()=>{Find.close();});
+/* an undo or redo rebuilds the pages: its rerun is the quiet one */
+bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.tok++;Find.remap();Find.paint();Find.again();Find.status();}else{Find.stale=true;Find.sgen=(Find.sgen|0)+1;Find.soon();}}});
+bus.on('geom',()=>Find.again());
+bus.on('restore',()=>Find.again());
+{const r0=Viewer.refresh;Viewer.refresh=function(...a){const r=r0.apply(this,a);Find.again();return r;};}
+bus.on('reset',()=>{Find.close();Find.pages.clear();});
 bus.on('group',()=>Find.mark());
 
 /* ===== Redaction marks ===== */
@@ -8807,12 +8990,12 @@ function redDown(e,hit,area){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},pin=pinAt(v,e);let x0=e.clientX,y0=e.clientY;
-  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,ent=null;
+  let m=area?null:TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,cov,ent=null;
   if(!area&&!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{({x:x0,y:y0}=pin());
-    if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';}
+    if(!mode){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;mode=a?'text':'area';if(mode==='text') cov=coveredOf(p,m);}
     if(mode==='text'){
-      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
+      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
       if(!o){History.push('Mark for redaction');ent=History.undo.at(-1);o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
       else Object.assign(o,redFromQuads(Q.quads),{txt:Q.text.slice(0,500)});
@@ -8910,14 +9093,38 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
+/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
+function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
-  markHits(){
+  async markHits(){
+    if(this.marking) return;
+    this.marking=true;
+    try{
+      /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing */
+      const q=Find.inp.value.trim(),ko=JSON.stringify(Find.opt),id=App.docId,pg0=App.pages[0]?.id;
+      const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&App.docId===id&&(id||App.pages[0]?.id===pg0);
+      if(!q||!same()) return;
+      /* hits that may be out of date (after an undo, a move, an edit) are searched again first */
+      const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
+      for(let k=0;k<3&&old();k++){await Find.run(true);if(!same()) return;}
+      if(old()){flash('Still searching. Try again in a moment.');return;}
+      this.markNow();
+    }finally{this.marking=false;}
+  },
+  markNow(){
     const H=Find.hits;
-    if(!H.length) return;
+    if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
     const touched=new Set();
-    for(const x of H){x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads),txt:x.text.slice(0,500)});touched.add(x.p);}
+    for(const x of H){
+      /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
+      if(x.objs?.length){
+        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads),txt:x.pdf.text.slice(0,500)});
+        for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
+      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads),txt:x.text.slice(0,500)});
+      touched.add(x.p);
+    }
     for(const p of touched) Viewer.refresh(p);
     markDirty();
     toast(`Marked ${plural(H.length,'result')} for redaction. Choose Apply redactions to remove ${H.length===1?'it':'them'}.`);
@@ -8929,7 +9136,7 @@ App.clean={};
 {
   const snap0=History.snap,rest0=History.restore;
   History.snap=label=>({...snap0(label),clean:JSON.stringify(App.clean)});
-  History.restore=s=>{App.clean=s.clean?JSON.parse(s.clean):{};rest0(s);};
+  History.restore=s=>{App.clean=s.clean?JSON.parse(s.clean):{};const r0=Find.restoring;Find.restoring=true;try{rest0(s);}finally{Find.restoring=r0;}};
   const by0=FileCm.byPage.bind(FileCm);
   FileCm.byPage=()=>App.clean.annots?new Map():by0();
 }
@@ -9432,6 +9639,7 @@ function clonePage(p){
   for(const o of c.objs){const n=uid('o');ids.set(o.id,n);o.id=n;for(const r of o.ann?.re||[]) r.id=uid('r');}
   for(const o of c.objs){
     if(o.patch) o.patch=ids.get(o.patch)||o.patch;
+    if(o.ot) o.ot=[ids.get(o.ot[0])||o.ot[0],...o.ot.slice(1)];/* a mark on an object's text points at the copy's own */
     if(o.from){
       if(o.from.p===p.id){o.from.p=c.id;if(o.from.patch) o.from.patch=ids.get(o.from.patch)||o.from.patch;}
       else{delete o.from;delete o.z;}/* an added image now: no stale order */
@@ -12226,6 +12434,54 @@ const rpUni=(T,clear)=>{const C=new Set(clear);return [...T].filter(e=>!C.has(e[
 /* The image names a glyph procedure draws, and its advance (the first number of its d0 or d1) */
 const rpImgs=t=>[...String(t).matchAll(/\/([^\s\/<>[\]()%]+)\s+Do\b/g)].map(m=>m[1]);
 const rpWx=t=>{const m=/^\s*(-?\d*\.?\d+)\s+-?\d*\.?\d+\s+(?:-?\d*\.?\d+\s+){0,4}d[01]\b/.exec(String(t));return m?+m[1]:0;};
+/* The characters of a page's text items that Edit text covers: Map(item index k in items -> [[c0, c1], ...], UTF-16 ranges of its str, ascending, merged).
+   items are TextModel's (page units from the view's top-left, y down), covers the page's patches, lines the model's lines.
+   A patch counts when it has lines (under-patches have none) and rects, by one of three rules:
+   - a cover keepLine made (ci: [a, e), indices into its line's text) covers exactly those characters of its line (lineChars' offsets), whatever the fonts' widths;
+   - a cover with base covers each glyph whose origin sits on a baseline (onBase, the saver's rule; a right-to-left glyph's origin is its smaller boundary);
+   - an older cover without base covers each glyph whose middle (origin, half its advance, 0.35 em up) is in a rect (coverAt).
+   Recognized words (font folio-ocr, folio-ocr-o) follow ocrDraw: a whole word is covered when its box's middle is in a patch with lines.
+   A grapheme cluster is covered whole or not at all. */
+const OCR_FONTS=['folio-ocr','folio-ocr-o'];
+function coveredChars(items,covers,lines){
+  const out=new Map(),cv=(covers||[]).filter(c=>c?.type==='patch'&&c.lines?.length);
+  if(!cv.length||!items?.length) return out;
+  const flags=new Map(),ixOf=new Map(items.map((it,k)=>[it,k])),rest=[];
+  const mark=(k,c0,c1)=>{let F=flags.get(k);if(!F) flags.set(k,F=new Uint8Array(items[k].str.length));F.fill(1,c0,c1);};
+  for(const c of cv){
+    const l=c.ci&&c.rects?.length?lines?.find(x=>x.key===c.lines[0]):null,C=l?lineChars({items},l):null;
+    if(C){for(let i=Math.max(0,c.ci[0]);i<Math.min(C.length,c.ci[1]);i++){const e=C[i],k=e.it?ixOf.get(e.it):null;if(k!=null&&e.off!=null) mark(k,e.off,e.off+1);}continue;}
+    if(c.rects?.length) rest.push(c);
+  }
+  items.forEach((it,k)=>{
+    if(!it.str) return;
+    const a=it.ang||0;
+    if(OCR_FONTS.includes(it.font)){
+      const t=it.str.replace(/\s+$/,''),[x,y]=rotVec(it.ux+it.w*(t.length/it.str.length)/2,it.uy-0.3*it.size,a);/* a word's box runs 0.8 em up and 0.2 down */
+      if(cv.some(c=>ocrIn(c,x,y))) mark(k,0,it.str.length);
+      return;
+    }
+    if(!rest.length) return;
+    const B=graphemeBounds(it.str);
+    for(let q=0;q+1<B.length;q++){
+      const ua=uAt(it,B[q]),ub=uAt(it,B[q+1]),lo=Math.min(ua,ub),hi=Math.max(ua,ub),ws=/^\s+$/.test(it.str.slice(B[q],B[q+1]));
+      const [ox,oy]=rotVec(lo,it.uy,a),[mx,my]=rotVec((lo+hi)/2,it.uy-0.35*it.size,a);
+      if(rest.some(c=>c.base?.length?onBase(c.base,ox,oy,ws):coverAt([c],mx,my)===0)) mark(k,B[q],B[q+1]);
+    }
+  });
+  for(const [k,F] of flags){
+    const B=graphemeBounds(items[k].str),R=[];
+    for(let q=0;q+1<B.length;q++){
+      let on=false;
+      for(let u=B[q];u<B[q+1];u++) if(F[u]) on=true;
+      if(!on) continue;
+      const L=R[R.length-1];
+      if(L&&L[1]===B[q]) L[1]=B[q+1];else R.push([B[q],B[q+1]]);
+    }
+    if(R.length) out.set(k,R);
+  }
+  return out;
+}
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -12876,21 +13132,58 @@ Object.assign(Redact,{
   async apply(){
     const {n,pg}=this.count();
     if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted.`,'Apply','danger');
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.`,'Apply','danger');
     if(!ok) return;
     Busy.start('Applying redactions');
     let done=0;
     try{
       History.push('Apply redactions');
-      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,marks);done++;}
+      for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;await this.mark(p,this.cutText(p,marks));done++;}
     }catch(e){console.warn('redact',e);toast('Redaction couldn’t be applied to every page. Undo and try again.',{kind:'err'});}
-    finally{Busy.end();}
+    finally{this.cut=null;Busy.end();}
     Sel.clear();markDirty();FileCm.repaint();Viewer.build();requestAnimationFrame(redactAll);
     toast(`Redacted ${plural(done,'page')}`,{action:{label:'Undo',run:()=>History.undoNow()}});
   },
+  /* Marks made from text in an object you added (ot: [object id, a, b, text]) cut those characters out of it and go; the rest are returned.
+     A mark whose object, text or place no longer matches is applied like one drawn by hand. All are checked before anything is cut. */
+  cutText(p,marks){
+    const cuts=new Map(),done=new Set();
+    for(const mk of marks){
+      const t=mk.ot,o=t&&p.objs.find(x=>x.id===t[0]&&x.type==='text');
+      if(!o||!o.text) continue;
+      const w=String(t[3]||'');
+      let a=t[1];
+      if(!w||o.text.slice(a,a+w.length)!==w){
+        a=-1;
+        for(let i=o.text.indexOf(w);i>=0;i=o.text.indexOf(w,i+1)) if(a<0||Math.abs(i-t[1])<Math.abs(a-t[1])) a=i;
+      }
+      if(a<0) continue;
+      const mq=redQuads(mk);
+      if(!textQuads(o,a,a+w.length).some(q=>mq.some(m=>quadsHit(q,m)))) continue;
+      if(!cuts.has(o)) cuts.set(o,[]);
+      cuts.get(o).push([a,a+w.length]);done.add(mk);
+    }
+    this.cut=new Set();/* objects cut here: mark leaves them alone, so neither a hand mark nor the PDF's part of the same hit is tested against the reflowed text */
+    if(!done.size) return marks;
+    const rest=marks.filter(x=>!done.has(x)),RQ=rest.flatMap(redQuads),restHit=q=>RQ.some(m=>quadsHit(q,m));
+    for(const [o,R] of cuts){
+      /* the characters that stay, where they are now: under another mark (drawn by hand, or one that no longer resolves) the object is deleted here */
+      const sp=cutSpans(o.text,R),keep=[];let at=0;
+      for(const [x,y] of sp){if(x>at) keep.push([at,x]);at=y;}
+      if(at<o.text.length) keep.push([at,o.text.length]);
+      /* only characters that draw something count: spaces paint nothing, so a mark reaching into one beside a cut word is no reason to keep or lose the box */
+      const ink=[];for(const [x,y] of keep) for(const m of o.text.slice(x,y).matchAll(/\S+/g)) ink.push([x+m.index,x+m.index+m[0].length]);
+      if(ink.some(([x,y])=>textQuads(o,x,y).map(redInQ).some(restHit))){p.objs=p.objs.filter(x=>x!==o);continue;}/* left whole by another mark: it goes, whatever its stored box says */
+      o.text=cutRanges(o.text,R);
+      if(!o.text.trim()) p.objs=p.objs.filter(x=>x!==o);else{fitText(o);this.cut.add(o);}
+    }
+    p.objs=p.objs.filter(x=>!done.has(x));
+    objsChanged(p);
+    return rest;
+  },
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
-    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!hit(objQuad(o)))
+    p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.cut?.has(o)?false:hit(objQuad(o))))
       .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{})}:o);
     if(p.src==null) return;
     let anns=[];
@@ -12978,7 +13271,7 @@ const inlKey=o=>JSON.stringify([Math.round(o.x*100),Math.round(o.y*100),o.size,o
 /* background, opacity and line spacing count only when set, so the key of an edit saved before they did stays the same */
 function inlKeyMore(o){const m=[o.bg||'',o.opacity!=null&&o.opacity!==1?o.opacity:'',o.lh&&o.lh!==1.2?o.lh:''];return m.some(x=>x!=='')?'|'+m.join(','):'';}
 const LIG_SPLIT={'\uFB00':'ff','\uFB01':'fi','\uFB02':'fl','\uFB03':'ffi','\uFB04':'ffl','\uFB05':'st','\uFB06':'st'};
-/* A TextModel line's characters, [{ch, x0, x1, it}], built the way its text is; null when they don't match its text */
+/* A TextModel line's characters, [{ch, x0, x1, it, off (the unit's offset in it.str)}], built the way its text is; null when they don't match its text */
 function lineChars(m,l){
   const [a,b]=String(l.key).split('-').map(Number),lo=Math.min(a,b),hi=Math.max(a,b);
   const its=m.items.filter(it=>it.idx>=lo&&it.idx<=hi&&it.str&&Math.abs(it.uy-l.uy)<0.5*l.size&&it.ux>=l.ux0-0.5&&it.ux<=l.ux1+0.5).sort((p,q)=>p.ux-q.ux);
@@ -12991,9 +13284,9 @@ function lineChars(m,l){
     for(let q=0;q+1<B.length;q++){
       const cx0=uAt(it,B[q]),cx1=uAt(it,B[q+1]);
       for(let k=B[q];k<B[q+1];k++){
-        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it});continue;}
+        if(B[q+1]-B[q]>1){out.push({ch:it.str[k],x0:cx0,x1:cx1,it,off:k});continue;}
         const L=LIG_SPLIT[it.str[k]]||it.str[k];
-        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it});
+        for(let j=0;j<L.length;j++) out.push({ch:L[j],x0:cx0+(cx1-cx0)*j/L.length,x1:cx0+(cx1-cx0)*(j+1)/L.length,it,off:k});
       }
     }
     end=it.ux+it.w;
@@ -13067,7 +13360,7 @@ function keepLine(o,p,t0){
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
     const xA=C[a].x0,xB=C[n-b-1].x1,r=lineRect(l),my=0.1*l.size,mx=0.02*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-    Object.assign(pt,{gm:1,x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
+    Object.assign(pt,{gm:1,ci:[a,n-b],x:xA-mx,y:r.y-my,w:xB-xA+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,xB-xA+2*mx,r.h+2*my,col]],
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
@@ -13099,6 +13392,67 @@ function keepLine(o,p,t0){
     if(r&&typeof r.then==='function') r.then(after);else after();
     return r;
   };
+}
+
+/* ===== Original text under an edit stays hidden (v1.7.2) =====
+   The characters an Edit text cover hides (coveredChars) can't be selected, copied or marked: coverText hides them in the
+   text layer (a whole span: cov-x, visibility:hidden and no selection, so it keeps its box; part of one: an <i class="cov-i">
+   around them, so the span keeps its own geometry), and coveredOf gives the same ranges to the selection and Find. */
+const coverTextKey=p=>{let k=coverKey(p);for(const o of p?.objs||[]) if(o.type==='patch'&&o.lines?.length) k+='|ct:'+o.id+':'+(o.ci||'')+':'+(o.base?'':JSON.stringify([o.x,o.y,o.w,o.h,o.rot||0,o.rects]));return k;};
+const COVOF=new WeakMap();
+/* Map(item index -> covered ranges) of a page's model, or null when nothing is covered */
+function coveredOf(p,m){
+  if(!p||!m||!p.objs.some(o=>o.type==='patch'&&o.lines?.length)) return null;
+  const k=coverTextKey(p),c=COVOF.get(p);
+  if(c&&c.m===m&&c.k===k) return c.v;
+  const v=coveredChars(m.items,p.objs.filter(o=>o.type==='patch'),m.lines);
+  COVOF.set(p,{m,k,v:v.size?v:null});
+  return v.size?v:null;
+}
+function uncoverText(v){
+  for(const L of [v.layers?.text,v.layers?.otext]) if(L){
+    for(const sp of L.querySelectorAll('span.cov-x')) sp.classList.remove('cov-x');
+    for(const sp of new Set([...L.querySelectorAll('i.cov-i')].map(i=>i.parentNode))){
+      for(const i of sp.querySelectorAll(':scope>i.cov-i')) i.replaceWith(...i.childNodes);
+      sp.normalize();
+    }
+  }
+}
+function coverText(v){
+  const p=v?.p;
+  if(!p||!v.alive) return;
+  uncoverText(v);
+  v.ck=coverTextKey(p);
+  if(!p.objs.some(o=>o.type==='patch'&&o.lines?.length)) return;
+  const run=m=>{
+    if(!m||!v.alive||v.p!==p||(v.tk||'')!==TextModel.key(p)) return;
+    uncoverText(v);
+    const C=coveredOf(p,m);
+    if(!C) return;
+    const ix=m.byIdx||(m.byIdx=new Map(m.items.map((it,k)=>[it.idx,k])));
+    for(const L of [v.layers?.text,v.layers?.otext]) if(L) for(const sp of L.querySelectorAll('span')){
+      const k=ix.get(sp._ti),R=k!=null?C.get(k):null,str=k!=null?m.items[k].str:'';
+      if(!R||sp.textContent!==str) continue;
+      if(R.length===1&&R[0][0]===0&&R[0][1]>=str.length){sp.classList.add('cov-x');continue;}
+      sp.textContent='';
+      let at=0;
+      for(const [a,b] of R){
+        if(a>at) sp.append(str.slice(at,a));
+        const i=document.createElement('i');i.className='cov-i';i.textContent=str.slice(a,b);sp.append(i);at=b;
+      }
+      if(at<str.length) sp.append(str.slice(at));
+    }
+  };
+  const m=TextModel.peek(p);
+  if(m) run(m);else TextModel.get(p).then(run);
+}
+const coverAll=()=>{for(const v of Viewer.views.values()) coverText(v);};
+bus.on('text',v=>coverText(v));
+bus.on('restore',()=>{coverAll();requestAnimationFrame(coverAll);});
+bus.on('pages',()=>coverAll());
+{
+  const r0=Viewer.refresh;
+  Viewer.refresh=function(p,...a){const r=r0.call(this,p,...a),v=p&&viewOf(p);if(v&&v.layers?.text&&v.ck!==coverTextKey(p)) coverText(v);return r;};
 }
 // @@file export.js
 
@@ -13171,8 +13525,17 @@ const Exp={
       }
       await pdf.destroy();
       const txt=parts.join('\n\n');
-      if(!txt.trim()){toast('There’s no text in this document. Scanned pages need OCR, which comes in stage 6.');return;}
-      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
+      /* a page saved as a picture (edited PDF images, ink, a redaction, a protected source) has lost its original text in the file; Folio's own text and recognized words on it are still written */
+      const pic=(nt.notes?.pictured||0)+(nt.notes?.locked||0),picNote=`The original text of ${plural(pic,'page')} saved as ${pic===1?'a picture':'pictures'} isn’t in the file.`;
+      if(!txt.trim()){
+        if(pic) toast(picNote);
+        else toast('No text found: recognize text in the OCR group first.',{action:{label:'Open OCR',run:()=>setGroup('ocr')}});
+        return;
+      }
+      if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')){
+        if(!pic) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
+        else{const bits=noteBits({chars:nt.notes?.chars||0,under:nt.notes?.under||0});toast(`Text saved. ${picNote}${bits.length?` Note: ${bits.join('; ')}.`:''}`,{ms:9000});}
+      }
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
@@ -17734,7 +18097,7 @@ const TOUR_PAGES=[
     'In Select, click your measurement and drag a corner dot (Shift keeps 45 degrees); in Properties, Set the scale from this measurement.']},
   {t:'Edit',c:'change the text and pictures on the page',i:'Change the text and pictures that make up the page itself.',p:'edit',s:[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
-    'Choose Add text (T), click anywhere and write something new.',
+    'Choose Add text (T), click anywhere and write something new. Find (Ctrl+F) finds the text you add and the words of your edits, but not the text an edit replaced.',
     'Type an emoji in your text (on Windows press the Windows key and the period): it’s kept, looking the same, when you download.',
     'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
@@ -19093,7 +19456,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.6.1';
+const FOLIO_BUILD='v1.7.2';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};

@@ -1471,6 +1471,24 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
    if(C){const k=str[1]==='\uD83D'?1:0;ok('lineChars: a cluster\u2019s units have one x0 and one x1',C[k].x0===C[k+1].x0&&C[k].x1===C[k+1].x1&&C[k].x1>C[k].x0);}
   }
   const C0=lineChars(m('ab c'),ln('ab c'));ok('lineChars: plain text is one entry per character as before',C0&&C0.length===4&&C0[2].ch===' '&&near(C0[1].x1,C0[2].x0));}
+ // coveredChars (v1.7.2): every character is 1 unit wide here, so a 19-character item at ux 10 with w 190 has its glyph i at x = 10 + 10 i
+ {const it=(str,o={})=>({str,idx:0,ux:10,w:str.length*10,uy:100,size:10,asc:0.8,desc:0.2,ang:0,fam:'sans-serif',dir:'ltr',font:'f',...o}),
+  patch=(o)=>({type:'patch',id:'c',lines:['0-0'],rects:[[0,0,40,12,'#fff']],x:0,y:0,w:40,h:12,rot:0,...o}),
+  cc=(items,covers,lines)=>J([...coveredChars(items,covers,lines)]),T0='grew twelve percent',L0=[{key:'0-0',uy:100,size:10,ux0:10,ux1:200,text:T0}];
+  ok('coveredChars: a keepLine cover covers its ci characters, whatever its base says',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0)==='[[0,[[6,11]]]]',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0));
+  ok('coveredChars: a ci cover maps through the items of its line (two items)',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}])==='[[0,[[6,8]]],[1,[[0,3]]]]',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}]));
+  ok('coveredChars: a full-line edit covers every glyph on its baseline',cc([it(T0)],[patch({base:[[10,100,200,100,10,19]]})],L0)==='[[0,[[0,19]]]]');
+  ok('coveredChars: a cover of part of a baseline covers the glyphs there',cc([it(T0)],[patch({base:[[50,100,80,100,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]');
+  ok('coveredChars: another baseline of the page is not covered',cc([it(T0)],[patch({base:[[10,130,200,130,10,19]]})],L0)==='[]');
+  ok('coveredChars: a turned line is judged by its glyphs\u2019 origins',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0));
+  ok('coveredChars: an older cover without base covers the glyphs whose middles are in its rects',cc([it(T0)],[patch({x:50,y:90,w:40,h:12,rects:[[0,0,40,12,'#fff']]})],L0)==='[[0,[[4,8]]]]',cc([it(T0)],[patch({x:50,y:90,w:40,h:12})],L0));
+  ok('coveredChars: under-patches (no lines) and covers without rects cover nothing',cc([it(T0)],[patch({lines:[],base:[[10,100,200,100,10,19]]}),patch({rects:[],base:[[10,100,200,100,10,19]]}),patch({rects:undefined,x:0,y:90,w:300,h:20})],L0)==='[]');
+  ok('coveredChars: a cluster is covered whole or not at all',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[]));
+  ok('coveredChars: a right-to-left glyph\u2019s origin is its smaller boundary',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[]));
+  ok('coveredChars: whitespace before the span\u2019s start, where b[8] says so, stays uncovered',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[])==='[[0,[[3,5]]]]',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[]));
+  const W=it('word ',{font:'folio-ocr',ux:100,uy:200,w:40});
+  ok('coveredChars: a recognized word is covered whole when its box\u2019s middle is in a patch with lines',cc([W],[patch({x:110,y:190,w:20,h:15,base:undefined})],[])==='[[0,[[0,5]]]]'&&cc([W],[patch({x:130,y:190,w:20,h:15})],[])==='[]'&&cc([W],[patch({lines:[],x:110,y:190,w:20,h:15})],[])==='[]'&&cc([{...W,font:'folio-ocr-o'}],[patch({x:110,y:190,w:20,h:15,rects:undefined})],[])==='[[0,[[0,5]]]]');
+  ok('coveredChars: no covers, no result',cc([it(T0)],[],L0)==='[]'&&cc([],[patch({})],[])==='[]');}
  // comments geometry, every character equally wide
  {const it={str:'a\u{1F600}b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0};
   ok('pfx: a cluster\u2019s width goes to its first unit',J(pfx(it).map(v=>Math.round(v*1000)/1000))===J([0,0.333,0.667,0.667,1]));
@@ -1481,6 +1499,57 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   {const it2={str:'a \u0301b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},z=quadsOf([it2],[{k:0,c0:1,c1:3}]),f=quadsOf([it2],[{k:0,c0:0,c1:4}]);
    ok('quadsOf: a cluster led by a space is trimmed whole (no zero-width quad)',z.quads.length===0&&f.quads.length===1&&near(f.quads[0][2]-f.quads[0][0],3),[z.quads,f.quads]);}
   ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
+ // quadsOf with covered characters (v1.7.2): 'grew twelve percent' as one item of 19 equal glyphs
+ {const t='grew twelve percent',it={str:t,ux:0,w:19,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},seg=[{k:0,c0:0,c1:19}],
+   a=quadsOf([it],seg,new Map([[0,[[6,11]]]])),b=quadsOf([it],seg,new Map([[0,[[8,9]]]])),c=quadsOf([it],seg);
+  ok('quadsOf: a long covered gap leaves its characters out of the text and splits the quads',a.text==='grew t percent'&&a.quads.length===2&&near(a.quads[0][2],6)&&near(a.quads[1][0],12),[a.text,a.quads]);
+  ok('quadsOf: a one-letter covered gap splits the quads too',b.quads.length===2&&near(b.quads[0][2],8)&&near(b.quads[1][0],9)&&b.text==='grew twelve percent'.slice(0,8)+'grew twelve percent'.slice(9),[b.text,b.quads]);
+  ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
+  const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
+  ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
+  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
+ // Find with covered characters and Folio's own text (v1.7.2)
+ {const t='grew twelve percent',I=[{str:t,ux:0,w:19,uy:10,size:10,ang:0}],cov=new Map([[0,[[6,11]]]]),
+   T0=pageText(I,cov),T1=pageText(I,cov,new Map([['0:6',{id:'o1',text:'en'}]])),Tn=pageText(I);
+  ok('pageText: no covered characters, nothing changes',Tn.s===t&&Tn.map.length===19&&Tn.gap.size===0&&pageText(I,new Map()).s===t);
+  ok('pageText: a hole no edit fills is a word break',T0.s==='grew t percent'&&!findIn(T0,'tpercent').length&&findIn(T0,'grew t').length===1&&T0.map.every(m=>!m||m[1]<6||m[1]>=11),T0.s);
+  ok('pageText: an edit still in its line is spliced into the hole',T1.s==='grew ten percent'&&J(T1.map[6])==='{"o":"o1","c":0}'&&J(T1.map[7])==='{"o":"o1","c":1}'&&J(T1.map[8])==='[0,11]',[T1.s,T1.map]);
+  const f1=findIn(T1,'grew ten percent')[0],s1=rangeSegs(T1,...f1);
+  ok('rangeSegs: across a spliced edit: PDF piece, the edit\u2019s piece, PDF piece',J(s1)==='[{"k":0,"c0":0,"c1":6},{"o":"o1","c0":0,"c1":2},{"k":0,"c0":11,"c1":19}]',s1);
+  const s0=rangeSegs(T0,...findIn(T0,'grew t percent')[0]);
+  ok('rangeSegs: across a hole, two segments of one run and no covered character',s0.length===2&&s0[0].c1===6&&s0[1].c0>=11,s0);
+  ok('rangeSegs: dropped double spaces inside a run don\u2019t split it',rangeSegs(pageText([{str:'a  b',ux:0,w:4,uy:0,size:10,ang:0}]),0,3).length===1);
+  ok('pageText: an edit\u2019s text found by its own words, and the old text isn\u2019t',findIn(T1,'ten').length===1&&!findIn(T1,'twelve').length&&!findIn(T1,'welve').length);
+  const wh=pageText([{str:'ab',ux:0,w:2,uy:0,size:10,ang:0},{str:'XXXX',ux:2,w:4,uy:0,size:10,ang:0},{str:'cd',ux:6,w:2,uy:0,size:10,ang:0}],new Map([[1,[[0,4]]]]));
+  ok('pageText: a covered item between two others is a break',wh.s==='ab cd'&&!findIn(wh,'bc').length);
+  const l2=[{str:'Old line one',ux:0,w:12,uy:20,size:10,ang:0},{str:'Old line two',ux:0,w:12,uy:10,size:10,ang:0},{str:'After',ux:0,w:5,uy:0,size:10,ang:0}],c2=new Map([[0,[[0,12]]],[1,[[0,12]]]]),
+   s2=new Map([['0:0',{id:'a',text:'New first'}],['1:0',{id:'b',text:'New second'}]]),T2=pageText(l2,c2,s2);
+  ok('pageText: two whole-line covers in a row, both edits spliced as two words',T2.s==='New first New second After'&&findIn(T2,'New second').length===1&&findIn(T2,'first New').length===1,T2.s);
+  ok('pageText: the spliced set lists the ids put in',[...T2.spliced].sort().join()==='a,b'&&pageText(l2,c2).spliced.size===0);
+  const l3=[{str:'abcdef',ux:0,w:6,uy:10,size:10,ang:0},{str:'ghijkl',ux:6,w:6,uy:10,size:10,ang:0}],T3=pageText(l3,new Map([[0,[[3,6]]],[1,[[0,3]]]]),new Map([['0:3',{id:'a',text:'X'}],['1:0',{id:'b',text:'Y'}]]));
+  ok('pageText: a cover to the end of one item then one from the start of the next',T3.s==='abcX Yjkl'&&[...T3.spliced].sort().join()==='a,b',T3.s);
+  const T4=pageText(l3,new Map([[0,[[3,6]]]]),new Map([['0:3',{id:'a',text:'X'}],['0:3x',{id:'b',text:'Y'}]]));
+  ok('pageText: an edit whose splice is never reached isn\u2019t in the spliced set',T4.spliced.has('a')&&!T4.spliced.has('b'));
+  const OT=pageText([{str:'one  two\tthree\n\nfour'}]);
+  ok('an object\u2019s pseudo-run: whitespace collapsed to single spaces, found by a single-space query',OT.s==='one two three four'&&findIn(OT,'three four').length===1&&J(rangeSegs(OT,...findIn(OT,'two three')[0]))==='[{"k":0,"c0":5,"c1":14}]',[OT.s,rangeSegs(OT,...findIn(OT,'two three')[0])]);}
+ // textQuads (every character 5 wide at size 10; a line is 12 high, the padding 2)
+ {const mk=(o)=>({x:100,y:50,w:100,h:16,size:10,text:'hello world',pad:2,font:'Helvetica',rot:0,...o}),Q=(o,a,b)=>textQuads(o,a,b),eq=(q,r)=>q.length===r.length&&q.every((v,i)=>near(v,r[i],1e-6));
+  ok('textQuads: left aligned, one quad from the line\u2019s top to its bottom',eq(Q(mk({}),0,5)[0],[102,52,127,52,102,64,127,64]),Q(mk({}),0,5));
+  ok('textQuads: a range inside a line starts at its characters',eq(Q(mk({}),3,5)[0],[117,52,127,52,117,64,127,64]));
+  ok('textQuads: centred lines start at (w - width) / 2 (the line is 55 wide)',eq(Q(mk({align:'center'}),0,5)[0],[122.5,52,147.5,52,122.5,64,147.5,64]),Q(mk({align:'center'}),0,5));
+  ok('textQuads: right aligned lines end at w - pad',eq(Q(mk({align:'right'}),0,5)[0],[143,52,168,52,143,64,168,64]),Q(mk({align:'right'}),0,5));
+  {const o=mk({w:40,h:28}),q=Q(o,3,8);ok('textQuads: a range across wrapped lines gives one quad per line',q.length===2&&eq(q[0],[117,52,127,52,117,64,127,64])&&eq(q[1],[102,64,112,64,102,76,112,76]),q);}
+  ok('textQuads: trailing spaces of a line aren\u2019t part of a quad',Q(mk({w:40,h:28}),5,6).length===0&&Q(mk({}),5,6).length===1);
+  ok('textQuads: a larger padding moves everything in',eq(Q(mk({pad:10,h:32}),0,5)[0],[110,60,135,60,110,72,135,72]),Q(mk({pad:10,h:32}),0,5));
+  {const o=mk({rot:90,x:0,y:0}),q=Q(o,0,5)[0],cx=50,cy=8,P=(lx,ly)=>{const [a,b]=rotVec(lx-50,ly-8,90);return [cx+a,cy+b];},e=[...P(2,2),...P(27,2),...P(2,14),...P(27,14)];
+   ok('textQuads: a turned box turns its quads about its centre',eq(q,e),[q,e]);}
+  ok('textQuads: nothing outside the text, nothing for an empty range',Q(mk({}),20,30).length===0&&Q(mk({}),4,4).length===0);}
+ // cutRanges and the mark's object id when a page is copied (v1.7.2)
+ ok('cutRanges: two ranges, cut from the highest down',cutRanges('hello world',[[0,2],[6,8]])==='llo rld');
+ ok('cutRanges: overlapping and touching ranges merge',cutRanges('hello world',[[4,8],[2,5]])==='herld'&&cutRanges('hello world',[[0,3],[3,5]])===' world');
+ ok('cutRanges: a range inside a cluster takes the whole cluster',cutRanges('a\u{1F600}b',[[2,3]])==='ab'&&cutRanges('abc',[[5,9]])==='abc'&&cutRanges('abc',[])==='abc');
+ {const c=clonePage({id:'P',objs:[{id:'a',type:'text'},{id:'m',type:'redact',ot:['a',2,5,'llo']}]});
+  ok('clonePage: a mark on an object\u2019s text points at the copy\u2019s own object',c.objs[1].ot[0]===c.objs[0].id&&c.objs[0].id!=='a'&&J(c.objs[1].ot.slice(1))==='[2,5,"llo"]',c.objs[1].ot);}
  // glyphMin
  ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
 }

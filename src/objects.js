@@ -537,7 +537,7 @@ function addObjs(p,list,label,opts={}){
   History.push(label);
   const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    o.id=uid('o');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     return o;
   });
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}

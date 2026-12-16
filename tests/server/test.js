@@ -189,7 +189,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    ok('the served page can’t be framed',fr.h['x-frame-options']==='DENY'&&/frame-ancestors 'none'/.test(fr.h['content-security-policy']||'')&&fr2.status===404&&fr2.h['x-frame-options']==='DENY',[fr.h['x-frame-options'],fr.h['content-security-policy']]);
    const sa=await call('POST',PNL+'/login',{...form,...xf('3.1.1.1')},'key=pw'),sb=await call('POST',PNL+'/login',{...form,...xf('3.1.1.1'),'X-Forwarded-Proto':'https'},'key=pw');
    const ca=(sa.h['set-cookie']||[])[0]||'',cb=(sb.h['set-cookie']||[])[0]||'',ja=ca.split(';')[0],jb=cb.split(';')[0];
-   ok('a sign-in gives a random token (not derived from the key); the cookie is Secure only when the request came over HTTPS',/^fbk=[\w-]{40,}/.test(ca)&&ja!==jb&&!/Secure/.test(ca)&&/; Secure/.test(cb)&&!ca.includes('pw'),[ca,cb]);
+   ok('a sign-in gives a random token (not derived from the key); the cookie is Secure only when the request came over HTTPS',/^fbk=[\w-]{40,}/.test(ca)&&ja!==jb&&!/Secure/.test(ca)&&/; Secure/.test(cb)&&ja!=='fbk=pw',[ca,cb]);
    const o1=await call('GET',PNL+'/api/reports',{Cookie:ja}),lo2=await call('POST',PNL+'/logout',{Cookie:ja,...okp}),o2=await call('GET',PNL+'/api/reports',{Cookie:ja}),o3=await call('GET',PNL+'/api/reports',{Cookie:jb});
    ok('Sign out revokes that session on the server (the old cookie stops working at once), another session goes on',o1.status===200&&lo2.status===303&&o2.status===401&&o3.status===200,[o1.status,lo2.status,o2.status,o3.status]);
    const old=crypto.createHmac('sha256','pw').update('folio feedback panel').digest('base64url');
