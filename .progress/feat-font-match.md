@@ -272,23 +272,11 @@ The lane's Opus review (helpers/v170_review.md in the main session's folder) uph
 - [x] R10 mkfontmatch.py: a missing font is reported, not a crash
 - [x] R11 text-and-fonts.md and decisions.md sentences
 - [x] R12 testing.md's browser count and time (the suites step)
-- [ ] Suites (unit, server, browser mode 3) and docs (browser full run after group C: 1593 passed, 0 failed, 1539 s with other lanes running)
+- [x] Suites (unit, server, browser mode 3) and docs: unit 836 passed, server 64 passed, browser mode 3 1593 passed, 0 failed, 1448 s (Google Fonts rows ran, no skips); docs checked, testing.md set to 1593 in about 1450 s
 
 - Group B done: R4 keepSt (map first), R5 ended() (entry always deleted, toast only if no fk/fm and isCur), R6 pick sets S.extra (TextEdit.done keeps the session's entry). Smoke rows 11 to 13 at the end of the applying section (part 2); each failed on the old code. decisions.md's Use for all sentence is left to R11.
 
 - Group C done: R7 (a MutationObserver counts the 'Closest font' toasts of the second edit; fails without the toasted guard), R8 (real edit's id: Top 5... opens the dialog while the edit exists, nothing after the edit's own undo; fails when top() falls back on a stale reference), R9 (fontMap before, after Use for all names the pick, restored by undo; fails without fm in History.snap), R10 (ttf() copes with a falsy file), R11 (decisions.md; the text-and-fonts sentence was done with R1), R12 (testing.md: 1593 in about 1540 s).
 
 ## Next step
-Review round 1 groups A to C are done; the remaining step is the final suites and any re-review the main session wants.
-
-## Gotchas
-- Google Fonts was reachable when measuring (Arimo, Tinos and Cousine loaded); the rows gated on it are skipped otherwise, and without them dejavu and lm still pass (their predicates accept Carlito and Caladea).
-- tests/browser/fmprobe-tmp.js and fmsmoke-tmp.js are scratch files of step 2 (a probe and a smoke cut with only the font matching section, run with `SMOKE=fmsmoke-tmp.js node browser/run.mjs`): never commit them.
-- The font matching smoke section sits before 'Golden content streams' and does not close the other contexts, because that section still uses p17.
-- Measured in Chromium on PDF.js 3.11 (all fixtures): every embedded one has a loaded FontFace and pfMake reads it (Latin Modern named LMRoman10Regular, 216 chars; Arial/Times/Calibri/Cambria names are AAAAAA+ArialMT, Arial-BoldMT, TimesNewRomanPSMT, Calibri, Cambria-Bold). `I.tw` is carlito for Calibri and Carlito, caladea for Cambria and Caladea, null for Arial, Times, DejaVu, LM. Non-embedded Helvetica, Times-Roman and Courier are systemFontInfo fonts (missingFile true, css like `g_d12_sf2,sans-serif`, family loaded), pfMake null; Helvetica and Times-Roman have defaultWidth 0 (so no width term unless font.widths has them), Courier 600.
-- Chromium's PDF.js font ln (g_dN_fM) counts per document: probe scripts must open documents in the same page in turn.
-- adopt runs after TextEdit.start (the editRuns wrapper in streams.js), so `S.style0` and `S.orig` never include pf or tw. styleKey ignores pf and tw; fontKey ignores o.font, bold and italic.
-- History.restore parses the pages again: never hold `o` or `p` across an await or an undo; hold ids.
-- `PdfFonts.cache` is keyed `src|loadedName` and cleared on 'reset', which every document switch fires (park calls resetDoc). Lib.reset sets App.docId to null meanwhile.
-- unkeepAt needs a pointer event and pushes its own step: don't reuse it for a late result (F6 leaves such a result in the cache instead).
-- Sans, Serif and Mono (Arimo, Tinos, Cousine) are screen faces only. An edit in them is saved in Helvetica, Times or Courier, not embedded, as all standard-family text is today.
+Opus re-review of the fix round (main session).
