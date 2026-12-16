@@ -221,15 +221,17 @@ Round 1's re-review (helpers/v172_rereview1.md in the main session's folder) uph
 
 ## Review round 3
 Round 2's re-review (helpers/v172_rereview2.md in the main session's folder) found the merge clean and upheld three should-fix findings in round 2's Find code and two nits; the decisions are in the main session's scratchpad file rv172_r3_fixes.md.
-- [ ] R11 the restoring 'pages' branch: paint and status, no show() (nothing scrolls on undo, redo or revert)
-- [ ] R12 a staleness generation: a run clears stale only if nothing went stale since it began
-- [ ] R13 markHits keeps the click's query, options and document, and marks only fresh, complete hits
-- [ ] R14 a row for remap itself
-- [ ] R15 pdf-output.md: a mark reaching into a kept word's line counts (doc only)
+- [x] R11 the restoring 'pages' branch: paint and status, no show() (nothing scrolls on undo, redo or revert)
+- [x] R12 a staleness generation: a run clears stale only if nothing went stale since it began
+- [x] R13 markHits keeps the click's query, options and document, and marks only fresh, complete hits
+- [x] R14 a row for remap itself
+- [x] R15 pdf-output.md: a mark reaching into a kept word's line counts (doc only)
 - [ ] Suites (unit, server, browser part 1 in both modes) and docs
 
+- Review round 3 group A done: R11 (restoring branch: paint, again, status; no show()), R12 (Find.sgen generation; runs clear stale only when it matches), R13 (markHits keeps query, options, docId or first page, bar open; 'Still searching' flash otherwise), R14 (rows for remap: seen failing with remap disabled), R15 (doc only, pdf-output.md). 7 smoke rows after stG3 in the pFnd2 section; the five for R11 to R13 seen failing on the old redact.js, the two remap rows on a build without remap. Part 1 569 passed. Docs: pdf-output.md, decisions.md E7, text-and-fonts.md.
+
 ## Next step
-Review round 3: group A (R11 to R15)
+Round 3 suites (unit, server, browser) if not yet run, then the merge preparation by the main session
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
