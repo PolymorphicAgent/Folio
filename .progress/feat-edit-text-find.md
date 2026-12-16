@@ -245,8 +245,14 @@ Round 3's re-review (helpers/v172_rereview3.md in the main session's folder) uph
 
 - Review round 4 suite run (own runs, FOLIO_TIMEOUT=3000): unit 860 passed (plus the 16 stamp rows, printed separately), server 64 (one run failed a check that was itself flaky: it required the random cookie token not to contain the letters 'pw', the test key; it now compares the cookie with the key), browser part 1 572 in mode 3 and 572 in mode 5; 0 failed, known failures none. decisions.md E7 now mentions typing marking hits stale and the closed bar; text-and-fonts.md already matched.
 
+## Review round 5 (the last before the release)
+The re-review of round 4 (helpers/v172_r4_result.json in the main session's folder) found no defect in the product code. It upheld one finding in a row and reported one nit; the main session's decisions are in its scratchpad file rv172_r5_fixes.md (the fix agents get its path). Correction to round 4's note: the R20 row did not close its blank document (newBlank returns nothing); R21 fixes that.
+- [ ] R21 the real-switch row records the blank document's id after the switch, closes it (and its library record) once the original is back, and checks it is gone
+- [ ] R22 the typing row is a positive case: a box with 'zqxmarkq', Mark within the debounce makes exactly its one mark (fails when markHits gives up while stale, and with round 4's input-handler change reverted)
+- [ ] Release suites: unit, server, browser FULL in both modes; testing.md's Unit and Browser lines
+
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 5, group A (R21, R22), then the release suites (full, both modes); then the main session's Opus re-review and the release.
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
