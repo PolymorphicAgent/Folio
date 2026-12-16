@@ -131,7 +131,7 @@ const Find={
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
       tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>this.close()));
-    this.inp.addEventListener('input',()=>this.soon());
+    this.inp.addEventListener('input',()=>{this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
       else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
@@ -160,7 +160,7 @@ const Find={
     const r=$('#desk').getBoundingClientRect();
     this.el.style.top=(r.top+10)+'px';this.el.style.right=Math.max(8,innerWidth-r.right+18)+'px';
   },
-  soon:debounce(()=>Find.run(),200),
+  soon:debounce(()=>{if(Find.el&&!Find.el.hidden) Find.run();},200),
   _again:debounce(()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.run(true);},250),
   /* the hits are out of date until the quiet rerun has set new ones (Mark for redaction searches first meanwhile) */
   again(){if(this.el&&!this.el.hidden&&this.inp.value.trim()){this.stale=true;this.sgen=(this.sgen|0)+1;}this._again();},
@@ -310,7 +310,7 @@ Keys.bind('mod+f',e=>{if(!App.pages.length) return false;Find.open();},{inInput:
 Keys.bind(['f3','mod+g'],()=>{if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);});
 Keys.bind(['shift+f3','mod+shift+g'],()=>{if(Find.el&&!Find.el.hidden) Find.go(-1);});
 /* an undo or redo rebuilds the pages: its rerun is the quiet one */
-bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.remap();Find.paint();Find.again();Find.status();}else{Find.stale=true;Find.sgen=(Find.sgen|0)+1;Find.soon();}}});
+bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.tok++;Find.remap();Find.paint();Find.again();Find.status();}else{Find.stale=true;Find.sgen=(Find.sgen|0)+1;Find.soon();}}});
 bus.on('geom',()=>Find.again());
 bus.on('restore',()=>Find.again());
 {const r0=Viewer.refresh;Viewer.refresh=function(...a){const r=r0.apply(this,a);Find.again();return r;};}

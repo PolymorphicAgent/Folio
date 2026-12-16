@@ -1059,8 +1059,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('an undo with the Find bar open leaves the desk where it is and keeps the count right',stH1.top===0&&stH1.txt===`${stH1.cur+1} of ${stH1.n}`&&stH1.n>=2,stH1);
   const stH2=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id);await F.run(true);
     f.History.push('Move');o.x+=40;f.objsChanged(p);
-    const r=F.run(true);o.x+=60;f.objsChanged(p);await r;const st=F.stale;
-    await f.Redact.markHits();const mk=p.objs.find(x=>x.type==='redact'&&x.ot),q=f.textQuads(o,0,o.text.length)[0],x0=Math.min(q[0],q[2],q[4],q[6]);
+    /* the second move lands after the run has computed this page's hits, so they are out of date by the time it ends */
+    const ph=F.pageHits;let st,mk,x0;
+    try{F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(pp===p){F.pageHits=ph;o.x+=60;f.objsChanged(p);}return L;};
+      await F.run(true);st=F.stale;
+      await f.Redact.markHits();mk=p.objs.find(x=>x.type==='redact'&&x.ot);const q=f.textQuads(o,0,o.text.length)[0];x0=Math.min(q[0],q[2],q[4],q[6]);
+    }finally{F.pageHits=ph;}
     f.History.undoNow();f.History.undoNow();return {st,mx:mk&&mk.x,x0};});
   ok('a run that began before the latest move leaves the hits stale, and Mark right then marks where the text is now',stH2.st===true&&stH2.mx!=null&&Math.abs(stH2.mx-stH2.x0)<3,stH2);
   await wFnd2(500);await fnd2('zqxmark');await wFnd2(300);
@@ -1074,9 +1078,22 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('Mark for redaction marks nothing, and says nothing, when the bar is closed while it waits',stH3.close.n===0&&!/result|No results|Still/.test(stH3.close.st),stH3);
   await fnd2('zqxmark');await wFnd2(300);
   const stH4=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id),nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),id0=f.App.docId;
-    f.History.push('Move');o.x+=10;f.objsChanged(p);const m=f.Redact.markHits();f.App.docId='other-doc';await m;f.App.docId=id0;const n=nm();
-    f.History.undoNow();await new Promise(r=>setTimeout(r,400));return {n};});
-  ok('Mark for redaction marks nothing when the document changes while it waits',stH4.n===0,stH4);
+    /* a real switch: hold markHits' search on a gate, open a second document, release, and count the marks in both */
+    f.History.push('Move');o.x+=10;f.objsChanged(p);
+    const ph=F.pageHits;let release;const gate=new Promise(r=>release=r);let held=false;
+    F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(!held){held=true;await gate;}return L;};
+    let n=-1,nParked=-1,blk=null,sw=false;
+    try{const m=f.Redact.markHits();await new Promise(r=>setTimeout(r,50));
+      blk=await f.newBlank();sw=f.App.docId!==id0;
+      release();await m;
+      n=nm();
+    }finally{F.pageHits=ph;release&&release();}
+    await f.Docs.activate(id0);await new Promise(r=>setTimeout(r,600));
+    nParked=nm();
+    if(blk) await f.Docs.close(f.Docs.list.find(d=>d.id!==id0&&!d.parked)?.id||'');
+    await new Promise(r=>setTimeout(r,400));
+    f.History.undoNow();await new Promise(r=>setTimeout(r,400));return {n,nParked,sw,back:f.App.docId===id0};});
+  ok('Mark for redaction marks nothing when the document changes while it waits (a real switch), in either document',stH4.sw&&stH4.n===0&&stH4.nParked===0&&stH4.back,stH4);
   await fnd2('zqxmark');await wFnd2(300);
   const stH5=await eFnd2(()=>{const f=__f,F=f.Find,n0=F.hits.length,id=F.hits[n0-1].p.id;F.cur=n0-1;
     f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu3',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);f.History.undoNow();
@@ -1088,6 +1105,28 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     f.History.undoNow();
     const r={k,nb,n:F.hits.length,inPages:F.hits.every(x=>f.App.pages.includes(x.p)),cur:F.cur,nxt:F.hits[F.cur]&&F.hits[F.cur].p.id,want:nxt,txt:F.count.textContent};await new Promise(r=>setTimeout(r,500));return r;});
   ok('after an undo that removes the page holding the current hit, the current hit is the next kept one and the count reads right',stH6.k!==-1&&stH6.inPages&&stH6.n===stH6.nb-1&&stH6.nxt===stH6.want&&stH6.txt===`${stH6.cur+1} of ${stH6.n}`,stH6);
+  /* review 4: typing makes the hits stale at once (R17); an undo cancels a quiet run in flight (R18); a pending search does nothing once the bar is closed (R19) */
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI1=await eFnd2(async()=>{const f=__f,F=f.Find,nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),n0=nm(),nh=F.hits.length;
+    F.inp.value='zqxmarkq';F.inp.dispatchEvent(new Event('input'));await f.Redact.markHits();const n1=nm();
+    F.inp.value='zqxmark';await F.run();return {nh,n:n1-n0};});
+  ok('typing more letters and clicking Mark within the debounce marks only the new query\u2019s hits',stI1.nh>=2&&stI1.n===0,stI1);
+  await wFnd2(400);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI2=await eFnd2(async()=>{const f=__f,F=f.Find;await F.run(true);
+    const ph=F.pageHits;let release;const gate=new Promise(r=>release=r);let k=0,out;
+    try{F.pageHits=async function(pp,q){const L=await ph.call(this,pp,q);if(++k===1) await gate;return L;};
+      const r=F.run(true);await new Promise(r=>setTimeout(r,50));
+      f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu4',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);f.History.undoNow();
+      release();await r;out=F.hits.every(x=>f.App.pages.includes(x.p));
+    }finally{F.pageHits=ph;release&&release();}
+    await new Promise(r=>setTimeout(r,600));return {out,after:F.hits.every(x=>f.App.pages.includes(x.p)),n:F.hits.length};});
+  ok('a quiet run in flight at an undo leaves no hits on the old pages',stI2.out&&stI2.after&&stI2.n>=2,stI2);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stI3=await eFnd2(async()=>{const f=__f,F=f.Find,d=document.querySelector('#desk');F.close();d.scrollTop=0;
+    F.open();F.inp.value='zqxmark';F.inp.dispatchEvent(new Event('input'));F.close();
+    await new Promise(r=>setTimeout(r,400));return {top:d.scrollTop,layers:[...f.Viewer.views.values()].filter(v=>v.layers.find).length,n:F.hits.length};});
+  ok('a search waiting in the debounce does nothing once the bar is closed',stI3.top===0&&stI3.layers===0&&stI3.n===0,stI3);
   await eFnd2(()=>{__f.Find.close();for(const p of __f.App.pages){p.objs=p.objs.filter(o=>!/^zq/.test(o.id)&&o.type!=='redact');__f.objsChanged(p);}});await wFnd2(300);
   await eFnd2(()=>__f.Find.close());
   await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});

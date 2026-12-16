@@ -234,15 +234,17 @@ Round 2's re-review (helpers/v172_rereview2.md in the main session's folder) fou
 
 ## Review round 4
 Round 3's re-review (helpers/v172_rereview3.md in the main session's folder) upheld three small findings and two nits, each with an exact fix; the decisions are in the main session's scratchpad file rv172_r4_fixes.md.
-- [ ] R16 the R12 row: the second move lands after the box's page's hits are computed (a pageHits wrapper)
-- [ ] R17 typing marks the hits stale before the debounced search (input handler)
-- [ ] R18 the restoring branch cancels a run in flight (Find.tok++) before remap
-- [ ] R19 Find.soon does nothing once the bar is closed
-- [ ] R20 the document-switch row: a real switch, or the first-page check
+- [x] R16 the R12 row: the second move lands after the box's page's hits are computed (a pageHits wrapper)
+- [x] R17 typing marks the hits stale before the debounced search (input handler)
+- [x] R18 the restoring branch cancels a run in flight (Find.tok++) before remap
+- [x] R19 Find.soon does nothing once the bar is closed
+- [x] R20 the document-switch row: a real switch, or the first-page check
 - [ ] Suites (unit, server, browser part 1 in both modes) and docs
 
+- Review round 4 group A done: R16 (the R12 row's second move lands after the box's page's hits via a pageHits wrapper; Mark position fails alone with R12 reverted), R17 (input handler marks hits stale), R18 (Find.tok++ in the restoring branch), R19 (soon guarded by bar open), R20 (a real switch with Docs newBlank/activate and a gated pageHits; it passes on old code too, since docId was already checked, but now exercises the real park). Rows seen failing on old redact.js (R16, R17, R18, R19). Part 1 572 passed in mode 3; unit 860 ok.
+
 ## Next step
-Review round 4: group A (R16 to R20)
+Review round 4: suites (unit, server, browser part 1 both modes) if not yet run, then done
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
