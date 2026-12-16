@@ -1200,11 +1200,13 @@ Object.assign(Redact,{
     if(!done.size) return marks;
     const rest=marks.filter(x=>!done.has(x)),RQ=rest.flatMap(redQuads),restHit=q=>RQ.some(m=>quadsHit(q,m));
     for(const [o,R] of cuts){
-      /* the characters that stay, where they are now: under another mark (drawn by hand, or one that no longer resolves) the object is left for mark to delete */
+      /* the characters that stay, where they are now: under another mark (drawn by hand, or one that no longer resolves) the object is deleted here */
       const sp=cutSpans(o.text,R),keep=[];let at=0;
       for(const [x,y] of sp){if(x>at) keep.push([at,x]);at=y;}
       if(at<o.text.length) keep.push([at,o.text.length]);
-      if(keep.some(([x,y])=>textQuads(o,x,y).map(redInQ).some(restHit))) continue;
+      /* only characters that draw something count: spaces paint nothing, so a mark reaching into one beside a cut word is no reason to keep or lose the box */
+      const ink=[];for(const [x,y] of keep) for(const m of o.text.slice(x,y).matchAll(/\S+/g)) ink.push([x+m.index,x+m.index+m[0].length]);
+      if(ink.some(([x,y])=>textQuads(o,x,y).map(redInQ).some(restHit))){p.objs=p.objs.filter(x=>x!==o);continue;}/* left whole by another mark: it goes, whatever its stored box says */
       o.text=cutRanges(o.text,R);
       if(!o.text.trim()) p.objs=p.objs.filter(x=>x!==o);else{fitText(o);this.cut.add(o);}
     }

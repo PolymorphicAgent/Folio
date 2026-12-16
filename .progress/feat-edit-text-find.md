@@ -207,14 +207,16 @@ The lane's Opus review found six things (helpers/v172_review.md in the main sess
 
 ## Review round 2
 Round 1's re-review (helpers/v172_rereview1.md in the main session's folder) upheld two should-fix findings and two nits, all to be fixed; the decisions are in the main session's scratchpad file rv172_r2_fixes.md. Main (v1.6.1) was merged in first, at ad2f28c (three one-line conflicts, both sides kept).
-- [ ] R7 cutText tests only the kept non-whitespace runs; the widened hand-mark row
-- [ ] R8 an object left whole by another mark is deleted in cutText itself
+- [x] R7 cutText tests only the kept non-whitespace runs; the widened hand-mark row
+- [x] R8 an object left whole by another mark is deleted in cutText itself
 - [ ] R9 Find's stale flag; hits moved to the new page objects after a restore; markHits searches first when stale
 - [ ] R10 the quiet rerun's fallback when the old hit's page is gone
 - [ ] Suites (unit, server, browser part 1 in both modes, part 3 in mode 3) and docs
 
+- Round 2 group A done: R7 (cutText tests only the kept non-whitespace runs), R8 (cutText deletes the object itself when another mark touches its kept characters); smoke rows for 3 pt wider mark, 9 pt mark into the next word, and a narrow box with an overflowing kept letter. Docs: pdf-output.md.
+
 ## Next step
-Review round 2: group A (R7, R8), then group B (R9, R10)
+Review round 2: group B (R9, R10), then suites and docs
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.

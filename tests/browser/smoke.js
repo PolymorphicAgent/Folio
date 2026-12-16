@@ -1003,12 +1003,12 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const hmG=await eFnd2(()=>[0,1].map(i=>__f.App.pages[i].objs.filter(o=>o.type==='text'&&/bravo|zzz/.test(o.text)).length));
   ok('a mark whose text changed, and a mark drawn by hand, still delete the object under them',hmG.join()==='0,0',hmG);
   /* Find's marks and a hand mark in one box: judged before the cut, not against the reflowed text */
-  const mkG=async(hand)=>{
-    await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);});
+  const mkG=async(hand,pad=0,txt='alpha bravo alpha charlie',small=false)=>{
+    await eFnd2(a=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:a.txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;if(a.small){t.auto=false;t.w=3;t.h=__f.layoutText(t).H;}__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},{txt,small});
     await fnd2('alpha');
-    await eFnd2(h=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+    await eFnd2(([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
       const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
-      p.objs.push({id:'hm10',type:'redact',x:x0,y:y0,w:Math.max(...xs)-x0,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},hand);
+      const x1=Math.max(...xs);p.objs.push({id:'hm10',type:'redact',x:small?x1-4:x0-pad,y:y0,w:small?4:x1-x0+2*pad,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},[hand,pad,small]);
     const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
     if(pre!==2) return ['no ot marks',pre];
     await eFnd2(()=>{__f.Redact.apply();});await pFnd2.waitForSelector('.dlg footer .btn.danger');await pFnd2.click('.dlg footer .btn.danger');
@@ -1020,6 +1020,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
   const hnG2=await mkG('alpha');
   ok('Find\u2019s marks and a hand mark over a word that is cut anyway: the box keeps its other words',hnG2.length===1&&hnG2[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG2);
+  /* a hand mark a little wider than the word reaches into the spaces beside it, which draw nothing: still the same outcome (v1.7.2 review 2, R7) */
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG3=await mkG('alpha',3);
+  ok('a hand mark 3 pt wider than a word that is cut anyway, into the spaces beside it: the box keeps its other words',hnG3.length===1&&hnG3[0].replace(/\s+/g,' ').trim()==='bravo charlie',hnG3);
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG4=await mkG('alpha',9);
+  ok('a hand mark that reaches into the next word\u2019s glyphs: the box is deleted',hnG4.length===0,hnG4);
+  /* an object left whole by another mark goes in Apply itself, even when its stored box doesn't reach the kept words (R8) */
+  await eFnd2(()=>{__f.History.undoNow();const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='alp2'&&o.type!=='redact');__f.objsChanged(p);});await wFnd2(300);
+  const hnG5=await mkG('delta',0,'alpha delta alpha',true);
+  ok('a text box narrower than one letter, a hand mark over the part of a kept letter outside it: the box is deleted',hnG5.length===0,hnG5);
   /* text added on top of an old black box is ordinary text: found (v1.7.2 review) */
   await eFnd2(()=>{const p=__f.App.pages[0],t={id:'wh61',type:'text',text:'Withheld under section 5',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Mark');p.objs.push({id:'rb61',type:'redbox',rot:0,x:90,y:630,w:300,h:40},t);__f.objsChanged(p);});
   const hRb=await fnd2('Withheld under');
