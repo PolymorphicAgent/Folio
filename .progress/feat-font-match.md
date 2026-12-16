@@ -285,7 +285,7 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 - [x] R17 fmOpen/apOpen/cgOpen skip a block on a missing fixture with one failing row named after it (shown in a scratch run)
 - [x] R18 the "next edit runs again" check counts startRun calls
 - [x] R15 pick's `all` loop sets S.extra only for an edit that changed; rows: map only (fails without line 566), unchanged Use for all (no step); the R6 row checks App.fontMap
-- [ ] R20 edit colours: a pure block (inkColor, editColorAt), charColors skips whitespace, keepLine uses editColorAt; unit rows; browser rows that fail on the old code; a red-word control; docs
+- [x] R20 edit colours: a pure block (inkColor, editColorAt), charColors skips whitespace, keepLine uses editColorAt; unit rows; browser rows that fail on the old code; a red-word control; docs
 - [ ] R14 text-and-fonts.md and the gHas comment state the width test as the code does
 - [ ] R19 testing.md (unit count), files.md (fmRange, fmInRange, the Edit colours block), FontMatch.loadMs in the test-hook lists
 - [ ] Suites (unit, server, browser mode 3) and docs; testing.md's Unit and Browser lines
@@ -294,5 +294,7 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 
 - Group B (round 2) done: R15. fontmatch.js pick: the `all` loop sets S.extra only when the other edit changed (compared with `canon`, a key-order-independent JSON, since apply may delete and re-add a property); line 566 (the map half) stays. smoke.js applying section: R6 row also records App.fontMap before the pick and requires it back after the undo; new rows for a pick (all=false) that changes only the map (undo +1, one undo restores the map) and for a Use for all where every edit and the map already have the row (no new step). Both fail on the old code: with the map line removed the map row failed, with the unconditional `if(S) S.extra=true` the unchanged row failed (cut run, 38 passed unmutated). Not-a-defect: none.
 
+- Group C (round 2) done: R20. Pure block `Edit colours` in streams.js (`inkColor`, `editColorAt`), `charColors` skips whitespace, keepLine uses `editColorAt`. The decision's neighbour refinement did NOT work on real data: Chromium's LCD filter gives a thin black 'l' the pixels (255,183,87), (0,0,87), (183,255,255), so no channel pair reaches 0 in one neighbour (B stays 87, #000057). `inkColor` instead takes the most contrasting pixel P and its two row neighbours, and per channel scales the farthest value by the channel's share of the stem's total ink on P's side of bg (D = max of far*top/sum over channels with over 20% of the top sum): black, red, grey, dark blue and black-on-yellow all come out right. Unit rows (12, 848 passed) include the measured stem. Browser rows at zoom 0.71 (editcolor.pdf, new in page.py): twelve to twenty (old #000057, new black), a comma after twelve (old #b7ffff light cyan, new black), and a red word kept red (control). Old code failed the first two at 0.71 and 0.5. At 0.5 the new code still shows a faint tint (glyphs too faint to recover the exact colour): not asserted. Part 2: 857 passed, 0 failed. Docs: text-and-fonts.md, files.md.
+
 ## Next step
-Review round 2, group C (R20) and D (R14, R19), then the suites; then the main session's Opus re-review.
+Review round 2, group D (R14, R19), then the suites; then the main session's Opus re-review.

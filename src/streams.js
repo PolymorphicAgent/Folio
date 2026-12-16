@@ -1259,18 +1259,49 @@ function lineRefine(C,p,m){
     L.forEach((c,k)=>{c.x0=it.ux+it.w*acc/tot;acc+=w[k];c.x1=it.ux+it.w*acc/tot;});
   }
 }
-/* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
+/* ===== Edit colours (pure, unit-tested) =====
+   Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
+   reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
+/* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the background bg ([r,g,b]): the most contrasting pixel P
+   (contrast over 60), then P's row neighbours on both sides (anywhere in the strip). The LCD filter spreads a thin stem over
+   three pixels with no channel always at full strength, so per channel the colour is the farthest value, scaled by how much of
+   the stem's total ink (the sum over the three pixels, on P's side of bg) that channel carries relative to the strongest channel.
+   A hex colour, or null when nothing contrasts. */
+function inkColor(d,W,H,x0,x1,bg){
+  let bk=-1,bd=60,by=0,bx=0;
+  for(let x=Math.max(0,x0);x<Math.min(W,x1);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;bk=k;by=y;bx=x;}}
+  if(bk<0) return null;
+  const sg=[0,1,2].map(c=>Math.sign(d[bk+c]-bg[c])),sum=[0,0,0],far=[0,0,0];
+  for(let x=Math.max(0,bx-1);x<=Math.min(W-1,bx+1);x++) for(let c=0;c<3;c++){
+    const e=sg[c]*(d[(by*W+x)*4+c]-bg[c]);
+    if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}
+  }
+  const top=Math.max(...sum);
+  let D=0;
+  for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
+  return '#'+[0,1,2].map(c=>{
+    const e=sum[c]>0.2*top?Math.min(D*sum[c]/top,sg[c]>0?255-bg[c]:bg[c]):0;
+    return Math.max(0,Math.min(255,Math.round(bg[c]+sg[c]*e))).toString(16).padStart(2,'0');
+  }).join('');
+}
+/* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
+   non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it. */
+function editColorAt(t0,a,b,cols){
+  const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
+  for(let i=a;i<n-b;i++) if(ok(i)) return cols[i];
+  for(let i=Math.min(a,n)-1;i>=0;i--) if(ok(i)) return cols[i];
+  for(let i=Math.max(n-b,0);i<n;i++) if(ok(i)) return cols[i];
+  return null;
+}
+/* ===== end of edit colours ===== */
+/* Each character's color, from the page image before the edit hides it (inkColor); null for a space */
 function charColors(v,l,C){
   const c=v?.canvas;
   if(!c||!C.length) return null;
   const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
   if(X1<=X0||Y1<=Y0) return null;
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  return C.map(ch=>{
-    let best=null,bd=60;
-    for(let x=Math.max(0,Math.floor(ch.x0*s)-X0);x<Math.min(W,Math.ceil(ch.x1*s)-X0);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;best=[d[k],d[k+1],d[k+2]];}}
-    return best?hex(best):null;
-  });
+  return C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
 }
 {
   const er1=editRuns;
@@ -1313,7 +1344,7 @@ function keepLine(o,p,t0){
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
-  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:editColorAt(t0,a,b,cols)||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
   if(b) o.kl=1;else delete o.kl;/* the line's end stays the PDF's: a font match must not change this edit's width much (fontmatch.js) */

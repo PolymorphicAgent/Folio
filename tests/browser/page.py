@@ -84,6 +84,11 @@ for n, l in enumerate(['The quick brown fox jumps over the lazy dog near the riv
     c.drawString(72, H - 130 - n * 16, l)
 c.textAnnotation('Please double-check these numbers.', Rect=(400, H - 140, 420, H - 120), relative=0)
 c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Second page text.'); c.save()
+# v1.7.0 edit colours: black text with one red word (an edit in the middle of a line keeps the ink colour, not an anti-aliasing fringe)
+c = canvas.Canvas(os.path.join(D, 'editcolor.pdf'), pagesize=letter); c.setFont('Helvetica', 13)
+c.drawString(72, H - 100, 'Revenue grew twelve percent compared with the same period last year.')
+c.drawString(72, H - 160, 'The alert word is '); c.setFillColorRGB(0.8, 0, 0); c.drawString(72 + c.stringWidth('The alert word is ', 'Helvetica', 13), H - 160, 'colored'); c.setFillColorRGB(0, 0, 0)
+c.drawString(72 + c.stringWidth('The alert word is colored', 'Helvetica', 13), H - 160, ' here today.'); c.save()
 c = canvas.Canvas(os.path.join(D, 'pages.pdf'))
 for n in range(1, 7):
     pw, ph = (H, W) if n == 4 else (W, H)

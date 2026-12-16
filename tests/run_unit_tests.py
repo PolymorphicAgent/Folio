@@ -1757,8 +1757,26 @@ LATER.push((async()=>{
  ok('fontmatch: a code point is in a range list when it is in any part, not between parts',(r=>fmInRange(r,0x41)&&fmInRange(r,0x131)&&fmInRange(r,0x153)&&!fmInRange(r,0x100)&&!fmInRange(r,0x4E2D)&&!fmInRange(r,0x21C4))(fmRange('U+0000-00FF, U+0131, U+0152-0153'))&&fmInRange(fmRange('U+0-10FFFF'),0x4E2D)&&fmInRange(fmRange('U+4??'),0x4AB)&&!fmInRange(fmRange('U+4??'),0x500));
  ok('fontmatch: the coarse pass skips a candidate lacking the letter',(k=>k.length===30&&!k.includes(47))(fmCoarse([a],cands.map((c,i)=>i===47?[null]:c),30)));}
 
+{/* edit colours (inkColor, editColorAt) */
+ const strip=(rows)=>{const W=rows[0].length,H=rows.length,d=new Uint8ClampedArray(W*H*4);rows.forEach((r,y)=>r.forEach((c,x)=>{const k=(y*W+x)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255;}));return [d,W,H];};
+ const Wh=[255,255,255],ink=(rows,x0,x1,bg)=>inkColor(...strip(rows),x0,x1,bg||[255,255,255]);
+ ok('edit colours: a thin LCD stem (87,0,0) beside (0,39,143) is black',ink([[Wh,[87,0,0],[0,39,143],Wh]],1,2)==='#000000');
+ ok('edit colours: a measured thin black stem (Chromium, 13 pt at 94%: (255,183,87),(0,0,87),(183,255,255)) is black',ink([[Wh,[255,183,87],[0,0,87],[183,255,255],Wh]],2,3)==='#000000');
+ ok('edit colours: a 3 px black stem with fringes is black',ink([[Wh,[143,39,0],[0,0,0],[0,0,0],[0,0,0],[0,39,143],Wh]],3,4)==='#000000');
+ ok('edit colours: a red stem with fringes is red',ink([[Wh,[255,143,143],[255,0,0],[255,143,143],Wh]],2,3)==='#ff0000');
+ ok('edit colours: dark blue text is dark blue',ink([[Wh,[0,0,128],Wh]],1,2)==='#000080');
+ ok('edit colours: black on yellow with a white pixel beside the stem stays black',ink([[[255,255,0],[255,255,0],[0,0,0],[255,255,255],[255,255,0]]],2,3,[255,255,0])==='#000000');
+ ok('edit colours: grey text is grey',ink([[Wh,[128,128,128],Wh]],1,2)==='#808080');
+ ok('edit colours: only the background is null',ink([[Wh,Wh,[250,250,250]]],0,3)===null);
+ const cl=['#111111',null,'#222222',null,'#333333'];
+ ok('edit colours: a first replaced space gives the next letter',editColorAt('a b c',1,2,cl)==='#222222');
+ ok('edit colours: a span of only spaces takes the character before',editColorAt('a b c',1,3,cl)==='#111111');
+ ok('edit colours: an empty span takes the character before, else after',editColorAt('a b c',2,3,cl)==='#111111'&&editColorAt('a b c',0,5,cl)==='#111111'&&editColorAt('  c',0,1,[null,null,'#333333'])==='#333333');
+ ok('edit colours: nothing usable is null',editColorAt('   ',1,1,[null,null,null])===null&&editColorAt('',0,0,[])===null);}
+
 Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});
 '''
+    js.append(between(streams, '/* ===== Edit colours (pure', '/* ===== end of edit colours'))
     js.append(between(read('fontmatch.js'), '/* ===== Font matching (pure', '/* ===== end of font matching'))
     js.append(between(read('feedback.js'), '/* ===== Feedback report (pure, unit-tested)', '/* ===== Feedback (the form)'))
     return '\n'.join(js) + tests

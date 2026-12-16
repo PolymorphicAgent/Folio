@@ -3986,6 +3986,34 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl22]=await Promise.all([p15.waitForEvent('download',{timeout:30000}),p15.click('#top [data-act="save"]')]);
   const f22=path.join(D7,'code-edited.pdf');await dl22.saveAs(f22);const F22=facts(f22,{find:['import','numpy']});
   ok('saved, the line keeps its own words and only the changed letter is new',F22.found?.includes('import')&&!F22.found?.includes('numpy')&&/import/.test(F22.text?.[0])&&/nump/.test(F22.text?.[0])&&/z/.test(F22.text?.[0])&&!/numpy/.test(F22.text?.[0]),[F22.found,F22.text?.[0]]);
+  /* ----- (R20) An edit in the middle of a line takes the line's ink colour, not an anti-aliasing fringe of its first letter ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pEC=await b.newPage({viewport:{width:1400,height:900}});
+  pEC.on('pageerror',e=>errs.push(e.message));
+  await pEC.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await pEC.goto('http://127.0.0.1:'+HP+'/index.html');await pEC.waitForFunction(()=>window.__f);
+  const [fcEC]=await Promise.all([pEC.waitForEvent('filechooser'),pEC.click('#hmain .tile[data-act="open"]')]);
+  await fcEC.setFiles(path.join(D7,'editcolor.pdf'));
+  await pEC.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
+  const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour and the zoom */
+    await pEC.evaluate(z=>__f.setZoom(z),zoom);await pEC.waitForTimeout(700);
+    const cp=await pEC.evaluate(async([rx,at])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(rx).test(l.text));return l&&{x:r.left+(l.ux0+at)*z,y:r.top+(l.uy-0.3*l.size)*z,z};},[rx,at]);
+    await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
+    await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);
+    await pEC.keyboard.press('Control+a');await pEC.keyboard.type(typed);await pEC.keyboard.press('Escape');await pEC.waitForTimeout(1200);
+    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color};});
+    await pEC.keyboard.press('Control+z');await pEC.waitForTimeout(500);
+    return {...r,z:cp.z};};
+  const ECZ=+(process.env.FOLIO_ECZ||0.71);/* the zoom: about the fit zoom at 1400 px, where the old code took a fringe colour */
+  const ecDark=c=>{const v=(c||'#ffffff').match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));return {max:Math.max(...v),spread:Math.max(...v)-Math.min(...v),v};};
+  const ec1=await ecEdit('^Revenue',80,'Revenue grew twenty percent compared with the same period last year.',ECZ),d1=ecDark(ec1.color);
+  ok('edit colours: a mid-word edit of black text (twelve to twenty) is black, not a dark fringe colour',d1.max<=40&&d1.spread<=24,[ec1,d1]);
+  const ec2=await ecEdit('^Revenue',80,'Revenue grew twelve, percent compared with the same period last year.',ECZ),d2=ecDark(ec2.color);
+  ok('edit colours: a comma inserted before a space takes the black of the letter before, not a light colour',d2.max<=40&&/,/.test(ec2.text||''),[ec2,d2]);
+  const ec3=await ecEdit('^The alert',115,'The alert word is colered here today.',ECZ),d3=ecDark(ec3.color);
+  ok('edit colours: an edit inside a red word keeps it red',d3.v[0]>=160&&d3.v[1]<=60&&d3.v[2]<=60,[ec3,d3]);
+  await pEC.close();
   /* ----- More export: page images, the text, and every image ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p16=await b.newPage({viewport:{width:1400,height:900}});
