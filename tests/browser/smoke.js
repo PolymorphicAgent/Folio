@@ -1035,6 +1035,23 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eFnd2(()=>{const p=__f.App.pages[0],t={id:'wh61',type:'text',text:'Withheld under section 5',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Mark');p.objs.push({id:'rb61',type:'redbox',rot:0,x:90,y:630,w:300,h:40},t);__f.objsChanged(p);});
   const hRb=await fnd2('Withheld under');
   ok('text put on top of an old black box is found',hRb.length===1&&hRb[0].pg===0&&hRb[0].o===1,hRb);
+  /* hits that are out of date: Mark for redaction searches first (v1.7.2 review 2, R9), and the quiet rerun without the old hit's page falls back to the current page (R10) */
+  await eFnd2(()=>{__f.Find.close();__f.History.push('Add text');for(const p of __f.App.pages){const t={id:'zq'+p.id,type:'text',text:'zqxmark',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:560,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;p.objs.push(t);__f.objsChanged(p);}});
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG1=await eFnd2(async()=>{const f=__f;f.History.push('Unrelated');f.App.pages[0].objs.push({id:'zqu',type:'rect',x:10,y:10,w:10,h:10,rot:0});f.objsChanged(f.App.pages[0]);
+    f.History.undoNow();const n0=f.Find.hits.length;await f.Redact.markHits();
+    const m=f.App.pages.map(p=>p.objs.filter(o=>o.type==='redact'&&o.ot).length);return {n0,m,np:f.App.pages.length};});
+  ok('Mark for redaction right after an undo marks the pages that are in the document, one mark for each hit',stG1.n0===stG1.np&&stG1.m.every(k=>k===1),stG1);
+  await eFnd2(()=>{__f.History.undoNow();});await wFnd2(500);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG2=await eFnd2(async()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id);f.History.push('Move');o.x+=150;f.objsChanged(p);
+    await f.Redact.markHits();const mk=p.objs.find(x=>x.type==='redact'&&x.ot),q=f.textQuads(o,0,o.text.length)[0],x0=Math.min(q[0],q[2],q[4],q[6]);return {mx:mk&&mk.x,x0};});
+  ok('Mark for redaction right after a move marks where the text is now',stG2.mx!=null&&Math.abs(stG2.mx-stG2.x0)<3,stG2);
+  await eFnd2(()=>{__f.History.undoNow();__f.Find.close();});await wFnd2(500);
+  await fnd2('zqxmark');await wFnd2(300);
+  const stG3=await eFnd2(async()=>{const f=__f,F=f.Find;F.cur=0;F.hits[0]={...F.hits[0],p:{id:'gone-page'}};f.App.cur=1;await F.run(true);return {cur:F.cur,n:F.hits.length,pg:F.hits[F.cur]&&f.App.pages.indexOf(F.hits[F.cur].p)};});
+  ok('a quiet rerun whose old hit\u2019s page is gone picks the first hit on or after the current page',stG3.n>=2&&stG3.cur===1&&stG3.pg===1,stG3);
+  await eFnd2(()=>{__f.Find.close();for(const p of __f.App.pages){p.objs=p.objs.filter(o=>!/^zq/.test(o.id)&&o.type!=='redact');__f.objsChanged(p);}});await wFnd2(300);
   await eFnd2(()=>__f.Find.close());
   await pFnd2.close({runBeforeUnload:false}).catch(()=>{});await cxFnd2.close().catch(()=>{});
 

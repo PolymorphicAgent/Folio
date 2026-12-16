@@ -119,7 +119,7 @@ function quadsHit(A,B){
 
 /* ===== Find bar (Ctrl+F) ===== */
 const Find={
-  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,
+  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,stale:false,
   build(){
     const keep=e=>e.preventDefault(),ib=(ic,label,fn)=>h('button',{type:'button',class:'ib',title:label,'aria-label':label,html:icon(ic,'i s'),onpointerdown:keep,onclick:fn});
     const tog=(k,text,label)=>{
@@ -152,7 +152,7 @@ const Find={
   },
   close(){
     if(!this.el||this.el.hidden) return;
-    this.el.hidden=true;this.tok++;this.busy=false;this.hits=[];this.cur=-1;this.paint();
+    this.el.hidden=true;this.tok++;this.busy=false;this.stale=false;this.hits=[];this.cur=-1;this.paint();
     $('#desk').focus({preventScroll:true});
   },
   place(){
@@ -161,7 +161,23 @@ const Find={
     this.el.style.top=(r.top+10)+'px';this.el.style.right=Math.max(8,innerWidth-r.right+18)+'px';
   },
   soon:debounce(()=>Find.run(),200),
-  again:debounce(()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.run(true);},250),
+  _again:debounce(()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()) Find.run(true);},250),
+  /* the hits are out of date until the quiet rerun has set new ones (Mark for redaction searches first meanwhile) */
+  again(){if(this.el&&!this.el.hidden&&this.inp.value.trim()) this.stale=true;this._again();},
+  /* after an undo or redo the pages are new objects: the kept hits move to them by id (those whose page is gone drop out) so painting and Enter work */
+  remap(){
+    const out=[];let cur=0;
+    this.hits.forEach((x,i)=>{
+      const p=App.pages.find(q=>q.id===x.p.id);
+      if(!p) return;
+      x.p=p;out.push(x);
+      if(i<this.cur) cur=out.length;
+    });
+    /* the current hit if it is kept, else the next kept one */
+    if(this.cur<0) cur=-1;
+    else if(cur>=out.length) cur=out.length-1;
+    this.hits=out;this.cur=out.length?cur:-1;
+  },
   pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes */
   /* A page's text for Find: the PDF's (covered characters left out, an edit still in its line spliced into its hole) and the model it came from */
   async pageData(p){
@@ -211,7 +227,7 @@ const Find={
   async run(quiet){
     const tok=++this.tok,q=this.inp.value,start=App.cur;
     if(!quiet){this.hits=[];this.cur=-1;this.paint();}
-    if(!q.trim()){this.hits=[];this.cur=-1;this.paint();this.busy=false;this.status();return;}
+    if(!q.trim()){this.hits=[];this.cur=-1;this.stale=false;this.paint();this.busy=false;this.status();return;}
     if(!quiet){this.busy=true;this.status();}
     const out=quiet?[]:this.hits,pages=[...App.pages];
     for(let i=0;i<pages.length;i++){
@@ -233,16 +249,16 @@ const Find={
       const same=x=>x.p.id===old.p.id&&(x.objs||[]).length===(old.objs||[]).length&&(x.objs||[]).every((o,i)=>o.id===old.objs[i].id&&o.a===old.objs[i].a&&o.b===old.objs[i].b)&&near(pq(x),pq(old));
       let ci=-1;
       if(out.length){
-        if(old){
+        if(old&&pix(old)>=0){
           ci=out.findIndex(same);
           if(ci<0){const o0=at(old);let best=null;out.forEach((x,i)=>{const a=at(x);if(cmp(a,o0)>=0&&(!best||cmp(a,best[0])<0)) best=[a,i];});ci=best?best[1]:0;}
-        }else ci=Math.max(0,out.findIndex(x=>App.pages.indexOf(x.p)>=start));
+        }else ci=Math.max(0,out.findIndex(x=>pix(x)>=App.cur));
       }
-      this.hits=out;this.busy=false;this.cur=ci;
+      this.hits=out;this.busy=false;this.stale=false;this.cur=ci;
       this.paint();this.status();
       return;
     }
-    this.busy=false;
+    this.busy=false;this.stale=false;
     if(this.cur<0&&this.hits.length){this.cur=0;this.show();}
     this.paint();this.status();
   },
@@ -294,7 +310,7 @@ Keys.bind('mod+f',e=>{if(!App.pages.length) return false;Find.open();},{inInput:
 Keys.bind(['f3','mod+g'],()=>{if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);});
 Keys.bind(['shift+f3','mod+shift+g'],()=>{if(Find.el&&!Find.el.hidden) Find.go(-1);});
 /* an undo or redo rebuilds the pages: its rerun is the quiet one */
-bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.paint();Find.again();}else Find.soon();}});
+bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.remap();Find.paint();Find.again();if(Find.hits[Find.cur]) Find.show();}else{Find.stale=true;Find.soon();}}});
 bus.on('geom',()=>Find.again());
 bus.on('restore',()=>Find.again());
 {const r0=Viewer.refresh;Viewer.refresh=function(...a){const r=r0.apply(this,a);Find.again();return r;};}
@@ -429,9 +445,18 @@ function photoLike(c){
 function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
-  markHits(){
+  async markHits(){
+    if(this.marking) return;
+    this.marking=true;
+    try{
+      /* hits that may be out of date (after an undo, a move, an edit) are searched again first */
+      for(let k=0;k<3&&Find.inp.value.trim()&&(Find.stale||Find.hits.some(x=>!App.pages.includes(x.p)));k++) await Find.run(true);
+      this.markNow();
+    }finally{this.marking=false;}
+  },
+  markNow(){
     const H=Find.hits;
-    if(!H.length) return;
+    if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
     const touched=new Set();
     for(const x of H){

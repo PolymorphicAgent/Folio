@@ -209,14 +209,16 @@ The lane's Opus review found six things (helpers/v172_review.md in the main sess
 Round 1's re-review (helpers/v172_rereview1.md in the main session's folder) upheld two should-fix findings and two nits, all to be fixed; the decisions are in the main session's scratchpad file rv172_r2_fixes.md. Main (v1.6.1) was merged in first, at ad2f28c (three one-line conflicts, both sides kept).
 - [x] R7 cutText tests only the kept non-whitespace runs; the widened hand-mark row
 - [x] R8 an object left whole by another mark is deleted in cutText itself
-- [ ] R9 Find's stale flag; hits moved to the new page objects after a restore; markHits searches first when stale
-- [ ] R10 the quiet rerun's fallback when the old hit's page is gone
+- [x] R9 Find's stale flag; hits moved to the new page objects after a restore; markHits searches first when stale
+- [x] R10 the quiet rerun's fallback when the old hit's page is gone
 - [ ] Suites (unit, server, browser part 1 in both modes, part 3 in mode 3) and docs
 
 - Round 2 group A done: R7 (cutText tests only the kept non-whitespace runs), R8 (cutText deletes the object itself when another mark touches its kept characters); smoke rows for 3 pt wider mark, 9 pt mark into the next word, and a narrow box with an overflowing kept letter. Docs: pdf-output.md.
 
+- Round 2 group B done: R9 (Find.stale, again() wrapper over _again, Find.remap in the restoring 'pages' branch, async Redact.markHits that reruns Find quietly while stale, markNow does the marking), R10 (no old hit or its page gone: first hit at or after App.cur). Three smoke rows at the end of the pFnd2 section, seen failing on the old redact.js. Part 1 passed (562). Docs: text-and-fonts.md.
+
 ## Next step
-Review round 2: group B (R9, R10), then suites and docs
+Review round 2: the full suites (unit, server, browser parts in both modes) and docs check
 
 ## Gotchas
 - Redact.apply() in a browser row: don't await it in page.evaluate (it waits on a dialog); click the dialog's danger button.
