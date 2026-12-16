@@ -464,13 +464,13 @@ const FontMatch={
   /* The font and style keepLine measures an edit's letters the PDF font lacks in: what the match will give them (null: the usual) */
   keepSt(o,ln,page){
     try{
-      if(!ln||!page?.commonObjs?.has(ln)||o.fk||o.fm||o.locked) return null;
+      if(!ln||!page?.commonObjs?.has(ln)||o.locked) return null;
       const font=page.commonObjs.get(ln),key=fmKey(font?.name);
       if(!key) return null;
       let m=null,whole=false;
-      const mp=App.fontMap?.[key];
+      const mp=App.fontMap?.[key];/* seen applies the map first, whatever o.fk or o.fm say, so this does too */
       if(mp&&this.valid(mp)){m=mp;whole=true;}
-      else if(!twinFor(font.name)){const res=this.cache.get(App.docId+'|'+key);if(res?.ok&&res.rows.length) m=res.rows[0];}
+      else if(!o.fk&&!o.fm&&!twinFor(font.name)){const res=this.cache.get(App.docId+'|'+key);if(res?.ok&&res.rows.length) m=res.rows[0];}
       if(!m) return null;
       const std=STD_OF[m.c];
       return {font:std||o.font,tw:std?undefined:m.c,bold:!!m.b,italic:!!m.i,whole};
@@ -482,7 +482,7 @@ const FontMatch={
     if(!f) return;
     if(f.o.pfk) this.sig.set(f.o.id,{sk:styleKey(f.o),x:f.o.x,y:f.o.y});
     const a=this.auto.get(f.o.id);
-    if(a){this.auto.delete(f.o.id);if(a.docId===App.docId) this.toastFor(f.o,a.key,a.m);}
+    if(a){this.auto.delete(f.o.id);if(a.docId===App.docId&&!f.o.fk&&!f.o.fm&&this.isCur(f.o,a.m)) this.toastFor(f.o,a.key,a.m);}
     if(this.pend.size) this.lateSoon();
   },
   /* ---- Late results: an edit whose editor has closed ---- */
@@ -561,9 +561,14 @@ const FontMatch={
     const S=TextEdit.on,key=o.pfk;
     if(!S) History.push('Change font');
     this.apply(p,o,m,'pick');
-    if(key) this.choose(key,m);
+    if(key){
+      const mp=App.fontMap[key];
+      if(S&&!(mp&&mp.c===m.c&&!!mp.b===!!m.b&&!!mp.i===!!m.i)) S.extra=true;/* the map changed: the session's step must stay even if this edit didn't */
+      this.choose(key,m);
+    }
     if(all&&key) for(const q of App.pages) for(const x of q.objs.slice()){
       if(x===o||x.type!=='text'||x.pfk!==key||x.fk||x.locked) continue;
+      if(S) S.extra=true;
       this.apply(q,x,m,'pick');
     }
     if(S) S.ta?.focus({preventScroll:true});

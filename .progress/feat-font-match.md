@@ -263,9 +263,9 @@ The lane's Opus review (helpers/v170_review.md in the main session's folder) uph
 - [x] R1 coverage of Arimo, Tinos and Cousine: the face's unicodeRange and the width test in the candidate's own style; gcov by style; fmRange/fmInRange (pure)
 - [x] R2 a candidate that only timed out: the result is partial, not cached, not applied automatically; gcov not stored before the face loads
 - [x] R3 reset() restarts pending runs under the new generation; seen/state ignore a stale run; the group asks again on a null result
-- [ ] R4 keepSt mirrors seen: App.fontMap first (o.locked still refuses)
-- [ ] R5 ended(): toast only an edit that still shows its automatic match
-- [ ] R6 Use for all inside an editor keeps the session's undo step (S.extra)
+- [x] R4 keepSt mirrors seen: App.fontMap first (o.locked still refuses)
+- [x] R5 ended(): toast only an edit that still shows its automatic match
+- [x] R6 Use for all inside an editor keeps the session's undo step (S.extra)
 - [ ] R7 the once-per-font toast row can fail
 - [ ] R8 the Top 5... after undo row uses the real edit
 - [ ] R9 the Use for all undo row checks App.fontMap
@@ -274,8 +274,10 @@ The lane's Opus review (helpers/v170_review.md in the main session's folder) uph
 - [ ] R12 testing.md's browser count and time (the suites step)
 - [ ] Suites (unit, server, browser mode 3) and docs
 
+- Group B done: R4 keepSt (map first), R5 ended() (entry always deleted, toast only if no fk/fm and isCur), R6 pick sets S.extra (TextEdit.done keeps the session's entry). Smoke rows 11 to 13 at the end of the applying section (part 2); each failed on the old code. decisions.md's Use for all sentence is left to R11.
+
 ## Next step
-Review round 1: group B (R4 to R6), then group C (R7 to R12; R11's text-and-fonts.md sentence is already done with R1, decisions.md's is left)
+Review round 1: group C (R7 to R12; R11's text-and-fonts.md sentence is already done with R1, decisions.md's is left)
 
 ## Gotchas
 - Google Fonts was reachable when measuring (Arimo, Tinos and Cousine loaded); the rows gated on it are skipped otherwise, and without them dejavu and lm still pass (their predicates accept Carlito and Caladea).

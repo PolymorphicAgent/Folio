@@ -4786,6 +4786,50 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest/.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
   const undone14=await eAP(()=>JSON.stringify(__f.App.fontMap));
   ok('font match applying: undo takes the document’s choice back with the step that made it',undone14==='{}',undone14);
+
+  /* 11. (review R4) keepLine measures the middle in the face App.fontMap will give it */
+  await apOpen('helv');await apHold(true);
+  await apEdit('Quarterly');const rvkey4=await apKey();await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await eAP(k=>{__f.App.fontMap[k]={c:'cousine',b:false,i:false};},rvkey4);
+  await apEdit('Quarterly');
+  await eAP(()=>{const t=document.querySelector('.tx-edit');t.setSelectionRange(12,14);t.focus();});
+  await pAP.keyboard.type('iv');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv4=await eAP(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');return o&&{text:o.text,kl:o.kl,tw:o.tw,font:o.font,fm:o.fm};});
+  ok('font match review R4: an edit that starts from App.fontMap (Mono, much wider than the PDF font) is measured in it: a swapped pair of letters is a changed middle that does not keep the line’s end',rv4&&rv4.text&&rv4.font==='mono'&&!rv4.kl,rv4);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
+
+  /* 12. (review R5) the announcement is for an edit that still shows its automatic match */
+  await apOpen('helv');await apFresh();await apHold(true);await apForce(kh.key,CB);
+  const rvt0=await eAP(()=>__fx.FontMatch.toasted.size);
+  await apEdit('Quarterly');await apRes();await apRel();
+  const rv5a=await apSt();
+  await pAP.selectOption('select[aria-label="Font"]','serif');await pAP.waitForTimeout(200);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv5b=await eAP(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent),toasted:__fx.FontMatch.toasted.size,auto:__fx.FontMatch.auto.has(__f.App.pages[0].objs.find(o=>o.type==='text')?.id)}));
+  ok('font match review R5: a whole match replaced by a hand font in the same session is not announced, and does not use up the once-per-font announcement',rv5a.tw==='carlito'&&!rv5b.toasts.some(t=>/Closest font/.test(t))&&rv5b.toasted===rvt0&&!rv5b.auto,[rv5a.tw,rv5b,rvt0]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apEdit('Quality');await pAP.waitForTimeout(300);await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await apEdit('Quality');await apEnd('!');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv5c=await eAP(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)}));
+  ok('font match review R5: a later edit that keeps the match still gets its announcement',rv5c.toasts.some(t=>/Closest font: Carlito Bold/.test(t)),rv5c);
+  await apUnforce();
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
+
+  /* 13. (review R6) Use for all from inside an editor whose edit already has the match keeps the session's undo step */
+  await apOpen('helv');await apFresh();await apHold(true);
+  await apEdit('Quality');await apEnd('A');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rvids6=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({id:o.id,pfk:o.pfk})));
+  await eAP(k=>{__f.App.fontMap[k]={c:'carlito',b:true,i:false};},rvids6[0].pfk);
+  await apEdit('Quarterly');await apEnd('W');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rvids6b=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.id));
+  const rvu6=await eAP(()=>__f.History.undo.length);
+  await eAP(([a,b])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===b);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},[rvids6[0].id,rvids6b.find(i=>i!==rvids6[0].id)]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv6=await eAP(a=>({undo:__f.History.undo.length,a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw}),rvids6[0].id);
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const rv6b=await eAP(a=>({a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw,n:__f.App.pages[0].objs.filter(o=>o.type==='text').length}),rvids6[0].id);
+  ok('font match review R6: Use for all on the row the open edit already has keeps the session’s undo step: one undo takes the other edit’s font back',rv6.a==='carlito'&&rv6.undo===rvu6+1&&rv6b.a!=='carlito'&&rv6b.n===2,[rvu6,rv6,rv6b]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
   await pAP.close();
   }
   /* ----- The Closest match group of the font dialog (v1.7.0, step 4): five rows with percents and previews, a click, Use for all, its states, the toast's Top 5… ----- */
