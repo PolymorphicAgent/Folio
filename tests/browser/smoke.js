@@ -4739,9 +4739,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eAP(()=>{__f.History.undoNow();__f.History.undoNow();});await pAP.waitForTimeout(300);
   await apUnforce();
   /* the toast shows once for a font in a document: the next edit in it takes the cached match without another */
+  await eAP(()=>{window.__fmTr=[];window.__fmTo=new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1&&/Closest font/.test(n.textContent))window.__fmTr.push(n.textContent);});window.__fmTo.observe(document.getElementById('toasts'),{childList:true,subtree:true});});
   await apEdit('Quality');await pAP.keyboard.press('Control+a');await pAP.keyboard.type('Second');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
   const s12c=await apSt();
-  ok('font match applying: the announcement is made once per font and document',s12c.toasts.filter(t=>/Closest font/.test(t)).length<=1,s12c.toasts);
+  const s12d=await eAP(()=>{window.__fmTo.disconnect();return window.__fmTr;});
+  ok('font match applying: the announcement is made once per font and document (the first edit’s was shown, the second edit’s is not)',s12b.toasts.some(t=>/Closest font/.test(t))&&s12c.tw==='carlito'&&s12d.length===0,[s12b.toasts,s12c.tw,s12d]);
   await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
 
   /* 9. a user's own font of the PDF font's family: the edit keeps it, the match isn't applied over it */
@@ -4891,7 +4893,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const heading=g3.objs.find(o=>/Y$/.test(o.t||'')),mixed=g3.objs.find(o=>/^Z/.test(o.t||'')),quart=g3.objs.find(o=>/X$/.test(o.t||''));
   ok('closest match group: later edits in that font start with the choice (flag set, the same family and style as the first)',!!heading&&!!mixed&&heading.fm===1&&mixed.fm===1&&heading.font===quart.font&&heading.tw===quart.tw&&heading.b===quart.b&&mixed.tw===quart.tw,[heading,mixed,quart]);
   await eCG(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.fk=1;delete o.fm;o.font='mono';delete o.tw;delete o.bold;delete o.italic;},heading.id);
-  const u3=(await cgSt()).undo;
+  const u3=(await cgSt()).undo,fm3=(await cgSt()).fmap;
   await cgFonts(quart.id);
   const g3d=await cgDlg();
   const top3=g3d.rows[0];
@@ -4901,9 +4903,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const nameOf=o=>eCG(o=>__fx.FontMatch.name(o.tw||({sans:'arimo',serif:'tinos',mono:'cousine'})[o.font],o.b,o.i),o);
   const [n4m,n4q]=[await nameOf(m4),await nameOf(q4)];
   ok('closest match group: Use for all gives the other edits in that font the choice in one undo step ("Change font") and skips an edit the user styled by hand',g4.undo===u3+1&&g4.label==='Change font'&&n4m===top3.name&&n4q===top3.name&&h4.font==='mono'&&h4.fk===1&&!h4.tw,[g4.undo,u3,g4.label,n4m,n4q,top3.name,h4]);
+  const n4f=await eCG(j=>{const m=Object.values(JSON.parse(j))[0];return m&&__fx.FontMatch.name(m.c,m.b,m.i);},g4.fmap);
   await eCG(()=>__f.History.undoNow());await pCG.waitForTimeout(400);
   const g5=await cgSt(),m5=g5.objs.find(o=>o.id===mixed.id);
-  ok('closest match group: one undo takes Use for all back (and the document’s choice)',g5.undo===u3&&m5.tw===mixed.tw&&m5.font===mixed.font&&m5.b===mixed.b,[g5.undo,m5,mixed]);
+  ok('closest match group: one undo takes Use for all back (and the document’s choice)',g5.undo===u3&&m5.tw===mixed.tw&&m5.font===mixed.font&&m5.b===mixed.b&&n4f===top3.name&&g5.fmap===fm3,[g5.undo,m5,mixed,fm3,g4.fmap,g5.fmap,n4f,top3.name]);
   /* 5. states: a result that isn't cached is found again; a font that can't be sampled and an edit with no font key have no group */
   await eCG(()=>{__fx.FontMatch.cache.clear();});
   await cgFonts(quart.id);
@@ -4959,8 +4962,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* after Ctrl+Z the edit is gone: the toast does nothing */
   await eCT(()=>{__f.History.undoNow();});await pCT.waitForTimeout(400);
   await eCT(()=>{__fx.FontMatch.toasted.clear();});
-  const t3=await eCT(()=>{__fx.FontMatch.top(__f.App.docId,'o-gone');return {dlg:!!document.querySelector('.dlg .fp'),errs:0};});
-  ok('closest match group: Top 5… for an edit that undo has taken away does nothing',!t3.dlg,t3);
+  /* the real edit: the undo above took back only the late 'Closest font' step, so it still exists and Top 5… opens its dialog */
+  const t3a=await eCT(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='text'&&/X$/.test(x.text||''));return o&&{id:o.id,doc:__f.App.docId};});
+  await eCT(a=>{__fx.FontMatch.top(a.doc,a.id);},t3a);await pCT.waitForTimeout(500);
+  const t3b=await eCT(()=>{const r=!!document.querySelector('.dlg .fp');document.querySelector('.dlg footer .btn.primary')?.click();return r;});await pCT.waitForTimeout(400);
+  /* then the edit's own step goes too: the edit is gone and Top 5… does nothing */
+  await eCT(()=>{__f.History.undoNow();});await pCT.waitForTimeout(400);
+  const t3c=await eCT(a=>{const gone=!__f.App.pages[0].objs.some(x=>x.id===a.id);__fx.FontMatch.top(a.doc,a.id);return {gone,dlg:!!document.querySelector('.dlg .fp'),sel:__f.Sel.ids.size};},t3a);
+  ok('closest match group: Top 5… for an edit that undo has taken away does nothing (while it still exists it opens the dialog)',!!t3a&&t3b===true&&t3c.gone&&!t3c.dlg,[t3a,t3b,t3c]);
   await pCT.close();
   }
 

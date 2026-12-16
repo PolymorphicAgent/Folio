@@ -44,8 +44,8 @@ def page(path, font, size=16, long_=LONG, head=HEAD, std=None):
 def ttf(D, name, file, data=None, **kw):
     path = os.path.join(D, 'fm-' + name + '.pdf')
     if data is None:
-        if not os.path.exists(file):
-            MISSING.append(file); print('font matching fixtures: missing', file); return None
+        if not file or not os.path.exists(file):
+            MISSING.append(file or name); print('font matching fixtures: missing', file or name); return None
         src = file
     else:
         src = os.path.join(D, 'fm-' + name + '.ttf'); open(src, 'wb').write(data)
