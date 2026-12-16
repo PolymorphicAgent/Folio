@@ -4886,13 +4886,40 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await eAP(k=>{__f.App.fontMap[k]={c:'carlito',b:true,i:false};},rvids6[0].pfk);
   await apEdit('Quarterly');await apEnd('W');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
   const rvids6b=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.id));
-  const rvu6=await eAP(()=>__f.History.undo.length);
+  const rvu6=await eAP(()=>__f.History.undo.length);const rvm6=await eAP(()=>JSON.stringify(__f.App.fontMap));
   await eAP(([a,b])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===b);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},[rvids6[0].id,rvids6b.find(i=>i!==rvids6[0].id)]);
   await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
-  const rv6=await eAP(a=>({undo:__f.History.undo.length,a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw}),rvids6[0].id);
+  const rv6=await eAP(a=>({undo:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap),a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw}),rvids6[0].id);
   await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
-  const rv6b=await eAP(a=>({a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw,n:__f.App.pages[0].objs.filter(o=>o.type==='text').length}),rvids6[0].id);
-  ok('font match review R6: Use for all on the row the open edit already has keeps the session’s undo step: one undo takes the other edit’s font back',rv6.a==='carlito'&&rv6.undo===rvu6+1&&rv6b.a!=='carlito'&&rv6b.n===2,[rvu6,rv6,rv6b]);
+  const rv6b=await eAP(a=>({fm:JSON.stringify(__f.App.fontMap),a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw,n:__f.App.pages[0].objs.filter(o=>o.type==='text').length}),rvids6[0].id);
+  ok('font match review R6: Use for all on the row the open edit already has keeps the session’s undo step: one undo takes the other edit’s font back',rv6.a==='carlito'&&rv6.undo===rvu6+1&&rv6b.a!=='carlito'&&rv6b.n===2&&rv6.fm===rvm6&&rv6b.fm===rvm6,[rvu6,rv6,rv6b,rvm6]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
+  /* 14. (review R15) the map alone keeps the step; a Use for all that changes nothing leaves none */
+  await apOpen('helv');await apFresh();await apHold(true);
+  await apEdit('Quality');await apEnd('A');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15k=await eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text').pfk);
+  await eAP(k=>{__f.App.fontMap[k]={c:'carlito',b:true,i:false};},rv15k);
+  await apEdit('Quality');await apEnd('B');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await apEdit('Quarterly');await apEnd('W');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15ids=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.id));
+  /* every edit already has the row and the map names it: Use for all changes nothing and leaves no step */
+  await eAP(()=>{for(const o of __f.App.pages[0].objs) if(o.pfk) __f.App.fontMap[o.pfk]={c:'carlito',b:true,i:false};});
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},rv15ids[1]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15n=await eAP(()=>({n:__f.History.undo.length,l:__f.History.undo.at(-1)?.label,d:__f.App.dirty}));
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},rv15ids[1]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15m=await eAP(()=>({n:__f.History.undo.length,l:__f.History.undo.at(-1)?.label,tw:__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.tw).join()}));
+  ok('font match review R15: Use for all on the row every edit already has leaves no undo step',rv15m.n===rv15n.n&&rv15m.l===rv15n.l&&rv15m.tw==='carlito,carlito,carlito',[rv15n,rv15m]);
+  /* the map names a different face than the edit's own; the pick is the edit's own face, alone */
+  await eAP(k=>{__f.App.fontMap[k]={c:'cousine',b:false,i:false};},rv15k);
+  const rv15u=await eAP(()=>({n:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap)}));
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},false);},rv15ids[0]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15a=await eAP(()=>({n:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap)}));
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const rv15b=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  ok('font match review R15: a pick that only changes the document’s map keeps the session’s undo step, and one undo takes the map back',rv15a.n===rv15u.n+1&&/"carlito"/.test(rv15a.fm)&&rv15b===rv15u.fm,[rv15u,rv15a,rv15b]);
   await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
   await pAP.close();
   }

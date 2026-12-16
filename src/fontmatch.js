@@ -141,6 +141,8 @@ const fmInRange=(ranges,cp)=>ranges.some(r=>cp>=r[0]&&cp<=r[1]);
    A run draws up to 8 characters of a PDF font the way PDF.js draws them (FontMatch.samples), draws the same characters in each candidate font (FontMatch.cands), scores and
    ranks the candidates (the pure block above) in slices, and keeps the result for the session (FontMatch.cache, docId|key). Applying a result is a later part (FontMatch.deliver). */
 const STD_OF={arimo:'sans',tinos:'serif',cousine:'mono'};/* a candidate's id to the standard family (o.font) it stands for */
+/* An object as text with its keys in order: a property deleted and added again moves, which is no change */
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(n=>[n,x[n]])):x);
 const FontMatch={
   cache:new Map(),/* docId|key -> {key, rows:[{id,c,b,i,score,worst}], ok, n (samples), letters, ms}; session state, not document state */
   runs:new Map(),/* docId|key -> the run in progress: {ck,docId,key,gen,font,I,src,ln,pid,waiting:[[docId,objId]],done (a promise of the result, which resolves when the scoring is done even while held)} */
@@ -568,8 +570,9 @@ const FontMatch={
     }
     if(all&&key) for(const q of App.pages) for(const x of q.objs.slice()){
       if(x===o||x.type!=='text'||x.pfk!==key||x.fk||x.locked) continue;
-      if(S) S.extra=true;
+      const j=S&&canon(x);
       this.apply(q,x,m,'pick');
+      if(S&&canon(x)!==j) S.extra=true;/* only an edit that changed needs the step */
     }
     if(S) S.ta?.focus({preventScroll:true});
   },
