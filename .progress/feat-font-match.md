@@ -288,7 +288,7 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 - [x] R20 edit colours: a pure block (inkColor, editColorAt), charColors skips whitespace, keepLine uses editColorAt; unit rows; browser rows that fail on the old code; a red-word control; docs
 - [x] R14 text-and-fonts.md and the gHas comment state the width test as the code does
 - [x] R19 testing.md (unit count), files.md (fmRange, fmInRange, the Edit colours block), FontMatch.loadMs in the test-hook lists
-- [ ] Suites (unit, server, browser mode 3) and docs; testing.md's Unit and Browser lines
+- [x] Suites (unit, server, browser mode 3) and docs; testing.md's Unit and Browser lines
 
 - Group A (round 2) done: R13 (a boldreg run with Arimo Italic stalled: partial, top row Arimo Bold not applied in the open editor or after it closes; spies on deliver/autoApply count 0), R16 (the group opened on a run still in cands(), fonts change, group follows; fails with the fonts.js retry reverted), R17 (fmHave in fmOpen/apOpen/cgOpen: one failing row per missing fixture, block skipped; scratch run with FOLIO_WINFONTS lacking calibri.ttf reached the end with only that row failing), R18 (startRun counted). With a mutated finish() (delivers a partial result) and the retry reverted, part 2 failed exactly the R13, R16 and spy rows (5 failed with the missing calibri row); unmutated part 2: 852 passed, 0 failed.
 
@@ -298,5 +298,7 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 
 - Group D (round 2) done: R14 (gHas comment and text-and-fonts.md say the width is equal once the face is loaded, a missing letter differs except in CJK/Hangul/arrows, hence unicodeRange first), R19 (testing.md Unit 848, files.md fmRange/fmInRange, FontMatch.loadMs in testing.md and extending.md; Edit colours block was already in files.md). Both are docs and a comment: unit 848 passed. Suites step left to the main run.
 
+- Suites of the round 2 fixes: unit 848 passed, server 64 passed, browser mode 3 1602 passed (1593 + 9), 0 failed, 1864 s; Google Fonts rows ran. testing.md set (848; 1602 in about 1860 s). status.md and decisions.md got the R20 edit-colour sentence.
+
 ## Next step
-The suites (browser mode 3, set testing.md's Browser line); then the main session's Opus re-review.
+Opus re-review of the fix round (main session)
