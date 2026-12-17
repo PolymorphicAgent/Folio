@@ -593,7 +593,7 @@ Group 4, the preview, offline, the rest:
     - README.md: the bullet moves into "What it does".
 
 Wrap-up:
-- [ ] The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000), with no math row skipped. Record the counts and the times in Done, then the Next step for the main session's review.
+- [x] The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000), with no math row skipped. Record the counts and the times in Done, then the Next step for the main session's review.
 
 ## Done
 
@@ -613,9 +613,11 @@ Wrap-up:
 
 - **4c:** tour step on the Edit page after the paste step (unit row; browser row in part 3 next to the tour rows: the step's text, its order, and the practice area ending above the footer); the feedback.js row (part 3, just before the feedback section, mode 3 only, `mxs` names: spawns server/feedback.js with SITE_DIR=process.argv[2], a formula typesets, nosniff, X-Frame-Options DENY, frame-ancestors, no script-src; the process is killed and awaited; mode 5 names it on the skipped line); docs (decisions Claude's choices, status row and limits, files, model, extending, hosting, text-and-fonts, pdf-output, testing, README); run.mjs's default FOLIO_TIMEOUT 3000. Unit 963 passed; part 3 273 passed in mode 3 (436 s) and 272 in mode 5 (412 s, feedback row skipped by design).
 
+- **Wrap-up (final suites):** unit 963 passed; server 64 passed; browser mode 3 1674 passed, 0 failed (1709 s, none skipped); mode 5 1673 passed, 0 failed (1710 s; skipped only the feedback.js row, mode 3 only, by design). known-failures.json stays {}. testing.md counts updated.
+
 ## Next step
 
-The wrap-up only: the full suites in both modes with the final counts and times (record them in Done and in testing.md's Browser line, which still says 1576 checks and 1400 s), then the main session's review. Docs to double check at review: README bullet placement, testing.md's Math rows section. 4a to 4c are done. The parts 1 and 3 of the browser suite ran in both modes after 4b (counts in the Done line below).
+Opus review (main session). Docs to double check at review: README bullet placement, testing.md's Math rows section.
 
 ## Gotchas
 
