@@ -8373,6 +8373,143 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const V2=cv28?cvChk(UNI,uniTxt,o28.boxes[1]):{},V3=cv28?cvChk(UNIFULL,uniTxt,o28.boxes[2]):{},V0=cv28?cvChk(UNI,uniTxt[0].repeat(uniTxt.length),o28.boxes[1]):{};
   ok('the PDF.js stand-in draws the saved CID fonts right (the sparse one and the full sample, compared with the font file, and unlike the first letter repeated)',V2.corr>0.85&&V3.corr>0.85&&V2.corr>V0.corr+0.1,[V2.corr,V3.corr,V0.corr,cv28&&cv28.k]);
   ok('the saved file opens again in Folio with that text',/Hello CFF fonts/.test(r28),r28.slice(-80));
+  /* ----- Math in saved files (v1.9.0 step 3b): the writer's formulas, ActualText, groups, notes, waits (the real MathJax from the CDN; files checked with pikepdf and pdfium) ----- */
+  if(MJNET){
+    const mxwOpen=async(o={})=>{const q=await b.newPage({viewport:{width:1400,height:o.h||1000}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.route) await q.route('**/tex-svg-full.js',o.route);
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+      return q;};
+    const mxwAdd=(q,text,f={})=>q.evaluate(([text,f])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,f.auto!==false);Object.assign(o,{x:100,y:100,size:24,font:'sans'},f);
+      if(f.auto===false) delete o.auto;__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;},[text,f]);
+    const mxwTyped=(q,ids,t=20000)=>q.waitForFunction(ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length>0),ids,{timeout:t}).then(()=>true,()=>false);
+    let mxwN=0;
+    /* the file the writer makes of the open document (Out.save, with Save.file stubbed), its notes (the toast) and the text of the stubbed save */
+    const mxwSave=async(q,name,key)=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__mxwB=[];window.__mxwF0=window.__mxwF0||__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};});
+      if(key) await q.keyboard.press(key);else await q.evaluate(()=>{__f.Out.save();});
+      await q.waitForFunction(()=>window.__mxwB.length,null,{timeout:60000});await q.waitForTimeout(200);
+      const r=await q.evaluate(async()=>{const bl=window.__mxwB[0],u=new Uint8Array(await bl.arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));
+        return {b64:btoa(s),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+      const f=path.join(D7,'mxw-'+name+'-'+(++mxwN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,toast:r.toast};};
+    const mxwBuild=(q,pages)=>q.evaluate(async()=>{const o=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<o.bytes.length;i+=8192) s+=String.fromCharCode(...o.bytes.subarray(i,i+8192));return {b64:btoa(s),notes:o.notes};});
+    const mxwFile=(r,name)=>{const f=path.join(D7,'mxw-'+name+'-'+(++mxwN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return f;};
+    /* no path, fill, clip or Do operator between BT and ET in any of these streams */
+    const mxwBad=ss=>{const bad=[];for(const s of ss) for(const m of String(s).matchAll(/(?:^|\n)BT\n([\s\S]*?)\nET(?:\n|$)/g)) if(/(?:^|\n)(?:[-\d. ]+ )?(?:m|l|c|v|y|re|h|f\*?|S|s|B\*?|b\*?|n|W\*?|Do)(?:\n|$)/.test(m[1])||/ (?:m|l|re|Do|f|S|B)\n/.test(m[1])) bad.push(m[1].slice(0,120));return bad;};
+    const mxwTeX={sq:'$x^2$',fr:'$\\frac{a}{b}$',mat:'$\\left\\{ \\begin{matrix} a & b \\\\ c & d \\\\ e & f \\end{matrix} \\right.$'};
+    const mxw=await mxwOpen();
+    const mxwA=await mxwAdd(mxw,'one '+mxwTeX.sq+' two',{x:100,y:100,size:24}),mxwB=await mxwAdd(mxw,'frac '+mxwTeX.fr+' end',{x:100,y:180,size:24}),mxwC=await mxwAdd(mxw,mxwTeX.mat,{x:100,y:260,size:24,opacity:0.5});
+    const mxwD=await mxwAdd(mxw,'box '+mxwTeX.sq,{x:300,y:100,size:24,auto:false,w:150,pad:4,bg:'#ffffff',bd:'#cc0000',bw:1,ann:{by:'T',at:Date.now(),txt:'',re:[]}});
+    const mxwE=await mxwAdd(mxw,'flat '+mxwTeX.sq,{x:300,y:180,size:24,auto:false,w:150,pad:4,bg:'#ffffff',bd:'#cc0000',bw:1,flat:true});
+    ok('math in files: the test formulas typeset on screen first',await mxwTyped(mxw,[mxwA,mxwB,mxwC,mxwD,mxwE]));
+    const mxwR1=await mxwBuild(mxw),mxwF1=mxwFile(mxwR1,'basic');
+    const mxwFa=facts(mxwF1,{cs:1,ap:1,grp:'full',annx:1,text:1,px:[[0,95,100,250,150]]});
+    const mxwStreams=[...mxwFa.cs.flat(),...(mxwFa.grp||[]).map(g=>g.body||''),...mxwFa.ap.flat().filter(Boolean)];
+    ok('math in files: pikepdf opens the file, pdfium renders the page, no path or Do sits between BT and ET in the page streams, the group forms and the text boxes’ appearances',
+      !(mxwFa.err&&mxwFa.err.length)&&mxwFa.n===1&&mxwFa.grp.length>=1&&mxwFa.ap.flat().filter(Boolean).length>=1&&mxwBad(mxwStreams).length===0&&/ActualText/.test(mxwFa.cs.flat().join('\n')),[mxwFa.err,mxwFa.n,mxwStreams.length,mxwBad(mxwStreams),mxwR1.notes]);
+    ok('math in files: a typeset formula writes no math note, and the text box’s appearance holds no ActualText span or invisible run while the flat one does',
+      mxwR1.notes.math===0&&mxwFa.ap.flat().filter(Boolean).every(a=>!/ActualText|3 Tr/.test(a))&&([...mxwFa.cs.flat(),...mxwFa.grp.map(g=>g.body)].join('\n').match(/\/ActualText/g)||[]).length>=4,[mxwR1.notes,mxwFa.ap.flat().filter(Boolean).map(a=>a.slice(0,200))]);
+    const mxwRaw=mxwFa.annx[0];
+    ok('math in files: the text box’s /Contents is the raw text, TeX included',JSON.stringify(mxwRaw).includes('box $x^2$'),mxwRaw);
+    const mxwTx=mxwFa.text[0];
+    ok('math in files: pdfium finds each TeX once ($x^2$ in the line, the box and the flat box, the fraction, the matrix)',(mxwTx.match(/\$x\^2\$/g)||[]).length===2&&mxwTx.includes('$\\frac{a}{b}$')&&/\$\\left\\\{/.test(mxwTx),mxwTx);
+    const mxwPt=await mxw.evaluate(async()=>{window.__mxwB=[];const f0=__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=f0;return window.__mxwB.length?await window.__mxwB[0].text():null;});
+    ok('math in files: PDF.js finds each TeX once in Folio’s text export (a formula, not two copies)',!!mxwPt&&(mxwPt.match(/\$\\frac\{a\}\{b\}\$/g)||[]).length===1&&(mxwPt.match(/\$x\^2\$/g)||[]).length>=2&&!/\$x\^2\$\s*\$x\^2\$/.test(mxwPt),mxwPt);
+    /* \text{é} */
+    const mxwT=await mxwAdd(mxw,'$\\text{é}$',{x:100,y:340,size:36});await mxwTyped(mxw,[mxwT]);
+    const mxwR2=await mxwBuild(mxw),mxwTb=await mxw.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [0,o.x-4,o.y-4,o.x+o.w+4,o.y+o.h+4];},mxwT),mxwFt=facts(mxwFile(mxwR2,'text'),{cs:1,grp:'full',inkb:{boxes:[mxwTb]}});
+    const mxwVis=[...mxwFt.cs.flat(),...mxwFt.grp.map(g=>g.body)].join('\n').replace(/q\nBT\n3 Tr[\s\S]*?\nET\nQ\n/g,'');
+    ok('math in files: \\text{é} is a Tj with é’s WinAnsi code in a BT with a standard font (not the 3 Tr run), and there is ink in its box',/BT\n(?:(?!\nET)[\s\S])*?(<e9>|\\351)[^\n]* Tj/i.test(mxwVis)&&mxwFt.inkb[0].file.n>50,[mxwVis.slice(-500),mxwFt.inkb]);
+    await mxw.evaluate(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>!o.text.includes('é'));__f.objsChanged(p);});
+    await mxw.close();
+
+    /* the formulas in pdfium against MathJax's drawing, at the screen's scale */
+    const mxi=await mxwOpen({h:1300});
+    const mxiIds=[await mxwAdd(mxi,'$x^2$',{x:100,y:100,size:40}),await mxwAdd(mxi,'$\\frac{a}{b}$',{x:100,y:200,size:40}),await mxwAdd(mxi,mxwTeX.mat,{x:100,y:300,size:40})];
+    await mxwTyped(mxi,mxiIds);await mxi.waitForTimeout(400);
+    const mxiR=await mxwBuild(mxi),mxiF=mxwFile(mxiR,'ink');
+    const mxiG=await mxi.evaluate(async()=>{__f.Sel.clear();__f.setZoom(1.5);document.querySelector('#desk').scrollTop=0;await new Promise(r=>setTimeout(r,600));
+      const pg=document.querySelector('#desk .pg').getBoundingClientRect(),z=__f.App.z;return {x:pg.left,y:pg.top,w:pg.width,h:pg.height,z,boxes:__f.App.pages[0].objs.map(o=>[0,o.x-6,o.y-6,o.x+o.w+6,o.y+o.h+6])};});
+    const mxiPng=path.join(D7,'mxw-ink.png'),mxiX=Math.max(0,Math.floor(mxiG.x)),mxiY=Math.max(0,Math.floor(mxiG.y));
+    await mxi.screenshot({path:mxiPng,clip:{x:mxiX,y:mxiY,width:Math.min(1400-mxiX,Math.ceil(mxiG.w)),height:Math.min(1300-mxiY,Math.ceil(mxiG.h))}});
+    const mxiQ=facts(mxiF,{inkb:{boxes:mxiG.boxes,dark:110,png:mxiPng,scale:mxiG.z,origin:[(mxiX-mxiG.x)/mxiG.z,(mxiY-mxiG.y)/mxiG.z]}}).inkb||[];
+    const mxiEdge=r=>['l','r','t','b'].map(k=>Math.abs(r.file[k]-r.shot[k]));
+    ok('math in files: x^2, a fraction and the braced matrix in pdfium have MathJax’s bounds within 0.75 pt on every edge, and the same ink area within 15%',mxiQ.length===3&&mxiQ.every(r=>r.file.n>0&&r.shot.n>0&&mxiEdge(r).every(d=>d<0.75)&&Math.abs(r.file.area/r.shot.area-1)<0.15),JSON.stringify(mxiQ));
+    await SHOT(mxi,'math-saved-page-1400.png');
+    await mxi.close();
+
+    /* overlap under opacity: one transparency group, single-layer dark */
+    const mxo=await mxwOpen({h:900});
+    const mxoId=await mxwAdd(mxo,mxwTeX.mat,{x:100,y:100,size:48,opacity:0.5});await mxwTyped(mxo,[mxoId]);
+    const mxoBox=await mxo.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [0,o.x,o.y,o.x+o.w,o.y+o.h];},mxoId);
+    const mxoQ={grp:1,px:[mxoBox]};
+    const mxoOn=facts(mxwFile(await mxwBuild(mxo),'ovl'),mxoQ);
+    await mxo.evaluate(()=>__fp.picGroupOff(true));
+    let mxoOff;try{mxoOff=facts(mxwFile(await mxwBuild(mxo),'ovl-off'),mxoQ);}finally{await mxo.evaluate(()=>__fp.picGroupOff(false));}
+    ok('math in files: the braced matrix at opacity 0.5 is one transparency group whose darkest pixel is single-layer (about 127), and without the group it is darker',mxoOn.grp.length>=1&&mxoOn.px[0][0]>=105&&mxoOff.grp.length===0&&mxoOff.px[0][0]<mxoOn.px[0][0]-25,[mxoOn.grp.map(g=>g.bbox),mxoOn.px,mxoOff.grp.length,mxoOff.px]);
+    await mxo.close();
+
+    /* overflow: an over-wide formula in a narrow text box, and at opacity 0.5, keeps its ink outside the box */
+    const mxv=await mxwOpen({h:900});
+    const mxvA=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:100,size:36,auto:false,w:60,bg:'#ffffff',bd:'#cc0000',bw:1,pad:4,flat:true});
+    const mxvB=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:300,size:36,auto:false,w:60,opacity:0.5});
+    const mxvC=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:500,size:36,auto:false,w:60,bg:'#ffffff',bd:'#cc0000',bw:1,pad:4,ann:{by:'T',at:Date.now(),txt:'',re:[]}});
+    await mxwTyped(mxv,[mxvA,mxvB,mxvC]);
+    const mxvG=await mxv.evaluate(()=>__f.App.pages[0].objs.map(o=>({x:o.x,y:o.y,w:o.w,h:o.h})));
+    const mxvR=await mxwBuild(mxv),mxvF=facts(mxwFile(mxvR,'over'),{ap:1,grp:'full',inkb:{boxes:mxvG.slice(0,2).map(g=>[0,g.x+g.w+2,g.y-4,g.x+g.w+400,g.y+g.h+4])},cs:1});
+    ok('math in files: an over-wide formula keeps its ink outside the narrow box (flat text box, and at opacity 0.5 with the group’s BBox widened)',mxvF.inkb.length===2&&mxvF.inkb.every(r=>r.file.n>20)&&mxvF.grp.some(g=>g.bbox[2]>mxvG[1].x+mxvG[1].w+20),[JSON.stringify(mxvF.inkb),mxvF.grp.map(g=>g.bbox),mxvG]);
+    ok('math in files: a text box whose formula is wider than the box has an annotation /Rect and appearance BBox that hold it',(r=>r&&r[2]>mxvG[2].x+mxvG[2].w+20)(mxvF.apr[0].find(r=>Math.abs(r[0]-mxvG[2].x)<8&&r[1]>150&&r[1]<330)),[mxvF.apr,mxvG]);
+    await mxv.close();
+
+    /* saving waits for MathJax: a delayed script, a save right after adding */
+    const mxd=await mxwOpen({route:async r=>{await new Promise(x=>setTimeout(x,1500));r.continue();}});
+    const mxdId=await mxwAdd(mxd,'late $x^2$ ok',{x:100,y:100,size:24});
+    const mxdS=await mxwSave(mxd,'wait');
+    const mxdF=facts(mxdS.f,{cs:1,text:1});
+    const mxdO=await mxd.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),L=__f.layoutText(o);return {w:o.w,W:L.W,h:o.h,H:L.H,st:L.segs.flat().filter(g=>g.k==='m').map(g=>g.st)};},mxdId);
+    ok('math in files: saving at once after typing waits for MathJax: the formula is drawn (ActualText), no note in the toast, the stored box fits the typeset layout',/ActualText/.test(mxdF.cs.flat().join('\n'))&&!/saved as typed/.test(mxdS.toast)&&mxdO.st.join()==='ok'&&Math.abs(mxdO.w-mxdO.W)<0.01&&Math.abs(mxdO.h-mxdO.H)<0.01,[mxdS.toast,mxdO,mxd.__req.length]);
+    await mxd.close();
+
+    /* the editor open: Ctrl+E saves the formula typeset */
+    const mxe=await mxwOpen();
+    const mxeId=await mxwAdd(mxe,'edit $x^2$ now',{x:100,y:100,size:24});await mxwTyped(mxe,[mxeId]);
+    await mxe.evaluate(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);__f.TextEdit.start(o,p,{caret:2});},mxeId);await mxe.waitForTimeout(400);
+    const mxeOn=await mxe.evaluate(()=>!!__f.TextEdit.on&&document.querySelectorAll('#desk .ob .mx').length===0);
+    const mxeS=await mxwSave(mxe,'editing','Control+e');
+    const mxeF=facts(mxeS.f,{cs:1,text:1,grp:1});
+    ok('math in files: Ctrl+E while a formula is being edited ends the edit and saves it typeset (ActualText, paths), once',mxeOn&&/ActualText/.test(mxeF.cs.flat().join('\n'))&&/\nf\n/.test(mxeF.cs.flat().join('\n'))&&(mxeF.text[0].match(/\$x\^2\$/g)||[]).length===1&&await mxe.evaluate(()=>!__f.TextEdit.on),[mxeOn,mxeF.text,mxeF.cs.flat().join('\n').slice(0,600),mxeS.toast]);
+    await mxe.close();
+
+    /* the cut: a hit inside the TeX takes the whole formula */
+    const mxk=await mxwOpen();
+    const mxkId=await mxwAdd(mxk,'before $x^2$ after',{x:100,y:100,size:24});await mxwTyped(mxk,[mxkId]);
+    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
+    await mxk.waitForSelector('.dlg footer .btn.danger');await mxk.click('.dlg footer .btn.danger');
+    await mxk.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await mxk.waitForTimeout(500);
+    const mxkO=await mxk.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.text));
+    const mxkS=await mxwSave(mxk,'cut'),mxkF=facts(mxkS.f,{cs:1,text:1});
+    ok('math in files: Find’s ^2 inside $x^2$ cuts the whole formula (no TeX in the object or in pdfium’s text), and the neighboring words stay',mxkO.length===1&&!/[$^x]/.test(mxkO[0])&&/before/.test(mxkO[0])&&/after/.test(mxkO[0])&&!/x\^2|\^/.test(mxkF.text[0])&&/before/.test(mxkF.text[0])&&/after/.test(mxkF.text[0])&&!/ActualText/.test(mxkF.cs.flat().join('\n')),[mxkO,mxkF.text[0]]);
+    await mxk.close();
+
+    /* math off */
+    const mxf=await mxwOpen();
+    const mxfId=await mxwAdd(mxf,'off $x^2$ here',{x:100,y:100,size:24});await mxwTyped(mxf,[mxfId]);
+    await mxf.evaluate(()=>__fM.MathPrefs.set('mathOn',false));await mxf.waitForTimeout(300);
+    const mxfS=await mxwSave(mxf,'off'),mxfF=facts(mxfS.f,{cs:1,text:1});
+    ok('math in files: with Typeset math off the file has $x^2$ as text, no ActualText and no math note',/\$x\^2\$/.test(mxfF.text[0])&&!/ActualText/.test(mxfF.cs.flat().join('\n'))&&!/typed/.test(mxfS.toast),[mxfF.text[0],mxfS.toast]);
+    await mxf.close();
+
+    /* the fallback: MathJax blocked, nothing kept */
+    const mxg=await mxwOpen({route:r=>r.abort()});
+    const mxgId=await mxwAdd(mxg,'blocked $x^2$ and $y_1$',{x:100,y:100,size:24});
+    await mxg.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-off').length===2,mxgId,{timeout:30000}).catch(()=>{});
+    const mxgS=await mxwSave(mxg,'blocked'),mxgF=facts(mxgS.f,{cs:1,text:1});
+    ok('math in files: with MathJax blocked and nothing kept, formulas are saved as typed (pdfium’s text has the TeX) and the toast says so',/\$x\^2\$/.test(mxgF.text[0])&&/\$y_1\$/.test(mxgF.text[0])&&/2 formulas were saved as typed/.test(mxgS.toast),[mxgF.text[0],mxgS.toast]);
+    await mxg.close();
+    ok('math in files: no page error',!errs.length,errs);
+  }else if(!skips.includes('Math in saved files (no network for MathJax)')) skips.push('Math in saved files (no network for MathJax)');
   /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p30=await b.newPage({viewport:{width:1400,height:900}});p30.on('pageerror',e=>errs.push(e.message));

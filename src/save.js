@@ -679,7 +679,7 @@ class PageOps{
               const r=mathOps(g.e.t,sz/1000,x0+g.x,y,o.color||'#000');
               if(!r.bad){draws.push({g,r,x:x0+g.x,y});continue;}
             }
-            this.notes.math++;
+            this.w.notes.math++;
             txt=g.s??String(g.src).replace(/[\n\t]/g,' ');
           }
           txt=String(txt).replace(/\s+$/,'');

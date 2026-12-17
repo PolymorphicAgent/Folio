@@ -247,7 +247,7 @@ function mathOps(tree,k,x,y,col){
   const grow=(px,py)=>{if(px<bx0) bx0=px;if(px>bx1) bx1=px;if(py<by0) by0=py;if(py>by1) by1=py;};
   const paintOf=c=>{const v=c==='currentColor'?col:c;return v&&rgbOf(v)?v:null;};
   const draw=(d,M,P,canFill)=>{
-    const sc=Math.sqrt(Math.abs(M[0]*M[3]-M[1]*M[2])),fc=canFill&&P.f!=='none'?paintOf(P.f):null,sk=P.s!=='none'&&P.w*sc>0?paintOf(P.s):null;
+    const sc=Math.sqrt(Math.abs(M[0]*M[3]-M[1]*M[2])),fc=canFill&&P.f!=='none'?paintOf(P.f):null,sk=P.s!=='none'&&P.w*sc>0&&!(fc&&P.w<5)?paintOf(P.s):null;/* MathJax's 3-unit outline on a filled glyph is left out of the file: pdfium draws a stroke under one pixel as a whole-pixel hairline, so formulas came out a third heavier than on screen */
     if(!fc&&!sk) return;
     const path=svgPathOps(d,1,0,0,M);
     if(!path) return;
