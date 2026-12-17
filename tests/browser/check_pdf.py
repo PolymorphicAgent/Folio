@@ -1,7 +1,7 @@
 """Facts about a saved PDF, or a zip of PDFs, as JSON for the browser smoke test.
 Usage: python check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
 pic boxes ([page, x0, y0, x1, y1] in points) give the mean R, G, B inside the page's largest /Image.
-t3: Type3 fonts (glyphs, widths, ToUnicode, Tj codes); grp: transparency-group forms; inkx: {png, boxes} ink edges and column runs in pdfium's render and a screenshot.
+t3: Type3 fonts (glyphs, widths, ToUnicode, Tj codes); grp: transparency-group forms; inkx: {png, boxes} ink edges and column runs in pdfium's render and a screenshot; inkb: {boxes, png, scale, origin} ink bounds and area; grp 'full': group forms with their whole decoded body.
 ap: each annotation's /AP /N stream, decoded.
 px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
 import io, json, sys, zipfile
@@ -91,7 +91,7 @@ def t3facts(pdf, pages, want_t3, want_grp):
             try: body = fx.read_bytes().decode('latin-1')
             except Exception: body = ''
             groups.append({'id': key, 'where': where, 'bbox': [round(float(x), 2) for x in fx.get('/BBox', [])], 'tj': body.count(' Tj') + body.count('>Tj'), 'do': body.count(' Do'),
-                           'k': bool(fx['/Group'].get('/K', False)), 'cs': str(fx['/Group'].get('/CS', '')), 'text': body[:300]})
+                           'k': bool(fx['/Group'].get('/K', False)), 'cs': str(fx['/Group'].get('/CS', '')), 'text': body[:300], **({'body': body} if want_grp == 'full' else {})})
         if (key, where) in seen_forms: return
         seen_forms.add((key, where))
         for fk, fd in (r.get('/Font', {}) if hasattr(r, 'get') else {}).items():
@@ -145,6 +145,38 @@ def inkx(doc, q, pages):
         sc = sh.width / pw if sh is not None else 2
         fi = pg.render(scale=sc).to_pil().convert('RGB')
         out.append({'file': edges(fi, x0, y0, x1, y1, sc), 'shot': edges(sh, x0, y0, x1, y1, sc) if sh is not None else None})
+    return out
+
+def inkb(doc, q):
+    """q.inkb: {boxes: [[page, x0, y0, x1, y1] in pt from the page's top-left], png (optional screenshot), scale (pixels per pt of the screenshot, default: its width over page 0's),
+    origin ([x, y] in pt of the screenshot's top-left corner, default [0, 0]: a clipped screenshot), dark (ink threshold, default 40)}.
+    Per box the ink's bounds in pt (l, r, t, b: page coordinates; None without ink), the ink's pixel count n and its area in pt^2 (n / scale^2), for pdfium's render at the
+    screenshot's scale (file) and for the screenshot itself (shot). Ink is a pixel differing from the box's own background (the median of its corners) by more than the threshold."""
+    from PIL import Image
+    c = q['inkb']; sh = Image.open(c['png']).convert('RGB') if c.get('png') else None
+    org = c.get('origin') or [0, 0]; thr = c.get('dark', 40)
+    pw0 = doc[0].get_size()[0]
+    sc = c.get('scale') or (sh.width / pw0 if sh is not None else 2)
+    def meas(im, ox, oy, x0, y0, x1, y1):
+        im = im.crop((int(round((x0 - ox) * sc)), int(round((y0 - oy) * sc)), int(round((x1 - ox) * sc)), int(round((y1 - oy) * sc)))); w, h = im.size
+        if not w or not h: return {'l': None, 'r': None, 't': None, 'b': None, 'n': 0, 'area': 0}
+        px = im.load(); cs = sorted(px[x, y] for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)))
+        bg = tuple(sorted(v[k] for v in cs)[1] for k in range(3))
+        xs0, xs1, ys0, ys1, n = None, None, None, None, 0
+        for y in range(h):
+            for x in range(w):
+                if max(abs(px[x, y][k] - bg[k]) for k in range(3)) > thr:
+                    n += 1
+                    if xs0 is None or x < xs0: xs0 = x
+                    if xs1 is None or x > xs1: xs1 = x
+                    if ys0 is None or y < ys0: ys0 = y
+                    if ys1 is None or y > ys1: ys1 = y
+        if not n: return {'l': None, 'r': None, 't': None, 'b': None, 'n': 0, 'area': 0}
+        return {'l': round(x0 + xs0 / sc, 2), 'r': round(x0 + (xs1 + 1) / sc, 2), 't': round(y0 + ys0 / sc, 2), 'b': round(y0 + (ys1 + 1) / sc, 2), 'n': n, 'area': round(n / sc / sc, 2)}
+    out, cache = [], {}
+    for pi, x0, y0, x1, y1 in c['boxes']:
+        if pi not in cache: cache[pi] = doc[pi].render(scale=sc).to_pil().convert('RGB')
+        out.append({'file': meas(cache[pi], 0, 0, x0, y0, x1, y1), 'shot': meas(sh, org[0], org[1], x0, y0, x1, y1) if sh is not None else None})
     return out
 
 def facts(data, q):
@@ -320,6 +352,9 @@ def facts(data, q):
     if q.get('inkx'):
         try: f['inkx'] = inkx(doc, q, pages)
         except Exception as e: print('check_pdf inkx: %r' % e, file=sys.stderr); f['inkx'] = []; f.setdefault('err', []).append(repr(e))
+    if q.get('inkb'):
+        try: f['inkb'] = inkb(doc, q)
+        except Exception as e: print('check_pdf inkb: %r' % e, file=sys.stderr); f['inkb'] = []; f.setdefault('err', []).append(repr(e))
     if q.get('cmp'):
         # screen vs file: the mean colour of each box (in points) in a screenshot of the page (q.cmp.png) and in pdfium's render at its scale
         from PIL import Image

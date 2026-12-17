@@ -49,7 +49,7 @@ const Exp={
       await pdf.destroy();
       const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
         :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
-      if(ok) Out.report({chars:nt.notes?.chars||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
+      if(ok) Out.report({chars:nt.notes?.chars||0,math:nt.notes?.math||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
     }catch(e){console.error(e);toast(`The images couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}
   },
@@ -76,8 +76,8 @@ const Exp={
         return;
       }
       if(await Save.file(new Blob([txt],{type:'text/plain;charset=utf-8'}),baseName(App.docName)+'.txt')){
-        if(!pic) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0},'Text saved');
-        else{const bits=noteBits({chars:nt.notes?.chars||0,under:nt.notes?.under||0});toast(`Text saved. ${picNote}${bits.length?` Note: ${bits.join('; ')}.`:''}`,{ms:9000});}
+        if(!pic) Out.report({chars:nt.notes?.chars||0,under:nt.notes?.under||0,math:nt.notes?.math||0},'Text saved');
+        else{const bits=noteBits({chars:nt.notes?.chars||0,under:nt.notes?.under||0,math:nt.notes?.math||0});toast(`Text saved. ${picNote}${bits.length?` Note: ${bits.join('; ')}.`:''}`,{ms:9000});}
       }
     }catch(e){console.error(e);toast(`The text couldn’t be saved. ${e?.message||''}`.trim(),{kind:'err'});}
     finally{Out.busy=false;Busy.end();}

@@ -907,3 +907,80 @@ function mathBuild(o,tx,L,fdx){
     return res;
   };
 }
+
+/* ===== Saving (v1.9.0 step 3b) ===== */
+/* the union of two boxes [x0,y0,x1,y1] (either may be null), in an object's own frame */
+function mathBoxUnion(a,b){return !a?b:!b?a:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
+/* an annotation's Rect (page units, edited in place) widened to hold the formulas drawn outside its box; M maps the object's frame to the page */
+function mathRect(rect,mb,M){
+  const xs=[],ys=[];
+  for(const [x,y] of [[mb[0]-1,mb[1]-1],[mb[2]+1,mb[1]-1],[mb[0]-1,mb[3]+1],[mb[2]+1,mb[3]+1]]){xs.push(M[0]*x+M[2]*y+M[4]);ys.push(M[1]*x+M[3]*y+M[5]);}
+  const x0=Math.min(...xs),y0=Math.min(...ys),x1=Math.max(...xs),y1=Math.max(...ys);
+  if(![x0,y0,x1,y1].every(isFinite)) return;
+  rect[0]=Math.min(rect[0],Math.floor(x0*100)/100);rect[1]=Math.min(rect[1],Math.floor(y0*100)/100);
+  rect[2]=Math.max(rect[2],Math.ceil(x1*100)/100);rect[3]=Math.max(rect[3],Math.ceil(y1*100)/100);
+}
+/* One typeset formula in page content (after its object's ET, inside the object's q): the ActualText span holding the invisible run of
+   the source (so a reader finds the TeX once), the paths, and the formula's own text (\text and the like). In an appearance stream (this.ap)
+   the span and the run are left out: the annotation's /Contents holds the text. d: {g (the layout's segment), r (mathOps), x, y}. */
+PageOps.prototype.mathDraw=async function(o,d){
+  const {g,r}=d;
+  if(r.box) this.mb=mathBoxUnion(this.mb,r.box);
+  const span=!this.ap;
+  let s='';
+  if(span){
+    const F=this.w.ocrFont(),src=String(g.src);
+    s+=mathActual(src)+`q\nBT\n3 Tr\n${this.font(F)} ${nf(o.size)} Tf\n1 0 0 -1 ${nf(d.x)} ${nf(d.y)} Tm ${nf(ocrTz(g.e.w*o.size,[...src].length,o.size))} Tz <${ocrHex(src,F.codes)}> Tj\nET\nQ\n`;
+  }
+  s+=r.ops;
+  for(const t of r.texts) s+=await this.mathText(o,t);
+  return s+(span?'EMC\n':'');
+};
+/* a formula's text item as text of its size, color and family; characters the standard fonts lack become picture glyphs */
+PageOps.prototype.mathText=async function(o,t){
+  const style={font:t.fam==='monospace'?'mono':t.fam==='sans-serif'?'sans':'serif',bold:!!t.bold,italic:!!t.italic},f=await this.w.font(style);
+  const M=await mixedRuns(t.s,{w:this.w,o:style,f,size:t.fs,I:null,T:null,kern:'none'});
+  const ops=this.runLine(M.runs,{f,fs:t.fs,I:null,pr:null,T:null,st:{cur:null}},dx=>`1 0 0 -1 ${nf(t.x+dx)} ${nf(t.y)} Tm `);
+  return ops?'BT\n'+pdfFill(rgbOf(t.fill)?t.fill:o.color||'#000')+ops+'ET\n':'';
+};
+/* one transparency group per object when it has a typeset formula and is drawn under opacity or a blend: overlapping pieces of a stretchy
+   delimiter then stay single-layer dark, as on screen (CSS opacity is per element) */
+{
+  const pg0=PageOps.prototype.picGroupWanted;
+  PageOps.prototype.picGroupWanted=function(o){
+    if(PicG.off||!(o.opacity<1||this._bm)) return false;
+    let L=null;
+    try{if(mathFor(o)) L=layoutText(o);}catch(e){}
+    if(!L||!L.m) return pg0.call(this,o);
+    if(L.segs.some(ss=>ss.some(g=>g.k==='m'&&g.st==='ok'))) return true;
+    const has=hasFor(PdfFonts.use(o),PdfFonts.twinOf(o));/* pictures in the text that is really written, not in TeX that is typeset */
+    return L.segs.some(ss=>picUnits(ss.map(g=>g.k==='t'?g.s:g.k==='d'?'$':g.s).join('').replace(/\s+$/,''),has).some(u=>u.k==='pic'));
+  };
+}
+/* Before a file is made: an open formula editor is closed (its source would be written as text), and every formula of the pages is
+   typeset, or MathJax found unreachable; then the objects are fitted, so their stored boxes match what the screen shows */
+async function mathBeforeBuild(pages){
+  if(!Array.isArray(pages)||!pages.length) return;
+  const E=MathEdit.src;
+  if(E&&pages.some(p=>p.objs&&p.objs.includes(E))){try{await TextEdit.done();}catch(e){}}
+  const objs=[],need=[];
+  for(const p of pages) for(const o of p.objs||[]) if(mathFor(o)) objs.push(o);
+  if(!objs.length) return;
+  for(const o of objs) for(const s of mathSegs(o.text)) if(s.k==='m'){const tex=o.text.slice(s.ta,s.tb);if(!MathCache.get(tex,s.disp)) need.push([tex,s.disp]);}
+  if(need.length){
+    Busy.start('Typesetting math…');
+    try{
+      for(const [t,d] of need) MathCache.need(t,d);
+      const t0=Date.now(),lim=MathJaxLoad.ms*MATHJAX_URLS.length+10000*need.length+5000;
+      while(need.some(([t,d])=>!MathCache.get(t,d))&&!MathJaxLoad.off()&&Date.now()-t0<lim) await new Promise(r=>setTimeout(r,40));
+    }finally{Busy.end();}
+  }
+  for(const o of objs) fitText(o);
+}
+{
+  const b0=PdfWriter.prototype.build;
+  PdfWriter.prototype.build=async function(pages,...a){
+    try{await mathBeforeBuild(pages);}catch(e){}
+    return b0.call(this,pages,...a);
+  };
+}
