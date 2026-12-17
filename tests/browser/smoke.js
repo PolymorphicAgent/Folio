@@ -3066,6 +3066,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await mxl.waitForTimeout(300);
     const mxlA=await mxl.evaluate(id=>{const F=__f;F.App.dirty=false;const o=F.App.pages[0].objs.find(x=>x.id===id);window.__mxlU=[F.History.undo.length,F.Lib.ver].join();
       const el=document.querySelector('#desk .ob[data-oid="'+id+'"]');return {wait:!!el.querySelector('.mx-wait'),svg:el.querySelectorAll('.mx > svg').length,w:o.w,op:getComputedStyle(el.querySelector('.mx-wait')).opacity};},mxlId);
+    await SHOT(mxl,'math-waiting-1400.png');
     mxsRel();
     const mxlOk=await mxsWait(mxl,mxsSvgs,mxlId);await mxl.waitForTimeout(300);
     const mxlB=await mxl.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),L=F.layoutText(o);return {w:o.w,fit:Math.abs(o.w-L.W)<1e-6&&Math.abs(o.h-L.H)<1e-6,u:[F.History.undo.length,F.Lib.ver].join(),u0:window.__mxlU,dirty:F.App.dirty};},mxlId);
@@ -3174,6 +3175,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       f.FD.on=false;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);await new Promise(r=>setTimeout(r,400));const c=q();return {a,b:b2,c};},mxcF);
     const mxcUn=s=>s.fills.filter(v=>v!=='currentColor'&&v!=='none');
     ok('math on screen: under forced dark an explicit red is written through fdInv (the filter turns it back), currentColor stays, and with it off the red is red again',!mxcFd.a.fdx&&mxcUn(mxcFd.a).includes('#ff0000')&&mxcFd.b.fdx&&mxcUn(mxcFd.b).includes('#00ffff')&&!mxcUn(mxcFd.b).includes('#ff0000')&&mxcFd.b.fills.includes('currentColor')&&!mxcFd.c.fdx&&mxcUn(mxcFd.c).includes('#ff0000'),mxcFd);
+    const mxcS=await mxsAdd(mxc,'bad $x^$ then display\n$$\\sum_{i=1}^n i^2$$\nand done',{y:120,x:330});await mxsWait(mxc,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-err').length===1&&document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1,mxcS);
     await mxc.evaluate(()=>{__f.Sel.clear();__f.setZoom(1);});await mxc.waitForTimeout(500);
     await SHOT(mxc,'math-page-1400.png');
     await mxc.setViewportSize({width:2560,height:1200});await mxc.waitForTimeout(700);await SHOT(mxc,'math-page-2560.png');
