@@ -96,6 +96,7 @@ def build_harness():
         "let Units={u:'in'};",
         "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
         "const viewOf=()=>null,paintObj=()=>{},Overlay={now(){}};",
+        "let mathFor=()=>false;const MathCache={seq:0,table:new Map(),needed:[],get(t,d){return this.table.get((d?'D':'I')+'|'+t)||null;},need(t,d){this.needed.push((d?'D':'I')+'|'+t);}};const MathJaxLoad={off:()=>false};const MathEdit={src:null};",
         "const PAPER={letter:[612,792],a4:[595.28,841.89],legal:[612,1008]};",
         "const MARG={none:0,small:18,large:36};let st;",
         func(core, 'latin1'), func(core, 'rotVec'),
@@ -1815,6 +1816,56 @@ LATER.push((async()=>{
  ok('fixtures: \\text{é} is a text element with its size as a number, serif, and the character as its one string',(t=>t.length===1&&t[0]['font-size']===884&&t[0]['font-family']==='serif')(all('text','text'))&&(()=>{let s=null;walk(mjClean(by('text').raw).t,t=>{if(t[0]==='text') s=t.slice(2);});return JSON.stringify(s)==='["é"]';})());
  ok('fixtures: the boxed, circle, bbox and stretchy ones give rect, ellipse, polygon, line, nested svg or path as plain elements',all('boxed','rect').length>=1&&all('bbox','polygon').length>=1&&all('xrightarrow','svg').length>=2&&all('cancel','line').length+all('cancel','path').length>=1&&[...all('circle','ellipse'),...all('circle','path')].length>=1);
  ok('fixtures: transforms of rotate (\\cancelto) and the nested svgs of \\xrightarrow survive the whitelist',(()=>{let r=false;for(const id of ['cancelto','xrightarrow','longdiv','circle','roundedbox','cancel']) walk(mjClean(by(id).raw).t,t=>{if(/rotate\(/.test(t[1].transform||'')) r=true;});return r;})());
+}
+// --- v1.9.0 math layout: formulas as units, display lines, tall and deep formulas, shown strings, caret and quads (stub cache; every character is 0.5 em)
+{const MO=(text,x={})=>({text,size:10,pad:0,w:200,lh:1.2,font:'sans',math:true,x:0,y:0,rot:0,...x});
+ const ent=(tex,w,a,d,disp=false)=>{MathCache.table.set((disp?'D':'I')+'|'+tex,{w,a,d,id:++MathCache.seq});};
+ const run=f=>{const m0=mathFor,off0=MathJaxLoad.off;mathFor=o=>o.math===true&&mathSegs(o.text).some(g=>g.k!=='t');LayoutCache.clear();MathCache.table.clear();MathCache.needed.length=0;try{return f();}finally{mathFor=m0;MathJaxLoad.off=off0;LayoutCache.clear();}};
+ const J=a=>JSON.stringify(a);
+ run(()=>{ent('x',1,0.8,0);
+  const T='The quick brown fox jumps\n\nEnd and\n$x$',o=MO(T,{w:60}),L=layoutText(o),old=layoutText({...o,math:false}),n=old.lines.length-1;
+  ok('math layout: paragraphs without a formula lay out exactly like the plain path',L.m>0&&J(L.lines.slice(0,n))===J(old.lines.slice(0,n))&&J(L.starts.slice(0,n))===J(old.starts.slice(0,n))&&J(L.widths.slice(0,n))===J(old.widths.slice(0,n)),[L.lines,old.lines]);
+  const P=MO('plain words only',{w:60,math:true}),LP=layoutText(P);ok('math layout: a text without a formula is the plain layout',LP.y===undefined&&LP.m===undefined);});
+ run(()=>{ent('xy',2,0.8,0);
+  const L=layoutText(MO('aa $xy$, bb',{w:35}));
+  ok('math layout: a formula is one unit and keeps its punctuation',J(L.lines)==='["aa ","$xy$, ","bb"]'&&L.segs[1].length===2&&L.segs[1][0].k==='m'&&L.segs[1][0].x===0&&L.segs[1][0].w===20&&L.segs[1][1].s===','&&L.segs[1][1].x===20,[L.lines,L.segs]);
+  const A=layoutText(MO('aa $xy$ bb',{auto:true,w:10}));ok('math layout: the text runs between formulas are measured whole',J(A.lines)==='["aa $xy$ bb"]'&&A.segs[0][0].w===15&&A.segs[0][1].x===15&&A.segs[0][2].x===35&&A.segs[0][2].w===15&&A.widths[0]===50,A.segs);});
+ run(()=>{ent('wide',10,0.8,0);
+  const a=layoutText(MO('$wide$',{auto:true})),b=layoutText(MO('ab $wide$ cd',{w:40}));
+  ok('math layout: a formula wider than the box overflows alone, and widens an auto box',a.W===100&&a.lines.length===1&&b.lines.length===3&&b.widths[1]===100&&b.W>=100,[a.W,b.lines,b.widths]);});
+ run(()=>{ent('S',3,1,0.3,true);
+  const L=layoutText(MO('a $$S$$ b'));
+  ok('math layout: a display formula has its own centered line, with the spaces after it',J(L.lines)==='["a ","$$S$$ ","b"]'&&J(L.al)==='[null,"center",null]'&&J(L.starts)==='[0,2,8]'&&L.segs[1].length===1&&L.widths[1]===30,[L.lines,L.al,L.starts]);
+  ok('math layout: no empty line where a display formula starts or ends a paragraph',layoutText(MO('$$S$$')).lines.length===1&&layoutText(MO('$$S$$\nb')).lines.length===2&&layoutText(MO('a\n$$S$$')).lines.length===2&&layoutText(MO('$$S$$ ')).lines.length===1);
+  const W2=layoutText(MO('a $$S$$ b',{w:40}));ok('math layout: a display formula in a wrapped box is centered too',J(W2.al)==='[null,"center",null]');
+  MathCache.table.clear();LayoutCache.clear();const U=layoutText(MO('a $$Q$$ b'));
+  MathJaxLoad.off=()=>true;LayoutCache.clear();const F=layoutText(MO('a $$Q$$ b'));
+  ok('math layout: a display formula that is waiting, or shown as typed, is centered on its own line as well',J(U.al)==='[null,"center",null]'&&U.segs[1][0].st==='wait'&&J(F.al)==='[null,"center",null]'&&F.segs[1][0].st==='off',[U.segs[1],F.segs[1]]);});
+ run(()=>{ent('T',1,1.5,0.5);ent('s',1,0.5,0.1);
+  const o=MO('a\n$T$ $s$',{pad:2}),L=layoutText(o);
+  const b0=(12-(0.905+0.212)*10)/2+9.05;
+  ok('math layout: a tall and deep formula adds space above and below its line, and y, hs and H follow',near(L.ex[1],15-b0,1e-9)&&near(L.eb[1],5-(12-b0),1e-9)&&L.ex[0]===0&&L.eb[0]===0&&L.y[0]===2&&near(L.y[1],14,1e-9)&&near(L.hs[1],12+L.ex[1]+L.eb[1],1e-9)&&near(L.H,L.y[1]+L.hs[1]+2,1e-9),[L.ex,L.eb,L.y,L.hs,L.H]);
+  ok('math layout: baselineOf per line, with the space above',near(baselineOf(o,0),2+b0,1e-9)&&near(baselineOf(o,1),14+L.ex[1]+b0,1e-9),[baselineOf(o,0),baselineOf(o,1)]);
+  const bk=BaseFix.kick;BaseFix.kick=()=>{};try{const tx={},tp={},op=MO('plain',{math:false,pad:2}),o0=MO('$T$ x',{pad:2}),L0=layoutText(o0);BaseFix.want(tx,o0,L0);BaseFix.want(tp,op,layoutText(op));
+   ok('BaseFix.want: the baseline within the first line is the same for a tall first line and for plain text',L0.ex[0]>5&&near(tx._bw,b0/10,1e-9)&&near(tp._bw,b0/10,1e-9),[tx._bw,tp._bw]);}finally{BaseFix.kick=bk;}});
+ run(()=>{MathCache.table.set('I|bad',{err:'Missing close brace',id:++MathCache.seq});ent('nan',NaN,1,0);
+  const o=MO('p $x\ny$ $bad$ $nan$ q',{auto:true}),L=layoutText(o),g=L.segs[0].filter(s=>s.k==='m');
+  ok('math layout: waiting, error and non-finite formulas are laid out as their shown string, a newline shown as a space',g.map(s=>s.st).join()==='wait,err,err'&&g[0].s==='$x y$'&&g[0].w===25&&g[1].s==='$bad$'&&g[1].e.err==='Missing close brace'&&g[2].s==='$nan$'&&L.lines[0]==='p $x\ny$ $bad$ $nan$ q'&&L.ex[0]===0,[g,L.lines]);
+  ok('math layout: a waiting formula asks the cache for it, once per layout call',MathCache.needed.includes('I|x\ny')||MathCache.needed.some(k=>/x\ny/.test(k)),MathCache.needed);
+  MathJaxLoad.off=()=>true;LayoutCache.clear();const L2=layoutText(o);ok('math layout: with MathJax unavailable a formula is off and nothing is asked',L2.segs[0].filter(s=>s.k==='m')[0].st==='off',L2.segs[0]);});
+ run(()=>{ent('xy',2,0.8,0);
+  const o=MO('ab $xy$ cd cost \\$5 now'),L=layoutText(o);o.h=L.H;
+  const sw=(y,m)=>{const r=new Set();for(let x=0;x<=m;x+=0.5) r.add(caretAt(o,{x,y}));return [...r].sort((p,q)=>p-q);};
+  ok('math layout: a click past a formula puts the caret after it, on it, at its nearer end',caretAt(o,{x:36,y:6})===7&&caretAt(o,{x:30,y:6})===7&&caretAt(o,{x:20,y:6})===3&&caretAt(o,{x:16,y:6})===3,[caretAt(o,{x:36,y:6}),caretAt(o,{x:30,y:6}),caretAt(o,{x:20,y:6})]);
+  ok('math layout: a formula and a \\$ take the caret only at their ends',!sw(6,200).some(c=>c>3&&c<7)&&!sw(6,200).includes(17)&&sw(6,200).includes(16)&&sw(6,200).includes(18),sw(6,200));
+  const q=textQuads(o,4,5),r=textQuads(o,8,9),s=textQuads(o,17,18);
+  ok('math layout: a range inside a formula or a \\$ is highlighted as the whole unit',q.length===1&&near(q[0][0],15)&&near(q[0][2],35)&&s.length===1&&near(s[0][2]-s[0][0],5),[q,s]);
+  ok('math layout: a range after a formula starts where the text is drawn',r.length===1&&near(r[0][0],40)&&near(r[0][2],45)&&near(r[0][5],L.H),[r]);
+  const d=MO('b\n$xy$',{x:0,y:0});d.h=layoutText(d).H;const qd=textQuads(d,2,3);ok('math layout: quads of a later line take that line’s top and its extra height',qd.length===1&&qd[0][1]>=layoutText(d).y[1]-1e-9,qd);});
+ run(()=>{ent('x',1,0.8,0);
+  const o=MO('p $x$ $y$'),L1=layoutText(o);ent('y',1,0.8,0);const L2=layoutText(o);
+  ok('math layout: a formula landing gives its text a new layout (the stamp changes)',L1!==L2&&L1.segs[0][3].st==='wait'&&L2.segs[0][3].st==='ok'&&layoutText(o)===L2,[L1.m,L2.m]);
+  const o2=MO('q $x$'),M1=layoutText(o2);ent('z',1,0.8,0);ent('y',3,0.8,0);ok('math layout: another formula landing leaves this layout as it was',layoutText(o2)===M1&&layoutText(o)!==L2);});
 }
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',

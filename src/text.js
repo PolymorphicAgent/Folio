@@ -120,6 +120,7 @@ function wrapPara(para,o,maxW){
 }
 const LayoutCache=new Map();
 function layoutText(o){
+  if(mathFor(o)) return mathLayoutOf(o);
   const pad=o.pad??2,maxW=o.auto?Infinity:Math.max(1,o.w-2*pad),lh=lhOf(o);
   const key=[o.text,o.font,o.size,o.bold?1:0,o.italic?1:0,o.auto?'a':Math.round(maxW*100),o.lh||1.2,pad,o.tw||'',o.pf?.ln||''].join('\u0001');/* a twin or PDF font measures differently */
   let L=LayoutCache.get(key);
@@ -136,8 +137,31 @@ function layoutText(o){
   LayoutCache.set(key,L);
   return L;
 }
-/* Distance from the top of the box to the baseline of line i (same model the browser uses) */
-function baselineOf(o,i){const L=layoutText(o),{A,D}=Measure.am(o);return L.pad+i*L.lh+(L.lh-(A+D)*o.size)/2+A*o.size;}
+/* The layout of a text with formulas (math.js's mathLayout), cached with a stamp per formula: its entry's id, 'w' while it waits, 'f'
+   when MathJax can't be had. A landing entry changes only its own formulas' layouts. */
+let mathLayoutSeq=0;
+function mathLayoutOf(o){
+  const pad=o.pad??2,maxW=o.auto?Infinity:Math.max(1,o.w-2*pad),info=new Map(),stamps=[],segs=mathSegs(o.text);
+  for(const s of segs){
+    if(s.k!=='m') continue;
+    const tex=o.text.slice(s.ta,s.tb),e=MathCache.get(tex,s.disp);
+    let st,stamp;
+    if(e){st=e.err?'err':'ok';stamp=e.id;}
+    else if(MathJaxLoad.off()){st='off';stamp='f';}
+    else{st='wait';stamp='w';MathCache.need(tex,s.disp);}
+    info.set(s.a,{entry:e||null,state:st});stamps.push(stamp);
+  }
+  const key=[o.text,o.font,o.size,o.bold?1:0,o.italic?1:0,o.auto?'a':Math.round(maxW*100),o.lh||1.2,pad,o.tw||'',o.pf?.ln||''].join('\u0001')+'\u0001M'+stamps.join(',');
+  let L=LayoutCache.get(key);
+  if(L) return L;
+  L=mathLayout(o,segs,maxW,{w:s=>Measure.w(s,o),box:g=>info.get(g.a),am:Measure.am(o)});
+  L.m=++mathLayoutSeq;
+  if(LayoutCache.size>3000) LayoutCache.clear();
+  LayoutCache.set(key,L);
+  return L;
+}
+/* Distance from the top of the box to the baseline of line i (same model the browser uses); a line with a tall formula has extra space above it */
+function baselineOf(o,i){const L=layoutText(o),{A,D}=Measure.am(o);return (L.y?L.y[i]+L.ex[i]:L.pad+i*L.lh)+(L.lh-(A+D)*o.size)/2+A*o.size;}
 /* Where the browser really puts a line's baseline. Blink rounds a font's ascent and descent to whole pixels at the size
    shown and floors the half-leading (on Linux it can also move a pixel from ascent to descent), so a line can sit up to
    about a pixel above where baselineOf, and the saved file, put it: one edited letter then stood out from the line.
@@ -166,7 +190,7 @@ const BaseFix={
     return v;
   },
   /* after painting: tx's model baseline, as a fraction of the size, from the top of its first line */
-  want(tx,o,L){tx._bw=(baselineOf(o,0)-L.pad)/o.size;this.q.add(tx);this.kick();},
+  want(tx,o,L){tx._bw=(baselineOf(o,0)-(L.y?L.y[0]+L.ex[0]:L.pad))/o.size;this.q.add(tx);this.kick();},
   kick(){if(!this.raf) this.raf=requestAnimationFrame(()=>{this.raf=0;const Q=[...this.q];this.q.clear();this.fix(Q);});},
   fix(Q){
     /* read every style first, then measure, then write, so the page is laid out once rather than once per object */
@@ -204,6 +228,19 @@ function fitText(o,ax,ay){
 /* Character offset in o.text nearest to a page point */
 function caretAt(o,P){
   const L=layoutText(o),[lx,ly]=rotVec(P.x-(o.x+o.w/2),P.y-(o.y+o.h/2),-(o.rot||0));
+  if(L.y){/* formulas: the line is the last one whose top is above the point; the candidates are the cluster boundaries of text and the ends of a typeset formula or a `\$` */
+    const yy=ly+o.h/2,xx=lx+o.w/2;
+    let li=0;
+    for(let i=0;i<L.y.length;i++) if(L.y[i]<=yy) li=i;
+    const wd=L.widths[li],al=L.al[li]||o.align||'left',off=al==='center'?(o.w-wd)/2:al==='right'?o.w-L.pad-wd:L.pad;
+    let ci=L.starts[li],best=Infinity;
+    const cand=(c,px)=>{const d=Math.abs(off+px-xx);if(d<best){best=d;ci=c;}};
+    for(const g of L.segs[li]){
+      if(g.k==='d'||(g.k==='m'&&g.st==='ok')){cand(g.a,g.x);cand(g.b,g.x+g.w);}
+      else for(const i of graphemeBounds(g.s)) cand(g.a+i,g.x+(i?Measure.w(g.s.slice(0,i),o):0));
+    }
+    return ci;
+  }
   const x=lx+o.w/2-L.pad,y=ly+o.h/2-L.pad,li=clamp(Math.floor(y/L.lh),0,L.lines.length-1),line=L.lines[li].replace(/\s+$/,'');
   const inner=o.w-2*L.pad,off=o.align==='center'?(inner-L.widths[li])/2:o.align==='right'?inner-L.widths[li]:0;
   let ci=0,best=Infinity;
@@ -214,6 +251,22 @@ function caretAt(o,P){
    [TLx, TLy, TRx, TRy, BLx, BLy, BRx, BRy], from the line's top to its bottom. A line starts where the box's padding and alignment put it (the CSS's and the writer's). */
 function textQuads(o,a,b){
   const L=layoutText(o),pad=L.pad,out=[],W=o.w||1,H=o.h||1;
+  if(L.y){/* formulas: a range that starts or ends inside a typeset formula or a `\$` takes the whole unit */
+    L.segs.forEach((segs,i)=>{
+      let x0=Infinity,x1=-Infinity;
+      for(const g of segs){
+        const lo=Math.max(a,g.a),hi=Math.min(b,g.b);
+        if(hi<=lo) continue;
+        const whole=g.k==='d'||(g.k==='m'&&g.st==='ok');
+        x0=Math.min(x0,g.x+(whole||lo===g.a?0:Measure.w(g.s.slice(0,lo-g.a),o)));
+        x1=Math.max(x1,g.x+(whole||hi===g.b?g.w:Measure.w(g.s.slice(0,hi-g.a),o)));
+      }
+      if(!(x1>x0)) return;
+      const wd=L.widths[i],al=L.al[i]||o.align||'left',off=al==='center'?(W-wd)/2:al==='right'?W-pad-wd:pad,u0=(off+x0)/W,u1=(off+x1)/W,v0=L.y[i]/H,v1=(L.y[i]+L.hs[i])/H;
+      out.push([...boxPt(o,u0,v0),...boxPt(o,u1,v0),...boxPt(o,u0,v1),...boxPt(o,u1,v1)]);
+    });
+    return out;
+  }
   L.lines.forEach((line,i)=>{
     const s=L.starts[i],vis=line.replace(/\s+$/,'').length,lo=Math.max(a,s),hi=Math.min(b,s+vis);
     if(hi<=lo) return;

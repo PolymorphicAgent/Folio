@@ -480,7 +480,7 @@ Group 1, foundations (nothing a user sees):
     - the array rules carry their resolved stroke-width and fill none.
 
 Group 2, layout and screen:
-- [ ] 2a **mathLayout and text.js** (M6, M11): mathLayout (pure); then in text.js, layoutText's branch, mathLayoutOf with its stamps, baselineOf, BaseFix.want, caretAt and textQuads; build_harness's stubs (M6). Unit rows, with a stub cache:
+- [x] 2a **mathLayout and text.js** (M6, M11): mathLayout (pure); then in text.js, layoutText's branch, mathLayoutOf with its stamps, baselineOf, BaseFix.want, caretAt and textQuads; build_harness's stubs (M6). Unit rows, with a stub cache:
   - a math text whose paragraphs have no formula lays out exactly like the old path (lines, starts, widths, H);
   - a formula is one unit and keeps its punctuation;
   - an over-wide formula overflows and widens an auto box;
@@ -600,12 +600,17 @@ Wrap-up:
 - **1a (6b06ab7):** src/math.js (end of ORDER; files.md row): pure block Math (MJ_V, mathKey, mathActualHex/mathActual, mathSegs, mathOpenAt, mathWiden, mjClean and its helpers). svgPathOps: T, S/T reflect only after their own family, implicit repeats, fifth parameter M (matrix), files.md's stale note gone (S-measure-27). Unit rows: tokenizer, mathOpenAt, mathWiden, key, ActualText, mjClean, svgPathOps (6 rows fail against the old svgPathOps).
 - **1b:** MathPrefs, MathEdit, mathFor, refitMath (+ bus doc/restore/reset), Backup.applyPrefs wrapper, MATHJAX_URLS, MathJaxLoad, mjRules/mjPaint/mjTree, MathCache (need/pump/make/put/land/drop/refitMissing/load/get). page.py `__fM` line. tests/browser/mkmathfix.mjs and tests/math-fixtures.json (22 formulas; unit rows read them through FOLIO_MATHFIX). smoke.js: MJNET gate + its row above @@part-head-end; section "Math foundations" (mx names) just before Saving PDFs.
 - **Step 1 check:** mutations proved the unit rows (old svgPathOps, mathOpenAt without the `$$` skip, no digit rule, script allowed, mathKey without display fail) and browser part 1 (shared load promise, preview LRU of 41) can fail. It found two gaps: no row pinned mathOpenAt's `$$x` rule, and a backslash before a newline hid a blank line from mathScan (so `$a\\\n\nb$` stayed a formula). Fixed in mathScan with two unit rows (unit 917 passed, 0 failed; both rows fail on the old code).
+- **2a:** `mathLayout(o,segs,maxW,M)` in math.js's pure block (units: tokens, `\$`, formula; chunks glue a formula to its punctuation; a chunk wider than an empty line is split atom by atom, text by clusters, formulas overflow; display chunk = formula plus the spaces after it, flushed before and after). Returned segs carry `src` (the span with its delimiters), `tex`, `disp`, `st`, `e`; `s` only for formulas that aren't 'ok'. text.js: `layoutText`'s first line, `mathLayoutOf` (stamps: entry id, 'w' (calls MathCache.need on every call, so a retry after the 30 s window works), 'f'; `L.m=++mathLayoutSeq`), `baselineOf`, `BaseFix.want`, `caretAt`, `textQuads`. build_harness stubs (`let mathFor`, MathCache with table/needed, MathJaxLoad.off, MathEdit); about 20 unit rows after the math fixtures rows.
 
 ## Next step
 
-2a (mathLayout and text.js). Step 1 checks: unit 915 passed, 0 failed; browser part 1 mode 3 596 passed (438 s), mode 5 596 passed (376 s), math rows ran (no skip).
+2b (the screen and the controls: paint wrapper, landing, editing, Settings, mkText wrapper, panel switch, picture note, the 'Math on screen' section). 2a checks: unit 939 passed, 0 failed (22 new rows; a mutation of the display chunk and of BaseFix.want failed the rows meant for them); browser part 1 mode 3 596 passed (366 s), mode 5 596 passed (357 s): no regression from layoutText's new first line.
 
 ## Gotchas
+
+- **2a: `mathLayout` returns `m`-less layouts;** `L.m` is set by text.js's `mathLayoutOf` (`mathLayoutSeq`). A formula seg has `src` = the whole span with its delimiters (for mathActual), `tex`, `disp`, `st` ('ok'|'err'|'wait'|'off'), `e`; `s` exists only when it isn't 'ok'.
+- **2a: a chunk wider than an empty line** is split atom by atom (so a break between a word and a formula may then appear); text atoms break by clusters, formulas overflow.
+- **2a: `mathLayoutOf` calls `MathCache.need` on every call for a 'w' stamp** (also on a layout cache hit), so the retry after the 30 s window runs.
 
 - **mjClean drops the `title` tag silently** (M13 lists it as kept, M5 as ignorable): error messages live in err entries, so the tree never needs it. mathOps needs no title case.
 - **mjClean loses nothing for the \frac{ and \tag fixtures:** the error entries come from MathCache.make (the merror node in the DOM, a root without a viewBox), not from mjClean. The unit rows say so.

@@ -206,6 +206,133 @@ function mjClean(tree){
   if(over) lost.add('limits');
   return {t:over?null:t,lost:[...lost]};
 }
+/* The layout of a text with formulas (pure): lines as slices of the text, and per line its visible segments, its extra space above and
+   below (a tall or deep formula), its box top y and height hs. segs are mathSegs(text); M is {w(s), box(seg)->{entry,state}, am}.
+   A paragraph without a formula or a `\$` is wrapped by wrapPara, so it matches the plain layout; the others wrap in units: words
+   (tokens), a `\$` and a formula, which never breaks. A display formula has its own line, centered, in every state. */
+function mathLayout(o,segs,maxW,M){
+  const text=String(o.text||''),size=o.size,pad=o.pad??2,lh=lhOf(o),wc=new Map();
+  const Wd=s=>{let v=wc.get(s);if(v===undefined){v=M.w(s);wc.set(s,v);}return v;};
+  /* paragraphs: split at a newline outside every formula */
+  const paras=[];let cp={a:0,items:[]};
+  for(const s of segs){
+    if(s.k!=='t'){cp.items.push(s);continue;}
+    let p=s.a;
+    for(let i=s.a;i<=s.b;i++){
+      if(i!==s.b&&text[i]!=='\n') continue;
+      if(i>p) cp.items.push({k:'t',a:p,b:i});
+      if(i<s.b){cp.b=i;paras.push(cp);cp={a:i+1,items:[]};}
+      p=i+1;
+    }
+  }
+  cp.b=text.length;paras.push(cp);
+  const forms=new Map();/* a formula's state: 'ok', 'err', 'wait' or 'off' */
+  const form=s=>{
+    let f=forms.get(s.a);
+    if(f) return f;
+    const b=M.box(s)||{entry:null,state:'wait'};
+    let st=b.state,e=b.entry||null;
+    if(st==='ok'&&!(e&&[e.w,e.a,e.d].every(v=>typeof v==='number'&&isFinite(v))&&e.w>=0)){st='err';e={err:'Folio can’t draw part of this formula.'};}
+    const src=text.slice(s.a,s.b);
+    f={k:'m',a:s.a,b:s.b,st,e,src,tex:text.slice(s.ta,s.tb),disp:!!s.disp};
+    if(st!=='ok') f.s=src.replace(/[\n\t]/g,' ');
+    f.w=st==='ok'?e.w*size:Wd(f.s);
+    forms.set(s.a,f);
+    return f;
+  };
+  const build=at=>{
+    const out=[];
+    for(const q of at){
+      const l=out[out.length-1];
+      if(q.k==='t'){if(l&&l.k==='t'&&l.b===q.a){l.b=q.b;l.s+=q.s;}else out.push({k:'t',a:q.a,b:q.b,s:q.s});}
+      else if(q.k==='d') out.push({k:'d',a:q.a,b:q.b,s:'$'});
+      else out.push({...q.f});
+    }
+    const z=out[out.length-1];
+    if(z&&z.k==='t'){const t=z.s.replace(/\s+$/,'');z.b=z.a+t.length;z.s=t;if(!t) out.pop();}
+    let x=0;
+    for(const g of out){g.x=x;g.w=g.k==='m'?g.w:Wd(g.s);x+=g.w;}
+    return {segs:out,width:x};
+  };
+  const fits=at=>build(at).width<=maxW+0.01;
+  const L={lines:[],starts:[],widths:[],segs:[],al:[]};
+  const emit=(at,disp)=>{
+    const B=build(at),a=at[0].a,b=at[at.length-1].b;
+    L.lines.push(text.slice(a,b));L.starts.push(a);L.widths.push(B.width);L.segs.push(B.segs);L.al.push(disp?'center':null);
+  };
+  const tAt=(a,s)=>({k:'t',a,b:a+s.length,s,brk:true});
+  for(const para of paras){
+    if(!para.items.some(q=>q.k!=='t')){
+      let off=para.a;
+      for(const l of wrapPara(text.slice(para.a,para.b),o,maxW)){
+        const t=l.replace(/\s+$/,'');
+        L.lines.push(l);L.starts.push(off);
+        const w=Wd(t);
+        L.widths.push(w);L.segs.push(t?[{k:'t',a:off,b:off+t.length,s:t,x:0,w}]:[]);L.al.push(null);
+        off+=l.length;
+      }
+      continue;
+    }
+    const atoms=[];
+    para.items.forEach((it,ii)=>{
+      if(it.k==='t'){
+        const tk=tokens(text.slice(it.a,it.b)),nx=para.items[ii+1];let p=it.a;
+        tk.forEach((t,ti)=>{
+          atoms.push({k:'t',a:p,b:p+t.length,s:t,brk:ti<tk.length-1||!nx||/[ \t]$/.test(t)});
+          p+=t.length;
+        });
+      }else if(it.k==='d') atoms.push({k:'d',a:it.a,b:it.b,s:'$',brk:false});
+      else atoms.push({k:'m',a:it.a,b:it.b,f:form(it),brk:false});
+    });
+    const chunks=[];let c=[];
+    const close=()=>{if(c.length){chunks.push({at:c});c=[];}};
+    for(let i=0;i<atoms.length;i++){
+      const at=atoms[i];
+      if(at.k==='m'&&at.f.disp){
+        close();
+        const d=[at];
+        while(atoms[i+1]&&atoms[i+1].k==='t'&&/^[ \t]+$/.test(atoms[i+1].s)) d.push(atoms[++i]);/* spaces after it stay on its line */
+        chunks.push({at:d,disp:true});
+        continue;
+      }
+      c.push(at);
+      if(at.brk) close();
+    }
+    close();
+    let cur=[];
+    const flush=()=>{if(cur.length){emit(cur,false);cur=[];}};
+    const place=ch=>{
+      if(ch.disp){flush();emit(ch.at,true);return;}
+      if(cur.length){
+        if(fits(cur.concat(ch.at))){cur.push(...ch.at);return;}
+        flush();
+      }
+      if(fits(ch.at)){cur=ch.at.slice();return;}
+      if(ch.at.length>1){for(const q of ch.at) place({at:[q]});return;}
+      const q=ch.at[0];
+      if(q.k!=='t'){cur=[q];return;}/* a formula or a `\$` never breaks: it overflows */
+      let piece='',pa=q.a;
+      for(const g of graphemes(q.s)){
+        if(piece&&!fits([tAt(pa,piece)])){emit([tAt(pa,piece)],false);pa+=piece.length;piece=g;}else piece+=g;
+      }
+      cur=[tAt(pa,piece)];
+    };
+    for(const ch of chunks) place(ch);
+    flush();
+  }
+  const {A,D}=M.am,b0=(lh-(A+D)*size)/2+A*size,n=L.lines.length;
+  L.ex=[];L.eb=[];L.hs=[];L.y=[];
+  let y=pad;
+  for(let i=0;i<n;i++){
+    let up=0,dn=0;
+    for(const g of L.segs[i]) if(g.k==='m'&&g.st==='ok'){up=Math.max(up,g.e.a*size);dn=Math.max(dn,g.e.d*size);}
+    const ex=Math.max(0,up-b0),eb=Math.max(0,dn-(lh-b0));
+    L.ex.push(ex);L.eb.push(eb);L.hs.push(ex+lh+eb);L.y.push(y);y+=ex+lh+eb;
+  }
+  L.lh=lh;L.pad=pad;
+  L.W=Math.max(size*0.6,...L.widths)+2*pad;L.H=y+pad;
+  return L;
+}
 /* ===== end of math ===== */
 
 /* ===== Settings in memory, the editor's source object, mathFor ===== */
