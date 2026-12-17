@@ -572,7 +572,7 @@ Group 4, the preview, offline, the rest:
   - it is gone after Escape, with no listener left.
 
   Screenshots at 1500 and 2560 wide, light and dark.
-- [ ] 4b **Kept for offline use and loading failures** (M18, M4). Rows in part 3, beside the Stage 7 library and backup sections, inside `if(MJNET)`. Each offline row keeps the document (Lib saved), sets the abort route, reloads in the same context (a new page has an empty IndexedDB), and opens it with Lib.open:
+- [x] 4b **Kept for offline use and loading failures** (M18, M4). Rows in part 3, beside the Stage 7 library and backup sections, inside `if(MJNET)`. Each offline row keeps the document (Lib saved), sets the abort route, reloads in the same context (a new page has an empty IndexedDB), and opens it with Lib.open:
   - a kept document reopened with MathJax blocked shows its formulas (svg) and saves them (pdfium's text and ink);
   - after that reload there is no request for tex-svg-full.js;
   - a page copied into another document keeps its formula after a reload with MathJax blocked;
@@ -609,9 +609,11 @@ Wrap-up:
 
 - **4a:** `MathPrev` in math.js (at/listen/unlisten/draw) and the `TextEdit.draw` wrapper: the caret inside a formula, or after an opener whose TeX has no leading digit and holds one of `\ ^ _ { }`; a `div.mx-prev` in Overlay.outl placed from the bar's real top and height (below the bar when the bar is below the box, else 6 px under the box; above the box, or above an upper bar, when no room); listeners (keyup, pointerup on the textarea, selectionchange on document, debounced 80 ms) added in the TextEdit.start wrapper and removed in done, reset and restore (which also remove the element). The drawing is max(14, size*z) px per em, width capped at 90% of the desk (a px max-width: `#selo` is 0 wide, so percent widths collapse). CSS `.mx-prev*` in head.html. Section "Math preview" (12 rows, `mxp` names) just before Saving PDFs, inside `if(MJNET)`; page.py exposes MathPrev. Screenshots: math-preview-1500, -1500-dark, -2560, -2560-dark.
 
+- **4b:** `Lib.pack` wrapper in math.js (state.math from `MathCache.kept()`, size counted; only when a document has formulas; also used by Docs.saveParked, Lib.dup and, through the stored state, Lib.copy and backups), `Lib.open` reads them through `MathCache.load` (one line in library.js), `load` remembers an older entry's tree version (`ent.v`) so `kept` writes it back under its own key; `MathCache.land` bumps `Lib.ver` and calls `Lib.schedule()` when autosave is on, the document is kept and one of its objects uses a landed non-transient key. Section "Math kept for offline use and loading failures" (16 rows, `mxn` names, in `if(MJNET)`) just before Stage 7 part 2a. Mutations (no Lib.open load, no landing hook, load accepting what mjClean lost) each fail the rows meant for them. Offline open of a document with a TeX error saves that one formula as typed (the note says so), as designed.
+
 ## Next step
 
-4a (the preview, M9), then 4b and 4c. Group 2 and 3 are done.
+4c (the feedback.js row, the tour step, the docs), then the wrap-up. 4a and 4b are done. The parts 1 and 3 of the browser suite ran in both modes after 4b (counts in the Done line below).
 
 ## Gotchas
 

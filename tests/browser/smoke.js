@@ -8960,7 +8960,7 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     const mxnX=await mxn.evaluate(()=>({svg:document.querySelectorAll('#desk .ob .mx > svg').length,bad:document.querySelectorAll('#desk script,#desk foreignObject,#desk use,#desk a,#desk [onload],#desk [href]').length,off:document.querySelectorAll('.mx-off').length,evil:window.__evil??null,
       keys:[...__fM.MathCache.map.keys()].filter(k=>/\|I\|a\d$/.test(k)).length,n:__f.App.pages.length}));
     ok('math kept: a crafted state.math (script, foreignObject, use with an href, 1e308, 200 levels, a long error, a wrong tree format, garbage) opens the document, puts none of it in the page or the cache, and makes no request',mxnX.n===1&&mxnX.svg===2&&mxnX.bad===0&&mxnX.off>=7&&mxnX.evil===null&&mxnX.keys===0&&mxn.__req.length===0,[mxnX,mxn.__req]);
-    ok('math kept: after the error formulas and the offline loads FbErr holds nothing from a formula',await mxn.evaluate(()=>!JSON.stringify(FbErr.list).match(/x\^|frac|a1|\\\$/)),await mxn.evaluate(()=>FbErr.list));
+    ok('math kept: after the error formulas and the offline loads FbErr holds nothing from a formula',await mxn.evaluate(()=>!JSON.stringify(__f.FbErr.list).match(/x\^|frac|a1|\\\$/)),await mxn.evaluate(()=>__f.FbErr.list));
     await mxn.close();
     /* MathJax can't be had: a new formula goes from muted to its typed form, one toast, and it asks again after the window */
     const mxnF2=await mxnOpen({block:true});
@@ -8976,7 +8976,7 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     const mxnBack=await mxnSvgs(mxnF2,mxnF3,2,12000);
     const mxnT2=await mxnF2.evaluate(()=>window.__mxnT.length);
     ok('math failure: after the failure window the formulas are laid out again by themselves, ask again, and are typeset once MathJax can be had',mxnR0>=2&&mxnBack&&mxnF2.__req.length>mxnR0&&mxnT2===1,[mxnR0,mxnF2.__req.length,mxnBack,mxnT2]);
-    ok('math failure: no page error',!errs.length&&await mxnF2.evaluate(()=>FbErr.list.length)===0,errs);
+    ok('math failure: no page error',!errs.length&&await mxnF2.evaluate(()=>__f.FbErr.list.length)===0,errs);
     await mxnF2.close();
   }else if(!skips.includes('Math kept for offline use (no network for MathJax)')) skips.push('Math kept for offline use (no network for MathJax)');
   /* ----- Stage 7 part 2a: several documents open at once; then the fixes after part 1 (user reports) ----- */
