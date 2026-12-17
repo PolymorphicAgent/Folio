@@ -16,7 +16,7 @@ function mathScan(s,from,disp,lim=s.length){
   let k=from,depth=0;
   while(k<lim){
     const c=s[k];
-    if(c==='\\'){k+=2;continue;}
+    if(c==='\\'){k+=s[k+1]==='\n'?1:2;continue;}/* a backslash before a newline escapes nothing that matters, and the newline may start a blank line */
     if(c==='\n'){let m=k+1;while(s[m]===' '||s[m]==='\t'||s[m]==='\r') m++;if(s[m]==='\n') return {k,kind:'blank'};}
     else if(c==='{') depth++;
     else if(c==='}'){if(depth>0) depth--;}

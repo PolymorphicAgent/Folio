@@ -599,6 +599,7 @@ Wrap-up:
 
 - **1a (6b06ab7):** src/math.js (end of ORDER; files.md row): pure block Math (MJ_V, mathKey, mathActualHex/mathActual, mathSegs, mathOpenAt, mathWiden, mjClean and its helpers). svgPathOps: T, S/T reflect only after their own family, implicit repeats, fifth parameter M (matrix), files.md's stale note gone (S-measure-27). Unit rows: tokenizer, mathOpenAt, mathWiden, key, ActualText, mjClean, svgPathOps (6 rows fail against the old svgPathOps).
 - **1b:** MathPrefs, MathEdit, mathFor, refitMath (+ bus doc/restore/reset), Backup.applyPrefs wrapper, MATHJAX_URLS, MathJaxLoad, mjRules/mjPaint/mjTree, MathCache (need/pump/make/put/land/drop/refitMissing/load/get). page.py `__fM` line. tests/browser/mkmathfix.mjs and tests/math-fixtures.json (22 formulas; unit rows read them through FOLIO_MATHFIX). smoke.js: MJNET gate + its row above @@part-head-end; section "Math foundations" (mx names) just before Saving PDFs.
+- **Step 1 check:** mutations proved the unit rows (old svgPathOps, mathOpenAt without the `$$` skip, no digit rule, script allowed, mathKey without display fail) and browser part 1 (shared load promise, preview LRU of 41) can fail. It found two gaps: no row pinned mathOpenAt's `$$x` rule, and a backslash before a newline hid a blank line from mathScan (so `$a\\\n\nb$` stayed a formula). Fixed in mathScan with two unit rows (unit 917 passed, 0 failed; both rows fail on the old code).
 
 ## Next step
 

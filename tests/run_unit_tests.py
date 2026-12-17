@@ -1770,6 +1770,8 @@ LATER.push((async()=>{
  {const o=mathOpenAt('$$ x',4);ok('mathOpenAt: a display opener, the blanks left out',!!o&&o.a===0&&o.ta===3&&o.disp,o);}
  ok('mathOpenAt: "$5 and $10" is an opener at the second $ (the preview refuses digits)',mathOpenAt('$5 and $10',10)?.a===7);
  ok('mathOpenAt: none inside a formula, after a closer, across a blank line, after an escaped dollar',mathOpenAt('$x^2$',3)===null&&mathOpenAt('$x$ and ',8)===null&&mathOpenAt('$a\n\nb',5)===null&&mathOpenAt('a \\$x',5)===null&&mathOpenAt('plain',5)===null);
+ ok('mathOpenAt: "$$x" opens display at the first $ (the second half of a $$ is not an opener of its own)',(o=>!!o&&o.a===0&&o.ta===2&&o.disp)(mathOpenAt('$$x',3))&&mathOpenAt('a$$x^2 ',7)?.a===1);
+ ok('mathSegs: a backslash before a newline does not hide a blank line, so the formula is cancelled',F('$a\\\n\nb$')===''&&F('$$a\\\n \nb$$')===''&&F('$a\\\nb$')==='a\\\nb');
  ok('mathOpenAt: a formula after another formula',mathOpenAt('$x$ $y',6)?.a===4);
  ok('mathWiden: a range inside a formula takes the whole formula, one touching its edge does not',JSON.stringify(mathWiden('a $x^2$ b',[[4,5]]))==='[[2,7]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[7,8]]))==='[[7,8]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[4,4]]))==='[[2,7]]');
  ok('mathWiden: an escaped dollar widens to backslash and dollar; ranges in one formula merge; others are kept',JSON.stringify(mathWiden('a \\$5',[[3,5]]))==='[[2,5]]'&&JSON.stringify(mathWiden('$a$ b $c$',[[1,2],[2,3],[5,6]]))==='[[0,3],[5,6]]'&&JSON.stringify(mathWiden('plain',[[1,3]]))==='[[1,3]]');
