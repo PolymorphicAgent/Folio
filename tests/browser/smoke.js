@@ -4519,10 +4519,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* a candidate that only times out: the result is partial, never cached or applied by itself, early or late; one whose load fails is cached (it is not there) */
   if(fmGoogle){
     /* spies on deliver, autoApply and startRun count what a partial result reaches */
-    const fmSpyOn=()=>eFM(()=>{const X=__fx.FontMatch;window.__fmSpy={part:0,sr:0};X.__d0=X.deliver;X.__a0=X.autoApply;X.__s0=X.startRun;
+    const fmSpyOn=()=>eFM(()=>{const X=__fx.FontMatch;window.__fmSpy={part:0,sr:0,last:null};X.__d0=X.deliver;X.__a0=X.autoApply;X.__s0=X.startRun;
       X.deliver=function(r,res){if(res&&res.partial) window.__fmSpy.part++;return X.__d0.apply(this,arguments);};
       X.autoApply=function(p,o,res){if(res&&res.partial) window.__fmSpy.part++;return X.__a0.apply(this,arguments);};
-      X.startRun=function(){window.__fmSpy.sr++;return X.__s0.apply(this,arguments);};});
+      X.startRun=function(){window.__fmSpy.sr++;const r=X.__s0.apply(this,arguments);window.__fmSpy.last=r;return r;};});
     const fmSpyOff=()=>eFM(()=>{const X=__fx.FontMatch;if(X.__d0){X.deliver=X.__d0;X.autoApply=X.__a0;X.startRun=X.__s0;delete X.__d0;delete X.__a0;delete X.__s0;}return window.__fmSpy||null;});
     const fmOff=()=>eFM(()=>{const X=__fx.FontMatch;X.loadMs=5000;if(window.__fmL0) document.fonts.load=window.__fmL0;window.__fmL0=null;X.hold=false;});
     const fmStall=(ms,re)=>eFM(([ms,re])=>{const X=__fx.FontMatch,l0=document.fonts.load.bind(document.fonts),R=new RegExp(re);window.__fmL0=l0;X.loadMs=ms;document.fonts.load=(s,t)=>/"Arimo"/.test(s)&&R.test(s)?new Promise(()=>{}):l0(s,t);},[ms,re]);
@@ -4530,11 +4530,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     if(await fmOpen('carlito')){
       await fmSpyOn();await fmStall(300,' 700 ');
       await fmEdit('Quarterly');
-      const pa=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,res=await X.wait(k);
+      const pa=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;
         return {part:!!res&&res.partial===true,rows:res?.rows.length,cached:X.cache.has(ck),runs:X.runs.size,fm:o.fm||0,pf:!!o.pf,tw:o.tw||null};});
       await pFM.keyboard.press('Escape');await pFM.waitForTimeout(400);
-      await eFM(()=>{__fx.FontMatch.hold=false;window.__fmSpy.sr=0;});await fmEdit('Quarterly');
-      const pb=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,res=await X.wait(k);return {runs:window.__fmSpy.sr,part:res?.partial===true,cached:X.cache.has(ck)};});
+      await eFM(()=>{__fx.FontMatch.hold=false;window.__fmSpy.sr=0;window.__fmSpy.last=null;});await fmEdit('Quarterly');
+      const pb=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return {runs:window.__fmSpy.sr,part:res?.partial===true,cached:X.cache.has(ck)};});
       await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);
       await fmOff();
       await eFM(()=>{const l0=document.fonts.load.bind(document.fonts);window.__fmL0=l0;document.fonts.load=(s,t)=>/"Arimo"/.test(s)&&/ 700 /.test(s)?Promise.reject(new Error('offline')):l0(s,t);});
@@ -4561,7 +4561,25 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const sp2=await fmSpyOff();await fmOff();
       const same=(x,y)=>!!x&&!!y&&['sk','pf','fm','tw','font','b','i','fk','pend','auto'].every(k=>x[k]===y[k]);
       ok('font matching: a timed-out run in a font with no twin (boldreg: automatic matching is allowed, the top row Arimo Bold loaded) is partial, and its top row is not applied in the open editor',!!a0&&a0.can&&!!ar&&ar.part&&ar.ok&&ar.top==='arimo-b'&&!ar.cached&&same(a0,a1)&&a1.pend===0&&!a1.auto,[a0,ar,a1]);
-      ok('font matching: nor after the editor closes (no late apply, nothing waiting), and no partial result reached deliver or autoApply',same(a0,a2)&&a2.pend===0&&!a2.auto&&!!sp2&&sp2.part===0,[a0,a2,sp2]);
+      ok('font matching: nor after the editor closes once the run has ended (nothing waiting), and no partial result reached deliver or autoApply',same(a0,a2)&&a2.pend===0&&!a2.auto&&!!sp2&&sp2.part===0,[a0,a2,sp2]);
+    }
+    /* the editor closes while the run is still in cands(): ended() records the edit's sig, the partial result must not be applied late (lateRun) either */
+    if(await fmOpen('boldreg')){
+      await fmSpyOn();await fmStall(1500,'italic 400 ');
+      await fmEdit('Quarterly');
+      const snapL=()=>eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{sk:JSON.stringify(JSON.parse(__f.styleKey(o)).filter((_,i)=>i!==4)),pf:o.pf?JSON.stringify(o.pf.ln??true):null,fm:o.fm||0,tw:o.tw||null,font:o.font,b:!!o.bold,i:!!o.italic,fk:o.fk||null};});
+      await pFM.keyboard.press('Control+End');await pFM.keyboard.type('X');
+      await pFM.keyboard.press('Escape');
+      const l0=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=window.__fmSpy.last,u=__f.History.undo;return {running:!!r&&[...X.runs.values()].includes(r),sig:!!o&&X.sig.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null};});
+      const l0s=await snapL();
+      const lr=await eFM(async()=>{const r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return {part:res.partial===true,top:res.rows[0]?.id};});
+      await pFM.waitForTimeout(1200);
+      const l1=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),u=__f.History.undo;return {pend:X.pend.size,auto:X.auto.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null,part:window.__fmSpy.part};});
+      const l1s=await snapL();
+      const sp3=await fmSpyOff();await fmOff();
+      const sameL=(x,y)=>!!x&&!!y&&['sk','pf','fm','tw','font','b','i','fk'].every(k=>x[k]===y[k]);
+      ok('font matching: the editor closed while the run was still going and its sig was recorded (precondition of the late-path row)',l0.running&&l0.sig,l0);
+      ok('font matching: a partial result (top row Arimo Bold) that ends after the editor closed is not applied late: the edit is unchanged, nothing pending or automatic, no new undo step, no partial result reached deliver or autoApply',l0.running&&l0.sig&&lr.part&&lr.top==='arimo-b'&&sameL(l0s,l1s)&&l1.pend===0&&!l1.auto&&l1.ul===l0.ul&&!/Closest font/.test(l1.top||'')&&l1.part===0&&!!sp3,[l0,lr,l1,l0s,l1s]);
     }
     }finally{await fmSpyOff();await fmOff();}
   }

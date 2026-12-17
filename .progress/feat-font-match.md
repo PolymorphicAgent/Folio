@@ -302,14 +302,16 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 
 ## Review round 3
 The re-review of round 2 (helpers/v170_rereview2.md in the main session's folder) upheld four findings and a nit. The main session declined applying-1: Folio adds a step and marks the document unsaved for any unchanged format change, and R26 records it as a known gap. The findings and the main session's decisions are in its scratchpad file rv170_r3_fixes.md (the fix agents get its path).
-- [ ] R21 a late-path row: the editor closes while the boldreg run is still in cands(); nothing is applied late; a precondition row; it fails with finish() writing the partial result into pend; the old row retitled
-- [ ] R22 pa and pb await the spy's run (`__fmSpy.last.done`), not X.wait
+- [x] R21 a late-path row: the editor closes while the boldreg run is still in cands(); nothing is applied late; a precondition row; it fails with finish() writing the partial result into pend; the old row retitled
+- [x] R22 pa and pb await the spy's run (`__fmSpy.last.done`), not X.wait
 - [ ] R23 inkColor scales every channel with ink (the 0.2 share only chooses D)
 - [ ] R24 inkColor's window grows from P to the background on each side (at most 6 px)
 - [ ] R25 charColors pads the strip by 7 px
 - [ ] Unit rows (solids, a thin #cc0000 stem, tight pairs in grey, navy, dark grey and black, mirrored, second stem, a triple) that fail on the round-2 code; browser rows (grey pairs, a thin first letter, a tighter red control) with old and new values
 - [ ] R26 status.md's known gap; testing.md's counts
 - [ ] Suites (unit, server, browser mode 3) and docs
+
+- Group A (round 3) done: R22 (fmSpyOn keeps `__fmSpy.last`, the run startRun returned; pa and pb await `last.done`, `{missing:true}` fails; shown with fmEdit's wait lengthened to 1500 ms in a scratch copy: old pa/pb failed, new passed). R21 (a second boldreg block: editor closed while the run is in cands(), precondition row running+sig, late-path row: edit unchanged, pend 0, no auto, no new undo step, spies 0; the old row retitled). With finish() writing the partial result into pend, the precondition row passed and both the late row and the retitled row failed (857 passed, 2 failed); unmutated part 2: 859 passed, 0 failed. Not-a-defect: none.
 
 ## Next step
 Review round 3: group A (R21, R22), then B (R23 to R25), then C (R26), then the suites
