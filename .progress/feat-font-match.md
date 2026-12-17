@@ -317,5 +317,7 @@ The re-review of round 2 (helpers/v170_rereview2.md in the main session's folder
 
 - Group C (round 3) done: R26. status.md's font-matching gap line records the declined applying-1 (an unchanged choice outside the editor adds a step and marks unsaved; inside a session nothing). Docs checked against R23-R25: text-and-fonts.md (group B), files.md (Edit colours block already lists inkColor/editColorAt). Suites: unit 860 passed, server 64 passed, browser mode 3 1608 passed, 0 failed, 1653 s. testing.md: 860 and 1608 in about 1650 s. Not-a-defect: none.
 
+- Suites re-run after round 3 (own logs): unit 860 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1608 passed, 0 failed, 1862 s; Google Fonts rows ran (no skips), known-failures.json is {}. Docs checked against R21 to R26: nothing missing; testing.md time set to about 1860 s.
+
 ## Next step
-Review round 3 is complete; the main session does the final review and release.
+Opus re-review of the fix round (main session).
