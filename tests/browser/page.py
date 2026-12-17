@@ -88,7 +88,9 @@ c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Second page 
 c = canvas.Canvas(os.path.join(D, 'editcolor.pdf'), pagesize=letter); c.setFont('Helvetica', 13)
 c.drawString(72, H - 100, 'Revenue grew twelve percent compared with the same period last year.')
 c.drawString(72, H - 160, 'The alert word is '); c.setFillColorRGB(0.8, 0, 0); c.drawString(72 + c.stringWidth('The alert word is ', 'Helvetica', 13), H - 160, 'colored'); c.setFillColorRGB(0, 0, 0)
-c.drawString(72 + c.stringWidth('The alert word is colored', 'Helvetica', 13), H - 160, ' here today.'); c.save()
+c.drawString(72 + c.stringWidth('The alert word is colored', 'Helvetica', 13), H - 160, ' here today.');
+c.setFillColorRGB(0.5, 0.5, 0.5); c.drawString(72, H - 220, 'ill will fill hill'); c.setFillColorRGB(0, 0, 0)  # grey text full of tight pairs of stems
+c.drawString(72, H - 260, 'lilt is the first word'); c.save()  # a thin first letter
 c = canvas.Canvas(os.path.join(D, 'pages.pdf'))
 for n in range(1, 7):
     pw, ph = (H, W) if n == 4 else (W, H)

@@ -4013,6 +4013,14 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('edit colours: a comma inserted before a space takes the black of the letter before, not a light colour',d2.max<=40&&/,/.test(ec2.text||''),[ec2,d2]);
   const ec3=await ecEdit('^The alert',115,'The alert word is colered here today.',ECZ),d3=ecDark(ec3.color);
   ok('edit colours: an edit inside a red word keeps it red',d3.v[0]>=160&&d3.v[1]<=60&&d3.v[2]<=60,[ec3,d3]);
+  const ec3b=await ecEdit('^The alert',115,'The alert word is colered here today.',1),d3b=ecDark(ec3b.color);/* at zoom 1 the old code gave #ff0000 */
+  ok('edit colours: an edit inside a dark red word (204,0,0) is that red, not the full red #ff0000 (R between 185 and 225)',d3b.v[0]>=185&&d3b.v[0]<=225&&d3b.v[1]<=40&&d3b.v[2]<=40,[ec3b,d3b]);
+  const ec4=await ecEdit('^ill will',40,'ill wilt fill hill',ECZ),d4=ecDark(ec4.color);
+  ok('edit colours: an edit of a letter in a tight pair of grey stems (will to wilt) is grey, not a hue',d4.spread<=16&&d4.v.every(x=>Math.abs(x-128)<=24),[ec4,d4]);
+  const ec5=await ecEdit('^lilt is',40,'list is the first word',1),d5=ecDark(ec5.color);
+  ok('edit colours: an edit near the line\'s first, thin letter (lilt to list) is black',d5.max<=40,[ec5,d5]);
+  const ec6=await ecEdit('^lilt is',3,'silt is the first word',1),d6=ecDark(ec6.color);
+  ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',d6.max<=40,[ec6,d6]);
   await pEC.close();
   /* ----- More export: page images, the text, and every image ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

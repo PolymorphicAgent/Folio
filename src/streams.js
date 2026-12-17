@@ -1263,16 +1263,25 @@ function lineRefine(C,p,m){
    Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
    reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
 /* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the background bg ([r,g,b]): the most contrasting pixel P
-   (contrast over 60), then P's row neighbours on both sides (anywhere in the strip). The LCD filter spreads a thin stem over
-   three pixels with no channel always at full strength, so per channel the colour is the farthest value, scaled by how much of
-   the stem's total ink (the sum over the three pixels, on P's side of bg) that channel carries relative to the strongest channel.
-   A hex colour, or null when nothing contrasts. */
+   (contrast over 60), then a window on P's row that grows from P to each side while the next pixel still contrasts with bg
+   (over 12, at most 6 pixels a side, inside the strip). It stops at the first background pixel, so it holds whole strokes: the
+   LCD filter spreads each stroke so that every channel's ink, summed over the stroke, is about the same share of the stroke's
+   colour, even when no single pixel has a channel at full strength, and two strokes that share a pixel are both taken whole.
+   Per channel: sum is its ink over the window (only on P's side of bg) and far its largest. top is the largest sum, and D the
+   largest far*top/sum over the channels with sum over 20% of top (the share only keeps a weak channel out of that choice).
+   Every channel with ink is bg plus D*sum/top, capped at full strength; one without stays bg. A weak channel is scaled, not
+   dropped. A hex colour, or null when nothing contrasts. Known limit: something of another colour touching the text with no
+   background pixel between (a rule, a box, a word in another colour) can still skew it, and a stroke so thin that no channel
+   reaches full coverage comes out lighter than it is. */
 function inkColor(d,W,H,x0,x1,bg){
   let bk=-1,bd=60,by=0,bx=0;
   for(let x=Math.max(0,x0);x<Math.min(W,x1);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;bk=k;by=y;bx=x;}}
   if(bk<0) return null;
-  const sg=[0,1,2].map(c=>Math.sign(d[bk+c]-bg[c])),sum=[0,0,0],far=[0,0,0];
-  for(let x=Math.max(0,bx-1);x<=Math.min(W-1,bx+1);x++) for(let c=0;c<3;c++){
+  const sg=[0,1,2].map(c=>Math.sign(d[bk+c]-bg[c])),sum=[0,0,0],far=[0,0,0],ct=x=>{const k=(by*W+x)*4;return Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);};
+  let lo=bx,hi=bx;
+  while(bx-lo<6&&lo>0&&ct(lo-1)>12) lo--;
+  while(hi-bx<6&&hi<W-1&&ct(hi+1)>12) hi++;
+  for(let x=lo;x<=hi;x++) for(let c=0;c<3;c++){
     const e=sg[c]*(d[(by*W+x)*4+c]-bg[c]);
     if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}
   }
@@ -1280,7 +1289,7 @@ function inkColor(d,W,H,x0,x1,bg){
   let D=0;
   for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
   return '#'+[0,1,2].map(c=>{
-    const e=sum[c]>0.2*top?Math.min(D*sum[c]/top,sg[c]>0?255-bg[c]:bg[c]):0;
+    const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-bg[c]:bg[c]):0;
     return Math.max(0,Math.min(255,Math.round(bg[c]+sg[c]*e))).toString(16).padStart(2,'0');
   }).join('');
 }
@@ -1298,7 +1307,7 @@ function editColorAt(t0,a,b,cols){
 function charColors(v,l,C){
   const c=v?.canvas;
   if(!c||!C.length) return null;
-  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
+  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)-7),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)+7),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
   if(X1<=X0||Y1<=Y0) return null;
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
   return C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
