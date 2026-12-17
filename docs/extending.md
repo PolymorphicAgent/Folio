@@ -92,7 +92,7 @@
 
 - A result is applied through `FontMatch.apply(p,o,m,how)` only; never set `o.tw` or `o.font` for a match by hand. A hand font choice sets `o.fk` (FontPick.apply and setTextProp do).
 - The font dialog's Closest match group is drawn by `FontPick.open` from `FontMatch.state(o,p)` (a result, a run to wait for, or nothing) and `FontMatch.pick(p,o,m,all)`.
-- Test hooks, through `__fx`: `FontMatch.hold`, `release()`, `wait(key)`, and `window.__folioNoMatch` (stops matching).
+- Test hooks, through `__fx`: `FontMatch.loadMs` (5000; the tests shorten it and restore it), `FontMatch.hold`, `release()`, `wait(key)`, and `window.__folioNoMatch` (stops matching).
 
 ## Page clipboard (v1.5.1, pageclip.js)
 

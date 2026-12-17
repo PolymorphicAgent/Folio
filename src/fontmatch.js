@@ -219,7 +219,8 @@ const FontMatch={
     return !!m.b===!!o.bold&&!!m.i===!!o.italic&&(std?!o.pf&&!o.tw&&(o.font||'sans')===std:!o.pf&&o.tw===m.c);
   },
   /* Whether a Google family really has a character: one of its faces in this weight and style declares the code point in its unicodeRange, and in that face the width is the same in front of three different
-     generic fallbacks (a made-up family measures the same in all three). Null while the face isn't loaded yet (nothing is stored then). */
+     generic fallbacks. Once the face is loaded, the width in the candidate's own style is the same in front of serif, sans-serif and monospace; a letter the face lacks falls back and measures differently, except in scripts
+     where all three generics fall back to one system font (CJK, Hangul, arrows), which is why the unicodeRange test comes first. Null while the face isn't loaded yet (nothing is stored then). */
   gHas(x,ch){
     const k=x.id+'|'+ch;
     let v=this.gcov.get(k);

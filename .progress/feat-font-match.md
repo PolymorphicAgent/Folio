@@ -286,8 +286,8 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 - [x] R18 the "next edit runs again" check counts startRun calls
 - [x] R15 pick's `all` loop sets S.extra only for an edit that changed; rows: map only (fails without line 566), unchanged Use for all (no step); the R6 row checks App.fontMap
 - [x] R20 edit colours: a pure block (inkColor, editColorAt), charColors skips whitespace, keepLine uses editColorAt; unit rows; browser rows that fail on the old code; a red-word control; docs
-- [ ] R14 text-and-fonts.md and the gHas comment state the width test as the code does
-- [ ] R19 testing.md (unit count), files.md (fmRange, fmInRange, the Edit colours block), FontMatch.loadMs in the test-hook lists
+- [x] R14 text-and-fonts.md and the gHas comment state the width test as the code does
+- [x] R19 testing.md (unit count), files.md (fmRange, fmInRange, the Edit colours block), FontMatch.loadMs in the test-hook lists
 - [ ] Suites (unit, server, browser mode 3) and docs; testing.md's Unit and Browser lines
 
 - Group A (round 2) done: R13 (a boldreg run with Arimo Italic stalled: partial, top row Arimo Bold not applied in the open editor or after it closes; spies on deliver/autoApply count 0), R16 (the group opened on a run still in cands(), fonts change, group follows; fails with the fonts.js retry reverted), R17 (fmHave in fmOpen/apOpen/cgOpen: one failing row per missing fixture, block skipped; scratch run with FOLIO_WINFONTS lacking calibri.ttf reached the end with only that row failing), R18 (startRun counted). With a mutated finish() (delivers a partial result) and the retry reverted, part 2 failed exactly the R13, R16 and spy rows (5 failed with the missing calibri row); unmutated part 2: 852 passed, 0 failed.
@@ -296,5 +296,7 @@ The re-review of round 1 (helpers/v170_rereview1.md in the main session's folder
 
 - Group C (round 2) done: R20. Pure block `Edit colours` in streams.js (`inkColor`, `editColorAt`), `charColors` skips whitespace, keepLine uses `editColorAt`. The decision's neighbour refinement did NOT work on real data: Chromium's LCD filter gives a thin black 'l' the pixels (255,183,87), (0,0,87), (183,255,255), so no channel pair reaches 0 in one neighbour (B stays 87, #000057). `inkColor` instead takes the most contrasting pixel P and its two row neighbours, and per channel scales the farthest value by the channel's share of the stem's total ink on P's side of bg (D = max of far*top/sum over channels with over 20% of the top sum): black, red, grey, dark blue and black-on-yellow all come out right. Unit rows (12, 848 passed) include the measured stem. Browser rows at zoom 0.71 (editcolor.pdf, new in page.py): twelve to twenty (old #000057, new black), a comma after twelve (old #b7ffff light cyan, new black), and a red word kept red (control). Old code failed the first two at 0.71 and 0.5. At 0.5 the new code still shows a faint tint (glyphs too faint to recover the exact colour): not asserted. Part 2: 857 passed, 0 failed. Docs: text-and-fonts.md, files.md.
 
+- Group D (round 2) done: R14 (gHas comment and text-and-fonts.md say the width is equal once the face is loaded, a missing letter differs except in CJK/Hangul/arrows, hence unicodeRange first), R19 (testing.md Unit 848, files.md fmRange/fmInRange, FontMatch.loadMs in testing.md and extending.md; Edit colours block was already in files.md). Both are docs and a comment: unit 848 passed. Suites step left to the main run.
+
 ## Next step
-Review round 2, group D (R14, R19), then the suites; then the main session's Opus re-review.
+The suites (browser mode 3, set testing.md's Browser line); then the main session's Opus re-review.
