@@ -308,12 +308,14 @@ The re-review of round 2 (helpers/v170_rereview2.md in the main session's folder
 - [x] R24 inkColor's window grows from P to the background on each side (at most 6 px)
 - [x] R25 charColors pads the strip by 7 px
 - [x] Unit rows (solids, a thin #cc0000 stem, tight pairs in grey, navy, dark grey and black, mirrored, second stem, a triple) that fail on the round-2 code; browser rows (grey pairs, a thin first letter, a tighter red control) with old and new values
-- [ ] R26 status.md's known gap; testing.md's counts
-- [ ] Suites (unit, server, browser mode 3) and docs
+- [x] R26 status.md's known gap; testing.md's counts
+- [x] Suites (unit, server, browser mode 3) and docs
 
 - Group A (round 3) done: R22 (fmSpyOn keeps `__fmSpy.last`, the run startRun returned; pa and pb await `last.done`, `{missing:true}` fails; shown with fmEdit's wait lengthened to 1500 ms in a scratch copy: old pa/pb failed, new passed). R21 (a second boldreg block: editor closed while the run is in cands(), precondition row running+sig, late-path row: edit unchanged, pend 0, no auto, no new undo step, spies 0; the old row retitled). With finish() writing the partial result into pend, the precondition row passed and both the late row and the retitled row failed (857 passed, 2 failed); unmutated part 2: 859 passed, 0 failed. Not-a-defect: none.
 
 - Group B (round 3) done: R23, R24, R25. inkColor (streams.js) follows the Decision: window from P outward while contrast > 12 (6 px a side, inside the strip), sum/far over it, 0.2 share only picks D, every channel with ink scaled and capped; charColors pads the strip 7 px. Unit rows (12, 860 passed): 10 fail on the round-2 inkColor (solids, thin #cc0000, pairs in grey/navy/dark grey, mirrored, triple); the black pair and the cap row pass on both. Browser part 2: 863 passed, 0 failed. Browser rows (editcolor.pdf gets a grey 'ill will fill hill' line and a black 'lilt is the first word' line): grey pair (will to wilt, zoom 0.71) old #4b8f83, new grey; red control moved to zoom 1 (old #ff0000, new within 185..225; at 0.71 the old code was already near #cc0000); first-letter rows (lilt to list, to silt) at zoom 1 are guards: at 0.71 a black 'l' is 0.8 px wide and comes out #272737 (the documented limit), and the old code was black at zoom 1 as well. Doc: text-and-fonts.md. Not-a-defect: none.
 
+- Group C (round 3) done: R26. status.md's font-matching gap line records the declined applying-1 (an unchanged choice outside the editor adds a step and marks unsaved; inside a session nothing). Docs checked against R23-R25: text-and-fonts.md (group B), files.md (Edit colours block already lists inkColor/editColorAt). Suites: unit 860 passed, server 64 passed, browser mode 3 1608 passed, 0 failed, 1653 s. testing.md: 860 and 1608 in about 1650 s. Not-a-defect: none.
+
 ## Next step
-Review round 3: group C (R26), then the suites
+Review round 3 is complete; the main session does the final review and release.
