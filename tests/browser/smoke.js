@@ -3185,6 +3185,101 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('math on screen: no page error',!errs.length,errs);
     await mxc.close();
   }else if(!skips.includes('Math on screen (no network for MathJax)')) skips.push('Math on screen (no network for MathJax)');
+  /* ----- Math preview (v1.9.0 step 4a): the popover under the edited text (the real MathJax from the CDN) ----- */
+  if(MJNET){
+    const mxpOpen=async(w=1400,h=900)=>{const q=await b.newPage({viewport:{width:w,height:h}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);
+        window.__mxpSel={add:0,rem:0};const a=document.addEventListener.bind(document),r=document.removeEventListener.bind(document);
+        document.addEventListener=function(t,...x){if(t==='selectionchange') window.__mxpSel.add++;return a(t,...x);};
+        document.removeEventListener=function(t,...x){if(t==='selectionchange') window.__mxpSel.rem++;return r(t,...x);};});
+      return q;};
+    /* a text object at y (page units); starts editing it with the caret at c */
+    const mxpEdit=(q,text,y,c)=>q.evaluate(([text,y,c])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,true);Object.assign(o,{x:100,y,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      __fi.TextEdit.start(o,p,{noHistory:true,caret:c});return o.id;},[text,y,c]);
+    const mxpState=q=>q.evaluate(()=>{const pv=document.querySelector('.mx-prev');return {n:document.querySelectorAll('.mx-prev').length,svg:pv?pv.querySelectorAll('svg').length:0,err:!!pv&&pv.classList.contains('mx-prev-err'),txt:pv?pv.textContent:'',
+      caret:__fi.TextEdit.on?.ta.selectionEnd};});
+    const mxpWait=(q,fn,a)=>q.waitForFunction(fn,a,{timeout:15000}).then(()=>true,()=>false);
+    const mxpRect=q=>q.evaluate(()=>{const R=e=>{if(!e) return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom};},d=R(document.querySelector('#desk'));
+      return {pv:R(document.querySelector('.mx-prev')),bar:R(document.querySelector('.so-bar')),box:R(document.querySelector('.so-edit')),desk:d};});
+    const mxpHit=(a,c)=>a.l<c.r&&c.l<a.r&&a.t<c.b&&c.t<a.b;
+    const mxpA=await mxpOpen();
+    /* the caret inside a formula shows it; moving out hides it; moving back in shows it again */
+    await mxpEdit(mxpA,'a $x^2$ b',100,0);await mxpA.waitForTimeout(150);
+    const mxpS0=await mxpState(mxpA);
+    for(let i=0;i<3;i++) await mxpA.keyboard.press('ArrowRight');
+    const mxpIn=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev svg').length===1);
+    const mxpS1=await mxpState(mxpA);
+    await mxpA.keyboard.press('End');
+    const mxpOut=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev').length===0);
+    ok('math preview: the caret outside a formula shows none, inside it (moved with the arrow keys) shows the formula typeset, and moving out hides it',mxpS0.n===0&&mxpIn&&mxpS1.caret===3&&mxpOut,[mxpS0,mxpS1]);
+    /* after an unclosed opener with TeX in it */
+    await mxpA.keyboard.press('Escape');await mxpA.waitForTimeout(200);
+    await mxpEdit(mxpA,'',200,0);await mxpA.keyboard.type('see $\\frac{a}{b}');
+    const mxpOp=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev svg').length===1);
+    const mxpS2=await mxpState(mxpA);
+    ok('math preview: after an opener with TeX typed so far (\\frac{a}{b}) the formula shows, with no closing dollar yet',mxpOp&&mxpS2.n===1&&!mxpS2.err,mxpS2);
+    /* the error message */
+    await mxpA.keyboard.type('$ and $x^$');await mxpA.keyboard.press('ArrowLeft');
+    const mxpEr=await mxpWait(mxpA,()=>{const e=document.querySelector('.mx-prev.mx-prev-err');return !!e&&e.textContent.length>3&&!e.querySelector('svg');});
+    const mxpS3=await mxpState(mxpA);
+    ok('math preview: a formula with a TeX error shows MathJax’s message in red, not a drawing',mxpEr&&mxpS3.n===1&&mxpS3.svg===0,mxpS3);
+    const mxpReq1=mxpA.__req.length;
+    /* Escape: gone, and no selectionchange listener is left */
+    await mxpA.keyboard.press('Escape');await mxpA.waitForTimeout(300);
+    const mxpG=await mxpA.evaluate(()=>({n:document.querySelectorAll('.mx-prev').length,add:window.__mxpSel.add,rem:window.__mxpSel.rem,un:__fM.MathPrev?.un??null,edit:!!__fi.TextEdit.on}));
+    ok('math preview: after Escape the preview is gone, and every selectionchange listener the editing added was removed',mxpG.n===0&&!mxpG.edit&&mxpG.add>0&&mxpG.add===mxpG.rem&&mxpG.un===null,mxpG);
+    /* Overlay's reset path: a second edit, then the document is replaced */
+    await mxpEdit(mxpA,'$x^2$',100,3);await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev').length===1);
+    await mxpA.evaluate(()=>{__f.newBlank();});await mxpA.waitForTimeout(600);
+    const mxpG2=await mxpA.evaluate(()=>({n:document.querySelectorAll('.mx-prev').length,add:window.__mxpSel.add,rem:window.__mxpSel.rem}));
+    ok('math preview: replacing the document while a formula is being edited leaves no preview and no listener',mxpG2.n===0&&mxpG2.add===mxpG2.rem,mxpG2);
+    await mxpA.close();
+    /* "$5 and $10" never previews and never loads MathJax */
+    const mxpB=await mxpOpen();
+    await mxpEdit(mxpB,'',150,0);
+    let mxpMax=0;
+    for(const ch of 'It costs $5 and $10, then $20,000 or $ 7 and $') {await mxpB.keyboard.type(ch);mxpMax=Math.max(mxpMax,(await mxpState(mxpB)).n);}
+    await mxpB.waitForTimeout(500);
+    const mxpS4=await mxpState(mxpB);mxpMax=Math.max(mxpMax,mxpS4.n);
+    ok('math preview: typing "$5 and $10" shows no preview at any keystroke and makes no request',mxpMax===0&&mxpB.__req.length===0,[mxpMax,mxpB.__req]);
+    await mxpB.close();
+    /* placement: a text near the top of the desk (the bar goes below the box) and one near the bottom */
+    const mxpC=await mxpOpen(1500,900);
+    await mxpC.evaluate(()=>{document.querySelector('#desk').scrollTop=0;});
+    await mxpEdit(mxpC,'near top $\\sum_{i=1}^{n} x_i$',8,10);
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(300);
+    const mxpTop=await mxpRect(mxpC);
+    ok('math preview: with the text at the top of the desk it is under the bar, off the bar and the edited text, inside the desk',!!mxpTop.pv&&!mxpHit(mxpTop.pv,mxpTop.bar)&&!mxpHit(mxpTop.pv,mxpTop.box)&&mxpTop.pv.t>=mxpTop.desk.t&&mxpTop.pv.b<=mxpTop.desk.b&&mxpTop.pv.l>=mxpTop.desk.l&&mxpTop.pv.r<=mxpTop.desk.r,mxpTop);
+    await SHOT(mxpC,'math-preview-1500.png');
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    const mxpBot=await mxpC.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'near bottom $\\frac{a}{b}+\\sqrt{x}$',true);Object.assign(o,{x:100,y:640,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      const d=document.querySelector('#desk');await new Promise(r=>setTimeout(r,300));
+      const el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect(),dr=d.getBoundingClientRect();d.scrollTop+=el.bottom-(dr.bottom-24);await new Promise(r=>setTimeout(r,300));
+      __fi.TextEdit.start(o,p,{noHistory:true,caret:16});return o.id;});
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(300);
+    const mxpBt=await mxpRect(mxpC);
+    ok('math preview: with the text near the bottom of the desk it is above the text and off the bar, inside the desk',!!mxpBt.pv&&!mxpHit(mxpBt.pv,mxpBt.bar)&&!mxpHit(mxpBt.pv,mxpBt.box)&&mxpBt.pv.b<=mxpBt.box.t+0.5&&mxpBt.pv.t>=mxpBt.desk.t&&mxpBt.pv.b<=mxpBt.desk.b,mxpBt);
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    /* rotated box and the size of the drawing: at least 14 px per em */
+    const mxpSz=await mxpC.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'$x^2$',true);Object.assign(o,{x:200,y:300,size:8,font:'sans',rot:30});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      await new Promise(r=>setTimeout(r,500));__fi.TextEdit.start(o,p,{noHistory:true,caret:2});await new Promise(r=>setTimeout(r,2000));
+      const sv=document.querySelector('.mx-prev svg'),e=__fM.MathCache.get('x^2',false,{preview:true}),r=sv?.getBoundingClientRect();return {w:r?.width,em:e&&r?r.width/e.w:0,z:F.App.z};});
+    ok('math preview: the drawing is at least 14 px per em even for small text (and a rotated box works)',mxpSz.em>=13.9,mxpSz);
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    /* screenshots: 2560 wide, light and dark */
+    await mxpC.evaluate(()=>{const p=__f.App.pages[0];for(const o of p.objs.filter(o=>o.rot)) p.objs.splice(p.objs.indexOf(o),1);__f.objsChanged(p);__f.setZoom(1);document.querySelector('#desk').scrollTop=0;});
+    await mxpC.setViewportSize({width:2560,height:1200});await mxpC.waitForTimeout(500);
+    await mxpEdit(mxpC,'The area is $A=\\pi r^2$ and the sum $\\sum_{i=1}^{n} \\frac{1}{i^2}$',300,48);
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(400);
+    await SHOT(mxpC,'math-preview-2560.png');
+    await mxpC.evaluate(()=>__f.Theme.set('dark'));await mxpC.waitForTimeout(500);await SHOT(mxpC,'math-preview-2560-dark.png');
+    await mxpC.setViewportSize({width:1500,height:900});await mxpC.waitForTimeout(500);await SHOT(mxpC,'math-preview-1500-dark.png');
+    await mxpC.evaluate(()=>__f.Theme.set('light'));
+    ok('math preview: no page error',!errs.length,errs);
+    await mxpC.close();
+  }else if(!skips.includes('Math preview (no network for MathJax)')) skips.push('Math preview (no network for MathJax)');
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}

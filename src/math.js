@@ -524,7 +524,7 @@ function refitMath(want){
 }
 bus.on('doc',()=>refitMath());
 bus.on('restore',()=>refitMath());
-bus.on('reset',()=>{MathEdit.src=null;});
+bus.on('reset',()=>{MathEdit.src=null;try{MathPrev.unlisten();}catch(e){}});
 {const ap0=Backup.applyPrefs;Backup.applyPrefs=function(){const r=ap0.apply(this,arguments);try{MathPrefs.reread();}catch(e){}return r;};}
 
 /* ===== Loading MathJax ===== */
@@ -774,7 +774,7 @@ Settings.more.unshift(({sec,note,tog})=>sec('Math',
   tog('Typeset math',MathPrefs.on,v=>MathPrefs.set('mathOn',v)),
   tog('Typeset $…$ in new text',MathPrefs.newOn,v=>MathPrefs.set('mathNew',v)),
   note('With math off, formulas show and save as you typed them. Text made before keeps its own setting: switch it in the text panel.')));
-bus.on('restore',()=>{MathEdit.src=null;});
+bus.on('restore',()=>{MathEdit.src=null;try{MathPrev.unlisten();}catch(e){}});
 
 const MX_ERR='#d93025';
 const mxFd=(c,fdx)=>fdx&&c&&c!=='none'&&!/^currentcolor$/i.test(c)?fdInv(c):c;
@@ -862,12 +862,14 @@ function mathBuild(o,tx,L,fdx){
       if(this.on&&this.on.o===o&&o.math===true){
         MathEdit.src=o;
         if(was){fitText(o);paintObj(viewOf(p),o);this.style();}
+        MathPrev.listen(this.on);
       }
     }catch(e){}
     return r;
   };
   TextEdit.done=function(){
     const S=this.on;
+    try{MathPrev.unlisten();}catch(e){}
     try{
       if(S&&S.o===MathEdit.src){
         const o=S.o;MathEdit.src=null;
@@ -878,6 +880,67 @@ function mathBuild(o,tx,L,fdx){
       }
     }catch(e){}
     return dn0.apply(this,arguments);
+  };
+}
+/* The preview (M9): while the caret is inside a formula of the text being edited, or after an opener with TeX typed so far, the formula
+   shows typeset in a small popover under the box (or the bar), through the cache's preview entries. It never loads MathJax for
+   "$5 and $10": the TeX so far must not start with a digit and must hold one of \ ^ _ { }. */
+const MathPrev={
+  un:null,
+  /* what the caret is in: {tex,disp} or null */
+  at(text,caret){
+    const sg=mathSegs(text);
+    for(const s of sg) if(s.k==='m'&&s.a<caret&&caret<s.b){const tex=text.slice(s.ta,s.tb);return tex.trim()?{tex,disp:!!s.disp}:null;}
+    const op=mathOpenAt(text,caret);
+    if(!op) return null;
+    const tex=text.slice(op.ta,op.tb);
+    if(!tex.trim()||/^\d/.test(tex)||!/[\\^_{}]/.test(tex)) return null;
+    return {tex,disp:!!op.disp};
+  },
+  /* keyup, pointerup and selectionchange move the caret without an input event */
+  listen(S){
+    this.unlisten();
+    const ta=S.ta,go=debounce(()=>{if(TextEdit.on===S) Overlay.update();},80),sc=()=>{if(document.activeElement===ta) go();};
+    ta.addEventListener('keyup',go);ta.addEventListener('pointerup',go);document.addEventListener('selectionchange',sc);
+    this.un=()=>{ta.removeEventListener('keyup',go);ta.removeEventListener('pointerup',go);document.removeEventListener('selectionchange',sc);};
+  },
+  unlisten(){if(this.un){const f=this.un;this.un=null;f();}Overlay.outl?.querySelectorAll('.mx-prev').forEach(e=>e.remove());},
+  draw(S){
+    const o=S.o,ta=S.ta;
+    if(!o.math||!MathPrefs.on||o.patch) return;
+    const hit=this.at(ta.value,ta.selectionEnd);
+    if(!hit) return;
+    let e=MathCache.get(hit.tex,hit.disp,{preview:true}),off=false;
+    if(!e){if(MathJaxLoad.off()) off=true;else MathCache.need(hit.tex,hit.disp,{preview:true});}
+    const d=$('#desk'),z=App.z,box=h('div','mx-prev');
+    if(e&&e.err){box.classList.add('mx-prev-err');box.textContent=e.err;}
+    else if(e){
+      const fs=Math.max(14,o.size*z),k=Math.min(1,d.clientWidth*.9/Math.max(1,e.w*fs)),w=e.w*fs*k,hh=(e.a+e.d)*fs*k,sv=mathSvg(e,false);
+      if(!sv){box.classList.add('mx-prev-err');box.textContent='Folio can’t draw part of this formula.';}
+      else{
+        const sp=h('div','mx-prev-f');sp.style.cssText=`width:${w}px;height:${hh}px`;
+        sv.style.cssText=`display:block;width:${w}px;height:${hh}px;overflow:visible`;sv.setAttribute('aria-hidden','true');sp.append(sv);box.append(sp);
+      }
+    }else{box.classList.add('mx-prev-note');box.textContent=off||MathJaxLoad.off()?'Math couldn’t be loaded':'Typesetting…';}
+    box.style.visibility='hidden';box.style.maxWidth=Math.max(120,d.clientWidth*.9)+'px';
+    Overlay.outl.append(box);
+    /* placed from the bar's real position, and kept inside the visible desk */
+    const c=deskPt(viewOf(S.p),o.x+o.w/2,o.y+o.h/2),W=o.w*z,H=o.h*z,ang=(rotOf(S.p)+(o.rot||0))*D2R;
+    const hw=(Math.abs(W*Math.cos(ang))+Math.abs(H*Math.sin(ang)))/2,hh2=(Math.abs(W*Math.sin(ang))+Math.abs(H*Math.cos(ang)))/2;
+    const bar=Overlay.bar,bt=parseFloat(bar.style.top),bh=bar.offsetHeight,barOk=!bar.hidden&&isFinite(bt),barBelow=barOk&&bt>=c.y;
+    const pw=box.offsetWidth,ph=box.offsetHeight,top0=d.scrollTop+6,bot0=d.scrollTop+d.clientHeight-6;
+    let y=barBelow?bt+bh+6:c.y+hh2+6;
+    if(y+ph>bot0) y=barOk&&!barBelow?bt-6-ph:c.y-hh2-6-ph;
+    y=clamp(y,top0,Math.max(top0,bot0-ph));
+    const x=clamp(c.x-pw/2,d.scrollLeft+6,Math.max(d.scrollLeft+6,d.scrollLeft+d.clientWidth-pw-6));
+    box.style.left=x+'px';box.style.top=y+'px';box.style.visibility='';
+  }
+};
+{
+  const dr0=TextEdit.draw;
+  TextEdit.draw=function(v){
+    dr0.apply(this,arguments);
+    try{if(this.on) MathPrev.draw(this.on);}catch(e){}
   };
 }
 /* the text panel: a Math switch for text with a formula, and the picture note from what is really shown */
