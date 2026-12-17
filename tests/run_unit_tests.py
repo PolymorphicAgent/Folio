@@ -1833,6 +1833,10 @@ LATER.push((async()=>{
  run(()=>{ent('wide',10,0.8,0);
   const a=layoutText(MO('$wide$',{auto:true})),b=layoutText(MO('ab $wide$ cd',{w:40}));
   ok('math layout: a formula wider than the box overflows alone, and widens an auto box',a.W===100&&a.lines.length===1&&b.lines.length===3&&b.widths[1]===100&&b.W>=100,[a.W,b.lines,b.widths]);});
+ run(()=>{ent('xy',2,0.8,0);
+  const L=layoutText(MO('$xy$ abcdefghij',{w:20}));
+  ok('math layout: a word wider than an empty line is broken by clusters, and no line is wider than the box',J(L.lines)==='["$xy$ ","abcd","efgh","ij"]'&&L.widths.every(v=>v<=20.01),[L.lines,L.widths]);
+  const U=layoutText(MO('abcdefghij $xy$',{w:20}));ok('math layout: a long word before a formula breaks the same way',U.lines.slice(0,3).join('|')==='abcd|efgh|ij '&&U.widths.every(v=>v<=20.01||U.lines[U.widths.indexOf(v)].includes('$')),[U.lines,U.widths]);});
  run(()=>{ent('S',3,1,0.3,true);
   const L=layoutText(MO('a $$S$$ b'));
   ok('math layout: a display formula has its own centered line, with the spaces after it',J(L.lines)==='["a ","$$S$$ ","b"]'&&J(L.al)==='[null,"center",null]'&&J(L.starts)==='[0,2,8]'&&L.segs[1].length===1&&L.widths[1]===30,[L.lines,L.al,L.starts]);

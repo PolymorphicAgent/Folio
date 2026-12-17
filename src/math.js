@@ -313,7 +313,7 @@ function mathLayout(o,segs,maxW,M){
       if(q.k!=='t'){cur=[q];return;}/* a formula or a `\$` never breaks: it overflows */
       let piece='',pa=q.a;
       for(const g of graphemes(q.s)){
-        if(piece&&!fits([tAt(pa,piece)])){emit([tAt(pa,piece)],false);pa+=piece.length;piece=g;}else piece+=g;
+        if(piece&&!fits([tAt(pa,piece+g)])){emit([tAt(pa,piece)],false);pa+=piece.length;piece=g;}else piece+=g;
       }
       cur=[tAt(pa,piece)];
     };
