@@ -8873,6 +8873,112 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await p34.click('#hdocs [data-g="recent"] .hd-more');await p34.click('.menu button:has-text("Remove from this browser")');await p34.waitForSelector('.dlg footer .btn.danger');await p34.click('.dlg footer .btn.danger');await p34.waitForTimeout(600);
   const af34=await e34(async()=>({list:[...document.querySelectorAll('#hdocs [data-g="recent"] .hd-tx b')].map(b=>b.textContent),lib:(await __f.Lib.list()).map(d=>d.name)}));
   ok('Ctrl+E downloads; a document can be removed from this browser on the home page',dl70.suggestedFilename()==='font.pdf'&&JSON.stringify(be34)==='["font.pdf"]'&&af34.list.length===0&&JSON.stringify(af34.lib)==='["Untitled.pdf"]',[dl70.suggestedFilename(),be34,af34]);
+  /* ----- Math kept for offline use and loading failures (v1.9.0 step 4b): state.math, the library, backups, copies, crafted states, the 30 s window (the real MathJax from the CDN) ----- */
+  if(MJNET){
+    for(const c of b.contexts()) await c.close().catch(()=>{});
+    const mxnOpen=async(o={})=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.block) await q.route('**/tex-svg-full.js',r=>r.abort());
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);return q;};
+    const mxnAdd=(q,text,f={})=>q.evaluate(([text,f])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,true);Object.assign(o,{x:100,y:100,size:30,font:'sans'},f);__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;},[text,f]);
+    const mxnSvgs=(q,id,n=1,t=20000)=>q.waitForFunction(([id,n])=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===n,[id,n],{timeout:t}).then(()=>true,()=>false);
+    const mxnSaved=q=>q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).then(()=>true,()=>false);
+    const mxnState=(q,id)=>q.evaluate(async id=>{const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id));return s?{keys:Object.keys(s.math||{}),errs:Object.entries(s.math||{}).filter(([k,v])=>typeof v.err==='string').length,raw:JSON.stringify(s.math||null).length}:null;},id);
+    /* a reload in the same context (a new page would have an empty IndexedDB), then Lib.open */
+    const mxnReopen=async(q,id,pre)=>{q.__req.length=0;await q.reload();await q.waitForFunction(()=>window.__fM);if(pre) await q.evaluate(pre);
+      await q.evaluate(id=>{__f.Lib.open(id);},id);await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#desk .ob'),null,{timeout:20000});await q.waitForTimeout(800);};
+    let mxnN=0;
+    const mxnSave=async(q,name)=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__mxnB=[];__fg.Save.file=async(bl)=>{window.__mxnB.push(bl);return true;};});
+      await q.evaluate(()=>{__f.Out.save();});await q.waitForFunction(()=>window.__mxnB.length,null,{timeout:60000});await q.waitForTimeout(200);
+      const r=await q.evaluate(async()=>{const u=new Uint8Array(await window.__mxnB[0].arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));
+        return {b64:btoa(s),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+      const f=path.join(D7,'mxn-'+name+'-'+(++mxnN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,toast:r.toast};};
+    const mxnIds={};
+    const mxn=await mxnOpen();
+    await mxn.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    const mxnK1=await mxnAdd(mxn,'a $x^2$ b',{y:100}),mxnK2=await mxnAdd(mxn,'disp $$\\frac{a}{b}$$ end',{y:200}),mxnK3=await mxnAdd(mxn,'bad $x^$ err',{y:300}),mxnK4=await mxnAdd(mxn,'junk $a1$ $a2$ $a3$ $a4$ $a5$ $a6$',{y:400,size:20});
+    const mxnOkA=await mxnSvgs(mxn,mxnK1)&&await mxnSvgs(mxn,mxnK2)&&await mxnSvgs(mxn,mxnK4,6);
+    const mxnSavedA=await mxnSaved(mxn);
+    const mxnIdK=await mxn.evaluate(()=>__f.App.docId),mxnStK=await mxnState(mxn,mxnIdK);
+    ok('math kept: the library state of a document with formulas holds each typeset formula and the TeX error under its key (state.math), counted in its size',mxnOkA&&mxnSavedA&&!!mxnStK&&mxnStK.keys.length===9&&mxnStK.errs===1&&mxnStK.keys.every(k=>/^3\.2\.2\/svg\/[^|]+\/t1\|[DI]\|/.test(k))&&mxnStK.keys.some(k=>/\|D\|\\frac\{a\}\{b\}$/.test(k)),[mxnOkA,mxnSavedA,mxnStK]);
+    /* a second document, then the first one's page copied into it */
+    await mxn.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    await mxnSaved(mxn);
+    const mxnIdB=await mxn.evaluate(()=>__f.App.docId);
+    await mxn.evaluate(async([k,bb])=>{await __f.Docs.activate(k);await new Promise(r=>setTimeout(r,600));await __f.PageClip.sendTo(bb,false,[__f.App.pages[0]]);await new Promise(r=>setTimeout(r,800));await __f.Docs.saveAll();},[mxnIdK,mxnIdB]);
+    await mxn.waitForFunction(async id=>{const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id));return !!s&&Object.keys(s.math||{}).length>0;},mxnIdB,{timeout:15000}).catch(()=>{});
+    const mxnStB=await mxnState(mxn,mxnIdB);
+    ok('math kept: pages copied into another document bring their formulas’ entries with them (a parked document’s save packs them too)',!!mxnStB&&mxnStB.keys.length===9&&mxnStB.errs===1,mxnStB);
+    /* a backup carries state.math */
+    const mxnBk=await mxn.evaluate(async()=>{const r=await __fM.Backup.make({docs:true});const u=new Uint8Array(await r.blob.arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);});
+    const mxnZip=path.join(D7,'mxn-backup.zip');fs.writeFileSync(mxnZip,Buffer.from(mxnBk,'base64'));
+    fs.writeFileSync(path.join(D7,'mxnchk.py'),`import zipfile,json,sys
+z=zipfile.ZipFile(sys.argv[1]);m=json.loads(z.read('manifest.json'))
+print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') or {}).keys())[:2],len(json.loads(z.read(d['state'])).get('math') or {})] for d in m['documents']]))
+`);
+    const mxnZc=JSON.parse(PYX([path.join(D7,'mxnchk.py'),mxnZip]).toString());
+    ok('math kept: a backup’s state.json carries state.math for each document that has formulas',mxnZc.length===2&&mxnZc.every(d=>d[2]===9&&/\/t1\|/.test(d[1][0])),mxnZc);
+    /* an entry landing for a kept document: with autosave on it schedules a library save, without a change mark or an undo step */
+    await mxn.evaluate(async id=>{await __f.Docs.activate(id);await new Promise(r=>setTimeout(r,600));},mxnIdK);await mxnSaved(mxn);
+    const mxnL0=await mxn.evaluate(async()=>{const F=__f;F.App.dirty=false;await new Promise(r=>setTimeout(r,100));window.__mxnU=F.History.undo.length;const v=F.Lib.ver;
+      __fM.MathCache.map.delete(__fM.mathKey('x^2',false));__fM.refitMath();return {v,dirty:F.App.dirty};});
+    await mxnSvgs(mxn,mxnK1);await mxn.waitForTimeout(150);
+    const mxnL1=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved,t:__f.Lib.t,st:__f.Lib.st,dirty:__f.App.dirty,undo:__f.History.undo.length-window.__mxnU}));
+    const mxnL2=await mxnSaved(mxn);
+    ok('math kept: a formula typeset again for a kept document (autosave on) schedules a library save with no change mark and no undo step',mxnL1.ver>mxnL0.v&&!mxnL0.dirty&&!mxnL1.dirty&&mxnL1.undo===0&&mxnL2,[mxnL0,mxnL1,mxnL2]);
+    await mxn.evaluate(async()=>{await __f.Lib.setAuto(false);});await mxn.waitForTimeout(200);
+    const mxnM0=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved}));
+    await mxn.evaluate(()=>{__fM.MathCache.map.delete(__fM.mathKey('x^2',false));__fM.refitMath();});
+    await mxnSvgs(mxn,mxnK1);await mxn.waitForTimeout(400);
+    const mxnM1=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved,chip:document.querySelector('#lib-st')?.textContent||'',dirty:__f.App.dirty,t:__f.Lib.t}));
+    ok('math kept: with autosave off the same landing changes nothing (the chip stays Saved, no timer, not dirty)',mxnM1.ver===mxnM0.ver&&mxnM1.saved===mxnM0.saved&&/Saved/.test(mxnM1.chip)&&!mxnM1.dirty&&!mxnM1.t,[mxnM0,mxnM1]);
+    await mxn.evaluate(async()=>{await __f.Lib.setAuto(true);});await mxnSaved(mxn);
+    /* MathJax blocked: the kept document reopens with its formulas, saves them, and asks for nothing */
+    await mxn.route('**/tex-svg-full.js',r=>r.abort());
+    await mxnReopen(mxn,mxnIdK);
+    const mxnO=await mxn.evaluate(([a,b,c])=>({svg:[a,b].map(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length),err:document.querySelectorAll('#desk .ob[data-oid="'+c+'"] .mx-err').length,off:document.querySelectorAll('.mx-off,.mx-wait').length,
+      toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),box:(o=>[0,o.x-4,o.y-4,o.x+o.w+4,o.y+o.h+4])(__f.App.pages[0].objs.find(o=>o.id===a)),loaded:typeof window.MathJax?.tex2svgPromise}),[mxnK1,mxnK2,mxnK3]);
+    ok('math kept: a kept document reopened with MathJax blocked shows its formulas and its error as typeset, with no wait or off state and no toast',mxnO.svg.join()==='1,1'&&mxnO.err===1&&mxnO.off===0&&!/Math/.test(mxnO.toast)&&mxnO.loaded==='undefined',mxnO);
+    ok('math kept: after that reload and open there was no request for tex-svg-full.js',mxn.__req.length===0,mxn.__req);
+    const mxnS=await mxnSave(mxn,'offline'),mxnF=facts(mxnS.f,{cs:1,text:1,inkb:{boxes:[mxnO.box]}});
+    ok('math kept: saving that document (MathJax still blocked) draws the kept formulas: ActualText and paths in the file, the TeX once in pdfium’s text, ink in the box, and only the TeX error is saved as typed (one in the note)',/ActualText/.test(mxnF.cs.flat().join('\n'))&&/\nf\n/.test(mxnF.cs.flat().join('\n'))&&(mxnF.text[0].match(/\$x\^2\$/g)||[]).length===1&&mxnF.inkb[0].file.n>300&&/\b1 formula was saved as typed/.test(mxnS.toast)&&(mxnF.text[0].match(/\$x\^\$/g)||[]).length===1&&mxn.__req.length===0,[mxnF.text[0].slice(0,120),mxnF.inkb,mxnS.toast,mxn.__req]);
+    /* the copy in the other document, MathJax blocked */
+    await mxnReopen(mxn,mxnIdB);
+    const mxnC=await mxn.evaluate(()=>({svg:document.querySelectorAll('#desk .mx > svg').length,off:document.querySelectorAll('.mx-off,.mx-wait').length,n:__f.App.pages.length}));
+    ok('math kept: the page copied into another document shows its formulas after a reload with MathJax blocked, and asks for nothing',mxnC.svg>=7&&mxnC.off===0&&mxn.__req.length===0,[mxnC,mxn.__req]);
+    /* a crafted state.math: only whitelisted trees get in, a bad state never fails the open */
+    await mxn.evaluate(async id=>{
+      const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id)),M=s.math,K=t=>__fM.mathKey(t,false),pre=__fM.MJ_V,deep=n=>{let t=['path',{d:'M0 0L1 1'}];for(let i=0;i<n;i++) t=['g',{},t];return t;},vb={viewBox:'0 -1000 1000 1000'};
+      const bad={[K('a1')]:{w:1,a:1,d:0,t:['svg',vb,['script',{},'window.__evil=1']]},[K('a2')]:{w:1,a:1,d:0,t:['svg',vb,['foreignObject',{},['g',{}]]]},
+        [K('a3')]:{w:1,a:1,d:0,t:['svg',vb,['use',{href:'javascript:window.__evil=2'}]]},[K('a4')]:{w:1e308,a:1,d:0,t:['svg',vb,['path',{d:'M0 0L1e308 1'}]]},[K('a5')]:{w:1,a:1,d:0,t:['svg',vb,deep(200)]},
+        [K('a6')]:{err:'x'.repeat(600)},[pre.replace('t1','t9')+'|I|a1']:{w:1,a:1,d:0,t:['svg',vb]},'garbage':7};
+      const keep={};for(const k of Object.keys(M)) if(!/\|I\|a\d$/.test(k)&&!/\|I\|x\^$/.test(k)) keep[k]=M[k];
+      await __f.LibDB.tx(['states'],'readwrite',S=>S.states.put({...s,math:{...keep,...bad}},id));},mxnIdK);
+    await mxnReopen(mxn,mxnIdK,()=>{__fM.MathJaxLoad.dead=true;});
+    const mxnX=await mxn.evaluate(()=>({svg:document.querySelectorAll('#desk .ob .mx > svg').length,bad:document.querySelectorAll('#desk script,#desk foreignObject,#desk use,#desk a,#desk [onload],#desk [href]').length,off:document.querySelectorAll('.mx-off').length,evil:window.__evil??null,
+      keys:[...__fM.MathCache.map.keys()].filter(k=>/\|I\|a\d$/.test(k)).length,n:__f.App.pages.length}));
+    ok('math kept: a crafted state.math (script, foreignObject, use with an href, 1e308, 200 levels, a long error, a wrong tree format, garbage) opens the document, puts none of it in the page or the cache, and makes no request',mxnX.n===1&&mxnX.svg===2&&mxnX.bad===0&&mxnX.off>=7&&mxnX.evil===null&&mxnX.keys===0&&mxn.__req.length===0,[mxnX,mxn.__req]);
+    ok('math kept: after the error formulas and the offline loads FbErr holds nothing from a formula',await mxn.evaluate(()=>!JSON.stringify(FbErr.list).match(/x\^|frac|a1|\\\$/)),await mxn.evaluate(()=>FbErr.list));
+    await mxn.close();
+    /* MathJax can't be had: a new formula goes from muted to its typed form, one toast, and it asks again after the window */
+    const mxnF2=await mxnOpen({block:true});
+    await mxnF2.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__fM.MathJaxLoad.win=2500;window.__mxnT=[];new MutationObserver(()=>{for(const t of document.querySelectorAll('.toast')) if(/Math/.test(t.textContent)&&!window.__mxnT.includes(t)) window.__mxnT.push(t);}).observe(document.body,{childList:true,subtree:true});});
+    const mxnF3=await mxnAdd(mxnF2,'late $x^2$ and $y_1$',{y:150});
+    const mxnW=await mxnF2.evaluate(id=>new Promise(res=>{const q=()=>document.querySelector('#desk .ob[data-oid="'+id+'"]');const seen={wait:false};const t0=Date.now();
+      const iv=setInterval(()=>{const e=q();if(e&&e.querySelector('.mx-wait')) seen.wait=true;if(e&&e.querySelectorAll('.mx-off').length===2||Date.now()-t0>8000){clearInterval(iv);res({...seen,off:e.querySelectorAll('.mx-off').length,title:e.querySelector('.mx-off')?.title,txt:e.textContent});}},10);}),mxnF3);
+    await mxnF2.waitForTimeout(300);
+    const mxnT=await mxnF2.evaluate(()=>({toasts:window.__mxnT.length,txt:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('math failure: with MathJax blocked a new formula shows muted at first, then as typed (span.mx-off titled "Math couldn’t be loaded"), and the toast shows once',mxnW.off===2&&mxnW.title==='Math couldn’t be loaded'&&mxnW.txt==='late $x^2$ and $y_1$'&&mxnT.toasts===1&&mxnT.txt.some(t=>/Math couldn’t be loaded, so formulas show as typed/.test(t)),[mxnW,mxnT]);
+    const mxnR0=mxnF2.__req.length;
+    await mxnF2.unroute('**/tex-svg-full.js');
+    const mxnBack=await mxnSvgs(mxnF2,mxnF3,2,12000);
+    const mxnT2=await mxnF2.evaluate(()=>window.__mxnT.length);
+    ok('math failure: after the failure window the formulas are laid out again by themselves, ask again, and are typeset once MathJax can be had',mxnR0>=2&&mxnBack&&mxnF2.__req.length>mxnR0&&mxnT2===1,[mxnR0,mxnF2.__req.length,mxnBack,mxnT2]);
+    ok('math failure: no page error',!errs.length&&await mxnF2.evaluate(()=>FbErr.list.length)===0,errs);
+    await mxnF2.close();
+  }else if(!skips.includes('Math kept for offline use (no network for MathJax)')) skips.push('Math kept for offline use (no network for MathJax)');
   /* ----- Stage 7 part 2a: several documents open at once; then the fixes after part 1 (user reports) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p35=await b.newPage({viewport:{width:1400,height:900}});p35.on('pageerror',e=>errs.push(e.message));

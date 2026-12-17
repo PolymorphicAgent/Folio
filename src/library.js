@@ -259,6 +259,7 @@ const Lib={
       App.primary=state.primary;App.docName=state.docName||meta.name;App.docId=id;App.fromLib=true;
       this.stored=new Set(keys);Object.assign(this,{created:meta.created,opened:Date.now(),edited:meta.edited,thumb:meta.thumb||null,thumbKey:state.snap.pages[0],inLib:true,at:meta.edited,st:'saved',ver:0,saved:0});
       $('#app').classList.remove('no-doc');$('#docname').textContent=App.docName;document.title=App.docName+' · Folio';
+      if(typeof MathCache!=='undefined') MathCache.load(state.math);/* the typeset formulas kept with the document (v1.9.0) */
       History.clear();History.restore(state.snap);History.clear();
       this.thumbKey=this.tkey(state.snap);
       const vw=meta.view||state,zm=vw.zoomMode||'auto',z=zm==='custom'?vw.z:fitZ(zm);/* setZoom needs the pages */

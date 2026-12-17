@@ -731,8 +731,11 @@ const MathCache={
       const L=this.landed,pv=this.landedPrev;
       this.landed=new Set();this.landedPrev=false;
       try{
+        const uses=o=>mathSegs(o.text).some(s=>{if(s.k!=='m') return false;const k=mathKey(o.text.slice(s.ta,s.tb),s.disp);return L.has(k)&&!(this.map.get(k)||{}).tr;});
         if(L.size) refitMath(o=>mathSegs(o.text).some(s=>s.k==='m'&&L.has(mathKey(o.text.slice(s.ta,s.tb),s.disp))));
         else if(pv) Overlay.update();
+        /* a kept document keeps what just landed: a library save without a change mark (with autosave off nothing, or the chip would turn to Save) */
+        if(L.size&&Lib.on()&&Lib.inLib&&mathObjs().some(([p,o])=>uses(o))){Lib.ver++;Lib.schedule();}
       }catch(e){}
     },30);
   },
@@ -740,6 +743,20 @@ const MathCache={
   drop(){this.queue.length=0;this.queued.clear();},
   /* objects with a formula that has no entry are laid out again (they show as typed, or ask again) */
   refitMissing(){refitMath(o=>mathSegs(o.text).some(s=>s.k==='m'&&!this.get(o.text.slice(s.ta,s.tb),s.disp)));},
+  /* what a document keeps for offline use (M18): the entries of the formulas in its text objects, by key; entries of an older MathJax_V keep
+     their own key. Never a transient entry or one that only the preview made. null without any. */
+  kept(){
+    const out={};
+    for(const [p,o] of mathObjs()) for(const s of mathSegs(o.text)){
+      if(s.k!=='m') continue;
+      const tex=o.text.slice(s.ta,s.tb),dm=s.disp?'D':'I';
+      let e=this.map.get(mathKey(tex,s.disp)),key=mathKey(tex,s.disp);
+      if(!e){const ol=this.old.get(dm+'|'+tex);if(ol){e=ol;key=(ol.v||MJ_V)+'|'+dm+'|'+tex;}}
+      if(!e||e.tr||key in out) continue;
+      out[key]=typeof e.err==='string'?{err:e.err}:{w:e.w,a:e.a,d:e.d,t:e.t};
+    }
+    return Object.keys(out).length?out:null;
+  },
   /* the entries of a library state (untrusted: a backup can come from anywhere): each is checked on its own and skipped when wrong */
   load(m){
     if(!m||typeof m!=='object'||Array.isArray(m)) return;
@@ -760,11 +777,22 @@ const MathCache={
         }
         ent.id=++this.seq;
         if(km[1]===MJ_V){if(!this.map.has(k)) this.map.set(k,ent);}
-        else this.old.set(km[2]+'|'+k.slice(km[0].length),ent);
+        else{ent.v=km[1];this.old.set(km[2]+'|'+k.slice(km[0].length),ent);}
       }catch(x){}
     }
   }
 };
+
+/* the typeset formulas a document keeps for offline use go into its library state (state.math), also when it is saved while parked
+   (Docs.saveParked lends App.pages), duplicated or backed up; Lib.open reads them back through MathCache.load */
+{
+  const pk0=Lib.pack;
+  Lib.pack=function(){
+    const P=pk0.apply(this,arguments);
+    try{const m=MathCache.kept();if(m){P.state.math=m;P.size+=JSON.stringify(m).length;}}catch(e){}
+    return P;
+  };
+}
 
 /* ===== The controls and the screen (v1.9.0 step 2b) ===== */
 /* New text takes the flag (Add text, Text box, plain-text paste, the Date tool), while "Typeset $…$ in new text" is on */
