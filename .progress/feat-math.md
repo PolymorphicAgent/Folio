@@ -581,7 +581,7 @@ Group 4, the preview, offline, the rest:
   - an entry landing for a kept document with autosave on schedules a library save without App.dirty; with autosave off, the chip stays "Saved";
   - with tex-svg-full.js aborted, a new formula goes from muted to `span.mx-off` with the title "Math couldn’t be loaded", the toast shows once, and the formula is laid out again after the 30 s window (a stub or shortened timer is fine);
   - **reports:** after the error formulas and an offline load, FbErr.list has no entry holding TeX.
-- [ ] 4c **The rest:**
+- [x] 4c **The rest:**
   - the feedback.js row (mode 3; M20): a formula renders, and the headers are as server/feedback.js sends them;
   - the tour step (M21), its unit row and the Edit page's footer row;
   - the docs:
@@ -611,9 +611,11 @@ Wrap-up:
 
 - **4b:** `Lib.pack` wrapper in math.js (state.math from `MathCache.kept()`, size counted; only when a document has formulas; also used by Docs.saveParked, Lib.dup and, through the stored state, Lib.copy and backups), `Lib.open` reads them through `MathCache.load` (one line in library.js), `load` remembers an older entry's tree version (`ent.v`) so `kept` writes it back under its own key; `MathCache.land` bumps `Lib.ver` and calls `Lib.schedule()` when autosave is on, the document is kept and one of its objects uses a landed non-transient key. Section "Math kept for offline use and loading failures" (16 rows, `mxn` names, in `if(MJNET)`) just before Stage 7 part 2a. Mutations (no Lib.open load, no landing hook, load accepting what mjClean lost) each fail the rows meant for them. Offline open of a document with a TeX error saves that one formula as typed (the note says so), as designed.
 
+- **4c:** tour step on the Edit page after the paste step (unit row; browser row in part 3 next to the tour rows: the step's text, its order, and the practice area ending above the footer); the feedback.js row (part 3, just before the feedback section, mode 3 only, `mxs` names: spawns server/feedback.js with SITE_DIR=process.argv[2], a formula typesets, nosniff, X-Frame-Options DENY, frame-ancestors, no script-src; the process is killed and awaited; mode 5 names it on the skipped line); docs (decisions Claude's choices, status row and limits, files, model, extending, hosting, text-and-fonts, pdf-output, testing, README); run.mjs's default FOLIO_TIMEOUT 3000. Unit 963 passed; part 3 273 passed in mode 3 (436 s) and 272 in mode 5 (412 s, feedback row skipped by design).
+
 ## Next step
 
-4c (the feedback.js row, the tour step, the docs), then the wrap-up. 4a and 4b are done. The parts 1 and 3 of the browser suite ran in both modes after 4b (counts in the Done line below).
+The wrap-up only: the full suites in both modes with the final counts and times (record them in Done and in testing.md's Browser line, which still says 1576 checks and 1400 s), then the main session's review. Docs to double check at review: README bullet placement, testing.md's Math rows section. 4a to 4c are done. The parts 1 and 3 of the browser suite ran in both modes after 4b (counts in the Done line below).
 
 ## Gotchas
 
