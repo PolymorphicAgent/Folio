@@ -1802,6 +1802,18 @@ LATER.push((async()=>{
  ok('svgPathOps: the matrix reaches the control points of curves and arcs; without it nothing changes',svgPathOps('M0 0Q10 10 20 0',1,0,0,[1,0,0,1,5,5])===svgPathOps('M5 5Q15 15 25 5')&&!/NaN/.test(svgPathOps('M0 0A10 10 0 0 1 10 10',1,0,0,[2,0,0,-2,1,1]))&&svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1,null)==='11 26 m\n20 35 l\n39 16 l\n');
 }
 
+{const FX=JSON.parse(require('fs').readFileSync(process.env.FOLIO_MATHFIX,'utf8')),by=id=>FX.items.find(i=>i.id===id),walk=(t,f)=>{if(!Array.isArray(t)) return;f(t);for(const k of t.slice(2)) walk(k,f);},all=(id,tag)=>{const o=[];walk(mjClean(by(id).raw).t,t=>{if(t[0]===tag) o.push(t[1]);});return o;};
+ ok('fixtures: MathJax 3.2.2, the 22 formulas of the plan, each with its raw tree, svg and viewBox',FX.mathjax==='3.2.2'&&FX.items.length===22&&FX.items.every(i=>Array.isArray(i.raw)&&i.raw[0]==='svg'&&/^<svg/.test(i.html))&&['x2','frac','sqrt','paren','brace','underbrace','cancel','cancelto','boxed','circle','roundedbox','longdiv','bbox','color','text','xrightarrow','arrayframe','arraydash','celsius','merror','sum','tag'].every(id=>by(id)));
+ ok('fixtures: mjClean keeps a tree for every raw one and loses nothing that is not ignorable',FX.items.every(i=>{const c=mjClean(i.raw);return c.t&&c.lost.length===0&&c.t[0]==='svg';}),FX.items.map(i=>[i.id,mjClean(i.raw).lost]).filter(x=>x[1].length));
+ ok('fixtures: the cleaned trees hold only whitelisted tags and attribute names',FX.items.every(i=>{let good=true;walk(mjClean(i.raw).t,t=>{if(!MJ_TAGS.has(t[0])||Object.keys(t[1]).some(k=>!/^(x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|transform|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|d|points|viewBox|preserveAspectRatio|font-size|font-family|font-weight|font-style|data-variant)$/.test(k))) good=false;});return good;}));
+ ok('fixtures: a TeX error stays visible to the cache (the merror node carries its message), and display \\tag has no viewBox: both become error entries there',(()=>{let m=null;walk(by('merror').raw,t=>{if(t[1]['data-mjx-error']) m=t[1]['data-mjx-error'];});return typeof m==='string'&&m.length>0;})()&&by('tag').viewBox===null&&mjClean(by('tag').raw).t[1].viewBox===undefined&&by('x2').viewBox==='0 -833.9 1008.6 844.9');
+ ok('fixtures: the array frame and rules carry the stroke width and fill none that MathJax’s stylesheet gives them, the dashed one its dashes',(a=>a.rect.length===1&&a.rect[0]['stroke-width']===70&&a.rect[0].fill==='none'&&a.line.length===1&&a.line[0]['stroke-width']===70&&a.line[0].fill==='none'&&a.line[0]['stroke-dasharray']===undefined)({rect:all('arrayframe','rect'),line:all('arrayframe','line')})&&(l=>l.length===1&&l[0]['stroke-dasharray']==='140')(all('arraydash','line')));
+ ok('fixtures: glyph paths carry the stylesheet’s stroke width of 3',all('x2','path').length===2&&all('x2','path').every(p=>p['stroke-width']===3)&&all('x2','path').every(p=>/^M/.test(p.d)));
+ ok('fixtures: \\color gives #rrggbb fills and strokes on its groups; the root group is currentColor',(g=>g.some(a=>a.fill==='#ff0000'&&a.stroke==='#ff0000')&&g.some(a=>a.fill==='#0000ff')&&g[0].fill==='currentColor'&&g[0].stroke==='currentColor')(all('color','g')));
+ ok('fixtures: \\text{é} is a text element with its size as a number, serif, and the character as its one string',(t=>t.length===1&&t[0]['font-size']===884&&t[0]['font-family']==='serif')(all('text','text'))&&(()=>{let s=null;walk(mjClean(by('text').raw).t,t=>{if(t[0]==='text') s=t.slice(2);});return JSON.stringify(s)==='["é"]';})());
+ ok('fixtures: the boxed, circle, bbox and stretchy ones give rect, ellipse, polygon, line, nested svg or path as plain elements',all('boxed','rect').length>=1&&all('bbox','polygon').length>=1&&all('xrightarrow','svg').length>=2&&all('cancel','line').length+all('cancel','path').length>=1&&[...all('circle','ellipse'),...all('circle','path')].length>=1);
+ ok('fixtures: transforms of rotate (\\cancelto) and the nested svgs of \\xrightarrow survive the whitelist',(()=>{let r=false;for(const id of ['cancelto','xrightarrow','longdiv','circle','roundedbox','cancel']) walk(mjClean(by(id).raw).t,t=>{if(/rotate\(/.test(t[1].transform||'')) r=true;});return r;})());
+}
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
   edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
@@ -1971,6 +1983,7 @@ def main():
         if make_images(imgdir):
             env['FOLIO_IMG_DIR'] = imgdir
         env['FOLIO_KNOWN'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'known-failures.json')
+        env['FOLIO_MATHFIX'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'math-fixtures.json')
         dj, djb = testenv.font('DejaVuSansMono.ttf'), testenv.font('DejaVuSansMono-Bold.ttf')
         lmr, lmb, uni = testenv.font('lmroman10-regular.otf'), testenv.font('lmroman10-bold.otf'), testenv.font('unifont_sample.otf')
         if dj:

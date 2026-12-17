@@ -402,7 +402,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 ## Checklist
 
 Group 1, foundations (nothing a user sees):
-- [ ] 1a **src/math.js** at the end of build.sh's ORDER (and docs/files.md), with a pure block "Math" (`/* ===== Math (pure, unit-tested)` … `/* ===== end of math`), registered inside build_harness's `js` list.
+- [x] 1a **src/math.js** at the end of build.sh's ORDER (and docs/files.md), with a pure block "Math" (`/* ===== Math (pure, unit-tested)` … `/* ===== end of math`), registered inside build_harness's `js` list.
   - **In the block:** mathSegs, mathOpenAt, mathWiden, mathKey, mathActual and mjClean. mathLayout and mathOps join it in 2a and 3a.
   - **svgPathOps:**
     - T and t reflect the last quadratic control only after Q, q, T or t; otherwise the control is the current point;
@@ -447,7 +447,7 @@ Group 1, foundations (nothing a user sees):
       - it ignores the ignorable names without listing them;
       - it enforces the depth, node and number limits.
     - **svgPathOps:** T after Q, a T chain, T after L, relative t, S after Q, S after C, the matrix with a flip.
-- [ ] 1b **The browser part:**
+- [x] 1b **The browser part:**
   - MathPrefs (with reread), mathFor, MathEdit, and MathJaxLoad (M4: fetch with abort, the blob injection, one copy only, the 20 s, the 30 s window with its timer, the one toast).
   - MathCache (M5): the queue with texReset, the 10 s race and the yield; mjTree with the CSS and color steps; entries and their ids; error, lost and transient entries; the preview LRU; landing batches; refitMath on 'doc' and 'restore'; get with older versions; load (M18's checks).
   - The Backup.applyPrefs wrapper.
@@ -597,13 +597,19 @@ Wrap-up:
 
 ## Done
 
-(nothing yet)
+- **1a (6b06ab7):** src/math.js (end of ORDER; files.md row): pure block Math (MJ_V, mathKey, mathActualHex/mathActual, mathSegs, mathOpenAt, mathWiden, mjClean and its helpers). svgPathOps: T, S/T reflect only after their own family, implicit repeats, fifth parameter M (matrix), files.md's stale note gone (S-measure-27). Unit rows: tokenizer, mathOpenAt, mathWiden, key, ActualText, mjClean, svgPathOps (6 rows fail against the old svgPathOps).
+- **1b:** MathPrefs, MathEdit, mathFor, refitMath (+ bus doc/restore/reset), Backup.applyPrefs wrapper, MATHJAX_URLS, MathJaxLoad, mjRules/mjPaint/mjTree, MathCache (need/pump/make/put/land/drop/refitMissing/load/get). page.py `__fM` line. tests/browser/mkmathfix.mjs and tests/math-fixtures.json (22 formulas; unit rows read them through FOLIO_MATHFIX). smoke.js: MJNET gate + its row above @@part-head-end; section "Math foundations" (mx names) just before Saving PDFs.
 
 ## Next step
 
-1a.
+2a (mathLayout and text.js). Step 1 checks: unit 915 passed, 0 failed; browser part 1 mode 3 596 passed (438 s), mode 5 596 passed (376 s), math rows ran (no skip).
 
 ## Gotchas
+
+- **mjClean drops the `title` tag silently** (M13 lists it as kept, M5 as ignorable): error messages live in err entries, so the tree never needs it. mathOps needs no title case.
+- **mjClean loses nothing for the \frac{ and \tag fixtures:** the error entries come from MathCache.make (the merror node in the DOM, a root without a viewBox), not from mjClean. The unit rows say so.
+- **MathJax's stylesheet rules resolved in mjTree** (read with `MathJax.svgStylesheet()`, matched with `el.matches` on the detached tree; CSS beats presentation attributes, as in a browser): `g[data-mml-node=mtable] > line[data-line]` and `> rect[data-frame]` (stroke-width 70, fill none), `.mjx-dashed` (stroke-dasharray 140), `.mjx-dotted` (stroke-linecap round, dasharray 0,140), and `mjx-container[jax=SVG] path[data-c]` (stroke-width 3: **every glyph path is filled and stroked with width 3**, so the writer's glyph paths are `B`; the plan didn't list this one). Not resolved, because they never reach a kept tree: merror and `svg a` rules (errors and anchors are entries of their own).
+- **mjClean: rotate with two numbers is refused** (SVG's rotate takes one or three); `data-variant` is the one data-* kept (on text).
 
 - Use `python`, not `python3`.
 - Full browser runs take about 25 min in mode 3 and 35 min in mode 5: FOLIO_TIMEOUT=3000 until run.mjs's default is raised (M20). Run them in the background, and use FOLIO_PART=1|2|3 for loops.

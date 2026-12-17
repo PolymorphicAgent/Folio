@@ -32,6 +32,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const pickTool=async(pp,id)=>{const own=await pp.$(`#strip [data-tool="${id}"]`);if(own){await own.click();return;}
     await pp.click(`#strip .split[data-members~="${id}"] .arrow`);await pp.click(`.menu button:has(>span:text-is("${SPLIT_LABEL[id]}"))`);};
   await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
+  const MJNET=await(async()=>{try{const r=await fetch('https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js',{signal:AbortSignal.timeout(6000)});await r.arrayBuffer();return r.ok;}catch(e){return false;}})();
+  ok('MathJax can be loaded from the CDN (the math rows need it)',MJNET||!!process.env.FOLIO_OFFLINE,'the CDN is unreachable: run again, or set FOLIO_OFFLINE=1 on a machine without network');
   /* @@part-head-end (run.mjs cuts FOLIO_PART runs here: keep the lines above as the shared head) */
   const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
   await fc.setFiles(path.join(process.argv[2],'test.pdf'));
@@ -2897,6 +2899,96 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    console.log('keystroke layout, median ms:',JSON.stringify(tmGr));
    ok('typing in 5,000 characters of curly quotes, dashes and emoji lays out in well under a frame, for a plain and a twin object',Object.values(tmGr).every(v=>v<25),tmGr);
    await pGr.close();}
+  /* ----- Math foundations (v1.9.0 step 1): the loader, the cache, the settings in memory (the real MathJax from the CDN, as the page loads it) ----- */
+  if(MJNET){
+    const mxFx=JSON.parse(fs.readFileSync(path.join(__dirname,'..','math-fixtures.json'),'utf8')),mxBy=id=>mxFx.items.find(i=>i.id===id);
+    const mxOpen=async(abort)=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));q.__mxReq=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__mxReq.push(r.url());});
+      if(abort) await q.route('**/tex-svg-full.js',r=>r.abort());
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(()=>{window.__mxToasts=[];new MutationObserver(m=>{for(const x of m) for(const n of x.addedNodes) if(n.classList&&n.classList.contains('toast')) window.__mxToasts.push(n.textContent);}).observe(document.getElementById('toasts'),{childList:true});});
+      return q;};
+    const mxp=await mxOpen(false);
+    ok('math: MathJax is not requested at boot, and nothing is loaded',(await mxp.evaluate(()=>[__fM.MathJaxLoad.ready(),typeof window.MathJax])).join()==='false,undefined'&&mxp.__mxReq.length===0);
+    const mxL=await mxp.evaluate(async()=>{const a=__fM.MathJaxLoad.get(),b2=__fM.MathJaxLoad.get(),m=await a;const c=await __fM.MathJaxLoad.get();return {same:a===b2,v:m.version,rdy:__fM.MathJaxLoad.ready(),pk:m.startup.document?.inputJax?.[0]?.options?.packages||null,
+      scripts:[...document.scripts].filter(x=>/^blob:/.test(x.src)).length,off:__fM.MathJaxLoad.off(),c:c===m};});
+    ok('math: the first get loads MathJax 3.2.2 once (one shared promise), from one request, and again at once',mxL.same&&mxL.v==='3.2.2'&&mxL.rdy&&mxL.c&&mxp.__mxReq.length===1&&mxp.__mxReq[0]==='https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js'&&!mxL.off,[mxL,mxp.__mxReq]);
+    ok('math: the packages that could change the page (html, require, newcommand, action, noundefined) are left out, the others stay',Array.isArray(mxL.pk)&&['html','require','noundefined','newcommand','action'].every(x=>!mxL.pk.includes(x))&&['base','ams','cancel','mhchem'].every(x=>mxL.pk.includes(x)),mxL.pk);
+    const mxGet=(tex,disp)=>mxp.evaluate(async([t,d])=>{__fM.MathCache.need(t,d);for(let i=0;i<300&&!__fM.MathCache.get(t,d);i++) await new Promise(r=>setTimeout(r,20));return __fM.MathCache.get(t,d);},[tex,!!disp]);
+    const mxX2=await mxGet('x^2',false);
+    ok('math: x^2 gets an entry with its width, height and depth in em from the viewBox, an id and a tree',mxX2&&Math.abs(mxX2.w-1.0086)<1e-4&&Math.abs(mxX2.a-0.8339)<1e-4&&Math.abs(mxX2.d-0.011)<1e-4&&mxX2.id>0&&mxX2.t[0]==='svg',mxX2&&{w:mxX2.w,a:mxX2.a,d:mxX2.d,id:mxX2.id});
+    const mxBr=await mxGet(mxBy('brace').tex,false);
+    for(const [id,e] of [['x2',mxX2],['brace',mxBr]]){
+      const want=await mxp.evaluate(raw=>__fM.mjClean(raw).t,mxBy(id).raw);
+      ok('math: the live tree of '+id+' equals mjClean of the fixture (a stale fixture fails here)',JSON.stringify(e&&e.t)===JSON.stringify(want));
+    }
+    const mxE=await Promise.all([mxGet('\\frac{',false),mxGet('\\href{x}{y}',false),mxGet('\\def\\R{1}\\R',false),mxGet('\\left( x',false),mxGet('x^',false),mxGet('x=1 \\tag{1}',true)]);
+    ok('math: a TeX error is an error entry with MathJax’s message, and does not throw',/^Missing close brace/.test(mxE[0].err||'')&&!mxE[0].t&&/Extra \\left or missing \\right/.test(mxE[3].err||'')&&mxE[4].err&&!mxE[4].tr,mxE.map(e=>e.err));
+    ok('math: \\href and \\def are errors (the packages are gone), the next formula is not affected by a \\def',/Undefined control sequence/.test(mxE[1].err||'')&&/Undefined control sequence/.test(mxE[2].err||''),[mxE[1].err,mxE[2].err]);
+    ok('math: display \\tag has no viewBox and becomes the can’t-draw error, kept (not transient)',mxE[5].err==='Folio can’t draw part of this formula.'&&!mxE[5].tr,mxE[5]);
+    const mxMore=await mxp.evaluate(async()=>{const C=__fM.MathCache,n0=C.seq;C.need('x^2',false);await new Promise(r=>setTimeout(r,60));
+      const a=C.get('x^2',false),b2=C.get('x^2',false);return {same:a===b2,seq:C.seq-n0,ids:[...C.map.values()].map(e=>e.id)};});
+    ok('math: asking again for a formula that has an entry makes no new entry; ids are unique',mxMore.same&&mxMore.seq===0&&new Set(mxMore.ids).size===mxMore.ids.length,mxMore);
+    const mxF=await mxp.evaluate(async()=>{const C=__fM.MathCache,out=[];
+      for(const tex of ['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}']){C.need(tex,false);}
+      for(let i=0;i<300&&['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}'].some(t=>!C.get(t,false));i++) await new Promise(r=>setTimeout(r,20));
+      for(const tex of ['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}']){const e=C.get(tex,false);out.push(e.err||(e.t?'ok':'?'));}
+      return out;});
+    ok('math: \\mathbb, mhchem, cancel, boxed and color typeset (their packages stay)',mxF.every(x=>x==='ok'),mxF);
+    /* the queue yields between formulas, and a batch lands as one refit */
+    const mxQ=await mxp.evaluate(async()=>{const C=__fM.MathCache,t0=performance.now();let longest=0,last=t0;const iv=setInterval(()=>{const n=performance.now();longest=Math.max(longest,n-last);last=n;},4);
+      for(let i=0;i<40;i++) C.need('q_'+i+'+\\frac{a}{'+i+'}',false);
+      for(let i=0;i<600&&C.queue.length+(C.running?1:0)>0;i++) await new Promise(r=>setTimeout(r,20));clearInterval(iv);
+      return {done:[...Array(40).keys()].every(i=>C.get('q_'+i+'+\\frac{a}{'+i+'}',false)?.t),longest:Math.round(longest),ms:Math.round(performance.now()-t0)};});
+    ok('math: 40 formulas typeset one at a time, the page stays responsive (no 250 ms stall)',mxQ.done&&mxQ.longest<250,mxQ);
+    /* preview entries: their own LRU of 40, never in the main map; a layout lookup promotes one */
+    const mxPv=await mxp.evaluate(async()=>{const C=__fM.MathCache;C.need('pv_a+1',false,{preview:true});for(let i=0;i<200&&!C.get('pv_a+1',false,{preview:true});i++) await new Promise(r=>setTimeout(r,20));
+      const k=__fM.mathKey('pv_a+1',false),inMain=C.map.has(k),inPrev=C.prev.has(k),viaPrev=!!C.get('pv_a+1',false,{preview:true}),promoted=!!C.get('pv_a+1',false);
+      for(let i=0;i<45;i++) C.need('pvx'+i+'^2',false,{preview:true});
+      for(let i=0;i<400&&(C.queue.length||C.running);i++) await new Promise(r=>setTimeout(r,20));
+      return {inMain,inPrev,viaPrev,promoted,afterPromote:C.map.has(k),size:C.prev.size};});
+    ok('math: a preview entry lives apart from the main map, a normal lookup promotes it, and the preview LRU holds 40',!mxPv.inMain&&mxPv.inPrev&&mxPv.viaPrev&&mxPv.promoted&&mxPv.afterPromote&&mxPv.size===40,mxPv);
+    /* mathFor and the settings in memory */
+    const mxMf=await mxp.evaluate(()=>{const F=__fM,o=t=>({type:'text',math:true,text:t}),r={};
+      r.formula=F.mathFor(o('a $x$ b'));r.price=F.mathFor(o('Total $5'));r.esc=F.mathFor(o('Cost \\$5'));r.noflag=F.mathFor({type:'text',text:'$x$'});r.patch=F.mathFor({...o('$x$'),patch:{}});
+      r.shape=F.mathFor({type:'shape',math:true,text:'$x$'});const src=o('$x$');F.MathEdit.src=src;r.editing=F.mathFor(src);F.MathEdit.src=null;
+      F.MathPrefs.on=false;r.off=F.mathFor(o('$x$'));F.MathPrefs.on=true;r.back=F.mathFor(o('$x$'));return r;});
+    ok('math: mathFor holds for a text with a formula or \\$ only: not a price, not without o.math, not o.patch, not another type, not the edited object, not with math off',mxMf.formula&&mxMf.esc&&!mxMf.price&&!mxMf.noflag&&!mxMf.patch&&!mxMf.shape&&!mxMf.editing&&!mxMf.off&&mxMf.back,mxMf);
+    const mxPr=await mxp.evaluate(()=>{const P=__fM.MathPrefs,r={};r.d=[P.on,P.newOn];      P.set('mathNew',false);r.stored=[localStorage.getItem('folio:mathNew'),P.newOn];P.set('mathNew',true);
+      localStorage.setItem('folio:mathNew','false');localStorage.setItem('folio:mathOn','false');P.reread();r.reread=[P.on,P.newOn];
+      localStorage.removeItem('folio:mathNew');localStorage.removeItem('folio:mathOn');P.reread();r.absent=[P.on,P.newOn];return r;});
+    ok('math: both settings default to on, set writes Prefs and keeps the value, reread takes a changed or absent key',mxPr.d.join()==='true,true'&&mxPr.stored.join()==='false,false'&&mxPr.reread.join()==='false,false'&&mxPr.absent.join()==='true,true',mxPr);
+    const mxBk=await mxp.evaluate(()=>{const P=__fM.MathPrefs;localStorage.setItem('folio:mathOn','false');__fM.Backup.applyPrefs();const r=P.on;localStorage.removeItem('folio:mathOn');__fM.Backup.applyPrefs();return [r,P.on];});
+    ok('math: Backup.applyPrefs rereads the math settings (a restored backup)',mxBk.join()==='false,true',mxBk);
+    /* a library state is untrusted: each entry is checked on its own */
+    const mxLd=await mxp.evaluate(()=>{const F=__fM,C=F.MathCache,V=F.MJ_V,ok1={w:1,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},big=n=>{let t=['g',{}];for(let i=0;i<n;i++) t=['g',{},t];return ['svg',{viewBox:'0 0 1 1'},t];};
+      const m={[V+'|I|good']:ok1,[V+'|D|err']:{err:'Missing close brace'},[V+'|I|script']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['script',{},'x']]},[V+'|I|fo']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['foreignObject',{}]]},
+        [V+'|I|use']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['use',{href:'#a'}]]},[V+'|I|huge']:{...ok1,w:1e308},[V+'|I|nan']:{...ok1,a:'x'},[V+'|I|deep']:{...ok1,t:big(200)},[V+'|I|tr']:{err:'Folio couldn’t typeset this formula.',tr:1},
+        [V+'|I|long']:{err:'x'.repeat(501)},[V+'|I|nott']:{...ok1,t:'<svg>'},['3.1.0/svg/t1|I|oldx']:ok1,['3.1.0/svg/t2|I|newfmt']:ok1,['bad key']:ok1,[V+'|I|null']:null};
+      C.load(m);C.load('x');C.load(null);C.load([1]);
+      const has=t=>C.map.has(F.mathKey(t,false));
+      return {good:has('good'),err:C.map.get(F.mathKey('err',true))?.err,bad:['script','fo','use','huge','nan','deep','tr','long','nott','null'].filter(has),oldx:C.get('oldx',false)?.w,oldMain:C.map.has('3.1.0/svg/t1|I|oldx'),newfmt:!!C.get('newfmt',false),ids:[C.map.get(F.mathKey('good',false)).id,C.map.get(F.mathKey('err',true)).id]};});
+    ok('math: load takes the good entries (fresh ids) and skips script, foreignObject, use, 1e308, a non-number, depth 200, a transient one, a long message, a non-tree and bad keys; no throw',mxLd.good&&mxLd.err==='Missing close brace'&&mxLd.bad.length===0&&mxLd.ids[0]>0&&mxLd.ids[0]!==mxLd.ids[1]&&!mxLd.newfmt,mxLd);
+    ok('math: an entry of an older MathJax with the same tree format stands in (get), but is not in the main map',mxLd.oldx===1&&!mxLd.oldMain);
+    ok('math: the loader and the queue raised no page error',!errs.length,errs);
+    await mxp.close();
+    /* MathJax unreachable: the failure is remembered for the window, the toast comes once, the formulas ask again after it */
+    const mxo=await mxOpen(true);
+    const mxO=await mxo.evaluate(async()=>{const L=__fM.MathJaxLoad,C=__fM.MathCache;L.win=700;const r={};
+      try{await L.get();r.first='resolved';}catch(e){r.first='rejected';}
+      r.off=L.off();r.ready=L.ready();
+      const t0=Date.now();try{await L.get();}catch(e){r.fast=Date.now()-t0<50;}
+      C.need('x^2',false);await new Promise(rr=>setTimeout(rr,100));r.entry=!!C.get('x^2',false);r.queue=C.queue.length+C.queued.size;
+      return r;});
+    ok('math: with MathJax blocked, get rejects, math is off for the window, a repeat fails at once, and a formula gets no entry and does not stay queued',mxO.first==='rejected'&&mxO.off&&!mxO.ready&&mxO.fast&&!mxO.entry&&mxO.queue===0,mxO);
+    const mxN0=mxo.__mxReq.length;
+    ok('math: the failed load asked each of the two addresses once',mxN0===2,mxo.__mxReq);
+    await mxo.waitForTimeout(900);
+    const mxO2=await mxo.evaluate(async()=>{const L=__fM.MathJaxLoad;const off=L.off();try{await L.get();}catch(e){}return {off,toasts:window.__mxToasts.filter(t=>/Math couldn’t be loaded/.test(t)).length};});
+    ok('math: after the window it tries again (two more requests), and the toast has been shown once only',!mxO2.off&&mxo.__mxReq.length===4&&mxO2.toasts===1,[mxO2,mxo.__mxReq.length]);
+    ok('math: the failures reached no page error and no report list',!errs.length&&(await mxo.evaluate(()=>typeof FbErr==='undefined'?0:FbErr.list.length))===0,errs);
+    await mxo.close();
+  }else if(!skips.includes('Math foundations (no network for MathJax)')) skips.push('Math foundations (no network for MathJax)');
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
