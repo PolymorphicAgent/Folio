@@ -623,3 +623,145 @@ const MathCache={
     }
   }
 };
+
+/* ===== The controls and the screen (v1.9.0 step 2b) ===== */
+/* New text takes the flag (Add text, Text box, plain-text paste, the Date tool), while "Typeset $…$ in new text" is on */
+{const mk0=mkText;mkText=function(...a){const o=mk0.apply(this,a);if(MathPrefs.newOn) o.math=true;return o;};}
+/* Settings › Math, directly after Documents */
+Settings.more.unshift(({sec,note,tog})=>sec('Math',
+  tog('Typeset math',MathPrefs.on,v=>MathPrefs.set('mathOn',v)),
+  tog('Typeset $…$ in new text',MathPrefs.newOn,v=>MathPrefs.set('mathNew',v)),
+  note('With math off, formulas show and save as you typed them. Text made before keeps its own setting: switch it in the text panel.')));
+bus.on('restore',()=>{MathEdit.src=null;});
+
+const MX_ERR='#d93025';
+const mxFd=(c,fdx)=>fdx&&c&&c!=='none'&&!/^currentcolor$/i.test(c)?fdInv(c):c;
+/* the cleaned tree as an svg element: createElementNS and setAttribute of what mjClean kept, never the raw MathJax node.
+   Explicit colors go through fdInv under forced dark (the browser's filter turns them back); currentColor and none stay. */
+function mathSvg(e,fdx){
+  const NS='http://www.w3.org/2000/svg';
+  const one=(n,root)=>{
+    const tag=n[0];
+    if(!MJ_TAGS.has(tag)) return null;
+    const el=document.createElementNS(NS,tag),at=n[1]||{};
+    for(const k in at){
+      if(!/^[a-zA-Z][a-zA-Z-]*$/.test(k)) continue;
+      if(root&&(k==='width'||k==='height'||k==='x'||k==='y'||k==='style')) continue;
+      let v=at[k];
+      if(typeof v==='number'&&!isFinite(v)) continue;
+      if(k==='fill'||k==='stroke') v=mxFd(String(v),fdx);
+      el.setAttribute(k,String(v));
+    }
+    if(tag==='text'){el.textContent=typeof n[2]==='string'?n[2]:'';return el;}
+    for(let i=2;i<n.length;i++){if(Array.isArray(n[i])){const c=one(n[i],false);if(c) el.append(c);}}
+    return el;
+  };
+  return one(e.t,true);
+}
+/* the object's lines from a math layout: text, typeset formulas (an svg on a zero-height inline box, so the line's baseline is the formula's),
+   and formulas that wait, failed or are off, as their shown string */
+function mathBuild(o,tx,L,fdx){
+  const I=PdfFonts.use(o);
+  tx.textContent='';
+  L.segs.forEach((segs,i)=>{
+    const ln=h('div','ln');
+    if(L.ex[i]) ln.style.paddingTop=zpx(L.ex[i]);
+    if(L.eb[i]) ln.style.paddingBottom=zpx(L.eb[i]);
+    if(L.al[i]==='center') ln.style.textAlign='center';
+    for(const g of segs){
+      if(g.k==='t'||g.k==='d'){const s=g.k==='d'?'$':g.s;ln.append(document.createTextNode(I?pfShow(I,s):s));}
+      else if(g.st==='ok'){
+        const sv=mathSvg(g.e,fdx);
+        if(!sv){ln.append(h('span','mx-err',g.src));continue;}
+        const k=o.size,w=g.e.w*k,a=g.e.a*k,d=g.e.d*k,sp=h('span','mx');
+        sp.style.width=zpx(w);
+        sv.style.cssText=`position:absolute;left:0;bottom:calc(-1 * ${zpx(d)});width:${zpx(w)};height:${zpx(a+d)};overflow:visible`;
+        sv.setAttribute('aria-hidden','true');
+        sp.append(sv);ln.append(sp);
+      }else{
+        const sp=h('span',g.st==='wait'?'mx-wait':g.st==='err'?'mx-err':'mx-off');
+        sp.textContent=g.s;
+        if(g.st==='err'){sp.title=String(g.e&&g.e.err||'');if(fdx) sp.style.color=fdInv(MX_ERR);}
+        else if(g.st==='off') sp.title='Math couldn’t be loaded';
+        ln.append(sp);
+      }
+    }
+    if(!ln.firstChild) ln.append(document.createTextNode('\u200b'));
+    tx.append(ln);
+  });
+}
+/* the paint wrapper: outermost, so text.js's paint (and comments.js's and look.js's wrappers) stay as they were */
+{
+  const p0=ObjTypes.text.paint;
+  ObjTypes.text.paint=function(o,el,v){
+    const tx=el.firstChild;
+    try{if(tx&&tx._mk&&!(mathFor(o)&&layoutText(o).y)){tx._mk=null;tx._k=null;}}catch(e){}/* back to plain lines (an edit began, math went off) */
+    const r=p0.call(this,o,el,v);
+    try{
+      if(tx&&mathFor(o)){
+        const L=layoutText(o);
+        if(L.y){
+          const fdx=tx.classList.contains('fdx'),k=tx._k+'|'+L.m+'|'+(fdx?1:0);
+          if(tx._mk!==k){tx._mk=k;mathBuild(o,tx,L,fdx);}
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}
+/* editing: the textarea, the box and the painted lines all show the source while an object with math is edited */
+{
+  const st0=TextEdit.start,dn0=TextEdit.done;
+  TextEdit.start=function(o,p,opt){
+    let was=false;
+    try{was=mathFor(o);}catch(e){}
+    const r=st0.apply(this,arguments);
+    try{
+      if(this.on&&this.on.o===o&&o.math===true){
+        MathEdit.src=o;
+        if(was){fitText(o);paintObj(viewOf(p),o);this.style();}
+      }
+    }catch(e){}
+    return r;
+  };
+  TextEdit.done=function(){
+    const S=this.on;
+    try{
+      if(S&&S.o===MathEdit.src){
+        const o=S.o;MathEdit.src=null;
+        const O=JSON.parse(S.orig);
+        if(JSON.stringify({...o,x:O.x,y:O.y,w:O.w,h:O.h})===S.orig){o.x=O.x;o.y=O.y;o.w=O.w;o.h=O.h;}
+        else fitText(o);
+        paintObj(viewOf(S.p),o);
+      }
+    }catch(e){}
+    return dn0.apply(this,arguments);
+  };
+}
+/* the text panel: a Math switch for text with a formula, and the picture note from what is really shown */
+{
+  const t0=ObjTypes.text.panel;
+  ObjTypes.text.panel=(o,p,lk)=>{
+    const res=t0(o,p,lk);
+    try{
+      if(o.patch||!mathSegs(String(o.text||'')).some(s=>s.k!=='t')) return res;
+      const sec=res.matches&&res.matches('.sec')?res:res.querySelector('.sec');
+      if(!sec) return res;
+      if(mathFor(o)){/* typeset formulas are paths, not pictures */
+        const L=layoutText(o),shown=L.segs.map(ss=>ss.map(g=>g.k==='t'?g.s:g.k==='d'?'$':g.st==='ok'?'':g.s).join('')).join('\n');
+        sec.querySelector('.ppi')?.remove();
+        const pics=picturesOf(shown,hasFor(PdfFonts.use(o),PdfFonts.twinOf(o)));
+        if(pics.length) sec.append(h('p','ppi',h('span',{html:icon('info','i s')}),h('span',null,`These characters (${pics.slice(0,5).join(' ')}) are saved as pictures: they look the same, and the text can still be searched and copied.`)));
+      }
+      const on=o.math===true,label='Typeset $…$ as math';
+      const b=h('button',{type:'button',class:'ib sm mx-sw','aria-pressed':String(on),title:label,'aria-label':label,disabled:lk||TextEdit.on?.o===o||null},label);
+      b.addEventListener('click',()=>{
+        History.push(on?'Show math source':'Typeset math');
+        if(on) delete o.math;else o.math=true;
+        fitText(o);objsChanged(p);Inspector.render();
+      });
+      sec.append(h('div','op-row',h('span','lab','Math'),b));
+    }catch(e){}
+    return res;
+  };
+}
