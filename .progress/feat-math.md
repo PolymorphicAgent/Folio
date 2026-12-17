@@ -606,7 +606,7 @@ Wrap-up:
 
 ## Next step
 
-3a (mathOps, pure, unit rows on the fixtures), then 3b (the writer). 2b checks: unit 941 passed; browser part 1 (see the last Done line for counts).
+3a (mathOps, pure, unit rows on the fixtures), then 3b (the writer). 2b checks: unit 941 passed; browser part 1 unit 941 passed; browser part 1 627 passed in mode 3 (498 s) and 627 in mode 5 (402 s).
 
 ## Gotchas
 
