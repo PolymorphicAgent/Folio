@@ -3083,6 +3083,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await mxe.keyboard.press('Escape');await mxe.waitForTimeout(500);
     const mxeS1=await mxsObj(mxe,mxeId),mxeU=await mxe.evaluate(()=>__f.History.undo.length);
     ok('math on screen: an unchanged edit leaves no undo step and x, y, w, h as before, with the formula typeset again and no $ source in any line',mxeU===0&&['x','y','w','h'].every(k=>mxeS1.o[k]===mxeS0.o[k])&&mxeS1.svg===1&&mxeS1.txt.every(t=>!t.includes('$')),[mxeU,mxeS0.o,mxeS1]);
+    /* a rotated box of every alignment comes back exactly after an unchanged edit (the fits in between must leave no rounding behind) */
+    const mxeG=[];
+    for(const [al,rot,fx] of [['left',23,0.123456789],['center',23,0.37],['right',23,0.71],['left',-37,0.29],['center',-37,0.13],['right',-37,0.97],['center',90,0.41],['right',171,0.53],['center',211,0.61]]) mxeG.push(await mxsAdd(mxe,'tilt $y^2$ me '+al,{y:700,x:300+fx,align:al,rot}));
+    await mxsWait(mxe,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),mxeG);await mxe.waitForTimeout(400);
+    const mxeG3=await mxe.evaluate(async ids=>{const F=__f,p=F.App.pages[0],os=ids.map(id=>p.objs.find(x=>x.id===id));F.History.clear();
+      const g=t=>JSON.stringify([t.x,t.y,t.w,t.h]),b0=os.map(g);
+      for(const t of os){__fi.TextEdit.start(t,p,{caret:0});await new Promise(r=>setTimeout(r,150));__fi.TextEdit.done();await new Promise(r=>setTimeout(r,150));}
+      const b1=os.map(g);p.objs=p.objs.filter(x=>!ids.includes(x.id));F.Viewer.refresh(p);return {same:b0.map((v,i)=>v===b1[i]),b0,b1,u:F.History.undo.length};},mxeG);
+    ok('math on screen: an unchanged edit of a rotated box of every alignment gives back x, y, w and h exactly and leaves no undo step',mxeG3.same.every(Boolean)&&mxeG3.u===0,mxeG3);
     await mxe.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'',true);Object.assign(o,{x:100,y:400,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);__fi.TextEdit.start(o,p,{isNew:true,noHistory:true,caret:0});window.__mxeNew=o.id;});
     await mxe.keyboard.type('$x^2$');await mxe.waitForTimeout(400);
     const mxeT=await mxe.evaluate(()=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===window.__mxeNew),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),ta=el.querySelector('textarea'),L=F.layoutText(o);
