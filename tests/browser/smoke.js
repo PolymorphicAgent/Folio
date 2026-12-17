@@ -9431,6 +9431,11 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   const ER_BOXGAP=14+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
+  /* v1.9.0: the Edit page's new step on math, after the paste step, and its practice area still ends above the footer (M21) */
+  await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
+  const mxt=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(4)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
+    return {all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),math:y(/Folio typesets it as math|type \$x\^2\$/),paste:y(/Ctrl\+Shift\+V puts a copy/)||y(/Ctrl\+V: the copy lands/),draft:y(/^DRAFT$/)};});
+  ok('the tour’s Edit page has the math step after the paste step, and its practice area ends above the footer (v1.9.0)',/type \$x\^2\$ and press Escape: Folio typesets it as math/.test(mxt.all)&&mxt.paste>mxt.math&&mxt.draft-108>38+8,mxt);
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
   await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
   const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
@@ -9988,6 +9993,25 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const np72=await e70(()=>({text:document.querySelector('.dlg.print .body').textContent,btns:[...document.querySelectorAll('.dlg.print footer .btn')].map(b=>b.textContent)}));
   await p70.keyboard.press('Escape');
   ok('Print takes a page range; a file whose author doesn’t allow printing says so and offers Password instead',pr71?.n===2&&pr71.pages[1]==='fp7920x6120'&&/doesn’t allow printing/.test(np72.text)&&np72.btns.join()==='Close,Password…',[pr71,np72]);
+  /* ----- v1.9.0: Folio served by server/feedback.js (its headers), with a formula (M20; mode 3 only: feedback.js serves .mjs as octet-stream) ----- */
+  if(MJNET&&PDFJS3){
+    const mxsFs=require('fs'),mxsSpawn=require('child_process').spawn;
+    const [mxsP,mxsPP]=await require(path.join(__dirname,'..','ports')).free(2);
+    const mxsDir=mxsFs.mkdtempSync(path.join(process.argv[2]||require('os').tmpdir(),'mxfb-'));
+    const mxsSrv=mxsSpawn(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:['ignore','ignore','pipe'],env:{...process.env,PORT:String(mxsP),PANEL_PORT:String(mxsPP),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',SITE_DIR:process.argv[2]||'',DATA_DIR:mxsDir,PANEL_KEY:'k-test'}});
+    let mxsErr='';mxsSrv.stderr.on('data',d=>{mxsErr+=d;});const mxsExit=new Promise(r=>mxsSrv.on('exit',r));
+    process.on('exit',()=>{try{mxsSrv.kill();}catch(e){}});
+    for(let i=0;i<100&&!(await fetch('http://127.0.0.1:'+mxsP+'/health').then(r=>r.ok,()=>false));i++) await new Promise(r=>setTimeout(r,50));
+    const mxsq=await b.newPage({viewport:{width:1400,height:900}});mxsq.on('pageerror',e=>errs.push(e.message));
+    const mxsRes=await mxsq.goto('http://127.0.0.1:'+mxsP+'/index.html');const mxsH=mxsRes.headers();
+    await mxsq.waitForFunction(()=>window.__fM,null,{timeout:30000}).catch(()=>{});
+    await mxsq.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);}).catch(()=>{});
+    const mxsId=await mxsq.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'a $x^2$ b',true);Object.assign(o,{x:100,y:100,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;}).catch(()=>null);
+    const mxsOk=await mxsq.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1,mxsId,{timeout:20000}).then(()=>true,()=>false);
+    ok('Folio served by server/feedback.js typesets a formula, with the headers feedback.js sends (nosniff, no framing; it sends no script-src, so this is not CSP coverage)',mxsOk&&mxsH['x-content-type-options']==='nosniff'&&mxsH['x-frame-options']==='DENY'&&/frame-ancestors 'none'/.test(mxsH['content-security-policy']||'')&&!/script-src|connect-src/.test(mxsH['content-security-policy']||''),[mxsOk,mxsH,mxsErr.slice(-200)]);
+    await mxsq.close();
+    try{mxsSrv.kill();}catch(e){}await Promise.race([mxsExit,new Promise(r=>setTimeout(r,5000))]);
+  }else if(MJNET) skips.push('math: the feedback.js row (mode 3 only)');
   /* ----- Stage 8 part 2: feedback (the home pane, the shortcut sheet, Report this, the preview, Copy, Download, the draft) ----- */
   for(const c of b.contexts()) await c.close();
   const p80=await b.newPage({viewport:{width:1400,height:900}});
