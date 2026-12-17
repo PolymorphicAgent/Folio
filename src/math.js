@@ -206,6 +206,148 @@ function mjClean(tree){
   if(over) lost.add('limits');
   return {t:over?null:t,lost:[...lost]};
 }
+/* A cleaned MathJax tree (mjClean's t) as PDF content: {ops, texts, box, bad}. The root svg's units are viewBox units with the
+   baseline at y=0 and the frame is y down like the svg, so the base matrix is [k,0,0,k,x,y] (k = size/1000) with no flip. Points go
+   through the whole matrix in JS (svgPathOps' matrix), never a cm. ops is wrapped in q…Q (colors, widths and dashes stay inside),
+   a fill is `f` (non-zero winding), a stroke `S`, both `B`; `W n` clips each nested svg. text elements are not drawn here but listed as
+   {s,x,y,fs,bold,italic,fam,fill} in frame units. box is [x0,y0,x1,y1] of everything drawn, or null. Anything unreadable gives
+   bad:true with nothing else, so the caller falls back; no operator is ever partial and no number NaN. */
+const MJ_BAD={};
+const mjMul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+function mjMatrix(s){
+  let M=[1,0,0,1,0,0];
+  if(s===undefined) return M;
+  if(typeof s!=='string') throw MJ_BAD;
+  const t=s.trim(),re=/\s*(translate|scale|rotate|matrix)\(([^()]*)\)\s*,?/y;
+  let p=0;
+  while(p<t.length){
+    re.lastIndex=p;
+    const m=re.exec(t);
+    if(!m) throw MJ_BAD;
+    const a=m[2].trim().split(/[\s,]+/).filter(Boolean).map(Number),n=a.length;
+    if(!n||a.some(v=>!isFinite(v))) throw MJ_BAD;
+    let T;
+    if(m[1]==='translate'&&n<=2) T=[1,0,0,1,a[0],a[1]||0];
+    else if(m[1]==='scale'&&n<=2) T=[a[0],0,0,n>1?a[1]:a[0],0,0];
+    else if(m[1]==='matrix'&&n===6) T=a;
+    else if(m[1]==='rotate'&&(n===1||n===3)){
+      const r=a[0]*Math.PI/180,c=Math.cos(r),s2=Math.sin(r),cx=a[1]||0,cy=a[2]||0;
+      T=[c,s2,-s2,c,cx-c*cx+s2*cy,cy-s2*cx-c*cy];
+    }else throw MJ_BAD;
+    M=mjMul(M,T);
+    p=re.lastIndex;
+  }
+  return M;
+}
+function mathOps(tree,k,x,y,col){
+  const fail={ops:'',texts:[],box:null,bad:true};
+  if(!Array.isArray(tree)||tree[0]!=='svg'||![k,x,y].every(Number.isFinite)) return fail;
+  let body='',texts=[],bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity,cur={};
+  const num=(v,d)=>{if(v===undefined) return d;if(typeof v!=='number'||!isFinite(v)) throw MJ_BAD;return v;};
+  const grow=(px,py)=>{if(px<bx0) bx0=px;if(px>bx1) bx1=px;if(py<by0) by0=py;if(py>by1) by1=py;};
+  const paintOf=c=>{const v=c==='currentColor'?col:c;return v&&rgbOf(v)?v:null;};
+  const draw=(d,M,P,canFill)=>{
+    const sc=Math.sqrt(Math.abs(M[0]*M[3]-M[1]*M[2])),fc=canFill&&P.f!=='none'?paintOf(P.f):null,sk=P.s!=='none'&&P.w*sc>0?paintOf(P.s):null;
+    if(!fc&&!sk) return;
+    const path=svgPathOps(d,1,0,0,M);
+    if(!path) return;
+    let st='';
+    if(fc&&cur.f!==fc){st+=pdfFill(fc);cur.f=fc;}
+    if(sk){
+      if(cur.s!==sk){st+=pdfStroke(sk);cur.s=sk;}
+      const w=nf(P.w*sc);if(cur.w!==w){st+=w+' w\n';cur.w=w;}
+      const cj=Math.max(0,['butt','round','square'].indexOf(P.cap))+' J '+Math.max(0,['miter','round','bevel'].indexOf(P.join))+' j\n';
+      if(cur.cj!==cj){st+=cj;cur.cj=cj;}
+      let ds=[];
+      if(P.dash&&P.dash!=='none') ds=P.dash.split(/[\s,]+/).map(v=>Number(v)*sc);
+      if(ds.some(v=>!isFinite(v)||v<0)||ds.reduce((a,b)=>a+b,0)<=0) ds=[];
+      const dk='['+ds.map(nf).join(' ')+'] 0 d\n';
+      if(cur.d!==dk){st+=dk;cur.d=dk;}
+    }
+    body+=st+path+(fc&&sk?'B':fc?'f':'S')+'\n';
+    for(const line of path.split('\n')){const v=line.match(/-?\d[\d.]*(?:e-?\d+)?/g);if(v) for(let i=0;i+1<v.length;i+=2) grow(+v[i],+v[i+1]);}
+  };
+  const arcRect=(x0,y0,w,h,rx,ry)=>rx>0&&ry>0?`M${x0+rx} ${y0}H${x0+w-rx}A${rx} ${ry} 0 0 1 ${x0+w} ${y0+ry}V${y0+h-ry}A${rx} ${ry} 0 0 1 ${x0+w-rx} ${y0+h}H${x0+rx}A${rx} ${ry} 0 0 1 ${x0} ${y0+h-ry}V${y0+ry}A${rx} ${ry} 0 0 1 ${x0+rx} ${y0}Z`:`M${x0} ${y0}H${x0+w}V${y0+h}H${x0}Z`;
+  const walk=(n,M,P,root)=>{
+    if(!Array.isArray(n)||typeof n[0]!=='string') throw MJ_BAD;
+    const tag=n[0],at=n[1]&&typeof n[1]==='object'&&!Array.isArray(n[1])?n[1]:{};
+    const Q={f:at.fill??P.f,s:at.stroke??P.s,w:num(at['stroke-width'],P.w),cap:at['stroke-linecap']??P.cap,join:at['stroke-linejoin']??P.join,dash:at['stroke-dasharray']??P.dash};
+    let Mx=mjMatrix(at.transform);Mx=mjMul(M,Mx);
+    const kids=()=>{for(let i=2;i<n.length;i++) if(typeof n[i]!=='string') walk(n[i],Mx,Q,false);};
+    switch(tag){
+      case 'g': kids();break;
+      case 'svg': {
+        if(root){kids();break;}
+        const sx=num(at.x,0),sy=num(at.y,0),w=num(at.width,undefined),h=num(at.height,undefined);
+        let N=mjMul(Mx,[1,0,0,1,sx,sy]);
+        if(w!==undefined&&h!==undefined){
+          if(w<=0||h<=0) break;
+          const c0={...cur};
+          body+='q\n'+svgPathOps(arcRect(sx,sy,w,h,0,0),1,0,0,Mx)+'W n\n';
+          if(at.viewBox!==undefined){
+            const vb=String(at.viewBox).trim().split(/[\s,]+/).map(Number);
+            if(vb.length!==4||vb.some(v=>!isFinite(v))||vb[2]<=0||vb[3]<=0) throw MJ_BAD;
+            const par=String(at.preserveAspectRatio||'xMidYMid meet').trim().split(/\s+/),al=par[0];
+            let kx=w/vb[2],ky=h/vb[3],ax=0,ay=0;
+            if(al!=='none'){
+              const s=par[1]==='slice'?Math.max(kx,ky):Math.min(kx,ky);
+              kx=ky=s;
+              const mx=/x(Min|Mid|Max)/.exec(al),my=/Y(Min|Mid|Max)/.exec(al);
+              ax=mx&&mx[1]==='Mid'?(w-vb[2]*s)/2:mx&&mx[1]==='Max'?w-vb[2]*s:0;
+              ay=my&&my[1]==='Mid'?(h-vb[3]*s)/2:my&&my[1]==='Max'?h-vb[3]*s:0;
+            }
+            N=mjMul(mjMul(mjMul(N,[1,0,0,1,ax,ay]),[kx,0,0,ky,0,0]),[1,0,0,1,-vb[0],-vb[1]]);
+          }
+          const save=Mx;Mx=N;kids();Mx=save;
+          body+='Q\n';cur=c0;
+        }else{const save=Mx;Mx=N;kids();Mx=save;}
+        break;
+      }
+      case 'path': if(typeof at.d!=='string') throw MJ_BAD;draw(at.d,Mx,Q,true);break;
+      case 'rect': {
+        const x0=num(at.x,0),y0=num(at.y,0),w=num(at.width,0),h=num(at.height,0);
+        if(w<=0||h<=0) break;
+        let rx=num(at.rx,undefined),ry=num(at.ry,undefined);
+        if(rx===undefined) rx=ry;if(ry===undefined) ry=rx;
+        rx=Math.min(Math.max(rx||0,0),w/2);ry=Math.min(Math.max(ry||0,0),h/2);
+        draw(arcRect(x0,y0,w,h,rx,ry),Mx,Q,true);break;
+      }
+      case 'ellipse': case 'circle': {
+        const cx=num(at.cx,0),cy=num(at.cy,0),rx=tag==='circle'?num(at.r,0):num(at.rx,0),ry=tag==='circle'?rx:num(at.ry,0);
+        if(rx<=0||ry<=0) break;
+        draw(`M${cx+rx} ${cy}A${rx} ${ry} 0 1 0 ${cx-rx} ${cy}A${rx} ${ry} 0 1 0 ${cx+rx} ${cy}Z`,Mx,Q,true);break;
+      }
+      case 'line': draw(`M${num(at.x1,0)} ${num(at.y1,0)}L${num(at.x2,0)} ${num(at.y2,0)}`,Mx,Q,false);break;
+      case 'polyline': case 'polygon': {
+        const v=String(at.points||'').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+        if(v.length<4||v.length%2||v.some(q=>!isFinite(q))) break;
+        let d='M'+v[0]+' '+v[1];for(let i=2;i<v.length;i+=2) d+='L'+v[i]+' '+v[i+1];
+        draw(d+(tag==='polygon'?'Z':''),Mx,Q,true);break;
+      }
+      case 'title': break;
+      case 'text': {
+        const s=n.slice(2).filter(c=>typeof c==='string').join('');
+        const fc=Q.f==='none'?null:paintOf(Q.f);
+        if(!s||!fc) break;
+        const px=Mx[0]*num(at.x,0)+Mx[2]*num(at.y,0)+Mx[4],py=Mx[1]*num(at.x,0)+Mx[3]*num(at.y,0)+Mx[5],fs=num(at['font-size'],1000)*Math.abs(Mx[3]);
+        if(!(fs>0)||!isFinite(px+py)) throw MJ_BAD;
+        const v=String(at['data-variant']||''),wt=String(at['font-weight']||''),stl=String(at['font-style']||'');
+        texts.push({s,x:px,y:py,fs,bold:/bold/.test(v)||wt==='bold'||wt==='bolder'||+wt>=600,italic:/italic/.test(v)||stl==='italic'||stl==='oblique',
+          fam:/monospace/.test(v)?'monospace':/sans-serif/.test(v)?'sans-serif':at['font-family']||'serif',fill:fc});
+        const wd=[...s].length*fs*0.5;
+        grow(px,py-fs*0.8);grow(px+wd,py+fs*0.2);
+        break;
+      }
+      default: throw MJ_BAD;
+    }
+  };
+  try{
+    walk(tree,[k,0,0,k,x,y],{f:'currentColor',s:'currentColor',w:0,cap:'butt',join:'miter',dash:'none'},true);
+  }catch(e){if(e===MJ_BAD) return fail;throw e;}
+  const ops=body?'q\n'+body+'Q\n':'';
+  if(/NaN|Infinity/.test(ops)||texts.some(t=>!isFinite(t.x+t.y+t.fs))) return fail;
+  return {ops,texts,box:bx0<=bx1?[bx0,by0,bx1,by1]:null,bad:false};
+}
 /* The layout of a text with formulas (pure): lines as slices of the text, and per line its visible segments, its extra space above and
    below (a tall or deep formula), its box top y and height hs. segs are mathSegs(text); M is {w(s), box(seg)->{entry,state}, am}.
    A paragraph without a formula or a `\$` is wrapped by wrapPara, so it matches the plain layout; the others wrap in units: words

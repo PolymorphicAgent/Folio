@@ -531,7 +531,7 @@ Group 2, layout and screen:
     - a page with an inline formula, a display formula, an error and a waiting formula.
 
 Group 3, saving:
-- [ ] 3a **mathOps** (pure, M13). Unit rows on mjClean(raw).t of the fixtures:
+- [x] 3a **mathOps** (pure, M13). Unit rows on mjClean(raw).t of the fixtures:
   - no NaN;
   - `box` near the viewBox times k at (x,y);
   - a clip for each nested svg;
@@ -603,10 +603,11 @@ Wrap-up:
 - **2a:** `mathLayout(o,segs,maxW,M)` in math.js's pure block (units: tokens, `\$`, formula; chunks glue a formula to its punctuation; a chunk wider than an empty line is split atom by atom, text by clusters, formulas overflow; display chunk = formula plus the spaces after it, flushed before and after). Returned segs carry `src` (the span with its delimiters), `tex`, `disp`, `st`, `e`; `s` only for formulas that aren't 'ok'. text.js: `layoutText`'s first line, `mathLayoutOf` (stamps: entry id, 'w' (calls MathCache.need on every call, so a retry after the 30 s window works), 'f'; `L.m=++mathLayoutSeq`), `baselineOf`, `BaseFix.want`, `caretAt`, `textQuads`. build_harness stubs (`let mathFor`, MathCache with table/needed, MathJaxLoad.off, MathEdit); about 20 unit rows after the math fixtures rows.
 - **2a check:** a long word was broken one cluster too late (mathLayout's breaker tested the piece before adding the cluster, so lines overflowed by a cluster); fixed to test piece+cluster as breakLong does, with 2 new unit rows (unit 941 passed); they failed before the fix.
 - **2b:** math.js's second half: the mkText wrapper (`o.math` while `MathPrefs.newOn`), Settings › Math (`Settings.more.unshift`), `mathSvg(e,fdx)` (createElementNS of the cleaned tree only; explicit fills and strokes through fdInv under `.fdx`), `mathBuild` (a `.ln` per layout line with `ex`/`eb` as padding, `span.mx` zero-height boxes with an absolutely placed svg, `mx-wait`/`mx-err`/`mx-off` spans), the outermost paint wrapper (key `tx._k|L.m|fdx`; forces text.js's plain rebuild when the element holds math DOM but the layout isn't a math one), `TextEdit.start` (MathEdit.src, refit to the source only when mathFor held) and `TextEdit.done` wrappers, the text panel's Math row (`button.ib.sm.mx-sw`, label "Typeset $…$ as math", aria-pressed) and the picture note from shown text only. CSS in head.html. Browser: section "Math on screen" (33 rows, all `mx`-prefixed) just before Saving PDFs, inside `if(MJNET)`. Mutations (each fails the rows meant for it): no `L.m` in the paint key, no `ex` padding, `Settings.more.push`, the switch not disabled while editing, no geometry restore in done (rotated boxes of every alignment). Screenshots (SHOTS=1; SHOTS_DIR): math-settings-1400, math-page-1400, math-page-2560 (+ -dark), math-inspector-1500, math-inspector-2560-dark, math-waiting-1400.
+- **3a:** `mathOps(tree,k,x,y,col)` and `mjMatrix` in math.js's pure block (after mjClean). Returns `{ops,texts,box,bad}`; `ops` is wrapped in `q…Q` by mathOps itself (empty string when nothing is drawn, e.g. text-only formulas such as \text{é}); colors, widths, caps and dashes are written only when they change, and restored after each nested svg's `q…Q` clip (`W n`). Fill `f`, stroke `S`, both `B`; glyph paths are `B` with width 3·k. `texts` items `{s,x,y,fs,bold,italic,fam,fill}` in frame units; text bounds in `box` are estimated (0.5 em per character). Bad input (unknown tag, bad transform, NaN, non-svg root) gives `{ops:'',texts:[],box:null,bad:true}`. 20 unit rows on the fixtures (unit 962 passed); a mutation (rotate sign, f*) fails four of them.
 
 ## Next step
 
-3a (mathOps, pure, unit rows on the fixtures), then 3b (the writer). 2b checks: unit 941 passed; browser part 1 unit 941 passed; browser part 1 627 passed in mode 3 (498 s) and 627 in mode 5 (402 s).
+3b (the writer), using mathOps(tree,k,x,y,col) from math.js's pure block. 2b checks: unit 941 passed; browser part 1 unit 941 passed; browser part 1 627 passed in mode 3 (498 s) and 627 in mode 5 (402 s).
 
 ## Gotchas
 
