@@ -1263,42 +1263,65 @@ function lineRefine(C,p,m){
    Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
    reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
 /* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the page colour around the line, bg ([r,g,b]).
-   P is the pixel that contrasts most with bg (over 60) in those columns. A pixel with a row neighbour of its own colour (within
-   6) is covered in full across (a stroke wider than the LCD filter), so its colour is the ink's. Otherwise the text may sit on
-   something that isn't the page (a highlight, a filled box): of the flat colours on P's row within 8 px of the columns (two
-   neighbouring pixels within 6, more than 12 from P's colour), the one nearest bg is what it sits on. When that isn't bg, it
-   is the background B and P is picked again on that row against it. Then a window on P's row grows from P to each side while
-   the next pixel still contrasts with B (over 12) and doesn't start a flat run of another colour, at most 6 pixels a side,
-   inside the strip: whole strokes, and not what they sit on. Per channel: sum is its ink over the window (only on P's side
-   of B) and far its largest. top is the largest sum, and D the largest far*top/sum over the channels with sum over 20% of
-   top. Every channel with ink is B plus D*sum/top, capped at full strength; one without stays B. A hex colour, or null when
-   nothing contrasts. Known limits: a stroke so thin that no channel reaches full coverage comes out lighter than it is;
-   coloured or light text that a highlight's edge touches can take some of the highlight; light text on a dark box whose
-   edge is within 0.25 em of the line takes the box's colour; and something of another colour touching the text with no
-   background pixel between (a rule, a box) can still skew it. */
+   First what the character sits on. Its flat colours are counted: its columns and 4 px each side, every row, at 16 levels a
+   channel, a pixel only when its right neighbour has the same levels (an LCD fringe is one pixel wide). Of those at least a
+   quarter as common as the commonest, the commonest that isn't bg (within 24) and that the ink stands out from is the
+   background: S, the median of its pixels, is B, and P is the pixel that contrasts most with S (over 60) on the rows where S
+   shows. The ink must be darker than S and apart from bg (over 24): a highlight or fill is lighter than the text on it, while
+   a stroke wide enough to outnumber what surrounds it is darker than that, so a stroke is never taken for the background. A
+   colour less common than bg must also show in the character's inner columns: the first or last letter of a highlighted
+   word has page white beside it, a letter beside a highlight doesn't sit on it. Without such a colour, B is bg and P the
+   pixel that contrasts most with bg (over 60) in the columns. A P with a row neighbour of its own colour (within 6) is covered
+   in full across (a stroke wider than the LCD filter), so its colour is the ink's. Otherwise a window on P's row grows from P
+   to each side while the next pixel still contrasts with B (over 12) and doesn't start a flat run of another colour (two
+   neighbouring pixels within 6, more than 12 from P's colour), at most 6 pixels a side, inside the strip: whole strokes, and
+   not what they sit on. Per channel: sum is its ink over the window (only on P's side of B) and far its largest. top is the
+   largest sum, and D the largest far*top/sum over the channels with sum over 20% of top. Every channel with ink is B plus
+   D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
+   within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
+   contrasts. Known limits: a stroke so thin that no pixel reaches the ink's colour in every channel (zooms below about 100%)
+   comes out lighter, and on a highlight it can lean to the highlight's hue (black reads dark olive on yellow at about 70%);
+   light text (about #aaaaaa and lighter) on a highlight can take the highlight's colour; light text on a darker box whose
+   edge is within 0.25 em of the line takes the box's colour; something of another colour touching the text with no
+   background pixel between (a rule, a box) can skew it; and at very small zooms (about 50%) glyphs are too faint to recover
+   the exact colour. */
 function inkColor(d,W,H,x0,x1,bg){
   const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
-  const pick=(B,ys)=>{let r=null,bd=60;for(let x=Math.max(0,x0);x<Math.min(W,x1);x++) for(const y of ys){const dd=dist(px(at(x,y)),B);if(dd>bd){bd=dd;r={x,y,c:px(at(x,y))};}}return r;};
-  const flat=(x,y)=>{const c=px(at(x,y));return (x>0&&dist(px(at(x-1,y)),c)<=6)||(x<W-1&&dist(px(at(x+1,y)),c)<=6);};
+  const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
+  if(a1<=a0) return null;
   const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
-  let B=bg,P=pick(B,[...Array(H).keys()]);
+  const all=[...Array(H).keys()],lum=c=>0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+  const pick=(B,ys)=>{let r=null,bd=60;for(let x=a0;x<a1;x++) for(const y of ys){const dd=dist(px(at(x,y)),B);if(dd>bd){bd=dd;r={x,y,c:px(at(x,y))};}}return r;};
+  const flat=(x,y)=>{const c=px(at(x,y));return (x>0&&dist(px(at(x-1,y)),c)<=6)||(x<W-1&&dist(px(at(x+1,y)),c)<=6);};
+  const bins=new Map(),qa=k=>(d[k]>>4)<<8|(d[k+1]>>4)<<4|d[k+2]>>4;
+  for(let y=0;y<H;y++) for(let x=n0;x<n1-1;x++){const k=at(x,y),q=qa(k);if(qa(k+4)!==q) continue;let e=bins.get(q);if(!e) bins.set(q,e={k:[],s:[0,0,0],in:0});e.k.push(k);e.s[0]+=d[k];e.s[1]+=d[k+1];e.s[2]+=d[k+2];if(x>a0&&x<a1-1) e.in++;}
+  const L=[...bins.values()].sort((p,q)=>q.k.length-p.k.length);
+  let B=bg,P=pick(bg,all),S=null,page=false;
+  for(const e of L){
+    if(e.k.length<0.25*L[0].k.length) break;
+    if(dist(e.s.map(v=>v/e.k.length),bg)<=24){page=true;continue;}
+    if(page&&e.in<0.15*e.k.length) continue;
+    const c=[0,1,2].map(j=>{const v=e.k.map(k=>d[k+j]).sort((p,q)=>p-q);return v[v.length>>1];});
+    const ys=all.filter(y=>{for(let x=n0;x<n1;x++) if(dist(px(at(x,y)),c)<=24) return true;return false;}),Q=pick(c,ys);
+    if(Q&&dist(Q.c,bg)>24&&lum(c)>lum(Q.c)){S=c;B=c;P=Q;break;}
+  }
   if(!P) return null;
-  if(flat(P.x,P.y)) return hex(P.c);
-  const y=P.y;
-  let F=null;const P0c=P.c;
-  for(let x=Math.max(0,x0-8);x<Math.min(W,x1+8)-1;x++){const c=px(at(x,y));if(dist(c,px(at(x+1,y)))<=6&&dist(c,P0c)>12&&(!F||dist(c,bg)<dist(F,bg))) F=c;}
-  if(F&&dist(F,bg)>24){B=F;P=pick(B,[y]);if(!P) return null;}
-  if(flat(P.x,y)) return hex(P.c);
-  const fl=(x,s)=>{const o=x+s;return o>=0&&o<W&&dist(px(at(x,y)),px(at(o,y)))<=6&&dist(px(at(x,y)),P.c)>12;};
-  const sg=[0,1,2].map(c=>Math.sign(P.c[c]-B[c])),sum=[0,0,0],far=[0,0,0],ct=x=>dist(px(at(x,y)),B);
-  let lo=P.x,hi=P.x;
-  while(P.x-lo<6&&lo>0&&ct(lo-1)>12&&!fl(lo-1,-1)) lo--;
-  while(hi-P.x<6&&hi<W-1&&ct(hi+1)>12&&!fl(hi+1,1)) hi++;
-  for(let x=lo;x<=hi;x++){const k=at(x,y);for(let c=0;c<3;c++){const e=sg[c]*(d[k+c]-B[c]);if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}}}
-  const top=Math.max(...sum);
-  let D=0;
-  for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
-  return hex([0,1,2].map(c=>{const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-B[c]:B[c]):0;return B[c]+sg[c]*e;}));
+  let res;
+  if(flat(P.x,P.y)) res=P.c;
+  else{
+    const y=P.y,fl=(x,s)=>{const o=x+s;return o>=0&&o<W&&dist(px(at(x,y)),px(at(o,y)))<=6&&dist(px(at(x,y)),P.c)>12;};
+    const sg=[0,1,2].map(c=>Math.sign(P.c[c]-B[c])),sum=[0,0,0],far=[0,0,0],ct=x=>dist(px(at(x,y)),B);
+    let lo=P.x,hi=P.x;
+    while(P.x-lo<6&&lo>0&&ct(lo-1)>12&&!fl(lo-1,-1)) lo--;
+    while(hi-P.x<6&&hi<W-1&&ct(hi+1)>12&&!fl(hi+1,1)) hi++;
+    for(let x=lo;x<=hi;x++){const k=at(x,y);for(let c=0;c<3;c++){const e=sg[c]*(d[k+c]-B[c]);if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}}}
+    const top=Math.max(...sum);
+    let D=0;
+    for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
+    res=[0,1,2].map(c=>{const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-B[c]:B[c]):0;return B[c]+sg[c]*e;});
+  }
+  if(S){const Q=pick(S,all);if(Q&&dist(res,S)<0.5*dist(Q.c,S)) res=Q.c;}
+  return hex(res);
 }
 /* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
    non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it. */
