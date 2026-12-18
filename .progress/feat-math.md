@@ -617,7 +617,7 @@ Wrap-up:
 
 ## Next step
 
-Review round 3 (rv190_r3_fixes.md): group A (R22, R23), then group B (R24 to R27), then the suites. Round 2 is done (unit 970, server 64, browser mode 3 1687 in 1545 s).
+Release prep (main session). Review round 3 is done (unit 970, server 64, browser mode 3 1688 in 1815 s at d695f10), and its Opus re-review found nothing to fix (two doc nits, applied by the main session).
 
 - **Done (review round 1, suites):** unit 970 passed; server 64 passed; browser mode 3 1684 passed, 0 failed, none skipped, math sections ran (MathJax from the CDN), 1503 s. known-failures.json stays {}. testing.md counts and time updated; docs checked against the round (already matched). Mode 5 runs at the release.
 
