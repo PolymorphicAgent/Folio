@@ -522,7 +522,7 @@ function refitMath(want){
     if(pg.size){if(TextEdit.on) TextEdit.style();Overlay.update();}
   }catch(e){}
 }
-bus.on('doc',()=>refitMath());
+bus.on('doc',()=>{refitMath();MathCache.restand();});
 bus.on('restore',()=>refitMath());
 bus.on('reset',()=>{MathEdit.src=null;try{MathPrev.unlisten();}catch(e){}});
 {const ap0=Backup.applyPrefs;Backup.applyPrefs=function(){const r=ap0.apply(this,arguments);try{MathPrefs.reread();}catch(e){}return r;};}
@@ -537,16 +537,17 @@ function mjRace(p,ms){
 /* MathJax is fetched only when a formula needs it (MathCache.need), as text with an abort, and run once from a blob: script.
    A hung network can make one address wait 20 s, so a total failure can take 40 s. A second copy of MathJax breaks it for the
    page (it throws, and typesetting hangs), so once a copy has run and isn't ready, math stays off for the session. A failure
-   is remembered for 30 s (`win`): the formulas show as typed, then they ask again. */
+   is remembered for 30 s (`win`): the formulas show as typed, then they ask again. Startup gets at least 5 s after the fetch, so a
+   hung address can take up to 5 s past its 20 s; a startup that finishes after the wait gave up turns math back on. */
 const MathJaxLoad={
   p:null,failAt:0,win:30000,ms:20000,timer:0,toasted:false,dead:false,cfg:false,
   ready(){const M=window.MathJax;return !!M&&typeof M.tex2svgPromise==='function';},
   /* true while formulas show as typed because MathJax can't be had now */
-  off(){return this.dead||(this.failAt>0&&Date.now()-this.failAt<this.win);},
+  off(){return !this.ready()&&(this.dead||(this.failAt>0&&Date.now()-this.failAt<this.win));},
   get(){
     if(this.ready()) return Promise.resolve(window.MathJax);
     if(this.off()) return Promise.reject(new Error('off'));
-    if(!this.p) this.p=this.load().then(m=>{this.toasted=false;return m;},e=>{this.fail();throw e;});
+    if(!this.p) this.p=this.load().then(m=>{this.toasted=false;MathCache.restand();return m;},e=>{this.fail();throw e;});
     return this.p;
   },
   async load(){
@@ -568,7 +569,11 @@ const MathJaxLoad={
       try{
         await new Promise((ok,bad)=>{const s=document.createElement('script');s.src=u;s.onload=()=>{s.remove();ok();};s.onerror=()=>{s.remove();bad(new Error('script'));};document.head.append(s);});
       }catch(e){continue;}finally{URL.revokeObjectURL(u);}
-      try{await mjRace(Promise.resolve(window.MathJax.startup.promise),Math.max(1000,this.ms-(Date.now()-t0)));}catch(e){}
+      const sp=Promise.resolve(window.MathJax.startup.promise);
+      try{await mjRace(sp,Math.max(5000,this.ms-(Date.now()-t0)));}catch(e){
+        /* startup finishing after the wait gave up: math comes back (no second toast) */
+        sp.then(()=>{if(this.ready()&&(this.dead||this.failAt)){this.dead=false;this.failAt=0;this.p=null;MathCache.refitMissing();MathCache.restand();}},()=>{});
+      }
       if(this.ready()) return window.MathJax;
       break;
     }
@@ -653,9 +658,10 @@ function mjTimeout(){return {err:'Folio couldn’t typeset this formula.',tr:1};
    tree), {err} (a TeX error or a formula Folio can't draw: kept), or {err,tr:1} (MathJax threw or didn't answer: this session
    only). Not on App, not in History: a formula is typeset again when it's missing. */
 const MathCache={
-  seq:0,map:new Map(),old:new Map(),prev:new Map(),queue:[],queued:new Map(),running:false,landed:new Set(),landedPrev:false,lt:0,
+  seq:0,map:new Map(),ld:new Map(),prev:new Map(),queue:[],queued:new Map(),running:false,landed:new Set(),landedPrev:false,lt:0,
   /* the entry for a formula; preview lookups see the preview entries too, other lookups promote one into the main map; an entry
-     of an older MathJax_V with the same tree format stands in until the new one lands */
+     of the document in front, kept with it (a stand-in: `ld`; an older MathJax_V's with the same tree format too), stands in until
+     MathJax's own lands. Never another document's stand-in. */
   get(tex,disp,o){
     const k=mathKey(tex,disp);
     let e=this.map.get(k);
@@ -666,13 +672,17 @@ const MathCache={
       else{this.prev.delete(k);this.map.set(k,e);}
       return e;
     }
-    return this.old.get((disp?'D':'I')+'|'+tex)||null;
+    return this.standin(tex,disp);
+  },
+  standin(tex,disp){
+    const L=this.ld.get(App.docId);
+    return L?(L.cur.get(mathKey(tex,disp))||L.old.get((disp?'D':'I')+'|'+tex)||null):null;
   },
   /* queue a formula that has no entry; the queue typesets one at a time */
   need(tex,disp,o){
     const pv=!!(o&&o.preview),k=mathKey(tex,disp);
     if(this.map.has(k)||(pv&&this.prev.has(k))) return;
-    if(!pv&&this.old.has((disp?'D':'I')+'|'+tex)&&!MathJaxLoad.ready()) return;/* an older entry stands: MathJax isn't loaded just for that */
+    if(this.standin(tex,disp)&&!MathJaxLoad.ready()) return;/* a kept entry stands: MathJax isn't loaded just for that */
     const q=this.queued.get(k);
     if(q){if(!pv) q.preview=false;return;}
     const it={k,tex,disp,preview:pv};
@@ -739,6 +749,8 @@ const MathCache={
       }catch(e){}
     },30);
   },
+  /* MathJax is ready: the formulas of the document in front that show a kept entry are typeset again */
+  restand(){for(const [p,o] of mathObjs()) for(const s of mathSegs(o.text)) if(s.k==='m') this.need(o.text.slice(s.ta,s.tb),s.disp);},
   /* a failed load: nothing is waiting for MathJax any more */
   drop(){this.queue.length=0;this.queued.clear();},
   /* objects with a formula that has no entry are laid out again (they show as typed, or ask again) */
@@ -751,15 +763,18 @@ const MathCache={
       if(s.k!=='m') continue;
       const tex=o.text.slice(s.ta,s.tb),dm=s.disp?'D':'I';
       let e=this.map.get(mathKey(tex,s.disp)),key=mathKey(tex,s.disp);
-      if(!e){const ol=this.old.get(dm+'|'+tex);if(ol){e=ol;key=(ol.v||MJ_V)+'|'+dm+'|'+tex;}}
+      if(!e||e.tr){const sd=this.standin(tex,s.disp);if(sd){e=sd;key=(sd.v||MJ_V)+'|'+dm+'|'+tex;}}
       if(!e||e.tr||key in out) continue;
       out[key]=typeof e.err==='string'?{err:e.err}:{w:e.w,a:e.a,d:e.d,t:e.t};
     }
     return Object.keys(out).length?out:null;
   },
   /* the entries of a library state (untrusted: a backup can come from anywhere): each is checked on its own and skipped when wrong */
-  load(m){
+  load(m,docId){
+    if(!docId) return;
+    this.ld.delete(docId);
     if(!m||typeof m!=='object'||Array.isArray(m)) return;
+    const cur=new Map(),old=new Map();
     let n=0;
     for(const k of Object.keys(m)){
       if(++n>5000) break;
@@ -775,12 +790,15 @@ const MathCache={
           if(!c.t||c.lost.length) continue;
           ent={w,a,d,t:c.t};
         }
-        ent.id=++this.seq;
-        if(km[1]===MJ_V){if(!this.map.has(k)) this.map.set(k,ent);}
-        else{ent.v=km[1];this.old.set(km[2]+'|'+k.slice(km[0].length),ent);}
+        ent.id=++this.seq;ent.ld=true;
+        if(km[1]===MJ_V) cur.set(k,ent);
+        else{ent.v=km[1];old.set(km[2]+'|'+k.slice(km[0].length),ent);}
       }catch(x){}
     }
-  }
+    this.ld.set(docId,{cur,old});
+  },
+  /* a document closed for good: its stand-ins go */
+  forget(docId){this.ld.delete(docId);}
 };
 
 /* the typeset formulas a document keeps for offline use go into its library state (state.math), also when it is saved while parked
@@ -940,6 +958,7 @@ const MathPrev={
     if(!hit) return;
     let e=MathCache.get(hit.tex,hit.disp,{preview:true}),off=false;
     if(!e){if(MathJaxLoad.off()) off=true;else MathCache.need(hit.tex,hit.disp,{preview:true});}
+    else if(e.ld) MathCache.need(hit.tex,hit.disp,{preview:true});
     const d=$('#desk'),z=App.z,box=h('div','mx-prev');
     if(e&&e.err){box.classList.add('mx-prev-err');box.textContent=e.err;}
     else if(e){
@@ -1057,7 +1076,7 @@ async function mathBeforeBuild(pages){
   const objs=[],need=[];
   for(const p of pages) for(const o of p.objs||[]) if(mathFor(o)) objs.push(o);
   if(!objs.length) return;
-  for(const o of objs) for(const s of mathSegs(o.text)) if(s.k==='m'){const tex=o.text.slice(s.ta,s.tb);if(!MathCache.get(tex,s.disp)) need.push([tex,s.disp]);}
+  for(const o of objs) for(const s of mathSegs(o.text)) if(s.k==='m'){const tex=o.text.slice(s.ta,s.tb),e=MathCache.get(tex,s.disp);if(!e) need.push([tex,s.disp]);else if(e.ld) MathCache.need(tex,s.disp);}
   if(need.length){
     Busy.start('Typesetting math…');
     try{

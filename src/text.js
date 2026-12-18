@@ -146,7 +146,7 @@ function mathLayoutOf(o){
     if(s.k!=='m') continue;
     const tex=o.text.slice(s.ta,s.tb),e=MathCache.get(tex,s.disp);
     let st,stamp;
-    if(e){st=e.err?'err':'ok';stamp=e.id;}
+    if(e){st=e.err?'err':'ok';stamp=e.id;if(e.ld) MathCache.need(tex,s.disp);}
     else if(MathJaxLoad.off()){st='off';stamp='f';}
     else{st='wait';stamp='w';MathCache.need(tex,s.disp);}
     info.set(s.a,{entry:e||null,state:st});stamps.push(stamp);

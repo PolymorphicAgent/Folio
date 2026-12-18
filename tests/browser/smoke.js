@@ -8978,6 +8978,34 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     ok('math failure: after the failure window the formulas are laid out again by themselves, ask again, and are typeset once MathJax can be had',mxnR0>=2&&mxnBack&&mxnF2.__req.length>mxnR0&&mxnT2===1,[mxnR0,mxnF2.__req.length,mxnBack,mxnT2]);
     ok('math failure: no page error',!errs.length&&await mxnF2.evaluate(()=>__f.FbErr.list.length)===0,errs);
     await mxnF2.close();
+    /* a document's kept entries are its own stand-ins (R1), and a kept older entry is typeset again once MathJax is loaded; a late MathJax turns math back on (R2) */
+    const mxnR=await mxnOpen();
+    await mxnR.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    const mxnRa=await mxnR.evaluate(async()=>{
+      const C=__fM.MathCache,ok1={w:7,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},F='1{,}000',A=__f.App.docId;
+      C.load({[__fM.mathKey(F,false)]:ok1},A);/* what opening document A would keep */
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const B=__f.App.docId,p=__f.App.pages[0],o=__fi.mkText(p,'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      const first=C.get(F,false);
+      for(let i=0;i<400&&!C.map.get(__fM.mathKey(F,false));i++) await new Promise(r=>setTimeout(r,25));
+      const e=C.map.get(__fM.mathKey(F,false)),k=C.kept();
+      return {diff:A!==B,first:first&&first.w,w:e&&e.w,kw:k&&k[__fM.mathKey(F,false)]&&k[__fM.mathKey(F,false)].w,mine:C.ld.has(A)};});
+    ok('math kept: another document’s kept entry never stands in for this document’s formula (it is typeset, and the document keeps its own)',mxnRa.diff&&mxnRa.first===null&&mxnRa.w>0&&mxnRa.w!==7&&mxnRa.kw===mxnRa.w&&mxnRa.mine,mxnRa);
+    const mxnRb=await mxnR.evaluate(async()=>{
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const C=__fM.MathCache,F='q_7',old='3.1.0/svg/t1|I|'+F,ok1={w:9,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},D=__f.App.docId;
+      const rdy=__fM.MathJaxLoad.ready();
+      C.load({[old]:ok1},D);
+      const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      const first=C.get(F,false),before=Object.keys(C.kept()||{});
+      for(let i=0;i<400&&!C.map.get(__fM.mathKey(F,false));i++) await new Promise(r=>setTimeout(r,25));
+      const e=C.map.get(__fM.mathKey(F,false)),after=Object.keys(C.kept()||{});
+      return {rdy,first:first&&first.w,before,w:e&&e.w,after,cur:__fM.mathKey(F,false)};});
+    ok('math kept: an older kept entry stands while MathJax isn’t needed for it, is typeset again once MathJax is loaded, and the document then keeps the current one',mxnRb.rdy&&mxnRb.first===9&&mxnRb.before[0]==='3.1.0/svg/t1|I|q_7'&&mxnRb.w>0&&mxnRb.w!==9&&mxnRb.after.join()===mxnRb.cur,mxnRb);
+    const mxnRc=await mxnR.evaluate(async()=>{const L=__fM.MathJaxLoad,C=__fM.MathCache;L.dead=true;const off=L.off();C.need('r2_z^3',false);
+      for(let i=0;i<400&&!C.get('r2_z^3',false);i++) await new Promise(r=>setTimeout(r,25));L.dead=false;return {off,got:!!C.get('r2_z^3',false)};});
+    ok('math failure: once MathJax is ready, math is never off (a late startup turns it back on)',mxnRc.off===false&&mxnRc.got,mxnRc);
+    await mxnR.close();
   }else if(!skips.includes('Math kept for offline use (no network for MathJax)')) skips.push('Math kept for offline use (no network for MathJax)');
   /* ----- Stage 7 part 2a: several documents open at once; then the fixes after part 1 (user reports) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
