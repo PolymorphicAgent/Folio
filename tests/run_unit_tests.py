@@ -1891,7 +1891,8 @@ LATER.push((async()=>{
  run(()=>{MathCache.table.set('I|bad',{err:'Missing close brace',id:++MathCache.seq});ent('nan',NaN,1,0);
   const o=MO('p $x\ny$ $bad$ $nan$ q',{auto:true}),L=layoutText(o),g=L.segs[0].filter(s=>s.k==='m');
   ok('math layout: waiting, error and non-finite formulas are laid out as their shown string, a newline shown as a space',g.map(s=>s.st).join()==='wait,err,err'&&g[0].s==='$x y$'&&g[0].w===25&&g[1].s==='$bad$'&&g[1].e.err==='Missing close brace'&&g[2].s==='$nan$'&&L.lines[0]==='p $x\ny$ $bad$ $nan$ q'&&L.ex[0]===0,[g,L.lines]);
-  ok('math layout: a waiting formula asks the cache for it, once per layout call',MathCache.needed.includes('I|x\ny')||MathCache.needed.some(k=>/x\ny/.test(k)),MathCache.needed);
+  MathCache.needed.length=0;layoutText(o);layoutText(o);/* the second call is a layout-cache hit */
+  ok('math layout: a waiting formula asks the cache for it on every layout call, a layout-cache hit too (twice in two calls)',MathCache.needed.filter(k=>k==='I|x\ny').length===2,MathCache.needed);
   MathJaxLoad.off=()=>true;LayoutCache.clear();const L2=layoutText(o);ok('math layout: with MathJax unavailable a formula is off and nothing is asked',L2.segs[0].filter(s=>s.k==='m')[0].st==='off',L2.segs[0]);});
  run(()=>{ent('xy',2,0.8,0);
   const o=MO('ab $xy$ cd cost \\$5 now'),L=layoutText(o);o.h=L.H;
