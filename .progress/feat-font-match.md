@@ -355,9 +355,11 @@ The re-review of round 5 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 - [x] R34 one list of six limits (inkColor's comment, text-and-fonts.md line 9) and the paragraph's sentence on small black text; status.md line 65
 - [x] R35 ecEdit draws each row's canvas at its zoom (z/4 then z, wait for the scale) and logs the scale charColors read; comments; ec8's reload only if needed; per row and copy (rounds 3, 4, 5 and HEAD) the read scale and colour in the commit message; testing.md line 51
 - [x] R36 round 5's group B line corrected
-- [ ] Suites (unit 883, server 64, browser about 1614 in mode 3) and testing.md's counts
+- [x] Suites (unit 883, server 64, browser about 1614 in mode 3) and testing.md's counts
 - Done, round 6 group A (R33, R34): editColorAt and thinBlack verbatim; charColors sets bg and em on its array (EditKeep keeps the same array; keepLine is the only caller); 8 unit rows (unit 883); rows 1 and 2 (and the olive row) fail on 98145fc's editColorAt, the rest pass on both; one list of six limits in inkColor, text-and-fonts.md and status.md. Browser ec1 proof is R35's.
 - Done, round 6 group B (R35, R36): ecEdit zooms to z/4, then z, and waits for canvas.width/p.w within 0.02 of z*dpr; a wrapper on window.charColors records the read scale, returned as s; comments on (a) and ec8 removed, ec8's reload dropped (it passes without). Scratch copies of rounds 3, 4, 5 and HEAD, read scale and colour (round 3 / 4 / 5 / HEAD): ec1 0.709 #472737 / #472737 / #472737 / #000000; ec2 0.709 black on all; ec3b 1 #c80000 / #cc0000 / #cc0000 / #cc0000; ec7 0.709 black on all (guard); (a) 0.709 #000000 / #ffff00 / #000000 / #000000; ec7b 1 black on all (guard); (b) 1 #e6e500 / #000000 / #000000 / #000000; (c) 1 #808000 / #ffff00 / #807c80 / #807c80; ec8 0.709 #7a8000 / #ffff00 / #788082 / #788082. Fails: round 3 ec1, (b), (c), ec8; round 4 ec1, (a), (c), ec8; round 5 ec1 only; HEAD none. Scratch copies are in the scratchpad (feat-font-match-r35). R36 line corrected.
 
+- Suites re-run after round 6 (own logs): unit 883 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1614 passed, 0 failed, 1494 s; no skips in the log, so the Google Fonts rows ran; known-failures.json is {}. Docs checked against R33 to R35: text-and-fonts.md, status.md, testing.md already match (testing.md counts 883 and 1614 in about 1494 s); files.md now names thinBlack in the Edit colours block.
+
 ## Next step
-Review round 6 (rv170_r6_fixes.md): group A done; group B (R35, R36), then the suites.
+Opus re-review of the fix round (main session)
