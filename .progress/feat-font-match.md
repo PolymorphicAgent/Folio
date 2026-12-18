@@ -361,5 +361,13 @@ The re-review of round 5 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 
 - Suites re-run after round 6 (own logs): unit 883 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1614 passed, 0 failed, 1494 s; no skips in the log, so the Google Fonts rows ran; known-failures.json is {}. Docs checked against R33 to R35: text-and-fonts.md, status.md, testing.md already match (testing.md counts 883 and 1614 in about 1494 s); files.md now names thinBlack in the Edit colours block.
 
+## Review round 7
+The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r6_review.json) found that dark navy, green, red and blue-grey words turn black on small-text edits (R37: one letter reading darker than the ink sets thinBlack off); the limits say coloured text keeps its reading (R38); ecEdit's quarter-zoom step and read scale are assumed, not checked (R39, hardening). The findings and the main session's decisions are in its scratchpad file rv170_r7_fixes.md (a copy is in helpers/). R37's editColorAt and thinBlack are tested code in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r7_editColor.js and its unit row is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r7_rows.js: copy both verbatim.
+- [ ] R37 editColorAt and thinBlack (with the comment above them) replaced verbatim by v170_r7_editColor.js: the edit takes the word's strongest reading, not black
+- [ ] R37 unit row (v170_r7_rows.js after round 6's 'ill' row); shown failing on 97bab9a's editColorAt; round 6's 8 rows unchanged and passing
+- [ ] R38 limit (1) reworded in inkColor's comment and text-and-fonts.md line 9 (same words), the paragraph's small-text sentence; status.md line 65 checked
+- [ ] R39 ecEdit waits for the quarter-zoom canvas (waitForFunction, caught) and every row's check requires its read scale; shown biting with the z/4 step removed in a scratch copy; testing.md line 51
+- [ ] Suites (unit 884, server 64, browser 1614 in mode 3) and testing.md's counts
+
 ## Next step
-Opus re-review of the fix round (main session)
+Review round 7 (rv170_r7_fixes.md): group A (R37, R38), then group B (R39), then the suites.
