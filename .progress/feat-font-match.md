@@ -323,12 +323,14 @@ The re-review of round 2 (helpers/v170_rereview2.md in the main session's folder
 The re-review of round 3 (helpers/v170_rereview3.md in the main session's folder) found one must-fix and two nits. The findings and the main session's decisions are in its scratchpad file rv170_r4_fixes.md (the fix agents get its path; a copy is in helpers/). R27's inkColor is given there as tested code.
 - [x] R28 retitle the first boldreg row (keepLine's adopt starts a second, also partial, run; nothing is applied late; the late path is the next block's)
 - [x] R29 `lr` null-safe: `return res?{part:res.partial===true,top:res.rows[0]?.id}:{none:true};`
-- [ ] R27 inkColor: full-strength strokes; what the text sits on (the flat colour on P's row nearest bg); the window stops at a flat run of another colour; the comment's known limits
-- [ ] R27 unit rows (11, given in the Decision; all fail on round 3's inkColor), editcolor.pdf's two highlight lines, three browser rows (black at ECZ and at zoom 1, grey at ECZ) with round 3's values in the commit message
-- [ ] R27 docs: text-and-fonts.md's edit-colours paragraph, status.md if it lists the limits
-- [ ] Suites (unit, server, browser mode 3) and testing.md's counts
+- [x] R27 inkColor: full-strength strokes; what the text sits on (the flat colour on P's row nearest bg); the window stops at a flat run of another colour; the comment's known limits
+- [x] R27 unit rows (11, given in the Decision; all fail on round 3's inkColor), editcolor.pdf's two highlight lines, three browser rows (black at ECZ and at zoom 1, grey at ECZ) with round 3's values in the commit message
+- [x] R27 docs: text-and-fonts.md's edit-colours paragraph, status.md if it lists the limits
+- [x] Suites (unit 871, browser part 2 866; server untouched) and testing.md's counts
 
 - Round 4 group A (R28, R29) done: the first boldreg row retitled; `lr` null-safe (a null done now fails the late-path row by name). Test-only changes, so no mutation proof beyond reading; browser part 2: 863 passed, 0 failed.
 
+- Round 4 group B (R27) done: inkColor replaced by the Decision's code (what the text sits on, full-strength strokes, window stops at a flat run); 11 unit rows (871 passed); editcolor.pdf got two highlight lines; browser rows black at ECZ and zoom 1, grey at ECZ (fresh load, since after an edit/undo the canvas can stay 1x, where a 2 px grey stem reads as flat: added as a known limit in text-and-fonts.md). On round 3's code only the grey row failed (#807b00, yellow); the two black rows pass on both (the black word's strokes are wide enough in the real render), so they are guards and the thin-black case is held by the unit rows. Browser part 2: 866 passed with the fix. testing.md 871 / 1611.
+
 ## Next step
-Review round 4: group B (R27). The decisions are in the main session's scratchpad rv170_r4_fixes.md.
+Review round 4 done; the main session re-runs the full suites.

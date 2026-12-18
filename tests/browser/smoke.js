@@ -4021,6 +4021,18 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('edit colours: an edit near the line\'s first, thin letter (lilt to list) is black',d5.max<=40,[ec5,d5]);
   const ec6=await ecEdit('^lilt is',3,'silt is the first word',1),d6=ecDark(ec6.color);
   ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',d6.max<=40,[ec6,d6]);
+  const ec7=await ecEdit('^A highlighted',40,'A highlighter word sits here.',ECZ),d7=ecDark(ec7.color);
+  ok('edit colours: an edit of black text on a yellow highlight (highlighted to highlighter) is black, not yellow',d7.max<=40,[ec7,d7]);
+  const ec7b=await ecEdit('^A highlighted',40,'A highlighter word sits here.',1),d7b=ecDark(ec7b.color);
+  ok('edit colours: the same at zoom 1 is black',d7b.max<=40,[ec7b,d7b]);
+  /* grey text on a yellow highlight, on a fresh load (after an edit and its undo the canvas can stay at 1x, where a 2 px grey stem reads as the flat background: a known limit, text-and-fonts.md) */
+  await pEC.goto('http://127.0.0.1:'+HP+'/index.html');await pEC.waitForFunction(()=>window.__f);
+  const [fcEC8]=await Promise.all([pEC.waitForEvent('filechooser'),pEC.click('#hmain .tile[data-act="open"]')]);
+  await fcEC8.setFiles(path.join(D7,'editcolor.pdf'));
+  await pEC.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
+  const ec8=await ecEdit('^A grey marked',60,'A grey masked word here.',ECZ),d8=ecDark(ec8.color);
+  ok('edit colours: an edit of grey text on a yellow highlight (marked to masked) is grey, not yellow',d8.v.every(x=>Math.abs(x-128)<=28)&&d8.spread<=24,[ec8,d8]);
   await pEC.close();
   /* ----- More export: page images, the text, and every image ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

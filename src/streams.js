@@ -1262,36 +1262,43 @@ function lineRefine(C,p,m){
 /* ===== Edit colours (pure, unit-tested) =====
    Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
    reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
-/* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the background bg ([r,g,b]): the most contrasting pixel P
-   (contrast over 60), then a window on P's row that grows from P to each side while the next pixel still contrasts with bg
-   (over 12, at most 6 pixels a side, inside the strip). It stops at the first background pixel, so it holds whole strokes: the
-   LCD filter spreads each stroke so that every channel's ink, summed over the stroke, is about the same share of the stroke's
-   colour, even when no single pixel has a channel at full strength, and two strokes that share a pixel are both taken whole.
-   Per channel: sum is its ink over the window (only on P's side of bg) and far its largest. top is the largest sum, and D the
-   largest far*top/sum over the channels with sum over 20% of top (the share only keeps a weak channel out of that choice).
-   Every channel with ink is bg plus D*sum/top, capped at full strength; one without stays bg. A weak channel is scaled, not
-   dropped. A hex colour, or null when nothing contrasts. Known limit: something of another colour touching the text with no
-   background pixel between (a rule, a box, a word in another colour) can still skew it, and a stroke so thin that no channel
-   reaches full coverage comes out lighter than it is. */
+/* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the page colour around the line, bg ([r,g,b]).
+   P is the pixel that contrasts most with bg (over 60) in those columns. A pixel with a row neighbour of its own colour (within
+   6) is covered in full across (a stroke wider than the LCD filter), so its colour is the ink's. Otherwise the text may sit on
+   something that isn't the page (a highlight, a filled box): of the flat colours on P's row within 8 px of the columns (two
+   neighbouring pixels within 6, more than 12 from P's colour), the one nearest bg is what it sits on. When that isn't bg, it
+   is the background B and P is picked again on that row against it. Then a window on P's row grows from P to each side while
+   the next pixel still contrasts with B (over 12) and doesn't start a flat run of another colour, at most 6 pixels a side,
+   inside the strip: whole strokes, and not what they sit on. Per channel: sum is its ink over the window (only on P's side
+   of B) and far its largest. top is the largest sum, and D the largest far*top/sum over the channels with sum over 20% of
+   top. Every channel with ink is B plus D*sum/top, capped at full strength; one without stays B. A hex colour, or null when
+   nothing contrasts. Known limits: a stroke so thin that no channel reaches full coverage comes out lighter than it is;
+   coloured or light text that a highlight's edge touches can take some of the highlight; light text on a dark box whose
+   edge is within 0.25 em of the line takes the box's colour; and something of another colour touching the text with no
+   background pixel between (a rule, a box) can still skew it. */
 function inkColor(d,W,H,x0,x1,bg){
-  let bk=-1,bd=60,by=0,bx=0;
-  for(let x=Math.max(0,x0);x<Math.min(W,x1);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;bk=k;by=y;bx=x;}}
-  if(bk<0) return null;
-  const sg=[0,1,2].map(c=>Math.sign(d[bk+c]-bg[c])),sum=[0,0,0],far=[0,0,0],ct=x=>{const k=(by*W+x)*4;return Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);};
-  let lo=bx,hi=bx;
-  while(bx-lo<6&&lo>0&&ct(lo-1)>12) lo--;
-  while(hi-bx<6&&hi<W-1&&ct(hi+1)>12) hi++;
-  for(let x=lo;x<=hi;x++) for(let c=0;c<3;c++){
-    const e=sg[c]*(d[(by*W+x)*4+c]-bg[c]);
-    if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}
-  }
+  const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
+  const pick=(B,ys)=>{let r=null,bd=60;for(let x=Math.max(0,x0);x<Math.min(W,x1);x++) for(const y of ys){const dd=dist(px(at(x,y)),B);if(dd>bd){bd=dd;r={x,y,c:px(at(x,y))};}}return r;};
+  const flat=(x,y)=>{const c=px(at(x,y));return (x>0&&dist(px(at(x-1,y)),c)<=6)||(x<W-1&&dist(px(at(x+1,y)),c)<=6);};
+  const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+  let B=bg,P=pick(B,[...Array(H).keys()]);
+  if(!P) return null;
+  if(flat(P.x,P.y)) return hex(P.c);
+  const y=P.y;
+  let F=null;const P0c=P.c;
+  for(let x=Math.max(0,x0-8);x<Math.min(W,x1+8)-1;x++){const c=px(at(x,y));if(dist(c,px(at(x+1,y)))<=6&&dist(c,P0c)>12&&(!F||dist(c,bg)<dist(F,bg))) F=c;}
+  if(F&&dist(F,bg)>24){B=F;P=pick(B,[y]);if(!P) return null;}
+  if(flat(P.x,y)) return hex(P.c);
+  const fl=(x,s)=>{const o=x+s;return o>=0&&o<W&&dist(px(at(x,y)),px(at(o,y)))<=6&&dist(px(at(x,y)),P.c)>12;};
+  const sg=[0,1,2].map(c=>Math.sign(P.c[c]-B[c])),sum=[0,0,0],far=[0,0,0],ct=x=>dist(px(at(x,y)),B);
+  let lo=P.x,hi=P.x;
+  while(P.x-lo<6&&lo>0&&ct(lo-1)>12&&!fl(lo-1,-1)) lo--;
+  while(hi-P.x<6&&hi<W-1&&ct(hi+1)>12&&!fl(hi+1,1)) hi++;
+  for(let x=lo;x<=hi;x++){const k=at(x,y);for(let c=0;c<3;c++){const e=sg[c]*(d[k+c]-B[c]);if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}}}
   const top=Math.max(...sum);
   let D=0;
   for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
-  return '#'+[0,1,2].map(c=>{
-    const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-bg[c]:bg[c]):0;
-    return Math.max(0,Math.min(255,Math.round(bg[c]+sg[c]*e))).toString(16).padStart(2,'0');
-  }).join('');
+  return hex([0,1,2].map(c=>{const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-B[c]:B[c]):0;return B[c]+sg[c]*e;}));
 }
 /* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
    non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it. */

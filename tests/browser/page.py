@@ -90,7 +90,16 @@ c.drawString(72, H - 100, 'Revenue grew twelve percent compared with the same pe
 c.drawString(72, H - 160, 'The alert word is '); c.setFillColorRGB(0.8, 0, 0); c.drawString(72 + c.stringWidth('The alert word is ', 'Helvetica', 13), H - 160, 'colored'); c.setFillColorRGB(0, 0, 0)
 c.drawString(72 + c.stringWidth('The alert word is colored', 'Helvetica', 13), H - 160, ' here today.');
 c.setFillColorRGB(0.5, 0.5, 0.5); c.drawString(72, H - 220, 'ill will fill hill'); c.setFillColorRGB(0, 0, 0)  # grey text full of tight pairs of stems
-c.drawString(72, H - 260, 'lilt is the first word'); c.save()  # a thin first letter
+c.drawString(72, H - 260, 'lilt is the first word')  # a thin first letter
+def hl(y, pre, word, post, grey):  # a word on a yellow rectangle that covers only the text height, so the line's ring stays page white
+    x = 72 + c.stringWidth(pre, 'Helvetica', 13); w = c.stringWidth(word, 'Helvetica', 13)
+    c.setFillColorRGB(1, 1, 0); c.rect(x, y - 0.21 * 13, w, 0.93 * 13, fill=1, stroke=0)
+    c.setFillColorRGB(0, 0, 0); c.drawString(72, y, pre)
+    c.setFillColorRGB(*grey); c.drawString(x, y, word)
+    c.setFillColorRGB(0, 0, 0); c.drawString(x + w, y, post)
+hl(H - 300, 'A ', 'highlighted', ' word sits here.', (0, 0, 0))
+hl(H - 340, 'A grey ', 'marked', ' word here.', (0.5, 0.5, 0.5))
+c.save()
 c = canvas.Canvas(os.path.join(D, 'pages.pdf'))
 for n in range(1, 7):
     pw, ph = (H, W) if n == 4 else (W, H)
