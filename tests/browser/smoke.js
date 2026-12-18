@@ -3172,7 +3172,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
         past:C(P(L.pad+seg[2].x+seg[2].w+1))===f1,onLeft:C(P(L.pad+seg[0].x+1))===0,onRight:C(P(L.pad+seg[0].x+seg[0].w-1))===b1,atEnd:C(P(endpx+30))===t.length};},mxcId);
     ok('math on screen: a found range after a formula starts at the drawn text (1 px), and one inside the TeX takes the whole formula',Math.abs(mxcQ.left)<1&&mxcQ.formula.every(d=>Math.abs(d)<1)&&mxcQ.inner.every(d=>Math.abs(d)<1),mxcQ);
     ok('math on screen: a click past the formula puts the caret after $…$, and on a formula it goes to the nearer end',mxcQ.past&&mxcQ.onLeft&&mxcQ.onRight&&mxcQ.atEnd,mxcQ);
-    const mxcT1=await mxsAdd(mxc,'x $x^2$ tail',{y:260,x:600,pad:4,bg:'#ffff99',bd:'#cc0000',bw:2}),mxcT2=await mxsAdd(mxc,'x $x^2$ tail',{y:330,x:600,pad:4,bg:'#ffffff',bd:'#000000',bw:1,ann:{txt:'',re:[]}});
+    const mxcT1=await mxsAdd(mxc,'x $x^2$ tail',{y:260,x:400,pad:4,bg:'#ffff99',bd:'#cc0000',bw:2}),mxcT2=await mxsAdd(mxc,'x $x^2$ tail',{y:330,x:400,pad:4,bg:'#ffffff',bd:'#000000',bw:1,ann:{txt:'',re:[]}});
     await mxsWait(mxc,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),[mxcT1,mxcT2]);await mxc.waitForTimeout(500);
     const mxcTq=await mxc.evaluate(ids=>ids.map(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),z=F.App.z,er=el.getBoundingClientRect(),ln=el.querySelector('.ln'),a=o.text.indexOf('tail'),q=F.textQuads(o,a,a+4)[0],
       tn=[...ln.childNodes].find(n=>n.nodeType===3&&n.textContent.includes('tail')),g=document.createRange();g.setStart(tn,tn.textContent.indexOf('tail'));g.setEnd(tn,tn.textContent.indexOf('tail')+4);

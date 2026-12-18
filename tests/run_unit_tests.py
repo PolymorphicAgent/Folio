@@ -1781,12 +1781,12 @@ LATER.push((async()=>{
  ok('mathActual: UTF-16BE with the byte order mark, a surrogate pair kept, inside the span operator',mathActualHex('$x$')==='FEFF002400780024'&&mathActualHex('é')==='FEFF00E9'&&mathActualHex('😀')==='FEFFD83DDE00'&&mathActual('$é$')==='/Span <</ActualText <FEFF002400E90024>>> BDC\n');
 }
 {const ML=(text,maxW=200)=>{const o={text,size:12,pad:2,font:'sans',w:maxW+4};return mathLayout(o,mathSegs(text),maxW,{w:s=>s.length*6,box:g=>({entry:{w:2,a:0.8,d:0.2,t:['svg',{}]},state:'ok'}),am:{A:0.8,D:0.2}});};
- const cov=L=>{let n=0;L.starts.forEach(s=>{if(s>n+0) n=-1e9;});for(let i=0;i<L.starts.length;i++){const e=i+1<L.starts.length?L.starts[i+1]:Infinity;if(!(L.starts[i]<=e)) return false;}return L.starts[0]===0;};
+ const cov=(L,t)=>L.starts[0]===0&&L.starts.every((st,i)=>{const e=st+L.lines[i].length;return i+1<L.starts.length?(L.starts[i+1]===e||(L.starts[i+1]>e&&/^\s+$/.test(t.slice(e,L.starts[i+1])))):e<=t.length&&/^\s*$/.test(t.slice(e));});
  const one=ML('$$x$$'),ind=ML('  $$x$$'),two=ML('ab\n  $$x$$');
  ok('mathLayout: an indent before a display formula adds no line, no height, and no width',ind.lines.length===1&&ind.H===one.H&&ind.widths[0]===one.widths[0]&&ind.starts[0]===0&&ind.al[0]==='center'&&ind.segs[0].every(g=>g.k==='m'),[ind.lines,ind.H,one.H,ind.segs]);
  ok('mathLayout: "ab" then an indented display formula gives two lines, starting at 0 and 3',two.lines.length===2&&two.starts.join()==='0,3'&&two.al[1]==='center',[two.lines,two.starts]);
  ok('mathLayout: spaces after a display formula, with or without a following paragraph, add no line',ML('$$x$$  ').lines.length===1&&ML('$$x$$  \nab').lines.length===2&&ML('$$x$$  ').H===one.H&&ML('ab\n$$x$$  \ncd').lines.length===3);
- ok('mathLayout: every line starts where the previous range ends or later, from 0',cov(ind)&&cov(two)&&cov(ML('  \t$$x$$ \n  $$y$$')));
+ ok('mathLayout: the lines cover the text: the first starts at 0, each next one where the previous ends or after only whitespace, and nothing but whitespace follows the last',cov(ind,'  $$x$$')&&cov(two,'ab\n  $$x$$')&&cov(ML('  \t$$x$$ \n  $$y$$'),'  \t$$x$$ \n  $$y$$')&&cov(ML('ab $$x$$ cd'),'ab $$x$$ cd'));
  const LX=(al,w,wd,pad=2,la=null)=>mathLineX({w,align:al},{pad,al:[la]},0,wd);
  ok('mathLineX: a line that fits is where center, right and left put it (as the old formulas)',LX('center',100,40)===(100-40)/2&&LX('right',100,40)===100-2-40&&LX('left',100,40)===2&&LX(undefined,100,40)===2&&LX('left',100,40,2,'center')===30);
  ok('mathLineX: a line wider than the box inner width starts at the padding, whatever the alignment',['center','right','left'].every(a=>LX(a,100,120)===2&&LX(a,100,97)===2)&&LX('left',100,120,2,'center')===2);
@@ -1891,8 +1891,8 @@ LATER.push((async()=>{
  run(()=>{MathCache.table.set('I|bad',{err:'Missing close brace',id:++MathCache.seq});ent('nan',NaN,1,0);
   const o=MO('p $x\ny$ $bad$ $nan$ q',{auto:true}),L=layoutText(o),g=L.segs[0].filter(s=>s.k==='m');
   ok('math layout: waiting, error and non-finite formulas are laid out as their shown string, a newline shown as a space',g.map(s=>s.st).join()==='wait,err,err'&&g[0].s==='$x y$'&&g[0].w===25&&g[1].s==='$bad$'&&g[1].e.err==='Missing close brace'&&g[2].s==='$nan$'&&L.lines[0]==='p $x\ny$ $bad$ $nan$ q'&&L.ex[0]===0,[g,L.lines]);
-  MathCache.needed.length=0;layoutText(o);layoutText(o);/* the second call is a layout-cache hit */
-  ok('math layout: a waiting formula asks the cache for it on every layout call, a layout-cache hit too (twice in two calls)',MathCache.needed.filter(k=>k==='I|x\ny').length===2,MathCache.needed);
+  LayoutCache.clear();MathCache.needed.length=0;layoutText(o);/* a layout-cache miss */layoutText(o);/* a hit */
+  ok('math layout: a waiting formula asks the cache for it on every layout call, a layout-cache hit too (twice in two calls: a miss, then a hit)',MathCache.needed.filter(k=>k==='I|x\ny').length===2,MathCache.needed);
   MathJaxLoad.off=()=>true;LayoutCache.clear();const L2=layoutText(o);ok('math layout: with MathJax unavailable a formula is off and nothing is asked',L2.segs[0].filter(s=>s.k==='m')[0].st==='off',L2.segs[0]);});
  run(()=>{ent('xy',2,0.8,0);
   const o=MO('ab $xy$ cd cost \\$5 now'),L=layoutText(o);o.h=L.H;

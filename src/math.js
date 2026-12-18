@@ -545,10 +545,10 @@ function mjRace(p,ms){
   return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('timeout')),ms);})]).finally(()=>clearTimeout(t));
 }
 /* MathJax is fetched only when a formula needs it (MathCache.need), as text with an abort, and run once from a blob: script.
-   A hung network can make one address wait 20 s, so a total failure can take 40 s. A second copy of MathJax breaks it for the
-   page (it throws, and typesetting hangs), so once a copy has run and isn't ready, math stays off for the session. A failure
-   is remembered for 30 s (`win`): the formulas show as typed, then they ask again. Startup gets at least 5 s after the fetch, so a
-   hung address can take up to 5 s past its 20 s; a startup that finishes after the wait gave up turns math back on. */
+   Each address gets 20 s for the fetch and startup together, and startup at least 5 s. A second copy of MathJax breaks it for
+   the page (it throws, and typesetting hangs), so once a copy has run the second address is never tried, and a total failure can
+   take about 45 s. A copy that ran but isn't ready keeps math off until its startup finishes, which turns math back on (no second
+   toast). A failure is remembered for 30 s (`win`): the formulas show as typed, then they ask again (not after a copy has run). */
 const MathJaxLoad={
   p:null,failAt:0,win:30000,ms:20000,timer:0,toasted:false,dead:false,cfg:false,
   ready(){const M=window.MathJax;return !!M&&typeof M.tex2svgPromise==='function';},
