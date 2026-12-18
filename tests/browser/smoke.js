@@ -3186,7 +3186,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),L=F.layoutText(o),d=L.segs[0].find(s=>s.k==='d');return {txt:el.textContent,w:o.w,Lw:L.W,segs:L.segs[0].map(s=>s.k).join(),caret:__fg.caretAt(o,{x:o.x+L.pad+d.x+1,y:o.y+o.h/2})===d.a};});
     ok('math on screen: \\$ shows as $ (no backslash), is a unit of its own, opens no formula, and the caret goes to its ends',mxcD.txt==='cost $5 and $6'&&mxcD.segs.includes('d')&&!mxcD.segs.includes('m')&&Math.abs(mxcD.w-mxcD.Lw)<1e-6&&mxcD.caret,mxcD);
     const mxcN=await mxc.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'x $y$ \u{1F600}',true),o2=__fi.mkText(p,'x $\\text{\u{1F600}}$',true),res={};
-      for(const t of [o,o2]){Object.assign(t,{x:300,y:620,size:24,font:'sans'});__fg.fitText(t,0,0);F.History.push('Add text');p.objs.push(t);F.objsChanged(p);}
+      for(const t of [o,o2]){Object.assign(t,{x:300,y:t===o?620:660,size:24,font:'sans'});__fg.fitText(t,0,0);F.History.push('Add text');p.objs.push(t);F.objsChanged(p);}
       await new Promise(r=>setTimeout(r,2500));
       for(const [k,t] of [['shown',o],['formula',o2]]){F.setTool('select');F.Sel.set(p.id,[t.id]);await new Promise(r=>setTimeout(r,400));res[k]=[document.querySelector('.ppi')?.textContent||'',F.layoutText(t).segs.flat().map(g=>g.st||g.k).join()];}
       return res;});
