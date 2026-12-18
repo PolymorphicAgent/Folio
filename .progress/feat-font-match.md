@@ -332,5 +332,7 @@ The re-review of round 3 (helpers/v170_rereview3.md in the main session's folder
 
 - Round 4 group B (R27) done: inkColor replaced by the Decision's code (what the text sits on, full-strength strokes, window stops at a flat run); 11 unit rows (871 passed); editcolor.pdf got two highlight lines; browser rows black at ECZ and zoom 1, grey at ECZ (fresh load, since after an edit/undo the canvas can stay 1x, where a 2 px grey stem reads as flat: added as a known limit in text-and-fonts.md). On round 3's code only the grey row failed (#807b00, yellow); the two black rows pass on both (the black word's strokes are wide enough in the real render), so they are guards and the thin-black case is held by the unit rows. Browser part 2: 866 passed with the fix. testing.md 871 / 1611.
 
+- Suites re-run after round 4 (own logs): unit 871 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1611 passed, 0 failed, 1484 s; no skips in the log, so the Google Fonts rows (R28, R29) ran; known-failures.json is {}. Docs checked against R27 to R29: text-and-fonts.md, status.md, testing.md (871; 1611 in about 1480 s) already match.
+
 ## Next step
-Review round 4 done; the main session re-runs the full suites.
+Opus re-review of the fix round (main session).
