@@ -617,7 +617,7 @@ Wrap-up:
 
 ## Next step
 
-Opus re-review of the fix round (main session). Review round 2's groups A and B and the suites are done (unit 970, server 64, browser mode 3 1687 in 1545 s); mode 5 runs at the release.
+Review round 3 (rv190_r3_fixes.md): group A (R22, R23), then group B (R24 to R27), then the suites. Round 2 is done (unit 970, server 64, browser mode 3 1687 in 1545 s).
 
 - **Done (review round 1, suites):** unit 970 passed; server 64 passed; browser mode 3 1684 passed, 0 failed, none skipped, math sections ran (MathJax from the CDN), 1503 s. known-failures.json stays {}. testing.md counts and time updated; docs checked against the round (already matched). Mode 5 runs at the release.
 
@@ -640,6 +640,14 @@ Opus re-review of the fix round (main session). Review round 2's groups A and B 
 - Done (review round 2, group A): R12 restand() returns unless math is on and MathJax ready, queues only stand-in formulas (no get() promotion); R13 get() lets a transient entry never hide a stand-in; R14 row (b) rewritten on a fresh page plus a doc-event row; R15 lim counts the 5 s startup minimum per address. Part 3: 279 passed; on the old math.js the R12 and R13 rows fail; with restand() removed from the load's then, the R14 row fails. Not provable: the bus 'doc' restand() call is redundant when MathJax is ready, because refitMath() (the doc handler's first call) refits every math object and mathLayoutOf queues stand-ins itself; the row passes without the call. The call is kept (cheap, per the decision), the row guards the behavior. Next: group B.
 - Done (review round 2, group B): R16 `cov(L,t)` is a real contiguity check (fails with emit's starts set to `at[k0].a`: 3 rows fail); R17 LayoutCache.clear() before the two counted calls (miss, then hit; fails with need skipped on a later call); R18 the Find rows' boxes at x:400 (on the page; screenshots in %TEMP%/feat-math-shots2, math-page-1500.png looked at); R19 testing.md times; R20 the MathJaxLoad comment, hosting.md, status.md (45 s); R21 decisions.md, a Kept formulas bullet in text-and-fonts.md, status.md's copied-pages gap. Unit 970 passed, browser part 1 639 passed. Next: the suites.
 - Done (review round 2, suites at a6c0fd8): unit 970 passed, 0 failed; server 64 passed, 0 failed; browser mode 3 1687 passed, 0 failed in 1545 s (no math section skipped; MathJax loaded from the CDN); known-failures {}. testing.md updated. Next step: Opus re-review of the fix round (main session).
+
+## Review round 3 (the Opus re-review of round 2, 42fca99..4b9bd81)
+
+The re-review found three should-fixes (R22, R24, R25) and three nits fixed here (R23, R26, R27). The findings and the main session's decisions are in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv190_r3_fixes.md (the review itself: C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v190_r2_review.json).
+
+- [ ] **Group A: the cache.** R22: get() lets a transient `{err,tr}` prev entry win only when there is no stand-in, restand() retries a formula whose prev entry is transient; a row next to R13's (synchronous get() checks, restand() queues it, the box draws an svg, the saved file draws it; fails on 4b9bd81). R23: R14's row (b) checks the stand-in was drawn at its width before MathJax lands (svw0>0, 9 em at size 30, w0 at least 270; fails when the stand-in isn't painted).
+- [ ] **Group B: docs and a test layout.** R24: text-and-fonts.md's need() sentence, no review-round tags in docs or src comments, R22 in the bullet. R25: model.md:76 (transient entries never hide a stand-in; restand() only while math is on; kept() skips transient entries). R26: testing.md's times agree. R27: the picture-note objects no longer overlap; screenshots re-taken and looked at.
+- [ ] **Suites:** unit, server, and the full browser suite in mode 3 (FOLIO_TIMEOUT 3000); counts and times in testing.md and Done. Mode 5 runs at the release.
 
 ## Gotchas
 
