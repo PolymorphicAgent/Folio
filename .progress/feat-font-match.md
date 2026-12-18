@@ -334,5 +334,13 @@ The re-review of round 3 (helpers/v170_rereview3.md in the main session's folder
 
 - Suites re-run after round 4 (own logs): unit 871 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1611 passed, 0 failed, 1484 s; no skips in the log, so the Google Fonts rows (R28, R29) ran; known-failures.json is {}. Docs checked against R27 to R29: text-and-fonts.md, status.md, testing.md (871; 1611 in about 1480 s) already match.
 
+## Review round 5
+The re-review of round 4 (helpers/v170_rereview4.md in the main session's folder) found one must-fix (R30) and two should-fixes (R31, R32) in edit colours; the matching checks were right. The findings and the main session's decisions are in its scratchpad file rv170_r5_fixes.md (the fix agents get its path; a copy is in helpers/). R30's inkColor is tested code in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r5_inkColor.js and its four unit rows are in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r5_rows.js: copy both verbatim.
+- [ ] R30 inkColor replaced (with its comment) by v170_r5_inkColor.js: what the character sits on from a histogram of flat colours (a quarter as common as the commonest; the page colour skipped; one less common than the page's must show in the inner columns; the ink darker than it and apart from bg; its median), the window and D as before, never near S
+- [ ] R30 unit rows: the 35 unchanged, plus the four real-strip rows (v170_r5_rows.js); (1) to (3) shown failing on 0b7ae9b's inkColor, (4) without the inner-columns condition, values in the commit message
+- [ ] R31 one list of limits (comment, text-and-fonts.md line 9, status.md line 65); the paragraph's description of inkColor rewritten; the old edge limit and 'grey at 1x' dropped
+- [ ] R32 three browser rows: (a) black at ECZ, the second 'h' of 'highlighted'; (b) black at zoom 1, its first 'i'; (c) grey at zoom 1 without a reload, the 'r' of 'marked'; each shown failing on round 4's and/or round 3's inkColor as the Decision says, canvas scale logged, values in the commit message; testing.md
+- [ ] Suites (unit 875, server 64, browser about 1614 in mode 3) and testing.md's counts
+
 ## Next step
-Opus re-review of the fix round (main session).
+Review round 5: group A (R30, R31), then group B (R32), then the suites, as the checklist "Review round 5" above says.
