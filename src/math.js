@@ -671,13 +671,14 @@ const MathCache={
   seq:0,map:new Map(),ld:new Map(),prev:new Map(),queue:[],queued:new Map(),running:false,landed:new Set(),landedPrev:false,lt:0,
   /* the entry for a formula; preview lookups see the preview entries too, other lookups promote one into the main map; an entry
      of the document in front, kept with it (a stand-in: `ld`; an older MathJax_V's with the same tree format too), stands in until
-     MathJax's own lands. Never another document's stand-in. */
+     MathJax's own lands. A transient failure (in the map or the preview entries) never hides a stand-in, and is never promoted over
+     one. Never another document's stand-in. */
   get(tex,disp,o){
     const k=mathKey(tex,disp);
     let e=this.map.get(k);
     if(e&&!e.tr) return e;/* a transient failure never hides a stand-in */
     const pe=this.prev.get(k);
-    if(pe){
+    if(pe&&(!pe.tr||!this.standin(tex,disp))){/* a transient preview entry too: it wins only when there is no stand-in */
       if(o&&o.preview){this.prev.delete(k);this.prev.set(k,pe);}
       else{this.prev.delete(k);this.map.set(k,pe);}
       return pe;
@@ -764,7 +765,7 @@ const MathCache={
     if(!(MathPrefs.on&&MathJaxLoad.ready())) return;
     for(const [p,o] of mathObjs()) for(const s of mathSegs(o.text)) if(s.k==='m'){
       const t=o.text.slice(s.ta,s.tb),k=mathKey(t,s.disp);
-      if(!this.map.has(k)&&!this.prev.has(k)&&this.standin(t,s.disp)) this.need(t,s.disp);
+      if(!this.map.has(k)&&(!this.prev.has(k)||this.prev.get(k).tr)&&this.standin(t,s.disp)) this.need(t,s.disp);
     }
   },
   /* a failed load: nothing is waiting for MathJax any more */

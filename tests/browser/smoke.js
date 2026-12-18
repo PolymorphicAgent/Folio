@@ -9075,15 +9075,15 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
       C.load({[old]:ok1},D);
       const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
       await new Promise(r=>setTimeout(r,400));
-      const first=C.get(F,false),before=Object.keys(C.kept()||{}),w0=o.w,sv0=document.querySelector('#desk .ob[data-oid="'+o.id+'"] .mx > svg');
-      return {rdy,first:first&&first.w,before,w0,svw0:sv0&&sv0.getBoundingClientRect().width,id:o.id,cur:__fM.mathKey(F,false)};});
+      const first=C.get(F,false),before=Object.keys(C.kept()||{}),w0=o.w,sv0=document.querySelector('#desk .ob[data-oid="'+o.id+'"] .mx > svg'),pg=document.querySelector('#pages .pw'),ppp=pg.getBoundingClientRect().width/__f.App.pages[0].w;
+      return {ppp,rdy,first:first&&first.w,before,w0,svw0:sv0&&sv0.getBoundingClientRect().width,id:o.id,cur:__fM.mathKey(F,false)};});
     const mxnRbReq=mxnG.__req.length;
     await mxnG.evaluate(()=>{__fM.MathCache.need('g_9^2',false);});/* MathJax loads for a formula that has no entry; the object of the stand-in isn't touched */
     await mxnG.waitForFunction(k=>__fM.MathCache.map.has(k),mxnRb.cur,{timeout:30000}).catch(()=>{});
     await mxnG.waitForTimeout(500);
     const mxnRb2=await mxnG.evaluate(id=>{const C=__fM.MathCache,o=__f.App.pages[0].objs.find(x=>x.id===id),e=C.map.get(__fM.mathKey('q_7',false)),sv=document.querySelector('#desk .ob[data-oid="'+id+'"] .mx > svg');
       return {w:e&&e.w,ow:o.w,svw:sv&&sv.getBoundingClientRect().width,after:Object.keys(C.kept()||{})};},mxnRb.id);
-    ok('math kept: an older kept entry stands while MathJax isn’t loaded (no request, drawn at its width), is typeset again once MathJax loads for another formula, the object follows MathJax’s width, and the document then keeps the current key only',!mxnRb.rdy&&mxnRbReq===0&&mxnRb.first===9&&mxnRb.before[0]==='3.1.0/svg/t1|I|q_7'&&mxnRb2.w>0&&mxnRb2.w!==9&&Math.abs(mxnRb2.ow-mxnRb.w0)>0.5&&Math.abs(mxnRb2.svw-mxnRb.svw0)>0.5&&mxnRb2.after.join()===mxnRb.cur,[mxnRb,mxnRbReq,mxnRb2]);
+    ok('math kept: an older kept entry stands while MathJax isn’t loaded (no request, drawn at its width), is typeset again once MathJax loads for another formula, the object follows MathJax’s width, and the document then keeps the current key only',!mxnRb.rdy&&mxnRbReq===0&&mxnRb.first===9&&mxnRb.svw0>0&&mxnRb.w0>=9*30&&Math.abs(mxnRb.svw0-9*30*mxnRb.ppp)<=1&&mxnRb.before[0]==='3.1.0/svg/t1|I|q_7'&&mxnRb2.w>0&&mxnRb2.w!==9&&Math.abs(mxnRb2.ow-mxnRb.w0)>0.5&&Math.abs(mxnRb2.svw-mxnRb.svw0)>0.5&&mxnRb2.after.join()===mxnRb.cur,[mxnRb,mxnRbReq,mxnRb2]);
     /* the bus 'doc' trigger: with MathJax ready, switching to a document whose stand-in sits on a page that isn't repainted typesets it again */
     const mxnRd=await mxnG.evaluate(async()=>{
       const C=__fM.MathCache,F='doc_5',old='3.1.0/svg/t1|I|'+F,ok1={w:9,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]};
@@ -9110,6 +9110,23 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
       return {gw:g&&g.w,sv,off,none,onlyTr:!!(only&&only.tr),kept:Object.keys(C.kept()||{}).join()===k};});
     const mxnRtS=await mxnSave(mxnG,'transient'),mxnRtF=facts(mxnRtS.f,{cs:1});
     ok('math kept: a transient failure in the cache never hides a document’s stand-in: it is drawn, kept and written to a saved file (a formula without one still shows the failure)',mxnRt.gw===11&&mxnRt.sv===1&&mxnRt.off===0&&mxnRt.none===null&&mxnRt.onlyTr&&mxnRt.kept&&/ActualText/.test(mxnRtF.cs.flat().join('\n'))&&!/saved as typed/.test(mxnRtS.toast),[mxnRt,mxnRtS.toast]);
+    /* R22: a transient preview entry in prev never hides a stand-in, never moves into map, and restand() typesets it again */
+    const mxnRp=await mxnG.evaluate(async()=>{
+      const C=__fM.MathCache,H='pv_4',k=__fM.mathKey(H,false),ok1={w:13,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]};
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const D=__f.App.docId;C.load({[k]:ok1},D);
+      const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+H+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});o.math=true;p.objs.push(o);/* no layout, no paint */
+      C.prev.set(k,{err:'Folio couldn’t typeset this formula.',tr:1});
+      const gp=C.get(H,false,{preview:true}),g=C.get(H,false),inMap=C.map.has(k);
+      const need0=C.need;let asked=0;C.need=function(t,d,x){if(t===H) asked++;return need0.call(this,t,d,x);};
+      try{C.restand();}finally{C.need=need0;}
+      return {gp:gp&&gp.w,g:g&&g.w,inMap,asked,id:o.id,k};});
+    await mxnG.waitForFunction(k=>__fM.MathCache.map.has(k),mxnRp.k,{timeout:30000}).catch(()=>{});
+    await mxnG.evaluate(()=>{const o=__f.App.pages[0].objs.find(x=>/pv_4/.test(x.text));__fg.fitText(o,0,0);__f.objsChanged(__f.App.pages[0]);});
+    await mxnG.waitForTimeout(600);
+    const mxnRpS=await mxnSave(mxnG,'prevtr'),mxnRpF=facts(mxnRpS.f,{cs:1});
+    const mxnRp2=await mxnG.evaluate(id=>({sv:document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length,off:document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-off,#desk .ob[data-oid="'+id+'"] .mx-err').length}),mxnRp.id);
+    ok('math kept: a transient preview failure never hides a stand-in (both lookups return it, nothing moves into the map), restand() typesets it again, and the box and a saved file draw it',mxnRp.gp===13&&mxnRp.g===13&&!mxnRp.inMap&&mxnRp.asked===1&&mxnRp2.sv===1&&mxnRp2.off===0&&/ActualText/.test(mxnRpF.cs.flat().join('\n'))&&!/saved as typed/.test(mxnRpS.toast),[mxnRp,mxnRp2,mxnRpS.toast]);
     await mxnG.close();
     /* R12: with "Typeset math" off, a document's formulas without a stand-in load nothing */
     const mxnOf=await mxnOpen();
