@@ -675,14 +675,14 @@ const MathCache={
   get(tex,disp,o){
     const k=mathKey(tex,disp);
     let e=this.map.get(k);
-    if(e) return e;
-    e=this.prev.get(k);
-    if(e){
-      if(o&&o.preview){this.prev.delete(k);this.prev.set(k,e);}
-      else{this.prev.delete(k);this.map.set(k,e);}
-      return e;
+    if(e&&!e.tr) return e;/* a transient failure never hides a stand-in */
+    const pe=this.prev.get(k);
+    if(pe){
+      if(o&&o.preview){this.prev.delete(k);this.prev.set(k,pe);}
+      else{this.prev.delete(k);this.map.set(k,pe);}
+      return pe;
     }
-    return this.standin(tex,disp);
+    return this.standin(tex,disp)||e||null;
   },
   standin(tex,disp){
     const L=this.ld.get(App.docId);
@@ -760,7 +760,13 @@ const MathCache={
     },30);
   },
   /* MathJax is ready: the formulas of the document in front that show a kept entry are typeset again */
-  restand(){for(const [p,o] of mathObjs()) for(const s of mathSegs(o.text)) if(s.k==='m') this.need(o.text.slice(s.ta,s.tb),s.disp);},
+  restand(){
+    if(!(MathPrefs.on&&MathJaxLoad.ready())) return;
+    for(const [p,o] of mathObjs()) for(const s of mathSegs(o.text)) if(s.k==='m'){
+      const t=o.text.slice(s.ta,s.tb),k=mathKey(t,s.disp);
+      if(!this.map.has(k)&&!this.prev.has(k)&&this.standin(t,s.disp)) this.need(t,s.disp);
+    }
+  },
   /* a failed load: nothing is waiting for MathJax any more */
   drop(){this.queue.length=0;this.queued.clear();},
   /* objects with a formula that has no entry are laid out again (they show as typed, or ask again) */
@@ -1093,7 +1099,7 @@ async function mathBeforeBuild(pages){
     Busy.start('Typesetting math…');
     try{
       for(const [t,d] of need) MathCache.need(t,d);
-      const t0=Date.now(),lim=MathJaxLoad.ms*MATHJAX_URLS.length+10000*need.length+5000;
+      const t0=Date.now(),lim=(MathJaxLoad.ms+5000)*MATHJAX_URLS.length+10000*need.length+5000;/* per address: its wait and the 5 s startup minimum */
       while(need.some(([t,d])=>!MathCache.get(t,d))&&!MathJaxLoad.off()&&Date.now()-t0<lim) await new Promise(r=>setTimeout(r,40));
     }finally{Busy.end();}
   }
