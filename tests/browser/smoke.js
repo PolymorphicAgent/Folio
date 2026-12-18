@@ -3996,13 +3996,16 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fcEC.setFiles(path.join(D7,'editcolor.pdf'));
   await pEC.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
   await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
-  const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour and the zoom */
-    await pEC.evaluate(z=>__f.setZoom(z),zoom);await pEC.waitForTimeout(700);
+  const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour, the zoom and the canvas scale charColors read */
+    /* the canvas is redrawn at the row's own zoom first: a quarter of it, then the zoom itself (PageView.needs() keeps a canvas up to twice too large), so the read scale is the row's zoom whatever the rows before did */
+    await pEC.evaluate(z=>{if(!window.__ecWrapped){window.__ecWrapped=1;const o=window.charColors;window.charColors=function(v,l,C){const c=v&&v.canvas;window.__ecRead=c?c.width/v.p.w:null;return o.apply(this,arguments);};}window.__ecRead=null;__f.setZoom(z/4);},zoom);await pEC.waitForTimeout(500);
+    await pEC.evaluate(z=>__f.setZoom(z),zoom);
+    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000});await pEC.waitForTimeout(300);
     const cp=await pEC.evaluate(async([rx,at])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(rx).test(l.text));return l&&{x:r.left+(l.ux0+at)*z,y:r.top+(l.uy-0.3*l.size)*z,z};},[rx,at]);
     await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
     await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);
     await pEC.keyboard.press('Control+a');await pEC.keyboard.type(typed);await pEC.keyboard.press('Escape');await pEC.waitForTimeout(1200);
-    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');const v=__f.Viewer.views.get(__f.App.pages[0].id);return o&&{text:o.text,color:o.color,s:v.canvas.width/v.p.w};});/* s: the canvas scale the colour was read at */
+    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:window.__ecRead};});/* s: the canvas scale charColors read before the edit */
     await pEC.keyboard.press('Control+z');await pEC.waitForTimeout(500);
     return {...r,z:cp.z};};
   const ECZ=+(process.env.FOLIO_ECZ||0.71);/* the zoom: about the fit zoom at 1400 px, where the old code took a fringe colour */
@@ -4023,7 +4026,6 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',d6.max<=40,[ec6,d6]);
   const ec7=await ecEdit('^A highlighted',40,'A highlighter word sits here.',ECZ),d7=ecDark(ec7.color);
   ok('edit colours: an edit of black text on a yellow highlight (highlighted to highlighter) is black, not yellow',d7.max<=40,[ec7,d7]);
-  /* straight after another edit at this zoom: after an edit at zoom 1 the canvas comes out differently and round 4's code got this one right */
   const ec32a=await ecEdit('^A highlighted',40,'A higxlighted word sits here.',ECZ),d32a=ecDark(ec32a.color);
   ok('edit colours: replacing the second h of a highlighted word (black on yellow) gives black',d32a.max<=40,[ec32a,d32a]);
   const ec7b=await ecEdit('^A highlighted',40,'A highlighter word sits here.',1),d7b=ecDark(ec7b.color);
@@ -4033,12 +4035,6 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   ok('edit colours: replacing the first i of a highlighted word at zoom 1 gives black',d32b.max<=40,[ec32b,d32b]);
   const ec32c=await ecEdit('^A grey marked',60,'A grey masked word here.',1),d32c=ecDark(ec32c.color);
   ok('edit colours: replacing a letter of grey text on a yellow highlight at zoom 1, without a reload, gives grey',d32c.v.every(x=>Math.abs(x-128)<=20)&&d32c.spread<=16,[ec32c,d32c]);
-  /* grey text on a yellow highlight, on a fresh load (after an edit and its undo the canvas can stay at 1x, where a 2 px grey stem reads as the flat background: a known limit, text-and-fonts.md) */
-  await pEC.goto('http://127.0.0.1:'+HP+'/index.html');await pEC.waitForFunction(()=>window.__f);
-  const [fcEC8]=await Promise.all([pEC.waitForEvent('filechooser'),pEC.click('#hmain .tile[data-act="open"]')]);
-  await fcEC8.setFiles(path.join(D7,'editcolor.pdf'));
-  await pEC.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
-  await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
   const ec8=await ecEdit('^A grey marked',60,'A grey masked word here.',ECZ),d8=ecDark(ec8.color);
   ok('edit colours: an edit of grey text on a yellow highlight (marked to masked) is grey, not yellow',d8.v.every(x=>Math.abs(x-128)<=28)&&d8.spread<=24,[ec8,d8]);
   await pEC.close();
