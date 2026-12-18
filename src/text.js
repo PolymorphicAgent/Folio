@@ -232,7 +232,7 @@ function caretAt(o,P){
     const yy=ly+o.h/2,xx=lx+o.w/2;
     let li=0;
     for(let i=0;i<L.y.length;i++) if(L.y[i]<=yy) li=i;
-    const wd=L.widths[li],al=L.al[li]||o.align||'left',off=al==='center'?(o.w-wd)/2:al==='right'?o.w-L.pad-wd:L.pad;
+    const wd=L.widths[li],off=mathLineX(o,L,li,wd);
     let ci=L.starts[li],best=Infinity;
     const cand=(c,px)=>{const d=Math.abs(off+px-xx);if(d<best){best=d;ci=c;}};
     for(const g of L.segs[li]){
@@ -262,7 +262,7 @@ function textQuads(o,a,b){
         x1=Math.max(x1,g.x+(whole||hi===g.b?g.w:Measure.w(g.s.slice(0,hi-g.a),o)));
       }
       if(!(x1>x0)) return;
-      const wd=L.widths[i],al=L.al[i]||o.align||'left',off=al==='center'?(W-wd)/2:al==='right'?W-pad-wd:pad,u0=(off+x0)/W,u1=(off+x1)/W,v0=L.y[i]/H,v1=(L.y[i]+L.hs[i])/H;
+      const wd=L.widths[i],off=mathLineX({align:o.align,w:W},L,i,wd),u0=(off+x0)/W,u1=(off+x1)/W,v0=L.y[i]/H,v1=(L.y[i]+L.hs[i])/H;
       out.push([...boxPt(o,u0,v0),...boxPt(o,u1,v0),...boxPt(o,u0,v1),...boxPt(o,u1,v1)]);
     });
     return out;

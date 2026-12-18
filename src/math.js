@@ -399,7 +399,10 @@ function mathLayout(o,segs,maxW,M){
   const fits=at=>build(at).width<=maxW+0.01;
   const L={lines:[],starts:[],widths:[],segs:[],al:[]};
   const emit=(at,disp)=>{
-    const B=build(at),a=at[0].a,b=at[at.length-1].b;
+    const a=at[0].a,b=at[at.length-1].b;
+    let k0=0;
+    if(disp) while(k0<at.length-1&&at[k0].k==='t'&&!at[k0].s.trim()) k0++;/* an indent before a display formula is in the line's range but takes no width */
+    const B=build(at.slice(k0));
     L.lines.push(text.slice(a,b));L.starts.push(a);L.widths.push(B.width);L.segs.push(B.segs);L.al.push(disp?'center':null);
   };
   const tAt=(a,s)=>({k:'t',a,b:a+s.length,s,brk:true});
@@ -432,7 +435,8 @@ function mathLayout(o,segs,maxW,M){
       const at=atoms[i];
       if(at.k==='m'&&at.f.disp){
         close();
-        const d=[at];
+        let d=[at];
+        if(chunks.length&&chunks.every(ch=>ch.at.every(q=>q.k==='t'&&!q.s.trim()))){d=chunks.flatMap(ch=>ch.at).concat(d);chunks.length=0;}/* the paragraph's indent joins the display line */
         while(atoms[i+1]&&atoms[i+1].k==='t'&&/^[ \t]+$/.test(atoms[i+1].s)) d.push(atoms[++i]);/* spaces after it stay on its line */
         chunks.push({at:d,disp:true});
         continue;
@@ -474,6 +478,12 @@ function mathLayout(o,segs,maxW,M){
   L.lh=lh;L.pad=pad;
   L.W=Math.max(size*0.6,...L.widths)+2*pad;L.H=y+pad;
   return L;
+}
+/* The left edge of a math line (pure): where the box's alignment puts a line of width wd. A line wider than the box's inner width
+   is start-aligned, as a browser does, so it never starts left of the padding; display lines are centered. */
+function mathLineX(o,L,i,wd){
+  const al=L.al[i]||o.align||'left',sp=o.w-2*L.pad-wd;
+  return sp<=0?L.pad:al==='center'?L.pad+sp/2:al==='right'?L.pad+sp:L.pad;
 }
 /* ===== end of math ===== */
 
@@ -920,9 +930,11 @@ function mathBuild(o,tx,L,fdx){
       if(S&&S.o===MathEdit.src){
         const o=S.o;MathEdit.src=null;
         const O=JSON.parse(S.orig);
-        if(JSON.stringify({...o,x:O.x,y:O.y,w:O.w,h:O.h})===S.orig){o.x=O.x;o.y=O.y;o.w=O.w;o.h=O.h;}
+        const same=JSON.stringify({...o,x:O.x,y:O.y,w:O.w,h:O.h})===S.orig;
+        if(same){o.x=O.x;o.y=O.y;o.w=O.w;o.h=O.h;}
         else fitText(o);
         paintObj(viewOf(S.p),o);
+        if(same) S.orig=JSON.stringify(o);/* a refit by a formula that landed during the edit is no change */
       }
     }catch(e){}
     return dn0.apply(this,arguments);

@@ -8603,6 +8603,44 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     const mxgS=await mxwSave(mxg,'blocked'),mxgF=facts(mxgS.f,{cs:1,text:1});
     ok('math in files: with MathJax blocked and nothing kept, formulas are saved as typed (pdfium’s text has the TeX) and the toast says so',/\$x\^2\$/.test(mxgF.text[0])&&/\$y_1\$/.test(mxgF.text[0])&&/2 formulas were saved as typed/.test(mxgS.toast),[mxgF.text[0],mxgS.toast]);
     await mxg.close();
+    /* a line wider than its box starts at the padding (as the screen does): the screen, textQuads, caretAt and the file agree (review R3) */
+    const mxy=await mxwOpen({h:900});
+    const mxyA=await mxwAdd(mxy,'$$\\frac{a+b+c+d+e+f+g}{x+y}$$',{x:300,y:100,size:30,auto:false,w:80,pad:4,align:'left'});
+    const mxyB=await mxwAdd(mxy,'$\\frac{a+b+c+d+e+f+g}{x+y}$',{x:300,y:300,size:30,auto:false,w:80,pad:4,align:'right'});
+    await mxwTyped(mxy,[mxyA,mxyB]);await mxy.waitForTimeout(300);
+    const mxyG=await mxy.evaluate(ids=>ids.map(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),sv=document.querySelector('#desk .ob[data-oid="'+id+'"] .mx > svg').getBoundingClientRect(),pg=document.querySelector('#desk .pg').getBoundingClientRect(),z=__f.App.z,g=__fM.mathSegs(o.text).find(s=>s.k==='m');
+      const q=__f.textQuads(o,g.a,g.b)[0],ci=__fg.caretAt(o,{x:(sv.left-pg.left)/z+0.5,y:(sv.top+sv.height/2-pg.top)/z});
+      return {x:o.x,y:o.y,w:o.w,h:o.h,sl:(sv.left-pg.left)/z,qx:q[0],ci,a:g.a};}),[mxyA,mxyB]);
+    const mxyR=await mxwBuild(mxy),mxyF=facts(mxwFile(mxyR,'wide'),{inkb:{boxes:mxyG.map(g=>[0,g.x-60,g.y-4,590,g.y+g.h+4])}});
+    ok('math in files: a formula wider than its left-aligned (display) or right-aligned (inline) fixed box starts at the padding on screen, in textQuads and caretAt, and in the file',mxyG.every((g,i)=>Math.abs(g.qx-g.sl)<1&&g.ci===g.a&&Math.abs(g.sl-(g.x+4))<1&&Math.abs(mxyF.inkb[i].file.l-g.sl)<6),[JSON.stringify(mxyG),JSON.stringify(mxyF.inkb)]);
+    await mxy.close();
+
+    /* an indent before a display formula adds no line (review R4) */
+    const mxz=await mxwOpen({h:700});
+    const mxzA=await mxwAdd(mxz,'Solve:\n    $$x^2-1=0$$',{x:100,y:100,size:24,auto:false,w:300,pad:4}),mxzB=await mxwAdd(mxz,'Solve:\n$$x^2-1=0$$',{x:100,y:300,size:24,auto:false,w:300,pad:4});
+    await mxwTyped(mxz,[mxzA,mxzB]);await mxz.waitForTimeout(300);
+    const mxzG=await mxz.evaluate(ids=>ids.map(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),sv=el.querySelector('.mx > svg').getBoundingClientRect(),r=el.getBoundingClientRect();
+      return {lines:el.querySelectorAll('.ln').length,h:o.h,cx:(sv.left+sv.right)/2-(r.left+r.right)/2};}),[mxzA,mxzB]);
+    ok('math on screen: "Solve:" then an indented display formula paints two lines, is as tall as without the indent, and the formula is centered in the box',mxzG[0].lines===2&&mxzG[1].lines===2&&Math.abs(mxzG[0].h-mxzG[1].h)<0.01&&Math.abs(mxzG[0].cx)<1.5,JSON.stringify(mxzG));
+    await mxz.close();
+
+    /* the formulas are written where they fall: text extraction reads each line in order (review R6) */
+    const mxo2=await mxwOpen({h:700});
+    const mxoA=await mxwAdd(mxo2,'Let $a$ be\nand $b$ too',{x:100,y:100,size:24}),mxoB=await mxwAdd(mxo2,'one $x^2$ two',{x:100,y:300,size:24});
+    await mxwTyped(mxo2,[mxoA,mxoB]);
+    const mxoF=facts(mxwFile(await mxwBuild(mxo2),'order'),{cs:1,text:1}),mxoTx=mxoF.text[0].replace(/\s+/g,' ');
+    const mxoPt=await mxo2.evaluate(async()=>{window.__mxwB=[];const f0=__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=f0;return window.__mxwB.length?await window.__mxwB[0].text():null;});
+    ok('math in files: a formula is written where it falls, so pdfium and PDF.js read "Let $a$ be", "and $b$ too" and "one $x^2$ two" in order, and no path sits between BT and ET',/Let \$a\$ be/.test(mxoTx)&&/and \$b\$ too/.test(mxoTx)&&/one \$x\^2\$ two/.test((mxoPt||'').replace(/\s+/g,' '))&&mxwBad(mxoF.cs.flat()).length===0,[mxoTx,mxoPt]);
+    await mxo2.close();
+
+    /* an unchanged edit that ends after a formula landed leaves no undo step and no change mark (review R5) */
+    const mxu=await mxwOpen({route:async r=>{await new Promise(x=>setTimeout(x,2500));r.continue();}});
+    const mxuId=await mxwAdd(mxu,'early $x^2$ late',{x:100,y:100,size:24});
+    const mxuS=await mxu.evaluate(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);__f.App.dirty=false;const n=__f.History.undo.length;__f.TextEdit.start(o,p,{caret:2});return {n,on:!!__f.TextEdit.on,n1:__f.History.undo.length};},mxuId);
+    await mxu.waitForFunction(()=>!!__fM.MathCache.get('x^2',false),null,{timeout:40000});await mxu.waitForTimeout(400);
+    const mxuE=await mxu.evaluate(id=>{__f.TextEdit.done();const o=__f.App.pages[0].objs.find(x=>x.id===id),L=__f.layoutText(o);return {n:__f.History.undo.length,dirty:__f.App.dirty,fit:Math.abs(o.w-L.W)<0.01&&Math.abs(o.h-L.H)<0.01};},mxuId);
+    ok('math on screen: ending an unchanged edit after the formula landed leaves no undo step, no change mark, and the typeset layout',mxuS.on&&mxuS.n1===mxuS.n+1&&mxuE.n===mxuS.n&&!mxuE.dirty&&mxuE.fit,[mxuS,mxuE]);
+    await mxu.close();
     ok('math in files: no page error',!errs.length,errs);
   }else if(!skips.includes('Math in saved files (no network for MathJax)')) skips.push('Math in saved files (no network for MathJax)');
   /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */

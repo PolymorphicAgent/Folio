@@ -1780,6 +1780,18 @@ LATER.push((async()=>{
  ok('mathKey: inline and display differ, the version is in it, and so is the TeX',mathKey('x',true)!==mathKey('x',false)&&mathKey('x',true)===MJ_V+'|D|x'&&mathKey('x^2',false)===MJ_V+'|I|x^2'&&/\/t1$/.test(MJ_V));
  ok('mathActual: UTF-16BE with the byte order mark, a surrogate pair kept, inside the span operator',mathActualHex('$x$')==='FEFF002400780024'&&mathActualHex('é')==='FEFF00E9'&&mathActualHex('😀')==='FEFFD83DDE00'&&mathActual('$é$')==='/Span <</ActualText <FEFF002400E90024>>> BDC\n');
 }
+{const ML=(text,maxW=200)=>{const o={text,size:12,pad:2,font:'sans',w:maxW+4};return mathLayout(o,mathSegs(text),maxW,{w:s=>s.length*6,box:g=>({entry:{w:2,a:0.8,d:0.2,t:['svg',{}]},state:'ok'}),am:{A:0.8,D:0.2}});};
+ const cov=L=>{let n=0;L.starts.forEach(s=>{if(s>n+0) n=-1e9;});for(let i=0;i<L.starts.length;i++){const e=i+1<L.starts.length?L.starts[i+1]:Infinity;if(!(L.starts[i]<=e)) return false;}return L.starts[0]===0;};
+ const one=ML('$$x$$'),ind=ML('  $$x$$'),two=ML('ab\n  $$x$$');
+ ok('mathLayout: an indent before a display formula adds no line, no height, and no width',ind.lines.length===1&&ind.H===one.H&&ind.widths[0]===one.widths[0]&&ind.starts[0]===0&&ind.al[0]==='center'&&ind.segs[0].every(g=>g.k==='m'),[ind.lines,ind.H,one.H,ind.segs]);
+ ok('mathLayout: "ab" then an indented display formula gives two lines, starting at 0 and 3',two.lines.length===2&&two.starts.join()==='0,3'&&two.al[1]==='center',[two.lines,two.starts]);
+ ok('mathLayout: spaces after a display formula, with or without a following paragraph, add no line',ML('$$x$$  ').lines.length===1&&ML('$$x$$  \nab').lines.length===2&&ML('$$x$$  ').H===one.H&&ML('ab\n$$x$$  \ncd').lines.length===3);
+ ok('mathLayout: every line starts where the previous range ends or later, from 0',cov(ind)&&cov(two)&&cov(ML('  \t$$x$$ \n  $$y$$')));
+ const LX=(al,w,wd,pad=2,la=null)=>mathLineX({w,align:al},{pad,al:[la]},0,wd);
+ ok('mathLineX: a line that fits is where center, right and left put it (as the old formulas)',LX('center',100,40)===(100-40)/2&&LX('right',100,40)===100-2-40&&LX('left',100,40)===2&&LX(undefined,100,40)===2&&LX('left',100,40,2,'center')===30);
+ ok('mathLineX: a line wider than the box inner width starts at the padding, whatever the alignment',['center','right','left'].every(a=>LX(a,100,120)===2&&LX(a,100,97)===2)&&LX('left',100,120,2,'center')===2);
+ ok('mathLineX: a line exactly as wide as the inner width is at the padding; one a little narrower is centered a little right',LX('center',100,96)===2&&LX('right',100,96)===2&&LX('center',100,94)===3&&LX('right',100,94)===4);
+}
 {const SV=(...k)=>['svg',{viewBox:'0 -833.9 1008.6 844.9',width:'1ex',height:'2ex',style:'vertical-align: -0.1ex;',role:'img','aria-hidden':'true',focusable:'false',xmlns:'http://www.w3.org/2000/svg'},...k];
  const good=SV(['g',{stroke:'currentColor',fill:'currentColor','stroke-width':0,transform:'scale(1,-1)','data-mml-node':'math',class:'c',id:'i'},['path',{d:'M0 0L10 10Q5 5 6 6T7 7Z',transform:'translate(1, 2) rotate(30 1 2) matrix(1 0 0 1 0 0)','data-c':'x'}],['title',{},'tip'],['rect',{x:1,y:2,width:3,height:4,rx:1,fill:'rgba(1, 2, 3, 0.5)'}]]);
  const C=mjClean(good);

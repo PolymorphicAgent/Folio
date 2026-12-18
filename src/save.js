@@ -666,10 +666,10 @@ class PageOps{
         const x0=xOf(M.w);
         s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
       }
-    },draws=[];
+    };
     for(let i=0;i<L.lines.length;i++){
-      if(L.m){/* a math layout: text and the formulas that fall back are written at their segments' places, typeset ones after ET */
-        const wd=L.widths[i],x0=L.al[i]==='center'||o.align==='center'?(o.w-wd)/2:o.align==='right'?o.w-L.pad-wd:L.pad,y=baselineOf(o,i);
+      if(L.m){/* a math layout: text and the formulas that fall back are written at their segments' places, typeset ones between ET and BT */
+        const wd=L.widths[i],x0=mathLineX(o,L,i,wd),y=baselineOf(o,i);
         for(const g of L.segs[i]){
           let txt;
           if(g.k==='t') txt=g.s;
@@ -677,7 +677,11 @@ class PageOps{
           else{
             if(g.st==='ok'){
               const r=mathOps(g.e.t,sz/1000,x0+g.x,y,o.color||'#000');
-              if(!r.bad){draws.push({g,r,x:x0+g.x,y});continue;}
+              if(!r.bad){/* written where it falls, outside BT…ET, so text extraction reads the line in order */
+                s+='ET\n'+await this.mathDraw(o,{g,r,x:x0+g.x,y})+'BT\n'+pdfFill(o.color||'#000');
+                st.cur=null;
+                continue;
+              }
             }
             this.w.notes.math++;
             txt=g.s??String(g.src).replace(/[\n\t]/g,' ');
@@ -692,7 +696,6 @@ class PageOps{
       await put(t,nf(baselineOf(o,i)),w=>o.align==='center'?(o.w-w)/2:o.align==='right'?o.w-L.pad-w:L.pad);
     }
     s+='ET\n';
-    for(const d of draws) s+=await this.mathDraw(o,d);
     if(grp) return s+'Q\n';
     this.s+=s+'Q\n';
   }
