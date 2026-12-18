@@ -363,11 +363,12 @@ The re-review of round 5 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 
 ## Review round 7
 The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r6_review.json) found that dark navy, green, red and blue-grey words turn black on small-text edits (R37: one letter reading darker than the ink sets thinBlack off); the limits say coloured text keeps its reading (R38); ecEdit's quarter-zoom step and read scale are assumed, not checked (R39, hardening). The findings and the main session's decisions are in its scratchpad file rv170_r7_fixes.md (a copy is in helpers/). R37's editColorAt and thinBlack are tested code in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r7_editColor.js and its unit row is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r7_rows.js: copy both verbatim.
-- [ ] R37 editColorAt and thinBlack (with the comment above them) replaced verbatim by v170_r7_editColor.js: the edit takes the word's strongest reading, not black
-- [ ] R37 unit row (v170_r7_rows.js after round 6's 'ill' row); shown failing on 97bab9a's editColorAt; round 6's 8 rows unchanged and passing
-- [ ] R38 limit (1) reworded in inkColor's comment and text-and-fonts.md line 9 (same words), the paragraph's small-text sentence; status.md line 65 checked
+- [x] R37 editColorAt and thinBlack (with the comment above them) replaced verbatim by v170_r7_editColor.js: the edit takes the word's strongest reading, not black
+- [x] R37 unit row (v170_r7_rows.js after round 6's 'ill' row); shown failing on 97bab9a's editColorAt; round 6's 8 rows unchanged and passing
+- [x] R38 limit (1) reworded in inkColor's comment and text-and-fonts.md line 9 (same words), the paragraph's small-text sentence; status.md line 65 checked
 - [ ] R39 ecEdit waits for the quarter-zoom canvas (waitForFunction, caught) and every row's check requires its read scale; shown biting with the z/4 step removed in a scratch copy; testing.md line 51
 - [ ] Suites (unit 884, server 64, browser 1614 in mode 3) and testing.md's counts
 
 ## Next step
 Review round 7 (rv170_r7_fixes.md): group A (R37, R38), then group B (R39), then the suites.
+Done (group A): R37 editColorAt/thinBlack replaced verbatim (the edit takes the word's strongest reading); unit row added, shown failing on HEAD's editColorAt ("#000000") and passing with the fix (884 passed); round 6 rows unchanged. R38 limit (1) reworded in inkColor, text-and-fonts.md, status.md. Next: group B (R39), then the suites.

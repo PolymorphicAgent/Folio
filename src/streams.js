@@ -1280,7 +1280,7 @@ function lineRefine(C,p,m){
    D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
    within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
    contrasts. Known limits:
-   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; for black text an edit takes black when its word's strongest letter reads within 40 of black (editColorAt), while dark grey and coloured text keep the lighter reading.
+   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; when the strongest letter of the word reads within 40 of black, an edit takes that letter's colour (black for black text, the word's darkest reading for dark navy, green, red or grey), so a dark letter of another colour inside a black word (dark grey, a dark teal or dark red initial) takes black; words further from black keep the lighter reading.
    (2) Text lighter than the highlight, fill or box it sits on (light grey on yellow, mid grey on a saturated marker, white on a dark badge only as wide as the words, light text on a highlight on a dark page) comes out wrong, usually darker or in the fill's hue.
    (3) A rule, underline or box edge of another colour inside the line's height can take over when it contrasts with the page more than the text does, whether it touches the text or not.
    (4) A highlight that covers less than about half the line's height is often missed, and text on it reads as a mix of the two.
@@ -1326,11 +1326,12 @@ function inkColor(d,W,H,x0,x1,bg){
 }
 /* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
    non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
-   Small black text: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a lighter,
-   tinted black (#472737 for an l of 13 pt Helvetica at 71%). When the text is small (em, the font size in canvas pixels, under
-   12) and the strongest colour among the characters of that character's word (the most unlike bg, the page colour around the
-   line) is within 40 of black in every channel, a character whose colour is black part of the way from bg (each channel 55% to
-   110% of the way, within 35% of each other) gives black. Dark grey and coloured text keep their own reading. */
+   Small text near black: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a
+   lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
+   size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
+   the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
+   from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black for black text,
+   the word's own darkest reading for dark navy, green, red or grey text. Words further from black keep each letter's reading. */
 function editColorAt(t0,a,b,cols,bg,em){
   const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
   let i=-1;
@@ -1338,21 +1339,22 @@ function editColorAt(t0,a,b,cols,bg,em){
   for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
   for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
   if(i<0) return null;
-  return bg&&em<12&&thinBlack(t0,i,cols,bg)?'#000000':cols[i];
+  return (bg&&em<12&&thinBlack(t0,i,cols,bg))||cols[i];
 }
+/* the strongest colour of the word around character i (a hex string) when character i reads as a lighter version of it, else null */
 function thinBlack(t0,i,cols,bg){
   const h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
   let s=i,e=i;
   while(s>0&&!/\s/.test(t0[s-1])) s--;
   while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
-  let N=null,nd=-1;
-  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nd=d;}}
-  if(!N||Math.max(...N)>40) return false;
+  let N=null,nh=null,nd=-1;
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
+  if(!N||Math.max(...N)>40) return null;
   const C=h(cols[i]),t=[];
-  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return false;}
-  if(!t.length) return false;
+  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return null;}
+  if(!t.length) return null;
   const lo=Math.min(...t),hi=Math.max(...t);
-  return lo>=0.55&&hi<=1.1&&hi-lo<=0.35;
+  return lo>=0.55&&hi<=1.1&&hi-lo<=0.35?nh:null;
 }
 /* ===== end of edit colours ===== */
 /* Each character's color, from the page image before the edit hides it (inkColor); null for a space */
