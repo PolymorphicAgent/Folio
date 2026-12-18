@@ -1280,7 +1280,7 @@ function lineRefine(C,p,m){
    D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
    within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
    contrasts. Known limits:
-   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; when the strongest letter of the word reads within 40 of black, an edit takes that letter's colour (black for black text, the word's darkest reading for dark navy, green, red or grey), so a dark letter of another colour inside a black word (dark grey, a dark teal or dark red initial) takes black; words further from black keep the lighter reading.
+   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; when the strongest letter of the word reads within 40 of black, an edit takes that letter's colour (for black text black or a near-black within 40 of it, such as #1f1512 at 50%; for dark navy, green, red or grey the word's darkest reading, which can be one letter misread darker in another hue), so a dark letter of another colour inside a black word (dark grey, a dark teal or dark red initial) takes black; words further from black keep the lighter reading.
    (2) Text lighter than the highlight, fill or box it sits on (light grey on yellow, mid grey on a saturated marker, white on a dark badge only as wide as the words, light text on a highlight on a dark page) comes out wrong, usually darker or in the fill's hue.
    (3) A rule, underline or box edge of another colour inside the line's height can take over when it contrasts with the page more than the text does, whether it touches the text or not.
    (4) A highlight that covers less than about half the line's height is often missed, and text on it reads as a mix of the two.
@@ -1330,8 +1330,9 @@ function inkColor(d,W,H,x0,x1,bg){
    lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
    size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
    the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
-   from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black for black text,
-   the word's own darkest reading for dark navy, green, red or grey text. Words further from black keep each letter's reading. */
+   from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black or a near-black within 40
+   of it for black text, the word's own darkest reading (it can be one letter misread darker in another hue) for dark navy,
+   green, red or grey text. Words further from black keep each letter's reading. */
 function editColorAt(t0,a,b,cols,bg,em){
   const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
   let i=-1;

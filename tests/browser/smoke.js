@@ -4001,7 +4001,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pEC.evaluate(z=>{if(!window.__ecWrapped){window.__ecWrapped=1;const o=window.charColors;window.charColors=function(v,l,C){const c=v&&v.canvas;window.__ecRead=c?c.width/v.p.w:null;return o.apply(this,arguments);};}window.__ecRead=null;__f.setZoom(z/4);},zoom);
     await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-(z/4)*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});/* the quarter-zoom canvas is drawn (a slow paint is caught: sOk flags the row then) */
     await pEC.evaluate(z=>__f.setZoom(z),zoom);
-    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000});await pEC.waitForTimeout(300);
+    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});await pEC.waitForTimeout(300);/* caught too: a canvas left at another scale fails its row by name through sOk */
     const cp=await pEC.evaluate(async([rx,at])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(rx).test(l.text));return l&&{x:r.left+(l.ux0+at)*z,y:r.top+(l.uy-0.3*l.size)*z,z};},[rx,at]);
     await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
     await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);

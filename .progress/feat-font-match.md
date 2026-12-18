@@ -369,8 +369,7 @@ The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 - [x] R39 ecEdit waits for the quarter-zoom canvas (waitForFunction, caught) and every row's check requires its read scale; shown biting with the z/4 step removed in a scratch copy; testing.md line 51
 - [x] Suites: unit 884, server 64, browser 1614 in 1575 s (mode 3, FOLIO_TIMEOUT=3000), 0 failed; testing.md counts set
 
-## Next step
-Opus re-review of the fix round (main session).
-Done (group A): R37 editColorAt/thinBlack replaced verbatim (the edit takes the word's strongest reading); unit row added, shown failing on HEAD's editColorAt ("#000000") and passing with the fix (884 passed); round 6 rows unchanged. R38 limit (1) reworded in inkColor, text-and-fonts.md, status.md. Next: group B (R39), then the suites.
+- Round 7's Opus re-review (helpers/v170_r7_review.json): both findings were refuted by the skeptic (R37's accepted trade-off; a quarter-zoom paint over 5 s crashing the part instead of failing a row); the main session applied the nits itself: limit (1), the paragraph and editColorAt's comment say black text's edits take black or a near-black within 40 (one misread letter can pass a darker hue to a dark word), and ecEdit's final zoom wait is caught too, so a canvas at another scale fails its row by name through sOk. Unit 884 passed.
 
-Done (group B): R39 ecEdit waits (waitForFunction, caught) for the quarter-zoom canvas; it returns sOk (read scale within 0.02 of zoom*dpr) and all 13 edit-colour rows require it (count unchanged). Shown biting in a scratch copy without the z/4 step (final wait caught): 4 rows fail by name with sOk false (s 1.21 or 1 at zoom 0.71); with the final wait kept the part crashes on a timeout. testing.md line 51 updated. Unit 884; browser part 2: 869 passed, 0 failed. Next: the release suites (all three browser parts) by the main session.
+## Next step
+Release prep (main session): v1.9.0 merges first; then merge main into this branch (conflicts in docs/files.md, docs/notes/text-and-fonts.md, docs/testing.md, tests/browser/page.py and whatever v1.9.0 adds), an Opus release review of round 7's nits and the merge, the full suites in modes 3 and 5, the main session's browser check (v170pw.mjs), merge_prep and the release commits.
