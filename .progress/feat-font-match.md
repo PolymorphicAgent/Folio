@@ -319,5 +319,14 @@ The re-review of round 2 (helpers/v170_rereview2.md in the main session's folder
 
 - Suites re-run after round 3 (own logs): unit 860 passed, server 64 passed, browser mode 3 (FOLIO_TIMEOUT=3000) 1608 passed, 0 failed, 1862 s; Google Fonts rows ran (no skips), known-failures.json is {}. Docs checked against R21 to R26: nothing missing; testing.md time set to about 1860 s.
 
+## Review round 4
+The re-review of round 3 (helpers/v170_rereview3.md in the main session's folder) found one must-fix and two nits. The findings and the main session's decisions are in its scratchpad file rv170_r4_fixes.md (the fix agents get its path; a copy is in helpers/). R27's inkColor is given there as tested code.
+- [ ] R28 retitle the first boldreg row (keepLine's adopt starts a second, also partial, run; nothing is applied late; the late path is the next block's)
+- [ ] R29 `lr` null-safe: `return res?{part:res.partial===true,top:res.rows[0]?.id}:{none:true};`
+- [ ] R27 inkColor: full-strength strokes; what the text sits on (the flat colour on P's row nearest bg); the window stops at a flat run of another colour; the comment's known limits
+- [ ] R27 unit rows (11, given in the Decision; all fail on round 3's inkColor), editcolor.pdf's two highlight lines, three browser rows (black at ECZ and at zoom 1, grey at ECZ) with round 3's values in the commit message
+- [ ] R27 docs: text-and-fonts.md's edit-colours paragraph, status.md if it lists the limits
+- [ ] Suites (unit, server, browser mode 3) and testing.md's counts
+
 ## Next step
-Opus re-review of the fix round (main session).
+Review round 4: group A (R28, R29), then group B (R27). The decisions are in the main session's scratchpad rv170_r4_fixes.md.
