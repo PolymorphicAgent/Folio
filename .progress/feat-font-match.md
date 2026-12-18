@@ -367,10 +367,10 @@ The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 - [x] R37 unit row (v170_r7_rows.js after round 6's 'ill' row); shown failing on 97bab9a's editColorAt; round 6's 8 rows unchanged and passing
 - [x] R38 limit (1) reworded in inkColor's comment and text-and-fonts.md line 9 (same words), the paragraph's small-text sentence; status.md line 65 checked
 - [x] R39 ecEdit waits for the quarter-zoom canvas (waitForFunction, caught) and every row's check requires its read scale; shown biting with the z/4 step removed in a scratch copy; testing.md line 51
-- [ ] Suites (unit 884, server 64, browser 1614 in mode 3) and testing.md's counts
+- [x] Suites: unit 884, server 64, browser 1614 in 1575 s (mode 3, FOLIO_TIMEOUT=3000), 0 failed; testing.md counts set
 
 ## Next step
-Review round 7 (rv170_r7_fixes.md): group A (R37, R38), then group B (R39), then the suites.
+Opus re-review of the fix round (main session).
 Done (group A): R37 editColorAt/thinBlack replaced verbatim (the edit takes the word's strongest reading); unit row added, shown failing on HEAD's editColorAt ("#000000") and passing with the fix (884 passed); round 6 rows unchanged. R38 limit (1) reworded in inkColor, text-and-fonts.md, status.md. Next: group B (R39), then the suites.
 
 Done (group B): R39 ecEdit waits (waitForFunction, caught) for the quarter-zoom canvas; it returns sOk (read scale within 0.02 of zoom*dpr) and all 13 edit-colour rows require it (count unchanged). Shown biting in a scratch copy without the z/4 step (final wait caught): 4 rows fail by name with sOk false (s 1.21 or 1 at zoom 0.71); with the final wait kept the part crashes on a timeout. testing.md line 51 updated. Unit 884; browser part 2: 869 passed, 0 failed. Next: the release suites (all three browser parts) by the main session.
