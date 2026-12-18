@@ -4569,7 +4569,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const sp2=await fmSpyOff();await fmOff();
       const same=(x,y)=>!!x&&!!y&&['sk','pf','fm','tw','font','b','i','fk','pend','auto'].every(k=>x[k]===y[k]);
       ok('font matching: a timed-out run in a font with no twin (boldreg: automatic matching is allowed, the top row Arimo Bold loaded) is partial, and its top row is not applied in the open editor',!!a0&&a0.can&&!!ar&&ar.part&&ar.ok&&ar.top==='arimo-b'&&!ar.cached&&same(a0,a1)&&a1.pend===0&&!a1.auto,[a0,ar,a1]);
-      ok('font matching: nor after the editor closes once the run has ended (nothing waiting), and no partial result reached deliver or autoApply',same(a0,a2)&&a2.pend===0&&!a2.auto&&!!sp2&&sp2.part===0,[a0,a2,sp2]);
+      ok('font matching: nor after the editor closes once the first run has ended (the adopt in keepLine starts a second, also partial, run, incidental here; nothing is applied late: the late path is the next block), and no partial result reached deliver or autoApply',same(a0,a2)&&a2.pend===0&&!a2.auto&&!!sp2&&sp2.part===0,[a0,a2,sp2]);
     }
     /* the editor closes while the run is still in cands(): ended() records the edit's sig, the partial result must not be applied late (lateRun) either */
     if(await fmOpen('boldreg')){
@@ -4580,7 +4580,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pFM.keyboard.press('Escape');
       const l0=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=window.__fmSpy.last,u=__f.History.undo;return {running:!!r&&[...X.runs.values()].includes(r),sig:!!o&&X.sig.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null};});
       const l0s=await snapL();
-      const lr=await eFM(async()=>{const r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return {part:res.partial===true,top:res.rows[0]?.id};});
+      const lr=await eFM(async()=>{const r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return res?{part:res.partial===true,top:res.rows[0]?.id}:{none:true};});
       await pFM.waitForTimeout(1200);
       const l1=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),u=__f.History.undo;return {pend:X.pend.size,auto:X.auto.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null,part:window.__fmSpy.part};});
       const l1s=await snapL();
