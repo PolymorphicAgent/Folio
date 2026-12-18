@@ -3998,45 +3998,46 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
   const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour, the zoom and the canvas scale charColors read */
     /* the canvas is redrawn at the row's own zoom first: a quarter of it, then the zoom itself (PageView.needs() keeps a canvas up to twice too large), so the read scale is the row's zoom whatever the rows before did */
-    await pEC.evaluate(z=>{if(!window.__ecWrapped){window.__ecWrapped=1;const o=window.charColors;window.charColors=function(v,l,C){const c=v&&v.canvas;window.__ecRead=c?c.width/v.p.w:null;return o.apply(this,arguments);};}window.__ecRead=null;__f.setZoom(z/4);},zoom);await pEC.waitForTimeout(500);
+    await pEC.evaluate(z=>{if(!window.__ecWrapped){window.__ecWrapped=1;const o=window.charColors;window.charColors=function(v,l,C){const c=v&&v.canvas;window.__ecRead=c?c.width/v.p.w:null;return o.apply(this,arguments);};}window.__ecRead=null;__f.setZoom(z/4);},zoom);
+    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-(z/4)*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});/* the quarter-zoom canvas is drawn (a slow paint is caught: sOk flags the row then) */
     await pEC.evaluate(z=>__f.setZoom(z),zoom);
     await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000});await pEC.waitForTimeout(300);
     const cp=await pEC.evaluate(async([rx,at])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(rx).test(l.text));return l&&{x:r.left+(l.ux0+at)*z,y:r.top+(l.uy-0.3*l.size)*z,z};},[rx,at]);
     await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
     await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);
     await pEC.keyboard.press('Control+a');await pEC.keyboard.type(typed);await pEC.keyboard.press('Escape');await pEC.waitForTimeout(1200);
-    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:window.__ecRead};});/* s: the canvas scale charColors read before the edit */
+    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:window.__ecRead,dpr:devicePixelRatio};});/* s: the canvas scale charColors read before the edit */
     await pEC.keyboard.press('Control+z');await pEC.waitForTimeout(500);
-    return {...r,z:cp.z};};
+    return {...r,z:cp.z,sOk:!!r&&r.s!=null&&Math.abs(r.s-zoom*r.dpr)<0.02};};/* sOk: the canvas charColors read was at the row's own scale */
   const ECZ=+(process.env.FOLIO_ECZ||0.71);/* the zoom: about the fit zoom at 1400 px, where the old code took a fringe colour */
   const ecDark=c=>{const v=(c||'#ffffff').match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));return {max:Math.max(...v),spread:Math.max(...v)-Math.min(...v),v};};
   const ec1=await ecEdit('^Revenue',80,'Revenue grew twenty percent compared with the same period last year.',ECZ),d1=ecDark(ec1.color);
-  ok('edit colours: a mid-word edit of black text (twelve to twenty) is black, not a dark fringe colour',d1.max<=40&&d1.spread<=24,[ec1,d1]);
+  ok('edit colours: a mid-word edit of black text (twelve to twenty) is black, not a dark fringe colour',(d1.max<=40&&d1.spread<=24)&&ec1.sOk,[ec1,d1]);
   const ec2=await ecEdit('^Revenue',80,'Revenue grew twelve, percent compared with the same period last year.',ECZ),d2=ecDark(ec2.color);
-  ok('edit colours: a comma inserted before a space takes the black of the letter before, not a light colour',d2.max<=40&&/,/.test(ec2.text||''),[ec2,d2]);
+  ok('edit colours: a comma inserted before a space takes the black of the letter before, not a light colour',(d2.max<=40&&/,/.test(ec2.text||''))&&ec2.sOk,[ec2,d2]);
   const ec3=await ecEdit('^The alert',115,'The alert word is colered here today.',ECZ),d3=ecDark(ec3.color);
-  ok('edit colours: an edit inside a red word keeps it red',d3.v[0]>=160&&d3.v[1]<=60&&d3.v[2]<=60,[ec3,d3]);
+  ok('edit colours: an edit inside a red word keeps it red',(d3.v[0]>=160&&d3.v[1]<=60&&d3.v[2]<=60)&&ec3.sOk,[ec3,d3]);
   const ec3b=await ecEdit('^The alert',115,'The alert word is colered here today.',1),d3b=ecDark(ec3b.color);/* at zoom 1 the old code gave #ff0000 */
-  ok('edit colours: an edit inside a dark red word (204,0,0) is that red, not the full red #ff0000 (R between 185 and 225)',d3b.v[0]>=185&&d3b.v[0]<=225&&d3b.v[1]<=40&&d3b.v[2]<=40,[ec3b,d3b]);
+  ok('edit colours: an edit inside a dark red word (204,0,0) is that red, not the full red #ff0000 (R between 185 and 225)',(d3b.v[0]>=185&&d3b.v[0]<=225&&d3b.v[1]<=40&&d3b.v[2]<=40)&&ec3b.sOk,[ec3b,d3b]);
   const ec4=await ecEdit('^ill will',40,'ill wilt fill hill',ECZ),d4=ecDark(ec4.color);
-  ok('edit colours: an edit of a letter in a tight pair of grey stems (will to wilt) is grey, not a hue',d4.spread<=16&&d4.v.every(x=>Math.abs(x-128)<=24),[ec4,d4]);
+  ok('edit colours: an edit of a letter in a tight pair of grey stems (will to wilt) is grey, not a hue',(d4.spread<=16&&d4.v.every(x=>Math.abs(x-128)<=24))&&ec4.sOk,[ec4,d4]);
   const ec5=await ecEdit('^lilt is',40,'list is the first word',1),d5=ecDark(ec5.color);
-  ok('edit colours: an edit near the line\'s first, thin letter (lilt to list) is black',d5.max<=40,[ec5,d5]);
+  ok('edit colours: an edit near the line\'s first, thin letter (lilt to list) is black',(d5.max<=40)&&ec5.sOk,[ec5,d5]);
   const ec6=await ecEdit('^lilt is',3,'silt is the first word',1),d6=ecDark(ec6.color);
-  ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',d6.max<=40,[ec6,d6]);
+  ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',(d6.max<=40)&&ec6.sOk,[ec6,d6]);
   const ec7=await ecEdit('^A highlighted',40,'A highlighter word sits here.',ECZ),d7=ecDark(ec7.color);
-  ok('edit colours: an edit of black text on a yellow highlight (highlighted to highlighter) is black, not yellow',d7.max<=40,[ec7,d7]);
+  ok('edit colours: an edit of black text on a yellow highlight (highlighted to highlighter) is black, not yellow',(d7.max<=40)&&ec7.sOk,[ec7,d7]);
   const ec32a=await ecEdit('^A highlighted',40,'A higxlighted word sits here.',ECZ),d32a=ecDark(ec32a.color);
-  ok('edit colours: replacing the second h of a highlighted word (black on yellow) gives black',d32a.max<=40,[ec32a,d32a]);
+  ok('edit colours: replacing the second h of a highlighted word (black on yellow) gives black',(d32a.max<=40)&&ec32a.sOk,[ec32a,d32a]);
   const ec7b=await ecEdit('^A highlighted',40,'A highlighter word sits here.',1),d7b=ecDark(ec7b.color);
-  ok('edit colours: the same at zoom 1 is black',d7b.max<=40,[ec7b,d7b]);
+  ok('edit colours: the same at zoom 1 is black',(d7b.max<=40)&&ec7b.sOk,[ec7b,d7b]);
   /* (R32) letters that the older inkColor got wrong: black on the highlight where the first 'h' beside it fooled round 4's code (second 'h'), where round 3's did (first 'i' at zoom 1), and thin grey stems at zoom 1 without a reload (round 3 and 4: yellow) */
   const ec32b=await ecEdit('^A highlighted',40,'A hxghlighted word sits here.',1),d32b=ecDark(ec32b.color);
-  ok('edit colours: replacing the first i of a highlighted word at zoom 1 gives black',d32b.max<=40,[ec32b,d32b]);
+  ok('edit colours: replacing the first i of a highlighted word at zoom 1 gives black',(d32b.max<=40)&&ec32b.sOk,[ec32b,d32b]);
   const ec32c=await ecEdit('^A grey marked',60,'A grey masked word here.',1),d32c=ecDark(ec32c.color);
-  ok('edit colours: replacing a letter of grey text on a yellow highlight at zoom 1, without a reload, gives grey',d32c.v.every(x=>Math.abs(x-128)<=20)&&d32c.spread<=16,[ec32c,d32c]);
+  ok('edit colours: replacing a letter of grey text on a yellow highlight at zoom 1, without a reload, gives grey',(d32c.v.every(x=>Math.abs(x-128)<=20)&&d32c.spread<=16)&&ec32c.sOk,[ec32c,d32c]);
   const ec8=await ecEdit('^A grey marked',60,'A grey masked word here.',ECZ),d8=ecDark(ec8.color);
-  ok('edit colours: an edit of grey text on a yellow highlight (marked to masked) is grey, not yellow',d8.v.every(x=>Math.abs(x-128)<=28)&&d8.spread<=24,[ec8,d8]);
+  ok('edit colours: an edit of grey text on a yellow highlight (marked to masked) is grey, not yellow',(d8.v.every(x=>Math.abs(x-128)<=28)&&d8.spread<=24)&&ec8.sOk,[ec8,d8]);
   await pEC.close();
   /* ----- More export: page images, the text, and every image ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
