@@ -350,12 +350,13 @@ The re-review of round 4 (helpers/v170_rereview4.md in the main session's folder
 
 ## Review round 6
 The re-review of round 5 (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r5_review.json) found that the edit-colour rows read a canvas at another scale than they log (R35), and with the canvas really at 0.709 the black twelve-to-twenty edit is #472737 on every round (R33: a thin letter reads as a lighter, tinted black); the limits list was too narrow (R34). The findings and the main session's decisions are in its scratchpad file rv170_r6_fixes.md (a copy is in helpers/). R33's editColorAt is tested code in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r6_editColor.js and its 8 unit rows are in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r6_rows.js: copy both verbatim.
-- [ ] R33 editColorAt and thinBlack replaced verbatim by v170_r6_editColor.js; charColors returns bg and em on its array; keepLine passes cols.bg and cols.em; every caller and wrapper checked
-- [ ] R33 unit rows (v170_r6_rows.js after the `const cl=` line); rows 1 and 2 shown failing on 98145fc's editColorAt
-- [ ] R34 one list of six limits (inkColor's comment, text-and-fonts.md line 9) and the paragraph's sentence on small black text; status.md line 65
+- [x] R33 editColorAt and thinBlack replaced verbatim by v170_r6_editColor.js; charColors returns bg and em on its array; keepLine passes cols.bg and cols.em; every caller and wrapper checked
+- [x] R33 unit rows (v170_r6_rows.js after the `const cl=` line); rows 1 and 2 shown failing on 98145fc's editColorAt
+- [x] R34 one list of six limits (inkColor's comment, text-and-fonts.md line 9) and the paragraph's sentence on small black text; status.md line 65
 - [ ] R35 ecEdit draws each row's canvas at its zoom (z/4 then z, wait for the scale) and logs the scale charColors read; comments; ec8's reload only if needed; per row and copy (rounds 3, 4, 5 and HEAD) the read scale and colour in the commit message; testing.md line 51
 - [ ] R36 round 5's group B line corrected
 - [ ] Suites (unit 883, server 64, browser about 1614 in mode 3) and testing.md's counts
+- Done, round 6 group A (R33, R34): editColorAt and thinBlack verbatim; charColors sets bg and em on its array (EditKeep keeps the same array; keepLine is the only caller); 8 unit rows (unit 883); rows 1 and 2 (and the olive row) fail on 98145fc's editColorAt, the rest pass on both; one list of six limits in inkColor, text-and-fonts.md and status.md. Browser ec1 proof is R35's.
 
 ## Next step
-Review round 6 (rv170_r6_fixes.md): group A (R33, R34), then group B (R35, R36), then the suites.
+Review round 6 (rv170_r6_fixes.md): group A done; group B (R35, R36), then the suites.

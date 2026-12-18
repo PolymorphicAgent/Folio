@@ -1279,12 +1279,13 @@ function lineRefine(C,p,m){
    largest sum, and D the largest far*top/sum over the channels with sum over 20% of top. Every channel with ink is B plus
    D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
    within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
-   contrasts. Known limits: a stroke so thin that no pixel reaches the ink's colour in every channel (zooms below about 100%)
-   comes out lighter, and on a highlight it can lean to the highlight's hue (black reads dark olive on yellow at about 70%);
-   light text (about #aaaaaa and lighter) on a highlight can take the highlight's colour; light text on a darker box whose
-   edge is within 0.25 em of the line takes the box's colour; something of another colour touching the text with no
-   background pixel between (a rule, a box) can skew it; and at very small zooms (about 50%) glyphs are too faint to recover
-   the exact colour. */
+   contrasts. Known limits:
+   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; for black text an edit takes black when its word's strongest letter reads within 40 of black (editColorAt), while dark grey and coloured text keep the lighter reading.
+   (2) Text lighter than the highlight, fill or box it sits on (light grey on yellow, mid grey on a saturated marker, white on a dark badge only as wide as the words, light text on a highlight on a dark page) comes out wrong, usually darker or in the fill's hue.
+   (3) A rule, underline or box edge of another colour inside the line's height can take over when it contrasts with the page more than the text does, whether it touches the text or not.
+   (4) A highlight that covers less than about half the line's height is often missed, and text on it reads as a mix of the two.
+   (5) A background that changes across the line's height (a gradient) can tint thin text below 100%.
+   (6) At very small zooms (about 50%), glyphs are too faint to recover the exact colour. */
 function inkColor(d,W,H,x0,x1,bg){
   const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
   const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
@@ -1324,13 +1325,34 @@ function inkColor(d,W,H,x0,x1,bg){
   return hex(res);
 }
 /* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
-   non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it. */
-function editColorAt(t0,a,b,cols){
+   non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
+   Small black text: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a lighter,
+   tinted black (#472737 for an l of 13 pt Helvetica at 71%). When the text is small (em, the font size in canvas pixels, under
+   12) and the strongest colour among the characters of that character's word (the most unlike bg, the page colour around the
+   line) is within 40 of black in every channel, a character whose colour is black part of the way from bg (each channel 55% to
+   110% of the way, within 35% of each other) gives black. Dark grey and coloured text keep their own reading. */
+function editColorAt(t0,a,b,cols,bg,em){
   const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
-  for(let i=a;i<n-b;i++) if(ok(i)) return cols[i];
-  for(let i=Math.min(a,n)-1;i>=0;i--) if(ok(i)) return cols[i];
-  for(let i=Math.max(n-b,0);i<n;i++) if(ok(i)) return cols[i];
-  return null;
+  let i=-1;
+  for(let j=a;j<n-b&&i<0;j++) if(ok(j)) i=j;
+  for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
+  for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
+  if(i<0) return null;
+  return bg&&em<12&&thinBlack(t0,i,cols,bg)?'#000000':cols[i];
+}
+function thinBlack(t0,i,cols,bg){
+  const h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
+  let s=i,e=i;
+  while(s>0&&!/\s/.test(t0[s-1])) s--;
+  while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
+  let N=null,nd=-1;
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nd=d;}}
+  if(!N||Math.max(...N)>40) return false;
+  const C=h(cols[i]),t=[];
+  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return false;}
+  if(!t.length) return false;
+  const lo=Math.min(...t),hi=Math.max(...t);
+  return lo>=0.55&&hi<=1.1&&hi-lo<=0.35;
 }
 /* ===== end of edit colours ===== */
 /* Each character's color, from the page image before the edit hides it (inkColor); null for a space */
@@ -1340,7 +1362,9 @@ function charColors(v,l,C){
   const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)-7),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)+7),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
   if(X1<=X0||Y1<=Y0) return null;
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  return C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
+  const r=C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
+  r.bg=bg;r.em=l.size*s;
+  return r;
 }
 {
   const er1=editRuns;
@@ -1383,7 +1407,7 @@ function keepLine(o,p,t0){
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
-  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:editColorAt(t0,a,b,cols)||o.color});
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:editColorAt(t0,a,b,cols,cols.bg,cols.em)||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
   if(b) o.kl=1;else delete o.kl;/* the line's end stays the PDF's: a font match must not change this edit's width much (fontmatch.js) */
