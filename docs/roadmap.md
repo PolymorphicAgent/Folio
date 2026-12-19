@@ -50,7 +50,7 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.7.0 | in progress | feat/font-match | Font matching by appearance, with a top-5 chooser | CP2 | v1.7.2, v1.9.0 | L |
 | v1.7.1 | next | feat/font-match-installed | Comparing the computer's installed fonts too (Claude's addition) | v1.7.0 | v1.7.2, v1.9.0 | M |
 | v1.7.2 | done | feat/edit-text-find | Original text under edits hidden; Find searches Folio's text | CP2 | v1.7.0, v1.7.1, v1.8.x | M |
-| v1.8.0 | | feat/download-options | Download options: compression and shrinking images | CP2 | v1.7.2, v1.9.0 | L |
+| v1.8.0 | next | feat/download-options | Download options: compression and shrinking images | CP2 | v1.7.2, v1.9.0 | L |
 | v1.8.1 | | feat/flatten | Flatten pages to images | v1.8.0 | v1.9.0 | M |
 | v1.9.0 | done | feat/math | Inline LaTeX: `$...$` in text, on screen and in saved files | v1.7.2 | v1.7.0, v1.7.1, v1.8.x | XL |
 | v1.9.1 | | chore/final-review | The final review and test (the first half of v2.0.0's) | all of the above | | L |
