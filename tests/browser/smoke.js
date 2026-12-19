@@ -32,6 +32,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const pickTool=async(pp,id)=>{const own=await pp.$(`#strip [data-tool="${id}"]`);if(own){await own.click();return;}
     await pp.click(`#strip .split[data-members~="${id}"] .arrow`);await pp.click(`.menu button:has(>span:text-is("${SPLIT_LABEL[id]}"))`);};
   await pg.goto('http://127.0.0.1:'+HP+'/index.html');await pg.waitForFunction(()=>window.__f);
+  const MJNET=await(async()=>{try{const r=await fetch('https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js',{signal:AbortSignal.timeout(6000)});await r.arrayBuffer();return r.ok;}catch(e){return false;}})();
+  ok('MathJax can be loaded from the CDN (the math rows need it)',MJNET||!!process.env.FOLIO_OFFLINE,'the CDN is unreachable: run again, or set FOLIO_OFFLINE=1 on a machine without network');
   /* @@part-head-end (run.mjs cuts FOLIO_PART runs here: keep the lines above as the shared head) */
   const [fc]=await Promise.all([pg.waitForEvent('filechooser'),pg.click('#hmain .tile[data-act="open"]')]);
   await fc.setFiles(path.join(process.argv[2],'test.pdf'));
@@ -2897,10 +2899,416 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    console.log('keystroke layout, median ms:',JSON.stringify(tmGr));
    ok('typing in 5,000 characters of curly quotes, dashes and emoji lays out in well under a frame, for a plain and a twin object',Object.values(tmGr).every(v=>v<25),tmGr);
    await pGr.close();}
+  /* ----- Math foundations (v1.9.0 step 1): the loader, the cache, the settings in memory (the real MathJax from the CDN, as the page loads it) ----- */
+  if(MJNET){
+    const mxFx=JSON.parse(fs.readFileSync(path.join(__dirname,'..','math-fixtures.json'),'utf8')),mxBy=id=>mxFx.items.find(i=>i.id===id);
+    const mxOpen=async(abort)=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));q.__mxReq=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__mxReq.push(r.url());});
+      if(abort) await q.route('**/tex-svg-full.js',r=>r.abort());
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(()=>{window.__mxToasts=[];new MutationObserver(m=>{for(const x of m) for(const n of x.addedNodes) if(n.classList&&n.classList.contains('toast')) window.__mxToasts.push(n.textContent);}).observe(document.getElementById('toasts'),{childList:true});});
+      return q;};
+    const mxp=await mxOpen(false);
+    ok('math: MathJax is not requested at boot, and nothing is loaded',(await mxp.evaluate(()=>[__fM.MathJaxLoad.ready(),typeof window.MathJax])).join()==='false,undefined'&&mxp.__mxReq.length===0);
+    const mxL=await mxp.evaluate(async()=>{const a=__fM.MathJaxLoad.get(),b2=__fM.MathJaxLoad.get(),m=await a;const c=await __fM.MathJaxLoad.get();return {same:a===b2,v:m.version,rdy:__fM.MathJaxLoad.ready(),pk:m.startup.document?.inputJax?.[0]?.options?.packages||null,
+      scripts:[...document.scripts].filter(x=>/^blob:/.test(x.src)).length,off:__fM.MathJaxLoad.off(),c:c===m};});
+    ok('math: the first get loads MathJax 3.2.2 once (one shared promise), from one request, and again at once',mxL.same&&mxL.v==='3.2.2'&&mxL.rdy&&mxL.c&&mxp.__mxReq.length===1&&mxp.__mxReq[0]==='https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js'&&!mxL.off,[mxL,mxp.__mxReq]);
+    ok('math: the packages that could change the page (html, require, newcommand, action, noundefined) are left out, the others stay',Array.isArray(mxL.pk)&&['html','require','noundefined','newcommand','action'].every(x=>!mxL.pk.includes(x))&&['base','ams','cancel','mhchem'].every(x=>mxL.pk.includes(x)),mxL.pk);
+    const mxGet=(tex,disp)=>mxp.evaluate(async([t,d])=>{__fM.MathCache.need(t,d);for(let i=0;i<300&&!__fM.MathCache.get(t,d);i++) await new Promise(r=>setTimeout(r,20));return __fM.MathCache.get(t,d);},[tex,!!disp]);
+    const mxX2=await mxGet('x^2',false);
+    ok('math: x^2 gets an entry with its width, height and depth in em from the viewBox, an id and a tree',mxX2&&Math.abs(mxX2.w-1.0086)<1e-4&&Math.abs(mxX2.a-0.8339)<1e-4&&Math.abs(mxX2.d-0.011)<1e-4&&mxX2.id>0&&mxX2.t[0]==='svg',mxX2&&{w:mxX2.w,a:mxX2.a,d:mxX2.d,id:mxX2.id});
+    const mxBr=await mxGet(mxBy('brace').tex,false);
+    for(const [id,e] of [['x2',mxX2],['brace',mxBr]]){
+      const want=await mxp.evaluate(raw=>__fM.mjClean(raw).t,mxBy(id).raw);
+      ok('math: the live tree of '+id+' equals mjClean of the fixture (a stale fixture fails here)',JSON.stringify(e&&e.t)===JSON.stringify(want));
+    }
+    const mxE=await Promise.all([mxGet('\\frac{',false),mxGet('\\href{x}{y}',false),mxGet('\\def\\R{1}\\R',false),mxGet('\\left( x',false),mxGet('x^',false),mxGet('x=1 \\tag{1}',true)]);
+    ok('math: a TeX error is an error entry with MathJax’s message, and does not throw',/^Missing close brace/.test(mxE[0].err||'')&&!mxE[0].t&&/Extra \\left or missing \\right/.test(mxE[3].err||'')&&mxE[4].err&&!mxE[4].tr,mxE.map(e=>e.err));
+    ok('math: \\href and \\def are errors (the packages are gone), the next formula is not affected by a \\def',/Undefined control sequence/.test(mxE[1].err||'')&&/Undefined control sequence/.test(mxE[2].err||''),[mxE[1].err,mxE[2].err]);
+    ok('math: display \\tag has no viewBox and becomes the can’t-draw error, kept (not transient)',mxE[5].err==='Folio can’t draw part of this formula.'&&!mxE[5].tr,mxE[5]);
+    const mxMore=await mxp.evaluate(async()=>{const C=__fM.MathCache,n0=C.seq;C.need('x^2',false);await new Promise(r=>setTimeout(r,60));
+      const a=C.get('x^2',false),b2=C.get('x^2',false);return {same:a===b2,seq:C.seq-n0,ids:[...C.map.values()].map(e=>e.id)};});
+    ok('math: asking again for a formula that has an entry makes no new entry; ids are unique',mxMore.same&&mxMore.seq===0&&new Set(mxMore.ids).size===mxMore.ids.length,mxMore);
+    const mxF=await mxp.evaluate(async()=>{const C=__fM.MathCache,out=[];
+      for(const tex of ['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}']){C.need(tex,false);}
+      for(let i=0;i<300&&['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}'].some(t=>!C.get(t,false));i++) await new Promise(r=>setTimeout(r,20));
+      for(const tex of ['\\mathbb{R}','\\ce{H2O}','\\cancel{x}','\\boxed{x}','\\color{red}{x}']){const e=C.get(tex,false);out.push(e.err||(e.t?'ok':'?'));}
+      return out;});
+    ok('math: \\mathbb, mhchem, cancel, boxed and color typeset (their packages stay)',mxF.every(x=>x==='ok'),mxF);
+    /* the queue yields between formulas, and a batch lands as one refit */
+    const mxQ=await mxp.evaluate(async()=>{const C=__fM.MathCache,t0=performance.now();let longest=0,last=t0;const iv=setInterval(()=>{const n=performance.now();longest=Math.max(longest,n-last);last=n;},4);
+      for(let i=0;i<40;i++) C.need('q_'+i+'+\\frac{a}{'+i+'}',false);
+      for(let i=0;i<600&&C.queue.length+(C.running?1:0)>0;i++) await new Promise(r=>setTimeout(r,20));clearInterval(iv);
+      return {done:[...Array(40).keys()].every(i=>C.get('q_'+i+'+\\frac{a}{'+i+'}',false)?.t),longest:Math.round(longest),ms:Math.round(performance.now()-t0)};});
+    ok('math: 40 formulas typeset one at a time, the page stays responsive (no 250 ms stall)',mxQ.done&&mxQ.longest<250,mxQ);
+    /* preview entries: their own LRU of 40, never in the main map; a layout lookup promotes one */
+    const mxPv=await mxp.evaluate(async()=>{const C=__fM.MathCache;C.need('pv_a+1',false,{preview:true});for(let i=0;i<200&&!C.get('pv_a+1',false,{preview:true});i++) await new Promise(r=>setTimeout(r,20));
+      const k=__fM.mathKey('pv_a+1',false),inMain=C.map.has(k),inPrev=C.prev.has(k),viaPrev=!!C.get('pv_a+1',false,{preview:true}),promoted=!!C.get('pv_a+1',false);
+      for(let i=0;i<45;i++) C.need('pvx'+i+'^2',false,{preview:true});
+      for(let i=0;i<400&&(C.queue.length||C.running);i++) await new Promise(r=>setTimeout(r,20));
+      return {inMain,inPrev,viaPrev,promoted,afterPromote:C.map.has(k),size:C.prev.size};});
+    ok('math: a preview entry lives apart from the main map, a normal lookup promotes it, and the preview LRU holds 40',!mxPv.inMain&&mxPv.inPrev&&mxPv.viaPrev&&mxPv.promoted&&mxPv.afterPromote&&mxPv.size===40,mxPv);
+    /* mathFor and the settings in memory */
+    const mxMf=await mxp.evaluate(()=>{const F=__fM,o=t=>({type:'text',math:true,text:t}),r={};
+      r.formula=F.mathFor(o('a $x$ b'));r.price=F.mathFor(o('Total $5'));r.esc=F.mathFor(o('Cost \\$5'));r.noflag=F.mathFor({type:'text',text:'$x$'});r.patch=F.mathFor({...o('$x$'),patch:{}});
+      r.shape=F.mathFor({type:'shape',math:true,text:'$x$'});const src=o('$x$');F.MathEdit.src=src;r.editing=F.mathFor(src);F.MathEdit.src=null;
+      F.MathPrefs.on=false;r.off=F.mathFor(o('$x$'));F.MathPrefs.on=true;r.back=F.mathFor(o('$x$'));return r;});
+    ok('math: mathFor holds for a text with a formula or \\$ only: not a price, not without o.math, not o.patch, not another type, not the edited object, not with math off',mxMf.formula&&mxMf.esc&&!mxMf.price&&!mxMf.noflag&&!mxMf.patch&&!mxMf.shape&&!mxMf.editing&&!mxMf.off&&mxMf.back,mxMf);
+    const mxPr=await mxp.evaluate(()=>{const P=__fM.MathPrefs,r={};r.d=[P.on,P.newOn];      P.set('mathNew',false);r.stored=[localStorage.getItem('folio:mathNew'),P.newOn];P.set('mathNew',true);
+      localStorage.setItem('folio:mathNew','false');localStorage.setItem('folio:mathOn','false');P.reread();r.reread=[P.on,P.newOn];
+      localStorage.removeItem('folio:mathNew');localStorage.removeItem('folio:mathOn');P.reread();r.absent=[P.on,P.newOn];return r;});
+    ok('math: both settings default to on, set writes Prefs and keeps the value, reread takes a changed or absent key',mxPr.d.join()==='true,true'&&mxPr.stored.join()==='false,false'&&mxPr.reread.join()==='false,false'&&mxPr.absent.join()==='true,true',mxPr);
+    const mxBk=await mxp.evaluate(()=>{const P=__fM.MathPrefs;localStorage.setItem('folio:mathOn','false');__fM.Backup.applyPrefs();const r=P.on;localStorage.removeItem('folio:mathOn');__fM.Backup.applyPrefs();return [r,P.on];});
+    ok('math: Backup.applyPrefs rereads the math settings (a restored backup)',mxBk.join()==='false,true',mxBk);
+    /* a library state is untrusted: each entry is checked on its own */
+    const mxLd=await mxp.evaluate(()=>{const F=__fM,C=F.MathCache,V=F.MJ_V,ok1={w:1,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},big=n=>{let t=['g',{}];for(let i=0;i<n;i++) t=['g',{},t];return ['svg',{viewBox:'0 0 1 1'},t];};
+      const m={[V+'|I|good']:ok1,[V+'|D|err']:{err:'Missing close brace'},[V+'|I|script']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['script',{},'x']]},[V+'|I|fo']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['foreignObject',{}]]},
+        [V+'|I|use']:{...ok1,t:['svg',{viewBox:'0 0 1 1'},['use',{href:'#a'}]]},[V+'|I|huge']:{...ok1,w:1e308},[V+'|I|nan']:{...ok1,a:'x'},[V+'|I|deep']:{...ok1,t:big(200)},[V+'|I|tr']:{err:'Folio couldn’t typeset this formula.',tr:1},
+        [V+'|I|long']:{err:'x'.repeat(501)},[V+'|I|nott']:{...ok1,t:'<svg>'},['3.1.0/svg/t1|I|oldx']:ok1,['3.1.0/svg/t2|I|newfmt']:ok1,['bad key']:ok1,[V+'|I|null']:null};
+      const D0=__f.App.docId;__f.App.docId='mxld';/* a loaded entry is a stand-in of the document in front */
+      C.load('x','mxld');C.load(null,'mxld');C.load([1],'mxld');C.load(m,'mxld');const Ld=C.ld.get('mxld').cur;
+      const has=t=>Ld.has(F.mathKey(t,false));
+      const R={good:has('good'),err:Ld.get(F.mathKey('err',true))?.err,bad:['script','fo','use','huge','nan','deep','tr','long','nott','null'].filter(has),oldx:C.get('oldx',false)?.w,oldMain:C.map.has('3.1.0/svg/t1|I|oldx'),newfmt:!!C.get('newfmt',false),ids:[Ld.get(F.mathKey('good',false)).id,Ld.get(F.mathKey('err',true)).id]};__f.App.docId=D0;C.ld.delete('mxld');return R;});
+    ok('math: load takes the good entries (fresh ids) and skips script, foreignObject, use, 1e308, a non-number, depth 200, a transient one, a long message, a non-tree and bad keys; no throw',mxLd.good&&mxLd.err==='Missing close brace'&&mxLd.bad.length===0&&mxLd.ids[0]>0&&mxLd.ids[0]!==mxLd.ids[1]&&!mxLd.newfmt,mxLd);
+    ok('math: an entry of an older MathJax with the same tree format stands in (get), but is not in the main map',mxLd.oldx===1&&!mxLd.oldMain);
+    ok('math: the loader and the queue raised no page error',!errs.length,errs);
+    await mxp.close();
+    /* MathJax unreachable: the failure is remembered for the window, the toast comes once, the formulas ask again after it */
+    const mxo=await mxOpen(true);
+    const mxO=await mxo.evaluate(async()=>{const L=__fM.MathJaxLoad,C=__fM.MathCache;L.win=700;const r={};
+      try{await L.get();r.first='resolved';}catch(e){r.first='rejected';}
+      r.off=L.off();r.ready=L.ready();
+      const t0=Date.now();try{await L.get();}catch(e){r.fast=Date.now()-t0<50;}
+      C.need('x^2',false);await new Promise(rr=>setTimeout(rr,100));r.entry=!!C.get('x^2',false);r.queue=C.queue.length+C.queued.size;
+      return r;});
+    ok('math: with MathJax blocked, get rejects, math is off for the window, a repeat fails at once, and a formula gets no entry and does not stay queued',mxO.first==='rejected'&&mxO.off&&!mxO.ready&&mxO.fast&&!mxO.entry&&mxO.queue===0,mxO);
+    const mxN0=mxo.__mxReq.length;
+    ok('math: the failed load asked each of the two addresses once',mxN0===2,mxo.__mxReq);
+    await mxo.waitForTimeout(900);
+    const mxO2=await mxo.evaluate(async()=>{const L=__fM.MathJaxLoad;const off=L.off();try{await L.get();}catch(e){}return {off,toasts:window.__mxToasts.filter(t=>/Math couldn’t be loaded/.test(t)).length};});
+    ok('math: after the window it tries again (two more requests), and the toast has been shown once only',!mxO2.off&&mxo.__mxReq.length===4&&mxO2.toasts===1,[mxO2,mxo.__mxReq.length]);
+    ok('math: the failures reached no page error and no report list',!errs.length&&(await mxo.evaluate(()=>__f.FbErr.list.length))===0,errs);
+    await mxo.close();
+  }else if(!skips.includes('Math foundations (no network for MathJax)')) skips.push('Math foundations (no network for MathJax)');
+  /* ----- Math on screen (v1.9.0 step 2b): the paint, landing, editing, the settings, the panel switch (the real MathJax from the CDN) ----- */
+  if(MJNET){
+    const mxsOpen=async(o={})=>{const q=await b.newPage({viewport:{width:o.w||1400,height:o.h||900}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      if(o.route) await q.route('**/tex-svg-full.js',o.route);
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+      return q;};
+    /* a text object on the first page, fields from f (auto:false for a wrapped box); returns its id */
+    const mxsAdd=(q,text,f={})=>q.evaluate(([text,f])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,f.auto!==false);Object.assign(o,{x:100,y:100,size:24,font:'sans'},f);
+      if(f.auto===false) delete o.auto;__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;},[text,f]);
+    const mxsWait=(q,fn,a,t=15000)=>q.waitForFunction(fn,a,{timeout:t}).then(()=>true,()=>false);
+    const mxsSvgs=id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1;
+    const mxsObj=(q,id)=>q.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]');
+      return {o:{x:o.x,y:o.y,w:o.w,h:o.h},svg:[...el.querySelectorAll('.mx > svg')].length,txt:[...el.querySelectorAll('.ln')].map(l=>l.textContent)};},id);
+    const mxs=await mxsOpen();
+    /* loading only when needed */
+    await mxs.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'',true);Object.assign(o,{x:100,y:100,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);__fi.TextEdit.start(o,p,{isNew:true,noHistory:true,caret:0});window.__mxsNew=o.id;});
+    await mxs.keyboard.type('$5 and $10, \\$7');await mxs.keyboard.press('Escape');await mxs.waitForTimeout(400);
+    const mxsA=await mxs.evaluate(()=>{const o=__f.App.pages[0].objs.find(x=>x.id===window.__mxsNew);return {math:o.math,svg:document.querySelectorAll('#desk .ob-text .mx').length,t:o.text,loaded:typeof window.MathJax};});
+    ok('math on screen: "$5 and $10" typed into a new text box, and an escaped dollar, make no request and no formula',mxs.__req.length===0&&mxsA.svg===0&&mxsA.math===true&&mxsA.loaded==='undefined',[mxsA,mxs.__req]);
+    await mxsAdd(mxs,'plain words, nothing else',{y:150});await mxs.waitForTimeout(300);
+    ok('math on screen: plain text makes no request either',mxs.__req.length===0);
+    const mxsId1=await mxsAdd(mxs,'a $x^2$ b',{y:200});
+    ok('math on screen: the first formula makes exactly one request and is typeset (an svg on the line)',await mxsWait(mxs,mxsSvgs,mxsId1)&&mxs.__req.length===1,mxs.__req);
+    /* size and baseline at three zooms */
+    const mxsZ=[];
+    for(const zz of [0.6,1,2]){
+      await mxs.evaluate(zz=>__f.setZoom(zz),zz);await mxs.waitForTimeout(700);
+      mxsZ.push(await mxs.evaluate(id=>{
+        const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),ln=el.querySelector('.ln'),sv=ln.querySelector('.mx > svg'),z=F.App.z;
+        const pin=document.createElement('span');pin.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';ln.append(pin);
+        const e=__fM.MathCache.get('x^2',false),r=sv.getBoundingClientRect(),base=pin.getBoundingClientRect().top;pin.remove();
+        return {z,w:r.width-e.w*o.size*z,h:r.height-(e.a+e.d)*o.size*z,bot:r.bottom-(base+e.d*o.size*z)};},mxsId1));
+    }
+    ok('math on screen: the svg’s box is w·size·z by (a+d)·size·z within 0.6 px, and its bottom is the baseline plus d, at three zooms',mxsZ.every(r=>Math.abs(r.w)<0.6&&Math.abs(r.h)<0.6&&Math.abs(r.bot)<0.6),mxsZ);
+    await mxs.evaluate(()=>__f.setZoom(1));await mxs.waitForTimeout(500);
+    const mxsSz=await mxs.evaluate(async id=>{const F=__f,p=F.App.pages[0],o=p.objs.find(x=>x.id===id);F.setTextProp([o],p,'size',40,'panel');await new Promise(r=>setTimeout(r,500));
+      const el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),sv=el.querySelector('.mx > svg'),e=__fM.MathCache.get('x^2',false),r=sv.getBoundingClientRect();return {dw:r.width-e.w*40*F.App.z,dh:r.height-(e.a+e.d)*40*F.App.z};},mxsId1);
+    ok('math on screen: after a size change in the panel the box is w·size·z again (the paint key follows the size)',Math.abs(mxsSz.dw)<0.6&&Math.abs(mxsSz.dh)<0.6,mxsSz);
+    const mxsRz=await mxs.evaluate(async id=>{const F=__f,p=F.App.pages[0],o=p.objs.find(x=>x.id===id);F.setTool('select');F.Sel.set(p.id,[o.id]);document.querySelector('#desk').scrollTop=0;await new Promise(r=>setTimeout(r,400));
+      const r=document.querySelector('#desk .ob[data-oid="'+id+'"]').getBoundingClientRect();return {x:r.right,y:r.bottom,size:o.size};},mxsId1);
+    await mxs.mouse.move(mxsRz.x,mxsRz.y);await mxs.mouse.down();await mxs.mouse.move(mxsRz.x+60,mxsRz.y+30,{steps:6});await mxs.mouse.up();await mxs.waitForTimeout(600);
+    const mxsRz2=await mxs.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),sv=document.querySelector('#desk .ob[data-oid="'+id+'"] .mx > svg'),e=__fM.MathCache.get('x^2',false),r=sv.getBoundingClientRect();return {size:o.size,dw:r.width-e.w*o.size*F.App.z};},mxsId1);
+    ok('math on screen: after a corner resize the size changed and the box is w·size·z again',mxsRz2.size!==mxsRz.size&&Math.abs(mxsRz2.dw)<0.6,[mxsRz,mxsRz2]);
+    /* a text run between two formulas is as wide as it is measured */
+    const mxsId2=await mxsAdd(mxs,'a $x^2$ between words $y$ e',{y:320});
+    await mxsWait(mxs,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,mxsId2);await mxs.waitForTimeout(600);
+    const mxsRun=await mxs.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),ln=el.querySelector('.ln'),z=F.App.z,out=[];
+      for(const n of ln.childNodes) if(n.nodeType===3){const g=document.createRange();g.selectNodeContents(n);out.push(g.getBoundingClientRect().width-F.Measure.w(n.textContent,o)*z);}return out;},mxsId2);
+    ok('math on screen: each text run between formulas is as wide as Measure.w of the whole run (0.5 px)',mxsRun.length>=3&&mxsRun.every(d=>Math.abs(d)<0.5),mxsRun);
+    /* a tall formula in a wrapped box: the painted lines sit at y[i] */
+    const mxsId3=await mxsAdd(mxs,'tall $\\frac{\\frac{a}{b}}{\\frac{c}{d}}$ then a long run of words that wraps to another line $\\sum_{i=1}^{n} i$ end',{y:420,auto:false,w:220});
+    await mxsWait(mxs,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,mxsId3);await mxs.waitForTimeout(700);
+    const mxsTall=await mxs.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),L=F.layoutText(o),z=F.App.z,tx=el.firstChild,bl=parseFloat(el.style.getPropertyValue('--bl'))||0,t0=tx.getBoundingClientRect().top;
+      return {n:L.y.length,ex:L.ex,d:[...el.querySelectorAll('.ln')].map((l,i)=>(l.getBoundingClientRect().top-bl-t0)/z-L.y[i]),h:o.h-L.H};},mxsId3);
+    ok('math on screen: in a wrapped box with tall formulas each painted line’s (top − --bl)/z equals y[i] within 0.1 pt, and the box is H high',mxsTall.n>=2&&mxsTall.ex.some(v=>v>0)&&mxsTall.d.every(v=>Math.abs(v)<0.1)&&Math.abs(mxsTall.h)<0.01,mxsTall);
+    /* the textarea of the tall wrapped box is the source layout's size */
+    const mxsTa=await mxs.evaluate(async id=>{const F=__f,p=F.App.pages[0],o=p.objs.find(x=>x.id===id);__fi.TextEdit.start(o,p,{caret:0});await new Promise(r=>setTimeout(r,500));
+      const el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),ta=el.querySelector('textarea'),z=F.App.z,L=F.layoutText(o),r=ta.getBoundingClientRect(),res={w:r.width-o.w*z,h:r.height-o.h*z,fit:Math.abs(o.h-L.H)<1e-6,n:L.lines.length,mx:el.querySelectorAll('.mx').length,sh:ta.scrollHeight-ta.clientHeight,need:L.lines.length*L.lh*z};
+      __fi.TextEdit.done();await new Promise(r=>setTimeout(r,300));return res;},mxsId3);
+    ok('math on screen: editing the tall wrapped box shows a textarea as wide and as high as the box, which holds the source layout’s lines (no formula, no scrolling)',Math.abs(mxsTa.w)<2&&Math.abs(mxsTa.h)<2&&mxsTa.fit&&mxsTa.n>=3&&mxsTa.mx===0&&mxsTa.sh<=1,mxsTa);
+    /* display math */
+    const mxsId4=await mxsAdd(mxs,'a $$\\sum_i x_i$$ b',{y:560}),mxsId5=await mxsAdd(mxs,'a $$\\sum_i x_i$$ b',{y:660,auto:false,w:200});
+    await mxsWait(mxs,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),[mxsId4,mxsId5]);await mxs.waitForTimeout(500);
+    const mxsD=await mxs.evaluate(ids=>ids.map(id=>{const el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),lns=[...el.querySelectorAll('.ln')],
+      sv=el.querySelector('.mx > svg').getBoundingClientRect(),r=el.firstChild.getBoundingClientRect();return {n:lns.length,al:lns.map(l=>l.style.textAlign),dc:(sv.left+sv.width/2)-(r.left+r.width/2)};}),[mxsId4,mxsId5]);
+    ok('math on screen: a display formula between words is three lines with the middle one centered, in an auto box and in a wrapped box',mxsD.every(d=>d.n===3&&d.al[1]==='center'&&!d.al[0]&&!d.al[2]&&Math.abs(d.dc)<1.5),mxsD);
+    /* errors */
+    const mxsId6=await mxsAdd(mxs,'e1 $x^$ e2 $\\left( x$ e3 $\\href{x}{y}$ e4 $\\def\\R{1}\\R$',{y:760});
+    await mxsWait(mxs,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-err').length===4,mxsId6);
+    const mxsE=await mxs.evaluate(id=>[...document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-err')].map(s=>[s.textContent,s.title,getComputedStyle(s).color]),mxsId6);
+    ok('math on screen: TeX errors show in red as the source, with MathJax’s message as the title ($x^$, $\\left( x$, \\href and \\def)',mxsE.length===4&&mxsE.every(e=>e[1]&&e[2]==='rgb(217, 48, 37)')&&/Extra \\left or missing \\right/.test(mxsE[1][1])&&mxsE[0][0]==='$x^$',mxsE);
+    ok('math on screen: no page error so far',!errs.length,errs);
+    await mxs.close();
+    /* a formula resolving after the first layout: muted first, then typeset; no undo step, no change mark, no library version */
+    let mxsRel=null;const mxsGate=new Promise(r=>{mxsRel=r;});
+    const mxl=await mxsOpen({route:async r=>{await mxsGate;await r.continue();}});
+    const mxlId=await mxsAdd(mxl,'before $\\frac{p}{q}$ after',{y:200});
+    await mxl.waitForTimeout(300);
+    const mxlA=await mxl.evaluate(id=>{const F=__f;F.App.dirty=false;const o=F.App.pages[0].objs.find(x=>x.id===id);window.__mxlU=[F.History.undo.length,F.Lib.ver].join();
+      const el=document.querySelector('#desk .ob[data-oid="'+id+'"]');return {wait:!!el.querySelector('.mx-wait'),svg:el.querySelectorAll('.mx > svg').length,w:o.w,op:getComputedStyle(el.querySelector('.mx-wait')).opacity};},mxlId);
+    await SHOT(mxl,'math-waiting-1400.png');
+    for(const [mxlW,mxlH,mxlTh] of [[1500,900,'light'],[1500,900,'dark'],[2560,1200,'light'],[2560,1200,'dark']]){
+      await mxl.setViewportSize({width:mxlW,height:mxlH});await mxl.evaluate(th=>__f.Theme.set(th),mxlTh);await mxl.waitForTimeout(600);
+      await SHOT(mxl,'math-waiting-'+mxlW+(mxlTh==='dark'?'-dark':'')+'.png');
+    }
+    await mxl.evaluate(()=>__f.Theme.set('light'));await mxl.setViewportSize({width:1400,height:900});await mxl.waitForTimeout(400);
+    mxsRel();
+    const mxlOk=await mxsWait(mxl,mxsSvgs,mxlId);await mxl.waitForTimeout(300);
+    const mxlB=await mxl.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),L=F.layoutText(o);return {w:o.w,fit:Math.abs(o.w-L.W)<1e-6&&Math.abs(o.h-L.H)<1e-6,u:[F.History.undo.length,F.Lib.ver].join(),u0:window.__mxlU,dirty:F.App.dirty};},mxlId);
+    ok('math on screen: a formula that resolves after the first layout shows muted first, then typeset; the box refits; no undo step, no change mark, no library version',mxlA.wait&&mxlA.svg===0&&+mxlA.op<1&&mxlOk&&mxlB.fit&&mxlB.w!==mxlA.w&&mxlB.u===mxlB.u0&&!mxlB.dirty,[mxlA,mxlB]);
+    await mxl.close();
+    /* editing, the switches, the settings */
+    const mxe=await mxsOpen();
+    const mxeId=await mxsAdd(mxe,'see $x^2+1$ here',{y:200});
+    await mxsWait(mxe,mxsSvgs,mxeId);await mxe.waitForTimeout(500);
+    const mxeS0=await mxsObj(mxe,mxeId);
+    await mxe.evaluate(id=>{const p=__f.App.pages[0];__f.History.clear();__f.ObjTypes.text.dbl(p.objs.find(x=>x.id===id),p);},mxeId);await mxe.waitForTimeout(400);
+    const mxeE=await mxe.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),L=F.layoutText(o),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),ta=el.querySelector('textarea');
+      return {src:__fM.MathEdit.src===o,val:ta&&ta.value,svg:el.querySelectorAll('.mx').length,fit:Math.abs(o.w-L.W)<1e-6,ln:[...el.querySelectorAll('.ln')].map(l=>l.textContent),sw:document.querySelector('.mx-sw')?.disabled};},mxeId);
+    ok('math on screen: a double-click shows the source (textarea and painted lines) with no typeset box, the box fits the source, and the panel switch is disabled meanwhile',mxeE.src&&mxeE.val==='see $x^2+1$ here'&&mxeE.svg===0&&mxeE.fit&&mxeE.ln.join()==='see $x^2+1$ here'&&mxeE.sw===true,mxeE);
+    await mxe.keyboard.press('Escape');await mxe.waitForTimeout(500);
+    const mxeS1=await mxsObj(mxe,mxeId),mxeU=await mxe.evaluate(()=>__f.History.undo.length);
+    ok('math on screen: an unchanged edit leaves no undo step and x, y, w, h as before, with the formula typeset again and no $ source in any line',mxeU===0&&['x','y','w','h'].every(k=>mxeS1.o[k]===mxeS0.o[k])&&mxeS1.svg===1&&mxeS1.txt.every(t=>!t.includes('$')),[mxeU,mxeS0.o,mxeS1]);
+    /* a rotated box of every alignment comes back exactly after an unchanged edit (the fits in between must leave no rounding behind) */
+    const mxeG=[];
+    for(const [al,rot,fx] of [['left',23,0.123456789],['center',23,0.37],['right',23,0.71],['left',-37,0.29],['center',-37,0.13],['right',-37,0.97],['center',90,0.41],['right',171,0.53],['center',211,0.61]]) mxeG.push(await mxsAdd(mxe,'tilt $y^2$ me '+al,{y:700,x:300+fx,align:al,rot}));
+    await mxsWait(mxe,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),mxeG);await mxe.waitForTimeout(400);
+    const mxeG3=await mxe.evaluate(async ids=>{const F=__f,p=F.App.pages[0],os=ids.map(id=>p.objs.find(x=>x.id===id));F.History.clear();
+      const g=t=>JSON.stringify([t.x,t.y,t.w,t.h]),b0=os.map(g);
+      for(const t of os){__fi.TextEdit.start(t,p,{caret:0});await new Promise(r=>setTimeout(r,150));__fi.TextEdit.done();await new Promise(r=>setTimeout(r,150));}
+      const b1=os.map(g);p.objs=p.objs.filter(x=>!ids.includes(x.id));F.Viewer.refresh(p);return {same:b0.map((v,i)=>v===b1[i]),b0,b1,u:F.History.undo.length};},mxeG);
+    ok('math on screen: an unchanged edit of a rotated box of every alignment gives back x, y, w and h exactly and leaves no undo step',mxeG3.same.every(Boolean)&&mxeG3.u===0,mxeG3);
+    await mxe.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'',true);Object.assign(o,{x:100,y:400,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);__fi.TextEdit.start(o,p,{isNew:true,noHistory:true,caret:0});window.__mxeNew=o.id;});
+    await mxe.keyboard.type('$x^2$');await mxe.waitForTimeout(400);
+    const mxeT=await mxe.evaluate(()=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===window.__mxeNew),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),ta=el.querySelector('textarea'),L=F.layoutText(o);
+      return {mx:el.querySelectorAll('.mx').length,taw:ta.getBoundingClientRect().width,need:F.Measure.w('$x^2$',o)*F.App.z,fit:Math.abs(o.w-L.W)<1e-6&&Math.abs(o.h-L.H)<1e-6,ln:[...el.querySelectorAll('.ln')].map(l=>l.textContent).join('|')};});
+    ok('math on screen: typing $x^2$ into a new text box keeps the source layout (no span.mx, the textarea as wide as the source, the box fits it)',mxeT.mx===0&&mxeT.taw>=mxeT.need&&mxeT.fit&&mxeT.ln==='$x^2$',mxeT);
+    await mxe.keyboard.press('Escape');
+    ok('math on screen: Escape renders what was typed',await mxsWait(mxe,()=>document.querySelectorAll('#desk .ob[data-oid="'+window.__mxeNew+'"] .mx > svg').length===1),null);
+    const mxeAl=[];
+    for(const al of ['left','center','right']){
+      const id=await mxsAdd(mxe,'ab $x$ cd',{y:520,x:300,align:al});
+      await mxsWait(mxe,mxsSvgs,id);await mxe.waitForTimeout(300);
+      const edge=()=>mxe.evaluate(([id,al])=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return al==='left'?o.x:al==='center'?o.x+o.w/2:o.x+o.w;},[id,al]),e0=await edge();
+      await mxe.evaluate(id=>{const p=__f.App.pages[0];__fi.TextEdit.start(p.objs.find(x=>x.id===id),p,{caret:0});},id);await mxe.waitForTimeout(300);
+      await mxe.keyboard.press('End');await mxe.keyboard.type(' more words');await mxe.keyboard.press('Escape');await mxe.waitForTimeout(600);
+      mxeAl.push([al,e0,await edge(),await mxe.evaluate(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length,id)]);
+    }
+    ok('math on screen: a changed edit keeps the alignment edge of a left-aligned, a centered and a right-aligned auto box (0.01), and the formula is typeset again',mxeAl.every(r=>Math.abs(r[1]-r[2])<0.01&&r[3]===1),mxeAl);
+    const mxeP=await mxe.evaluate(async id=>{const F=__f,p=F.App.pages[0],o=p.objs.find(x=>x.id===id);F.History.clear();F.setTool('select');F.Sel.set(p.id,[id]);await new Promise(r=>setTimeout(r,400));
+      const b0=document.querySelector('.mx-sw'),r={on:b0?.getAttribute('aria-pressed'),label:b0?.textContent};b0.click();await new Promise(r=>setTimeout(r,400));
+      const el=document.querySelector('#desk .ob[data-oid="'+id+'"]');r.off={math:o.math,svg:el.querySelectorAll('.mx').length,txt:el.textContent,pressed:document.querySelector('.mx-sw')?.getAttribute('aria-pressed'),u:F.History.undo.map(s=>s.label).join()};
+      F.History.undoNow();await new Promise(r=>setTimeout(r,500));const o2=F.App.pages[0].objs.find(x=>x.id===id),el2=document.querySelector('#desk .ob[data-oid="'+id+'"]');r.undo={math:o2.math,svg:el2.querySelectorAll('.mx > svg').length};return r;},mxeId);
+    ok('math on screen: the panel switch shows the source (one undo step) and undo brings the formula back',mxeP.on==='true'&&mxeP.label==='Typeset $…$ as math'&&mxeP.off.math===undefined&&mxeP.off.svg===0&&mxeP.off.txt.includes('$x^2+1$')&&mxeP.off.pressed==='false'&&mxeP.off.u==='Show math source'&&mxeP.undo.math===true&&mxeP.undo.svg===1,mxeP);
+    const mxeM=await mxe.evaluate(async()=>{const F=__f,P=__fM.MathPrefs,out={},p=F.App.pages[0];
+      const ids=p.objs.filter(o=>o.math===true&&o.text.includes('$')).map(o=>o.id);out.n=ids.length;
+      P.set('mathOn',false);await new Promise(r=>setTimeout(r,400));
+      out.off=ids.every(id=>{const el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),o=p.objs.find(x=>x.id===id);return !el.querySelector('.mx')&&el.textContent.includes('$')&&Math.abs(o.w-F.layoutText(o).W)<1e-6;});
+      out.flag=p.objs.filter(o=>o.math===true).length===ids.length;
+      P.set('mathOn',true);await new Promise(r=>setTimeout(r,500));
+      out.on=ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length>=1);return out;});
+    ok('math on screen: "Typeset math" off shows every formula as typed (objects keep o.math), and back on typesets them again',mxeM.n>=3&&mxeM.off&&mxeM.flag&&mxeM.on,mxeM);
+    const mxeX=await mxe.evaluate(async()=>{const F=__f,P=__fM.MathPrefs,A=F.App.docId,p=F.App.pages[0];const ids=p.objs.filter(o=>o.math===true&&o.text.includes('$')).map(o=>o.id);
+      await F.newBlank();await new Promise(r=>setTimeout(r,600));
+      P.set('mathOn',false);await new Promise(r=>setTimeout(r,200));
+      await F.Docs.activate(A);await new Promise(r=>setTimeout(r,900));
+      const q=F.App.pages[0],fit=ids.every(id=>{const o=q.objs.find(x=>x.id===id),L=F.layoutText(o);return o&&Math.abs(o.w-L.W)<1e-6&&Math.abs(o.h-L.H)<1e-6&&!document.querySelector('#desk .ob[data-oid="'+id+'"] .mx');});
+      P.set('mathOn',true);await new Promise(r=>setTimeout(r,300));return {fit,n:ids.length,same:F.App.docId===A};});
+    ok('math on screen: with math switched off while another document is in front, a document brought to the front has its boxes fit to the source',mxeX.same&&mxeX.n>=3&&mxeX.fit,mxeX);
+    const mxeN=await mxe.evaluate(()=>{const P=__fM.MathPrefs,p=__f.App.pages[0],a=__fi.mkText(p,'x',true).math;P.set('mathNew',false);const b2=__fi.mkText(p,'x',true).math;P.set('mathNew',true);return [a,b2,__fi.mkText(p,'z',true).math];});
+    ok('math on screen: "Typeset $…$ in new text" off means new text has no o.math',mxeN.join()==='true,,true',mxeN);
+    await mxe.evaluate(()=>{__f.Settings.open();});await mxe.waitForTimeout(600);
+    const mxeSet=await mxe.evaluate(()=>{const secs=[...document.querySelectorAll('.set-dlg .set-sec')],hs=secs.map(s=>s.querySelector('h3').textContent),m=secs[1];return {hs,labels:[...m.querySelectorAll('.chk span')].map(s=>s.textContent),note:m.querySelector('.set-note')?.textContent,checked:[...m.querySelectorAll('input')].map(i=>i.checked)};});
+    ok('math on screen: Settings has a Math section right after Documents, with the two switches and the note',mxeSet.hs[0]==='Documents'&&mxeSet.hs[1]==='Math'&&mxeSet.labels.join('|')==='Typeset math|Typeset $…$ in new text'&&mxeSet.checked.join()==='true,true'&&/^With math off, formulas show and save as you typed them/.test(mxeSet.note),mxeSet);
+    await mxe.evaluate(()=>{document.querySelectorAll('.set-dlg .set-sec')[1].querySelector('input').click();});await mxe.waitForTimeout(300);
+    const mxeSw=await mxe.evaluate(()=>[localStorage.getItem('folio:mathOn'),__fM.MathPrefs.on]);
+    await mxe.evaluate(()=>{document.querySelectorAll('.set-dlg .set-sec')[1].querySelector('input').click();});await mxe.waitForTimeout(300);
+    ok('math on screen: the Typeset math switch in Settings writes the setting and changes it in memory, and back',mxeSw.join()==='false,false'&&await mxe.evaluate(()=>__fM.MathPrefs.on&&localStorage.getItem('folio:mathOn')==='true'),mxeSw);
+    await mxe.evaluate(()=>document.querySelectorAll('.set-dlg .set-sec')[1].scrollIntoView());await mxe.waitForTimeout(400);
+    await SHOT(mxe,'math-settings-1400.png');
+    for(const [mxeW,mxeH,mxeTh] of [[1500,900,'light'],[2560,1200,'dark']]){
+      await mxe.setViewportSize({width:mxeW,height:mxeH});await mxe.evaluate(th=>__f.Theme.set(th),mxeTh);await mxe.waitForTimeout(700);
+      await mxe.evaluate(()=>document.querySelectorAll('.set-dlg .set-sec')[1].scrollIntoView());await mxe.waitForTimeout(400);
+      await SHOT(mxe,'math-settings-'+mxeW+(mxeTh==='dark'?'-dark':'')+'.png');
+    }
+    await mxe.evaluate(()=>__f.Theme.set('light'));
+    await mxe.keyboard.press('Escape');await mxe.waitForTimeout(300);
+    await mxe.close();
+    /* the caret and Find's quads, rotation, opacity, a text box, the escaped dollar, the picture note, forced dark */
+    const mxc=await mxsOpen();
+    const mxcId=await mxsAdd(mxc,'$x^2$ tail $\\frac{a}{b}$ end',{y:200});
+    await mxsWait(mxc,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,mxcId);await mxc.waitForTimeout(500);
+    const mxcQ=await mxc.evaluate(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),z=F.App.z,er=el.getBoundingClientRect(),ln=el.querySelector('.ln'),
+      t=o.text,a=t.indexOf('tail'),q=F.textQuads(o,a,a+4)[0],q2=F.textQuads(o,2,3)[0],f=t.indexOf('frac'),q3=F.textQuads(o,f+1,f+3)[0],tn=[...ln.childNodes].find(n=>n.nodeType===3&&n.textContent.includes('tail')),g=document.createRange();g.setStart(tn,tn.textContent.indexOf('tail'));g.setEnd(tn,tn.textContent.indexOf('tail')+4);
+      const tr=g.getBoundingClientRect(),sv=[...ln.querySelectorAll('.mx > svg')].map(s=>s.getBoundingClientRect()),X=v=>er.left+(v-o.x)*z;
+      const P=px=>({x:o.x+px,y:o.y+o.h/2}),b1=t.indexOf('$',1)+1,f1=t.indexOf('$ end')+1,L=F.layoutText(o),seg=L.segs[0],endpx=L.pad+L.widths[0],C=p=>__fg.caretAt(o,p);
+      return {left:X(q[0])-tr.left,formula:[X(q2[0])-sv[0].left,X(q2[2])-sv[0].right],inner:[X(q3[0])-sv[1].left,X(q3[2])-sv[1].right],
+        past:C(P(L.pad+seg[2].x+seg[2].w+1))===f1,onLeft:C(P(L.pad+seg[0].x+1))===0,onRight:C(P(L.pad+seg[0].x+seg[0].w-1))===b1,atEnd:C(P(endpx+30))===t.length};},mxcId);
+    ok('math on screen: a found range after a formula starts at the drawn text (1 px), and one inside the TeX takes the whole formula',Math.abs(mxcQ.left)<1&&mxcQ.formula.every(d=>Math.abs(d)<1)&&mxcQ.inner.every(d=>Math.abs(d)<1),mxcQ);
+    ok('math on screen: a click past the formula puts the caret after $…$, and on a formula it goes to the nearer end',mxcQ.past&&mxcQ.onLeft&&mxcQ.onRight&&mxcQ.atEnd,mxcQ);
+    const mxcT1=await mxsAdd(mxc,'x $x^2$ tail',{y:260,x:400,pad:4,bg:'#ffff99',bd:'#cc0000',bw:2}),mxcT2=await mxsAdd(mxc,'x $x^2$ tail',{y:330,x:400,pad:4,bg:'#ffffff',bd:'#000000',bw:1,ann:{txt:'',re:[]}});
+    await mxsWait(mxc,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),[mxcT1,mxcT2]);await mxc.waitForTimeout(500);
+    const mxcTq=await mxc.evaluate(ids=>ids.map(id=>{const F=__f,o=F.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),z=F.App.z,er=el.getBoundingClientRect(),ln=el.querySelector('.ln'),a=o.text.indexOf('tail'),q=F.textQuads(o,a,a+4)[0],
+      tn=[...ln.childNodes].find(n=>n.nodeType===3&&n.textContent.includes('tail')),g=document.createRange();g.setStart(tn,tn.textContent.indexOf('tail'));g.setEnd(tn,tn.textContent.indexOf('tail')+4);
+      return {pad:o.pad,ann:!!o.ann,left:er.left+(q[0]-o.x)*z-g.getBoundingClientRect().left};}),[mxcT1,mxcT2]);
+    ok('math on screen: in a text box (padding 4, background, border; and a comment box) the found range after a formula starts at the drawn text (1 px)',mxcTq.length===2&&mxcTq.every(d=>d.pad===4&&Math.abs(d.left)<1)&&mxcTq[1].ann,mxcTq);
+    const mxcR=await mxsAdd(mxc,'rot $x^2$ box',{y:320,rot:20,opacity:0.5}),mxcB=await mxsAdd(mxc,'box $x^2$',{y:420,bg:'#ffff99',bd:'#cc0000',bw:2});
+    await mxsWait(mxc,ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1),[mxcR,mxcB]);await mxc.waitForTimeout(400);
+    const mxcRB=await mxc.evaluate(([r,bx])=>{const a=document.querySelector('#desk .ob[data-oid="'+r+'"]'),c=document.querySelector('#desk .ob[data-oid="'+bx+'"]');return {tr:a.style.transform,op:a.style.opacity,svg:a.querySelectorAll('.mx > svg').length,bg:c.style.background,bd:c.style.boxShadow,svg2:c.querySelectorAll('.mx > svg').length};},[mxcR,mxcB]);
+    ok('math on screen: a rotated formula text with opacity keeps both, and a text box with a formula keeps its border and background',/rotate/.test(mxcRB.tr)&&mxcRB.op==='0.5'&&mxcRB.svg===1&&/255, 255, 153/.test(mxcRB.bg)&&/#cc0000/i.test(mxcRB.bd)&&mxcRB.svg2===1,mxcRB);
+    const mxcD=await mxc.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'cost \\$5 and \\$6',true);Object.assign(o,{x:100,y:520,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);await new Promise(r=>setTimeout(r,500));
+      const el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),L=F.layoutText(o),d=L.segs[0].find(s=>s.k==='d');return {txt:el.textContent,w:o.w,Lw:L.W,segs:L.segs[0].map(s=>s.k).join(),caret:__fg.caretAt(o,{x:o.x+L.pad+d.x+1,y:o.y+o.h/2})===d.a};});
+    ok('math on screen: \\$ shows as $ (no backslash), is a unit of its own, opens no formula, and the caret goes to its ends',mxcD.txt==='cost $5 and $6'&&mxcD.segs.includes('d')&&!mxcD.segs.includes('m')&&Math.abs(mxcD.w-mxcD.Lw)<1e-6&&mxcD.caret,mxcD);
+    const mxcN=await mxc.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'x $y$ \u{1F600}',true),o2=__fi.mkText(p,'x $\\text{\u{1F600}}$',true),res={};
+      for(const t of [o,o2]){Object.assign(t,{x:300,y:t===o?620:660,size:24,font:'sans'});__fg.fitText(t,0,0);F.History.push('Add text');p.objs.push(t);F.objsChanged(p);}
+      await new Promise(r=>setTimeout(r,2500));
+      for(const [k,t] of [['shown',o],['formula',o2]]){F.setTool('select');F.Sel.set(p.id,[t.id]);await new Promise(r=>setTimeout(r,400));res[k]=[document.querySelector('.ppi')?.textContent||'',F.layoutText(t).segs.flat().map(g=>g.st||g.k).join()];}
+      return res;});
+    ok('math on screen: the picture note lists a character that is shown as text, and not one inside a typeset formula',/😀/.test(mxcN.shown[0])&&mxcN.formula[1].includes('ok')&&!/😀/.test(mxcN.formula[0]),mxcN);
+    const mxcF=await mxsAdd(mxc,'dark $\\color{red}{x}+y$',{y:700});
+    await mxsWait(mxc,mxsSvgs,mxcF);await mxc.waitForTimeout(400);
+    const mxcFd=await mxc.evaluate(async id=>{const f=__f,pg=f.App.pages[0],q=()=>{const el=document.querySelector('#desk .ob[data-oid="'+id+'"]');return {fdx:el.firstChild.classList.contains('fdx'),fills:[...el.querySelectorAll('.mx *')].map(e=>e.getAttribute('fill')).filter(Boolean)};};
+      const a=q();f.FD.on=true;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);await new Promise(r=>setTimeout(r,400));const b2=q();
+      f.FD.on=false;f.Theme.set(f.App.theme||'system');f.FD.apply();f.FDX.all();f.objsChanged(pg);await new Promise(r=>setTimeout(r,400));const c=q();return {a,b:b2,c};},mxcF);
+    const mxcUn=s=>s.fills.filter(v=>v!=='currentColor'&&v!=='none');
+    ok('math on screen: under forced dark an explicit red is written through fdInv (the filter turns it back), currentColor stays, and with it off the red is red again',!mxcFd.a.fdx&&mxcUn(mxcFd.a).includes('#ff0000')&&mxcFd.b.fdx&&mxcUn(mxcFd.b).includes('#00ffff')&&!mxcUn(mxcFd.b).includes('#ff0000')&&mxcFd.b.fills.includes('currentColor')&&!mxcFd.c.fdx&&mxcUn(mxcFd.c).includes('#ff0000'),mxcFd);
+    const mxcS=await mxsAdd(mxc,'bad $x^$ then display\n$$\\sum_{i=1}^n i^2$$\nand done',{y:120,x:330});await mxsWait(mxc,id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-err').length===1&&document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1,mxcS);
+    await mxc.evaluate(()=>{__f.Sel.clear();__f.setZoom(1);});await mxc.waitForTimeout(500);
+    await SHOT(mxc,'math-page-1400.png');
+    for(const [mxcW,mxcH] of [[1500,900],[2560,1200]]) for(const mxcTh of ['light','dark']){
+      const mxcSfx=mxcW+(mxcTh==='dark'?'-dark':'')+'.png';
+      await mxc.setViewportSize({width:mxcW,height:mxcH});await mxc.evaluate(th=>{__f.Theme.set(th);__f.Sel.clear();},mxcTh);await mxc.waitForTimeout(700);await SHOT(mxc,'math-page-'+mxcSfx);
+      await mxc.evaluate(()=>{const p=__f.App.pages[0];__f.Sel.set(p.id,[p.objs.find(o=>o.text.startsWith('$x^2$')).id]);});await mxc.waitForTimeout(500);await SHOT(mxc,'math-inspector-'+mxcSfx);
+    }
+    await mxc.evaluate(()=>{__f.Theme.set('light');__f.Sel.clear();});await mxc.setViewportSize({width:1500,height:900});await mxc.waitForTimeout(400);
+    ok('math on screen: no page error',!errs.length,errs);
+    await mxc.close();
+  }else if(!skips.includes('Math on screen (no network for MathJax)')) skips.push('Math on screen (no network for MathJax)');
+  /* ----- Math preview (v1.9.0 step 4a): the popover under the edited text (the real MathJax from the CDN) ----- */
+  if(MJNET){
+    const mxpOpen=async(w=1400,h=900)=>{const q=await b.newPage({viewport:{width:w,height:h}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);
+        window.__mxpSel={add:0,rem:0};const a=document.addEventListener.bind(document),r=document.removeEventListener.bind(document);
+        document.addEventListener=function(t,...x){if(t==='selectionchange') window.__mxpSel.add++;return a(t,...x);};
+        document.removeEventListener=function(t,...x){if(t==='selectionchange') window.__mxpSel.rem++;return r(t,...x);};});
+      return q;};
+    /* a text object at y (page units); starts editing it with the caret at c */
+    const mxpEdit=(q,text,y,c)=>q.evaluate(([text,y,c])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,true);Object.assign(o,{x:100,y,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      __fi.TextEdit.start(o,p,{noHistory:true,caret:c});return o.id;},[text,y,c]);
+    const mxpState=q=>q.evaluate(()=>{const pv=document.querySelector('.mx-prev');return {n:document.querySelectorAll('.mx-prev').length,svg:pv?pv.querySelectorAll('svg').length:0,err:!!pv&&pv.classList.contains('mx-prev-err'),txt:pv?pv.textContent:'',
+      caret:__fi.TextEdit.on?.ta.selectionEnd};});
+    const mxpWait=(q,fn,a)=>q.waitForFunction(fn,a,{timeout:15000}).then(()=>true,()=>false);
+    const mxpRect=q=>q.evaluate(()=>{const R=e=>{if(!e) return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom};},d=R(document.querySelector('#desk'));
+      return {pv:R(document.querySelector('.mx-prev')),bar:R(document.querySelector('.so-bar')),box:R(document.querySelector('.so-edit')),desk:d};});
+    const mxpHit=(a,c)=>a.l<c.r&&c.l<a.r&&a.t<c.b&&c.t<a.b;
+    const mxpA=await mxpOpen();
+    /* the caret inside a formula shows it; moving out hides it; moving back in shows it again */
+    await mxpEdit(mxpA,'a $x^2$ b',100,0);await mxpA.waitForTimeout(150);
+    const mxpS0=await mxpState(mxpA);
+    for(let i=0;i<3;i++) await mxpA.keyboard.press('ArrowRight');
+    const mxpIn=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev svg').length===1);
+    const mxpS1=await mxpState(mxpA);
+    await mxpA.keyboard.press('End');
+    const mxpOut=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev').length===0);
+    ok('math preview: the caret outside a formula shows none, inside it (moved with the arrow keys) shows the formula typeset, and moving out hides it',mxpS0.n===0&&mxpIn&&mxpS1.caret===3&&mxpOut,[mxpS0,mxpS1]);
+    /* after an unclosed opener with TeX in it */
+    await mxpA.keyboard.press('Escape');await mxpA.waitForTimeout(200);
+    await mxpEdit(mxpA,'',200,0);await mxpA.keyboard.type('see $\\frac{a}{b}');
+    const mxpOp=await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev svg').length===1);
+    const mxpS2=await mxpState(mxpA);
+    ok('math preview: after an opener with TeX typed so far (\\frac{a}{b}) the formula shows, with no closing dollar yet',mxpOp&&mxpS2.n===1&&!mxpS2.err,mxpS2);
+    /* the error message */
+    await mxpA.keyboard.type('$ and $x^$');await mxpA.keyboard.press('ArrowLeft');
+    const mxpEr=await mxpWait(mxpA,()=>{const e=document.querySelector('.mx-prev.mx-prev-err');return !!e&&e.textContent.length>3&&!e.querySelector('svg');});
+    const mxpS3=await mxpState(mxpA);
+    ok('math preview: a formula with a TeX error shows MathJax’s message in red, not a drawing',mxpEr&&mxpS3.n===1&&mxpS3.svg===0,mxpS3);
+    const mxpReq1=mxpA.__req.length;
+    /* Escape: gone, and no selectionchange listener is left */
+    await mxpA.keyboard.press('Escape');await mxpA.waitForTimeout(300);
+    const mxpG=await mxpA.evaluate(()=>({n:document.querySelectorAll('.mx-prev').length,add:window.__mxpSel.add,rem:window.__mxpSel.rem,un:__fM.MathPrev?.un??null,edit:!!__fi.TextEdit.on}));
+    ok('math preview: after Escape the preview is gone, and every selectionchange listener the editing added was removed',mxpG.n===0&&!mxpG.edit&&mxpG.add>0&&mxpG.add===mxpG.rem&&mxpG.un===null,mxpG);
+    /* Overlay's reset path: a second edit, then the document is replaced */
+    await mxpEdit(mxpA,'$x^2$',100,3);await mxpWait(mxpA,()=>document.querySelectorAll('.mx-prev').length===1);
+    await mxpA.evaluate(()=>{__f.newBlank();});await mxpA.waitForTimeout(600);
+    const mxpG2=await mxpA.evaluate(()=>({n:document.querySelectorAll('.mx-prev').length,add:window.__mxpSel.add,rem:window.__mxpSel.rem}));
+    ok('math preview: replacing the document while a formula is being edited leaves no preview and no listener',mxpG2.n===0&&mxpG2.add===mxpG2.rem,mxpG2);
+    await mxpA.close();
+    /* "$5 and $10" never previews and never loads MathJax */
+    const mxpB=await mxpOpen();
+    await mxpEdit(mxpB,'',150,0);
+    let mxpMax=0;
+    for(const ch of 'It costs $5 and $10, then $20,000 or $ 7 and $') {await mxpB.keyboard.type(ch);mxpMax=Math.max(mxpMax,(await mxpState(mxpB)).n);}
+    await mxpB.waitForTimeout(500);
+    const mxpS4=await mxpState(mxpB);mxpMax=Math.max(mxpMax,mxpS4.n);
+    ok('math preview: typing "$5 and $10" shows no preview at any keystroke and makes no request',mxpMax===0&&mxpB.__req.length===0,[mxpMax,mxpB.__req]);
+    await mxpB.close();
+    /* placement: a text near the top of the desk (the bar goes below the box) and one near the bottom */
+    const mxpC=await mxpOpen(1500,900);
+    await mxpC.evaluate(()=>{document.querySelector('#desk').scrollTop=0;});
+    await mxpEdit(mxpC,'near top $\\sum_{i=1}^{n} x_i$',8,10);
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(300);
+    const mxpTop=await mxpRect(mxpC);
+    ok('math preview: with the text at the top of the desk it is under the bar, off the bar and the edited text, inside the desk',!!mxpTop.pv&&!mxpHit(mxpTop.pv,mxpTop.bar)&&!mxpHit(mxpTop.pv,mxpTop.box)&&mxpTop.pv.t>=mxpTop.desk.t&&mxpTop.pv.b<=mxpTop.desk.b&&mxpTop.pv.l>=mxpTop.desk.l&&mxpTop.pv.r<=mxpTop.desk.r,mxpTop);
+    await SHOT(mxpC,'math-preview-1500.png');
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    const mxpBot=await mxpC.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'near bottom $\\frac{a}{b}+\\sqrt{x}$',true);Object.assign(o,{x:100,y:640,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      const d=document.querySelector('#desk');await new Promise(r=>setTimeout(r,300));
+      const el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect(),dr=d.getBoundingClientRect();d.scrollTop+=el.bottom-(dr.bottom-24);await new Promise(r=>setTimeout(r,300));
+      __fi.TextEdit.start(o,p,{noHistory:true,caret:16});return o.id;});
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(300);
+    const mxpBt=await mxpRect(mxpC);
+    ok('math preview: with the text near the bottom of the desk it is above the text and off the bar, inside the desk',!!mxpBt.pv&&!mxpHit(mxpBt.pv,mxpBt.bar)&&!mxpHit(mxpBt.pv,mxpBt.box)&&mxpBt.pv.b<=mxpBt.box.t+0.5&&mxpBt.pv.t>=mxpBt.desk.t&&mxpBt.pv.b<=mxpBt.desk.b,mxpBt);
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    /* rotated box and the size of the drawing: at least 14 px per em */
+    const mxpSz=await mxpC.evaluate(async()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'$x^2$',true);Object.assign(o,{x:200,y:300,size:8,font:'sans',rot:30});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);
+      await new Promise(r=>setTimeout(r,500));__fi.TextEdit.start(o,p,{noHistory:true,caret:2});await new Promise(r=>setTimeout(r,2000));
+      const sv=document.querySelector('.mx-prev svg'),e=__fM.MathCache.get('x^2',false,{preview:true}),r=sv?.getBoundingClientRect();return {w:r?.width,em:e&&r?r.width/e.w:0,z:F.App.z};});
+    ok('math preview: the drawing is at least 14 px per em even for small text (and a rotated box works)',mxpSz.em>=13.9,mxpSz);
+    await mxpC.keyboard.press('Escape');await mxpC.waitForTimeout(200);
+    /* screenshots: 2560 wide, light and dark */
+    await mxpC.evaluate(()=>{const p=__f.App.pages[0];for(const o of p.objs.filter(o=>o.rot)) p.objs.splice(p.objs.indexOf(o),1);__f.objsChanged(p);__f.setZoom(1);document.querySelector('#desk').scrollTop=0;});
+    await mxpC.setViewportSize({width:2560,height:1200});await mxpC.waitForTimeout(500);
+    await mxpEdit(mxpC,'The area is $A=\\pi r^2$ and the sum $\\sum_{i=1}^{n} \\frac{1}{i^2}$',300,48);
+    await mxpWait(mxpC,()=>document.querySelectorAll('.mx-prev svg').length===1);await mxpC.waitForTimeout(400);
+    await SHOT(mxpC,'math-preview-2560.png');
+    await mxpC.evaluate(()=>__f.Theme.set('dark'));await mxpC.waitForTimeout(500);await SHOT(mxpC,'math-preview-2560-dark.png');
+    await mxpC.setViewportSize({width:1500,height:900});await mxpC.waitForTimeout(500);await SHOT(mxpC,'math-preview-1500-dark.png');
+    await mxpC.evaluate(()=>__f.Theme.set('light'));
+    ok('math preview: no page error',!errs.length,errs);
+    await mxpC.close();
+  }else if(!skips.includes('Math preview (no network for MathJax)')) skips.push('Math preview (no network for MathJax)');
   /* ----- Saving PDFs, Extract and Split (the saved files are checked with pikepdf and pdfium) ----- */
   const D7=process.argv[2],PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   const facts=(f,q)=>{try{return JSON.parse(PYX([`${path.join(__dirname,'check_pdf.py')}`,`${f}`,`${JSON.stringify(q||{})}`],{stdio:['ignore','pipe','pipe']}).toString());}
-    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],t3:{},grp:[],inkx:[],err:['check_pdf failed'],info:{},found:[],annots:[],ap:[],cs:[],chars:[]};}};
+    catch(e){console.log('check_pdf failed:',(e.stderr||'').toString().split('\n').slice(-6).join('\n'));return {annx:[[],[],[]],px:[],text:[],files:[],rot:[],crop:[],outline:[],t3:{},grp:[],inkx:[],inkb:[],err:['check_pdf failed'],info:{},found:[],annots:[],ap:[],cs:[],chars:[]};}};
   const p7=await b.newPage({viewport:{width:1400,height:900}});
   p7.on('pageerror',e=>errs.push(e.message));
   await p7.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -8085,6 +8493,193 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const V2=cv28?cvChk(UNI,uniTxt,o28.boxes[1]):{},V3=cv28?cvChk(UNIFULL,uniTxt,o28.boxes[2]):{},V0=cv28?cvChk(UNI,uniTxt[0].repeat(uniTxt.length),o28.boxes[1]):{};
   ok('the PDF.js stand-in draws the saved CID fonts right (the sparse one and the full sample, compared with the font file, and unlike the first letter repeated)',V2.corr>0.85&&V3.corr>0.85&&V2.corr>V0.corr+0.1,[V2.corr,V3.corr,V0.corr,cv28&&cv28.k]);
   ok('the saved file opens again in Folio with that text',/Hello CFF fonts/.test(r28),r28.slice(-80));
+  /* ----- Math in saved files (v1.9.0 step 3b): the writer's formulas, ActualText, groups, notes, waits (the real MathJax from the CDN; files checked with pikepdf and pdfium) ----- */
+  if(MJNET){
+    const mxwOpen=async(o={})=>{const q=await b.newPage({viewport:{width:1400,height:o.h||1000}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.route) await q.route('**/tex-svg-full.js',o.route);
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);
+      await q.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+      return q;};
+    const mxwAdd=(q,text,f={})=>q.evaluate(([text,f])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,f.auto!==false);Object.assign(o,{x:100,y:100,size:24,font:'sans'},f);
+      if(f.auto===false) delete o.auto;__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;},[text,f]);
+    const mxwTyped=(q,ids,t=20000)=>q.waitForFunction(ids=>ids.every(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length>0),ids,{timeout:t}).then(()=>true,()=>false);
+    let mxwN=0;
+    /* the file the writer makes of the open document (Out.save, with Save.file stubbed), its notes (the toast) and the text of the stubbed save */
+    const mxwSave=async(q,name,key)=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__mxwB=[];window.__mxwF0=window.__mxwF0||__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};});
+      if(key) await q.keyboard.press(key);else await q.evaluate(()=>{__f.Out.save();});
+      await q.waitForFunction(()=>window.__mxwB.length,null,{timeout:60000});await q.waitForTimeout(200);
+      const r=await q.evaluate(async()=>{const bl=window.__mxwB[0],u=new Uint8Array(await bl.arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));
+        return {b64:btoa(s),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+      const f=path.join(D7,'mxw-'+name+'-'+(++mxwN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,toast:r.toast};};
+    const mxwBuild=(q,pages)=>q.evaluate(async()=>{const o=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<o.bytes.length;i+=8192) s+=String.fromCharCode(...o.bytes.subarray(i,i+8192));return {b64:btoa(s),notes:o.notes};});
+    const mxwFile=(r,name)=>{const f=path.join(D7,'mxw-'+name+'-'+(++mxwN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return f;};
+    /* no path, fill, clip or Do operator between BT and ET in any of these streams */
+    const mxwBad=ss=>{const bad=[];for(const s of ss) for(const m of String(s).matchAll(/(?:^|\n)BT\n([\s\S]*?)\nET(?:\n|$)/g)) if(/(?:^|\n)(?:[-\d. ]+ )?(?:m|l|c|v|y|re|h|f\*?|S|s|B\*?|b\*?|n|W\*?|Do)(?:\n|$)/.test(m[1])||/ (?:m|l|re|Do|f|S|B)\n/.test(m[1])) bad.push(m[1].slice(0,120));return bad;};
+    const mxwTeX={sq:'$x^2$',fr:'$\\frac{a}{b}$',mat:'$\\left\\{ \\begin{matrix} a & b \\\\ c & d \\\\ e & f \\end{matrix} \\right.$'};
+    const mxw=await mxwOpen();
+    const mxwA=await mxwAdd(mxw,'one '+mxwTeX.sq+' two',{x:100,y:100,size:24}),mxwB=await mxwAdd(mxw,'frac '+mxwTeX.fr+' end',{x:100,y:180,size:24}),mxwC=await mxwAdd(mxw,mxwTeX.mat,{x:100,y:260,size:24,opacity:0.5});
+    const mxwD=await mxwAdd(mxw,'box '+mxwTeX.sq,{x:300,y:100,size:24,auto:false,w:150,pad:4,bg:'#ffffff',bd:'#cc0000',bw:1,ann:{by:'T',at:Date.now(),txt:'',re:[]}});
+    const mxwE=await mxwAdd(mxw,'flat '+mxwTeX.sq,{x:300,y:180,size:24,auto:false,w:150,pad:4,bg:'#ffffff',bd:'#cc0000',bw:1,flat:true});
+    ok('math in files: the test formulas typeset on screen first',await mxwTyped(mxw,[mxwA,mxwB,mxwC,mxwD,mxwE]));
+    const mxwR1=await mxwBuild(mxw),mxwF1=mxwFile(mxwR1,'basic');
+    const mxwFa=facts(mxwF1,{cs:1,ap:1,grp:'full',annx:1,text:1,px:[[0,95,100,250,150]]});
+    const mxwStreams=[...mxwFa.cs.flat(),...(mxwFa.grp||[]).map(g=>g.body||''),...mxwFa.ap.flat().filter(Boolean)];
+    ok('math in files: pikepdf opens the file, pdfium renders the page, no path or Do sits between BT and ET in the page streams, the group forms and the text boxes’ appearances',
+      !(mxwFa.err&&mxwFa.err.length)&&mxwFa.n===1&&mxwFa.grp.length>=1&&mxwFa.ap.flat().filter(Boolean).length>=1&&mxwBad(mxwStreams).length===0&&/ActualText/.test(mxwFa.cs.flat().join('\n')),[mxwFa.err,mxwFa.n,mxwStreams.length,mxwBad(mxwStreams),mxwR1.notes]);
+    ok('math in files: a typeset formula writes no math note, and the text box’s appearance holds no ActualText span or invisible run while the flat one does',
+      mxwR1.notes.math===0&&mxwFa.ap.flat().filter(Boolean).every(a=>!/ActualText|3 Tr/.test(a))&&([...mxwFa.cs.flat(),...mxwFa.grp.map(g=>g.body)].join('\n').match(/\/ActualText/g)||[]).length>=4,[mxwR1.notes,mxwFa.ap.flat().filter(Boolean).map(a=>a.slice(0,200))]);
+    const mxwRaw=mxwFa.annx[0];
+    ok('math in files: the text box’s /Contents is the raw text, TeX included',JSON.stringify(mxwRaw).includes('box $x^2$'),mxwRaw);
+    const mxwTx=mxwFa.text[0];
+    ok('math in files: pdfium finds each TeX once ($x^2$ in the line and the flat box, the fraction, the matrix; the text box’s annotation keeps its TeX in /Contents)',(mxwTx.match(/\$x\^2\$/g)||[]).length===2&&mxwTx.includes('$\\frac{a}{b}$')&&/\$\\left\\\{/.test(mxwTx),mxwTx);
+    const mxwPt=await mxw.evaluate(async()=>{window.__mxwB=[];const f0=__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=f0;return window.__mxwB.length?await window.__mxwB[0].text():null;});
+    ok('math in files: PDF.js finds each TeX once in Folio’s text export (a formula, not two copies)',!!mxwPt&&(mxwPt.match(/\$\\frac\{a\}\{b\}\$/g)||[]).length===1&&(mxwPt.match(/\$x\^2\$/g)||[]).length>=2&&!/\$x\^2\$\s*\$x\^2\$/.test(mxwPt),mxwPt);
+    /* \text{é} */
+    const mxwT=await mxwAdd(mxw,'$\\text{é}$',{x:100,y:340,size:36});await mxwTyped(mxw,[mxwT]);
+    const mxwR2=await mxwBuild(mxw),mxwTb=await mxw.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [0,o.x-4,o.y-4,o.x+o.w+4,o.y+o.h+4];},mxwT),mxwFt=facts(mxwFile(mxwR2,'text'),{cs:1,grp:'full',inkb:{boxes:[mxwTb]}});
+    const mxwVis=[...mxwFt.cs.flat(),...mxwFt.grp.map(g=>g.body)].join('\n').replace(/q\nBT\n3 Tr[\s\S]*?\nET\nQ\n/g,'');
+    ok('math in files: \\text{é} is a Tj with é’s WinAnsi code in a BT with a standard font (not the 3 Tr run), and there is ink in its box',/BT\n(?:(?!\nET)[\s\S])*?(<e9>|\\351)[^\n]* Tj/i.test(mxwVis)&&mxwFt.inkb[0].file.n>50,[mxwVis.slice(-500),mxwFt.inkb]);
+    await mxw.evaluate(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>!o.text.includes('é'));__f.objsChanged(p);});
+    await mxw.close();
+
+    /* the formulas in pdfium against MathJax's drawing, at the screen's scale */
+    const mxi=await mxwOpen({h:1300});
+    const mxiIds=[await mxwAdd(mxi,'$x^2$',{x:100,y:100,size:40}),await mxwAdd(mxi,'$\\frac{a}{b}$',{x:100,y:200,size:40}),await mxwAdd(mxi,mxwTeX.mat,{x:100,y:300,size:40})];
+    await mxwTyped(mxi,mxiIds);await mxi.waitForTimeout(400);
+    const mxiR=await mxwBuild(mxi),mxiF=mxwFile(mxiR,'ink');
+    const mxiG=await mxi.evaluate(async()=>{__f.Sel.clear();__f.setZoom(1.5);document.querySelector('#desk').scrollTop=0;await new Promise(r=>setTimeout(r,600));
+      const pg=document.querySelector('#desk .pg').getBoundingClientRect(),z=__f.App.z;return {x:pg.left,y:pg.top,w:pg.width,h:pg.height,z,boxes:__f.App.pages[0].objs.map(o=>[0,o.x-6,o.y-6,o.x+o.w+6,o.y+o.h+6])};});
+    const mxiPng=path.join(D7,'mxw-ink.png'),mxiX=Math.max(0,Math.floor(mxiG.x)),mxiY=Math.max(0,Math.floor(mxiG.y));
+    await mxi.screenshot({path:mxiPng,clip:{x:mxiX,y:mxiY,width:Math.min(1400-mxiX,Math.ceil(mxiG.w)),height:Math.min(1300-mxiY,Math.ceil(mxiG.h))}});
+    const mxiQ=facts(mxiF,{inkb:{boxes:mxiG.boxes,dark:110,png:mxiPng,scale:mxiG.z,origin:[(mxiX-mxiG.x)/mxiG.z,(mxiY-mxiG.y)/mxiG.z]}}).inkb||[];
+    const mxiEdge=r=>['l','r','t','b'].map(k=>Math.abs(r.file[k]-r.shot[k]));
+    ok('math in files: x^2, a fraction and the braced matrix in pdfium have MathJax’s bounds within 0.75 pt on every edge, and the same ink area within 15%',mxiQ.length===3&&mxiQ.every(r=>r.file.n>0&&r.shot.n>0&&mxiEdge(r).every(d=>d<0.75)&&Math.abs(r.file.area/r.shot.area-1)<0.15),JSON.stringify(mxiQ));
+    await SHOT(mxi,'math-saved-page-1400.png');
+    await mxi.close();
+
+    /* overlap under opacity: one transparency group, single-layer dark */
+    const mxo=await mxwOpen({h:900});
+    const mxoId=await mxwAdd(mxo,mxwTeX.mat,{x:100,y:100,size:48,opacity:0.5});await mxwTyped(mxo,[mxoId]);
+    const mxoBox=await mxo.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);return [0,o.x,o.y,o.x+o.w,o.y+o.h];},mxoId);
+    const mxoQ={grp:1,px:[mxoBox]};
+    const mxoOn=facts(mxwFile(await mxwBuild(mxo),'ovl'),mxoQ);
+    await mxo.evaluate(()=>__fp.picGroupOff(true));
+    let mxoOff;try{mxoOff=facts(mxwFile(await mxwBuild(mxo),'ovl-off'),mxoQ);}finally{await mxo.evaluate(()=>__fp.picGroupOff(false));}
+    ok('math in files: the braced matrix at opacity 0.5 is one transparency group whose darkest pixel is single-layer (about 127), and without the group it is darker',mxoOn.grp.length>=1&&mxoOn.px[0][0]>=105&&mxoOff.grp.length===0&&mxoOff.px[0][0]<mxoOn.px[0][0]-25,[mxoOn.grp.map(g=>g.bbox),mxoOn.px,mxoOff.grp.length,mxoOff.px]);
+    await mxo.close();
+
+    /* overflow: an over-wide formula in a narrow text box, and at opacity 0.5, keeps its ink outside the box */
+    const mxv=await mxwOpen({h:900});
+    const mxvA=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:100,size:36,auto:false,w:60,bg:'#ffffff',bd:'#cc0000',bw:1,pad:4,flat:true});
+    const mxvB=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:300,size:36,auto:false,w:60,opacity:0.5});
+    const mxvC=await mxwAdd(mxv,'$\\frac{a+b+c+d+e+f+g+h}{x+y}$',{x:100,y:500,size:36,auto:false,w:60,bg:'#ffffff',bd:'#cc0000',bw:1,pad:4,ann:{by:'T',at:Date.now(),txt:'',re:[]}});
+    await mxwTyped(mxv,[mxvA,mxvB,mxvC]);
+    const mxvG=await mxv.evaluate(()=>__f.App.pages[0].objs.map(o=>({x:o.x,y:o.y,w:o.w,h:o.h})));
+    const mxvR=await mxwBuild(mxv),mxvF=facts(mxwFile(mxvR,'over'),{ap:1,grp:'full',inkb:{boxes:mxvG.slice(0,2).map(g=>[0,g.x+g.w+2,g.y-4,g.x+g.w+400,g.y+g.h+4])},cs:1});
+    ok('math in files: an over-wide formula keeps its ink outside the narrow box (flat text box, and at opacity 0.5 with the group’s BBox widened)',mxvF.inkb.length===2&&mxvF.inkb.every(r=>r.file.n>20)&&mxvF.grp.some(g=>g.bbox[2]>mxvG[1].x+mxvG[1].w+20),[JSON.stringify(mxvF.inkb),mxvF.grp.map(g=>g.bbox),mxvG]);
+    ok('math in files: a text box whose formula is wider than the box has an annotation /Rect and appearance BBox that hold it',(r=>r&&r[2]>mxvG[2].x+mxvG[2].w+20)(mxvF.apr[0].find(r=>Math.abs(r[0]-mxvG[2].x)<8&&r[1]>150&&r[1]<330)),[mxvF.apr,mxvG]);
+    await mxv.close();
+
+    /* saving waits for MathJax: a delayed script, a save right after adding */
+    const mxd=await mxwOpen({route:async r=>{await new Promise(x=>setTimeout(x,1500));r.continue();}});
+    const mxdId=await mxwAdd(mxd,'late $x^2$ ok',{x:100,y:100,size:24});
+    const mxdS=await mxwSave(mxd,'wait');
+    const mxdF=facts(mxdS.f,{cs:1,text:1});
+    const mxdO=await mxd.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),L=__f.layoutText(o);return {w:o.w,W:L.W,h:o.h,H:L.H,st:L.segs.flat().filter(g=>g.k==='m').map(g=>g.st)};},mxdId);
+    ok('math in files: saving at once after typing waits for MathJax: the formula is drawn (ActualText), no note in the toast, the stored box fits the typeset layout',/ActualText/.test(mxdF.cs.flat().join('\n'))&&!/saved as typed/.test(mxdS.toast)&&mxdO.st.join()==='ok'&&Math.abs(mxdO.w-mxdO.W)<0.01&&Math.abs(mxdO.h-mxdO.H)<0.01,[mxdS.toast,mxdO,mxd.__req.length]);
+    await mxd.close();
+    /* the same, for a centered object with a background: the file's background rectangle is the typeset layout's size (the writer's own refit after the wait) */
+    const mxdq=await mxwOpen({route:async r=>{await new Promise(x=>setTimeout(x,1500));r.continue();}});
+    const mxdqId=await mxwAdd(mxdq,'late $\\frac{a}{b}$ ok',{x:100,y:100,size:24,align:'center',pad:4,bg:'#ffff00'});
+    /* typeset, then a stored box that is not the fit (what a change without a repaint leaves): the writer's own refit puts it right */
+    await mxdq.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1,mxdqId,{timeout:30000});
+    await mxdq.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.w=30;o.h=11;},mxdqId);
+    const mxdqS=await mxwSave(mxdq,'wait-bg');
+    const mxdqF=facts(mxdqS.f,{cs:1});
+    const mxdqO=await mxdq.evaluate(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),L=__f.layoutText(o);return {W:L.W,H:L.H,w:o.w,h:o.h};},mxdqId);
+    const mxdqRe=[...mxdqF.cs.flat().join('\n').matchAll(/(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re\b/g)].map(m=>[+m[3],+m[4]]);
+    ok('math in files: saving a centered text with a background whose stored box is not the fit: the file’s background rectangle is the typeset layout’s size (the writer’s own refit)',mxdqRe.some(([w,h])=>Math.abs(w-mxdqO.W)<0.05&&Math.abs(h-mxdqO.H)<0.05)&&mxdqO.W>40,[mxdqO,mxdqRe]);
+    await mxdq.close();
+
+    /* the editor open: Ctrl+E saves the formula typeset */
+    const mxe=await mxwOpen();
+    const mxeId=await mxwAdd(mxe,'edit $x^2$ now',{x:100,y:100,size:24});await mxwTyped(mxe,[mxeId]);
+    await mxe.evaluate(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);__f.TextEdit.start(o,p,{caret:2});},mxeId);await mxe.waitForTimeout(400);
+    const mxeOn=await mxe.evaluate(()=>!!__f.TextEdit.on&&document.querySelectorAll('#desk .ob .mx').length===0);
+    const mxeS=await mxwSave(mxe,'editing','Control+e');
+    const mxeF=facts(mxeS.f,{cs:1,text:1,grp:1});
+    ok('math in files: Ctrl+E while a formula is being edited ends the edit and saves it typeset (ActualText, paths), once',mxeOn&&/ActualText/.test(mxeF.cs.flat().join('\n'))&&/\nf\n/.test(mxeF.cs.flat().join('\n'))&&(mxeF.text[0].match(/\$x\^2\$/g)||[]).length===1&&await mxe.evaluate(()=>!__f.TextEdit.on),[mxeOn,mxeF.text,mxeF.cs.flat().join('\n').slice(0,600),mxeS.toast]);
+    await mxe.close();
+
+    /* the cut: a hit inside the TeX takes the whole formula */
+    const mxk=await mxwOpen();
+    const mxkId=await mxwAdd(mxk,'before $x^2$ after',{x:100,y:100,size:24});await mxwTyped(mxk,[mxkId]);
+    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
+    await mxk.waitForSelector('.dlg footer .btn.danger');await mxk.click('.dlg footer .btn.danger');
+    await mxk.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await mxk.waitForTimeout(500);
+    const mxkO=await mxk.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.text));
+    const mxkS=await mxwSave(mxk,'cut'),mxkF=facts(mxkS.f,{cs:1,text:1});
+    ok('math in files: Find’s ^2 inside $x^2$ cuts the whole formula (no TeX in the object or in pdfium’s text), and the neighboring words stay',mxkO.length===1&&!/[$^x]/.test(mxkO[0])&&/before/.test(mxkO[0])&&/after/.test(mxkO[0])&&!/x\^2|\^/.test(mxkF.text[0])&&/before/.test(mxkF.text[0])&&/after/.test(mxkF.text[0])&&!/ActualText/.test(mxkF.cs.flat().join('\n')),[mxkO,mxkF.text[0]]);
+    await mxk.close();
+
+    /* math off */
+    const mxf=await mxwOpen();
+    const mxfId=await mxwAdd(mxf,'off $x^2$ here',{x:100,y:100,size:24});await mxwTyped(mxf,[mxfId]);
+    await mxf.evaluate(()=>__fM.MathPrefs.set('mathOn',false));await mxf.waitForTimeout(300);
+    const mxfS=await mxwSave(mxf,'off'),mxfF=facts(mxfS.f,{cs:1,text:1});
+    ok('math in files: with Typeset math off the file has $x^2$ as text, no ActualText and no math note',/\$x\^2\$/.test(mxfF.text[0])&&!/ActualText/.test(mxfF.cs.flat().join('\n'))&&!/typed/.test(mxfS.toast),[mxfF.text[0],mxfS.toast]);
+    await mxf.close();
+
+    /* the fallback: MathJax blocked, nothing kept */
+    const mxg=await mxwOpen({route:r=>r.abort()});
+    const mxgId=await mxwAdd(mxg,'blocked $x^2$ and $y_1$',{x:100,y:100,size:24});
+    await mxg.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-off').length===2,mxgId,{timeout:30000}).catch(()=>{});
+    const mxgS=await mxwSave(mxg,'blocked'),mxgF=facts(mxgS.f,{cs:1,text:1});
+    ok('math in files: with MathJax blocked and nothing kept, formulas are saved as typed (pdfium’s text has the TeX) and the toast says so',/\$x\^2\$/.test(mxgF.text[0])&&/\$y_1\$/.test(mxgF.text[0])&&/2 formulas were saved as typed/.test(mxgS.toast),[mxgF.text[0],mxgS.toast]);
+    await mxg.close();
+    /* a line wider than its box starts at the padding (as the screen does): the screen, textQuads, caretAt and the file agree (review R3) */
+    const mxy=await mxwOpen({h:900});
+    const mxyA=await mxwAdd(mxy,'$$\\frac{a+b+c+d+e+f+g}{x+y}$$',{x:300,y:100,size:30,auto:false,w:80,pad:4,align:'left'});
+    const mxyB=await mxwAdd(mxy,'$\\frac{a+b+c+d+e+f+g}{x+y}$',{x:300,y:300,size:30,auto:false,w:80,pad:4,align:'right'});
+    await mxwTyped(mxy,[mxyA,mxyB]);await mxy.waitForTimeout(300);
+    const mxyG=await mxy.evaluate(ids=>ids.map(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),sv=document.querySelector('#desk .ob[data-oid="'+id+'"] .mx > svg').getBoundingClientRect(),pg=document.querySelector('#desk .pg').getBoundingClientRect(),z=__f.App.z,g=__fM.mathSegs(o.text).find(s=>s.k==='m');
+      const q=__f.textQuads(o,g.a,g.b)[0],ci=__fg.caretAt(o,{x:(sv.left-pg.left)/z+0.5,y:(sv.top+sv.height/2-pg.top)/z});
+      return {x:o.x,y:o.y,w:o.w,h:o.h,sl:(sv.left-pg.left)/z,qx:q[0],ci,a:g.a};}),[mxyA,mxyB]);
+    const mxyR=await mxwBuild(mxy),mxyF=facts(mxwFile(mxyR,'wide'),{inkb:{boxes:mxyG.map(g=>[0,g.x-60,g.y-4,590,g.y+g.h+4])}});
+    ok('math in files: a formula wider than its left-aligned (display) or right-aligned (inline) fixed box starts at the padding on screen, in textQuads and caretAt, and in the file',mxyG.every((g,i)=>Math.abs(g.qx-g.sl)<1&&g.ci===g.a&&Math.abs(g.sl-(g.x+4))<1&&Math.abs(mxyF.inkb[i].file.l-g.sl)<6),[JSON.stringify(mxyG),JSON.stringify(mxyF.inkb)]);
+    await mxy.close();
+
+    /* an indent before a display formula adds no line (review R4) */
+    const mxz=await mxwOpen({h:700});
+    const mxzA=await mxwAdd(mxz,'Solve:\n    $$x^2-1=0$$',{x:100,y:100,size:24,auto:false,w:300,pad:4}),mxzB=await mxwAdd(mxz,'Solve:\n$$x^2-1=0$$',{x:100,y:300,size:24,auto:false,w:300,pad:4});
+    await mxwTyped(mxz,[mxzA,mxzB]);await mxz.waitForTimeout(300);
+    const mxzG=await mxz.evaluate(ids=>ids.map(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id),el=document.querySelector('#desk .ob[data-oid="'+id+'"]'),sv=el.querySelector('.mx > svg').getBoundingClientRect(),r=el.getBoundingClientRect();
+      return {lines:el.querySelectorAll('.ln').length,h:o.h,cx:(sv.left+sv.right)/2-(r.left+r.right)/2};}),[mxzA,mxzB]);
+    ok('math on screen: "Solve:" then an indented display formula paints two lines, is as tall as without the indent, and the formula is centered in the box',mxzG[0].lines===2&&mxzG[1].lines===2&&Math.abs(mxzG[0].h-mxzG[1].h)<0.01&&Math.abs(mxzG[0].cx)<1.5,JSON.stringify(mxzG));
+    await mxz.close();
+
+    /* the formulas are written where they fall: text extraction reads each line in order (review R6) */
+    const mxo2=await mxwOpen({h:700});
+    const mxoA=await mxwAdd(mxo2,'Let $a$ be\nand $b$ too',{x:100,y:100,size:24}),mxoB=await mxwAdd(mxo2,'one $x^2$ two',{x:100,y:300,size:24});
+    await mxwTyped(mxo2,[mxoA,mxoB]);
+    const mxoF=facts(mxwFile(await mxwBuild(mxo2),'order'),{cs:1,text:1}),mxoTx=mxoF.text[0].replace(/\s+/g,' ');
+    const mxoPt=await mxo2.evaluate(async()=>{window.__mxwB=[];const f0=__fg.Save.file;__fg.Save.file=async(bl,n)=>{window.__mxwB.push(bl);return true;};await __fg.Exp.text();await new Promise(r=>setTimeout(r,300));__fg.Save.file=f0;return window.__mxwB.length?await window.__mxwB[0].text():null;});
+    ok('math in files: a formula is written where it falls, so pdfium and PDF.js read "Let $a$ be", "and $b$ too" and "one $x^2$ two" in order, and no path sits between BT and ET',/Let \$a\$ be/.test(mxoTx)&&/and \$b\$ too/.test(mxoTx)&&/one \$x\^2\$ two/.test((mxoPt||'').replace(/\s+/g,' '))&&mxwBad(mxoF.cs.flat()).length===0,[mxoTx,mxoPt]);
+    await mxo2.close();
+
+    /* an unchanged edit that ends after a formula landed leaves no undo step and no change mark (review R5) */
+    const mxu=await mxwOpen({route:async r=>{await new Promise(x=>setTimeout(x,2500));r.continue();}});
+    const mxuId=await mxwAdd(mxu,'early $x^2$ late',{x:100,y:100,size:24});
+    const mxuS=await mxu.evaluate(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);__f.App.dirty=false;const n=__f.History.undo.length;__f.TextEdit.start(o,p,{caret:2});return {n,on:!!__f.TextEdit.on,n1:__f.History.undo.length};},mxuId);
+    await mxu.waitForFunction(()=>!!__fM.MathCache.get('x^2',false),null,{timeout:40000});await mxu.waitForTimeout(400);
+    const mxuE=await mxu.evaluate(id=>{__f.TextEdit.done();const o=__f.App.pages[0].objs.find(x=>x.id===id),L=__f.layoutText(o);return {n:__f.History.undo.length,dirty:__f.App.dirty,fit:Math.abs(o.w-L.W)<0.01&&Math.abs(o.h-L.H)<0.01};},mxuId);
+    ok('math on screen: ending an unchanged edit after the formula landed leaves no undo step, no change mark, and the typeset layout',mxuS.on&&mxuS.n1===mxuS.n+1&&mxuE.n===mxuS.n&&!mxuE.dirty&&mxuE.fit,[mxuS,mxuE]);
+    await mxu.close();
+    ok('math in files: no page error',!errs.length,errs);
+  }else if(!skips.includes('Math in saved files (no network for MathJax)')) skips.push('Math in saved files (no network for MathJax)');
   /* ----- Stage 6 part 1: OCR. tess-stub.js stands in for tesseract.js; its words are those in ocr-scan.json (tesseract's boxes when the committed fixtures exist, otherwise the PIL stand-in) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p30=await b.newPage({viewport:{width:1400,height:900}});p30.on('pageerror',e=>errs.push(e.message));
@@ -8353,6 +8948,203 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   await p34.click('#hdocs [data-g="recent"] .hd-more');await p34.click('.menu button:has-text("Remove from this browser")');await p34.waitForSelector('.dlg footer .btn.danger');await p34.click('.dlg footer .btn.danger');await p34.waitForTimeout(600);
   const af34=await e34(async()=>({list:[...document.querySelectorAll('#hdocs [data-g="recent"] .hd-tx b')].map(b=>b.textContent),lib:(await __f.Lib.list()).map(d=>d.name)}));
   ok('Ctrl+E downloads; a document can be removed from this browser on the home page',dl70.suggestedFilename()==='font.pdf'&&JSON.stringify(be34)==='["font.pdf"]'&&af34.list.length===0&&JSON.stringify(af34.lib)==='["Untitled.pdf"]',[dl70.suggestedFilename(),be34,af34]);
+  /* ----- Math kept for offline use and loading failures (v1.9.0 step 4b): state.math, the library, backups, copies, crafted states, the 30 s window (the real MathJax from the CDN) ----- */
+  if(MJNET){
+    for(const c of b.contexts()) await c.close().catch(()=>{});
+    const mxnOpen=async(o={})=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));q.__req=[];
+      q.on('request',r=>{if(/tex-svg-full\.js/.test(r.url())) q.__req.push(r.url());});
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.block) await q.route('**/tex-svg-full.js',r=>r.abort());
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__fM);return q;};
+    const mxnAdd=(q,text,f={})=>q.evaluate(([text,f])=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,text,true);Object.assign(o,{x:100,y:100,size:30,font:'sans'},f);__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;},[text,f]);
+    const mxnSvgs=(q,id,n=1,t=20000)=>q.waitForFunction(([id,n])=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===n,[id,n],{timeout:t}).then(()=>true,()=>false);
+    const mxnSaved=q=>q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).then(()=>true,()=>false);
+    const mxnState=(q,id)=>q.evaluate(async id=>{const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id));return s?{keys:Object.keys(s.math||{}),errs:Object.entries(s.math||{}).filter(([k,v])=>typeof v.err==='string').length,raw:JSON.stringify(s.math||null).length}:null;},id);
+    /* a reload in the same context (a new page would have an empty IndexedDB), then Lib.open */
+    const mxnReopen=async(q,id,pre)=>{q.__req.length=0;await q.reload();await q.waitForFunction(()=>window.__fM);if(pre) await q.evaluate(pre);
+      await q.evaluate(id=>{__f.Lib.open(id);},id);await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#desk .ob'),null,{timeout:20000});await q.waitForTimeout(800);};
+    let mxnN=0;
+    const mxnSave=async(q,name)=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__mxnB=[];__fg.Save.file=async(bl)=>{window.__mxnB.push(bl);return true;};});
+      await q.evaluate(()=>{__f.Out.save();});await q.waitForFunction(()=>window.__mxnB.length,null,{timeout:60000});await q.waitForTimeout(200);
+      const r=await q.evaluate(async()=>{const u=new Uint8Array(await window.__mxnB[0].arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));
+        return {b64:btoa(s),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
+      const f=path.join(D7,'mxn-'+name+'-'+(++mxnN)+'.pdf');fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,toast:r.toast};};
+    const mxnIds={};
+    const mxn=await mxnOpen();
+    await mxn.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    const mxnK1=await mxnAdd(mxn,'a $x^2$ b',{y:100}),mxnK2=await mxnAdd(mxn,'disp $$\\frac{a}{b}$$ end',{y:200}),mxnK3=await mxnAdd(mxn,'bad $x^$ err',{y:300}),mxnK4=await mxnAdd(mxn,'junk $a1$ $a2$ $a3$ $a4$ $a5$ $a6$',{y:400,size:20});
+    const mxnOkA=await mxnSvgs(mxn,mxnK1)&&await mxnSvgs(mxn,mxnK2)&&await mxnSvgs(mxn,mxnK4,6);
+    const mxnSavedA=await mxnSaved(mxn);
+    const mxnIdK=await mxn.evaluate(()=>__f.App.docId),mxnStK=await mxnState(mxn,mxnIdK);
+    ok('math kept: the library state of a document with formulas holds each typeset formula and the TeX error under its key (state.math), counted in its size',mxnOkA&&mxnSavedA&&!!mxnStK&&mxnStK.keys.length===9&&mxnStK.errs===1&&mxnStK.keys.every(k=>/^3\.2\.2\/svg\/[^|]+\/t1\|[DI]\|/.test(k))&&mxnStK.keys.some(k=>/\|D\|\\frac\{a\}\{b\}$/.test(k)),[mxnOkA,mxnSavedA,mxnStK]);
+    /* a second document, then the first one's page copied into it */
+    await mxn.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    await mxnSaved(mxn);
+    const mxnIdB=await mxn.evaluate(()=>__f.App.docId);
+    await mxn.evaluate(async([k,bb])=>{await __f.Docs.activate(k);await new Promise(r=>setTimeout(r,600));await __f.PageClip.sendTo(bb,false,[__f.App.pages[0]]);await new Promise(r=>setTimeout(r,800));await __f.Docs.saveAll();},[mxnIdK,mxnIdB]);
+    await mxn.waitForFunction(async id=>{const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id));return !!s&&Object.keys(s.math||{}).length>0;},mxnIdB,{timeout:15000}).catch(()=>{});
+    const mxnStB=await mxnState(mxn,mxnIdB);
+    ok('math kept: pages copied into another document bring their formulas’ entries with them (a parked document’s save packs them too)',!!mxnStB&&mxnStB.keys.length===9&&mxnStB.errs===1,mxnStB);
+    /* a backup carries state.math */
+    const mxnBk=await mxn.evaluate(async()=>{const r=await __fM.Backup.make({docs:true});const u=new Uint8Array(await r.blob.arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s);});
+    const mxnZip=path.join(D7,'mxn-backup.zip');fs.writeFileSync(mxnZip,Buffer.from(mxnBk,'base64'));
+    fs.writeFileSync(path.join(D7,'mxnchk.py'),`import zipfile,json,sys
+z=zipfile.ZipFile(sys.argv[1]);m=json.loads(z.read('manifest.json'))
+print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') or {}).keys())[:2],len(json.loads(z.read(d['state'])).get('math') or {})] for d in m['documents']]))
+`);
+    const mxnZc=JSON.parse(PYX([path.join(D7,'mxnchk.py'),mxnZip]).toString());
+    ok('math kept: a backup’s state.json carries state.math for each document that has formulas',mxnZc.length===2&&mxnZc.every(d=>d[2]===9&&/\/t1\|/.test(d[1][0])),mxnZc);
+    /* an entry landing for a kept document: with autosave on it schedules a library save, without a change mark or an undo step */
+    await mxn.evaluate(async id=>{await __f.Docs.activate(id);await new Promise(r=>setTimeout(r,600));},mxnIdK);await mxnSaved(mxn);
+    const mxnL0=await mxn.evaluate(async()=>{const F=__f;F.App.dirty=false;await new Promise(r=>setTimeout(r,100));window.__mxnU=F.History.undo.length;const v=F.Lib.ver;
+      __fM.MathCache.map.delete(__fM.mathKey('x^2',false));__fM.refitMath();return {v,dirty:F.App.dirty};});
+    await mxnSvgs(mxn,mxnK1);await mxn.waitForTimeout(150);
+    const mxnL1=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved,t:__f.Lib.t,st:__f.Lib.st,dirty:__f.App.dirty,undo:__f.History.undo.length-window.__mxnU}));
+    const mxnL2=await mxnSaved(mxn);
+    ok('math kept: a formula typeset again for a kept document (autosave on) schedules a library save with no change mark and no undo step',mxnL1.ver>mxnL0.v&&!mxnL0.dirty&&!mxnL1.dirty&&mxnL1.undo===0&&mxnL2,[mxnL0,mxnL1,mxnL2]);
+    await mxn.evaluate(async()=>{await __f.Lib.setAuto(false);});await mxn.waitForTimeout(200);
+    const mxnM0=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved}));
+    await mxn.evaluate(()=>{__fM.MathCache.map.delete(__fM.mathKey('x^2',false));__fM.refitMath();});
+    await mxnSvgs(mxn,mxnK1);await mxn.waitForTimeout(400);
+    const mxnM1=await mxn.evaluate(()=>({ver:__f.Lib.ver,saved:__f.Lib.saved,chip:document.querySelector('#lib-st')?.textContent||'',dirty:__f.App.dirty,t:__f.Lib.t}));
+    ok('math kept: with autosave off the same landing changes nothing (the chip stays Saved, no timer, not dirty)',mxnM1.ver===mxnM0.ver&&mxnM1.saved===mxnM0.saved&&/Saved/.test(mxnM1.chip)&&!mxnM1.dirty&&!mxnM1.t,[mxnM0,mxnM1]);
+    await mxn.evaluate(async()=>{await __f.Lib.setAuto(true);});await mxnSaved(mxn);
+    /* MathJax blocked: the kept document reopens with its formulas, saves them, and asks for nothing */
+    await mxn.route('**/tex-svg-full.js',r=>r.abort());
+    await mxnReopen(mxn,mxnIdK);
+    const mxnO=await mxn.evaluate(([a,b,c])=>({svg:[a,b].map(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length),err:document.querySelectorAll('#desk .ob[data-oid="'+c+'"] .mx-err').length,off:document.querySelectorAll('.mx-off,.mx-wait').length,
+      toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),box:(o=>[0,o.x-4,o.y-4,o.x+o.w+4,o.y+o.h+4])(__f.App.pages[0].objs.find(o=>o.id===a)),loaded:typeof window.MathJax?.tex2svgPromise}),[mxnK1,mxnK2,mxnK3]);
+    ok('math kept: a kept document reopened with MathJax blocked shows its formulas and its error as typeset, with no wait or off state and no toast',mxnO.svg.join()==='1,1'&&mxnO.err===1&&mxnO.off===0&&!/Math/.test(mxnO.toast)&&mxnO.loaded==='undefined',mxnO);
+    ok('math kept: after that reload and open there was no request for tex-svg-full.js',mxn.__req.length===0,mxn.__req);
+    const mxnS=await mxnSave(mxn,'offline'),mxnF=facts(mxnS.f,{cs:1,text:1,inkb:{boxes:[mxnO.box]}});
+    ok('math kept: saving that document (MathJax still blocked) draws the kept formulas: ActualText and paths in the file, the TeX once in pdfium’s text, ink in the box, and only the TeX error is saved as typed (one in the note)',/ActualText/.test(mxnF.cs.flat().join('\n'))&&/\nf\n/.test(mxnF.cs.flat().join('\n'))&&(mxnF.text[0].match(/\$x\^2\$/g)||[]).length===1&&mxnF.inkb[0].file.n>300&&/\b1 formula was saved as typed/.test(mxnS.toast)&&(mxnF.text[0].match(/\$x\^\$/g)||[]).length===1&&mxn.__req.length===0,[mxnF.text[0].slice(0,120),mxnF.inkb,mxnS.toast,mxn.__req]);
+    /* the copy in the other document, MathJax blocked */
+    await mxnReopen(mxn,mxnIdB);
+    const mxnC=await mxn.evaluate(()=>({svg:document.querySelectorAll('#desk .mx > svg').length,off:document.querySelectorAll('.mx-off,.mx-wait').length,n:__f.App.pages.length}));
+    ok('math kept: the page copied into another document shows its formulas after a reload with MathJax blocked, and asks for nothing',mxnC.svg>=7&&mxnC.off===0&&mxn.__req.length===0,[mxnC,mxn.__req]);
+    /* a crafted state.math: only whitelisted trees get in, a bad state never fails the open */
+    await mxn.evaluate(async id=>{
+      const s=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(id)),M=s.math,K=t=>__fM.mathKey(t,false),pre=__fM.MJ_V,deep=n=>{let t=['path',{d:'M0 0L1 1'}];for(let i=0;i<n;i++) t=['g',{},t];return t;},vb={viewBox:'0 -1000 1000 1000'};
+      const bad={[K('a1')]:{w:1,a:1,d:0,t:['svg',vb,['script',{},'window.__evil=1']]},[K('a2')]:{w:1,a:1,d:0,t:['svg',vb,['foreignObject',{},['g',{}]]]},
+        [K('a3')]:{w:1,a:1,d:0,t:['svg',vb,['use',{href:'javascript:window.__evil=2'}]]},[K('a4')]:{w:1e308,a:1,d:0,t:['svg',vb,['path',{d:'M0 0L1e308 1'}]]},[K('a5')]:{w:1,a:1,d:0,t:['svg',vb,deep(200)]},
+        [K('a6')]:{err:'x'.repeat(600)},[pre.replace('t1','t9')+'|I|a1']:{w:1,a:1,d:0,t:['svg',vb]},'garbage':7};
+      const keep={};for(const k of Object.keys(M)) if(!/\|I\|a\d$/.test(k)&&!/\|I\|x\^$/.test(k)) keep[k]=M[k];
+      await __f.LibDB.tx(['states'],'readwrite',S=>S.states.put({...s,math:{...keep,...bad}},id));},mxnIdK);
+    await mxnReopen(mxn,mxnIdK,()=>{__fM.MathJaxLoad.dead=true;});
+    const mxnX=await mxn.evaluate(()=>({svg:document.querySelectorAll('#desk .ob .mx > svg').length,bad:document.querySelectorAll('#desk script,#desk foreignObject,#desk use,#desk a,#desk [onload],#desk [href]').length,off:document.querySelectorAll('.mx-off').length,evil:window.__evil??null,
+      keys:[...__fM.MathCache.map.keys()].filter(k=>/\|I\|a\d$/.test(k)).length,n:__f.App.pages.length}));
+    ok('math kept: a crafted state.math (script, foreignObject, use with an href, 1e308, 200 levels, a long error, a wrong tree format, garbage) opens the document, puts none of it in the page or the cache, and makes no request',mxnX.n===1&&mxnX.svg===2&&mxnX.bad===0&&mxnX.off>=7&&mxnX.evil===null&&mxnX.keys===0&&mxn.__req.length===0,[mxnX,mxn.__req]);
+    ok('math kept: after the error formulas and the offline loads FbErr holds nothing from a formula',await mxn.evaluate(()=>!JSON.stringify(__f.FbErr.list).match(/x\^|frac|a1|\\\$/)),await mxn.evaluate(()=>__f.FbErr.list));
+    await mxn.close();
+    /* MathJax can't be had: a new formula goes from muted to its typed form, one toast, and it asks again after the window */
+    const mxnF2=await mxnOpen({block:true});
+    await mxnF2.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__fM.MathJaxLoad.win=2500;window.__mxnT=[];new MutationObserver(()=>{for(const t of document.querySelectorAll('.toast')) if(/Math/.test(t.textContent)&&!window.__mxnT.includes(t)) window.__mxnT.push(t);}).observe(document.body,{childList:true,subtree:true});});
+    const mxnF3=await mxnAdd(mxnF2,'late $x^2$ and $y_1$',{y:150});
+    const mxnW=await mxnF2.evaluate(id=>new Promise(res=>{const q=()=>document.querySelector('#desk .ob[data-oid="'+id+'"]');const seen={wait:false};const t0=Date.now();
+      const iv=setInterval(()=>{const e=q();if(e&&e.querySelector('.mx-wait')) seen.wait=true;if(e&&e.querySelectorAll('.mx-off').length===2||Date.now()-t0>8000){clearInterval(iv);res({...seen,off:e.querySelectorAll('.mx-off').length,title:e.querySelector('.mx-off')?.title,txt:e.textContent});}},10);}),mxnF3);
+    await mxnF2.waitForTimeout(300);
+    const mxnT=await mxnF2.evaluate(()=>({toasts:window.__mxnT.length,txt:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('math failure: with MathJax blocked a new formula shows muted at first, then as typed (span.mx-off titled "Math couldn’t be loaded"), and the toast shows once',mxnW.off===2&&mxnW.title==='Math couldn’t be loaded'&&mxnW.txt==='late $x^2$ and $y_1$'&&mxnT.toasts===1&&mxnT.txt.some(t=>/Math couldn’t be loaded, so formulas show as typed/.test(t)),[mxnW,mxnT]);
+    const mxnR0=mxnF2.__req.length;
+    await mxnF2.unroute('**/tex-svg-full.js');
+    const mxnBack=await mxnSvgs(mxnF2,mxnF3,2,12000);
+    const mxnT2=await mxnF2.evaluate(()=>window.__mxnT.length);
+    ok('math failure: after the failure window the formulas are laid out again by themselves, ask again, and are typeset once MathJax can be had',mxnR0>=2&&mxnBack&&mxnF2.__req.length>mxnR0&&mxnT2===1,[mxnR0,mxnF2.__req.length,mxnBack,mxnT2]);
+    ok('math failure: no page error',!errs.length&&await mxnF2.evaluate(()=>__f.FbErr.list.length)===0,errs);
+    await mxnF2.close();
+    /* a document's kept entries are its own stand-ins (R1), and a kept older entry is typeset again once MathJax is loaded; a late MathJax turns math back on (R2) */
+    const mxnR=await mxnOpen();
+    await mxnR.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    const mxnRa=await mxnR.evaluate(async()=>{
+      const C=__fM.MathCache,ok1={w:7,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},F='1{,}000',A=__f.App.docId;
+      C.load({[__fM.mathKey(F,false)]:ok1},A);/* what opening document A would keep */
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const B=__f.App.docId,p=__f.App.pages[0],o=__fi.mkText(p,'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      const first=C.get(F,false);
+      for(let i=0;i<400&&!C.map.get(__fM.mathKey(F,false));i++) await new Promise(r=>setTimeout(r,25));
+      const e=C.map.get(__fM.mathKey(F,false)),k=C.kept();
+      return {diff:A!==B,first:first&&first.w,w:e&&e.w,kw:k&&k[__fM.mathKey(F,false)]&&k[__fM.mathKey(F,false)].w,mine:C.ld.has(A)};});
+    ok('math kept: another document’s kept entry never stands in for this document’s formula (it is typeset, and the document keeps its own)',mxnRa.diff&&mxnRa.first===null&&mxnRa.w>0&&mxnRa.w!==7&&mxnRa.kw===mxnRa.w&&mxnRa.mine,mxnRa);
+    /* R14: on a page where MathJax has never loaded, an older stand-in is drawn without it; MathJax then loads for another formula and restand() typesets the stand-in again (the load's then) */
+    const mxnG=await mxnOpen();
+    await mxnG.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+    const mxnRb=await mxnG.evaluate(async()=>{
+      const C=__fM.MathCache,F='q_7',old='3.1.0/svg/t1|I|'+F,ok1={w:9,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]},D=__f.App.docId;
+      const rdy=__fM.MathJaxLoad.ready();
+      C.load({[old]:ok1},D);
+      const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      await new Promise(r=>setTimeout(r,400));
+      const first=C.get(F,false),before=Object.keys(C.kept()||{}),w0=o.w,sv0=document.querySelector('#desk .ob[data-oid="'+o.id+'"] .mx > svg'),pg=document.querySelector('#pages .pw'),ppp=pg.getBoundingClientRect().width/__f.App.pages[0].w;
+      return {ppp,rdy,first:first&&first.w,before,w0,svw0:sv0&&sv0.getBoundingClientRect().width,id:o.id,cur:__fM.mathKey(F,false)};});
+    const mxnRbReq=mxnG.__req.length;
+    await mxnG.evaluate(()=>{__fM.MathCache.need('g_9^2',false);});/* MathJax loads for a formula that has no entry; the object of the stand-in isn't touched */
+    await mxnG.waitForFunction(k=>__fM.MathCache.map.has(k),mxnRb.cur,{timeout:30000}).catch(()=>{});
+    await mxnG.waitForTimeout(500);
+    const mxnRb2=await mxnG.evaluate(id=>{const C=__fM.MathCache,o=__f.App.pages[0].objs.find(x=>x.id===id),e=C.map.get(__fM.mathKey('q_7',false)),sv=document.querySelector('#desk .ob[data-oid="'+id+'"] .mx > svg');
+      return {w:e&&e.w,ow:o.w,svw:sv&&sv.getBoundingClientRect().width,after:Object.keys(C.kept()||{})};},mxnRb.id);
+    ok('math kept: an older kept entry stands while MathJax isn’t loaded (no request, drawn at its width), is typeset again once MathJax loads for another formula, the object follows MathJax’s width, and the document then keeps the current key only',!mxnRb.rdy&&mxnRbReq===0&&mxnRb.first===9&&mxnRb.svw0>0&&mxnRb.w0>=9*30&&Math.abs(mxnRb.svw0-9*30*mxnRb.ppp)<=1&&mxnRb.before[0]==='3.1.0/svg/t1|I|q_7'&&mxnRb2.w>0&&mxnRb2.w!==9&&Math.abs(mxnRb2.ow-mxnRb.w0)>0.5&&Math.abs(mxnRb2.svw-mxnRb.svw0)>0.5&&mxnRb2.after.join()===mxnRb.cur,[mxnRb,mxnRbReq,mxnRb2]);
+    /* the bus 'doc' trigger: with MathJax ready, switching to a document whose stand-in sits on a page that isn't repainted typesets it again */
+    const mxnRd=await mxnG.evaluate(async()=>{
+      const C=__fM.MathCache,F='doc_5',old='3.1.0/svg/t1|I|'+F,ok1={w:9,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]};
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const D=__f.App.docId;C.load({[old]:ok1},D);
+      const o=__fi.mkText(__f.App.pages[0],'n $'+F+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});o.math=true;
+      __f.App.pages[0].objs.push(o);/* no refit, no paint: nothing asks for it but the doc event */
+      const q0=C.queue.length+C.queued.size,had=C.map.has(__fM.mathKey(F,false));
+      __fi.bus.emit('doc');
+      for(let i=0;i<400&&!C.map.get(__fM.mathKey(F,false));i++) await new Promise(r=>setTimeout(r,25));
+      const e=C.map.get(__fM.mathKey(F,false));
+      return {had,q0,w:e&&e.w};});
+    ok('math kept: switching to a document (doc event) with MathJax ready typesets its stand-ins again',!mxnRd.had&&mxnRd.q0===0&&mxnRd.w>0&&mxnRd.w!==9,mxnRd);
+    /* R13: a transient failure never hides a stand-in */
+    const mxnRt=await mxnG.evaluate(async()=>{
+      const C=__fM.MathCache,H='tr_3',k=__fM.mathKey(H,false),ok1={w:11,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]};
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const D=__f.App.docId;C.load({[k]:ok1},D);C.map.set(k,{err:'Folio couldn’t typeset this formula.',tr:1});
+      const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+H+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__fg.fitText(o,0,0);__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      await new Promise(r=>setTimeout(r,500));
+      const g=C.get(H,false),sv=document.querySelectorAll('#desk .ob[data-oid="'+o.id+'"] .mx > svg').length,off=document.querySelectorAll('#desk .ob[data-oid="'+o.id+'"] .mx-off,#desk .ob[data-oid="'+o.id+'"] .mx-err').length;
+      C.map.set('tr_x|nostandin',{err:'x',tr:1});
+      const none=C.get('nostandin_zz',false);C.map.set(__fM.mathKey('nostandin_zz',false),{err:'x',tr:1});const only=C.get('nostandin_zz',false);
+      return {gw:g&&g.w,sv,off,none,onlyTr:!!(only&&only.tr),kept:Object.keys(C.kept()||{}).join()===k};});
+    const mxnRtS=await mxnSave(mxnG,'transient'),mxnRtF=facts(mxnRtS.f,{cs:1});
+    ok('math kept: a transient failure in the cache never hides a document’s stand-in: it is drawn, kept and written to a saved file (a formula without one still shows the failure)',mxnRt.gw===11&&mxnRt.sv===1&&mxnRt.off===0&&mxnRt.none===null&&mxnRt.onlyTr&&mxnRt.kept&&/ActualText/.test(mxnRtF.cs.flat().join('\n'))&&!/saved as typed/.test(mxnRtS.toast),[mxnRt,mxnRtS.toast]);
+    /* R22: a transient preview entry in prev never hides a stand-in, never moves into map, and restand() typesets it again */
+    const mxnRp=await mxnG.evaluate(async()=>{
+      const C=__fM.MathCache,H='pv_4',k=__fM.mathKey(H,false),ok1={w:13,a:1,d:0,t:['svg',{viewBox:'0 -1000 1000 1000'},['g',{},['path',{d:'M0 0L10 10Z'}]]]};
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const D=__f.App.docId;C.load({[k]:ok1},D);
+      const p=__f.App.pages[0],o=__fi.mkText(p,'n $'+H+'$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});o.math=true;p.objs.push(o);/* no layout, no paint */
+      C.prev.set(k,{err:'Folio couldn’t typeset this formula.',tr:1});
+      const gp=C.get(H,false,{preview:true}),g=C.get(H,false),inMap=C.map.has(k);
+      const need0=C.need;let asked=0;C.need=function(t,d,x){if(t===H) asked++;return need0.call(this,t,d,x);};
+      try{C.restand();}finally{C.need=need0;}
+      return {gp:gp&&gp.w,g:g&&g.w,inMap,asked,id:o.id,k};});
+    await mxnG.waitForFunction(k=>__fM.MathCache.map.has(k),mxnRp.k,{timeout:30000}).catch(()=>{});
+    await mxnG.evaluate(()=>{const o=__f.App.pages[0].objs.find(x=>/pv_4/.test(x.text));__fg.fitText(o,0,0);__f.objsChanged(__f.App.pages[0]);});
+    await mxnG.waitForTimeout(600);
+    const mxnRpS=await mxnSave(mxnG,'prevtr'),mxnRpF=facts(mxnRpS.f,{cs:1});
+    const mxnRp2=await mxnG.evaluate(id=>({sv:document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length,off:document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx-off,#desk .ob[data-oid="'+id+'"] .mx-err').length}),mxnRp.id);
+    ok('math kept: a transient preview failure never hides a stand-in (both lookups return it, nothing moves into the map), restand() typesets it again, and the box and a saved file draw it',mxnRp.gp===13&&mxnRp.g===13&&!mxnRp.inMap&&mxnRp.asked===1&&mxnRp2.sv===1&&mxnRp2.off===0&&/ActualText/.test(mxnRpF.cs.flat().join('\n'))&&!/saved as typed/.test(mxnRpS.toast),[mxnRp,mxnRp2,mxnRpS.toast]);
+    await mxnG.close();
+    /* R12: with "Typeset math" off, a document's formulas without a stand-in load nothing */
+    const mxnOf=await mxnOpen();
+    const mxnRo=await mxnOf.evaluate(async()=>{
+      __fM.MathPrefs.on=false;
+      await __f.newBlank();await new Promise(r=>setTimeout(r,500));
+      const p=__f.App.pages[0],o=__fi.mkText(p,'off $x^2$ and $y_1$',true);Object.assign(o,{x:100,y:100,size:30,font:'sans'});__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
+      __fi.bus.emit('doc');__fM.MathCache.restand();/* what switching to this document does */
+      await new Promise(r=>setTimeout(r,1200));
+      const r={scripts:[...document.scripts].filter(x=>/^blob:|tex-svg/.test(x.src)).length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),loaded:typeof window.MathJax?.tex2svgPromise};
+      __fM.MathPrefs.on=true;return r;});
+    ok('math off: opening or switching to a document with formulas loads no MathJax and shows no toast',mxnOf.__req.length===0&&mxnRo.scripts===0&&mxnRo.loaded==='undefined'&&mxnRo.toast==='',[mxnOf.__req,mxnRo]);
+    await mxnOf.close();
+    const mxnRc=await mxnR.evaluate(async()=>{const L=__fM.MathJaxLoad,C=__fM.MathCache;L.dead=true;const off=L.off();C.need('r2_z^3',false);
+      for(let i=0;i<400&&!C.get('r2_z^3',false);i++) await new Promise(r=>setTimeout(r,25));L.dead=false;return {off,got:!!C.get('r2_z^3',false)};});
+    ok('math failure: once MathJax is ready, math is never off (a late startup turns it back on)',mxnRc.off===false&&mxnRc.got,mxnRc);
+    await mxnR.close();
+  }else if(!skips.includes('Math kept for offline use (no network for MathJax)')) skips.push('Math kept for offline use (no network for MathJax)');
   /* ----- Stage 7 part 2a: several documents open at once; then the fixes after part 1 (user reports) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p35=await b.newPage({viewport:{width:1400,height:900}});p35.on('pageerror',e=>errs.push(e.message));
@@ -8805,6 +9597,11 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
   const ER_BOXGAP=14+9;
   const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
+  /* v1.9.0: the Edit page's new step on math, after the paste step, and its practice area still ends above the footer (M21) */
+  await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
+  const mxt=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(4)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
+    return {all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),math:y(/Folio typesets it as math|type \$x\^2\$/),paste:y(/Ctrl\+Shift\+V puts a copy/)||y(/Ctrl\+V: the copy lands/),draft:y(/^DRAFT$/)};});
+  ok('the tour’s Edit page has the math step after the paste step, and its practice area ends above the footer (v1.9.0)',/type \$x\^2\$ and press Escape: Folio typesets it as math/.test(mxt.all)&&mxt.paste>mxt.math&&mxt.draft-108>38+8,mxt);
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
   await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
   const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
@@ -9362,6 +10159,25 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const np72=await e70(()=>({text:document.querySelector('.dlg.print .body').textContent,btns:[...document.querySelectorAll('.dlg.print footer .btn')].map(b=>b.textContent)}));
   await p70.keyboard.press('Escape');
   ok('Print takes a page range; a file whose author doesn’t allow printing says so and offers Password instead',pr71?.n===2&&pr71.pages[1]==='fp7920x6120'&&/doesn’t allow printing/.test(np72.text)&&np72.btns.join()==='Close,Password…',[pr71,np72]);
+  /* ----- v1.9.0: Folio served by server/feedback.js (its headers), with a formula (M20; mode 3 only: feedback.js serves .mjs as octet-stream) ----- */
+  if(MJNET&&PDFJS3){
+    const mxsFs=require('fs'),mxsSpawn=require('child_process').spawn;
+    const [mxsP,mxsPP]=await require(path.join(__dirname,'..','ports')).free(2);
+    const mxsDir=mxsFs.mkdtempSync(path.join(process.argv[2]||require('os').tmpdir(),'mxfb-'));
+    const mxsSrv=mxsSpawn(process.execPath,[path.join(__dirname,'..','..','server','feedback.js')],{stdio:['ignore','ignore','pipe'],env:{...process.env,PORT:String(mxsP),PANEL_PORT:String(mxsPP),BIND_HOST:'127.0.0.1',PANEL_BIND_HOST:'127.0.0.1',SITE_DIR:process.argv[2]||'',DATA_DIR:mxsDir,PANEL_KEY:'k-test'}});
+    let mxsErr='';mxsSrv.stderr.on('data',d=>{mxsErr+=d;});const mxsExit=new Promise(r=>mxsSrv.on('exit',r));
+    process.on('exit',()=>{try{mxsSrv.kill();}catch(e){}});
+    for(let i=0;i<100&&!(await fetch('http://127.0.0.1:'+mxsP+'/health').then(r=>r.ok,()=>false));i++) await new Promise(r=>setTimeout(r,50));
+    const mxsq=await b.newPage({viewport:{width:1400,height:900}});mxsq.on('pageerror',e=>errs.push(e.message));
+    const mxsRes=await mxsq.goto('http://127.0.0.1:'+mxsP+'/index.html');const mxsH=mxsRes.headers();
+    await mxsq.waitForFunction(()=>window.__fM,null,{timeout:30000}).catch(()=>{});
+    await mxsq.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);}).catch(()=>{});
+    const mxsId=await mxsq.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'a $x^2$ b',true);Object.assign(o,{x:100,y:100,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;}).catch(()=>null);
+    const mxsOk=await mxsq.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===1,mxsId,{timeout:20000}).then(()=>true,()=>false);
+    ok('Folio served by server/feedback.js typesets a formula, with the headers feedback.js sends (nosniff, no framing; it sends no script-src, so this is not CSP coverage)',mxsOk&&mxsH['x-content-type-options']==='nosniff'&&mxsH['x-frame-options']==='DENY'&&/frame-ancestors 'none'/.test(mxsH['content-security-policy']||'')&&!/script-src|connect-src/.test(mxsH['content-security-policy']||''),[mxsOk,mxsH,mxsErr.slice(-200)]);
+    await mxsq.close();
+    try{mxsSrv.kill();}catch(e){}await Promise.race([mxsExit,new Promise(r=>setTimeout(r,5000))]);
+  }else skips.push(MJNET?'math: the feedback.js row (mode 3 only)':'math: the feedback.js row (no network for MathJax)');
   /* ----- Stage 8 part 2: feedback (the home pane, the shortcut sheet, Report this, the preview, Copy, Download, the draft) ----- */
   for(const c of b.contexts()) await c.close();
   const p80=await b.newPage({viewport:{width:1400,height:900}});

@@ -32,35 +32,40 @@ function ellipseOps(cx,cy,rx,ry){
   return `${P(cx+rx,cy)} m ${P(cx+rx,cy+b)} ${P(cx+a,cy+ry)} ${P(cx,cy+ry)} c ${P(cx-a,cy+ry)} ${P(cx-rx,cy+b)} ${P(cx-rx,cy)} c `+
     `${P(cx-rx,cy-b)} ${P(cx-a,cy-ry)} ${P(cx,cy-ry)} c ${P(cx+a,cy-ry)} ${P(cx+rx,cy-b)} ${P(cx+rx,cy)} c h\n`;
 }
-/* SVG path data (M L H V C S Q A Z, absolute or relative) as PDF path operators, scaled by k and moved by (ox, oy) */
-function svgPathOps(d,k=1,ox=0,oy=0){
+/* SVG path data (M L H V C S Q T A Z, absolute or relative) as PDF path operators: each point goes through the optional
+   matrix M [a,b,c,d,e,f] first, then is scaled by k and moved by (ox, oy). S reflects the last cubic control only after
+   C or S, and T the last quadratic control only after Q or T; otherwise the control is the current point. */
+function svgPathOps(d,k=1,ox=0,oy=0,M=null){
   const t=String(d||'').match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[a-zA-Z]/g)||[],isCmd=s=>/^[a-zA-Z]$/.test(s);
-  const P=(x,y)=>nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
-  let i=0,cmd='',x=0,y=0,sx=0,sy=0,qx=0,qy=0,out='';
+  const P=(x,y)=>M?nf(ox+(M[0]*x+M[2]*y+M[4])*k)+' '+nf(oy+(M[1]*x+M[3]*y+M[5])*k):nf(ox+x*k)+' '+nf(oy+y*k),num=()=>parseFloat(t[i++]);
+  let i=0,cmd='',x=0,y=0,sx=0,sy=0,cx=0,cy=0,pk='',out='';
   while(i<t.length){
     if(isCmd(t[i])) cmd=t[i++];
     else if(!cmd){i++;continue;}
     const C=cmd.toUpperCase(),r=cmd!==C,bx=r?x:0,by=r?y:0;
-    if(C==='Z'){out+='h\n';x=sx;y=sy;qx=x;qy=y;cmd='';continue;}
+    if(C==='Z'){out+='h\n';x=sx;y=sy;pk='';cmd='';continue;}
     if(i>=t.length||isCmd(t[i])){cmd='';continue;}
+    let nk='';
     if(C==='M'){x=bx+num();y=by+num();sx=x;sy=y;out+=P(x,y)+' m\n';cmd=r?'l':'L';}
     else if(C==='L'){x=bx+num();y=by+num();out+=P(x,y)+' l\n';}
     else if(C==='H'){x=bx+num();out+=P(x,y)+' l\n';}
     else if(C==='V'){y=by+num();out+=P(x,y)+' l\n';}
     else if(C==='C'||C==='S'){
-      let x1=2*x-qx,y1=2*y-qy;
+      let x1=pk==='C'?2*x-cx:x,y1=pk==='C'?2*y-cy:y;
       if(C==='C'){x1=bx+num();y1=by+num();}
-      const x2=bx+num(),y2=by+num();x=bx+num();y=by+num();
-      out+=`${P(x1,y1)} ${P(x2,y2)} ${P(x,y)} c\n`;qx=x2;qy=y2;continue;
-    }else if(C==='Q'){
-      const cx=bx+num(),cy=by+num(),ex=bx+num(),ey=by+num();
-      out+=`${P(x+2/3*(cx-x),y+2/3*(cy-y))} ${P(ex+2/3*(cx-ex),ey+2/3*(cy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;qx=cx;qy=cy;continue;
+      const x2=bx+num(),y2=by+num(),ex=bx+num(),ey=by+num();
+      out+=`${P(x1,y1)} ${P(x2,y2)} ${P(ex,ey)} c\n`;x=ex;y=ey;cx=x2;cy=y2;nk='C';
+    }else if(C==='Q'||C==='T'){
+      let qx=pk==='Q'?2*x-cx:x,qy=pk==='Q'?2*y-cy:y;
+      if(C==='Q'){qx=bx+num();qy=by+num();}
+      const ex=bx+num(),ey=by+num();
+      out+=`${P(x+2/3*(qx-x),y+2/3*(qy-y))} ${P(ex+2/3*(qx-ex),ey+2/3*(qy-ey))} ${P(ex,ey)} c\n`;x=ex;y=ey;cx=qx;cy=qy;nk='Q';
     }else if(C==='A'){
       const rx=num(),ry=num(),ph=num()*Math.PI/180,fa=num()?1:0,fs=num()?1:0,ex=bx+num(),ey=by+num();
       for(const c of arcToCubics(x,y,rx,ry,ph,fa,fs,ex,ey)) out+=`${P(c[0],c[1])} ${P(c[2],c[3])} ${P(c[4],c[5])} c\n`;
       x=ex;y=ey;
     }else{i++;continue;}
-    qx=x;qy=y;
+    pk=nk;
   }
   return out;
 }
@@ -638,33 +643,61 @@ class PageOps{
     if(o.bg&&rgbOf(o.bg)) s+=pdfFill(o.bg)+`0 0 ${nf(o.w)} ${nf(o.h)} re f\n`;
     const tf=`${this.font(f)} ${nf(sz)} Tf`,st={cur:own?null:tf};
     s+='BT\n'+pdfFill(o.color||'#000')+(own?'':tf+'\n');
-    for(let i=0;i<L.lines.length;i++){
-      const t=L.lines[i].replace(/\s+$/,'');
-      if(!t) continue;
-      const us=picUnits(t,has),y=nf(baselineOf(o,i));
-      if(!us.length) continue;/* nothing but characters that aren't drawn */
+    /* one piece of a line at a baseline (y, written), its left edge from xOf(width): a whole line, or a segment of a math line */
+    const put=async(t,y,xOf)=>{
+      const us=picUnits(t,has);
+      if(!us.length) return;/* nothing but characters that aren't drawn */
       const plain=us.length===1&&us[0].k==='text'&&us[0].s===t;
       if(plain&&own){
         const R=txRuns(t,sz,I,T,std),lw=R.reduce((a,r)=>a+r.w,0);
-        let x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        let x=xOf(lw);
         for(const r of R){s+=`1 0 0 -1 ${nf(x)} ${y} Tm `+this.runShow(r,{I,pr,T,f,fs:sz});x+=r.w;}
         st.cur=null;
       }
       else if(plain){
         const tt=this.w.clean(f,t);
-        if(!tt) continue;
-        const lw=f.widthOfTextAtSize(tt,sz),x=o.align==='center'?(o.w-lw)/2:o.align==='right'?o.w-L.pad-lw:L.pad;
+        if(!tt) return;
+        const lw=f.widthOfTextAtSize(tt,sz),x=xOf(lw);
         if(st.cur!==tf){s+=tf+'\n';st.cur=tf;}
         s+=`1 0 0 -1 ${nf(x)} ${y} Tm ${f.encodeText(tt).toString()} Tj\n`;
       }
       else{
         const M=await mixedRuns(t,{w:this.w,o,f,size:sz,I,T,kern:o.kern||'none'});
-        const x0=o.align==='center'?(o.w-M.w)/2:o.align==='right'?o.w-L.pad-M.w:L.pad;
+        const x0=xOf(M.w);
         s+=this.runLine(M.runs,{f,fs:sz,I,pr,T,st},dx=>`1 0 0 -1 ${nf(x0+dx)} ${y} Tm `);
       }
+    };
+    for(let i=0;i<L.lines.length;i++){
+      if(L.m){/* a math layout: text and the formulas that fall back are written at their segments' places, typeset ones between ET and BT */
+        const wd=L.widths[i],x0=mathLineX(o,L,i,wd),y=baselineOf(o,i);
+        for(const g of L.segs[i]){
+          let txt;
+          if(g.k==='t') txt=g.s;
+          else if(g.k==='d') txt='$';
+          else{
+            if(g.st==='ok'){
+              const r=mathOps(g.e.t,sz/1000,x0+g.x,y,o.color||'#000');
+              if(!r.bad){/* written where it falls, outside BT…ET, so text extraction reads the line in order */
+                s+='ET\n'+await this.mathDraw(o,{g,r,x:x0+g.x,y})+'BT\n'+pdfFill(o.color||'#000');
+                st.cur=null;
+                continue;
+              }
+            }
+            this.w.notes.math++;
+            txt=g.s??String(g.src).replace(/[\n\t]/g,' ');
+          }
+          txt=String(txt).replace(/\s+$/,'');
+          if(txt.trim()) await put(txt,nf(y),()=>x0+g.x);
+        }
+        continue;
+      }
+      const t=L.lines[i].replace(/\s+$/,'');
+      if(!t) continue;
+      await put(t,nf(baselineOf(o,i)),w=>o.align==='center'?(o.w-w)/2:o.align==='right'?o.w-L.pad-w:L.pad);
     }
-    if(grp) return s+'ET\nQ\n';
-    this.s+=s+'ET\nQ\n';
+    s+='ET\n';
+    if(grp) return s+'Q\n';
+    this.s+=s+'Q\n';
   }
   patch(o,v){
     let s='q\n'+cmOp(boxCM(o,v));
@@ -786,7 +819,7 @@ class PageOps{
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
 class PdfWriter{
-  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0};}
+  constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0,math:0};}
   async open(src){
     if(!src||src.encrypted) return null;
     try{return await PDFLib.PDFDocument.load(src.bytes,{updateMetadata:false});}catch(e){console.warn('Folio: pdf-lib can’t read',src.name,e);return null;}
@@ -820,10 +853,11 @@ class PdfWriter{
     let arr=pLook(ctx,pg.node.get(pNm('Annots')),PDFArray);
     if(!arr){arr=ctx.obj([]);pg.node.set(pNm('Annots'),arr);}
     for(const o of list){
-      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw=CM_DRAW[o.type];
+      const g=new PageOps(this,pg,new FormRes()),sw=o.sw||1,draw=CM_DRAW[o.type];g.ap=true;/* an appearance stream: no ActualText span or invisible run (math.js) */
       if(!draw){if(o.type==='measure') await this.annMeasure?.(pg,p,o,arr);continue;}
       await g[draw](o,v);
       const rect=annRect(o,v,o.type==='line'?sw*5+4:o.type==='ink'?inkPad(o,sw):o.type==='note'||o.type==='markup'?1:0);
+      if(g.mb) mathRect(rect,g.mb,boxCM(o,v));/* formulas drawn outside the box widen the annotation (math.js) */
       const A={Type:'Annot',Subtype:annSub(o),Rect:rect,F:4,P:pg.ref,NM:S(o.id),T:S(o.ann.by),Contents:S(o.type==='text'?o.text:o.ann.txt),Subj:S(annSubj(o)),
         CreationDate:D(o.ann.at),M:D(o.ann.mod||o.ann.at),AP:{N:ctx.register(ctx.flateStream(g.s,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:g.R.d}))}};
       const fx=n=>+nf(n),c=rgbOf(cmColor(o))?.map(fx),M=boxCM(o,v),at=(x,y)=>[fx(M[0]*x+M[2]*y+M[4]),fx(M[1]*x+M[3]*y+M[5])],/* a NaN would make the whole annotation unreadable */bs={W:sw,S:o.dash?'D':'S',...(o.dash?{D:[sw*3,sw*2]}:{})};
@@ -1036,6 +1070,7 @@ function noteBits(n){
   if(n.locked) bits.push(n.locked===1?'a page from a protected file was saved as a picture':`${n.locked} pages from protected files were saved as pictures`);
   if(n.under) bits.push(n.under===1?'the original text under one text edit stays in the file':`the original text under ${n.under} text edits stays in the file`);
   if(n.chars) bits.push(`${plural(n.chars,'character')} the standard fonts can’t show became “?”`);
+  if(n.math) bits.push(`${n.math} formula${n.math>1?'s were':' was'} saved as typed`);
   return bits;
 }
 const Out={

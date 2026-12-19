@@ -1119,6 +1119,17 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 /* the version line at the bottom of the home page */
 .hm-ver{margin:18px 0 0;padding-bottom:4px;color:var(--ink-3);font-size:12px;-webkit-user-select:text;user-select:text}
 .hm-ver:empty{display:none}
+/* Inline LaTeX (v1.9.0): a typeset formula sits on a zero-height inline box at the baseline; the others show as typed */
+.mx{display:inline-block;position:relative;height:0;vertical-align:baseline}
+.mx>svg{pointer-events:none}
+.mx-wait{opacity:.55}
+.mx-err{color:#d93025}
+.ib.sm.mx-sw{width:auto;padding:0 10px;font-size:12.5px}
+.mx-prev{position:absolute;z-index:4;width:max-content;padding:8px 12px;border-radius:6px;background:var(--chrome);border:1px solid var(--line);box-shadow:var(--pop-shadow);color:var(--ink);pointer-events:none;box-sizing:content-box}
+.mx-prev-f{position:relative}
+.mx-prev-note,.mx-prev-err{font-size:12.5px;line-height:1.35;white-space:pre-wrap;max-width:360px}
+.mx-prev-note{color:var(--ink-3)}
+.mx-prev-err{color:#d93025}
 /* @@CSS */
 </style>
 </head>

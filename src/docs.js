@@ -111,6 +111,7 @@ const Docs={
       for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
       for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
       this.list.splice(this.list.indexOf(e),1);
+      if(typeof MathCache!=='undefined') MathCache.forget(id);
     }else{
       if(this.busy()) return;
       Drag.abortAll();
@@ -119,6 +120,7 @@ const Docs={
       if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
+      if(typeof MathCache!=='undefined') MathCache.forget(id);
       resetDoc();/* destroys this document's PDFs and images */
       const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
       if(next) await this._activate(next.id);else this.empty();
