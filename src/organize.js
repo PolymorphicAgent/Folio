@@ -23,6 +23,7 @@ function clonePage(p){
   for(const o of c.objs){const n=uid('o');ids.set(o.id,n);o.id=n;for(const r of o.ann?.re||[]) r.id=uid('r');}
   for(const o of c.objs){
     if(o.patch) o.patch=ids.get(o.patch)||o.patch;
+    if(o.ot) o.ot=[ids.get(o.ot[0])||o.ot[0],...o.ot.slice(1)];/* a mark on an object's text points at the copy's own */
     if(o.from){
       if(o.from.p===p.id){o.from.p=c.id;if(o.from.patch) o.from.patch=ids.get(o.from.patch)||o.from.patch;}
       else{delete o.from;delete o.z;}/* an added image now: no stale order */

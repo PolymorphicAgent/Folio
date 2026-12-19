@@ -340,6 +340,10 @@ const Drag={
     this.cur={cancel:blur};
   },
   abort(){this.cur?.cancel();},
+  /* Before a document switch or close, while the document is still the front one: every drag in flight ends and undoes its own change.
+     pre: hooks that run first (the Eraser marks its drag dead, so it keeps what it erased); extra: ends of drags that don't use track (the sortable grids) */
+  pre:[],extra:new Set(),
+  abortAll(){for(const f of this.pre) f();this.abort();for(const f of [...this.extra]) f();},
   done(){Guides.hide();Readout.hide();Overlay.dragging=false;},
   move(e,opt={}){
     let p=Sel.p,v=viewOf(p);
@@ -348,13 +352,13 @@ const Drag={
     if(!items.length){if(all.some(o=>o.locked)) flash(all.length>1?'These objects are locked':'This object is locked');return;}
     const touched=new Set([p]),base=items.map(o=>({o,x:o.x,y:o.y}));
     /* the move is the pointer's way on the page from the pressed point, so the objects come along when the desk scrolls mid-drag */
-    let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false;
+    let P0=clientToNative(v,e.clientX,e.clientY),U0=unionAABB(items),moved=false,ent=null;
     const backIds=new Set(items.filter(o=>o.from&&o.z==='back').map(o=>o.id));/* dropOnto drops z 'back' over another page; a drop on the image's own page gives it back */
     this.track(e,ev=>{
       if(!moved){
         const S=nativeToClient(v,P0.x,P0.y);
         if(Math.hypot(ev.clientX-S.x,ev.clientY-S.y)<(ev.pointerType==='touch'?6:3)) return;
-        moved=true;History.push(items.length>1?`Move ${items.length} objects`:'Move '+objLabel(items[0]));Overlay.dragging=true;
+        moved=true;History.push(items.length>1?`Move ${items.length} objects`:'Move '+objLabel(items[0]));ent=History.undo.at(-1);Overlay.dragging=true;
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
@@ -394,22 +398,22 @@ const Drag={
         Hooks.objClick?.(ev);
       }
       Overlay.update();
-    },()=>{this.done();if(moved) History.revert();else Overlay.update();});
+    },()=>{this.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   resize(e,k){
     const p=Sel.p,v=viewOf(p),items=Sel.objs().filter(movable);
     if(!v||!items.length) return;
     if(items.length===1&&ObjTypes[items[0].type]?.resizeDrag){ObjTypes[items[0].type].resizeDrag(e,k,items[0],p,v);return;}
     const sx=k.includes('e')?1:k.includes('w')?-1:0,sy=k.includes('s')?1:k.includes('n')?-1:0,base=items.map(o=>({o,x:o.x,y:o.y,w:o.w,h:o.h,size:o.size}));
-    let moved=false;
+    let moved=false,ent=null;
     const begin=ev=>{
       if(moved) return true;
       if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return false;
-      moved=true;History.push(items.length>1?`Resize ${items.length} objects`:'Resize '+objLabel(items[0]));Overlay.dragging=true;
+      moved=true;History.push(items.length>1?`Resize ${items.length} objects`:'Resize '+objLabel(items[0]));ent=History.undo.at(-1);Overlay.dragging=true;
       return true;
     };
     const end=()=>{this.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();};
-    const cancel=()=>{this.done();if(moved) History.revert();else Overlay.update();};
+    const cancel=()=>{this.done();if(moved) History.revert(ent);else Overlay.update();};
     if(items.length===1){
       const o=items[0],th=o.rot||0,w0=o.w,h0=o.h,c0={x:o.x+w0/2,y:o.y+h0/2},ar=w0/h0,A={x:-sx*w0/2,y:-sy*h0/2},MIN=Math.max(2,6/App.z);
       this.track(e,ev=>{
@@ -456,16 +460,16 @@ const Drag={
     const p=Sel.p,v=viewOf(p),o=Sel.objs()[0];
     if(!v||!o||o.locked) return;
     const c={x:o.x+o.w/2,y:o.y+o.h/2},P0=clientToNative(v,e.clientX,e.clientY),a0=Math.atan2(P0.y-c.y,P0.x-c.x),r0=o.rot||0;
-    let moved=false;
+    let moved=false,ent=null;
     this.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Rotate '+objLabel(o));Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Rotate '+objLabel(o));ent=History.undo.at(-1);Overlay.dragging=true;}
       const P=clientToNative(v,ev.clientX,ev.clientY);
       let r=r0+(Math.atan2(P.y-c.y,P.x-c.x)-a0)/D2R;
       if(!ev.altKey) r=Math.round(r/15)*15;
       o.rot=normDeg(r);
       paintObj(v,o);Readout.show(ev,`${Math.round(o.rot*10)/10}°`);Overlay.now();
     },()=>{this.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{this.done();if(moved) History.revert();else Overlay.update();});
+    ()=>{this.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   marquee(e,hit){
     const v=hit.v,p=hit.p,pin=pinAt(v,e),prev=e.shiftKey&&Sel.page===p.id?[...Sel.ids]:[];
@@ -533,7 +537,7 @@ function addObjs(p,list,label,opts={}){
   History.push(label);
   const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');delete o.locked;delete o.patch;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    o.id=uid('o');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     return o;
   });
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
@@ -872,7 +876,7 @@ Boot.push(()=>{
   new ResizeObserver(()=>Overlay.update()).observe($('#pages'));
   desk.addEventListener('pointerdown',e=>{if(!e.target.closest('input,textarea,select,button,a,[contenteditable]')) desk.focus({preventScroll:true});},true);
   desk.addEventListener('contextmenu',e=>{
-    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar')) return;
+    if(!App.pages.length||App.tool!=='select'||e.target.closest('.textLayer span,input,textarea,select,.so-bar,#welcome')) return;
     e.preventDefault();
     if(e.pointerType==='touch'||Date.now()-lpAt<1000||Overlay.custom) return;
     const at={x:e.clientX,y:e.clientY};

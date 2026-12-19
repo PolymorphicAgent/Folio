@@ -380,8 +380,9 @@ Tools.add({id:'zoom',label:'Zoom',icon:'zoom',key:'z',
       if(!box&&Math.hypot(x-x0,y-y0)>6){box=h('div','zbox');document.body.append(box);}
       if(box) Object.assign(box.style,{left:Math.min(x,x0)+'px',top:Math.min(y,y0)+'px',width:Math.abs(x-x0)+'px',height:Math.abs(y-y0)+'px'});
     };
+    const stopZ=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',fin);window.removeEventListener('pointercancel',fin);Drag.extra.delete(abortZ);};
     const fin=ev=>{
-      window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',fin);window.removeEventListener('pointercancel',fin);
+      stopZ();
       if(ev.type==='pointercancel'||App.pinching){box?.remove();return;}
       if(touch&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>10) return;
       if(box){
@@ -391,6 +392,8 @@ Tools.add({id:'zoom',label:'Zoom',icon:'zoom',key:'z',
       }
       zoomStep(out?-1:1,{x:x0,y:y0});
     };
+    const abortZ=()=>{stopZ();box?.remove();};/* a document switch ends the box without zooming (Drag.abortAll) */
+    Drag.extra.add(abortZ);
     window.addEventListener('pointermove',mv);window.addEventListener('pointerup',fin);window.addEventListener('pointercancel',fin);
   }
 });

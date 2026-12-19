@@ -495,14 +495,15 @@ PageOps.prototype.picGroupWanted=function(o){
    object's operators (in its own coordinates, without the cm); build(false) appends to this.s as the object always did. o: {w,h,size,opacity}. */
 PageOps.prototype.picWrap=async function(o,v,want,build){
   if(!want) return build(false);
-  const R0=this.R,n0=this.names,FR=new FormRes();
-  this.R=FR;this.names=new Map();
-  let inner;
-  try{inner=await build(true);}finally{this.R=R0;this.names=n0;}
-  this.s+=this.picGroup(o,v,inner,FR.d);
+  const R0=this.R,n0=this.names,FR=new FormRes(),mb0=this.mb;
+  this.R=FR;this.names=new Map();this.mb=null;
+  let inner,mb;
+  try{inner=await build(true);}finally{this.R=R0;this.names=n0;mb=this.mb;this.mb=mathBoxUnion(mb0,mb);}
+  this.s+=this.picGroup(mb?{...o,mb}:o,v,inner,FR.d);
 };
 PageOps.prototype.picGroup=function(o,v,inner,res){
   const ctx=this.w.doc.context,m=Math.max(4,o.size||12),
-    ref=ctx.register(ctx.flateStream(inner,{Type:'XObject',Subtype:'Form',BBox:[-m,-m,o.w+m,o.h+m],Group:{S:'Transparency',I:true},Resources:res}));
+    bb=o.mb?[Math.min(-m,o.mb[0]-1),Math.min(-m,o.mb[1]-1),Math.max(o.w+m,o.mb[2]+1),Math.max(o.h+m,o.mb[3]+1)]:[-m,-m,o.w+m,o.h+m],/* widened to the formulas drawn (math.js) */
+    ref=ctx.register(ctx.flateStream(inner,{Type:'XObject',Subtype:'Form',BBox:bb,Group:{S:'Transparency',I:true},Resources:res}));
   return 'q\n'+this.alpha(o.opacity)+cmOp(boxCM(o,v))+this.xo(ref)+' Do\nQ\n';
 };

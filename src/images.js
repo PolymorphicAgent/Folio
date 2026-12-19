@@ -277,6 +277,7 @@ function sortable(host,o){
     if(ctl&&ctl!==el) return;
     const touch=e.pointerType==='touch';
     const st=s={el,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,to:-1,from:[],ghost:null,raf:0,timer:0};
+    const stopNow=()=>end(false);Drag.extra.add(stopNow);/* a document switch ends the drag without a drop (Drag.abortAll) */
     const track=()=>{
       st.ghost.style.transform=`translate(${st.x-st.gx}px,${st.y-st.gy}px) rotate(1.5deg)`;
       const list=els();
@@ -356,7 +357,7 @@ function sortable(host,o){
         $$('.dragging',host).forEach(x=>x.classList.remove('dragging'));
         suppressClick();
       }
-      s=null;
+      s=null;Drag.extra.delete(stopNow);
       if(commit&&st.to>=0) o.onDrop(st.from,st.to);
     };
     if(touch) st.timer=setTimeout(begin,300);

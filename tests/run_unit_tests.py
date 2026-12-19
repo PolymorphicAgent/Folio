@@ -96,6 +96,7 @@ def build_harness():
         "let Units={u:'in'};",
         "const Measure={w:(s,o)=>graphemes(s).length*0.5*o.size,am:()=>({A:0.905,D:0.212})};",  # 0.5 em per character
         "const viewOf=()=>null,paintObj=()=>{},Overlay={now(){}};",
+        "let mathFor=()=>false;const MathCache={seq:0,table:new Map(),needed:[],get(t,d){return this.table.get((d?'D':'I')+'|'+t)||null;},need(t,d){this.needed.push((d?'D':'I')+'|'+t);}};const MathJaxLoad={off:()=>false};const MathEdit={src:null};",
         "const PAPER={letter:[612,792],a4:[595.28,841.89],legal:[612,1008]};",
         "const MARG={none:0,small:18,large:36};let st;",
         func(core, 'latin1'), func(core, 'rotVec'),
@@ -153,6 +154,7 @@ def build_harness():
         between(read('home.js'), '/* ===== Home page lists (pure', '/* ===== end of home page lists'),
         between(read('docs.js'), '/* ===== Tab math (pure', '/* ===== end of tab math'),
         between(read('tour.js'), '/* ===== Tour text (pure', '/* ===== end of tour text'),
+        between(read('math.js'), '/* ===== Math (pure', '/* ===== end of math'),
         between(read('backup.js'), '/* ===== Backup files (pure', '/* ===== end of backup files'),
         between(read('protect.js'), '/* ===== PDF encryption (pure', '/* ===== end of PDF encryption'),
         between(read('protect.js'), '/* ===== PDF decryption (pure', '/* ===== end of PDF decryption'),
@@ -1471,6 +1473,24 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
    if(C){const k=str[1]==='\uD83D'?1:0;ok('lineChars: a cluster\u2019s units have one x0 and one x1',C[k].x0===C[k+1].x0&&C[k].x1===C[k+1].x1&&C[k].x1>C[k].x0);}
   }
   const C0=lineChars(m('ab c'),ln('ab c'));ok('lineChars: plain text is one entry per character as before',C0&&C0.length===4&&C0[2].ch===' '&&near(C0[1].x1,C0[2].x0));}
+ // coveredChars (v1.7.2): every character is 1 unit wide here, so a 19-character item at ux 10 with w 190 has its glyph i at x = 10 + 10 i
+ {const it=(str,o={})=>({str,idx:0,ux:10,w:str.length*10,uy:100,size:10,asc:0.8,desc:0.2,ang:0,fam:'sans-serif',dir:'ltr',font:'f',...o}),
+  patch=(o)=>({type:'patch',id:'c',lines:['0-0'],rects:[[0,0,40,12,'#fff']],x:0,y:0,w:40,h:12,rot:0,...o}),
+  cc=(items,covers,lines)=>J([...coveredChars(items,covers,lines)]),T0='grew twelve percent',L0=[{key:'0-0',uy:100,size:10,ux0:10,ux1:200,text:T0}];
+  ok('coveredChars: a keepLine cover covers its ci characters, whatever its base says',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0)==='[[0,[[6,11]]]]',cc([it(T0)],[patch({ci:[6,11],base:[[500,500,510,500,10,1]]})],L0));
+  ok('coveredChars: a ci cover maps through the items of its line (two items)',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}])==='[[0,[[6,8]]],[1,[[0,3]]]]',cc([it('grew twe',{idx:0,w:80}),it('lve percent',{idx:1,ux:90,w:110})],[patch({ci:[6,11],lines:['0-1']})],[{key:'0-1',uy:100,size:10,ux0:10,ux1:200,text:T0}]));
+  ok('coveredChars: a full-line edit covers every glyph on its baseline',cc([it(T0)],[patch({base:[[10,100,200,100,10,19]]})],L0)==='[[0,[[0,19]]]]');
+  ok('coveredChars: a cover of part of a baseline covers the glyphs there',cc([it(T0)],[patch({base:[[50,100,80,100,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]');
+  ok('coveredChars: another baseline of the page is not covered',cc([it(T0)],[patch({base:[[10,130,200,130,10,19]]})],L0)==='[]');
+  ok('coveredChars: a turned line is judged by its glyphs\u2019 origins',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0)==='[[0,[[4,8]]]]',cc([it(T0,{ang:90})],[patch({base:[[-100,50,-100,80,10,3,0.15]]})],L0));
+  ok('coveredChars: an older cover without base covers the glyphs whose middles are in its rects',cc([it(T0)],[patch({x:50,y:90,w:40,h:12,rects:[[0,0,40,12,'#fff']]})],L0)==='[[0,[[4,8]]]]',cc([it(T0)],[patch({x:50,y:90,w:40,h:12})],L0));
+  ok('coveredChars: under-patches (no lines) and covers without rects cover nothing',cc([it(T0)],[patch({lines:[],base:[[10,100,200,100,10,19]]}),patch({rects:[],base:[[10,100,200,100,10,19]]}),patch({rects:undefined,x:0,y:90,w:300,h:20})],L0)==='[]');
+  ok('coveredChars: a cluster is covered whole or not at all',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('a\u{1F600}b',{w:30,ux:0})],[patch({base:[[10,100,10,100,10,1,0.15]]})],[]));
+  ok('coveredChars: a right-to-left glyph\u2019s origin is its smaller boundary',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[])==='[[0,[[1,3]]]]',cc([it('abc',{w:30,ux:0,dir:'rtl'})],[patch({base:[[0,100,10,100,10,2,0.15]]})],[]));
+  ok('coveredChars: whitespace before the span\u2019s start, where b[8] says so, stays uncovered',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[])==='[[0,[[3,5]]]]',cc([it('ab cd',{ux:0,w:50})],[patch({base:[[30,100,40,100,10,2,0.15,1,1,0]]})],[]));
+  const W=it('word ',{font:'folio-ocr',ux:100,uy:200,w:40});
+  ok('coveredChars: a recognized word is covered whole when its box\u2019s middle is in a patch with lines',cc([W],[patch({x:110,y:190,w:20,h:15,base:undefined})],[])==='[[0,[[0,5]]]]'&&cc([W],[patch({x:130,y:190,w:20,h:15})],[])==='[]'&&cc([W],[patch({lines:[],x:110,y:190,w:20,h:15})],[])==='[]'&&cc([{...W,font:'folio-ocr-o'}],[patch({x:110,y:190,w:20,h:15,rects:undefined})],[])==='[[0,[[0,5]]]]');
+  ok('coveredChars: no covers, no result',cc([it(T0)],[],L0)==='[]'&&cc([],[patch({})],[])==='[]');}
  // comments geometry, every character equally wide
  {const it={str:'a\u{1F600}b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0};
   ok('pfx: a cluster\u2019s width goes to its first unit',J(pfx(it).map(v=>Math.round(v*1000)/1000))===J([0,0.333,0.667,0.667,1]));
@@ -1481,6 +1501,57 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   {const it2={str:'a \u0301b',ux:0,w:3,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},z=quadsOf([it2],[{k:0,c0:1,c1:3}]),f=quadsOf([it2],[{k:0,c0:0,c1:4}]);
    ok('quadsOf: a cluster led by a space is trimmed whole (no zero-width quad)',z.quads.length===0&&f.quads.length===1&&near(f.quads[0][2]-f.quads[0][0],3),[z.quads,f.quads]);}
   ok('quadsOf: an edge inside a cluster covers the whole cluster',J(q.quads)===J(q2.quads)&&q.quads.length===1&&near(q.quads[0][2]-q.quads[0][0],1)&&q.text==='\u{1F600}',[q.quads,q.text]);}
+ // quadsOf with covered characters (v1.7.2): 'grew twelve percent' as one item of 19 equal glyphs
+ {const t='grew twelve percent',it={str:t,ux:0,w:19,fam:'f',dir:'ltr',uy:10,size:10,asc:0.8,desc:0.2,ang:0},seg=[{k:0,c0:0,c1:19}],
+   a=quadsOf([it],seg,new Map([[0,[[6,11]]]])),b=quadsOf([it],seg,new Map([[0,[[8,9]]]])),c=quadsOf([it],seg);
+  ok('quadsOf: a long covered gap leaves its characters out of the text and splits the quads',a.text==='grew t percent'&&a.quads.length===2&&near(a.quads[0][2],6)&&near(a.quads[1][0],12),[a.text,a.quads]);
+  ok('quadsOf: a one-letter covered gap splits the quads too',b.quads.length===2&&near(b.quads[0][2],8)&&near(b.quads[1][0],9)&&b.text==='grew twelve percent'.slice(0,8)+'grew twelve percent'.slice(9),[b.text,b.quads]);
+  ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
+  const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
+  ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
+  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
+ // Find with covered characters and Folio's own text (v1.7.2)
+ {const t='grew twelve percent',I=[{str:t,ux:0,w:19,uy:10,size:10,ang:0}],cov=new Map([[0,[[6,11]]]]),
+   T0=pageText(I,cov),T1=pageText(I,cov,new Map([['0:6',{id:'o1',text:'en'}]])),Tn=pageText(I);
+  ok('pageText: no covered characters, nothing changes',Tn.s===t&&Tn.map.length===19&&Tn.gap.size===0&&pageText(I,new Map()).s===t);
+  ok('pageText: a hole no edit fills is a word break',T0.s==='grew t percent'&&!findIn(T0,'tpercent').length&&findIn(T0,'grew t').length===1&&T0.map.every(m=>!m||m[1]<6||m[1]>=11),T0.s);
+  ok('pageText: an edit still in its line is spliced into the hole',T1.s==='grew ten percent'&&J(T1.map[6])==='{"o":"o1","c":0}'&&J(T1.map[7])==='{"o":"o1","c":1}'&&J(T1.map[8])==='[0,11]',[T1.s,T1.map]);
+  const f1=findIn(T1,'grew ten percent')[0],s1=rangeSegs(T1,...f1);
+  ok('rangeSegs: across a spliced edit: PDF piece, the edit\u2019s piece, PDF piece',J(s1)==='[{"k":0,"c0":0,"c1":6},{"o":"o1","c0":0,"c1":2},{"k":0,"c0":11,"c1":19}]',s1);
+  const s0=rangeSegs(T0,...findIn(T0,'grew t percent')[0]);
+  ok('rangeSegs: across a hole, two segments of one run and no covered character',s0.length===2&&s0[0].c1===6&&s0[1].c0>=11,s0);
+  ok('rangeSegs: dropped double spaces inside a run don\u2019t split it',rangeSegs(pageText([{str:'a  b',ux:0,w:4,uy:0,size:10,ang:0}]),0,3).length===1);
+  ok('pageText: an edit\u2019s text found by its own words, and the old text isn\u2019t',findIn(T1,'ten').length===1&&!findIn(T1,'twelve').length&&!findIn(T1,'welve').length);
+  const wh=pageText([{str:'ab',ux:0,w:2,uy:0,size:10,ang:0},{str:'XXXX',ux:2,w:4,uy:0,size:10,ang:0},{str:'cd',ux:6,w:2,uy:0,size:10,ang:0}],new Map([[1,[[0,4]]]]));
+  ok('pageText: a covered item between two others is a break',wh.s==='ab cd'&&!findIn(wh,'bc').length);
+  const l2=[{str:'Old line one',ux:0,w:12,uy:20,size:10,ang:0},{str:'Old line two',ux:0,w:12,uy:10,size:10,ang:0},{str:'After',ux:0,w:5,uy:0,size:10,ang:0}],c2=new Map([[0,[[0,12]]],[1,[[0,12]]]]),
+   s2=new Map([['0:0',{id:'a',text:'New first'}],['1:0',{id:'b',text:'New second'}]]),T2=pageText(l2,c2,s2);
+  ok('pageText: two whole-line covers in a row, both edits spliced as two words',T2.s==='New first New second After'&&findIn(T2,'New second').length===1&&findIn(T2,'first New').length===1,T2.s);
+  ok('pageText: the spliced set lists the ids put in',[...T2.spliced].sort().join()==='a,b'&&pageText(l2,c2).spliced.size===0);
+  const l3=[{str:'abcdef',ux:0,w:6,uy:10,size:10,ang:0},{str:'ghijkl',ux:6,w:6,uy:10,size:10,ang:0}],T3=pageText(l3,new Map([[0,[[3,6]]],[1,[[0,3]]]]),new Map([['0:3',{id:'a',text:'X'}],['1:0',{id:'b',text:'Y'}]]));
+  ok('pageText: a cover to the end of one item then one from the start of the next',T3.s==='abcX Yjkl'&&[...T3.spliced].sort().join()==='a,b',T3.s);
+  const T4=pageText(l3,new Map([[0,[[3,6]]]]),new Map([['0:3',{id:'a',text:'X'}],['0:3x',{id:'b',text:'Y'}]]));
+  ok('pageText: an edit whose splice is never reached isn\u2019t in the spliced set',T4.spliced.has('a')&&!T4.spliced.has('b'));
+  const OT=pageText([{str:'one  two\tthree\n\nfour'}]);
+  ok('an object\u2019s pseudo-run: whitespace collapsed to single spaces, found by a single-space query',OT.s==='one two three four'&&findIn(OT,'three four').length===1&&J(rangeSegs(OT,...findIn(OT,'two three')[0]))==='[{"k":0,"c0":5,"c1":14}]',[OT.s,rangeSegs(OT,...findIn(OT,'two three')[0])]);}
+ // textQuads (every character 5 wide at size 10; a line is 12 high, the padding 2)
+ {const mk=(o)=>({x:100,y:50,w:100,h:16,size:10,text:'hello world',pad:2,font:'Helvetica',rot:0,...o}),Q=(o,a,b)=>textQuads(o,a,b),eq=(q,r)=>q.length===r.length&&q.every((v,i)=>near(v,r[i],1e-6));
+  ok('textQuads: left aligned, one quad from the line\u2019s top to its bottom',eq(Q(mk({}),0,5)[0],[102,52,127,52,102,64,127,64]),Q(mk({}),0,5));
+  ok('textQuads: a range inside a line starts at its characters',eq(Q(mk({}),3,5)[0],[117,52,127,52,117,64,127,64]));
+  ok('textQuads: centred lines start at (w - width) / 2 (the line is 55 wide)',eq(Q(mk({align:'center'}),0,5)[0],[122.5,52,147.5,52,122.5,64,147.5,64]),Q(mk({align:'center'}),0,5));
+  ok('textQuads: right aligned lines end at w - pad',eq(Q(mk({align:'right'}),0,5)[0],[143,52,168,52,143,64,168,64]),Q(mk({align:'right'}),0,5));
+  {const o=mk({w:40,h:28}),q=Q(o,3,8);ok('textQuads: a range across wrapped lines gives one quad per line',q.length===2&&eq(q[0],[117,52,127,52,117,64,127,64])&&eq(q[1],[102,64,112,64,102,76,112,76]),q);}
+  ok('textQuads: trailing spaces of a line aren\u2019t part of a quad',Q(mk({w:40,h:28}),5,6).length===0&&Q(mk({}),5,6).length===1);
+  ok('textQuads: a larger padding moves everything in',eq(Q(mk({pad:10,h:32}),0,5)[0],[110,60,135,60,110,72,135,72]),Q(mk({pad:10,h:32}),0,5));
+  {const o=mk({rot:90,x:0,y:0}),q=Q(o,0,5)[0],cx=50,cy=8,P=(lx,ly)=>{const [a,b]=rotVec(lx-50,ly-8,90);return [cx+a,cy+b];},e=[...P(2,2),...P(27,2),...P(2,14),...P(27,14)];
+   ok('textQuads: a turned box turns its quads about its centre',eq(q,e),[q,e]);}
+  ok('textQuads: nothing outside the text, nothing for an empty range',Q(mk({}),20,30).length===0&&Q(mk({}),4,4).length===0);}
+ // cutRanges and the mark's object id when a page is copied (v1.7.2)
+ ok('cutRanges: two ranges, cut from the highest down',cutRanges('hello world',[[0,2],[6,8]])==='llo rld');
+ ok('cutRanges: overlapping and touching ranges merge',cutRanges('hello world',[[4,8],[2,5]])==='herld'&&cutRanges('hello world',[[0,3],[3,5]])===' world');
+ ok('cutRanges: a range inside a cluster takes the whole cluster',cutRanges('a\u{1F600}b',[[2,3]])==='ab'&&cutRanges('abc',[[5,9]])==='abc'&&cutRanges('abc',[])==='abc');
+ {const c=clonePage({id:'P',objs:[{id:'a',type:'text'},{id:'m',type:'redact',ot:['a',2,5,'llo']}]});
+  ok('clonePage: a mark on an object\u2019s text points at the copy\u2019s own object',c.objs[1].ot[0]===c.objs[0].id&&c.objs[0].id!=='a'&&J(c.objs[1].ot.slice(1))==='[2,5,"llo"]',c.objs[1].ot);}
  // glyphMin
  ok('glyphMin counts clusters',glyphMin('e\u0301')===1&&glyphMin('\u{1F600}')===1&&glyphMin('\u00E9')===1&&glyphMin(FAM)===1&&glyphMin('a\u{1F600} b')===3&&glyphMin('office')===4&&glyphMin('The first one')===10);
 }
@@ -1515,6 +1586,7 @@ ok('the tour’s Edit page has a step on pasting at the pointer: Escape, Ctrl+C,
 ok('the tour’s Edit page has a step on font matching: Folio matches the line’s font, and More fonts… in the Font menu shows the five closest, in WinAnsi (v1.7.0)',(x=>!!x&&/More fonts/.test(x)&&/closest/.test(x)&&/Font menu/.test(x)&&tourText(x)===x)(TOUR_PAGES.find(p=>p.p==='edit').s.find(x=>/More fonts/.test(x))));
 ok('the tour’s Edit page has a step on typing an emoji in your text (not a text box: the page adds text objects) and keeping it on download, in WinAnsi (v1.4.1)',(x=>!!x&&/emoji/.test(x)&&/your text/.test(x)&&!/text box/.test(x)&&/download/.test(x)&&tourText(x)===x)(TOUR_PAGES.find(p=>p.p==='edit').s.find(x=>/emoji/.test(x))))
 ok('the tour’s Sign page says an emoji or any script typed into a field is kept as it looks on download, in WinAnsi (v1.4.2)',(x=>!!x&&/emoji/.test(x)&&/field/.test(x)&&/download/.test(x)&&tourText(x)===x)(TOUR_PAGES.find(p=>p.p==='sign').s.find(x=>/emoji/.test(x))));
+ok('the tour’s Edit page has a step on typing $x^2$ and pressing Escape to see it typeset as math, after the paste step, in WinAnsi (v1.9.0)',(e=>{const a=e.findIndex(x=>/Ctrl\+Shift\+V/.test(x)),m=e.findIndex(x=>/\$x\^2\$/.test(x));return a>=0&&m===a+1&&/Add text \(T\)/.test(e[m])&&/Escape/.test(e[m])&&/typesets it as math/.test(e[m])&&/MathJax/.test(e[m])&&tourText(e[m])===e[m];})(TOUR_PAGES.find(p=>p.p==='edit').s));
 ok('the tour’s Annotate page tells the reader to click the Pen again for its options',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Pen/.test(x)&&/Pen again/.test(x)&&/color, thickness and opacity/.test(x)));
 ok('the tour’s Eraser step says it also erases Chrome’s and Opera’s pen ink (v1.3.2)',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Press E for the Eraser/.test(x)&&/Chrome’s and Opera’s pen ink/.test(x)));
 ok('the tour’s Annotate page has a step that sends a filled rectangle to the back, becoming part of the page',TOUR_PAGES.find(p=>p.p==='annotate').s.some(x=>/Send to back/.test(x)&&/Fill/.test(x)&&/Ctrl\+Shift\+\[/.test(x)&&/part of the page/.test(x)));
@@ -1676,6 +1748,167 @@ LATER.push((async()=>{
   ok('a password that is both the owner’s and the user’s (Folio’s own files without limits) gives full rights and is the open password too',a?.auth==='owner'&&a.user==='same'&&o?.auth==='owner'&&o.user===undefined&&oo?.auth==='owner');
 })().catch(e=>ok('the both-passwords check ran',false,String(e))));
 
+// --- v1.9.0 Inline LaTeX: Pandoc's dollar rules, the cache key, ActualText, the SVG whitelist, svgPathOps T and the matrix
+{const F=t=>mathSegs(t).filter(s=>s.k==='m').map(s=>t.slice(s.ta,s.tb)).join('¦'),cov=t=>{let p=0;for(const s of mathSegs(t)){if(s.a!==p||s.b<=s.a) return false;p=s.b;}return p===t.length;},K=t=>mathSegs(t).map(s=>s.k).join('');
+ ok('mathSegs: plain text is one text segment, and every case covers the whole text in order',K('plain text')==='t'&&K('')===''&&['$x$','a $x$ b','\\$a','$$x$$ y','$5 and $10','$a\n\nb$','x\\\\$y$'].every(cov));
+ ok('mathSegs: $x$',F('$x$')==='x'&&JSON.stringify(mathSegs('a $x$ b').find(s=>s.k==='m'))===JSON.stringify({k:'m',a:2,b:5,ta:3,tb:4,disp:false}));
+ ok('mathSegs: "$5 and $10" and "$20,000 and $30,000" are text, as in Pandoc',F('$5 and $10')===''&&F('$20,000 and $30,000')===''&&K('$5 and $10')==='t');
+ ok('mathSegs: "It costs $5, and $x^2$ is math" holds only x^2; "Pay $5 or $x$" only x',F('It costs $5, and $x^2$ is math')==='x^2'&&F('Pay $5 or $x$')==='x');
+ ok('mathSegs: "$x $y$" holds only y; "$a$5 $b$" only b',F('$x $y$')==='y'&&F('$a$5 $b$')==='b');
+ ok('mathSegs: a space after the opener or before the closer, and a digit after the closer, make no formula',F('$ x$')===''&&F('$x $')===''&&F('$x$5')===''&&F('$x$ $y$')==='x¦y');
+ ok('mathSegs: an escaped dollar outside a formula is its own segment and opens nothing',K('a \\$5 b')==='tdt'&&F('a \\$5 and $x$')==='x'&&mathSegs('a \\$5')[1].a===2&&mathSegs('a \\$5')[1].b===4);
+ ok('mathSegs: an escaped dollar inside a formula is TeX and never closes it',F('$a\\$b$')==='a\\$b'&&F('$\\text{\\$}$')==='\\text{\\$}');
+ ok('mathSegs: an even run of backslashes does not escape: \\\\$x$ is a formula',F('\\\\$x$')==='x'&&K('\\\\$x$')==='tm');
+ ok('mathSegs: a {…} group is opaque, so a $ inside it does not close',F('$\\text{a $b$ c}$')==='\\text{a $b$ c}'&&mathSegs('$\\text{a $b$ c}$').filter(s=>s.k==='m').length===1);
+ ok('mathSegs: \\{ and \\} do not count as a group, an extra } is ignored, an open group fails the attempt',F('$\\{ a$')==='\\{ a'&&F('$a}$')==='a}'&&F('$\\frac{$')===''&&K('$\\frac{$')==='t');
+ ok('mathSegs: $$x$$, with spaces, and across single newlines; ta and tb leave the blanks out',(t=>{const s=mathSegs(t)[0];return s.k==='m'&&s.disp&&t.slice(s.ta,s.tb)==='x'&&s.a===0&&s.b===t.length;})('$$ x $$')&&F('$$\nx\n$$')==='x'&&mathSegs('$$\nx\n$$')[0].disp);
+ ok('mathSegs: $$$$ is text; $$x$ is a $ and the formula x',K('$$$$')==='t'&&K('$$x$')==='tm'&&F('$$x$')==='x'&&mathSegs('$$x$')[0].b===1);
+ ok('mathSegs: display, then the first later $$ closes; an empty or unclosed one is text',F('a $$x$$ b')==='x'&&K('$$ $$')==='t'&&K('$$x')==='t');
+ ok('mathSegs: a blank line cancels an opening of either kind, also inside braces',F('$a\n\nb$')===''&&F('$$a\n \nb$$')===''&&F('$\\frac{a\n\nb}{c}$')===''&&F('$$\\frac{a\n\nb}$$')==='');
+ ok('mathSegs: a single newline may be inside a formula',F('$a\nb$')==='a\nb'&&F('$$a\nb$$')==='a\nb');
+ ok('mathSegs: unclosed openers are text',F('a $x')===''&&F('a $$x')===''&&F('$')===''&&F('$$')==='');
+ ok('mathSegs: several formulas, display flags in order',F('$a$ and $$b$$ and $c$')==='a¦b¦c'&&mathSegs('$a$ and $$b$$ and $c$').filter(s=>s.k==='m').map(s=>s.disp?'D':'I').join('')==='IDI');
+ ok('mathSegs: the memo returns the same array for the same text',mathSegs('$q$')===mathSegs('$q$')&&mathSegs('$q$')!==mathSegs('$r$'));
+ {const o=mathOpenAt('a $x^2',6);ok('mathOpenAt: an opener with TeX so far',!!o&&o.a===2&&o.ta===3&&o.tb===6&&!o.disp,o);}
+ {const o=mathOpenAt('$$ x',4);ok('mathOpenAt: a display opener, the blanks left out',!!o&&o.a===0&&o.ta===3&&o.disp,o);}
+ ok('mathOpenAt: "$5 and $10" is an opener at the second $ (the preview refuses digits)',mathOpenAt('$5 and $10',10)?.a===7);
+ ok('mathOpenAt: none inside a formula, after a closer, across a blank line, after an escaped dollar',mathOpenAt('$x^2$',3)===null&&mathOpenAt('$x$ and ',8)===null&&mathOpenAt('$a\n\nb',5)===null&&mathOpenAt('a \\$x',5)===null&&mathOpenAt('plain',5)===null);
+ ok('mathOpenAt: "$$x" opens display at the first $ (the second half of a $$ is not an opener of its own)',(o=>!!o&&o.a===0&&o.ta===2&&o.disp)(mathOpenAt('$$x',3))&&mathOpenAt('a$$x^2 ',7)?.a===1);
+ ok('mathSegs: a backslash before a newline does not hide a blank line, so the formula is cancelled',F('$a\\\n\nb$')===''&&F('$$a\\\n \nb$$')===''&&F('$a\\\nb$')==='a\\\nb');
+ ok('mathOpenAt: a formula after another formula',mathOpenAt('$x$ $y',6)?.a===4);
+ ok('mathWiden: a range inside a formula takes the whole formula, one touching its edge does not',JSON.stringify(mathWiden('a $x^2$ b',[[4,5]]))==='[[2,7]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[7,8]]))==='[[7,8]]'&&JSON.stringify(mathWiden('a $x^2$ b',[[4,4]]))==='[[2,7]]');
+ ok('mathWiden: an escaped dollar widens to backslash and dollar; ranges in one formula merge; others are kept',JSON.stringify(mathWiden('a \\$5',[[3,5]]))==='[[2,5]]'&&JSON.stringify(mathWiden('$a$ b $c$',[[1,2],[2,3],[5,6]]))==='[[0,3],[5,6]]'&&JSON.stringify(mathWiden('plain',[[1,3]]))==='[[1,3]]');
+ ok('mathKey: inline and display differ, the version is in it, and so is the TeX',mathKey('x',true)!==mathKey('x',false)&&mathKey('x',true)===MJ_V+'|D|x'&&mathKey('x^2',false)===MJ_V+'|I|x^2'&&/\/t1$/.test(MJ_V));
+ ok('mathActual: UTF-16BE with the byte order mark, a surrogate pair kept, inside the span operator',mathActualHex('$x$')==='FEFF002400780024'&&mathActualHex('é')==='FEFF00E9'&&mathActualHex('😀')==='FEFFD83DDE00'&&mathActual('$é$')==='/Span <</ActualText <FEFF002400E90024>>> BDC\n');
+}
+{const ML=(text,maxW=200)=>{const o={text,size:12,pad:2,font:'sans',w:maxW+4};return mathLayout(o,mathSegs(text),maxW,{w:s=>s.length*6,box:g=>({entry:{w:2,a:0.8,d:0.2,t:['svg',{}]},state:'ok'}),am:{A:0.8,D:0.2}});};
+ const cov=(L,t)=>L.starts[0]===0&&L.starts.every((st,i)=>{const e=st+L.lines[i].length;return i+1<L.starts.length?(L.starts[i+1]===e||(L.starts[i+1]>e&&/^\s+$/.test(t.slice(e,L.starts[i+1])))):e<=t.length&&/^\s*$/.test(t.slice(e));});
+ const one=ML('$$x$$'),ind=ML('  $$x$$'),two=ML('ab\n  $$x$$');
+ ok('mathLayout: an indent before a display formula adds no line, no height, and no width',ind.lines.length===1&&ind.H===one.H&&ind.widths[0]===one.widths[0]&&ind.starts[0]===0&&ind.al[0]==='center'&&ind.segs[0].every(g=>g.k==='m'),[ind.lines,ind.H,one.H,ind.segs]);
+ ok('mathLayout: "ab" then an indented display formula gives two lines, starting at 0 and 3',two.lines.length===2&&two.starts.join()==='0,3'&&two.al[1]==='center',[two.lines,two.starts]);
+ ok('mathLayout: spaces after a display formula, with or without a following paragraph, add no line',ML('$$x$$  ').lines.length===1&&ML('$$x$$  \nab').lines.length===2&&ML('$$x$$  ').H===one.H&&ML('ab\n$$x$$  \ncd').lines.length===3);
+ ok('mathLayout: the lines cover the text: the first starts at 0, each next one where the previous ends or after only whitespace, and nothing but whitespace follows the last',cov(ind,'  $$x$$')&&cov(two,'ab\n  $$x$$')&&cov(ML('  \t$$x$$ \n  $$y$$'),'  \t$$x$$ \n  $$y$$')&&cov(ML('ab $$x$$ cd'),'ab $$x$$ cd'));
+ const LX=(al,w,wd,pad=2,la=null)=>mathLineX({w,align:al},{pad,al:[la]},0,wd);
+ ok('mathLineX: a line that fits is where center, right and left put it (as the old formulas)',LX('center',100,40)===(100-40)/2&&LX('right',100,40)===100-2-40&&LX('left',100,40)===2&&LX(undefined,100,40)===2&&LX('left',100,40,2,'center')===30);
+ ok('mathLineX: a line wider than the box inner width starts at the padding, whatever the alignment',['center','right','left'].every(a=>LX(a,100,120)===2&&LX(a,100,97)===2)&&LX('left',100,120,2,'center')===2);
+ ok('mathLineX: a line exactly as wide as the inner width is at the padding; one a little narrower is centered a little right',LX('center',100,96)===2&&LX('right',100,96)===2&&LX('center',100,94)===3&&LX('right',100,94)===4);
+}
+{const SV=(...k)=>['svg',{viewBox:'0 -833.9 1008.6 844.9',width:'1ex',height:'2ex',style:'vertical-align: -0.1ex;',role:'img','aria-hidden':'true',focusable:'false',xmlns:'http://www.w3.org/2000/svg'},...k];
+ const good=SV(['g',{stroke:'currentColor',fill:'currentColor','stroke-width':0,transform:'scale(1,-1)','data-mml-node':'math',class:'c',id:'i'},['path',{d:'M0 0L10 10Q5 5 6 6T7 7Z',transform:'translate(1, 2) rotate(30 1 2) matrix(1 0 0 1 0 0)','data-c':'x'}],['title',{},'tip'],['rect',{x:1,y:2,width:3,height:4,rx:1,fill:'rgba(1, 2, 3, 0.5)'}]]);
+ const C=mjClean(good);
+ ok('mjClean: the whitelist is kept (rotate, matrix, rgba), the ignorable names go without a mention, the root keeps its viewBox only',C.lost.length===0&&C.t[0]==='svg'&&C.t[1].viewBox==='0 -833.9 1008.6 844.9'&&C.t[1].width===undefined&&C.t[1].style===undefined&&C.t[2][0]==='g'&&C.t[2][1].transform==='scale(1,-1)'&&C.t[2][1]['data-mml-node']===undefined&&C.t[2][2][1].transform==='translate(1, 2) rotate(30 1 2) matrix(1 0 0 1 0 0)'&&C.t[2].length===4&&C.t[2][3][1].fill==='rgba(1, 2, 3, 0.5)',C);
+ const D=mjClean(SV(['script',{},'alert(1)'],['foreignObject',{}],['use',{href:'#a'}],['defs',{}],['a',{href:'javascript:x'}],['path',{d:'M0 0 X',onclick:'x()',transform:'skew(3)',fill:'url(#a)',stroke:'red'}]));
+ ok('mjClean: script, foreignObject, use, defs, a, on* attributes, a d with other letters, an unknown transform, url() and a color name are dropped and listed',['script','foreignObject','use','defs','a','@onclick','@d','@transform','@fill','@stroke'].every(n=>D.lost.includes(n))&&D.t.length===3&&Object.keys(D.t[2][1]).length===0,D);
+ ok('mjClean: a text element keeps its string, its size without px and a known family; an unknown family becomes serif',(t=>t.lost.length===0&&t.t[2][1]['font-size']===884&&t.t[2][1]['font-family']==='serif'&&t.t[2][1]['data-variant']==='bold'&&t.t[2][2]==='é')(mjClean(SV(['text',{'font-size':'884px','font-family':'Helvetica','data-variant':'bold',transform:'scale(1,-1)'},'é']))));
+ ok('mjClean: bad numbers are dropped (1e308, NaN, a string)',mjClean(SV(['rect',{x:1e308,y:'abc',width:NaN,height:4}])).lost.sort().join()==='@width,@x,@y');
+ ok('mjClean: colors: #hex and rgb(a) and currentColor and none are kept, hsl() and transparent are not',(t=>t.lost.join()==='@fill'&&t.t[2][1].stroke==='currentColor')(mjClean(SV(['path',{d:'M0 0',fill:'hsl(1,2%,3%)',stroke:'currentColor'}])))&&mjClean(SV(['path',{d:'M0 0',fill:'#F00',stroke:'none'}])).lost.length===0&&mjClean(SV(['path',{d:'M0 0',fill:'transparent'}])).lost.join()==='@fill');
+ ok('mjClean: a root that is not an svg gives no tree',mjClean(['g',{}]).t===null&&mjClean(null).t===null&&mjClean('x').lost.includes('root'));
+ const deep=n=>{let t=['g',{}];for(let i=0;i<n;i++) t=['g',{},t];return SV(t);};
+ ok('mjClean: depth 64 is allowed, deeper loses the whole tree',mjClean(deep(60)).t!==null&&mjClean(deep(80)).t===null&&mjClean(deep(80)).lost.includes('limits'));
+ ok('mjClean: more than 50,000 nodes lose the whole tree',mjClean(SV(...Array.from({length:50001},()=>['g',{}]))).t===null&&mjClean(SV(...Array.from({length:40000},()=>['g',{}]))).t!==null);
+ ok('mjClean: viewBox must be four numbers, preserveAspectRatio its grammar, points numbers',mjClean(['svg',{viewBox:'0 0 1'}]).lost.includes('@viewBox')&&mjClean(['svg',{viewBox:[0,0,1,2],preserveAspectRatio:'xMidYMid meet'}]).lost.length===0&&mjClean(['svg',{preserveAspectRatio:'alert'}]).lost.includes('@preserveAspectRatio')&&mjClean(SV(['polygon',{points:'0,0 1,1 2,0'}])).lost.length===0&&mjClean(SV(['polygon',{points:'0,0 x'}])).lost.includes('@points'));
+ ok('mjClean: it does not change its input',(t=>{const a=JSON.stringify(t);mjClean(t);return a===JSON.stringify(t);})(good));
+}
+{const eq=(a,b)=>svgPathOps(a)===svgPathOps(b);
+ ok('svgPathOps: T after Q reflects the control, a T chain keeps reflecting, a relative t too',eq('M0 0Q10 10 20 0T40 0','M0 0Q10 10 20 0Q30 -10 40 0')&&eq('M0 0Q10 10 20 0T40 0T60 0','M0 0Q10 10 20 0Q30 -10 40 0Q50 10 60 0')&&eq('M0 0Q10 10 20 0t20 0','M0 0Q10 10 20 0Q30 -10 40 0'));
+ ok('svgPathOps: T after L (or M) has its control at the current point',eq('M0 0L10 0T20 0','M0 0L10 0Q10 0 20 0')&&eq('M5 5T9 9','M5 5Q5 5 9 9'));
+ ok('svgPathOps: S after Q has its control at the current point, S after C reflects, S after S too',eq('M0 0Q10 10 20 0S30 30 40 0','M0 0Q10 10 20 0C20 0 30 30 40 0')&&eq('M0 0C1 2 3 4 5 6S7 8 9 10','M0 0C1 2 3 4 5 6C7 8 7 8 9 10')&&eq('M0 0C1 2 3 4 5 6S7 8 9 10S1 1 2 2','M0 0C1 2 3 4 5 6C7 8 7 8 9 10C11 12 1 1 2 2'));
+ ok('svgPathOps: T after a Q whose T-reflection follows a C does not reflect the C',eq('M0 0C1 2 3 4 5 6T9 9','M0 0C1 2 3 4 5 6Q5 6 9 9'));
+ ok('svgPathOps: implicit repeats after L, M and Q',eq('M0 0L1 1 2 2','M0 0L1 1L2 2')&&eq('M0 0 1 1','M0 0L1 1')&&eq('M0 0Q1 1 2 0 3 -1 4 0','M0 0Q1 1 2 0Q3 -1 4 0')&&eq('m0 0 1 1 1 1','M0 0L1 1L2 2'));
+ ok('svgPathOps: a matrix with a flip, then the scale and the offset',svgPathOps('M0 0L10 5',1,0,0,[1,0,0,-1,0,100])==='0 100 m\n10 95 l\n'&&svgPathOps('M1 2L3 4',2,1,1,[0,1,1,0,0,0])==='5 3 m\n9 7 l\n',[svgPathOps('M1 2L3 4',2,1,1,[0,1,1,0,0,0])]);
+ ok('svgPathOps: the matrix reaches the control points of curves and arcs; without it nothing changes',svgPathOps('M0 0Q10 10 20 0',1,0,0,[1,0,0,1,5,5])===svgPathOps('M5 5Q15 15 25 5')&&!/NaN/.test(svgPathOps('M0 0A10 10 0 0 1 10 10',1,0,0,[2,0,0,-2,1,1]))&&svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1,null)==='11 26 m\n20 35 l\n39 16 l\n');
+}
+
+{const FX=JSON.parse(require('fs').readFileSync(process.env.FOLIO_MATHFIX,'utf8')),by=id=>FX.items.find(i=>i.id===id),walk=(t,f)=>{if(!Array.isArray(t)) return;f(t);for(const k of t.slice(2)) walk(k,f);},all=(id,tag)=>{const o=[];walk(mjClean(by(id).raw).t,t=>{if(t[0]===tag) o.push(t[1]);});return o;};
+ ok('fixtures: MathJax 3.2.2, the 22 formulas of the plan, each with its raw tree, svg and viewBox',FX.mathjax==='3.2.2'&&FX.items.length===22&&FX.items.every(i=>Array.isArray(i.raw)&&i.raw[0]==='svg'&&/^<svg/.test(i.html))&&['x2','frac','sqrt','paren','brace','underbrace','cancel','cancelto','boxed','circle','roundedbox','longdiv','bbox','color','text','xrightarrow','arrayframe','arraydash','celsius','merror','sum','tag'].every(id=>by(id)));
+ ok('fixtures: mjClean keeps a tree for every raw one and loses nothing that is not ignorable',FX.items.every(i=>{const c=mjClean(i.raw);return c.t&&c.lost.length===0&&c.t[0]==='svg';}),FX.items.map(i=>[i.id,mjClean(i.raw).lost]).filter(x=>x[1].length));
+ ok('fixtures: the cleaned trees hold only whitelisted tags and attribute names',FX.items.every(i=>{let good=true;walk(mjClean(i.raw).t,t=>{if(!MJ_TAGS.has(t[0])||Object.keys(t[1]).some(k=>!/^(x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|width|height|transform|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|d|points|viewBox|preserveAspectRatio|font-size|font-family|font-weight|font-style|data-variant)$/.test(k))) good=false;});return good;}));
+ ok('fixtures: a TeX error stays visible to the cache (the merror node carries its message), and display \\tag has no viewBox: both become error entries there',(()=>{let m=null;walk(by('merror').raw,t=>{if(t[1]['data-mjx-error']) m=t[1]['data-mjx-error'];});return typeof m==='string'&&m.length>0;})()&&by('tag').viewBox===null&&mjClean(by('tag').raw).t[1].viewBox===undefined&&by('x2').viewBox==='0 -833.9 1008.6 844.9');
+ ok('fixtures: the array frame and rules carry the stroke width and fill none that MathJax’s stylesheet gives them, the dashed one its dashes',(a=>a.rect.length===1&&a.rect[0]['stroke-width']===70&&a.rect[0].fill==='none'&&a.line.length===1&&a.line[0]['stroke-width']===70&&a.line[0].fill==='none'&&a.line[0]['stroke-dasharray']===undefined)({rect:all('arrayframe','rect'),line:all('arrayframe','line')})&&(l=>l.length===1&&l[0]['stroke-dasharray']==='140')(all('arraydash','line')));
+ ok('fixtures: glyph paths carry the stylesheet’s stroke width of 3',all('x2','path').length===2&&all('x2','path').every(p=>p['stroke-width']===3)&&all('x2','path').every(p=>/^M/.test(p.d)));
+ ok('fixtures: \\color gives #rrggbb fills and strokes on its groups; the root group is currentColor',(g=>g.some(a=>a.fill==='#ff0000'&&a.stroke==='#ff0000')&&g.some(a=>a.fill==='#0000ff')&&g[0].fill==='currentColor'&&g[0].stroke==='currentColor')(all('color','g')));
+ ok('fixtures: \\text{é} is a text element with its size as a number, serif, and the character as its one string',(t=>t.length===1&&t[0]['font-size']===884&&t[0]['font-family']==='serif')(all('text','text'))&&(()=>{let s=null;walk(mjClean(by('text').raw).t,t=>{if(t[0]==='text') s=t.slice(2);});return JSON.stringify(s)==='["é"]';})());
+ ok('fixtures: the boxed, circle, bbox and stretchy ones give rect, ellipse, polygon, line, nested svg or path as plain elements',all('boxed','rect').length>=1&&all('bbox','polygon').length>=1&&all('xrightarrow','svg').length>=2&&all('cancel','line').length+all('cancel','path').length>=1&&[...all('circle','ellipse'),...all('circle','path')].length>=1);
+ ok('fixtures: transforms of rotate (\\cancelto) and the nested svgs of \\xrightarrow survive the whitelist',(()=>{let r=false;for(const id of ['cancelto','xrightarrow','longdiv','circle','roundedbox','cancel']) walk(mjClean(by(id).raw).t,t=>{if(/rotate\(/.test(t[1].transform||'')) r=true;});return r;})());
+ // mathOps (v1.9.0 step 3a): the cleaned fixtures as PDF operators
+ const MO=(id,k=0.01,x=10,y=20,col='#000000')=>mathOps(mjClean(by(id).raw).t,k,x,y,col),SY=(t,k=1,x=0,y=0,col='#000000')=>mathOps(['svg',{viewBox:'0 0 100 100'},...t],k,x,y,col),cnt=(s,re)=>(s.match(re)||[]).length;
+ ok('mathOps: every fixture converts (the text-only ones give no operators), with no NaN, balanced q and Q, and only known operators',FX.items.every(i=>{const r=MO(i.id);return !r.bad&&!/NaN|Infinity|undefined/.test(r.ops)&&(r.ops===''||(r.ops.startsWith('q\n')&&r.ops.endsWith('Q\n')))&&cnt(r.ops,/^q$/gm)===cnt(r.ops,/^Q$/gm)&&r.ops.trim().split('\n').filter(Boolean).every(l=>/^(q|Q|h|W n|[-\d.e ]+ (m|l|c|rg|RG|w)|[-\d.e]+ J [-\d.e]+ j|\[[-\d.e ]*\] 0 d|[fSB])$/.test(l));}),FX.items.map(i=>{const r=MO(i.id);return [i.id,r.bad,r.ops.trim().split('\n').filter(l=>!/^(q|Q|h|W n|[-\d.e ]+ (m|l|c|rg|RG|w)|[-\d.e]+ J [-\d.e]+ j|\[[-\d.e ]*\] 0 d|[fSB])$/.test(l)).slice(0,3)];}).filter(x=>x[1]||x[2].length));
+ ok('mathOps: the box lies inside the viewBox times k at (x, y) and covers most of it: x^2, \\frac, \\sum and the braced matrix',['x2','frac','sum','brace'].every(id=>{const v=by(id).viewBox.split(' ').map(Number),q=0.012,r=MO(id,q,30,40),b=r.box,e=0.01,W=v[2]*q,H=v[3]*q;return b&&b[0]>=30+v[0]*q-e&&b[2]<=30+(v[0]+v[2])*q+e&&b[1]>=40+v[1]*q-e&&b[3]<=40+(v[1]+v[3])*q+e&&b[2]-b[0]>=0.65*W&&b[3]-b[1]>=0.65*H;}),['x2','frac','sum','brace'].map(id=>[id,by(id).viewBox,MO(id,0.012,30,40).box]));
+ {const a=MO('x2',0.01,0,0).box,b=MO('x2',0.02,0,0).box;ok('mathOps: doubling k doubles the box',b.every((v,i)=>Math.abs(v-2*a[i])<0.01),[a,b]);}
+ ok('mathOps: each nested svg is clipped (\\xrightarrow has three: the root is not), and a formula with none has no clip',(n=>n>=1&&cnt(MO('xrightarrow').ops,/^W n$/gm)===n&&cnt(MO('xrightarrow').ops,/^q$/gm)===n+1)(all('xrightarrow','svg').length-1)&&cnt(MO('x2').ops,/^W n$/gm)===0);
+ ok('mathOps: \\cancel’s line is stroked with its width (67 units times k), after the glyph',(r=>/\n0\.67 w\n/.test(r.ops)&&/\n[-\d. ]+ m\n[-\d. ]+ l\nS\n$/.test(r.ops.replace(/Q\n$/,'')))(MO('cancel')));
+ ok('mathOps: a glyph is filled (f), never f*, and MathJax’s 3-unit outline is left out (pdfium draws a thin stroke a whole pixel wide); a filled shape with a wider stroke is still B',/\nf\n/.test(MO('x2').ops)&&!/f\*|\nB\n|\n[\d.]+ w\n/.test(MO('x2').ops)&&/\nB\n/.test(SY([['path',{d:'M0 0L10 0L10 10Z',fill:'currentColor',stroke:'currentColor','stroke-width':20}]]).ops));
+ ok('mathOps: \\cancelto’s path is rotated: the same tree without the rotate gives other points, and a 90 degree turn is exact',MO('cancelto').ops!==mathOps((function strip(t){return Array.isArray(t)?[t[0],Object.fromEntries(Object.entries(t[1]).filter(([k,v])=>!/rotate\(/.test(v))),...t.slice(2).map(strip)]:t;})(mjClean(by('cancelto').raw).t),0.01,10,20,'#000').ops&&(r=>r.ops==='q\n0 0 0 RG\n1 w\n0 J 0 j\n[] 0 d\n0 10 m\n0 20 l\nS\nQ\n')(SY([['path',{d:'M10 0L20 0',transform:'rotate(90)',fill:'none',stroke:'currentColor','stroke-width':1}]])),SY([['path',{d:'M10 0L20 0',transform:'rotate(90)',fill:'none',stroke:'currentColor','stroke-width':1}]]).ops);
+ ok('mathOps: rotate about a point, and a translate then a scale compose in order',(r=>r.ops.includes('10 10 m\n10 0 l\n'))(SY([['path',{d:'M10 0L0 0',transform:'rotate(90 5 5)',fill:'none',stroke:'currentColor','stroke-width':1}]]))&&(r=>r.ops.includes('12 22 m\n14 24 l\n')&&r.ops.includes('2 w\n'))(SY([['g',{transform:'translate(10,20) scale(2)'},['path',{d:'M1 1L2 2',fill:'none',stroke:'currentColor','stroke-width':1}]]])),[SY([['g',{transform:'translate(10,20) scale(2)'},['path',{d:'M1 1L2 2',fill:'none',stroke:'currentColor','stroke-width':1}]]]).ops]);
+ ok('mathOps: the array’s frame and rule are stroked 70 units wide with fill none, and the dashed one has its dashes scaled',(r=>/\n0\.7 w\n/.test(r.ops)&&cnt(r.ops,/\nS\n/g)===2&&!/ f\n/.test(r.ops)&&r.ops.includes('h\nS\n'))(MO('arrayframe'))&&MO('arraydash').ops.includes('[1.4] 0 d\n'),[MO('arraydash').ops.split('\n').filter(l=>/ d$| w$/.test(l))]);
+ ok('mathOps: \\boxed draws its rect as a closed path, stroked',(r=>r.ops.includes('h\nS\n')&&/\n0\.67 w\n/.test(r.ops)&&cnt(r.ops,/ l\n/g)>=3)(MO('boxed')));
+ ok('mathOps: the rounded box and the circle use arcs (curves), closed and stroked; the plain rect has none',cnt(MO('roundedbox').ops,/ c\n/g)>=4&&cnt(MO('circle').ops,/ c\n/g)>=4&&MO('circle').ops.includes('h\nS\n')&&MO('roundedbox').ops.includes('h\nS\n'));
+ ok('mathOps: \\color gives RGB fills for the named parts, the rest is the text color',(r=>r.ops.includes('1 0 0 rg\n')&&r.ops.includes('0 0 1 rg\n')&&cnt(r.ops,/ rg\n/g)===2)(MO('color'))&&MO('x2',0.01,0,0,'#ff8000').ops.includes('1 0.502 0 rg\n')&&SY([['path',{d:'M0 0L9 0L9 9Z',fill:'rgb(0, 128, 0)'}]]).ops.includes('0 0.502 0 rg\n'));
+ ok('mathOps: a transparent color is not painted, nor an unreadable one (never black), nor a stroke of width 0',SY([['path',{d:'M0 0L9 0L9 9Z',fill:'rgba(0,0,0,0)'}]]).ops===''&&SY([['path',{d:'M0 0L9 0L9 9Z',fill:'hsl(1,2%,3%)'}]]).ops===''&&SY([['path',{d:'M0 0L9 0L9 9Z',fill:'none',stroke:'red','stroke-width':3}]]).ops===''&&SY([['path',{d:'M0 0L9 0L9 9Z',fill:'none',stroke:'#f00','stroke-width':0}]]).ops==='');
+ ok('mathOps: a fill is f, a stroke S, both B; colors are written once for runs of the same one',(s=>s.ops.includes('f\n')&&!/B|S\n/.test(s.ops.replace(/ RG/g,'')))(SY([['path',{d:'M0 0L9 0L9 9Z',fill:'#123456'}]]))&&(r=>cnt(r.ops,/ rg\n/g)===1&&cnt(r.ops,/\nf\n/g)===2)(SY([['path',{d:'M0 0L9 0L9 9Z',fill:'#123456'}],['path',{d:'M1 1L9 1L9 8Z',fill:'#123456'}]])));
+ ok('mathOps: \\text{é} is one texts item at the formula’s baseline, with its size, serif and not bold',(r=>r.texts.length===1&&r.texts[0].s==='é'&&Math.abs(r.texts[0].fs-884*0.01)<1e-9&&Math.abs(r.texts[0].x-10)<1e-9&&Math.abs(r.texts[0].y-20)<1e-9&&r.texts[0].fam==='serif'&&!r.texts[0].bold&&!r.texts[0].italic&&r.texts[0].fill==='#000000'&&r.ops===''&&r.box&&r.box[2]>r.box[0])(MO('text')),MO('text').texts);
+ ok('mathOps: a text’s variant gives bold and italic, its fill the color, and one with fill none is not listed',(r=>r.texts[0].bold&&r.texts[0].italic&&r.texts[0].fill==='#00ff00'&&r.texts[0].fam==='monospace')(SY([['text',{'data-variant':'bold-italic','font-family':'monospace','font-size':500,fill:'#00ff00'},'x']]))&&SY([['text',{'font-size':500,fill:'none'},'x']]).texts.length===0);
+ ok('mathOps: a nested svg is clipped to its rect, scaled by its viewBox (meet, centered) and moved',(r=>r.ops.includes('0 0 m\n100 0 l\n100 50 l\n0 50 l\nh\nW n\n')&&r.ops.includes('25 0 m\n75 50 l\nS\n'))(SY([['svg',{x:0,y:0,width:100,height:50,viewBox:'0 0 50 50'},['path',{d:'M0 0L50 50',fill:'none',stroke:'#000','stroke-width':1}]]])));
+ ok('mathOps: a nested svg’s state is restored after it (the next shape sets its own color again)',(r=>cnt(r.ops,/ rg\n/g)===2&&r.ops.indexOf('Q\n')<r.ops.lastIndexOf(' rg\n'))(SY([['svg',{x:0,y:0,width:10,height:10},['path',{d:'M0 0L9 0L9 9Z',fill:'#102030'}]],['path',{d:'M0 0L9 0L9 9Z',fill:'#102030'}]])));
+ ok('mathOps: an unknown element, a bad transform, a NaN and a non-svg root give bad with no output',[SY([['foreignObject',{}]]),SY([['path',{d:'M0 0L1 1',transform:'skew(3)'}]]),SY([['path',{d:'M0 0L1 1',transform:'rotate(1 2)'}]]),SY([['rect',{x:NaN,y:0,width:1,height:1}]]),SY([['path']]),SY([['svg',{x:0,y:0,width:10,height:10,viewBox:'0 0 0 5'}]]),mathOps(['g',{}],0.01,0,0,'#000'),mathOps(null,0.01,0,0,'#000'),mathOps(mjClean(by('x2').raw).t,NaN,0,0,'#000')].every(r=>r.bad===true&&r.ops===''&&r.texts.length===0&&r.box===null));
+ ok('mathOps: it does not change its input, and gives the same result twice',(t=>{const a=JSON.stringify(t),r=mathOps(t,0.01,1,2,'#000'),s=mathOps(t,0.01,1,2,'#000');return a===JSON.stringify(t)&&r.ops===s.ops&&JSON.stringify(r.box)===JSON.stringify(s.box);})(mjClean(by('brace').raw).t));
+ ok('mathOps: the dashed rule keeps its dashes scaled by the matrix, a dotted one with round caps keeps its zero-length dashes',SY([['g',{transform:'scale(2)'},['line',{x1:0,y1:0,x2:9,y2:0,'stroke-width':1,'stroke-dasharray':'0,140','stroke-linecap':'round'}]]]).ops.includes('[0 280] 0 d\n')&&SY([['line',{x1:0,y1:0,x2:9,y2:0,'stroke-width':1,'stroke-dasharray':'0,0'}]]).ops.includes('[] 0 d\n'));
+}
+// --- v1.9.0 math layout: formulas as units, display lines, tall and deep formulas, shown strings, caret and quads (stub cache; every character is 0.5 em)
+{const MO=(text,x={})=>({text,size:10,pad:0,w:200,lh:1.2,font:'sans',math:true,x:0,y:0,rot:0,...x});
+ const ent=(tex,w,a,d,disp=false)=>{MathCache.table.set((disp?'D':'I')+'|'+tex,{w,a,d,id:++MathCache.seq});};
+ const run=f=>{const m0=mathFor,off0=MathJaxLoad.off;mathFor=o=>o.math===true&&mathSegs(o.text).some(g=>g.k!=='t');LayoutCache.clear();MathCache.table.clear();MathCache.needed.length=0;try{return f();}finally{mathFor=m0;MathJaxLoad.off=off0;LayoutCache.clear();}};
+ const J=a=>JSON.stringify(a);
+ run(()=>{ent('x',1,0.8,0);
+  const T='The quick brown fox jumps\n\nEnd and\n$x$',o=MO(T,{w:60}),L=layoutText(o),old=layoutText({...o,math:false}),n=old.lines.length-1;
+  ok('math layout: paragraphs without a formula lay out exactly like the plain path',L.m>0&&J(L.lines.slice(0,n))===J(old.lines.slice(0,n))&&J(L.starts.slice(0,n))===J(old.starts.slice(0,n))&&J(L.widths.slice(0,n))===J(old.widths.slice(0,n)),[L.lines,old.lines]);
+  const P=MO('plain words only',{w:60,math:true}),LP=layoutText(P);ok('math layout: a text without a formula is the plain layout',LP.y===undefined&&LP.m===undefined);});
+ run(()=>{ent('xy',2,0.8,0);
+  const L=layoutText(MO('aa $xy$, bb',{w:35}));
+  ok('math layout: a formula is one unit and keeps its punctuation',J(L.lines)==='["aa ","$xy$, ","bb"]'&&L.segs[1].length===2&&L.segs[1][0].k==='m'&&L.segs[1][0].x===0&&L.segs[1][0].w===20&&L.segs[1][1].s===','&&L.segs[1][1].x===20,[L.lines,L.segs]);
+  const A=layoutText(MO('aa $xy$ bb',{auto:true,w:10}));ok('math layout: the text runs between formulas are measured whole',J(A.lines)==='["aa $xy$ bb"]'&&A.segs[0][0].w===15&&A.segs[0][1].x===15&&A.segs[0][2].x===35&&A.segs[0][2].w===15&&A.widths[0]===50,A.segs);});
+ run(()=>{ent('wide',10,0.8,0);
+  const a=layoutText(MO('$wide$',{auto:true})),b=layoutText(MO('ab $wide$ cd',{w:40}));
+  ok('math layout: a formula wider than the box overflows alone, and widens an auto box',a.W===100&&a.lines.length===1&&b.lines.length===3&&b.widths[1]===100&&b.W>=100,[a.W,b.lines,b.widths]);});
+ run(()=>{ent('xy',2,0.8,0);
+  const L=layoutText(MO('$xy$ abcdefghij',{w:20}));
+  ok('math layout: a word wider than an empty line is broken by clusters, and no line is wider than the box',J(L.lines)==='["$xy$ ","abcd","efgh","ij"]'&&L.widths.every(v=>v<=20.01),[L.lines,L.widths]);
+  const U=layoutText(MO('abcdefghij $xy$',{w:20}));ok('math layout: a long word before a formula breaks the same way',U.lines.slice(0,3).join('|')==='abcd|efgh|ij '&&U.widths.every(v=>v<=20.01||U.lines[U.widths.indexOf(v)].includes('$')),[U.lines,U.widths]);});
+ run(()=>{ent('S',3,1,0.3,true);
+  const L=layoutText(MO('a $$S$$ b'));
+  ok('math layout: a display formula has its own centered line, with the spaces after it',J(L.lines)==='["a ","$$S$$ ","b"]'&&J(L.al)==='[null,"center",null]'&&J(L.starts)==='[0,2,8]'&&L.segs[1].length===1&&L.widths[1]===30,[L.lines,L.al,L.starts]);
+  ok('math layout: no empty line where a display formula starts or ends a paragraph',layoutText(MO('$$S$$')).lines.length===1&&layoutText(MO('$$S$$\nb')).lines.length===2&&layoutText(MO('a\n$$S$$')).lines.length===2&&layoutText(MO('$$S$$ ')).lines.length===1);
+  const W2=layoutText(MO('a $$S$$ b',{w:40}));ok('math layout: a display formula in a wrapped box is centered too',J(W2.al)==='[null,"center",null]');
+  MathCache.table.clear();LayoutCache.clear();const U=layoutText(MO('a $$Q$$ b'));
+  MathJaxLoad.off=()=>true;LayoutCache.clear();const F=layoutText(MO('a $$Q$$ b'));
+  ok('math layout: a display formula that is waiting, or shown as typed, is centered on its own line as well',J(U.al)==='[null,"center",null]'&&U.segs[1][0].st==='wait'&&J(F.al)==='[null,"center",null]'&&F.segs[1][0].st==='off',[U.segs[1],F.segs[1]]);});
+ run(()=>{ent('T',1,1.5,0.5);ent('s',1,0.5,0.1);
+  const o=MO('a\n$T$ $s$',{pad:2}),L=layoutText(o);
+  const b0=(12-(0.905+0.212)*10)/2+9.05;
+  ok('math layout: a tall and deep formula adds space above and below its line, and y, hs and H follow',near(L.ex[1],15-b0,1e-9)&&near(L.eb[1],5-(12-b0),1e-9)&&L.ex[0]===0&&L.eb[0]===0&&L.y[0]===2&&near(L.y[1],14,1e-9)&&near(L.hs[1],12+L.ex[1]+L.eb[1],1e-9)&&near(L.H,L.y[1]+L.hs[1]+2,1e-9),[L.ex,L.eb,L.y,L.hs,L.H]);
+  ok('math layout: baselineOf per line, with the space above',near(baselineOf(o,0),2+b0,1e-9)&&near(baselineOf(o,1),14+L.ex[1]+b0,1e-9),[baselineOf(o,0),baselineOf(o,1)]);
+  const bk=BaseFix.kick;BaseFix.kick=()=>{};try{const tx={},tp={},op=MO('plain',{math:false,pad:2}),o0=MO('$T$ x',{pad:2}),L0=layoutText(o0);BaseFix.want(tx,o0,L0);BaseFix.want(tp,op,layoutText(op));
+   ok('BaseFix.want: the baseline within the first line is the same for a tall first line and for plain text',L0.ex[0]>5&&near(tx._bw,b0/10,1e-9)&&near(tp._bw,b0/10,1e-9),[tx._bw,tp._bw]);}finally{BaseFix.kick=bk;}});
+ run(()=>{MathCache.table.set('I|bad',{err:'Missing close brace',id:++MathCache.seq});ent('nan',NaN,1,0);
+  const o=MO('p $x\ny$ $bad$ $nan$ q',{auto:true}),L=layoutText(o),g=L.segs[0].filter(s=>s.k==='m');
+  ok('math layout: waiting, error and non-finite formulas are laid out as their shown string, a newline shown as a space',g.map(s=>s.st).join()==='wait,err,err'&&g[0].s==='$x y$'&&g[0].w===25&&g[1].s==='$bad$'&&g[1].e.err==='Missing close brace'&&g[2].s==='$nan$'&&L.lines[0]==='p $x\ny$ $bad$ $nan$ q'&&L.ex[0]===0,[g,L.lines]);
+  LayoutCache.clear();MathCache.needed.length=0;layoutText(o);/* a layout-cache miss */layoutText(o);/* a hit */
+  ok('math layout: a waiting formula asks the cache for it on every layout call, a layout-cache hit too (twice in two calls: a miss, then a hit)',MathCache.needed.filter(k=>k==='I|x\ny').length===2,MathCache.needed);
+  MathJaxLoad.off=()=>true;LayoutCache.clear();const L2=layoutText(o);ok('math layout: with MathJax unavailable a formula is off and nothing is asked',L2.segs[0].filter(s=>s.k==='m')[0].st==='off',L2.segs[0]);});
+ run(()=>{ent('xy',2,0.8,0);
+  const o=MO('ab $xy$ cd cost \\$5 now'),L=layoutText(o);o.h=L.H;
+  const sw=(y,m)=>{const r=new Set();for(let x=0;x<=m;x+=0.5) r.add(caretAt(o,{x,y}));return [...r].sort((p,q)=>p-q);};
+  ok('math layout: a click past a formula puts the caret after it, on it, at its nearer end',caretAt(o,{x:36,y:6})===7&&caretAt(o,{x:30,y:6})===7&&caretAt(o,{x:20,y:6})===3&&caretAt(o,{x:16,y:6})===3,[caretAt(o,{x:36,y:6}),caretAt(o,{x:30,y:6}),caretAt(o,{x:20,y:6})]);
+  ok('math layout: a formula and a \\$ take the caret only at their ends',!sw(6,200).some(c=>c>3&&c<7)&&!sw(6,200).includes(17)&&sw(6,200).includes(16)&&sw(6,200).includes(18),sw(6,200));
+  const q=textQuads(o,4,5),r=textQuads(o,8,9),s=textQuads(o,17,18);
+  ok('math layout: a range inside a formula or a \\$ is highlighted as the whole unit',q.length===1&&near(q[0][0],15)&&near(q[0][2],35)&&s.length===1&&near(s[0][2]-s[0][0],5),[q,s]);
+  ok('math layout: a range after a formula starts where the text is drawn',r.length===1&&near(r[0][0],40)&&near(r[0][2],45)&&near(r[0][5],L.H),[r]);
+  const d=MO('b\n$xy$',{x:0,y:0});d.h=layoutText(d).H;const qd=textQuads(d,2,3);ok('math layout: quads of a later line take that line’s top and its extra height',qd.length===1&&qd[0][1]>=layoutText(d).y[1]-1e-9,qd);});
+ run(()=>{ent('x',1,0.8,0);
+  const o=MO('p $x$ $y$'),L1=layoutText(o);ent('y',1,0.8,0);const L2=layoutText(o);
+  ok('math layout: a formula landing gives its text a new layout (the stamp changes)',L1!==L2&&L1.segs[0][3].st==='wait'&&L2.segs[0][3].st==='ok'&&layoutText(o)===L2,[L1.m,L2.m]);
+  const o2=MO('q $x$'),M1=layoutText(o2);ent('z',1,0.8,0);ent('y',3,0.8,0);ok('math layout: another formula landing leaves this layout as it was',layoutText(o2)===M1&&layoutText(o)!==L2);});
+}
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
   edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
@@ -1833,7 +2066,112 @@ Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known
     return '\n'.join(js) + tests
 
 
+def find_bash():
+    """Git Bash on Windows (a bare `bash` can be WSL's or Cygwin's); plain bash elsewhere. Fails clearly when there is none."""
+    import shutil
+    if os.name != 'nt':
+        b = shutil.which('bash')
+    else:
+        g = shutil.which('git')
+        b, up = None, os.path.dirname(g) if g else None
+        for _ in range(3):  # git is in Git/cmd or Git/mingw64/bin: Git/bin/bash.exe is one to two folders up
+            up = os.path.dirname(up) if up else None
+            if up and os.path.exists(os.path.join(up, 'bin', 'bash.exe')):
+                b = os.path.join(up, 'bin', 'bash.exe')
+                break
+    if not b:
+        print('FAIL the build-stamp checks need Git Bash (bin/bash.exe beside the git on PATH), and there is none')
+        sys.exit(1)
+    return b
+
+
+def build_stamp_checks():
+    """build.sh's commit stamp and tools/split_html.py (v1.6.1): the stamp line is in the page and not in head.html, the split
+    gives every source file and head.html back exactly, a bad FOLIO_COMMIT fails the build, and an older page (no stamp line) still splits."""
+    import re
+    bash, bad = find_bash(), 0
+
+    def check(name, cond, got=''):
+        nonlocal bad
+        print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else '  ' + str(got)))
+        bad += 0 if cond else 1
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, FOLIO_COMMIT='0000000')
+        page, out = os.path.join(d, 'page.html'), os.path.join(d, 'split')
+        r = subprocess.run([bash, 'build.sh', page], cwd=ROOT, env=env, capture_output=True, text=True)
+        check('build.sh builds with FOLIO_COMMIT given', r.returncode == 0, r.stdout + r.stderr)
+        if r.returncode != 0:
+            return bad
+        html = open(page, encoding='utf-8', newline='').read()
+        line = "<script>const FOLIO_COMMIT='0000000';</script>\n"
+        check('the page carries the stamp line once, between head.html and the main script', html.count(line) == 1 and html.index(line) < html.index('<script>\n// @@file '), '')
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'split_html.py'), page, out], check=True, capture_output=True)
+        names = os.listdir(out)
+        same = [n for n in names if open(os.path.join(out, n), encoding='utf-8', newline='').read() != open(os.path.join(SRC, n), encoding='utf-8', newline='').read()]
+        check('split_html.py gives head.html and every source file back exactly', not same and 'head.html' in names and len(names) > 40, same)
+        check('head.html has no stamp line', 'FOLIO_COMMIT' not in open(os.path.join(out, 'head.html'), encoding='utf-8').read(), '')
+        old, out2 = os.path.join(d, 'old.html'), os.path.join(d, 'split2')
+        open(old, 'w', encoding='utf-8', newline='').write(html.replace(line, ''))
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'split_html.py'), old, out2], check=True, capture_output=True)
+        check('a page built before the stamp existed still splits to the same head.html', open(os.path.join(out2, 'head.html'), encoding='utf-8', newline='').read() == open(os.path.join(SRC, 'head.html'), encoding='utf-8', newline='').read(), '')
+        for v in ('bogus', '12345', 'ABCDEF1', '0000000++'):
+            r = subprocess.run([bash, 'build.sh', os.path.join(d, 'x.html')], cwd=ROOT, env=dict(os.environ, FOLIO_COMMIT=v), capture_output=True, text=True)
+            check('a bad FOLIO_COMMIT (' + v + ') fails the build', r.returncode == 1 and not os.path.exists(os.path.join(d, 'x.html')), r.stdout + r.stderr)
+        r = subprocess.run([bash, 'build.sh', os.path.join(d, 'y.html')], cwd=ROOT, env=dict(os.environ, FOLIO_COMMIT='abcdef0+'), capture_output=True, text=True)
+        check('a stamp with + is accepted and written', r.returncode == 0 and "const FOLIO_COMMIT='abcdef0+';" in open(os.path.join(d, 'y.html'), encoding='utf-8').read(), r.stderr)
+    build_git_checks(bash, check)
+    return bad
+
+
+def build_git_checks(bash, check):
+    """build.sh's git path (no FOLIO_COMMIT), on a scratch repository made from copies of build.sh and src/: the stamp is HEAD's short
+    hash, an untracked file in src/ doesn't mark it, a changed input adds +, and the root folio.html is refused until everything is committed."""
+    import re, shutil
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copy(os.path.join(ROOT, 'build.sh'), d)
+        shutil.copytree(SRC, os.path.join(d, 'src'))
+        env = {k: v for k, v in os.environ.items() if k != 'FOLIO_COMMIT' and not k.startswith('GIT_')}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+
+        def git(*a):
+            return subprocess.run(['git', '-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false'] + list(a), cwd=d, env=env, capture_output=True, text=True)
+
+        def build(out):
+            r = subprocess.run([bash, 'build.sh', out], cwd=d, env=env, capture_output=True, text=True)
+            m = re.search(r"const FOLIO_COMMIT='([^']*)';", open(os.path.join(d, out), encoding='utf-8').read()) if r.returncode == 0 and os.path.exists(os.path.join(d, out)) else None
+            return r, (m.group(1) if m else None)
+        git('init', '-q')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'scratch')
+        head = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        check('scratch repository for the stamp checks has a commit', len(head) >= 7, git('log').stderr)
+        r, st = build('out.html')
+        check('without FOLIO_COMMIT the stamp is the short hash of HEAD', st == head, [st, head, r.stderr])
+        open(os.path.join(d, 'src', 'zz.js'), 'w', encoding='utf-8', newline='').write('// scratch\n')
+        r, st = build('out.html')
+        check('an untracked file in src/ does not mark the stamp', st == head, [st, head])
+        os.remove(os.path.join(d, 'src', 'zz.js'))
+        with open(os.path.join(d, 'src', 'core.js'), 'a', encoding='utf-8', newline='') as f:
+            f.write('// changed\n')
+        r, st = build('out.html')
+        check('a changed input adds + to the stamp', st == head + '+', [st, head])
+        open(os.path.join(d, 'folio.html'), 'w', encoding='utf-8', newline='').write('old release page\n')
+        git('add', 'folio.html')
+        git('commit', '-q', '-m', 'page')
+        head2 = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        r = subprocess.run([bash, 'build.sh', 'folio.html'], cwd=d, env=env, capture_output=True, text=True)
+        check('the root folio.html is refused while an input has uncommitted changes, and is left as it was', r.returncode != 0 and open(os.path.join(d, 'folio.html'), encoding='utf-8', newline='').read() == 'old release page\n', [r.returncode, r.stderr])
+        git('add', '-A')
+        git('commit', '-q', '-m', 'change')
+        head3 = git('rev-parse', '--short', 'HEAD').stdout.strip()
+        r, st = build('folio.html')
+        check('once everything is committed the root folio.html builds, stamped with the new HEAD', r.returncode == 0 and st == head3 and head3 != head2, [r.returncode, st, head3, r.stderr])
+    return 0
+
+
 def main():
+    if build_stamp_checks():
+        sys.exit(1)
     with tempfile.TemporaryDirectory() as d:
         harness = os.path.join(d, 'harness.js')
         with open(harness, 'w', encoding='utf-8') as f:
@@ -1844,6 +2182,7 @@ def main():
         if make_images(imgdir):
             env['FOLIO_IMG_DIR'] = imgdir
         env['FOLIO_KNOWN'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'known-failures.json')
+        env['FOLIO_MATHFIX'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'math-fixtures.json')
         dj, djb = testenv.font('DejaVuSansMono.ttf'), testenv.font('DejaVuSansMono-Bold.ttf')
         lmr, lmb, uni = testenv.font('lmroman10-regular.otf'), testenv.font('lmroman10-bold.otf'), testenv.font('unifont_sample.otf')
         if dj:

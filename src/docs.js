@@ -37,10 +37,12 @@ const Docs={
   async park(){
     const e=this.entry();
     if(!e||!App.pages.length) return false;
+    Drag.abortAll();/* a drag in flight undoes its change while its own document is still the front one */
     Mode.cur?.commit?.();
     for(const p of App.pages) for(const o of p.objs) if(o.pf&&!o.pf.bn){const I=PdfFonts.of(o);if(I?.bn) o.pf.bn=I.bn;}/* found again by name if it's saved in the background or reloads */
     if(Lib.on()) await Lib.flush();
     if(this.entry()!==e||!App.pages.length) return false;/* another switch got in during the save */
+    Drag.abortAll();/* a drag may have started during the save */
     const st={sources:App.sources,assets:App.assets,hist:{undo:History.undo,redo:History.redo,cache:History.cache,last:History.last},lib:{},scroll:{x:$('#desk').scrollLeft,y:$('#desk').scrollTop}};
     for(const k of DOC_KEYS) st[k]=App[k];
     for(const k of LIB_KEYS) st.lib[k]=Lib[k];
@@ -109,13 +111,16 @@ const Docs={
       for(const s of st.sources?.values()||[]){try{s.pdf.destroy();}catch(x){}}
       for(const a of st.assets?.values()||[]) URL.revokeObjectURL(a.url);
       this.list.splice(this.list.indexOf(e),1);
+      if(typeof MathCache!=='undefined') MathCache.forget(id);
     }else{
       if(this.busy()) return;
+      Drag.abortAll();
       Mode.cur?.commit?.();
       if(!(await this.closeOk())) return;
       if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
+      if(typeof MathCache!=='undefined') MathCache.forget(id);
       resetDoc();/* destroys this document's PDFs and images */
       const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
       if(next) await this._activate(next.id);else this.empty();

@@ -4,7 +4,8 @@
 #   bash Folio/deploy/update.sh --no-build  the same without Docker: pull and refresh the files, then stop
 #   bash Folio/deploy/update.sh --applied   after a stop for changes of yours (exit 3): take those as done, then update as usual
 # What it does, in order (deploy/README.md has the picture):
-#   1. git -C Folio pull --ff-only          (the clone pulls from GitHub; it never merges or rewrites anything)
+#   1. git -C Folio pull --ff-only          (the clone pulls from GitHub; it never merges or rewrites anything), then prints the version
+#      and commit the page (Folio/folio.html) says it is, as the home page's last line will show it
 #   2. Dockerfile.folio, Dockerfile.folio.dockerignore and (if it is in this folder) docker-compose.folio.yml: a missing one is
 #      copied; an unedited copy of any version is replaced (the old one saved as .bak); a copy you edited is NEVER overwritten:
 #      if the template changed since this folder was last brought up to date, the new one is written as <name>.new, the change
@@ -25,7 +26,7 @@ main(){
     case "$arg" in
       --no-build) build=0;;
       --applied) applied=1;;
-      -h|--help) sed -n '2,19p' "$0"; return 0;;
+      -h|--help) sed -n '2,20p' "$0"; return 0;;
       *) echo "update.sh: unknown option $arg (use --no-build, --applied or --help)" >&2; return 2;;
     esac
   done
@@ -63,6 +64,11 @@ main(){
     if [ "$old" = "$new" ]; then echo "Folio was already up to date ($(git -C "$clone" describe --tags --always))."
     else echo "Folio is now at $(git -C "$clone" describe --tags --always) (was $(git -C "$clone" rev-parse --short "$old"))."; fi
     head=$new
+    # what the live page itself says (its version and the commit it was built from), to compare with the page in the browser
+    local pv pc
+    pv=$(sed -nE "s/^const FOLIO_BUILD='([^']*)'.*/\1/p" "$clone/folio.html" 2>/dev/null | head -1 || true)
+    pc=$(sed -nE "s/^<script>const FOLIO_COMMIT='([^']*)'.*/\1/p" "$clone/folio.html" 2>/dev/null | head -1 || true)
+    if [ -n "$pv" ]; then echo "The page says Folio $pv${pc:+ · $pc}."; fi
     # the commit whose templates this folder was last brought up to date with (the commit before this pull, the first time)
     base=$(git -C "$clone" rev-parse -q --verify "$ref^{commit}" 2>/dev/null || true)
     # the first time there is no ref yet: it is set to base now, so that a stop for changes shows them again on the next run

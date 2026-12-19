@@ -210,6 +210,7 @@ function unkeepAt(p,hit,e){
   History.push('Edit text');
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
   Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
+  delete pt.ci;
   o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});

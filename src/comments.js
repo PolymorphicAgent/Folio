@@ -105,11 +105,39 @@ function segsBetween(items,a,b){
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
    bottom-right in page units (the PDF QuadPoints order), plus the selected text itself */
-function quadsOf(items,segs){
+function quadsOf(items,segs,cov){
   const L=[];
-  let text='',pit=null;
+  let text='',pit=null,brk=false;
+  /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
+  const pieces=[];
+  let prevK=-1,prevEnd=0;
+  /* covered text between the previous piece and this one: another item's, or ranges of this item between them */
+  const gapBefore=s=>{
+    if(!cov) return false;
+    for(const [k,R] of cov){
+      if(k>prevK&&k<s.k) return true;
+      if(k===s.k){if(R.some(r=>r[1]>(prevK===k?prevEnd:0)&&r[0]<s.c0)) return true;}
+      else if(k===prevK&&R.some(r=>r[1]>prevEnd)) return true;
+    }
+    return false;
+  };
   for(const s of segs){
-    const it=items[s.k],str=it.str,B=graphemeBounds(str);
+    if(gapBefore(s)) brk=true;
+    prevK=s.k;prevEnd=s.c1;
+    const R=cov?.get(s.k);
+    if(!R){if(brk&&s.c1>s.c0){pieces.push({...s,brk:true});brk=false;}else pieces.push(s);continue;}
+    let at=s.c0;
+    for(const [r0,r1] of R){
+      if(r1<=at||r0>=s.c1) continue;
+      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk});brk=false;}
+      brk=true;at=Math.max(at,r1);
+    }
+    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk});brk=false;}else brk=true;
+  }
+  let pend=false;
+  for(const s of pieces){
+    const bk=s.brk||pend,it=items[s.k],str=it.str,B=graphemeBounds(str);
+    pend=false;
     let c0=s.c0,c1=s.c1;
     if(B.length!==str.length+1){/* a selection or match edge inside a cluster covers the whole cluster */
       while(c0>0&&!B.includes(c0)) c0--;
@@ -126,11 +154,11 @@ function quadsOf(items,segs){
       while(c0<c1&&!B.includes(c0)) c0++;
       while(c1>c0&&!B.includes(c1)) c1--;
     }
-    if(c1<=c0) continue;
+    if(c1<=c0){pend=bk;continue;}
     let u0=uAt(it,c0),u1=uAt(it,c1);
     if(u1<u0) [u0,u1]=[u1,u0];
     const t=it.uy-it.asc*it.size,b=it.uy+it.desc*it.size,q=L[L.length-1];
-    if(q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
+    if(!bk&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
       q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
     }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
   }
@@ -304,9 +332,9 @@ ObjTypes.line={
   /* The two handles are the endpoints: drag one and the other stays put. Shift snaps to 45°. */
   resizeDrag(e,k,o,p,v){
     const [A0,B0]=lineEnds(o),F0=k==='w'?B0:A0;
-    let moved=false;
+    let moved=false,ent=null;
     Drag.track(e,ev=>{
-      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));Overlay.dragging=true;}
+      if(!moved){if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<2) return;moved=true;History.push('Change '+objLabel(o));ent=History.undo.at(-1);Overlay.dragging=true;}
       const F=nativeToClient(v,F0.x,F0.y);
       let dx=ev.clientX-F.x,dy=ev.clientY-F.y;
       if(ev.shiftKey){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
@@ -314,7 +342,7 @@ ObjTypes.line={
       if(k==='w') setLine(o,P,F0);else setLine(o,F0,P);
       paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);Overlay.now();
     },()=>{Drag.done();if(moved){markDirty();Viewer.refresh(p);bus.emit('geom');}Overlay.update();},
-    ()=>{Drag.done();if(moved) History.revert();else Overlay.update();});
+    ()=>{Drag.done();if(moved) History.revert(ent);else Overlay.update();});
   },
   scaled(o){o.h=Math.max(0.25,o.sw||1);},
   dbl:cmOpen
@@ -371,6 +399,18 @@ function mkMarkup(kind,Q){
 }
 const inTextLayer=n=>!!(n&&(n.nodeType===1?n:n.parentElement)?.closest?.('.textLayer'));
 const selInText=s=>!!(s&&s.rangeCount&&!s.isCollapsed&&(inTextLayer(s.anchorNode)||inTextLayer(s.focusNode)));
+/* One range over the whole selection: Firefox splits a selection around text that can't be selected (the covered text of an edit) into several ranges */
+function selRange(s){
+  const r0=s.getRangeAt(0);
+  if(s.rangeCount<2) return r0;
+  const r=r0.cloneRange();
+  for(let i=1;i<s.rangeCount;i++){
+    const x=s.getRangeAt(i);
+    if(x.compareBoundaryPoints(Range.START_TO_START,r)<0) r.setStart(x.startContainer,x.startOffset);
+    if(x.compareBoundaryPoints(Range.END_TO_END,r)>0) r.setEnd(x.endContainer,x.endOffset);
+  }
+  return r;
+}
 /* Turn the browser's text selection into markup, one comment per page it touches */
 async function markRange(range,kind){
   const made=[];
@@ -381,13 +421,21 @@ async function markRange(range,kind){
     if(!m) continue;
     const ix=m.byIdx||(m.byIdx=new Map(m.items.map((it,k)=>[it.idx,k]))),segs=[];
     for(const sp of L.querySelectorAll('span')){
-      const k=ix.get(sp._ti),tn=sp.firstChild;
-      if(k==null||!tn||tn.nodeType!==3||!range.intersectsNode(tn)) continue;
-      const n=m.items[k].str.length,c0=range.startContainer===tn?range.startOffset:0,c1=range.endContainer===tn?range.endOffset:tn.length;
-      if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      const k=ix.get(sp._ti);
+      if(k==null) continue;
+      /* a span split around hidden text (coverText) reads as one string: each text node's offset counts the hidden text too */
+      let off=0;
+      const n=m.items[k].str.length;
+      for(const tn of sp.childNodes){
+        const len=tn.nodeType===3?tn.length:(tn.textContent||'').length,at=off;
+        off+=len;
+        if(tn.nodeType!==3||!range.intersectsNode(tn)) continue;
+        const c0=at+(range.startContainer===tn?range.startOffset:0),c1=at+(range.endContainer===tn?range.endOffset:tn.length);
+        if(Math.min(c1,n)>c0) segs.push({k,c0,c1:Math.min(c1,n)});
+      }
     }
     segs.sort((a,b)=>a.k-b.k);
-    const Q=quadsOf(m.items,segs);
+    const Q=quadsOf(m.items,segs,coveredOf(v.p,m));
     if(Q.quads.length) made.push({p:v.p,o:mkMarkup(kind,Q)});
   }
   if(!made.length){flash('Select text on the page first');return false;}
@@ -402,18 +450,19 @@ function markDown(e,hit,kind){
   if(TextEdit.on) TextEdit.done();
   getSelection()?.removeAllRanges();
   const v=hit.v,p=hit.p,P0={x:hit.x,y:hit.y},x0=e.clientX,y0=e.clientY;
-  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null;
+  let m=TextModel.peek(p),a=m?charAt(m.items,P0,0.8):null,mode=null,o=null,box=null,cov,ent=null;
   if(!m&&(p.src!=null||TextModel.has(p))) TextModel.get(p).then(mm=>{if(mm&&!mode){m=mm;a=charAt(m.items,P0,0.8);}});
   Drag.track(e,ev=>{
     if(!mode){
       if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;
       mode=a?'text':kind==='hl'?'area':'none';
+      if(mode==='text') cov=coveredOf(p,m);
       if(mode==='none'){flash(`There’s no text here to ${kind==='ul'?'underline':'strike through'}`);return;}
     }
     if(mode==='text'){
-      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))));
+      const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push(MK[kind]);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
+      if(!o){History.push(MK[kind]);ent=History.undo.at(-1);o=mkMarkup(kind,Q);p.objs.push(o);syncObjs(v);}
       Object.assign(o,markupBox(Q.quads));o.sel=Q.text.slice(0,2000);
       paintObj(v,o);
     }else if(mode==='area'){
@@ -422,7 +471,7 @@ function markDown(e,hit,kind){
     }
   },ev=>{
     if(mode==='text'&&o){
-      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop();Viewer.refresh(p);return;}
+      if(!o.q.length){p.objs.splice(p.objs.indexOf(o),1);History.drop(ent);Viewer.refresh(p);return;}
       markDirty();Viewer.refresh(p);
     }else if(mode==='area'&&box){
       const r=box.getBoundingClientRect();
@@ -433,7 +482,7 @@ function markDown(e,hit,kind){
       const n=mkMarkup(kind,{quads:[c.flatMap(q=>[q.x,q.y])],text:''});
       p.objs.push(n);markDirty();Viewer.refresh(p);
     }
-  },()=>{box?.remove();if(o) History.revert();});
+  },()=>{box?.remove();if(o) History.revert(ent);});
 }
 function markTool(id,kind,key){
   Tools.add({id,label:MK[kind],icon:id,key,
@@ -441,7 +490,7 @@ function markTool(id,kind,key){
       status(kind==='hl'?'Drag across text to highlight it, or drag anywhere else to highlight an area.':`Drag across text to ${kind==='ul'?'underline':'strike through'} it.`);
       for(const v of Viewer.views.values()) if(v.visible&&(v.p.src!=null||TextModel.has(v.p))) TextModel.get(v.p);
       const s=getSelection();
-      if(selInText(s)) markRange(s.getRangeAt(0),kind);
+      if(selInText(s)) markRange(selRange(s),kind);
     },
     leave(){status('');},
     down(e,hit){markDown(e,hit,kind);}
@@ -485,10 +534,10 @@ function shapeTool(id,shape,key){
       if(st.dash) o.dash=true;
       if(st.opacity<1) o.opacity=st.opacity;
       if(!o.stroke&&!o.fill) o.stroke=CM_DEF.shape.stroke;
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
         let w=Math.abs(ev.clientX-x0),hh=Math.abs(ev.clientY-y0);
-        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(w,hh)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         if(ev.shiftKey) w=hh=Math.max(w,hh);
         const C=clientToNative(v,(ev.clientX<x0?x0-w:x0)+w/2,(ev.clientY<y0?y0-hh:y0)+hh/2);
         o.w=Math.max(1,w/App.z);o.h=Math.max(1,hh/App.z);o.x=C.x-o.w/2;o.y=C.y-o.h/2;
@@ -498,7 +547,7 @@ function shapeTool(id,shape,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);keepInside(o,p);p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -524,9 +573,9 @@ function lineTool(id,arrow,key){
         if(snap){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,L=Math.hypot(dx,dy);dx=L*Math.cos(a);dy=L*Math.sin(a);}
         return clientToNative(v,x0+dx,y0+dy);
       };
-      let live=false;
+      let live=false,ent=null;
       Drag.track(e,ev=>{({x:x0,y:y0}=pin());
-        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);p.objs.push(o);syncObjs(v);}
+        if(!live){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<4) return;live=true;History.push('Add '+name);ent=History.undo.at(-1);p.objs.push(o);syncObjs(v);}
         setLine(o,A,to(ev.clientX,ev.clientY,ev.shiftKey));
         paintObj(v,o);Readout.show(ev,`${Units.fmt(o.w)} ${Units.u}`);
       },()=>{
@@ -534,7 +583,7 @@ function lineTool(id,arrow,key){
         if(!App.pages.includes(p)) return;
         if(!live){History.push('Add '+name);setLine(o,A,to(x0+72*App.z,y0,false));p.objs.push(o);}
         markDirty();Viewer.refresh(p);setTool('select');Sel.set(p.id,[o.id]);
-      },()=>{Readout.hide();if(live) History.revert();});
+      },()=>{Readout.hide();if(live) History.revert(ent);});
     }
   });
 }
@@ -586,7 +635,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
     if(o&&(o.rot||o.locked||o.color!==st.color||o.sw!==st.sw||(o.opacity==null?1:o.opacity)!==(st.opacity==null?1:st.opacity))) o=null;
     const cr=cropOf(p),inPg=P=>({x:clamp(P.x,cr.x,cr.x+cr.w),y:clamp(P.y,cr.y,cr.y+cr.h)});/* strokes stay inside the page: a point past the edge sits on it (the box is then within the crop plus half the width) */
     const h0=inPg(hit),base=o?inkAbs(o):[],pts=[h0.x,h0.y],tol=0.6/App.z;
-    History.push('Draw');
+    History.push('Draw');const ent=History.undo.at(-1);
     if(!o){o={id:uid('o'),type:'ink',color:st.color,sw:st.sw,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:mkAnn()};if(st.opacity<1) o.opacity=st.opacity;p.objs.push(o);setInk(o,[pts]);}
     /* A joined drawing isn't touched until the release: the stroke being drawn is its own path in the drawing's SVG (user units: page points plus the viewBox's offset), so no point of the drawing moves while its box changes. It is merged into the drawing on release. */
     syncObjs(v);
@@ -606,7 +655,7 @@ Tools.add({id:'pen',label:'Pen',icon:'ink',key:'p',compact:true,pin:true,
       setInk(o,[...base,simplify(pts,0.35/App.z)]);
       markDirty();Viewer.refresh(p);bus.emit('geom');
       Pen.last={p:p.id,id:o.id,t:performance.now()};
-    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert();});
+    },()=>{cancelAnimationFrame(raf);lp.remove();History.revert(ent);});
   }
 });
 
@@ -930,7 +979,7 @@ const SelBar={
   show(){
     const s=getSelection();
     if(App.tool!=='select'||Dialog.stack.length||!selInText(s)){this.hide();return;}
-    const rs=[...s.getRangeAt(0).getClientRects()].filter(r=>r.width>0&&r.height>0);
+    const rs=[...selRange(s).getClientRects()].filter(r=>r.width>0&&r.height>0);
     if(!rs.length){this.hide();return;}
     if(!this.el) this.build();
     const e=this.el;
@@ -941,7 +990,7 @@ const SelBar={
     e.style.left=clamp((L+R)/2-bw/2,8,innerWidth-bw-8)+'px';e.style.top=clamp(y,8,innerHeight-bh-8)+'px';
   },
   hide(){if(this.el) this.el.hidden=true;},
-  run(kind){const s=getSelection();if(selInText(s)) markRange(s.getRangeAt(0),kind);else this.hide();},
+  run(kind){const s=getSelection();if(selInText(s)) markRange(selRange(s),kind);else this.hide();},
   copy(){
     let ok=false;
     try{ok=document.execCommand('copy');}catch(e){}
