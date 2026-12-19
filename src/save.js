@@ -818,6 +818,8 @@ class PageOps{
 }
 
 /* ===== The writer: the base file's own pages, copies from the other files, blank pages, pictures of pages pdf-lib can't read ===== */
+/* The stages that change the built document before it is swept (Download options' optimizer, later flatten): each is
+   called as stage.call(writer,doc,dl) while Out.dl is set, in order. A stage reads writer.outPages, never doc.getPages(). */
 class PdfWriter{
   constructor(label){this.label=label;this.fonts=new Map();this.imgs=new Map();this.gss=new Map();this.notes={locked:0,pictured:0,chars:0,under:0,math:0};}
   async open(src){
@@ -1029,6 +1031,7 @@ class PdfWriter{
     for(const s of plan) await this.comments(s.pg,s.p);/* after fixAnnots, so Remove hidden info leaves them alone */
     for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
     this.outRef=outRef;this.keep=keep;
+    this.outPages=plan.map(s=>s.pg);/* the PDFPage objects in output order (doc.getPages() is stale after a build) */
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
@@ -1057,10 +1060,12 @@ class PdfWriter{
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
     writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
+    if(this.dl) for(const f of PdfWriter.after) await f.call(this,doc,this.dl);
     sweepDoc(doc);
     return doc.save({useObjectStreams:true,updateFieldAppearances:false});
   }
 }
+PdfWriter.after=[];
 
 /* ===== Save PDF, Extract, Split ===== */
 /* The sentences of a save's notes (n: pictured, locked, under, chars) */
@@ -1080,7 +1085,7 @@ const Out={
     this.busy=true;Busy.start(label+'…');
     try{
       await pdfLib();
-      const w=new PdfWriter(label);
+      const w=new PdfWriter(label);w.dl=this.dl||null;
       return {bytes:await w.build(pages),notes:w.notes};
     }catch(e){
       console.error(e);
@@ -1107,10 +1112,12 @@ const Out={
     await Redact.apply();
     return !App.pages.some(p=>p.objs.some(o=>o.type==='redact'));
   },
-  async save(){
+  /* What the downloads build through (optimize.js replaces it to apply the Download options); o: {kind:'save'|'extract'|'split', ask} */
+  async make(pages,label,o){return this.build(pages,label);},
+  async save(o){
     if(!App.pages.length||this.busy) return;
     if(!(await this.redactFirst(App.pages))) return;
-    const r=await this.build(App.pages,'Saving');
+    const r=await this.make(App.pages,'Saving',{kind:'save',ask:!!o?.ask});
     if(!r) return;
     if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){App.dirty=false;bus.emit('dirty');this.report(r.notes,'Saved');}
   },
@@ -1119,12 +1126,17 @@ const Out={
     const idx=list.map(p=>App.pages.indexOf(p)).filter(i=>i>=0).sort((a,b)=>a-b);
     if(!idx.length||this.busy) return;
     const lab=rangeLabel(idx),one=idx.length===1,all=idx.length>=App.pages.length,del=h('input',{type:'checkbox',disabled:all||null});
-    const ok=await Dialog.open({title:one?'Extract page':`Extract ${idx.length} pages`,
-      body:h('div',null,h('p',{style:{margin:'0 0 12px'}},`${one?'Page':'Pages'} ${lab.replace(/-/g,'–')} will be saved as a new PDF.`),
-        h('label','ff-chk',del,h('span',null,`Delete ${one?'it':'them'} from this document afterwards`))),
-      actions:[{label:'Cancel',value:false},{label:'Extract',kind:'primary',value:true}]});
-    if(!ok||!(await this.redactFirst(idx.map(i=>App.pages[i])))) return;
-    const pages=idx.map(i=>App.pages[i]),r=await this.build(pages,'Extracting');/* redaction may have replaced the pages */
+    const ck=this.dlCheck?.(idx.map(i=>App.pages[i]));/* Download options: a line and Check size (optimize.js) */
+    let ok=false,r=null,pages=null;
+    try{
+      ok=await Dialog.open({title:one?'Extract page':`Extract ${idx.length} pages`,
+        body:h('div',null,h('p',{style:{margin:'0 0 12px'}},`${one?'Page':'Pages'} ${lab.replace(/-/g,'–')} will be saved as a new PDF.`),
+          h('label','ff-chk',del,h('span',null,`Delete ${one?'it':'them'} from this document afterwards`)),...(ck?.body||[])),
+        actions:[{label:'Cancel',value:false},...(ck?.actions||[]),{label:'Extract',kind:'primary',value:true}]});
+      if(!ok||!(await this.redactFirst(idx.map(i=>App.pages[i])))) return;
+      pages=idx.map(i=>App.pages[i]);/* redaction may have replaced the pages */
+      r=ck?.take()||await this.make(pages,'Extracting',{kind:'extract'});
+    }finally{ck?.done();}
     if(!r||!(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),`${baseName(App.docName)} ${one?'page':'pages'} ${lab}.pdf`))) return;
     this.report(r.notes,one?'Page extracted':'Pages extracted');
     if(del.checked&&!all) Pages.remove(pages);
@@ -1146,12 +1158,12 @@ const Out={
       if(act._btn) act._btn.disabled=R.length<2;
     };
     num.addEventListener('input',upd);
-    const ok=await Dialog.open({title:'Split into several PDFs',body:h('div',null,modes,row,info),actions:[{label:'Cancel',value:false},act],init:upd});
+    const ok=await Dialog.open({title:'Split into several PDFs',body:h('div',null,modes,row,info,...(this.dlLine?[this.dlLine()]:[])),actions:[{label:'Cancel',value:false},act],init:upd});
     if(!ok) return;
     Prefs.set('splitEvery',st.every);
     const R=ranges();
     if(!(await this.redactFirst(App.pages))) return;
-    const r=await this.build(App.pages,'Splitting');
+    const r=await this.make(App.pages,'Splitting',{kind:'split'});
     const files=r&&await this.parts(r.bytes,R);
     if(files&&await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),baseName(App.docName)+' split.zip')) this.report(r.notes,`Split into ${files.length} files`);
   },

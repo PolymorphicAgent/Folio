@@ -358,3 +358,46 @@ function jpegBare(b){
   return out;
 }
 /* ===== end of download options ===== */
+
+/* ===== The wiring: the choice, the build with options, the action and its places ===== */
+const Dl={
+  kept:null,
+  /* the remembered preset, validated (a backup can restore any value) */
+  preset(){const p=Prefs.get('dlPreset','original');return ['original','balanced','small','custom'].includes(p)?p:'original';},
+  /* the options of the remembered choice: null for Original */
+  opts(){const p=this.preset();return dlOpts(p,p==='custom'?Prefs.get('dlCustom',null):null);},
+  /* Out.build with the options set for the length of that one build: nothing else (Print, page images) ever sees them */
+  async build(pages,label,opts){
+    Out.dl=opts||null;
+    try{return await Out.build(pages,label);}finally{Out.dl=null;}
+  }
+};
+/* Out.make: Download opens the Download options dialog when asked to (Ctrl+Shift+E, the arrow's item, or Prefs dlAsk);
+   every other case builds with the remembered preset. The dialog (Dl.dialog) joins in step 2c. */
+{
+  const make0=Out.make;
+  Out.make=async function(pages,label,o){
+    const ask=o?.kind==='save'&&(o.ask||Prefs.get('dlAsk',false)===true)&&typeof Dl.dialog==='function';
+    try{
+      let opts;
+      if(ask){
+        Dl.kept=null;
+        const v=await Dl.dialog(pages,label);
+        if(!v) return null;
+        if(v.kept) return v.kept;
+        opts=v.opts;
+      }else opts=Dl.opts();
+      return opts?await Dl.build(pages,label,opts):await make0.call(this,pages,label,o);
+    }finally{Dl.kept=null;}
+  };
+  const rep0=Out.report;
+  Out.report=function(n,what){
+    if(n?.shrunk?.n) what=`${what}. Images shrunk: ${fmtBytes(n.shrunk.a)} to ${fmtBytes(n.shrunk.b)}`;
+    return rep0.call(this,n,what);
+  };
+}
+Actions.add({id:'dlopts',label:'Download options…',icon:'download',kbd:MOD+'Shift+E',on:()=>App.pages.length>0,run:()=>Out.save({ask:true})});
+Keys.bind('mod+shift+e',()=>{if(App.pages.length) Actions.run('dlopts');},{inInput:true});
+/* Export's Download PDF becomes a split button: the main part downloads, the arrow lists Download options. It comes after
+   print.js and protect.js have spliced their items next to 'save'. */
+{const it=group('export').items,k=it.indexOf('save');if(k>=0) it[k]={id:'download',label:'Download PDF',main:'save',items:['save','dlopts']};}

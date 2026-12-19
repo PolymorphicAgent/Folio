@@ -10149,7 +10149,7 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   const mn39=await e35(()=>[...document.querySelectorAll('.menu button')].map(b=>(b.disabled?'-':'')+b.textContent.trim()));
   await p35.click('.menu button:has-text("Show on the home page")');await p35.waitForTimeout(800);
   const sh39=await e35(()=>({home:__f.Home.on,flash:document.querySelector('#hdocs .hd-row.flash .hd-tx b')?.textContent}));
-  ok('right-clicking a tab gives its menu, and Show on the home page goes there and points the document out',JSON.stringify(mn39)==='["Rename…","Duplicate","Download","Pin to the top","Show on the home page","Close","Close other tabs","-Close tabs to the right"]'&&sh39.home&&sh39.flash==='pages (copy).pdf',[mn39,sh39]);
+  ok('right-clicking a tab gives its menu, and Show on the home page goes there and points the document out',JSON.stringify(mn39)==='["Rename…","Duplicate","Download","Download options…","Pin to the top","Show on the home page","Close","Close other tabs","-Close tabs to the right"]'&&sh39.home&&sh39.flash==='pages (copy).pdf',[mn39,sh39]);
   await p35.keyboard.press('Escape');await p35.waitForTimeout(400);await p35.click('#desk',{position:{x:5,y:5}}).catch(()=>{});
   await p35.keyboard.press('Control+Alt+ArrowRight');await p35.waitForFunction(()=>__f.App.docName==='pages (copy).pdf',null,{timeout:8000}).catch(()=>{});
   const k39a=await e35(()=>__f.App.docName);
@@ -10811,6 +10811,92 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const pl68=PYX([`-c`,`import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)`,`${f68}`]).toString().trim();
   ok('a file only limited by its author opens without a password and downloads keep its limits; Protect shows them locked, refuses a wrong permissions password, and after the right one they can be removed',
     c67.nopw==='opened'&&!c67.allow.extract&&!c67.allow.modify_assembly&&!c67.allow.modify_other&&/Quarterly review/.test(c67.text)&&/no copying/.test(lk67.note)&&lk67.res&&lk67.rm&&lk67b.lock&&/isn’t the file’s permissions password/.test(lk67b.toast)&&!lk67c.lock&&!lk67c.rm&&!lk67c.res&&pl68==='False',[c67,lk67,lk67b,lk67c,pl68]);
+  /* ----- v1.8.0 Download options (step 1b): the writer's stages, Out.make, the split button with an action main, Ctrl+Shift+E, the help row, the tab menu ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const dop1=await b.newPage({viewport:{width:1400,height:900}});dop1.on('pageerror',e=>errs.push(e.message));
+  await dop1.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const dope=(f,a)=>dop1.evaluate(f,a);
+  await dop1.goto('http://127.0.0.1:'+HP+'/index.html');await dop1.waitForFunction(()=>window.__f&&window.__fD);
+  /* no document: Export's Download PDF (the split's main) and its arrow are both disabled, and so are both menu items */
+  await dope(()=>__f.setGroup('export'));await dop1.waitForTimeout(150);
+  const dopNo=await dope(()=>{const w=document.querySelector('#strip .split[data-split="download"]');return {has:!!w,main:w?.querySelector('.main').disabled,arrow:w?.querySelector('.arrow').disabled,items:__fD.splitMenu(__fD.splitById('download')).map(i=>i.label+':'+i.disabled)};});
+  ok('Export with no document: the Download PDF split button, its arrow and both its menu items are disabled',dopNo.has&&dopNo.main===true&&dopNo.arrow===true&&dopNo.items.join()==='Download PDF:true,Download options…:true',dopNo);
+  const [dopfc]=await Promise.all([dop1.waitForEvent('filechooser'),dop1.click('#hmain .tile[data-act="open"]')]);
+  await dopfc.setFiles(path.join(D7,'test.pdf'));await dop1.waitForFunction(()=>__f.App.pages.length===2);
+  await dop1.click('#rail [data-group="export"]');await dop1.waitForTimeout(200);
+  const dopSt=await dope(()=>{const w=document.querySelector('#strip .split[data-split="download"]'),m=w.querySelector('.main'),a=w.querySelector('.arrow');return {act:m.dataset.act,tool:m.dataset.tool||null,pressed:m.getAttribute('aria-pressed'),lbl:m.textContent.trim(),title:m.title,arrowTitle:a.title,arrowLbl:a.getAttribute('aria-label'),dis:[m.disabled,a.disabled],on:w.classList.contains('on'),acts:[...document.querySelectorAll('#strip [data-act]')].map(x=>x.dataset.act).join()};});
+  ok('Export has Download PDF as a split button: its main part is the save action (no tool, not a toggle), the arrow is labelled Download PDF menu',dopSt.act==='save'&&dopSt.tool===null&&dopSt.pressed===null&&!dopSt.on&&dopSt.lbl==='Download PDF'&&/Download PDF \(Ctrl\+E\)/.test(dopSt.title)&&dopSt.arrowTitle==='Download PDF'&&dopSt.arrowLbl==='Download PDF menu'&&dopSt.dis.join()==='false,false'&&dopSt.acts==='save,print,protect,extract,split,pageimgs,exptext,allimgs',dopSt);
+  await dop1.click('#strip .split[data-split="download"] .arrow');await dop1.waitForTimeout(400);
+  const dopMn=await dope(()=>[...document.querySelectorAll('.menu button')].map(x=>x.textContent.replace(/\s+/g,' ').trim()));
+  await SHOT(dop1,'v180-download-split-menu.png');
+  await dop1.keyboard.press('Escape');await dop1.waitForTimeout(200);
+  ok('the arrow beside Download PDF lists Download PDF (Ctrl+E) and Download options… (Ctrl+Shift+E)',dopMn.length===2&&/^Download PDF.*Ctrl\+E$/.test(dopMn[0])&&/^Download options….*Ctrl\+Shift\+E$/.test(dopMn[1]),dopMn);
+  /* the main part downloads with no dialog */
+  const [dopD]=await Promise.all([dop1.waitForEvent('download',{timeout:30000}),dop1.click('#strip .split[data-split="download"] .main')]);
+  const dopF=path.join(D7,'dop-main.pdf');await dopD.saveAs(dopF);await dop1.waitForTimeout(200);
+  ok('a click on the Download PDF main part downloads a PDF with no dialog and clears the unsaved mark',fs.statSync(dopF).size>500&&fs.readFileSync(dopF).slice(0,5).toString()==='%PDF-'&&!(await dope(()=>!!document.querySelector('.dlg'))));
+  /* Out.make gets the kind; a stage runs only with options, in order, and reads outPages */
+  const dopMk=await dope(async()=>{
+    const F=__f,o0=F.Out.save,seen=[];
+    const calls=[],st=function(doc,dl){calls.push({n:this.outPages.length,dl:dl.preset,ids:this.outPages.map(p=>p.ref.tag).length});};
+    F.PdfWriter.after.push(st);
+    try{
+      await F.Out.build(F.App.pages,'Saving');const plain=calls.length;
+      await __fD.Dl.build(F.App.pages,'Saving',__fD.dlOpts('small'));const withOpts=calls.length;
+      await __fD.Dl.build(F.App.pages.slice(1),'Extracting',__fD.dlOpts('balanced'));
+      const last=F.Out.dl;
+      return {plain,withOpts,calls,dlAfter:last,total:calls.length,after:F.PdfWriter.after.length};
+    }finally{F.PdfWriter.after.splice(F.PdfWriter.after.indexOf(st),1);}
+  });
+  ok('a writer stage runs only for a build with options (never for a plain build), once per build, with the output pages in outPages, and Out.dl is cleared afterwards',dopMk.plain===0&&dopMk.withOpts===1&&dopMk.total===2&&dopMk.calls[0].n===2&&dopMk.calls[0].dl==='small'&&dopMk.calls[1].n===1&&dopMk.calls[1].dl==='balanced'&&dopMk.dlAfter===null,dopMk);
+  const dopKind=await dope(async()=>{
+    const F=__f,m0=F.Out.make,kinds=[];
+    F.Out.make=function(p,l,o){kinds.push([l,o?.kind,!!o?.ask]);return null;};
+    try{await F.Out.save();await F.Out.save({ask:true});}finally{F.Out.make=m0;}
+    return kinds;
+  });
+  ok('Out.save builds through Out.make with kind save, and ask when asked to',JSON.stringify(dopKind)==='[["Saving","save",false],["Saving","save",true]]',dopKind);
+  /* Ctrl+Shift+E and the tab menu's item ask for the options */
+  const dopKey=await dope(async()=>{
+    const F=__f,s0=F.Out.save,got=[];
+    F.Out.save=async function(o){got.push(o?JSON.stringify(o):null);};
+    try{
+      document.activeElement?.blur?.();
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'E',code:'KeyE',ctrlKey:true,shiftKey:true,bubbles:true}));
+      await new Promise(r=>setTimeout(r,100));
+      await F.Docs.download(F.App.docId,{ask:true});
+    }finally{F.Out.save=s0;}
+    return got;
+  });
+  ok('Ctrl+Shift+E and Docs.download(id,{ask:true}) call Out.save({ask:true})',JSON.stringify(dopKey)==='["{\\"ask\\":true}","{\\"ask\\":true}"]',dopKey);
+  /* the shortcut sheet has its row once */
+  await dope(()=>__f.Help.open());await dop1.waitForSelector('.dlg');await dop1.waitForTimeout(300);
+  const dopHelp=await dope(()=>[...document.querySelectorAll('.dlg.ks .ks-row, .dlg .ks-row')].map(r=>r.textContent.replace(/\s+/g,' ').trim()).filter(t=>/Download/.test(t)));
+  await dop1.keyboard.press('Escape');await dop1.waitForTimeout(250);
+  ok('the shortcut sheet lists Download options with Ctrl+Shift+E once, right after Download PDF',dopHelp.length>=2&&/^Download PDF/.test(dopHelp[0])&&/^Download options.*Ctrl\+Shift\+E/.test(dopHelp[1])&&dopHelp.filter(t=>/^Download options/.test(t)).length===1,dopHelp);
+  /* More shows both when the strip is narrow */
+  await dop1.setViewportSize({width:330,height:700});await dop1.waitForTimeout(500);
+  const dopNar=await dope(()=>{const w=document.querySelector('#strip .split[data-split="download"]');return {ovf:!!w&&(w.classList.contains('ovf')||!!w.closest('.ovf')),more:!!document.querySelector('#strip .more:not([hidden])')};});
+  let dopMore=[];
+  if(dopNar.more){await dop1.click('#strip .more');await dop1.waitForTimeout(400);dopMore=await dope(()=>[...document.querySelectorAll('.menu button')].map(x=>x.textContent.replace(/\s+/g,' ').trim()));await dop1.keyboard.press('Escape');await dop1.waitForTimeout(200);}
+  ok('when the strip is narrow, More lists Download PDF and Download options… (the split goes there as one unit)',dopNar.ovf&&dopMore.some(t=>/^Download PDF/.test(t))&&dopMore.some(t=>/^Download options…/.test(t)),[dopNar,dopMore]);
+  await dop1.setViewportSize({width:1400,height:900});await dop1.waitForTimeout(400);
+  /* the focus hand-off: the main goes off while it has the focus, and the focus passes on to Print, not to the arrow or body */
+  const dopFoc=await dope(()=>{
+    const A=__fi.Actions,s0=A.m.save.on;
+    try{
+      document.querySelector('#strip .split[data-split="download"] .main').focus();
+      const was=document.activeElement.closest('.split')?.dataset.split;
+      const seen=[],fi=e=>seen.push(e.target.classList.contains('arrow')?'arrow':e.target.dataset?.act||e.target.tagName);
+      document.addEventListener('focusin',fi);
+      A.m.save.on=()=>false;__fi.bus.emit('pages');
+      document.removeEventListener('focusin',fi);
+      const w=document.querySelector('#strip .split[data-split="download"]'),ae=document.activeElement;
+      return {was,main:w.querySelector('.main').disabled,arrow:w.querySelector('.arrow').disabled,at:ae?.dataset?.act||ae?.tagName,seen};
+    }finally{A.m.save.on=s0;__fi.bus.emit('pages');}
+  });
+  ok('a Download PDF main that disables while it has the focus passes the focus to Print, not to its own arrow',dopFoc.was==='download'&&dopFoc.main&&dopFoc.arrow&&dopFoc.at==='print'&&dopFoc.seen.join()==='print',dopFoc);
+  await dop1.close();
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys

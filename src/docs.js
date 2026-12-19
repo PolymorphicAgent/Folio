@@ -262,7 +262,7 @@ const Docs={
     if(!this.has(id)) return;
     const i=this.list.indexOf(e),n=this.list.length;
     Menu.open(at,[{label:'Rename…',icon:'rename',run:()=>this.rename(id)},{label:'Duplicate',icon:'dup',run:()=>this.duplicate(id)},
-      {label:'Download',icon:'download',kbd:e.parked?null:MOD+'E',run:()=>this.download(id)},...(rec?[{label:rec.pinned?'Unpin':'Pin to the top',icon:'pin',run:()=>Recent.pin(rec,!rec.pinned)}]:[]),...(Home.on?[]:[{label:'Show on the home page',icon:'home',run:()=>this.show(id)}]),...Tour.items(id),'-',
+      {label:'Download',icon:'download',kbd:e.parked?null:MOD+'E',run:()=>this.download(id)},{label:'Download options…',icon:'download',kbd:e.parked?null:MOD+'Shift+E',run:()=>this.download(id,{ask:true})},...(rec?[{label:rec.pinned?'Unpin':'Pin to the top',icon:'pin',run:()=>Recent.pin(rec,!rec.pinned)}]:[]),...(Home.on?[]:[{label:'Show on the home page',icon:'home',run:()=>this.show(id)}]),...Tour.items(id),'-',
       {label:'Close',icon:'x',run:()=>this.close(id)},{label:'Close other tabs',disabled:n<2,run:()=>this.closeMany(this.list.filter(x=>x!==e).map(x=>x.id))},
       {label:'Close tabs to the right',disabled:i>=n-1,run:()=>this.closeMany(this.list.slice(i+1).map(x=>x.id))}]);
   },
@@ -294,9 +294,9 @@ const Docs={
     finally{Busy.end();}
     if(nid) await Lib.open(nid);
   },
-  async download(id){
+  async download(id,o){
     if(this.entry(id)?.parked){await this.activate(id);if(App.docId!==id) return;}
-    await Out.save();
+    await Out.save(o);
   },
   show(id){Recent.flash=id;if(Home.on) Recent.render();else Home.show();},
   /* one after another, stopping at one kept open (Cancel) */
