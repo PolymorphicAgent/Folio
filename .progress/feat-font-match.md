@@ -371,5 +371,14 @@ The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 
 - Round 7's Opus re-review (helpers/v170_r7_review.json): both findings were refuted by the skeptic (R37's accepted trade-off; a quarter-zoom paint over 5 s crashing the part instead of failing a row); the main session applied the nits itself: limit (1), the paragraph and editColorAt's comment say black text's edits take black or a near-black within 40 (one misread letter can pass a darker hue to a dark word), and ecEdit's final zoom wait is caught too, so a canvas at another scale fails its row by name through sOk. Unit 884 passed.
 
+## Review round 8
+The release review of 44c3c73, main merged in (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_release_review.json), found that the 13 edit-colour rows fail in mode 5 (R40: a wrapper on window can't see a module's function); a font match moves an edit off its Find anchor, o.inlA (R41, found in three areas); v1.7.2's and v1.9.0's sections run with matching on, because their pages come from b.newContext (R42); a late match can move marked words off their mark (R43, nit); and docs are stale (R44). The findings and the main session's decisions are in its scratchpad file rv170_r8_fixes.md (a copy is in helpers/). The failing mode 5 run is the scratchpad's v170rel-b5.log.
+- [ ] R40 the `charColors.s` seam, `charColors` in page.py's __fx line, ecEdit reads `__fx.charColors.s`; testing.md line 51; part 2 in mode 5: the 13 rows pass
+- [ ] R42 b.newContext wrapped in the head; the row in cxEtf's section (fails on 44c3c73); line 29's comment and testing.md line 14
+- [ ] R41 FontMatch.apply takes o.inlA along for an edit at its anchor; the Find row (fails on 44c3c73); text-and-fonts.md's Applying bullet
+- [ ] R43 lateRun skips an edit a Find mark points into; the row (fails without the line); text-and-fonts.md
+- [ ] R44 status.md line 67, the roadmap's As built for v1.7.0, the decisions.md sub-bullet, extending.md line 118, files.md's streams.js and text.js rows, CLAUDE.md's docs map
+- [ ] Suites: unit 1038, server 64, browser in full in mode 3 and part 2 in mode 5; testing.md's counts
+
 ## Next step
-Release prep (main session): v1.9.0 merges first; then merge main into this branch (conflicts in docs/files.md, docs/notes/text-and-fonts.md, docs/testing.md, tests/browser/page.py and whatever v1.9.0 adds), an Opus release review of round 7's nits and the merge, the full suites in modes 3 and 5, the main session's browser check (v170pw.mjs), merge_prep and the release commits.
+Review round 8 (the fix round workflow): group A (R40, R42), then group B (R41, R43), then group C (R44), then the suites. After it: the round's re-review, the release suites in both modes, the main session's browser check (v170pw.mjs), merge_prep and the release commits.
