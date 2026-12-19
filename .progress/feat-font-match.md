@@ -390,10 +390,12 @@ The release review of 44c3c73, main merged in (C:/Users/peter/.claude/projects/C
 
 ## Review round 9
 The Opus re-review of round 8 (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_r8_rereview.json) found no defect in R40 to R44's code. It upheld one docs should-fix: the roadmap says a late match "waits" for marked text, but lateRun drops it. Its nits include R45: deliver() applies a match to an edit that is open again without R43's mark check. The findings and the main session's decisions are in the scratchpad file rv170_r9_fixes.md (a copy is in helpers/).
-- [ ] R45 autoApply refuses an edit a Find mark points into; block 6d's row (fails on b7e7c91's fontmatch.js)
-- [ ] R46 block 6b releases its held run; R43's cached check reads the edit's own key; the R43 row says "skips"
+- [x] R45 autoApply refuses an edit a Find mark points into; block 6d's row (fails on b7e7c91's fontmatch.js)
+- [x] R46 block 6b releases its held run; R43's cached check reads the edit's own key; the R43 row says "skips"
 - [ ] R47 roadmap line 421, text-and-fonts.md's Applying bullet, testing.md line 14 and its run times, files.md's streams.js row, status.md lines 33 and 67
 - [ ] Suites: unit, server, the full browser suite in mode 3 and in mode 5 (the release runs); testing.md's counts and times
 
+- Done, round 9 group A (R45, R46): autoApply refuses an edit a Find mark points into (covers deliver's open-editor branch, arrived and lateRun); block 6d's row; block 6b releases its run with apRel; r43c reads the edit's own cache key; R43 row renamed to 'skips'. Unit 1038 passed; browser part 2 mode 3: 900 passed, 0 failed (972 s). On b7e7c91 fontmatch.js the 6d row fails (the reopened edit kept an "Edit text" step, undo 3 against 2; 899 passed, 1 failed). R43 and R41 rows pass with 6b releasing its run. Not-a-defect: none.
+
 ## Next step
-Review round 9, group A (R45, R46): see "Review round 9" above and the decisions file.
+Review round 9, group B (R47) and the suites.

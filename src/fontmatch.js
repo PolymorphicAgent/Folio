@@ -443,6 +443,7 @@ const FontMatch={
   /* A result as the top match, for the edit's whole font or its fill-in; a whole match is remembered for the toast */
   autoApply(p,o,res,late){
     if(!p||!res?.ok||!res.rows?.length) return false;
+    if(p.objs.some(x=>x.type==='redact'&&x.ot?.[0]===o.id)) return false;/* Find marked characters of this edit for redaction (Mark for redaction): a match nobody chose would move them off the mark */
     const m=res.rows[0],r=this.apply(p,o,m,'auto');
     if(r==='whole'){
       if(late) this.toastFor(o,res.key,m);

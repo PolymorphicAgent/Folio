@@ -5722,6 +5722,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     return {r,used:D.used.has(o.id),hits:hs.length,objs:hs.some(h=>h.objs?.some(x=>x.id===o.id)),atA:!!o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01,y:o.y};
   },null);
   ok('font match review R41: an edit at its anchor without a valid inline key (its colour changed) is still found in its line by Find after a pick moved its baseline (anchor taken along)',r41a.used&&r41a.objs&&r41a.atA&&Math.abs(r41b.y-r41a.y)>0.01&&!!r41b.r&&r41b.atA&&r41b.used&&r41b.objs&&r41b.hits>=1,[r41a,r41b]);
+  await apRel();
   await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
   }
   /* 6c. review R43: a late match is not applied to an edit that a Find mark points into (the marked characters would move off the mark); the result stays cached */
@@ -5733,9 +5734,26 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const r43a=await apSt();
   await apRel();await pAP.waitForTimeout(500);
   const r43b=await apSt();
-  const r43c=await eAP(()=>({cached:[...__fx.FontMatch.cache.values()].some(r=>r.ok)}));
-  ok('font match review R43: a late match waits out an edit with a Find mark pointing into it: no Closest font step, the font is unchanged, the result stays cached',!r43a.b&&!r43b.b&&r43b.label==='R43 mark'&&r43b.undo===r43a.undo&&r43c.cached,[r43a,r43b,r43c]);
+  const r43c=await eAP(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='text');return {cached:!!o&&!!__fx.FontMatch.cache.get(__f.App.docId+'|'+o.pfk)?.ok};});
+  ok('font match review R43: a late match skips an edit with a Find mark pointing into it: no Closest font step, the font is unchanged, the result stays cached',!r43a.b&&!r43b.b&&r43b.label==='R43 mark'&&r43b.undo===r43a.undo&&r43c.cached,[r43a,r43b,r43c]);
   await eAP(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(x=>x.id!=='r43mark');});
+  await apHold(false);
+  }
+  /* 6d. review R45: a match that arrives while an edit a Find mark points into is open again (reopened, not from the PDF) is not applied either */
+  if(await apOpen('boldreg')){
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text');f.History.push('R45 mark');p.objs.push({id:'r45mark',type:'redact',x:o.x,y:o.y,w:20,h:10,rot:0,txt:'X',ot:[o.id,0,1,o.text.slice(0,1)]});f.objsChanged(p);});
+  const r45p=await apSt();
+  await eAP(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');__fi.TextEdit.start(o,p,{caret:String(o.text||'').length});});await pAP.waitForTimeout(300);
+  const r45a=await apSt();
+  await apRel();
+  const r45b=await apSt();
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const r45c=await apSt();
+  ok('font match review R45: a match that arrives while an edit with a Find mark pointing into it is open again is not applied: its font is unchanged, and closing the editor leaves no step',!r45p.b&&r45a.open&&r45b.open&&!r45a.b&&!r45b.b&&r45b.pf===r45p.pf&&!r45c.open&&!r45c.b&&r45c.label==='R45 mark'&&r45c.undo===r45p.undo,[r45p,r45a,r45b,r45c]);
+  await eAP(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(x=>x.id!=='r45mark');__f.objsChanged(p);});
   await apHold(false);
   }
   /* 7. a line in two fonts: the narrowed edit gets the match of the font its letters were in */
