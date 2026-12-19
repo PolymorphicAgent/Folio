@@ -419,7 +419,7 @@ const FontMatch={
       if(!this.canAuto(o)) return false;
       if(open&&(S.fontSet||styleKey(o)!==S.style0)) return false;/* the session was restyled: the match is only cached */
     }
-    const b0=baselineOf(o,0),inlOk=!!o.inl&&o.inl===inlKey(o),sg=x=>[x.font||'',x.tw||'',!!x.bold,!!x.italic,x.pf?.ln||''].join('|'),s0=sg(o);
+    const b0=baselineOf(o,0),inlOk=!!o.inl&&o.inl===inlKey(o),atA=!!o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01,sg=x=>[x.font||'',x.tw||'',!!x.bold,!!x.italic,x.pf?.ln||''].join('|'),s0=sg(o);
     if(how==='pick'&&open) S.fk0??=fontKey(o);
     const r=this.mutate(o,m,how);
     if(how==='auto'&&sg(o)===s0) return false;
@@ -427,7 +427,9 @@ const FontMatch={
     /* the baseline stays where the line's is: a new family's ascent and descent would move the text */
     const [dx,dy]=rotVec(0,b0-baselineOf(o,0),o.rot||0);
     o.x+=dx;o.y+=dy;
-    if(inlOk){o.inl=inlKey(o);o.inlS=styleKey(o);o.inlA=[o.x,o.y];}
+    if(inlOk){o.inl=inlKey(o);o.inlS=styleKey(o);}
+    /* an edit still at its place in its line (Find splices it into its hole: Find.pageData) takes its anchor along */
+    if(inlOk||atA) o.inlA=[o.x,o.y];
     if(open){
       if(how==='pick') S.fontSet=true;else S.style0=styleKey(o);
       TextEdit.style();
@@ -506,6 +508,7 @@ const FontMatch={
       this.pend.delete(id);
       const f=this.find(id),m=e.res.rows[0];
       if(!f||!m) continue;
+      if(f.p.objs.some(x=>x.type==='redact'&&x.ot?.[0]===id)) continue;/* text in it is marked for redaction by its characters: a late match would move them off the mark (the result stays cached) */
       /* a kept middle's ends stay the PDF's: a match that would change its width by more than keepLine allows is only cached */
       if(f.o.kl){
         const c=JSON.parse(JSON.stringify(f.o));

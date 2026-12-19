@@ -375,12 +375,14 @@ The re-review of round 6 (C:/Users/peter/.claude/projects/C--Users-peter-Documen
 The release review of 44c3c73, main merged in (C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v170_release_review.json), found that the 13 edit-colour rows fail in mode 5 (R40: a wrapper on window can't see a module's function); a font match moves an edit off its Find anchor, o.inlA (R41, found in three areas); v1.7.2's and v1.9.0's sections run with matching on, because their pages come from b.newContext (R42); a late match can move marked words off their mark (R43, nit); and docs are stale (R44). The findings and the main session's decisions are in its scratchpad file rv170_r8_fixes.md (a copy is in helpers/). The failing mode 5 run is the scratchpad's v170rel-b5.log.
 - [x] R40 the `charColors.s` seam, `charColors` in page.py's __fx line, ecEdit reads `__fx.charColors.s`; testing.md line 51; part 2 in mode 5: the 13 rows pass
 - [x] R42 b.newContext wrapped in the head; the row in cxEtf's section (fails on 44c3c73); line 29's comment and testing.md line 14
-- [ ] R41 FontMatch.apply takes o.inlA along for an edit at its anchor; the Find row (fails on 44c3c73); text-and-fonts.md's Applying bullet
-- [ ] R43 lateRun skips an edit a Find mark points into; the row (fails without the line); text-and-fonts.md
+- [x] R41 FontMatch.apply takes o.inlA along for an edit at its anchor; the Find row (fails on 44c3c73); text-and-fonts.md's Applying bullet
+- [x] R43 lateRun skips an edit a Find mark points into; the row (fails without the line); text-and-fonts.md
 - [ ] R44 status.md line 67, the roadmap's As built for v1.7.0, the decisions.md sub-bullet, extending.md line 118, files.md's streams.js and text.js rows, CLAUDE.md's docs map
 - [ ] Suites: unit 1038, server 64, browser in full in mode 3 and part 2 in mode 5; testing.md's counts
 
 - Done, round 8 group A (R40, R42): charColors.s seam (streams.js), charColors in page.py's __fx, ecEdit reads __fx.charColors.s (no window wrapper); part 2 in mode 5: 897 passed, 0 failed (the 13 edit-colour rows pass; they failed with s:null on 44c3c73). b.newContext wrapped in smoke.js's head and a row in cxEtf's section; part 1 mode 3: 640 passed; with the newContext wrapper removed in a scratch edit the row fails (639 passed, 1 failed). testing.md lines 14 and 51.
+
+- Done, round 8 group B (R41, R43): apply records atA before the change and moves o.inlA along when inlOk or atA; lateRun skips an edit a Find mark points into; two rows after the keepLine block (6b, 6c). Both fail on 44c3c73's fontmatch.js (R41: used false, no hits, anchor off by 0.16 pt; R43: late step applied); with the fix part 2 in mode 3: 899 passed, 0 failed; unit 1038. text-and-fonts.md's Applying bullet updated.
 
 ## Next step
 Review round 8 (the fix round workflow): group A (R40, R42), then group B (R41, R43), then group C (R44), then the suites. After it: the round's re-review, the release suites in both modes, the main session's browser check (v170pw.mjs), merge_prep and the release commits.
