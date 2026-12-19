@@ -2009,7 +2009,9 @@ LATER.push((async()=>{
   {const R=RR({pg:{F1:fm('F1',null,null,()=>null)}}),W=optWalk({ops:ops('/F1 Do'),res:'pg'},R),W2=optWalk({ops:null,res:'pg'},R);
    ok('optWalk: a form that can’t be read, or a page that can’t, is bad (unreadable)',W.bad==='unreadable'&&W2.bad==='unreadable');}
   {const R=RR({pg:{Im1:img('i1')}});R.uu=2;const W=optWalk({ops:ops('72 0 0 72 0 0 cm /Im1 Do'),res:'pg'},R);
-   ok('optWalk: the page’s UserUnit is in the resolution',near(W.uses.get('i1')[0][0],150));}}
+   ok('optWalk: the page’s UserUnit is in the resolution',near(W.uses.get('i1')[0][0],150));}
+  {const R=RR({pg:{F1:fm('F1',[2,0,0,1,0,0],'fr','72 0 0 72 0 0 cm /Im1 Do')},fr:{Im1:img('i1')}}),W=optWalk({ops:ops('0.70710678 0.70710678 -0.70710678 0.70710678 0 0 cm /F1 Do'),res:'pg'},R);
+   ok('optWalk: a form’s matrix goes before the caller’s turn, not after it (a turned page and a stretched form: 150 by 300 ppi, not 190 by 190)',near(W.uses.get('i1')[0][0],150,0.01)&&near(W.uses.get('i1')[0][1],300,0.01),[...W.uses]);}}
  // what qualifies
  {const jp=o=>({sof:0xC0,w:100,h:80,comps:3,prec:8,adobe:null,exif:[],icc:[],...o}),QB=o=>({subtype:'Image',w:100,h:80,bpc:8,cs:'DeviceRGB',filter:['FlateDecode'],parms:null,...o}),why=o=>{const r=optQual(o);return r.ok?'ok':r.why;};
   const bad=(name,o)=>ok('optQual: '+name+' is left alone',why(o)!=='ok',optQual(o));

@@ -202,6 +202,8 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 1a: src/optimize.js's pure block (D1, D9), registered in build_harness after math.js, 122 unit rows (1160 passed, 0 failed in `npm run unit`; real-file rows ran in the venv). Page.py's `__fD` line holds only the names that exist so far (add Dl, Shrink, dlCheck etc. names in later steps: 1b adds `Dl,Shrink,splitMenu,splitById`, and `mkimgs` import line comes with 2a). Rows shown failing by mutation: `>=` for the threshold (optSize rows), the inert edges removed (optTaint structure/outline row), unsigned sums in pngPredict (signed-sum row), max instead of min in optNeed (3 rows).
 
+1a check (independent): read the pure block against D1 to D9 and found no fault in it; the walker rows used only commuting matrices, so a swapped `mmul(x.m,C)` passed. Added a row (a turned page, a stretched form: 150 by 300 ppi), which fails with the order swapped (1161 passed, 1 failed) and passes unmutated. Also saw the optTaint rows fail without the page stop in the closure (9 rows) and the jpegScan rows fail when the scan stops the scan early.
+
 ## Next step
 
 1b (the hooks and UI wiring).
