@@ -301,7 +301,9 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const I=PdfFonts.use(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
+    const I=PdfFonts.use(o);
+    s.fontSynthesis=I?'none':'';/* the PDF's own glyphs are never faux-bolded or slanted: bold and italic pick the fill-in's face */
+    const key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
@@ -391,8 +393,9 @@ function setTextProp(list,p,k,v,from){
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
+    if(o.pfk&&(k==='font'||k==='bold'||k==='italic')){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
     if(k==='font'){if(o.pf) o.pf0=o.pf;delete o.pf;delete o.tw;}/* another family: a standard font (pf0 remembers the PDF's, for the chooser) */
-    else if(o.pf&&(k==='bold'||k==='italic')){const t=PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
+    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
@@ -562,6 +565,7 @@ const TextEdit={
     if(!S) return;
     const {o,ta}=S,L=layoutText(o),s=ta.style;
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';s.fontSize=zpx(o.size);
+    s.fontSynthesis=PdfFonts.use(o)?'none':'';
     s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';s.textAlign=o.align||'left';
     s.whiteSpace=o.auto?'pre':'pre-wrap';ta.wrap=o.auto?'off':'soft';
     s.width=o.auto?`calc(100% + ${zpx(o.size)})`:'100%';
@@ -591,7 +595,7 @@ const TextEdit={
       Sel.clear({quiet:true});
       if(S.isNew){if(!History.drop(S.hist)){const k=History.undo.indexOf(S.hist);if(k>=0){History.undo.length=k;History.ui();}}/* later entries hold the empty box: cut back to before it */Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
+    if(!empty&&!S.extra&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },

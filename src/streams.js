@@ -1345,18 +1345,116 @@ function lineRefine(C,p,m){
     L.forEach((c,k)=>{c.x0=it.ux+it.w*acc/tot;acc+=w[k];c.x1=it.ux+it.w*acc/tot;});
   }
 }
-/* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
+/* ===== Edit colours (pure, unit-tested) =====
+   Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
+   reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
+/* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the page colour around the line, bg ([r,g,b]).
+   First what the character sits on. Its flat colours are counted: its columns and 4 px each side, every row, at 16 levels a
+   channel, a pixel only when its right neighbour has the same levels (an LCD fringe is one pixel wide). Of those at least a
+   quarter as common as the commonest, the commonest that isn't bg (within 24) and that the ink stands out from is the
+   background: S, the median of its pixels, is B, and P is the pixel that contrasts most with S (over 60) on the rows where S
+   shows. The ink must be darker than S and apart from bg (over 24): a highlight or fill is lighter than the text on it, while
+   a stroke wide enough to outnumber what surrounds it is darker than that, so a stroke is never taken for the background. A
+   colour less common than bg must also show in the character's inner columns: the first or last letter of a highlighted
+   word has page white beside it, a letter beside a highlight doesn't sit on it. Without such a colour, B is bg and P the
+   pixel that contrasts most with bg (over 60) in the columns. A P with a row neighbour of its own colour (within 6) is covered
+   in full across (a stroke wider than the LCD filter), so its colour is the ink's. Otherwise a window on P's row grows from P
+   to each side while the next pixel still contrasts with B (over 12) and doesn't start a flat run of another colour (two
+   neighbouring pixels within 6, more than 12 from P's colour), at most 6 pixels a side, inside the strip: whole strokes, and
+   not what they sit on. Per channel: sum is its ink over the window (only on P's side of B) and far its largest. top is the
+   largest sum, and D the largest far*top/sum over the channels with sum over 20% of top. Every channel with ink is B plus
+   D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
+   within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
+   contrasts. Known limits:
+   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; when the strongest letter of the word reads within 40 of black, an edit takes that letter's colour (for black text black or a near-black within 40 of it, such as #1f1512 at 50%; for dark navy, green, red or grey the word's darkest reading, which can be one letter misread darker in another hue), so a dark letter of another colour inside a black word (dark grey, a dark teal or dark red initial) takes black; words further from black keep the lighter reading.
+   (2) Text lighter than the highlight, fill or box it sits on (light grey on yellow, mid grey on a saturated marker, white on a dark badge only as wide as the words, light text on a highlight on a dark page) comes out wrong, usually darker or in the fill's hue.
+   (3) A rule, underline or box edge of another colour inside the line's height can take over when it contrasts with the page more than the text does, whether it touches the text or not.
+   (4) A highlight that covers less than about half the line's height is often missed, and text on it reads as a mix of the two.
+   (5) A background that changes across the line's height (a gradient) can tint thin text below 100%.
+   (6) At very small zooms (about 50%), glyphs are too faint to recover the exact colour. */
+function inkColor(d,W,H,x0,x1,bg){
+  const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
+  const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
+  if(a1<=a0) return null;
+  const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+  const all=[...Array(H).keys()],lum=c=>0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+  const pick=(B,ys)=>{let r=null,bd=60;for(let x=a0;x<a1;x++) for(const y of ys){const dd=dist(px(at(x,y)),B);if(dd>bd){bd=dd;r={x,y,c:px(at(x,y))};}}return r;};
+  const flat=(x,y)=>{const c=px(at(x,y));return (x>0&&dist(px(at(x-1,y)),c)<=6)||(x<W-1&&dist(px(at(x+1,y)),c)<=6);};
+  const bins=new Map(),qa=k=>(d[k]>>4)<<8|(d[k+1]>>4)<<4|d[k+2]>>4;
+  for(let y=0;y<H;y++) for(let x=n0;x<n1-1;x++){const k=at(x,y),q=qa(k);if(qa(k+4)!==q) continue;let e=bins.get(q);if(!e) bins.set(q,e={k:[],s:[0,0,0],in:0});e.k.push(k);e.s[0]+=d[k];e.s[1]+=d[k+1];e.s[2]+=d[k+2];if(x>a0&&x<a1-1) e.in++;}
+  const L=[...bins.values()].sort((p,q)=>q.k.length-p.k.length);
+  let B=bg,P=pick(bg,all),S=null,page=false;
+  for(const e of L){
+    if(e.k.length<0.25*L[0].k.length) break;
+    if(dist(e.s.map(v=>v/e.k.length),bg)<=24){page=true;continue;}
+    if(page&&e.in<0.15*e.k.length) continue;
+    const c=[0,1,2].map(j=>{const v=e.k.map(k=>d[k+j]).sort((p,q)=>p-q);return v[v.length>>1];});
+    const ys=all.filter(y=>{for(let x=n0;x<n1;x++) if(dist(px(at(x,y)),c)<=24) return true;return false;}),Q=pick(c,ys);
+    if(Q&&dist(Q.c,bg)>24&&lum(c)>lum(Q.c)){S=c;B=c;P=Q;break;}
+  }
+  if(!P) return null;
+  let res;
+  if(flat(P.x,P.y)) res=P.c;
+  else{
+    const y=P.y,fl=(x,s)=>{const o=x+s;return o>=0&&o<W&&dist(px(at(x,y)),px(at(o,y)))<=6&&dist(px(at(x,y)),P.c)>12;};
+    const sg=[0,1,2].map(c=>Math.sign(P.c[c]-B[c])),sum=[0,0,0],far=[0,0,0],ct=x=>dist(px(at(x,y)),B);
+    let lo=P.x,hi=P.x;
+    while(P.x-lo<6&&lo>0&&ct(lo-1)>12&&!fl(lo-1,-1)) lo--;
+    while(hi-P.x<6&&hi<W-1&&ct(hi+1)>12&&!fl(hi+1,1)) hi++;
+    for(let x=lo;x<=hi;x++){const k=at(x,y);for(let c=0;c<3;c++){const e=sg[c]*(d[k+c]-B[c]);if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}}}
+    const top=Math.max(...sum);
+    let D=0;
+    for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
+    res=[0,1,2].map(c=>{const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-B[c]:B[c]):0;return B[c]+sg[c]*e;});
+  }
+  if(S){const Q=pick(S,all);if(Q&&dist(res,S)<0.5*dist(Q.c,S)) res=Q.c;}
+  return hex(res);
+}
+/* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
+   non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
+   Small text near black: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a
+   lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
+   size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
+   the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
+   from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black or a near-black within 40
+   of it for black text, the word's own darkest reading (it can be one letter misread darker in another hue) for dark navy,
+   green, red or grey text. Words further from black keep each letter's reading. */
+function editColorAt(t0,a,b,cols,bg,em){
+  const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
+  let i=-1;
+  for(let j=a;j<n-b&&i<0;j++) if(ok(j)) i=j;
+  for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
+  for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
+  if(i<0) return null;
+  return (bg&&em<12&&thinBlack(t0,i,cols,bg))||cols[i];
+}
+/* the strongest colour of the word around character i (a hex string) when character i reads as a lighter version of it, else null */
+function thinBlack(t0,i,cols,bg){
+  const h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
+  let s=i,e=i;
+  while(s>0&&!/\s/.test(t0[s-1])) s--;
+  while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
+  let N=null,nh=null,nd=-1;
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
+  if(!N||Math.max(...N)>40) return null;
+  const C=h(cols[i]),t=[];
+  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return null;}
+  if(!t.length) return null;
+  const lo=Math.min(...t),hi=Math.max(...t);
+  return lo>=0.55&&hi<=1.1&&hi-lo<=0.35?nh:null;
+}
+/* ===== end of edit colours ===== */
+/* Each character's color, from the page image before the edit hides it (inkColor); null for a space */
 function charColors(v,l,C){
   const c=v?.canvas;
   if(!c||!C.length) return null;
-  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
+  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)-7),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)+7),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
   if(X1<=X0||Y1<=Y0) return null;
+  charColors.s=s;/* the scale read last: the edit colour rows read it through __fx (a module page can't wrap this function) */
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  return C.map(ch=>{
-    let best=null,bd=60;
-    for(let x=Math.max(0,Math.floor(ch.x0*s)-X0);x<Math.min(W,Math.ceil(ch.x1*s)-X0);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;best=[d[k],d[k+1],d[k+2]];}}
-    return best?hex(best):null;
-  });
+  const r=C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
+  r.bg=bg;r.em=l.size*s;
+  return r;
 }
 {
   const er1=editRuns;
@@ -1389,7 +1487,8 @@ function keepLine(o,p,t0){
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
   const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
   let mid=t1.slice(a,t1.length-b);
-  const PF=PdfFonts.load(p.src,it?.font,m.page),wOf=x=>PF&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,st)):Measure.w(x,st);
+  const PF=PdfFonts.load(p.src,it?.font,m.page),mf=typeof FontMatch!=='undefined'?FontMatch.keepSt(o,it?.font,m.page):null,sw=mf?{...st,...mf}:st;/* the middle's letters the PDF font lacks are measured in the font the closest match will give them (fontmatch.js) */
+  const wOf=x=>PF&&!mf?.whole&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,sw)):Measure.w(x,sw);
   const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?wOf(mid):0;
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
@@ -1398,9 +1497,10 @@ function keepLine(o,p,t0){
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
-  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:editColorAt(t0,a,b,cols,cols.bg,cols.em)||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
+  if(b) o.kl=1;else delete o.kl;/* the line's end stays the PDF's: a font match must not change this edit's width much (fontmatch.js) */
   PdfFonts.adopt(o,p.src,it?.font,m.page);/* the characters it replaces were in that font */
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});

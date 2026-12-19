@@ -74,6 +74,7 @@ src = src.replace('window.__f={', 'window.__fm={mRefit,mAbs,mScaleAbout,mNF,mLeg
 src = src.replace('window.__f={', 'window.__f={FormNames,fieldNames,PageClip,', 1)  # v1.5.1 page clipboard: its own names
 src = src.replace('window.__f={', 'window.__f={coveredChars,coveredOf,coverText,quadsOf,textQuads,cutRanges,selRange,markRange,', 1)  # v1.7.2 covered text: its own names
 src = src.replace('window.__f={', 'window.__fM={Backup,MathPrefs,MathEdit,MathPrev,MathJaxLoad,MathCache,mathFor,mathSegs,mathOpenAt,mathWiden,mathKey,mathActual,mathActualHex,mjClean,mjTree,mjPaint,refitMath,MJ_V,MATHJAX_URLS,svgPathOps};'+chr(10)+'window.__f={', 1)  # v1.9.0 inline LaTeX: its own names
+src = src.replace('window.__f={', 'window.__fx={FontMatch,fmKey,fmPick,fmBlur,fmJaccard,fmScore,fmRank,fmCoarse,fmWord,fmPct,FM_WORDS,FM_FLOOR,charColors};'+chr(10)+'window.__f={', 1)  # v1.7.0 font matching: its own line
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter
@@ -85,6 +86,22 @@ for n, l in enumerate(['The quick brown fox jumps over the lazy dog near the riv
     c.drawString(72, H - 130 - n * 16, l)
 c.textAnnotation('Please double-check these numbers.', Rect=(400, H - 140, 420, H - 120), relative=0)
 c.showPage(); c.setFont('Helvetica', 12); c.drawString(72, H - 90, 'Second page text.'); c.save()
+# v1.7.0 edit colours: black text with one red word (an edit in the middle of a line keeps the ink colour, not an anti-aliasing fringe)
+c = canvas.Canvas(os.path.join(D, 'editcolor.pdf'), pagesize=letter); c.setFont('Helvetica', 13)
+c.drawString(72, H - 100, 'Revenue grew twelve percent compared with the same period last year.')
+c.drawString(72, H - 160, 'The alert word is '); c.setFillColorRGB(0.8, 0, 0); c.drawString(72 + c.stringWidth('The alert word is ', 'Helvetica', 13), H - 160, 'colored'); c.setFillColorRGB(0, 0, 0)
+c.drawString(72 + c.stringWidth('The alert word is colored', 'Helvetica', 13), H - 160, ' here today.');
+c.setFillColorRGB(0.5, 0.5, 0.5); c.drawString(72, H - 220, 'ill will fill hill'); c.setFillColorRGB(0, 0, 0)  # grey text full of tight pairs of stems
+c.drawString(72, H - 260, 'lilt is the first word')  # a thin first letter
+def hl(y, pre, word, post, grey):  # a word on a yellow rectangle that covers only the text height, so the line's ring stays page white
+    x = 72 + c.stringWidth(pre, 'Helvetica', 13); w = c.stringWidth(word, 'Helvetica', 13)
+    c.setFillColorRGB(1, 1, 0); c.rect(x, y - 0.21 * 13, w, 0.93 * 13, fill=1, stroke=0)
+    c.setFillColorRGB(0, 0, 0); c.drawString(72, y, pre)
+    c.setFillColorRGB(*grey); c.drawString(x, y, word)
+    c.setFillColorRGB(0, 0, 0); c.drawString(x + w, y, post)
+hl(H - 300, 'A ', 'highlighted', ' word sits here.', (0, 0, 0))
+hl(H - 340, 'A grey ', 'marked', ' word here.', (0.5, 0.5, 0.5))
+c.save()
 c = canvas.Canvas(os.path.join(D, 'pages.pdf'))
 for n in range(1, 7):
     pw, ph = (H, W) if n == 4 else (W, H)
@@ -307,3 +324,4 @@ import mkstack; mkstack.unreadable(os.path.join(D, "unreadable.pdf")); mkstack.c
 mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.join(D, "gotos.pdf")); mkaudit.threads(os.path.join(D, "threads.pdf")); mkaudit.filler(os.path.join(D, "filler4.pdf")); mkaudit.splitf(os.path.join(D, "splitf.pdf")); mkaudit.acts(os.path.join(D, "acts.pdf")); mkaudit.insform(os.path.join(D, "insform.pdf")); mkaudit.plain3(os.path.join(D, "plain3.pdf")); mkaudit.eraser_fc(os.path.join(D, "erase-fc.pdf"))
 import mkcrink; mkcrink.make(D)  # ink as Chrome saves it (crink.pdf, crink.json)
 import mkmeasure; mkmeasure.make(D)  # the PDF's own lines as snap targets (lines.pdf, lines.json)
+import mkfontmatch; mkfontmatch.make(D)  # font matching's fixtures (fm-*.pdf; v1.7.0)

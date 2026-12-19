@@ -26,6 +26,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
 (async()=>{
   const b=await PW[BN].launch(BN==='firefox'&&E.FIREFOX?{executablePath:E.FIREFOX}:{}),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
+  /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch; a wrapper of b.newPage and b.newContext, so pages opened either way get it), and the font matching sections clear it */
+  {const npM=b.newPage.bind(b),ncM=b.newContext.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};b.newContext=async(...a)=>{const c=await ncM(...a);await c.addInitScript(offM);return c;};await pg.addInitScript(offM);}
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
   const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
@@ -736,6 +738,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fcEtf.setFiles(path.join(process.argv[2],'test.pdf'));
   await pEtf.waitForFunction(()=>__f.App.pages.length===2);
   await pEtf.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  ok('font matching is off in pages opened through b.newContext (the older sections count undo steps)',await eEtf(()=>window.__folioNoMatch===true));
   await pEtf.click('#desk',{position:{x:5,y:5}});await pEtf.keyboard.press('Control+0');await wEtf(600);
   const linEtf=t=>eEtf(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
     return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
@@ -4845,6 +4848,59 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [dl22]=await Promise.all([p15.waitForEvent('download',{timeout:30000}),p15.click('#top [data-act="save"]')]);
   const f22=path.join(D7,'code-edited.pdf');await dl22.saveAs(f22);const F22=facts(f22,{find:['import','numpy']});
   ok('saved, the line keeps its own words and only the changed letter is new',F22.found?.includes('import')&&!F22.found?.includes('numpy')&&/import/.test(F22.text?.[0])&&/nump/.test(F22.text?.[0])&&/z/.test(F22.text?.[0])&&!/numpy/.test(F22.text?.[0]),[F22.found,F22.text?.[0]]);
+  /* ----- (R20) An edit in the middle of a line takes the line's ink colour, not an anti-aliasing fringe of its first letter ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const pEC=await b.newPage({viewport:{width:1400,height:900}});
+  pEC.on('pageerror',e=>errs.push(e.message));
+  await pEC.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await pEC.goto('http://127.0.0.1:'+HP+'/index.html');await pEC.waitForFunction(()=>window.__f);
+  const [fcEC]=await Promise.all([pEC.waitForEvent('filechooser'),pEC.click('#hmain .tile[data-act="open"]')]);
+  await fcEC.setFiles(path.join(D7,'editcolor.pdf'));
+  await pEC.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
+  const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour, the zoom and the canvas scale charColors read */
+    /* the canvas is redrawn at the row's own zoom first: a quarter of it, then the zoom itself (PageView.needs() keeps a canvas up to twice too large), so the read scale is the row's zoom whatever the rows before did */
+    await pEC.evaluate(z=>{__fx.charColors.s=null;__f.setZoom(z/4);},zoom);
+    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-(z/4)*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});/* the quarter-zoom canvas is drawn (a slow paint is caught: sOk flags the row then) */
+    await pEC.evaluate(z=>__f.setZoom(z),zoom);
+    await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});await pEC.waitForTimeout(300);/* caught too: a canvas left at another scale fails its row by name through sOk */
+    const cp=await pEC.evaluate(async([rx,at])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(rx).test(l.text));return l&&{x:r.left+(l.ux0+at)*z,y:r.top+(l.uy-0.3*l.size)*z,z};},[rx,at]);
+    await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
+    await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);
+    await pEC.keyboard.press('Control+a');await pEC.keyboard.type(typed);await pEC.keyboard.press('Escape');await pEC.waitForTimeout(1200);
+    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:__fx.charColors.s,dpr:devicePixelRatio};});/* s: the canvas scale charColors read before the edit */
+    await pEC.keyboard.press('Control+z');await pEC.waitForTimeout(500);
+    return {...r,z:cp.z,sOk:!!r&&r.s!=null&&Math.abs(r.s-zoom*r.dpr)<0.02};};/* sOk: the canvas charColors read was at the row's own scale */
+  const ECZ=+(process.env.FOLIO_ECZ||0.71);/* the zoom: about the fit zoom at 1400 px, where the old code took a fringe colour */
+  const ecDark=c=>{const v=(c||'#ffffff').match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));return {max:Math.max(...v),spread:Math.max(...v)-Math.min(...v),v};};
+  const ec1=await ecEdit('^Revenue',80,'Revenue grew twenty percent compared with the same period last year.',ECZ),d1=ecDark(ec1.color);
+  ok('edit colours: a mid-word edit of black text (twelve to twenty) is black, not a dark fringe colour',(d1.max<=40&&d1.spread<=24)&&ec1.sOk,[ec1,d1]);
+  const ec2=await ecEdit('^Revenue',80,'Revenue grew twelve, percent compared with the same period last year.',ECZ),d2=ecDark(ec2.color);
+  ok('edit colours: a comma inserted before a space takes the black of the letter before, not a light colour',(d2.max<=40&&/,/.test(ec2.text||''))&&ec2.sOk,[ec2,d2]);
+  const ec3=await ecEdit('^The alert',115,'The alert word is colered here today.',ECZ),d3=ecDark(ec3.color);
+  ok('edit colours: an edit inside a red word keeps it red',(d3.v[0]>=160&&d3.v[1]<=60&&d3.v[2]<=60)&&ec3.sOk,[ec3,d3]);
+  const ec3b=await ecEdit('^The alert',115,'The alert word is colered here today.',1),d3b=ecDark(ec3b.color);/* at zoom 1 the old code gave #ff0000 */
+  ok('edit colours: an edit inside a dark red word (204,0,0) is that red, not the full red #ff0000 (R between 185 and 225)',(d3b.v[0]>=185&&d3b.v[0]<=225&&d3b.v[1]<=40&&d3b.v[2]<=40)&&ec3b.sOk,[ec3b,d3b]);
+  const ec4=await ecEdit('^ill will',40,'ill wilt fill hill',ECZ),d4=ecDark(ec4.color);
+  ok('edit colours: an edit of a letter in a tight pair of grey stems (will to wilt) is grey, not a hue',(d4.spread<=16&&d4.v.every(x=>Math.abs(x-128)<=24))&&ec4.sOk,[ec4,d4]);
+  const ec5=await ecEdit('^lilt is',40,'list is the first word',1),d5=ecDark(ec5.color);
+  ok('edit colours: an edit near the line\'s first, thin letter (lilt to list) is black',(d5.max<=40)&&ec5.sOk,[ec5,d5]);
+  const ec6=await ecEdit('^lilt is',3,'silt is the first word',1),d6=ecDark(ec6.color);
+  ok('edit colours: an edit of the line\'s first, thin letter (lilt to silt) is black',(d6.max<=40)&&ec6.sOk,[ec6,d6]);
+  const ec7=await ecEdit('^A highlighted',40,'A highlighter word sits here.',ECZ),d7=ecDark(ec7.color);
+  ok('edit colours: an edit of black text on a yellow highlight (highlighted to highlighter) is black, not yellow',(d7.max<=40)&&ec7.sOk,[ec7,d7]);
+  const ec32a=await ecEdit('^A highlighted',40,'A higxlighted word sits here.',ECZ),d32a=ecDark(ec32a.color);
+  ok('edit colours: replacing the second h of a highlighted word (black on yellow) gives black',(d32a.max<=40)&&ec32a.sOk,[ec32a,d32a]);
+  const ec7b=await ecEdit('^A highlighted',40,'A highlighter word sits here.',1),d7b=ecDark(ec7b.color);
+  ok('edit colours: the same at zoom 1 is black',(d7b.max<=40)&&ec7b.sOk,[ec7b,d7b]);
+  /* (R32) letters that the older inkColor got wrong: black on the highlight where the first 'h' beside it fooled round 4's code (second 'h'), where round 3's did (first 'i' at zoom 1), and thin grey stems at zoom 1 without a reload (round 3 and 4: yellow) */
+  const ec32b=await ecEdit('^A highlighted',40,'A hxghlighted word sits here.',1),d32b=ecDark(ec32b.color);
+  ok('edit colours: replacing the first i of a highlighted word at zoom 1 gives black',(d32b.max<=40)&&ec32b.sOk,[ec32b,d32b]);
+  const ec32c=await ecEdit('^A grey marked',60,'A grey masked word here.',1),d32c=ecDark(ec32c.color);
+  ok('edit colours: replacing a letter of grey text on a yellow highlight at zoom 1, without a reload, gives grey',(d32c.v.every(x=>Math.abs(x-128)<=20)&&d32c.spread<=16)&&ec32c.sOk,[ec32c,d32c]);
+  const ec8=await ecEdit('^A grey marked',60,'A grey masked word here.',ECZ),d8=ecDark(ec8.color);
+  ok('edit colours: an edit of grey text on a yellow highlight (marked to masked) is grey, not yellow',(d8.v.every(x=>Math.abs(x-128)<=28)&&d8.spread<=24)&&ec8.sOk,[ec8,d8]);
+  await pEC.close();
   /* ----- More export: page images, the text, and every image ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p16=await b.newPage({viewport:{width:1400,height:900}});
@@ -5203,6 +5259,798 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* the font gate of the v1.4.1 sections after the rasterizer's: the colour and pixel rows (opacity's darkest pixel, the text box's yellow, the watermark's colours, the ink edges against the screen, pdfium's colour) need an emoji in colour (d0) and a plain Han character (d1); without them okPx skips, with one entry in the final 'skipped:' line (ToUnicode, codes, widths, goldens and the "?" note stay on) */
   const picGate=await e17(()=>__fp.picBitmap({d:String.fromCodePoint(0x1F600),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:12,rtl:false,kern:'none'})?.pieces?.[0]?.kind==='d0'&&__fp.picBitmap({d:String.fromCodePoint(0x4E2D),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:12,rtl:false,kern:'none'})?.pieces?.[0]?.kind==='d1');
   const okPx=(n,c,d)=>{if(picGate) ok(n,c,d);else if(!skips.includes('picture glyph colour and pixel checks (no emoji in colour or plain Han here)')) skips.push('picture glyph colour and pixel checks (no emoji in colour or plain Han here)');};
+  /* ----- Font matching (v1.7.0): the PDF's characters drawn and compared with each candidate font; the run, its cache and the test hooks (F9 measurements, 2a, 2b) ----- */
+  const pFM=await b.newPage({viewport:{width:1400,height:900}});pFM.on('pageerror',e=>errs.push('font matching: '+e.message));
+  await pFM.addInitScript(()=>{window.__folioNoMatch=false;});/* F5: the suite sets __folioNoMatch for the older sections; the font matching ones clear it */
+  const eFM=(f,a)=>pFM.evaluate(f,a);
+  await pFM.goto('http://127.0.0.1:'+HP+'/index.html');await pFM.waitForFunction(()=>window.__f&&window.__fx);
+  const fmGoogle=await eFM(async()=>{const r=[];for(const f of ['Arimo','Tinos','Cousine']) r.push((await document.fonts.load('16px '+f,'a')).length>0);return r.every(Boolean);});
+  if(!fmGoogle) skips.push('Font matching: Sans, Serif and Mono rows (Google Fonts not reachable here)');
+  /* a fixture that isn't there (a Windows font this machine lacks: page.py reports it) fails its rows by name and its block is skipped */
+  const fmMiss=new Set();
+  const fmHave=nm=>{
+    if(fs.existsSync(path.join(D7,'fm-'+nm+'.pdf'))) return true;
+    if(!fmMiss.has(nm)){fmMiss.add(nm);ok('font matching fixture fm-'+nm+'.pdf exists (page.py reports the missing font)',false);}
+    return false;
+  };
+  const fmOpen=async nm=>{
+    if(!fmHave(nm)) return false;
+    const home=await eFM(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pFM.waitForEvent('filechooser'),pFM.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-'+nm+'.pdf'));
+    await pFM.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pFM.waitForTimeout(500);
+    await pFM.click('#desk',{position:{x:5,y:5}});await pFM.keyboard.press('Control+0');await pFM.waitForTimeout(400);
+    await pFM.click('#rail [data-group="edit"]');
+    return true;
+  };
+  /* click a line of the page to start its edit (the first that starts with L, or the second line for '*'), and give the font's result once its run has ended */
+  const fmEdit=async L=>{
+    const pos=await eFM(async L=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=L==='*'?m.lines[1]:m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};},L);
+    if(!pos) return null;
+    await pFM.keyboard.press('e');await pFM.mouse.click(pos.x,pos.y);await pFM.waitForTimeout(300);
+    return pos;
+  };
+  const fmRes=()=>eFM(async()=>{
+    const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');
+    if(!o) return {edit:false};
+    const k=o.pfk,res=k?await X.wait(k):null;
+    return {edit:true,k,pf:!!o.pf,docId:__f.App.docId,runs:X.runs.size,res:res&&{n:res.n,letters:res.letters.join(''),ok:res.ok,ms:res.ms,rows:res.rows.map(r=>({c:r.c,b:r.b,i:r.i,id:r.id,name:X.name(r.c,r.b,r.i),score:r.score,worst:r.worst}))}};
+  });
+  /* each fixture's top match (F9's measurements: the best wrong candidates scored 0.71 to 0.75, the right ones 0.70 to 1.00, a symbol font 0.37) */
+  const fmTop=(c,bo,it)=>r=>r.c===c&&!!r.b===!!bo&&!!r.i===!!it;
+  const FMX=[['carlito',fmTop('carlito'),0],['carlitob',fmTop('carlito',1),0],['caladea',fmTop('caladea'),0],['calibri',fmTop('carlito'),0],['cambriab',fmTop('caladea',1),0],
+    ['arial',fmTop('arimo'),1],['arialbd',fmTop('arimo',1),1],['ariali',fmTop('arimo',0,1),1],['times',fmTop('tinos'),1],['boldreg',r=>r.c==='arimo'&&r.b,1],
+    ['helv',fmTop('arimo'),1],['timesstd',fmTop('tinos'),1],['courier',fmTop('cousine'),1],['cour',fmTop('cousine'),1],['consola',fmTop('cousine'),1],
+    ['dejavu',r=>['arimo','carlito'].includes(r.c)&&!r.b&&!r.i,0],['lm',r=>['tinos','caladea'].includes(r.c)&&!r.b&&!r.i,0]];
+  const fmGot={},fmIds=[],fmMs=[];
+  for(const [nm,pred,g] of FMX){
+    if(!fmHave(nm)) continue;
+    if(g&&!fmGoogle) continue;
+    await fmOpen(nm);
+    /* the heading is matched as the long line is: its edit starts the run, the long line's edit finds the result */
+    await fmEdit('Quality');const rh=await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(200);
+    await fmEdit('Quarterly');const rl=await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(200);
+    fmGot[nm]=rl;fmIds.push(rl.docId);if(rl.res) fmMs.push(rl.res.ms);
+    ok('font matching: '+nm+' matches the expected face (its top row)',!!rl.res&&rl.res.rows.length>0&&pred(rl.res.rows[0]),rl.res?.rows.map(r=>r.name+' '+r.score.toFixed(3)));
+    ok('font matching: '+nm+': the heading and the long line share one result (the font’s key, one run), the key has no subset tag',!!rh.k&&rh.k===rl.k&&!/^[A-Z]{6}\+/.test(rl.k)&&!!rh.res&&rh.res.rows[0].id===rl.res?.rows[0].id&&rl.runs===0,[rh.k,rl.k,rl.runs]);
+  }
+  if(fmGot.carlito){
+    const R=fmGot.carlito.res,top=R.rows[0];
+    ok('font matching: a right match scores high and the word says so (Carlito against its twin)',top.score>0.88&&R.rows.slice(1).every(r=>r.score<top.score-0.1)&&R.ok,R.rows.map(r=>r.score));
+    ok('font matching: eight telling letters are sampled in the picker’s order (a PDF font pfMake reads: the letters come from its characters)',R.n===8&&R.letters==='gRetkyMQ'&&fmGot.carlito.pf,R);
+  }
+  if(fmGot.carlitob) ok('font matching: the same shapes score 1 (Carlito Bold is the twin Folio holds), and the style comes from the scores',fmGot.carlitob.res.rows[0].score>0.99&&fmGot.carlitob.res.rows[0].b===true,fmGot.carlitob.res.rows[0]);
+  if(fmGot.courier) ok('font matching: Courier is a system font (no pfMake map): letters from the page’s text, Mono first, though its score is low',!fmGot.courier.pf&&fmGot.courier.res.n===8&&/^gRetky/.test(fmGot.courier.res.letters),fmGot.courier.res);
+  if(fmGot.helv) ok('font matching: non-embedded Helvetica is sampled through its system font, with letters taken from the text',!fmGot.helv.pf&&fmGot.helv.res.n===8&&fmGot.helv.res.rows[0].score>0.8,fmGot.helv.res);
+  ok('font matching: a run takes well under a second here ('+fmMs.join(', ')+' ms)',fmMs.length>5&&Math.max(...fmMs)<2000,fmMs);
+  console.log('font matching run times (ms, 8 samples, up to 20 candidates):',fmMs.join(' '));
+  /* the symbol font and the floor: a best of 0.37 is listed but never applied by itself */
+  if(fs.existsSync(path.join(D7,'fm-wingdings.pdf'))){
+    await fmOpen('wingdings');await fmEdit('*');const rw=await fmRes();await pFM.keyboard.press('Escape');fmIds.push(rw.docId);
+    ok('font matching: a symbol font gets rows but is under the floor (ok false)',!!rw.res&&rw.res.rows.length===5&&rw.res.ok===false&&rw.res.rows[0].score<0.45,rw.res&&rw.res.rows.map(r=>r.score));
+  }else ok('font matching fixture fm-wingdings.pdf exists',false);
+  /* Greek and Cyrillic: the twins lack the letters, so they score 0 there; a candidate never draws a letter in the browser's fallback */
+  await fmOpen('greek');await fmEdit('Quality');const rg=await fmRes();await pFM.keyboard.press('Escape');fmIds.push(rg.docId);
+  const gk=await eFM(async()=>{const X=__fx.FontMatch,C=await X.cands(['g','Σ','ж']),tw=C.find(x=>x.id==='carlito'),ar=C.find(x=>x.id==='arimo');
+    return {ids:C.map(x=>x.id),tw:['g','Σ','ж'].map(ch=>!!X.ctile(tw,ch).t),ar:ar&&['g','Σ','ж'].map(ch=>!!X.ctile(ar,ch).t)};});
+  ok('font matching: a twin has no tile for a Greek or Cyrillic letter (scores 0 there), a letter it has is drawn',JSON.stringify(gk.tw)==='[true,false,false]'&&(!fmGoogle||JSON.stringify(gk.ar)==='[true,true,true]'),gk);
+  ok('font matching: the Greek fixture’s line still gets a match (its sampled letters are the Latin ones, which the twins have)',!!rg.res&&rg.res.rows.length>0&&rg.res.rows[0].score>0.7,rg.res&&rg.res.rows.map(r=>r.name+' '+r.score.toFixed(2)));
+  /* both routes' advances: Courier's 600 units a letter, read by inverting its toUnicode map */
+  if(fs.existsSync(path.join(D7,'fm-courier.pdf'))){
+    await fmOpen('courier');
+    const cw=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],m=await __f.TextModel.get(p),ln=m.lines[1].font,font=m.page.commonObjs.get(ln),I=__f.PdfFonts.load(p.src,ln,m.page),S=X.samples(font,I,X.textOf(p.src,ln,p.id));return {sys:!!font.systemFontInfo,I:!!I,w:S.map(s=>s.w),ink:S.map(s=>s.t.reduce((a,v)=>a+v,0)>4)};});
+    ok('font matching: a system font’s advances are read from its widths (Courier: 0.6 em for each letter), every tile has ink',cw.sys&&!cw.I&&cw.w.length===10&&cw.w.every(w=>Math.abs(w-0.6)<1e-6)&&cw.ink.every(Boolean),cw);
+  }
+  /* the candidates: the three Google families, the twins and the user's fonts, each in the styles they really have; a face that doesn't load drops out */
+  await fmOpen('carlito');
+  const cd=await eFM(async()=>{
+    const X=__fx.FontMatch,ids=async()=>(await X.cands(['g','R'])).map(x=>x.id),all=await ids(),l0=document.fonts.load.bind(document.fonts);
+    const out={all};
+    document.fonts.load=(s,t)=>/Folio Carlito/.test(s)?Promise.resolve([]):l0(s,t);out.noCarlito=await ids();
+    document.fonts.load=(s,t)=>/Arimo/.test(s)?Promise.reject(new Error('offline')):l0(s,t);out.noArimo=await ids();
+    document.fonts.load=l0;return out;});
+  const cdTw=['carlito','carlito-b','carlito-i','carlito-b-i','caladea','caladea-b','caladea-i','caladea-b-i'];
+  ok('font matching: the candidates are the twins and the Google families, four styles each',cdTw.every(i=>cd.all.includes(i))&&(!fmGoogle||(['arimo','tinos','cousine'].every(f=>[f,f+'-b',f+'-i',f+'-b-i'].every(i=>cd.all.includes(i)))&&cd.all.length===20)),cd.all);
+  ok('font matching: a candidate whose load resolves empty is dropped (a stub for Carlito), and one whose load rejects too (Arimo, as when Google Fonts is offline)',!cd.noCarlito.some(i=>i.startsWith('carlito'))&&cd.noCarlito.includes('caladea')&&!cd.noArimo.some(i=>i.startsWith('arimo'))&&cd.noArimo.includes('carlito'),[cd.noCarlito,cd.noArimo]);
+  /* the user's own fonts are candidates in the styles the file has, and a change of the list drops the cache and the runs in progress (the generation) */
+  const dmB64=fs.readFileSync(E.font('DejaVuSansMono.ttf')).toString('base64');
+  const uf=await eFM(async b64=>{const X=__fx.FontMatch,u=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    const n0=X.cache.size,g0=X.gen;await __f.UserFonts.add([new File([u],'DejaVuSansMono.ttf')]);
+    const C=await X.cands(['g','R']);return {n0,g0,g1:X.gen,n1:X.cache.size,user:C.filter(x=>x.c.startsWith('u:')).map(x=>x.id+' '+X.name(x.c,x.b,x.i))};},dmB64);
+  ok('font matching: adding a font bumps the generation and clears the cache; the font is a candidate in the one style the file has, named by its family',uf.g1===uf.g0+1&&uf.n0>0&&uf.n1===0&&uf.user.length===1&&/DejaVu Sans Mono$/.test(uf.user[0]),uf);
+  /* the test hooks, and a run's identity */
+  await fmOpen('carlito');
+  await eFM(()=>{window.__folioNoMatch=true;});await fmEdit('Quarterly');
+  const nm1=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {pfk:o?.pfk,runs:X.runs.size,cached:X.cache.has(__f.App.docId+'|'+o?.pfk)};});
+  await pFM.waitForTimeout(500);
+  const nm2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {runs:X.runs.size,cached:X.cache.has(__f.App.docId+'|'+o.pfk)};});
+  ok('font matching: __folioNoMatch stops matching (no run, nothing cached), and the edit still has its key',nm1.pfk==='Carlito-Regular'&&nm1.runs===0&&!nm1.cached&&nm2.runs===0&&!nm2.cached,[nm1,nm2]);
+  await pFM.keyboard.press('Escape');await eFM(()=>{window.__folioNoMatch=false;});
+  await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const h1=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,res=await X.wait(k);return {done:!!res&&res.rows.length>0,cached:X.cache.has(__f.App.docId+'|'+k),held:X.held.length};});
+  const h2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');X.release();return {cached:X.cache.has(__f.App.docId+'|'+o.pfk),held:X.held.length,hold:X.hold};});
+  ok('font matching: a held result is computed but not delivered until release()',h1.done&&!h1.cached&&h1.held===1&&h2.cached&&h2.held===0&&!h2.hold,[h1,h2]);
+  await pFM.keyboard.press('Escape');
+  /* a result of an older generation is dropped when it is released */
+  if(await fmOpen('calibri')){await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const gn=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k;await X.wait(k);__f.UserFonts.changed();X.release();return {cached:X.cache.has(ck),held:X.held.length,runs:X.runs.size};});
+  ok('font matching: a run that finished before the candidates changed (a font added or removed) drops its result, and the run starts again under the new generation',!gn.cached&&gn.held===0&&gn.runs===1,gn);
+  await pFM.keyboard.press('Escape');await pFM.waitForTimeout(500);}
+  /* a run that is scored but held back when the user's fonts change restarts with its waiting edits (the old run's done resolves with rows); the open group follows the new run */
+  if(await fmOpen('calibri')){await eFM(()=>{__fx.FontMatch.hold=true;});await fmEdit('Quarterly');
+  const rs1=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),ck=__f.App.docId+'|'+o.pfk,old=X.runs.get(ck);await X.wait(o.pfk);
+    __f.UserFonts.changed();const r=X.runs.get(ck);return {fresh:!!r&&r!==old&&r.gen===X.gen&&r.waiting.some(w=>w[1]===o.id),state:(await X.state(o,__f.App.pages[0]))?.run===r};});
+  await eFM(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});await pFM.waitForTimeout(500);
+  await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');await X.wait(o.pfk);X.release();});await pFM.waitForTimeout(700);
+  const rs2=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {rows:document.querySelectorAll('.dlg .fp-fmr').length,empty:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),cached:X.cache.has(__f.App.docId+'|'+o.pfk),runs:X.runs.size,fm:o.fm||0,tw:o.tw||null};});
+  await eFM(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pFM.waitForTimeout(300);await pFM.keyboard.press('Escape');
+  ok('font matching: after the user’s fonts change, a held (already scored) run restarts with its waiting edit, the dialog’s group follows it and shows rows, and the result is cached',rs1.fresh&&rs1.state&&rs2.rows>0&&!rs2.empty.some(t=>/No close match/.test(t))&&rs2.cached&&rs2.runs===0,[rs1,rs2]);
+  }
+  /* the group asks again: the dialog is open on a run still loading its candidates (no hold) when the user's fonts change; the old run ends with null (its generation is gone) and the group must pick up the restarted one, not say "No close match found" */
+  if(fmGoogle&&await fmOpen('carlito')){
+    await eFM(()=>{const l0=document.fonts.load.bind(document.fonts);window.__fmL0=l0;window.__fmGate=null;
+      document.fonts.load=(s,t)=>/"Arimo"/.test(s)&&/normal 400 /.test(s)?new Promise(res=>{window.__fmGate=()=>res(l0(s,t));}):l0(s,t);});
+    try{
+      await fmEdit('Quarterly');
+      await eFM(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});await pFM.waitForTimeout(500);
+      const rt1=await eFM(()=>({gate:!!window.__fmGate,fm:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),rows:document.querySelectorAll('.dlg .fp-fmr').length}));
+      await eFM(()=>{document.fonts.load=window.__fmL0;__f.UserFonts.changed();});/* the restarted run loads for real; the old run is still waiting for its stubbed face */
+      await eFM(()=>window.__fmGate&&window.__fmGate());await pFM.waitForTimeout(1500);
+      const rt2=await eFM(()=>({fm:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),rows:document.querySelectorAll('.dlg .fp-fmr').length,runs:__fx.FontMatch.runs.size}));
+      ok('font matching: the group opened on a run still loading its candidates shows "Finding…", and when the user’s fonts change under it, it follows the restarted run and shows rows (not "No close match found")',rt1.gate&&rt1.fm.some(t=>/Finding/.test(t))&&rt1.rows===0&&rt2.rows>0&&!rt2.fm.some(t=>/No close match/.test(t))&&rt2.runs===0,[rt1,rt2]);
+    }finally{
+      await eFM(()=>{if(window.__fmL0) document.fonts.load=window.__fmL0;if(window.__fmGate) window.__fmGate();});
+      await eFM(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pFM.waitForTimeout(300);await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);
+    }
+  }
+  /* a candidate that only times out: the result is partial, never cached or applied by itself, early or late; one whose load fails is cached (it is not there) */
+  if(fmGoogle){
+    /* spies on deliver, autoApply and startRun count what a partial result reaches */
+    const fmSpyOn=()=>eFM(()=>{const X=__fx.FontMatch;window.__fmSpy={part:0,sr:0,last:null};X.__d0=X.deliver;X.__a0=X.autoApply;X.__s0=X.startRun;
+      X.deliver=function(r,res){if(res&&res.partial) window.__fmSpy.part++;return X.__d0.apply(this,arguments);};
+      X.autoApply=function(p,o,res){if(res&&res.partial) window.__fmSpy.part++;return X.__a0.apply(this,arguments);};
+      X.startRun=function(){window.__fmSpy.sr++;const r=X.__s0.apply(this,arguments);window.__fmSpy.last=r;return r;};});
+    const fmSpyOff=()=>eFM(()=>{const X=__fx.FontMatch;if(X.__d0){X.deliver=X.__d0;X.autoApply=X.__a0;X.startRun=X.__s0;delete X.__d0;delete X.__a0;delete X.__s0;}return window.__fmSpy||null;});
+    const fmOff=()=>eFM(()=>{const X=__fx.FontMatch;X.loadMs=5000;if(window.__fmL0) document.fonts.load=window.__fmL0;window.__fmL0=null;X.hold=false;});
+    const fmStall=(ms,re)=>eFM(([ms,re])=>{const X=__fx.FontMatch,l0=document.fonts.load.bind(document.fonts),R=new RegExp(re);window.__fmL0=l0;X.loadMs=ms;document.fonts.load=(s,t)=>/"Arimo"/.test(s)&&R.test(s)?new Promise(()=>{}):l0(s,t);},[ms,re]);
+    try{
+    if(await fmOpen('carlito')){
+      await fmSpyOn();await fmStall(300,' 700 ');
+      await fmEdit('Quarterly');
+      const pa=await eFM(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;
+        return {part:!!res&&res.partial===true,rows:res?.rows.length,cached:X.cache.has(ck),runs:X.runs.size,fm:o.fm||0,pf:!!o.pf,tw:o.tw||null};});
+      await pFM.keyboard.press('Escape');await pFM.waitForTimeout(400);
+      await eFM(()=>{__fx.FontMatch.hold=false;window.__fmSpy.sr=0;window.__fmSpy.last=null;});await fmEdit('Quarterly');
+      const pb=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,ck=__f.App.docId+'|'+k,r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return {runs:window.__fmSpy.sr,part:res?.partial===true,cached:X.cache.has(ck)};});
+      await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);
+      await fmOff();
+      await eFM(()=>{const l0=document.fonts.load.bind(document.fonts);window.__fmL0=l0;document.fonts.load=(s,t)=>/"Arimo"/.test(s)&&/ 700 /.test(s)?Promise.reject(new Error('offline')):l0(s,t);});
+      await fmEdit('Quarterly');
+      const pc=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o.pfk,res=await X.wait(k);return {part:res?.partial,cached:X.cache.has(__f.App.docId+'|'+k),ids:res?.rows.length};});
+      await pFM.keyboard.press('Escape');await fmOff();
+      const sp1=await fmSpyOff();
+      ok('font matching: a candidate that only timed out makes the result partial (rows, but not cached, no run left), and the next edit in that font starts exactly one new run',pa.part&&pa.rows>0&&!pa.cached&&pa.runs===0&&pb.runs===1&&pb.part&&!pb.cached,[pa,pb]);
+      ok('font matching: a candidate whose load fails is simply dropped, and the result is cached (offline)',pc.part===false&&pc.cached,pc);
+      ok('font matching: no partial result reached deliver or autoApply in those runs',!!sp1&&sp1.part===0,sp1);
+    }
+    /* boldreg (Arial Bold's glyphs under the name ArialMT) has no twin, so an automatic match is allowed, and its top row Arimo Bold would make the edit bold: a partial result (Arimo Italic stalls past loadMs, the top row loaded) must change nothing, in the open editor or after it closes */
+    if(await fmOpen('boldreg')){
+      await fmSpyOn();await fmStall(800,'italic 400 ');
+      await fmEdit('Quarterly');
+      const snap=()=>eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{sk:JSON.stringify(JSON.parse(__f.styleKey(o)).filter((_,i)=>i!==4)),/* without the colour: typing takes the colour of the pixels it keeps (R20) */pf:o.pf?JSON.stringify(o.pf.ln??true):null,fm:o.fm||0,tw:o.tw||null,font:o.font,b:!!o.bold,i:!!o.italic,fk:o.fk||null,pend:X.pend.size,auto:X.auto.has(o.id),can:X.canAuto(o)};});
+      const a0=await snap();
+      const ar=await eFM(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=await X.wait(o.pfk);return res&&{part:res.partial===true,ok:res.ok,top:res.rows[0]?.id,n:res.rows.length,cached:X.cache.has(__f.App.docId+'|'+o.pfk)};});
+      await pFM.waitForTimeout(300);
+      const a1=await snap();
+      await pFM.keyboard.press('Control+End');await pFM.keyboard.type('X');/* a kept edit, so a late apply would have something to change */
+      await pFM.keyboard.press('Escape');await pFM.waitForTimeout(1500);
+      const a2=await snap();
+      const sp2=await fmSpyOff();await fmOff();
+      const same=(x,y)=>!!x&&!!y&&['sk','pf','fm','tw','font','b','i','fk','pend','auto'].every(k=>x[k]===y[k]);
+      ok('font matching: a timed-out run in a font with no twin (boldreg: automatic matching is allowed, the top row Arimo Bold loaded) is partial, and its top row is not applied in the open editor',!!a0&&a0.can&&!!ar&&ar.part&&ar.ok&&ar.top==='arimo-b'&&!ar.cached&&same(a0,a1)&&a1.pend===0&&!a1.auto,[a0,ar,a1]);
+      ok('font matching: nor after the editor closes once the first run has ended (the adopt in keepLine starts a second, also partial, run, incidental here; nothing is applied late: the late path is the next block), and no partial result reached deliver or autoApply',same(a0,a2)&&a2.pend===0&&!a2.auto&&!!sp2&&sp2.part===0,[a0,a2,sp2]);
+    }
+    /* the editor closes while the run is still in cands(): ended() records the edit's sig, the partial result must not be applied late (lateRun) either */
+    if(await fmOpen('boldreg')){
+      await fmSpyOn();await fmStall(1500,'italic 400 ');
+      await fmEdit('Quarterly');
+      const snapL=()=>eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{sk:JSON.stringify(JSON.parse(__f.styleKey(o)).filter((_,i)=>i!==4)),pf:o.pf?JSON.stringify(o.pf.ln??true):null,fm:o.fm||0,tw:o.tw||null,font:o.font,b:!!o.bold,i:!!o.italic,fk:o.fk||null};});
+      await pFM.keyboard.press('Control+End');await pFM.keyboard.type('X');
+      await pFM.keyboard.press('Escape');
+      const l0=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=window.__fmSpy.last,u=__f.History.undo;return {running:!!r&&[...X.runs.values()].includes(r),sig:!!o&&X.sig.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null};});
+      const l0s=await snapL();
+      const lr=await eFM(async()=>{const r=window.__fmSpy.last;if(!r) return {missing:true};const res=await r.done;return res?{part:res.partial===true,top:res.rows[0]?.id}:{none:true};});
+      await pFM.waitForTimeout(1200);
+      const l1=await eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),u=__f.History.undo;return {pend:X.pend.size,auto:X.auto.has(o.id),ul:u.length,top:u.length?u[u.length-1].label:null,part:window.__fmSpy.part};});
+      const l1s=await snapL();
+      const sp3=await fmSpyOff();await fmOff();
+      const sameL=(x,y)=>!!x&&!!y&&['sk','pf','fm','tw','font','b','i','fk'].every(k=>x[k]===y[k]);
+      ok('font matching: the editor closed while the run was still going and its sig was recorded (precondition of the late-path row)',l0.running&&l0.sig,l0);
+      ok('font matching: a partial result (top row Arimo Bold) that ends after the editor closed is not applied late: the edit is unchanged, nothing pending or automatic, no new undo step, no partial result reached deliver or autoApply',l0.running&&l0.sig&&lr.part&&lr.top==='arimo-b'&&sameL(l0s,l1s)&&l1.pend===0&&!l1.auto&&l1.ul===l0.ul&&!/Closest font/.test(l1.top||'')&&l1.part===0&&!!sp3,[l0,lr,l1,l0s,l1s]);
+    }
+    }finally{await fmSpyOff();await fmOff();}
+  }
+  /* coverage of Arimo, Tinos and Cousine: the face's unicodeRange and the width in the candidate's own style; a letter it lacks is never drawn in the browser's fallback */
+  if(fmGoogle){
+    const cv=await eFM(async()=>{const X=__fx.FontMatch,L=['g','Σ','ж','中','あ','한','\u21C4'],C=await X.cands(L),ar=C.find(x=>x.id==='arimo'),ab=C.find(x=>x.id==='arimo-b-i'),co=C.find(x=>x.id==='cousine');
+      const has=x=>L.map(ch=>X.ctile(x,ch).t?'1':'0').join('');
+      const cj=['中','あ','한'],P=cj.map(ch=>({ch,t:__fx.fmBlur(X.tile(ch,'64px sans-serif')),w:1}));
+      const rows=C.filter(x=>!x.T).map(x=>({id:x.id,worst:0,score:__fx.fmScore(P,cj.map(ch=>X.ctile(x,ch))).score}));
+      return {ar:has(ar),ab:has(ab),co:has(co),max:Math.max(...rows.map(r=>r.score)),ok:__fx.fmRank(rows,5).ok};});
+    ok('font matching: Arimo, Tinos and Cousine have no tile for Han, Kana, Hangul or an arrow (the browser’s fallback is never drawn), and still have Latin, Greek and Cyrillic in every style',cv.ar==='1110000'&&cv.ab==='1110000'&&cv.co==='1110000',cv);
+    ok('font matching: a sample of letters no Google face has scores 0 for every one of them: no row above the floor, nothing applied',cv.max===0&&!cv.ok,cv);
+  }
+  /* the cache holds the documents that are open: a run's start prunes the rest */
+  for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
+  const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
+  await eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);
+  await pFM.waitForTimeout(300);
+  await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
+  const pr1=await eFM(()=>({keys:[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]),open:__f.Docs.list.map(d=>d.id)}));
+  ok('font matching: a run’s start drops the cache entries of documents that are no longer open',new Set(pr0).size>=3&&pr1.keys.length>0&&pr1.keys.every(i=>pr1.open.includes(i)),[new Set(pr0).size,pr1]);
+  await pFM.close();
+  /* an edit in a PDF printed by Chromium: its own subset font (Identity-H) is sampled and matches the face it was printed from */
+  if(!CHROMIUM) skips.push('Font matching: an edit in a PDF printed by Chromium (page.pdf)');else{
+    const cb64=fs.readFileSync(E.font('Carlito-Regular.ttf')).toString('base64');
+    {const pn=await b.newPage();await pn.setContent(`<!doctype html><style>@font-face{font-family:FMC;src:url(data:font/ttf;base64,${cb64})}body{margin:60px;font:20px FMC}</style><body><p>Quarterly Review: the Market grew by 12 percent, key results kept going.</p><p>Quality Report 2024</p>`);await pn.evaluate(()=>document.fonts.ready);fs.writeFileSync(path.join(D7,'fm-chrome.pdf'),await pn.pdf({format:'Letter',printBackground:true}));await pn.close();}
+    const pCh=await b.newPage({viewport:{width:1400,height:900}});pCh.on('pageerror',e=>errs.push('font matching: '+e.message));
+    await pCh.addInitScript(()=>{window.__folioNoMatch=false;});
+    await pCh.goto('http://127.0.0.1:'+HP+'/index.html');await pCh.waitForFunction(()=>window.__f&&window.__fx);
+    const [fcc]=await Promise.all([pCh.waitForEvent('filechooser'),pCh.click('#hmain .tile[data-act="open"]')]);await fcc.setFiles(path.join(D7,'fm-chrome.pdf'));
+    await pCh.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCh.waitForTimeout(500);
+    await pCh.click('#desk',{position:{x:5,y:5}});await pCh.keyboard.press('Control+0');await pCh.waitForTimeout(400);await pCh.click('#rail [data-group="edit"]');
+    const cpos=await pCh.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Quarterly'));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await pCh.keyboard.press('e');await pCh.mouse.click(cpos.x,cpos.y);await pCh.waitForTimeout(400);
+    const rc=await pCh.evaluate(async()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),k=o?.pfk,res=k&&await X.wait(k);return {k,pf:!!o?.pf,res:res&&{n:res.n,rows:res.rows.map(r=>({c:r.c,b:r.b,i:r.i,score:r.score}))}};});
+    ok('font matching: an edit in a PDF printed by Chromium (Carlito, an Identity-H subset) matches Carlito',!!rc.res&&rc.res.n>=6&&rc.res.rows[0].c==='carlito'&&!rc.res.rows[0].b&&rc.res.rows[0].score>0.85&&rc.pf,rc);
+    await pCh.close();
+  }
+  /* ----- Applying the closest font (v1.7.0, step 3): the top match on an edit while its editor is open, cached, late, kept by hand choices; the baseline, undo, the toast and App.fontMap ----- */
+  {
+  const pAP=await b.newPage({viewport:{width:1400,height:900}});pAP.on('pageerror',e=>errs.push('font match applying: '+e.message));
+  await pAP.addInitScript(()=>{window.__folioNoMatch=false;});/* F5: the suite sets __folioNoMatch for the older sections; these clear it */
+  const eAP=(f,a)=>pAP.evaluate(f,a);
+  await pAP.goto('http://127.0.0.1:'+HP+'/index.html');await pAP.waitForFunction(()=>window.__f&&window.__fx);
+  const apOpen=async nm=>{
+    if(!fmHave(nm)) return false;
+    const home=await eAP(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pAP.waitForEvent('filechooser'),pAP.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-'+nm+'.pdf'));
+    await pAP.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pAP.waitForTimeout(500);
+    await pAP.click('#desk',{position:{x:5,y:5}});await pAP.keyboard.press('Control+0');await pAP.waitForTimeout(400);
+    await pAP.click('#rail [data-group="edit"]');
+    return true;
+  };
+  /* click a line (the one that starts with L) to start its edit; the click is 20 points into the line, or at x points into it */
+  const apEdit=async (L,dx=20)=>{
+    const pos=await eAP(async ([L,dx])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+dx)*z,y:r.top+(l.uy-0.3*l.size)*z};},[L,dx]);
+    if(!pos) return null;
+    await pAP.keyboard.press('e');await pAP.mouse.click(pos.x,pos.y);await pAP.waitForTimeout(300);
+    return pos;
+  };
+  /* the long line's edit and what the page shows of it */
+  const apSt=()=>eAP(async()=>{
+    const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),base={n:p.objs.length,undo:f.History.undo.length,redo:f.History.redo.length,label:f.History.undo.at(-1)?.label,docId:f.App.docId,
+      toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)};
+    if(!o) return base;
+    const m=await f.TextModel.get(p),l=m.lines.find(l=>l.text.startsWith('Quarterly')),ta=document.querySelector('.tx-edit'),tx=document.querySelector(`.ob[data-oid="${o.id}"] .tx`),sel=document.querySelector('select[aria-label="Font"]');
+    return {...base,id:o.id,text:o.text,font:o.font,tw:o.tw,b:!!o.bold,i:!!o.italic,pf:o.pf?.ln,fk:o.fk,fm:o.fm,pfk:o.pfk,inl:!!o.inl,gm:o.patch?p.objs.find(x=>x.id===o.patch)?.gm:undefined,
+      dy:l&&Math.abs(o.y+f.baselineOf(o,0)-l.uy),open:!!f.TextEdit.on,
+      ta:ta&&{ff:ta.style.fontFamily,fw:ta.style.fontWeight,fsy:ta.style.fontSynthesis},tx:tx&&{ff:tx.style.fontFamily,fw:tx.style.fontWeight,fsy:tx.style.fontSynthesis},menu:sel&&sel.selectedOptions[0]?.textContent};
+  });
+  const apKey=()=>eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text')?.pfk);
+  const apRes=()=>eAP(async()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=o?.pfk?await __fx.FontMatch.wait(o.pfk):null;return res&&{ok:res.ok,top:res.rows[0]?.id};});
+  const apHold=v=>eAP(v=>{__fx.FontMatch.hold=v;},v);
+  const apRel=async()=>{await eAP(()=>__fx.FontMatch.release());await pAP.waitForTimeout(700);};
+  /* a result of our own for a font's key, through the real run: the row replaces the measured top row */
+  const apForce=(key,row)=>eAP(([key,row])=>{const X=__fx.FontMatch,f0=X._f0||(X._f0=X.finish);X.finish=function(r,res){if(r.key===key) res={...res,rows:[row,...res.rows.filter(x=>x.id!==row.id)],ok:true};return f0.call(this,r,res);};},[key,row]);
+  const apUnforce=()=>eAP(()=>{const X=__fx.FontMatch;if(X._f0) X.finish=X._f0;});
+  const CB={id:'carlito-b',c:'carlito',b:true,i:false,score:0.93,worst:0.9},TR={id:'tinos',c:'tinos',b:false,i:false,score:0.9,worst:0.85};
+  const apFresh=()=>eAP(()=>{__fx.FontMatch.cache.clear();});
+  const apCaret=n=>eAP(n=>{const t=document.querySelector('.tx-edit');t.setSelectionRange(n,n);t.focus();},n);
+  const apEnd=async t=>{await pAP.keyboard.press('Control+End');await pAP.keyboard.type(t);};
+
+  /* 1. a match arrives while the editor is open: a bold embedded font named Regular keeps its glyphs, and the fill-in takes the bold; the baseline holds; the PDF's own glyphs are never faux-bolded */
+  if(await apOpen('boldreg')){await apHold(true);
+  const u0=(await apSt()).undo;
+  await apEdit('Quarterly');const k1=await apKey();await apRes();
+  const s1a=await apSt();
+  await apRel();
+  const s1b=await apSt();
+  ok('font match applying: a match that arrives while the editor is open is applied to it: the PDF font stays, the fill-in is bold, no hand flag',s1a.open&&!s1a.b&&!!s1a.pf&&!!s1b.pf&&s1b.pf===s1a.pf&&s1b.b===true&&s1b.fk===undefined&&s1b.fm===undefined&&s1b.pfk===k1,[s1a.b,s1b]);
+  ok('font match applying: the editor and the object show it at once, and the PDF font’s own glyphs are not synthesized bold or slanted (font-synthesis: none)',s1b.ta?.fw==='700'&&s1b.tx?.fw==='700'&&s1b.ta?.fsy==='none'&&s1b.tx?.fsy==='none'&&/g_d/.test(s1b.ta?.ff||'')&&/g_d/.test(s1b.tx?.ff||''),[s1b.ta,s1b.tx]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s1c=await apSt();
+  ok('font match applying: an edit opened and closed unchanged while a match arrives leaves nothing: no object, no cover, no undo entry',s1c.n===0&&s1c.undo===u0&&!s1c.toasts.length,s1c);
+  /* 2. the second edit in that font finds the result cached; its undo takes the match away with the edit */
+  await apEdit('Quarterly');
+  const s2a=await apSt();
+  await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(600);
+  const s2b=await apSt();
+  ok('font match applying: the cached match is applied when the edit starts (bold, as measured), and a changed edit keeps it',s2a.open&&s2a.b===true&&s2a.ta?.fw==='700'&&s2a.pf&&s2a.pfk===k1&&s2b.n>0&&s2b.b===true&&s2b.text==='X',[s2a,s2b]);
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const s2c=await apSt();
+  await eAP(()=>__f.History.redoNow());await pAP.waitForTimeout(300);
+  const s2d=await apSt();
+  ok('font match applying: undo takes the edit and its match away in one step; redo brings both back',s2c.n===0&&s2c.undo===s2b.undo-1&&s2d.n>0&&s2d.b===true&&s2d.undo===s2b.undo,[s2b.undo,s2c.n,s2c.undo,s2d.b]);
+  /* the saved file: the bold fill-in draws and saves a character the subset lacks in a bold face; the edit stays inside its line */
+  await pAP.click('#desk',{position:{x:5,y:5}});
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apEdit('Quarterly');await pAP.keyboard.press('Control+a');await pAP.keyboard.type('Quarterly \u017D');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(800);
+  const s2e=await apSt();
+  const [dlA]=await Promise.all([pAP.waitForEvent('download',{timeout:30000}),pAP.click('#top [data-act="save"]')]);
+  const fA=path.join(D7,'fm-apply-boldreg.pdf');await dlA.saveAs(fA);
+  const FA=facts(fA),fAs=JSON.stringify(FA.fonts?.[0]||[]);
+  ok('font match applying: a character the PDF font lacks is drawn in the match’s bold face and saved in it (Helvetica-Bold next to the file’s own font), and the edit is still written into its line',s2e.b===true&&s2e.font==='sans'&&!s2e.pf&&/Helvetica-Bold/.test(fAs)&&/ArialMT|Arial/.test(fAs)&&/Quality Report 2024\s*Quarterly \u017D/.test(FA.text?.[0]||'')&&/\u017D\s*Mixed line/.test(FA.text?.[0]||''),[s2e,FA.fonts?.[0],FA.text?.[0]]);
+  await eAP(()=>{__f.History.undoNow();});
+
+  }
+  /* 3. a whole match, for a font Folio can't use: a standard family, a twin, the baseline within 0.05 pt, the menu's name */
+  await apOpen('helv');
+  const kh=await eAP(async()=>{const X=__fx.FontMatch,p=__f.App.pages[0],m=await __f.TextModel.get(p),font=m.page.commonObjs.get(m.lines.find(l=>l.text.startsWith('Quarterly')).font);return {key:__fx.fmKey(font.name),docId:__f.App.docId};});
+  const seed=(row)=>eAP(([kh,row])=>{const X=__fx.FontMatch;X.cache.set(kh.docId+'|'+kh.key,{key:kh.key,rows:[row],ok:true,n:8,letters:[],ms:1});},[kh,row]);
+  const u3=(await apSt()).undo;
+  await seed({id:'tinos-b',c:'tinos',b:true,i:false,score:0.9,worst:0.8});
+  await apEdit('Quarterly');
+  const s3a=await apSt();
+  ok('font match applying: a cached match on an edit in a font Folio can’t use gives it the whole match: Serif, bold, with the menu naming it',s3a.open&&s3a.font==='serif'&&s3a.b===true&&!s3a.tw&&!s3a.pf&&/Tinos/.test(s3a.ta?.ff||'')&&s3a.ta?.fw==='700'&&s3a.menu==='Serif',s3a);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await seed({id:'carlito-i',c:'carlito',b:false,i:true,score:0.9,worst:0.8});
+  await apEdit('Quarterly');
+  const s3b=await apSt();
+  ok('font match applying: a twin as the match: the editor shows it, the baseline stays on the line’s within 0.05 pt (a new family’s ascent and descent would move it), the menu names Carlito',s3b.open&&s3b.tw==='carlito'&&s3b.i===true&&/Folio Carlito/.test(s3b.ta?.ff||'')&&s3b.dy<0.05&&s3b.menu==='Carlito',s3b);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const s3c=await apSt();
+  ok('font match applying: closed unchanged, a whole match leaves nothing either',s3c.n===0&&s3c.undo===u3,s3c);
+
+  /* 4. hand choices are never overridden: a Bold set by hand, a font chosen by hand, a size changed; the held result is cached only */
+  await apOpen('helv');await apFresh();await apHold(true);await apForce(kh.key,TR);
+  await apEdit('Quarterly');await apRes();
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=f.TextEdit.on.o;f.setTextProp([o],p,'bold',true,'bar');});
+  await apRel();
+  const s4a=await apSt();
+  ok('font match applying: a Bold set by hand during the session stays; the match that arrives afterwards is not applied (and the edit is flagged as set by hand)',s4a.open&&s4a.b===true&&s4a.font==='sans'&&!s4a.tw&&s4a.fk===1,s4a);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apFresh();await apHold(true);
+  await apEdit('Quarterly');
+  await eAP(()=>{const f=__f,o=f.TextEdit.on.o;f.FontPick.apply([o],f.App.pages[0],'caladea',null);});
+  await apRel();
+  const s4b=await apSt();
+  ok('font match applying: a font chosen by hand stays when the match arrives (the match isn’t cached over it either)',s4b.open&&s4b.tw==='caladea'&&s4b.font==='sans'&&s4b.fk===1&&!s4b.fm,s4b);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apFresh();await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=f.TextEdit.on.o;f.setTextProp([o],p,'italic',true,'bar');});
+  await apRel();
+  const s4c=await apSt();
+  ok('font match applying: a hand Italic stays too',s4c.open&&s4c.i===true&&s4c.font==='sans'&&s4c.fk===1,s4c);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  /* a restyle that isn't a font choice (the size) closes the session to a provisional match, too */
+  await apFresh();await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=f.TextEdit.on.o;f.setTextProp([o],p,'size',o.size+2,'bar');});
+  await apRel();
+  const s4d=await apSt();
+  ok('font match applying: a session restyled by hand (the size) takes no match: it is cached only',s4d.open&&s4d.font==='sans'&&!s4d.tw&&!s4d.b,s4d);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await apUnforce();
+
+  /* 5. late results: the editor closed before the match arrived. Its own undo step; waits for an idle app */
+  if(await apOpen('boldreg')){await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s5a=await apSt();
+  await apRel();
+  const s5b=await apSt();
+  ok('font match applying: a result for an edit whose editor has closed is applied later, as a step of its own (Closest font) after the edit’s',!s5a.b&&s5b.b===true&&s5b.label==='Closest font'&&s5b.undo===s5a.undo+1&&s5b.text==='X',[s5a,s5b]);
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const s5c=await apSt();
+  ok('font match applying: undoing the late step takes the match away and leaves the edit',s5c.n>0&&!s5c.b&&s5c.undo===s5a.undo&&s5c.text==='X',s5c);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  /* nothing while a redo is possible, and nothing during a drag; both apply once the app is idle */
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await eAP(()=>{__f.History.push('Mark');__f.History.undoNow();});await pAP.waitForTimeout(300);
+  const s6a=await apSt();
+  await apRel();
+  const s6b=await apSt();
+  await eAP(()=>{__f.History.redo.length=0;});await pAP.waitForTimeout(900);
+  const s6c=await apSt();
+  ok('font match applying: a late result waits while the redo list isn’t empty (and keeps the redo list), and is applied once it is',s6a.redo===1&&s6b.redo===1&&!s6b.b&&s6b.label===s6a.label&&s6c.b===true&&s6c.label==='Closest font',[s6a,s6b,s6c]);
+  await eAP(()=>{__f.History.undoNow();__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await eAP(()=>{__f.Drag.cur={abort(){}};});
+  await apRel();
+  const s7a=await apSt();
+  await eAP(()=>{__f.Drag.cur=null;});await pAP.waitForTimeout(900);
+  const s7b=await apSt();
+  ok('font match applying: a result released during a drag waits until the drag ends',!s7a.b&&s7a.label!=='Closest font'&&s7b.b===true&&s7b.label==='Closest font',[s7a,s7b]);
+  await eAP(()=>{__f.History.undoNow();__f.History.undoNow();});await pAP.waitForTimeout(300);
+  /* a result released after the edit was undone away leaves redo working */
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apRel();
+  const s8a=await apSt();
+  await eAP(()=>{__f.History.redoNow();});await pAP.waitForTimeout(400);
+  const s8b=await apSt();
+  ok('font match applying: a result for an edit that was undone away is cached, not applied: the redo list stays and redo brings the edit back',s8a.n===0&&s8a.redo===1&&s8b.n>0&&s8b.text==='X'&&s8b.redo===0,[s8a,s8b]);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  /* closed unchanged before the match arrives */
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  const u9=(await apSt()).undo;
+  await apEdit('Quarterly');await apRes();await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await apRel();
+  const s9=await apSt();
+  ok('font match applying: an edit closed unchanged before its match arrives leaves nothing (no object, cover or undo entry)',s9.n===0&&s9.undo===u9&&!s9.toasts.length,s9);
+
+  /* 6. keepLine: a change in the middle while the match is pending keeps the line's ends as the PDF's glyphs; the middle takes the match when it arrives */
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apCaret(30);await pAP.keyboard.type('ZZ');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s10a=await apSt();
+  await apRel();
+  const s10b=await apSt();
+  ok('font match applying: an edit in the middle of a line while its match is pending is still narrowed to the changed letters (the ends stay the PDF’s glyphs), and takes the match when it arrives',s10a.gm===1&&/^ZZ/.test(s10a.text)&&s10a.text.length<50&&!s10a.b&&s10b.b===true&&s10b.label==='Closest font',[s10a,s10b]);
+  const [dlB]=await Promise.all([pAP.waitForEvent('download',{timeout:30000}),pAP.click('#top [data-act="save"]')]);
+  const fB=path.join(D7,'fm-apply-mid.pdf');await dlB.saveAs(fB);const FB=facts(fB);
+  ok('font match applying: the saved line keeps its start and end in the PDF’s own text with the edited middle between',/Quarterly Review: the Market gZZ/.test((FB.text?.[0]||'').replace(/\s+/g,' ')),FB.text?.[0]);
+  await eAP(()=>{__f.History.undoNow();__f.History.undoNow();});await pAP.waitForTimeout(300);
+
+  }
+  /* 6b. review R41: a match moves an edit that sits at its anchor (o.inlA) but has no valid o.inl (a colour changed later), and Find still splices it into its line */
+  if(await apOpen('boldreg')){
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apCaret(30);await pAP.keyboard.type('ZZ');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const r41a=await eAP(async()=>{
+    const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text');
+    f.History.push('R41 colour');o.color='#aa0000';f.objsChanged(p);
+    const D=await f.Find.pageData(p),T=D.T?.s||'',i=T.indexOf('ZZ'),ph=i>=3?T.slice(i-3,i+5):'';
+    const hs=ph?await f.Find.pageHits(p,ph):[];
+    return {id:o.id,ph,used:D.used.has(o.id),hits:hs.length,objs:hs.some(h=>h.objs?.some(x=>x.id===o.id)),atA:!!o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01,y:o.y};
+  });
+  const r41b=await eAP(async()=>{
+    const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text');
+    const r=__fx.FontMatch.apply(p,o,{id:'carlito-b',c:'carlito',b:true,i:false,score:0.93,worst:0.9},'pick');
+    const D=await f.Find.pageData(p),T=D.T?.s||'',i=T.indexOf('ZZ'),ph=i>=3?T.slice(i-3,i+5):'';
+    const hs=ph?await f.Find.pageHits(p,ph):[];
+    return {r,used:D.used.has(o.id),hits:hs.length,objs:hs.some(h=>h.objs?.some(x=>x.id===o.id)),atA:!!o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01,y:o.y};
+  },null);
+  ok('font match review R41: an edit at its anchor without a valid inline key (its colour changed) is still found in its line by Find after a pick moved its baseline (anchor taken along)',r41a.used&&r41a.objs&&r41a.atA&&Math.abs(r41b.y-r41a.y)>0.01&&!!r41b.r&&r41b.atA&&r41b.used&&r41b.objs&&r41b.hits>=1,[r41a,r41b]);
+  await apRel();
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+  }
+  /* 6c. review R43: a late match is not applied to an edit that a Find mark points into (the marked characters would move off the mark); the result stays cached */
+  if(await apOpen('boldreg')){
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text');f.History.push('R43 mark');p.objs.push({id:'r43mark',type:'redact',x:o.x,y:o.y,w:20,h:10,rot:0,txt:'Q',ot:[o.id,0,1,o.text.slice(0,1)]});f.objsChanged(p);});
+  const r43a=await apSt();
+  await apRel();await pAP.waitForTimeout(500);
+  const r43b=await apSt();
+  const r43c=await eAP(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='text');return {cached:!!o&&!!__fx.FontMatch.cache.get(__f.App.docId+'|'+o.pfk)?.ok};});
+  ok('font match review R43: a late match skips an edit with a Find mark pointing into it: no Closest font step, the font is unchanged, the result stays cached',!r43a.b&&!r43b.b&&r43b.label==='R43 mark'&&r43b.undo===r43a.undo&&r43c.cached,[r43a,r43b,r43c]);
+  await eAP(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(x=>x.id!=='r43mark');});
+  await apHold(false);
+  }
+  /* 6d. review R45: a match that arrives while an edit a Find mark points into is open again (reopened, not from the PDF) is not applied either */
+  if(await apOpen('boldreg')){
+  await eAP(()=>{__fx.FontMatch.cache.clear();});await apHold(true);
+  await apEdit('Quarterly');await apRes();
+  await apEnd('X');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  await eAP(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.type==='text');f.History.push('R45 mark');p.objs.push({id:'r45mark',type:'redact',x:o.x,y:o.y,w:20,h:10,rot:0,txt:'X',ot:[o.id,0,1,o.text.slice(0,1)]});f.objsChanged(p);});
+  const r45p=await apSt();
+  await eAP(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');__fi.TextEdit.start(o,p,{caret:String(o.text||'').length});});await pAP.waitForTimeout(300);
+  const r45a=await apSt();
+  await apRel();
+  const r45b=await apSt();
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const r45c=await apSt();
+  ok('font match review R45: a match that arrives while an edit with a Find mark pointing into it is open again is not applied: its font is unchanged, and closing the editor leaves no step',!r45p.b&&r45a.open&&r45b.open&&!r45a.b&&!r45b.b&&r45b.pf===r45p.pf&&!r45c.open&&!r45c.b&&r45c.label==='R45 mark'&&r45c.undo===r45p.undo,[r45p,r45a,r45b,r45c]);
+  await eAP(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(x=>x.id!=='r45mark');__f.objsChanged(p);});
+  await apHold(false);
+  }
+  /* 7. a line in two fonts: the narrowed edit gets the match of the font its letters were in */
+  if(await apOpen('boldreg')){
+  await eAP(()=>{__fx.FontMatch.cache.clear();});
+  const kt=await eAP(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),l=m.lines.find(l=>l.text.startsWith('Mixed')),it=m.page.commonObjs.get(l.font);return __fx.fmKey(it.name);});
+  await apHold(true);await apForce('Times-Roman',{id:'caladea-i',c:'caladea',b:false,i:true,score:0.9,worst:0.8});
+  await apEdit('Mixed');
+  const k11=await apKey();
+  await apCaret(28);await pAP.keyboard.type('ZZ');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  await apRel();
+  const s11=await apSt();
+  ok('font match applying: the narrowed edit in the second font of a line takes that font’s match (Times-Roman: the forced Caladea Italic), not the first font’s',k11==='ArialMT'&&s11.pfk==='Times-Roman'&&kt==='ArialMT'&&s11.tw==='caladea'&&s11.i===true&&s11.gm===1,[k11,kt,s11]);
+  await apUnforce();await apHold(false);
+
+  }
+  /* 8. a late match on a whole line edit keeps it inside its line when saved; the whole match is announced once, with Top 5 */
+  await apOpen('helv');await apFresh();await apHold(true);await apForce(kh.key,CB);
+  await apEdit('Quarterly');await apRes();
+  await pAP.keyboard.press('Control+a');await pAP.keyboard.type('Revenue notes');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s12a=await apSt();
+  await apRel();
+  const s12b=await apSt();
+  ok('font match applying: a late whole match gives the edit the twin and is announced: "Closest font: Carlito Bold, 93%." with Top 5…',!s12a.tw&&s12b.tw==='carlito'&&s12b.b===true&&s12b.label==='Closest font'&&s12b.toasts.some(t=>/Closest font: Carlito Bold, 93%\./.test(t)&&/Top 5/.test(t)),[s12a.tw,s12b]);
+  await eAP(()=>{[...document.querySelectorAll('#toasts .toast')].find(t=>/Closest font: Carlito Bold/.test(t.textContent))?.querySelector('button')?.click();});await pAP.waitForTimeout(500);
+  const dlg=await eAP(()=>[...document.querySelectorAll('.dlg')].map(x=>x.textContent.slice(0,80)));
+  ok('font match applying: Top 5… of the toast opens the font dialog on that edit',dlg.some(t=>/Fonts for this text/.test(t)),dlg);
+  if(dlg.length) await pAP.click('.dlg footer .btn.primary');await pAP.waitForTimeout(400);
+  const [dlC]=await Promise.all([pAP.waitForEvent('download',{timeout:30000}),pAP.click('#top [data-act="save"]')]);
+  const fC=path.join(D7,'fm-apply-late.pdf');await dlC.saveAs(fC);const FC=facts(fC);
+  ok('font match applying: after a late match the saved edit is still written into its line, in the match’s twin',/Quality Report 2024\s*Revenue notes\s*Mixed line/.test(FC.text?.[0]||'')&&(FC.fonts?.[0]||[]).some(n=>/Carlito/.test(n)),[FC.text?.[0],FC.fonts?.[0]]);
+  await eAP(()=>{__f.History.undoNow();__f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apUnforce();
+  /* the toast shows once for a font in a document: the next edit in it takes the cached match without another */
+  await eAP(()=>{window.__fmTr=[];window.__fmTo=new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1&&/Closest font/.test(n.textContent))window.__fmTr.push(n.textContent);});window.__fmTo.observe(document.getElementById('toasts'),{childList:true,subtree:true});});
+  await apEdit('Quality');await pAP.keyboard.press('Control+a');await pAP.keyboard.type('Second');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s12c=await apSt();
+  const s12d=await eAP(()=>{window.__fmTo.disconnect();return window.__fmTr;});
+  ok('font match applying: the announcement is made once per font and document (the first edit’s was shown, the second edit’s is not)',s12b.toasts.some(t=>/Closest font/.test(t))&&s12c.tw==='carlito'&&s12d.length===0,[s12b.toasts,s12c.tw,s12d]);
+  await eAP(()=>{__f.History.undoNow();});await pAP.waitForTimeout(300);
+
+  /* 9. a user's own font of the PDF font's family: the edit keeps it, the match isn't applied over it */
+  {
+    const cb=fs.readFileSync(E.font('Carlito-Regular.ttf')).toString('base64');
+    await apOpen('carlito');
+    await eAP(async b64=>{await __f.UserFonts.add([new File([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],'Carlito-Regular.ttf')]);},cb);
+    await apHold(true);
+    await apEdit('Quarterly');await apRes();
+    const s13a=await apSt();
+    await apRel();
+    const s13b=await apSt();
+    const tw13=await eAP(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return {tw:o.tw,itw:__f.PdfFonts.of(o)?.tw};});
+    ok('font match applying: with the user’s own font of the PDF font’s family added, the edit keeps it after the match arrives',(/^u:/.test(tw13.tw||'')||/^u:/.test(tw13.itw||''))&&s13b.font===s13a.font&&s13b.fk===undefined&&s13b.b===s13a.b&&s13b.tw===s13a.tw,[tw13,s13a,s13b]);
+    await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  }
+
+  /* 10. the user's choice for a font (App.fontMap): a pick during a session survives closing it; later edits use it; it goes with undo and with the document */
+  await apOpen('helv');await apHold(false);
+  await eAP(()=>{__fx.FontMatch.cache.clear();});
+  const u14=(await apSt()).undo;
+  await apEdit('Quarterly');
+  await eAP(async()=>{const f=__f,X=__fx.FontMatch,p=f.App.pages[0],o=f.TextEdit.on.o;X.apply(p,o,{c:'carlito',b:true,i:false},'pick');X.choose(o.pfk,{c:'carlito',b:true,i:false});});
+  await pAP.waitForTimeout(200);
+  const s14a=await apSt();
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const s14b=await apSt();
+  const fm14=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  ok('font match applying: a Closest match pick during a session, closed without typing, stays: the font, the document’s choice, the flag, and no inline write',s14a.open&&s14a.tw==='carlito'&&s14a.fm===1&&s14b.n>0&&s14b.tw==='carlito'&&s14b.b===true&&s14b.fm===1&&!s14b.inl&&s14b.undo===u14+1&&/"carlito"/.test(fm14),[s14a,s14b,fm14]);
+  /* the next edit in that font starts with the choice, and no run is made */
+  await apEdit('Mixed',10);
+  const s14c=await eAP(()=>{const o=__f.TextEdit.on?.o;return {tw:o?.tw,fm:o?.fm,pfk:o?.pfk,runs:__fx.FontMatch.runs.size,b:o?.bold};});
+  ok('font match applying: App.fontMap’s choice is applied when a later edit in that font starts (no run is made for it)',s14c.tw==='carlito'&&s14c.fm===1&&s14c.b===true&&s14c.runs===0,s14c);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  /* the choice is part of the document: another document and back keep it; undo takes it back */
+  const me14=await eAP(()=>__f.App.docId);
+  await apOpen('carlito');
+  const other14=await eAP(()=>({fm:JSON.stringify(__f.App.fontMap),parked:__f.Docs.list.filter(d=>d.parked).length}));
+  await eAP(i=>__f.Docs.activate(i),me14);await pAP.waitForFunction(i=>__f.App.docId===i&&!!document.querySelector('#pages .pw .textLayer span'),me14,{timeout:15000});await pAP.waitForTimeout(800);
+  const back14=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  ok('font match applying: the choice belongs to the document: another document has none, switching back finds it',other14.fm==='{}'&&/"carlito"/.test(back14),[other14,back14]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest/.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
+  const undone14=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  ok('font match applying: undo takes the document’s choice back with the step that made it',undone14==='{}',undone14);
+
+  /* 11. (review R4) keepLine measures the middle in the face App.fontMap will give it */
+  await apOpen('helv');await apHold(true);
+  await apEdit('Quarterly');const rvkey4=await apKey();await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await eAP(k=>{__f.App.fontMap[k]={c:'cousine',b:false,i:false};},rvkey4);
+  await apEdit('Quarterly');
+  await eAP(()=>{const t=document.querySelector('.tx-edit');t.setSelectionRange(12,14);t.focus();});
+  await pAP.keyboard.type('iv');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv4=await eAP(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');return o&&{text:o.text,kl:o.kl,tw:o.tw,font:o.font,fm:o.fm};});
+  ok('font match review R4: an edit that starts from App.fontMap (Mono, much wider than the PDF font) is measured in it: a swapped pair of letters is a changed middle that does not keep the line’s end',rv4&&rv4.text&&rv4.font==='mono'&&!rv4.kl,rv4);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
+
+  /* 12. (review R5) the announcement is for an edit that still shows its automatic match */
+  await apOpen('helv');await apFresh();await apHold(true);await apForce(kh.key,CB);
+  const rvt0=await eAP(()=>__fx.FontMatch.toasted.size);
+  await apEdit('Quarterly');await apRes();await apRel();
+  const rv5a=await apSt();
+  await pAP.selectOption('select[aria-label="Font"]','serif');await pAP.waitForTimeout(200);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv5b=await eAP(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent),toasted:__fx.FontMatch.toasted.size,auto:__fx.FontMatch.auto.has(__f.App.pages[0].objs.find(o=>o.type==='text')?.id)}));
+  ok('font match review R5: a whole match replaced by a hand font in the same session is not announced, and does not use up the once-per-font announcement',rv5a.tw==='carlito'&&!rv5b.toasts.some(t=>/Closest font/.test(t))&&rv5b.toasted===rvt0&&!rv5b.auto,[rv5a.tw,rv5b,rvt0]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
+  await apEdit('Quality');await pAP.waitForTimeout(300);await pAP.keyboard.press('Escape');await pAP.waitForTimeout(300);
+  await apEdit('Quality');await apEnd('!');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(500);
+  const rv5c=await eAP(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)}));
+  ok('font match review R5: a later edit that keeps the match still gets its announcement',rv5c.toasts.some(t=>/Closest font: Carlito Bold/.test(t)),rv5c);
+  await apUnforce();
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();});await pAP.waitForTimeout(300);
+
+  /* 13. (review R6) Use for all from inside an editor whose edit already has the match keeps the session's undo step */
+  await apOpen('helv');await apFresh();await apHold(true);
+  await apEdit('Quality');await apEnd('A');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rvids6=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>({id:o.id,pfk:o.pfk})));
+  await eAP(k=>{__f.App.fontMap[k]={c:'carlito',b:true,i:false};},rvids6[0].pfk);
+  await apEdit('Quarterly');await apEnd('W');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rvids6b=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.id));
+  const rvu6=await eAP(()=>__f.History.undo.length);const rvm6=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  await eAP(([a,b])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===b);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},[rvids6[0].id,rvids6b.find(i=>i!==rvids6[0].id)]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv6=await eAP(a=>({undo:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap),a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw}),rvids6[0].id);
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const rv6b=await eAP(a=>({fm:JSON.stringify(__f.App.fontMap),a:__f.App.pages[0].objs.find(o=>o.id===a)?.tw,n:__f.App.pages[0].objs.filter(o=>o.type==='text').length}),rvids6[0].id);
+  ok('font match review R6: Use for all on the row the open edit already has keeps the session’s undo step: one undo takes the other edit’s font back',rv6.a==='carlito'&&rv6.undo===rvu6+1&&rv6b.a!=='carlito'&&rv6b.n===2&&rv6.fm===rvm6&&rv6b.fm===rvm6,[rvu6,rv6,rv6b,rvm6]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
+  /* 14. (review R15) the map alone keeps the step; a Use for all that changes nothing leaves none */
+  await apOpen('helv');await apFresh();await apHold(true);
+  await apEdit('Quality');await apEnd('A');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15k=await eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text').pfk);
+  await eAP(k=>{__f.App.fontMap[k]={c:'carlito',b:true,i:false};},rv15k);
+  await apEdit('Quality');await apEnd('B');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  await apEdit('Quarterly');await apEnd('W');await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15ids=await eAP(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.id));
+  /* every edit already has the row and the map names it: Use for all changes nothing and leaves no step */
+  await eAP(()=>{for(const o of __f.App.pages[0].objs) if(o.pfk) __f.App.fontMap[o.pfk]={c:'carlito',b:true,i:false};});
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},rv15ids[1]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15n=await eAP(()=>({n:__f.History.undo.length,l:__f.History.undo.at(-1)?.label,d:__f.App.dirty}));
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},true);},rv15ids[1]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15m=await eAP(()=>({n:__f.History.undo.length,l:__f.History.undo.at(-1)?.label,tw:__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.tw).join()}));
+  ok('font match review R15: Use for all on the row every edit already has leaves no undo step',rv15m.n===rv15n.n&&rv15m.l===rv15n.l&&rv15m.tw==='carlito,carlito,carlito',[rv15n,rv15m]);
+  /* the map names a different face than the edit's own; the pick is the edit's own face, alone */
+  await eAP(k=>{__f.App.fontMap[k]={c:'cousine',b:false,i:false};},rv15k);
+  const rv15u=await eAP(()=>({n:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap)}));
+  await eAP(i=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===i);f.TextEdit.start(o,p,{caret:1});__fx.FontMatch.pick(p,o,{c:'carlito',b:true,i:false},false);},rv15ids[0]);
+  await pAP.keyboard.press('Escape');await pAP.waitForTimeout(400);
+  const rv15a=await eAP(()=>({n:__f.History.undo.length,fm:JSON.stringify(__f.App.fontMap)}));
+  await eAP(()=>__f.History.undoNow());await pAP.waitForTimeout(300);
+  const rv15b=await eAP(()=>JSON.stringify(__f.App.fontMap));
+  ok('font match review R15: a pick that only changes the document’s map keeps the session’s undo step, and one undo takes the map back',rv15a.n===rv15u.n+1&&/"carlito"/.test(rv15a.fm)&&rv15b===rv15u.fm,[rv15u,rv15a,rv15b]);
+  await eAP(()=>{const f=__f;while(f.History.undo.length&&/Edit text|Closest|font/i.test(f.History.undo.at(-1).label)) f.History.undoNow();f.App.fontMap={};});await pAP.waitForTimeout(300);
+  await pAP.close();
+  }
+  /* ----- The Closest match group of the font dialog (v1.7.0, step 4): five rows with percents and previews, a click, Use for all, its states, the toast's Top 5… ----- */
+  {
+  const pCG=await b.newPage({viewport:{width:1500,height:950}});pCG.on('pageerror',e=>errs.push('closest match group: '+e.message));
+  await pCG.addInitScript(()=>{window.__folioNoMatch=false;});/* F5: these sections clear it */
+  const eCG=(f,a)=>pCG.evaluate(f,a);
+  await pCG.goto('http://127.0.0.1:'+HP+'/index.html');await pCG.waitForFunction(()=>window.__f&&window.__fx);
+  const cgOpen=async nm=>{
+    if(!fmHave(nm)) return false;
+    const home=await eCG(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pCG.waitForEvent('filechooser'),pCG.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-'+nm+'.pdf'));
+    await pCG.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCG.waitForTimeout(500);
+    await pCG.click('#desk',{position:{x:5,y:5}});await pCG.keyboard.press('Control+0');await pCG.waitForTimeout(400);
+    await pCG.click('#rail [data-group="edit"]');
+    return true;
+  };
+  const cgEdit=async (L,dx=20)=>{
+    const pos=await eCG(async ([L,dx])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+dx)*z,y:r.top+(l.uy-0.3*l.size)*z};},[L,dx]);
+    if(!pos) return null;
+    await pCG.keyboard.press('e');await pCG.mouse.click(pos.x,pos.y);await pCG.waitForTimeout(300);
+    return pos;
+  };
+  const cgSt=()=>eCG(()=>{const f=__f,p=f.App.pages[0];return {undo:f.History.undo.length,label:f.History.undo.at(-1)?.label,fmap:JSON.stringify(f.App.fontMap),
+    objs:p.objs.filter(o=>o.type==='text').map(o=>({id:o.id,t:o.text,font:o.font,tw:o.tw,b:!!o.bold,i:!!o.italic,fk:o.fk,fm:o.fm,pfk:o.pfk,y:o.y}))};});
+  const cgDlg=()=>pCG.evaluate(()=>({n:document.querySelectorAll('.dlg .fp-fmr').length,h:[...document.querySelectorAll('.dlg .fp-fm .fp-h')].map(x=>x.textContent),
+    rows:[...document.querySelectorAll('.dlg .fp-fmr')].map(r=>({name:r.querySelector('.fp-name')?.textContent,pc:r.querySelector('.fp-pc')?.textContent,pv:r.querySelector('.fp-pv')?.textContent,pvf:r.querySelector('.fp-pv')?.style.fontFamily,cur:r.classList.contains('cur')})),
+    empty:[...document.querySelectorAll('.dlg .fp-fm .fp-empty')].map(x=>x.textContent),all:!!document.querySelector('.dlg .fp-all input'),open:!!document.querySelector('.dlg .fp')}));
+  const cgClose=async()=>{await pCG.evaluate(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pCG.waitForTimeout(400);};
+  /* opens the dialog on the first text object, or on the editor's (the object a user selects, or edits, and chooses More fonts… for) */
+  const cgFonts=async id=>{await eCG(id=>{const f=__f,p=f.App.pages[0],o=id?p.objs.find(x=>x.id===id):f.TextEdit.on.o;f.FontPick.open([o],p,'panel');},id);await pCG.waitForTimeout(700);};
+
+  /* 1. an edit in non-embedded Helvetica: five rows, each with a percent and a preview of the line */
+  await cgOpen('helv');
+  await cgEdit('Quarterly');
+  const cgk=await eCG(()=>__f.TextEdit.on.o.pfk);
+  await eCG(async k=>{await __fx.FontMatch.wait(k);},cgk);await pCG.waitForTimeout(300);
+  await cgFonts();
+  const g1=await cgDlg();
+  await SHOT(pCG,'font-match-group-1500-light.png');
+  ok('closest match group: the font dialog of an edit has a Closest match group of five rows, each with a percent (and a word) and a preview of the line in that font',g1.n===5&&g1.h[0]==='Closest match'&&g1.rows.every(r=>/^\d+%/.test(r.pc||'')&&/^Quarterly/.test(r.pv||'')&&/Arimo|Tinos|Cousine|Folio|\bu\b/.test(r.pvf||''))&&g1.rows[0].pc.includes('%'),g1);
+  ok('closest match group: the group sits above the list, and a Use for all text in this font switch is off',g1.all&&await eCG(()=>{const a=document.querySelector('.dlg .fp-fm'),b=document.querySelector('.dlg .fp-list');return !!a&&!!b&&!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_PRECEDING)&&!document.querySelector('.dlg .fp-all input').checked;}),g1.all);
+  await pCG.setViewportSize({width:2560,height:1200});await pCG.waitForTimeout(400);
+  await SHOT(pCG,'font-match-group-2560-light.png');
+  await eCG(()=>{__f.Theme.set('dark');});await pCG.waitForTimeout(500);
+  await SHOT(pCG,'font-match-group-2560-dark.png');
+  await pCG.setViewportSize({width:1500,height:950});await pCG.waitForTimeout(400);
+  await SHOT(pCG,'font-match-group-1500-dark.png');
+  await eCG(()=>{__f.Theme.set('light');});await pCG.waitForTimeout(300);
+  /* 2. a click on a row other than the top one: family, style and the document's choice; it belongs to the edit's session */
+  const row2=g1.rows[1].name,res1=await eCG(k=>__fx.FontMatch.cache.get(__f.App.docId+'|'+k).rows[1],cgk);
+  await pCG.click('.dlg .fp-fmr:nth-of-type(3) .fp-name,.dlg .fp-fmr:has(.fp-name:text-is("'+row2+'")) .fp-name');await pCG.waitForTimeout(500);
+  const g2=await eCG(k=>{const o=__f.TextEdit.on?.o;return {open:!!o,font:o?.font,tw:o?.tw,b:!!o?.bold,i:!!o?.italic,fm:o?.fm,fk:o?.fk,fmap:__f.App.fontMap[k],dlg:!!document.querySelector('.dlg .fp')};},cgk);
+  ok('closest match group: a click applies that row’s family and style to the edit, sets its closest-match flag (not the hand flag), remembers the choice in App.fontMap and closes the dialog',g2.open&&!g2.dlg&&g2.fm===1&&g2.fk===undefined&&(res1.c==='arimo'||res1.c==='tinos'||res1.c==='cousine'?g2.font==={arimo:'sans',tinos:'serif',cousine:'mono'}[res1.c]:g2.tw===res1.c)&&g2.b===!!res1.b&&g2.i===!!res1.i&&g2.fmap&&g2.fmap.c===res1.c&&!!g2.fmap.b===!!res1.b,[g2,res1]);
+  await pCG.keyboard.press('Control+End');await pCG.keyboard.type('X');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  /* 3. later edits in that font start with the choice; Use for all skips an edit the user styled by hand and updates the others in one undo step */
+  await cgEdit('Quality');await pCG.keyboard.press('Control+End');await pCG.keyboard.type('Y');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  await cgEdit('Mixed',10);await pCG.keyboard.press('Control+Home');await pCG.keyboard.type('Z');await pCG.keyboard.press('Escape');await pCG.waitForTimeout(600);
+  const g3=await cgSt();
+  const heading=g3.objs.find(o=>/Y$/.test(o.t||'')),mixed=g3.objs.find(o=>/^Z/.test(o.t||'')),quart=g3.objs.find(o=>/X$/.test(o.t||''));
+  ok('closest match group: later edits in that font start with the choice (flag set, the same family and style as the first)',!!heading&&!!mixed&&heading.fm===1&&mixed.fm===1&&heading.font===quart.font&&heading.tw===quart.tw&&heading.b===quart.b&&mixed.tw===quart.tw,[heading,mixed,quart]);
+  await eCG(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.fk=1;delete o.fm;o.font='mono';delete o.tw;delete o.bold;delete o.italic;},heading.id);
+  const u3=(await cgSt()).undo,fm3=(await cgSt()).fmap;
+  await cgFonts(quart.id);
+  const g3d=await cgDlg();
+  const top3=g3d.rows[0];
+  await pCG.click('.dlg .fp-all input');await pCG.waitForTimeout(100);
+  await pCG.click('.dlg .fp-fmr:first-of-type .fp-name,.dlg .fp-fmr:has(.fp-name:text-is("'+top3.name+'")) .fp-name');await pCG.waitForTimeout(600);
+  const g4=await cgSt(),h4=g4.objs.find(o=>o.id===heading.id),m4=g4.objs.find(o=>o.id===mixed.id),q4=g4.objs.find(o=>o.id===quart.id);
+  const nameOf=o=>eCG(o=>__fx.FontMatch.name(o.tw||({sans:'arimo',serif:'tinos',mono:'cousine'})[o.font],o.b,o.i),o);
+  const [n4m,n4q]=[await nameOf(m4),await nameOf(q4)];
+  ok('closest match group: Use for all gives the other edits in that font the choice in one undo step ("Change font") and skips an edit the user styled by hand',g4.undo===u3+1&&g4.label==='Change font'&&n4m===top3.name&&n4q===top3.name&&h4.font==='mono'&&h4.fk===1&&!h4.tw,[g4.undo,u3,g4.label,n4m,n4q,top3.name,h4]);
+  const n4f=await eCG(j=>{const m=Object.values(JSON.parse(j))[0];return m&&__fx.FontMatch.name(m.c,m.b,m.i);},g4.fmap);
+  await eCG(()=>__f.History.undoNow());await pCG.waitForTimeout(400);
+  const g5=await cgSt(),m5=g5.objs.find(o=>o.id===mixed.id);
+  ok('closest match group: one undo takes Use for all back (and the document’s choice)',g5.undo===u3&&m5.tw===mixed.tw&&m5.font===mixed.font&&m5.b===mixed.b&&n4f===top3.name&&g5.fmap===fm3,[g5.undo,m5,mixed,fm3,g4.fmap,g5.fmap,n4f,top3.name]);
+  /* 5. states: a result that isn't cached is found again; a font that can't be sampled and an edit with no font key have no group */
+  await eCG(()=>{__fx.FontMatch.cache.clear();});
+  await cgFonts(quart.id);
+  const g6=await cgDlg();
+  await pCG.waitForFunction(()=>document.querySelectorAll('.dlg .fp-fmr').length===5,null,{timeout:10000}).catch(()=>{});
+  const g6b=await cgDlg();
+  ok('closest match group: on an edit whose result isn’t at hand (a reopened or undone one) the group says it is looking, then fills in',(g6.n===5||g6.empty.some(x=>/Finding/.test(x)))&&g6b.n===5,[g6,g6b.n]);
+  await cgClose();
+  await eCG(k=>{const X=__fx.FontMatch;X.cache.set(__f.App.docId+'|'+k,{key:k,rows:[],ok:false,n:0,letters:[],ms:0});},cgk);
+  await cgFonts(quart.id);const g7=await cgDlg();await cgClose();
+  await eCG(k=>{__fx.FontMatch.cache.delete(__f.App.docId+'|'+k);},cgk);
+  await eCG(id=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.id===id);o._pk=o.pfk;delete o.pfk;},quart.id);
+  await cgFonts(quart.id);const g8=await cgDlg();await cgClose();
+  await eCG(id=>{const o=__f.App.pages[0].objs.find(x=>x.id===id);o.pfk=o._pk;delete o._pk;},quart.id);
+  ok('closest match group: a font nothing could be sampled from, and an edit without a font key (a recognized line, a new text), have no group',g7.n===0&&!g7.h.length&&g8.n===0&&!g8.h.length&&g7.open&&g8.open,[g7,g8]);
+  await pCG.close();
+
+  /* 6. the toast's Top 5…: after the editor has closed, and after Ctrl+Z */
+  const pCT=await b.newPage({viewport:{width:1500,height:950}});pCT.on('pageerror',e=>errs.push('closest match toast: '+e.message));
+  await pCT.addInitScript(()=>{window.__folioNoMatch=false;});
+  const eCT=(f,a)=>pCT.evaluate(f,a);
+  await pCT.goto('http://127.0.0.1:'+HP+'/index.html');await pCT.waitForFunction(()=>window.__f&&window.__fx);
+  {
+    const home=await eCT(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([pCT.waitForEvent('filechooser'),pCT.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-helv.pdf'));
+    await pCT.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await pCT.waitForTimeout(500);
+    await pCT.click('#desk',{position:{x:5,y:5}});await pCT.keyboard.press('Control+0');await pCT.waitForTimeout(400);
+    await pCT.click('#rail [data-group="edit"]');
+  }
+  const ctEdit=async L=>{
+    const pos=await eCT(async L=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(L));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};},L);
+    await pCT.keyboard.press('e');await pCT.mouse.click(pos.x,pos.y);await pCT.waitForTimeout(300);
+  };
+  /* a result of our own for the font: Carlito Bold on top (Sans, the measured top for Helvetica, would change nothing and so announce nothing) */
+  await eCT(()=>{const X=__fx.FontMatch,f0=X.finish;X.finish=function(r,res){res={...res,rows:[{id:'carlito-b',c:'carlito',b:true,i:false,score:0.93,worst:0.9},...res.rows.filter(x=>x.id!=='carlito-b')].slice(0,5),ok:true};return f0.call(this,r,res);};});
+  /* the preview is the cover's line, longer than a kept middle's text after a keepLine edit (matching off, so the edit is narrowed) */
+  await eCT(()=>{window.__folioNoMatch=true;});
+  await ctEdit('Quarterly');await pCT.keyboard.press('Control+Home');await pCT.keyboard.press('Shift+ArrowRight');await pCT.keyboard.type('O');await pCT.keyboard.press('Escape');await pCT.waitForTimeout(600);
+  const pv=await eCT(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {len:(o.text||'').length,gm:p.objs.find(x=>x.id===o.patch)?.gm,pv:__fx.FontMatch.previewText(o,p,null)};});
+  ok('closest match group: the preview shows the line of the original (longer than the kept middle’s text after a keepLine edit)',pv.pv.length>pv.len&&pv.gm===1&&/^Quarterly/.test(pv.pv),pv);
+  await eCT(()=>{__f.History.undoNow();window.__folioNoMatch=false;});await pCT.waitForTimeout(400);
+  await eCT(()=>{__fx.FontMatch.hold=true;});
+  await ctEdit('Quarterly');
+  await eCT(async()=>{const o=__f.TextEdit.on.o;await __fx.FontMatch.wait(o.pfk);});
+  await pCT.keyboard.press('Control+End');await pCT.keyboard.type('X');await pCT.keyboard.press('Escape');await pCT.waitForTimeout(500);
+  await eCT(()=>__fx.FontMatch.release());await pCT.waitForTimeout(900);
+  const t1=await eCT(()=>({toasts:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent),label:__f.History.undo.at(-1)?.label}));
+  await eCT(()=>{[...document.querySelectorAll('#toasts .toast')].find(t=>/Closest font/.test(t.textContent))?.querySelector('button')?.click();});await pCT.waitForTimeout(900);
+  const t2=await eCT(()=>({n:document.querySelectorAll('.dlg .fp-fmr').length,sel:__f.Sel.ids.size}));
+  ok('closest match group: Top 5… on the toast, after the editor has closed, opens the font dialog on that edit with its five rows',t1.toasts.some(x=>/Closest font: .*%/.test(x)&&/Top 5/.test(x))&&t2.n===5,[t1,t2]);
+  await eCT(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pCT.waitForTimeout(400);
+  /* after Ctrl+Z the edit is gone: the toast does nothing */
+  await eCT(()=>{__f.History.undoNow();});await pCT.waitForTimeout(400);
+  await eCT(()=>{__fx.FontMatch.toasted.clear();});
+  /* the real edit: the undo above took back only the late 'Closest font' step, so it still exists and Top 5… opens its dialog */
+  const t3a=await eCT(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='text'&&/X$/.test(x.text||''));return o&&{id:o.id,doc:__f.App.docId};});
+  await eCT(a=>{__fx.FontMatch.top(a.doc,a.id);},t3a);await pCT.waitForTimeout(500);
+  const t3b=await eCT(()=>{const r=!!document.querySelector('.dlg .fp');document.querySelector('.dlg footer .btn.primary')?.click();return r;});await pCT.waitForTimeout(400);
+  /* then the edit's own step goes too: the edit is gone and Top 5… does nothing */
+  await eCT(()=>{__f.History.undoNow();});await pCT.waitForTimeout(400);
+  const t3c=await eCT(a=>{const gone=!__f.App.pages[0].objs.some(x=>x.id===a.id);__fx.FontMatch.top(a.doc,a.id);return {gone,dlg:!!document.querySelector('.dlg .fp'),sel:__f.Sel.ids.size};},t3a);
+  ok('closest match group: Top 5… for an edit that undo has taken away does nothing (while it still exists it opens the dialog)',!!t3a&&t3b===true&&t3c.gone&&!t3c.dlg,[t3a,t3b,t3c]);
+  await pCT.close();
+  }
+
   /* ----- Golden content streams (v1.4.1, A0): output that must not change stays byte for byte, so the picture-glyph writers can't disturb a line without pictures ----- */
   {
    const [fcG]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);

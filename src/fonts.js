@@ -428,8 +428,10 @@ const FontPick={
     const fk=fontKey,k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
+      const fm=o.fm||!!o.pf;/* a match's fill-in twin stays when the PDF's font comes back */
       if(o.pf) o.pf0=o.pf;
-      if(id==='pdf'){if(o.pf0){o.pf=o.pf0;delete o.tw;}}
+      if(o.pfk){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
+      if(id==='pdf'){if(o.pf0){const keepTw=fm&&o.tw&&!PdfFonts.cache.get(o.pf0.src+'|'+o.pf0.ln)?.tw;o.pf=o.pf0;if(!keepTw) delete o.tw;}}
       else if(id.startsWith('std:')){delete o.pf;delete o.tw;o.font=id.slice(4);}
       else{delete o.pf;o.tw=id;}
       if(st){if(st.includes('b')) o.bold=true;else delete o.bold;if(st.includes('i')) o.italic=true;else delete o.italic;}
@@ -468,8 +470,50 @@ const FontPick={
       if(!F.length) box.append(h('p','fp-empty','No fonts match.'));
     };
     q.addEventListener('input',draw);
+    /* The Closest match group (fontmatch.js): the five fonts that look most like the PDF's own, for one edit */
+    const fmBox=h('div','fp-fm');
+    let fmAll=false,fmSt=null;
+    const fmDraw=()=>{
+      fmBox.textContent='';
+      if(!fmSt) return;
+      const res=fmSt.res;
+      fmBox.append(h('div','fp-h','Closest match'));
+      if(!res){fmBox.append(h('p','fp-empty','Finding the closest fonts…'));return;}
+      if(!res.rows?.length){fmBox.append(h('p','fp-empty','No close match found'));return;}
+      const txt=FontMatch.previewText(o,p,res);
+      for(const m of res.rows){
+        const nm=FontMatch.name(m.c,m.b,m.i),word=fmWord(m.score),css=FontMatch.css(m.c),ff=css+', var(--font)',w=m.b?'700':'400',it=m.i?'italic':'normal';
+        const prev=h('span','fp-pv',txt);
+        prev.style.fontStyle=it;prev.style.fontWeight=w;
+        /* the face loads before the preview uses it, so bold and italic are the font's own, not synthesized */
+        Promise.resolve(document.fonts.load(`${it} ${w} 16px ${css}`,txt)).catch(()=>{}).then(()=>{prev.style.fontFamily=ff;});
+        const cur=FontMatch.isCur(o,m);
+        fmBox.append(h('div','fp-row fp-fmr'+(cur?' cur':''),
+          h('div','fp-main',h('button',{type:'button',class:'fp-name',title:'Use '+nm,onclick:()=>{FontMatch.pick(p,o,m,fmAll);done?.();}},nm),prev),
+          h('div','fp-pc',h('b',null,fmPct(m.score)+'%'),word?' '+word:'')));
+      }
+      fmBox.append(h('label','chk fp-all',h('input',{type:'checkbox',checked:fmAll,onchange:e=>{fmAll=e.target.checked;}}),'Use for all text in this font'));
+    };
+    if(typeof from!=='function'&&list.length===1&&typeof FontMatch!=='undefined'){
+      Promise.resolve(FontMatch.state(o,p)).then(st=>{
+        if(!st||!fmBox.isConnected) return;
+        const show=(st,n)=>{
+          fmSt=st;fmDraw();/* a run still going: the group says so, and fills in when it ends */
+          if(!st.res) st.run.done.then(async r=>{
+            if(!fmBox.isConnected) return;
+            if(!r&&n<3){/* the run was dropped (the user's fonts changed): ask again, there is a fresh run or a result */
+              const st2=await FontMatch.state(o,p);
+              if(!fmBox.isConnected) return;
+              if(st2){show(st2,n+1);return;}
+            }
+            fmSt={res:r||{rows:[]}};fmDraw();
+          });
+        };
+        show(st,0);
+      });
+    }
     const add=h('button',{type:'button',class:'btn sm',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await UserFonts.add(fs);draw();}}},'Add fonts…');
-    const body=h('div','fp',h('div','fp-top',q,seg([['recent','Recent'],['az','A–Z']],mode,v=>{mode=v;Prefs.set('fontSort',v);draw();})),box,
+    const body=h('div','fp',h('div','fp-top',q,seg([['recent','Recent'],['az','A–Z']],mode,v=>{mode=v;Prefs.set('fontSort',v);draw();})),fmBox,box,
       h('div','fp-foot',add,h('small',null,'Or drop font files here.')));
     draw();
     const D=Dialog.open({title:'Fonts for this text',body,actions:[{label:'Done',kind:'primary',value:null}],init:()=>{q.focus();fontDrop(body.closest('.dlg')||body,draw);}});
