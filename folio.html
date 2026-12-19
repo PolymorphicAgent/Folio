@@ -744,6 +744,12 @@ html.fd .fdx{filter:invert(1)}
 .fp-chip{height:26px;padding:0 9px;border-radius:13px;border:1px solid var(--line-2);font-size:12.5px;color:var(--ink-2)}
 .fp-chip:hover{border-color:var(--accent);color:var(--ink)}
 .fp-empty{color:var(--ink-3)}
+.fp-fm{margin-bottom:4px}.fp-fm .fp-h:first-child{margin-top:6px}
+.fp-fmr .fp-name{font-size:14px;color:var(--ink-2)}.fp-fmr.cur .fp-name{color:var(--accent)}
+.fp-pv{font-size:18px;line-height:1.35;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.fp-pc{flex:none;font-size:12.5px;color:var(--ink-3);padding-right:4px;white-space:nowrap}.fp-pc b{color:var(--ink);font-weight:600}
+.fp-all{margin:8px 0 2px;color:var(--ink-2);font-size:13px}
+.fp-fm:not(:empty)+.fp-list{border-top:1px solid var(--line);margin-top:6px}
 .fp-foot{display:flex;align-items:center;gap:10px;margin-top:10px}.fp-foot small{color:var(--ink-3)}
 .fdrop{outline:2px dashed var(--accent);outline-offset:-6px}
 .uf-pick{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r-m);margin-top:6px;cursor:pointer}
@@ -1219,7 +1225,7 @@ html.fd #strip .tool[data-tool="pen"][aria-pressed="true"]::after{background:var
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="f-open" accept=".pdf,application/pdf,image/*" multiple hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>const FOLIO_COMMIT='d35638e';</script>
+<script>const FOLIO_COMMIT='8ed8248';</script>
 <script>
 // @@file core.js
 "use strict";
@@ -4277,7 +4283,7 @@ function clipIn(list){
   const pages=new Set(App.pages.map(p=>p.id));
   let left=0;
   const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
-    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.inl;delete c.inlA;delete c.inlS;return c;});
+    .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.pfk;delete c.inl;delete c.inlA;delete c.inlS;return c;});
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
@@ -5657,7 +5663,9 @@ ObjTypes.text={
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';
     s.fontSize=zpx(o.size);s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';
     s.textAlign=o.align||'left';s.background=o.bg||'';
-    const I=PdfFonts.use(o),key=L.lines.join('\n')+(I?'|'+I.ln:'');
+    const I=PdfFonts.use(o);
+    s.fontSynthesis=I?'none':'';/* the PDF's own glyphs are never faux-bolded or slanted: bold and italic pick the fill-in's face */
+    const key=L.lines.join('\n')+(I?'|'+I.ln:'');
     if(tx._k!==key){
       tx._k=key;tx.textContent='';
       for(const l of L.lines){const t=l.replace(/\s+$/,'');tx.append(h('div','ln',(I?pfShow(I,t):t)||'\u200b'));}
@@ -5747,8 +5755,9 @@ function setTextProp(list,p,k,v,from){
   for(const o of list){
     if(o.locked) continue;
     if(v==null||v===false) delete o[k];else o[k]=v;
+    if(o.pfk&&(k==='font'||k==='bold'||k==='italic')){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
     if(k==='font'){if(o.pf) o.pf0=o.pf;delete o.pf;delete o.tw;}/* another family: a standard font (pf0 remembers the PDF's, for the chooser) */
-    else if(o.pf&&(k==='bold'||k==='italic')){const t=PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
+    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
@@ -5918,6 +5927,7 @@ const TextEdit={
     if(!S) return;
     const {o,ta}=S,L=layoutText(o),s=ta.style;
     s.fontFamily=fontOf(o).css;s.fontWeight=o.bold?'700':'400';s.fontStyle=o.italic?'italic':'normal';s.fontSize=zpx(o.size);
+    s.fontSynthesis=PdfFonts.use(o)?'none':'';
     s.lineHeight=zpx(L.lh);s.padding=zpx(L.pad);s.color=o.color||'#000';s.textAlign=o.align||'left';
     s.whiteSpace=o.auto?'pre':'pre-wrap';ta.wrap=o.auto?'off':'soft';
     s.width=o.auto?`calc(100% + ${zpx(o.size)})`:'100%';
@@ -5947,7 +5957,7 @@ const TextEdit={
       Sel.clear({quiet:true});
       if(S.isNew){if(!History.drop(S.hist)){const k=History.undo.indexOf(S.hist);if(k>=0){History.undo.length=k;History.ui();}}/* later entries hold the empty box: cut back to before it */Viewer.refresh(p);Overlay.update();Inspector.render();return;}
     }
-    if(!empty&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
+    if(!empty&&!S.extra&&JSON.stringify(o)===S.orig){History.drop(S.hist);}
     else{markDirty();Viewer.refresh(p);bus.emit('geom');}
     Overlay.update();Inspector.render();
   },
@@ -13411,18 +13421,116 @@ function lineRefine(C,p,m){
     L.forEach((c,k)=>{c.x0=it.ux+it.w*acc/tot;acc+=w[k];c.x1=it.ux+it.w*acc/tot;});
   }
 }
-/* Each character's color, from the page image before the edit hides it: its most contrasting pixel */
+/* ===== Edit colours (pure, unit-tested) =====
+   Chromium draws the page with LCD (subpixel) anti-aliasing, so a thin stem has no pixel at the text's true colour: its channels
+   reach full coverage in neighbouring pixels. inkColor joins them; editColorAt picks which character's colour an edit takes. */
+/* The ink colour of the columns [x0,x1) of an RGBA strip d (W by H) over the page colour around the line, bg ([r,g,b]).
+   First what the character sits on. Its flat colours are counted: its columns and 4 px each side, every row, at 16 levels a
+   channel, a pixel only when its right neighbour has the same levels (an LCD fringe is one pixel wide). Of those at least a
+   quarter as common as the commonest, the commonest that isn't bg (within 24) and that the ink stands out from is the
+   background: S, the median of its pixels, is B, and P is the pixel that contrasts most with S (over 60) on the rows where S
+   shows. The ink must be darker than S and apart from bg (over 24): a highlight or fill is lighter than the text on it, while
+   a stroke wide enough to outnumber what surrounds it is darker than that, so a stroke is never taken for the background. A
+   colour less common than bg must also show in the character's inner columns: the first or last letter of a highlighted
+   word has page white beside it, a letter beside a highlight doesn't sit on it. Without such a colour, B is bg and P the
+   pixel that contrasts most with bg (over 60) in the columns. A P with a row neighbour of its own colour (within 6) is covered
+   in full across (a stroke wider than the LCD filter), so its colour is the ink's. Otherwise a window on P's row grows from P
+   to each side while the next pixel still contrasts with B (over 12) and doesn't start a flat run of another colour (two
+   neighbouring pixels within 6, more than 12 from P's colour), at most 6 pixels a side, inside the strip: whole strokes, and
+   not what they sit on. Per channel: sum is its ink over the window (only on P's side of B) and far its largest. top is the
+   largest sum, and D the largest far*top/sum over the channels with sum over 20% of top. Every channel with ink is B plus
+   D*sum/top, capped at full strength; one without stays B. On a background S the result is never near S (it wouldn't show):
+   within half of P's distance from S, it is the pixel that contrasts most with S. A hex colour, or null when nothing
+   contrasts. Known limits:
+   (1) A stroke thinner than a pixel (text under about 12 px an em: 13 pt text below about 90%) reads lighter than its ink, and on a highlight it can lean to the highlight's hue; when the strongest letter of the word reads within 40 of black, an edit takes that letter's colour (for black text black or a near-black within 40 of it, such as #1f1512 at 50%; for dark navy, green, red or grey the word's darkest reading, which can be one letter misread darker in another hue), so a dark letter of another colour inside a black word (dark grey, a dark teal or dark red initial) takes black; words further from black keep the lighter reading.
+   (2) Text lighter than the highlight, fill or box it sits on (light grey on yellow, mid grey on a saturated marker, white on a dark badge only as wide as the words, light text on a highlight on a dark page) comes out wrong, usually darker or in the fill's hue.
+   (3) A rule, underline or box edge of another colour inside the line's height can take over when it contrasts with the page more than the text does, whether it touches the text or not.
+   (4) A highlight that covers less than about half the line's height is often missed, and text on it reads as a mix of the two.
+   (5) A background that changes across the line's height (a gradient) can tint thin text below 100%.
+   (6) At very small zooms (about 50%), glyphs are too faint to recover the exact colour. */
+function inkColor(d,W,H,x0,x1,bg){
+  const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
+  const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
+  if(a1<=a0) return null;
+  const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+  const all=[...Array(H).keys()],lum=c=>0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+  const pick=(B,ys)=>{let r=null,bd=60;for(let x=a0;x<a1;x++) for(const y of ys){const dd=dist(px(at(x,y)),B);if(dd>bd){bd=dd;r={x,y,c:px(at(x,y))};}}return r;};
+  const flat=(x,y)=>{const c=px(at(x,y));return (x>0&&dist(px(at(x-1,y)),c)<=6)||(x<W-1&&dist(px(at(x+1,y)),c)<=6);};
+  const bins=new Map(),qa=k=>(d[k]>>4)<<8|(d[k+1]>>4)<<4|d[k+2]>>4;
+  for(let y=0;y<H;y++) for(let x=n0;x<n1-1;x++){const k=at(x,y),q=qa(k);if(qa(k+4)!==q) continue;let e=bins.get(q);if(!e) bins.set(q,e={k:[],s:[0,0,0],in:0});e.k.push(k);e.s[0]+=d[k];e.s[1]+=d[k+1];e.s[2]+=d[k+2];if(x>a0&&x<a1-1) e.in++;}
+  const L=[...bins.values()].sort((p,q)=>q.k.length-p.k.length);
+  let B=bg,P=pick(bg,all),S=null,page=false;
+  for(const e of L){
+    if(e.k.length<0.25*L[0].k.length) break;
+    if(dist(e.s.map(v=>v/e.k.length),bg)<=24){page=true;continue;}
+    if(page&&e.in<0.15*e.k.length) continue;
+    const c=[0,1,2].map(j=>{const v=e.k.map(k=>d[k+j]).sort((p,q)=>p-q);return v[v.length>>1];});
+    const ys=all.filter(y=>{for(let x=n0;x<n1;x++) if(dist(px(at(x,y)),c)<=24) return true;return false;}),Q=pick(c,ys);
+    if(Q&&dist(Q.c,bg)>24&&lum(c)>lum(Q.c)){S=c;B=c;P=Q;break;}
+  }
+  if(!P) return null;
+  let res;
+  if(flat(P.x,P.y)) res=P.c;
+  else{
+    const y=P.y,fl=(x,s)=>{const o=x+s;return o>=0&&o<W&&dist(px(at(x,y)),px(at(o,y)))<=6&&dist(px(at(x,y)),P.c)>12;};
+    const sg=[0,1,2].map(c=>Math.sign(P.c[c]-B[c])),sum=[0,0,0],far=[0,0,0],ct=x=>dist(px(at(x,y)),B);
+    let lo=P.x,hi=P.x;
+    while(P.x-lo<6&&lo>0&&ct(lo-1)>12&&!fl(lo-1,-1)) lo--;
+    while(hi-P.x<6&&hi<W-1&&ct(hi+1)>12&&!fl(hi+1,1)) hi++;
+    for(let x=lo;x<=hi;x++){const k=at(x,y);for(let c=0;c<3;c++){const e=sg[c]*(d[k+c]-B[c]);if(e>0){sum[c]+=e;if(e>far[c]) far[c]=e;}}}
+    const top=Math.max(...sum);
+    let D=0;
+    for(let c=0;c<3;c++) if(sum[c]>0.2*top) D=Math.max(D,far[c]*top/sum[c]);
+    res=[0,1,2].map(c=>{const e=sum[c]>0?Math.min(D*sum[c]/top,sg[c]>0?255-B[c]:B[c]):0;return B[c]+sg[c]*e;});
+  }
+  if(S){const Q=pick(S,all);if(Q&&dist(res,S)<0.5*dist(Q.c,S)) res=Q.c;}
+  return hex(res);
+}
+/* The colour an edit of the line t0 takes when the span [a, n-b) is replaced (cols: each character's colour or null): the first
+   non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
+   Small text near black: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a
+   lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
+   size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
+   the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
+   from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black or a near-black within 40
+   of it for black text, the word's own darkest reading (it can be one letter misread darker in another hue) for dark navy,
+   green, red or grey text. Words further from black keep each letter's reading. */
+function editColorAt(t0,a,b,cols,bg,em){
+  const n=t0.length,ok=i=>cols[i]&&!/\s/.test(t0[i]);
+  let i=-1;
+  for(let j=a;j<n-b&&i<0;j++) if(ok(j)) i=j;
+  for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
+  for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
+  if(i<0) return null;
+  return (bg&&em<12&&thinBlack(t0,i,cols,bg))||cols[i];
+}
+/* the strongest colour of the word around character i (a hex string) when character i reads as a lighter version of it, else null */
+function thinBlack(t0,i,cols,bg){
+  const h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16));
+  let s=i,e=i;
+  while(s>0&&!/\s/.test(t0[s-1])) s--;
+  while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
+  let N=null,nh=null,nd=-1;
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
+  if(!N||Math.max(...N)>40) return null;
+  const C=h(cols[i]),t=[];
+  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return null;}
+  if(!t.length) return null;
+  const lo=Math.min(...t),hi=Math.max(...t);
+  return lo>=0.55&&hi<=1.1&&hi-lo<=0.35?nh:null;
+}
+/* ===== end of edit colours ===== */
+/* Each character's color, from the page image before the edit hides it (inkColor); null for a space */
 function charColors(v,l,C){
   const c=v?.canvas;
   if(!c||!C.length) return null;
-  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
+  const s=c.width/v.p.w,X0=Math.max(0,Math.floor(C[0].x0*s)-7),X1=Math.min(c.width,Math.ceil(C[C.length-1].x1*s)+7),Y0=Math.max(0,Math.floor((l.uy-l.asc*l.size)*s)),Y1=Math.min(c.height,Math.ceil((l.uy+l.desc*l.size)*s));
   if(X1<=X0||Y1<=Y0) return null;
+  charColors.s=s;/* the scale read last: the edit colour rows read it through __fx (a module page can't wrap this function) */
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  return C.map(ch=>{
-    let best=null,bd=60;
-    for(let x=Math.max(0,Math.floor(ch.x0*s)-X0);x<Math.min(W,Math.ceil(ch.x1*s)-X0);x++) for(let y=0;y<H;y++){const k=(y*W+x)*4,dd=Math.abs(d[k]-bg[0])+Math.abs(d[k+1]-bg[1])+Math.abs(d[k+2]-bg[2]);if(dd>bd){bd=dd;best=[d[k],d[k+1],d[k+2]];}}
-    return best?hex(best):null;
-  });
+  const r=C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
+  r.bg=bg;r.em=l.size*s;
+  return r;
 }
 {
   const er1=editRuns;
@@ -13455,7 +13563,8 @@ function keepLine(o,p,t0){
   const at=Math.min(a,n-1),it=C[at].it||C.find(c=>c.it)?.it,fi=it?fontInfo(m.page,{...l,font:it.font,fam:it.fam}):null;
   const st={font:fi?.fam||o.font,size:o.size,bold:!!fi?.bold,italic:!!fi?.italic};
   let mid=t1.slice(a,t1.length-b);
-  const PF=PdfFonts.load(p.src,it?.font,m.page),wOf=x=>PF&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,st)):Measure.w(x,st);
+  const PF=PdfFonts.load(p.src,it?.font,m.page),mf=typeof FontMatch!=='undefined'?FontMatch.keepSt(o,it?.font,m.page):null,sw=mf?{...st,...mf}:st;/* the middle's letters the PDF font lacks are measured in the font the closest match will give them (fontmatch.js) */
+  const wOf=x=>PF&&!mf?.whole&&pfCover(PF,x)===1?pfWidth(PF,x,o.size,ch=>Measure.w(ch,sw)):Measure.w(x,sw);
   const oldW=n-b>a?C[n-b-1].x1-C[a].x0:0,newW=mid?wOf(mid):0;
   if(b&&Math.abs(newW-oldW)>Math.max(0.5,0.15*l.size)){b=0;mid=t1.slice(a);}
   if(n-b>a){
@@ -13464,9 +13573,10 @@ function keepLine(o,p,t0){
       base:[[xA,l.uy,C[n-b-1].x0,l.uy,l.size,glyphMin(t0.slice(a,n-b)),0.15,0.15,...spanSpaces(t0,a,n-b)].map(v=>Math.round(v*100)/100)]});
   }else{p.objs=p.objs.filter(x=>x!==pt);delete o.patch;}/* only added at the end: nothing of the original to hide */
   if(!mid){p.objs=p.objs.filter(x=>x!==o);objsChanged(p);return;}
-  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:cols[at]||cols[a-1]||o.color});
+  Object.assign(o,{text:mid,font:st.font,bold:st.bold||undefined,italic:st.italic||undefined,color:editColorAt(t0,a,b,cols,cols.bg,cols.em)||o.color});
   if(!o.bold) delete o.bold;
   if(!o.italic) delete o.italic;
+  if(b) o.kl=1;else delete o.kl;/* the line's end stays the PDF's: a font match must not change this edit's width much (fontmatch.js) */
   PdfFonts.adopt(o,p.src,it?.font,m.page);/* the characters it replaces were in that font */
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:a<n?C[a].x0:C[n-1].x1,y:l.uy-baselineOf(o,0)});
@@ -13842,7 +13952,7 @@ const PdfFonts={
   },
   /* fontOf for an object in a PDF font or a twin: the PDF FontFace, then the twin, then the object's standard family */
   face(o){
-    const I=this.use(o),tk0=I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
+    const I=this.use(o),tk0=o.pf&&o.tw?o.tw:I?I.tw:this.of(o)?this.of(o).tw:o.tw,tk=tk0&&TWINS[tk0]?tk0:null;/* a user font that isn't loaded (removed, or not yet) counts as none: the standard family stands in */
     if(!I&&!tk) return null;
     const T=tk&&Twin.get(tk,!!o.bold,!!o.italic),fb=FONTS[o.font]||FONTS.sans,key=(o.font||'sans')+'|'+(I?I.ln:'')+'|'+(T?T.k+T.st:''),M=this.faces||(this.faces=new Map());
     let F=M.get(key);
@@ -13854,7 +13964,7 @@ const PdfFonts={
     M.set(key,F);
     return F;
   },
-  twinOf(o){const k=o?.pf?this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
+  twinOf(o){const k=o?.pf?o.tw||this.of(o)?.tw:o?.tw;return k?Twin.get(k,!!o.bold,!!o.italic):null;},
   /* Width in a PDF font and its twin; std(g) for the clusters neither font has in full (a whole cluster, never part of one); null when the object has neither */
   width(o,str,std){
     const I=this.use(o),T=this.twinOf(o);
@@ -16373,8 +16483,10 @@ const FontPick={
     const fk=fontKey,k0=S&&fk(S.o);
     for(const o of list){
       if(o.locked||o.type!=='text') continue;
+      const fm=o.fm||!!o.pf;/* a match's fill-in twin stays when the PDF's font comes back */
       if(o.pf) o.pf0=o.pf;
-      if(id==='pdf'){if(o.pf0){o.pf=o.pf0;delete o.tw;}}
+      if(o.pfk){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
+      if(id==='pdf'){if(o.pf0){const keepTw=fm&&o.tw&&!PdfFonts.cache.get(o.pf0.src+'|'+o.pf0.ln)?.tw;o.pf=o.pf0;if(!keepTw) delete o.tw;}}
       else if(id.startsWith('std:')){delete o.pf;delete o.tw;o.font=id.slice(4);}
       else{delete o.pf;o.tw=id;}
       if(st){if(st.includes('b')) o.bold=true;else delete o.bold;if(st.includes('i')) o.italic=true;else delete o.italic;}
@@ -16413,8 +16525,50 @@ const FontPick={
       if(!F.length) box.append(h('p','fp-empty','No fonts match.'));
     };
     q.addEventListener('input',draw);
+    /* The Closest match group (fontmatch.js): the five fonts that look most like the PDF's own, for one edit */
+    const fmBox=h('div','fp-fm');
+    let fmAll=false,fmSt=null;
+    const fmDraw=()=>{
+      fmBox.textContent='';
+      if(!fmSt) return;
+      const res=fmSt.res;
+      fmBox.append(h('div','fp-h','Closest match'));
+      if(!res){fmBox.append(h('p','fp-empty','Finding the closest fonts…'));return;}
+      if(!res.rows?.length){fmBox.append(h('p','fp-empty','No close match found'));return;}
+      const txt=FontMatch.previewText(o,p,res);
+      for(const m of res.rows){
+        const nm=FontMatch.name(m.c,m.b,m.i),word=fmWord(m.score),css=FontMatch.css(m.c),ff=css+', var(--font)',w=m.b?'700':'400',it=m.i?'italic':'normal';
+        const prev=h('span','fp-pv',txt);
+        prev.style.fontStyle=it;prev.style.fontWeight=w;
+        /* the face loads before the preview uses it, so bold and italic are the font's own, not synthesized */
+        Promise.resolve(document.fonts.load(`${it} ${w} 16px ${css}`,txt)).catch(()=>{}).then(()=>{prev.style.fontFamily=ff;});
+        const cur=FontMatch.isCur(o,m);
+        fmBox.append(h('div','fp-row fp-fmr'+(cur?' cur':''),
+          h('div','fp-main',h('button',{type:'button',class:'fp-name',title:'Use '+nm,onclick:()=>{FontMatch.pick(p,o,m,fmAll);done?.();}},nm),prev),
+          h('div','fp-pc',h('b',null,fmPct(m.score)+'%'),word?' '+word:'')));
+      }
+      fmBox.append(h('label','chk fp-all',h('input',{type:'checkbox',checked:fmAll,onchange:e=>{fmAll=e.target.checked;}}),'Use for all text in this font'));
+    };
+    if(typeof from!=='function'&&list.length===1&&typeof FontMatch!=='undefined'){
+      Promise.resolve(FontMatch.state(o,p)).then(st=>{
+        if(!st||!fmBox.isConnected) return;
+        const show=(st,n)=>{
+          fmSt=st;fmDraw();/* a run still going: the group says so, and fills in when it ends */
+          if(!st.res) st.run.done.then(async r=>{
+            if(!fmBox.isConnected) return;
+            if(!r&&n<3){/* the run was dropped (the user's fonts changed): ask again, there is a fresh run or a result */
+              const st2=await FontMatch.state(o,p);
+              if(!fmBox.isConnected) return;
+              if(st2){show(st2,n+1);return;}
+            }
+            fmSt={res:r||{rows:[]}};fmDraw();
+          });
+        };
+        show(st,0);
+      });
+    }
     const add=h('button',{type:'button',class:'btn sm',onclick:async()=>{const fs=await pickMany('.ttf,.ttc,.otf,.otc');if(fs.length){await UserFonts.add(fs);draw();}}},'Add fonts…');
-    const body=h('div','fp',h('div','fp-top',q,seg([['recent','Recent'],['az','A–Z']],mode,v=>{mode=v;Prefs.set('fontSort',v);draw();})),box,
+    const body=h('div','fp',h('div','fp-top',q,seg([['recent','Recent'],['az','A–Z']],mode,v=>{mode=v;Prefs.set('fontSort',v);draw();})),fmBox,box,
       h('div','fp-foot',add,h('small',null,'Or drop font files here.')));
     draw();
     const D=Dialog.open({title:'Fonts for this text',body,actions:[{label:'Done',kind:'primary',value:null}],init:()=>{q.focus();fontDrop(body.closest('.dlg')||body,draw);}});
@@ -17521,7 +17675,7 @@ const tabMove=(L,i,to)=>{const a=L.slice(),[x]=a.splice(i,1);a.splice(to,0,x);re
 /* the tab a key goes to: d is 1 or -1, wrapping round; -1 when there are none */
 const tabStep=(i,d,n)=>n?((i+d)%n+n)%n:-1;
 /* ===== end of tab math ===== */
-const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
+const DOC_KEYS=['pages','outline','meta','fields','clean','hf','wm','fontMap','mscale','primary','docName','dirty','cur','z','zoomMode','docId','fromLib','protect','pw'];
 const LIB_KEYS=['ver','saved','stored','thumb','thumbKey','created','opened','edited','inLib','st','err','warned','at'];
 const Docs={
   list:[],pend:null,after:null,w:0,sw:false,
@@ -18202,6 +18356,7 @@ const TOUR_PAGES=[
     'Choose Edit text (E), click the sentence with the typo below, and fix it: editer should be editor.',
     'Choose Add text (T), click anywhere and write something new. Find (Ctrl+F) finds the text you add and the words of your edits, but not the text an edit replaced.',
     'Type an emoji in your text (on Windows press the Windows key and the period): it’s kept, looking the same, when you download.',
+    'Folio matches the font of the line you edit. To see the five closest fonts, choose More fonts… in the Font menu while editing.',
     'Press Escape to finish the text, then V for Select and Ctrl+C. Point somewhere else on the page and press Ctrl+V: the copy lands at the pointer. Ctrl+Shift+V puts a copy right over the original instead.',
     'Choose Add text (T) again, type $x^2$ and press Escape: Folio typesets it as math. The first formula loads MathJax.',
     'Choose Whiteout (W) and drag over the DRAFT label to hide it.',
@@ -19560,7 +19715,7 @@ $('#top [data-act="save"]')?.before(h('button',{class:'ib doc-only',type:'button
    (folio:fbDraft) until then. */
 Object.assign(ICONS,{feedback:'<path d="M4.5 5.5h15v10h-8.25L7 19v-3.5H4.5z"/><path d="M8.5 9.25h7M8.5 12.25h4.5"/>'});
 /* Folio's version as reports name it: each version's branch sets it before merging (roadmap.md) */
-const FOLIO_BUILD='v1.9.0';
+const FOLIO_BUILD='v1.7.0';
 
 /* ===== Feedback report (pure, unit-tested) ===== */
 const FB_LIM={text:5000,steps:3000,email:200,errors:5,frames:6};
@@ -23116,6 +23271,627 @@ async function mathBeforeBuild(pages){
     return b0.call(this,pages,...a);
   };
 }
+// @@file fontmatch.js
+/* Font matching by appearance (v1.7.0). Renders a few characters of a PDF font, compares them pixel by pixel with each candidate font and ranks the candidates.
+   This part holds the pure math (the block below, unit-tested); the browser part (samples, candidates, runs, applying) follows it in later commits. */
+
+/* ===== Font matching (pure, unit-tested) =====
+   A tile is a square Float32Array of coverage (0 to 1), FM_N pixels a side: one glyph at 64 px per em, the origin 16 px from the left and the baseline 72 px from the top.
+   A sample is {ch, t, w}: the character, its tile and its advance in em (0 = unknown). A candidate's sample is the same, with t null when the font lacks the character. */
+const FM_N=96,FM_EM=64,FM_OX=16,FM_OY=72;
+const FM_BLUR_R=1;                 // the blur's radius: a 3 x 3 box
+const FM_SHIFT=2;                  // the offset search: +-2 px each way
+const FM_W_JAC=0.85,FM_W_ADV=0.15; // the share of the glyph overlap and of the advances in a candidate's score
+const FM_INK_MIN=4;                // a PDF tile with less ink than this (in full pixels) is not a sample: no outline to compare
+const FM_COARSE_N=16,FM_COARSE_ABOVE=60,FM_COARSE_KEEP=30;
+/* The words for a percent, and the floor under which nothing is applied by itself. Set from the measured scores of the test fixtures (docs/decisions.md, "Font matching"). */
+const FM_WORDS=[[0.83,'very close'],[0.74,'close'],[0.45,'similar']];
+const FM_FLOOR=0.45;
+/* Characters whose shapes tell fonts apart, in the order a sample picks them; the rest follow. */
+const FM_TELLING='gRetkyMQ2aGfJ&rWKS';
+const fmSide=t=>Math.round(Math.sqrt(t.length));
+/* A font's key: its base name without the subset tag (ABCDEF+). '' when it has no name. */
+const fmKey=name=>{
+  if(typeof name!=='string') return '';
+  const s=name.trim().replace(/^[A-Z]{6}\+/,'');
+  return s;
+};
+/* Up to n distinct characters of `have` (a string, array or Set), the telling ones first, then the others by code point. `skip(ch)` drops characters (picture-shaped ones); spaces and controls never count. */
+const fmPick=(have,n,skip)=>{
+  const set=new Set();
+  for(const ch of (typeof have==='string'?Array.from(have):Array.from(have||[]))){
+    if(typeof ch!=='string'||!ch||/^[\s\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202f\u2060\ufeff]$/.test(ch)) continue;
+    if(Array.from(ch).length!==1||(skip&&skip(ch))) continue;
+    set.add(ch);
+  }
+  const out=[];
+  for(const ch of FM_TELLING) if(set.has(ch)){out.push(ch);set.delete(ch);}
+  const rest=[...set].sort((a,b)=>a.codePointAt(0)-b.codePointAt(0));
+  return out.concat(rest).slice(0,Math.max(0,n|0));
+};
+/* A 3 x 3 box blur (zero outside the tile); the sum of the coverage stays the same. */
+const fmBlur=t=>{
+  const n=fmSide(t),r=FM_BLUR_R,k=1/(2*r+1),tmp=new Float32Array(t.length),o=new Float32Array(t.length);
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++){let s=0;for(let d=-r;d<=r;d++){const xx=x+d;if(xx>=0&&xx<n) s+=t[y*n+xx];}tmp[y*n+x]=s*k;}
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++){let s=0;for(let d=-r;d<=r;d++){const yy=y+d;if(yy>=0&&yy<n) s+=tmp[yy*n+x];}o[y*n+x]=s*k;}
+  return o;
+};
+const fmSum=t=>{let s=0;for(let i=0;i<t.length;i++) s+=t[i];return s;};
+const fmInk=fmSum;
+/* The box of a tile's ink, [x0,y0,x1,y1] inclusive, or null. */
+const fmBox=(t,th=0.01)=>{
+  const n=fmSide(t);let x0=n,y0=n,x1=-1,y1=-1;
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(t[y*n+x]>th){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  return x1<0?null:[x0,y0,x1,y1];
+};
+/* The weighted Jaccard (sum of the minimums over the sum of the maximums) of two tiles, at the best offset of b within +-r px. 0 when either has no ink. */
+const fmJaccard=(a,b,r=FM_SHIFT)=>{
+  const n=fmSide(a),A=fmBox(a),B=fmBox(b);
+  if(!A||!B) return 0;
+  const sa=fmSum(a),sb=fmSum(b);let best=0;
+  for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){
+    const y0=Math.max(A[1],B[1]+dy,0),y1=Math.min(A[3],B[3]+dy,n-1),x0=Math.max(A[0],B[0]+dx,0),x1=Math.min(A[2],B[2]+dx,n-1);
+    let m=0;
+    for(let y=y0;y<=y1;y++){const ra=y*n,rb=(y-dy)*n-dx;for(let x=x0;x<=x1;x++){const u=a[ra+x],v=b[rb+x];m+=u<v?u:v;}}
+    const j=m/(sa+sb-m);
+    if(j>best) best=j;
+  }
+  return best;
+};
+/* The samples with enough ink in the PDF's tile, as {ch,t,w} in the same order. */
+const fmLive=samples=>samples.filter(s=>s&&s.t&&fmInk(s.t)>=FM_INK_MIN);
+/* A candidate's score against the PDF's samples (both lists blurred already, equally long, in the same letters).
+   85% the mean overlap of the glyphs, 15% the advances (when the PDF font gives them: 1 - |sum p - sum c| / max). A letter the candidate lacks (t null) scores 0 and counts its advance as 0.
+   Returns {score, worst, per}; worst is the lowest sample's score. */
+const fmScore=(P,C)=>{
+  const per=[];let sp=0,sc=0,hasW=false;
+  for(let i=0;i<P.length;i++){
+    const c=C[i];
+    per.push(c&&c.t?fmJaccard(P[i].t,c.t):0);
+    if(P[i].w>0){hasW=true;sp+=P[i].w;sc+=c&&c.w>0?c.w:0;}
+  }
+  const mean=per.length?per.reduce((a,b)=>a+b,0)/per.length:0,mx=Math.max(sp,sc);
+  const score=hasW&&mx>0?FM_W_JAC*mean+FM_W_ADV*(1-Math.abs(sp-sc)/mx):mean;
+  return {score,worst:per.length?Math.min(...per):0,per};
+};
+/* The best n rows of [{id,score,worst}]: highest score first, equal scores (within 1e-6) by the better worst sample, then in the given order.
+   `ok` is false when even the best is under the floor (nothing to apply by itself; the rows may still be listed). */
+const fmRank=(rows,n,floor=FM_FLOOR)=>{
+  const s=rows.map((r,i)=>({r,i})).sort((a,b)=>{
+    const d=b.r.score-a.r.score;
+    if(Math.abs(d)>1e-6) return d;
+    const w=b.r.worst-a.r.worst;
+    return Math.abs(w)>1e-9?w:a.i-b.i;
+  }).map(x=>x.r).slice(0,Math.max(0,n|0));
+  return {rows:s,ok:s.length>0&&s[0].score>=floor};
+};
+/* A tile shrunk to FM_COARSE_N x FM_COARSE_N by averaging, for the first pass over many candidates. */
+const fmShrink=(t,m=FM_COARSE_N)=>{
+  const n=fmSide(t),f=n/m,o=new Float32Array(m*m);
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) o[Math.min(m-1,Math.floor(y/f))*m+Math.min(m-1,Math.floor(x/f))]+=t[y*n+x];
+  for(let i=0;i<o.length;i++) o[i]/=f*f;
+  return o;
+};
+/* Which candidates to score in full. P is the PDF's tiles, C a list of candidates, each a list of tiles (null where it lacks the letter). With no more than `limit`
+   candidates all of them (their indices in order); otherwise the `keep` with the best coarse overlap (no offset: the 16 x 16 tiles are blurred by the shrinking), best first. */
+const fmCoarse=(P,C,keep=FM_COARSE_KEEP,limit=FM_COARSE_ABOVE)=>{
+  if(C.length<=limit) return C.map((_,i)=>i);
+  const sp=P.map(t=>fmShrink(t)),sums=sp.map(fmSum);
+  const sc=C.map((tiles,i)=>{
+    let tot=0;
+    for(let k=0;k<sp.length;k++){
+      const t=tiles[k];if(!t) continue;
+      const c=fmShrink(t),a=sp[k];let m=0;
+      for(let j=0;j<c.length;j++) m+=Math.min(a[j],c[j]);
+      const u=sums[k]+fmSum(c)-m;
+      tot+=u>0?m/u:0;
+    }
+    return {i,s:tot/Math.max(1,sp.length)};
+  });
+  sc.sort((a,b)=>b.s-a.s||a.i-b.i);
+  return sc.slice(0,keep).map(x=>x.i);
+};
+/* The word for a score: very close, close or similar; '' under the floor. */
+const fmWord=s=>{for(const [t,w] of FM_WORDS) if(s>=t) return w;return '';};
+/* The percent shown for a score. */
+const fmPct=s=>Math.round(Math.max(0,Math.min(1,s))*100);
+/* A FontFace's unicodeRange ("U+0-FF, U+131, U+4??") as [[lo,hi],...]; the default "U+0-10FFFF" contains everything. */
+const fmRange=str=>{
+  const out=[];
+  for(const part of String(str==null?'U+0-10FFFF':str).split(',')){
+    const m=/^\s*U\+([0-9a-f?]+)(?:-([0-9a-f]+))?\s*$/i.exec(part);
+    if(!m) continue;
+    const a=m[1];
+    if(a.includes('?')) out.push([parseInt(a.replace(/\?/g,'0'),16),parseInt(a.replace(/\?/g,'F'),16)]);
+    else out.push([parseInt(a,16),m[2]?parseInt(m[2],16):parseInt(a,16)]);
+  }
+  return out;
+};
+/* Whether a code point is in the ranges fmRange returns */
+const fmInRange=(ranges,cp)=>ranges.some(r=>cp>=r[0]&&cp<=r[1]);
+/* ===== end of font matching ===== */
+
+/* ===== The browser part: samples, candidates, runs and the cache =====
+   A run draws up to 8 characters of a PDF font the way PDF.js draws them (FontMatch.samples), draws the same characters in each candidate font (FontMatch.cands), scores and
+   ranks the candidates (the pure block above) in slices, and keeps the result for the session (FontMatch.cache, docId|key). Applying a result is a later part (FontMatch.deliver). */
+const STD_OF={arimo:'sans',tinos:'serif',cousine:'mono'};/* a candidate's id to the standard family (o.font) it stands for */
+/* An object as text with its keys in order: a property deleted and added again moves, which is no change */
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(n=>[n,x[n]])):x);
+const FontMatch={
+  cache:new Map(),/* docId|key -> {key, rows:[{id,c,b,i,score,worst}], ok, n (samples), letters, ms}; session state, not document state */
+  runs:new Map(),/* docId|key -> the run in progress: {ck,docId,key,gen,font,I,src,ln,pid,waiting:[[docId,objId]],done (a promise of the result, which resolves when the scoring is done even while held)} */
+  gen:0,/* bumped when the candidates change (UserFonts.changed): older runs drop their results */
+  hold:false,held:[],/* for the tests: with hold on, a finished run's result waits for release() */
+  ctiles:new Map(),gcov:new Map(),
+  loadMs:5000,/* how long a candidate's face may take to load before the result counts as partial (the tests shorten it) */
+  cv:null,
+  ctx(){
+    if(!this.cv){this.cv=document.createElement('canvas');this.cv.width=this.cv.height=FM_N;this.c2=this.cv.getContext('2d',{willReadFrequently:true});}
+    return this.c2;
+  },
+  /* One glyph alone in a 96 x 96 tile: coverage 0 to 1, the origin FM_OX from the left and the baseline FM_OY from the top */
+  tile(ch,font){
+    const c=this.ctx();
+    c.clearRect(0,0,FM_N,FM_N);
+    c.font=font;c.textBaseline='alphabetic';c.fillStyle='#000';
+    c.fillText(ch,FM_OX,FM_OY);
+    const d=c.getImageData(0,0,FM_N,FM_N).data,t=new Float32Array(FM_N*FM_N);
+    for(let i=0;i<t.length;i++) t[i]=d[i*4+3]/255;
+    return t;
+  },
+  /* Whether a face of this family has finished loading (PDF.js's FontFaces are in document.fonts until its document is destroyed) */
+  faceLoaded(family){
+    let ok=false;
+    try{document.fonts.forEach(f=>{if(!ok&&f.status==='loaded'&&String(f.family).replace(/^["']|["']$/g,'')===family) ok=true;});}catch(e){}
+    return ok;
+  },
+  /* The text of a font on the pages of its source (this page's first), for the letters of a font pfMake can't read */
+  textOf(src,ln,pid){
+    let s='';
+    const ps=App.pages.filter(q=>q.src===src).sort((a,b)=>(b.id===pid)-(a.id===pid));
+    for(const q of ps){const m=TextModel.peek(q);if(m) for(const it of m.items) if(it.font===ln) s+=it.str;}
+    return s;
+  },
+  /* The PDF's samples [{ch,t (raw coverage),w (advance in em, 0 = unknown)}] drawn as PDF.js's CanvasGraphics.setFont draws them; null when the font can't be sampled
+     (Type3, a CMap pfMake can't read, a font that isn't embedded and has no system font, or a face that isn't loaded). font: PDF.js's font object, I: PdfFonts.load's result. */
+  canSample(font,I){
+    if(!font||font.isType3Font||font.vertical) return false;
+    const sys=font.systemFontInfo,fam=I?font.loadedName:sys?.loadedName;
+    return !(!I&&!sys||!fam||!this.faceLoaded(fam));
+  },
+  samples(font,I,have,n=10){
+    if(!this.canSample(font,I)) return null;
+    const sys=font.systemFontInfo;
+    const bold=font.black?(font.bold?'bolder':'bold'):(font.bold?'bold':'normal'),ital=font.italic?'italic':'normal';
+    const face=`${ital} ${bold} ${FM_EM}px ${sys?.css||`"${font.loadedName}", ${font.fallbackName}`}`;
+    const chars=fmPick(I?[...I.map.keys()]:have,n,picShaped);
+    let inv=null;
+    const adv=ch=>{
+      if(I) return I.map.get(ch)?.w||0;
+      if(!inv){
+        inv=new Map();
+        const tu=font.toUnicode,T=tu?._map||tu;
+        if(T) for(const k of Object.keys(T)){const u=T[k];if(typeof u==='string'&&!inv.has(u)) inv.set(u,+k);}
+      }
+      const code=inv.get(ch);
+      if(code==null) return 0;
+      const w=+((font.widths?.[code])??font.defaultWidth);
+      return w>0?w/1000:0;
+    };
+    return chars.map(ch=>({ch,t:this.tile(I?I.map.get(ch).f:ch,face),w:adv(ch)}));
+  },
+  /* A candidate's name as the menus call it: Sans, Serif and Mono for the standard families, then Carlito, Caladea or the user's family; its style follows */
+  name(c,b,i){
+    const f=c==='arimo'?'Sans':c==='tinos'?'Serif':c==='cousine'?'Mono':TWINS[c]?.name||c;
+    return f+(b&&i?' Bold Italic':b?' Bold':i?' Italic':'');
+  },
+  /* A candidate's CSS family, for a row's preview */
+  css(c){return c==='arimo'?'"Arimo"':c==='tinos'?'"Tinos"':c==='cousine'?'"Cousine"':TWINS[c]?.css||'sans-serif';},
+  /* Whether a match is what the edit shows now */
+  isCur(o,m){
+    const std=STD_OF[m.c];
+    return !!m.b===!!o.bold&&!!m.i===!!o.italic&&(std?!o.pf&&!o.tw&&(o.font||'sans')===std:!o.pf&&o.tw===m.c);
+  },
+  /* Whether a Google family really has a character: one of its faces in this weight and style declares the code point in its unicodeRange, and in that face the width is the same in front of three different
+     generic fallbacks. Once the face is loaded, the width in the candidate's own style is the same in front of serif, sans-serif and monospace; a letter the face lacks falls back and measures differently, except in scripts
+     where all three generics fall back to one system font (CJK, Hangul, arrows), which is why the unicodeRange test comes first. Null while the face isn't loaded yet (nothing is stored then). */
+  gHas(x,ch){
+    const k=x.id+'|'+ch;
+    let v=this.gcov.get(k);
+    if(v!==undefined) return v;
+    const cp=ch.codePointAt(0),wt=x.b?700:400,st=x.i?'italic':'normal';
+    let any=false,loaded=false;
+    try{document.fonts.forEach(f=>{
+      if(String(f.family).replace(/^["']|["']$/g,'')!==x.fam||(f.style||'normal')!==st) return;
+      const ws=String(f.weight||'400').split(/\s+/).map(Number),lo=ws[0],hi=ws[ws.length-1];
+      if(!(wt>=lo&&wt<=hi)||!fmInRange(fmRange(f.unicodeRange),cp)) return;
+      any=true;if(f.status==='loaded') loaded=true;
+    });}catch(e){}
+    if(!any) v=false;
+    else if(!loaded) return null;
+    else{
+      const c=this.ctx(),w=g=>{c.font=`${x.spec}, ${g}`;return c.measureText(ch).width;};
+      v=w('serif')===w('sans-serif')&&w('serif')===w('monospace');
+    }
+    this.gcov.set(k,v);
+    return v;
+  },
+  /* The candidates [{id,c,b,i,fam,spec,T}] with their faces loaded for these letters: the Google families of the page, the bundled twins and the user's fonts, each in the styles it really has.
+     A face that doesn't load (Google Fonts offline) drops out. */
+  async cands(letters){
+    const L=[];
+    const add=(c,b,i,fam,spec,T)=>L.push({id:c+(b?'-b':'')+(i?'-i':''),c,b,i,fam,spec:`${i?'italic':'normal'} ${b?700:400} ${FM_EM}px ${spec}`,T,
+      load:`${i?'italic':'normal'} ${b?700:400} ${FM_EM}px ${spec}`});
+    for(const [c,fam] of [['arimo','Arimo'],['tinos','Tinos'],['cousine','Cousine']]) for(const st of ['r','b','i','bi']) add(c,st.includes('b'),st.includes('i'),fam,`"${fam}"`,null);
+    for(const k of Object.keys(TWINS)){
+      const own=TWINS[k].user?UserFonts.list.filter(x=>'u:'+x.key===k):null;
+      for(const st of ['r','b','i','bi']){
+        if(own?!own.some(x=>x.st===st):!TWIN_DATA[k]?.[st]) continue;
+        const T=Twin.get(k,st.includes('b'),st.includes('i'));
+        if(T&&T.st===st) add(k,st.includes('b'),st.includes('i'),TWINS[k].css.replace(/"/g,''),TWINS[k].css,T);
+      }
+    }
+    const text=letters.join('');
+    let partial=false;
+    const ok=await Promise.all(L.map(async x=>{
+      try{
+        const r=await Promise.race([document.fonts.load(x.load,text),sleep(this.loadMs).then(()=>null)]);
+        if(r===null){partial=true;return false;}/* too slow, not missing: the result is not kept */
+        return r.some(f=>String(f.family).replace(/^["']|["']$/g,'')===x.fam&&f.status==='loaded');
+      }catch(e){return false;}
+    }));
+    const X=L.filter((_,i)=>ok[i]);
+    X.partial=partial;
+    return X;
+  },
+  /* A candidate's blurred sample of a character, or {t:null,w:0} when it lacks it */
+  ctile(x,ch){
+    const k=this.gen+'|'+x.id+'|'+ch;
+    let v=this.ctiles.get(k);
+    if(v) return v;
+    const cp=ch.codePointAt(0);
+    if(x.T){
+      const g=x.T.t.map.get(cp);
+      v=g==null?{ch,t:null,w:0}:{ch,t:fmBlur(this.tile(ch,x.spec)),w:x.T.t.adv[g]/x.T.t.upm};
+    }else if(!this.gHas(x,ch)){
+      v={ch,t:null,w:0};
+      if(this.gHas(x,ch)===null) return v;/* the face isn't loaded yet: not recorded */
+    }else{const t=this.tile(ch,x.spec);v={ch,t:fmBlur(t),w:this.ctx().measureText(ch).width/FM_EM};}
+    if(this.ctiles.size>6000) this.ctiles.clear();
+    this.ctiles.set(k,v);
+    return v;
+  },
+  /* A document's session state is dropped with the candidates: UserFonts.changed */
+  reset(){
+    this.gen++;this.pend.clear();this.cache.clear();this.ctiles.clear();this.gcov.clear();
+    /* a run in progress would drop its result (older generation) and leave its edits without a match: it restarts under the new one */
+    for(const r of [...this.runs.values()]){const n=this.startRun(r.docId,r.key,r.font,r.src,r.ln,null,r.pid,r.I);n.waiting=r.waiting.slice();}
+  },
+  pend:new Map(),/* edit id -> {docId,id,res,t}: a result for an edit whose editor has closed, waiting for the app to be idle */
+  sig:new Map(),/* edit id -> {sk,x,y}: its style and place when its editor last closed */
+  auto:new Map(),/* edit id -> the whole match 'auto' gave it while its editor was open (the toast, once the edit is kept) */
+  toasted:new Set(),
+  valid(m){return !!m&&(!!STD_OF[m.c]||!!TWINS[m.c]);},
+  find(id){for(const p of App.pages){const o=p.objs.find(x=>x.id===id);if(o) return {p,o};}return null;},
+  open(docId){return !!docId&&(App.docId===docId||Docs.has(docId));},
+  /* Called by the adopt wrapper: the font of the characters an edit replaced. Sets o.pfk; a cached result is delivered, otherwise the edit joins the font's run. */
+  seen(o,src,ln,page){
+    let font=null,key=o.pfk;/* keepLine can pass no font: the edit keeps the key it had */
+    if(ln){
+      try{if(page?.commonObjs?.has(ln)) font=page.commonObjs.get(ln);}catch(e){}
+      key=fmKey(font?.name);
+      if(!key){delete o.pfk;return;}
+      o.pfk=key;
+    }
+    if(!key) return;
+    const docId=App.docId;
+    if(!docId) return;
+    const mp=App.fontMap?.[key];
+    if(mp&&this.valid(mp)){this.apply(App.pages.find(q=>q.objs.includes(o)),o,mp,'map');return;}/* the user's own choice for this font comes first */
+    const ck=docId+'|'+key;
+    if(this.cache.has(ck)){this.arrived(docId,o,this.cache.get(ck));return;}
+    if(!ln) return;
+    let r=this.runs.get(ck);
+    if(r&&r.gen!==this.gen) r=null;
+    if(!r){
+      if(window.__folioNoMatch) return;
+      const p=App.pages.find(q=>q.objs.includes(o));
+      r=this.startRun(docId,key,font,src,ln,page,p?.id);
+    }
+    if(!r.waiting.some(w=>w[1]===o.id)) r.waiting.push([docId,o.id]);
+  },
+  /* A run for a font of the document in front, started after the editor has shown */
+  startRun(docId,key,font,src,ln,page,pid,I){
+    const ck=docId+'|'+key,r={ck,docId,key,gen:this.gen,font,I:I||PdfFonts.load(src,ln,page),src,ln,pid,waiting:[]};
+    r.done=new Promise(res=>{r.res=res;});
+    this.runs.set(ck,r);
+    setTimeout(()=>this.go(r),60);
+    return r;
+  },
+  /* A cached result reaching an edit (the adopt wrapper): applied as the top match, provisionally */
+  arrived(docId,o,res){this.autoApply(App.pages.find(q=>q.objs.includes(o)),o,res,false);},
+  /* The run: the PDF's tiles are drawn at once (a closing document takes its FontFaces with it), the rest in slices */
+  async go(r){
+    const end=res=>{
+      if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
+      r.res(res);
+    };
+    try{
+      if(window.__folioNoMatch||r.gen!==this.gen||!this.open(r.docId)){end(null);return;}
+      for(const k of [...this.cache.keys()]){const d=k.slice(0,k.indexOf('|'));if(!this.open(d)) this.cache.delete(k);}
+      const t0=performance.now();
+      const raw=this.samples(r.font,r.I,r.I?'':this.textOf(r.src,r.ln,r.pid));
+      let P=raw?fmLive(raw).slice(0,8):[];
+      P=P.map(s=>({ch:s.ch,t:fmBlur(s.t),w:s.w}));
+      let res={key:r.key,rows:[],ok:false,n:P.length,letters:P.map(s=>s.ch),ms:0,partial:false};
+      if(P.length){
+        const X=await this.cands(res.letters);
+        let t1=performance.now();
+        const tick=async()=>{if(performance.now()-t1>16){await sleep(0);t1=performance.now();}};
+        const C=[];
+        for(const x of X){C.push(res.letters.map(ch=>this.ctile(x,ch)));await tick();}
+        const idx=fmCoarse(P.map(s=>s.t),C.map(l=>l.map(s=>s.t)));
+        const rows=[];
+        for(const i of idx){
+          const s=fmScore(P,C[i]);
+          rows.push({id:X[i].id,c:X[i].c,b:X[i].b,i:X[i].i,score:s.score,worst:s.worst});
+          await tick();
+        }
+        const rk=fmRank(rows,5);
+        res={...res,rows:rk.rows,ok:rk.ok,partial:!!X.partial};
+      }
+      res.ms=Math.round(performance.now()-t0);
+      if(r.gen!==this.gen||!this.open(r.docId)){end(null);return;}
+      const fin=()=>this.finish(r,res);
+      if(this.hold){this.held.push(fin);r.res(res);if(this.runs.get(r.ck)===r) r.held=true;}
+      else{fin();r.res(res);}
+    }catch(e){
+      console.warn('Folio: font matching',e);
+      if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
+      r.res(null);
+    }
+  },
+  /* A finished run: cached when its document is still open, delivered to the edits that waited when that document is the one in front */
+  finish(r,res){
+    if(this.runs.get(r.ck)===r) this.runs.delete(r.ck);
+    if(r.gen!==this.gen||!this.open(r.docId)) return;
+    if(res.partial){r.waiting=[];return;}/* a candidate only timed out: the group shows the rows, but nothing is kept or applied, and the next edit runs again */
+    this.cache.set(r.ck,res);
+    if(App.docId===r.docId) this.deliver(r,res);
+    r.waiting=[];
+  },
+  /* A result for the edits that waited for it: applied now when its editor is open, otherwise it waits for the app to be idle (late) */
+  deliver(r,res){
+    for(const [d,id] of r.waiting){
+      if(d!==App.docId) continue;
+      const f=this.find(id);
+      if(!f||f.o.pfk!==r.key) continue;/* the edit is gone, or keepLine gave it another font (a line in two fonts) since it queued */
+      if(TextEdit.on&&TextEdit.on.o===f.o){this.autoApply(f.p,f.o,res,false);continue;}
+      if(res.ok&&res.rows.length) this.pend.set(id,{docId:d,id,res,t:Date.now()});
+    }
+    if(this.pend.size) this.lateSoon();
+  },
+  /* ---- Applying (F6) ---- */
+  /* Sets the match's fields on an object (or a copy of one): 'keep' when the PDF's own font stays and the match only fills in what it lacks, 'whole' otherwise */
+  mutate(o,m,how){
+    const keep=how==='auto'&&!!o.pf,std=STD_OF[m.c];
+    if(!keep&&o.pf){o.pf0=o.pf;delete o.pf;}
+    if(std){o.font=std;delete o.tw;}else o.tw=m.c;
+    if(m.b) o.bold=true;else delete o.bold;
+    if(m.i) o.italic=true;else delete o.italic;
+    if(how!=='auto'){o.fm=1;delete o.fk;}
+    return keep?'keep':'whole';
+  },
+  /* Whether an automatic match may touch this edit at all: not one the user styled, picked or locked, not one without a font key, not one whose font has a real twin of its name */
+  canAuto(o){return !!o&&o.type==='text'&&!o.locked&&!o.fk&&!o.fm&&!!o.pfk&&!o.tw&&!PdfFonts.of(o)?.tw;},
+  /* The match on an edit. how: 'auto' (a match nobody chose), 'pick' (a click in the Closest match group, Use for all), 'map' (App.fontMap's choice, when the edit starts).
+     Returns 'whole' or 'keep' when it changed the edit, false otherwise. */
+  apply(p,o,m,how){
+    if(!p||!o||o.type!=='text'||o.locked||!this.valid(m)) return false;
+    const S=TextEdit.on,open=!!(S&&S.o===o);
+    if(how==='auto'){
+      if(!this.canAuto(o)) return false;
+      if(open&&(S.fontSet||styleKey(o)!==S.style0)) return false;/* the session was restyled: the match is only cached */
+    }
+    const b0=baselineOf(o,0),inlOk=!!o.inl&&o.inl===inlKey(o),atA=!!o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01,sg=x=>[x.font||'',x.tw||'',!!x.bold,!!x.italic,x.pf?.ln||''].join('|'),s0=sg(o);
+    if(how==='pick'&&open) S.fk0??=fontKey(o);
+    const r=this.mutate(o,m,how);
+    if(how==='auto'&&sg(o)===s0) return false;
+    fitText(o);
+    /* the baseline stays where the line's is: a new family's ascent and descent would move the text */
+    const [dx,dy]=rotVec(0,b0-baselineOf(o,0),o.rot||0);
+    o.x+=dx;o.y+=dy;
+    if(inlOk){o.inl=inlKey(o);o.inlS=styleKey(o);}
+    /* an edit still at its place in its line (Find splices it into its hole: Find.pageData) takes its anchor along */
+    if(inlOk||atA) o.inlA=[o.x,o.y];
+    if(open){
+      if(how==='pick') S.fontSet=true;else S.style0=styleKey(o);
+      TextEdit.style();
+    }
+    objsChanged(p);
+    if(open||(Sel.page===p.id&&Sel.ids.has(o.id))){Overlay.barKey='';Overlay.update();Inspector.render();}
+    return r;
+  },
+  /* The user's choice for a font, for the document's later edits in it (a click in the Closest match group; App.fontMap) */
+  choose(key,m){if(key&&this.valid(m)) App.fontMap[key]={c:m.c,b:!!m.b,i:!!m.i};},
+  /* A result as the top match, for the edit's whole font or its fill-in; a whole match is remembered for the toast */
+  autoApply(p,o,res,late){
+    if(!p||!res?.ok||!res.rows?.length) return false;
+    if(p.objs.some(x=>x.type==='redact'&&x.ot?.[0]===o.id)) return false;/* Find marked characters of this edit for redaction (Mark for redaction): a match nobody chose would move them off the mark */
+    const m=res.rows[0],r=this.apply(p,o,m,'auto');
+    if(r==='whole'){
+      if(late) this.toastFor(o,res.key,m);
+      else this.auto.set(o.id,{docId:App.docId,key:res.key,m});
+    }
+    return !!r;
+  },
+  /* "Closest font: Carlito Bold, 94%." with "Top 5…", once per font and document */
+  toastFor(o,key,m){
+    const k=App.docId+'|'+key;
+    if(this.toasted.has(k)) return;
+    this.toasted.add(k);
+    const docId=App.docId,id=o.id;
+    toast(`Closest font: ${this.name(m.c,m.b,m.i)}, ${fmPct(m.score)}%.`,{ms:8000,action:{label:'Top 5…',run:()=>this.top(docId,id)}});
+  },
+  /* The toast's action: the font dialog on that edit (another open edit is closed first; a gone edit does nothing) */
+  top(docId,id){
+    if(App.docId!==docId) return;
+    let f=this.find(id);
+    if(!f) return;
+    if(TextEdit.on&&TextEdit.on.o.id!==id){TextEdit.done();f=this.find(id);if(!f) return;}
+    if(typeof FontPick!=='undefined') FontPick.open([f.o],f.p,'toast');
+  },
+  /* The font and style keepLine measures an edit's letters the PDF font lacks in: what the match will give them (null: the usual) */
+  keepSt(o,ln,page){
+    try{
+      if(!ln||!page?.commonObjs?.has(ln)||o.locked) return null;
+      const font=page.commonObjs.get(ln),key=fmKey(font?.name);
+      if(!key) return null;
+      let m=null,whole=false;
+      const mp=App.fontMap?.[key];/* seen applies the map first, whatever o.fk or o.fm say, so this does too */
+      if(mp&&this.valid(mp)){m=mp;whole=true;}
+      else if(!o.fk&&!o.fm&&!twinFor(font.name)){const res=this.cache.get(App.docId+'|'+key);if(res?.ok&&res.rows.length) m=res.rows[0];}
+      if(!m) return null;
+      const std=STD_OF[m.c];
+      return {font:std||o.font,tw:std?undefined:m.c,bold:!!m.b,italic:!!m.i,whole};
+    }catch(e){return null;}
+  },
+  /* An edit's session ended (TextEdit.done, keepLine included): its style and place are recorded for a late result, and a whole match it was given is announced */
+  ended(S){
+    const f=S?.o&&this.find(S.o.id);
+    if(!f) return;
+    if(f.o.pfk) this.sig.set(f.o.id,{sk:styleKey(f.o),x:f.o.x,y:f.o.y});
+    const a=this.auto.get(f.o.id);
+    if(a){this.auto.delete(f.o.id);if(a.docId===App.docId&&!f.o.fk&&!f.o.fm&&this.isCur(f.o,a.m)) this.toastFor(f.o,a.key,a.m);}
+    if(this.pend.size) this.lateSoon();
+  },
+  /* ---- Late results: an edit whose editor has closed ---- */
+  idle(){return !TextEdit.on&&!Mode.cur&&!Drag.cur&&!Dialog.stack.length&&!History.redo.length&&!Busy.n;},
+  lateSoon(ms=150){
+    if(this.lt||!this.pend.size) return;
+    this.lt=setTimeout(()=>{this.lt=0;try{this.lateRun();}catch(e){console.warn('Folio: font matching',e);}},ms);
+  },
+  lateRun(){
+    for(const [id,e] of [...this.pend]){
+      const f=e.docId===App.docId&&Date.now()-e.t<120000&&this.find(id),sg=this.sig.get(id);
+      /* gone, restyled, moved or too old: the result stays in the cache for the next edit in that font */
+      if(!f||!sg||f.o.pfk!==e.res.key||styleKey(f.o)!==sg.sk||f.o.x!==sg.x||f.o.y!==sg.y||!this.canAuto(f.o)){this.pend.delete(id);continue;}
+    }
+    if(!this.pend.size) return;
+    if(!this.idle()){this.lateSoon(300);return;}
+    for(const [id,e] of [...this.pend]){
+      this.pend.delete(id);
+      const f=this.find(id),m=e.res.rows[0];
+      if(!f||!m) continue;
+      if(f.p.objs.some(x=>x.type==='redact'&&x.ot?.[0]===id)) continue;/* text in it is marked for redaction by its characters: a late match would move them off the mark (the result stays cached) */
+      /* a kept middle's ends stay the PDF's: a match that would change its width by more than keepLine allows is only cached */
+      if(f.o.kl){
+        const c=JSON.parse(JSON.stringify(f.o));
+        this.mutate(c,m,'auto');
+        if(Math.abs(Measure.w(c.text||'',c)-Measure.w(f.o.text||'',f.o))>Math.max(0.5,0.15*f.o.size)) continue;
+      }
+      History.push('Closest font');
+      const h0=History.undo[History.undo.length-1];
+      if(!this.autoApply(f.p,f.o,e.res,true)) History.drop(h0);
+    }
+  },
+  /* ---- The Closest match group of the font dialog (F7) ---- */
+  /* The group's state for an edit: {res} (a result in the cache), {run} (a result is on its way: run.done), {none:true} (a font that can't be sampled: no group), or a promise of one of these
+     (the font is looked up on the page first, for an edit that was reopened, copied or undone, whose run isn't pending). Null: no group (no key, or a recognized line). */
+  state(o,p){
+    if(!o?.pfk||o.type!=='text'||!p||!App.docId) return null;
+    const docId=App.docId,key=o.pfk,ck=docId+'|'+key,res=this.cache.get(ck);
+    if(res) return res.n>0?{res}:null;
+    const r=this.runs.get(ck);
+    if(r&&r.gen===this.gen) return this.canSample(r.font,r.I)?{run:r}:null;
+    return this.lookup(o,p,docId,key,ck);
+  },
+  async lookup(o,p,docId,key,ck){
+    try{
+      const m=await TextModel.get(p);
+      if(!m?.page||App.docId!==docId||!this.open(docId)) return null;
+      let hit=this.runs.get(ck);
+      if(hit&&hit.gen!==this.gen) hit=null;
+      if(!hit){
+        let ln=null,font=null;
+        for(const it of m.items){
+          if(!it.font||it.font===ln) continue;
+          try{if(m.page.commonObjs.has(it.font)){const f=m.page.commonObjs.get(it.font);if(fmKey(f?.name)===key){ln=it.font;font=f;break;}}}catch(e){}
+        }
+        if(!font) return null;
+        const I=PdfFonts.load(p.src,ln,m.page);
+        if(!this.canSample(font,I)) return null;
+        if(window.__folioNoMatch) return null;
+        hit=this.startRun(docId,key,font,p.src,ln,m.page,p.id);
+      }
+      return {run:hit};
+    }catch(e){return null;}
+  },
+  /* The text a row's preview shows: the cover's line (it may be longer than a kept middle), else the edit's text, else the letters sampled */
+  previewText(o,p,res){
+    let t='';
+    try{
+      const pt=o.patch&&p.objs.find(x=>x.id===o.patch),m=TextModel.peek(p),k=pt?.lines?.[0];
+      if(k&&m){const l=m.lines.find(x=>x.key===k);t=l?.text||'';}
+    }catch(e){}
+    t=(t||o.text||'').replace(/\s+/g,' ').trim();
+    return t||(res?.letters||[]).join('');
+  },
+  /* A click in the group: the match goes to the edit (and, with `all`, to the document's other edits in that font), and is kept for the later ones */
+  pick(p,o,m,all){
+    const S=TextEdit.on,key=o.pfk;
+    if(!S) History.push('Change font');
+    this.apply(p,o,m,'pick');
+    if(key){
+      const mp=App.fontMap[key];
+      if(S&&!(mp&&mp.c===m.c&&!!mp.b===!!m.b&&!!mp.i===!!m.i)) S.extra=true;/* the map changed: the session's step must stay even if this edit didn't */
+      this.choose(key,m);
+    }
+    if(all&&key) for(const q of App.pages) for(const x of q.objs.slice()){
+      if(x===o||x.type!=='text'||x.pfk!==key||x.fk||x.locked) continue;
+      const j=S&&canon(x);
+      this.apply(q,x,m,'pick');
+      if(S&&canon(x)!==j) S.extra=true;/* only an edit that changed needs the step */
+    }
+    if(S) S.ta?.focus({preventScroll:true});
+  },
+  release(){this.hold=false;const h=this.held.splice(0);for(const f of h) f();},
+  /* For the tests: resolves with the result when that key's run in the document in front is scored (even while held), at once with what is cached otherwise */
+  wait(key){
+    const ck=(App.docId||'')+'|'+key,r=this.runs.get(ck);
+    return r?r.done:Promise.resolve(this.cache.get(ck)||null);
+  }
+};
+{
+  const ad0=PdfFonts.adopt;
+  PdfFonts.adopt=function(o,src,ln,page){
+    const r=ad0.apply(this,arguments);
+    try{
+      FontMatch.seen(o,src,ln,page);
+      if(TextEdit.on?.o===o) TextEdit.style();/* the editor started before adopt chose the PDF's font: it shows it now */
+    }catch(e){console.warn('Folio: font matching',e);}
+    return r;
+  };
+  const uc0=UserFonts.changed;
+  UserFonts.changed=function(...a){FontMatch.reset();return uc0.apply(this,a);};
+  /* an edit's session ends (keepLine runs inside TextEdit.done, so this wraps it from outside) */
+  const d0=TextEdit.done;
+  TextEdit.done=function(...a){
+    const S=this.on,r=d0.apply(this,a);
+    const fin=()=>{try{FontMatch.ended(S);}catch(e){console.warn('Folio: font matching',e);}};
+    if(r&&typeof r.then==='function') r.then(fin);else fin();
+    return r;
+  };
+  /* the user's choices per font belong to the document: undo, the library, parked documents and backups keep them (like the watermark) */
+  App.fontMap={};
+  const snap0=History.snap,rest0=History.restore;
+  History.snap=label=>({...snap0(label),fm:JSON.stringify(App.fontMap)});
+  History.restore=s=>{App.fontMap=s.fm?JSON.parse(s.fm):{};rest0(s);};
+  bus.on('reset',()=>{App.fontMap={};});
+  bus.on('restore',()=>FontMatch.lateSoon());
+  bus.on('doc',()=>FontMatch.lateSoon());
+}
+/* ===== end of the browser part ===== */
 /* @@JS */
 boot();
 </script>
