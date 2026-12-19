@@ -228,7 +228,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 - [x] 1a Pure (V18, V10's fbScrub, V19's fmWord) with unit rows; page.py's own line
 - [x] 1b The engine: `res.P` in go(); the probe face; `FontMatch.searchInstalled` (loader with lookahead, delay, escaping and caught rejections; `instHas`; scoring as it goes with `fmInstTop` and deletes; Stop; liveness; V7 with `sfFaceFor` and `fmInstOk`); `FontMatch.inst`, `instShown`, `instDrop`, the pruning and reset(); `Feedback.fonts` with env, fbDetails, FbErr.add, the prefill and caught; the hooks and `instRun`
 - [x] 2a The group: the closure's state and state-driven fmDraw (V2), the click (V3), installed rows (V8), Search again, the picking flag, `UserFonts.add`'s `{quiet}` and return value, `FontMatch.pickInstalled`, `instShown` on show and close, CSS after `.fp-fm`'s rules. Screenshots (searching, with `instDelay`; the result with an installed row; the not-allowed line) at 1400 px and 2560 px wide.
-- [ ] 2b Browser checks (V15), mkfontmatch.py's georgia fixture, the stub pages and their bytes (fsType patched; glyf renamed CFF2)
+- [x] 2b Browser checks (V15), mkfontmatch.py's georgia fixture, the stub pages and their bytes (fsType patched; glyf renamed CFF2)
 - [ ] 3 Tour (V16), docs (V17), the flaky check (V20), suites (unit, server, browser mode 3; testing.md's counts and the search time)
 
 ## Done
@@ -239,9 +239,13 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 - **2a check:** the search row (.fp-fmi) wraps in a narrow dialog (flex-wrap), so a long result line can’t overflow; no smoke check guards 2a yet (2b).
 
+- **2b:** tests/browser/mkfontmatch.py makes fm-georgia.pdf (georgia.ttf). smoke.js: the pFM checks (section "Installed fonts (v1.7.1): the Closest match group's search", before `await pFM.close()`; order 1 real fonts + pick + save, 9 reports, Georgia record removed, 6 Stop, 8 gen, 7 closing, coverage, collection) and the stub-page section right after pFM.close() (no queryLocalFonts, not granted, refused, stub faces with a fsType 2 Georgia, a Verdana with glyf renamed CFF2, a duplicate Georgia, Constantia, Bad"Name; bytes served at /__fim/). All variables are `fim`-prefixed (`fi` alone is taken in the file). Screenshots (SHOT): font-match-inst-idle/searching/result/result-wide/not-allowed/not-allowed-wide/stubs.png. Search time: about 2.5 to 3.8 s for 474 faces (first queryLocalFonts of the boot included). Each check seen failing against a mutated source: kill() a no-op (faces, pick, Stop, gen, closing, stubs rows fail), alive() without gen or live (gen, closing fail), fmInstOk always true (stubs left/first fail). The width-test-alone coverage failure is shown inside the check (the `naive` column says Arial has 中).
+
+- **2b run:** part 2 passes in both modes (mode 3: 923 passed, 0 failed; mode 5: 923 passed, 0 failed). The search of 474 faces took 12.9 s (mode 3) and 11.3 s (mode 5) while the other lane ran its suites (2.5 to 3.8 s alone).
+
 ## Next step
 
-2b: the browser checks (V15) in smoke.js (pFM checks 1, 9, 6, 8, 7 before `await pFM.close()`, the stub pages, the collection check), mkfontmatch.py's fm-georgia.pdf, and give the checks the screenshots with SHOT (the group's three states, 1400 and 2560). The group's selectors: `.dlg .fp-fmi` (button `.fp-find`/`.fp-again`, `.fp-stop`, line `.fp-fml`, progress `.fp-fmp`), installed rows `.fp-fmr` with `.fp-tag`. Search result for tests: `FontMatch.inst.get(docId+'|'+pfk)`.
+3: tour (V16), docs (V17), the flaky check (V20), the suites and counts. Group selectors, if needed: `.dlg .fp-fmi` (button `.fp-find`/`.fp-again`, `.fp-stop`, line `.fp-fml`, progress `.fp-fmp`), installed rows `.fp-fmr` with `.fp-tag`. Search result for tests: `FontMatch.inst.get(docId+'|'+pfk)`.
 
 ## Gotchas
 - 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
@@ -253,4 +257,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 - 2a: step 1 had put its pure names on a new `window.__fi`, which clobbered v1.x's existing `__fi` (page.py line 69; part 2 crashed with `fi.ImgOut` undefined). Fixed: the names are added to `__fx` (V14) by page.py's own line right after v1.7.0's.
 - 2a: `pickInstalled` takes a fifth argument, `live()` (false once the dialog has closed), which V9 step 5 needs. On a failed retry ("Search again" refused) the earlier rows and line are kept and only the error line replaces the line. A search that ends with null (gen changed, dialog closed) leaves the button with no line and no installed rows.
 - 2a: the scratch script tests/browser/fi_try.js (untracked) is mine; delete it before a commit with `git add -A`.
+- 2b: V15 said document.fonts holds exactly as many "Folio I" faces as installed rows shown. In fact the group shows the best five of the merged list (Google rows too), so after a search the faces are the cache entry's allowed rows (at most 5, V11), which can be more than the installed rows shown (5 held, 4 shown on Georgia). The check asserts faces === the cache entry's rows, >= shown, <= 5 and < compared.
+- 2b: after a Stop at about 25 faces the merged five may hold no installed row, so the Stop check asserts the cache entry's rows (and their faces), not the DOM.
+- 2b: the gen check also needs `instRun===null` within 3 s of `changed()`: without that, a search that keeps running to its end passes the rest (instKeep drops its result).
 - No downloads.

@@ -5488,7 +5488,226 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
   const pr1=await eFM(()=>({keys:[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]),open:__f.Docs.list.map(d=>d.id)}));
   ok('font matching: a run’s start drops the cache entries of documents that are no longer open',new Set(pr0).size>=3&&pr1.keys.length>0&&pr1.keys.every(i=>pr1.open.includes(i)),[new Set(pr0).size,pr1]);
+  /* ----- Installed fonts (v1.7.1): the Closest match group's search of this computer's own fonts (Local Font Access: Chromium only) ----- */
+  const fimWin=process.env.FOLIO_WINFONTS||'C:/Windows/Fonts',fimW=f=>path.join(fimWin,f);
+  const fimHere=f=>fs.existsSync(fimW(f));
+  const fimHave=()=>CHROMIUM&&fimHere('georgia.ttf')&&fmHave('georgia');
+  /* the files the pages fetch (a stub's blob() and the collection check): name -> Buffer, served at /__fim/<name> */
+  const fimFiles={};
+  const fimServe=async q=>{await q.route('**/__fim/*',r=>{const n=decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop()),f=fimFiles[n];if(!f) return r.fulfill({status:404,body:''});r.fulfill({body:f,contentType:'font/ttf'});});};
+  const fimDlg=async(q,go)=>{await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});if(go) await q.waitForSelector('.dlg .fp-find',{timeout:30000});};
+  const fimOpenDlg=async()=>{await fmOpen('georgia');await fmEdit('Quality');await fimDlg(pFM,true);};
+  const fimCloseDlg=async()=>{await eFM(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pFM.waitForTimeout(300);await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);};
+  const fimFaces=()=>eFM(()=>[...document.fonts].filter(f=>/^"?Folio I /.test(f.family)).length);
+  const fimState=()=>eFM(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),ck=__f.App.docId+'|'+o?.pfk,e=X.inst.get(ck),c=X.cache.get(ck);
+    const rows=[...document.querySelectorAll('.dlg .fp-fmr')].map(r=>({inst:!!r.querySelector('.fp-tag'),name:r.querySelector('.fp-name')?.childNodes[0]?.textContent}));
+    return {ent:!!e,first:e?.rows[0]?.inst.full,n:e?.n,of:e?.of,left:e?.left,nrows:e?.rows.length,same:window.__fimRes===c,cacheI:!!c&&c.rows.some(r=>/^i:/.test(r.id)),
+      faces:[...document.fonts].filter(f=>/^"?Folio I /.test(f.family)).length,shown:rows,dom1:rows.find(r=>r.inst)?.name,domN:rows.filter(r=>r.inst).length,
+      line:document.querySelector('.dlg .fp-fml')?.textContent||'',held:[...X.inst.values()].reduce((a,x)=>a+x.rows.length,0)};});
+  if(!CHROMIUM) skips.push('Font matching: installed fonts (Chromium only: Local Font Access)');
+  else if(!fimHere('georgia.ttf')) skips.push('Font matching: installed fonts (no georgia.ttf in '+fimWin+')');
+  else if(fimHave()){
+    await pFM.context().grantPermissions(['local-fonts']);
+    await fmOpen('georgia');
+    await fmEdit('Quality');
+    const fimRes0=await fmRes();
+    await eFM(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');window.__fimRes=__fx.FontMatch.cache.get(__f.App.docId+'|'+o.pfk);});
+    await fimDlg(pFM,true);
+    await pFM.waitForTimeout(500);
+    await SHOT(pFM,'font-match-inst-idle.png');
+    const fimBtn=await eFM(()=>document.querySelectorAll('.dlg .fp-find').length);
+    const fimT0=Date.now();
+    await pFM.click('.dlg .fp-find');
+    await pFM.waitForFunction(()=>/Comparing installed fonts/.test(document.querySelector('.dlg .fp-fmp')?.textContent||''),null,{timeout:30000}).catch(()=>{});
+    await SHOT(pFM,'font-match-inst-searching.png');
+    await pFM.waitForFunction(()=>/^Compared/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:120000}).catch(()=>{});
+    const fimMs=Date.now()-fimT0;
+    await pFM.waitForTimeout(400);
+    await SHOT(pFM,'font-match-inst-result.png');
+    if(process.env.SHOTS){await pFM.setViewportSize({width:2560,height:900});await pFM.waitForTimeout(500);await SHOT(pFM,'font-match-inst-result-wide.png');await pFM.setViewportSize({width:1400,height:900});await pFM.waitForTimeout(300);}
+    const fimS=await fimState();
+    console.log('installed fonts search: '+fimMs+' ms, '+fimS.line);
+    ok('installed fonts: the button shows in the Closest match group of a result with samples; the search compares every listed face ("Compared n installed fonts.")',fimBtn===1&&/^Compared \d+ installed fonts\.$/.test(fimS.line)&&fimS.of>50,[fimBtn,fimS.line,fimS.of]);
+    ok('installed fonts: Georgia (fullName "Georgia") is the first installed row of the search result and of the group, first of the merged five',fimS.first==='Georgia'&&fimS.dom1==='Georgia'&&fimS.shown.length===5&&fimS.shown.slice(0,1)[0].name==='Georgia'&&fimS.shown[0].inst,fimS);
+    ok('installed fonts: the run’s cached result is the same object as before the search and holds no installed row; the merged list is for display only',fimS.same&&!fimS.cacheI&&fimS.ent,fimS);
+    ok('installed fonts: document.fonts holds just the "Folio I" faces the cached search holds (its allowed rows, at most 5, which cover those shown), far fewer than were compared',fimS.faces===fimS.held&&fimS.faces>=fimS.domN&&fimS.faces<=5&&fimS.faces>0&&fimS.faces<fimS.of,fimS);
+    /* pick Georgia: it is added to Your fonts and becomes the edit's font */
+    await pFM.evaluate(()=>{const b=[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')&&/^Georgia/.test(r.querySelector('.fp-name').textContent));b.querySelector('.fp-name').click();});
+    await pFM.waitForFunction(()=>/was added to Your fonts/.test([...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' ')),null,{timeout:15000}).catch(()=>{});
+    await pFM.waitForTimeout(600);
+    const fimP=await eFM(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=__f.UserFonts.list.find(x=>x.ps==='Georgia');
+      return {rec:r?{ps:r.ps,key:r.key,st:r.st}:null,tw:o.tw||null,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),err:[...document.querySelectorAll('.toast.err')].length,dlg:document.querySelectorAll('.dlg').length};});
+    ok('installed fonts: picking Georgia adds a record with ps "Georgia" to Your fonts, the edit’s font is its u: key, and a plain toast says so (no error toast)',!!fimP.rec&&fimP.tw==='u:'+fimP.rec.key&&/Georgia was added to Your fonts/.test(fimP.toast)&&!fimP.err,fimP);
+    await pFM.waitForTimeout(500);
+    await pFM.evaluate(()=>{if(document.querySelector('.dlg')) document.querySelector('.dlg footer .btn.primary')?.click();});await pFM.waitForTimeout(500);
+    const fimAfter=await fimFaces();
+    ok('installed fonts: once the dialog is gone no "Folio I" face is left in document.fonts (the pick’s own run restarts without them)',fimAfter===0,fimAfter);
+    /* save: the font is embedded under exactly its own name, used by the edited text, and read back */
+    await pFM.keyboard.press('Control+End');await pFM.keyboard.type(' Zebra');await pFM.waitForTimeout(200);await pFM.keyboard.press('Escape');await pFM.waitForTimeout(500);
+    const fimB=await eFM(async()=>{const r=await __f.Out.build(__f.App.pages,'Saving');return [...r.bytes];});
+    const fimF=path.join(D7,'fim-georgia-saved.pdf');fs.writeFileSync(fimF,Buffer.from(fimB));
+    const fimX=JSON.parse(PYX([`-c`,`import sys,json,pikepdf,pypdfium2 as pd
+f=sys.argv[1];P=pikepdf.open(f);pg=P.pages[0];F=pg.Resources.Font;fonts={};
+for k,v in F.items():
+  d=None;ff2=False
+  if v.get('/Subtype')=='/Type0':
+    d=v.DescendantFonts[0];ff2='/FontFile2' in d.FontDescriptor
+  fonts[str(k)]=[str(v.BaseFont),str(v.get('/Subtype')),ff2]
+tf=[str(i.operands[0]) for i in pikepdf.parse_content_stream(pg) if str(i.operator)=='Tf']
+t=pd.PdfDocument(f)[0].get_textpage().get_text_range()
+print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pipe','pipe']}).toString());
+    const fimG=Object.entries(fimX.fonts).filter(([k,v])=>v[0]==='/Georgia');
+    ok('installed fonts: the saved file has the font under exactly /Georgia (no subset prefix) as a Type0 font with a FontFile2, the text’s Tf uses it, and pdfium reads "Zebra" (the fixture’s own font is AAAAAA+Georgia)',fimG.length===1&&fimG[0][1][1]==='/Type0'&&fimG[0][1][2]&&fimX.tf.includes(fimG[0][0])&&/Zebra/.test(fimX.text),fimX);
+    /* reports: the names the group showed or used never reach a report */
+    const fimR=await eFM(()=>{const F=__f.Feedback,n0=__f.FbErr.list.length;__f.FbErr.add({msg:'x Georgia y'});const e=__f.FbErr.list[__f.FbErr.list.length-1];const det=JSON.stringify(__fx.fbDetails(F.env()));
+      __f.FbErr.list.length=n0;return {has:F.fonts.has('Georgia'),msg:e.msg,det:det.includes('Georgia'),blank:det.includes('[font]')};});
+    ok('installed fonts (reports): after the pick Feedback.fonts holds "Georgia"; an error line with it is stored as "[font]", and the report’s details never carry the name',fimR.has&&fimR.msg==='x [font] y'&&!fimR.det&&fimR.blank,fimR);
+    /* the record goes: the next checks start without it */
+    await eFM(async()=>{const U=__f.UserFonts;for(const r of U.list.filter(x=>x.ps==='Georgia')) await U.del(r.id);U.list=U.list.filter(x=>x.ps!=='Georgia');U.changed();});
+    await pFM.waitForTimeout(500);
+    ok('installed fonts: Georgia’s record is gone from Your fonts again (the section leaves nothing behind)',await eFM(()=>!__f.UserFonts.list.some(x=>x.ps==='Georgia')));
+    /* Stop: the search ends where it is and shows what it compared */
+    await fimOpenDlg();
+    await eFM(()=>{const X=__fx.FontMatch;X.instDelay=30;X.instConc=1;});
+    try{
+      await pFM.click('.dlg .fp-find');
+      await pFM.waitForFunction(()=>{const m=/Comparing installed fonts… (\d+) of/.exec(document.querySelector('.dlg .fp-fmp')?.textContent||'');return m&&+m[1]>=25;},null,{timeout:30000});
+      await pFM.click('.dlg .fp-stop');
+      await pFM.waitForFunction(()=>/^Compared \d+ of \d+/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      await pFM.waitForTimeout(300);
+    }finally{await eFM(()=>{const X=__fx.FontMatch;X.instDelay=0;X.instConc=6;});}
+    const fimStop=await fimState();
+    const fimSm=/^Compared (\d+) of (\d+)/.exec(fimStop.line);
+    ok('installed fonts (Stop): the line reads "Compared n of m installed fonts." with n < m, and the cache holds rows from what was compared (and only their faces); the button reads Search again',!!fimSm&&+fimSm[1]<+fimSm[2]&&+fimSm[1]>=25&&fimStop.ent&&fimStop.n===+fimSm[1]&&fimStop.nrows>0&&fimStop.faces===fimStop.nrows&&await eFM(()=>document.querySelectorAll('.dlg .fp-again').length===1),[fimStop.line,fimStop.n,fimStop.nrows,fimStop.faces]);
+    await fimCloseDlg();
+    /* the candidates change mid-search: the search ends with no result and the button shows again, with no line */
+    await fimOpenDlg();
+    await eFM(()=>{const X=__fx.FontMatch;X.instDelay=30;X.instConc=1;});
+    let fimGen=null;
+    try{
+      await pFM.click('.dlg .fp-find');
+      await pFM.waitForFunction(()=>/Comparing installed fonts… [1-9]/.test(document.querySelector('.dlg .fp-fmp')?.textContent||''),null,{timeout:30000});
+      await eFM(()=>__f.UserFonts.changed());
+      const fimQuick=await pFM.waitForFunction(()=>__fx.FontMatch.instRun===null,null,{timeout:3000}).then(()=>true,()=>false);/* it stops at once, not when its 14 s of faces are used up */
+      await pFM.waitForSelector('.dlg .fp-find',{timeout:30000});
+      await pFM.waitForTimeout(400);
+      fimGen=await eFM(q=>({quick:q,btn:document.querySelectorAll('.dlg .fp-find').length,line:document.querySelectorAll('.dlg .fp-fml').length,prog:document.querySelectorAll('.dlg .fp-fmp').length,run:__fx.FontMatch.instRun,ent:[...__fx.FontMatch.inst.keys()].length}),fimQuick);
+    }finally{await eFM(()=>{const X=__fx.FontMatch;X.instDelay=0;X.instConc=6;});}
+    await pFM.waitForTimeout(500);
+    fimGen.faces=await fimFaces();
+    ok('installed fonts (gen): a font change during a search ends it at once with no result: the button shows again, no line, no progress, nothing kept, no face left',fimGen&&fimGen.quick&&fimGen.btn===1&&fimGen.line===0&&fimGen.prog===0&&fimGen.run===null&&fimGen.ent===0&&fimGen.faces===0,fimGen);
+    await fimCloseDlg();
+    /* the dialog closes mid-search: its faces are let go and nothing is reported */
+    await fimOpenDlg();
+    const fimErr0=await eFM(()=>__f.FbErr.list.length),fimEr0=errs.length;
+    await eFM(()=>{const X=__fx.FontMatch;X.instDelay=30;X.instConc=1;});
+    let fimC=null;
+    try{
+      await pFM.click('.dlg .fp-find');
+      await pFM.waitForFunction(()=>/Comparing installed fonts… [3-9]/.test(document.querySelector('.dlg .fp-fmp')?.textContent||''),null,{timeout:30000});
+      await fimCloseDlg();
+      await eFM(async()=>{const r=__fx.FontMatch.instRun;if(r) await r;});
+      await pFM.waitForTimeout(3300);
+      fimC=await eFM(()=>({faces:[...document.fonts].filter(f=>/^"?Folio I /.test(f.family)).length,held:[...__fx.FontMatch.inst.values()].reduce((a,x)=>a+x.rows.length,0),run:__fx.FontMatch.instRun,shown:__fx.FontMatch.instShown.size,errs:__f.FbErr.list.length}));
+    }finally{await eFM(()=>{const X=__fx.FontMatch;X.instDelay=0;X.instConc=6;});}
+    ok('installed fonts (closing): after the dialog closed mid-search, the search ended and no "Folio I" face is left beyond those the session cache holds; no page error, nothing new in the report list',!!fimC&&fimC.run===null&&fimC.faces===fimC.held&&fimC.shown===0&&fimC.errs===fimErr0&&errs.length===fimEr0,[fimC,fimErr0,errs.length]);
+    /* coverage on real faces: the probe makes a missing character measure 3 em; the width test alone says a Latin face has Han */
+    const fimCov=await eFM(async()=>{const X=__fx.FontMatch;await X.probeLoad();const out={};
+      for(const [k,ps] of [['arial','ArialMT'],['georgia','Georgia'],['yahei','MicrosoftYaHei']]){
+        const fam='Folio I cov'+k,ff=new FontFace(fam,`local("${ps}")`,{weight:'400',style:'normal'});document.fonts.add(ff);
+        try{await ff.load();const m=(f,c)=>{const x=X.ctx();x.font=`normal 400 64px ${f}`;return x.measureText(c).width;};
+          out[k]={has:['ж','→','中'].map(c=>X.instHas(fam,c)?'1':'0').join(''),naive:['ж','→','中'].map(c=>{const w=['serif','sans-serif','monospace'].map(g=>m(`"${fam}", ${g}`,c));return w[0]===w[1]&&w[1]===w[2]?'1':'0';}).join('')};
+        }catch(e){out[k]='load failed';}
+        document.fonts.delete(ff);}
+      return out;});
+    if(fimHere('arial.ttf')) ok('installed fonts (coverage): Arial has "ж" and "→" but not "中"; the width test alone would say it has "中" (a fallback font draws it the same behind serif, sans-serif and monospace)',fimCov.arial.has==='110'&&fimCov.arial.naive[2]==='1',fimCov);
+    ok('installed fonts (coverage): Georgia lacks "中" and "→"',fimCov.georgia.has[1]==='0'&&fimCov.georgia.has[2]==='0',fimCov);
+    if(fimHere('msyh.ttc')) ok('installed fonts (coverage): Microsoft YaHei has "中"',fimCov.yahei.has[2]==='1',fimCov);
+    /* a collection: only the one member is built */
+    if(fimHere('cambria.ttc')){
+      fimFiles['cambria.ttc']=fs.readFileSync(fimW('cambria.ttc'));await fimServe(pFM);
+      const fimCc=await eFM(async()=>{const b=new Uint8Array(await(await fetch('/__fim/cambria.ttc')).arrayBuffer()),f=__fx.sfFaceFor(b,'CambriaMath'),g=__fx.sfFaceFor(b,'Cambria'),n=__fx.sfFaceFor(b,'NoSuchFont');
+        return {total:b.length,math:f&&{size:f.length,ps:__fx.sfInfo(f).ps},reg:g&&{size:g.length,ps:__fx.sfInfo(g).ps},none:n};});
+      ok('installed fonts: sfFaceFor on cambria.ttc with "CambriaMath" builds that member alone (its own ps, smaller than the file); "Cambria" gives the other member; an unknown name gives null',fimCc.math?.ps==='CambriaMath'&&fimCc.math.size<fimCc.total&&fimCc.reg?.ps==='Cambria'&&fimCc.none===null,fimCc);
+    }else skips.push('Font matching: installed fonts, a collection (no cambria.ttc in '+fimWin+')');
+  }
   await pFM.close();
+  /* ----- Installed fonts (v1.7.1), stub pages: no Local Font Access, not granted, refused, and stub faces (Chromium only) ----- */
+  const fimStub=async(init,arg)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('installed fonts: '+e.message));
+    await q.addInitScript(()=>{window.__folioNoMatch=false;});
+    if(init) await q.addInitScript(init,arg);
+    await fimServe(q);
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f&&window.__fx);
+    return q;
+  };
+  const fimStubOpen=async q=>{
+    const home=await q.evaluate(()=>!!__f.Home.on);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,'fm-georgia.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await q.waitForTimeout(500);
+    await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(400);
+    await q.click('#rail [data-group="edit"]');
+    const pos=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Quality'));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+    await q.keyboard.press('e');await q.mouse.click(pos.x,pos.y);await q.waitForTimeout(300);
+    await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});
+    await q.waitForSelector('.dlg .fp-fmr',{timeout:30000});await q.waitForTimeout(400);
+  };
+  if(!CHROMIUM) skips.push('Font matching: installed fonts on stub pages (Chromium only)');
+  else if(!fimHere('georgia.ttf')) skips.push('Font matching: installed fonts on stub pages (no georgia.ttf in '+fimWin+')');
+  else if(fmHave('georgia')){
+    /* no Local Font Access (an older or another browser): the group has no search button at all */
+    {const q=await fimStub(()=>{delete window.queryLocalFonts;});
+      await fimStubOpen(q);
+      const r=await q.evaluate(()=>({fn:typeof window.queryLocalFonts,btns:document.querySelectorAll('.dlg .fp-fmi, .dlg .fp-find, .dlg .fp-again').length,rows:document.querySelectorAll('.dlg .fp-fmr').length}));
+      ok('installed fonts: without queryLocalFonts the group shows its rows and no search button (absent, not disabled)',r.fn==='undefined'&&r.btns===0&&r.rows>0,r);
+      await q.close();}
+    /* not granted: the browser lists nothing and says "prompt" */
+    {const q=await fimStub(null);
+      await fimStubOpen(q);
+      await q.click('.dlg .fp-find');
+      await q.waitForFunction(()=>/wasn’t allowed/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      await SHOT(q,'font-match-inst-not-allowed.png');
+      if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(500);await SHOT(q,'font-match-inst-not-allowed-wide.png');}
+      const r=await q.evaluate(()=>({line:document.querySelector('.dlg .fp-fml')?.textContent,btn:document.querySelectorAll('.dlg .fp-find').length,toast:document.querySelectorAll('.toast').length}));
+      ok('installed fonts: when the permission isn’t granted the group says Folio wasn’t allowed to see the fonts, and the button stays (a line, not a toast)',/wasn’t allowed to see the fonts on this computer/.test(r.line||'')&&r.btn===1&&r.toast===0,r);
+      await q.close();}
+    /* refused: the prompt answered with no */
+    {const q=await fimStub(()=>{window.queryLocalFonts=async()=>{throw new DOMException('no','NotAllowedError');};});
+      await fimStubOpen(q);
+      await q.click('.dlg .fp-find');
+      await q.waitForFunction(()=>/wasn’t allowed/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      const r=await q.evaluate(()=>({line:document.querySelector('.dlg .fp-fml')?.textContent,btn:document.querySelectorAll('.dlg .fp-find').length,err:__f.FbErr.list.length}));
+      ok('installed fonts: a refused prompt (NotAllowedError) gives the same line, keeps the button, and reports nothing',/wasn’t allowed to see the fonts on this computer/.test(r.line||'')&&r.btn===1&&r.err===0,r);
+      await q.close();}
+    /* stub faces named after real installed fonts, with test-made bytes */
+    const fimNeed=['georgia.ttf','verdana.ttf','constan.ttf'];
+    if(!fimNeed.every(fimHere)) skips.push('Font matching: installed fonts, stub faces (needs '+fimNeed.filter(f=>!fimHere(f)).join(', ')+' in '+fimWin+')');
+    else{
+      const tab=(buf,tag)=>{const n=buf.readUInt16BE(4);for(let k=0;k<n;k++){const r=12+16*k;if(buf.toString('latin1',r,r+4)===tag) return r;}return -1;};
+      const toff=(x,t)=>x.readUInt32BE(tab(x,t)+8);
+      const g=Buffer.from(fs.readFileSync(fimW('georgia.ttf')));g.writeUInt16BE(2,toff(g,'OS/2')+8);
+      fimFiles['georgia-fs2.ttf']=g;
+      const v=Buffer.from(fs.readFileSync(fimW('verdana.ttf')));v.write('CFF2',tab(v,'glyf'),'latin1');fimFiles['verdana-cff2.ttf']=v;
+      fimFiles['constantia.ttf']=fs.readFileSync(fimW('constan.ttf'));
+      const list=[['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Verdana','Verdana','Verdana','verdana-cff2.ttf'],['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Constantia','Constantia','Constantia','constantia.ttf'],['Bad"Name','Bad Name','Bad','constantia.ttf']].map(([ps,full,fam,f])=>({ps,full,fam,url:'/__fim/'+f}));
+      const q=await fimStub(L=>{window.queryLocalFonts=async()=>L.map(e=>({postscriptName:e.ps,fullName:e.full,family:e.fam,style:'Regular',blob:()=>fetch(e.url).then(r=>r.blob())}));},list);
+      await fimStubOpen(q);
+      await q.click('.dlg .fp-find');
+      await q.waitForFunction(()=>/^Compared/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:60000}).catch(()=>{});
+      await q.waitForTimeout(400);
+      await SHOT(q,'font-match-inst-stubs.png');
+      const r=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk),
+        rows=[...document.querySelectorAll('.dlg .fp-fmr')].map(r=>({inst:!!r.querySelector('.fp-tag'),name:r.querySelector('.fp-name')?.childNodes[0]?.textContent}));
+        return {first:e?.rows[0]?.inst.full,left:e?.left,of:e?.of,n:e?.n,names:e?.rows.map(x=>x.inst.full),dom1:rows.find(x=>x.inst)?.name,line:document.querySelector('.dlg .fp-fml')?.textContent,err:__f.FbErr.list.length,
+          faces:[...document.fonts].filter(f=>/^"?Folio I /.test(f.family)).length};});
+      ok('installed fonts (stubs): Constantia is the first installed row of the result and of the group; the Georgia that forbids embedding (fsType 2) and the Verdana with CFF2 outlines are left out',r.first==='Constantia'&&r.dom1==='Constantia'&&!r.names.includes('Georgia')&&!r.names.includes('Verdana'),r);
+      ok('installed fonts (stubs): the result says 2 were left out, and the line reads "2 that can’t be embedded were left out."',r.left===2&&/2 that can’t be embedded were left out\.$/.test(r.line||''),r);
+      ok('installed fonts (stubs): the duplicate Georgia was compared once (4 faces, not 5)',r.of===4&&r.n===4&&/^Compared 4 installed fonts\./.test(r.line||''),r);
+      ok('installed fonts (stubs): the face named Bad"Name was skipped with no page error and nothing in the report list; only the shown face is kept',r.err===0&&r.faces===1&&!errs.some(e=>/installed fonts/.test(e)),[r.err,r.faces,errs.slice(-3)]);
+      await q.close();
+    }
+  }
   /* an edit in a PDF printed by Chromium: its own subset font (Identity-H) is sampled and matches the face it was printed from */
   if(!CHROMIUM) skips.push('Font matching: an edit in a PDF printed by Chromium (page.pdf)');else{
     const cb64=fs.readFileSync(E.font('Carlito-Regular.ttf')).toString('base64');
