@@ -372,6 +372,361 @@ const Dl={
     try{return await Out.build(pages,label);}finally{Out.dl=null;}
   }
 };
+/* ===== The optimizer: a stage of the writer that shrinks the pictures of the file being made (D4) ===== */
+const Shrink={
+  fail:false,/* a test hook: when true, the walk throws, so a row can show that a failure leaves the download as it was */
+  /* Never lets an error out: one in here must not abort the download. Nothing is changed before the last step. */
+  async run(w,doc,dl){
+    if(!dl||!['balanced','small','custom'].includes(dl.preset)) return;
+    try{await this.go(w,doc,dl);}
+    catch(e){console.warn('Folio: shrinking pictures failed, the file is saved as it was',e);}
+  },
+  async go(w,doc,dl){
+    const {PDFRef,PDFDict,PDFArray,PDFStream,PDFRawStream,PDFName,PDFNumber,PDFNull,decodePDFRawStream}=PDFLib,ctx=doc.context;
+    const L=o=>pLook(ctx,o),num=o=>{o=L(o);return o instanceof PDFNumber?o.asNumber():undefined;},nm=o=>pName(L(o));
+    const keepOps=new Set(['q','Q','cm','Do']);
+    const pages=[],seenP=new Set();
+    for(const pg of w.outPages||[]){if(pg?.ref&&!seenP.has(pg.ref.tag)){seenP.add(pg.ref.tag);pages.push(pg);}}
+    const thumbs=dl.thumbs?pages.filter(pg=>pg.node.has(pNm('Thumb'))):[];
+    const imgStage=new Map(),strStage=new Map();
+    let nShrunk=0,bytesA=0,bytesB=0;
+    /* ---- reading content ---- */
+    const hasPred=st=>{
+      const chk=d=>{d=L(d);return d instanceof PDFDict&&num(d.get(pNm('Predictor')))>1;};
+      const p=L(st.dict.get(pNm('DecodeParms')));
+      return p instanceof PDFArray?p.asArray().some(chk):chk(p);
+    };
+    /* a stream's text, or null when it can't be read as the viewers read it (a predictor, external data, too big) */
+    const readStream=st=>{
+      if(!(st instanceof PDFStream)||st.dict.has(pNm('F'))||hasPred(st)) return null;
+      const t=streamText(ctx,st);
+      return t==null||t.length>8e6?null:t;
+    };
+    /* ---- which resource dicts borrow (D4.3) ---- */
+    const drawsMissing=(st,own)=>{
+      const t=readStream(st);
+      if(t==null) return true;
+      if(!t.includes('Do')) return false;
+      const xo=own&&L(own.get(pNm('XObject')));
+      for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null&&!(xo instanceof PDFDict&&xo.has(pNm(o.args[0].name)))) return true;
+      return false;
+    };
+    const resRaw=pg=>{let n=pg.node;for(let i=0;n&&i<64;i++){const v=n.get(pNm('Resources'));if(v!==undefined) return v;n=L(n.get(pNm('Parent')));if(!(n instanceof PDFDict)) break;}return undefined;};
+    const annotBorrows=pg=>{
+      const A=L(pg.node.get(pNm('Annots')));
+      if(!(A instanceof PDFArray)) return false;
+      for(const r of A.asArray()){
+        const a=L(r),ap=a instanceof PDFDict?L(a.get(pNm('AP'))):null;
+        if(!(ap instanceof PDFDict)) continue;
+        for(const k of ['N','R','D']){
+          const v=L(ap.get(pNm(k)));
+          const list=v instanceof PDFStream?[v]:v instanceof PDFDict?[...v.entries()].map(([,x])=>L(x)).filter(x=>x instanceof PDFStream):[];
+          for(const s of list){const own=L(s.dict.get(pNm('Resources')));if(!(own instanceof PDFDict)||drawsMissing(s,own)) return true;}
+        }
+      }
+      return false;
+    };
+    const patFont=d=>{
+      if(!d.has(pNm('XObject'))) return false;
+      const pats=L(d.get(pNm('Pattern')));
+      if(pats instanceof PDFDict) for(const [,r] of pats.entries()){
+        const p=L(r);
+        if(p instanceof PDFStream&&num(p.dict.get(pNm('PatternType')))===1&&drawsMissing(p,L(p.dict.get(pNm('Resources'))))) return true;
+      }
+      const fonts=L(d.get(pNm('Font')));
+      if(fonts instanceof PDFDict) for(const [,r] of fonts.entries()){
+        const f=L(r);
+        if(!(f instanceof PDFDict)||nm(f.get(pNm('Subtype')))!=='Type3'||f.has(pNm('Resources'))) continue;
+        const cp=L(f.get(pNm('CharProcs')));
+        if(cp instanceof PDFDict) for(const [,c] of cp.entries()){
+          const t=readStream(L(c));
+          if(t==null||(t.includes('Do')&&csOps(t).some(o=>o.op==='Do'))) return true;
+        }
+      }
+      return false;
+    };
+    /* ---- the taint (D4.3): a decision over the whole document, before any walk ---- */
+    const ids=new Map();let nid=0;
+    const idOf=h=>{if(h instanceof PDFRef) return h.tag;let k=ids.get(h);if(!k){k='d'+(++nid);ids.set(h,k);}return k;};
+    const isH=v=>v instanceof PDFRef||v instanceof PDFDict||v instanceof PDFArray||v instanceof PDFStream;
+    const annB=new Set();
+    for(const pg of pages){const r=resRaw(pg);if(r!==undefined&&isH(r)&&annotBorrows(pg)) annB.add(idOf(r));}
+    const looks=new Map();
+    const look=h=>{
+      const o=h instanceof PDFRef?L(h):h;
+      if(o==null) return null;
+      const id=idOf(h);
+      let X=looks.get(id);
+      if(X) return X;
+      const d=o instanceof PDFStream?o.dict:o instanceof PDFDict?o:null,kids=[];
+      if(d) for(const [k,v] of d.entries()){if(isH(v)) kids.push([k.decodeText(),v]);}
+      else if(o instanceof PDFArray) o.asArray().forEach((v,i)=>{if(isH(v)) kids.push(['#'+i,v]);});
+      X={id,type:d?nm(d.get(pNm('Type'))):'',subtype:d?nm(d.get(pNm('Subtype'))):'',borrow:o instanceof PDFDict&&(annB.has(id)||patFont(o)),kids};
+      looks.set(id,X);
+      return X;
+    };
+    const {clean}=optTaint([ctx.trailerInfo.Root,ctx.trailerInfo.Info].filter(x=>x!=null),look);
+    /* ---- the walk (D4.4) ---- */
+    const imgs=new Map(),allUses=new Map(),blocked=new Set(),formOps=new Map();
+    let pageForms,pageBytes;
+    const formGet=(k,st)=>{
+      let e=formOps.get(k);
+      if(e===undefined){const t=readStream(st);e=t==null?null:{ops:csOps(t).filter(o=>keepOps.has(o.op)),len:t.length};formOps.set(k,e);}
+      if(!e) return null;
+      if(!pageForms.has(k)){pageForms.add(k);pageBytes+=e.len;if(pageBytes>16e6) return null;}
+      return e.ops;
+    };
+    const R={uu:1,xo:(res,name)=>{
+      const xod=res&&L(res.get(pNm('XObject')));
+      if(!(xod instanceof PDFDict)) return null;
+      const raw=xod.get(pNm(name));
+      if(!(raw instanceof PDFRef)) return null;
+      const st=L(raw);
+      if(!(st instanceof PDFStream)) return null;
+      const sub=nm(st.dict.get(pNm('Subtype')));
+      if(sub==='Image'){
+        const W=num(st.dict.get(pNm('Width'))),H=num(st.dict.get(pNm('Height')));
+        if(!(W>0&&H>0)){blocked.add(raw.tag);return null;}
+        if(!imgs.has(raw.tag)) imgs.set(raw.tag,{ref:raw,st,W,H});
+        return {t:'img',k:raw.tag,w:W,h:H};
+      }
+      if(sub==='Form'){
+        const mx=L(st.dict.get(pNm('Matrix'))),m=mx instanceof PDFArray?mx.asArray().map(num):null;
+        return {t:'form',k:raw.tag,m:m&&m.length===6&&m.every(x=>typeof x==='number')?m:null,res:L(st.dict.get(pNm('Resources')))instanceof PDFDict?L(st.dict.get(pNm('Resources'))):null,ops:()=>formGet(raw.tag,st)};
+      }
+      return null;
+    }};
+    const block=(res,seen)=>{
+      const xod=res&&L(res.get(pNm('XObject')));
+      if(!(xod instanceof PDFDict)) return;
+      for(const [,v] of xod.entries()){
+        if(!(v instanceof PDFRef)) continue;
+        const st=L(v);
+        if(!(st instanceof PDFStream)) continue;
+        const sub=nm(st.dict.get(pNm('Subtype')));
+        if(sub==='Image') blocked.add(v.tag);
+        else if(sub==='Form'&&!seen.has(v.tag)){seen.add(v.tag);const r=L(st.dict.get(pNm('Resources')));block(r instanceof PDFDict?r:res,seen);}
+      }
+    };
+    for(const pg of pages){
+      status('Shrinking pictures…');
+      await sleep(0);
+      if(this.fail) throw new Error('Shrink.fail');
+      const r0=L(resRaw(pg)),res=r0 instanceof PDFDict?r0:null;
+      pageForms=new Set();pageBytes=0;
+      const C=L(pg.node.get(pNm('Contents'))),parts=C instanceof PDFArray?C.asArray():C?[C]:[],texts=[];
+      let bad=false;
+      for(const r of parts){const t=readStream(L(r));if(t==null){bad=true;break;}texts.push(t);pageBytes+=t.length;}
+      if(!bad&&pageBytes>16e6) bad=true;
+      let wk=null;
+      if(!bad){
+        const joined=texts.join('\n');
+        if(!joined.includes('Do')) continue;
+        R.uu=num(pg.node.get(pNm('UserUnit')))||1;
+        wk=optWalk({ops:csOps(joined).filter(o=>keepOps.has(o.op)),res},R,{depth:24,ops:2000000});
+        if(wk.bad) bad=true;
+      }
+      if(bad){block(res,new Set());continue;}
+      for(const [k,u] of wk.uses){if(!allUses.has(k)) allUses.set(k,[]);allUses.get(k).push(...u);}
+    }
+    /* ---- the images (D4.5 to D4.12) ---- */
+    const intentBlocks=(()=>{
+      const cat=L(ctx.trailerInfo.Root),oi=cat instanceof PDFDict?L(cat.get(pNm('OutputIntents'))):null;
+      if(!(oi instanceof PDFArray)) return false;
+      return oi.asArray().some(r=>{
+        const d=L(r),pr=d instanceof PDFDict?L(d.get(pNm('DestOutputProfile'))):null;
+        return pr instanceof PDFStream&&num(pr.dict.get(pNm('N')))!==3;
+      });
+    })();
+    for(const [tag,uses] of allUses){
+      if(!clean.has(tag)||blocked.has(tag)||w.optSkip?.has?.(tag)) continue;
+      const im=imgs.get(tag);
+      if(!im||w.optSkip?.has?.(im.ref)) continue;
+      try{
+        const need=optNeed(uses),sz=need&&optSize(im.W,im.H,need[0],need[1],dl);
+        if(!sz) continue;
+        const r=await this.image(ctx,im,sz,dl,intentBlocks);
+        if(!r) continue;
+        imgStage.set(tag,r);
+        if(r.sref) imgStage.set(r.sref.tag,{ref:r.sref,stream:r.sstream});
+        nShrunk++;bytesA+=r.a;bytesB+=r.b;
+        await sleep(0);
+      }catch(e){console.warn('Folio: a picture was left as it was',e);}
+    }
+    /* ---- streams that aren't compressed (D4.13) ---- */
+    if(dl.streams){
+      const seen=new Set(),todo=[ctx.trailerInfo.Root,ctx.trailerInfo.Info];
+      while(todo.length){
+        const o=todo.pop();
+        if(o instanceof PDFRef){
+          if(seen.has(o.tag)) continue;
+          seen.add(o.tag);
+          const x=L(o);
+          if(x instanceof PDFStream&&!imgStage.has(o.tag)){
+            const d=x.dict;
+            if(!d.has(pNm('Filter'))&&!d.has(pNm('F'))&&!d.has(pNm('DecodeParms'))&&nm(d.get(pNm('Type')))!=='Metadata'){
+              try{
+                const b=x.getContents();
+                if(b.length>64){
+                  const z=ctx.flateStream(b).contents;
+                  if(z.length<b.length){
+                    const nd=d.clone(ctx);
+                    nd.set(pNm('Filter'),pNm('FlateDecode'));nd.set(pNm('Length'),PDFNumber.of(z.length));
+                    strStage.set(o.tag,{ref:o,stream:PDFRawStream.of(nd,z)});
+                  }
+                }
+              }catch(e){console.warn('Folio: a stream was left as it was',e);}
+            }
+          }
+          todo.push(x);
+        }
+        else if(o instanceof PDFDict){for(const [,v] of o.entries()) todo.push(v);}
+        else if(o instanceof PDFArray){for(const v of o.asArray()) todo.push(v);}
+        else if(o instanceof PDFStream) todo.push(o.dict);
+      }
+    }
+    /* ---- apply (D4.14): nothing below decodes or encodes ---- */
+    for(const pg of thumbs) pg.node.delete(pNm('Thumb'));
+    for(const {ref,stream} of imgStage.values()) ctx.assign(ref,stream);
+    for(const {ref,stream} of strStage.values()) ctx.assign(ref,stream);
+    if(nShrunk) w.notes.shrunk={n:nShrunk,a:bytesA,b:bytesB};
+  },
+  /* One picture: a plain description of its dictionary, then decode, resample, encode, keep or drop. Returns
+     {ref, stream, sref, sstream, a, b} or null to leave it as it was. */
+  async image(ctx,im,sz,dl,intentBlocks){
+    const {PDFName,PDFDict,PDFArray,PDFStream,PDFRawStream,PDFNumber,PDFNull,decodePDFRawStream}=PDFLib;
+    const L=o=>pLook(ctx,o),num=o=>{o=L(o);return o instanceof PDFNumber?o.asNumber():undefined;},nm=o=>pName(L(o));
+    const parm=o=>{
+      o=L(o);
+      if(o==null||o===PDFNull) return null;
+      if(o instanceof PDFArray) return o.asArray().map(parm);
+      if(!(o instanceof PDFDict)) return false;
+      const r={};
+      for(const [k,v] of o.entries()){const x=L(v);if(x instanceof PDFNumber) r[k.decodeText()]=x.asNumber();}
+      return r;
+    };
+    const describe=(st,sub)=>{
+      const d=st.dict,g=k=>L(d.get(pNm(k)));
+      const f=g('Filter'),filter=f==null?[]:f instanceof PDFArray?f.asArray().map(nm):[pName(f)];
+      const c=g('ColorSpace');
+      let cs='other';
+      if(c instanceof PDFName) cs=pName(c);
+      else if(c instanceof PDFArray&&nm(c.asArray()[0])==='ICCBased'){const p=L(c.asArray()[1]);cs={icc:p instanceof PDFStream?num(p.dict.get(pNm('N'))):0};}
+      const out={subtype:nm(d.get(pNm('Subtype'))),w:num(d.get(pNm('Width'))),h:num(d.get(pNm('Height'))),bpc:num(d.get(pNm('BitsPerComponent'))),
+        imageMask:g('ImageMask')?.asBoolean?.()===true,mask:d.has(pNm('Mask')),decode:d.has(pNm('Decode')),smaskInData:num(d.get(pNm('SMaskInData')))>0,
+        alternates:d.has(pNm('Alternates')),f:d.has(pNm('F')),cs,filter,parms:parm(d.get(pNm('DecodeParms'))),matte:d.has(pNm('Matte')),
+        jpeg:filter.length===1&&filter[0]==='DCTDecode'&&st instanceof PDFRawStream?jpegScan(st.contents):null,smask:null};
+      if(!sub){const m=g('SMask');if(m instanceof PDFStream) out.smask=describe(m,true);else if(m!=null&&!(m instanceof PDFName)) out.smask={subtype:'bad'};}
+      return out;
+    };
+    const st=im.st;
+    if(!(st instanceof PDFRawStream)) return null;
+    const q=optQual(describe(st));
+    if(!q.ok) return null;
+    const {W,H}=im,[W2,H2]=sz,comps=q.comps;
+    const sm=q.smask?L(st.dict.get(pNm('SMask'))):null,smRef=q.smask?st.dict.get(pNm('SMask')):null;
+    if(q.smask&&(!(sm instanceof PDFRawStream)||!(smRef instanceof PDFLib.PDFRef))) return null;
+    const mkC=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+    const free=c=>{if(c){c.width=0;c.height=0;}};
+    const samplesOf=(s,pred,w,h,n)=>{
+      let b=decodePDFRawStream(s).decode();
+      if(pred>=10){b=pngUnpredict(b,w,n);if(!b) return null;}
+      return b.length===w*h*n?b:null;
+    };
+    const toCanvas=(s,w,h,n)=>{
+      const c=mkC(w,h),x=c.getContext('2d'),id=x.createImageData(w,h),d=id.data;
+      for(let i=0,j=0,m=w*h;i<m;i++,j+=4){
+        if(n===3){d[j]=s[3*i];d[j+1]=s[3*i+1];d[j+2]=s[3*i+2];}else d[j]=d[j+1]=d[j+2]=s[i];
+        d[j+3]=255;
+      }
+      x.putImageData(id,0,0);
+      return c;
+    };
+    const resample=(src,w,h)=>{
+      let cur=src;
+      for(const [sw,sh] of optSteps(src.width,src.height,w,h)){
+        const c=mkC(sw,sh),x=c.getContext('2d');
+        x.imageSmoothingQuality='high';x.drawImage(cur,0,0,sw,sh);
+        if(cur!==src) free(cur);
+        cur=c;
+      }
+      return cur;
+    };
+    const planes=(c,n)=>{
+      const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,o=new Uint8Array(w*h*n);
+      for(let i=0,j=0,m=w*h;i<m;i++,j+=4){if(n===3){o[3*i]=d[j];o[3*i+1]=d[j+1];o[3*i+2]=d[j+2];}else o[i]=d[j];}
+      return o;
+    };
+    const toJpeg=async c=>{
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',dl.q));
+      if(!b) throw new Error('JPEG');
+      return jpegBare(new Uint8Array(await b.arrayBuffer()));
+    };
+    const deflate=(s,cols,n)=>ctx.flateStream(pngPredict(s,cols,n)).contents;
+    const mk=(old,w,h,bytes,filter,predN,cs)=>{
+      const d=old.dict.clone(ctx);
+      d.set(pNm('Width'),PDFNumber.of(w));d.set(pNm('Height'),PDFNumber.of(h));d.set(pNm('BitsPerComponent'),PDFNumber.of(8));
+      d.set(pNm('Filter'),pNm(filter));
+      if(predN) d.set(pNm('DecodeParms'),ctx.obj({Predictor:15,Colors:predN,BitsPerComponent:8,Columns:w}));else d.delete(pNm('DecodeParms'));
+      if(cs) d.set(pNm('ColorSpace'),pNm(cs));
+      d.delete(pNm('DL'));
+      d.set(pNm('Length'),PDFNumber.of(bytes.length));
+      return PDFRawStream.of(d,bytes);
+    };
+    let src=null,dst=null,msrc=null,mdst=null;
+    try{
+      /* decode */
+      let photo=true;
+      if(q.kind==='flate'){
+        const s=samplesOf(st,q.pred,W,H,comps);
+        if(!s) return null;
+        src=toCanvas(s,W,H,comps);
+        photo=!flatColors(src);
+      }else{
+        const bare=jpegBare(st.contents),{img,url}=await decodeImg(new Blob([bare],{type:'image/jpeg'}));
+        try{
+          if(img.naturalWidth!==W||img.naturalHeight!==H) return null;
+          src=mkC(W,H);src.getContext('2d').drawImage(img,0,0);
+        }finally{URL.revokeObjectURL(url);}
+      }
+      /* the soft mask first: if it can't be read, the picture stays */
+      let sres=null,smSize=null;
+      if(sm){
+        const smd=describe(sm,true);
+        smSize=optScale(smd.w,smd.h,W,H,W2,H2);
+        if(smSize){
+          const sw=smd.w,sh=smd.h,ss=samplesOf(sm,q.smask.pred,sw,sh,1);
+          if(!ss) return null;
+          msrc=toCanvas(ss,sw,sh,1);
+          mdst=resample(msrc,smSize[0],smSize[1]);
+          sres=deflate(planes(mdst,1),smSize[0],1);
+        }
+      }
+      dst=resample(src,W2,H2);
+      /* encode */
+      const asJpeg=q.kind==='dct'?(comps===3||(!q.icc&&!intentBlocks)):photo&&(comps===3||(!q.icc&&!intentBlocks));
+      let stream,newColor;
+      if(asJpeg){
+        newColor=await toJpeg(dst);
+        stream=mk(st,W2,H2,newColor,'DCTDecode',0,comps===1?'DeviceRGB':null);
+      }else{
+        newColor=deflate(planes(dst,comps),W2,comps);
+        stream=mk(st,W2,H2,newColor,'FlateDecode',comps,null);
+      }
+      /* keep or drop */
+      const a=st.contents.length+(sres?sm.contents.length:0),b=newColor.length+(sres?sres.length:0);
+      if(!optKeep(a,b)) return null;
+      const r={ref:im.ref,stream,a,b,sref:null,sstream:null};
+      if(sres){
+        r.sref=smRef;
+        r.sstream=mk(sm,smSize[0],smSize[1],sres,'FlateDecode',1,null);
+      }
+      return r;
+    }finally{free(src);free(dst);free(msrc);free(mdst);}
+  }
+};
+PdfWriter.after.push(function(doc,dl){return Shrink.run(this,doc,dl);});
+
 /* Out.make: Download opens the Download options dialog when asked to (Ctrl+Shift+E, the arrow's item, or Prefs dlAsk);
    every other case builds with the remembered preset. The dialog (Dl.dialog) joins in step 2c. */
 {

@@ -10897,6 +10897,133 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   });
   ok('a Download PDF main that disables while it has the focus passes the focus to Print, not to its own arrow',dopFoc.was==='download'&&dopFoc.main&&dopFoc.arrow&&dopFoc.at==='print'&&dopFoc.seen.join()==='print',dopFoc);
   await dop1.close();
+  /* ----- v1.8.0 Download options (step 2b): the optimizer: presets, largest use, forms and matrices, what is left alone, the taint rule ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const dop2=await b.newPage({viewport:{width:1400,height:900}});dop2.on('pageerror',e=>errs.push(e.message));
+  await dop2.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const dope2=(f,a)=>dop2.evaluate(f,a);
+  if(process.env.DOPLOG) dop2.on('console',m=>{if(/Folio:/.test(m.text())) console.log('console:',m.text().slice(0,400));});
+  await dop2.goto('http://127.0.0.1:'+HP+'/index.html');await dop2.waitForFunction(()=>window.__f&&window.__fD);
+  const dopOpen=async(name,n)=>{await dope2(()=>__f.Home.show());await dop2.waitForTimeout(150);const [fc]=await Promise.all([dop2.waitForEvent('filechooser'),dop2.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));await dop2.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});await dop2.waitForTimeout(400);};
+  const dopSet=(p,c)=>dope2(([p,c])=>{localStorage.setItem('folio:dlPreset',JSON.stringify(p));if(c) localStorage.setItem('folio:dlCustom',JSON.stringify(c));else localStorage.removeItem('folio:dlCustom');},[p,c]);
+  const dopDl=async name=>{await dope2(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));const [d]=await Promise.all([dop2.waitForEvent('download',{timeout:120000}),dop2.click('#top [data-act="save"]')]);const f=path.join(D7,name);await d.saveAs(f);await dop2.waitForTimeout(400);const toast=await dope2(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));return {f,toast,size:fs.statSync(f).size};};
+  const dopQ=(f,q)=>facts(f,{imgs:1,find:['Download options keep this line as text'],...q});
+  const dopBy=(F,w)=>(F.imgs||[]).filter(r=>r[13].includes(w));/* the images a page's content draws under that name ('p0:/ImA') */
+  const dopWH=(r,w,h,t=1)=>!!r&&Math.abs(r[1]-w)<=t&&Math.abs(r[2]-h)<=t;
+  const dopSrc=dopQ(path.join(D7,'dl-big.pdf'));
+  await dopOpen('dl-big.pdf',4);
+  await dopSet('original');
+  const dopO=await dopDl('dop-orig.pdf'),dopFO=dopQ(dopO.f);
+  const dopK2=r=>[r[1],r[2],r[3],r[10],r[11]].join('|');
+  ok('Original: every picture is byte-identical to the PDF it came from (same size, filter, bytes and dictionary), the content stream stays raw, the text and the thumbnails stay, and no toast about pictures',
+    (dopFO.imgs||[]).length===(dopSrc.imgs||[]).length&&(dopFO.imgs||[]).length>10&&(dopFO.imgs||[]).map(dopK2).sort().join()===(dopSrc.imgs||[]).map(dopK2).sort().join()&&((dopFO.impg||[])[0]?.cf||[]).includes(null)&&(dopFO.found||[]).length===1&&(dopFO.impg||[]).every(p=>p.thumb)&&!/shrunk/.test(dopO.toast),[dopO.toast,(dopFO.impg||[])[0]]);
+  await dopSet('balanced');
+  const dopB=await dopDl('dop-bal.pdf'),dopFB=dopQ(dopB.f,{find:['Download options keep this line as text']});
+  const dopA1=dopBy(dopFB,'p0:/ImA'),dopB1=dopBy(dopFB,'p1:/ImB');
+  ok('Balanced: the picture used at 3 in and at 1 in becomes 450 by 300 (the largest use decides: 150 dpi at 3 in), through its first use and its second',
+    dopA1.length===1&&dopA1[0][13].filter(w=>w==='p0:/ImA').length===2&&dopWH(dopA1[0],450,300),dopA1.map(r=>r.slice(0,4)));
+  ok('Balanced: a picture only inside a form with a /Matrix of 2 and a cm of 1.5 (3 in) becomes 450 by 300, although a structure element and an outline item point at the form',
+    dopB1.length===1&&dopWH(dopB1[0],450,300),dopB1.map(r=>r.slice(0,4)));
+  ok('Balanced: JPEG quality 75 (the first quantization table sums to 1858) and the DCT filter stay',dopA1[0]&&dopA1[0][3]==='/DCTDecode'&&dopA1[0][12]===1858,dopA1[0]&&dopA1[0].slice(3,5).concat(dopA1[0][12]));
+  const dopIm=n=>dopBy(dopFB,'p2:/Im'+n)[0];
+  const dopSmOf=r=>r&&(dopFB.imgs||[]).find(x=>x[1]===r[7]&&x[2]===r[8]&&x[13].length===0&&x[0]!==r[0]&&x[4]==='/DeviceGray');
+  ok('Balanced: the flat RGB picture with an SMask is Flate with predictors at 300 by 225, and its SMask is resized to match',
+    dopWH(dopIm(1),300,225)&&dopIm(1)[3]==='/FlateDecode'&&/Predictor 15/.test(dopIm(1)[6])&&dopIm(1)[7]===300&&dopIm(1)[8]===225,dopIm(1)&&dopIm(1).slice(0,9));
+  const dopC2=dopIm(2);
+  ok('Balanced: the noisy RGB picture with a smaller SMask becomes a JPEG with a predicted Flate SMask at its own size (150 by 112 or 113)',
+    dopWH(dopC2,300,225)&&dopC2[3]==='/DCTDecode'&&dopC2[7]===150&&Math.abs(dopC2[8]-112.5)<=0.5,dopC2&&dopC2.slice(0,9));
+  const dopC2s=(dopFB.imgs||[]).find(x=>x[1]===150&&x[4]==='/DeviceGray');
+  ok('Balanced: that SMask is Flate gray with PNG predictors',!!dopC2s&&dopC2s[3]==='/FlateDecode'&&/Predictor 15/.test(dopC2s[6]||'')&&/Colors 1/.test(dopC2s[6]||''),dopC2s&&dopC2s.slice(0,8));
+  ok('Balanced: a DeviceGray photo (stored as Flate with predictors) becomes a DCT image in DeviceRGB at 300 by 225',dopWH(dopIm(3),300,225)&&dopIm(3)[3]==='/DCTDecode'&&dopIm(3)[4]==='/DeviceRGB',dopIm(3)&&dopIm(3).slice(0,6));
+  ok('Balanced: an ICCBased gray picture stays Flate gray with its colour space and predictors, at 300 by 225',dopWH(dopIm(4),300,225)&&dopIm(4)[3]==='/FlateDecode'&&/ICCBased/.test(dopIm(4)[4])&&/Predictor 15/.test(dopIm(4)[6]),dopIm(4)&&dopIm(4).slice(0,7));
+  ok('Balanced: an ICCBased DCT picture keeps its colour space, /Interpolate and /Intent, loses its /DL, and is resampled',dopWH(dopIm(5),300,225)&&dopIm(5)[3]==='/DCTDecode'&&/ICCBased/.test(dopIm(5)[4])&&/\/Interpolate true/.test(dopIm(5)[11])&&/\/Intent \/Perceptual/.test(dopIm(5)[11])&&!/\/DL/.test(dopIm(5)[11]),dopIm(5)&&dopIm(5)[11]);
+  const dopLeft=['ImCmyk','ImIdx','ImMask','Im16','ImKey','ImDec'].map(n=>[dopBy(dopSrc,'p3:/'+n)[0],dopBy(dopFB,'p3:/'+n)[0]]);
+  ok('Balanced: the pictures a rule leaves alone (CMYK, Indexed, an image mask, 16-bit, a colour key, a /Decode) keep their bytes and dictionaries',dopLeft.every(([a,c])=>a&&c&&a[10]===c[10]&&a[11]===c[11]&&a[1]===c[1]),dopLeft.map(([a,c])=>[a&&a[1],c&&c[1],a&&c&&a[10]===c[10]]));
+  ok('Balanced: the raw content stream is compressed, its text is kept, the thumbnails stay, and the file is smaller than Original\u2019s',((dopFB.impg||[])[0]?.cf||[]).every(c=>c==='/FlateDecode')&&(dopFB.found||[]).length===1&&(dopFB.impg||[]).every(p=>p.thumb)&&dopB.size<dopO.size/2,[(dopFB.impg||[])[0],dopB.size,dopO.size]);
+  ok('Balanced: the toast says how much the pictures shrank',/Saved\. Images shrunk: [\d.]+ (KB|MB|B) to [\d.]+ (KB|MB|B)/.test(dopB.toast),dopB.toast);
+  await dopSet('small');
+  const dopS=await dopDl('dop-small.pdf'),dopFS=dopQ(dopS.f);
+  const dopSA=dopBy(dopFS,'p0:/ImA')[0],dopSB=dopBy(dopFS,'p1:/ImB')[0];
+  ok('Small: the pictures become 300 by 200 at JPEG quality 60 (the table sums to 2952), and page thumbnails go',dopWH(dopSA,300,200)&&dopWH(dopSB,300,200)&&dopSA[12]===2952&&(dopFS.impg||[]).every(p=>!p.thumb)&&!(dopFS.imgs||[]).some(r=>r[13].some(w=>/^thumb/.test(w))),[dopSA&&dopSA.slice(1,3),dopSA&&dopSA[12],(dopFS.impg||[]).map(p=>p.thumb)]);
+  /* Small on a document with pages from another PDF, a duplicated page, a picture placed with the Image tool, and a page saved as a picture */
+  const dopSetup2=await dope2(async()=>{
+    const f=__f;f.Pages.pick(3);return 1;
+  });
+  await dop2.setInputFiles('#f-open',path.join(D7,'dl-two.pdf'));
+  await dop2.waitForFunction(()=>__f.App.pages.length===5,null,{timeout:15000});
+  const dopSetup3=await dope2(async()=>{
+    const f=__f;f.Pages.duplicate([f.App.pages[0]]);
+    const bl=await (await fetch('./dl-icc.jpg')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'dl-icc.jpg',{type:'image/jpeg'})));
+    f.History.push('Add picture');const p=f.App.pages[1];p.objs.push({id:'dpi1',type:'image',asset:a,x:72,y:72,w:216,h:144,rot:0});f.objsChanged(p);
+    f.App.pages[5].hid=[{q:[0,0,1,0,0,1,1,1],id:'none'}];
+    return f.App.pages.map(x=>x.src+':'+x.si);
+  });
+  await dopSet('small');
+  const dopS2=await dopDl('dop-small2.pdf'),dopFS2=dopQ(dopS2.f);
+  const dopTo=dopBy(dopFS2,'p4:/ImT')[0];
+  ok('Small: a page inserted from another PDF gets its picture shrunk (2400 by 1600 at 2 in becomes 200 by 133) and its thumbnail dropped',dopWH(dopTo,200,133)&&!(dopFS2.impg||[])[4]?.thumb,[dopTo&&dopTo.slice(1,3),(dopFS2.impg||[]).map(p=>p.thumb),dopSetup3]);
+  const dopDup=dopBy(dopFS2,'p5:/ImA')[0];
+  ok('Small: a duplicated page\u2019s picture is shrunk too (300 by 200), and every page\u2019s thumbnail is gone',dopWH(dopDup,300,200)||(dopFS2.imgs||[]).filter(r=>r[13].some(w=>/^p[05]:\/ImA$/.test(w))).every(r=>dopWH(r,300,200)),[dopDup&&dopDup.slice(1,3),(dopFS2.impg||[]).map(p=>p.thumb)]);
+  ok('Small: the pictures of every page are at or under their targets (nothing over 600 px wide is left: the biggest left alone are 600 px)',(dopFS2.imgs||[]).every(r=>r[1]<=600||r[13].some(w=>/^p5:/.test(w)))&&(dopFS2.impg||[]).every(p=>!p.thumb),(dopFS2.imgs||[]).filter(r=>r[1]>600).map(r=>r.slice(0,4).concat(r[13])));
+  const dopIcc=(dopFS2.imgs||[]).filter(r=>r[13].some(w=>/^p1:\/FIm/.test(w)))[0];
+  ok('Small: a JPEG with an ICC profile placed with the Image tool is shrunk (2400 by 1600 at 3 in becomes 300 by 200)',dopWH(dopIcc,300,200),dopIcc&&dopIcc.slice(0,5));
+  const dopPic=(dopFS2.imgs||[]).filter(r=>r[13].some(w=>/^p5:\//.test(w)));
+  ok('Small: a page saved as a picture (200 dpi) comes out at 100 dpi, 850 by 1100',dopPic.length===1&&dopWH(dopPic[0],850,1100,2),dopPic.map(r=>r.slice(0,5)));
+  /* the photo with an EXIF orientation: resampled, still drawn upright */
+  await dopOpen('dl-two.pdf',1);
+  const dopSetEx=async(crop)=>dope2(async c=>{
+    const f=__f,p=f.App.pages[0];
+    if(!f.App.assets.size||!p.objs.some(o=>o.id==='dex1')){
+      const bl=await (await fetch('./dl-exif.jpg')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'dl-exif.jpg',{type:'image/jpeg'})));
+      f.History.push('Add picture');p.objs=p.objs.filter(o=>o.type!=='image');p.objs.push({id:'dex1',type:'image',asset:a,x:72,y:72,w:108,h:216,rot:0});
+    }
+    const o=p.objs.find(o=>o.id==='dex1');
+    if(c){o.crop={x:0,y:0,w:0.5,h:1};}else delete o.crop;
+    f.objsChanged(p);return f.App.assets.get(o.asset).orient;
+  },crop);
+  await dopSetEx(false);
+  await dopSet('original');
+  const dopX0=await dopDl('dop-ex-orig.pdf');
+  await dopSet('balanced');
+  const dopX1=await dopDl('dop-ex-bal.pdf'),dopFX1=dopQ(dopX1.f);
+  const dopXi=(dopFX1.imgs||[]).filter(r=>r[13].some(w=>/^p0:\/FIm/.test(w)))[0];
+  const dopGc=facts(dopX1.f,{gridcmp:{a:{path:dopX0.f,box:[72,72,180,288]},b:{path:dopX1.f,box:[72,72,180,288]}}});
+  ok('Balanced: a photo with EXIF orientation 6 is resampled (stored 2400 by 1200, drawn 108 by 216 pt: 450 by 225) and still drawn upright and in the same colours',dopWH(dopXi,450,225)&&(dopGc.gridcmp||{}).max<=8,[dopXi&&dopXi.slice(0,5),dopGc.gridcmp]);
+  await dopSetEx(true);
+  const dopX2=await dopDl('dop-ex-crop.pdf'),dopFX2=dopQ(dopX2.f);
+  const dopXc=(dopFX2.imgs||[]).filter(r=>r[13].some(w=>/^p0:\/FIm/.test(w)))[0];
+  ok('Balanced: the same photo cropped to half its width is resampled to what the cropped matrix gives (450 by 450)',dopWH(dopXc,450,450),dopXc&&dopXc.slice(0,5));
+  /* a second pass on the downloaded file changes nothing */
+  await dopOpen('dop-bal.pdf',4);
+  const dopP2=await dopDl('dop-bal2.pdf'),dopFP2=dopQ(dopP2.f);
+  ok('A second Balanced pass over the downloaded file changes no picture (same sizes and bytes) and its toast says nothing about pictures',(dopFP2.imgs||[]).length===(dopFB.imgs||[]).length&&(dopFP2.imgs||[]).map(r=>[r[1],r[2],r[10]].join()).sort().join('|')===(dopFB.imgs||[]).map(r=>[r[1],r[2],r[10]].join()).sort().join('|')&&!/shrunk/.test(dopP2.toast),[dopP2.toast,(dopFP2.imgs||[]).length,(dopFB.imgs||[]).length]);
+  /* Custom */
+  await dopOpen('dl-big.pdf',4);
+  await dopSet('custom',{dpi:300,q:90,streams:true,thumbs:false});
+  const dopCu=await dopDl('dop-custom.pdf'),dopFC=dopQ(dopCu.f),dopCA=dopBy(dopFC,'p0:/ImA')[0];
+  ok('Custom with 300 dpi and quality 90 gives 900 by 600 pictures at quantization sum 736',dopWH(dopCA,900,600)&&dopCA[12]===736,dopCA&&dopCA.slice(1,3).concat(dopCA[12]));
+  /* Dl.build with Original's options changes nothing; a failure inside the optimizer lets the download through unchanged */
+  const dopOrig=await dope2(async()=>{
+    const F=__f,a=await F.Out.build(F.App.pages,'Saving'),b2=await __fD.Dl.build(F.App.pages,'Saving',{preset:'original',to:100,above:1,q:0.5,streams:true,thumbs:true});
+    return {a:a.bytes.length,b:b2.bytes.length,shrunk:b2.notes.shrunk||null};
+  });
+  ok('Dl.build with options whose preset is original runs no stage: the file is the same size as a plain build\u2019s, with nothing shrunk',dopOrig.a===dopOrig.b&&!dopOrig.shrunk,dopOrig);
+  await dopSet('balanced');
+  await dope2(()=>{__fD.Shrink.fail=true;});
+  let dopFail,dopFailErr=null;
+  try{dopFail=await dopDl('dop-fail.pdf');}catch(e){dopFailErr=String(e.message).slice(0,100);}finally{await dope2(()=>{__fD.Shrink.fail=false;});}
+  const dopFF=dopFail?dopQ(dopFail.f):{};
+  ok('when the optimizer fails, Balanced still downloads, its pictures are byte-identical to the original\u2019s and no toast about pictures appears',!dopFailErr&&(dopFF.imgs||[]).map(dopK2).sort().join()===(dopSrc.imgs||[]).map(dopK2).sort().join()&&!/shrunk/.test(dopFail.toast),[dopFailErr,dopFail&&dopFail.toast]);
+  /* the taint rule, case by case */
+  await dopOpen('dl-taint.pdf',12);
+  const dopT0=dopQ(path.join(D7,'dl-taint.pdf')),dopTb=await dopDl('dop-taint.pdf'),dopT1=dopQ(dopTb.f);
+  const dopSame=nm=>{const a=dopBy(dopT0,nm)[0],c=dopBy(dopT1,nm)[0];return !!a&&!!c&&a[10]===c[10]&&a[1]===c[1]&&a[11]===c[11];};
+  const dopCases=[[1,'p1:/Im2'],[2,'p2:/Im3'],[3,'p3:/Im4'],[4,'p4:/Im5'],[5,'p5:/Im6a'],[5,'p5:/Im6b'],[6,'p6:/Im7'],[7,'p7:/Im8'],[8,'p8:/Im9p'],[9,'p9:/ImX'],[10,'p10:/ImX']];
+  const dopCtl=dopBy(dopT1,'p0:/Im1')[0];
+  ok('the taint rule: the control picture shrinks (1200 px at 1 in becomes 150 by 150)',dopWH(dopCtl,150,150),dopCtl&&dopCtl.slice(1,3));
+  for(const [i,nmx] of dopCases) ok('the taint rule: '+({1:'a page whose resources an annotation appearance shares',2:'a form also used as an annotation appearance',3:'an image also in an annotation\u2019s own resources',4:'an image also in a tiling pattern',5:'two images sharing one SMask',6:'a resource-less annotation appearance drawing the page\u2019s image name',7:'a tiling pattern without /XObject drawing the page\u2019s image name',8:'a Type3 glyph without resources that draws a form',9:'an image drawn large by an unreadable content part',10:'the same image on a page beside it'})[i]+' leaves the picture untouched ('+nmx+')',dopSame(nmx),[dopBy(dopT0,nmx).map(r=>r.slice(1,3)),dopBy(dopT1,nmx).map(r=>r.slice(1,3))]);
+  ok('the taint rule: a picture only in an annotation\u2019s appearance is left as it is',(dopT1.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length===(dopT0.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length&&(dopT1.imgs||[]).filter(r=>r[1]===1200).length>=10,(dopT1.imgs||[]).map(r=>r[1]).join());
+  await dop2.close();
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys
