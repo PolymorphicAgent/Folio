@@ -377,12 +377,14 @@ The release review of 44c3c73, main merged in (C:/Users/peter/.claude/projects/C
 - [x] R42 b.newContext wrapped in the head; the row in cxEtf's section (fails on 44c3c73); line 29's comment and testing.md line 14
 - [x] R41 FontMatch.apply takes o.inlA along for an edit at its anchor; the Find row (fails on 44c3c73); text-and-fonts.md's Applying bullet
 - [x] R43 lateRun skips an edit a Find mark points into; the row (fails without the line); text-and-fonts.md
-- [ ] R44 status.md line 67, the roadmap's As built for v1.7.0, the decisions.md sub-bullet, extending.md line 118, files.md's streams.js and text.js rows, CLAUDE.md's docs map
+- [x] R44 status.md line 67, the roadmap's As built for v1.7.0, the decisions.md sub-bullet, extending.md line 118, files.md's streams.js and text.js rows, CLAUDE.md's docs map
 - [ ] Suites: unit 1038, server 64, browser in full in mode 3 and part 2 in mode 5; testing.md's counts
 
 - Done, round 8 group A (R40, R42): charColors.s seam (streams.js), charColors in page.py's __fx, ecEdit reads __fx.charColors.s (no window wrapper); part 2 in mode 5: 897 passed, 0 failed (the 13 edit-colour rows pass; they failed with s:null on 44c3c73). b.newContext wrapped in smoke.js's head and a row in cxEtf's section; part 1 mode 3: 640 passed; with the newContext wrapper removed in a scratch edit the row fails (639 passed, 1 failed). testing.md lines 14 and 51.
 
 - Done, round 8 group B (R41, R43): apply records atA before the change and moves o.inlA along when inlOk or atA; lateRun skips an edit a Find mark points into; two rows after the keepLine block (6b, 6c). Both fail on 44c3c73's fontmatch.js (R41: used false, no hits, anchor off by 0.16 pt; R43: late step applied); with the fix part 2 in mode 3: 899 passed, 0 failed; unit 1038. text-and-fonts.md's Applying bullet updated.
+
+- Done, round 8 group C (R44): status.md line 67 (both sentences, checked against text-and-fonts.md's Samples, Applying and PDF's own font), the roadmap's v1.7.0 As built list, decisions.md's samples sub-bullet, extending.md (math wrapper line and a TextEdit.done bullet in Font matching), files.md (streams.js and text.js rows, descriptions checked against the code), CLAUDE.md's two docs map rows. testing.md and text-and-fonts.md already match R41 to R43 (counts are set by the suites step).
 
 ## Next step
 Review round 8 (the fix round workflow): group A (R40, R42), then group B (R41, R43), then group C (R44), then the suites. After it: the round's re-review, the release suites in both modes, the main session's browser check (v170pw.mjs), merge_prep and the release commits.

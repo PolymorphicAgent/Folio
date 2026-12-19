@@ -413,6 +413,13 @@ What the user finds is fixed in v1.6.1 (fix/checkpoint-2), together with audit i
 - **Tests:** unit with synthetic bitmaps (identity, shifts, a thickened copy for bold, empty tiles, the blur, the coarse pass, ties, the sample picker); browser with reportlab PDFs in known fonts (embedded DejaVu Serif and Carlito, fetched for the tests, and Windows' own Arial regular and bold, Calibri, Cambria and Times New Roman, which should match Arimo, Carlito, Caladea and Tinos; Helvetica, Times and Courier not embedded; a page printed by Chromium, as Chrome prints; a bold font named Regular; a short heading; a line over an image and a highlight; two fonts on one line), both sampling routes, undo, the choice kept across document switches and reopening; an edit in the middle of a line while a match is pending (keepLine still ran); a cached match at the second edit (a standard and a bold one); an edit opened and closed unchanged while a match arrives leaves nothing; the saved edit still inside its line's text operation after a match.
 - **Tour:** the Edit page: the font Folio matched, and Top 5.
 
+**As built (the plan's changes):**
+- **Samples:** no recorder: each sample is one glyph alone in its tile, drawn the way PDF.js's setFont draws it (a loaded FontFace or the system font PDF.js uses), so no background, image or highlight reaches it; a font whose face isn't loaded, Type3 and composite fonts with a CMap pfMake can't read have no samples and no match.
+- **Fixtures:** Latin Modern (embedded) instead of DejaVu Serif.
+- **Choices:** a pick and the document's choice set `o.fm`; `o.fk` stays the mark of a hand choice in the font menu; an edit whose PDF font has a twin of its name isn't matched automatically.
+- **Edit colours** (found in review, R20 to R39): an edit takes its characters' ink from the page image, with Chromium's LCD fringe undone (limits in docs/notes/text-and-fonts.md).
+- **Find** (v1.7.2 met in the release): a match keeps an edit's place in its line (R41), and a late match waits for an edit with marked text (R43).
+
 ### v1.7.1 Comparing installed fonts too (feat/font-match-installed)
 **Goal:** Claude's addition to the user's design: the PDF's font is often installed on the user's own computer (Verdana, Segoe UI, Georgia); compare those too, through Local Font Access (Chromium, on HTTPS or localhost).
 - **Search installed fonts…** in the Closest match group, where the browser has `queryLocalFonts`: the browser asks permission on that click, then every installed face is compared in short time slices, with a progress line and Stop (faces loaded by their `local()` names, duplicates dropped; a coarse pass, then full scores for the best 30).
