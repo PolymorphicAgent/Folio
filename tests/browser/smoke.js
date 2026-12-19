@@ -3147,17 +3147,17 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const mxeN=await mxe.evaluate(()=>{const P=__fM.MathPrefs,p=__f.App.pages[0],a=__fi.mkText(p,'x',true).math;P.set('mathNew',false);const b2=__fi.mkText(p,'x',true).math;P.set('mathNew',true);return [a,b2,__fi.mkText(p,'z',true).math];});
     ok('math on screen: "Typeset $…$ in new text" off means new text has no o.math',mxeN.join()==='true,,true',mxeN);
     await mxe.evaluate(()=>{__f.Settings.open();});await mxe.waitForTimeout(600);
-    const mxeSet=await mxe.evaluate(()=>{const secs=[...document.querySelectorAll('.set-dlg .set-sec')],hs=secs.map(s=>s.querySelector('h3').textContent),m=secs[1];return {hs,labels:[...m.querySelectorAll('.chk span')].map(s=>s.textContent),note:m.querySelector('.set-note')?.textContent,checked:[...m.querySelectorAll('input')].map(i=>i.checked)};});
-    ok('math on screen: Settings has a Math section right after Documents, with the two switches and the note',mxeSet.hs[0]==='Documents'&&mxeSet.hs[1]==='Math'&&mxeSet.labels.join('|')==='Typeset math|Typeset $…$ in new text'&&mxeSet.checked.join()==='true,true'&&/^With math off, formulas show and save as you typed them/.test(mxeSet.note),mxeSet);
-    await mxe.evaluate(()=>{document.querySelectorAll('.set-dlg .set-sec')[1].querySelector('input').click();});await mxe.waitForTimeout(300);
+    const mxeSet=await mxe.evaluate(()=>{const secs=[...document.querySelectorAll('.set-dlg .set-sec')],hs=secs.map(s=>s.querySelector('h3').textContent),m=secs.find(s=>s.querySelector('h3').textContent==='Math');return {hs,labels:[...m.querySelectorAll('.chk span')].map(s=>s.textContent),note:m.querySelector('.set-note')?.textContent,checked:[...m.querySelectorAll('input')].map(i=>i.checked)};});
+    ok('math on screen: Settings has a Math section, with the two switches and the note',mxeSet.hs[0]==='Documents'&&mxeSet.hs.includes('Math')&&mxeSet.labels.join('|')==='Typeset math|Typeset $…$ in new text'&&mxeSet.checked.join()==='true,true'&&/^With math off, formulas show and save as you typed them/.test(mxeSet.note),mxeSet);
+    await mxe.evaluate(()=>{[...document.querySelectorAll('.set-dlg .set-sec')].find(s=>s.querySelector('h3').textContent==='Math').querySelector('input').click();});await mxe.waitForTimeout(300);
     const mxeSw=await mxe.evaluate(()=>[localStorage.getItem('folio:mathOn'),__fM.MathPrefs.on]);
-    await mxe.evaluate(()=>{document.querySelectorAll('.set-dlg .set-sec')[1].querySelector('input').click();});await mxe.waitForTimeout(300);
+    await mxe.evaluate(()=>{[...document.querySelectorAll('.set-dlg .set-sec')].find(s=>s.querySelector('h3').textContent==='Math').querySelector('input').click();});await mxe.waitForTimeout(300);
     ok('math on screen: the Typeset math switch in Settings writes the setting and changes it in memory, and back',mxeSw.join()==='false,false'&&await mxe.evaluate(()=>__fM.MathPrefs.on&&localStorage.getItem('folio:mathOn')==='true'),mxeSw);
-    await mxe.evaluate(()=>document.querySelectorAll('.set-dlg .set-sec')[1].scrollIntoView());await mxe.waitForTimeout(400);
+    await mxe.evaluate(()=>[...document.querySelectorAll('.set-dlg .set-sec')].find(s=>s.querySelector('h3').textContent==='Math').scrollIntoView());await mxe.waitForTimeout(400);
     await SHOT(mxe,'math-settings-1400.png');
     for(const [mxeW,mxeH,mxeTh] of [[1500,900,'light'],[2560,1200,'dark']]){
       await mxe.setViewportSize({width:mxeW,height:mxeH});await mxe.evaluate(th=>__f.Theme.set(th),mxeTh);await mxe.waitForTimeout(700);
-      await mxe.evaluate(()=>document.querySelectorAll('.set-dlg .set-sec')[1].scrollIntoView());await mxe.waitForTimeout(400);
+      await mxe.evaluate(()=>[...document.querySelectorAll('.set-dlg .set-sec')].find(s=>s.querySelector('h3').textContent==='Math').scrollIntoView());await mxe.waitForTimeout(400);
       await SHOT(mxe,'math-settings-'+mxeW+(mxeTh==='dark'?'-dark':'')+'.png');
     }
     await mxe.evaluate(()=>__f.Theme.set('light'));
@@ -11024,6 +11024,234 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   for(const [i,nmx] of dopCases) ok('the taint rule: '+({1:'a page whose resources an annotation appearance shares',2:'a form also used as an annotation appearance',3:'an image also in an annotation\u2019s own resources',4:'an image also in a tiling pattern',5:'two images sharing one SMask',6:'a resource-less annotation appearance drawing the page\u2019s image name',7:'a tiling pattern without /XObject drawing the page\u2019s image name',8:'a Type3 glyph without resources that draws a form',9:'an image drawn large by an unreadable content part',10:'the same image on a page beside it'})[i]+' leaves the picture untouched ('+nmx+')',dopSame(nmx),[dopBy(dopT0,nmx).map(r=>r.slice(1,3)),dopBy(dopT1,nmx).map(r=>r.slice(1,3))]);
   ok('the taint rule: a picture only in an annotation\u2019s appearance is left as it is',(dopT1.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length===(dopT0.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length&&(dopT1.imgs||[]).filter(r=>r[1]===1200).length>=10,(dopT1.imgs||[]).map(r=>r[1]).join());
   await dop2.close();
+  /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const dop3=await b.newPage({viewport:{width:1400,height:900}});dop3.on('pageerror',e=>errs.push(e.message));
+  await dop3.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const dope3=(f,a)=>dop3.evaluate(f,a);
+  if(process.env.DOPLOG) dop3.on('console',m=>{if(/error|Folio:|fail/i.test(m.text())) console.log('console:',m.text().slice(0,400));});
+  let dopN3=0;dop3.on('download',()=>{dopN3++;});
+  await dop3.goto('http://127.0.0.1:'+HP+'/index.html');await dop3.waitForFunction(()=>window.__f&&window.__fD);
+  const dopOpen3=async(name,n)=>{const was=await dope3(()=>__f.App.docId||null);await dope3(()=>__f.Home.show());await dop3.waitForTimeout(150);const [fc]=await Promise.all([dop3.waitForEvent('filechooser'),dop3.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));await dop3.waitForFunction(([k,w])=>__f.App.pages.length===k&&(__f.App.docId||null)!==w&&!__f.Home.on,[n,was],{timeout:20000});await dop3.waitForTimeout(600);};
+  const dopSet3=(p,c)=>dope3(([p,c])=>{localStorage.setItem('folio:dlPreset',JSON.stringify(p));if(c) localStorage.setItem('folio:dlCustom',JSON.stringify(c));else localStorage.removeItem('folio:dlCustom');localStorage.removeItem('folio:dlAsk');},[p,c]);
+  const dopGet3=async(name,trigger,pre)=>{await dope3(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));const [d]=await Promise.all([dop3.waitForEvent('download',{timeout:120000}),trigger()]);const f=path.join(D7,name);await d.saveAs(f);await dop3.waitForTimeout(400);return {f,toast:await dope3(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')),buf:fs.readFileSync(f)};};
+  const dopSha=buf=>require('crypto').createHash('sha256').update(buf).digest('hex');
+  const dopDlg=()=>dop3.waitForSelector('.dlg.dlopt',{timeout:8000});
+  const dopSeg=lab=>dop3.click('.dlg.dlopt .seg button:has-text("'+lab+'")');
+  const dopNone=async()=>{await dop3.waitForTimeout(500);return dope3(()=>!document.querySelector('.dlg'));};
+  const dopSpy=()=>dope3(()=>{window.__nb=0;window.__b0=__f.Out.build;const b0=window.__b0;__f.Out.build=function(...a){window.__nb++;return b0.apply(this,a);};});
+  const dopUnspy=()=>dope3(()=>{if(window.__b0) __f.Out.build=window.__b0;window.__b0=null;});
+  const dopNb=()=>dope3(()=>window.__nb);
+  const dopSize=()=>dope3(()=>document.querySelector('.dlg [aria-live]')?.textContent);
+  await dopOpen3('dl-big.pdf',4);
+  await dope3(()=>{window.print=()=>{};__f.Lib.setAuto(false);});
+  /* Original, then Download in the dialog */
+  await dopSet3('original');
+  await dope3(()=>{__f.History.push('Change');__f.markDirty();});
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dop3.waitForTimeout(400);
+  const dopFocX=await dope3(()=>({inDlg:!!document.activeElement?.closest('.dlg.dlopt'),on:document.activeElement?.textContent,title:document.querySelector('.dlg header')?.textContent,btns:[...document.querySelectorAll('.dlg .seg button')].map(x=>x.textContent+':'+x.getAttribute('aria-checked')).join(),note:document.querySelector('.dlg .op-note')?.textContent,custom:document.querySelector('.dlo-custom').hidden,foot:[...document.querySelectorAll('.dlg footer button')].map(x=>x.textContent).join()}));
+  const dopTab=[];for(let i=0;i<12;i++){await dop3.keyboard.press('Tab');dopTab.push(await dope3(()=>!!document.activeElement?.closest('.dlg.dlopt')));}
+  ok('Ctrl+Shift+E opens Download options with the focus on the remembered choice, Tab stays in the dialog, and the dialog has its four choices, a note, the actions Cancel, Check size and Download',dopFocX.inDlg&&dopFocX.on==='Original'&&dopFocX.title==='Download options'&&dopFocX.btns==='Original:true,Balanced:false,Small:false,Custom:false'&&/^The file as it is/.test(dopFocX.note)&&dopFocX.custom&&dopFocX.foot==='Cancel,Check size,Download'&&dopTab.every(Boolean),[dopFocX,dopTab]);
+  const dopD1=await dopGet3('dop3-orig.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopF1=dopQ(dopD1.f);
+  ok('Original, then Download in the dialog: a PDF with the pictures as they were, nothing in the toast about pictures, the unsaved mark cleared, no dialog left',dopD1.buf.slice(0,5).toString()==='%PDF-'&&(dopF1.imgs||[]).map(dopK2).sort().join()===(dopSrc.imgs||[]).map(dopK2).sort().join()&&!/shrunk/.test(dopD1.toast)&&!(await dope3(()=>__f.App.dirty))&&await dopNone(),[dopD1.toast]);
+  /* Cancel and Escape download nothing and leave the document unsaved */
+  await dope3(()=>{__f.History.push('Change');__f.markDirty();});
+  const dopN0=dopN3;
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dopSeg('Small');await dop3.click('.dlg.dlopt footer button:has-text("Cancel")');
+  const dopCa=await dopNone();
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dop3.keyboard.press('Escape');
+  const dopEs=await dopNone();
+  ok('Cancel and Escape in Download options download nothing, leave the document unsaved and remember nothing',dopCa&&dopEs&&dopN3===dopN0&&await dope3(()=>__f.App.dirty===true&&localStorage.getItem('folio:dlPreset')==='"original"'));
+  /* Small: Check size with the build held, then Download uses those very bytes */
+  await dopSet3('original');
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dopSeg('Small');
+  const dopSm=await dope3(()=>({note:document.querySelector('.dlg .op-note').textContent,thumbs:/thumbnails go/.test(document.querySelector('.dlg .op-note').textContent)}));
+  await dopSpy();
+  await dope3(()=>{window.__gate=new Promise(r=>{window.__rel=r;});window.__gst=async function(){await window.__gate;};__f.PdfWriter.after.push(window.__gst);});
+  await dop3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/Checking size/.test(document.querySelector('.dlg [aria-live]')?.textContent||''));
+  const dopDuring=await dope3(()=>({seg:[...document.querySelectorAll('.dlg .seg button')].map(x=>x.disabled),line:document.querySelector('.dlg [aria-live]').textContent,cust:[...document.querySelectorAll('.dlo-custom input,.dlo-custom select')].every(x=>x.disabled)}));
+  await dope3(()=>{window.__rel();});
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});
+  await dope3(()=>{const a=__f.PdfWriter.after;a.splice(a.indexOf(window.__gst),1);});
+  const dopAfter=await dope3(async()=>{const k=__fD.Dl.kept,H=await crypto.subtle.digest('SHA-256',k.bytes);return {seg:[...document.querySelectorAll('.dlg .seg button')].map(x=>x.disabled),line:document.querySelector('.dlg [aria-live]').textContent,n:window.__nb,len:k.bytes.length,sha:[...new Uint8Array(H)].map(x=>x.toString(16).padStart(2,'0')).join(''),key:k.key};});
+  ok('Check size disables the choices while it builds and says "Checking size…", then shows the size and enables them again',dopDuring.seg.length===4&&dopDuring.seg.every(Boolean)&&dopDuring.line==='Checking size…'&&dopAfter.seg.every(x=>!x)&&/^This download: [\d.]+ (KB|MB)\.$/.test(dopAfter.line)&&dopAfter.n===1&&dopSm.thumbs,[dopDuring,dopAfter,dopSm]);
+  await dopSeg('Balanced');
+  const dopCl=await dope3(()=>({kept:__fD.Dl.kept,line:document.querySelector('.dlg [aria-live]').textContent}));
+  await dopSeg('Small');
+  ok('changing the choice drops the kept bytes and empties the size line',dopCl.kept===null&&dopCl.line==='');
+  await dop3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});
+  const dopShaA=await dope3(async()=>{const k=__fD.Dl.kept,H=await crypto.subtle.digest('SHA-256',k.bytes);return [...new Uint8Array(H)].map(x=>x.toString(16).padStart(2,'0')).join('');});
+  const dopD2=await dopGet3('dop3-small.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopF2=dopQ(dopD2.f),dopNb2=await dopNb();
+  ok('Check size, then Download saves those very bytes with no second build (the file’s hash is the kept bytes’), at the Small sizes, with the shrunk toast, and remembers Small',dopNb2===2&&dopSha(dopD2.buf)===dopShaA&&dopWH(dopBy(dopF2,'p0:/ImA')[0],300,200)&&/Images shrunk: .* to /.test(dopD2.toast)&&await dope3(()=>localStorage.getItem('folio:dlPreset')==='"small"'&&__fD.Dl.kept===null),[dopNb2,dopD2.toast]);
+  await dopUnspy();
+  /* Custom in the dialog */
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dopSeg('Custom');
+  const dopCuX=await dope3(()=>({hidden:document.querySelector('.dlo-custom').hidden,sel:document.querySelector('.dlo-custom select').value,q:document.querySelector('.dlo-custom input[type=range]').value,chk:[...document.querySelectorAll('.dlo-custom input[type=checkbox]')].map(x=>x.checked).join()}));
+  await dop3.selectOption('.dlo-custom select','100');
+  await dope3(()=>{const r=document.querySelector('.dlo-custom input[type=range]');r.value='60';r.dispatchEvent(new Event('input',{bubbles:true}));});
+  await dop3.waitForTimeout(150);
+  await SHOT(dop3,'dop-dialog-custom-1400.png');
+  const dopQv=await dope3(()=>document.querySelector('.dlo-q').textContent);
+  const dopD3=await dopGet3('dop3-custom.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopF3=dopQ(dopD3.f),dopCA3=dopBy(dopF3,'p0:/ImA')[0];
+  ok('Custom shows its rows with the remembered numbers (150 dpi, quality 75, compress on, thumbnails kept), a changed resolution and quality are used and remembered',dopCuX.hidden===false&&dopCuX.sel==='150'&&dopCuX.q==='75'&&dopCuX.chk==='true,false'&&dopQv==='60'&&dopWH(dopCA3,300,200)&&dopCA3[12]===2952&&await dope3(()=>localStorage.getItem('folio:dlPreset')==='"custom"'&&JSON.parse(localStorage.getItem('folio:dlCustom')).dpi===100&&JSON.parse(localStorage.getItem('folio:dlCustom')).q===60),[dopCuX,dopQv,dopCA3&&dopCA3.slice(1,4),dopCA3&&dopCA3[12]]);
+  /* Ctrl+E downloads silently with the remembered preset */
+  await dopSet3('balanced');
+  const dopD4=await dopGet3('dop3-ctrle.pdf',()=>dop3.keyboard.press('Control+e'));
+  const dopF4=dopQ(dopD4.f);
+  ok('Ctrl+E downloads with no dialog, with the remembered preset (Balanced: the picture at 450 by 300)',dopWH(dopBy(dopF4,'p0:/ImA')[0],450,300)&&await dopNone(),dopBy(dopF4,'p0:/ImA')[0]&&dopBy(dopF4,'p0:/ImA')[0].slice(1,4));
+  /* Extract: Check size, then Cancel; then Download gives all the pages */
+  await dopSet3('balanced');
+  await dopSpy();
+  await dope3(()=>{__f.Out.extract([__f.App.pages[0]]);});await dop3.waitForSelector('.dlg footer button:has-text("Check size")');
+  const dopXl=await dope3(()=>({lines:[...document.querySelectorAll('.dlg .op-note')].map(x=>x.textContent),foot:[...document.querySelectorAll('.dlg footer button')].map(x=>x.textContent).join()}));
+  await dop3.click('.dlg footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});
+  const dopXk=await dope3(()=>!!__fD.Dl.kept);
+  await dop3.click('.dlg footer button:has-text("Cancel")');await dop3.waitForTimeout(300);
+  const dopXk2=await dope3(()=>__fD.Dl.kept);
+  const dopNbX=await dopNb();
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();
+  const dopD5=await dopGet3('dop3-after-extract.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopF5=dopQ(dopD5.f),dopNbY=await dopNb();
+  ok('Extract’s dialog names the option and has Check size before Extract; Check size, Cancel, then Ctrl+Shift+E and Download builds the whole document once (the kept pages are not reused)',/^Download option: Balanced\.$/.test(dopXl.lines[0]||'')&&dopXl.foot==='Cancel,Check size,Extract'&&dopXk&&dopXk2===null&&dopNbX===1&&dopNbY===2&&dopF5.n===4,[dopXl,dopXk,dopXk2,dopNbX,dopNbY,dopF5.n]);
+  /* Extract: Check size, then Extract uses the kept bytes */
+  await dope3(()=>{window.__nb=0;});
+  await dope3(()=>{__f.Out.extract([__f.App.pages[0]]);});await dop3.waitForSelector('.dlg footer button:has-text("Check size")');
+  await dop3.click('.dlg footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});
+  const dopShaX=await dope3(async()=>{const k=__fD.Dl.kept,H=await crypto.subtle.digest('SHA-256',k.bytes);return [...new Uint8Array(H)].map(x=>x.toString(16).padStart(2,'0')).join('');});
+  const dopD6=await dopGet3('dop3-extract.pdf',()=>dop3.click('.dlg footer button:has-text("Extract")'));
+  const dopF6=dopQ(dopD6.f);
+  ok('Extract with Balanced: the page’s picture at its target, and after Check size the Extract button builds nothing more (the file is the kept bytes) and the toast names the shrinking',dopWH(dopBy(dopF6,'p0:/ImA')[0],450,300)&&dopF6.n===1&&await dopNb()===1&&dopSha(dopD6.buf)===dopShaX&&/Images shrunk/.test(dopD6.toast),[dopD6.toast,await dopNb()]);
+  /* Extract: a redaction applied after Check size makes one more build, and the text is gone */
+  await dope3(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'dr1',type:'redact',x:70,y:36,w:330,h:26,rot:0});f.objsChanged(p);window.__nb=0;f.Out.extract([p]);});
+  await dop3.waitForSelector('.dlg footer button:has-text("Check size")');
+  await dop3.click('.dlg footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});
+  const dopNbK=await dopNb();
+  await dop3.click('.dlg footer button:has-text("Extract")');await dop3.waitForSelector('.dlg footer button:has-text("Apply redactions")');
+  const dopD7=await dopGet3('dop3-extract-red.pdf',async()=>{await dop3.click('.dlg footer button:has-text("Apply redactions")');await dop3.waitForSelector('.dlg footer .btn.danger');await dop3.click('.dlg footer .btn.danger');});
+  const dopF7=dopQ(dopD7.f);
+  ok('Extract: a redaction applied after Check size makes exactly one more build (the kept bytes are dropped) and the redacted text is not in the file',dopNbK===1&&await dopNb()===2&&(dopF7.found||[]).length===0&&dopF7.n===1,[dopNbK,await dopNb(),dopF7.found]);
+  await dopUnspy();
+  /* Split with Small */
+  await dopOpen3('dl-big.pdf',4);
+  await dopSet3('small');
+  await dope3(()=>{__f.Out.split();});await dop3.waitForSelector('.dlg footer button:has-text("Split")');
+  const dopSpl=await dope3(()=>[...document.querySelectorAll('.dlg .op-note')].map(x=>x.textContent));
+  const dopD8=await dopGet3('dop3-split.zip',()=>dop3.click('.dlg footer button:has-text("Split")'));
+  const dopF8=dopQ(dopD8.f),dopMem=Object.entries(dopF8.members||{});
+  const dopMA=dopMem.map(([n,m])=>dopBy(m,'p0:/ImA')[0]).find(Boolean),dopMB=dopMem.map(([n,m])=>dopBy(m,'p0:/ImB')[0]).find(Boolean);
+  ok('Split with Small: the dialog’s first note is still the file list and the next one names Small, and the pictures of every part are at their target',/^Makes 4 files/.test(dopSpl[0]||'')&&dopSpl[1]==='Download option: Small.'&&dopMem.length===4&&dopWH(dopMA,300,200)&&dopWH(dopMB,300,200)&&/Images shrunk/.test(dopD8.toast),[dopSpl,dopMem.length,dopD8.toast,dopMem.map(([n,m])=>(m.imgs||[]).map(r=>r[13].join()).join(';'))]);
+  /* a protected document: Small, Check size, Download */
+  await dopOpen3('dl-big.pdf',4);
+  await dope3(()=>{__f.App.protect={open:true,restrict:false};__f.App.pw={user:'dl1',owner:'dl1'};__f.Protect.ui();});
+  await dopSet3('original');
+  await dopSpy();
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dopSeg('Small');
+  await dop3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:90000});
+  const dopShaP=await dope3(async()=>{const k=__fD.Dl.kept,H=await crypto.subtle.digest('SHA-256',k.bytes);return [...new Uint8Array(H)].map(x=>x.toString(16).padStart(2,'0')).join('');});
+  const dopD9=await dopGet3('dop3-prot.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopNbP=await dopNb();
+  const dopNoPw=PYX([`-c`,`import pikepdf,sys\ntry:\n pikepdf.open(sys.argv[1]);print('opened')\nexcept pikepdf.PasswordError:\n print('refused')`,`${dopD9.f}`]).toString().trim();
+  const dopF9=dopQ(dopD9.f,{pw:'dl1'});
+  ok('A protected document: Check size is built and sealed once, Download saves those bytes with no second build, the file needs the password (refused without, open with it) and the picture is at its Small target',dopNbP===1&&dopSha(dopD9.buf)===dopShaP&&dopNoPw==='refused'&&dopWH(dopBy(dopF9,'p0:/ImA')[0],300,200),[dopNbP,dopNoPw,dopBy(dopF9,'p0:/ImA')[0]&&dopBy(dopF9,'p0:/ImA')[0].slice(1,4)]);
+  await dopUnspy();
+  await dope3(()=>{__f.App.protect=null;__f.App.pw=null;__f.Protect.ui();});
+  /* a required field and an unapplied redaction ask first; Cancel opens no dialog and downloads nothing */
+  await dopSet3('small');
+  await dope3(()=>{const f=__f,p=f.App.pages[0];f.History.push('Field');p.objs.push({id:'drq',type:'field',kind:'text',name:'ReqText1',x:330,y:300,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'',req:true});f.objsChanged(p);});
+  const dopN1=dopN3;
+  await dop3.keyboard.press('Control+Shift+E');await dop3.waitForSelector('.dlg footer button:has-text("Save anyway")');
+  const dopReq=await dope3(()=>({dlopt:!!document.querySelector('.dlg.dlopt'),n:document.querySelectorAll('.dlg').length}));
+  await dop3.click('.dlg footer button:has-text("Cancel")');
+  const dopReqN=await dopNone();
+  await dope3(()=>{const f=__f,p=f.App.pages[0];f.History.push('Drop field');p.objs=p.objs.filter(o=>o.id!=='drq');f.objsChanged(p);f.History.push('Mark');p.objs.push({id:'dr2',type:'redact',x:70,y:36,w:330,h:26,rot:0});f.objsChanged(p);});
+  await dop3.keyboard.press('Control+Shift+E');await dop3.waitForSelector('.dlg footer button:has-text("Apply redactions")');
+  const dopRed=await dope3(()=>({dlopt:!!document.querySelector('.dlg.dlopt')}));
+  await dop3.click('.dlg footer button:has-text("Cancel")');
+  const dopRedN=await dopNone();
+  ok('Download options asks about an empty required field and about unapplied redactions before its dialog; Cancel in either opens no dialog and downloads nothing',!dopReq.dlopt&&dopReqN&&!dopRed.dlopt&&dopRedN&&dopN3===dopN1,[dopReq,dopRed,dopN3,dopN1]);
+  await dope3(()=>{const f=__f,p=f.App.pages[0];p.objs=p.objs.filter(o=>o.id!=='dr2');f.objsChanged(p);});
+  /* Print and page images build with no options, whatever is remembered */
+  await dopOpen3('dl-big.pdf',4);
+  await dopSet3('small');
+  const dopPr=await dope3(async()=>{const F=__f,calls=[];const st=async function(doc,dl){calls.push(dl&&dl.preset);};F.PdfWriter.after.push(st);
+    try{await F.Print.run(F.App.pages,72);await new Promise(r=>setTimeout(r,500));return calls.length;}finally{F.PdfWriter.after.splice(F.PdfWriter.after.indexOf(st),1);document.querySelectorAll('#print-pages').forEach(x=>{x.innerHTML='';});}});
+  const dopPImg=async(name)=>{await dope3(()=>__f.setGroup('export'));await dop3.waitForTimeout(150);await dop3.click('#strip [data-act="pageimgs"]');await dop3.waitForSelector('.dlg');await dop3.click('.dlg button:has-text("72 dpi")');await dop3.click('.dlg button:has-text("PNG")');return dopGet3(name,()=>dop3.click('.dlg footer .primary'));};
+  await dope3(()=>{const F=__f;window.__pcalls=[];window.__pst=async function(doc,dl){window.__pcalls.push(dl&&dl.preset);};F.PdfWriter.after.push(window.__pst);});
+  const dopIm1=await dopPImg('dop3-pi-small.zip');
+  const dopPzN=await dope3(()=>{const F=__f,a=F.PdfWriter.after;a.splice(a.indexOf(window.__pst),1);return window.__pcalls.length;});
+  await dopSet3('original');
+  const dopIm0=await dopPImg('dop3-pi-orig.zip');
+  const dopZh=f=>PYX([`-c`,`import zipfile,hashlib,sys\nz=zipfile.ZipFile(sys.argv[1])\nprint(';'.join(n+':'+hashlib.sha1(z.read(n)).hexdigest() for n in sorted(z.namelist())))`,`${f}`]).toString().trim();
+  ok('Print and page images build with no options even with Small remembered (no writer stage ran for either), and the page images are the same files under Original and Small',dopPr===0&&dopPzN===0&&/\.png:/.test(dopZh(dopIm1.f))&&dopZh(dopIm1.f)===dopZh(dopIm0.f)&&!/shrunk/.test(dopIm1.toast),[dopPr,dopZh(dopIm1.f).slice(0,80),dopIm1.toast]);
+  /* Ask before downloading: Ctrl+E and the close prompt open the dialog; Cancel downloads nothing */
+  await dopSet3('balanced');
+  await dope3(()=>{localStorage.setItem('folio:dlAsk','true');__f.Lib.setAuto(false);__f.History.push('Change');__f.markDirty();});
+  const dopN2=dopN3;
+  await dop3.keyboard.press('Control+e');const dopAskDlg=await dopDlg().then(()=>true,()=>false);
+  await dop3.click('.dlg.dlopt footer button:has-text("Cancel")');
+  const dopAskN=await dopNone();
+  await dope3(()=>{window.__cl=__f.Docs.closeOk();});await dop3.waitForSelector('.dlg footer button:has-text("Download")');
+  await dop3.click('.dlg footer button:has-text("Download")');
+  const dopCloseDlg=await dopDlg().then(()=>true,()=>false);
+  await dop3.click('.dlg.dlopt footer button:has-text("Cancel")');
+  const dopClose=await dope3(async()=>({r:await window.__cl,dirty:__f.App.dirty}));
+  ok('"Ask before downloading" makes Ctrl+E and the close prompt’s Download open the dialog; Cancel downloads nothing, leaves the document unsaved and keeps it open',dopAskDlg&&dopAskN&&dopCloseDlg&&dopClose.r===false&&dopClose.dirty===true&&dopN3===dopN2,[dopAskDlg,dopCloseDlg,dopClose]);
+  const dopD10=await dopGet3('dop3-ask.pdf',async()=>{await dop3.keyboard.press('Control+e');await dopDlg();await dop3.click('.dlg.dlopt footer .primary');});
+  ok('"Ask before downloading": Download in the dialog downloads with the shown choice (Balanced: 450 by 300)',dopWH(dopBy(dopQ(dopD10.f),'p0:/ImA')[0],450,300));
+  await dope3(()=>{localStorage.removeItem('folio:dlAsk');});
+  /* Settings */
+  await dope3(()=>{__f.Settings.open();});await dop3.waitForSelector('.set-dlg');await dop3.waitForTimeout(500);
+  const dopStX=await dope3(()=>{const secs=[...document.querySelectorAll('.set-dlg .set-sec')],hs=secs.map(s=>s.querySelector('h3').textContent),s=secs[1];return {hs:hs.slice(0,3),opts:[...s.querySelectorAll('select option')].map(o=>o.textContent).join(),sel:s.querySelector('select').value,chk:s.querySelector('input[type=checkbox]').checked,lab:[...s.querySelectorAll('.chk span')].map(x=>x.textContent).join(),note:s.querySelector('.set-note').textContent};});
+  await SHOT(dop3,'dop-settings-1400.png');
+  await dop3.selectOption('.set-dlg .set-sec:nth-of-type(2) select','small');
+  await dop3.click('.set-dlg .set-sec:nth-of-type(2) input[type=checkbox]');
+  await dop3.waitForTimeout(150);
+  const dopSt2=await dope3(()=>[localStorage.getItem('folio:dlPreset'),localStorage.getItem('folio:dlAsk')]);
+  await dop3.click('.set-dlg .set-sec:nth-of-type(2) input[type=checkbox]');
+  ok('Settings has a Downloads section right after Documents (Compression with the four choices, Ask before downloading, the note) that changes the remembered choice and the switch',dopStX.hs.join()==='Documents,Downloads,Math'&&dopStX.opts==='Original,Balanced,Small,Custom'&&dopStX.sel==='balanced'&&dopStX.chk===false&&dopStX.lab==='Ask before downloading'&&/^Download options \(Ctrl\+Shift\+E/.test(dopStX.note)&&dopSt2.join()==='"small",true'&&await dope3(()=>localStorage.getItem('folio:dlAsk')==='false'),[dopStX,dopSt2]);
+  await dop3.keyboard.press('Escape');await dop3.waitForTimeout(300);
+  /* screenshots: the dialog (Balanced, Custom, after Check size), the strip's split and its menu; narrow and very wide, light and dark */
+  await dop3.close();
+  if(process.env.SHOTS){
+    /* a fresh page: the run's many large builds would otherwise crowd this one's memory */
+    const dop4=await b.newPage({viewport:{width:1400,height:900}});dop4.on('pageerror',e=>errs.push(e.message));
+    await dop4.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await dop4.goto('http://127.0.0.1:'+HP+'/index.html');await dop4.waitForFunction(()=>window.__f&&window.__fD);
+    const dope4=(f,a)=>dop4.evaluate(f,a);
+    await dope4(()=>{__f.Home.show();});await dop4.waitForTimeout(150);
+    const [dopFc]=await Promise.all([dop4.waitForEvent('filechooser'),dop4.click('#hmain .tile[data-act="open"]')]);await dopFc.setFiles(path.join(D7,'dl-big.pdf'));await dop4.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:20000});await dop4.waitForTimeout(400);
+    await dope4(()=>{localStorage.setItem('folio:dlPreset','"balanced"');});
+    for(const [sw,sh,th] of [[1400,900,'light'],[2560,1200,'dark'],[2560,1200,'light'],[1400,900,'dark']]){
+      await dop4.setViewportSize({width:sw,height:sh});await dope4(t=>__f.Theme.set(t),th);await dop4.waitForTimeout(500);
+      const sfx=sw+(th==='dark'?'-dark':'');
+      await dope4(()=>__f.setGroup('export'));await dop4.waitForTimeout(300);
+      await SHOT(dop4,'dop-strip-'+sfx+'.png');
+      await dop4.click('#strip .split[data-split="download"] .arrow');await dop4.waitForTimeout(400);
+      await SHOT(dop4,'dop-menu-'+sfx+'.png');
+      await dop4.keyboard.press('Escape');await dop4.waitForTimeout(200);
+      await dop4.keyboard.press('Control+Shift+E');await dop4.waitForSelector('.dlg.dlopt');await dop4.waitForTimeout(500);
+      await SHOT(dop4,'dop-dialog-balanced-'+sfx+'.png');
+      await dop4.click('.dlg.dlopt .seg button:has-text("Custom")');await dop4.waitForTimeout(250);
+      await SHOT(dop4,'dop-dialog-custom-'+sfx+'.png');
+      await dop4.click('.dlg.dlopt .seg button:has-text("Small")');await dop4.click('.dlg.dlopt footer button:has-text("Check size")');
+      await dop4.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:60000});await dop4.waitForTimeout(250);
+      await SHOT(dop4,'dop-dialog-checked-'+sfx+'.png');
+      await dop4.keyboard.press('Escape');await dop4.waitForTimeout(800);
+      await dope4(()=>{__f.Settings.open();});await dop4.waitForSelector('.set-dlg');await dop4.waitForTimeout(400);
+      await SHOT(dop4,'dop-settings-'+sfx+'.png');
+      await dop4.keyboard.press('Escape');await dop4.waitForTimeout(200);
+    }
+    await dop4.close();
+  }
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys

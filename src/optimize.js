@@ -372,6 +372,103 @@ const Dl={
     try{return await Out.build(pages,label);}finally{Out.dl=null;}
   }
 };
+/* ===== The Download options dialog, kept bytes, Extract's and Split's lines (D5 to D7) ===== */
+const DL_NAMES={original:'Original',balanced:'Balanced',small:'Small',custom:'Custom'};
+const DL_TEXT={
+  original:'The file as it is, with nothing shrunk.',
+  balanced:'Pictures sharper than 200 dpi become 150 dpi, at JPEG quality 75. Good for reading and printing.',
+  small:'Pictures sharper than 150 dpi become 100 dpi, at JPEG quality 60, and page thumbnails go. Good for email.',
+  custom:'Choose the resolution and quality yourself.'
+};
+Object.assign(Dl,{
+  /* what a kept result is valid for: the document and its undo history (every change pushes History) */
+  stamp(){const u=History.undo;return {doc:App.docId,n:u.length,top:u[u.length-1]};},
+  stampOk(a){const b=this.stamp();return !!a&&a.doc===b.doc&&a.n===b.n&&a.top===b.top;},
+  key(kind,pages,opts){return JSON.stringify([kind,pages.map(p=>p.id),opts]);},
+  /* the remembered Custom numbers, validated, as the dialog's state {dpi,q,streams,thumbs} */
+  custom(){const o=dlOpts('custom',Prefs.get('dlCustom',null));return {dpi:o.to,q:Math.round(o.q*100),streams:o.streams,thumbs:o.thumbs};},
+  /* The rows of the dialog below its choice: each is (st,changed) => {el, show(st)}. v1.8.1 adds its flatten row here. */
+  rows:[],
+  async dialog(pages,label,kind='save'){
+    const st={preset:this.preset(),custom:this.custom()};
+    this.kept=null;
+    const cur=()=>dlOpts(st.preset,st.custom);
+    const size=h('p',{class:'op-note','aria-live':'polite',style:{minHeight:'1.45em'}});
+    const text=h('p','op-note'),parts=[];
+    let busy=false;
+    const body=h('div','dlo-dlg');
+    const lock=on=>{busy=on;for(const x of body.querySelectorAll('input,select,button')) x.disabled=on;};
+    const changed=()=>{
+      if(busy) return;
+      this.kept=null;size.textContent='';text.textContent=DL_TEXT[st.preset]||'';
+      for(const r of parts) r.show?.(st);
+    };
+    const sg=seg(Object.entries(DL_NAMES),st.preset,v=>{st.preset=v;changed();});
+    sg.querySelector('[aria-checked="true"]')?.setAttribute('autofocus','');
+    for(const mk of [this.customRow,...this.rows]) parts.push(mk(st,changed));
+    body.append(sg,text,...parts.map(r=>r.el),h('p','op-note','The document in Folio keeps its pictures as they are: only the downloaded file changes.'),size);
+    text.textContent=DL_TEXT[st.preset]||'';
+    for(const r of parts) r.show?.(st);
+    const check={label:'Check size',guard:async()=>{
+      const o=cur(),k=this.key(kind,pages,o),stamp=this.stamp();
+      this.kept=null;size.textContent='Checking size…';lock(true);
+      let r=null;
+      try{r=await this.build(pages,'Checking size',o);}finally{lock(false);}
+      if(r&&this.key(kind,pages,cur())===k){this.kept={bytes:r.bytes,notes:r.notes,key:k,stamp};size.textContent=`This download: ${fmtBytes(r.bytes.length)}.`;}
+      else{this.kept=null;size.textContent='';}
+      return false;
+    }};
+    const go={label:'Download',kind:'primary',value:()=>{
+      const o=cur(),k=this.key(kind,pages,o),kp=this.kept;
+      Prefs.set('dlPreset',st.preset);
+      if(st.preset==='custom') Prefs.set('dlCustom',st.custom);
+      if(kp&&kp.key===k&&this.stampOk(kp.stamp)) return {kept:{bytes:kp.bytes,notes:kp.notes}};
+      return {opts:o};
+    }};
+    return Dialog.open({title:'Download options',cls:'dlopt',body,actions:[{label:'Cancel',value:null},check,go]});
+  },
+  /* the Custom rows: resolution, JPEG quality, and two switches (shown only with Custom) */
+  customRow(st,changed){
+    const c=st.custom;
+    const dpi=h('select',{class:'field','aria-label':'Resolution'},...DL_DPIS.map(d=>h('option',{value:String(d),selected:d===c.dpi},d+' dpi')));
+    const qv=h('span','dlo-q',String(c.q)),q=h('input',{type:'range',class:'range',min:'40',max:'95',step:'5',value:String(c.q),'aria-label':'JPEG quality'});
+    const st1=h('input',{type:'checkbox',checked:c.streams}),th=h('input',{type:'checkbox',checked:c.thumbs});
+    dpi.addEventListener('change',()=>{c.dpi=+dpi.value;changed();});
+    q.addEventListener('input',()=>{c.q=+q.value;qv.textContent=q.value;changed();});
+    st1.addEventListener('change',()=>{c.streams=st1.checked;changed();});
+    th.addEventListener('change',()=>{c.thumbs=th.checked;changed();});
+    const el=h('div','dlo-custom',
+      h('div','fld',h('span',null,'Resolution'),dpi,h('span','op-note','Pictures sharper than 1.25 times this are shrunk to it')),
+      h('div','op-row',h('span','lab','JPEG quality'),q,qv),
+      h('label','chk',st1,h('span',null,'Compress what isn’t compressed')),
+      h('label','chk',th,h('span',null,'Leave out page thumbnails')));
+    return {el,show:s=>{el.hidden=s.preset!=='custom';}};
+  }
+});
+/* Extract's dialog line and Check size (save.js calls this when it exists): {body, actions, take(), done()} */
+Out.dlCheck=function(pages){
+  Dl.kept=null;
+  const size=h('p',{class:'op-note','aria-live':'polite',style:{margin:'4px 0 0',minHeight:'1.45em'}});
+  const act={label:'Check size',guard:async()=>{
+    const o=Dl.opts(),k=Dl.key('extract',pages,o),stamp=Dl.stamp();
+    Dl.kept=null;size.textContent='Checking size…';
+    const r=await Dl.build(pages,'Checking size',o);
+    if(r){Dl.kept={bytes:r.bytes,notes:r.notes,key:k,stamp};size.textContent=`This download: ${fmtBytes(r.bytes.length)}.`;}
+    else size.textContent='';
+    return false;
+  }};
+  return {body:[Out.dlLine(),size],actions:[act],
+    take(){const kp=Dl.kept;Dl.kept=null;return kp&&kp.key===Dl.key('extract',pages,Dl.opts())&&Dl.stampOk(kp.stamp)?{bytes:kp.bytes,notes:kp.notes}:null;},
+    done(){Dl.kept=null;}};
+};
+/* Extract and Split say which option they use: the remembered one */
+Out.dlLine=()=>h('p',{class:'op-note',style:{margin:'10px 0 0'}},`Download option: ${DL_NAMES[Dl.preset()]}.`);
+Settings.more.unshift(({sec,note,tog,fld})=>{
+  const sel=h('select',{class:'field','aria-label':'Compression'},...Object.entries(DL_NAMES).map(([v,l])=>h('option',{value:v,selected:v===Dl.preset()},l)));
+  sel.addEventListener('change',()=>Prefs.set('dlPreset',sel.value));
+  return sec('Downloads',fld('Compression',sel),tog('Ask before downloading',Prefs.get('dlAsk',false)===true,v=>Prefs.set('dlAsk',v)),
+    note('Download options (Ctrl+Shift+E, or the arrow beside Download PDF in Export) sets Custom and shows how big a download will be.'));
+});
 /* ===== The optimizer: a stage of the writer that shrinks the pictures of the file being made (D4) ===== */
 const Shrink={
   fail:false,/* a test hook: when true, the walk throws, so a row can show that a failure leaves the download as it was */
@@ -728,7 +825,7 @@ const Shrink={
 PdfWriter.after.push(function(doc,dl){return Shrink.run(this,doc,dl);});
 
 /* Out.make: Download opens the Download options dialog when asked to (Ctrl+Shift+E, the arrow's item, or Prefs dlAsk);
-   every other case builds with the remembered preset. The dialog (Dl.dialog) joins in step 2c. */
+   every other case builds with the remembered preset.*/
 {
   const make0=Out.make;
   Out.make=async function(pages,label,o){
