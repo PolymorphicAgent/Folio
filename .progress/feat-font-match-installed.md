@@ -225,21 +225,23 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 - **V20 A flaky old check (found in v1.9.0's release run):** Stage 7's "Delete all data (user request)" check (smoke.js, after `p60.waitForEvent('load')`) reads the "…was deleted" toast last, after `await __f.Lib.list()` and `await __f.OcrData.has('eng')`. The toast shows 400 ms after boot and lasts 3.4 s, so under load (both PDF.js modes running at once) the IndexedDB reads outlasted it once and the check failed with `toast:''`. Read the toast first: `await p60.waitForFunction(()=>/was deleted/.test([...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' ')),null,{timeout:5000}).catch(()=>{})`, keep what it found, then do the IndexedDB reads. The check's condition stays the same. It's a test change only: no source file changes.
 
 ## Checklist
-- [ ] 1a Pure (V18, V10's fbScrub, V19's fmWord) with unit rows; page.py's own line
-- [ ] 1b The engine: `res.P` in go(); the probe face; `FontMatch.searchInstalled` (loader with lookahead, delay, escaping and caught rejections; `instHas`; scoring as it goes with `fmInstTop` and deletes; Stop; liveness; V7 with `sfFaceFor` and `fmInstOk`); `FontMatch.inst`, `instShown`, `instDrop`, the pruning and reset(); `Feedback.fonts` with env, fbDetails, FbErr.add, the prefill and caught; the hooks and `instRun`
+- [x] 1a Pure (V18, V10's fbScrub, V19's fmWord) with unit rows; page.py's own line
+- [x] 1b The engine: `res.P` in go(); the probe face; `FontMatch.searchInstalled` (loader with lookahead, delay, escaping and caught rejections; `instHas`; scoring as it goes with `fmInstTop` and deletes; Stop; liveness; V7 with `sfFaceFor` and `fmInstOk`); `FontMatch.inst`, `instShown`, `instDrop`, the pruning and reset(); `Feedback.fonts` with env, fbDetails, FbErr.add, the prefill and caught; the hooks and `instRun`
 - [ ] 2a The group: the closure's state and state-driven fmDraw (V2), the click (V3), installed rows (V8), Search again, the picking flag, `UserFonts.add`'s `{quiet}` and return value, `FontMatch.pickInstalled`, `instShown` on show and close, CSS after `.fp-fm`'s rules. Screenshots (searching, with `instDelay`; the result with an installed row; the not-allowed line) at 1400 px and 2560 px wide.
 - [ ] 2b Browser checks (V15), mkfontmatch.py's georgia fixture, the stub pages and their bytes (fsType patched; glyf renamed CFF2)
 - [ ] 3 Tour (V16), docs (V17), the flaky check (V20), suites (unit, server, browser mode 3; testing.md's counts and the search time)
 
 ## Done
 
-(nothing yet)
+- **1a:** `sfPs`, `sfInfo(b,o)`, `sfFaceFor`, `sfProbe` (fonts.js); `fmInstList`, `fmInstPref`, `fmInstTop`, `fmInstOk` and V19's `fmWord` (fontmatch.js); `fbScrub(s,names,fonts)`, `fbErrPush`/`fbDetails` with fonts (feedback.js); unit rows (unit: 1055 passed); page.py's own `__fi` line (fmInstList, fmInstTop, fmInstOk, fmInstPref, sfPs, sfInfo, sfKey, sfFaceFor, sfProbe, sfFonts, sfTables, sfU32, fbDetails).
+- **1b:** `res.P` in go(); `FontMatch.probeLoad`, `instHas`, `instTiles`, `instDrop`, `instPrune` (also in go()), `instKeep(ck,out)`, `instNames(rows)`, `searchInstalled` (-> `instSearch`; `instRun`), hooks `instLoadMs/instConc/instDelay`; `FontMatch.inst`/`instShown`; reset() drops the cache entries' faces through instDrop; `Feedback.fonts` with env, FbErr.add, prefill and caught. Measured in headless Chromium with local-fonts granted (ad hoc script, not a smoke check): 474 faces compared in about 2.05 s, Georgia first at 1.000 then Constantia 0.793; 5 "Folio I" faces left; instHas: Arial has ж and →, not 中; Georgia has neither 中 nor →; YaHei has 中.
 
 ## Next step
 
-1a.
+2a (the group). The search result is `{rows,n,of,left,gen}` (rows already hold `inst.ff`); on a finished search the group calls `FontMatch.instKeep(docId+"|"+key,out)` (false: dropped) and `FontMatch.instNames(rows)` for the report scrub, and adds the shown rows' `inst.ff` to `FontMatch.instShown` (on close remove and `instDrop`). Not done in 1b: nothing else open in 1a/1b.
 
 ## Gotchas
+- 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
 - Use `python`, not `python3`. Full browser runs take about 30 min in mode 3. Run them in the background with FOLIO_TIMEOUT=3000 (the v1.8.0 lane may run its suites at the same time), and use FOLIO_PART=2 for quick loops (the font matching sections are in part 2).
 - Run `node --check tests/browser/smoke.js` after every smoke edit. Give section variables an `fi` prefix: names are shared across the file.
 - The first `queryLocalFonts()` of a boot can take seconds.

@@ -46,9 +46,11 @@ function sfFonts(b){
   for(let i=0;i<sfU32(b,8);i++){const o=sfU32(b,12+4*i);out.push(sfBuild(sfTables(b,o),sfU32(b,o)));}
   return out;
 }
-/* What Folio needs to know of a font: family and style, PostScript name, outlines, and whether it may be embedded */
-function sfInfo(b){
-  const T=sfTables(b),nm=T.name,os=T['OS/2'],hd=T.head,N={};
+/* A PostScript name as Folio keeps it: printable ASCII without spaces (Local Font Access says "Microsoft Himalaya", the font's own name is "MicrosoftHimalaya") */
+const sfPs=s=>String(s??'').replace(/[^\x21-\x7e]/g,'');
+/* What Folio needs to know of a font: family and style, PostScript name, outlines, and whether it may be embedded (o: where a collection member's table directory starts) */
+function sfInfo(b,o=0){
+  const T=sfTables(b,o),nm=T.name,os=T['OS/2'],hd=T.head,N={};
   if(nm){
     const so=sfU16(nm,4);
     for(let k=0;k<sfU16(nm,2);k++){
@@ -64,8 +66,43 @@ function sfInfo(b){
   const sel=os?.length>63?sfU16(os,62):0,mac=hd?.length>45?sfU16(hd,44):0,fs=os?.length>9?sfU16(os,8):0,wt=os?.length>5?sfU16(os,4):400;
   const bold=!!(sel&0x20)||!!(mac&1)||wt>=600,italic=!!(sel&1)||!!(mac&2);
   /* the legacy family (name 1) groups Regular, Bold and Italic as Windows does; the typographic one (16) can span weights and sizes */
-  return {family:N[1]||N[16]||'',typo:N[16]||'',sub:N[2]||N[17]||'',ps:(N[6]||'').replace(/[^\x21-\x7e]/g,''),bold,italic,st:(bold?'b':'')+(italic?'i':'')||'r',
+  return {family:N[1]||N[16]||'',typo:N[16]||'',sub:N[2]||N[17]||'',ps:sfPs(N[6]),bold,italic,st:(bold?'b':'')+(italic?'i':'')||'r',
     glyf:!!T.glyf&&!!T.loca,cff:!!T['CFF '],cff2:!!T.CFF2,embed:!(fs&2)||!!(fs&12),bitmap:!!(fs&0x200)};
+}
+/* The font of that PostScript name from a file's bytes, as a file of its own: the file itself when it is a plain font of that name, the one member of a collection (built alone), else null */
+function sfFaceFor(b,ps){
+  const want=sfPs(ps);
+  if(!want) return null;
+  try{
+    if(sfTag(b,0)!=='ttcf') return sfInfo(b).ps===want?b:null;
+    for(let i=0;i<sfU32(b,8);i++){const o=sfU32(b,12+4*i);if(sfInfo(b,o).ps===want) return sfBuild(sfTables(b,o),sfU32(b,o));}
+  }catch(e){}
+  return null;
+}
+/* The probe font (a few hundred bytes): an empty glyph 3 em wide (glyph 1: browsers treat glyph 0 as missing) that cmap format 13 gives to every code point from U+0020 to U+2FFFF. Behind a face in a font list it measures exactly 3 em for a character the face lacks. */
+function sfProbe(){
+  const w=(n,f)=>{const d=new DataView(new ArrayBuffer(n));f(d);return new Uint8Array(d.buffer);};
+  const name=(()=>{
+    const ids=[1,2,3,4,5,6],str=['FolioProbe','Regular','FolioProbe','FolioProbe','1.0','FolioProbe'],bytes=str.map(s=>{const o=new Uint8Array(s.length*2);for(let i=0;i<s.length;i++){o[2*i]=0;o[2*i+1]=s.charCodeAt(i);}return o;});
+    const total=bytes.reduce((a,x)=>a+x.length,0),out=new Uint8Array(6+12*ids.length+total),dv=new DataView(out.buffer);
+    dv.setUint16(2,ids.length);dv.setUint16(4,6+12*ids.length);
+    let at=0;
+    ids.forEach((id,k)=>{const r=6+12*k;dv.setUint16(r,3);dv.setUint16(r+2,1);dv.setUint16(r+4,0x409);dv.setUint16(r+6,id);dv.setUint16(r+8,bytes[k].length);dv.setUint16(r+10,at);out.set(bytes[k],6+12*ids.length+at);at+=bytes[k].length;});
+    return out;
+  })();
+  const T={
+    head:w(54,d=>{d.setUint32(0,0x00010000);d.setUint32(4,0x00010000);d.setUint32(12,0x5F0F3CF5);d.setUint16(18,1000);d.setUint16(46,8);d.setInt16(48,2);}),
+    hhea:w(36,d=>{d.setUint32(0,0x00010000);d.setInt16(4,800);d.setInt16(6,-200);d.setUint16(10,3000);d.setInt16(18,1);d.setUint16(34,1);}),
+    maxp:w(32,d=>{d.setUint32(0,0x00010000);d.setUint16(4,2);d.setUint16(14,2);}),
+    hmtx:w(6,d=>{d.setUint16(0,3000);}),
+    loca:w(6,()=>{}),
+    glyf:new Uint8Array(4),
+    cmap:w(12+16+12,d=>{d.setUint16(2,1);d.setUint16(4,3);d.setUint16(6,10);d.setUint32(8,12);d.setUint16(12,13);d.setUint32(16,16+12);d.setUint32(24,1);d.setUint32(28,0x20);d.setUint32(32,0x2FFFF);d.setUint32(36,1);}),
+    name,
+    'OS/2':w(78,d=>{d.setUint16(4,400);d.setUint16(6,5);d.setInt16(68,800);d.setInt16(70,-200);d.setUint16(74,800);d.setUint16(76,200);d.setUint16(62,0x40);d.setUint16(64,0x20);d.setUint16(66,0xFFFF);}),
+    post:w(32,d=>{d.setUint32(0,0x00030000);d.setInt16(8,-100);d.setInt16(10,50);})
+  };
+  return sfBuild(T);
 }
 /* Tables a saved file and the screen don't need: OpenType layout, kerning, hinting caches, bitmaps and signatures */
 const SF_DROP=new Set(['GSUB','GPOS','GDEF','BASE','JSTF','MATH','kern','DSIG','hdmx','LTSH','VDMX','PCLT','STAT','meta','morx','feat','trak','EBDT','EBLC','EBSC','CBDT','CBLC','sbix','SVG ']);

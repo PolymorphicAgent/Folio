@@ -42,9 +42,12 @@ const FB_FILE=/(?:(?![^\s"<>\/\\:]*\.(?:pdf|png|jpe?g|gif|webp|tiff?|bmp|svg|txt
 const FB_LEAD=/^[("“]*(?:a|an|the|file|files|image|images|document|open|opened|opening|read|load|loaded|add|added|save|saved|from|in|on|at|to|for|with|is|not|could|couldn’t|couldn't|can’t|can't|cannot|or|and|but|called|named)$/i;
 const fbFile=m=>{const w=m.split(/\s+/);let i=w.length-1;while(i>0&&!FB_LEAD.test(w[i-1])&&!/[!?]$/.test(w[i-1])) i--;return w.slice(0,i).concat('[file]').join(' ');};
 /* what a report never carries: the open documents' names, file names, blob and data URLs, addresses */
-function fbScrub(s,names=[]){
+function fbScrub(s,names=[],fonts=[]){
   s=String(s??'');
   for(const n of names) if(n&&String(n).length>=3) s=s.split(String(n)).join('[document]');
+  /* the installed fonts' names Folio showed (Feedback.fonts), in one pass, the longest first: a name inside "[font]" is never replaced again */
+  const fl=[...new Set((fonts||[]).map(x=>String(x??'')).filter(x=>x.length>=3))].sort((a,b)=>b.length-a.length);
+  if(fl.length) s=s.replace(new RegExp(fl.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g'),'[font]');
   return s.replace(/\b(?:blob|data):[^\s)'"]+/gi,m=>'['+m.slice(0,m.indexOf(':')).toLowerCase()+']')
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s)'"]+/gi,fbUrl)
     .replace(FB_FILE,fbFile);
@@ -58,8 +61,8 @@ function fbOwn(src,frames,href){
 }
 const fbBenign=m=>/ResizeObserver loop|^Script error\.?$|RenderingCancelled|AbortError|AbortException/i.test(String(m||''));
 /* the last few errors: a repeat of the last one counts up; kind 'uncaught', or 'shown' (a message Folio showed) */
-function fbErrPush(list,e,max=FB_LIM.errors,names=[]){
-  const msg=fbScrub(String(e.msg||'Unknown error').slice(0,2000),names).slice(0,500),kind=e.kind||'uncaught';
+function fbErrPush(list,e,max=FB_LIM.errors,names=[],fonts=[]){
+  const msg=fbScrub(String(e.msg||'Unknown error').slice(0,2000),names,fonts).slice(0,500),kind=e.kind||'uncaught';
   if(fbBenign(msg)) return null;
   const last=list[list.length-1];
   if(last&&last.msg===msg&&last.kind===kind){last.n++;last.t=e.t;return last;}
@@ -73,7 +76,7 @@ const fbClock=t=>{const d=new Date(t);return `${fbTwo(d.getHours())}:${fbTwo(d.g
 const fbName=t=>{const d=new Date(t);return `folio-feedback-${d.getFullYear()}-${fbTwo(d.getMonth()+1)}-${fbTwo(d.getDate())}.txt`;};
 /* technical details from what the browser says (E: ua, w, h, dpr, lang, secure, where, touch, build, errors, names) */
 function fbDetails(E){
-  const sc=s=>fbScrub(s,E.names||[]);
+  const sc=s=>fbScrub(s,E.names||[],E.fonts||[]);
   return {build:E.build,browser:fbBrowser(E.ua),system:fbSystem(E.ua),window:`${E.w}×${E.h} at ${Math.round((E.dpr||1)*100)/100}×`,
     language:E.lang||'unknown',secure:E.secure?'yes':'no',where:E.where,touch:E.touch?'yes':'no',
     errors:(E.errors||[]).map(e=>({at:fbClock(e.t),kind:e.kind,msg:sc(e.msg),frames:(e.frames||[]).map(sc),n:e.n||1}))};
@@ -125,7 +128,7 @@ function fbWhy(r){
 const fbWait=(last,now,gap=30)=>last?Math.max(0,Math.ceil(gap-(now-last)/1000)):0;
 
 /* ===== Feedback (the form) ===== */
-const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e},undefined,Feedback.names());}};
+const FbErr={list:[],add(e){return fbErrPush(this.list,{t:Date.now(),...e},undefined,Feedback.names(),[...Feedback.fonts]);}};
 async function fbCopy(t){
   try{await navigator.clipboard.writeText(t);return true;}catch(e){}
   try{
@@ -155,10 +158,11 @@ const Feedback={
     const names=this.names();
     return {ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio||1,lang:navigator.language,secure:!!window.isSecureContext,
       where:window.claude?'a Claude artifact':location.protocol==='file:'?'a file opened directly':'a web server',
-      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD+(folioCommit()?' ('+folioCommit()+')':''),errors:FbErr.list,names};
+      touch:(navigator.maxTouchPoints||0)>0,build:FOLIO_BUILD+(folioCommit()?' ('+folioCommit()+')':''),errors:FbErr.list,names,fonts:[...this.fonts]};
   },
   /* every document and file name this session has seen (open, renamed, chosen in a picker or dropped), so a report can leave them all out */
   seen:new Set(),
+  fonts:new Set(),/* the names of installed fonts the font dialog showed or used (FontMatch.instNames): a report leaves them out */
   names(){
     const add=n=>{if(n) this.seen.add(String(n));};
     try{add(App.docName);}catch(e){}
@@ -173,7 +177,7 @@ const Feedback={
   open(o={}){
     if(this.cur){this.cur.focus();return;}
     const D=Prefs.get('fbDraft',null)||{},had=!!(D.text||D.steps||D.email);
-    const shown=o.shown?`Folio showed: “${fbScrub(o.shown,this.names())}”`:'';
+    const shown=o.shown?`Folio showed: “${fbScrub(o.shown,this.names(),[...this.fonts])}”`:'';
     const st={kind:o.kind||(D.kind==='idea'?'idea':'problem'),details:!!D.details};
     let sent=false,tm=0;
     const opened=Date.now(),srv=FbConf.url;
@@ -275,7 +279,7 @@ const Feedback={
     const now=Date.now();
     if(now-this.last<30000) return;
     this.last=now;
-    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+fbScrub(x.msg,this.names()).slice(0,200)+')'})}});
+    toast('Something went wrong in Folio.',{kind:'err',action:{label:'Report this',run:()=>this.open({kind:'problem',shown:'Something went wrong in Folio. ('+fbScrub(x.msg,this.names(),[...this.fonts]).slice(0,200)+')'})}});
   }
 };
 Actions.add({id:'feedback',label:'Send feedback',icon:'feedback',run:()=>Feedback.open()});
