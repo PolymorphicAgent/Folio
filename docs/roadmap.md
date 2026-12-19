@@ -418,7 +418,7 @@ What the user finds is fixed in v1.6.1 (fix/checkpoint-2), together with audit i
 - **Fixtures:** Latin Modern (embedded) instead of DejaVu Serif.
 - **Choices:** a pick and the document's choice set `o.fm`; `o.fk` stays the mark of a hand choice in the font menu; an edit whose PDF font has a twin of its name isn't matched automatically.
 - **Edit colours** (found in review, R20 to R39): an edit takes its characters' ink from the page image, with Chromium's LCD fringe undone (limits in docs/notes/text-and-fonts.md).
-- **Find** (v1.7.2 met in the release): a match keeps an edit's place in its line (R41), and a late match waits for an edit with marked text (R43).
+- **Find** (v1.7.2 met in the release): a match keeps an edit's place in its line (R41), and a match nobody chose skips an edit that a Find mark points into: the edit keeps its font, and the result stays cached for the next edit in that font (R43, R45).
 
 ### v1.7.1 Comparing installed fonts too (feat/font-match-installed)
 **Goal:** Claude's addition to the user's design: the PDF's font is often installed on the user's own computer (Verdana, Segoe UI, Georgia); compare those too, through Local Font Access (Chromium, on HTTPS or localhost).
