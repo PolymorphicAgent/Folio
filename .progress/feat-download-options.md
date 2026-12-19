@@ -145,7 +145,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 Each step leaves the unit, server and browser suites passing (it updates the existing checks it changes, named below) and ends with a commit and this note's Done line. Each fix-guarding row is shown failing without its code (say how in Done). Rows read check_pdf's results defensively: `(F.imgs||[])`, `(F.gridcmp||{})` (facts()'s fallback object has no such keys, and a TypeError would abort the whole run).
 
-- [ ] 1a **Pure** (D1, D9) in src/optimize.js (at the end of build.sh's ORDER; its row in docs/files.md), registered in build_harness right after math.js's line, plus page.py's `__fD` line (Shared files). Unit rows (after the math rows), each named for what it shows. The rows on real files (make_images' PNGs and JPEGs) go inside the harness's image block with `else SKIP('download options on real files: Pillow')`: the system `python` has no Pillow, so there they are skipped by name, not lost; run them, and their failing proofs, with `npm run unit` (the venv's Python):
+- [x] 1a **Pure** (D1, D9) in src/optimize.js (at the end of build.sh's ORDER; its row in docs/files.md), registered in build_harness right after math.js's line, plus page.py's `__fD` line (Shared files). Unit rows (after the math rows), each named for what it shows. The rows on real files (make_images' PNGs and JPEGs) go inside the harness's image block with `else SKIP('download options on real files: Pillow')`: the system `python` has no Pillow, so there they are skipped by name, not lost; run them, and their failing proofs, with `npm run unit` (the venv's Python):
   - presets and `dlOpts` (every preset's numbers; Custom's clamps; q stored whole and used as q/100; garbage → defaults; unknown → null);
   - `optPpi`: 300 px drawn 72 pt (300), turned 90° (`[0,72,-72,0,…]`), flipped, slanted (edge lengths), UserUnit 2, a zero side (null); `optNeed` with uses at 3 in and 1 in (the 3 in use decides: the smaller resolution); `optSize`: Balanced at 199 (none) and 201, Small at 150 (none) and 151, Custom 150 at 187 (none) and 188, one axis only, never larger, the rounding; `optScale`: an SMask of the parent's size, half its size (scaled, never larger), and one that doesn't change;
   - `optTaint` on hand-made graphs: a page image (clean); the same image also in an annotation's `/AP` (tainted); a page whose `/Resources` dict is shared with an `/AP /N` form that draws the image larger (tainted); a form drawn by the page and also used as an `/AP /N` (its images tainted); an image in a pattern's resources and on the page (tainted); a Type3 font without `/Resources` in the page's resources (the page's images tainted); `/Alternates` and `/Thumb` (tainted); an SMask with two parents (both parents and the SMask tainted); an image both drawn and used as an SMask (tainted, with its parent); `/P`, `/Pg`, `/Dest` and `/Parent` back-edges stop at pages (a page's own images stay clean); a cycle in the graph (terminates); inert edges: a structure tree whose MCR `/Stm` points at a form the page draws, and an outline item whose `/SE` reaches it, leave the form's image clean; borrowed resources: a bare annotation appearance (no `/Resources`) or one drawing a name its own resources lack, a tiling pattern whose resources lack `/XObject`, and a bare Type3 glyph that draws a form each taint the page's images, the form's image included (the taint propagates); an SMask also listed in an annotation appearance's `/XObject` dict leaves its parent alone (an image whose SMask isn't clean isn't clean);
@@ -200,11 +200,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Done
 
-(nothing yet)
+1a: src/optimize.js's pure block (D1, D9), registered in build_harness after math.js, 122 unit rows (1160 passed, 0 failed in `npm run unit`; real-file rows ran in the venv). Page.py's `__fD` line holds only the names that exist so far (add Dl, Shrink, dlCheck etc. names in later steps: 1b adds `Dl,Shrink,splitMenu,splitById`, and `mkimgs` import line comes with 2a). Rows shown failing by mutation: `>=` for the threshold (optSize rows), the inert edges removed (optTaint structure/outline row), unsigned sums in pngPredict (signed-sum row), max instead of min in optNeed (3 rows).
 
 ## Next step
 
-1a.
+1b (the hooks and UI wiring).
 
 ## Gotchas
 
