@@ -26,8 +26,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
 (async()=>{
   const b=await PW[BN].launch(BN==='firefox'&&E.FIREFOX?{executablePath:E.FIREFOX}:{}),pg=await b.newPage({viewport:{width:1400,height:900}}),errs=[];
   pg.on('pageerror',e=>errs.push(e.message));
-  /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch), and the font matching sections clear it */
-  {const npM=b.newPage.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};await pg.addInitScript(offM);}
+  /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch; a wrapper of b.newPage and b.newContext, so pages opened either way get it), and the font matching sections clear it */
+  {const npM=b.newPage.bind(b),ncM=b.newContext.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};b.newContext=async(...a)=>{const c=await ncM(...a);await c.addInitScript(offM);return c;};await pg.addInitScript(offM);}
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
   const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
@@ -738,6 +738,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fcEtf.setFiles(path.join(process.argv[2],'test.pdf'));
   await pEtf.waitForFunction(()=>__f.App.pages.length===2);
   await pEtf.waitForFunction(()=>document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});
+  ok('font matching is off in pages opened through b.newContext (the older sections count undo steps)',await eEtf(()=>window.__folioNoMatch===true));
   await pEtf.click('#desk',{position:{x:5,y:5}});await pEtf.keyboard.press('Control+0');await wEtf(600);
   const linEtf=t=>eEtf(async t=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith(t));
     return {x0:r.left+l.ux0*z,x1:r.left+l.ux1*z,y:r.top+(l.uy-0.3*l.size)*z,z};},t);
@@ -4859,7 +4860,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await pEC.click('#desk',{position:{x:5,y:5}});await pEC.keyboard.press('Control+0');await pEC.waitForTimeout(600);
   const ecEdit=async(rx,at,typed,zoom)=>{/* edits the line matching rx with a click at its x offset at (pt), types the whole new line, returns the edit's colour, the zoom and the canvas scale charColors read */
     /* the canvas is redrawn at the row's own zoom first: a quarter of it, then the zoom itself (PageView.needs() keeps a canvas up to twice too large), so the read scale is the row's zoom whatever the rows before did */
-    await pEC.evaluate(z=>{if(!window.__ecWrapped){window.__ecWrapped=1;const o=window.charColors;window.charColors=function(v,l,C){const c=v&&v.canvas;window.__ecRead=c?c.width/v.p.w:null;return o.apply(this,arguments);};}window.__ecRead=null;__f.setZoom(z/4);},zoom);
+    await pEC.evaluate(z=>{__fx.charColors.s=null;__f.setZoom(z/4);},zoom);
     await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-(z/4)*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});/* the quarter-zoom canvas is drawn (a slow paint is caught: sOk flags the row then) */
     await pEC.evaluate(z=>__f.setZoom(z),zoom);
     await pEC.waitForFunction(z=>{const v=__f.Viewer.views.get(__f.App.pages[0].id);return v&&v.canvas&&Math.abs(v.canvas.width/v.p.w-z*devicePixelRatio)<0.02;},zoom,{timeout:5000}).catch(()=>{});await pEC.waitForTimeout(300);/* caught too: a canvas left at another scale fails its row by name through sOk */
@@ -4867,7 +4868,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pEC.click('#rail [data-group="edit"]');await pEC.keyboard.press('e');
     await pEC.mouse.click(cp.x,cp.y);await pEC.waitForTimeout(500);
     await pEC.keyboard.press('Control+a');await pEC.keyboard.type(typed);await pEC.keyboard.press('Escape');await pEC.waitForTimeout(1200);
-    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:window.__ecRead,dpr:devicePixelRatio};});/* s: the canvas scale charColors read before the edit */
+    const r=await pEC.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');return o&&{text:o.text,color:o.color,s:__fx.charColors.s,dpr:devicePixelRatio};});/* s: the canvas scale charColors read before the edit */
     await pEC.keyboard.press('Control+z');await pEC.waitForTimeout(500);
     return {...r,z:cp.z,sOk:!!r&&r.s!=null&&Math.abs(r.s-zoom*r.dpr)<0.02};};/* sOk: the canvas charColors read was at the row's own scale */
   const ECZ=+(process.env.FOLIO_ECZ||0.71);/* the zoom: about the fit zoom at 1400 px, where the old code took a fringe colour */
