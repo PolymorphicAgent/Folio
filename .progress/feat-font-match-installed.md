@@ -1,0 +1,248 @@
+# v1.7.1 Comparing installed fonts too (feat/font-match-installed)
+
+**Goal:** Claude's addition to the user's font matching design (the roadmap's v1.7.1 section is the spec, as corrected by the decisions below). The PDF's font is often installed on the user's own computer (Verdana, Segoe UI, Georgia). Folio compares those too, through Local Font Access (Chromium, on HTTPS or localhost), from a button in the font dialog's Closest match group.
+
+**Base:** main after v1.7.0 (feat/font-match) merges. Size M.
+
+**Runs beside:** v1.8.0 (feat/download-options, in its own worktree; v1.9.0, inline LaTeX, is already on main). Either may merge first; the main session merges main into the second one before its release, and the second one recomputes testing.md's counts.
+
+**Shared files.** v1.8.0 also changes tests/browser/smoke.js (its section is in part 3, right after Stage 7 part 6b; its names start with `dop`), tests/browser/page.py (its own `__fD` line, just before v1.9.0's `__fM` line, and an `import mkimgs` line after mkfontmatch's), tests/run_unit_tests.py (its block after math.js's registration, its rows after the math rows), tests/browser/check_pdf.py, src/head.html (before the `/* @@CSS */` marker), src/tour.js's Export page, src/save.js, src/app.js, src/docs.js, src/help.js and the docs. Add your sections, fixtures, harness rows and page.py lines on lines of your own:
+- **page.py:** a new line after v1.7.0's `__fx` line, not an edit of it: `src = src.replace('window.__fx={', 'window.__fx={…v1.7.1 names…,', 1)  # v1.7.1 installed fonts: its own line`. One small page.py conflict is still possible; the main session resolves it.
+- **head.html:** your CSS goes right after the existing `.fp-fm` rules, not before the `/* @@CSS */` marker (v1.8.0 adds rules there).
+- **tour.js:** change only the font-matching step's own line.
+
+**Hands off:** text.js (layout, paint, BaseFix: v1.9.0's, merged; don't change it here), streams.js, save.js and the writer, app.js, docs.js and optimize.js (v1.8.0's).
+
+**Plan review:** an Opus review in three lenses (engine, group and pick, tests and reports) gave 30 findings. A Sonnet skeptic upheld all of them, and they are folded in below. The reviewers measured in the headless shell with `local-fonts` granted (scripts in the main session's scratchpad: rv171e/, rev171gp/):
+- all 474 faces load by `local(postscriptName)` in about 0.55 s, with no failures;
+- static faces registered at 400 normal draw exactly their own design (.ttc members too);
+- a whole search takes about 2 s warm;
+- Georgia scores 1.000 against a Georgia sample, and the next is Constantia at 0.773;
+- FontData.postscriptName equals sfInfo's ps for every static face except Microsoft Himalaya (a space).
+
+Follow the decisions exactly. If the code contradicts the note, write it in Gotchas, keep the item open and say so; don't improvise around it.
+
+## Facts (from the code at v1.7.0; line numbers are feat/font-match's and will move)
+- **Candidates.** `FontMatch.cands(letters)` (fontmatch.js about 247) lists:
+  - 12 Google faces (Arimo, Tinos, Cousine × 4 styles);
+  - the twins (Carlito, Caladea);
+  - every style of the user's fonts (`TWINS['u:'+key]`).
+
+  It loads them all at once with a `loadMs` (5000) race.
+- **Coverage.** `gHas(x,ch)` decides it for faces without a parsed font. It scans `document.fonts` for the face, tests its unicodeRange, then the width test: the same width in front of serif, sans-serif and monospace. Its own comment says the range test exists for scripts where those three fall back to one font (CJK, Hangul).
+- **Scoring.**
+  - `ctile` draws a 96×96 tile (`tile(ch,font)`, `fillText` at 64 px), blurs it (`fmBlur`) and caches it in `FontMatch.ctiles`.
+  - `fmScore(P,C)` compares letter by letter (P and C aligned by letter).
+  - `fmRank(rows,n)` sorts by score, breaks ties by worst, then by input order.
+  - The run (`go`) draws the PDF's tiles P and doesn't keep them on the result.
+  - `res.key` is `fmKey(name)`: the PDF font's name without its subset tag (for example "Verdana-Bold").
+- **The group.** `fmDraw` in `FontPick.open` (fonts.js about 476-498) clears `fmBox` and rebuilds it from `fmSt.res`. It runs twice: for the state, then when the run ends.
+  - A row's name and preview come from `FontMatch.name` and `FontMatch.css`, which know only the standard families and `TWINS`.
+  - A click calls `FontMatch.pick(p,o,m,fmAll)` and `done?.()`. `pick` → `apply` requires `valid(m)` (`STD_OF[m.c]||TWINS[m.c]`).
+  - `fmSt.res` is the same object as the cache entry: never write merged rows into it.
+- **Automatic matching** reads only the run's result: `autoApply`, `keepSt`, `lateRun` and `toastFor` use `res.rows[0]`.
+- **reset().** `UserFonts.changed()` is wrapped by `FontMatch.reset()` (gen++, the caches cleared, live runs restarted with go() 60 ms later). Every font added or removed calls it. `changed()` rebuilds TWINS synchronously, so a pick right after an add sees the new `u:` key.
+- **Your fonts.** `UserFonts.add(files)` takes File-likes (`name`, `arrayBuffer()`) and opens `pickFrom` for a collection.
+  - Per face it refuses CFF2 without glyf, no outlines, or a licence that refuses (`sfInfo`: `embed:!(fs&2)||!!(fs&12)`, `bitmap:fs&0x200`). It skips a face with no family key silently.
+  - It keeps the record in IndexedDB `folio-fonts` (global, not per document), calls `changed()`, and shows one toast. That toast is kind 'err' when something was refused or not kept (its internal `kept` array lists files *not* kept), and it names the family or the file. It returns nothing.
+  - A record with the same family key and style is replaced.
+  - Saving embeds the whole font with Folio's own Type0 writer (`twinsDone`). BaseFont is the record's ps, with no subset tag.
+- **Reports.** `fbScrub(s,names)` (feedback.js 45) knows no font names. A kind 'err' toast reaches `FbErr` through `Hooks.errAction`. Uncaught errors and rejections reach it through `Feedback.caught`. `fbDetails(E)` reads `E.names` and `E.errors` from `Feedback.env()`.
+- **The browser** (Windows, Chromium 159, Playwright 1.65.2: helpers/understand_v171_tests.md and the review):
+  - `grantPermissions(['local-fonts'])` works in the headless shell, which lists 474 faces sorted by postscriptName.
+  - The first call of a boot takes up to 3.6 s, and later ones 17 to 75 ms.
+  - **Not granted:** the list is empty, nothing rejects, and the permission state is 'prompt'. A dismissed or denied prompt in real Chrome very likely gives an empty list too.
+  - `blob()` returns the whole file: a .ttc face gives the whole collection (mingliub.ttc is 37 MB).
+  - **local() loads resolve without a task boundary,** so a loader that doesn't yield registers every face in one burst.
+  - `FontFace` load errors: a missing local() face rejects with "A network error occurred." A src that won't parse rejects with a SyntaxError that quotes the src.
+  - Variable fonts' named instances (Bahnschrift, Cascadia, Segoe UI Variable, Sitka: 90 faces here) draw their default instance through local(), and their postscriptName is in no member of their file. Only plain "Bahnschrift" matches.
+  - Every Windows font here allows embedding, so only a stub can test a refusal.
+  - An `addInitScript` stub of `queryLocalFonts` works, and its `blob()` can fetch bytes that a route serves. `delete window.queryLocalFonts` in an init script works.
+
+## Decisions (the main session's; Claude's choices go into decisions.md as such)
+- **V1 The button.**
+  - "Search installed fonts…" (`btn sm`) goes in the Closest match group, below the rows.
+  - It shows only when all hold:
+    - `typeof window.queryLocalFonts==='function'` and `window.isSecureContext`;
+    - the group has a result (`fmSt.res`);
+    - that result has samples (`res.P?.length>0`; V4).
+  - It is never shown while "Finding the closest fonts…", and is absent (not disabled) otherwise.
+- **V2 The group's search state** lives in FontPick.open's closure: `{phase:'idle'|'asking'|'searching'|'done', n, of, line, rows, left}`.
+  - `fmDraw` draws all of it: the merged rows, the button or "Search again", the progress line with Stop, the result lines.
+  - It is called only when the phase changes or a pick starts or ends. Progress updates the text of one persistent progress element and never calls fmDraw.
+  - When the search ends and focus was inside the group, focus moves to "Search again".
+- **V3 The click.**
+  1. Set phase 'asking' **first**, then show the line "Waiting for the browser…". A click while not idle or done is ignored.
+  2. Call `window.queryLocalFonts()` at once, in the click (read at click time, so a stub installed before load is used). The browser asks permission on that click.
+  3. **A rejection** (any error) shows "Folio wasn’t allowed to see the fonts on this computer."
+  4. **An empty list:** call `navigator.permissions.query({name:'local-fonts'})` in a try.
+     - A state other than 'granted' shows the not-allowed line.
+     - 'granted' shows "No installed fonts were listed.", and so does a query that throws.
+  5. In each of these cases the phase goes back to idle and the button stays.
+  6. When the list arrives, start the search only if `fmBox.isConnected`.
+  7. These are lines in the group, never toasts.
+- **V4 The PDF's side.** go() keeps the PDF's blurred tiles on the result as `res.P` (session only: never saved, never in a snapshot; about 295 KB per result). A partial result has them too.
+- **V5 The list.** A pure `fmInstList(list,have)` returns `[{ps,full,fam,fd}]` in the browser's order.
+  - ps is normalised by `sfPs` (V18: the same normalisation sfInfo applies, so "Microsoft Himalaya" becomes "MicrosoftHimalaya").
+  - It drops:
+    - entries without a postscriptName;
+    - duplicates by normalised ps, then by fullName (the first is kept);
+    - faces whose family key (`sfKey(family)`) is one of Folio's own candidates (arimo, tinos, cousine, carlito, caladea), which the run compared already;
+    - faces whose normalised ps equals a Your fonts record's `ps`, which the run compared already.
+  - There is no cap: Stop is the user's limit.
+- **V6 The search** is `FontMatch.searchInstalled(res,list,{step,stop,live})`. It returns `{rows,n,of,left}` and is exposed as `FontMatch.instRun` (its promise; null when idle).
+  - **The probe face.** Once per session, load "Folio Probe" from `sfProbe()` (V18): a font whose one glyph, empty and 3 em wide, covers U+0020 to U+2FFFF.
+  - **Loading.** Loads are driven from the comparing loop with a lookahead: face i+`instConc` (6) starts when face i is compared. Each start awaits `sleep(FontMatch.instDelay)` (0, a test hook) and then `sleep(0)`, so the page keeps running.
+    - A face is `new FontFace('Folio I '+k,'local("'+css(ps)+'")',{weight:'400',style:'normal'})`, where `css()` escapes backslash and double quote, and `k` is a session counter that is never reused. Then `document.fonts.add` and `Promise.race([ff.load(),sleep(FontMatch.instLoadMs)])` (3000).
+    - Every rejection is caught. Its face is only marked skipped and deleted from `document.fonts`, and **its message is never used anywhere**. A face whose load ends after the search has ended is deleted too.
+    - **Every face is registered and drawn at 400 normal,** whatever its real style. The request then matches the descriptor, so Chromium draws the face as it is (no synthesized bold or slant), and its weight needs no parsing.
+  - **Coverage** for a search face (`instHas`): measure the character in `normal 400 64px "Folio I k", "Folio Probe"`. A width of at least 3 em (192 px) minus 0.5 means the face lacks it. This replaces gHas's three measurements and its range test, which a local() face can't use (E1: the width test alone gives Latin faces every CJK character). Google faces keep v1.7.0's gHas.
+  - **Scoring as it goes, with no coarse pass** (E5; this changes the roadmap's "a coarse pass, then full scores for the best 30", which is Claude's own spec):
+    - Each face, once loaded, gets its tiles drawn and blurred for the PDF's letters (null where it lacks one; the advance from `measureText/FM_EM`), and then `fmScore(res.P,C)` at once. Full scores cost less than drawing (about 0.7 ms a face), and the coarse pass dropped true top-10 faces in 2 of 5 measured cases.
+    - Only `{score,worst}` and the row are kept; the tiles are dropped. Nothing goes into `FontMatch.ctiles`.
+    - Each row goes into a running top 15 through the pure `fmInstTop` (V18). A face that doesn't enter the top 15, or falls out of it, is deleted from `document.fonts` at once.
+    - The loop yields after 16 ms (a tick, as in go()). Each face calls `step({n,of})`.
+  - **Ties** (E2 and E7). `fmInstTop` collapses rows whose score and worst are equal within 1e-9 and keeps one: the higher `pref`, then the earlier.
+    - `pref` is 2 when `sfKey(ps)` or `sfKey(full)` equals `sfKey(res.key)`, 1 when `sfKey(res.key)` contains `sfKey(fam)`, and 0 otherwise.
+    - This removes variable fonts' named-instance copies, and clones such as MS Reference Sans Serif for a Verdana PDF.
+  - **Stop** (a flag read at every tick) ends loading and comparing; V7 then runs on the top as it stands, and `n` < `of`.
+  - **Liveness.** The search ends with no result, and deletes its faces, when `FontMatch.gen` changes or `live()` is false (the dialog has closed).
+  - **The row** is `{id:'i:'+ps,c:'i:'+ps,b:false,i:false,score,worst,inst:{ps,full,fam,face:'Folio I '+k,ff,fd,cff}}`.
+- **V7 Embedding: the best 10 files.** After the loop, walk the top best first.
+  - For each, read `fd.blob()` and call `sfFaceFor(bytes,ps)` (V18): the one member whose ps matches, built alone. No match means the row is dropped **silently**: variable fonts' named instances, and anything named differently.
+  - `fmInstOk(sfInfo(face))` keeps a face that has outlines Folio uses (glyf, or CFF that isn't CFF2-only), whose licence allows embedding, and that isn't bitmap-only. Those are `UserFonts.add`'s rules.
+    - A refused row is dropped and counted in `left`.
+    - An allowed row records `inst.cff` (no glyf), and keeps `fd`, not the bytes.
+  - Stop when 5 rows are allowed, or after 10 reads. A read that fails drops its row silently.
+  - Rows past the checked ones aren't shown.
+  - After V7, every face not in an allowed row is deleted.
+- **V8 The rows.**
+  - The group shows `fmRank([...res.rows,...allowed],5)`. That is for display only: the merged list never enters `fmSt.res` or `FontMatch.cache`.
+  - An installed row's name is its fullName (for example "Segoe UI Semibold"), with a small muted tag "installed".
+  - Its preview uses `inst.face` at `normal 400`.
+  - Its button's title is "Use <fullName> (adds it to Your fonts)". It is never `cur`.
+  - fmDraw uses FontMatch.name and FontMatch.css only for the other rows.
+- **V9 Picking an installed row:** `FontMatch.pickInstalled(p,o,row,all)` (async).
+  1. Set the closure's `picking` flag. While it is set, every button in `fmBox` is disabled (rows, search, Stop) and every handler returns at once.
+  2. Read `row.inst.fd.blob()` again, then `sfFaceFor(bytes,ps)`.
+  3. `const r=await UserFonts.add([new File([face],ps+(cff?'.otf':'.ttf'))],{quiet:true})`.
+     - `add` gets an options argument: `quiet` shows no toast. It returns `{added:[records],bad:[reasons],kept}`, where `kept` is true when every record reached IndexedDB. Rename the internal array to `notKept`.
+     - The other callers ignore the return value and keep today's behaviour (no wrapper of `add` exists in src/ or tests).
+     - The bytes are one face, so `pickFrom` never opens.
+  4. `const rec=r.added[0]`. If there is none, the add was refused, whatever `bad` holds: toast "That font can’t be added.", clear `picking` and redraw.
+  5. If the dialog closed meanwhile, stop: the font stays in Your fonts.
+  6. Otherwise `m={c:'u:'+rec.key,b:rec.st.includes('b'),i:rec.st.includes('i'),score:row.score}`, then `FontMatch.pick(p,o,m,all)` and `done?.()`.
+  7. A plain toast (not kind 'err'): "<fullName> was added to Your fonts." If it wasn't kept: "<fullName> was added to Your fonts until you reload: this browser couldn’t keep it."
+  8. The add's `changed()` → reset() clears the run's cache and restarts runs (V11 says what happens to the faces). **Undo** takes back the font change, and the font stays in Your fonts, as with Add fonts…. Inside an editor session the session's step covers the pick (R6, R15).
+- **V10 Reports.**
+  1. The search, its lines and the pick never put a font name in an error toast, a thrown message or a console line. Console warnings say "Folio: installed fonts" with no message text.
+  2. `fbScrub(s,names,fonts=[])` gets a third list. It replaces those names with "[font]" in one pass: one regex alternation of the escaped names, longest first, names of 3 characters or more, after the document names. Nothing is replaced twice.
+  3. The list is `Feedback.fonts` (a Set). Into it go the fullName, family and ps of every installed face the group shows, and of the one picked.
+     - Only names Folio showed or used go in. All 474 would blank words such as "Script".
+     - An accepted limit, noted in decisions.md: a shown face named like a code word ("Symbol") also blanks that word in an error.
+  4. `Feedback.env()` carries `fonts:[...Feedback.fonts]`. `fbDetails` passes `E.fonts` to its scrub. `FbErr.add` passes it as `fbErrPush`'s fifth argument. Feedback.open's prefill and `caught` pass it too.
+- **V11 The session cache and the faces.**
+  - `FontMatch.inst` (a Map `docId|key` → `{rows,n,of,left}`) means reopening the dialog for an edit in the same font shows the merged rows and the line without searching again. The button then reads "Search again".
+  - **Who owns a face:** a search owns its faces until it ends. Then the cache entry owns the allowed rows' faces (at most 5).
+  - `FontMatch.instShown` (a Set) holds the faces an open dialog shows. The group adds its installed rows' faces while it shows them. On close it removes them and calls `FontMatch.instDrop(faces)`.
+  - `instDrop` deletes from `document.fonts` each face that is neither in a cache entry nor in `instShown`.
+  - **Entries are removed** by reset() (its faces go through instDrop, so a dialog still showing them keeps them until it closes), by pruning documents that are no longer open (at the start of each search and in go()), and by Search again. Search again replaces the entry only when the new search has finished, and then drops the old entry's faces.
+- **V12 Automatic matching is unchanged.** Installed rows never reach `fmSt.res`, `FontMatch.cache`, `autoApply`, `keepSt`, `lateRun` or `toastFor`.
+- **V13 The lines** are always name-free:
+  - while searching: "Comparing installed fonts… 120 of 474", with Stop;
+  - after: "Compared 474 installed fonts.", or "Compared 120 of 474 installed fonts." after Stop;
+  - when rows were refused, also "1 that can’t be embedded was left out." or "2 that can’t be embedded were left out.";
+  - a search that ends because gen changed, or because the dialog closed, shows the button again (if the dialog is still open) with no line.
+- **V14 Test hooks:** `FontMatch.instLoadMs` (3000), `FontMatch.instConc` (6, the lookahead), `FontMatch.instDelay` (0 ms awaited before each load) and `FontMatch.instRun`. page.py's own line puts the new pure names on `__fx`: fmInstList, fmInstTop, fmInstOk, sfPs, sfFaceFor and sfProbe (whichever are new). extending.md and testing.md name them.
+- **V15 Tests.**
+  - **Unit** (the Font matching, Font files and Feedback report pure blocks):
+    - `sfPs` (spaces and controls removed, as sfInfo's ps);
+    - `fmInstList` (duplicates by normalised ps and fullName, Folio's families, Your fonts' ps, entries without ps, order kept);
+    - `fmInstTop` (order, the cap of 15, a tie collapsed with `pref` and without, the faces dropped);
+    - `fmInstOk` (fsType 0x2 refused; 0x2|0x4 and 0x2|0x8 allowed; 0x200 refused; CFF2 without glyf refused; no outlines refused; null refused);
+    - `sfFaceFor` on a plain font (a matching ps gives it back, another gives null);
+    - `sfProbe` (it parses with sfTables, has a format 13 cmap group from U+0020 to U+2FFFF, and its glyph advance is 3 em);
+    - `fbScrub` with fonts (replaced in one pass, document names first, longest first, at least 3 characters, a name inside "[font]" not replaced again).
+  - **Browser on pFM** (Chromium only, a `skips` entry elsewhere). These go after v1.7.0's cache-pruning check and just before `await pFM.close()`, in the order 1, 9, 6, 8, 7.
+    - **Check 1, real fonts.** Grant `local-fonts` on `pFM.context()`. Use a new mkfontmatch fixture, fm-georgia.pdf from georgia.ttf, guarded by fmHave.
+      - Open the heading's edit's font dialog; the button shows. Click it and wait for "Compared" (timeout 120 s). Log the time and the count, and put the time in testing.md.
+      - With the dialog open, take the snapshots:
+        - Georgia (fullName "Georgia") is the first installed row in the search's result and in the DOM, and the first of the merged five.
+        - The cache entry for docId|pfk is the same object as before the search, and holds no 'i:' id.
+        - `document.fonts` holds exactly as many "Folio I" faces as there are installed rows shown (at most 5), fewer than were compared. Show this failing with the clean-up removed.
+      - Pick Georgia. Your fonts has a record with ps "Georgia" and the edit's `o.tw` is its `u:` key. The toast shows. After the dialog closes there are no "Folio I" faces.
+      - Type " Zebra" at the edit's end and save. pikepdf finds the font with exactly `/Georgia` (no subset prefix) as a Type0 font with a FontFile2, and the edited text's Tf uses it. pdfium reads text holding "Zebra". (The fixture's own font is AAAAAA+Georgia, so a looser check couldn't fail.)
+      - At the end of the section remove the Georgia record (`UserFonts.del`, the list filtered, `changed()`).
+    - **Check 9, reports.** After the pick `Feedback.fonts` has "Georgia". `FbErr.add({msg:'x Georgia y'})` stores "[font]". `JSON.stringify(fbDetails(__f.Feedback.env()))` doesn't include "Georgia".
+    - **Check 6, Stop.** `instDelay` 30 and `instConc` 1. Click Stop once the progress shows; the result is "Compared n of m" with n < m, and rows from what was compared. Restore the hooks.
+    - **Check 8, gen.** With `instDelay` 30, `UserFonts.changed()` during a search ends it, and the button shows again with no line.
+    - **Check 7, closing mid-search.** With `instDelay` 30, close the dialog while comparing. Await `FontMatch.instRun`, then wait `instLoadMs`.
+      - No "Folio I" face is left beyond those held by `FontMatch.inst` (check 6's entry).
+      - No page error, and nothing new in `FbErr.list`.
+    - **Coverage on real faces:** `instHas` says Arial has "ж" and "→" but not "中", Georgia lacks "中" and "→", and Microsoft YaHei has "中" (each guarded by its presence). Show it failing with the width test alone.
+  - **Browser on stub pages** (Chromium only). Each gets a page of its own:
+    - **Setup:** `b.newPage({viewport:{width:1400,height:900}})`; then `addInitScript(()=>{window.__folioNoMatch=false;})` (the newPage wrapper sets it true); the stub's init script; `page.route` for the bytes; a pageerror hook; local copies of fmOpen and fmEdit that take the page; and close the page at the end. The Windows files come from `process.env.FOLIO_WINFONTS` or C:/Windows/Fonts, behind `fs.existsSync` with a skip entry.
+    - **Check 2, no button:** an init script deletes `window.queryLocalFonts`. Wait until the group has rows (`.dlg .fp-fmr`), then require that there is no button.
+    - **Check 3, not granted:** no grant. Require the not-allowed line, and the button stays.
+    - **Check 4, refused:** a stub that rejects with NotAllowedError shows the not-allowed line.
+    - **Check 5, stub faces.** Entries named after real installed fonts, so local() loads them, with `blob()` fetching test-made bytes:
+      - Georgia whose fsType is 0x0002;
+      - Verdana with its glyf tag renamed CFF2 (ps stays "Verdana");
+      - Georgia again (a duplicate ps);
+      - Constantia (constan.ttf, allowed);
+      - an entry whose postscriptName is `Bad"Name`.
+
+      On fm-georgia.pdf, require:
+      - Constantia is the first installed row (result and DOM);
+      - `left===2` from the result, and the line "2 that can’t be embedded were left out.";
+      - the duplicate was compared once (`of` counts it once);
+      - `Bad"Name` was skipped, with no page error and nothing in `FbErr.list`.
+    - **A collection:** `sfFaceFor` on cambria.ttc's bytes with "CambriaMath" gives that member alone (its sfInfo ps, a size smaller than the file).
+  - Each check is shown failing without its fix, where it guards one.
+- **V16 Tour.** The Edit page's font-matching step (its own line) ends with: "Where the browser allows it, Search installed fonts… compares the fonts on your computer too." It names no browser.
+  - A new unit row on a line of its own finds "Search installed fonts" in that step and checks it with tourText (WinAnsi).
+  - The reviewer measured the room: the practice box's bottom moves from 121.9 to 105.9 pt (69.1 pt with v1.9.0's step too), and the footer's top is 38 pt.
+- **V17 Docs:**
+  - **decisions.md:** Claude's choices, V1, V3, V5, V6 (400 normal; scoring as it goes instead of a coarse pass; ties), V7, V8's tag, V9's toasts, V10 with its accepted limit, V11, and that variable fonts' named instances can't be used (a default instance whose name matches its file, such as Bahnschrift, can).
+  - **status.md:** reword the line saying Local Font Access isn't used: the chooser still doesn't list installed fonts, and the Closest match group can search them where the browser allows it.
+  - **hosting.md:** the local-fonts permission, no Permissions-Policy header needed, the prompt, and the empty list when not granted.
+  - **text-and-fonts.md:** the installed search.
+  - **notes/feedback.md:** `Feedback.fonts`, and why only shown names go in.
+  - **model.md:** a pick's record name; `res.P` and `FontMatch.inst` as session state, not document state.
+  - **testing.md:** the timing, the stubs, Chromium only, the hooks.
+  - **files.md, extending.md** (the hooks, `Feedback.fonts`), **README** (one line).
+  - **docs/roadmap.md's v1.7.1 section:** "a coarse pass, then full scores for the best 30" becomes scoring each face as it goes, keeping the best 15.
+- **V18 New pure functions:**
+  - **In fonts.js's Font files block:**
+    - `sfPs(s)`, the ps normalisation, which sfInfo then uses itself;
+    - `sfInfo(b,o=0)`, taking a member offset;
+    - `sfFaceFor(b,ps)`: for a collection, it reads each member's ps at its offset and builds only the match. A plain font is returned when its ps matches. Otherwise it returns null.
+    - `sfProbe()`, the probe font: head, hhea, maxp, hmtx, cmap (format 13), glyf, loca, name, OS/2 and post, as Chromium's font sanitizer wants them, and small (the reviewer's was 616 bytes).
+  - **In fontmatch.js's Font matching block:** `fmInstList`, `fmInstTop` and `fmInstOk`. They may use `sfKey` and `sfPs` from the Font files block, which the harness also registers.
+
+- **V19 The percent and its word agree (found in the main session's v1.7.0 check):** fmWord takes the raw score, fmPct rounds it. So a score of 0.7399 reads "74% similar" though "close" starts at 0.74. fmWord decides on the shown percent instead: `const fmWord=s=>{const p=fmPct(s)/100;for(const [t,w] of FM_WORDS) if(p>=t) return w;return '';};`. The floor that decides what is applied by itself (fmRank, FM_FLOOR) keeps the raw score. Add a unit row: 0.7399 gives 'close' and 0.7449 gives 'close'; 0.7349 gives 'similar'. Put it in step 1a.
+
+- **V20 A flaky old check (found in v1.9.0's release run):** Stage 7's "Delete all data (user request)" check (smoke.js, after `p60.waitForEvent('load')`) reads the "…was deleted" toast last, after `await __f.Lib.list()` and `await __f.OcrData.has('eng')`. The toast shows 400 ms after boot and lasts 3.4 s, so under load (both PDF.js modes running at once) the IndexedDB reads outlasted it once and the check failed with `toast:''`. Read the toast first: `await p60.waitForFunction(()=>/was deleted/.test([...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' ')),null,{timeout:5000}).catch(()=>{})`, keep what it found, then do the IndexedDB reads. The check's condition stays the same. It's a test change only: no source file changes.
+
+## Checklist
+- [ ] 1a Pure (V18, V10's fbScrub, V19's fmWord) with unit rows; page.py's own line
+- [ ] 1b The engine: `res.P` in go(); the probe face; `FontMatch.searchInstalled` (loader with lookahead, delay, escaping and caught rejections; `instHas`; scoring as it goes with `fmInstTop` and deletes; Stop; liveness; V7 with `sfFaceFor` and `fmInstOk`); `FontMatch.inst`, `instShown`, `instDrop`, the pruning and reset(); `Feedback.fonts` with env, fbDetails, FbErr.add, the prefill and caught; the hooks and `instRun`
+- [ ] 2a The group: the closure's state and state-driven fmDraw (V2), the click (V3), installed rows (V8), Search again, the picking flag, `UserFonts.add`'s `{quiet}` and return value, `FontMatch.pickInstalled`, `instShown` on show and close, CSS after `.fp-fm`'s rules. Screenshots (searching, with `instDelay`; the result with an installed row; the not-allowed line) at 1400 px and 2560 px wide.
+- [ ] 2b Browser checks (V15), mkfontmatch.py's georgia fixture, the stub pages and their bytes (fsType patched; glyf renamed CFF2)
+- [ ] 3 Tour (V16), docs (V17), the flaky check (V20), suites (unit, server, browser mode 3; testing.md's counts and the search time)
+
+## Done
+
+(nothing yet)
+
+## Next step
+
+1a.
+
+## Gotchas
+- Use `python`, not `python3`. Full browser runs take about 30 min in mode 3. Run them in the background with FOLIO_TIMEOUT=3000 (the v1.8.0 lane may run its suites at the same time), and use FOLIO_PART=2 for quick loops (the font matching sections are in part 2).
+- Run `node --check tests/browser/smoke.js` after every smoke edit. Give section variables an `fi` prefix: names are shared across the file.
+- The first `queryLocalFonts()` of a boot can take seconds.
+- `document.fonts`'s `loadingdone` fires for each spread-out load, and text.js answers it with BaseFix.all() (coalesced to one a frame). That cost is accepted: don't change text.js (v1.9.0's file).
+- In Chromium the new button shows in every v1.7.0 group check. Those checks select `.fp-fmr`, `.fp-h` and `.fp-empty`, which the button doesn't disturb until it is clicked.
+- No downloads.
