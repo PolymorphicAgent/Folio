@@ -327,9 +327,9 @@ const UserFonts={
     Measure.reset();
     for(const v of Viewer.views.values()) try{syncObjs(v);}catch(e){console.warn('Folio: could not repaint after the font list changed',e);}
   },
-  async add(files){
+  async add(files,opt){
     let n=0;
-    const bad=[],big=[],kept=[];
+    const bad=[],big=[],kept=[],added=[];/* kept: the files that couldn't be kept in this browser */
     for(const f of files){
       try{
         const all=sfFonts(new Uint8Array(await f.arrayBuffer())),pick=all.length>1?await this.pickFrom(f.name,all):all.map((_,i)=>i);
@@ -346,12 +346,14 @@ const UserFonts={
           if(bytes.length>4e6) big.push(`${I.family} ${({r:'Regular',b:'Bold',i:'Italic',bi:'Bold italic'})[I.st]} (${fmtBytes(bytes.length)})`);
           this.list=[...this.list.filter(y=>y!==old),x];
           if(await this.put(x)===null) kept.push(f.name);
-          n++;
+          added.push(x);n++;
         }
       }catch(e){bad.push(`${f.name} isn’t a font Folio can read`);}
     }
     if(n) this.changed();
+    if(opt?.quiet) return {added,bad,kept:!kept.length};/* the caller says what happened (the font dialog's installed rows) */
     toast([n?`${plural(n,'font')} added.`:'',...bad.map(t=>t+'.'),kept.length?`Couldn’t keep ${[...new Set(kept)].join(', ')} in this browser: ${kept.length>1?'they work':'it works'} only until you reload.`:'',big.length?`Large: ${big.join(', ')}. Saved PDFs that use ${big.length>1?'them':'it'} include all of ${big.length>1?'them':'it'}.`:''].filter(Boolean).join(' ')||'No fonts added.',bad.length||kept.length?{kind:'err'}:undefined);
+    return {added,bad,kept:!kept.length};
   },
   /* a collection's fonts to add (they can be many, and big: CJK collections share one large outline table) */
   async pickFrom(name,fonts){
@@ -509,27 +511,102 @@ const FontPick={
     q.addEventListener('input',draw);
     /* The Closest match group (fontmatch.js): the five fonts that look most like the PDF's own, for one edit */
     const fmBox=h('div','fp-fm');
-    let fmAll=false,fmSt=null;
+    let fmAll=false,fmSt=null,closed=false,picking=false,stopped=false;
+    /* the group's search of installed fonts: {phase:'idle'|'asking'|'searching'|'done', n, of, line, rows (installed rows), left, looked}. fmDraw draws all of it; progress only rewrites progEl's text. */
+    const ins={phase:'idle',n:0,of:0,line:'',rows:null,left:0,looked:false};
+    const progEl=h('span','fp-fmp'),fmCk=()=>App.docId+'|'+o.pfk;
+    const progText=()=>{progEl.textContent=ins.phase==='asking'?'Waiting for the browser…':`Comparing installed fonts… ${ins.n} of ${ins.of}`;};
+    const fmShow=rows=>{for(const r of rows) FontMatch.instShown.add(r.inst.ff);};
+    /* the faces of rows the group no longer shows (a newer search, or none) are let go; those of `keep` stay */
+    const fmRelease=(old,keep)=>{const gone=(old||[]).map(r=>r.inst.ff).filter(f=>!(keep||[]).some(r=>r.inst.ff===f));for(const f of gone) FontMatch.instShown.delete(f);FontMatch.instDrop(gone);};
+    const fmLine=e=>{
+      const t=e.n<e.of?`Compared ${e.n} of ${e.of} installed fonts.`:`Compared ${e.of} installed fonts.`;
+      return t+(e.left?` ${e.left} that can’t be embedded ${e.left>1?'were':'was'} left out.`:'');
+    };
+    const fmHad=()=>fmBox.contains(document.activeElement);
+    const fmSearch=async()=>{
+      const res=fmSt?.res;
+      if(picking||closed||!res?.P?.length||(ins.phase!=='idle'&&ins.phase!=='done')) return;
+      const had=fmHad(),back=ins.rows?'done':'idle',prev=ins.line;
+      ins.phase='asking';ins.line='';stopped=false;fmDraw();progText();
+      if(had) fmBox.querySelector('.fp-stop')?.focus();
+      const fail=t=>{ins.phase=back;ins.line=t;fmDraw();};
+      let list=null,bad=false;
+      try{list=await window.queryLocalFonts();}catch(e){bad=true;}
+      if(closed||!fmBox.isConnected){ins.phase=back;ins.line=prev;return;}
+      if(bad) return fail('Folio wasn’t allowed to see the fonts on this computer.');
+      if(!list||!list.length){
+        let st='granted';
+        try{st=(await navigator.permissions.query({name:'local-fonts'})).state;}catch(e){st='error';}
+        if(closed||!fmBox.isConnected){ins.phase=back;ins.line=prev;return;}
+        return fail(st==='granted'||st==='error'?'No installed fonts were listed.':'Folio wasn’t allowed to see the fonts on this computer.');
+      }
+      const L=fmInstList(list,UserFonts.list.map(x=>x.ps));
+      ins.phase='searching';ins.n=0;ins.of=L.length;fmDraw();progText();
+      if(had) fmBox.querySelector('.fp-stop')?.focus();
+      const out=await FontMatch.searchInstalled(res,L,{step:({n,of})=>{ins.n=n;ins.of=of;progText();},stop:()=>stopped,live:()=>!closed&&fmBox.isConnected});
+      if(closed) return;
+      const wasIn=fmHad()||had;
+      if(!out||!FontMatch.instKeep(fmCk(),out)){fmRelease(ins.rows);ins.phase='idle';ins.rows=null;ins.line='';fmDraw();return;}
+      FontMatch.instNames(out.rows);
+      const old=ins.rows;
+      ins.rows=out.rows;ins.left=out.left;ins.phase='done';ins.line=fmLine(out);
+      fmShow(out.rows);fmRelease(old,out.rows);fmDraw();
+      if(wasIn) fmBox.querySelector('.fp-again')?.focus();
+    };
+    const fmPickInst=async(m)=>{
+      if(picking) return;
+      picking=true;fmDraw();
+      const ok=await FontMatch.pickInstalled(p,o,m,fmAll,()=>!closed);
+      picking=false;
+      if(ok&&!closed){done?.();return;}
+      if(!closed) fmDraw();
+    };
     const fmDraw=()=>{
       fmBox.textContent='';
       if(!fmSt) return;
       const res=fmSt.res;
       fmBox.append(h('div','fp-h','Closest match'));
       if(!res){fmBox.append(h('p','fp-empty','Finding the closest fonts…'));return;}
-      if(!res.rows?.length){fmBox.append(h('p','fp-empty','No close match found'));return;}
-      const txt=FontMatch.previewText(o,p,res);
-      for(const m of res.rows){
-        const nm=FontMatch.name(m.c,m.b,m.i),word=fmWord(m.score),css=FontMatch.css(m.c),ff=css+', var(--font)',w=m.b?'700':'400',it=m.i?'italic':'normal';
+      if(!ins.looked){/* a search made earlier in this session for this font */
+        ins.looked=true;
+        const e=FontMatch.inst.get(fmCk());
+        if(e){ins.rows=e.rows;ins.left=e.left;ins.phase='done';ins.line=fmLine(e);fmShow(e.rows);}
+      }
+      const rows=ins.rows?.length?fmRank([...(res.rows||[]),...ins.rows],5).rows:(res.rows||[]);
+      if(!rows.length) fmBox.append(h('p','fp-empty','No close match found'));
+      const txt=FontMatch.previewText(o,p,res),dis=picking?{disabled:true}:{};
+      for(const m of rows){
+        const inst=m.inst,nm=inst?inst.full:FontMatch.name(m.c,m.b,m.i),word=fmWord(m.score),w=m.b?'700':'400',it=m.i?'italic':'normal';
         const prev=h('span','fp-pv',txt);
-        prev.style.fontStyle=it;prev.style.fontWeight=w;
-        /* the face loads before the preview uses it, so bold and italic are the font's own, not synthesized */
-        Promise.resolve(document.fonts.load(`${it} ${w} 16px ${css}`,txt)).catch(()=>{}).then(()=>{prev.style.fontFamily=ff;});
-        const cur=FontMatch.isCur(o,m);
+        let cur=false,ttl='Use '+nm,onclick;
+        if(inst){
+          prev.style.fontFamily=`"${inst.face}", var(--font)`;/* loaded by the search at 400 normal */
+          ttl=`Use ${nm} (adds it to Your fonts)`;
+          onclick=()=>fmPickInst(m);
+        }else{
+          const css=FontMatch.css(m.c);
+          prev.style.fontStyle=it;prev.style.fontWeight=w;
+          /* the face loads before the preview uses it, so bold and italic are the font's own, not synthesized */
+          Promise.resolve(document.fonts.load(`${it} ${w} 16px ${css}`,txt)).catch(()=>{}).then(()=>{prev.style.fontFamily=css+', var(--font)';});
+          cur=FontMatch.isCur(o,m);
+          onclick=()=>{if(picking) return;FontMatch.pick(p,o,m,fmAll);done?.();};
+        }
         fmBox.append(h('div','fp-row fp-fmr'+(cur?' cur':''),
-          h('div','fp-main',h('button',{type:'button',class:'fp-name',title:'Use '+nm,onclick:()=>{FontMatch.pick(p,o,m,fmAll);done?.();}},nm),prev),
+          h('div','fp-main',h('button',{type:'button',class:'fp-name',title:ttl,onclick,...dis},nm,inst?h('small','fp-tag','installed'):null),prev),
           h('div','fp-pc',h('b',null,fmPct(m.score)+'%'),word?' '+word:'')));
       }
-      fmBox.append(h('label','chk fp-all',h('input',{type:'checkbox',checked:fmAll,onchange:e=>{fmAll=e.target.checked;}}),'Use for all text in this font'));
+      if(rows.length) fmBox.append(h('label','chk fp-all',h('input',{type:'checkbox',checked:fmAll,onchange:e=>{fmAll=e.target.checked;}}),'Use for all text in this font'));
+      /* the search of the computer's own fonts: Chromium only, on a secure page, and only with samples to compare */
+      if(typeof window.queryLocalFonts==='function'&&window.isSecureContext&&res.P?.length>0){
+        const ph=ins.phase;
+        if(ph==='asking'||ph==='searching'){
+          fmBox.append(h('div','fp-fmi',progEl,h('button',{type:'button',class:'btn sm fp-stop',onclick:()=>{stopped=true;},...dis},'Stop')));
+          progText();
+        }else{
+          fmBox.append(h('div','fp-fmi',h('button',{type:'button',class:'btn sm '+(ph==='done'?'fp-again':'fp-find'),onclick:fmSearch,...dis},ph==='done'?'Search again':'Search installed fonts…'),ins.line?h('span','fp-fml',ins.line):null));
+        }
+      }
     };
     if(typeof from!=='function'&&list.length===1&&typeof FontMatch!=='undefined'){
       Promise.resolve(FontMatch.state(o,p)).then(st=>{
@@ -555,6 +632,7 @@ const FontPick={
     draw();
     const D=Dialog.open({title:'Fonts for this text',body,actions:[{label:'Done',kind:'primary',value:null}],init:()=>{q.focus();fontDrop(body.closest('.dlg')||body,draw);}});
     done=()=>body.closest('.dlg')?.querySelector('footer .btn.primary')?.click();
+    Promise.resolve(D).then(()=>{closed=true;stopped=true;fmRelease(ins.rows);});/* the faces the rows showed are let go (the session's cache keeps its own) */
     return D;
   }
 };

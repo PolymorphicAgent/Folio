@@ -75,7 +75,7 @@ src = src.replace('window.__f={', 'window.__f={FormNames,fieldNames,PageClip,', 
 src = src.replace('window.__f={', 'window.__f={coveredChars,coveredOf,coverText,quadsOf,textQuads,cutRanges,selRange,markRange,', 1)  # v1.7.2 covered text: its own names
 src = src.replace('window.__f={', 'window.__fM={Backup,MathPrefs,MathEdit,MathPrev,MathJaxLoad,MathCache,mathFor,mathSegs,mathOpenAt,mathWiden,mathKey,mathActual,mathActualHex,mjClean,mjTree,mjPaint,refitMath,MJ_V,MATHJAX_URLS,svgPathOps};'+chr(10)+'window.__f={', 1)  # v1.9.0 inline LaTeX: its own names
 src = src.replace('window.__f={', 'window.__fx={FontMatch,fmKey,fmPick,fmBlur,fmJaccard,fmScore,fmRank,fmCoarse,fmWord,fmPct,FM_WORDS,FM_FLOOR,charColors};'+chr(10)+'window.__f={', 1)  # v1.7.0 font matching: its own line
-src = src.replace('window.__f={', 'window.__fi={fmInstList,fmInstTop,fmInstOk,fmInstPref,sfPs,sfInfo,sfKey,sfFaceFor,sfProbe,sfFonts,sfTables,sfU32,fbDetails};'+chr(10)+'window.__f={', 1)  # v1.7.1 installed fonts: its own line
+src = src.replace('window.__fx={', 'window.__fx={fmInstList,fmInstTop,fmInstOk,fmInstPref,sfPs,sfInfo,sfKey,sfFaceFor,sfProbe,sfFonts,sfTables,sfU32,fbDetails,', 1)  # v1.7.1 installed fonts: its own line (added to v1.7.0's __fx)
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter

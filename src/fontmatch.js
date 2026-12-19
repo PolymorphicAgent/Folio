@@ -762,6 +762,25 @@ const FontMatch={
     }
     if(S) S.ta?.focus({preventScroll:true});
   },
+  /* A click on an installed row: that face alone is added to Your fonts (read again from its file, its licence checked as for any added font), then used like any other match. live() is false once the dialog has closed:
+     the font stays in Your fonts and nothing more happens. Resolves true when the pick was made. No font name goes into an error: the toasts here are plain. */
+  async pickInstalled(p,o,row,all,live){
+    const I=row.inst;
+    let rec=null,kept=true;
+    this.instNames([row]);
+    try{
+      const bytes=new Uint8Array(await(await I.fd.blob()).arrayBuffer()),face=sfFaceFor(bytes,I.ps);
+      if(face){
+        const r=await UserFonts.add([new File([face],I.ps+(I.cff?'.otf':'.ttf'))],{quiet:true});
+        rec=r.added[0]||null;kept=r.kept;
+      }
+    }catch(e){console.warn('Folio: installed fonts');}
+    if(!rec){toast('That font can’t be added.');return false;}
+    if(live&&live()===false) return false;
+    this.pick(p,o,{c:'u:'+rec.key,b:rec.st.includes('b'),i:rec.st.includes('i'),score:row.score},all);
+    toast(kept?`${I.full} was added to Your fonts.`:`${I.full} was added to Your fonts until you reload: this browser couldn’t keep it.`);
+    return true;
+  },
   release(){this.hold=false;const h=this.held.splice(0);for(const f of h) f();},
   /* For the tests: resolves with the result when that key's run in the document in front is scored (even while held), at once with what is cached otherwise */
   wait(key){
