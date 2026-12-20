@@ -119,7 +119,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
   - `flOps`: `[0,0,612,792]`, a crop box `[36,36,576,756]`, a negative origin `[-100,-50,512,742]`, a fractional box (nf's rounding).
   - `flSamples`: an all-gray buffer gives one component and its bytes; one coloured pixel gives three components and the RGB bytes in order; alpha never appears.
   - The three key lists, exactly.
-- [ ] 1b **Fixture and checks** (before the stage, so its rows can be shown failing as they are written).
+- [x] 1b **Fixture and checks** (before the stage, so its rows can be shown failing as they are written).
   - **tests/browser/mkflat.py** (`make(D)`, reportlab for the pages, pikepdf for the rest; called from page.py after mkimgs; the plan review's helpers/proto_v181/mkflat.py is a working start): `flat.pdf`, four pages, each with a line of Helvetica text and a solid mark of about 20 pt near a corner of its visible box (so a turn or a misplacement shows; smaller marks shrink the margins below):
     - page 1, 612 by 792: "Flatten keeps this line as text", a red rectangle (a coloured page) and a small photo-like image; a Text annotation with an /AP; a text field "name" with the value "Ada" at 12 pt and its /AP (AcroForm /Fields, /DA, /DR). Keep the value that short and small: gridcmp's pdfium render of the control doesn't draw the widget and the flattened picture does (measured: page 1 scores 2 with "Ada"; a bigger value eats the margin for no bug);
     - page 2, 792 by 612 (landscape), black text only (a gray page), a Link annotation (/URI);
@@ -173,9 +173,10 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 ## Done
 
 - 1a: src/flatten.js (pure block: FL_DPIS, flChoice, dlWithFlat, flOps, flSamples, the three key lists; ORDER's end; files.md row after optimize.js's), export.js's "Page images (pure)" block with `pageScale`, both registered after optimize.js's line in build_harness, page.py's `__fF` line after `__fD` (without `Flatten` and `pageCanvas`, which don't exist yet: add them in 2a), 11 unit rows after v1.8.0's tour row. Unit: 1176 passed, 0 failed (my run). Shown failing: with keep as `!!f.keep`, flSamples never gray and `Version` dropped from FL_CAT_KEEP, 4 rows failed (flChoice garbage, both gray flSamples rows, the key lists); 1172 passed, 4 failed. Source restored afterwards. flOps's, pageScale's and dlWithFlat's rows were not mutated.
+- 1b: tests/browser/mkflat.py (flat.pdf, flat30.pdf; called from page.py after mkimgs), check_pdf.py queries boxes, catkeys, infokeys, pgkeys, tid, tboxes, imgcmp (`{zip, pdf?, pw?}`; the file read is the PDF unless `pdf` names one; verified on a synthetic one-image PDF against its own zip: [true,0,0] on all four pages), smoke.js section "v1.8.1 Flatten pages to images (step 1b)" (part 3, right before "After stage 7 part 6b"; page `flt3`, helpers `fltOpen`, `fltGet`, `fltQ`, `fltSrc`; it ends with `await flt3.close();`, so 2a and 2b rows must be inserted before that line, or reopen a page) with three rows (the fixtures; control: what Original keeps; control: boxes, turns and the source's /ID). Run alone with a scratch smoke (head + facts + my section + tail, via SMOKE=, 11 s): 5 passed, 0 failed. Shown failing by pointing the control at a flattened-like one-image PDF: both control rows failed (3 passed, 2 failed). The control found Folio keeps /Text and /Widget on page 1, /Link on 2, all 11 catalog keys, Info's five keys and the source's /ID. The unit suite was not run for this step (no source changed).
 
 ## Next step
 
-1b (fixture and checks), then 2a. When 2a adds `Flatten` and `pageCanvas`, add them to page.py's `__fF` line.
+2a (the render helper and the stage), with its rows inside the flt section before `await flt3.close();`. 1b's checks are ready (imgcmp, boxes, ...). When 2a adds `Flatten` and `pageCanvas`, add them to page.py's `__fF` line.
 
 ## Gotchas

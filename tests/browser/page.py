@@ -328,3 +328,4 @@ import mkcrink; mkcrink.make(D)  # ink as Chrome saves it (crink.pdf, crink.json
 import mkmeasure; mkmeasure.make(D)  # the PDF's own lines as snap targets (lines.pdf, lines.json)
 import mkfontmatch; mkfontmatch.make(D)  # font matching's fixtures (fm-*.pdf; v1.7.0)
 import mkimgs; mkimgs.make(D)  # Download options' fixtures (dl-*.pdf, dl-exif.jpg, dl-icc.jpg; v1.8.0)
+import mkflat; mkflat.make(D)  # flatten's fixture (flat.pdf, flat30.pdf; v1.8.1)

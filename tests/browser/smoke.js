@@ -11292,6 +11292,37 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
     }
     await dop4.close();
   }
+  /* ----- v1.8.1 Flatten pages to images (step 1b): the fixtures (flat.pdf, flat30.pdf), their checks and the control rows ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const flt3=await b.newPage({viewport:{width:1400,height:900}});flt3.on('pageerror',e=>errs.push(e.message));
+  await flt3.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const flte=(f,a)=>flt3.evaluate(f,a);
+  await flt3.goto('http://127.0.0.1:'+HP+'/index.html');await flt3.waitForFunction(()=>window.__f&&window.__fD);
+  const fltOpen=async(name,n)=>{const was=await flte(()=>__f.App.docId||null);await flte(()=>__f.Home.show());await flt3.waitForTimeout(150);const [fc]=await Promise.all([flt3.waitForEvent('filechooser'),flt3.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));await flt3.waitForFunction(([k,w])=>__f.App.pages.length===k&&(__f.App.docId||null)!==w&&!__f.Home.on,[n,was],{timeout:20000});await flt3.waitForTimeout(600);};
+  const fltGet=async(name,trigger)=>{await flte(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));const [d]=await Promise.all([flt3.waitForEvent('download',{timeout:120000}),trigger()]);const f=path.join(D7,name);await d.saveAs(f);await flt3.waitForTimeout(400);return {f,toast:await flte(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')),buf:fs.readFileSync(f)};};
+  const fltLine='Flatten keeps this line as text';
+  const fltQ=(f,q)=>facts(f,{find:[fltLine],boxes:1,catkeys:1,infokeys:1,pgkeys:1,tid:1,tboxes:1,...q});
+  const fltSrc=fltQ(path.join(D7,'flat.pdf'));
+  await fltOpen('flat.pdf',4);
+  await flte(()=>{window.print=()=>{};__f.Lib.setAuto(false);localStorage.setItem('folio:dlPreset','"original"');localStorage.removeItem('folio:dlCustom');localStorage.removeItem('folio:dlAsk');});
+  await flt3.waitForFunction(()=>__f.App.outline.length===2,null,{timeout:15000});  /* Outline.load fills it after the document opens; writeOutline rebuilds /Outlines from it */
+  /* the control: a plain Original download (no options) keeps everything flattening must remove; each later "goes" row is paired with this one */
+  const fltCtl=await fltGet('flt-orig.pdf',()=>flt3.keyboard.press('Control+e'));
+  const fltC=fltQ(fltCtl.f,{});
+  const fltHas=(a,keys)=>keys.every(k=>(a||[]).includes(k));
+  ok('the fixtures: flat.pdf has four pages with the boxes and turns made, one text field, two outline items, an XMP and the catalog and Info keys flattening removes; flat30.pdf has thirty pages',
+    fltSrc.n===4&&JSON.stringify(fltSrc.boxes)==='[[[0,0,612,792],null],[[0,0,792,612],null],[[0,0,612,792],[36,36,576,756]],[[-100,-50,512,742],null]]'&&JSON.stringify(fltSrc.rot)==='[0,0,90,270]'
+    &&(fltSrc.fields||[]).length===1&&(fltSrc.outline||[]).length===2&&fltSrc.xmp===true&&fltHas(fltSrc.catkeys,['/AcroForm','/Lang','/MarkInfo','/Metadata','/Names','/OpenAction','/Outlines','/PageLabels','/PageMode','/StructTreeRoot','/ViewerPreferences'])
+    &&fltHas(fltSrc.infokeys,['/Title','/Author','/Subject','/Keywords','/Creator'])&&(fltSrc.found||[]).length===1&&facts(path.join(D7,'flat30.pdf'),{}).n===30,[fltSrc.n,fltSrc.boxes,fltSrc.catkeys,fltSrc.infokeys]);
+  ok('control (Original, no options): the download keeps what flattening must remove: annotations on pages 1 and 2, the field, the outline, the labels, the title, the XMP, the catalog keys and the line as text',
+    fltC.n===4&&fltHas((fltC.annots||[])[0],['/Text','/Widget'])&&fltHas((fltC.annots||[])[1],['/Link'])&&(fltC.fields||[]).length===1&&(fltC.fields||[])[0].name==='name'&&(fltC.fields||[])[0].v==='Ada'
+    &&(fltC.outline||[]).length===2&&(fltC.info||{}).Title==='Flat test'&&fltC.xmp===true&&fltHas(fltC.catkeys,['/AcroForm','/Lang','/MarkInfo','/Metadata','/Names','/OpenAction','/Outlines','/PageLabels','/PageMode','/StructTreeRoot','/ViewerPreferences'])
+    &&fltHas(fltC.infokeys,['/Title','/Author','/Subject','/Keywords','/Creator'])&&(fltC.found||[]).length===1&&/Flatten keeps this line as text/.test((fltC.text||[])[0]||'')&&((fltC.tboxes||[])[0]||[]).some(r=>r[0]===fltLine),
+    [fltC.n,fltC.annots,fltC.fields,fltC.outline,fltC.info,fltC.catkeys,fltC.infokeys,fltC.found]);
+  ok('control (Original, no options): the boxes and turns are as made, and the trailer keeps the source’s /ID (what flattening replaces)',
+    fltC.n===4&&JSON.stringify(fltC.boxes)===JSON.stringify(fltSrc.boxes)&&JSON.stringify(fltC.rot)==='[0,0,90,270]'&&Array.isArray(fltC.tid)&&fltC.tid.length===2&&JSON.stringify(fltC.tid)===JSON.stringify(fltSrc.tid)&&(fltC.pgkeys||[]).length===4&&(fltC.pgkeys||[]).every(k=>fltHas(k,['/Contents','/MediaBox','/Parent','/Resources','/Type'])),[fltC.boxes,fltC.rot,fltC.tid,fltSrc.tid,fltC.pgkeys]);
+  await flt3.close();
+
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys
