@@ -38,6 +38,7 @@ const splitOf=(g,id)=>(g.items||[]).find(x=>isSplit(x)&&x.items.includes(id));
 const splitById=id=>{for(const g of Groups) for(const x of g.items||[]) if(isSplit(x)&&x.id===id) return x;return null;};
 /* the member a split button's main part stands for: the tool in use if it is a member, else the last one used, else the first */
 function splitMain(sp){
+  if(sp.main&&Actions.m[sp.main]) return sp.main;/* a split whose main part runs an action (Export's Download PDF) */
   const tool=m=>typeof m==='string'&&Tools.get(m)&&m;
   if(tool(App.tool)&&sp.items.includes(App.tool)) return App.tool;
   const v=Prefs.get('split-'+sp.id,null);
@@ -64,9 +65,18 @@ function splitMenu(sp){
   }).filter(Boolean);
 }
 function paintSplit(w,sp){
-  const m=splitMain(sp),t=Tools.get(m);
-  if(!t) return;
+  const m=splitMain(sp),t=Tools.get(m),act=!t&&sp.main===m&&Actions.m[m];
   const b=$('.main',w);
+  if(act){
+    b.removeAttribute('data-tool');b.dataset.act=act.id;
+    b.title=act.label+(act.kbd?` (${act.kbd})`:'');
+    b.classList.toggle('cmp',!!act.compact);
+    b.innerHTML=icon(act.icon)+`<span class="lbl">${esc(act.label)}</span>`;
+    b.removeAttribute('aria-pressed');w.classList.remove('on');
+    return;
+  }
+  if(!t) return;
+  b.removeAttribute('data-act');
   b.dataset.tool=m;
   b.title=t.label+(t.key?` (${t.key.toUpperCase()})`:'');
   b.classList.toggle('cmp',!!t.compact);
@@ -109,7 +119,7 @@ let stripBack=null;
 function stripBackRun(){const b=stripBack;stripBack=null;b?.();}
 function splitBtn(sp){
   const w=h('span',{class:'split','data-split':sp.id,'data-members':sp.items.filter(x=>x!=='-'&&x!=='|').join(' '),role:'group','aria-label':sp.label});
-  const main=h('button',{type:'button',class:'tool main',onclick:e=>chooseTool(e.currentTarget.dataset.tool)});
+  const main=h('button',{type:'button',class:'tool main',onclick:e=>{const d=e.currentTarget.dataset;if(d.act) Actions.run(d.act);else chooseTool(d.tool);}});
   const arrow=h('button',{type:'button',class:'tool arrow','aria-haspopup':'menu',title:sp.label,'aria-label':sp.label+' menu',html:icon('chevD','i s'),
     onclick:e=>{Menu.open(e.currentTarget,splitMenu(sp));menuExpanded(e.currentTarget);}});
   w.append(main,arrow);
@@ -138,14 +148,19 @@ function renderStrip(){
    selection (data-need='sel', Organize's buttons) and none is selected. Refreshed when the strip is rebuilt and on the events
    that change what on() looks at. More's menu reads on() when it opens. */
 const actOff=a=>{try{return !!a.on&&!a.on();}catch(e){return false;}};
+/* a split's arrow stands with its main part when that runs an action: the pair is off together */
+const btnOff=b=>{
+  const k=b.matches('.arrow')?b.parentNode.querySelector('.main')?.dataset.act:b.dataset.act,a=k&&Actions.m[k];
+  return !!a&&actOff(a);
+};
 function stripEnable(){
   const sel=typeof PageSel!=='undefined'&&PageSel.ids.size>0;
-  for(const b of $$('#strip [data-act]')){
-    const a=Actions.m[b.dataset.act];
-    const off=(!!a&&actOff(a))||(b.dataset.need==='sel'&&!sel);
+  for(const b of $$('#strip [data-act], #strip .split .arrow')){
+    if(b.matches('.arrow')&&!b.parentNode.querySelector('.main')?.dataset.act) continue;
+    const off=btnOff(b)||(b.dataset.need==='sel'&&!sel);
     /* a button about to disable while it has the keyboard focus hands the focus on, so Tab doesn't restart from the top */
     if(off&&!b.disabled&&document.activeElement===b){
-      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!x.closest('.ovf')&&!(x.dataset.act&&Actions.m[x.dataset.act]&&actOff(Actions.m[x.dataset.act]));
+      const all=$$('#strip button'),i=all.indexOf(b),good=x=>x!==b&&!x.disabled&&!x.closest('.ovf')&&!btnOff(x);
       const to=all.slice(i+1).find(good)||all.slice(0,i).reverse().find(good);
       if(to) to.focus();
       if(!to||document.activeElement!==to){const s=$('#strip');s.tabIndex=-1;s.focus();}

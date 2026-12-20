@@ -66,6 +66,27 @@ def make_images(d):
     base.save(os.path.join(d, 'prog.jpg'), progressive=True, quality=85)
     base.convert('L').save(os.path.join(d, 'gray.jpg'))
     base.convert('CMYK').save(os.path.join(d, 'cmyk.jpg'))
+    # v1.8.0 download options: textured PNGs (PIL picks several filters) with their raw samples beside them, and JPEGs with an
+    # ICC profile, with EXIF and XMP, and with restart markers
+    import random
+    rnd = random.Random(7)
+    tex = Image.new('RGB', (64, 48))
+    tex.putdata([((x * 4 + rnd.randrange(24)) % 256, (y * 5 + (x * y) % 17 + rnd.randrange(8)) % 256, (x ^ y) * 3 % 256) for y in range(48) for x in range(64)])
+    for nm, im in (('rgb', tex), ('gray', tex.convert('L'))):
+        im.save(os.path.join(d, f'dl-{nm}.png'))
+        with open(os.path.join(d, f'dl-{nm}.raw'), 'wb') as f:
+            f.write(im.tobytes())
+    from PIL import ImageCms
+    prof = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+    tex.save(os.path.join(d, 'dl-icc.jpg'), icc_profile=prof)
+    ex = Image.Exif()
+    ex[0x0112] = 6
+    tex.save(os.path.join(d, 'dl-exif.jpg'), exif=ex.tobytes())
+    xmp = b'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/"></x:xmpmeta>'
+    jb = open(os.path.join(d, 'dl-exif.jpg'), 'rb').read()
+    with open(os.path.join(d, 'dl-exifxmp.jpg'), 'wb') as f:
+        f.write(jb[:2] + b'\xff\xe1' + (len(xmp) + 2).to_bytes(2, 'big') + xmp + jb[2:])
+    tex.save(os.path.join(d, 'dl-rst.jpg'), restart_marker_rows=1)
     Image.new('RGBA', (120, 80), (0, 0, 255, 128)).save(os.path.join(d, 'rgba.png'), dpi=(144, 144))
     Image.new('P', (50, 50)).save(os.path.join(d, 'pal.png'), transparency=0)
     Image.new('RGB', (64, 64), (1, 2, 3)).save(os.path.join(d, 'opaque.png'))
@@ -155,6 +176,7 @@ def build_harness():
         between(read('docs.js'), '/* ===== Tab math (pure', '/* ===== end of tab math'),
         between(read('tour.js'), '/* ===== Tour text (pure', '/* ===== end of tour text'),
         between(read('math.js'), '/* ===== Math (pure', '/* ===== end of math'),
+        between(read('optimize.js'), '/* ===== Download options (pure', '/* ===== end of download options'),
         between(read('backup.js'), '/* ===== Backup files (pure', '/* ===== end of backup files'),
         between(read('protect.js'), '/* ===== PDF encryption (pure', '/* ===== end of PDF encryption'),
         between(read('protect.js'), '/* ===== PDF decryption (pure', '/* ===== end of PDF decryption'),
@@ -1909,6 +1931,162 @@ LATER.push((async()=>{
   ok('math layout: a formula landing gives its text a new layout (the stamp changes)',L1!==L2&&L1.segs[0][3].st==='wait'&&L2.segs[0][3].st==='ok'&&layoutText(o)===L2,[L1.m,L2.m]);
   const o2=MO('q $x$'),M1=layoutText(o2);ent('z',1,0.8,0);ent('y',3,0.8,0);ok('math layout: another formula landing leaves this layout as it was',layoutText(o2)===M1&&layoutText(o)!==L2);});
 }
+// --- v1.8.0 download options (pure): presets, resolution, new sizes, the taint rule, the walker, what qualifies, PNG predictors, the JPEG scanner
+{const J=JSON.stringify;
+ {const B=dlOpts('balanced'),S=dlOpts('small'),C0=dlOpts('custom',null),C1=dlOpts('custom',{dpi:300,q:90,streams:false,thumbs:true});
+  ok('download presets: Original is nothing, Balanced is 150 dpi above 200 at 0.75, Small 100 above 150 at 0.6 with thumbnails going',dlOpts('original')===null&&J(B)===J({preset:'balanced',to:150,above:200,q:0.75,streams:true,thumbs:false})&&J(S)===J({preset:'small',to:100,above:150,q:0.6,streams:true,thumbs:true}),[B,S]);
+  ok('download presets: Custom with nothing remembered is Balanced’s resolution and quality, with 1.25 times as the threshold',C0.preset==='custom'&&C0.to===150&&C0.above===187.5&&C0.q===0.75&&C0.streams===true&&C0.thumbs===false,C0);
+  ok('download presets: Custom keeps its dpi, stores q whole and uses q/100, keeps its flags',C1.to===300&&C1.above===375&&C1.q===0.9&&C1.streams===false&&C1.thumbs===true,C1);
+  const G=[dlOpts('custom',{dpi:123,q:41,streams:'yes',thumbs:1}),dlOpts('custom',{dpi:'300',q:0.9}),dlOpts('custom',{q:100}),dlOpts('custom',{q:40}),dlOpts('custom',{q:95}),dlOpts('custom','x'),dlOpts('custom',[1])];
+  ok('download presets: Custom reads garbage as the defaults (dpi 150, q 75, streams on, thumbnails off); the ends 40 and 95 stay',G.slice(0,3).every(o=>o.to===150&&o.q===0.75&&o.streams===true&&o.thumbs===false)&&G[3].q===0.4&&G[4].q===0.95&&G.slice(5).every(o=>o.to===150&&o.q===0.75),G);
+  ok('download presets: an unknown or odd preset reads as Original',[undefined,null,'',7,'huge','toString','__proto__','constructor',{}].every(p=>dlOpts(p,{dpi:300})===null));
+  ok('download presets: every dpi of the list is accepted',[300,200,150,100,72].every(d=>dlOpts('custom',{dpi:d}).to===d&&dlOpts('custom',{dpi:d}).above===1.25*d));}
+ {const ppi=(C,W=300,H=300,u)=>{const r=optPpi(C,W,H,u);return r&&r.map(v=>Math.round(v*1000)/1000);};
+  ok('optPpi: 300 px drawn 72 pt wide is 300 ppi',J(ppi([72,0,0,72,0,0]))==='[300,300]',ppi([72,0,0,72,0,0]));
+  ok('optPpi: turned 90 degrees, flipped and mirrored read the same',J(ppi([0,72,-72,0,10,10]))==='[300,300]'&&J(ppi([-72,0,0,72,72,0]))==='[300,300]'&&J(ppi([72,0,0,-72,0,72]))==='[300,300]');
+  ok('optPpi: the two axes are separate (a 600 by 300 px picture at 72 by 72 pt)',J(ppi([72,0,0,72,0,0],600,300))==='[600,300]');
+  ok('optPpi: a slanted picture takes its edge lengths (edge 2 is 80.5 pt long, so 268.3 ppi)',J(ppi([72,0,36,72,0,0]))==='[300,268.328]',ppi([72,0,36,72,0,0]));
+  ok('optPpi: UserUnit 2 doubles the page’s points, so halves the resolution',J(ppi([72,0,0,72,0,0],300,300,2))==='[150,150]');
+  ok('optPpi: a zero-length side draws nothing (null); a matrix that isn’t finite makes NaN',optPpi([0,0,0,72,0,0],300,300,1)===null&&optPpi([72,0,0,0,0,0],300,300,1)===null&&optPpi([Infinity,0,0,72,0,0],300,300,1).every(v=>Number.isNaN(v)));
+  ok('optNeed: uses at 3 in (100 ppi) and 1 in (300 ppi): the 3 in use decides, so 100, whatever the order',J(optNeed([[100,100],[300,300]]))==='[100,100]'&&J(optNeed([[300,300],[100,100]]))==='[100,100]');
+  ok('optNeed: per axis; no use is null; a NaN use is NaN',J(optNeed([[100,300],[300,100]]))==='[100,100]'&&optNeed([])===null&&optNeed(null)===null&&Number.isNaN(optNeed([[100,100],[NaN,50]])[0])&&optNeed([[100,100],[NaN,50]])[1]===50);
+  const Bo=dlOpts('balanced'),So=dlOpts('small'),Co=dlOpts('custom',{dpi:150});
+  ok('optSize: Balanced leaves 199 and 200 ppi alone and shrinks 201 to 150',optSize(2000,1000,199,199,Bo)===null&&optSize(2000,1000,200,200,Bo)===null&&J(optSize(2010,1005,201,201,Bo))==='[1500,750]',optSize(2010,1005,201,201,Bo));
+  ok('optSize: Small leaves 150 alone and shrinks 151 to 100',optSize(1500,1500,150,150,So)===null&&J(optSize(1510,1510,151,151,So))==='[1000,1000]');
+  ok('optSize: Custom 150 leaves 187 alone and shrinks 188',optSize(1870,1870,187,187,Co)===null&&J(optSize(1880,1880,188,188,Co))==='[1500,1500]');
+  ok('optSize: only the axis above the threshold changes; the other keeps its pixels',J(optSize(3000,2000,450,100,Bo))==='[1000,2000]'&&J(optSize(3000,2000,100,450,Bo))==='[3000,667]');
+  ok('optSize: never larger, at least one pixel, nothing for NaN or Infinity or no options',optSize(10,10,5000,5000,{to:100000,above:1,q:0.5})===null&&J(optSize(3,3,100000,100000,Bo))==='[1,1]'&&optSize(100,100,NaN,300,Bo)===null&&optSize(100,100,Infinity,300,Bo)===null&&optSize(100,100,100,100,null)===null);
+  ok('optSize: the largest use rule end to end (3000 px drawn at 216 pt and at 72 pt: 3 in and 1 in; Balanced gives 450 x 300)',(()=>{const n=optNeed([optPpi([216,0,0,144,0,0],3000,2000,1),optPpi([72,0,0,48,0,0],3000,2000,1)]);return J(optSize(3000,2000,n[0],n[1],Bo))==='[450,300]';})());
+  ok('optScale: a soft mask of the colour’s size follows it; one of half the size is scaled by the same ratio; never larger',J(optScale(1000,1000,1000,1000,500,400))==='[500,400]'&&J(optScale(500,500,1000,1000,500,400))==='[250,200]'&&optScale(100,100,1000,1000,1500,1500)===null);
+  ok('optScale: a mask that doesn’t change stays (null); one axis alone; at least 1 px',optScale(500,500,1000,1000,1000,1000)===null&&J(optScale(1000,800,1000,800,500,800))==='[500,800]'&&J(optScale(2,2,1000,1000,1,1))==='[1,1]'&&optScale(1,1,1000,1000,1,1)===null);
+  ok('optSteps: halves while the halved size is at least twice the target, then the exact size; an axis that doesn’t shrink stays',J(optSteps(4000,3000,500,375))==='[[2000,1500],[1000,750],[500,375]]'&&J(optSteps(1000,800,600,480))==='[[600,480]]'&&J(optSteps(3000,2000,1000,2000))==='[[1000,2000]]'&&J(optSteps(8000,100,1000,100))==='[[4000,100],[2000,100],[1000,100]]',[optSteps(4000,3000,500,375),optSteps(8000,100,1000,100)]);
+  ok('optKeep: 89% is kept, 90% is dropped',optKeep(1000,899)&&optKeep(1000,890)&&!optKeep(1000,900)&&!optKeep(1000,1200));}
+ // the taint rule on hand-made graphs: [kind, {key:child}, extras]; kinds Page and Pages are types, Form and Image subtypes
+ {const T=spec=>{const nodes={};for(const id of Object.keys(spec)){const [ty,kids,ex]=spec[id];nodes[id]={id,type:ty==='Page'||ty==='Pages'?ty:undefined,subtype:ty==='Form'||ty==='Image'?ty:undefined,kids:Object.entries(kids||{}),...ex};}return h=>nodes[h]||null;};
+  const base=over=>({cat:['d',{Pages:'P'}],info:['d',{}],P:['Pages',{Kids:'K'}],K:['a',{'#0':'p1'}],p1:['Page',{Resources:'R1',Parent:'P'}],R1:['d',{XObject:'X1'}],X1:['d',{Im1:'img1'}],img1:['Image',{}],...over});
+  const cl=(spec,ids)=>{const c=optTaint(['cat','info'],T(spec)).clean;return ids.map(i=>c.has(i)?1:0).join('');};
+  const annot={p1:['Page',{Resources:'R1',Annots:'AN'}],AN:['a',{'#0':'a1'}],a1:['d',{AP:'AP1'}],AP1:['d',{N:'fm'}]};
+  ok('optTaint: a page’s image is clean',cl(base(),['img1'])==='1');
+  ok('optTaint: the same image also in an annotation’s appearance is tainted',cl(base({...annot,fm:['Form',{Resources:'R2'}],R2:['d',{XObject:'X2'}],X2:['d',{I:'img1'}]}),['img1'])==='0');
+  ok('optTaint: a resource dict shared by the page and an appearance form that draws the image larger is tainted',cl(base({...annot,fm:['Form',{Resources:'R1'}]}),['img1'])==='0');
+  const f1={X1:['d',{Im1:'img1',F:'f1'}],f1:['Form',{Resources:'R3'}],R3:['d',{XObject:'X3'}],X3:['d',{I:'img2'}],img2:['Image',{}]};
+  ok('optTaint: a form drawn by the page and also used as an appearance has tainted images (the page’s other image stays clean)',cl(base({...f1,...annot,AP1:['d',{N:'f1'}]}),['img1','img2'])==='10');
+  ok('optTaint: the form without the appearance use keeps its image clean (the control of the row above)',cl(base(f1),['img1','img2'])==='11');
+  ok('optTaint: an image in a pattern’s resources and on the page is tainted',cl(base({R1:['d',{XObject:'X1',Pattern:'PT'}],PT:['d',{P1:'pat'}],pat:['d',{Resources:'R4'}],R4:['d',{XObject:'X1'}]}),['img1'])==='0');
+  const t3={FN:['d',{F1:'t3'}],t3:['d',{CharProcs:'CP'}],CP:['d',{}]};
+  ok('optTaint: a bare Type3 font in the page’s resources taints the page’s images when the resources borrow (and not otherwise)',cl(base({...t3,R1:['d',{XObject:'X1',Font:'FN'},{borrow:true}]}),['img1'])==='0'&&cl(base({...t3,R1:['d',{XObject:'X1',Font:'FN'}]}),['img1'])==='1');
+  ok('optTaint: /Thumb pointing at an image taints it; so does /Alternates',cl(base({p1:['Page',{Resources:'R1',Thumb:'img1'}]}),['img1'])==='0'&&cl(base({X1:['d',{Im1:'img1',Im2:'alt'}],alt:['Image',{}],img1:['Image',{Alternates:'AL'}],AL:['a',{'#0':'alt'}]}),['img1','alt'])==='10');
+  ok('optTaint: a soft mask with two parents taints both parents and itself',cl(base({X1:['d',{Im1:'img1',Im2:'img2'}],img1:['Image',{SMask:'sm'}],img2:['Image',{SMask:'sm'}],sm:['Image',{}]}),['img1','img2','sm'])==='000');
+  ok('optTaint: a soft mask with one parent leaves the pair clean',cl(base({img1:['Image',{SMask:'sm'}],sm:['Image',{}]}),['img1','sm'])==='11');
+  ok('optTaint: an image both drawn and used as a soft mask is tainted with its parent',cl(base({X1:['d',{Im1:'img1',Im2:'img2'}],img1:['Image',{}],img2:['Image',{SMask:'img1'}]}),['img1','img2'])==='00');
+  ok('optTaint: /P, /Pg, /Dest and /Parent back to pages stop at pages (the page’s own image stays clean)',cl(base({p1:['Page',{Resources:'R1',Annots:'AN',Parent:'P'}],AN:['a',{'#0':'a1'}],a1:['d',{P:'p1',Pg:'p1',Dest:'p1',Parent:'P'}]}),['img1'])==='1');
+  ok('optTaint: a cycle in the graph ends',cl(base({X1:['d',{Im1:'img1',F:'f1'}],f1:['Form',{Resources:'R5'}],R5:['d',{XObject:'X1'}]}),['img1'])==='1'&&cl(base({a:['d',{b:'b'}],b:['d',{a:'a'}],p1:['Page',{Resources:'R1',Annots:'a'}]}),['img1'])==='1');
+  {const s={...f1,ST:['d',{K:'se'}],se:['d',{K:'mcr'}],mcr:['d',{Type:'MCR',Stm:'f1'}],OL:['d',{First:'oi'}],oi:['d',{SE:'se'}]};
+   ok('optTaint: a structure tree whose MCR /Stm points at a form, and an outline item whose /SE reaches it, leave the form’s image clean',cl(base({...s,cat:['d',{Pages:'P',StructTreeRoot:'ST',Outlines:'OL'}]}),['img1','img2'])==='11');
+   ok('optTaint: the same links from somewhere that isn’t inert (the catalog’s /Names) taint it',cl(base({...s,cat:['d',{Pages:'P',Names:'ST'}]}),['img1','img2'])==='10');}
+  ok('optTaint: borrowed resources taint the page’s images and what they reach (a form’s image too)',cl(base({...f1,R1:['d',{XObject:'X1'},{borrow:true}]}),['img1','img2'])==='00');
+  ok('optTaint: a soft mask also listed in an appearance’s /XObject dict leaves its parent alone',cl(base({...annot,img1:['Image',{SMask:'sm'}],sm:['Image',{}],fm:['Form',{Resources:'R2'}],R2:['d',{XObject:'X2'}],X2:['d',{S:'sm'}]}),['img1','sm'])==='00');
+  ok('optTaint: an image in a second page’s own resource dict stays clean when the first page’s is tainted',cl(base({K:['a',{'#0':'p1','#1':'p2'}],...annot,fm:['Form',{Resources:'R1'}],p2:['Page',{Resources:'R9'}],R9:['d',{XObject:'X9'}],X9:['d',{I:'img9'}],img9:['Image',{}]}),['img1','img9'])==='01');}
+ // the walker
+ {const ops=s=>csOps(s),img=(k,w=300,h=300)=>({t:'img',k,w,h}),fm=(k,m,res,s)=>({t:'form',k,m,res,ops:()=>typeof s==='function'?s():ops(s)});
+  const RR=tbl=>({xo:(res,name)=>(tbl[res]||{})[name]||null,uu:1});
+  {const R=RR({pg:{F1:fm('F1',[2,0,0,2,0,0],'fr','1.5 0 0 1.5 0 0 cm 72 0 0 48 0 0 cm /ImB Do')},fr:{ImB:img('B',2400,1600)}}),W=optWalk({ops:ops('q /F1 Do Q'),res:'pg'},R);
+   ok('optWalk: a form’s /Matrix and its own cm both count (2 x 1.5 x 72 pt is 3 in: 800 ppi)',W.bad===false&&W.uses.get('B').length===1&&near(W.uses.get('B')[0][0],800)&&near(W.uses.get('B')[0][1],800)&&W.dicts.has('pg')&&W.dicts.has('fr'),[...W.uses]);}
+  {const R=RR({pg:{F1:fm('F1',null,null,'/Im1 Do'),Im1:img('i1')}}),W=optWalk({ops:ops('q 72 0 0 72 0 0 cm /F1 Do Q'),res:'pg'},R);
+   ok('optWalk: a form without resources uses its parent’s, and without a matrix draws in the caller’s space',W.bad===false&&W.uses.get('i1').length===1&&near(W.uses.get('i1')[0][0],300),[...W.uses]);}
+  {const R=RR({pg:{Im1:img('i1'),F1:fm('F1',null,null,'Q Q Q')}}),W=optWalk({ops:ops('q 72 0 0 72 0 0 cm /F1 Do /Im1 Do Q'),res:'pg'},R);
+   ok('optWalk: a Q with an empty stack inside a form doesn’t pop the caller’s state',W.uses.get('i1').length===1&&near(W.uses.get('i1')[0][0],300),[...W.uses]);}
+  {const R=RR({pg:{F1:fm('F1',null,null,'/F1 Do /Im1 Do'),Im1:img('i1')}}),W=optWalk({ops:ops('/F1 Do'),res:'pg'},R);
+   ok('optWalk: a form that draws itself is bad (cycle) and the walk ends',W.bad==='cycle');}
+  {const chain=n=>{const t={pg:{}};for(let i=1;i<=n;i++) t.pg['F'+i]=fm('F'+i,null,null,i<n?'/F'+(i+1)+' Do':'/Im1 Do');t.pg.Im1=img('i1');return RR(t);},W24=optWalk({ops:ops('/F1 Do'),res:'pg'},chain(24)),W25=optWalk({ops:ops('/F1 Do'),res:'pg'},chain(25));
+   ok('optWalk: 24 forms deep is fine, 25 is bad (depth)',W24.bad===false&&W24.uses.has('i1')&&W25.bad==='depth',[W24.bad,W25.bad]);}
+  {const R=RR({pg:{Im1:img('i1')}}),s='/Im1 Do '.repeat(10),a=optWalk({ops:ops(s),res:'pg'},R,{ops:5}),b=optWalk({ops:ops(s),res:'pg'},R,{ops:5}),c=optWalk({ops:ops(s),res:'pg'},R);
+   ok('optWalk: the operator cap is per call (two calls both go bad, a call under the cap doesn’t)',a.bad==='ops'&&b.bad==='ops'&&c.bad===false&&c.uses.get('i1').length===10);}
+  {const R=RR({pg:{Im1:img('i1')}}),W=optWalk({ops:ops('/Nope Do /PS Do BI /W 1 /H 1 /CS /G /BPC 8 ID x EI /Im1 Do /Im1 Do'),res:'pg'},R);
+   ok('optWalk: a missing name and an inline image are ignored; one image drawn twice has two uses',W.bad===false&&W.uses.size===1&&W.uses.get('i1').length===2,[...W.uses]);}
+  {const R=RR({pg:{ImP:img('p1'),F1:fm('F1',null,'fr','/ImP Do')},fr:{}}),W=optWalk({ops:ops('/F1 Do'),res:'pg'},R);
+   ok('optWalk: a name a form’s own resources lack is looked up in the page’s',W.uses.has('p1'));}
+  {const R=RR({pg:{F1:fm('F1',null,null,()=>null)}}),W=optWalk({ops:ops('/F1 Do'),res:'pg'},R),W2=optWalk({ops:null,res:'pg'},R);
+   ok('optWalk: a form that can’t be read, or a page that can’t, is bad (unreadable)',W.bad==='unreadable'&&W2.bad==='unreadable');}
+  {const R=RR({pg:{Im1:img('i1')}});R.uu=2;const W=optWalk({ops:ops('72 0 0 72 0 0 cm /Im1 Do'),res:'pg'},R);
+   ok('optWalk: the page’s UserUnit is in the resolution',near(W.uses.get('i1')[0][0],150));}
+  {const R=RR({pg:{F1:fm('F1',[2,0,0,1,0,0],'fr','72 0 0 72 0 0 cm /Im1 Do')},fr:{Im1:img('i1')}}),W=optWalk({ops:ops('0.70710678 0.70710678 -0.70710678 0.70710678 0 0 cm /F1 Do'),res:'pg'},R);
+   ok('optWalk: a form’s matrix goes before the caller’s turn, not after it (a turned page and a stretched form: 150 by 300 ppi, not 190 by 190)',near(W.uses.get('i1')[0][0],150,0.01)&&near(W.uses.get('i1')[0][1],300,0.01),[...W.uses]);}}
+ // what qualifies
+ {const jp=o=>({sof:0xC0,w:100,h:80,comps:3,prec:8,adobe:null,exif:[],icc:[],...o}),QB=o=>({subtype:'Image',w:100,h:80,bpc:8,cs:'DeviceRGB',filter:['FlateDecode'],parms:null,...o}),why=o=>{const r=optQual(o);return r.ok?'ok':r.why;};
+  const bad=(name,o)=>ok('optQual: '+name+' is left alone',why(o)!=='ok',optQual(o));
+  ok('optQual: plain 8-bit RGB, gray and ICC (N 1 and N 3) Flate qualify, with their facts',(()=>{const a=optQual(QB()),b=optQual(QB({cs:'DeviceGray'})),c=optQual(QB({cs:{icc:3}})),d=optQual(QB({cs:{icc:1}}));return a.ok&&a.kind==='flate'&&a.comps===3&&a.pred===1&&!a.gray&&!a.icc&&b.gray&&b.comps===1&&c.icc&&c.comps===3&&d.icc&&d.gray;})());
+  bad('16 bits per component',QB({bpc:16}));bad('an image mask',QB({imageMask:true,cs:'DeviceGray'}));bad('a /Mask',QB({mask:true}));bad('a /Decode',QB({decode:true}));bad('/SMaskInData',QB({smaskInData:1}));bad('/Alternates',QB({alternates:true}));
+  bad('an Indexed colour space',QB({cs:'Indexed'}));bad('DeviceCMYK',QB({cs:'DeviceCMYK'}));bad('ICCBased N 4',QB({cs:{icc:4}}));bad('two filters',QB({filter:['ASCII85Decode','FlateDecode']}));bad('LZW',QB({filter:['LZWDecode']}));bad('external data (/F)',QB({f:true}));
+  bad('more than 16384 pixels a side',QB({w:16385,h:10}));bad('more than 50 million pixels',QB({w:8000,h:7000}));
+  ok('optQual: /DecodeParms as a dict, as a one-element array, null, [null] and <</Predictor 1>> all qualify; two entries don’t',[{Predictor:1},[{Predictor:1}],null,[null],[]].every(p=>why(QB({parms:p}))==='ok')&&why(QB({parms:[null,null]}))!=='ok'&&why(QB({parms:'x'}))!=='ok');
+  ok('optQual: PNG predictors 10 to 15 with Colors, 8 bits and Columns = width qualify (pred is kept), gray too',[10,11,12,13,14,15].every(p=>{const r=optQual(QB({parms:{Predictor:p,Colors:3,BitsPerComponent:8,Columns:100}}));return r.ok&&r.pred===p;})&&optQual(QB({cs:'DeviceGray',parms:{Predictor:15,Colors:1,Columns:100}})).pred===15);
+  bad('/Predictor 15 with /Columns missing (the default 1 isn’t the width)',QB({parms:{Predictor:15,Colors:3}}));bad('/Predictor 15 with /Colors missing on RGB',QB({parms:{Predictor:15,Columns:100}}));
+  bad('TIFF predictor 2',QB({parms:{Predictor:2,Colors:3,Columns:100}}));bad('a predictor with 16 bits',QB({parms:{Predictor:15,Colors:3,Columns:100,BitsPerComponent:16}}));bad('a predictor with the wrong width',QB({parms:{Predictor:15,Colors:3,Columns:99}}));
+  const DQ=o=>QB({filter:['DCTDecode'],jpeg:jp(),...o});
+  ok('optQual: baseline, extended and progressive JPEGs qualify, and an ICC profile inside doesn’t matter',[0xC0,0xC1,0xC2].every(m=>{const r=optQual(DQ({jpeg:jp({sof:m})}));return r.ok&&r.kind==='dct'&&r.comps===3;})&&why(DQ({jpeg:jp({icc:[[2,100]]})}))==='ok');
+  bad('a lossless JPEG (SOF 3)',DQ({jpeg:jp({sof:0xC3})}));bad('a 12-bit JPEG',DQ({jpeg:jp({prec:12})}));bad('a JPEG whose width differs from the dict',DQ({jpeg:jp({w:101})}));bad('a JPEG whose height differs',DQ({jpeg:jp({h:79})}));bad('a JPEG with 4 components',DQ({jpeg:jp({comps:4})}));bad('a JPEG with 1 component under DeviceRGB',DQ({jpeg:jp({comps:1})}));bad('a DCT stream with no scan result',DQ({jpeg:null}));
+  ok('optQual: Adobe transform 0 on 3 components is left alone, transform 1 qualifies, and a gray JPEG with Adobe is fine',why(DQ({jpeg:jp({adobe:{transform:0}})}))!=='ok'&&why(DQ({jpeg:jp({adobe:{transform:1}})}))==='ok'&&why(DQ({cs:'DeviceGray',jpeg:jp({comps:1,adobe:{transform:0}})}))==='ok');
+  ok('optQual: a DCT with /DecodeParms [null] or <</Predictor 1>> qualifies; other parameters (ColorTransform) don’t',why(DQ({parms:[null]}))==='ok'&&why(DQ({parms:{Predictor:1}}))==='ok'&&why(DQ({parms:{ColorTransform:0}}))!=='ok');
+  const SM=o=>({subtype:'Image',w:50,h:40,bpc:8,cs:'DeviceGray',filter:['FlateDecode'],parms:null,...o});
+  ok('optQual: a soft mask of any size qualifies with its predictor; Matte, /Decode, a DCT mask, a non-gray mask, 16 bits, /F or a wrong predictor width leave the image alone',(()=>{const r=optQual(QB({smask:SM()})),r2=optQual(QB({smask:SM({parms:{Predictor:15,Colors:1,Columns:50}})}));return r.ok&&r.smask.pred===1&&r2.ok&&r2.smask.pred===15;})()&&[{matte:true},{decode:true},{filter:['DCTDecode']},{cs:'DeviceRGB'},{bpc:16},{f:true},{parms:{Predictor:15,Colors:1,Columns:49}}].every(o=>why(QB({smask:SM(o)}))!=='ok'));
+  ok('optQual: a soft mask beside a JPEG colour image qualifies as well',why(DQ({smask:SM()}))==='ok');
+  ok('optQual: an image with no filter and no parameters qualifies as Flate with no predictor; /DecodeParms refuses it; other filters still don’t',(()=>{const r=optQual(QB({filter:[]}));return r.ok&&r.kind==='flate'&&r.pred===1&&r.comps===3;})()&&why(QB({filter:[],parms:{Predictor:15,Colors:3,Columns:100}}))==='parameters'&&why(QB({filter:[],parms:{}}))==='parameters'&&why(QB({filter:['ASCII85Decode']}))==='filter');
+  ok('optQual: a soft mask with no filter and no parameters qualifies with pred 1; with /DecodeParms it is refused',(()=>{const r=optQual(QB({smask:SM({filter:[]})}));return r.ok&&r.smask.pred===1;})()&&why(QB({smask:SM({filter:[],parms:{Predictor:15,Colors:1,Columns:50}})}))==='soft mask parameters'&&why(DQ({smask:SM({filter:[]})}))==='ok');}
+ // PNG predictors
+ {const ref=(f,x,a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return (x-(f===0?0:f===1?a:f===2?b:f===3?((a+b)>>1):(pa<=pb&&pa<=pc?a:pb<=pc?b:c)))&255;};
+  const enc=(S,cols,comps,fs)=>{const rl=cols*comps,rows=S.length/rl,o=new Uint8Array(rows*(rl+1));for(let r=0;r<rows;r++){const f=fs[r%fs.length];o[r*(rl+1)]=f;for(let i=0;i<rl;i++){const a=i>=comps?S[r*rl+i-comps]:0,b=r?S[(r-1)*rl+i]:0,c=r&&i>=comps?S[(r-1)*rl+i-comps]:0;o[r*(rl+1)+1+i]=ref(f,S[r*rl+i],a,b,c);}}return o;};
+  let seed=12345;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed>>16&255;};
+  const same=(a,b)=>!!a&&!!b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+  for(const comps of [1,3]){const cols=17,rows=9,S=new Uint8Array(cols*comps*rows).map((_,i)=>i%7===0?rnd():(i*3+rnd()%5)&255);
+   for(const f of [0,1,2,3,4]) ok('pngUnpredict: filter '+f+', '+(comps===1?'gray':'RGB')+', gives the samples back',same(pngUnpredict(enc(S,cols,comps,[f]),cols,comps),S));
+   ok('pngUnpredict: rows that cycle through all five filters, '+(comps===1?'gray':'RGB'),same(pngUnpredict(enc(S,cols,comps,[0,4,2,3,1]),cols,comps),S));}
+  ok('pngUnpredict: a Paeth row after a None row (only b: 3 over 5 is 8), and a Paeth row with equal distances',J([...pngUnpredict(new Uint8Array([0,5,4,3]),1,1)])==='[5,8]'&&(()=>{const S=new Uint8Array([10,20,15,30,5,25]);return same(pngUnpredict(enc(S,2,1,[4]),2,1),S);})());
+  ok('pngUnpredict: a bad filter byte (5) is null, a length that isn’t whole rows is null, empty is null',pngUnpredict(new Uint8Array([5,1,2]),2,1)===null&&pngUnpredict(new Uint8Array([0,1,2,3]),2,1)===null&&pngUnpredict(new Uint8Array(0),2,1)===null);
+  {const S=new Uint8Array(40*3*12).map(()=>rnd()),P=pngPredict(S,40,3);
+   ok('pngPredict: round-trips through pngUnpredict (random RGB)',same(pngUnpredict(P,40,3),S)&&P.length===12*(40*3+1));
+   const S1=new Uint8Array(30*20).map((_,i)=>(i%30)*3+(i/30|0)*2);
+   ok('pngPredict: round-trips a smooth gray picture, and picks a prediction filter, not None, for it',same(pngUnpredict(pngPredict(S1,30,1),30,1),S1)&&pngPredict(S1,30,1)[0]!==0);
+   const ramp=new Uint8Array([10,11,12,13,14,15,16,17]);
+   ok('pngPredict: a ramp row picks Sub (1)',pngPredict(ramp,8,1)[0]===1,[...pngPredict(ramp,8,1)]);
+   const down=new Uint8Array([10,9,8,7,6,5,4,3]);
+   ok('pngPredict: a row whose residuals are -1 (255 as bytes) picks by the signed sum (Sub, 17), not the unsigned one (None would win)',pngPredict(down,8,1)[0]===1&&J([...pngPredict(down,8,1)].slice(1))==='[10,255,255,255,255,255,255,255]',[...pngPredict(down,8,1)]);
+   ok('pngPredict: a flat row picks None (the first of equal sums wins); a length that isn’t whole rows is null',pngPredict(new Uint8Array([0,0,0,0]),4,1)[0]===0&&pngPredict(new Uint8Array(0),4,1)===null&&pngPredict(new Uint8Array(5),4,1)===null);}}
+ // the JPEG scanner on hand-made files
+ {const seg=(m,data)=>[0xFF,m,(data.length+2)>>8,(data.length+2)&255,...data],str=s=>[...s].map(c=>c.charCodeAt(0));
+  const sof=(m,prec,h,w,n)=>seg(m,[prec,h>>8,h&255,w>>8,w&255,n,...[...Array(n)].flatMap((_,i)=>[i+1,0x11,0])]);
+  const EXIF=seg(0xE1,[...str('Exif\0\0'),77,77,0,42,0,0,0,8,0,0]),XMP=seg(0xE1,str('http://ns.adobe.com/xap/1.0/\0<x/>')),JFIF=seg(0xE0,str('JFIF\0\x01\x01\0\0\x01\0\x01\0\0')),ICC=(i,n,len)=>seg(0xE2,[...str('ICC_PROFILE\0'),i,n,...new Array(len).fill(7)]),ADOBE=t=>seg(0xEE,[...str('Adobe'),0,100,0,0,0,0,t]),MPF=seg(0xE2,str('MPF\0abcdef'));
+  const SCAN=[0xFF,0xDA,0,8,1,1,0,0,63,0,0x12,0x34,0xFF,0x00,0xFF,0xD0,0x56,0xFF,0xD9];
+  const mk=(...ss)=>new Uint8Array([0xFF,0xD8,...ss.flat(),...SCAN]),eq=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+  const j1=mk(JFIF,EXIF,XMP,ICC(1,1,10),ADOBE(1),sof(0xC0,8,300,400,3)),s1=jpegScan(j1);
+  ok('jpegScan: size, components, precision, the SOF marker, Exif, ICC and Adobe, each with its segment range',s1&&s1.sof===0xC0&&s1.w===400&&s1.h===300&&s1.comps===3&&s1.prec===8&&s1.exif.length===1&&s1.icc.length===1&&s1.adobe.transform===1&&j1[s1.exif[0][0]]===0xFF&&j1[s1.exif[0][0]+1]===0xE1&&s1.exif[0][1]-s1.exif[0][0]===EXIF.length&&s1.icc[0][1]-s1.icc[0][0]===ICC(1,1,10).length,s1);
+  ok('jpegScan: a progressive file (SOF2), a gray one, a 12-bit one and Adobe transform 0',jpegScan(mk(sof(0xC2,8,10,20,3))).sof===0xC2&&jpegScan(mk(sof(0xC0,8,10,20,1))).comps===1&&jpegScan(mk(sof(0xC1,12,10,20,3))).prec===12&&jpegScan(mk(ADOBE(0),sof(0xC0,8,10,20,3))).adobe.transform===0&&jpegScan(mk(sof(0xC0,8,10,20,3))).adobe===null);
+  ok('jpegScan: a DHT (0xC4) isn’t a frame header; a file with no frame header, a truncated one and a non-JPEG are null',jpegScan(mk(seg(0xC4,[0,1,2,3]),sof(0xC0,8,1,2,3))).sof===0xC0&&jpegScan(mk(JFIF))===null&&jpegScan(j1.subarray(0,30))===null&&jpegScan(new Uint8Array([1,2,3,4,5]))===null&&jpegScan(new Uint8Array(0))===null);
+  ok('jpegScan: a frame header of height 0 (a DNL file) says h 0',jpegScan(mk(sof(0xC0,8,0,20,3))).h===0);
+  const f1=new Uint8Array([0xFF,0xD8,0xFF,0xFF,0xFF,...EXIF.slice(1),...sof(0xC0,8,5,6,3),...SCAN]),sf=jpegScan(f1);
+  ok('jpegScan: fill bytes before a marker are skipped (the segment starts at the last 0xFF)',sf&&sf.exif.length===1&&sf.w===6&&sf.h===5&&f1[sf.exif[0][0]]===0xFF&&f1[sf.exif[0][0]+1]===0xE1);
+  const b1=jpegBare(j1),sb=jpegScan(b1);
+  ok('jpegBare: drops the Exif APP1 and the ICC APP2, keeps APP0, the XMP APP1 and Adobe, and the frame header is the same',sb&&sb.exif.length===0&&sb.icc.length===0&&sb.w===400&&sb.h===300&&sb.adobe.transform===1&&b1.length===j1.length-EXIF.length-ICC(1,1,10).length&&eq(mk(JFIF,XMP,ADOBE(1),sof(0xC0,8,300,400,3)),b1),[b1.length,j1.length]);
+  ok('jpegBare: the scan, with its restart markers and 0xFF00 stuffing, is copied byte for byte',eq(b1.subarray(b1.length-SCAN.length),new Uint8Array(SCAN)));
+  const big=mk(ICC(1,2,60000),ICC(2,2,5000),sof(0xC0,8,7,8,3)),sg=jpegScan(big);
+  ok('jpegBare: a profile in two APP2 chunks goes entirely',sg.icc.length===2&&eq(jpegBare(big),mk(sof(0xC0,8,7,8,3))));
+  ok('jpegBare: other APP2 segments (MPF) stay',eq(jpegBare(mk(MPF,EXIF,sof(0xC0,8,7,8,3))),mk(MPF,sof(0xC0,8,7,8,3))));
+  ok('jpegBare: with nothing to drop it returns the very same bytes; a non-JPEG too',(()=>{const j=mk(JFIF,sof(0xC0,8,7,8,3)),x=new Uint8Array([1,2,3]);return jpegBare(j)===j&&jpegBare(x)===x;})());
+  const bf=jpegBare(f1);
+  ok('jpegBare: with fill bytes before the dropped segment the file stays valid and loses the Exif',jpegScan(bf)&&jpegScan(bf).exif.length===0&&jpegScan(bf).w===6);}
+ // on real files
+ if(dir){
+  const fs=require('fs'),path=require('path'),zlib=require('zlib'),rd=f=>new Uint8Array(fs.readFileSync(path.join(dir,f))),same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+  const idat=f=>{const b=rd(f),parts=[];for(let i=8;i<b.length;){const n=(b[i]<<24|b[i+1]<<16|b[i+2]<<8|b[i+3])>>>0,t=String.fromCharCode(b[i+4],b[i+5],b[i+6],b[i+7]);if(t==='IDAT') parts.push(Buffer.from(b.subarray(i+8,i+8+n)));i+=12+n;}return new Uint8Array(zlib.inflateSync(Buffer.concat(parts)));};
+  for(const [nm,comps] of [['gray',1],['rgb',3]]){const raw=idat('dl-'+nm+'.png'),filt=new Set();for(let r=0;r<48;r++) filt.add(raw[r*(64*comps+1)]);
+   ok('pngUnpredict: a real encoder’s '+nm+' PNG (several different filters among its rows) gives the raw samples back',filt.size>1&&same(pngUnpredict(raw,64,comps),rd('dl-'+nm+'.raw')),[...filt]);}
+  const s6=jpegScan(rd('orient6.jpg')),sc=jpegScan(rd('cmyk.jpg')),si=jpegScan(rd('dl-icc.jpg')),sx=jpegScan(rd('dl-exifxmp.jpg')),sr=jpegScan(rd('dl-rst.jpg'));
+  ok('jpegScan on real files: orient6.jpg has Exif, gray.jpg one component, cmyk.jpg four with Adobe, prog.jpg SOF 2, a Pillow JPEG with an sRGB profile has ICC',s6.exif.length===1&&s6.w===400&&s6.h===300&&s6.comps===3&&jpegScan(rd('gray.jpg')).comps===1&&sc.comps===4&&!!sc.adobe&&jpegScan(rd('prog.jpg')).sof===0xC2&&si.icc.length>=1&&si.exif.length===0,[s6,sc,si]);
+  ok('jpegBare on real files: the Exif goes and the XMP and APP0 stay; the ICC goes; the size is the same',(()=>{const b=jpegBare(rd('dl-exifxmp.jpg')),t=Buffer.from(b).toString('latin1'),s=jpegScan(b),ib=jpegBare(rd('dl-icc.jpg')),is=jpegScan(ib);return sx.exif.length===1&&s.exif.length===0&&t.includes('ns.adobe.com/xap/1.0/')&&t.includes('JFIF')&&s.w===sx.w&&s.h===sx.h&&is.icc.length===0&&is.w===si.w&&ib.length<rd('dl-icc.jpg').length;})());
+  ok('jpegBare on a Pillow JPEG with restart markers: with an Exif segment spliced in and dropped again, the file is the one it was',(()=>{const o=rd('dl-rst.jpg'),ex=[0xFF,0xE1,0,16,...[...'Exif\0\0'].map(c=>c.charCodeAt(0)),77,77,0,42,0,0,0,8],w=new Uint8Array([...o.subarray(0,2),...ex,...o.subarray(2)]);return sr.w===64&&jpegScan(w).exif.length===1&&same(jpegBare(w),o)&&Buffer.from(o).includes(Buffer.from([0xFF,0xD0]));})());
+ }else SKIP('download options on real files: Pillow');
+}
+ok('the tour’s Export page has a step on Download options right after the Ctrl+E step: the arrow beside Download PDF, shrinking pictures, Ctrl+Shift+E, in WinAnsi (v1.8.0)',(e=>{const a=e.findIndex(x=>/Ctrl\+E/.test(x)),m=e.findIndex(x=>/Download options/.test(x));return a>=0&&m===a+1&&/arrow beside Download PDF/.test(e[m])&&/shrink the pictures/.test(e[m])&&/Ctrl\+Shift\+E/.test(e[m])&&tourText(e[m])===e[m];})(TOUR_PAGES.find(p=>p.p==='export').s));
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
   edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
