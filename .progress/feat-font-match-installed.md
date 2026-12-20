@@ -255,7 +255,14 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 ## Next step
 
-Opus review (main session).
+Review round 1 (the checklist below): group A first, then B, then C. The decisions are in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv171_r1_fixes.md; the review itself is C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/v171_review.json.
+
+## Review round 1 (the Opus review of 5891fd0)
+
+- [ ] **Group A: the engine.** R1: fmInstTop keeps a tie's losers as `alts` on a new winner object; V7 tries the alternates' ps against the same bytes and takes the matching one's identity (unit rows; a Bahnschrift check in the real-fonts section, skipped when absent). R2: a pure `fmInstSrc(it)` (local() by `fd.postscriptName`, then the full name; escaped), used by instSearch; `n` unchanged (unit rows; a Microsoft Himalaya check, skipped when absent). R10: the stub's injection-shaped name with its own URL, never fetched. R13: text-and-fonts.md's sfFaceFor sentence, ties and the source.
+- [ ] **Group B: the group and the pick.** R3: Stop while asking is a cancel (checked after queryLocalFonts and after the permissions query). R4: the pick toast's size sentence over 4 MB. R7: live() before the add; a close during the add still toasts. R8: fmPickInst's finally (the error still reaches Feedback.caught). R9: a failed search says "The search couldn’t finish." and keeps what was shown. R12: instNames on the rows fmDraw draws. Stub-page checks for each.
+- [ ] **Group C: reports, tests and docs.** R5: the reports check with a raw FbErr entry and the prefill. R6: hosting.md's sentence. R11: the fbScrub order row. The round's docs (decisions.md as Claude's choices, status.md, text-and-fonts.md, feedback.md).
+- [ ] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
 
 ## Gotchas
 - 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
