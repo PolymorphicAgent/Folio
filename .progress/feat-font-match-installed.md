@@ -229,7 +229,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 - [x] 1b The engine: `res.P` in go(); the probe face; `FontMatch.searchInstalled` (loader with lookahead, delay, escaping and caught rejections; `instHas`; scoring as it goes with `fmInstTop` and deletes; Stop; liveness; V7 with `sfFaceFor` and `fmInstOk`); `FontMatch.inst`, `instShown`, `instDrop`, the pruning and reset(); `Feedback.fonts` with env, fbDetails, FbErr.add, the prefill and caught; the hooks and `instRun`
 - [x] 2a The group: the closure's state and state-driven fmDraw (V2), the click (V3), installed rows (V8), Search again, the picking flag, `UserFonts.add`'s `{quiet}` and return value, `FontMatch.pickInstalled`, `instShown` on show and close, CSS after `.fp-fm`'s rules. Screenshots (searching, with `instDelay`; the result with an installed row; the not-allowed line) at 1400 px and 2560 px wide.
 - [x] 2b Browser checks (V15), mkfontmatch.py's georgia fixture, the stub pages and their bytes (fsType patched; glyf renamed CFF2)
-- [ ] 3 Tour (V16), docs (V17), the flaky check (V20), suites (unit, server, browser mode 3; testing.md's counts and the search time)
+- [x] 3 Tour (V16), docs (V17), the flaky check (V20), suites (unit, server, browser mode 3; testing.md's counts and the search time)
 
 ## Done
 
@@ -242,6 +242,8 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 - **2b:** tests/browser/mkfontmatch.py makes fm-georgia.pdf (georgia.ttf). smoke.js: the pFM checks (section "Installed fonts (v1.7.1): the Closest match group's search", before `await pFM.close()`; order 1 real fonts + pick + save, 9 reports, Georgia record removed, 6 Stop, 8 gen, 7 closing, coverage, collection) and the stub-page section right after pFM.close() (no queryLocalFonts, not granted, refused, stub faces with a fsType 2 Georgia, a Verdana with glyf renamed CFF2, a duplicate Georgia, Constantia, Bad"Name; bytes served at /__fim/). All variables are `fim`-prefixed (`fi` alone is taken in the file). Screenshots (SHOT): font-match-inst-idle/searching/result/result-wide/not-allowed/not-allowed-wide/stubs.png. Search time: about 2.5 to 3.8 s for 474 faces (first queryLocalFonts of the boot included). Each check seen failing against a mutated source: kill() a no-op (faces, pick, Stop, gen, closing, stubs rows fail), alive() without gen or live (gen, closing fail), fmInstOk always true (stubs left/first fail). The width-test-alone coverage failure is shown inside the check (the `naive` column says Arial has 中).
 
 - **2b run:** part 2 passes in both modes (mode 3: 923 passed, 0 failed; mode 5: 923 passed, 0 failed). The search of 474 faces took 12.9 s (mode 3) and 11.3 s (mode 5) while the other lane ran its suites (2.5 to 3.8 s alone).
+
+- **3:** tour step (V16) with its unit row; docs (V17: roadmap, decisions, status, hosting, text-and-fonts, feedback, model, extending, files, testing, README); V20's flaky check (toast read first). Suites at this commit: unit 1056 passed; server 64; browser mode 3 1839 passed, 0 failed in 1753 s (installed search 3429 ms); part 3 mode 5 279 passed (part 2 mode 5 passed at 2b). testing.md's counts are 1056 and 1839. No change to Claude's choices beyond V1 to V20; the docs say the decisions.md entries are Claude's.
 
 ## Next step
 
