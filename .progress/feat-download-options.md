@@ -246,7 +246,7 @@ Suites at 38cd483: unit 1163 passed, server 64 passed, browser mode 3 1891 passe
 
 ## Next step
 
-Opus re-review of the fix round (main session)
+Review round 4: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r4_fixes.md (the decisions for the re-review of round 3; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r3_rereview.json), group A, then the suites (both browser modes: this is meant to be the release run). Tick the checklist below as each part lands.
 
 ## Review round 1 (the Opus review of 38c1e65)
 
@@ -264,6 +264,11 @@ Opus re-review of the fix round (main session)
 
 - [x] **Group A: the optimizer, its rows and the round's docs.** R1: smIn checks every soft-mask group against its own resources (a group whose resources have no /XObject borrows the page's pictures in pdfium); dl-taint.pdf's page 16 and its row, shown failing with 4ca5061's optimize.js. R2: drawsMissing follows every nested form, with its own resources or its parent's (a form whose resources have no /XObject borrows); page 17 and its row, shown failing with 4ca5061's optimize.js; pages 16 and 17 rendered in pypdfium2 as a fixture check. R3: round 2's checklist line for R1 says the slowed-open check was not run. R4: testing.md's row count for the three sections. R5: testing.md's FOLIO_PDFJS=5 line pairs runs from one commit. Docs: drawsMissing's and smIn's comments, pdf-output.md's taint paragraph (how pdfium and PDF.js find a drawn name), decisions.md's soft-mask clause, D4.3's mark, mkimgs.py's cases 16 and 17, testing.md (17 pages).
 - [x] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
+
+## Review round 4 (the Opus re-review of round 3, 48dc854)
+
+- [ ] **Group A: the optimizer, its row and the round's docs.** R1: drawsMissing checks a form without resources in each context it is drawn from (`seen` keyed by the form and the resources it is checked with); dl-taint.pdf's page 18 and its row, shown failing with 48dc854's optimize.js; page 18 rendered in pypdfium2 as a fixture check. R2: `doNames` reads each stream's drawn names once per download; a scratch measurement. R3: testing.md's Time line pairs the 1867 s run with 3e1e4f3. R4: decisions.md's soft-mask clause follows the model. Docs: drawsMissing's comment, pdf-output.md, testing.md (18 pages, 76 rows), mkimgs.py, this note.
+- [ ] **Suites:** unit, server, and the full browser suite in mode 3 and mode 5 side by side (the release run); counts and times in testing.md and Done.
 
 ## Gotchas
 
