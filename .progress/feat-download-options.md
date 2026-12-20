@@ -222,6 +222,12 @@ Review round 1, group B: R3 a row in step 2c's section (dl-prot.pdf opened throu
 
 Review round 1 suites at 41a6d93: unit 1163 passed, server 64 passed, browser mode 3 1888 passed, 0 failed, 1847 s (FOLIO_TIMEOUT=3000). testing.md's Unit, Browser and Time lines updated. Mode 5 at the release.
 
+## Done (round 2, group A)
+
+- R1: dopOpen waits for a changed docId, not Home, docName===name; the second-pass row also checks docName. Shown failing with 38c1e65's optimize.js (part 3: 5 failed). The slowed-open scratch check was not run: the new wait cannot be true for the old document (docName differs), so the old dopOpen's race is closed by construction.
+- R2: smIn/annSm in optimize.js (a page reaching a resource-less soft-mask group borrows); dl-taint.pdf page 15 and its row; shown failing with 37a0145's optimize.js (352 passed, 1 failed: Im15 150 by 150). Part 3 with the fix: 353 passed, 0 failed.
+- R3: drawsMissing comment, pdf-output.md, mkimgs case 14 comment and the row name reworded.
+
 ## Next step
 
 Review round 2: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r2_fixes.md (the decisions for the re-review of round 1; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r1_rereview.json), group A first, then group B, then the suites. Tick the checklist below as each part lands.
@@ -234,7 +240,7 @@ Review round 2: work through C:/Users/peter/.claude/projects/C--Users-peter-Docu
 
 ## Review round 2 (the Opus re-review of round 1, 37a0145)
 
-- [ ] **Group A: the optimizer and its rows.** R1: dopOpen waits for the new document (docId changed, not Home, docName), and the second-pass row checks it is downloading dop-raw.pdf; shown failing with 38c1e65's optimize.js, and the guard shown waiting under a slowed open. R2: a page that reaches a soft-mask group without /Resources (set in its own, a form's, an appearance's, a pattern's or a Type3 font's ExtGState) borrows, because pdfium reads that group with the page's resources; dl-taint.pdf's page 15 and its row, shown failing with 37a0145's optimize.js. R3: the drawsMissing comment, pdf-output.md, mkimgs.py's case 14 and its row name say the nested-form taint is a conservative choice (the viewers draw nothing there; PDF 1.1's rule reads the page's resources).
+- [x] **Group A: the optimizer and its rows.** R1: dopOpen waits for the new document (docId changed, not Home, docName), and the second-pass row checks it is downloading dop-raw.pdf; shown failing with 38c1e65's optimize.js, and the guard shown waiting under a slowed open. R2: a page that reaches a soft-mask group without /Resources (set in its own, a form's, an appearance's, a pattern's or a Type3 font's ExtGState) borrows, because pdfium reads that group with the page's resources; dl-taint.pdf's page 15 and its row, shown failing with 37a0145's optimize.js. R3: the drawsMissing comment, pdf-output.md, mkimgs.py's case 14 and its row name say the nested-form taint is a conservative choice (the viewers draw nothing there; PDF 1.1's rule reads the page's resources).
 - [ ] **Group B: docs.** R4: D4.8 and D4.3 marked as changed in review; decisions.md's v1.8.0 line gets the unfiltered-picture and soft-mask clauses. R5: files.md, extending.md and pdf-output.md say Original builds through save.js's make with Out.dl unset, and Out.dl is set only in Dl.build. R6: testing.md's v1.8.0 section times measured again.
 - [ ] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
 

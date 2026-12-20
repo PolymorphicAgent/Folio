@@ -186,7 +186,7 @@ def big(path):
 
 
 def taint(path):
-    """Fourteen pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
+    """Fifteen pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
     pdf = pikepdf.new(); jb = jpeg(noise_rgb(1200, 800, 6), 60)
     IM = lambda: dct(pdf, 1200, 800, jb)
     one = lambda nm, x=72, y=600: b'q 72 0 0 72 %d %d cm /%s Do Q\n' % (x, y, nm.encode())
@@ -235,9 +235,14 @@ def taint(path):
     g13 = form(pdf, b'612 0 0 792 0 0 cm /Im13 Do', [0, 0, 612, 792], Group=Dictionary(S=Name.Transparency, CS=Name.DeviceRGB))
     gs = Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=g13))
     page(Dictionary(XObject=Dictionary(Im13=IM()), ExtGState=Dictionary(GS1=gs)), one('Im13') + b'q /GS1 gs 0.5 g 0 0 612 792 re f Q\n')
-    # 14 an appearance whose own /Resources hold a form without /Resources; that form draws the page's image name at 5 in
+    # 14 an appearance whose own /Resources hold a form without /Resources; that form draws the page's image name at 5 in (PDF.js and pdfium draw nothing there; viewers that follow PDF 1.1's rule draw the page's image)
     f14 = form(pdf, big5('Im14'), [0, 0, 360, 360])
     pg = page(xo(Im14=IM()), one('Im14')); annots(pg, stamp(pdf, [72, 100, 432, 460], form(pdf, b'/Fm14 Do', [0, 0, 360, 360], res=xo(Fm14=f14))))
+    # 15 a form whose own ExtGState sets a luminosity soft mask; the mask's group has no /Resources and draws /Im15 (pdfium reads it with the page's resources)
+    g15 = form(pdf, b'612 0 0 792 0 0 cm /Im15 Do', [0, 0, 612, 792], Group=Dictionary(S=Name.Transparency, CS=Name.DeviceRGB))
+    gs15 = Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=g15))
+    f15 = form(pdf, b'q /GS1 gs 0.5 g 0 0 612 792 re f Q', [0, 0, 612, 792], res=Dictionary(ExtGState=Dictionary(GS1=gs15)))
+    page(Dictionary(XObject=Dictionary(Im15=IM(), Fm15=f15)), one('Im15') + b'/Fm15 Do\n')
     pdf.save(path, compress_streams=False)
 
 

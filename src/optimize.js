@@ -504,7 +504,9 @@ const Shrink={
     };
     /* ---- which resource dicts borrow (D4.3) ---- */
     /* Does the stream draw a name its own resources lack (so a viewer finds it in the resources in effect where the stream is
-       used)? A form it draws that has no /Resources of its own is read with the same resources, as pdfium does. */
+       used)? A form it draws that has no /Resources of its own is checked with the same resources. PDF.js and pdfium read such a
+       form with its parent's resources and draw nothing for a name missing there, but PDF 1.1's rule reads the page's, so Folio
+       counts the name as borrowed, to be safe. */
     const drawsMissing=(st,own,depth=0,seen=new Set())=>{
       const t=readStream(st);
       if(t==null) return true;
@@ -566,8 +568,50 @@ const Shrink={
     const ids=new Map();let nid=0;
     const idOf=h=>{if(h instanceof PDFRef) return h.tag;let k=ids.get(h);if(!k){k='d'+(++nid);ids.set(h,k);}return k;};
     const isH=v=>v instanceof PDFRef||v instanceof PDFDict||v instanceof PDFArray||v instanceof PDFStream;
+    /* pdfium reads a soft-mask group with no /Resources with the PAGE's resources, wherever the gs is set (PDF.js reads it with
+       the resources where the gs is set, which patFont covers). So a page that reaches such a group, through its own resources,
+       a form's, a pattern's, a Type3 font's or another soft-mask group's, borrows. Memoized per dict; a cycle ends as false. */
+    const smMemo=new Map();
+    const smIn=(res,depth=0)=>{
+      if(!(res instanceof PDFDict)) return false;
+      if(smMemo.has(res)) return smMemo.get(res);
+      if(depth>=24) return true;
+      smMemo.set(res,false);
+      let hit=false;
+      const sub=r=>{if(!hit){const v=L(r);if(v instanceof PDFDict&&smIn(v,depth+1)) hit=true;}};
+      const gss=L(res.get(pNm('ExtGState')));
+      if(gss instanceof PDFDict) for(const [,r] of gss.entries()){
+        if(hit) break;
+        const g=L(r),sm=g instanceof PDFDict?L(g.get(pNm('SMask'))):null,G=sm instanceof PDFDict?L(sm.get(pNm('G'))):null;
+        if(!(G instanceof PDFStream)) continue;
+        if(!G.dict.has(pNm('Resources'))){if(drawsMissing(G,null)) hit=true;}
+        else sub(G.dict.get(pNm('Resources')));
+      }
+      const xo=L(res.get(pNm('XObject')));
+      if(xo instanceof PDFDict) for(const [,r] of xo.entries()){const f=L(r);if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form') sub(f.dict.get(pNm('Resources')));}
+      const pats=L(res.get(pNm('Pattern')));
+      if(pats instanceof PDFDict) for(const [,r] of pats.entries()){const p=L(r);if(p instanceof PDFStream) sub(p.dict.get(pNm('Resources')));}
+      const fonts=L(res.get(pNm('Font')));
+      if(fonts instanceof PDFDict) for(const [,r] of fonts.entries()){const f=L(r);if(f instanceof PDFDict&&nm(f.get(pNm('Subtype')))==='Type3') sub(f.get(pNm('Resources')));}
+      smMemo.set(res,hit);
+      return hit;
+    };
+    const annSm=pg=>{
+      const A=L(pg.node.get(pNm('Annots')));
+      if(!(A instanceof PDFArray)) return false;
+      for(const r of A.asArray()){
+        const a=L(r),ap=a instanceof PDFDict?L(a.get(pNm('AP'))):null;
+        if(!(ap instanceof PDFDict)) continue;
+        for(const k of ['N','R','D']){
+          const v=L(ap.get(pNm(k)));
+          const list=v instanceof PDFStream?[v]:v instanceof PDFDict?[...v.entries()].map(([,x])=>L(x)).filter(x=>x instanceof PDFStream):[];
+          for(const s of list) if(smIn(L(s.dict.get(pNm('Resources'))))) return true;
+        }
+      }
+      return false;
+    };
     const annB=new Set();
-    for(const pg of pages){const r=resRaw(pg);if(r!==undefined&&isH(r)&&annotBorrows(pg)) annB.add(idOf(r));}
+    for(const pg of pages){const r=resRaw(pg);if(r!==undefined&&isH(r)&&(annotBorrows(pg)||smIn(L(r))||annSm(pg))) annB.add(idOf(r));}
     const looks=new Map();
     const look=h=>{
       const o=h instanceof PDFRef?L(h):h;
