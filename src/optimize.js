@@ -470,7 +470,7 @@ Settings.more.unshift(({sec,note,tog,fld})=>{
   const sel=h('select',{class:'field','aria-label':'Compression'},...Object.entries(DL_NAMES).map(([v,l])=>h('option',{value:v,selected:v===Dl.preset()},l)));
   sel.addEventListener('change',()=>Prefs.set('dlPreset',sel.value));
   return sec('Downloads',fld('Compression',sel),tog('Ask before downloading',Prefs.get('dlAsk',false)===true,v=>Prefs.set('dlAsk',v)),
-    note('Download options (Ctrl+Shift+E, or the arrow beside Download PDF in Export) sets Custom and shows how big a download will be.'));
+    note('Set Custom’s resolution and quality, and check how big a download will be, in Download options (Ctrl+Shift+E, or the arrow beside Download PDF in Export).'));
 });
 /* ===== The optimizer: a stage of the writer that shrinks the pictures of the file being made (D4) ===== */
 const Shrink={
