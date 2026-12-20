@@ -2084,6 +2084,7 @@ LATER.push((async()=>{
   ok('jpegBare on a Pillow JPEG with restart markers: with an Exif segment spliced in and dropped again, the file is the one it was',(()=>{const o=rd('dl-rst.jpg'),ex=[0xFF,0xE1,0,16,...[...'Exif\0\0'].map(c=>c.charCodeAt(0)),77,77,0,42,0,0,0,8],w=new Uint8Array([...o.subarray(0,2),...ex,...o.subarray(2)]);return sr.w===64&&jpegScan(w).exif.length===1&&same(jpegBare(w),o)&&Buffer.from(o).includes(Buffer.from([0xFF,0xD0]));})());
  }else SKIP('download options on real files: Pillow');
 }
+ok('the tour’s Export page has a step on Download options right after the Ctrl+E step: the arrow beside Download PDF, shrinking pictures, Ctrl+Shift+E, in WinAnsi (v1.8.0)',(e=>{const a=e.findIndex(x=>/Ctrl\+E/.test(x)),m=e.findIndex(x=>/Download options/.test(x));return a>=0&&m===a+1&&/arrow beside Download PDF/.test(e[m])&&/shrink the pictures/.test(e[m])&&/Ctrl\+Shift\+E/.test(e[m])&&tourText(e[m])===e[m];})(TOUR_PAGES.find(p=>p.p==='export').s));
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
   edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
