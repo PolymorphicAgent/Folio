@@ -10832,9 +10832,10 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await dop1.keyboard.press('Escape');await dop1.waitForTimeout(200);
   ok('the arrow beside Download PDF lists Download PDF (Ctrl+E) and Download options… (Ctrl+Shift+E)',dopMn.length===2&&/^Download PDF.*Ctrl\+E$/.test(dopMn[0])&&/^Download options….*Ctrl\+Shift\+E$/.test(dopMn[1]),dopMn);
   /* the main part downloads with no dialog */
+  const dopDirty=await dope(()=>{__f.Lib.setAuto(false);__f.History.push('Dirty');__f.markDirty();return __f.App.dirty;});
   const [dopD]=await Promise.all([dop1.waitForEvent('download',{timeout:30000}),dop1.click('#strip .split[data-split="download"] .main')]);
   const dopF=path.join(D7,'dop-main.pdf');await dopD.saveAs(dopF);await dop1.waitForTimeout(200);
-  ok('a click on the Download PDF main part downloads a PDF with no dialog and clears the unsaved mark',fs.statSync(dopF).size>500&&fs.readFileSync(dopF).slice(0,5).toString()==='%PDF-'&&!(await dope(()=>!!document.querySelector('.dlg'))));
+  ok('a click on the Download PDF main part downloads a PDF with no dialog and clears the unsaved mark',dopDirty===true&&fs.statSync(dopF).size>500&&fs.readFileSync(dopF).slice(0,5).toString()==='%PDF-'&&!(await dope(()=>!!document.querySelector('.dlg')))&&(await dope(()=>__f.App.dirty))===false,dopDirty);
   /* Out.make gets the kind; a stage runs only with options, in order, and reads outPages */
   const dopMk=await dope(async()=>{
     const F=__f,o0=F.Out.save,seen=[];
@@ -10869,6 +10870,19 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
     return got;
   });
   ok('Ctrl+Shift+E and Docs.download(id,{ask:true}) call Out.save({ask:true})',JSON.stringify(dopKey)==='["{\\"ask\\":true}","{\\"ask\\":true}"]',dopKey);
+  const dopTabMn=await dope(async()=>{
+    const F=__f,s0=F.Out.save,got=[];
+    F.Out.save=async function(o){got.push(o?JSON.stringify(o):null);};
+    try{
+      F.Docs.menu(F.App.docId,{x:200,y:200});
+      await new Promise(r=>setTimeout(r,200));
+      const b=[...document.querySelectorAll('.menu button')].find(x=>/^Download options/.test(x.textContent.trim()));
+      if(b) b.click();
+      await new Promise(r=>setTimeout(r,200));
+    }finally{F.Out.save=s0;}
+    return got;
+  });
+  ok('the tab menu\u2019s Download options\u2026 calls Out.save({ask:true})',JSON.stringify(dopTabMn)==='["{\\"ask\\":true}"]',dopTabMn);
   /* the shortcut sheet has its row once */
   await dope(()=>__f.Help.open());await dop1.waitForSelector('.dlg');await dop1.waitForTimeout(300);
   const dopHelp=await dope(()=>[...document.querySelectorAll('.dlg.ks .ks-row, .dlg .ks-row')].map(r=>r.textContent.replace(/\s+/g,' ').trim()).filter(t=>/Download/.test(t)));
@@ -10922,7 +10936,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const dopA1=dopBy(dopFB,'p0:/ImA'),dopB1=dopBy(dopFB,'p1:/ImB');
   ok('Balanced: the picture used at 3 in and at 1 in becomes 450 by 300 (the largest use decides: 150 dpi at 3 in), through its first use and its second',
     dopA1.length===1&&dopA1[0][13].filter(w=>w==='p0:/ImA').length===2&&dopWH(dopA1[0],450,300),dopA1.map(r=>r.slice(0,4)));
-  ok('Balanced: a picture only inside a form with a /Matrix of 2 and a cm of 1.5 (3 in) becomes 450 by 300, although a structure element and an outline item point at the form',
+  ok('Balanced: a picture only inside a form with a /Matrix of 2 and a cm of 1.5 (3 in) becomes 450 by 300, although a structure element points at the form',
     dopB1.length===1&&dopWH(dopB1[0],450,300),dopB1.map(r=>r.slice(0,4)));
   ok('Balanced: JPEG quality 75 (the first quantization table sums to 1858) and the DCT filter stay',dopA1[0]&&dopA1[0][3]==='/DCTDecode'&&dopA1[0][12]===1858,dopA1[0]&&dopA1[0].slice(3,5).concat(dopA1[0][12]));
   const dopIm=n=>dopBy(dopFB,'p2:/Im'+n)[0];
@@ -10962,8 +10976,8 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const dopS2=await dopDl('dop-small2.pdf'),dopFS2=dopQ(dopS2.f);
   const dopTo=dopBy(dopFS2,'p4:/ImT')[0];
   ok('Small: a page inserted from another PDF gets its picture shrunk (2400 by 1600 at 2 in becomes 200 by 133) and its thumbnail dropped',dopWH(dopTo,200,133)&&!(dopFS2.impg||[])[4]?.thumb,[dopTo&&dopTo.slice(1,3),(dopFS2.impg||[]).map(p=>p.thumb),dopSetup3]);
-  const dopDup=dopBy(dopFS2,'p5:/ImA')[0];
-  ok('Small: a duplicated page\u2019s picture is shrunk too (300 by 200), and every page\u2019s thumbnail is gone',dopWH(dopDup,300,200)||(dopFS2.imgs||[]).filter(r=>r[13].some(w=>/^p[05]:\/ImA$/.test(w))).every(r=>dopWH(r,300,200)),[dopDup&&dopDup.slice(1,3),(dopFS2.impg||[]).map(p=>p.thumb)]);
+  const dopDup=dopBy(dopFS2,'p1:/ImA')[0];
+  ok('Small: a duplicated page\u2019s own copy of the picture is shrunk too (300 by 200, on page 1), and every page\u2019s thumbnail is gone',dopWH(dopDup,300,200)&&(dopFS2.impg||[]).length===6&&(dopFS2.impg||[]).every(p=>!p.thumb),[dopDup&&dopDup.slice(1,3),(dopFS2.impg||[]).map(p=>p.thumb)]);
   ok('Small: the pictures of every page are at or under their targets (nothing over 600 px wide is left: the biggest left alone are 600 px)',(dopFS2.imgs||[]).every(r=>r[1]<=600||r[13].some(w=>/^p5:/.test(w)))&&(dopFS2.impg||[]).every(p=>!p.thumb),(dopFS2.imgs||[]).filter(r=>r[1]>600).map(r=>r.slice(0,4).concat(r[13])));
   const dopIcc=(dopFS2.imgs||[]).filter(r=>r[13].some(w=>/^p1:\/FIm/.test(w)))[0];
   ok('Small: a JPEG with an ICC profile placed with the Image tool is shrunk (2400 by 1600 at 3 in becomes 300 by 200)',dopWH(dopIcc,300,200),dopIcc&&dopIcc.slice(0,5));
@@ -11173,6 +11187,22 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   ok('A protected document: Check size is built and sealed once, Download saves those bytes with no second build, the file needs the password (refused without, open with it) and the picture is at its Small target',dopNbP===1&&dopSha(dopD9.buf)===dopShaP&&dopNoPw==='refused'&&dopWH(dopBy(dopF9,'p0:/ImA')[0],300,200),[dopNbP,dopNoPw,dopBy(dopF9,'p0:/ImA')[0]&&dopBy(dopF9,'p0:/ImA')[0].slice(1,4)]);
   await dopUnspy();
   await dope3(()=>{__f.App.protect=null;__f.App.pw=null;__f.Protect.ui();});
+  /* a PDF that arrives encrypted (AES-256, password dl1): opened with its password through the dialog, Small through Check size, Download */
+  await dope3(()=>__f.Home.show());await dop3.waitForTimeout(150);
+  const [dopfcE]=await Promise.all([dop3.waitForEvent('filechooser'),dop3.click('#hmain .tile[data-act="open"]')]);
+  await dopfcE.setFiles(path.join(D7,'dl-prot.pdf'));
+  await dop3.waitForSelector('.dlg input[type="password"]',{timeout:10000});await dop3.fill('.dlg input[type="password"]','dl1');await dop3.click('.dlg footer .btn.primary');
+  await dop3.waitForFunction(()=>__f.App.docName==='dl-prot.pdf'&&__f.App.pages.length===1&&!__f.Home.on,null,{timeout:20000});await dop3.waitForTimeout(600);
+  const dopEnc=await dope3(()=>({enc:!!__f.App.sources.get(__f.App.primary)?.encrypted,prot:__f.App.protect&&{open:!!__f.App.protect.open}}));
+  await dopSet3('original');
+  await dop3.keyboard.press('Control+Shift+E');await dopDlg();await dopSeg('Small');
+  await dop3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await dop3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:90000});
+  const dopDEnc=await dopGet3('dop3-enc.pdf',()=>dop3.click('.dlg.dlopt footer .primary'));
+  const dopNoPwE=PYX([`-c`,`import pikepdf,sys\ntry:\n pikepdf.open(sys.argv[1]);print('opened')\nexcept pikepdf.PasswordError:\n print('refused')`,`${dopDEnc.f}`]).toString().trim();
+  const dopFEnc=dopQ(dopDEnc.f,{pw:'dl1'});
+  ok('A PDF that arrives encrypted (opened with its password): Small shrinks its decrypted picture to 300 by 200, and the file is saved needing that same password',dopEnc.enc&&dopNoPwE==='refused'&&dopWH(dopBy(dopFEnc,'p0:/ImA')[0],300,200),[dopEnc,dopNoPwE,dopBy(dopFEnc,'p0:/ImA')[0]&&dopBy(dopFEnc,'p0:/ImA')[0].slice(1,4)]);
+  await dopOpen3('dl-big.pdf',4);
   /* a required field and an unapplied redaction ask first; Cancel opens no dialog and downloads nothing */
   await dopSet3('small');
   await dope3(()=>{const f=__f,p=f.App.pages[0];f.History.push('Field');p.objs.push({id:'drq',type:'field',kind:'text',name:'ReqText1',x:330,y:300,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'',req:true});f.objsChanged(p);});
