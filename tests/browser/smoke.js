@@ -10974,7 +10974,8 @@ print(json.dumps(o))
   const wp60c=await e60(()=>document.querySelector('.dlg.wipe footer .btn.danger').disabled);
   await Promise.all([p60.waitForEvent('load',{timeout:20000}),p60.click('.dlg.wipe footer .btn.danger')]);
   await p60.waitForFunction(()=>window.__f);await p60.waitForTimeout(900);
-  const af60=await e60(async()=>({docs:(await __f.Lib.list()).length,author:__f.Prefs.get('author',''),ocr:await __f.OcrData.has('eng'),keys:Object.keys(localStorage).filter(k=>k.startsWith('folio:')),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+  const tw60=await p60.waitForFunction(()=>/was deleted/.test([...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' ')),null,{timeout:5000}).then(()=>e60(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '))).catch(()=>'');
+  const af60=await e60(async()=>({docs:(await __f.Lib.list()).length,author:__f.Prefs.get('author',''),ocr:await __f.OcrData.has('eng'),keys:Object.keys(localStorage).filter(k=>k.startsWith('folio:')),toast:''}));af60.toast=tw60||(await e60(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')));
   ok('Delete all data (user request): Settings closes, the dialog says what goes, and only the sentence typed exactly (capitals count) deletes every document, setting and language, starting afresh',
     wp60.dis&&!wp60.set&&/1 document/.test(wp60.text)&&/English language data/.test(wp60.text)&&wp60b&&!wp60c&&af60.docs===0&&af60.author===''&&!af60.ocr&&!af60.keys.includes('folio:author')&&/was deleted/.test(af60.toast),[wp60,wp60b,wp60c,af60]);
   /* ----- Stage 7 part 6b: protected PDFs read properly, their protection kept ----- */

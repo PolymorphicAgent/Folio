@@ -422,7 +422,7 @@ What the user finds is fixed in v1.6.1 (fix/checkpoint-2), together with audit i
 
 ### v1.7.1 Comparing installed fonts too (feat/font-match-installed)
 **Goal:** Claude's addition to the user's design: the PDF's font is often installed on the user's own computer (Verdana, Segoe UI, Georgia); compare those too, through Local Font Access (Chromium, on HTTPS or localhost).
-- **Search installed fonts…** in the Closest match group, where the browser has `queryLocalFonts`: the browser asks permission on that click, then every installed face is compared in short time slices, with a progress line and Stop (faces loaded by their `local()` names, duplicates dropped; a coarse pass, then full scores for the best 30).
+- **Search installed fonts…** in the Closest match group, where the browser has `queryLocalFonts`: the browser asks permission on that click, then every installed face is compared in short time slices, with a progress line and Stop (faces loaded by their `local()` names, duplicates dropped; each face is scored as it loads and the best 15 are kept, with no coarse pass: full scores cost less than drawing, and a coarse pass dropped true top-10 faces in 2 of 5 measured cases).
 - Fonts that forbid embedding are left out of the top 5 (only the best 10 files are read to check).
 - Picking an installed font adds it to Your fonts through the existing pipeline (collections, the licence check, trimming), so saved files embed it.
 - Installed font names never reach feedback reports (fbScrub).
