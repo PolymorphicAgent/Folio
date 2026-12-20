@@ -244,6 +244,12 @@ Suites at 412f591: unit 1163 passed, server 64 passed, browser mode 3 1889 passe
 
 Suites at 38cd483: unit 1163 passed, server 64 passed, browser mode 3 1891 passed, 0 failed, 1829 s (FOLIO_TIMEOUT=3000; 1889 plus the two new rows for pages 16 and 17). testing.md's Unit, Browser and Time lines updated; the docs match the round (checked). Mode 5 at the release.
 
+## Done (round 4)
+
+Group A at 351014b: R1 drawsMissing's seen set is a Map keyed by the form and the resources it is checked with; dl-taint.pdf page 18 and case 16 in dopCases (p17:/Im18). Shown failing with 48dc854's optimize.js (a scratch copy built into dist with FOLIO_COMMIT=351014b+, FOLIO_PART=3: 355 passed, 1 failed, the new row); with the fix part 3 is green. Fixture check: page 18 rendered in pypdfium2 as made and with the page's Im18 replaced by a black image: the only difference is the page's 1 inch picture, the stamp's area is identical (pdfium draws nothing for /X18 in the appearance's context). R2 doNames reads each stream's drawn names once per download; measured with a 200-page PDF (a stamp per page drawing one shared form with about 1 MB of path content and a 1200 by 800 picture), Balanced download via the Download button in Chromium: 48dc854's optimize.js 23.5 s and 24.1 s, HEAD 3.5 s and 3.7 s; the outputs are the same size (514018 bytes). R3 testing.md's Time line pairs 1867 s with 3e1e4f3. R4 decisions.md's clause follows the model. Docs: drawsMissing's comment, pdf-output.md, testing.md (18 pages, 76 rows), mkimgs.py. Not a defect: none.
+
+Suites at 351014b: unit 1163 passed, server 64 passed, browser mode 3 1892 passed, 0 failed, 1966 s; mode 5 1891 passed, 0 failed (1 skipped by name), 1949 s, side by side. testing.md's Unit, Browser, Time and FOLIO_PDFJS=5 lines updated.
+
 ## Next step
 
 Review round 4: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r4_fixes.md (the decisions for the re-review of round 3; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r3_rereview.json), group A, then the suites (both browser modes: this is meant to be the release run). Tick the checklist below as each part lands.
@@ -267,8 +273,8 @@ Review round 4: work through C:/Users/peter/.claude/projects/C--Users-peter-Docu
 
 ## Review round 4 (the Opus re-review of round 3, 48dc854)
 
-- [ ] **Group A: the optimizer, its row and the round's docs.** R1: drawsMissing checks a form without resources in each context it is drawn from (`seen` keyed by the form and the resources it is checked with); dl-taint.pdf's page 18 and its row, shown failing with 48dc854's optimize.js; page 18 rendered in pypdfium2 as a fixture check. R2: `doNames` reads each stream's drawn names once per download; a scratch measurement. R3: testing.md's Time line pairs the 1867 s run with 3e1e4f3. R4: decisions.md's soft-mask clause follows the model. Docs: drawsMissing's comment, pdf-output.md, testing.md (18 pages, 76 rows), mkimgs.py, this note.
-- [ ] **Suites:** unit, server, and the full browser suite in mode 3 and mode 5 side by side (the release run); counts and times in testing.md and Done.
+- [x] **Group A: the optimizer, its row and the round's docs.** R1: drawsMissing checks a form without resources in each context it is drawn from (`seen` keyed by the form and the resources it is checked with); dl-taint.pdf's page 18 and its row, shown failing with 48dc854's optimize.js; page 18 rendered in pypdfium2 as a fixture check. R2: `doNames` reads each stream's drawn names once per download; a scratch measurement. R3: testing.md's Time line pairs the 1867 s run with 3e1e4f3. R4: decisions.md's soft-mask clause follows the model. Docs: drawsMissing's comment, pdf-output.md, testing.md (18 pages, 76 rows), mkimgs.py, this note.
+- [x] **Suites:** unit, server, and the full browser suite in mode 3 and mode 5 side by side (the release run); counts and times in testing.md and Done.
 
 ## Gotchas
 
