@@ -5732,6 +5732,76 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
       ok('installed fonts (stubs): the duplicate Georgia was compared once (4 faces, not 5)',r.of===4&&r.n===4&&/^Compared 4 installed fonts\./.test(r.line||''),r);
       ok('installed fonts (stubs): a name shaped like an injection (Bad"),local("Constantia) stays one escaped string: its file is never fetched, no page error, nothing in the report list; only the shown face is kept',r.err===0&&r.faces===1&&!errs.some(e=>/installed fonts/.test(e))&&fimHits['bad.ttf']===0,[r.err,r.faces,fimHits['bad.ttf'],errs.slice(-3)]);
       await q.close();
+      /* review round 1, group B (R3, R4, R7, R8, R9, R12): stop while the browser answers, a big face's size in the toast, a close during the read, a throwing pick, a failed search, names of rows not shown */
+      {fimFiles['cons2.ttf']=fimFiles['constantia.ttf'];
+      const big=Buffer.from(fimFiles['constantia.ttf']),nt=big.readUInt16BE(4),hdr=12+16*nt,add=Buffer.alloc(4200000);
+      const tb=Buffer.alloc(hdr+16);big.copy(tb,0,0,hdr);tb.writeUInt16BE(nt+1,4);tb.write('ZZZZ',hdr,'latin1');tb.writeUInt32BE(hdr+16+(big.length-hdr),hdr+8);tb.writeUInt32BE(add.length,hdr+12);
+      for(let k=0;k<nt;k++){const r=12+16*k;tb.writeUInt32BE(big.readUInt32BE(r+8)+16,r+8);}
+      fimFiles['cons-big.ttf']=Buffer.concat([tb,big.subarray(hdr),add]);
+      const L1=[{ps:'Constantia',full:'Constantia',fam:'Constantia',url:'/__fim/cons2.ttf'}];
+      const L2=[{ps:'Constantia',full:'Constantia',fam:'Constantia',url:'/__fim/cons-big.ttf'}];
+      const init=L=>{window.queryLocalFonts=async()=>{if(window.__fimHold) await new Promise(r=>{window.__fimGate=r;});
+        return L.map(e=>({postscriptName:e.ps,fullName:e.full,family:e.fam,style:'Regular',blob:()=>(window.__fimBlob?new Promise(r=>{window.__fimBlobGate=r;}):Promise.resolve()).then(()=>fetch(e.url)).then(r=>r.blob())}));};};
+      const doneLine=q=>q.waitForFunction(()=>/^Compared/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:60000}).catch(()=>{});
+      const asking=q=>q.waitForFunction(()=>/Waiting for the browser/.test(document.querySelector('.dlg .fp-fmp')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      /* R3 and R9 */
+      {const q=await fimStub(init,L1);await fimStubOpen(q);
+        await q.evaluate(()=>{window.__fimHold=true;});
+        await q.click('.dlg .fp-find');await asking(q);
+        await q.click('.dlg .fp-stop');await q.evaluate(()=>window.__fimGate());await q.waitForTimeout(800);
+        const a=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text');return {ent:!!X.inst.get(__f.App.docId+'|'+o.pfk),run:X.instRun,find:document.querySelectorAll('.dlg .fp-find').length,line:document.querySelectorAll('.dlg .fp-fml').length,stop:document.querySelectorAll('.dlg .fp-stop').length};});
+        ok('installed fonts (stubs): Stop while Folio waits for the browser cancels: the bare search button is back, no line, no cache entry, no search running',a.find===1&&a.line===0&&a.stop===0&&!a.ent&&a.run===null,a);
+        await q.evaluate(()=>{window.__fimHold=false;});
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        const b0=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk);window.__fimE=e;return {line:document.querySelector('.dlg .fp-fml')?.textContent,rows:e.rows.length,inst:document.querySelectorAll('.dlg .fp-tag').length};});
+        await q.evaluate(()=>{window.__fimHold=true;});
+        await q.click('.dlg .fp-again');await asking(q);
+        await q.click('.dlg .fp-stop');await q.evaluate(()=>window.__fimGate());await q.waitForTimeout(800);
+        const b1=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk);return {line:document.querySelector('.dlg .fp-fml')?.textContent,same:e===window.__fimE,rows:e.rows.length,inst:document.querySelectorAll('.dlg .fp-tag').length,again:document.querySelectorAll('.dlg .fp-again').length,run:X.instRun};});
+        ok('installed fonts (stubs): Stop while Search again waits for the browser keeps the earlier rows, line and cache entry (the same object)',b1.same&&b1.line===b0.line&&b1.rows===b0.rows&&b1.inst===b0.inst&&b1.inst>0&&b1.again===1&&b1.run===null,[b0,b1]);
+        await q.evaluate(()=>{window.__fimHold=false;window.__fimP0=__fx.FontMatch.probe;__fx.FontMatch.probe=Promise.resolve(false);});
+        await q.click('.dlg .fp-again');
+        await q.waitForFunction(()=>/couldn’t finish/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+        await q.waitForTimeout(300);await SHOT(q,'font-match-inst-cant-finish.png');
+        const c=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk);X.probe=window.__fimP0;return {line:document.querySelector('.dlg .fp-fml')?.textContent,same:e===window.__fimE,inst:document.querySelectorAll('.dlg .fp-tag').length,again:document.querySelectorAll('.dlg .fp-again').length};});
+        ok('installed fonts (stubs): a search that can’t finish says so, keeps the earlier installed rows and the cache entry, and the button stays',c.line==='The search couldn’t finish.'&&c.same&&c.inst===b0.inst&&c.again===1,[b0,c]);
+        await q.close();}
+      /* R4: a face over 4 MB */
+      {const q=await fimStub(init,L2);await fimStubOpen(q);
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        await q.evaluate(()=>{[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')).querySelector('.fp-name').click();});
+        let tz='';for(let k=0;k<20&&!/added/.test(tz);k++){await q.waitForTimeout(250);tz=await q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));}/* the toast lasts a few seconds: poll it */
+        const r=await q.evaluate(t=>({toast:t,n:__f.UserFonts.list.length}),tz);
+        ok('installed fonts (stubs): picking a face over 4 MB says its size and that saved PDFs include all of it',r.n===1&&/Constantia was added to Your fonts \(\d[\d.,]* ?MB: saved PDFs that use it include all of it\)/.test(r.toast),r);
+        await q.close();}
+      /* R7: the dialog closes while the file is read */
+      {const q=await fimStub(init,L1);await fimStubOpen(q);
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        await q.evaluate(()=>{window.__fimBlob=true;[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')).querySelector('.fp-name').click();});
+        await q.waitForTimeout(300);await q.keyboard.press('Escape');await q.waitForTimeout(500);
+        await q.evaluate(()=>window.__fimBlobGate());await q.waitForTimeout(1500);
+        const r=await q.evaluate(()=>({n:__f.UserFonts.list.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),tw:__f.App.pages[0].objs.find(o=>o.type==='text').tw||null,dlg:document.querySelectorAll('.dlg').length}));
+        ok('installed fonts (stubs): closing the dialog while an installed pick reads its file adds nothing, shows no toast and leaves the edit’s font',r.n===0&&!/added/.test(r.toast)&&!r.tw&&r.dlg===0,r);
+        await q.close();}
+      /* R8: a throwing pick leaves the group usable */
+      {const q=await fimStub(init,L1);await fimStubOpen(q);
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        const e0=errs.length;
+        await q.evaluate(()=>{const X=__fx.FontMatch,p0=X.pick;window.__fimPick0=p0;X.pick=function(){X.pick=p0;throw new Error('test pick');};[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')).querySelector('.fp-name').click();});
+        await q.waitForTimeout(1500);
+        const r=await q.evaluate(()=>{__fx.FontMatch.pick=window.__fimPick0;return {dis:[...document.querySelectorAll('.dlg .fp-fmr .fp-name, .dlg .fp-again, .dlg .fp-find')].filter(b=>b.disabled).length,btns:document.querySelectorAll('.dlg .fp-fmr .fp-name').length,dlg:document.querySelectorAll('.dlg').length};});
+        const mine=errs.slice(e0);if(mine.every(m=>/test pick/.test(m))) errs.splice(e0);
+        ok('installed fonts (stubs): when an installed pick throws, the group’s buttons are enabled again (the error still goes to the report as before)',r.dis===0&&r.btns>0&&r.dlg===1,[r,mine]);
+        await q.close();}
+      /* R12: a kept row that the group doesn't show isn't in Feedback.fonts */
+      {const q=await fimStub(init,L1);await fimStubOpen(q);
+        await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=X.cache.get(__f.App.docId+'|'+o.pfk),r0=res.rows[0];
+          res.rows=[0,1,2,3,4].map(k=>({...r0,score:0.999-k*0.0001}));__f.Feedback.fonts.delete('Constantia');});
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        const r=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk);return {kept:e?.rows.length,shown:document.querySelectorAll('.dlg .fp-tag').length,has:__f.Feedback.fonts.has('Constantia')};});
+        ok('installed fonts (stubs): a kept installed row the merged list leaves out is not named in Feedback.fonts',r.kept>=1&&r.shown===0&&!r.has,r);
+        await q.close();}
+      }
     }
   }
   /* an edit in a PDF printed by Chromium: its own subset font (Identity-H) is sampled and matches the face it was printed from */

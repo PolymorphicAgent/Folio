@@ -531,14 +531,19 @@ const FontPick={
       ins.phase='asking';ins.line='';stopped=false;fmDraw();progText();
       if(had) fmBox.querySelector('.fp-stop')?.focus();
       const fail=t=>{ins.phase=back;ins.line=t;fmDraw();};
+      /* Stop while the browser is still answering is a cancel: what was shown stays, whatever the answer */
+      const cancel=()=>{ins.phase=back;ins.line=prev;fmDraw();if(had||fmHad()) fmBox.querySelector('.fp-again,.fp-find')?.focus();};
+      const g0=FontMatch.gen;
       let list=null,bad=false;
       try{list=await window.queryLocalFonts();}catch(e){bad=true;}
       if(closed||!fmBox.isConnected){ins.phase=back;ins.line=prev;return;}
+      if(stopped) return cancel();
       if(bad) return fail('Folio wasn’t allowed to see the fonts on this computer.');
       if(!list||!list.length){
         let st='granted';
         try{st=(await navigator.permissions.query({name:'local-fonts'})).state;}catch(e){st='error';}
         if(closed||!fmBox.isConnected){ins.phase=back;ins.line=prev;return;}
+        if(stopped) return cancel();
         return fail(st==='granted'||st==='error'?'No installed fonts were listed.':'Folio wasn’t allowed to see the fonts on this computer.');
       }
       const L=fmInstList(list,UserFonts.list.map(x=>x.ps));
@@ -547,8 +552,8 @@ const FontPick={
       const out=await FontMatch.searchInstalled(res,L,{step:({n,of})=>{ins.n=n;ins.of=of;progText();},stop:()=>stopped,live:()=>!closed&&fmBox.isConnected});
       if(closed) return;
       const wasIn=fmHad()||had;
+      if(!out&&FontMatch.gen===g0&&fmBox.isConnected) return fail('The search couldn’t finish.');/* a probe face or the search itself failed: what was shown stays */
       if(!out||!FontMatch.instKeep(fmCk(),out)){fmRelease(ins.rows);ins.phase='idle';ins.rows=null;ins.line='';fmDraw();return;}
-      FontMatch.instNames(out.rows);
       const old=ins.rows;
       ins.rows=out.rows;ins.left=out.left;ins.phase='done';ins.line=fmLine(out);
       fmShow(out.rows);fmRelease(old,out.rows);fmDraw();
@@ -557,10 +562,10 @@ const FontPick={
     const fmPickInst=async(m)=>{
       if(picking) return;
       picking=true;fmDraw();
-      const ok=await FontMatch.pickInstalled(p,o,m,fmAll,()=>!closed);
-      picking=false;
-      if(ok&&!closed){done?.();return;}
-      if(!closed) fmDraw();
+      let ok=false;
+      try{ok=await FontMatch.pickInstalled(p,o,m,fmAll,()=>!closed);}
+      finally{picking=false;if(!closed&&!ok) fmDraw();}/* a throw is a bug and still reaches Feedback.caught; only the flag is let go */
+      if(ok&&!closed) done?.();
     };
     const fmDraw=()=>{
       fmBox.textContent='';
@@ -581,6 +586,7 @@ const FontPick={
         const prev=h('span','fp-pv',txt);
         let cur=false,ttl='Use '+nm,onclick;
         if(inst){
+          FontMatch.instNames([m]);
           prev.style.fontFamily=`"${inst.face}", var(--font)`;/* loaded by the search at 400 normal */
           ttl=`Use ${nm} (adds it to Your fonts)`;
           onclick=()=>fmPickInst(m);
