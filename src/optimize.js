@@ -503,10 +503,11 @@ const Shrink={
       return t==null||t.length>8e6?null:t;
     };
     /* ---- which resource dicts borrow (D4.3) ---- */
-    /* Does the stream draw a name its own resources lack (so a viewer finds it in the resources in effect where the stream is
-       used)? A form it draws that has no /Resources of its own is checked with the same resources. PDF.js and pdfium read such a
-       form with its parent's resources and draw nothing for a name missing there, but PDF 1.1's rule reads the page's, so Folio
-       counts the name as borrowed, to be safe. */
+    /* Does the stream draw a name that isn't in an /XObject dict of the resources it uses (its own, or its parent's when it has
+       none)? pdfium falls back to the page's pictures when those resources have no /XObject dict at all, so such a stream borrows
+       and every form it draws is followed, each with its own resources when they are a dict, otherwise with the parent's. A name
+       missing from an existing /XObject dict draws nothing in PDF.js and pdfium, but PDF 1.1's rule reads the page's, so it counts
+       too, to be safe. */
     const drawsMissing=(st,own,depth=0,seen=new Set())=>{
       const t=readStream(st);
       if(t==null) return true;
@@ -517,10 +518,11 @@ const Shrink={
         const r=xo instanceof PDFDict?xo.get(pNm(o.args[0].name)):undefined;
         if(r===undefined) return true;
         const f=L(r);
-        if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form'&&!f.dict.has(pNm('Resources'))&&!seen.has(f)){
+        if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form'&&!seen.has(f)){
           if(depth>=24) return true;
           seen.add(f);
-          if(drawsMissing(f,own,depth+1,seen)) return true;
+          const fr=L(f.dict.get(pNm('Resources')));
+          if(drawsMissing(f,fr instanceof PDFDict?fr:own,depth+1,seen)) return true;
         }
       }
       return false;
@@ -568,8 +570,9 @@ const Shrink={
     const ids=new Map();let nid=0;
     const idOf=h=>{if(h instanceof PDFRef) return h.tag;let k=ids.get(h);if(!k){k='d'+(++nid);ids.set(h,k);}return k;};
     const isH=v=>v instanceof PDFRef||v instanceof PDFDict||v instanceof PDFArray||v instanceof PDFStream;
-    /* pdfium reads a soft-mask group with no /Resources with the PAGE's resources, wherever the gs is set (PDF.js reads it with
-       the resources where the gs is set, which patFont covers). So a page that reaches such a group, through its own resources,
+    /* pdfium reads a soft-mask group whose resources have no /XObject dict (or which has no /Resources) with the PAGE's pictures,
+       wherever the gs is set (PDF.js reads a group without /Resources with the resources where the gs is set, which patFont
+       covers). So a page that reaches such a group, through its own resources,
        a form's, a pattern's, a Type3 font's or another soft-mask group's, borrows. Memoized per dict; a cycle ends as false. */
     const smMemo=new Map();
     const smIn=(res,depth=0)=>{
@@ -584,8 +587,9 @@ const Shrink={
         if(hit) break;
         const g=L(r),sm=g instanceof PDFDict?L(g.get(pNm('SMask'))):null,G=sm instanceof PDFDict?L(sm.get(pNm('G'))):null;
         if(!(G instanceof PDFStream)) continue;
-        if(!G.dict.has(pNm('Resources'))){if(drawsMissing(G,null)) hit=true;}
-        else sub(G.dict.get(pNm('Resources')));
+        const gr=L(G.dict.get(pNm('Resources')));
+        if(drawsMissing(G,gr instanceof PDFDict?gr:null)) hit=true;
+        if(gr instanceof PDFDict) sub(gr);
       }
       const xo=L(res.get(pNm('XObject')));
       if(xo instanceof PDFDict) for(const [,r] of xo.entries()){const f=L(r);if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form') sub(f.dict.get(pNm('Resources')));}
