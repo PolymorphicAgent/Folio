@@ -160,12 +160,18 @@ const fmInstPref=(key,it)=>{
   return f&&k.includes(f)?1:0;
 };
 /* The running best n (15) of an installed-fonts search: `top` (best first) with `row` ({score,worst,pref}) put in its place. Returns {top, out}: the new list, and the rows no longer in it (the row itself when it
-   didn't make it, one pushed off the end, or the loser of a tie). Rows whose score and worst are equal within 1e-9 are the same look (variable fonts' named instances, clones): the higher pref stays, then the earlier. Never changes `top`. */
+   didn't make it, one pushed off the end, or the loser of a tie). Rows whose score and worst are equal within 1e-9 are the same look (variable fonts' named instances, clones): the higher pref stays, then the earlier.
+   The winner of a tie comes back as a new object with `alts` (the losers' {ps,full,fam,fd,pref} from their `inst`, then the losers' own alts, then the winner's earlier ones, sorted by pref, best first, otherwise in order):
+   names that draw the same face, for a file that doesn't answer to the winner's own (a variable font's default instance). Never changes `top` or the rows. */
 const fmInstTop=(top,row,n=15)=>{
   const list=top.slice(),out=[],eq=(a,b)=>Math.abs(a-b)<=1e-9,pf=r=>r.pref||0;
   const k=list.findIndex(r=>eq(r.score,row.score)&&eq(r.worst,row.worst));
   if(k>=0){
-    if(pf(row)>pf(list[k])){out.push(list[k]);list[k]=row;}else out.push(row);
+    const old=list[k],win=pf(row)>pf(old)?row:old,lose=win===row?old:row;
+    const li=lose.inst||{},al=[{ps:li.ps,full:li.full,fam:li.fam,fd:li.fd,pref:pf(lose)},...(lose.alts||[]),...(win.alts||[])];
+    al.sort((a,b)=>(b.pref||0)-(a.pref||0));
+    out.push(lose);
+    list[k]={...win,alts:al};
     return {top:list,out};
   }
   let at=list.findIndex(r=>r.score<row.score||(eq(r.score,row.score)&&r.worst<row.worst));
@@ -173,6 +179,12 @@ const fmInstTop=(top,row,n=15)=>{
   list.splice(at,0,row);
   while(list.length>Math.max(0,n)) out.push(list.pop());
   return {top:list,out};
+};
+/* The FontFace source of an installed face: local() by the browser's own PostScript name (fd.postscriptName; `ps` is normalised, which Chromium's local() doesn't match: "Microsoft Himalaya"), then by the full name when it differs.
+   Names are escaped to stay inside one string. */
+const fmInstSrc=it=>{
+  const q=x=>'local("'+String(x).replace(/[\\"]/g,'\\$&')+'")',raw=String(it?.fd?.postscriptName||it?.ps||''),full=String(it?.full||'');
+  return q(raw)+(full&&full!==raw?', '+q(full):'');
 };
 /* Whether Your fonts would take a face (sfInfo's answer): outlines Folio uses (glyf, or CFF; not CFF2 alone), a licence that allows embedding, and not a bitmap-only font */
 const fmInstOk=I=>!!I&&!!(I.glyf||I.cff)&&!!I.embed&&!I.bitmap;
@@ -398,7 +410,7 @@ const FontMatch={
     return p;
   },
   async instSearch(res,list,o){
-    const gen=this.gen,step=o.step||(()=>{}),stop=o.stop||(()=>false),live=o.live||(()=>true),of=list.length,own=new Set(),jobs=[],css=x=>x.replace(/[\\"]/g,'\\$&');
+    const gen=this.gen,step=o.step||(()=>{}),stop=o.stop||(()=>false),live=o.live||(()=>true),of=list.length,own=new Set(),jobs=[];
     let top=[],n=0,ended=false,result=null;
     const alive=()=>this.gen===gen&&live()!==false;
     const kill=ff=>{if(!ff) return;own.delete(ff);try{document.fonts.delete(ff);}catch(e){}};
@@ -413,7 +425,7 @@ const FontMatch={
           try{
             await sleep(this.instDelay);await sleep(0);
             if(ended||stop()||!alive()) return null;
-            ff=new FontFace(fam,`local("${css(it.ps)}")`,{weight:'400',style:'normal'});
+            ff=new FontFace(fam,fmInstSrc(it),{weight:'400',style:'normal'});
             own.add(ff);document.fonts.add(ff);
             const ok=await Promise.race([ff.load().then(()=>true),sleep(this.instLoadMs).then(()=>false)]);
             if(ok&&!ended) return {ff,fam};
@@ -453,7 +465,12 @@ const FontMatch={
         if(!alive()) return null;
         reads++;
         try{
-          const bytes=new Uint8Array(await(await row.inst.fd.blob()).arrayBuffer()),face=sfFaceFor(bytes,row.inst.ps);
+          const bytes=new Uint8Array(await(await row.inst.fd.blob()).arrayBuffer());
+          let face=sfFaceFor(bytes,row.inst.ps);
+          if(!face) for(const a of row.alts||[]){/* a tie draws one face: the same file may answer to an alternate's name (a variable font's default instance) */
+            face=a.ps?sfFaceFor(bytes,a.ps):null;
+            if(face){row.inst={...row.inst,ps:a.ps,full:a.full,fam:a.fam};row.id=row.c='i:'+a.ps;break;}
+          }
           if(!face) continue;
           const I=sfInfo(face);
           if(!fmInstOk(I)){left++;continue;}

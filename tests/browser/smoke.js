@@ -5494,7 +5494,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const fimHave=()=>CHROMIUM&&fimHere('georgia.ttf')&&fmHave('georgia');
   /* the files the pages fetch (a stub's blob() and the collection check): name -> Buffer, served at /__fim/<name> */
   const fimFiles={};
-  const fimServe=async q=>{await q.route('**/__fim/*',r=>{const n=decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop()),f=fimFiles[n];if(!f) return r.fulfill({status:404,body:''});r.fulfill({body:f,contentType:'font/ttf'});});};
+  const fimHits={};
+  const fimServe=async q=>{await q.route('**/__fim/*',r=>{const n=decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop()),f=fimFiles[n];fimHits[n]=(fimHits[n]||0)+1;if(!f) return r.fulfill({status:404,body:''});r.fulfill({body:f,contentType:'font/ttf'});});};
   const fimDlg=async(q,go)=>{await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});if(go) await q.waitForSelector('.dlg .fp-find',{timeout:30000});};
   const fimOpenDlg=async()=>{await fmOpen('georgia');await fmEdit('Quality');await fimDlg(pFM,true);};
   const fimCloseDlg=async()=>{await eFM(()=>document.querySelector('.dlg footer .btn.primary')?.click());await pFM.waitForTimeout(300);await pFM.keyboard.press('Escape');await pFM.waitForTimeout(300);};
@@ -5623,6 +5624,31 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
     if(fimHere('arial.ttf')) ok('installed fonts (coverage): Arial has "ж" and "→" but not "中"; the width test alone would say it has "中" (a fallback font draws it the same behind serif, sans-serif and monospace)',fimCov.arial.has==='110'&&fimCov.arial.naive[2]==='1',fimCov);
     ok('installed fonts (coverage): Georgia lacks "中" and "→"',fimCov.georgia.has[1]==='0'&&fimCov.georgia.has[2]==='0',fimCov);
     if(fimHere('msyh.ttc')) ok('installed fonts (coverage): Microsoft YaHei has "中"',fimCov.yahei.has[2]==='1',fimCov);
+    /* a variable font's default instance (Bahnschrift): a PDF font named after one of its named instances still finds the file, through the tie's alternates */
+    if(fimHere('bahnschrift.ttf')){
+      const fimBah=await eFM(async()=>{const X=__fx.FontMatch,L=await window.queryLocalFonts({postscriptNames:['Bahnschrift','Bahnschrift-SemiBold']});
+        if(L.length<2) return {skip:L.length};
+        const out=await X.searchInstalled({...window.__fimRes,key:'Bahnschrift-SemiBold'},__fx.fmInstList(L),{});
+        const r={n:out?.rows.length,ps:out?.rows[0]?.inst.ps,full:out?.rows[0]?.inst.full,face:out?.rows[0]?!!out.rows[0].inst.ff&&document.fonts.check('400 20px "'+out.rows[0].inst.face+'"'):false};
+        if(out) X.instDrop(out.rows.map(x=>x.inst.ff));
+        return r;});
+      if(fimBah.skip!==undefined) skips.push('Font matching: installed fonts, Bahnschrift named instance (the browser lists '+fimBah.skip+' of the 2 entries)');
+      else ok('installed fonts (Bahnschrift): a PDF font named Bahnschrift-SemiBold leaves one row, the file’s own name "Bahnschrift", with its face loaded (the tie keeps the plain name as an alternate)',fimBah.n===1&&fimBah.ps==='Bahnschrift'&&fimBah.face,fimBah);
+    }else skips.push('Font matching: installed fonts, Bahnschrift named instance (no bahnschrift.ttf in '+fimWin+')');
+    /* a name with a space (Microsoft Himalaya): local() takes the browser's own name, not the normalised one */
+    if(fimHere('himalaya.ttf')){
+      const fimHim=await eFM(async()=>{const X=__fx.FontMatch,L=await window.queryLocalFonts({postscriptNames:['Microsoft Himalaya']});
+        if(!L.length) return {skip:true};
+        await X.probeLoad();
+        const ff=new FontFace('Folio I himself','local("Microsoft Himalaya")',{weight:'400',style:'normal'});document.fonts.add(ff);
+        let P;try{await ff.load();P=X.instTiles('Folio I himself',['ཀ','ག','ང']);}finally{document.fonts.delete(ff);}
+        const out=await X.searchInstalled({key:'x',P,letters:P.map(s=>s.ch)},__fx.fmInstList(L),{});
+        const r={n:out?.rows.length,ps:out?.rows[0]?.inst.ps,score:out?.rows[0]?.score};
+        if(out) X.instDrop(out.rows.map(x=>x.inst.ff));
+        return r;});
+      if(fimHim.skip) skips.push('Font matching: installed fonts, Microsoft Himalaya (not listed)');
+      else ok('installed fonts (Himalaya): a face whose PostScript name has a space is loaded by the browser’s own name and found by its normalised one ("MicrosoftHimalaya")',fimHim.n===1&&fimHim.ps==='MicrosoftHimalaya',fimHim);
+    }else skips.push('Font matching: installed fonts, Microsoft Himalaya (no himalaya.ttf in '+fimWin+')');
     /* a collection: only the one member is built */
     if(fimHere('cambria.ttc')){
       fimFiles['cambria.ttc']=fs.readFileSync(fimW('cambria.ttc'));await fimServe(pFM);
@@ -5689,8 +5715,8 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
       const g=Buffer.from(fs.readFileSync(fimW('georgia.ttf')));g.writeUInt16BE(2,toff(g,'OS/2')+8);
       fimFiles['georgia-fs2.ttf']=g;
       const v=Buffer.from(fs.readFileSync(fimW('verdana.ttf')));v.write('CFF2',tab(v,'glyf'),'latin1');fimFiles['verdana-cff2.ttf']=v;
-      fimFiles['constantia.ttf']=fs.readFileSync(fimW('constan.ttf'));
-      const list=[['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Verdana','Verdana','Verdana','verdana-cff2.ttf'],['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Constantia','Constantia','Constantia','constantia.ttf'],['Bad"Name','Bad Name','Bad','constantia.ttf']].map(([ps,full,fam,f])=>({ps,full,fam,url:'/__fim/'+f}));
+      fimFiles['constantia.ttf']=fs.readFileSync(fimW('constan.ttf'));fimFiles['bad.ttf']=fimFiles['constantia.ttf'];fimHits['bad.ttf']=0;
+      const list=[['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Verdana','Verdana','Verdana','verdana-cff2.ttf'],['Georgia','Georgia','Georgia','georgia-fs2.ttf'],['Bad"),local("Constantia','Bad Name','Georgia','bad.ttf'],['Constantia','Constantia','Constantia','constantia.ttf']].map(([ps,full,fam,f])=>({ps,full,fam,url:'/__fim/'+f}));
       const q=await fimStub(L=>{window.queryLocalFonts=async()=>L.map(e=>({postscriptName:e.ps,fullName:e.full,family:e.fam,style:'Regular',blob:()=>fetch(e.url).then(r=>r.blob())}));},list);
       await fimStubOpen(q);
       await q.click('.dlg .fp-find');
@@ -5704,7 +5730,7 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
       ok('installed fonts (stubs): Constantia is the first installed row of the result and of the group; the Georgia that forbids embedding (fsType 2) and the Verdana with CFF2 outlines are left out',r.first==='Constantia'&&r.dom1==='Constantia'&&!r.names.includes('Georgia')&&!r.names.includes('Verdana'),r);
       ok('installed fonts (stubs): the result says 2 were left out, and the line reads "2 that can’t be embedded were left out."',r.left===2&&/2 that can’t be embedded were left out\.$/.test(r.line||''),r);
       ok('installed fonts (stubs): the duplicate Georgia was compared once (4 faces, not 5)',r.of===4&&r.n===4&&/^Compared 4 installed fonts\./.test(r.line||''),r);
-      ok('installed fonts (stubs): the face named Bad"Name was skipped with no page error and nothing in the report list; only the shown face is kept',r.err===0&&r.faces===1&&!errs.some(e=>/installed fonts/.test(e)),[r.err,r.faces,errs.slice(-3)]);
+      ok('installed fonts (stubs): a name shaped like an injection (Bad"),local("Constantia) stays one escaped string: its file is never fetched, no page error, nothing in the report list; only the shown face is kept',r.err===0&&r.faces===1&&!errs.some(e=>/installed fonts/.test(e))&&fimHits['bad.ttf']===0,[r.err,r.faces,fimHits['bad.ttf'],errs.slice(-3)]);
       await q.close();
     }
   }
