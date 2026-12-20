@@ -112,7 +112,7 @@ Line numbers are as of e5e3788 and can be a line or two off: find code by name.
 
 Each step leaves the unit, server and browser suites passing (it updates the existing checks it changes, named below) and ends with a commit and this note's Done line. Each guarding row is shown failing without its code (say how in Done). Rows read check_pdf's results defensively (`(F.imgs||[])`, `(F.boxes||[])`, …): facts()'s fallback object (smoke.js:3313, when check_pdf fails) lacks the new keys, and a TypeError would abort the whole run. And not vacuously: that fallback does have `text:[]`, `found:[]`, `annots:[]`, `outline:[]`, `info:{}` and more, so a row checking that something is gone (no text, no annotations, no outline, no XMP, nothing found) also requires the file to have been read: `F.n===4` for flat.pdf (`n`, the page count, is in every real result and not in the fallback), `F.n===30` for flat30.pdf.
 
-- [ ] 1a **Pure** (D7's `pageScale`, D10) in src/flatten.js (at the end of build.sh's ORDER; its row in docs/files.md) and src/export.js's new block, both registered right after optimize.js's line in build_harness, plus page.py's `__fF` line (Shared files; `Flatten` and `pageCanvas` may be added to it in 2a, when they exist). Unit rows (after v1.8.0's rows), each named for what it shows:
+- [x] 1a **Pure** (D7's `pageScale`, D10) in src/flatten.js (at the end of build.sh's ORDER; its row in docs/files.md) and src/export.js's new block, both registered right after optimize.js's line in build_harness, plus page.py's `__fF` line (Shared files; `Flatten` and `pageCanvas` may be added to it in 2a, when they exist). Unit rows (after v1.8.0's rows), each named for what it shows:
   - `flChoice`: each valid value kept; garbage (dpi 99, '300', null; fmt 'gif'; keep 'yes') gives the defaults (150, png, false).
   - `dlWithFlat`: off returns the very object (`===`), null stays null; on with null gives `{preset:'original',flat:{…}}`; on with `dlOpts('balanced')` keeps every Balanced field (compare with JSON.stringify of `{...dlOpts('balanced'),flat}`) and adds the validated `flat`.
   - `pageScale`: a letter page at 72, 150 and 300 (1, 150/72, 300/72); an A0 page (2384 by 3370 pt) at 300 within 36e6 and within 16e6, the expected values computed in the row (`Math.sqrt(36e6/(2384*3370))`, about 2.1168 or 152 dpi; `Math.sqrt(16e6/(2384*3370))`, about 1.4112), never a rounded constant with the default tolerance; and `prScale(d,w,h,false)===pageScale(d,w,h)` for those cases (they must agree).
@@ -172,8 +172,10 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Done
 
+- 1a: src/flatten.js (pure block: FL_DPIS, flChoice, dlWithFlat, flOps, flSamples, the three key lists; ORDER's end; files.md row after optimize.js's), export.js's "Page images (pure)" block with `pageScale`, both registered after optimize.js's line in build_harness, page.py's `__fF` line after `__fD` (without `Flatten` and `pageCanvas`, which don't exist yet: add them in 2a), 11 unit rows after v1.8.0's tour row. Unit: 1176 passed, 0 failed (my run). Shown failing: with keep as `!!f.keep`, flSamples never gray and `Version` dropped from FL_CAT_KEEP, 4 rows failed (flChoice garbage, both gray flSamples rows, the key lists); 1172 passed, 4 failed. Source restored afterwards. flOps's, pageScale's and dlWithFlat's rows were not mutated.
+
 ## Next step
 
-1a.
+1b (fixture and checks), then 2a. When 2a adds `Flatten` and `pageCanvas`, add them to page.py's `__fF` line.
 
 ## Gotchas

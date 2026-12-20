@@ -9,6 +9,10 @@ Object.assign(ICONS,{
 });
 const hasAlphaC=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4) if(d[i]<250) return true;return false;};
 const canvasBytes=async(c,png,q=0.92)=>{const b=await new Promise(r=>c.toBlob(r,png?'image/png':'image/jpeg',q));return b?new Uint8Array(await b.arrayBuffer()):null;};
+/* ===== Page images (pure, unit-tested) ===== */
+/* The scale a page is drawn at: the dpi chosen, within a budget of pixels (36 million; 16 million on phones) */
+const pageScale=(dpi,w,h,max=36e6)=>Math.min(dpi/72,Math.sqrt(max/(w*h)));
+/* ===== end of page images ===== */
 const Exp={
   /* The PDF as it would be saved, opened with PDF.js */
   /* out: an object that gets .notes, the save's notes (Out.build's), for callers that report them */
