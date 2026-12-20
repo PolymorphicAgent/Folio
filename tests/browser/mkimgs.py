@@ -3,7 +3,7 @@ Every PDF is saved with compress_streams=False, and every image whose bytes must
  dl-big.pdf    four pages: A (DCT, 3000x2000) at 216x144 pt and 72x48 pt plus Helvetica text in a raw content stream; B (DCT, 2400x1600) only in a form (/Matrix 2, cm 1.5, 72x48:
                3 in) that a structure element and an outline item point at; the resampled kinds (flat RGB + SMask, noisy RGB + smaller SMask, predicted gray, ICCBased gray, ICCBased DCT with
                /Interpolate /Intent /DL); the kinds left alone (CMYK, Indexed, ImageMask, 16-bit, /Mask, /Decode). A /Thumb on every page.
- dl-taint.pdf  seventeen pages, one case each of the taint rule (see taint()); 13: a soft-mask group without /Resources drawing the page's image; 14: a form without /Resources inside an appearance
+ dl-taint.pdf  eighteen pages, one case each of the taint rule (see taint()); 13: a soft-mask group without /Resources drawing the page's image; 14: a form without /Resources inside an appearance
  dl-raw.pdf    one page with two images written with no /Filter (raw 8-bit RGB): 2400x1600 at 2 in and 100x100 at 1 in
  dl-two.pdf    one page with a large DCT image at 2 in and a /Thumb
  dl-exif.jpg   2400x1200, EXIF orientation 6, four coloured quarters and a marker (upright: the marker sits top left)
@@ -186,7 +186,7 @@ def big(path):
 
 
 def taint(path):
-    """Seventeen pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
+    """Eighteen pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
     pdf = pikepdf.new(); jb = jpeg(noise_rgb(1200, 800, 6), 60)
     IM = lambda: dct(pdf, 1200, 800, jb)
     one = lambda nm, x=72, y=600: b'q 72 0 0 72 %d %d cm /%s Do Q\n' % (x, y, nm.encode())
@@ -251,6 +251,10 @@ def taint(path):
     # 17 page 14's structure, but the form in the appearance's resources has /Resources without /XObject (ProcSet only); it draws /Im17 at 5 in (pdfium reads the page's pictures)
     f17 = form(pdf, big5('Im17'), [0, 0, 360, 360], res=Dictionary(ProcSet=Array([Name.PDF, Name.ImageC])))
     pg = page(xo(Im17=IM()), one('Im17')); annots(pg, stamp(pdf, [72, 100, 432, 460], form(pdf, b'/Fm17 Do', [0, 0, 360, 360], res=xo(Fm17=f17))))
+    # 18 an appearance draws a form with its own pictures, which draws a form without /Resources, then draws that form itself, where the image name it draws is missing (PDF.js and pdfium draw nothing there; viewers that follow PDF 1.1's rule draw the page's image)
+    x18 = form(pdf, big5('Im18'), [0, 0, 360, 360])
+    fm18 = form(pdf, b'/X18 Do', [0, 0, 360, 360], res=xo(X18=x18, Im18=IM()))
+    pg = page(xo(Im18=IM()), one('Im18')); annots(pg, stamp(pdf, [72, 100, 432, 460], form(pdf, b'/Fm18 Do /X18 Do', [0, 0, 360, 360], res=xo(Fm18=fm18, X18=x18))))
     pdf.save(path, compress_streams=False)
 
 

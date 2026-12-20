@@ -503,27 +503,40 @@ const Shrink={
       return t==null||t.length>8e6?null:t;
     };
     /* ---- which resource dicts borrow (D4.3) ---- */
+    /* the names a stream draws with Do, each once, read once per download (null when it can't be read as the viewers read it) */
+    const doMemo=new Map();
+    const doNames=st=>{
+      let v=doMemo.get(st);
+      if(v===undefined){
+        const t=readStream(st);
+        v=t==null?null:t.includes('Do')?[...new Set(csOps(t).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name))]:[];
+        doMemo.set(st,v);
+      }
+      return v;
+    };
     /* Does the stream draw a name that isn't in an /XObject dict of the resources it uses (its own, or its parent's when it has
        none)? pdfium falls back to the page's pictures when those resources have no /XObject dict at all, so such a stream borrows
        and every form it draws is followed, each with its own resources when they are a dict, otherwise with the parent's. A name
        missing from an existing /XObject dict draws nothing in PDF.js and pdfium, but PDF 1.1's rule reads the page's, so it counts
-       too, to be safe. */
-    const drawsMissing=(st,own,depth=0,seen=new Set())=>{
-      const t=readStream(st);
-      if(t==null) return true;
-      if(!t.includes('Do')) return false;
+       too, to be safe. A form with its own resources is checked once per call; a form without any is checked in each context it
+       is drawn from (seen is keyed by the form and the resources it is checked with). Each stream's names are read once per
+       download (doNames); results are not kept, because they depend on the context. */
+    const drawsMissing=(st,own,depth=0,seen=new Map())=>{
+      const names=doNames(st);
+      if(names==null) return true;
       const xo=own&&L(own.get(pNm('XObject')));
-      for(const o of csOps(t)){
-        if(o.op!=='Do'||o.args[0]?.name==null) continue;
-        const r=xo instanceof PDFDict?xo.get(pNm(o.args[0].name)):undefined;
+      for(const n of names){
+        const r=xo instanceof PDFDict?xo.get(pNm(n)):undefined;
         if(r===undefined) return true;
         const f=L(r);
-        if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form'&&!seen.has(f)){
-          if(depth>=24) return true;
-          seen.add(f);
-          const fr=L(f.dict.get(pNm('Resources')));
-          if(drawsMissing(f,fr instanceof PDFDict?fr:own,depth+1,seen)) return true;
-        }
+        if(!(f instanceof PDFStream)||nm(f.dict.get(pNm('Subtype')))!=='Form') continue;
+        const fr=L(f.dict.get(pNm('Resources'))),use=fr instanceof PDFDict?fr:own;
+        let cx=seen.get(f);
+        if(!cx) seen.set(f,cx=new Set());
+        if(cx.has(use)) continue;
+        if(depth>=24) return true;
+        cx.add(use);
+        if(drawsMissing(f,use,depth+1,seen)) return true;
       }
       return false;
     };
