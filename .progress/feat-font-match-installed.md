@@ -260,7 +260,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 ## Next step
 
-Opus re-review of the fix round (main session).
+Review round 2 (below): groups A and B, then the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of 5891fd0)
 
@@ -268,6 +268,13 @@ Opus re-review of the fix round (main session).
 - [x] **Group B: the group and the pick.** R3: Stop while asking is a cancel (checked after queryLocalFonts and after the permissions query). R4: the pick toast's size sentence over 4 MB. R7: live() before the add; a close during the add still toasts. R8: fmPickInst's finally (the error still reaches Feedback.caught). R9: a failed search says "The search couldn’t finish." and keeps what was shown. R12: instNames on the rows fmDraw draws. Stub-page checks for each.
 - [x] **Group C: reports, tests and docs.** R5: the reports check with a raw FbErr entry and the prefill. R6: hosting.md's sentence. R11: the fbScrub order row. The round's docs (decisions.md as Claude's choices, status.md, text-and-fonts.md, feedback.md).
 - [x] **Suites:** unit 1060 passed, server 64 passed, browser mode 3 1850 passed 0 failed (2025 s; installed-font checks ran, 474 faces compared in 2.7 s, no skips); counts in testing.md. Mode 5 runs at the release.
+
+## Review round 2 (the re-review of round 1; main merged in)
+
+Round 1’s re-review (helpers/v171_r1_rereview.md in the session folder) found no bug in src/: two test gaps and four nits. Main (v1.8.0) was merged into this branch first (a76fa5a: files.md and testing.md conflicts resolved by keeping both sides; unit 1185 on the merge). Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv171_r2_fixes.md. src/ stays as it is.
+
+- [ ] **Group A: the checks.** S1: the Bahnschrift check’s face term tests the FontFace in document.fonts and loaded. S2: a stub-page block that requires Feedback.fonts to name a drawn, unpicked installed row (Constantia), on the search and on the cached rows of a reopened dialog. S3: R8’s check requires the thrown error to reach FbErr.
+- [ ] **Group B: docs and the release’s suites.** S4: fmInstSrc in files.md. S5: status.md’s line for Stop while asking, a search that can’t finish and the size of a big face, and round 1’s Done line corrected. S6: feedback.md’s reason for caught’s third argument. Suites: unit, server, browser in mode 3 and mode 5 on the merged branch; testing.md’s counts and times.
 
 ## Gotchas
 - 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
