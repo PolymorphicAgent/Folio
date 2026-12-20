@@ -240,9 +240,13 @@ Suites at 412f591: unit 1163 passed, server 64 passed, browser mode 3 1889 passe
 
 - R1: smIn checks every soft-mask group against its own resources (drawsMissing with the group's resources dict or null, then follows them); dl-taint.pdf page 16 and case 15 in dopCases (p15:/Im16). R2: drawsMissing follows every nested form with its own resources or its parent's; page 17 and case 16 (p16:/Im17). Both rows shown failing with 4ca5061's optimize.js (`git checkout 4ca5061 -- src/optimize.js`, rebuild, FOLIO_PART=3: 353 passed, 2 failed, Im16 and Im17 resampled to 150 by 150); with the fix part 3 gives 355 passed, unit 1163 passed. Pages 16 and 17 rendered in pypdfium2 in a scratch folder, once as made and once with the page's image replaced by a black one: both pairs differ, so pdfium draws the page's image through the new structures. R3: round 2's checklist line reworded. R4: testing.md counts 75 rows (59 single plus 16 taint cases), a trimmed run passes 77. R5: the FOLIO_PDFJS=5 line pairs mode 5 with mode 3 at 3e1e4f3 (1882 checks, 1867 s). Docs: comments, pdf-output.md's taint paragraph, decisions.md's clause, D4.3's mark, mkimgs.py (seventeen pages), testing.md (17 pages). Not a defect: none. Full suites still to run.
 
+## Done (round 3, suites)
+
+Suites at 38cd483: unit 1163 passed, server 64 passed, browser mode 3 1891 passed, 0 failed, 1829 s (FOLIO_TIMEOUT=3000; 1889 plus the two new rows for pages 16 and 17). testing.md's Unit, Browser and Time lines updated; the docs match the round (checked). Mode 5 at the release.
+
 ## Next step
 
-Review round 3: group A is done and committed; the suites (the whole of the round) are left, then the lane report. Group A was: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r3_fixes.md (the decisions for the re-review of round 2; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r2_rereview.json), group A, then the suites. Tick the checklist below as each part lands.
+Opus re-review of the fix round (main session)
 
 ## Review round 1 (the Opus review of 38c1e65)
 
@@ -259,7 +263,7 @@ Review round 3: group A is done and committed; the suites (the whole of the roun
 ## Review round 3 (the Opus re-review of round 2, 4ca5061)
 
 - [x] **Group A: the optimizer, its rows and the round's docs.** R1: smIn checks every soft-mask group against its own resources (a group whose resources have no /XObject borrows the page's pictures in pdfium); dl-taint.pdf's page 16 and its row, shown failing with 4ca5061's optimize.js. R2: drawsMissing follows every nested form, with its own resources or its parent's (a form whose resources have no /XObject borrows); page 17 and its row, shown failing with 4ca5061's optimize.js; pages 16 and 17 rendered in pypdfium2 as a fixture check. R3: round 2's checklist line for R1 says the slowed-open check was not run. R4: testing.md's row count for the three sections. R5: testing.md's FOLIO_PDFJS=5 line pairs runs from one commit. Docs: drawsMissing's and smIn's comments, pdf-output.md's taint paragraph (how pdfium and PDF.js find a drawn name), decisions.md's soft-mask clause, D4.3's mark, mkimgs.py's cases 16 and 17, testing.md (17 pages).
-- [ ] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
+- [x] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
 
 ## Gotchas
 
