@@ -2,6 +2,7 @@
 Usage: python check_pdf.py file '{"find": ["text"], "px": [[page, x0, y0, x1, y1], ...]}'
 pic boxes ([page, x0, y0, x1, y1] in points) give the mean R, G, B inside the page's largest /Image.
 t3: Type3 fonts (glyphs, widths, ToUnicode, Tj codes); grp: transparency-group forms; inkx: {png, boxes} ink edges and column runs in pdfium's render and a screenshot; inkb: {boxes, png, scale, origin} ink bounds and area; grp 'full': group forms with their whole decoded body.
+imgs: every image stream (imgfacts), pw: the password to open with, gridcmp: two renders compared (gridcmp); a zip's PDFs get their own facts under 'members' with imgs.
 ap: each annotation's /AP /N stream, decoded.
 px regions are in points from the rendered page's top-left; each gives [min luminance, mean R, mean G, mean B]."""
 import io, json, sys, zipfile
@@ -179,8 +180,71 @@ def inkb(doc, q):
         out.append({'file': meas(cache[pi], 0, 0, x0, y0, x1, y1), 'shot': meas(sh, org[0], org[1], x0, y0, x1, y1) if sh is not None else None})
     return out
 
+def imgfacts(pdf, pages):
+    """q.imgs: every image stream as [obj 'n,g', W, H, Filter, ColorSpace, BPC, DecodeParms, smaskW, smaskH, rawLen, sha1(raw), dict, qsum, where]; dict is the dictionary as sorted text
+    without /Length and with references as 'R' (object numbers change between files); qsum is a DCT image's first quantization table's sum (else None); where lists 'p<page>:/Name'
+    for each place a page's content draws it (through forms too), 'thumb:p<page>' for a thumbnail. An image no walk reaches (an annotation appearance's) has an empty list.
+    Second result: per page {'thumb': bool, 'cf': the /Filter of each /Contents part (None for none)}. Entries are sorted by object."""
+    import hashlib, re
+    where = {}
+    def add(o, w): where.setdefault('%d,%d' % o.objgen, []).append(w)
+    def walk(ops_src, res, tag, depth, seen):
+        if depth > 12: return
+        xres = res.get('/XObject', {}) if res is not None and hasattr(res, 'get') else {}
+        try: ops = list(pikepdf.parse_content_stream(ops_src))
+        except Exception: return
+        for op in ops:
+            if str(op.operator) == 'Do' and op.operands and op.operands[0] in xres:
+                x = xres[op.operands[0]]
+                st = str(x.get('/Subtype'))
+                if st == '/Image': add(x, '%s:%s' % (tag, str(op.operands[0])))
+                elif st == '/Form' and x.objgen not in seen:
+                    walk(x, x.get('/Resources', res), tag, depth + 1, seen | {x.objgen})
+    per = []
+    for i, p in enumerate(pages):
+        c = p.obj.get('/Contents'); parts = list(c) if isinstance(c, pikepdf.Array) else ([c] if c is not None else [])
+        res = p.obj.get('/Resources')
+        for part in parts:
+            walk(part, res, 'p%d' % i, 0, set())
+        th = p.obj.get('/Thumb')
+        if th is not None: add(th, 'thumb:p%d' % i)
+        per.append({'thumb': th is not None, 'cf': [None if not isinstance(x, pikepdf.Stream) else (None if '/Filter' not in x else re.sub(r'\s+', ' ', x['/Filter'].unparse().decode('latin-1'))) for x in parts]})
+    def txt(v):
+        if isinstance(v, bool): return 'true' if v else 'false'
+        if not hasattr(v, 'unparse'): return str(v)
+        return re.sub(r'\d+ \d+ R', 'R', v.unparse().decode('latin-1'))
+    out = []
+    for o in pdf.objects:
+        if not (isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Image'): continue
+        raw = o.read_raw_bytes(); key = '%d,%d' % o.objgen; sm = o.get('/SMask')
+        flt = o.get('/Filter'); qsum = None
+        if flt is not None and txt(flt) == '/DCTDecode':
+            try:
+                from PIL import Image
+                qsum = sum(Image.open(io.BytesIO(raw)).quantization[0])
+            except Exception: qsum = None
+        d = ' '.join('%s %s' % (k, txt(v)) for k, v in sorted(o.items()) if k != '/Length')
+        out.append([key, int(o['/Width']), int(o['/Height']), None if flt is None else txt(flt), txt(o['/ColorSpace']) if '/ColorSpace' in o else None,
+                    int(o['/BitsPerComponent']) if '/BitsPerComponent' in o else None, txt(o['/DecodeParms']) if '/DecodeParms' in o else None,
+                    int(sm['/Width']) if sm is not None else None, int(sm['/Height']) if sm is not None else None, len(raw), hashlib.sha1(raw).hexdigest(), d, qsum, where.get(key, [])])
+    out.sort(key=lambda r: tuple(int(x) for x in r[0].split(',')))
+    return out, per
+
+def gridcmp(q):
+    """q.gridcmp: {a: {path, page, box}, b: {path, page, box}, scale (default 2)}; each box is [x0, y0, x1, y1] in pt from the page's top-left (the image's). Both pages are
+    rendered by pdfium at the same scale, cropped to the box, shrunk to 8x8 with Pillow's BOX filter, and the largest difference of any channel of any block is {'max': n, 'n': 64}.
+    Measured: the same picture <= 1, flipped 79, channels swapped 63; a predictor decoded wrongly is not seen (the unit rows guard that)."""
+    from PIL import Image
+    c = q['gridcmp']; sc = c.get('scale', 2); vals = []
+    for k in ('a', 'b'):
+        s = c[k]; d = pdfium.PdfDocument(open(s['path'], 'rb').read(), password=s.get('pw'))
+        im = d[s.get('page', 0)].render(scale=sc).to_pil().convert('RGB')
+        x0, y0, x1, y1 = [int(round(v * sc)) for v in s['box']]
+        vals.append(list(im.crop((x0, y0, x1, y1)).resize((8, 8), Image.BOX).tobytes()))
+    return {'max': max(abs(a - b) for a, b in zip(*vals)), 'n': 64}
+
 def facts(data, q):
-    pdf = pikepdf.open(io.BytesIO(data))
+    pdf = pikepdf.open(io.BytesIO(data), password=q.get('pw', ''))
     pages = list(pdf.pages)
     idx = {p.obj.objgen: i for i, p in enumerate(pages)}
     f = {'n': len(pages), 'rot': [int(p.obj.get('/Rotate', 0)) for p in pages],
@@ -309,7 +373,7 @@ def facts(data, q):
                     if seg and not seg['bad'] and len(seg['P']) > 1 and o != 'n' and any(mc): out.append([len(seg['P']), seg['P'][0], col])
                     seg = None
             f['ink'].append(out)
-    doc = pdfium.PdfDocument(data)
+    doc = pdfium.PdfDocument(data, password=q.get('pw'))
     if q.get('forms'): doc.init_forms()
     f['text'] = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
     if q.get('chars'):  # per page: each character with its box [left, bottom, right, top] as pdfium reads them
@@ -355,6 +419,12 @@ def facts(data, q):
     if q.get('inkb'):
         try: f['inkb'] = inkb(doc, q)
         except Exception as e: print('check_pdf inkb: %r' % e, file=sys.stderr); f['inkb'] = []; f.setdefault('err', []).append(repr(e))
+    if q.get('imgs'):
+        try: f['imgs'], f['impg'] = imgfacts(pdf, pages)
+        except Exception as e: print('check_pdf imgs: %r' % e, file=sys.stderr); f['imgs'] = []; f['impg'] = []; f.setdefault('err', []).append(repr(e))
+    if q.get('gridcmp'):
+        try: f['gridcmp'] = gridcmp(q)
+        except Exception as e: print('check_pdf gridcmp: %r' % e, file=sys.stderr); f['gridcmp'] = {}; f.setdefault('err', []).append(repr(e))
     if q.get('cmp'):
         # screen vs file: the mean colour of each box (in points) in a screenshot of the page (q.cmp.png) and in pdfium's render at its scale
         from PIL import Image
@@ -372,14 +442,15 @@ if __name__ == '__main__':
     q = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
     if data[:2] == b'PK':
         z = zipfile.ZipFile(io.BytesIO(data))
-        out = []
+        out = []; members = {}
         for n in z.namelist():
             b = z.read(n)
             if n.lower().endswith('.pdf'):
                 p = pikepdf.open(io.BytesIO(b)); out.append([n, len(p.pages), len(p.Root.get('/AcroForm', {}).get('/Fields', []))])
+                if q.get('imgs'): members[n] = facts(b, q)
             else:
                 from PIL import Image
                 im = Image.open(io.BytesIO(b)); out.append([n, im.width, im.height])
-        print(json.dumps({'bad': z.testzip(), 'files': out}))
+        print(json.dumps({'bad': z.testzip(), 'files': out, **({'members': members} if q.get('imgs') else {})}))
     else:
         print(json.dumps(facts(data, q)))

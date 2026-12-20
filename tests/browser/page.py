@@ -73,6 +73,7 @@ src = src.replace('window.__f={', 'window.__f={viewCenter,viewOf,unionAABB,rotOf
 src = src.replace('window.__f={', 'window.__fm={mRefit,mAbs,mScaleAbout,mNF,mLegacy,mBounds,M_DEF,M_UNITS,mText,mRound,mFrac,mDec,mRndFor,mRndSteps,mClosed,mCorners,mMoveCorner,mNearestEdge,mInsertCorner,mRemoveCorner,mSetLength,mParseLen,mCalibArea,mLabelBox,mLabelAt,mLabel,snapLabel,Measure,mLen,mK,toDisp,snapPick,snapRay,objSnapPts,snapOwn,ImgModel,TextModel,PathModel,pathNew,pathWalk,segGridNew,segGridRun,gridNear};'+chr(10)+'window.__f={', 1)  # v1.6.0 Measure: its pure helpers (its own line)
 src = src.replace('window.__f={', 'window.__f={FormNames,fieldNames,PageClip,', 1)  # v1.5.1 page clipboard: its own names
 src = src.replace('window.__f={', 'window.__f={coveredChars,coveredOf,coverText,quadsOf,textQuads,cutRanges,selRange,markRange,', 1)  # v1.7.2 covered text: its own names
+src = src.replace('window.__f={', 'window.__fD={DL_PRESETS,dlOpts,optPpi,optNeed,optSize,optScale,optWalk,optTaint,optQual,pngUnpredict,pngPredict,jpegScan,jpegBare,optKeep,optSteps,Dl,Shrink,splitMenu,splitById};'+chr(10)+'window.__f={', 1)  # v1.8.0 download options: its own line
 src = src.replace('window.__f={', 'window.__fM={Backup,MathPrefs,MathEdit,MathPrev,MathJaxLoad,MathCache,mathFor,mathSegs,mathOpenAt,mathWiden,mathKey,mathActual,mathActualHex,mjClean,mjTree,mjPaint,refitMath,MJ_V,MATHJAX_URLS,svgPathOps};'+chr(10)+'window.__f={', 1)  # v1.9.0 inline LaTeX: its own names
 src = src.replace('window.__f={', 'window.__fx={FontMatch,fmKey,fmPick,fmBlur,fmJaccard,fmScore,fmRank,fmCoarse,fmWord,fmPct,FM_WORDS,FM_FLOOR,charColors};'+chr(10)+'window.__f={', 1)  # v1.7.0 font matching: its own line
 src = src.replace('window.__fx={', 'window.__fx={fmInstList,fmInstTop,fmInstOk,fmInstPref,sfPs,sfInfo,sfKey,sfFaceFor,sfProbe,sfFonts,sfTables,sfU32,fbDetails,', 1)  # v1.7.1 installed fonts: its own line (added to v1.7.0's __fx)
@@ -326,3 +327,4 @@ mkaudit.unbalanced(os.path.join(D, "unbalanced.pdf")); mkaudit.gotos(os.path.joi
 import mkcrink; mkcrink.make(D)  # ink as Chrome saves it (crink.pdf, crink.json)
 import mkmeasure; mkmeasure.make(D)  # the PDF's own lines as snap targets (lines.pdf, lines.json)
 import mkfontmatch; mkfontmatch.make(D)  # font matching's fixtures (fm-*.pdf; v1.7.0)
+import mkimgs; mkimgs.make(D)  # Download options' fixtures (dl-*.pdf, dl-exif.jpg, dl-icc.jpg; v1.8.0)

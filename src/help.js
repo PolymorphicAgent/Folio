@@ -16,7 +16,7 @@ const Help={
       if(T.length) out.push([`${g.label} tools`,T.map(t=>[t.label,[U(t.key)],null])]);
     }
     const S=[
-      ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
+      ['Document',[['Open a file',[M('O')],['mod+o']],['Save in this browser',[M('S')],['mod+s']],['Download PDF',[M('E')],['mod+e']],['Download options',[M('Shift+E')],['mod+shift+e']],['Settings',[M(',')],['mod+,']],['Undo',[M('Z')],['mod+z']],['Redo',[M('Shift+Z'),M('Y')],['mod+shift+z','mod+y']],
         ['Find',[M('F')],['mod+f']],['Next and previous match',['Enter','Shift+Enter','F3'],null],['Zoom in and out',[M('+'),M('−')],['mod+=','mod+-']],['Fit the page',[M('0')],['mod+0']],
         ['Actual size',[M('1')],['mod+1']],['Zoom at the pointer',[M('wheel')],null],['Open the options of the tool in use (pen, shapes, highlight)',['Its key again'],null],['Thicker or thinner pen, larger or smaller eraser',[']','['],null],['Pan while held',['Space'],null],['Keyboard shortcuts',['?'],['shift+?','?']]]],
       ['Selection',[['Delete',['Delete','Backspace'],['delete','backspace']],['Copy, cut, paste (pastes at the pointer)',[M('C'),M('X'),M('V')],null],['Paste in place',[M('Shift+V')],['mod+shift+v']],['Duplicate',[M('D')],['mod+d']],

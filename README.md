@@ -20,7 +20,7 @@ Use it at **https://folio.polimorph.dev**, or run your own copy (below). The las
 - **Organize:** drag pages to reorder them; rotate, duplicate and delete; copy, cut and paste pages (Ctrl+C, X, V), within a document or into another open one; insert blank pages, other PDFs and images; extract pages, or split the document into several files.
 - **Redact:** true redaction. What's under a mark is removed from the saved file, not just covered. Remove hidden information too.
 - **OCR:** recognize the text in scans (33 languages) so you can select, search and copy it, and keep it in the saved file; straighten tilted scans.
-- **Export:** download the PDF with your changes (flattened, or with real comments and form fields); protect it with a password (AES-256) and limits on printing, changing and copying; print; save pages as images, the text as a .txt file, or every image in a zip.
+- **Export:** download the PDF with your changes (flattened, or with real comments and form fields); protect it with a password (AES-256) and limits on printing, changing and copying; shrink its pictures to make it smaller (Download options); print; save pages as images, the text as a .txt file, or every image in a zip.
 - **Your documents:** several documents open at once in tabs, each kept in your browser as you work and reopened as you left it; a home page with search, pinning and how much space they use; one-file backup and restore.
 - **A tour:** a tutorial PDF with something to try on every page. Open it from the home page.
 
@@ -40,7 +40,7 @@ Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and wor
 
 [docs/roadmap.md](docs/roadmap.md) has the plan, version by version. The main pieces:
 
-- Compression and "flatten pages to images" options when downloading.
+- A "flatten pages to images" option when downloading.
 
 ## Running your own copy
 
