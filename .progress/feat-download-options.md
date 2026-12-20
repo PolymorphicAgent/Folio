@@ -196,7 +196,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
   - README.md: Export's line gains "shrink its pictures to make it smaller (Download options)"; "Coming" keeps only flattening.
   - roadmap.md: reconcile the v1.8.0 section with D1 (thresholds), D4.3 (the taint rule), D4.8 (EXIF and ICC JPEGs decoded bare, not skipped) and D4.11 (gray photos); not its History line or status (the release adds them). The final checkpoint's Downloads bullet gains: Ctrl+Shift+E opens Download options in Opera, Edge and Firefox (if a browser takes it first, the arrow does the same, and the main session changes the combo).
   - files.md (optimize.js's row; save.js's and app.js's rows), extending.md (`PdfWriter.after`, `Out.dl`, `Out.make`, `w.outPages`, `dlCheck`/`dlLine`, a split's `main` action, which changes its line 28 "action ids … never become the main part"; the Prefs keys `dlPreset`, `dlCustom` and `dlAsk` in its line 65's list), hosting.md (no new library: canvas and pdf-lib's own deflate), notes/pdf-output.md (an "Optimizing downloads" section: the stage, the taint rule, the walk, what qualifies, the encodings), testing.md (the `__fD` line and its names, as it lists the other versions' page.py hooks; mkimgs.py, `q.imgs`, `q.pw`, zip members, `q.gridcmp`, the section's place and time; the count lines: the second lane to merge recomputes them).
-- [ ] 3b The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000). Record the counts and the times in Done, then the Next step for the main session's review.
+- [x] 3b The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000). Record the counts and the times in Done, then the Next step for the main session's review.
 
 ## Done
 
@@ -214,9 +214,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 3a: the Export tour step (src/tour.js, right after the Ctrl+E step) with its unit row (after the Download options block's rows; 1162 passed in `npm run unit`; shown failing with tour.js reverted: 1161 passed, 1 failed). Docs: decisions.md (Claude's choices, v1.8.0, D16's list), status.md (Export row, gaps), README.md (Export line; Coming keeps only flattening), roadmap.md (the v1.8.0 section reconciled with D1, D4.3, D4.8, D4.11; the final checkpoint's Downloads bullet gains Ctrl+Shift+E; no History line or status), files.md (optimize.js, save.js, app.js rows), extending.md (a split's `main` action, Prefs keys, a Download options section), hosting.md, notes/pdf-output.md (Optimizing downloads), testing.md (`__fD`, mkimgs, check_pdf queries, section place; counts left for 3b / the second lane to merge). No browser check of the Export page's fit (the plan review measured it).
 
+3b: full suites at 3e1e4f3, no failures, no fixes needed: unit 1162 passed (npm run unit, venv), server 64 passed, browser mode 3 1882 passed in 1867 s, mode 5 1881 passed in 2274 s (one skipped by design: math feedback.js row, mode 3 only). testing.md's count lines updated (the second lane to merge recomputes them).
+
 ## Next step
 
-3b: the full suites in both modes (unit, server, browser mode 3 and mode 5, FOLIO_TIMEOUT 3000); record counts and times in testing.md's count lines and here.
+Opus review (main session).
 
 ## Gotchas
 
