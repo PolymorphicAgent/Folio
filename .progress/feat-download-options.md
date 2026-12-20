@@ -228,7 +228,7 @@ Review round 1 (the checklist below): group A first, then B. The decisions are i
 
 - [x] **Group A: the optimizer.** R1: optQual takes an image with no /Filter and no /DecodeParms as uncompressed samples (kind 'flate', pred 1), its SMask too; unit rows; a raw-image fixture and a row (Balanced resamples it, a second pass changes nothing). R2: the borrow check covers ExtGState soft-mask groups without /Resources, and drawsMissing follows resource-less forms; dl-taint.pdf's page 13 and its row.
 - [x] **Group B: tests and docs.** R3: a row for dl-prot.pdf (opened with dl1, Small through Check size, ImA 300 by 200, protection as designed). R4: the duplicated-page row reads p1:/ImA and the thumbnails. R5: the form row's name (structure element only; /SE never reaches a saved file). R6: the dirty mark after the main's click; the tab menu's Download options… clicked. R7: extending.md's Out.make paragraph and files.md's save.js row. R8: extending.md's Settings line. R9: status.md and decisions.md (home menu for open documents), testing.md's section time. The round's docs.
-- [ ] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
+- [x] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
 
 ## Gotchas
 
