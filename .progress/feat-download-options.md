@@ -238,9 +238,7 @@ Suites at 412f591: unit 1163 passed, server 64 passed, browser mode 3 1889 passe
 
 ## Next step
 
-Opus re-review of the fix round (main session).
-
-(Earlier, now done: review round 2, work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r2_fixes.md (the decisions for the re-review of round 1; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r1_rereview.json), group A first, then group B, then the suites. Tick the checklist below as each part lands.)
+Review round 3: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r3_fixes.md (the decisions for the re-review of round 2; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r2_rereview.json), group A, then the suites. Tick the checklist below as each part lands.
 
 ## Review round 1 (the Opus review of 38c1e65)
 
@@ -253,6 +251,11 @@ Opus re-review of the fix round (main session).
 - [x] **Group A: the optimizer and its rows.** R1: dopOpen waits for the new document (docId changed, not Home, docName), and the second-pass row checks it is downloading dop-raw.pdf; shown failing with 38c1e65's optimize.js, and the guard shown waiting under a slowed open. R2: a page that reaches a soft-mask group without /Resources (set in its own, a form's, an appearance's, a pattern's or a Type3 font's ExtGState) borrows, because pdfium reads that group with the page's resources; dl-taint.pdf's page 15 and its row, shown failing with 37a0145's optimize.js. R3: the drawsMissing comment, pdf-output.md, mkimgs.py's case 14 and its row name say the nested-form taint is a conservative choice (the viewers draw nothing there; PDF 1.1's rule reads the page's resources).
 - [x] **Group B: docs.** R4: D4.8 and D4.3 marked as changed in review; decisions.md's v1.8.0 line gets the unfiltered-picture and soft-mask clauses. R5: files.md, extending.md and pdf-output.md say Original builds through save.js's make with Out.dl unset, and Out.dl is set only in Dl.build. R6: testing.md's v1.8.0 section times measured again.
 - [x] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
+
+## Review round 3 (the Opus re-review of round 2, 4ca5061)
+
+- [ ] **Group A: the optimizer, its rows and the round's docs.** R1: smIn checks every soft-mask group against its own resources (a group whose resources have no /XObject borrows the page's pictures in pdfium); dl-taint.pdf's page 16 and its row, shown failing with 4ca5061's optimize.js. R2: drawsMissing follows every nested form, with its own resources or its parent's (a form whose resources have no /XObject borrows); page 17 and its row, shown failing with 4ca5061's optimize.js; pages 16 and 17 rendered in pypdfium2 as a fixture check. R3: round 2's checklist line for R1 says the slowed-open check was not run. R4: testing.md's row count for the three sections. R5: testing.md's FOLIO_PDFJS=5 line pairs runs from one commit. Docs: drawsMissing's and smIn's comments, pdf-output.md's taint paragraph (how pdfium and PDF.js find a drawn name), decisions.md's soft-mask clause, D4.3's mark, mkimgs.py's cases 16 and 17, testing.md (17 pages).
+- [ ] **Suites:** unit, server, and the full browser suite in mode 3; counts and times in testing.md and Done. Mode 5 runs at the release.
 
 ## Gotchas
 
