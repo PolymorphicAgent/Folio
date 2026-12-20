@@ -245,9 +245,17 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 - **3:** tour step (V16) with its unit row; docs (V17: roadmap, decisions, status, hosting, text-and-fonts, feedback, model, extending, files, testing, README); V20's flaky check (toast read first). Suites at this commit: unit 1056 passed; server 64; browser mode 3 1839 passed, 0 failed in 1753 s (installed search 3429 ms); part 3 mode 5 279 passed (part 2 mode 5 passed at 2b). testing.md's counts are 1056 and 1839. No change to Claude's choices beyond V1 to V20; the docs say the decisions.md entries are Claude's.
 
+## Wrap-up
+
+- [x] unit 1056 passed (1038 + 18)
+- [x] server 64 passed
+- [x] browser mode 3: 1839 passed, 0 failed (1816 + 23), 1842 s, no known failures; the installed-font checks ran (474 faces compared in 3.1 s)
+- [x] browser mode 5: 1838 passed, 0 failed (skipped only: math's feedback.js row, mode 3 only), 2235 s
+- [x] docs checked against the final code (tour, status, decisions, files, model, extending, notes, README, testing counts)
+
 ## Next step
 
-3: tour (V16), docs (V17), the flaky check (V20), the suites and counts. Group selectors, if needed: `.dlg .fp-fmi` (button `.fp-find`/`.fp-again`, `.fp-stop`, line `.fp-fml`, progress `.fp-fmp`), installed rows `.fp-fmr` with `.fp-tag`. Search result for tests: `FontMatch.inst.get(docId+'|'+pfk)`.
+Opus review (main session).
 
 ## Gotchas
 - 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
