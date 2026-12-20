@@ -3,7 +3,8 @@ Every PDF is saved with compress_streams=False, and every image whose bytes must
  dl-big.pdf    four pages: A (DCT, 3000x2000) at 216x144 pt and 72x48 pt plus Helvetica text in a raw content stream; B (DCT, 2400x1600) only in a form (/Matrix 2, cm 1.5, 72x48:
                3 in) that a structure element and an outline item point at; the resampled kinds (flat RGB + SMask, noisy RGB + smaller SMask, predicted gray, ICCBased gray, ICCBased DCT with
                /Interpolate /Intent /DL); the kinds left alone (CMYK, Indexed, ImageMask, 16-bit, /Mask, /Decode). A /Thumb on every page.
- dl-taint.pdf  twelve pages, one case each of the taint rule (see taint_cases)
+ dl-taint.pdf  fourteen pages, one case each of the taint rule (see taint()); 13: a soft-mask group without /Resources drawing the page's image; 14: a form without /Resources inside an appearance
+ dl-raw.pdf    one page with two images written with no /Filter (raw 8-bit RGB): 2400x1600 at 2 in and 100x100 at 1 in
  dl-two.pdf    one page with a large DCT image at 2 in and a /Thumb
  dl-exif.jpg   2400x1200, EXIF orientation 6, four coloured quarters and a marker (upright: the marker sits top left)
  dl-icc.jpg    2400x1600 with an sRGB ICC profile
@@ -185,7 +186,7 @@ def big(path):
 
 
 def taint(path):
-    """Twelve pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
+    """Fourteen pages, one case each (see the note's D4.3 and D4.4); every image 1200x800 DCT, drawn at 1 in on its page except where a case says otherwise."""
     pdf = pikepdf.new(); jb = jpeg(noise_rgb(1200, 800, 6), 60)
     IM = lambda: dct(pdf, 1200, 800, jb)
     one = lambda nm, x=72, y=600: b'q 72 0 0 72 %d %d cm /%s Do Q\n' % (x, y, nm.encode())
@@ -230,6 +231,21 @@ def taint(path):
     page(xo(ImX=X), one('ImX'))
     # 12 an image only in an annotation's appearance
     pg = page(Dictionary(), b'0 g 72 700 20 20 re f\n'); annots(pg, stamp(pdf, [72, 100, 144, 172], form(pdf, b'72 0 0 72 0 0 cm /Im12 Do', [0, 0, 72, 72], res=xo(Im12=IM()))))
+    # 13 a luminosity soft mask whose group form has no /Resources and draws the page's image name over the whole page
+    g13 = form(pdf, b'612 0 0 792 0 0 cm /Im13 Do', [0, 0, 612, 792], Group=Dictionary(S=Name.Transparency, CS=Name.DeviceRGB))
+    gs = Dictionary(Type=Name.ExtGState, SMask=Dictionary(Type=Name.Mask, S=Name.Luminosity, G=g13))
+    page(Dictionary(XObject=Dictionary(Im13=IM()), ExtGState=Dictionary(GS1=gs)), one('Im13') + b'q /GS1 gs 0.5 g 0 0 612 792 re f Q\n')
+    # 14 an appearance whose own /Resources hold a form without /Resources; that form draws the page's image name at 5 in
+    f14 = form(pdf, big5('Im14'), [0, 0, 360, 360])
+    pg = page(xo(Im14=IM()), one('Im14')); annots(pg, stamp(pdf, [72, 100, 432, 460], form(pdf, b'/Fm14 Do', [0, 0, 360, 360], res=xo(Fm14=f14))))
+    pdf.save(path, compress_streams=False)
+
+
+def raw(path):
+    pdf = pikepdf.new(); pg = pdf.add_blank_page(page_size=(612, 792))
+    def rawimg(w, h, seed): return Stream(pdf, noise_rgb(w, h, 10, seed).tobytes(), Type=Name.XObject, Subtype=Name.Image, Width=w, Height=h, ColorSpace=Name.DeviceRGB, BitsPerComponent=8)
+    pg.obj.Resources = xo(ImBig=rawimg(2400, 1600, 1), ImSmall=rawimg(100, 100, 2))
+    pg.obj.Contents = Stream(pdf, b'q 144 0 0 96 72 600 cm /ImBig Do Q\nq 72 0 0 72 72 480 cm /ImSmall Do Q\n')
     pdf.save(path, compress_streams=False)
 
 
@@ -260,7 +276,7 @@ def prot(path):
 
 
 def make(D):
-    big(os.path.join(D, 'dl-big.pdf')); taint(os.path.join(D, 'dl-taint.pdf')); two(os.path.join(D, 'dl-two.pdf'))
+    big(os.path.join(D, 'dl-big.pdf')); taint(os.path.join(D, 'dl-taint.pdf')); two(os.path.join(D, 'dl-two.pdf')); raw(os.path.join(D, 'dl-raw.pdf'))
     exif_jpg(os.path.join(D, 'dl-exif.jpg')); icc_jpg(os.path.join(D, 'dl-icc.jpg')); prot(os.path.join(D, 'dl-prot.pdf'))
 
 

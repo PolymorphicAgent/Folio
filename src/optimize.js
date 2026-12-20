@@ -218,14 +218,17 @@ function optQual(d){
     const j=d.jpeg;
     if(!j||!(j.sof>=0xC0&&j.sof<=0xC2)||j.prec!==8||j.w!==d.w||j.h!==d.h||j.comps!==comps) return no('JPEG');
     if(comps===3&&j.adobe&&j.adobe.transform===0) return no('JPEG colour');
+  }else if(!d.filter||!d.filter.length){
+    /* no filter: the stream holds the samples as they are (the stream pass will Flate it, so a second pass would see Flate) */
+    if(parmOf(d.parms)!==null) return no('parameters');
   }else return no('filter');
   const r={ok:true,kind:fl==='DCTDecode'?'dct':'flate',comps,pred,gray:comps===1,icc:!!(d.cs&&d.cs.icc)};
   if(d.smask){
-    const s=d.smask,sf=s.filter&&s.filter.length===1?s.filter[0]:null;
-    if(s.subtype!=='Image'||sf!=='FlateDecode'||s.cs!=='DeviceGray'||s.bpc!==8||s.matte||s.decode||s.f||s.imageMask) return no('soft mask');
+    const s=d.smask,sf=s.filter&&s.filter.length===1?s.filter[0]:null,sraw=!s.filter||!s.filter.length;
+    if(s.subtype!=='Image'||!(sf==='FlateDecode'||sraw)||s.cs!=='DeviceGray'||s.bpc!==8||s.matte||s.decode||s.f||s.imageMask) return no('soft mask');
     if(!(s.w>0&&s.h>0&&s.w<=16384&&s.h<=16384&&s.w*s.h<=50e6)) return no('soft mask size');
     const p=parmOf(s.parms);
-    if(p===false) return no('soft mask parameters');
+    if(p===false||(sraw&&p!==null)) return no('soft mask parameters');
     const sp=predOf(p,1,s.w);
     if(sp===false) return no('soft mask predictor');
     r.smask={pred:sp};
@@ -500,12 +503,24 @@ const Shrink={
       return t==null||t.length>8e6?null:t;
     };
     /* ---- which resource dicts borrow (D4.3) ---- */
-    const drawsMissing=(st,own)=>{
+    /* Does the stream draw a name its own resources lack (so a viewer finds it in the resources in effect where the stream is
+       used)? A form it draws that has no /Resources of its own is read with the same resources, as pdfium does. */
+    const drawsMissing=(st,own,depth=0,seen=new Set())=>{
       const t=readStream(st);
       if(t==null) return true;
       if(!t.includes('Do')) return false;
       const xo=own&&L(own.get(pNm('XObject')));
-      for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null&&!(xo instanceof PDFDict&&xo.has(pNm(o.args[0].name)))) return true;
+      for(const o of csOps(t)){
+        if(o.op!=='Do'||o.args[0]?.name==null) continue;
+        const r=xo instanceof PDFDict?xo.get(pNm(o.args[0].name)):undefined;
+        if(r===undefined) return true;
+        const f=L(r);
+        if(f instanceof PDFStream&&nm(f.dict.get(pNm('Subtype')))==='Form'&&!f.dict.has(pNm('Resources'))&&!seen.has(f)){
+          if(depth>=24) return true;
+          seen.add(f);
+          if(drawsMissing(f,own,depth+1,seen)) return true;
+        }
+      }
       return false;
     };
     const resRaw=pg=>{let n=pg.node;for(let i=0;n&&i<64;i++){const v=n.get(pNm('Resources'));if(v!==undefined) return v;n=L(n.get(pNm('Parent')));if(!(n instanceof PDFDict)) break;}return undefined;};
@@ -529,6 +544,11 @@ const Shrink={
       if(pats instanceof PDFDict) for(const [,r] of pats.entries()){
         const p=L(r);
         if(p instanceof PDFStream&&num(p.dict.get(pNm('PatternType')))===1&&drawsMissing(p,L(p.dict.get(pNm('Resources'))))) return true;
+      }
+      const gss=L(d.get(pNm('ExtGState')));
+      if(gss instanceof PDFDict) for(const [,r] of gss.entries()){
+        const g=L(r),sm=g instanceof PDFDict?L(g.get(pNm('SMask'))):null,G=sm instanceof PDFDict?L(sm.get(pNm('G'))):null;
+        if(G instanceof PDFStream&&drawsMissing(G,L(G.dict.get(pNm('Resources'))))) return true;
       }
       const fonts=L(d.get(pNm('Font')));
       if(fonts instanceof PDFDict) for(const [,r] of fonts.entries()){

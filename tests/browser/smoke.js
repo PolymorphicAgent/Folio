@@ -11015,14 +11015,23 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const dopFF=dopFail?dopQ(dopFail.f):{};
   ok('when the optimizer fails, Balanced still downloads, its pictures are byte-identical to the original\u2019s and no toast about pictures appears',!dopFailErr&&(dopFF.imgs||[]).map(dopK2).sort().join()===(dopSrc.imgs||[]).map(dopK2).sort().join()&&!/shrunk/.test(dopFail.toast),[dopFailErr,dopFail&&dopFail.toast]);
   /* the taint rule, case by case */
-  await dopOpen('dl-taint.pdf',12);
+  await dopOpen('dl-taint.pdf',14);
   const dopT0=dopQ(path.join(D7,'dl-taint.pdf')),dopTb=await dopDl('dop-taint.pdf'),dopT1=dopQ(dopTb.f);
   const dopSame=nm=>{const a=dopBy(dopT0,nm)[0],c=dopBy(dopT1,nm)[0];return !!a&&!!c&&a[10]===c[10]&&a[1]===c[1]&&a[11]===c[11];};
-  const dopCases=[[1,'p1:/Im2'],[2,'p2:/Im3'],[3,'p3:/Im4'],[4,'p4:/Im5'],[5,'p5:/Im6a'],[5,'p5:/Im6b'],[6,'p6:/Im7'],[7,'p7:/Im8'],[8,'p8:/Im9p'],[9,'p9:/ImX'],[10,'p10:/ImX']];
+  const dopCases=[[1,'p1:/Im2'],[2,'p2:/Im3'],[3,'p3:/Im4'],[4,'p4:/Im5'],[5,'p5:/Im6a'],[5,'p5:/Im6b'],[6,'p6:/Im7'],[7,'p7:/Im8'],[8,'p8:/Im9p'],[9,'p9:/ImX'],[10,'p10:/ImX'],[11,'p12:/Im13'],[12,'p13:/Im14']];
   const dopCtl=dopBy(dopT1,'p0:/Im1')[0];
   ok('the taint rule: the control picture shrinks (1200 px at 1 in becomes 150 by 150)',dopWH(dopCtl,150,150),dopCtl&&dopCtl.slice(1,3));
-  for(const [i,nmx] of dopCases) ok('the taint rule: '+({1:'a page whose resources an annotation appearance shares',2:'a form also used as an annotation appearance',3:'an image also in an annotation\u2019s own resources',4:'an image also in a tiling pattern',5:'two images sharing one SMask',6:'a resource-less annotation appearance drawing the page\u2019s image name',7:'a tiling pattern without /XObject drawing the page\u2019s image name',8:'a Type3 glyph without resources that draws a form',9:'an image drawn large by an unreadable content part',10:'the same image on a page beside it'})[i]+' leaves the picture untouched ('+nmx+')',dopSame(nmx),[dopBy(dopT0,nmx).map(r=>r.slice(1,3)),dopBy(dopT1,nmx).map(r=>r.slice(1,3))]);
+  for(const [i,nmx] of dopCases) ok('the taint rule: '+({1:'a page whose resources an annotation appearance shares',2:'a form also used as an annotation appearance',3:'an image also in an annotation\u2019s own resources',4:'an image also in a tiling pattern',5:'two images sharing one SMask',6:'a resource-less annotation appearance drawing the page\u2019s image name',7:'a tiling pattern without /XObject drawing the page\u2019s image name',8:'a Type3 glyph without resources that draws a form',9:'an image drawn large by an unreadable content part',10:'the same image on a page beside it',11:'a soft-mask group without resources drawing the page\u2019s image name',12:'a form without resources inside an appearance\u2019s resources drawing the page\u2019s image name'})[i]+' leaves the picture untouched ('+nmx+')',dopSame(nmx),[dopBy(dopT0,nmx).map(r=>r.slice(1,3)),dopBy(dopT1,nmx).map(r=>r.slice(1,3))]);
   ok('the taint rule: a picture only in an annotation\u2019s appearance is left as it is',(dopT1.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length===(dopT0.imgs||[]).filter(r=>r[13].length===0&&r[1]===1200).length&&(dopT1.imgs||[]).filter(r=>r[1]===1200).length>=10,(dopT1.imgs||[]).map(r=>r[1]).join());
+  /* pictures stored with no /Filter: resampled by the first pass, and a second pass changes nothing */
+  await dopSet('balanced');
+  await dopOpen('dl-raw.pdf',1);
+  const dopR0=dopQ(path.join(D7,'dl-raw.pdf')),dopRb=await dopDl('dop-raw.pdf'),dopR1=dopQ(dopRb.f);
+  const dopRBig=dopBy(dopR1,'p0:/ImBig')[0],dopRSm=dopBy(dopR1,'p0:/ImSmall')[0];
+  ok('unfiltered pictures: the large one (2400 by 1600 at 2 in) is resampled to 300 by 200 and the small one under the threshold keeps its size and is Flate now',dopBy(dopR0,'p0:/ImBig')[0][3]==null&&dopBy(dopR0,'p0:/ImSmall')[0][3]==null&&dopWH(dopRBig,300,200)&&/DCT|Flate/.test(dopRBig[3])&&dopWH(dopRSm,100,100)&&/Flate/.test(dopRSm[3]),[dopBy(dopR0,'p0:/ImBig').map(r=>r.slice(1,4)),dopRBig&&dopRBig.slice(1,4),dopRSm&&dopRSm.slice(1,4)]);
+  await dopOpen('dop-raw.pdf',1);
+  const dopR2=dopQ((await dopDl('dop-raw2.pdf')).f);
+  ok('unfiltered pictures: a second Balanced pass over the result changes no picture (the same sizes, filters and bytes)',(dopR1.imgs||[]).length===2&&(dopR2.imgs||[]).map(dopK2).sort().join()===(dopR1.imgs||[]).map(dopK2).sort().join(),[(dopR1.imgs||[]).map(dopK2),(dopR2.imgs||[]).map(dopK2)]);
   await dop2.close();
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
