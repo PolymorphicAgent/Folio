@@ -250,9 +250,11 @@ Group A at 351014b: R1 drawsMissing's seen set is a Map keyed by the form and th
 
 Suites at 351014b: unit 1163 passed, server 64 passed, browser mode 3 1892 passed, 0 failed, 1966 s; mode 5 1891 passed, 0 failed (1 skipped by name), 1949 s, side by side. testing.md's Unit, Browser, Time and FOLIO_PDFJS=5 lines updated.
 
+Suites at 5e90084 (the round 4 release run, run again in the fix round's review): unit 1163 passed, server 64 passed, browser mode 3 1892 passed, 0 failed, 1938 s; mode 5 1891 passed, 0 failed (1 skipped by name), 1923 s, side by side with the v1.7.1 lane possibly running; none known (known-failures.json is {}). testing.md's Browser, Time and FOLIO_PDFJS=5 lines updated; the docs (decisions.md's D4.3 clause, pdf-output.md's taint paragraph, testing.md's fixtures, 18 pages, 76 rows and a trimmed run's 78, mkimgs.py's page count) match the round; no code changed.
+
 ## Next step
 
-Review round 4: work through C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv180_r4_fixes.md (the decisions for the re-review of round 3; its evidence is in C:/Users/peter/AppData/Local/Temp/claude/52adf86ead55a873/6bc8992d-a211-49a9-88c8-89974d548b6c/scratchpad/v180_r3_rereview.json), group A, then the suites (both browser modes: this is meant to be the release run). Tick the checklist below as each part lands.
+Opus re-review of the fix round (main session).
 
 ## Review round 1 (the Opus review of 38c1e65)
 
