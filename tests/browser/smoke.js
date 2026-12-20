@@ -5563,6 +5563,20 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
     const fimR=await eFM(()=>{const F=__f.Feedback,n0=__f.FbErr.list.length;__f.FbErr.add({msg:'x Georgia y'});const e=__f.FbErr.list[__f.FbErr.list.length-1];const det=JSON.stringify(__fx.fbDetails(F.env()));
       __f.FbErr.list.length=n0;return {has:F.fonts.has('Georgia'),msg:e.msg,det:det.includes('Georgia'),blank:det.includes('[font]')};});
     ok('installed fonts (reports): after the pick Feedback.fonts holds "Georgia"; an error line with it is stored as "[font]", and the report’s details never carry the name',fimR.has&&fimR.msg==='x [font] y'&&!fimR.det&&fimR.blank,fimR);
+    /* an entry stored before the name was known (it skips FbErr.add's scrub) is scrubbed by env() itself, and the prefill scrubs the message being reported */
+    const fimR2=await eFM(()=>{const F=__f.Feedback,L=__f.FbErr.list,n0=L.length;L.push({t:Date.now(),kind:'shown',msg:'z Georgia z',frames:['at Georgia'],n:1});
+      let det='';try{det=JSON.stringify(__fx.fbDetails(F.env()));}finally{L.length=n0;}
+      return {has:det.includes('Georgia'),blank:det.includes('[font]')};});
+    ok('installed fonts (reports): env() scrubs a raw error entry that holds the name (not only FbErr.add)',!fimR2.has&&fimR2.blank,fimR2);
+    const fimD0=await eFM(()=>JSON.stringify(__f.Prefs.get('fbDraft',null)));
+    await eFM(()=>{__f.Feedback.open({kind:'problem',shown:'a Georgia b'});});
+    await pFM.waitForSelector('.dlg.fbk-dlg');
+    const fimR3=await eFM(()=>document.querySelector('.dlg.fbk-dlg .fbk-text')?.value||'');
+    await pFM.click('.dlg.fbk-dlg footer .btn:text-is("Cancel")');
+    await pFM.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
+    const fimD1=await eFM(()=>JSON.stringify(__f.Prefs.get('fbDraft',null)));
+    ok('installed fonts (reports): the prefill of "Report this" holds "[font]" and not the name, and the draft it keeps has no name either',/\[font\]/.test(fimR3)&&!/Georgia/.test(fimR3)&&!/Georgia/.test(fimD1||'')&&/\[font\]/.test(fimD1||''),[fimR3,fimD0,fimD1]);
+    await eFM(d0=>{if(d0==='null') __f.Feedback.forget();else __f.Prefs.set('fbDraft',JSON.parse(d0));},fimD0);
     /* the record goes: the next checks start without it */
     await eFM(async()=>{const U=__f.UserFonts;for(const r of U.list.filter(x=>x.ps==='Georgia')) await U.del(r.id);U.list=U.list.filter(x=>x.ps!=='Georgia');U.changed();});
     await pFM.waitForTimeout(500);
