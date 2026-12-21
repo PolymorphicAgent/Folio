@@ -12022,6 +12022,33 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const fltBr=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),in:!!document.activeElement.closest('.dlg.dlopt'),txt:document.activeElement.textContent}));
   await fltUnhold();await fltCancel();
   ok('the focus dropped to the page during a build (a click on the backdrop) goes on Download when the build ends',fltBr.open&&fltBr.in&&fltBr.txt==='Download',fltBr);
+  /* R18: Stop clicked above a dialog opened during the build leaves the focus off the dialog beneath */
+  await fltChk14();
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flt3.click('.fl-run .btn');
+  await flte(()=>window.__fltRelease());
+  await flt3.waitForFunction(()=>!document.querySelector('.fl-run')&&!__f.Out.busy&&![...document.querySelectorAll('.dlg.dlopt .body input')].some(x=>x.disabled));
+  const fltA3=await flte(()=>({inLow:!!document.activeElement.closest('.dlg.dlopt'),n:document.querySelectorAll('.dlg-back').length}));
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  await fltUnhold();await fltCancel();
+  ok('Stop clicked with a dialog on top of the building one: the focus does not go to a button of the dialog beneath',fltA3.n===2&&fltA3.inLow===false,fltA3);
+  /* R19: a dialog that closes under another leaves the focus in the one on top, and hands its return address up */
+  await flte(()=>{const b=document.querySelector('#rail button');window.__fltPg19=b;b.focus();});
+  await fltHold(1);
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  const fltDlR19=flt3.waitForEvent('download',{timeout:120000});
+  await flt3.click('.dlg.dlopt footer .primary');
+  await flt3.waitForFunction(()=>window.__fltAt===1);
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flte(()=>window.__fltRelease());
+  await (await fltDlR19).saveAs(path.join(D7,'flt-r19.pdf'));
+  await flt3.waitForSelector('.dlg.dlopt',{state:'detached',timeout:20000});
+  const fltC1=await flte(()=>document.activeElement.tagName==='TEXTAREA');
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  const fltC2=await flte(()=>document.activeElement===window.__fltPg19);
+  await fltUnhold();
+  ok('a dialog that closes under another (a flattening Download finishing beneath a dialog opened meanwhile) leaves the focus in the top dialog, and the focus goes back to the page control when that one closes',fltC1&&fltC2,[fltC1,fltC2]);
   /* R9: a flatten doesn't start while text recognition or another task is running */
   await fltHold(1);
   await fltOpenDlg();await fltTick();

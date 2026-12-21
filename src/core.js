@@ -157,7 +157,7 @@ const Dialog={
   stack:[],
   open({title,body,actions=[{label:'OK',value:true,kind:'primary'}],wide=false,cls='',sticky=false,init}){
     return new Promise(resolve=>{
-      const prev=document.activeElement,me={busy:false};
+      const me={busy:false,prev:document.activeElement};
       const back=h('div','dlg-back');
       const box=h('div',{class:'dlg'+(wide?' wide':'')+(cls?' '+cls:''),role:'dialog','aria-modal':'true','aria-label':title});
       const foot=h('footer');
@@ -166,9 +166,11 @@ const Dialog={
       const close=v=>{
         if(done) return;
         done=true;back.remove();document.removeEventListener('keydown',onKey,true);
-        const i=Dialog.stack.indexOf(me);
+        const i=Dialog.stack.indexOf(me),top=i===Dialog.stack.length-1;
         if(i>=0) Dialog.stack.splice(i,1);
-        if(prev?.isConnected) prev.focus?.();
+        /* A dialog that closes under another (a flattening Download finishing beneath a dialog opened meanwhile) leaves the focus where it is and hands its return address to the dialog above, whose own is usually gone by now */
+        if(top){if(me.prev?.isConnected) me.prev.focus?.();}
+        else{const up=Dialog.stack[i];if(up&&!up.prev?.isConnected) up.prev=me.prev;}
         resolve(v);
       };
       const run=async a=>{

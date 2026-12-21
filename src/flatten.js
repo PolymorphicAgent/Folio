@@ -80,7 +80,9 @@ const Flatten={
     this.escDown=false;
     const had=this.card?.contains(document.activeElement),was=this.was;
     this.card?.remove();this.card=null;this.key=null;this.was=null;status('');
-    if(had&&was&&was.isConnected) was.focus?.();
+    /* the focus goes back only where it is reachable: inside the top dialog, or on the page when no dialog is open (Stop clicked above a dialog opened during the build leaves it on body) */
+    const bk=was?.closest?.('.dlg-back'),all=document.querySelectorAll('.dlg-back');
+    if(had&&was&&was.isConnected&&(bk?all[all.length-1]===bk:!all.length)) was.focus?.();
   },
   /* One picture of the canvas, registered in the document: Flate (gray when every pixel is gray, PNG-predicted) or JPEG */
   async image(ctx,c,fmt){
