@@ -266,6 +266,17 @@ ok "g: no docker call" $([ ! -s "$DOCKER_LOG" ]; echo $?)
 ok "g: no .bak files" $([ -z "$(ls *.bak 2>/dev/null)" ]; echo $?)
 ok "g: says the pull was refused" $(grep -qi "fast-forward" <<<"$out"; echo $?)
 
+# (h) a clone on a tag (a rollback): not on a branch, so it says so, instead of blaming local changes or GitHub
+mk ch "$(git -C "$tmp/origin" rev-parse HEAD)"; cp Folio/$tplfile .
+git -C Folio checkout -q v1.0.0
+run
+ok "h: a clone not on a branch fails the script" $([ $rc -ne 0 ]; echo $?)
+ok "h: it says the clone is not on a branch and how to go back" $(has "$out" "not on a branch (a rollback?): run git -C Folio checkout main first."; echo $?)
+ok "h: it doesn't blame local changes or GitHub" $(! grep -qi "diverged\|GitHub" <<<"$out"; echo $?)
+ok "h: no docker call, and the clone is where it was" $([ ! -s "$DOCKER_LOG" ] && [ "$(git -C Folio rev-parse HEAD)" = "$(git -C Folio rev-parse v1.0.0)" ]; echo $?)
+git -C Folio checkout -q main; run
+ok "h: back on main, it updates as usual" $rc
+
 # (f) the pull replaces update.sh itself, with a much longer one and then a much shorter one, together with a template change
 # (these go last: they leave a changed update.sh in the test repository)
 for kind in long short; do

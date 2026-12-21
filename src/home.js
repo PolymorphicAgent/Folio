@@ -62,7 +62,7 @@ function askName(name){
     actions:[{label:'Cancel',value:null},{label:'Rename',kind:'primary',value:()=>inp.value}]}).then(v=>v==null?'':pdfName(v));
 }
 const Recent={
-  urls:[],t:0,q:'',flash:null,n:0,L:null,
+  urls:[],fx:null,t:0,q:'',flash:null,n:0,L:null,
   sort(){const s=Prefs.get('homeSort',null);return s&&HOME_COLS.some(c=>c[0]===s.k)&&(s.d===1||s.d===-1)?s:{k:'opened',d:-1};},
   setSort(k){const s=this.sort();Prefs.set('homeSort',{k,d:s.k===k?-s.d:k==='name'?1:-1});this.render();},
   later(){if((Home.on||!App.pages.length)&&!this.t) this.t=setTimeout(()=>{this.t=0;this.render();},300);},
@@ -79,7 +79,13 @@ const Recent={
     if(n!==this.n) return;/* a newer one is on its way */
     this.L=L;Hooks.seen?.(L.map(d=>d.name));this.paint(host,L,true);
   },
+  /* the control a row's focus is on, to give back after the list is rebuilt: its row, which control, and the row's place */
+  fxOf(el,host=$('#hdocs')){
+    const r=el?.closest?.('.hd-row[data-doc]'),c=r&&['hd-open','hd-pin','hd-more','hd-x'].find(k=>el.classList.contains(k));
+    return c?{doc:r.dataset.doc,c,i:$$('.hd-row[data-doc]',host).indexOf(r)}:null;
+  },
   paint(host,L,fin){
+    const A=document.activeElement,fx=A&&host.contains(A)?this.fxOf(A,host):(!A||A===document.body)?this.fx:null;
     for(const u of this.urls) URL.revokeObjectURL(u);
     this.urls=[];
     const by=new Map(L.map(d=>[d.id,d])),q=this.q,s=this.sort();
@@ -96,6 +102,11 @@ const Recent={
     if(!open.length&&!pins.length&&!rest.length) out.push(h('p','hd-none',`No documents match “${q.trim()}”.`));
     out.push(h('div','hd-foot',h('span',null,`${plural(L.length,'document')} kept in this browser`),this.est?storeBar(this.est.u,this.est.q):null));
     host.replaceChildren(...out);
+    if(fx&&(Home.on||!App.pages.length)){/* the focus stays in the list: the same control, else the row now at that place, else the search */
+      const rows=$$('.hd-row[data-doc]',host),r=rows.find(x=>x.dataset.doc===fx.doc);
+      const t=r?(r.querySelector('.'+fx.c)||r.querySelector('.hd-open')):rows.length?rows[Math.min(fx.i,rows.length-1)].querySelector('.hd-open'):$('#hfind input');
+      t?.focus({preventScroll:true});
+    }
     if(fin&&this.flash){
       const r=$$('.hd-row[data-doc]',host).find(x=>x.dataset.doc===this.flash);
       this.flash=null;
@@ -214,6 +225,7 @@ Boot.push(()=>{
   }
   $('#hnav .hn-back')?.addEventListener('click',()=>Home.hide());
   $('#hdocs')?.addEventListener('keydown',e=>Recent.key(e));
+  document.addEventListener('focusin',e=>{const t=e.target;if(t.closest?.('#hdocs')){const x=Recent.fxOf(t);if(x) Recent.fx=x;}else if(!t.closest?.('.dlg,.menu')) Recent.fx=null;});
   if(!(+Prefs.get('keepFrom',0)>0)) Prefs.set('keepFrom',Date.now());/* nothing goes in this setting's first week */
   setTimeout(()=>Lib.purge(),4000);setInterval(()=>Lib.purge(),36e5);
   $('#hnav .hn[aria-current="page"]')?.addEventListener('click',()=>$('#hmain')?.scrollTo({top:0,behavior:'smooth'}));
