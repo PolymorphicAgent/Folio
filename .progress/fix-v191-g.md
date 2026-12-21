@@ -14,8 +14,11 @@
 - [x] G9 status shows Distance hint after calibration (M_HINT)
 - [x] G10 Apply with no change returns
 
+## Done
+All items committed (3d06ec2). Unit 1200 passed; parts 1 (640), 2 (934, 1 fail), 3 (431) run. Part 2's only failure, CS8 (save as picture after erasing Chrome's ink), passed alone on this build twice and at e4e2cd0: load flake (four runs at once), not G's. Mutation proof: with src at e4e2cd0, 22 of 27 scratch checks fail.
+
 ## Next step
-Run FOLIO_PART=3 (and 1, 2 when in doubt); scratch file tests/browser/_v191-g.js is never committed.
+None; return the result. Scratch file tests/browser/_v191-g.js is never committed.
 
 ## Gotchas
 - Scratch file _v191-g.js: do not commit.
