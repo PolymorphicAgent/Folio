@@ -11321,6 +11321,132 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
     [fltC.n,fltC.annots,fltC.fields,fltC.outline,fltC.info,fltC.catkeys,fltC.infokeys,fltC.found]);
   ok('control (Original, no options): the boxes and turns are as made, and the trailer keeps the source’s /ID (what flattening replaces)',
     fltC.n===4&&JSON.stringify(fltC.boxes)===JSON.stringify(fltSrc.boxes)&&JSON.stringify(fltC.rot)==='[0,0,90,270]'&&Array.isArray(fltC.tid)&&fltC.tid.length===2&&JSON.stringify(fltC.tid)===JSON.stringify(fltSrc.tid)&&(fltC.pgkeys||[]).length===4&&(fltC.pgkeys||[]).every(k=>fltHas(k,['/Contents','/MediaBox','/Parent','/Resources','/Type'])),[fltC.boxes,fltC.rot,fltC.tid,fltSrc.tid,fltC.pgkeys]);
+  /* ----- step 2a: the render helper and the stage (flatten with Dl.build + Save.file; 72 dpi PNG unless said) ----- */
+  const fltRun=async(name,cfg,preset)=>{const g=await fltGet(name,()=>flte(async([c,pr])=>{const o=pr?__fD.dlOpts(pr):null;const r=await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(o,{on:true,...c}));window.__fltN=r&&r.notes;if(r) await __fg.Save.file(new Blob([r.bytes]),'x.pdf');},[cfg,preset]));g.notes=await flte(()=>window.__fltN);return g;};
+  const fltToasts=()=>flte(()=>[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')})));
+  const fltHold=n=>flte(k=>{const F=__fF.Flatten;window.__fltOrig=F.canvas;window.__fltAt=0;window.__fltCan=[];let res;window.__fltGate=new Promise(r=>res=r);window.__fltRelease=()=>res();document.querySelectorAll('.toast').forEach(t=>t.remove());
+    F.canvas=async function(page,S){window.__fltAt++;if(window.__fltAt===k) await window.__fltGate;const c=await window.__fltOrig.call(this,page,S);window.__fltCan.push(c);return c;};},n);
+  const fltUnhold=()=>flte(()=>{if(window.__fltOrig) __fF.Flatten.canvas=window.__fltOrig;});
+  const fltStart=(cfg,preset)=>flte(([c,pr])=>{window.__fltP=(async()=>{const o=pr?__fD.dlOpts(pr):null;return await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(o,{on:true,...c}));})();},[cfg,preset]);
+  const fltEnd=()=>flte(async()=>{window.__fltRelease();const r=await window.__fltP;return {isNull:r===null,busy:__f.Out.busy,dl:__f.Out.dl,card:!!document.querySelector('.fl-run'),
+    can:window.__fltCan.length,freed:window.__fltCan.every(c=>c.width===0),destroyed:!!(__fF.Flatten.last&&__fF.Flatten.last.loadingTask.destroyed),toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))};});
+  const fltCard=()=>flte(()=>document.querySelector('.fl-run span')?.textContent||'');
+  const fltIm=F=>(F.imgs||[]);
+  const fltCtlP=fltCtl.f;
+  const fltD1=await fltRun('flt-72.pdf',{dpi:72,fmt:'png'});
+  const fltF1=fltQ(fltD1.f,{imgs:1,fonts:1});
+  const fltI1=fltIm(fltF1);
+  ok('flatten (72 dpi PNG): four pages, each draws exactly one image and nothing else (no fonts), pdfium finds no text and the line is in no stream; the control had the text',
+    fltF1.n===4&&fltI1.length===4&&[0,1,2,3].every(i=>fltI1.filter(m=>(m[13]||[]).some(w=>w.startsWith('p'+i+':'))).length===1)&&(fltF1.fonts||[]).length===4&&(fltF1.fonts||[]).every(x=>x.length===0)&&(fltF1.tboxes||[]).length===4&&(fltF1.tboxes||[]).every(t=>t.length===0)&&(fltF1.found||[]).length===0
+    &&(fltC.found||[]).length===1,[fltF1.n,fltI1.map(m=>[m[1],m[2],m[3],m[4],m[13]]),fltF1.fonts,fltF1.found]);
+  ok('flatten: the pages keep their size, crop box and turn (the boxes and turns equal the control’s on all four pages)',
+    fltF1.n===4&&JSON.stringify(fltF1.boxes)===JSON.stringify(fltC.boxes)&&JSON.stringify(fltF1.rot)===JSON.stringify(fltC.rot)&&JSON.stringify(fltF1.rot)==='[0,0,90,270]',[fltF1.boxes,fltF1.rot]);
+  const fltWH=(I,w)=>I.length===w.length&&I.every((m,i)=>m[1]===w[i][0]&&m[2]===w[i][1]);
+  ok('flatten: the picture is the view’s size at the dpi, unturned (612 by 792, 792 by 612, 540 by 720 for the crop box page, 612 by 792 for the negative origin)',
+    fltF1.n===4&&fltWH(fltI1,[[612,792],[792,612],[540,720],[612,792]]),fltI1.map(m=>[m[1],m[2]]));
+  /* gridcmp boxes are in the rendered page’s frame; measured at 8 by 8 blocks: the right picture 2, 0, 1, 0; turned 17 (page 3) and 14 (page 4); placed on the media box 16 (page 3); annotationMode 0 14 (page 1) */
+  const fltBoxes=[[0,0,612,792],[0,0,792,612],[0,0,720,540],[0,0,792,612]];
+  const fltGc=(pdf,i,box)=>facts(pdf,{gridcmp:{a:{path:fltCtlP,page:i,box},b:{path:pdf,page:i,box}}}).gridcmp||{};
+  const fltGrid=fltBoxes.map((bx,i)=>fltGc(fltD1.f,i,bx));
+  const fltMark=fltGc(fltD1.f,2,[670,490,708,528]);
+  ok('flatten: drawn unturned and placed on the crop box: every page renders like the control (8 by 8 blocks within 8), and page 3’s large corner mark is where it was',
+    fltF1.n===4&&fltGrid.every(g=>g.max!=null&&g.max<=8)&&fltMark.max!=null&&fltMark.max<=8,[fltGrid,fltMark]);
+  /* the same as Save pages as images */
+  await flte(()=>{localStorage.setItem('folio:expDpi','72');localStorage.setItem('folio:expFmt','"png"');});
+  const fltZip=await fltGet('flt-pages.zip',async()=>{await flte(()=>{__fg.Exp.pageImages();});await flt3.waitForSelector('.dlg footer .btn.primary');await flt3.waitForTimeout(400);await flt3.click('.dlg footer .btn.primary');});
+  const fltCmp=facts(fltD1.f,{imgcmp:{zip:fltZip.f}}).imgcmp||[];
+  ok('flatten is the same as Save pages as images: same sizes on every page, the unturned pages equal to the pixel (within 2), the turned ones within 20 per 16-pixel block',
+    fltF1.n===4&&fltCmp.length===4&&fltCmp.every(c=>c&&c[0])&&fltCmp[0][1]<=2&&fltCmp[1][1]<=2&&fltCmp[2][2]<=20&&fltCmp[3][2]<=20,fltCmp);
+  ok('Save pages as images keeps each page’s turn (page 3’s PNG is 720 by 540 at 72 dpi)',fltCmp.length===4&&fltCmp[2]&&fltCmp[2][0]===true&&fltI1.length===4&&fltI1[2][1]===540&&fltI1[2][2]===720,[fltCmp[2]]);
+  /* nothing else stays */
+  ok('flatten: nothing else stays (annotations, fields, outline, catalog keys, Info keys, XMP, page keys all gone); the control had them',
+    fltF1.n===4&&(fltF1.annots||[]).every(a=>a.length===0)&&(fltF1.fields||[]).length===0&&(fltF1.outline||[]).length===0&&JSON.stringify(fltF1.catkeys)==='["/Pages","/Type"]'&&JSON.stringify(fltF1.infokeys)==='["/CreationDate","/ModDate","/Producer"]'&&fltF1.xmp===false
+    &&(fltF1.pgkeys||[]).length===4&&(fltF1.pgkeys||[]).every(k=>k.every(x=>['/Type','/Parent','/MediaBox','/CropBox','/Rotate','/UserUnit','/Contents','/Resources'].includes(x)))
+    &&(fltC.fields||[]).length===1&&(fltC.outline||[]).length===2,[fltF1.annots,fltF1.fields,fltF1.outline,fltF1.catkeys,fltF1.infokeys,fltF1.xmp,fltF1.pgkeys]);
+  ok('flatten: the trailer’s /ID is a fresh pair (two equal entries of 32 hex digits, different from the control’s)',
+    fltF1.n===4&&Array.isArray(fltF1.tid)&&fltF1.tid.length===2&&fltF1.tid[0]===fltF1.tid[1]&&/^[0-9a-f]{32}$/i.test(fltF1.tid[0])&&JSON.stringify(fltF1.tid)!==JSON.stringify(fltC.tid),[fltF1.tid,fltC.tid]);
+  /* gray, colour, Flate and JPEG */
+  const fltPred=m=>/Predictor 15|\/Predictor 15/.test(String(m[6]));
+  ok('flatten: page 2’s picture is DeviceGray and page 1’s DeviceRGB, both Flate with Predictor 15',
+    fltI1.length===4&&/DeviceGray/.test(fltI1[1][4])&&/DeviceRGB/.test(fltI1[0][4])&&fltI1.every(m=>/Flate/.test(m[3])&&fltPred(m)),fltI1.map(m=>[m[3],m[4],m[6]]));
+  const fltD2=await fltRun('flt-150j.pdf',{dpi:150,fmt:'jpeg'}),fltI2=fltIm(fltQ(fltD2.f,{imgs:1}));
+  ok('flatten (150 dpi JPEG): DCTDecode DeviceRGB at 150 dpi sizes (floor of the view’s size times 150/72)',
+    fltI2.length===4&&fltI2.every(m=>/DCT/.test(m[3])&&/DeviceRGB/.test(m[4]))&&fltWH(fltI2,[[1275,1650],[1650,1275],[1125,1500],[1275,1650]]),fltI2.map(m=>[m[1],m[2],m[3],m[4]]));
+  /* without CompressionStream (pdf-lib's deflate) */
+  const fltD3=await (async()=>{await flte(()=>{window.__fltCS=window.CompressionStream;delete window.CompressionStream;});try{return await fltRun('flt-nocs.pdf',{dpi:72,fmt:'png'});}finally{await flte(()=>{window.CompressionStream=window.__fltCS;});}})();
+  const fltF3=fltQ(fltD3.f,{imgs:1}),fltI3=fltIm(fltF3),fltCmp3=facts(fltD3.f,{imgcmp:{zip:fltZip.f}}).imgcmp||[];
+  ok('flatten without CompressionStream (pdf-lib’s deflate): every page still draws one Flate image with Predictor 15, and the unturned pages equal Save pages as images',
+    fltF3.n===4&&fltI3.length===4&&fltI3.every(m=>/Flate/.test(m[3])&&fltPred(m))&&fltCmp3.length===4&&fltCmp3[0]&&fltCmp3[0][1]<=2&&fltCmp3[1]&&fltCmp3[1][1]<=2,[fltI3.map(m=>[m[3],m[6]]),fltCmp3]);
+  /* the optimizer leaves the page pictures alone */
+  const fltD4=await fltRun('flt-orig300.pdf',{dpi:300,fmt:'jpeg'}),fltD5=await fltRun('flt-small300.pdf',{dpi:300,fmt:'jpeg'},'small'),fltD6=await fltRun('flt-bal300.pdf',{dpi:300,fmt:'png'},'balanced');
+  const fltI4=fltIm(fltQ(fltD4.f,{imgs:1})),fltI5=fltIm(fltQ(fltD5.f,{imgs:1})),fltI6=fltIm(fltQ(fltD6.f,{imgs:1}));
+  ok('Small plus flatten gives page pictures byte-identical to Original plus flatten at 300 dpi; Balanced plus flatten keeps the 300 dpi Flate sizes (the optimizer leaves them alone)',
+    fltI4.length===4&&fltI5.length===4&&fltI4.every((m,i)=>m[10]===fltI5[i][10]&&m[1]===fltI5[i][1]&&m[2]===fltI5[i][2])&&fltWH(fltI4,[[2550,3300],[3300,2550],[2250,3000],[2550,3300]])&&fltI6.length===4&&fltWH(fltI6,[[2550,3300],[3300,2550],[2250,3000],[2550,3300]])&&fltI6.every(m=>/Flate/.test(m[3])),
+    [fltI4.map(m=>[m[1],m[2],m[10]]),fltI5.map(m=>[m[1],m[2],m[10]]),fltI6.map(m=>[m[1],m[2],m[3]])]);
+  /* recognized words */
+  await flte(()=>{for(const k of [0,2]){const p=__f.App.pages[k];p.ocr={id:'o'+k,lines:[{a:0,s:12,w:[['alpha',72,400,34,90],['beta',112,400,26,90]]}]};}__f.OcrView.sync();});
+  const fltOw=await fltGet('flt-ocr-orig.pdf',()=>flt3.keyboard.press('Control+e')),fltOwF=fltQ(fltOw.f,{});
+  const fltD7=await fltRun('flt-nokeep.pdf',{dpi:72,fmt:'png'}),fltF7=fltQ(fltD7.f,{});
+  const fltD8=await fltRun('flt-keep.pdf',{dpi:72,fmt:'png',keep:true}),fltF8=fltQ(fltD8.f,{imgs:1,fonts:1});
+  const fltWord=(F,pg,w)=>((F.tboxes||[])[pg]||[]).find(r=>r[0]===w);
+  const fltSame=(pg,w)=>{const a=fltWord(fltOwF,pg,w),b=fltWord(fltF8,pg,w);return !!a&&!!b&&a.slice(1).every((v,i)=>Math.abs(v-b[i+1])<=0.01);};
+  ok('recognized words: flattened without Keep, pdfium finds no text; with Keep, alpha and beta on pages 1 and 3 sit exactly where an Original download puts them, and each page still draws one image',
+    fltF7.n===4&&(fltF7.tboxes||[]).every(t=>t.length===0)&&fltOwF.n===4&&!!fltWord(fltOwF,0,'alpha')&&!!fltWord(fltOwF,2,'beta')&&fltF8.n===4&&fltSame(0,'alpha')&&fltSame(0,'beta')&&fltSame(2,'alpha')&&fltSame(2,'beta')&&fltIm(fltF8).length===4
+    &&((fltF8.tboxes||[])[1]||[]).length===0&&((fltF8.tboxes||[])[3]||[]).length===0,[(fltOwF.tboxes||[]).map(t=>t.slice(0,3)),(fltF8.tboxes||[]).map(t=>t.slice(0,3))]);
+  ok('the save message of a real flattened build: "Saved. 4 pages flattened to images", and with Keep "…, with their recognized text"',
+    await flte(([a,b])=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.report(a,'Saved');const t1=[...document.querySelectorAll('.toast')].map(t=>t.textContent).pop();document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.report(b,'Saved');const t2=[...document.querySelectorAll('.toast')].map(t=>t.textContent).pop();return t1==='Saved. 4 pages flattened to images'&&t2==='Saved. 4 pages flattened to images, with their recognized text'?true:[t1,t2];},[fltD7.notes,fltD8.notes])===true&&fltD7.notes.flat.keep===false&&fltD8.notes.flat.keep===true,[fltD7.notes,fltD8.notes]);
+  /* Keep with every word under an edit cover: no text, notes.keep false */
+  await flte(()=>{for(const k of [0,2]){const p=__f.App.pages[k];__f.History.push('Edit text');p.objs.unshift({id:'ptfl'+k,type:'patch',x:0,y:0,w:2000,h:2000,rot:0,rects:[[0,0,2000,2000,'#ffffff']],lines:['x']});__f.objsChanged(p);}});
+  const fltD9=await fltRun('flt-keepcov.pdf',{dpi:72,fmt:'png',keep:true}),fltF9=fltQ(fltD9.f,{});
+  ok('Keep with every recognized word under an edit cover writes no text, and the notes say so (no “with their recognized text”)',
+    fltF9.n===4&&(fltF9.tboxes||[]).every(t=>t.length===0)&&(fltF9.found||[]).length===0&&fltD9.notes.flat.keep===false&&fltD9.notes.flat.n===4,[fltD9.notes,(fltF9.tboxes||[]).map(t=>t.length)]);
+  await flte(()=>{for(const k of [0,2]){const p=__f.App.pages[k];p.objs=p.objs.filter(o=>o.type!=='patch');delete p.ocr;}__f.OcrView.sync();__f.objsChanged(__f.App.pages[0]);__f.objsChanged(__f.App.pages[2]);});
+  /* thirty pages, Stop, Escape, errors */
+  await fltOpen('flat30.pdf',30);
+  await flte(()=>{__f.Lib.setAuto(false);});
+  await fltHold(0);
+  await fltStart({dpi:72,fmt:'png'});
+  const fltE30=await fltEnd();await fltUnhold();
+  ok('thirty pages at 72 dpi: 30 canvases made and every one freed, the PDF.js document destroyed, the card gone, the build free',
+    fltE30.can===30&&fltE30.freed&&fltE30.destroyed&&!fltE30.card&&!fltE30.isNull&&!fltE30.busy&&fltE30.dl===null,fltE30);
+  await fltHold(3);await fltStart({dpi:72,fmt:'png'});
+  await flt3.waitForFunction(()=>window.__fltAt===3);
+  const fltT3=await fltCard();
+  await flt3.click('.fl-run .btn');
+  const fltT3b=await fltCard();
+  const fltS=await fltEnd();await fltUnhold();
+  ok('Stop: the card reads "Flattening page 3 of 30…" then "Stopping after this page…"; the build gives null with a "Flattening stopped." toast and no error toast, exactly 3 canvases (all freed), the PDF.js document destroyed, the card gone, Out.busy false',
+    fltT3==='Flattening page 3 of 30…'&&fltT3b==='Stopping after this page…'&&fltS.isNull&&fltS.toasts.some(t=>t.t==='Flattening stopped.')&&!fltS.toasts.some(t=>t.err)&&fltS.can===3&&fltS.freed&&fltS.destroyed&&!fltS.card&&!fltS.busy&&fltS.dl===null,[fltT3,fltT3b,fltS]);
+  await flte(()=>__f.setTool('pen'));
+  await fltHold(3);await fltStart({dpi:72,fmt:'png'});
+  await flt3.waitForFunction(()=>window.__fltAt===3);
+  await flte(()=>{window.__fltDoc=0;window.__fltWin=null;window.__fltDocL=()=>{window.__fltDoc++;};document.addEventListener('keydown',window.__fltDocL,true);window.__fltWinL=e=>{if(e.key==='Escape') window.__fltWin=e.defaultPrevented;};window.addEventListener('keydown',window.__fltWinL,true);});
+  await flt3.keyboard.press('Escape');
+  const fltEs=await fltEnd();await fltUnhold();
+  const fltEa=await flte(()=>{document.removeEventListener('keydown',window.__fltDocL,true);window.removeEventListener('keydown',window.__fltWinL,true);const r={doc:window.__fltDoc,prevented:window.__fltWin,tool:__f.App.tool};__f.setTool('select');return r;});
+  ok('Escape stops the flatten like Stop and reaches nothing else: the null result, the stopped toast, 3 canvases freed; no document-level keydown listener fired, the later window listener saw it prevented, and the pen tool is still on',
+    fltEs.isNull&&fltEs.toasts.some(t=>t.t==='Flattening stopped.')&&!fltEs.toasts.some(t=>t.err)&&fltEs.can===3&&fltEs.freed&&fltEs.destroyed&&!fltEs.card&&fltEa.doc===0&&fltEa.prevented===true&&fltEa.tool==='pen',[fltEs,fltEa]);
+  await flte(()=>__f.Home.show());await flt3.waitForTimeout(200);
+  await fltHold(3);await fltStart({dpi:72,fmt:'png'});
+  await flt3.waitForFunction(()=>window.__fltAt===3);await flt3.keyboard.press('Escape');
+  const fltEh=await fltEnd();await fltUnhold();const fltHomeOn=await flte(()=>__f.Home.on);
+  await flte(()=>__f.Home.hide());
+  ok('Escape at the home page stops the flatten (null, the stopped toast) and the home page stays',fltEh.isNull&&fltEh.toasts.some(t=>t.t==='Flattening stopped.')&&fltHomeOn===true,[fltEh,fltHomeOn]);
+  await flte(()=>{__fF.Flatten.fail=2;});
+  await fltHold(0);
+  const fltEr=await flte(async()=>{try{const r=await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(null,{on:true,dpi:72,fmt:'png'}));return {isNull:r===null,busy:__f.Out.busy,card:!!document.querySelector('.fl-run'),can:window.__fltCan.length,freed:window.__fltCan.every(c=>c.width===0),destroyed:!!__fF.Flatten.last.loadingTask.destroyed,toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))};}finally{__fF.Flatten.fail=0;}});
+  await fltUnhold();
+  ok('an error on page 2 fails the build loudly: null, an error toast “The PDF couldn’t be made.”, both canvases freed, the PDF.js document destroyed, the card gone',
+    fltEr.isNull&&fltEr.toasts.some(t=>t.err&&/^The PDF couldn’t be made\./.test(t.t))&&fltEr.can===2&&fltEr.freed&&fltEr.destroyed&&!fltEr.card&&!fltEr.busy,fltEr);
+  await fltOpen('flat.pdf',4);
+  await flte(()=>{__f.Lib.setAuto(false);});
+  await fltHold(4);await fltStart({dpi:72,fmt:'png'});
+  await flt3.waitForFunction(()=>window.__fltAt===4);await flt3.click('.fl-run .btn');
+  const fltL=await fltEnd();await fltUnhold();
+  ok('a Stop during the last page still stops: null, the stopped toast, no error toast',fltL.isNull&&fltL.toasts.some(t=>t.t==='Flattening stopped.')&&!fltL.toasts.some(t=>t.err)&&fltL.can===4&&fltL.freed&&!fltL.card,fltL);
+  const fltPl=await flte(async()=>{const F=__fF.Flatten,r0=F.run,calls=[];F.run=function(w,doc,dl){calls.push(!!(dl&&dl.flat));return r0.call(this,w,doc,dl);};try{
+    await __f.Out.build(__f.App.pages,'Saving');const a=calls.length;await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(null,{on:false}));const b=calls.length;await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(null,{on:true,dpi:72}));return {plain:a,off:b-a,on:calls.slice(b)};}finally{F.run=r0;}});
+  ok('a plain Out.build and a flatten-off Dl.build never run the flatten stage; a flatten build runs it once, with the choice',fltPl.plain===0&&fltPl.off===0&&fltPl.on.length===1&&fltPl.on[0]===true,fltPl);
   await flt3.close();
 
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */

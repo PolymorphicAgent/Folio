@@ -1,6 +1,7 @@
 /* ===== Flatten pages to images (v1.8.1): every page of a download becomes one picture =====
    This file: the pure block (the choice, the options it joins, the page's drawing ops, the picture's samples, what a
-   flattened file keeps). The stage in the writer, the dialog row and the save message join it in later steps.
+   flattened file keeps), the writer's stage (Flatten: the snapshot, the pictures, the apply, Keep searchable text, the
+   card with Stop) and the save message. The dialog row joins it in a later step.
    The decisions behind every rule are in the v1.8.1 progress note (D1 to D16) and docs/notes/pdf-output.md. */
 
 /* ===== Flatten pages to images (pure, unit-tested) ===== */
@@ -37,3 +38,119 @@ const FL_PAGE_KEEP=['Type','Parent','MediaBox','CropBox','Rotate','UserUnit'];
 const FL_CAT_KEEP=['Type','Pages','Version'];
 const FL_INFO_KEEP=['Producer','CreationDate','ModDate'];
 /* ===== end of flatten ===== */
+
+/* The stage. It runs before Shrink, only for a build whose options carry `flat`. The file as built so far is saved once
+   and read back by PDF.js (what Save pages as images does), each page is drawn unturned as one picture, and only then
+   are the pages, the catalog and the Info dictionary rewritten: a failure leaves nothing half flattened (the build fails). */
+const Flatten={
+  stop:false,card:null,fail:0,last:null,
+  note(t){status(t);const s=this.card?.firstChild;if(s) s.textContent=t;},
+  /* the page drawn unturned at scale S; the stage draws through this (tests wrap it to hold the loop) */
+  async canvas(page,S){return (await pageCanvas(page,S,0)).c;},
+  /* the card with Stop; Escape stops too (a window capture listener runs before Dialog's, which ignores Escape while Check size runs) */
+  cardOn(){
+    this.stop=false;this.was=document.activeElement;
+    const stop=()=>{this.stop=true;this.note('Stopping after this page…');};
+    this.card=h('div',{class:'fl-run',role:'status'},h('span',null,''),h('button',{type:'button',class:'btn',onclick:stop},'Stop'));
+    this.key=e=>{if(e.key!=='Escape') return;e.preventDefault();e.stopPropagation();if(!e.repeat) stop();};
+    window.addEventListener('keydown',this.key,true);
+    document.body.append(this.card);
+  },
+  cardOff(){
+    window.removeEventListener('keydown',this.key,true);
+    const had=this.card?.contains(document.activeElement),was=this.was;
+    this.card?.remove();this.card=null;this.key=null;this.was=null;status('');
+    if(had&&was&&was.isConnected) was.focus?.();
+  },
+  /* One picture of the canvas, registered in the document: Flate (gray when every pixel is gray, PNG-predicted) or JPEG */
+  async image(ctx,c,fmt){
+    if(fmt==='jpeg'){
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
+      if(!b) throw new Error('no picture');
+      return ctx.register(ctx.stream(new Uint8Array(await b.arrayBuffer()),{Type:'XObject',Subtype:'Image',Width:c.width,Height:c.height,ColorSpace:'DeviceRGB',BitsPerComponent:8,Filter:'DCTDecode'}));
+    }
+    const {s,comps}=flSamples(c.getContext('2d').getImageData(0,0,c.width,c.height).data),pr=pngPredict(s,c.width,comps),data=pr||s;
+    const z=typeof CompressionStream==='function'?new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()):ctx.flateStream(data).contents;
+    const d={Type:'XObject',Subtype:'Image',Width:c.width,Height:c.height,ColorSpace:comps===1?'DeviceGray':'DeviceRGB',BitsPerComponent:8,Filter:'FlateDecode'};
+    if(pr) d.DecodeParms={Predictor:15,Colors:comps,BitsPerComponent:8,Columns:c.width};
+    return ctx.register(ctx.stream(z,d));
+  },
+  async run(w,doc,dl){
+    const f=dl?.flat;
+    if(!f) return;
+    const ctx=doc.context,pgs=w.outPages,ps=w.outFolio,n=pgs.length,pics=[],stopped=()=>{
+      if(!this.stop) return;
+      toast('Flattening stopped.');
+      throw Object.assign(new Error('Flattening stopped.'),{quiet:true});
+    };
+    if(!ps||ps.length!==n) throw new Error('The pages couldn’t be matched to flatten them.');
+    let task=null;
+    this.cardOn();
+    try{
+      this.note('Preparing to flatten…');
+      sweepDoc(doc);
+      const bytes=await doc.save({useObjectStreams:false,updateFieldAppearances:false});
+      this.last=null;
+      let pdf;
+      try{task=pdfjsLib.getDocument({data:bytes,worker:pdfWorker(),isEvalSupported:false});pdf=await task.promise;}
+      catch(e){console.error(e);throw new Error('The pages couldn’t be read back to flatten them.');}
+      this.last=pdf;
+      for(let i=0;i<n;i++){
+        stopped();
+        this.note(`Flattening page ${i+1} of ${n}…`);
+        const page=await pdf.getPage(i+1);
+        if(page.ref?.num!==pgs[i].ref.objectNumber) throw new Error('The pages couldn’t be matched to flatten them.');
+        const v=page.view,v1=page.getViewport({scale:1,rotation:0}),S=pageScale(f.dpi,v1.width,v1.height,MOBILE?16e6:36e6);
+        let c=null,ref;
+        try{
+          c=await this.canvas(page,S);
+          ref=await this.image(ctx,c,f.fmt);
+        }catch(e){console.error(e);throw new Error(`Page ${i+1} couldn’t be drawn as a picture.`);}
+        finally{if(c) c.width=c.height=0;page.cleanup();}
+        pics.push({ref,v});
+        if(this.fail===i+1) throw new Error('Flatten.fail');
+        await sleep(0);
+      }
+      stopped();
+    }finally{
+      this.cardOff();
+      try{await task?.destroy();}catch(e){}
+    }
+    /* every page is drawn: apply */
+    const {PDFHexString}=PDFLib,cut=(d,keep)=>{if(d) for(const [k] of d.entries()) if(!keep.includes(k.decodeText())) d.delete(k);};
+    let kept=0;
+    for(let i=0;i<n;i++){
+      const pg=pgs[i];
+      cut(pg.node,FL_PAGE_KEEP);
+      pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));
+      const g=new PageOps(w,pg);
+      g.s=flOps(pics[i].v,g.xo(pics[i].ref));g.done();
+      if(f.keep){
+        const c0=pg.node.get(pNm('Contents')).size();
+        w.ocrDraw(pg,ps[i]);
+        if(pg.node.get(pNm('Contents')).size()>c0) kept++;
+      }
+    }
+    if(f.keep&&w._ocr) ctx.assign(w._ocr.tu,ctx.flateStream(ocrCMap(w._ocr.codes)));
+    cut(doc.catalog,FL_CAT_KEEP);
+    cut(ctx.lookup(ctx.trailerInfo.Info),FL_INFO_KEEP);
+    const hx=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    ctx.trailerInfo.ID=ctx.obj([PDFHexString.of(hx),PDFHexString.of(hx)]);
+    w.optSkip||=new Set();
+    for(const p of pics){w.optSkip.add(p.ref);w.optSkip.add(p.ref.tag);}
+    w.notes.flat={n,keep:kept>0};
+    w.notes.under=w.notes.pictured=w.notes.locked=0;
+  }
+};
+PdfWriter.after.unshift(function(doc,dl){return Flatten.run(this,doc,dl);});
+/* Escape at the home page (a Download from its document menu): look.js's handler is a window capture listener added before the
+   card's, so it runs first; Home.esc answers true while the card shows and the home page stays, and the card's own listener then stops the flatten */
+{const esc0=Home.esc;Home.esc=function(e){return Flatten.card?true:esc0.apply(this,arguments);};}
+/* the save message names what flattening did */
+{
+  const rep0=Out.report;
+  Out.report=function(n,what){
+    if(n?.flat?.n) what=`${what}. ${plural(n.flat.n,'page')} flattened to images${n.flat.keep?', with their recognized text':''}`;
+    return rep0.call(this,n,what);
+  };
+}

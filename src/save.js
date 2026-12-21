@@ -1032,6 +1032,7 @@ class PdfWriter{
     for(const s of plan) this.links?.(s.pg,s.p,plan);/* links you made (pagetools.js) */
     this.outRef=outRef;this.keep=keep;
     this.outPages=plan.map(s=>s.pg);/* the PDFPage objects in output order (doc.getPages() is stale after a build) */
+    this.outFolio=plan.map(s=>s.p);/* the Folio page of each, for a stage's recognized words (v1.8.1 flatten) */
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
       if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
@@ -1088,6 +1089,7 @@ const Out={
       const w=new PdfWriter(label);w.dl=this.dl||null;
       return {bytes:await w.build(pages),notes:w.notes};
     }catch(e){
+      if(e?.quiet) return null;/* the code that threw has told the user (Stop while flattening) */
       console.error(e);
       toast(/writer/.test(e?.message||'')?e.message:`The PDF couldn’t be made. ${e?.message||''}`.trim(),{kind:'err'});
       return null;

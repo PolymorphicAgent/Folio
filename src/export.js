@@ -13,6 +13,18 @@ const canvasBytes=async(c,png,q=0.92)=>{const b=await new Promise(r=>c.toBlob(r,
 /* The scale a page is drawn at: the dpi chosen, within a budget of pixels (36 million; 16 million on phones) */
 const pageScale=(dpi,w,h,max=36e6)=>Math.min(dpi/72,Math.sqrt(max/(w*h)));
 /* ===== end of page images ===== */
+/* A page drawn on a white canvas (display intent, annotations as shown). rotation: undefined keeps the page's own turn
+   (page images, printing), 0 draws it unturned (flattening). Returns {c,vp}; the caller frees c (c.width=c.height=0) */
+async function pageCanvas(page,scale,rotation){
+  const vp=page.getViewport(rotation==null?{scale}:{scale,rotation}),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
+  const x=c.getContext('2d');
+  if(!x){c.width=c.height=0;throw new Error('This page is too large to draw.');}
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  try{await page.render({canvasContext:x,viewport:vp,annotationMode:1}).promise;}
+  catch(e){c.width=c.height=0;throw e;}
+  return {c,vp};
+}
 const Exp={
   /* The PDF as it would be saved, opened with PDF.js */
   /* out: an object that gets .notes, the save's notes (Out.build's), for callers that report them */
@@ -40,17 +52,14 @@ const Exp={
     Out.busy=true;Busy.start('Saving images…');
     try{
       const files=[],base=baseName(App.docName);
-      for(let i=1;i<=pdf.numPages;i++){
-        status(`Page ${i} of ${pdf.numPages}`);
-        const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),S=Math.min(+st.dpi/72,Math.sqrt(36e6/(v1.width*v1.height))),vp=page.getViewport({scale:S}),c=document.createElement('canvas');
-        c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
-        const x=c.getContext('2d');
-        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-        await page.render({canvasContext:x,viewport:vp,annotationMode:1}).promise;
-        files.push({name:`${base} page ${nums[i-1]}.${ext}`,data:await canvasBytes(c,png)});
-        c.width=c.height=0;page.cleanup();await sleep(0);
-      }
-      await pdf.destroy();
+      try{
+        for(let i=1;i<=pdf.numPages;i++){
+          status(`Page ${i} of ${pdf.numPages}`);
+          const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),{c}=await pageCanvas(page,pageScale(+st.dpi,v1.width,v1.height));
+          files.push({name:`${base} page ${nums[i-1]}.${ext}`,data:await canvasBytes(c,png)});
+          c.width=c.height=0;page.cleanup();await sleep(0);
+        }
+      }finally{try{await pdf.destroy();}catch(e){}}
       const ok=files.length===1?await Save.file(new Blob([files[0].data],{type:png?'image/png':'image/jpeg'}),files[0].name)
         :await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),`${base} pages.zip`);
       if(ok) Out.report({chars:nt.notes?.chars||0,math:nt.notes?.math||0},files.length===1?'Page saved as an image':`${plural(files.length,'page')} saved as images`);
