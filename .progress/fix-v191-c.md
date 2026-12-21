@@ -12,4 +12,4 @@ Goal: fix C1..C7 of helpers/rv191_fixes.md. Files: objects.js, objpanel.js, imgt
 - [x] browser section (tests/browser/smoke.js, v9c rows; all fail at e4e2cd0)
 - [ ] runs: FOLIO_PART=3 etc.
 
-Next: full runs FOLIO_PART=1,2,3 (logs in TEMP v191-c-part*.log).
+Next: done; part 2 timed out after the forced-dark section (see result).
