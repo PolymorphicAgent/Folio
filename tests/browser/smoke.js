@@ -11935,7 +11935,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await flte(()=>{window.__fltD=__f.Dialog.open({title:'T',body:'x'});});
   await flt3.waitForTimeout(100);
   await flt3.keyboard.press('Escape');
-  const fltR4=await flte(async()=>({dlg:await window.__fltD,stop:__fF.Flatten.stop,card:!!document.querySelector('.fl-run')}));
+  const fltR4=await flte(async()=>({dlg:await Promise.race([window.__fltD,new Promise(r=>setTimeout(()=>r('still open'),1500))]),stop:__fF.Flatten.stop,card:!!document.querySelector('.fl-run')}));
   const fltR4e=await fltEnd();await fltUnhold();
   ok('Escape with another dialog open over a flatten closes that dialog and leaves the flatten running (not stopped, the card still showing); released, it builds',fltR4.dlg===null&&fltR4.stop===false&&fltR4.card&&!fltR4e.isNull,[fltR4,fltR4e.isNull]);
   /* R4: a held Escape after a stop doesn't reach the dialog */
