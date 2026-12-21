@@ -189,7 +189,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Next step
 
-Opus re-review of the fix round (main session).
+Review round 3 (below): group A, then group B and the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -204,6 +204,13 @@ The re-review (helpers/v181_r1_result.json in the session folder, key `review`) 
 
 - [x] **Group A: the code (done at d631584).** R8: the focus stays in the dialog through a flattening Download started with Enter and goes back to Download after a stop (optimize.js’s `measure`). R9: a flatten doesn’t start while text recognition, straightening or another task is running (`measure`: OcrRun.on and Busy.n, docs.js’s two toasts). R10: the R1 row’s `e` check runs in the Edit group. R11: a one-page save message row through the Out.report wrapper. R12: the Home.esc wrap’s and `measure`’s comments.
 - [x] **Group B: docs and the release’s suites (done).** R13: pdf-output.md (Keep’s save message; Stop and failures: what the lock holds, R9, R8), decisions.md D17, files.md’s build order, documents.md’s unsaved mark, status.md’s Export row, testing.md’s rows and counts; this note’s last Gotcha goes. Suites: unit, server, browser in modes 3 and 5.
+
+## Review round 3 (the Opus re-review of round 2, at f8248ce)
+
+The re-review (helpers/v181_r2_result.json in the session folder, key `review`) upheld two findings (should-fix), with five nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r3_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
+
+- [ ] **Group A: the code.** R14: `measure`’s finally puts the focus on Download only when it dropped to the page and no dialog is open on top (rows A and B; fltFoc4 checks Download). R15: “waits” becomes “is refused” in `measure`’s comment and R9’s row title. R16: the mutation proofs of R10’s and R11’s rows. Each row shown failing without its code.
+- [ ] **Group B: docs and the release’s suites.** R17: decisions.md D17 and status.md’s Export row (“doesn’t start while …”), pdf-output.md’s focus sentence, files.md’s save.js and optimize.js rows, testing.md (rows, proofs, counts), this note’s D8, D9 and first Gotcha. Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas
 
