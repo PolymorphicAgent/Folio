@@ -79,11 +79,19 @@ function csOps(src){
         const D=[];
         let u;
         while((u=csTok(src,i))&&!(u.k==='o'&&u.v==='ID')){i=u.e;D.push(u.k==='o'?{name:u.v}:u.v);}
-        let e=src.length;
-        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again */
-          const re=/[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g;re.lastIndex=u.e;
-          for(let m;(m=re.exec(src));) if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+3,m.index+40))){e=m.index+3;break;}
+        let e=src.length,found=false;
+        if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again (PDF.js looks about 10 bytes ahead) */
+          const ahx=/\/(?:F|Filter)\s*\[?\s*\/(AHx|ASCIIHexDecode|A85|ASCII85Decode)(?![^\s\/\[\]<>()%])/.exec(src.slice(a0,u.s)),re=/(?:[\0\t\n\f\r ]|>)EI(?=[\0\t\n\f\r ]|$)/g;
+          /* an ASCIIHex or ASCII85 image ends at its marker ('>' or '~>'), and its EI may follow with no space */
+          let from=u.e;
+          if(ahx){const eod=src.indexOf(/^A85|^ASCII85/.test(ahx[1])?'~>':'>',u.e);if(eod>=0) from=eod;}
+          re.lastIndex=from;
+          for(let m;(m=re.exec(src));){
+            if(m[0][0]==='>'&&!ahx) continue;
+            if(!/[^\t\n\r\x20-\x7e]/.test(src.slice(m.index+m[0].length,m.index+m[0].length+10))){e=m.index+m[0].length;found=true;break;}
+          }
         }
+        if(!found) ops.bad=true;
         ops.push({op:'BI',args:[csDict(D)],s:a0,e});i=e;
       }else ops.push({op:t.v,args,s:a0,e:t.e});
       args=[];a0=-1;
@@ -515,6 +523,26 @@ function coveredChars(items,covers,lines){
   }
   return out;
 }
+/* A BDC operation's text (tag, inline property dictionary, BDC) without some keys of the dictionary: the text of /ActualText,
+   /Alt and /E is what a viewer reads in place of the glyphs, so redaction takes it out. null when no key was there. */
+function csDictWithout(txt,keys){
+  const cuts=[],j=txt.indexOf('<<');
+  if(j<0) return null;
+  let i=j+2,d=1,key=true,cut=-1;
+  const done=e=>{key=true;if(cut>=0){cuts.push([cut,e]);cut=-1;}};
+  for(let t;(t=csTok(txt,i));){
+    i=t.e;
+    if(t.k==='<<'||t.k==='['){d++;continue;}
+    if(t.k==='>>'||t.k===']'){d--;if(d<=0) break;if(d===1) done(t.e);continue;}
+    if(d!==1||t.k==='x'||t.k==='o') continue;
+    if(key){key=false;if(t.v?.name!=null&&keys.includes(t.v.name)) cut=t.s;}
+    else done(t.e);
+  }
+  if(!cuts.length) return null;
+  let out='',at=0;
+  for(const [a,b] of cuts){out+=txt.slice(at,a);at=b;}
+  return out+txt.slice(at);
+}
 /* ===== end of content streams ===== */
 
 /* Which pictures a page's content draws. streamText reads a stream (null when it can't be read); bareNames collects the Do names
@@ -522,6 +550,13 @@ function coveredChars(items,covers,lines){
    can't be read). inPlace's prune and PdfWriter.dropGone (the sweep after the page loop) share them. */
 const streamText=(ctx,x)=>{
   const {PDFRawStream,decodePDFRawStream}=PDFLib;
+  /* pdf-lib ignores /DecodeParms when it inflates: a stream with a predictor (or external data) can't be read as it is */
+  const {PDFDict,PDFArray}=PDFLib,L=d=>ctx.lookup(d),pred=d=>{d=L(d);return d instanceof PDFDict&&(L(d.get(pNm('Predictor')))?.asNumber?.()??0)>1;};
+  if(x?.dict){
+    if(x.dict.has(pNm('F'))) return null;
+    const dp=L(x.dict.get(pNm('DecodeParms')));
+    if(dp instanceof PDFArray?dp.asArray().some(pred):pred(dp)) return null;
+  }
   try{return latin1(x instanceof PDFRawStream?decodePDFRawStream(x).decode():x.getUnencodedContents?x.getUnencodedContents():x.getContents());}catch(e){return null;}
 };
 const bareNames=(ctx,res)=>{
@@ -536,7 +571,9 @@ const bareNames=(ctx,res)=>{
   for(const x of bare){
     const t=streamText(ctx,x);
     if(t==null) return null;
-    for(const o of csOps(t)) if(o.op==='Do'&&o.args[0]?.name!=null) out.add(o.args[0].name);
+    const O=csOps(t);
+    if(O.bad) return null;
+    for(const o of O) if(o.op==='Do'&&o.args[0]?.name!=null) out.add(o.args[0].name);
   }
   return out;
 };
@@ -580,17 +617,23 @@ Object.assign(PdfWriter.prototype,{
     const covers=p.objs.filter(o=>o.type==='patch'&&o.lines?.length&&o.rects?.length);
     let src;
     const MQ0=redOut(p).length;
+    /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
+    const unreadable=()=>{
+      if(hid.length||MQ0||(!only&&CrInk.removed(p).length)) return null;
+      if(covers.length) this.notes.under+=covers.length;
+      return new Set();
+    };
     try{
       const C=ctx.lookup(pg.node.get(pNm('Contents'))),L=C instanceof PDFArray?C.asArray():C?[C]:[];
       src=L.map(r=>{const t=streamText(ctx,ctx.lookup(r));if(t==null) throw new Error('unreadable');return t;}).join('\n');
     }catch(e){
       console.warn('Folio: can’t read a page’s content',e);
-      /* nothing can be taken out of content that can't be read: a page with images taken out or redactions is saved as a picture */
-      if(hid.length||MQ0||(!only&&CrInk.removed(p).length)) return null;
-      if(covers.length) this.notes.under+=covers.length;
-      return new Set();
+      return unreadable();
     }
-    const ops=csOps(src),res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
+    const ops=csOps(src);
+    /* an inline image whose end can't be confirmed: what follows it is unknown, so the page counts as unreadable */
+    if(ops.bad) return unreadable();
+    const res0=pLook(ctx,pg.node.get(pNm('Resources')),PDFDict),xo0=res0&&pLook(ctx,res0.get(pNm('XObject')),PDFDict);
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set();
     let edits=[],xo=null,g=null,firstI=Infinity,owned=false,redDrop=false,bareKeep;
@@ -737,6 +780,27 @@ Object.assign(PdfWriter.prototype,{
       }
       /* covers whose text is gone aren't drawn, so lines close by stay whole; ones with nothing found keep their text (form XObjects, unknown fonts) */
       for(const c of covers){const n=cnt.get(c.id)||0;if(!n) this.notes.under++;else if(c.base?.length&&n>=Math.max(1,coverCount(c))) skip.add(c.id);}
+    }
+    /* a page with applied marks loses the text a viewer reads in place of its glyphs: /ActualText, /Alt and /E of every marked-content
+       property list, inline or named in /Properties (the page's own copy of those lists) */
+    if(MQ.length){
+      const used=new Set(edits.map(e=>e[0])),KEYS=['ActualText','Alt','E'],names=new Set();
+      ops.forEach((o,i)=>{
+        if(o.op!=='BDC'||used.has(i)) return;
+        if(o.args[1]?.name!=null){names.add(o.args[1].name);return;}
+        const t=csDictWithout(src.slice(o.s,o.e),KEYS);
+        if(t!=null) edits.push([i,t]);
+      });
+      const props=names.size&&pLook(ctx,res0?.get(pNm('Properties')),PDFDict);
+      if(props){
+        const bad=[...names].filter(n=>{const d=pLook(ctx,props.get(pNm(n)),PDFDict);return d&&KEYS.some(k=>d.has(pNm(k)));});
+        if(bad.length){
+          own();
+          const P=props.clone(ctx);
+          for(const n of bad){const d=pLook(ctx,props.get(pNm(n)),PDFDict).clone(ctx);for(const k of KEYS) d.delete(pNm(k));P.set(pNm(n),d);}
+          pg.node.get(pNm('Resources')).set(pNm('Properties'),P);
+        }
+      }
     }
     /* the back zone goes inside the content, under the first image taken out and above what the page painted before it (csBackPoint);
        where no clean place exists, or the transform there can't be undone (singular), the writer puts it after the content.
@@ -911,7 +975,7 @@ Object.assign(PdfWriter.prototype,{
         const fp=(own&&this.picCopy?.get(r.tag))||this.picFp(d,ctx);
         if(fp) L.set(k.decodeText(),fp);
       }
-      if(L.size&&text!=null) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
+      if(L.size&&text!=null&&!csOps(text).bad) for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
         const fp=rec.fn!=null?L.get(rec.fn):null;
         if(!fp||rec.lost||!rec.known) continue;
         const M=this.picClr||(this.picClr=new Map());
@@ -967,7 +1031,7 @@ Object.assign(PdfWriter.prototype,{
       const L=new Map();
       listed(res,L);
       if(L.size){
-        if(text==null) for(const t of L.values()) D(t).all=true;
+        if(text==null||csOps(text).bad) for(const t of L.values()) D(t).all=true;
         else for(const rec of csText(csOps(text),nm=>L.has(nm)?{two:false,w:()=>0,ws:()=>false}:null)){
           const t=rec.fn!=null?L.get(rec.fn):null;
           if(t==null) continue;
@@ -1021,8 +1085,9 @@ Object.assign(PdfWriter.prototype,{
       const C=ctx.lookup(node.get(pNm('Contents'))),L=C instanceof PDFLib.PDFArray?C.asArray():C?[C]:[];
       let t='',bad=false;
       for(const r of L){const u=streamText(ctx,ctx.lookup(r));if(u==null){bad=true;break;}t+=u+'\n';}
-      if(bad) continue;
-      const used=new Set(csOps(t).filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
+      const O=bad?null:csOps(t);
+      if(bad||O.bad) continue;
+      const used=new Set(O.filter(o=>o.op==='Tf').map(o=>o.args[0]?.name));
       const del=listed.filter(k=>!used.has(k.decodeText()));
       if(!del.length) continue;
       const res=res0.clone(ctx),nf2=fonts.clone(ctx);
@@ -1105,8 +1170,9 @@ Object.assign(PdfWriter.prototype,{
       let drawn=null;
       if(listed.length||forms.some(f=>f.hit)){
         const t=text(),bk=bareNames(ctx,res0);
-        if(t!=null&&bk){
-          drawn=new Set(csOps(t).filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
+        const O=t!=null&&bk?csOps(t):null;
+        if(O&&!O.bad){
+          drawn=new Set(O.filter(o=>o.op==='Do').map(o=>o.args[0]?.name));
           for(const n of bk) drawn.add(n);
           /* pictures and forms (that reach a recorded picture) listed but not drawn by this owner */
           const del=[...listed,...forms.filter(f=>f.hit).map(f=>f.k)].filter(k=>!drawn.has(k.decodeText()));

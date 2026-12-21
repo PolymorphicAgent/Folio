@@ -307,8 +307,10 @@ const Find={
 Actions.add({id:'find',label:'Find',icon:'find',kbd:`${MOD}F`,run:()=>Find.open()});
 group('view').items.push('|','find');
 Keys.bind('mod+f',e=>{if(!App.pages.length) return false;Find.open();},{inInput:true});
-Keys.bind(['f3','mod+g'],()=>{if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);});
-Keys.bind(['shift+f3','mod+shift+g'],()=>{if(Find.el&&!Find.el.hidden) Find.go(-1);});
+/* next and previous hit: from the Find field or from outside any text field (another field keeps its own keys) */
+const findKey=e=>!isTyping(e.target)||e.target===Find.inp;
+Keys.bind(['f3','mod+g'],e=>{if(!findKey(e)) return false;if(!Find.el||Find.el.hidden){Find.open();return;}Find.go(1);},{inInput:true});
+Keys.bind(['shift+f3','mod+shift+g'],e=>{if(!findKey(e)) return false;if(Find.el&&!Find.el.hidden) Find.go(-1);},{inInput:true});
 /* an undo or redo rebuilds the pages: its rerun is the quiet one */
 bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.restoring){Find.tok++;Find.remap();Find.paint();Find.again();Find.status();}else{Find.stale=true;Find.sgen=(Find.sgen|0)+1;Find.soon();}}});
 bus.on('geom',()=>Find.again());
