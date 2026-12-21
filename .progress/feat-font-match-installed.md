@@ -264,7 +264,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 ## Next step
 
-Review round 2, group B (docs S4 to S6), then the release’s suites in both modes; check the E4 Arabic failure.
+Opus re-review of the fix round (main session).
 
 ## Review round 1 (the Opus review of 5891fd0)
 
@@ -279,6 +279,8 @@ Round 1’s re-review (helpers/v171_r1_rereview.md in the session folder) found 
 
 - [x] **Group A: the checks.** S1: the Bahnschrift check’s face term tests the FontFace in document.fonts and loaded. S2: a stub-page block that requires Feedback.fonts to name a drawn, unpicked installed row (Constantia), on the search and on the cached rows of a reopened dialog. S3: R8’s check requires the thrown error to reach FbErr.
 - [x] **Group B: docs and the release’s suites.** S4: fmInstSrc in files.md. S5: status.md’s line for Stop while asking, a search that can’t finish and the size of a big face, and round 1’s Done line corrected. S6: feedback.md’s reason for caught’s third argument. Suites: unit, server, browser in mode 3 and mode 5 on the merged branch; testing.md’s counts and times.
+
+- **Review round 2, confirmation run on f7464bc (clean tree):** unit 1185 passed, server 64 passed, browser mode 3 1927 passed 0 failed in 1939 s, mode 5 1926 passed 0 failed in 1920 s (skipped only math's feedback.js row, mode 3 only), run side by side with FOLIO_TIMEOUT=6000 (3000 timed out earlier under load). Installed-font checks ran in both modes, none skipped (474 faces compared, 4.5 s mode 3, 5.5 s mode 5). E4 Arabic passed. Docs matched; testing.md's mode 5 time is 1920 s.
 
 ## Gotchas
 - 1b: a search returns null when the generation changed or `live()` is false; it deletes its own faces then. `pref` is computed by `fmInstPref(res.key,item)` (pure, tested). Rows carry `pref` (harmless for display).
