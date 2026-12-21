@@ -369,11 +369,13 @@ const UserFonts={
       const fams=new Map();
       for(const x of this.list){if(!fams.has(x.key)) fams.set(x.key,[]);fams.get(x.key).push(x);}
       if(!fams.size) list.append(h('p','uf-empty','No fonts added yet.'));
+      let i=-1;
       for(const [k,F] of fams){
+        const at=++i;
         F.sort((a,b)=>['r','b','i','bi'].indexOf(a.st)-['r','b','i','bi'].indexOf(b.st));
         const styles=F.map(x=>({r:'Regular',b:'Bold',i:'Italic',bi:'Bold italic'})[x.st]).join(', '),size=F.reduce((a,x)=>a+(x.size||x.bytes.length),0);
         list.append(h('div','uf-row',h('div','uf-n',h('b',{style:{fontFamily:`"Folio U ${F[0].family}", var(--font)`}},F[0].family),h('small',null,`${styles} · ${fmtBytes(size)}`)),
-          h('button',{type:'button',class:'btn sm','aria-label':'Remove '+F[0].family,onclick:async()=>{for(const x of F) await this.del(x.id);this.list=this.list.filter(x=>x.key!==k);this.changed();draw();}},'Remove')));
+          h('button',{type:'button',class:'btn sm','aria-label':'Remove '+F[0].family,onclick:async()=>{for(const x of F) await this.del(x.id);this.list=this.list.filter(x=>x.key!==k);this.changed();draw();const bs=[...list.querySelectorAll('.uf-row button')];(bs[Math.min(at,bs.length-1)]||add).focus();}},'Remove')));
       }
     };
     draw();this._redraw=draw;
@@ -434,7 +436,7 @@ function fontDrop(el,after){
     if(!files(e)) return;
     e.preventDefault();e.stopPropagation();el.classList.remove('fdrop');
     const F=[...e.dataTransfer.files].filter(isFontFile);
-    if(!F.length){toast('Drop font files here: .ttf or .ttc.');return;}
+    if(!F.length){toast('Drop font files here: .ttf, .otf, .ttc or .otc.');return;}
     await UserFonts.add(F);after?.();
   });
 }
@@ -530,7 +532,7 @@ const FontPick={
       const had=fmHad(),back=ins.rows?'done':'idle',prev=ins.line;
       ins.phase='asking';ins.line='';stopped=false;fmDraw();progText();
       if(had) fmBox.querySelector('.fp-stop')?.focus();
-      const fail=t=>{ins.phase=back;ins.line=t;fmDraw();};
+      const fail=t=>{const was=fmHad();ins.phase=back;ins.line=t;fmDraw();if(was) fmBox.querySelector('.fp-again,.fp-find')?.focus();};/* the redraw drops the focused Stop button */
       /* Stop while the browser is still answering is a cancel: what was shown stays, whatever the answer */
       const cancel=()=>{ins.phase=back;ins.line=prev;fmDraw();if(had||fmHad()) fmBox.querySelector('.fp-again,.fp-find')?.focus();};
       const g0=FontMatch.gen;
@@ -553,7 +555,7 @@ const FontPick={
       if(closed) return;
       const wasIn=fmHad()||had;
       if(!out&&FontMatch.gen===g0&&fmBox.isConnected) return fail('The search couldn’t finish.');/* a probe face or the search itself failed: what was shown stays */
-      if(!out||!FontMatch.instKeep(fmCk(),out)){fmRelease(ins.rows);ins.phase='idle';ins.rows=null;ins.line='';fmDraw();return;}
+      if(!out||!FontMatch.instKeep(fmCk(),out)){fmRelease(ins.rows);ins.phase='idle';ins.rows=null;ins.line='';fmDraw();if(wasIn) fmBox.querySelector('.fp-find')?.focus();return;}
       const old=ins.rows;
       ins.rows=out.rows;ins.left=out.left;ins.phase='done';ins.line=fmLine(out);
       fmShow(out.rows);fmRelease(old,out.rows);fmDraw();

@@ -395,7 +395,7 @@ function setTextProp(list,p,k,v,from){
     if(v==null||v===false) delete o[k];else o[k]=v;
     if(o.pfk&&(k==='font'||k==='bold'||k==='italic')){o.fk=1;delete o.fm;}/* a hand choice: a closest match never overrides it (fontmatch.js) */
     if(k==='font'){if(o.pf) o.pf0=o.pf;delete o.pf;delete o.tw;}/* another family: a standard font (pf0 remembers the PDF's, for the chooser) */
-    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
+    else if(o.pf&&(k==='bold'||k==='italic')){const t=o.tw||PdfFonts.of(o)?.tw;o.pf0=o.pf;delete o.pf;if(t) o.tw=t;}/* the PDF font has one weight; its twin has them all */
     fitText(o);
   }
   if(k!=='bg') TextStyle.save(list[0]);
@@ -506,7 +506,7 @@ MenuHooks.push((L,items,p,locked)=>{
 ObjTypes.text.panel=(o,p,lk)=>{
   const set=(k,v)=>setTextProp([o],p,k,v,'panel');
   const s=h('section','sec',h('h2',null,'Text'));
-  const lock=el=>{if(lk) el.setAttribute('aria-disabled','true');return el;};
+  const lock=el=>{if(lk){el.setAttribute('aria-disabled','true');for(const b of el.querySelectorAll('button')) b.disabled=true;}return el;};/* disabled, so the keyboard can't reach them either */
   s.append(h('div','op-row',h('span','lab','Font'),lock(seg(fontChoices(o),PdfFonts.face(o)?'pdf':o.font||'sans',v=>set('font',v)))),
     h('div','op-row',h('span','lab',''),lock(h('button',{type:'button',class:'btn sm','data-fp':'1',onclick:()=>{if(!lk) FontPick.open([o],p,'panel');}},'More fonts…'))));
   const size=ObjPanel.num('Size','pt',()=>o.size,v=>set('size',clamp(Math.round(v*10)/10,2,400)),()=>1,v=>String(Math.round(v*10)/10),parseNum,lk);
@@ -521,6 +521,7 @@ ObjTypes.text.panel=(o,p,lk)=>{
     colorRow('Color',o.color||'#000000',c=>set('color',c),lk),
     h('div','op-row',h('span','lab','Align'),lock(seg(ALIGNS.map(([v,ic,l])=>[v,h('span',{html:icon(ic,'i s'),title:l,'aria-label':l})]),o.align||'left',v=>set('align',v)))),
     h('div','op-row',h('span','lab','Width'),lock(seg([['fit','Fit text'],['wrap','Wrap']],o.auto?'fit':'wrap',v=>{
+      if(lk||o.locked||!!o.auto===(v==='fit')) return;
       History.push('Change text width');
       if(v==='fit') o.auto=true;else{delete o.auto;o.w=Math.max(o.w,o.size*4);}
       fitText(o,0,0);objsChanged(p);}))),
@@ -574,6 +575,10 @@ const TextEdit={
   input(){
     const S=this.on;
     if(!S) return;
+    if(S.ta.value.includes('\t')){/* a tab is one space in the layout and the file: keep the screen the same */
+      const ta=S.ta,a=ta.selectionStart,b=ta.selectionEnd,d=ta.selectionDirection;
+      ta.value=ta.value.replace(/\t/g,' ');ta.setSelectionRange(a,b,d);
+    }
     S.o.text=S.ta.value;
     fitText(S.o);
     paintObj(viewOf(S.p),S.o);
@@ -630,6 +635,7 @@ function mkText(p,text,auto){
   return o;
 }
 function editAt(o,p,e){
+  if(typeof unkeepForEdit==='function') unkeepForEdit(p,o);/* an edit that kept part of its line: the whole line becomes the edit (edittext.js) */
   const v=viewOf(p);
   TextEdit.start(o,p,{caret:v?caretAt(o,clientToNative(v,e.clientX,e.clientY)):undefined});
 }
@@ -692,7 +698,7 @@ function textTargets(){
 }
 /* c (from the paste listener): {at} the page and point under the pointer, or no point for the visible middle; a call without c lands on the visible middle of the current page, as it always did */
 function pasteText(e,c){
-  const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n');
+  const t=(e.clipboardData?.getData('text/plain')||'').replace(/\r\n?/g,'\n').replace(/\t/g,' ');
   if(!t.trim()||isFolioStamp(t)||(Clip.items&&Clip.loose)) return false;
   const pl=c?pastePlace(c.at):null,p=pl?pl.p:App.pages[App.cur];
   if(!p) return false;
