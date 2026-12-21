@@ -264,7 +264,9 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 ## Next step
 
-Opus re-review of the fix round (main session).
+The main session's browser check, then the release (v1.7.1).
+
+Round 2's release review (Opus: round 2's checks, the merge of v1.8.0, docs) found nothing in the checks or the merge. It found one docs slip (decisions.md said the installed rows last for the session, but any change to Your fonts, a pick of an installed row included, clears them; no code change) and a files.md nit (Feedback.fonts, fbScrub's third list, instNames). The main session fixed both in the docs.
 
 ## Review round 1 (the Opus review of 5891fd0)
 
