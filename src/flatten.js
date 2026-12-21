@@ -32,12 +32,12 @@ function flSamples(rgba){
   for(let i=0,j=0,k=0;i<n;i++,j+=4,k+=3){s[k]=rgba[j];s[k+1]=rgba[j+1];s[k+2]=rgba[j+2];}
   return {s,comps:3};
 }
-/* What a flattened file keeps (the names without their slash): a page's keys (Contents and Resources are made anew),
-   the catalog's, and the Info dictionary's */
 /* The save message's flatten part */
 function flSaid(n,keep){
   return n===1?`1 page flattened to an image${keep?', with its recognized text':''}`:`${n} pages flattened to images${keep?', with their recognized text':''}`;
 }
+/* What a flattened file keeps (the names without their slash): a page's keys (Contents and Resources are made anew),
+   the catalog's, and the Info dictionary's */
 const FL_PAGE_KEEP=['Type','Parent','MediaBox','CropBox','Rotate','UserUnit'];
 const FL_CAT_KEEP=['Type','Pages','Version'];
 const FL_INFO_KEEP=['Producer','CreationDate','ModDate'];
