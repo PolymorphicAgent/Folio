@@ -19,3 +19,6 @@ Goal: fix H1a-H1h of the decisions file (helpers/rv191_fixes.md, "Group H1"). Fi
 Done: all eight items coded in src/ocr.js, browser section (22 rows) passes alone, unit row added (ocrDataCheck).
 Next: show rows fail on old ocr.js (git checkout e4e2cd0 -- src/ocr.js, rebuild, scratch run, checkout HEAD -- src/ocr.js), then FOLIO_PART=1..3 and unit.
 Gotchas: __f lacks OcrRun/Straight (use __fF.OcrRun and the strip button); Ocr.end() before a failing-engine row (a live worker is reused); the fixture gz is random bytes so no header check after unzip.
+
+Runs: unit 1201/0; part 1 640/0; part 2 crashed once at p14t's redaction dialog (a 30 s wait, machine heavily loaded; nothing of OCR in it): rerun; part 3 425/1: the feedback "tells ntfy" row (feedback server, unrelated to ocr.js): rerun. The section alone: 22/0; against the old src/ocr.js the rows H1a,b,c,d,e,f,g,h all fail (H1c rows partly crash when old code never asks).
+Notes for the result: ocr.n3 not touched. Stray-worker leak when the engine's start itself fails (not from data): tesseract.js gives no handle to terminate, so only validation before spawning prevents the data cause; late-resolving workers are still terminated.
