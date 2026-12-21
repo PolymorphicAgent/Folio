@@ -1105,12 +1105,12 @@ const CmList={
         if(!has([e.by,e.txt,e.type,...e.re.flatMap(r=>[r.by,r.txt])])) continue;
         rows.push(this.row({ic:e.ic,color:e.color||'#868FA0',by:e.by||'Unknown author',at:e.at,quote:'',txt:e.txt,label:e.type,re:e.re,pid:p.id,ext:e.id}));
       }
-      if(rows.length){box.append(h('div','cm-pg',`Page ${i+1}`),...rows);n+=rows.length;}
+      if(rows.length){box.append(h('div',{class:'cm-pg',role:'presentation'},`Page ${i+1}`),...rows);n+=rows.length;}
     });
-    if(!n) box.append(h('p','empty',q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Annotate tools to add notes, highlights, shapes and drawings.'));
+    if(!n) box.append(h('p',{class:'empty',role:'presentation'},q?'No comments match your search.':FileCm.state==='loading'?'Looking for comments…':'No comments yet. Use the Annotate tools to add notes, highlights, shapes and drawings.'));
   },
   row(d){
-    return h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),role:'listitem','data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
+    return h('div',{class:'cm-li',role:'listitem'},h('button',{type:'button',class:'cm-it'+(d.sel?' sel':'')+(d.ext?' ext':''),'data-p':d.pid,'data-o':d.oid||null,'data-x':d.ext||null,
       title:d.ext?'This comment was already in the file, so it can’t be edited here. Press Delete or right-click to delete it.':null},
       h('span',{class:'cm-ic',style:{background:`color-mix(in srgb, ${d.color} 30%, transparent)`},html:icon(d.ic,'i s')}),
       h('span','cm-bd',
@@ -1121,7 +1121,7 @@ const CmList={
         d.re?.length?h('span',{class:'cm-res','aria-label':d.re.length===1?'1 reply':`${d.re.length} replies`},...d.re.map(r=>h('span','cm-r',
           h('span','cm-hd',h('span','cm-who',r.by||(d.ext?'Unknown author':'Guest')),h('span',{class:'cm-when',title:fmtFull(r.at)},fmtWhen(r.at))),
           h('span','cm-tx',r.txt)))):null,
-        d.ext?h('span','cm-sub','In the original file'):null));
+        d.ext?h('span','cm-sub','In the original file'):null)));
   },
   go(it){
     const pi=App.pages.findIndex(p=>p.id===it.dataset.p);

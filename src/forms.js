@@ -25,6 +25,17 @@ const FormNames={pdf:new Set(),ids:new Map(),gen:0,q:Promise.resolve(),live(n){i
 function fieldNames(){const s=new Set(FormNames.pdf);for(const p of App.pages) for(const o of p.objs) if(o.type==='field') s.add(o.name);return s;}
 function freshName(stem){const S=fieldNames();let i=1;while(S.has(stem+i)) i++;return stem+i;}
 const sameName=name=>App.pages.flatMap(p=>p.objs.filter(o=>o.type==='field'&&o.name===name).map(o=>({p,o})));
+/* Check boxes, radio buttons and signature fields are reached from the keyboard in Fill & Sign: a role, a name and a tab stop */
+const FF_KEYED={check:'checkbox',radio:'radio',sig:'button',init:'button'};
+function ffAccess(el,o){
+  const role=FF_KEYED[o.kind];
+  if(!role) return;
+  el.setAttribute('role',role);
+  el.setAttribute('aria-label',(o.tip||o.name||'')+(o.kind==='radio'&&o.on?': '+o.on:''));
+  if(role==='button') el.removeAttribute('aria-checked');else el.setAttribute('aria-checked',String(fv(o)===o.on));
+  if(App.group==='sign'&&!o.ro) el.tabIndex=0;else el.removeAttribute('tabindex');
+}
+bus.on('group',()=>{for(const el of document.querySelectorAll('#pages .ob-field')) if(el._o) ffAccess(el,el._o);});
 ObjTypes.field={
   label:o=>(FKIND[o?.kind]?.[0]||'form field').toLowerCase(),
   keepAspect:o=>o?.kind==='check'||o?.kind==='radio',
@@ -38,11 +49,20 @@ ObjTypes.field={
       e.stopPropagation();e.preventDefault();
       FormFill.edit(v.p,o,el);
     });
+    /* From the keyboard: check boxes, radio buttons and signature fields take Space or Enter (Tab goes through FormFill.next) */
+    el.addEventListener('keydown',e=>{
+      if(e.target!==el||App.group!=='sign'||!el.hasAttribute('tabindex')) return;
+      const v=el.closest('#pages>.pw')?._v,o=v?.p.objs.find(x=>x.id===el.dataset.oid);
+      if(!o) return;
+      if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();FormFill.edit(v.p,o,el);}
+      else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();e.stopPropagation();FormFill.next(v.p,o,e.shiftKey?-1:1);}
+    });
     return el;
   },
   paint(o,el,v){
     place(el,o);
     el.dataset.kind=o.kind;el.classList.toggle('ro',!!o.ro);
+    el._o=o;ffAccess(el,o);
     /* A signature or initials field that already holds one (its center inside the field) drops its hint */
     const signed=(o.kind==='sig'||o.kind==='init')&&!!v?.p?.objs.some(x=>x.sig&&Math.abs(x.x+x.w/2-(o.x+o.w/2))<o.w/2&&Math.abs(x.y+x.h/2-(o.y+o.h/2))<o.h/2);
     const k=JSON.stringify([o.kind,o.name,o.value,o.on,o.bd,o.bg,o.color,o.size,o.align,o.font,o.opts,o.w,o.h,o.x,o.y,signed]);
@@ -69,8 +89,9 @@ ObjTypes.field={
 
 /* ===== Filling them in (Sign group) ===== */
 const FormFill={
-  set(name,v){
-    History.push('Fill in '+graphemeClip(name,40),{merge:true});
+  set(name,v,merge){
+    History.push('Fill in '+graphemeClip(name,40),{merge:!!merge&&this.mk===name});
+    this.mk=name;
     for(const {p,o} of sameName(name)){o.value=v;paintObj(viewOf(p),o);Thumbs.refresh?.(p);}
     markDirty();
   },
@@ -95,7 +116,7 @@ const FormFill={
     const end=commit=>{
       if(gone) return;
       gone=true;el._ed=false;el.classList.remove('editing');
-      if(commit&&o.kind!=='choice'&&inp.value!==cur) this.set(o.name,inp.value);
+      if(commit&&o.kind!=='choice'&&inp.value!==cur) this.set(o.name,inp.value,true);
       inp.remove();el._k='';paintObj(viewOf(p),o);
     };
     inp.addEventListener('blur',()=>end(true));
@@ -112,10 +133,10 @@ const FormFill={
   /* Tab order: pages in order, then top to bottom and left to right */
   next(p,o,dir){
     const all=[];
-    App.pages.forEach(q=>{for(const x of q.objs.filter(x=>x.type==='field'&&!x.ro&&(x.kind==='text'||x.kind==='multi'||x.kind==='choice')).sort((a,b)=>a.y-b.y||a.x-b.x)) all.push({q,x});});
+    App.pages.forEach(q=>{for(const x of q.objs.filter(x=>x.type==='field'&&!x.ro).sort((a,b)=>a.y-b.y||a.x-b.x)) all.push({q,x});});
     const at=all.findIndex(e=>e.x===o),n=all[at+dir];
     if(at<0||!n) return;
-    const go=()=>{const el=viewOf(n.q)?.omap?.get(n.x.id);if(el) this.edit(n.q,n.x,el);};
+    const go=()=>{const el=viewOf(n.q)?.omap?.get(n.x.id);if(!el) return;if(FF_KEYED[n.x.kind]) el.focus({preventScroll:true});else this.edit(n.q,n.x,el);};
     if(n.q===p) go();
     else{goToPage(App.pages.indexOf(n.q),{y:Math.max(0,n.x.y-80)});requestAnimationFrame(()=>requestAnimationFrame(go));}
   }
@@ -325,7 +346,7 @@ ObjTypes.stamp={
 /* Image stamps you've used are kept on this device (Prefs `stamps`, small copies) */
 const SavedStamps={
   list(){return (Prefs.get('stamps',[])||[]).filter(s=>s&&s.url);},
-  add(s){const L=this.list().filter(x=>x.url!==s.url);L.push(s);while(L.length>6) L.shift();Prefs.set('stamps',L);},
+  add(s){const L=this.list().filter(x=>x.url!==s.url);L.push(s);while(L.length>6) L.shift();if(!Prefs.set('stamps',L)){toast('This stamp is too large to keep on this device.');return false;}return true;},
   remove(url){Prefs.set('stamps',this.list().filter(x=>x.url!==url));}
 };
 function dataUrlAsset(url,name,w,hh){

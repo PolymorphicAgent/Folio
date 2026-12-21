@@ -97,7 +97,7 @@ const graphemeClip=(s,n)=>{s=String(s??'');return s.slice(0,graphemeSnap(s,n));}
 const bus={m:{},on(n,f){(this.m[n]||=[]).push(f);},emit(n,d){for(const f of this.m[n]||[]){try{f(d);}catch(e){console.error(e);}}}};
 const Prefs={
   get(k,d){try{const v=localStorage.getItem('folio:'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
-  set(k,v){try{localStorage.setItem('folio:'+k,JSON.stringify(v));}catch(e){}}
+  set(k,v){try{localStorage.setItem('folio:'+k,JSON.stringify(v));return true;}catch(e){return false;}}
 };
 const Hooks={};
 const Boot=[];
