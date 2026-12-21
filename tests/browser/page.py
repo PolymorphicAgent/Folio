@@ -76,6 +76,7 @@ src = src.replace('window.__f={', 'window.__f={coveredChars,coveredOf,coverText,
 src = src.replace('window.__f={', 'window.__fD={DL_PRESETS,dlOpts,optPpi,optNeed,optSize,optScale,optWalk,optTaint,optQual,pngUnpredict,pngPredict,jpegScan,jpegBare,optKeep,optSteps,Dl,Shrink,splitMenu,splitById};'+chr(10)+'window.__f={', 1)  # v1.8.0 download options: its own line
 src = src.replace('window.__f={', 'window.__fM={Backup,MathPrefs,MathEdit,MathPrev,MathJaxLoad,MathCache,mathFor,mathSegs,mathOpenAt,mathWiden,mathKey,mathActual,mathActualHex,mjClean,mjTree,mjPaint,refitMath,MJ_V,MATHJAX_URLS,svgPathOps};'+chr(10)+'window.__f={', 1)  # v1.9.0 inline LaTeX: its own names
 src = src.replace('window.__f={', 'window.__fx={FontMatch,fmKey,fmPick,fmBlur,fmJaccard,fmScore,fmRank,fmCoarse,fmWord,fmPct,FM_WORDS,FM_FLOOR,charColors};'+chr(10)+'window.__f={', 1)  # v1.7.0 font matching: its own line
+src = src.replace('window.__fx={', 'window.__fx={fmInstList,fmInstTop,fmInstOk,fmInstPref,sfPs,sfInfo,sfKey,sfFaceFor,sfProbe,sfFonts,sfTables,sfU32,fbDetails,', 1)  # v1.7.1 installed fonts: its own line (added to v1.7.0's __fx)
 open(os.path.join(D, 'index.html'), 'w', encoding='utf-8', newline=chr(10)).write(src)
 from PIL import Image
 from reportlab.lib.pagesizes import letter
