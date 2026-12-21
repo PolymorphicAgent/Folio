@@ -163,8 +163,10 @@ const Flatten={
   }
 };
 PdfWriter.after.unshift(function(doc,dl){return Flatten.run(this,doc,dl);});
-/* Escape at the home page (a Download from its document menu): look.js's handler is a window capture listener added before the
-   card's, so it runs first; Home.esc answers true while the card shows and the home page stays, and the card's own listener then stops the flatten */
+/* Escape at the home page: look.js's handler is a window capture listener added before the card's, so it runs first. A Download
+   from the home page's document menu builds inside the busy Download options dialog, where that listener returns at once; this wrap
+   now covers only a build started without the dialog (none in the app; the tests' fltStart): Home.esc answers true while the card
+   shows and the home page stays, and the card's own listener then stops the flatten */
 {const esc0=Home.esc;Home.esc=function(e){return Flatten.card?true:esc0.apply(this,arguments);};}
 /* the save message names what flattening did */
 {

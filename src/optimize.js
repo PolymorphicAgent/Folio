@@ -412,11 +412,23 @@ Object.assign(Dl,{
     body.append(sg,text,...parts.map(r=>r.el),h('p','op-note','The document in Folio keeps its pictures as they are: only the downloaded file changes.'),size);
     text.textContent=DL_TEXT[st.preset]||'';
     for(const r of parts) r.show?.(st);
-    /* builds with the dialog open and locked (Check size, and a Download that flattens: nothing can change the document meanwhile) */
+    /* builds with the dialog open and locked (Check size, and a Download that flattens: the document can't be edited meanwhile,
+       and a flatten waits for text recognition, straightening or another background task to finish) */
     const measure=async(o,k,label,checking)=>{
-      this.kept=null;size.textContent=checking?'Checking size…':'';lock(true);
+      if(o.flat){
+        if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return null;}
+        if(Busy.n){toast('Wait for the current task to finish.');return null;}
+      }
+      this.kept=null;size.textContent=checking?'Checking size…':'';
+      /* the lock disables the focused control, and the focus would fall to the page behind: keep it on Download */
+      if(body.contains(document.activeElement)) go._btn?.focus();
+      lock(true);
       let r=null;
-      try{r=await this.build(pages,label,o);}finally{lock(false);}
+      try{r=await this.build(pages,label,o);}
+      finally{
+        lock(false);
+        if(!body.closest('.dlg')?.contains(document.activeElement)) go._btn?.focus();
+      }
       return r;
     };
     let built=null;
