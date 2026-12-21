@@ -6,5 +6,5 @@ Goal: A1-A6 of rv191_fixes.md. Files: core.js (Dialog, Menu), app.js (keys), hel
 - [x] A4 zoom/fit/home/end return false with no pages
 - [x] A5 Dialog onKey prevents mod+s/o/p/e
 - [x] A6 sheet rows (Tab, Home/End, Left/Right, Find G/Shift+F3); org-* kept out of More
-Rows fail at e4e2cd0 (all 7), pass with fixes. Next: parts 1-3 runs.
+Rows fail at e4e2cd0 (all 7), pass with fixes. Runs: part 1 640 passed, part 2 935 passed, part 3 412 passed and 1 failed ("Stop during a flattening Download": the 3.4 s toast had expired after a 3 s wait under load from the other groups; unrelated to the keys and menus).
 Gotcha: git checkout HEAD -- src discards uncommitted fixes: commit first.
