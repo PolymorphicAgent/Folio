@@ -12993,6 +12993,116 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     ok('a protected PDF opened with its open password is still locked: Cut is refused too',lm2.lock&&!lm2.st&&lm2.n===2,lm2);
   }
   }
+  /* ----- v1.9.1 wave 1, group F: Download options and password protection ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  fs.writeFileSync(path.join(D7,'v9f-mk.py'),`import sys,os,pikepdf
+d,t=sys.argv[1],sys.argv[2]
+sys.path.insert(0,t)
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+from reportlab import rl_config
+from PIL import Image
+W,H=letter
+c=canvas.Canvas(d+'/v9f-base.pdf',pagesize=letter)
+for i in range(2):
+  c.setFont('Helvetica',14);c.drawString(72,H-100,'Quarterly page %d'%(i+1));c.showPage()
+c.save()
+rl_config.useA85=0
+Image.frombytes('RGBA',(1200,1200),os.urandom(1200*1200*4)).save(d+'/v9f-rgba.png')
+c=canvas.Canvas(d+'/v9f-rl.pdf',pagesize=letter)
+c.drawImage(d+'/v9f-rgba.png',72,300,width=150,height=150,mask='auto');c.showPage();c.save()
+def enc(n,u,o,R,**al):
+  p=pikepdf.open(d+'/v9f-base.pdf')
+  p.save(d+'/'+n,encryption=pikepdf.Encryption(user=u,owner=o,R=R,aes=True,allow=pikepdf.Permissions(**al)),object_stream_mode=pikepdf.ObjectStreamMode.generate)
+enc('v9f-lim6.pdf','','o2',6,modify_assembly=False)
+enc('v9f-lim4.pdf','u1','o2',4,modify_assembly=False)
+enc('v9f-prot6.pdf','u1','o1',6)
+`);
+  fs.writeFileSync(path.join(D7,'v9f-chk.py'),`import pikepdf,json,sys
+f,u,o=[('' if x=='-' else x) for x in sys.argv[1:4]]
+r={}
+try:
+  q=pikepdf.open(f,password=o);r['owner']=bool(q.owner_password_matched)
+except pikepdf.PasswordError:
+  r['owner']=False
+q=pikepdf.open(f,password=u)
+if q.is_encrypted: r['assembly']=bool(q.allow.modify_assembly);r['P']=q.encryption.P
+r['widths']=[int(im.Width) for pg in q.pages for im in pg.images.values()]
+print(json.dumps(r))
+`);
+  PYX([path.join(D7,'v9f-mk.py'),D7,path.join(__dirname,'..')]);
+  const v9fChk=(f,u,o)=>JSON.parse(PYX([path.join(D7,'v9f-chk.py'),f,u||'-',o||'-']).toString());
+  const v9fOpen=async(pp,name)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));};
+  const v9fNew=async()=>{const pp=await b.newPage({viewport:{width:1400,height:900}});pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v9fDl=async(pp,name)=>{const [d]=await Promise.all([pp.waitForEvent('download',{timeout:30000}),pp.keyboard.press('Control+e')]);const f=path.join(D7,name);await d.saveAs(f);await pp.waitForTimeout(200);return f;};
+  const v9fToast=pp=>pp.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+  /* F1: Check size with the default preset (Original) shows a size, with no page error */
+  const v9a=await v9fNew(),v9e0=errs.length;
+  await v9fOpen(v9a,'v9f-base.pdf');await v9a.waitForFunction(()=>__f.App.pages.length===2);
+  await v9a.keyboard.press('Control+Shift+E');await v9a.waitForSelector('.dlg.dlopt');
+  await v9a.click('.dlg.dlopt footer button:has-text("Check size")');
+  await v9a.waitForFunction(()=>/This download:/.test(document.querySelector('.dlg.dlopt .op-note[aria-live]')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+  const v9f1=await v9a.evaluate(()=>({size:document.querySelector('.dlg.dlopt .op-note[aria-live]').textContent,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+  ok('F1: Check size in Download options with Original shows the size, with no page error and no error toast',/This download: /.test(v9f1.size)&&errs.length===v9e0&&!/Something went wrong/.test(v9f1.toast),[v9f1,errs.slice(v9e0)]);
+  await v9a.keyboard.press('Escape');
+  /* F2: a ReportLab picture whose soft mask has /Decode [0 1] (1200 px at 150 pt: 576 dpi) shrinks in Balanced */
+  await v9a.evaluate(()=>__f.Home.show());await v9a.waitForTimeout(200);
+  await v9fOpen(v9a,'v9f-rl.pdf');await v9a.waitForFunction(()=>__f.App.docName==='v9f-rl.pdf'&&__f.App.pages.length===1);
+  const v9b64=await v9a.evaluate(async()=>{const r=await __fD.Dl.build(__f.App.pages,'x',__fD.dlOpts('balanced'));let s='';for(let i=0;i<r.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,r.bytes.subarray(i,i+8192));return {b:btoa(s),sh:!!r.notes.shrunk};});
+  const v9fRl=path.join(D7,'v9f-rl-out.pdf');fs.writeFileSync(v9fRl,Buffer.from(v9b64.b,'base64'));
+  const v9f2=v9fChk(v9fRl,'','');
+  ok('F2: Balanced shrinks an RGBA picture whose soft mask has an identity /Decode (ReportLab): no picture stays at 1200 px',v9b64.sh&&v9f2.widths.length>0&&Math.max(...v9f2.widths)<1200,[v9b64.sh,v9f2.widths]);
+  await v9a.close();
+  /* F3, F4, F7: a file limited by its author (only page assembly forbidden) */
+  const v9c=await v9fNew();
+  await v9fOpen(v9c,'v9f-lim4.pdf');await v9c.waitForSelector('.dlg input[type="password"]',{timeout:10000});await v9c.fill('.dlg input[type="password"]','u1');await v9c.click('.dlg footer .btn.primary');
+  await v9c.waitForFunction(()=>__f.App.docName==='v9f-lim4.pdf'&&__f.App.pages.length===2,null,{timeout:15000});
+  await v9c.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  await v9c.click('#pw-st');await v9c.waitForSelector('.dlg.pw .pw-lock');await v9c.waitForTimeout(300);
+  const v9f3d=await v9c.evaluate(()=>({note:document.querySelector('.dlg.pw .pw-lock .set-note').textContent}));
+  await v9c.keyboard.press('Escape');await v9c.waitForSelector('.dlg.pw',{state:'detached'});
+  const v9f3f=await v9fDl(v9c,'v9f-lim4-out.pdf'),v9f3=v9fChk(v9f3f,'u1','o2');
+  ok('F3: a file whose author forbade only page assembly downloads with modify_assembly False, and the dialog names that limit instead of "nothing limited"',v9f3.assembly===false&&/inserting, deleting or turning pages/.test(v9f3d.note)&&!/nothing limited/.test(v9f3d.note),[v9f3,v9f3d.note]);
+  await v9c.close();
+  /* F4: Protect with nothing changed keeps the file's own AES-256 encryption; Enter in the Unlock field presses Unlock */
+  const v9d=await v9fNew();
+  await v9fOpen(v9d,'v9f-lim6.pdf');await v9d.waitForFunction(()=>__f.App.docName==='v9f-lim6.pdf'&&__f.App.pages.length===2&&!!__f.App.pw?.copy,null,{timeout:15000});
+  await v9d.click('#pw-st');await v9d.waitForSelector('.dlg.pw .pw-lock');await v9d.waitForTimeout(300);
+  const v9f7b=await v9d.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
+  ok('F7: with locked limits and no open password the Password dialog opens with the focus on the Unlock field',v9f7b==='The file\u2019s permissions password',v9f7b);
+  await v9d.fill('.dlg.pw .pw-lock input','o2');await v9d.keyboard.press('Enter');await v9d.waitForTimeout(800);
+  const v9f4e=await v9d.evaluate(()=>({open:!!document.querySelector('.dlg.pw'),lockShown:!!document.querySelector('.dlg.pw .pw-lock')&&!document.querySelector('.dlg.pw .pw-lock').hidden}));
+  ok('F4: Enter in the Unlock field presses Unlock (the dialog stays open, the lock box goes), it doesn\u2019t run Protect',v9f4e.open&&!v9f4e.lockShown,v9f4e);
+  await v9d.keyboard.press('Escape');await v9d.waitForSelector('.dlg.pw',{state:'detached'});
+  await v9d.click('#pw-st');await v9d.waitForSelector('.dlg.pw .pw-lock');await v9d.waitForTimeout(300);
+  await v9d.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  await v9d.click('.dlg.pw footer .btn.primary');await v9d.waitForSelector('.dlg.pw',{state:'detached'});await v9d.waitForTimeout(300);
+  const v9f4t=await v9fToast(v9d),v9f4s=await v9d.evaluate(()=>({copy:!!__f.App.pw?.copy,lock:!!__f.App.protect?.lock}));
+  const v9f4f=await v9fDl(v9d,'v9f-lim6-out.pdf'),v9f4=v9fChk(v9f4f,'','o2');
+  ok('F4: Protect with nothing changed keeps the file\u2019s own AES-256 encryption: no toast, the permissions password still opens the download and page assembly stays forbidden',v9f4s.copy&&v9f4s.lock&&!/Limits set|Password set/.test(v9f4t)&&v9f4.owner&&v9f4.assembly===false,[v9f4t,v9f4s,v9f4]);
+  await v9d.close();
+  /* F5 and F6: the home page's thumbnail */
+  const v9e=await v9fNew();
+  await v9e.evaluate(async()=>{await __f.newBlank();});await v9e.waitForFunction(()=>__f.App.pages.length>0&&!__f.App.primary);
+  await v9e.evaluate(()=>{window.__v9p=__f.Protect.dialog();});await v9e.waitForSelector('.dlg.pw');await v9e.waitForTimeout(300);
+  const v9f7=await v9e.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
+  await v9e.fill('.dlg.pw input[aria-label="Password"]','b1');await v9e.fill('.dlg.pw input[aria-label="Password again"]','b1');
+  await v9e.click('.dlg.pw footer .btn.primary');await v9e.waitForSelector('.dlg.pw',{state:'detached'});await v9e.waitForTimeout(300);
+  const v9f5t=await v9fToast(v9e),v9f5h=await v9e.evaluate(()=>__f.Lib.hideThumb());
+  ok('F5: a blank document set to need a password says only its downloads ask for it, and its library record shows no thumbnail',/Password set: downloads ask for it\./.test(v9f5t)&&!/this document and/.test(v9f5t)&&v9f5h===true,[v9f5t,v9f5h]);
+  ok('F7: the Password dialog opens with the focus on its Password field, not on the first checkbox',v9f7==='Password',v9f7);
+  await v9e.evaluate(()=>__f.Home.show());await v9e.waitForTimeout(200);
+  await v9fOpen(v9e,'v9f-base.pdf');await v9e.waitForFunction(()=>__f.App.docName==='v9f-base.pdf'&&__f.App.pages.length===2);
+  await v9e.evaluate(()=>__f.Pages.pick(1));await v9e.setInputFiles('#f-open',path.join(D7,'v9f-prot6.pdf'));
+  await v9e.waitForSelector('.dlg input[type="password"]',{timeout:10000});await v9e.fill('.dlg input[type="password"]','u1');await v9e.click('.dlg footer .btn.primary');
+  await v9e.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:15000});
+  const v9f6=await v9e.evaluate(()=>({hide:__f.Lib.hideThumb(),prim:[...__f.App.sources.values()].map(s=>[s.name,!!s.encrypted,s.password!=null])}));
+  ok('F6: a document with an inserted password-protected file hides its home-page thumbnail',v9f6.hide===true,v9f6);
+  await v9e.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 3: into another document, Copy to document… and Move to document… ----- */
   {
   const pcCopy3=async(q,key)=>{const old=await q.evaluate(()=>__f.PageClip.stamp);await q.keyboard.press(key||'Control+c');return q.waitForFunction(s=>!__f.PageClip.pend&&!!__f.PageClip.stamp&&__f.PageClip.stamp!==s,old,{timeout:10000}).then(()=>true,()=>false);};
