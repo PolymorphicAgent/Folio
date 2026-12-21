@@ -186,7 +186,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Next step
 
-Opus re-review of the fix round (main session)
+Review round 2 (below): group A, then group B and the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -194,6 +194,13 @@ The review (helpers/v181_lane_result.json in the session folder, key `review`) u
 
 - [x] **Group A: the code.** R1: a Download that flattens builds in the open dialog, like Check size (optimize.js’s Dl.dialog: `measure`, Download’s guard and `built`). R2: the card’s Escape steps aside for an open menu or a dialog that isn’t busy. R3: a flattened download leaves the unsaved mark (save.js’s Out.save; the 2b row expects dirty true, a Ctrl+E row clears it). R4: a held Escape doesn’t reach the dialog after a stop. R5: `flSaid` (pure) for the save message’s one page. Each with rows that fail without it.
 - [x] **Group B (R6, R7 done; the release's suites ran at 33763df: unit 1200 passed 0 failed, server 64 passed 0 failed, browser mode 3 1968 passed 0 failed in 1990 s, mode 5 1967 passed 0 failed in 1969 s with math's feedback.js row skipped): tests, docs and the release’s suites.** R6: roadmap (How, Built as), files.md, testing.md (flat.pdf’s pages), notes/pdf-output.md (Stop and failures, Keep), decisions.md (R1, R3 as Claude’s choices), status.md, this note’s D8. R7: check_pdf.py’s new queries gated on their flags. Suites: unit, server, browser in mode 3 and mode 5 on the merged branch; testing.md’s counts and times.
+
+## Review round 2 (the Opus re-review of round 1, at b626467)
+
+The re-review (helpers/v181_r1_result.json in the session folder, key `review`) upheld three findings and refuted one, with seven nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r2_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
+
+- [ ] **Group A: the code.** R8: the focus stays in the dialog through a flattening Download started with Enter and goes back to Download after a stop (optimize.js’s `measure`). R9: a flatten doesn’t start while text recognition, straightening or another task is running (`measure`: OcrRun.on and Busy.n, docs.js’s two toasts). R10: the R1 row’s `e` check runs in the Edit group. R11: a one-page save message row through the Out.report wrapper. R12: the Home.esc wrap’s and `measure`’s comments.
+- [ ] **Group B: docs and the release’s suites.** R13: pdf-output.md (Keep’s save message; Stop and failures: what the lock holds, R9, R8), decisions.md D17, files.md’s build order, documents.md’s unsaved mark, status.md’s Export row, testing.md’s rows and counts; this note’s last Gotcha goes. Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas
 
