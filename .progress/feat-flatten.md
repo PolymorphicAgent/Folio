@@ -195,11 +195,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 - Review round 4, group A (R18, R19): both confirmed. flatten.js cardOff restores `was` only inside the top dialog (or on the page when no dialog is open); core.js Dialog keeps `me.prev`, close() restores only when on top and otherwise hands `prev` up to the dialog above when its own is gone. smoke.js: row A part (iii) (Stop clicked with a dialog on top) and row C. Proofs (scratch smoke, each 1 failed of 49): old cardOff fails row A iii; old close fails row C check 1; close without the hand-up fails check 2. Unit 1200; FOLIO_PART=3: 404 passed, 0 failed.
 
-- Review round 4, group B (R20): docs (pdf-output.md's focus sentence, decisions D17 with R19 as Claude's choice, files.md's core.js and flatten.js rows, testing.md's duplicate claim removed, round 4's rows and proofs, counts and times). Suites: unit 1200 passed 0 failed; server 64 passed (one earlier run timed out starting its reports test while the browser suites ran; the rerun passed); browser mode 3 1975 passed 0 failed in 1875 s, mode 5 1974 passed 0 failed in 1869 s (first runs under load: a 15 s timeout in mode 3's openCs, one CS8 failure in mode 5; both passed on a rerun).
+- Review round 4, group B (R20): docs (pdf-output.md's focus sentence, decisions D17 with R19 as Claude's choice, files.md's core.js and flatten.js rows, testing.md's duplicate claim removed, round 4's rows and proofs, counts and times). Suites: unit 1200 passed 0 failed; server 64 passed (one earlier run timed out starting its reports test while the browser suites ran; the rerun passed); browser mode 3 1975 passed 0 failed in 1875 s, mode 5 1974 passed 0 failed in 1869 s (first runs under load: a 15 s timeout in mode 3's openCs, one CS8 failure in mode 5; both passed on a rerun). Rerun at 78b2287 (suites side by side): unit 1200 passed, server 64 passed, browser mode 3 1975 passed 0 failed in 1890 s, mode 5 1974 passed 0 failed in 1871 s.
 
 ## Next step
 
-Review round 4 is done; the Opus re-review of round 4 (or merge preparation) comes next.
+Opus re-review of the fix round (main session)
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -227,7 +227,7 @@ The re-review (helpers/v181_r2_result.json in the session folder, key `review`) 
 The re-review (helpers/v181_r3_result.json in the session folder, key `review`) upheld one finding (should-fix; both areas found it), with one nit. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r4_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
 
 - [x] **Group A: the code (done).** R18: cardOff gives the focus back only inside the top dialog (flatten.js). R19: a dialog that closes under another leaves the focus in the one on top and hands its focus return up (core.js’s Dialog: `me.prev`). Rows: row A part (iii) (Stop clicked with a dialog on top), row C (a flattening Download finishing under a dialog on top, then that dialog closing). Each shown failing without its code.
-- [x] **Group B (done; unit 1200, server 64, browser mode 3 1975 in 1875 s, mode 5 1974 in 1869 s, 0 failed): docs and the release’s suites.** R20: pdf-output.md’s focus sentence and D17 (both exceptions, R19 as Claude’s choice), files.md’s core.js and flatten.js rows, testing.md (the duplicate claim, rows, proofs, counts). Suites: unit, server, browser in modes 3 and 5.
+- [x] **Group B (done; unit 1200, server 64, browser mode 3 1975 in 1890 s, mode 5 1974 in 1871 s, 0 failed; rerun for the Opus re-review): docs and the release’s suites.** R20: pdf-output.md’s focus sentence and D17 (both exceptions, R19 as Claude’s choice), files.md’s core.js and flatten.js rows, testing.md (the duplicate claim, rows, proofs, counts). Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas
 
