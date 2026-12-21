@@ -308,11 +308,16 @@ def facts(data, q):
     f['annx'] = [annx(p) for p in pages]
     def raw(x):  # a number as written, unrounded
         return [float(v) for v in x]
-    f['boxes'] = [[raw(p.obj['/MediaBox']), raw(p.obj['/CropBox']) if '/CropBox' in p.obj else None] for p in pages]  # per page [MediaBox, CropBox or null]
-    f['catkeys'] = sorted(str(k) for k in pdf.Root.keys())  # the catalog's keys
-    f['infokeys'] = sorted(str(k) for k in pdf.docinfo.keys()) if '/Info' in pdf.trailer else []  # the Info dictionary's keys, [] without one
-    f['pgkeys'] = [sorted(str(k) for k in p.obj.keys()) for p in pages]  # per page: its keys
-    f['tid'] = [bytes(x).hex() for x in pdf.trailer['/ID']] if '/ID' in pdf.trailer else None  # the trailer's /ID as [first, second] in hex, or null
+    if q.get('boxes'):
+        f['boxes'] = [[raw(p.obj['/MediaBox']), raw(p.obj['/CropBox']) if '/CropBox' in p.obj else None] for p in pages]  # per page [MediaBox, CropBox or null]
+    if q.get('catkeys'):
+        f['catkeys'] = sorted(str(k) for k in pdf.Root.keys())  # the catalog's keys
+    if q.get('infokeys'):
+        f['infokeys'] = sorted(str(k) for k in pdf.docinfo.keys()) if '/Info' in pdf.trailer else []  # the Info dictionary's keys, [] without one
+    if q.get('pgkeys'):
+        f['pgkeys'] = [sorted(str(k) for k in p.obj.keys()) for p in pages]  # per page: its keys
+    if q.get('tid'):
+        f['tid'] = [bytes(x).hex() for x in pdf.trailer['/ID']] if '/ID' in pdf.trailer else None  # the trailer's /ID as [first, second] in hex, or null
     def inh(x, key):
         for _ in range(32):
             if x is None: return None
