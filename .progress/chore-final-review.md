@@ -19,16 +19,16 @@ The session folder below is C:/Users/peter/.claude/projects/C--Users-peter-Docum
 ## Checklist
 
 - [x] 1. Whole-app review and its skeptics (done: 45 findings, all upheld by the skeptics, 4 must-fix; 32 nits; `helpers/v191_review_result.json`)
-- [ ] 2. Firefox, WebKit and load
-- [x] 3. Triage (done for the review: `helpers/rv191_fixes.md`, 69 items in ten wave 1 groups A, B, C, D, E1, E2, F, G, H1, H2; Firefox, WebKit and load still to come)
+- [ ] 2. Firefox, WebKit and load. Load done (`helpers/v191_load_result.json`: no errors or stuck states; two findings for wave 2: Overlay.draw calls deskPt in a read-after-write loop, so thousands of selected objects freeze the page and a library document saved with them selected takes about a minute to reopen; Balanced and Small leave pictures with an ASCII85Decode + DCTDecode chain alone). Firefox (1844 passed, 45 failed) and WebKit (Stage 7 and Eraser step C skipped as before, plus Font matching (v1.7.0) and Page clipboard step 3, which hung: 40 failed) ran on 75f1100; logs in the session scratchpad's logs/v191-{firefox,webkit}-{1,2,3}.log. Their 85 failures are being classified (workflow classify-ffwk-v191, nine clusters K1 to K9, each with a skeptic) on a frozen copy, scratchpad v191/base.
+- [x] 3. Triage (done for the review: `helpers/rv191_fixes.md`, 69 items in ten wave 1 groups A, B, C, D, E1, E2, F, G, H1, H2; Firefox, WebKit, load and the public PDFs still to come)
 - [ ] 4. Fix rounds and re-reviews. Wave 1 is running: ten groups at once, each on its own branch `fix/v191-<g>` in `.worktrees/v191-<g>` from e4e2cd0, with its own progress note `.progress/fix-v191-<g>.md` and one smoke section before its own anchor in part 3. Then: merge the ten into this branch (after the tests workflow is done with this worktree), drop their notes, the suites in both modes. Wave 2: objects.2 (a moved PDF picture keeps its original stream) and writer-save.3 (no duplicate picture per duplicated page), the Firefox, WebKit and load findings, and the docs group (status.md: viewer.n1, documents.n2, protection.n2, export.n0, export.4's ASCII85 chain; feedback.md; ocr.md; ocr.n3 as a known gap). Then an Opus re-review.
 - [ ] 5. Docs checked against the code; the tour read through
-- [ ] 6. Public PDFs (needs the user's yes)
+- [ ] 6. Public PDFs. The user said yes on 2026-12-21 ("Approve the downloads"). 19 of the 20 are in tests/.cache/public-pdfs/ with the expected sizes (`helpers/v191_public_pdfs.md`: hashes and contents); #10 was refused (HTTP 403, not retried), #7 has a text layer, so the image-only scan is made from three pages of #6. No qpdf download (pikepdf's check_pdf_syntax). The tests run in workflow public-pdfs-v191 (groups P1 forms, P2 scans and OCR, P3 Chinese, Arabic and Japanese, P4 map, CAD and PDF/A, P5 very large and signed), each with a skeptic.
 - [ ] 7. Release suites and the release
 
 ## Next step
 
-The main session waits for wave 1 (workflow fix-wave1-v191) and the tests workflow (tests-v191), then merges wave 1 here and plans wave 2.
+The main session waits for wave 1 (workflow fix-wave1-v191), the classification (classify-ffwk-v191) and the public PDFs (public-pdfs-v191). Then: merge wave 1 here (this worktree is free now: the tests workflow is done with it), run the suites, and plan wave 2 from the load, Firefox, WebKit and public-PDF findings.
 
 ## Gotchas
 
