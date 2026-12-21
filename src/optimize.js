@@ -412,19 +412,35 @@ Object.assign(Dl,{
     body.append(sg,text,...parts.map(r=>r.el),h('p','op-note','The document in Folio keeps its pictures as they are: only the downloaded file changes.'),size);
     text.textContent=DL_TEXT[st.preset]||'';
     for(const r of parts) r.show?.(st);
+    /* builds with the dialog open and locked (Check size, and a Download that flattens: nothing can change the document meanwhile) */
+    const measure=async(o,k,label,checking)=>{
+      this.kept=null;size.textContent=checking?'Checking size…':'';lock(true);
+      let r=null;
+      try{r=await this.build(pages,label,o);}finally{lock(false);}
+      return r;
+    };
+    let built=null;
     const check={label:'Check size',guard:async()=>{
       const o=cur(),k=this.key(kind,pages,o),stamp=this.stamp();
-      this.kept=null;size.textContent='Checking size…';lock(true);
-      let r=null;
-      try{r=await this.build(pages,'Checking size',o);}finally{lock(false);}
+      const r=await measure(o,k,'Checking size',true);
       if(r&&this.key(kind,pages,cur())===k){this.kept={bytes:r.bytes,notes:r.notes,key:k,stamp};size.textContent=`This download: ${fmtBytes(r.bytes.length)}.`;}
       else{this.kept=null;size.textContent='';}
       return false;
     }};
-    const go={label:'Download',kind:'primary',value:()=>{
+    const go={label:'Download',kind:'primary',guard:async()=>{
+      built=null;
+      const o=cur();
+      if(!o?.flat) return true;
+      const k=this.key(kind,pages,o),kp=this.kept;
+      if(kp&&kp.key===k&&this.stampOk(kp.stamp)) return true;
+      const r=await measure(o,k,'Saving',false);
+      if(r&&this.key(kind,pages,cur())===k){built={key:k,bytes:r.bytes,notes:r.notes};return true;}
+      return false;
+    },value:()=>{
       const o=cur(),k=this.key(kind,pages,o),kp=this.kept;
       Prefs.set('dlPreset',st.preset);
       if(st.preset==='custom') Prefs.set('dlCustom',st.custom);
+      if(built?.key===k) return {kept:{bytes:built.bytes,notes:built.notes}};
       if(kp&&kp.key===k&&this.stampOk(kp.stamp)) return {kept:{bytes:kp.bytes,notes:kp.notes}};
       return {opts:o};
     }};

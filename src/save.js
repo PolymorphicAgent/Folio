@@ -1121,7 +1121,7 @@ const Out={
     if(!(await this.redactFirst(App.pages))) return;
     const r=await this.make(App.pages,'Saving',{kind:'save',ask:!!o?.ask});
     if(!r) return;
-    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){App.dirty=false;bus.emit('dirty');this.report(r.notes,'Saved');}
+    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){if(!r.notes?.flat){App.dirty=false;bus.emit('dirty');}this.report(r.notes,'Saved');}
   },
   async extract(list){
     list=list||PageSel.acting();

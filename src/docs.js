@@ -135,7 +135,7 @@ const Docs={
     const v=await Dialog.open({title:`Close ${App.docName}?`,body:h('p','ocr-msg',Lib.on()?'It couldn’t be saved in this browser.':'It has changes you haven’t saved.'),
       actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},{label:'Download',value:'dl'},{label:'Save in this browser',value:'save',kind:'primary'}]});
     if(v==='save') return await Lib.save();
-    if(v==='dl'){await Out.save();return !App.dirty;}/* a download that went through clears dirty */
+    if(v==='dl'){await Out.save();return !App.dirty;}/* a download that went through and wasn't flattened clears dirty */
     return v==='drop';
   },
   empty(){

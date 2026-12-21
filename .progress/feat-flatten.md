@@ -180,6 +180,8 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 - 3b: unit 1177 passed, 0 failed (npm run unit); server 64 passed, 0 failed; browser mode 3 (FOLIO_TIMEOUT=3000): 1926 passed, 1 failed, 1984 s; mode 5: 1925 passed, 1 failed (feedback.js row skipped, mode 3 only), 1793 s. The one failure in both modes is v1.8.0's Settings Downloads row (note text changed on main in 59d328b; the row and the note are untouched by this branch): reported, not fixed. testing.md's count lines updated (1177, 1927, 1984 s).
 
+- Review round A (R1 to R5): optimize.js's Dl.dialog (`measure`, Download's guard, `built`), flatten.js (Escape steps aside for a menu or a non-busy dialog; `escDown` and the repeat swallow in cardOff; `flSaid`), save.js (a flattened download leaves the unsaved mark), docs.js's comment. All five confirmed as defects. Unit 1200 passed (flSaid row); FOLIO_PART=3: 397 passed, 0 failed. Rows: Download in the open dialog, Stop, Check size then Download (4 canvases), Ctrl+E clears dirty, Escape over another dialog, held Escape after a stop; the fltLS row now expects dirty true. Docs: decisions D17, pdf-output.md.
+
 ## Next step
 
 Review round 1 (below): group A (R1 to R5), then group B (R6, R7) and the release’s suites in both modes.
@@ -188,7 +190,7 @@ Review round 1 (below): group A (R1 to R5), then group B (R6, R7) and the releas
 
 The review (helpers/v181_lane_result.json in the session folder, key `review`) upheld two findings and refuted two, with seven nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r1_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f; unit 1199 there): don’t merge main again.
 
-- [ ] **Group A: the code.** R1: a Download that flattens builds in the open dialog, like Check size (optimize.js’s Dl.dialog: `measure`, Download’s guard and `built`). R2: the card’s Escape steps aside for an open menu or a dialog that isn’t busy. R3: a flattened download leaves the unsaved mark (save.js’s Out.save; the 2b row expects dirty true, a Ctrl+E row clears it). R4: a held Escape doesn’t reach the dialog after a stop. R5: `flSaid` (pure) for the save message’s one page. Each with rows that fail without it.
+- [x] **Group A: the code.** R1: a Download that flattens builds in the open dialog, like Check size (optimize.js’s Dl.dialog: `measure`, Download’s guard and `built`). R2: the card’s Escape steps aside for an open menu or a dialog that isn’t busy. R3: a flattened download leaves the unsaved mark (save.js’s Out.save; the 2b row expects dirty true, a Ctrl+E row clears it). R4: a held Escape doesn’t reach the dialog after a stop. R5: `flSaid` (pure) for the save message’s one page. Each with rows that fail without it.
 - [ ] **Group B: tests, docs and the release’s suites.** R6: roadmap (How, Built as), files.md, testing.md (flat.pdf’s pages), notes/pdf-output.md (Stop and failures, Keep), decisions.md (R1, R3 as Claude’s choices), status.md, this note’s D8. R7: check_pdf.py’s new queries gated on their flags. Suites: unit, server, browser in mode 3 and mode 5 on the merged branch; testing.md’s counts and times.
 
 ## Gotchas

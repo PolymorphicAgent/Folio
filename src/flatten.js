@@ -34,6 +34,10 @@ function flSamples(rgba){
 }
 /* What a flattened file keeps (the names without their slash): a page's keys (Contents and Resources are made anew),
    the catalog's, and the Info dictionary's */
+/* The save message's flatten part */
+function flSaid(n,keep){
+  return n===1?`1 page flattened to an image${keep?', with its recognized text':''}`:`${n} pages flattened to images${keep?', with their recognized text':''}`;
+}
 const FL_PAGE_KEEP=['Type','Parent','MediaBox','CropBox','Rotate','UserUnit'];
 const FL_CAT_KEEP=['Type','Pages','Version'];
 const FL_INFO_KEEP=['Producer','CreationDate','ModDate'];
@@ -52,12 +56,28 @@ const Flatten={
     this.stop=false;this.was=document.activeElement;
     const stop=()=>{this.stop=true;this.note('Stopping after this page…');};
     this.card=h('div',{class:'fl-run',role:'status'},h('span',null,''),h('button',{type:'button',class:'btn',onclick:stop},'Stop'));
-    this.key=e=>{if(e.key!=='Escape') return;e.preventDefault();e.stopPropagation();if(!e.repeat) stop();};
+    this.escDown=false;
+    this.key=e=>{
+      if(e.key!=='Escape') return;
+      /* an open menu or a dialog that isn't busy takes its own Escape (a busy one is the build's own dialog) */
+      if(Menu.cur||Dialog.stack.some(d=>!d.busy)) return;
+      e.preventDefault();e.stopPropagation();this.escDown=true;if(!e.repeat) stop();
+    };
+    this.keyUp=e=>{if(e.key==='Escape') this.escDown=false;};
     window.addEventListener('keydown',this.key,true);
+    window.addEventListener('keyup',this.keyUp,true);
     document.body.append(this.card);
   },
   cardOff(){
     window.removeEventListener('keydown',this.key,true);
+    window.removeEventListener('keyup',this.keyUp,true);
+    /* Escape still held after a stop: its auto-repeats must not reach Dialog (which would close the dialog and lose the choices) */
+    if(this.escDown){
+      const eat=e=>{if(e.key==='Escape'&&e.repeat){e.preventDefault();e.stopPropagation();}};
+      const up=e=>{if(e.key!=='Escape') return;window.removeEventListener('keydown',eat,true);window.removeEventListener('keyup',up,true);};
+      window.addEventListener('keydown',eat,true);window.addEventListener('keyup',up,true);
+    }
+    this.escDown=false;
     const had=this.card?.contains(document.activeElement),was=this.was;
     this.card?.remove();this.card=null;this.key=null;this.was=null;status('');
     if(had&&was&&was.isConnected) was.focus?.();
@@ -150,7 +170,7 @@ PdfWriter.after.unshift(function(doc,dl){return Flatten.run(this,doc,dl);});
 {
   const rep0=Out.report;
   Out.report=function(n,what){
-    if(n?.flat?.n) what=`${what}. ${plural(n.flat.n,'page')} flattened to images${n.flat.keep?', with their recognized text':''}`;
+    if(n?.flat?.n) what=`${what}. ${flSaid(n.flat.n,n.flat.keep)}`;
     return rep0.call(this,n,what);
   };
 }

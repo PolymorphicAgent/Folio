@@ -2107,6 +2107,7 @@ ok('flOps: a plain page, a crop box, a negative origin and a fractional box',flO
  ok('flSamples: an all-gray buffer gives one component and its bytes',g.comps===1&&g.s.length===3&&[...g.s].join()==='10,200,0');
  ok('flSamples: one coloured pixel gives three components, the RGB bytes in order and no alpha',c.comps===3&&c.s.length===9&&[...c.s].join()==='10,10,10,11,10,10,3,4,5',[...c.s]);
  ok('flSamples: an empty buffer is gray with no samples',flSamples(new Uint8Array(0)).comps===1&&flSamples(new Uint8Array(0)).s.length===0);}
+ok('flSaid: one page and several pages, with and without recognized text',flSaid(1,false)==='1 page flattened to an image'&&flSaid(1,true)==='1 page flattened to an image, with its recognized text'&&flSaid(4,false)==='4 pages flattened to images'&&flSaid(4,true)==='4 pages flattened to images, with their recognized text',[flSaid(1,true),flSaid(4,true)]);
 ok('the flatten key lists are exactly the plan’s',JSON.stringify(FL_PAGE_KEEP)==='["Type","Parent","MediaBox","CropBox","Rotate","UserUnit"]'&&JSON.stringify(FL_CAT_KEEP)==='["Type","Pages","Version"]'&&JSON.stringify(FL_INFO_KEEP)==='["Producer","CreationDate","ModDate"]'&&JSON.stringify(FL_DPIS)==='[72,150,300]');
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
