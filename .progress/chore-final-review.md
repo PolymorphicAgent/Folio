@@ -18,17 +18,17 @@ The session folder below is C:/Users/peter/.claude/projects/C--Users-peter-Docum
 
 ## Checklist
 
-- [ ] 1. Whole-app review and its skeptics
+- [x] 1. Whole-app review and its skeptics (done: 45 findings, all upheld by the skeptics, 4 must-fix; 32 nits; `helpers/v191_review_result.json`)
 - [ ] 2. Firefox, WebKit and load
-- [ ] 3. Triage: Decisions for every upheld finding
-- [ ] 4. Fix rounds and re-reviews
+- [x] 3. Triage (done for the review: `helpers/rv191_fixes.md`, 69 items in ten wave 1 groups A, B, C, D, E1, E2, F, G, H1, H2; Firefox, WebKit and load still to come)
+- [ ] 4. Fix rounds and re-reviews. Wave 1 is running: ten groups at once, each on its own branch `fix/v191-<g>` in `.worktrees/v191-<g>` from e4e2cd0, with its own progress note `.progress/fix-v191-<g>.md` and one smoke section before its own anchor in part 3. Then: merge the ten into this branch (after the tests workflow is done with this worktree), drop their notes, the suites in both modes. Wave 2: objects.2 (a moved PDF picture keeps its original stream) and writer-save.3 (no duplicate picture per duplicated page), the Firefox, WebKit and load findings, and the docs group (status.md: viewer.n1, documents.n2, protection.n2, export.n0, export.4's ASCII85 chain; feedback.md; ocr.md; ocr.n3 as a known gap). Then an Opus re-review.
 - [ ] 5. Docs checked against the code; the tour read through
 - [ ] 6. Public PDFs (needs the user's yes)
 - [ ] 7. Release suites and the release
 
 ## Next step
 
-The main session waits for the review and tests workflows, then triages.
+The main session waits for wave 1 (workflow fix-wave1-v191) and the tests workflow (tests-v191), then merges wave 1 here and plans wave 2.
 
 ## Gotchas
 
