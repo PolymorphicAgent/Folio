@@ -13542,7 +13542,7 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await qc.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:4000}).catch(()=>{});
     const e2=await qc.evaluate(async()=>({on:__fF.OcrRun.on,dlg:!!document.querySelector('.dlg'),has:await __f.OcrData.has('eng'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
     const eMs=Date.now()-e0;
-    await eRun;V.gate=null;v9h1Open2();
+    V.gate=null;v9h1Open2();await eRun;
     ok('H1e: Stop while the language data downloads keeps the card on "Stopping…" and ends the run within a few seconds, with no add-the-file dialog and nothing kept',e1.card==='Stopping…'&&!e2.on&&!e2.dlg&&!e2.has&&/Stopped/.test(e2.toast)&&eMs<4000,[e1,e2,eMs]);
     /* ...and the card keeps saying so while the page in hand is read */
     await qc.evaluate(()=>{window.__v9h1.hold=new Promise(x=>{window.__v9h1.release=x;});});
