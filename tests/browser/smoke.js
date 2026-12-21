@@ -10450,6 +10450,11 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   const mxt=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(4)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
     return {all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),math:y(/Folio typesets it as math|type \$x\^2\$/),paste:y(/Ctrl\+Shift\+V puts a copy/)||y(/Ctrl\+V: the copy lands/),draft:y(/^DRAFT$/)};});
   ok('the tour’s Edit page has the math step after the paste step, and its practice area ends above the footer (v1.9.0)',/type \$x\^2\$ and press Escape: Folio typesets it as math/.test(mxt.all)&&mxt.paste>mxt.math&&mxt.draft-108>38+8,mxt);
+  /* v1.8.1: the Export page's new step on flattening comes after the Download options step and before the save-pages step, and its closing box still ends above the footer (top at y 38) with 8 pt to spare; the 34 is TOUR_PRACTICE.export's tourBox(c,84,''), whose line sits at b.top-50 */
+  const fltTourGap=84-50;
+  const fltTour=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(11)).getTextContent()).items.filter(i=>i.str.trim()&&!/^(Folio tour|11)$/.test(i.str)),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
+    return {n:it.length,all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),dl:y(/The arrow beside Download PDF/),fl:y(/flatten pages to images/),sv:y(/In Export, save pages/),closing:y(/That’s the tour/)};});
+  ok('the tour’s Export page has the flatten step after the Download options step and before the save-pages step, and the closing box ends above the footer with 8 pt to spare (v1.8.1)',fltTour.n>10&&/flatten pages to images: each page of the downloaded file becomes one picture/.test(fltTour.all)&&fltTour.dl>fltTour.fl&&fltTour.fl>fltTour.sv&&fltTour.closing-fltTourGap>38+8,fltTour);
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
   await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
   const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;

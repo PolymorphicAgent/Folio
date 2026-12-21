@@ -83,6 +83,7 @@ const TOUR_PAGES=[
   {t:'Export',c:'download, export, and find your work again',i:'Take your work out of Folio, and find it again later.',p:'export',s:[
     'Press Ctrl+E to download this document as a PDF, with everything you changed in it. Downloads are free, and nothing is added to them.',
     'The arrow beside Download PDF in Export opens Download options: shrink the pictures to make the file smaller, and check its size first (Ctrl+Shift+E).',
+    'Download options can also flatten pages to images: each page of the downloaded file becomes one picture.',
     'In Export, save pages as PNG or JPEG pictures, the text as a .txt file, or every picture as a zip.',
     'Click the Folio logo for the home page. Everything you open is kept in this browser; pin what you use often.',
     'Open Settings (Ctrl+,) to choose how long documents are kept, the colors, your name for comments and more.',
