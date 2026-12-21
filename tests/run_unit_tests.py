@@ -177,6 +177,8 @@ def build_harness():
         between(read('tour.js'), '/* ===== Tour text (pure', '/* ===== end of tour text'),
         between(read('math.js'), '/* ===== Math (pure', '/* ===== end of math'),
         between(read('optimize.js'), '/* ===== Download options (pure', '/* ===== end of download options'),
+        between(read('flatten.js'), '/* ===== Flatten pages to images (pure', '/* ===== end of flatten'),
+        between(read('export.js'), '/* ===== Page images (pure', '/* ===== end of page images'),
         between(read('backup.js'), '/* ===== Backup files (pure', '/* ===== end of backup files'),
         between(read('protect.js'), '/* ===== PDF encryption (pure', '/* ===== end of PDF encryption'),
         between(read('protect.js'), '/* ===== PDF decryption (pure', '/* ===== end of PDF decryption'),
@@ -2088,6 +2090,25 @@ LATER.push((async()=>{
  }else SKIP('download options on real files: Pillow');
 }
 ok('the tour’s Export page has a step on Download options right after the Ctrl+E step: the arrow beside Download PDF, shrinking pictures, Ctrl+Shift+E, in WinAnsi (v1.8.0)',(e=>{const a=e.findIndex(x=>/Ctrl\+E/.test(x)),m=e.findIndex(x=>/Download options/.test(x));return a>=0&&m===a+1&&/arrow beside Download PDF/.test(e[m])&&/shrink the pictures/.test(e[m])&&/Ctrl\+Shift\+E/.test(e[m])&&tourText(e[m])===e[m];})(TOUR_PAGES.find(p=>p.p==='export').s));
+ok('the tour’s Export page has a step on flattening right after the Download options step, in WinAnsi (v1.8.1)',(e=>{const m=e.findIndex(x=>/Download options/.test(x)),f=e.findIndex(x=>/flatten pages to images/i.test(x));return m>=0&&f===m+1&&/Download options/.test(e[f])&&tourText(e[f])===e[f];})(TOUR_PAGES.find(p=>p.p==='export').s));
+// --- v1.8.1 flatten pages to images (pure): the choice, the options, the page ops, the samples, what stays, the scale
+ok('flChoice keeps each valid value',[72,150,300].every(d=>flChoice({dpi:d}).dpi===d)&&flChoice({fmt:'jpeg'}).fmt==='jpeg'&&flChoice({fmt:'png'}).fmt==='png'&&flChoice({keep:true}).keep===true&&JSON.stringify(flChoice({dpi:300,fmt:'jpeg',keep:true,on:true,extra:1}))==='{"dpi":300,"fmt":"jpeg","keep":true}');
+ok('flChoice turns garbage into 150 dpi, PNG and no recognized text',[{dpi:99},{dpi:'300'},{dpi:null},{fmt:'gif'},{fmt:null},{keep:'yes'},{keep:1},null,undefined,'x',7].every(f=>JSON.stringify(flChoice(f))==='{"dpi":150,"fmt":"png","keep":false}'),[flChoice({dpi:99}),flChoice({keep:'yes'})]);
+{const o1=dlOpts('balanced'),fl={on:true,dpi:300,fmt:'jpeg',keep:true,junk:1};
+ ok('dlWithFlat: off returns the very object and null stays null',dlWithFlat(o1,null)===o1&&dlWithFlat(o1,{on:false,dpi:300})===o1&&dlWithFlat(o1,{})===o1&&dlWithFlat(null,{on:false})===null&&dlWithFlat(null,null)===null);
+ ok('dlWithFlat: on with no options is Original plus the validated choice',JSON.stringify(dlWithFlat(null,fl))==='{"preset":"original","flat":{"dpi":300,"fmt":"jpeg","keep":true}}'&&JSON.stringify(dlWithFlat(null,{on:true,dpi:99}))==='{"preset":"original","flat":{"dpi":150,"fmt":"png","keep":false}}');
+ ok('dlWithFlat: on with Balanced keeps every Balanced field and adds the choice, leaving the options alone',JSON.stringify(dlWithFlat(o1,fl))===JSON.stringify({...dlOpts('balanced'),flat:{dpi:300,fmt:'jpeg',keep:true}})&&dlWithFlat(o1,fl)!==o1&&!('flat' in o1));}
+{const lt=[[612,792],[2384,3370]];
+ ok('pageScale: a letter page at 72, 150 and 300 dpi',near(pageScale(72,612,792),1,1e-12)&&near(pageScale(150,612,792),150/72,1e-12)&&near(pageScale(300,612,792),300/72,1e-12));
+ ok('pageScale: an A0 page at 300 dpi is held to the pixel budget (36 and 16 million), computed here',near(pageScale(300,2384,3370),Math.sqrt(36e6/(2384*3370)),1e-12)&&near(pageScale(300,2384,3370,16e6),Math.sqrt(16e6/(2384*3370)),1e-12)&&pageScale(300,2384,3370,16e6)<pageScale(300,2384,3370)&&pageScale(300,2384,3370)<300/72);
+ ok('pageScale agrees with prScale (printing) when the author allows full quality',lt.every(([w,h])=>[72,150,300].every(d=>prScale(d,w,h,false)===pageScale(d,w,h))));}
+ok('flOps: a plain page, a crop box, a negative origin and a fractional box',flOps([0,0,612,792],'/Im1')==='q 612 0 0 792 0 0 cm /Im1 Do Q\n'&&flOps([36,36,576,756],'/Fl0')==='q 540 0 0 720 36 36 cm /Fl0 Do Q\n'&&flOps([-100,-50,512,742],'/Im7')==='q 612 0 0 792 -100 -50 cm /Im7 Do Q\n'&&flOps([0.12345,0,100.5,200.00004],'/I')==='q 100.3766 0 0 200 0.1235 0 cm /I Do Q\n'&&flOps([-0.00001,0,1,1],'/I')==='q 1 0 0 1 0 0 cm /I Do Q\n',flOps([0.12345,0,100.5,200.00004],'/I'));
+{const g=flSamples(new Uint8Array([10,10,10,255, 200,200,200,0, 0,0,0,255])),c=flSamples(new Uint8Array([10,10,10,255, 11,10,10,255, 3,4,5,7]));
+ ok('flSamples: an all-gray buffer gives one component and its bytes',g.comps===1&&g.s.length===3&&[...g.s].join()==='10,200,0');
+ ok('flSamples: one coloured pixel gives three components, the RGB bytes in order and no alpha',c.comps===3&&c.s.length===9&&[...c.s].join()==='10,10,10,11,10,10,3,4,5',[...c.s]);
+ ok('flSamples: an empty buffer is gray with no samples',flSamples(new Uint8Array(0)).comps===1&&flSamples(new Uint8Array(0)).s.length===0);}
+ok('flSaid: one page and several pages, with and without recognized text',flSaid(1,false)==='1 page flattened to an image'&&flSaid(1,true)==='1 page flattened to an image, with its recognized text'&&flSaid(4,false)==='4 pages flattened to images'&&flSaid(4,true)==='4 pages flattened to images, with their recognized text',[flSaid(1,true),flSaid(4,true)]);
+ok('the flatten key lists are exactly the plan’s',JSON.stringify(FL_PAGE_KEEP)==='["Type","Parent","MediaBox","CropBox","Rotate","UserUnit"]'&&JSON.stringify(FL_CAT_KEEP)==='["Type","Pages","Version"]'&&JSON.stringify(FL_INFO_KEEP)==='["Producer","CreationDate","ModDate"]'&&JSON.stringify(FL_DPIS)==='[72,150,300]');
 // --- Feedback (stage 8 part 2): the report, as text, and what's left out of it
 {const UA={chrome:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
   edge:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',

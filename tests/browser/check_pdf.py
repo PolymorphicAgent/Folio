@@ -243,6 +243,32 @@ def gridcmp(q):
         vals.append(list(im.crop((x0, y0, x1, y1)).resize((8, 8), Image.BOX).tobytes()))
     return {'max': max(abs(a - b) for a, b in zip(*vals)), 'n': 64}
 
+def imgcmp(pdf, pages, c):
+    """q.imgcmp: {zip, pdf?, pw?}: per page, the one image the page draws (pikepdf's PdfImage), turned by the page's /Rotate, against the PNG of that page in the zip (Save pages as images).
+    The member is picked by its page number (the ' page N.' in its name), never by list order. /Rotate turns clockwise, so Pillow needs rotate(-r, expand=True).
+    Per page [sameSize, maxDiff, blockMaxDiff]: maxDiff is the largest channel difference of any pixel; blockMaxDiff the same after both images are shrunk to (max(1, w // 16), max(1, h // 16)) with
+    Pillow's BOX filter, so each block is 16 by 16 pixels. A page without exactly one image, or without a member, gives null. pdf (a path) replaces the file being read."""
+    import re
+    from PIL import Image, ImageChops
+    if c.get('pdf'): pdf = pikepdf.open(c['pdf'], password=c.get('pw', '')); pages = list(pdf.pages)
+    z = zipfile.ZipFile(c['zip']); mem = {}
+    for n in z.namelist():
+        m = re.search(r' page (\d+)\.(png|jpg)$', n)
+        if m: mem[int(m.group(1))] = n
+    out = []
+    for i, p in enumerate(pages):
+        ims = list(p.images.values())
+        if len(ims) != 1 or (i + 1) not in mem: out.append(None); continue
+        im = pikepdf.PdfImage(ims[0]).as_pil_image().convert('RGB')
+        im = im.rotate(-int(p.obj.get('/Rotate', 0)), expand=True)
+        zi = Image.open(io.BytesIO(z.read(mem[i + 1]))).convert('RGB')
+        if zi.size != im.size: out.append([False, 255, 255]); continue
+        md = max(ImageChops.difference(im, zi).getextrema(), key=lambda e: e[1])[1]
+        bw, bh = max(1, im.size[0] // 16), max(1, im.size[1] // 16)
+        bd = max(ImageChops.difference(im.resize((bw, bh), Image.BOX), zi.resize((bw, bh), Image.BOX)).getextrema(), key=lambda e: e[1])[1]
+        out.append([True, md, bd])
+    return out
+
 def facts(data, q):
     pdf = pikepdf.open(io.BytesIO(data), password=q.get('pw', ''))
     pages = list(pdf.pages)
@@ -280,6 +306,18 @@ def facts(data, q):
                         'mc': {k[1:]: nfs(m[k]) for k in ('/X', '/D', '/A') if k in m} if m is not None else None, 'apn': apn})
         return out
     f['annx'] = [annx(p) for p in pages]
+    def raw(x):  # a number as written, unrounded
+        return [float(v) for v in x]
+    if q.get('boxes'):
+        f['boxes'] = [[raw(p.obj['/MediaBox']), raw(p.obj['/CropBox']) if '/CropBox' in p.obj else None] for p in pages]  # per page [MediaBox, CropBox or null]
+    if q.get('catkeys'):
+        f['catkeys'] = sorted(str(k) for k in pdf.Root.keys())  # the catalog's keys
+    if q.get('infokeys'):
+        f['infokeys'] = sorted(str(k) for k in pdf.docinfo.keys()) if '/Info' in pdf.trailer else []  # the Info dictionary's keys, [] without one
+    if q.get('pgkeys'):
+        f['pgkeys'] = [sorted(str(k) for k in p.obj.keys()) for p in pages]  # per page: its keys
+    if q.get('tid'):
+        f['tid'] = [bytes(x).hex() for x in pdf.trailer['/ID']] if '/ID' in pdf.trailer else None  # the trailer's /ID as [first, second] in hex, or null
     def inh(x, key):
         for _ in range(32):
             if x is None: return None
@@ -388,6 +426,16 @@ def facts(data, q):
         f['flatchars'] = []
         for i in range(len(fd)):
             tp = fd[i].get_textpage(); f['flatchars'].append([[tp.get_text_range(k, 1)] + [round(v, 2) for v in tp.get_charbox(k)] for k in range(tp.count_chars())])
+    if q.get('tboxes'):  # per page: pdfium's text rects with their text, [[text, left, bottom, right, top], ...] (pdfium has no words: each recognized word is its own run with a trailing space, hence the strip)
+        f['tboxes'] = []
+        for i in range(len(doc)):
+            tp = doc[i].get_textpage(); row = []
+            for k in range(tp.count_rects()):
+                r = tp.get_rect(k); row.append([tp.get_text_bounded(*r).strip(), *[round(v, 3) for v in r]])
+            f['tboxes'].append(row)
+    if q.get('imgcmp'):
+        try: f['imgcmp'] = imgcmp(pdf, pages, q['imgcmp'])
+        except Exception as e: print('check_pdf imgcmp: %r' % e, file=sys.stderr); f['imgcmp'] = []; f.setdefault('err', []).append(repr(e))
     f['px'] = []
     for pi, x0, y0, x1, y1 in q.get('px', []):
         im = doc[pi].render(scale=2).to_pil().convert('RGB').crop((int(x0 * 2), int(y0 * 2), int(x1 * 2), int(y1 * 2)))

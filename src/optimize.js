@@ -390,12 +390,12 @@ Object.assign(Dl,{
   key(kind,pages,opts){return JSON.stringify([kind,pages.map(p=>p.id),opts]);},
   /* the remembered Custom numbers, validated, as the dialog's state {dpi,q,streams,thumbs} */
   custom(){const o=dlOpts('custom',Prefs.get('dlCustom',null));return {dpi:o.to,q:Math.round(o.q*100),streams:o.streams,thumbs:o.thumbs};},
-  /* The rows of the dialog below its choice: each is (st,changed) => {el, show(st)}. v1.8.1 adds its flatten row here. */
+  /* The rows of the dialog below its choice: each is (st,changed,{pages,kind}) => {el, show(st), opts?(o)}. v1.8.1 adds its flatten row here. */
   rows:[],
   async dialog(pages,label,kind='save'){
     const st={preset:this.preset(),custom:this.custom()};
     this.kept=null;
-    const cur=()=>dlOpts(st.preset,st.custom);
+    const cur=()=>parts.reduce((o,r)=>r.opts?r.opts(o):o,dlOpts(st.preset,st.custom));
     const size=h('p',{class:'op-note','aria-live':'polite',style:{minHeight:'1.45em'}});
     const text=h('p','op-note'),parts=[];
     let busy=false;
@@ -408,23 +408,54 @@ Object.assign(Dl,{
     };
     const sg=seg(Object.entries(DL_NAMES),st.preset,v=>{st.preset=v;changed();});
     sg.querySelector('[aria-checked="true"]')?.setAttribute('autofocus','');
-    for(const mk of [this.customRow,...this.rows]) parts.push(mk(st,changed));
+    for(const mk of [this.customRow,...this.rows]) parts.push(mk(st,changed,{pages,kind}));
     body.append(sg,text,...parts.map(r=>r.el),h('p','op-note','The document in Folio keeps its pictures as they are: only the downloaded file changes.'),size);
     text.textContent=DL_TEXT[st.preset]||'';
     for(const r of parts) r.show?.(st);
+    /* builds with the dialog open and locked (Check size, and a Download that flattens: the document can't be edited meanwhile,
+       and a flatten is refused while text recognition, straightening or another background task runs: a toast says so) */
+    const measure=async(o,k,label,checking)=>{
+      if(o.flat){
+        if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return null;}
+        if(Busy.n){toast('Wait for the current task to finish.');return null;}
+      }
+      this.kept=null;size.textContent=checking?'Checking size…':'';
+      /* the lock disables the focused control, and the focus would fall to the page behind: keep it on Download */
+      if(body.contains(document.activeElement)) go._btn?.focus();
+      lock(true);
+      let r=null;
+      try{r=await this.build(pages,label,o);}
+      finally{
+        lock(false);
+        /* the focus goes back on Download only when it dropped to the page (a click on the backdrop, a toast's button that went away)
+           and this dialog is still the top one: a dialog opened on top during the build keeps the focus it has */
+        const ae=document.activeElement,bk=body.closest('.dlg-back'),all=document.querySelectorAll('.dlg-back');
+        if((!ae||ae===document.body)&&bk&&all[all.length-1]===bk) go._btn?.focus();
+      }
+      return r;
+    };
+    let built=null;
     const check={label:'Check size',guard:async()=>{
       const o=cur(),k=this.key(kind,pages,o),stamp=this.stamp();
-      this.kept=null;size.textContent='Checking size…';lock(true);
-      let r=null;
-      try{r=await this.build(pages,'Checking size',o);}finally{lock(false);}
+      const r=await measure(o,k,'Checking size',true);
       if(r&&this.key(kind,pages,cur())===k){this.kept={bytes:r.bytes,notes:r.notes,key:k,stamp};size.textContent=`This download: ${fmtBytes(r.bytes.length)}.`;}
       else{this.kept=null;size.textContent='';}
       return false;
     }};
-    const go={label:'Download',kind:'primary',value:()=>{
+    const go={label:'Download',kind:'primary',guard:async()=>{
+      built=null;
+      const o=cur();
+      if(!o?.flat) return true;
+      const k=this.key(kind,pages,o),kp=this.kept;
+      if(kp&&kp.key===k&&this.stampOk(kp.stamp)) return true;
+      const r=await measure(o,k,'Saving',false);
+      if(r&&this.key(kind,pages,cur())===k){built={key:k,bytes:r.bytes,notes:r.notes};return true;}
+      return false;
+    },value:()=>{
       const o=cur(),k=this.key(kind,pages,o),kp=this.kept;
       Prefs.set('dlPreset',st.preset);
       if(st.preset==='custom') Prefs.set('dlCustom',st.custom);
+      if(built?.key===k) return {kept:{bytes:built.bytes,notes:built.notes}};
       if(kp&&kp.key===k&&this.stampOk(kp.stamp)) return {kept:{bytes:kp.bytes,notes:kp.notes}};
       return {opts:o};
     }};

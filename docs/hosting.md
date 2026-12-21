@@ -18,6 +18,7 @@ Since December 2026 Folio is a normal web page: the user's homelab over HTTPS (f
   - pdf-lib 1.17.1, loaded on the first save from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js`), falling back to jsDelivr. Folio writes zips itself (`zipStore`), so JSZip isn't needed. `@pdf-lib/fontkit` isn't used: Folio embeds fonts with its own TrueType embedder.
   - tesseract.js 7.0.0 (stage 6), from jsDelivr: the script `tesseract.js@7.0.0/dist/tesseract.min.js`, its worker `dist/worker.min.js` and core `tesseract.js-core@7.0.0`, and the language data `@tesseract.js-data/<lang>/4.0.0_best_int/<lang>.traineddata.gz` (fetched; where a download fails, Folio asks for the file once).
 - **Download options (v1.8.0)** add no library: pictures are decoded and resampled with the browser's canvas and encoded with `toBlob`, and streams are deflated by pdf-lib's own `flateStream`. The file never leaves the device.
+- **Flatten pages to images (v1.8.1)** adds no library and fetches nothing: pages are drawn by the PDF.js already loaded, the pictures are encoded with `toBlob` and deflated with `CompressionStream` (pdf-lib's own deflate when the browser has none). The file never leaves the device.
 - **`runtime-types/*.d.ts`** describe the artifact runtime's capabilities (from the user's original upload); reference only now.
 
 ## The claude.ai container (until December 2026): a note

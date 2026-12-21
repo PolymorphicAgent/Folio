@@ -53,11 +53,7 @@ const Print={
     try{
       for(let i=1;i<=pdf.numPages;i++){
         note(pdf.numPages>1?`Preparing page ${i} of ${pdf.numPages}…`:'Preparing the page…');
-        const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),vp=page.getViewport({scale:prScale(dpi,v1.width,v1.height,low)}),c=document.createElement('canvas');
-        c.width=Math.max(1,Math.floor(vp.width));c.height=Math.max(1,Math.floor(vp.height));
-        const x=c.getContext('2d');
-        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-        await page.render({canvasContext:x,viewport:vp,annotationMode:1}).promise;
+        const page=await pdf.getPage(i),v1=page.getViewport({scale:1}),{c}=await pageCanvas(page,prScale(dpi,v1.width,v1.height,low));
         const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.95));
         c.width=c.height=0;page.cleanup();
         const u=URL.createObjectURL(b);urls.push(u);sizes.push([v1.width,v1.height]);
