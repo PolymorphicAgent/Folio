@@ -12438,6 +12438,115 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const got89=require('fs').readFileSync(await dl89.path(),'utf8');
   await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));const dr89=await e80(()=>__f.Prefs.get('fbDraft',null));
   ok('Download gives the same report as a .txt file and forgets the draft',!!want89&&got89===want89&&/^folio-feedback-\d{4}-\d\d-\d\d\.txt$/.test(dl89.suggestedFilename())&&dr89===null,[dl89.suggestedFilename(),(want89||'').slice(0,60),got89.slice(0,60),dr89]);
+  /* ----- v1.9.1 wave 1, group D: text, fonts and math (D1 to D8) ----- */
+  {
+    const v9dOpenPdf=async(q,name)=>{
+      const home=await q.evaluate(()=>!!__f.Home.on);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click(home?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(D7,name));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw .textLayer span'),null,{timeout:15000});await q.waitForTimeout(800);
+    };
+    const v9dp=await b.newPage({viewport:{width:1400,height:900}});v9dp.on('pageerror',e=>errs.push('v9d: '+e.message));
+    await v9dp.goto('http://127.0.0.1:'+HP+'/index.html');await v9dp.waitForFunction(()=>window.__f);
+    const v9dAt=re=>v9dp.evaluate(async re=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(re).test(l.text));return l&&{x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text,w:l.ux1-l.ux0};},re);
+    const v9dEdit=async(re,text)=>{const q=await v9dAt(re);await v9dp.click('#rail [data-group="edit"]');await v9dp.keyboard.press('e');await v9dp.mouse.click(q.x,q.y);await v9dp.waitForTimeout(500);await v9dp.keyboard.press('Control+a');await v9dp.keyboard.type(text);await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);return q;};
+    /* the edit's own box: pressed in its middle, as the user does on the changed letter */
+    const v9dReopen=async()=>{const c=await v9dp.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});await v9dp.keyboard.press('e');await v9dp.mouse.click(c.x,c.y);await v9dp.waitForTimeout(500);};
+    const v9dSave=async nm=>{const [dl]=await Promise.all([v9dp.waitForEvent('download',{timeout:30000}),v9dp.click('#top [data-act="save"]')]);const f=path.join(D7,nm);await dl.saveAs(f);return (facts(f).text?.[0]||'').replace(/\s+/g,' ');};
+    const v9dObj=()=>v9dp.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{text:o.text,kl:o.kl||0,inl:!!o.inl,pf:!!o.pf,pf0:!!o.pf0,pw:pt&&pt.w,ci:!!(pt&&pt.ci)};});
+    /* D1: a second session on an edit that kept the line's end */
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    const v9dL1=await v9dEdit('tomatoes','The tomatoes did well this year, the beans less so.'.replace('tomatoes','tomatoas'));
+    const v9dA=await v9dObj();
+    await v9dReopen();await v9dp.keyboard.press('End');await v9dp.keyboard.type('ZZZ');await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);
+    const v9dB=await v9dObj(),v9dT1=await v9dSave('v9d-1.pdf');
+    ok('D1: an edit that kept its line\'s end, pressed again, opens as the whole line: the text is the whole line plus the new letters and the cover is the line\'s width',v9dA&&v9dA.text.length<20&&v9dB&&v9dB.text==='The tomatoas did well this year, the beans less so.ZZZ'&&!v9dB.kl&&!v9dB.ci&&v9dB.pw>=v9dL1.w-0.5,[v9dA,v9dB,v9dL1.w]);
+    ok('D1: the saved page reads the line once, in order, with no kept glyphs under the new text',/The tomatoas did well this year, the beans less so\.ZZZ/.test(v9dT1)&&(v9dT1.match(/this year, the beans less so/g)||[]).length===1,v9dT1);
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    await v9dEdit('Next meeting','Next meeting: the first Tuesdoy of the month.');
+    await v9dReopen();await v9dp.keyboard.press('End');await v9dp.keyboard.press('Backspace');await v9dp.keyboard.press('Escape');await v9dp.waitForTimeout(900);
+    const v9dT2=await v9dSave('v9d-2.pdf');
+    ok('D1: a second session that deletes from the edit leaves no stray glyphs: the line is there once, shortened, with the changed word',/Next meeting: the first Tuesdoy of the month(?!\.)/.test(v9dT2)&&!/Tuesday/.test(v9dT2)&&(v9dT2.match(/Next meeting/g)||[]).length===1,v9dT2);
+    /* D2: Bold on and off keeps the PDF's own font for the chooser */
+    await v9dOpenPdf(v9dp,'garden.pdf');
+    await v9dEdit('meeting ends','The meeting ends at noon sharq');
+    const v9dC=await v9dp.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text'),had=!!o.pf;f.setTextProp([o],p,'bold',true,'bar');f.setTextProp([o],p,'bold',false,'bar');
+      return {had,pf:!!o.pf,pf0:!!o.pf0,row:f.FontPick.families(o).some(x=>x.id==='pdf')};});
+    ok('D2: bold on and off again on an edit in the PDF\'s own font keeps pf0 and the "This PDF" row in More fonts',v9dC.had&&v9dC.pf0&&v9dC.row,v9dC);
+    await v9dp.close();
+    /* D3, D4, D7, D8 on a blank document */
+    const v9db=await b.newPage({viewport:{width:1400,height:900}});v9db.on('pageerror',e=>errs.push('v9d: '+e.message));
+    await v9db.goto('http://127.0.0.1:'+HP+'/index.html');await v9db.waitForFunction(()=>window.__f&&window.__fi);
+    await v9db.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+    await v9db.waitForTimeout(500);
+    const v9dD=await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),z=__f.App.z;
+      return o&&{text:o.text,w:o.w,drawn:Math.max(...[...el.querySelectorAll('.ln')].map(l=>l.getBoundingClientRect().width))/z,pad:o.pad||0};});
+    ok('D3: pasting "Name\\tQty\\nA\\t3" stores no tabs, and the box\'s frame is as wide as the lines drawn in it',v9dD&&v9dD.text==='Name Qty\nA 3'&&v9dD.drawn<=v9dD.w-2*v9dD.pad+1,v9dD);
+    await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');__fi.TextEdit.start(o,p,{caret:0});});
+    await v9db.keyboard.insertText('x\ty');await v9db.waitForTimeout(200);
+    const v9dE=await v9db.evaluate(()=>({ta:document.querySelector('.tx-edit')?.value,sel:document.querySelector('.tx-edit')?.selectionStart,text:__f.App.pages[0].objs.find(o=>o.type==='text').text}));
+    ok('D3: a tab typed or pasted into the editor becomes a space, with the caret after it',/^x y/.test(v9dE.ta||'')&&!/\t/.test(v9dE.text)&&v9dE.sel===3,v9dE);
+    await v9db.keyboard.press('Escape');await v9db.waitForTimeout(300);
+    /* D4 */
+    const v9dWb=()=>v9db.evaluate(()=>{const row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width');return row?[...row.querySelectorAll('button')].map(x=>x.disabled):[];});
+    await v9db.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');f.Sel.set(p.id,[o.id]);});await v9db.waitForTimeout(400);
+    const v9dW0=await v9dWb(),v9dW1=await v9db.evaluate(()=>{const f=__f,o=f.App.pages[0].objs.find(o=>o.type==='text'),row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width'),h0=f.History.undo.length;
+      row.querySelectorAll('button')[0].click();return {h:[h0,f.History.undo.length],auto:!!o.auto};});
+    await v9db.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;f.Sel.clear();f.Sel.set(p.id,[o.id]);});await v9db.waitForTimeout(400);
+    const v9dW2=await v9dWb(),v9dW3=await v9db.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),row=[...document.querySelectorAll('.op-row')].find(r=>r.querySelector('.lab')?.textContent==='Width');row.querySelectorAll('button')[1].click();return {auto:!!o.auto};});
+    const v9dW={n:v9dW0.length,h:v9dW1.h,auto1:v9dW1.auto,auto2:v9dW3.auto,dis:v9dW2};
+    ok('D4: clicking the Width option already on adds no undo step',v9dW.n===2&&v9dW.auto1&&v9dW.h[1]===v9dW.h[0],v9dW);
+    ok('D4: for locked text the Width buttons are disabled and Wrap changes nothing',v9dW.dis.every(Boolean)&&v9dW.auto2,v9dW);
+    await v9db.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');delete o.locked;__f.Sel.clear();});
+    /* D7 and D8: the Fonts dialog */
+    const v9dFonts=[['DejaVuSansMono.ttf'],['Carlito-Regular.ttf']].map(([n])=>[n,fs.readFileSync(E.font(n)).toString('base64')]);
+    await v9db.evaluate(async F=>{for(const [n,b64] of F) await __f.UserFonts.add([new File([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],n)]);},v9dFonts);
+    await v9db.evaluate(()=>{window.__v9dDlg=__f.UserFonts.dialog();});
+    await v9db.waitForSelector('.dlg .uf-row',{timeout:10000});
+    const v9dF=async()=>v9db.evaluate(()=>({rows:document.querySelectorAll('.dlg .uf-row').length,inDlg:!!document.activeElement?.closest('.dlg'),txt:document.activeElement?.textContent,label:document.activeElement?.getAttribute('aria-label')}));
+    const v9dN0=await v9dF();
+    await v9db.evaluate(()=>document.querySelector('.dlg .uf-row button').focus());await v9db.keyboard.press('Enter');await v9db.waitForTimeout(600);
+    const v9dF1=await v9dF();
+    await v9db.keyboard.press('Enter');await v9db.waitForTimeout(600);
+    const v9dF2=await v9dF();
+    ok('D7: Remove in the Fonts dialog leaves the focus in the dialog, on the next Remove button, then on Add fonts… when none is left',v9dN0.rows>=2&&v9dF1.rows===v9dN0.rows-1&&v9dF1.inDlg&&v9dF1.txt==='Remove'&&v9dF2.rows===0&&v9dF2.inDlg&&v9dF2.txt==='Add fonts…',[v9dN0,v9dF1,v9dF2]);
+    const v9dToast=await v9db.evaluate(async()=>{const dt=new DataTransfer();dt.items.add(new File(['x'],'a.woff'));document.querySelector('.dlg').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,200));return [...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent);});
+    ok('D8: a wrong file dropped on the Fonts dialog names every extension that is accepted',v9dToast.includes('Drop font files here: .ttf, .otf, .ttc or .otc.'),v9dToast);
+    await v9db.evaluate(async()=>{for(const x of [...__f.UserFonts.list]) await __f.UserFonts.del(x.id);__f.UserFonts.list=[];});
+    await v9db.close();
+    /* D5: braket and set typeset */
+    if(MJNET){
+      const v9dm=await b.newPage({viewport:{width:1400,height:900}});v9dm.on('pageerror',e=>errs.push('v9d: '+e.message));
+      await v9dm.goto('http://127.0.0.1:'+HP+'/index.html');await v9dm.waitForFunction(()=>window.__fM&&window.__fi);
+      await v9dm.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
+      const v9dId=await v9dm.evaluate(()=>{const F=__f,p=F.App.pages[0],o=__fi.mkText(p,'See $\\braket{a|b}$ and $\\set{x|x>0}$',true);Object.assign(o,{x:100,y:100,size:24,font:'sans'});__fg.fitText(o,0,0);F.History.push('Add text');p.objs.push(o);F.objsChanged(p);return o.id;});
+      const v9dOk=await v9dm.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,v9dId,{timeout:20000}).then(()=>true,()=>false);
+      const v9dBad=await v9dm.evaluate(()=>[...__fM.MathCache.map.values()].filter(e=>e.err).map(e=>e.err));
+      ok('D5: $\\braket{a|b}$ and $\\set{x|x>0}$ typeset on screen, with no "can\u2019t draw" entry',v9dOk&&v9dBad.length===0,v9dBad);
+      const [v9dDl]=await Promise.all([v9dm.waitForEvent('download',{timeout:30000}),v9dm.click('#top [data-act="save"]')]);const v9dF5=path.join(D7,'v9d-math.pdf');await v9dDl.saveAs(v9dF5);
+      const v9dT5=await v9dm.evaluate(()=>[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|'));
+      ok('D5: saving writes both formulas as formulas: the save note doesn\u2019t say a formula was saved as typed',fs.statSync(v9dF5).size>0&&!/saved as typed/.test(v9dT5),v9dT5);
+      await v9dm.close();
+    }
+    /* D6: the installed-fonts search, refused by keyboard, keeps the focus in the dialog (needs the Georgia fixture) */
+    if(CHROMIUM&&fs.existsSync(path.join(D7,'fm-georgia.pdf'))){
+      const v9dg=await b.newPage({viewport:{width:1400,height:900}});v9dg.on('pageerror',e=>errs.push('v9d: '+e.message));
+      await v9dg.addInitScript(()=>{window.__folioNoMatch=false;window.queryLocalFonts=async()=>{throw new DOMException('no','NotAllowedError');};});
+      await v9dg.goto('http://127.0.0.1:'+HP+'/index.html');await v9dg.waitForFunction(()=>window.__f&&window.__fx);
+      await v9dOpenPdf(v9dg,'fm-georgia.pdf');
+      await v9dg.click('#desk',{position:{x:5,y:5}});await v9dg.keyboard.press('Control+0');await v9dg.waitForTimeout(400);await v9dg.click('#rail [data-group="edit"]');
+      const v9dPos=await v9dg.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>l.text.startsWith('Quality'));return l&&{x:r.left+(l.ux0+20)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+      await v9dg.keyboard.press('e');await v9dg.mouse.click(v9dPos.x,v9dPos.y);await v9dg.waitForTimeout(300);
+      await v9dg.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});
+      await v9dg.waitForSelector('.dlg .fp-find',{timeout:30000});await v9dg.waitForTimeout(400);
+      await v9dg.focus('.dlg .fp-find');await v9dg.keyboard.press('Enter');
+      await v9dg.waitForFunction(()=>/wasn’t allowed/.test(document.querySelector('.dlg .fp-fml')?.textContent||''),null,{timeout:15000}).catch(()=>{});await v9dg.waitForTimeout(200);
+      const v9dFo=await v9dg.evaluate(()=>({line:document.querySelector('.dlg .fp-fml')?.textContent,inDlg:!!document.activeElement?.closest('.dlg'),cls:document.activeElement?.className}));
+      ok('D6: a refused installed-fonts search pressed with the keyboard leaves the focus in the dialog, on the search button',/wasn’t allowed/.test(v9dFo.line||'')&&v9dFo.inDlg&&/fp-find|fp-again/.test(v9dFo.cls||''),v9dFo);
+      await v9dg.close();
+    }else skips.push('v9d D6 (needs Chromium and fm-georgia.pdf)');
+  }
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
   for(const c of b.contexts()) await c.close();
   const fs90=require('fs'),os90=require('os'),http90=require('http'),spawn90=require('child_process').spawn;
