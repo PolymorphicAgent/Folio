@@ -390,12 +390,12 @@ Object.assign(Dl,{
   key(kind,pages,opts){return JSON.stringify([kind,pages.map(p=>p.id),opts]);},
   /* the remembered Custom numbers, validated, as the dialog's state {dpi,q,streams,thumbs} */
   custom(){const o=dlOpts('custom',Prefs.get('dlCustom',null));return {dpi:o.to,q:Math.round(o.q*100),streams:o.streams,thumbs:o.thumbs};},
-  /* The rows of the dialog below its choice: each is (st,changed) => {el, show(st)}. v1.8.1 adds its flatten row here. */
+  /* The rows of the dialog below its choice: each is (st,changed,{pages,kind}) => {el, show(st), opts?(o)}. v1.8.1 adds its flatten row here. */
   rows:[],
   async dialog(pages,label,kind='save'){
     const st={preset:this.preset(),custom:this.custom()};
     this.kept=null;
-    const cur=()=>dlOpts(st.preset,st.custom);
+    const cur=()=>parts.reduce((o,r)=>r.opts?r.opts(o):o,dlOpts(st.preset,st.custom));
     const size=h('p',{class:'op-note','aria-live':'polite',style:{minHeight:'1.45em'}});
     const text=h('p','op-note'),parts=[];
     let busy=false;
@@ -408,7 +408,7 @@ Object.assign(Dl,{
     };
     const sg=seg(Object.entries(DL_NAMES),st.preset,v=>{st.preset=v;changed();});
     sg.querySelector('[aria-checked="true"]')?.setAttribute('autofocus','');
-    for(const mk of [this.customRow,...this.rows]) parts.push(mk(st,changed));
+    for(const mk of [this.customRow,...this.rows]) parts.push(mk(st,changed,{pages,kind}));
     body.append(sg,text,...parts.map(r=>r.el),h('p','op-note','The document in Folio keeps its pictures as they are: only the downloaded file changes.'),size);
     text.textContent=DL_TEXT[st.preset]||'';
     for(const r of parts) r.show?.(st);

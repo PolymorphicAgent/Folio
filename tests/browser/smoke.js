@@ -11447,6 +11447,136 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const fltPl=await flte(async()=>{const F=__fF.Flatten,r0=F.run,calls=[];F.run=function(w,doc,dl){calls.push(!!(dl&&dl.flat));return r0.call(this,w,doc,dl);};try{
     await __f.Out.build(__f.App.pages,'Saving');const a=calls.length;await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(null,{on:false}));const b=calls.length;await __fD.Dl.build(__f.App.pages,'Saving',__fF.dlWithFlat(null,{on:true,dpi:72}));return {plain:a,off:b-a,on:calls.slice(b)};}finally{F.run=r0;}});
   ok('a plain Out.build and a flatten-off Dl.build never run the flatten stage; a flatten build runs it once, with the choice',fltPl.plain===0&&fltPl.off===0&&fltPl.on.length===1&&fltPl.on[0]===true,fltPl);
+  /* ----- step 2b: the dialog row (Flatten pages to images in Download options) ----- */
+  const fltDlg=async()=>{await flt3.waitForSelector('.dlg.dlopt',{timeout:8000});await flt3.waitForTimeout(450);};
+  const fltOpenDlg=async()=>{await flt3.keyboard.press('Control+Shift+E');await fltDlg();};
+  const fltCancel=async()=>{await flt3.click('.dlg.dlopt footer button:has-text("Cancel")');await flt3.waitForSelector('.dlg.dlopt',{state:'detached',timeout:5000});};
+  const fltTick=()=>flt3.check('.dlg.dlopt .dlo-flatrow>label input');
+  const fltState=()=>flte(()=>{const d=document.querySelector('.dlg.dlopt'),fl=d&&d.querySelector('.dlo-flat');return {on:d.querySelector('.dlo-flatrow>label input').checked,hidden:fl.hidden,sels:[...fl.querySelectorAll('select')].map(s=>[s.value,s.getAttribute('aria-label')]),keep:fl.querySelectorAll('label.chk').length,live:d.querySelectorAll('[aria-live]').length,segs:d.querySelectorAll('.seg button').length};});
+  const fltSizeLine=()=>flte(()=>document.querySelector('.dlg [aria-live]')?.textContent||'');
+  const fltSizeWait=()=>flt3.waitForFunction(()=>/^This download: /.test(document.querySelector('.dlg [aria-live]')?.textContent||''),null,{timeout:120000});
+  await flte(()=>{localStorage.setItem('folio:expDpi','300');localStorage.setItem('folio:expFmt','"jpeg"');localStorage.setItem('folio:dlPreset','"original"');localStorage.removeItem('folio:dlCustom');localStorage.removeItem('folio:dlAsk');document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  await fltOpenDlg();
+  const fltS0=await fltState();
+  await fltTick();
+  const fltS1=await fltState();
+  await SHOT(flt3,'flatten-dialog-1400.png');
+  await fltCancel();
+  await flte(()=>{const p=__f.App.pages[0];p.ocr={id:'o0',lines:[{a:0,s:12,w:[['alpha',72,400,34,90]]}]};__f.OcrView.sync();});
+  await fltOpenDlg();await fltTick();
+  const fltS2=await fltState();
+  await fltCancel();
+  await flte(()=>{const p=__f.App.pages[0];delete p.ocr;__f.OcrView.sync();});
+  ok('the dialog opens with Flatten unticked and its box hidden; ticked, Resolution and Format show Save pages as images’ last choice (300 dpi, JPEG) with their own names; Keep is hidden without recognized words and shown with them; one aria-live (the size line) and still four seg buttons',
+    fltS0.on===false&&fltS0.hidden===true&&fltS1.on&&fltS1.hidden===false&&JSON.stringify(fltS1.sels)==='[["300","Resolution of the flattened pages"],["jpeg","Format of the flattened pages"]]'&&fltS1.keep===0&&fltS2.keep===1&&fltS1.live===1&&fltS1.segs===4,[fltS0,fltS1,fltS2]);
+  /* Original plus Flatten, Download */
+  await flte(()=>{__f.History.push('Change');__f.markDirty();});
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  const fltDD=await fltGet('flt-dlg.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
+  const fltFD=fltQ(fltDD.f,{imgs:1});
+  const fltLS=await flte(()=>({keys:Object.keys(localStorage).filter(k=>/flat/i.test(k)),dpi:localStorage.getItem('folio:expDpi'),fmt:localStorage.getItem('folio:expFmt'),pre:localStorage.getItem('folio:dlPreset'),dirty:__f.App.dirty}));
+  ok('Original plus Flatten in the dialog, Download: a flattened file (four pictures, no text, no outline), the toast “Saved. 4 pages flattened to images”, the unsaved mark cleared; nothing about flattening in localStorage, expDpi, expFmt and dlPreset as they were',
+    fltFD.n===4&&fltIm(fltFD).length===4&&(fltFD.found||[]).length===0&&(fltFD.outline||[]).length===0&&/Saved\. 4 pages flattened to images/.test(fltDD.toast)&&fltLS.dirty===false&&fltLS.keys.length===0&&fltLS.dpi==='300'&&fltLS.fmt==='"jpeg"'&&fltLS.pre==='"original"',[fltFD.n,fltIm(fltFD).length,fltDD.toast,fltLS]);
+  /* never remembered */
+  await fltOpenDlg();
+  const fltS3=await fltState();
+  await fltCancel();
+  const fltCE=await fltGet('flt-ctrle.pdf',()=>flt3.keyboard.press('Control+e'));
+  const fltFE=fltQ(fltCE.f,{});
+  ok('the choice is never remembered: the dialog opens unticked again, and Ctrl+E downloads an unflattened file (the line is text)',fltS3.on===false&&fltS3.hidden===true&&fltFE.n===4&&(fltFE.found||[]).length===1&&!/flattened/.test(fltCE.toast),[fltS3,fltFE.found,fltCE.toast]);
+  /* Check size */
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  await flte(()=>{window.__nb=0;window.__b0=__f.Out.build;const b0=window.__b0;__f.Out.build=function(...a){window.__nb++;return b0.apply(this,a);};});
+  await flt3.click('.dlg.dlopt footer button:has-text("Check size")');await fltSizeWait();
+  const fltK1=await flte(()=>({line:document.querySelector('.dlg [aria-live]').textContent,n:__fD.Dl.kept&&__fD.Dl.kept.bytes.length}));
+  const fltCK=await fltGet('flt-checked.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
+  const fltNb1=await flte(()=>window.__nb);
+  await fltOpenDlg();await fltTick();
+  await flt3.click('.dlg.dlopt footer button:has-text("Check size")');await fltSizeWait();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','jpeg');
+  const fltK2=await flte(()=>({line:document.querySelector('.dlg [aria-live]').textContent,kept:__fD.Dl.kept}));
+  const fltCK2=await fltGet('flt-checked2.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
+  const fltNb2=await flte(()=>window.__nb);
+  const fltFK=fltQ(fltCK2.f,{imgs:1});
+  await flte(()=>{if(window.__b0) __f.Out.build=window.__b0;window.__b0=null;});
+  ok('Check size with Flatten: “This download: N.” and a Download that saves those very bytes with no second build; changing Format after Check size drops them (the line empties) and Download builds again, as JPEG',
+    /^This download: [\d.]+ (KB|MB)\.$/.test(fltK1.line)&&fltCK.buf.length===fltK1.n&&fltNb1===1&&fltK2.line===''&&fltK2.kept===null&&fltNb2===3&&fltIm(fltFK).length===4&&fltIm(fltFK).every(m=>/DCT/.test(m[3])),[fltK1,fltCK.buf.length,fltNb1,fltK2,fltNb2]);
+  /* the card above the dialog during Check size, held */
+  await fltHold(1);
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  await flt3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await flt3.waitForFunction(()=>window.__fltAt===1);
+  const fltH1=await flte(()=>{const c=document.querySelector('.fl-run'),b=c&&c.querySelector('.btn'),r=b&&b.getBoundingClientRect(),el=r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return {text:c&&c.firstChild.textContent,hit:!!el&&el===b,z:c&&+getComputedStyle(c).zIndex,flatDis:[...document.querySelectorAll('.dlo-flatrow input,.dlo-flatrow select')].map(x=>x.disabled)};});
+  await SHOT(flt3,'flatten-card-over-dialog.png');
+  await flt3.click('.fl-run .btn');
+  await flte(()=>window.__fltRelease());
+  await flt3.waitForFunction(()=>!document.querySelector('.fl-run')&&!__f.Out.busy);
+  await flt3.waitForTimeout(150);
+  const fltH2=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),line:document.querySelector('.dlg [aria-live]').textContent,kept:__fD.Dl.kept,dis:[...document.querySelectorAll('.dlg.dlopt .body input,.dlg.dlopt .body select,.dlg.dlopt .body button')].filter(x=>x.disabled).length,focus:document.activeElement&&document.activeElement.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))}));
+  await fltUnhold();
+  ok('Check size held while it flattens: the card shows above the dialog (Stop is what is hit at its centre), every Flatten control is disabled; Stop leaves the dialog open with no size and its controls enabled again, and the focus is on Check size (not the page, where Enter would download)',
+    /^Flattening page 1 of 4/.test(fltH1.text||'')&&fltH1.hit&&fltH1.z>=900&&fltH1.flatDis.length===3&&fltH1.flatDis.every(Boolean)&&fltH2.open&&fltH2.line===''&&fltH2.kept===null&&fltH2.dis===0&&fltH2.focus==='Check size'&&fltH2.toasts.some(t=>t.t==='Flattening stopped.')&&!fltH2.toasts.some(t=>t.err),[fltH1,fltH2]);
+  /* Escape during a held Check size, then a second Escape closes the dialog */
+  await fltHold(1);
+  await flt3.click('.dlg.dlopt footer button:has-text("Check size")');
+  await flt3.waitForFunction(()=>window.__fltAt===1);
+  await flt3.keyboard.press('Escape');
+  await flte(()=>window.__fltRelease());
+  await flt3.waitForFunction(()=>!document.querySelector('.fl-run')&&!__f.Out.busy);await flt3.waitForTimeout(150);
+  const fltE1=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),line:document.querySelector('.dlg [aria-live]')?.textContent,kept:__fD.Dl.kept,dis:[...document.querySelectorAll('.dlg.dlopt .body input,.dlg.dlopt .body select,.dlg.dlopt .body button')].filter(x=>x.disabled).length,toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))}));
+  await fltUnhold();
+  await flt3.keyboard.press('Escape');
+  await flt3.waitForSelector('.dlg.dlopt',{state:'detached',timeout:5000}).catch(()=>{});
+  const fltE2=await flte(()=>!!document.querySelector('.dlg.dlopt'));
+  ok('Escape during a held Check size stops the flatten (no size, the stopped toast, no error toast), the dialog stays open with its controls enabled; once it has finished a second Escape closes the dialog',
+    fltE1.open&&fltE1.line===''&&fltE1.kept===null&&fltE1.dis===0&&fltE1.toasts.some(t=>t.t==='Flattening stopped.')&&!fltE1.toasts.some(t=>t.err)&&fltE2===false,[fltE1,fltE2]);
+  /* protected */
+  await flte(()=>{__f.App.protect={open:true,restrict:false};__f.App.pw={user:'dl1',owner:'dl1'};__f.Protect.ui();});
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  const fltDP=await fltGet('flt-prot.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
+  const fltNoPw=PYX([`-c`,`import pikepdf,sys\ntry:\n pikepdf.open(sys.argv[1]);print('opened')\nexcept pikepdf.PasswordError:\n print('refused')`,`${fltDP.f}`]).toString().trim();
+  const fltFP=fltQ(fltDP.f,{imgs:1,pw:'dl1'});
+  await flte(()=>{__f.App.protect=null;__f.App.pw=null;__f.Protect.ui();});
+  ok('A protected document flattened: the file needs the password, and with it has four pages with one picture each and no text',fltNoPw==='refused'&&fltFP.n===4&&fltIm(fltFP).length===4&&(fltFP.found||[]).length===0,[fltNoPw,fltFP.n,fltIm(fltFP).length]);
+  await flte(()=>__f.Home.show());await flt3.waitForTimeout(150);
+  const [fltFc]=await Promise.all([flt3.waitForEvent('filechooser'),flt3.click('#hmain .tile[data-act="open"]')]);
+  await fltFc.setFiles(path.join(D7,'dl-prot.pdf'));
+  await flt3.waitForSelector('.dlg input[type="password"]',{timeout:10000});await flt3.fill('.dlg input[type="password"]','dl1');await flt3.click('.dlg footer .btn.primary');
+  await flt3.waitForFunction(()=>__f.App.docName==='dl-prot.pdf'&&__f.App.pages.length===1&&!__f.Home.on,null,{timeout:20000});await flt3.waitForTimeout(600);
+  await fltOpenDlg();await fltTick();
+  await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+  const fltDE=await fltGet('flt-enc.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
+  const fltNoPwE=PYX([`-c`,`import pikepdf,sys\ntry:\n pikepdf.open(sys.argv[1]);print('opened')\nexcept pikepdf.PasswordError:\n print('refused')`,`${fltDE.f}`]).toString().trim();
+  const fltFEn=fltQ(fltDE.f,{imgs:1,pw:'dl1'});
+  ok('A PDF that arrives encrypted (opened with dl1) flattened: the file still needs that password, one page, one picture, no text',fltNoPwE==='refused'&&fltFEn.n===1&&fltIm(fltFEn).length===1&&(fltFEn.found||[]).length===0,[fltNoPwE,fltFEn.n,fltIm(fltFEn).length]);
+  await fltOpen('flat.pdf',4);
+  await flte(()=>{__f.Lib.setAuto(false);});
+  /* height at 1366 by 768, Custom plus Flatten plus Keep */
+  await flte(()=>{const p=__f.App.pages[0];p.ocr={id:'o0',lines:[{a:0,s:12,w:[['alpha',72,400,34,90]]}]};__f.OcrView.sync();});
+  await flt3.setViewportSize({width:1366,height:768});await flt3.waitForTimeout(300);
+  await fltOpenDlg();await flt3.click('.dlg.dlopt .seg button:has-text("Custom")');await fltTick();await flt3.check('.dlo-flat label.chk input');await flt3.waitForTimeout(200);
+  const fltM=()=>flte(()=>{const b=document.querySelector('.dlg>.body'),k=document.querySelector('.dlo-flat label.chk'),f=document.querySelector('.dlg footer').getBoundingClientRect(),kr=k.getBoundingClientRect();return {sh:b.scrollHeight,ch:b.clientHeight,keepIn:kr.bottom<=innerHeight&&kr.top>=0,footIn:f.bottom<=innerHeight};});
+  const fltHt=await fltM();
+  await SHOT(flt3,'flatten-dialog-custom-keep-1366.png');
+  await flte(()=>{const s=document.createElement('style');s.id='fltmin';s.textContent='.dlo-flat{min-height:420px}';document.head.append(s);});
+  const fltHt2=await fltM();
+  await flte(()=>document.getElementById('fltmin').remove());
+  ok('At 1366 by 768, Custom plus Flatten plus Keep needs no scrolling in the dialog body and Keep and the footer are inside the window (and a taller Flatten box would make the body scroll)',
+    fltHt.sh<=fltHt.ch+1&&fltHt.keepIn&&fltHt.footIn&&fltHt2.sh>fltHt2.ch+1,[fltHt,fltHt2]);
+  await fltCancel();
+  await flt3.setViewportSize({width:1500,height:900});await flt3.waitForTimeout(300);
+  await fltOpenDlg();await fltTick();await SHOT(flt3,'flatten-dialog-1500-light.png');await fltCancel();
+  await fltOpenDlg();await flt3.click('.dlg.dlopt .seg button:has-text("Custom")');await fltTick();await flt3.check('.dlo-flat label.chk input');
+  await flte(()=>__f.Theme.set('dark'));await flt3.waitForTimeout(300);await SHOT(flt3,'flatten-dialog-custom-keep-1500-dark.png');
+  await flt3.setViewportSize({width:2560,height:1440});await flt3.waitForTimeout(400);await SHOT(flt3,'flatten-dialog-custom-keep-2560-dark.png');
+  await flt3.setViewportSize({width:1400,height:900});await flte(()=>__f.Theme.set('light'));await flt3.waitForTimeout(200);
+  await fltCancel();
+  await flte(()=>{const p=__f.App.pages[0];delete p.ocr;__f.OcrView.sync();});
   await flt3.close();
 
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */

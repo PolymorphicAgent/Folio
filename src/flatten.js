@@ -1,7 +1,7 @@
 /* ===== Flatten pages to images (v1.8.1): every page of a download becomes one picture =====
    This file: the pure block (the choice, the options it joins, the page's drawing ops, the picture's samples, what a
    flattened file keeps), the writer's stage (Flatten: the snapshot, the pictures, the apply, Keep searchable text, the
-   card with Stop) and the save message. The dialog row joins it in a later step.
+   card with Stop), the dialog row and the save message.
    The decisions behind every rule are in the v1.8.1 progress note (D1 to D16) and docs/notes/pdf-output.md. */
 
 /* ===== Flatten pages to images (pure, unit-tested) ===== */
@@ -154,3 +154,23 @@ PdfWriter.after.unshift(function(doc,dl){return Flatten.run(this,doc,dl);});
     return rep0.call(this,n,what);
   };
 }
+/* The dialog's row (D3): Flatten pages to images, with its resolution, format and note. The choice is the dialog's own and
+   never remembered; resolution and format start from Save pages as images' last choice, which is only read */
+Dl.rows.push(function flatRow(st,changed,{pages}){
+  const dp=+Prefs.get('expDpi',150),f=st.flat={on:false,dpi:FL_DPIS.includes(dp)?dp:150,fmt:Prefs.get('expFmt','png')==='jpeg'?'jpeg':'png',keep:false};
+  const on=h('input',{type:'checkbox'});
+  const dpi=h('select',{class:'field','aria-label':'Resolution of the flattened pages'},...FL_DPIS.map(d=>h('option',{value:String(d),selected:d===f.dpi},d+' dpi')));
+  const fmt=h('select',{class:'field','aria-label':'Format of the flattened pages'},h('option',{value:'png',selected:f.fmt==='png'},'PNG'),h('option',{value:'jpeg',selected:f.fmt==='jpeg'},'JPEG'));
+  const keep=h('input',{type:'checkbox'});
+  const words=pages.some(p=>TextModel.has(p));
+  on.addEventListener('change',()=>{f.on=on.checked;changed();});
+  dpi.addEventListener('change',()=>{f.dpi=+dpi.value;changed();});
+  fmt.addEventListener('change',()=>{f.fmt=fmt.value;changed();});
+  keep.addEventListener('change',()=>{f.keep=keep.checked;changed();});
+  const box=h('div','dlo-flat',
+    h('div','dlo-flatsel',h('div','fld',h('span',null,'Resolution'),dpi),h('div','fld',h('span',null,'Format'),fmt)),
+    h('p','op-note','Each page becomes one picture, and nothing else stays: no text to select or search, no links, form fields, comments or bookmarks, and no title or author. PNG keeps text sharp; JPEG makes smaller files of photos.'),
+    ...(words?[h('label','chk',keep,h('span',null,'Keep searchable text (the recognized words stay, invisible)'))]:[]));
+  const el=h('div','dlo-flatrow',h('label','chk',on,h('span',null,'Flatten pages to images')),box);
+  return {el,show:s=>{box.hidden=!s.flat.on;},opts:o=>dlWithFlat(o,f)};
+});
