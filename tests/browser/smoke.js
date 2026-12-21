@@ -13063,6 +13063,7 @@ print(json.dumps(r))
   await v9c.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
   await v9c.click('#pw-st');await v9c.waitForSelector('.dlg.pw .pw-lock');await v9c.waitForTimeout(300);
   const v9f3d=await v9c.evaluate(()=>({note:document.querySelector('.dlg.pw .pw-lock .set-note').textContent}));
+  await SHOT(v9c,'v191-f-pw-limits.png');
   await v9c.keyboard.press('Escape');await v9c.waitForSelector('.dlg.pw',{state:'detached'});
   const v9f3f=await v9fDl(v9c,'v9f-lim4-out.pdf'),v9f3=v9fChk(v9f3f,'u1','o2');
   ok('F3: a file whose author forbade only page assembly downloads with modify_assembly False, and the dialog names that limit instead of "nothing limited"',v9f3.assembly===false&&/inserting, deleting or turning pages/.test(v9f3d.note)&&!/nothing limited/.test(v9f3d.note),[v9f3,v9f3d.note]);
