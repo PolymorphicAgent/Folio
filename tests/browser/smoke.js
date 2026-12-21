@@ -11986,10 +11986,42 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await flt3.keyboard.press('Escape');
   await flte(()=>window.__fltRelease());
   await flt3.waitForFunction(()=>!document.querySelector('.fl-run')&&!__f.Out.busy&&![...document.querySelectorAll('.dlg.dlopt .body input')].some(x=>x.disabled));
-  const fltFoc4=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),in:!!document.activeElement.closest('.dlg.dlopt')}));
+  const fltFoc4=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),in:!!document.activeElement.closest('.dlg.dlopt'),txt:document.activeElement.textContent}));
   await fltUnhold();await fltCancel();
   ok('a flattening Download started with Enter from the Flatten checkbox: the focus is inside the dialog (on Download) during the build and after a Tab; after Stop, and after Escape as the stop, the dialog is open with the focus on Download',
-    fltFoc1&&fltFoc2&&fltFoc3.open&&fltFoc3.in&&fltFoc3.txt==='Download'&&fltFoc4.open&&fltFoc4.in,[fltFoc1,fltFoc2,fltFoc3,fltFoc4]);
+    fltFoc1&&fltFoc2&&fltFoc3.open&&fltFoc3.in&&fltFoc3.txt==='Download'&&fltFoc4.open&&fltFoc4.in&&fltFoc4.txt==='Download',[fltFoc1,fltFoc2,fltFoc3,fltFoc4]);
+  /* R14: the focus goes back to Download only when it dropped to the page and no dialog is open on top */
+  const fltChk14=async(again)=>{
+    await fltHold(1);
+    if(!again){
+      await fltOpenDlg();await fltTick();
+      await flt3.selectOption('.dlo-flat select[aria-label^="Resolution"]','72');await flt3.selectOption('.dlo-flat select[aria-label^="Format"]','png');
+    }
+    await flt3.click('.dlg.dlopt footer button:has-text("Check size")');
+    await flt3.waitForFunction(()=>window.__fltAt===1);
+  };
+  const fltIdle14=()=>flt3.waitForFunction(()=>!document.querySelector('.fl-run')&&!__f.Out.busy&&![...document.querySelectorAll('.dlg.dlopt .body input')].some(x=>x.disabled));
+  const fltTop14=()=>flte(()=>{const t=document.createElement('textarea');__f.Dialog.open({title:'Top',body:t,actions:[{label:'Close',value:1,kind:'primary'}]});});
+  await fltChk14();
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flte(()=>window.__fltRelease());await fltIdle14();
+  const fltA1=await flte(()=>({ta:document.activeElement.tagName==='TEXTAREA',top:document.querySelectorAll('.dlg-back').length}));
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  await fltUnhold();
+  await fltChk14(true);
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flte(()=>document.activeElement.blur());
+  await flte(()=>window.__fltRelease());await fltIdle14();
+  const fltA2=await flte(()=>({body:document.activeElement===document.body,txt:document.activeElement.textContent.slice(0,20)}));
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  await fltUnhold();await fltCancel();
+  ok('a dialog opened on top during a build keeps the focus when the build ends (a text box stays focused; the page stays on the page): the focus is not pulled to Download beneath',fltA1.ta&&fltA1.top===2&&fltA2.body,[fltA1,fltA2]);
+  await fltChk14();
+  await flte(()=>document.activeElement.blur());
+  await flte(()=>window.__fltRelease());await fltIdle14();
+  const fltBr=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),in:!!document.activeElement.closest('.dlg.dlopt'),txt:document.activeElement.textContent}));
+  await fltUnhold();await fltCancel();
+  ok('the focus dropped to the page during a build (a click on the backdrop) goes on Download when the build ends',fltBr.open&&fltBr.in&&fltBr.txt==='Download',fltBr);
   /* R9: a flatten doesn't start while text recognition or another task is running */
   await fltHold(1);
   await fltOpenDlg();await fltTick();
@@ -12010,7 +12042,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const fltB3=fltGet('flt-r9.pdf',()=>flt3.click('.dlg.dlopt footer .primary'));
   await fltB3;
   flt3.off('download',fltDlCount9);
-  ok('a flatten waits for a running task: with text recognition running Download says “Wait for text recognition to finish, or stop it.” and builds nothing (dialog open, not busy, Flatten ticked, no card, no download); with another task Check size says “Wait for the current task to finish.” and shows no size; once idle Download flattens as usual',
+  ok('a flatten is refused while a task is running: with text recognition running Download says “Wait for text recognition to finish, or stop it.” and builds nothing (dialog open, not busy, Flatten ticked, no card, no download); with another task Check size says “Wait for the current task to finish.” and shows no size; once idle Download flattens as usual',
     fltB1.toast.includes('Wait for text recognition to finish, or stop it.')&&fltB1.open&&!fltB1.busy&&fltB1.on&&fltB1.at===0&&!fltB1.card&&fltDl9a===0&&fltB2.toast.includes('Wait for the current task to finish.')&&fltB2.line===''&&fltB2.at===0&&!fltB2.card,[fltB1,fltB2,fltDl9a]);
   /* protected */
   await flte(()=>{__f.App.protect={open:true,restrict:false};__f.App.pw={user:'dl1',owner:'dl1'};__f.Protect.ui();});

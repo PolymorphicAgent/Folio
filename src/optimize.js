@@ -413,7 +413,7 @@ Object.assign(Dl,{
     text.textContent=DL_TEXT[st.preset]||'';
     for(const r of parts) r.show?.(st);
     /* builds with the dialog open and locked (Check size, and a Download that flattens: the document can't be edited meanwhile,
-       and a flatten waits for text recognition, straightening or another background task to finish) */
+       and a flatten is refused while text recognition, straightening or another background task runs: a toast says so) */
     const measure=async(o,k,label,checking)=>{
       if(o.flat){
         if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return null;}
@@ -427,7 +427,10 @@ Object.assign(Dl,{
       try{r=await this.build(pages,label,o);}
       finally{
         lock(false);
-        if(!body.closest('.dlg')?.contains(document.activeElement)) go._btn?.focus();
+        /* the focus goes back on Download only when it dropped to the page (a click on the backdrop, a toast's button that went away)
+           and this dialog is still the top one: a dialog opened on top during the build keeps the focus it has */
+        const ae=document.activeElement,bk=body.closest('.dlg-back'),all=document.querySelectorAll('.dlg-back');
+        if((!ae||ae===document.body)&&bk&&all[all.length-1]===bk) go._btn?.focus();
       }
       return r;
     };
