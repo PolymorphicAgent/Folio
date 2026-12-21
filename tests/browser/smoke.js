@@ -12265,6 +12265,64 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   await p70.click('.dlg.pw footer button:has-text("Cancel")');await p70.waitForFunction(()=>!document.querySelector('.dlg.pw'),null,{timeout:5000}).catch(()=>{});
   ok('a document stored and reopened from the library brings no password back: the stored state holds none, the permissions password is asked for again and its field is empty (T2)',t2a.had==='Owner T2 secret'&&!t2a.stored&&t2b.restrict&&t2b.owner!=='Owner T2 secret'&&t2c.every(v=>v===''),[t2a,t2b,t2c]);
   await e70(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);await __f.Recent.render();__f.Home.show();},t2a.id);
+  /* ----- v1.9.1 wave 1, group A: dialogs, menus and keys ----- */
+  {
+    const v9aPf=await b.newPage({viewport:{width:1500,height:900}});v9aPf.on('pageerror',e=>errs.push(e.message));
+    const v9aE=(f,a)=>v9aPf.evaluate(f,a),v9aIn=()=>v9aE(()=>!!document.activeElement&&!!document.activeElement.closest('.dlg'));
+    await v9aPf.goto('http://127.0.0.1:'+HP+'/index.html');await v9aPf.waitForFunction(()=>window.__f);
+    /* A4: the start page with no document leaves the browser's own keys alone */
+    const v9aPrev=await v9aE(()=>{const r={};for(const [k,o] of [['plus',{key:'=',ctrlKey:true}],['zero',{key:'0',ctrlKey:true}],['home',{key:'Home'}],['end',{key:'End'}],['minus',{key:'-',ctrlKey:true}]]){const e=new KeyboardEvent('keydown',{...o,bubbles:true,cancelable:true});document.body.dispatchEvent(e);r[k]=e.defaultPrevented;}return r;});
+    ok('with no document open, Ctrl+plus, Ctrl+minus, Ctrl+0, Home and End are left to the browser (v1.9.1 A4)',Object.values(v9aPrev).every(x=>x===false),v9aPrev);
+    {const [v9aFc]=await Promise.all([v9aPf.waitForEvent('filechooser'),v9aPf.click('#hmain .tile[data-act="open"]')]);await v9aFc.setFiles(path.join(D7,'test.pdf'));}
+    await v9aPf.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:15000});
+    await v9aPf.waitForTimeout(300);
+    /* A1: Ctrl+P with the focus on a button; the focus lands in the dialog and Tab keeps it there */
+    await v9aE(()=>document.getElementById('z-btn').focus());
+    await v9aPf.keyboard.press('Control+p');
+    await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aF1=await v9aIn(),v9aN1=await v9aE(()=>__f.Dialog.stack.length);
+    for(let i=0;i<4;i++) await v9aPf.keyboard.press('Tab');
+    const v9aF2=await v9aIn();
+    ok('Ctrl+P opens the Print dialog with the focus inside it, and Tab keeps it there (v1.9.1 A1)',v9aF1&&v9aF2&&v9aN1===1,[v9aF1,v9aF2,v9aN1]);
+    /* A5: Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+E and Ctrl+Shift+E inside a dialog are cancelled for the browser */
+    const v9aKeys=await v9aE(()=>{const r={};for(const [k,o] of [['s',{key:'s',ctrlKey:true}],['o',{key:'o',ctrlKey:true}],['p',{key:'p',ctrlKey:true}],['e',{key:'e',ctrlKey:true}],['se',{key:'E',ctrlKey:true,shiftKey:true}]]){const e=new KeyboardEvent('keydown',{...o,bubbles:true,cancelable:true});document.activeElement.dispatchEvent(e);r[k]=e.defaultPrevented;}return r;});
+    const v9aN2=await v9aE(()=>__f.Dialog.stack.length);
+    ok('with a dialog open, Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+E and Ctrl+Shift+E are cancelled for the browser and the dialog stays (v1.9.1 A5)',Object.values(v9aKeys).every(x=>x===true)&&v9aN2===1,[v9aKeys,v9aN2]);
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForFunction(()=>!document.querySelector('.dlg'));
+    /* A2: a menu choice made with the keyboard leaves the focus on the menu's button; Tab returns to it */
+    await v9aE(()=>document.getElementById('z-btn').focus());
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu');
+    await v9aPf.keyboard.press('ArrowDown');await v9aPf.keyboard.press('Enter');
+    await v9aPf.waitForFunction(()=>!document.querySelector('.menu'));
+    const v9aZ=await v9aE(()=>document.activeElement.id);
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu',{timeout:3000}).catch(()=>{});await v9aPf.keyboard.press('Tab');
+    const v9aT=await v9aE(()=>({id:document.activeElement.id,menu:!!document.querySelector('.menu')}));
+    ok('a zoom menu choice made with the keyboard leaves the focus on the zoom button, and Tab in the open menu returns to it (v1.9.1 A2)',v9aZ==='z-btn'&&v9aT.id==='z-btn'&&!v9aT.menu,[v9aZ,v9aT]);
+    await v9aE(()=>document.getElementById('b-theme').focus());
+    await v9aPf.keyboard.press('Enter');await v9aPf.waitForSelector('.menu',{timeout:3000}).catch(()=>{});await v9aPf.keyboard.press('ArrowDown');await v9aPf.keyboard.press('Enter');
+    await v9aPf.waitForFunction(()=>!document.querySelector('.menu'),null,{timeout:3000}).catch(()=>{});
+    const v9aTh=await v9aE(()=>document.activeElement.id);
+    ok('a theme menu choice made with the keyboard leaves the focus on the theme button (v1.9.1 A2)',v9aTh==='b-theme',v9aTh);
+    await v9aE(()=>__f.Theme.set('system'));
+    /* A3: a shortcut that opens a dialog closes an open menu; one Escape closes the dialog and leaves nothing */
+    await v9aPf.click('#z-btn');await v9aPf.waitForSelector('.menu');
+    await v9aPf.keyboard.press('Control+,');await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aM=await v9aE(()=>({menu:!!document.querySelector('.menu'),dlg:__f.Dialog.stack.length}));
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForTimeout(200);
+    const v9aM2=await v9aE(()=>({menu:!!document.querySelector('.menu'),pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
+    /* ...and the Pen's options popover */
+    await v9aPf.click('#rail [data-group="comment"]');await pickTool(v9aPf,'pen');await v9aPf.keyboard.press('p');await v9aPf.waitForSelector('.pop');
+    await v9aPf.keyboard.press('Shift+?');await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
+    const v9aP=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
+    await v9aPf.keyboard.press('Escape');await v9aPf.waitForTimeout(200);
+    const v9aP2=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
+    ok('a shortcut that opens a dialog closes the open menu or tool-options popover first: one Escape leaves neither (v1.9.1 A3)',!v9aM.menu&&v9aM.dlg===1&&!v9aM2.menu&&v9aM2.dlg===0&&!v9aP.pop&&v9aP.dlg===1&&!v9aP2.pop&&v9aP2.dlg===0,[v9aM,v9aM2,v9aP,v9aP2]);
+    /* A6: the shortcut sheet */
+    const v9aS=await v9aE(()=>{const rows=__f.Help.sections().flatMap(([t,r])=>r.map(x=>[t,x[0],x[1].join('|')]));return {rows:rows.map(r=>r[1]+' '+r[2]),more:rows.filter(r=>r[0]==='More').map(r=>r[1]+' '+r[2])};});
+    const v9aHas=re=>v9aS.rows.some(r=>re.test(r));
+    ok('the shortcut sheet lists Tab for objects, Home and End, Left and Right, Ctrl+G and Shift+F3, and More has no bare Delete row (v1.9.1 A6)',v9aHas(/object.*Tab\|Shift\+Tab/)&&v9aHas(/First and last page.*Home\|End/)&&v9aHas(/page.*Left\|Right/)&&v9aHas(/Shift\+F3/)&&!v9aS.more.some(r=>/^Delete /.test(r)),v9aS.more);
+    await v9aPf.close();
+  }
   /* ----- Post-merge check (v1.1.5 with v1.1.3): an unchanged edit ended by the toolbar Undo must not lose the redo entry's password ----- */
   await e70(()=>__f.Home.show());await p70.waitForTimeout(150);
   await tile70('test.pdf',null);
