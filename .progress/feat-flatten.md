@@ -185,11 +185,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 - Review round B (R6, R7): docs (roadmap How and Built as, files.md, testing.md, pdf-output.md, status.md, D8 here; decisions D17 was in group A) and check_pdf.py's boxes, catkeys, infokeys, pgkeys and tid gated on their flags (every flt row reads them through fltQ, which passes them).
 
 - Review round 2, group A (R8 to R12): all five confirmed. optimize.js `measure`: a flatten is refused with the docs.js toasts while OcrRun.on or Busy.n (R9); focus moves to Download before the lock when it is in the body, and back to Download after it when outside the dialog (R8); comments of measure and the Home.esc wrap (R12). smoke.js: the R1 row's e press runs in the Edit group, with e shown to change the tool first (R10, not mutation-proved); R8 row (Enter start: focus in dialog, after Tab, after Stop, after Escape stop), R9 row, R11 one-page message row; page.py exposes OcrRun and Busy. FOLIO_PART=3: 400 passed, 0 failed; with optimize.js from the old commit the R8 and R9 rows fail (398 passed, 2 failed). Unit passes.
-- Review round 2, group B (R13): docs (pdf-output.md Keep's message and Stop and failures, decisions D17, files.md's build order, documents.md, status.md, testing.md rows and counts); the last Gotcha removed. Suites: unit 1200 passed 0 failed; server 64 passed 0 failed; browser mode 3 1971 passed 0 failed in 1933 s, mode 5 1970 passed 0 failed in 1916 s.
+- Review round 2, group B (R13): docs (pdf-output.md Keep's message and Stop and failures, decisions D17, files.md's build order, documents.md, status.md, testing.md rows and counts); the last Gotcha removed. Suites: unit 1200 passed 0 failed; server 64 passed 0 failed; browser mode 3 1971 passed 0 failed in 1933 s, mode 5 1970 passed 0 failed in 1916 s. Rerun of the three suites at affbe38 (side by side): unit 1200, server 64, browser mode 3 1971 passed 0 failed in 1902 s, mode 5 1970 passed 0 failed in 1886 s (math’s feedback.js row skipped).
 
 ## Next step
 
-Main session: the Opus re-review of round 2.
+Opus re-review of the fix round (main session).
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
