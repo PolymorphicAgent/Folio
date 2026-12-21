@@ -13410,6 +13410,178 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   ok('a foreign paste that stopped after loading its source leaves no source behind, and the next paste of the same pages gets a working one',mid7.src===s7&&mid7.n===end7.n-1&&end7.page&&end7.src===s7+1,[s7,mid7,end7]);
   await q5.close();
   }
+  /* ----- v1.9.1 wave 1, group H1: text recognition (a run keeps corrections and good pages; bad language data; a moved image; Stop; offline; straightening after the engine; focus) ----- */
+  {
+    const v9h1S=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{if(window.__v9h1?.initFail){o.errorHandler?.(\'Error: bad data\');return new Promise(()=>{});}')
+      .replace('async recognize(img,opt,out){','async recognize(img,opt,out){const H=window.__v9h1;if(H){const c=++H.n;if(H.fail?.includes(c)) throw new Error(\'boom \'+c);if(H.hold) await H.hold;}');
+    ok('H1 rows: the test stub got its hooks',v9h1S.includes('__v9h1?.initFail')&&v9h1S.includes('++H.n'));
+    const v9h1Fake=Buffer.alloc(5000,9);v9h1Fake[0]=31;v9h1Fake[1]=139;v9h1Fake[2]=8;
+    const V={script:true,data:'good',gate:null,gz:0};
+    const v9h1Toasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const v9h1Open=async(file,n)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v9h1={n:0,fail:[]};});
+      await q.route('**/tesseract.min.js',r=>V.script?r.fulfill({body:v9h1S,contentType:'text/javascript'}):r.abort());
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',async r=>{V.gz++;try{
+        if(V.data==='abort') return await r.abort();
+        if(V.gate) await V.gate;
+        if(V.data==='bad') return await r.fulfill({body:v9h1Fake,contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}});
+        return await r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}});}catch(e){}});
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      if(n) await q.evaluate(async n=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<n;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v9im'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}},n);
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v9h1Clear=q=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const v9h1Go=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v9h1Wait=(q,f,a)=>q.waitForFunction(f,a,{timeout:20000}).catch(()=>{});
+    const v9h1Words=(q,i)=>q.evaluate(i=>{const p=__f.App.pages[i];return (p.ocr?.lines||[]).map(l=>l.w.map(w=>w[0]).join(' '));},i);
+
+    /* H1a, H1b: pages already recognized are left alone; a page that fails costs only itself */
+    const qa=await v9h1Open('pages.pdf',3);
+    await v9h1Go(qa,[0,1],{all:false,straight:false});
+    const a0=await qa.evaluate(()=>({n:window.__v9h1.n,x:__f.ocrLive(__f.App.pages[0])[0]?.w[0][1],p0:!!__f.App.pages[0].ocr,p1:!!__f.App.pages[1].ocr}));
+    await qa.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Correct a recognized word');p.ocr.lines[0].w[0][0]='FOLIO-CORRECTED';p.ocr.lines[0].w[0][4]=100;p.ocr.id=__f.uid('ocr');});
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0,1,2],{all:false,straight:false});
+    const a1=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0],p2:!!__f.App.pages[2].ocr,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1a: Recognize text on all pages, with the checkbox off, leaves a page already recognized in Folio alone (a correction made in Check doubtful words survives), reads the new one and counts the skipped one as already having text',a0.p0&&a0.p1&&a0.n===2&&a1.n===3&&a1.w==='FOLIO-CORRECTED'&&a1.p2&&/already had text/.test(a1.toast),[a0,a1]);
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0],{all:false,straight:false});
+    const a2=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0],toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1a: a single page that is already recognized says so, and that the checkbox reads it again',a2.n===3&&a2.w==='FOLIO-CORRECTED'&&/already recognized/.test(a2.toast)&&/Also pages that already have text/.test(a2.toast),a2);
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0],{all:true,straight:false});
+    const a3=await qa.evaluate(()=>({n:window.__v9h1.n,w:__f.App.pages[0].ocr.lines[0].w[0][0]}));
+    ok('H1a: with the checkbox on, the page is read again',a3.n===4&&a3.w!=='FOLIO-CORRECTED',a3);
+    /* the second page's failure: calls 5, 6, 7 are the three pages; the second fails */
+    await qa.evaluate(()=>{for(const p of __f.App.pages) delete p.ocr;window.__v9h1.fail=[window.__v9h1.n+2];});
+    await v9h1Clear(qa);
+    await v9h1Go(qa,[0,1,2],{all:true,straight:false});
+    const b0=await qa.evaluate(()=>({o:__f.App.pages.slice(0,3).map(p=>p.ocr?.lines?.length||0),h:__f.History.undo.at(-1)?.label||__f.History.undo.at(-1)?.name||'',on:__fF.OcrRun.on,card:!!document.querySelector('.ocr-run'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1b: a page that fails stops nothing: the words of the pages before and after it are kept, and the summary says one page couldn’t be read (no engine message)',b0.o[0]>0&&b0.o[1]===0&&b0.o[2]>0&&/1 page couldn’t be read/.test(b0.toast)&&!/boom|failed/i.test(b0.toast)&&!b0.on&&!b0.card,b0);
+    /* H1d: an image moved while its page is read keeps its words */
+    await qa.evaluate(()=>{for(const p of __f.App.pages) delete p.ocr;window.__v9h1.fail=[];let r;window.__v9h1.hold=new Promise(x=>{r=x;});window.__v9h1.release=r;__f.OcrView.sync();});
+    await qa.click('#rail [data-group="ocr"]');
+    const dRun=qa.evaluate(()=>__fF.OcrRun.go([__f.App.pages[2]],'eng',{all:true,straight:false}));
+    await v9h1Wait(qa,()=>window.__v9h1.n>=8&&__fF.OcrRun.on);await qa.waitForTimeout(300);
+    await v9h1Clear(qa);
+    const d0=await qa.evaluate(async()=>{const p=__f.App.pages[2],o=p.objs.find(x=>x.id==='v9im2');o.x+=100;o.y+=30;__f.objsChanged(p);
+      const before=document.querySelectorAll('.dlg').length;document.querySelector('#strip [data-act="ocrstraight"]').click();await new Promise(r=>setTimeout(r,400));
+      return {toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:document.querySelectorAll('.dlg').length-before};});
+    await qa.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});
+    await dRun;
+    const d1=await qa.evaluate(()=>{const p=__f.App.pages[2],L=__f.ocrLive(p);return {x:L[0]?.w[0][1],y:L[0]?.w[0][2],o:L.every(l=>l.o==='v9im2'),n:L.length};});
+    ok('H1d: an image moved while its page is being read keeps its words (they follow it, 100 right and 30 down)',d1.n>0&&d1.o&&Math.abs(d1.x-a0.x-100)<1.5,[d1,a0.x]);
+    ok('H1d: Straighten pages is refused while text is being recognized (a toast, no dialog)',/Wait for text recognition/.test(d0.toast)&&d0.dlg===0,d0);
+    await qa.close();
+
+    /* H1h: Check doubtful words and the run's card give the focus back */
+    const qh=await v9h1Open('pages.pdf',1);
+    await qh.click('#rail [data-group="ocr"]');
+    await v9h1Go(qh,[0],{all:true,straight:false});
+    await qh.focus('#strip [data-act="ocrcheck"]');await qh.keyboard.press('Enter');
+    await qh.waitForSelector('.ocr-check input',{timeout:5000}).catch(()=>{});
+    const h0=await qh.evaluate(()=>!!document.activeElement?.matches?.('.ocr-check input'));
+    await qh.keyboard.press('Escape');await qh.waitForTimeout(200);
+    const h1=await qh.evaluate(()=>({tag:document.activeElement?.tagName,act:document.activeElement?.dataset?.act}));
+    ok('H1h: Check doubtful words, closed with Escape from its input, gives the focus back to its button in the strip',h0&&h1.act==='ocrcheck',[h0,h1]);
+    await qh.evaluate(()=>{delete __f.App.pages[0].ocr;let r;window.__v9h1.hold=new Promise(x=>{r=x;});window.__v9h1.release=r;});
+    await qh.focus('#strip [data-act="ocr"]');
+    const hRun=qh.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qh.waitForSelector('.ocr-run button',{timeout:8000});await qh.waitForTimeout(400);
+    await qh.focus('.ocr-run button');
+    await qh.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});await hRun;
+    const h2=await qh.evaluate(()=>({tag:document.activeElement?.tagName,act:document.activeElement?.dataset?.act}));
+    ok('H1h: when a run ends with the focus on its Stop button, the focus goes back to where it was (Recognize text in the strip), not to the page body',h2.act==='ocr',h2);
+    await qh.close();
+
+    /* H1c, H1e, H1f, H1g: the language data and the engine */
+    const qc=await v9h1Open('pages.pdf',1);
+    V.data='bad';V.gz=0;
+    const cRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-data',{timeout:10000}).catch(()=>{});
+    const c0=await qc.evaluate(async()=>({ask:!!document.querySelector('.dlg .ocr-data'),txt:document.querySelector('.dlg .ocr-data')?.textContent||'',has:await __f.OcrData.has('eng'),eng:typeof window.__ocrStub}));
+    await qc.locator('.dlg footer .btn').first().click();await cRun;
+    ok('H1c: language data that downloads but isn’t language data (a fake gzip) is not kept: Folio asks for the file instead, and starts no engine',c0.ask&&!c0.has&&c0.eng==='undefined'&&V.gz>=1,[c0,V.gz]);
+    ok('H1f: the language dialog’s words fit a hosted page: check the connection, or add the file; no word of "this viewer"',/Check your connection, or add the file/.test(c0.txt)&&!/this viewer/.test(c0.txt),c0.txt);
+    V.data='good';
+    await v9h1Go(qc,[0],{all:true,straight:false});
+    const c1=await qc.evaluate(async()=>({has:await __f.OcrData.has('eng'),n:__f.App.pages[0].ocr?.lines?.length||0,eng:typeof window.__ocrStub}));
+    ok('H1c: good data afterwards downloads and recognizes, with no Delete all data',c1.has&&c1.n>0&&c1.eng==='object',c1);
+    /* the engine failing on data this run stored takes it out again; data that was there before stays */
+    await qc.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();delete __f.App.pages[0].ocr;window.__v9h1.initFail=true;});
+    const cE=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-msg',{timeout:20000}).catch(()=>{});
+    const c2=await qc.evaluate(async()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',has:await __f.OcrData.has('eng')}));
+    await qc.locator('.dlg footer .btn').first().click();await cE;
+    ok('H1c: when the engine fails on language data this run stored, the entry is deleted (the next run downloads or asks again) and the message says so',/couldn’t start/.test(c2.msg)&&/removed the language file/.test(c2.msg)&&!c2.has,c2);
+    await qc.evaluate(async()=>{window.__v9h1.initFail=false;});
+    await v9h1Go(qc,[0],{all:true,straight:false});
+    const c3=await qc.evaluate(async()=>({has:await __f.OcrData.has('eng'),n:__f.App.pages[0].ocr?.lines?.length||0}));
+    ok('H1c: and the next run recognizes without Delete all data',c3.has&&c3.n>0,c3);
+    await qc.evaluate(async()=>{await __f.Ocr.end();delete __f.App.pages[0].ocr;window.__v9h1.initFail=true;});
+    const cK=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForSelector('.dlg .ocr-msg',{timeout:20000}).catch(()=>{});
+    const c4=await qc.evaluate(async()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',has:await __f.OcrData.has('eng')}));
+    await qc.locator('.dlg footer .btn').first().click();await cK;
+    ok('H1c: data that was already in the cache stays when the engine fails (nothing says it is the data)',c4.has&&!/removed the language file/.test(c4.msg)&&/couldn’t start/.test(c4.msg),c4);
+    await qc.evaluate(async()=>{window.__v9h1.initFail=false;await __f.OcrData.del('eng');await __f.Ocr.end();});
+
+    /* H1e: Stop during the language download */
+    let v9h1Open2;V.gate=new Promise(r=>{v9h1Open2=r;});
+    await qc.evaluate(()=>{const o=document.createElement('div');window.__v9h1.seen=[];});
+    const eRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForFunction(()=>/language data/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:10000}).catch(()=>{});
+    const e0=Date.now();
+    const e1=await qc.evaluate(()=>{document.querySelector('.ocr-run button').click();return {card:document.querySelector('.ocr-run span')?.textContent,on:__fF.OcrRun.on};});
+    await qc.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:4000}).catch(()=>{});
+    const e2=await qc.evaluate(async()=>({on:__fF.OcrRun.on,dlg:!!document.querySelector('.dlg'),has:await __f.OcrData.has('eng'),toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    const eMs=Date.now()-e0;
+    await eRun;V.gate=null;v9h1Open2();
+    ok('H1e: Stop while the language data downloads keeps the card on "Stopping…" and ends the run within a few seconds, with no add-the-file dialog and nothing kept',e1.card==='Stopping…'&&!e2.on&&!e2.dlg&&!e2.has&&/Stopped/.test(e2.toast)&&eMs<4000,[e1,e2,eMs]);
+    /* ...and the card keeps saying so while the page in hand is read */
+    await qc.evaluate(()=>{window.__v9h1.hold=new Promise(x=>{window.__v9h1.release=x;});});
+    const fRun=qc.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qc.waitForFunction(()=>window.__v9h1.n>=1&&/Recognizing text/.test(document.querySelector('.ocr-run span')?.textContent||'')&&window.__v9h1.hold,null,{timeout:20000}).catch(()=>{});
+    await qc.waitForTimeout(300);
+    await qc.evaluate(()=>{const s=document.querySelector('.ocr-run span');window.__v9h1.seen=[];new MutationObserver(()=>window.__v9h1.seen.push(s.textContent)).observe(s,{childList:true,characterData:true,subtree:true});});
+    await qc.click('.ocr-run button');
+    await qc.evaluate(()=>{window.__v9h1.release();window.__v9h1.hold=null;});await fRun;
+    const f0=await qc.evaluate(()=>({seen:window.__v9h1.seen,n:__f.App.pages[0].ocr?.lines?.length||0}));
+    ok('H1e: once Stop is pressed the card never goes back to the progress text while the page in hand finishes (and that page is kept)',f0.seen.length>0&&f0.seen.every(t=>t==='Stopping…')&&f0.n>0,f0);
+    await qc.close();
+
+    /* H1f: offline */
+    V.script=false;V.data='abort';
+    const qo=await v9h1Open('pages.pdf',1);
+    const oRun=qo.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:false}));
+    await qo.waitForSelector('.dlg .ocr-msg',{timeout:15000}).catch(()=>{});
+    const o0=await qo.evaluate(()=>({msg:document.querySelector('.dlg .ocr-msg')?.textContent||'',ask:!!document.querySelector('.dlg .ocr-data')}));
+    await qo.locator('.dlg footer .btn').first().click();await oRun;
+    ok('H1f: offline, the engine’s script is tried first and the run says to check the connection, without asking for a language file',/Check your connection/.test(o0.msg)&&!o0.ask,o0);
+    await qo.close();
+    V.script=true;
+
+    /* H1g: the engine and the language data come before any page is straightened */
+    V.data='abort';
+    const qg=await v9h1Open('tilt.pdf',0);
+    const g0=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,rot:__f.App.pages[0].objs.map(o=>o.rot)}));
+    const gRun=qg.evaluate(()=>__fF.OcrRun.go([__f.App.pages[0]],'eng',{all:true,straight:true}));
+    await qg.waitForSelector('.dlg .ocr-data',{timeout:15000}).catch(()=>{});
+    await qg.locator('.dlg footer .btn').first().click();await gRun;
+    const g1=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,rot:__f.App.pages[0].objs.map(o=>o.rot)}));
+    ok('H1g: a run that ends at the language data (Cancel) hasn’t straightened anything: no undo step, the page as it was',g1.h===g0.h&&g1.n===g0.n&&JSON.stringify(g1.rot)===JSON.stringify(g0.rot),[g0,g1]);
+    V.data='good';
+    await v9h1Go(qg,[0],{all:true,straight:true});
+    const g2=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,ocr:!!__f.App.pages[0].ocr?.lines?.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
+    ok('H1g: with the data there, the run still straightens the tilted scan first and reads it',g2.ocr&&/Straightened 1 page/i.test(g2.toast),g2);
+    await qg.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
   {
     const pdp=await b.newPage({viewport:{width:1400,height:900}});pdp.on('pageerror',e=>errs.push(e.message));
