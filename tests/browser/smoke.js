@@ -12328,6 +12328,103 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
   const np72=await e70(()=>({text:document.querySelector('.dlg.print .body').textContent,btns:[...document.querySelectorAll('.dlg.print footer .btn')].map(b=>b.textContent)}));
   await p70.keyboard.press('Escape');
   ok('Print takes a page range; a file whose author doesn’t allow printing says so and offers Password instead',pr71?.n===2&&pr71.pages[1]==='fp7920x6120'&&/doesn’t allow printing/.test(np72.text)&&np72.btns.join()==='Close,Password…',[pr71,np72]);
+  /* ----- v1.9.1 wave 1, group B: the viewer, pages and printing (a redacted link leaves the screen, a wide page beside narrow ones, Delete in the sidebar, the pager's ends, Print's range and failure) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  require('fs').writeFileSync(path.join(D7,'v9b-mk.py'),`import sys
+d=sys.argv[1]
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+W,H=letter
+c=canvas.Canvas(d+'/v9b-link.pdf',pagesize=letter);c.setFont('Helvetica',14)
+c.drawString(72,H-100,'https://secret.example.com/private');c.linkURL('https://secret.example.com/private',(70,H-106,300,H-88),relative=0);c.save()
+c=canvas.Canvas(d+'/v9b-wide.pdf',pagesize=letter)
+for i,(w,h) in enumerate([(612,792),(2384,1684),(612,792),(612,792)]):
+    c.setPageSize((w,h));c.setFont('Helvetica',24);c.drawString(72,h-100,'Wide page %d'%(i+1));c.showPage()
+c.save()
+c=canvas.Canvas(d+'/v9b-five.pdf',pagesize=letter)
+for i in range(5):
+    c.setFont('Helvetica',24);c.drawString(72,H-100,'Five page %d'%(i+1));c.showPage()
+c.save()
+c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);c.drawString(72,1124,'Tabloid');c.save()
+`);
+  PYX([path.join(D7,'v9b-mk.py'),D7]);
+  const v9bp=await b.newPage({viewport:{width:1400,height:900}});
+  v9bp.on('pageerror',e=>errs.push(e.message));
+  const v9bPE=[];v9bp.on('pageerror',e=>v9bPE.push(e.message));
+  const v9be=(f,a)=>v9bp.evaluate(f,a),v9bw=ms=>v9bp.waitForTimeout(ms);
+  await v9bp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await v9bp.goto('http://127.0.0.1:'+HP+'/index.html');await v9bp.waitForFunction(()=>window.__f);
+  await v9be(()=>{window.print=()=>{};__f.Lib.setAuto(false);});
+  const v9bOpen=async(f,first)=>{
+    const [fc]=await Promise.all([v9bp.waitForEvent('filechooser'),v9bp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+    await fc.setFiles(path.join(D7,f));
+    await v9bp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await v9bw(500);
+  };
+  /* B1: a redacted link leaves the screen */
+  await v9bOpen('v9b-link.pdf',true);
+  await v9bp.waitForSelector('#pages .ly-links a',{timeout:10000});
+  await v9be(()=>{const p=__f.App.pages[0];__f.History.push('Mark for redaction');p.objs.push({id:'v9brm',type:'redact',x:66,y:82,w:240,h:26,rot:0});__f.Viewer.refresh(p);});
+  await v9be(()=>{__f.Redact.apply();});await v9bp.waitForSelector('.dlg footer .btn.danger');await v9bp.click('.dlg footer .btn.danger');
+  await v9bp.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox')&&!!document.querySelector('#pages .ob-redbox'),null,{timeout:20000});await v9bw(700);
+  const v9b1=await v9be(()=>{const r=document.querySelector('#pages .ob-redbox').getBoundingClientRect(),el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {hit:el?.tagName+' '+(el?.href||''),n:document.querySelectorAll('#pages .ly-links a').length,gone:(__f.App.clean.gone||[]).length};});
+  ok('Redact: after Apply the redacted link is not under the black box and not in the page’s link layer',v9b1.gone>=1&&v9b1.n===0&&!/^A /.test(v9b1.hit),v9b1);
+  await v9be(()=>__f.History.undoNow());await v9bw(900);
+  const v9b1u=await v9be(()=>({n:document.querySelectorAll('#pages .ly-links a').length,gone:(__f.App.clean.gone||[]).length}));
+  ok('Redact: undoing the Apply brings the link back',v9b1u.gone===0&&v9b1u.n===1,v9b1u);
+  /* B2: a wide page among narrow ones */
+  await v9bOpen('v9b-wide.pdf');
+  const v9bView=i=>v9be(i=>{const d=document.querySelector('#desk'),v=__f.Viewer.views.get(__f.App.pages[i].id),r=v.wrap.getBoundingClientRect(),dr=d.getBoundingClientRect();return {inH:r.right>dr.left+20&&r.left<dr.right-20,canvas:!!v.canvas,sl:d.scrollLeft,sw:d.scrollWidth,cur:__f.App.cur};},i);
+  await v9bp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:10000}).catch(()=>{});
+  const v9b2=await v9bView(0);
+  ok('a PDF with one very wide page: after opening, page 1 is in the desk’s horizontal range and drawn',v9b2.inH&&v9b2.canvas&&v9b2.sw>v9b2.sl,v9b2);
+  await v9bp.fill('#pg-in','4');await v9bp.press('#pg-in','Enter');
+  await v9bp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[3].id)?.canvas,null,{timeout:10000}).catch(()=>{});
+  const v9b2b=await v9bView(3);
+  ok('the page box goes to page 4 of that file: it is in view sideways and drawn',v9b2b.cur===3&&v9b2b.inH&&v9b2b.canvas,v9b2b);
+  await v9be(()=>{const d=document.querySelector('#desk');d.scrollLeft=0;});
+  await v9bOpen('v9b-five.pdf');
+  const v9b2c=await v9be(()=>{const d=document.querySelector('#desk');__f.goToPage(3);return {sl:d.scrollLeft};});
+  ok('a one-column document never moves sideways when going to a page',v9b2c.sl===0,v9b2c);
+  /* B3, B4: the sidebar and the pager (five pages) */
+  await v9be(()=>__f.goToPage(0));await v9bw(200);
+  if(!(await v9be(()=>document.querySelector('#app').classList.contains('side-on')))){await v9bp.click('#top [data-act="sidebar"]').catch(()=>{});await v9bw(300);}
+  await v9be(()=>{__f.Thumbs.views.get(__f.App.pages[1].id).btn.focus();});
+  await v9bp.keyboard.press('Delete');await v9bw(400);
+  const v9b3a=await v9be(()=>({n:__f.App.pages.length,on:document.activeElement?.className||document.activeElement?.tagName}));
+  await v9bp.keyboard.press('Delete');await v9bw(400);
+  const v9b3b=await v9be(()=>({n:__f.App.pages.length,on:document.activeElement?.className||document.activeElement?.tagName}));
+  ok('Delete on a focused thumbnail twice deletes two pages and the focus stays on a thumbnail',v9b3a.n===4&&v9b3b.n===3&&/thumb/.test(v9b3a.on)&&/thumb/.test(v9b3b.on),[v9b3a,v9b3b]);
+  await v9be(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});
+  for(let i=0;i<2;i++){await v9bp.keyboard.press('Enter');await v9bw(150);}
+  const v9b4=await v9be(()=>({cur:__f.App.cur,n:__f.App.pages.length,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+  ok('Enter on Next page until the last page leaves the focus on a pager control',v9b4.cur===v9b4.n-1&&(v9b4.on==='prev'||v9b4.on==='pg-in'),v9b4);
+  await v9be(()=>{document.querySelector('[data-act="prev"]').focus();});
+  for(let i=0;i<2;i++){await v9bp.keyboard.press('Enter');await v9bw(150);}
+  const v9b4b=await v9be(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+  ok('Enter on Previous page until the first page leaves the focus on a pager control',v9b4b.cur===0&&(v9b4b.on==='next'||v9b4b.on==='pg-in'),v9b4b);
+  /* B5: Print's range with spaces around the dash */
+  await v9bOpen('v9b-five.pdf');
+  await v9be(()=>{window.__v9bN=null;const r0=__f.Print.run;__f.Print.run=async function(pgs){window.__v9bN=pgs.length;return true;};window.__v9bRun0=r0;});
+  await v9be(()=>{__f.Print.dialog();});await v9bp.waitForSelector('.dlg.print');
+  await v9bp.click('.dlg.print .seg button:text-is("Pages")');await v9bp.fill('.dlg.print .pr-range input','2 - 4');
+  await v9bp.click('.dlg.print footer .btn.primary');await v9bw(400);
+  const v9b5=await v9be(()=>window.__v9bN);
+  ok('Print’s page range "2 - 4" prints pages 2, 3 and 4',v9b5===3,v9b5);
+  await v9be(()=>{__f.Print.run=window.__v9bRun0;});
+  /* B6: a page too large for the canvas limit: one clear toast, no page error */
+  await v9bOpen('v9b-tab.pdf');
+  await v9be(()=>{window.__v9bGC=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...a){if(this.width*this.height>16777216) return null;return window.__v9bGC.apply(this,a);};document.querySelectorAll('.toast').forEach(t=>t.remove());});
+  const v9bE0=v9bPE.length;
+  await v9be(()=>{__f.Print.dialog();});await v9bp.waitForSelector('.dlg.print');
+  await v9bp.click('.dlg.print .seg button:text-is("High")');await v9bp.click('.dlg.print footer .btn.primary');
+  await v9bp.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/too large|couldn’t be prepared/.test(t.textContent)),null,{timeout:30000}).catch(()=>{});await v9bw(300);
+  const v9b6=await v9be(()=>({t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '),dlg:!!document.querySelector('.dlg.print')}));
+  ok('Print at High on a page over the canvas limit says so in one toast, with no unhandled error, and the dialog stays',/too large to print at this quality/.test(v9b6.t)&&!/Something went wrong/.test(v9b6.t)&&v9bPE.length===v9bE0&&v9b6.dlg,[v9b6,v9bPE.slice(v9bE0)]);
+  await v9bp.click('.dlg.print footer .btn:text-is("Cancel")').catch(()=>{});
+  await v9be(()=>{HTMLCanvasElement.prototype.getContext=window.__v9bGC;});
+  await v9bp.close();
+  }
   /* ----- v1.9.0: Folio served by server/feedback.js (its headers), with a formula (M20; mode 3 only: feedback.js serves .mjs as octet-stream) ----- */
   if(MJNET&&PDFJS3){
     const mxsFs=require('fs'),mxsSpawn=require('child_process').spawn;
