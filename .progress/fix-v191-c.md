@@ -9,7 +9,7 @@ Goal: fix C1..C7 of helpers/rv191_fixes.md. Files: objects.js, objpanel.js, imgt
 - [x] C5 natSize: SVG assets (note 'Converted from SVG') use their dpi as is
 - [x] C6 Width/Height setters ignore <=0
 - [x] C7 clipIn renames clashing field names; FormTake.take renames when another source's live field has the name; newFields safety net
-- [ ] browser section (before 'Stage 8 part 2: feedback (the home pane') and failing-without-fix check
+- [x] browser section (tests/browser/smoke.js, v9c rows; all fail at e4e2cd0)
 - [ ] runs: FOLIO_PART=3 etc.
 
-Next: write the smoke section.
+Next: full runs FOLIO_PART=1,2,3 (logs in TEMP v191-c-part*.log).
