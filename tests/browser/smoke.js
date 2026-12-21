@@ -5643,7 +5643,7 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
       const fimBah=await eFM(async()=>{const X=__fx.FontMatch,L=await window.queryLocalFonts({postscriptNames:['Bahnschrift','Bahnschrift-SemiBold']});
         if(L.length<2) return {skip:L.length};
         const out=await X.searchInstalled({...window.__fimRes,key:'Bahnschrift-SemiBold'},__fx.fmInstList(L),{});
-        const r={n:out?.rows.length,ps:out?.rows[0]?.inst.ps,full:out?.rows[0]?.inst.full,face:out?.rows[0]?!!out.rows[0].inst.ff&&document.fonts.check('400 20px "'+out.rows[0].inst.face+'"'):false};
+        const r={n:out?.rows.length,ps:out?.rows[0]?.inst.ps,full:out?.rows[0]?.inst.full,face:!!out?.rows[0]&&[...document.fonts].includes(out.rows[0].inst.ff)&&out.rows[0].inst.ff.status==='loaded'};
         if(out) X.instDrop(out.rows.map(x=>x.inst.ff));
         return r;});
       if(fimBah.skip!==undefined) skips.push('Font matching: installed fonts, Bahnschrift named instance (the browser lists '+fimBah.skip+' of the 2 entries)');
@@ -5801,11 +5801,11 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
       {const q=await fimStub(init,L1);await fimStubOpen(q);
         await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
         const e0=errs.length;
-        await q.evaluate(()=>{const X=__fx.FontMatch,p0=X.pick;window.__fimPick0=p0;X.pick=function(){X.pick=p0;throw new Error('test pick');};[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')).querySelector('.fp-name').click();});
+        await q.evaluate(()=>{window.__fimN0=__f.FbErr.list.length;const X=__fx.FontMatch,p0=X.pick;window.__fimPick0=p0;X.pick=function(){X.pick=p0;throw new Error('test pick');};[...document.querySelectorAll('.dlg .fp-fmr')].find(r=>r.querySelector('.fp-tag')).querySelector('.fp-name').click();});
         await q.waitForTimeout(1500);
-        const r=await q.evaluate(()=>{__fx.FontMatch.pick=window.__fimPick0;return {dis:[...document.querySelectorAll('.dlg .fp-fmr .fp-name, .dlg .fp-again, .dlg .fp-find')].filter(b=>b.disabled).length,btns:document.querySelectorAll('.dlg .fp-fmr .fp-name').length,dlg:document.querySelectorAll('.dlg').length};});
+        const r=await q.evaluate(()=>{__fx.FontMatch.pick=window.__fimPick0;return {dis:[...document.querySelectorAll('.dlg .fp-fmr .fp-name, .dlg .fp-again, .dlg .fp-find')].filter(b=>b.disabled).length,btns:document.querySelectorAll('.dlg .fp-fmr .fp-name').length,dlg:document.querySelectorAll('.dlg').length,caught:__f.FbErr.list.slice(window.__fimN0).some(e=>/test pick/.test(e.msg||''))};});
         const mine=errs.slice(e0);if(mine.every(m=>/test pick/.test(m))) errs.splice(e0);
-        ok('installed fonts (stubs): when an installed pick throws, the group’s buttons are enabled again (the error still goes to the report as before)',r.dis===0&&r.btns>0&&r.dlg===1,[r,mine]);
+        ok('installed fonts (stubs): when an installed pick throws, the group’s buttons are enabled again (the error still goes to the report as before)',r.dis===0&&r.btns>0&&r.dlg===1&&r.caught,[r,mine]);
         await q.close();}
       /* R12: a kept row that the group doesn't show isn't in Feedback.fonts */
       {const q=await fimStub(init,L1);await fimStubOpen(q);
@@ -5814,6 +5814,19 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
         await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
         const r=await q.evaluate(()=>{const X=__fx.FontMatch,o=__f.App.pages[0].objs.find(o=>o.type==='text'),e=X.inst.get(__f.App.docId+'|'+o.pfk);return {kept:e?.rows.length,shown:document.querySelectorAll('.dlg .fp-tag').length,has:__f.Feedback.fonts.has('Constantia')};});
         ok('installed fonts (stubs): a kept installed row the merged list leaves out is not named in Feedback.fonts',r.kept>=1&&r.shown===0&&!r.has,r);
+        await q.close();}
+      /* S2: a drawn installed row that isn't picked is named in Feedback.fonts, on the search and on the cached rows of a reopened dialog */
+      {const q=await fimStub(init,L1);await fimStubOpen(q);
+        await q.evaluate(()=>__f.Feedback.fonts.delete('Constantia'));
+        await q.click('.dlg .fp-find');await doneLine(q);await q.waitForTimeout(300);
+        const rd=()=>q.evaluate(()=>({row:[...document.querySelectorAll('.dlg .fp-fmr')].some(r=>r.querySelector('.fp-tag')&&/Constantia/.test(r.querySelector('.fp-name')?.textContent||'')),has:__f.Feedback.fonts.has('Constantia')}));
+        const r1=await rd();
+        await q.keyboard.press('Escape');await q.waitForFunction(()=>!document.querySelector('.dlg'),null,{timeout:5000}).catch(()=>{});
+        await q.evaluate(()=>__f.Feedback.fonts.delete('Constantia'));
+        await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text');__f.FontPick.open([o],__f.App.pages[0],'panel');});
+        await q.waitForSelector('.dlg .fp-fmr .fp-tag',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
+        const r2=await rd();
+        ok('installed fonts (stubs): a drawn, unpicked installed row is named in Feedback.fonts, after the search and after reopening on the cached rows',r1.row&&r1.has&&r2.row&&r2.has,[r1,r2]);
         await q.close();}
       }
     }

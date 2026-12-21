@@ -250,6 +250,8 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 - **Review round 1, group C (R5, R6, R11):** all three were defects, fixed (tests and docs only, no code change). R5: smoke.js's reports check pushes a raw `FbErr.list` entry (skipping add's scrub) and asserts `fbDetails(F.env())` holds "[font]" and not the name; `Feedback.open({shown:'a Georgia b'})` is read from the form's text field ("[font]", no name), and the draft it keeps (open saves one) has no name; the draft is restored (forget or the old value) and the dialog closed with Cancel. caught's third argument has no check: it scrubs x.msg, which FbErr.add stored a moment earlier with the same Feedback.fonts, so it cannot change the result. Seen failing with `fonts:[...this.fonts]` removed from env() and the prefill's third argument removed (both checks failed, 932 passed 2 failed), restored from HEAD. R6: hosting.md's sentence (10 files read in memory for the licence check). R11: the unit row has `fbScrub('opened Georgia notes.pdf',['Georgia notes.pdf'],['Georgia'])==='opened [document]'`; failed (1059 passed, 1 failed) with the document names loop moved after the font pass. Part 2 mode 3 with the fix: 934 passed, 0 failed; unit 1060 passed. Docs: decisions.md (alternates, local() name, only drawn rows), feedback.md (the coverage), hosting.md; status.md and text-and-fonts.md already had the round's user-visible lines from group B. Gotcha: opening the feedback form saves a draft on its own.
 
+- **Review round 2, group A (S1, S2, S3):** all three were test gaps, fixed (smoke.js only; src/ unchanged). S1: the Bahnschrift face term is `[...document.fonts].includes(ff)&&ff.status==='loaded'`. S2: new stub block after R12 (fresh page, Constantia removed from Feedback.fonts, search, require a drawn tagged Constantia row and `has`; close, delete again, reopen on the cached rows, same). S3: R8's evaluate records `FbErr.list.length` and the result requires an entry whose `msg` matches /test pick/ (`caught`). Each seen failing in a scratch copy of smoke.js (head, font matching sections, tail; 100 passed, 159 s): S1 with `document.fonts.delete(ff)` before the result (face false), S2 with fmDraw's `FontMatch.instNames([m])` removed (both `has` false), S3 with a try/catch around pickInstalled in fmPickInst (caught false); src restored from HEAD, scratch file deleted. Part 2 mode 3 with the checks: 934 passed, 1 failed: the E4 Arabic check ('a line of about 100 em of Arabic is saved as pictures...', 5 images, annot '/AP' problem), in the picture-glyph writer from main (not touched here); to look at in Group B's full runs (2955 s, the other lane ran at the same time).
+
 ## Wrap-up
 
 - [x] unit 1056 passed (1038 + 18)
@@ -260,7 +262,7 @@ Follow the decisions exactly. If the code contradicts the note, write it in Gotc
 
 ## Next step
 
-Review round 2 (below): groups A and B, then the release’s suites in both modes.
+Review round 2, group B (docs S4 to S6), then the release’s suites in both modes; check the E4 Arabic failure.
 
 ## Review round 1 (the Opus review of 5891fd0)
 
@@ -273,7 +275,7 @@ Review round 2 (below): groups A and B, then the release’s suites in both mode
 
 Round 1’s re-review (helpers/v171_r1_rereview.md in the session folder) found no bug in src/: two test gaps and four nits. Main (v1.8.0) was merged into this branch first (a76fa5a: files.md and testing.md conflicts resolved by keeping both sides; unit 1185 on the merge). Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv171_r2_fixes.md. src/ stays as it is.
 
-- [ ] **Group A: the checks.** S1: the Bahnschrift check’s face term tests the FontFace in document.fonts and loaded. S2: a stub-page block that requires Feedback.fonts to name a drawn, unpicked installed row (Constantia), on the search and on the cached rows of a reopened dialog. S3: R8’s check requires the thrown error to reach FbErr.
+- [x] **Group A: the checks.** S1: the Bahnschrift check’s face term tests the FontFace in document.fonts and loaded. S2: a stub-page block that requires Feedback.fonts to name a drawn, unpicked installed row (Constantia), on the search and on the cached rows of a reopened dialog. S3: R8’s check requires the thrown error to reach FbErr.
 - [ ] **Group B: docs and the release’s suites.** S4: fmInstSrc in files.md. S5: status.md’s line for Stop while asking, a search that can’t finish and the size of a big face, and round 1’s Done line corrected. S6: feedback.md’s reason for caught’s third argument. Suites: unit, server, browser in mode 3 and mode 5 on the merged branch; testing.md’s counts and times.
 
 ## Gotchas
