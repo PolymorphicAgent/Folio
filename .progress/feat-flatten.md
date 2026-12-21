@@ -187,9 +187,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 - Review round 2, group A (R8 to R12): all five confirmed. optimize.js `measure`: a flatten is refused with the docs.js toasts while OcrRun.on or Busy.n (R9); focus moves to Download before the lock when it is in the body, and back to Download after it when outside the dialog (R8); comments of measure and the Home.esc wrap (R12). smoke.js: the R1 row's e press runs in the Edit group, with e shown to change the tool first (R10, not mutation-proved); R8 row (Enter start: focus in dialog, after Tab, after Stop, after Escape stop), R9 row, R11 one-page message row; page.py exposes OcrRun and Busy. FOLIO_PART=3: 400 passed, 0 failed; with optimize.js from the old commit the R8 and R9 rows fail (398 passed, 2 failed). Unit passes.
 - Review round 2, group B (R13): docs (pdf-output.md Keep's message and Stop and failures, decisions D17, files.md's build order, documents.md, status.md, testing.md rows and counts); the last Gotcha removed. Suites: unit 1200 passed 0 failed; server 64 passed 0 failed; browser mode 3 1971 passed 0 failed in 1933 s, mode 5 1970 passed 0 failed in 1916 s. Rerun of the three suites at affbe38 (side by side): unit 1200, server 64, browser mode 3 1971 passed 0 failed in 1902 s, mode 5 1970 passed 0 failed in 1886 s (math’s feedback.js row skipped).
 
+- Review round 3, group A (R14 to R16): all confirmed. optimize.js `measure`: the finally puts the focus on Download only when it is on body (or null) and this dialog's backdrop is the last `.dlg-back`; comment says "is refused" (R15, with R9's row title). smoke.js: rows A (dialog on top, textarea keeps the focus; body stays body) and B (dropped to the page goes on Download), fltFoc4 requires Download. FOLIO_PART=3: 402 passed, 0 failed. Proofs (scratch smoke, each 1 failed of 47): round 2's condition fails row A part i; without the top-dialog check fails part ii; without the finally's focus line fails row B; R10's proof (app.js:478 without `||Dialog.stack.length`) fails the R1 row; R11's proof (old plural wording in Out.report) fails the one-page message row. All restored.
+
 ## Next step
 
-Review round 3 (below): group A, then group B and the release’s suites in both modes.
+Review round 3 (below): group B and the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -209,7 +211,7 @@ The re-review (helpers/v181_r1_result.json in the session folder, key `review`) 
 
 The re-review (helpers/v181_r2_result.json in the session folder, key `review`) upheld two findings (should-fix), with five nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r3_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
 
-- [ ] **Group A: the code.** R14: `measure`’s finally puts the focus on Download only when it dropped to the page and no dialog is open on top (rows A and B; fltFoc4 checks Download). R15: “waits” becomes “is refused” in `measure`’s comment and R9’s row title. R16: the mutation proofs of R10’s and R11’s rows. Each row shown failing without its code.
+- [x] **Group A: the code (done).** R14: `measure`’s finally puts the focus on Download only when it dropped to the page and no dialog is open on top (rows A and B; fltFoc4 checks Download). R15: “waits” becomes “is refused” in `measure`’s comment and R9’s row title. R16: the mutation proofs of R10’s and R11’s rows. Each row shown failing without its code.
 - [ ] **Group B: docs and the release’s suites.** R17: decisions.md D17 and status.md’s Export row (“doesn’t start while …”), pdf-output.md’s focus sentence, files.md’s save.js and optimize.js rows, testing.md (rows, proofs, counts), this note’s D8, D9 and first Gotcha. Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas
