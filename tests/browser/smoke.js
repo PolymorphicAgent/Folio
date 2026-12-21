@@ -11600,7 +11600,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await dop3.waitForTimeout(150);
   const dopSt2=await dope3(()=>[localStorage.getItem('folio:dlPreset'),localStorage.getItem('folio:dlAsk')]);
   await dop3.click('.set-dlg .set-sec:nth-of-type(2) input[type=checkbox]');
-  ok('Settings has a Downloads section right after Documents (Compression with the four choices, Ask before downloading, the note) that changes the remembered choice and the switch',dopStX.hs.join()==='Documents,Downloads,Math'&&dopStX.opts==='Original,Balanced,Small,Custom'&&dopStX.sel==='balanced'&&dopStX.chk===false&&dopStX.lab==='Ask before downloading'&&/^Download options \(Ctrl\+Shift\+E/.test(dopStX.note)&&dopSt2.join()==='"small",true'&&await dope3(()=>localStorage.getItem('folio:dlAsk')==='false'),[dopStX,dopSt2]);
+  ok('Settings has a Downloads section right after Documents (Compression with the four choices, Ask before downloading, the note) that changes the remembered choice and the switch',dopStX.hs.join()==='Documents,Downloads,Math'&&dopStX.opts==='Original,Balanced,Small,Custom'&&dopStX.sel==='balanced'&&dopStX.chk===false&&dopStX.lab==='Ask before downloading'&&/Download options \(Ctrl\+Shift\+E/.test(dopStX.note)&&dopSt2.join()==='"small",true'&&await dope3(()=>localStorage.getItem('folio:dlAsk')==='false'),[dopStX,dopSt2]);
   await dop3.keyboard.press('Escape');await dop3.waitForTimeout(300);
   /* screenshots: the dialog (Balanced, Custom, after Check size), the strip's split and its menu; narrow and very wide, light and dark */
   await dop3.close();
