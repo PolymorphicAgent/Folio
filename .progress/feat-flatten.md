@@ -168,7 +168,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
   - README.md: the Export line (23) gains "or flatten every page into a picture"; only the flatten bullet (43) goes. The "Coming in version 2.0" heading and its roadmap link stay (the README's only link to docs/roadmap.md; v1.9.1 and v2.0.0 are still ahead): line 41 loses "The main pieces:", since none is left, and reads "[docs/roadmap.md](docs/roadmap.md) has the plan, version by version."
   - roadmap.md: reconcile the v1.8.1 section with D2 (Original plus flatten), D6 (the pictures), D8 (Stop) and D11; a "Built as" line like v1.8.0's. Not its History line or status.
   - files.md (flatten.js's row; export.js's, print.js's and save.js's rows), extending.md (in its Download options block: rows' third argument and `opts`, the stage order, `w.optSkip` (a stage's pictures the optimizer leaves alone), quiet errors, `pageCanvas` and `pageScale`, `outFolio`), notes/pdf-output.md (a "Flattening pages to images" part: the stage, the snapshot, the pictures, what stays (the trailer's /ID too), Keep searchable text, Stop and failures), hosting.md (CompressionStream with pdf-lib's deflate as the fallback; nothing new is fetched), testing.md (flat.pdf and flat30.pdf, the new queries, the Flatten test hooks (`fail`, `last`, `canvas`) and the gate, the section, its time).
-- [ ] 3b The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000). Record the counts and the times in Done, then the Next step for the main session's review.
+- [x] 3b The full suites in both modes (unit, server, browser in mode 3 and mode 5, FOLIO_TIMEOUT 3000). Record the counts and the times in Done, then the Next step for the main session's review.
 
 ## Done
 
@@ -178,7 +178,13 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 - 2b: optimize.js's two dialog lines (rows get `{pages,kind}`, `cur()` reduces the rows' `opts`) and the comment above `rows:[]`; flatten.js `Dl.rows.push(flatRow)` (checkbox, `.dlo-flat` with two selects, the note, Keep only with recognized words; state `st.flat`, never written to Prefs); CSS `.dlo-flatrow/.dlo-flat/.dlo-flatsel` before the marker (its `.chk` rule is scoped to `.dlo-flatrow` so v1.8.0's Custom checkboxes keep their look). 9 rows in the flt section (before `await flt3.close();`; helpers fltDlg, fltOpenDlg, fltCancel, fltTick, fltState, fltSizeWait). Scratch run of the section alone (head + facts + section + tail): 36 passed, 0 failed. Shown failing: no focus rule in `cardOff` (the held-Check-size row fails: focus is on body); the row's `opts` returning `o` (the Download and Check size rows fail); the height row carries its own taller-box mutant (`fltHt2`, it must scroll). Screenshots (SHOTS=1, tests/.cache/shots): flatten-dialog-1400, flatten-dialog-1500-light, flatten-dialog-custom-keep-1366 / -1500-dark / -2560-dark, flatten-card-over-dialog. Unit run: exit 0. FOLIO_PART=3 run (my run, 504 s): 389 passed, 1 failed (only v1.8.0's Settings Downloads row, known, not mine).
 - 3a: src/tour.js's new Export step (after Download options); unit row after v1.8.0's tour row (1177 passed, 0 failed, my run; shown failing by changing the step's words to "merge pages": 1 failed); smoke.js row next to v1.9.0's tour rows (page 11's lines in order, closing line 329.7, so closing-34 is 295.7 against 46; shown failing by raising the threshold by 1000 in a scratch run of the tour opening plus the row: it failed, printing the values; the other 2 rows passed). Docs: decisions.md's line, status.md (Export row and gaps), README.md, roadmap.md (v1.8.1 section, Built as), files.md, extending.md, hosting.md, testing.md, notes/pdf-output.md. testing.md's count lines are left for 3b/the merge.
 
+- 3b: unit 1177 passed, 0 failed (npm run unit); server 64 passed, 0 failed; browser mode 3 (FOLIO_TIMEOUT=3000): 1926 passed, 1 failed, 1984 s; mode 5: 1925 passed, 1 failed (feedback.js row skipped, mode 3 only), 1793 s. The one failure in both modes is v1.8.0's Settings Downloads row (note text changed on main in 59d328b; the row and the note are untouched by this branch): reported, not fixed. testing.md's count lines updated (1177, 1927, 1984 s).
+
 ## Next step
+
+Opus review (main session).
+
+(superseded:)
 
 3b: the full suites in both modes (unit, server, browser mode 3 and mode 5, FOLIO_TIMEOUT 3000); record counts and times in Done; update testing.md's count lines.
 
