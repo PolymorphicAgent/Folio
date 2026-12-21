@@ -12049,6 +12049,22 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const fltC2=await flte(()=>document.activeElement===window.__fltPg19);
   await fltUnhold();
   ok('a dialog that closes under another (a flattening Download finishing beneath a dialog opened meanwhile) leaves the focus in the top dialog, and the focus goes back to the page control when that one closes',fltC1&&fltC2,[fltC1,fltC2]);
+  /* R21: the home page shown under an open dialog leaves the focus in that dialog */
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flte(()=>__f.Home.show());
+  const fltR21=await flte(()=>({ta:document.activeElement.tagName==='TEXTAREA',on:__f.Home.on}));
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  await flte(()=>__f.Home.hide());
+  await flt3.waitForFunction(()=>!document.querySelector('#app').classList.contains('home'));
+  ok('the home page shown under an open dialog (a home-page Download that flattens ends under a dialog opened meanwhile) leaves the focus in that dialog',fltR21.ta&&fltR21.on,fltR21);
+  /* R22: a dialog on top whose focus return is the page itself takes the closed one's */
+  await flte(()=>{const b=document.querySelector('#rail button');window.__fltPg22=b;b.focus();__f.Dialog.open({title:'Low',body:document.createElement('p'),cls:'flt-low',actions:[{label:'OK',value:1,kind:'primary'}]});document.activeElement.blur();});
+  await fltTop14();await flt3.waitForTimeout(450);
+  await flte(()=>document.querySelector('.dlg.flt-low footer button').click());await flt3.waitForTimeout(450);
+  const fltR22a=await flte(()=>document.activeElement.tagName==='TEXTAREA');
+  await flt3.keyboard.press('Escape');await flt3.waitForTimeout(450);
+  const fltR22b=await flte(()=>document.activeElement===window.__fltPg22);
+  ok('a top dialog whose focus return is the page takes the closed dialog\'s: the focus stays in it, then goes back to the page control',fltR22a&&fltR22b,[fltR22a,fltR22b]);
   /* R9: a flatten doesn't start while text recognition or another task is running */
   await fltHold(1);
   await fltOpenDlg();await fltTick();

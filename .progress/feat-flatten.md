@@ -199,7 +199,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Next step
 
-Review round 5 (below): group A, then group B and the release’s suites in both modes.
+Review round 5 (below): group B (group A is done) and the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -233,7 +233,7 @@ The re-review (helpers/v181_r3_result.json in the session folder, key `review`) 
 
 The re-review (helpers/v181_r4_result.json in the session folder, key `review`) upheld three findings (should-fix: one in the code, two in the docs), with four nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r5_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
 
-- [ ] **Group A: the code.** R21: the home page’s Back takes the focus only when no dialog is open (look.js’s `Home.show`; row D). R22: a dialog on top whose focus return is the page itself (body) takes the closed dialog’s (core.js’s Dialog; row E). Each shown failing without its code.
+- [x] **Group A: the code (done).** R21: the home page’s Back takes the focus only when no dialog is open (look.js’s `Home.show`; row D). R22: a dialog on top whose focus return is the page itself (body) takes the closed dialog’s (core.js’s Dialog; row E). Each shown failing without its code. Done: both confirmed. look.js Home.show focuses Back only when no dialog is open; core.js Dialog's hand-up also applies when the top dialog's `prev` is body. smoke.js rows D (R21) and E (R22) after row C. Proof: against the old build FOLIO_PART=3 gave 404 passed, 2 failed (exactly rows D and E); with the fix 406 passed, 0 failed. Unit 1200.
 - [ ] **Group B: docs and the release’s suites.** R23: testing.md (row A part (iii)’s words, the broken sentence, rows D and E, counts), pdf-output.md’s focus sentences (a Stop above a top dialog, the hand-up’s condition, Home.show), decisions.md D17 (one statement of the focus; R19, R22 and R21 as Claude’s choices), files.md’s core.js and look.js rows, this note’s D8. Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas

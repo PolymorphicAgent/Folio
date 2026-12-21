@@ -168,9 +168,9 @@ const Dialog={
         done=true;back.remove();document.removeEventListener('keydown',onKey,true);
         const i=Dialog.stack.indexOf(me),top=i===Dialog.stack.length-1;
         if(i>=0) Dialog.stack.splice(i,1);
-        /* A dialog that closes under another (a flattening Download finishing beneath a dialog opened meanwhile) leaves the focus where it is and hands its return address to the dialog above, whose own is usually gone by now */
+        /* A dialog that closes under another (a flattening Download finishing beneath a dialog opened meanwhile) leaves the focus where it is and hands its return address to the dialog above, whose own is usually gone by now, or is the page itself (body) */
         if(top){if(me.prev?.isConnected) me.prev.focus?.();}
-        else{const up=Dialog.stack[i];if(up&&!up.prev?.isConnected) up.prev=me.prev;}
+        else{const up=Dialog.stack[i];if(up&&(!up.prev?.isConnected||up.prev===document.body)) up.prev=me.prev;}
         resolve(v);
       };
       const run=async a=>{

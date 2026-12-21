@@ -134,7 +134,8 @@ const Home={
     this.card();
     document.title='Folio';
     bus.emit('home',true);
-    $('#hnav .hn-back')?.focus({preventScroll:true});
+    /* a home-page Download that flattens can end under a dialog opened meanwhile (v1.8.1): that dialog keeps the focus */
+    if(!Dialog.stack.length) $('#hnav .hn-back')?.focus({preventScroll:true});
   },
   hide(){
     if(!this.on) return;
