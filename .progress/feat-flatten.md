@@ -199,7 +199,7 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 ## Next step
 
-Opus re-review of the fix round (main session)
+Review round 5 (below): group A, then group B and the release’s suites in both modes.
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
@@ -228,6 +228,13 @@ The re-review (helpers/v181_r3_result.json in the session folder, key `review`) 
 
 - [x] **Group A: the code (done).** R18: cardOff gives the focus back only inside the top dialog (flatten.js). R19: a dialog that closes under another leaves the focus in the one on top and hands its focus return up (core.js’s Dialog: `me.prev`). Rows: row A part (iii) (Stop clicked with a dialog on top), row C (a flattening Download finishing under a dialog on top, then that dialog closing). Each shown failing without its code.
 - [x] **Group B (done; unit 1200, server 64, browser mode 3 1975 in 1890 s, mode 5 1974 in 1871 s, 0 failed; rerun for the Opus re-review): docs and the release’s suites.** R20: pdf-output.md’s focus sentence and D17 (both exceptions, R19 as Claude’s choice), files.md’s core.js and flatten.js rows, testing.md (the duplicate claim, rows, proofs, counts). Suites: unit, server, browser in modes 3 and 5.
+
+## Review round 5 (the Opus re-review of round 4, at c02e7a1)
+
+The re-review (helpers/v181_r4_result.json in the session folder, key `review`) upheld three findings (should-fix: one in the code, two in the docs), with four nits. Each item’s Decision is in C:/Users/peter/.claude/projects/C--Users-peter-Documents-Folio/6bc8992d-a211-49a9-88c8-89974d548b6c/helpers/rv181_r5_fixes.md: read it before starting. Main (v1.7.1) is merged in already (d4da75f): don’t merge main again.
+
+- [ ] **Group A: the code.** R21: the home page’s Back takes the focus only when no dialog is open (look.js’s `Home.show`; row D). R22: a dialog on top whose focus return is the page itself (body) takes the closed dialog’s (core.js’s Dialog; row E). Each shown failing without its code.
+- [ ] **Group B: docs and the release’s suites.** R23: testing.md (row A part (iii)’s words, the broken sentence, rows D and E, counts), pdf-output.md’s focus sentences (a Stop above a top dialog, the hand-up’s condition, Home.show), decisions.md D17 (one statement of the focus; R19, R22 and R21 as Claude’s choices), files.md’s core.js and look.js rows, this note’s D8. Suites: unit, server, browser in modes 3 and 5.
 
 ## Gotchas
 
