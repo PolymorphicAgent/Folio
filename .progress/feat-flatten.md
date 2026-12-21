@@ -191,9 +191,11 @@ Each step leaves the unit, server and browser suites passing (it updates the exi
 
 - Review round 3, group B (R17): docs (decisions D17, status Export row, pdf-output focus sentence, files.md save.js and optimize.js rows, testing.md, this note's D8, D9, Gotcha). Suites: unit 1200, server 64, browser mode 3 1973 passed in 2042 s, mode 5 1972 passed in 2020 s, 0 failed.
 
+- Review round 3, suites rerun at 2ff17d9 (both browser modes side by side): unit 1200 passed 0 failed; server 64 passed 0 failed; browser mode 3 1973 passed 0 failed in 2279 s, mode 5 1972 passed 0 failed in 2253 s (math's feedback.js row skipped). testing.md's times updated; no other doc needed a change.
+
 ## Next step
 
-Review round 3 is done; the release's final review and merge preparation are next.
+Opus re-review of the fix round (main session)
 
 ## Review round 1 (the Opus review of ef9bcfd; main with v1.7.1 merged in at d4da75f)
 
