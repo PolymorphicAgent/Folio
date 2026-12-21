@@ -94,6 +94,7 @@
 - The font dialog's Closest match group is drawn by `FontPick.open` from `FontMatch.state(o,p)` (a result, a run to wait for, or nothing) and `FontMatch.pick(p,o,m,all)`.
 - `TextEdit.done` is wrapped by fontmatch.js (outside math.js's wrapper): `FontMatch.ended` records the edit's style and place for a late result.
 - Test hooks, through `__fx`: `FontMatch.loadMs` (5000; the tests shorten it and restore it), `FontMatch.hold`, `release()`, `wait(key)`, and `window.__folioNoMatch` (stops matching).
+- Installed fonts (v1.7.1): `FontMatch.searchInstalled(res,list,opts)`, `pickInstalled(p,o,row,all,live)`, `instDrop(faces)`; `UserFonts.add(files,{quiet})` returns `{added,bad,kept}` and shows no toast with `quiet`. Never put a font name in an error toast, a thrown message or a console line: names shown go into `Feedback.fonts` (a Set; `fbScrub`'s third argument). Test hooks, through `__fx`: `FontMatch.instLoadMs` (3000), `instConc` (6, the lookahead), `instDelay` (ms awaited before each load), `instRun` (the search's promise, null when idle), and the pure `fmInstList`, `fmInstTop`, `fmInstPref`, `fmInstOk`, `sfPs`, `sfInfo`, `sfFaceFor`, `sfProbe`.
 
 ## Page clipboard (v1.5.1, pageclip.js)
 

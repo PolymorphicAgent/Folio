@@ -3,7 +3,7 @@ Each page has a long line (drawn at y=700), a short heading (y=740) and a line i
 Fonts: Carlito Regular (tests/.cache/fonts), Carlito Bold and Caladea Regular (decoded from src/twins.js), DejaVu Sans, Latin Modern Roman (pikepdf, CFF),
 this machine's Windows fonts (arial, arialbd, calibri, cambriab, times; C:/Windows/Fonts, embedded here and never committed), arialbd renamed to a font called
 'Arial' Regular ('boldreg', its bold outlines under a regular name), the non-embedded Helvetica, Times-Roman and Courier ('helv', 'timesstd', 'courier'),
-and 'ariali' (italic), 'cour' (Courier New) and 'consola' (Consolas, a mono) from the Windows fonts, 'wingdings' (a symbol font: nothing of it should match) and 'greek': a Greek and Cyrillic line in DejaVu Sans (the twins have no such letters).
+and 'ariali' (italic), 'cour' (Courier New), 'consola' (Consolas, a mono) and 'georgia' (Georgia; v1.7.1's installed-fonts search finds it again) from the Windows fonts, 'wingdings' (a symbol font: nothing of it should match) and 'greek': a Greek and Cyrillic line in DejaVu Sans (the twins have no such letters).
 A font that is missing is reported and its fixture left out (the smoke row that needs it then fails and says so)."""
 import base64, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,7 +110,8 @@ def make(D):
     ttf(D, 'dejavu', testenv.font('DejaVuSans.ttf'))
     ttf(D, 'greek', testenv.font('DejaVuSans.ttf'), long_=GREEK)
     for n, f in (('arial', 'arial.ttf'), ('arialbd', 'arialbd.ttf'), ('calibri', 'calibri.ttf'), ('cambriab', 'cambriab.ttf'), ('times', 'times.ttf'),
-                 ('ariali', 'ariali.ttf'), ('cour', 'cour.ttf'), ('consola', 'consola.ttf'), ('wingdings', 'wingding.ttf')):
+                 ('ariali', 'ariali.ttf'), ('cour', 'cour.ttf'), ('consola', 'consola.ttf'), ('wingdings', 'wingding.ttf'),
+                 ('georgia', 'georgia.ttf')):  # georgia: v1.7.1, the installed fonts search finds the PDF's own font on this machine
         ttf(D, n, os.path.join(WIN, f))
     # in a process of its own: reportlab keeps fonts by PostScript name, so in this one it would embed the regular Arial under the name ArialMT
     import subprocess
