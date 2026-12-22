@@ -89,7 +89,12 @@ const ocrDataOk=b=>{if(!(b?.length>1000)) return false;if(b[0]===31&&b[1]===139)
 async function ocrDataCheck(b){
   if(!ocrDataOk(b)) return false;
   if(!(b[0]===31&&b[1]===139)||typeof DecompressionStream==='undefined') return true;
-  try{return (await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).byteLength>1000;}catch(e){return false;}
+  try{
+    const u=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if(u.length<=1000) return false;
+    const n=u[0]+u[1]*256+u[2]*65536+u[3]*16777216;/* a traineddata file starts with its number of entries */
+    return n>0&&n<=64;
+  }catch(e){return false;}
 }
 /* Whether a point is inside an object's (turned) box */
 function ocrIn(o,x,y){const t=-(o.rot||0)*Math.PI/180,X=x-(o.x+o.w/2),Y=y-(o.y+o.h/2);return Math.abs(X*Math.cos(t)-Y*Math.sin(t))<=o.w/2&&Math.abs(X*Math.sin(t)+Y*Math.cos(t))<=o.h/2;}
@@ -258,7 +263,7 @@ function ocrWhy(e){
   const why=/worker/i.test(m)&&/polic|denied|secur/i.test(m)?'background workers are blocked here':/wasm|webassembly|compil|unsafe-eval/i.test(m)?'WebAssembly is blocked here':/polic|secur/i.test(m)?'the page’s security policy blocks it':'';
   if(why) return new OcrErr(`This viewer doesn’t let pages run the OCR engine (${why}). Download Folio and open the file from your computer to use OCR.`);
   const er=new OcrErr('The OCR engine couldn’t start: '+m.slice(0,160));
-  er.data=true;/* what's left: most likely the language data */
+  er.data=/traineddata|compression|initiali[sz]ation|Failed loading language|Error opening data file/i.test(m);/* only a message that is about the data blames it: a script or network failure leaves the stored file alone */
   return er;
 }
 const Ocr={
@@ -269,14 +274,25 @@ const Ocr={
     if(!window.Tesseract?.createWorker) throw new OcrErr('The OCR engine (tesseract.js) couldn’t be loaded from jsDelivr. Check your connection and try again.');
     return window.Tesseract;
   },
-  async worker(l){
+  /* the engine for a language. A start that Stop walked away from goes on in the background (pend): the next run takes it up instead of starting a second engine */
+  pend:null,
+  worker(l){
+    if(this.pend?.l===l) return this.pend.p;
+    const prev=this.pend?.p;
+    const e={l,p:null},clear=()=>{if(this.pend===e) this.pend=null;};
+    e.p=(async()=>{if(prev){try{await prev;}catch(x){}}return this.start(l);})();
+    this.pend=e;
+    e.p.then(clear,clear);
+    return e.p;
+  },
+  async start(l){
     if(this.w&&this.lang===l) return this.w;
     const T=await this.script();
     if(this.w){try{await this.w.reinitialize(l,1);this.lang=l;return this.w;}catch(e){await this.end();}}
     try{this.w=await this.spawn(T,l);}
     catch(e){
       /* data this run stored and the engine then failed on: take it out, so the next run downloads or asks again */
-      if(e?.data&&OcrData.stored===l){await OcrData.del(l);OcrData.stored=null;e.message+=' Folio removed the language file it had just saved, so the next try starts again.';}
+      if(e?.data&&OcrData.stored===l){await OcrData.del(l);OcrData.stored=null;e.message=e.message.replace(/\.?$/,'.')+' Folio removed the language file it had just saved, so the next try starts again.';}
       throw e;
     }
     this.lang=l;
@@ -286,13 +302,17 @@ const Ocr={
   /* createWorker never settles when its language or init fails, unless an errorHandler is given: that rejects here */
   spawn(T,l){
     return new Promise((res,rej)=>{
-      let done=false;
-      const fail=e=>{if(done) return;done=true;clearTimeout(tm);rej(ocrWhy(e));};
+      let done=false,dead=false;
+      /* the Web Worker tesseract.js creates is caught, so that a start that fails can end it (the engine's own terminate isn't reachable then) */
+      const made=[],W0=window.Worker,W1=function(...a){const w=new W0(...a);if(dead) w.terminate();else made.push(w);return w;};
+      W1.prototype=W0.prototype;window.Worker=W1;
+      const restore=()=>{if(window.Worker===W1) window.Worker=W0;};
+      const fail=e=>{if(done) return;done=true;dead=true;clearTimeout(tm);restore();for(const w of made){try{w.terminate();}catch(x){}}made.length=0;rej(ocrWhy(e));};
       const tm=setTimeout(()=>fail('timeout'),120000);
       let p;
       try{p=T.createWorker(l,1,{workerPath:OCR_WORKER,corePath:OCR_CORE,cachePath:'folio-ocr',cacheMethod:'readOnly',
         logger:m=>this.log?.(m),errorHandler:e=>{console.warn('Folio OCR:',e);fail(e);}});}catch(e){fail(e);return;}
-      Promise.resolve(p).then(w=>{if(done){w?.terminate?.();return;}done=true;clearTimeout(tm);res(w);},fail);
+      Promise.resolve(p).then(w=>{restore();if(done){w?.terminate?.();return;}done=true;clearTimeout(tm);res(w);},e=>{restore();fail(e);});
     });
   },
   async end(){const w=this.w;this.w=null;this.lang=null;try{await w?.terminate();}catch(e){}}
@@ -400,7 +420,9 @@ const OcrRun={
       if(stopped()) return;
       this.note('Starting the OCR engine…');
       Ocr.log=m=>{if(m?.status==='recognizing text') this.note(msg(m.progress||0));};
-      const w=await Ocr.worker(l);
+      /* Stop doesn't wait for the engine's start: it goes on in the background (Ocr.pend) for the next run */
+      const wp=Ocr.worker(l);wp.catch(()=>{});
+      const sig=this.ac.signal,w=await Promise.race([wp,new Promise(r=>{if(sig.aborted) r(null);else sig.addEventListener('abort',()=>r(null),{once:true});})]);
       if(stopped()) return;
       started=true;
       if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages,()=>this.stop,pages.length>1?(k,n)=>this.note(`Straightening page ${k} of ${n}…`):null);}
@@ -409,11 +431,12 @@ const OcrRun={
         if(this.stop) break;
         if(!App.pages.includes(p)) continue;
         if(p.src==null&&!p.objs.some(ocrImg)){skip.img++;continue;}/* a blank page: nothing to read */
-        if(!opt.all&&p.ocr?.lines?.length){skip.rec++;continue;}/* already read in Folio (and perhaps corrected) */
-        if(!opt.all&&p.src!=null&&await ocrOwnText(p)){skip.text++;continue;}
-        this.note(msg(null));
-        try{got.push([p,await ocrPage(w,p)]);n++;}
-        catch(e){console.warn('Folio OCR: a page couldn’t be read',e);bad++;}
+        if(!opt.all&&ocrLive(p).length){skip.rec++;continue;}/* already read in Folio (and perhaps corrected), and its words still there */
+        try{
+          if(!opt.all&&p.src!=null&&await ocrOwnText(p)){skip.text++;continue;}
+          this.note(msg(null));
+          got.push([p,await ocrPage(w,p)]);n++;
+        }catch(e){console.warn('Folio OCR: a page couldn’t be read',e);bad++;}
       }
       finish();
     }catch(e){
@@ -532,6 +555,7 @@ function straightMsg(r,n){
 }
 async function straightDialog(){
   if(!App.pages.length) return;
+  if(Straight.busy){toast('Wait for straightening to finish.');return;}
   const cur=App.pages[App.cur],sel=PageSel.list();
   let scope=sel.length>1?'sel':'cur';
   const opts=[['cur','This page'],...(sel.length>1?[['sel',`Selected (${sel.length})`]]:[]),['doc',`All pages (${App.pages.length})`]];
@@ -540,6 +564,7 @@ async function straightDialog(){
   if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return;}
   if(!await Dialog.open({title:'Straighten pages',body,actions:[{label:'Cancel',value:null},{label:'Straighten',value:true,kind:'primary'}]})) return;
   if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return;}
+  if(Straight.busy){toast('Wait for straightening to finish.');return;}
   const pages=scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur];
   Busy.start('Straightening');Straight.busy=true;
   let r=null;

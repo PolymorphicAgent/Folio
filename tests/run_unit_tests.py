@@ -1351,9 +1351,10 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('OCR: language files are recognized (gzip, or a traineddata header)',ocrDataOk(gz)&&ocrDataOk(td)&&!ocrDataOk(zip)&&!ocrDataOk(new Uint8Array(10)));
     /* v1.9.1 H1c: a gzip file is checked by unzipping it (the fake one has the magic bytes and filler) */
     LATER.push((async()=>{
-      const zl=require('zlib'),good=new Uint8Array(zl.gzipSync(require('crypto').randomBytes(4000))),cut=good.slice(0,Math.floor(good.length/2)),fake=new Uint8Array(5000).fill(9);fake[0]=31;fake[1]=139;fake[2]=8;
-      const rg=await ocrDataCheck(good),rf=await ocrDataCheck(fake),rt=await ocrDataCheck(td),rz=await ocrDataCheck(new Uint8Array(10)),rc=await ocrDataCheck(cut);
+      const zl=require('zlib'),hd=Buffer.from([24,0,0,0]),good=new Uint8Array(zl.gzipSync(Buffer.concat([hd,require('crypto').randomBytes(4000)]))),other=new Uint8Array(zl.gzipSync(Buffer.concat([Buffer.from([0x50,0x4b,3,4]),require('crypto').randomBytes(4000)]))),cut=good.slice(0,Math.floor(good.length/2)),fake=new Uint8Array(5000).fill(9);fake[0]=31;fake[1]=139;fake[2]=8;
+      const rg=await ocrDataCheck(good),rf=await ocrDataCheck(fake),rt=await ocrDataCheck(td),rz=await ocrDataCheck(new Uint8Array(10)),rc=await ocrDataCheck(cut),ro=await ocrDataCheck(other);
       ok('OCR: language data is checked before it is kept: a gzip file must unzip (a fake or a cut one is refused); a traineddata header passes as before',rg&&!rf&&!rc&&rt&&!rz,[rg,rf,rc,rt,rz]);
+      ok('OCR: a gzip of other data is refused: what it unzips to must start as a traineddata file does (a count of 1 to 64)',rg&&!ro,[rg,ro]);
     })());
   }
   const T0=wmTm(306,396,0,100,50,0.9,0.2),T9=wmTm(306,396,90,100,50,0.9,0.2);
