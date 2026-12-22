@@ -12,7 +12,7 @@
 - [x] failing-first: with src/streams.js and src/redact.js at 7850cfb, the section's rows R1 (both), R6, R2 (tall, moved) and R3 fail (6 of 7; the undo row passes in both, it is a guard); restored
 - [x] unit 1241 passed, server 64 passed
 - [x] file 09 by hand (check.mjs R1, my copy): 15 hits, 0 occurrences left; 4 of the 5 pages that lost a neighbouring word now keep it; page 1 loses one glyph of the neighbour (a drifted mark overlaps its first glyph by a third: the splice's own strict glyph test, as for Latin), its token 'هذه' becomes 'هذ'
-- [ ] browser parts 3, 2, 1 (logs v191-r1r-part*.log in the temp folder)
+- [x] browser parts 3 (586), 2 (935), 1 (640) passed, mode 3
 
 ## Where
 Browser rows: one section "v1.9.1 fix round 1, group R" before the Page clipboard anchor in tests/browser/smoke.js, fixtures from tests/browser/mk_r1r.py. Unit cases next to the csOps ones in tests/run_unit_tests.py. Scratch smoke file tests/browser/_v191-r1r.js is never committed (regenerate: see the task text).
