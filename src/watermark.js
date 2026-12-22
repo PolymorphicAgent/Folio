@@ -129,6 +129,16 @@ PdfWriter.prototype.wmOps=async function(pg,p,g,mode){
   const w=App.wm,v=p.view,d=dispSize(p),n=dispToNative(p,d.w/2,d.h/2),deg=(+w.rot||0)+rotOf(p),cx=n.x+v[0],cy=v[3]-n.y;
   const bm=mode==='above'?null:'Multiply',op=clamp(+w.opacity||0.25,0.02,1),txt0=(w.text||'').trim();
   /* text with pictures, gaps or characters that aren't drawn goes the text-object route, whose group carries the opacity and the blend itself (v1.4.1) */
+  /* text under an applied redaction is left out of the page (a clip would hide it but keep its text): its rotated box, as paint places it */
+  if(w.kind!=='image'&&txt0){
+    const MQ=redOut(p);
+    if(MQ.length){
+      const sz=WM.textSize(w,p),tw=Measure.w(txt0,{type:'text',font:w.font||'sans',tw:w.tw,bold:!!w.bold,size:1})*sz+sz*0.2,hh=sz*1.2,T=(-(+w.rot||0)-rotOf(p))*Math.PI/180,ct=Math.cos(T),st=Math.sin(T);
+      const q=[];
+      for(const [sx,sy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const a=sx*tw/2,b=sy*hh/2;q.push(n.x+a*ct-b*st,n.y+a*st+b*ct);}
+      if(MQ.some(m=>quadsHit(q,m))) return;
+    }
+  }
   let picR=false;
   if(w.kind!=='image'&&txt0){
     const us=picUnits(txt0,hasFor(null,PdfFonts.twinOf({font:w.font||'sans',tw:w.tw,bold:!!w.bold})));

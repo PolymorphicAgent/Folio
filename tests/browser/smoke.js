@@ -12945,6 +12945,120 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   const m95=await e90(()=>({open:!!document.querySelector('.dlg.fbk-dlg'),msg:document.querySelector('.fbk-msg')?.textContent,draft:__f.Prefs.get('fbDraft',null)?.text}));
   await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
+  /* ----- v1.9.1 wave 1, group E1: content streams and redaction (E1a an inline image's end, E1b a predictor, E1c ActualText, E1d header and watermark under a mark, E1e F3 in the Find field) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v9e1Mk=String.raw`import sys,zlib,pikepdf
+from pikepdf import Dictionary,Name,Stream
+out=sys.argv[1]
+P=pikepdf.Pdf.new()
+font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+def page(body,pred=False,props=None):
+    pg=P.add_blank_page(page_size=(612,792))
+    if pred:
+        body=body+b' '*((-len(body))%16)
+        rows=[body[i:i+16] for i in range(0,len(body),16)]
+        prev=bytes(16);raw=b''
+        for r in rows:
+            raw+=b'\x02'+bytes((a-b)&255 for a,b in zip(r,prev));prev=r
+        s=Stream(P,zlib.compress(raw));s['/Filter']=Name.FlateDecode;s['/DecodeParms']=Dictionary(Predictor=12,Columns=16)
+    else:
+        s=Stream(P,body)
+    res=Dictionary(Font=Dictionary(F1=font))
+    if props: res['/Properties']=props
+    pg.Contents=P.make_indirect(s);pg.Resources=res
+img=b'q 100 0 0 100 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G %s ID %s EI Q BT /F1 24 Tf 72 400 Td (%s) Tj ET BT /F1 24 Tf 72 300 Td (%s) Tj ET'
+page(img%(b'',b'\x01\x02\x03\x04',b'\xc9lise secret',b'Keep this'))
+page(b'q 100 0 0 100 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90 A0 B0>EI Q BT /F1 24 Tf 72 400 Td (Secret two) Tj ET BT /F1 24 Tf 72 300 Td (Keep two) Tj ET')
+page(b'BT /F1 24 Tf 72 400 Td (Secret words) Tj ET BT /F1 24 Tf 72 300 Td (Public text) Tj ET',pred=True)
+page(b'/Span <</ActualText (TOPSECRET42)>> BDC BT /F1 14 Tf 72 700 Td (TOPSECRET42) Tj ET EMC /Span /MC0 BDC BT /F1 14 Tf 72 600 Td (NAMEDSECRET77) Tj ET EMC /Span <</ActualText <FEFF0078005E0032>>> BDC BT /F1 14 Tf 72 500 Td (HEXFORMULA) Tj ET EMC BT /F1 14 Tf 72 300 Td (Other visible words) Tj ET',props=Dictionary(MC0=Dictionary(ActualText=pikepdf.String('NAMEDSECRET77'),MCID=0)))
+P.save(out)
+Q=pikepdf.Pdf.new()
+for t in ('Body one','Body two'):
+    pg=Q.add_blank_page(page_size=(612,792))
+    pg.Contents=Q.make_indirect(Stream(Q,('BT /F1 18 Tf 72 400 Td (%s) Tj ET'%t).encode()))
+    pg.Resources=Dictionary(Font=Dictionary(F1=Q.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica))))
+Q.save(sys.argv[2])
+`,v9e1Rd=String.raw`import sys,json,pikepdf,pypdfium2 as pd
+f=sys.argv[1];P=pikepdf.open(f);D=pd.PdfDocument(f);out=[]
+for i,pg in enumerate(P.pages):
+    c=pg.Contents;ss=list(c) if isinstance(c,pikepdf.Array) else [c]
+    body=b'\n'.join(s.read_bytes() for s in ss).decode('latin-1')
+    pr=pg.Resources.get('/Properties')
+    props={str(k):[str(x) for x in v.keys()] for k,v in pr.items()} if pr is not None else {}
+    im=D[i].render(scale=1).to_pil().convert('L')
+    box=lambda b:list(im.crop(tuple(b)).getextrema())
+    out.append({'text':D[i].get_textpage().get_text_range(),'body':body,'props':props,'public':box((60,470,330,500)),'mark':box((60,365,420,400))})
+print(json.dumps(out))
+`;
+  const v9e1A=path.join(D7,'v9e1-a.pdf'),v9e1C=path.join(D7,'v9e1-c.pdf');
+  PYX(['-c',v9e1Mk,v9e1A,v9e1C],{stdio:['ignore','pipe','pipe']});
+  const v9e1Read=f=>JSON.parse(PYX(['-c',v9e1Rd,f],{stdio:['ignore','pipe','pipe']}).toString());
+  const v9e1Open=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n);
+    await q.waitForTimeout(500);
+    return q;
+  };
+  const v9e1Save=async(q,name)=>{const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await q.waitForTimeout(200);return f;};
+  /* marks (page index, display x, y, w, h), applied for real */
+  const v9e1Apply=async(q,marks)=>{
+    await q.evaluate(m=>{const f=__f;f.History.push('Mark');m.forEach(([i,x,y,w,h],k)=>{const p=f.App.pages[i];p.objs.push({id:'v9e1m'+k,type:'redact',x,y,w,h,rot:0});f.objsChanged(p);});f.Redact.apply();},marks);
+    await q.waitForSelector('.dlg footer .btn.danger');await q.click('.dlg footer .btn.danger');
+    await q.waitForFunction(n=>__f.App.pages.reduce((k,p)=>k+p.objs.filter(o=>o.type==='redbox').length,0)>=n,marks.length,{timeout:30000});await q.waitForTimeout(500);
+  };
+  /* E1a, E1b, E1c: four pages, a mark over each secret line */
+  const v9e1P=await v9e1Open(v9e1A,4);
+  await v9e1Apply(v9e1P,[[0,60,365,360,36],[1,60,365,360,36],[2,60,365,360,36],[3,60,75,400,30],[3,60,175,400,30],[3,60,275,400,30]]);
+  const v9e1F=await v9e1Save(v9e1P,'v9e1-a-out.pdf'),v9e1R=v9e1Read(v9e1F);
+  ok('E1a: text after an inline image of raw bytes (a high byte in the next 37) is redacted: gone from pdfium’s text and the saved content, the unmarked line stays',v9e1R.length===4&&!/secret/i.test(v9e1R[0].text)&&!/lise secret/.test(v9e1R[0].body)&&/Keep this/.test(v9e1R[0].text),[v9e1R[0].text,v9e1R[0].body.slice(0,300)]);
+  ok('E1a: the same for an ASCIIHex inline image ending in >EI',!/Secret two/.test(v9e1R[1].text)&&!/Secret two/.test(v9e1R[1].body)&&/Keep two/.test(v9e1R[1].text),[v9e1R[1].text,v9e1R[1].body.slice(0,300)]);
+  ok('E1b: a page whose content is Flate with a PNG predictor, redacted, still renders (the unmarked line is drawn, the mark is black) and its marked text is gone',!/Secret words/.test(v9e1R[2].text)&&v9e1R[2].public[0]<120&&v9e1R[2].mark[1]<40&&!/Secret words/.test(v9e1R[2].body),[v9e1R[2].text,v9e1R[2].public,v9e1R[2].mark,v9e1R[2].body.slice(0,120)]);
+  ok('E1c: ActualText of a marked word (inline, named in /Properties, and a hex string as Folio’s own formulas write it) is out of the saved content, the unmarked line stays',!/TOPSECRET42|NAMEDSECRET77|FEFF0078005E0032|HEXFORMULA/.test(v9e1R[3].body)&&!/ActualText/.test(v9e1R[3].body+JSON.stringify(v9e1R[3].props))&&!/TOPSECRET42|NAMEDSECRET77|x\^2/.test(v9e1R[3].text)&&/Other visible words/.test(v9e1R[3].text),[v9e1R[3].body.slice(0,400),v9e1R[3].props,v9e1R[3].text]);
+  await v9e1P.close();
+  /* the same file with nothing marked keeps every page's content */
+  const v9e1N=await v9e1Open(v9e1A,4);
+  const v9e1Fn=await v9e1Save(v9e1N,'v9e1-a-plain.pdf'),v9e1Rn=v9e1Read(v9e1Fn);
+  ok('E1a, E1b: with nothing marked the pages keep their content (the inline images, the words after them, the predictor page)',v9e1Rn.length===4&&/BI/.test(v9e1Rn[0].body)&&/lise secret/.test(v9e1Rn[0].body)&&/Secret two/.test(v9e1Rn[1].body)&&/Secret words/.test(v9e1Rn[2].text)&&/Public text/.test(v9e1Rn[2].text)&&/TOPSECRET42/.test(v9e1Rn[3].body),[v9e1Rn.map(x=>x.text)]);
+  await v9e1N.close();
+  /* E1d: a header and a text watermark under a mark leave the saved page; the page without a mark keeps both */
+  const v9e1H=await v9e1Open(v9e1C,2);
+  await v9e1H.evaluate(()=>{const f=__f;f.History.push('Header and watermark');
+    f.App.hf={top:{l:'HDRSECRET client',c:'',r:''},bot:{l:'',c:'',r:''},size:10,font:'sans',margin:36,pages:'',start:1,bates:{prefix:'',start:1,digits:6}};
+    f.App.wm={kind:'text',text:'WMSECRET',font:'sans',bold:true,size:40,color:'#666666',asset:null,scale:0.5,opacity:0.25,rot:0,mode:'behind',pages:''};f.markDirty();});
+  await v9e1Apply(v9e1H,[[0,30,28,260,28],[0,150,360,320,70]]);
+  const v9e1Fh=v9e1Read(await v9e1Save(v9e1H,'v9e1-h-behind.pdf'));
+  ok('E1d: a header and a Behind text watermark under a mark are not in the saved page’s text; the unmarked page keeps both',!/HDRSECRET/.test(v9e1Fh[0].text)&&!/WMSECRET/.test(v9e1Fh[0].text)&&!/HDRSECRET|WMSECRET/.test(v9e1Fh[0].body)&&/HDRSECRET/.test(v9e1Fh[1].text)&&/WMSECRET/.test(v9e1Fh[1].text)&&/Body one/.test(v9e1Fh[0].text),[v9e1Fh.map(x=>x.text)]);
+  await v9e1H.evaluate(()=>{const f=__f;f.History.push('Watermark above');f.App.wm={...f.App.wm,mode:'above'};f.markDirty();});
+  const v9e1Fa=v9e1Read(await v9e1Save(v9e1H,'v9e1-h-above.pdf'));
+  ok('E1d: the same for an Above text watermark',!/WMSECRET/.test(v9e1Fa[0].text)&&/WMSECRET/.test(v9e1Fa[1].text)&&!/HDRSECRET/.test(v9e1Fa[0].text),[v9e1Fa.map(x=>x.text)]);
+  await v9e1H.close();
+  /* E1e: F3 and Ctrl+G in the Find field */
+  const v9e1K=await v9e1Open(path.join(D7,'test.pdf'),2);
+  const v9e1Kv=await v9e1K.evaluate(async()=>{
+    const f=__f,F=f.Find;F.open();F.inp.value='the';await F.run();
+    const odd=document.createElement('input');odd.id='v9e1odd';document.body.append(odd);
+    return {hits:F.hits.length,cur:F.cur,inFind:document.activeElement===F.inp};});
+  await v9e1K.evaluate(()=>{window.__v9e1seen=[];window.addEventListener('keydown',e=>window.__v9e1seen.push([e.key,e.defaultPrevented,__f.Find.cur]));});
+  await v9e1K.keyboard.press('F3');await v9e1K.waitForTimeout(150);
+  const v9e1S1=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  await v9e1K.keyboard.press('Control+g');await v9e1K.waitForTimeout(150);
+  const v9e1S2=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  await v9e1K.keyboard.press('Shift+F3');await v9e1K.waitForTimeout(150);
+  const v9e1S3=await v9e1K.evaluate(()=>({cur:__f.Find.cur}));
+  await v9e1K.keyboard.press('Control+Shift+g');await v9e1K.waitForTimeout(150);
+  const v9e1S4=await v9e1K.evaluate(()=>({cur:__f.Find.cur}));
+  await v9e1K.evaluate(()=>{document.getElementById('v9e1odd').focus();});
+  await v9e1K.keyboard.press('F3');await v9e1K.waitForTimeout(150);
+  const v9e1S5=await v9e1K.evaluate(()=>({cur:__f.Find.cur,seen:window.__v9e1seen.slice()}));
+  ok('E1e: with the focus in the Find field, F3 and Ctrl+G go to the next hit and the browser’s own find is prevented; Shift+F3 and Ctrl+Shift+G go back',v9e1Kv.hits>3&&v9e1Kv.inFind&&v9e1S1.cur===v9e1Kv.cur+1&&v9e1S1.seen[0]?.[1]===true&&v9e1S2.cur===v9e1Kv.cur+2&&v9e1S2.seen.some(x=>x[0]==='g'&&x[1]===true)&&v9e1S3.cur===v9e1Kv.cur+1&&v9e1S4.cur===v9e1Kv.cur,[v9e1Kv,v9e1S1,v9e1S2,v9e1S3,v9e1S4]);
+  ok('E1e: in another text field F3 is left to the browser (Find doesn’t move)',v9e1S5.cur===v9e1S4.cur&&v9e1S5.seen[v9e1S5.seen.length-1]?.[1]===false,v9e1S5);
+  await v9e1K.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

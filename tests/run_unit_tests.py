@@ -374,6 +374,19 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('csDropInk: BDC and nested marks count as ink',(()=>{const t='/Span <</A 1>> BDC\n'+T+' <</X 1>> BDC\n0 0 m 5 0 l 5 5 l f\nEMC\n0 0 m 7 0 l 7 7 l f\nEMC\n',o=csOps(t);return csDropInk(o,[mk(0,3,[0,0],[0,0,5,5])])?.length===4;})());
 }
 
+// --- v1.9.1 E1: inline images' ends, marked-content text
+{const T=' Q BT /F1 12 Tf 72 700 Td (r\xe9sum\xe9 text) Tj ET',names=t=>{const o=csOps(t);return o.map(x=>x.op).join(' ')+(o.bad?' BAD':'');};
+ ok('csOps: an inline image of raw bytes with a high byte after its EI still ends at EI (E1a)',names('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI'+T)==='q cm BI Q BT Tf Td Tj ET');
+ ok('csOps: an ASCIIHex inline image ending in >EI (no space) ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: an ASCII85 image ending in ~>EI, with a filter array, ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F [/A85 /Fl] ID 9jqo^~>EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: a > inside raw data of an unfiltered image is not an end',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: an inline image with no confirmed EI marks the result bad (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04'+T)==='q BI BAD'&&names('q BI /W 1 /H 1 ID')==='q BI BAD');
+ ok('csOps: an ordinary stream is not bad',csOps('q 1 0 0 1 0 0 cm Q').bad!==true);
+ const D=csDictWithout;
+ ok('csDictWithout: takes ActualText, Alt and E out of an inline dictionary and keeps the rest (E1c)',D('/Span <</MCID 3 /ActualText (TOP (secret) \\) x) /Lang (en) /Alt <FEFF0041> /E (E) >> BDC',['ActualText','Alt','E'])==='/Span <</MCID 3  /Lang (en)   >> BDC');
+ ok('csDictWithout: a value that is a dictionary or an array goes whole; nothing to remove is null',D('/Figure <</A <</Alt (x) /K [1 2]>> /Alt [(a) (b)] /B 1>> BDC',['Alt'])==='/Figure <</A <</Alt (x) /K [1 2]>>  /B 1>> BDC'&&D('/Span <</MCID 1>> BDC',['ActualText'])===null&&D('/Span BMC',['Alt'])===null);
+}
+
 // --- Chrome ink's gate (v1.3.2): recording a path and matching it to a removed stroke
 {const rec=(segs)=>{let r=null;for(const [k,x,y] of segs) r=crRecAdd(r,k,x,y);return r;};
  const sq=[['m',10,20],['l',50,20],['l',50,40],['l',10,40]];
