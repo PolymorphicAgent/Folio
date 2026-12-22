@@ -15586,7 +15586,7 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
   }
   /* ----- v1.9.1 wave 1, group H1: text recognition (a run keeps corrections and good pages; bad language data; a moved image; Stop; offline; straightening after the engine; focus) ----- */
   {
-    const v9h1S=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{if(window.__v9h1?.initFail){o.errorHandler?.(\'Error: bad data\');return new Promise(()=>{});}')
+    const v9h1S=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{if(window.__v9h1?.initFail){o.errorHandler?.(\'Error: Failed loading language\');return new Promise(()=>{});}')
       .replace('async recognize(img,opt,out){','async recognize(img,opt,out){const H=window.__v9h1;if(H){const c=++H.n;if(H.fail?.includes(c)) throw new Error(\'boom \'+c);if(H.hold) await H.hold;}');
     ok('H1 rows: the test stub got its hooks',v9h1S.includes('__v9h1?.initFail')&&v9h1S.includes('++H.n'));
     const v9h1Fake=Buffer.alloc(5000,9);v9h1Fake[0]=31;v9h1Fake[1]=139;v9h1Fake[2]=8;
@@ -15755,6 +15755,129 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     const g2=await qg.evaluate(()=>({h:__f.History.undo.length,n:__f.App.pages[0].objs.length,ocr:!!__f.App.pages[0].ocr?.lines?.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')}));
     ok('H1g: with the data there, the run still straightens the tilted scan first and reads it',g2.ocr&&/Straightened 1 page/i.test(g2.toast),g2);
     await qg.close();
+  }
+  /* ----- v1.9.1 fix round 1, group O: text recognition (the own-text check inside the page's try; recognized words that are gone; a second Straighten; a failed start ends its worker; bad data only for data errors; Stop during the start) ----- */
+  {
+    const v93oS=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{const H=window.__v93o;H.starts++;if(H.workers){const w=new Worker(URL.createObjectURL(new Blob([\'onmessage=()=>{}\'],{type:\'text/javascript\'})));const t=w.terminate.bind(w);w.terminate=()=>{w.__dead=true;t();};H.made.push(w);}if(H.slow) await new Promise(r=>setTimeout(r,H.slow));if(H.err){o.errorHandler?.(H.err);return new Promise(()=>{});}');
+    ok('v93o rows: the test stub got its hooks',v93oS.includes('H.starts++')&&v93oS.includes('H.made.push'));
+    const v93oZl=require('zlib'),v93oOther=v93oZl.gzipSync(Buffer.concat([Buffer.from([0x50,0x4b,3,4]),require('crypto').randomBytes(3000)]));
+    const v93oV={gz:'good'};
+    const v93oOpen=async(n)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v93o={starts:0,made:[],err:null,slow:0,workers:false};});
+      await q.route('**/tesseract.min.js',r=>r.fulfill({body:v93oS,contentType:'text/javascript'}));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',r=>v93oV.gz==='other'?r.fulfill({body:v93oOther,contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}):r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'pages.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      if(n) await q.evaluate(async n=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<n;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v93im'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}},n);
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v93oClear=q=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+    const v93oGo=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v93oToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent));
+    const v93oDlg=async(q,sel)=>{await q.waitForSelector(sel,{timeout:20000}).catch(()=>{});return q.evaluate(s=>document.querySelector(s)?.textContent||'',sel);};
+
+    /* O1: page 2's own-text check throws: pages 1 and 3 are read, one toast, page 2 failed */
+    const qa=await v93oOpen(0);
+    await qa.evaluate(()=>{const f=__f,P=f.App.pages,s=f.App.sources.get(P[1].src),g=s.pdf.getPage.bind(s.pdf),si=P[1].si;
+      for(const i of [0,1,2]) __fi.TextCache.delete(P[i].src+':'+P[i].si);
+      for(const i of [0,2]) __fi.TextCache.set(P[i].src+':'+P[i].si,{items:[]});
+      s.pdf.getPage=async k=>{const pg=await g(k);if(k===si+1&&s===f.App.sources.get(P[1].src)){const t=pg.getTextContent;pg.getTextContent=()=>{if(window.__v93oThrow) throw new Error('boom');return t.apply(pg,arguments);};}return pg;};
+      window.__v93oThrow=true;});
+    await v93oClear(qa);
+    await v93oGo(qa,[0,1,2],{all:false,straight:false});
+    const a0=await qa.evaluate(()=>({o:__f.App.pages.slice(0,3).map(p=>p.ocr?.lines?.length||0),on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('O1: a page whose own-text check throws costs only itself (checkbox off): pages 1 and 3 are read, one toast (the summary) says one page couldn’t be read',a0.o[0]>0&&a0.o[1]===0&&a0.o[2]>0&&!a0.on&&a0.toasts.length===1&&/1 page couldn’t be read/.test(a0.toasts[0])&&!/failed/i.test(a0.toasts[0]),a0);
+    await qa.close();
+
+    /* O2: the recognized words are gone (their image replaced): the page is read again with the checkbox off */
+    const qb=await v93oOpen(2);
+    await v93oGo(qb,[0],{all:false,straight:false});
+    const b0=await qb.evaluate(()=>({n:__f.App.pages[0].ocr?.lines?.length||0,live:__f.ocrLive(__f.App.pages[0]).length,calls:window.__ocrStub?.calls}));
+    await qb.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='v93im0');f.History.push('Replace image');p.objs.splice(p.objs.indexOf(o),1,{...o,id:'v93imNew'});f.objsChanged(p);});
+    const b1=await qb.evaluate(()=>({live:__f.ocrLive(__f.App.pages[0]).length,has:!!__f.App.pages[0].ocr?.lines?.length}));
+    await v93oClear(qb);
+    await v93oGo(qb,[0],{all:false,straight:false});
+    const b2=await qb.evaluate(()=>({calls:window.__ocrStub?.calls,live:__f.ocrLive(__f.App.pages[0]).length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    ok('O2: a page whose recognized words are all gone (image replaced) is read again with the checkbox off, not skipped as already recognized',b0.live>0&&b1.live===0&&b1.has&&b2.calls===b0.calls+1&&b2.live>0&&!/already/.test(b2.toasts.join(' ')),[b0,b1,b2]);
+    await qb.close();
+
+    /* O3: a second Straighten while one runs is refused, and clears nothing */
+    const qc=await v93oOpen(2);
+    await qc.click('#rail [data-group="ocr"]');
+    await qc.evaluate(()=>{window.__v93oHold=new Promise(r=>{window.__v93oRel=r;});const S=__fo.Straight,r0=S.run;S.run=async function(...a){await window.__v93oHold;return r0.apply(this,a);};});
+    await qc.click('#strip [data-act="ocrstraight"]');
+    await qc.waitForSelector('.dlg footer .btn.primary',{timeout:8000});
+    await qc.click('.dlg footer .btn.primary');
+    await qc.waitForFunction(()=>__fo.Straight.busy,null,{timeout:8000}).catch(()=>{});
+    await v93oClear(qc);
+    await qc.evaluate(()=>document.querySelector('#strip [data-act="ocrstraight"]').click());await qc.waitForTimeout(500);
+    const c0=await qc.evaluate(()=>({busy:__fo.Straight.busy,dlg:document.querySelectorAll('.dlg').length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    await v93oClear(qc);
+    await qc.evaluate(()=>{document.querySelectorAll('.dlg footer .btn').forEach(x=>{if(!x.classList.contains('primary')) x.click();});});await qc.waitForTimeout(300);
+    await v93oClear(qc);
+    await qc.evaluate(()=>document.querySelector('#strip [data-act="ocr"]').click());await qc.waitForTimeout(400);
+    const c1=await qc.evaluate(()=>({dlg:document.querySelectorAll('.dlg').length,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    await qc.evaluate(()=>{document.querySelectorAll('.dlg footer .btn').forEach(x=>{if(!x.classList.contains('primary')) x.click();});});
+    await qc.evaluate(()=>window.__v93oRel());
+    await qc.waitForFunction(()=>!__fo.Straight.busy,null,{timeout:15000}).catch(()=>{});
+    const c2=await qc.evaluate(()=>__fo.Straight.busy);
+    ok('O3: Straighten pages is refused while one straightening runs (a toast, no dialog, the first run’s busy flag stays), and Recognize text is refused too',c0.busy&&c0.dlg===0&&c0.toasts.some(t=>/Wait for straightening to finish/.test(t))&&c1.dlg===0&&c1.toasts.some(t=>/Wait for straightening to finish/.test(t))&&c2===false,[c0,c1,c2]);
+    await qc.close();
+
+    /* O4, O5: a failed start ends the Web Worker the engine created; bad data is blamed only for data errors */
+    const qd=await v93oOpen(1);
+    await qd.evaluate(()=>{window.__v93o.workers=true;window.__v93o.err='Error: Failed to fetch';});
+    let dRun=v93oGo(qd,[0],{all:true,straight:false});
+    const d0=await v93oDlg(qd,'.dlg .ocr-msg');
+    const d1=await qd.evaluate(async()=>({has:await __f.OcrData.has('eng'),made:window.__v93o.made.length,alive:window.__v93o.made.filter(w=>!w.__dead).length}));
+    await qd.locator('.dlg footer .btn').first().click();await dRun;
+    ok('O4: after a failed start no worker the engine created is left alive',d1.made>=1&&d1.alive===0,d1);
+    ok('O5: a start error that isn’t about the data (Failed to fetch) keeps the language data this run stored, and says nothing of removing it',d1.has&&/couldn’t start/.test(d0)&&!/removed/.test(d0),[d0,d1]);
+    await qd.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();window.__v93o.err='Error: Failed loading language';});
+    dRun=v93oGo(qd,[0],{all:true,straight:false});
+    const d2=await v93oDlg(qd,'.dlg .ocr-msg');
+    const d3=await qd.evaluate(async()=>({has:await __f.OcrData.has('eng'),alive:window.__v93o.made.filter(w=>!w.__dead).length}));
+    await qd.locator('.dlg footer .btn').first().click();await dRun;
+    ok('O5: a start error about the data (Failed loading language) removes the file this run stored, and the message’s first sentence ends with a period before the added one',!d3.has&&/Failed loading language\. Folio removed the language file/.test(d2)&&d3.alive===0,[d2,d3]);
+    /* a gzip of other data is refused when it is added in the language dialog */
+    v93oV.gz='other';
+    await qd.evaluate(async()=>{await __f.OcrData.del('eng');await __f.Ocr.end();window.__v93o.err=null;});
+    dRun=v93oGo(qd,[0],{all:true,straight:false});
+    await qd.waitForSelector('.dlg .ocr-data',{timeout:20000}).catch(()=>{});
+    const d4=await qd.evaluate(()=>!!document.querySelector('.dlg .ocr-data'));
+    await v93oClear(qd);
+    if(d4){const [fc]=await Promise.all([qd.waitForEvent('filechooser'),qd.locator('.dlg footer .btn.primary').click()]);
+      await fc.setFiles({name:'eng.traineddata.gz',mimeType:'application/gzip',buffer:v93oOther});}
+    await qd.waitForTimeout(800);
+    const d5=await qd.evaluate(async()=>({ask:!!document.querySelector('.dlg .ocr-data'),has:await __f.OcrData.has('eng'),toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+    if(d5.ask) await qd.locator('.dlg footer .btn').first().click();
+    await dRun;
+    v93oV.gz='good';
+    ok('O4: a gzip of other data, downloaded or added in the language dialog, is refused (the dialog stays, nothing is kept)',d4&&d5.ask&&!d5.has&&d5.toasts.some(t=>/isn’t Tesseract language data/.test(t)),[d4,d5]);
+    await qd.close();
+
+    /* O6: Stop during the engine's start ends the run at once; the next run takes up that same start */
+    const qe=await v93oOpen(1);
+    await qe.evaluate(async()=>{await __f.OcrData.put('eng',new Uint8Array([24,0,0,0,...new Uint8Array(2000)]));window.__v93o.slow=5000;});
+    const eRun=v93oGo(qe,[0],{all:true,straight:false});
+    await qe.waitForFunction(()=>window.__v93o.starts>=1&&/Starting the OCR engine/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+    await v93oClear(qe);
+    const e0=Date.now();
+    await qe.evaluate(()=>document.querySelector('.ocr-run button').click());
+    await qe.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:4000}).catch(()=>{});
+    const eMs=Date.now()-e0,e1=await qe.evaluate(()=>({on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),starts:window.__v93o.starts}));
+    await eRun;
+    await v93oClear(qe);
+    await v93oGo(qe,[0],{all:true,straight:false});
+    const e2=await qe.evaluate(()=>({starts:window.__v93o.starts,n:__f.App.pages[0].ocr?.lines?.length||0,alive:window.__v93o.made.length}));
+    ok('O6: Stop while the engine starts ends the run within a second (the start goes on in the background)',e1.starts===1&&!e1.on&&eMs<1500&&e1.toasts.some(t=>/Stopped/.test(t)),[e1,eMs]);
+    ok('O6: the next run uses that same start (one start in total) and reads the page',e2.starts===1&&e2.n>0,e2);
+    await qe.close();
   }
   /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
   {
