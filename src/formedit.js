@@ -60,7 +60,7 @@ const FormTake={
       let mine=null;
       for(const {q,g} of L){
         const ns=q.fdup||'';
-        if(!as.has(ns)){const n=ns||otherLive(name,src)?dupName(name,taken):name;as.set(ns,n);taken.add(n);}
+        if(!as.has(ns)){const n=ns||otherLive(name,src)||sameName(name).length?dupName(name,taken):name;as.set(ns,n);taken.add(n);}
         const o=this.obj(q,g,as.get(ns));
         q.objs.push(o);pages.add(q);
         if(q===p&&g===f) mine=o;

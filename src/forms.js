@@ -55,14 +55,16 @@ ObjTypes.field={
       const v=el.closest('#pages>.pw')?._v,o=v?.p.objs.find(x=>x.id===el.dataset.oid);
       if(!o) return;
       if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();FormFill.edit(v.p,o,el);}
-      else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();e.stopPropagation();FormFill.next(v.p,o,e.shiftKey?-1:1);}
+      else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){if(FormFill.next(v.p,o,e.shiftKey?-1:1)){e.preventDefault();e.stopPropagation();}}
     });
     return el;
   },
   paint(o,el,v){
     place(el,o);
     el.dataset.kind=o.kind;el.classList.toggle('ro',!!o.ro);
-    el._o=o;ffAccess(el,o);
+    el._o=o;
+    if(v&&Viewer.views.get(v.p.id)===v) ffAccess(el,o);
+    else for(const a of ['tabindex','role','aria-label','aria-checked']) el.removeAttribute(a);/* thumbnails and the Organize grid draw copies: not tab stops */
     /* A signature or initials field that already holds one (its center inside the field) drops its hint */
     const signed=(o.kind==='sig'||o.kind==='init')&&!!v?.p?.objs.some(x=>x.sig&&Math.abs(x.x+x.w/2-(o.x+o.w/2))<o.w/2&&Math.abs(x.y+x.h/2-(o.y+o.h/2))<o.h/2);
     const k=JSON.stringify([o.kind,o.name,o.value,o.on,o.bd,o.bg,o.color,o.size,o.align,o.font,o.opts,o.w,o.h,o.x,o.y,signed]);
@@ -124,7 +126,7 @@ const FormFill={
       e.stopPropagation();
       if(e.key==='Escape'){e.preventDefault();end(false);$('#desk').focus({preventScroll:true});}
       else if(e.key==='Enter'&&o.kind==='text'){e.preventDefault();end(true);this.next(p,o,1);}
-      else if(e.key==='Tab'){e.preventDefault();end(true);this.next(p,o,e.shiftKey?-1:1);}
+      else if(e.key==='Tab'){end(true);if(this.next(p,o,e.shiftKey?-1:1)) e.preventDefault();else keepFocus(el);}
     });
     for(const t of ['pointerdown','dblclick','contextmenu']) inp.addEventListener(t,e=>e.stopPropagation());
     inp.focus({preventScroll:true});
@@ -135,10 +137,11 @@ const FormFill={
     const all=[];
     App.pages.forEach(q=>{for(const x of q.objs.filter(x=>x.type==='field'&&!x.ro).sort((a,b)=>a.y-b.y||a.x-b.x)) all.push({q,x});});
     const at=all.findIndex(e=>e.x===o),n=all[at+dir];
-    if(at<0||!n) return;
+    if(at<0||!n) return false;
     const go=()=>{const el=viewOf(n.q)?.omap?.get(n.x.id);if(!el) return;if(FF_KEYED[n.x.kind]) el.focus({preventScroll:true});else this.edit(n.q,n.x,el);};
     if(n.q===p) go();
     else{goToPage(App.pages.indexOf(n.q),{y:Math.max(0,n.x.y-80)});requestAnimationFrame(()=>requestAnimationFrame(go));}
+    return true;
   }
 };
 

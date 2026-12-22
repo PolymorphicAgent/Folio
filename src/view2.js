@@ -95,8 +95,12 @@ const DocPanel={
       row('PDF producer',info.Producer);
       row('Security',src.password!=null?'Password to open':src.encrypted?'Restricted by the author':'None');
       row('Fast web view',info.IsLinearized?'Yes':'No');
-      if(info.IsXFAPresent) row('Forms','XFA form (not supported)');
-      else if(info.IsAcroFormPresent) row('Forms','Fillable fields');
+      /* Added when the check finishes: fillable fields (a hybrid form too), or XFA with nothing to fill, or no row */
+      if(info.IsXFAPresent||info.IsAcroFormPresent) hasFillable(src).then(ok=>{
+        const t=ok?'Fillable fields':info.IsXFAPresent?'XFA form (not supported)':null;
+        if(!t||dl.querySelector('[data-forms]')) return;
+        const a=h('dt',null,'Forms'),b=h('dd',null,t);a.dataset.forms='1';dl.append(a,b);
+      }).catch(()=>{});
       if(App.sources.size>1) row('Combined from',plural(App.sources.size,'file'));
       sigSigned(src).then(v=>{if(v&&dl.isConnected!==false&&!dl.querySelector('[data-sig]')){const a=h('dt',null,'Digital signature'),b=h('dd',null,'Yes (not valid in changed copies)');a.dataset.sig='1';dl.append(a,b);}}).catch(()=>{});
     }else row('File','Not saved yet');
