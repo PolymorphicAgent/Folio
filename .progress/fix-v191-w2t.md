@@ -39,7 +39,7 @@ Residuals found by the first runs and fixed:
 - WebKit (PDF.js 3): part 1 554 / 0; part 2 882 / 1; part 3 368 / 5. Total 1804 passed / 6 failed. Remaining failures are Folio bugs fixed by group U on the merge, not harness:
   - U8 (W2-48): "edit colours: replacing the first i of a highlighted word" gives #404000 in WebKit (thinBlack runs only for em<12, compares with white).
   - U6 (W3-79): clicking a thumb leaves focus on BODY in WebKit (a thumb is a button): 5 rows of Page clipboard step 2 (sidebar: click a thumb Ctrl+C Ctrl+V; a second Ctrl+V; a Tab or arrow to another thumb; text selected earlier; the same paste with the page stamp).
-- Chromium PDF.js 3 (whole): 2095 passed / 0 failed. Chromium PDF.js 5: see the result.
+- Chromium PDF.js 3 (whole): 2095 passed / 0 failed. Chromium PDF.js 5 (whole): 2094 passed / 0 failed (math feedback.js row skipped, mode 3 only).
 - Protect timing in WebKit: Out.make with an AES-256 open password on a blank page 145 ms (Chromium 125 ms); Unlock (permissions key of an AES-256 file) took 4.8 s in WebKit under load; the "about 15 s" of the classification was the whole Protect section (library skipped on WebKit now).
 - Firefox p2 before the T9 fix: 880/4 then 888/1 then 889/0.
 
