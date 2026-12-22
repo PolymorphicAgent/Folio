@@ -272,10 +272,14 @@ const TeHover={
   hide(){if(this.el) this.el.hidden=true;}
 };
 const noTextHinted=new Set();
-/* r: where the person pressed or dragged, a point or a box in page units; over vertical text the hint says so */
+/* r: where the person pressed or dragged, a point or a box in page units; over vertical text the hint says so
+   (the wrappers of noTextHint in pdfimages.js and streams.js take only the page, so this one stands in front of them) */
 const vertOver=(m,r)=>!!m?.vbox?.some(b=>r.x<=b.x+b.w&&r.x+(r.w||0)>=b.x&&r.y<=b.y+b.h&&r.y+(r.h||0)>=b.y);
-function noTextHint(p,r){
-  if(r&&vertOver(TextModel.peek(p),r)){toast("Vertical text can't be edited.",{ms:4500});return;}
+function noTextAt(p,r){
+  if(vertOver(TextModel.peek(p),r)){toast("Vertical text can't be edited.",{ms:4500});return;}
+  noTextHint(p);
+}
+function noTextHint(p){
   if(noTextHinted.has(p.id)) return;
   noTextHinted.add(p.id);
   toast('No editable text there. On scanned pages, cover text with Whiteout and use Add text instead.',{ms:6500});
@@ -316,7 +320,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
       const used=usedLines(p);
       if(!br){
         const l=lineAt(m,hit,used);
-        if(!l){noTextHint(p,hit);return;}
+        if(!l){noTextAt(p,hit);return;}
         editRuns(p,v,[[l]],{x:hit.x,y:hit.y});
         return;
       }
@@ -328,7 +332,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
         const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
         return Math.min(...xs)<nX&&Math.max(...xs)>nx&&Math.min(...ys)<nY&&Math.max(...ys)>ny;
       });
-      if(!picked.length){noTextHint(p,{x:nx,y:ny,w:nX-nx,h:nY-ny});return;}
+      if(!picked.length){noTextAt(p,{x:nx,y:ny,w:nX-nx,h:nY-ny});return;}
       editRuns(p,v,runsOf(picked),null);
     },()=>box?.remove());
   }

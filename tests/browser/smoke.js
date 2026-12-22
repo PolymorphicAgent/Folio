@@ -11396,6 +11396,126 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const dopR2=dopQ((await dopDl('dop-raw2.pdf')).f);
   ok('unfiltered pictures: a second Balanced pass over the result changes no picture (the same sizes, filters and bytes)',dopOn==='dop-raw.pdf'&&(dopR1.imgs||[]).length===2&&(dopR2.imgs||[]).map(dopK2).sort().join()===(dopR1.imgs||[]).map(dopK2).sort().join(),[dopOn,(dopR1.imgs||[]).map(dopK2),(dopR2.imgs||[]).map(dopK2)]);
   await dop2.close();
+  /* ----- v1.9.1 wave 2, group U: smaller fixes (U1 the fill toast and XFA, U2 vertical text, U3 dir auto, U4 straightening count, U5 sortable cache, U6 thumb focus, U7 many outlines) ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v92uStub=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8');
+    const v92uOpen=async(file,o={})=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      if(o.ocr){await q.route('**/tesseract.min.js',r=>r.fulfill({body:v92uStub,contentType:'text/javascript'}));
+        await q.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));}
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+      return q;
+    };
+    const v92uToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    /* U1: only a field a person can fill counts; an XFA-only form says what it is */
+    const v92uT={};
+    for(const f of ['xfaonly','zerow','signed','hybrid','plainform']){const q=await v92uOpen(f+'.pdf');await q.waitForTimeout(900);v92uT[f]=await v92uToasts(q);await q.close();}
+    const FILL=/form you can fill in/,XFA=/This is an XFA form: Folio shows only its placeholder page and can.t fill it\./;
+    ok('U1: an XFA-only form opens with the XFA notice and no fill toast',XFA.test(v92uT.xfaonly)&&!FILL.test(v92uT.xfaonly),v92uT.xfaonly);
+    ok('U1: a widget with a zero-size rectangle does not make the fill toast',!FILL.test(v92uT.zerow)&&!XFA.test(v92uT.zerow),v92uT.zerow);
+    ok('U1: a read-only signature field that is signed does not make the fill toast',!FILL.test(v92uT.signed),v92uT.signed);
+    ok('U1: a hybrid form (fields and XFA) and a plain form get the fill toast, and no XFA notice',FILL.test(v92uT.hybrid)&&!XFA.test(v92uT.hybrid)&&FILL.test(v92uT.plainform)&&!XFA.test(v92uT.plainform),[v92uT.hybrid,v92uT.plainform]);
+
+    /* U2: vertical text says what it can't do, and the page's model records it */
+    {
+      const q=await v92uOpen('vert.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const m=await q.evaluate(async()=>{const p=__f.App.pages[0],t=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,v=t.vbox?.[0];
+        return {vert:t.vert,n:t.vbox?.length,lines:t.lines.map(l=>l.text),pt:v?[r.left+(v.x+v.w/2)*z,r.top+(v.y+v.h/2)*z]:null,hz:t.lines[0]?[r.left+(t.lines[0].ux0+10)*z,r.top+(t.lines[0].uy-4)*z]:null,box:v};});
+      ok('U2: the page model records vertical text left out (vert and vbox) and keeps the horizontal line',m.vert===true&&m.n===1&&m.lines.length===1&&/Horizontal/.test(m.lines[0]),m);
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__fF.noTextHinted?.clear?.();});
+      const press=async()=>{await q.mouse.move(...m.pt);await q.mouse.down();await q.mouse.move(m.pt[0]+6,m.pt[1]+30,{steps:4});await q.mouse.up();await q.waitForTimeout(250);};
+      await q.evaluate(()=>__f.setGroup('edit'));await q.waitForTimeout(150);
+      await pickTool(q,'edittext');await clear();await press();
+      const t1=await v92uToasts(q);
+      ok('U2: Edit text over vertical text says it can’t be edited',/Vertical text can.t be edited\./.test(t1),t1);
+      const tm={};
+      for(const id of ['highlight','underline','strike','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await press();tm[id]=await v92uToasts(q);
+      }
+      const bad=Object.entries(tm).filter(([k,v])=>!/Vertical text can.t be marked as text\. Use Mark area to redact it\./.test(v));
+      ok('U2: Highlight, Underline, Strikethrough and Mark text over vertical text say so',bad.length===0,tm);
+      await q.close();
+    }
+
+    /* U3: the editor's box follows the text's own direction */
+    {
+      const q=await v92uOpen('test.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      await q.evaluate(()=>__f.setGroup('edit'));await q.waitForTimeout(150);await pickTool(q,'edittext');
+      const L=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines[0];return [r.left+(l.ux0+(l.ux1-l.ux0)/2)*z,r.top+(l.uy-0.3*l.size)*z];});
+      await q.mouse.click(...L);await q.waitForSelector('textarea.tx-edit',{timeout:5000}).catch(()=>{});
+      const d=await q.evaluate(()=>document.querySelector('textarea.tx-edit')?.getAttribute('dir'));
+      ok('U3: the text editor’s textarea has dir="auto"',d==='auto',d);
+      await q.close();
+    }
+
+    /* U4: straightening counts its pages */
+    {
+      const q=await v92uOpen('pages.pdf',{ocr:true});
+      await q.evaluate(async()=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        for(let k=0;k<3;k++){f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v92uim'+k,type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(k,0,p);f.Pages.done(p.id);}
+        window.__v92uN=[];const n0=__fF.OcrRun.note;__fF.OcrRun.note=function(s,...r){window.__v92uN.push(String(s));return n0.call(this,s,...r);};});
+      await q.waitForTimeout(300);
+      await q.evaluate(()=>__fF.OcrRun.go([0,1,2].map(i=>__f.App.pages[i]),'eng',{all:false,straight:true}));
+      const notes=await q.evaluate(()=>window.__v92uN);
+      ok('U4: the straightening step says which page it is on',[1,2,3].every(k=>notes.includes(`Straightening page ${k} of 3…`)),notes);
+      await q.close();
+    }
+
+    /* U5: the grid's drag reads the cards' rectangles once, not on every move; the drop lands where it did */
+    {
+      const q=await v92uOpen('big2000.pdf');await q.waitForTimeout(500);
+      await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(1500);
+      const c0=await q.evaluate(()=>{const r=document.querySelectorAll('#org .og-card')[0].getBoundingClientRect(),r5=document.querySelectorAll('#org .og-card')[7].getBoundingClientRect();return {a:[r.left+r.width/2,r.top+r.height/2],t:[r5.left+r5.width*0.25,r5.top+r5.height/2],n:document.querySelectorAll('#org .og-card').length};});
+      await q.evaluate(()=>{window.__v92uG=0;window.__v92uLT=[];const g0=Element.prototype.getBoundingClientRect;Element.prototype.getBoundingClientRect=function(){window.__v92uG++;return g0.call(this);};
+        try{new PerformanceObserver(l=>{for(const e of l.getEntries()) window.__v92uLT.push(e.duration);}).observe({entryTypes:['longtask']});}catch(e){}});
+      await q.mouse.move(...c0.a);await q.mouse.down();
+      await q.mouse.move(c0.a[0]+30,c0.a[1]+10,{steps:3});
+      await q.evaluate(()=>{window.__v92uG=0;});
+      for(let i=1;i<=40;i++) await q.mouse.move(c0.a[0]+(c0.t[0]-c0.a[0])*i/40,c0.a[1]+(c0.t[1]-c0.a[1])*i/40);
+      const rd=await q.evaluate(()=>({g:window.__v92uG,lt:Math.max(0,...window.__v92uLT)}));
+      await q.mouse.up();await q.waitForTimeout(600);
+      const ord=await q.evaluate(()=>__f.App.pages.slice(0,9).map(p=>p.si+1).join());
+      ok('U5: 40 pointer moves over a 2,000-page grid read few rectangles (the cards are cached, not read on every move)',c0.n>50&&rd.g<400,[c0.n,rd]);
+      ok('U5: the drop lands in the same place (page 1 moved before page 8) and no task over 700 ms ran during the drag',ord==='2,3,4,5,6,7,1,8,9'&&rd.lt<700,[ord,rd]);
+      await q.close();
+    }
+
+    /* U6: a thumb click that doesn't focus the button (Safari) still gives it the focus, without scrolling the sidebar */
+    {
+      const q=await v92uOpen('pages.pdf');await q.waitForTimeout(600);
+      const r=await q.evaluate(()=>{const th=document.querySelectorAll('#thumbs .thumb'),b=th[3],sc=document.querySelector('#tp-pages'),t0=sc.scrollTop;document.activeElement?.blur?.();
+        const f0=HTMLElement.prototype.focus,calls=[];HTMLElement.prototype.focus=function(o){calls.push([this===b,o&&o.preventScroll]);return f0.call(this,o);};
+        b.click();HTMLElement.prototype.focus=f0;return {on:document.activeElement===b,calls};});
+      ok('U6: a click on a sidebar thumb that the browser didn’t focus puts the focus on the thumb, with preventScroll',r.on&&r.calls.some(c=>c[0]&&c[1]===true),r);
+      await q.close();
+    }
+
+    /* U7: 2,000 selected objects: one outline per object where it belongs, and the redraw is quick */
+    {
+      const q=await v92uOpen('test.pdf');await q.waitForTimeout(500);
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      await q.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add');for(let i=0;i<2000;i++) p.objs.push({id:'v92uo'+i,type:'shape',shape:'rect',fill:'#3366aa',x:20+(i%50)*10,y:20+Math.floor(i/50)*10,w:8,h:8,rot:0});__f.objsChanged(p);});
+      await q.waitForTimeout(800);
+      const raf2=()=>q.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      const sel=await q.evaluate(async()=>{const p=__f.App.pages[0],t0=performance.now();__f.Sel.set(p.id,p.objs.filter(o=>o.id.startsWith('v92uo')).map(o=>o.id));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const ms=performance.now()-t0,v=__f.Viewer.views.get(p.id),w=v.wrap,z=__f.App.z,os=[...document.querySelectorAll('.so-o')];
+        const chk=[0,777,1999].map(i=>{const o=p.objs.find(x=>x.id==='v92uo'+i),e=os[i];if(!e) return null;const cx=w.offsetLeft+w.offsetWidth/2+(o.x+o.w/2-p.w/2)*z,cy=w.offsetTop+w.offsetHeight/2+(o.y+o.h/2-p.h/2)*z;return [parseFloat(e.style.left)-(cx-o.w*z/2),parseFloat(e.style.top)-(cy-o.h*z/2),parseFloat(e.style.width)-o.w*z];});
+        return {ms,n:os.length,chk};});
+      const ms2=await q.evaluate(async()=>{const p=__f.App.pages[0],t0=performance.now();__f.History.push('Nudge');for(const o of p.objs) if(o.id.startsWith('v92uo')) o.x+=1;__f.objsChanged(p);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return performance.now()-t0;});
+      ok('U7: selecting 2,000 objects draws one outline each, placed as deskPt places them',sel.n===2000&&sel.chk.every(c=>c&&c.every(x=>Math.abs(x)<0.01)),sel);
+      ok('U7: selecting 2,000 objects, and a nudge of all of them, each take under 1.5 s',sel.ms<1500&&ms2<1500,[sel.ms,ms2]);
+      await q.close();
+    }
+  }
+
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop3=await b.newPage({viewport:{width:1400,height:900}});dop3.on('pageerror',e=>errs.push(e.message));
