@@ -187,6 +187,13 @@ App.fields={};
   History.snap=label=>({...snap0(label),fields:JSON.stringify(App.fields)});
   History.restore=s=>{App.fields=s.fields?JSON.parse(s.fields):{};rest0(s);};
 }
+/* Tab out of a text editor at either end of the field order: the focus goes to the field's own element, and the browser's Tab goes on from there */
+function keepFocus(el){
+  const own=el.hasAttribute('tabindex');
+  if(!own) el.setAttribute('tabindex','-1');
+  el.focus({preventScroll:true});
+  if(!own) el.addEventListener('blur',()=>el.removeAttribute('tabindex'),{once:true});
+}
 const FieldModel={
   cache:new Map(),busy:new Map(),
   get(p){
@@ -260,7 +267,7 @@ const Fields={
         el.addEventListener('keydown',e=>{
           if(e.target!==el||el._ed||App.group==='forms') return;
           if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();this.edit(v.p,el);}
-          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){e.preventDefault();e.stopPropagation();this.next(v.p,f,e.shiftKey?-1:1);}
+          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){if(this.next(v.p,f,e.shiftKey?-1:1)){e.preventDefault();e.stopPropagation();}}
         });
         L.append(el);
       }
@@ -320,7 +327,7 @@ const Fields={
       e.stopPropagation();
       if(e.key==='Escape'){e.preventDefault();end(false);$('#desk').focus({preventScroll:true});}
       else if(e.key==='Enter'&&!f.multi&&f.t==='text'){e.preventDefault();end(true);this.next(p,f,1);}
-      else if(e.key==='Tab'){e.preventDefault();end(true);this.next(p,f,e.shiftKey?-1:1);}
+      else if(e.key==='Tab'){end(true);if(this.next(p,f,e.shiftKey?-1:1)) e.preventDefault();else keepFocus(el);}
     });
     for(const t of ['pointerdown','dblclick','contextmenu']) inp.addEventListener(t,e=>e.stopPropagation());
     inp.focus({preventScroll:true});
@@ -343,11 +350,12 @@ const Fields={
     const all=[],G=goneIds();
     App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice'||g.t==='check'||g.t==='radio'||g.t==='sig')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
     const at=all.findIndex(x=>x.q===p&&x.g===f),n=all[at+dir];
-    if(at<0||!n) return;
+    if(at<0||!n) return false;
     const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(!el) return;if(n.g.t==='check'||n.g.t==='radio'||n.g.t==='sig') el.focus({preventScroll:true});else this.edit(n.q,el);};
     /* Same page: open it right away, so keys typed straight after Tab land in it */
     if(n.q===p) go();
     else{goToPage(n.i,{y:Math.max(0,n.g.y-80)});requestAnimationFrame(()=>requestAnimationFrame(go));}
+    return true;
   }
 };
 FieldModel.peek=p=>p.src!=null?FieldModel.cache.get(p.src+':'+p.si)||null:null;
@@ -359,27 +367,35 @@ bus.on('restore',()=>{for(const v of Viewer.views.values()) Fields.sync(v);});
 bus.on('reset',()=>{App.fields={};FieldModel.cache.clear();FieldModel.busy.clear();});
 /* Whether the file has a signature's marker (a /ByteRange): a signature field in it is already signed */
 const bytesHave=(b,s)=>{const n=s.length,c0=s.charCodeAt(0);for(let i=0,e=b.length-n;i<=e;i++){if(b[i]!==c0) continue;let k=1;while(k<n&&b[i+k]===s.charCodeAt(k)) k++;if(k===n) return true;}return false;};
-/* A field a person can fill: a visible box, not read-only, and not a signature in a file that carries signatures */
-const FILLABLE_SCAN=300;
-async function hasFillable(src){
-  let signed=null;
-  const n=Math.min(src.pages.length,FILLABLE_SCAN);
-  for(let i=0;i<n;i++){
-    const m=await FieldModel.get({src:src.id,si:i,view:src.pages[i].view});
-    for(const f of m?.fields||[]){
-      if(f.ro||!(f.w>0&&f.h>0)) continue;
-      if(f.t==='sig'){if(signed==null) signed=bytesHave(src.bytes,'/ByteRange');if(signed) continue;}
-      return true;
+/* Whether a person can fill something in: from PDF.js's field objects, so a long file costs no page scans. A visible, editable text field, check box, radio button or list with a box;
+   a signature field counts only in a file with no signature marker (a /ByteRange), and then its page's FieldModel decides (size and read-only). Push buttons don't count. */
+const FILL_TYPES=new Set(['text','checkbox','radiobutton','combobox','listbox']);
+async function hasFillable(src,fo){
+  if(src.fillable!=null) return src.fillable;
+  fo??=await src.pdf.getFieldObjects();
+  let ok=false;const sigPages=new Set();
+  for(const L of Object.values(fo||{})) for(const f of L||[]){
+    if(f.type==='signature'){sigPages.add(f.page);continue;}
+    if(!FILL_TYPES.has(f.type)||f.editable===false||f.hidden||!Array.isArray(f.rect)) continue;
+    if(Math.abs(f.rect[2]-f.rect[0])>0&&Math.abs(f.rect[3]-f.rect[1])>0){ok=true;break;}
+  }
+  if(!ok&&sigPages.size&&!bytesHave(src.bytes,'/ByteRange')){
+    for(const i of sigPages){
+      const pg=src.pages[i];
+      if(!pg) continue;
+      const m=await FieldModel.get({src:src.id,si:i,view:pg.view});
+      if(m?.fields.some(f=>f.t==='sig'&&!f.ro&&f.w>0&&f.h>0)){ok=true;break;}
     }
   }
-  return src.pages.length>n;/* a long file: assume it has some */
+  src.fillable=ok;/* only a completed check is kept */
+  return ok;
 }
 bus.on('doc',async()=>{
   if(App.resumed) return;
   try{
     const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects(),has=!!fo&&Object.keys(fo).length>0;
     if(!src) return;
-    const fill=has&&await hasFillable(src);
+    const fill=has&&await hasFillable(src,fo);
     if(fill){if(App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});}
     else if(src.meta?.info?.IsXFAPresent) toast("This is an XFA form: Folio shows only its placeholder page and can't fill it.");
   }catch(e){}
@@ -396,11 +412,31 @@ const Sigs={
     const L=this.all().filter(x=>x.url!==s.url);
     L.push(s);
     while(L.filter(x=>x.kind===s.kind).length>4) L.splice(L.findIndex(x=>x.kind===s.kind),1);
-    if(s.url.length>SIG_KEEP_MAX||!Prefs.set('sigs',L)){toast('This signature is too large to keep on this device.');return false;}
+    if(s.url.length>SIG_KEEP_MAX){toast('This signature is too large to keep on this device.');return false;}
+    if(!Prefs.set('sigs',L)){toast('This device’s storage for Folio is full, so the signature wasn’t kept.');return false;}
     return true;
   },
-  remove(url){Prefs.set('sigs',this.all().filter(x=>x.url!==url));}
+  remove(url){Prefs.set('sigs',this.all().filter(x=>x.url!==url));},
+  /* Signatures kept before v1.9.1 can be several MB: once at boot they are re-encoded at the kept size; one that fails stays as it is */
+  async shrink(){
+    const L=this.all();
+    if(!L.some(s=>s.url.length>SIG_KEEP_MAX)) return false;
+    let any=false;
+    for(let i=0;i<L.length;i++){
+      const s=L[i];
+      if(s.url.length<=SIG_KEEP_MAX) continue;
+      try{
+        const im=new Image();im.src=s.url;await im.decode();
+        const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);
+        const k=sigKeepCopy(c,s.kind);
+        if(k&&k.url.length<s.url.length){L[i]={...s,url:k.url,w:k.w,h:k.h};any=true;}
+      }catch(e){}
+    }
+    if(any) Prefs.set('sigs',L);
+    return any;
+  }
 };
+setTimeout(()=>{Sigs.shrink().catch(()=>{});},2000);
 function trimCanvas(c,pad=6){
   const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;
   let x1=W,y1=H,x2=-1,y2=-1;

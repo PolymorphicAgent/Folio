@@ -11943,8 +11943,14 @@ make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
     const v92uToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
     /* U1: only a field a person can fill counts; an XFA-only form says what it is */
     const v92uT={};
-    for(const f of ['xfaonly','zerow','signed','hybrid','plainform']){const q=await v92uOpen(f+'.pdf');await q.waitForTimeout(900);v92uT[f]=await v92uToasts(q);await q.close();}
     const FILL=/form you can fill in/,XFA=/This is an XFA form: Folio shows only its placeholder page and can.t fill it\./;
+    /* the positive rows wait for their toast (10 s); the negative ones first wait for the field check to finish (it marks the source), then 300 ms */
+    for(const f of ['xfaonly','zerow','signed','hybrid','plainform']){
+      const q=await v92uOpen(f+'.pdf');
+      if(f==='zerow'||f==='signed'){await q.waitForFunction(()=>[...__f.App.sources.values()][0]?.fillable!=null,null,{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);}
+      else await q.waitForFunction(x=>[...document.querySelectorAll('.toast')].some(t=>x.test(t.textContent)),f==='xfaonly'?XFA:FILL,{timeout:10000}).catch(()=>{});
+      v92uT[f]=await v92uToasts(q);await q.close();
+    }
     ok('U1: an XFA-only form opens with the XFA notice and no fill toast',XFA.test(v92uT.xfaonly)&&!FILL.test(v92uT.xfaonly),v92uT.xfaonly);
     ok('U1: a widget with a zero-size rectangle does not make the fill toast',!FILL.test(v92uT.zerow)&&!XFA.test(v92uT.zerow),v92uT.zerow);
     ok('U1: a read-only signature field that is signed does not make the fill toast',!FILL.test(v92uT.signed),v92uT.signed);
@@ -15011,7 +15017,7 @@ p.save(d+'/v9g-cm.pdf')
       Storage.prototype.setItem=function(){throw new Error('quota');};
       try{r=f.Sigs.add({kind:'sig',url:'data:image/png;base64,AAAA',w:10,h:10,at:Date.now()});}catch(x){err=String(x);}finally{Storage.prototype.setItem=o;}
       return {err,r,n:f.Sigs.all().length-n0,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())};});
-    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/too large to keep on this device/.test(k2.toast[0]),k2);
+    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/storage for Folio is full, so the signature wasn.t kept/.test(k2.toast[0]),k2);
     await e(()=>{__f.Prefs.set('sigs',[]);});
     await q.close();
   }
@@ -15139,6 +15145,165 @@ p.save(d+'/v9g-cm.pdf')
     await e(()=>{window.__v9gD=__f.MeasureT.dialog();});await q.waitForSelector('.dlg',{timeout:4000});
     await q.fill('.dlg .ms-dlg input[aria-label="Length it stands for"]','7');await q.click('.dlg footer .btn.primary');await q.waitForTimeout(300);
     ok('Apply with a change still sets the scale as one undo step',await e(()=>__f.History.undo.length)===h0+1&&await e(()=>__f.App.mscale.rv===7),await e(()=>[__f.History.undo.length,__f.App.mscale]));
+    await q.close();
+  }
+  }
+  /* ----- v1.9.1 fix round 1, group G: forms and Fill & Sign (G1 Tab at the ends, G2 a taken field's name, G3 thumbnails, G4 the fill toast and the Forms row, G5 kept signatures) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v93gD=path.join(D7,'v93g');fs.mkdirSync(v93gD,{recursive:true});
+  PYX([path.join(__dirname,'mk_r1g.py'),v93gD]);
+  const v93gOpen=async(file,o={})=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(o.init) await q.evaluate(o.init);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v93gD,file));
+    await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    return q;
+  };
+  const v93gToasts=q=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+  const v93gOut=q=>q.evaluate(()=>{const a=document.activeElement;return {tag:a?.tagName,cls:a?.className?.toString().slice(0,40),inField:!!a?.closest?.('.pf,.ob-field'),body:a===document.body};});
+
+  /* G1: Tab at either end of the field order is not trapped */
+  {
+    const q=await v93gOpen('g-checks.pdf');
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForTimeout(500);
+    await q.waitForSelector('#pages .pf[tabindex]');
+    const pick=(nm)=>q.evaluate(nm=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name===nm);el.focus();return document.activeElement===el;},nm);
+    ok('G1: set-up, a PDF form of two check boxes is reachable by focus',await pick('last')&&await pick('first'));
+    await pick('first');await q.keyboard.press('Tab');
+    const mid=await q.evaluate(()=>document.activeElement.dataset?.name);
+    ok('G1: Tab on a check box still moves to the next field',mid==='last',mid);
+    await q.keyboard.press('Tab');
+    const e1=await v93gOut(q);
+    ok('G1: Tab from the last check box of the PDF leaves the field layer',!e1.inField,e1);
+    await pick('first');await q.keyboard.press('Shift+Tab');
+    const e2=await v93gOut(q);
+    ok('G1: Shift+Tab from the first check box of the PDF leaves the field layer',!e2.inField,e2);
+    await q.close();
+  }
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v93a',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'},{id:'v93b',type:'field',kind:'check',name:'Own2',on:'Yes',value:'Off',x:100,y:140,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.setGroup('sign');});
+    await q.waitForSelector('#pages .ob-field[tabindex]');
+    const pick=id=>q.evaluate(id=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).omap.get(id);el.focus();return document.activeElement===el;},id);
+    await pick('v93a');await q.keyboard.press('Tab');
+    const mid=await q.evaluate(()=>document.activeElement.dataset?.oid);
+    ok('G1: Tab on Folio’s own check box moves to the next one',mid==='v93b',mid);
+    await q.keyboard.press('Tab');const e1=await v93gOut(q);
+    ok('G1: Tab from the last of Folio’s own check boxes leaves the field layer',!e1.inField,e1);
+    await pick('v93a');await q.keyboard.press('Shift+Tab');const e2=await v93gOut(q);
+    ok('G1: Shift+Tab from the first of Folio’s own check boxes leaves the field layer',!e2.inField,e2);
+    await q.close();
+  }
+  {
+    const q=await v93gOpen('g-textonly.pdf');
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf-text');
+    await q.click('#pages .pf-text');await q.waitForSelector('#pages .pf-text input');
+    await q.keyboard.press('Tab');await q.waitForTimeout(200);
+    const e1=await v93gOut(q);
+    ok('G1: Tab from the last text field ends the edit and leaves the focus on the field, not on the page body',!e1.body&&(await q.evaluate(()=>!document.querySelector('#pages .pf-text input'))),e1);
+    await q.close();
+  }
+
+  /* G2: taking a PDF field whose name a field object of yours has gives the two their own names, and the download has both values */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(async()=>{
+      const f=__f,p=f.App.pages[0];
+      p.objs.push({id:'v93m',type:'field',kind:'text',name:'Text1',value:'Mine',x:100,y:100,w:160,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);
+      const bb=await (await fetch('v93g/g-formb.pdf')).arrayBuffer();await f.insertPdf(new File([bb],'g-formb.pdf',{type:'application/pdf'}),1);
+    });
+    await q.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:20000});await q.waitForTimeout(800);
+    const r=await q.evaluate(async()=>{
+      const f=__f,p=f.App.pages[1],m=await f.FieldModel.get(p);
+      f.setGroup('forms');
+      const now0=__fi.FormTake.now;__fi.FormTake.now=()=>{__fi.FormTake.now=now0;return null;};
+      __fi.Hooks.pdfField({clientX:0,clientY:0},p,m.fields.find(x=>x.name==='Text1'));
+      for(let i=0;i<60&&!(f.App.clean.gone||[]).some(g=>g.field);i++) await new Promise(r=>setTimeout(r,100));
+      __fi.FormTake.now=now0;
+      return f.App.pages.flatMap(x=>x.objs.filter(o=>o.type==='field').map(o=>[o.name,o.value]));
+    });
+    ok('G2: the taken PDF field gets a name of its own beside your Text1',r.length===2&&new Set(r.map(x=>x[0])).size===2&&r.some(x=>x[0]==='Text1'&&x[1]==='Mine')&&r.some(x=>x[0]!=='Text1'&&x[1]==='Bob'),r);
+    const dp=q.waitForEvent('download',{timeout:30000});await q.keyboard.press('Control+e');
+    await q.locator('.dlg footer button:has-text("Save anyway")').click({timeout:4000}).catch(()=>{});
+    const d=await dp;const fp=path.join(v93gD,'g2-out.pdf');await d.saveAs(fp);
+    const flds=JSON.parse(PYX(['-c',`import pikepdf,json,sys
+q=pikepdf.open(sys.argv[1])
+print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.AcroForm.Fields)))`,fp]).toString().trim());
+    ok('G2: the download has two fields, with both values',flds.length===2&&flds.some(x=>x[1]==='Mine')&&flds.some(x=>x[1]==='Bob')&&flds[0][0]!==flds[1][0],flds);
+    await q.close();
+  }
+
+  /* G3: field objects drawn in thumbnails and the Organize grid are not tab stops */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v93c',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.setGroup('sign');});
+    await q.waitForSelector('#pages .ob-field[tabindex]');await q.waitForTimeout(600);
+    const c1=await q.evaluate(()=>({thumbs:document.querySelectorAll('#thumbs .ob-field').length,thumbTab:document.querySelectorAll('#thumbs .ob-field[tabindex]').length,thumbRole:document.querySelectorAll('#thumbs .ob-field[role]').length,main:document.querySelectorAll('#pages .ob-field[tabindex]').length}));
+    ok('G3: in Fill & Sign the thumbnails draw the field but it has no tab stop or role, while the page’s own does',c1.thumbs>0&&c1.thumbTab===0&&c1.thumbRole===0&&c1.main===1,c1);
+    await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(700);
+    const c2=await q.evaluate(()=>({n:[...document.querySelectorAll('.ob-field')].filter(e=>!e.closest('#pages')).length,tab:[...document.querySelectorAll('.ob-field[tabindex]')].filter(e=>!e.closest('#pages')).length}));
+    ok('G3: in the Organize grid no field object is a tab stop',c2.n>0&&c2.tab===0,c2);
+    await q.close();
+  }
+
+  /* G4: the fill toast and the Forms row come from PDF.js's field objects, with no page limit */
+  {
+    const formsRow=q=>q.evaluate(()=>{const t=[...document.querySelectorAll('dt')].find(d=>d.textContent==='Forms');return t?t.nextElementSibling?.textContent:null;});
+    const done=q=>q.waitForFunction(()=>[...__f.App.sources.values()][0]?.fillable!=null,null,{timeout:30000});
+    const FILL=/form you can fill in/;
+    {
+      const q=await v93gOpen('g-longsigned.pdf');await done(q).catch(()=>{});await q.waitForTimeout(500);
+      const t=await v93gToasts(q),row=await formsRow(q);
+      ok('G4: a 310-page file whose only field is a signed signature has no fill toast and no Forms row',!FILL.test(t)&&row===null,[t,row]);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-long305.pdf');
+      await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/form you can fill in/.test(t.textContent)),null,{timeout:30000}).catch(()=>{});
+      const t=await v93gToasts(q),row=await formsRow(q);
+      ok('G4: a 310-page file with a text field only on page 305 gets the fill toast and the Forms row',FILL.test(t)&&row==='Fillable fields',[t,row]);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-hybrid.pdf');await done(q).catch(()=>{});await q.waitForTimeout(300);
+      const row=await formsRow(q);
+      ok('G4: a hybrid form (fields and XFA) says Fillable fields',row==='Fillable fields',row);
+      await q.close();
+    }
+    {
+      const q=await v93gOpen('g-xfaonly.pdf');
+      await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/XFA form/.test(t.textContent)),null,{timeout:15000}).catch(()=>{});
+      await q.waitForFunction(()=>[...document.querySelectorAll('dt')].some(d=>d.textContent==='Forms'),null,{timeout:10000}).catch(()=>{});
+      const row=await formsRow(q);
+      ok('G4: an XFA-only form says XFA form (not supported)',row==='XFA form (not supported)',row);
+      await q.close();
+    }
+  }
+
+  /* G5: kept signatures that are over the cap are re-encoded; a full storage gets its own toast */
+  {
+    const q=await v93gOpen('g-plain.pdf');
+    const big=await q.evaluate(async()=>{
+      const c=document.createElement('canvas');c.width=c.height=1400;const x=c.getContext('2d');
+      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble: black strokes at random */
+      x.lineWidth=2;for(let k=0;k<60;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      const url=c.toDataURL('image/png');
+      __f.Prefs.set('sigs',[{kind:'sig',url,w:1400,h:1400,at:1}]);
+      return url.length;
+    });
+    const after=await q.evaluate(async()=>{await __f.Sigs.shrink();const L=__f.Sigs.all();return {n:L.length,len:L[0]?.url.length,w:L[0]?.w};});
+    ok('G5: a kept signature of over the cap is under the cap after the shrink pass',big>450000&&big<4000000&&after.n===1&&after.len<400000&&after.w<=800,[big,after]);
+    const st=await q.evaluate(()=>{
+      const p0=__f.Prefs.set;__f.Prefs.set=()=>false;
+      const c=document.createElement('canvas');c.width=60;c.height=20;c.getContext('2d').fillRect(2,2,40,10);
+      const r=__f.Sigs.add({kind:'sig',url:c.toDataURL('image/png'),w:60,h:20,at:2});
+      __f.Prefs.set=p0;return {r,t:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};
+    });
+    ok('G5: with the storage full, a small signature gets the storage toast',st.r===false&&/storage for Folio is full/.test(st.t)&&!/too large/.test(st.t),st);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
     await q.close();
   }
   }
