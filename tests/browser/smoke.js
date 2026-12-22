@@ -12857,11 +12857,12 @@ p=pikepdf.open(d+'/test.pdf');p.save(d+'/noprint.pdf',encryption=pikepdf.Encrypt
     const v9aM2=await v9aE(()=>({menu:!!document.querySelector('.menu'),pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
     /* ...and the Pen's options popover */
     await v9aPf.click('#rail [data-group="comment"]');await pickTool(v9aPf,'pen');await v9aPf.keyboard.press('p');await v9aPf.waitForSelector('.pop');
+    await v9aE(()=>{window.__v9aAnc=__f.ToolOpts.cur?.anchor;});
     await v9aPf.keyboard.press('Shift+?');await v9aPf.waitForSelector('.dlg');await v9aPf.waitForTimeout(150);
     const v9aP=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
     await v9aPf.keyboard.press('Escape');await v9aPf.waitForTimeout(200);
-    const v9aP2=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length}));
-    ok('a shortcut that opens a dialog closes the open menu or tool-options popover first: one Escape leaves neither (v1.9.1 A3)',!v9aM.menu&&v9aM.dlg===1&&!v9aM2.menu&&v9aM2.dlg===0&&!v9aP.pop&&v9aP.dlg===1&&!v9aP2.pop&&v9aP2.dlg===0,[v9aM,v9aM2,v9aP,v9aP2]);
+    const v9aP2=await v9aE(()=>({pop:!!document.querySelector('.pop'),dlg:__f.Dialog.stack.length,onPen:!!window.__v9aAnc&&window.__v9aAnc.isConnected&&document.activeElement===window.__v9aAnc}));
+    ok('a shortcut that opens a dialog closes the open menu or tool-options popover first: one Escape leaves neither (v1.9.1 A3)',!v9aM.menu&&v9aM.dlg===1&&!v9aM2.menu&&v9aM2.dlg===0&&!v9aP.pop&&v9aP.dlg===1&&!v9aP2.pop&&v9aP2.dlg===0&&v9aP2.onPen,[v9aM,v9aM2,v9aP,v9aP2]);
     /* A6: the shortcut sheet */
     const v9aS=await v9aE(()=>{const rows=__f.Help.sections().flatMap(([t,r])=>r.map(x=>[t,x[0],x[1].join('|')]));return {rows:rows.map(r=>r[1]+' '+r[2]),more:rows.filter(r=>r[0]==='More').map(r=>r[1]+' '+r[2])};});
     const v9aHas=re=>v9aS.rows.some(r=>re.test(r));
@@ -12987,8 +12988,6 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   ok('the page box goes to page 4 of that file: it is in view sideways and drawn',v9b2b.cur===3&&v9b2b.inH&&v9b2b.canvas,v9b2b);
   await v9be(()=>{const d=document.querySelector('#desk');d.scrollLeft=0;});
   await v9bOpen('v9b-five.pdf');
-  const v9b2c=await v9be(()=>{const d=document.querySelector('#desk');__f.goToPage(3);return {sl:d.scrollLeft};});
-  ok('a one-column document never moves sideways when going to a page',v9b2c.sl===0,v9b2c);
   /* B3, B4: the sidebar and the pager (five pages) */
   await v9be(()=>__f.goToPage(0));await v9bw(200);
   if(!(await v9be(()=>document.querySelector('#app').classList.contains('side-on')))){await v9bp.click('#top [data-act="sidebar"]').catch(()=>{});await v9bw(300);}
@@ -13028,6 +13027,115 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   await v9be(()=>{HTMLCanvasElement.prototype.getContext=window.__v9bGC;});
   await v9bp.close();
   }
+  /* ----- v1.9.1 fix round 1, group K: the pager's focus in a two-page document, a dialog opened from a popover, a page narrower than the desk, the drag's cache after a resize ----- */
+  {
+    PYX([path.join(__dirname,'mk_r1k.py'),D7]);
+    const v93kPrefs=[];
+    const v93kOpen=async(file,vw,vh)=>{
+      const q=await b.newPage({viewport:{width:vw||1400,height:vh||900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      await q.evaluate(()=>{__f.Lib.setAuto(false);});
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:30000});await q.waitForTimeout(500);
+      return q;
+    };
+    /* K1: the pager's focus hand-off in a two-page document */
+    {
+      const q=await v93kOpen('v93k-two.pdf');
+      const on=()=>q.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName,pv:document.querySelector('[data-act="prev"]').disabled,nx:document.querySelector('[data-act="next"]').disabled}));
+      await q.evaluate(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});await q.waitForTimeout(200);
+      await q.keyboard.press('Enter');await q.waitForTimeout(300);
+      const k1a=await on();
+      await q.keyboard.press('Enter');await q.waitForTimeout(300);
+      const k1b=await on();
+      ok('K1: two pages, Next from page 1: the focus is on Previous, which is enabled',k1a.cur===1&&k1a.on==='prev'&&!k1a.pv&&k1a.nx,k1a);
+      ok('K1: two pages, Previous from page 2: the focus is on Next, which is enabled',k1b.cur===0&&k1b.on==='next'&&!k1b.nx&&k1b.pv,k1b);
+      await q.close();
+      const q5=await v93kOpen('v9b-five.pdf');
+      await q5.evaluate(()=>{__f.goToPage(4);document.querySelector('[data-act="prev"]').focus();});await q5.waitForTimeout(200);
+      await q5.keyboard.press('Home');await q5.waitForTimeout(300);
+      const k1c=await q5.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName,pv:document.querySelector('[data-act="prev"]').disabled}));
+      await q5.evaluate(()=>{__f.goToPage(0);document.querySelector('[data-act="next"]').focus();});await q5.waitForTimeout(200);
+      await q5.keyboard.press('End');await q5.waitForTimeout(300);
+      const k1d=await q5.evaluate(()=>({cur:__f.App.cur,on:document.activeElement?.dataset?.act||document.activeElement?.id||document.activeElement?.tagName}));
+      ok('K1: five pages, Home with Previous focused (from page 5): the focus is on Next; End with Next focused (from page 1): on Previous',k1c.cur===0&&k1c.on==='next'&&k1c.pv&&k1d.cur===4&&k1d.on==='prev',[k1c,k1d]);
+      await q5.close();
+    }
+    /* K2: a dialog opened from a popover gives the focus back to the popover's anchor */
+    {
+      const q=await v93kOpen('v93k-two.pdf');
+      await q.click('#rail [data-group="comment"]');await pickTool(q,'pen');await q.keyboard.press('p');await q.waitForSelector('.pop');
+      await q.evaluate(()=>{window.__v93kA=__f.ToolOpts.cur.anchor;});
+      await q.keyboard.press('Shift+?');await q.waitForSelector('.dlg');await q.waitForTimeout(150);
+      await q.keyboard.press('Escape');await q.waitForTimeout(250);
+      const k2a=await q.evaluate(()=>({pen:document.activeElement===window.__v93kA&&window.__v93kA.isConnected,tool:window.__v93kA.dataset.tool||window.__v93kA.className,on:document.activeElement.tagName,pop:!!document.querySelector('.pop')}));
+      ok('K2: the Pen’s options, P, ?, Escape: the focus is on the Pen button',k2a.pen&&!k2a.pop,k2a);
+      await q.evaluate(()=>{const a=document.querySelector('#top [data-act="open"]'),b1=document.createElement('button');b1.textContent='one';window.__v93kB=a;__fi.Pop.open(a,[b1]);});
+      await q.waitForSelector('.pop');
+      const inPop=await q.evaluate(()=>document.activeElement.closest('.pop')!==null);
+      await q.keyboard.press('Control+,');await q.waitForSelector('.dlg');await q.waitForTimeout(150);
+      await q.keyboard.press('Escape');await q.waitForTimeout(250);
+      const k2b=await q.evaluate(()=>({anc:document.activeElement===window.__v93kB,on:document.activeElement.tagName,pop:!!document.querySelector('.pop')}));
+      ok('K2: a generic popover, Ctrl+, then Escape: the focus is on the popover’s anchor',inPop&&k2b.anc&&!k2b.pop,[inPop,k2b]);
+      await q.close();
+    }
+    /* K3: a page narrower than the desk is brought wholly into view; the 40 px rule stays for a wider page */
+    {
+      const q=await v93kOpen('v93k-mix.pdf');
+      const whole=i=>q.evaluate(i=>{const d=document.querySelector('#desk').getBoundingClientRect(),r=__f.Viewer.views.get(__f.App.pages[i].id).wrap.getBoundingClientRect();return {i,l:r.left-d.left,r:d.right-r.right,sl:document.querySelector('#desk').scrollLeft,w:r.width,dw:d.width,ok:r.left>=d.left-1&&r.right<=d.right+1};},i);
+      const k3a=await whole(0);
+      await q.fill('#pg-in','4');await q.press('#pg-in','Enter');await q.waitForTimeout(600);
+      const k3b=await whole(3);
+      await q.fill('#pg-in','1');await q.press('#pg-in','Enter');await q.waitForTimeout(600);
+      const k3c=await whole(0);
+      ok('K3: letter, letter, A2, letter at 1400 px: page 1 is wholly in the desk after opening, and after the page box goes to 4 and back to 1',k3a.ok&&k3b.ok&&k3c.ok,[k3a,k3b,k3c]);
+      await q.close();
+    }
+    {
+      const q=await v93kOpen('v9b-wide.pdf');
+      const st=i=>q.evaluate(i=>{const d=document.querySelector('#desk'),v=__f.Viewer.views.get(__f.App.pages[i].id);return {sl:d.scrollLeft,l:v.wrap.offsetLeft,w:v.wrap.offsetWidth,dw:d.clientWidth,sw:d.scrollWidth};},i);
+      /* a narrow page wholly in view at a scrollLeft above 0 */
+      let m=await st(2);
+      await q.evaluate(m=>{document.querySelector('#desk').scrollLeft=Math.max(1,Math.min(m.l-10,m.sw-m.dw));},m);await q.waitForTimeout(200);
+      m=await st(2);
+      await q.evaluate(()=>__f.goToPage(2));await q.waitForTimeout(500);
+      const k3d=await st(2);
+      ok('K3: a narrow page wholly in view at a scrollLeft above 0: going to it leaves scrollLeft unchanged',m.sl>0&&m.l>=m.sl&&m.l+m.w<=m.sl+m.dw&&Math.abs(k3d.sl-m.sl)<2,[m,k3d]);
+      /* the wide page with 40 px or more in view */
+      let wd=await st(1);
+      await q.evaluate(wd=>{document.querySelector('#desk').scrollLeft=Math.max(0,wd.l+wd.w-200);},wd);await q.waitForTimeout(200);
+      wd=await st(1);
+      await q.evaluate(()=>__f.goToPage(1));await q.waitForTimeout(500);
+      const k3e=await st(1);
+      ok('K3: a wide page with 40 px or more in view: going to it leaves scrollLeft unchanged',wd.w>wd.dw&&Math.abs(k3e.sl-wd.sl)<2,[wd,k3e]);
+      /* a page wholly out of view moves (the control) */
+      const wo=await st(2);
+      await q.evaluate(wo=>{document.querySelector('#desk').scrollLeft=0;},wo);await q.waitForTimeout(200);
+      const wo1=await st(2);
+      await q.evaluate(()=>__f.goToPage(2));await q.waitForTimeout(500);
+      const k3f=await st(2);
+      ok('K3: a narrow page wholly out of view moves into view',wo1.l>=wo1.sl+wo1.dw&&k3f.sl>wo1.sl+1&&wo1.l>=k3f.sl&&wo1.l+wo1.w<=k3f.sl+k3f.dw+1,[wo1,k3f]);
+      await q.close();
+    }
+    /* K4: a window resize during a drag in Organize: the drop lands beside the card under the pointer */
+    {
+      const q=await v93kOpen('v93k-30.pdf',1800,1700);
+      await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(1500);
+      const cr=i=>q.evaluate(i=>{const r=document.querySelectorAll('#org .og-card')[i].getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,r.left+r.width*0.2,r.height];},i);
+      const a=await cr(0);
+      await q.mouse.move(a[0],a[1]);await q.mouse.down();
+      await q.mouse.move(a[0]+30,a[1]+12,{steps:4});await q.waitForTimeout(100);
+      await q.setViewportSize({width:1100,height:1700});await q.waitForTimeout(800);
+      const t=await cr(10);
+      await q.mouse.move(t[2],t[1],{steps:6});await q.waitForTimeout(100);
+      await q.mouse.up();await q.waitForTimeout(600);
+      const ord=await q.evaluate(()=>__f.App.pages.slice(0,13).map(p=>p.si+1).join());
+      ok('K4: a resize in the middle of a drag: page 1 dropped beside card 11 lands before page 11',ord==='2,3,4,5,6,7,8,9,10,1,11,12,13',ord);
+      await q.close();
+    }
+  }
+
   /* ----- v1.9.0: Folio served by server/feedback.js (its headers), with a formula (M20; mode 3 only: feedback.js serves .mjs as octet-stream) ----- */
   if(MJNET&&PDFJS3){
     const mxsFs=require('fs'),mxsSpawn=require('child_process').spawn;
