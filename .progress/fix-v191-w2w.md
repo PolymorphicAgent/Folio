@@ -7,7 +7,7 @@
 - [x] W2 code (save.js `dedupeDoc`, called in build just before `sweepDoc`)
 - [x] W3 code (save.js build loop yields by time, 60 ms, not every 4th page)
 - [x] W4 code (optimize.js: doNames, Type3 charproc check, formGet and the page walk honour ops.bad)
-- [ ] browser section "v1.9.1 wave 2, group W" in tests/browser/smoke.js (before the anchor "Stage 7 part 6a: password protection")
+- [x] browser section "v1.9.1 wave 2, group W" in tests/browser/smoke.js (15 rows, all pass; at bc89fa4 the W1, W2, W3 and W4 rows fail)
 - [ ] each row seen to fail without its fix
 - [ ] FOLIO_PART=1,2,3 mode 3; whole suite mode 5
 

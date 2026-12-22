@@ -11105,8 +11105,9 @@ print(json.dumps(out))
   };
   /* the writer's bytes of the document as it is now, into a file; ms: how long the build took */
   const v92wBuild=async(q,name)=>{
-    const r=await q.evaluate(async()=>{const t0=performance.now(),r=await __f.Out.build(__f.App.pages,'Saving'),ms=performance.now()-t0;let s='';const u=r.bytes;for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {b64:btoa(s),ms};});
-    const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,ms:r.ms,size:fs.statSync(f).size};
+    const r=await q.evaluate(async()=>{const st=window.setTimeout;let nt=0;window.setTimeout=function(...a){nt++;return st.apply(window,a);};/* the waits the build asks for (timers) */
+      let t0=performance.now(),r,ms;try{r=await __f.Out.build(__f.App.pages,'Saving');ms=performance.now()-t0;}finally{window.setTimeout=st;}let s='';const u=r.bytes;for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {b64:btoa(s),ms,nt};});
+    const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,ms:r.ms,nt:r.nt,size:fs.statSync(f).size};
   };
   const v92wSave=async(q,name)=>{const [dl]=await Promise.all([q.waitForEvent('download',{timeout:60000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await q.waitForTimeout(200);return f;};
   /* W1: a PDF picture taken out, then nudged, turned, resized; the page's own stream comes back each time */
@@ -11166,7 +11167,7 @@ print(json.dumps(out))
   const v92wL=await v92wOpen(v92wFiles[3],1600);
   await v92wL.evaluate(()=>__f.Pages.rotate([__f.App.pages[799]],90));
   const v92wLb=await v92wBuild(v92wL,'v92w-d1.pdf'),v92wLr=v92wRead(v92wLb.f,'0,799,1599');
-  ok('W3: 1,600 plain pages with one turned are saved in under 20 s (about 4 s here; every 4th page waiting for a paint took 30 s)',v92wLb.ms<20000,v92wLb.ms);
+  ok('W3: 1,600 plain pages with one turned are saved in under 20 s, and the build waits for the browser (a timer) at most every 60 ms (about 135 timers in all here), not every 4th page (561, which took 30 s on a busy machine)',v92wLb.ms<20000&&v92wLb.nt<300,[v92wLb.ms,v92wLb.nt]);
   ok('W3: the saved file has all 1,600 pages, the turned one turned, and the text of pages 1, 800 and 1,600',JSON.parse(PYX(['-c','import sys,pikepdf,json;P=pikepdf.open(sys.argv[1]);print(json.dumps([len(P.pages),[i for i,p in enumerate(P.pages) if int(p.get("/Rotate",0))==90]]))',v92wLb.f],{stdio:['ignore','pipe','pipe']}).toString()).join('|')==='1600|799'&&/Page number 1\b/.test(v92wLr[0].text)&&/Page number 800\b/.test(v92wLr[1].text)&&/Page number 1600\b/.test(v92wLr[2].text)&&v92wLr[1].rot===90,[v92wLr.map(r=>[r.text,r.rot])]);
   await v92wL.close();
   /* W4: Balanced and a page whose inline image can't be followed */
