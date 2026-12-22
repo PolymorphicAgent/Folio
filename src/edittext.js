@@ -209,6 +209,7 @@ function keptKeys(p,m){
 }
 /* The rebuild itself (one undo step): the cover widened to the whole line, the kept text put back around the edit's own.
    o is the edit; l its line (the model's). Returns false when nothing was kept or the line can't be rebuilt. */
+let unkeepPre=0;/* the length of the kept start the last rebuild put in front of the edit's text (a caret into the old text moves by it) */
 function unkeepEdit(p,m,l,o){
   if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
   const pt=p.objs.find(q=>q.type==='patch'&&q.lines?.length===1&&q.lines[0]===l.key),C=pt&&lineChars(m,l);
@@ -219,18 +220,24 @@ function unkeepEdit(p,m,l,o){
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
   Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
   delete pt.ci;
+  unkeepPre=pre.length;
   o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;delete o.kl;
   const Lt=layoutText(o);
   Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
   objsChanged(p);
   return true;
 }
-/* Any way into an edit of a kept line (the Select tool, a double click, the comments tool) goes through here (editAt, text.js):
-   a second session on the middle text alone would let the new text overlap the kept glyphs. */
-function unkeepForEdit(p,o){
-  if(!o||o.type!=='text'||!o.patch||p.src==null) return false;
-  const m=TextModel.peek(p),pt=p.objs.find(q=>q.id===o.patch);
-  if(!m||!pt||pt.lines?.length!==1) return false;
+/* Every session on an edit of a kept line (TextEdit.start, text.js: the Select tool, a double click, Enter and F2, the bar and
+   the menu, the Edit text and the comments tools) rebuilds the line first, after its lock and already-open checks: a second
+   session on the middle text alone would let the new text overprint the kept glyphs. Returns true when it rebuilt the line
+   (unkeepPre is then the kept start's length), 'load' when the page's text model isn't loaded yet (the caller loads it and
+   starts again), false otherwise (also for a locked object or one being edited). */
+function unkeepForEdit(p,o,loaded){
+  if(!o||o.type!=='text'||!o.patch||p.src==null||o.locked||TextEdit.on?.o===o) return false;
+  const pt=p.objs.find(q=>q.id===o.patch);
+  if(!pt||pt.lines?.length!==1) return false;
+  const m=TextModel.peek(p);
+  if(!m) return !loaded&&(pt.ci||o.kl)?'load':false;
   const l=m.lines.find(x=>x.key===pt.lines[0]);
   if(!l||!(pt.ci||o.kl||pt.w<lineRect(l).w-0.5)) return false;
   return unkeepEdit(p,m,l,o);
@@ -348,7 +355,11 @@ Promise.resolve().then(()=>{
       if(e.button===0&&hit&&hit.p.src!=null){
         const m=TextModel.peek(hit.p);
         if(m?.vert&&vertOver(m,hit)&&!charAt(m.items,{x:hit.x,y:hit.y},0.8)){
-          e.preventDefault();toast("Vertical text can't be marked as text. Use Mark area to redact it.",{ms:4500});return;
+          if(id==='underline'||id==='strike'){e.preventDefault();toast(id==='underline'?"Vertical text can't be underlined.":"Vertical text can't be struck through.",{ms:4500});return;}
+          /* Highlight and Mark text keep their area fallback; after a drag that started here, a toast says what it made */
+          const x0=e.clientX,y0=e.clientY,say=id==='highlight'?'Vertical text is highlighted as an area.':'Vertical text is marked as an area.';
+          const up=ev=>{window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);if(ev.type==='pointerup'&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>=4) toast(say,{ms:4500});};
+          window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
         }
       }
       return down0.call(this,e,hit);

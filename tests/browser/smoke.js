@@ -5507,8 +5507,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
   const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
   /* with Save documents automatically off (WebKit's runs) each unsaved tab asks first: answer Don't save until the closing is done (v1.9.1 T14) */
-  {const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
-   while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
+  {const autoFM=await eFM(()=>__f.Lib.on());/* with autosave on nothing should ask: an unexpected prompt then stays and fails the run (round 1 T4) */
+   const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
+   if(!autoFM) while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
    await doneFM;}
   await pFM.waitForTimeout(300);
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
@@ -5909,11 +5910,11 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   const apKey=()=>eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text')?.pfk);
   const apRes=()=>eAP(async()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=o?.pfk?await __fx.FontMatch.wait(o.pfk):null;return res&&{ok:res.ok,top:res.rows[0]?.id};});
   const apHold=v=>eAP(v=>{__fx.FontMatch.hold=v;},v);
-  /* release, then wait for the result to land: the text objects' fonts and the editor's style stay unchanged for 300 ms (v1.9.1 T14: a fixed 700 ms was short for WebKit) */
-  const apRel=async()=>{await eAP(()=>__fx.FontMatch.release());
+  /* release, then wait for the result to land: the text objects' fonts and the editor's style stay unchanged until three snapshots agree and 700 ms have passed (v1.9.1 T14, round 1 T3) */
+  const apRel=async()=>{const t0=Date.now();await eAP(()=>__fx.FontMatch.release());
     const snap=()=>eAP(()=>{const X=__fx.FontMatch,t=document.querySelector('.tx-edit');return JSON.stringify([X.hold,X.held.length,X.runs.size,X.pend?.size,__f.App.pages.map(p=>p.objs.filter(o=>o.type==='text').map(o=>[o.font,o.tw,o.bold,o.italic,o.pf&&o.pf.ln,o.fm,o.fk])),t&&getComputedStyle(t).fontFamily]);});
-    let last=await snap(),same=0;const t0=Date.now();
-    while(same<3&&Date.now()-t0<15000){await pAP.waitForTimeout(100);const n=await snap();if(n===last) same++;else{same=0;last=n;}}};
+    let last=await snap(),same=0;/* stable, and at least 700 ms since the release (v1.9.1 round 1 T3: three equal snapshots alone could end it sooner) */
+    while((same<3||Date.now()-t0<700)&&Date.now()-t0<15000){await pAP.waitForTimeout(100);const n=await snap();if(n===last) same++;else{same=0;last=n;}}};
   /* a result of our own for a font's key, through the real run: the row replaces the measured top row */
   const apForce=(key,row)=>eAP(([key,row])=>{const X=__fx.FontMatch,f0=X._f0||(X._f0=X.finish);X.finish=function(r,res){if(r.key===key) res={...res,rows:[row,...res.rows.filter(x=>x.id!==row.id)],ok:true};return f0.call(this,r,res);};},[key,row]);
   const apUnforce=()=>eAP(()=>{const X=__fx.FontMatch;if(X._f0) X.finish=X._f0;});
@@ -11862,8 +11863,8 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
         await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
         await clear();await press();tm[id]=await v92uToasts(q);
       }
-      const bad=Object.entries(tm).filter(([k,v])=>!/Vertical text can.t be marked as text\. Use Mark area to redact it\./.test(v));
-      ok('U2: Highlight, Underline, Strikethrough and Mark text over vertical text say so',bad.length===0,tm);
+      const bad=Object.entries(tm).filter(([k,v])=>!({highlight:/Vertical text is highlighted as an area\./,underline:/Vertical text can.t be underlined\./,strike:/Vertical text can.t be struck through\./,redtext:/Vertical text is marked as an area\./})[k].test(v));
+      ok('U2: Highlight, Underline, Strikethrough and Mark text over vertical text say so (round 1 T2: the toasts fit each tool)',bad.length===0,tm);
       await q.close();
     }
 
@@ -13384,9 +13385,11 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const v9dOk=await v9dm.waitForFunction(id=>document.querySelectorAll('#desk .ob[data-oid="'+id+'"] .mx > svg').length===2,v9dId,{timeout:20000}).then(()=>true,()=>false);
       const v9dBad=await v9dm.evaluate(()=>[...__fM.MathCache.map.values()].filter(e=>e.err).map(e=>e.err));
       ok('D5: $\\braket{a|b}$ and $\\set{x|x>0}$ typeset on screen, with no "can\u2019t draw" entry',v9dOk&&v9dBad.length===0,v9dBad);
+      await v9dm.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v9dOld='1';}));
       const [v9dDl]=await Promise.all([v9dm.waitForEvent('download',{timeout:30000}),v9dm.click('#top [data-act="save"]')]);const v9dF5=path.join(D7,'v9d-math.pdf');await v9dDl.saveAs(v9dF5);
-      const v9dT5=await v9dm.evaluate(()=>[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|'));
-      ok('D5: saving writes both formulas as formulas: the save note doesn\u2019t say a formula was saved as typed',fs.statSync(v9dF5).size>0&&!/saved as typed/.test(v9dT5),v9dT5);
+      await v9dm.waitForFunction(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].some(t=>/^Saved/.test(t.textContent)),null,{timeout:10000}).catch(()=>{});
+      const v9dT5=await v9dm.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].map(t=>t.textContent).join('|'));
+      ok('D5: saving writes both formulas as formulas: the save note doesn\u2019t say a formula was saved as typed',fs.statSync(v9dF5).size>0&&/^Saved/.test(v9dT5)&&!/saved as typed/.test(v9dT5),v9dT5);
       await v9dm.close();
     }
     /* D6: the installed-fonts search, refused by keyboard, keeps the focus in the dialog (needs the Georgia fixture) */
@@ -13406,6 +13409,96 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       ok('D6: a refused installed-fonts search pressed with the keyboard leaves the focus in the dialog, on the search button',/wasn’t allowed/.test(v9dFo.line||'')&&v9dFo.inDlg&&/fp-find|fp-again/.test(v9dFo.cls||''),v9dFo);
       await v9dg.close();
     }else skips.push('v9d D6 (needs Chromium and fm-georgia.pdf)');
+  }
+  /* ----- v1.9.1 fix round 1, group T: every way into an edit of a kept line rebuilds it; vertical text and Highlight, Mark text ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v93tOpen=async(file)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v93t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    /* the D1 setup: 'tomatoes' changed to 'tomatoas' with Edit text, then Esc: an edit that kept both ends of its line */
+    const v93tKept=async()=>{
+      const q=await v93tOpen('garden.pdf');
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,text:l.text,w:l.ux1-l.ux0};});
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v93tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{id:o.id,text:o.text,kl:!!o.kl,ci:!!(pt&&pt.ci),pw:pt&&pt.w,undo:__f.History.undo.length,dirty:!!__f.App.dirty,ta:document.querySelector('.tx-edit')?.value??null,caret:document.querySelector('.tx-edit')?.selectionStart??null};});
+    const v93tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const WHOLE='The tomatoas did well this year, the beans less so.';
+    const v93tWays={
+      dbl:async(q,c)=>{await q.mouse.dblclick(c.x,c.y);},
+      enter:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(200);await q.keyboard.press('Enter');},
+      f2:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(200);await q.keyboard.press('F2');},
+      bar:async(q,c)=>{await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);await q.click('.sb[aria-label="Edit text"]');},
+      menu:async(q,c)=>{await q.mouse.click(c.x,c.y,{button:'right'});await q.waitForTimeout(300);await q.click('.menu [role="menuitem"]:has-text("Edit text")');}
+    };
+    const v93tR={};
+    for(const [k,way] of Object.entries(v93tWays)){
+      const {q,at}=await v93tKept();
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      await way(q,c);await q.waitForTimeout(600);
+      const s=await v93tObj(q);
+      await q.keyboard.press('End');await q.keyboard.type(' ZZZ and a much longer insertion');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      const e=await v93tObj(q);
+      let txt='';
+      if(k==='dbl'){const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,'v93t-1.pdf');await dl.saveAs(f);txt=(facts(f).text?.[0]||'').replace(/\s+/g,' ');}
+      v93tR[k]={a:a&&a.text.length,s:s&&{ta:s.ta,caret:s.caret,kl:s.kl,ci:s.ci},e:e&&{text:e.text,pw:e.pw},w:at.w,txt};
+      await q.close();
+    }
+    for(const [k,r] of Object.entries(v93tR)) ok('T1: '+({dbl:'a double-click with the Select tool',enter:'Enter on the selected edit',f2:'F2 on the selected edit',bar:'the bar\u2019s Edit text',menu:'the menu\u2019s Edit text'})[k]+' opens the whole line (not the middle), the caret at the changed letter, and a long insertion has a cover over the whole line',
+      r.a<20&&r.s&&r.s.ta===WHOLE&&r.s.caret>=10&&r.s.caret<=11&&!r.s.kl&&!r.s.ci&&r.e&&r.e.text.startsWith('The tomatoas')&&/ZZZ and a much longer insertion/.test(r.e.text)&&r.e.pw>=r.w-0.5,r);
+    ok('T1: the double-click\u2019s saved page reads the line once, with the insertion and no kept glyphs under it',/The tomatoas did well this year, the beans less so\. ZZZ and a much longer insertion/.test(v93tR.dbl.txt)&&(v93tR.dbl.txt.match(/this year, the beans less so/g)||[]).length===1,v93tR.dbl.txt);
+    /* the page's text model not loaded (as after a reopen): Select's double-click still rebuilds */
+    {const {q}=await v93tKept();
+      await q.evaluate(()=>__f.TextModel.cache.clear());
+      const c=await v93tCenter(q);await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(1200);
+      const s=await v93tObj(q);
+      ok('T1: with the page\u2019s text model not loaded, Select\u2019s double-click loads it and opens the whole line',s.ta===WHOLE&&s.caret>=10&&!s.kl&&!s.ci,s);
+      await q.keyboard.press('Escape');await q.close();}
+    /* a locked kept edit: a press with Edit text changes nothing */
+    {const {q}=await v93tKept();
+      await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;});
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const s=await v93tObj(q);
+      ok('T1: a press with Edit text on a locked kept edit changes nothing: the text, the cover and the undo steps stay, and no editor opens',s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.kl===a.kl&&s.ci===a.ci&&s.ta===null,[a,s]);
+      await q.close();}
+    /* a press into a kept edit, then Esc: no undo step and no unsaved mark */
+    {const {q}=await v93tKept();
+      await q.evaluate(()=>{__f.App.dirty=false;});
+      const a=await v93tObj(q),c=await v93tCenter(q);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const mid=await v93tObj(q);
+      await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      const s=await v93tObj(q);
+      ok('T1: a press into a kept edit, then Esc without typing, adds no undo step, leaves the document not dirty and the edit as it was',mid.ta===WHOLE&&s.undo===a.undo&&!s.dirty&&s.text===a.text&&s.pw===a.pw,[a,mid.ta,s]);
+      await q.close();}
+    /* T2: vertical text */
+    {
+      const q=await v93tOpen('vert.pdf');
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const pt=await q.evaluate(async()=>{const p=__f.App.pages[0],t=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+400*z,r.top+150*z];});
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+      const toasts=()=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+      const drag=async()=>{await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+30,pt[1]+30,{steps:4});await q.mouse.up();await q.waitForTimeout(300);};
+      const objs=()=>q.evaluate(()=>__f.App.pages[0].objs.map(o=>o.type+':'+(o.kind||'')));
+      const R={};
+      for(const id of ['highlight','underline','strike','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await q.evaluate(()=>{const p=__f.App.pages[0];p.objs.length=0;});await drag();R[id]={t:await toasts(),o:await objs()};
+      }
+      ok('T2: a Highlight drag over vertical text makes an area highlight and says so',R.highlight.o.join()==='markup:hl'&&/Vertical text is highlighted as an area\./.test(R.highlight.t),R.highlight);
+      ok('T2: a Mark text drag over vertical text makes an area mark and says so',R.redtext.o.join()==='redact:'&&/Vertical text is marked as an area\./.test(R.redtext.t),R.redtext);
+      ok('T2: Underline and Strikethrough over vertical text make nothing and say they can\u2019t, without the redaction advice',R.underline.o.length===0&&R.strike.o.length===0&&/Vertical text can.t be underlined\./.test(R.underline.t)&&/Vertical text can.t be struck through\./.test(R.strike.t)&&!/Mark area/.test(R.underline.t+R.strike.t),[R.underline,R.strike]);
+      await q.close();
+    }
   }
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
   for(const c of b.contexts()) await c.close();
