@@ -29,3 +29,5 @@ Goal: R1 (rtl marks without an anchor go back to the loose touch), R2 (Find's rt
 - notes/pdf-output.md: the writer's widen: anchored marks take the occurrence's glyphs (decoded by ToUnicode, each glyph's letters reversed as PDF.js does) and their words; unanchored rtl marks take every word the box touches at all; fontOf keeps `F.T` (the font's ToUnicode map).
 - testing.md: mk_r2r.py (long rtl line with inflated /W, target twice and inside a longer word); no row for "font without ToUnicode" (PDF.js reads garbage), unit cases cover it.
 - files.md/extending.md: redact.js has a pure block "Right-to-left anchors" (rtlSkel, rtlStarts, rtlAnchor, rtlPick).
+
+- Final check: the R2 browser row had `&&[expr]` (always true); fixed so the rank check really runs.

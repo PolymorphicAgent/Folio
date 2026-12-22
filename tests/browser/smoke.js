@@ -14215,7 +14215,7 @@ print(json.dumps(out))
       return {n,marks:f.App.pages[0].objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,an:o.an,txt:o.txt,ln:!!o.ln}))};},v94rA.T);
     const miss=m.marks.map(o=>{const t=v94rTw.find(w=>!(w.x1<o.x||w.x0>o.x+o.w));return t?1:0;});
     ok('R2: Find with Whole words finds the word twice (not inside the longer word), each mark has its anchor (its rank and the count of occurrences in the item), and its box misses the word it was made for',
-      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.an&&o.an.n===3&&o.ln&&o.txt===v94rA.T)&&[m.marks.map(o=>o.an.r).sort().join()==='0,2']&&miss.every(x=>x===0),m);
+      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.an&&o.an.n===3&&o.ln&&o.txt===v94rA.T)&&m.marks.map(o=>o.an.r).sort().join()==='0,2'&&miss.every(x=>x===0),m);
     await v94rApply(q);
     const bo=await q.evaluate(()=>__f.App.pages[0].objs.filter(x=>x.type==='redbox').map(o=>({an:!!o.an,txt:!!o.txt})));
     const f=await v94rSave(q,'r2r-out-find.pdf'),L=v94rWords(f),under=w=>m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w));
