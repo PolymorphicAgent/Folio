@@ -15062,6 +15062,96 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await pdp.close({runBeforeUnload:false}).catch(()=>{});
   }
 
+  /* ----- v1.9.1 fix round 1, group D: documents (D1 to D5) ----- */
+  {
+    const v93dD=process.argv[2],v93dPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v93dopen=async(pp,f,first)=>{
+      const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(v93dD,f));
+      await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await pp.waitForTimeout(400);
+    };
+    const v93dpage=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v93dPL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const v93dsaved=pp=>pp.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    const v93dtoast=pp=>pp.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|');return /deleted in another tab/.test(t)?t:false;},null,{timeout:15000}).then(h=>h.jsonValue()).catch(()=>'');
+    const v93dedit=(pp,id)=>pp.evaluate(i=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:i,type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);},id);
+    const v93dwipe=async(pa,pb)=>{
+      await pb.evaluate(()=>{__f.Wipe.run();});
+      const tw=v93dtoast(pa);
+      await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+      return tw;
+    };
+    /* D1 and D3: Delete all data in another tab while a save is in flight; Save and the close dialog afterwards */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pa=await v93dpage(cx),pb=await v93dpage(cx);
+      await v93dopen(pa,'test.pdf',true);await v93dsaved(pa);
+      await pa.evaluate(()=>{window.__v93dHeld=false;__f.Lib.makeThumb=()=>new Promise(r=>{window.__v93dHeld=true;window.__v93dRel=()=>r(null);});});
+      await v93dedit(pa,'v93d1');
+      await pa.waitForFunction(()=>window.__v93dHeld,null,{timeout:10000}).catch(()=>{});
+      const t=await v93dwipe(pa,pb);
+      await pa.evaluate(()=>window.__v93dRel&&window.__v93dRel());
+      await pa.waitForTimeout(1500);
+      const st=await pa.evaluate(()=>({inLib:__f.Lib.inLib,saved:__f.Lib.st==='saved',dirty:__f.App.dirty}));
+      const kept=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name));
+      ok('a save in flight when the data is deleted in another tab doesn’t write the document back (v1.9.1 fix round 1, D1)',/deleted in another tab/.test(t)&&kept.length===0&&!st.inLib&&!st.saved&&st.dirty,[t,kept,st]);
+      /* D3 */
+      const chip=await pa.evaluate(()=>{const c=document.querySelector('#lib-st');return {t:c.textContent,title:c.title};});
+      await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+      await pa.click('#lib-st');await pa.waitForTimeout(400);
+      const t2=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+      await pa.keyboard.press('Control+s');await pa.waitForTimeout(400);
+      const t3=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      await pa.evaluate(()=>{window.__v93dC=__f.Docs.close(__f.App.docId);});
+      await pa.waitForSelector('.dlg footer .btn',{timeout:5000});
+      const bt=await pa.evaluate(()=>[...document.querySelectorAll('.dlg footer .btn')].map(x=>x.textContent+(x.classList.contains('primary')?'*':'')));
+      await pa.click('.dlg footer .btn:has-text("Cancel")');await pa.waitForTimeout(300);
+      ok('after Delete all data in another tab, the chip reads Not saved with a tooltip, Save repeats the toast and the close dialog leaves out Save in this browser (v1.9.1 fix round 1, D3)',
+        chip.t==='Not saved'&&/deleted in another tab. Reload this tab/.test(chip.title)&&/deleted in another tab/.test(t2)&&/deleted in another tab/.test(t3)&&!bt.some(x=>/Save in this browser/.test(x))&&bt.includes('Download*'),[chip,t2,t3,bt]);
+      await cx.close();
+    }
+    /* D2, D4 and D5 in one context */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pp=await v93dpage(cx),ev=(f,a)=>pp.evaluate(f,a);
+      await v93dopen(pp,'test.pdf',true);await v93dsaved(pp);await v93dopen(pp,'pages.pdf');await v93dsaved(pp);await v93dopen(pp,'plain3.pdf');await v93dsaved(pp);
+      /* D2: the front document's × by keyboard keeps the focus in the list */
+      await ev(async()=>{__f.Home.show();await __f.Recent.render();document.querySelector('#hdocs .hd-row.front .hd-x').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForTimeout(1200);
+      const f2=await ev(()=>({home:__f.Home.on,in:!!document.activeElement?.closest('#hdocs'),ae:document.activeElement?.className,n:__f.Docs.list.length}));
+      ok('closing the front document with its × by keyboard keeps the focus in the home page’s list (v1.9.1 fix round 1, D2)',f2.home&&f2.in&&f2.n===2,f2);
+      await ev(()=>__f.Home.hide());
+      /* D4: autosave off, a parked document with changes, closed from its row on the home page */
+      await ev(()=>__f.Lib.setAuto(false));
+      await ev(async()=>{await __f.Docs.activate(__f.Docs.list.find(e=>e.name==='pages.pdf').id);});await pp.waitForTimeout(600);await v93dedit(pp,'v93d4');await v93dopen(pp,'plain3.pdf');
+      await ev(async()=>{__f.Home.show();await __f.Recent.render();});
+      const xrow=()=>ev(()=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(x=>x.querySelector('.hd-tx b')?.textContent==='pages.pdf');r?.querySelector('.hd-x')?.click();return !!r;});
+      await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
+      await pp.click('.dlg footer .btn:has-text("Cancel")');await pp.waitForTimeout(800);
+      const c4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length}));
+      await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
+      await pp.click('.dlg footer .btn:has-text("Don’t save")');await pp.waitForTimeout(1200);
+      const d4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length}));
+      ok('closing a parked document with changes from the home page stays on the home page, for Cancel and Don’t save (v1.9.1 fix round 1, D4)',c4.home&&c4.n===3&&d4.home&&d4.n===2,[c4,d4]);
+      await ev(()=>__f.Home.hide());
+      /* D5: a parked document that asks for a password gets no thumbnail from its library write */
+      await ev(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
+      await v93dedit(pp,'v93d5');
+      await ev(async()=>{await __f.Lib.saveNow();});
+      await ev(()=>{__f.History.push('Password');__f.App.protect={open:true,restrict:false};__f.App.pw={user:'d5',owner:'d5'};__f.Protect.ui();__f.markDirty();});
+      await v93dopen(pp,'test.pdf');
+      await ev(async()=>{__f.Lib.setAuto(true);await __f.Docs.saveAll();});
+      const l5=await ev(async()=>{const e=__f.Docs.list.find(x=>x.parked&&x.parked.protect),d=e&&(await __f.Lib.list()).find(x=>x.id===e.id);return d?{thumb:!!d.thumb,locked:!!d.locked}:null;});
+      ok('a parked document with a password has no thumbnail and shows the lock after its library write (v1.9.1 fix round 1, D5)',l5&&!l5.thumb&&l5.locked,l5);
+      await ev(()=>__f.Lib.setAuto(true));
+      await cx.close();
+    }
+  }
+
   /* ----- v1.9.1 wave 1, group H2: documents, the home page, the tour (H2a to H2f) ----- */
   {
     const v9h2D=process.argv[2],v9h2PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
@@ -15082,9 +15172,9 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
       const pa=await v9h2page(cx),pb=await v9h2page(cx);
       await v9h2open(pa,'test.pdf',true);await v9h2saved(pa);
       await pb.evaluate(()=>{__f.Wipe.run();});
+      const t9=pa.waitForFunction(()=>{const x=[...document.querySelectorAll('.toast')].map(y=>y.textContent).join('|');return /deleted in another tab/.test(x)?x:false;},null,{timeout:15000}).then(h=>h.jsonValue()).catch(()=>'');/* read as soon as it shows (v1.9.1 fix round 1, D6) */
       await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
-      await pa.waitForTimeout(800);
-      const t=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      const t=await t9;await pa.waitForTimeout(800);
       await pa.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'h2a1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
       await pa.waitForTimeout(4500);
       const kept=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name));

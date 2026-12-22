@@ -47,6 +47,8 @@ function libAgo(t){
 }
 /* An image's details as kept (its blob is a file of its own) */
 const libAsset=a=>Object.fromEntries(Object.entries(a).filter(([k,v])=>k!=='blob'&&k!=='url'&&(v==null||['string','number','boolean'].includes(typeof v))));
+/* what the user is told when the library was deleted from another tab */
+const GONE_MSG='Folio’s data was deleted in another tab. Reload this tab.';
 const Lib={
   t:0,first:0,busy:null,chain:null,gone:false,again:false,gen:0,ver:0,saved:0,st:'idle',err:null,warned:false,at:0,
   stored:new Set(),thumb:null,thumbKey:null,created:0,opened:0,edited:0,inLib:false,
@@ -58,7 +60,7 @@ const Lib={
     for(const e of Docs.list){const L=e.parked?.lib;if(L){L.inLib=false;L.stored=new Set();if(!e.parked.unloaded) e.parked.dirty=true;}}
     if(App.pages.length&&!App.dirty){App.dirty=true;bus.emit('dirty');}
     this.ui();
-    toast('Folio’s data was deleted in another tab. Reload this tab.',{kind:'err'});
+    toast(GONE_MSG,{kind:'err'});
   },
   setAuto(v){
     Prefs.set('autosave',!!v);
@@ -131,10 +133,10 @@ const Lib={
       const P=this.pack(id,this.stored),{snap,state,files,drop,size}=P;
       const hide=this.hideThumb();let thumb=hide?null:this.thumb;const tk=this.tkey(snap);
       if(!hide&&this.thumbKey!==tk){try{const b=await this.makeThumb();if(b) thumb=b;}catch(e){}}
-      if(gen!==this.gen) return;
+      if(gen!==this.gen||this.gone) return;
       const meta={id,name:App.docName,created:this.created||now,opened:this.opened||now,edited:this.edited||now,size,pages:App.pages.length,thumb:thumb||null,thumbV:3,...(hide?{locked:true}:{}),view:{cur:App.cur,z:App.z,zoomMode:App.zoomMode}};
       await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
-      if(gen!==this.gen) return;
+      if(gen!==this.gen||this.gone) return;
       this.keepStored(files,App.sources,id);
       for(const k of drop) this.stored.delete(k);
       Object.assign(this,{thumb,thumbKey:tk,created:meta.created,opened:meta.opened,inLib:true,at:Date.now(),st:'saved',err:null});
@@ -172,7 +174,7 @@ const Lib={
     const gen=this.gen;
     try{
       const b=await this.makeThumb();
-      if(!b||gen!==this.gen||App.docId!==id) return;
+      if(!b||gen!==this.gen||this.gone||App.docId!==id) return;
       this.thumb=b;
       await LibDB.tx(['docs'],'readwrite',S=>{const r=S.docs.get(id);r.onsuccess=()=>{if(r.result) S.docs.put({...r.result,thumb:b,thumbV:3});};return r;});
       Recent.later();
@@ -180,9 +182,10 @@ const Lib={
   },
   async saveNow(){
     if(!App.pages.length) return;
+    if(this.gone){toast(GONE_MSG,{kind:'err'});return;}
     if(await this.save()) toast('Saved in this browser.');
   },
-  chip(){if(this.ok()&&this.inLib) toast(`Saved in this browser at ${libTime(this.at)}.`);else this.saveNow();},
+  chip(){if(this.gone) this.saveNow();else if(this.ok()&&this.inLib) toast(`Saved in this browser at ${libTime(this.at)}.`);else this.saveNow();},
   /* the status by the document's name */
   ui(){
     const b=$('#lib-st');
@@ -190,7 +193,8 @@ const Lib={
     if(!App.pages.length){b.hidden=true;return;}
     const un=this.ver!==this.saved||!this.inLib;
     let t,c,i,tip;
-    if(this.st==='error'){t='Not saved';c='err';i='liberr';tip=libWhy(this.err)+' Click to try again.';}
+    if(this.gone){t='Not saved';c='err';i='liberr';tip=GONE_MSG;}
+    else if(this.st==='error'){t='Not saved';c='err';i='liberr';tip=libWhy(this.err)+' Click to try again.';}
     else if(this.on()){if(un||this.st==='saving'){t='Saving…';c='busy';i='libwait';tip='Saving in this browser';}else{t='Saved';c='ok';i='libok';tip=`Saved in this browser at ${libTime(this.at)}`;}}
     else if(un){t='Save';c='save';i='libok';tip=`Save in this browser (${MOD}S)`;}
     else{t='Saved';c='ok';i='libok';tip=`Saved in this browser at ${libTime(this.at)}`;}

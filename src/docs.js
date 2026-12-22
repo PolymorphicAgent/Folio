@@ -101,11 +101,12 @@ const Docs={
       const st=e.parked;
       /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
       if(!discard&&(Lib.on()?!(await this.saveParked(e)):st.dirty)){
-        const back=App.docId;/* the document the user was in */
+        const back=App.docId,home0=Home.on;/* the document the user was in, and whether it was on the home page */
         await this._activate(id);
         if(App.docId!==id) return;
         await this._close(id,back);
         if(back&&back!==id&&App.docId!==back&&this.has(back)) await this._activate(back);
+        if(home0&&App.pages.length) Home.show();/* the row's × (or Cancel) leaves the user in the list */
         return;
       }
       if(e.parked!==st||!this.has(id)) return;
@@ -123,10 +124,11 @@ const Docs={
       this.list.splice(i,1);
       if(typeof MathCache!=='undefined') MathCache.forget(id);
       const home0=Home.on;/* resetDoc's 'reset' hides the home page */
+      const A=document.activeElement,fx0=home0&&A?.closest?.('#hdocs')?Recent.fxOf(A):null;/* the list focus, to give back to the row now at its place */
       resetDoc();/* destroys this document's PDFs and images */
       const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
       if(next) await this._activate(next.id);else this.empty();
-      if(home0&&App.pages.length) Home.show();
+      if(home0&&App.pages.length){Home.show(fx0?{keepFocus:true}:undefined);if(fx0) Recent.fx=fx0;}
     }
     this.render();
     if(Home.on) Home.card();
@@ -136,7 +138,7 @@ const Docs={
     if(Lib.on()){if(await Lib.flush()) return true;}
     else if(!App.dirty) return true;
     const v=await Dialog.open({title:`Close ${App.docName}?`,body:h('p','ocr-msg',Lib.on()?'It couldn’t be saved in this browser.':'It has changes you haven’t saved.'),
-      actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},{label:'Download',value:'dl'},{label:'Save in this browser',value:'save',kind:'primary'}]});
+      actions:[{label:'Cancel',value:null},{label:'Don’t save',value:'drop',kind:'danger'},...(Lib.gone?[{label:'Download',value:'dl',kind:'primary'}]:[{label:'Download',value:'dl'},{label:'Save in this browser',value:'save',kind:'primary'}])]});
     if(v==='save') return await Lib.save();
     if(v==='dl'){await Out.save();return !App.dirty;}/* a download that went through and wasn't flattened clears dirty */
     return v==='drop';
@@ -184,20 +186,23 @@ const Docs={
     const run=async()=>{
       const keep={},was={sources:App.sources,assets:App.assets,cache:History.cache,sp:Sel.page,si:Sel.ids},ver=L.ver;
       for(const k of DOC_KEYS) keep[k]=App[k];
-      let P;
+      let P,hide=false;
       try{
         for(const k of DOC_KEYS) App[k]=st[k];
         App.sources=st.sources;App.assets=st.assets;History.cache=st.hist.cache;Sel.page=null;Sel.ids=new Set();
         P=Lib.pack(st.docId,L.stored);
+        hide=Lib.hideThumb();
       }catch(err){L.st='error';L.err=err;console.warn('Folio library',err);return false;}
       finally{
         for(const k of DOC_KEYS) App[k]=keep[k];
         App.sources=was.sources;App.assets=was.assets;History.cache=was.cache;Sel.page=was.sp;Sel.ids=was.si;
       }
-      const id=st.docId,now=Date.now(),pr=st.sources?.get?.(st.primary),hide=!!(pr?.encrypted&&pr.password!=null);
+      const id=st.docId,now=Date.now();
       const meta={id,name:st.docName,created:L.created||now,opened:L.opened||now,edited:L.edited||now,size:P.size,pages:st.pages.length,thumb:hide?null:L.thumb||null,...(hide?{locked:true}:{}),view:{cur:st.cur,z:st.z,zoomMode:st.zoomMode}};
       try{
+        if(Lib.gone) return false;
         await LibDB.tx(['docs','states','files'],'readwrite',S=>Lib.commit(S,id,P,meta));
+        if(Lib.gone) return false;
         Lib.keepStored(P.files,st.sources||new Map(),id,L.stored);
         for(const k of P.drop) L.stored.delete(k);
         Object.assign(L,{inLib:true,at:Date.now(),st:'saved',err:null,created:meta.created,opened:meta.opened});
