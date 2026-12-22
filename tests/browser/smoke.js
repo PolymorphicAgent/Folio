@@ -4784,7 +4784,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [fc21t]=await Promise.all([p14t.waitForEvent('filechooser'),p14t.click('#hmain .tile[data-act="open"]')]);
   await fc21t.setFiles(path.join(D7,'test.pdf'));await p14t.waitForFunction(()=>__f.App.pages.length===2);
   await p14t.evaluate(async()=>{const p=__f.App.pages[0],o={id:'otx1',type:'text',text:'ZEBRAWORD kept ZEBRAWORD stays',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
-    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Redact.apply();});
+    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Redact.apply();});
   await p14t.waitForSelector('.dlg footer .btn.danger');await p14t.click('.dlg footer .btn.danger');
   await p14t.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await p14t.waitForTimeout(500);
   const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
@@ -5151,7 +5151,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    /* that end edge is the é's end by pfx's design (a cluster's whole width sits on its first unit), so it can't show quadsOf's snapping; the start edge can (review round 2): a match from the é's mark ('́ll') must start where 'w' ends */
    const hm26c=await fd26c('́ll'),hv26c=await fd26c('w');
    ok('Find: a match that starts inside a decomposed é covers the whole é (its quad starts where "w" ends)',hm26c.length===1&&hv26c.length===1&&Math.abs(hm26c[0].q[0][0]-hv26c[0].q[0][2])<0.5,[hm26c,hv26c]);
-   await fd26c('́ll');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   await fd26c('́ll');await e17(async()=>{const f=__f;await f.Redact.markHits();f.Find.close();f.Redact.apply();});
    await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
    await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
    const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
@@ -9807,7 +9807,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     /* the cut: a hit inside the TeX takes the whole formula */
     const mxk=await mxwOpen();
     const mxkId=await mxwAdd(mxk,'before $x^2$ after',{x:100,y:100,size:24});await mxwTyped(mxk,[mxkId]);
-    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
+    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
     await mxk.waitForSelector('.dlg footer .btn.danger');await mxk.click('.dlg footer .btn.danger');
     await mxk.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await mxk.waitForTimeout(500);
     const mxkO=await mxk.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.text));
@@ -11254,6 +11254,84 @@ print(json.dumps(o))
   const af60=await e60(async()=>({docs:(await __f.Lib.list()).length,author:__f.Prefs.get('author',''),ocr:await __f.OcrData.has('eng'),keys:Object.keys(localStorage).filter(k=>k.startsWith('folio:')),toast:''}));af60.toast=tw60||(await e60(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')));
   ok('Delete all data (user request): Settings closes, the dialog says what goes, and only the sentence typed exactly (capitals count) deletes every document, setting and language, starting afresh',
     wp60.dis&&!wp60.set&&/1 document/.test(wp60.text)&&/English language data/.test(wp60.text)&&wp60b&&!wp60c&&af60.docs===0&&af60.author===''&&!af60.ocr&&!af60.keys.includes('folio:author')&&/was deleted/.test(af60.toast),[wp60,wp60b,wp60c,af60]);
+  /* ----- v1.9.1 wave 2, group R: redaction (Arabic words whole and on their own line, vertical text, grazed neighbours, grazed fields, a scan's pixel size) ----- */
+  {
+  const v92rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-w2r-fx-')),v92rPy=path.join(__dirname,'mkredact2.py'),v92rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v92rPy,'make',v92rD],{stdio:['ignore','pipe','pipe']});
+  const v92rI=JSON.parse(fs.readFileSync(path.join(v92rD,'v92r.json'),'utf8'));
+  const v92rChk=(f,spec)=>JSON.parse(PYX([v92rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v92rOpen=async(name,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v92rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v92rD,name));await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});return q;
+  };
+  /* a mark in view units (y down); ln: [size, x, y] of a point on the baseline of the text it was made from */
+  const v92rMark=(q,i,m)=>q.evaluate(([i,m])=>{const f=__f,p=f.App.pages[i];f.History.push('Mark');const o={id:'v92rm'+Math.random().toString(36).slice(2),type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0};
+    if(m.ln) o.ln=[[0,m.ln[0],(m.ln[1]-m.x)/m.w,(m.ln[2]-m.y)/m.h]];if(m.txt) o.txt=m.txt;p.objs.push(o);f.objsChanged(p);},[i,m]);
+  const v92rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    const txt=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const toast=await q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    return {txt,toast};
+  };
+  const v92rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v92rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v92rToks=t=>t.split(/\s+/).filter(Boolean);
+  /* R1: Arabic */
+  {
+    const q=await v92rOpen('v92r-ar.pdf',1),A=v92rI.ar,L1=A.lines[0],T0=v92rChk(path.join(v92rD,'v92r-ar.pdf')).text[0].split(/\r?\n/).map(v92rToks);
+    const base=792-L1.y,sz=A.size,mid=L1.words[2],end=L1.words[4];
+    const mk=(w,a,c)=>({x:w[0]+(w[1]-w[0])*a,w:(w[1]-w[0])*(c-a),y:base-0.95*sz,h:1.5*sz,ln:[sz,w[0]+(w[1]-w[0])*a,base],txt:w[2]});
+    await v92rMark(q,0,mk(mid,0.3,0.7));await v92rMark(q,0,mk(end,0.55,0.95));
+    await v92rApply(q);const f=await v92rSave(q,'v92r-ar-out.pdf'),R=v92rChk(f),T1=R.text[0].split(/\r?\n/).map(v92rToks);
+    const want1=[1,3,4].map(i=>T0[0][i]);/* pdfium lists a right-to-left line from its right end: the far-end word is first */
+    ok('Arabic: a mark over part of a word takes the whole word, at the middle and at the far end of the line; the neighbouring words stay',T0[0].length===5&&JSON.stringify(T1[0])===JSON.stringify(want1),[T0[0],T1[0]]);
+    ok('Arabic: the line below a tall mark is untouched (the mark only takes glyphs of its own line)',JSON.stringify(T1[1])===JSON.stringify(T0[1])&&T0[1].length===5,[T0[1],T1[1]]);
+    await q.close();
+  }
+  /* R2: vertical text (Identity-V) */
+  {
+    const q=await v92rOpen('v92r-vert.pdf',2),V=v92rI.v,cx=V.x,top=792-V.top;
+    await v92rMark(q,0,{x:cx-20,w:40,y:top+90,h:20});await v92rMark(q,1,{x:50,w:100,y:200,h:20});
+    await v92rApply(q);const f=await v92rSave(q,'v92r-vert-out.pdf'),R=v92rChk(f,{dark:[[0,cx-20,top+90,cx+20,top+110]]});
+    ok('vertical text: an area mark over the middle of a column takes the whole column out of the file (the page is saved as a picture)',R.text[0].replace(/\s/g,'')==='',R.text[0]);
+    ok('vertical text: the black box is on the page, and a mark elsewhere leaves the column of another page as text',R.dark[0]<40&&R.text[1].replace(/\s/g,'')==='ABCDEFGHIJ',[R.dark,R.text[1]]);
+    await q.close();
+  }
+  /* R3: neighbours of marked glyphs */
+  {
+    const q=await v92rOpen('v92r-kern.pdf',1),K=v92rI.k,x0=K.x0,A=K.adv,y=n=>792-K.y[n]-17,hh=22;
+    await v92rMark(q,0,{x:x0+11.8*2+0.1,w:23.6,y:y(0)-3,h:hh+6});/* C and D, the edges 0.1 pt into B and E */
+    await v92rMark(q,0,{x:x0+A+0,w:4.8,y:y(1)-3,h:hh+6});/* 40% of H */
+    await v92rMark(q,0,{x:x0+2*A-3,w:5.4,y:y(2)-3,h:hh+6});/* 25% of M, 20% of N */
+    await v92rApply(q);const f=await v92rSave(q,'v92r-kern-out.pdf'),T=v92rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));
+    ok('marked characters go and both neighbours stay when kerning makes their boxes graze the mark',T[0]==='ABEF',T);
+    ok('a mark over 40% of a glyph takes it; one over a fifth or a quarter of two glyphs takes neither',T[1]==='GIJK'&&T[2]==='LMNOP',T);
+    await q.close();
+  }
+  /* R4: fields */
+  {
+    const q=await v92rOpen('v92r-fields.pdf',1);
+    await v92rMark(q,0,{x:72,w:128,y:102,h:20.6});/* 0.6 pt into the first field */
+    await v92rMark(q,0,{x:100,w:60,y:177,h:10});/* the middle of the second */
+    const r=await v92rApply(q),f=await v92rSave(q,'v92r-fields-out.pdf'),R=v92rChk(f),names=R.fields.map(x=>x[0]);
+    ok('a mark that grazes a field by 0.6 pt keeps it, with its value; a mark over a field removes it',names.includes('first_field')&&!names.includes('second_field')&&R.fields.find(x=>x[0]==='first_field')?.[1]==='Hello',R.fields);
+    ok('the confirmation names the fields that go, and the toast counts them',/This also removes 1 form field: second_field\./.test(r.txt)&&!/first_field/.test(r.txt)&&/Redacted 1 page and 1 form field/.test(r.toast),[r.txt.slice(-120),r.toast]);
+    await q.close();
+  }
+  /* R5: a scan keeps its pixel size */
+  {
+    const q=await v92rOpen('v92r-scan.pdf',2);
+    await v92rMark(q,0,{x:100,w:80,y:100,h:30});await v92rMark(q,1,{x:100,w:80,y:100,h:30});
+    await v92rApply(q);const f=await v92rSave(q,'v92r-scan-out.pdf'),R=v92rChk(f,{dark:[[0,100,100,180,130]]}),a=R.imgs[0][0]||[],c=R.imgs[1][0]||[];
+    ok('a redacted scan is written back at its own pixel size, as a JPEG when it was one, and the marked area is black',R.imgs[0].length===1&&Math.abs(a[0]-2400)<=2&&Math.abs(a[1]-3300)<=2&&a[2]==='/DCTDecode'&&R.dark[0]<30,[R.imgs[0],R.dark]);
+    ok('a flat picture stays Flate and keeps its size',R.imgs[1].length===1&&Math.abs(c[0]-1200)<=2&&Math.abs(c[1]-1650)<=2&&c[2]==='/FlateDecode',R.imgs[1]);
+    await q.close();
+  }
+  }
   /* ----- Stage 7 part 6b: protected PDFs read properly, their protection kept ----- */
   PYX([`-c`,`
 import pikepdf,sys

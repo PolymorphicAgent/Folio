@@ -97,10 +97,15 @@ function boxPt(o,u,v){const [dx,dy]=rotVec((u-0.5)*o.w,(v-0.5)*o.h,o.rot||0);ret
 const FULLQ=[[0,0,1,0,0,1,1,1]];
 /* Redaction marks keep their quads relative to the box (0–1), so moving or resizing the mark carries them along */
 const redQuads=o=>(o.q||FULLQ).map(q=>[...boxPt(o,q[0],q[1]),...boxPt(o,q[2],q[3]),...boxPt(o,q[4],q[5]),...boxPt(o,q[6],q[7])]);
-function redFromQuads(quads){
+/* lines (optional, from quadsOf): each quad's line, so the mark knows which text it was made from; ln[i] = [angle, size, rx, ry], a point on the baseline in the box's 0 to 1 units */
+function redFromQuads(quads,lines){
   const B=markupBox(quads),r4=v=>Math.round(v*1e4)/1e4;
-  return {x:B.x,y:B.y,w:B.w,h:B.h,rot:0,q:B.q.map(q=>q.map((v,i)=>r4(i%2?v/B.h:v/B.w)))};
+  const o={x:B.x,y:B.y,w:B.w,h:B.h,rot:0,q:B.q.map(q=>q.map((v,i)=>r4(i%2?v/B.h:v/B.w)))};
+  if(lines?.length===quads.length) o.ln=lines.map(l=>[r4(l.ang),r4(l.size),r4((l.bx-B.x)/B.w),r4((l.by-B.y)/B.h)]);
+  return o;
 }
+/* A mark's lines in page space, one per quad (null for a mark without them), turned with the mark's box */
+const redLines=o=>o.ln?.length===(o.q||FULLQ).length?o.ln.map(l=>{const [x,y]=boxPt(o,l[2],l[3]);return [l[0]+(o.rot||0),l[1],x,y];}):(o.q||FULLQ).map(()=>null);
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
 /* Do two convex quads overlap (separating axis test; just touching doesn't count)? */
 function quadsHit(A,B){
@@ -115,6 +120,75 @@ function quadsHit(A,B){
   }
   return true;
 }
+/* A convex polygon [[x, y], ...] cut to a box (Sutherland-Hodgman) */
+function polyClip(P,x0,y0,x1,y1){
+  const edges=[[p=>p[0]-x0,(a,b,da,db)=>[x0,a[1]+(b[1]-a[1])*da/(da-db)]],[p=>x1-p[0],(a,b,da,db)=>[x1,a[1]+(b[1]-a[1])*da/(da-db)]],[p=>p[1]-y0,(a,b,da,db)=>[a[0]+(b[0]-a[0])*da/(da-db),y0]],[p=>y1-p[1],(a,b,da,db)=>[a[0]+(b[0]-a[0])*da/(da-db),y1]]];
+  for(const [d,cut] of edges){
+    const out=[];
+    for(let i=0;i<P.length;i++){
+      const a=P[i],b=P[(i+1)%P.length],da=d(a),db=d(b);
+      if(da>=0) out.push(a);
+      if((da>=0)!==(db>=0)) out.push(cut(a,b,da,db));
+    }
+    P=out;
+    if(!P.length) break;
+  }
+  return P;
+}
+const quadPoly=q=>[[q[0],q[1]],[q[2],q[3]],[q[6],q[7]],[q[4],q[5]]];
+/* Whether a mark's quad M takes out the glyph whose box is G (a quad, in the PDF's quad order): the mark covers the box's centre, or
+   overlaps at least a third of it both along and across the line. A box the mark only grazes stays (neighbours of marked text,
+   whose boxes TJ kerning makes overlap the mark's edge). */
+function redGlyphHit(G,M){
+  const ax=G[2]-G[0],ay=G[3]-G[1],bx=G[4]-G[0],by=G[5]-G[1],det=ax*by-ay*bx;
+  const poly=quadPoly(M);
+  if(Math.abs(det)<1e-9){/* a glyph without width or height: its middle point */
+    const cx=(G[0]+G[2]+G[4]+G[6])/4,cy=(G[1]+G[3]+G[5]+G[7])/4;
+    return quadsHit(M,[cx-0.01,cy-0.01,cx+0.01,cy-0.01,cx-0.01,cy+0.01,cx+0.01,cy+0.01]);
+  }
+  const L=poly.map(([x,y])=>{const dx=x-G[0],dy=y-G[1];return [(dx*by-dy*bx)/det,(ax*dy-ay*dx)/det];});
+  /* the box's centre inside the mark (a convex polygon of either winding) */
+  let pos=0,neg=0;
+  for(let i=0;i<4;i++){
+    const a=L[i],b=L[(i+1)%4],c=(b[0]-a[0])*(0.5-a[1])-(b[1]-a[1])*(0.5-a[0]);
+    if(c>1e-12) pos++;else if(c<-1e-12) neg++;
+  }
+  if(!(pos&&neg)) return true;
+  const C=polyClip(L,0,0,1,1);
+  if(C.length<3) return false;
+  const us=C.map(p=>p[0]),vs=C.map(p=>p[1]);
+  return Math.max(...us)-Math.min(...us)>=1/3-1e-9&&Math.max(...vs)-Math.min(...vs)>=1/3-1e-9;
+}
+/* Whether a glyph (origin gx, gy and direction gdx, gdy, in the same space as the line) stands on the line a mark was made from,
+   ln = [angle in degrees, size, x, y of a point on its baseline]: within 0.35 of the size, and the same direction (within 2 degrees) */
+function redOnLine(ln,gx,gy,gdx,gdy){
+  const [ang,size,bx,by]=ln,r=ang*Math.PI/180,dx=Math.cos(r),dy=Math.sin(r),gl=Math.hypot(gdx,gdy);
+  if(gl<1e-9) return true;
+  if(Math.abs(dx*gdy-dy*gdx)/gl>0.035) return false;
+  return Math.abs((gx-bx)*dy-(gy-by)*dx)<=0.35*size;
+}
+/* How far a mark's quad reaches into a rectangle [x0, y0, x1, y1]: [width, height] of the overlap's box (0, 0 for none) */
+function quadRectOverlap(M,R){
+  const C=polyClip(quadPoly(M),R[0],R[1],R[2],R[3]);
+  if(C.length<3) return [0,0];
+  const xs=C.map(p=>p[0]),ys=C.map(p=>p[1]);
+  return [Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)];
+}
+/* The line a quad of found text was made from, as quadsOf's lines have it ({ang, size, bx, by}): the text item whose top and bottom match the quad's
+   and that it runs along; null when none does (the mark then takes glyphs by its shape alone) */
+function redLineOf(items,q){
+  const a=Math.atan2(q[3]-q[1],q[2]-q[0])*180/Math.PI;
+  let best=null,bd=0.5;
+  for(const it of items||[]){
+    if(!it.str||!(it.w>0)||Math.abs(((it.ang-a+540)%360)-180)>1) continue;
+    const [u0,t]=rotVec(q[0],q[1],-it.ang),[u1,b]=rotVec(q[4],q[5],-it.ang),[ue]=rotVec(q[2],q[3],-it.ang);
+    if(Math.max(u0,ue)<it.ux-0.5||Math.min(u0,ue)>it.ux+it.w+0.5) continue;
+    const d=Math.abs(t-(it.uy-it.asc*it.size))+Math.abs(b-(it.uy+it.desc*it.size));
+    if(d<bd){bd=d;const [bx,by]=rotVec(Math.min(u0,ue),it.uy,it.ang);best={ang:it.ang,size:it.size,bx,by};}
+  }
+  return best;
+}
+const RTL_RE=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 /* ===== end of find and redaction geometry ===== */
 
 /* ===== Find bar (Ctrl+F) ===== */
@@ -347,8 +421,8 @@ function redDown(e,hit,area){
     if(mode==='text'){
       const Q=quadsOf(m.items,segsBetween(m.items,a,charAt(m.items,clientToNative(v,ev.clientX,ev.clientY))),cov);
       if(!Q.quads.length){if(o){o.q=[];paintObj(v,o);}return;}
-      if(!o){History.push('Mark for redaction');ent=History.undo.at(-1);o={id:uid('o'),type:'redact',...redFromQuads(Q.quads),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
-      else Object.assign(o,redFromQuads(Q.quads),{txt:Q.text.slice(0,500)});
+      if(!o){History.push('Mark for redaction');ent=History.undo.at(-1);o={id:uid('o'),type:'redact',...redFromQuads(Q.quads,Q.lines),txt:Q.text.slice(0,500)};p.objs.push(o);syncObjs(v);}
+      else Object.assign(o,redFromQuads(Q.quads,Q.lines),{txt:Q.text.slice(0,500)});
       paintObj(v,o);
     }else{
       if(!box){box=h('div','zbox redb');document.body.append(box);}
@@ -459,10 +533,19 @@ const Redact={
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
       for(let k=0;k<3&&old();k++){await Find.run(true);if(!same()) return;}
       if(old()){flash('Still searching. Try again in a moment.');return;}
-      this.markNow();
+      /* the line of each hit's text, so the mark takes glyphs of that line only (streams.js) */
+      const lm=new Map();
+      for(const x of Find.hits){
+        const Q=x.pdf?x.pdf.quads:x.quads;
+        if(!Q?.length||(x.p.src==null&&!TextModel.has(x.p))) continue;
+        try{const m=await TextModel.get(x.p);if(!m) continue;const L=Q.map(q=>redLineOf(m.items,q));if(L.every(Boolean)) lm.set(x,L);}catch(e){}
+      }
+      if(!same()) return;
+      if(old()){flash('Still searching. Try again in a moment.');return;}
+      this.markNow(lm);
     }finally{this.marking=false;}
   },
-  markNow(){
+  markNow(lm){
     const H=Find.hits;
     if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
@@ -470,9 +553,9 @@ const Redact={
     for(const x of H){
       /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
       if(x.objs?.length){
-        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads),txt:x.pdf.text.slice(0,500)});
+        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads,lm?.get(x)),txt:x.pdf.text.slice(0,500)});
         for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
-      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads),txt:x.text.slice(0,500)});
+      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads,lm?.get(x)),txt:x.text.slice(0,500)});
       touched.add(x.p);
     }
     for(const p of touched) Viewer.refresh(p);

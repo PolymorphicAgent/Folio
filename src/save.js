@@ -670,7 +670,7 @@ class PageOps{
   }
   /* A canvas of the page's content, covering its view box */
   async picture(c,p,png){
-    const jpg=!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
+    const jpg=c._fmt?c._fmt==='jpg':!png&&photoLike(c),b=await new Promise(r=>c.toBlob(r,jpg?'image/jpeg':'image/png',0.9)),bytes=new Uint8Array(await b.arrayBuffer());
     const im=jpg?await this.w.doc.embedJpg(bytes):await this.w.doc.embedPng(bytes),v=p.view;
     this.s+=`q ${nf(p.w)} 0 0 ${nf(p.h)} ${nf(v[0])} ${nf(v[1])} cm ${this.xo(im.ref)} Do Q\n`;
   }
@@ -1039,8 +1039,10 @@ class PdfWriter{
       if(s.kind!=='raster'&&(p.hid?.length||red||ink||p.objs.some(o=>o.type==='patch'&&o.lines?.length))) skip=await this.inPlace(pg,p);
       if(s.kind==='raster'||((p.hid?.length||red||ink)&&!skip)){
         const page=await App.sources.get(p.src).pdf.getPage(p.si+1);
-        const S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h)));
+        let S=Math.min(200/72,Math.sqrt(16e6/(p.w*p.h))),fmt=null;
+        if(red&&s.kind!=='raster'){const sc=await this.rasterScale(pg,p);if(sc){S=sc.S;fmt=sc.lossy?'jpg':'png';}}/* a scan keeps its own pixel size (streams.js) */
         ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
+        if(fmt) ras._fmt=fmt;
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
         if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
