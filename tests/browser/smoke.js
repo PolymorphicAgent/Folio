@@ -3580,36 +3580,39 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await rubC(0,[[30,600],[90,600]]);
     ok('EBN1: a rub far from the file’s comments touches none',await goneN()===g2F&&await stepF()===s2F);
     /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
-    const slowB=ms=>eF(ms=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();F.load=()=>new Promise(r=>setTimeout(r,ms)).then(()=>{F.load=l0;return l0();});},ms);
-    await slowB(700);
-    await rubC(0,[[420,355],[430,357]],true);await wF(150);
-    const early=await outF();await wF(1000);
+    /* the list load waits on a gate the row opens (no fixed delay to race): window.__fcOpen is set once a rub asks for the list, __fcDone once it has arrived */
+    const slowB=()=>eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});
+    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000});
+    const gateOpen=async()=>{await gateAsked();await eF(()=>window.__fcOpen());await pF.waitForFunction(()=>window.__fcDone,null,{timeout:20000});};
+    await slowB();
+    await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(150);
+    const early=await outF();await gateOpen();await pF.waitForFunction(()=>document.querySelectorAll('.er-fc').length===1,null,{timeout:20000});
     const late=await outF();
     await ptrC('pointerup',0,430,357);await wF(250);
     ok('EBN3: a drag still running when the list arrives outlines what its path touched, and drops it on release',early===0&&late===1&&await goneN()>g2F,[early,late,await goneN(),g2F]);
     await eF(()=>__f.History.undoNow());await wF(300);
     /* (b) released before it arrives: nothing dropped, and a toast says so */
-    await slowB(500);
-    await rubC(0,[[420,355],[430,357]]);await wF(900);
+    await slowB();
+    await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000});
     ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     /* EF1: a cancelled drag (Escape) says nothing when the list arrives; a drag released and followed at once by a second rub doesn't toast mid-rub */
     const clrT=()=>eF(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
     const stillT=()=>eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)));
-    await wF(800);await clrT();await slowB(500);
-    await rubC(0,[[420,355],[430,357]],true);await wF(100);
-    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await wF(1000);
+    await wF(800);await clrT();await slowB();
+    await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(100);
+    await eF(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await gateOpen();await wF(400);
     ok('EF1: a drag cancelled with Escape before the list arrives shows no toast',!await stillT()&&await goneN()===g2F&&await outF()===0);
-    await eF(()=>__f.FileCm.load());await clrT();await slowB(500);
+    await eF(()=>__f.FileCm.load());await clrT();await slowB();
     await rubC(0,[[420,355],[430,357]]);
-    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await wF(1200);
+    await ptrC('pointerdown',0,420,355);await ptrC('pointermove',0,430,357);await gateOpen();await wF(300);
     const midRub=await stillT();
     await ptrC('pointerup',0,430,357);await wF(300);
     ok('EF1: a drag released and followed at once by a second rub shows no toast during the second',!midRub,midRub);
     await eF(()=>__f.History.undoNow());await wF(300);await clrT();
     await eF(()=>__f.FileCm.load());
     /* EG3: two quick rubs, both released before the list arrives, show one toast */
-    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;F.load=()=>pr||(pr=new Promise(r=>setTimeout(r,3000)).then(()=>{F.load=l0;return l0();}));});/* one slow load both rubs wait on, long enough that both are released first */
-    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await wF(2500);
+    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});/* one gated load both rubs wait on: both are released before the row opens it */
+    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000});await wF(400);
     const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
@@ -5511,6 +5514,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   {const autoFM=await eFM(()=>__f.Lib.on());/* with autosave on nothing should ask: an unexpected prompt then stays and fails the run (round 1 T4) */
    const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
    if(!autoFM) while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
+   else{/* autosave on: race the closing against 20 s; a dialog still open then is a failure, answered Don't save so the run goes on (round 2 X2) */
+    const t20=await Promise.race([doneFM.then(()=>'done',()=>'done'),new Promise(r=>setTimeout(()=>r('late'),20000))]);
+    if(t20==='late'){const dl=await pFM.$('.dlg');ok('closeMany asks nothing with autosave on',!dl,dl?await dl.innerText().catch(()=>''):'still closing');
+     while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}}
+    else ok('closeMany asks nothing with autosave on',true);}
    await doneFM;}
   await pFM.waitForTimeout(300);
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
