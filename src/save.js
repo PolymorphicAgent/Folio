@@ -1116,6 +1116,7 @@ class PdfWriter{
       pruneFields(ctx,cat,annots,clean,fixG);
     }
     for(const s of plan) if(s.kind!=='base') s.pg.node.delete(pNm('B'));/* another file's /Threads never comes along */
+    await sleep(0);/* once more before the finishing steps, whatever the page count (the first page yields too) */
     await this.fillFields();
     await this.newFields(plan);
     this.picOldDone(plan.map(s=>s.pg.node));/* a replaced field value's old pictures leave the pool fonts (F8) */
