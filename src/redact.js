@@ -119,7 +119,7 @@ function quadsHit(A,B){
 
 /* ===== Find bar (Ctrl+F) ===== */
 const Find={
-  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,stale:false,
+  el:null,inp:null,count:null,markBtn:null,opt:{case:false,word:false},hits:[],cur:-1,tok:0,busy:false,stale:false,capped:false,prog:null,CAP:10000,KEEP:200,
   build(){
     const keep=e=>e.preventDefault(),ib=(ic,label,fn)=>h('button',{type:'button',class:'ib',title:label,'aria-label':label,html:icon(ic,'i s'),onpointerdown:keep,onclick:fn});
     const tog=(k,text,label)=>{
@@ -131,7 +131,7 @@ const Find={
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
       tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>this.close()));
-    this.inp.addEventListener('input',()=>{this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
+    this.inp.addEventListener('input',()=>{this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
       else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
@@ -152,7 +152,7 @@ const Find={
   },
   close(){
     if(!this.el||this.el.hidden) return;
-    this.el.hidden=true;this.tok++;this.busy=false;this.stale=false;this.hits=[];this.cur=-1;this.paint();
+    this.el.hidden=true;this.tok++;this.busy=false;this.stale=false;this.capped=false;this.prog=null;this.hits=[];this.cur=-1;this.paint();
     $('#desk').focus({preventScroll:true});
   },
   place(){
@@ -178,9 +178,20 @@ const Find={
     else if(cur>=out.length) cur=out.length-1;
     this.hits=out;this.cur=out.length?cur:-1;
   },
-  pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes */
+  pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes; at most KEEP pages (the least recently used go first, and with them the models Find itself loaded: TextModel.cache and TextCache) */
+  keep(id,r){
+    this.pages.delete(id);this.pages.set(id,r);
+    while(this.pages.size>this.KEEP){
+      const [k0,e]=this.pages.entries().next().value;
+      this.pages.delete(k0);
+      if(e.mk&&!e.hadM) TextModel.cache.delete(e.mk);
+      if(e.ck0&&!e.hadC) TextCache.delete(e.ck0);
+    }
+  },
   /* A page's text for Find: the PDF's (covered characters left out, an edit still in its line spliced into its hole) and the model it came from */
   async pageData(p){
+    const e0=this.pages.get(p.id),mk=TextModel.key(p),ck0=p.src!=null?p.src+':'+p.si:null;
+    const hadM=e0?e0.hadM:!!TextModel.peek(p),hadC=e0?e0.hadC:!ck0||TextCache.has(ck0);/* what was there before Find loaded it stays when Find lets go */
     const m=p.src!=null||TextModel.has(p)?await TextModel.get(p):null;
     if(!m) return {m:null,T:null,used:new Set()};
     const cand=[];
@@ -189,7 +200,7 @@ const Find={
       if(o&&!cand.some(e=>e[1]===o)) cand.push([c,o]);
     }
     const key=[TextModel.key(p),coverTextKey(p),...cand.map(([c,o])=>[c.id,o.id,o.text,o.x,o.y].join(':'))].join('|'),e=this.pages.get(p.id);
-    if(e&&e.key===key&&e.m===m) return e;
+    if(e&&e.key===key&&e.m===m){this.keep(p.id,e);return e;}
     const cov=coveredOf(p,m),sp=new Map();
     for(const [c,o] of cand){
       const cm=coveredChars(m.items,[c],m.lines);
@@ -197,8 +208,8 @@ const Find={
       const k=Math.min(...cm.keys());
       sp.set(k+':'+cm.get(k)[0][0],{id:o.id,text:o.text});
     }
-    const T=pageText(m.items,cov,sp),r={key,m,T,used:T.spliced,cov};
-    this.pages.set(p.id,r);
+    const T=pageText(m.items,cov,sp),r={key,m,T,used:T.spliced,cov,mk,ck0,hadM,hadC};
+    this.keep(p.id,r);
     return r;
   },
   /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
@@ -225,21 +236,39 @@ const Find={
   },
   /* quiet: a rerun after an edit, a move, undo or redo: the old hits stay painted until the new ones are ready, and nothing scrolls */
   async run(quiet){
-    const tok=++this.tok,q=this.inp.value,start=App.cur,sg=this.sgen|0;/* a run clears stale only if nothing went stale since it began */
-    if(!quiet){this.hits=[];this.cur=-1;this.paint();}
-    if(!q.trim()){this.hits=[];this.cur=-1;this.stale=false;this.paint();this.busy=false;this.status();return;}
+    const tok=++this.tok,q=this.inp.value,start=App.cur,sg=this.sgen|0,id=App.docId;/* a run clears stale only if nothing went stale since it began */
+    if(!quiet){this.hits=[];this.cur=-1;this.capped=false;this.prog=null;this.paint();}
+    if(!q.trim()){this.hits=[];this.cur=-1;this.stale=false;this.capped=false;this.prog=null;this.paint();this.busy=false;this.status();return;}
     if(!quiet){this.busy=true;this.status();}
-    const out=quiet?[]:this.hits,pages=[...App.pages];
-    for(let i=0;i<pages.length;i++){
-      const p=pages[i];
+    const pages=[...App.pages],n=pages.length,res=new Array(n),gone=()=>tok!==this.tok||App.docId!==id;
+    /* the current page first, then on to the end, then from the start up to it (a quiet rerun goes in document order); the hits are kept in document order */
+    const from=quiet||start<0||start>=n?0:start,order=[];
+    for(let k=0;k<n;k++) order.push((from+k)%n);
+    const flat=()=>{const o=[];for(const L of res) if(L) o.push(...L);return o;};
+    let out=[],total=0,vert=false,t0=performance.now(),curHit=null,shown=false,capped=false;
+    for(let k=0;k<n;k++){
+      const i=order[k],p=pages[i];
       if(p.src==null&&!TextModel.has(p)&&!p.objs.some(o=>o.type==='text')) continue;
-      const L=await this.pageHits(p,q);
-      if(tok!==this.tok) return;
-      out.push(...L);
-      if(!quiet&&this.cur<0&&i>=start&&this.hits.some(x=>App.pages.indexOf(x.p)>=start)){this.cur=this.hits.findIndex(x=>App.pages.indexOf(x.p)>=start);this.show();}
-      if(!quiet&&i%8===7){this.status(i+1,pages.length);this.paint();await sleep(0);if(tok!==this.tok) return;}
-      else if(quiet&&i%8===7){await sleep(0);if(tok!==this.tok) return;}
+      let L=await this.pageHits(p,q);
+      if(gone()) return;
+      if(this.pages.get(p.id)?.m?.vert) vert=true;
+      if(total+L.length>=this.CAP){L=L.slice(0,this.CAP-total);capped=true;}
+      total+=L.length;
+      if(L.length){
+        res[i]=L;out=flat();
+        if(!quiet){
+          this.hits=out;this.capped=capped;
+          if(!curHit) curHit=out.find(x=>App.pages.indexOf(x.p)>=from)||out[0];
+          this.cur=out.indexOf(curHit);
+          if(!shown){shown=true;this.show();}
+        }
+      }
+      if(capped) break;
+      const now=performance.now();
+      if(!quiet&&now-t0>=300){t0=now;this.prog=[k+1,n];this.status(k+1,n);this.paint();}
+      if(k%8===7){await sleep(0);if(gone()) return;}
     }
+    this.capped=capped;this.prog=null;this.vert=vert&&!total;
     if(quiet){
       /* the current hit stays the same hit if it is still there; else it becomes the one at or after its place (page, top, left); the old one is read now, so Enter or F3 during the run counts */
       const old=this.hits[this.cur],pix=x=>App.pages.findIndex(q=>q.id===x.p.id);
@@ -258,21 +287,24 @@ const Find={
       this.paint();this.status();
       return;
     }
-    this.busy=false;if(sg===(this.sgen|0)) this.stale=false;
-    if(this.cur<0&&this.hits.length){this.cur=0;this.show();}
+    this.hits=out;this.busy=false;if(sg===(this.sgen|0)) this.stale=false;
+    this.cur=out.length?Math.max(0,out.indexOf(curHit)):-1;
+    if(this.cur>=0) this.show();
     this.paint();this.status();
   },
   status(done,total){
     const n=this.hits.length,c=this.count;
     if(!c) return;
-    c.textContent=!this.inp.value.trim()?'':this.busy?(n?`${n}+ found`:total?`Searching ${done} of ${total}`:'Searching…'):n?`${this.cur+1} of ${n}`:'No results';
+    if(done==null&&this.prog) [done,total]=this.prog;
+    const ns=n.toLocaleString('en-US');
+    c.textContent=!this.inp.value.trim()?'':this.busy?(n?`${ns}+ found${total?` (${done} of ${total} pages)`:''}`:total?`Searching ${done} of ${total}`:'Searching…'):this.capped&&n?`${ns}+ found`:n?`${this.cur+1} of ${n}`:this.vert?'No results (vertical text isn\'t searched)':'No results';
     this.el.classList.toggle('none',!this.busy&&!!this.inp.value.trim()&&!n);
     this.mark();
   },
   mark(){
     if(!this.markBtn) return;
     const n=this.hits.length;
-    this.markBtn.hidden=App.group!=='redact'||!n||this.busy;
+    this.markBtn.hidden=App.group!=='redact'||!n||this.busy||this.capped;/* a capped list is not every hit: nothing to mark */
     this.markBtn.textContent=`Mark ${n===1?'it':plural(n,'result')} for redaction`;
   },
   go(d){

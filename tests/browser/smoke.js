@@ -11259,6 +11259,91 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   });
   ok('a Download PDF main that disables while it has the focus passes the focus to Print, not to its own arrow',dopFoc.was==='download'&&dopFoc.main&&dopFoc.arrow&&dopFoc.at==='print'&&dopFoc.seen.join()==='print',dopFoc);
   await dop1.close();
+  /* ----- v1.9.1 wave 2, group F: Find over a long document (F1 the 10,000-hit cap, the memory, stopping; F2 the current page first, progress, vertical text) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v92fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+def make(out,n,body):
+    P=pikepdf.Pdf.new()
+    font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+    for i in range(n):
+        pg=P.add_blank_page(page_size=(612,792))
+        pg.Contents=P.make_indirect(Stream(P,body(i).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+    P.save(out)
+# 600 pages, the word on each of 30 lines
+make(sys.argv[1],600,lambda i:''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(740-22*k,i,k) for k in range(30)))
+# 300 pages with the word on pages 5 and 250 only
+make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle here' if i in (4,249) else 'plain text page %d'%i)+''.join('BT /F1 10 Tf 72 %d Td (filler line %d about nothing much) Tj ET\n'%(660-14*k,k) for k in range(40)))
+`;
+  const v92fBig=path.join(D7,'v92f-big.pdf'),v92fLong=path.join(D7,'v92f-long.pdf');
+  PYX(['-c',v92fMk,v92fBig,v92fLong],{stdio:['ignore','pipe','pipe']});
+  const v92fOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:60000});
+    await q.waitForTimeout(500);
+    return q;
+  };
+  /* F1: 18,000 hits are more than the cap */
+  const v92fA=await v92fOpen(v92fBig,600);
+  await v92fA.evaluate(()=>{const F=__f.Find;F.open();F.inp.value='zebra';F.run();});
+  await v92fA.waitForFunction(()=>!__f.Find.busy&&__f.Find.hits.length>0,null,{timeout:300000});
+  const v92fS=await v92fA.evaluate(()=>{const F=__f.Find;return {n:F.hits.length,txt:F.count.textContent,pages:F.pages.size,tm:__f.TextModel.cache.size,heap:Math.round((performance.memory?.usedJSHeapSize||0)/1048576),mark:F.markBtn.hidden};});
+  console.log('v92f: heap MB after the search',v92fS.heap,'pages kept',v92fS.pages,'models',v92fS.tm);
+  ok('F1: a search with more than 10,000 hits stops at 10,000: the status reads "10,000+ found" and the list holds 10,000',v92fS.n===10000&&v92fS.txt==='10,000+ found',v92fS);
+  ok('F1: Find keeps the text of at most 200 pages, and drops the models it loaded with them',v92fS.pages<=200&&v92fS.tm<=260,v92fS);
+  ok('F1: the JS heap after the search stays under 150 MB',v92fS.heap>0&&v92fS.heap<150,v92fS);
+  const v92fE=await v92fA.evaluate(async()=>{const F=__f.Find,c0=F.cur;F.go(1);await new Promise(r=>setTimeout(r,500));const h=F.hits[F.cur],pg=document.querySelector('.ly-find polygon.cur');
+    return {c0,c1:F.cur,txt:F.count.textContent,poly:pg?.getAttribute('points'),q:h.quads[0]};});
+  ok('F1: Enter goes to the next hit and paints it where the word is',v92fE.c1===v92fE.c0+1&&!!v92fE.poly&&v92fE.poly.split(/[ ,]/).map(Number).includes(Math.min(...[0,2,4,6].map(i=>v92fE.q[i])))&&v92fE.txt==='10,000+ found',v92fE);
+  /* a new word typed while it runs stops the old search at once; closing the bar stops it too */
+  const v92fT=await v92fA.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.inp.value='zebra';F.run();
+    while(F.hits.length<30) await w(5);
+    F.inp.value='qqqnone';F.inp.dispatchEvent(new Event('input'));
+    const n0=F.hits.length;await w(120);const n1=F.hits.length;
+    await w(400);const t0=performance.now();while(F.busy&&performance.now()-t0<120000) await w(100);
+    const r1={n0,n1,end:F.hits.length,busy:F.busy,txt:F.count.textContent};
+    F.inp.value='zebra';F.run();
+    while(F.hits.length<30) await w(5);
+    F.close();const m0=F.hits.length;await w(400);
+    return {...r1,m0,m1:F.hits.length,busy2:F.busy};});
+  ok('F1: typing a new word while a search runs stops the old one (its hits stop growing at once and never show)',v92fT.n1===v92fT.n0&&v92fT.end===0&&!v92fT.busy&&v92fT.txt==='No results',v92fT);
+  ok('F1: closing the bar stops a running search',v92fT.m0===0&&v92fT.m1===0&&!v92fT.busy2,v92fT);
+  await v92fA.close();
+  /* F2 */
+  const v92fL=await v92fOpen(v92fLong,300);
+  await v92fL.evaluate(async()=>{__f.goToPage(249);await new Promise(r=>setTimeout(r,600));});
+  const v92fR=await v92fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),cur0=__f.App.cur,calls={n:0},first={},seen=[];
+    const ph=F.pageHits,sh=F.show;
+    F.pageHits=function(...a){calls.n++;return ph.apply(this,a);};
+    F.show=function(...a){if(!first.at){first.at=calls.n;first.busy=F.busy;first.pg=__f.App.pages.indexOf(F.hits[F.cur]?.p);}return sh.apply(this,a);};
+    F.open();F.inp.value='needle';F.run();
+    const t0=performance.now();
+    while(F.busy){seen.push(F.count.textContent);await w(40);if(performance.now()-t0>120000) break;}
+    F.pageHits=ph;F.show=sh;
+    const pgs=F.hits.map(x=>__f.App.pages.indexOf(x.p)),c0=F.cur,fin=F.count.textContent;
+    F.go(1);const c1=F.cur,p1=__f.App.pages.indexOf(F.hits[F.cur].p);
+    return {cur0,first,pgs,c0,fin,c1,p1,prog:seen.filter(x=>/of 300/.test(x)).length,sample:seen.slice(0,3)};});
+  ok('F2: the search starts at the page in view: the first hit (page 250) shows after a few pages searched, with the search still running',v92fR.cur0===249&&v92fR.first.pg===249&&v92fR.first.at<=5&&v92fR.first.busy===true,v92fR);
+  ok('F2: hits are in document order (pages 5 and 250), the current one is page 250, and Enter wraps to page 5',JSON.stringify(v92fR.pgs)==='[4,249]'&&v92fR.c0===1&&v92fR.c1===0&&v92fR.p1===4&&v92fR.fin==='2 of 2',v92fR);
+  ok('F2: the status shows how many pages are searched while it runs',v92fR.prog>0,v92fR);
+  /* vertical text the text model left out */
+  const v92fV=await v92fL.evaluate(async()=>{
+    const F=__f.Find,m=await __f.TextModel.get(__f.App.pages[0]);m.vert=true;
+    F.inp.value='zzzqqq';await F.run();
+    const a=F.count.textContent;m.vert=false;
+    F.inp.value='zzzqqx';await F.run();
+    return {a,b:F.count.textContent};});
+  ok('F2: with no hit and a page with vertical text left out, the status says so; without that flag it reads No results',v92fV.a==='No results (vertical text isn\'t searched)'&&v92fV.b==='No results',v92fV);
+  await v92fL.close();
+  }
   /* ----- v1.8.0 Download options (step 2b): the optimizer: presets, largest use, forms and matrices, what is left alone, the taint rule ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop2=await b.newPage({viewport:{width:1400,height:900}});dop2.on('pageerror',e=>errs.push(e.message));
