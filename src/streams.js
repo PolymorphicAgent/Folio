@@ -765,7 +765,7 @@ Object.assign(PdfWriter.prototype,{
         if(!memo.has(nm)){
           const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
           /* whitespace by the font's ToUnicode when it has one (wsCode); without: code 32 or 160 of a one-byte font (csText) */
-          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T) F.ws=code=>wsCode(T,F.two,code);}
+          if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T){F.ws=code=>wsCode(T,F.two,code);F.T=T;}}
           memo.set(nm,F);
         }
         return memo.get(nm);
@@ -809,7 +809,10 @@ Object.assign(PdfWriter.prototype,{
       /* a mark made from right-to-left text: the screen's estimate of where a letter sits drifts along a line, so the glyphs it touches are taken out with
          their whole words, found along the line the mark was made from, whichever operations wrote them. A word ends at a space glyph, or where the gap
          from a glyph's own width to the next glyph's origin is over 0.15 em (PDF.js starts a new word at 0.102 em, so a word Find found never spans one).
-         false when a touched word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode): the page is a picture. */
+         A mark that has an anchor (Find's, rtlAnchor) names its own glyphs instead: the occurrence of its text under the item's span, decoded by the font's
+         ToUnicode (rtlPick), and only the words holding them are the mark's; any other right-to-left mark takes every word its box touches at all.
+         false when a taken word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode), or an anchored text can't be found
+         in the line: the page is a picture. */
       const widen=recs=>{
         for(let j=0;j<MQ.length;j++){
           const ln=MK[j].rtl&&MK[j].ln;
@@ -821,8 +824,16 @@ Object.assign(PdfWriter.prototype,{
               if(it.s==null) continue;
               const ox=it.ox-v[0],oy=v[3]-it.oy;
               if(!redOnLine(ln,ox,oy,it.q[2]-it.q[0],-(it.q[3]-it.q[1]))) continue;
-              G.push({it,p:ox*ux+oy*uy,u:rec.F.two&&!rec.F.ws});
+              const code=rec.F.two?(it.s.charCodeAt(0)<<8)|it.s.charCodeAt(1):it.s.charCodeAt(0);
+              G.push({it,p:ox*ux+oy*uy,gw:it.gw,em:it.em,str:rec.F.T?.get(code)??null,u:rec.F.two&&!rec.F.ws});
             }
+          }
+          const an=MK[j].an;
+          let own=null;
+          if(an&&MK[j].t){
+            const B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,ix=rtlPick(G,[Math.min(e0,e1),Math.max(e0,e1)],an,MK[j].t);
+            if(!ix) return false;
+            own=new Set(ix.map(k=>G[k]));
           }
           G.sort((a,b)=>a.p-b.p);
           const W=[];let cur=[],last=null;
@@ -834,15 +845,7 @@ Object.assign(PdfWriter.prototype,{
           }
           end();
           const q0=MQ[j];
-          /* a word is the mark's when the mark covers the middle of a glyph of it along the line, or spans half of the word; a neighbour
-             the screen's drifting estimate only grazes stays */
-          const touched=w=>{
-            if(w.some(g=>{const c=g.p+g.it.gw/2;return c>=lo&&c<=hi;})) return true;
-            const a=w[0].p,z=w[w.length-1].p+w[w.length-1].it.gw;
-            return z>a&&(Math.min(hi,z)-Math.max(lo,a))/(z-a)>=0.5;
-          };
-          const pr=[0,2,4,6].map(k=>q0[k]*ux+q0[k+1]*uy),lo=Math.min(...pr),hi=Math.max(...pr);
-          for(const w of W) if(touched(w)){
+          for(const w of W) if(own?w.some(g=>own.has(g)):w.some(g=>quadsHit(nq(g.it.q),q0))){
             if(w.some(g=>g.u)) return false;
             for(const g of w) g.it._rx=true;
           }
@@ -1337,8 +1340,9 @@ FrameView.prototype.seeCovers=function(c){
    the file (inPlace: glyphs touching a mark dropped, images under one dropped, everything clipped out of the marks);
    a page where that can't be done is saved as a picture with the boxes burned in. */
 const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
-/* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark drawn by hand), rtl} */
-const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o);return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl}));});
+/* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark drawn by hand), rtl,
+   an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line)} */
+const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,...(A?{an:o.an,t:o.txt}:{})}));});
 const redHit=(p,quads)=>{const M=redOut(p);return M.length>0&&quads.some(q=>M.some(m=>quadsHit(q,m)));};
 ObjTypes.redbox={
   label:'redaction',noSelect:true,fixed:true,
@@ -1412,7 +1416,7 @@ Object.assign(Redact,{
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
     p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.cut?.has(o)?false:hit(objQuad(o))))
-      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1}:{})}:o);
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1,...(o.an&&o.txt?{an:o.an,txt:o.txt}:{})}:{})}:o);
     if(p.src==null) return 0;
     const G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
     let nfl=0;
