@@ -445,6 +445,7 @@ Boot.push(()=>{
   th.addEventListener('click',e=>{
     const b=e.target.closest('.thumb'),p=b?._v?.p;
     if(!p) return;
+    if(document.activeElement!==b) b.focus({preventScroll:true});/* Safari doesn't focus a clicked button, and Copy pages looks for the focus here */
     if(e.shiftKey||e.ctrlKey||e.metaKey){e.preventDefault();e.stopPropagation();if(e.shiftKey) PageSel.range(p.id);else PageSel.toggle(p.id);return;}
     PageSel.set([p.id],p.id);
   },true);

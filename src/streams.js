@@ -1441,6 +1441,7 @@ function lineRefine(C,p,m){
 function inkColor(d,W,H,x0,x1,bg){
   const at=(x,y)=>(y*W+x)*4,px=k=>[d[k],d[k+1],d[k+2]],dist=(p,q)=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);
   const a0=Math.max(0,x0),a1=Math.min(W,x1),n0=Math.max(0,x0-4),n1=Math.min(W,x1+4);
+  inkColor.back=bg;/* what the character sits on, read by charColors */
   if(a1<=a0) return null;
   const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
   const all=[...Array(H).keys()],lum=c=>0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
@@ -1458,6 +1459,7 @@ function inkColor(d,W,H,x0,x1,bg){
     const ys=all.filter(y=>{for(let x=n0;x<n1;x++) if(dist(px(at(x,y)),c)<=24) return true;return false;}),Q=pick(c,ys);
     if(Q&&dist(Q.c,bg)>24&&lum(c)>lum(Q.c)){S=c;B=c;P=Q;break;}
   }
+  inkColor.back=B;
   if(!P) return null;
   let res;
   if(flat(P.x,P.y)) res=P.c;
@@ -1480,7 +1482,8 @@ function inkColor(d,W,H,x0,x1,bg){
    non-space character it replaces, else the nearest before it, else the nearest after. An insertion takes the colour before it.
    Small text near black: a stroke thinner than a pixel is never covered in full, so an l, an i or a full stop reads as a
    lighter, tinted version of its ink (#472737 for an l of 13 pt black Helvetica at 71%). When the text is small (em, the font
-   size in canvas pixels, under 12) and the strongest colour among the characters of that character's word (the most unlike bg,
+   size in canvas pixels, under 12, or up to 14 when each character's own background is known: cols.bgs, what it sits on, which
+   the strongest colour and the reading are measured against instead of the page colour) and the strongest colour among the characters of that character's word (the most unlike bg,
    the page colour around the line) is within 40 of black in every channel, a character whose colour is black part of the way
    from bg (each channel 55% to 110% of the way, within 35% of each other) gives that strongest colour: black or a near-black within 40
    of it for black text, the word's own darkest reading (it can be one letter misread darker in another hue) for dark navy,
@@ -1492,7 +1495,7 @@ function editColorAt(t0,a,b,cols,bg,em){
   for(let j=Math.min(a,n)-1;j>=0&&i<0;j--) if(ok(j)) i=j;
   for(let j=Math.max(n-b,0);j<n&&i<0;j++) if(ok(j)) i=j;
   if(i<0) return null;
-  return (bg&&em<12&&thinBlack(t0,i,cols,bg))||cols[i];
+  return (bg&&(cols.bgs?em<=14:em<12)&&thinBlack(t0,i,cols,bg))||cols[i];
 }
 /* the strongest colour of the word around character i (a hex string) when character i reads as a lighter version of it, else null */
 function thinBlack(t0,i,cols,bg){
@@ -1500,11 +1503,12 @@ function thinBlack(t0,i,cols,bg){
   let s=i,e=i;
   while(s>0&&!/\s/.test(t0[s-1])) s--;
   while(e<t0.length-1&&!/\s/.test(t0[e+1])) e++;
+  const own=j=>cols.bgs?.[j]||bg;/* each letter is measured against what it sits on (a highlight), not the page colour around the line */
   let N=null,nh=null,nd=-1;
-  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),d=Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
+  for(let j=s;j<=e;j++) if(cols[j]){const c=h(cols[j]),g=own(j),d=Math.abs(c[0]-g[0])+Math.abs(c[1]-g[1])+Math.abs(c[2]-g[2]);if(d>nd){N=c;nh=cols[j];nd=d;}}
   if(!N||Math.max(...N)>40) return null;
-  const C=h(cols[i]),t=[];
-  for(let c=0;c<3;c++){if(bg[c]>=48) t.push((bg[c]-C[c])/bg[c]);else if(C[c]>48) return null;}
+  const C=h(cols[i]),t=[],gi=own(i);
+  for(let c=0;c<3;c++){if(gi[c]>=48) t.push((gi[c]-C[c])/gi[c]);else if(C[c]>48) return null;}
   if(!t.length) return null;
   const lo=Math.min(...t),hi=Math.max(...t);
   return lo>=0.55&&hi<=1.1&&hi-lo<=0.35?nh:null;
@@ -1518,8 +1522,8 @@ function charColors(v,l,C){
   if(X1<=X0||Y1<=Y0) return null;
   charColors.s=s;/* the scale read last: the edit colour rows read it through __fx (a module page can't wrap this function) */
   const W=X1-X0,H=Y1-Y0,d=c.getContext('2d').getImageData(X0,Y0,W,H).data,bg=(sampleLine(v,l).bg.match(/[0-9a-f]{2}/gi)||['ff','ff','ff']).map(x=>parseInt(x,16));
-  const r=C.map(ch=>/\s/.test(ch.ch)?null:inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg));
-  r.bg=bg;r.em=l.size*s;
+  const back=[],r=C.map(ch=>{if(/\s/.test(ch.ch)){back.push(null);return null;}const c=inkColor(d,W,H,Math.floor(ch.x0*s)-X0,Math.ceil(ch.x1*s)-X0,bg);back.push(inkColor.back);return c;});
+  r.bg=bg;r.bgs=back;r.em=l.size*s;
   return r;
 }
 {

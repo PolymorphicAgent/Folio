@@ -31,7 +31,7 @@ const TextModel={
       if(!tc){tc=await page.getTextContent();TextCache.set(k0,tc);}
     }else if(!this.has(p)) return null;
     tc=this.merge(tc,p);
-    const items=this.items(tc,p),m={page,items,lines:this.lines(tc,p,items)};
+    const items=this.items(tc,p),vbox=this.vboxes(tc,p),m={page,items,lines:this.lines(tc,p,items),vert:vbox.length>0,vbox};
     this.cache.set(k,m);
     return m;
   },
@@ -49,6 +49,18 @@ const TextModel={
         asc:st.ascent>0&&st.ascent<1.5?st.ascent:0.8,desc:st.descent<0&&st.descent>-1?-st.descent:0.2,fam:st.fontFamily||'',dir:it.dir});
     });
     return items;
+  },
+  /* The boxes of the vertical runs items() leaves out, in page units: Edit text and the markers say so over them */
+  vboxes(tc,p){
+    const vb=p.view,out=[];
+    for(const it of tc.items){
+      if(!it.str||!it.transform||!tc.styles?.[it.fontName]?.vertical) continue;
+      const [a,b,c,d,e,f]=it.transform,size=Math.hypot(c,d)||Math.hypot(a,b);
+      if(!(size>0.5)) continue;
+      const ext=Math.abs(it.height)||size*[...it.str].length,x0=e-vb[0],y0=vb[3]-f,x1=x0-c/size*ext,y1=y0+d/size*ext,pad=size*0.6;
+      out.push({x:Math.min(x0,x1)-pad,y:Math.min(y0,y1)-pad,w:Math.abs(x1-x0)+2*pad,h:Math.abs(y1-y0)+2*pad});
+    }
+    return out;
   },
   /* Group text runs into lines: same direction, same baseline, no big horizontal gap (table columns stay separate) */
   lines(tc,p,items=this.items(tc,p)){
@@ -260,7 +272,10 @@ const TeHover={
   hide(){if(this.el) this.el.hidden=true;}
 };
 const noTextHinted=new Set();
-function noTextHint(p){
+/* r: where the person pressed or dragged, a point or a box in page units; over vertical text the hint says so */
+const vertOver=(m,r)=>!!m?.vbox?.some(b=>r.x<=b.x+b.w&&r.x+(r.w||0)>=b.x&&r.y<=b.y+b.h&&r.y+(r.h||0)>=b.y);
+function noTextHint(p,r){
+  if(r&&vertOver(TextModel.peek(p),r)){toast("Vertical text can't be edited.",{ms:4500});return;}
   if(noTextHinted.has(p.id)) return;
   noTextHinted.add(p.id);
   toast('No editable text there. On scanned pages, cover text with Whiteout and use Add text instead.',{ms:6500});
@@ -301,7 +316,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
       const used=usedLines(p);
       if(!br){
         const l=lineAt(m,hit,used);
-        if(!l){noTextHint(p);return;}
+        if(!l){noTextHint(p,hit);return;}
         editRuns(p,v,[[l]],{x:hit.x,y:hit.y});
         return;
       }
@@ -313,9 +328,27 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
         const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
         return Math.min(...xs)<nX&&Math.max(...xs)>nx&&Math.min(...ys)<nY&&Math.max(...ys)>ny;
       });
-      if(!picked.length){noTextHint(p);return;}
+      if(!picked.length){noTextHint(p,{x:nx,y:ny,w:nX-nx,h:nY-ny});return;}
       editRuns(p,v,runsOf(picked),null);
     },()=>box?.remove());
+  }
+});
+
+/* The markers (Highlight, Underline, Strikethrough, Mark text) can't take vertical text as text: a press on it says so.
+   Wrapped once every file has run, because comments.js and redact.js register those tools after this file. */
+Promise.resolve().then(()=>{
+  for(const id of ['highlight','underline','strike','redtext']){
+    const t=Tools.get(id),down0=t?.down;
+    if(!down0) continue;
+    t.down=function(e,hit){
+      if(e.button===0&&hit&&hit.p.src!=null){
+        const m=TextModel.peek(hit.p);
+        if(m?.vert&&vertOver(m,hit)&&!charAt(m.items,{x:hit.x,y:hit.y},0.8)){
+          e.preventDefault();toast("Vertical text can't be marked as text. Use Mark area to redact it.",{ms:4500});return;
+        }
+      }
+      return down0.call(this,e,hit);
+    };
   }
 });
 

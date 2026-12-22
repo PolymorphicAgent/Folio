@@ -80,10 +80,12 @@ function unionAABB(list){
   return {x:x1,y:y1,w:x2-x1,h:y2-y1};
 }
 /* Native point -> #desk content coordinates (the overlay scrolls with the pages) */
-function deskPt(v,x,y){
-  const c=cropOf(v.p),z=App.z,w=v.wrap,[rx,ry]=rotVec((x-c.x-c.w/2)*z,(y-c.y-c.h/2)*z,rotOf(v.p));
-  return {x:w.offsetLeft+w.offsetWidth/2+rx,y:w.offsetTop+w.offsetHeight/2+ry};
+/* deskPt for many points: the page wrap's geometry is read once, so a loop that writes between its points doesn't force a layout for each */
+function deskFn(v){
+  const c=cropOf(v.p),z=App.z,w=v.wrap,R=rotOf(v.p),ox=w.offsetLeft+w.offsetWidth/2,oy=w.offsetTop+w.offsetHeight/2;
+  return (x,y)=>{const [rx,ry]=rotVec((x-c.x-c.w/2)*z,(y-c.y-c.h/2)*z,R);return {x:ox+rx,y:oy+ry};};
 }
+function deskPt(v,x,y){return deskFn(v)(x,y);}
 function pageAtPoint(x,y){
   for(const v of Viewer.views.values()){
     if(!v.visible) continue;
@@ -244,10 +246,10 @@ const Overlay={
     this.buildBar(items);
     if(this.custom){this.box.hidden=true;this.outl.textContent='';this.custom(v);return;}
     this.box.hidden=false;
-    const z=App.z,R=rotOf(p),one=items.length===1?items[0]:null;
+    const z=App.z,R=rotOf(p),one=items.length===1?items[0]:null,dp=deskFn(v);
     let C,W,H,ang;
-    if(one){C=deskPt(v,one.x+one.w/2,one.y+one.h/2);W=one.w*z;H=one.h*z;ang=R+(one.rot||0);}
-    else{const U=unionAABB(items);C=deskPt(v,U.x+U.w/2,U.y+U.h/2);W=U.w*z;H=U.h*z;ang=R;}
+    if(one){C=dp(one.x+one.w/2,one.y+one.h/2);W=one.w*z;H=one.h*z;ang=R+(one.rot||0);}
+    else{const U=unionAABB(items);C=dp(U.x+U.w/2,U.y+U.h/2);W=U.w*z;H=U.h*z;ang=R;}
     Object.assign(this.box.style,{left:(C.x-W/2)+'px',top:(C.y-H/2)+'px',width:W+'px',height:H+'px',transform:`rotate(${ang}deg)`});
     const locked=items.every(o=>o.locked);
     this.box.classList.toggle('locked',locked);this.box.classList.toggle('multi',!one);
@@ -262,9 +264,13 @@ const Overlay={
     this.lk.hidden=!locked;
     if(!(one&&T1?.ownOutline)) this.outl.textContent='';/* a type with ownOutline keeps its own elements in place */
     if(one) T1?.outline?.(one,v,this.outl);
-    else for(const o of items){
-      const c=deskPt(v,o.x+o.w/2,o.y+o.h/2);
-      this.outl.append(h('div',{class:'so-o',style:{left:(c.x-o.w*z/2)+'px',top:(c.y-o.h*z/2)+'px',width:o.w*z+'px',height:o.h*z+'px',transform:`rotate(${R+(o.rot||0)}deg)`}}));
+    else{
+      const fr=document.createDocumentFragment();
+      for(const o of items){
+        const c=dp(o.x+o.w/2,o.y+o.h/2);
+        fr.append(h('div',{class:'so-o',style:{left:(c.x-o.w*z/2)+'px',top:(c.y-o.h*z/2)+'px',width:o.w*z+'px',height:o.h*z+'px',transform:`rotate(${R+(o.rot||0)}deg)`}}));
+      }
+      this.outl.append(fr);
     }
     this.placeBar(C,W,H,ang,this.rot.hidden);
     Hooks.objSync?.();

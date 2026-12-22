@@ -2307,6 +2307,18 @@ ok('the flatten key lists are exactly the plan’s',JSON.stringify(FL_PAGE_KEEP)
  ok('edit colours: a first replaced space gives the next letter',editColorAt('a b c',1,2,cl)==='#222222');
  ok('edit colours: a span of only spaces takes the character before',editColorAt('a b c',1,3,cl)==='#111111');
  ok('edit colours: an empty span takes the character before, else after',editColorAt('a b c',2,3,cl)==='#111111'&&editColorAt('a b c',0,5,cl)==='#111111'&&editColorAt('  c',0,1,[null,null,'#333333'])==='#333333');
+ /* v1.9.1 U8: WebKit draws small text in grey anti-aliasing, so a thin stem on a highlight reads as black blended with the highlight (#404000 on yellow); the word's own black wins at up to 14 px an em, measured against what each letter sits on */
+ const gsInk=cov=>{const st=hlStrip([{px:8,T:[0,0,0],P:[[cov,cov,cov]]}],onY,40);return {c:inkColor(...st,8,9,Wh),back:inkColor.back};};
+ const g75=gsInk(0.75),g87=gsInk(0.875),g100=gsInk(1),HW='A highlighted',hcols=Array.from(HW,ch=>ch===' '?null:'#000000'),hbg=Array.from(HW,ch=>ch===' '?null:[255,255,0]);
+ hcols[3]=g75.c;hcols[6]=g87.c;
+ const hcw=Object.assign([...hcols],{bgs:hbg});
+ ok('edit colours (WebKit): greyscale anti-aliasing reads a thin black stem on yellow as #404000 and says it sits on yellow',g75.c==='#404000'&&g87.c==='#202000'&&g100.c==='#000000'&&g75.back.join()==='255,255,0',[g75,g87,g100]);
+ ok('edit colours (WebKit): replacing the thin i of a black word on a highlight, at 13 px an em, takes black (the old reading is #404000)',editColorAt(HW,3,HW.length-4,hcw,Wh,13)==='#000000'&&editColorAt(HW,3,HW.length-4,hcols,Wh,13)==='#404000',[editColorAt(HW,3,HW.length-4,hcw,Wh,13),editColorAt(HW,3,HW.length-4,hcols,Wh,13)]);
+ ok('edit colours (WebKit): the same at 14 px an em takes black, at 15 it keeps the reading',editColorAt(HW,3,HW.length-4,hcw,Wh,14)==='#000000'&&editColorAt(HW,3,HW.length-4,hcw,Wh,15)==='#404000');
+ ok('edit colours (WebKit): the thin l of the same word (#202000) takes black too',editColorAt(HW,6,HW.length-7,hcw,Wh,13)==='#000000');
+ const oh=hlInk([{px:8,T:[0,0,0],P:[[.625,.625,.625]]}],()=>[255,128,0],8,9),ob=inkColor.back,ocw=Object.assign(['#000000','#000000',oh,'#000000'],{bgs:[ob,ob,ob,ob]});
+ ok('edit colours (WebKit): a thin stem on an orange highlight is judged against the orange, not the page white, and takes the word\u2019s black',oh==='#603000'&&ob.join()==='255,128,0'&&editColorAt('abcd',2,1,ocw,Wh,13)==='#000000'&&editColorAt('abcd',2,1,['#000000','#000000',oh,'#000000'],Wh,9.2)==='#603000',[oh,ob]);
+ ok('edit colours (Chromium): with each letter\u2019s own background known (the page white), the thin l reads black below 12 px an em and keeps its reading above 14',(c=>editColorAt(TW,16,49,c,Wh,9.2)==='#000000'&&editColorAt(TW,16,49,c,Wh,11.9)==='#000000'&&editColorAt(TW,16,49,c,Wh,14.5)==='#472737')(Object.assign([...CW],{bgs:CW.map(c=>c&&Wh)})));
  ok('edit colours: nothing usable is null',editColorAt('   ',1,1,[null,null,null])===null&&editColorAt('',0,0,[])===null);}
 
 Promise.all(LATER).then(()=>{console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skipped?`, ${skipped} skipped`:''));process.exit(fail?1:0);});

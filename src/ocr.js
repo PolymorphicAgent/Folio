@@ -403,7 +403,7 @@ const OcrRun={
       const w=await Ocr.worker(l);
       if(stopped()) return;
       started=true;
-      if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages,()=>this.stop);}
+      if(opt.straight){this.note('Straightening tilted pages…');st=await Straight.run(pages,()=>this.stop,pages.length>1?(k,n)=>this.note(`Straightening page ${k} of ${n}…`):null);}
       for(const p of pages){
         i++;
         if(this.stop) break;
@@ -491,13 +491,16 @@ const Straight={
     return a;
   },
   busy:false,
-  async run(pages,stop){
+  async run(pages,stop,prog){
     const r={done:[],level:0,scan:0,text:0,red:0};
     let pushed=false;
     const push=()=>{if(!pushed){History.push(pages.length>1?'Straighten pages':'Straighten page');pushed=true;}};
+    let k=0;
     for(const p of pages){
+      k++;
       if(stop?.()) break;
       if(!App.pages.includes(p)) continue;
+      prog?.(k,pages.length);
       try{
         if(p.src!=null&&await ocrOwnText(p)){r.text++;continue;}
         const s=await this.scan(p);
@@ -540,7 +543,7 @@ async function straightDialog(){
   const pages=scope==='doc'?[...App.pages]:scope==='sel'?sel:[cur];
   Busy.start('Straightening');Straight.busy=true;
   let r=null;
-  try{r=await Straight.run(pages);}finally{Straight.busy=false;Busy.end();}
+  try{r=await Straight.run(pages,null,pages.length>1?(k,n)=>status(`Straightening page ${k} of ${n}…`):null);}finally{Straight.busy=false;Busy.end();}
   toast(straightMsg(r,pages.length)+'.');
 }
 
