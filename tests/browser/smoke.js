@@ -13080,6 +13080,69 @@ print(json.dumps(out))
     await new Promise(r=>setTimeout(r,500));
     return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
   ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
+  /* ----- v1.9.1 wave 1, group E2: the download's base (the document's own file) and the unsaved mark kept when an edit lands during a download ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v9e2Mk=`import sys,pikepdf
+from pikepdf import Name,Dictionary,Array,String
+a=pikepdf.new()
+for i in range(2): a.add_blank_page(page_size=(300,400))
+a.attachments['contract-notes.txt']=b'a notes'
+a.Root.Lang=String('de-DE');a.Root.PageMode=Name.UseAttachments;a.Root.ViewerPreferences=Dictionary(HideToolbar=True)
+a.save(sys.argv[1])
+b=pikepdf.new()
+for i in range(5): b.add_blank_page(page_size=(300,400))
+b.attachments['b-secret.txt']=b'b secret'
+b.Root.OpenAction=Dictionary(S=Name.JavaScript,JS=String('app.alert(1)'))
+b.Root.Names.JavaScript=b.make_indirect(Dictionary(Names=Array([String('x'),Dictionary(S=Name.JavaScript,JS=String('app.alert(2)'))])))
+b.save(sys.argv[2])`;
+  const v9e2Rd=`import sys,json,pikepdf
+p=pikepdf.open(sys.argv[1]);r=p.Root;n=r.get('/Names')
+print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=str(r.get('/Lang')),pm=str(r.get('/PageMode')),vp='/ViewerPreferences' in r,oa='/OpenAction' in r,js=n is not None and '/JavaScript' in n)))`;
+  const v9e2A=path.join(D7,'v9e2-a.pdf'),v9e2B=path.join(D7,'v9e2-b.pdf');
+  PYX(['-c',v9e2Mk,v9e2A,v9e2B]);
+  const v9e2Pg=await b.newPage({viewport:{width:1400,height:900}});v9e2Pg.on('pageerror',e=>errs.push(e.message));
+  await v9e2Pg.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  const v9e2E=(f,a)=>v9e2Pg.evaluate(f,a);
+  await v9e2Pg.goto('http://127.0.0.1:'+HP+'/index.html');await v9e2Pg.waitForFunction(()=>window.__f);
+  const v9e2Prefs=await v9e2E(()=>['folio:dlPreset','folio:dlCustom','folio:dlAsk'].map(k=>[k,localStorage.getItem(k)]));
+  await v9e2E(()=>{window.print=()=>{};__f.Lib.setAuto(false);localStorage.setItem('folio:dlPreset','"original"');localStorage.removeItem('folio:dlCustom');localStorage.removeItem('folio:dlAsk');});
+  const v9e2Open=async(file,n)=>{const [fc]=await Promise.all([v9e2Pg.waitForEvent('filechooser'),v9e2Pg.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));await v9e2Pg.waitForFunction(k=>__f.App.pages.length===k&&!__f.Home.on,n,{timeout:20000});await v9e2Pg.waitForTimeout(500);};
+  const v9e2Dl=async(name,trigger)=>{const [d]=await Promise.all([v9e2Pg.waitForEvent('download',{timeout:60000}),trigger()]);const f=path.join(D7,name);await d.saveAs(f);await v9e2Pg.waitForTimeout(300);return f;};
+  /* E2a: an edit (and an undo) made while the file is built leaves the unsaved mark */
+  await v9e2Open('pages.pdf',6);
+  const v9e2Edit=()=>v9e2E(()=>{const f=__f;f.History.push('Test');f.App.pages[0].objs.push({id:'v9e2r'+Math.random(),type:'shape',shape:'rect',fill:'#ff0000',x:10,y:10,w:40,h:40,rot:0});f.objsChanged(f.App.pages[0]);});
+  const v9e2Hold=()=>v9e2E(()=>{const O=__f.Out;window.__v9e2Mk=O.make;let res;window.__v9e2Gate=new Promise(r=>res=r);window.__v9e2Rel=()=>res();O.make=async function(...a){const r=await window.__v9e2Mk.apply(this,a);await window.__v9e2Gate;return r;};});
+  const v9e2Unhold=()=>v9e2E(()=>{if(window.__v9e2Mk){__f.Out.make=window.__v9e2Mk;window.__v9e2Mk=null;}});
+  const v9e2Dirty=()=>v9e2E(()=>__f.App.dirty);
+  await v9e2Edit();
+  await v9e2Dl('v9e2-s0.pdf',()=>v9e2Pg.keyboard.press('Control+e'));await v9e2Pg.waitForTimeout(300);
+  const v9e2D0=await v9e2Dirty();
+  ok('a download with no edit during it clears the unsaved mark (control)',v9e2D0===false,v9e2D0);
+  await v9e2Hold();
+  const v9e2P1=v9e2Dl('v9e2-s1.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>__f.Out.busy);await v9e2Edit();await v9e2E(()=>window.__v9e2Rel());});
+  const v9e2F1=await v9e2P1;await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
+  const v9e2D1=await v9e2Dirty();
+  ok('an edit made while the download is built leaves the document marked unsaved (the file has not got it)',v9e2D1===true&&/Saved/.test(await v9e2E(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'))),v9e2D1);
+  await v9e2Dl('v9e2-s2.pdf',()=>v9e2Pg.keyboard.press('Control+e'));await v9e2Pg.waitForTimeout(300);
+  ok('a later download with no edit during it clears the mark again',(await v9e2Dirty())===false);
+  await v9e2Hold();
+  await v9e2Dl('v9e2-s3.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>__f.Out.busy);await v9e2E(()=>__f.History.undoNow());await v9e2E(()=>window.__v9e2Rel());});
+  await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
+  ok('an undo made while the download is built leaves the document marked unsaved',(await v9e2Dirty())===true);
+  /* E2b: the document's own file is the base even when an inserted file has more pages */
+  await v9e2E(()=>__f.Home.show());await v9e2Pg.waitForTimeout(200);
+  await v9e2Open('v9e2-a.pdf',2);
+  await v9e2E(async()=>{const b=await (await fetch('v9e2-b.pdf')).arrayBuffer();await __f.insertPdf(new File([b],'v9e2-b.pdf',{type:'application/pdf'}),2);});
+  await v9e2Pg.waitForFunction(()=>__f.App.pages.length===7,null,{timeout:10000});
+  const v9e2F2=await v9e2Dl('v9e2-ins.pdf',()=>v9e2Pg.keyboard.press('Control+e'));
+  const v9e2R=JSON.parse(PYX(['-c',v9e2Rd,v9e2F2]).toString());
+  ok('Insert PDF with more pages: the download keeps the document’s own attachment, Lang, PageMode and ViewerPreferences, and none of the inserted file’s scripts or attachment',
+    v9e2R.pages===7&&JSON.stringify(v9e2R.att)==='["contract-notes.txt"]'&&v9e2R.lang==='de-DE'&&v9e2R.pm==='/UseAttachments'&&v9e2R.vp===true&&v9e2R.oa===false&&v9e2R.js===false,v9e2R);
+  await v9e2E(p=>{for(const [k,v] of p){if(v==null) localStorage.removeItem(k);else localStorage.setItem(k,v);}},v9e2Prefs);
+  ok('v1.9.1 group E2: no page error',!errs.length,errs);
+  await v9e2Pg.close();
+  }
   /* ----- Page clipboard (v1.5.1), step 2: copy, cut and paste within one document (Organize, the sidebar, the page menu) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});

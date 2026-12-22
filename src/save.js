@@ -918,10 +918,11 @@ class PdfWriter{
     const ids=[...new Set(pages.filter(p=>p.src!=null).map(p=>p.src))],docs=new Map(),tally=new Map();
     for(const id of ids) docs.set(id,await this.open(App.sources.get(id)));
     for(const p of pages) if(docs.get(p.src)) tally.set(p.src,(tally.get(p.src)||0)+1);
-    let base=null;/* the output starts from the file with the most pages in it, so its form, names and other parts survive */
-    /* a pasted source (clipFrom) is the base only when no source of the document itself has pages here: another document's attachments, scripts and metadata stay out */
+    let base=null;/* the output starts from the document's own file (the primary) while one of its pages is in it, so its form, names and other parts survive; otherwise from the file with the most pages */
+    /* an inserted or pasted file never takes over: its attachments, scripts and metadata stay out. A pasted source (clipFrom) is the base only when no source of the document itself has pages here */
     const own=[...tally.keys()].some(id=>!App.sources.get(id)?.clipFrom);
-    for(const [id,n] of tally){
+    if(App.primary!=null&&tally.has(App.primary)&&!App.sources.get(App.primary)?.clipFrom) base=App.primary;
+    else for(const [id,n] of tally){
       if(own&&App.sources.get(id)?.clipFrom) continue;
       if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
     }
@@ -1080,7 +1081,7 @@ function noteBits(n){
   return bits;
 }
 const Out={
-  busy:false,
+  busy:false,chg:0,/* chg counts the changes to the document (every 'dirty' event), so a download can tell whether it was edited while it was built */
   async build(pages,label){
     if(this.busy) return null;
     this.busy=true;Busy.start(label+'…');
@@ -1119,9 +1120,10 @@ const Out={
   async save(o){
     if(!App.pages.length||this.busy) return;
     if(!(await this.redactFirst(App.pages))) return;
+    const c0=this.chg;/* an edit made while the file is built isn't in it: the unsaved mark stays then */
     const r=await this.make(App.pages,'Saving',{kind:'save',ask:!!o?.ask});
     if(!r) return;
-    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){if(!r.notes?.flat){App.dirty=false;bus.emit('dirty');}this.report(r.notes,'Saved');}
+    if(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),baseName(App.docName)+'.pdf')){if(!r.notes?.flat&&this.chg===c0){App.dirty=false;bus.emit('dirty');}this.report(r.notes,'Saved');}
   },
   async extract(list){
     list=list||PageSel.acting();
@@ -1193,6 +1195,7 @@ const Out={
     finally{this.busy=false;Busy.end();}
   }
 };
+bus.on('dirty',()=>{Out.chg++;});
 
 /* ===== Wiring ===== */
 [
