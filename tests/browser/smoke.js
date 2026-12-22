@@ -15867,17 +15867,72 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     const eRun=v93oGo(qe,[0],{all:true,straight:false});
     await qe.waitForFunction(()=>window.__v93o.starts>=1&&/Starting the OCR engine/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:15000}).catch(()=>{});
     await v93oClear(qe);
-    const e0=Date.now();
-    await qe.evaluate(()=>document.querySelector('.ocr-run button').click());
-    await qe.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:4000}).catch(()=>{});
-    const eMs=Date.now()-e0,e1=await qe.evaluate(()=>({on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),starts:window.__v93o.starts}));
+    /* timed in the page: the click sets __t0 and a 10 ms poll records __t1 when the run is over, so evaluate round trips don't count */
+    await qe.evaluate(()=>{window.__t1=null;window.__t0=performance.now();const iv=setInterval(()=>{if(!__fF.OcrRun.on){window.__t1=performance.now();clearInterval(iv);}},10);document.querySelector('.ocr-run button').click();});
+    await qe.waitForFunction(()=>window.__t1!=null,null,{timeout:4000}).catch(()=>{});
+    const eMs=await qe.evaluate(()=>window.__t1==null?99999:window.__t1-window.__t0),e1=await qe.evaluate(()=>({on:__fF.OcrRun.on,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),starts:window.__v93o.starts}));
     await eRun;
     await v93oClear(qe);
     await v93oGo(qe,[0],{all:true,straight:false});
     const e2=await qe.evaluate(()=>({starts:window.__v93o.starts,n:__f.App.pages[0].ocr?.lines?.length||0,alive:window.__v93o.made.length}));
-    ok('O6: Stop while the engine starts ends the run within a second (the start goes on in the background)',e1.starts===1&&!e1.on&&eMs<1500&&e1.toasts.some(t=>/Stopped/.test(t)),[e1,eMs]);
+    ok('O6: Stop while the engine starts ends the run within a second (the start goes on in the background)',e1.starts===1&&!e1.on&&eMs<1000&&e1.toasts.some(t=>/Stopped/.test(t)),[e1,eMs]);
     ok('O6: the next run uses that same start (one start in total) and reads the page',e2.starts===1&&e2.n>0,e2);
     await qe.close();
+  }
+  /* ----- v1.9.1 fix round 2, group O: text recognition (the Worker wrap lasts one construction; a start a later run reuses still removes its own bad data) ----- */
+  {
+    const v94oS=fs.readFileSync(path.join(D7,'tess-stub.js'),'utf8').replace('window.Tesseract={createWorker:async(langs,oem,o={})=>{','window.Tesseract={createWorker:async(langs,oem,o={})=>{const H=window.__v94o;H.starts++;if(H.slow) await new Promise(r=>setTimeout(r,H.slow));if(H.err){o.errorHandler?.(H.err);return new Promise(()=>{});}');
+    ok('v94o rows: the test stub got its hook',v94oS.includes('H.starts++'));
+    const v94oOpen=async()=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.addInitScript(()=>{window.__v94o={starts:0,err:null,slow:0};});
+      await q.route('**/tesseract.min.js',r=>r.fulfill({body:v94oS,contentType:'text/javascript'}));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(D7,'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'pages.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'));
+      await q.evaluate(async()=>{const f=__f,bl=await (await fetch('scan.png')).blob(),a=f.Img.adopt(await f.Img.load(new File([bl],'scan.png',{type:'image/png'})));
+        f.Pages.begin('Add a page');const p=f.blankPage(612,792);p.objs.push({id:'v94im0',type:'image',asset:a,x:0,y:0,w:612,h:792,rot:0});f.App.pages.splice(0,0,p);f.Pages.done(p.id);});
+      await q.waitForTimeout(300);
+      return q;
+    };
+    const v94oGo=(q,idx,opt)=>q.evaluate(([idx,opt])=>__fF.OcrRun.go(idx.map(i=>__f.App.pages[i]),'eng',opt),[idx,opt]);
+    const v94oDlg=async(q,sel)=>{await q.waitForSelector(sel,{timeout:20000}).catch(()=>{});return q.evaluate(s=>document.querySelector(s)?.textContent||'',sel);};
+    const v94oStop=async q=>{await q.waitForFunction(()=>window.__v94o.starts>=1&&/Starting the OCR engine/.test(document.querySelector('.ocr-run span')?.textContent||''),null,{timeout:15000}).catch(()=>{});
+      await q.evaluate(()=>document.querySelector('.ocr-run button')?.click());await q.waitForFunction(()=>!__fF.OcrRun.on,null,{timeout:6000}).catch(()=>{});};
+
+    /* O1: the wrap ends at the first Worker the engine makes: a Worker made later (PDF.js's shared one) survives the failed start */
+    const qa=await v94oOpen();
+    await qa.evaluate(async()=>{await __f.OcrData.put('eng',new Uint8Array([24,0,0,0,...new Uint8Array(2000)]));
+      window.__v94o.slow=2500;window.__v94o.err='Error: Failed to fetch';
+      const mk=()=>new Worker(URL.createObjectURL(new Blob(['onmessage=e=>postMessage(e.data)'],{type:'text/javascript'})));
+      /* the engine's own Worker, made when the start begins; the stub makes none, so this stands in for it */
+      window.__v94oMk=mk;});
+    const aRun=v94oGo(qa,[0],{all:true,straight:false});
+    await qa.waitForFunction(()=>window.__v94o.starts>=1,null,{timeout:15000}).catch(()=>{});
+    await qa.evaluate(()=>{window.__v94oEngine=window.__v94oMk();});
+    await v94oStop(qa);await aRun;
+    /* PDF.js's worker is made while the start is still pending */
+    await qa.evaluate(()=>{window.__v94oPdf=window.__v94oMk();});
+    await qa.waitForFunction(()=>!__f.Ocr.pend,null,{timeout:15000}).catch(()=>{});
+    const a1=await qa.evaluate(()=>new Promise(res=>{const w=window.__v94oPdf;const t=setTimeout(()=>res(false),1500);w.onmessage=e=>{clearTimeout(t);res(e.data==='ping');};w.postMessage('ping');}));
+    const a2=await qa.evaluate(()=>({pend:!!__f.Ocr.pend,w:window.Worker.toString().slice(0,40),busy:__fF.Busy.n}));
+    ok('O1: a Worker made while a failing start is pending is not ended by it (the wrap lasts one construction), and Busy is back to 0',a1===true&&a2.busy===0,[a1,a2]);
+    await qa.close();
+
+    /* O2: Stop during a start, then a rerun in the same language: the start's own run stored the data, so a data error still removes it */
+    const qb=await v94oOpen();
+    await qb.evaluate(()=>{window.__v94o.slow=3000;window.__v94o.err='Error: Failed loading language';});
+    const bRun=v94oGo(qb,[0],{all:true,straight:false});
+    await v94oStop(qb);await bRun;
+    const b0=await qb.evaluate(async()=>({stored:__f.OcrData.stored,has:await __f.OcrData.has('eng')}));
+    const bRun2=v94oGo(qb,[0],{all:true,straight:false});
+    const b1=await v94oDlg(qb,'.dlg .ocr-msg');
+    const b2=await qb.evaluate(async()=>({has:await __f.OcrData.has('eng')}));
+    await qb.locator('.dlg footer .btn').first().click().catch(()=>{});await bRun2;
+    ok('O2: a start that a rerun took up still removes the data its own run stored, and the message says so',b0.stored==='eng'&&b0.has&&!b2.has&&/Folio removed the language file/.test(b1),[b0,b1,b2]);
+    await qb.close();
   }
   /* ----- Page clipboard (v1.5.1), step 4: the shortcut sheet row and the tour's Organize step ----- */
   {
