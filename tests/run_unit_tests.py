@@ -647,6 +647,12 @@ ok('SVG path to PDF',svgPathOps('M5 12.5l4.5 4.5L19 7.5',2,1,1)==='11 26 m\n20 3
 ok('SVG path: H, V, close',svgPathOps('M1 1H5v2h-4z')==='1 1 m\n5 1 l\n5 3 l\n1 3 l\nh\n');
 ok('CRC-32 check value',crc32(new TextEncoder().encode('123456789'))===0xCBF43926);
 ok('page range labels',rangeLabel([0,1,2,4])==='1-3, 5'&&rangeLabel([3])==='4'&&rangeLabel([5,4])==='5-6');
+{const R=l=>JSON.stringify(pageLabelRuns(l));
+ ok('page labels: plain numbers write none',R(['1','2','3'])==='[]');
+ ok('page labels: roman then decimal restarts',R(['i','ii','1','2','3'])==='[{"at":0,"S":"r","P":""},{"at":2,"S":"D","P":""}]',R(['i','ii','1','2','3']));
+ ok('page labels: a start and a prefix',R(['A-5','A-6','A-7'])==='[{"at":0,"S":"D","P":"A-","St":5}]'&&R(['2','3'])==='[{"at":0,"S":"D","P":"","St":2}]');
+ ok('page labels: a name is its own entry',R(['Cover','1','2'])==='[{"at":0,"S":null,"P":"Cover"},{"at":1,"S":"D","P":""}]',R(['Cover','1','2']));
+ ok('page labels: upper roman and a non-canonical one',R(['IV','V'])==='[{"at":0,"S":"R","P":"","St":4}]'&&R(['iiii'])==='[{"at":0,"S":null,"P":"iiii"}]');}
 ok('split ranges',JSON.stringify(splitRanges(9,[4,8]))==='[[0,3],[4,7],[8,8]]'&&JSON.stringify(splitRanges(5,[0,5,2,2]))==='[[0,1],[2,4]]');
 {const z=zipStore([{name:'a.pdf',data:new Uint8Array([1,2,3])}],new Date(2026,9,8,12,30,10)),dv=new DataView(z.buffer);
  ok('zip structure',dv.getUint32(0,true)===0x04034b50&&dv.getUint32(z.length-22,true)===0x06054b50&&dv.getUint16(z.length-12,true)===1&&z.length===30+5+3+46+5+22);}

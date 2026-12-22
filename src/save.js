@@ -286,6 +286,31 @@ const MIRRORS='()[]{}<>\u00AB\u00BB\u2039\u203A\u2045\u2046\u207D\u207E\u208D\u2
 function mirrorRtl(s){
   return String(s??'').replace(/[^]/gu,ch=>{const i=MIRRORS.indexOf(ch);return i<0?ch:MIRRORS[i^1];});
 }
+/* Page labels for a saved order (/PageLabels): labels is each output page's label text. Returns the number tree's entries
+   [{at, S, P, St}] (S 'D' decimal, 'r' lower roman, 'R' upper roman; P the prefix; St the start, left out when 1),
+   or [] when every page's label is its own number. A page whose label isn't a number, a roman numeral or a prefix and a number is its own entry with /P. */
+function pageLabelRuns(labels){
+  const rom=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];
+  const toRom=n=>{let r='';for(const [v,t] of rom) while(n>=v){r+=t;n-=v;}return r;};
+  const fromRom=t=>{const l=t.toLowerCase();let n=0,rest=l;for(const [v,x] of rom) while(rest.startsWith(x)){n+=v;rest=rest.slice(x.length);}return rest===''&&n>0&&toRom(n)===l?n:0;};
+  const parse=L=>{
+    L=String(L??'');
+    if(/^[ivxlcdm]+$/.test(L)){const n=fromRom(L);if(n) return {S:'r',P:'',n};}
+    if(/^[IVXLCDM]+$/.test(L)){const n=fromRom(L);if(n) return {S:'R',P:'',n};}
+    const m=L.match(/^(.*?)([1-9]\d{0,8})$/);
+    if(m) return {S:'D',P:m[1],n:+m[2]};
+    return {S:null,P:L,n:1};
+  };
+  if(labels.every((L,i)=>String(L)===String(i+1))) return [];
+  const out=[];let prev=null;
+  labels.forEach((L,i)=>{
+    const q=parse(L),last=out[out.length-1];
+    if(prev&&q.S&&last.S===q.S&&last.P===q.P&&q.n===prev.n+1){prev=q;return;}
+    const e={at:i,S:q.S,P:q.P};if(q.n!==1) e.St=q.n;
+    out.push(e);prev=q;
+  });
+  return out;
+}
 /* ===== end of writer math ===== */
 
 /* pdf-lib loads on the first save */
@@ -553,10 +578,68 @@ function writeInfo(doc,src,drop){
     /* a pasted base: nothing of its own stays, but the download still gets Folio's Producer and dates */
     const t=PDFString.fromDate(new Date());info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),t);info.set(pNm('CreationDate'),t);return;
   }
-  const now=PDFString.fromDate(new Date()),was=src?.meta?.info||{};
+  const when=new Date(),now=PDFString.fromDate(when),was=src?.meta?.info||{};
   info.set(pNm('Producer'),PDFHexString.fromText('Folio'));info.set(pNm('ModDate'),now);
   if(!info.has(pNm('CreationDate'))) info.set(pNm('CreationDate'),now);
   if(!src||META_KEYS.some(([k,K])=>String(M[k]||'').trim()!==String(was[K]||'').trim())) cat.delete(pNm('Metadata'));/* the XMP copy would be stale */
+  else fixXmp(doc,when);
+}
+/* A kept XMP packet no longer claims PDF/A (Folio's writer can't keep it) and agrees with the Info dictionary on the producer and dates;
+   one that doesn't parse goes. The OutputIntents stay. */
+function fixXmp(doc,now){
+  const {PDFStream,PDFRawStream,PDFRef,decodePDFRawStream}=PDFLib,ctx=doc.context,cat=doc.catalog,ref=cat.get(pNm('Metadata')),st=ref&&ctx.lookup(ref);
+  if(!ref) return;
+  try{
+    if(!(st instanceof PDFStream)) throw new Error('no stream');
+    const bytes=st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getContents(),flate=st.dict.has(pNm('Filter'));
+    const x=new DOMParser().parseFromString(new TextDecoder('utf-8').decode(bytes),'application/xml');
+    if(x.getElementsByTagName('parsererror').length||!x.documentElement) throw new Error('bad XMP');
+    const PDFAID='http://www.aiim.org/pdfa/ns/id/',NS={Producer:'http://ns.adobe.com/pdf/1.3/',ModifyDate:'http://ns.adobe.com/xap/1.0/',MetadataDate:'http://ns.adobe.com/xap/1.0/'};
+    const all=[...x.getElementsByTagName('*')],iso=now.toISOString().replace(/\.\d+Z$/,'Z'),val={Producer:'Folio',ModifyDate:iso,MetadataDate:iso};
+    for(const e of all){
+      if(e.namespaceURI===PDFAID&&['part','conformance','amd','rev'].includes(e.localName)) e.parentNode.removeChild(e);
+      else{
+        for(const a of [...e.attributes]){
+          if(a.namespaceURI===PDFAID||(a.name.startsWith('xmlns:')&&a.value===PDFAID)) e.removeAttributeNode(a);
+          else if(a.namespaceURI===NS[a.localName]&&val[a.localName]!=null) a.value=val[a.localName];
+        }
+      }
+    }
+    for(const e of all) if(e.parentNode&&e.namespaceURI===NS[e.localName]&&val[e.localName]!=null&&e.children.length===0) e.textContent=val[e.localName];
+    const out=new TextEncoder().encode(new XMLSerializer().serializeToString(x)),dict={Type:'Metadata',Subtype:'XML'};
+    const ns=flate?ctx.flateStream(out,dict):ctx.stream(out,dict);
+    if(ref instanceof PDFRef) ctx.assign(ref,ns);else cat.set(pNm('Metadata'),ctx.register(ns));
+  }catch(e){console.warn('Folio: the XMP was left out',e);cat.delete(pNm('Metadata'));}
+}
+/* Reader usage rights are tied to the original bytes: a Folio copy can't carry valid ones */
+function dropUsageRights(doc){
+  const {PDFDict}=PDFLib,ctx=doc.context,cat=doc.catalog,pm=pLook(ctx,cat.get(pNm('Perms')),PDFDict);
+  if(!pm) return;
+  pm.delete(pNm('UR3'));pm.delete(pNm('UR'));
+  if(!pm.keys().length) cat.delete(pNm('Perms'));
+}
+/* Is the file digitally signed (a signature field with a value, or certified with /DocMDP)? pdf-lib reads it once per source. */
+async function sigSigned(src){
+  if(src.signed!=null) return src.signed;
+  let r=false;
+  try{
+    await pdfLib();
+    const d=await new PdfWriter('').open(src);
+    if(d){
+      const {PDFDict,PDFArray}=PDFLib,ctx=d.context,pm=pLook(ctx,d.catalog.get(pNm('Perms')),PDFDict),seen=new Set();
+      if(pm?.has(pNm('DocMDP'))) r=true;
+      const af=pLook(ctx,d.catalog.get(pNm('AcroForm')),PDFDict),field=(o,ft,depth)=>{
+        const f=pLook(ctx,o,PDFDict);
+        if(r||!f||depth>30||seen.has(f)) return;
+        seen.add(f);
+        const t=pName(f.get(pNm('FT')))||ft;
+        if(t==='Sig'&&pLook(ctx,f.get(pNm('V')),PDFDict)){r=true;return;}
+        for(const k of pLook(ctx,f.get(pNm('Kids')),PDFArray)?.asArray()||[]) field(k,t,depth+1);
+      };
+      if(af) for(const o of pLook(ctx,af.get(pNm('Fields')),PDFArray)?.asArray()||[]) field(o,null,0);
+    }
+  }catch(e){r=false;}
+  return src.signed=r;
 }
 function cleanDoc(ctx,cat,pasted){
   const {PDFDict}=PDFLib,c=pasted?{...App.clean,js:true,files:true}:(App.clean||{}),names=pLook(ctx,cat.get(pNm('Names')),PDFDict);
@@ -1036,8 +1119,8 @@ class PdfWriter{
     this.outFolio=plan.map(s=>s.p);/* the Folio page of each, for a stage's recognized words (v1.8.1 flatten) */
     await this.joinFields(plan,base,docs);/* before pruneFields, which drops widgets left on pages that aren't saved */
     if(base){
-      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){cat.delete(pNm('PageLabels'));cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
-      if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));for(const s of plan) s.pg.node.delete(pNm('StructParents'));}
+      if(plan.length!==orig.length||plan.some((s,i)=>s.kind!=='base'||s.p.si!==i)){await this.pageLabels(plan,ctx,cat);cat.delete(pNm('Threads'));for(const s of plan) s.pg.node.delete(pNm('B'));/* a bead leads to the thread's other pages */}
+      if(orig.some(pg=>!keep.has(pg.ref.tag))){cat.delete(pNm('StructTreeRoot'));cat.delete(pNm('MarkInfo'));}
       pruneNames(ctx,cat,r=>keep.has(r.tag));
       const oa=cat.get(pNm('OpenAction')),oad=pLook(ctx,oa,PDFDict);
       const num=n=>outRef(base+':'+n),fixG=goToFixer(ctx,{num,ref,names});/* a page number in a destination is the base file's page */
@@ -1058,7 +1141,9 @@ class PdfWriter{
     await this.newFields(plan);
     this.picOldDone(plan.map(s=>s.pg.node));/* a replaced field value's old pictures leave the pool fonts (F8) */
     this.twinsDone?.();/* bundled twins used by edits (pdffonts.js) */
+    if(!cat.has(pNm('StructTreeRoot'))) this.noStruct(plan,ctx,cat);/* no tree: no key that points into one */
     cleanDoc(ctx,cat,pastedBase);
+    dropUsageRights(doc);
     writeOutline(doc,id=>plan.find(s=>s.p.id===id)?.pg.ref||null);
     writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
@@ -1068,6 +1153,39 @@ class PdfWriter{
   }
 }
 PdfWriter.after=[];
+/* The structure tree is gone: the pages' and annotations' keys into it go too, and MarkInfo (it says the file is tagged) */
+PdfWriter.prototype.noStruct=function(plan,ctx,cat){
+  const {PDFDict,PDFArray}=PDFLib;
+  cat.delete(pNm('MarkInfo'));
+  for(const s of plan){
+    s.pg.node.delete(pNm('StructParents'));
+    for(const r of pLook(ctx,s.pg.node.get(pNm('Annots')),PDFArray)?.asArray()||[]) pLook(ctx,r,PDFDict)?.delete(pNm('StructParent'));
+  }
+};
+/* /PageLabels for the saved order, from the labels each page had in its own file (PDF.js reads them); none when no label differs from its number */
+PdfWriter.prototype.pageLabels=async function(plan,ctx,cat){
+  const {PDFHexString,PDFNumber}=PDFLib;
+  cat.delete(pNm('PageLabels'));
+  try{
+    const cache=new Map(),of=async id=>{if(!cache.has(id)){let L=null;try{L=await App.sources.get(id)?.pdf?.getPageLabels();}catch(e){}cache.set(id,L);}return cache.get(id);};
+    const labels=[];
+    for(let i=0;i<plan.length;i++){
+      const p=plan[i].p,L=p.src!=null?await of(p.src):null;
+      labels.push(L?.[p.si]??String(i+1));
+    }
+    const runs=pageLabelRuns(labels);
+    if(!runs.length) return;
+    const nums=[];
+    for(const e of runs){
+      const d={};
+      if(e.S) d.S=e.S;
+      if(e.P) d.P=PDFHexString.fromText(e.P);
+      if(e.St) d.St=PDFNumber.of(e.St);
+      nums.push(PDFNumber.of(e.at),ctx.obj(d));
+    }
+    cat.set(pNm('PageLabels'),ctx.obj({Nums:nums}));
+  }catch(e){console.warn('Folio: page labels',e);}
+};
 
 /* ===== Save PDF, Extract, Split ===== */
 /* The sentences of a save's notes (n: pictured, locked, under, chars) */
@@ -1104,6 +1222,18 @@ const Out={
   charNote(chars,verb='became'){
     return chars?`${plural(chars,'character')} the standard fonts can’t show ${verb} “?”.`:'';
   },
+  /* A signed file's signature can't stay valid in a copy: say so once per document, before the first download */
+  async signedFirst(pages){
+    const srcs=[...new Set(pages.map(p=>p.src))].map(id=>App.sources.get(id)).filter(s=>s&&!s.clipFrom&&!s.sigOk);
+    let ask=false;
+    for(const s of srcs) if(await sigSigned(s)) ask=true;
+    if(!ask) return true;
+    const v=await Dialog.open({title:'This PDF is digitally signed',body:'Its signature can’t stay valid in a copy Folio writes: PDF viewers will show it as broken. Keep the original file if you need the signed version.',
+      actions:[{label:'Cancel',value:false},{label:'Download',kind:'primary',value:true}]});
+    if(v!==true) return false;
+    for(const s of srcs) s.sigOk=true;
+    return true;
+  },
   /* Marks that aren't applied would leave the content in the file */
   async redactFirst(pages){
     const n=pages.reduce((s,p)=>s+p.objs.filter(o=>o.type==='redact').length,0);
@@ -1120,6 +1250,7 @@ const Out={
   async save(o){
     if(!App.pages.length||this.busy) return;
     if(!(await this.redactFirst(App.pages))) return;
+    if(!(await this.signedFirst(App.pages))) return;
     const c0=this.chg;/* an edit made while the file is built isn't in it: the unsaved mark stays then */
     const r=await this.make(App.pages,'Saving',{kind:'save',ask:!!o?.ask});
     if(!r) return;
@@ -1139,6 +1270,7 @@ const Out={
         actions:[{label:'Cancel',value:false},...(ck?.actions||[]),{label:'Extract',kind:'primary',value:true}]});
       if(!ok||!(await this.redactFirst(idx.map(i=>App.pages[i])))) return;
       pages=idx.map(i=>App.pages[i]);/* redaction may have replaced the pages */
+      if(!(await this.signedFirst(pages))) return;
       r=ck?.take()||await this.make(pages,'Extracting',{kind:'extract'});
     }finally{ck?.done();}
     if(!r||!(await Save.file(new Blob([r.bytes],{type:'application/pdf'}),`${baseName(App.docName)} ${one?'page':'pages'} ${lab}.pdf`))) return;
@@ -1166,7 +1298,7 @@ const Out={
     if(!ok) return;
     Prefs.set('splitEvery',st.every);
     const R=ranges();
-    if(!(await this.redactFirst(App.pages))) return;
+    if(!(await this.redactFirst(App.pages))||!(await this.signedFirst(App.pages))) return;
     const r=await this.make(App.pages,'Splitting',{kind:'split'});
     const files=r&&await this.parts(r.bytes,R);
     if(files&&await Save.file(new Blob([zipStore(files)],{type:'application/zip'}),baseName(App.docName)+' split.zip')) this.report(r.notes,`Split into ${files.length} files`);
