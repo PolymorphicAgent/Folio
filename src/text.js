@@ -539,6 +539,15 @@ const TextEdit={
   start(o,p,opt={}){
     if(this.on){if(this.on.o.id===o.id) return;this.done();}
     if(o.locked){flash('This text is locked');return;}
+    let rebuilt=false,dirty0=App.dirty;
+    if(!opt.isNew&&!opt.fromPdf&&typeof unkeepForEdit==='function'){/* an edit that kept part of its line: the whole line becomes the edit (edittext.js), whichever way in */
+      const r=unkeepForEdit(p,o,opt.loaded);
+      if(r==='load'){
+        TextModel.get(p).then(()=>{if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
+        return;
+      }
+      if(r===true){rebuilt=true;opt=Object.assign({},opt,{noHistory:true});if(opt.caret!=null) opt.caret+=unkeepPre;}
+    }
     const v=viewOf(p),el=v?.omap?.get(o.id);
     if(!el) return;
     if(!opt.noHistory) History.push('Edit text');
@@ -547,7 +556,7 @@ const TextEdit={
     const ta=h('textarea',{class:'tx-edit',spellcheck:'true',dir:'auto','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
-    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
+    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,rebuilt,dirty0,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
     this.style();
     ta.addEventListener('input',()=>this.input());
     ta.addEventListener('keydown',e=>{
@@ -592,7 +601,11 @@ const TextEdit={
     ta.remove();el.classList.remove('editing');
     this.on=null;Mode.clear(this);
     const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
-    if(S.fromPdf&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){History.revert();Overlay.update();Inspector.render();return;}
+    if((S.fromPdf||S.rebuilt)&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){
+      History.revert();
+      if(S.rebuilt&&!S.dirty0&&App.dirty){App.dirty=false;bus.emit('dirty');}/* the rebuild alone isn't a change */
+      Overlay.update();Inspector.render();return;
+    }
     const empty=!String(o.text||'').trim();
     if(empty){
       const i=p.objs.indexOf(o);
@@ -635,7 +648,6 @@ function mkText(p,text,auto){
   return o;
 }
 function editAt(o,p,e){
-  if(typeof unkeepForEdit==='function') unkeepForEdit(p,o);/* an edit that kept part of its line: the whole line becomes the edit (edittext.js) */
   const v=viewOf(p);
   TextEdit.start(o,p,{caret:v?caretAt(o,clientToNative(v,e.clientX,e.clientY)):undefined});
 }
