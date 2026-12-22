@@ -234,6 +234,7 @@ const Lib={
   },
   /* the open document as it is now, kept as a new document under another name (Duplicate); the new one's id */
   async dup(name){
+    if(this.gone){toast(GONE_MSG,{kind:'err'});return null;}/* the data was deleted in another tab: nothing is written into the recreated library */
     const id=uid('d'),now=Date.now(),P=this.pack(id,new Set());
     P.state.docName=name;
     let thumb=this.thumb;

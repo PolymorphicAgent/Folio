@@ -13795,9 +13795,8 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const v9dBad=await v9dm.evaluate(()=>[...__fM.MathCache.map.values()].filter(e=>e.err).map(e=>e.err));
       ok('D5: $\\braket{a|b}$ and $\\set{x|x>0}$ typeset on screen, with no "can\u2019t draw" entry',v9dOk&&v9dBad.length===0,v9dBad);
       await v9dm.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v9dOld='1';}));
-      const [v9dDl]=await Promise.all([v9dm.waitForEvent('download',{timeout:30000}),v9dm.click('#top [data-act="save"]')]);const v9dF5=path.join(D7,'v9d-math.pdf');await v9dDl.saveAs(v9dF5);
-      await v9dm.waitForFunction(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].some(t=>/^Saved/.test(t.textContent)),null,{timeout:10000}).catch(()=>{});
-      const v9dT5=await v9dm.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].map(t=>t.textContent).join('|'));
+      const [v9dDl,v9dSeen]=await Promise.all([v9dm.waitForEvent('download',{timeout:30000}),v9dm.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast:not([data-v9d-old])')].filter(x=>/^Saved/.test(x.textContent));return t.length?t.map(x=>x.textContent).join('|'):false;},null,{timeout:10000}).then(h=>h.jsonValue(),()=>null),v9dm.click('#top [data-act="save"]')]);const v9dF5=path.join(D7,'v9d-math.pdf');await v9dDl.saveAs(v9dF5);
+      const v9dT5=v9dSeen??await v9dm.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v9d-old])')].map(t=>t.textContent).join('|'));
       ok('D5: saving writes both formulas as formulas: the save note doesn\u2019t say a formula was saved as typed',fs.statSync(v9dF5).size>0&&/^Saved/.test(v9dT5)&&!/saved as typed/.test(v9dT5),v9dT5);
       await v9dm.close();
     }
@@ -15978,14 +15977,16 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
       await ev(()=>__f.Lib.setAuto(false));
       await ev(async()=>{await __f.Docs.activate(__f.Docs.list.find(e=>e.name==='pages.pdf').id);});await pp.waitForTimeout(600);await v93dedit(pp,'v93d4');await v93dopen(pp,'plain3.pdf');
       await ev(async()=>{__f.Home.show();await __f.Recent.render();});
-      const xrow=()=>ev(()=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(x=>x.querySelector('.hd-tx b')?.textContent==='pages.pdf');r?.querySelector('.hd-x')?.click();return !!r;});
+      const xrow=async()=>{const r=await ev(()=>{const r=[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(x=>x.querySelector('.hd-tx b')?.textContent==='pages.pdf');r?.querySelector('.hd-x')?.focus();return !!r;});await pp.keyboard.press('Enter');return r;};/* by keyboard: the focus must stay in the list (v1.9.1 fix round 2, D1) */
+      const inList=()=>ev(()=>!!document.activeElement?.closest('#hdocs'));
       await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
       await pp.click('.dlg footer .btn:has-text("Cancel")');await pp.waitForTimeout(800);
-      const c4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length}));
+      const c4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length})),c4f=await inList();
       await xrow();await pp.waitForSelector('.dlg footer .btn',{timeout:5000});
       await pp.click('.dlg footer .btn:has-text("Don’t save")');await pp.waitForTimeout(1200);
-      const d4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length}));
+      const d4=await ev(()=>({home:__f.Home.on,n:__f.Docs.list.length})),d4f=await inList();
       ok('closing a parked document with changes from the home page stays on the home page, for Cancel and Don’t save (v1.9.1 fix round 1, D4)',c4.home&&c4.n===3&&d4.home&&d4.n===2,[c4,d4]);
+      ok('and with the × pressed by keyboard the focus stays in the list, after Cancel and after Don’t save (v1.9.1 fix round 2, D1)',c4f&&d4f,[c4f,d4f]);
       await ev(()=>__f.Home.hide());
       /* D5: a parked document that asks for a password gets no thumbnail from its library write */
       await ev(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
@@ -15999,6 +16000,32 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
       await ev(()=>__f.Lib.setAuto(true));
       await cx.close();
     }
+  }
+
+  /* ----- v1.9.1 fix round 2, group D: documents (D2: Duplicate after the data was deleted in another tab) ----- */
+  {
+    const v94dD=process.argv[2],v94dPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v94dpage=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v94dPL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const cx=await b.newContext({viewport:{width:1400,height:900}});
+    const pa=await v94dpage(cx),pb=await v94dpage(cx);
+    const [fc]=await Promise.all([pa.waitForEvent('filechooser'),pa.click('#hmain .tile[data-act="open"]')]);
+    await fc.setFiles(path.join(v94dD,'test.pdf'));
+    await pa.waitForFunction(()=>__f.App.docName==='test.pdf'&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});
+    await pa.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    const tw=pa.waitForFunction(()=>/deleted in another tab/.test([...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|')),null,{timeout:15000}).catch(()=>{});
+    await pb.evaluate(()=>{__f.Wipe.run();});
+    await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+    await tw;
+    await pa.evaluate(()=>document.querySelectorAll('.toast').forEach(x=>x.remove()));
+    await pa.evaluate(()=>__f.Docs.duplicate(__f.App.docId));await pa.waitForTimeout(600);
+    const v94dT=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+    const v94dK=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name)),v94dN=await pa.evaluate(()=>__f.Docs.list.length);
+    ok('Duplicate after the data was deleted in another tab shows the toast and writes nothing into the library (v1.9.1 fix round 2, D2)',/deleted in another tab/.test(v94dT)&&v94dK.length===0&&v94dN===1,[v94dT,v94dK,v94dN]);
+    await cx.close();
   }
 
   /* ----- v1.9.1 wave 1, group H2: documents, the home page, the tour (H2a to H2f) ----- */
