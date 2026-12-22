@@ -544,7 +544,7 @@ const TextEdit={
     if(!opt.noHistory) History.push('Edit text');
     Drag.abort();
     Sel.set(p.id,[o.id],{quiet:true});
-    const ta=h('textarea',{class:'tx-edit',spellcheck:'true','aria-label':'Text',autocapitalize:'sentences'});
+    const ta=h('textarea',{class:'tx-edit',spellcheck:'true',dir:'auto','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
     this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */

@@ -357,11 +357,31 @@ FieldModel.peek=p=>p.src!=null?FieldModel.cache.get(p.src+':'+p.si)||null:null;
 }
 bus.on('restore',()=>{for(const v of Viewer.views.values()) Fields.sync(v);});
 bus.on('reset',()=>{App.fields={};FieldModel.cache.clear();FieldModel.busy.clear();});
+/* Whether the file has a signature's marker (a /ByteRange): a signature field in it is already signed */
+const bytesHave=(b,s)=>{const n=s.length,c0=s.charCodeAt(0);for(let i=0,e=b.length-n;i<=e;i++){if(b[i]!==c0) continue;let k=1;while(k<n&&b[i+k]===s.charCodeAt(k)) k++;if(k===n) return true;}return false;};
+/* A field a person can fill: a visible box, not read-only, and not a signature in a file that carries signatures */
+const FILLABLE_SCAN=300;
+async function hasFillable(src){
+  let signed=null;
+  const n=Math.min(src.pages.length,FILLABLE_SCAN);
+  for(let i=0;i<n;i++){
+    const m=await FieldModel.get({src:src.id,si:i,view:src.pages[i].view});
+    for(const f of m?.fields||[]){
+      if(f.ro||!(f.w>0&&f.h>0)) continue;
+      if(f.t==='sig'){if(signed==null) signed=bytesHave(src.bytes,'/ByteRange');if(signed) continue;}
+      return true;
+    }
+  }
+  return src.pages.length>n;/* a long file: assume it has some */
+}
 bus.on('doc',async()=>{
   if(App.resumed) return;
   try{
-    const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects();
-    if(fo&&Object.keys(fo).length&&App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});
+    const src=[...App.sources.values()][0],fo=src&&await src.pdf.getFieldObjects(),has=!!fo&&Object.keys(fo).length>0;
+    if(!src) return;
+    const fill=has&&await hasFillable(src);
+    if(fill){if(App.group!=='sign') toast('This PDF has a form you can fill in.',{action:{label:'Fill & Sign',run:()=>setGroup('sign')}});}
+    else if(src.meta?.info?.IsXFAPresent) toast("This is an XFA form: Folio shows only its placeholder page and can't fill it.");
   }catch(e){}
 });
 
