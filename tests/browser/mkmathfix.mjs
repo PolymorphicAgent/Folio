@@ -24,6 +24,7 @@ const F = [
   ['bbox', '\\bbox[2px,border:1px solid red]{x}', 0], ['color', '\\color{red}{x}+\\color{#00f}{y}', 0], ['text', '\\text{é}', 0],
   ['xrightarrow', '\\xrightarrow{abc}', 0], ['arrayframe', '\\begin{array}{|c|c|}\\hline a&b\\\\\\hline\\end{array}', 0],
   ['arraydash', '\\begin{array}{c:c}a&b\\end{array}', 0], ['celsius', '\\celsius', 0], ['merror', '\\frac{', 0],
+  ['braket', '\\braket{a|b}', 0], ['set', '\\set{x|x>0}', 0],
   ['sum', '\\sum_{i=1}^n i', 1], ['tag', 'x=1 \\tag{1}', 1]
 ];
 

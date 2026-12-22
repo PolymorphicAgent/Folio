@@ -195,6 +195,34 @@ function keptKeys(p,m){
   for(const pt of p.objs) if(pt.type==='patch'&&pt.lines?.length===1){const l=m.lines.find(x=>x.key===pt.lines[0]);if(l&&pt.w<lineRect(l).w-0.5) out.add(l.key);}
   return out;
 }
+/* The rebuild itself (one undo step): the cover widened to the whole line, the kept text put back around the edit's own.
+   o is the edit; l its line (the model's). Returns false when nothing was kept or the line can't be rebuilt. */
+function unkeepEdit(p,m,l,o){
+  if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
+  const pt=p.objs.find(q=>q.type==='patch'&&q.lines?.length===1&&q.lines[0]===l.key),C=pt&&lineChars(m,l);
+  if(!C||!o||o.patch!==pt.id||/\n/.test(o.text||'')) return false;
+  const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
+  if(!pre&&!suf) return false;
+  History.push('Edit text');
+  const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
+  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
+  delete pt.ci;
+  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;delete o.kl;
+  const Lt=layoutText(o);
+  Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
+  objsChanged(p);
+  return true;
+}
+/* Any way into an edit of a kept line (the Select tool, a double click, the comments tool) goes through here (editAt, text.js):
+   a second session on the middle text alone would let the new text overlap the kept glyphs. */
+function unkeepForEdit(p,o){
+  if(!o||o.type!=='text'||!o.patch||p.src==null) return false;
+  const m=TextModel.peek(p),pt=p.objs.find(q=>q.id===o.patch);
+  if(!m||!pt||pt.lines?.length!==1) return false;
+  const l=m.lines.find(x=>x.key===pt.lines[0]);
+  if(!l||!(pt.ci||o.kl||pt.w<lineRect(l).w-0.5)) return false;
+  return unkeepEdit(p,m,l,o);
+}
 function unkeepAt(p,hit,e){
   const m=TextModel.peek(p);
   if(!m) return false;
@@ -202,19 +230,10 @@ function unkeepAt(p,hit,e){
   if(!kept.size) return false;
   const l=lineAt(m,hit,new Set(m.lines.filter(x=>!kept.has(x.key)).map(x=>x.key)));
   if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
-  const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id),C=o&&lineChars(m,l);
-  if(!C||/\n/.test(o.text||'')) return false;
-  const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
-  if(!pre&&!suf) return false;
+  const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id);
+  if(!o) return false;
+  if(!unkeepEdit(p,m,l,o)) return false;
   e.preventDefault();
-  History.push('Edit text');
-  const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
-  Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
-  delete pt.ci;
-  o.text=pre+o.text+suf;delete o.inl;delete o.inlA;delete o.inlS;
-  const Lt=layoutText(o);
-  Object.assign(o,{w:Lt.W,h:Lt.H,x:l.ux0,y:l.uy-baselineOf(o,0)});
-  objsChanged(p);
   editAt(o,p,e);
   return true;
 }

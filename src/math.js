@@ -113,7 +113,7 @@ function mathWiden(text,R){
 const MJ_TAGS=new Set(['svg','g','path','rect','line','polyline','polygon','ellipse','circle','text']);
 const MJ_GEO={svg:['x','y','width','height'],g:[],path:[],rect:['x','y','width','height','rx','ry'],line:['x1','y1','x2','y2'],polyline:[],polygon:[],
   ellipse:['cx','cy','rx','ry'],circle:['cx','cy','r'],text:['x','y']};
-const MJ_IGN=/^(data-(?!variant$).*|class|id|style|role|aria-.*|focusable|xmlns(:.*)?|pointer-events|title)$/;
+const MJ_IGN=/^(data-(?!variant$).*|class|id|style|role|aria-.*|focusable|xmlns(:.*)?|pointer-events|title|braketbar)$/;
 const MJ_NUMRX=/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?$/i;
 const mjNum=v=>{
   if(typeof v==='string'&&MJ_NUMRX.test(v.trim())) v=parseFloat(v);
