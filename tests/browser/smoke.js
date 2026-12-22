@@ -11385,6 +11385,62 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   const pl68=PYX([`-c`,`import pikepdf,sys;q=pikepdf.open(sys.argv[1]);print(q.is_encrypted)`,`${f68}`]).toString().trim();
   ok('a file only limited by its author opens without a password and downloads keep its limits; Protect shows them locked, refuses a wrong permissions password, and after the right one they can be removed',
     c67.nopw==='opened'&&!c67.allow.extract&&!c67.allow.modify_assembly&&!c67.allow.modify_other&&/Quarterly review/.test(c67.text)&&/no copying/.test(lk67.note)&&lk67.res&&lk67.rm&&lk67b.lock&&/isn’t the file’s permissions password/.test(lk67b.toast)&&!lk67c.lock&&!lk67c.rm&&!lk67c.res&&pl68==='False',[c67,lk67,lk67b,lk67c,pl68]);
+  /* ----- v1.9.1 wave 2, group C: the catalog on save (PDF/A claim and XMP, signed files and usage rights, structure keys and page labels) ----- */
+  PYX([path.join(__dirname,'mkv92c.py'),'make',D7]);
+  const v92cPages=[],v92cChk=f=>JSON.parse(PYX([path.join(__dirname,'mkv92c.py'),'check',f]).toString());
+  const v92cOpen=async(file,n)=>{
+    const pp=await b.newPage({viewport:{width:1400,height:900}});v92cPages.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);
+    const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);
+    await fc.setFiles(path.join(D7,file));await pp.waitForFunction(k=>__f.App.pages.length===k,n);
+    return pp;
+  };
+  const v92cDl=async(pp,name)=>{const pr=pp.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,name);await d.saveAs(f);return f;},()=>null);await pp.keyboard.press('Control+e');return pr;};
+  const v92cNoDl=async pp=>{const pr=pp.waitForEvent('download',{timeout:1500}).then(()=>true,()=>false);return pr;};
+  /* C1: a PDF/A file's download drops the claim and the stale XMP values; a broken XMP goes; a file without XMP gets none */
+  {
+    const pa=await v92cOpen('v92c-pdfa.pdf',2),fa=await v92cDl(pa,'v92c-pdfa-out.pdf'),ra=fa&&v92cChk(fa);
+    const ymd=ra&&(ra.info['/ModDate']||'').replace(/^D:(\d{4})(\d\d)(\d\d).*$/,'$1-$2-$3');
+    ok('C1: a downloaded PDF/A file has no PDF/A claim, its XMP producer and dates agree with Info, its title and OutputIntents stay',!!ra&&!/pdfaid/.test(ra.xmp||'')&&/Folio/.test(ra.xmp)&&!/OldTool/.test(ra.xmp)&&!/2020-01-01/.test(ra.xmp)&&new RegExp('ModifyDate[^>]*>'+ymd+'T').test(ra.xmp)&&ra.xmp.includes('Archive copy')&&ra.intent&&ra.info['/Producer']==='Folio',ra);
+    const pb=await v92cOpen('v92c-badxmp.pdf',2),fb=await v92cDl(pb,'v92c-badxmp-out.pdf'),rb=fb&&v92cChk(fb);
+    ok('C1: an XMP that is not XML is left out of the download',!!rb&&rb.xmp===null,rb);
+    const pn=await v92cOpen('test.pdf',2),fn=await v92cDl(pn,'v92c-noxmp-out.pdf'),rn=fn&&v92cChk(fn);
+    ok('C1: a file without XMP gets none',!!rn&&rn.xmp===null,rn);
+  }
+  /* C2: a signed file asks once; Cancel writes nothing; Download keeps the signature; usage rights always go */
+  {
+    const ps=await v92cOpen('v92c-signed.pdf',2);
+    const doc0=await ps.evaluate(async()=>{await new Promise(r=>setTimeout(r,800));return document.body.innerText;});
+    await ps.keyboard.press('Control+e');await ps.waitForSelector('.dlg',{timeout:10000});
+    const dlg1=await ps.evaluate(()=>({t:document.querySelector('.dlg').textContent,btns:[...document.querySelectorAll('.dlg footer button')].map(x=>x.textContent.trim())}));
+    const nod=v92cNoDl(ps);await ps.click('.dlg footer button:has-text("Cancel")');const gotC=await nod;
+    await ps.waitForTimeout(300);
+    const pr=ps.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,'v92c-signed-out.pdf');await d.saveAs(f);return f;},()=>null);
+    await ps.keyboard.press('Control+e');await ps.waitForSelector('.dlg',{timeout:10000});await ps.click('.dlg footer button:has-text("Download")');
+    const f2=await pr,r2=f2&&v92cChk(f2);
+    const f3p=ps.waitForEvent('download',{timeout:20000}).then(async d=>{const f=path.join(D7,'v92c-signed-out2.pdf');await d.saveAs(f);return f;},()=>null);
+    await ps.keyboard.press('Control+e');await ps.waitForTimeout(500);const dlg3=await ps.evaluate(()=>!!document.querySelector('.dlg'));const f3=await f3p;
+    ok('C2: a signed file asks before the first download (title, text, Cancel and Download), Cancel writes nothing, Download keeps the signature and its value, and the next download asks no more',
+      /This PDF is digitally signed/.test(dlg1.t)&&/can’t stay valid/.test(dlg1.t)&&dlg1.btns.join()==='Cancel,Download'&&gotC===false&&!!r2&&r2.sig.join()==='true'&&r2.perms&&r2.perms.includes('/DocMDP')&&!dlg3&&!!f3,[dlg1,gotC,r2,dlg3,f3]);
+    ok('C2: Document info says the file is digitally signed',/Digital signature/.test(doc0)&&/not valid in changed copies/.test(doc0),doc0);
+    const pu=await v92cOpen('v92c-ur3.pdf',2);
+    const docU=await pu.evaluate(async()=>{await new Promise(r=>setTimeout(r,800));return document.body.innerText;});
+    const fu=await v92cDl(pu,'v92c-ur3-out.pdf'),dlgU=await pu.evaluate(()=>!!document.querySelector('.dlg')),ru=fu&&v92cChk(fu);
+    ok('C2: a file with only Reader usage rights downloads without asking, and the download has no UR3 (no Perms left); Document info has no signature row',!!ru&&ru.perms===null&&!dlgU&&!/Digital signature/.test(docU),[ru,dlgU,docU]);
+  }
+  /* C3: with pages deleted the structure tree's traces go and the page labels follow the saved order; an edit that keeps every page keeps the tree */
+  {
+    const pt=await v92cOpen('v92c-struct.pdf',6);
+    await pt.evaluate(()=>__f.Pages.remove([__f.App.pages[2]]));await pt.waitForFunction(()=>__f.App.pages.length===5);
+    const ft=await v92cDl(pt,'v92c-struct-out.pdf'),rt=ft&&v92cChk(ft);
+    ok('C3: after a page is deleted from a tagged file no StructParent, StructParents, MarkInfo or tree is left, and the labels read i, ii, 2, 3, 4',!!rt&&!rt.struct&&!rt.mark&&rt.sps===0&&rt.sp===0&&JSON.stringify(rt.labels)==='["i","ii","2","3","4"]',rt);
+    const pk=await v92cOpen('v92c-struct.pdf',6);
+    await pk.evaluate(()=>__f.Pages.rotate([__f.App.pages[0]],90));
+    const fk=await v92cDl(pk,'v92c-struct-out2.pdf'),rk=fk&&v92cChk(fk);
+    ok('C3: an edit that keeps every page keeps the structure tree, its keys and the labels',!!rk&&rk.struct&&rk.mark&&rk.sps===6&&rk.sp===1&&JSON.stringify(rk.labels)==='["i","ii","1","2","3","4"]',rk);
+  }
+  for(const q of v92cPages) await q.close().catch(()=>{});
   /* ----- v1.8.0 Download options (step 1b): the writer's stages, Out.make, the split button with an action main, Ctrl+Shift+E, the help row, the tab menu ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop1=await b.newPage({viewport:{width:1400,height:900}});dop1.on('pageerror',e=>errs.push(e.message));

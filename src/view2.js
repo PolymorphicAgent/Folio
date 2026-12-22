@@ -98,6 +98,7 @@ const DocPanel={
       if(info.IsXFAPresent) row('Forms','XFA form (not supported)');
       else if(info.IsAcroFormPresent) row('Forms','Fillable fields');
       if(App.sources.size>1) row('Combined from',plural(App.sources.size,'file'));
+      sigSigned(src).then(v=>{if(v&&dl.isConnected!==false&&!dl.querySelector('[data-sig]')){const a=h('dt',null,'Digital signature'),b=h('dd',null,'Yes (not valid in changed copies)');a.dataset.sig='1';dl.append(a,b);}}).catch(()=>{});
     }else row('File','Not saved yet');
     doc.append(dl);
     this.pageH=h('h2');this.pageDl=h('dl','kv');
