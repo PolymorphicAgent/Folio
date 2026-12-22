@@ -236,7 +236,7 @@ function rtlPick(G,span,an,txt){
     for(let j=0;j<K.s.length;j++) own.push(k);
   });
   const L=rtlStarts(S,need);
-  if(!L.length) return null;
+  if(!L.length||(bad.size&&L.length!==an.n)) return null;/* a glyph that can't be read may hide the hit itself */
   const use=L.length===an.n&&an.r>=0&&an.r<L.length?[L[an.r]]:L,out=new Set();
   for(const st of use){
     for(let k=own[st];k<=own[st+need.length-1];k++){

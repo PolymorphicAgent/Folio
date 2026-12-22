@@ -14174,6 +14174,57 @@ print(json.dumps(out))
   }
   fs.rmSync(v93rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 2, group R: redaction (a right-to-left mark whose box drifted: taken by its text, and loosely when it has none) ----- */
+  {
+  const v94rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r2r-fx-')),v94rPy=path.join(__dirname,'mk_r2r.py'),v94rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v94rPy,'make',v94rD],{stdio:['ignore','pipe','pipe']});
+  const v94rI=JSON.parse(fs.readFileSync(path.join(v94rD,'r2r.json'),'utf8'));
+  const v94rChk=(f,spec)=>JSON.parse(PYX([v94rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v94rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v94rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v94rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  const v94rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v94rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v94rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v94rWords=f=>v94rChk(f).text[0].split(/\r?\n/).join(' ').split(/\s+/).filter(Boolean);
+  const v94rA=v94rI.a,v94rW=v94rA.words,v94rAll=v94rW.map(w=>w.vis),v94rTw=v94rW.filter(w=>w.role==='T'),v94rXw=v94rW.find(w=>w.role==='X');
+  /* pdfium splits the words of a saved line where it likes: compare the letters joined, and count the found word (it also stands inside the longer word, once) */
+  const v94rLg=w=>[...w].reverse().join('').normalize('NFKC'),v94rJ=L=>L.join('').normalize('NFKC'),v94rCnt=(L,w)=>v94rJ(L).split(v94rLg(w)).length-1,v94rHas=(L,w)=>v94rJ(L).includes(v94rLg(w));/* (pdfium gives the base letters, in logical order) */
+  /* R1: a mark without an anchor (drawn by hand, or a text mark whose box has drifted onto the neighbour) takes every word its box touches at all */
+  {
+    const q=await v94rOpen('r2r-ar.pdf'),T=v94rTw[1],k=v94rW.indexOf(T),N=v94rW[k+1],g=(T.x1-T.x0)/3,sz=v94rA.size,base=792-v94rA.y;/* the word to its right, in visual order */
+    const bx=T.x1-0.24*g,bw=(N.x0+0.84*(N.x1-N.x0))-bx;
+    await q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'v94rm1',type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0,ln:[[0,m.sz,0,(m.base-m.y)/m.h]],lb:[m.x,m.y,m.w,m.h],txt:m.txt});f.objsChanged(p);},
+      {x:bx,w:bw,y:base-0.95*sz,h:1.5*sz,sz,base,txt:v94rA.T});
+    await v94rApply(q);const f=await v94rSave(q,'r2r-out-loose.pdf'),L=v94rWords(f);
+    ok('R1: a right-to-left mark without an anchor whose box covers a quarter of the true word\u2019s first glyph and most of its neighbour takes the true word too (none of its letters are left)',
+      v94rCnt(L,T.vis)===2&&v94rHas(L,v94rXw.vis)&&v94rW.filter(w=>w.role!=='T'&&(w.x1<bx-2||w.x0>bx+bw+2)).every(w=>v94rHas(L,w.vis)),L);
+    await q.close();
+  }
+  /* R2: Find's boxes drift past the word in a long line; the mark names its place among the item's occurrences of its text, and Apply finds those glyphs by their own text */
+  {
+    const q=await v94rOpen('r2r-ar.pdf'),m=await q.evaluate(async t=>{const f=__f,F=f.Find;F.open();F.opt.word=true;F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();
+      F.opt.word=false;F.close();
+      return {n,marks:f.App.pages[0].objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,an:o.an,txt:o.txt,ln:!!o.ln}))};},v94rA.T);
+    const miss=m.marks.map(o=>{const t=v94rTw.find(w=>!(w.x1<o.x||w.x0>o.x+o.w));return t?1:0;});
+    ok('R2: Find with Whole words finds the word twice (not inside the longer word), each mark has its anchor (its rank and the count of occurrences in the item), and its box misses the word it was made for',
+      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.an&&o.an.n===3&&o.ln&&o.txt===v94rA.T)&&[m.marks.map(o=>o.an.r).sort().join()==='0,2']&&miss.every(x=>x===0),m);
+    await v94rApply(q);
+    const bo=await q.evaluate(()=>__f.App.pages[0].objs.filter(x=>x.type==='redbox').map(o=>({an:!!o.an,txt:!!o.txt})));
+    const f=await v94rSave(q,'r2r-out-find.pdf'),L=v94rWords(f),under=w=>m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w));
+    ok('R2: the applied boxes keep the anchor and the text, and the saved file has none of the found word, the longer word whole and every word the boxes don\u2019t cover whole',
+      bo.length===2&&bo.every(o=>o.an&&o.txt)&&v94rCnt(L,v94rTw[0].vis)===1&&v94rHas(L,v94rXw.vis)&&!under(v94rXw)&&v94rW.filter(w=>w.role!=='T'&&!under(w)).every(w=>v94rHas(L,w.vis)),[L,m.marks]);
+    await q.close();
+  }
+  fs.rmSync(v94rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

@@ -147,6 +147,7 @@ def build_harness():
         "const ObjTypes={redbox:{noSelect:true},patch:{noSelect:true}};const selectable=o=>!ObjTypes[o.type]?.noSelect;",
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
+        between(redact, '/* ===== Right-to-left anchors', '/* ===== end of right-to-left anchors'),
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
         "let uidN=0;const uid=(p='x')=>p+'_'+(uidN++);",
@@ -478,7 +479,36 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('no overlap, no reach',quadRectOverlap(M(0,5,0,5),[10,10,20,20]).every(v=>v===0));
  const mk=redFromQuads([[10,20,30,20,10,30,30,30]],[{ang:0,size:10,bx:10,by:28}]),ln=redLines(mk);
  ok('a mark keeps its line for the box it was made for (lb); a moved, resized or turned box has none (R2); a mark with ln and no lb keeps it',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&mk.lb.join()==='10,20,20,10'&&redLines({...mk,x:mk.x+5})[0]===null&&redLines({...mk,h:mk.h*2})[0]===null&&redLines({...mk,rot:5})[0]===null&&redLines({...mk,x:mk.x+0.005})[0]!==null&&near(redLines({...mk,lb:undefined,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
- ok('right-to-left text is recognised',RTL_RE.test('\u0627\u0644')&&RTL_RE.test('\ufe91')&&!RTL_RE.test('abc \u4e2d'));}
+ ok('right-to-left text is recognised',RTL_RE.test('\u0627\u0644')&&RTL_RE.test('\ufe91')&&!RTL_RE.test('abc \u4e2d'));
+ /* right-to-left anchors (R2 of fix round 2) */
+ const sk=rtlSkel('\ufefb\u0640\u064e a\u200f\u00a0b');
+ ok('rtlSkel: a lam-alef ligature becomes two letters, tatweel, marks, format characters and spaces go, and ix points back at the code unit',sk.s==='\u0644\u0627ab'&&sk.ix.join()==='0,0,4,7',sk);
+ ok('rtlSkel: a prefix\u2019s skeleton is a prefix of the whole\u2019s',rtlSkel('\ufedf\ufe8e\u0640\u064b\ufed2').s.startsWith(rtlSkel('\ufedf\ufe8e\u0640').s)&&rtlSkel('\ufedf\ufe8e\u0640\u064b\ufed2').s==='\u0644\u0627\u0641');
+ ok('rtlStarts finds overlaps',rtlStarts('aaaa','aa').join()==='0,1,2'&&rtlStarts('abc','').length===0&&rtlStarts('abc','d').length===0);
+ /* an item whose logical text is  A B C  x  A B C  (letters 0627 0628 062a) with the word ABC twice and ABC inside a longer word */
+ const AL='\u0627\u0628\u062a',itm={str:'\u0645 '+AL+' \u0633'+AL+'\u0635 '+AL+' \u0639',dir:'rtl',ux:100,uy:50,w:200,ang:0};
+ const i1=itm.str.indexOf(AL),i2=itm.str.lastIndexOf(AL);
+ const a1=rtlAnchor(itm,i1,i1+3,AL),a2=rtlAnchor(itm,i2,i2+3,AL);
+ ok('rtlAnchor: the hit\u2019s place among the occurrences of its text, the baseline\u2019s ends in page units',a1&&a2&&a1.r===0&&a1.n===3&&a2.r===2&&a2.n===3&&a1.b.join()==='100,50,300,50',[a1,a2]);
+ const t90=rtlAnchor({...itm,ux:10,uy:20,ang:90},i1,i1+3,AL);
+ ok('rtlAnchor: a turned item\u2019s ends are turned',t90&&Math.abs(t90.b[0]+20)<0.01&&Math.abs(t90.b[1]-10)<0.01&&Math.abs(t90.b[2]+20)<0.01&&Math.abs(t90.b[3]-210)<0.01,t90);
+ ok('rtlAnchor: none for a left-to-right item, digits or Latin letters, a text with characters in between that it lacks, or a text of another place',
+   rtlAnchor({...itm,dir:'ltr'},i1,i1+3,AL)===null&&rtlAnchor({str:'\u0627 1',dir:'rtl',ux:0,uy:0,w:5,ang:0},0,3,'\u0627 1')===null&&rtlAnchor({str:'\u0627a',dir:'rtl',ux:0,uy:0,w:5,ang:0},0,2,'\u0627a')===null
+   &&rtlAnchor(itm,i1,i2+3,AL)===null&&rtlAnchor(itm,i1+1,i1+4,AL)===null);
+ ok('rtlAnchor: a text with marks and tatweel still matches its item\u2019s plain letters',rtlAnchor({...itm,str:'\u0627\u0628\u0640\u064b\u062a'},0,5,AL)?.n===1);
+ /* rtlPick: glyphs in visual order (x grows to the left of the logical start); each glyph 10 wide, em 14 */
+ const mkG=(strs,x0)=>strs.map((t,k)=>({p:x0+k*10,gw:10,em:14,str:t}));
+ /* the line, logical: ABC, two letters, ABC, one letter, ABC; the glyph row is its mirror image */
+ const logical=[...'\u0627\u0628\u062a','\u0645','\u0646',...'\u0627\u0628\u062a','\u0639',...'\u0627\u0628\u062a'].map(c=>c),row=mkG([...logical].reverse(),0);
+ const word=(a,n)=>[...Array(n)].map((_,k)=>row.length-1-(a+k));/* glyph indices of logical positions a..a+n-1 */
+ const sp=[-5,200],hitTxt=AL;
+ const sortI=x=>x&&[...x].sort((p,q)=>p-q).join();
+ ok('rtlPick: the hit\u2019s own occurrence (its anchor\u2019s rank), wherever the box drifted',sortI(rtlPick(row,sp,{r:0,n:3},hitTxt))===sortI(word(0,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
+ ok('rtlPick: a count that differs from the anchor\u2019s takes every occurrence',sortI(rtlPick(row,sp,{r:0,n:2},hitTxt))===sortI([...word(0,3),...word(5,3),...word(9,3)]));
+ ok('rtlPick: no occurrence is null',rtlPick(row,sp,{r:0,n:1},'\u0644\u0645\u0646')===null&&rtlPick(row,[500,600],{r:0,n:3},hitTxt)===null);
+ const bad=row.map(g=>({...g})),bad2=row.map(g=>({...g}));bad[1].str=null;bad2[8].str=null;
+ ok('rtlPick: a glyph without ToUnicode inside an occurrence is null (the count then differs too), one outside every occurrence is not',rtlPick(bad,sp,{r:2,n:3},hitTxt)===null&&rtlPick(bad,sp,{r:0,n:3},hitTxt)===null&&sortI(rtlPick(bad2,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
+ ok('rtlPick: glyphs outside the item\u2019s span are not read',rtlPick(row,[85,95],{r:0,n:1},hitTxt)===null&&sortI(rtlPick(row,[75,115],{r:0,n:1},hitTxt))===sortI(word(0,3)));}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
