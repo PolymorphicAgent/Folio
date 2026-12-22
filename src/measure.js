@@ -353,7 +353,7 @@ App.mscale={...M_DEF};
 {
   const snap0=History.snap,rest0=History.restore;
   History.snap=label=>({...snap0(label),ms:JSON.stringify(App.mscale)});
-  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.legacy();MeasureT.dropCands();MeasureT.repaint(false);};
+  History.restore=s=>{App.mscale=s.ms?JSON.parse(s.ms):{...M_DEF};rest0(s);MeasureT.clear();MeasureT.legacy();MeasureT.dropCands();MeasureT.repaint(false);};
 }
 /* A measurement's SVG in its box (or, while drawing, in the page): the path, ticks or corners, the labelled value */
 function mSvg(kind,P,c,sw,t,lab,R=0){
@@ -603,6 +603,7 @@ const MeasureT={
     if(on&&!this.kh){
       this.kh=e=>{
         if(!this.st||Dialog.stack.length) return;
+        if(isTyping(e.target)||e.target.closest?.('.menu')) return;/* those keys belong to the field or menu in front of the user */
         if(e.key==='Enter'){e.preventDefault();e.stopPropagation();this.finish();}
         else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.clear();}
         else if(e.key==='Backspace'){e.preventDefault();e.stopPropagation();if(this.st.P.length>2){this.st.P.length-=2;this.draw();}else this.clear();}
@@ -612,7 +613,7 @@ const MeasureT={
   },
   make(p,kind,P){
     if(!App.pages.includes(p)) return;
-    if(this.cal&&kind==='dist'){const L=mLen(P);if(!(L>0.5)) return null;this.cal=false;status('');this.calAsk(L);return null;}/* drawing a known length for the scale */
+    if(this.cal&&kind==='dist'){const L=mLen(P);if(!(L>0.5)) return null;this.cal=false;status(M_HINT.mdist||'');this.calAsk(L);return null;}/* drawing a known length for the scale */
     const o={id:uid('o'),type:'measure',kind,rot:0,color:M_COLOR,sw:1.5,...mRefit(P),ann:mkAnn()};
     History.push(M_KIND[kind]);
     p.objs.push(o);objsChanged(p);
@@ -683,16 +684,18 @@ const MeasureT={
     if(v==='draw'){setTool('mdist');this.cal=true;status('Drag along something whose length you know, then type that length.');return;}
     if(!v) return;
     const keep=(f,v)=>f.value===String(mNF(v))?v:parseFloat(f.value),n={pv:Math.max(1e-6,keep(pv,sc.pv)||1),pu:pu.value,rv:Math.max(1e-6,keep(rv,sc.rv)||1),ru:ru.value,prec:st.prec,rnd:mRndFor(ru.value,st.rnd)};
+    if(['pv','pu','rv','ru'].every(k=>n[k]===sc[k])&&n.prec===(sc.prec??2)&&n.rnd===mRndFor(sc.ru,sc.rnd)) return;/* nothing changed: no undo step */
     this.setScale(n);
   }
 };
+const M_HINT={};
 for(const [id,kind,label,key,hint] of [
   ['mdist','dist','Distance','d',`Drag from one point to another. Ends snap to lines and corners (hold ${MODK} to place freely). Shift keeps it level, upright or at 45°.`],/* also draws the known length for Scale */
   /* the commonest way to finish comes first: the status bar cuts a long hint short in a narrow window */
   ['mperim','perim','Perimeter',null,`Click each corner; double-click or press Enter to finish, or click the first corner again to close it. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`],
   ['marea','area','Area',null,`Click each corner of the area; double-click, press Enter or click the first corner again to finish. Backspace takes back a corner. Hold ${MODK} to turn snapping off.`]])
   Tools.add({id,label,icon:id,...(key?{key}:{}),compact:true,
-    enter(){status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.closedAt=null;MeasureT.cal=false;},
+    enter(){M_HINT[id]=hint;status(MeasureT.cal?'Drag along something whose length you know, then type that length.':hint);MeasureT.warm();},leave(){status('');MeasureT.clear();MeasureT.closedAt=null;MeasureT.cal=false;},
     down(e,hit){MeasureT.down(e,hit,kind);},
     hover(e){MeasureT.move(e);}});
 Actions.add({id:'mscale',label:'Scale',icon:'mscale',compact:true,on:()=>App.pages.length>0,run:()=>MeasureT.dialog()});

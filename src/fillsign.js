@@ -247,7 +247,7 @@ const Fields={
       L=v.layer('fields');L.textContent='';L._m=m;L._gk=gk;
       for(const f of m.fields){
         if(G.has(v.p.src+':'+f.id)) continue;
-        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':'textbox','aria-label':f.tip||f.name,'data-name':f.t==='radio'?f.on||f.name:f.name,
+        const el=h('div',{class:`pf pf-${f.t}${f.ro?' ro':''}`,title:f.tip||null,role:f.t==='check'?'checkbox':f.t==='radio'?'radio':f.t==='sig'?'button':'textbox','aria-label':(f.tip||f.name)+(f.t==='radio'&&f.on?': '+f.on:''),tabindex:!f.ro&&(f.t==='check'||f.t==='radio'||f.t==='sig')?'0':null,'data-name':f.t==='radio'?f.on||f.name:f.name,
           style:{left:zpx(f.x),top:zpx(f.y),width:zpx(f.w),height:zpx(f.h)}});
         el._f=f;
         el.addEventListener('pointerdown',e=>{
@@ -255,6 +255,12 @@ const Fields={
           e.stopPropagation();e.preventDefault();
           if(App.group==='forms'){Hooks.pdfField?.(e,v.p,f);return;}/* in Forms they're edited as fields (formedit.js) */
           this.edit(v.p,el);
+        });
+        /* Check boxes, radio buttons and signature fields take Space or Enter; Tab follows the PDF's order */
+        el.addEventListener('keydown',e=>{
+          if(e.target!==el||el._ed||App.group==='forms') return;
+          if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();this.edit(v.p,el);}
+          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){e.preventDefault();e.stopPropagation();this.next(v.p,f,e.shiftKey?-1:1);}
         });
         L.append(el);
       }
@@ -289,7 +295,7 @@ const Fields={
     if(f.ro){flash('This field can’t be changed');return;}
     if(f.t==='check'){this.set(p,f,fval(p,f)===f.on?'Off':f.on);return;}
     if(f.t==='radio'){this.set(p,f,f.on);return;}
-    if(f.t==='sig'){Sign.intoField(p,f);return;}
+    if(f.t==='sig'){Sign.intoField(p,f,/^init/i.test(f.name)?'init':'sig');return;}
     if(el._ed) return;
     const cur=fval(p,f),s=String(Array.isArray(cur)?cur[0]??'':cur??'');
     let inp;
@@ -324,7 +330,8 @@ const Fields={
   set(p,f,v){
     const k=fkey(p,f);
     if(sameVal(fval(p,f),v)) return;
-    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'});
+    History.push('Fill in '+graphemeClip(f.tip||f.name,40),{merge:f.t==='text'&&this.mk===k});
+    this.mk=k;
     if(sameVal(v,f.orig)) delete App.fields[k];else App.fields[k]=v;
     markDirty();this.repaint(p.src,f.name);
   },
@@ -334,10 +341,10 @@ const Fields={
   /* Tab order: the PDF's widget order on each page, pages in document order */
   next(p,f,dir){
     const all=[],G=goneIds();
-    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
+    App.pages.forEach((q,i)=>{const m=FieldModel.peek(q);if(m) for(const g of m.fields) if(!g.ro&&(g.t==='text'||g.t==='choice'||g.t==='check'||g.t==='radio'||g.t==='sig')&&!G.has(q.src+':'+g.id)) all.push({q,i,g});});
     const at=all.findIndex(x=>x.q===p&&x.g===f),n=all[at+dir];
     if(at<0||!n) return;
-    const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(el) this.edit(n.q,el);};
+    const go=()=>{const el=[...(viewOf(n.q)?.layers.fields?.children||[])].find(e=>e._f===n.g);if(!el) return;if(n.g.t==='check'||n.g.t==='radio'||n.g.t==='sig') el.focus({preventScroll:true});else this.edit(n.q,el);};
     /* Same page: open it right away, so keys typed straight after Tab land in it */
     if(n.q===p) go();
     else{goToPage(n.i,{y:Math.max(0,n.g.y-80)});requestAnimationFrame(()=>requestAnimationFrame(go));}
@@ -360,6 +367,8 @@ bus.on('doc',async()=>{
 
 /* ===== Sign: signatures and initials. Draw, type or upload one; saved ones stay on this device (Prefs `sigs`). ===== */
 const SIG_FONTS=['Dancing Script','Great Vibes','Caveat'],SIG_INK=['#1A1A1A','#1F3FA6'];
+/* A kept signature is a copy at most 800 px on its long side and 400,000 characters of data */
+const SIG_KEEP_PX=800,SIG_KEEP_MAX=400000;
 const Sigs={
   all(){return (Prefs.get('sigs',[])||[]).filter(s=>s&&s.url);},
   list(kind){return this.all().filter(s=>s.kind===kind);},
@@ -367,7 +376,8 @@ const Sigs={
     const L=this.all().filter(x=>x.url!==s.url);
     L.push(s);
     while(L.filter(x=>x.kind===s.kind).length>4) L.splice(L.findIndex(x=>x.kind===s.kind),1);
-    Prefs.set('sigs',L);
+    if(s.url.length>SIG_KEEP_MAX||!Prefs.set('sigs',L)){toast('This signature is too large to keep on this device.');return false;}
+    return true;
   },
   remove(url){Prefs.set('sigs',this.all().filter(x=>x.url!==url));}
 };
@@ -383,6 +393,15 @@ function trimCanvas(c,pad=6){
   return o;
 }
 const sigOut=(c,kind)=>c&&{kind,url:c.toDataURL('image/png'),w:c.width,h:c.height,at:Date.now()};
+/* The copy that is kept on the device: the long side at most SIG_KEEP_PX */
+function sigKeepCopy(c,kind){
+  const k=Math.min(1,SIG_KEEP_PX/Math.max(c.width,c.height));
+  if(k>=1) return sigOut(c,kind);
+  const o=document.createElement('canvas');
+  o.width=Math.max(1,Math.round(c.width*k));o.height=Math.max(1,Math.round(c.height*k));
+  const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,o.width,o.height);
+  return sigOut(o,kind);
+}
 /* Paper turns transparent and the ink stays: pixels fade out as they get lighter */
 function inkOnly(c){
   const x=c.getContext('2d'),D=x.getImageData(0,0,c.width,c.height),d=D.data;
@@ -451,6 +470,8 @@ async function sigDialog(kind){
   const body=h('div','sig-dlg',seg([['draw','Draw'],['type','Type'],['upload','Upload']],'draw',show),panes.draw,panes.type,panes.upload,inksRow,
     h('label','chk',keep,h('span',null,'Save on this device for next time')));
   fontBtns();show('draw');
+  let lastC=null;
+  const mk=c=>{lastC=c;return sigOut(c,kind);};
   const make=async()=>{
     if(S.mode==='draw'){
       if(!S.strokes.length) return null;
@@ -461,7 +482,7 @@ async function sigDialog(kind){
       const x=c.getContext('2d');
       x.setTransform(k,0,0,k,(m-x1)*k,(m-y1)*k);x.strokeStyle=S.ink;x.lineWidth=2.6;x.lineCap=x.lineJoin='round';
       for(const P of S.strokes) x.stroke(new Path2D(smoothPath(P,1,1)));
-      return sigOut(c,kind);
+      return mk(c);
     }
     if(S.mode==='type'){
       const t=name.value.trim();
@@ -472,14 +493,14 @@ async function sigDialog(kind){
       x.font=font;
       c.width=Math.ceil(x.measureText(t).width+120);c.height=300;
       x.font=font;x.fillStyle=S.ink;x.textBaseline='alphabetic';x.fillText(t,60,200);
-      return sigOut(trimCanvas(c,10),kind);
+      return mk(trimCanvas(c,10));
     }
-    return S.up?sigOut(S.up,kind):null;
+    return S.up?mk(S.up):null;
   };
-  let out=null;
+  let out=null,outKeep=null;
   const r=await Dialog.open({title:init?'Add your initials':'Add your signature',body,wide:true,cls:'sig-box',
-    actions:[{label:'Cancel',value:null},{label:'Use',kind:'primary',value:()=>out,guard:async()=>{out=await make();if(!out) toast(S.mode==='upload'?'Choose a picture of your signature first.':S.mode==='type'?'Type your name first.':'Draw your signature first.');return !!out;}}]});
-  if(r&&keep.checked) Sigs.add(r);
+    actions:[{label:'Cancel',value:null},{label:'Use',kind:'primary',value:()=>out,guard:async()=>{out=await make();outKeep=out&&lastC?sigKeepCopy(lastC,kind):null;if(!out) toast(S.mode==='upload'?'Choose a picture of your signature first.':S.mode==='type'?'Type your name first.':'Draw your signature first.');return !!out;}}]});
+  if(r&&keep.checked) Sigs.add(outKeep||r);
   return r;
 }
 function sigAsset(s){

@@ -13935,6 +13935,195 @@ print(json.dumps({'nopw':'opened','enc':q.is_encrypted,'n':len(d),'text':d[6].ge
   ok('pages of a protected document land in an unprotected one: the new source isn’t encrypted, the download isn’t either and has the page’s text',fo4.n===7&&fo4.has&&fo4.enc===false&&fo4.dc===1&&pc4.nopw==='opened'&&!pc4.enc&&pc4.n===7&&/Quarterly review/.test(pc4.text),[fo4,pc4]);
   await q4.close();
   }
+  /* ----- v1.9.1 wave 1, group G: forms, signatures, the comments panel and Measure (G1-G10) ----- */
+  {
+  require('fs').writeFileSync(path.join(D7,'mkv9g.py'),`import sys
+d=sys.argv[1]
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+W,H=letter
+c=canvas.Canvas(d+'/v9g-tip.pdf',pagesize=letter);f=c.acroForm
+c.setFont('Helvetica',12);c.drawString(72,H-90,'Two fields, one tooltip')
+f.textfield(name='d1',tooltip='Date',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.textfield(name='d2',tooltip='Date',x=72,y=H-190,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.save()
+c=canvas.Canvas(d+'/v9g-init.pdf',pagesize=letter);c.drawString(72,H-90,'Initials');c.save()
+p=pikepdf.open(d+'/v9g-init.pdf',allow_overwriting_input=True)
+pg=p.pages[0]
+w=p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('Initials1'),Rect=Array([72,600,132,630]),F=4,P=pg.obj))
+pg.Annots=Array([w])
+p.Root.AcroForm=Dictionary(Fields=Array([w]),SigFlags=0)
+p.save(d+'/v9g-init.pdf')
+c=canvas.Canvas(d+'/v9g-cm.pdf',pagesize=letter);c.drawString(72,H-90,'Comments');c.save()
+p=pikepdf.open(d+'/v9g-cm.pdf',allow_overwriting_input=True)
+pg=p.pages[0]
+pg.Annots=Array([p.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Text,Rect=Array([100,500+40*i,120,520+40*i]),Contents=String('Note %d'%i),T=String('Ann'),F=4,P=pg.obj)) for i in range(4)])
+p.save(d+'/v9g-cm.pdf')
+`);
+  PYX([`${path.join(D7,'mkv9g.py')}`,`${D7}`],{stdio:['ignore','pipe','pipe']});
+  const v9gOpen=async(file,n,o={})=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(path.join(D7,file));await q.waitForFunction(k=>__f.App.pages.length===k&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,n,{timeout:20000});
+    await q.waitForTimeout(400);
+    return q;
+  };
+  /* G1: a kept signature is a copy of at most 800 px; when the browser refuses to store, one toast and nothing else breaks */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});
+    const png=await e(()=>{const c=document.createElement('canvas');c.width=3000;c.height=2000;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,3000,2000);g.addColorStop(0,'#c8c8c8');g.addColorStop(1,'#d2d2d2');x.fillStyle=g;x.fillRect(0,0,3000,2000);
+      x.strokeStyle='#101830';x.lineWidth=14;x.beginPath();x.moveTo(300,1000);for(let i=0;i<30;i++) x.lineTo(300+i*80,1000+Math.sin(i/2)*300);x.stroke();return c.toDataURL('image/png');});
+    const f=path.join(os.tmpdir(),'v9g-big-sig.png');fs.writeFileSync(f,Buffer.from(png.split(',')[1],'base64'));
+    await e(()=>{__f.setTool('sign');});
+    await q.waitForSelector('.sig-dlg',{timeout:5000});
+    await q.click('.dlg .seg button:has-text("Upload")');
+    const [fcu]=await Promise.all([q.waitForEvent('filechooser'),q.click('.sig-dlg button:has-text("Choose an image")')]);
+    await fcu.setFiles(f);
+    await q.waitForFunction(()=>{const i=document.querySelector('.sig-up-img');return i&&!i.hidden&&i.src;},null,{timeout:15000});
+    await q.click('.dlg footer .btn.primary');await q.waitForTimeout(500);
+    const k1=await e(()=>({n:__f.Sigs.all().length,w:__f.Sigs.all()[0]?.w,h:__f.Sigs.all()[0]?.h,len:__f.Sigs.all()[0]?.url.length}));
+    ok('a 3000 x 2000 photo of a signature is kept at 800 px at most and well under the cap',k1.n===1&&k1.w<=800&&k1.h<=800&&k1.len<400000,k1);
+    const k2=await e(()=>{const f=__f,o=Storage.prototype.setItem,n0=f.Sigs.all().length;let err=null,r;
+      document.querySelectorAll('.toast').forEach(t=>t.remove());
+      Storage.prototype.setItem=function(){throw new Error('quota');};
+      try{r=f.Sigs.add({kind:'sig',url:'data:image/png;base64,AAAA',w:10,h:10,at:Date.now()});}catch(x){err=String(x);}finally{Storage.prototype.setItem=o;}
+      return {err,r,n:f.Sigs.all().length-n0,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())};});
+    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/too large to keep on this device/.test(k2.toast[0]),k2);
+    await e(()=>{__f.Prefs.set('sigs',[]);});
+    await q.close();
+  }
+  /* G2, G4: check boxes, radio buttons and signature fields from the keyboard; one undo takes back one field */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf[data-name="name"]',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf[data-name="name"]');await q.waitForTimeout(100);
+    await q.keyboard.type('Ann');await q.keyboard.press('Tab');await q.waitForTimeout(100);await q.keyboard.press('Tab');await q.waitForTimeout(150);
+    const a1=await e(()=>({n:document.activeElement?.dataset?.name,role:document.activeElement?.getAttribute('role'),lab:document.activeElement?.getAttribute('aria-label')}));
+    ok('Tab from the city field reaches the check box, which has a role and a name',a1.n==='agree'&&a1.role==='checkbox'&&a1.lab==='I agree',a1);
+    await q.keyboard.press('Space');await q.waitForTimeout(150);
+    const a2=await e(()=>({v:Object.values(__f.App.fields),chk:document.activeElement?.getAttribute('aria-checked'),n:document.activeElement?.dataset?.name}));
+    ok('Space ticks the check box, which keeps the focus and says so',a2.v.includes('Yes')&&a2.chk==='true'&&a2.n==='agree',a2);
+    await q.keyboard.press('Tab');await q.waitForTimeout(150);
+    const a3=await e(()=>({n:document.activeElement?.dataset?.name,role:document.activeElement?.getAttribute('role')}));
+    ok('Tab goes on to the radio buttons',a3.role==='radio'&&a3.n==='basic',a3);
+    await q.keyboard.press('Enter');await q.waitForTimeout(150);
+    ok('Enter picks the radio button; the value reaches the fields the download writes',await e(()=>Object.values(__f.App.fields).includes('basic')&&Object.values(__f.App.fields).includes('Yes')));
+    await q.keyboard.press('Shift+Tab');await q.waitForTimeout(150);
+    ok('Shift+Tab goes back to the check box',await e(()=>document.activeElement?.dataset?.name==='agree'));
+    /* a check box field made in Forms: a tab stop in Fill & Sign, not elsewhere */
+    await e(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v9gc',type:'field',kind:'check',name:'Chk9',on:'Yes',value:'Off',x:300,y:500,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'},{id:'v9gs',type:'field',kind:'sig',name:'Sig9',x:300,y:540,w:120,h:40,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+    await q.waitForTimeout(300);
+    const o1=await e(()=>{const c=document.querySelector('#pages .ob-field[data-oid="v9gc"]'),s=document.querySelector('#pages .ob-field[data-oid="v9gs"]');return {c:c?.getAttribute('tabindex'),cr:c?.getAttribute('role'),sr:s?.getAttribute('role'),st:s?.getAttribute('tabindex')};});
+    ok('field objects made in Forms are tab stops in Fill & Sign, with a role',o1.c==='0'&&o1.st==='0'&&o1.cr==='checkbox'&&o1.sr==='button',o1);
+    await e(()=>document.querySelector('#pages .ob-field[data-oid="v9gc"]').focus());await q.keyboard.press('Space');await q.waitForTimeout(150);
+    ok('Space ticks a check box field made in Forms',await e(()=>__f.App.pages[0].objs.find(o=>o.id==='v9gc').value==='Yes'&&document.querySelector('#pages .ob-field[data-oid="v9gc"]').getAttribute('aria-checked')==='true'));
+    await e(()=>{__f.setGroup('edit');});await q.waitForTimeout(200);
+    ok('outside Fill & Sign those field objects are not tab stops',await e(()=>document.querySelector('#pages .ob-field[data-oid="v9gc"]').getAttribute('tabindex')===null));
+    await e(()=>{__f.setGroup('sign');});
+    await q.close();
+  }
+  {
+    const q=await v9gOpen('v9g-tip.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf[data-name="d1"]',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf[data-name="d1"]');await q.keyboard.type('Jan 1');await q.keyboard.press('Tab');await q.keyboard.type('Feb 2');await q.keyboard.press('Enter');await q.waitForTimeout(200);
+    const t1=await e(()=>({v:Object.values(__f.App.fields).sort(),h:__f.History.undo.length}));
+    ok('two fields sharing a tooltip are filled one after the other',t1.v.join()==='Feb 2,Jan 1',t1);
+    await e(()=>__f.History.undoNow());await q.waitForTimeout(150);
+    const t2=await e(()=>Object.values(__f.App.fields));
+    ok('one undo takes back only the last of two fields that share a tooltip',t2.length===1&&t2[0]==='Jan 1',t2);
+    await q.close();
+  }
+  /* G3: an Initials field made in Forms stays initials after save and reopen */
+  {
+    const q=await v9gOpen('v9g-init.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('sign');});await q.waitForSelector('.pf.pf-sig',{timeout:8000});await q.waitForTimeout(200);
+    await q.click('.pf.pf-sig');await q.waitForSelector('.dlg',{timeout:5000});await q.waitForTimeout(300);
+    const i1=await e(()=>({t:document.querySelector('.dlg')?.textContent||'',pad:document.querySelector('.sig-pad')?.getAttribute('aria-label')}));
+    ok('a signature field named Initials1 asks for initials',/Add your initials/.test(i1.t)&&/initials/i.test(i1.pad||''),i1);
+    await q.keyboard.press('Escape');await q.waitForTimeout(200);
+    await q.close();
+  }
+  /* G5, G6: the Comments panel */
+  {
+    const q=await v9gOpen('v9g-cm.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await q.waitForFunction(()=>__f.FileCm.list.length>=4,null,{timeout:15000});
+    await e(()=>{const f=__f;f.setGroup('comment');f.Layout.side(true);f.setSideTab('comments');f.CmList.render();});await q.waitForTimeout(500);
+    const l1=await e(()=>({bad:[...document.querySelectorAll('.cm-list .cm-it')].filter(b=>b.getAttribute('role')||b.parentElement.getAttribute('role')!=='listitem'||b.parentElement.parentElement!==document.querySelector('.cm-list')).length,
+      n:document.querySelectorAll('.cm-list .cm-it').length,hd:[...document.querySelectorAll('.cm-list .cm-pg')].every(x=>x.getAttribute('role')==='presentation')}));
+    ok('the comments list: every row button sits in a list item, and the page headers are not list items',l1.n>=4&&l1.bad===0&&l1.hd,l1);
+    if(typeof q.locator('.cm-list').ariaSnapshot==='function'){
+      const sn=await q.locator('.cm-list').ariaSnapshot();
+      ok('the accessibility snapshot has list items that hold buttons',/listitem/.test(sn)&&/- button/.test(sn)&&!/- listitem: *\n?\s*$/.test(sn),sn.slice(0,300));
+    }
+    /* a page object stays selected while the list's Delete keys remove two file comments */
+    await e(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v9gf',type:'field',kind:'text',name:'V9gSel',x:400,y:700,w:100,h:20,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.Sel.set(p.id,['v9gf']);});
+    const c0=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,fc:__f.FileCm.list.length}));
+    await e(()=>document.querySelector('.cm-list .cm-it.ext').focus());
+    await q.keyboard.press('Delete');await q.waitForTimeout(300);
+    const c1=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,inList:!!document.activeElement?.closest('.cm-it'),has:!!__f.App.pages[0].objs.find(o=>o.id==='v9gf')}));
+    ok('Delete on a focused file comment deletes it and the focus stays on a row of the list',c1.ext===c0.ext-1&&c1.inList&&c1.has,[c0,c1]);
+    await q.keyboard.press('Delete');await q.waitForTimeout(300);
+    const c2=await e(()=>({ext:document.querySelectorAll('.cm-list .cm-it.ext').length,has:!!__f.App.pages[0].objs.find(o=>o.id==='v9gf')}));
+    ok('a second Delete deletes the next file comment and never the selected page object',c2.ext===c0.ext-2&&c2.has,[c0,c2]);
+    await q.close();
+  }
+  /* G7, G8, G9, G10: Measure */
+  {
+    const q=await v9gOpen('form.pdf',1),e=(f,a)=>q.evaluate(f,a);
+    await e(()=>{__f.setGroup('comment');__f.setZoom(1);__f.goToPage(0);});await q.waitForTimeout(400);
+    const R=await e(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height};});
+    const at=(fx,fy)=>[R.l+R.w*fx,R.t+R.h*fy];
+    const corners=async n=>{for(const [fx,fy] of [[0.25,0.55],[0.55,0.6],[0.5,0.8],[0.3,0.85]].slice(0,n)){await q.mouse.move(...at(fx,fy));await q.mouse.click(...at(fx,fy));await q.waitForTimeout(120);}};
+    await pickTool(q,'mperim');await corners(3);
+    const m0=await e(()=>__f.MeasureT.st?.P.length);
+    await q.keyboard.press('Control+f');await q.waitForSelector('.findbar .field',{timeout:5000});await q.waitForTimeout(150);
+    await q.keyboard.type('Lines');await q.keyboard.press('Backspace');await q.waitForTimeout(100);
+    const m1=await e(()=>({v:document.querySelector('.findbar .field').value,P:__f.MeasureT.st?.P.length}));
+    ok('with a perimeter half drawn, Backspace in the Find field edits the field and keeps the corners',m0===6&&m1.v==='Line'&&m1.P===6,[m0,m1]);
+    await q.keyboard.press('Enter');await q.waitForTimeout(150);
+    ok('Enter in the Find field is the field’s and does not finish the perimeter',await e(()=>!!__f.MeasureT.st&&__f.MeasureT.st.P.length===6&&!__f.App.pages[0].objs.some(o=>o.type==='measure')));
+    await q.keyboard.press('Escape');await q.waitForTimeout(150);
+    await e(()=>{if(document.querySelector('.findbar')) document.querySelector('.findbar .ib[aria-label*="Close"]')?.click();});
+    await e(()=>__f.MeasureT.clear());
+    /* the split menu */
+    await pickTool(q,'mperim');await corners(3);
+    await q.click('#strip .split[data-members~="mdist"] .arrow');await q.waitForSelector('.menu');await q.waitForTimeout(150);
+    await q.keyboard.press('ArrowDown');await q.keyboard.press('Enter');await q.waitForTimeout(250);
+    const m2=await e(()=>({menu:!!document.querySelector('.menu'),tool:__f.App.tool,made:__f.App.pages[0].objs.some(o=>o.type==='measure')}));
+    ok('Enter in the Measure split menu chooses its item and finishes no perimeter',!m2.menu&&!m2.made,m2);
+    await e(()=>{__f.setTool('select');__f.MeasureT.clear();});
+    /* G8: undo while a perimeter is half drawn */
+    await e(()=>{const f=__f,p=f.App.pages[0];f.MeasureT.make(p,'dist',[100,100,300,100]);});
+    await pickTool(q,'mperim');await corners(2);
+    await e(()=>document.querySelector('#desk').focus());
+    await q.keyboard.press('Control+z');await q.waitForTimeout(250);
+    ok('undo during a half-drawn perimeter clears it',await e(()=>__f.MeasureT.st==null));
+    await corners(3);await q.keyboard.press('Enter');await q.waitForTimeout(250);
+    const m3=await e(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>o.kind));
+    ok('after that undo the next clicks start a new perimeter that finishes',m3.join()==='perim',m3);
+    /* G9 */
+    await e(()=>{const f=__f;f.setTool('mdist');f.MeasureT.cal=true;f.MeasureT.make(f.App.pages[0],'dist',[100,300,300,300]);});
+    await q.waitForSelector('.dlg',{timeout:4000});await q.keyboard.press('Escape');await q.waitForTimeout(250);
+    const st9=await e(()=>document.querySelector('#status').textContent);
+    ok('after a scale is calibrated the status line shows the Distance tool’s hint again',/Drag from one point to another/.test(st9),st9);
+    /* G10 */
+    await e(()=>{__f.setTool('select');__f.App.dirty=false;});
+    const h0=await e(()=>__f.History.undo.length);
+    await e(()=>{window.__v9gD=__f.MeasureT.dialog();});await q.waitForSelector('.dlg',{timeout:4000});
+    await q.click('.dlg footer .btn.primary');await q.waitForTimeout(300);
+    const s10=await e(()=>({h:__f.History.undo.length,dirty:__f.App.dirty}));
+    ok('Apply in the Scale dialog with nothing changed adds no undo step and leaves the document unchanged',s10.h===h0&&s10.dirty===false,[h0,s10]);
+    await e(()=>{window.__v9gD=__f.MeasureT.dialog();});await q.waitForSelector('.dlg',{timeout:4000});
+    await q.fill('.dlg .ms-dlg input[aria-label="Length it stands for"]','7');await q.click('.dlg footer .btn.primary');await q.waitForTimeout(300);
+    ok('Apply with a change still sets the scale as one undo step',await e(()=>__f.History.undo.length)===h0+1&&await e(()=>__f.App.mscale.rv===7),await e(()=>[__f.History.undo.length,__f.App.mscale]));
+    await q.close();
+  }
+  }
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
