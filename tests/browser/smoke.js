@@ -7,7 +7,7 @@ const BN=E.BROWSER,CHROMIUM=BN==='chromium';
 /* what a feedback report names for the engine under test (Chrome, Firefox, Safari) and the system a user agent shows (v1.9.1 T2) */
 const FBN={chromium:'Chrome',firefox:'Firefox',webkit:'Safari'}[BN],fbSysOf=ua=>/Windows/.test(ua)?'Windows':/Mac OS X|Macintosh/.test(ua)?'macOS':/Linux|X11/.test(ua)?'Linux':'unknown';
 /* Firefox (Playwright's build) loses the pointerup of a drag that ends outside the window, so a drag's end is kept inside the viewport (v1.9.1 T3): inVp(x,y,w,h) clamps a point to a w x h window */
-/* synthetic paste events (v1.9.1 T10): Firefox's ClipboardEvent constructor drops the DataTransfer, so each one below sets clipboardData itself when the constructed event has none */
+/* synthetic paste events (v1.9.1 T10): Firefox's ClipboardEvent constructor drops the DataTransfer (event.clipboardData is a fresh empty one, not null), so each one below sets clipboardData itself on every engine */
 const inVp=(x,y,w,h)=>[Math.min(Math.max(x,2),w-2),Math.min(Math.max(y,2),h-2)];
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
@@ -270,7 +270,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await ppCopy();
     await eP(()=>{const t=__f.Clip.stamp;navigator.clipboard.writeText(t).catch(()=>{});});
     const snap=()=>eP(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
-    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
+    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
     const g0=await snap();await sendPaste();await wP(300);const g1=await snap();
     ok('the paste listener pastes (control for the guard checks)',g1.h===g0.h+1&&g1.n.reduce((a,c)=>a+c)>g0.n.reduce((a,c)=>a+c),[g0,g1]);
     await eP(()=>__f.Org.show());
@@ -318,9 +318,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* a synthetic Ctrl+Shift+V keydown and, in the same evaluate (so the 100 ms fallback can't run between), a paste event; text 'STAMP' is Folio's stamp, a string is that text, null an empty paste */
     const pqSynth=o=>eQ(o=>{const d=document.querySelector('#desk');d.focus();
       const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true,repeat:!!o.repeat});d.dispatchEvent(k);
-      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());}
+      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());}
       return k.defaultPrevented;},o);
-    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},text);
+    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},text);
     const pqSnap=()=>eQ(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),ids:__f.App.pages.map(p=>p.objs.map(o=>o.id).join())}));
     const pqCenterOk=(s,q,t=0.5)=>near(s.cx,q.x,t)&&near(s.cy,q.y,t);
 
@@ -439,7 +439,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       /* a new key press ends the swallow: after the fallback, a separate Ctrl+V pastes */
       await pqSynth({});await wQ(300);const hB=(await pqState(0)).hist;
       await eQ(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));
-        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
+        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await wQ(300);
       ok('a Ctrl+V right after the fallback paste is not swallowed',(await pqState(0)).hist===hB+1,hB);
       /* the keydown arms nothing for a later Ctrl+V once the swallow window has passed */
@@ -534,13 +534,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await eQ(()=>{const f=__f,fi=__fi,p=f.App.pages[0],o=fi.mkText(p,'hello',true);p.objs.push(o);f.objsChanged(p);fi.TextEdit.start(o,p,{caret:0});});await wQ(250);
       await same('Ctrl+Shift+V keydown and a paste event during a text edit change no object and no history',async()=>{
         await eQ(()=>{const t=document.activeElement,k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});t.dispatchEvent(k);
-          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});});
+          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});});
       await eQ(()=>__fi.TextEdit.done());await wQ(200);
       await same('Ctrl+Shift+V while Organize shows changes nothing',async()=>{await eQ(()=>__f.Org.show());await wQ(500);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Org.hide());await wQ(400);});
       await same('Ctrl+Shift+V while the home page shows changes nothing',async()=>{await eQ(()=>__f.Home.show());await wQ(400);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Home.hide());await wQ(300);});
       await same('Ctrl+Shift+V while a dialog is open changes nothing',async()=>{
         await eQ(()=>{__f.Dialog.open({title:'Test',body:document.createTextNode('x')});});await wQ(400);
-        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
+        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
         await eQ(()=>{while(__f.Dialog.stack.length){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));break;}});await wQ(300);});
     }
     if(CHROMIUM){
@@ -567,7 +567,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await eN(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'pn_a',type:'shape',shape:'rect',fill:'#22aa55',x:60,y:80,w:90,h:50,rot:0});f.objsChanged(p);f.Sel.set(p.id,['pn_a']);f.copySel();});
       const n0=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
       await eN(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
-        document.dispatchEvent((()=>{const dt=new DataTransfer(),e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
+        document.dispatchEvent((()=>{const dt=new DataTransfer(),e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await pN.waitForTimeout(900);
       const n1=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)}));
       ok('Ctrl+Shift+V with an empty paste text and no clipboard permission says so and pastes nothing',n1.h===n0.h&&JSON.stringify(n1.n)===JSON.stringify(n0.n)&&n1.toast.some(t=>/Press (Ctrl\+|⌘)V to paste a picture\./.test(t)),[n0,n1]);
@@ -9259,13 +9259,13 @@ print(json.dumps(out))`);
    /* a known length is drawn exactly: the step does not touch the calibration line */
    await pickTool(pR,'mdist');
    await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
-   await calR(172.3);
+   await calR(172.75);
    const calL=await eR(()=>window.__calL),zRn=await eR(()=>__f.App.z),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
-   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.3)<1/zRn&&Math.abs(calL-Math.round(calL))>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   ok('with a step set, a known-length drag is not rounded (72.75 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.75)<1/zRn&&Math.abs(calL-Math.round(calL))>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
    /* a calibration from inches with a 1/8 step to cm */
    await scaleR({ru:'in',rv:1,rnd:0.125});
    const a2=await eR(()=>({...__f.App.mscale}));
-   await calR(172.3);
+   await calR(172.75);
    await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');const v5=await selR();await pR.click('.dlg footer button:has-text("Cancel")');await pR.waitForTimeout(250);
    const c2=await eR(()=>({...__f.App.mscale}));
    ok('a calibration from inches with a 1/8 step to centimetres ends with the step off, and the dialog shows Off',a2.rnd===0.125&&a2.ru==='in'&&c2.ru==='cm'&&c2.rnd===0&&v5==='0',[a2,c2,v5]);
@@ -9467,7 +9467,7 @@ print(json.dumps(out))`);
   await p26.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
   const e26=(f,a)=>p26.evaluate(f,a);
   await p26.goto('http://127.0.0.1:'+HP+'/index.html');await p26.waitForFunction(()=>window.__f);
-  const open26=async f=>{await e26(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p26.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,path.basename(f),{timeout:15000});await p26.waitForTimeout(600);};
+  const open26=async f=>{await e26(()=>{__f.App.dirty=false;});const [fc]=await Promise.all([p26.waitForEvent('filechooser'),p26.click('#hmain .tile[data-act="open"], #top [data-act="open"]')]);await fc.setFiles(f);await p26.waitForFunction(n=>__f.App.docName===n&&!!__f.Viewer.views.get(__f.App.pages[0]?.id)?.canvas,path.basename(f),{timeout:15000});await p26.waitForTimeout(600);};
   const save26=async f=>{const [dl]=await Promise.all([p26.waitForEvent('download',{timeout:30000}),p26.click('#top [data-act="save"]')]);await dl.saveAs(f);};
   await open26(path.join(D7,'images.pdf'));
   const a26=await e26(async()=>{const f=__f,p=f.App.pages[0],v=f.Viewer.views.get(p.id);await f.ImgEdit.at({v,p,x:180,y:260},true);const o=p.objs.find(o=>o.type==='image'&&o.from);f.Sel.set(p.id,[o.id]);f.arrange('front');
@@ -12649,6 +12649,8 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     await v9c.close();
 
     /* C1: cut an image, close the document, reopen it from the library, paste */
+    if(BN==='webkit') skips.push('C1: cut, close, reopen from the library, paste (WebKit cannot store a Blob in IndexedDB)');
+    else{
     const v9c1=await v9cOpen('test.pdf');
     const v9c1E=(f,a)=>v9c1.evaluate(f,a);
     const v9c1A=await v9cImg(v9c1,'#2a9d4a',60,40);
@@ -12671,6 +12673,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     ok('C1: after a cut image’s document is closed and reopened, pasting draws the image and the download has it',v9cCut.n===0&&v9cBefore.same&&v9cBefore.assets===0&&v9cC1.has&&v9cC1.asset&&v9cC1.srcs.length>0&&v9cC1.srcs.every(x=>x)&&v9cImgs>=1,[v9cCut,v9cBefore,v9cC1,v9cImgs]);
     await v9c1E(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);},v9cId).catch(()=>{});
     await v9c1.close();
+    }
 
     /* C7: a field never enters with a name the saved form already holds */
     const v9c7=await v9cOpen('form.pdf');
@@ -12843,7 +12846,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     const v9db=await b.newPage({viewport:{width:1400,height:900}});v9db.on('pageerror',e=>errs.push('v9d: '+e.message));
     await v9db.goto('http://127.0.0.1:'+HP+'/index.html');await v9db.waitForFunction(()=>window.__f&&window.__fi);
     await v9db.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
-    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
+    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());});
     await v9db.waitForTimeout(500);
     const v9dD=await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),z=__f.App.z;
       return o&&{text:o.text,w:o.w,drawn:Math.max(...[...el.querySelectorAll('.ln')].map(l=>l.getBoundingClientRect().width))/z,pad:o.pad||0};});
@@ -13129,7 +13132,7 @@ print(json.dumps(out))
   ok('Insert PDF refreshes the field names (S-clip-23)',pcA.pdf.length===0&&pcB.pdf.includes('name')&&pcB.names.includes('name')&&pcB.ids.length>0&&pcB.ids.every(x=>x.startsWith(pcB.src+':')),[pcA,pcB]);
   const pcC=await ePc(async()=>{const n=__f.App.pages.reduce((k,p)=>k+p.objs.length,0);
     const dt=new DataTransfer();dt.setData('text/plain','folio:pages:x');
-    document.querySelector('#desk').dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());
+    document.querySelector('#desk').dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());
     await new Promise(r=>setTimeout(r,500));
     return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
   ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
@@ -13165,7 +13168,7 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   /* E2a: an edit (and an undo) made while the file is built leaves the unsaved mark */
   await v9e2Open('pages.pdf',6);
   const v9e2Edit=()=>v9e2E(()=>{const f=__f;f.History.push('Test');f.App.pages[0].objs.push({id:'v9e2r'+Math.random(),type:'shape',shape:'rect',fill:'#ff0000',x:10,y:10,w:40,h:40,rot:0});f.objsChanged(f.App.pages[0]);});
-  const v9e2Hold=()=>v9e2E(()=>{const O=__f.Out;window.__v9e2Mk=O.make;let res;window.__v9e2Gate=new Promise(r=>res=r);window.__v9e2Rel=()=>res();O.make=async function(...a){const r=await window.__v9e2Mk.apply(this,a);await window.__v9e2Gate;return r;};});
+  const v9e2Hold=()=>v9e2E(()=>{const O=__f.Out;window.__v9e2Mk=O.make;window.__v9e2At=false;let res;window.__v9e2Gate=new Promise(r=>res=r);window.__v9e2Rel=()=>res();O.make=async function(...a){const r=await window.__v9e2Mk.apply(this,a);window.__v9e2At=true;await window.__v9e2Gate;return r;};});
   const v9e2Unhold=()=>v9e2E(()=>{if(window.__v9e2Mk){__f.Out.make=window.__v9e2Mk;window.__v9e2Mk=null;}});
   const v9e2Dirty=()=>v9e2E(()=>__f.App.dirty);
   await v9e2Edit();
@@ -13173,14 +13176,14 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   const v9e2D0=await v9e2Dirty();
   ok('a download with no edit during it clears the unsaved mark (control)',v9e2D0===false,v9e2D0);
   await v9e2Hold();
-  const v9e2P1=v9e2Dl('v9e2-s1.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>__f.Out.busy);await v9e2Edit();await v9e2E(()=>window.__v9e2Rel());});
+  const v9e2P1=v9e2Dl('v9e2-s1.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>window.__v9e2At);await v9e2Edit();await v9e2E(()=>window.__v9e2Rel());});
   const v9e2F1=await v9e2P1;await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
   const v9e2D1=await v9e2Dirty();
   ok('an edit made while the download is built leaves the document marked unsaved (the file has not got it)',v9e2D1===true&&/Saved/.test(await v9e2E(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'))),v9e2D1);
   await v9e2Dl('v9e2-s2.pdf',()=>v9e2Pg.keyboard.press('Control+e'));await v9e2Pg.waitForTimeout(300);
   ok('a later download with no edit during it clears the mark again',(await v9e2Dirty())===false);
   await v9e2Hold();
-  await v9e2Dl('v9e2-s3.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>__f.Out.busy);await v9e2E(()=>__f.History.undoNow());await v9e2E(()=>window.__v9e2Rel());});
+  await v9e2Dl('v9e2-s3.pdf',async()=>{await v9e2Pg.keyboard.press('Control+e');await v9e2Pg.waitForFunction(()=>window.__v9e2At);await v9e2E(()=>__f.History.undoNow());await v9e2E(()=>window.__v9e2Rel());});
   await v9e2Unhold();await v9e2Pg.waitForFunction(()=>!__f.Out.busy,null,{timeout:20000});
   ok('an undo made while the download is built leaves the document marked unsaved',(await v9e2Dirty())===true);
   /* E2b: the document's own file is the base even when an inserted file has more pages */
@@ -13321,13 +13324,13 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   ok('text selected earlier does not turn Ctrl+C on a thumb into a text copy',sel1&&(await q1b.evaluate(()=>__f.App.pages.length))===n0+4,sel1);
   /* a picture or other text pasted with a thumb focused still lands on the page, not as pages */
   await q1b.evaluate(()=>{__f.PageClip.loose=false;});
-  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());return {n,o};});
+  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());return {n,o};});
   await q1b.waitForTimeout(600);
   const pa2=await q1b.evaluate(o=>{const f=__f;const d=f.App.pages.map((p,i)=>p.objs.length-o[i]);const pg=f.App.pages[d.findIndex(x=>x>0)];return {n:f.App.pages.length,d,txt:pg?pg.objs.filter(x=>x.type==='text').map(x=>x.text):null,lbl:f.History.undo.at(-1)?.label};},pa1.o);
   ok('a text paste with a thumb focused lands on the page as text, not as pages',pa2.n===pa1.n&&pa2.d.reduce((a,b)=>a+b,0)===1&&pa2.txt&&pa2.txt.includes('some words')&&pa2.lbl==='Paste text',[pa1,pa2]);
   /* the positive control: the real stamp as the clipboard text adds pages and no text object */
   const pa3=await q1b.evaluate(()=>({st:__f.PageClip.stamp}));
-  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},pa3.st);
+  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},pa3.st);
   await q1b.waitForFunction(n=>__f.App.pages.length>n,pa1.n,{timeout:5000}).catch(()=>{});
   ok('the same paste with the page stamp adds pages and no text object',pa3.st&&(await q1b.evaluate(()=>__f.App.pages.length))>pa1.n&&!(await q1b.evaluate(()=>__f.App.pages.some(p=>p.objs.some(o=>/folio:pages/.test(o.text||''))))),[pa3.st,pa1.n]);
   if(process.env.SHOTS){await SHOT(q1b,'pageclip-sidebar-1400.png');await q1b.setViewportSize({width:2400,height:1100});await q1b.waitForTimeout(400);await SHOT(q1b,'pageclip-sidebar-2400.png');await q1b.setViewportSize({width:1400,height:900});}
@@ -13338,7 +13341,7 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
   {
   const rcq=await pcOpen('pages.pdf',6);
-  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
   await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
   /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
@@ -13401,7 +13404,7 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   };
   const pwHold=()=>pwE(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__pwFm=o;const g=new Promise(r=>{window.__pwGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
   const pwFree=()=>pwE(()=>{__f.FieldModel.get=window.__pwFm;window.__pwGate();});
-  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
+  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true});return Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const pwClear=()=>pwE(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
   const pwToasts=()=>pwE(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
   const pwIdle=()=>pwq.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});
