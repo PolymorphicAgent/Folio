@@ -379,7 +379,11 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('csOps: an inline image of raw bytes with a high byte after its EI still ends at EI (E1a)',names('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI'+T)==='q cm BI Q BT Tf Td Tj ET');
  ok('csOps: an ASCIIHex inline image ending in >EI (no space) ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI'+T)==='q BI Q BT Tf Td Tj ET');
  ok('csOps: an ASCII85 image ending in ~>EI, with a filter array, ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F [/A85 /Fl] ID 9jqo^~>EI'+T)==='q BI Q BT Tf Td Tj ET');
- ok('csOps: a > inside raw data of an unfiltered image is not an end',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: a > inside raw data of an unfiltered image is not an end, but PDF.js ends the image at its first EI, so the stream is bad (R5)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET BAD');
+ ok('csOps: an inline image whose EI has no whitespace before it, with text between it and a second image, is bad (R5)',csOps('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03EI Q BT /F1 12 Tf (marked) Tj ET q BI /W 1 /H 1 /BPC 8 /CS /G ID \x05 EI Q').bad===true);
+ ok('csOps: a plain image with a space before its EI stays good, and so does an ASCIIHex image with its EI right after the >',csOps('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI Q BT (a) Tj ET').bad!==true&&csOps('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI Q BT (a) Tj ET').bad!==true);
+ ok('rasterCap: a 600 dpi letter scan is 16 megapixels on a phone and 25 on a desktop (R4)',(()=>{const w=612,h=792,mp=m=>Math.round(rasterCap(w,h,m)**2*w*h/1e6);return mp(true)===16&&mp(false)===25;})());
+ ok('csRunEm: a run without widths spans a glyph and its Tc, Tw (one-byte codes only) and TJ numbers, two bytes a glyph only in an Identity CMap (R3)',(()=>{const r={by:20,fs:20,tc:-10,tw:0,adj:0};return csRunEm(r,true,true)===15&&csRunEm(r,true,false)===30&&csRunEm({...r,tc:0,tw:10},false,false)===30&&csRunEm({...r,tc:0,tw:10},true,true)===10&&csRunEm({by:2,fs:10,tc:0,tw:0,adj:2500},true,true)===4;})());
  ok('csOps: an inline image with no confirmed EI marks the result bad (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04'+T)==='q BI BAD'&&names('q BI /W 1 /H 1 ID')==='q BI BAD');
  ok('csOps: an ordinary stream is not bad',csOps('q 1 0 0 1 0 0 cm Q').bad!==true);
  const D=csDictWithout;
@@ -473,7 +477,7 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('how far a mark reaches into a rectangle (R4)',near(ov[0],20)&&near(ov[1],0.6),ov);
  ok('no overlap, no reach',quadRectOverlap(M(0,5,0,5),[10,10,20,20]).every(v=>v===0));
  const mk=redFromQuads([[10,20,30,20,10,30,30,30]],[{ang:0,size:10,bx:10,by:28}]),ln=redLines(mk);
- ok('a mark keeps its line, and it moves with the mark',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&near(redLines({...mk,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
+ ok('a mark keeps its line for the box it was made for (lb); a moved, resized or turned box has none (R2); a mark with ln and no lb keeps it',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&mk.lb.join()==='10,20,20,10'&&redLines({...mk,x:mk.x+5})[0]===null&&redLines({...mk,h:mk.h*2})[0]===null&&redLines({...mk,rot:5})[0]===null&&redLines({...mk,x:mk.x+0.005})[0]!==null&&near(redLines({...mk,lb:undefined,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
  const it=[{str:'abc',w:30,ux:10,uy:28,asc:0.9,desc:0.2,size:10,ang:0},{str:'xyz',w:30,ux:10,uy:41,asc:0.9,desc:0.2,size:10,ang:0}];
  const q1=[10,19,30,19,10,30,30,30],lo=redLineOf(it,q1),q2=[10,32,30,32,10,43,30,43],lo2=redLineOf(it,q2);
  ok('the line of a found quad is the item it matches (not the one below)',lo&&near(lo.by,28,0.01)&&near(lo.bx,10,0.01)&&lo2&&near(lo2.by,41,0.01)&&redLineOf(it,[10,100,30,100,10,110,30,110])===null,[lo,lo2]);

@@ -101,11 +101,11 @@ const redQuads=o=>(o.q||FULLQ).map(q=>[...boxPt(o,q[0],q[1]),...boxPt(o,q[2],q[3
 function redFromQuads(quads,lines){
   const B=markupBox(quads),r4=v=>Math.round(v*1e4)/1e4;
   const o={x:B.x,y:B.y,w:B.w,h:B.h,rot:0,q:B.q.map(q=>q.map((v,i)=>r4(i%2?v/B.h:v/B.w)))};
-  if(lines?.length===quads.length) o.ln=lines.map(l=>[r4(l.ang),r4(l.size),r4((l.bx-B.x)/B.w),r4((l.by-B.y)/B.h)]);
+  if(lines?.length===quads.length){o.ln=lines.map(l=>[r4(l.ang),r4(l.size),r4((l.bx-B.x)/B.w),r4((l.by-B.y)/B.h)]);o.lb=[B.x,B.y,B.w,B.h].map(r4);}
   return o;
 }
-/* A mark's lines in page space, one per quad (null for a mark without them), turned with the mark's box */
-const redLines=o=>o.ln?.length===(o.q||FULLQ).length?o.ln.map(l=>{const [x,y]=boxPt(o,l[2],l[3]);return [l[0]+(o.rot||0),l[1],x,y];}):(o.q||FULLQ).map(()=>null);
+/* A mark's lines in page space, one per quad (null for a mark without them, or one whose box is no longer the one they were made for: lb = [x, y, w, h], so a resized, moved or turned mark is judged by geometry alone), turned with the mark's box */
+const redLines=o=>o.ln?.length===(o.q||FULLQ).length&&!(o.lb&&(['x','y','w','h'].some((k,i)=>!(Math.abs(o[k]-o.lb[i])<=0.01))||Math.abs(o.rot||0)>0.01))?o.ln.map(l=>{const [x,y]=boxPt(o,l[2],l[3]);return [l[0]+(o.rot||0),l[1],x,y];}):(o.q||FULLQ).map(()=>null);
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
 /* Do two convex quads overlap (separating axis test; just touching doesn't count)? */
 function quadsHit(A,B){
