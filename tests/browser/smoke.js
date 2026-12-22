@@ -13728,7 +13728,9 @@ print(json.dumps(r))
   await v9d.click('#pw-st');await v9d.waitForSelector('.dlg.pw .pw-lock');await v9d.waitForTimeout(300);
   const v9f7b=await v9d.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
   ok('F7: with locked limits and no open password the Password dialog opens with the focus on the Unlock field',v9f7b==='The file\u2019s permissions password',v9f7b);
-  await v9d.fill('.dlg.pw .pw-lock input','o2');await v9d.keyboard.press('Enter');await v9d.waitForTimeout(800);
+  const v9fT0=Date.now();await v9d.fill('.dlg.pw .pw-lock input','o2');await v9d.keyboard.press('Enter');await v9d.waitForTimeout(800);
+  /* the permissions key of an AES-256 file takes seconds in WebKit: wait until the lock box goes (or 40 s), then read the state (v1.9.1 T) */
+  await v9d.waitForFunction(()=>{const l=document.querySelector('.dlg.pw .pw-lock');return !l||l.hidden;},null,{timeout:40000}).catch(()=>{});console.log('timing: Unlock in a protected file took '+(Date.now()-v9fT0)+' ms ('+BN+')');
   const v9f4e=await v9d.evaluate(()=>({open:!!document.querySelector('.dlg.pw'),lockShown:!!document.querySelector('.dlg.pw .pw-lock')&&!document.querySelector('.dlg.pw .pw-lock').hidden}));
   ok('F4: Enter in the Unlock field presses Unlock (the dialog stays open, the lock box goes), it doesn\u2019t run Protect',v9f4e.open&&!v9f4e.lockShown,v9f4e);
   await v9d.keyboard.press('Escape');await v9d.waitForSelector('.dlg.pw',{state:'detached'});

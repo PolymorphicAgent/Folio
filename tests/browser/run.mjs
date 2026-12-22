@@ -89,8 +89,8 @@ function catchSections(src) {
   if(process.env.FOLIO_TRACE === '2') out.push(TRACE_CALLS);
   /* FOLIO_SKIP: section names (or parts of them) separated by |, left out of a run (on WebKit in addition to its default list below; FOLIO_SKIP=none runs all): a section that hangs a page call for good (WebKit's
      Eraser and Stage 7 part 3 here) would otherwise hold the run until its time limit */
-  /* WebKit's default list (Playwright's Windows build cannot store a Blob in IndexedDB, so what needs the library hangs or fails: all of Stage 7 and the sections after part 6b that read its library records, the Eraser's step C, Math kept for offline use and the page clipboard's step 3 with its Lib.setAuto(true)): FOLIO_SKIP adds to it, FOLIO_SKIP=none runs everything */
-  const WEBKIT_SKIP = ['Stage 7', 'v1.2.2 step C', 'Math kept for offline use', 'Page clipboard (v1.5.1), step 3', 'After stage 7 part 6b', 'Post-merge check'];
+  /* WebKit's default list (Playwright's Windows build cannot store a Blob in IndexedDB, so what needs the library hangs or fails: all of Stage 7 and the sections after part 6b that read its library records, the Eraser's step C, Math kept for offline use, the page clipboard's step 3 with its Lib.setAuto(true), and wave 1's group H2, whose home page lists the library's documents): FOLIO_SKIP adds to it, FOLIO_SKIP=none runs everything */
+  const WEBKIT_SKIP = ['Stage 7', 'v1.2.2 step C', 'Math kept for offline use', 'Page clipboard (v1.5.1), step 3', 'After stage 7 part 6b', 'Post-merge check', 'v1.9.1 wave 1, group H2'];
   const envSkip = (process.env.FOLIO_SKIP || '').split('|').filter(Boolean);
   const skips = envSkip.includes('none') ? [] : envSkip.concat(E.BROWSER === 'webkit' ? WEBKIT_SKIP : []);
   const skipped = n => skips.some(x => n.includes(x));
