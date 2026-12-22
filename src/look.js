@@ -123,7 +123,7 @@ const Home={
   on:false,at:null,
   /* keys that still work at home (docs.js adds its own) */
   keys:['mod+o','mod+s','mod+,','shift+?','?'],
-  show(){
+  show(o){
     if(!App.pages.length||this.on) return;
     const d=$('#desk');
     this.at={x:d.scrollLeft,y:d.scrollTop,title:document.title};
@@ -135,7 +135,7 @@ const Home={
     document.title='Folio';
     bus.emit('home',true);
     /* a home-page Download that flattens can end under a dialog opened meanwhile (v1.8.1): that dialog keeps the focus */
-    if(!Dialog.stack.length) $('#hnav .hn-back')?.focus({preventScroll:true});
+    if(!Dialog.stack.length&&!o?.keepFocus) $('#hnav .hn-back')?.focus({preventScroll:true});
   },
   hide(){
     if(!this.on) return;
