@@ -55,7 +55,7 @@ ObjTypes.field={
       const v=el.closest('#pages>.pw')?._v,o=v?.p.objs.find(x=>x.id===el.dataset.oid);
       if(!o) return;
       if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();FormFill.edit(v.p,o,el);}
-      else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){if(FormFill.next(v.p,o,e.shiftKey?-1:1)){e.preventDefault();e.stopPropagation();}}
+      else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.stopPropagation();if(FormFill.next(v.p,o,e.shiftKey?-1:1)) e.preventDefault();}
     });
     return el;
   },
