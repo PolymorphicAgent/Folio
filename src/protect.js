@@ -34,7 +34,14 @@ function permP(o){
 /* and back */
 function permOf(P){
   const b=n=>!!(P&(1<<(n-1))),e=(b(4)?8:0)|(b(6)?32:0)|(b(9)?256:0)|(b(11)?1024:0);
-  return {print:b(3)?(b(12)?'high':'low'):'none',edit:e===1320?'any':e===288?'comment':e===256?'fill':e===1024?'pages':e===0?'none':'any',copy:b(5)};
+  /* the changes choice whose bits are the largest subset of the file's: never one that allows more than the file does */
+  let edit='none',best=-1;
+  for(const [c,m] of [['any',1320],['comment',288],['fill',256],['pages',1024],['none',0]]){
+    if(m&~e) continue;
+    const n=[8,32,256,1024].filter(x=>m&x).length;
+    if(n>best){best=n;edit=c;}
+  }
+  return {print:b(3)?(b(12)?'high':'low'):'none',edit,copy:b(5)};
 }
 /* the 16 bytes /Perms encrypts: P, then T (the metadata is encrypted too) and adb */
 function permsBlock(P,r4){const b=new Uint8Array(16);for(let i=0;i<4;i++) b[i]=(P>>>(8*i))&255;b.fill(255,4,8);b.set([84,97,100,98],8);b.set(r4.slice(0,4),12);return b;}
@@ -197,14 +204,18 @@ const secIn=c=>({...c,...Object.fromEntries(SEC_B.map(k=>[k,hexB(c[k])]))});
 async function pdfEncrypt(bytes,pw,st,copy=null){
   const {PDFDocument,PDFName,PDFNumber,PDFString,PDFHexString,PDFDict,PDFArray,PDFStream,PDFRawStream,PDFWriter}=PDFLib;
   const doc=await PDFDocument.load(bytes,{updateMetadata:false}),ctx=doc.context;
-  const P=copy?copy.sec.P:st.lock&&st.P!=null?st.P:st.restrict?permP(st):-4;
+  const P=copy?copy.sec.P:st.P!=null?st.P:st.restrict?permP(st):-4;
   const K=copy?{key:copy.key,O:copy.sec.O,U:copy.sec.U,OE:copy.sec.OE,UE:copy.sec.UE,Perms:copy.sec.Perms}:await r6Keys(pwBytes(st.open?pw.user:''),pwBytes(st.restrict?pw.owner:pw.user),P);
   const ck=await aesKey(K.key),H=b=>PDFHexString.of(pdfHex(b));
   doc.catalog.set(PDFName.of('Extensions'),ctx.obj({ADBE:{BaseVersion:'1.7',ExtensionLevel:8}}));/* AES-256 as Acrobat X writes it */
   const walk=async o=>{
     if(o instanceof PDFString||o instanceof PDFHexString) return H(await aesStr(ck,o.asBytes()));
     if(o instanceof PDFArray){for(let i=0;i<o.size();i++){const v=o.get(i),n=await walk(v);if(n!==v) o.set(i,n);}}
-    else if(o instanceof PDFDict){for(const [k,v] of o.entries()){const n=await walk(v);if(n!==v) o.set(k,n);}}
+    else if(o instanceof PDFDict){
+      /* a signature's /Contents stays in clear, as pdfDecrypt (and qpdf) leave it */
+      const sig=o.has(PDFName.of('ByteRange'))||o.get(PDFName.of('Type'))===PDFName.of('Sig');
+      for(const [k,v] of o.entries()){if(sig&&k===PDFName.of('Contents')) continue;const n=await walk(v);if(n!==v) o.set(k,n);}
+    }
     return o;
   };
   for(const [ref,o] of ctx.enumerateIndirectObjects()){
@@ -402,6 +413,8 @@ const Protect={
     if(v!=='on') return null;
     const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
     if(lock){st.lock=true;if(P0.P!=null) st.P=P0.P;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
+    /* the file's own flags stay while the three choices still give them (they may be ones none of the choices can say) */
+    if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(!lock&&(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
     const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
     const same=strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
     if(strip(st)!==strip(App.protect)){History.push(App.protect?'Change password':'Password');markDirty();}
@@ -433,6 +446,7 @@ const Protect={
     const D=src?.decd,st=App.protect;
     if(!D?.auth||App.primary!==src.id||!st||App.pw) return;
     const typed=src.password||'',own=D.auth==='owner',user=own?(D.user??null):typed;
+    if(st.lock&&st.P==null){const P=D.sec?.P??src.P;if(P!=null) st.P=P|0;}/* limits kept before v1.9.1 have no flags: the file's own */
     if(own&&st.lock){delete st.lock;delete st.chk;}/* the file's own permissions password: its limits are the user's to change */
     else if(st.lock&&!st.chk&&D.sec) st.chk=secOut(D.sec);
     /* an AES-256 file's own encryption can serve downloads while the protection is unchanged: no password to ask for */
@@ -505,7 +519,14 @@ const Protect={
   Out.parts=async function(...a){const out=await p0.apply(this,a);if(out&&this.lock==='parts'){try{for(const f of out) f.data=await Protect.seal(f.data);}catch(e){fail(e);return null;}}return out;};
   for(const [k,m] of [['save','build'],['extract','build'],['split','parts']]){
     const f0=Out[k];
-    Out[k]=async function(...a){if(this.busy||!(await Protect.ready())) return;this.lock=App.protect?m:null;try{return await f0.apply(this,a);}finally{this.lock=null;}};
+    /* single-flight: the flag is set before any await, and only the call that set it clears it and the lock (a second Save during
+       the first one's reading would otherwise clear the lock while the first build still runs, and download unsealed bytes) */
+    Out[k]=async function(...a){
+      if(this.busy||this.entering) return;
+      this.entering=true;
+      try{if(!(await Protect.ready())) return;this.lock=App.protect?m:null;return await f0.apply(this,a);}
+      finally{this.lock=null;this.entering=false;}
+    };
   }
 }
 Actions.add({id:'protect',label:'Password',icon:'lock',compact:true,on:()=>App.pages.length>0,run:()=>Protect.dialog()});

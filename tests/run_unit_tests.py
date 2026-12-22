@@ -1696,6 +1696,7 @@ ok('only Folio backups, and none from a newer Folio',bkCheck({folio:'backup',v:1
 
 // --- Password protection (stage 7 part 6a): checked against qpdf's AES-256 (pikepdf, user Folio-u, owner Folio-o, P -3092) and Node's own AES
 ok('permission flags, as Acrobat maps printing, changes and copying, and back',permP({print:'high',edit:'any',copy:true})===-4&&permP({print:'none',edit:'none',copy:false})===(0xFFFFF2C0|0)&&permP({print:'low',edit:'fill',copy:false})===(0xFFFFF0C0|4|256|512|0)&&JSON.stringify(permOf(permP({print:'low',edit:'comment',copy:true})))==='{"print":"low","edit":"comment","copy":true}'&&permOf(-4).edit==='any'&&permOf(-4).print==='high');
+ok('permOf never maps a combination that is none of the five choices to a looser one: the largest subset of the file\u2019s change bits',permOf(-1028).edit==='comment'&&permOf(-1028).print==='high'&&permOf(-1028).copy&&permOf(-4-8-32-1024).edit==='fill'&&permOf(-4-32).edit==='fill'&&permOf(-4-8).edit==='comment'&&permOf(-4-8-32-256).edit==='pages'&&permOf(-4-8-256-1024).edit==='none'&&permOf(permP({print:'low',edit:'pages',copy:false})).edit==='pages'&&permOf(permP({print:'low',edit:'fill',copy:false})).edit==='fill');
 ok('the Perms block: P, then T and adb, and passwords as UTF-8 at most 127 bytes',pdfHex(permsBlock(-4,new Uint8Array([1,2,3,4])))==='fcffffffffffffff5461646201020304'&&pwBytes('ü').length===2&&pwBytes('x'.repeat(200)).length===127&&pwBytes('ﬁ').length===2);
 LATER.push((async()=>{
   const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16))),nc=require('crypto');
