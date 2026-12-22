@@ -7,7 +7,7 @@ Goal: C1 (PDF/A claim and stale XMP), C2 (signed files, usage rights), C3 (struc
 - [x] C2 signedFirst dialog (Out.save, Out.extract, Out.split), sigSigned (cached on the source), dropUsageRights, Document info row
 - [x] C3 PdfWriter.noStruct (StructParent/StructParents/MarkInfo when no tree), PdfWriter.pageLabels + pageLabelRuns (pure, unit-tested)
 - [x] Rows: unit 'page labels: ...'; smoke.js section "v1.9.1 wave 2, group C" (fixtures: tests/browser/mkv92c.py)
-- [ ] Full runs: FOLIO_PART=3 (and 1,2), then mode 5
+- [x] Full runs: part 1 640, part 2 935, part 3 532 (mode 3), whole suite mode 5 2102, all 0 failed; C1 rows fail at bc89fa4 (checked: C1 rows fail, signed dialog row crashes without the fix)
 
 ## Gotchas
 - The Document info row is added when sigSigned resolves (pdf-lib reads the file once per source; cached as src.signed).
