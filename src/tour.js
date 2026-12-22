@@ -32,7 +32,7 @@ const TOUR_PAGES=[
     'Choose Properties in the strip to see this document’s title, author and page size.']},
   {t:'Annotate',c:'highlights, notes, shapes, stamps and measuring',i:'Mark up a page. Comments are saved as real PDF annotations, so other PDF apps show them too.',p:'annotate',s:[
     'Choose Highlight and drag across the sentence below. Underline and Strikethrough work the same way.',
-    'Choose Sticky note, click beside the sentence and write something. Replies go in the note’s pop-up.',
+    'Choose Note (N), click beside the sentence and write something. Replies go in the note’s pop-up.',
     'Choose Rectangle (R) and draw around the star, or Arrow (A) to point at it. Rectangle, Ellipse, Line and Arrow share a button; the small arrow beside it lists the others.',
     'Draw a rectangle over the sentence, pick a light Fill (yellow) in the bar above it, then press Ctrl+Shift+[ (Send to back): it goes behind the text and becomes part of the page.',
     'Choose Pen (P) and scribble beside the star. Click the Pen again, or press P again, to change its color, thickness and opacity; Rectangle, Line, Arrow and Highlight open their options the same way.',
@@ -257,7 +257,7 @@ const Tour={
   async reset(){
     if(!(await Dialog.confirm('Reset the tour?','The tour goes back to a fresh copy, and what you changed in it is lost.','Reset tour'))) return;
     const id=Prefs.get('tourId','');
-    if(id&&Docs.has(id)){await Docs.close(id);if(Docs.has(id)) return;}
+    if(id&&Docs.has(id)){await Docs.close(id,true);if(Docs.has(id)) return;}
     try{if(id) await Lib.remove(id);}catch(e){}
     Prefs.set('tourId','');
     await this.fresh();

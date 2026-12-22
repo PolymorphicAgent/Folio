@@ -14512,6 +14512,96 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await pdp.close({runBeforeUnload:false}).catch(()=>{});
   }
 
+  /* ----- v1.9.1 wave 1, group H2: documents, the home page, the tour (H2a to H2f) ----- */
+  {
+    const v9h2D=process.argv[2],v9h2PL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v9h2open=async(pp,f,first)=>{
+      const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click(first?'#hmain .tile[data-act="open"]':'#top [data-act="open"]')]);
+      await fc.setFiles(path.join(v9h2D,f));
+      await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length>0&&!!document.querySelector('#pages .pw canvas'),f,{timeout:20000});await pp.waitForTimeout(400);
+    };
+    const v9h2page=async cx=>{
+      const pp=await cx.newPage();pp.on('pageerror',e=>errs.push(e.message));
+      await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:v9h2PL,contentType:'text/javascript'}));
+      await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f);return pp;
+    };
+    const v9h2saved=pp=>pp.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
+    /* H2a: Delete all data in another tab */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pa=await v9h2page(cx),pb=await v9h2page(cx);
+      await v9h2open(pa,'test.pdf',true);await v9h2saved(pa);
+      await pb.evaluate(()=>{__f.Wipe.run();});
+      await pb.waitForEvent('load',{timeout:15000}).catch(()=>{});await pb.waitForFunction(()=>window.__f,null,{timeout:15000});
+      await pa.waitForTimeout(800);
+      const t=await pa.evaluate(()=>[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|'));
+      await pa.evaluate(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'h2a1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
+      await pa.waitForTimeout(4500);
+      const kept=await pb.evaluate(async()=>(await __f.Lib.list()).map(d=>d.name));
+      ok('Delete all data in another tab: this tab says so, and an edit here doesn’t bring the document back into the library (v1.9.1 H2a)',/deleted in another tab/.test(t)&&kept.length===0,[t,kept]);
+      await cx.close();
+    }
+    /* H2b to H2f in one context */
+    {
+      const cx=await b.newContext({viewport:{width:1400,height:900}});
+      const pp=await v9h2page(cx),ev9=(f,a)=>pp.evaluate(f,a);
+      await v9h2open(pp,'test.pdf',true);await v9h2saved(pp);await v9h2open(pp,'pages.pdf');await v9h2saved(pp);
+      /* H2b */
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();});
+      await pp.click('#hdocs [data-g="open"] .hd-row.front .hd-x');await pp.waitForTimeout(1200);
+      const cb=await ev9(()=>({home:__f.Home.on,name:__f.App.docName,n:__f.Docs.list.length,list:document.querySelectorAll('#hdocs .hd-row').length>1}));
+      ok('closing the front document with its × on the home page stays on the home page (v1.9.1 H2b)',cb.home&&cb.name==='test.pdf'&&cb.n===1,cb);
+      /* H2c: pin by keyboard, then Delete and Remove, then Rename: the focus stays in the list */
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();document.querySelector('#hdocs .hd-pin').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForTimeout(900);
+      const fp=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className}));
+      ok('pressing a row’s pin button on the home page keeps the focus in the list, on the same control (v1.9.1 H2c)',fp.in&&/hd-pin/.test(fp.c),fp);
+      await ev9(async()=>{const f=__f,src=(await f.Lib.list())[0];await f.Lib.copy(src.id,'Extra copy.pdf');await f.Recent.render();});
+      await pp.waitForTimeout(500);
+      await ev9(()=>{[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent==='Extra copy.pdf').querySelector('.hd-open').focus();});
+      await pp.keyboard.press('Delete');await pp.waitForSelector('.dlg footer .btn.danger',{timeout:4000});await pp.click('.dlg footer .btn.danger');await pp.waitForTimeout(1000);
+      const fd=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className,gone:![...document.querySelectorAll('#hdocs .hd-tx b')].some(b=>b.textContent==='Extra copy.pdf')}));
+      ok('Delete then Remove on a kept document leaves the focus in the home page’s list (v1.9.1 H2c)',fd.in&&fd.gone,fd);
+      await ev9(()=>{document.querySelector('#hdocs .hd-more').focus();});
+      await pp.keyboard.press('Enter');await pp.waitForSelector('.menu');
+      await pp.click('.menu button:has-text("Rename")').catch(()=>{});
+      const rn=await pp.waitForSelector('.dlg input.field',{timeout:3000}).then(()=>true).catch(()=>false);
+      if(rn){await pp.fill('.dlg input.field','Renamed h2.pdf');await pp.click('.dlg footer .btn.primary');}
+      await pp.waitForTimeout(1000);
+      const fr=await ev9(()=>({in:!!document.activeElement?.closest('#hdocs'),c:document.activeElement?.className}));
+      ok('Rename from a row’s menu leaves the focus in the home page’s list (v1.9.1 H2c)',rn&&fr.in,[rn,fr]);
+      /* H2e: a save asked for while another runs waits for the whole chain */
+      await ev9(()=>__f.Home.hide());
+      const se=await ev9(async()=>{
+        const f=__f,tx0=f.LibDB.tx;let started=null,rel,n=0;const hold=new Promise(r=>rel=r),got=new Promise(r=>started=r);
+        f.LibDB.tx=function(...a){if(n++===0){started();return hold.then(()=>tx0.apply(this,a));}return tx0.apply(this,a);};
+        try{
+          f.Lib.ver++;const s1=f.Lib.save();await got;
+          f.Lib.ver++;const s2=f.Lib.save();
+          await new Promise(r=>setTimeout(r,50));rel();
+          const r1=await s1,r2=await s2;
+          return {r1,r2,ver:f.Lib.ver,saved:f.Lib.saved};
+        }finally{f.LibDB.tx=tx0;}
+      });
+      ok('a save asked for while another is running reports once the whole chain is done, not early (v1.9.1 H2e)',se.r2===true&&se.r1===true&&se.ver===se.saved,se);
+      /* H2d and H2f: Reset tour with autosave off asks once */
+      await ev9(async()=>{__f.Lib.setAuto(false);await __f.Tour.fresh();});
+      await pp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length>5&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+      await ev9(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'h2d1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
+      const old9=await ev9(()=>({id:__f.App.docId,dirty:__f.App.dirty}));
+      await ev9(async()=>{__f.Home.show();await __f.Recent.render();});
+      await ev9(()=>{[...document.querySelectorAll('#hdocs .hd-row[data-doc]')].find(r=>r.querySelector('.hd-tx b').textContent==='Folio tour.pdf').querySelector('.hd-more').click();});
+      await pp.click('.menu button:has-text("Reset tour")');await pp.waitForSelector('.dlg footer .btn.primary');await pp.click('.dlg footer .btn.primary');
+      await pp.waitForFunction(o=>__f.App.docName==='Folio tour.pdf'&&__f.App.docId!==o&&__f.App.pages.length>5,old9.id,{timeout:20000}).catch(()=>{});await pp.waitForTimeout(800);
+      const rd=await ev9(o=>({fresh:!__f.App.pages[0].objs.some(x=>x.id==='h2d1'),id:__f.App.docId!==o,dlg:document.querySelector('.dlg')?.textContent||'',n:__f.Docs.list.filter(e=>e.name==='Folio tour.pdf').length}),old9.id);
+      ok('Reset tour with autosave off and changes in the tour asks once, then brings a fresh copy (v1.9.1 H2d)',old9.dirty&&rd.fresh&&rd.id&&!rd.dlg&&rd.n===1,[old9,rd]);
+      const tsrc=fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8');
+      ok('the tour’s Annotate step names the Note tool as it is labelled (v1.9.1 H2f)',/Choose Note \(N\), click beside the sentence/.test(tsrc)&&!/Sticky note/.test(tsrc),null);
+      await ev9(()=>__f.Lib.setAuto(true));
+      await cx.close();
+    }
+  }
+
   ok('no page errors',!errs.length,errs);
   console.log(`${pass} passed, ${fail} failed`+(known?`, ${known} known`:'')+(skips.length?'; skipped: '+skips.join(', '):''));
   await b.close();process.exit(fail?1:0);

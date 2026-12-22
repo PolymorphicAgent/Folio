@@ -87,19 +87,20 @@ const Docs={
     Lib.refontAll();/* the pages far from the scroll don't render, so their edits would wait for the writer */
   },
   /* closing: with autosave on it's saved first (a failed save asks); with it off, unsaved changes ask */
-  async close(id){
+  async close(id,discard){
     if(this.sw||!this.entry(id)) return;
     this.sw=true;
-    try{return await this._close(id);}finally{this.sw=false;}
+    try{return await this._close(id,undefined,discard);}finally{this.sw=false;}
   },
   /* `to`: the document to show once the front one is gone (default: its neighbour) */
-  async _close(id,to){
+  /* `discard`: close without asking about unsaved changes (Reset tour, which has asked already) */
+  async _close(id,to,discard){
     const e=this.entry(id);
     if(!e) return;
     if(e.parked){
       const st=e.parked;
       /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
-      if(Lib.on()?!(await this.saveParked(e)):st.dirty){
+      if(!discard&&(Lib.on()?!(await this.saveParked(e)):st.dirty)){
         const back=App.docId;/* the document the user was in */
         await this._activate(id);
         if(App.docId!==id) return;
@@ -116,14 +117,16 @@ const Docs={
       if(this.busy()) return;
       Drag.abortAll();
       Mode.cur?.commit?.();
-      if(!(await this.closeOk())) return;
+      if(!discard&&!(await this.closeOk())) return;
       if(e.parked||App.docId!==id||!this.has(id)) return;/* a file opened during the flush parked it */
       const i=this.list.indexOf(e);
       this.list.splice(i,1);
       if(typeof MathCache!=='undefined') MathCache.forget(id);
+      const home0=Home.on;/* resetDoc's 'reset' hides the home page */
       resetDoc();/* destroys this document's PDFs and images */
       const next=(to&&to!==id&&this.entry(to))||this.list[Math.min(i,this.list.length-1)];
       if(next) await this._activate(next.id);else this.empty();
+      if(home0&&App.pages.length) Home.show();
     }
     this.render();
     if(Home.on) Home.card();
@@ -175,6 +178,7 @@ const Docs={
     const st=e.parked;
     if(!st||st.unloaded) return true;
     const L=st.lib;
+    if(Lib.gone) return false;/* the library was deleted in another tab */
     if(L.inLib&&L.ver===L.saved&&L.st!=='error') return true;
     if(e.saving) return e.saving;
     const run=async()=>{
