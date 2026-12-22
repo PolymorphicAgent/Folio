@@ -4,6 +4,11 @@ const E=require(path.join(__dirname,'..','testenv'));
 const PW=require(path.join(E.HERE,'node_modules','playwright')),{chromium}=PW;
 /* the browser under test (FOLIO_BROWSER: chromium, the default, firefox or webkit); what needs Chromium (page.pdf(), forced dark, the clipboard grant) checks CHROMIUM and is named in the final 'skipped:' line when it doesn't run */
 const BN=E.BROWSER,CHROMIUM=BN==='chromium';
+/* what a feedback report names for the engine under test (Chrome, Firefox, Safari) and the system a user agent shows (v1.9.1 T2) */
+const FBN={chromium:'Chrome',firefox:'Firefox',webkit:'Safari'}[BN],fbSysOf=ua=>/Windows/.test(ua)?'Windows':/Mac OS X|Macintosh/.test(ua)?'macOS':/Linux|X11/.test(ua)?'Linux':'unknown';
+/* Firefox (Playwright's build) loses the pointerup of a drag that ends outside the window, so a drag's end is kept inside the viewport (v1.9.1 T3): inVp(x,y,w,h) clamps a point to a w x h window */
+/* synthetic paste events (v1.9.1 T10): Firefox's ClipboardEvent constructor drops the DataTransfer, so each one below sets clipboardData itself when the constructed event has none */
+const inVp=(x,y,w,h)=>[Math.min(Math.max(x,2),w-2),Math.min(Math.max(y,2),h-2)];
 /* Python without a shell (S-infra-36): PYX([script or '-c', code, args...]) gives the output as a string */
 const PYX=(a,o)=>E.py(a,o);
 /* screenshots only with SHOTS=1, into SHOTS_DIR (default tests/.cache/shots in the main checkout) (S-infra-39) */
@@ -28,6 +33,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   pg.on('pageerror',e=>errs.push(e.message));
   /* v1.7.0 F5: font matching runs on every PDF edit; the sections written before it check fonts, Helvetica and undo counts, so they run with matching off (window.__folioNoMatch; a wrapper of b.newPage and b.newContext, so pages opened either way get it), and the font matching sections clear it */
   {const npM=b.newPage.bind(b),ncM=b.newContext.bind(b),offM=()=>{window.__folioNoMatch=true;};b.newPage=async(...a)=>{const q=await npM(...a);await q.addInitScript(offM);return q;};b.newContext=async(...a)=>{const c=await ncM(...a);await c.addInitScript(offM);return c;};await pg.addInitScript(offM);}
+  /* Firefox fires a spurious 'cancel' on a file input when the chooser closes with files set (v1.9.1 T1): stop it at the document, so the pages' own cancel handlers see only a real cancel */
+  if(BN==='firefox'){const iniK=()=>document.addEventListener('cancel',e=>{if(e.target&&e.target.type==='file') e.stopImmediatePropagation();},true);const npK=b.newPage.bind(b),ncK=b.newContext.bind(b);b.newPage=async(...a)=>{const q=await npK(...a);await q.addInitScript(iniK);return q;};b.newContext=async(...a)=>{const c=await ncK(...a);await c.addInitScript(iniK);return c;};await pg.addInitScript(iniK);}
+  /* Playwright's Windows WebKit drops the text a copy or cut event sets (setData in the handler), so a paste event after it finds nothing: a shim remembers the last text/plain setData and gives it back where getData finds nothing, so the page clipboard rows run on the real copy and paste handlers there (the real clipboard of Safari is the user's to test) (v1.9.1 T11) */
+  if(BN==='webkit'){const iniW=()=>{if(window.__wkShim) return;window.__wkShim=1;let held='';const ps=DataTransfer.prototype.setData,pgd=DataTransfer.prototype.getData;DataTransfer.prototype.setData=function(t,v){if(t==='text/plain') held=v;return ps.apply(this,arguments);};DataTransfer.prototype.getData=function(t){const r=pgd.apply(this,arguments);return (r===''&&t==='text/plain')?held:r;};};const npW=b.newPage.bind(b),ncW=b.newContext.bind(b);b.newPage=async(...a)=>{const q=await npW(...a);await q.addInitScript(iniW);return q;};b.newContext=async(...a)=>{const c=await ncW(...a);await c.addInitScript(iniW);return c;};await pg.addInitScript(iniW);}
   const ev=(f,a)=>pg.evaluate(f,a),wait=ms=>pg.waitForTimeout(ms),K=k=>pg.keyboard.press(k);
   /* a tool of the strip by id: its own button, or its split button's menu (Shapes, Measure) */
   const SPLIT_LABEL={rect:'Rectangle',ellipse:'Ellipse',line:'Line',arrow:'Arrow',mdist:'Distance',mperim:'Perimeter',marea:'Area',mscale:'Scale'};
@@ -261,7 +270,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await ppCopy();
     await eP(()=>{const t=__f.Clip.stamp;navigator.clipboard.writeText(t).catch(()=>{});});
     const snap=()=>eP(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
-    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+    const sendPaste=()=>eP(()=>{const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
     const g0=await snap();await sendPaste();await wP(300);const g1=await snap();
     ok('the paste listener pastes (control for the guard checks)',g1.h===g0.h+1&&g1.n.reduce((a,c)=>a+c)>g0.n.reduce((a,c)=>a+c),[g0,g1]);
     await eP(()=>__f.Org.show());
@@ -309,9 +318,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* a synthetic Ctrl+Shift+V keydown and, in the same evaluate (so the 100 ms fallback can't run between), a paste event; text 'STAMP' is Folio's stamp, a string is that text, null an empty paste */
     const pqSynth=o=>eQ(o=>{const d=document.querySelector('#desk');d.focus();
       const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true,repeat:!!o.repeat});d.dispatchEvent(k);
-      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}
+      if(o.paste){const dt=new DataTransfer();if(o.text!=null) dt.setData('text/plain',o.text==='STAMP'?__f.Clip.stamp:o.text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());}
       return k.defaultPrevented;},o);
-    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},text);
+    const pqPasteEv=text=>eQ(text=>{const dt=new DataTransfer();if(text!=null) dt.setData('text/plain',text==='STAMP'?__f.Clip.stamp:text);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},text);
     const pqSnap=()=>eQ(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),ids:__f.App.pages.map(p=>p.objs.map(o=>o.id).join())}));
     const pqCenterOk=(s,q,t=0.5)=>near(s.cx,q.x,t)&&near(s.cy,q.y,t);
 
@@ -430,7 +439,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       /* a new key press ends the swallow: after the fallback, a separate Ctrl+V pastes */
       await pqSynth({});await wQ(300);const hB=(await pqState(0)).hist;
       await eQ(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));
-        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+        const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await wQ(300);
       ok('a Ctrl+V right after the fallback paste is not swallowed',(await pqState(0)).hist===hB+1,hB);
       /* the keydown arms nothing for a later Ctrl+V once the swallow window has passed */
@@ -525,13 +534,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await eQ(()=>{const f=__f,fi=__fi,p=f.App.pages[0],o=fi.mkText(p,'hello',true);p.objs.push(o);f.objsChanged(p);fi.TextEdit.start(o,p,{caret:0});});await wQ(250);
       await same('Ctrl+Shift+V keydown and a paste event during a text edit change no object and no history',async()=>{
         await eQ(()=>{const t=document.activeElement,k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});t.dispatchEvent(k);
-          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});});
+          const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);t.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});});
       await eQ(()=>__fi.TextEdit.done());await wQ(200);
       await same('Ctrl+Shift+V while Organize shows changes nothing',async()=>{await eQ(()=>__f.Org.show());await wQ(500);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Org.hide());await wQ(400);});
       await same('Ctrl+Shift+V while the home page shows changes nothing',async()=>{await eQ(()=>__f.Home.show());await wQ(400);await pqSynth({paste:true,text:'STAMP'});await wQ(100);await eQ(()=>__f.Home.hide());await wQ(300);});
       await same('Ctrl+Shift+V while a dialog is open changes nothing',async()=>{
         await eQ(()=>{__f.Dialog.open({title:'Test',body:document.createTextNode('x')});});await wQ(400);
-        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+        await eQ(()=>{const k=new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(k);const dt=new DataTransfer();dt.setData('text/plain',__f.Clip.stamp);document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
         await eQ(()=>{while(__f.Dialog.stack.length){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));break;}});await wQ(300);});
     }
     if(CHROMIUM){
@@ -550,14 +559,15 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       ok('the Ctrl+Shift+V fallback with a picture on the clipboard places it at the pointer',e2.t==='image'&&near(e2.cx,mB.x,0.5)&&near(e2.cy,mB.y,0.5)&&e2.h===hB+1,[e2,mB]);
     }else skips.push('Paste at the pointer: Ctrl+Shift+V clipboard checks (Chromium only)');
     await pQ.close();
-    /* without clipboard permission: an empty paste text asks, is refused, says so and pastes nothing */
-    {
+    /* without clipboard permission: an empty paste text asks, is refused, says so and pastes nothing (Chromium only: navigator.clipboard.read() never settles in Firefox without a real prompt, v1.9.1 T10) */
+    if(!CHROMIUM) skips.push('Paste at the pointer: Ctrl+Shift+V without clipboard permission (Chromium only)');
+    else{
       const pN=await pqOpen();
       const eN=(f,a)=>pN.evaluate(f,a);
       await eN(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'pn_a',type:'shape',shape:'rect',fill:'#22aa55',x:60,y:80,w:90,h:50,rot:0});f.objsChanged(p);f.Sel.set(p.id,['pn_a']);f.copySel();});
       const n0=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length)}));
       await eN(()=>{const d=document.querySelector('#desk');d.focus();d.dispatchEvent(new KeyboardEvent('keydown',{key:'V',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
-        document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true}));});
+        document.dispatchEvent((()=>{const dt=new DataTransfer(),e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
       await pN.waitForTimeout(900);
       const n1=await eN(()=>({h:__f.History.undo.length,n:__f.App.pages.map(p=>p.objs.length),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent)}));
       ok('Ctrl+Shift+V with an empty paste text and no clipboard permission says so and pastes nothing',n1.h===n0.h&&JSON.stringify(n1.n)===JSON.stringify(n0.n)&&n1.toast.some(t=>/Press (Ctrl\+|⌘)V to paste a picture\./.test(t)),[n0,n1]);
@@ -1587,7 +1597,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* the real path, with a hidden one-page selection: a sidebar click selects page 1, then the Crop tool crops page 2 */
     {
       const cdrag=async i=>{await eC(n=>__f.goToPage(n),i);await wC(400);const r=await eC(n=>{const v=__f.Viewer.views.get(__f.App.pages[n].id),b=v.pg.getBoundingClientRect();return [b.left,b.top,b.width,b.height];},i);
-        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(r[0]+r[2]*0.7,r[1]+r[3]*0.7,{steps:6});await pC.mouse.up();await wC(400);};
+        await pC.mouse.move(r[0]+r[2]*0.2,r[1]+r[3]*0.2);await pC.mouse.down();await pC.mouse.move(...inVp(r[0]+r[2]*0.7,r[1]+r[3]*0.7,1500,900),{steps:6});await pC.mouse.up();await wC(400);};
       await eC(()=>{const p=__f.App.pages[0];p.crop=null;__f.PageSel.clear();__f.Viewer.build();});await wC(400);
       await pC.click('#thumbs .thumb >> nth=0');await wC(200);
       ok('a sidebar click selects one page, which the sidebar does not mark',await eC(()=>__f.PageSel.ids.size===1&&!document.querySelector('#thumbs .thumb.sel')));
@@ -1818,7 +1828,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await pT.keyboard.press('Escape');await wT(100);
     await eT(()=>__f.goToPage(0));await wT(150);
     const rT=await eT(()=>{const r=__f.Viewer.views.get(__f.App.pages[0].id).wrap.getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
-    await pT.mouse.move(rT[0]+rT[2]*0.2,rT[1]+rT[3]*0.7);await pT.mouse.down();await pT.mouse.move(rT[0]+rT[2]*0.5,rT[1]+rT[3]*0.85,{steps:6});await pT.mouse.up();await wT(150);
+    await pT.mouse.move(...inVp(rT[0]+rT[2]*0.2,rT[1]+rT[3]*0.7,1500,900));await pT.mouse.down();await pT.mouse.move(...inVp(rT[0]+rT[2]*0.5,rT[1]+rT[3]*0.85,1500,900),{steps:6});await pT.mouse.up();await wT(150);
     const shT=await eT(()=>__f.App.pages[0].objs.filter(o=>o.type==='shape').pop());
     ok('the next shape takes the outline, fill, thickness and opacity',!!shT&&shT.fill==='#F2C200'&&shT.sw===4&&shT.opacity===0.5&&shT.stroke==='#C62828',shT);
     /* lines and the arrow share one style; Highlight has its own colors and no thickness */
@@ -1981,8 +1991,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('a stylus hovering shows the ring',!!await ringK());
     /* strokes stay inside the page */
     await eK(()=>{__f.setZoom(1);__f.goToPage(0);});await wK(400);
-    const strokeK=async(fr,to)=>{const r=await pgK();await pK.mouse.move(r.l+r.w*fr[0],r.t+r.h*fr[1]);await pK.mouse.down();
-      await pK.mouse.move(r.l+r.w*to[0],r.t+r.h*to[1],{steps:8});await pK.mouse.up();await wK(150);};
+    const strokeK=async(fr,to)=>{const r=await pgK();await pK.mouse.move(...inVp(r.l+r.w*fr[0],r.t+r.h*fr[1],1500,900));await pK.mouse.down();
+      await pK.mouse.move(...inVp(r.l+r.w*to[0],r.t+r.h*to[1],1500,900),{steps:8});await pK.mouse.up();await wK(150);};
     const boxK=pi=>eK(async pi=>{const p=__f.App.pages[pi],o=p.objs.filter(x=>x.type==='ink').pop(),c=p.crop||{x:0,y:0,w:p.w,h:p.h};
       const r=await __f.Out.build(__f.App.pages,'t'),L=window.PDFLib,d=await L.PDFDocument.load(r.bytes),pg=d.getPage(pi);
       let rect=null;const an=pg.node.Annots();for(let i=0;an&&i<an.size();i++){const o2=an.lookup(i);if(o2.get(L.PDFName.of('Subtype'))?.toString()==='/Ink') rect=o2.get(L.PDFName.of('Rect')).asArray().map(n=>n.asNumber());}
@@ -2273,7 +2283,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       const f=__f,res=[],p0=f.App.pages[0],tick=ms=>new Promise(r=>setTimeout(r,ms));
       const mk=(p,id,P,mod)=>{const o={id,type:'ink',color:'#c62828',sw:4,paths:[],x:0,y:0,w:1,h:1,rot:0,ann:{by:'T',at:1,txt:''}};p.objs.push(o);f.setInk(o,P);f.History.push('x');if(mod) mod(o);f.objsChanged(p);return o;};
       const chk=(name,p,o)=>{
-        const v=f.Viewer.views.get(p.id),el=v.omap.get(o.id),vis=el._svg.querySelectorAll('path')[1].getBoundingClientRect(),z=v.zoom();
+        const v=f.Viewer.views.get(p.id),el=v.omap.get(o.id),pth=el._svg.querySelectorAll('path')[1],z=v.zoom();
+        /* the path's box from getBBox() mapped through getScreenCTM() (its four corners): getBoundingClientRect() of an SVG path differs by up to 2 px between engines (v1.9.1 T4) */
+        const bb=pth.getBBox(),m=pth.getScreenCTM(),qs=[[bb.x,bb.y],[bb.x+bb.width,bb.y],[bb.x,bb.y+bb.height],[bb.x+bb.width,bb.y+bb.height]].map(([x,y])=>({x:m.a*x+m.c*y+m.e,y:m.b*x+m.d*y+m.f})),
+          vis={left:Math.min(...qs.map(q=>q.x)),right:Math.max(...qs.map(q=>q.x)),top:Math.min(...qs.map(q=>q.y)),bottom:Math.max(...qs.map(q=>q.y))};vis.width=vis.right-vis.left;
         /* the browser's rectangle of a turned path is that of its turned box (the box of the points, in the drawing's own frame), so compare with that */
         const us=o.paths.flatMap(P=>P.map((q,i)=>i%2?o.y+q*o.h:o.x+q*o.w)),ux=us.filter((_,i)=>i%2===0),uy=us.filter((_,i)=>i%2),cx=o.x+o.w/2,cy=o.y+o.h/2,a=(o.rot||0)*Math.PI/180,cs=[];
         for(const X of [Math.min(...ux),Math.max(...ux)]) for(const Y of [Math.min(...uy),Math.max(...uy)]){const dx=X-cx,dy=Y-cy;cs.push(f.nativeToClient(v,cx+dx*Math.cos(a)-dy*Math.sin(a),cy+dx*Math.sin(a)+dy*Math.cos(a)));}
@@ -3601,8 +3614,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
     await pF.close();
-    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone */
-    {
+    /* RR3: a record from before v1.3.2 (thumbV 2) whose page 1 has deleted file comments is drawn again when opened; one with nothing to redraw is left alone (not on WebKit: Playwright's Windows build cannot store the library's Blob thumbnail, v1.9.1 T12) */
+    if(BN==='webkit') skips.push('step D RR3: a library record from before v1.3.2 (WebKit cannot store a Blob in IndexedDB)');
+    else{
       const pTv=await b.newPage({viewport:{width:1400,height:1000}});pTv.on('pageerror',e=>errs.push(e.message));
       await pTv.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
       const eTv=(f,a)=>pTv.evaluate(f,a);
@@ -3756,6 +3770,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('CE13: a drag released before the list arrives removes nothing and says to rub again',await stepsCi()===u4Ci&&inkCi(await pxCi(0,crCi.S0.probe))&&await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     ok('CE13b: the late-list toast is the one sentence for comments and ink',await eCi(()=>[...document.querySelectorAll('.toast')].some(t=>t.textContent==='Rub again: the page was still loading.')));
     /* the home page's thumbnail follows erased ink: the library redraws it when page 1's removed strokes change (R2) */
+    /* (not on WebKit: no library record can exist there, v1.9.1 T12) */
+    if(BN==='webkit') skips.push('CE16: the library thumbnail after erasing Chrome ink (WebKit cannot store a Blob in IndexedDB)');
+    else{
     const libCi=()=>pCi.waitForFunction(()=>__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.Lib.t,null,{timeout:12000}).catch(()=>{});
     await eCi(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.markDirty();});await libCi();
     const libThCi=()=>eCi(async()=>{const e=await __f.LibDB.tx(['docs'],'readonly',S=>S.docs.get(__f.App.docId));return {k:__f.Lib.thumbKey,len:e?.thumb?.size||0};});
@@ -3765,6 +3782,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eCi(()=>__f.History.undoNow());await libCi();
     const lt2Ci=await libThCi();
     ok('CE16: erasing a Chrome stroke on page 1 redraws the library thumbnail, and undo redraws it again',!!lt0Ci.k&&lt1Ci.k!==lt0Ci.k&&lt2Ci.k===lt0Ci.k&&lt1Ci.len>0,[lt0Ci,lt1Ci,lt2Ci]);
+    }
     await pCi.close();
   }
   /* ----- Saving after erasing Chrome's ink (C7, C8): the strokes' paths leave the content and the file ----- */
@@ -5483,7 +5501,10 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* the cache holds the documents that are open: a run's start prunes the rest */
   for(const nm of ['carlito','carlitob','caladea']){await fmOpen(nm);await fmEdit('Quarterly');await fmRes();await pFM.keyboard.press('Escape');await pFM.waitForTimeout(150);}
   const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
-  await eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);
+  /* with Save documents automatically off (WebKit's runs) each unsaved tab asks first: answer Don't save until the closing is done (v1.9.1 T14) */
+  {const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
+   while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
+   await doneFM;}
   await pFM.waitForTimeout(300);
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
   const pr1=await eFM(()=>({keys:[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]),open:__f.Docs.list.map(d=>d.id)}));
@@ -5883,7 +5904,11 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   const apKey=()=>eAP(()=>__f.App.pages[0].objs.find(o=>o.type==='text')?.pfk);
   const apRes=()=>eAP(async()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'),res=o?.pfk?await __fx.FontMatch.wait(o.pfk):null;return res&&{ok:res.ok,top:res.rows[0]?.id};});
   const apHold=v=>eAP(v=>{__fx.FontMatch.hold=v;},v);
-  const apRel=async()=>{await eAP(()=>__fx.FontMatch.release());await pAP.waitForTimeout(700);};
+  /* release, then wait for the result to land: the text objects' fonts and the editor's style stay unchanged for 300 ms (v1.9.1 T14: a fixed 700 ms was short for WebKit) */
+  const apRel=async()=>{await eAP(()=>__fx.FontMatch.release());
+    const snap=()=>eAP(()=>{const X=__fx.FontMatch,t=document.querySelector('.tx-edit');return JSON.stringify([X.hold,X.held.length,X.runs.size,X.pend?.size,__f.App.pages.map(p=>p.objs.filter(o=>o.type==='text').map(o=>[o.font,o.tw,o.bold,o.italic,o.pf&&o.pf.ln,o.fm,o.fk])),t&&getComputedStyle(t).fontFamily]);});
+    let last=await snap(),same=0;const t0=Date.now();
+    while(same<3&&Date.now()-t0<15000){await pAP.waitForTimeout(100);const n=await snap();if(n===last) same++;else{same=0;last=n;}}};
   /* a result of our own for a font's key, through the real run: the row replaces the measured top row */
   const apForce=(key,row)=>eAP(([key,row])=>{const X=__fx.FontMatch,f0=X._f0||(X._f0=X.finish);X.finish=function(r,res){if(r.key===key) res={...res,rows:[row,...res.rows.filter(x=>x.id!==row.id)],ok:true};return f0.call(this,r,res);};},[key,row]);
   const apUnforce=()=>eAP(()=>{const X=__fx.FontMatch;if(X._f0) X.finish=X._f0;});
@@ -6416,7 +6441,9 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
    const nowG={above:g1,behind:g2},gfG=path.join(__dirname,'golden-v141.json');
    if(process.env.FOLIO_GOLDEN==='write'){fs.writeFileSync(gfG,JSON.stringify(nowG,null,1)+'\n');console.log('wrote',gfG);}
    const wantG=fs.existsSync(gfG)?JSON.parse(fs.readFileSync(gfG,'utf8')):null;
-   ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&JSON.stringify(wantG)===JSON.stringify(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
+   /* Firefox and WebKit measure the watermark's text a little differently from Chromium: there the Tf and Tm numbers are compared rounded to 2 decimals, the rest byte for byte (v1.9.1 T6) */
+   const r2G=v=>String(Math.round(+v*100)/100+0),rndG=o=>CHROMIUM?JSON.stringify(o):JSON.stringify(o).replace(/((?:-?[\d.]+ ){6})Tm/g,(m,n)=>n.trim().split(' ').map(r2G).join(' ')+' Tm').replace(/(-?[\d.]+) Tf/g,(m,n)=>r2G(n)+' Tf');
+   ok('golden: the content streams and appearances of text objects, a text box, a header and footer, a watermark Behind and Above and a stamp, all WinAnsi, are what v1.4.0 wrote',!!wantG&&rndG(wantG)===rndG(nowG)&&g1.cs.join('').includes(' Tf')&&g1.ap.some(x=>x&&x.includes('Tj'))&&g2.cs.join('').includes(' Tf'),wantG?[Object.keys(wantG),g1.cs.map(x=>x.length),g1.ap.map(x=>x&&x.length)]:'tests/browser/golden-v141.json is missing: run once with FOLIO_GOLDEN=write on a build whose output is right');
   }
   /* ----- Field appearance goldens (v1.4.2, F0): plain field values stay byte for byte what v1.4.1's writer wrote, so the picture-glyph writer can't disturb a field without pictures. golden-v142-fields.json was written on v1.4.1's apText: never regenerate it ----- */
   {
@@ -6441,7 +6468,8 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   }
   /* ----- Picture glyphs (v1.4.1, A1 to A4): the classifier's right-to-left stretches sit where the browser puts them ----- */
   {
-   const sG=await e17(()=>{
+   /* Playwright's Windows WebKit gives whole-pixel Range rects that overlap by about 1 px: 1.5 px of overlap are allowed there, 0.6 px elsewhere (v1.9.1 T16) */
+   const sG=await e17(TOLG=>{
     const AR='\u0645\u0631\u062D\u0628\u0627',HE='\u05E9\u05DC\u05D5\u05DD',AR2='\u0639\u0627\u0644\u0645',P=__fp;
     const strs=[AR+' 123','123 '+AR,'abc '+AR+' def '+HE+' ghi',HE+' 50%',AR+' 50%',HE+' (123)','abc ('+HE+') def',HE+' abc 123',AR+' 5.',AR+'!','x '+AR+' '+AR2+' y','a '+HE+', '+HE+' 123 z'],out=[];
     for(const s of strs){
@@ -6451,10 +6479,10 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
      const R=[];for(let i=0;i<s.length;i++){const r=document.createRange();r.setStart(tn,i);r.setEnd(tn,i+1);const q=r.getClientRects()[0];R.push(q?[q.left,q.right]:null);}
      sp.remove();
      let lo=1e9,hi=-1e9;for(let i=a;i<b&&a>=0;i++) if(R[i]){lo=Math.min(lo,R[i][0]);hi=Math.max(hi,R[i][1]);}
-     const bad=[];for(let i=0;i<s.length;i++){if(!R[i]||(i>=a&&i<b)) continue;if(i<a?R[i][1]>lo+0.6:R[i][0]<hi-0.6) bad.push(i);}
+     const bad=[];for(let i=0;i<s.length;i++){if(!R[i]||(i>=a&&i<b)) continue;if(i<a?R[i][1]>lo+TOLG:R[i][0]<hi-TOLG) bad.push(i);}
      out.push({s,a,b,joined:us.map(u=>u.s).join('')===s,bad});
     }
-    return out;});
+    return out;},BN==='webkit'?1.5:0.6);
    ok('the classifier\u2019s stretches are blocks on screen: no character outside one sits inside its visual extent, on the left of it before it and on the right after it',sG.length===12&&sG.every(x=>x.joined&&x.a>=0&&x.bad.length===0),sG.filter(x=>x.bad.length||x.a<0||!x.joined));
    ok('every name on window.__fp is a function',await e17(()=>Object.keys(window.__fp).length>=5&&Object.values(window.__fp).every(f=>typeof f==='function')));
   }
@@ -6556,9 +6584,9 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
     ok('a Devanagari conjunct is a picture and a tail: the tail draws nothing and takes 2/1000 em, the picture is that much narrower',rpg.ndev===2&&/^2 0 d0\s*$/.test(rpg.tail)&&rpg.wid[2][1]===2&&rpg.devText[0]==='\u0915'&&rpg.devText[1]==='\u094D\u0937\u093F'&&rpg.kinds[2][0]==='d1',[rpg.tail,rpg.wid[2],rpg.devText]);
     ok('Widths hold each glyph\u2019s advance',rpg.wid.every((a,i)=>a.every((v,j)=>Math.abs(v-rpg.ew[i][j])<0.01)),[rpg.wid,rpg.ew]);
     ok('Arabic: one picture, in visual order (a word reversed, digits after it staying in order)',rpg.counts[3]===1&&rpg.text[3]==='\u0627\u0628\u062D\u0631\u0645'&&rpg.text[4]==='123 \u0627\u0628\u062D\u0631\u0645',[rpg.text[3],rpg.text[4]]);
-    ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
-    ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
-    ok('RV21: a bracket drawn first after a right-to-left control is mirrored as drawn, an LRE-led one stays as typed (visual text (letters reversed))',[rpg.rv21.rlm,rpg.rv21.rle,rpg.rv21.rli,rpg.rv21.hand].every(x=>x==='(\u05DD\u05D5\u05DC\u05E9)')&&rpg.rv21.lre==='(\u05DD\u05D5\u05DC\u05E9)'&&rpg.rv21.handL==='(\u05DD\u05D5\u05DC\u05E9)',rpg.rv21);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('brackets in a right-to-left stretch are written mirrored, as drawn',rpg.text[5]==='\u0627\u0628\u062D\u0631\u0645 (\u0635\u0646) \u0627\u0628\u062D\u0631\u0645',rpg.text[5]);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('brackets follow the drawn layout: a pair around Hebrew or Arabic content, a pair at the end of the stretch, both mirrored; a lone closing bracket after a digit stays; the existing pair is unchanged',rpg.rv5.a===rpg.rv5.aE&&rpg.rv5.b===rpg.rv5.bE&&rpg.rv5.c===rpg.rv5.cE&&rpg.rv5.d.includes(')')&&!rpg.rv5.d.includes('(')&&rpg.rv5.e===rpg.text[5],rpg.rv5);
+    if(BN==='webkit') skips.includes('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)')||skips.push('picture glyph brackets mirrored from measured rects (WebKit: whole-pixel overlapping rects, the 0.005 em tolerance of picVisual)');else ok('RV21: a bracket drawn first after a right-to-left control is mirrored as drawn, an LRE-led one stays as typed (visual text (letters reversed))',[rpg.rv21.rlm,rpg.rv21.rle,rpg.rv21.rli,rpg.rv21.hand].every(x=>x==='(\u05DD\u05D5\u05DC\u05E9)')&&rpg.rv21.lre==='(\u05DD\u05D5\u05DC\u05E9)'&&rpg.rv21.handL==='(\u05DD\u05D5\u05DC\u05E9)',rpg.rv21);
     ok('RV20: an astral right-to-left stretch stays in logical order with nothing mirrored, and is one piece (or none over 63 units) even with an emoji',rpg.rv20.logical&&rpg.rv20.txt===rpg.rv20.exp&&rpg.rv20p.ok&&rpg.rv20n,[rpg.rv20,rpg.rv20p,rpg.rv20n]);
     ok('RV19: the hidden span is as wide as the canvas draws an Arabic line with lam-alef and Allah (ligatures as the canvas has them), kerning none or auto',rpg.rv19.every(([a,b])=>Math.abs(a-b)<0.02),rpg.rv19);
     ok('a right-to-left stretch with an emoji is cut at it: the letters are 1-bit masks (the text color), the emoji a color piece, in order; a long Arabic line has exactly one color piece',rpg.rv6.a.map(x=>x[0]).join()==='d1,d0,d1'&&rpg.rv6.a.map(x=>x[1]).join('')===rpg.rv6.aE&&rpg.rv6.b.filter(x=>x[0]==='d0').length===1&&rpg.rv6.b.find(x=>x[0]==='d0')[1].includes('\u{1F600}')&&rpg.rv6.b.length>=3,rpg.rv6);
@@ -6983,8 +7011,13 @@ print(json.dumps({'fonts':fonts,'tf':tf,'text':t}))`,fimF],{stdio:['ignore','pip
   /* ----- A flag, and Find over pictured text (v1.4.1, RV15): a regional-indicator pair is a plain picture (d1, two letters) where the font draws no flag, a colour picture (d0) where it does; a saved file with an emoji and a Han word is found by Find ----- */
   {
    const fgFl=await e17(()=>__fp.picBitmap({d:String.fromCodePoint(0x1F1EB,0x1F1F7),css:'Arimo, Arial, Helvetica, "Liberation Sans", sans-serif',size:24,rtl:false,kern:'none'})?.pieces?.map(q=>q.kind)||null);
+   /* what the engine draws for the flag: Chromium on Windows has two letters (d1); Firefox and WebKit bring their own emoji fonts, so the flag is one glyph narrower than 'FR' with coloured pixels (d0) (v1.9.1 T7) */
+   const flDraws=CHROMIUM?null:await e17(()=>{const c=document.createElement('canvas');c.width=80;c.height=40;const g=c.getContext('2d',{willReadFrequently:true});g.font='24px Arimo, Arial, Helvetica, "Liberation Sans", sans-serif';
+    const wF=g.measureText(String.fromCodePoint(0x1F1EB,0x1F1F7)).width,wL=g.measureText('FR').width;g.fillStyle='#000';g.fillText(String.fromCodePoint(0x1F1EB,0x1F1F7),2,30);
+    const d=g.getImageData(0,0,80,40).data;let col=0;for(let i=0;i<d.length;i+=4) if(d[i+3]>0&&Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>40) col++;return wF<wL&&col>0;});
+   const flExp=CHROMIUM?(process.platform==='win32'?'d1':'d0'):(flDraws?'d0':'d1');
    if(!picGate) skips.includes('picture glyph colour and pixel checks (no emoji in colour or plain Han here)')||skips.push('picture glyph colour and pixel checks (no emoji in colour or plain Han here)');
-   else ok('a flag (a regional-indicator pair) is one picture: plain (d1) on Windows, where the font draws two letters, and in colour (d0) elsewhere',!!fgFl&&fgFl.length===1&&fgFl[0]===(process.platform==='win32'?'d1':'d0'),[process.platform,fgFl]);
+   else ok('a flag (a regional-indicator pair) is one picture: plain (d1) on Windows, where the font draws two letters, and in colour (d0) elsewhere',!!fgFl&&fgFl.length===1&&fgFl[0]===flExp,[process.platform,BN,flExp,fgFl]);
    const [fcFd]=await Promise.all([p17.waitForEvent('filechooser'),p17.click('#top [data-act="open"]')]);
    await fcFd.setFiles(path.join(D7,'test.pdf'));
    await p17.waitForFunction(()=>__f.App.pages.length>=1&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await p17.waitForTimeout(500);
@@ -7802,6 +7835,8 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   ok('header and footer drawn on the pages',await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id),T=[...(v.layers.hf?.querySelectorAll('.hf-t')||[])].map(x=>x.textContent);return T.includes('Page 1 of 2')&&T.includes('ABC0001');}),await e19(()=>[...(__f.Viewer.views.get(__f.App.pages[0].id).layers.hf?.querySelectorAll('.hf-t')||[])].map(x=>x.textContent)));
   const pr19=await e19(()=>{const v=__f.Viewer.views.get(__f.App.pages[0].id),r=v.wrap.getBoundingClientRect();return {l:r.left,t:r.top,z:__f.App.z};});
   const at19=(x,y)=>[pr19.l+x*pr19.z,pr19.t+y*pr19.z];
+  /* the real mouse's pointerId (Firefox gives 0, Chromium 1): the cancel below names the pointer that is down (v1.9.1 T5) */
+  await e19(()=>{document.addEventListener('pointerdown',e=>{if(e.isTrusted) window.__mid19=e.pointerId;},true);});
   await p19.keyboard.press('l');
   await p19.mouse.move(...at19(70,70));await p19.mouse.down();await p19.mouse.move(...at19(250,95),{steps:5});await p19.mouse.up();
   await p19.waitForSelector('.dlg input[type="url"]');await p19.fill('.dlg input[type="url"]','example.com');await p19.click('.dlg footer .btn.primary');await p19.waitForTimeout(200);
@@ -7813,7 +7848,7 @@ print(json.dumps(o))`],{stdio:['ignore','pipe','pipe']}).toString());
   await p19.keyboard.press('l');
   await p19.mouse.move(...at19(70,200));await p19.mouse.down();await p19.mouse.move(...at19(200,240),{steps:4});
   const zb19a=await e19(()=>document.querySelectorAll('.zbox').length);
-  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
+  await e19(()=>document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:window.__mid19??1})));
   await p19.mouse.move(...at19(220,260),{steps:2});await p19.mouse.up();await p19.waitForTimeout(250);
   const zb19b=await e19(()=>({zbox:document.querySelectorAll('.zbox').length,dlg:document.querySelectorAll('.dlg').length}));
   ok('a cancelled rubber-band drag (pointercancel) removes its box and makes no link',zb19a===1&&zb19b.zbox===0&&zb19b.dlg===0,[zb19a,zb19b]);
@@ -8444,8 +8479,9 @@ print(json.dumps(out))`);
   await p25.click('#desk',{position:{x:5,y:5}});await p25.keyboard.press('Shift+Slash');await p25.waitForSelector('.dlg .ks');await p25.waitForTimeout(150);
   const k25=await e25(()=>{const s=document.querySelector('.ks-scroll');return {x:s.scrollWidth-s.clientWidth,y:s.scrollHeight>s.clientHeight,ms:[...document.querySelectorAll('.ks-sec h3')].some(h=>h.textContent==='Measure'),d:[...document.querySelectorAll('.ks-row')].some(r=>/^Distance/.test(r.textContent)&&/D$/.test(r.textContent))};});
   await p25.keyboard.press('Escape');
+  /* scrollbar-width reads 'thin' on Chromium only: Playwright's Windows Firefox reports 'none' for every element (a platform limit, v1.9.1 T8); the colour is checked everywhere */
   const sb25=await e25(()=>{const s=getComputedStyle(document.querySelector('#desk'));return [s.scrollbarWidth,s.scrollbarColor];});
-  ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&sb25[0]==='thin'&&sb25[1]!=='auto',[k25,sb25]);
+  ok('the shortcut sheet scrolls only up and down and lists Measure; scrollbars follow the theme',k25.x<=1&&k25.y&&k25.ms&&k25.d&&(!CHROMIUM||sb25[0]==='thin')&&sb25[1]!=='auto',[k25,sb25]);
   /* ----- v1.6.0 step 1a: the one refit and legacy measurements (a turned box, a box wider than its points) ----- */
   {const pM=await b.newPage({viewport:{width:1300,height:900}});pM.on('pageerror',e=>errs.push(e.message));
    await pM.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
@@ -8893,6 +8929,8 @@ print(json.dumps(out))`);
    const clV=async(x,y)=>eV(([x,y])=>{const f=__f,c=f.nativeToClient(f.viewOf(f.App.pages[0]),x,y);return [c.x,c.y];},[x,y]);
    const ringV=async()=>{await wV(120);return eV(()=>{const r=document.querySelector('.snap-ring');if(!r||r.hidden) return null;const q=r.getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2];});};
    const sdV=(a,b2)=>Math.hypot(a[0]-b2[0],a[1]-b2[1]);
+   /* Firefox and WebKit send whole-pixel mouse coordinates (the fraction is dropped): the rows that compare a pressed point use whole pixels in every engine and read the page point back, so they are engine-independent (v1.9.1 T9) */
+   const wpV=async(x,y)=>(await clV(x,y)).map(Math.trunc),ntV=c=>eV(([cx,cy])=>{const f=__f,P=f.clientToNative(f.viewOf(f.App.pages[0]),cx,cy);return [P.x,P.y];},c);
    const stV=()=>eV(()=>{const S=__fi.MeasureT.st;return S?{n:S.P.length,cur:S.cur}:null;});
    const lastV=()=>eV(()=>{const p=__f.App.pages[0],o=p.objs.at(-1);return {n:p.objs.length,P:o?__fm.mAbs(o):null,kind:o?.kind};});
    /* hover: before any click the ring shows near a target, and goes when the pointer is further, over a toolbar, or Ctrl is held */
@@ -8914,15 +8952,15 @@ print(json.dumps(out))`);
    await pV.mouse.wheel(0,60);await wV(250);const hs1=await ringV();await pV.mouse.wheel(0,-60);await wV(250);
    ok('a wheel scroll with the mouse still hides the ring when the target has moved away',!!hs0&&hs1===null,[hs0,hs1]);
    /* Shift pressed in a Distance drag with the mouse still holds the point on its 45° ray, and a scroll after it keeps it there */
-   const a0=await clV(200,480);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
+   const a0=await wpV(200,480),n0V=await ntV(a0);await pV.mouse.move(a0[0],a0[1]);await pV.mouse.down();await pV.mouse.move(a0[0]+60,a0[1]+30,{steps:4});
    const d0=await stV();await pV.keyboard.down('Shift');await wV(200);const d1=await stV();
    await pV.mouse.wheel(0,24);await wV(250);const d2=await stV();
    await pV.keyboard.up('Shift');await pV.keyboard.press('Escape');await pV.mouse.up();await eV(()=>{__f.goToPage(0);});await wV(300);
    const onRay=(S,s0)=>{const dx=S.cur[0]-s0[0],dy=S.cur[1]-s0[1];return Math.abs(Math.abs(dx)-Math.abs(dy))<0.05||Math.abs(dx)<0.05||Math.abs(dy)<0.05;};
-   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,[200,480])&&onRay(d1,[200,480])&&onRay(d2,[200,480]),[d0,d1,d2]);
+   ok('Shift pressed in a Distance drag with the mouse still puts the point on its 45\u00b0 ray, and a scroll afterwards keeps it there (live modifiers)',!onRay(d0,n0V)&&onRay(d1,n0V)&&onRay(d2,n0V),[d0,d1,d2]);
    /* closing on the first corner */
    await eV(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.kind!=='perim'&&o.kind!=='area');__f.objsChanged(p);__f.setTool('marea');__f.goToPage(0);});await wV(300);
-   const A=await clV(100,500),B=await clV(200,500),C=await clV(200,600),Af=[A[0]+3,A[1]+2];
+   const A=await wpV(100,500),B=await wpV(200,500),C=await wpV(200,600),Af=[A[0]+3,A[1]+2],nAV=await ntV(A);
    const clk=async c=>{await pV.mouse.click(c[0],c[1]);await wV(120);};
    await clk(A);await clk(B);await pV.mouse.move(Af[0],Af[1]);const rg2=await ringV();await clk(Af);const s2=await stV();
    ok('with only 2 corners placed no ring shows at the first corner and a click there places an ordinary third point',rg2===null&&s2&&s2.n===6,[rg2,s2]);
@@ -8930,10 +8968,10 @@ print(json.dumps(out))`);
    await clk(A);await clk(B);await clk(C);await wV(500);
    await pV.mouse.move(C[0],C[1]);await clk(C);const s3=await stV();
    await pV.mouse.move(Af[0],Af[1]);const rg3=await ringV();const n0=(await lastV()).n;await clk(Af);const L3=await lastV();
-   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-100)<0.01&&Math.abs(L3.P[1]-500)<0.01,[s3,rg3,L3]);
+   ok('an Area: a slow click on its last corner adds no point; with 3 corners the ring shows at the first one and a click there finishes it with no duplicate point',s3&&s3.n===6&&!!rg3&&sdV(rg3,A)<1.5&&L3.n===n0+1&&L3.kind==='area'&&L3.P.length===6&&Math.abs(L3.P[0]-nAV[0])<0.01&&Math.abs(L3.P[1]-nAV[1])<0.01,[s3,rg3,L3]);
    await eV(()=>{__f.setTool('mperim');});await wV(200);
    await clk(A);await clk(B);await clk(C);await clk(Af);await wV(200);const L4=await lastV(),cl4=await eV(()=>__fm.mClosed('perim',__fm.mAbs(__f.App.pages[0].objs.at(-1))));
-   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-100)<0.01&&Math.abs(L4.P[7]-500)<0.01&&cl4===true,[L4,cl4]);
+   ok('a Perimeter closed on its first corner ends with its first point and is closed',L4.kind==='perim'&&L4.P.length===8&&Math.abs(L4.P[6]-nAV[0])<0.01&&Math.abs(L4.P[7]-nAV[1])<0.01&&cl4===true,[L4,cl4]);
    /* one paint a frame */
    const fr=await eV(async()=>{const M=__fi.MeasureT;let n=0;const d0=M.drawNow;M.drawNow=function(){n++;return d0.apply(this,arguments);};M.draw();M.draw();M.draw();const sync=n;await new Promise(r=>setTimeout(r,100));M.drawNow=d0;return {sync,n};});
    ok('MeasureT.draw paints once a frame however often it is asked',fr.sync===0&&fr.n===1,fr);
@@ -9172,8 +9210,10 @@ print(json.dumps(out))`);
    await pR.waitForFunction(()=>__f.App.pages.length===2&&!!document.querySelector('#pages .pw canvas'));
    await pR.click('#desk',{position:{x:5,y:5}});await pR.keyboard.press('Control+0');await pR.waitForTimeout(500);
    const cR=(x,y)=>eR(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
+   /* whole pixels in every engine (Firefox and WebKit drop the fraction): dragR keeps the page points it really pressed and released in dragR.last, and the rows compare with them (v1.9.1 T9) */
+   const ntR=c=>eR(([cx,cy])=>{const f=__f,P=f.clientToNative(f.viewOf(f.App.pages[0]),cx,cy);return [P.x,P.y];},c);
    /* a real drag from page point to page point; Control (snapping off, rounding stays) keeps a nearby target from taking the end */
-   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=await cR(x0,y0),[c,d]=await cR(x1,y1);if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
+   const dragR=async(x0,y0,x1,y1,free=true)=>{const [a,b1]=(await cR(x0,y0)).map(Math.trunc),[c,d]=(await cR(x1,y1)).map(Math.trunc);dragR.last={s:await ntR([a,b1]),e:await ntR([c,d])};if(free) await pR.keyboard.down('Control');await pR.mouse.move(a,b1);await pR.mouse.down();await pR.mouse.move((a+c)/2,(b1+d)/2,{steps:3});await pR.mouse.move(c,d,{steps:2});await pR.mouse.up();if(free) await pR.keyboard.up('Control');await pR.waitForTimeout(150);};
    const measR=()=>eR(()=>__f.App.pages[0].objs.filter(o=>o.type==='measure').map(o=>({id:o.id,kind:o.kind,len:__fm.mLen(__fm.mAbs(o)),t:__fm.mText(o.kind,__fm.mAbs(o),__f.App.mscale)})));
    const scaleR=async o=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');
      if(o.ru) await pR.selectOption('.dlg select[aria-label="Unit it stands for"]',o.ru);
@@ -9184,7 +9224,8 @@ print(json.dumps(out))`);
    const optsR=()=>pR.$$eval('.dlg select[aria-label="Round lengths to"] option',os=>os.map(o=>o.textContent));
    const selR=()=>pR.$eval('.dlg select[aria-label="Round lengths to"]',s=>s.value);
    const calR=async(x1)=>{await eR(()=>{__fi.MeasureT.dialog();});await pR.waitForSelector('.dlg');await pR.click('.dlg footer button:has-text("Draw a known length")');await pR.waitForTimeout(250);
-     await dragR(100,400,x1,400);await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
+     /* a whole number of pixels, near x1 - 100 page units: the length asked is the one drawn (the pressed pixels are whole in every engine) */
+     const zR=await eR(()=>__f.App.z),nR=Math.round((x1-100)*zR);await dragR(100,400,100+nR/zR,400);calR.dl=dragR.last.e[0]-dragR.last.s[0];await pR.waitForSelector('.dlg input[aria-label="The line’s real length"]',{timeout:5000}).catch(()=>{});
      await pR.fill('.dlg input[aria-label="The line’s real length"]','5');await pR.selectOption('.dlg select[aria-label="Its unit"]','cm');await pR.click('.dlg footer .btn.primary');await pR.waitForTimeout(250);};
    await pR.click('#rail [data-group="comment"]');await pickTool(pR,'mdist');
    /* the dialog: Off first; the steps follow the unit, and a unit change drops a step the new unit does not offer */
@@ -9207,7 +9248,7 @@ print(json.dumps(out))`);
    /* the end is dropped 1.5 pt from a target: the snapped length stays exact */
    const t1=await eR(()=>{const p=__f.App.pages[0],o=__fi.MeasureT.make(p,'dist',[300,600,300,700]);__f.objsChanged(p);return o.id;});
    await dragR(200,600,301.5,698.8,false);const m2=(await measR()).filter(m=>m.id!==t1&&m.id!==m1[0].id);
-   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(100,100))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
+   ok('a snapped end keeps its exact length: not rounded to a whole foot',m2.length===1&&Math.abs(m2[0].len-Math.hypot(300-dragR.last.s[0],700-dragR.last.s[1]))<0.02&&Math.abs(m2[0].len-144)>1,[m2]);
    await eR(()=>{__f.Sel.clear();});
    /* Perimeter: each side, from its previous corner, is rounded */
    await pickTool(pR,'mperim');
@@ -9219,8 +9260,8 @@ print(json.dumps(out))`);
    await pickTool(pR,'mdist');
    await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
    await calR(172.3);
-   const calL=await eR(()=>window.__calL),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
-   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-72.3)<0.05&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   const calL=await eR(()=>window.__calL),zRn=await eR(()=>__f.App.z),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
+   ok('with a step set, a known-length drag is not rounded (72.3 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.3)<1/zRn&&Math.abs(calL-Math.round(calL))>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
    /* a calibration from inches with a 1/8 step to cm */
    await scaleR({ru:'in',rv:1,rnd:0.125});
    const a2=await eR(()=>({...__f.App.mscale}));
@@ -10463,8 +10504,12 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
   ok('in a narrow window the pane becomes a row along the top and the table drops the columns it has no room for',nw38.nh<60&&Math.abs(nw38.nw-nw38.vw)<1&&!nw38.opened&&nw38.pages&&!nw38.keys,nw38);
   /* ----- the version indicator at the bottom of the home page (v1.6.1) ----- */
-  await e35(()=>{__f.Home.show();});await p35.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
-  const vi41=await e35(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
+  /* the page of Stage 7 part 2a when that section ran; a page of its own when WebKit's run skipped it (v1.9.1 T13) */
+  const viOwn=typeof p35==='undefined'||!p35,pVi=viOwn?await b.newPage({viewport:{width:1400,height:900}}):p35;
+  if(viOwn){pVi.on('pageerror',e=>errs.push(e.message));await pVi.goto('http://127.0.0.1:'+HP+'/index.html');await pVi.waitForFunction(()=>window.__f);}
+  const eVi=(f,a)=>pVi.evaluate(f,a);
+  await eVi(()=>{__f.Home.show();});await pVi.waitForSelector('#hdocs .hd-row',{timeout:5000}).catch(()=>{});
+  const vi41=await eVi(()=>{const v=document.querySelector('#hver'),d=document.querySelector('#hdocs'),c=v?.querySelector('span'),hm=document.querySelector('#hmain');
     const vr=v?.getBoundingClientRect(),dr=d.getBoundingClientRect(),hr=hm.getBoundingClientRect();
     return {text:v?.textContent,hash:c?.textContent||'',title:c?.title||'',us:v&&getComputedStyle(v).userSelect,below:!!vr&&vr.top>=dr.bottom-1,inside:!!vr&&vr.bottom<=hr.bottom+1&&vr.width>0,last:document.querySelector('.hm-in').lastElementChild===v,stamp:typeof FOLIO_COMMIT==='string'?FOLIO_COMMIT:null};});
   let gv41=false;if(BUILD_STAMP){try{require('child_process').execFileSync('git',['-C',E.ROOT,'cat-file','-e',BUILD_STAMP.replace(/\+$/,'')+'^{commit}'],{stdio:'ignore'});gv41=true;}catch(e){}}
@@ -10472,10 +10517,11 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     vi41.text==='Folio '+BUILD_NAME+' \u00b7 '+BUILD_STAMP&&!!BUILD_STAMP&&vi41.stamp===BUILD_STAMP&&vi41.below&&vi41.inside&&vi41.last&&vi41.us==='text'&&/^Built from commit [0-9a-f]{7,40}/.test(vi41.title),[vi41,BUILD_STAMP,BUILD_NAME]);
   ok('the commit on the home page is one of the repository\u2019s own',gv41,[BUILD_STAMP]);
   for(const [w41,t41] of [[1500,'light'],[1500,'dark'],[2560,'light'],[2560,'dark']]){
-    await p35.setViewportSize({width:w41,height:900});await e35(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await p35.waitForTimeout(300);
-    await SHOT(p35,'shot-home-version-'+w41+'-'+t41+'.png');
+    await pVi.setViewportSize({width:w41,height:900});await eVi(t=>{__f.Theme.set(t);document.querySelector('#hmain').scrollTo(0,1e6);},t41);await pVi.waitForTimeout(300);
+    await SHOT(pVi,'shot-home-version-'+w41+'-'+t41+'.png');
   }
-  await e35(()=>__f.Theme.set('light'));await p35.setViewportSize({width:1400,height:900});await p35.waitForTimeout(200);
+  await eVi(()=>__f.Theme.set('light'));await pVi.setViewportSize({width:1400,height:900});await pVi.waitForTimeout(200);
+  if(viOwn) await pVi.close();
   /* ----- Stage 7 part 2b, second half: the tab row like a browser's ----- */
   await open35('test.pdf');await open35('images.pdf');
   const tb39=await e35(()=>[...document.querySelectorAll('#tabs .dtab')].map(t=>{const r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}));
@@ -10830,39 +10876,45 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   const hf42=await e42(()=>({bar:!!document.querySelector('#hdocs .hd-foot .stbar-b[role="progressbar"]'),txt:document.querySelector('#hdocs .hd-foot .stbar-t')?.textContent||''}));
   ok('Settings picks palettes by their swatches, storage shows as a bar with its share there and on the home page, and dropdowns draw their own arrow (user reports)',sp42a.sw&&sp42a.bar==='progressbar'&&/%/.test(sp42a.txt)&&sp42a.app==='none'&&sp42b===8&&sp42c.pal==='harbor'&&/Harbor/.test(sp42c.label)&&cs42==='dark'&&hf42.bar&&/%/.test(hf42.txt),[sp42a,sp42b,sp42c,cs42,hf42]);
   /* ----- After part 4 (user reports): dropdown arrows, the watermark's font, the Forms placement ghost ----- */
-  const dd43=await e42(()=>{const sup=!!(window.CSS?.supports?.('selector(:open)')),s=document.createElement('select');s.className='field';s.append(new Option('a'),new Option('b'));document.body.append(s);
+  /* the page of Stage 7 part 4 (the tour's document open in it) when that section ran; its own page, with the tour opened, when WebKit's run skipped it (v1.9.1 T13) */
+  const apOwn=typeof p42==='undefined'||!p42,pAp=apOwn?await b.newPage({viewport:{width:1600,height:900}}):p42;
+  if(apOwn){pAp.on('pageerror',e=>errs.push(e.message));await pAp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));await pAp.goto('http://127.0.0.1:'+HP+'/index.html');await pAp.waitForFunction(()=>window.__f);await pAp.waitForTimeout(2200);
+    await pAp.click('.t-tour');await pAp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000}).catch(()=>{});await pAp.waitForTimeout(500);}
+  const eAp=(f,a)=>pAp.evaluate(f,a);
+  const dd43=await eAp(()=>{const sup=!!(window.CSS?.supports?.('selector(:open)')),s=document.createElement('select');s.className='field';s.append(new Option('a'),new Option('b'));document.body.append(s);
     let on=true,off=true;
     if(!sup){s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));on=s.classList.contains('is-open');s.dispatchEvent(new Event('change',{bubbles:true}));off=!s.classList.contains('is-open');}
     s.remove();
     const rules=[...document.styleSheets].flatMap(x=>{try{return [...x.cssRules];}catch(e){return [];}}).map(r=>r.selectorText||'').filter(t=>/select\.field(:open|\.is-open)/.test(t)).length;
     return {sup,on,off,rules};});
-  await p42.keyboard.press('Control+,');await p42.waitForSelector('.dlg.set .pal-pick');await p42.click('.pal-pick');await p42.waitForSelector('.menu');
-  const pe43a=await e42(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
-  await p42.click('.menu button:has-text("Blue pencil")');await p42.waitForTimeout(200);
-  const pe43b=await e42(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
-  await p42.keyboard.press('Escape');await p42.waitForTimeout(200);
+  await pAp.keyboard.press('Control+,');await pAp.waitForSelector('.dlg.set .pal-pick');await pAp.click('.pal-pick');await pAp.waitForSelector('.menu');
+  const pe43a=await eAp(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
+  await pAp.click('.menu button:has-text("Blue pencil")');await pAp.waitForTimeout(200);
+  const pe43b=await eAp(()=>document.querySelector('.pal-pick').getAttribute('aria-expanded'));
+  await pAp.keyboard.press('Escape');await pAp.waitForTimeout(200);
   ok('dropdowns’ arrows turn up while their list is open, the palette picker’s too (user nitpick)',dd43.rules>=1&&dd43.on&&dd43.off&&pe43a==='true'&&pe43b==='false',[dd43,pe43a,pe43b]);
-  await e42(()=>__f.Home.hide());await e42(()=>__f.setGroup('edit'));await p42.waitForTimeout(300);
-  await p42.locator('button:visible',{hasText:'Watermark'}).first().click();await p42.waitForSelector('.dlg button:has-text("More fonts")',{timeout:4000});
-  await p42.click('.dlg button:has-text("More fonts")');await p42.waitForSelector('.fp-list',{timeout:4000});
-  await p42.locator('.fp-list').getByText('Carlito',{exact:true}).first().click();await p42.waitForTimeout(300);
-  const wf43=await e42(()=>document.querySelector('.dlg .wm-fn')?.textContent||'');
-  await SHOT(p42,'s-wm.png');
-  await p42.click('.dlg footer .btn.primary');await p42.waitForTimeout(600);
-  const wv43=await e42(()=>({tw:__f.App.wm?.tw,css:getComputedStyle(document.querySelector('#pages .wm-t')||document.body).fontFamily}));
-  const [dl43]=await Promise.all([p42.waitForEvent('download',{timeout:30000}),p42.keyboard.press('Control+e')]);
+  await eAp(()=>__f.Home.hide());await eAp(()=>__f.setGroup('edit'));await pAp.waitForTimeout(300);
+  await pAp.locator('button:visible',{hasText:'Watermark'}).first().click();await pAp.waitForSelector('.dlg button:has-text("More fonts")',{timeout:4000});
+  await pAp.click('.dlg button:has-text("More fonts")');await pAp.waitForSelector('.fp-list',{timeout:4000});
+  await pAp.locator('.fp-list').getByText('Carlito',{exact:true}).first().click();await pAp.waitForTimeout(300);
+  const wf43=await eAp(()=>document.querySelector('.dlg .wm-fn')?.textContent||'');
+  await SHOT(pAp,'s-wm.png');
+  await pAp.click('.dlg footer .btn.primary');await pAp.waitForTimeout(600);
+  const wv43=await eAp(()=>({tw:__f.App.wm?.tw,css:getComputedStyle(document.querySelector('#pages .wm-t')||document.body).fontFamily}));
+  const [dl43]=await Promise.all([pAp.waitForEvent('download',{timeout:30000}),pAp.keyboard.press('Control+e')]);
   const PDFL=require(PL),pd43=await PDFL.PDFDocument.load(require('fs').readFileSync(await dl43.path())),bf43=[];
   for(const pg of pd43.getPages()){const F=pg.node.Resources()?.lookup(PDFL.PDFName.of('Font'));if(F) for(const [,v] of F.entries()){const fd=pd43.context.lookup(v);bf43.push(String(fd.get(PDFL.PDFName.of('BaseFont'))));}}
   ok('the watermark’s font can come from More fonts…, and the downloaded PDF has it (user request)',/Carlito/.test(wf43)&&wv43.tw==='carlito'&&/Folio Carlito/.test(wv43.css)&&bf43.some(n=>/Carlito/.test(n)),[wf43,wv43,[...new Set(bf43)]]);
-  await e42(()=>__f.setGroup('forms'));await p42.waitForTimeout(200);await p42.keyboard.press('t');await p42.waitForTimeout(150);
-  const pr43=await e42(()=>{const r=document.querySelectorAll('#pages .pw')[__f.App.cur].getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+Math.min(r.height,600)/3)};});
-  await p42.mouse.move(pr43.x,pr43.y);await p42.mouse.move(pr43.x+5,pr43.y+5);await p42.waitForTimeout(120);
-  const gh43=await e42(()=>{const g=document.querySelector('.form-ghost'),r=g?.getBoundingClientRect();return g&&{shown:getComputedStyle(g).display!=='none',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),label:g.textContent};});
-  await SHOT(p42,'s-ghost.png');
-  await p42.mouse.move(4,300,{steps:3});await p42.waitForTimeout(120);
-  const gh43b=await e42(()=>getComputedStyle(document.querySelector('.form-ghost')).display);
-  await p42.keyboard.press('Escape');
+  await eAp(()=>__f.setGroup('forms'));await pAp.waitForTimeout(200);await pAp.keyboard.press('t');await pAp.waitForTimeout(150);
+  const pr43=await eAp(()=>{const r=document.querySelectorAll('#pages .pw')[__f.App.cur].getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+Math.min(r.height,600)/3)};});
+  await pAp.mouse.move(pr43.x,pr43.y);await pAp.mouse.move(pr43.x+5,pr43.y+5);await pAp.waitForTimeout(120);
+  const gh43=await eAp(()=>{const g=document.querySelector('.form-ghost'),r=g?.getBoundingClientRect();return g&&{shown:getComputedStyle(g).display!=='none',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),label:g.textContent};});
+  await SHOT(pAp,'s-ghost.png');
+  await pAp.mouse.move(4,300,{steps:3});await pAp.waitForTimeout(120);
+  const gh43b=await eAp(()=>getComputedStyle(document.querySelector('.form-ghost')).display);
+  await pAp.keyboard.press('Escape');
   ok('with a field tool, a see-through field follows the pointer where a click would put it (user request)',!!gh43?.shown&&Math.abs(gh43.x-(pr43.x+5))<3&&Math.abs(gh43.y-(pr43.y+5))<3&&gh43.w>20&&/Text field/.test(gh43.label)&&gh43b==='none',[pr43,gh43,gh43b]);
+  if(apOwn) await pAp.close();
   /* ----- Stage 7 part 5a: watermarks in thumbnails (user report); backing everything up to one file ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p50=await b.newPage({viewport:{width:1500,height:900}});p50.on('pageerror',e=>errs.push(e.message));
@@ -11870,8 +11922,9 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   await flt3.waitForTimeout(150);
   const fltH2=await flte(()=>({open:!!document.querySelector('.dlg.dlopt'),line:document.querySelector('.dlg [aria-live]').textContent,kept:__fD.Dl.kept,dis:[...document.querySelectorAll('.dlg.dlopt .body input,.dlg.dlopt .body select,.dlg.dlopt .body button')].filter(x=>x.disabled).length,focus:document.activeElement&&document.activeElement.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>({t:t.textContent,err:t.classList.contains('err')}))}));
   await fltUnhold();
+  /* Firefox and WebKit do not focus a button that was clicked, so the focus is the Download button there (never the page) (v1.9.1 T15) */
   ok('Check size held while it flattens: the card shows above the dialog (Stop is what is hit at its centre), every Flatten control is disabled; Stop leaves the dialog open with no size and its controls enabled again, and the focus is on Check size (not the page, where Enter would download)',
-    /^Flattening page 1 of 4/.test(fltH1.text||'')&&fltH1.hit&&fltH1.z>=900&&fltH1.flatDis.length===3&&fltH1.flatDis.every(Boolean)&&fltH2.open&&fltH2.line===''&&fltH2.kept===null&&fltH2.dis===0&&fltH2.focus==='Check size'&&fltH2.toasts.some(t=>t.t==='Flattening stopped.')&&!fltH2.toasts.some(t=>t.err),[fltH1,fltH2]);
+    /^Flattening page 1 of 4/.test(fltH1.text||'')&&fltH1.hit&&fltH1.z>=900&&fltH1.flatDis.length===3&&fltH1.flatDis.every(Boolean)&&fltH2.open&&fltH2.line===''&&fltH2.kept===null&&fltH2.dis===0&&(fltH2.focus==='Check size'||(!CHROMIUM&&fltH2.focus==='Download'))&&fltH2.toasts.some(t=>t.t==='Flattening stopped.')&&!fltH2.toasts.some(t=>t.err),[fltH1,fltH2]);
   /* Escape during a held Check size, then a second Escape closes the dialog */
   await fltHold(1);
   await flt3.click('.dlg.dlopt footer button:has-text("Check size")');
@@ -12693,10 +12746,10 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   await p80.click('.fbk-kind [data-k="idea"]');const k84=await fbd80();await p80.click('.fbk-kind [data-k="problem"]');
   ok('An idea asks for the idea and leaves the steps out',k84?.kind==='idea'&&k84.lab==='What’s your idea?'&&!k84.stepsOn,k84);
   await p80.click('.fbk-show');const pv85a=(await fbd80())?.pre;
-  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
+  await p80.click('.fbk-det');const pv85b=(await fbd80())?.pre;const tp85=await e80(()=>navigator.maxTouchPoints>0),ua85=await e80(()=>navigator.userAgent);/* the test machine's own touch hardware */await SH80('form','.dlg.fbk-dlg');
   ok('the preview shows the report as it would go; technical details only once ticked (build, browser, system, window; no errors yet)',
     pv85a==='Folio feedback: a problem\n\nWhat happened:\nThe zoom jumps when I pinch.\n\nSteps:\nPinch with two fingers.\n\nEmail: me@example.com'
-    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: Chrome \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('System: '+({win32:'Windows',darwin:'macOS',linux:'Linux'}[process.platform])+'\n'),[pv85a,pv85b]);
+    &&/\n\nTechnical details:\nFolio: (?:v\d+\.\d+\.\d+|stage \d+ part \w+)(?: \([0-9a-f]{7,40}\+?\))?\nBrowser: (?:Chrome|Firefox|Safari) \d+\nSystem: (?:Linux|Windows|macOS)\nWindow: 1400×900 at 1×\nLanguage: \S+\nSecure context: yes\nRunning in: a web server\nTouch: (?:yes|no)\nRecent errors: none$/.test(pv85b||'')&&(pv85b||'').includes('\nTouch: '+(tp85?'yes':'no')+'\n')&&(pv85b||'').includes('\nFolio: '+BUILD_NAME+stampSfx(BUILD_STAMP)+'\n')&&BUILD_STAMP!==undefined&&(pv85b||'').includes('\nBrowser: '+FBN+' ')&&(pv85b||'').includes('System: '+fbSysOf(ua85)+'\n'),[pv85a,pv85b]);
   await e80(()=>{window.__clip80=null;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:t=>{window.__clip80=t;return Promise.resolve();}});});
   await p80.click('.dlg.fbk-dlg footer .btn.primary');await p80.waitForFunction(()=>!document.querySelector('.dlg.fbk-dlg'));
   const c86=await e80(()=>({clip:window.__clip80,draft:__f.Prefs.get('fbDraft',null),toast:[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent).join('|')}));
@@ -12790,7 +12843,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     const v9db=await b.newPage({viewport:{width:1400,height:900}});v9db.on('pageerror',e=>errs.push('v9d: '+e.message));
     await v9db.goto('http://127.0.0.1:'+HP+'/index.html');await v9db.waitForFunction(()=>window.__f&&window.__fi);
     await v9db.evaluate(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));__f.Lib.setAuto(false);});
-    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));});
+    await v9db.evaluate(()=>{const dt=new DataTransfer();dt.setData('text/plain','Name\tQty\nA\t3');document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());});
     await v9db.waitForTimeout(500);
     const v9dD=await v9db.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'),el=document.querySelector('#desk .ob[data-oid="'+o.id+'"]'),z=__f.App.z;
       return o&&{text:o.text,w:o.w,drawn:Math.max(...[...el.querySelectorAll('.ln')].map(l=>l.getBoundingClientRect().width))/z,pad:o.pad||0};});
@@ -12893,7 +12946,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   const l92=await api90('/api/reports');
   ok('Send posts the report; the service keeps it (with its details, not the hidden field or the time) and tells ntfy, on its topic, the kind and first line only',
     !s92.open&&/Thanks\. Your report was sent\./.test(s92.toast)&&s92.draft===null&&l92?.length===28&&l92[0].text==='Sent for real.\nSecond line.'&&l92[0].email==='me@example.com'&&l92[0].kind==='problem'
-    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&/^Chrome \d+$/.test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
+    &&l92[0].details?.build===BUILD_NAME+stampSfx(BUILD_STAMP)&&BUILD_STAMP!==undefined&&new RegExp('^'+FBN+' \\d+$').test(l92[0].details?.browser||'')&&!('website' in l92[0])&&!('elapsed' in l92[0])
     &&nt90.length===1&&nt90[0].u==='/folio_feedback_alerts'&&nt90[0].h.title==='Folio: a problem'&&nt90[0].b==='Sent for real.'&&!/me@example/.test(JSON.stringify(nt90)),[s92,l92?.length,l92?.[0],nt90]);
   const a93=await b.newPage({viewport:{width:1000,height:900}});
   await a93.goto('http://127.0.0.1:'+PP+'/');
@@ -13076,7 +13129,7 @@ print(json.dumps(out))
   ok('Insert PDF refreshes the field names (S-clip-23)',pcA.pdf.length===0&&pcB.pdf.includes('name')&&pcB.names.includes('name')&&pcB.ids.length>0&&pcB.ids.every(x=>x.startsWith(pcB.src+':')),[pcA,pcB]);
   const pcC=await ePc(async()=>{const n=__f.App.pages.reduce((k,p)=>k+p.objs.length,0);
     const dt=new DataTransfer();dt.setData('text/plain','folio:pages:x');
-    document.querySelector('#desk').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));
+    document.querySelector('#desk').dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());
     await new Promise(r=>setTimeout(r,500));
     return {n,m:__f.App.pages.reduce((k,p)=>k+p.objs.length,0),text:__f.App.pages.some(p=>p.objs.some(o=>o.type==='text'&&/folio:pages/.test(o.text||'')))};});
   ok('a pasted page stamp never becomes a text box',pcC.n===pcC.m&&!pcC.text,pcC);
@@ -13268,13 +13321,13 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   ok('text selected earlier does not turn Ctrl+C on a thumb into a text copy',sel1&&(await q1b.evaluate(()=>__f.App.pages.length))===n0+4,sel1);
   /* a picture or other text pasted with a thumb focused still lands on the page, not as pages */
   await q1b.evaluate(()=>{__f.PageClip.loose=false;});
-  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return {n,o};});
+  const pa1=await q1b.evaluate(()=>{const f=__f,n=f.App.pages.length,o=f.App.pages.map(p=>p.objs.length);const dt=new DataTransfer();dt.setData('text/plain','some words');document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());return {n,o};});
   await q1b.waitForTimeout(600);
   const pa2=await q1b.evaluate(o=>{const f=__f;const d=f.App.pages.map((p,i)=>p.objs.length-o[i]);const pg=f.App.pages[d.findIndex(x=>x>0)];return {n:f.App.pages.length,d,txt:pg?pg.objs.filter(x=>x.type==='text').map(x=>x.text):null,lbl:f.History.undo.at(-1)?.label};},pa1.o);
   ok('a text paste with a thumb focused lands on the page as text, not as pages',pa2.n===pa1.n&&pa2.d.reduce((a,b)=>a+b,0)===1&&pa2.txt&&pa2.txt.includes('some words')&&pa2.lbl==='Paste text',[pa1,pa2]);
   /* the positive control: the real stamp as the clipboard text adds pages and no text object */
   const pa3=await q1b.evaluate(()=>({st:__f.PageClip.stamp}));
-  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},pa3.st);
+  await q1b.evaluate(st=>{const dt=new DataTransfer();dt.setData('text/plain',st);document.activeElement.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},pa3.st);
   await q1b.waitForFunction(n=>__f.App.pages.length>n,pa1.n,{timeout:5000}).catch(()=>{});
   ok('the same paste with the page stamp adds pages and no text object',pa3.st&&(await q1b.evaluate(()=>__f.App.pages.length))>pa1.n&&!(await q1b.evaluate(()=>__f.App.pages.some(p=>p.objs.some(o=>/folio:pages/.test(o.text||''))))),[pa3.st,pa1.n]);
   if(process.env.SHOTS){await SHOT(q1b,'pageclip-sidebar-1400.png');await q1b.setViewportSize({width:2400,height:1100});await q1b.waitForTimeout(400);await SHOT(q1b,'pageclip-sidebar-2400.png');await q1b.setViewportSize({width:1400,height:900});}
@@ -13285,7 +13338,7 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   /* review round 1, group A: a paste waits for the capture it named, the page menu's Cut writes the stamp, a paste works from its own clip */
   {
   const rcq=await pcOpen('pages.pdf',6);
-  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const rcPaste=t=>rcq.evaluate(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const rcN=()=>rcq.evaluate(()=>__f.App.pages.length);
   await rcq.evaluate(()=>{__f.setGroup('organize');});await rcq.waitForTimeout(300);
   /* R1: the capture a paste waited for was stopped: the older clip is not pasted */
@@ -13348,7 +13401,7 @@ print(json.dumps(dict(pages=len(p.pages),att=sorted(p.attachments.keys()),lang=s
   };
   const pwHold=()=>pwE(()=>{const f=__f,o=f.FieldModel.get,mine=new Set(f.App.pages.map(p=>p.id));window.__pwFm=o;const g=new Promise(r=>{window.__pwGate=r;});f.FieldModel.get=async function(p){if(mine.has(p.id)) await g;return o.apply(this,arguments);};});
   const pwFree=()=>pwE(()=>{__f.FieldModel.get=window.__pwFm;window.__pwGate();});
-  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));},t);
+  const pwPaste=t=>pwE(t=>{const dt=new DataTransfer();dt.setData('text/plain',t);return !document.dispatchEvent((()=>{const e=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true});return e.clipboardData?e:Object.defineProperty(e,'clipboardData',{value:dt});})());},t);
   const pwClear=()=>pwE(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
   const pwToasts=()=>pwE(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim()));
   const pwIdle=()=>pwq.waitForFunction(()=>!__f.PageClip.pend,null,{timeout:10000});

@@ -87,9 +87,12 @@ function catchSections(src) {
   const out = [];
   if(E.BROWSER === 'webkit') out.push(NO_AUTOSAVE);
   if(process.env.FOLIO_TRACE === '2') out.push(TRACE_CALLS);
-  /* FOLIO_SKIP: section names (or parts of them) separated by |, left out of a run: a section that hangs a page call for good (WebKit's
+  /* FOLIO_SKIP: section names (or parts of them) separated by |, left out of a run (on WebKit in addition to its default list below; FOLIO_SKIP=none runs all): a section that hangs a page call for good (WebKit's
      Eraser and Stage 7 part 3 here) would otherwise hold the run until its time limit */
-  const skips = (process.env.FOLIO_SKIP || '').split('|').filter(Boolean);
+  /* WebKit's default list (Playwright's Windows build cannot store a Blob in IndexedDB, so what needs the library hangs or fails: all of Stage 7 and the sections after part 6b that read its library records, the Eraser's step C, Math kept for offline use and the page clipboard's step 3 with its Lib.setAuto(true)): FOLIO_SKIP adds to it, FOLIO_SKIP=none runs everything */
+  const WEBKIT_SKIP = ['Stage 7', 'v1.2.2 step C', 'Math kept for offline use', 'Page clipboard (v1.5.1), step 3', 'After stage 7 part 6b', 'Post-merge check'];
+  const envSkip = (process.env.FOLIO_SKIP || '').split('|').filter(Boolean);
+  const skips = envSkip.includes('none') ? [] : envSkip.concat(E.BROWSER === 'webkit' ? WEBKIT_SKIP : []);
   const skipped = n => skips.some(x => n.includes(x));
   let name = 'the first section (comment tools)', skipping = false;
   out.push('try{');
@@ -101,7 +104,7 @@ function catchSections(src) {
       name = l.replace(/^\s*\/\*\s*-+\s*/, '').replace(/\s*-*\s*\*\/\s*$/, '').slice(0, 90);
       if(process.env.FOLIO_TRACE) out.push('console.log(' + JSON.stringify('section: ' + name) + ');');
       skipping = skipped(name);
-      if(skipping) out.push("console.log('SKIPPED section (FOLIO_SKIP): '+" + JSON.stringify(name) + ");if(false){");
+      if(skipping) out.push("console.log('SKIPPED section (FOLIO_SKIP): '+" + JSON.stringify(name) + ");skips.push('section skipped by FOLIO_SKIP: '+" + JSON.stringify(name.slice(0, 60)) + ");if(false){");
     }
     out.push(l);
   }
