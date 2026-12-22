@@ -10,3 +10,5 @@ Goal: P1 (single-flight Out.save/extract/split wrappers), P2 (the file's own P k
 Gotchas: Print (print.js) checks only Out.busy, so a print started in the entering window (before busy) could have its Out.build sealed (pre-existing, not fixed; print.js isn't group P's).
 
 Docs lines: see the result's docs field.
+
+Final check (independent): each fix's old code put back fails its rows (P1 wrapper: 3 rows; P3 skip: 1; P2 pdfEncrypt: 2; dialog line: 1; adopt line: 1; permOf: unit). Stray font-matching timeout edit in smoke.js backed out (not this group's). Unit 1238/0, server 64/0, part 3 589/0, part 2 935/0.
