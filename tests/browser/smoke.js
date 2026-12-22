@@ -13994,11 +13994,12 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const c=await v94tCenter(q);
       await q.evaluate(async()=>{await __f.Lib.setAuto(true);});
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(2000);
-      await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});
-      const mid=await q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      const v94tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      let mid=false;for(let i=0;i<30&&!mid;i++){mid=await v94tStored();if(!mid) await q.waitForTimeout(500);}/* the autosave runs 1.5 s after the change: on a loaded machine later */
       await q.keyboard.press('Escape');
       await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});await q.waitForTimeout(300);
-      const s=await q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return {whole:JSON.stringify(st).includes('The tomatoas did well'),dirty:!!__f.App.dirty};});
+      let whole=true;for(let i=0;i<20&&whole;i++){whole=await v94tStored();if(whole) await q.waitForTimeout(500);}
+      const s={whole};
       ok('T4: with autosave on, a kept-edit session left open past the autosave delay stores the whole line, and Esc stores the narrow edit again',mid===true&&s.whole===false,[mid,s]);
       await q.close();}
     /* T5: a start that waits for the text model is cancelled by a tool switch or Escape */
