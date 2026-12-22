@@ -79,9 +79,10 @@ function csOps(src){
         const D=[];
         let u;
         while((u=csTok(src,i))&&!(u.k==='o'&&u.v==='ID')){i=u.e;D.push(u.k==='o'?{name:u.v}:u.v);}
-        let e=src.length,found=false;
+        let e=src.length,found=false,ahx=null;
         if(u){/* the data starts one byte after ID and ends at an EI followed by what looks like content again (PDF.js looks about 10 bytes ahead) */
-          const ahx=/\/(?:F|Filter)\s*\[?\s*\/(AHx|ASCIIHexDecode|A85|ASCII85Decode)(?![^\s\/\[\]<>()%])/.exec(src.slice(a0,u.s)),re=/(?:[\0\t\n\f\r ]|>)EI(?=[\0\t\n\f\r ]|$)/g;
+          ahx=/\/(?:F|Filter)\s*\[?\s*\/(AHx|ASCIIHexDecode|A85|ASCII85Decode)(?![^\s\/\[\]<>()%])/.exec(src.slice(a0,u.s));
+          const re=/(?:[\0\t\n\f\r ]|>)EI(?=[\0\t\n\f\r ]|$)/g;
           /* an ASCIIHex or ASCII85 image ends at its marker ('>' or '~>'), and its EI may follow with no space */
           let from=u.e;
           if(ahx){const eod=src.indexOf(/^A85|^ASCII85/.test(ahx[1])?'~>':'>',u.e);if(eod>=0) from=eod;}
