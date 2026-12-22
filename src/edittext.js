@@ -210,13 +210,21 @@ function keptKeys(p,m){
 /* The rebuild itself (one undo step): the cover widened to the whole line, the kept text put back around the edit's own.
    o is the edit; l its line (the model's). Returns false when nothing was kept or the line can't be rebuilt. */
 let unkeepPre=0;/* the length of the kept start the last rebuild put in front of the edit's text (a caret into the old text moves by it) */
-function unkeepEdit(p,m,l,o){
-  if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
+let unkeepCopy=null;/* {o, p (JSON of the edit and its cover before the last rebuild), pt (the cover)}: what an unchanged session puts back in place */
+/* What a rebuild needs, or null when nothing was kept or the line can't be rebuilt */
+function unkeepPlan(p,m,l,o){
+  if(!l||Math.abs(normDeg(l.ang||0))>0.5) return null;
   const pt=p.objs.find(q=>q.type==='patch'&&q.lines?.length===1&&q.lines[0]===l.key),C=pt&&lineChars(m,l);
-  if(!C||!o||o.patch!==pt.id||/\n/.test(o.text||'')) return false;
+  if(!C||!o||o.patch!==pt.id||/\n/.test(o.text||'')) return null;
   const pre=C.filter(c=>(c.x0+c.x1)/2<pt.x).map(c=>c.ch).join(''),suf=C.filter(c=>(c.x0+c.x1)/2>pt.x+pt.w).map(c=>c.ch).join('');
-  if(!pre&&!suf) return false;
+  return pre||suf?{pt,pre,suf}:null;
+}
+function unkeepEdit(p,m,l,o){
+  const plan=unkeepPlan(p,m,l,o);
+  if(!plan) return false;
+  const {pt,pre,suf}=plan;
   History.push('Edit text');
+  unkeepCopy={o:JSON.stringify(o),p:JSON.stringify(pt),pt};
   const r=lineRect(l),mx=0.12*l.size,my=0.1*l.size,col=pt.rects?.[0]?.[4]||'#ffffff';
   Object.assign(pt,{x:r.x-mx,y:r.y-my,w:r.w+2*mx,h:r.h+2*my,rot:0,rects:[[0,0,r.w+2*mx,r.h+2*my,col]],base:[[l.ux0,l.uy,l.ux1,l.uy,l.size,glyphMin(l.text)].map(v=>Math.round(v*100)/100)],gm:1});
   delete pt.ci;
@@ -251,9 +259,9 @@ function unkeepAt(p,hit,e){
   if(!l||Math.abs(normDeg(l.ang||0))>0.5) return false;
   const pt=p.objs.find(o=>o.type==='patch'&&o.lines?.length===1&&o.lines[0]===l.key),o=pt&&p.objs.find(t=>t.type==='text'&&t.patch===pt.id);
   if(!o) return false;
-  if(!unkeepEdit(p,m,l,o)) return false;
+  if(!unkeepPlan(p,m,l,o)) return false;
   e.preventDefault();
-  editAt(o,p,e);
+  editAt(o,p,e);/* TextEdit.start rebuilds the line (after its lock check) and puts the caret where the press was */
   return true;
 }
 
@@ -300,7 +308,7 @@ Tools.add({id:'edittext',label:'Edit text',icon:'editText',key:'e',
   hover(e){TeHover.move(e);},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest('.ly-objs .ob'),own=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(own?.type==='text'){e.preventDefault();editAt(own,hit.p,e);return;}
@@ -357,8 +365,14 @@ Promise.resolve().then(()=>{
         if(m?.vert&&vertOver(m,hit)&&!charAt(m.items,{x:hit.x,y:hit.y},0.8)){
           if(id==='underline'||id==='strike'){e.preventDefault();toast(id==='underline'?"Vertical text can't be underlined.":"Vertical text can't be struck through.",{ms:4500});return;}
           /* Highlight and Mark text keep their area fallback; after a drag that started here, a toast says what it made */
-          const x0=e.clientX,y0=e.clientY,say=id==='highlight'?'Vertical text is highlighted as an area.':'Vertical text is marked as an area.';
-          const up=ev=>{window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);if(ev.type==='pointerup'&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>=4) toast(say,{ms:4500});};
+          const x0=e.clientX,y0=e.clientY,pid=e.pointerId,say=id==='highlight'?'Vertical text is highlighted as an area.':'Vertical text is marked as an area.',pg=hit.p.id;
+          const count=()=>(App.pages.find(x=>x.id===pg)?.objs||[]).filter(o=>id==='highlight'?o.type==='markup'&&o.kind==='hl':o.type==='redact').length,n0=count();
+          const up=ev=>{
+            if(ev.pointerId!==pid) return;
+            window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
+            /* after Drag.track's end has run: the toast only when the drag made one (a thin drag or Escape makes nothing) */
+            if(ev.type==='pointerup'&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>=4) setTimeout(()=>{if(count()>n0) toast(say,{ms:4500});},0);
+          };
           window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
         }
       }

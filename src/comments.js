@@ -703,7 +703,7 @@ Tools.add({id:'textbox',label:'Text box',icon:'textbox',key:'x',
   leave(){status('');},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest?.('.ly-objs .ob'),hitObj=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(hitObj?.type==='text'){e.preventDefault();editAt(hitObj,hit.p,e);return;}
