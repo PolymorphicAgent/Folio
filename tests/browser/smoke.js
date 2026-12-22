@@ -4784,7 +4784,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const [fc21t]=await Promise.all([p14t.waitForEvent('filechooser'),p14t.click('#hmain .tile[data-act="open"]')]);
   await fc21t.setFiles(path.join(D7,'test.pdf'));await p14t.waitForFunction(()=>__f.App.pages.length===2);
   await p14t.evaluate(async()=>{const p=__f.App.pages[0],o={id:'otx1',type:'text',text:'ZEBRAWORD kept ZEBRAWORD stays',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:600,w:100,h:20},L=__f.layoutText(o);o.w=L.W;o.h=L.H;__f.History.push('Add text');p.objs.push(o);__f.objsChanged(p);
-    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Redact.apply();});
+    const F=__f.Find;F.open();F.inp.value='ZEBRAWORD';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Redact.apply();});
   await p14t.waitForSelector('.dlg footer .btn.danger');await p14t.click('.dlg footer .btn.danger');
   await p14t.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await p14t.waitForTimeout(500);
   const [dl21t]=await Promise.all([p14t.waitForEvent('download',{timeout:30000}),p14t.click('#top [data-act="save"]')]);
@@ -5151,7 +5151,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
    /* that end edge is the é's end by pfx's design (a cluster's whole width sits on its first unit), so it can't show quadsOf's snapping; the start edge can (review round 2): a match from the é's mark ('́ll') must start where 'w' ends */
    const hm26c=await fd26c('́ll'),hv26c=await fd26c('w');
    ok('Find: a match that starts inside a decomposed é covers the whole é (its quad starts where "w" ends)',hm26c.length===1&&hv26c.length===1&&Math.abs(hm26c[0].q[0][0]-hv26c[0].q[0][2])<0.5,[hm26c,hv26c]);
-   await fd26c('́ll');await e17(()=>{const f=__f;f.Redact.markHits();f.Find.close();f.Redact.apply();});
+   await fd26c('́ll');await e17(async()=>{const f=__f;await f.Redact.markHits();f.Find.close();f.Redact.apply();});
    await p17.waitForSelector('.dlg footer .btn.danger');await p17.click('.dlg footer .btn.danger');
    await p17.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redbox'),null,{timeout:20000});await p17.waitForTimeout(500);
    const [dl26c]=await Promise.all([p17.waitForEvent('download',{timeout:30000}),p17.click('#top [data-act="save"]')]);
@@ -9807,7 +9807,7 @@ print(json.dumps({'fonts':fonts,'text':text,'corr':round(corr(a,b),3),'boxh':max
     /* the cut: a hit inside the TeX takes the whole formula */
     const mxk=await mxwOpen();
     const mxkId=await mxwAdd(mxk,'before $x^2$ after',{x:100,y:100,size:24});await mxwTyped(mxk,[mxkId]);
-    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');__f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
+    await mxk.evaluate(async()=>{const F=__f.Find;F.open();F.inp.value='^2';await F.run();__f.History.push('Mark');await __f.Redact.markHits();__f.Find.close();__f.Redact.apply();});
     await mxk.waitForSelector('.dlg footer .btn.danger');await mxk.click('.dlg footer .btn.danger');
     await mxk.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await mxk.waitForTimeout(500);
     const mxkO=await mxk.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').map(o=>o.text));
