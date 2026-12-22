@@ -5508,7 +5508,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const pr0=await eFM(()=>[...__fx.FontMatch.cache.keys()].map(k=>k.split('|')[0]));
   /* with Save documents automatically off (WebKit's runs) each unsaved tab asks first: answer Don't save until the closing is done (v1.9.1 T14) */
   {const doneFM=eFM(async keep=>{const ids=__f.Docs.list.map(d=>d.id).filter(i=>i!==__f.App.docId);await __f.Docs.closeMany(ids);},0);let finFM=false;doneFM.then(()=>{finFM=true;},()=>{finFM=true;});
-   while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click().catch(()=>{});await pFM.waitForTimeout(100);}
+   while(!finFM){const bt=await pFM.$('.dlg footer .btn.danger');if(bt) await bt.click({timeout:1500}).catch(()=>{});await pFM.waitForTimeout(100);}
    await doneFM;}
   await pFM.waitForTimeout(300);
   await fmOpen(fmGoogle&&fmHave('arial')?'arial':'carlitob');await fmEdit('Quarterly');const pr1r=await fmRes();
@@ -12706,16 +12706,16 @@ print(json.dumps(r))
     await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length===2,name,{timeout:20000});};
   /* runs start() in the page without waiting for it, answers every dialog with its primary button, and collects the downloads */
   const v93pGo=async(pp,start,tag)=>{
-    const got=[],on=async d=>{const f=path.join(D7,'v93p-'+tag+'-'+got.length+'.pdf');got.push(f);await d.saveAs(f);};
+    const got=[],saving=[],on=d=>{const f=path.join(D7,'v93p-'+tag+'-'+saving.length+'.pdf');saving.push(d.saveAs(f).then(()=>got.push(f)));};
     pp.on('download',on);
     await pp.evaluate(start);
     for(let i=0;i<40;i++){
       await pp.waitForTimeout(300);
       const bt=await pp.$('.dlg footer .btn.primary');
-      if(bt) await bt.click().catch(()=>{});
+      if(bt) await bt.click({timeout:1500}).catch(()=>{});
       else if(i>5&&!(await pp.evaluate(()=>__f.Out.busy||__f.Out.entering||!!document.querySelector('.dlg')))) break;
     }
-    await pp.waitForTimeout(800);pp.off('download',on);return got;};
+    await pp.waitForTimeout(800);pp.off('download',on);await Promise.all(saving);return got;};
   const v93pSave=()=>{window.__v93pa=__f.Out.save();};
   /* P1: two quick downloads of a protected, signed document (the first one's signature check takes time) make one sealed file */
   const v93pa=await v93pNew();
