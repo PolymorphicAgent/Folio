@@ -157,6 +157,10 @@ const Dialog={
   stack:[],
   open({title,body,actions=[{label:'OK',value:true,kind:'primary'}],wide=false,cls='',sticky=false,init}){
     return new Promise(resolve=>{
+      /* a menu or popover left open would sit above the dialog (z-index) and share its Escape: close them first, the focus back on the menu's button */
+      const mc=Menu.cur;Menu.close();
+      if(mc&&mc.at instanceof Element&&mc.at.isConnected&&document.activeElement===document.body) mc.at.focus();
+      ToolOpts?.close();if(!Dialog.stack.length) Pop.close();
       const me={busy:false,prev:document.activeElement};
       const back=h('div','dlg-back');
       const box=h('div',{class:'dlg'+(wide?' wide':'')+(cls?' '+cls:''),role:'dialog','aria-modal':'true','aria-label':title});
@@ -190,6 +194,8 @@ const Dialog={
       }
       const onKey=e=>{
         if(Dialog.stack[Dialog.stack.length-1]!==me||Menu.cur) return;
+        /* the browser's own Save page as, Open and Print stay shut while a dialog is on top; Folio's actions don't run either */
+        if((e.ctrlKey||e.metaKey)&&!e.altKey&&['s','o','p','e'].includes(String(e.key).toLowerCase())) e.preventDefault();
         if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!me.busy) close(null);}
         else if(e.key==='Enter'&&!e.isComposing&&!/TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)&&!e.target.closest?.('[role="listitem"]')){
           const p=actions.find(a=>a.kind==='primary');
@@ -198,7 +204,8 @@ const Dialog={
           const f=$$('button:not(:disabled),input:not(:disabled):not([hidden]),select:not(:disabled),textarea,[tabindex="0"]',box).filter(x=>x.offsetParent!==null);
           if(!f.length) return;
           const i=f.indexOf(document.activeElement);
-          if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus();}
+          if(i<0){e.preventDefault();f[e.shiftKey?f.length-1:0].focus();}/* the focus is behind the dialog */
+          else if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus();}
           else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus();}
         }
       };
@@ -211,7 +218,9 @@ const Dialog={
       document.body.append(back);
       Dialog.stack.push(me);
       init?.(box,close);
-      (box.querySelector('[autofocus]')||box.querySelector('input:not([hidden]),select,textarea')||foot.querySelector('.primary:not(:disabled)')||foot.firstChild)?.focus();
+      /* the first control that can take the focus: an input inside a hidden row (Print's page range) can't, and a failed focus() would leave it on the page behind */
+      const vis=x=>!x.disabled&&x.offsetParent!==null;
+      ([...box.querySelectorAll('[autofocus]')].find(vis)||[...box.querySelectorAll('input:not([hidden]),select,textarea')].find(vis)||[...foot.querySelectorAll('.primary')].find(vis)||[...foot.querySelectorAll('button')].find(vis))?.focus();
     });
   },
   confirm(title,text,ok='OK',kind='primary'){return this.open({title,body:text,actions:[{label:'Cancel',value:false},{label:ok,value:true,kind}]});},
@@ -242,13 +251,16 @@ const Menu={
           if(t) t.focus();
           if(s&&document.activeElement!==t){s.tabIndex=-1;s.focus();}
         };
+        /* any other menu: a keyboard choice puts the focus on the anchor before run() (a dialog opened by the choice returns it there) and again after, if it fell to the page */
+        const keepAt=!keep&&e.detail===0&&at instanceof Element&&m.contains(document.activeElement);
         this.close();
         if(keep) back();
+        else if(keepAt&&at.isConnected) at.focus();
         it.run?.();
         if(keep){
           const ae=document.activeElement;
           if(!ae||ae===document.body||(ae.closest&&ae.closest('#strip .ovf'))) back();
-        }
+        }else if(keepAt&&at.isConnected&&(!document.activeElement||document.activeElement===document.body)) at.focus();
       });
       m.append(b);
     }
@@ -265,7 +277,7 @@ const Menu={
         e.preventDefault();
         const bs=$$('button:not(:disabled)',m),i=bs.indexOf(document.activeElement);
         bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length]?.focus();
-      }else if(e.key==='Tab') this.close();
+      }else if(e.key==='Tab'){e.preventDefault();this.close();if(at instanceof Element&&at.isConnected) at.focus();}
     };
     const onDown=e=>{if(!m.contains(e.target)&&!(at instanceof Element&&at.contains(e.target))) this.close();};
     document.addEventListener('keydown',onKey,true);
