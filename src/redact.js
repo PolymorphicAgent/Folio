@@ -337,8 +337,8 @@ const Find={
       if(L.length){
         res[i]=L;out=flat();
         if(!quiet){
-          this.hits=out;this.capped=capped;
           const cu=this.hits[this.cur];/* the hit the user is on (Enter during the run) stays; the first one only until something is shown */
+          this.hits=out;this.capped=capped;
           if(cu&&out.includes(cu)) curHit=cu;else if(!curHit) curHit=out.find(x=>App.pages.indexOf(x.p)>=from)||out[0];
           this.cur=out.indexOf(curHit);
           if(!shown){shown=true;this.show();}

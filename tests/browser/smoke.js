@@ -11716,6 +11716,7 @@ make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
   const v93fAdd=(q,pi,txt)=>q.evaluate(([pi,txt])=>{const p=__f.App.pages[pi],t={id:'v93f'+Math.random().toString(36).slice(2,7),type:'text',text:txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},[pi,txt]);
   /* F1 and F6: 1,100 pages, a run slowed to about 8 ms a page; Enter after two hits */
   const v93fL=await v93fOpen(v93fLong,1100);
+  await v93fL.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});/* the run starts at page 301 and wraps, so hits arrive before the current one too */
   const v93fR=await v93fL.evaluate(async()=>{
     const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits,seen=[];
     F.pageHits=async function(...a){await w(8);return ph.apply(this,a);};
