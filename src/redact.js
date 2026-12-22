@@ -258,6 +258,10 @@ const Find={
     while(this.pages.size>this.KEEP){
       const [k0,e]=this.pages.entries().next().value;
       this.pages.delete(k0);
+      /* a page other code uses keeps its model and text: one with edits, a view on screen or the open text edit (Find forgets only its own entry) */
+      const pg=App.pages.find(q=>q.id===k0);
+      const v=pg&&Viewer.views.get(pg.id);
+      if(pg&&(pg.objs.some(o=>o.type==='patch'||o.type==='text')||v?.visible||v?.canvas||TextEdit.on?.p===pg)) continue;
       if(e.mk&&!e.hadM) TextModel.cache.delete(e.mk);
       if(e.ck0&&!e.hadC) TextCache.delete(e.ck0);
     }
@@ -289,12 +293,12 @@ const Find={
   /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
   async pageHits(p,q){
     const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
-    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
+    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
     if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
       const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
-      const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:''};
+      const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
       const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
-      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text},objs);
+      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines},objs);
     }
     for(const o of p.objs){
       if(o.type!=='text'||!o.text||D.used.has(o.id)) continue;
@@ -316,7 +320,9 @@ const Find={
     if(!quiet){this.busy=true;this.status();}
     const pages=[...App.pages],n=pages.length,res=new Array(n),gone=()=>tok!==this.tok||App.docId!==id;
     /* the current page first, then on to the end, then from the start up to it (a quiet rerun goes in document order); the hits are kept in document order */
-    const from=quiet||start<0||start>=n?0:start,order=[];
+    let from=quiet||start<0||start>=n?0:start;
+    if(quiet&&this.capped){const c0=this.hits[this.cur],ci=c0?pages.findIndex(q=>q.id===c0.p.id):-1;from=ci>=0?ci:Math.max(0,Math.min(n-1,start));}/* a capped list holds the hits from one page on: a rerun starts at the current hit's page (else the page in view), not at page 1 */
+    const order=[];
     for(let k=0;k<n;k++) order.push((from+k)%n);
     const flat=()=>{const o=[];for(const L of res) if(L) o.push(...L);return o;};
     let out=[],total=0,vert=false,t0=performance.now(),curHit=null,shown=false,capped=false;
@@ -326,13 +332,14 @@ const Find={
       let L=await this.pageHits(p,q);
       if(gone()) return;
       if(this.pages.get(p.id)?.m?.vert) vert=true;
-      if(total+L.length>=this.CAP){L=L.slice(0,this.CAP-total);capped=true;}
+      if(total+L.length>this.CAP){L=L.slice(0,this.CAP-total);capped=true;}
       total+=L.length;
       if(L.length){
         res[i]=L;out=flat();
         if(!quiet){
           this.hits=out;this.capped=capped;
-          if(!curHit) curHit=out.find(x=>App.pages.indexOf(x.p)>=from)||out[0];
+          const cu=this.hits[this.cur];/* the hit the user is on (Enter during the run) stays; the first one only until something is shown */
+          if(cu&&out.includes(cu)) curHit=cu;else if(!curHit) curHit=out.find(x=>App.pages.indexOf(x.p)>=from)||out[0];
           this.cur=out.indexOf(curHit);
           if(!shown){shown=true;this.show();}
         }
@@ -361,9 +368,11 @@ const Find={
       this.paint();this.status();
       return;
     }
+    const cu=this.hits[this.cur];
     this.hits=out;this.busy=false;if(sg===(this.sgen|0)) this.stale=false;
+    if(cu&&out.includes(cu)) curHit=cu;
     this.cur=out.length?Math.max(0,out.indexOf(curHit)):-1;
-    if(this.cur>=0) this.show();
+    if(this.cur>=0&&!shown) this.show();
     this.paint();this.status();
   },
   status(done,total){
@@ -371,7 +380,7 @@ const Find={
     if(!c) return;
     if(done==null&&this.prog) [done,total]=this.prog;
     const ns=n.toLocaleString('en-US');
-    c.textContent=!this.inp.value.trim()?'':this.busy?(n?`${ns}+ found${total?` (${done} of ${total} pages)`:''}`:total?`Searching ${done} of ${total}`:'Searching…'):this.capped&&n?`${ns}+ found`:n?`${this.cur+1} of ${n}`:this.vert?'No results (vertical text isn\'t searched)':'No results';
+    c.textContent=!this.inp.value.trim()?'':this.busy?(n?`${ns}+ found${total?` (${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} pages)`:''}`:total?`Searching ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`:'Searching…'):this.capped&&n?`${ns}+ found`:n?`${this.cur+1} of ${n}`:this.vert?'No results (vertical text isn\'t searched)':'No results';
     this.el.classList.toggle('none',!this.busy&&!!this.inp.value.trim()&&!n);
     this.mark();
   },
@@ -565,19 +574,10 @@ const Redact={
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
       for(let k=0;k<3&&old();k++){await Find.run(true);if(!same()) return;}
       if(old()){flash('Still searching. Try again in a moment.');return;}
-      /* the line of each hit's text, so the mark takes glyphs of that line only (streams.js) */
-      const lm=new Map();
-      for(const x of Find.hits){
-        const Q=x.pdf?x.pdf.quads:x.quads;
-        if(!Q?.length||(x.p.src==null&&!TextModel.has(x.p))) continue;
-        try{const m=await TextModel.get(x.p);if(!m) continue;const L=Q.map(q=>redLineOf(m.items,q));if(L.every(Boolean)) lm.set(x,L);}catch(e){}
-      }
-      if(!same()) return;
-      if(old()){flash('Still searching. Try again in a moment.');return;}
-      this.markNow(lm);
+      this.markNow();
     }finally{this.marking=false;}
   },
-  markNow(lm){
+  markNow(){
     const H=Find.hits;
     if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
@@ -585,9 +585,9 @@ const Redact={
     for(const x of H){
       /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
       if(x.objs?.length){
-        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads,lm?.get(x)),txt:x.pdf.text.slice(0,500)});
+        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads,x.pdf.lines),txt:x.pdf.text.slice(0,500)});
         for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
-      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads,lm?.get(x)),txt:x.text.slice(0,500)});
+      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads,x.lines),txt:x.text.slice(0,500)});
       touched.add(x.p);
     }
     for(const p of touched) Viewer.refresh(p);
