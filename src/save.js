@@ -567,6 +567,62 @@ function cleanDoc(ctx,cat,pasted){
   }
   if(c.files){names?.delete(pNm('EmbeddedFiles'));cat.delete(pNm('AF'));}
 }
+/* Keep one copy of what is written twice (a duplicated page copies its pictures and fonts with it): streams with the same dictionary (but for /Length) and the
+   same data, then the fonts, their descriptors and encodings, and the colour spaces and number lists that became identical once their parts were merged.
+   Every reference then points at the first. Pages, annotations (their appearances too) and everything else stay as they are. Rounds, because a font
+   is the same only after its descriptor's file is. */
+function dedupeDoc(doc){
+  const {PDFRef,PDFDict,PDFArray,PDFStream,PDFName,PDFNumber,PDFRawStream}=PDFLib,ctx=doc.context,L=x=>ctx.lookup(x);
+  const keepOut=new Set();/* the appearance streams of annotations: fields and comments keep their own */
+  const ap=x=>{if(x instanceof PDFRef) keepOut.add(x.tag);else if(x instanceof PDFDict) for(const [,v] of x.entries()) ap(v);};
+  for(const [,o] of ctx.enumerateIndirectObjects()){if(o instanceof PDFDict&&o.has(PDFName.of('AP'))) ap(o.get(PDFName.of('AP')));}
+  const TYPES=new Set(['Font','FontDescriptor','Encoding']),CS=new Set(['ICCBased','Indexed','Separation','DeviceN','CalRGB','CalGray','Lab']);
+  const isNum=x=>x instanceof PDFNumber,bytes=x=>{if(x instanceof PDFRawStream) return x.contents;try{return x.getUnencodedContents?x.getUnencodedContents():null;}catch(e){return null;}};
+  const canon=new Map(),cn=t=>{let k=t,n=0;while(canon.has(k)&&n++<50) k=canon.get(k);return k;};
+  const ser=(x,out)=>{
+    if(x instanceof PDFRef) out.push('R'+cn(x.tag));
+    else if(x instanceof PDFDict){out.push('<');for(const [k,v] of [...x.entries()].sort((a,b)=>a[0].toString()<b[0].toString()?-1:1)){if(k.toString()==='/Length') continue;out.push(k.toString());ser(v,out);}out.push('>');}
+    else if(x instanceof PDFArray){out.push('[');for(const v of x.asArray()) ser(v,out);out.push(']');}
+    else out.push(String(x));
+  };
+  const sig=o=>{const out=[];if(o instanceof PDFStream){out.push(o.constructor.name);ser(o.dict,out);}else ser(o,out);return out.join(' ');};
+  const hash=b=>{let h1=2166136261,h2=5381;for(let i=0;i<b.length;i++){const c=b[i];h1=Math.imul(h1^c,16777619);h2=(Math.imul(h2,33)+c)|0;}return (h1>>>0)+'.'+(h2>>>0);};
+  const same=(a,b)=>{if(a.length!==b.length) return false;for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return false;return true;};
+  const kind=o=>{
+    if(o instanceof PDFStream){const t=o.dict.get(PDFName.of('Type'));return (t instanceof PDFName&&(t.decodeText()==='XRef'||t.decodeText()==='ObjStm'))||bytes(o)==null?null:'s';}
+    if(o instanceof PDFDict){const t=o.get(PDFName.of('Type'));return t instanceof PDFName&&TYPES.has(t.decodeText())?'d':null;}
+    if(o instanceof PDFArray){const a=o.asArray();return a.length&&(a.every(isNum)||(a[0] instanceof PDFName&&CS.has(a[0].decodeText())))?'a':null;}
+    return null;
+  };
+  const objs=[],refs=new Map();
+  for(const [r,o] of ctx.enumerateIndirectObjects()){refs.set(r.tag,r);const k=kind(o);if(k&&!keepOut.has(r.tag)) objs.push({r,o,k});}
+  for(let round=0;round<8&&objs.length;round++){
+    const buckets=new Map();
+    for(const e of objs){if(canon.has(e.r.tag)) continue;const key=e.k+sig(e.o)+(e.k==='s'?'#'+bytes(e.o).length:'');let b=buckets.get(key);if(!b) buckets.set(key,b=[]);b.push(e);}
+    let merged=0;
+    for(const b of buckets.values()){
+      if(b.length<2) continue;
+      const by=new Map();
+      for(const e of b){
+        let key='';
+        if(e.k==='s'){e.b=bytes(e.o);key=hash(e.b);}
+        const l=by.get(key)||[];
+        const first=l.find(f=>e.k!=='s'||same(f.b,e.b));
+        if(first){canon.set(e.r.tag,first.r.tag);merged++;}else{l.push(e);by.set(key,l);}
+      }
+    }
+    if(!merged) break;
+    /* the references that pointed at a copy now point at the first (what is merged next compares them) */
+    const fix=x=>{
+      if(x instanceof PDFDict){for(const [k,v] of [...x.entries()]){if(v instanceof PDFRef&&canon.has(v.tag)) x.set(k,refs.get(cn(v.tag)));else fix(v);}}
+      else if(x instanceof PDFArray){const a=x.asArray();for(let i=0;i<a.length;i++){const v=a[i];if(v instanceof PDFRef&&canon.has(v.tag)) x.set(i,refs.get(cn(v.tag)));else fix(v);}}
+      else if(x instanceof PDFStream) fix(x.dict);
+    };
+    for(const [,o] of ctx.enumerateIndirectObjects()) fix(o);
+    fix(ctx.trailerInfo.Root);
+  }
+  for(const [r] of ctx.enumerateIndirectObjects()) if(canon.has(r.tag)) ctx.delete(r);
+}
 /* Leave out everything nothing points to: deleted pages, replaced content, old bookmarks */
 function sweepDoc(doc){
   const {PDFRef,PDFDict,PDFArray,PDFStream}=PDFLib,ctx=doc.context,seen=new Set(),todo=[ctx.trailerInfo.Root,ctx.trailerInfo.Info];
@@ -626,6 +682,8 @@ class PageOps{
   }
   async image(o,v){
     const a=App.assets.get(o.asset);
+    const oi=this.w.origImg?.get(o.id);
+    if(oi&&oi.pg===this.pg){this.s+=this.imgOps(o,v,this.xo(oi.ref)+' Do',1);return;}/* the page's own picture, moved: its original stream (inPlace) */
     if(!a) return;
     this.s+=this.imgOps(o,v,this.xo((await this.w.image(a)).ref)+' Do',a.orient);
   }
@@ -927,6 +985,7 @@ class PdfWriter{
       if(base==null||n>tally.get(base)||(n===tally.get(base)&&id===App.primary)) base=id;
     }
     const pastedBase=!!(base&&App.sources.get(base)?.clipFrom);
+    this.origImg=new Map();
     const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog;
     const orig=base?doc.getPages():[],origIdx=new Map(orig.map((pg,i)=>[pg.ref.tag,i]));
     for(const pg of orig) for(const k of ['Resources','MediaBox','CropBox','Rotate']){
@@ -963,9 +1022,11 @@ class PdfWriter{
         prep(d,p.src);s.pg=(await doc.copyPages(d,[p.si]))[0];
       }else if(!s.pg){s.pg=doc.addPage([p.w,p.h]);s.pg.setMediaBox(p.view[0],p.view[1],p.w,p.h);}
     }
+    let yieldAt=performance.now();
     for(let i=0;i<plan.length;i++){
       const s=plan[i],p=s.p,pg=s.pg,v=p.view;
-      if(i%4===0){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);}
+      /* the page is let breathe about every 60 ms, not every few pages: each wait lets the browser paint a long document's pages, which cost far more than the pages' work (a rotation-only save of 1,600 pages took 30 s) */
+      if(performance.now()-yieldAt>60){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);yieldAt=performance.now();}
       pg.setRotation(degrees(rotOf(p)));
       if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
       if(clean.js) pg.node.delete(pNm('AA'));
@@ -1063,6 +1124,7 @@ class PdfWriter{
     writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
     if(this.dl) for(const f of PdfWriter.after) await f.call(this,doc,this.dl);
+    dedupeDoc(doc);
     sweepDoc(doc);
     return doc.save({useObjectStreams:true,updateFieldAppearances:false});
   }

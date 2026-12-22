@@ -540,7 +540,8 @@ const Shrink={
       let v=doMemo.get(st);
       if(v===undefined){
         const t=readStream(st);
-        v=t==null?null:t.includes('Do')?[...new Set(csOps(t).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name))]:[];
+        const O=t!=null&&t.includes('Do')?csOps(t):null;/* O.bad: an inline image whose end can't be confirmed, so what follows it is unknown (as unreadable as a stream we can't decode) */
+        v=t==null||O?.bad?null:O?[...new Set(O.filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name))]:[];
         doMemo.set(st,v);
       }
       return v;
@@ -605,7 +606,8 @@ const Shrink={
         const cp=L(f.get(pNm('CharProcs')));
         if(cp instanceof PDFDict) for(const [,c] of cp.entries()){
           const t=readStream(L(c));
-          if(t==null||(t.includes('Do')&&csOps(t).some(o=>o.op==='Do'))) return true;
+          const O=t!=null&&t.includes('Do')?csOps(t):null;
+          if(t==null||(O&&(O.bad||O.some(o=>o.op==='Do')))) return true;
         }
       }
       return false;
@@ -680,7 +682,7 @@ const Shrink={
     let pageForms,pageBytes;
     const formGet=(k,st)=>{
       let e=formOps.get(k);
-      if(e===undefined){const t=readStream(st);e=t==null?null:{ops:csOps(t).filter(o=>keepOps.has(o.op)),len:t.length};formOps.set(k,e);}
+      if(e===undefined){const t=readStream(st),O=t==null?null:csOps(t);e=O==null||O.bad?null:{ops:O.filter(o=>keepOps.has(o.op)),len:t.length};formOps.set(k,e);}
       if(!e) return null;
       if(!pageForms.has(k)){pageForms.add(k);pageBytes+=e.len;if(pageBytes>16e6) return null;}
       return e.ops;
@@ -732,8 +734,12 @@ const Shrink={
         const joined=texts.join('\n');
         if(!joined.includes('Do')) continue;
         R.uu=num(pg.node.get(pNm('UserUnit')))||1;
-        wk=optWalk({ops:csOps(joined).filter(o=>keepOps.has(o.op)),res},R,{depth:24,ops:2000000});
-        if(wk.bad) bad=true;
+        const O=csOps(joined);
+        if(O.bad) bad=true;/* its pictures stay as they are: what is drawn after the misread part is unknown */
+        else{
+          wk=optWalk({ops:O.filter(o=>keepOps.has(o.op)),res},R,{depth:24,ops:2000000});
+          if(wk.bad) bad=true;
+        }
       }
       if(bad){block(res,new Set());continue;}
       for(const [k,u] of wk.uses){if(!allUses.has(k)) allUses.set(k,[]);allUses.get(k).push(...u);}
