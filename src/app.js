@@ -352,7 +352,7 @@ function afterOpen(){
   App.cur=0;
   setZoom(fitZ('auto'),{mode:'auto',keep:false});
   Viewer.build();
-  $('#desk').scrollTo(0,0);
+  $('#desk').scrollTo(deskLeftFor(0)??0,0);
   Inspector.render();
   bus.emit('doc');
 }

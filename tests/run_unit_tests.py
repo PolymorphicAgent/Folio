@@ -1319,6 +1319,7 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
 {const hf={pages:'',start:1,bates:{prefix:'ABC',start:7,digits:4}};
  ok('header and footer text',hfText('Page {page} of {pages}',2,9,hf,'')==='Page 3 of 9'&&hfText('{bates}',0,9,hf,'')==='ABC0007'&&hfText('{bates}',4,9,{...hf,pages:'3-'},'')==='ABC0009'&&hfText('{date}',0,1,hf,'Oct 8, 2026')==='Oct 8, 2026');
  ok('page ranges',hfPages('1-3, 5',9).join()==='0,1,2,4'&&hfPages('',3).join()==='0,1,2'&&hfPages('7-',8).join()==='6,7'&&hfPages('x',3).join()==='');
+ ok('page ranges: spaces and en or em dashes around a dash',hfPages('2 - 5',20).join()==='1,2,3,4'&&hfPages('2–5',20).join()==='1,2,3,4'&&hfPages('1 -3',9).join()==='0,1,2'&&hfPages('7 -',8).join()==='6,7'&&hfPages('2 — 3, 6',9).join()==='1,2,5');
  const P0={w:612,h:792,rot0:0,rot:0,crop:null},a=dispToNative(P0,10,20),b=dispToNative({...P0,rot:90},10,20),c=dispToNative({...P0,crop:{x:50,y:60,w:300,h:400}},10,20);
  ok('points on the page as shown, in page units',a.x===10&&a.y===20&&b.x===20&&b.y===782&&c.x===60&&c.y===80,[a,b,c]);
 }
@@ -1765,6 +1766,7 @@ LATER.push((async()=>{
 {const sec={V:5,R:6,P:-3092,len:256,encMeta:true,O:new Uint8Array([1,2,255]),U:new Uint8Array([0,16]),OE:new Uint8Array(0),UE:new Uint8Array([9]),id0:new Uint8Array([171])},back=secIn(JSON.parse(JSON.stringify(secOut(sec))));
  ok('a file’s security survives JSON (to unlock limits later)',back.R===6&&back.P===-3092&&pdfHex(back.O)==='0102ff'&&pdfHex(back.U)==='0010'&&back.OE.length===0&&pdfHex(back.id0)==='ab'&&back.encMeta===true);}
 ok('print layout: a name per page size, one @page rule each, the scale by dpi within a pixel budget and the author’s low quality',prName(612,792)==='fp6120x7920'&&prRules([[612,792],[792,612],[612,792]])==='@page fp6120x7920{size:612pt 792pt;margin:0}\n@page fp7920x6120{size:792pt 612pt;margin:0}'&&near(prScale(300,612,792,false),300/72)&&near(prScale(300,612,792,true),150/72)&&prScale(300,5000,5000,false)<1.21&&near(prScale(150,595.28,841.89,false),150/72));
+ok('print layout: a smaller pixel budget (phones) lowers the scale of a big page',prScale(300,792,1224,false,16e6)<prScale(300,792,1224,false)&&792*1224*prScale(300,792,1224,false,16e6)**2<=16.78e6&&prScale(300,792,1224,false)===prScale(300,792,1224,false,36e6));
 LATER.push((async()=>{
   const hx=t=>new Uint8Array(t.match(/../g).map(x=>parseInt(x,16)));
   const V6={R:6,V:5,U:hx('f0b378e3ee53c22a5078f3cd81797a0800982bcacc3caffec75845b79c786fd057c0975b480777a24db342a454e165c0'),O:hx('dc92b1c7b31e7878529c38de780c9f8e907a7d92cf3c59b06c14bcded4ff2e9f7317551fdc1f4c118119ae50ca50555c'),

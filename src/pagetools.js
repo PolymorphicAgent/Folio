@@ -21,7 +21,7 @@ function hfPages(r,n){
   const s=String(r||'').trim();
   if(!s||/^all$/i.test(s)) return Array.from({length:n},(_,i)=>i);
   const out=new Set();
-  for(const part of s.split(/[,;\s]+/)){
+  for(const part of s.replace(/\s*[-–—]\s*/g,'-').split(/[,;\s]+/)){
     const m=part.match(/^(\d+)(?:-(\d*))?$/);
     if(!m) continue;
     const a=+m[1],b=m[2]===undefined?a:m[2]===''?n:+m[2];

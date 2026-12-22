@@ -460,6 +460,6 @@ Boot.push(()=>{
     if(!p||e.ctrlKey||e.metaKey||e.altKey||(e.key!=='Delete'&&e.key!=='Backspace')) return;
     e.preventDefault();
     if(!PageSel.has(p.id)) PageSel.set([p.id],p.id);
-    Pages.remove(PageSel.target());
+    if(Pages.remove(PageSel.target())===true) PageClip.refocus(PageSel.list()[0]?.id);
   });
 });
