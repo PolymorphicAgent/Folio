@@ -14549,7 +14549,7 @@ p.save(d+'/v9g-cm.pdf')
       Storage.prototype.setItem=function(){throw new Error('quota');};
       try{r=f.Sigs.add({kind:'sig',url:'data:image/png;base64,AAAA',w:10,h:10,at:Date.now()});}catch(x){err=String(x);}finally{Storage.prototype.setItem=o;}
       return {err,r,n:f.Sigs.all().length-n0,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent.replace(/\s+/g,' ').trim())};});
-    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/too large to keep on this device/.test(k2.toast[0]),k2);
+    ok('when the browser refuses to store a signature, one toast says so, nothing throws and the list is unchanged',k2.err===null&&k2.r===false&&k2.n===0&&k2.toast.length===1&&/storage for Folio is full, so the signature wasn.t kept/.test(k2.toast[0]),k2);
     await e(()=>{__f.Prefs.set('sigs',[]);});
     await q.close();
   }

@@ -10,8 +10,12 @@ Goal: G1 to G6 of the Decisions file (helpers/rv191_fixes_r1.md, "Group G").
 - [x] G6 U1 rows wait for toast / for src.fillable
 - Rows: tests/browser/smoke.js section "v1.9.1 fix round 1, group G" (before group C's anchor), maker tests/browser/mk_r1g.py.
 
+## Done
+Failing-first seen (old src: G1, G2, G3, G4 signed and hybrid rows fail, G5 crashes on Sigs.shrink). Unit 1237, server 64, part 1 640, part 2 935, part 3 596 + the Sigs storage row, changed in place to the new toast (rerun part 3 after).
+Public files by hand: 02 fillable, row Fillable fields; 05 XFA row, nothing fillable; 16 and 17 not fillable, no Forms row, no fill toast.
+
 ## Next
-Failing-first checks, then unit, server, FOLIO_PART=3 (+1, +2).
+Nothing; part 3 rerun for the changed storage-toast row.
 
 ## Gotchas
 - Chrome's canvas PNGs are large: the G5 row's test signature is 60 black strokes (a dense scribble stays over the cap after the 800 px copy).
