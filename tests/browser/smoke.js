@@ -3795,10 +3795,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
       await pCs.waitForFunction(n=>__f.App.pages.length===n&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,np,{timeout:15000});await eCs(()=>Promise.all(__f.App.pages.map(p=>__f.CrInk.load(p))));};
     /* the save's own toast is read as soon as it shows, before the slow file checks: a toast lives 3.4 s (9 s with a note), and older toasts are marked first so they don't count */
     let csToast='';
+    let csSeen=false;
     const saveCs=async(name)=>{await eCs(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.csOld='1';}));
-      const [dl]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);
-      await pCs.waitForFunction(()=>[...document.querySelectorAll('.toast:not([data-cs-old])')].some(t=>/^Saved/.test(t.textContent)),null,{timeout:10000}).catch(()=>{});
-      csToast=await eCs(()=>[...document.querySelectorAll('.toast:not([data-cs-old])')].map(t=>t.textContent).join(' | '));return f;};
+      /* the wait for the toast starts before the click, with the download: a toast that never shows is seen */
+      const [dl,seen]=await Promise.all([pCs.waitForEvent('download',{timeout:30000}),pCs.waitForFunction(()=>{const t=[...document.querySelectorAll('.toast:not([data-cs-old])')].filter(x=>/^Saved/.test(x.textContent));return t.length?t.map(x=>x.textContent).join(' | '):false;},null,{timeout:15000}).then(h=>h.jsonValue(),()=>null),pCs.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);csSeen=seen!=null;
+      csToast=seen??await eCs(()=>[...document.querySelectorAll('.toast:not([data-cs-old])')].map(t=>t.textContent).join(' | '));return f;};
     const ptTxt=pt=>`${pt[0].toFixed(2)} ${pt[1].toFixed(2)} m`,tl=(pt,pg)=>[pg,pt[0]-2,792-pt[1]-2,pt[0]+2,792-pt[1]+2];
     const pxs=['S0','S1','S2','D1','D2'].map(k=>tl(crCs[k].probe,0)).concat([tl(crCs.S3.probe,1)]);/* pages 1 and 2 are unrotated for pdfium's px only on page 1: page 2 is checked by its stroke list */
     const orig=facts(srcCs,{ink:1,cs:1,find:[ptTxt(crCs.S1.p0)],px:pxs.slice(0,5)});
@@ -3811,11 +3812,11 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eCs(()=>{const f=__f,[a,c]=f.App.pages;f.History.push('Erase');f.CrInk.take(a,f.CrInk.peek(a).filter(s=>s.k===1));f.CrInk.take(c,f.CrInk.peek(c));f.Pages.duplicate([a]);});
     await pCs.waitForTimeout(500);
     const f1=await saveCs('crink-erased.pdf'),F1=facts(f1,{cs:1,ink:1,find:[ptTxt(crCs.S1.p0),ptTxt(crCs.S0.p0),ptTxt(crCs.S3.p0)],px:pxs.slice(0,5)});
-    const toastCs=csToast;
+    const toastCs=csToast,seenCs=csSeen;
     const nearCs=(a,b2)=>Math.abs(a[0]-b2[0])<0.05&&Math.abs(a[1]-b2[1])<0.05;
     ok('CS2: page 1 keeps S0, S2 (under its cm) and loses S1; page 2 loses S3; the copy of page 1 lost S1 too',F1.n===3&&F1.ink[0].length===2&&nearCs(F1.ink[0][0][1],crCs.S0.p0)&&nearCs(F1.ink[0][1][1],crCs.S2.p0)&&F1.ink[2].length===0&&F1.ink[1].length===2,F1.ink);
     ok('CS3: S1’s and S3’s coordinates are in no stream of the file (the old content stream is gone), S0’s still are',!F1.found.includes(ptTxt(crCs.S1.p0))&&!F1.found.includes(ptTxt(crCs.S3.p0))&&F1.found.includes(ptTxt(crCs.S0.p0)),F1.found);
-    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&!/picture/.test(toastCs),[F1.px,toastCs]);
+    ok('CS4: pdfium’s render has no ink at S1’s pixel and keeps the others (S0, S2, D1, D2); the text stays text; no picture, no note',F1.px[1][0]>=250&&[0,2,3,4].every(i=>F1.px[i][0]<250)&&/Ink as Chrome saves it/.test(F1.text[0])&&F1.images===0&&seenCs&&/^Saved/.test(toastCs)&&!/picture/.test(toastCs),[F1.px,toastCs,seenCs]);
     const tokCs=(t,o)=>t.split(/\s+/).filter(x=>x===o).length;
     ok('CS5: the saved page’s content is the original with only S1’s path taken out (its m, 47 l, h and f; the marks, q, Q, colors and gs stay)',(()=>{const o=orig.cs[0].join('\n'),n=F1.cs[0].join('\n'),d=x=>tokCs(o,x)-tokCs(n,x);
       return d('m')===1&&d('l')===crCs.S1.n-1&&d('h')===1&&d('f')===1&&tokCs(n,'EMC')===tokCs(o,'EMC')&&tokCs(n,'BMC')===tokCs(o,'BMC')&&tokCs(n,'rg')===tokCs(o,'rg')&&n.includes('/GS1 gs');})(),F1.cs[0].join('').slice(0,300));
@@ -3832,8 +3833,8 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await openCs(srcCs);
     await eCs(()=>{const f=__f,p=f.App.pages[0];f.History.push('Erase');f.CrInk.take(p,f.CrInk.peek(p).filter(s=>s.k===1));f.App.clean.ink[0].k=f.CrInk.peek(p).length;});
     const f3=await saveCs('crink-picture.pdf'),F3=facts(f3,{px:pxs.slice(0,5).map(r=>[0,...r.slice(1)])});
-    const toast3=csToast;
-    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,F3.px]);
+    const toast3=csToast,seen3=csSeen;
+    ok('CS8: when the stroke can’t be found in the content the page is saved as a picture, the note says so and S1 is not in it',F3.images>=1&&seen3&&/saved as a picture/.test(toast3)&&F3.px[1][0]>=250&&[0,2,3,4].every(i=>F3.px[i][0]<250),[F3.images,toast3,seen3,F3.px]);
     await pCs.close();
   }
   /* ----- The user's real files (v1.3.2, S1): the word "Test" in Opera's PDF pen (Chrome's ink) and in Edge's (standard Ink annotations with Popups) ----- */
@@ -11468,7 +11469,8 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
   /* C2: a signed file asks once; Cancel writes nothing; Download keeps the signature; usage rights always go */
   {
     const ps=await v92cOpen('v92c-signed.pdf',2);
-    const doc0=await ps.evaluate(async()=>{await new Promise(r=>setTimeout(r,800));return document.body.innerText;});
+    await ps.waitForSelector('[data-sig]',{timeout:10000}).catch(()=>{});/* the row comes when the signature check is done */
+    const doc0=await ps.evaluate(()=>document.body.innerText);
     await ps.keyboard.press('Control+e');await ps.waitForSelector('.dlg',{timeout:10000});
     const dlg1=await ps.evaluate(()=>({t:document.querySelector('.dlg').textContent,btns:[...document.querySelectorAll('.dlg footer button')].map(x=>x.textContent.trim())}));
     const nod=v92cNoDl(ps);await ps.click('.dlg footer button:has-text("Cancel")');const gotC=await nod;
@@ -11482,7 +11484,9 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
       /This PDF is digitally signed/.test(dlg1.t)&&/can’t stay valid/.test(dlg1.t)&&dlg1.btns.join()==='Cancel,Download'&&gotC===false&&!!r2&&r2.sig.join()==='true'&&r2.perms&&r2.perms.includes('/DocMDP')&&!dlg3&&!!f3,[dlg1,gotC,r2,dlg3,f3]);
     ok('C2: Document info says the file is digitally signed',/Digital signature/.test(doc0)&&/not valid in changed copies/.test(doc0),doc0);
     const pu=await v92cOpen('v92c-ur3.pdf',2);
-    const docU=await pu.evaluate(async()=>{await new Promise(r=>setTimeout(r,800));return document.body.innerText;});
+    await pu.waitForFunction(()=>__f.App.sources.get(__f.App.primary)?.signed!=null,null,{timeout:10000}).catch(()=>{});/* the check has settled (the row would be added in the same turn): only then is its absence an answer */
+    await pu.waitForTimeout(200);
+    const docU=await pu.evaluate(()=>document.body.innerText);
     const fu=await v92cDl(pu,'v92c-ur3-out.pdf'),dlgU=await pu.evaluate(()=>!!document.querySelector('.dlg')),ru=fu&&v92cChk(fu);
     ok('C2: a file with only Reader usage rights downloads without asking, and the download has no UR3 (no Perms left); Document info has no signature row',!!ru&&ru.perms===null&&!dlgU&&!/Digital signature/.test(docU),[ru,dlgU,docU]);
   }
@@ -11940,6 +11944,90 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
     }
   }
 
+  /* ----- v1.9.1 fix round 1, group W: the writer (a failed signature check isn't kept, page labels of unlabelled pages, structure keys of pages that join a tagged base, appearances behind an indirect state dictionary, the note's reasons) ----- */
+  {
+    const v93wPy=path.join(__dirname,'mk_r1w.py'),v93wPg=[],v93wRedD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r1w-fx-'));
+    PYX([v93wPy,'make',D7]);
+    PYX([path.join(__dirname,'mkredact2.py'),'make',v93wRedD],{stdio:['ignore','pipe','pipe']});
+    const v93wI=JSON.parse(fs.readFileSync(path.join(v93wRedD,'v92r.json'),'utf8'));
+    const v93wChk=f=>JSON.parse(PYX([v93wPy,'check',f]).toString());
+    const v93wOpen=async(dir,file,n,block)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});v93wPg.push(q);q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>block&&block.on?r.abort():r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(dir,file));await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});return q;
+    };
+    const v93wIns=async(q,file,at)=>{const b64=fs.readFileSync(path.join(D7,file)).toString('base64'),n0=await q.evaluate(()=>__f.App.pages.length);
+      await q.evaluate(async([b64,at])=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'ins.pdf',{type:'application/pdf'})],at<0?__f.App.pages.length:at);},[b64,at]);
+      await q.waitForFunction(n=>__f.App.pages.length>n,n0,{timeout:20000});};
+    /* the document as Out.build writes it (and, with parts, as Split cuts it), as files to read */
+    const v93wBuild=async(q,name,parts)=>{
+      const r=await q.evaluate(async parts=>{
+        const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+        const r=await __f.Out.build(__f.App.pages,'t');if(!r) return null;
+        const o={main:b64(r.bytes),notes:r.notes};
+        if(parts){const fs=await __f.Out.parts(r.bytes,parts);o.parts=fs.map(f=>b64(f.data));}
+        return o;},parts||null);
+      if(!r) return null;
+      const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.main,'base64'));
+      const ps=(r.parts||[]).map((x,i)=>{const g=path.join(D7,name.replace('.pdf','-part'+i+'.pdf'));fs.writeFileSync(g,Buffer.from(x,'base64'));return g;});
+      return {f,ps,notes:r.notes};
+    };
+    /* W1: a failed first check of the signature isn't kept */
+    {
+      const blk={on:true},q=await v93wOpen(D7,'r1w-signed.pdf',2,blk);
+      await q.waitForTimeout(1200);
+      const s1=await q.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);return {signed:s.signed??null,row:!!document.querySelector('[data-sig]')};});
+      blk.on=false;
+      await q.keyboard.press('Control+e');
+      const asked=await q.waitForSelector('.dlg',{timeout:10000}).then(()=>q.evaluate(()=>document.querySelector('.dlg').textContent),()=>null);
+      if(asked) await q.click('.dlg footer button:has-text("Cancel")');
+      ok('W1: a signature check that failed (the writer library couldn’t load) is not remembered as “not signed”: after it loads, Download asks the signed-file question',s1.signed===null&&!s1.row&&/This PDF is digitally signed/.test(asked||''),[s1,asked]);
+      await q.close();
+    }
+    /* W2: an unlabelled page goes on with the run before it */
+    {
+      const q=await v93wOpen(D7,'r1w-lab.pdf',5);
+      await q.evaluate(()=>__f.Pages.insertBlank(2));await v93wIns(q,'test.pdf',-1);
+      const r=await v93wBuild(q,'r1w-labels.pdf'),R=r&&v93wChk(r.f);
+      ok('W2: a blank page inserted after “ii” and an unlabelled two-page PDF added at the end read iii, 1, 2, 3, 4, 5 in the saved file',!!R&&JSON.stringify(R.labels)==='["i","ii","iii","1","2","3","4","5"]',R&&R.labels);
+      await q.close();
+    }
+    /* W3: pages that aren't the tagged base's own lose their keys into its tree; Split's parts have none */
+    {
+      const q=await v93wOpen(D7,'r1w-struct.pdf',6);
+      await q.evaluate(()=>__f.Pages.duplicate([__f.App.pages[0]]));await v93wIns(q,'r1w-ins.pdf',-1);
+      const n=await q.evaluate(()=>__f.App.pages.length),r=await v93wBuild(q,'r1w-struct-out.pdf',[[0,3],[4,8]]),R=r&&v93wChk(r.f),P=r&&r.ps.map(v93wChk);
+      const own=R&&R.sps.filter(x=>x!==false).sort((a,c)=>a-c);
+      ok('W3: with a tagged base, its six pages keep their /StructParents, and the duplicate and the two inserted pages (and the inserted link) have none; the tree stays',n===9&&!!R&&R.tree&&R.sps.length===9&&JSON.stringify(own)==='[0,1,2,3,4,5]'&&R.sp.every(x=>x===0),[n,R]);
+      ok('W3: the parts of Split have no /StructParents and no /StructParent',!!P&&P.length===2&&P.every(x=>x.sps.every(y=>y===false)&&x.sp.every(y=>y===0)&&!x.tree),P);
+      await q.close();
+    }
+    /* W4: a check box whose appearances sit behind an indirect state dictionary keeps its own streams on every copy */
+    {
+      const q=await v93wOpen(D7,'r1w-cb.pdf',1);
+      for(let i=0;i<3;i++) await q.evaluate(()=>__f.Pages.duplicate([__f.App.pages[0]]));
+      const r=await v93wBuild(q,'r1w-cb-out.pdf'),R=r&&v93wChk(r.f),ids=R&&R.cb.filter(Boolean).flat().map(x=>x.join(' '));
+      ok('W4: after Save the four copies of a check box have eight different appearance streams (On and Off each)',!!R&&R.cb.length===4&&ids.length===8&&new Set(ids).size===8,R&&R.cb);
+      await q.close();
+    }
+    /* W5: the note names why a page became a picture */
+    {
+      const q=await v93wOpen(v93wRedD,'v92r-vert.pdf',2),V=v93wI.v,cx=V.x,top=792-V.top;
+      await q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');p.objs.push({id:'v93wm1',type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0});f.objsChanged(p);},{x:cx-20,w:40,y:top+90,h:20});
+      await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');await q.click('.dlg footer .btn.danger');
+      await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+      await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v93wOld='1';}));
+      await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);
+      await q.waitForFunction(()=>[...document.querySelectorAll('.toast:not([data-v93w-old])')].some(t=>/^Saved/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});
+      const t=await q.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v93w-old])')].map(x=>x.textContent).join(' | '));
+      ok('W5: a page saved as a picture because of a redaction says so, not “edited PDF images”',/a redacted page was saved as a picture/.test(t)&&!/edited PDF images/.test(t),t);
+      await q.close();
+    }
+    for(const q of v93wPg) await q.close().catch(()=>{});
+    fs.rmSync(v93wRedD,{recursive:true,force:true});
+  }
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop3=await b.newPage({viewport:{width:1400,height:900}});dop3.on('pageerror',e=>errs.push(e.message));

@@ -161,7 +161,7 @@ const Flatten={
     w.optSkip||=new Set();
     for(const p of pics){w.optSkip.add(p.ref);w.optSkip.add(p.ref.tag);}
     w.notes.flat={n,keep:kept>0};
-    w.notes.under=w.notes.pictured=w.notes.locked=0;
+    w.notes.under=w.notes.pictured=w.notes.picRed=w.notes.picInk=w.notes.locked=0;
   }
 };
 PdfWriter.after.unshift(function(doc,dl){return Flatten.run(this,doc,dl);});
