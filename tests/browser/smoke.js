@@ -12677,6 +12677,111 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
   await flte(()=>{const p=__f.App.pages[0];delete p.ocr;__f.OcrView.sync();});
   await flt3.close();
 
+  /* ----- v1.9.1 fix round 1, group P: protection (two quick Saves, the file's own limits after an owner's unlock, a signature's /Contents) ----- */
+  {
+  PYX([path.join(__dirname,'mk_r1p.py'),D7,path.join(__dirname,'..')]);
+  fs.writeFileSync(path.join(D7,'v93p-chk.py'),`import pikepdf,json,sys
+f,pw=sys.argv[1],sys.argv[2]
+r={}
+try:
+  pikepdf.open(f,password='');r['openNoPw']=True
+except pikepdf.PasswordError:
+  r['openNoPw']=False
+q=pikepdf.open(f,password=pw)
+r['P']=q.encryption.P if q.is_encrypted else None
+if q.is_encrypted:
+  a=q.allow;r.update(assembly=bool(a.modify_assembly),lo=bool(a.print_lowres),hi=bool(a.print_highres),extract=bool(a.extract),annot=bool(a.modify_annotation),form=bool(a.modify_form),other=bool(a.modify_other))
+try:
+  r['contents']=bytes(q.Root.AcroForm.Fields[0].V.Contents).hex()
+except Exception as e:
+  r['contents']=None
+print(json.dumps(r))
+`);
+  const v93pChk=(f,pw)=>JSON.parse(PYX([path.join(D7,'v93p-chk.py'),f,pw]).toString());
+  const v93pNew=async()=>{const pp=await b.newPage({viewport:{width:1400,height:900}});pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v93pOpen=async(pp,name,pw)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    if(pw){await pp.waitForSelector('.dlg input[type="password"]',{timeout:10000});await pp.fill('.dlg input[type="password"]',pw);await pp.click('.dlg footer .btn.primary');}
+    await pp.waitForFunction(n=>__f.App.docName===n&&__f.App.pages.length===2,name,{timeout:20000});};
+  /* runs start() in the page without waiting for it, answers every dialog with its primary button, and collects the downloads */
+  const v93pGo=async(pp,start,tag)=>{
+    const got=[],on=async d=>{const f=path.join(D7,'v93p-'+tag+'-'+got.length+'.pdf');got.push(f);await d.saveAs(f);};
+    pp.on('download',on);
+    await pp.evaluate(start);
+    for(let i=0;i<40;i++){
+      await pp.waitForTimeout(300);
+      const bt=await pp.$('.dlg footer .btn.primary');
+      if(bt) await bt.click().catch(()=>{});
+      else if(i>5&&!(await pp.evaluate(()=>__f.Out.busy||__f.Out.entering||!!document.querySelector('.dlg')))) break;
+    }
+    await pp.waitForTimeout(800);pp.off('download',on);return got;};
+  const v93pSave=()=>{window.__v93pa=__f.Out.save();};
+  /* P1: two quick downloads of a protected, signed document (the first one's signature check takes time) make one sealed file */
+  const v93pa=await v93pNew();
+  await v93pOpen(v93pa,'r1p-sig.pdf');
+  await v93pa.evaluate(()=>{__f.App.protect={open:true,restrict:false,print:'high',edit:'any',copy:true};__f.App.pw={user:'pw9',owner:'pw9'};});
+  const v93p1=await v93pGo(v93pa,()=>{window.__v93pa=__f.Out.save();setTimeout(()=>{window.__v93pb=__f.Out.save();},100);},'race');
+  const v93p1c=v93p1.map(f=>v93pChk(f,'pw9'));
+  ok('P1: two Saves 100 ms apart on a protected, signed document download exactly one file, and it asks for the password',v93p1.length===1&&v93p1c[0].openNoPw===false,[v93p1.length,v93p1c]);
+  await v93pa.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);s.sigOk=false;});
+  const v93p1b=await v93pGo(v93pa,()=>{window.__v93pa=__f.Out.extract([__f.App.pages[0]]);setTimeout(()=>{window.__v93pb=__f.Out.save();},100);},'race2');
+  const v93p1d=v93p1b.map(f=>v93pChk(f,'pw9'));
+  ok('P1: Extract followed at once by Save downloads exactly one file (the extract), and it asks for the password',v93p1b.length===1&&v93p1d[0].openNoPw===false,[v93p1b.length,v93p1d]);
+  ok('P1: after both, the lock and the entering flag are clear',await v93pa.evaluate(()=>__f.Out.lock==null&&!__f.Out.entering&&!__f.Out.busy));
+  await v93pa.close();
+  /* P2: the file's own limits after the owner's password opened it (AES-128, two passwords) */
+  const v93pb=await v93pNew();
+  await v93pOpen(v93pb,'r1p-lim.pdf','o2');
+  await v93pb.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2s=await v93pb.evaluate(()=>({lock:!!__f.App.protect?.lock,P:__f.App.protect?.P}));
+  const v93p2f=await v93pGo(v93pb,v93pSave,'own');
+  const v93p2c=v93pChk(v93p2f[0],'o2');
+  ok('P2: a file opened with its owner password downloads with its own P (-1028: only page assembly forbidden)',v93p2f.length===1&&v93p2s.P===-1028&&!v93p2s.lock&&v93p2c.P===-1028&&v93p2c.assembly===false&&v93p2c.extract&&v93p2c.annot&&v93p2c.form&&v93p2c.other&&v93p2c.hi,[v93p2s,v93p2c]);
+  await v93pb.click('#pw-st');await v93pb.waitForSelector('.dlg.pw');await v93pb.waitForTimeout(300);
+  const v93p2l=await v93pb.evaluate(()=>{const s=document.querySelector('.dlg.pw select');return s.options[s.selectedIndex].textContent;});
+  ok('P2: the Password dialog shows the changes choice that fits the file (comments, filling in forms and signing), not "any"',/^Comments, filling in forms and signing$/.test(v93p2l),v93p2l);
+  const v93p2u=await v93pb.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return {u:__f.History.undo.length,dirty:!!__f.App.dirty};});
+  await v93pb.click('.dlg.pw footer .btn.primary');await v93pb.waitForSelector('.dlg.pw',{state:'detached'});await v93pb.waitForTimeout(400);
+  const v93p2a=await v93pb.evaluate(()=>({u:__f.History.undo.length,dirty:!!__f.App.dirty,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),P:__f.App.protect.P}));
+  ok('P2: Protect with nothing changed adds no undo step, no unsaved mark and no toast, and keeps the file\u2019s P',v93p2a.u===v93p2u.u&&v93p2a.dirty===v93p2u.dirty&&v93p2a.toast===''&&v93p2a.P===-1028,[v93p2u,v93p2a]);
+  await v93pb.click('#pw-st');await v93pb.waitForSelector('.dlg.pw');await v93pb.waitForTimeout(300);
+  await v93pb.click('.dlg.pw .seg button:has-text("Low quality only")');
+  await v93pb.click('.dlg.pw footer .btn.primary');await v93pb.waitForSelector('.dlg.pw',{state:'detached'});await v93pb.waitForTimeout(400);
+  const v93p2g=await v93pGo(v93pb,v93pSave,'low');
+  const v93p2h=v93pChk(v93p2g[0],'o2');
+  ok('P2: printing changed to low quality then Protect: the download still forbids page assembly',v93p2g.length===1&&v93p2h.assembly===false&&v93p2h.lo===true&&v93p2h.hi===false,v93p2h);
+  await v93pb.close();
+  /* the same file with one password for both, as public file 14 is */
+  const v93pc=await v93pNew();
+  await v93pOpen(v93pc,'r1p-lim1.pdf','pw3');
+  await v93pc.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2i=await v93pGo(v93pc,v93pSave,'one');
+  const v93p2j=v93pChk(v93p2i[0],'pw3');
+  ok('P2: a file whose one password opens it and lifts its limits downloads with its own P (-1028)',v93p2i.length===1&&v93p2j.P===-1028&&v93p2j.assembly===false&&v93p2j.extract,v93p2j);
+  await v93pc.close();
+  /* the lock path (opened with the user password) keeps the flags, and limits kept before v1.9.1 take them from the file */
+  const v93pd=await v93pNew();
+  await v93pOpen(v93pd,'r1p-lim.pdf','u1');
+  await v93pd.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p2k=await v93pd.evaluate(async()=>{
+    const src=__f.App.sources.get(__f.App.primary),kept=__f.App.protect.P;
+    delete __f.App.protect.P;__f.App.pw=null;
+    await __f.Decrypt.of(src);__f.Protect.adopt(src);
+    return {kept,P:__f.App.protect.P,lock:!!__f.App.protect.lock,pw:!!__f.App.pw};});
+  ok('P2: limits restored without flags (kept before v1.9.1) take the file\u2019s own P again',v93p2k.kept===-1028&&v93p2k.P===-1028&&v93p2k.lock&&v93p2k.pw,v93p2k);
+  await v93pd.close();
+  /* P3: a signature's /Contents is not encrypted */
+  const v93pe=await v93pNew();
+  await v93pOpen(v93pe,'r1p-sig256.pdf','u1');
+  await v93pe.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+  const v93p3=await v93pGo(v93pe,v93pSave,'sig');
+  const v93p3c=v93p3.length?v93pChk(v93p3[0],'u1'):null;
+  const v93p3x=Buffer.concat([Buffer.from(Array.from({length:120},(_,i)=>i+1)),Buffer.alloc(120)]).toString('hex');
+  ok('P3: a protected signed file downloads with its signature\u2019s /Contents unencrypted: pikepdf reads the same bytes',v93p3.length===1&&v93p3c.openNoPw===false&&v93p3c.contents===v93p3x,[v93p3.length,v93p3c&&v93p3c.contents&&v93p3c.contents.slice(0,40)]);
+  await v93pe.close();
+  }
+
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys
