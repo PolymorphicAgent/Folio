@@ -9,3 +9,5 @@ Goal: B1-B6 of helpers/rv191_fixes.md.
 Tests: unit cases beside page ranges / print layout; smoke section "v1.9.1 wave 1, group B" before the v1.9.0 feedback.js section.
 Next: confirm rows fail without fixes, run FOLIO_PART=1,2,3.
 Gotcha: scratch file tests/browser/_v191-b.js is never committed.
+
+Done: all six fixed; unit, part 1, 2, 3 pass (CS8 failed twice only when parts ran side by side; passes alone). Nothing left.
