@@ -24,3 +24,5 @@ Goal: R1 to R5 of the wave 2 decisions file. Branch from chore/final-review at b
 - testing.md: tests/browser/mkredact2.py fixtures.
 
 - Redact.markHits is now slower to mark (reads each hit's line first), so older smoke rows that called it without await before Apply (cafe.pdf redact, ZEBRAWORD, '^2') now await it.
+
+- Review: the smoke apply helper v92rApply now waits for the Redacted toast before reading it (it read an earlier toast when run alone). Rows re-proved: with src at bc89fa4, 9 of 12 fail (each item has a failing row); at HEAD 12 pass.
