@@ -379,7 +379,11 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('csOps: an inline image of raw bytes with a high byte after its EI still ends at EI (E1a)',names('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI'+T)==='q cm BI Q BT Tf Td Tj ET');
  ok('csOps: an ASCIIHex inline image ending in >EI (no space) ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI'+T)==='q BI Q BT Tf Td Tj ET');
  ok('csOps: an ASCII85 image ending in ~>EI, with a filter array, ends there (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G /F [/A85 /Fl] ID 9jqo^~>EI'+T)==='q BI Q BT Tf Td Tj ET');
- ok('csOps: a > inside raw data of an unfiltered image is not an end',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET');
+ ok('csOps: a > inside raw data of an unfiltered image is not an end, but PDF.js ends the image at its first EI, so the stream is bad (R5)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID a>EI b EI'+T)==='q BI Q BT Tf Td Tj ET BAD');
+ ok('csOps: an inline image whose EI has no whitespace before it, with text between it and a second image, is bad (R5)',csOps('q 10 0 0 10 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03EI Q BT /F1 12 Tf (marked) Tj ET q BI /W 1 /H 1 /BPC 8 /CS /G ID \x05 EI Q').bad===true);
+ ok('csOps: a plain image with a space before its EI stays good, and so does an ASCIIHex image with its EI right after the >',csOps('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04 EI Q BT (a) Tj ET').bad!==true&&csOps('q BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 80 90>EI Q BT (a) Tj ET').bad!==true);
+ ok('rasterCap: a 600 dpi letter scan is 16 megapixels on a phone and 25 on a desktop (R4)',(()=>{const w=612,h=792,mp=m=>Math.round(rasterCap(w,h,m)**2*w*h/1e6);return mp(true)===16&&mp(false)===25;})());
+ ok('csRunEm: a run without widths spans a glyph and its Tc, Tw (one-byte codes only) and TJ numbers, two bytes a glyph only in an Identity CMap (R3)',(()=>{const r={by:20,fs:20,tc:-10,tw:0,adj:0};return csRunEm(r,true,true)===15&&csRunEm(r,true,false)===30&&csRunEm({...r,tc:0,tw:10},false,false)===30&&csRunEm({...r,tc:0,tw:10},true,true)===10&&csRunEm({by:2,fs:10,tc:0,tw:0,adj:2500},true,true)===4;})());
  ok('csOps: an inline image with no confirmed EI marks the result bad (E1a)',names('q BI /W 2 /H 2 /BPC 8 /CS /G ID \x01\x02\x03\x04'+T)==='q BI BAD'&&names('q BI /W 1 /H 1 ID')==='q BI BAD');
  ok('csOps: an ordinary stream is not bad',csOps('q 1 0 0 1 0 0 cm Q').bad!==true);
  const D=csDictWithout;

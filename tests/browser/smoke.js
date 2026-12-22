@@ -13607,6 +13607,71 @@ print(json.dumps(out))
   ok('E1e: in another text field F3 is left to the browser (Find doesn’t move)',v9e1S5.cur===v9e1S4.cur&&v9e1S5.seen[v9e1S5.seen.length-1]?.[1]===false,v9e1S5);
   await v9e1K.close();
   }
+  /* ----- v1.9.1 fix round 1, group R: redaction (words along a line, a mark whose box changed, the extent of a run without widths) ----- */
+  {
+  const v93rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r1r-fx-')),v93rPy=path.join(__dirname,'mk_r1r.py'),v93rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v93rPy,'make',v93rD],{stdio:['ignore','pipe','pipe']});
+  const v93rI=JSON.parse(fs.readFileSync(path.join(v93rD,'r1r.json'),'utf8'));
+  const v93rChk=(f,spec)=>JSON.parse(PYX([v93rPy,'check',f,JSON.stringify(spec||{})],{stdio:['ignore','pipe','pipe']}).toString());
+  const v93rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v93rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v93rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* a mark in view units (y down) as a Find mark is made: ln = [size, x, y of a point on the baseline], lb = its box */
+  const v93rMark=(q,m)=>q.evaluate(m=>{const f=__f,p=f.App.pages[0];f.History.push('Mark');const o={id:'v93rm'+Math.random().toString(36).slice(2),type:'redact',x:m.x,y:m.y,w:m.w,h:m.h,rot:0};
+    if(m.ln){o.ln=[[0,m.ln[0],(m.ln[1]-m.x)/m.w,(m.ln[2]-m.y)/m.h]];o.lb=[m.x,m.y,m.w,m.h];}if(m.txt) o.txt=m.txt;p.objs.push(o);f.objsChanged(p);return o.id;},m);
+  const v93rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v93rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v93rD,name);await d.saveAs(f);await q.waitForTimeout(200);return f;};
+  const v93rLines=R=>R.text[0].split(/\r?\n/).map(l=>l.split(/\s+/).filter(Boolean));
+  /* R1: a word is taken whole along its line, and no neighbour with it, however the file writes the line */
+  for(const [nm,key,what] of [['r1r-ar-tj.pdf','a','one TJ with word gaps of -240'],['r1r-ar-glyph.pdf','g','one Tj per glyph']]){
+    const q=await v93rOpen(nm),A=v93rI[key],L1=A.lines[0],T0=v93rLines(v93rChk(path.join(v93rD,nm))),w=L1.words[4],base=792-L1.y,sz=A.size;
+    await v93rMark(q,{x:w[0]+(w[1]-w[0])*0.3,w:(w[1]-w[0])*0.4,y:base-0.95*sz,h:1.5*sz,ln:[sz,w[0]+(w[1]-w[0])*0.3,base],txt:w[2]});
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-'+key+'.pdf'),T1=v93rLines(v93rChk(f));
+    const want=T0[0].filter((t,i)=>i!==4);
+    ok('R1 ('+what+', no space glyphs): the marked word is gone, both neighbouring words are whole, and the line below is untouched',T0[0].length===9&&T0[1].length===5&&JSON.stringify(T1[0])===JSON.stringify(want)&&JSON.stringify(T1[1])===JSON.stringify(T0[1]),[T0,T1]);
+    await q.close();
+  }
+  /* R6: the real Find path for Arabic: Find, Mark for redaction, Apply */
+  {
+    const q=await v93rOpen('r1r-ar-tj.pdf'),T0=v93rLines(v93rChk(path.join(v93rD,'r1r-ar-tj.pdf'))),word=[...v93rI.a.lines[0].words[4][2]].reverse().join('');/* PDF.js hands a right-to-left line over in logical order: the word's letters reversed */
+    const m=await q.evaluate(async word=>{const f=__f,F=f.Find;F.open();F.inp.value=word;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();
+      const o=f.App.pages[0].objs.filter(x=>x.type==='redact');F.close();return {n,marks:o.length,ln:!!o[0]?.ln,lb:!!o[0]?.lb,rtl:/[\u0600-\u06FF\uFB50-\uFEFF]/.test(o[0]?.txt||'')};},word);
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-find.pdf'),T1=v93rLines(v93rChk(f));
+    ok('R6: Find for an Arabic word and Mark for redaction make one mark with its line and its box; Apply takes the word, and the neighbours and the line below stay',m.n===1&&m.marks===1&&m.ln&&m.lb&&m.rtl&&JSON.stringify(T1[0])===JSON.stringify(T0[0].filter((t,i)=>i!==4))&&JSON.stringify(T1[1])===JSON.stringify(T0[1]),[m,T0,T1]);
+    await q.close();
+  }
+  /* R2: a mark made from text keeps its line only for the box it was made for */
+  {
+    const L=v93rI.l,x=L.x0+5*L.adv+0.5,w=4*L.adv-1,base=792-L.y[0],sz=L.size,mk={x,w,y:base-0.95*sz,h:2.2*sz,ln:[sz,x,base],txt:'BETA'};
+    const run=async(nm,act)=>{
+      const q=await v93rOpen('r1r-latin.pdf'),id=await v93rMark(q,mk);
+      await q.evaluate(act,id);await v93rApply(q);const f=await v93rSave(q,nm),T=v93rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));await q.close();return T;
+    };
+    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);});
+    ok('R2: a mark made twice as tall takes the text it covers on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
+    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=7;f.objsChanged(p);});
+    ok('R2: a mark moved down by half an em takes every glyph whose centre is under it, on both lines',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
+    const T3=await run('r1r-out-undone.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);f.History.undoNow();});
+    ok('R2: undo back to the original box brings the line test back: the line below stays',T3[0]==='AAAACCCC'&&T3[1]==='DDDDEPSIFFFF',T3);
+  }
+  /* R3: a run without widths and with Tc reaches as far as its glyphs do */
+  {
+    const q=await v93rOpen('r1r-vert-tc.pdf'),V=v93rI.v,cx=V.x,y0=792-(V.top-8*V.step)-5;
+    await v93rMark(q,{x:cx-20,w:40,y:y0,h:30});
+    await v93rApply(q);const f=await v93rSave(q,'r1r-out-vert.pdf'),R=v93rChk(f,{dark:[[0,cx-20,y0,cx+20,y0+30]]});
+    ok('R3: an area mark over the lower glyphs of a column spaced by Tc takes the column out of the file (the page is saved as a picture), and the black box is on the page',R.text[0].replace(/\s/g,'')===''&&R.dark[0]<40,[R.text[0],R.dark]);
+    await q.close();
+  }
+  fs.rmSync(v93rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

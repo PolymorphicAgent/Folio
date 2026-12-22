@@ -92,6 +92,15 @@ function csOps(src){
           }
         }
         if(!found) ops.bad=true;
+        else if(!ahx){/* PDF.js needs no whitespace before EI (findDefaultInlineStreamEnd): where it ends the image first, the operations after it differ from what a viewer reads, so the stream is bad */
+          const pj=/EI(?=[\n\r ])/g;
+          pj.lastIndex=u.e;
+          for(let m;(m=pj.exec(src));){
+            if(m.index+2>=e) break;
+            const f=src.slice(m.index+3,m.index+13).replace(/\0(?!\0)/g,'');
+            if(!/[^\n\r\x20-\x7f]/.test(f)){ops.bad=true;break;}
+          }
+        }
         ops.push({op:'BI',args:[csDict(D)],s:a0,e});i=e;
       }else ops.push({op:t.v,args,s:a0,e:t.e});
       args=[];a0=-1;
@@ -243,6 +252,14 @@ function csBackPoint(walk,firstI){
   }
   return best;
 }
+/* The most pixels a page saved as a picture because of a redaction may have: the phones' canvas limit, as in export and print */
+const rasterCap=(w,h,mobile)=>Math.sqrt((mobile?16e6:25e6)/(w*h));
+/* How many ems the glyphs of a run without widths could span along its line: one em a glyph, plus its Tc (and Tw for a one-byte code), and the TJ numbers.
+   two: a two-byte font; id2: its encoding is an Identity, UCS2 or UTF16 CMap, which is two bytes a glyph for sure (any other code is read as up to as many glyphs as bytes) */
+function csRunEm(rec,two,id2){
+  const fs=Math.abs(rec.fs)||12,n=two&&id2?rec.by/2:rec.by;
+  return Math.max(1,Math.ceil(n*(1+Math.abs(rec.tc||0)/fs+(two?0:Math.abs(rec.tw||0)/fs))+rec.adj/1000));
+}
 const csName=n=>'/'+String(n).replace(/[^\x21-\x7e]|[#()<>[\]{}/%]/g,c=>'#'+c.charCodeAt(0).toString(16).padStart(2,'0'));
 /* ===== Text in content streams (stage 4 part 5b) =====
    Glyphs are placed as the PDF places them: text state (Tc, Tw, Tz, TL, Tf, Ts) is part of the graphics state, Tm and the
@@ -267,7 +284,7 @@ function csText(ops,fontOf){
         const b=s.slice(k,k+step),code=step===2?(b.charCodeAt(0)<<8)|b.charCodeAt(1):b.charCodeAt(0),w0=F.w(code),R=M();
         const adv=(w0*T.fs+T.c+(step===1&&code===32?T.w:0))*T.h;
         const G=(u,w)=>[R[0]*u+R[2]*w+R[4],R[1]*u+R[3]*w+R[5]];/* q: the glyph's box (0.85 em up, 0.25 down), PDF space */
-        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
+        rec.items.push({s:b,ws:F.ws?!!F.ws(code):(step===1&&(code===32||code===160)),adv,x:R[0]*w0/2+R[2]*0.35+R[4],y:R[1]*w0/2+R[3]*0.35+R[5],ox:R[4],oy:R[5],gw:w0*Math.hypot(R[0],R[1]),em:Math.hypot(R[2],R[3]),q:[...G(0,0.85),...G(w0,0.85),...G(0,-0.25),...G(w0,-0.25)]});
         Tm=mmul(Tm,[1,0,0,1,adv,0]);
       }
     }
@@ -630,7 +647,7 @@ Object.assign(PdfWriter.prototype,{
         best={a,S:Math.max(W/Math.hypot(d.C[0],d.C[1]),H/Math.hypot(d.C[2],d.C[3])),lossy:fl.some(x=>/^(DCT|JPX)/.test(x))};
       }
       if(!best||!(best.S>0)) return null;
-      return {S:Math.min(best.S,Math.sqrt(25e6/(p.w*p.h))),lossy:best.lossy};
+      return {S:Math.min(best.S,rasterCap(p.w,p.h,MOBILE)),lossy:best.lossy};
     }catch(e){return null;}
   },
   /* A page's own content, rewritten where Folio changed it: each image taken out (found by where its Do or inline image
@@ -782,27 +799,44 @@ Object.assign(PdfWriter.prototype,{
       const unknownBox=rec=>{
         const d=pLook(ctx,fonts?.get(pNm(rec.fn)),PDFDict),enc=d&&ctx.lookup(d.get(pNm('Encoding'))),t0=d&&pName(d.get(pNm('Subtype')))==='Type0';
         const vert=!!d&&((pName(enc)||'').endsWith('-V')||(enc?.dict?.get&&(ctx.lookup(enc.dict.get(pNm('WMode')))?.asNumber?.()===1)));
-        const n=Math.max(1,Math.ceil(rec.by/(t0?2:1))+rec.adj/1000),R=rec.M;
+        const en=pName(enc)||'',n=csRunEm(rec,t0,/^Identity-[HV]$/.test(en)||/UCS2|UTF16/.test(en)),R=rec.M;
         if(!rec.by) return null;
         const [u0,u1,v0,v1]=vert?[-0.7,0.7,-n-0.1,0.4]:[-0.1,n+0.1,-0.4,1];
         const P=(u,w)=>[R[0]*u+R[2]*w+R[4]-v[0],v[3]-(R[1]*u+R[3]*w+R[5])];
         return [...P(u0,v1),...P(u1,v1),...P(u0,v0),...P(u1,v0)];
       };
-      /* a mark made from right-to-left text: the screen's estimate of where a letter sits drifts along a line, so the glyphs it touches are
-         taken out with their whole words (a space, or a gap of 0.25 em, ends a word); false when the run's spaces can't be known (the page is a picture) */
-      const widen=rec=>{
-        if(!MK.some(k=>k.rtl)) return true;
-        const W=[];let cur=[];
-        const end=()=>{if(cur.length) W.push(cur);cur=[];};
-        for(const it of rec.items){
-          if(it.n!=null){if(Math.abs(it.n)>=250) end();continue;}
-          if(it.ws){end();continue;}
-          cur.push(it);
-        }
-        end();
-        for(const w of W) if(w.some(it=>glyphMarked(it,true,true))){
-          if(rec.F.two&&!rec.F.ws) return false;
-          for(const it of w) it._rx=true;
+      /* a mark made from right-to-left text: the screen's estimate of where a letter sits drifts along a line, so the glyphs it touches are taken out with
+         their whole words, found along the line the mark was made from, whichever operations wrote them. A word ends at a space glyph, or where the gap
+         from a glyph's own width to the next glyph's origin is over 0.15 em (PDF.js starts a new word at 0.102 em, so a word Find found never spans one).
+         false when a touched word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode): the page is a picture. */
+      const widen=recs=>{
+        for(let j=0;j<MQ.length;j++){
+          const ln=MK[j].rtl&&MK[j].ln;
+          if(!ln) continue;
+          const r=ln[0]*Math.PI/180,ux=Math.cos(r),uy=Math.sin(r),G=[];
+          for(const rec of recs){
+            if(!rec.known) continue;
+            for(const it of rec.items){
+              if(it.s==null) continue;
+              const ox=it.ox-v[0],oy=v[3]-it.oy;
+              if(!redOnLine(ln,ox,oy,it.q[2]-it.q[0],-(it.q[3]-it.q[1]))) continue;
+              G.push({it,p:ox*ux+oy*uy,u:rec.F.two&&!rec.F.ws});
+            }
+          }
+          G.sort((a,b)=>a.p-b.p);
+          const W=[];let cur=[],last=null;
+          const end=()=>{if(cur.length) W.push(cur);cur=[];};
+          for(const g of G){
+            if(g.it.ws){end();last=null;continue;}
+            if(last&&g.p-(last.p+last.it.gw)>0.15*last.it.em) end();
+            cur.push(g);last=g;
+          }
+          end();
+          const q0=MQ[j];
+          for(const w of W) if(w.some(g=>quadsHit(nq(g.it.q),q0))){
+            if(w.some(g=>g.u)) return false;
+            for(const g of w) g.it._rx=true;
+          }
         }
         return true;
       };
@@ -810,11 +844,11 @@ Object.assign(PdfWriter.prototype,{
       if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
+      if(MQ.length&&!widen(recs)) return null;
       for(const rec of recs){
         const o=ops[rec.i];
         let t=null;
         if(rec.known){
-          if(MQ.length&&!widen(rec)) return null;
           const pre=new Map(),used=new Set();
           for(const [cid,P] of per) if(P.ops.size===1&&P.ops.has(rec.i)&&rec.fn&&P.n>=Math.max(1,coverCount(covers.find(c=>c.id===cid)))) {const R=await (g2||(g2=new PageOps(this,pg))).inline(inl.get(cid),rec);if(R) pre.set(cid,R);}
           /* a split picture is one glyph: its head and its tail (no picture, 2/1000 em) go together (RV8) */
@@ -1369,7 +1403,7 @@ Object.assign(Redact,{
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
     p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.cut?.has(o)?false:hit(objQuad(o))))
-      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1}:{})}:o);
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1}:{})}:o);
     if(p.src==null) return 0;
     const G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
     let nfl=0;
