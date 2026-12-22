@@ -477,7 +477,7 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('how far a mark reaches into a rectangle (R4)',near(ov[0],20)&&near(ov[1],0.6),ov);
  ok('no overlap, no reach',quadRectOverlap(M(0,5,0,5),[10,10,20,20]).every(v=>v===0));
  const mk=redFromQuads([[10,20,30,20,10,30,30,30]],[{ang:0,size:10,bx:10,by:28}]),ln=redLines(mk);
- ok('a mark keeps its line, and it moves with the mark',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&near(redLines({...mk,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
+ ok('a mark keeps its line for the box it was made for (lb); a moved, resized or turned box has none (R2); a mark with ln and no lb keeps it',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&mk.lb.join()==='10,20,20,10'&&redLines({...mk,x:mk.x+5})[0]===null&&redLines({...mk,h:mk.h*2})[0]===null&&redLines({...mk,rot:5})[0]===null&&redLines({...mk,x:mk.x+0.005})[0]!==null&&near(redLines({...mk,lb:undefined,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
  const it=[{str:'abc',w:30,ux:10,uy:28,asc:0.9,desc:0.2,size:10,ang:0},{str:'xyz',w:30,ux:10,uy:41,asc:0.9,desc:0.2,size:10,ang:0}];
  const q1=[10,19,30,19,10,30,30,30],lo=redLineOf(it,q1),q2=[10,32,30,32,10,43,30,43],lo2=redLineOf(it,q2);
  ok('the line of a found quad is the item it matches (not the one below)',lo&&near(lo.by,28,0.01)&&near(lo.bx,10,0.01)&&lo2&&near(lo2.by,41,0.01)&&redLineOf(it,[10,100,30,100,10,110,30,110])===null,[lo,lo2]);

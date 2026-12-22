@@ -834,7 +834,15 @@ Object.assign(PdfWriter.prototype,{
           }
           end();
           const q0=MQ[j];
-          for(const w of W) if(w.some(g=>quadsHit(nq(g.it.q),q0))){
+          /* a word is the mark's when the mark covers the middle of a glyph of it along the line, or spans half of the word; a neighbour
+             the screen's drifting estimate only grazes stays */
+          const touched=w=>{
+            if(w.some(g=>{const c=g.p+g.it.gw/2;return c>=lo&&c<=hi;})) return true;
+            const a=w[0].p,z=w[w.length-1].p+w[w.length-1].it.gw;
+            return z>a&&(Math.min(hi,z)-Math.max(lo,a))/(z-a)>=0.5;
+          };
+          const pr=[0,2,4,6].map(k=>q0[k]*ux+q0[k+1]*uy),lo=Math.min(...pr),hi=Math.max(...pr);
+          for(const w of W) if(touched(w)){
             if(w.some(g=>g.u)) return false;
             for(const g of w) g.it._rx=true;
           }
