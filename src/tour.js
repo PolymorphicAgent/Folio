@@ -72,12 +72,12 @@ const TOUR_PAGES=[
   {t:'Redact',c:'remove private information for good',i:'Remove private information for good. A black box on top isn’t enough: redaction deletes what’s underneath.',p:'redact',s:[
     'Choose Mark text and drag over the card number below.',
     'Choose Mark area and drag a box over the signature.',
-    'Search for 555 and choose Mark all results to mark both phone numbers.',
-    'Press Apply. When you download the document, what you marked is gone from the file, not just hidden.',
+    'Press Ctrl+F and search for 555, then choose Mark 2 results for redaction to mark both phone numbers.',
+    'Choose Apply redactions. When you download the document, what you marked is gone from the file, not just hidden.',
     'Remove hidden info clears the document’s properties and other things people might not notice.']},
   {t:'OCR',c:'turn scans into text',i:'Turn a scan into text you can select, copy and search.',p:'ocr',s:[
     'The letter below is a picture: try selecting its words. You can’t, yet.',
-    'Open OCR and choose Recognize text for this page. The first time, Folio downloads the English language data.',
+    'Open OCR, choose Recognize text and leave This page picked, then choose Recognize. The first time, Folio downloads the English language data.',
     'Now select and copy the words, or press Ctrl+F: the pelican in the letter can be found too.',
     'Straighten pages levels scans that went in at an angle, like this one. Check doubtful words shows the words OCR wasn’t sure of.']},
   {t:'Export',c:'download, export, and find your work again',i:'Take your work out of Folio, and find it again later.',p:'export',s:[
