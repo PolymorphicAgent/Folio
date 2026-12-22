@@ -351,11 +351,13 @@ function updatePager(){
   $('#pg-of').textContent='of '+n;
   if(document.activeElement!==$('#pg-in')) $('#pg-in').value=n?App.cur+1:'';
   const pv=$('[data-act="prev"]'),nx=$('[data-act="next"]');
-  /* a pager button about to disable under the focus hands it to the other arrow, so the keyboard stays in the pager */
-  if(document.activeElement===pv&&App.cur<=0&&!pv.disabled) (n>1?nx:$('#pg-in')).focus();
-  if(document.activeElement===nx&&App.cur>=n-1&&!nx.disabled) (n>1?pv:$('#pg-in')).focus();
-  pv.disabled=App.cur<=0;
-  nx.disabled=App.cur>=n-1;
+  /* the new states first: what will be enabled is enabled, the focus of a button about to disable goes to the other arrow, then the disabling */
+  const pvOff=App.cur<=0,nxOff=App.cur>=n-1;
+  if(!pvOff) pv.disabled=false;
+  if(!nxOff) nx.disabled=false;
+  if(document.activeElement===pv&&pvOff) (nxOff?$('#pg-in'):nx).focus();
+  if(document.activeElement===nx&&nxOff) (pvOff?$('#pg-in'):pv).focus();
+  pv.disabled=pvOff;nx.disabled=nxOff;
 }
 function setCur(i){
   if(i===App.cur&&$('#pg-in').value==String(i+1)) return;
@@ -374,12 +376,13 @@ function goToPage(i,o={}){
   }
   deskJump(i,y,null,o.smooth);
 }
-/* The desk's scrollLeft that brings page i into view sideways (centred when narrower than the desk, else its left edge); null when part of it is already in view, so a one-column document never moves sideways */
+/* The desk's scrollLeft that brings page i into view sideways (centred when narrower than the desk, else its left edge); null when it is already in view: a page no wider than the desk when wholly in view, a wider one when 40 px of it are (the reader's own sideways scroll stays) */
 function deskLeftFor(i){
   const d=$('#desk'),pg=App.pages[i],v=pg&&Viewer.views.get(pg.id);
   if(!v||!d.clientWidth) return null;
   const l=v.wrap.offsetLeft,w=v.wrap.offsetWidth;
-  if(l+w>d.scrollLeft+40&&l<d.scrollLeft+d.clientWidth-40) return null;/* any real part of it in view: leave the reader's own sideways scroll alone */
+  if(w<=d.clientWidth){if(l>=d.scrollLeft&&l+w<=d.scrollLeft+d.clientWidth) return null;}
+  else if(l+w>d.scrollLeft+40&&l<d.scrollLeft+d.clientWidth-40) return null;/* a wide page with a real part in view: leave the reader's own sideways scroll alone */
   return w<d.clientWidth?l+w/2-d.clientWidth/2:l;
 }
 /* Scroll the desk to top (and left, if given) and make page i current; the scroll isn't taken for the reader's own (Viewer.jump) for a moment */

@@ -433,7 +433,7 @@ const Pop={
     const down=e=>{if(!el.contains(e.target)&&!(exempt&&anchor.contains(e.target))) this.close();};
     document.addEventListener('keydown',key,true);
     setTimeout(()=>{if(this.cur?.el===el) document.addEventListener('pointerdown',down,true);},0);
-    this.cur={el,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
+    this.cur={el,anchor,off:()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',down,true);}};
     el.querySelector('button:not(:disabled),input:not(:disabled)')?.focus({preventScroll:true});
   },
   close(){if(this.cur){this.cur.off();this.cur.el.remove();this.cur=null;}}

@@ -160,7 +160,10 @@ const Dialog={
       /* a menu or popover left open would sit above the dialog (z-index) and share its Escape: close them first, the focus back on the menu's button */
       const mc=Menu.cur;Menu.close();
       if(mc&&mc.at instanceof Element&&mc.at.isConnected&&document.activeElement===document.body) mc.at.focus();
+      /* the same for a popover that holds the focus: its anchor takes it back */
+      const pa=[ToolOpts?.cur,Pop.cur].find(c=>c&&c.el.contains(document.activeElement))?.anchor;
       ToolOpts?.close();if(!Dialog.stack.length) Pop.close();
+      if(pa instanceof Element&&pa.isConnected&&document.activeElement===document.body) pa.focus();
       const me={busy:false,prev:document.activeElement};
       const back=h('div','dlg-back');
       const box=h('div',{class:'dlg'+(wide?' wide':'')+(cls?' '+cls:''),role:'dialog','aria-modal':'true','aria-label':title});

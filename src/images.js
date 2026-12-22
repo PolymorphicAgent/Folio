@@ -279,6 +279,8 @@ function sortable(host,o){
     const st=s={el,id:e.pointerId,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,to:-1,from:[],ghost:null,raf:0,timer:0};
     const onScroll=ev=>{if(ev.target!==o.scroller) st.dirty=true;};
     document.addEventListener('scroll',onScroll,true);
+    const onSize=()=>{st.dirty=true;};/* a resize moves the cards: the cache is read again */
+    window.addEventListener('resize',onSize);
     const stopNow=()=>end(false);Drag.extra.add(stopNow);/* a document switch ends the drag without a drop (Drag.abortAll) */
     const track=()=>{
       st.ghost.style.transform=`translate(${st.x-st.gx}px,${st.y-st.gy}px) rotate(1.5deg)`;
@@ -360,7 +362,7 @@ function sortable(host,o){
     const end=commit=>{
       clearTimeout(st.timer);cancelAnimationFrame(st.raf);
       window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);
-      window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',esc,true);document.removeEventListener('scroll',onScroll,true);
+      window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',esc,true);document.removeEventListener('scroll',onScroll,true);window.removeEventListener('resize',onSize);
       if(st.on){
         st.ghost?.remove();
         if(o.marker) o.marker.style.display='none';
