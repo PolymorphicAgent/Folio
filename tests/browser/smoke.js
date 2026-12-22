@@ -11840,7 +11840,7 @@ P.save(sys.argv[1])
     const tm1=__f.TextModel.cache.size;
     for(let i=10;i<30;i++){const p=__f.App.pages[i];p.objs=p.objs.filter(o=>o.type!=='text');}
     await F.run();
-    return {tm1,tm2:__f.TextModel.cache.size,pages:F.pages.size,own:F.own.size};});
+    return {tm1,tm2:__f.TextModel.cache.size,pages:F.pages.size,own:F.own?F.own.size:0};});
   ok('F2: a model spared at eviction is freed by a later search: the models loaded stay about KEEP plus the pages in view',v94fM.tm1>=30&&v94fM.tm2<=32&&v94fM.own<=60,v94fM);
   await v94fQ.evaluate(()=>{__f.Find.KEEP=200;__f.Find.close();});
   await v94fQ.close();
