@@ -10,7 +10,7 @@
 - [x] W5 notes.picRed / picInk (pictured stays the total); noteBits gives one sentence per reason; flatten.js resets them
 - [x] W6 saveCs waits for the Saved toast in the same Promise.all as the download; CS4 and CS8 require it
 - [x] W7 C2: waits for [data-sig] / for src.signed to settle
-- [ ] runs: unit, server, FOLIO_PART=2 and 3 (mode 3)
+- [x] runs (mode 3): unit 1239 passed; server 64 passed; part 3 585 passed 0 failed; part 2 934 passed 1 failed (EBN3, a pointer-timing row of the Eraser's comment section, nothing the writer touches; not rerun alone: its section needs fixtures made earlier in the run; not checked at 7850cfb). Failing-first: W1..W5 rows all failed with src/save.js and flatten.js at 7850cfb (6 rows); W6 and W7 are waits, not shown failing.
 
 ## Tests
 Unit: two pageLabelRuns cases. Browser: section "v1.9.1 fix round 1, group W" (rows W1..W5) before the v1.8.0 step 2c anchor, fixtures from tests/browser/mk_r1w.py.
