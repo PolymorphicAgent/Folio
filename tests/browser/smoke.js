@@ -11639,7 +11639,8 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
   console.log('v92f: heap MB after the search',v92fS.heap,'pages kept',v92fS.pages,'models',v92fS.tm);
   ok('F1: a search with more than 10,000 hits stops at 10,000: the status reads "10,000+ found" and the list holds 10,000',v92fS.n===10000&&v92fS.txt==='10,000+ found',v92fS);
   ok('F1: Find keeps the text of at most 200 pages, and drops the models it loaded with them',v92fS.pages<=200&&v92fS.tm<=260,v92fS);
-  ok('F1: the JS heap after the search stays under 150 MB',v92fS.heap>0&&v92fS.heap<150,v92fS);
+  if(CHROMIUM) ok('F1: the JS heap after the search stays under 150 MB',v92fS.heap>0&&v92fS.heap<150,v92fS);
+  else if(!skips.includes('Find over a long document: the JS heap (performance.memory is Chromium only)')) skips.push('Find over a long document: the JS heap (performance.memory is Chromium only)');
   const v92fE=await v92fA.evaluate(async()=>{const F=__f.Find,c0=F.cur;F.go(1);await new Promise(r=>setTimeout(r,500));const h=F.hits[F.cur],pg=document.querySelector('.ly-find polygon.cur');
     return {c0,c1:F.cur,txt:F.count.textContent,poly:pg?.getAttribute('points'),q:h.quads[0]};});
   ok('F1: Enter goes to the next hit and paints it where the word is',v92fE.c1===v92fE.c0+1&&!!v92fE.poly&&v92fE.poly.split(/[ ,]/).map(Number).includes(Math.min(...[0,2,4,6].map(i=>v92fE.q[i])))&&v92fE.txt==='10,000+ found',v92fE);
@@ -11686,6 +11687,107 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
     return {a,b:F.count.textContent};});
   ok('F2: with no hit and a page with vertical text left out, the status says so; without that flag it reads No results',v92fV.a==='No results (vertical text isn\'t searched)'&&v92fV.b==='No results',v92fV);
   await v92fL.close();
+  }
+  /* ----- v1.9.1 fix round 1, group F: Find (F1 Enter during a run, F2 a capped rerun, F3 the models other code uses, F4 Mark without reloading, F5 exactly the cap, F6 page count separators) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v93fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+def make(out,n,body):
+    P=pikepdf.Pdf.new()
+    font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+    for i in range(n):
+        pg=P.add_blank_page(page_size=(612,792))
+        pg.Contents=P.make_indirect(Stream(P,body(i).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+    P.save(out)
+# 600 pages, the word on three lines of each; 'kiwi' on page 590 only
+make(sys.argv[1],600,lambda i:''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(700-30*k,i,k) for k in range(3))+('BT /F1 12 Tf 72 300 Td (kiwi alpha beta) Tj ET\n' if i==590 else ''))
+# 1100 pages, one hit each
+make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
+`;
+  const v93fBig=path.join(D7,'v93f-big.pdf'),v93fLong=path.join(D7,'v93f-long.pdf');
+  PYX(['-c',v93fMk,v93fBig,v93fLong],{stdio:['ignore','pipe','pipe']});
+  const v93fOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:60000});
+    await q.waitForTimeout(500);
+    return q;
+  };
+  const v93fAdd=(q,pi,txt)=>q.evaluate(([pi,txt])=>{const p=__f.App.pages[pi],t={id:'v93f'+Math.random().toString(36).slice(2,7),type:'text',text:txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},[pi,txt]);
+  /* F1 and F6: 1,100 pages, a run slowed to about 8 ms a page; Enter after two hits */
+  const v93fL=await v93fOpen(v93fLong,1100);
+  await v93fL.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});/* the run starts at page 301 and wraps, so hits arrive before the current one too */
+  const v93fR=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits,seen=[];
+    F.pageHits=async function(...a){await w(8);return ph.apply(this,a);};
+    F.open();F.inp.value='zebra';F.run();
+    while(F.hits.length<2) await w(10);
+    F.inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    await w(60);
+    const hit=F.hits[F.cur],cur1=F.cur,app1=__f.App.cur,n1=F.hits.length;
+    let same=true,moved=false;const t0=performance.now();
+    while(F.busy&&performance.now()-t0<120000){seen.push(F.count.textContent);if(F.hits[F.cur]!==hit) same=false;await w(25);}
+    F.pageHits=ph;
+    return {hit:F.hits[F.cur]===hit,same,cur1,n1,end:F.hits.length,app1,app2:__f.App.cur,seen:seen.filter(x=>/of 1,\d{3} pages/.test(x)).length,raw:seen.filter(x=>/pages/.test(x)).slice(0,2)};});
+  ok('F1: Enter during a run keeps its hit while more arrive and at the end, and the end of the run does not scroll the view',v93fR.cur1>=1&&v93fR.same&&v93fR.hit&&v93fR.end>v93fR.n1&&v93fR.app1===v93fR.app2,v93fR);
+  ok('F6: the progress says "of 1,100 pages" with a thousands separator',v93fR.seen>0,v93fR);
+  /* F2: a capped list, searched from page 600; edit on the page of the current hit */
+  await v93fL.evaluate(async()=>{__f.Find.close();__f.Find.CAP=5;__f.goToPage(600);await new Promise(r=>setTimeout(r,800));});
+  const v93fC=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),pi=x=>__f.App.pages.indexOf(x.p);
+    F.open();F.inp.value='zebra';F.run();
+    while(F.busy) await w(20);
+    const pg0=F.hits.map(pi);F.go(1);F.go(1);
+    return {pg0,cur:F.cur,pcur:pi(F.hits[F.cur]),capped:F.capped};});
+  await v93fAdd(v93fL,v93fC.pcur,'qq');
+  await v93fL.waitForFunction(()=>!__f.Find.stale&&!__f.Find.busy,null,{timeout:20000});
+  await v93fL.waitForTimeout(600);
+  const v93fD=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    const t0=performance.now();while((F.stale||F.busy)&&performance.now()-t0<20000) await w(50);
+    const pi=x=>__f.App.pages.indexOf(x.p),pg=F.hits.map(pi),pcur=F.hits[F.cur]?pi(F.hits[F.cur]):-1;F.go(1);
+    return {pg,pcur,next:pi(F.hits[F.cur]),capped:F.capped};});
+  ok('F2: a capped search after an edit on the current hit\'s page starts from that page again (not page 1): its current hit stays, and Enter goes to the next one',v93fD.pg.length===5&&v93fD.pg.includes(v93fC.pcur)&&Math.min(...v93fD.pg)>=600&&v93fD.pcur===v93fC.pcur&&v93fD.next===v93fC.pcur+1&&v93fD.capped,{c:v93fC,d:v93fD});
+  /* F5: exactly as many hits as the cap */
+  const v93fE=await v93fL.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),out={};
+    __f.setGroup('redact');
+    for(const cap of [1100,1099]){
+      F.CAP=cap;F.inp.value='zebra';await F.run();
+      out[cap]={txt:F.count.textContent,n:F.hits.length,capped:F.capped,markHidden:F.markBtn.hidden};
+    }
+    F.CAP=10000;F.close();__f.setGroup('edit');
+    return out;});
+  ok('F5: the search caps only when a hit beyond the cap exists: exactly 1,100 hits of 1,100 read "1 of 1,100" and show Mark; a cap of 1,099 reads "1,099+ found" and hides it',!/\+/.test(v93fE[1100].txt)&&v93fE[1100].n===1100&&!v93fE[1100].markHidden&&v93fE[1099].txt==='1,099+ found'&&v93fE[1099].markHidden,v93fE);
+  await v93fL.close();
+  /* F3 and F4: 600 pages, three hits each */
+  const v93fB=await v93fOpen(v93fBig,600);
+  const v93fM=await v93fB.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.KEEP=20;F.open();F.inp.value='kiwi';await F.run();
+    const p=__f.App.pages[590],loaded=!!__f.TextModel.peek(p);
+    return {loaded,n:F.hits.length};});
+  await v93fAdd(v93fB,590,'qq');/* page 590 has an edit now; the view moves away so only the edit protects its model */
+  const v93fM2=await v93fB.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    __f.goToPage(100);await w(800);
+    const v590=__f.Viewer.views.get(__f.App.pages[590].id);v590.canvas=null;v590.visible=false;/* its rendered view is gone, so only the edit protects its model */
+    F.inp.value='zebra';await F.run();
+    return {p590:!!__f.TextModel.peek(__f.App.pages[590]),p500:!!__f.TextModel.peek(__f.App.pages[500]),pages:F.pages.size,tm:__f.TextModel.cache.size};});
+  ok('F3: Find\'s memory limit leaves the model of a page with an edit alone, and still drops the ones it loaded for itself',v93fM.loaded&&v93fM2.p590&&!v93fM2.p500,{v93fM,v93fM2});
+  /* F4: Mark takes the lines the hits brought and loads no models */
+  const v93fK=await v93fB.evaluate(async()=>{
+    const F=__f.Find;F.KEEP=200;F.inp.value='zebra';await F.run();
+    const n=F.hits.length;
+    await __f.Redact.markHits();
+    const marks=[];for(const p of __f.App.pages) for(const o of p.objs) if(o.type==='redact') marks.push(o);
+    return {n,marks:marks.length,withLn:marks.filter(o=>o.ln?.length===o.q.length).length,tm:__f.TextModel.cache.size,pages:F.pages.size};});
+  ok('F4: Mark for redaction on 1,800 hits marks them all, every one with its line, and leaves about 200 text models loaded (the ones on screen aside), not 600',v93fK.n===1800&&v93fK.marks===1800&&v93fK.withLn===1800&&v93fK.tm<=210,/* the pages on screen keep theirs */v93fK);
+  await v93fB.close();
   }
   /* ----- v1.8.0 Download options (step 2b): the optimizer: presets, largest use, forms and matrices, what is left alone, the taint rule ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
