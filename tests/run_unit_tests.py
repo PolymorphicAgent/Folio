@@ -508,6 +508,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('rtlPick: no occurrence is null',rtlPick(row,sp,{r:0,n:1},'\u0644\u0645\u0646')===null&&rtlPick(row,[500,600],{r:0,n:3},hitTxt)===null);
  const bad=row.map(g=>({...g})),bad2=row.map(g=>({...g}));bad[1].str=null;bad2[8].str=null;
  ok('rtlPick: a glyph without ToUnicode inside an occurrence is null (the count then differs too), one outside every occurrence is not',rtlPick(bad,sp,{r:2,n:3},hitTxt)===null&&rtlPick(bad,sp,{r:0,n:3},hitTxt)===null&&sortI(rtlPick(bad2,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
+ const lig=mkG(['\u0627','\u0644\u0623','\u0647'].reverse(),0);/* logical: alef, then one glyph whose ToUnicode is lam + alef-hamza, then heh */
+ ok('rtlPick: a glyph for several letters reads backwards, as PDF.js reverses the whole item (its text has alef-hamza before lam)',sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647'))==='0,1,2'&&rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0644\u0623\u0647')===null);
  ok('rtlPick: glyphs outside the item\u2019s span are not read',rtlPick(row,[85,95],{r:0,n:1},hitTxt)===null&&sortI(rtlPick(row,[75,115],{r:0,n:1},hitTxt))===sortI(word(0,3)));}
 
 // --- Form fields and stamps

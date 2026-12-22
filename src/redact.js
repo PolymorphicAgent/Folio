@@ -231,9 +231,9 @@ function rtlPick(G,span,an,txt){
   sel.forEach((gi,k)=>{
     const t=G[gi].str;
     if(t==null||String(t).includes('\uFFFD')){bad.add(k);return;}
-    const K=rtlSkel(t);
-    S+=K.s;
-    for(let j=0;j<K.s.length;j++) own.push(k);
+    const K=[...rtlSkel(t).s].reverse().join('');/* PDF.js reverses a right-to-left item's whole text, so a glyph that stands for several letters (a ligature) reads backwards too */
+    S+=K;
+    for(let j=0;j<K.length;j++) own.push(k);
   });
   const L=rtlStarts(S,need);
   if(!L.length||(bad.size&&L.length!==an.n)) return null;/* a glyph that can't be read may hide the hit itself */
