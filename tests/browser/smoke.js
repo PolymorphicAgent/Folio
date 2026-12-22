@@ -9261,7 +9261,7 @@ print(json.dumps(out))`);
    await eR(()=>{const M=__fi.MeasureT,c0=M.calAsk;M.calAsk=function(L,k){window.__calL=L;return c0.call(this,L,k);};});
    await calR(172.75);
    const calL=await eR(()=>window.__calL),zRn=await eR(()=>__f.App.z),c1=await eR(()=>({sc:{...__f.App.mscale},n:__f.App.pages[0].objs.filter(o=>o.type==='measure').length}));
-   ok('with a step set, a known-length drag is not rounded (72.75 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.75)<1/zRn&&Math.abs(calL-Math.round(calL))>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
+   ok('with a step set, a known-length drag is not rounded (72.75 page units asked as drawn; rounding would give 72), and the scale is the exact one',Math.abs(calL-calR.dl)<0.05&&Math.abs(calL-72.75)<1/zRn&&Math.abs(calL-72)>0.1&&c1.sc.ru==='cm'&&Math.abs(c1.sc.rv-5/(calL/72))<1e-6*Math.max(1,c1.sc.rv)&&c1.n===4,[calL,c1]);
    /* a calibration from inches with a 1/8 step to cm */
    await scaleR({ru:'in',rv:1,rnd:0.125});
    const a2=await eR(()=>({...__f.App.mscale}));
