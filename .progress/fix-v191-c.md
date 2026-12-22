@@ -13,3 +13,5 @@ Goal: fix C1..C7 of helpers/rv191_fixes.md. Files: objects.js, objpanel.js, imgt
 - [ ] runs: FOLIO_PART=3 etc.
 
 Next: done; part 2 timed out after the forced-dark section (see result).
+
+Independent check: every row fails without its fix (C4 shown alone, since C3 reverted breaks its setup); FOLIO_PART=2 935 passed, FOLIO_PART=3 417 passed, unit ok.
