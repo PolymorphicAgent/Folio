@@ -415,7 +415,7 @@ Object.assign(Dl,{
     /* builds with the dialog open and locked (Check size, and a Download that flattens: the document can't be edited meanwhile,
        and a flatten is refused while text recognition, straightening or another background task runs: a toast says so) */
     const measure=async(o,k,label,checking)=>{
-      if(o.flat){
+      if(o?.flat){
         if(OcrRun.on){toast('Wait for text recognition to finish, or stop it.');return null;}
         if(Busy.n){toast('Wait for the current task to finish.');return null;}
       }
@@ -814,6 +814,8 @@ const Shrink={
       for(const [k,v] of o.entries()){const x=L(v);if(x instanceof PDFNumber) r[k.decodeText()]=x.asNumber();}
       return r;
     };
+    /* a /Decode that maps every component to itself ([0 1], [0 1 0 1 0 1]) changes nothing: as if absent */
+    const idDecode=a=>a instanceof PDFArray&&a.size()>0&&a.size()%2===0&&a.asArray().every((x,i)=>num(x)===i%2);
     const describe=(st,sub)=>{
       const d=st.dict,g=k=>L(d.get(pNm(k)));
       const f=g('Filter'),filter=f==null?[]:f instanceof PDFArray?f.asArray().map(nm):[pName(f)];
@@ -822,7 +824,7 @@ const Shrink={
       if(c instanceof PDFName) cs=pName(c);
       else if(c instanceof PDFArray&&nm(c.asArray()[0])==='ICCBased'){const p=L(c.asArray()[1]);cs={icc:p instanceof PDFStream?num(p.dict.get(pNm('N'))):0};}
       const out={subtype:nm(d.get(pNm('Subtype'))),w:num(d.get(pNm('Width'))),h:num(d.get(pNm('Height'))),bpc:num(d.get(pNm('BitsPerComponent'))),
-        imageMask:g('ImageMask')?.asBoolean?.()===true,mask:d.has(pNm('Mask')),decode:d.has(pNm('Decode')),smaskInData:num(d.get(pNm('SMaskInData')))>0,
+        imageMask:g('ImageMask')?.asBoolean?.()===true,mask:d.has(pNm('Mask')),decode:d.has(pNm('Decode'))&&!idDecode(g('Decode')),smaskInData:num(d.get(pNm('SMaskInData')))>0,
         alternates:d.has(pNm('Alternates')),f:d.has(pNm('F')),cs,filter,parms:parm(d.get(pNm('DecodeParms'))),matte:d.has(pNm('Matte')),
         jpeg:filter.length===1&&filter[0]==='DCTDecode'&&st instanceof PDFRawStream?jpegScan(st.contents):null,smask:null};
       if(!sub){const m=g('SMask');if(m instanceof PDFStream) out.smask=describe(m,true);else if(m!=null&&!(m instanceof PDFName)) out.smask={subtype:'bad'};}
