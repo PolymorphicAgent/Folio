@@ -457,6 +457,27 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('redaction mark keeps its quads relative to the box',m.x===10&&m.y===20&&m.w===20&&m.h===30&&back.every((q,i)=>q.every((v,j)=>near(v,Q[i][j],0.01))),[m,back]);
  const mv={...m,x:m.x+5,w:m.w*2},b2=redQuads(mv);ok('moving or resizing a mark carries its quads',near(b2[0][0],15,0.01)&&near(b2[0][2],55,0.01),b2[0]);
  ok('object outline as a quad',JSON.stringify(objQuad({x:1,y:2,w:3,h:4,rot:0}))==='[1,2,4,2,1,6,4,6]');}
+// --- Redaction: which glyphs a mark takes, the line a mark was made from, fields it reaches (v1.9.1 wave 2, R)
+{const G=[100,0,112,0,100,22,112,22];/* a 12 x 22 glyph box */
+ const M=(x0,x1,y0=-5,y1=30)=>[x0,y0,x1,y0,x0,y1,x1,y1];
+ ok('a mark covering a glyph takes it',redGlyphHit(G,M(90,130)));
+ ok('a mark grazing a glyph by a hair leaves it (R3)',!redGlyphHit(G,M(111.8,140))&&!redGlyphHit(G,M(60,100.2)));
+ ok('a mark over a third of the glyph takes it, under a third leaves it (R3)',redGlyphHit(G,M(60,104.5))&&!redGlyphHit(G,M(60,103.5)));
+ ok('a mark covering the middle takes it even when narrow',redGlyphHit(G,M(105,107)));
+ ok('a mark across only a sliver of the height leaves it',!redGlyphHit(G,M(90,130,21,40)));
+ ok('a turned glyph and mark',redGlyphHit([0,0,0,12,22,0,22,12],[-5,-5,30,-5,-5,30,30,30]));
+ const L=[0,16,100,50];
+ ok('a glyph on the mark’s line, a glyph on the line below (R1)',redOnLine(L,110,50.4,12,0)&&!redOnLine(L,110,67,12,0));
+ ok('a glyph turned another way is not on the line',!redOnLine(L,110,50,0,12)&&redOnLine([90,16,100,50],100,60,0,12));
+ const ov=quadRectOverlap(M(0,50,0,10),[10,9.4,30,30]);
+ ok('how far a mark reaches into a rectangle (R4)',near(ov[0],20)&&near(ov[1],0.6),ov);
+ ok('no overlap, no reach',quadRectOverlap(M(0,5,0,5),[10,10,20,20]).every(v=>v===0));
+ const mk=redFromQuads([[10,20,30,20,10,30,30,30]],[{ang:0,size:10,bx:10,by:28}]),ln=redLines(mk);
+ ok('a mark keeps its line, and it moves with the mark',ln.length===1&&near(ln[0][2],10,0.01)&&near(ln[0][3],28,0.01)&&near(redLines({...mk,x:mk.x+5})[0][2],15,0.01)&&redLines(redFromQuads([[1,1,2,1,1,2,2,2]]))[0]===null,[mk,ln]);
+ const it=[{str:'abc',w:30,ux:10,uy:28,asc:0.9,desc:0.2,size:10,ang:0},{str:'xyz',w:30,ux:10,uy:41,asc:0.9,desc:0.2,size:10,ang:0}];
+ const q1=[10,19,30,19,10,30,30,30],lo=redLineOf(it,q1),q2=[10,32,30,32,10,43,30,43],lo2=redLineOf(it,q2);
+ ok('the line of a found quad is the item it matches (not the one below)',lo&&near(lo.by,28,0.01)&&near(lo.bx,10,0.01)&&lo2&&near(lo2.by,41,0.01)&&redLineOf(it,[10,100,30,100,10,110,30,110])===null,[lo,lo2]);
+ ok('right-to-left text is recognised',RTL_RE.test('\u0627\u0644')&&RTL_RE.test('\ufe91')&&!RTL_RE.test('abc \u4e2d'));}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');

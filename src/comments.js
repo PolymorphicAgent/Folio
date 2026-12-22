@@ -163,7 +163,7 @@ function quadsOf(items,segs,cov){
     }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
   }
   const P=(q,u,v)=>rotVec(u,v,q.ang);
-  return {quads:L.map(q=>[...P(q,q.u0,q.t),...P(q,q.u1,q.t),...P(q,q.u0,q.b),...P(q,q.u1,q.b)]),text:text.replace(/\s+/g,' ').trim()};
+  return {quads:L.map(q=>[...P(q,q.u0,q.t),...P(q,q.u1,q.t),...P(q,q.u0,q.b),...P(q,q.u1,q.b)]),text:text.replace(/\s+/g,' ').trim(),lines:L.map(q=>{const [bx,by]=P(q,q.u0,q.uy);return {ang:q.ang,size:q.size,bx,by};})};
 }
 /* Box of a set of quads; the quads are stored relative to the box's top-left corner */
 function markupBox(quads){
