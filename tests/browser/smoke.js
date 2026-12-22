@@ -13039,7 +13039,7 @@ print(json.dumps(r))
     ok('P1: Out.build and Out.parts stop with “Switching documents stopped the download.” when the lock belongs to another document',bk.r&&bk.r2&&/Switching documents stopped the download\./.test(bk.toast)&&!bk.busy,bk);
     /* Print and the exports don't start while a download is being prepared */
     const en=await q.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.entering=true;
-      await __f.Print.dialog();const a=!!document.querySelector('.dlg');await __fg.Exp.pageImages();const c=!!document.querySelector('.dlg');
+      const nap=()=>new Promise(r=>setTimeout(r,500));await Promise.race([__f.Print.dialog(),nap()]);const a=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();await nap();await Promise.race([__fg.Exp.pageImages(),nap()]);const c=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();
       const t=[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|');__f.Out.entering=false;return {a,c,t};});
     ok('P1: Print and Save pages as images toast “Wait for the current task to finish.” and open nothing while a download is being prepared',!en.a&&!en.c&&/Wait for the current task to finish\./.test(en.t),en);
     await q.close();
