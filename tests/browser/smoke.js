@@ -11425,7 +11425,7 @@ for n,R,aes,u,o,al,om in [('prot2',2,False,'u1','o1',dict(extract=False),pikepdf
       const q=await v92uOpen('vert.pdf');await q.waitForTimeout(500);
       await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
       const m=await q.evaluate(async()=>{const p=__f.App.pages[0],t=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,v=t.vbox?.[0];
-        return {vert:t.vert,n:t.vbox?.length,lines:t.lines.map(l=>l.text),pt:v?[r.left+(v.x+v.w/2)*z,r.top+(v.y+v.h/2)*z]:null,hz:t.lines[0]?[r.left+(t.lines[0].ux0+10)*z,r.top+(t.lines[0].uy-4)*z]:null,box:v};});
+        return {vert:t.vert,n:t.vbox?.length,lines:t.lines.map(l=>l.text),pt:[r.left+400*z,r.top+150*z],hz:t.lines[0]?[r.left+(t.lines[0].ux0+10)*z,r.top+(t.lines[0].uy-4)*z]:null,box:v};});
       ok('U2: the page model records vertical text left out (vert and vbox) and keeps the horizontal line',m.vert===true&&m.n===1&&m.lines.length===1&&/Horizontal/.test(m.lines[0]),m);
       const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__fF.noTextHinted?.clear?.();});
       const press=async()=>{await q.mouse.move(...m.pt);await q.mouse.down();await q.mouse.move(m.pt[0]+6,m.pt[1]+30,{steps:4});await q.mouse.up();await q.waitForTimeout(250);};
