@@ -8,7 +8,7 @@ Goal: R1 to R5 of the wave 2 decisions file. Branch from chore/final-review at b
 - [x] R3 redGlyphHit: centre covered, or a third both ways.
 - [x] R4 annsHit: a field goes only on a 2 pt overlap both ways; Apply's dialog names fields; toast counts them.
 - [x] R5 rasterScale (streams.js) + save.js: a redaction-picture page with a dominant picture is drawn at its pixel size (cap 25 MP), JPEG if DCT/JPX else Flate (canvas._fmt).
-- [ ] full runs: unit, server, FOLIO_PART=1,2,3, mode 5.
+- [x] full runs: unit 64/0, server ok, whole suite mode 3 2105 passed 0 failed, mode 5 2104 passed 0 failed. Mutation proof (fixes removed): 9 of the 12 rows fail.
 
 ## Tests
 - unit block in run_unit_tests.py (after "object outline as a quad").
@@ -22,3 +22,5 @@ Goal: R1 to R5 of the wave 2 decisions file. Branch from chore/final-review at b
 - status.md / pdf-output.md: redaction marks made from text remember their line and take glyphs of that line only; right-to-left marks widen to whole words; a glyph goes when the mark covers its centre or a third of its box both ways; runs with unknown widths count by glyph count x 1 em (vertical for Identity-V) and make the page a picture when a mark touches the extent; a form field goes only on a 2 pt overlap, Apply names them and the toast counts them; a scan redacted into a picture keeps its pixel size (max 25 MP, JPEG for DCT/JPX).
 - decisions.md: the R1 to R5 decisions above.
 - testing.md: tests/browser/mkredact2.py fixtures.
+
+- Redact.markHits is now slower to mark (reads each hit's line first), so older smoke rows that called it without await before Apply (cafe.pdf redact, ZEBRAWORD, '^2') now await it.
