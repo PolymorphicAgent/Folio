@@ -374,12 +374,12 @@ function goToPage(i,o={}){
   }
   deskJump(i,y,null,o.smooth);
 }
-/* The desk's scrollLeft that brings page i into view sideways (centred when narrower than the desk, else its left edge); null when it already is wholly in view, so a one-column document never moves sideways */
+/* The desk's scrollLeft that brings page i into view sideways (centred when narrower than the desk, else its left edge); null when part of it is already in view, so a one-column document never moves sideways */
 function deskLeftFor(i){
   const d=$('#desk'),pg=App.pages[i],v=pg&&Viewer.views.get(pg.id);
   if(!v||!d.clientWidth) return null;
   const l=v.wrap.offsetLeft,w=v.wrap.offsetWidth;
-  if(l>=d.scrollLeft&&l+w<=d.scrollLeft+d.clientWidth) return null;
+  if(l+w>d.scrollLeft+40&&l<d.scrollLeft+d.clientWidth-40) return null;/* any real part of it in view: leave the reader's own sideways scroll alone */
   return w<d.clientWidth?l+w/2-d.clientWidth/2:l;
 }
 /* Scroll the desk to top (and left, if given) and make page i current; the scroll isn't taken for the reader's own (Viewer.jump) for a moment */
