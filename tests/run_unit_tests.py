@@ -1322,6 +1322,12 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('OCR: a page’s tilt is measured from its lines of text (clockwise as seen is positive); a blank page has none',Math.abs(s3-3)<=0.1&&Math.abs(sm2+2)<=0.1&&Math.abs(s0)<0.1&&ocrSkew(new Uint8Array(800*600).fill(255),800,600)===0,[s3,sm2,s0]);
     ok('OCR: Otsu’s threshold falls between ink and paper',ocrOtsu(hs,1000)>=20&&ocrOtsu(hs,1000)<230);
     ok('OCR: language files are recognized (gzip, or a traineddata header)',ocrDataOk(gz)&&ocrDataOk(td)&&!ocrDataOk(zip)&&!ocrDataOk(new Uint8Array(10)));
+    /* v1.9.1 H1c: a gzip file is checked by unzipping it (the fake one has the magic bytes and filler) */
+    LATER.push((async()=>{
+      const zl=require('zlib'),good=new Uint8Array(zl.gzipSync(require('crypto').randomBytes(4000))),cut=good.slice(0,Math.floor(good.length/2)),fake=new Uint8Array(5000).fill(9);fake[0]=31;fake[1]=139;fake[2]=8;
+      const rg=await ocrDataCheck(good),rf=await ocrDataCheck(fake),rt=await ocrDataCheck(td),rz=await ocrDataCheck(new Uint8Array(10)),rc=await ocrDataCheck(cut);
+      ok('OCR: language data is checked before it is kept: a gzip file must unzip (a fake or a cut one is refused); a traineddata header passes as before',rg&&!rf&&!rc&&rt&&!rz,[rg,rf,rc,rt,rz]);
+    })());
   }
   const T0=wmTm(306,396,0,100,50,0.9,0.2),T9=wmTm(306,396,90,100,50,0.9,0.2);
   ok('a watermark line centred on the page, level and turned',[1,0,0,1,256,378.5].every((x,i)=>near(T0[i],x,1e-9))&&[0,1,-1,0,323.5,346].every((x,i)=>near(T9[i],x,1e-9)),[T0,T9]);
