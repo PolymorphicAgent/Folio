@@ -8,7 +8,8 @@ Goal: R1 (rtl marks without an anchor go back to the loose touch), R2 (Find's rt
 - [x] unit cases (run_unit_tests.py, registered in build_harness)
 - [x] browser section "v1.9.1 fix round 2, group R" in smoke.js (before the Page clipboard anchor), fixture tests/browser/mk_r2r.py
 - [x] public file 09 checks, R3 cause
-- [ ] full runs (unit, server, parts 1-3)
+- [x] full runs: unit 1257/0, server 64/0, part 3 664 passed + 1 failed (group T's 'T1: a press into a kept edit, then Esc' timed out under load; passes alone at HEAD on rerun and at 28e94ec), part 1 640/0, part 2 935/0. The three new rows fail at 28e94ec (seen).
+- Next step: none; ready for the merge.
 
 ## Findings / gotchas
 - PDF.js reverses a right-to-left item's whole text, so a glyph whose ToUnicode has several letters (file 09's lam + alef-hamza glyph, 'في' ligature glyph) reads backwards in Find's text: rtlPick reverses each glyph's skeleton. Without it 11 pages of file 09 'األهداف' became pictures.
