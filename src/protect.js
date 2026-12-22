@@ -412,9 +412,9 @@ const Protect={
     if(v==='off'){History.push('Remove password');App.protect=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
     if(v!=='on') return null;
     const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
+    if(lock){st.lock=true;if(P0.P!=null) st.P=P0.P;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
     /* the file's own flags stay while the three choices still give them (they may be ones none of the choices can say) */
-    if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(lock||(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
-    if(lock){st.lock=true;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
+    if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(!lock&&(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
     const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
     const same=strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
     if(strip(st)!==strip(App.protect)){History.push(App.protect?'Change password':'Password');markDirty();}
