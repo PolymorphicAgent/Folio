@@ -362,15 +362,15 @@ const Drag={
       }
       const tgt=pageAtPoint(ev.clientX,ev.clientY);
       if(tgt&&tgt.p!==p){
-        const cur=clientToNative(v,ev.clientX,ev.clientY),ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
+        const ids=new Set(items.map(o=>o.id)),dR=rotOf(p)-rotOf(tgt.p);
         p.objs=p.objs.filter(o=>!ids.has(o.id));
         /* an image taken from the PDF goes in at the bottom of the target page's front zone (it is part of the page's own order there); the rest at the end */
         tgt.p.objs=dropOnto(tgt.p.objs,tgt.p.id,items);
         syncObjs(v);syncObjs(tgt.v);
         p=tgt.p;v=tgt.v;touched.add(p);Sel.page=p.id;
-        /* the offset from the pointer is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
+        /* the offset from the pressed point (at the base positions, before the clamp held anything back) is in the old page's axes: turn it by the difference of the two pages' rotations, and the object with it, so it keeps its place and look on screen; a measurement keeps rot 0 and turns with its new page, so the saved file matches */
         for(const b of base){
-          const o=b.o,[dx,dy]=rotVec(o.x+o.w/2-cur.x,o.y+o.h/2-cur.y,dR);
+          const o=b.o,[dx,dy]=rotVec(b.x+o.w/2-P0.x,b.y+o.h/2-P0.y,dR);
           if(dR&&o.type!=='measure') o.rot=normDeg((o.rot||0)+dR);
           b.x=tgt.x+dx-o.w/2;b.y=tgt.y+dy-o.h/2;o.x=b.x;o.y=b.y;
         }
@@ -537,7 +537,7 @@ function addObjs(p,list,label,opts={}){
   History.push(label);
   const copies=list.map(it=>{
     const o=JSON.parse(JSON.stringify(it));
-    o.id=uid('o');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
+    o.id=uid('o');for(const r of o.ann?.re||[]) r.id=uid('r');delete o.locked;delete o.patch;delete o.ot;if(o.from) delete o.z;/* a copy of a taken-out image is an added one: no stale order */delete o.from;
     return o;
   });
   if(opts.dR){const U=unionAABB(copies);turnGroup(copies,opts.dR,{x:U.x+U.w/2,y:U.y+U.h/2});}
@@ -559,17 +559,24 @@ function clipAssets(items){
 }
 /* objects copied in another document: their images join this one; the PDF's own fonts and links to its pages stay behind */
 function clipIn(list){
-  for(const a of Clip.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
   const pages=new Set(App.pages.map(p=>p.id));
   let left=0;
   const out=list.filter(o=>{if(o.type==='link'&&o.page&&!pages.has(o.page)){left++;return false;}return true;})
     .map(o=>{const c={...o};delete c.pf;delete c.pf0;delete c.pfk;delete c.inl;delete c.inlA;delete c.inlS;return c;});
+  /* a field's name must not be one the document already has (a live field of its own form, or another of your fields), or the saved file would have two fields with one name; the copies of one field keep one name */
+  const taken=fieldNames(),as=new Map();
+  for(const o of out) if(o.type==='field'&&o.name){
+    if(!as.has(o.name)) as.set(o.name,taken.has(o.name)?dupName(o.name,taken):o.name);
+    taken.add(as.get(o.name));o.name=as.get(o.name);
+  }
   if(left) toast(left===1?'A link to a page of the other document was left out.':`${left} links to pages of the other document were left out.`);
   return out;
 }
 /* Paste: at a point of the page (at, native points), else on the visible middle of the page. A paste at the same point as the last one steps down and to the right. mode 'inPlace': at the copied coordinates, on the page they came from */
 function pasteObjs(target,at,mode){
   if(!Clip.items?.length) return;
+  /* the clipboard's images come back whenever they are missing: a cut image is no longer in the document, which may have been closed and reopened since */
+  for(const a of Clip.assets||[]) if(a.blob&&!App.assets.has(a.id)) App.assets.set(a.id,{...a,url:URL.createObjectURL(a.blob)});
   const foreign=!!Clip.doc&&Clip.doc!==App.docId,inPlace=mode==='inPlace';
   let p=inPlace?(!foreign&&App.pages.find(q=>q.id===Clip.page))||App.pages[App.cur]:target||App.pages[App.cur];
   if(!p) return;
@@ -718,7 +725,7 @@ function pageMenu(hit,at){
 }
 
 /* ===== Keyboard ===== */
-const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest?.('#desk');};
+const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||(!!a.closest?.('#desk')&&!a.closest('.cm-pop'));};
 const canEdit=()=>Sel.ids.size>0&&App.tool==='select'&&focusFree()&&!Overlay.custom;
 Keys.bind('mod+z',()=>History.undoNow());
 Keys.bind(['mod+shift+z','mod+y'],()=>History.redoNow());

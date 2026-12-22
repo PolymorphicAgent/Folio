@@ -96,7 +96,8 @@ function noteToast(list){
 }
 /* Natural size from the file's resolution, capped at 60% of the page */
 function natSize(a,p){
-  const d=dispSize(p),dpi=a.dpi>=72&&a.dpi<=1200?a.dpi:96,w=a.w*72/dpi,hh=a.h*72/dpi,k=Math.min(1,d.w*0.6/w,d.h*0.6/hh);
+  /* an SVG is rasterized at 3000 px, so its dpi is above 1200 when it is under 240 px wide: its own size (0.75 pt per px) is exact */
+  const svg=a.dpi>0&&/^Converted from SVG/.test(a.note||''),d=dispSize(p),dpi=svg||(a.dpi>=72&&a.dpi<=1200)?a.dpi:96,w=a.w*72/dpi,hh=a.h*72/dpi,k=Math.min(1,d.w*0.6/w,d.h*0.6/hh);
   return {w:w*k,h:hh*k};
 }
 function viewCenter(p){

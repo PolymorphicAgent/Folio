@@ -12502,6 +12502,163 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     await mxsq.close();
     try{mxsSrv.kill();}catch(e){}await Promise.race([mxsExit,new Promise(r=>setTimeout(r,5000))]);
   }else skips.push(MJNET?'math: the feedback.js row (mode 3 only)':'math: the feedback.js row (no network for MathJax)');
+  /* ----- v1.9.1 wave 1, group C: objects, images and field names (C1 to C7) ----- */
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  {
+    const v9cD=process.argv[2],v9cPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+    const v9cOpen=async name=>{const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+      await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v9cPL,contentType:'text/javascript'}));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fch]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await fch.setFiles(path.join(v9cD,name));await q.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw'),null,{timeout:15000});await q.waitForTimeout(400);return q;};
+    const v9cImg=(q,fill,w,h)=>q.evaluate(async([fill,w,h])=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle=fill;x.fillRect(0,0,w,h);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png'));return __f.Img.adopt(await __f.Img.load(new File([bl],'v9c.png',{type:'image/png'})));},[fill,w,h]);
+    const v9cSaved=q=>q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).then(()=>true,()=>false);
+    let v9cN=0;
+    const v9cSave=async q=>{
+      await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v9cB=[];window.__v9cF=__fg.Save.file;__fg.Save.file=async(bl)=>{window.__v9cB.push(bl);return true;};});
+      await q.evaluate(()=>{__f.Out.save();});
+      for(let i=0;i<60;i++){const d=await q.$('.dlg footer button:has-text("Save anyway")');if(d) await d.click().catch(()=>{});if(await q.evaluate(()=>window.__v9cB.length)) break;await q.waitForTimeout(500);}
+      const b64=await q.evaluate(async()=>{const u=new Uint8Array(await window.__v9cB[0].arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192));__fg.Save.file=window.__v9cF;return btoa(s);});
+      const f=path.join(v9cD,'v9c-'+(++v9cN)+'.pdf');fs.writeFileSync(f,Buffer.from(b64,'base64'));return f;};
+    const v9cPy=(code,f)=>JSON.parse(PYX(['-c','import sys,json,pikepdf\nd=pikepdf.open(sys.argv[1])\n'+code,f]).toString());
+    const v9cFields=f=>v9cPy('out=[]\ndef walk(n,pre):\n if "/T" in n: pre=(pre+"." if pre else "")+str(n.T)\n kids=[k for k in n.get("/Kids",[]) if "/T" in k]\n for k in kids: walk(k,pre)\n if not kids: out.append([pre,str(n.get("/V",""))])\nfor r in d.Root.AcroForm.Fields: walk(r,"")\nprint(json.dumps(out))',f);
+
+    /* C2, C3, C4, C5 and C6 on test.pdf */
+    const v9c=await v9cOpen('test.pdf');
+    const v9cE=(f,a)=>v9c.evaluate(f,a);
+    await v9c.click('#desk',{position:{x:5,y:5}});await v9cE(()=>__f.setZoom(0.4));await v9c.waitForTimeout(600);
+    const v9cA=await v9cImg(v9c,'#cc3333',60,120),v9cB=await v9cImg(v9c,'#3333cc',60,60);
+    /* C2: an object dragged to another page lands where the pointer let go: the grabbed point (175,160 of page 1) at the drop point */
+    const v9cDrag=async(turn,two)=>{
+      await v9cE(([turn,two,a,b2])=>{const f=__f,[p1,p2]=f.App.pages;f.History.push('v9c setup');
+        for(const p of f.App.pages){p.objs=[];}
+        if(turn&&!f.rotOf(p2)) f.Pages.rotate([p2],90);
+        p1.objs=[{id:'v9c1',type:'image',asset:a,x:100,y:100,w:150,h:300,rot:0},...(two?[{id:'v9c2',type:'image',asset:b2,x:270,y:150,w:100,h:100,rot:0}]:[])];
+        f.objsChanged(p1);f.Sel.set(p1.id,two?['v9c1','v9c2']:['v9c1']);f.goToPage(0);},[turn,two,v9cA,v9cB]);
+      await v9c.waitForTimeout(500);
+      const q=await v9cE(()=>{const f=__f,[p1,p2]=f.App.pages,v1=f.viewOf(p1),v2=f.viewOf(p2),a=f.nativeToClient(v1,175,160),c=f.cropOf(p2),t=f.nativeToClient(v2,c.x+c.w/2,c.y+c.h/2);return {a,t};});
+      await v9c.mouse.move(q.a.x,q.a.y);await v9c.mouse.down();await v9c.mouse.move(q.t.x,q.t.y,{steps:25});await v9c.mouse.up();await v9c.waitForTimeout(300);
+      return v9cE(([t])=>{const f=__f,[p1,p2]=f.App.pages,v2=f.viewOf(p2),c=f.cropOf(p2),all=p2.objs.filter(x=>x.id.startsWith('v9c')),o=all.find(x=>x.id==='v9c1');
+        const U=all.length?f.unionAABB(all):null,lo=U&&f.nativeToClient(v2,U.x,U.y),hi=U&&f.nativeToClient(v2,U.x+U.w,U.y+U.h);
+        const g0=o&&f.nativeToClient(v2,o.x+o.w/2,o.y+o.h/2),g=g0&&{x:g0.x,y:g0.y-90*f.App.z};/* the grabbed point sat 90 pt above the object's centre on screen, and the object keeps its look on a turned page */
+        return {on2:all.length,left:p1.objs.length,dx:g?Math.hypot(g.x-t.x,g.y-t.y):null,
+          pointerIn:!!U&&t.x>=Math.min(lo.x,hi.x)-2&&t.x<=Math.max(lo.x,hi.x)+2&&t.y>=Math.min(lo.y,hi.y)-2&&t.y<=Math.max(lo.y,hi.y)+2,
+          inside:!!U&&U.x>=c.x-1&&U.y>=c.y-1&&U.x+U.w<=c.x+c.w+1&&U.y+U.h<=c.y+c.h+1};},[q.t]);
+    };
+    const v9cD1=await v9cDrag(false,false);
+    ok('C2: an object dragged onto the next page lands with the grabbed point under the pointer (within 2 pt)',v9cD1.on2===1&&v9cD1.left===0&&v9cD1.dx!=null&&v9cD1.dx<2*0.4+0.5&&v9cD1.pointerIn,v9cD1);
+    const v9cD2=await v9cDrag(true,true);
+    ok('C2: two objects dragged onto a page turned 90 degrees both land inside it, the grabbed point under the pointer',v9cD2.on2===2&&v9cD2.left===0&&v9cD2.inside&&v9cD2.pointerIn&&v9cD2.dx!=null&&v9cD2.dx<2*0.4+0.5,v9cD2);
+    await v9cE(()=>{const f=__f;f.Pages.rotate([f.App.pages[1]],-90);});
+
+    /* C3: the comment popup's buttons keep their own keys */
+    const v9cNote=await v9cE(()=>{const f=__f,p=f.App.pages[0];f.History.push('v9c note');p.objs=[{id:'v9cn',type:'note',color:'#f5d547',x:300,y:300,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'hello',re:[{id:'v9cr1',by:'T',at:2,txt:'a reply'}]}},
+      {id:'v9cm',type:'note',color:'#f5d547',x:400,y:300,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'other'}}];f.objsChanged(p);f.goToPage(0);f.setTool('select');f.Sel.set(p.id,['v9cn']);return true;});
+    await v9c.waitForTimeout(300);
+    const v9cPop=()=>v9cE(()=>{const f=__f,p=f.App.pages[0];f.setTool('select');f.Sel.set(p.id,['v9cn']);const o=p.objs.find(o=>o.id==='v9cn');if(o) f.CmPop.open(o,p);});
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Close"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Enter');await v9c.waitForTimeout(250);
+    const v9cC3a=await v9cE(()=>({pop:!!document.querySelector('.cm-pop'),n:__f.App.pages[0].objs.length}));
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Close"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Delete');await v9c.waitForTimeout(250);
+    const v9cC3b=await v9cE(()=>({ids:__f.App.pages[0].objs.map(o=>o.id).join()}));
+    await v9cPop();await v9c.waitForSelector('.cm-pop',{timeout:3000}).catch(()=>{});
+    await v9c.focus('.cm-pop button[aria-label="Delete reply"]',{timeout:3000}).catch(()=>{});await v9c.keyboard.press('Tab');await v9c.waitForTimeout(250);
+    const v9cC3c=await v9cE(()=>({lab:document.activeElement?.getAttribute('aria-label')||document.activeElement?.tagName,sel:[...__f.Sel.ids].join(),pop:!!document.querySelector('.cm-pop')}));
+    ok('C3: in a note’s popup, Enter on Close closes it, Delete with the focus on Close leaves the note, and Tab moves off the button (not to another object)',
+      v9cC3a.pop===false&&v9cC3a.n===2&&v9cC3b.ids==='v9cn,v9cm'&&v9cC3c.lab!=='Delete reply'&&v9cC3c.sel==='v9cn'&&v9cC3c.pop,[v9cC3a,v9cC3b,v9cC3c]);
+    await v9c.keyboard.press('Escape');
+
+    /* C4: a pasted comment with a reply saves with unique /NM values */
+    await v9cE(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['v9cn']);f.duplicateSel();});await v9c.waitForTimeout(300);
+    const v9cC4=await v9cE(()=>{const ids=__f.App.pages[0].objs.filter(o=>o.ann?.re?.length).flatMap(o=>o.ann.re.map(r=>r.id));return {ids};});
+    const v9cF4=await v9cSave(v9c);
+    const v9cNM=v9cPy('print(json.dumps([str(a.get("/NM","")) for a in d.pages[0].get("/Annots",[]) if "/NM" in a]))',v9cF4);
+    ok('C4: a duplicated comment with a reply keeps a reply of its own: the saved page’s /NM values are all different',v9cC4.ids.length===2&&new Set(v9cC4.ids).size===2&&v9cNM.length>=4&&new Set(v9cNM).size===v9cNM.length,[v9cC4,v9cNM]);
+
+    /* C5: an SVG narrower than 240 px is placed at its own size (0.75 pt per px) */
+    const v9cSv=await v9cE(async()=>{const f=__f,p=f.App.pages[0];p.objs=[];f.objsChanged(p);
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><rect width="120" height="80" fill="#c33"/></svg>';
+      const a=await f.Img.load(new File([svg],'v9c.svg',{type:'image/svg+xml'}));__fi.placeMany([a],null);
+      const o=p.objs.at(-1);return {w:o.w,h:o.h,dpi:a.dpi};});
+    ok('C5: a 120 by 80 px SVG is placed at 90 by 60 pt',Math.abs(v9cSv.w-90)<0.5&&Math.abs(v9cSv.h-60)<0.5,v9cSv);
+
+    /* C6: a zero or negative Width or Height is refused, and the field shows the old value again */
+    await v9cE(()=>{const f=__f,p=f.App.pages[0],o=p.objs.at(-1);f.Sel.set(p.id,[o.id]);});await v9c.waitForTimeout(400);
+    const v9cW0=await v9cE(()=>__f.App.pages[0].objs.at(-1).w);
+    const v9cInp=async(lab,val)=>{const i=v9c.locator('.objp input[aria-label="'+lab+'"]').first();await i.fill(val);await i.press('Enter');await v9c.waitForTimeout(150);
+      return v9cE(([lab])=>({w:__f.App.pages[0].objs.at(-1).w,h:__f.App.pages[0].objs.at(-1).h,shown:document.querySelector('.objp input[aria-label="'+lab+'"]').value}),[lab]);};
+    const v9cH0=await v9cE(()=>__f.App.pages[0].objs.at(-1).h);
+    const v9cR1=await v9cInp('Width','-4'),v9cR2=await v9cInp('Height','0'),v9cR3=await v9cInp('Width','1in');
+    ok('C6: typing -4 in Width or 0 in Height leaves the object as it was and the field reverts; a good value still works',
+      Math.abs(v9cR1.w-v9cW0)<1e-6&&Math.abs(v9cR2.h-v9cH0)<1e-6&&v9cR1.shown!==''&&v9cR2.shown!==''&&Math.abs(v9cR3.w-72)<1e-6,[v9cW0,v9cH0,v9cR1,v9cR2,v9cR3]);
+    await v9c.close();
+
+    /* C1: cut an image, close the document, reopen it from the library, paste */
+    const v9c1=await v9cOpen('test.pdf');
+    const v9c1E=(f,a)=>v9c1.evaluate(f,a);
+    const v9c1A=await v9cImg(v9c1,'#2a9d4a',60,40);
+    await v9c1E(a=>{const f=__f,p=f.App.pages[0];f.History.push('v9c image');p.objs.push({id:'v9ci',type:'image',asset:a,x:200,y:200,w:120,h:80,rot:0});f.objsChanged(p);f.Sel.set(p.id,['v9ci']);},v9c1A);
+    await v9c1.waitForTimeout(300);await v9cSaved(v9c1);
+    await v9c1.click('#desk',{position:{x:5,y:5}});await v9c1E(()=>{const f=__f,p=f.App.pages[0];f.Sel.set(p.id,['v9ci']);});
+    await v9c1.keyboard.press('Control+x');await v9c1.waitForTimeout(400);
+    const v9cCut=await v9c1E(()=>({n:__f.App.pages[0].objs.length,clip:__f.Clip.items?.length}));
+    await v9c1.waitForTimeout(500);await v9cSaved(v9c1);
+    const v9cId=await v9c1E(()=>__f.App.docId);
+    await v9c1E(async id=>{await __f.Docs.close(id);},v9cId);await v9c1.waitForTimeout(500);
+    await v9c1E(id=>{__f.Lib.open(id);},v9cId);
+    await v9c1.waitForFunction(()=>__f.App.pages.length>0&&!!document.querySelector('#pages .pw'),null,{timeout:20000});await v9c1.waitForTimeout(600);
+    const v9cBefore=await v9c1E(()=>({same:__f.Clip.doc===__f.App.docId,assets:__f.App.assets.size}));
+    await v9c1.click('#desk',{position:{x:5,y:5}});await v9c1.keyboard.press('Control+v');await v9c1.waitForTimeout(600);
+    const v9cC1=await v9c1E(()=>{const o=__f.App.pages[0].objs.find(x=>x.type==='image');return {has:!!o,asset:!!o&&__f.App.assets.has(o.asset),
+      srcs:[...document.querySelectorAll('#desk .ob[data-oid="'+(o?.id||'')+'"] img')].map(i=>!!i.getAttribute('src'))};});
+    const v9cF1=await v9cSave(v9c1);
+    const v9cImgs=v9cPy('print(json.dumps(len(list(d.pages[0].images))))',v9cF1);
+    ok('C1: after a cut image’s document is closed and reopened, pasting draws the image and the download has it',v9cCut.n===0&&v9cBefore.same&&v9cBefore.assets===0&&v9cC1.has&&v9cC1.asset&&v9cC1.srcs.length>0&&v9cC1.srcs.every(x=>x)&&v9cImgs>=1,[v9cCut,v9cBefore,v9cC1,v9cImgs]);
+    await v9c1E(async id=>{await __f.Docs.close(id);await __f.Lib.remove(id);},v9cId).catch(()=>{});
+    await v9c1.close();
+
+    /* C7: a field never enters with a name the saved form already holds */
+    const v9c7=await v9cOpen('form.pdf');
+    const v9c7E=(f,a)=>v9c7.evaluate(f,a);
+    await v9c7E(async()=>{await __f.FormNames.q;});
+    const v9cFld=(name,id)=>({id,type:'field',kind:'text',name,x:330,y:130,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:''});
+    /* the safety net: an object of Folio's named like a live field of the PDF's own form */
+    await v9c7E(o=>{const f=__f,p=f.App.pages[0];f.History.push('v9c field');p.objs.push(o);f.objsChanged(p);f.App.fields[p.src+':name']='Alice';},{...v9cFld('name','v9cf1'),value:'Bob'});
+    const v9cF7a=await v9cSave(v9c7);const v9cL7a=v9cFields(v9cF7a);
+    const v9cNames7a=v9cL7a.map(x=>x[0]);
+    ok('C7: a field of Folio’s named like a live field of the PDF’s own form is saved under another name, so no two fields share one',new Set(v9cNames7a).size===v9cNames7a.length&&v9cNames7a.filter(n=>/^name/.test(n)).length===2&&v9cL7a.some(x=>x[1]==='Alice')&&v9cL7a.some(x=>x[1]==='Bob'),v9cL7a);
+    /* B: the PDF inserted again, its field taken in Forms */
+    await v9c7E(async()=>{const f=__f;f.History.push('v9c clear');f.App.pages[0].objs=f.App.pages[0].objs.filter(o=>o.id!=='v9cf1');f.objsChanged(f.App.pages[0]);delete f.App.fields[f.App.pages[0].src+':name'];
+      const b=await (await fetch('form.pdf')).arrayBuffer();await f.insertPdf(new File([b],'form.pdf',{type:'application/pdf'}),1);});
+    await v9c7.waitForFunction(()=>__f.App.pages.length===2,null,{timeout:15000});await v9c7E(async()=>{await __f.FormNames.q;});await v9c7.waitForTimeout(600);
+    const v9cT=await v9c7E(async()=>{const f=__f,p2=f.App.pages[1],m=await f.FieldModel.get(p2),fl=m.fields.find(x=>x.name==='name');
+      await __fi.FormTake.take({clientX:0,clientY:0,button:0,pointerId:1,pointerType:'mouse',preventDefault(){},stopPropagation(){},target:document.body},p2,fl);
+      const o=p2.objs.find(x=>x.type==='field'&&/^name/.test(x.name));
+      if(o) o.value='Bob';f.App.fields[f.App.pages[0].src+':name']='Alice';f.markDirty();
+      return {taken:o?.name,srcs:[f.App.pages[0].src,p2.src]};});
+    const v9cF7b=await v9cSave(v9c7);const v9cL7b=v9cFields(v9cF7b);const v9cNames7b=v9cL7b.map(x=>x[0]);
+    ok('C7: taking a second source’s field named like the first source’s live field renames the object, and the saved form has two different names with both values',
+      v9cT.taken&&v9cT.taken!=='name'&&new Set(v9cNames7b).size===v9cNames7b.length&&v9cL7b.some(x=>x[1]==='Alice')&&v9cL7b.some(x=>x[1]==='Bob'),[v9cT,v9cL7b]);
+    /* reopened in Folio, the two stay two values */
+    const v9c7r=await v9cOpen(path.basename(v9cF7b));
+    const v9cRe=await v9c7r.evaluate(async()=>{const f=__f,out=[];for(const p of f.App.pages){const m=await f.FieldModel.get(p);for(const x of m?.fields||[]) if(/^name/.test(x.name)) out.push(x.name);}return out;});
+    ok('C7: the saved file reopens with its two name fields apart',new Set(v9cRe).size===2&&v9cRe.length===2,v9cRe);
+    await v9c7r.close();
+    /* A: pasted from another document */
+    const v9c7a=await v9cOpen('test.pdf');
+    await v9c7a.evaluate(async()=>{const f=__f,p=f.App.pages[0];f.History.push('v9c field');p.objs.push({id:'v9cfa',type:'field',kind:'text',name:'name',x:330,y:130,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'Pasted'});f.objsChanged(p);f.Sel.set(p.id,['v9cfa']);f.copySel();});
+    const v9cCopy=await v9c7a.evaluate(()=>({doc:__f.Clip.doc,items:__f.Clip.items.length}));
+    await v9c7a.close();
+    const v9c7b=await v9cOpen('form.pdf');
+    await v9c7b.evaluate(async c=>{await __f.FormNames.q;Object.assign(__f.Clip,{items:c.items,doc:'other-doc',page:null,rot:0,last:null,assets:[]});},{items:[{id:'v9cfa',type:'field',kind:'text',name:'name',x:330,y:230,w:200,h:22,rot:0,bd:'#6B7A99',color:'#000000',value:'Pasted'}]});
+    await v9c7b.evaluate(()=>{const f=__f;f.pasteObjs(f.App.pages[0],null,'inPlace');});await v9c7b.waitForTimeout(300);
+    const v9cPn=await v9c7b.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='field').map(o=>o.name));
+    const v9cF7c=await v9cSave(v9c7b);const v9cL7c=v9cFields(v9cF7c),v9cNames7c=v9cL7c.map(x=>x[0]);
+    ok('C7: a field pasted from another document that is named like a live field of this one is renamed (screen and saved file)',v9cPn.length===1&&v9cPn[0]!=='name'&&new Set(v9cNames7c).size===v9cNames7c.length&&v9cL7c.some(x=>x[1]==='Pasted'),[v9cPn,v9cL7c,v9cCopy]);
+    await v9c7b.close();await v9c7.close();
+  }
   /* ----- Stage 8 part 2: feedback (the home pane, the shortcut sheet, Report this, the preview, Copy, Download, the draft) ----- */
   for(const c of b.contexts()) await c.close();
   const p80=await b.newPage({viewport:{width:1400,height:900}});

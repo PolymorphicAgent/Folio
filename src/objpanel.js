@@ -101,8 +101,8 @@ const ObjPanel={
     if(T.geo) return h('div','objp',T.geo(o,p,lk),T.panel?.(o,p,lk)||null,T.fixed?null:this.alignSec([o],lk),this.arrangeSec(lk));
     const fx=this.num('X',Units.u,()=>dispAABB(o,p).x,v=>this.edit(p,'Move',()=>moveDisp(o,p,v-dispAABB(o,p).x,0)),lenStep,F,parseLen,lk);
     const fy=this.num('Y',Units.u,()=>dispAABB(o,p).y,v=>this.edit(p,'Move',()=>moveDisp(o,p,0,v-dispAABB(o,p).y)),lenStep,F,parseLen,lk);
-    const fw=this.num('Width',Units.u,()=>o.w,v=>this.edit(p,'Resize',()=>T.setW?T.setW(o,p,v):this.resize(o,p,'w',v)),lenStep,F,parseLen,lk);
-    const fh=this.num('Height',Units.u,()=>o.h,v=>this.edit(p,'Resize',()=>this.resize(o,p,'h',v)),lenStep,F,parseLen,lk||T.autoH);
+    const fw=this.num('Width',Units.u,()=>o.w,v=>{if(v>0) this.edit(p,'Resize',()=>T.setW?T.setW(o,p,v):this.resize(o,p,'w',v));},lenStep,F,parseLen,lk);
+    const fh=this.num('Height',Units.u,()=>o.h,v=>{if(v>0) this.edit(p,'Resize',()=>this.resize(o,p,'h',v));},lenStep,F,parseLen,lk||T.autoH);
     const fr=this.num('Rotation','°',()=>normDeg((o.rot||0)+rotOf(p)),v=>this.edit(p,'Rotate',()=>{o.rot=normDeg(v-rotOf(p));}),()=>1,v=>String(Math.round(v*10)/10),parseNum,lk);
     const chain=h('button',{type:'button',class:'ib sm chain','aria-pressed':String(this.keep),title:'Keep proportions','aria-label':'Keep proportions',html:icon(this.keep?'link':'unlink','i s')});
     if(T.autoH) chain.style.visibility='hidden';

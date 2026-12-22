@@ -4,6 +4,13 @@
    pages), selected and moving with the drag like the fields you make. Its widgets are left out of the page image and of
    saved files through App.clean.gone, as deleted comments are; undo brings them back. A duplicated page's copy gets a
    name of its own (name_2), so it keeps its own value. */
+/* Does a field of the PDF from another source than src, and still live, have this name? Taking one of a second source's fields must not keep a name the first source's field holds */
+function otherLive(name,src){
+  const L=FormNames.pdf.has(name)?FormNames.ids.get(name):null;
+  if(!L?.length) return false;
+  const G=goneIds();
+  return L.some(id=>!G.has(id)&&!id.startsWith(src+':'));
+}
 const FormTake={
   busy:false,hinted:false,
   /* The widgets of a field, [{q (page), g (FieldModel entry)}], skipping ones already taken; null while a page's model isn't loaded */
@@ -53,7 +60,7 @@ const FormTake={
       let mine=null;
       for(const {q,g} of L){
         const ns=q.fdup||'';
-        if(!as.has(ns)){const n=ns?dupName(name,taken):name;as.set(ns,n);taken.add(n);}
+        if(!as.has(ns)){const n=ns||otherLive(name,src)?dupName(name,taken):name;as.set(ns,n);taken.add(n);}
         const o=this.obj(q,g,as.get(ns));
         q.objs.push(o);pages.add(q);
         if(q===p&&g===f) mine=o;
