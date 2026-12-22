@@ -11031,6 +11031,153 @@ print(json.dumps({'first':z.namelist()[:2],'bad':z.testzip(),'stored':all(i.comp
     const msg=async x=>{try{await __f.Backup.read(x);return 'read';}catch(e){return e.message;}};
     return {n:B.M.documents.length,pages:st.snap.pages.length,tour:!!B.tour,notBk:await msg(new File([__f.zipStore([{name:'notes.txt',data:new TextEncoder().encode('hi')}])],'x.zip')),notZip:await msg(new File([new Uint8Array(100)],'y.zip'))};});
   ok('a backup unzipped and zipped again (compressed, in a folder) still reads; a zip without Folio’s manifest, or a file that isn’t a zip, is refused with a message',rz52.n===2&&rz52.pages>0&&rz52.tour&&/isn’t a Folio backup/.test(rz52.notBk)&&/isn’t a zip/.test(rz52.notZip),rz52);
+  /* ----- v1.9.1 wave 2, group W: the writer (W1 a moved picture of the PDF keeps its own stream, W2 duplicated pages share their pictures and fonts, W3 a long document saves in seconds, W4 Download options and a stream that can't be read) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v92wMk=String.raw`import sys,zlib,io,os,random,base64,pikepdf
+from PIL import Image
+from pikepdf import Dictionary,Name,Stream,Array
+random.seed(7)
+def img_flate1(P):
+    raw=b''.join(bytes([0xF0 if (y//8)%2 else 0x0F]*50) for y in range(400))
+    s=Stream(P,zlib.compress(raw));s['/Type']=Name.XObject;s['/Subtype']=Name.Image;s['/Width']=400;s['/Height']=400;s['/BitsPerComponent']=1;s['/ColorSpace']=Name.DeviceGray;s['/Filter']=Name.FlateDecode
+    return P.make_indirect(s)
+def img_dct(P,w,h,q=80):
+    im=Image.frombytes('RGB',(w,h),os.urandom(w*h*3));b=io.BytesIO();im.save(b,'JPEG',quality=q)
+    s=Stream(P,b.getvalue());s['/Type']=Name.XObject;s['/Subtype']=Name.Image;s['/Width']=w;s['/Height']=h;s['/BitsPerComponent']=8;s['/ColorSpace']=Name.DeviceRGB;s['/Filter']=Name.DCTDecode
+    return P.make_indirect(s)
+font=lambda P:P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+a,bb,c,d=sys.argv[1:5]
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,b'q 150 0 0 150 72 142 cm /Im1 Do Q'));pg.Resources=Dictionary(XObject=Dictionary(Im1=img_flate1(P)))
+pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,b'q 200 0 0 133 300 360 cm /Im2 Do Q'));pg.Resources=Dictionary(XObject=Dictionary(Im2=img_dct(P,300,200)))
+P.save(a)
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792))
+pg.Contents=P.make_indirect(Stream(P,b'q 240 0 0 180 72 500 cm /Im3 Do Q BT /F1 20 Tf 72 400 Td (Copy me) Tj ET'))
+pg.Resources=Dictionary(XObject=Dictionary(Im3=img_dct(P,400,300)),Font=Dictionary(F1=font(P)))
+w=P.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Tx,T=pikepdf.String('tf1'),Rect=Array([72,300,272,330]),F=4,P=pg.obj,DA=pikepdf.String('/Helv 12 Tf 0 g'),V=pikepdf.String('')))
+pg.Annots=Array([w]);P.Root.AcroForm=Dictionary(Fields=Array([w]),DA=pikepdf.String('/Helv 12 Tf 0 g'),DR=Dictionary(Font=Dictionary(Helv=font(P))))
+P.save(bb)
+P=pikepdf.Pdf.new()
+pg=P.add_blank_page(page_size=(612,792))
+big=Stream(P,zlib.compress(b''.join((bytes([0,0,0]*2+[255,255,255]*2)*200) if (y//2)%2==0 else (bytes([255,255,255]*2+[0,0,0]*2)*200) for y in range(800))));big['/Type']=Name.XObject;big['/Subtype']=Name.Image;big['/Width']=800;big['/Height']=800;big['/BitsPerComponent']=8;big['/ColorSpace']=Name.DeviceRGB;big['/Filter']=Name.FlateDecode
+body=b'q 100 0 0 100 72 650 cm /Im1 Do Q q 20 0 0 20 72 600 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /A85 ID '+base64.a85encode(bytes([1,2,3,4]))+b'~>\nEI\x00 Q q 400 0 0 400 100 100 cm /Im1 Do Q'
+pg.Contents=P.make_indirect(Stream(P,body));pg.Resources=Dictionary(XObject=Dictionary(Im1=P.make_indirect(big)))
+P.save(c)
+P=pikepdf.Pdf.new();f=font(P)
+for i in range(1600):
+    pg=P.add_blank_page(page_size=(612,792));pg.Contents=P.make_indirect(Stream(P,('BT /F1 24 Tf 72 400 Td (Page number %d) Tj ET'%(i+1)).encode()));pg.Resources=Dictionary(Font=Dictionary(F1=f))
+P.save(d)
+`,v92wRd=String.raw`import sys,json,hashlib,pikepdf,pypdfium2 as pd
+f=sys.argv[1];only=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 and sys.argv[2] else None
+P=pikepdf.open(f);D=pd.PdfDocument(f);out=[]
+def imgs(pg):
+    r=[]
+    xo=pg.Resources.get('/XObject') if '/Resources' in pg else None
+    if xo is not None:
+        for k,x in xo.items():
+            if x.get('/Subtype')=='/Image':
+                r.append({'n':str(k),'og':list(x.objgen),'f':str(x.get('/Filter')),'cs':str(x.get('/ColorSpace')),'bpc':int(x.get('/BitsPerComponent',0)),'w':int(x.Width),'h':int(x.Height),'sha':hashlib.sha1(x.read_raw_bytes()).hexdigest()})
+    return r
+for i,pg in enumerate(P.pages):
+    if only is not None and i not in only:
+        continue
+    im=D[i].render(scale=1).to_pil().convert('L')
+    bb=im.point(lambda v:255 if v<250 else 0).getbbox()
+    an=[(str(a.get('/Subtype')),list(a.objgen)) for a in (pg.get('/Annots') or [])]
+    out.append({'imgs':imgs(pg),'bbox':bb,'annots':an,'rot':int(pg.get('/Rotate',0)),'text':D[i].get_textpage().get_text_range(),'thumb':list(im.resize((24,24)).getdata())})
+print(json.dumps(out))
+`;
+  const v92wFiles=['a','b','c','d'].map(k=>path.join(D7,'v92w-'+k+'.pdf'));
+  PYX(['-c',v92wMk,...v92wFiles],{stdio:['ignore','pipe','pipe']});
+  const v92wRead=(f,only)=>JSON.parse(PYX(['-c',v92wRd,f,only||''],{stdio:['ignore','pipe','pipe']}).toString());
+  const v92wSrc=v92wRead(v92wFiles[0]);
+  const v92wOpen=async(file,n)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});
+    q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [fcq]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await fcq.setFiles(file);await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:120000});
+    await q.waitForTimeout(600);
+    return q;
+  };
+  /* the writer's bytes of the document as it is now, into a file; ms: how long the build took */
+  const v92wBuild=async(q,name)=>{
+    const r=await q.evaluate(async()=>{const t0=performance.now(),r=await __f.Out.build(__f.App.pages,'Saving'),ms=performance.now()-t0;let s='';const u=r.bytes;for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return {b64:btoa(s),ms};});
+    const f=path.join(D7,name);fs.writeFileSync(f,Buffer.from(r.b64,'base64'));return {f,ms:r.ms,size:fs.statSync(f).size};
+  };
+  const v92wSave=async(q,name)=>{const [dl]=await Promise.all([q.waitForEvent('download',{timeout:60000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);await q.waitForTimeout(200);return f;};
+  /* W1: a PDF picture taken out, then nudged, turned, resized; the page's own stream comes back each time */
+  const v92wQ=await v92wOpen(v92wFiles[0],2);
+  await v92wQ.evaluate(async()=>{const f=__f;for(const p of f.App.pages){const m=await f.ImgModel.get(p),g=m.imgs[0];await f.ImgEdit.takeObj(p,g,m,()=>f.History.push('Edit image'));}f.markDirty();});
+  const v92wBox=()=>v92wQ.evaluate(()=>__f.App.pages.map(p=>{const o=p.objs.find(x=>x.type==='image');return {x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot,own:o.asset===o.from.asset};}));
+  const v92wExp=o=>{const cx=o.x+o.w/2,cy=o.y+o.h/2,t=(o.rot%180===90),w=t?o.h:o.w,h=t?o.w:o.h;return [cx-w/2,cy-h/2,cx+w/2,cy+h/2];};
+  const v92wBb=(r,o)=>{const e=v92wExp(o);return !!r.bbox&&r.bbox.every((v,k)=>Math.abs(v-e[k])<=2.5);};
+  const v92wUniq=r=>[...new Map(r.imgs.map(i=>[i.og.join(' '),i])).values()];/* one picture object, possibly under two names */
+  const v92wSame=(r,s)=>v92wUniq(r).length===1&&r.imgs[0].sha===s.imgs[0].sha&&r.imgs[0].f===s.imgs[0].f&&r.imgs[0].cs===s.imgs[0].cs&&r.imgs[0].bpc===s.imgs[0].bpc&&r.imgs[0].w===s.imgs[0].w;
+  const v92wStep=async(label,fn,name)=>{
+    await v92wQ.evaluate(([fn,label])=>{const f=__f;f.History.push(label);for(const p of f.App.pages){const o=p.objs.find(x=>x.type==='image');new Function('o',fn)(o);f.objsChanged(p);}},[fn,label]);
+    const bd=await v92wBuild(v92wQ,name),R=v92wRead(bd.f),B=await v92wBox();
+    return {R,B};
+  };
+  let v92wS=await v92wStep('Nudge','o.x+=2;o.y+=2;','v92w-a1.pdf');
+  ok('W1: the 1-bit Flate scan and the DCT photo, each nudged 2 pt, are the original streams (same filter, colour space, bit depth and bytes), one picture each, and pdfium draws them where the screen shows them',
+    v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1]),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  v92wS=await v92wStep('Turn','o.rot=90;','v92w-a2.pdf');
+  ok('W1: turned a quarter, both are still the original streams, drawn turned',v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1])&&v92wS.B.every(o=>o.rot===90),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  v92wS=await v92wStep('Resize','o.w=o.w*1.5;o.h=o.h*0.8;o.x-=20;','v92w-a3.pdf');
+  ok('W1: resized, both are still the original streams, drawn at the new size',v92wSame(v92wS.R[0],v92wSrc[0])&&v92wSame(v92wS.R[1],v92wSrc[1])&&v92wBb(v92wS.R[0],v92wS.B[0])&&v92wBb(v92wS.R[1],v92wS.B[1]),[v92wS.R.map(r=>[r.imgs,r.bbox]),v92wS.B]);
+  /* a changed picture (Edit image's new pixels) is written as the new pixels */
+  await v92wQ.evaluate(async()=>{const f=__f;f.History.push('New pixels');const c=document.createElement('canvas');c.width=30;c.height=20;const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,30,20);
+    const bl=await new Promise(r=>c.toBlob(r,'image/png')),a=f.Img.adopt(await f.Img.load(new File([bl],'red.png',{type:'image/png'})));
+    for(const p of f.App.pages){const o=p.objs.find(x=>x.type==='image');o.asset=a;f.objsChanged(p);}});
+  const v92wNp=v92wRead((await v92wBuild(v92wQ,'v92w-a4.pdf')).f);
+  ok('W1: a picture whose pixels were replaced still writes the new pixels (not the original stream)',v92wNp.every((r,i)=>v92wUniq(r).length===1&&r.imgs[0].sha!==v92wSrc[i].imgs[0].sha),v92wNp.map(r=>r.imgs));
+  /* undo back to the start: the pictures are in place, as before */
+  await v92wQ.evaluate(()=>{const f=__f;while(f.App.pages.some(p=>p.hid?.length)&&f.History.undo.length) f.History.undoNow();});
+  const v92wUn=v92wRead((await v92wBuild(v92wQ,'v92w-a5.pdf')).f);
+  ok('W1: undone back to the start, the pictures are the original streams in place',v92wSame(v92wUn[0],v92wSrc[0])&&v92wSame(v92wUn[1],v92wSrc[1])&&v92wUn[0].bbox.every((v,k)=>Math.abs(v-v92wSrc[0].bbox[k])<=1.5),[v92wUn.map(r=>[r.imgs,r.bbox]),v92wSrc.map(r=>r.bbox)]);
+  await v92wQ.close();
+  /* W2: a page with a photo, a font and a field, duplicated three times */
+  const v92wB=await v92wOpen(v92wFiles[1],1);
+  const v92wOne=await v92wBuild(v92wB,'v92w-b1.pdf'),v92wR1=v92wRead(v92wOne.f);
+  await v92wB.evaluate(()=>{const f=__f,p=f.App.pages[0];for(let k=0;k<3;k++) f.Pages.duplicate([p]);});
+  await v92wB.waitForFunction(()=>__f.App.pages.length===4);
+  const v92wFour=await v92wBuild(v92wB,'v92w-b4.pdf'),v92wR4=v92wRead(v92wFour.f);
+  const v92wOg=new Set(v92wR4.flatMap(r=>r.imgs.map(i=>i.og.join(' '))));
+  ok('W2: a page with a photo duplicated three times downloads as one photo: one image object, a file at about the size of one copy',v92wR4.length===4&&v92wOg.size===1&&v92wR4.every(r=>v92wUniq(r).length===1&&r.imgs[0].sha===v92wR1[0].imgs[0].sha)&&v92wFour.size<v92wOne.size+30000,[v92wOg.size,v92wOne.size,v92wFour.size]);
+  const v92wMean=r=>r.thumb.reduce((s,x)=>s+x,0)/r.thumb.length;
+  ok('W2: the four pages show the same in pdfium (picture and text)',v92wR4.every(r=>/Copy me/.test(r.text)&&JSON.stringify(r.bbox)===JSON.stringify(v92wR4[0].bbox)&&Math.abs(v92wMean(r)-v92wMean(v92wR4[0]))<0.5),v92wR4.map(r=>[r.bbox,v92wMean(r),r.text]));
+  const v92wAg=v92wR4.flatMap(r=>r.annots.map(a=>a[1].join(' ')));
+  ok('W2: each copy keeps its own field widget (four widgets, four objects)',v92wR4.every(r=>r.annots.length===1&&r.annots[0][0]==='/Widget')&&new Set(v92wAg).size===4,v92wR4.map(r=>r.annots));
+  await v92wB.evaluate(()=>{const f=__f,p=f.App.pages[1];f.History.push('Comment');p.objs.push({id:'v92wn',type:'note',color:'#f5d547',x:500,y:100,w:20,h:20,rot:0,ann:{by:'T',at:1,txt:'copy two'}});f.objsChanged(p);});
+  const v92wC=v92wRead((await v92wBuild(v92wB,'v92w-b5.pdf')).f);
+  ok('W2: a comment on one copy stays on that copy',v92wC.map(r=>r.annots.filter(a=>a[0]==='/Text').length).join()==='0,1,0,0'&&new Set(v92wC.flatMap(r=>r.imgs.map(i=>i.og.join(' ')))).size===1,v92wC.map(r=>r.annots));
+  /* a redaction on one copy takes its picture out; the others keep theirs */
+  await v92wB.evaluate(()=>{const f=__f;f.History.push('Mark');const p=f.App.pages[2];p.objs.push({id:'v92wr',type:'redact',x:60,y:100,w:300,h:240,rot:0});f.objsChanged(p);f.Redact.apply();});
+  await v92wB.waitForSelector('.dlg footer .btn.danger');await v92wB.click('.dlg footer .btn.danger');
+  await v92wB.waitForFunction(()=>__f.App.pages[2].objs.some(o=>o.type==='redbox'),null,{timeout:30000});await v92wB.waitForTimeout(500);
+  const v92wRd2=v92wRead(await v92wSave(v92wB,'v92w-b6.pdf'));
+  ok('W2: a redaction on one copy leaves the other copies’ picture whole (still one stored picture, drawn on three pages; the marked copy draws none)',v92wRd2.map(r=>v92wUniq(r).length).join()==='1,1,0,1'&&v92wRd2[0].imgs[0].sha===v92wR1[0].imgs[0].sha&&v92wRd2[1].bbox[0]===v92wR1[0].bbox[0]&&v92wRd2[1].bbox[3]===v92wR1[0].bbox[3]&&JSON.stringify(v92wRd2[3].bbox)===JSON.stringify(v92wR1[0].bbox),v92wRd2.map(r=>[r.imgs.length,r.bbox]));
+  await v92wB.close();
+  /* W3: 1,600 plain pages, one turned */
+  const v92wL=await v92wOpen(v92wFiles[3],1600);
+  await v92wL.evaluate(()=>__f.Pages.rotate([__f.App.pages[799]],90));
+  const v92wLb=await v92wBuild(v92wL,'v92w-d1.pdf'),v92wLr=v92wRead(v92wLb.f,'0,799,1599');
+  ok('W3: 1,600 plain pages with one turned are saved in under 20 s (about 4 s here; every 4th page waiting for a paint took 30 s)',v92wLb.ms<20000,v92wLb.ms);
+  ok('W3: the saved file has all 1,600 pages, the turned one turned, and the text of pages 1, 800 and 1,600',JSON.parse(PYX(['-c','import sys,pikepdf,json;P=pikepdf.open(sys.argv[1]);print(json.dumps([len(P.pages),[i for i,p in enumerate(P.pages) if int(p.get("/Rotate",0))==90]]))',v92wLb.f],{stdio:['ignore','pipe','pipe']}).toString()).join('|')==='1600|799'&&/Page number 1\b/.test(v92wLr[0].text)&&/Page number 800\b/.test(v92wLr[1].text)&&/Page number 1600\b/.test(v92wLr[2].text)&&v92wLr[1].rot===90,[v92wLr.map(r=>[r.text,r.rot])]);
+  await v92wL.close();
+  /* W4: Balanced and a page whose inline image can't be followed */
+  const v92wD=await v92wOpen(v92wFiles[2],1);
+  await v92wD.evaluate(()=>localStorage.setItem('folio:dlPreset','"balanced"'));
+  const v92wDs=v92wRead(v92wFiles[2]),v92wDo=v92wRead(await v92wSave(v92wD,'v92w-c1.pdf'));
+  await v92wD.evaluate(()=>localStorage.removeItem('folio:dlPreset'));
+  const v92wDiff=v92wDs[0].thumb.reduce((s,x,k)=>s+Math.abs(x-v92wDo[0].thumb[k]),0)/v92wDs[0].thumb.length;
+  ok('W4: Balanced leaves the picture of a page whose inline image end can’t be confirmed as it is (800 by 800, the same bytes), and the download renders as the source does',v92wUniq(v92wDo[0]).length===1&&v92wDo[0].imgs[0].sha===v92wDs[0].imgs[0].sha&&v92wDo[0].imgs[0].w===800&&v92wDiff<4,[v92wDo[0].imgs,v92wDiff]);
+  await v92wD.close();
+  }
   /* ----- Stage 7 part 6a: password protection; deleting all data (user request) ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const p60=await b.newPage({viewport:{width:1500,height:900}});p60.on('pageerror',e=>errs.push(e.message));
