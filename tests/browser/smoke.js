@@ -13873,21 +13873,25 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       await q.keyboard.press('Escape');await q.close();}
     /* a locked kept edit: a press with Edit text changes nothing */
     {const {q}=await v93tKept();
-      await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;});
+      await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text');o.locked=true;__f.Sel.clear();document.querySelector('#status').textContent='';});await q.waitForTimeout(300);
       const a=await v93tObj(q),c=await v93tCenter(q);
+      const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
-      const s=await v93tObj(q);
-      ok('T1: a press with Edit text on a locked kept edit changes nothing: the text, the cover and the undo steps stay, and no editor opens',s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.kl===a.kl&&s.ci===a.ci&&s.ta===null,[a,s]);
+      const s=await v93tObj(q),st=await q.evaluate(()=>document.querySelector('#status').textContent);
+      ok('T1: a press with Edit text on a locked kept edit changes nothing: the text, the cover and the undo steps stay, and no editor opens',hitsEdit&&/This text is locked/.test(st)&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.kl===a.kl&&s.ci===a.ci&&s.ta===null,[hitsEdit,st,a,s]);
       await q.close();}
     /* a press into a kept edit, then Esc: no undo step and no unsaved mark */
     {const {q}=await v93tKept();
-      await q.evaluate(()=>{__f.App.dirty=false;});
+      await q.evaluate(()=>{__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre */
       const a=await v93tObj(q),c=await v93tCenter(q);
+      const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
       const mid=await v93tObj(q);
-      await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('Escape');
+      const s0=await v93tObj(q);/* read right after Esc, before the library's autosave (1.5 s after the press) can clear the mark */
+      await q.waitForTimeout(900);
       const s=await v93tObj(q);
-      ok('T1: a press into a kept edit, then Esc without typing, adds no undo step, leaves the document not dirty and the edit as it was',mid.ta===WHOLE&&s.undo===a.undo&&!s.dirty&&s.text===a.text&&s.pw===a.pw,[a,mid.ta,s]);
+      ok('T1: a press into a kept edit, then Esc without typing, adds no undo step, leaves the document not dirty and the edit as it was',hitsEdit&&mid.ta===WHOLE&&s.undo===a.undo&&!s0.dirty&&!s.dirty&&s.text===a.text&&s.pw===a.pw,[hitsEdit,a,mid.ta,s0,s]);
       await q.close();}
     /* T2: vertical text */
     {
@@ -13906,6 +13910,126 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       ok('T2: a Highlight drag over vertical text makes an area highlight and says so',R.highlight.o.join()==='markup:hl'&&/Vertical text is highlighted as an area\./.test(R.highlight.t),R.highlight);
       ok('T2: a Mark text drag over vertical text makes an area mark and says so',R.redtext.o.join()==='redact:'&&/Vertical text is marked as an area\./.test(R.redtext.t),R.redtext);
       ok('T2: Underline and Strikethrough over vertical text make nothing and say they can\u2019t, without the redaction advice',R.underline.o.length===0&&R.strike.o.length===0&&/Vertical text can.t be underlined\./.test(R.underline.t)&&/Vertical text can.t be struck through\./.test(R.strike.t)&&!/Mark area/.test(R.underline.t+R.strike.t),[R.underline,R.strike]);
+      await q.close();
+    }
+  }
+  /* ----- v1.9.1 fix round 2, group T: an unchanged session on a kept edit undoes in place; a press beside a kept edit starts through TextEdit.start; the vertical-text toast; a pending start ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v94tOpen=async(file)=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v94t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    const v94tLineAt=(q,re,dx)=>q.evaluate(async([src,dx])=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>new RegExp(src).test(l.text));return {x:r.left+(l.ux0+dx)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,ux0:l.ux0,w:l.ux1-l.ux0,bottom:r.bottom};},[re,dx]);
+    /* 'tomatoes' changed to 'tomatoas', then Esc: an edit that kept both ends of its line */
+    const v94tKept=async()=>{
+      const q=await v94tOpen('garden.pdf'),at=await v94tLineAt(q,'tomatoes',40);
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v94tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch),pt=o&&p.objs.find(x=>x.id===o.patch);return o&&{id:o.id,text:o.text,pw:pt&&pt.w,undo:__f.History.undo.length,label:__f.History.undo.at(-1)?.label,dirty:!!__f.App.dirty,ta:document.querySelector('.tx-edit')?.value??null,caret:document.querySelector('.tx-edit')?.selectionStart??null};});
+    const v94tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const WHOLE='The tomatoas did well this year, the beans less so.';
+    /* T1: an unchanged session on a kept edit, then a press on another text box: the page objects stay, and the typed text is in the live box */
+    for(const tool of ['addtext','edittext','textbox']){
+      const {q,at}=await v94tKept();
+      await q.evaluate(([uy,ux0])=>{const p=__f.App.pages[0],o=__fi.mkText(p,'Other box',true);o.size=14;const L=__f.layoutText(o);o.w=L.W;o.h=L.H;o.x=ux0;o.y=uy+110;__f.History.push('Add other');p.objs.push(o);__f.Viewer.refresh(p);window.__v94tP=p;window.__v94tOid=o.id;},[at.uy,at.ux0]);
+      await q.waitForTimeout(300);
+      const u0=(await v94tObj(q)).undo,c=await v94tCenter(q);
+      await q.evaluate(t=>__f.setTool(t),tool);await q.waitForTimeout(150);
+      await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
+      const mid=await v94tObj(q);
+      const oc=await q.evaluate(()=>{const r=document.querySelector('#desk .ob[data-oid="'+window.__v94tOid+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+      await q.mouse.click(oc.x,oc.y);await q.waitForTimeout(500);
+      await q.keyboard.press('End');await q.keyboard.type(' WORLD');await q.keyboard.press('Escape');await q.waitForTimeout(400);
+      const s=await q.evaluate(()=>{const p=__f.App.pages[0];return {same:p===window.__v94tP,other:p.objs.find(o=>o.id===window.__v94tOid)?.text,kept:p.objs.find(o=>o.type==='text'&&o.patch)?.text,undo:__f.History.undo.length,label:__f.History.undo.at(-1)?.label};});
+      ok('T1 (round 2): with '+({addtext:'Add text',edittext:'Edit text',textbox:'Text box'})[tool]+', an unchanged session on a kept edit then a press on another box keeps the page objects, the typed text is in the live box, and it is one Edit text step',mid.ta===WHOLE&&s.same&&/WORLD/.test(s.other||'')&&s.undo===u0+1&&s.label==='Edit text'&&s.kept&&s.kept!==WHOLE,[mid.ta,s,u0]);
+      await q.close();
+    }
+    /* T1: the first press on an empty spot after such a session makes a text box */
+    {const {q,at}=await v94tKept();
+      await q.evaluate(()=>{window.__v94tP=__f.App.pages[0];});
+      const c=await v94tCenter(q);
+      await q.evaluate(()=>__f.setTool('addtext'));await q.waitForTimeout(150);
+      await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
+      const n0=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='text').length);
+      await q.mouse.click(at.x+100,at.y+200);await q.waitForTimeout(600);
+      const s=await q.evaluate(()=>{const p=__f.App.pages[0],E=__f.TextEdit.on;return {same:p===window.__v94tP,n:p.objs.filter(o=>o.type==='text').length,live:!!E&&p.objs.includes(E.o)};});
+      ok('T1 (round 2): after an unchanged session on a kept edit, the first press on an empty spot with Add text makes a text box and opens it',s.same&&s.n===n0+1&&s.live,[n0,s]);
+      await q.keyboard.press('Escape');await q.close();}
+    /* T1: an unchanged session from PDF text, then a press on another PDF line, opens a session on a live object */
+    {const q=await v94tOpen('garden.pdf'),a=await v94tLineAt(q,'Next meeting',30),b2=await v94tLineAt(q,'The meeting ends',30);
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(a.x,a.y);await q.waitForTimeout(600);
+      const first=await q.evaluate(()=>!!__f.TextEdit.on&&!!document.querySelector('.tx-edit'));
+      await q.mouse.click(b2.x,b2.y);await q.waitForTimeout(900);
+      const s=await q.evaluate(()=>{const E=__f.TextEdit.on;return {on:!!E,live:!!E&&__f.App.pages[0].objs.includes(E.o),ta:document.querySelector('.tx-edit')?.value??null};});
+      ok('T1 (round 2): after an unchanged session from PDF text, a press on another PDF line with Edit text opens a session on a live object',first&&s.on&&s.live&&/The meeting ends/.test(s.ta||''),[first,s]);
+      await q.keyboard.press('Escape');await q.close();}
+    /* T2: a press on a kept line's kept text, beside the edit's own box */
+    {const {q,at}=await v94tKept();
+      const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
+      const own=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[beside.x,beside.y,a.id]);
+      await q.evaluate(()=>{__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);
+      await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
+      const mid=await v94tObj(q);
+      await q.keyboard.press('Escape');
+      const s=await v94tObj(q);
+      ok('T2: a press on a kept line\u2019s kept text with Edit text opens the whole line with the caret where it was pressed, and Esc leaves the line, the undo steps and the unsaved mark as they were',!own&&mid.ta===WHOLE&&mid.caret<=3&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&!s.dirty,[own,a,mid.ta,mid.caret,s]);
+      await q.close();}
+    {const {q}=await v94tKept();
+      await q.evaluate(()=>{__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch).locked=true;__f.Sel.clear();});await q.waitForTimeout(300);
+      const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
+      await q.evaluate(()=>{document.querySelector('#status').textContent='';});
+      await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
+      const s=await v94tObj(q),st=await q.evaluate(()=>document.querySelector('#status').textContent);
+      ok('T2: a press beside a locked kept edit with Edit text flashes that it is locked and changes nothing',/This text is locked/.test(st)&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.ta===null,[st,a,s]);
+      await q.close();}
+    /* T4: with autosave on, a session left open past the autosave delay, then Esc: the library ends up holding the narrow edit */
+    {const {q}=await v94tKept();
+      const c=await v94tCenter(q);
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);});
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(3000);
+      const mid=await q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      await q.keyboard.press('Escape');
+      await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});await q.waitForTimeout(300);
+      const s=await q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return {whole:JSON.stringify(st).includes('The tomatoas did well'),dirty:!!__f.App.dirty};});
+      ok('T4: with autosave on, a kept-edit session left open past the autosave delay stores the whole line, and Esc stores the narrow edit again',mid===true&&s.whole===false,[mid,s]);
+      await q.close();}
+    /* T5: a start that waits for the text model is cancelled by a tool switch or Escape */
+    for(const how of ['tool','escape']){
+      const {q}=await v94tKept(),c=await v94tCenter(q);
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v94tRel=[];window.__v94tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v94tRel.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      if(how==='tool') await q.evaluate(()=>__f.setTool('hand'));else await q.keyboard.press('Escape');
+      await q.evaluate(()=>{__f.TextModel.get=window.__v94tOrig;for(const f of window.__v94tRel) f();});await q.waitForTimeout(1200);
+      const s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit')}));
+      ok('T5: a start waiting for the text model is cancelled by '+(how==='tool'?'a tool switch':'Escape')+': no editor opens when the model arrives',!s.on&&!s.ta,s);
+      await q.close();
+    }
+    /* T3: vertical text: a thin drag and Escape mid-drag make nothing and say nothing */
+    {
+      const q=await v94tOpen('vert.pdf');
+      await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(500);
+      const pt=await q.evaluate(async()=>{const p=__f.App.pages[0];await __f.TextModel.get(p);const r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z;return [r.left+400*z,r.top+150*z];});
+      const clear=()=>q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());});
+      const toasts=()=>q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+      const objs=()=>q.evaluate(()=>__f.App.pages[0].objs.map(o=>o.type+':'+(o.kind||'')));
+      const R={};
+      for(const id of ['highlight','redtext']){
+        await q.evaluate(g=>__f.setGroup(g),id==='redtext'?'redact':'comment');await q.waitForTimeout(150);await pickTool(q,id);
+        await clear();await q.evaluate(()=>{__f.App.pages[0].objs.length=0;});
+        await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+1,pt[1]+60,{steps:4});await q.mouse.up();await q.waitForTimeout(400);
+        R[id+'-thin']={t:await toasts(),o:await objs()};
+        await clear();await q.evaluate(()=>{__f.App.pages[0].objs.length=0;});
+        await q.mouse.move(...pt);await q.mouse.down();await q.mouse.move(pt[0]+30,pt[1]+30,{steps:4});await q.keyboard.press('Escape');await q.mouse.up();await q.waitForTimeout(400);
+        R[id+'-esc']={t:await toasts(),o:await objs()};
+      }
+      for(const [k,r] of Object.entries(R)) ok('T3: '+k.replace('-',' ')+' over vertical text: no object and no \u201cas an area\u201d toast',r.o.length===0&&!/as an area/.test(r.t),r);
       await q.close();
     }
   }
