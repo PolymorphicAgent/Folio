@@ -570,8 +570,9 @@ function cleanDoc(ctx,cat,pasted){
 /* Keep one copy of what is written twice (a duplicated page copies its pictures and fonts with it): streams with the same dictionary (but for /Length) and the
    same data, then the fonts, their descriptors and encodings, and the colour spaces and number lists that became identical once their parts were merged.
    Every reference then points at the first. Pages, annotations (their appearances too) and everything else stay as they are. Rounds, because a font
-   is the same only after its descriptor's file is. */
-function dedupeDoc(doc){
+   is the same only after its descriptor's file is. Only objects made by this build (numbered above `from`: the copies of pages) are merged away: what the PDF
+   came with stays as it was, so an Original download keeps every picture. */
+function dedupeDoc(doc,from){
   const {PDFRef,PDFDict,PDFArray,PDFStream,PDFName,PDFNumber,PDFRawStream}=PDFLib,ctx=doc.context,L=x=>ctx.lookup(x);
   const keepOut=new Set();/* the appearance streams of annotations: fields and comments keep their own */
   const ap=x=>{if(x instanceof PDFRef) keepOut.add(x.tag);else if(x instanceof PDFDict) for(const [,v] of x.entries()) ap(v);};
@@ -607,7 +608,7 @@ function dedupeDoc(doc){
         let key='';
         if(e.k==='s'){e.b=bytes(e.o);key=hash(e.b);}
         const l=by.get(key)||[];
-        const first=l.find(f=>e.k!=='s'||same(f.b,e.b));
+        const first=e.r.objectNumber>from?l.find(f=>e.k!=='s'||same(f.b,e.b)):null;
         if(first){canon.set(e.r.tag,first.r.tag);merged++;}else{l.push(e);by.set(key,l);}
       }
     }
@@ -986,7 +987,7 @@ class PdfWriter{
     }
     const pastedBase=!!(base&&App.sources.get(base)?.clipFrom);
     this.origImg=new Map();
-    const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog;
+    const doc=this.doc=base?docs.get(base):await PDFDocument.create({updateMetadata:false}),ctx=doc.context,cat=doc.catalog,dd0=ctx.largestObjectNumber;
     const orig=base?doc.getPages():[],origIdx=new Map(orig.map((pg,i)=>[pg.ref.tag,i]));
     for(const pg of orig) for(const k of ['Resources','MediaBox','CropBox','Rotate']){
       const n=pNm(k);
@@ -1026,7 +1027,7 @@ class PdfWriter{
     for(let i=0;i<plan.length;i++){
       const s=plan[i],p=s.p,pg=s.pg,v=p.view;
       /* the page is let breathe about every 60 ms, not every few pages: each wait lets the browser paint a long document's pages, which cost far more than the pages' work (a rotation-only save of 1,600 pages took 30 s) */
-      if(performance.now()-yieldAt>60){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);yieldAt=performance.now();}
+      if(i===0||performance.now()-yieldAt>60){status(`${this.label} page ${i+1} of ${plan.length}`);await sleep(0);yieldAt=performance.now();}
       pg.setRotation(degrees(rotOf(p)));
       if(p.crop){const c=p.crop;pg.setCropBox(v[0]+c.x,v[3]-c.y-c.h,c.w,c.h);}
       if(clean.js) pg.node.delete(pNm('AA'));
@@ -1124,7 +1125,7 @@ class PdfWriter{
     writeInfo(doc,base?App.sources.get(base):null,pastedBase);
     await doc.flush();
     if(this.dl) for(const f of PdfWriter.after) await f.call(this,doc,this.dl);
-    dedupeDoc(doc);
+    dedupeDoc(doc,dd0);
     sweepDoc(doc);
     return doc.save({useObjectStreams:true,updateFieldAppearances:false});
   }
