@@ -673,7 +673,9 @@ ok('page range labels',rangeLabel([0,1,2,4])==='1-3, 5'&&rangeLabel([3])==='4'&&
  ok('page labels: roman then decimal restarts',R(['i','ii','1','2','3'])==='[{"at":0,"S":"r","P":""},{"at":2,"S":"D","P":""}]',R(['i','ii','1','2','3']));
  ok('page labels: a start and a prefix',R(['A-5','A-6','A-7'])==='[{"at":0,"S":"D","P":"A-","St":5}]'&&R(['2','3'])==='[{"at":0,"S":"D","P":"","St":2}]');
  ok('page labels: a name is its own entry',R(['Cover','1','2'])==='[{"at":0,"S":null,"P":"Cover"},{"at":1,"S":"D","P":""}]',R(['Cover','1','2']));
- ok('page labels: upper roman and a non-canonical one',R(['IV','V'])==='[{"at":0,"S":"R","P":"","St":4}]'&&R(['iiii'])==='[{"at":0,"S":null,"P":"iiii"}]');}
+ ok('page labels: upper roman and a non-canonical one',R(['IV','V'])==='[{"at":0,"S":"R","P":"","St":4}]'&&R(['iiii'])==='[{"at":0,"S":null,"P":"iiii"}]');
+ ok('page labels: a page with no label of its own (null) goes on with the run before it',R(['i','ii',null,'1','2','3'])==='[{"at":0,"S":"r","P":""},{"at":3,"S":"D","P":""}]'&&R(['i','ii','1','2','3',null,null])==='[{"at":0,"S":"r","P":""},{"at":2,"S":"D","P":""}]'&&R(['A-1',null])==='[{"at":0,"S":"D","P":"A-"}]',[R(['i','ii',null,'1','2','3']),R(['i','ii','1','2','3',null,null]),R(['A-1',null])]);
+ ok('page labels: a null with no run before it, or after a name, is its position',R([null,null])==='[]'&&R(['Cover',null])==='[{"at":0,"S":null,"P":"Cover"},{"at":1,"S":"D","P":"","St":2}]'&&R(['1','2','3',null,null])==='[]',[R(['Cover',null])]);}
 ok('split ranges',JSON.stringify(splitRanges(9,[4,8]))==='[[0,3],[4,7],[8,8]]'&&JSON.stringify(splitRanges(5,[0,5,2,2]))==='[[0,1],[2,4]]');
 {const z=zipStore([{name:'a.pdf',data:new Uint8Array([1,2,3])}],new Date(2026,9,8,12,30,10)),dv=new DataView(z.buffer);
  ok('zip structure',dv.getUint32(0,true)===0x04034b50&&dv.getUint32(z.length-22,true)===0x06054b50&&dv.getUint16(z.length-12,true)===1&&z.length===30+5+3+46+5+22);}
