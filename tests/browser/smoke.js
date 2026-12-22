@@ -11322,7 +11322,7 @@ make(sys.argv[2],300,lambda i:'BT /F1 14 Tf 72 700 Td (%s) Tj ET\n'%('needle her
   const v92fR=await v92fL.evaluate(async()=>{
     const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),cur0=__f.App.cur,calls={n:0},first={},seen=[];
     const ph=F.pageHits,sh=F.show;
-    F.pageHits=function(...a){calls.n++;return ph.apply(this,a);};
+    F.pageHits=async function(...a){calls.n++;await w(8);return ph.apply(this,a);};/* slowed so the 300 ms progress tick is reached on a fast machine */
     F.show=function(...a){if(!first.at){first.at=calls.n;first.busy=F.busy;first.pg=__f.App.pages.indexOf(F.hits[F.cur]?.p);}return sh.apply(this,a);};
     F.open();F.inp.value='needle';F.run();
     const t0=performance.now();
