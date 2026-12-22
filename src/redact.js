@@ -174,20 +174,6 @@ function quadRectOverlap(M,R){
   const xs=C.map(p=>p[0]),ys=C.map(p=>p[1]);
   return [Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)];
 }
-/* The line a quad of found text was made from, as quadsOf's lines have it ({ang, size, bx, by}): the text item whose top and bottom match the quad's
-   and that it runs along; null when none does (the mark then takes glyphs by its shape alone) */
-function redLineOf(items,q){
-  const a=Math.atan2(q[3]-q[1],q[2]-q[0])*180/Math.PI;
-  let best=null,bd=0.5;
-  for(const it of items||[]){
-    if(!it.str||!(it.w>0)||Math.abs(((it.ang-a+540)%360)-180)>1) continue;
-    const [u0,t]=rotVec(q[0],q[1],-it.ang),[u1,b]=rotVec(q[4],q[5],-it.ang),[ue]=rotVec(q[2],q[3],-it.ang);
-    if(Math.max(u0,ue)<it.ux-0.5||Math.min(u0,ue)>it.ux+it.w+0.5) continue;
-    const d=Math.abs(t-(it.uy-it.asc*it.size))+Math.abs(b-(it.uy+it.desc*it.size));
-    if(d<bd){bd=d;const [bx,by]=rotVec(Math.min(u0,ue),it.uy,it.ang);best={ang:it.ang,size:it.size,bx,by};}
-  }
-  return best;
-}
 const RTL_RE=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 /* ===== end of find and redaction geometry ===== */
 
