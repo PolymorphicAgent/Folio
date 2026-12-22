@@ -1256,7 +1256,8 @@ PdfWriter.prototype.pageLabels=async function(plan,ctx,cat){
     const labels=[];
     for(let i=0;i<plan.length;i++){
       const p=plan[i].p,L=p.src!=null?await of(p.src):null;
-      labels.push(L?.[p.si]??null);/* null: no label of its own (pageLabelRuns carries the run on, or uses the position) */
+      /* null: no label of its own (pageLabelRuns carries the run on, or uses the position); the base file's own unlabelled pages keep their position */
+      labels.push(L?.[p.si]??(plan[i].kind==='base'?String(i+1):null));
     }
     const runs=pageLabelRuns(labels);
     if(!runs.length) return;
@@ -1314,7 +1315,11 @@ const Out={
   async signedFirst(pages){
     const srcs=[...new Set(pages.map(p=>p.src))].map(id=>App.sources.get(id)).filter(s=>s&&!s.clipFrom&&!s.sigOk);
     let ask=false;
-    for(const s of srcs) if(await sigSigned(s)) ask=true;
+    /* the check parses each file with pdf-lib, which can take seconds: Busy keeps a tab switch or a close out meanwhile */
+    if(srcs.some(s=>s.signed==null)){
+      Busy.start('Checking signatures');
+      try{for(const s of srcs) if(await sigSigned(s)) ask=true;}finally{Busy.end();}
+    }else for(const s of srcs) if(await sigSigned(s)) ask=true;
     if(!ask) return true;
     const v=await Dialog.open({title:'This PDF is digitally signed',body:'Its signature can’t stay valid in a copy Folio writes: PDF viewers will show it as broken. Keep the original file if you need the signed version.',
       actions:[{label:'Cancel',value:false},{label:'Download',kind:'primary',value:true}]});

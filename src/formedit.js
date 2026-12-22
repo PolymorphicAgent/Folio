@@ -101,7 +101,10 @@ async function emptyRequired(pages){
   return out;
 }
 async function requiredFirst(pages){
-  const L=await emptyRequired(pages),one=L.length===1;
+  let L;
+  Busy.start('Checking the form');/* reading each page's fields can take a while: no tab switch meanwhile */
+  try{L=await emptyRequired(pages);}finally{Busy.end();}
+  const one=L.length===1;
   if(!L.length) return true;
   const v=await Dialog.open({title:one?'A required field is empty':`${L.length} required fields are empty`,
     body:h('div',null,h('p',{style:{margin:'0 0 8px'}},`The form asks for ${one?'this':'these'} before it’s complete:`),

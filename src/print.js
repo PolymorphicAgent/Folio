@@ -17,6 +17,7 @@ const prScale=(dpi,w,h,low,max=36e6)=>Math.min((low?Math.min(dpi,150):dpi)/72,Ma
 const Print={
   async dialog(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const P=App.protect,limit=P?.lock?P.print:'high';
     if(limit==='none'){
       const v=await Dialog.open({title:'Print',body:h('p','set-note','The file’s author doesn’t allow printing it. To lift that, open Password and type the file’s permissions password.'),
