@@ -11126,6 +11126,7 @@ print(json.dumps(o))
     await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
     const txt=await q.evaluate(()=>document.querySelector('.dlg').textContent);
     await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
     const toast=await q.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
     return {txt,toast};
   };
