@@ -637,6 +637,7 @@ Object.assign(PdfWriter.prototype,{
     const isImg=nm=>{const x=xo0&&ctx.lookup(xo0.get(pNm(nm)));return pName(x?.dict?.get(pNm('Subtype')))==='Image';};
     const skip=new Set();
     let edits=[],xo=null,g=null,firstI=Infinity,owned=false,redDrop=false,bareKeep;
+    const reuse=new Set();/* names of pictures drawFront draws again from the original */
     /* the names the page's resource-less streams draw: null when one can't be read (looked up once) */
     const bareOf=()=>bareKeep===undefined?(bareKeep=bareNames(ctx,res0)):bareKeep;
     /* this page's own resources, so unused images can go without touching pages that share them (once) */
@@ -660,7 +661,14 @@ Object.assign(PdfWriter.prototype,{
       for(const {e,d} of hits){firstI=Math.min(firstI,d.i);
         const o=p.objs.find(x=>x.type==='image'&&x.from&&x.from.p===p.id&&x.from.id===e.id&&quadNear(x.from.q,e.q));
         /* deleted, moved to another page, or moved on this one: the original goes, drawFront puts the object above the content */
-        if(!o||fromFront(o)){edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);continue;}
+        if(!o||fromFront(o)){
+          edits.push([d.i,'']);if(o?.from?.patch) skip.add(o.from.patch);
+          /* its pixels weren't replaced: drawFront draws the page's own picture again (the original stream, not the screen's re-encoded copy),
+             so it stays in the page's resources. A stencil mask takes the colour of its place, so it is drawn from the asset */
+          const r=o&&!MQ0&&o.asset===o.from.asset&&d.name!=null?xo0?.get(pNm(d.name)):null,x=r instanceof PDFLib.PDFRef?ctx.lookup(r):null;
+          if(x?.dict&&pName(x.dict.get(pNm('Subtype')))==='Image'&&ctx.lookup(x.dict.get(pNm('ImageMask')))?.asBoolean?.()!==true){(this.origImg||=new Map()).set(o.id,{pg,ref:r});reuse.add(d.name);}
+          continue;
+        }
         const Ci=minv(d.C),same=o.asset===o.from.asset,a=same?null:App.assets.get(o.asset);
         if(!Ci) return null;
         const draw=same?(d.name!=null?csName(d.name)+' Do':src.slice(ops[d.i].s,ops[d.i].e)):a?g.xo((await this.image(a)).ref)+' Do':null;
@@ -835,7 +843,7 @@ Object.assign(PdfWriter.prototype,{
     if(xo){
       const gone=new Set(edits.map(e=>ops[e[0]]).filter(o=>o.op==='Do'&&o.args[0]?.name!=null).map(o=>o.args[0].name));
       if(gone.size){
-        const keep=new Set(csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)),bk=bareOf();
+        const keep=new Set([...reuse,...csOps(out).filter(o=>o.op==='Do').map(o=>o.args[0]?.name)]),bk=bareOf();
         if(bk){
           for(const n of bk) keep.add(n);
           for(const [k,r] of xo.entries()){const n=k.decodeText();if(gone.has(n)&&!keep.has(n)&&isImg(n)){xo.delete(k);if(r instanceof PDFLib.PDFRef) this.redAdd(r);}}
