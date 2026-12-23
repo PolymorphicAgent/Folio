@@ -9,6 +9,7 @@ Goal: T1 to T6 of rv191_fixes_r2.md.
 - [x] T5 TextEdit.pending token (cleared on start, tool change, Escape, reset)
 - [x] T6 round 1's two T1 rows: selection cleared, elementFromPoint, locked flash, dirty read right after Esc
 - Rows: section "v1.9.1 fix round 2, group T" in tests/browser/smoke.js; all 14 new rows failed at 28e94ec and pass now (T4 failed once with mid false under load: its wait now polls the autosave).
+- T4 row: the rebuild alone marks nothing dirty, so the row calls markDirty after the session opens (a later change) and recomputes the click point after setAuto. Failed without the fix at 28e94ec.
 - Final runs: unit, server, FOLIO_PART=1,2,3.
 
 Gotchas: __fi.mkText (not __f); a stale selection handle (so-h) at the edit's centre needs ~300 ms after Sel.clear.

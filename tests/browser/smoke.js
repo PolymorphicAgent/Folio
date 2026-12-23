@@ -13991,9 +13991,9 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       await q.close();}
     /* T4: with autosave on, a session left open past the autosave delay, then Esc: the library ends up holding the narrow edit */
     {const {q}=await v94tKept();
-      const c=await v94tCenter(q);
-      await q.evaluate(async()=>{await __f.Lib.setAuto(true);});
-      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(800);
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);});await q.waitForTimeout(600);
+      const c=await v94tCenter(q);/* after the autosave chip may have moved the layout */
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
       await q.evaluate(()=>__f.markDirty());/* the rebuild alone marks nothing: any later change, here a bare mark, lets the autosave store the whole line */
       const v94tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
       let mid=false;for(let i=0;i<30&&!mid;i++){mid=await v94tStored();if(!mid) await q.waitForTimeout(500);}/* the autosave runs 1.5 s after the change: on a loaded machine later */
