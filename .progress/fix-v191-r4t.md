@@ -31,3 +31,10 @@ Doc lines for the docs group:
 - docs/testing.md: group T's round 4 section (v96t; its tilted-line PDF is made in the section); round 1's T1 press row and
   round 2's T2 row now wait for Lib.chain after setAuto(false).
 - status.md: nothing (a fix). decisions.md: nothing.
+
+Independent check (after ab6e050):
+- Repaired: the round 4 section now makes its own garden.pdf (mkv92u.py), so it runs alone (223bfda).
+- Proven again: T1 rows (a) and (b) fail with streams.js at 9edbe67; the kept-tilt row fails with the literal condition; both
+  T2 rows fail without the wait with a write held in flight, and pass with it (28/0).
+- unit 1263/0, server 64/0, browser mode 3 part 3 730/0.
+
