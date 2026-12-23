@@ -878,7 +878,7 @@ Object.assign(PdfWriter.prototype,{
         return true;
       };
       const recs=csText(ops,fontOf),inl=new Map(),per=new Map();
-      if(!only) for(const c of covers){const x=p.objs.find(y=>y.type==='text'&&y.patch===c.id&&y.inl&&y.inl===inlKey(y)&&!/\n/.test(y.text||''));if(x) inl.set(c.id,x);}
+      if(!only) for(const c of covers){const x=p.objs.find(y=>{if(y.type!=='text'||y.patch!==c.id||!y.inl||y.inl!==inlKey(y)||/\n/.test(y.text||'')) return false;const turn=normDeg((y.rot||0)-(c.rot||0));return turn===0||!!c.ci&&turn<=0.5;/* as TextEdit.done keys it: a key stored for a turned edit would write it upright */});if(x) inl.set(c.id,x);}
       if(inl.size) for(const rec of recs) if(rec.known&&!rec.lost) for(const it of rec.items) if(it.s!=null){const c=pick(it.ox,it.oy,it.x,it.y,it.ws);if(c&&inl.has(c.id)){const P=per.get(c.id)||{ops:new Set(),n:0};P.ops.add(rec.i);if(!it.ws||!c.gm) P.n++;per.set(c.id,P);}}
       let g2=null;
       if(MQ.length&&!widen(recs)) return null;
@@ -1771,7 +1771,8 @@ function keepLine(o,p,t0){
       if(S.fromPdf){o.inlA=[o.x,o.y];o.inlS=same?styleKey(o):null;}/* where it was, and its style if the session kept the PDF's own */
       else if(o.inlA&&o.inlS===undefined){const O=JSON.parse(S.orig);o.inlS=same&&O.inl&&O.inl===inlKey(O)?styleKey(o):null;}/* an edit from before v1.1.4: its style only if it was still inlinable when the session began and the session kept it; null otherwise, so no later session adopts a restyled one */
       /* written into the original operation only while the size, color, font and so on are still the PDF's own */
-      if(o.inlA&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
+      const cv=S.p.objs.find(x=>x.id===o.patch),turn=normDeg((o.rot||0)-(cv?.rot||0));/* and not turned since: writing into the operation can't turn it. keepLine levels its cover (ci), so a kept line's own tilt, up to 0.5 degrees, is no turn */
+      if(o.inlA&&(turn===0||!!cv?.ci&&turn<=0.5)&&Math.abs(o.x-o.inlA[0])<0.01&&Math.abs(o.y-o.inlA[1])<0.01&&styleKey(o)===o.inlS) o.inl=inlKey(o);
       else delete o.inl;
     };
     if(r&&typeof r.then==='function') r.then(after);else after();
