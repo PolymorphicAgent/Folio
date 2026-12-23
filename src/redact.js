@@ -220,6 +220,19 @@ function rtlAnchor(it,c0,c1,text){
   const a=it.ang*Math.PI/180,c=Math.cos(a),s=Math.sin(a),P=(x,y)=>[x*c-y*s,x*s+y*c],rd=v=>Math.round(v*100)/100;
   return {b:[...P(it.ux,it.uy),...P(it.ux+it.w,it.uy)].map(rd),r,n:L.length};
 }
+/* The right-to-left stretches of a left-to-right item's str, as [u, v] ranges. PDF.js gives an item with under 30% right-to-left characters dir 'ltr' but
+   still reverses each right-to-left stretch into logical order, so a position inside one isn't where it is drawn; a stretch as a whole is. A stretch is a
+   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character, from its first letter or
+   digit to its last letter, digit or mark. */
+function rtlStretches(str){
+  const out=[];
+  for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[֐-ࣿיִ-﷿ﹰ-﻿])\p{L})+/gu)){
+    if(!RTL_RE.test(m[0])) continue;
+    const u=m.index+m[0].match(/^[^\p{L}\p{N}]*/u)[0].length,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}]*$/u)[0].length;
+    if(u<v) out.push([u,v]);
+  }
+  return out;
+}
 /* The glyphs of a found text, by their own decoded text. G: the glyphs on the mark's line, {p (origin along the line), gw (width), em, str (decoded: null,
    or U+FFFD, when the font can't say)}; span: [lo, hi], the item's extent along the line; an: the anchor; txt: the hit's text; norm: PDF.js's
    normalizeUnicode (null: none). Only right-to-left letters are read: a glyph of dots, a rule, hyphens or digits adds nothing. Returns the indices into G
@@ -369,23 +382,35 @@ const Find={
       /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
       let an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(D.m.items[ps[0].k],ps[0].c0,ps[0].c1,Q.text):null;
       /* so is a hit in several runs side by side whose letters all lie in one right-to-left run, the others holding only punctuation, symbols and spaces (a comma
-         drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go only where the box covers them */
+         drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go where the box covers them, or with the word when drawn tight
+         against it (widen; dots, underscores and hyphens don't join) */
       if(ps.length>1&&!os.length&&Q.quads.length===1){
         const txt=x=>D.m.items[x.k].str.slice(x.c0,x.c1),L=ps.filter(x=>/\p{L}/u.test(txt(x))),x=L[0];
         if(L.length===1&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(D.m.items[x.k],x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
       }
       /* any other right-to-left hit (digits, Latin letters, two runs) has only that estimate, which can miss the text: its mark covers the whole of each
-         right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. Find's own highlight stays the estimate. */
+         right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. In a left-to-right run that holds right-to-left
+         text the estimate lands on the mirrored place (PDF.js reverses each stretch into logical order), so a hit there covers the whole of each stretch
+         it overlaps (rtlStretches), whatever the hit's own characters are. Find's own highlight stays the estimate. */
       let mq=null;
-      if(!an&&ps.some(x=>D.m.items[x.k].dir==='rtl')){
+      if(!an){
         const seen=new Set(),wide=[];
+        let whole=false;
         for(const x of ps){
           const it=D.m.items[x.k];
-          if(it.dir!=='rtl') wide.push(x);
-          else if(!seen.has(x.k)){seen.add(x.k);wide.push({k:x.k,c0:0,c1:it.str.length});}
+          if(it.dir==='rtl'){
+            whole=true;
+            if(!seen.has(x.k)){seen.add(x.k);wide.push({k:x.k,c0:0,c1:it.str.length});}
+            continue;
+          }
+          let {c0,c1}=x;
+          for(const [u,v] of rtlStretches(it.str)) if(u<x.c1&&v>x.c0){c0=Math.min(c0,u);c1=Math.max(c1,v);whole=true;}
+          wide.push({k:x.k,c0,c1});
         }
-        const W=quadsOf(D.m.items,wide,D.cov);
-        mq={quads:W.quads,lines:W.lines};
+        if(whole){
+          const W=quadsOf(D.m.items,wide,D.cov);
+          mq={quads:W.quads,lines:W.lines};
+        }
       }
       add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an,mq},objs);
     }

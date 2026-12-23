@@ -550,6 +550,13 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    find1('\ufefb','\u0645\u0644\u0627\u0647')==='0,1,2'&&find1('\ufdf2','\u0645\u0627\u0644\u0644\u0647\u0647')==='0,1,2');
  ok('rtlPick: with the norm a two-letter ToUnicode still reads backwards, and without it plain letters are still found',
    sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647',normalizeUnicode))==='0,1,2'&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,null))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,normalizeUnicode))===sortI(word(5,3)));}
+/* fix round 5: the right-to-left stretches of a left-to-right item */
+{const A='דוד',B='לוי',got=s=>rtlStretches(s).map(([u,v])=>s.slice(u,v)).join('|'),eq=(s,w)=>got(s)===w;
+ ok('rtlStretches: a name in brackets, and between commas (the comma after the Latin word stays out)',eq('by David Levi ('+A+' '+B+') on',A+' '+B)&&eq('Sarah Cohen, '+A+' '+B+', was',A+' '+B),[got('by David Levi ('+A+' '+B+') on'),got('Sarah Cohen, '+A+' '+B+', was')]);
+ ok('rtlStretches: digits before a name and after it are in the stretch',eq('Call 123456 '+A+' '+B+' now','123456 '+A+' '+B)&&eq('the '+A+' '+B+' 123456789012 x',A+' '+B+' 123456789012'));
+ ok('rtlStretches: two stretches in one item',eq('a '+A+' and '+B+' z',A+'|'+B)&&rtlStretches('a '+A+' and '+B+' z').length===2,got('a '+A+' and '+B+' z'));
+ ok('rtlStretches: a combining mark at a stretch’s end stays in it',eq('x '+A+'ַ. y',A+'ַ'),got('x '+A+'ַ. y'));
+ ok('rtlStretches: no right-to-left character, no stretch (digits and punctuation in Latin text)',rtlStretches('Phone: 555-1234, ok.').length===0&&rtlStretches('').length===0&&rtlStretches('a ، b').length===0);}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
