@@ -530,7 +530,16 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('rtlLetters: only right-to-left letters stay (no rules, dots, hyphens, digits, Latin letters or punctuation)',rtlLetters('\u0627_.-1a\u0628\u060c\u05d0')==='\u0627\u0628\u05d0'&&rtlLetters('')===''&&rtlLetters('..__')==='');
  const ds={str:'\u0645_\u0627\u0628.\u062a - 12 \u0627_\u0628\u062a \u0639',dir:'rtl',ux:0,uy:0,w:10,ang:0},d2=ds.str.lastIndexOf('\u0627'),a3=rtlAnchor(ds,d2,d2+4,'\u0627_\u0628\u062a');
  const a4=rtlAnchor({...ds,str:'\u0627_\u0628\u062a\u0645 \u0627\u0628\u062a ...'},6,9,AL);
- ok('rtlAnchor: rules, dots, hyphens and digits of the item don\u2019t count: r and n come from the letters alone; a hit that holds them still gets no anchor',a3===null&&a4&&a4.r===1&&a4.n===2,[a3,a4]);
+ ok('rtlAnchor: rules, dots, hyphens and digits of the item don\u2019t count: r and n come from the letters alone, also for a hit that holds a rule (punctuation)',a3&&a3.r===1&&a3.n===2&&a4&&a4.r===1&&a4.n===2,[a3,a4]);
+ /* fix round 4: a hit with punctuation is anchored by its letters; a digit or a Latin letter still gives none */
+ const pn={str:'\u0645 '+AL+'\u060c \u0633 .'+AL+'. \u0639\u060c '+AL+' 7a',dir:'rtl',ux:0,uy:0,w:10,ang:0};
+ const hitAt=(t,from)=>{const c=pn.str.indexOf(t,from);return rtlAnchor(pn,c,c+t.length,t);};
+ const pc=hitAt(AL+'\u060c'),pl=hitAt('.'+AL),pt=hitAt(AL+'.'),two=hitAt('\u0639\u060c '+AL),sy=hitAt('\u060c \u0633');
+ ok('rtlAnchor: a trailing Arabic comma, a leading and a trailing full stop: the anchor of the letters',pc&&pc.r===0&&pc.n===3&&pl&&pl.r===1&&pl.n===3&&pt&&pt.r===1&&pt.n===3,[pc,pl,pt]);
+ ok('rtlAnchor: a comma between two words',two&&two.r===0&&two.n===1&&sy&&sy.r===0&&sy.n===1,[two,sy]);
+ ok('rtlAnchor: none with a digit or a Latin letter, or for punctuation alone',hitAt(AL+' 7')===null&&hitAt(AL+' 7a')===null&&rtlAnchor(pn,pn.str.length-1,pn.str.length,'a')===null&&hitAt('\u060c')===null,[hitAt(AL+' 7'),hitAt('\u060c')]);
+ {const g=mkRow=>[...mkRow].reverse().map((t,k)=>({p:k*10,gw:10,em:14,str:t})),r1=g(['\u0627','\u0628','\u062a','\u060c','\u0645']);
+  ok('rtlPick: a comma glyph after the word, and a text with the comma, pick the word\u2019s letters',[AL,AL+'\u060c','.'+AL].every(t=>rtlPick(r1,[-5,60],{r:0,n:1},t)?.join()==='2,3,4')&&rtlPick(r1,[-5,60],{r:0,n:1},'\u060c')===null,[rtlPick(r1,[-5,60],{r:0,n:1},AL+'\u060c')]);}
  /* two occurrences, an underscore run interleaved under the second one (logical), as another run on the same baseline sorts in */
  const nm=[...'\u0627\u0628\u062a'],seq=[...nm,'\u0645',nm[0],'_',nm[1],'_',nm[2],'_'],rowU=mkG([...seq].reverse(),0),at=k=>rowU.length-1-k;
  ok('rtlPick: a rule interleaved under an occurrence doesn\u2019t break it; the rank still picks the hit, and the rule glyphs between its letters go with it',

@@ -14773,6 +14773,54 @@ print(json.dumps(out))
   }
   fs.rmSync(v95rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 4, group R: redaction (a Find hit with a comma or full stop is taken by its letters; any other right-to-left hit is marked over its whole run) ----- */
+  {
+  const v96rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4r-fx-')),v96rPy=path.join(__dirname,'mk_r4r.py'),v96rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v96rPy,'make',v96rD],{stdio:['ignore','pipe','pipe']});
+  const v96rI=JSON.parse(fs.readFileSync(path.join(v96rD,'r4r.json'),'utf8'));
+  const v96rText=f=>JSON.parse(PYX([v96rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v96rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v96rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v96rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits; the marks' boxes, and the right-to-left runs of the page */
+  const v96rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p);
+    return {n,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n})),runs:m.items.filter(it=>it.dir==='rtl').map(it=>({x:it.ux,w:it.w,s:it.str}))};},t);
+  const v96rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v96rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v96rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};};
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v96rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v96rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* R1: the word with its comma (or full stop) among two without it (the full stop itself stays: the writer keeps dots out of an anchored word) */
+  for(const [key,what] of [['comma','an Arabic comma'],['stop','a full stop']]){
+    const V=v96rI[key],W=v96rLg(V.words.find(w=>w.role==='T').vis),M=V.words.find(w=>w.role==='M'),was=v96rJ(v96rText(path.join(v96rD,V.file))).split(W).length-1;
+    const q=await v96rOpen(V.file),m=await v96rFind(q,v96rI.T+V.mark);
+    const miss=m.marks.every(o=>Math.min(M.x1,o.x+o.w)-Math.max(M.x0,o.x)<0.2*(M.x1-M.x0));
+    await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),J=v96rJ(v96rText(s.f));
+    ok('R1 r4: Find of a word with '+what+' in a long right-to-left line, whose box misses it: that occurrence\u2019s letters go by their own glyphs, the two without it and the words the box doesn\u2019t cover stay, the page is not a picture',
+      was===3&&m.n===1&&m.marks.length===1&&m.marks[0].r===0&&m.marks[0].n===3&&miss&&!s.pic&&J.split(W).length-1===2&&(key!=='comma'||!J.includes(V.mark))&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v96rLg(w.vis))),[was,m,miss,s.pic,J]);/* (the black box itself still takes what lies under it) */
+    await q.close();
+  }
+  /* R2: digits, and a Latin word, inside a right-to-left run */
+  for(const [word,key,what] of [['2030','num','a number'],['PDF','lat','a Latin word']]){
+    const V=v96rI[key],q=await v96rOpen(V.file),m=await v96rFind(q,word),run=m.runs.find(r=>r.s.includes(word));
+    ok('R2 r4: Find of '+what+' inside a right-to-left run marks the whole run, from its start to its end along the line',
+      m.n===1&&m.marks.length===1&&m.marks[0].n===undefined&&!!run&&Math.abs(m.marks[0].x-run.x)<=1&&Math.abs(m.marks[0].x+m.marks[0].w-run.x-run.w)<=1,m);
+    await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),t=v96rText(s.f),J=v96rJ(t);
+    ok('R2 r4: and '+what+' is gone from the saved file, the page is not a picture, and the line below stays',
+      !s.pic&&!J.includes(word)&&V.below.every(w=>J.includes(v96rLg(w.vis))),[s.pic,t]);
+    await q.close();
+  }
+  fs.rmSync(v96rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});
