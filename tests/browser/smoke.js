@@ -13174,6 +13174,53 @@ print(json.dumps(r))
   for(const q of v94pPg) await q.close().catch(()=>{});
   }
 
+  /* ----- v1.9.1 fix round 3, group P: protection and the writer (P1 the signature row after Download ran the check, P2 a duplicate of the document's own page in an inserted page's label run) ----- */
+  {
+  const v95pPg=[];
+  PYX([path.join(__dirname,'mk_r2p.py'),'make',D7]);
+  const v95pNew=async blk=>{const pp=await b.newPage({viewport:{width:1400,height:900}});v95pPg.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>blk&&blk.on?(blk.n=(blk.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v95pOpen=async(pp,name,n)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    await pp.waitForFunction(([k,c])=>__f.App.docName===k&&__f.App.pages.length===c,[name,n],{timeout:20000});};
+  /* P1: the check fails at open, and Download is the first one that succeeds */
+  {
+    const blk={on:true},q=await v95pNew(blk);
+    await v95pOpen(q,'r2p-signed.pdf',2);
+    for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);
+    await q.waitForTimeout(300);
+    const s0=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed??null,row:document.querySelectorAll('[data-sig]').length}));
+    blk.on=false;
+    await q.evaluate(()=>{window.__v95ps=__f.Out.save();});
+    await q.waitForSelector('.dlg footer',{timeout:20000}).catch(()=>{});
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg')?.textContent||'');
+    await q.click('.dlg footer .btn:not(.primary)',{timeout:5000}).catch(()=>{});
+    await q.evaluate(()=>window.__v95ps);
+    await q.evaluate(()=>__f.goToPage(1));
+    await q.waitForSelector('[data-sig]',{timeout:8000}).catch(()=>{});
+    await q.waitForTimeout(300);
+    const s1=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed,row:document.querySelectorAll('[data-sig]').length}));
+    ok('P1: a signed file whose check failed at open, then ran for Download (“digitally signed”, cancelled), shows the Digital signature row once when the panel updates',s0.signed===null&&s0.row===0&&/digitally signed/.test(dlg)&&s1.signed===true&&s1.row===1,[s0,dlg.slice(0,60),s1]);
+    await q.close();
+  }
+  /* P2: a duplicate of the document's own page, placed straight after an inserted labelled page */
+  {
+    const q=await v95pNew();
+    await v95pOpen(q,'r2p-base.pdf',10);
+    const b64=fs.readFileSync(path.join(D7,'r2p-front.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'front.pdf',{type:'application/pdf'})],4);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===11,null,{timeout:20000});
+    const at=await q.evaluate(()=>{const own=__f.App.pages[5];__f.Pages.duplicate([own]);__f.Pages.move([6],5);
+      const p=__f.App.pages;return {n:p.length,dup:!!p[5].fdup&&p[5].si===own.si&&p[6]===own,inserted:p[4].src!==own.src};});
+    const r=await q.evaluate(async()=>{const x=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<x.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,x.bytes.subarray(i,i+8192));return btoa(s);});
+    const f=path.join(D7,'v95p-p2.pdf');fs.writeFileSync(f,Buffer.from(r,'base64'));
+    const c=JSON.parse(PYX([path.join(__dirname,'mk_r2p.py'),'labels',f]).toString());
+    ok('P2: a duplicate of the document’s own page placed after an inserted “iv” page is labelled by its position (1 to 4, iv, 6 to 12)',at.n===12&&at.dup&&at.inserted&&JSON.stringify(c.labels)===JSON.stringify(['1','2','3','4','iv','6','7','8','9','10','11','12']),[at,c.labels]);
+    await q.close();
+  }
+  for(const q of v95pPg) await q.close().catch(()=>{});
+  }
+
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */
   PYX([`-c`,`
 import pikepdf,sys
