@@ -11729,12 +11729,13 @@ make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
     while(F.hits.length<2) await w(10);
     F.inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
     await w(60);
+    __f.goToPage(50);await w(300);/* the view moves away after Enter: the end of the run must not jump back to the hit */
     const hit=F.hits[F.cur],cur1=F.cur,app1=__f.App.cur,n1=F.hits.length;
     let same=true,moved=false;const t0=performance.now();
     while(F.busy&&performance.now()-t0<120000){seen.push(F.count.textContent);if(F.hits[F.cur]!==hit) same=false;await w(25);}
     F.pageHits=ph;
     return {hit:F.hits[F.cur]===hit,same,cur1,n1,end:F.hits.length,app1,app2:__f.App.cur,seen:seen.filter(x=>/of 1,\d{3} pages/.test(x)).length,raw:seen.filter(x=>/pages/.test(x)).slice(0,2)};});
-  ok('F1: Enter during a run keeps its hit while more arrive and at the end, and the end of the run does not scroll the view',v93fR.cur1>=1&&v93fR.same&&v93fR.hit&&v93fR.end>v93fR.n1&&v93fR.app1===v93fR.app2,v93fR);
+  ok('F1: Enter during a run keeps its hit while more arrive and at the end, and the end of the run does not scroll the view',v93fR.cur1>=1&&v93fR.same&&v93fR.hit&&v93fR.end>v93fR.n1&&v93fR.app1===50&&v93fR.app2===50,v93fR);
   ok('F6: the progress says "of 1,100 pages" with a thousands separator',v93fR.seen>0,v93fR);
   /* F2: a capped list, searched from page 600; edit on the page of the current hit */
   await v93fL.evaluate(async()=>{__f.Find.close();__f.Find.CAP=5;__f.goToPage(600);await new Promise(r=>setTimeout(r,800));});
@@ -11789,6 +11790,60 @@ make(sys.argv[2],1100,lambda i:'BT /F1 14 Tf 72 700 Td (zebra %d) Tj ET\n'%i)
     return {n,marks:marks.length,withLn:marks.filter(o=>o.ln?.length===o.q.length).length,tm:__f.TextModel.cache.size,pages:F.pages.size};});
   ok('F4: Mark for redaction on 1,800 hits marks them all, every one with its line, and leaves about 200 text models loaded (the ones on screen aside), not 600',v93fK.n===1800&&v93fK.marks===1800&&v93fK.withLn===1800&&v93fK.tm<=210,/* the pages on screen keep theirs */v93fK);
   await v93fB.close();
+  }
+  /* ----- v1.9.1 fix round 2, group F: Find (F1 an edit during an unfinished search keeps the page in view, F2 a model spared at eviction is freed later) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v94fMk=String.raw`import sys,pikepdf
+from pikepdf import Dictionary,Name,Stream
+P=pikepdf.Pdf.new()
+font=P.make_indirect(Dictionary(Type=Name.Font,Subtype=Name.Type1,BaseFont=Name.Helvetica,Encoding=Name.WinAnsiEncoding))
+for i in range(int(sys.argv[2])):
+    pg=P.add_blank_page(page_size=(612,792))
+    pg.Contents=P.make_indirect(Stream(P,''.join('BT /F1 12 Tf 72 %d Td (zebra %d-%d) Tj ET\n'%(700-30*k,i,k) for k in range(2)).encode('latin-1')));pg.Resources=Dictionary(Font=Dictionary(F1=font))
+P.save(sys.argv[1])
+`;
+  const v94fPdf=path.join(D7,'v94f-pages.pdf');
+  PYX(['-c',v94fMk,v94fPdf,'400'],{stdio:['ignore','pipe','pipe']});
+  const v94fQ=await b.newPage({viewport:{width:1400,height:900}});
+  v94fQ.on('pageerror',e=>errs.push(e.message));
+  await v94fQ.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+  await v94fQ.goto('http://127.0.0.1:'+HP+'/index.html');await v94fQ.waitForFunction(()=>window.__f);
+  {const [fcq]=await Promise.all([v94fQ.waitForEvent('filechooser'),v94fQ.click('#hmain .tile[data-act="open"]')]);
+  await fcq.setFiles(v94fPdf);await v94fQ.waitForFunction(()=>__f.App.pages.length===400,null,{timeout:60000});}
+  await v94fQ.waitForTimeout(500);
+  const v94fAdd=(pi,txt)=>v94fQ.evaluate(([pi,txt])=>{const p=__f.App.pages[pi],t={id:'v94f'+Math.random().toString(36).slice(2,7),type:'text',text:txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},[pi,txt]);
+  /* F1: from page 300, a search slowed to 150 ms a page, a cap of 5; an edit on page 300 before the cap is reached */
+  await v94fQ.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});
+  await v94fQ.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits;window.__v94fPh=ph;
+    F.CAP=5;F.pageHits=async function(...a){await w(150);return ph.apply(this,a);};
+    F.open();F.inp.value='zebra';F.run();
+    while(F.hits.length<2) await w(10);
+  });
+  await v94fAdd(300,'qq');
+  await v94fQ.waitForFunction(()=>!__f.Find.stale&&!__f.Find.busy,null,{timeout:30000});
+  await v94fQ.waitForTimeout(300);
+  const v94fR=await v94fQ.evaluate(()=>{
+    const F=__f.Find,pi=x=>__f.App.pages.indexOf(x.p);
+    F.pageHits=window.__v94fPh;F.CAP=10000;
+    return {pg:F.hits.map(pi),cur:F.cur,pcur:F.hits[F.cur]?pi(F.hits[F.cur]):-1,capped:F.capped};});
+  ok('F1: an edit during a search that has not capped yet keeps the page in view\'s hits and the current hit (the rerun starts at the current hit\'s page, not page 1)',v94fR.pg.length===5&&v94fR.pg.includes(300)&&Math.min(...v94fR.pg)>=300&&v94fR.pcur===300&&v94fR.capped,v94fR);
+  /* F2: models spared at eviction (pages with an edit) are freed by a later search once the edits are gone */
+  const v94fM=await v94fQ.evaluate(async()=>{
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
+    F.close();F.KEEP=20;
+    for(const p of __f.App.pages){p.objs=p.objs.filter(o=>o.type!=='text');}
+    for(let i=10;i<30;i++){const p=__f.App.pages[i],t={id:'v94fx'+i,type:'text',text:'qq',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;p.objs.push(t);}
+    __f.goToPage(250);await w(800);
+    F.open();F.inp.value='zebra';await F.run();
+    const tm1=__f.TextModel.cache.size;
+    for(let i=10;i<30;i++){const p=__f.App.pages[i];p.objs=p.objs.filter(o=>o.type!=='text');}
+    await F.run();
+    return {tm1,tm2:__f.TextModel.cache.size,pages:F.pages.size,own:F.own?F.own.size:0};});
+  ok('F2: a model spared at eviction is freed by a later search: the models loaded stay about KEEP plus the pages in view',v94fM.tm1>=30&&v94fM.tm2<=32&&v94fM.own<=60,v94fM);
+  await v94fQ.evaluate(()=>{__f.Find.KEEP=200;__f.Find.close();});
+  await v94fQ.close();
   }
   /* ----- v1.8.0 Download options (step 2b): the optimizer: presets, largest use, forms and matrices, what is left alone, the taint rule ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

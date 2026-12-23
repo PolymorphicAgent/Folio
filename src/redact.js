@@ -309,6 +309,7 @@ const Find={
     else if(cur>=out.length) cur=out.length-1;
     this.hits=out;this.cur=out.length?cur:-1;
   },
+  own:new Set(),/* the model and text keys Find itself loaded (so a page spared at eviction still has its owner) */
   pages:new Map(),/* page id -> {key, m, T, used}: the page's searchable text, replaced when its key changes; at most KEEP pages (the least recently used go first, and with them the models Find itself loaded: TextModel.cache and TextCache) */
   keep(id,r){
     this.pages.delete(id);this.pages.set(id,r);
@@ -319,14 +320,14 @@ const Find={
       const pg=App.pages.find(q=>q.id===k0);
       const v=pg&&Viewer.views.get(pg.id);
       if(pg&&(pg.objs.some(o=>o.type==='patch'||o.type==='text')||v?.visible||v?.canvas||TextEdit.on?.p===pg)) continue;
-      if(e.mk&&!e.hadM) TextModel.cache.delete(e.mk);
-      if(e.ck0&&!e.hadC) TextCache.delete(e.ck0);
+      if(e.mk&&!e.hadM){TextModel.cache.delete(e.mk);this.own.delete(e.mk);}
+      if(e.ck0&&!e.hadC){TextCache.delete(e.ck0);this.own.delete(e.ck0);}
     }
   },
   /* A page's text for Find: the PDF's (covered characters left out, an edit still in its line spliced into its hole) and the model it came from */
   async pageData(p){
     const e0=this.pages.get(p.id),mk=TextModel.key(p),ck0=p.src!=null?p.src+':'+p.si:null;
-    const hadM=e0?e0.hadM:!!TextModel.peek(p),hadC=e0?e0.hadC:!ck0||TextCache.has(ck0);/* what was there before Find loaded it stays when Find lets go */
+    const hadM=e0?e0.hadM:!!TextModel.peek(p)&&!this.own.has(mk),hadC=e0?e0.hadC:(!ck0||TextCache.has(ck0))&&!this.own.has(ck0);/* what was there before Find loaded it stays when Find lets go */
     const m=p.src!=null||TextModel.has(p)?await TextModel.get(p):null;
     if(!m) return {m:null,T:null,used:new Set()};
     const cand=[];
@@ -343,6 +344,8 @@ const Find={
       const k=Math.min(...cm.keys());
       sp.set(k+':'+cm.get(k)[0][0],{id:o.id,text:o.text});
     }
+    if(!hadM) this.own.add(mk);
+    if(!hadC&&ck0) this.own.add(ck0);
     const T=pageText(m.items,cov,sp),r={key,m,T,used:T.spliced,cov,mk,ck0,hadM,hadC};
     this.keep(p.id,r);
     return r;
@@ -380,7 +383,7 @@ const Find={
     const pages=[...App.pages],n=pages.length,res=new Array(n),gone=()=>tok!==this.tok||App.docId!==id;
     /* the current page first, then on to the end, then from the start up to it (a quiet rerun goes in document order); the hits are kept in document order */
     let from=quiet||start<0||start>=n?0:start;
-    if(quiet&&this.capped){const c0=this.hits[this.cur],ci=c0?pages.findIndex(q=>q.id===c0.p.id):-1;from=ci>=0?ci:Math.max(0,Math.min(n-1,start));}/* a capped list holds the hits from one page on: a rerun starts at the current hit's page (else the page in view), not at page 1 */
+    if(quiet){const c0=this.hits[this.cur],ci=c0?pages.findIndex(q=>q.id===c0.p.id):-1;from=ci>=0?ci:Math.max(0,Math.min(n-1,start));}/* a list that is capped, or still being built, holds the hits from one page on: a rerun starts at the current hit's page (else the page in view), not at page 1 (flat() keeps document order, so a complete list comes out the same) */
     const order=[];
     for(let k=0;k<n;k++) order.push((from+k)%n);
     const flat=()=>{const o=[];for(const L of res) if(L) o.push(...L);return o;};
@@ -490,7 +493,7 @@ bus.on('pages',()=>{if(Find.el&&!Find.el.hidden&&Find.inp.value.trim()){if(Find.
 bus.on('geom',()=>Find.again());
 bus.on('restore',()=>Find.again());
 {const r0=Viewer.refresh;Viewer.refresh=function(...a){const r=r0.apply(this,a);Find.again();return r;};}
-bus.on('reset',()=>{Find.close();Find.pages.clear();});
+bus.on('reset',()=>{Find.close();Find.pages.clear();Find.own.clear();});
 bus.on('group',()=>Find.mark());
 
 /* ===== Redaction marks ===== */
