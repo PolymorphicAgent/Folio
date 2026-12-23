@@ -351,7 +351,7 @@ async function ocrCanvas(p,S){
   }
   if(ov){x.drawImage(ov,0,0);ov.width=0;}
   for(const o of pick(Z.front)) await drawImgObj(x,o,S);
-  fillQuads(x,redOut(p),S);/* applied redactions are black, so recognition never reads what is under a mark */
+  fillQuads(x,[...redOut(p),...redOutLines(p)],S);/* applied redactions are black, so recognition never reads what is under a mark, or a found word the box missed */
   return {c,imgs};
 }
 /* One page: drawn at about 300 dpi as shown (turned like the screen, so turned scans read upright), recognized, back in
@@ -732,7 +732,7 @@ PdfWriter.prototype.ocrFont=function(){
 PdfWriter.prototype.ocrDraw=function(pg,p){
   const L=ocrLive(p);
   if(!L.length) return;
-  const RQ=redOut(p),cov=p.objs.filter(o=>o.type==='patch'&&o.lines?.length),F=this.ocrFont(),v=p.view;
+  const RQ=[...redOut(p),...redOutLines(p)],cov=p.objs.filter(o=>o.type==='patch'&&o.lines?.length),F=this.ocrFont(),v=p.view;
   let ops='',n=0;
   for(const l of L){
     const a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);

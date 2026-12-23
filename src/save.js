@@ -1144,7 +1144,7 @@ class PdfWriter{
         ras=ungate(await paintPage(page,S,{p},p.hid,s.kind==='raster'?1:0));/* a plain canvas: the redactions and fields drawn on it below must not be dropped by the gate */
         if(fmt) ras._fmt=fmt;
         skip=new Set(p.objs.filter(o=>o.type==='patch'&&seeThrough(o,ras._covers)).map(o=>o.id));/* their text isn't in the picture */
-        if(red){const RQ=redOut(p);fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
+        if(red){const RQ=[...redOut(p),...redOutLines(p)];fillQuads(ras.getContext('2d'),RQ,S);if(ras._over) fillQuads(ras._over.getContext('2d'),RQ,S);}/* redactions are burned into pictures */
         if(s.kind==='raster'){this.notes.locked++;await drawFields(ras.getContext('2d'),p,S);}/* what was typed into its fields goes into the picture */
         else{this.recordOut(pg);pg.node.set(pNm('Contents'),ctx.obj([]));pg.node.set(pNm('Resources'),ctx.obj({Font:{},XObject:{},ExtGState:{}}));this.notes.pictured++;if(red) this.notes.picRed++;else if(ink) this.notes.picInk++;/* one reason a page: redaction, then erased ink, then edited images */ /* the entries normalize() made, which it won't make again */}
       }
