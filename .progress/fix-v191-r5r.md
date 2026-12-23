@@ -14,6 +14,9 @@ Goal: fix R1 to R5 of rv191_fixes_r5.md. Branch fix/v191-r5r from 276593e.
   في 113/1 (page 39)/15; األهداف 15/0/1; ها، 27/0/5; ية، 76/0/15; وا، 11/0/0; 2030 121/0/14.
 - Unit 1276/0, server 64/0.
 
+## Check pass
+- rtlStretches' regex now writes its ranges as \u escapes, as RTL_RE does (the edit had left literal characters, one an invisible U+FEFF, one U+FB1D that Unicode normalising would split).
+
 ## Next step
 Done: browser mode 3 part 3 772/0, part 1 640/0, part 2 936/0. Nothing left but the main session merge.
 
