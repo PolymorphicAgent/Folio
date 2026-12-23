@@ -267,7 +267,7 @@ const Fields={
         el.addEventListener('keydown',e=>{
           if(e.target!==el||el._ed||App.group==='forms') return;
           if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();this.edit(v.p,el);}
-          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){if(this.next(v.p,f,e.shiftKey?-1:1)){e.preventDefault();e.stopPropagation();}}
+          else if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&el.hasAttribute('tabindex')){e.stopPropagation();if(this.next(v.p,f,e.shiftKey?-1:1)) e.preventDefault();}/* past the ends the browser's Tab leaves the layer; the selection's Tab binding never sees it */
         });
         L.append(el);
       }
@@ -376,7 +376,7 @@ async function hasFillable(src,fo){
   let ok=false;const sigPages=new Set();
   for(const L of Object.values(fo||{})) for(const f of L||[]){
     if(f.type==='signature'){sigPages.add(f.page);continue;}
-    if(!FILL_TYPES.has(f.type)||f.editable===false||f.hidden||!Array.isArray(f.rect)) continue;
+    if(!FILL_TYPES.has(f.type)||f.editable===false||f.hidden||!Array.isArray(f.rect)||!Number.isInteger(f.page)||f.page<0||f.page>=src.pages.length) continue;
     if(Math.abs(f.rect[2]-f.rect[0])>0&&Math.abs(f.rect[3]-f.rect[1])>0){ok=true;break;}
   }
   if(!ok&&sigPages.size&&!bytesHave(src.bytes,'/ByteRange')){
@@ -421,7 +421,7 @@ const Sigs={
   async shrink(){
     const L=this.all();
     if(!L.some(s=>s.url.length>SIG_KEEP_MAX)) return false;
-    let any=false;
+    const done=[];
     for(let i=0;i<L.length;i++){
       const s=L[i];
       if(s.url.length<=SIG_KEEP_MAX) continue;
@@ -429,11 +429,14 @@ const Sigs={
         const im=new Image();im.src=s.url;await im.decode();
         const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);
         const k=sigKeepCopy(c,s.kind);
-        if(k&&k.url.length<s.url.length){L[i]={...s,url:k.url,w:k.w,h:k.h};any=true;}
+        if(k&&k.url.length<s.url.length) done.push([s.url,{...s,url:k.url,w:k.w,h:k.h}]);
       }catch(e){}
     }
-    if(any) Prefs.set('sigs',L);
-    return any;
+    if(!done.length) return false;
+    /* the list is read again: a signature added while the images decoded stays */
+    const now=this.all().map(x=>{const d=done.find(y=>y[0]===x.url);return d?d[1]:x;});
+    Prefs.set('sigs',now);
+    return true;
   }
 };
 setTimeout(()=>{Sigs.shrink().catch(()=>{});},2000);

@@ -731,7 +731,7 @@ function pageMenu(hit,at){
 }
 
 /* ===== Keyboard ===== */
-const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||(!!a.closest?.('#desk')&&!a.closest('.cm-pop'));};
+const focusFree=()=>{const a=document.activeElement;return !a||a===document.body||(!!a.closest?.('#desk')&&!a.closest('.cm-pop')&&!a.closest('.pf,.ob-field'));};
 const canEdit=()=>Sel.ids.size>0&&App.tool==='select'&&focusFree()&&!Overlay.custom;
 Keys.bind('mod+z',()=>History.undoNow());
 Keys.bind(['mod+shift+z','mod+y'],()=>History.redoNow());
