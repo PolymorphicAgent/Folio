@@ -43,7 +43,7 @@ The session folder below is C:/Users/peter/.claude/projects/C--Users-peter-Docum
 ## Next step
 
 Fix round 3 is merged (6787cc7). New workflows use claude-opus-5-6 and claude-sonnet-5-6 (the user's request; Haiku stays 5.5). Then:
-1. On 93bfdf5: unit 1263, server 64, deploy 117 passed. Running: the browser suite in modes 3 and 5 (logs: scratchpad logs/v191-r3merged-m3.log and -m5.log); the docs pass (workflow docs-v191-r3, run wf_5da26d75-25a, branch chore/v191-docs4 in `.worktrees/v191-docs4`, from 93bfdf5; the main session reviews and commits its changes there, then merges it here); the Opus 5.6 re-review of the round (workflow rereview-v191-r3, run wf_69b55a62-5d0; its result goes to `helpers/v191_rereview4_result.json` and `_findings.md`).
+1. On 93bfdf5: unit 1263, server 64, deploy 117 passed. Running: the browser suite in modes 3 and 5 (logs: scratchpad logs/v191-r3merged-m3.log and -m5.log); the docs pass is done (workflow docs-v191-r3, run wf_5da26d75-25a; branch chore/v191-docs4, its commit 09aba13 merged here as 613d2a4); the Opus 5.6 re-review of the round (workflow rereview-v191-r3, run wf_69b55a62-5d0; its result goes to `helpers/v191_rereview4_result.json` and `_findings.md`).
 2. A docs pass for the round's doc lines (`helpers/v191_r3_doclines.md`) and the known gaps at the top of `helpers/rv191_fixes_r3.md`, and an Opus 5.6 re-review of the round; repeat until clean.
 3. The main session's re-check with public files 09 ('في' and 'األهداف'), 14 (P2), 16 and 17 (G4), and 02 and 05, with check.mjs (its step R1 takes the word from R1W).
 4. The release (step 7).
