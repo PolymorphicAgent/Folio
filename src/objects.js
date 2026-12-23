@@ -144,7 +144,7 @@ function objsChanged(p){markDirty();Viewer.refresh(p);Overlay.update();bus.emit(
 
 /* ===== Selection (objects on one page) ===== */
 const Sel={
-  page:null,ids:new Set(),
+  page:null,ids:new Set(),from:null,
   get p(){return this.page?App.pages.find(p=>p.id===this.page)||null:null;},
   objs(){const p=this.p;return p?p.objs.filter(o=>this.ids.has(o.id)):[];},
   set(page,ids,o={}){
@@ -154,7 +154,7 @@ const Sel={
     Overlay.update();
     /* A new selection made while a fill field has the focus (a signature placed from the keyboard, a paste) hands the focus to the page, so arrows and Delete act on it; a field being typed in keeps it */
     const a=document.activeElement;
-    if(fresh&&a?.closest?.('.pf,.ob-field')&&!isTyping(a)) $('#desk').focus({preventScroll:true});
+    if(fresh&&a?.closest?.('.pf,.ob-field')&&!isTyping(a)){this.from=a.closest('.pf,.ob-field');$('#desk').focus({preventScroll:true});}
     if(!o.quiet) Inspector.render();
     bus.emit('sel');
   },
@@ -745,7 +745,26 @@ Keys.bind('mod+a',()=>{
   if(!canEdit()) return false;
   const p=Sel.p;Sel.set(p.id,p.objs.filter(selectable).map(o=>o.id));
 });
-Keys.bind(['tab','shift+tab'],e=>{if(!canEdit()) return false;cycleSel(e.shiftKey?-1:1);});
+/* Tab goes on from the field a selection took the focus from (Sel.from, set in Sel.set) while the page still has that focus; otherwise it cycles the selection */
+Keys.bind(['tab','shift+tab'],e=>{
+  const dir=e.shiftKey?-1:1,el=Sel.from;
+  if(el?.isConnected&&document.activeElement===$('#desk')&&App.group==='sign'){
+    Sel.from=null;
+    const p=el.closest('#pages>.pw')?._v?.p,own=el.matches('.ob-field');
+    if(p){
+      if((own?FormFill:Fields).next(p,own?el._o:el._f,dir)) return;
+      keepFocus(el);return false;/* past the first or last field: the browser's Tab goes on from it */
+    }
+  }
+  if(!canEdit()) return false;
+  cycleSel(dir);
+});
+/* The place in the form lasts until the page loses the focus or something is pressed. A window that loses the focus blurs #desk too, but leaves it the active element */
+Boot.push(()=>{
+  const desk=$('#desk');
+  desk.addEventListener('blur',()=>{if(document.activeElement!==desk) Sel.from=null;});
+  window.addEventListener('pointerdown',()=>{Sel.from=null;},true);
+});
 Keys.bind(['mod+]'],()=>{if(!canEdit()) return false;arrange('forward');});
 Keys.bind(['mod+['],()=>{if(!canEdit()) return false;arrange('backward');});
 Keys.bind(['mod+shift+]','mod+shift+}'],()=>{if(!canEdit()) return false;arrange('front');});
