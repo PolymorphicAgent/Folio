@@ -16786,6 +16786,102 @@ c=canvas.Canvas(os.path.join(sys.argv[1],'v98g-plain.pdf'),pagesize=letter);c.dr
   }
   }
 
+  /* ----- v1.9.1 fix round 6, group G: forms and Fill & Sign (G1 Tab cycles the selection only while the page has the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v99gD=path.join(D7,'v99g');fs.mkdirSync(v99gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+def make(name,link_page):
+  fn=os.path.join(sys.argv[1],name)
+  c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+  if link_page==1:
+    c.drawString(72,H-90,'mail us');c.linkURL('mailto:a@example.com',(72,H-94,200,H-78))
+  f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+  c.drawString(72,H-60,'page 1');c.showPage()
+  if link_page==2:
+    c.drawString(72,H-90,'mail us');c.linkURL('mailto:a@example.com',(72,H-94,200,H-78));c.showPage()
+  c.save()
+  q=pikepdf.open(fn,allow_overwriting_input=True)
+  pg=q.pages[0].obj
+  w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+  pg.Annots.append(w);q.Root.AcroForm.Fields.append(w)
+  q.save(fn)
+make('v99g-two.pdf',2)
+make('v99g-one.pdf',1)`,v99gD]);
+  const v99gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');
+    return a?.id==='desk'?'desk':a?.closest?.('.ly-links')?'link':a?.closest?.('#selo')?'bar:'+(a.getAttribute('aria-label')||a.title||a.textContent):f?f.dataset.name:(a?.tagName||'')+':'+(a?.getAttribute?.('aria-label')||a?.title||a?.id||'');});
+  const v99gPress=async(q,key)=>{await q.keyboard.press(key);await q.waitForTimeout(200);return v99gAt(q);};
+  const v99gOpen=async(file,pages)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>{const c=document.createElement('canvas');c.width=220;c.height=60;const x=c.getContext('2d');x.lineWidth=4;x.strokeStyle='#1A1A1A';x.beginPath();x.moveTo(10,44);x.bezierCurveTo(60,4,110,58,210,18);x.stroke();
+      __f.Prefs.set('sigs',[{kind:'sig',url:c.toDataURL('image/png'),w:220,h:60}]);});
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v99gD,file));
+    await q.waitForFunction(n=>__f.App.pages.length===n&&!!document.querySelector('#pages .pw canvas'),pages,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));
+    await q.waitForSelector('#pages .pf[tabindex]');await q.waitForSelector('#pages .ly-links a',{state:'attached'});
+    return q;
+  };
+  const v99gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  /* from the check box to the signature field, Enter (the picker), Enter (the saved signature) */
+  const v99gSign=async q=>{
+    await q.evaluate(()=>[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus());
+    const at=await v99gPress(q,'Tab');
+    await q.keyboard.press('Enter');
+    const pick=await q.waitForSelector('.pop .sig-pick',{timeout:5000}).then(()=>true,()=>false);
+    await q.keyboard.press('Enter');
+    const placed=await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),null,{timeout:10000}).then(()=>true,()=>false);
+    await q.waitForTimeout(300);
+    return at==='signhere'&&pick&&placed;
+  };
+  /* a link on the page after the last field */
+  {
+    const q=await v99gOpen('v99g-two.pdf',2);
+    const up=await v99gSign(q),fw=[],bk=[];
+    if(up){
+      for(let i=0;i<4;i++) fw.push(await v99gPress(q,'Tab'));
+      for(let i=0;i<4;i++) bk.push(await v99gPress(q,'Shift+Tab'));
+    }
+    ok('G1 r6, a link after the last field: Tab after signing goes to the link, leaves it for the selection’s bar and keeps moving (v1.9.1 fix round 6, G1)',up&&fw[0]==='link'&&/^bar:/.test(fw[1])&&new Set(fw).size===4,[up,fw]);
+    ok('G1 r6, and Shift+Tab goes back to the link and on to the fields (v1.9.1 fix round 6, G1)',up&&bk[0]===fw[2]&&bk[1]===fw[1]&&bk[2]==='link'&&['signhere','agree'].includes(bk[3]),[up,fw,bk]);
+    await v99gDone(q);
+  }
+  /* a link on the page before its first field */
+  {
+    const q=await v99gOpen('v99g-one.pdf',1);
+    const up=await v99gSign(q),bk=[];
+    let bar=null;
+    if(up){
+      bar=await v99gPress(q,'Tab');
+      for(let i=0;i<7&&!(bk.includes('link')&&bk.at(-1)!=='link');i++) bk.push(await v99gPress(q,'Shift+Tab'));
+    }
+    const l=bk.indexOf('link');
+    ok('G1 r6, a link before the first field: Shift+Tab from the bar goes back through the fields to the link and leaves it (v1.9.1 fix round 6, G1)',up&&/^bar:/.test(bar)&&l>0&&bk[l-1]==='who'&&bk.length>l+1&&bk[l+1]!=='link'&&bk[l+1]!=='desk',[up,bar,bk]);
+    await v99gDone(q);
+  }
+  /* guard: an object selected with the mouse leaves the focus on the page, and Tab cycles the selection */
+  {
+    const q=await v99gOpen('v99g-two.pdf',2);
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];f.setGroup('comment');f.setTool('select');
+      for(const [id,y] of [['v99ga',420],['v99gb',500]]) p.objs.push({id,type:'shape',shape:'rect',x:300,y,w:120,h:50,rot:0,fill:'#C0392B'});f.objsChanged(p);});
+    await q.waitForTimeout(400);
+    const r=await q.evaluate(()=>{const e=__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v99ga').getBoundingClientRect();return [e.left+e.width/2,e.top+e.height/2];});
+    await q.mouse.click(r[0],r[1]);await q.waitForTimeout(200);
+    const a=await q.evaluate(()=>[[...__f.Sel.ids].join(),document.activeElement?.id]);
+    await v99gPress(q,'Tab');
+    const s=await q.evaluate(()=>[...__f.Sel.ids].join());
+    ok('G1 r6, with an object selected by a mouse click Tab still cycles the selection (guard)',a[0]==='v99ga'&&a[1]==='desk'&&s==='v99gb',[a,s]);
+    await v99gDone(q);
+  }
+  }
+
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
