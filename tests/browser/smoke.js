@@ -14998,7 +14998,7 @@ print(json.dumps(out))
     const q=await v98rOpen(L[key].file),m=await v98rFind(q,word),s=await v98rSave(q,'out-'+i+'.pdf'),t=v98rText(s.f),J=v98rJ(t);
     await q.close();
     ok('R1 r5: Find of '+what+' inside a left-to-right run: the found text is gone from the saved file in either order, the page is not a picture, and the Latin words stay',
-      m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);
+      m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&(!/^\d+$/.test(word)||!/\d/.test(J))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);/* a number: not one digit of it stays */
   }
   /* guard: a left-to-right line with no right-to-left text keeps Find's estimate */
   {
