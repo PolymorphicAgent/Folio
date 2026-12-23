@@ -11,16 +11,16 @@ def make(d):
     os.makedirs(d, exist_ok=True)
     f = lambda n: os.path.join(d, n)
     # logical order; a right-to-left stretch is drawn as its characters reversed (no palindromic words)
-    ron, gal, moshe, levi, kohen, sara = 'רון', 'גל', 'משה', 'לוי', 'כהן', 'שרה'
+    ron, gal, moshe, levi, kohen, sara, yu = 'רון', 'גל', 'משה', 'לוי', 'כהן', 'שרה', 'יו'
     r = lambda *w: ' '.join(w)[::-1]
     info = {'d': {'file': 'r6r-d.pdf', 'words': [ron, gal]},
             'e': {'file': 'r6r-e.pdf', 'words': [moshe, levi]},
             'f': {'file': 'r6r-f.pdf', 'words': [kohen]},
-            'g': {'file': 'r6r-g.pdf', 'words': [sara, kohen]}}
+            'g': {'file': 'r6r-g.pdf', 'words': [sara, yu]}}
     mk_r5r.line(f('r6r-d.pdf'), 'The lease names David Gal (%s), a resident of Haifa, as the tenant.' % r(ron, gal))
     mk_r5r.line(f('r6r-e.pdf'), 'Name: %s .......... I agree to the terms.' % r(moshe, levi))
     mk_r5r.line(f('r6r-f.pdf'), 'Signed: %s ........ I agree.' % r(kohen))
-    mk_r5r.line(f('r6r-g.pdf'), '%s, a resident of Haifa, signed the lease.' % r(sara, kohen))
+    mk_r5r.line(f('r6r-g.pdf'), '%s, a resident of Haifa, signed the lease.' % r(sara, yu))  # the last word narrower than the comma and space moved before it
     json.dump(info, open(f('r6r.json'), 'w'), ensure_ascii=False)
 
 
