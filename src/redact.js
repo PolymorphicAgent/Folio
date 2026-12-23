@@ -222,13 +222,17 @@ function rtlAnchor(it,c0,c1,text){
 }
 /* The right-to-left stretches of a left-to-right item's str, as [u, v] ranges. PDF.js gives an item with under 30% right-to-left characters dir 'ltr' but
    still reverses each right-to-left stretch into logical order, so a position inside one isn't where it is drawn; a stretch as a whole is. A stretch is a
-   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character, from its first letter or
-   digit to its last letter, digit or mark. */
+   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character, ending at its last
+   letter, digit or mark. PDF.js also moves some of the punctuation and spaces that follow a stretch to its front (its bidi's N1 step reads types[end+1]
+   for the character after the next strong one, so a one-letter Latin word there, 'a' or 'I', turns them right to left), and they are drawn after the
+   stretch, so the start keeps them: all the leading punctuation at the item's start; elsewhere everything after the first space of it (what comes before
+   that space, the comma of 'Cohen,' or the colon of 'Name:', belongs to the Latin word); with no space there, the first letter or digit. Gap: a lead
+   without a space, or whose first space was itself moved ('Gal(' or 'Cohen,' glued to the name), leaves the moved characters out. */
 function rtlStretches(str){
   const out=[];
   for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L})+/gu)){
     if(!RTL_RE.test(m[0])) continue;
-    const u=m.index+m[0].match(/^[^\p{L}\p{N}]*/u)[0].length,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}]*$/u)[0].length;
+    const lead=m[0].match(/^[^\p{L}\p{N}]*/u)[0],k=lead.search(/\s/),u=m.index?m.index+(k<0?lead.length:k+1):0,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}]*$/u)[0].length;
     if(u<v) out.push([u,v]);
   }
   return out;
