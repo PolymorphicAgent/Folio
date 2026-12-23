@@ -756,7 +756,8 @@ Keys.bind(['tab','shift+tab'],e=>{
       keepFocus(el);return false;/* past the first or last field: the browser's Tab goes on from it */
     }
   }
-  if(!canEdit()) return false;
+  /* on a control of the selection's bar, Tab is the browser's: it goes on along the bar and into the Inspector */
+  if(!canEdit()||document.activeElement?.closest?.('#selo')) return false;
   cycleSel(dir);
 });
 /* The place in the form lasts until the page loses the focus or something is pressed. A window that loses the focus blurs #desk too, but leaves it the active element */

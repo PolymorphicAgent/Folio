@@ -615,8 +615,16 @@ const Sign={
     const box=h('div','sig-pick',...L.map(s=>h('div','sig-it',
       h('button',{type:'button',class:'sig-use',title:`Use this ${what}`,onclick:()=>{Pop.close();pick(s);}},h('img',{src:s.url,alt:`Saved ${what}`})),
       h('button',{type:'button',class:'ib sm',title:'Remove from this device','aria-label':`Remove saved ${what}`,html:icon('trash','i s'),
-        onclick:e=>{Sigs.remove(s.url);e.currentTarget.closest('.sig-it').remove();if(!Sigs.list(kind).length) Pop.close();}}))),
-      h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{Pop.close();const s=await sigDialog(kind);if(s) pick(s);}}));
+        onclick:e=>{
+          Sigs.remove(s.url);e.currentTarget.closest('.sig-it').remove();
+          /* the removed button had the focus: it goes to the field or tool button (none left), or stays in the picker */
+          if(!Sigs.list(kind).length){Pop.close();anchor?.focus?.({preventScroll:true});}else box.querySelector('button')?.focus({preventScroll:true});
+        }}))),
+      h('button',{type:'button',class:'btn sm',html:icon('plus','i s')+`<span>New ${what}</span>`,onclick:async()=>{
+        /* closing the picker removes this button, so the anchor takes the focus first: the dialog returns it there on Cancel or Esc */
+        Pop.close();anchor?.focus?.({preventScroll:true});
+        const s=await sigDialog(kind);if(s) pick(s);
+      }}));
     Pop.open(anchor||$('#strip'),box);
   },
   /* A signature (or initials) field, the PDF's own or one made in Forms: the signature is fitted inside it. A PDF field's box is in the page's own axes (swapped on a page turned 90 or 270); a field made in Forms has its own turn (turn, its rot), which together with the page's decides whether it shows swapped */
