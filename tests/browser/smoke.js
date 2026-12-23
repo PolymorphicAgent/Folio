@@ -14799,14 +14799,14 @@ print(json.dumps(out))
     return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};};
   /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
   const v96rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v96rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
-  /* R1: the word with its comma (or full stop) among two without it */
+  /* R1: the word with its comma (or full stop) among two without it (the full stop itself stays: the writer keeps dots out of an anchored word) */
   for(const [key,what] of [['comma','an Arabic comma'],['stop','a full stop']]){
     const V=v96rI[key],W=v96rLg(V.words.find(w=>w.role==='T').vis),M=V.words.find(w=>w.role==='M'),was=v96rJ(v96rText(path.join(v96rD,V.file))).split(W).length-1;
     const q=await v96rOpen(V.file),m=await v96rFind(q,v96rI.T+V.mark);
     const miss=m.marks.every(o=>Math.min(M.x1,o.x+o.w)-Math.max(M.x0,o.x)<0.2*(M.x1-M.x0));
     await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),J=v96rJ(v96rText(s.f));
     ok('R1 r4: Find of a word with '+what+' in a long right-to-left line, whose box misses it: that occurrence\u2019s letters go by their own glyphs, the two without it and the words the box doesn\u2019t cover stay, the page is not a picture',
-      was===3&&m.n===1&&m.marks.length===1&&m.marks[0].r===0&&m.marks[0].n===3&&miss&&!s.pic&&J.split(W).length-1===2&&!J.includes(V.mark)&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v96rLg(w.vis))),[was,m,miss,s.pic,J]);/* (the black box itself still takes what lies under it) */
+      was===3&&m.n===1&&m.marks.length===1&&m.marks[0].r===0&&m.marks[0].n===3&&miss&&!s.pic&&J.split(W).length-1===2&&(key!=='comma'||!J.includes(V.mark))&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v96rLg(w.vis))),[was,m,miss,s.pic,J]);/* (the black box itself still takes what lies under it) */
     await q.close();
   }
   /* R2: digits, and a Latin word, inside a right-to-left run */
