@@ -14926,6 +14926,38 @@ print(json.dumps(out))
   }
   fs.rmSync(v96rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 4b, group R: redaction (a hit whose letters all lie in one run is anchored by that run; a comma in a run of its own) ----- */
+  {
+  const v97rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4br-fx-')),v97rPy=path.join(__dirname,'mk_r4br.py'),v97rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v97rPy,'make',v97rD],{stdio:['ignore','pipe','pipe']});
+  const v97rI=JSON.parse(fs.readFileSync(path.join(v97rD,'r4br.json'),'utf8'));
+  const v97rText=f=>JSON.parse(PYX([v97rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v97rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v97rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+  await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v97rPL,contentType:'text/javascript'}));
+  await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+  const [v97rC]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+  await v97rC.setFiles(path.join(v97rD,v97rI.file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});
+  const v97rM=await q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p),D=await F.pageData(p),a=D.T.s.indexOf(t);
+    return {n,pieces:a<0?0:new Set(D.T.map.slice(a,a+t.length).filter(Boolean).map(x=>x[0])).size,
+      marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n})),runs:m.items.filter(it=>it.dir==='rtl'&&it.str.length>1).map(it=>({x:it.ux,w:it.w}))};},v97rI.T+v97rI.comma);
+  const v97rSum=v97rM.runs.reduce((a,r)=>a+r.w,0);
+  ok('R3 r4b: Find of a word with its comma drawn in a run of its own (two runs): one mark, anchored by the word\u2019s run, the size of the word and its comma, not of the whole runs',
+    v97rM.pieces===2&&v97rM.n===1&&v97rM.marks.length===1&&v97rM.marks[0].r===0&&v97rM.marks[0].n===1&&v97rM.runs.length===2&&v97rM.marks[0].w<0.4*v97rSum,v97rM);
+  await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+  await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+  await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  const [v97rDl]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const v97rF=path.join(v97rD,'out.pdf');await v97rDl.saveAs(v97rF);await q.waitForTimeout(500);
+  const v97rPic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+  const v97rW=v97rLg(v97rI.words.find(w=>w.role==='T').vis),v97rJo=v97rJ(v97rText(v97rF)),v97rWas=v97rJ(v97rText(path.join(v97rD,v97rI.file))).split(v97rW).length-1;
+  const v97rFree=v97rI.words.filter(w=>w.role==='f'&&!v97rM.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w)));
+  ok('R3 r4b: and in the saved file only that occurrence is gone (the two without a comma stay), the page is not a picture, and the words of the line the box doesn\u2019t cover stay',
+    v97rWas===3&&!v97rPic&&v97rJo.split(v97rW).length-1===2&&!v97rJo.includes(v97rI.comma)&&v97rFree.length>=7&&v97rFree.every(w=>v97rJo.includes(v97rLg(w.vis))),[v97rWas,v97rPic,v97rFree.length,v97rJo]);
+  await q.close();
+  fs.rmSync(v97rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

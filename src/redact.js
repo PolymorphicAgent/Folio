@@ -367,7 +367,13 @@ const Find={
       const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
       const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
       /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
-      const an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(D.m.items[ps[0].k],ps[0].c0,ps[0].c1,Q.text):null;
+      let an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(D.m.items[ps[0].k],ps[0].c0,ps[0].c1,Q.text):null;
+      /* so is a hit in several runs side by side whose letters all lie in one right-to-left run, the others holding only punctuation, symbols and spaces (a comma
+         drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go only where the box covers them */
+      if(ps.length>1&&!os.length&&Q.quads.length===1){
+        const txt=x=>D.m.items[x.k].str.slice(x.c0,x.c1),L=ps.filter(x=>/\p{L}/u.test(txt(x))),x=L[0];
+        if(L.length===1&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(D.m.items[x.k],x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
+      }
       /* any other right-to-left hit (digits, Latin letters, two runs) has only that estimate, which can miss the text: its mark covers the whole of each
          right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. Find's own highlight stays the estimate. */
       let mq=null;
