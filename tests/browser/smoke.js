@@ -14395,6 +14395,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       'c.saveState();c.translate(72,660);c.rotate(-0.3);c.drawString(0,0,"The tomatoes did well this year, the beans less so.");c.restoreState()',
       'c.drawString(72,600,"Next meeting: the first Tuesday of the month.");c.save()'].join('\n');
     PYX(['-c',v96tCode,path.join(D7,'v96t-tilt.pdf')]);
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);/* garden.pdf */
     /* the saved page: its text as read, and the characters split into those turned 15 degrees and the rest */
     const v96tAngles=[
       'import sys,json,math,pypdfium2 as pdfium,pypdfium2.raw as raw',
