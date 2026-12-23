@@ -6,7 +6,7 @@ Goal: fix redaction-find.1/.4 (R1), .3 (R2), .2 (R3). Decisions: helpers/rv191_f
 - [x] R2 rtlPick takes PDF.js's normalizeUnicode
 - [x] R3 redOutLines burned into pictures, recognition render, ocrDraw
 - [x] unit cases, mk_r3r.py, smoke section v95r (9 rows), r2r-ar-notu removed
-- [ ] final runs: unit 1263/0 and server 64/0 done; parts 3 and 2 next
+- [x] final runs: unit 1263/0, server 64/0, part 3 710/1 (the known round 2 T4 flake), part 2 936/0. Nothing left.
 
 Failing first: with ec9759e's src, all 7 rows of the section fail (plus the page-error rows pass); with ec9759e's redact.js alone, R1 (a), (b), (c) and R2 fail.
 Unit: with the old letter and count logic put back, 4 new cases fail. With the rule skip in widen off, R1 (a), (b), (c) fail (neighbour words and labels go). PDF.js 5 stand-in: pdfjsLib.normalizeUnicode is a
