@@ -14076,7 +14076,8 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       await q.close();}
     /* a press into a kept edit, then Esc: no undo step and no unsaved mark */
     {const {q}=await v93tKept();
-      await q.evaluate(()=>{__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre */
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{await __f.Lib.setAuto(false);__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre; round 3 T5: no autosave, so a late Esc is still checked against the press alone */
       const a=await v93tObj(q),c=await v93tCenter(q);
       const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
@@ -14085,6 +14086,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const s0=await v93tObj(q);/* read right after Esc, before the library's autosave (1.5 s after the press) can clear the mark */
       await q.waitForTimeout(900);
       const s=await v93tObj(q);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
       ok('T1: a press into a kept edit, then Esc without typing, adds no undo step, leaves the document not dirty and the edit as it was',hitsEdit&&mid.ta===WHOLE&&s.undo===a.undo&&!s0.dirty&&!s.dirty&&s.text===a.text&&s.pw===a.pw,[hitsEdit,a,mid.ta,s0,s]);
       await q.close();}
     /* T2: vertical text */
@@ -14134,6 +14136,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const {q,at}=await v94tKept();
       await q.evaluate(([uy,ux0])=>{const p=__f.App.pages[0],o=__fi.mkText(p,'Other box',true);o.size=14;const L=__f.layoutText(o);o.w=L.W;o.h=L.H;o.x=ux0;o.y=uy+110;__f.History.push('Add other');p.objs.push(o);__f.Viewer.refresh(p);window.__v94tP=p;window.__v94tOid=o.id;},[at.uy,at.ux0]);
       await q.waitForTimeout(300);
+      await q.evaluate(()=>__f.Sel.clear());
       const u0=(await v94tObj(q)).undo,c=await v94tCenter(q);
       await q.evaluate(t=>__f.setTool(t),tool);await q.waitForTimeout(150);
       await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
@@ -14147,7 +14150,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     }
     /* T1: the first press on an empty spot after such a session makes a text box */
     {const {q,at}=await v94tKept();
-      await q.evaluate(()=>{window.__v94tP=__f.App.pages[0];});
+      await q.evaluate(()=>{window.__v94tP=__f.App.pages[0];__f.Sel.clear();});
       const c=await v94tCenter(q);
       await q.evaluate(()=>__f.setTool('addtext'));await q.waitForTimeout(150);
       await q.mouse.click(c.x,c.y);await q.waitForTimeout(500);
@@ -14168,11 +14171,13 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     {const {q,at}=await v94tKept();
       const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
       const own=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[beside.x,beside.y,a.id]);
-      await q.evaluate(()=>{__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{await __f.Lib.setAuto(false);__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);/* round 3 T5: no autosave, so a late Esc is still checked against the press alone */
       await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
       const mid=await v94tObj(q);
       await q.keyboard.press('Escape');
       const s=await v94tObj(q);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
       ok('T2: a press on a kept line\u2019s kept text with Edit text opens the whole line with the caret where it was pressed, and Esc leaves the line, the undo steps and the unsaved mark as they were',!own&&mid.ta===WHOLE&&mid.caret<=3&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&!s.dirty,[own,a,mid.ta,mid.caret,s]);
       await q.close();}
     {const {q}=await v94tKept();
@@ -14185,17 +14190,19 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       await q.close();}
     /* T4: with autosave on, a session left open past the autosave delay, then Esc: the library ends up holding the narrow edit */
     {const {q}=await v94tKept();
-      await q.evaluate(async()=>{await __f.Lib.setAuto(true);});await q.waitForTimeout(600);
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();});await q.waitForTimeout(600);/* round 3 T4: no selection handle over the press point */
       const c=await v94tCenter(q);/* after the autosave chip may have moved the layout */
+      const id=(await v94tObj(q)).id,hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,id]);
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
-      await q.evaluate(()=>__f.markDirty());/* the rebuild alone marks nothing: any later change, here a bare mark, lets the autosave store the whole line */
+      const opened=await q.evaluate(()=>!!document.querySelector('.tx-edit'));
+      /* the rebuild marks the document dirty itself, so the autosave stores the whole line while the session is open */
       const v94tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
       let mid=false;for(let i=0;i<30&&!mid;i++){mid=await v94tStored();if(!mid) await q.waitForTimeout(500);}/* the autosave runs 1.5 s after the change: on a loaded machine later */
       await q.keyboard.press('Escape');
       await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:15000}).catch(()=>{});await q.waitForTimeout(300);
       let whole=true;for(let i=0;i<20&&whole;i++){whole=await v94tStored();if(whole) await q.waitForTimeout(500);}
       const s={whole};
-      ok('T4: with autosave on, a kept-edit session left open past the autosave delay stores the whole line, and Esc stores the narrow edit again',mid===true&&s.whole===false,[mid,s]);
+      ok('T4: with autosave on, a kept-edit session left open past the autosave delay stores the whole line, and Esc stores the narrow edit again',hitsEdit&&opened&&mid===true&&s.whole===false,[hitsEdit,opened,mid,s]);
       await q.close();}
     /* T5: a start that waits for the text model is cancelled by a tool switch or Escape */
     for(const how of ['tool','escape']){
@@ -14228,6 +14235,105 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       }
       for(const [k,r] of Object.entries(R)) ok('T3: '+k.replace('-',' ')+' over vertical text: no object and no \u201cas an area\u201d toast',r.o.length===0&&!/as an area/.test(r.t),r);
       await q.close();
+    }
+  }
+  /* ----- v1.9.1 fix round 3, group T: the in-place undo keeps the edit's inline keys; Esc during an autosave write; a press cancels a waiting start ----- */
+  {
+    PYX([path.join(__dirname,'mkv92u.py'),D7]);
+    const v95tKept=async()=>{
+      const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push('v95t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,'garden.pdf'));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z,uy:l.uy,ux0:l.ux0};});
+      /* 'tomatoes' changed to 'tomatoas', then Esc: an edit that kept both ends of its line */
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type('The tomatoas did well this year, the beans less so.');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+      return {q,at};
+    };
+    const v95tCenter=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+    const v95tHit=async(q,c)=>q.evaluate(([x,y])=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);return !!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+o.id+'"]');},[c.x,c.y]);
+    const v95tWHOLE='The tomatoas did well this year, the beans less so.';
+    const v95tKeys=q=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);return JSON.stringify(['inl' in o,o.inl,'inlS' in o,o.inlS,'inlA' in o,o.inlA,o.rot]);});
+    /* T1: a kept edit whose inl is stale because it was turned, and one from before v1.1.4: a press with Edit text, then Esc, changes none of the keys */
+    for(const how of ['turned','old']){
+      const {q}=await v95tKept();
+      const ready=await q.evaluate(how=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch);if(!o.inl||!o.inlA||!o.inlS) return false;
+        if(how==='turned') o.rot=15;else delete o.inlS;__f.Viewer.refresh(p);__f.Sel.clear();return true;},how);
+      await q.waitForTimeout(400);
+      const c=await v95tCenter(q),hit=await v95tHit(q,c),k0=await v95tKeys(q);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
+      const ta=await q.evaluate(()=>document.querySelector('.tx-edit')?.value??null);
+      await q.keyboard.press('Escape');await q.waitForTimeout(400);
+      const k1=await v95tKeys(q);
+      ok('T1 (round 3): a press into a kept edit '+(how==='turned'?'that was turned (its inl is stale)':'from before v1.1.4 (inlS missing)')+', then Esc, leaves inl, inlS and inlA as they were',ready&&hit&&ta===v95tWHOLE&&k1===k0,[ready,hit,ta,k0,k1]);
+      await q.close();}
+    /* T2: Esc while the autosave is writing the rebuilt line: another save stores the restored edit */
+    {const {q}=await v95tKept();
+      const auto=await q.evaluate(()=>__f.Lib.on());
+      await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();await __f.Lib.flush();});await q.waitForTimeout(600);
+      /* hold the next write's storing, after it has packed the state */
+      await q.evaluate(()=>{const D=__f.LibDB,tx=D.tx;window.__v95tHeld=false;window.__v95tGate=new Promise(r=>{window.__v95tRel=r;});
+        D.tx=async function(stores,mode,...a){if(mode==='readwrite'&&stores.includes('states')&&!window.__v95tHeld){window.__v95tHeld=true;await window.__v95tGate;}return tx.call(this,stores,mode,...a);};});
+      const c=await v95tCenter(q),hit=await v95tHit(q,c);
+      await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);
+      const open=await q.evaluate(()=>!!document.querySelector('.tx-edit'));
+      const busy=await q.waitForFunction(()=>window.__v95tHeld&&!!__f.Lib.busy,null,{timeout:20000}).then(()=>true).catch(()=>false);
+      await q.keyboard.press('Escape');await q.evaluate(()=>window.__v95tRel());
+      await q.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy&&!__f.App.dirty,null,{timeout:20000}).catch(()=>{});await q.waitForTimeout(300);
+      const v95tStored=()=>q.evaluate(async()=>{const st=await __f.LibDB.tx(['states'],'readonly',S=>S.states.get(__f.App.docId));return JSON.stringify(st).includes('The tomatoas did well');});
+      let whole=true;for(let i=0;i<20&&whole;i++){whole=await v95tStored();if(whole) await q.waitForTimeout(500);}
+      const dirty=await q.evaluate(()=>!!__f.App.dirty);
+      await q.evaluate(v=>__f.Lib.setAuto(v),auto);
+      ok('T2 (round 3): Esc while an autosave is being written stores the narrow edit again and leaves the document clean',hit&&open&&busy&&whole===false&&!dirty,[hit,open,busy,whole,dirty]);
+      await q.close();}
+    /* T3: a press on another box (a real drag) cancels a start that waits for the text model */
+    {const {q,at}=await v95tKept();
+      await q.evaluate(([uy,ux0])=>{const p=__f.App.pages[0],o=__fi.mkText(p,'Other box',true);o.size=14;const L=__f.layoutText(o);o.w=L.W;o.h=L.H;o.x=ux0;o.y=uy+110;__f.History.push('Add other');p.objs.push(o);__f.Viewer.refresh(p);window.__v95tOid=o.id;__f.Sel.clear();},[at.uy,at.ux0]);
+      await q.waitForTimeout(300);
+      const c=await v95tCenter(q);
+      const box=()=>q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.id===window.__v95tOid),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:o.x,y:o.y,cx:r.left+r.width/2,cy:r.top+r.height/2,z:__f.App.z};});
+      const b0=await box();
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      const held=await q.evaluate(()=>!!__f.TextEdit.pending&&!__f.TextEdit.on);
+      await q.mouse.move(b0.cx,b0.cy);await q.mouse.down();await q.keyboard.down('Control');/* no snapping, so the distance is exact */await q.mouse.move(b0.cx+30,b0.cy+20,{steps:3});
+      await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});await q.waitForTimeout(1200);
+      await q.mouse.move(b0.cx+60,b0.cy+40,{steps:3});await q.mouse.up();await q.keyboard.up('Control');await q.waitForTimeout(400);
+      const b1=await box(),s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit'),labels:__f.History.undo.map(e=>e.label)}));
+      const dx=(b1.x-b0.x)*b1.z,dy=(b1.y-b0.y)*b1.z;
+      ok('T3 (round 3): a drag of another box cancels a start that waits for the text model: no editor, no Edit text step for it, and the box moves the whole way',held&&!s.on&&!s.ta&&s.labels.at(-1)!=='Edit text'&&Math.abs(dx-60)<3&&Math.abs(dy-40)<3,[held,dx,dy,s]);
+      await q.close();}
+    /* T3: so does a plain click elsewhere, over before the model arrives (no drag left for the start to see) */
+    {const {q,at}=await v95tKept();
+      await q.evaluate(()=>{__f.Sel.clear();});await q.waitForTimeout(300);
+      const c=await v95tCenter(q);
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      const held=await q.evaluate(()=>!!__f.TextEdit.pending&&!__f.TextEdit.on);
+      await q.mouse.click(at.x+100,at.y+200);await q.waitForTimeout(300);
+      await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});await q.waitForTimeout(1200);
+      const s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit'),labels:__f.History.undo.map(e=>e.label)}));
+      ok('T3 (round 3): a click elsewhere cancels a start that waits for the text model: no editor and no new step when it arrives',held&&!s.on&&!s.ta&&s.labels.length===1,[held,s]);
+      await q.close();}
+    /* T3: a start by a double click, by Enter and by a press with Edit text still opens when the model is slow */
+    {const got={};
+      for(const how of ['dblclick','enter','edittext']){
+        const {q}=await v95tKept();
+        await q.evaluate(()=>{__f.Sel.clear();});await q.waitForTimeout(300);
+        const c=await v95tCenter(q);
+        if(how==='enter'){await q.mouse.click(c.x,c.y);await q.waitForTimeout(300);}
+        await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+        if(how==='dblclick') await q.mouse.dblclick(c.x,c.y);else if(how==='enter') await q.keyboard.press('Enter');else{await q.keyboard.press('e');await q.mouse.click(c.x,c.y);}
+        await q.waitForTimeout(400);
+        const waiting=await q.evaluate(()=>!__f.TextEdit.on);
+        await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});
+        await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});
+        got[how]=waiting&&await q.evaluate(w=>document.querySelector('.tx-edit')?.value===w,v95tWHOLE);
+        await q.close();
+      }
+      ok('T3 (round 3): a start by a double click, Enter or a press with Edit text still opens the whole line once a slow text model arrives',got.dblclick&&got.enter&&got.edittext,got);
     }
   }
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
