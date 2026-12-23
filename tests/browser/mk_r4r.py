@@ -80,10 +80,12 @@ def make(d):
         ws = [(w, 1, 'f') for w in FILL[:4]] + [(T + mark, 0, 'M'), (FILL[4], 0, 'f'), (FILL[5], 0, 'f'), (T, 0, 'T'), (FILL[6], 0, 'f'), (T, 0, 'T'),
                                                 (FILL[7], 0, 'f'), (FILL[8], 0, 'f'), (FILL[9], 0, 'f')]
         info[key] = {'file': 'r4r-%s.pdf' % key, 'mark': mark, 'words': doc(f('r4r-%s.pdf' % key), [(Y, ws)])[0]}
-    # R2: a number and a Latin word inside one right-to-left run, and a second line below
-    ws = [(w, 1, 'f') for w in FILL[:4]] + [('2030', 0, 'D'), (FILL[4], 0, 'f'), ('PDF', 0, 'A'), (FILL[5], 0, 'f'), (FILL[6], 0, 'f')]
-    rows = doc(f('r4r-run.pdf'), [(Y, ws), (Y2, [(w, 0, 'f') for w in FILL[7:12]])])
-    info['run'] = {'file': 'r4r-run.pdf', 'words': rows[0], 'below': rows[1]}
+    # R2: a number and a Latin word inside one right-to-left run, and a second line below; in each file the word to be found stands right behind the
+    # inflated words, where Find's box misses it
+    for key, a, b in (('num', ('2030', 'D'), ('PDF', 'A')), ('lat', ('PDF', 'A'), ('2030', 'D'))):
+        ws = [(w, 1, 'f') for w in FILL[:4]] + [(a[0], 0, a[1]), (FILL[4], 0, 'f'), (b[0], 0, b[1]), (FILL[5], 0, 'f'), (FILL[6], 0, 'f')]
+        rows = doc(f('r4r-%s.pdf' % key), [(Y, ws), (Y2, [(w, 0, 'f') for w in FILL[7:12]])])
+        info[key] = {'file': 'r4r-%s.pdf' % key, 'words': rows[0], 'below': rows[1]}
     json.dump(info, open(f('r4r.json'), 'w'))
 
 

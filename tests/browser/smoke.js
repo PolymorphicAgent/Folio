@@ -14810,8 +14810,8 @@ print(json.dumps(out))
     await q.close();
   }
   /* R2: digits, and a Latin word, inside a right-to-left run */
-  for(const [word,key,what] of [['2030','d','a number'],['PDF','a','a Latin word']]){
-    const V=v96rI.run,q=await v96rOpen(V.file),m=await v96rFind(q,word),run=m.runs.find(r=>r.s.includes(word));
+  for(const [word,key,what] of [['2030','num','a number'],['PDF','lat','a Latin word']]){
+    const V=v96rI[key],q=await v96rOpen(V.file),m=await v96rFind(q,word),run=m.runs.find(r=>r.s.includes(word));
     ok('R2 r4: Find of '+what+' inside a right-to-left run marks the whole run, from its start to its end along the line',
       m.n===1&&m.marks.length===1&&m.marks[0].n===undefined&&!!run&&Math.abs(m.marks[0].x-run.x)<=1&&Math.abs(m.marks[0].x+m.marks[0].w-run.x-run.w)<=1,m);
     await v96rApply(q);const s=await v96rSave(q,'out-'+key+'.pdf'),t=v96rText(s.f),J=v96rJ(t);
