@@ -818,6 +818,11 @@ ok('where an edit changed a line',editSpan('In [1]:','In [2]:').join()==='4,2'&&
  const cv=[{x:100,y:100,w:100,h:20,rot:0,rects:[[0,0,50,20]]},{x:300,y:300,w:40,h:10,rot:90,rects:[[0,0,40,10]]}];
  ok('text-edit covers, turned ones too',coverAt(cv,120,110)===0&&coverAt(cv,170,110)===-1&&coverAt(cv,320,318)===1&&coverAt(cv,335,305)===-1);
  ok('standard font names and WinAnsi',stdFontName('ABCDEF+Arial,BoldItalic')==='Helvetica-BoldOblique'&&stdFontName('TimesNewRomanPS-ItalicMT')==='Times-Italic'&&stdFontName('Courier')==='Courier'&&stdFontName('Calibri')===null&&winChar(0x93)==='\u201C'&&winChar(65)==='A');
+ const wa=encReading('WinAnsiEncoding',null),wd=encReading('WinAnsiEncoding',[46,'bullet','x',95,'y']),mr=encReading('MacRomanEncoding',[]);
+ ok('a WinAnsi font without ToUnicode reads its codes from 32 up',wa(46)==='.'&&wa(0x93)==='\u201C'&&wa(32)===' '&&wa(31)===null&&wa(0)===null,[wa(46),wa(0x93),wa(31)]);
+ ok('…but not the codes /Differences renames (a number sets the next code, each name takes one)',wd(46)===null&&wd(47)===null&&wd(95)===null&&wd(48)==='0'&&wd(96)==='`',[wd(46),wd(47),wd(95),wd(48)]);
+ ok('a MacRoman font reads only codes 32 to 126',mr(46)==='.'&&mr(126)==='~'&&mr(127)===null&&mr(0x93)===null&&mr(31)===null);
+ ok('other encodings, or none, read nothing',encReading('StandardEncoding',null)===null&&encReading('Identity-H',null)===null&&encReading('',null)===null&&encReading(undefined,[46,'x'])===null);
 }
 // --- Content streams (stage 4 part 5)
 {const S='q 1 0 0 1 10 20 cm % a comment\n/Im1 Do Q BT /F1 12 Tf (a\\(b\\)c \\101) Tj [(x) -250 (y)] TJ <414 2> Tj ET /P <</MCID 3>> BDC EMC\nBI /W 2 /H 1 /BPC 8 /CS /G ID \x00EI\x01 EI q Q';
