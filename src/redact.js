@@ -226,7 +226,7 @@ function rtlAnchor(it,c0,c1,text){
    digit to its last letter, digit or mark. */
 function rtlStretches(str){
   const out=[];
-  for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[֐-ࣿיִ-﷿ﹰ-﻿])\p{L})+/gu)){
+  for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L})+/gu)){
     if(!RTL_RE.test(m[0])) continue;
     const u=m.index+m[0].match(/^[^\p{L}\p{N}]*/u)[0].length,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}]*$/u)[0].length;
     if(u<v) out.push([u,v]);
