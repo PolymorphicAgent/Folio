@@ -38,11 +38,10 @@ The session folder below is C:/Users/peter/.claude/projects/C--Users-peter-Docum
 
 ## Next step
 
-Fix round 2 runs (workflow fix-r2-v191; if it stopped, resume it from its run in the session's workflows/scripts). Then:
-1. Merge the eight `fix/v191-r2<g>` branches here (scratchpad v191/merge1.sh, a message file each), fold their notes in and remove them; the suites (unit, server, deploy, browser in modes 3 and 5).
-2. A small docs pass for round 2's doc lines and the known gaps the Decisions file names; an Opus re-review of the round, and further rounds until it leaves nothing to fix.
-3. The main session's re-check with public files 09 ('في' and 'األهداف', M1), 14 (P2), 16 and 17 (G4), and 02 and 05, with check.mjs (its step R1 takes the word in `W`).
-4. The release (step 7).
+Fix round 2 is merged (fd956d2) and its notes folded in (c12d1aa). Running: the browser suite in modes 3 and 5 on fd956d2 (scratchpad logs/v191-r2merged-m3.log and -m5.log), a third docs pass (workflow docs-v191-r2, branch chore/v191-docs3 in `.worktrees/v191-docs3`, from `helpers/v191_r2_doclines.md` and the known gaps at the top of `helpers/rv191_fixes_r2.md`) and an Opus 5.6 re-review of the round (workflow rereview-v191-r2, six areas, Sonnet 5.6 skeptics). From now on new workflows use claude-opus-5-6 and claude-sonnet-5-6 (the user's request; Haiku stays 5.5). Then:
+1. Merge chore/v191-docs3 here; a fix round 3 for what the re-review upholds, and re-review until clean. For the re-review to weigh: rtlPick takes all it found when it finds fewer occurrences than the anchor's count (a picture would be safer); T4's dirty rule after a type-and-delete-back session across an autosave.
+2. The main session's re-check with public files 09 ('في' and 'األهداف'), 14 (P2), 16 and 17 (G4), and 02 and 05, with check.mjs (its step R1 takes the word from R1W).
+3. The release (step 7).
 
 ## Doc lines for the docs group
 
