@@ -16573,6 +16573,139 @@ q.save(fn)`,v97gD]);
   }
   }
 
+  /* ----- v1.9.1 fix round 5, group G: forms and Fill & Sign (G1 New signature then Cancel or Esc, G2 Tab past the last field, G3 removing a saved signature) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v98gD=path.join(D7,'v98g');fs.mkdirSync(v98gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+def make(name,date,sigs):
+  fn=os.path.join(sys.argv[1],name)
+  c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+  f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+  if date:
+    f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+    f.textfield(name='after',tooltip='after',x=72,y=H-460,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+  c.drawString(72,H-60,'page 1');c.showPage()
+  c.save()
+  q=pikepdf.open(fn,allow_overwriting_input=True)
+  pg=q.pages[0].obj
+  for at,(nm,y0,y1) in enumerate(sigs):
+    w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String(nm),Rect=[72,H-y0,252,H-y1],F=4,P=pg))
+    pg.Annots.insert(2+at*2,w);q.Root.AcroForm.Fields.append(w)
+  q.save(fn)
+make('v98g-form.pdf',True,[('signhere',300,240),('signtwo',420,370)])
+make('v98g-last.pdf',False,[('signhere',300,240)])
+c=canvas.Canvas(os.path.join(sys.argv[1],'v98g-plain.pdf'),pagesize=letter);c.drawString(72,H-60,'page 1');c.showPage();c.save()`,v98gD]);
+  const v98gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* a page with that many saved signatures, the file open in Fill & Sign; own: Folio's own check box and signature field (the last field) on a page without fields */
+  const v98gOpen=async(file,sigs,own)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(n=>__f.Prefs.set('sigs',Array.from({length:n},(_,i)=>{const c=document.createElement('canvas');c.width=220;c.height=60;const x=c.getContext('2d');x.lineWidth=4;x.strokeStyle='#1A1A1A';x.beginPath();x.moveTo(10,44-i*20);x.bezierCurveTo(60,4,110,58,210,18+i*20);x.stroke();return {kind:'sig',url:c.toDataURL('image/png'),w:220,h:60};})),sigs);
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v98gD,file));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v98gb','check','Before',340,16,16);o('v98gs','sig','Own',400,180,50);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }else await q.waitForSelector('#pages .pf[tabindex]');
+    return q;
+  };
+  const v98gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  const v98gPick=q=>q.waitForSelector('.pop .sig-pick',{timeout:5000}).then(()=>true,()=>false);
+  const v98gPlaced=(q,n)=>q.waitForFunction(n=>__f.App.pages[0].objs.filter(o=>o.sig==='sig').length===n&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),n,{timeout:10000}).then(()=>true,()=>false);
+  const v98gPress=async(q,...keys)=>{for(const k of keys){await q.keyboard.press(k);await q.waitForTimeout(200);}};
+  /* from the check box to the signature field, Enter (the picker), Enter (the saved signature) */
+  const v98gSign=async(q,own)=>{
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v98gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await v98gPress(q,'Tab');
+    const at=await v98gAt(q);
+    await q.keyboard.press('Enter');
+    const pick=await v98gPick(q);
+    await q.keyboard.press('Enter');
+    const placed=await v98gPlaced(q,1);await q.waitForTimeout(300);
+    return at===(own?'Own':'signhere')&&pick&&placed;
+  };
+  /* G1: a second signature field, New signature from its picker, then Esc or Cancel */
+  for(const how of ['Esc','Cancel']){
+    const q=await v98gOpen('v98g-form.pdf',1);
+    let ups=await v98gSign(q,false),got=null,on=null,pad=false;
+    if(ups){
+      await v98gPress(q,'Tab','Tab');
+      const two=await v98gAt(q);
+      await q.keyboard.press('Enter');
+      const pick=await v98gPick(q);
+      await v98gPress(q,'Tab','Tab','Enter');
+      pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true,()=>false);
+      ups=two==='signtwo'&&pick&&pad;
+      if(ups){
+        await q.waitForTimeout(250);
+        if(how==='Esc') await q.keyboard.press('Escape');
+        else{await q.focus('.dlg footer .btn:has-text("Cancel")');await q.keyboard.press('Enter');}
+        await q.waitForFunction(()=>!document.querySelector('.dlg'),null,{timeout:5000}).catch(()=>{});await q.waitForTimeout(400);
+        got=await v98gAt(q);
+        await v98gPress(q,'Tab');on=await v98gAt(q);
+      }
+    }
+    ok('G1 r5, New signature then '+how+' gives the second signature field the focus, and Tab goes on (v1.9.1 fix round 5, G1)',ups&&got==='signtwo'&&on==='after input',[ups,got,on]);
+    await v98gDone(q);
+  }
+  /* G1: the toolbar's Signature tool */
+  {
+    const q=await v98gOpen('v98g-form.pdf',1);
+    await q.focus('#strip [data-tool="sign"]');await q.keyboard.press('Enter');
+    const pick=await v98gPick(q);
+    await v98gPress(q,'Tab','Tab','Enter');
+    const pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true,()=>false);
+    await q.waitForTimeout(250);await q.keyboard.press('Escape');
+    await q.waitForFunction(()=>!document.querySelector('.dlg'),null,{timeout:5000}).catch(()=>{});await q.waitForTimeout(400);
+    const got=await q.evaluate(()=>[document.activeElement===document.querySelector('#strip [data-tool="sign"]'),document.activeElement?.tagName]);
+    ok('G1 r5, New signature from the toolbar’s picker then Esc gives the Signature button the focus (v1.9.1 fix round 5, G1)',pick&&pad&&got[0],[pick,pad,got]);
+    await v98gDone(q);
+  }
+  /* G2: Tab past the last field goes to the selection's bar and on along it */
+  for(const own of [false,true]){
+    const who=own?'Folio’s own':'the PDF’s';
+    const q=await v98gOpen(own?'v98g-plain.pdf':'v98g-last.pdf',1,own);
+    const up=await v98gSign(q,own);
+    const v98gCtl=()=>q.evaluate(()=>{const a=document.activeElement;return {field:!!a?.closest?.('.pf,.ob-field'),body:!a||a===document.body||a.id==='desk',name:a?.getAttribute('aria-label')||a?.title||a?.tagName,at:[...document.querySelectorAll('button,input,select,[tabindex]')].indexOf(a)};});
+    let c1=null,c2=null,c3=null,c4=null;
+    if(up){
+      await v98gPress(q,'Tab');c1=await v98gCtl();
+      await v98gPress(q,'Tab');c2=await v98gCtl();
+      await v98gPress(q,'Tab');c3=await v98gCtl();
+      await v98gPress(q,'Shift+Tab');c4=await v98gCtl();
+    }
+    ok('G2 r5, '+who+' signature field last: Tab goes on to a control outside the fields (v1.9.1 fix round 5, G2)',up&&!!c1&&!c1.field&&!c1.body,[up,c1]);
+    ok('G2 r5, '+who+' signature field last: two more Tabs move on each time and Shift+Tab goes back (v1.9.1 fix round 5, G2)',up&&!!c4&&c2.at!==c1.at&&c3.at!==c2.at&&c4.at===c2.at&&!c3.body,[up,c1,c2,c3,c4]);
+    await v98gDone(q);
+  }
+  /* G3: removing saved signatures from the picker by keyboard */
+  {
+    const q=await v98gOpen('v98g-last.pdf',2);
+    await q.evaluate(()=>[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus());
+    await v98gPress(q,'Tab','Enter');
+    const pick=await v98gPick(q);
+    await v98gPress(q,'Tab','Enter');
+    const one=await q.evaluate(()=>({first:document.activeElement===document.querySelector('.pop .sig-pick button'),n:document.querySelectorAll('.pop .sig-it').length}));
+    ok('G3 r5, removing one of two saved signatures keeps the focus on the picker’s first button (v1.9.1 fix round 5, G3)',pick&&one.first&&one.n===1,[pick,one]);
+    await v98gPress(q,'Tab','Enter');
+    const gone=await q.evaluate(()=>!document.querySelector('.pop')),at=await v98gAt(q);
+    await v98gPress(q,'Shift+Tab');
+    const back=await v98gAt(q);
+    ok('G3 r5, removing the last saved signature closes the picker with the focus on the field, and Tab goes on (v1.9.1 fix round 5, G3)',pick&&gone&&at==='signhere'&&back==='agree',[pick,gone,at,back]);
+    await v98gDone(q);
+  }
+  }
+
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
