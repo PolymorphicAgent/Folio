@@ -15130,7 +15130,7 @@ print(json.dumps(out))
   ok('R1 r7 guard: there a Latin word of the name’s line keeps Find’s estimate as its mark, not a wider box',
     m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
   }
-  /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch's front, which the box must reach across */
+  /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch’s front, which the box must reach across (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
   for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){
     const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=key==='f'?'י':'ו';
     ok('R2 r7 ('+key+'): Find of '+what+' removes the letter too from the saved file, the page is not a picture, and the other line stays',
