@@ -3581,9 +3581,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('EBN1: a rub far from the file’s comments touches none',await goneN()===g2F&&await stepF()===s2F);
     /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
     /* the list load waits on a gate the row opens (no fixed delay to race): window.__fcOpen is set once a rub asks for the list, __fcDone once it has arrived */
-    const slowB=()=>eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});
+    const slowB=()=>eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;window.__fcUngate=()=>{F.load=l0;window.__fcOpen?.();};F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});
     /* a gate that never comes is a failed row, not a crash of the rest of the part */
-    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000}).then(()=>true,e=>{ok('the gated list load: a rub asks for the list',false,e.message);return false;});
+    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000}).then(()=>true,async e=>{ok('the gated list load: a rub asks for the list',false,e.message);await eF(()=>window.__fcUngate());return false;});/* ungated, so a later FileCm.load() does not wait for good */
     const gateOpen=async()=>{if(!await gateAsked()) return;await eF(()=>window.__fcOpen());await pF.waitForFunction(()=>window.__fcDone,null,{timeout:20000}).catch(e=>ok('the gated list load: the released list arrives',false,e.message));};
     await slowB();
     await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(150);
@@ -3612,7 +3612,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eF(()=>__f.History.undoNow());await wF(300);await clrT();
     await eF(()=>__f.FileCm.load());
     /* EG3: two quick rubs, both released before the list arrives, show one toast */
-    await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});/* one gated load both rubs wait on: both are released before the row opens it */
+    await clrT();const g3F=await goneN();await slowB();/* one gated load both rubs wait on: both are released before the row opens it */
     await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});await wF(400);
     const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
