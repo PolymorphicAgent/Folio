@@ -16204,6 +16204,95 @@ q.save(fn)`,v95gD]);
   }
   }
 
+  /* ----- v1.9.1 fix round 4, group G: forms and Fill & Sign (G1 Tab goes on from the field a selection took the focus from) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v96gD=path.join(D7,'v96g');fs.mkdirSync(v96gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v96g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.drawString(72,H-60,'page 1');c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.insert(2,w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v96gD]);
+  const v96gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* Tab from the check box to the signature field, Enter, draw, Use */
+  const v96gSigned=async own=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v96gD,'v96g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v96gb','check','Before',340,16,16);o('v96gs','sig','Own',400,180,50);o('v96ga','text','After',480,180,20);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v96gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await q.keyboard.press('Tab');
+    const at=await v96gAt(q);
+    await q.keyboard.press('Enter');
+    const pad=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    if(pad){
+      await q.waitForTimeout(150);
+      const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+      await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+      for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+      await q.mouse.up();
+      await q.click('.dlg footer .btn.primary');
+      await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&!document.querySelector('.dlg'),null,{timeout:10000}).catch(()=>{});
+      await q.waitForTimeout(300);
+    }
+    const s=await q.evaluate(()=>({a:document.activeElement?.id,n:__f.Sel.ids.size,sig:__f.Sel.objs()[0]?.sig}));
+    const up=at===(own?'Own':'signhere')&&pad&&s.a==='desk'&&s.n===1&&s.sig==='sig';
+    if(!up) ok('G1 r4 set-up: '+(own?'Folio’s own':'the PDF’s')+' signature field is reached with Tab, signed, and the signature selected',false,[at,pad,s]);
+    return {q,up};
+  };
+  const v96gRow=async(own,name,keys,want,extra)=>{
+    const {q,up}=await v96gSigned(own);
+    if(up){
+      if(extra) await extra(q);
+      for(const k of keys){await q.keyboard.press(k);await q.waitForTimeout(200);}
+      const got=await v96gAt(q),n=await q.evaluate(()=>__f.Sel.ids.size);
+      ok('G1 r4, '+(own?'Folio’s own':'the PDF’s')+' signature field: '+name+' (v1.9.1 fix round 4, G1)',got===want,[got,want,n]);
+    }
+    await q.close();
+  };
+  for(const own of [false,true]){
+    const next=own?'After input':'date input',prev=own?'Before':'agree';
+    await v96gRow(own,'after signing, Tab opens the next field',['Tab'],next);
+    await v96gRow(own,'after signing, Shift+Tab goes back to the field before it',['Shift+Tab'],prev);
+    await v96gRow(own,'after Delete, Tab goes on from the signature field',['Delete','Tab'],next);
+    await v96gRow(own,'after Esc, Tab goes on from the signature field',['Escape','Tab'],next);
+  }
+  /* a press forgets the place: the browser's own Tab from the page goes to its first tab stop */
+  await v96gRow(false,'after a click elsewhere, Tab starts from the page again',['Tab'],'agree',async q=>{
+    const r=await q.evaluate(()=>{const r=document.querySelector('#pages .pw').getBoundingClientRect();return [r.right-60,r.top+150];});
+    await q.mouse.click(r[0],r[1]);await q.waitForTimeout(200);
+  });
+  /* and so does the page losing the focus to another control: Tab then cycles the selection, as before */
+  await v96gRow(false,'after the focus went to another control and back, Tab cycles the selection',['Tab'],'desk',async q=>{
+    await q.evaluate(()=>{document.querySelector('#rail .grp').focus();document.querySelector('#desk').focus();});
+  });
+  /* a window that loses the focus blurs the page too, which keeps the focus: the place stays */
+  await v96gRow(false,'after the window lost the focus, Tab still goes on',['Tab'],'date input',async q=>{
+    await q.evaluate(()=>document.querySelector('#desk').dispatchEvent(new FocusEvent('blur')));
+  });
+  }
+
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
