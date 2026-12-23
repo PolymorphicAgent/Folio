@@ -110,7 +110,7 @@ const DocPanel={
       h('div','units',h('span',null,'Units'),seg([['in','in'],['mm','mm'],['pt','pt']],Units.u,u=>Units.set(u))));
     this.el=h('div',null,doc,pg);
   },
-  /* the signature row, added when the check finishes; a check that failed (no answer cached) runs again at the next update */
+  /* the signature row, added when the check finishes; a signed file still without it is asked again at the next update, which covers a check that failed (no answer cached), one that Download ran, and one that ended while the panel was out of the page */
   sigRow(src){
     const dl=this.infoDl;
     if(this.sigP) return;/* a check is running */
@@ -120,7 +120,7 @@ const DocPanel={
     if(!this.el) return;
     const p=App.pages[App.cur];
     if(!p) return;
-    {const s0=App.sources.get(App.primary);if(s0&&s0.signed==null&&this.infoDl) this.sigRow(s0);}
+    {const s0=App.sources.get(App.primary);if(s0&&s0.signed!==false&&this.infoDl&&!this.infoDl.querySelector('[data-sig]')) this.sigRow(s0);}
     this.pageH.textContent=`Page ${App.cur+1} of ${App.pages.length}`;
     const d=dispSize(p),dl=this.pageDl;
     dl.textContent='';

@@ -1253,11 +1253,11 @@ PdfWriter.prototype.pageLabels=async function(plan,ctx,cat){
   cat.delete(pNm('PageLabels'));
   try{
     const cache=new Map(),of=async id=>{if(!cache.has(id)){let L=null;try{L=await App.sources.get(id)?.pdf?.getPageLabels();}catch(e){}cache.set(id,L);}return cache.get(id);};
-    const labels=[];
+    const labels=[],bs=plan.find(s=>s.kind==='base')?.p.src;/* the base file */
     for(let i=0;i<plan.length;i++){
       const p=plan[i].p,L=p.src!=null?await of(p.src):null;
-      /* null: no label of its own (pageLabelRuns carries the run on, or uses the position); the base file's own unlabelled pages keep their position */
-      labels.push(L?.[p.si]??(plan[i].kind==='base'?String(i+1):null));
+      /* null: no label of its own (pageLabelRuns carries the run on, or uses the position); the base file's own unlabelled pages, duplicates included, keep their position */
+      labels.push(L?.[p.si]??((plan[i].kind==='base'||(p.src!=null&&p.src===bs))?String(i+1):null));
     }
     const runs=pageLabelRuns(labels);
     if(!runs.length) return;
