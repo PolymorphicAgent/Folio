@@ -207,14 +207,15 @@ function rtlStarts(hay,need){
    must not break an occurrence of it (the anchor counts the item's occurrences the same way) */
 function rtlLetters(s){return [...String(s??'')].filter(c=>/^\p{L}$/u.test(c)&&RTL_RE.test(c)).join('');}
 /* The anchor of a hit in item `it` ({str, dir, ux, uy, w, ang}), characters c0 to c1 of its str, whose text is `text`; null when the hit can't be anchored:
-   not a right-to-left item, a text that isn't only right-to-left letters (digits and Latin letters run left to right inside it, so their visual
-   order isn't their logical order), characters between c0 and c1 that the text doesn't have (covered ones), or no occurrence at the hit's place */
+   not a right-to-left item, a text without a right-to-left letter, or with anything besides them that isn't punctuation or a symbol (digits and Latin
+   letters run left to right inside it, so their visual order isn't their logical order), characters between c0 and c1 that the text doesn't have (covered ones), or no occurrence at the hit's place */
 function rtlAnchor(it,c0,c1,text){
   if(!it||it.dir!=='rtl'||typeof it.str!=='string'||String(text).length>500) return null;
   const h=rtlSkel(text);
   if(!h.s||h.s!==rtlSkel(it.str.slice(c0,c1)).s) return null;
-  for(const ch of h.s) if(!(/^\p{L}$/u.test(ch)&&RTL_RE.test(ch))) return null;
-  const L=rtlStarts(rtlLetters(rtlSkel(it.str).s),h.s),r=L.indexOf(rtlLetters(rtlSkel(it.str.slice(0,c0)).s).length);
+  const need=rtlLetters(h.s);/* the hit is known by its letters: a comma or full stop adds nothing, and the writer takes the whole word holding them */
+  if(!need||[...h.s].some(ch=>!(/^\p{L}$/u.test(ch)&&RTL_RE.test(ch))&&!/^[\p{P}\p{S}]$/u.test(ch))) return null;
+  const L=rtlStarts(rtlLetters(rtlSkel(it.str).s),need),r=L.indexOf(rtlLetters(rtlSkel(it.str.slice(0,c0)).s).length);
   if(r<0) return null;
   const a=it.ang*Math.PI/180,c=Math.cos(a),s=Math.sin(a),P=(x,y)=>[x*c-y*s,x*s+y*c],rd=v=>Math.round(v*100)/100;
   return {b:[...P(it.ux,it.uy),...P(it.ux+it.w,it.uy)].map(rd),r,n:L.length};
@@ -226,8 +227,8 @@ function rtlAnchor(it,c0,c1,text){
    and the file disagree), from its first letter to its last, or null when there are fewer than the anchor counts (the hit may be the missing one) or a
    glyph inside a chosen occurrence can't be decoded: the page becomes a picture. */
 function rtlPick(G,span,an,txt,norm){
-  const need=rtlSkel(txt).s;
-  if(!need||!an||rtlLetters(need)!==need) return null;
+  const need=rtlLetters(rtlSkel(txt).s);
+  if(!need||!an) return null;
   const sel=[];
   G.forEach((g,i)=>{const m=g.p+g.gw/2,e=0.25*g.em;if(m>=span[0]-e&&m<=span[1]+e) sel.push(i);});
   sel.sort((a,b)=>G[b].p-G[a].p);/* right to left: the logical order */
@@ -360,14 +361,27 @@ const Find={
   /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
   async pageHits(p,q){
     const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
-    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
+    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
     if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
       const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
       const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
       const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
       /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
       const an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(D.m.items[ps[0].k],ps[0].c0,ps[0].c1,Q.text):null;
-      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an},objs);
+      /* any other right-to-left hit (digits, Latin letters, two runs) has only that estimate, which can miss the text: its mark covers the whole of each
+         right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. Find's own highlight stays the estimate. */
+      let mq=null;
+      if(!an&&ps.some(x=>D.m.items[x.k].dir==='rtl')){
+        const seen=new Set(),wide=[];
+        for(const x of ps){
+          const it=D.m.items[x.k];
+          if(it.dir!=='rtl') wide.push(x);
+          else if(!seen.has(x.k)){seen.add(x.k);wide.push({k:x.k,c0:0,c1:it.str.length});}
+        }
+        const W=quadsOf(D.m.items,wide,D.cov);
+        mq={quads:W.quads,lines:W.lines};
+      }
+      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an,mq},objs);
     }
     for(const o of p.objs){
       if(o.type!=='text'||!o.text||D.used.has(o.id)) continue;
@@ -654,9 +668,9 @@ const Redact={
     for(const x of H){
       /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
       if(x.objs?.length){
-        if(x.pdf?.quads.length) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.pdf.quads,x.pdf.lines),txt:x.pdf.text.slice(0,500)});
+        if(x.pdf?.quads.length){const m=x.pdf.mq||x.pdf;x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines),txt:x.pdf.text.slice(0,500)});}
         for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
-      }else x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(x.quads,x.lines),txt:x.text.slice(0,500),...(x.an&&x.lines?.length===1?{an:x.an}:{})});
+      }else{const m=x.mq||x;x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines),txt:x.text.slice(0,500),...(x.an&&x.lines?.length===1?{an:x.an}:{})});}
       touched.add(x.p);
     }
     for(const p of touched) Viewer.refresh(p);
