@@ -44,12 +44,12 @@ def make(d):
     to = 'To: Dana <d@x.org>, Avi <a@x.org>, '
     put('a', [to + r(levi) + rest, OTHER], [levi])
     put('b', [to + r(david + ' ' + levi) + rest, OTHER], [david, levi])
-    put('c', ['On 3 May <david@example.com> <sarah@example.com> and %s wrote that the lease of the flat ends.' % r(gal + ' ' + ben), OTHER], [gal])
+    put('c', ['On 3 May <david@example.com> <sarah@example.com> and %s wrote that the lease of the flat ends next spring unless both agree.' % r(gal + ' ' + ben), OTHER], [gal])
     put('d', ['Copy to Dana <d@x.org>, Avi <a@x.org>, Gal, %s, Michael Levi and the rest of the committee members' % r(moshe + ' ' + kohen), OTHER], ['Gal'])
     put('e', ['Mail <a@x.org> about the plan for the spring.', 'Present: %s spoke about the budget and the schedule.' % r(sara + ' ' + ron), OTHER],
         [sara + ' ' + ron, 'budget'])
     # R2: a one-letter word, narrower than a space, drawn at the left of its stretch, with the space after the stretch moved to the front by PDF.js
-    put('f', ['It was agreed that %s a resident of Haifa may sign the lease.' % r(david + ' י'), OTHER], [david + ' י'])
+    put('f', ['We agreed that %s a resident of Haifa may sign the lease for the flat.' % r(david + ' י'), OTHER], [david + ' י'])
     put('g', ['See part %s a second time before you sign the lease.' % r('ו'), OTHER], ['ו'])
     # R3: punctuation PDF.js types right to left ends the stretch's str and is drawn at its left
     put('h', ['He asked them (%s) and then he left the room at once.' % r('من هو؟؟؟'), OTHER], ['من'])
