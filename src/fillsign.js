@@ -624,6 +624,8 @@ const Sign={
     const el=anchor||[...(viewOf(p)?.layers.fields?.children||[])].find(e=>e._f===f);
     const go=async s=>{
       const a=await sigAsset(s),[fw,fh]=(rotOf(p)+Math.round((f.turn||0)/90)*90)%180?[f.h,f.w]:[f.w,f.h],k=Math.min((fw-4)/a.w,(fh-4)/a.h);
+      /* the picker's button that had the focus left with the picker, so the focus is on the page's body: the field takes it back, and Sel.set remembers it for Tab */
+      if(el?.isConnected&&(!document.activeElement||document.activeElement===document.body)) el.focus({preventScroll:true});
       this.put(p,a,f.x+f.w/2,f.y+f.h/2,a.w*k,a.h*k,kind);
     };
     if(Sigs.list(kind).length) this.picker(kind,el,go);

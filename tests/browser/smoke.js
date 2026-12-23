@@ -16478,6 +16478,101 @@ q.save(fn)`,v96gD]);
   });
   }
 
+  /* ----- v1.9.1 fix round 4b, group G: forms and Fill & Sign (G2 the signature picker gives the field back the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v97gD=path.join(D7,'v97g');fs.mkdirSync(v97gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v97g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+f.textfield(name='date',tooltip='date',x=72,y=H-340,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+c.drawString(72,H-60,'page 1');c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.insert(2,w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v97gD]);
+  const v97gAt=q=>q.evaluate(()=>{const a=document.activeElement,f=a?.closest?.('.pf,.ob-field');return a?.id==='desk'?'desk':f?(f.dataset.name||f._o?.name)+(a.matches('.pf-in')?' input':''):a?.tagName;});
+  /* one saved signature; Tab from the check box to the signature field, Enter: the picker */
+  const v97gPicker=async own=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=80;const x=c.getContext('2d');x.strokeStyle='#14286B';x.lineWidth=5;x.beginPath();x.moveTo(10,60);x.bezierCurveTo(60,0,140,90,230,20);x.stroke();
+      __f.Prefs.set('sigs',[{kind:'sig',url:c.toDataURL(),w:240,h:80}]);});
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v97gD,'v97g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    if(own){
+      await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=(id,kind,name,y,w,h)=>p.objs.push({id,type:'field',kind,name,x:320,y,w,h,rot:0,bd:'#6B7A99',color:'#000000'});
+        o('v97gb','check','Before',340,16,16);o('v97gs','sig','Own',400,180,50);o('v97ga','text','After',480,180,20);f.objsChanged(p);});
+      await q.waitForSelector('#pages .ob-field[tabindex]');
+    }
+    await q.evaluate(own=>{(own?__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v97gb'):[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree'))?.focus();},own);
+    await q.keyboard.press('Tab');
+    const at=await v97gAt(q);
+    await q.keyboard.press('Enter');
+    await q.waitForSelector('.pop .sig-pick',{timeout:5000}).catch(()=>{});
+    const first=await q.evaluate(()=>!!document.activeElement?.matches('.pop .sig-use'));
+    return {q,up:at===(own?'Own':'signhere')&&first,at,first};
+  };
+  const v97gDone=async q=>{await q.evaluate(()=>__f.Prefs.set('sigs',[]));await q.close();};
+  const v97gPlaced=q=>q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&__f.Sel.ids.size===1&&!document.querySelector('.dlg,.pop'),null,{timeout:10000}).then(()=>true,()=>false);
+  /* the saved signature: Enter on the picker's first button */
+  const v97gSaved=async q=>{await q.keyboard.press('Enter');};
+  /* the picker's New signature button: Tab to it, Enter, draw, Use */
+  const v97gNew=async q=>{
+    await q.keyboard.press('Tab');await q.keyboard.press('Tab');
+    await q.keyboard.press('Enter');
+    await q.waitForSelector('.sig-pad',{timeout:5000});await q.waitForTimeout(150);
+    const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+    await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+    for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+    await q.mouse.up();
+    await q.focus('.dlg footer .btn.primary');await q.keyboard.press('Enter');
+  };
+  for(const own of [false,true]){
+    const who=own?'Folio’s own':'the PDF’s',next=own?'After input':'date input',prev=own?'Before':'agree';
+    for(const [how,sign] of [['the saved signature',v97gSaved],['New signature',v97gNew]]){
+      for(const [key,want,name] of [['Tab',next,'Tab opens the next field'],['Shift+Tab',prev,'Shift+Tab goes back to the field before it']]){
+        const {q,up,at,first}=await v97gPicker(own);
+        let placed=false,got=null;
+        if(up){
+          await sign(q);placed=await v97gPlaced(q);await q.waitForTimeout(300);
+          await q.keyboard.press(key);await q.waitForTimeout(200);
+          got=await v97gAt(q);
+        }
+        ok('G2 r4b, '+who+' signature field signed with '+how+' from the picker: '+name+' (v1.9.1 fix round 4b, G2)',up&&placed&&got===want,[at,first,placed,got,want]);
+        await v97gDone(q);
+      }
+    }
+  }
+  /* the focus the user moved somewhere else while the signature loaded is left there: the hash of its image is held back, and the check box takes the focus meanwhile */
+  {
+    const {q,up,at,first}=await v97gPicker(false);
+    let placed=false,got=null;
+    if(up){
+      await q.evaluate(()=>{const d=crypto.subtle.digest.bind(crypto.subtle);crypto.subtle.digest=async(...a)=>{await new Promise(r=>{window.__v97gGo=r;});return d(...a);};});
+      await q.keyboard.press('Enter');
+      await q.waitForFunction(()=>window.__v97gGo,null,{timeout:5000}).catch(()=>{});
+      await q.evaluate(()=>{[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree').focus();window.__v97gGo?.();});
+      placed=await v97gPlaced(q);await q.waitForTimeout(300);
+      await q.keyboard.press('Tab');await q.waitForTimeout(200);
+      got=await v97gAt(q);
+    }
+    ok('G2 r4b, a field focused while the saved signature loads keeps the place: Tab goes on from it (v1.9.1 fix round 4b, G2)',up&&placed&&got==='signhere',[at,first,placed,got]);
+    await v97gDone(q);
+  }
+  }
+
   /* ----- review round 1, group C: between documents (R7, R8, R9) and what a download writes (R10) ----- */
   {
   for(const c of b.contexts()) await c.close().catch(()=>{});
