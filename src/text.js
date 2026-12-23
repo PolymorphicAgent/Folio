@@ -551,8 +551,8 @@ const TextEdit={
     if(!opt.isNew&&!opt.fromPdf&&typeof unkeepForEdit==='function'){/* an edit that kept part of its line: the whole line becomes the edit (edittext.js), whichever way in */
       const r=unkeepForEdit(p,o,opt.loaded);
       if(r==='load'){
-        const tok=this.pending={},tool=App.tool;/* a press, a tool change or Escape before the model arrives cancels this start */
-        TextModel.get(p).then(()=>{if(this.pending!==tok||Dialog.stack.length||App.tool!==tool) return;this.pending=null;if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
+        const tok=this.pending={},tool=App.tool;/* any later press, a tool change or Escape before the model arrives cancels this start, and a drag still under way does too */
+        TextModel.get(p).then(()=>{if(this.pending!==tok||Dialog.stack.length||App.tool!==tool||Drag.cur) return;this.pending=null;if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
         return;
       }
       if(r===true){rebuilt=true;copy=unkeepCopy;opt=Object.assign({},opt,{noHistory:true});if(opt.caret!=null&&!opt.at) opt.caret+=unkeepPre;}
@@ -617,8 +617,9 @@ const TextEdit={
         for(const [x,js] of [[o,S.copy.o],[S.copy.pt,S.copy.p]]){const c=JSON.parse(js);for(const k of Object.keys(x)) if(!(k in c)) delete x[k];Object.assign(x,c);}
         History.drop(S.hist);
         Viewer.refresh(p);Overlay.update();bus.emit('geom');Inspector.render();
-        if(!App.dirty) markDirty();/* a library save ran after the rebuild: the restored state is saved too */
+        if(!App.dirty||Lib.busy) markDirty();/* a library save ran, or is being written, with the rebuilt line: the restored state is saved too */
         else if(!S.dirty0){App.dirty=false;bus.emit('dirty');}
+        S.orig=JSON.stringify(o);/* the wrappers' "nothing changed": streams.js must not re-key the restored edit's inl */
         return;
       }
       History.revert();
@@ -671,6 +672,8 @@ function editAt(o,p,e){
   TextEdit.start(o,p,{at:v?clientToNative(v,e.clientX,e.clientY):undefined});
 }
 bus.on('tool',()=>{TextEdit.pending=null;});
+/* capture on the window runs before the desk's own listeners, so a press that itself starts a session sets its token after this */
+window.addEventListener('pointerdown',()=>{TextEdit.pending=null;},true);
 {const esc0=Keys.m.get('escape');Keys.bind('escape',e=>{TextEdit.pending=null;return esc0.fn(e);},{inInput:esc0.inInput});}
 Tools.add({id:'addtext',label:'Add text',icon:'addText',key:'t',
   enter(){status('Click where the text should start, or drag to set a width for wrapping.');},
