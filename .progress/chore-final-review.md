@@ -46,9 +46,9 @@ The session folder below is C:/Users/peter/.claude/projects/C--Users-peter-Docum
 
 ## Next step
 
-Fix round 4 is running (workflow fix-r4-v191, run wf_d7bca0e8-9d8; if it was stopped, resume it with its script in the session's workflows/scripts and that run id, or read each group's branch and note). New workflows use claude-opus-5-6 and claude-sonnet-5-6 (the user's request; Haiku stays 5.5). Then:
-1. Merge the four `fix/v191-r4<g>` branches here (scratchpad v191/merge1.sh), fold their notes into this one, and run unit, server, deploy and the browser suite in modes 3 and 5.
-2. A docs pass for the round's doc lines and the known gaps at the top of `helpers/rv191_fixes_r4.md`, and an Opus 5.6 re-review of the round; repeat until clean.
+Fix round 4b is running (decisions: `helpers/rv191_fixes_r4b.md`; workflow fix-r4b-v191, run wf_26a51bdc-0f7, Sonnet 5.6 implementers and checkers; if it was stopped, resume it with its script in the session's workflows/scripts and that run id, or read each group's branch and note). Two groups on `fix/v191-r4b<g>` from 4801702, worktrees `.worktrees/v191-r4b<g>`: R (R3: a hit whose letters all lie in one run, with a comma or other punctuation in a run of its own, is anchored by that run instead of taking both runs whole) and G (G2: the signature picker gives the field back the focus before the signature goes in, so Tab goes on). New workflows use claude-opus-5-6 and claude-sonnet-5-6 (the user's request; Haiku stays 5.5). Then:
+1. Merge the two branches here (scratchpad v191/merge1.sh), fold their notes into this one, and run unit, server, deploy and the browser suite in modes 3 and 5 (logs/v191-r4merged-*).
+2. A docs pass for rounds 4 and 4b: `helpers/v191_r4_doclines.md`, 4b's doc lines, the known gaps at the top of `helpers/rv191_fixes_r4.md`, a trailing full stop staying in the file (dots aren't part of an anchored word), testing.md's round 4 and 4b sections and unit count. Then an Opus 5.6 re-review of rounds 4 and 4b; repeat until clean.
 3. The main session's re-check with public files 09 ('في', 'األهداف', 'ها،', 'ية،', 'وا،', '2030'), 14 (P2), 16 and 17 (G4), and 02 and 05, with check.mjs (its step R1 takes the word from R1W).
 4. The release (step 7).
 
