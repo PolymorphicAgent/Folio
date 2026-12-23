@@ -6,9 +6,9 @@ Checklist
 - [x] W1 code: helper next to winChar, fontOf sets F.dec, widen's str falls back to F.dec
 - [x] W1 unit case, mk_r4w.py, group W section in smoke.js (anchor: "v1.8.0 Download options (step 2c)...")
 - [x] rows seen failing without the fix (streams.js of 9edbe67: all three W1 rows fail; (a) and (c) became a picture, (b) lost 17 and the dots)
-- [ ] unit (1267 passed), server (64 passed), FOLIO_PART=3 and 2 (running)
+- [x] unit 1267, server 64; mode 3 parts: part 1 640/640, part 2 936/936, part 3 730/730
 
-Next step: collect the part 3 and part 2 results.
+Next step: none (W1 done).
 
 Gotchas
 - A code listed in /Differences reads as null even if the name equals the base encoding's (no glyph-name table): conservative.
