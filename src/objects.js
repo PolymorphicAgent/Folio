@@ -148,9 +148,13 @@ const Sel={
   get p(){return this.page?App.pages.find(p=>p.id===this.page)||null:null;},
   objs(){const p=this.p;return p?p.objs.filter(o=>this.ids.has(o.id)):[];},
   set(page,ids,o={}){
-    this.ids=new Set(ids);this.page=this.ids.size?page:null;
+    const nx=[...ids],fresh=nx.length>0&&nx.some(id=>!this.ids.has(id));
+    this.ids=new Set(nx);this.page=this.ids.size?page:null;
     Hooks.selChange?.();
     Overlay.update();
+    /* A new selection made while a fill field has the focus (a signature placed from the keyboard, a paste) hands the focus to the page, so arrows and Delete act on it; a field being typed in keeps it */
+    const a=document.activeElement;
+    if(fresh&&a?.closest?.('.pf,.ob-field')&&!isTyping(a)) $('#desk').focus({preventScroll:true});
     if(!o.quiet) Inspector.render();
     bus.emit('sel');
   },

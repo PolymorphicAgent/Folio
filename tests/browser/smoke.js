@@ -15883,13 +15883,15 @@ print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.Acro
     const q=await v93gOpen('g-plain.pdf');
     await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v93c',type:'field',kind:'check',name:'Own1',on:'Yes',value:'Off',x:100,y:100,w:16,h:16,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);f.setGroup('sign');});
     await q.waitForSelector('#pages .ob-field[tabindex]');await q.waitForTimeout(600);
+    await q.evaluate(()=>__f.objsChanged(__f.App.pages[0]));await q.waitForTimeout(600);/* repaint the thumbnail in Fill & Sign: painted before it, the copy has no tab stop whatever the code does (v1.9.1 fix round 3, G2) */
     const c1=await q.evaluate(()=>({thumbs:document.querySelectorAll('#thumbs .ob-field').length,thumbTab:document.querySelectorAll('#thumbs .ob-field[tabindex]').length,thumbRole:document.querySelectorAll('#thumbs .ob-field[role]').length,main:document.querySelectorAll('#pages .ob-field[tabindex]').length}));
     ok('G3: in Fill & Sign the thumbnails draw the field but it has no tab stop or role, while the page’s own does',c1.thumbs>0&&c1.thumbTab===0&&c1.thumbRole===0&&c1.main===1,c1);
     await q.evaluate(()=>__f.setGroup('organize'));await q.waitForTimeout(700);
     const c2=await q.evaluate(()=>{const L=[...document.querySelectorAll('#org .ob-field')];return {n:L.length,bad:L.filter(e=>['tabindex','role','aria-checked','aria-label'].some(a=>e.hasAttribute(a))).length};});
     ok('G3: in the Organize grid the field objects are drawn and none is a tab stop or has a role or label',c2.n>0&&c2.bad===0,c2);
     await q.evaluate(()=>__f.setGroup('sign'));await q.waitForTimeout(600);
-    const c3=await q.evaluate(()=>{const t=document.querySelector('#thumbs .thumb, #thumbs > *');t?.setAttribute('tabindex','0');t?.focus();return !!t&&document.activeElement===t;});
+    await q.evaluate(()=>__f.objsChanged(__f.App.pages[0]));await q.waitForTimeout(600);
+    const c3=await q.evaluate(()=>{const t=document.querySelector('#thumbs .thumb, #thumbs > *');t?.setAttribute('tabindex','0');t?.focus();return !!t&&document.activeElement===t&&document.querySelectorAll('#thumbs .ob-field').length>0;});
     await q.keyboard.press('Tab');
     const c4=await q.evaluate(()=>!!document.activeElement?.closest?.('#thumbs .ob-field'));
     ok('G3: in Fill & Sign, Tab from thumbnail 1 does not land on a field drawn in a thumbnail',c3&&!c4,[c3,c4]);
@@ -16047,6 +16049,107 @@ print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.Acro
       return {ret,n:t.length,same:before===JSON.stringify(__f.Sigs.all())};
     });
     ok('G7 r2: a signature over the cap returns false with one too-large toast and the list unchanged',r.ret===false&&r.n===1&&r.same,r);
+    await q.close();
+  }
+  }
+
+  /* ----- v1.9.1 fix round 3, group G: forms and Fill & Sign (G1 a selection made while a field has the focus) ----- */
+  {
+  for(const c of b.contexts()) await c.close().catch(()=>{});
+  const v95gD=path.join(D7,'v95g');fs.mkdirSync(v95gD,{recursive:true});
+  PYX(['-c',`import sys,os
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import letter
+import pikepdf
+from pikepdf import Name,Dictionary,Array,String
+W,H=letter
+fn=os.path.join(sys.argv[1],'v95g-form.pdf')
+c=canvas.Canvas(fn,pagesize=letter);f=c.acroForm
+f.textfield(name='who',tooltip='who',x=72,y=H-150,width=200,height=20,fontSize=12,borderWidth=1,forceBorder=True)
+f.checkbox(name='agree',tooltip='agree',x=72,y=H-190,size=16,borderWidth=1,forceBorder=True)
+for i in range(3):
+    c.drawString(72,H-60,'page %d'%(i+1));c.showPage()
+c.save()
+q=pikepdf.open(fn,allow_overwriting_input=True)
+pg=q.pages[0].obj
+w=q.make_indirect(Dictionary(Type=Name.Annot,Subtype=Name.Widget,FT=Name.Sig,T=String('signhere'),Rect=[72,H-300,252,H-240],F=4,P=pg))
+pg.Annots.append(w);q.Root.AcroForm.Fields.append(w)
+q.save(fn)`,v95gD]);
+  const v95gOpen=async()=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    await q.evaluate(()=>__f.Prefs.set('sigs',[]));
+    const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(v95gD,'v95g-form.pdf'));
+    await q.waitForFunction(()=>__f.App.pages.length===3&&!!document.querySelector('#pages .pw canvas'),null,{timeout:60000});
+    await q.evaluate(()=>__f.setGroup('sign'));await q.waitForSelector('#pages .pf[tabindex]');
+    return q;
+  };
+  const v95gState=q=>q.evaluate(()=>{const a=document.activeElement,o=__f.Sel.objs()[0];return {field:!!a?.closest?.('.pf,.ob-field'),desk:a?.id==='desk',n:__f.Sel.ids.size,sig:o?.sig||o?.type||null,x:o?.x??null,cur:__f.App.cur,objs:__f.App.pages[0].objs.length};});
+  /* draw on the pad and press Use, then ArrowRight and Delete */
+  const v95gDraw=async q=>{
+    await q.waitForSelector('.sig-pad',{timeout:5000});await q.waitForTimeout(150);
+    const r=await q.evaluate(()=>{const r=document.querySelector('.sig-pad').getBoundingClientRect();return [r.left,r.top];});
+    await q.mouse.move(r[0]+40,r[1]+100);await q.mouse.down();
+    for(let i=1;i<=24;i++) await q.mouse.move(r[0]+40+i*12,r[1]+100-Math.sin(i/2)*30);
+    await q.mouse.up();
+    await q.click('.dlg footer .btn.primary');
+    await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.sig==='sig')&&!document.querySelector('.dlg'),null,{timeout:10000}).catch(()=>{});
+    await q.waitForTimeout(300);
+  };
+  const v95gKeys=async(q,name)=>{
+    const s0=await v95gState(q);
+    await q.keyboard.press('ArrowRight');await q.waitForTimeout(150);
+    const s1=await v95gState(q);
+    ok(name+': the signature is selected, and ArrowRight moves it and not the page (v1.9.1 fix round 3, G1)',s0.sig==='sig'&&s0.n===1&&s1.x>s0.x&&s1.cur===0,[s0,s1]);
+    await q.keyboard.press('Delete');await q.waitForTimeout(150);
+    const s2=await v95gState(q);
+    ok(name+': and Delete removes it (v1.9.1 fix round 3, G1)',s2.objs===s0.objs-1&&s2.n===0,[s0,s2]);
+  };
+  {
+    const q=await v95gOpen();
+    const f0=await q.evaluate(()=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='signhere');el?.focus();return !!el&&document.activeElement===el;});
+    await q.keyboard.press('Enter');
+    const d0=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    ok('G1 r3 set-up: Enter on the focused PDF signature field opens the drawing dialog',f0&&d0,[f0,d0]);
+    if(d0){await v95gDraw(q);await v95gKeys(q,'G1 r3: a signature placed from the keyboard in the PDF’s signature field');}
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gs',type:'field',kind:'sig',name:'Own',x:300,y:400,w:180,h:50,rot:0,bd:'#6B7A99',color:'#000000'});f.objsChanged(p);});
+    await q.waitForSelector('#pages .ob-field[tabindex]');
+    const f0=await q.evaluate(()=>{const el=__f.Viewer.views.get(__f.App.pages[0].id).omap.get('v95gs');el.focus();return document.activeElement===el;});
+    await q.keyboard.press('Enter');
+    const d0=await q.waitForSelector('.sig-pad',{timeout:5000}).then(()=>true).catch(()=>false);
+    ok('G1 r3 set-up: Enter on Folio’s own signature field opens the drawing dialog',f0&&d0,[f0,d0]);
+    if(d0){await v95gDraw(q);await v95gKeys(q,'G1 r3: the same in Folio’s own signature field');}
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gr',type:'shape',shape:'rect',fill:'#22aa55',x:300,y:300,w:60,h:40,rot:0});f.objsChanged(p);f.setGroup('sign');f.Sel.set(p.id,['v95gr']);});
+    await q.keyboard.press('Control+c');await q.waitForTimeout(150);
+    await q.evaluate(()=>__f.Sel.clear());
+    const f0=await q.evaluate(()=>{const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree');el?.focus();return !!el&&document.activeElement===el;});
+    await q.keyboard.press('Control+v');
+    await q.waitForFunction(()=>__f.App.pages[0].objs.length===2&&__f.Sel.ids.size===1,null,{timeout:5000}).catch(()=>{});
+    const s0=await v95gState(q);
+    await q.keyboard.press('Delete');await q.waitForTimeout(150);
+    const s1=await v95gState(q);
+    ok('G1 r3: after Ctrl+V with a PDF check box focused, Delete removes the pasted object (v1.9.1 fix round 3, G1)',f0&&s0.objs===2&&s0.n===1&&s1.objs===1&&s1.n===0,[f0,s0,s1]);
+    await q.close();
+  }
+  {
+    const q=await v95gOpen();
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0];p.objs.push({id:'v95gr',type:'shape',shape:'rect',fill:'#22aa55',x:300,y:300,w:60,h:40,rot:0});f.objsChanged(p);f.setGroup('sign');f.Sel.set(p.id,['v95gr']);});
+    const r=await q.evaluate(()=>{
+      const el=[...document.querySelectorAll('#pages .pf')].find(e=>e.dataset.name==='agree');el?.focus();
+      const f0=!!el&&document.activeElement===el;
+      __f.Sel.set(__f.App.pages[0].id,['v95gr']);
+      return {f0,kept:document.activeElement===el};
+    });
+    ok('G1 r3: setting the same selection again leaves the focus in the field (v1.9.1 fix round 3, G1)',r.f0&&r.kept,r);
     await q.close();
   }
   }
