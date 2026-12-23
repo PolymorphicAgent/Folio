@@ -14127,7 +14127,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
     /* a press into a kept edit, then Esc: no undo step and no unsaved mark */
     {const {q}=await v93tKept();
       const auto=await q.evaluate(()=>__f.Lib.on());
-      await q.evaluate(async()=>{await __f.Lib.setAuto(false);__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre; round 3 T5: no autosave, so a late Esc is still checked against the press alone */
+      await q.evaluate(async()=>{__f.Lib.setAuto(false);await __f.Lib.chain;/* a write already started finishes first (round 4 T2) */__f.App.dirty=false;__f.Sel.clear();});await q.waitForTimeout(300);/* round 2 T6: no selection handle over the edit's centre; round 3 T5: no autosave, so a late Esc is still checked against the press alone */
       const a=await v93tObj(q),c=await v93tCenter(q);
       const hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,a.id]);
       await q.keyboard.press('e');await q.mouse.click(c.x,c.y);await q.waitForTimeout(600);
@@ -14222,7 +14222,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const a=await v94tObj(q),beside=await v94tLineAt(q,'tomatoes',4);
       const own=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[beside.x,beside.y,a.id]);
       const auto=await q.evaluate(()=>__f.Lib.on());
-      await q.evaluate(async()=>{await __f.Lib.setAuto(false);__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);/* round 3 T5: no autosave, so a late Esc is still checked against the press alone */
+      await q.evaluate(async()=>{__f.Lib.setAuto(false);await __f.Lib.chain;/* a write already started finishes first (round 4 T2) */__f.Sel.clear();__f.App.dirty=false;});await q.waitForTimeout(300);/* round 3 T5: no autosave, so a late Esc is still checked against the press alone */
       await q.keyboard.press('e');await q.mouse.click(beside.x,beside.y);await q.waitForTimeout(500);
       const mid=await v94tObj(q);
       await q.keyboard.press('Escape');
@@ -14385,6 +14385,74 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       }
       ok('T3 (round 3): a start by a double click, Enter or a press with Edit text still opens the whole line once a slow text model arrives',got.dblclick&&got.enter&&got.edittext,got);
     }
+  }
+  /* ----- v1.9.1 fix round 4, group T: a turned edit is never written into its line upright ----- */
+  {
+    const v96tCode=[
+      'import sys',
+      'from reportlab.pdfgen import canvas',
+      'c=canvas.Canvas(sys.argv[1],pagesize=(612,792));c.setFont("Helvetica",12)',
+      'c.saveState();c.translate(72,660);c.rotate(-0.3);c.drawString(0,0,"The tomatoes did well this year, the beans less so.");c.restoreState()',
+      'c.drawString(72,600,"Next meeting: the first Tuesday of the month.");c.save()'].join('\n');
+    PYX(['-c',v96tCode,path.join(D7,'v96t-tilt.pdf')]);
+    /* the saved page: its text as read, and the characters split into those turned 15 degrees and the rest */
+    const v96tAngles=[
+      'import sys,json,math,pypdfium2 as pdfium,pypdfium2.raw as raw',
+      'tp=pdfium.PdfDocument(sys.argv[1])[0].get_textpage()',
+      'r={"all":"","turned":"","level":""}',
+      'for i in range(tp.count_chars()):',
+      '    ch=tp.get_text_range(i,1);r["all"]+=ch',
+      '    if not ch.strip(): continue',
+      '    a=math.degrees(raw.FPDFText_GetCharAngle(tp.raw,i))%360',
+      '    r["turned" if min(abs(a-15),abs(a-345))<1 else "level"]+=ch',
+      'print(json.dumps(r))'].join('\n');
+    const v96tOpen=async file=>{
+      const q=await b.newPage({viewport:{width:1400,height:900},acceptDownloads:true});q.on('pageerror',e=>errs.push('v96t: '+e.message));
+      await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+      const [fc]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await q.waitForTimeout(800);
+      return q;
+    };
+    /* a session on the tomatoes line with Edit text: the whole text replaced, ended with Esc */
+    const v96tFirst=async(q,text)=>{
+      const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=m.lines.find(l=>/tomatoes/.test(l.text));return {x:r.left+(l.ux0+40)*z,y:r.top+(l.uy-0.3*l.size)*z};});
+      await q.click('#rail [data-group="edit"]');await q.keyboard.press('e');await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);
+      await q.keyboard.press('Control+a');await q.keyboard.type(text);await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      await q.keyboard.press('v');await q.waitForTimeout(200);
+    };
+    const v96tObj=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch),c=p.objs.find(x=>x.id===o.patch);return {text:o.text,rot:o.rot,crot:c.rot,ci:!!c.ci,has:'inl' in o,valid:o.inl===__f.inlKey(o),inlA:!!o.inlA};});
+    const v96tSaved=async(q,name)=>{
+      const [dl]=await Promise.all([q.waitForEvent('download',{timeout:30000}),q.click('#top [data-act="save"]')]);const f=path.join(D7,name);await dl.saveAs(f);
+      return JSON.parse(String(PYX(['-c',v96tAngles,f])));
+    };
+    const v96tTurn=q=>q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='text'&&o.patch);__f.History.push('Rotate');o.rot=15;__f.objsChanged(p);__f.Sel.clear();});
+    const v96tLINE='Xhe tomatoes did well in 2024, the beans less so!';
+    {const q=await v96tOpen('garden.pdf');
+      await v96tFirst(q,v96tLINE);
+      const a=await v96tObj(q);
+      await v96tTurn(q);await q.waitForTimeout(400);
+      const c=await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch),r=document.querySelector('#desk .ob[data-oid="'+o.id+'"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForSelector('.tx-edit',{timeout:10000}).catch(()=>{});await q.waitForTimeout(300);
+      const opened=await q.evaluate(()=>document.querySelector('.tx-edit')?.value??null);
+      await q.keyboard.press('Control+a');await q.keyboard.type(v96tLINE.replace('2024','2025'));await q.keyboard.press('Escape');await q.waitForTimeout(900);
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-1.pdf');
+      ok('T1 (round 4): a whole-line edit that was turned and then changed at equal width gets no inline key, and is saved turned',a.valid&&opened===v96tLINE&&s.rot===15&&s.crot===0&&s.text.includes('2025')&&!s.valid&&s.inlA&&/2025/.test(f.turned)&&/Xhetomatoes/.test(f.turned)&&!/2025/.test(f.level),[a,opened,s,f]);
+      await q.close();}
+    /* a key stored for a turned edit before this fix (library, backups): the writer checks the turn too */
+    {const q=await v96tOpen('garden.pdf');
+      await v96tFirst(q,v96tLINE);
+      await v96tTurn(q);
+      await q.evaluate(()=>{const o=__f.App.pages[0].objs.find(o=>o.type==='text'&&o.patch);o.inl=__f.inlKey(o);});
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-2.pdf');
+      ok('T1 (round 4): an edit stored with a valid inline key while turned from its cover is saved turned, not written into the line it replaces',s.valid&&s.rot===15&&s.crot===0&&/2024/.test(f.turned)&&!/2024/.test(f.level),[s,f]);
+      await q.close();}
+    /* a kept line's own slight tilt is not a turn: its cover is levelled, and the edit is still written into the line */
+    {const q=await v96tOpen('v96t-tilt.pdf');
+      await v96tFirst(q,'The tomatoas did well this year, the beans less so.');
+      const s=await v96tObj(q),f=await v96tSaved(q,'v96t-3.pdf');
+      const i=f.all.indexOf('oa'),j=f.all.indexOf('Next meeting');
+      ok('T1 (round 4): a kept edit on a slightly tilted line keeps its inline key and is written into its line',s.ci&&s.crot===0&&s.rot!==0&&s.valid&&i>=0&&j>=0&&i<j,[s,i,j,f.all]);
+      await q.close();}
   }
   /* ----- Stage 8 parts 3a and 3b: Send, to the real feedback service (server/feedback.js) with a stand-in for ntfy, and its panel ----- */
   for(const c of b.contexts()) await c.close();
