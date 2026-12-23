@@ -537,17 +537,27 @@ ObjTypes.text.panel=(o,p,lk)=>{
 const TextEdit={
   on:null,key:'text',
   start(o,p,opt={}){
-    if(this.on){if(this.on.o.id===o.id) return;this.done();}
+    if(this.on){
+      if(this.on.o.id===o.id) return;
+      const oid=o.id,pid=p.id;
+      this.done();
+      /* done() of a session started from PDF text puts the whole document back (new page objects): the press goes on with the live ones, or ends */
+      p=App.pages.find(x=>x.id===pid);o=p?.objs.find(x=>x.id===oid);
+      if(!o) return;
+    }
     if(o.locked){flash('This text is locked');return;}
-    let rebuilt=false,dirty0=App.dirty;
+    this.pending=null;
+    let rebuilt=false,dirty0=App.dirty,copy=null;
     if(!opt.isNew&&!opt.fromPdf&&typeof unkeepForEdit==='function'){/* an edit that kept part of its line: the whole line becomes the edit (edittext.js), whichever way in */
       const r=unkeepForEdit(p,o,opt.loaded);
       if(r==='load'){
-        TextModel.get(p).then(()=>{if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
+        const tok=this.pending={},tool=App.tool;/* a press, a tool change or Escape before the model arrives cancels this start */
+        TextModel.get(p).then(()=>{if(this.pending!==tok||Dialog.stack.length||App.tool!==tool) return;this.pending=null;if(!this.on&&App.pages.includes(p)&&p.objs.includes(o)) this.start(o,p,Object.assign({},opt,{loaded:true}));});
         return;
       }
-      if(r===true){rebuilt=true;opt=Object.assign({},opt,{noHistory:true});if(opt.caret!=null) opt.caret+=unkeepPre;}
+      if(r===true){rebuilt=true;copy=unkeepCopy;opt=Object.assign({},opt,{noHistory:true});if(opt.caret!=null&&!opt.at) opt.caret+=unkeepPre;}
     }
+    if(opt.at) opt=Object.assign({},opt,{caret:caretAt(o,opt.at)});/* the press point, worked out on the line as it is now (after any rebuild) */
     const v=viewOf(p),el=v?.omap?.get(o.id);
     if(!el) return;
     if(!opt.noHistory) History.push('Edit text');
@@ -556,7 +566,7 @@ const TextEdit={
     const ta=h('textarea',{class:'tx-edit',spellcheck:'true',dir:'auto','aria-label':'Text',autocapitalize:'sentences'});
     ta.value=o.text||'';
     el.append(ta);el.classList.add('editing');
-    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,rebuilt,dirty0,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
+    this.on={o,p,el,ta,orig:JSON.stringify(o),text0:o.text||'',style0:styleKey(o),isNew:!!opt.isNew,fromPdf:!!opt.fromPdf,rebuilt,copy,dirty0,hist:History.undo[History.undo.length-1]};/* this edit's own undo entry, to pop only while it is still on top */
     this.style();
     ta.addEventListener('input',()=>this.input());
     ta.addEventListener('keydown',e=>{
@@ -602,8 +612,17 @@ const TextEdit={
     this.on=null;Mode.clear(this);
     const own=!S.hist||History.undo[History.undo.length-1]===S.hist;/* the Inspector can push entries during an edit */
     if((S.fromPdf||S.rebuilt)&&own&&!S.fontSet&&(o.text||'')===S.text0&&styleKey(o)===S.style0){
+      if(S.rebuilt&&S.copy&&p.objs.includes(o)&&p.objs.includes(S.copy.pt)){
+        /* the rebuild alone isn't a change: both objects get their old keys back in place (History.revert would replace every page object, and the press that ended this session goes on with the live ones) */
+        for(const [x,js] of [[o,S.copy.o],[S.copy.pt,S.copy.p]]){const c=JSON.parse(js);for(const k of Object.keys(x)) if(!(k in c)) delete x[k];Object.assign(x,c);}
+        History.drop(S.hist);
+        Viewer.refresh(p);Overlay.update();bus.emit('geom');Inspector.render();
+        if(!App.dirty) markDirty();/* a library save ran after the rebuild: the restored state is saved too */
+        else if(!S.dirty0){App.dirty=false;bus.emit('dirty');}
+        return;
+      }
       History.revert();
-      if(S.rebuilt&&!S.dirty0&&App.dirty){App.dirty=false;bus.emit('dirty');}/* the rebuild alone isn't a change */
+      if(S.rebuilt&&!S.dirty0&&App.dirty){App.dirty=false;bus.emit('dirty');}
       Overlay.update();Inspector.render();return;
     }
     const empty=!String(o.text||'').trim();
@@ -635,7 +654,7 @@ const TextEdit={
   overlayDown(){return false;},
   selChange(){const S=this.on;if(S&&(Sel.page!==S.p.id||!Sel.ids.has(S.o.id))) this.done();}
 };
-bus.on('reset',()=>{if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.cur=null;Overlay.custom=null;}Pop.close();});
+bus.on('reset',()=>{TextEdit.pending=null;if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.cur=null;Overlay.custom=null;}Pop.close();});
 bus.on('restore',()=>{if(TextEdit.on){TextEdit.on.ta.remove();TextEdit.on=null;Mode.clear(TextEdit);}});
 
 /* ===== Add text tool ===== */
@@ -649,14 +668,16 @@ function mkText(p,text,auto){
 }
 function editAt(o,p,e){
   const v=viewOf(p);
-  TextEdit.start(o,p,{caret:v?caretAt(o,clientToNative(v,e.clientX,e.clientY)):undefined});
+  TextEdit.start(o,p,{at:v?clientToNative(v,e.clientX,e.clientY):undefined});
 }
+bus.on('tool',()=>{TextEdit.pending=null;});
+{const esc0=Keys.m.get('escape');Keys.bind('escape',e=>{TextEdit.pending=null;return esc0.fn(e);},{inInput:esc0.inInput});}
 Tools.add({id:'addtext',label:'Add text',icon:'addText',key:'t',
   enter(){status('Click where the text should start, or drag to set a width for wrapping.');},
   leave(){status('');},
   down(e,hit){
     if(e.button!==0) return;
-    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();}
+    if(TextEdit.on){if(TextEdit.on.el.contains(e.target)) return;TextEdit.done();hit=pageAtPoint(e.clientX,e.clientY);}/* done() may have replaced the page objects */
     if(!hit) return;
     const ob=e.target.closest('.ly-objs .ob'),hitObj=ob&&hit.p.objs.find(x=>x.id===ob.dataset.oid);
     if(hitObj?.type==='text'){e.preventDefault();editAt(hitObj,hit.p,e);return;}
