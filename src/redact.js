@@ -203,6 +203,9 @@ function rtlStarts(hay,need){
   for(let i=hay.indexOf(need);i>=0;i=hay.indexOf(need,i+1)) out.push(i);
   return out;
 }
+/* Only the right-to-left letters of a skeleton: rules, dots, hyphens and digits drawn by other runs sort in among a word's letters on the page, so they
+   must not break an occurrence of it (the anchor counts the item's occurrences the same way) */
+function rtlLetters(s){return [...String(s??'')].filter(c=>/^\p{L}$/u.test(c)&&RTL_RE.test(c)).join('');}
 /* The anchor of a hit in item `it` ({str, dir, ux, uy, w, ang}), characters c0 to c1 of its str, whose text is `text`; null when the hit can't be anchored:
    not a right-to-left item, a text that isn't only right-to-left letters (digits and Latin letters run left to right inside it, so their visual
    order isn't their logical order), characters between c0 and c1 that the text doesn't have (covered ones), or no occurrence at the hit's place */
@@ -211,18 +214,20 @@ function rtlAnchor(it,c0,c1,text){
   const h=rtlSkel(text);
   if(!h.s||h.s!==rtlSkel(it.str.slice(c0,c1)).s) return null;
   for(const ch of h.s) if(!(/^\p{L}$/u.test(ch)&&RTL_RE.test(ch))) return null;
-  const L=rtlStarts(rtlSkel(it.str).s,h.s),r=L.indexOf(rtlSkel(it.str.slice(0,c0)).s.length);
+  const L=rtlStarts(rtlLetters(rtlSkel(it.str).s),h.s),r=L.indexOf(rtlLetters(rtlSkel(it.str.slice(0,c0)).s).length);
   if(r<0) return null;
   const a=it.ang*Math.PI/180,c=Math.cos(a),s=Math.sin(a),P=(x,y)=>[x*c-y*s,x*s+y*c],rd=v=>Math.round(v*100)/100;
   return {b:[...P(it.ux,it.uy),...P(it.ux+it.w,it.uy)].map(rd),r,n:L.length};
 }
 /* The glyphs of a found text, by their own decoded text. G: the glyphs on the mark's line, {p (origin along the line), gw (width), em, str (decoded: null,
-   or U+FFFD, when the font can't say)}; span: [lo, hi], the item's extent along the line; an: the anchor; txt: the hit's text. Returns the indices
-   into G of the glyphs of the hit's occurrence (or of every occurrence when the count differs from the anchor's, which takes more than the hit only when
-   PDF.js and the file disagree), or null when there is none or a glyph inside one can't be decoded: the page becomes a picture. */
-function rtlPick(G,span,an,txt){
+   or U+FFFD, when the font can't say)}; span: [lo, hi], the item's extent along the line; an: the anchor; txt: the hit's text; norm: PDF.js's
+   normalizeUnicode (null: none). Only right-to-left letters are read: a glyph of dots, a rule, hyphens or digits adds nothing. Returns the indices into G
+   of the glyphs of the hit's occurrence (of every occurrence when there are more than the anchor counts, which takes more than the hit only when PDF.js
+   and the file disagree), from its first letter to its last, or null when there are fewer than the anchor counts (the hit may be the missing one) or a
+   glyph inside a chosen occurrence can't be decoded: the page becomes a picture. */
+function rtlPick(G,span,an,txt,norm){
   const need=rtlSkel(txt).s;
-  if(!need||!an) return null;
+  if(!need||!an||rtlLetters(need)!==need) return null;
   const sel=[];
   G.forEach((g,i)=>{const m=g.p+g.gw/2,e=0.25*g.em;if(m>=span[0]-e&&m<=span[1]+e) sel.push(i);});
   sel.sort((a,b)=>G[b].p-G[a].p);/* right to left: the logical order */
@@ -231,12 +236,14 @@ function rtlPick(G,span,an,txt){
   sel.forEach((gi,k)=>{
     const t=G[gi].str;
     if(t==null||String(t).includes('\uFFFD')){bad.add(k);return;}
-    const K=[...rtlSkel(t).s].reverse().join('');/* PDF.js reverses a right-to-left item's whole text, so a glyph that stands for several letters (a ligature) reads backwards too */
+    /* read as PDF.js builds the item: normalizeUnicode (which leaves some presentation forms as one character), then the whole right-to-left text
+       reversed, so a glyph that stands for several letters (a ligature) reads backwards too; each character's letters after that */
+    const K=rtlLetters([...(norm?norm(String(t)):String(t))].reverse().map(c=>rtlSkel(c).s).join(''));
     S+=K;
     for(let j=0;j<K.length;j++) own.push(k);
   });
   const L=rtlStarts(S,need);
-  if(!L.length||(bad.size&&L.length!==an.n)) return null;/* a glyph that can't be read may hide the hit itself */
+  if(!L.length||L.length<an.n||(bad.size&&L.length!==an.n)) return null;/* a glyph that can't be read may hide the hit itself */
   const use=L.length===an.n&&an.r>=0&&an.r<L.length?[L[an.r]]:L,out=new Set();
   for(const st of use){
     for(let k=own[st];k<=own[st+need.length-1];k++){

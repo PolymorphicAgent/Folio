@@ -14546,6 +14546,77 @@ print(json.dumps(out))
   }
   fs.rmSync(v94rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 3, group R: redaction (rules under a right-to-left word, presentation forms, the whole line burned into a picture) ----- */
+  {
+  const v95rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r3r-fx-')),v95rPy=path.join(__dirname,'mk_r3r.py'),v95rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v95rPy,'make',v95rD],{stdio:['ignore','pipe','pipe']});
+  const v95rI=JSON.parse(fs.readFileSync(path.join(v95rD,'r3r.json'),'utf8'));
+  const v95rText=f=>JSON.parse(PYX([v95rPy,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v95rDark=(o,f,w,y)=>JSON.parse(PYX([v95rPy,'dark',o,f,String(w.x0),String(w.x1),String(y)],{stdio:['ignore','pipe','pipe']}).toString());
+  const v95rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v95rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v95rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the words (each in turn), mark all their hits */
+  const v95rFind=(q,words)=>q.evaluate(async words=>{const f=__f,F=f.Find,n=[];for(const t of words){F.open();F.inp.value=t;await F.run();n.push(F.hits.length);f.History.push('Mark for redaction');await f.Redact.markHits();F.close();}
+    return {n,marks:f.App.pages[0].objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,r:o.an?.r,n:o.an?.n}))};},words);
+  const v95rApply=async q=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+  };
+  const v95rSave=async(q,name)=>{const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v95rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};};
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v95rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v95rJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* R1 (a), (b): the name twice, the second under a separate run of underscores or hyphens on the same baseline */
+  for(const [nm,key,what,ch] of [['r3r-under.pdf','u','over a run of underscores','_'],['r3r-struck.pdf','h','struck over with hyphens','-']]){
+    const V=v95rI[key],T=v95rLg([...V.words.find(w=>w.role==='T').vis].join('')),q=await v95rOpen(nm),m=await v95rFind(q,[V.T]);
+    await v95rApply(q);const s=await v95rSave(q,'out-'+key+'.pdf'),t=v95rText(s.f),J=v95rJ(t);
+    ok('R1 (the second name '+what+'): both names go by their own glyphs, none of their letters are left, the page is saved in place and the other words stay',
+      m.n[0]===2&&m.marks.length===2&&m.marks.every(o=>o.n===2)&&!s.pic&&[...T].every(c=>!J.includes(c))&&J.includes(ch)&&V.words.filter(w=>w.role==='f'&&!m.marks.some(o=>!(w.x1<o.x||w.x0>o.x+o.w))).every(w=>J.includes(v95rLg(w.vis))),[m,s.pic,t]);
+    await q.close();
+  }
+  /* R1 (c): forty dots as one run with the name typed over them as its own item */
+  {
+    const V=v95rI.c,q=await v95rOpen('r3r-dots.pdf'),m=await v95rFind(q,[V.T]);
+    await v95rApply(q);const s=await v95rSave(q,'out-dots.pdf'),t=v95rText(s.f),J=v95rJ(t),T=v95rLg(V.words[0].vis),dots=(t.match(/\./g)||[]).length;
+    ok('R1 (a name typed over a dotted line): the name goes, the page keeps its text (the labels and the dots outside the name), and is not a picture',
+      m.n[0]===1&&!s.pic&&[...T].every(c=>!J.includes(c))&&V.words.slice(1).every(w=>J.includes(v95rLg(w.vis)))&&dots>=25,[m,s.pic,dots,t]);
+    await q.close();
+  }
+  /* R2: one presentation-form character for a lam-alef and for Allah */
+  {
+    const V=v95rI.l,q=await v95rOpen('r3r-lig.pdf'),m=await v95rFind(q,[V.L,V.A]);
+    await v95rApply(q);const s=await v95rSave(q,'out-lig.pdf'),t=v95rText(s.f),J=v95rJ(t),rest=V.words.filter(w=>w.role==='f').map(w=>v95rLg(w.vis));
+    ok('R2: words holding a lam-alef or the Allah ligature as one character are found again by their glyphs: the page is saved in place, the words are gone and the rest stays',
+      m.n.join()==='1,1'&&m.marks.length===2&&m.marks.every(o=>o.n===1)&&!s.pic&&J.length===rest.join('').length&&rest.every(w=>J.includes(w)),[m,s.pic,t,rest]);
+    await q.close();
+  }
+  /* R3: no ToUnicode, so the page becomes a picture, and the whole line of each anchored mark is burned in (the boxes miss the words) */
+  for(const nm of ['r3r-notu.pdf','r3r-notu90.pdf']){
+    const V=v95rI[nm],q=await v95rOpen(nm),m=await v95rFind(q,[V.T]),TW=V.words.filter(w=>w.role==='T');
+    const miss=m.marks.every(o=>TW.every(w=>Math.min(w.x1,o.x+o.w)-Math.max(w.x0,o.x)<0.2*(w.x1-w.x0)));/* no box covers more than a fifth of either word */
+    await v95rApply(q);
+    let rec=null,sh=null;
+    if(nm==='r3r-notu.pdf'){
+      /* the recognition render is burned too, and recognized words under the line are left out of the file */
+      rec=await q.evaluate(async([ws,y])=>{const f=__f,p=f.App.pages[0],r=await f.ocrCanvas(p,2),x=r.c.getContext('2d');
+        const dk=ws.map(w=>{const d=x.getImageData(Math.round((w.x0+1)*2),Math.round((792-y-9)*2),Math.round((w.x1-w.x0-2)*2),14).data;let mx=0;for(let i=0;i<d.length;i+=4) mx=Math.max(mx,d[i]);return mx;});r.c.width=0;
+        p.ocr={id:'v95r',lines:[{a:0,s:14,w:ws.map((w,i)=>['zzfound'+i,w.x0+1,792-y,w.x1-w.x0-2])},{a:0,s:14,w:[['zzfar',72,500,60]]}]};return dk;},[TW,V.y]);
+    }
+    const s=await v95rSave(q,'out-'+nm),t=v95rText(s.f),D=TW.map(w=>v95rDark(path.join(v95rD,nm),s.f,w,V.y));
+    ok('R3 ('+(nm==='r3r-notu.pdf'?'unrotated':'/Rotate 90')+'): the writer can\u2019t read the glyphs, so the page is a picture, with both found words black although the boxes miss them',
+      m.n[0]===2&&m.marks.length===2&&miss&&s.pic&&D.every(d=>d.chars>=3&&d.dark>=0.95),[m,miss,s.pic,D]);
+    if(rec) ok('R3: the recognition render has the found words black too, and recognized words on the burned line are left out of the file (one elsewhere stays)',
+      rec.every(v=>v<60)&&!t.includes('zzfound')&&t.includes('zzfar'),[rec,t]);
+    await q.close();
+  }
+  fs.rmSync(v95rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

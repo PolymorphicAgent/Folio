@@ -102,6 +102,20 @@ def make_images(d):
     return True
 
 
+# PDF.js 3.11's normalizeUnicode (pdf.js; its regex and one-entry map), for rtlPick's norm argument
+PDFJS_NORMALIZE = r'''let NormalizeRegex = null, NormalizationMap = null;
+function normalizeUnicode(str) {
+  if (!NormalizeRegex) {
+    NormalizeRegex = /([\u00a0\u00b5\u037e\u0eb3\u2000-\u200a\u202f\u2126\ufb00-\ufb04\ufb06\ufb20-\ufb36\ufb38-\ufb3c\ufb3e\ufb40-\ufb41\ufb43-\ufb44\ufb46-\ufba1\ufba4-\ufba9\ufbae-\ufbb1\ufbd3-\ufbdc\ufbde-\ufbe7\ufbea-\ufbf8\ufbfc-\ufbfd\ufc00-\ufc5d\ufc64-\ufcf1\ufcf5-\ufd3d\ufd88\ufdf4\ufdfa-\ufdfb\ufe71\ufe77\ufe79\ufe7b\ufe7d]+)|(\ufb05+)/gu;
+    NormalizationMap = new Map([["\ufb05", "\u017ft"]]);
+  }
+  return str.replaceAll(NormalizeRegex, (_, p1, p2) => {
+    return p1 ? p1.normalize("NFKC") : NormalizationMap.get(p2);
+  });
+}
+'''
+
+
 def build_harness():
     core, app, view2, images = read('core.js'), read('app.js'), read('view2.js'), read('images.js')
     objects, imgtools, objpanel = read('objects.js'), read('imgtools.js'), read('objpanel.js')
@@ -148,6 +162,7 @@ def build_harness():
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
         between(redact, '/* ===== Right-to-left anchors', '/* ===== end of right-to-left anchors'),
+        PDFJS_NORMALIZE,
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
         "let uidN=0;const uid=(p='x')=>p+'_'+(uidN++);",
@@ -510,7 +525,22 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('rtlPick: a glyph without ToUnicode inside an occurrence is null (the count then differs too), one outside every occurrence is not',rtlPick(bad,sp,{r:2,n:3},hitTxt)===null&&rtlPick(bad,sp,{r:0,n:3},hitTxt)===null&&sortI(rtlPick(bad2,sp,{r:2,n:3},hitTxt))===sortI(word(9,3)));
  const lig=mkG(['\u0627','\u0644\u0623','\u0647'].reverse(),0);/* logical: alef, then one glyph whose ToUnicode is lam + alef-hamza, then heh */
  ok('rtlPick: a glyph for several letters reads backwards, as PDF.js reverses the whole item (its text has alef-hamza before lam)',sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647'))==='0,1,2'&&rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0644\u0623\u0647')===null);
- ok('rtlPick: glyphs outside the item\u2019s span are not read',rtlPick(row,[85,95],{r:0,n:1},hitTxt)===null&&sortI(rtlPick(row,[75,115],{r:0,n:1},hitTxt))===sortI(word(0,3)));}
+ ok('rtlPick: glyphs outside the item\u2019s span are not read',rtlPick(row,[85,95],{r:0,n:1},hitTxt)===null&&sortI(rtlPick(row,[75,115],{r:0,n:1},hitTxt))===sortI(word(0,3)));
+ /* fix round 3: letters only, fewer occurrences than counted, and PDF.js's normalization of a glyph */
+ ok('rtlLetters: only right-to-left letters stay (no rules, dots, hyphens, digits, Latin letters or punctuation)',rtlLetters('\u0627_.-1a\u0628\u060c\u05d0')==='\u0627\u0628\u05d0'&&rtlLetters('')===''&&rtlLetters('..__')==='');
+ const ds={str:'\u0645_\u0627\u0628.\u062a - 12 \u0627_\u0628\u062a \u0639',dir:'rtl',ux:0,uy:0,w:10,ang:0},d2=ds.str.lastIndexOf('\u0627'),a3=rtlAnchor(ds,d2,d2+4,'\u0627_\u0628\u062a');
+ const a4=rtlAnchor({...ds,str:'\u0627_\u0628\u062a\u0645 \u0627\u0628\u062a ...'},6,9,AL);
+ ok('rtlAnchor: rules, dots, hyphens and digits of the item don\u2019t count: r and n come from the letters alone; a hit that holds them still gets no anchor',a3===null&&a4&&a4.r===1&&a4.n===2,[a3,a4]);
+ /* two occurrences, an underscore run interleaved under the second one (logical), as another run on the same baseline sorts in */
+ const nm=[...'\u0627\u0628\u062a'],seq=[...nm,'\u0645',nm[0],'_',nm[1],'_',nm[2],'_'],rowU=mkG([...seq].reverse(),0),at=k=>rowU.length-1-k;
+ ok('rtlPick: a rule interleaved under an occurrence doesn\u2019t break it; the rank still picks the hit, and the rule glyphs between its letters go with it',
+   sortI(rtlPick(rowU,[-5,200],{r:1,n:2},AL))===sortI([at(4),at(5),at(6),at(7),at(8)])&&sortI(rtlPick(rowU,[-5,200],{r:0,n:2},AL))===sortI([at(0),at(1),at(2)]),rtlPick(rowU,[-5,200],{r:1,n:2},AL));
+ ok('rtlPick: fewer occurrences than the anchor counts is null (the hit may be the missing one)',rtlPick(mkG([...'\u062a\u0628\u0627'],0),[-5,200],{r:1,n:2},AL)===null&&rtlPick(mkG([...'\u062a\u0628\u0627'],0),[-5,200],{r:0,n:2},AL)===null);
+ const one=t=>mkG(['\u0647',t,'\u0645'],0),find1=(t,need)=>sortI(rtlPick(one(t),[-5,40],{r:0,n:1},need,normalizeUnicode));
+ ok('rtlPick: a glyph that is one presentation form PDF.js leaves alone (lam-alef U+FEFB, Allah U+FDF2) reads as PDF.js builds the item',
+   find1('\ufefb','\u0645\u0644\u0627\u0647')==='0,1,2'&&find1('\ufdf2','\u0645\u0627\u0644\u0644\u0647\u0647')==='0,1,2');
+ ok('rtlPick: with the norm a two-letter ToUnicode still reads backwards, and without it plain letters are still found',
+   sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647',normalizeUnicode))==='0,1,2'&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,null))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,normalizeUnicode))===sortI(word(5,3)));}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');

@@ -811,8 +811,8 @@ Object.assign(PdfWriter.prototype,{
          from a glyph's own width to the next glyph's origin is over 0.15 em (PDF.js starts a new word at 0.102 em, so a word Find found never spans one).
          A mark that has an anchor (Find's, rtlAnchor) names its own glyphs instead: the occurrence of its text under the item's span, decoded by the font's
          ToUnicode (rtlPick), and only the words holding them are the mark's; any other right-to-left mark takes every word its box touches at all.
-         false when a taken word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode), or an anchored text can't be found
-         in the line: the page is a picture. */
+         false when a taken word has a glyph whose run's spaces can't be known (a two-byte font without ToUnicode), or an anchored text is found fewer
+         times in the line than in the item (or not at all): the page is a picture. */
       const widen=recs=>{
         for(let j=0;j<MQ.length;j++){
           const ln=MK[j].rtl&&MK[j].ln;
@@ -831,7 +831,7 @@ Object.assign(PdfWriter.prototype,{
           const an=MK[j].an;
           let own=null;
           if(an&&MK[j].t){
-            const B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,ix=rtlPick(G,[Math.min(e0,e1),Math.max(e0,e1)],an,MK[j].t);
+            const B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,ix=rtlPick(G,[Math.min(e0,e1),Math.max(e0,e1)],an,MK[j].t,typeof pdfjsLib!=='undefined'?pdfjsLib.normalizeUnicode:null);
             if(!ix) return false;
             own=new Set(ix.map(k=>G[k]));
           }
@@ -839,6 +839,9 @@ Object.assign(PdfWriter.prototype,{
           const W=[];let cur=[],last=null;
           const end=()=>{if(cur.length) W.push(cur);cur=[];};
           for(const g of G){
+            /* dots, rules and hyphens of an anchored mark's line don't join words (a dotted line under a name would take the label beside it, and the
+               whole rule with it): only those inside the found text go, with it */
+            if(own&&!own.has(g)&&g.str!=null&&/^[._\-\u2010-\u2015\u2026\u00b7]+$/.test(g.str)) continue;
             if(g.it.ws){end();last=null;continue;}
             if(last&&g.p-(last.p+last.it.gw)>0.15*last.it.em) end();
             cur.push(g);last=g;
@@ -1343,6 +1346,14 @@ const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
 /* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark drawn by hand), rtl,
    an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line)} */
 const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,...(A?{an:o.an,t:o.txt}:{})}));});
+/* For pictures: the whole text line of every anchored right-to-left mark (its item's two ends along the baseline, a quarter of the size past each; the size
+   above the baseline and 0.45 of it below). Its box sits where Find's estimate put it, which can miss the word itself, and a picture has no glyphs to take
+   out: the line is burned in too. A page saved in place takes the found glyphs out instead. */
+const redOutLines=p=>redOutM(p).filter(m=>m.an&&m.ln).map(({an,ln})=>{
+  const r=ln[0]*Math.PI/180,ux=Math.cos(r),uy=Math.sin(r),size=ln[1],B=an.b,e0=B[0]*ux+B[1]*uy,e1=B[2]*ux+B[3]*uy,h=B[0]*uy-B[1]*ux;
+  const lo=Math.min(e0,e1)-0.25*size,hi=Math.max(e0,e1)+0.25*size,P=(a,b)=>[a*ux+b*uy,a*uy-b*ux];/* a along the line, b toward the ascenders */
+  return [...P(lo,h+size),...P(hi,h+size),...P(lo,h-0.45*size),...P(hi,h-0.45*size)];
+});
 const redHit=(p,quads)=>{const M=redOut(p);return M.length>0&&quads.some(q=>M.some(m=>quadsHit(q,m)));};
 ObjTypes.redbox={
   label:'redaction',noSelect:true,fixed:true,
