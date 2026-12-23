@@ -15,7 +15,7 @@ Goal: fix R1 to R5 of rv191_fixes_r5.md. Branch fix/v191-r5r from 276593e.
 - Unit 1276/0, server 64/0.
 
 ## Next step
-FOLIO_PART 3, 1, 2 (mode 3), then the result.
+Done: browser mode 3 part 3 772/0, part 1 640/0, part 2 936/0. Nothing left but the main session merge.
 
 ## Gotchas
 - A digits-only hit has no right-to-left letter, so its redbox gets no rtl flag: the box over the whole stretch takes its glyphs by the glyph rule alone.
