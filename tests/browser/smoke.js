@@ -15076,7 +15076,7 @@ print(json.dumps(out))
     const moved=front(...V.words);
     if(one) console.log('  (v99r '+key+': the one-letter word after the name '+rs.map(r=>r.J.includes(v99rJ(one))?'stayed':'went').join(', ')+')');
     ok('R1 r6 ('+key+'): PDF.js moves the punctuation after '+what+' to its front; Find of '+(pick.length>1?'its last word and of its first':'its last word')+' removes it from the saved file, the page is not a picture, and the Latin words stay',
-      rs.every(r=>r.n===1&&r.marks===1&&r.items.length===1&&r.items[0].dir==='ltr'&&r.items[0].s.includes(moved)&&!r.pic&&r.gone&&stay.every(w=>r.J.includes(v99rJ(w)))),rs);
+      rs.every(r=>r.n===1&&r.marks===1&&r.items.length===1&&r.items[0].dir==='ltr'&&(!PDFJS3||r.items[0].s.includes(moved))&&!r.pic&&r.gone&&stay.every(w=>r.J.includes(v99rJ(w)))),rs);/* the moved punctuation shows in mode 3 only: the stand-in (mode 5) reverses the stretch without PDF.js 3.11's N1 fault */
   }
   fs.rmSync(v99rD,{recursive:true,force:true});
   }
