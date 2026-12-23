@@ -12117,7 +12117,7 @@ P.save(sys.argv[1])
     const v93wChk=f=>JSON.parse(PYX([v93wPy,'check',f]).toString());
     const v93wOpen=async(dir,file,n,block)=>{
       const q=await b.newPage({viewport:{width:1400,height:900}});v93wPg.push(q);q.on('pageerror',e=>errs.push(e.message));
-      await q.route('**/pdf-lib.min.js',r=>block&&block.on?r.abort():r.fulfill({path:PL,contentType:'text/javascript'}));
+      await q.route('**/pdf-lib.min.js',r=>block&&block.on?(block.n=(block.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
       await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
       const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
       await c.setFiles(path.join(dir,file));await q.waitForFunction(k=>__f.App.pages.length===k,n,{timeout:20000});return q;
@@ -12141,7 +12141,9 @@ P.save(sys.argv[1])
     /* W1: a failed first check of the signature isn't kept */
     {
       const blk={on:true},q=await v93wOpen(D7,'r1w-signed.pdf',2,blk);
-      await q.waitForTimeout(1200);
+      await q.waitForFunction(()=>__f.App.sources.get(__f.App.primary)?.signed===null,null,{timeout:20000}).catch(()=>{});
+      for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);/* both CDN addresses were tried (v1.9.1 fix round 2, P6) */
+      await q.waitForTimeout(100);
       const s1=await q.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);return {signed:s.signed??null,row:!!document.querySelector('[data-sig]')};});
       blk.on=false;
       await q.keyboard.press('Control+e');
@@ -12183,9 +12185,8 @@ P.save(sys.argv[1])
       await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');await q.click('.dlg footer .btn.danger');
       await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
       await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>{t.dataset.v93wOld='1';}));
-      await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);
-      await q.waitForFunction(()=>[...document.querySelectorAll('.toast:not([data-v93w-old])')].some(t=>/^Saved/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});
-      const t=await q.evaluate(()=>[...document.querySelectorAll('.toast:not([data-v93w-old])')].map(x=>x.textContent).join(' | '));
+      const [,,t]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]'),
+        q.waitForFunction(()=>{const x=[...document.querySelectorAll('.toast:not([data-v93w-old])')].map(t=>t.textContent);return x.some(t=>/^Saved/.test(t))?x.join(' | '):false;},null,{timeout:90000}).then(h=>h.jsonValue()).catch(()=>'')]);/* the toast is read as it shows (v1.9.1 fix round 2, P7) */
       ok('W5: a page saved as a picture because of a redaction says so, not “edited PDF images”',/a redacted page was saved as a picture/.test(t)&&!/edited PDF images/.test(t),t);
       await q.close();
     }
@@ -13032,6 +13033,137 @@ print(json.dumps(r))
   const v93p3x=Buffer.concat([Buffer.from(Array.from({length:120},(_,i)=>i+1)),Buffer.alloc(120)]).toString('hex');
   ok('P3: a protected signed file downloads with its signature\u2019s /Contents unencrypted: pikepdf reads the same bytes',v93p3.length===1&&v93p3c.openNoPw===false&&v93p3c.contents===v93p3x,[v93p3.length,v93p3c&&v93p3c.contents&&v93p3c.contents.slice(0,40)]);
   await v93pe.close();
+  }
+
+  /* ----- v1.9.1 fix round 2, group P: protection and the writer (P1 a tab switch during the signature check, P2 limits kept before v1.9.1, P3 one password for both, P4 an inserted labelled page, P5 the signature row after a failed check) ----- */
+  {
+  const v94pPy=path.join(__dirname,'mk_r2p.py'),v94pPg=[];
+  PYX([v94pPy,'make',D7]);
+  PYX([path.join(__dirname,'mk_r1p.py'),D7,path.join(__dirname,'..')]);
+  fs.writeFileSync(path.join(D7,'v94p-chk.py'),`import pikepdf,json,sys
+f,pw=sys.argv[1],sys.argv[2]
+r={}
+try:
+  pikepdf.open(f,password='');r['openNoPw']=True
+except pikepdf.PasswordError:
+  r['openNoPw']=False
+q=pikepdf.open(f,password=pw)
+r['n']=len(q.pages)
+r['P']=q.encryption.P if q.is_encrypted else None
+r['labels']=[pg.label for pg in q.pages] if '/PageLabels' in q.Root else None
+print(json.dumps(r))
+`);
+  const v94pChk=(f,pw)=>JSON.parse(PYX([path.join(D7,'v94p-chk.py'),f,pw||'']).toString());
+  const v94pNew=async blk=>{const pp=await b.newPage({viewport:{width:1400,height:900}});v94pPg.push(pp);pp.on('pageerror',e=>errs.push(e.message));
+    await pp.route('**/pdf-lib.min.js',r=>blk&&blk.on?(blk.n=(blk.n||0)+1,r.abort()):r.fulfill({path:PL,contentType:'text/javascript'}));
+    await pp.goto('http://127.0.0.1:'+HP+'/index.html');await pp.waitForFunction(()=>window.__f&&window.__fD);return pp;};
+  const v94pOpen=async(pp,name,n,pw)=>{const [fc]=await Promise.all([pp.waitForEvent('filechooser'),pp.click('#hmain .tile[data-act="open"]')]);await fc.setFiles(path.join(D7,name));
+    if(pw){await pp.waitForSelector('.dlg input[type="password"]',{timeout:10000});await pp.fill('.dlg input[type="password"]',pw);await pp.click('.dlg footer .btn.primary');}
+    await pp.waitForFunction(([k,c])=>__f.App.docName===k&&__f.App.pages.length===c,[name,n],{timeout:20000});};
+  /* P1: Download during the first signature check, then a switch to a protected tab */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r2p-base.pdf',10);
+    await q.evaluate(()=>{__f.App.protect={open:true,restrict:false,print:'high',edit:'any',copy:true};__f.App.pw={user:'pw4',owner:'pw4'};});
+    await q.evaluate(()=>__f.Home.show());await q.waitForTimeout(200);
+    await v94pOpen(q,'r2p-signed.pdf',2);
+    const ids=await q.evaluate(()=>({a:__f.App.docId,b:__f.Docs.list.find(e=>e.id!==__f.App.docId).id,n:__f.App.pages.length}));
+    await q.evaluate(()=>{const s=__f.App.sources.get(__f.App.primary);s.signed=null;s.sigOk=false;
+      window.__v94pOpen0=__f.PdfWriter.prototype.open;let first=true;
+      window.__v94pHold=new Promise(r=>{window.__v94pRel=r;});
+      __f.PdfWriter.prototype.open=async function(...a){if(first&&!this.label){first=false;window.__v94pHeld=true;await window.__v94pHold;}return window.__v94pOpen0.apply(this,a);};});
+    const got=[],saving=[],on=d=>{const f=path.join(D7,'v94p-p1-'+saving.length+'.pdf');saving.push(d.saveAs(f).then(()=>got.push(f)));};
+    q.on('download',on);
+    await q.evaluate(()=>{window.__v94ps=__f.Out.save();});
+    await q.waitForFunction(()=>window.__v94pHeld,null,{timeout:15000}).catch(()=>{});
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const mid=await q.evaluate(async b=>{await __f.Docs.activate(b);return {doc:__f.App.docId,busy:__fF.Busy.n,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')};},ids.b);
+    await q.evaluate(()=>{__f.PdfWriter.prototype.open=window.__v94pOpen0;window.__v94pRel();});
+    for(let i=0;i<40;i++){
+      await q.waitForTimeout(300);
+      const bt=await q.$('.dlg footer .btn.primary');
+      if(bt) await bt.click({timeout:1500}).catch(()=>{});
+      else if(i>5&&!(await q.evaluate(()=>__f.Out.busy||__f.Out.entering||!!document.querySelector('.dlg')))) break;
+    }
+    await q.waitForTimeout(800);q.off('download',on);await Promise.all(saving);
+    const c=got.map(f=>v94pChk(f,'pw4'));
+    ok('P1: a tab switch during the first signature check is refused (Docs says to wait), and Download is the signed document, not the protected one unencrypted',mid.doc===ids.a&&mid.busy>0&&/Wait for the current task/.test(mid.toast)&&got.length===1&&c[0].n===ids.n&&c[0].n!==10,[ids,mid,c]);
+    /* the backstop: a build whose lock was decided for another document stops */
+    const bk=await q.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.lockDoc='other';const r=await __f.Out.build(__f.App.pages,'t');const r2=await __f.Out.parts(new Uint8Array(1),[[0,0]]);__f.Out.lockDoc=null;
+      return {r:r===null,r2:r2===null,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),busy:__f.Out.busy};});
+    ok('P1: Out.build and Out.parts stop with “Switching documents stopped the download.” when the lock belongs to another document',bk.r&&bk.r2&&/Switching documents stopped the download\./.test(bk.toast)&&!bk.busy,bk);
+    /* Print and the exports don't start while a download is being prepared */
+    const en=await q.evaluate(async()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Out.entering=true;
+      const nap=()=>new Promise(r=>setTimeout(r,500));await Promise.race([__f.Print.dialog(),nap()]);const a=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();await nap();await Promise.race([__fg.Exp.pageImages(),nap()]);const c=!!document.querySelector('.dlg');document.querySelector('.dlg footer button')?.click();
+      const t=[...document.querySelectorAll('.toast')].map(x=>x.textContent).join('|');__f.Out.entering=false;return {a,c,t};});
+    ok('P1: Print and Save pages as images toast “Wait for the current task to finish.” and open nothing while a download is being prepared',!en.a&&!en.c&&/Wait for the current task to finish\./.test(en.t),en);
+    await q.close();
+  }
+  /* P2: limits kept before v1.9.1 (the choices as the old permOf wrote them, with or without the lock) */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r1p-lim.pdf',2,'u1');
+    await q.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+    const s=await q.evaluate(async()=>{
+      const src=__f.App.sources.get(__f.App.primary),P=__f.App.protect;
+      delete P.P;P.edit='any';P.print='high';P.copy=true;__f.App.pw=null;
+      await __f.Decrypt.of(src);__f.Protect.adopt(src);
+      return {P:__f.App.protect.P,edit:__f.App.protect.edit,lock:!!__f.App.protect.lock};});
+    await q.click('#pw-st');await q.waitForSelector('.dlg.pw');await q.waitForTimeout(300);
+    const lab=await q.evaluate(()=>{const e=document.querySelector('.dlg.pw select');return e.options[e.selectedIndex].textContent;});
+    const u0=await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __f.History.undo.length;});
+    await q.click('.dlg.pw footer .btn.primary');await q.waitForSelector('.dlg.pw',{state:'detached'});await q.waitForTimeout(300);
+    const a=await q.evaluate(()=>({u:__f.History.undo.length,P:__f.App.protect.P,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|')}));
+    ok('P2: limits kept before v1.9.1 (edit “any”, no P) take the file\u2019s own P and its choices at adopt: the dialog shows the comment choice, and Protect with nothing changed adds no undo step and keeps P',s.P===-1028&&s.edit==='comment'&&s.lock&&/^Comments, filling in forms and signing$/.test(lab)&&a.u===u0&&a.P===-1028&&a.toast==='',[s,lab,u0,a]);
+    const t=await q.evaluate(async()=>{
+      const src=__f.App.sources.get(__f.App.primary),P=__f.App.protect;
+      delete P.P;delete P.lock;delete P.chk;P.edit='any';P.from='source';__f.App.pw=null;
+      await __f.Decrypt.of(src);__f.Protect.adopt(src);
+      return {P:__f.App.protect.P,edit:__f.App.protect.edit};});
+    ok('P2: a legacy record without the lock (from the file) gets the file\u2019s P and choices too',t.P===-1028&&t.edit==='comment',t);
+    await q.close();
+  }
+  /* P3: one password for both, Protect with nothing changed */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r1p-lim1.pdf',2,'pw3');
+    await q.waitForFunction(()=>!!__f.App.pw,null,{timeout:15000}).catch(()=>{});
+    await q.click('#pw-st');await q.waitForSelector('.dlg.pw');await q.waitForTimeout(300);
+    const u0=await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());return __f.History.undo.length;});
+    await q.click('.dlg.pw footer .btn.primary');await q.waitForTimeout(600);
+    const a=await q.evaluate(()=>({dlg:!!document.querySelector('.dlg.pw'),u:__f.History.undo.length,toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join('|'),P:__f.App.protect?.P}));
+    ok('P3: a file whose one password is both: Protect with nothing changed closes the dialog quietly, with no toast and no undo step',!a.dlg&&a.u===u0&&a.toast===''&&a.P===-1028,[u0,a]);
+    await q.close();
+  }
+  /* P4: a labelled page inserted into an unlabelled document leaves the document's own later pages numbered */
+  {
+    const q=await v94pNew();
+    await v94pOpen(q,'r2p-base.pdf',10);
+    const b64=fs.readFileSync(path.join(D7,'r2p-front.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'front.pdf',{type:'application/pdf'})],4);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===11,null,{timeout:20000});
+    const r=await q.evaluate(async()=>{const x=await __f.Out.build(__f.App.pages,'t');let s='';for(let i=0;i<x.bytes.length;i+=8192) s+=String.fromCharCode.apply(null,x.bytes.subarray(i,i+8192));return btoa(s);});
+    const f=path.join(D7,'v94p-p4.pdf');fs.writeFileSync(f,Buffer.from(r,'base64'));
+    const c=v94pChk(f);
+    ok('P4: a page labelled “iv” inserted after page 4 of an unlabelled ten-page document: the saved labels read 1 to 4, iv, then 6 to 11 (the document\u2019s own pages keep their numbers)',JSON.stringify(c.labels)===JSON.stringify(['1','2','3','4','iv','6','7','8','9','10','11']),c.labels);
+    await q.close();
+  }
+  /* P5: Document info's signature row after a check that failed at open */
+  {
+    const blk={on:true},q=await v94pNew(blk);
+    await v94pOpen(q,'r2p-signed.pdf',2);
+    for(let i=0;i<200&&!(blk.n>=2);i++) await q.waitForTimeout(100);
+    await q.waitForTimeout(300);
+    const s0=await q.evaluate(()=>({signed:__f.App.sources.get(__f.App.primary).signed??null,row:!!document.querySelector('[data-sig]')}));
+    blk.on=false;
+    await q.evaluate(()=>{__f.Pages.insertBlank(0);});await q.waitForFunction(()=>__f.App.pages.length===3);
+    await q.evaluate(()=>__f.goToPage(1));
+    await q.waitForSelector('[data-sig]',{timeout:15000}).catch(()=>{});
+    const s1=await q.evaluate(()=>({row:document.querySelectorAll('[data-sig]').length}));
+    ok('P5: a signed file whose first check failed (the writer library couldn\u2019t load) shows the Digital signature row once the library loads and the panel updates, and only once',s0.signed===null&&!s0.row&&s1.row===1,[s0,s1]);
+    await q.close();
+  }
+  for(const q of v94pPg) await q.close().catch(()=>{});
   }
 
   /* ----- After stage 7 part 6b (user request): Folio's own copy follows the protection; printing (user request, before stage 8) ----- */

@@ -38,6 +38,7 @@ const Exp={
   },
   async pageImages(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const T=PageSel.acting(),some=T.length&&T.length<App.pages.length,st={which:some&&PageSel.ids.size>1?'these':'all',fmt:Prefs.get('expFmt','png'),dpi:String(Prefs.get('expDpi',150))};
     const body=h('div',null,
       h('div','fld',h('span',null,'Pages'),seg([['all','All pages'],...(some?[['these',T.length===1?'This page':`${T.length} selected`]]:[])],st.which,v=>{st.which=v;})),
@@ -68,6 +69,7 @@ const Exp={
   },
   async text(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const nt={},pdf=await this.doc(App.pages,'Saving text',nt);
     if(!pdf) return;
     Out.busy=true;Busy.start('Saving text…');
@@ -97,6 +99,7 @@ const Exp={
   },
   async images(){
     if(!App.pages.length||Out.busy) return;
+    if(Out.entering){toast('Wait for the current task to finish.');return;}
     const pdf=await this.doc(App.pages,'Collecting images');
     if(!pdf) return;
     Out.busy=true;Busy.start('Collecting images…');

@@ -382,12 +382,23 @@ const Protect={
     const lpKey=e=>{if(e.key==='Enter'&&e.target===lp&&!e.isComposing){e.preventDefault();e.stopImmediatePropagation();ub.click();}};
     document.addEventListener('keydown',lpKey,true);
     show.addEventListener('change',()=>{for(const i of [u1,u2,o1,lp]) i.type=show.checked?'text':'password';});
+    /* the choices as they stand, and whether they leave the protection as it is (the guard asks too: one password for both is fine then) */
+    const mkSt=()=>{
+      const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
+      if(lock){st.lock=true;if(P0.P!=null) st.P=P0.P;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
+      /* the file's own flags stay while the three choices still give them (they may be ones none of the choices can say) */
+      if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(!lock&&(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
+      return st;
+    };
+    const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
+    const sameOf=st=>strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
+    const sameNow=()=>sameOf(mkSt());
     const act={label:'Protect',kind:'primary',value:'on',guard:async()=>{
       const op=tOpen.checked,rs=tRes.checked&&!lock,no=(t,i)=>{toast(t);i.focus();return false;};
       if(op&&!u1.value) return no('Type a password.',u1);
       if(op&&u1.value!==u2.value) return no('The two passwords don’t match.',u2);
       if(rs&&!o1.value) return no('Type a permissions password.',o1);
-      if(rs&&op&&o1.value===u1.value) return no('Use a different permissions password: the open password would lift the limits.',o1);
+      if(rs&&op&&o1.value===u1.value&&!sameNow()) return no('Use a different permissions password: the open password would lift the limits.',o1);
       return true;}};
     const rm={label:'Remove protection',value:'off',kind:'danger'};
     const sync=()=>{
@@ -411,12 +422,7 @@ const Protect={
     finally{document.removeEventListener('keydown',lpKey,true);}
     if(v==='off'){History.push('Remove password');App.protect=null;await this.store();markDirty();this.ui();toast('Protection removed: this document and its downloads open without a password.');return 'off';}
     if(v!=='on') return null;
-    const st={open:tOpen.checked,restrict:tRes.checked,print:lock?P0.print:print,edit:lock?P0.edit:esel.value,copy:lock?P0.copy:cp.checked};
-    if(lock){st.lock=true;if(P0.P!=null) st.P=P0.P;if(P0.chk) st.chk=P0.chk;if(P0.from==='source'&&(!st.open||u1.value===pu)&&st.open===P0.open) st.from='source';}
-    /* the file's own flags stay while the three choices still give them (they may be ones none of the choices can say) */
-    if(st.restrict&&P0.P!=null){const o=permOf(P0.P);if(!lock&&(st.print===o.print&&st.edit===o.edit&&st.copy===o.copy)) st.P=P0.P;}
-    const strip=o=>o&&JSON.stringify({...o,from:undefined,chk:undefined});
-    const same=strip(st)===strip(App.protect)&&(!st.open||u1.value===pu)&&(!st.restrict||lock||o1.value===po);
+    const st=mkSt(),same=sameOf(st);
     if(strip(st)!==strip(App.protect)){History.push(App.protect?'Change password':'Password');markDirty();}
     App.protect=st;
     /* nothing changed: the passwords (and the file's own encryption, App.pw.copy) stay as they are */
@@ -446,7 +452,7 @@ const Protect={
     const D=src?.decd,st=App.protect;
     if(!D?.auth||App.primary!==src.id||!st||App.pw) return;
     const typed=src.password||'',own=D.auth==='owner',user=own?(D.user??null):typed;
-    if(st.lock&&st.P==null){const P=D.sec?.P??src.P;if(P!=null) st.P=P|0;}/* limits kept before v1.9.1 have no flags: the file's own */
+    if(st.restrict&&st.P==null&&(st.lock||st.from==='source')){const P=D.sec?.P??src.P;if(P!=null){st.P=P|0;Object.assign(st,permOf(st.P));}}/* a record kept before v1.9.1: the file's own flags, and the choices they give */
     if(own&&st.lock){delete st.lock;delete st.chk;}/* the file's own permissions password: its limits are the user's to change */
     else if(st.lock&&!st.chk&&D.sec) st.chk=secOut(D.sec);
     /* an AES-256 file's own encryption can serve downloads while the protection is unchanged: no password to ask for */
@@ -515,8 +521,10 @@ const Protect={
 /* Download, Extract and Split write protected files; Split protects each part */
 {
   const b0=Out.build,p0=Out.parts,fail=e=>{console.error(e);toast('The PDF couldn’t be encrypted: '+(e?.message||e),{kind:'err'});};
-  Out.build=async function(...a){const r=await b0.apply(this,a);if(r&&this.lock==='build'){try{r.bytes=await Protect.seal(r.bytes);}catch(e){fail(e);return null;}}return r;};
-  Out.parts=async function(...a){const out=await p0.apply(this,a);if(out&&this.lock==='parts'){try{for(const f of out) f.data=await Protect.seal(f.data);}catch(e){fail(e);return null;}}return out;};
+  /* the lock was decided for one document: a build of another (a tab switched to meanwhile) must not be downloaded unsealed */
+  const moved=o=>{if(o.lockDoc&&o.lockDoc!==App.docId){toast('Switching documents stopped the download.');return true;}return false;};
+  Out.build=async function(...a){if(moved(this)) return null;const r=await b0.apply(this,a);if(r&&this.lock==='build'){try{r.bytes=await Protect.seal(r.bytes);}catch(e){fail(e);return null;}}return r;};
+  Out.parts=async function(...a){if(moved(this)) return null;const out=await p0.apply(this,a);if(out&&this.lock==='parts'){try{for(const f of out) f.data=await Protect.seal(f.data);}catch(e){fail(e);return null;}}return out;};
   for(const [k,m] of [['save','build'],['extract','build'],['split','parts']]){
     const f0=Out[k];
     /* single-flight: the flag is set before any await, and only the call that set it clears it and the lock (a second Save during
@@ -524,8 +532,8 @@ const Protect={
     Out[k]=async function(...a){
       if(this.busy||this.entering) return;
       this.entering=true;
-      try{if(!(await Protect.ready())) return;this.lock=App.protect?m:null;return await f0.apply(this,a);}
-      finally{this.lock=null;this.entering=false;}
+      try{if(!(await Protect.ready())) return;this.lock=App.protect?m:null;this.lockDoc=App.docId;return await f0.apply(this,a);}
+      finally{this.lock=null;this.lockDoc=null;this.entering=false;}
     };
   }
 }
