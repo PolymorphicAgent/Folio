@@ -102,11 +102,12 @@ const Docs={
       /* a parked document that isn't safe (unsaved with autosave off, or its save failed) comes to the front to ask, like the front one */
       if(!discard&&(Lib.on()?!(await this.saveParked(e)):st.dirty)){
         const back=App.docId,home0=Home.on;/* the document the user was in, and whether it was on the home page */
+        const A=document.activeElement,fx0=home0&&A?.closest?.('#hdocs')?Recent.fxOf(A):null;/* the list focus, read before _activate hides the page */
         await this._activate(id);
         if(App.docId!==id) return;
         await this._close(id,back);
         if(back&&back!==id&&App.docId!==back&&this.has(back)) await this._activate(back);
-        if(home0&&App.pages.length) Home.show();/* the row's × (or Cancel) leaves the user in the list */
+        if(home0&&App.pages.length){if(fx0) Recent.fx=fx0;Home.show(fx0?{keepFocus:true}:undefined);if(fx0){Recent.fx=fx0;Recent.later();}}/* the row's × (or Cancel) leaves the user in the list; this branch returns before the shared Recent.later() */
         return;
       }
       if(e.parked!==st||!this.has(id)) return;
