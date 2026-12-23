@@ -222,17 +222,21 @@ function rtlAnchor(it,c0,c1,text){
 }
 /* The right-to-left stretches of a left-to-right item's str, as [u, v] ranges. PDF.js gives an item with under 30% right-to-left characters dir 'ltr' but
    still reverses each right-to-left stretch into logical order, so a position inside one isn't where it is drawn; a stretch as a whole is. A stretch is a
-   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character, ending at its last
-   letter, digit or mark. PDF.js also moves some of the punctuation and spaces that follow a stretch to its front (its bidi's N1 step reads types[end+1]
-   for the character after the next strong one, so a one-letter Latin word there, 'a' or 'I', turns them right to left), and they are drawn after the
-   stretch, so the start keeps them: all the leading punctuation at the item's start; elsewhere everything after the first space of it (what comes before
-   that space, the comma of 'Cohen,' or the colon of 'Name:', belongs to the Latin word); with no space there, the first letter or digit. Gap: a lead
-   without a space, or whose first space was itself moved ('Gal(' or 'Cohen,' glued to the name), leaves the moved characters out. */
+   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character. It ends at its last
+   letter, digit or mark, or at later punctuation that PDF.js types right to left (R, AL or AN: the Arabic question mark and semicolon, the Hebrew geresh
+   and maqaf; not the Arabic comma): that is reversed with the stretch, so it ends the str but is drawn at the stretch's left. PDF.js also moves some of
+   the punctuation and spaces that follow a stretch to its front (its bidi's N1 step reads types[end+1] for the character after the next strong one, so a
+   one-letter Latin word there, 'a' or 'I', turns them right to left), and they are drawn after the stretch, so the start keeps them: all the leading
+   punctuation at the item's start; elsewhere everything after the first space of it (what comes before that space, the comma of 'Cohen,' or the colon of
+   'Name:', belongs to the Latin word); with no space there, the first letter or digit. Gap: a lead without a space leaves all the moved characters out;
+   one whose first space was itself moved ('Gal(' or 'Cohen,' glued to the name) leaves that space out. Exception: PDF.js's bidi also removes every '<'
+   and '>' from a str that holds right-to-left text, while the item's width still counts them, so no position in such a str is where it is drawn, not even
+   a stretch's ends; pageHits then marks the whole run (Find.lostBrackets). */
 function rtlStretches(str){
   const out=[];
   for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L})+/gu)){
     if(!RTL_RE.test(m[0])) continue;
-    const lead=m[0].match(/^[^\p{L}\p{N}]*/u)[0],k=lead.search(/\s/),u=m.index?m.index+(k<0?lead.length:k+1):0,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}]*$/u)[0].length;
+    const lead=m[0].match(/^[^\p{L}\p{N}]*/u)[0],k=lead.search(/\s/),u=m.index?m.index+(k<0?lead.length:k+1):0,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0600-\u0605\u0608\u060B\u060D\u061B\u061C\u061E\u061F\u066B-\u066D\u06D4\u06DD\u06FD\u06FE\u0700-\u070F\u07F6-\u07F9\u07FE\u07FF\u0830-\u083E\u085E\u0888\u0890\u0891\uFBB2-\uFBD2\uFD3E-\uFD4F\uFD90\uFD91\uFDC8-\uFDCF\uFDFC-\uFDFF\uFEFF]*$/u)[0].length;
     if(u<v) out.push([u,v]);
   }
   return out;
@@ -375,6 +379,25 @@ const Find={
     this.keep(p.id,r);
     return r;
   },
+  /* Whether PDF.js's text of the page lost a '<' or '>' that the page draws: its bidi removes both from every run that holds right-to-left text, while the
+     run's width still counts them. The glyphs' text goes through normalizeUnicode as PDF.js's does; its own items are counted (TextCache: recognized words
+     are not in it). A doubled glyph that the text content skips (fake bold) counts as lost too, which only makes a mark wider, as does a page that can't
+     be read. Once per page data, and only for a hit that needs it. */
+  lostBrackets(p,D){
+    return D.lost??=(async()=>{
+      const page=D.m?.page;
+      if(!page) return false;
+      const count=s=>(String(s??'').match(/[<>]/g)||[]).length;
+      try{
+        const tc=TextCache.get(p.src+':'+p.si)||await page.getTextContent(),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
+        let drawn=0;
+        ol.fnArray.forEach((fn,i)=>{
+          if(fn===pdfjsLib.OPS.showText) for(const g of ol.argsArray[i][0]) if(typeof g?.unicode==='string') drawn+=count(pdfjsLib.normalizeUnicode?pdfjsLib.normalizeUnicode(g.unicode):g.unicode);
+        });
+        return drawn>tc.items.reduce((n,it)=>n+count(it.str),0);
+      }catch(e){return true;}
+    })();
+  },
   /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
   async pageHits(p,q){
     const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
@@ -395,7 +418,11 @@ const Find={
       /* any other right-to-left hit (digits, Latin letters, two runs) has only that estimate, which can miss the text: its mark covers the whole of each
          right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. In a left-to-right run that holds right-to-left
          text the estimate lands on the mirrored place (PDF.js reverses each stretch into logical order), so a hit there covers the whole of each stretch
-         it overlaps (rtlStretches), whatever the hit's own characters are. Find's own highlight stays the estimate. */
+         it overlaps (rtlStretches), whatever the hit's own characters are: a stretch as a whole is where it is drawn, unless PDF.js dropped a '<' or '>'
+         from the run. Then the shorter str is spread over the whole width and every estimate drifts by the width of each bracket dropped before it, for
+         Latin hits and digits too; on such a page (lostBrackets) a hit in a run with right-to-left text covers the whole run, whose two ends are exact.
+         A segment widened like this keeps its leading and trailing spaces in quadsOf (keep): they can be drawn at the stretch's other end, where a narrow
+         word would otherwise stay outside the box. Find's own highlight stays the estimate. */
       let mq=null;
       if(!an){
         const seen=new Set(),wide=[];
@@ -407,9 +434,13 @@ const Find={
             if(!seen.has(x.k)){seen.add(x.k);wide.push({k:x.k,c0:0,c1:it.str.length});}
             continue;
           }
+          if(RTL_RE.test(it.str)&&await this.lostBrackets(p,D)){
+            whole=true;wide.push({k:x.k,c0:0,c1:it.str.length,keep:1});
+            continue;
+          }
           let {c0,c1}=x;
           for(const [u,v] of rtlStretches(it.str)) if(u<x.c1&&v>x.c0){c0=Math.min(c0,u);c1=Math.max(c1,v);whole=true;}
-          wide.push({k:x.k,c0,c1});
+          wide.push({k:x.k,c0,c1,...(c0<x.c0||c1>x.c1?{keep:1}:{})});
         }
         if(whole){
           const W=quadsOf(D.m.items,wide,D.cov);

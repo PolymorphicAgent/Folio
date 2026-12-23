@@ -15080,6 +15080,70 @@ print(json.dumps(out))
   }
   fs.rmSync(v99rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 7, group R: redaction (a page that lost '<' or '>' marks the whole run; a widened run keeps its end spaces; punctuation PDF.js types right to left ends a stretch) ----- */
+  {
+  const v100rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r7r-fx-')),v100rChk=path.join(__dirname,'mk_r3r.py'),v100rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r7r.py'),'make',v100rD],{stdio:['ignore','pipe','pipe']});
+  const v100rI=JSON.parse(fs.readFileSync(path.join(v100rD,'r7r.json'),'utf8'));
+  const v100rText=f=>JSON.parse(PYX([v100rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v100rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v100rRev=w=>[...w].reverse().join('');
+  const v100rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v100rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v100rD,file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits: the hits (with their estimates' boxes), the marks' boxes, the page's runs */
+  const v100rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    const hits=F.hits.map(h=>{const xs=h.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return {mq:!!(h.mq||h.pdf?.mq),x:Math.min(...xs),w:Math.max(...xs)-Math.min(...xs)};});
+    f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    return {n:hits.length,hits,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w})),items:(await f.TextModel.get(p)).items.filter(it=>it.str.trim()).map(it=>({dir:it.dir,s:it.str}))};},t);
+  /* a fresh copy: Find the word, mark it, Apply, Download; then what pdfium reads */
+  const v100rRun=async(key,word,out)=>{
+    const q=await v100rOpen(v100rI[key].file),m=await v100rFind(q,word);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v100rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    const J=v100rJ(v100rText(f));
+    return {word,...m,pic,J,gone:!J.includes(v100rJ(word))&&!J.includes(v100rJ(v100rRev(word))),other:J.includes('Anotherlinestayshere.')};
+  };
+  /* the line of the right-to-left text is one left-to-right item */
+  const v100rLine=r=>{const L=r.items.filter(it=>/[֐-ۿ]/.test(it.s));return L.length===1&&L[0].dir==='ltr'?L[0].s:null;};
+  const v100rDone=r=>r.n===1&&r.marks.length===1&&!r.pic&&r.gone&&r.other;
+  /* R1: PDF.js 3.11 (and the stand-in) drops the '<' and '>' the line draws, so Find's estimate drifts */
+  for(const [key,pick,what] of [['a',[0],'a one-word name after two addresses'],['b',[0,1],'the first word, and the last, of a two-word name after two addresses'],['c',[0],'the first word of a name after two bare addresses'],['d',[0],'a Latin name before a Hebrew one, after two addresses']]){
+    const rs=[];
+    for(const i of pick) rs.push(await v100rRun(key,v100rI[key].words[i],'out-'+key+i+'.pdf'));
+    ok('R1 r7 ('+key+'): the line draws < and > that PDF.js’s text of it lacks; Find of '+what+' removes it from the saved file, the page is not a picture, and the other line stays',
+      rs.every(r=>{const s=v100rLine(r);return s!==null&&!/[<>]/.test(s)&&v100rDone(r);}),rs);
+  }
+  {
+  const [name,word]=v100rI.e.words,r=await v100rRun('e',name,'out-e.pdf');
+  ok('R1 r7 guard: on a page whose < and > are all in a line without right-to-left text, Find of a Hebrew name takes its stretch alone: the name goes and the Latin words of its line stay',
+    v100rLine(r)!==null&&v100rDone(r)&&r.J.includes('budget')&&r.J.includes('Present:'),r);
+  const q=await v100rOpen(v100rI.e.file),m=await v100rFind(q,word);
+  await q.close();
+  ok('R1 r7 guard: there a Latin word of the name’s line keeps Find’s estimate as its mark, not a wider box',
+    m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+  }
+  /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch’s front, which the box must reach across (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
+  for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){
+    const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=key==='f'?'י':'ו';
+    ok('R2 r7 ('+key+'): Find of '+what+' removes the letter too from the saved file, the page is not a picture, and the other line stays',
+      v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left),r);
+  }
+  /* R3: Arabic question marks are reversed with their stretch */
+  for(const [key,what] of [['h','the first word of a question ending in three Arabic question marks'],['i','the first two words of a question in brackets ending in an Arabic question mark']]){
+    const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=v100rI[key].words[0].split(' ')[0];
+    ok('R3 r7 ('+key+'): Find of '+what+' removes them from the saved file, the page is not a picture, and the other line stays',
+      v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left)&&!r.J.includes(v100rRev(left)),r);
+  }
+  fs.rmSync(v100rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});

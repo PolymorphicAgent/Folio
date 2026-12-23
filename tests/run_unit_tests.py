@@ -558,6 +558,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('rtlStretches: digits before a name and after it are in the stretch',eq('Call 123456 '+A+' '+B+' now','123456 '+A+' '+B)&&eq('the '+A+' '+B+' 123456789012 x',A+' '+B+' 123456789012'));
  ok('rtlStretches: two stretches in one item',eq('a '+A+' and '+B+' z',A+'|'+B)&&rtlStretches('a '+A+' and '+B+' z').length===2,got('a '+A+' and '+B+' z'));
  ok('rtlStretches: a combining mark at a stretch’s end stays in it',eq('x '+A+'ַ. y',A+'ַ'),got('x '+A+'ַ. y'));
+ ok('rtlStretches: punctuation PDF.js types right to left ends the stretch with it (Arabic question marks, a geresh)',eq('x ('+A+' '+B+'\u061f\u061f) y','('+A+' '+B+'\u061f\u061f')&&eq('see '+A+' '+B+'\u05f3 here',A+' '+B+'\u05f3'),[got('x ('+A+' '+B+'\u061f\u061f) y'),got('see '+A+' '+B+'\u05f3 here')]);
+ ok('rtlStretches: the Arabic comma stays out of the end',eq('x '+A+' '+B+'\u060c y',A+' '+B),got('x '+A+' '+B+'\u060c y'));
  ok('rtlStretches: no right-to-left character, no stretch (digits and punctuation in Latin text)',rtlStretches('Phone: 555-1234, ok.').length===0&&rtlStretches('').length===0&&rtlStretches('a ، b').length===0);}
 
 // --- Form fields and stamps
@@ -1669,7 +1671,12 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
   const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
   ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
-  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
+  /* v1.9.1: keep (Find's widened right-to-left segments) leaves the end spaces in */
+  {const sp={...it,str:' ab cd ',w:7,_pf:null},box=(s,cov)=>quadsOf([sp],[s],cov).quads.map(q=>[q[0],q[2]]),all7={k:0,c0:0,c1:7};
+   ok('quadsOf: end spaces are trimmed, and kept for a segment with keep',near(box(all7)[0][0],1)&&near(box(all7)[0][1],6)&&near(box({...all7,keep:1})[0][0],0)&&near(box({...all7,keep:1})[0][1],7),[box(all7),box({...all7,keep:1})]);
+   const cv=new Map([[0,[[3,4]]]]),k=box({...all7,keep:1},cv);
+   ok('quadsOf: keep holds at both ends of a segment split around covered characters',k.length===2&&near(k[0][0],0)&&near(k[1][1],7),k);}
+ ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
  // Find with covered characters and Folio's own text (v1.7.2)
  {const t='grew twelve percent',I=[{str:t,ux:0,w:19,uy:10,size:10,ang:0}],cov=new Map([[0,[[6,11]]]]),
    T0=pageText(I,cov),T1=pageText(I,cov,new Map([['0:6',{id:'o1',text:'en'}]])),Tn=pageText(I);

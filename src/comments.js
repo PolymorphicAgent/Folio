@@ -129,10 +129,10 @@ function quadsOf(items,segs,cov){
     let at=s.c0;
     for(const [r0,r1] of R){
       if(r1<=at||r0>=s.c1) continue;
-      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk});brk=false;}
+      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk,keep:at===s.c0&&s.keep});brk=false;}
       brk=true;at=Math.max(at,r1);
     }
-    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk});brk=false;}else brk=true;
+    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk,keep:s.keep});brk=false;}else brk=true;
   }
   let pend=false;
   for(const s of pieces){
@@ -148,8 +148,8 @@ function quadsOf(items,segs,cov){
       if(!same||it.ux-(pit.ux+pit.w)>0.18*it.size) text+=' ';
     }
     text+=str.slice(c0,c1);pit=it;
-    while(c0<c1&&/\s/.test(str[c0])) c0++;
-    while(c1>c0&&/\s/.test(str[c1-1])) c1--;
+    while(!s.keep&&c0<c1&&/\s/.test(str[c0])) c0++;/* keep (Find's widened right-to-left segments): the str's end spaces may be drawn elsewhere */
+    while(!s.keep&&c1>c0&&/\s/.test(str[c1-1])) c1--;
     if(B.length!==str.length+1){/* a cluster led by a space is trimmed whole */
       while(c0<c1&&!B.includes(c0)) c0++;
       while(c1>c0&&!B.includes(c1)) c1--;
