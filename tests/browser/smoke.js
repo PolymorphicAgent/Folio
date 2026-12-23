@@ -14305,6 +14305,18 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       const dx=(b1.x-b0.x)*b1.z,dy=(b1.y-b0.y)*b1.z;
       ok('T3 (round 3): a drag of another box cancels a start that waits for the text model: no editor, no Edit text step for it, and the box moves the whole way',held&&!s.on&&!s.ta&&s.labels.at(-1)!=='Edit text'&&Math.abs(dx-60)<3&&Math.abs(dy-40)<3,[held,dx,dy,s]);
       await q.close();}
+    /* T3: so does a plain click elsewhere, over before the model arrives (no drag left for the start to see) */
+    {const {q,at}=await v95tKept();
+      await q.evaluate(()=>{__f.Sel.clear();});await q.waitForTimeout(300);
+      const c=await v95tCenter(q);
+      await q.evaluate(()=>{const T=__f.TextModel,orig=T.get;window.__v95tRels=[];window.__v95tOrig=orig;T.cache.clear();T.get=function(p){return new Promise(r=>{window.__v95tRels.push(()=>r(orig.call(T,p)));});};});
+      await q.mouse.dblclick(c.x,c.y);await q.waitForTimeout(400);
+      const held=await q.evaluate(()=>!!__f.TextEdit.pending&&!__f.TextEdit.on);
+      await q.mouse.click(at.x+100,at.y+200);await q.waitForTimeout(300);
+      await q.evaluate(()=>{__f.TextModel.get=window.__v95tOrig;for(const f of window.__v95tRels) f();});await q.waitForTimeout(1200);
+      const s=await q.evaluate(()=>({on:!!__f.TextEdit.on,ta:!!document.querySelector('.tx-edit'),labels:__f.History.undo.map(e=>e.label)}));
+      ok('T3 (round 3): a click elsewhere cancels a start that waits for the text model: no editor and no new step when it arrives',held&&!s.on&&!s.ta&&s.labels.length===1,[held,s]);
+      await q.close();}
     /* T3: a start by a double click, by Enter and by a press with Edit text still opens when the model is slow */
     {const got={};
       for(const how of ['dblclick','enter','edittext']){
