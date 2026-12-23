@@ -278,21 +278,21 @@ const Ocr={
   pend:null,
   worker(l){
     if(this.pend?.l===l) return this.pend.p;
-    const prev=this.pend?.p;
+    const prev=this.pend?.p,mine=OcrData.stored===l;/* whether this run saved the language data: decided now, as a later run resets it */
     const e={l,p:null},clear=()=>{if(this.pend===e) this.pend=null;};
-    e.p=(async()=>{if(prev){try{await prev;}catch(x){}}return this.start(l);})();
+    e.p=(async()=>{if(prev){try{await prev;}catch(x){}}return this.start(l,mine);})();
     this.pend=e;
     e.p.then(clear,clear);
     return e.p;
   },
-  async start(l){
+  async start(l,mine){
     if(this.w&&this.lang===l) return this.w;
     const T=await this.script();
     if(this.w){try{await this.w.reinitialize(l,1);this.lang=l;return this.w;}catch(e){await this.end();}}
     try{this.w=await this.spawn(T,l);}
     catch(e){
       /* data this run stored and the engine then failed on: take it out, so the next run downloads or asks again */
-      if(e?.data&&OcrData.stored===l){await OcrData.del(l);OcrData.stored=null;e.message=e.message.replace(/\.?$/,'.')+' Folio removed the language file it had just saved, so the next try starts again.';}
+      if(e?.data&&mine){await OcrData.del(l);if(OcrData.stored===l) OcrData.stored=null;e.message=e.message.replace(/\.?$/,'.')+' Folio removed the language file it had just saved, so the next try starts again.';}
       throw e;
     }
     this.lang=l;
@@ -304,7 +304,7 @@ const Ocr={
     return new Promise((res,rej)=>{
       let done=false,dead=false;
       /* the Web Worker tesseract.js creates is caught, so that a start that fails can end it (the engine's own terminate isn't reachable then) */
-      const made=[],W0=window.Worker,W1=function(...a){const w=new W0(...a);if(dead) w.terminate();else made.push(w);return w;};
+      const made=[],W0=window.Worker,W1=function(...a){restore();const w=new W0(...a);if(dead) w.terminate();else made.push(w);return w;};
       W1.prototype=W0.prototype;window.Worker=W1;
       const restore=()=>{if(window.Worker===W1) window.Worker=W0;};
       const fail=e=>{if(done) return;done=true;dead=true;clearTimeout(tm);restore();for(const w of made){try{w.terminate();}catch(x){}}made.length=0;rej(ocrWhy(e));};
