@@ -3582,18 +3582,19 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     /* EBN3: a list still loading. (a) a drag running when it arrives tests the path so far */
     /* the list load waits on a gate the row opens (no fixed delay to race): window.__fcOpen is set once a rub asks for the list, __fcDone once it has arrived */
     const slowB=()=>eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});
-    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000});
-    const gateOpen=async()=>{await gateAsked();await eF(()=>window.__fcOpen());await pF.waitForFunction(()=>window.__fcDone,null,{timeout:20000});};
+    /* a gate that never comes is a failed row, not a crash of the rest of the part */
+    const gateAsked=()=>pF.waitForFunction(()=>!!window.__fcOpen,null,{timeout:20000}).then(()=>true,e=>{ok('the gated list load: a rub asks for the list',false,e.message);return false;});
+    const gateOpen=async()=>{if(!await gateAsked()) return;await eF(()=>window.__fcOpen());await pF.waitForFunction(()=>window.__fcDone,null,{timeout:20000}).catch(e=>ok('the gated list load: the released list arrives',false,e.message));};
     await slowB();
     await rubC(0,[[420,355],[430,357]],true);await gateAsked();await wF(150);
-    const early=await outF();await gateOpen();await pF.waitForFunction(()=>document.querySelectorAll('.er-fc').length===1,null,{timeout:20000});
+    const early=await outF();await gateOpen();await pF.waitForFunction(()=>document.querySelectorAll('.er-fc').length===1,null,{timeout:20000}).catch(()=>{});
     const late=await outF();
     await ptrC('pointerup',0,430,357);await wF(250);
     ok('EBN3: a drag still running when the list arrives outlines what its path touched, and drops it on release',early===0&&late===1&&await goneN()>g2F,[early,late,await goneN(),g2F]);
     await eF(()=>__f.History.undoNow());await wF(300);
     /* (b) released before it arrives: nothing dropped, and a toast says so */
     await slowB();
-    await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000});
+    await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});
     ok('EBN3: a drag released before the list arrives drops nothing and says so',await goneN()===g2F&&await eF(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent))));
     /* EF1: a cancelled drag (Escape) says nothing when the list arrives; a drag released and followed at once by a second rub doesn't toast mid-rub */
     const clrT=()=>eF(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
@@ -3612,7 +3613,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await eF(()=>__f.FileCm.load());
     /* EG3: two quick rubs, both released before the list arrives, show one toast */
     await clrT();const g3F=await goneN();await eF(()=>{const F=__f.FileCm,l0=F.load.bind(F);F.reset();let pr=null;window.__fcOpen=null;window.__fcDone=false;F.load=()=>pr||(pr=new Promise(r=>{window.__fcOpen=r;}).then(()=>{F.load=l0;return l0();}).then(v=>{window.__fcDone=true;return v;}));});/* one gated load both rubs wait on: both are released before the row opens it */
-    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000});await wF(400);
+    await rubC(0,[[420,355],[430,357]]);await rubC(0,[[420,355],[430,357]]);await gateOpen();await pF.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/still loading/.test(t.textContent)),null,{timeout:20000}).catch(()=>{});await wF(400);
     const lateN=await eF(()=>[...document.querySelectorAll('.toast')].filter(t=>/still loading/.test(t.textContent)).length);
     ok('EG3: two rubs released before the list arrives show one still-loading toast',lateN===1&&await goneN()===g3F,[lateN,g3F,await goneN(),g2F]);
     await clrT();await eF(()=>__f.FileCm.load());
@@ -11820,23 +11821,25 @@ P.save(sys.argv[1])
   {const [fcq]=await Promise.all([v94fQ.waitForEvent('filechooser'),v94fQ.click('#hmain .tile[data-act="open"]')]);
   await fcq.setFiles(v94fPdf);await v94fQ.waitForFunction(()=>__f.App.pages.length===400,null,{timeout:60000});}
   await v94fQ.waitForTimeout(500);
-  const v94fAdd=(pi,txt)=>v94fQ.evaluate(([pi,txt])=>{const p=__f.App.pages[pi],t={id:'v94f'+Math.random().toString(36).slice(2,7),type:'text',text:txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},[pi,txt]);
-  /* F1: from page 300, a search slowed to 150 ms a page, a cap of 5; an edit on page 300 before the cap is reached */
+  /* F1: from page 300, a search slowed to 150 ms a page, a cap of 5; an edit on page 300 before the cap is reached. The order is certain, whatever the machine's load: the edit is made in the evaluate that sees the first hits, and the search of the pages after 301 is held until the quiet rerun has started (run is wrapped to note whether Find had capped by then, and to release the pages) */
   await v94fQ.evaluate(async()=>{__f.goToPage(300);await new Promise(r=>setTimeout(r,800));});
   await v94fQ.evaluate(async()=>{
-    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits;window.__v94fPh=ph;
-    F.CAP=5;F.pageHits=async function(...a){await w(150);return ph.apply(this,a);};
+    const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms)),ph=F.pageHits,run=F.run;
+    const gate=new Promise(r=>{window.__v94fGo=r;});
+    window.__v94fPh=ph;window.__v94fRun=run;window.__v94fCap=null;
+    F.CAP=5;F.pageHits=async function(p,...a){await w(150);if(__f.App.pages.indexOf(p)>301) await gate;return ph.call(this,p,...a);};
+    F.run=function(quiet){const c=this.capped,r=run.call(this,quiet);if(quiet){window.__v94fCap=c;window.__v94fGo();}return r;};
     F.open();F.inp.value='zebra';F.run();
-    while(F.hits.length<2) await w(10);
+    const t0=performance.now();while(F.hits.length<2&&performance.now()-t0<20000) await w(10);
+    const p=__f.App.pages[300],t={id:'v94fq',type:'text',text:'qq',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);
   });
-  await v94fAdd(300,'qq');
-  await v94fQ.waitForFunction(()=>!__f.Find.stale&&!__f.Find.busy,null,{timeout:30000});
+  await v94fQ.waitForFunction(()=>window.__v94fCap!==null&&!__f.Find.stale&&!__f.Find.busy,null,{timeout:30000}).catch(()=>{});
   await v94fQ.waitForTimeout(300);
   const v94fR=await v94fQ.evaluate(()=>{
     const F=__f.Find,pi=x=>__f.App.pages.indexOf(x.p);
-    F.pageHits=window.__v94fPh;F.CAP=10000;
-    return {pg:F.hits.map(pi),cur:F.cur,pcur:F.hits[F.cur]?pi(F.hits[F.cur]):-1,capped:F.capped};});
-  ok('F1: an edit during a search that has not capped yet keeps the page in view\'s hits and the current hit (the rerun starts at the current hit\'s page, not page 1)',v94fR.pg.length===5&&v94fR.pg.includes(300)&&Math.min(...v94fR.pg)>=300&&v94fR.pcur===300&&v94fR.capped,v94fR);
+    window.__v94fGo();F.pageHits=window.__v94fPh;F.run=window.__v94fRun;F.CAP=10000;
+    return {pg:F.hits.map(pi),cur:F.cur,pcur:F.hits[F.cur]?pi(F.hits[F.cur]):-1,capped:F.capped,cappedAtRerun:window.__v94fCap};});
+  ok('F1: an edit during a search that has not capped yet keeps the page in view\'s hits and the current hit (the rerun starts at the current hit\'s page, not page 1)',v94fR.cappedAtRerun===false&&v94fR.pg.length===5&&v94fR.pg.includes(300)&&Math.min(...v94fR.pg)>=300&&v94fR.pcur===300&&v94fR.capped,v94fR);
   /* F2: models spared at eviction (pages with an edit) are freed by a later search once the edits are gone */
   const v94fM=await v94fQ.evaluate(async()=>{
     const F=__f.Find,w=ms=>new Promise(r=>setTimeout(r,ms));
