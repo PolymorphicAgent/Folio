@@ -14431,7 +14431,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       'c.saveState();c.translate(72,660);c.rotate(-0.3);c.drawString(0,0,"The tomatoes did well this year, the beans less so.");c.restoreState()',
       'c.drawString(72,600,"Next meeting: the first Tuesday of the month.");c.save()'].join('\n');
     PYX(['-c',v96tCode,path.join(D7,'v96t-tilt.pdf')]);
-    PYX([path.join(__dirname,'mkv92u.py'),D7]);/* garden.pdf */
+    /* garden.pdf comes from page.py's folder (D7) */
     /* the saved page: its text as read, and the characters split into those turned 15 degrees and the rest */
     const v96tAngles=[
       'import sys,json,math,pypdfium2 as pdfium,pypdfium2.raw as raw',
@@ -14957,6 +14957,86 @@ print(json.dumps(out))
     v97rWas===3&&!v97rPic&&v97rJo.split(v97rW).length-1===2&&!v97rJo.includes(v97rI.comma)&&v97rFree.length>=7&&v97rFree.every(w=>v97rJo.includes(v97rLg(w.vis))),[v97rWas,v97rPic,v97rFree.length,v97rJo]);
   await q.close();
   fs.rmSync(v97rD,{recursive:true,force:true});
+  }
+  /* ----- v1.9.1 fix round 5, group R: redaction (a Find hit in a right-to-left stretch of a left-to-right run marks the whole stretch; a hit that also holds Folio's own text; an /Encoding dictionary) ----- */
+  {
+  const v98rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r5r-fx-')),v98rPy=path.join(__dirname,'mk_r5r.py'),v98rR4=path.join(__dirname,'mk_r4r.py'),v98rChk=path.join(__dirname,'mk_r3r.py'),v98rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v98rPy,'make',v98rD],{stdio:['ignore','pipe','pipe']});
+  PYX([v98rR4,'make',v98rD],{stdio:['ignore','pipe','pipe']});
+  const v98rI=JSON.parse(fs.readFileSync(path.join(v98rD,'r5r.json'),'utf8'));
+  const v98rText=f=>JSON.parse(PYX([v98rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0];
+  const v98rLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\sـ]/g,''),v98rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v98rRev=w=>[...w].reverse().join('');
+  const v98rOpen=async name=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v98rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v98rD,name));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});return q;
+  };
+  /* Find the text and mark its hits: the hits, the marks' boxes with the box of each hit's estimate, and the page's runs */
+  const v98rFind=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0];F.open();F.inp.value=t;await F.run();
+    const hits=F.hits.map(h=>{const xs=h.quads.flatMap(z=>[z[0],z[2],z[4],z[6]]);return {mq:!!(h.mq||h.pdf?.mq),x:Math.min(...xs),w:Math.max(...xs)-Math.min(...xs)};});
+    f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const m=await f.TextModel.get(p);
+    return {n:hits.length,hits,marks:p.objs.filter(x=>x.type==='redact').map(o=>({x:o.x,w:o.w,an:!!o.an})),items:m.items.filter(it=>it.str.trim()).map(it=>({x:it.ux,w:it.w,dir:it.dir,s:it.str}))};},t);
+  const v98rSave=async(q,name)=>{
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v98rD,name);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)))};
+  };
+  /* R1: one line, one left-to-right item, the right-to-left words in it searched one at a time in a fresh copy */
+  const L=v98rI.lines,v98rCases=[
+    ['a',L.a.words[0],'the first word of a three-word name in brackets',['Levi','on']],
+    ['a',L.a.words[2],'the last word of that name',['Levi','on']],
+    ['b',L.b.words[1],'the surname of a name between commas',['Sarah','Cohen,']],
+    ['c',L.c.words[1],'the surname of a name with a long number drawn to its right',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']],
+    ['c',L.c.words[0],'the first name before that number',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']],
+    ['c',L.c.num,'the number itself',['The','claim','was','filed','for','under','the','policy','of','insurer','that','year.']]];
+  for(const [i,[key,word,what,stay]] of v98rCases.entries()){
+    const q=await v98rOpen(L[key].file),m=await v98rFind(q,word),s=await v98rSave(q,'out-'+i+'.pdf'),t=v98rText(s.f),J=v98rJ(t);
+    await q.close();
+    ok('R1 r5: Find of '+what+' inside a left-to-right run: the found text is gone from the saved file in either order, the page is not a picture, and the Latin words stay',
+      m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&(!/^\d+$/.test(word)||!/\d/.test(J))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);/* a number: not one digit of it stays */
+  }
+  /* guard: a left-to-right line with no right-to-left text keeps Find's estimate */
+  {
+    const q=await v98rOpen(L.g.file);
+    for(const word of ['meeting','2041']){
+      await q.evaluate(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='redact');__f.objsChanged(p);});
+      const m=await v98rFind(q,word);
+      ok('R1 r5 guard: in a line with no right-to-left text the mark of '+word+' is Find’s estimate, not a wider box',
+        m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+    }
+    await q.close();
+  }
+  /* R3: a hit that runs from the PDF's right-to-left run into Folio's own edit of the line below */
+  {
+    const q=await v98rOpen('r4r-num.pdf');
+    await q.click('#desk',{position:{x:5,y:5}});await q.keyboard.press('Control+0');await q.waitForTimeout(600);
+    const at=await q.evaluate(async()=>{const p=__f.App.pages[0],m=await __f.TextModel.get(p),r=__f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=__f.App.z,l=[...m.lines].sort((a,b)=>b.uy-a.uy).pop(),L=m.lines.reduce((a,c)=>c.uy>a.uy?c:a);
+      return {x:r.left+(L.ux0+L.ux1)/2*z,y:r.top+(L.uy-0.3*L.size)*z};});
+    await q.evaluate(()=>{__f.setGroup('edit');__f.setTool('edittext');});
+    await q.mouse.click(at.x,at.y);await q.waitForTimeout(500);await q.keyboard.press('Control+a');await q.keyboard.type('Zebra crossing');await q.keyboard.press('Escape');await q.waitForTimeout(900);
+    await q.evaluate(()=>__f.setTool('select'));
+    const query=await q.evaluate(async()=>{const D=await __f.Find.pageData(__f.App.pages[0]),a=D.T.s.indexOf('2030'),z=D.T.s.indexOf('Zebra');return a<0||z<a?'':D.T.s.slice(a,z+5);});
+    const m=await v98rFind(q,query),run=m.items.find(r=>r.s.includes('2030')),s=await v98rSave(q,'out-own.pdf'),J=v98rJ(v98rText(s.f));
+    await q.close();
+    ok('R3 r5: a hit from 2030 into an edited line: the PDF part’s mark spans the whole right-to-left run, and 2030 is gone from the saved file',
+      query.startsWith('2030')&&m.n===1&&m.hits[0].mq&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
+  }
+  /* R4: a WinAnsi font without ToUnicode given by an /Encoding dictionary (round 4's group W case a: a name over forty dots) */
+  for(const [key,V] of Object.entries(v98rI.enc)){
+    const q=await v98rOpen(V.file),m=await v98rFind(q,V.T),s=await v98rSave(q,'out-enc-'+key+'.pdf'),t=v98rText(s.f),J=v98rJ(t);
+    await q.close();
+    const name=v98rLg(V.words[0].vis),r={n:m.n,pic:s.pic,dots:(t.match(/\./g)||[]).length,gone:[...name].every(c=>!J.includes(c)),kept:V.words.slice(1).every(w=>J.includes(v98rLg(w.vis))),t};
+    if(key==='i') ok('R4 r5: a name typed over dots in a font whose /Encoding dictionary has /BaseEncoding WinAnsiEncoding and renames an unused code: the name goes, the page is saved in place, and the labels and the dots outside the name stay',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.dots>=25,r);
+    else ok('R4 r5: with the period’s code renamed to a letter by /Differences it is not read as a dot: the letters under the name can’t be read, so the page is saved as a picture, without the name',
+      r.n===1&&r.pic&&r.gone,r);
+  }
+  fs.rmSync(v98rD,{recursive:true,force:true});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
