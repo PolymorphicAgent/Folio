@@ -7,9 +7,9 @@ Goal: R1 to R4 of helpers/rv191_fixes_r7.md (made from bbe3118).
 - [x] R3: rtlStretches end keeps R/AL/AN punctuation; rows (h), (i)
 - [x] R4: comment above rtlStretches
 - [x] unit 1282/1282, server 64/64, rows failing without the fix, guard mutation, mode 5 section, file 09
-- [ ] FOLIO_PART=3, 1, 2 (running)
+- [x] mode 3: part 3 801/0, part 1 640/0, part 2 936/0 (on 69fb439)
 
-Next: read the part runs, then return.
+Next: nothing; the group is done.
 
 ## Seen
 - At bbe3118, mode 3: (a) (b) (c) (d) (f) (g) (h) (i) fail, guard (e) passes. Mode 5: the R1 and R3 rows fail, (f) and (g) pass (the stand-in moves no space).
