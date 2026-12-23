@@ -379,6 +379,16 @@ function stdFontName(n){
 /* A WinAnsi code as its character (0x80–0x9F differ from Latin-1) */
 const WIN_HI='\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178';
 const winChar=c=>c>=0x80&&c<=0x9F?WIN_HI[c-0x80]:String.fromCharCode(c);
+/* What a one-byte font without ToUnicode says, for the two encodings read as PDF.js reads them: code → its character, or null (a code below 32, a MacRoman code
+   above 126, one that /Differences renames); null for every other encoding. diffs: the /Differences array, a number sets the next code and each name takes one */
+function encReading(base,diffs){
+  const mac=base==='MacRomanEncoding';
+  if(!mac&&base!=='WinAnsiEncoding') return null;
+  const own=new Set();
+  let c=0;
+  for(const d of diffs||[]) if(typeof d==='number') c=d;else own.add(c++);
+  return code=>code<32||(mac&&code>126)||own.has(code)?null:winChar(code);
+}
 /* Where an edit changed a line: [a, b] = how many characters (UTF-16 units) at the start and at the end stayed the same.
    Both are snapped down to offsets that are cluster boundaries in the old and in the new text, so a kept start or end never
    cuts a cluster (a letter and the mark typed after it, a family with another member, a flag with another second half). */
@@ -624,6 +634,16 @@ Object.assign(PdfWriter.prototype,{
     const memo=new Map();
     return {two:false,w:code=>{if(!memo.has(code)){let w=0.5;try{w=E.widthOfTextAtSize(winChar(code),1);}catch(e){}memo.set(code,w);}return memo.get(code);}};
   },
+  /* encReading of a simple (Type1, TrueType or MMType1) font dictionary without /ToUnicode, its encoding given by name or as a /BaseEncoding; else null */
+  encDec(d){
+    const {PDFArray,PDFDict,PDFName}=PDFLib,ctx=this.doc.context;
+    if(d.get(pNm('ToUnicode'))!=null||!/^(Type1|TrueType|MMType1)$/.test(pName(d.get(pNm('Subtype'))))) return null;
+    const e=pLook(ctx,d.get(pNm('Encoding')));
+    if(e instanceof PDFName) return encReading(pName(e),null);
+    if(!(e instanceof PDFDict)) return null;
+    const diffs=(pLook(ctx,e.get(pNm('Differences')),PDFArray)?.asArray()||[]).map(x=>{const v=ctx.lookup(x);return v?.asNumber?v.asNumber():pName(v);});
+    return encReading(pName(pLook(ctx,e.get(pNm('BaseEncoding')))),diffs);
+  },
   /* How a page saved as a picture because of a redaction is drawn when a picture of the page's own (a scan) fills at least half of it: at that picture's
      own pixel size (the larger of a picture and its mask), at most 25 megapixels, as {S (scale), lossy (the picture was DCT or JPX)}; null otherwise, and
      the page is drawn at the usual size */
@@ -766,6 +786,8 @@ Object.assign(PdfWriter.prototype,{
           const r=fonts?.get(pNm(nm)),d=pLook(ctx,r,PDFDict),F=this.fontWidths(d);
           /* whitespace by the font's ToUnicode when it has one (wsCode); without: code 32 or 160 of a one-byte font (csText) */
           if(F&&r instanceof PDFLib.PDFRef){const T=this.toUni(r,d);if(T){F.ws=code=>wsCode(T,F.two,code);F.T=T;}}
+          /* without one, a WinAnsi or MacRoman font still says which characters its codes are (widen only: F.ws depends on F.T) */
+          if(F&&!F.two&&!F.T) F.dec=this.encDec(d);
           memo.set(nm,F);
         }
         return memo.get(nm);
@@ -825,7 +847,7 @@ Object.assign(PdfWriter.prototype,{
               const ox=it.ox-v[0],oy=v[3]-it.oy;
               if(!redOnLine(ln,ox,oy,it.q[2]-it.q[0],-(it.q[3]-it.q[1]))) continue;
               const code=rec.F.two?(it.s.charCodeAt(0)<<8)|it.s.charCodeAt(1):it.s.charCodeAt(0);
-              G.push({it,p:ox*ux+oy*uy,gw:it.gw,em:it.em,str:rec.F.T?.get(code)??null,u:rec.F.two&&!rec.F.ws});
+              G.push({it,p:ox*ux+oy*uy,gw:it.gw,em:it.em,str:rec.F.T?.get(code)??rec.F.dec?.(code)??null,u:rec.F.two&&!rec.F.ws});
             }
           }
           const an=MK[j].an;

@@ -12204,6 +12204,42 @@ P.save(sys.argv[1])
     for(const q of v93wPg) await q.close().catch(()=>{});
     fs.rmSync(v93wRedD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 4, group W: the writer (a WinAnsi or MacRoman font without ToUnicode is read: dots, digits and Latin text in it are not the marked word) ----- */
+  {
+  const v96wD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r4w-fx-')),v96wPy=path.join(__dirname,'mk_r4w.py'),v96wChk=path.join(__dirname,'mk_r3r.py'),v96wPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v96wPy,'make',v96wD],{stdio:['ignore','pipe','pipe']});
+  const v96wI=JSON.parse(fs.readFileSync(path.join(v96wD,'r4w.json'),'utf8'));
+  /* pdfium gives the base letters in logical order, and splits words where it likes: compare the letters joined */
+  const v96wLg=w=>[...w].reverse().join('').normalize('NFKC').replace(/[\s\u0640]/g,''),v96wJ=t=>t.normalize('NFKC').replace(/[\s\u0640]/g,'');
+  /* open the file, Find the name, mark it, apply, download */
+  const v96wRun=async V=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v96wPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v96wD,V.file));await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:20000});
+    const n=await q.evaluate(async t=>{const f=__f,F=f.Find;F.open();F.inp.value=t;await F.run();const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();return n;},V.T);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:30000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:30000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v96wD,'out-'+V.file);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    const t=JSON.parse(PYX([v96wChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text[0],J=v96wJ(t),T=v96wLg(V.words[0].vis);
+    return {n,pic,t,dots:(t.match(/\./g)||[]).length,gone:[...T].every(c=>!J.includes(c)),kept:V.words.slice(1).every(w=>J.includes(v96wLg(w.vis)))};
+  };
+  for(const [key,enc] of [['a','WinAnsi'],['c','MacRoman']]){
+    const r=await v96wRun(v96wI[key]);
+    ok('W1 (a name typed over dots in a '+enc+' font without ToUnicode): the name goes, the page is saved in place (not a picture), and the labels and the dots outside the name stay',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.dots>=25,r);
+  }
+  {
+    const r=await v96wRun(v96wI.b);
+    ok('W1 (a contents line: 17 and dots in a WinAnsi font without ToUnicode right against an Arabic word): the word goes, and 17 and the dots stay, in place',
+      r.n===1&&!r.pic&&r.gone&&r.kept&&r.t.includes('17')&&r.dots>=40,r);
+  }
+  fs.rmSync(v96wD,{recursive:true,force:true});
+  }
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const dop3=await b.newPage({viewport:{width:1400,height:900}});dop3.on('pageerror',e=>errs.push(e.message));
