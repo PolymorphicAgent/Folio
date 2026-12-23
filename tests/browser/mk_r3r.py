@@ -3,7 +3,7 @@ Usage: python mk_r3r.py make outdir   (writes the PDFs and r3r.json, the positio
        python mk_r3r.py check file [spec]   (mkredact2's check: pdfium's text per page, images, fields, the dark boxes)
        python mk_r3r.py dark orig saved x0 x1 y    (the share of dark pixels in the boxes of the original's characters between x0 and x1 on the baseline y,
                                                     rendered from the saved file)"""
-import json, os, sys
+import json, os, sys, unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,8 +23,23 @@ cm, order, hm = tt.getBestCmap(), tt.getGlyphOrder(), tt['hmtx']
 upm = tt['head'].unitsPerEm
 
 
-def pool():
-    return iter([chr(c) for c in range(0xFE80, 0xFEF5) if c in cm])
+def letters():
+    """One presentation form per base letter, so a found word's letters stand nowhere else in its line"""
+    seen, out = set(), []
+    for c in range(0xFE80, 0xFEF5):
+        b = unicodedata.normalize('NFKC', chr(c))
+        if c in cm and b not in seen and b.strip():
+            seen.add(b)
+            out.append(chr(c))
+    return out
+
+
+def pick(k, n, fillers, size=4):
+    """A found word of k letters and `fillers` words of `size` letters each made from the other letters"""
+    L = letters()
+    rest = L[k:]
+    words = [''.join(rest[(i * size + j + i // 3) % len(rest)] for j in range(size)) for i in range(fillers)]
+    return ''.join(L[:k]), words
 
 
 def glyph(c):
@@ -36,7 +51,7 @@ def real(c):
     return hm[glyph(c)][0] * 1000 / upm
 
 
-def line(out, words, over=(), tu=True, rotate=0):
+def line(out, words, over=(), tu=True, rotate=0, infl=INFL):
     """words: (logical word, /W inflated, role), the first standing rightmost; written in visual order with TJ word gaps.
     over: (character, index of a word, extra points on each side, count or None): a separate run on the same baseline across that word.
     'dots': (character, x, count) a run of its own, written before the line."""
@@ -45,13 +60,20 @@ def line(out, words, over=(), tu=True, rotate=0):
     chars = sorted(set(''.join(w[0] for w in words) + ''.join(o[0] for o in over) + ''.join(o[1] for o in pre)))
     gid = {c: order.index(glyph(c)) for c in chars}
     big = set(c for w, b, _ in words if b for c in w)
-    wid = {c: int(round(real(c) * (INFL if c in big else 1))) for c in chars}
+    wid = {c: int(round(real(c) * (infl if c in big else 1))) for c in chars}
     pdf = pikepdf.new()
     font = mk_r1r.type0(pdf, [gid[c] for c in chars], chars, [wid[c] for c in chars])
+    code = gid
     if not tu:
+        # no ToUnicode, and each code is its character's code point: PDF.js and pdfium read the codes as text, the writer has no map to read them by
         del font['/ToUnicode']
-    pdf.add_blank_page(page_size=(PW, PH))
-    page = pdf.pages[0]
+        code = {c: ord(c) for c in chars}
+        m = bytearray(2 * (max(code.values()) + 1))
+        for c in chars:
+            m[2 * code[c]:2 * code[c] + 2] = gid[c].to_bytes(2, 'big')
+        cid = font.DescendantFonts[0]
+        cid.CIDToGIDMap = pdf.make_stream(bytes(m))
+        cid.W = pikepdf.Array([x for c in chars for x in (code[c], pikepdf.Array([wid[c]]))])
     vis = list(reversed(words))
     x0, x, parts, row = 40, 40, [], []
     for i, (w, _, role) in enumerate(vis):
@@ -59,10 +81,12 @@ def line(out, words, over=(), tu=True, rotate=0):
         x1 = x
         x += sum(wid[c] for c in v) * SIZE / 1000
         row.append({'x0': x1, 'x1': x, 'vis': v, 'role': role})
-        parts.append('<%s>' % ''.join('%04X' % gid[c] for c in v))
+        parts.append('<%s>' % ''.join('%04X' % code[c] for c in v))
         if i < len(vis) - 1:
             parts.append('-240')
             x += 0.24 * SIZE
+    pdf.add_blank_page(page_size=(max(PW, int(x) + 60), PH))
+    page = pdf.pages[0]
     cs = ''
     for _, ch, at, n in pre:
         cs += 'BT /F1 %d Tf 1 0 0 1 %.3f %d Tm <%s> Tj ET\n' % (SIZE, at, Y, '%04X' % gid[ch] * n)
@@ -84,9 +108,7 @@ def line(out, words, over=(), tu=True, rotate=0):
 
 def names():
     """The r2r layout: the name twice on one line among fillers, four of them with inflated /W so Find's boxes drift off the words"""
-    p = pool()
-    T = ''.join(next(p) for _ in range(3))
-    fill = [''.join(next(p) for _ in range(4)) for _ in range(10)]
+    T, fill = pick(3, 0, 10)
     words, fi = [], 0
     for role, big in [('f', 1)] * 4 + [('T', 0), ('f', 0), ('f', 0), ('f', 0), ('T', 0), ('f', 0), ('f', 0), ('f', 0)]:
         if role == 'T':
@@ -106,9 +128,7 @@ def make(d):
     info['u'] = dict(line(f('r3r-under.pdf'), words, over=[('_', second, 4)]), T=T)
     info['h'] = dict(line(f('r3r-struck.pdf'), words, over=[('-', second, 4)]), T=T)
     # (c): forty dots as one run, the name typed over their middle as its own item, a label word right against the dots
-    p = pool()
-    N = ''.join(next(p) for _ in range(4))
-    lab = [''.join(next(p) for _ in range(4)) for _ in range(3)]
+    N, lab = pick(4, 0, 3)
     dw = real('.') * SIZE / 1000
     wname = sum(real(c) for c in N) * SIZE / 1000
     x_dots = 40
@@ -132,17 +152,16 @@ def make(d):
     pdf.save(f('r3r-dots.pdf'))
     info['c'] = {'size': SIZE, 'y': Y, 'words': row, 'T': N}
     # R2: words holding a lam-alef and the Allah ligature as one presentation-form character each (the ToUnicode gives them as such)
-    p = pool()
-    a, b, c, e = (next(p) for _ in range(4))
-    L = a + 'ﻻ' + b
-    A = c + 'ﷲ' + e
-    fill = [''.join(next(p) for _ in range(4)) for _ in range(4)]
+    four, fill = pick(4, 0, 4)
+    a, b, c, e = four
+    L = a + '\ufefb' + b
+    A = c + '\ufdf2' + e
     words = [(fill[0], 0, 'f'), (L, 0, 'L'), (fill[1], 0, 'f'), (fill[2], 0, 'f'), (A, 0, 'A'), (fill[3], 0, 'f')]
     info['l'] = dict(line(f('r3r-lig.pdf'), words), L=L, A=A)
     # R3: a font without ToUnicode (the writer can't say which letters a glyph stands for: a picture), upright and with /Rotate 90
     T, words = names()
     for nm, rot in (('r3r-notu.pdf', 0), ('r3r-notu90.pdf', 90)):
-        info[nm] = dict(line(f(nm), words, tu=False, rotate=rot), T=T)
+        info[nm] = dict(line(f(nm), words, tu=False, rotate=rot, infl=2.4), T=T)
     json.dump(info, open(f('r3r.json'), 'w'))
 
 
