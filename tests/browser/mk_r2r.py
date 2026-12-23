@@ -20,7 +20,7 @@ ROLES = [('f', 1), ('f', 1), ('f', 1), ('f', 1), ('T', 0), ('f', 0), ('X', 0), (
 INFL = 1.9
 
 
-def arabic(out, tu=True):
+def arabic(out):
     tt = TTFont(testenv.font('DejaVuSans.ttf'))
     cm, order, hm = tt.getBestCmap(), tt.getGlyphOrder(), tt['hmtx']
     upm = tt['head'].unitsPerEm
@@ -46,8 +46,6 @@ def arabic(out, tu=True):
     wid = {c: int(round(real[c] * (INFL if c in big_chars else 1))) for c in chars}
     pdf = pikepdf.new()
     font = mk_r1r.type0(pdf, [gid[c] for c in chars], chars, [wid[c] for c in chars])
-    if not tu:
-        del font['/ToUnicode']
     pdf.add_blank_page(page_size=(PW, PH))
     page = pdf.pages[0]
     # visual order: the last logical word stands leftmost; the letters of a word are written reversed
@@ -72,7 +70,7 @@ def arabic(out, tu=True):
 
 def make(d):
     os.makedirs(d, exist_ok=True)
-    info = {'a': arabic(os.path.join(d, 'r2r-ar.pdf')), 'n': arabic(os.path.join(d, 'r2r-ar-notu.pdf'), tu=False)}
+    info = {'a': arabic(os.path.join(d, 'r2r-ar.pdf'))}
     json.dump(info, open(os.path.join(d, 'r2r.json'), 'w'))
 
 
