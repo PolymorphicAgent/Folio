@@ -72,7 +72,7 @@ const TOUR_PAGES=[
   {t:'Redact',c:'remove private information for good',i:'Remove private information for good. A black box on top isn’t enough: redaction deletes what’s underneath.',p:'redact',s:[
     'Choose Mark text and drag over the card number below.',
     'Choose Mark area and drag a box over the signature.',
-    'Press Ctrl+F and search for 555, then choose Mark 2 results for redaction to mark both phone numbers.',
+    'Press Ctrl+F, type the whole number beside Phone, brackets included, then choose Mark it for redaction. Only what you search for is marked, not the rest of a number.',
     'Choose Apply redactions. When you download the document, what you marked is gone from the file, not just hidden.',
     'Remove hidden info clears the document’s properties and other things people might not notice.']},
   {t:'OCR',c:'turn scans into text',i:'Turn a scan into text you can select, copy and search.',p:'ocr',s:[

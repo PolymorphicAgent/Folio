@@ -12202,7 +12202,7 @@ P.save(sys.argv[1])
       await q.close();
     }
     for(const q of v93wPg) await q.close().catch(()=>{});
-    fs.rmSync(v93wRedD,{recursive:true,force:true});
+    fs.rmSync(v93wRedD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 4, group W: the writer (a WinAnsi or MacRoman font without ToUnicode is read: dots, digits and Latin text in it are not the marked word) ----- */
   {
@@ -12238,7 +12238,7 @@ P.save(sys.argv[1])
     ok('W1 (a contents line: 17 and dots in a WinAnsi font without ToUnicode right against an Arabic word): the word goes, and 17 and the dots stay, in place',
       r.n===1&&!r.pic&&r.gone&&r.kept&&r.t.includes('17')&&r.dots>=40,r);
   }
-  fs.rmSync(v96wD,{recursive:true,force:true});
+  fs.rmSync(v96wD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.8.0 Download options (step 2c): the dialog, kept bytes, Extract and Split, Settings ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
@@ -14575,7 +14575,7 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
   await p90.click('.dlg.fbk-dlg footer .btn.primary');
   await p90.waitForFunction(()=>{const m=document.querySelector('.fbk-msg');return m&&!m.hidden;},null,{timeout:15000}).catch(()=>{});
   const m95=await e90(()=>({open:!!document.querySelector('.dlg.fbk-dlg'),msg:document.querySelector('.fbk-msg')?.textContent,draft:__f.Prefs.get('fbDraft',null)?.text}));
-  await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true});
+  await p90.keyboard.press('Escape');ntfy90.close();fs90.rmSync(dir90,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   ok('with the service down, the form says it couldn’t be reached and keeps the draft',m95.open&&m95.msg==='The feedback server couldn’t be reached. Copy the report or download it instead.'&&m95.draft==='A second one.',m95);
   /* ----- v1.9.1 wave 1, group E1: content streams and redaction (E1a an inline image's end, E1b a predictor, E1c ActualText, E1d header and watermark under a mark, E1e F3 in the Find field) ----- */
   {
@@ -14754,7 +14754,7 @@ print(json.dumps(out))
     ok('R3: an area mark over the lower glyphs of a column spaced by Tc takes the column out of the file (the page is saved as a picture), and the black box is on the page',R.text[0].replace(/\s/g,'')===''&&R.dark[0]<40,[R.text[0],R.dark]);
     await q.close();
   }
-  fs.rmSync(v93rD,{recursive:true,force:true});
+  fs.rmSync(v93rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 2, group R: redaction (a right-to-left mark whose box drifted: taken by its text, and loosely when it has none) ----- */
   {
@@ -14805,7 +14805,7 @@ print(json.dumps(out))
       bo.length===2&&bo.every(o=>o.an&&o.txt)&&v94rCnt(L,v94rTw[0].vis)===1&&v94rHas(L,v94rXw.vis)&&!under(v94rXw)&&v94rW.filter(w=>w.role!=='T'&&!under(w)).every(w=>v94rHas(L,w.vis)),[L,m.marks]);
     await q.close();
   }
-  fs.rmSync(v94rD,{recursive:true,force:true});
+  fs.rmSync(v94rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 3, group R: redaction (rules under a right-to-left word, presentation forms, the whole line burned into a picture) ----- */
   {
@@ -14876,7 +14876,7 @@ print(json.dumps(out))
       rec.every(v=>v<60)&&!t.includes('zzfound')&&t.includes('zzfar'),[rec,t]);
     await q.close();
   }
-  fs.rmSync(v95rD,{recursive:true,force:true});
+  fs.rmSync(v95rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 4, group R: redaction (a Find hit with a comma or full stop is taken by its letters; any other right-to-left hit is marked over its whole run) ----- */
   {
@@ -14924,7 +14924,7 @@ print(json.dumps(out))
       !s.pic&&!J.includes(word)&&V.below.every(w=>J.includes(v96rLg(w.vis))),[s.pic,t]);
     await q.close();
   }
-  fs.rmSync(v96rD,{recursive:true,force:true});
+  fs.rmSync(v96rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 4b, group R: redaction (a hit whose letters all lie in one run is anchored by that run; a comma in a run of its own) ----- */
   {
@@ -14956,7 +14956,7 @@ print(json.dumps(out))
   ok('R3 r4b: and in the saved file only that occurrence is gone (the two without a comma stay), the page is not a picture, and the words of the line the box doesn\u2019t cover stay',
     v97rWas===3&&!v97rPic&&v97rJo.split(v97rW).length-1===2&&!v97rJo.includes(v97rI.comma)&&v97rFree.length>=7&&v97rFree.every(w=>v97rJo.includes(v97rLg(w.vis))),[v97rWas,v97rPic,v97rFree.length,v97rJo]);
   await q.close();
-  fs.rmSync(v97rD,{recursive:true,force:true});
+  fs.rmSync(v97rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 5, group R: redaction (a Find hit beside right-to-left text goes whole and the Latin words stay; a hit that also holds Folio's own text; an /Encoding dictionary) ----- */
   {
@@ -15035,7 +15035,7 @@ print(json.dumps(out))
     else ok('R4 r5: with the period’s code renamed to a letter by /Differences it is not read as a dot: the letters under the name can’t be read, so the page is saved as a picture, without the name',
       r.n===1&&r.pic&&r.gone,r);
   }
-  fs.rmSync(v98rD,{recursive:true,force:true});
+  fs.rmSync(v98rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 6, group R: redaction (the punctuation PDF.js moves to the front of a right-to-left stretch is part of it) ----- */
   {
@@ -15077,7 +15077,7 @@ print(json.dumps(out))
     ok('R1 r6 ('+key+'): PDF.js moves the punctuation after '+what+' to its front; Find of '+(pick.length>1?'its last word and of its first':'its last word')+' removes it from the saved file, the page is not a picture, and the Latin words stay',
       rs.every(r=>r.n===1&&r.marks===1&&r.items.length===1&&r.items[0].dir==='ltr'&&(!PDFJS3||r.items[0].s.includes(moved))&&!r.pic&&r.gone&&stay.every(w=>r.J.includes(v99rJ(w)))),rs);/* the moved punctuation shows in mode 3 only: the stand-in (mode 5) reverses the stretch without PDF.js 3.11's N1 fault */
   }
-  fs.rmSync(v99rD,{recursive:true,force:true});
+  fs.rmSync(v99rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 7, group R: redaction (a hit on a line that draws '<' and '>' goes and the other line stays; a one-letter word at a stretch's end goes too; Arabic question marks go with their words) ----- */
   {
@@ -15140,7 +15140,7 @@ print(json.dumps(out))
     ok('R3 r7 ('+key+'): Find of '+what+' removes them from the saved file, the page is not a picture, and the other line stays',
       v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left)&&!r.J.includes(v100rRev(left)),r);
   }
-  fs.rmSync(v100rD,{recursive:true,force:true});
+  fs.rmSync(v100rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 8, group R: redaction (Find's marks are placed from the page's own glyphs) ----- */
   {
@@ -15326,7 +15326,7 @@ print(json.dumps(out))
     ok('R r8 (j): a capped search that stops inside a page marks the hits it lists',r.capped&&r.n===3&&r.perPage===3&&r.marks===3&&!/document changed/.test(r.status),r);
     await q.close();
   }
-  fs.rmSync(v101rD,{recursive:true,force:true});
+  fs.rmSync(v101rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- v1.9.1 fix round 9, group R: redaction (drifting lines are matched; Find after Apply is line-aware; nothing reads the marks while they are placed) ----- */
   {
@@ -15493,7 +15493,7 @@ print(json.dumps(out))
     ok('R r9 (h): in a password-protected file the mark is the same as in the plain one, and the number goes',
       a.marks.length===1&&p.marks.length===1&&['x','y','w','h'].every(k=>Math.abs(A[k]-B[k])<=0.6)&&!/\d/.test(p.J)&&p.J.includes('(applicant)'),[a,p]);
   }
-  fs.rmSync(v102rD,{recursive:true,force:true});
+  fs.rmSync(v102rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

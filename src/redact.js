@@ -641,28 +641,31 @@ const Find={
   build(){
     const keep=e=>e.preventDefault(),ib=(ic,label,fn)=>h('button',{type:'button',class:'ib',title:label,'aria-label':label,html:icon(ic,'i s'),onpointerdown:keep,onclick:fn});
     const tog=(k,text,label)=>{
-      const b=h('button',{type:'button',class:'fb-t',title:label,'aria-label':label,'aria-pressed':'false',onpointerdown:keep,onclick:()=>{this.opt[k]=!this.opt[k];b.setAttribute('aria-pressed',String(this.opt[k]));this.run();}},text);
+      const b=h('button',{type:'button',class:'fb-t',title:label,'aria-label':label,'aria-pressed':'false',onpointerdown:keep,onclick:()=>{if(this.locked()) return;this.opt[k]=!this.opt[k];b.setAttribute('aria-pressed',String(this.opt[k]));this.run();}},text);
       return b;
     };
     this.inp=h('input',{class:'field',type:'search',placeholder:'Find in document','aria-label':'Find in document',autocomplete:'off',spellcheck:'false',enterkeyhint:'search'});
     this.count=h('span',{class:'fb-count','aria-live':'polite'});
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
-      tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>this.close()));
+      tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>{if(!this.locked()) this.close();}));
+    this.inp.addEventListener('beforeinput',e=>{if(this.locked()) e.preventDefault();});/* composition input can't be cancelled: markHits then says the search changed */
     this.inp.addEventListener('input',()=>{this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
-      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
+      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!this.locked()) this.close();}
     });
     document.body.append(this.el);
     new ResizeObserver(()=>this.place()).observe($('#desk'));
   },
+  /* while the marks are being placed (Redact.markHits) the search can't change: the user is told to wait. close() itself stays free, for a closed or parked document */
+  locked(){if(!Redact.marking) return false;toast('Wait for the marks to be placed, then try again.');return true;},
   open(){
     if(!App.pages.length) return;
     if(!this.el) this.build();
     const was=!this.el.hidden;
     this.el.hidden=false;this.place();
-    const s=getSelection(),t=s&&!s.isCollapsed&&inTextLayer(s.anchorNode)?s.toString().replace(/\s+/g,' ').trim():'';
+    const s=getSelection(),t=s&&!s.isCollapsed&&inTextLayer(s.anchorNode)&&!Redact.marking?s.toString().replace(/\s+/g,' ').trim():'';
     if(t&&t.length<80&&t!==this.inp.value){this.inp.value=t;this.run();}
     else if(!was&&this.inp.value) this.run();
     this.inp.focus();this.inp.select();
@@ -1064,14 +1067,19 @@ function photoLike(c){
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   async markHits(){
-    if(this.marking) return;
+    if(this.marking){toast('Wait for the marks to be placed, then try again.');return;}
     this.marking=true;
     const C=new Map();/* the private copies of the PDFs, one per source (Find.exact) */
     let busy=false;
     try{
-      /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing */
+      /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing, and says so while the document
+         is still the same one (the bar is locked meanwhile, but composition input or a script can still change the search) */
       const q=Find.inp.value.trim(),ko=JSON.stringify(Find.opt),id=App.docId,pg0=App.pages[0]?.id;
-      const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&App.docId===id&&(id||App.pages[0]?.id===pg0);
+      const here=()=>App.docId===id&&(!!id||App.pages[0]?.id===pg0);
+      const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&here();
+      /* the busy status goes first: Busy.end clears the status line, where the message shows */
+      const stop=msg=>{if(busy){Busy.end();busy=false;}flash(msg);};
+      const searchChanged=()=>{if(here()) stop('The search changed. Mark the results again.');};
       if(!q||!same()) return;
       /* hits that may be out of date (after an undo, a move, an edit) are searched again first; every wait ends with the document (DocEnd) */
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
@@ -1079,30 +1087,31 @@ const Redact={
          for: its own History entry must stay on top, or Esc couldn't take it back. Undone, it leaves the document as it was, and the marks are placed again
          (once); a drag that changed something ends like any other change. */
       for(let pass=0;;pass++){
-        for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE||!same()) return;}
-        if(old()){if(busy){Busy.end();busy=false;}flash('Still searching. Try again in a moment.');return;}
+        for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE) return;if(!same()){searchChanged();return;}}
+        if(old()){stop('Still searching. Try again in a moment.');return;}
         const sg=Find.sgen|0,n=new Map(),base=App.pages.map(p=>JSON.stringify(p));
         for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
         const pages=App.pages.filter(p=>n.has(p)),H=[];
         const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
-        /* the busy status goes first: Busy.end clears the status line, where the message shows */
-        const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
+        const again=()=>stop('The document changed. Mark the results again.');
         if(pages.length&&!busy){Busy.start('Placing the marks');busy=true;}
         for(let i=0;i<pages.length;i++){
           const p=pages[i];
           status(`Placing the marks: page ${i+1} of ${pages.length}`);
           const E=p.src!=null?await Find.exact(p,C):{};
-          if(E===GONE||!same()) return;
+          if(E===GONE) return;
+          if(!same()){searchChanged();return;}
           if(changed(p)){again();return;}
           const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
-          if(L===GONE||!same()) return;
+          if(L===GONE) return;
+          if(!same()){searchChanged();return;}
           /* a capped search (Find.CAP) lists only the first hits of its last page */
           const m=n.get(p);
           if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
           H.push(...L.slice(0,m));
         }
         if(Drag.cur){
-          while(Drag.cur){if(await DocEnd.race(sleep(50))===GONE||!same()) return;}
+          while(Drag.cur){if(await DocEnd.race(sleep(50))===GONE) return;if(!same()){searchChanged();return;}}
           if(pages.some(changed)){
             if(!pass&&App.pages.length===base.length&&App.pages.every((p,i)=>JSON.stringify(p)===base[i])) continue;
             again();return;

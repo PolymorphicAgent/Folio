@@ -698,13 +698,18 @@ const OcrCheck={
     if(all) toast('Checked the doubtful words.');
   }
 };
-/* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step) */
+/* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step). A line is split where a word went, so the word
+   before the hole keeps its own width (ocrSpan gives the others up to the next word, which would now reach across the black box) */
 function ocrCut(p,Q){
   if(!p.ocr?.lines?.length||!Q.length) return;
   const gone=new Set();
   for(const l of ocrLive(p)) l.w.forEach((w,j)=>{const q=ocrQuad(l,w);if(Q.some(m=>quadsHit(q,m))) gone.add(l.li+':'+l.wi[j]);});
   if(!gone.size) return;
-  p.ocr.lines=p.ocr.lines.map((l,li)=>({...l,w:l.w.filter((_,wi)=>!gone.has(li+':'+wi))})).filter(l=>l.w.length);
+  p.ocr.lines=p.ocr.lines.flatMap((l,li)=>{
+    const R=[[]];
+    l.w.forEach((w,wi)=>{if(gone.has(li+':'+wi)) R.push([]);else R[R.length-1].push(w);});
+    return R.filter(w=>w.length).map(w=>({...l,w}));
+  });
   p.ocr.id=uid('ocr');OcrView.later();
 }
 {const mk0=Redact.mark;Redact.mark=async function(p,marks){ocrCut(p,marks.flatMap(redQuads));return mk0.call(this,p,marks);};}
