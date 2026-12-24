@@ -15260,6 +15260,22 @@ print(json.dumps(out))
       r.held>0&&r.mid===true&&r.after===false&&!r.busy&&r.marks===0&&!r.toasts.length,r);
     await q.close();
   }
+  /* (h) the document changes while the marks are placed: nothing is marked, and the status line says to mark again */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='NUMBER';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;let n=0,release=null;
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return ++n===3?new Promise(res=>{release=()=>res(got);}):got;};
+      try{
+        const mk=f.Redact.markHits();for(let k=0;k<200&&!release;k++) await wait(50);
+        const during=document.querySelector('#status').textContent;f.objsChanged(p);release();await mk;
+        return {during,status:document.querySelector('#status').textContent,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),marking:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy')};
+      }finally{P.getOperatorList=g0;}});
+    ok('R r8 (h): the status line shows the page being placed; a change meanwhile stops it with no marks and the message to mark again',
+      r.during==='Placing the marks: page 3 of 6'&&r.status==='The document changed. Mark the results again.'&&r.marks===0&&r.marking===false&&!r.busy,r);
+    await q.close();
+  }
   /* (i) no operator list of a live document's page is read */
   {
     const q=await v101rOpen('r8r-report.pdf');

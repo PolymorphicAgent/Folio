@@ -1025,7 +1025,8 @@ const Redact={
       for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
       const pages=App.pages.filter(p=>n.has(p)),H=[];
       const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
-      const again=()=>flash('The document changed. Mark the results again.');
+      /* the busy status goes first: Busy.end clears the status line, where the message shows */
+      const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
       if(pages.length){Busy.start('Placing the marks');busy=true;}
       for(let i=0;i<pages.length;i++){
         const p=pages[i];
