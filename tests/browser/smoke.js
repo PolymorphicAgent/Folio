@@ -15000,16 +15000,15 @@ print(json.dumps(out))
     ok('R1 r5: Find of '+what+' inside a left-to-right run: the found text is gone from the saved file in either order, the page is not a picture, and the Latin words stay',
       m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&(!/^\d+$/.test(word)||!/\d/.test(J))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);/* a number: not one digit of it stays */
   }
-  /* guard: a Latin hit keeps Find's estimate, in a line with no right-to-left text and, outside the stretch, in one that holds Hebrew */
-  for(const [file,words,where] of [[L.g.file,['meeting','2041'],'in a line with no right-to-left text'],[L.a.file,['Levi','behalf'],'outside the stretch in a line that holds Hebrew']]){
-    const q=await v98rOpen(file);
-    for(const word of words){
-      await q.evaluate(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='redact');__f.objsChanged(p);});
-      const m=await v98rFind(q,word);
-      ok('R1 r5 guard: '+where+' the mark of '+word+' is Find’s estimate, not a wider box',
-        m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+  /* guard: a Latin hit is marked where its word is drawn, in a line with no right-to-left text and, outside the stretch, in one that holds Hebrew (v1.9.1 fix round 8: the mark is the drawn extent, not Find's estimate) */
+  for(const [key,file,cases,where] of [['g',L.g.file,[['meeting',['next','planned']],['2041',['of','library']]],'in a line with no right-to-left text'],['a',L.a.file,[['Levi',['David']],['behalf',['company']]],'outside the stretch in a line that holds Hebrew']]){
+    for(const [word,near2] of cases){
+      const q=await v98rOpen(file),m=await v98rFind(q,word),s=await v98rSave(q,'out-guard-'+word+'.pdf'),J=v98rJ(v98rText(s.f));
+      await q.close();
+      const [x0,x1]=L[key].ext[word];
+      ok('R1 r5 guard: '+where+' the mark of '+word+' covers its drawn extent, the word goes and the words beside it stay',
+        m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!s.pic&&!J.includes(word)&&near2.every(w=>J.includes(w)),[m,L[key].ext[word],s.pic,J]);
     }
-    await q.close();
   }
   /* R3: a hit that runs from the PDF's right-to-left run into Folio's own edit of the line below */
   {
@@ -15024,7 +15023,7 @@ print(json.dumps(out))
     const m=await v98rFind(q,query),run=m.items.find(r=>r.s.includes('2030')),s=await v98rSave(q,'out-own.pdf'),J=v98rJ(v98rText(s.f));
     await q.close();
     ok('R3 r5: a hit from 2030 into an edited line: the PDF part’s mark spans the whole right-to-left run, and 2030 is gone from the saved file',
-      query.startsWith('2030')&&m.n===1&&m.hits[0].mq&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
+      query.startsWith('2030')&&m.n===1&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
   }
   /* R4: a WinAnsi font without ToUnicode given by an /Encoding dictionary (round 4's group W case a: a name over forty dots) */
   for(const [key,V] of Object.entries(v98rI.enc)){
@@ -15125,10 +15124,9 @@ print(json.dumps(out))
   const [name,word]=v100rI.e.words,r=await v100rRun('e',name,'out-e.pdf');
   ok('R1 r7 guard: on a page whose < and > are all in a line without right-to-left text, Find of a Hebrew name takes its stretch alone: the name goes and the Latin words of its line stay',
     v100rLine(r)!==null&&v100rDone(r)&&r.J.includes('budget')&&r.J.includes('Present:'),r);
-  const q=await v100rOpen(v100rI.e.file),m=await v100rFind(q,word);
-  await q.close();
-  ok('R1 r7 guard: there a Latin word of the name’s line keeps Find’s estimate as its mark, not a wider box',
-    m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+  const m=await v100rRun('e',word,'out-e2.pdf'),[x0,x1]=v100rI.e.ext;
+  ok('R1 r7 guard: there a Latin word of the name’s line is marked where it is drawn, not a wider box, the word goes and its neighbours stay',
+    m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!m.pic&&!m.J.includes('budget')&&m.J.includes('schedule')&&m.J.includes('about'),[m,v100rI.e.ext]);
   }
   /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch’s front, which the box must reach across (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
   for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){

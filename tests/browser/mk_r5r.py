@@ -34,6 +34,13 @@ def line(out, visual):
     pdf.save(out)
 
 
+def extent(visual, word):
+    """[x0, x1] of the word as line() draws it: its first occurrence in the visual string, from 40, with the same whole-unit widths"""
+    w = lambda s: sum(int(round(hm[cm[ord(c)]][0] * 1000 / upm)) for c in s) * SIZE / 1000
+    at = visual.index(word)
+    return [40 + w(visual[:at]), 40 + w(visual[:at]) + w(word)]
+
+
 def encoding(out, enc, widths=None):
     """Round 4's group W case (a) (mk_r4w.py): a name over forty dots in Helvetica without ToUnicode, the font's /Encoding replaced by `enc`"""
     N, lab = mk_r3r.pick(4, 0, 3)
@@ -61,10 +68,14 @@ def make(d):
         'b': {'file': 'r5r-b.pdf', 'words': [sara, levi]},
         'c': {'file': 'r5r-c.pdf', 'words': [sara, kohen], 'num': num},
         'g': {'file': 'r5r-guard.pdf'}}}
-    line(f('r5r-a.pdf'), 'The report was signed by David Levi (%s) on behalf of the company in March of that year.' % r(' '.join([abr, itz, kohen])))
+    A = 'The report was signed by David Levi (%s) on behalf of the company in March of that year.' % r(' '.join([abr, itz, kohen]))
+    G = 'The next meeting is planned for the spring of 2041 in the old library hall.'
+    line(f('r5r-a.pdf'), A)
     line(f('r5r-b.pdf'), 'Sarah Cohen, %s, was present at the meeting.' % r(sara + ' ' + levi))
     line(f('r5r-c.pdf'), 'The claim was filed for %s %s under the policy of the insurer that year.' % (r(sara + ' ' + kohen), num))
-    line(f('r5r-guard.pdf'), 'The next meeting is planned for the spring of 2041 in the old library hall.')
+    line(f('r5r-guard.pdf'), G)
+    info['lines']['a']['ext'] = {w: extent(A, w) for w in ('Levi', 'behalf')}
+    info['lines']['g']['ext'] = {w: extent(G, w) for w in ('meeting', '2041')}
     # R4: /Encoding as a dictionary: a code no run uses renamed; the period's code renamed to a letter (the same width, so the glyphs stay where they were)
     info['enc'] = {
         'i': encoding(f('r5r-base.pdf'), Dictionary(Type=Name.Encoding, BaseEncoding=Name.WinAnsiEncoding, Differences=Array([65, Name.Adieresis]))),

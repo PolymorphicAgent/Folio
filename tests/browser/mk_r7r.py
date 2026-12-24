@@ -49,6 +49,10 @@ def make(d):
     put('e', ['Mail <a@x.org> about the plan for the spring.', 'Present: %s spoke about the budget and the schedule.' % r(sara + ' ' + ron), OTHER],
         [sara + ' ' + ron, 'budget'])
     # R2: a one-letter word, narrower than a space, drawn at the left of its stretch, with the space after the stretch moved to the front by PDF.js
+    # the drawn extent of the Latin word the guard marks: the line starts at x = 40, one Tj of DejaVu Sans with whole-unit widths
+    present = 'Present: %s spoke about the budget and the schedule.' % r(sara + ' ' + ron)
+    w = lambda s: sum(int(round(hm[cm[ord(c)]][0] * 1000 / upm)) for c in s) * SIZE / 1000
+    info['e']['ext'] = [40 + w(present[:present.index('budget')]), 40 + w(present[:present.index('budget')] + 'budget')]
     put('f', ['We agreed that %s a resident of Haifa may sign the lease for the flat.' % r(david + ' י'), OTHER], [david + ' י'])
     put('g', ['See part %s a second time before you sign the lease.' % r('ו'), OTHER], ['ו'])
     # R3: punctuation PDF.js types right to left ends the stretch's str and is drawn at its left
