@@ -46,5 +46,5 @@ Finish the full runs and the public check, then report.
 
 - R4: while the marks are placed the Find field is read-only, so no edit (an input method's composition included) changes the query; each attempt says to wait, one toast at a time. The other controls behave as in round 10; the field shows no clear button meanwhile. 'The search changed. Mark the results again.' now only follows a script's change. (status.md, notes/pdf-output.md; on a phone, turning read-only may close the keyboard: not tried on a device.)
 - R5: the Apply dialog says text, images, comments, links and form fields under a mark are taken out, and the PDF's own drawings under a mark are hidden but stay in the file. The tour's practice signature is a small picture; step 4 says the text and pictures you marked are gone from the file.
-- testing.md: new section 'v1.9.1 fix round 11, group R' (v104r, mk_r11r.py): 13 rows. Round 10's banner is one line now.
+- testing.md: new section 'v1.9.1 fix round 11, group R' (v104r, mk_r11r.py): 14 rows. Round 10's banner is one line now.
 - files.md: tests/browser/mk_r11r.py.
