@@ -673,8 +673,8 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
      took=(x,y)=>R.some((q,i)=>redOnLine(L[i],x,800-y,1,0)&&redGlyphHit([x,800-y-8.5,x+5,800-y-8.5,x,800-y+2.5,x+5,800-y+2.5],q));
      return {Q,took};};
   /* the second run's first baseline is 3.3 below the first run's, its second word 0.6 lower still */
-  const P=page([it('ab',100,700,10),it('cd ef',140,696.7,25)],line([100,700,'ab'],[140,696.7,'cd '],[155,696.1,'ef'])),A=all(P,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:5}]);
-  const G=[[100,700],[105,700],[140,696.7],[145,696.7],[155,696.1],[160,696.1]];
+  const P=page([it('ab',100,700,10),it('cd ef',122,696.7,25)],line([100,700,'ab'],[122,696.7,'cd '],[137,696.1,'ef'])),A=all(P,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:5}]);
+  const G=[[100,700],[105,700],[122,696.7],[127,696.7],[137,696.1],[142,696.1]];
   ok('quadsOf: a second run on a sloped line starts its own quad where its glyphs pass 0.35 em of the first run\u2019s baseline, and every glyph is within 0.36 em of its quad\u2019s line (round 11)',A.Q.quads.length===2&&G.every(([x,y])=>A.took(x,y)),[A.Q.lines,G.filter(([x,y])=>!A.took(x,y))]);
   const F=page([it('ab',100,700,10),it('cd',112,700,10)],line([100,700,'ab'],[112,700,'cd'])),B=all(F,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:2}]);
   ok('quadsOf: two runs on a flat line stay one quad',B.Q.quads.length===1&&[100,105,112,117].every(x=>B.took(x,700)),B.Q.lines);
