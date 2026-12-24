@@ -808,12 +808,15 @@ Object.assign(PdfWriter.prototype,{
       };
       /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit). For a mark made from text, the third
          counts only for a glyph on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading); a glyph off that
-         line (another line, or another direction) goes only when the mark covers its middle (redGlyphMid) */
+         line (another line, or another direction) goes only when the mark covers its middle (redGlyphMid), and only for a mark Find didn't place (a Mark
+         text drag, or a mark from an earlier version). Find's marks (ex) don't need it: placed from the glyphs, all their glyphs are within 0.35 em of
+         their lines (quadsOf joins no further), and an anchored mark finds its glyphs by their text; and on a sloping line a box can stand 0.35 em off the
+         found word, where on tight leading it covers the middle of the next line's letters */
       const glyphMarked=(it,loose,onlyRtl)=>{
         const q=nq(it.q),ox=it.ox-v[0],oy=v[3]-it.oy,dx=it.q[2]-it.q[0],dy=-(it.q[3]-it.q[1]);
         for(let j=0;j<MQ.length;j++){
           if(onlyRtl&&!MK[j].rtl) continue;
-          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)){if(redGlyphMid(q,MQ[j])) return true;continue;}
+          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)){if(!MK[j].ex&&redGlyphMid(q,MQ[j])) return true;continue;}
           if(loose?quadsHit(q,MQ[j]):redGlyphHit(q,MQ[j])) return true;
         }
         return false;
@@ -1368,8 +1371,9 @@ FrameView.prototype.seeCovers=function(c){
 const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
 /* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark without a line: one drawn as an
    area (Mark area, or a drag that starts off text), one on a text object's part, or one moved, resized or turned before Apply; a Mark text drag keeps
-   its lines), rtl, an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line)} */
-const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,...(A?{an:o.an,t:o.txt}:{})}));});
+   its lines), rtl, an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line), ex (the mark was placed by Find:
+   from the glyphs, with Find's estimate kept as fq, or anchored by its text, an)} */
+const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,ex:!!(o.fq||o.an),...(A?{an:o.an,t:o.txt}:{})}));});
 /* For pictures: the whole text line of every anchored right-to-left mark (its item's two ends along the baseline, a quarter of the size past each; the size
    above the baseline and 0.45 of it below). Its box sits where Find's estimate put it, which can miss the word itself, and a picture has no glyphs to take
    out: the line is burned in too. A page saved in place takes the found glyphs out instead. */

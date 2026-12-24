@@ -183,8 +183,10 @@ function polyClip(P,x0,y0,x1,y1){
 }
 const quadPoly=q=>[[q[0],q[1]],[q[2],q[3]],[q[6],q[7]],[q[4],q[5]]];
 /* Whether a mark's quad M covers the middle of the glyph box G (a quad; a point when it has no width or height, taken with 0.01 around it). The writer's test
-   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of): the box's middle is 0.3 em above the
-   baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em */
+   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of), when Find didn't place the mark: the
+   box's middle is 0.3 em above the baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em. That holds for a
+   box level with the glyph's own baseline: a drag's box stays level with a sloping run's start, so it can sit nearer the line above or below, and then
+   takes what it visibly covers there (it shows on screen). A Find mark's box can stand 0.35 em off its word on a sloping line, so it gets no middle test */
 function redGlyphMid(G,M){
   const cx=(G[0]+G[2]+G[4]+G[6])/4,cy=(G[1]+G[3]+G[5]+G[7])/4;
   if(Math.abs((G[2]-G[0])*(G[5]-G[1])-(G[3]-G[1])*(G[4]-G[0]))<1e-9) return quadsHit(M,[cx-0.01,cy-0.01,cx+0.01,cy-0.01,cx-0.01,cy+0.01,cx+0.01,cy+0.01]);
