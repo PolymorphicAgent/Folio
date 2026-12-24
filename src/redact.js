@@ -128,13 +128,16 @@ function redFindQ(o){
   const L=redLines(o);
   return redQuads(o).map((q,i)=>({q,ln:L[i]}));
 }
+/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
+function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 /* Whether Find leaves out a hit (its estimated quads and their lines, from quadsOf) as under a black box: M is what the page's black boxes give (redFindQ).
-   A quad overlapping one of M hides it when that one has no line (drawn by hand, or moved since) or has the hit quad's own line (redOnLine): text on the
-   line above or below a box, whose tall quads overlap it, is still found. */
+   A quad of M with a line hides a hit quad that has that line (redOnLine) and overlaps it drawn in at its ends (redInQ: the kept quads are rounded, and
+   text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a box
+   drawn by hand, or a mark moved since) takes a hit as the writer takes a glyph (redGlyphHit): its middle, or a third of it both along and across. */
 function redHides(M,quads,lines){
   return quads.some((q,i)=>{
     const l=lines?.[i],r=l?l.ang*Math.PI/180:0;
-    return M.some(m=>quadsHit(q,m.q)&&(!m.ln||(!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)))));
+    return M.some(m=>m.ln?quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):redGlyphHit(q,m.q));
   });
 }
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
@@ -191,12 +194,13 @@ function redGlyphHit(G,M){
   return Math.max(...us)-Math.min(...us)>=1/3-1e-9&&Math.max(...vs)-Math.min(...vs)>=1/3-1e-9;
 }
 /* Whether a glyph (origin gx, gy and direction gdx, gdy, in the same space as the line) stands on the line a mark was made from,
-   ln = [angle in degrees, size, x, y of a point on its baseline]: within 0.35 of the size, and the same direction (within 2 degrees) */
+   ln = [angle in degrees, size, x, y of a point on its baseline]: within 0.36 of the size, and the same direction (within 2 degrees). exactBoxes and quadsOf
+   keep a glyph up to 0.35 off its line, and the stored line is rounded: the margin lets such a glyph through */
 function redOnLine(ln,gx,gy,gdx,gdy){
   const [ang,size,bx,by]=ln,r=ang*Math.PI/180,dx=Math.cos(r),dy=Math.sin(r),gl=Math.hypot(gdx,gdy);
   if(gl<1e-9) return true;
   if(Math.abs(dx*gdy-dy*gdx)/gl>0.035) return false;
-  return Math.abs((gx-bx)*dy-(gy-by)*dx)<=0.35*size;
+  return Math.abs((gx-bx)*dy-(gy-by)*dx)<=0.36*size;
 }
 /* How far a mark's quad reaches into a rectangle [x0, y0, x1, y1]: [width, height] of the overlap's box (0, 0 for none) */
 function quadRectOverlap(M,R){
@@ -496,7 +500,8 @@ function exactRuns(items,glyphs,norm){
    one (every item then has no match); view: the page's view; norm: as exactRuns got it. All in the items' frame: u along the baseline, v (uy) across.
    boxes(k, c0, c1): the boxes {u0, u1, uy} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
    right-to-left text). span(k): [lo, hi], the extent of a right-to-left run or of a run without a match, else null. drifts(k): whether item k's run is
-   matched and has a glyph off its baseline, bare marks and spaces aside (a line set at a slight slope). */
+   matched and has a glyph off its baseline, spaces and nonspacing-mark glyphs aside (a line set at a slight slope; a letter drawn with its point is such a
+   glyph, and PDF.js glues one from another line to a flat run). */
 function exactBoxes(items,E,view,norm){
   const G=E?.glyphs||[],nf=norm||(s=>s),runs=new Map(),spans=new Map();
   const run=k=>{
@@ -519,10 +524,12 @@ function exactBoxes(items,E,view,norm){
      baseline, where the writer (within 0.35 of the size of a mark's line) takes it */
   const stray=(i,it)=>!bare(i)&&off(place(G[i],it).v,it);
   const extent=(ids,it,lo,hi)=>{for(const i of ids){const P=place(G[i],it);lo=Math.min(lo,P.u0);hi=Math.max(hi,P.u1);}return [lo,hi];};
-  /* a right-to-left run: the union of the item's span and its glyphs' drawn extent, plus strays */
+  /* a right-to-left run: the union of the item's span and its glyphs' drawn extent, plus strays. With strays, the box on the baseline is that of the glyphs on
+     it alone: the item's span reaches on past them, where a sloped run's neighbours are (the line above or below comes within 0.35 of the size there) */
   const union=(R,it)=>{
     const ids=R.ids.filter(i=>!G[i].ws),many=ids.length>1;
-    const [lo,hi]=extent(ids.filter(i=>!many||!(bare(i)||stray(i,it))),it,it.ux,it.ux+it.w);
+    const on=ids.filter(i=>!many||!(bare(i)||stray(i,it))),far=on.length>0&&ids.some(i=>stray(i,it));
+    const [lo,hi]=far?extent(on,it,Infinity,-Infinity):extent(on,it,it.ux,it.ux+it.w);
     return {lo,hi,more:many?ids.filter(i=>stray(i,it)).map(i=>box(i,it)):[]};
   };
   /* a run without a match: along its baseline to 0.02 em short of the nearest run on the line at each side, or to the page's edge */
@@ -604,7 +611,7 @@ function exactBoxes(items,E,view,norm){
     const it=items[k],R=ocr(it)?null:run(k);
     if(!R) return false;
     const ids=R.ids||[...R.at.filter(i=>i>=0),...(R.gaps||[]).flatMap(g=>g.ids)];
-    return ids.some(i=>!G[i].ws&&stray(i,it));
+    return ids.some(i=>!G[i].ws&&!G[i].mn&&stray(i,it));
   };
   return {boxes,span,drifts};
 }
@@ -634,28 +641,33 @@ const Find={
   build(){
     const keep=e=>e.preventDefault(),ib=(ic,label,fn)=>h('button',{type:'button',class:'ib',title:label,'aria-label':label,html:icon(ic,'i s'),onpointerdown:keep,onclick:fn});
     const tog=(k,text,label)=>{
-      const b=h('button',{type:'button',class:'fb-t',title:label,'aria-label':label,'aria-pressed':'false',onpointerdown:keep,onclick:()=>{this.opt[k]=!this.opt[k];b.setAttribute('aria-pressed',String(this.opt[k]));this.run();}},text);
+      const b=h('button',{type:'button',class:'fb-t',title:label,'aria-label':label,'aria-pressed':'false',onpointerdown:keep,onclick:()=>{if(this.locked()) return;this.opt[k]=!this.opt[k];b.setAttribute('aria-pressed',String(this.opt[k]));this.run();}},text);
       return b;
     };
     this.inp=h('input',{class:'field',type:'search',placeholder:'Find in document','aria-label':'Find in document',autocomplete:'off',spellcheck:'false',enterkeyhint:'search'});
     this.count=h('span',{class:'fb-count','aria-live':'polite'});
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
-      tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>this.close()));
-    this.inp.addEventListener('input',()=>{this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
+      tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>{if(!this.locked()) this.close();}));
+    this.inp.addEventListener('beforeinput',e=>{if(this.locked()) e.preventDefault();});/* composition input can't be cancelled: markHits then says the search changed */
+    /* the field's own clear button gives no beforeinput: while locked, what it cleared is put back */
+    this.inp.addEventListener('pointerdown',()=>{this.had=this.inp.value;});
+    this.inp.addEventListener('input',e=>{if(!e.inputType&&!this.inp.value&&this.had&&this.locked()){this.inp.value=this.had;return;}this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
-      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
+      else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!this.locked()) this.close();}
     });
     document.body.append(this.el);
     new ResizeObserver(()=>this.place()).observe($('#desk'));
   },
+  /* while the marks are being placed (Redact.markHits) the search can't change: the user is told to wait. close() itself stays free, for a closed or parked document */
+  locked(){if(!Redact.marking) return false;toast('Wait for the marks to be placed, then try again.');return true;},
   open(){
     if(!App.pages.length) return;
     if(!this.el) this.build();
     const was=!this.el.hidden;
     this.el.hidden=false;this.place();
-    const s=getSelection(),t=s&&!s.isCollapsed&&inTextLayer(s.anchorNode)?s.toString().replace(/\s+/g,' ').trim():'';
+    const s=getSelection(),t=s&&!s.isCollapsed&&inTextLayer(s.anchorNode)&&!Redact.marking?s.toString().replace(/\s+/g,' ').trim():'';
     if(t&&t.length<80&&t!==this.inp.value){this.inp.value=t;this.run();}
     else if(!was&&this.inp.value) this.run();
     this.inp.focus();this.inp.select();
@@ -1054,19 +1066,22 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
-/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
-function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   async markHits(){
-    if(this.marking) return;
+    if(this.marking){toast('Wait for the marks to be placed, then try again.');return;}
     this.marking=true;
     const C=new Map();/* the private copies of the PDFs, one per source (Find.exact) */
     let busy=false;
     try{
-      /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing */
+      /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing, and says so while the document
+         is still the same one (the bar is locked meanwhile, but composition input or a script can still change the search) */
       const q=Find.inp.value.trim(),ko=JSON.stringify(Find.opt),id=App.docId,pg0=App.pages[0]?.id;
-      const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&App.docId===id&&(id||App.pages[0]?.id===pg0);
+      const here=()=>App.docId===id&&(!!id||App.pages[0]?.id===pg0);
+      const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&here();
+      /* the busy status goes first: Busy.end clears the status line, where the message shows */
+      const stop=msg=>{if(busy){Busy.end();busy=false;}flash(msg);};
+      const searchChanged=()=>{if(here()) stop('The search changed. Mark the results again.');};
       if(!q||!same()) return;
       /* hits that may be out of date (after an undo, a move, an edit) are searched again first; every wait ends with the document (DocEnd) */
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
@@ -1074,30 +1089,31 @@ const Redact={
          for: its own History entry must stay on top, or Esc couldn't take it back. Undone, it leaves the document as it was, and the marks are placed again
          (once); a drag that changed something ends like any other change. */
       for(let pass=0;;pass++){
-        for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE||!same()) return;}
-        if(old()){if(busy){Busy.end();busy=false;}flash('Still searching. Try again in a moment.');return;}
+        for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE) return;if(!same()){searchChanged();return;}}
+        if(old()){stop('Still searching. Try again in a moment.');return;}
         const sg=Find.sgen|0,n=new Map(),base=App.pages.map(p=>JSON.stringify(p));
         for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
         const pages=App.pages.filter(p=>n.has(p)),H=[];
         const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
-        /* the busy status goes first: Busy.end clears the status line, where the message shows */
-        const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
+        const again=()=>stop('The document changed. Mark the results again.');
         if(pages.length&&!busy){Busy.start('Placing the marks');busy=true;}
         for(let i=0;i<pages.length;i++){
           const p=pages[i];
           status(`Placing the marks: page ${i+1} of ${pages.length}`);
           const E=p.src!=null?await Find.exact(p,C):{};
-          if(E===GONE||!same()) return;
+          if(E===GONE) return;
+          if(!same()){searchChanged();return;}
           if(changed(p)){again();return;}
           const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
-          if(L===GONE||!same()) return;
+          if(L===GONE) return;
+          if(!same()){searchChanged();return;}
           /* a capped search (Find.CAP) lists only the first hits of its last page */
           const m=n.get(p);
           if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
           H.push(...L.slice(0,m));
         }
         if(Drag.cur){
-          while(Drag.cur){if(await DocEnd.race(sleep(50))===GONE||!same()) return;}
+          while(Drag.cur){if(await DocEnd.race(sleep(50))===GONE) return;if(!same()){searchChanged();return;}}
           if(pages.some(changed)){
             if(!pass&&App.pages.length===base.length&&App.pages.every((p,i)=>JSON.stringify(p)===base[i])) continue;
             again();return;
