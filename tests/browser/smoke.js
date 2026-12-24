@@ -903,13 +903,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fnd('grew twenty percent');await wFnd(300);
   await SHOT(pFnd,'shot-find-across-edit-1400.png');await shotsFnd('find-across-edit');
   /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
-  await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
+  await eFnd(async()=>{__f.History.push('x');await __f.Redact.markHits();});/* v1.9.1 fix round 8: marking reads the page's glyphs first, so it is awaited (here and below) */
   const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
   ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
   await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
   /* a hit that ends inside the edit: the PDF part becomes a black box, the edit keeps what wasn't marked */
   const hF7=(await fnd('wen')).filter(h=>h.pg===0);
-  await eFnd(()=>{__f.Redact.markHits();});
+  await eFnd(async()=>{await __f.Redact.markHits();});
   const preF7=await eFnd(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {o:[o.x,o.y,o.w,o.h,o.text,o.pad],tq:__f.textQuads(o,0,3),mk:p.objs.filter(x=>x.type==='redact').map(m=>({ot:m.ot,x:m.x,y:m.y,w:m.w,h:m.h,q:m.q}))};});
   await eFnd(()=>{__f.Redact.apply();});await pFnd.waitForSelector('.dlg footer .btn.danger');await pFnd.click('.dlg footer .btn.danger');
   await pFnd.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await wFnd(600);
@@ -993,7 +993,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* marked words in a text box */
   const idA=await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp1',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;});
   const hG3=await fnd2('alpha');
-  await eFnd2(()=>{__f.History.push('Mark for redaction');__f.Redact.markHits();});
+  await eFnd2(async()=>{__f.History.push('Mark for redaction');await __f.Redact.markHits();});
   const mG=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.ot));
   ok('Find finds the same word twice in a text box, and marks both by their characters',hG3.length===2&&hG3.every(h=>h.pg===0&&h.o===1)&&mG.length===2&&mG.every(t=>t&&t[0]===idA&&t[3]==='alpha'),[hG3,mG]);
   await eFnd2(()=>{__f.Find.close();__f.Pages.duplicate([__f.App.pages[0]]);});
@@ -1021,7 +1021,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const mkG=async(hand,pad=0,txt='alpha bravo alpha charlie',small=false)=>{
     await eFnd2(a=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:a.txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;if(a.small){t.auto=false;t.w=3;t.h=__f.layoutText(t).H;}__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},{txt,small});
     await fnd2('alpha');
-    await eFnd2(([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+    await eFnd2(async([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');await f.Redact.markHits();f.Find.close();
       const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
       const x1=Math.max(...xs);p.objs.push({id:'hm10',type:'redact',x:small?x1-4:x0-pad,y:y0,w:small?4:x1-x0+2*pad,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},[hand,pad,small]);
     const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
@@ -15000,16 +15000,15 @@ print(json.dumps(out))
     ok('R1 r5: Find of '+what+' inside a left-to-right run: the found text is gone from the saved file in either order, the page is not a picture, and the Latin words stay',
       m.n===1&&m.marks.length===1&&!m.marks[0].an&&m.items.length===1&&m.items[0].dir==='ltr'&&!s.pic&&!J.includes(v98rJ(word))&&!J.includes(v98rJ(v98rRev(word)))&&(!/^\d+$/.test(word)||!/\d/.test(J))&&stay.every(w=>J.includes(w)),[m,s.pic,t]);/* a number: not one digit of it stays */
   }
-  /* guard: a Latin hit keeps Find's estimate, in a line with no right-to-left text and, outside the stretch, in one that holds Hebrew */
-  for(const [file,words,where] of [[L.g.file,['meeting','2041'],'in a line with no right-to-left text'],[L.a.file,['Levi','behalf'],'outside the stretch in a line that holds Hebrew']]){
-    const q=await v98rOpen(file);
-    for(const word of words){
-      await q.evaluate(()=>{const p=__f.App.pages[0];p.objs=p.objs.filter(o=>o.type!=='redact');__f.objsChanged(p);});
-      const m=await v98rFind(q,word);
-      ok('R1 r5 guard: '+where+' the mark of '+word+' is Find’s estimate, not a wider box',
-        m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+  /* guard: a Latin hit is marked where its word is drawn, in a line with no right-to-left text and, outside the stretch, in one that holds Hebrew (v1.9.1 fix round 8: the mark is the drawn extent, not Find's estimate) */
+  for(const [key,file,cases,where] of [['g',L.g.file,[['meeting',['next','planned']],['2041',['of','library']]],'in a line with no right-to-left text'],['a',L.a.file,[['Levi',['David']],['behalf',['company']]],'outside the stretch in a line that holds Hebrew']]){
+    for(const [word,near2] of cases){
+      const q=await v98rOpen(file),m=await v98rFind(q,word),s=await v98rSave(q,'out-guard-'+word+'.pdf'),J=v98rJ(v98rText(s.f));
+      await q.close();
+      const [x0,x1]=L[key].ext[word];
+      ok('R1 r5 guard: '+where+' the mark of '+word+' covers its drawn extent, the word goes and the words beside it stay',
+        m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!s.pic&&!J.includes(word)&&near2.every(w=>J.includes(w)),[m,L[key].ext[word],s.pic,J]);
     }
-    await q.close();
   }
   /* R3: a hit that runs from the PDF's right-to-left run into Folio's own edit of the line below */
   {
@@ -15024,7 +15023,7 @@ print(json.dumps(out))
     const m=await v98rFind(q,query),run=m.items.find(r=>r.s.includes('2030')),s=await v98rSave(q,'out-own.pdf'),J=v98rJ(v98rText(s.f));
     await q.close();
     ok('R3 r5: a hit from 2030 into an edited line: the PDF part’s mark spans the whole right-to-left run, and 2030 is gone from the saved file',
-      query.startsWith('2030')&&m.n===1&&m.hits[0].mq&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
+      query.startsWith('2030')&&m.n===1&&!!run&&m.marks.some(o=>Math.abs(o.x-run.x)<=1&&Math.abs(o.x+o.w-run.x-run.w)<=1)&&!s.pic&&!J.includes('2030'),[query,m,s.pic,J]);
   }
   /* R4: a WinAnsi font without ToUnicode given by an /Encoding dictionary (round 4's group W case a: a name over forty dots) */
   for(const [key,V] of Object.entries(v98rI.enc)){
@@ -15125,10 +15124,9 @@ print(json.dumps(out))
   const [name,word]=v100rI.e.words,r=await v100rRun('e',name,'out-e.pdf');
   ok('R1 r7 guard: on a page whose < and > are all in a line without right-to-left text, Find of a Hebrew name takes its stretch alone: the name goes and the Latin words of its line stay',
     v100rLine(r)!==null&&v100rDone(r)&&r.J.includes('budget')&&r.J.includes('Present:'),r);
-  const q=await v100rOpen(v100rI.e.file),m=await v100rFind(q,word);
-  await q.close();
-  ok('R1 r7 guard: there a Latin word of the name’s line keeps Find’s estimate as its mark, not a wider box',
-    m.n===1&&m.marks.length===1&&!m.hits[0].mq&&Math.abs(m.marks[0].x-m.hits[0].x)<=0.1&&Math.abs(m.marks[0].w-m.hits[0].w)<=0.1,m);
+  const m=await v100rRun('e',word,'out-e2.pdf'),[x0,x1]=v100rI.e.ext;
+  ok('R1 r7 guard: there a Latin word of the name’s line is marked where it is drawn, not a wider box, the word goes and its neighbours stay',
+    m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!m.pic&&!m.J.includes('budget')&&m.J.includes('schedule')&&m.J.includes('about'),[m,v100rI.e.ext]);
   }
   /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch’s front, which the box must reach across (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
   for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){
@@ -15143,6 +15141,192 @@ print(json.dumps(out))
       v100rLine(r)!==null&&v100rDone(r)&&!r.J.includes(left)&&!r.J.includes(v100rRev(left)),r);
   }
   fs.rmSync(v100rD,{recursive:true,force:true});
+  }
+  /* ----- v1.9.1 fix round 8, group R: redaction (Find's marks are placed from the page's own glyphs) ----- */
+  {
+  const v101rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r8r-fx-')),v101rChk=path.join(__dirname,'mk_r3r.py'),v101rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r8r.py'),'make',v101rD],{stdio:['ignore','pipe','pipe']});
+  PYX([path.join(__dirname,'mk_r7r.py'),'make',v101rD],{stdio:['ignore','pipe','pipe']});
+  const v101rI=JSON.parse(fs.readFileSync(path.join(v101rD,'r8r.json'),'utf8')),v101rI7=JSON.parse(fs.readFileSync(path.join(v101rD,'r7r.json'),'utf8'));
+  const v101rText=f=>JSON.parse(PYX([v101rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');
+  const v101rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v101rRev=w=>[...w].reverse().join('');
+  /* gone in either order; a number: not one digit of the file's text stays */
+  const v101rGone=(J,w)=>/^[\d-]+$/.test(w)?!/\d/.test(J):!J.includes(v101rJ(w))&&!J.includes(v101rJ(v101rRev(w)));
+  const v101rOpen=async(file,pages=1)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v101rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v101rD,file));await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});return q;
+  };
+  /* Find the text (a string, or {pointed}: the page's word that is it without its points) and mark its hits */
+  const v101rMark=(q,t)=>q.evaluate(async t=>{const f=__f,F=f.Find;F.open();
+    if(t.pointed){const D=await F.pageData(f.App.pages[0]),bare=w=>w.normalize('NFD').replace(/\p{Mn}/gu,'');t=D.T.s.split(' ').find(w=>bare(w)===t.pointed||bare(w)===[...t.pointed].reverse().join(''))||'?';}
+    F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    const n=F.hits.length;f.History.push('Mark for redaction');await f.Redact.markHits();F.close();
+    const M=f.App.pages.flatMap(p=>p.objs.filter(x=>x.type==='redact'));
+    return {t,n,marks:M.length,boxes:M.map(o=>[o.x,o.x+o.w])};},t);
+  /* a fresh copy: Find, mark, Apply, Download; then what pdfium reads */
+  const v101rRun=async(file,word,out,pages)=>{
+    const q=await v101rOpen(file,pages),m=await v101rMark(q,word);
+    await q.evaluate(()=>{__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v101rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    const pic=await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent)));
+    await q.close();
+    return {...m,pic,J:v101rJ(v101rText(f))};
+  };
+  /* (a) docs.6: a line proportioned unlike the canvas font */
+  for(const key of ['carlito','dejavu']){
+    const r=await v101rRun('r8r-num-'+key+'.pdf','482-91-5533','out-num-'+key+'.pdf');
+    ok('R r8 (a, '+key+'): Find of a number after a capitals label removes every digit of it, the label and the word after it stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'482-91-5533')&&r.J.includes('NUMBER:')&&r.J.includes('(applicant)'),r);
+    const l=await v101rRun('r8r-li-'+key+'.pdf','Li','out-li-'+key+'.pdf');
+    ok('R r8 (a, '+key+'): Find of a two-letter name after a long capitals label removes it, the surname stays, the page is not a picture',
+      l.n===1&&l.marks===1&&!l.pic&&v101rGone(l.J,'Li')&&l.J.includes('Wei'),l);
+  }
+  /* (b) spacing operators, a form with a /Matrix, a turned line: the TJ, Tc and turned rows pass at c2d3960 by the luck of its estimate (regression rows) */
+  for(const [key,[word,before,after]] of Object.entries(v101rI.spacing).filter(([k])=>k!=='formbox')){
+    const r=await v101rRun('r8r-space.pdf',word,'out-space-'+key+'.pdf');
+    if(key==='form'){
+      /* a form XObject that a mark touches makes the page a picture (its content can't be rewritten): the mark's box must cover the word's drawn extent */
+      const [x0,x1]=v101rI.spacing.formbox;
+      ok('R r8 (b, form): Find of a word in a form with a /Matrix marks its drawn extent (the page becomes a picture, as a mark on a form does) and it is gone from the saved file',
+        r.n===1&&r.marks===1&&r.boxes.length===1&&Math.abs(r.boxes[0][0]-x0)<=0.6&&Math.abs(r.boxes[0][1]-x1)<=0.6&&v101rGone(r.J,word),[r,v101rI.spacing.formbox]);
+    }else ok('R r8 (b, '+key+'): Find of a word in the middle of a line removes it, its neighbours stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes(before)&&r.J.includes(after),r);
+  }
+  /* (c) PDF.js 3.11's own pen: a run's width and places are wrong (the stand-in, mode 5, has no such quirks to pin the neighbours to) */
+  {
+    const r=await v101rRun('r8r-shy.pdf','48291553','out-shy.pdf');
+    ok('R r8 (c): soft hyphens (PDF.js leaves them out of the run’s width): Find of the number after them removes it, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'48291553')&&(!PDFJS3||r.J.includes('number')),r);/* every letter is followed by a soft hyphen, so the run's width ends far short of its glyphs */
+    const n=await v101rRun('r8r-nfd.pdf','482915','out-nfd.pdf');
+    ok('R r8 (c): a ToUnicode with decomposed letters (PDF.js gives them no width): Find of the number after them removes it, the page is not a picture',
+      n.n===1&&n.marks===1&&!n.pic&&v101rGone(n.J,'482915')&&(!PDFJS3||n.J.includes('num')),n);
+    const t=await v101rRun('r8r-tw2.pdf','Quill','out-tw2.pdf');
+    ok('R r8 (c): Tw on a two-byte space (only PDF.js’s text adds it): Find of a word near the line’s end removes it, the words beside it stay, the page is not a picture',
+      t.n===1&&t.marks===1&&!t.pic&&v101rGone(t.J,'Quill')&&(!PDFJS3||(t.J.includes('Margaret')&&t.J.includes('today'))),t);
+    const h=await v101rRun('r8r-ptd.pdf',{pointed:'בני'},'out-ptd.pdf'),J=h.J.normalize('NFD').replace(/\p{Mn}/gu,'');
+    ok('R r8 (c): pointed Hebrew (letter and point glyphs, which PDF.js takes for marks without width): Find of a name removes it from the saved file, the page is not a picture',
+      h.n===1&&h.marks===1&&!h.pic&&!J.includes('בני')&&!J.includes('ינב'),h);
+  }
+  /* (d) docs.7: the ends of a right-to-left stretch */
+  {
+    const r=await v101rRun('r8r-two.pdf',v101rI.gan,'out-two.pdf');
+    ok('R r8 (d): Find of a two-letter word at a right-to-left stretch’s end after a capitals label removes it, the Latin words stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,v101rI.gan)&&r.J.includes('MEMORANDUM')&&r.J.includes('fill'),r);
+    const e=await v101rRun('r8r-emp.pdf','482915','out-emp.pdf');
+    ok('R r8 (d): Find of a number beside a Hebrew name in a left-to-right line removes every digit, the Latin words stay, the page is not a picture',
+      e.n===1&&e.marks===1&&!e.pic&&v101rGone(e.J,'482915')&&e.J.includes('EMPLOYEE')&&e.J.includes('sign'),e);
+  }
+  /* (e) round 7's address line: the '<' and '>' PDF.js drops no longer widen the mark to the whole line */
+  {
+    const word=v101rI7.a.words[0],r=await v101rRun(v101rI7.a.file,word,'out-addr.pdf');
+    ok('R r8 (e): Find of a Hebrew name after two addresses in angle brackets removes it, the other address and the Latin name beside it stay, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('a@x.org')&&r.J.includes('Ruth'),r);
+  }
+  /* (f) the punctuation of the Latin words beside a right-to-left stretch stays (passes at c2d3960, whose stretch rule kept it; fails with the gap's trim off) */
+  {
+    const word='דוד',r=await v101rRun('r8r-report.pdf',word,'out-report.pdf');
+    ok('R r8 (f): Find of a Hebrew name between a Latin name’s comma and the word and removes it; the comma of the Latin name and the word after stay',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('Cohen,')&&r.J.includes('and'),r);
+  }
+  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line (the mixed line passes at
+     c2d3960 by luck) */
+  for(const word of ['Zo','Vq']){
+    const r=await v101rRun('r8r-cut.pdf',word,'out-cut-'+word+'.pdf');
+    ok('R r8 (g): after a bad operator, Find of '+word+(word==='Vq'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('before'),r);
+  }
+  /* (h) the document goes while Mark for redaction waits: every wait ends with it (a document's close is refused while the marks are placed, so it is parked, which emits 'reset' as a close does) */
+  {
+    const q=await v101rOpen(v101rI7.e.file),name=v101rI7.e.words[0];
+    const r=await q.evaluate(async t=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='plan';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;let held=0;
+      P.getOperatorList=function(){held++;return new Promise(()=>{});};
+      try{
+        const t0=[...document.querySelectorAll('.toast')];
+        F.inp.value=t;F.inp.dispatchEvent(new Event('input'));const mk=f.Redact.markHits();
+        for(let k=0;k<100&&!held;k++) await wait(50);await wait(100);
+        const mid=f.Redact.marking;await f.Docs.park();await Promise.race([mk,wait(3000)]);await wait(300);
+        return {held,mid,after:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy'),marks:p.objs.filter(x=>x.type==='redact').length,
+          toasts:[...document.querySelectorAll('.toast')].filter(x=>!t0.includes(x)).map(x=>x.textContent)};
+      }finally{P.getOperatorList=g0;}
+    },name);
+    ok('R r8 (h): the document goes while Mark for redaction waits for an operator list: the button is free again, no marks, no message, and nothing stays busy',
+      r.held>0&&r.mid===true&&r.after===false&&!r.busy&&r.marks===0&&!r.toasts.length,r);
+    await q.close();
+  }
+  /* (h) the document changes while the marks are placed: nothing is marked, and the status line says to mark again */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='NUMBER';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;let n=0,release=null;
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return ++n===3?new Promise(res=>{release=()=>res(got);}):got;};
+      try{
+        const mk=f.Redact.markHits();for(let k=0;k<200&&!release;k++) await wait(50);
+        const during=document.querySelector('#status').textContent;f.objsChanged(p);if(release) release();await mk;/* no release: nothing waited on an operator list, and the row fails */
+        return {during,status:document.querySelector('#status').textContent,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),marking:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy')};
+      }finally{P.getOperatorList=g0;}});
+    ok('R r8 (h): the status line shows the page being placed; a change meanwhile stops it with no marks and the message to mark again',
+      r.during==='Placing the marks: page 3 of 6'&&r.status==='The document changed. Mark the results again.'&&r.marks===0&&r.marking===false&&!r.busy,r);
+    await q.close();
+  }
+  /* (i) no operator list of a live document's page is read */
+  {
+    const q=await v101rOpen('r8r-report.pdf');
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],wait=ms=>new Promise(r=>setTimeout(r,ms));
+      const m=await f.TextModel.get(p),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList,live=[...f.App.sources.values()].map(s=>s.pdf._transport),calls=[];
+      P.getOperatorList=function(...a){calls.push(live.includes(this._transport));return g0.apply(this,a);};
+      try{F.open();F.inp.value='others';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);await f.Redact.markHits();F.close();
+        return {marks:p.objs.filter(x=>x.type==='redact').length,all:calls.length,live:calls.filter(Boolean).length};
+      }finally{P.getOperatorList=g0;}});
+    ok('R r8 (i): Find and Mark for redaction on a line with Hebrew read no operator list of the open document (only of their own copy)',r.marks===1&&r.all>0&&r.live===0,r);
+    await q.close();
+    const q2=await v101rOpen('r8r-pics.pdf',16);
+    const s=await q2.evaluate(async()=>{const f=__f,F=f.Find,wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.open();F.inp.value='Kestrel';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);await f.Redact.markHits();F.close();await wait(800);
+      const src=[...f.App.sources.values()][0],task=pdfjsLib.getDocument({data:src.bytes.slice(),worker:f.pdfWorker(),isEvalSupported:false}),copy=await task.promise,got=[];
+      let names=0;
+      for(let i=10;i<=16;i++){
+        const ol=await (await copy.getPage(i)).getOperatorList(),live=await src.pdf.getPage(i);
+        ol.fnArray.forEach((fn,k)=>{if(fn===pdfjsLib.OPS.paintImageXObject){const n=ol.argsArray[k][0];names++;if(live.objs.has(n)) got.push(i);}});
+      }
+      await task.destroy();
+      return {marks:f.App.pages.filter(p=>p.objs.some(x=>x.type==='redact')).length,names,got};});
+    ok('R r8 (i): after Mark for redaction on picture pages, no picture of the pages away from the view is decoded in the open document',s.marks===16&&s.names===7&&!s.got.length,s);
+    await q2.close();
+  }
+  /* (j) more pages with hits than Find keeps (Find.KEEP): every page's marks are placed */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{window.__v101rKeep=__f.Find.KEEP;__f.Find.KEEP=3;});
+    const m=await v101rMark(q,'482-91-5533');
+    await q.evaluate(()=>{__f.Find.KEEP=window.__v101rKeep;__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v101rD,'out-many.pdf');await d.saveAs(f);await q.waitForTimeout(500);
+    const J=v101rJ(v101rText(f));
+    await q.close();
+    ok('R r8 (j): with Find.KEEP at 3, a six-page file with a number on every page: every number is gone from the saved file',m.n===6&&m.marks===6&&v101rGone(J,'482-91-5533')&&J.includes('(applicant)'),[m,J]);
+  }
+  /* a capped search (Find.CAP) holds only the first hits of its last page: they are marked, and nothing says the document changed (passes at c2d3960) */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,cap=F.CAP,wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.CAP=3;
+      try{F.open();F.inp.value='a';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+        const n=F.hits.length,capped=F.capped,perPage=F.hits.filter(h=>h.p===f.App.pages[0]).length;f.History.push('Mark for redaction');await f.Redact.markHits();
+        return {n,capped,perPage,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),status:document.querySelector('#status').textContent};
+      }finally{F.CAP=cap;F.close();}});
+    ok('R r8 (j): a capped search that stops inside a page marks the hits it lists',r.capped&&r.n===3&&r.perPage===3&&r.marks===3&&!/document changed/.test(r.status),r);
+    await q.close();
+  }
+  fs.rmSync(v101rD,{recursive:true,force:true});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

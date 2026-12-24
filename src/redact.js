@@ -220,27 +220,6 @@ function rtlAnchor(it,c0,c1,text){
   const a=it.ang*Math.PI/180,c=Math.cos(a),s=Math.sin(a),P=(x,y)=>[x*c-y*s,x*s+y*c],rd=v=>Math.round(v*100)/100;
   return {b:[...P(it.ux,it.uy),...P(it.ux+it.w,it.uy)].map(rd),r,n:L.length};
 }
-/* The right-to-left stretches of a left-to-right item's str, as [u, v] ranges. PDF.js gives an item with under 30% right-to-left characters dir 'ltr' but
-   still reverses each right-to-left stretch into logical order, so a position inside one isn't where it is drawn; a stretch as a whole is. A stretch is a
-   run of characters that are no left-to-right letters (punctuation, spaces and digits included) holding a right-to-left character. It ends at its last
-   letter, digit or mark, or at later punctuation that PDF.js types right to left (R, AL or AN: the Arabic question mark and semicolon, the Hebrew geresh
-   and maqaf; not the Arabic comma): that is reversed with the stretch, so it ends the str but is drawn at the stretch's left. PDF.js also moves some of
-   the punctuation and spaces that follow a stretch to its front (its bidi's N1 step reads types[end+1] for the character after the next strong one, so a
-   one-letter Latin word there, 'a' or 'I', turns them right to left), and they are drawn after the stretch, so the start keeps them: all the leading
-   punctuation at the item's start; elsewhere everything after the first space of it (what comes before that space, the comma of 'Cohen,' or the colon of
-   'Name:', belongs to the Latin word); with no space there, the first letter or digit. Gap: a lead without a space leaves all the moved characters out;
-   one whose first space was itself moved ('Gal(' or 'Cohen,' glued to the name) leaves that space out. Exception: PDF.js's bidi also removes every '<'
-   and '>' from a str that holds right-to-left text, while the item's width still counts them, so no position in such a str is where it is drawn, not even
-   a stretch's ends; pageHits then marks the whole run (Find.lostBrackets). */
-function rtlStretches(str){
-  const out=[];
-  for(const m of String(str??'').matchAll(/(?:[^\p{L}]|(?=[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L})+/gu)){
-    if(!RTL_RE.test(m[0])) continue;
-    const lead=m[0].match(/^[^\p{L}\p{N}]*/u)[0],k=lead.search(/\s/),u=m.index?m.index+(k<0?lead.length:k+1):0,v=m.index+m[0].length-m[0].match(/[^\p{L}\p{N}\p{M}\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0600-\u0605\u0608\u060B\u060D\u061B\u061C\u061E\u061F\u066B-\u066D\u06D4\u06DD\u06FD\u06FE\u0700-\u070F\u07F6-\u07F9\u07FE\u07FF\u0830-\u083E\u085E\u0888\u0890\u0891\uFBB2-\uFBD2\uFD3E-\uFD4F\uFD90\uFD91\uFDC8-\uFDCF\uFDFC-\uFDFF\uFEFF]*$/u)[0].length;
-    if(u<v) out.push([u,v]);
-  }
-  return out;
-}
 /* The glyphs of a found text, by their own decoded text. G: the glyphs on the mark's line, {p (origin along the line), gw (width), em, str (decoded: null,
    or U+FFFD, when the font can't say)}; span: [lo, hi], the item's extent along the line; an: the anchor; txt: the hit's text; norm: PDF.js's
    normalizeUnicode (null: none). Only right-to-left letters are read: a glyph of dots, a rule, hyphens or digits adds nothing. Returns the indices into G
@@ -276,6 +255,329 @@ function rtlPick(G,span,an,txt,norm){
   return [...out].sort((a,b)=>a-b);
 }
 /* ===== end of right-to-left anchors ===== */
+/* ===== Exact text positions (pure, unit-tested) =====
+   Where each glyph of a page is really drawn, matched to PDF.js's text runs, so a Find mark can be placed from the glyphs instead of uAt's estimate.
+   opGlyphs walks the operator list with two pens: the drawn one (CanvasGraphics) and getTextContent's (buildTextContentItem), which differs from it
+   after Tw on a two-byte space, a TJ number with no glyph before it, a hyphen mapped to U+00AD, a nonspacing mark and a glyph outside the view.
+   exactRuns finds each text run by its origin on PDF.js's pen and confirms it by its text; exactBoxes then gives a run's boxes from the drawn places. */
+/* PDF.js 3.11's getCharUnicodeCategory, exactly: leftmost match, so whitespace only at the start, a nonspacing mark anywhere, a format character only at
+   the end */
+const EXACT_CAT=/^(\s)|(\p{Mn})|(\p{Cf})$/u;
+const exactLatin=c=>/^\p{L}$/u.test(c)&&!RTL_RE.test(c);
+/* Every glyph of an operator list in drawing order: {u (its unicode), x, y (the drawn origin in user space, rise included), ax, ay (its own advance,
+   without Tc, Tw or TJ), tx, ty, tx1, ty1 (where getTextContent's pen starts and ends it), ws, cf, mn, out (that pen's flags), bad}.
+   fontOf(loadedName): {fontMatrix, vertical, isType3Font} or null. view: the PDF.js page's view. A soft mask's form is left out (getTextContent never
+   reads it). Invisible Type3 text moves the pen and takes the rise (as the spec, the text layer and the writer do, not canvas.js). */
+function opGlyphs(fnArray,argsArray,OPS,fontOf,view){
+  const mul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];
+  const mat=a=>a&&a.length===6?a:a?.[0];/* PDF.js 5 passes one array */
+  const I=[1,0,0,1,0,0],out=[],stack=[];
+  /* x, y, lx, ly: the text position and line start; tx: getTextContent's x */
+  let s={ctm:I,Tm:I,x:0,y:0,lx:0,ly:0,tx:0,Tc:0,Tw:0,Th:1,TL:0,Ts:0,font:null,size:0};
+  const save=()=>stack.push({...s}),restore=()=>{if(stack.length) s=stack.pop();};
+  const setFont=(name,size)=>{s.font=fontOf(name)||null;s.size=size;};
+  const move=(x,y)=>{s.x=s.lx+=x;s.y=s.ly+=y;s.tx=s.x;};
+  const showText=glyphs=>{
+    const f=s.font,dir=s.size<0?-1:1,size=Math.abs(s.size),Th=s.Th*dir,m=mul(s.ctm,s.Tm);
+    const fm=f?.fontMatrix||[0.001,0,0,0.001,0,0],t3=!!f?.isType3Font;
+    const badFont=!f||!!f.vertical||!(Math.abs(m[0]*m[3]-m[1]*m[2])>1e-12)||!(Math.abs(fm[0])>0);
+    const at=(px,py)=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]];
+    let X=0,owner=false;/* X: the drawn advance, as canvas.js's x; owner: a nonzero TJ number now is the spacing of the glyph before it */
+    for(let i=0;i<glyphs.length;i++){
+      const g=glyphs[i];
+      if(typeof g==='number'){
+        X+=-g*size/1000;
+        if(g!==0){if(!owner) s.tx+=(s.Tc-g*s.size/1000)*s.Th;owner=false;}
+        continue;
+      }
+      const adv=(t3?g.width*fm[0]+fm[4]:g.width*fm[0])*size,y=s.y+s.Ts,[x0,y0]=at(s.x+Th*X,y),ex=adv*Th;
+      /* getTextContent's pen: the spacing of the TJ number after the glyph goes with it */
+      let extra=0;
+      for(let k=i+1;k<glyphs.length&&typeof glyphs[k]==='number';k++) if(glyphs[k]!==0){extra=-glyphs[k]*s.size/1000;break;}
+      owner=true;
+      const c=String(g.unicode??'').match(EXACT_CAT),ws=!!c?.[1],mn=!!c?.[2],cf=!!c?.[3],dim=g.width*fm[0]*s.size;
+      const [tx,ty]=at(s.tx,y);
+      let tx1=tx,ty1=ty,isOut=false;
+      if(!cf){
+        const Tc=s.Tc+extra;
+        if(ws) s.tx+=(Tc+dim+s.Tw)*s.Th;
+        else if(!mn&&(tx+dim<view[0]||tx>view[2]||ty<view[1]||ty>view[3])){isOut=true;s.tx+=dim*s.Th;}
+        else{
+          const d=mn?0:dim*s.Th;
+          [tx1,ty1]=at(s.tx+d,y);
+          s.tx+=d+Tc*s.Th;
+        }
+      }
+      const ax=m[0]*ex,ay=m[1]*ex;
+      out.push({u:g.unicode,x:x0,y:y0,ax,ay,tx,ty,tx1,ty1,ws,cf,mn,out:isOut,bad:badFont||![x0,y0,ax,ay,tx,ty,tx1,ty1].every(Number.isFinite)});
+      X+=adv+(s.Tc+(g.isSpace?s.Tw:0))*dir;
+    }
+    s.x+=X*Th;
+  };
+  let mask=0;/* depth inside a soft mask's group */
+  for(let i=0;i<fnArray.length;i++){
+    const fn=fnArray[i],a=argsArray[i];
+    if(mask){
+      if(fn===OPS.beginGroup) mask++;
+      else if(fn===OPS.endGroup) mask--;
+      continue;
+    }
+    switch(fn){
+      case OPS.save: save();break;
+      case OPS.restore: restore();break;
+      case OPS.transform: s.ctm=mul(s.ctm,mat(a));break;
+      case OPS.paintFormXObjectBegin: save();if(a?.[0]?.length===6) s.ctm=mul(s.ctm,a[0]);break;
+      case OPS.paintFormXObjectEnd: restore();break;
+      case OPS.beginGroup: if(a?.[0]?.smask) mask=1; else save();break;
+      case OPS.endGroup: restore();break;
+      case OPS.setGState: for(const [k,v] of a[0]) if(k==='Font') setFont(v[0],v[1]); break;
+      case OPS.beginText: s.Tm=I;s.x=s.y=s.lx=s.ly=s.tx=0;break;
+      case OPS.setCharSpacing: s.Tc=a[0];break;
+      case OPS.setWordSpacing: s.Tw=a[0];break;
+      case OPS.setHScale: s.Th=a[0]/100;break;
+      case OPS.setLeading: s.TL=a[0];break;
+      case OPS.setTextRise: s.Ts=a[0];break;
+      case OPS.setFont: setFont(a[0],a[1]);break;
+      case OPS.moveText: move(a[0],a[1]);break;
+      case OPS.setLeadingMoveText: s.TL=-a[1];move(a[0],a[1]);break;
+      case OPS.setTextMatrix: s.Tm=Array.from(mat(a));s.x=s.y=s.lx=s.ly=s.tx=0;break;
+      case OPS.nextLine: move(0,-s.TL);break;
+      case OPS.showText: showText(a[0]);break;
+    }
+  }
+  return out;
+}
+/* The glyphs of each of getTextContent's text items (items: {str, transform, width, dir}; norm: PDF.js's normalizeUnicode), per item index, or null:
+   {mode:'ltr', at: the glyph index of each code unit of str (-1 for whitespace)}
+   {mode:'mix', at: the same for the Latin letters only, gaps: [{lo, hi (the str range between two Latin letters, or before the first, after the last),
+     ids: every glyph drawn there, spaces and '<', '>' included}]}
+   {mode:'rtl', ids: the run's glyphs, spaces included}
+   A run is found by the glyph PDF.js's pen starts at its origin, confirmed by its text: in order in a run without right-to-left text; in a mixed run
+   the Latin letters in order and each gap as a multiset; in a right-to-left run a multiset ('<' and '>', which its bidi drops, aside). Positions
+   are only checked on PDF.js's own pen: where the drawn ones differ, PDF.js is wrong. */
+function exactRuns(items,glyphs,norm){
+  const st=[],index=new Map();/* st: one entry per visible character of the glyphs getTextContent keeps; index: by a glyph's rounded start on its pen */
+  glyphs.forEach((g,gi)=>{
+    if(g.ws||g.cf||g.out) return;
+    let first=true;
+    for(const c of norm(String(g.u??''))){
+      if(/\s/.test(c)) continue;
+      if(first){
+        const key=Math.round(g.tx)+','+Math.round(g.ty);
+        if(!index.has(key)) index.set(key,[]);
+        index.get(key).push(st.length);
+        first=false;
+      }
+      st.push({c,gi});
+    }
+  });
+  const near=(x,y)=>{
+    const out=[];
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(const k of index.get((Math.round(x)+i)+','+(Math.round(y)+j))||[]){
+      const g=glyphs[st[k].gi];
+      if(Math.abs(g.tx-x)<0.05&&Math.abs(g.ty-y)<0.05) out.push(k);
+    }
+    return out.sort((a,b)=>a-b);
+  };
+  const tryAt=(R,str,S,p,dirRtl,special)=>{
+    const drop=c=>special&&(c==='<'||c==='>'),need=[];
+    for(const s of S) for(const c of s.c) if(!drop(c)) need.push(c);
+    const along=(x,y)=>(x-R.ox)*R.dx+(y-R.oy)*R.dy,off=g=>Math.abs((g.tx-R.ox)*R.dy-(g.ty-R.oy)*R.dx)>0.5*R.size,eps=0.05+1e-4*R.w;
+    let q=p,n=0;
+    while(q<st.length&&n<need.length){
+      const c=st[q].c,g=glyphs[st[q].gi];
+      if(!special&&c!==need[n]) return null;
+      if(!g.mn&&off(g)) return null;/* PDF.js glues a nonspacing mark drawn anywhere to the run */
+      if(!drop(c)) n++;
+      q++;
+    }
+    if(n<need.length||q===p) return null;
+    /* brackets after the last character that still lie in the run */
+    while(q<st.length&&drop(st[q].c)){
+      const g=glyphs[st[q].gi];
+      if(off(g)||along(g.tx1,g.ty1)>R.w+eps||along(g.tx,g.ty)<-eps) break;
+      q++;
+    }
+    const E=st.slice(p,q);
+    if(E.some(e=>glyphs[e.gi].bad)) return null;
+    let last=null;
+    for(let k=E.length-1;k>=0&&!last;k--) if(!glyphs[E[k].gi].mn) last=glyphs[E[k].gi];
+    if(last){/* a run of nonspacing marks only (pointed letters) has no width to check */
+      const end=along(last.tx1,last.ty1);
+      if(end>R.w+eps||end<R.w-0.6*R.size-eps) return null;
+    }
+    const sorted=a=>a.slice().sort().join(''),first=E[0].gi,fin=E[E.length-1].gi;
+    const range=(a,b)=>{const o=[];for(let i=a;i<=b;i++) o.push(i);return o;};
+    if(special&&sorted(E.filter(e=>!drop(e.c)).map(e=>e.c))!==sorted(need)) return null;
+    if(dirRtl) return {q,res:{mode:'rtl',ids:range(first,fin)}};
+    const at=new Array(str.length).fill(-1),put=(s,gi)=>{for(let i=0;i<s.len;i++) at[s.ci+i]=gi;};
+    if(!special){
+      let k=p;
+      for(const s of S){put(s,st[k].gi);k+=[...s.c].length;}
+      return {q,res:{mode:'ltr',at}};
+    }
+    const latin=S.filter(s=>exactLatin(s.c)),lg=E.filter(e=>exactLatin(e.c));
+    if(latin.map(s=>s.c).join('')!==lg.map(e=>e.c).join('')) return null;
+    latin.forEach((s,k)=>put(s,lg[k].gi));
+    const eg=[[]],sg=[[]];
+    for(const e of E){if(exactLatin(e.c)) eg.push([]);else if(!drop(e.c)) eg[eg.length-1].push(e);}
+    for(const s of S){if(exactLatin(s.c)) sg.push([]);else if(!drop(s.c)) sg[sg.length-1].push(s.c);}
+    const gaps=[];
+    for(let k=0;k<sg.length;k++){
+      if(sorted(sg[k])!==sorted(eg[k].map(e=>e.c))) return null;
+      const ids=new Set(range(k?lg[k-1].gi+1:first,k<latin.length?lg[k].gi-1:fin));
+      for(const e of eg[k]) ids.add(e.gi);/* a glyph of a Latin letter and punctuation together */
+      gaps.push({lo:k?latin[k-1].ci+latin[k-1].len:0,hi:k<latin.length?latin[k].ci:str.length,ids:[...ids].sort((a,b)=>a-b)});
+    }
+    return {q,res:{mode:'mix',at,gaps}};
+  };
+  const res=new Array(items.length).fill(null);
+  let p=0;/* where the previous match ended */
+  items.forEach((it,i)=>{
+    if(!it.str||!it.transform) return;
+    const S=[];
+    for(let j=0;j<it.str.length;){
+      const c=String.fromCodePoint(it.str.codePointAt(j));
+      if(!/\s/.test(c)) S.push({c,ci:j,len:c.length});
+      j+=c.length;
+    }
+    if(!S.length) return;
+    const t=it.transform,L=Math.hypot(t[0],t[1])||1;
+    const R={ox:t[4],oy:t[5],dx:t[0]/L,dy:t[1]/L,size:Math.hypot(t[2],t[3])||L,w:Math.abs(it.width)||0};
+    const cand=near(R.ox,R.oy),dirRtl=it.dir==='rtl',special=dirRtl||RTL_RE.test(it.str);
+    for(const k of [...cand.filter(k=>k>=p),...cand.filter(k=>k<p)]){
+      const r=tryAt(R,it.str,S,k,dirRtl,special);
+      if(r){res[i]=r.res;p=Math.max(p,r.q);break;}
+    }
+  });
+  return res;
+}
+/* The boxes of a marking, from a page's exact data. items: the page model's items; E: {tc (the copy's text content), glyphs, runs}, or {} or a failed
+   one (every item then has no match); view: the page's view; norm: as exactRuns got it. All in the items' frame: u along the baseline, v (uy) across.
+   boxes(k, c0, c1): the boxes {u0, u1, uy} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
+   right-to-left text). span(k): [lo, hi], the extent of a right-to-left run or of a run without a match, else null. */
+function exactBoxes(items,E,view,norm){
+  const G=E?.glyphs||[],nf=norm||(s=>s),runs=new Map(),spans=new Map();
+  const run=k=>{
+    if(!runs.has(k)){const it=items[k],t=E?.tc?.items[it.idx];runs.set(k,t&&t.str===it.str&&E.runs[it.idx]||null);}
+    return runs.get(k);
+  };
+  const ocr=it=>it.font==='folio-ocr'||it.font==='folio-ocr-o';
+  /* a glyph's place in the frame of item it: {u0, u1, v} */
+  const place=(g,it)=>{
+    const [a,v]=rotVec(g.x-view[0],view[3]-g.y,-it.ang),[b]=rotVec(g.x+g.ax-view[0],view[3]-g.y-g.ay,-it.ang);
+    return {u0:Math.min(a,b),u1:Math.max(a,b),v};
+  };
+  const off=(v,it)=>Math.abs(v-it.uy)>0.35*it.size;
+  const box=(i,it)=>{const P=place(G[i],it);return {u0:P.u0,u1:P.u1,uy:off(P.v,it)?P.v:it.uy};};
+  const chars=i=>[...nf(String(G[i].u??''))].filter(c=>!/\s/.test(c));
+  /* a nonspacing-mark glyph to leave out of a run's extent: PDF.js glues such a glyph to a run from anywhere. A letter drawn with its point (Hebrew)
+     is such a glyph too, so one that holds a letter or a digit counts; on another baseline it gets a box of its own (stray) */
+  const bare=i=>G[i].mn&&chars(i).every(c=>!/[\p{L}\p{N}]/u.test(c));
+  const stray=(i,it)=>G[i].mn&&!bare(i)&&off(place(G[i],it).v,it);
+  const extent=(ids,it,lo,hi)=>{for(const i of ids){const P=place(G[i],it);lo=Math.min(lo,P.u0);hi=Math.max(hi,P.u1);}return [lo,hi];};
+  /* a right-to-left run: the union of the item's span and its glyphs' drawn extent, plus strays */
+  const union=(R,it)=>{
+    const ids=R.ids.filter(i=>!G[i].ws),many=ids.length>1;
+    const [lo,hi]=extent(ids.filter(i=>!many||!(bare(i)||stray(i,it))),it,it.ux,it.ux+it.w);
+    return {lo,hi,more:many?ids.filter(i=>stray(i,it)).map(i=>box(i,it)):[]};
+  };
+  /* a run without a match: along its baseline to 0.02 em short of the nearest run on the line at each side, or to the page's edge */
+  const stretch=k=>{
+    const it=items[k],tol=0.1*it.size,end=it.ux+it.w;
+    let lo=null,hi=null;
+    items.forEach((n,j)=>{
+      if(j===k||!/\S/.test(n.str)||Math.abs(((n.ang-it.ang)%360+540)%360-180)>1) return;
+      const P=rotVec(...rotVec(n.ux,n.uy,n.ang),-it.ang);/* its origin in this item's frame */
+      if(Math.abs(P[1]-it.uy)>0.35*Math.min(it.size,n.size)) return;
+      const a=P[0],b=a+n.w;
+      if(b<=it.ux+tol){if(lo===null||b>lo) lo=b;}
+      else if(a>=end-tol){if(hi===null||a<hi) hi=a;}
+    });
+    const W=view[2]-view[0],H=view[3]-view[1],us=[[0,0],[W,0],[0,H],[W,H]].map(c=>rotVec(c[0],c[1],-it.ang)[0]);
+    lo=lo===null?Math.min(...us):lo+0.02*it.size;
+    hi=hi===null?Math.max(...us):hi-0.02*it.size;
+    return [Math.min(lo,it.ux),Math.max(hi,end)];
+  };
+  const span=k=>{
+    if(!spans.has(k)){
+      const it=items[k],R=run(k);
+      let s=null;
+      if(!ocr(it)){
+        if(!R) s=stretch(k);
+        else if(R.mode==='rtl'){const U=union(R,it);s=[U.lo,U.hi];}
+      }
+      spans.set(k,s);
+    }
+    return spans.get(k);
+  };
+  /* The glyphs of a gap of a mixed run that a box covers: not spaces or bare marks, and at either end not the punctuation that belongs to a Latin word
+     beside it (the comma of 'Cohen,', the '(' of '(applicant'): punctuation or symbols the piece doesn't hold, joined to a Latin letter in drawing
+     order with no space and no gap over 0.15 em */
+  const gapGlyphs=(ids,it,text)=>{
+    const all=ids.filter(i=>!G[i].ws&&!bare(i));
+    const loose=i=>{const c=chars(i);return c.length>0&&c.every(x=>/^[\p{P}\p{S}]$/u.test(x)&&!RTL_RE.test(x)&&!text.includes(x));};
+    const joined=(i,step)=>{
+      let prev=i;
+      for(let j=i+step;G[j];j+=step){
+        if(G[j].ws) return false;
+        if(bare(j)) continue;
+        const a=place(G[prev],it),b=place(G[j],it);
+        if(Math.abs(a.v-b.v)>0.5*it.size||Math.max(a.u0,b.u0)-Math.min(a.u1,b.u1)>0.15*it.size) return false;
+        if(chars(j).some(exactLatin)) return true;
+        if(!loose(j)) return false;
+        prev=j;
+      }
+      return false;
+    };
+    let a=0,b=all.length;
+    while(a<b&&loose(all[a])&&joined(all[a],-1)) a++;
+    while(b>a&&loose(all[b-1])&&joined(all[b-1],1)) b--;
+    return a<b?all.slice(a,b):all;
+  };
+  const boxes=(k,c0,c1)=>{
+    const it=items[k];
+    if(ocr(it)) return RTL_RE.test(it.str)?[{u0:it.ux,u1:it.ux+it.w,uy:it.uy}]:null;
+    const R=run(k);
+    if(!R){const [lo,hi]=span(k);return [{u0:lo,u1:hi,uy:it.uy}];}
+    let out;
+    if(R.mode==='rtl'){const U=union(R,it);out=[{u0:U.lo,u1:U.hi,uy:it.uy},...U.more];}
+    else{
+      out=[...new Set(R.at.slice(c0,c1).filter(i=>i>=0))].map(i=>box(i,it));
+      for(const gap of R.gaps||[]){
+        const a=Math.max(c0,gap.lo),b=Math.min(c1,gap.hi);
+        if(a>=b||!/\S/.test(it.str.slice(a,b))) continue;/* the piece doesn't touch it */
+        const ids=gapGlyphs(gap.ids,it,it.str.slice(c0,c1)),on=ids.filter(i=>!stray(i,it));
+        out.push(...ids.filter(i=>stray(i,it)).map(i=>box(i,it)));
+        if(!on.length) continue;
+        let [u0,u1]=extent(on,it,Infinity,-Infinity);
+        if(u1-u0>0.04*it.size){u0+=0.02*it.size;u1-=0.02*it.size;}/* so the writer's word rule touches no neighbour */
+        out.push({u0,u1,uy:it.uy});
+      }
+    }
+    return out.sort((a,b)=>a.uy-b.uy||a.u0-b.u0);
+  };
+  return {boxes,span};
+}
+/* ===== end of exact text positions ===== */
+
+/* ===== Waiting with the document ===== */
+/* bus has no off: waits that must end with the document wait here. resetDoc and parking a document emit 'reset'. race(promise, ms) gives the promise's
+   value, GONE when the document went first, or LATE after ms (the promise's own error is thrown). */
+const GONE={gone:true},LATE={late:true};
+const DocEnd={
+  set:new Set(),
+  race(promise,ms){
+    return new Promise((res,rej)=>{
+      let t=0;
+      const end=()=>{clearTimeout(t);this.set.delete(gone);},gone=()=>{end();res(GONE);};
+      this.set.add(gone);
+      if(ms) t=setTimeout(()=>{end();res(LATE);},ms);
+      Promise.resolve(promise).then(v=>{end();res(v);},e=>{end();rej(e);});
+    });
+  }
+};
+bus.on('reset',()=>{for(const f of [...DocEnd.set]) f();});
 
 /* ===== Find bar (Ctrl+F) ===== */
 const Find={
@@ -379,72 +681,65 @@ const Find={
     this.keep(p.id,r);
     return r;
   },
-  /* Whether PDF.js's text of the page lost a '<' or '>' that the page draws: its bidi removes both from every run that holds right-to-left text, while the
-     run's width still counts them. The glyphs' text goes through normalizeUnicode as PDF.js's does; its own items are counted (TextCache: recognized words
-     are not in it). A doubled glyph that the text content skips (fake bold) counts as lost too, which only makes a mark wider, as does a page that can't
-     be read. Once per page data, and only for a hit that needs it. */
-  lostBrackets(p,D){
-    return D.lost??=(async()=>{
-      const page=D.m?.page;
-      if(!page) return false;
-      const count=s=>(String(s??'').match(/[<>]/g)||[]).length;
-      try{
-        const tc=TextCache.get(p.src+':'+p.si)||await page.getTextContent(),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
-        let drawn=0;
-        ol.fnArray.forEach((fn,i)=>{
-          if(fn===pdfjsLib.OPS.showText) for(const g of ol.argsArray[i][0]) if(typeof g?.unicode==='string') drawn+=count(pdfjsLib.normalizeUnicode?pdfjsLib.normalizeUnicode(g.unicode):g.unicode);
-        });
-        return drawn>tc.items.reduce((n,it)=>n+count(it.str),0);
-      }catch(e){return true;}
-    })();
+  /* A page's exact data for one marking, from a private copy of its PDF (C: the marking's copies, one per source): {tc, glyphs, runs} for
+     exactBoxes, {} for a page without a source, {failed:true} on any error or past 30 s (each run of the page is then marked whole), GONE when the
+     document is closed or switched. Find's search never reads an operator list: that decodes and keeps every picture of the page. */
+  async exact(p,C){
+    const src=App.sources.get(p.src);
+    if(!src) return {};
+    try{
+      const r=await DocEnd.race(this.exactRead(p,src,C),30000);
+      return r===LATE?{failed:true}:r;
+    }catch(e){console.error(e);return {failed:true};}
   },
-  /* A page's hits: the PDF's text first, then Folio's own text objects in their order */
-  async pageHits(p,q){
+  async exactRead(p,src,C){
+    let c=C.get(src.id);
+    /* no onPassword: a copy that asks for one fails; maxImageSize 0 decodes no picture */
+    if(!c){c={task:pdfjsLib.getDocument({data:src.bytes.slice(),password:src.password||undefined,worker:pdfWorker(),isEvalSupported:false,useSystemFonts:true,enableXfa:false,maxImageSize:0})};C.set(src.id,c);}
+    const page=await (await c.task.promise).getPage(p.si+1),tc=await page.getTextContent(),ol=await page.getOperatorList({annotationMode:pdfjsLib.AnnotationMode.DISABLE});
+    const names=new Set(),fonts=new Map(),OPS=pdfjsLib.OPS;
+    ol.fnArray.forEach((fn,i)=>{
+      const a=ol.argsArray[i];
+      if(fn===OPS.setFont) names.add(a[0]);
+      else if(fn===OPS.setGState) for(const [k,v] of a[0]) if(k==='Font') names.add(v[0]);
+    });
+    /* fonts arrive on their own: one not there in time is unknown, so its glyphs are bad and their runs are marked whole */
+    if(await DocEnd.race(Promise.all([...names].map(n=>new Promise(res=>page.commonObjs.get(n,f=>{fonts.set(n,f);res();})))),10000)===GONE) return GONE;
+    const glyphs=opGlyphs(ol.fnArray,ol.argsArray,OPS,n=>fonts.get(n)||null,page.view);
+    const runs=exactRuns(tc.items,glyphs,pdfjsLib.normalizeUnicode||(x=>x));
+    page.cleanup();
+    return {tc,glyphs,runs};
+  },
+  /* A page's hits: the PDF's text first, then Folio's own text objects in their order. Two modes:
+     - Find's search (no E): each hit's quads, text and lines, placed by uAt's estimate (the highlight stays one);
+     - marking (E: the page's exact data, from exact()): the mark's quads and lines come from the drawn glyphs (exactBoxes): the glyphs of the hit's own
+       characters; in a left-to-right run with right-to-left text its Latin letters and, for a stretch it touches, the stretch's glyphs; a right-to-left
+       run whole; a run that can't be matched, stretched along its line; recognized words the estimate, whole when right to left. A right-to-left hit
+       that names its glyphs (rtlAnchor) keeps its own box as its mark, its anchor spanning the run's real extent. */
+  async pageHits(p,q,E){
     const D=await this.pageData(p),out=[],byId=new Map(p.objs.map(o=>[o.id,o]));
+    const X=E&&D.m?exactBoxes(D.m.items,E,p.view,pdfjsLib.normalizeUnicode||(x=>x)):null;
+    /* the run an anchor is made from, as wide as its glyphs really are */
+    const wide=k=>{const it=D.m.items[k],s=X.span(k);return s?{...it,ux:s[0],w:s[1]-s[0]}:it;};
     const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
     if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
       const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
       const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
       const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
-      /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
-      let an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(D.m.items[ps[0].k],ps[0].c0,ps[0].c1,Q.text):null;
-      /* so is a hit in several runs side by side whose letters all lie in one right-to-left run, the others holding only punctuation, symbols and spaces (a comma
-         drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go where the box covers them, or with the word when drawn tight
-         against it (widen; dots, underscores and hyphens don't join) */
-      if(ps.length>1&&!os.length&&Q.quads.length===1){
-        const txt=x=>D.m.items[x.k].str.slice(x.c0,x.c1),L=ps.filter(x=>/\p{L}/u.test(txt(x))),x=L[0];
-        if(L.length===1&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(D.m.items[x.k],x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
-      }
-      /* any other right-to-left hit (digits, Latin letters, two runs) has only that estimate, which can miss the text: its mark covers the whole of each
-         right-to-left run it lies in (mq), so nothing found stays in the file or shows in a page picture. In a left-to-right run that holds right-to-left
-         text the estimate lands on the mirrored place (PDF.js reverses each stretch into logical order), so a hit there covers the whole of each stretch
-         it overlaps (rtlStretches), whatever the hit's own characters are: a stretch as a whole is where it is drawn, unless PDF.js dropped a '<' or '>'
-         from the run. Then the shorter str is spread over the whole width and every estimate drifts by the width of each bracket dropped before it, for
-         Latin hits and digits too; on such a page (lostBrackets) a hit in a run with right-to-left text covers the whole run, whose two ends are exact.
-         A segment widened like this keeps its leading and trailing spaces in quadsOf (keep): they can be drawn at the stretch's other end, where a narrow
-         word would otherwise stay outside the box. Find's own highlight stays the estimate. */
-      let mq=null;
-      if(!an){
-        const seen=new Set(),wide=[];
-        let whole=false;
-        for(const x of ps){
-          const it=D.m.items[x.k];
-          if(it.dir==='rtl'){
-            whole=true;
-            if(!seen.has(x.k)){seen.add(x.k);wide.push({k:x.k,c0:0,c1:it.str.length});}
-            continue;
-          }
-          if(RTL_RE.test(it.str)&&await this.lostBrackets(p,D)){
-            whole=true;wide.push({k:x.k,c0:0,c1:it.str.length,keep:1});
-            continue;
-          }
-          let {c0,c1}=x;
-          for(const [u,v] of rtlStretches(it.str)) if(u<x.c1&&v>x.c0){c0=Math.min(c0,u);c1=Math.max(c1,v);whole=true;}
-          wide.push({k:x.k,c0,c1,...(c0<x.c0||c1>x.c1?{keep:1}:{})});
+      let an=null,mq=null;
+      if(X){
+        /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
+        an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(wide(ps[0].k),ps[0].c0,ps[0].c1,Q.text):null;
+        /* so is a hit in several runs side by side whose letters all lie in one right-to-left run, the others holding only punctuation, symbols and spaces (a comma
+           drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go where the box covers them, or with the word when drawn tight
+           against it (widen; dots, underscores and hyphens don't join) */
+        if(ps.length>1&&!os.length&&Q.quads.length===1){
+          const txt=x=>D.m.items[x.k].str.slice(x.c0,x.c1),L=ps.filter(x=>/\p{L}/u.test(txt(x))),x=L[0];
+          if(L.length===1&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(wide(x.k),x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
         }
-        if(whole){
-          const W=quadsOf(D.m.items,wide,D.cov);
-          mq={quads:W.quads,lines:W.lines};
+        if(!an&&ps.length){
+          const W=quadsOf(D.m.items,ps,D.cov,X);
+          if(W.quads.length) mq={quads:W.quads,lines:W.lines};
         }
       }
       add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an,mq},objs);
@@ -714,20 +1009,46 @@ const Redact={
   async markHits(){
     if(this.marking) return;
     this.marking=true;
+    const C=new Map();/* the private copies of the PDFs, one per source (Find.exact) */
+    let busy=false;
     try{
       /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing */
       const q=Find.inp.value.trim(),ko=JSON.stringify(Find.opt),id=App.docId,pg0=App.pages[0]?.id;
       const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&App.docId===id&&(id||App.pages[0]?.id===pg0);
       if(!q||!same()) return;
-      /* hits that may be out of date (after an undo, a move, an edit) are searched again first */
+      /* hits that may be out of date (after an undo, a move, an edit) are searched again first; every wait ends with the document (DocEnd) */
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
-      for(let k=0;k<3&&old();k++){await Find.run(true);if(!same()) return;}
+      for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE||!same()) return;}
       if(old()){flash('Still searching. Try again in a moment.');return;}
-      this.markNow();
-    }finally{this.marking=false;}
+      /* then the marks are placed page by page from each page's own glyphs, and only when every page is done are they made */
+      const sg=Find.sgen|0,n=new Map();
+      for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
+      const pages=App.pages.filter(p=>n.has(p)),H=[];
+      const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
+      /* the busy status goes first: Busy.end clears the status line, where the message shows */
+      const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
+      if(pages.length){Busy.start('Placing the marks');busy=true;}
+      for(let i=0;i<pages.length;i++){
+        const p=pages[i];
+        status(`Placing the marks: page ${i+1} of ${pages.length}`);
+        const E=p.src!=null?await Find.exact(p,C):{};
+        if(E===GONE||!same()) return;
+        if(changed(p)){again();return;}
+        const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
+        if(L===GONE||!same()) return;
+        /* a capped search (Find.CAP) lists only the first hits of its last page */
+        const m=n.get(p);
+        if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
+        H.push(...L.slice(0,m));
+      }
+      this.markNow(H);
+    }finally{
+      for(const c of C.values()) c.task.destroy().catch(()=>{});
+      if(busy) Busy.end();
+      this.marking=false;
+    }
   },
-  markNow(){
-    const H=Find.hits;
+  markNow(H){
     if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
     const touched=new Set();

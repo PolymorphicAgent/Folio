@@ -104,8 +104,9 @@ function segsBetween(items,a,b){
   return out;
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
-   bottom-right in page units (the PDF QuadPoints order), plus the selected text itself */
-function quadsOf(items,segs,cov){
+   bottom-right in page units (the PDF QuadPoints order), plus the selected text itself.
+   X (optional, exactBoxes' provider; marking): a piece's boxes come from X.boxes(k, c0, c1) where it gives them (null: the estimate) */
+function quadsOf(items,segs,cov,X){
   const L=[];
   let text='',pit=null,brk=false;
   /* cov (optional): Map(item index -> covered [c0, c1] ranges), the characters Edit text hides: left out of the quads and the text, and no quad runs across them */
@@ -129,10 +130,10 @@ function quadsOf(items,segs,cov){
     let at=s.c0;
     for(const [r0,r1] of R){
       if(r1<=at||r0>=s.c1) continue;
-      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk,keep:at===s.c0&&s.keep});brk=false;}
+      if(r0>at){pieces.push({k:s.k,c0:at,c1:r0,brk});brk=false;}
       brk=true;at=Math.max(at,r1);
     }
-    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk,keep:s.keep});brk=false;}else brk=true;
+    if(at<s.c1){pieces.push({k:s.k,c0:at,c1:s.c1,brk});brk=false;}else brk=true;
   }
   let pend=false;
   for(const s of pieces){
@@ -148,19 +149,25 @@ function quadsOf(items,segs,cov){
       if(!same||it.ux-(pit.ux+pit.w)>0.18*it.size) text+=' ';
     }
     text+=str.slice(c0,c1);pit=it;
-    while(!s.keep&&c0<c1&&/\s/.test(str[c0])) c0++;/* keep (Find's widened right-to-left segments): the str's end spaces may be drawn elsewhere */
-    while(!s.keep&&c1>c0&&/\s/.test(str[c1-1])) c1--;
+    while(c0<c1&&/\s/.test(str[c0])) c0++;
+    while(c1>c0&&/\s/.test(str[c1-1])) c1--;
     if(B.length!==str.length+1){/* a cluster led by a space is trimmed whole */
       while(c0<c1&&!B.includes(c0)) c0++;
       while(c1>c0&&!B.includes(c1)) c1--;
     }
     if(c1<=c0){pend=bk;continue;}
-    let u0=uAt(it,c0),u1=uAt(it,c1);
-    if(u1<u0) [u0,u1]=[u1,u0];
-    const t=it.uy-it.asc*it.size,b=it.uy+it.desc*it.size,q=L[L.length-1];
-    if(!bk&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-it.uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
-      q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
-    }else L.push({ang:it.ang,uy:it.uy,size:it.size,u0,u1,t,b});
+    let boxes=X?.boxes(s.k,c0,c1);
+    if(!boxes){
+      let u0=uAt(it,c0),u1=uAt(it,c1);
+      if(u1<u0) [u0,u1]=[u1,u0];
+      boxes=[{u0,u1,uy:it.uy}];
+    }
+    boxes.forEach(({u0,u1,uy},i)=>{
+      const t=uy-it.asc*it.size,b=uy+it.desc*it.size,q=L[L.length-1];
+      if(!(bk&&!i)&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
+        q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
+      }else L.push({ang:it.ang,uy,size:it.size,u0,u1,t,b});
+    });
   }
   const P=(q,u,v)=>rotVec(u,v,q.ang);
   return {quads:L.map(q=>[...P(q,q.u0,q.t),...P(q,q.u1,q.t),...P(q,q.u0,q.b),...P(q,q.u1,q.b)]),text:text.replace(/\s+/g,' ').trim(),lines:L.map(q=>{const [bx,by]=P(q,q.u0,q.uy);return {ang:q.ang,size:q.size,bx,by};})};
