@@ -6,10 +6,16 @@ Goal: the Decisions in helpers/rv191_fixes_r11.md. Stage 1 = R1, R2, R3 (code an
 - [x] R1 matcher.1 = docs-dev.4 (stage 1)
 - [x] R2 docs-dev.5 (stage 1)
 - [x] R3 find.2 and find.3 (stage 1)
-- [ ] R4 read-only Find field, one toast (stage 2)
-- [ ] R5 Apply dialog text, tour signature picture (stage 2)
-- [ ] R6 nits (stage 2): round 10 banner on one line; redOutM's comment in src/streams.js ('drawn by hand'). redHides' comment in src/redact.js is already reworded (stage 1 rewrote it).
-- [ ] R7 browser rows, mk_r11r.py, full runs, public check (stage 2)
+- [x] R4 read-only Find field, one toast (stage 2, e14e1f4)
+- [x] R5 Apply dialog text, tour signature picture (stage 2, e14e1f4)
+- [x] R6 round 10 banner on one line; redOutM's comment (stage 2, e14e1f4)
+- [x] R7 browser rows (mk_r11r.py, the v104r section), each seen failing without its fix; section alone 16/16 in modes 3 and 5; round 10's section 18/18
+- [ ] Full runs (unit 1356 and server 64 passed; browser parts 1 to 3 in mode 3 running), public check (scripts in the temp folder: v191-r11r-pub/check.mjs)
+
+## Done in stage 2
+- R4: the Find field is read-only while markHits places the marks. Chromium on a read-only search field: typing gives keydown and beforeinput; Backspace, Delete, Ctrl+Z, Ctrl+Y only keydown; cut and paste their own events; no clear button; a composition (CDP) no event and no change; a drop only if dragover is accepted. So: beforeinput, cut, paste, dragover + drop, pointerdown and a keydown test for editing keys (with 'Process', an IME's key) all call Find.locked, which shows one toast at a time (DOM check). markHits' second-click guard uses it. The clear button's value restore is removed (no clear button, so it couldn't happen). Redact.apply's own wait toast is unchanged (not named by the Decisions).
+- R5: dialog text as decided. Tour signature: a 114 x 22.2 pt PNG (570 x 111 px), the curve's bounds plus stroke. A box drawn around the visible signature takes the picture out; one that clips it makes the page a picture on download (writer's rule: the image must be wholly under the mark).
+- R7 notes: the stepped-line fixtures are Helvetica (Find's estimate measures it exactly, so the drag takes the whole name; with Carlito the last letter is left by the estimate, not by the line rule). The drifted right-to-left fixture inflates one word to 4500 units (2000 didn't drift far enough). Round 10's (g) typing row now requires exactly one toast; its clear-button row is a press where the button was.
 
 ## Done in stage 1 (unit: 1356 passed, 0 failed)
 - R1: exactBoxes' boxes carry `vs` (the v of each glyph on the box: single glyph, right-to-left union, gap box; none for a stretched unmatched run or a recognized word). quadsOf joins a box with vs into the previous entry only if the angles differ by at most 0.02 degrees and every v is within 0.35 of q.size of q.uy; otherwise it starts its own entry on its own uy. Estimates (no vs) keep the old rule. Other readers of a Find mark's quads (markNow, redFromQuads, redLines, the writer's MQ/MK loop, widen, ocrCut, cutText) work per quad; anchors (rtlAnchor) use the estimate's quads, so are unaffected.
@@ -19,7 +25,7 @@ Goal: the Decisions in helpers/rv191_fixes_r11.md. Stage 1 = R1, R2, R3 (code an
 - Unit cases added/restated: quadsOf (sloped second run, flat, raised number, angle), redGlyphMid (4), redSpan, redHides (5), redBandQ, OCR width (restated, plus long/short gap). The new quadsOf sloped/angle cases, redHides cases and OCR cases fail on the old code (checked); flat, raised and lined-mark cases are guards.
 
 ## Next step
-Stage 2: R4, R5, R6, then mk_r11r.py and the v104r smoke section.
+Finish the full runs and the public check, then report.
 
 ## How stage 2 sees each change in a browser row
 - R1 (a): like rr11 name3.pdf: Carlito 11 pt, one upright Tm per word (y on a 0.01 grid), slope 1.1 degrees falling to the right; line 'Statement taken in Haifa from Miriam' then an extra gap of about 0.65 em (words otherwise .35 em apart) then 'Anne Cohen on Monday morning', start x 45. The gap makes PDF.js start a new run; 'Cohen' is farther than 0.35 em below the first run's baseline. Find 'Miriam Anne Cohen', Mark (1 result, now 2 quads on that mark; before 1), Apply, Download: before the fix 'Cohen' stays ('...from Cohen on Monday...'). The second case: 10 pt, slope 0.8 to 1.1 degrees, 'Smith of Haifa' in Helvetica-Bold after regular text (a font change starts a new run); at 11 pt the two runs' baselines must differ by under 0.35 em while a later word differs more than 0.36 em from the first run's baseline.
@@ -37,3 +43,8 @@ Stage 2: R4, R5, R6, then mk_r11r.py and the v104r smoke section.
 - R2: the writer takes a glyph off a mark's line (another line or direction) when the mark covers the middle of its box (redGlyphMid); on its line, a third both ways or the middle as before. Known gaps (status.md, Redact limits): a Mark text drag's box stays level with the run's start, so on stepped lines a word it covers less than half of stays and shows outside the box; on a drifting right-to-left line a drag takes the covered letters of a drifted word, not the whole word (Find marks such a run whole).
 - R3: a recognized word's text item reaches at most half an em past the word (so Find's estimate stops short of a black box over the gap after it). After Apply, a box without a line (area mark, drag off text, text object's part, moved mark) hides a hit in right-to-left text only when it holds the hit's whole runs; other hits are measured with the writer's glyph band (0.85 em up, 0.25 down). Known and accepted: a right-to-left word, or any word in a run with right-to-left text, under such a box that doesn't cover its whole run stays listed.
 - Unit count after stage 1: 1356.
+
+- R4: while the marks are placed the Find field is read-only, so no edit (an input method's composition included) changes the query; each attempt says to wait, one toast at a time. The other controls behave as in round 10; the field shows no clear button meanwhile. 'The search changed. Mark the results again.' now only follows a script's change. (status.md, notes/pdf-output.md; on a phone, turning read-only may close the keyboard: not tried on a device.)
+- R5: the Apply dialog says text, images, comments, links and form fields under a mark are taken out, and the PDF's own drawings under a mark are hidden but stay in the file. The tour's practice signature is a small picture; step 4 says the text and pictures you marked are gone from the file.
+- testing.md: new section 'v1.9.1 fix round 11, group R' (v104r, mk_r11r.py): 13 rows. Round 10's banner is one line now.
+- files.md: tests/browser/mk_r11r.py.
