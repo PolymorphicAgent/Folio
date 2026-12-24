@@ -15188,7 +15188,7 @@ print(json.dumps(out))
     ok('R r8 (a, '+key+'): Find of a two-letter name after a long capitals label removes it, the surname stays, the page is not a picture',
       l.n===1&&l.marks===1&&!l.pic&&v101rGone(l.J,'Li')&&l.J.includes('Wei'),l);
   }
-  /* (b) spacing operators, a form with a /Matrix, a turned line */
+  /* (b) spacing operators, a form with a /Matrix, a turned line: the TJ, Tc and turned rows pass at c2d3960 by the luck of its estimate (regression rows) */
   for(const [key,[word,before,after]] of Object.entries(v101rI.spacing).filter(([k])=>k!=='formbox')){
     const r=await v101rRun('r8r-space.pdf',word,'out-space-'+key+'.pdf');
     if(key==='form'){
@@ -15229,13 +15229,14 @@ print(json.dumps(out))
     ok('R r8 (e): Find of a Hebrew name after two addresses in angle brackets removes it, the other address and the Latin name beside it stay, the page is not a picture',
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('a@x.org')&&r.J.includes('Ruth'),r);
   }
-  /* (f) the punctuation of the Latin words beside a right-to-left stretch stays */
+  /* (f) the punctuation of the Latin words beside a right-to-left stretch stays (passes at c2d3960, whose stretch rule kept it; fails with the gap's trim off) */
   {
     const word='דוד',r=await v101rRun('r8r-report.pdf',word,'out-report.pdf');
     ok('R r8 (f): Find of a Hebrew name between a Latin name’s comma and the word and removes it; the comma of the Latin name and the word after stay',
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('Cohen,')&&r.J.includes('and'),r);
   }
-  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line */
+  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line (the mixed line passes at
+     c2d3960 by luck) */
   for(const word of ['Zo','Vq']){
     const r=await v101rRun('r8r-cut.pdf',word,'out-cut-'+word+'.pdf');
     ok('R r8 (g): after a bad operator, Find of '+word+(word==='Vq'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
