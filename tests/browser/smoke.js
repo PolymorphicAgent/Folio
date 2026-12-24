@@ -14732,9 +14732,10 @@ print(json.dumps(out))
     ok('R6: Find for an Arabic word and Mark for redaction make one mark with its line and its box; Apply takes the word, and the neighbours and the line below stay',m.n===1&&m.marks===1&&m.ln&&m.lb&&m.rtl&&JSON.stringify(T1[0])===JSON.stringify(T0[0].filter((t,i)=>i!==4))&&JSON.stringify(T1[1])===JSON.stringify(T0[1]),[m,T0,T1]);
     await q.close();
   }
-  /* R2: a mark made from text keeps its line only for the box it was made for */
+  /* R2: a mark made from text keeps its line only for the box it was made for (1.7 em tall: over a third of the line below, not its middle, which would take
+     that line whatever the mark's own line says: v1.9.1 fix round 11) */
   {
-    const L=v93rI.l,x=L.x0+5*L.adv+0.5,w=4*L.adv-1,base=792-L.y[0],sz=L.size,mk={x,w,y:base-0.95*sz,h:2.2*sz,ln:[sz,x,base],txt:'BETA'};
+    const L=v93rI.l,x=L.x0+5*L.adv+0.5,w=4*L.adv-1,base=792-L.y[0],sz=L.size,mk={x,w,y:base-0.95*sz,h:1.7*sz,ln:[sz,x,base],txt:'BETA'};
     const run=async(nm,act)=>{
       const q=await v93rOpen('r1r-latin.pdf'),id=await v93rMark(q,mk);
       await q.evaluate(act,id);await v93rApply(q);const f=await v93rSave(q,nm),T=v93rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));await q.close();return T;
