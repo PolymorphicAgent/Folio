@@ -631,6 +631,7 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('exactBoxes: a right-to-left run is the union of its span and its glyphs, a pointed letter included',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,1))==='100:115:100'&&P.X.span(0).join()==='100,115',[P.runs[0],bx(P.X.boxes(0,0,1))]);
  P=page([it('\u05d2\u05d3\u05d1\u05bc',100,700,10,'rtl')],run([...at(100,700),show(G('\u05d3\u05d2')),...at(400,650),show(g1('\u05d1\u05bc'))]));
  ok('exactBoxes: a glued letter from another line doesn\u2019t stretch the union and has a box of its own',bx(P.X.boxes(0,0,1))==='100:110:100 400:405:150'&&P.X.span(0).join()==='100,110',[P.runs[0],bx(P.X.boxes(0,0,1))]);
+ ok('exactBoxes: a letter drawn with its point, glued from another line, is no drift (round 10)',P.X.drifts(0)===false,[P.runs[0],P.X.drifts(0)]);
  P=page([it('\u05d1\u05bc\u05d3\u05bc',100,700,0,'rtl')],run([...at(100,700),show(g1('\u05d3\u05bc'),g1('\u05d1\u05bc'))]));
  ok('exactBoxes: a run of pointed letters only has no width of its own and still matches',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:110:100',[P.runs[0],bx(P.X.boxes(0,0,2))]);
  /* no match: stretched to the neighbours on the line (a space item and another line don't count), or to the page's edges */
@@ -654,11 +655,32 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('exactBoxes: a gap of a mixed run set 0.42 em off has its glyphs boxed on their own baseline',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,6,8))==='130:135:104.2 135:140:104.2',[P.runs[0],bx(P.X.boxes(0,6,8))]);
  P=page([it('\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5\u05d6\u05d7',100,700,55,'rtl')],line([100,700,'\u05d0\u05d1'],[115,697.3,'\u05d2\u05d3'],[130,694.6,'\u05d4\u05d5'],[145,691.9,'\u05d6\u05d7']));
  const flat=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d0'])),lost=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d2']));
- ok('exactBoxes: a right-to-left run that drifts 0.8 em keeps its union on the baseline and boxes the far glyphs apart',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:155:100 130:135:105.4 135:140:105.4 145:150:108.1 150:155:108.1',[P.runs[0],bx(P.X.boxes(0,0,2))]);
+ ok('exactBoxes: a right-to-left run that drifts 0.8 em keeps its union on the baseline and boxes the far glyphs apart',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:125:100 130:135:105.4 135:140:105.4 145:150:108.1 150:155:108.1',[P.runs[0],bx(P.X.boxes(0,0,2))]);
  ok('exactBoxes: drifts is true for that run, false for a flat one and an unmatched one',P.X.drifts?.(0)===true&&flat.runs[0]?.mode==='rtl'&&flat.X.drifts?.(0)===false&&lost.runs[0]===null&&lost.X.drifts?.(0)===false,[flat.runs[0],lost.runs[0]]);
+ /* fix round 10, R1: the box on the baseline of a drifting run ends with the glyphs on it, so it doesn't reach a neighbouring line's glyph where the run has drifted away */
+ {const m=P.m.map(x=>({...x,asc:0.8,desc:0.2})),Q=quadsOf(m,[{k:0,c0:0,c1:8}],null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),R=redQuads(mk);
+  /* a glyph of the line above, come down to within 3.5 of the run's first baseline at the far end */
+  const G1=[145,89,150,89,145,99,150,99],took=R.some((q,i)=>redOnLine(L[i],145,97,1,0)&&redGlyphHit(G1,q)),own=R.some((q,i)=>redOnLine(L[i],105,100,1,0)&&redGlyphHit([105,92,110,92,105,102,110,102],q));
+  ok('exactBoxes: a drifting right-to-left run\u2019s mark takes its own glyphs and not one of the line above at its far end',own&&!took,[own,took,R]);}
  P=page([it('a \u05e9\u05de',100,700,25)],line([100,700,'a '],[110,697,'\u05de'],[115,694,'\u05e9'],[120,691,'>']));
  ok('exactRuns: a dropped bracket after the last character is taken by the same step test',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,4)).endsWith('120:125:109'),[P.runs[0],bx(P.X.boxes(0,2,4))]);
- /* fix round 9, R6: the matcher's text confirmation and the rest */
+ /* fix round 10, R1: a glyph exactly 0.35 em off its run's first baseline is boxed on that baseline, and the writer's test (redOnLine) takes it, however the
+   mark's stored line was rounded */
+ {const bad=[];let took=0,far=0;
+  for(const [asc,desc] of [[0.718,0.207],[0.905,0.212]]) for(const sg of [1,-1]) for(let k=0;k<40;k++){
+    const x=100+k*0.37,y=700-k*0.7,gy=y-3.5*sg;/* the far glyphs 3.5 off the first baseline, down and up */
+    const P=page([it('abcd',x,y,20)],line([x,y,'ab'],[x+10,gy,'cd']));
+    if(P.runs[0]?.mode!=='ltr'){bad.push([asc,sg,k,'unmatched']);continue;}
+    const m=P.m.map(z=>({...z,asc,desc})),Q=quadsOf(m,[{k:0,c0:0,c1:4}],null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),gv=800-gy;
+    far++;if(L.length===1&&redOnLine(L[0],x+10,gv,1,0)) took++;else bad.push([asc,sg,k,Q.lines,L]);
+  }
+  ok('redOnLine: a glyph 0.35 em off its run\u2019s first baseline is taken, whatever the stored line\u2019s rounding (Helvetica and Arial, up and down)',took===160&&far===160&&!bad.length,[took,far,bad.slice(0,3)]);}
+/* fix round 10, tests.n9: a nonspacing mark is no step, and none from it; a dropped bracket a step away is not taken */
+ {const P=page([it('a\u0301b',100,700,10)],line([100,700,'a'],[105,650,'\u0301'],[105,700,'b']));
+  ok('exactRuns: a nonspacing mark drawn 50 below, between two letters, leaves the run matched (no step from it)',P.runs[0]?.mode==='ltr',P.runs[0]);}
+ {const P=page([it('a \u05e9\u05dd',100,700,25)],line([100,700,'a '],[110,700,'\u05dd\u05e9'],[120,694,'>'])),ids=P.runs[0]?.gaps?.flatMap(g=>g.ids)||[];
+  ok('exactRuns: a dropped bracket 0.6 em below the last letter, inside the item\u2019s width, is not taken into a gap',P.runs[0]?.mode==='mix'&&ids.includes(3)&&!ids.includes(4),[P.runs[0],ids]);}
+/* fix round 9, R6: the matcher's text confirmation and the rest */
  const one=(str,drawn,dir)=>page([it(str,100,700,drawn.length*5,dir)],run([...at(100,700),show(G(drawn))])).runs[0];
  ok('exactRuns: other letters at a run\u2019s origin leave it unmatched',one('ab','xb')===null);
  ok('exactRuns: a mixed run whose right-to-left letters differ, or whose Latin letters come in another order, is unmatched',one('ab \u05e9\u05dd','ab \u05e9\u05df')===null&&one('ab \u05e9','ba \u05e9')===null);
@@ -691,9 +713,18 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  const plain=redFromQuads([exact.q],[exact.l]);
  ok('a hit on the next line, 12 pt below at size 11, is not hidden; one on the same line is',redQuads(plain).some(q=>quadsHit(box(100,143,112).q,q))&&!redHides(redFindQ(plain),...hit(box(100,143,112)))&&redHides(redFindQ(plain),...hit(box(120,160,100))));
  const hand=redFromQuads([exact.q]);
- ok('a mark drawn by hand hides on any overlap',redHides(redFindQ(hand),...hit(box(100,143,112))));
+ ok('a box without a line leaves the next line\u2019s word, 12 pt below at size 11, and hides one wholly under it (round 10)',redQuads(hand).some(q=>quadsHit(box(100,143,112).q,q))&&!redHides(redFindQ(hand),...hit(box(100,143,112)))&&redHides(redFindQ(hand),...hit(box(100,143,100))));
+ ok('and takes a word it covers a third of both ways or the middle of, not one it only grazes (round 10)',redHides(redFindQ(hand),...hit(box(125,165,100)))&&redHides(redFindQ(hand),...hit(box(146,149,100)))&&!redHides(redFindQ(hand),...hit(box(147,170,100))));
  const moved={...mk,x:mk.x+30};
- ok('a moved mark ignores the kept estimate and its lines: any overlap of its quads hides',redHides(redFindQ(moved),...hit(box(160,190,112)))&&!redHides(redFindQ(moved),...hit(box(100,125,100))),redFindQ(moved));}
+ ok('a moved mark ignores the kept estimate and its lines: it takes what the box covers, as the writer would (round 10)',redHides(redFindQ(moved),...hit(box(140,170,100)))&&!redHides(redFindQ(moved),...hit(box(160,190,112)))&&!redHides(redFindQ(moved),...hit(box(100,125,100))),redFindQ(moved));
+ /* fix round 10, R2: two estimates that share an edge (one uAt value) overlap by the kept quads' rounding about half the time */
+ {const lined=[],bad=[];let over=0;
+  for(let i=0;i<200;i++){
+    const e=130+i*0.0137,a=box(100.003,e,100),b=box(e,e+30.0041,100),drawn=box(100.503,e+1.3107,100),m=redFindQ(redFromQuads([drawn.q],[drawn.l],[a.q],[a.l]));/* the estimate kept relative to the glyphs' box */
+    if(quadsHit(b.q,m[0].q)){over++;if(redHides(m,...hit(b))) bad.push(e);}
+    if(!redHides(m,...hit(a))) lined.push(e);
+  }
+  ok('after Apply, Find still lists text that only touches the redacted text, whatever the kept quads\u2019 rounding (round 10)',over>0&&!bad.length&&!lined.length,[over,bad.slice(0,3),lined.slice(0,3)]);}}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');

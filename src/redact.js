@@ -128,13 +128,16 @@ function redFindQ(o){
   const L=redLines(o);
   return redQuads(o).map((q,i)=>({q,ln:L[i]}));
 }
+/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
+function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 /* Whether Find leaves out a hit (its estimated quads and their lines, from quadsOf) as under a black box: M is what the page's black boxes give (redFindQ).
-   A quad overlapping one of M hides it when that one has no line (drawn by hand, or moved since) or has the hit quad's own line (redOnLine): text on the
-   line above or below a box, whose tall quads overlap it, is still found. */
+   A quad of M with a line hides a hit quad that has that line (redOnLine) and overlaps it drawn in at its ends (redInQ: the kept quads are rounded, and
+   text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a box
+   drawn by hand, or a mark moved since) takes a hit as the writer takes a glyph (redGlyphHit): its middle, or a third of it both along and across. */
 function redHides(M,quads,lines){
   return quads.some((q,i)=>{
     const l=lines?.[i],r=l?l.ang*Math.PI/180:0;
-    return M.some(m=>quadsHit(q,m.q)&&(!m.ln||(!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)))));
+    return M.some(m=>m.ln?quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):redGlyphHit(q,m.q));
   });
 }
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
@@ -191,12 +194,13 @@ function redGlyphHit(G,M){
   return Math.max(...us)-Math.min(...us)>=1/3-1e-9&&Math.max(...vs)-Math.min(...vs)>=1/3-1e-9;
 }
 /* Whether a glyph (origin gx, gy and direction gdx, gdy, in the same space as the line) stands on the line a mark was made from,
-   ln = [angle in degrees, size, x, y of a point on its baseline]: within 0.35 of the size, and the same direction (within 2 degrees) */
+   ln = [angle in degrees, size, x, y of a point on its baseline]: within 0.36 of the size, and the same direction (within 2 degrees). exactBoxes and quadsOf
+   keep a glyph up to 0.35 off its line, and the stored line is rounded: the margin lets such a glyph through */
 function redOnLine(ln,gx,gy,gdx,gdy){
   const [ang,size,bx,by]=ln,r=ang*Math.PI/180,dx=Math.cos(r),dy=Math.sin(r),gl=Math.hypot(gdx,gdy);
   if(gl<1e-9) return true;
   if(Math.abs(dx*gdy-dy*gdx)/gl>0.035) return false;
-  return Math.abs((gx-bx)*dy-(gy-by)*dx)<=0.35*size;
+  return Math.abs((gx-bx)*dy-(gy-by)*dx)<=0.36*size;
 }
 /* How far a mark's quad reaches into a rectangle [x0, y0, x1, y1]: [width, height] of the overlap's box (0, 0 for none) */
 function quadRectOverlap(M,R){
@@ -496,7 +500,8 @@ function exactRuns(items,glyphs,norm){
    one (every item then has no match); view: the page's view; norm: as exactRuns got it. All in the items' frame: u along the baseline, v (uy) across.
    boxes(k, c0, c1): the boxes {u0, u1, uy} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
    right-to-left text). span(k): [lo, hi], the extent of a right-to-left run or of a run without a match, else null. drifts(k): whether item k's run is
-   matched and has a glyph off its baseline, bare marks and spaces aside (a line set at a slight slope). */
+   matched and has a glyph off its baseline, spaces and nonspacing-mark glyphs aside (a line set at a slight slope; a letter drawn with its point is such a
+   glyph, and PDF.js glues one from another line to a flat run). */
 function exactBoxes(items,E,view,norm){
   const G=E?.glyphs||[],nf=norm||(s=>s),runs=new Map(),spans=new Map();
   const run=k=>{
@@ -519,10 +524,12 @@ function exactBoxes(items,E,view,norm){
      baseline, where the writer (within 0.35 of the size of a mark's line) takes it */
   const stray=(i,it)=>!bare(i)&&off(place(G[i],it).v,it);
   const extent=(ids,it,lo,hi)=>{for(const i of ids){const P=place(G[i],it);lo=Math.min(lo,P.u0);hi=Math.max(hi,P.u1);}return [lo,hi];};
-  /* a right-to-left run: the union of the item's span and its glyphs' drawn extent, plus strays */
+  /* a right-to-left run: the union of the item's span and its glyphs' drawn extent, plus strays. With strays, the box on the baseline is that of the glyphs on
+     it alone: the item's span reaches on past them, where a sloped run's neighbours are (the line above or below comes within 0.35 of the size there) */
   const union=(R,it)=>{
     const ids=R.ids.filter(i=>!G[i].ws),many=ids.length>1;
-    const [lo,hi]=extent(ids.filter(i=>!many||!(bare(i)||stray(i,it))),it,it.ux,it.ux+it.w);
+    const on=ids.filter(i=>!many||!(bare(i)||stray(i,it))),far=on.length>0&&ids.some(i=>stray(i,it));
+    const [lo,hi]=far?extent(on,it,Infinity,-Infinity):extent(on,it,it.ux,it.ux+it.w);
     return {lo,hi,more:many?ids.filter(i=>stray(i,it)).map(i=>box(i,it)):[]};
   };
   /* a run without a match: along its baseline to 0.02 em short of the nearest run on the line at each side, or to the page's edge */
@@ -604,7 +611,7 @@ function exactBoxes(items,E,view,norm){
     const it=items[k],R=ocr(it)?null:run(k);
     if(!R) return false;
     const ids=R.ids||[...R.at.filter(i=>i>=0),...(R.gaps||[]).flatMap(g=>g.ids)];
-    return ids.some(i=>!G[i].ws&&stray(i,it));
+    return ids.some(i=>!G[i].ws&&!G[i].mn&&stray(i,it));
   };
   return {boxes,span,drifts};
 }
@@ -1054,8 +1061,6 @@ function photoLike(c){
   for(let i=0;i<d.length;i+=4){seen.add((d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4));if(seen.size>200) return true;}
   return false;
 }
-/* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
-function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   async markHits(){
