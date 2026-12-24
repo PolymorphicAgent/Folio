@@ -10,7 +10,8 @@ Goal: the Decisions in helpers/rv191_fixes_r11.md. Stage 1 = R1, R2, R3 (code an
 - [x] R5 Apply dialog text, tour signature picture (stage 2, e14e1f4)
 - [x] R6 round 10 banner on one line; redOutM's comment (stage 2, e14e1f4)
 - [x] R7 browser rows (mk_r11r.py, the v104r section), each seen failing without its fix; section alone 16/16 in modes 3 and 5; round 10's section 18/18
-- [ ] Full runs (unit 1356 and server 64 passed; browser parts 1 to 3 in mode 3 running), public check (scripts in the temp folder: v191-r11r-pub/check.mjs)
+- [x] Full runs: unit 1356, server 64, browser mode 3 part 1 640/0, part 2 936/0, part 3 873/1 (the round 1 row below, restated, then its section 9/0); section alone 16/0 in modes 3 and 5, 15/0 in Firefox
+- [x] Public check: all expected figures (below)
 
 ## Done in stage 2
 - R4: the Find field is read-only while markHits places the marks. Chromium on a read-only search field: typing gives keydown and beforeinput; Backspace, Delete, Ctrl+Z, Ctrl+Y only keydown; cut and paste their own events; no clear button; a composition (CDP) no event and no change; a drop only if dragover is accepted. So: beforeinput, cut, paste, dragover + drop, pointerdown and a keydown test for editing keys (with 'Process', an IME's key) all call Find.locked, which shows one toast at a time (DOM check). markHits' second-click guard uses it. The clear button's value restore is removed (no clear button, so it couldn't happen). Redact.apply's own wait toast is unchanged (not named by the Decisions).
@@ -25,7 +26,13 @@ Goal: the Decisions in helpers/rv191_fixes_r11.md. Stage 1 = R1, R2, R3 (code an
 - Unit cases added/restated: quadsOf (sloped second run, flat, raised number, angle), redGlyphMid (4), redSpan, redHides (5), redBandQ, OCR width (restated, plus long/short gap). The new quadsOf sloped/angle cases, redHides cases and OCR cases fail on the old code (checked); flat, raised and lined-mark cases are guards.
 
 ## Next step
-Finish the full runs and the public check, then report.
+Done. Report to the main session.
+
+## Round 1's R2 undo row (deviation)
+Part 3 failed 'R2: undo back to the original box brings the line test back: the line below stays'. Its hand-made mark was 2.2 em tall, covering the middle of the line below, which R2 takes (the Decision's rule: the box visibly covers it). The mark is now 1.7 em: over a third of the line below, not its middle, so the row still tests the line (seen to fail with the mark's ln removed). That section is not in this round's list of owned parts.
+
+## Public check (stage 2)
+File 09 found/left/pages with other words changed: 113/1 (page 39)/15; 15/0/1; 27/0/5; 76/0/15; 11/0/0; 121/0/14, no pictures; the saved files' pdfium text is identical to round 10's on every page. File 09 page 1: after a box over the word at its real position, Find of its neighbour gives 7 before and after, the page 1 hit still listed. File 08: 316 before and after. File 03: 3519 before and after. File 06: 29 hits, 0 left.
 
 ## How stage 2 sees each change in a browser row
 - R1 (a): like rr11 name3.pdf: Carlito 11 pt, one upright Tm per word (y on a 0.01 grid), slope 1.1 degrees falling to the right; line 'Statement taken in Haifa from Miriam' then an extra gap of about 0.65 em (words otherwise .35 em apart) then 'Anne Cohen on Monday morning', start x 45. The gap makes PDF.js start a new run; 'Cohen' is farther than 0.35 em below the first run's baseline. Find 'Miriam Anne Cohen', Mark (1 result, now 2 quads on that mark; before 1), Apply, Download: before the fix 'Cohen' stays ('...from Cohen on Monday...'). The second case: 10 pt, slope 0.8 to 1.1 degrees, 'Smith of Haifa' in Helvetica-Bold after regular text (a font change starts a new run); at 11 pt the two runs' baselines must differ by under 0.35 em while a later word differs more than 0.36 em from the first run's baseline.
