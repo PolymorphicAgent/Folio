@@ -15203,7 +15203,7 @@ print(json.dumps(out))
   {
     const r=await v101rRun('r8r-shy.pdf','48291553','out-shy.pdf');
     ok('R r8 (c): soft hyphens (PDF.js leaves them out of the run’s width): Find of the number after them removes it, the page is not a picture',
-      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'48291553')&&(!PDFJS3||r.J.includes('number')),r);
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'48291553')&&(!PDFJS3||r.J.includes('number')),r);/* every letter is followed by a soft hyphen, so the run's width ends far short of its glyphs */
     const n=await v101rRun('r8r-nfd.pdf','482915','out-nfd.pdf');
     ok('R r8 (c): a ToUnicode with decomposed letters (PDF.js gives them no width): Find of the number after them removes it, the page is not a picture',
       n.n===1&&n.marks===1&&!n.pic&&v101rGone(n.J,'482915')&&(!PDFJS3||n.J.includes('num')),n);
@@ -15236,9 +15236,9 @@ print(json.dumps(out))
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('Cohen,')&&r.J.includes('and'),r);
   }
   /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line */
-  for(const word of ['Quokka','Yarrow']){
+  for(const word of ['Zo','Vq']){
     const r=await v101rRun('r8r-cut.pdf',word,'out-cut-'+word+'.pdf');
-    ok('R r8 (g): after a bad operator, Find of '+word+(word==='Yarrow'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
+    ok('R r8 (g): after a bad operator, Find of '+word+(word==='Vq'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('before'),r);
   }
   /* (h) the document goes while Mark for redaction waits: every wait ends with it (a document's close is refused while the marks are placed, so it is parked, which emits 'reset' as a close does) */

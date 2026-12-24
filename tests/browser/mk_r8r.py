@@ -59,24 +59,25 @@ def raw(out, body, res_of):
 
 def spacing(out):
     """A TJ-kerned line, a Tc line, a Tw line, a Tz line, the same in a form with a /Matrix, and a turned line: one target word in the middle of each"""
+    lab = 'PATIENT IDENTIFICATION NUMBER AND FULL NAME: '
     lines = {
-        'tj': 'BT /F1 11 Tf 40 750 Td [(MEMORANDUM OF WILLIAM: ) -90 (alpha ) 120 (Zephyr ) -60 (omega close)] TJ ET\n',
-        'tc': 'BT /F1 11 Tf 40 710 Td 0.6 Tc (AWAITING MMMM WWWW: bravo Quokka delta end) Tj 0 Tc ET\n',
-        'tw': 'BT /F1 11 Tf 40 670 Td 6 Tw (WWW MMM WWW note: echo Yarrow foxtrot) Tj 0 Tw ET\n',
-        'tz': 'BT /F1 11 Tf 40 630 Td 80 Tz (WIDE CAPITALS MEMO: golf Juniper hotel illicit) Tj 100 Tz ET\n',
+        'tj': 'BT /F1 11 Tf 40 750 Td [(%s) -90 (alpha ) 120 (Zo ) -60 (omega close)] TJ ET\n' % lab,
+        'tc': 'BT /F1 11 Tf 40 710 Td 0.6 Tc (%sbravo Qu delta end) Tj 0 Tc ET\n' % lab,
+        'tw': 'BT /F1 11 Tf 40 670 Td 3 Tw (%secho Yo foxtrot) Tj 0 Tw ET\n' % lab,
+        'tz': 'BT /F1 11 Tf 40 630 Td 80 Tz (%sgolf Ju hotel illicit) Tj 100 Tz ET\n' % lab,
     }
     def res_of(pdf):
         f = simple_font(pdf)
-        form = pdf.make_stream(b'BT /F1 11 Tf 40 100 Td (WWW MMM FORM: india Vellum kilo illicit) Tj ET', Type=Name.XObject, Subtype=Name.Form,
-                               BBox=[30, 90, 320, 115], Matrix=[1.1, 0, 0, 1.1, 0, 440], Resources=Dictionary(Font=Dictionary(F1=f)))
+        form = pdf.make_stream(('BT /F1 11 Tf 40 100 Td (%sindia Vq kilo illicit) Tj ET' % lab).encode(), Type=Name.XObject, Subtype=Name.Form,
+                               BBox=[30, 90, 420, 115], Matrix=[1.1, 0, 0, 1.1, 0, 440], Resources=Dictionary(Font=Dictionary(F1=f)))
         return Dictionary(Font=Dictionary(F1=f), XObject=Dictionary(Fm=form))
     a = math.radians(30)
-    turned = 'BT /F1 11 Tf %.5f %.5f %.5f %.5f 100 200 Tm (WWW MMM TURNED: lima Xylem november) Tj ET\n' % (math.cos(a), math.sin(a), -math.sin(a), math.cos(a))
+    turned = 'BT /F1 11 Tf %.5f %.5f %.5f %.5f 100 200 Tm (%slima Xy november) Tj ET\n' % (math.cos(a), math.sin(a), -math.sin(a), math.cos(a), lab)
     raw(out, lambda pdf, res: ''.join(lines.values()) + '/Fm Do\n' + turned, res_of)
     w = lambda s: pdfmetrics.stringWidth(s, 'C', 11)
-    x0 = 1.1 * (40 + w('WWW MMM FORM: india '))
-    return {'formbox': [x0, x0 + 1.1 * w('Vellum')], 'tj': ['Zephyr', 'alpha', 'omega'], 'tc': ['Quokka', 'bravo', 'delta'], 'tw': ['Yarrow', 'echo', 'foxtrot'], 'tz': ['Juniper', 'golf', 'hotel'],
-            'form': ['Vellum', 'india', 'kilo'], 'turned': ['Xylem', 'lima', 'november']}
+    x0 = 1.1 * (40 + w(lab + 'india '))
+    return {'formbox': [x0, x0 + 1.1 * w('Vq')], 'tj': ['Zo', 'alpha', 'omega'], 'tc': ['Qu', 'bravo', 'delta'], 'tw': ['Yo', 'echo', 'foxtrot'],
+            'tz': ['Ju', 'golf', 'hotel'], 'form': ['Vq', 'india', 'kilo'], 'turned': ['Xy', 'lima', 'november']}
 
 
 def decomposed(out):
@@ -149,8 +150,8 @@ def cut(out):
     """A bad operator ('/Pattern cs /P9 scn': PDF.js 3.11's operator list ends there, with no error), then a Latin line and a line with Hebrew"""
     r = lambda s: s[::-1]
     before = 'A line before the damage.'
-    latin = 'WWW MMM WWW MEMO: the clerk Quokka will sign it later.'
-    mixed = 'WWW MMM WWW NOTE: ' + r('דוד') + ' wrote Yarrow about the lease.'
+    latin = 'PATIENT IDENTIFICATION NUMBER AND FULL NAME: Zo, the clerk will sign it later.'
+    mixed = 'PATIENT IDENTIFICATION NUMBER AND FULL NAME: ' + r('\u05d3\u05d5\u05d3') + ' wrote Vq about the lease.'
     pdf = pikepdf.new()
     pdf.add_blank_page(page_size=(PW, PH))
     font, h = type0(pdf, [before, latin, mixed])
@@ -195,7 +196,8 @@ def make(d):
         draw(f('r8r-num-%s.pdf' % key), [NUM], font)
         draw(f('r8r-li-%s.pdf' % key), [LI], font)
     info['spacing'] = spacing(f('r8r-space.pdf'))
-    draw(f('r8r-shy.pdf'), ['Non­smoking co­operative policy­holder number 48291553'])
+    shy = lambda w: '\u00ad'.join(w)  # a soft hyphen between every two letters: PDF.js leaves each one out of the run's width
+    draw(f('r8r-shy.pdf'), [shy('Nonsmoking') + ' ' + shy('cooperative') + ' ' + shy('policyholder') + ' number 48291553'])
     decomposed(f('r8r-nfd.pdf'))
     twobyte_tw(f('r8r-tw2.pdf'))
     pointed(f('r8r-ptd.pdf'))
