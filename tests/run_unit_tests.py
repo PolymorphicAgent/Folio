@@ -642,7 +642,58 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  const M=[{idx:0,str:'ab',size:10,ang:0,ux:100,uy:100,w:10,font:'f',dir:'ltr'}],bad=exactBoxes(M,{failed:true},V),other=exactBoxes(M,{tc:{items:[it('zz',100,700,10)]},glyphs:[],runs:[{mode:'ltr',at:[0,0]}]},V);
  ok('exactBoxes: a failed page, or an item whose text differs, has no match',bx(bad.boxes(0,0,1))==='0:600:100'&&bx(other.boxes(0,0,1))==='0:600:100');
  const O=['folio-ocr','folio-ocr-o'].map(font=>({idx:0,str:'\u05d0\u05d1',size:10,ang:0,ux:5,uy:50,w:12,font,dir:'ltr'})),W=exactBoxes([...O,{...O[0],str:'word'}],{},V);
- ok('exactBoxes: a recognized word is marked whole when right to left, else left to the estimate',bx(W.boxes(0,0,1))==='5:17:50'&&bx(W.boxes(1,0,1))==='5:17:50'&&W.boxes(2,0,1)===null&&W.span(2)===null&&W.span(0)===null);}
+ ok('exactBoxes: a recognized word is marked whole when right to left, else left to the estimate',bx(W.boxes(0,0,1))==='5:17:50'&&bx(W.boxes(1,0,1))==='5:17:50'&&W.boxes(2,0,1)===null&&W.span(2)===null&&W.span(0)===null);
+ /* fix round 9, R1: a line that drifts in small steps stays one run; boxes and drifts for glyphs off the baseline */
+ const tm=(x,y,s)=>[['setTextMatrix',1,0,0,1,x,y],show(G(s))],line=(...words)=>run([['beginText'],['setFont','F',10],...words.flatMap(w=>tm(...w))]);
+ P=page([it('ab cd ef gh ij kl',100,700,85)],line([100,700,'ab '],[115,698.8,'cd '],[130,697.6,'ef '],[145,696.4,'gh '],[160,695.2,'ij '],[175,694,'kl']));
+ ok('exactRuns: a line that drifts 0.6 em in small steps is one run, its far word boxed on its own baseline',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,15,17))==='175:180:106 180:185:106'&&P.X.drifts?.(0)===true,[P.runs[0],bx(P.X.boxes(0,15,17))]);
+ P=page([it('abcd',100,700,20)],line([100,700,'ab'],[110,694,'cd']));
+ ok('exactRuns: a step of 0.6 em inside a run leaves it unmatched',P.runs[0]===null);
+ ok('exactRuns: a run whose last glyph ends up to a quarter of the size past its width matches, farther not',page([it('ab',100,700,8)],line([100,700,'ab'])).runs[0]?.mode==='ltr'&&page([it('ab',100,700,7)],line([100,700,'ab'])).runs[0]===null);
+ P=page([it('Cohen \u05e9\u05dd',100,700,40)],line([100,700,'Cohen '],[130,695.8,'\u05dd\u05e9']));
+ ok('exactBoxes: a gap of a mixed run set 0.42 em off has its glyphs boxed on their own baseline',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,6,8))==='130:135:104.2 135:140:104.2',[P.runs[0],bx(P.X.boxes(0,6,8))]);
+ P=page([it('\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5\u05d6\u05d7',100,700,55,'rtl')],line([100,700,'\u05d0\u05d1'],[115,697.3,'\u05d2\u05d3'],[130,694.6,'\u05d4\u05d5'],[145,691.9,'\u05d6\u05d7']));
+ const flat=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d0'])),lost=page([it('\u05d0\u05d1',100,700,10,'rtl')],line([100,700,'\u05d1\u05d2']));
+ ok('exactBoxes: a right-to-left run that drifts 0.8 em keeps its union on the baseline and boxes the far glyphs apart',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:155:100 130:135:105.4 135:140:105.4 145:150:108.1 150:155:108.1',[P.runs[0],bx(P.X.boxes(0,0,2))]);
+ ok('exactBoxes: drifts is true for that run, false for a flat one and an unmatched one',P.X.drifts?.(0)===true&&flat.runs[0]?.mode==='rtl'&&flat.X.drifts?.(0)===false&&lost.runs[0]===null&&lost.X.drifts?.(0)===false,[flat.runs[0],lost.runs[0]]);
+ P=page([it('a \u05e9\u05de',100,700,25)],line([100,700,'a '],[110,697,'\u05de'],[115,694,'\u05e9'],[120,691,'>']));
+ ok('exactRuns: a dropped bracket after the last character is taken by the same step test',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,4)).endsWith('120:125:109'),[P.runs[0],bx(P.X.boxes(0,2,4))]);
+ /* fix round 9, R6: the matcher's text confirmation and the rest */
+ const one=(str,drawn,dir)=>page([it(str,100,700,drawn.length*5,dir)],run([...at(100,700),show(G(drawn))])).runs[0];
+ ok('exactRuns: other letters at a run\u2019s origin leave it unmatched',one('ab','xb')===null);
+ ok('exactRuns: a mixed run whose right-to-left letters differ, or whose Latin letters come in another order, is unmatched',one('ab \u05e9\u05dd','ab \u05e9\u05df')===null&&one('ab \u05e9','ba \u05e9')===null);
+ ok('exactRuns: a mixed run is matched gap by gap, not only as a whole',one('a1b \u05e9','a\u05e9b 1')===null);
+ ok('exactRuns: a right-to-left run with another letter is unmatched',one('\u05e9\u05dd','\u05e9\u05df','rtl')===null);
+ ok('exactRuns: a run in a vertical font is unmatched',page([it('ab',100,700,10)],run([['beginText'],['setFont','V',10],['moveText',100,700],show(G('ab'))])).runs[0]===null);
+ P=page([it('a \u05e9\u05dd',100,700,25)],run([...at(100,700),show(G('a \u05dd\u05e9>'))]));
+ ok('exactBoxes: a bracket PDF.js dropped after the last character is in the gap\u2019s box',bx(P.X.boxes(0,2,4))==='110.2:124.8:100',[P.runs[0],bx(P.X.boxes(0,2,4))]);
+ {const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),items=[{str:'ab',transform:[10*c,10*s,-10*s,10*c,100,700],width:10,dir:'ltr'}],glyphs=run([['beginText'],['setFont','F',10],['setTextMatrix',c,s,-s,c,100,700],show(G('ab'))]);
+  const [ux,uy]=rotVec(100,100,30),m=[{idx:0,str:'ab',size:10,ang:-30,ux,uy,w:10,font:'f',dir:'ltr'}],runs=exactRuns(items,glyphs,x=>x),B=exactBoxes(m,{tc:{items},glyphs,runs},V).boxes(0,1,2);
+  ok('exactBoxes: a run turned 30 degrees is placed along its own baseline',runs[0]?.mode==='ltr'&&bx(B)===bx([{u0:ux+5,u1:ux+10,uy}]),[bx(B),ux,uy]);}
+ const W1=[10,20,610,820];P=page([it('ab',100,700,10)],run([...at(100,700),show(G('ab'))],W1),W1);
+ ok('exactBoxes: a page whose view has another origin',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,1,2))==='95:100:120',[P.runs[0],bx(P.X.boxes(0,1,2))]);
+ {const items=[it('ofice',100,700,25)],glyphs=run([...at(100,700),show(G('o'),g1('\ufb01',1000),G('ce'))]),runs=exactRuns(items,glyphs,x=>x.normalize('NFKC'));
+  const B=exactBoxes([{idx:0,str:'ofice',size:10,ang:0,ux:100,uy:100,w:25,font:'f',dir:'ltr'}],{tc:{items},glyphs,runs},V,x=>x.normalize('NFKC')).boxes(0,2,3);
+  ok('exactRuns: a ligature glyph is read through the norm, and a hit on its second letter covers it',runs[0]?.mode==='ltr'&&bx(B)==='105:115:100',[runs[0],bx(B)]);}
+ fonts.E={fontMatrix:[0.01,0,0,0.01,0.1,0],isType3Font:true};
+ g=run([['beginText'],['setFont','E',10],['moveText',100,700],show(G('ab',50))]);
+ ok('opGlyphs: a Type3 matrix\u2019s offset is in the drawn advance, not in getTextContent\u2019s pen',xs(g)==='100,106'&&xs(g,'tx')==='100,105',[xs(g),xs(g,'tx')]);
+ g=run([['beginText'],['setFont','F',-10],['setCharSpacing',1],['moveText',100,700],show(G('ab'))]);
+ ok('opGlyphs: a negative font size turns Tc round on both pens',xs(g)==='100,96'&&xs(g,'tx')==='100,96',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,-5),show(G('a')),['setTextMatrix',1,0,0,1,100,805],show(G('b')),['setTextMatrix',1,0,0,1,605,700],show(G('c')),['setTextMatrix',1,0,0,1,100,700],show(G('d'))]);
+ ok('opGlyphs: a glyph below, above or right of the view is out, one inside is not',g.map(q=>q.out?1:0).join('')==='1110',g.map(q=>q.out));}
+/* fix round 9, R2: Find's test for text under a black box */
+{const box=(x0,x1,base,size=11)=>({q:[x0,base-10.5,x1,base-10.5,x0,base+3,x1,base+3],l:{ang:0,size,bx:x0,by:base}}),hit=b=>[[b.q],[b.l]];
+ const exact=box(100,148,100),est=box(100,143,100),mk=redFromQuads([exact.q],[exact.l],[est.q],[est.l]),hollis=box(146,170,100);
+ ok('a mark placed from the glyphs keeps Find\u2019s estimate and its line, and gives them back',redQuads({...mk,q:mk.fq})[0].every((v,i)=>near(v,est.q[i],0.01))&&redFindQ(mk).length===1&&near(redFindQ(mk)[0].ln[2],100,0.01)&&near(redFindQ(mk)[0].q[2],143,0.01),[mk,redFindQ(mk)]);
+ ok('after Apply, Find leaves out the hit the mark was made from',redHides(redFindQ(mk),...hit(est)));
+ ok('and still finds a neighbour whose estimate overlaps the mark\u2019s drawn box',redQuads(mk).some(q=>quadsHit(hollis.q,q))&&!redHides(redFindQ(mk),...hit(hollis)));
+ const plain=redFromQuads([exact.q],[exact.l]);
+ ok('a hit on the next line, 12 pt below at size 11, is not hidden; one on the same line is',redQuads(plain).some(q=>quadsHit(box(100,143,112).q,q))&&!redHides(redFindQ(plain),...hit(box(100,143,112)))&&redHides(redFindQ(plain),...hit(box(120,160,100))));
+ const hand=redFromQuads([exact.q]);
+ ok('a mark drawn by hand hides on any overlap',redHides(redFindQ(hand),...hit(box(100,143,112))));
+ const moved={...mk,x:mk.x+30};
+ ok('a moved mark ignores the kept estimate and its lines: any overlap of its quads hides',redHides(redFindQ(moved),...hit(box(160,190,112)))&&!redHides(redFindQ(moved),...hit(box(100,125,100))),redFindQ(moved));}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
