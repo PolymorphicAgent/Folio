@@ -5,7 +5,7 @@ Goal: the Decisions in helpers/rv191_fixes_r10.md (findings: helpers/v191_rerevi
 ## Checklist
 - [x] Stage 1: matcher.1, matcher.2, matcher.3, tests.n9, find.4, find.5 (pure part), unit cases
 - [x] Stage 2: find.6 (ocrCut), R3 (guards.7), R4 (tour), R5 browser rows (a) to (h), tests.8, tests.n10, public check
-- [ ] Stage 2: full runs (unit, server done; browser parts)
+- [x] Stage 2: full runs
 
 ## Done (stage 1, c0e63b1)
 - matcher.1: redOnLine accepts up to 0.36 of the size (was 0.35). Callers (the writer's glyph test, loose item test, redHides) need no exact 0.35.
@@ -38,8 +38,13 @@ Goal: the Decisions in helpers/rv191_fixes_r10.md (findings: helpers/v191_rerevi
 - Seen, not changed: OcrCheck keeps li/wi indexes; redacting while its card is open can point it at another word (already so for wi; the split now also shifts
   later lines' li).
 
+## Runs (stage 2)
+Unit 1341/0, server 64/0. Browser mode 3: part 1 640/0, part 2 936/0, part 3 858/0. New section and round 9 + 10 sections also in mode 5.
+Part 1's first run failed one older row ('... says nothing, when the bar is closed while it waits': a script closes the bar, the same document is open), which now
+requires 'The search changed. Mark the results again.', as the Decisions say (11aad8f).
+
 ## Next step
-Browser parts 3, 1, 2 (FOLIO_TIMEOUT=6000), then the result.
+None: stage 2 is done; the check is next.
 
 ## Doc lines
 - Redaction: the writer's mark-line test (redOnLine) takes a glyph within 0.36 of the size of the mark's line (was 0.35), so a glyph the boxes keep at 0.35 isn't
