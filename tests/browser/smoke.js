@@ -15633,10 +15633,10 @@ print(json.dumps(out))
     const typed=await v103rState(q);
     await SHOT(q,'v191-r10r-locked-find.png');
     if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r10r-locked-find-wide.png');await q.setViewportSize({width:1400,height:900});}
-    /* the field's own clear button (Firefox has none): it sits just inside the right edge */
+    /* where the field's own clear button sits when it is editable (Firefox has none): just inside the right edge */
     if(BN!=='firefox'){
       await v103rNoToasts(q);const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);await q.waitForTimeout(100);const clr=await v103rState(q);
-      ok('R r10 (g): the Find field\u2019s clear button leaves the query while the marks are placed, and says to wait',clr.marking&&clr.open&&clr.q===n&&clr.wait===1,clr);
+      ok('R r10 (g): a press where the Find field\u2019s clear button was leaves the query while the marks are placed (a read-only field shows none), and says to wait',clr.marking&&clr.open&&clr.q===n&&clr.wait===1,clr);
     }
     /* Esc and the close button */
     await v103rNoToasts(q);await q.focus('.findbar input');await q.keyboard.press('Escape');const esc=await v103rState(q);
@@ -15651,7 +15651,7 @@ print(json.dumps(out))
     await q.keyboard.press('Control+f');const sel=await v103rState(q);
     await v103rRelease(q);const end=await v103rState(q);await q.close();
     const held=s=>s.marking&&s.open&&s.q===n&&s.marks===0;
-    ok('R r10 (g): while the marks are placed, typing in the Find field changes nothing and says to wait',held(typed)&&typed.wait>0,typed);
+    ok('R r10 (g): while the marks are placed, typing in the Find field changes nothing and says to wait once',held(typed)&&typed.wait===1,typed);
     ok('R r10 (g): Esc and the close button leave the Find bar open and say to wait',held(esc)&&esc.wait===1&&held(x)&&x.wait===1,[esc,x]);
     ok('R r10 (g): an option toggle is refused and says to wait',held(opt)&&!opt.cs&&opt.wait===1,opt);
     ok('R r10 (g): a second click on Mark says to wait',held(again)&&again.wait===1,again);
@@ -15684,6 +15684,186 @@ print(json.dumps(out))
       step.includes('type the whole number beside Phone')&&found.count==='1 of 1'&&found.btn==='Mark it for redaction'&&marks===1&&!s.J.includes('(555)014-2297')&&s.J.includes('(555)018-6630'),[found,marks,s.J.slice(0,200)]);
   }
   fs.rmSync(v103rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 11, group R: redaction (two runs on a sloping line, a Mark text drag on stepped words, Find after Apply for recognized and right-to-left words, the read-only Find field, drawings under a mark) ----- */
+  {
+  const v104rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r11r-fx-')),v104rChk=path.join(__dirname,'mk_r3r.py'),v104rMk=path.join(__dirname,'mk_r11r.py'),v104rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v104rMk,'make',v104rD],{stdio:['ignore','pipe','pipe']});
+  const v104rI=JSON.parse(fs.readFileSync(path.join(v104rD,'r11r.json'),'utf8'));
+  const v104rText=f=>JSON.parse(PYX([v104rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');
+  const v104rPage=(f,n)=>JSON.parse(PYX([v104rMk,'page',f,String(n)],{stdio:['ignore','pipe','pipe']}).toString());
+  const v104rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,'');
+  const v104rHas=(J,w)=>J.includes(v104rJ(w))||J.includes(v104rJ([...w].reverse().join('')));
+  const v104rOpen=async(file,pages=1)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v104rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(file){
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(v104rD,file));
+      await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});
+    }
+    return q;
+  };
+  const v104rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v104rMarks=q=>q.evaluate(()=>__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0));
+  const v104rMark=async(q,t)=>{const f=await v104rFind(q,t);await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});return {...f,marks:await v104rMarks(q)};};
+  const v104rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    return dlg;
+  };
+  const v104rSave=async(q,out)=>{
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v104rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),J:v104rJ(v104rText(f))};
+  };
+  /* client point of a point given in PDF coordinates of page pi (612 x 792) */
+  const v104rXY=(q,pi,x,y)=>q.evaluate(([pi,x,y])=>{const el=document.querySelectorAll('#pages .pw')[pi],r=el.getBoundingClientRect(),s=r.width/612;return [r.left+x*s,r.top+(792-y)*s];},[pi,x,y]);
+  const v104rDrag=async(q,a,b2)=>{await q.mouse.move(a[0],a[1]);await q.mouse.down();await q.mouse.move(b2[0],b2[1],{steps:10});await q.mouse.up();await q.waitForTimeout(200);};
+  /* (a) matcher.1: a found name that spans two runs on a sloping line (a wide gap; a font change) */
+  for(const [file,word,parts,joined,what] of [['r11r-gap.pdf','Miriam Anne Cohen',['Miriam','Anne','Cohen'],'takeninHaifafromonMondaymorning','a wide gap'],
+      ['r11r-font.pdf','John Smith of Haifa',['John','Smith','Haifa'],'whosignedwasMrandknownhere','a font change']]){
+    const q=await v104rOpen(file),m=await v104rMark(q,word);
+    const quads=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.q.length));
+    await v104rApply(q);const after=[];
+    for(const p of parts) after.push((await v104rFind(q,p)).count);
+    const s=await v104rSave(q,'out-a-'+file);await q.close();
+    ok('R r11 (a): a name found across two runs of a sloping line ('+what+') goes whole, the words beside it join, the page is not a picture, and Find then says No results for each part',
+      m.n===1&&m.marks===1&&quads.join()==='2'&&!s.pic&&s.J.includes(joined)&&!parts.some(p=>s.J.includes(p))&&after.every(c=>c==='No results'),[m,quads,after,s.J]);
+  }
+  /* (b) docs-dev.5: a Mark text drag over words that step down from the line's start */
+  for(const [file,k] of [['r11r-step10.pdf','step10'],['r11r-step07.pdf','step07']]){
+    const I=v104rI[k],q=await v104rOpen(file),tan=Math.tan(I.deg*Math.PI/180);
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    const y=x=>700-(x-45)*tan+3;
+    await v104rDrag(q,await v104rXY(q,0,I.start+0.6,y(I.start)),await v104rXY(q,0,I.end+1,y(I.end)));
+    const mk=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({txt:o.txt,q:o.q.length})));
+    await v104rApply(q);const s=await v104rSave(q,'out-b-'+file);await q.close();
+    ok('R r11 (b): a Mark text drag over a name far along a line sloping '+I.deg+' degrees takes the name, and the words beside it stay',
+      mk.length===1&&/Margaret Quill/.test(mk[0].txt)&&!s.pic&&!s.J.includes('Margaret')&&!s.J.includes('Quill')&&s.J.includes(v104rJ(I.head)+'inJune'),[mk,s.J]);
+  }
+  {
+    const I=v104rI.tall,q=await v104rOpen('r11r-tall.pdf');
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    await v104rDrag(q,await v104rXY(q,0,I.x+0.6,703),await v104rXY(q,0,I.x+I.w-0.6,703));
+    const n=await v104rMarks(q);await v104rApply(q);const s=await v104rSave(q,'out-b-tall.pdf');await q.close();
+    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 1.0 em leading takes that line and leaves the next ones whole',
+      n===1&&!s.pic&&!s.J.includes('Alpha')&&!s.J.includes('echo')&&s.J.includes(v104rJ(I.lines[1]))&&s.J.includes(v104rJ(I.lines[2])),[n,s.J]);
+  }
+  /* (c) find.2: an estimate of a recognized word that reaches over a box in the gap after it */
+  const v104rOcr=(q,ws)=>q.evaluate(ws=>{__f.App.pages[0].ocr={id:'v104rocr',lines:[{a:0,s:14,w:ws}]};__f.OcrView.sync();},ws);
+  const v104rBox=(q,x,y,w,h)=>q.evaluate(([x,y,w,h])=>{const f=__f,p=f.App.pages[0];f.History.push('Mark for redaction');p.objs.push({id:'v104rarea'+x,type:'redact',x,y,w,h,rot:0});f.objsChanged(p);},[x,y,w,h]);
+  {
+    const q=await v104rOpen('r11r-blank.pdf');
+    await v104rOcr(q,[['Signed',72,100,45,95],['Margaret',123,100,55,95],['Quill',184,100,32,95],['Date',360,100,28,95],['2024',394,100,30,95]]);
+    await v104rBox(q,235,88,105,16);await v104rApply(q);
+    const m=await v104rMark(q,'Quill');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-c-gap.pdf');await q.close();
+    ok('R r11 (c): after a box over the gap after a recognized name, Find of the name finds it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('Quill')&&s.J.includes('SignedMargaretDate2024'),[m,s.J]);
+  }
+  {
+    const q=await v104rOpen('r11r-blank.pdf');
+    await v104rBox(q,300,88,60,16);await v104rApply(q);
+    await v104rOcr(q,[['Dr.',72,100,18,95],['William',94,100,45,95],['(NHS',400,100,30,95]]);
+    const m=await v104rMark(q,'William');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-c-late.pdf');await q.close();
+    ok('R r11 (c): words recognized after a box was applied: Find of the name before the box finds it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('William')&&s.J.includes('Dr.(NHS'),[m,s.J]);
+  }
+  /* (d) find.3: a drifted right-to-left estimate beside an area box; the estimate's height at tight leading */
+  {
+    const I=v104rI.drift,q=await v104rOpen('r11r-drift.pdf');
+    const est=await v104rFind(q,I.N);
+    const nq=await q.evaluate(()=>__f.Find.hits[0]?.quads[0]);await q.evaluate(()=>__f.Find.close());
+    await v104rBox(q,I.bx-1,92-9,I.bw+2,12);await v104rApply(q);
+    const after=await v104rMark(q,I.N);if(after.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-d-rtl.pdf');await q.close();
+    ok('R r11 (d): a right-to-left word whose estimate lies over the word a box took is still found after Apply, and goes',
+      est.n===1&&nq&&nq[0]<I.bx+I.bw&&after.n===1&&after.marks===1&&!s.pic&&!v104rHas(s.J,I.N)&&!v104rHas(s.J,I.B)&&v104rHas(s.J,I.others[0])&&v104rHas(s.J,I.others[1]),[est,nq,I.bx,I.bw,after,s.J]);
+  }
+  {
+    const I=v104rI.stack,q=await v104rOpen('r11r-stack.pdf');
+    await v104rBox(q,I.x-1,I.base-9,I.w+2,14.5);await v104rApply(q);
+    const m=await v104rMark(q,'Quill');if(m.marks) await v104rApply(q);
+    const s=await v104rSave(q,'out-d-stack.pdf');await q.close();
+    ok('R r11 (d): after a box reaching a little into the next line, Find of the word below it still lists it, and it goes',
+      m.n===1&&m.marks===1&&!s.pic&&!s.J.includes('Quill')&&!s.J.includes('Finch')&&s.J.includes('Theholdersigns'),[m,s.J]);
+  }
+  /* (e), (f) guards.4 and guards.5: the Find field while the marks are placed (held at the private copy's first operator list) */
+  const v104rHold=async q=>{
+    await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
+      window.__v104r={release:null,restore:()=>{P.getOperatorList=g0;}};
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return window.__v104r.release?got:new Promise(res=>{window.__v104r.release=()=>res(got);});};
+      document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v104r.mk=f.Redact.markHits();});
+    await q.waitForFunction(()=>!!window.__v104r.release,null,{timeout:30000});
+  };
+  const v104rRelease=q=>q.evaluate(async()=>{window.__v104r.release();await window.__v104r.mk;window.__v104r.restore();});
+  const v104rState=q=>q.evaluate(()=>({marking:__f.Redact.marking,q:__f.Find.inp.value,ro:__f.Find.inp.readOnly,marks:__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0),
+    status:document.querySelector('#status').textContent,wait:[...document.querySelectorAll('.toast')].filter(t=>t.textContent==='Wait for the marks to be placed, then try again.').length}));
+  const v104rNoToasts=q=>q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+  {
+    const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{__f.setGroup('redact');});await v104rFind(q,n);await v104rHold(q);
+    await q.focus('.findbar input');await q.keyboard.type('margaret quill');
+    const typed=await v104rState(q);
+    await SHOT(q,'v191-r11r-locked-find.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r11r-locked-find-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(200);}
+    ok('R r11 (e): typing a name while the marks are placed gives one wait toast and leaves the query',typed.marking&&typed.ro&&typed.q===n&&typed.wait===1,typed);
+    /* every other way of editing the field: one toast each, the query as it was */
+    const tries={},one=async(name,act)=>{await v104rNoToasts(q);await q.evaluate(()=>{const i=__f.Find.inp;i.focus();i.setSelectionRange(0,i.value.length);});await act();await q.waitForTimeout(100);const s=await v104rState(q);tries[name]=[s.wait,s.q];};
+    await q.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+    for(const [name,key] of [['backspace','Backspace'],['delete','Delete'],['paste','Control+v'],['cut','Control+x'],['undo','Control+z'],['redo','Control+y']]) await one(name,()=>q.keyboard.press(key));
+    await one('drop',async()=>{await q.evaluate(()=>{const d=document.createElement('div');d.id='v104rdrag';d.draggable=true;d.textContent='Margaret';d.style.cssText='position:fixed;left:20px;top:300px;z-index:5000;background:#fff';document.body.append(d);});await q.dragAndDrop('#v104rdrag','.findbar input');await q.evaluate(()=>document.querySelector('#v104rdrag').remove());});
+    await one('press',async()=>{const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);});
+    await v104rNoToasts(q);await q.keyboard.press('Enter');const nav=await v104rState(q);
+    await v104rRelease(q);const end=await v104rState(q);await q.close();
+    ok('R r11 (e): Backspace, Delete, paste, cut, undo, redo, a drop and a press on the field each give one wait toast and leave the query; Enter does not',
+      Object.values(tries).every(([w,v])=>w===1&&v===n)&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,nav,end]);
+  }
+  if(BN==='chromium'){
+    const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);
+    await q.evaluate(()=>{__f.setGroup('redact');});await v104rFind(q,n);await v104rHold(q);
+    await q.focus('.findbar input');await v104rNoToasts(q);
+    const c=await q.context().newCDPSession(q);
+    await c.send('Input.imeSetComposition',{text:'ka',selectionStart:2,selectionEnd:2});await c.send('Input.insertText',{text:'kana'});
+    const mid=await v104rState(q);
+    await v104rRelease(q);const end=await v104rState(q);await q.close();
+    ok('R r11 (f): a composition while the marks are placed changes nothing: every mark is made and no message says the search changed',
+      mid.marking&&mid.q===n&&end.marks===6&&!/search changed/i.test(end.status)&&!end.ro,[mid,end]);
+  }
+  /* (g) docs-user.1: the tour's signature is a picture, a Mark area box over it takes it out; the Apply dialog says drawings stay */
+  {
+    const q=await v104rOpen();
+    await q.evaluate(()=>{__f.Tour.fresh();});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const at=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ');if(t.includes('Account holder')){const ol=await pg.getOperatorList();return {i:i-1,images:ol.fnArray.filter(f=>f===pdfjsLib.OPS.paintImageXObject).length};}}return null;});
+    const s0=await v104rSave(q,'out-g-tour.pdf'),r0=v104rPage(s0.f,at.i);
+    const box=r0.box||[189,400,303,423];
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redarea');
+    await q.evaluate(i=>{__f.goToPage(i);},at.i);await q.waitForTimeout(700);
+    await q.evaluate(([i,y])=>{const el=document.querySelectorAll('#pages .pw')[i],r=el.getBoundingClientRect(),d=document.querySelector('#desk'),s=r.width/612;d.scrollTop+=r.top+(792-y)*s-d.getBoundingClientRect().top-300;},[at.i,box[3]]);
+    await q.waitForTimeout(700);
+    await SHOT(q,'v191-r11r-tour-redact.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(700);await SHOT(q,'v191-r11r-tour-redact-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(700);}
+    await v104rDrag(q,await v104rXY(q,at.i,box[0]-4,box[3]+4),await v104rXY(q,at.i,box[2]+4,box[1]-4));
+    const n=await v104rMarks(q);
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');await q.waitForTimeout(300);
+    await SHOT(q,'v191-r11r-apply-dialog.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(400);await SHOT(q,'v191-r11r-apply-dialog-wide.png');await q.setViewportSize({width:1400,height:900});await q.waitForTimeout(400);}
+    const dlg=await q.evaluate(()=>document.querySelector('.dlg').textContent);
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    const s=await v104rSave(q,'out-g-red.pdf'),r=v104rPage(s.f,at.i);await q.close();
+    ok('R r11 (g): the tour’s signature is a picture; a Mark area box over it, applied and downloaded, takes it out of the file and the page is not a picture',
+      at.images===1&&r0.images===1&&r0.drawn===1&&r0.curves===0&&n===1&&!s.pic&&r.images===0&&r.drawn===0&&s.J.includes('Accountholder'),[at,r0,n,s.pic,r]);
+    ok('R r11 (g): the Apply dialog says text and images under a mark are taken out, and the PDF’s own drawings are hidden but stay in the file',
+      dlg.includes('(text, images, comments, links and form fields)')&&dlg.includes('The PDF’s own drawings under a mark are hidden but stay in the file.'),dlg);
+  }
+  fs.rmSync(v104rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
