@@ -806,13 +806,14 @@ Object.assign(PdfWriter.prototype,{
         }
         return tailMemo.get(nm);
       };
-      /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit), and, for a mark made from text,
-         when the glyph stands on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading) */
+      /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit). For a mark made from text, the third
+         counts only for a glyph on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading); a glyph off that
+         line (another line, or another direction) goes only when the mark covers its middle (redGlyphMid) */
       const glyphMarked=(it,loose,onlyRtl)=>{
         const q=nq(it.q),ox=it.ox-v[0],oy=v[3]-it.oy,dx=it.q[2]-it.q[0],dy=-(it.q[3]-it.q[1]);
         for(let j=0;j<MQ.length;j++){
           if(onlyRtl&&!MK[j].rtl) continue;
-          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)) continue;
+          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)){if(redGlyphMid(q,MQ[j])) return true;continue;}
           if(loose?quadsHit(q,MQ[j]):redGlyphHit(q,MQ[j])) return true;
         }
         return false;

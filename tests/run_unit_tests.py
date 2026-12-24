@@ -487,6 +487,12 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('a mark covering the middle takes it even when narrow',redGlyphHit(G,M(105,107)));
  ok('a mark across only a sliver of the height leaves it',!redGlyphHit(G,M(90,130,21,40)));
  ok('a turned glyph and mark',redGlyphHit([0,0,0,12,22,0,22,12],[-5,-5,30,-5,-5,30,30,30]));
+ /* fix round 11, R2: the middle test, for a glyph off the line its mark was made from */
+ ok('redGlyphMid: a mark over the middle takes it; one over a third that misses the middle does not (redGlyphHit still does)',redGlyphMid(G,M(105,107))&&!redGlyphMid(G,M(60,104.5))&&redGlyphHit(G,M(60,104.5)));
+ {const g=(y)=>[0,y-8.5,5,y-8.5,0,y+2.5,5,y+2.5],line=(top,bot)=>[-5,top,40,top,-5,bot,40,bot];/* a writer's glyph box of size 10 on baseline y */
+  ok('redGlyphMid: a word stepped 4 below a mark\u2019s line is under it, one stepped 6 below is not',redGlyphMid(g(104),line(90.95,102.12))&&!redGlyphMid(g(106),line(90.95,102.12)));
+  ok('redGlyphMid: a mark 1.5 em tall on the line above, at 1.0 em leading, misses the line below\u2019s middle',!redGlyphMid(g(100),line(79,94))&&redGlyphHit(g(100),line(79,96)));
+  ok('redGlyphMid: a glyph without a width goes by its middle point',redGlyphMid([2,91.5,2,91.5,2,102.5,2,102.5],line(90,98))&&!redGlyphMid([2,91.5,2,91.5,2,102.5,2,102.5],line(90,96)));}
  const L=[0,16,100,50];
  ok('a glyph on the mark’s line, a glyph on the line below (R1)',redOnLine(L,110,50.4,12,0)&&!redOnLine(L,110,67,12,0));
  ok('a glyph turned another way is not on the line',!redOnLine(L,110,50,0,12)&&redOnLine([90,16,100,50],100,60,0,12));
@@ -662,6 +668,20 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
   /* a glyph of the line above, come down to within 3.5 of the run's first baseline at the far end */
   const G1=[145,89,150,89,145,99,150,99],took=R.some((q,i)=>redOnLine(L[i],145,97,1,0)&&redGlyphHit(G1,q)),own=R.some((q,i)=>redOnLine(L[i],105,100,1,0)&&redGlyphHit([105,92,110,92,105,102,110,102],q));
   ok('exactBoxes: a drifting right-to-left run\u2019s mark takes its own glyphs and not one of the line above at its far end',own&&!took,[own,took,R]);}
+ /* fix round 11, R1: a mark's line takes a second run's box only when its glyphs stay within 0.35 em of it, so the writer (0.36 em) takes every glyph */
+ {const all=(P,segs)=>{const m=P.m.map(z=>({...z,asc:0.8,desc:0.2})),Q=quadsOf(m,segs,null,P.X),mk=redFromQuads(Q.quads,Q.lines),L=redLines(mk),R=redQuads(mk),
+     took=(x,y)=>R.some((q,i)=>redOnLine(L[i],x,800-y,1,0)&&redGlyphHit([x,800-y-8.5,x+5,800-y-8.5,x,800-y+2.5,x+5,800-y+2.5],q));
+     return {Q,took};};
+  /* the second run's first baseline is 3.3 below the first run's, its second word 0.6 lower still */
+  const P=page([it('ab',100,700,10),it('cd ef',140,696.7,25)],line([100,700,'ab'],[140,696.7,'cd '],[155,696.1,'ef'])),A=all(P,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:5}]);
+  const G=[[100,700],[105,700],[140,696.7],[145,696.7],[155,696.1],[160,696.1]];
+  ok('quadsOf: a second run on a sloped line starts its own quad where its glyphs pass 0.35 em of the first run\u2019s baseline, and every glyph is within 0.36 em of its quad\u2019s line (round 11)',A.Q.quads.length===2&&G.every(([x,y])=>A.took(x,y)),[A.Q.lines,G.filter(([x,y])=>!A.took(x,y))]);
+  const F=page([it('ab',100,700,10),it('cd',112,700,10)],line([100,700,'ab'],[112,700,'cd'])),B=all(F,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:2}]);
+  ok('quadsOf: two runs on a flat line stay one quad',B.Q.quads.length===1&&[100,105,112,117].every(x=>B.took(x,700)),B.Q.lines);
+  const N=page([it('ab',100,700,10),it('2',110,704,5)],line([100,700,'ab'],[110,704,'2'])),C=all(N,[{k:0,c0:0,c1:2},{k:1,c0:0,c1:1}]);
+  ok('quadsOf: a raised number in a run of its own has a quad of its own',C.Q.quads.length===2&&C.took(110,704),C.Q.lines);
+  const it2=ang=>({str:'ab',ux:0,w:10,uy:100,size:10,asc:0.8,desc:0.2,ang,dir:'ltr'}),two=vs=>quadsOf([it2(0),{...it2(0.5),ux:11}],[{k:0,c0:0,c1:2},{k:1,c0:0,c1:2}],null,{boxes:k=>[{u0:k*11,u1:k*11+10,uy:100,...(vs?{vs:[100]}:{})}]}).quads.length;
+  ok('quadsOf: drawn glyphs at another angle (over 0.02 degrees) start their own quad; the estimate merges as before',two(true)===2&&two(false)===1,[two(true),two(false)]);}
  P=page([it('a \u05e9\u05de',100,700,25)],line([100,700,'a '],[110,697,'\u05de'],[115,694,'\u05e9'],[120,691,'>']));
  ok('exactRuns: a dropped bracket after the last character is taken by the same step test',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,4)).endsWith('120:125:109'),[P.runs[0],bx(P.X.boxes(0,2,4))]);
  /* fix round 10, R1: a glyph exactly 0.35 em off its run's first baseline is boxed on that baseline, and the writer's test (redOnLine) takes it, however the
@@ -717,6 +737,16 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('and takes a word it covers a third of both ways or the middle of, not one it only grazes (round 10)',redHides(redFindQ(hand),...hit(box(125,165,100)))&&redHides(redFindQ(hand),...hit(box(146,149,100)))&&!redHides(redFindQ(hand),...hit(box(147,170,100))));
  const moved={...mk,x:mk.x+30};
  ok('a moved mark ignores the kept estimate and its lines: it takes what the box covers, as the writer would (round 10)',redHides(redFindQ(moved),...hit(box(140,170,100)))&&!redHides(redFindQ(moved),...hit(box(160,190,112)))&&!redHides(redFindQ(moved),...hit(box(100,125,100))),redFindQ(moved));
+ /* fix round 11, R3: without a line, a hit in right-to-left text is hidden only when a box holds its whole runs; others are measured with the writer's band */
+ {const run={ux:100,w:60,uy:100,size:11,ang:0},area=(a,b)=>redFindQ(redFromQuads([box(a,b,100).q])),spans=[redSpan(run)],h=hit(box(100,130,100));
+  ok('redSpan: the middle of the writer\u2019s band, end to end along the run',spans[0].every((v,i)=>near(v,[100,96.7,160,96.7][i],0.001)),spans);
+  ok('a box without a line beside a drifted right-to-left estimate leaves the hit listed; the same box hides a left-to-right one (round 11)',!redHides(area(105,135),...h,spans)&&redHides(area(105,135),...h));
+  ok('and hides the right-to-left hit when it holds the whole run, from end to end (round 11)',redHides(area(98,162),...h,spans)&&!redHides(area(98,150),...h,spans)&&!redHides(area(98,162),...h,[...spans,redSpan({...run,uy:120})]));
+  ok('a mark with a line hides a right-to-left hit as before',redHides(redFindQ(mk),...hit(est),spans));
+  const e=[[[20,90.5,40,90.5,20,102.7,40,102.7]],[{ang:0,size:10,bx:20,by:100}]],down=y=>[{q:[0,60,100,60,0,y,100,y],ln:null}];
+  ok('a box without a line reaching a third into the estimate\u2019s height but less than a third into the writer\u2019s band leaves the word listed (round 11)',!redHides(down(94.8),...e)&&redHides(down(95.4),...e));
+  const t=redBandQ([98,100,98,120,110,100,110,120],{ang:90,size:10,bx:100,by:100});
+  ok('redBandQ: a turned line\u2019s band',t.every((v,i)=>near(v,[108.5,100,108.5,120,97.5,100,97.5,120][i],0.001)),t);}
  /* fix round 10, R2: two estimates that share an edge (one uAt value) overlap by the kept quads' rounding about half the time */
  {const lined=[],bad=[];let over=0;
   for(let i=0;i<200;i++){
@@ -1585,7 +1615,9 @@ ok('a text’s glyph count ignores whitespace',glyphMin('The first one')===(('Th
     ok('OCR: tesseract.js blocks become lines of words in page units (baseline start, length, confidence), blank words left out',JSON.stringify(L)===JSON.stringify([{a:0,s:20,w:[['Hello',10,38,45,92],['world',65,38,45,88]]}]),L);
     ok('OCR: on a page turned 90°, the words run up the unturned page',L9[0].a===-90&&L9[0].w[0][1]===38&&L9[0].w[0][2]===490,L9);
     const I=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',40,50,15,80]]}],[0,0,612,792]),I2=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90]]}],[0,0,612,792],'folio-ocr-o');
-    ok('OCR: lines become PDF.js text items, each word with its space up to the next word',I.length===2&&I[0].str==='ab '&&I[0].width===30&&JSON.stringify(I[0].transform)===JSON.stringify([10,0,0,10,10,742])&&I[1].str==='cd'&&I[1].hasEOL&&I[1].width===15&&I[0].fontName==='folio-ocr'&&I2[0].fontName==='folio-ocr-o',I);
+    ok('OCR: lines become PDF.js text items, each word with its space up to the next word but at most half its size past the word',I.length===2&&I[0].str==='ab '&&I[0].width===25&&JSON.stringify(I[0].transform)===JSON.stringify([10,0,0,10,10,742])&&I[1].str==='cd'&&I[1].hasEOL&&I[1].width===15&&I[0].fontName==='folio-ocr'&&I2[0].fontName==='folio-ocr-o',I);
+    const J2=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',200,50,15,80]]}],[0,0,612,792]),K=ocrItems([{a:0,s:10,w:[['ab',10,50,20,90],['cd',32,50,15,80]]}],[0,0,612,792]);
+    ok('OCR: a long gap leaves the item half an em past the word, a short one up to the next word',J2[0].width===25&&K[0].width===22,[J2[0].width,K[0].width]);
     const C=new Map(),hx=ocrHex('a\u00e9\u{1F600}a',C),cm=ocrCMap(C);
     ok('OCR: saved text has a code per character; its ToUnicode CMap maps them back (astral characters as surrogate pairs)',hx==='0001000200030001'&&C.size===3&&/<0003> <d83dde00>/.test(cm)&&/3 beginbfchar/.test(cm),[hx,cm]);
     ok('OCR: Tz stretches half-em glyphs to a word\u2019s length',ocrTz(30,3,10)===200&&ocrTz(5,0,10)===100);

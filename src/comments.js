@@ -105,7 +105,9 @@ function segsBetween(items,a,b){
 }
 /* One quad per line of selected text, as [x1,y1, x2,y2, x3,y3, x4,y4] = top-left, top-right, bottom-left,
    bottom-right in page units (the PDF QuadPoints order), plus the selected text itself.
-   X (optional, exactBoxes' provider; marking): a piece's boxes come from X.boxes(k, c0, c1) where it gives them (null: the estimate) */
+   X (optional, exactBoxes' provider; marking): a piece's boxes come from X.boxes(k, c0, c1) where it gives them (null: the estimate). A box with its glyphs'
+   offsets (vs) joins a line only when all of them are within 0.35 of the size of that line's baseline and the angles agree: the writer takes a glyph within
+   0.36 of the line, so a second run on a sloped line can't carry a word past it */
 function quadsOf(items,segs,cov,X){
   const L=[];
   let text='',pit=null,brk=false;
@@ -162,9 +164,9 @@ function quadsOf(items,segs,cov,X){
       if(u1<u0) [u0,u1]=[u1,u0];
       boxes=[{u0,u1,uy:it.uy}];
     }
-    boxes.forEach(({u0,u1,uy},i)=>{
+    boxes.forEach(({u0,u1,uy,vs},i)=>{
       const t=uy-it.asc*it.size,b=uy+it.desc*it.size,q=L[L.length-1];
-      if(!(bk&&!i)&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size){
+      if(!(bk&&!i)&&q&&Math.abs(q.ang-it.ang)<1&&Math.abs(q.uy-uy)<0.35*Math.min(q.size,it.size)&&u0-q.u1<1.5*Math.max(q.size,it.size)&&u1>q.u0-0.5*it.size&&(!vs||(Math.abs(q.ang-it.ang)<=0.02&&vs.every(v=>Math.abs(v-q.uy)<=0.35*q.size+1e-9)))){
         q.u0=Math.min(q.u0,u0);q.u1=Math.max(q.u1,u1);q.t=Math.min(q.t,t);q.b=Math.max(q.b,b);
       }else L.push({ang:it.ang,uy,size:it.size,u0,u1,t,b});
     });

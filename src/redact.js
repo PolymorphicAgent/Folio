@@ -130,14 +130,26 @@ function redFindQ(o){
 }
 /* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
 function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
+/* The middle of the writer's glyph band (0.85 of the size above the baseline, 0.25 below) along a whole text item, [x0, y0, x1, y1] */
+const redSpan=it=>{const v=it.uy-0.3*it.size;return [...rotVec(it.ux,v,it.ang),...rotVec(it.ux+it.w,v,it.ang)];};
+/* A hit's quad with the writer's glyph band for its height (l: its line), in place of the estimate's ascent and descent */
+function redBandQ(q,l){
+  const [ux,uy]=rotVec(0,-1,l.ang),dx=q[2]-q[0],dy=q[3]-q[1],P=h=>[l.bx+ux*h*l.size,l.by+uy*h*l.size],T=P(0.85),B=P(-0.25);
+  return [T[0],T[1],T[0]+dx,T[1]+dy,B[0],B[1],B[0]+dx,B[1]+dy];
+}
 /* Whether Find leaves out a hit (its estimated quads and their lines, from quadsOf) as under a black box: M is what the page's black boxes give (redFindQ).
    A quad of M with a line hides a hit quad that has that line (redOnLine) and overlaps it drawn in at its ends (redInQ: the kept quads are rounded, and
-   text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a box
-   drawn by hand, or a mark moved since) takes a hit as the writer takes a glyph (redGlyphHit): its middle, or a third of it both along and across. */
-function redHides(M,quads,lines){
+   text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a mark
+   drawn as an area: Mark area, or a drag that starts off text; one on a text object's part; or one moved, resized or turned before Apply) takes a hit as the
+   writer takes a glyph (redGlyphHit: its middle, or a third of it both along and across), measured with the writer's band (redBandQ). The estimate drifts
+   along right-to-left runs, so for a hit in such text pageHits passes spans (redSpan, one per item of the hit): a box without a line hides it only when it
+   holds every one of them from end to end. A listed word that is gone is harmless; a missed word that stays in the file is not. */
+function redHides(M,quads,lines,spans){
+  const at=(m,x,y)=>redGlyphMid([x,y,x,y,x,y,x,y],m);
+  if(spans&&M.some(m=>!m.ln&&spans.every(([x0,y0,x1,y1])=>at(m.q,x0,y0)&&at(m.q,x1,y1)))) return true;
   return quads.some((q,i)=>{
     const l=lines?.[i],r=l?l.ang*Math.PI/180:0;
-    return M.some(m=>m.ln?quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):redGlyphHit(q,m.q));
+    return M.some(m=>m.ln?quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):!spans&&redGlyphHit(l?redBandQ(q,l):q,m.q));
   });
 }
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
@@ -170,24 +182,28 @@ function polyClip(P,x0,y0,x1,y1){
   return P;
 }
 const quadPoly=q=>[[q[0],q[1]],[q[2],q[3]],[q[6],q[7]],[q[4],q[5]]];
+/* Whether a mark's quad M covers the middle of the glyph box G (a quad; a point when it has no width or height, taken with 0.01 around it). The writer's test
+   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of): the box's middle is 0.3 em above the
+   baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em */
+function redGlyphMid(G,M){
+  const cx=(G[0]+G[2]+G[4]+G[6])/4,cy=(G[1]+G[3]+G[5]+G[7])/4;
+  if(Math.abs((G[2]-G[0])*(G[5]-G[1])-(G[3]-G[1])*(G[4]-G[0]))<1e-9) return quadsHit(M,[cx-0.01,cy-0.01,cx+0.01,cy-0.01,cx-0.01,cy+0.01,cx+0.01,cy+0.01]);
+  const P=quadPoly(M);
+  let pos=0,neg=0;/* a convex polygon of either winding */
+  for(let i=0;i<4;i++){
+    const a=P[i],b=P[(i+1)%4],c=(b[0]-a[0])*(cy-a[1])-(b[1]-a[1])*(cx-a[0]);
+    if(c>1e-9) pos++;else if(c<-1e-9) neg++;
+  }
+  return !(pos&&neg);
+}
 /* Whether a mark's quad M takes out the glyph whose box is G (a quad, in the PDF's quad order): the mark covers the box's centre, or
    overlaps at least a third of it both along and across the line. A box the mark only grazes stays (neighbours of marked text,
    whose boxes TJ kerning makes overlap the mark's edge). */
 function redGlyphHit(G,M){
+  if(redGlyphMid(G,M)) return true;
   const ax=G[2]-G[0],ay=G[3]-G[1],bx=G[4]-G[0],by=G[5]-G[1],det=ax*by-ay*bx;
-  const poly=quadPoly(M);
-  if(Math.abs(det)<1e-9){/* a glyph without width or height: its middle point */
-    const cx=(G[0]+G[2]+G[4]+G[6])/4,cy=(G[1]+G[3]+G[5]+G[7])/4;
-    return quadsHit(M,[cx-0.01,cy-0.01,cx+0.01,cy-0.01,cx-0.01,cy+0.01,cx+0.01,cy+0.01]);
-  }
-  const L=poly.map(([x,y])=>{const dx=x-G[0],dy=y-G[1];return [(dx*by-dy*bx)/det,(ax*dy-ay*dx)/det];});
-  /* the box's centre inside the mark (a convex polygon of either winding) */
-  let pos=0,neg=0;
-  for(let i=0;i<4;i++){
-    const a=L[i],b=L[(i+1)%4],c=(b[0]-a[0])*(0.5-a[1])-(b[1]-a[1])*(0.5-a[0]);
-    if(c>1e-12) pos++;else if(c<-1e-12) neg++;
-  }
-  if(!(pos&&neg)) return true;
+  if(Math.abs(det)<1e-9) return false;
+  const L=quadPoly(M).map(([x,y])=>{const dx=x-G[0],dy=y-G[1];return [(dx*by-dy*bx)/det,(ax*dy-ay*dx)/det];});
   const C=polyClip(L,0,0,1,1);
   if(C.length<3) return false;
   const us=C.map(p=>p[0]),vs=C.map(p=>p[1]);
@@ -498,7 +514,7 @@ function exactRuns(items,glyphs,norm){
 }
 /* The boxes of a marking, from a page's exact data. items: the page model's items; E: {tc (the copy's text content), glyphs, runs}, or {} or a failed
    one (every item then has no match); view: the page's view; norm: as exactRuns got it. All in the items' frame: u along the baseline, v (uy) across.
-   boxes(k, c0, c1): the boxes {u0, u1, uy} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
+   boxes(k, c0, c1): the boxes {u0, u1, uy, vs (the offsets across the line of the glyphs on that box; quadsOf)} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
    right-to-left text). span(k): [lo, hi], the extent of a right-to-left run or of a run without a match, else null. drifts(k): whether item k's run is
    matched and has a glyph off its baseline, spaces and nonspacing-mark glyphs aside (a line set at a slight slope; a letter drawn with its point is such a
    glyph, and PDF.js glues one from another line to a flat run). */
@@ -515,7 +531,7 @@ function exactBoxes(items,E,view,norm){
     return {u0:Math.min(a,b),u1:Math.max(a,b),v};
   };
   const off=(v,it)=>Math.abs(v-it.uy)>0.35*it.size;
-  const box=(i,it)=>{const P=place(G[i],it);return {u0:P.u0,u1:P.u1,uy:off(P.v,it)?P.v:it.uy};};
+  const box=(i,it)=>{const P=place(G[i],it);return {u0:P.u0,u1:P.u1,uy:off(P.v,it)?P.v:it.uy,vs:[P.v]};};
   const chars=i=>[...nf(String(G[i].u??''))].filter(c=>!/\s/.test(c));
   /* a nonspacing-mark glyph to leave out of a run's extent: PDF.js glues such a glyph to a run from anywhere. A letter drawn with its point (Hebrew)
      is such a glyph too, so one that holds a letter or a digit counts */
@@ -530,7 +546,7 @@ function exactBoxes(items,E,view,norm){
     const ids=R.ids.filter(i=>!G[i].ws),many=ids.length>1;
     const on=ids.filter(i=>!many||!(bare(i)||stray(i,it))),far=on.length>0&&ids.some(i=>stray(i,it));
     const [lo,hi]=far?extent(on,it,Infinity,-Infinity):extent(on,it,it.ux,it.ux+it.w);
-    return {lo,hi,more:many?ids.filter(i=>stray(i,it)).map(i=>box(i,it)):[]};
+    return {lo,hi,vs:on.map(i=>place(G[i],it).v),more:many?ids.filter(i=>stray(i,it)).map(i=>box(i,it)):[]};
   };
   /* a run without a match: along its baseline to 0.02 em short of the nearest run on the line at each side, or to the page's edge */
   const stretch=k=>{
@@ -591,7 +607,7 @@ function exactBoxes(items,E,view,norm){
     const R=run(k);
     if(!R){const [lo,hi]=span(k);return [{u0:lo,u1:hi,uy:it.uy}];}
     let out;
-    if(R.mode==='rtl'){const U=union(R,it);out=[{u0:U.lo,u1:U.hi,uy:it.uy},...U.more];}
+    if(R.mode==='rtl'){const U=union(R,it);out=[{u0:U.lo,u1:U.hi,uy:it.uy,vs:U.vs},...U.more];}
     else{
       out=[...new Set(R.at.slice(c0,c1).filter(i=>i>=0))].map(i=>box(i,it));
       for(const gap of R.gaps||[]){
@@ -602,7 +618,7 @@ function exactBoxes(items,E,view,norm){
         if(!on.length) continue;
         let [u0,u1]=extent(on,it,Infinity,-Infinity);
         if(u1-u0>0.04*it.size){u0+=0.02*it.size;u1-=0.02*it.size;}/* so the writer's word rule touches no neighbour */
-        out.push({u0,u1,uy:it.uy});
+        out.push({u0,u1,uy:it.uy,vs:on.map(i=>place(G[i],it).v)});
       }
     }
     return out.sort((a,b)=>a.uy-b.uy||a.u0-b.u0);
@@ -784,12 +800,14 @@ const Find={
     const wide=k=>{const it=D.m.items[k],s=X.span(k);return s?{...it,ux:s[0],w:s[1]-s[0]}:it;};
     /* what the page's black boxes give Find to compare a hit with (redFindQ) */
     const M=p.objs.filter(o=>o.type==='redbox').flatMap(redFindQ);
-    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHides(M,pdf.quads,pdf.lines))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
+    const add=(quads,text,pdf,objs,spans)=>{if(quads.length&&!(pdf.quads.length&&redHides(M,pdf.quads,pdf.lines,spans))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
     if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
       const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
       const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
       const objs=os.map(x=>{const o=byId.get(x.o);return {id:x.o,a:x.c0,b:x.c1,quads:textQuads(o,x.c0,x.c1),text:o.text.slice(x.c0,x.c1)};});
       let an=null,mq=null;
+      /* right-to-left text: Find's estimate drifts along a line, so a box without a line must hold the hit's whole runs to hide it (redHides) */
+      const I=ps.map(x=>D.m.items[x.k]),spans=I.some(it=>it.dir==='rtl'||RTL_RE.test(it.str))?I.map(redSpan):null;
       if(X){
         /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
         /* a run that drifts (X.drifts) gets no anchor: an anchored mark and the writer's rtlPick follow its first baseline, and the drifted glyphs aren't on it */
@@ -806,7 +824,7 @@ const Find={
           if(W.quads.length) mq={quads:W.quads,lines:W.lines};
         }
       }
-      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an,mq},objs);
+      add([...Q.quads,...objs.flatMap(x=>x.quads)],objs.length?D.T.s.slice(a,b):Q.text,{quads:Q.quads,text:Q.text,lines:Q.lines,an,mq},objs,spans);
     }
     for(const o of p.objs){
       if(o.type!=='text'||!o.text||D.used.has(o.id)) continue;
