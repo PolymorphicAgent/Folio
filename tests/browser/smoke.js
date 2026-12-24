@@ -15328,6 +15328,170 @@ print(json.dumps(out))
   }
   fs.rmSync(v101rD,{recursive:true,force:true});
   }
+  /* ----- v1.9.1 fix round 9, group R: redaction (drifting lines are matched; Find after Apply is line-aware; nothing reads the marks while they are placed) ----- */
+  {
+  const v102rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r9r-fx-')),v102rChk=path.join(__dirname,'mk_r3r.py'),v102rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([path.join(__dirname,'mk_r9r.py'),'make',v102rD],{stdio:['ignore','pipe','pipe']});
+  const v102rI=JSON.parse(fs.readFileSync(path.join(v102rD,'r9r.json'),'utf8'));
+  const v102rText=(f,pw)=>pw?PYX(['-c','import sys,pypdfium2 as pd\nd=pd.PdfDocument(sys.argv[1],password=sys.argv[2]);sys.stdout.buffer.write("".join(d[i].get_textpage().get_text_range() for i in range(len(d))).encode())',f,pw],{stdio:['ignore','pipe','pipe']}).toString()
+    :JSON.parse(PYX([v102rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('');/* a protected file is saved protected */
+  const v102rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,''),v102rRev=w=>[...w].reverse().join('');
+  const v102rGone=(J,w)=>!J.includes(v102rJ(w))&&!J.includes(v102rJ(v102rRev(w)));
+  const v102rCount=(J,w)=>J.split(v102rJ(w)).length-1;
+  const v102rOpen=async(file,pages=1,pw)=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v102rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v102rD,file));
+    if(pw){await q.fill('.dlg input[type=password]',pw);await q.click('.dlg footer .btn.primary');}
+    await q.waitForFunction(n=>__f.App.pages.length===n,pages,{timeout:30000});return q;
+  };
+  const v102rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v102rMarks=q=>q.evaluate(()=>__f.App.pages.flatMap(p=>p.objs.filter(o=>o.type==='redact').map(o=>({x:o.x,y:o.y,w:o.w,h:o.h,base:o.ln?o.y+o.h*o.ln[0][3]:null}))));
+  const v102rMark=async(q,t)=>{const f=await v102rFind(q,t);await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});return {...f,marks:await v102rMarks(q)};};
+  const v102rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+  };
+  const v102rSave=async(q,out,pw)=>{
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v102rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),J:v102rJ(v102rText(f,pw))};
+  };
+  /* a fresh copy: Find, mark, Apply, Download; then what pdfium reads */
+  const v102rRun=async(file,word,out,pages,pw)=>{
+    const q=await v102rOpen(file,pages,pw),m=await v102rMark(q,word);
+    await v102rApply(q);const s=await v102rSave(q,out,pw);await q.close();
+    return {...m,...s};
+  };
+  /* (a) walker.1: four 10 pt lines, one upright Tm per word, each line 1 degree down */
+  {
+    const r=await v102rRun('r9r-skew1.pdf','1980','out-skew.pdf');
+    ok('R r9 (a): on lines set word by word on a slope, Find of 1980 removes every one, the words at the start of each line stay, the page is not a picture',
+      r.n===4&&r.marks.length===4&&!r.pic&&!/\d/.test(r.J)&&v102rCount(r.J,'The applicant named below was born in Haifa')===4,r);
+    const q=await v102rOpen('r9r-scan1.pdf'),m=await v102rMark(q,'1980');await q.close();
+    const got=[...m.marks].sort((a,b)=>a.base-b.base),want=[...v102rI.skew].sort((a,b)=>a.base-b.base);
+    ok('R r9 (a, scan): as invisible text over a picture of the lines, each mark lies on 1980, along its line and on its baseline',
+      m.n===4&&got.length===4&&got.every((o,i)=>Math.abs(o.x-want[i].x0)<=1&&Math.abs(o.x+o.w-want[i].x1)<=1&&Math.abs(o.base-want[i].base)<=1),[got,want]);
+  }
+  /* (b) walker.2 and the drifting right-to-left run */
+  {
+    const r=await v102rRun('r9r-mix42.pdf',v102rI.shalom,'out-mix.pdf');
+    ok('R r9 (b, mix): Find of a Hebrew name 0.4 em off its line’s first baseline removes it from the saved file, the words beside it stay, the page is not a picture',
+      r.n===1&&!r.pic&&v102rGone(r.J,v102rI.shalom)&&r.J.includes('with')&&r.J.includes('and'),r);
+    const t=await v102rRun('r9r-rtl8.pdf',v102rI.far,'out-rtl.pdf');
+    ok('R r9 (b, rtl): Find of a word at the far end of a right-to-left line that drifts 0.8 em removes it from the saved file, the page is not a picture',
+      t.n===1&&!t.pic&&v102rGone(t.J,v102rI.far),t);
+  }
+  /* (c) walker.n3 */
+  {
+    const r=await v102rRun('r9r-super.pdf','Ruth','out-super.pdf');
+    ok('R r9 (c): with a raised number set back by a TJ number after it, Find of Ruth removes Ruth alone, the page is not a picture',
+      r.n===1&&r.marks.length===1&&!r.pic&&v102rGone(r.J,'Ruth')&&r.J.includes('Reportof')&&r.J.includes('Cohen,'),r);
+  }
+  /* (d) marks.4: after Apply, Find compares its estimate with each mark's kept estimate */
+  {
+    const q=await v102rOpen('r8r-li-carlito.pdf');
+    await v102rMark(q,'Wei');await v102rApply(q);
+    const li=await v102rMark(q,'Li');await v102rApply(q);
+    const s=await v102rSave(q,'out-li.pdf'),again=await v102rFind(q,'Li');await q.close();
+    ok('R r9 (d): after redacting Wei, Find of the word beside it, Li, still finds it; marked, applied and downloaded it is gone, NAME stays, and Find then says No results',
+      li.n===1&&li.marks.length===1&&!s.pic&&v102rGone(s.J,'Li')&&s.J.includes('NAME:')&&again.n===0&&again.count==='No results',[li,s,again]);
+    const h=await v102rOpen('r9r-hollis.pdf');
+    await v102rMark(h,'William');await v102rApply(h);
+    const m=await v102rMark(h,'Hollis');
+    if(m.marks.length) await v102rApply(h);
+    const t=await v102rSave(h,'out-hollis.pdf');await h.close();
+    ok('R r9 (d): after redacting a first name, Find of the surname still finds it, and it goes while the words around the name stay',
+      m.n===1&&m.marks.length===1&&!t.pic&&v102rGone(t.J,'Hollis')&&v102rGone(t.J,'William')&&t.J.includes('Dr.')&&t.J.includes('(NHS'),[m,t]);
+  }
+  /* (e) marks.5: stacked lines */
+  {
+    const q=await v102rOpen('r9r-stack.pdf'),a=await v102rMark(q,'Oliver Finch');await v102rApply(q);
+    const m=await v102rMark(q,'Margaret Quill');
+    if(m.marks.length) await v102rApply(q);
+    const s=await v102rSave(q,'out-stack.pdf');await q.close();
+    ok('R r9 (e): after redacting the name on each first line (leadings 12 to 14 pt), Find of the name below finds all four, and all go; the rest of both lines stays',
+      a.n===4&&m.n===4&&m.marks.length===4&&!s.pic&&v102rGone(s.J,'Margaret')&&v102rGone(s.J,'Quill')&&v102rCount(s.J,'lives at 4 Elm Road')===4&&v102rCount(s.J,'is his sister')===4,[a,m,s]);
+  }
+  /* (f) cost.6 and (g) cost.n7: placing held at the private copy's first operator list */
+  const v102rHold=async q=>{
+    await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
+      window.__v102r={release:null,restore:()=>{P.getOperatorList=g0;}};
+      P.getOperatorList=function(...a){const got=g0.apply(this,a);return window.__v102r.release?got:new Promise(res=>{window.__v102r.release=()=>res(got);});};
+      document.querySelectorAll('.toast').forEach(t=>t.remove());window.__v102r.mk=f.Redact.markHits();});
+    await q.waitForFunction(()=>!!window.__v102r.release,null,{timeout:30000});
+  };
+  const v102rRelease=q=>q.evaluate(async()=>{window.__v102r.release();await window.__v102r.mk;window.__v102r.restore();});
+  const v102rState=q=>q.evaluate(()=>({marking:__f.Redact.marking,dlg:!!document.querySelector('.dlg'),marks:__f.App.pages.reduce((n,p)=>n+p.objs.filter(o=>o.type==='redact').length,0),
+    toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent)}));
+  {
+    const q=await v102rOpen('r8r-many.pdf',6);
+    await v102rFind(q,'482-91-5533');await v102rHold(q);
+    const dl=q.waitForEvent('download',{timeout:2500}).then(()=>true,()=>false);
+    await q.click('#top [data-act="save"]');
+    const got=await dl,s=await v102rState(q);
+    if(s.dlg) await q.keyboard.press('Escape');
+    await v102rRelease(q);const e=await v102rState(q);await q.close();
+    ok('R r9 (f): a Download clicked while the marks are placed saves nothing and asks nothing, a toast says to wait, and every mark is then made',
+      s.marking&&!got&&!s.dlg&&s.toasts.some(t=>t==='Wait for the marks to be placed, then try again.')&&e.marks===6,[got,s,e]);
+    const q2=await v102rOpen('r8r-many.pdf',6);
+    await q2.evaluate(()=>{const f=__f,p=f.App.pages[0];f.History.push('Mark for redaction');p.objs.push({id:'v102rhand',type:'redact',x:400,y:600,w:50,h:30,rot:0});f.objsChanged(p);});
+    await v102rFind(q2,'482-91-5533');await v102rHold(q2);
+    await q2.evaluate(()=>{__f.Redact.apply();});await q2.waitForTimeout(800);
+    const a=await v102rState(q2);
+    if(a.dlg) await q2.keyboard.press('Escape');
+    await v102rRelease(q2);const z=await v102rState(q2);await q2.close();
+    ok('R r9 (f): Apply redactions while the marks are placed, with a mark drawn earlier, opens nothing and applies nothing; every mark is then made',
+      a.marking&&!a.dlg&&a.marks===1&&a.toasts.some(t=>t==='Wait for the marks to be placed, then try again.')&&z.marks===7,[a,z]);
+  }
+  /* (g) a drag of a text box while the marks are placed: they wait for it; undone with Esc they are made, dropped they are not */
+  for(const how of ['Escape','drop']){
+    const q=await v102rOpen('r8r-report.pdf');
+    await q.evaluate(()=>{const f=__f,p=f.App.pages[0],t={id:'v102rbox',type:'text',text:'Drag me',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:300,w:100,h:20},L=f.layoutText(t);
+      t.w=L.W;t.h=L.H;f.History.push('Add text');p.objs.push(t);f.objsChanged(p);f.setTool('select');});
+    await v102rFind(q,'others');await v102rHold(q);
+    const at=await q.evaluate(()=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='v102rbox'),r=f.Viewer.views.get(p.id).wrap.getBoundingClientRect(),z=f.App.z;return {x:r.left+(o.x+o.w/2)*z,y:r.top+(o.y+o.h/2)*z};});
+    const box=()=>q.evaluate(()=>__f.App.pages[0].objs.find(x=>x.id==='v102rbox').x);
+    await q.mouse.move(at.x,at.y);await q.mouse.down();await q.mouse.move(at.x+60,at.y+30,{steps:5});
+    const moved=await box();
+    await q.evaluate(()=>window.__v102r.release());await q.waitForTimeout(900);
+    const during=await v102rState(q);
+    if(how==='Escape') await q.keyboard.press('Escape');
+    await q.mouse.up();
+    await q.evaluate(async()=>{await window.__v102r.mk;window.__v102r.restore();});
+    const end=await v102rState(q),x=await box(),status=await q.evaluate(()=>document.querySelector('#status').textContent);
+    await q.close();
+    if(how==='Escape') ok('R r9 (g): a drag of a text box while the marks are placed: they wait for it, Esc takes the box back, and then they are made',
+      moved>130&&during.marks===0&&during.marking&&Math.abs(x-100)<0.01&&end.marks===1&&!end.marking,[moved,during,end,x,status]);
+    else ok('R r9 (g): a drag dropped while the marks wait for it changes the document: no marks, and the message to mark again',
+      moved>130&&during.marks===0&&during.marking&&x>130&&end.marks===0&&!end.marking&&status==='The document changed. Mark the results again.',[moved,during,end,x,status]);
+  }
+  /* (h) tests.9: pages and files the private copy must get right (guards: the re-review's mutations fail them) */
+  for(const [file,what] of [['r9r-crop.pdf','a CropBox away from the origin and /Rotate 90'],['r9r-media.pdf','a MediaBox that starts at -100 -50']]){
+    const r=await v102rRun(file,'482-91-5533','out-'+file);
+    ok('R r9 (h): on a page with '+what+', Find of a number removes every digit of it, the word after it stays, the page is not a picture',
+      r.n===1&&r.marks.length===1&&!r.pic&&!/\d/.test(r.J)&&r.J.includes('(applicant)'),r);
+  }
+  {
+    const r=await v102rRun('r9r-three.pdf','Quill','out-three.pdf',3);
+    ok('R r9 (h): a word found only on page 3 goes, its mark no wider than the word, and the words beside it and the other pages stay',
+      r.n===1&&r.marks.length===1&&r.marks[0].w<60&&!r.pic&&v102rGone(r.J,'Quill')&&r.J.includes('Margaretconfirms')&&r.J.includes('garden')&&r.J.includes('tenant'),r);
+    const q=await v102rOpen('r9r-three.pdf',3),b64=fs.readFileSync(path.join(v102rD,'r9r-second.pdf')).toString('base64');
+    await q.evaluate(async b64=>{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++) u[i]=bin.charCodeAt(i);await __f.Pages.insertFiles([new File([u],'second.pdf',{type:'application/pdf'})],__f.App.pages.length);},b64);
+    await q.waitForFunction(()=>__f.App.pages.length===4,null,{timeout:30000});
+    const m=await v102rMark(q,'Quill');await v102rApply(q);const s=await v102rSave(q,'out-two.pdf');await q.close();
+    ok('R r9 (h): with a second PDF inserted and a hit in each, both marks are no wider than the word and both go, the words beside them stay',
+      m.n===2&&m.marks.length===2&&m.marks.every(o=>o.w<60)&&!s.pic&&v102rGone(s.J,'Quill')&&s.J.includes('Margaretconfirms')&&s.J.includes('sayswas'),[m,s]);
+    const plain=await v102rOpen('r8r-num-carlito.pdf'),a=await v102rMark(plain,'482-91-5533');await plain.close();
+    const p=await v102rRun('r9r-pw.pdf','482-91-5533','out-pw.pdf',1,'fixture 9'),A=a.marks[0],B=p.marks[0];
+    ok('R r9 (h): in a password-protected file the mark is the same as in the plain one, and the number goes',
+      a.marks.length===1&&p.marks.length===1&&['x','y','w','h'].every(k=>Math.abs(A[k]-B[k])<=0.6)&&!/\d/.test(p.J)&&p.J.includes('(applicant)'),[a,p]);
+  }
+  fs.rmSync(v102rD,{recursive:true,force:true});
+  }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
   const pPc=await b.newPage({viewport:{width:1400,height:900}});
