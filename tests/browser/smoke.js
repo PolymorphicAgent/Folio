@@ -15495,8 +15495,7 @@ print(json.dumps(out))
   }
   fs.rmSync(v102rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
-  /* ----- v1.9.1 fix round 10, group R: redaction (the writer's line margin, pointed letters and drifting right-to-left lines, Find after Apply for touching
-     text and area boxes, recognized lines split at a removed word, the Find bar locked while the marks are placed, the tour's Redact step) ----- */
+  /* ----- v1.9.1 fix round 10, group R: redaction (the writer's line margin, pointed letters and drifting right-to-left lines, Find after Apply for touching text and area boxes, recognized lines split at a removed word, the Find bar locked while the marks are placed, the tour's Redact step) ----- */
   {
   const v103rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r10r-fx-')),v103rChk=path.join(__dirname,'mk_r3r.py'),v103rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   PYX([path.join(__dirname,'mk_r10r.py'),'make',v103rD],{stdio:['ignore','pipe','pipe']});

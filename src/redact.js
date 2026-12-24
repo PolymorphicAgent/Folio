@@ -665,19 +665,33 @@ const Find={
     this.markBtn=h('button',{type:'button',class:'btn sm danger',hidden:true,onpointerdown:keep,onclick:()=>Redact.markHits()});
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
       tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>{if(!this.locked()) this.close();}));
-    this.inp.addEventListener('beforeinput',e=>{if(this.locked()) e.preventDefault();});/* composition input can't be cancelled: markHits then says the search changed */
-    /* the field's own clear button gives no beforeinput: while locked, what it cleared is put back */
-    this.inp.addEventListener('pointerdown',()=>{this.had=this.inp.value;});
-    this.inp.addEventListener('input',e=>{if(!e.inputType&&!this.inp.value&&this.had&&this.locked()){this.inp.value=this.had;return;}this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
+    /* while the marks are placed the field is read-only (Redact.markHits), so no edit can change the query, an input method's composition included (it
+       can't be cancelled). Each attempt to edit says to wait: typing gives beforeinput; Backspace, Delete, Undo and the like only a key; cut and paste
+       their own events; a drop only when the drag over the field is accepted; a phone keyboard only the press on the field */
+    this.inp.addEventListener('beforeinput',e=>{if(this.locked()) e.preventDefault();});
+    this.inp.addEventListener('cut',()=>{this.locked();});
+    this.inp.addEventListener('paste',()=>{this.locked();});
+    this.inp.addEventListener('dragover',e=>{if(Redact.marking) e.preventDefault();});
+    this.inp.addEventListener('drop',e=>{if(!e.dataTransfer?.types.includes('Files')&&this.locked()) e.preventDefault();});
+    this.inp.addEventListener('pointerdown',()=>{this.locked();});
+    this.inp.addEventListener('input',()=>{this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
+    const edits=e=>!e.altKey&&(e.ctrlKey||e.metaKey?/^([vxzy]|Backspace|Delete)$/i.test(e.key):e.key.length===1||['Backspace','Delete','Process'].includes(e.key));
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
       else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!this.locked()) this.close();}
+      else if(edits(e)) this.locked();
     });
     document.body.append(this.el);
     new ResizeObserver(()=>this.place()).observe($('#desk'));
   },
-  /* while the marks are being placed (Redact.markHits) the search can't change: the user is told to wait. close() itself stays free, for a closed or parked document */
-  locked(){if(!Redact.marking) return false;toast('Wait for the marks to be placed, then try again.');return true;},
+  /* while the marks are being placed (Redact.markHits) the search can't change: the user is told to wait, by one toast at a time. close() itself stays free,
+     for a closed or parked document */
+  locked(){
+    if(!Redact.marking) return false;
+    const m='Wait for the marks to be placed, then try again.';
+    if(![...$('#toasts').children].some(t=>t.textContent===m&&!t.classList.contains('out'))) toast(m);
+    return true;
+  },
   open(){
     if(!App.pages.length) return;
     if(!this.el) this.build();
@@ -1087,13 +1101,14 @@ function photoLike(c){
 const Redact={
   count(){let n=0,pg=0;for(const p of App.pages){const k=p.objs.filter(o=>o.type==='redact').length;n+=k;if(k) pg++;}return {n,pg};},
   async markHits(){
-    if(this.marking){toast('Wait for the marks to be placed, then try again.');return;}
+    if(this.marking){Find.locked();return;}
     this.marking=true;
+    if(Find.inp) Find.inp.readOnly=true;
     const C=new Map();/* the private copies of the PDFs, one per source (Find.exact) */
     let busy=false;
     try{
       /* the click's own context: a search that ends after the query, the options, the bar or the document changed marks nothing, and says so while the document
-         is still the same one (the bar is locked meanwhile, but composition input or a script can still change the search) */
+         is still the same one (the bar is locked and the field read-only meanwhile, but a script can still change the search) */
       const q=Find.inp.value.trim(),ko=JSON.stringify(Find.opt),id=App.docId,pg0=App.pages[0]?.id;
       const here=()=>App.docId===id&&(!!id||App.pages[0]?.id===pg0);
       const same=()=>!!Find.el&&!Find.el.hidden&&Find.inp.value.trim()===q&&JSON.stringify(Find.opt)===ko&&here();
@@ -1144,6 +1159,7 @@ const Redact={
       for(const c of C.values()) c.task.destroy().catch(()=>{});
       if(busy) Busy.end();
       this.marking=false;
+      if(Find.inp) Find.inp.readOnly=false;
     }
   },
   /* The marks of the placed hits H. One placed from the drawn glyphs (mq) also keeps Find's own estimate (fq, fl): Find compares with it after Apply */
