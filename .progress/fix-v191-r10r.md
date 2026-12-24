@@ -49,8 +49,15 @@ requires 'The search changed. Mark the results again.', as the Decisions say (11
   'Seen, not changed' line above.
 - Two rows added: R r10 (f) card, R r10 (g) clear button.
 
+## Check, proofs and full runs (done)
+- Rows (a) to (h) (16 checks) all fail with 98d0142's redact.js, ocr.js and tour.js and pass at HEAD (35/0 with round 9's section, modes 3 and 5). With d2c703b's src
+  turned off, the card and clear-button rows fail.
+- tests.8: with exactBoxes dropping each hit's first glyph box, round 9's (c), both (d) and (e) fail; (b, mix) is a whole-word right-to-left mark, so it was proven with
+  that plus the writer's widen off (one letter left between 'with' and 'and').
+- Full runs after the check's fixes: unit 1341/0, server 64/0, browser mode 3 part 1 640/0, part 2 936/0, part 3 860/0.
+
 ## Next step
-Full runs after the check's fixes.
+Nothing: the group is finished; the main session merges.
 
 ## Doc lines
 - While marks are placed the Find field's own clear button is refused too (the same toast).
