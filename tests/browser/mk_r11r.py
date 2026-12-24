@@ -117,7 +117,7 @@ def drift(out):
     cm, order, hm, upm = t.getBestCmap(), t.getGlyphOrder(), t['hmtx'], t['head'].unitsPerEm
     chars = sorted(set(vis))
     gid = {c: order.index(cm[ord(c)]) for c in chars}
-    wid = [round(hm[cm[ord(c)]][0] * 1000 / upm) if c != 'ט' else 2000 for c in chars]
+    wid = [round(hm[cm[ord(c)]][0] * 1000 / upm) if c != 'ט' else 4500 for c in chars]
     pdf = pikepdf.new()
     pdf.add_blank_page(page_size=(PW, PH))
     font = mk_r1r.type0(pdf, [gid[c] for c in chars], chars, wid)
