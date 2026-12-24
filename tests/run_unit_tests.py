@@ -162,6 +162,7 @@ def build_harness():
         between(pdfimages, '/* ===== Stacking zones (pure', '/* ===== end of stacking zones'),
         between(redact, '/* ===== Find and redaction geometry', '/* ===== end of find and redaction geometry'),
         between(redact, '/* ===== Right-to-left anchors', '/* ===== end of right-to-left anchors'),
+        between(redact, '/* ===== Exact text positions', '/* ===== end of exact text positions'),
         PDFJS_NORMALIZE,
         "const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'})[c]);",
         cline(forms, 'const FFONT='), cline(forms, 'const fv='), cline(forms, 'const fAdapt='), func(forms, 'stampBox'), func(forms, 'stampSvg'),
@@ -561,6 +562,99 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  ok('rtlStretches: punctuation PDF.js types right to left ends the stretch with it (Arabic question marks, a geresh)',eq('x ('+A+' '+B+'\u061f\u061f) y','('+A+' '+B+'\u061f\u061f')&&eq('see '+A+' '+B+'\u05f3 here',A+' '+B+'\u05f3'),[got('x ('+A+' '+B+'\u061f\u061f) y'),got('see '+A+' '+B+'\u05f3 here')]);
  ok('rtlStretches: the Arabic comma stays out of the end',eq('x '+A+' '+B+'\u060c y',A+' '+B),got('x '+A+' '+B+'\u060c y'));
  ok('rtlStretches: no right-to-left character, no stretch (digits and punctuation in Latin text)',rtlStretches('Phone: 555-1234, ok.').length===0&&rtlStretches('').length===0&&rtlStretches('a ، b').length===0);}
+
+/* fix round 8: exact text positions (opGlyphs, exactRuns, exactBoxes) */
+{const OPS={...OPS_STANDIN,setCharSpacing:33,setWordSpacing:34,setHScale:35,setLeading:36,setFont:37,setTextRenderingMode:38,setTextRise:39,moveText:40,setLeadingMoveText:41,setTextMatrix:42,nextLine:43,showText:44},F={fontMatrix:[0.001,0,0,0.001,0,0]},T3={fontMatrix:[0.01,0,0,0.01,0,0],isType3Font:true},fonts={F,T3,V:{vertical:true},N:{}};
+ const V=[0,0,600,800],G=(s,w=500)=>[...s].map(c=>({unicode:c,width:w,isSpace:c===' '})),g1=(u,w=500)=>({unicode:u,width:w,isSpace:false});
+ const run=(ops,view=V)=>opGlyphs(ops.map(o=>OPS[o[0]]),ops.map(o=>o.slice(1)),OPS,n=>fonts[n]||null,view);
+ const at=(x,y,...more)=>[['beginText'],['setFont','F',10],...more,['moveText',x,y]],show=(...a)=>['showText',a.flat()];
+ const xs=(g,k='x')=>g.map(q=>Math.round(q[k]*100)/100).join();
+ let g=run([...at(100,700),show(G('a'),-200,G('b'),0,G('c'))]);
+ ok('opGlyphs: TJ numbers move both pens; each glyph has its own advance',xs(g)==='100,107,112'&&xs(g,'tx')==='100,107,112'&&xs(g,'tx1')==='105,112,117'&&g[0].ax===5&&g[0].ay===0&&g[0].y===700&&!g[0].bad,[xs(g),xs(g,'tx'),xs(g,'tx1')]);
+ g=run([...at(100,700,['setCharSpacing',1]),show(-300,G('ab'))]);
+ ok('opGlyphs: Tc; a TJ number with no glyph before it takes Tc on getTextContent\u2019s pen only',xs(g)==='103,109'&&xs(g,'tx')==='104,110'&&xs(g,'tx1')==='109,115',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,700,['setCharSpacing',1]),show(G('a'),-200,-300,G('b'))]);
+ ok('opGlyphs: two TJ numbers in a row, the second takes Tc again on getTextContent\u2019s pen',xs(g)==='100,111'&&xs(g,'tx')==='100,112',[xs(g),xs(g,'tx')]);
+ g=run([...at(100,700,['setWordSpacing',4]),show(G('a b'))]);
+ const two=run([...at(100,700,['setWordSpacing',4]),show(G('a'),g1(' '),G('b'))]);
+ ok('opGlyphs: Tw on a one-byte space; on a two-byte code only getTextContent\u2019s pen adds it',xs(g)==='100,105,114'&&xs(g,'tx')==='100,105,114'&&xs(two)==='100,105,110'&&xs(two,'tx')==='100,105,114'&&two[1].ws,[xs(g),xs(two),xs(two,'tx')]);
+ g=run([...at(100,700,['setHScale',50],['setTextRise',3]),show(G('ab'))]);
+ ok('opGlyphs: Tz and Ts',xs(g)==='100,102.5'&&g[1].y===703&&g[0].ax===2.5&&g[0].ty===703,[xs(g),g[1].y]);
+ g=run([...at(100,700),show(G('a')),['moveText',0,-20],show(G('b')),['setLeadingMoveText',0,-12],show(G('c')),['nextLine'],show(G('d')),['nextLine'],['setWordSpacing',1],['setCharSpacing',2],show(G('ef')),
+   ['setLeading',30],['nextLine'],show(G('g'))]);
+ ok('opGlyphs: Td, TD, TL and T* (\u2019 and " arrive as these operators)',xs(g)==='100,100,100,100,100,107,100'&&xs(g,'y')==='700,680,668,656,644,644,614',[xs(g),xs(g,'y')]);
+ g=run([['beginText'],['setFont','F',10],['setTextMatrix',2,0,0,2,50,60],show(G('ab')),['setTextMatrix',new Float32Array([1,0,0,1,20,30])],show(G('c'))]);
+ ok('opGlyphs: Tm as six numbers or as one array (PDF.js 5)',xs(g)==='50,60,20'&&xs(g,'y')==='60,60,30'&&g[0].ax===10,[xs(g),xs(g,'y')]);
+ g=run([['save'],['transform',2,0,0,2,0,0],...at(10,20),show(G('a')),['restore'],['save'],['transform',new Float32Array([1,0,0,1,7,0])],...at(10,20),show(G('b')),['restore'],
+   ['paintFormXObjectBegin',[3,0,0,3,1,1],null],...at(10,20),show(G('c')),['paintFormXObjectEnd'],...at(10,20),show(G('d'))]);
+ ok('opGlyphs: q, Q, cm and a form\u2019s matrix',xs(g)==='20,17,31,10'&&xs(g,'y')==='40,20,61,20',[xs(g),xs(g,'y')]);
+ g=run([['beginText'],['setFont','T3',10],['setTextRenderingMode',3],['setTextRise',2],['moveText',100,700],show(G('ab',50))]);
+ ok('opGlyphs: a Type3 font\u2019s matrix; invisible Type3 text moves the pen and takes the rise',xs(g)==='100,105'&&g[1].y===702,[xs(g),g[1].y]);
+ g=run([['beginText'],['setGState',[['LW',1],['Font',['F',20]]]],['moveText',100,700],show(G('ab'))]);
+ ok('opGlyphs: a font set by an ExtGState',xs(g)==='100,110'&&!g[0].bad,xs(g));
+ g=run([['beginGroup',{smask:{subtype:'Alpha'}}],...at(10,10),['beginGroup',{}],show(G('x')),['endGroup'],show(G('y')),['endGroup'],['beginGroup',{}],...at(10,20),show(G('k')),['endGroup'],...at(10,30),show(G('z'))]);
+ ok('opGlyphs: a soft mask\u2019s form is skipped, nested groups included; other groups are read',g.map(q=>q.u).join('')==='kz',g.map(q=>q.u));
+ g=run([['beginText'],['setFont','F',-10],['moveText',100,700],show(G('a'),-200,G('b'))]);
+ ok('opGlyphs: a negative font size walks left on both pens',xs(g)==='100,93'&&xs(g,'tx')==='100,93'&&g[0].ax===-5&&!g[0].bad,[xs(g),xs(g,'tx'),g[0].ax]);
+ ok('opGlyphs: unknown or vertical font and a flat matrix are bad; no font matrix means 0.001',run([['setFont','X',10],show(G('a'))])[0].bad&&run([['setFont','V',10],show(G('a'))])[0].bad&&
+   run([['transform',1,0,0,0,0,0],['setFont','F',10],show(G('a'))])[0].bad&&run([['setFont','N',10],show(G('a'))])[0].ax===5);
+ g=run([...at(100,700),show(g1('a '),g1(' a'),g1('a\u00ad'),g1('\u00ada'),g1('a\u0301b'))]);
+ ok('opGlyphs: PDF.js\u2019s category, leftmost match: whitespace only first, a mark anywhere, a format character only last',g.map(q=>q.ws?'w':q.cf?'c':q.mn?'m':'-').join('')==='-wc-m',g.map(q=>[q.ws,q.cf,q.mn]));
+ g=run([...at(100,700,['setCharSpacing',1]),show(G('a'),g1('\u00ad'),G('b'))]);
+ ok('opGlyphs: a hyphen mapped to U+00AD is drawn but not on getTextContent\u2019s pen',xs(g)==='100,106,112'&&xs(g,'tx')==='100,106,106'&&g[1].cf&&g[1].ax===5,[xs(g),xs(g,'tx')]);
+ g=run([...at(-20,700,['setCharSpacing',1]),show(g1('e\u0301'),G('ab'))]);
+ ok('opGlyphs: a nonspacing mark has no advance and no view test; a glyph outside the view takes no Tc',xs(g)==='-20,-14,-8'&&xs(g,'tx')==='-20,-19,-14'&&!g[0].out&&g[1].out&&g[2].out,[xs(g),xs(g,'tx'),g.map(q=>q.out)]);
+
+ /* a page: items as getTextContent gives them (size 10), the model items over them, and the boxes */
+ const it=(str,x,y,width,dir='ltr')=>({str,transform:[10,0,0,10,x,y],width,dir});
+ const page=(items,glyphs,view=V)=>{
+   const runs=exactRuns(items,glyphs,s=>s),m=items.map((t,idx)=>({idx,str:t.str,size:10,ang:0,ux:t.transform[4]-view[0],uy:view[3]-t.transform[5],w:t.width,font:'f',dir:t.dir}));
+   return {runs,m,E:{tc:{items},glyphs,runs},X:exactBoxes(m,{tc:{items},glyphs,runs},view)};
+ };
+ const bx=L=>L===null?null:L.map(b=>[b.u0,b.u1,b.uy].map(v=>Math.round(v*100)/100).join(':')).join(' ');
+ let P=page([it('office',100,700,30)],run([...at(100,700),show(G('of'),g1('fi',1000),G('ce'))]));
+ ok('exactBoxes: a hit on one letter of a ligature covers the whole glyph',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,2,3))==='110:120:100'&&bx(P.X.boxes(0,1,3))==='105:110:100 110:120:100'&&P.X.span(0)===null,[P.runs[0],bx(P.X.boxes(0,2,3))]);
+ P=page([it('a hello',100,700,30)],run([...at(100,700),show(G('a '),g1('hello',2000))]));
+ ok('exactBoxes: one character of a five-character glyph covers it',bx(P.X.boxes(0,3,4))==='110:130:100',bx(P.X.boxes(0,3,4)));
+ /* 'x <a> ' then a two-letter Hebrew word drawn left to right in visual order: PDF.js drops the brackets and the str is shorter than the glyphs */
+ P=page([it('x a \u05d0\u05d1',100,700,40)],run([...at(100,700),show(G('x <a> \u05d1\u05d0'))]));
+ ok('exactRuns: a mixed run with dropped brackets: the Latin letters by their glyphs, the gaps as multisets',P.runs[0]?.mode==='mix'&&bx(P.X.boxes(0,2,3))==='115:120:100'&&bx(P.X.boxes(0,4,6))==='130.2:139.8:100',[P.runs[0],bx(P.X.boxes(0,4,6))]);
+ P=page([it('x a \u05d0\u05d1!',100,700,40)],run([...at(100,700),show(G('x <a> \u05d1\u05d0'))]));
+ ok('exactRuns: a character the glyphs don\u2019t hold leaves the run unmatched',P.runs[0]===null);
+ const head='Report by Ruth Cohen, ',name='\u05e9\u05dd',rest='and all';/* drawn visually: the name's letters reversed */
+ P=page([it(head+name+rest,20,700,(head+name+rest).length*5)],run([...at(20,700),show(G(head+[...name].reverse().join('')+rest))]));
+ const n0=head.length,x0=20+n0*5;
+ ok('exactBoxes: a name in a mixed run leaves out the comma of the Latin word and stops 0.02 em short of the next word',bx(P.X.boxes(0,n0,n0+2))===[x0+0.2,x0+9.8,100].join(':'),bx(P.X.boxes(0,n0,n0+2)));
+ ok('exactBoxes: the comma stays in the box when the piece holds it',bx(P.X.boxes(0,n0-3,n0+2))===[x0-15,x0-10,100].join(':')+' '+[x0-9.8,x0+9.8,100].join(':'),bx(P.X.boxes(0,n0-3,n0+2)));
+ P=page([it('Cohen',100,700,25),it(', \u05e9\u05dd (ab',125,700,40)],run([...at(100,700),show(G('Cohen')),show(G(', \u05dd\u05e9 (ab'))]));
+ ok('exactBoxes: punctuation joined to a Latin letter in another run, or to the one after it, is left out',P.runs[1]?.mode==='mix'&&bx(P.X.boxes(1,2,4))==='135.2:144.8:100',[P.runs[1],bx(P.X.boxes(1,2,4))]);
+ P=page([it('ab \u05e9 (1) cd',100,700,55)],run([...at(100,700),show(G('ab \u05e9 (1) cd'))]));
+ ok('exactBoxes: punctuation away from a Latin word, and digits, stay in the gap\u2019s box',bx(P.X.boxes(0,3,4))==='115.2:139.8:100',bx(P.X.boxes(0,3,4)));
+ P=page([it('one',100,700,15),it('two',100,680,15),it('six',100,660,15)],run([...at(100,700),show(G('one')),...at(100,680),show(G('two'))]));
+ ok('exactRuns: a cut-short operator list leaves the later runs unmatched and matches the earlier ones',P.runs.map(r=>r?.mode||'-').join()==='ltr,ltr,-',P.runs);
+ P=page([it('ab',100,700,10),it('cd',100,650,10)],run([...at(100,700),show(G('ab')),...at(300,300),show(G('zz')),...at(100,650),show(G('cd'))]));
+ ok('exactRuns: a run is found by its origin past glyphs getTextContent never read',P.runs[0]?.at.join()==='0,1'&&P.runs[1]?.at.join()==='4,5',P.runs);
+ ok('exactRuns: a run whose glyphs end away from its width is unmatched',page([it('ab',100,700,4)],run([...at(100,700),show(G('abc'))])).runs[0]===null&&page([it('ab',100,700,30)],run([...at(100,700),show(G('ab'))])).runs[0]===null);
+ /* decomposed ToUnicode: PDF.js glues the next line's first glyph, a letter with a mark, to the line above */
+ P=page([it('abe\u0301',100,700,10),it('lan',105,650,15)],run([...at(100,700),show(G('ab')),...at(100,650),show(g1('e\u0301'),G('lan'))]));
+ ok('exactBoxes: a glyph PDF.js glued from another line is boxed on its own baseline',P.runs[0]?.mode==='ltr'&&bx(P.X.boxes(0,0,4))==='100:105:100 105:110:100 100:105:150',[P.runs,bx(P.X.boxes(0,0,4))]);
+ /* right to left: drawn d, g, then a pointed letter (letter and mark: no advance for PDF.js, so the run is 5 short) */
+ P=page([it('\u05d1\u05bc\u05d2\u05d3',100,700,10,'rtl')],run([...at(100,700),show(G('\u05d3\u05d2'),g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a right-to-left run is the union of its span and its glyphs, a pointed letter included',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,1))==='100:115:100'&&P.X.span(0).join()==='100,115',[P.runs[0],bx(P.X.boxes(0,0,1))]);
+ P=page([it('\u05d2\u05d3\u05d1\u05bc',100,700,10,'rtl')],run([...at(100,700),show(G('\u05d3\u05d2')),...at(400,650),show(g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a glued letter from another line doesn\u2019t stretch the union and has a box of its own',bx(P.X.boxes(0,0,1))==='100:110:100 400:405:150'&&P.X.span(0).join()==='100,110',[P.runs[0],bx(P.X.boxes(0,0,1))]);
+ P=page([it('\u05d1\u05bc\u05d3\u05bc',100,700,0,'rtl')],run([...at(100,700),show(g1('\u05d3\u05bc'),g1('\u05d1\u05bc'))]));
+ ok('exactBoxes: a run of pointed letters only has no width of its own and still matches',P.runs[0]?.mode==='rtl'&&bx(P.X.boxes(0,0,2))==='100:110:100',[P.runs[0],bx(P.X.boxes(0,0,2))]);
+ /* no match: stretched to the neighbours on the line (a space item and another line don't count), or to the page's edges */
+ const lone=[it('left',50,700,20),it(' ',70,700,30),it('lost',100,700,30),it('right',200,700.5,25),it('up',135,720,10)];
+ P=page(lone,run([...at(50,700),show(G('left'))]));
+ ok('exactBoxes: a run without a match is stretched to 0.02 em short of its neighbours on the line',P.runs[2]===null&&bx(P.X.boxes(2,1,2))==='70.2:199.8:100'&&P.X.span(2).join()==='70.2,199.8',bx(P.X.boxes(2,1,2)));
+ P=page([it('lost',110,720,30)],[],[10,20,610,820]);
+ ok('exactBoxes: and to the page\u2019s edges where there is no neighbour',bx(P.X.boxes(0,0,4))==='0:600:100',bx(P.X.boxes(0,0,4)));
+ const M=[{idx:0,str:'ab',size:10,ang:0,ux:100,uy:100,w:10,font:'f',dir:'ltr'}],bad=exactBoxes(M,{failed:true},V),other=exactBoxes(M,{tc:{items:[it('zz',100,700,10)]},glyphs:[],runs:[{mode:'ltr',at:[0,0]}]},V);
+ ok('exactBoxes: a failed page, or an item whose text differs, has no match',bx(bad.boxes(0,0,1))==='0:600:100'&&bx(other.boxes(0,0,1))==='0:600:100');
+ const O=['folio-ocr','folio-ocr-o'].map(font=>({idx:0,str:'\u05d0\u05d1',size:10,ang:0,ux:5,uy:50,w:12,font,dir:'ltr'})),W=exactBoxes([...O,{...O[0],str:'word'}],{},V);
+ ok('exactBoxes: a recognized word is marked whole when right to left, else left to the estimate',bx(W.boxes(0,0,1))==='5:17:50'&&bx(W.boxes(1,0,1))==='5:17:50'&&W.boxes(2,0,1)===null&&W.span(2)===null&&W.span(0)===null);}
 
 // --- Form fields and stamps
 {ok('field values default by kind',fv({kind:'check'})==='Off'&&fv({kind:'text'})===''&&fv({kind:'radio',value:'Choice2'})==='Choice2');
