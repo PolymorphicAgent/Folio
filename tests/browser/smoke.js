@@ -903,13 +903,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   await fnd('grew twenty percent');await wFnd(300);
   await SHOT(pFnd,'shot-find-across-edit-1400.png');await shotsFnd('find-across-edit');
   /* marking a hit across the PDF text and an edit: a mark for each part, the edit's by its characters */
-  await eFnd(()=>{__f.History.push('x');__f.Redact.markHits();});
+  await eFnd(async()=>{__f.History.push('x');await __f.Redact.markHits();});/* v1.9.1 fix round 8: marking reads the page's glyphs first, so it is awaited (here and below) */
   const mkF=await eFnd(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({ot:o.ot||null,txt:o.txt})));
   ok('a hit across the PDF text and an edit gives a mark for the PDF part and one for the edit\u2019s characters (ot)',mkF.length===2&&mkF.filter(m=>m.ot).length===1&&mkF.find(m=>m.ot).ot[3]==='nty'&&/twe/.test(mkF.find(m=>!m.ot).txt),mkF);
   await eFnd(()=>{__f.History.undoNow();__f.Find.close();});await wFnd(300);
   /* a hit that ends inside the edit: the PDF part becomes a black box, the edit keeps what wasn't marked */
   const hF7=(await fnd('wen')).filter(h=>h.pg===0);
-  await eFnd(()=>{__f.Redact.markHits();});
+  await eFnd(async()=>{await __f.Redact.markHits();});
   const preF7=await eFnd(()=>{const p=__f.App.pages[0],o=p.objs.find(x=>x.type==='text');return {o:[o.x,o.y,o.w,o.h,o.text,o.pad],tq:__f.textQuads(o,0,3),mk:p.objs.filter(x=>x.type==='redact').map(m=>({ot:m.ot,x:m.x,y:m.y,w:m.w,h:m.h,q:m.q}))};});
   await eFnd(()=>{__f.Redact.apply();});await pFnd.waitForSelector('.dlg footer .btn.danger');await pFnd.click('.dlg footer .btn.danger');
   await pFnd.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:20000});await wFnd(600);
@@ -993,7 +993,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   /* marked words in a text box */
   const idA=await eFnd2(()=>{const p=__f.App.pages[0],t={id:'alp1',type:'text',text:'alpha bravo alpha charlie',font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:640,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);return t.id;});
   const hG3=await fnd2('alpha');
-  await eFnd2(()=>{__f.History.push('Mark for redaction');__f.Redact.markHits();});
+  await eFnd2(async()=>{__f.History.push('Mark for redaction');await __f.Redact.markHits();});
   const mG=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>o.ot));
   ok('Find finds the same word twice in a text box, and marks both by their characters',hG3.length===2&&hG3.every(h=>h.pg===0&&h.o===1)&&mG.length===2&&mG.every(t=>t&&t[0]===idA&&t[3]==='alpha'),[hG3,mG]);
   await eFnd2(()=>{__f.Find.close();__f.Pages.duplicate([__f.App.pages[0]]);});
@@ -1021,7 +1021,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
   const mkG=async(hand,pad=0,txt='alpha bravo alpha charlie',small=false)=>{
     await eFnd2(a=>{const p=__f.App.pages[0],t={id:'alp2',type:'text',text:a.txt,font:'sans',size:14,color:'#000000',align:'left',lh:1.2,pad:2,rot:0,auto:true,x:100,y:700,w:100,h:20},L=__f.layoutText(t);t.w=L.W;t.h=L.H;if(a.small){t.auto=false;t.w=3;t.h=__f.layoutText(t).H;}__f.History.push('Add text');p.objs.push(t);__f.objsChanged(p);},{txt,small});
     await fnd2('alpha');
-    await eFnd2(([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');f.Redact.markHits();f.Find.close();
+    await eFnd2(async([h,pad,small])=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id==='alp2');f.History.push('Mark');await f.Redact.markHits();f.Find.close();
       const w=o.text.indexOf(h),q=f.textQuads(o,w,w+h.length)[0],xs=[q[0],q[2],q[4],q[6]],ys=[q[1],q[3],q[5],q[7]],x0=Math.min(...xs),y0=Math.min(...ys);
       const x1=Math.max(...xs);p.objs.push({id:'hm10',type:'redact',x:small?x1-4:x0-pad,y:y0,w:small?4:x1-x0+2*pad,h:Math.max(...ys)-y0,rot:0});f.objsChanged(p);},[hand,pad,small]);
     const pre=await eFnd2(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').filter(o=>o.ot).length);
