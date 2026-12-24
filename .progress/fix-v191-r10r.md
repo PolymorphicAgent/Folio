@@ -43,10 +43,18 @@ Unit 1341/0, server 64/0. Browser mode 3: part 1 640/0, part 2 936/0, part 3 858
 Part 1's first run failed one older row ('... says nothing, when the bar is closed while it waits': a script closes the bar, the same document is open), which now
 requires 'The search changed. Mark the results again.', as the Decisions say (11aad8f).
 
+## Check
+- Fixed: the Find field's own clear button fires input without beforeinput, so it emptied the query while marks were placed; the value is put back (with the toast).
+- Fixed: ocrCut closes the Check doubtful words card (it holds li/wi; open across Apply, Keep wrote its word, perhaps the removed one, over another). This replaces the
+  'Seen, not changed' line above.
+- Two rows added: R r10 (f) card, R r10 (g) clear button.
+
 ## Next step
-None: stage 2 is done; the check is next.
+Full runs after the check's fixes.
 
 ## Doc lines
+- While marks are placed the Find field's own clear button is refused too (the same toast).
+- Applying redactions that remove recognized words closes the Check doubtful words card.
 - Redaction: the writer's mark-line test (redOnLine) takes a glyph within 0.36 of the size of the mark's line (was 0.35), so a glyph the boxes keep at 0.35 isn't
   refused by rounding.
 - drifts() leaves out nonspacing-mark glyphs (a letter with its point glued from another line doesn't make a flat run drift).

@@ -650,7 +650,9 @@ const Find={
     this.el=h('div',{class:'findbar',role:'search',hidden:true},this.inp,this.count,ib('up','Previous (Shift+Enter)',()=>this.go(-1)),ib('down','Next (Enter)',()=>this.go(1)),
       tog('case','Aa','Match case'),tog('word','“ab”','Whole words only'),this.markBtn,ib('x','Close (Esc)',()=>{if(!this.locked()) this.close();}));
     this.inp.addEventListener('beforeinput',e=>{if(this.locked()) e.preventDefault();});/* composition input can't be cancelled: markHits then says the search changed */
-    this.inp.addEventListener('input',()=>{this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
+    /* the field's own clear button gives no beforeinput: while locked, what it cleared is put back */
+    this.inp.addEventListener('pointerdown',()=>{this.had=this.inp.value;});
+    this.inp.addEventListener('input',e=>{if(!e.inputType&&!this.inp.value&&this.had&&this.locked()){this.inp.value=this.had;return;}this.tok++;this.stale=true;this.sgen=(this.sgen|0)+1;this.soon();});/* until the debounced run starts, the hits are the previous query's: Mark must not trust them (option toggles run at once, busy covers them) */
     this.inp.addEventListener('keydown',e=>{
       if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(this.busy&&!this.hits.length) return;this.go(e.shiftKey?-1:1);}
       else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!this.locked()) this.close();}

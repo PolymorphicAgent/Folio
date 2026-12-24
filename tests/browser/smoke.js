@@ -15598,6 +15598,21 @@ print(json.dumps(out))
     ok('R r10 (f): after a surname is redacted from a recognized line, Find of the first name before it finds it, and it goes; the other words stay',
       a.n===1&&b1.n===1&&c.n===1&&m.n===1&&m.marks===1&&p.n===1&&!s.pic&&s.J.includes('Dr.(NHS943)')&&s.J.includes('pays1,250.00')&&!/William|Hollis|Wei|today/.test(s.J),[a,b1,c,lines,m,p,s]);
   }
+  /* the doubtful-words card holds word positions: open across Apply, its Keep mustn't write the removed word over another */
+  {
+    const q=await v103rOpen('r10r-blank.pdf');
+    await q.evaluate(()=>{
+      const line=(y,ws)=>{let x=72;return {a:0,s:11,w:ws.map(([t,c])=>{const len=t.length*5.5,w=[t,x,y,len,c];x+=len+3;return w;})};};
+      __f.App.pages[0].ocr={id:'v103rcard',lines:[line(200,[['Alpha',90],['Xray',90],['Bravo',90],['Charlie',90]]),line(230,[['Dr.',90],['Hollis',20],['(NHS',90]])]};__f.OcrView.sync();
+    });
+    const a=await v103rMark(q,'Xray'),c=await v103rMark(q,'Hollis');
+    const shown=await q.evaluate(()=>{__f.setGroup('ocr');__f.OcrCheck.start();return __f.OcrCheck.inp?.value;});
+    await v103rApply(q);
+    const open=await q.evaluate(()=>{const on=__f.OcrCheck.on;if(on) __f.OcrCheck.keep();return on;});
+    const s=await v103rSave(q,'out-card.pdf');await q.close();
+    ok('R r10 (f): Apply closes the doubtful-words card when it removes recognized words, and the removed word isn\u2019t written back',
+      a.n===1&&c.n===1&&shown==='Hollis'&&!open&&!/Hollis|Xray/.test(s.J)&&s.J.includes('BravoCharlie')&&s.J.includes('Dr.(NHS'),[a,c,shown,open,s.J]);
+  }
   /* (g) guards.7: the Find bar is locked while the marks are placed (held at the private copy's first operator list) */
   const v103rHold=async q=>{
     await q.evaluate(async()=>{const f=__f,m=await f.TextModel.get(f.App.pages[0]),P=Object.getPrototypeOf(m.page),g0=P.getOperatorList;
@@ -15619,6 +15634,11 @@ print(json.dumps(out))
     const typed=await v103rState(q);
     await SHOT(q,'v191-r10r-locked-find.png');
     if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r10r-locked-find-wide.png');await q.setViewportSize({width:1400,height:900});}
+    /* the field's own clear button (Firefox has none): it sits just inside the right edge */
+    if(BN!=='firefox'){
+      await v103rNoToasts(q);const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);await q.waitForTimeout(100);const clr=await v103rState(q);
+      ok('R r10 (g): the Find field\u2019s clear button leaves the query while the marks are placed, and says to wait',clr.marking&&clr.open&&clr.q===n&&clr.wait===1,clr);
+    }
     /* Esc and the close button */
     await v103rNoToasts(q);await q.focus('.findbar input');await q.keyboard.press('Escape');const esc=await v103rState(q);
     await v103rNoToasts(q);await q.evaluate(()=>document.querySelector('.findbar [aria-label="Close (Esc)"]').click());const x=await v103rState(q);

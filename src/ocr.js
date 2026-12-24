@@ -699,12 +699,14 @@ const OcrCheck={
   }
 };
 /* Applying redactions deletes the recognized words under the marks (Redact.mark, in the same undo step). A line is split where a word went, so the word
-   before the hole keeps its own width (ocrSpan gives the others up to the next word, which would now reach across the black box) */
+   before the hole keeps its own width (ocrSpan gives the others up to the next word, which would now reach across the black box). The doubtful-words
+   card closes: it holds word positions, and Keep would write its word (perhaps the removed one) over another */
 function ocrCut(p,Q){
   if(!p.ocr?.lines?.length||!Q.length) return;
   const gone=new Set();
   for(const l of ocrLive(p)) l.w.forEach((w,j)=>{const q=ocrQuad(l,w);if(Q.some(m=>quadsHit(q,m))) gone.add(l.li+':'+l.wi[j]);});
   if(!gone.size) return;
+  OcrCheck.end();
   p.ocr.lines=p.ocr.lines.flatMap((l,li)=>{
     const R=[[]];
     l.w.forEach((w,wi)=>{if(gone.has(li+':'+wi)) R.push([]);else R[R.length-1].push(w);});
