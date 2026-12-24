@@ -71,3 +71,9 @@ Next step: none (the independent check, then the docs pass).
 - files.md: comments.js quadsOf takes a provider X; redact.js has DocEnd (waits that end with 'reset'), Find.exact/exactRead.
 - testing.md: unit 1309; round 8's group R section (mk_r8r.py, also running mk_r7r.py) and its rows (a) to (j); the r5 and r7 guard rows now check the drawn
   extent (mk_r5r.py and mk_r7r.py write it); rows that call markHits await it.
+
+## Independent check
+- Found and fixed: a capped search (Find.CAP) lists only the first hits of its last page; markHits compared that count with the page's full one and said
+  "The document changed", marking nothing. Now only fewer hits than listed count as a change there, and the listed ones are marked (row (j), second part;
+  it failed on 449b267 and passes at c2d3960).
+- Doc line (testing.md): row (j) also checks a capped search that stops inside a page.

@@ -1036,8 +1036,10 @@ const Redact={
         if(changed(p)){again();return;}
         const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
         if(L===GONE||!same()) return;
-        if(changed(p)||L.length!==n.get(p)){again();return;}
-        H.push(...L);
+        /* a capped search (Find.CAP) lists only the first hits of its last page */
+        const m=n.get(p);
+        if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
+        H.push(...L.slice(0,m));
       }
       this.markNow(H);
     }finally{

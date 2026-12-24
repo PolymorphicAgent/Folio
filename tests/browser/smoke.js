@@ -15314,6 +15314,18 @@ print(json.dumps(out))
     await q.close();
     ok('R r8 (j): with Find.KEEP at 3, a six-page file with a number on every page: every number is gone from the saved file',m.n===6&&m.marks===6&&v101rGone(J,'482-91-5533')&&J.includes('(applicant)'),[m,J]);
   }
+  /* a capped search (Find.CAP) holds only the first hits of its last page: they are marked, and nothing says the document changed (passes at c2d3960) */
+  {
+    const q=await v101rOpen('r8r-many.pdf',6);
+    const r=await q.evaluate(async()=>{const f=__f,F=f.Find,cap=F.CAP,wait=ms=>new Promise(r=>setTimeout(r,ms));
+      F.CAP=3;
+      try{F.open();F.inp.value='a';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await wait(50);
+        const n=F.hits.length,capped=F.capped,perPage=F.hits.filter(h=>h.p===f.App.pages[0]).length;f.History.push('Mark for redaction');await f.Redact.markHits();
+        return {n,capped,perPage,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),status:document.querySelector('#status').textContent};
+      }finally{F.CAP=cap;F.close();}});
+    ok('R r8 (j): a capped search that stops inside a page marks the hits it lists',r.capped&&r.n===3&&r.perPage===3&&r.marks===3&&!/document changed/.test(r.status),r);
+    await q.close();
+  }
   fs.rmSync(v101rD,{recursive:true,force:true});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
