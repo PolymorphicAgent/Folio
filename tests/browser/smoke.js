@@ -15394,8 +15394,9 @@ print(json.dumps(out))
   /* (d) marks.4: after Apply, Find compares its estimate with each mark's kept estimate */
   {
     const q=await v102rOpen('r8r-li-carlito.pdf');
-    await v102rMark(q,'Wei');await v102rApply(q);
-    const li=await v102rMark(q,'Li');await v102rApply(q);
+    await v102rMark(q,'Wei');await v102rApply(q);/* a later Apply only when something was marked: the dialog opens for nothing else */
+    const li=await v102rMark(q,'Li');
+    if(li.marks.length) await v102rApply(q);
     const s=await v102rSave(q,'out-li.pdf'),again=await v102rFind(q,'Li');await q.close();
     ok('R r9 (d): after redacting Wei, Find of the word beside it, Li, still finds it; marked, applied and downloaded it is gone, NAME stays, and Find then says No results',
       li.n===1&&li.marks.length===1&&!s.pic&&v102rGone(s.J,'Li')&&s.J.includes('NAME:')&&again.n===0&&again.count==='No results',[li,s,again]);
