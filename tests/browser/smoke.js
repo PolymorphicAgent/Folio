@@ -15269,7 +15269,7 @@ print(json.dumps(out))
       P.getOperatorList=function(...a){const got=g0.apply(this,a);return ++n===3?new Promise(res=>{release=()=>res(got);}):got;};
       try{
         const mk=f.Redact.markHits();for(let k=0;k<200&&!release;k++) await wait(50);
-        const during=document.querySelector('#status').textContent;f.objsChanged(p);release();await mk;
+        const during=document.querySelector('#status').textContent;f.objsChanged(p);if(release) release();await mk;/* no release: nothing waited on an operator list, and the row fails */
         return {during,status:document.querySelector('#status').textContent,marks:f.App.pages.reduce((a,x)=>a+x.objs.filter(o=>o.type==='redact').length,0),marking:f.Redact.marking,busy:document.querySelector('#app').classList.contains('busy')};
       }finally{P.getOperatorList=g0;}});
     ok('R r8 (h): the status line shows the page being placed; a change meanwhile stops it with no marks and the message to mark again',
