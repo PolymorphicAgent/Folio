@@ -770,7 +770,9 @@ const Find={
     const X=E&&D.m?exactBoxes(D.m.items,E,p.view,pdfjsLib.normalizeUnicode||(x=>x)):null;
     /* the run an anchor is made from, as wide as its glyphs really are */
     const wide=k=>{const it=D.m.items[k],s=X.span(k);return s?{...it,ux:s[0],w:s[1]-s[0]}:it;};
-    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHit(p,pdf.quads))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
+    /* what the page's black boxes give Find to compare a hit with (redFindQ) */
+    const M=p.objs.filter(o=>o.type==='redbox').flatMap(redFindQ);
+    const add=(quads,text,pdf,objs)=>{if(quads.length&&!(pdf.quads.length&&redHides(M,pdf.quads,pdf.lines))) out.push({p,quads,text,...(objs.length?{pdf,objs}:pdf.lines?{lines:pdf.lines,...(pdf.an?{an:pdf.an}:{}),...(pdf.mq?{mq:pdf.mq}:{})}:{})});};/* PDF text under a black box isn't found (text put on top of one later is) */
     if(D.T) for(const [a,b] of findIn(D.T,q,this.opt)){
       const segs=rangeSegs(D.T,a,b),ps=segs.filter(x=>x.k!=null),os=segs.filter(x=>x.o!=null);
       const Q=ps.length?quadsOf(D.m.items,ps,D.cov):{quads:[],text:'',lines:[]};
@@ -778,13 +780,14 @@ const Find={
       let an=null,mq=null;
       if(X){
         /* a right-to-left hit inside one item keeps its place among the item's occurrences of its text (rtlAnchor): Apply finds its glyphs again by their own text */
-        an=ps.length===1&&!os.length&&Q.quads.length===1?rtlAnchor(wide(ps[0].k),ps[0].c0,ps[0].c1,Q.text):null;
+        /* a run that drifts (X.drifts) gets no anchor: an anchored mark and the writer's rtlPick follow its first baseline, and the drifted glyphs aren't on it */
+        an=ps.length===1&&!os.length&&Q.quads.length===1&&!X.drifts(ps[0].k)?rtlAnchor(wide(ps[0].k),ps[0].c0,ps[0].c1,Q.text):null;
         /* so is a hit in several runs side by side whose letters all lie in one right-to-left run, the others holding only punctuation, symbols and spaces (a comma
            drawn in a run of its own): that run anchors it, by its own text as quadsOf gives it; the other runs' glyphs go where the box covers them, or with the word when drawn tight
            against it (widen; dots, underscores and hyphens don't join) */
         if(ps.length>1&&!os.length&&Q.quads.length===1){
           const txt=x=>D.m.items[x.k].str.slice(x.c0,x.c1),L=ps.filter(x=>/\p{L}/u.test(txt(x))),x=L[0];
-          if(L.length===1&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(wide(x.k),x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
+          if(L.length===1&&!X.drifts(x.k)&&rtlLetters(rtlSkel(txt(x)).s)&&ps.every(y=>y===x||/^[\p{P}\p{S}\s]*$/u.test(txt(y)))) an=rtlAnchor(wide(x.k),x.c0,x.c1,quadsOf(D.m.items,[x],D.cov).text);
         }
         if(!an&&ps.length){
           const W=quadsOf(D.m.items,ps,D.cov,X);
@@ -1067,36 +1070,49 @@ const Redact={
       if(!q||!same()) return;
       /* hits that may be out of date (after an undo, a move, an edit) are searched again first; every wait ends with the document (DocEnd) */
       const old=()=>Find.stale||Find.busy||Find.hits.some(x=>!App.pages.includes(x.p));
-      for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE||!same()) return;}
-      if(old()){flash('Still searching. Try again in a moment.');return;}
-      /* then the marks are placed page by page from each page's own glyphs, and only when every page is done are they made */
-      const sg=Find.sgen|0,n=new Map();
-      for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
-      const pages=App.pages.filter(p=>n.has(p)),H=[];
-      const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
-      /* the busy status goes first: Busy.end clears the status line, where the message shows */
-      const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
-      if(pages.length){Busy.start('Placing the marks');busy=true;}
-      for(let i=0;i<pages.length;i++){
-        const p=pages[i];
-        status(`Placing the marks: page ${i+1} of ${pages.length}`);
-        const E=p.src!=null?await Find.exact(p,C):{};
-        if(E===GONE||!same()) return;
-        if(changed(p)){again();return;}
-        const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
-        if(L===GONE||!same()) return;
-        /* a capped search (Find.CAP) lists only the first hits of its last page */
-        const m=n.get(p);
-        if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
-        H.push(...L.slice(0,m));
+      /* then the marks are placed page by page from each page's own glyphs, and only when every page is done are they made. A drag in flight then is waited
+         for: its own History entry must stay on top, or Esc couldn't take it back. Undone, it leaves the document as it was, and the marks are placed again
+         (once); a drag that changed something ends like any other change. */
+      for(let pass=0;;pass++){
+        for(let k=0;k<3&&old();k++){if(await DocEnd.race(Find.run(true))===GONE||!same()) return;}
+        if(old()){if(busy){Busy.end();busy=false;}flash('Still searching. Try again in a moment.');return;}
+        const sg=Find.sgen|0,n=new Map(),base=App.pages.map(p=>JSON.stringify(p));
+        for(const x of Find.hits) n.set(x.p,(n.get(x.p)||0)+1);
+        const pages=App.pages.filter(p=>n.has(p)),H=[];
+        const changed=p=>Find.stale||(Find.sgen|0)!==sg||!App.pages.includes(p)||Find.hits.filter(x=>x.p===p).length!==n.get(p);
+        /* the busy status goes first: Busy.end clears the status line, where the message shows */
+        const again=()=>{if(busy){Busy.end();busy=false;}flash('The document changed. Mark the results again.');};
+        if(pages.length&&!busy){Busy.start('Placing the marks');busy=true;}
+        for(let i=0;i<pages.length;i++){
+          const p=pages[i];
+          status(`Placing the marks: page ${i+1} of ${pages.length}`);
+          const E=p.src!=null?await Find.exact(p,C):{};
+          if(E===GONE||!same()) return;
+          if(changed(p)){again();return;}
+          const L=await DocEnd.race(Find.pageHits(p,Find.inp.value,E));
+          if(L===GONE||!same()) return;
+          /* a capped search (Find.CAP) lists only the first hits of its last page */
+          const m=n.get(p);
+          if(changed(p)||(Find.capped?L.length<m:L.length!==m)){again();return;}
+          H.push(...L.slice(0,m));
+        }
+        if(Drag.cur){
+          while(Drag.cur){if(await DocEnd.race(sleep(50))===GONE||!same()) return;}
+          if(pages.some(changed)){
+            if(!pass&&App.pages.length===base.length&&App.pages.every((p,i)=>JSON.stringify(p)===base[i])) continue;
+            again();return;
+          }
+        }
+        this.markNow(H);
+        return;
       }
-      this.markNow(H);
     }finally{
       for(const c of C.values()) c.task.destroy().catch(()=>{});
       if(busy) Busy.end();
       this.marking=false;
     }
   },
+  /* The marks of the placed hits H. One placed from the drawn glyphs (mq) also keeps Find's own estimate (fq, fl): Find compares with it after Apply */
   markNow(H){
     if(!H.length){flash('No results');return;}
     History.push('Mark for redaction');
@@ -1104,9 +1120,9 @@ const Redact={
     for(const x of H){
       /* text found in an object you added is marked by its characters (ot: object, range, text): Apply cuts them out of it */
       if(x.objs?.length){
-        if(x.pdf?.quads.length){const m=x.pdf.mq||x.pdf;x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines),txt:x.pdf.text.slice(0,500)});}
+        if(x.pdf?.quads.length){const m=x.pdf.mq||x.pdf,e=x.pdf.mq?x.pdf:{};x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines,e.quads,e.lines),txt:x.pdf.text.slice(0,500)});}
         for(const t of x.objs) x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(t.quads),txt:t.text.slice(0,500),ot:[t.id,t.a,t.b,t.text]});
-      }else{const m=x.mq||x;x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines),txt:x.text.slice(0,500),...(x.an&&x.lines?.length===1?{an:x.an}:{})});}
+      }else{const m=x.mq||x,e=x.mq?x:{};x.p.objs.push({id:uid('o'),type:'redact',...redFromQuads(m.quads,m.lines,e.quads,e.lines),txt:x.text.slice(0,500),...(x.an&&x.lines?.length===1?{an:x.an}:{})});}
       touched.add(x.p);
     }
     for(const p of touched) Viewer.refresh(p);

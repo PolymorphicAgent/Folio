@@ -1329,6 +1329,7 @@ const Out={
   },
   /* Marks that aren't applied would leave the content in the file */
   async redactFirst(pages){
+    if(Redact.marking){toast('Wait for the marks to be placed, then try again.');return false;}/* there are no marks to ask about yet */
     const n=pages.reduce((s,p)=>s+p.objs.filter(o=>o.type==='redact').length,0);
     if(!n) return true;
     const v=await Dialog.open({title:'Apply redactions first?',body:`${plural(n,'area')} ${n===1?'is':'are'} marked for redaction but not applied yet, so what’s under ${n===1?'it':'them'} would stay in the file.`,

@@ -1390,6 +1390,8 @@ ObjTypes.redbox={
 };
 Object.assign(Redact,{
   async apply(){
+    /* Redact.markHits makes the marks only when every page is placed: applying now would leave the found text in */
+    if(this.marking){toast('Wait for the marks to be placed, then try again.');return;}
     const {n,pg}=this.count();
     if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
     /* the form fields a mark overlaps for real (2 pt or more both ways) go with it: named before anything is applied */
@@ -1449,7 +1451,7 @@ Object.assign(Redact,{
   async mark(p,marks){
     const Q=marks.flatMap(redQuads),hit=q=>Q.some(m=>quadsHit(q,m));
     p.objs=p.objs.filter(o=>['redact','redbox','patch'].includes(o.type)||!(this.cut?.has(o)?false:hit(objQuad(o))))
-      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1,...(o.an&&o.txt?{an:o.an,txt:o.txt}:{})}:{})}:o);
+      .map(o=>o.type==='redact'?{id:uid('o'),type:'redbox',x:o.x,y:o.y,w:o.w,h:o.h,rot:o.rot||0,...(o.q?{q:o.q}:{}),...(o.ln?{ln:o.ln}:{}),...(o.lb?{lb:o.lb}:{}),...(o.fq?{fq:o.fq}:{}),...(o.fl?{fl:o.fl}:{}),...(RTL_RE.test(o.txt||'')?{rtl:1,...(o.an&&o.txt?{an:o.an,txt:o.txt}:{})}:{})}:o);
     if(p.src==null) return 0;
     const G=App.clean.gone=[...(App.clean.gone||[])],have=new Set(G.map(x=>x.id));
     let nfl=0;
