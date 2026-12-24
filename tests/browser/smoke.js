@@ -15434,6 +15434,8 @@ print(json.dumps(out))
     const dl=q.waitForEvent('download',{timeout:2500}).then(()=>true,()=>false);
     await q.click('#top [data-act="save"]');
     const got=await dl,s=await v102rState(q);
+    await SHOT(q,'v191-r9r-wait-toast.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(200);await SHOT(q,'v191-r9r-wait-toast-wide.png');await q.setViewportSize({width:1400,height:900});}
     if(s.dlg) await q.keyboard.press('Escape');
     await v102rRelease(q);const e=await v102rState(q);await q.close();
     ok('R r9 (f): a Download clicked while the marks are placed saves nothing and asks nothing, a toast says to wait, and every mark is then made',
