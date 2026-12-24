@@ -20,7 +20,6 @@ AFM = dict(zip('abcdefghijklmnopqrstuvwxyz', [556, 556, 500, 556, 556, 278, 556,
 AFM.update({'T': 667, 'H': 722, 'M': 833, 'C': 722, ' ': 278, ';': 278})
 AFM.update({c: 556 for c in '0123456789'})
 HEB = ['שלום', 'ישראל', 'מנחם', 'תיק', 'כהן', 'דירה', 'רחוב', 'מספר', 'אישור', 'חתימה', 'בנק', 'לקוח', 'ירושלים', 'משפחה', 'תאריך', 'עבודה', 'חשבון', 'פקיד']
-NUMBER = '55219'
 
 
 def slope(out):
@@ -102,10 +101,10 @@ def stacked_heb(out):
 
 
 def plain(out, lines, lead=20):
-    """reportlab: lines in Carlito 11 pt, each (x, text)"""
+    """reportlab: lines in Carlito, each (x, text) or (x, text, size); 11 pt when no size is given"""
     c = canvas.Canvas(out, pagesize=(612, PH), pageCompression=0)
-    for i, (x, s) in enumerate(lines):
-        c.setFont('C', 11)
+    for i, (x, s, *z) in enumerate(lines):
+        c.setFont('C', z[0] if z else 11)
         c.drawString(x, 750 - lead * i, s)
     c.save()
 
@@ -118,11 +117,19 @@ def make(d):
     slope(f('r10r-slope.pdf'))
     info['ptd'] = pointed(f('r10r-ptd.pdf'))
     info['heb'] = stacked_heb(f('r10r-heb.pdf'))
-    # a number, then the rest of a longer one with no space between, at twelve places on the page (the rounding of the kept quads depends on them)
-    rests = ['%04dGBR' % (874 + 37 * i) for i in range(12)]
-    info['rests'] = rests
-    plain(f('r10r-ref.pdf'), [(40 + 7.3 * i, 'Ref ' + NUMBER + r + ' end') for i, r in enumerate(rests)])
-    plain(f('r10r-part.pdf'), [(40 + 7.3 * i, 'Line %d: the passport of the holder' % (i + 1)) for i in range(12)])
+    # a number, then the rest of a longer one with no space between, at twenty-four places, the sizes and lengths different (the rounding of the kept
+    # quads depends on them: digits are all as wide as each other)
+    nums = ['7%02d7' % i + '555'[:i % 4] for i in range(24)]
+    rests = ['%dGBR' % (874 * 10 ** (i % 3) + 37 * i) for i in range(24)]
+    info['nums'], info['rests'] = nums, rests
+    every = ' | '.join(n + r for n, r in zip(nums, rests))
+    assert all(every.count(t) == 1 for t in nums + rests), 'a number or its rest stands in two places'
+    plain(f('r10r-ref.pdf'), [(40 + 7.3 * i, 'Ref ' + n + r + ' end', 8 + 0.3 * i) for i, (n, r) in enumerate(zip(nums, rests))], 24)
+    # words with 'or' in them, one a line: the part before the 'or' ends where the 'or' begins. [the word, that part, what follows the 'or']
+    parts = [(w, w.split('or')[0], w.split('or')[1]) for w in ('passport before visitor doctor harbor mirror tailor factory major minor tractor elevator '
+             'monitor motor author editor sailor anchor vendor razor tutor color donor favor').split()]
+    info['parts'] = parts
+    plain(f('r10r-part.pdf'), [(40 + 7.3 * i, 'Item %d: %s noted' % (i + 1, w[0])) for i, w in enumerate(parts)], 24)
     plain(f('r10r-stack.pdf'), [(40, 'Oliver Finch lives at 4 Elm Road'), (40, 'Margaret Quill is his sister')], 12)
     info['finch'] = [40, 750, pdfmetrics.stringWidth('Oliver Finch', 'C', 11)]
     c = canvas.Canvas(f('r10r-blank.pdf'), pagesize=(612, PH), pageCompression=0)

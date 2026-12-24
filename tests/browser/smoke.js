@@ -15380,7 +15380,7 @@ print(json.dumps(out))
   {
     const r=await v102rRun('r9r-mix42.pdf',v102rI.shalom,'out-mix.pdf');
     ok('R r9 (b, mix): Find of a Hebrew name 0.4 em off its line’s first baseline removes it from the saved file, the words beside it stay, the page is not a picture',
-      r.n===1&&!r.pic&&v102rGone(r.J,v102rI.shalom)&&r.J.includes('with')&&r.J.includes('and'),r);
+      r.n===1&&!r.pic&&v102rGone(r.J,v102rI.shalom)&&r.J.includes('withand'),r);
     const t=await v102rRun('r9r-rtl8.pdf',v102rI.far,'out-rtl.pdf');
     ok('R r9 (b, rtl): Find of a word at the far end of a right-to-left line that drifts 0.8 em removes it from the saved file, the page is not a picture',
       t.n===1&&!t.pic&&v102rGone(t.J,v102rI.far),t);
@@ -15389,7 +15389,7 @@ print(json.dumps(out))
   {
     const r=await v102rRun('r9r-super.pdf','Ruth','out-super.pdf');
     ok('R r9 (c): with a raised number set back by a TJ number after it, Find of Ruth removes Ruth alone, the page is not a picture',
-      r.n===1&&r.marks.length===1&&!r.pic&&v102rGone(r.J,'Ruth')&&r.J.includes('Reportof')&&r.J.includes('Cohen,'),r);
+      r.n===1&&r.marks.length===1&&!r.pic&&v102rGone(r.J,'Ruth')&&r.J.includes('ReportofCohen,'),r);
   }
   /* (d) marks.4: after Apply, Find compares its estimate with each mark's kept estimate */
   {
@@ -15399,14 +15399,14 @@ print(json.dumps(out))
     if(li.marks.length) await v102rApply(q);
     const s=await v102rSave(q,'out-li.pdf'),again=await v102rFind(q,'Li');await q.close();
     ok('R r9 (d): after redacting Wei, Find of the word beside it, Li, still finds it; marked, applied and downloaded it is gone, NAME stays, and Find then says No results',
-      li.n===1&&li.marks.length===1&&!s.pic&&v102rGone(s.J,'Li')&&s.J.includes('NAME:')&&again.n===0&&again.count==='No results',[li,s,again]);
+      li.n===1&&li.marks.length===1&&!s.pic&&v102rGone(s.J,'Li')&&s.J.includes('NAME:,admitted')&&again.n===0&&again.count==='No results',[li,s,again]);
     const h=await v102rOpen('r9r-hollis.pdf');
     await v102rMark(h,'William');await v102rApply(h);
     const m=await v102rMark(h,'Hollis');
     if(m.marks.length) await v102rApply(h);
     const t=await v102rSave(h,'out-hollis.pdf');await h.close();
     ok('R r9 (d): after redacting a first name, Find of the surname still finds it, and it goes while the words around the name stay',
-      m.n===1&&m.marks.length===1&&!t.pic&&v102rGone(t.J,'Hollis')&&v102rGone(t.J,'William')&&t.J.includes('Dr.')&&t.J.includes('(NHS'),[m,t]);
+      m.n===1&&m.marks.length===1&&!t.pic&&v102rGone(t.J,'Hollis')&&v102rGone(t.J,'William')&&t.J.includes('Dr.(NHS'),[m,t]);
   }
   /* (e) marks.5: stacked lines */
   {
@@ -15415,7 +15415,7 @@ print(json.dumps(out))
     if(m.marks.length) await v102rApply(q);
     const s=await v102rSave(q,'out-stack.pdf');await q.close();
     ok('R r9 (e): after redacting the name on each first line (leadings 12 to 14 pt), Find of the name below finds all four, and all go; the rest of both lines stays',
-      a.n===4&&m.n===4&&m.marks.length===4&&!s.pic&&v102rGone(s.J,'Margaret')&&v102rGone(s.J,'Quill')&&v102rCount(s.J,'lives at 4 Elm Road')===4&&v102rCount(s.J,'is his sister')===4,[a,m,s]);
+      a.n===4&&m.n===4&&m.marks.length===4&&!s.pic&&s.J===v102rJ('lives at 4 Elm Road is his sister').repeat(4),[a,m,s]);
   }
   /* (f) cost.6 and (g) cost.n7: placing held at the private copy's first operator list */
   const v102rHold=async q=>{
@@ -15556,19 +15556,21 @@ print(json.dumps(out))
   }
   /* (d) find.4: text that only touches what was redacted is still found */
   {
-    const q=await v103rOpen('r10r-ref.pdf'),a=await v103rMark(q,'55219');await v103rApply(q);
-    const found=[];
+    const q=await v103rOpen('r10r-ref.pdf'),a=[],found=[];
+    for(const num of v103rI.nums) a.push((await v103rMark(q,num)).n);
+    await v103rApply(q);
     for(const rest of v103rI.rests) found.push((await v103rMark(q,rest)).n);
     if(await v103rMarks(q)) await v103rApply(q);
     const s=await v103rSave(q,'out-ref.pdf');await q.close();
-    ok('R r10 (d): after redacting a number, Find of the rest of a longer one against it finds it on every line, and it goes; the words around stay',
-      a.n===12&&found.every(n=>n===1)&&!s.pic&&!s.J.includes('GBR')&&!s.J.includes('55219')&&v103rCount(s.J,'Refend')===12,[a,found,s]);
+    ok('R r10 (d): after redacting numbers, Find of the rest of a longer one against each finds it, and it goes; the words around stay',
+      a.every(n=>n===1)&&found.every(n=>n===1)&&!s.pic&&!s.J.includes('GBR')&&v103rCount(s.J,'Refend')===24,[a,found,s]);
     const h=await v103rOpen('r10r-part.pdf'),o=await v103rMark(h,'or');await v103rApply(h);
-    const p=await v103rMark(h,'passp');
-    if(p.marks) await v103rApply(h);
+    const p=[];
+    for(const [,head] of v103rI.parts) p.push((await v103rMark(h,head)).n);
+    if(await v103rMarks(h)) await v103rApply(h);
     const t=await v103rSave(h,'out-part.pdf');await h.close();
-    ok('R r10 (d): after redacting or, Find of passp, which ends where it began, finds every one, and they go',
-      o.n===12&&p.n===12&&!t.pic&&!t.J.includes('passp')&&v103rCount(t.J,'thetofthe')===12,[o,p,t]);
+    ok('R r10 (d): after redacting or, Find of the part of each word that ends where it began finds it, and it goes',
+      o.n===24&&p.every(n=>n===1)&&!t.pic&&v103rI.parts.every(([,,tail],i)=>t.J.includes(`Item${i+1}:${tail}noted`)),[o,p,t]);
   }
   /* (e) find.5: a box drawn as an area over one line, at 12 pt leading */
   {
