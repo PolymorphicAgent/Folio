@@ -14740,10 +14740,10 @@ print(json.dumps(out))
       const q=await v93rOpen('r1r-latin.pdf'),id=await v93rMark(q,mk);
       await q.evaluate(act,id);await v93rApply(q);const f=await v93rSave(q,nm),T=v93rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));await q.close();return T;
     };
-    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);});
-    ok('R2: a mark made twice as tall takes the text it covers on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
-    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=7;f.objsChanged(p);});
-    ok('R2: a mark moved down by half an em takes every glyph whose centre is under it, on both lines',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
+    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h+=0.5;f.objsChanged(p);});
+    ok('R2: a mark made half a point taller takes the text it covers a third of on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
+    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=0.5;f.objsChanged(p);});
+    ok('R2: a mark moved down half a point takes the text it covers a third of on both lines, not just what its old line held',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
     const T3=await run('r1r-out-undone.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);f.History.undoNow();});
     ok('R2: undo back to the original box brings the line test back: the line below stays',T3[0]==='AAAACCCC'&&T3[1]==='DDDDEPSIFFFF',T3);
   }
@@ -15752,7 +15752,7 @@ print(json.dumps(out))
     await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
     await v104rDrag(q,await v104rXY(q,0,I.x+0.6,703),await v104rXY(q,0,I.x+I.w-0.6,703));
     const n=await v104rMarks(q);await v104rApply(q);const s=await v104rSave(q,'out-b-tall.pdf');await q.close();
-    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 1.0 em leading takes that line and leaves the next ones whole',
+    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 0.75 em leading takes that line and leaves the next ones whole',
       n===1&&!s.pic&&!s.J.includes('Alpha')&&!s.J.includes('echo')&&s.J.includes(v104rJ(I.lines[1]))&&s.J.includes(v104rJ(I.lines[2])),[n,s.J]);
   }
   /* (c) find.2: an estimate of a recognized word that reaches over a box in the gap after it */
