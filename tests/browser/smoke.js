@@ -1090,7 +1090,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     R.close=await go(()=>F.close());await new Promise(r=>setTimeout(r,300));
     return R;});
   ok('Mark for redaction marks nothing when the query changes while it waits',stH3.type.n===0,stH3);
-  ok('Mark for redaction marks nothing, and says nothing, when the bar is closed while it waits',stH3.close.n===0&&!/result|No results|Still/.test(stH3.close.st),stH3);
+  ok('Mark for redaction marks nothing when the bar is closed by script while it waits, and says the search changed (the close button and Esc are refused then: v1.9.1 round 10)',stH3.close.n===0&&stH3.close.st==='The search changed. Mark the results again.',stH3);
   await fnd2('zqxmark');await wFnd2(300);
   const stH4=await eFnd2(async()=>{const f=__f,F=f.Find,p=f.App.pages[0],o=p.objs.find(x=>x.id==='zq'+p.id),nm=()=>f.App.pages.reduce((n,q)=>n+q.objs.filter(x=>x.type==='redact').length,0),id0=f.App.docId;
     /* a real switch: hold markHits' search on a gate, open a second document, release, and count the marks in both */
