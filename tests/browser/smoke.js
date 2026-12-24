@@ -15768,8 +15768,8 @@ print(json.dumps(out))
   }
   {
     const q=await v104rOpen('r11r-blank.pdf');
-    await v104rBox(q,300,88,60,16);await v104rApply(q);
-    await v104rOcr(q,[['Dr.',72,100,18,95],['William',94,100,45,95],['(NHS',400,100,30,95]]);
+    await v104rBox(q,170,88,70,16);await v104rApply(q);
+    await v104rOcr(q,[['Dr.',72,100,18,95],['William',94,100,45,95],['(NHS',260,100,30,95]]);
     const m=await v104rMark(q,'William');if(m.marks) await v104rApply(q);
     const s=await v104rSave(q,'out-c-late.pdf');await q.close();
     ok('R r11 (c): words recognized after a box was applied: Find of the name before the box finds it, and it goes',
