@@ -741,8 +741,14 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
  {const run={ux:100,w:60,uy:100,size:11,ang:0},area=(a,b)=>redFindQ(redFromQuads([box(a,b,100).q])),spans=[redSpan(run)],h=hit(box(100,130,100));
   ok('redSpan: the middle of the writer\u2019s band, end to end along the run',spans[0].every((v,i)=>near(v,[100,96.7,160,96.7][i],0.001)),spans);
   ok('a box without a line beside a drifted right-to-left estimate leaves the hit listed; the same box hides a left-to-right one (round 11)',!redHides(area(105,135),...h,spans)&&redHides(area(105,135),...h));
-  ok('and hides the right-to-left hit when it holds the whole run, from end to end (round 11)',redHides(area(98,162),...h,spans)&&!redHides(area(98,150),...h,spans)&&!redHides(area(98,162),...h,[...spans,redSpan({...run,uy:120})]));
+  ok('and hides the right-to-left hit when it holds the whole run, from end to end (round 11)',redHides(area(98,162),...h,spans)&&!redHides(area(98,150),...h,spans)&&!redHides(area(110,162),...h,spans)&&!redHides(area(98,162),...h,[...spans,redSpan({...run,uy:120})]));
   ok('a mark with a line hides a right-to-left hit as before',redHides(redFindQ(mk),...hit(est),spans));
+  /* fix round 12, R2: a Mark text drag's box (lines, no fq or an) is judged like an area box for right-to-left hits */
+  {const drag=(a,b)=>redFromQuads([box(a,b,100).q],[box(a,b,100).l]),d=redFindQ(drag(105,135)),an=redFindQ({...drag(105,135),an:{b:[100,100,160,100]}});
+    ok('a Mark text drag\u2019s box carries own; a Find mark\u2019s (fq or an) doesn\u2019t (round 12)',d[0].own&&!an[0].own&&!redFindQ(mk)[0].own&&!!d[0].ln,[d,an]);
+    ok('a drag\u2019s box over a drifted right-to-left estimate leaves the hit listed, and the same box hides a left-to-right one (round 12)',!redHides(d,...h,spans)&&redHides(d,...h));
+    ok('the drag\u2019s box holding the whole run hides the right-to-left hit (round 12)',redHides(redFindQ(drag(98,162)),...h,spans));
+    ok('an anchored mark\u2019s box over the same estimate hides it as before (round 12)',redHides(an,...h,spans));}
   const e=[[[20,90.5,40,90.5,20,102.7,40,102.7]],[{ang:0,size:10,bx:20,by:100}]],down=y=>[{q:[0,60,100,60,0,y,100,y],ln:null}];
   ok('a box without a line reaching a third into the estimate\u2019s height but less than a third into the writer\u2019s band leaves the word listed (round 11)',!redHides(down(94.8),...e)&&redHides(down(95.4),...e));
   const t=redBandQ([98,100,98,120,110,100,110,120],{ang:90,size:10,bx:100,by:100});

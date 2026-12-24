@@ -1417,7 +1417,7 @@ Object.assign(Redact,{
     toast(`Redacted ${plural(done,'page')}${nfl?` and ${plural(nfl,'form field')}`:''}`,{action:{label:'Undo',run:()=>History.undoNow()}});
   },
   /* Marks made from text in an object you added (ot: [object id, a, b, text]) cut those characters out of it and go; the rest are returned.
-     A mark whose object, text or place no longer matches is applied like one drawn by hand. All are checked before anything is cut. */
+     A mark whose object, text or place no longer matches is applied like a mark without `ot` (an area, a Mark text drag, a Find mark of the page's own text). All are checked before anything is cut. */
   cutText(p,marks){
     const cuts=new Map(),done=new Set();
     for(const mk of marks){
@@ -1439,7 +1439,7 @@ Object.assign(Redact,{
     if(!done.size) return marks;
     const rest=marks.filter(x=>!done.has(x)),RQ=rest.flatMap(redQuads),restHit=q=>RQ.some(m=>quadsHit(q,m));
     for(const [o,R] of cuts){
-      /* the characters that stay, where they are now: under another mark (drawn by hand, or one that no longer resolves) the object is deleted here */
+      /* the characters that stay, where they are now: under another mark (one without `ot`, or one that no longer resolves) the object is deleted here */
       const R2=typeof mathFor==='function'&&mathFor(o)?mathWiden(o.text,R):R;/* a hit inside a formula takes the whole formula (math.js) */
       const sp=cutSpans(o.text,R2),keep=[];let at=0;
       for(const [x,y] of sp){if(x>at) keep.push([at,x]);at=y;}
