@@ -9,7 +9,8 @@ Goal: the Decisions in helpers/rv191_fixes_r9.md (stage 1: R1, R2's pure part, u
 - [x] R1 item 6, R2 app part, R3, R4 (stage 2)
 - [x] R5 rows (section v102r, mk_r9r.py), round 8 rows (tests.8), R7 comments. Section 19/0, round 8 + 9 45/0 in modes 3 and 5
 - [x] fail-first: faeab7d's src fails every new row but the (h) guards; mutations (view origin, getPage(1), one copy, no password, no drift rule, no fq, first box dropped, no fallback) each fail their rows
-- [ ] full runs (unit, server, parts 1 2 3 mode 3), public check
+- [x] full runs: unit 1334/0, server 64/0, browser mode 3 part 1 640/0, part 2 936/0, part 3 844/0
+- [x] public check: file 09 unchanged from round 8 (found/left/pages changed: 113/1 (p39)/15; 15/0/1; 27/0/5; 76/0/15; 11/0/0; 121/0/14; no pictures). File 03: 'your' 3519 before and after redacting 'income' (1460 marks); marking and applying 'your' then leaves none (pdfium). Pages 15, 43, 78, 87, 113 are saved as pictures when 'your' is marked, the same at faeab7d
 
 ## API for stage 2
 - `exactBoxes(...)` now returns `{boxes, span, drifts}`. `drifts(k)`: item k's run is matched and has a letter/digit glyph (not a bare mark or space) more than 0.35 size off its baseline. In pageHits: a right-to-left hit whose run drifts gets an = null in both anchor cases (R1 item 6); `ps[0].k` / `x.k` is the k.
@@ -25,7 +26,7 @@ Goal: the Decisions in helpers/rv191_fixes_r9.md (stage 1: R1, R2's pure part, u
 
 ## Stage 2 notes
 - R4 deviation: after a drag ends, a change that leaves every page's JSON as it was before placing (Esc undid the drag; History.revert makes new page objects and reruns Find) places the marks again (once) instead of 'The document changed'. Without this row (g)'s Esc case can't make the marks.
-- Public check next: check.mjs step R1 on file 09, then the file 03 'your'/'income' script.
+- Next step: none; stage 2 is done (the independent check follows).
 
 ## More doc lines (stage 2)
 - R3: while Mark for redaction places the marks, Apply redactions and every download or export say 'Wait for the marks to be placed, then try again.'
