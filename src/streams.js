@@ -1393,7 +1393,7 @@ ObjTypes.redbox={
 Object.assign(Redact,{
   async apply(){
     /* Redact.markHits makes the marks only when every page is placed: applying now would leave the found text in */
-    if(this.marking){toast('Wait for the marks to be placed, then try again.');return;}
+    if(Find.locked()) return;/* the wait toast, one at a time */
     const {n,pg}=this.count();
     if(!n){toast('Mark text or areas first, with Mark text or Mark area.');return;}
     /* the form fields a mark overlaps for real (2 pt or more both ways) go with it: named before anything is applied */
