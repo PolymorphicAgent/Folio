@@ -13,7 +13,7 @@ Goal: the Decisions in helpers/rv191_fixes_r9.md (stage 1: R1, R2's pure part, u
 - [x] public check: file 09 unchanged from round 8 (found/left/pages changed: 113/1 (p39)/15; 15/0/1; 27/0/5; 76/0/15; 11/0/0; 121/0/14; no pictures). File 03: 'your' 3519 before and after redacting 'income' (1460 marks); marking and applying 'your' then leaves none (pdfium). Pages 15, 43, 78, 87, 113 are saved as pictures when 'your' is marked, the same at faeab7d
 
 ## API for stage 2
-- `exactBoxes(...)` now returns `{boxes, span, drifts}`. `drifts(k)`: item k's run is matched and has a letter/digit glyph (not a bare mark or space) more than 0.35 size off its baseline. In pageHits: a right-to-left hit whose run drifts gets an = null in both anchor cases (R1 item 6); `ps[0].k` / `x.k` is the k.
+- `exactBoxes(...)` now returns `{boxes, span, drifts}`. `drifts(k)`: item k's run is matched and has a glyph (not a bare mark or space) more than 0.35 size off its baseline. In pageHits: a right-to-left hit whose run drifts gets an = null in both anchor cases (R1 item 6); `ps[0].k` / `x.k` is the k.
 - `redFromQuads(quads, lines, fq, fl)`: fq = Find's estimate quads (page space, x.quads or x.pdf.quads), fl = their lines (x.lines / x.pdf.lines, objects {ang,size,bx,by} as quadsOf gives). Stored as `o.fq` (box units like q; may lie outside 0..1) and `o.fl` (like ln: [ang,size,rx,ry]; only when lengths match), and `o.lb` whenever ln or fq. Pass fq only when the mark is placed from the glyphs (x.mq / x.pdf.mq).
 - `Redact.mark` must carry `fq` and `fl` to the redbox (beside ln, lb).
 - `redFindQ(o)` -> [{q, ln}] (page space; ln [ang,size,x,y] or null) for one black box: fq/fl while lb still matches (not moved, resized or turned), else redQuads/redLines.
@@ -32,3 +32,8 @@ Goal: the Decisions in helpers/rv191_fixes_r9.md (stage 1: R1, R2's pure part, u
 - R3: while Mark for redaction places the marks, Apply redactions and every download or export say 'Wait for the marks to be placed, then try again.'
 - R4: the marks wait for a drag to end; an undone drag (Esc) keeps them, a completed one stops with 'The document changed. Mark the results again.'
 - Tests: new section 'fix round 9, group R' (19 rows, mk_r9r.py); round 8 rows check what stands where the word was (testing.md's 'pass by the luck of the estimate' for (g)'s line with Hebrew is wrong: c2d3960 leaks 'V' there).
+
+## Independent check
+- Read the diff against the Decisions; only a comment fixed (drifts counts punctuation off the baseline too).
+- Rounds 8 and 9 alone: 45/0 in modes 3 and 5. faeab7d's src: 12 new rows fail. First ltr glyph box dropped: round 8's Li, number and (b) rows fail (the Vq row is unmatched, so it is proved with the fallback off: 'V' is left). View origin ignored: both offset rows fail.
+- Next step: none.

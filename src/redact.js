@@ -496,7 +496,7 @@ function exactRuns(items,glyphs,norm){
    one (every item then has no match); view: the page's view; norm: as exactRuns got it. All in the items' frame: u along the baseline, v (uy) across.
    boxes(k, c0, c1): the boxes {u0, u1, uy} of item k's characters c0 to c1, left to right, or null for the estimate (a recognized word without
    right-to-left text). span(k): [lo, hi], the extent of a right-to-left run or of a run without a match, else null. drifts(k): whether item k's run is
-   matched and has a letter or digit off its baseline (a line set at a slight slope). */
+   matched and has a glyph off its baseline, bare marks and spaces aside (a line set at a slight slope). */
 function exactBoxes(items,E,view,norm){
   const G=E?.glyphs||[],nf=norm||(s=>s),runs=new Map(),spans=new Map();
   const run=k=>{
