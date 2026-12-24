@@ -1,4 +1,4 @@
-# v1.9.1 fix round 12, group R (redaction) - stage 1
+# v1.9.1 fix round 12, group R (redaction) - stages 1 and 2
 
 Goal: Decisions in helpers/rv191_fixes_r12.md (R1-R4; R5 rows, full runs and public check are stage 2). Base c063279.
 
@@ -52,3 +52,24 @@ v191-r12r-tour-redact-1400.png, v191-r12r-tour-redact-2560.png (the tour's Redac
   signature.', the panel note '...remove the text and pictures underneath.' Any doc quoting the old texts needs the new ones. cutText comments reworded.
 - R4: round 1's two R2 rows now use o.h+=0.5 and o.y+=0.5 (names reworded); round 11's tall row is at 0.75 em leading (mk_r11r tall(), 8.2 pt).
 - Unit count 1360 (was 1356). New browser section: stage 2.
+
+## Stage 2
+- [x] R5: smoke.js section 'v1.9.1 fix round 12, group R' (v105r, 4 rows) with tests/browser/mk_r12r.py (commit 0788ae7). r12r-slope.pdf: Carlito 10 pt on
+  10 pt leading, 14 lines, 0.5 degrees, seed 12; Find 'the' 95 hits.
+- [x] Seen to fail (modes 3; all 4 pass in modes 3 and 5): (a) with 74425c9's streams.js and with redOutM's ex forced false (the saved page lacks 4
+  letters); (b) with 74425c9's redact.js (Find of the neighbour: No results); (c) note row with 74425c9's redact.js, page-text row with 74425c9's tour.js.
+- [x] Public check (scratch copy of rr11's check.mjs): see below.
+- [x] Full runs on 0788ae7 (mode 3): unit 1360/0, server 64/0, browser part 1 640/0, part 2 936/0, part 3 878/0. Stage 2 done; next: the check.
+
+## Public check (PDF.js 3.11, 0788ae7)
+- File 09 six searches: 113 found/1 left (page 39)/15 pages with other words changed; 15/0/1; 27/0/5; 76/0/15; 11/0/0; 121/0/14; no pictures. Same as
+  round 11's figures.
+- File 09 find.2 scenario (real drag over the word beside 'األمـم' on page 1; mark x 243 w 28): new build keeps the page 1 hit listed (17 hits before and
+  after) and pdfium reads it on page 1 (1 and 1); the dragged word 2 -> 1. With c063279's redact.js the page 1 hit is gone (17 -> 16).
+- File 06 'gravitate' 29 found, 0 left. File 03 'your' 3519 before and after 'income'. File 08 '发展' stays 316 after '可持续'. BOX (file 09, box over
+  'حقوق') as in round 11. No page errors.
+
+## Doc lines from stage 2
+- testing.md: new browser section 'v1.9.1 fix round 12, group R' (part 3), 4 rows, fixtures tests/browser/mk_r12r.py (r12r-slope.pdf; r12r-drift.pdf is
+  round 11's drifting line): a found word on a sloping page at 1.0 em leading; Find after a Mark text drag for right-to-left words; the tour's Redact
+  page and the panel's note. Unit count 1360. Browser rows restated by stage 1: round 1's two R2 rows and round 11's tall-font row (R4).
