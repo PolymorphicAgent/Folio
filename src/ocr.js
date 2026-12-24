@@ -49,14 +49,15 @@ function ocrLines(blocks,S,map){
 }
 /* A word's length with the space after it: up to where the next word starts */
 const ocrSpan=(l,i)=>{const w=l.w[i],n=l.w[i+1];if(!n) return w[3];const a=l.a*Math.PI/180;return Math.max(w[3],(n[1]-w[1])*Math.cos(a)+(n[2]-w[2])*Math.sin(a));};
-/* Stored lines as PDF.js text items (they go after the PDF's own) */
+/* Stored lines as PDF.js text items (they go after the PDF's own). An item reaches at most half an em past its word: Find's estimate mustn't lie across a
+   black box over the gap to the next word (redHides would drop the word, which stays in the saved file) */
 function ocrItems(lines,view,font='folio-ocr'){
   const out=[];
   for(const l of lines||[]){
     const a=l.a*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),s=l.s;
     l.w.forEach((w,i)=>{
       const last=i===l.w.length-1;
-      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:ocrSpan(l,i),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:font,hasEOL:last});
+      out.push({str:last?w[0]:w[0]+' ',dir:'ltr',width:Math.min(ocrSpan(l,i),w[3]+0.5*s),height:s,transform:[s*dx,-s*dy,s*dy,s*dx,w[1]+view[0],view[3]-w[2]],fontName:font,hasEOL:last});
     });
   }
   return out;

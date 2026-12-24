@@ -806,13 +806,14 @@ Object.assign(PdfWriter.prototype,{
         }
         return tailMemo.get(nm);
       };
-      /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit), and, for a mark made from text,
-         when the glyph stands on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading) */
+      /* a glyph is taken out by a mark when the mark covers its centre or a third of it both ways (redGlyphHit). For a mark made from text, the third
+         counts only for a glyph on the line the mark was made from (a mark as tall as 1.5 em reaches the line below on tight leading); a glyph off that
+         line (another line, or another direction) goes only when the mark covers its middle (redGlyphMid) */
       const glyphMarked=(it,loose,onlyRtl)=>{
         const q=nq(it.q),ox=it.ox-v[0],oy=v[3]-it.oy,dx=it.q[2]-it.q[0],dy=-(it.q[3]-it.q[1]);
         for(let j=0;j<MQ.length;j++){
           if(onlyRtl&&!MK[j].rtl) continue;
-          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)) continue;
+          if(MK[j].ln&&!redOnLine(MK[j].ln,ox,oy,dx,dy)){if(redGlyphMid(q,MQ[j])) return true;continue;}
           if(loose?quadsHit(q,MQ[j]):redGlyphHit(q,MQ[j])) return true;
         }
         return false;
@@ -1365,8 +1366,9 @@ FrameView.prototype.seeCovers=function(c){
    the file (inPlace: glyphs touching a mark dropped, images under one dropped, everything clipped out of the marks);
    a page where that can't be done is saved as a picture with the boxes burned in. */
 const redOut=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(redQuads);
-/* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark drawn by hand), rtl,
-   an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line)} */
+/* redOut with what each quad knows of the text it was made from: {q, ln (its line: angle, size, a baseline point; null for a mark without a line: one drawn as an
+   area (Mark area, or a drag that starts off text), one on a text object's part, or one moved, resized or turned before Apply; a Mark text drag keeps
+   its lines), rtl, an and t (a right-to-left Find mark's anchor and text, for a one-quad mark that still has its line)} */
 const redOutM=p=>(p?.objs||[]).filter(o=>o.type==='redbox').flatMap(o=>{const Q=redQuads(o),L=redLines(o),A=Q.length===1&&L[0]&&o.an&&o.txt;return Q.map((q,i)=>({q,ln:L[i],rtl:!!o.rtl,...(A?{an:o.an,t:o.txt}:{})}));});
 /* For pictures: the whole text line of every anchored right-to-left mark (its item's two ends along the baseline, a quarter of the size past each; the size
    above the baseline and 0.45 of it below). Its box sits where Find's estimate put it, which can miss the word itself, and a picture has no glyphs to take
@@ -1398,7 +1400,7 @@ Object.assign(Redact,{
     const gone0=new Set((App.clean.gone||[]).map(x=>x.id)),fl=[];
     for(const p of App.pages){const marks=p.objs.filter(o=>o.type==='redact');if(!marks.length) continue;for(const a of await this.annsHit(p,marks)) if(a.field&&!gone0.has(a.id)&&!fl.includes(a.name)) fl.push(a.name);}
     const nm=s=>{s=String(s||'(unnamed)');return s.length>40?s.slice(0,39)+'…':s;},fnote=fl.length?` This also removes ${plural(fl.length,'form field')}: ${fl.slice(0,5).map(nm).join(', ')}${fl.length>5?` and ${fl.length-5} more`:''}.`:'';
-    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, drawings, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.${fnote}`,'Apply','danger');
+    const ok=await Dialog.confirm('Apply redactions?',`${plural(n,'marked area')} on ${plural(pg,'page')} will be blacked out. What’s underneath (text, images, comments, links and form fields) is taken out of the file when you save, and the rest of each page stays as it is, text included. The PDF’s own drawings under a mark are hidden but stay in the file. Objects you added that touch a mark are deleted, except text found with Find, which loses only the marked words.${fnote}`,'Apply','danger');
     if(!ok) return;
     Busy.start('Applying redactions');
     let done=0,nfl=0;

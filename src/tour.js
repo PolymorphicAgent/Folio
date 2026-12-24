@@ -73,7 +73,7 @@ const TOUR_PAGES=[
     'Choose Mark text and drag over the card number below.',
     'Choose Mark area and drag a box over the signature.',
     'Press Ctrl+F, type the whole number beside Phone, brackets included, then choose Mark it for redaction. Only what you search for is marked, not the rest of a number.',
-    'Choose Apply redactions. When you download the document, what you marked is gone from the file, not just hidden.',
+    'Choose Apply redactions. When you download the document, the text and pictures you marked are gone from the file, not just hidden.',
     'Remove hidden info clears the document’s properties and other things people might not notice.']},
   {t:'OCR',c:'turn scans into text',i:'Turn a scan into text you can select, copy and search.',p:'ocr',s:[
     'The letter below is a picture: try selecting its words. You can’t, yet.',
@@ -112,6 +112,12 @@ const tourScan=()=>tourCanvas(1275,900,(g,w,hh)=>{
   ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
   g.restore();
 },'image/jpeg',0.86);
+/* the Redact page's practice signature: a picture, so a box over it takes it out of the file (lines the page draws are only hidden). In points, the
+   curve's own bounds plus its stroke (x from -1 to 113, y from 1.25 to 23.45, y down), five pixels to the point */
+const TOUR_SIGN={d:'M0 20 C 10 0, 18 34, 30 14 S 44 2, 52 20 C 58 30, 66 4, 80 12 S 100 26, 112 8',x:-1,y:1.25,w:114,h:22.2};
+const tourSignature=()=>tourCanvas(TOUR_SIGN.w*5,TOUR_SIGN.h*5,g=>{
+  g.scale(5,5);g.translate(-TOUR_SIGN.x,-TOUR_SIGN.y);g.strokeStyle='rgb(26,38,107)';g.lineWidth=1.6;g.stroke(new Path2D(TOUR_SIGN.d));
+},'image/png');
 /* the Annotate page's practice box height; the scale line sits 14 pt above the box's bottom edge, and smoke.js's ER_BOXGAP (14+9) assumes that gap when it checks the box ends above the footer */
 const TOUR_ANNO_BOX=170;
 /* the practice box under a page's steps */
@@ -180,9 +186,9 @@ Q
     [1,2,3].forEach((k,i)=>{const px=x+i*52;pg.drawRectangle({x:px,y:b.top-112,width:38,height:48,color:C.white,borderColor:C.line,borderWidth:1});pg.drawText(String(k),{x:px+15,y:b.top-93,size:12,font:F.b,color:i===2?C.acc:C.ink2});});
   },
   redact(c){
-    const {pg,F,C,L}=c,b=tourBox(c,196),x=b.x+14;let yy=b.top-52;
+    const {pg,F,C}=c,b=tourBox(c,196),x=b.x+14;let yy=b.top-52;
     for(const [k,v] of [['Account holder','Jordan Avery'],['Card number','4000 1234 5678 9010'],['Phone','(555) 014-2297'],['Office','(555) 018-6630']]){pg.drawText(k,{x,y:yy,size:11,font:F.r,color:C.ink2});pg.drawText(v,{x:x+120,y:yy,size:11,font:F.b,color:C.ink});yy-=24;}
-    pg.drawSvgPath('M0 20 C 10 0, 18 34, 30 14 S 44 2, 52 20 C 58 30, 66 4, 80 12 S 100 26, 112 8',{x:x+120,y:yy-2,borderColor:L.rgb(.1,.15,.42),borderWidth:1.6});
+    pg.drawImage(c.imgs.sign,{x:x+120+TOUR_SIGN.x,y:yy-2-TOUR_SIGN.y-TOUR_SIGN.h,width:TOUR_SIGN.w,height:TOUR_SIGN.h});
     pg.drawText('Signature',{x,y:yy-18,size:11,font:F.r,color:C.ink2});
   },
   ocr(c){const im=c.imgs.scan,w=c.W-2*c.M,hh=w*im.height/im.width,top=c.y-4;c.pg.drawImage(im,{x:c.M,y:top-hh,width:w,height:hh});c.y=top-hh;},
@@ -197,7 +203,7 @@ const Tour={
     const F={r:await doc.embedFont(StandardFonts.Helvetica),b:await doc.embedFont(StandardFonts.HelveticaBold),i:await doc.embedFont(StandardFonts.HelveticaOblique)};
     const C={ink:rgb(.118,.141,.188),ink2:rgb(.337,.376,.447),ink3:rgb(.53,.56,.62),acc:rgb(.18,.357,.847),line:rgb(.84,.86,.89),soft:rgb(.953,.961,.976),red:rgb(.76,.22,.18),white:rgb(1,1,1)};
     const W=612,H=792,M=56,N=TOUR_PAGES.length;
-    const imgs={pic:await doc.embedPng(await tourPicture()),scan:await doc.embedJpg(await tourScan())};
+    const imgs={pic:await doc.embedPng(await tourPicture()),scan:await doc.embedJpg(await tourScan()),sign:await doc.embedPng(await tourSignature())};
     for(let n=0;n<N;n++){
       const P=TOUR_PAGES[n],pg=doc.addPage([W,H]),c={doc,pg,F,C,M,W,H,form,imgs,L,y:H-M};
       const T=(s,o={})=>{const f=F[o.f||'r'],sz=o.size||11,lh=o.lh||sz*1.45,x=o.x??M,max=o.max??(W-M-x);for(const l of wrapLines(tourText(s),t=>f.widthOfTextAtSize(t,sz),max)){pg.drawText(l,{x,y:c.y-sz,size:sz,font:f,color:o.color||C.ink});c.y-=lh;}c.y-=o.after??0;};
