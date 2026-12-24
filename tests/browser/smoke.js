@@ -14958,7 +14958,7 @@ print(json.dumps(out))
   await q.close();
   fs.rmSync(v97rD,{recursive:true,force:true});
   }
-  /* ----- v1.9.1 fix round 5, group R: redaction (a Find hit in a right-to-left stretch of a left-to-right run marks the whole stretch; a hit that also holds Folio's own text; an /Encoding dictionary) ----- */
+  /* ----- v1.9.1 fix round 5, group R: redaction (a Find hit beside right-to-left text goes whole and the Latin words stay; a hit that also holds Folio's own text; an /Encoding dictionary) ----- */
   {
   const v98rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r5r-fx-')),v98rPy=path.join(__dirname,'mk_r5r.py'),v98rR4=path.join(__dirname,'mk_r4r.py'),v98rChk=path.join(__dirname,'mk_r3r.py'),v98rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   PYX([v98rPy,'make',v98rD],{stdio:['ignore','pipe','pipe']});
@@ -15079,7 +15079,7 @@ print(json.dumps(out))
   }
   fs.rmSync(v99rD,{recursive:true,force:true});
   }
-  /* ----- v1.9.1 fix round 7, group R: redaction (a page that lost '<' or '>' marks the whole run; a widened run keeps its end spaces; punctuation PDF.js types right to left ends a stretch) ----- */
+  /* ----- v1.9.1 fix round 7, group R: redaction (a hit on a line that draws '<' and '>' goes and the other line stays; a one-letter word at a stretch's end goes too; Arabic question marks go with their words) ----- */
   {
   const v100rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r7r-fx-')),v100rChk=path.join(__dirname,'mk_r3r.py'),v100rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
   PYX([path.join(__dirname,'mk_r7r.py'),'make',v100rD],{stdio:['ignore','pipe','pipe']});
@@ -15113,7 +15113,7 @@ print(json.dumps(out))
   /* the line of the right-to-left text is one left-to-right item */
   const v100rLine=r=>{const L=r.items.filter(it=>/[֐-ۿ]/.test(it.s));return L.length===1&&L[0].dir==='ltr'?L[0].s:null;};
   const v100rDone=r=>r.n===1&&r.marks.length===1&&!r.pic&&r.gone&&r.other;
-  /* R1: PDF.js 3.11 (and the stand-in) drops the '<' and '>' the line draws, so Find's estimate drifts */
+  /* R1: the line draws '<' and '>' that PDF.js 3.11 (and the stand-in) leaves out of its text: a Find hit there is gone from the saved file, the other line stays */
   for(const [key,pick,what] of [['a',[0],'a one-word name after two addresses'],['b',[0,1],'the first word, and the last, of a two-word name after two addresses'],['c',[0],'the first word of a name after two bare addresses'],['d',[0],'a Latin name before a Hebrew one, after two addresses']]){
     const rs=[];
     for(const i of pick) rs.push(await v100rRun(key,v100rI[key].words[i],'out-'+key+i+'.pdf'));
@@ -15128,7 +15128,7 @@ print(json.dumps(out))
   ok('R1 r7 guard: there a Latin word of the name’s line is marked where it is drawn, not a wider box, the word goes and its neighbours stay',
     m.n===1&&m.marks.length===1&&Math.abs(m.marks[0].x-x0)<=0.6&&Math.abs(m.marks[0].x+m.marks[0].w-x1)<=0.6&&!m.pic&&!m.J.includes('budget')&&m.J.includes('schedule')&&m.J.includes('about'),[m,v100rI.e.ext]);
   }
-  /* R2: the one-letter word is narrower than the space PDF.js moved to the stretch’s front, which the box must reach across (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
+  /* R2: a name ending in a one-letter word, or a single letter, before the word a: the letter goes too (mode 3: the stand-in moves no space, so in mode 5 these two rows check the result alone) */
   for(const [key,what] of [['f','a name whose last word is one letter, before the word a'],['g','a single Hebrew letter before the word a']]){
     const r=await v100rRun(key,v100rI[key].words[0],'out-'+key+'.pdf'),left=key==='f'?'י':'ו';
     ok('R2 r7 ('+key+'): Find of '+what+' removes the letter too from the saved file, the page is not a picture, and the other line stays',
@@ -15184,7 +15184,7 @@ print(json.dumps(out))
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,'482-91-5533')&&r.J.includes('NUMBER:')&&r.J.includes('(applicant)'),r);
     const l=await v101rRun('r8r-li-'+key+'.pdf','Li','out-li-'+key+'.pdf');
     ok('R r8 (a, '+key+'): Find of a two-letter name after a long capitals label removes it, the surname stays, the page is not a picture',
-      l.n===1&&l.marks===1&&!l.pic&&v101rGone(l.J,'Li')&&l.J.includes('Wei'),l);
+      l.n===1&&l.marks===1&&!l.pic&&v101rGone(l.J,'Li')&&l.J.includes('NAME:Wei'),l);/* what stands where the word was: a half-removed word leaves a letter here (v1.9.1 fix round 9) */
   }
   /* (b) spacing operators, a form with a /Matrix, a turned line: the TJ, Tc and turned rows pass at c2d3960 by the luck of its estimate (regression rows) */
   for(const [key,[word,before,after]] of Object.entries(v101rI.spacing).filter(([k])=>k!=='formbox')){
@@ -15195,7 +15195,7 @@ print(json.dumps(out))
       ok('R r8 (b, form): Find of a word in a form with a /Matrix marks its drawn extent (the page becomes a picture, as a mark on a form does) and it is gone from the saved file',
         r.n===1&&r.marks===1&&r.boxes.length===1&&Math.abs(r.boxes[0][0]-x0)<=0.6&&Math.abs(r.boxes[0][1]-x1)<=0.6&&v101rGone(r.J,word),[r,v101rI.spacing.formbox]);
     }else ok('R r8 (b, '+key+'): Find of a word in the middle of a line removes it, its neighbours stay, the page is not a picture',
-      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes(before)&&r.J.includes(after),r);
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes(before+after),r);
   }
   /* (c) PDF.js 3.11's own pen: a run's width and places are wrong (the stand-in, mode 5, has no such quirks to pin the neighbours to) */
   {
@@ -15207,7 +15207,7 @@ print(json.dumps(out))
       n.n===1&&n.marks===1&&!n.pic&&v101rGone(n.J,'482915')&&(!PDFJS3||n.J.includes('num')),n);
     const t=await v101rRun('r8r-tw2.pdf','Quill','out-tw2.pdf');
     ok('R r8 (c): Tw on a two-byte space (only PDF.js’s text adds it): Find of a word near the line’s end removes it, the words beside it stay, the page is not a picture',
-      t.n===1&&t.marks===1&&!t.pic&&v101rGone(t.J,'Quill')&&(!PDFJS3||(t.J.includes('Margaret')&&t.J.includes('today'))),t);
+      t.n===1&&t.marks===1&&!t.pic&&v101rGone(t.J,'Quill')&&(!PDFJS3||t.J.includes('Margarettoday')),t);
     const h=await v101rRun('r8r-ptd.pdf',{pointed:'בני'},'out-ptd.pdf'),J=h.J.normalize('NFD').replace(/\p{Mn}/gu,'');
     ok('R r8 (c): pointed Hebrew (letter and point glyphs, which PDF.js takes for marks without width): Find of a name removes it from the saved file, the page is not a picture',
       h.n===1&&h.marks===1&&!h.pic&&!J.includes('בני')&&!J.includes('ינב'),h);
@@ -15233,12 +15233,12 @@ print(json.dumps(out))
     ok('R r8 (f): Find of a Hebrew name between a Latin name’s comma and the word and removes it; the comma of the Latin name and the word after stay',
       r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('Cohen,')&&r.J.includes('and'),r);
   }
-  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line (the mixed line passes at
-     c2d3960 by luck) */
+  /* (g) an operator list cut short at a bad operator: the runs after it can't be matched and are marked across their line, so no other part of the hit's
+     line stays (at c2d3960 the mixed line leaks the found word's 'V') */
   for(const word of ['Zo','Vq']){
     const r=await v101rRun('r8r-cut.pdf',word,'out-cut-'+word+'.pdf');
     ok('R r8 (g): after a bad operator, Find of '+word+(word==='Vq'?' in a line with Hebrew':' in a Latin line')+' removes it, the line before stays, the page is not a picture',
-      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('before'),r);
+      r.n===1&&r.marks===1&&!r.pic&&v101rGone(r.J,word)&&r.J.includes('before')&&!r.J.includes(word==='Vq'?'wrote':'theclerk'),r);
   }
   /* (h) the document goes while Mark for redaction waits: every wait ends with it (a document's close is refused while the marks are placed, so it is parked, which emits 'reset' as a close does) */
   {
