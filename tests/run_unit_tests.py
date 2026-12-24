@@ -551,18 +551,6 @@ ok('open arrowhead',headSvg('open',100,5,1,2,'#000').includes('90,0.5 100,5 90,9
    find1('\ufefb','\u0645\u0644\u0627\u0647')==='0,1,2'&&find1('\ufdf2','\u0645\u0627\u0644\u0644\u0647\u0647')==='0,1,2');
  ok('rtlPick: with the norm a two-letter ToUnicode still reads backwards, and without it plain letters are still found',
    sortI(rtlPick(lig,[-5,30],{r:0,n:1},'\u0627\u0623\u0644\u0647',normalizeUnicode))==='0,1,2'&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,null))===sortI(word(5,3))&&sortI(rtlPick(row,sp,{r:1,n:3},hitTxt,normalizeUnicode))===sortI(word(5,3)));}
-/* fix round 5: the right-to-left stretches of a left-to-right item */
-{const A='דוד',B='לוי',got=s=>rtlStretches(s).map(([u,v])=>s.slice(u,v)).join('|'),eq=(s,w)=>got(s)===w;
- ok('rtlStretches: a name in brackets (the bracket goes with it), and between commas (the comma after the Latin word stays out)',eq('by David Levi ('+A+' '+B+') on','('+A+' '+B)&&eq('Sarah Cohen, '+A+' '+B+', was',A+' '+B),[got('by David Levi ('+A+' '+B+') on'),got('Sarah Cohen, '+A+' '+B+', was')]);
- ok('rtlStretches: the punctuation PDF.js moved to the front of a stretch is in it (bracket and comma, a dotted leader, a second space)',eq('David Gal ( ,)'+A+' '+B+'a resident','( ,)'+A+' '+B)&&eq('Name:  .......... '+A+' '+B+'I agree',' .......... '+A+' '+B)&&eq('Sarah Cohen,  ,'+A+' '+B+'a resident',' ,'+A+' '+B),[got('David Gal ( ,)'+A+' '+B+'a resident'),got('Name:  .......... '+A+' '+B+'I agree'),got('Sarah Cohen,  ,'+A+' '+B+'a resident')]);
- ok('rtlStretches: at the item’s start the whole lead is in; with no space in the lead it is left out',eq(' ,)'+A+' '+B+'a resident',' ,)'+A+' '+B)&&eq('Name:'+A+' '+B+' x',A+' '+B),[got(' ,)'+A+' '+B+'a resident'),got('Name:'+A+' '+B+' x')]);
- ok('rtlStretches: digits before a name and after it are in the stretch',eq('Call 123456 '+A+' '+B+' now','123456 '+A+' '+B)&&eq('the '+A+' '+B+' 123456789012 x',A+' '+B+' 123456789012'));
- ok('rtlStretches: two stretches in one item',eq('a '+A+' and '+B+' z',A+'|'+B)&&rtlStretches('a '+A+' and '+B+' z').length===2,got('a '+A+' and '+B+' z'));
- ok('rtlStretches: a combining mark at a stretch’s end stays in it',eq('x '+A+'ַ. y',A+'ַ'),got('x '+A+'ַ. y'));
- ok('rtlStretches: punctuation PDF.js types right to left ends the stretch with it (Arabic question marks, a geresh)',eq('x ('+A+' '+B+'\u061f\u061f) y','('+A+' '+B+'\u061f\u061f')&&eq('see '+A+' '+B+'\u05f3 here',A+' '+B+'\u05f3'),[got('x ('+A+' '+B+'\u061f\u061f) y'),got('see '+A+' '+B+'\u05f3 here')]);
- ok('rtlStretches: the Arabic comma stays out of the end',eq('x '+A+' '+B+'\u060c y',A+' '+B),got('x '+A+' '+B+'\u060c y'));
- ok('rtlStretches: no right-to-left character, no stretch (digits and punctuation in Latin text)',rtlStretches('Phone: 555-1234, ok.').length===0&&rtlStretches('').length===0&&rtlStretches('a ، b').length===0);}
-
 /* fix round 8: exact text positions (opGlyphs, exactRuns, exactBoxes) */
 {const OPS={...OPS_STANDIN,setCharSpacing:33,setWordSpacing:34,setHScale:35,setLeading:36,setFont:37,setTextRenderingMode:38,setTextRise:39,moveText:40,setLeadingMoveText:41,setTextMatrix:42,nextLine:43,showText:44},F={fontMatrix:[0.001,0,0,0.001,0,0]},T3={fontMatrix:[0.01,0,0,0.01,0,0],isType3Font:true},fonts={F,T3,V:{vertical:true},N:{}};
  const V=[0,0,600,800],G=(s,w=500)=>[...s].map(c=>({unicode:c,width:w,isSpace:c===' '})),g1=(u,w=500)=>({unicode:u,width:w,isSpace:false});
@@ -1765,11 +1753,13 @@ ok('names for copies',dupName('Text1',new Set())==='Text1_2'&&dupName('Text1_2',
   ok('quadsOf: without covered characters nothing changes',c.quads.length===1&&c.text===t&&J(quadsOf([it],seg,new Map()).quads)===J(c.quads)&&J(quadsOf([it],seg,null).quads)===J(c.quads));
   const two=[{...it,w:10,str:'abcdefghij'},{...it,ux:10,w:10,str:'klmnopqrst'}],all=[{k:0,c0:0,c1:10},{k:1,c0:0,c1:10}];
   ok('quadsOf: a fully covered item between two others breaks the quad',quadsOf(two.concat([{...it,ux:20,w:10,str:'uvwxyzabcd'}]),all.concat([{k:2,c0:0,c1:10}]),new Map([[1,[[0,10]]]])).quads.length===2);
-  /* v1.9.1: keep (Find's widened right-to-left segments) leaves the end spaces in */
-  {const sp={...it,str:' ab cd ',w:7,_pf:null},box=(s,cov)=>quadsOf([sp],[s],cov).quads.map(q=>[q[0],q[2]]),all7={k:0,c0:0,c1:7};
-   ok('quadsOf: end spaces are trimmed, and kept for a segment with keep',near(box(all7)[0][0],1)&&near(box(all7)[0][1],6)&&near(box({...all7,keep:1})[0][0],0)&&near(box({...all7,keep:1})[0][1],7),[box(all7),box({...all7,keep:1})]);
-   const cv=new Map([[0,[[3,4]]]]),k=box({...all7,keep:1},cv);
-   ok('quadsOf: keep holds at both ends of a segment split around covered characters',k.length===2&&near(k[0][0],0)&&near(k[1][1],7),k);}
+  /* v1.9.1 round 8: exactBoxes' provider X: a null piece keeps the estimate, its boxes replace it, on their own baselines */
+  {const sp={...it,str:' ab cd ',w:7,_pf:null},box=(X,cov)=>quadsOf([sp],[{k:0,c0:0,c1:7}],cov,X).quads.map(q=>[q[0],q[1],q[2]]),boxes=b=>({boxes:()=>b}),
+     est=box(boxes(null)),two=box(boxes([{u0:2,u1:3,uy:10},{u0:3.5,u1:4,uy:10}])),lines=box(boxes([{u0:2,u1:3,uy:10},{u0:5,u1:6,uy:30}]));
+   ok('quadsOf: a provider that gives null keeps the estimate (end spaces trimmed)',J(est)===J(box())&&near(est[0][0],1)&&near(est[0][2],6),[est,box()]);
+   ok('quadsOf: the provider\u2019s boxes replace the estimate, merged on one baseline and split on two',two.length===1&&near(two[0][0],2)&&near(two[0][2],4)&&lines.length===2&&near(lines[1][0],5)&&near(lines[1][1]-lines[0][1],20),[two,lines]);
+   const cv=new Map([[0,[[3,4]]]]),k=box(boxes([{u0:2,u1:3,uy:10}]),cv);
+   ok('quadsOf: covered characters still split the quads between a provider\u2019s boxes, and an empty answer adds none',k.length===2&&box(boxes([])).length===0,[k,box(boxes([]))]);}
  ok('quadsOf: a selection wholly in covered text has no quads',quadsOf(two,[{k:0,c0:2,c1:5}],new Map([[0,[[0,10]]]])).quads.length===0);}
  // Find with covered characters and Folio's own text (v1.7.2)
  {const t='grew twelve percent',I=[{str:t,ux:0,w:19,uy:10,size:10,ang:0}],cov=new Map([[0,[[6,11]]]]),

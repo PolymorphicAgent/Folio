@@ -3,9 +3,10 @@
 Goal: Find's redaction marks placed from the page's own glyphs (Decisions: helpers/rv191_fixes_r8.md).
 
 - [x] R1 (stage 1): pure block "Exact text positions" + unit cases (d1c961d). Unit 1317 passed, 0 failed.
-- [ ] R2 Find.exact / R3 quadsOf provider, pageHits, markHits, markNow / R4 removals / R5 browser rows (stage 2)
+- [x] R2, R3, R4 code (redact.js, comments.js, unit cases; unit 1309 passed)
+- [ ] R5 browser rows (mk_r8r.py, smoke section), earlier rows, runs, public check
 
-Next step: stage 2 (R2).
+Next step: tests/browser/mk_r8r.py and the round 8 section.
 
 ## The block's API (src/redact.js, "Exact text positions", after the right-to-left anchors)
 
