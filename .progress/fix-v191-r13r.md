@@ -6,7 +6,9 @@ Goal: the Decisions in helpers/rv191_fixes_r13.md (R1 writer.1, R2 tests.n2, R3 
 - [x] R2: mk_r12r.py slope() at 9.7 pt; row (a) texts; ex forced false loses 14 letters (mode 3 and 5), passes with the code (seed unchanged)
 - [x] R3: comments of redFindQ, redGlyphMid (redact.js), glyphMarked and redOutM (streams.js); redHides' comment needed no change
 - [x] new section (mk_r13r.py, rows a to c): pass in modes 3 and 5; (a) and (c) fail with 9de14d6's objects.js in both, (b) is the guard
-- [ ] unit, server, three browser parts (mode 3)
+- [x] unit 1360/0, server 64/0, browser mode 3: part 1 640/0, part 2 936/0, part 3 881/0
+
+Next: nothing; the main session merges.
 
 ## Other paths (R1, step 4)
 - Duplicate: same page, moved by 12 pt: no fault.
