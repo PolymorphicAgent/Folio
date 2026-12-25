@@ -9,4 +9,6 @@ Decisions: helpers/rv191_fixes_r15.md (in the session folder). Goal: the Firefox
 
 G5 measured (data URL characters, original / the 800 px copy): before (60 strokes, no noise) Chromium 564290 / 314406, Firefox 385446 (not shrunk), WebKit 298274 (not shrunk). After: Chromium 766526 / 325890, Firefox 658882 / 258686, WebKit 629546 / 223142.
 
+Checker: G5's row logic passes on the real build and fails with Sigs.shrink returning false, in all three engines; the changed sections pass in WebKit (98) and Firefox (122); testing.md's sentence on the skips that aren't about the library now names the bracket rows too.
+
 Next step: none; the suites stage runs the full WebKit part 3.
