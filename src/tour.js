@@ -68,9 +68,9 @@ const TOUR_PAGES=[
     'Remove hidden info clears the document’s properties and other things people might not notice.']},
   {t:'OCR',c:'turn scans into text',i:'Turn a scan into text you can select, copy and search.',p:'ocr',s:[
     'The letter below is a picture: you can’t select its words yet.',
-    'Open OCR, choose Recognize text, then Recognize. The first time, Folio downloads the English language data.',
+    'Open OCR, choose Recognize text, tick Also pages that already have text, then Recognize.',
     'Now select and copy its words, or press Ctrl+F to find the pelican.',
-    'Straighten pages levels a scan that went in at an angle, like this one.']},
+    'Straighten pages levels a scanned page that went in at an angle.']},
   {t:'Forms',c:'make forms others can fill in',i:'Turn any page into a form people can fill in, in Folio or any PDF app.',p:'forms',s:[
     'Choose Text field (T) and drag a box over the line after Company.',
     'Add a Checkbox (C) on the square by Send me updates, and a Dropdown (D) after Size.',
@@ -98,7 +98,7 @@ const tourScan=()=>tourCanvas(1275,900,(g,w,hh)=>{
   for(let i=0;i<2600;i++){g.fillStyle=`rgba(80,70,50,${(rnd()*0.12).toFixed(3)})`;g.fillRect(rnd()*w,rnd()*hh,1+rnd()*2,1+rnd()*2);}
   g.save();g.translate(w/2,hh/2);g.rotate(2.5*Math.PI/180);g.translate(-w/2,-hh/2);
   g.fillStyle='#1E1E1E';g.font='34px Georgia, "Times New Roman", serif';
-  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
+  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
   g.restore();
 },'image/jpeg',0.86);
 /* the Redact page's practice signature: a picture, so a box over it takes it out of the file (lines the page draws are only hidden). In points, the

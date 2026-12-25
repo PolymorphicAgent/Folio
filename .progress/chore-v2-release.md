@@ -210,7 +210,7 @@ Remove the rows for the steps that left the tour:
 - [x] smoke.js: counts, removed tests, first-visit row, layout row, names-and-keys row, R r12 (c), Organize step
 - [x] page.py: TOUR_PAGES in __fi
 - [x] docs
-- [ ] walkthrough in a real build: every step works as written
+- [x] walkthrough in a real build: every step works as written (OCR steps fixed, see Deviations)
 - [x] mutation proofs of the new rows
 - [ ] suites: unit, server, browser mode 3, mode 5, Firefox, WebKit
 
@@ -228,6 +228,23 @@ Remove the rows for the steps that left the tour:
 - Fixed: the names-and-keys row matched a keyless name as a substring ('Watermarks' and 'Scales' passed); it now wants the whole word. Stale lines: status.md's 'Copy to document… can't be practised in the tour', documents.md's 'its intro ... say Folio is completely free' (only the cover box does now), testing.md's 'The tour's Edit step is followed literally'.
 - Mutation proofs done on scratch copies: the unit tour rows, both new browser rows (modes 3 and 5 for the layout row), the first-visit, Organize step, R r12 (c) and text-behind rows.
 
+## Deviations
+
+From the design's text, after the walkthrough in a real build (33 of 36 steps worked as written). The OCR page has 20 characters or more of its own text (its heading and steps), so `ocrOwnText` counts it as having text.
+
+- OCR step 2 is now 'Open OCR, choose Recognize text, tick Also pages that already have text, then Recognize.' With the defaults the run said the page already had text and read nothing. The download sentence went so the step is shorter than before; the dialog itself says Folio downloads the engine and the language data the first time.
+- OCR step 3 is unchanged: it works once step 2 does.
+- OCR step 4 is now 'Straighten pages levels a scanned page that went in at an angle.' 'Like this one' was false: Straighten pages refuses a page with text of its own.
+- The scan's picture text lost 'Then try Straighten pages to level the scan.' for the same reason (not a step, but it asked for the same thing).
+- A unit row holds step 2 and step 4.
+
+Left open (not the tour's text):
+
+- With the box ticked, real Tesseract reads the whole rendered page, the heading and steps included, and nothing filters recognized words against the page's own text (`ocrPage`, `ocrOwn`). So on page 9 Find may count words in the heading and steps twice, and selecting there may pick up both layers. The suite's stub can't show this and nothing was downloaded to check it.
+- Fill in's hint flash is replaced in the status line by the Sign group's hint (app behaviour, seen beside the walkthrough; the step works).
+
+- After the walkthrough's fixes: build.sh, node --check, the unit suite and the trimmed Stage 7 part 4 with After part 4 (modes 3 and 5: 11 passed each).
+
 ## Next step
 
-The walkthrough in a real build, then the full suites (unit, server, browser mode 3 and 5, Firefox, WebKit).
+The full suites (unit, server, browser mode 3 and 5, Firefox, WebKit).
