@@ -209,9 +209,9 @@ Remove the rows for the steps that left the tour:
 - [x] unit rows replaced
 - [x] smoke.js: counts, removed tests, first-visit row, layout row, names-and-keys row, R r12 (c), Organize step
 - [x] page.py: TOUR_PAGES in __fi
-- [ ] docs
+- [x] docs
 - [ ] walkthrough in a real build: every step works as written
-- [ ] mutation proofs of the new rows
+- [x] mutation proofs of the new rows
 - [ ] suites: unit, server, browser mode 3, mode 5, Firefox, WebKit
 
 ## Done
@@ -221,7 +221,8 @@ Remove the rows for the steps that left the tour:
 - smoke.js and page.py done. Found beyond the note: the text-behind-picture row (the old Arrange step) read its step from tour.js; the step left the tour, so the row keeps the behaviour and no longer reads tour.js ('text written on a picture can go behind it...'). The math row (mxt) read the Edit page and went with the layout rows. The Organize step waits for 11 pages after the paste (was 12). Unchanged: run.mjs; 13191/13251 'pages.length===11' are not the tour.
 - Browser (Chromium, trimmed copies, deleted after): mode 3: paste-sheet, text-behind, Stage 7 part 4 with After part 4, R rounds 10 to 12, Page clipboard step 4: 51 passed; group H2: 10 passed. Mode 5: Stage 7 part 4 with After part 4: 11 passed.
 - Mutation proofs of the two new browser rows (a bar drawn in the footer band on page 2; 'Mark area (Z)'): both fail, mode 3.
+- Docs done. README's 'What it does' was read against status.md: nothing missing.
 
 ## Next step
 
-Docs.
+The walkthrough in a real build, then the full suites (unit, server, browser mode 3 and 5, Firefox, WebKit).

@@ -22,7 +22,7 @@ Use it at **https://folio.polimorph.dev**, or run your own copy (below). The las
 - **OCR:** recognize the text in scans (33 languages) so you can select, search and copy it, and keep it in the saved file; straighten tilted scans.
 - **Export:** download the PDF with your changes (flattened, or with real comments and form fields); protect it with a password (AES-256) and limits on printing, changing and copying; shrink its pictures to make it smaller, or flatten every page into a picture (Download options); print; save pages as images, the text as a .txt file, or every image in a zip.
 - **Your documents:** several documents open at once in tabs, each kept in your browser as you work and reopened as you left it; a home page with search, pinning and how much space they use; Images to PDF; one-file backup and restore.
-- **A tour:** a tutorial PDF with something to try on every page. Open it from the home page.
+- **A tour:** a short tutorial PDF, the most useful tools first, with something to try on each page. Open it from the home page.
 
 Press **?** in Folio for every keyboard shortcut, and Ctrl+, for Settings: themes in eight palettes (light and dark), autosave, how long documents are kept, and more.
 
@@ -35,10 +35,6 @@ Found a problem or have an idea? **Send feedback** is on the home page. It sends
 ## Browsers
 
 Folio is made for Chromium browsers (Chrome, Edge, Opera) on a computer, and works with touch screens and pens. Firefox and Safari should work but are tested less. A few features need a secure page (HTTPS, or localhost): password protection, copying images to the clipboard, and asking the browser to keep Folio's storage.
-
-## Coming in version 2.0
-
-[docs/roadmap.md](docs/roadmap.md) has the plan, version by version.
 
 ## Running your own copy
 
