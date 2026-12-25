@@ -50,7 +50,7 @@ Folio is a PDF editor that ships as **one self-contained HTML file**. PDF.js 3.1
 
 ## When a feature lands
 
-- **Tour:** update the tutorial document so it introduces the feature: `TOUR_PAGES` and `TOUR_PRACTICE` in src/tour.js. Its text must stay within WinAnsi (a unit test checks).
+- **Tour:** if the feature is among the most useful, give it a short step in the tutorial document (`TOUR_PAGES` and `TOUR_PRACTICE` in src/tour.js); the tour stays short, the most useful tools first (the user's request at v2.0.0). Its text must stay within WinAnsi (a unit test checks).
 - **Shortcut sheet:** a new `Keys.bind` combo needs a row in `Help.sections()` (help.js); a tool's `key` shows up by itself.
 - **Tests:** unit tests for new pure logic; browser checks in `tests/browser/smoke.js`. Its sections share one scope, so give new variables unique names and run `node --check tests/browser/smoke.js` on the whole file.
 - **Screenshots** of new UI (after a dialog's fade-in, or of the element), including very wide windows, which the user works in.

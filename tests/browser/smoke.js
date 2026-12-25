@@ -575,7 +575,7 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     }
   }
 
-  /* ----- Paste at the pointer, step 3 (v1.5.0): the shortcut sheet and the tour's Edit step ----- */
+  /* ----- Paste at the pointer, step 3 (v1.5.0): the shortcut sheet ----- */
   {
     const pxp=await b.newPage({viewport:{width:1400,height:900}});pxp.on('pageerror',e=>errs.push(e.message));
     await pxp.route('**/pdf-lib.min.js',r=>r.fulfill({path:path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js'),contentType:'text/javascript'}));
@@ -590,34 +590,6 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     await SHOT(pxp,'shot-shortcuts-paste.png');
     await pxp.setViewportSize({width:2400,height:900});await pxp.waitForTimeout(500);await SHOT(pxp,'shot-shortcuts-paste-wide.png');
     await pxp.setViewportSize({width:1400,height:900});await pxp.keyboard.press('Escape');await pxp.waitForTimeout(300);
-    /* the tour's Edit step, followed literally on the tour document: T, click, type, Escape, V, Ctrl+C, point elsewhere, Ctrl+V, Ctrl+Shift+V */
-    await pxp.evaluate(()=>{__f.Tour.fresh();});
-    await pxp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
-    const pxStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Ctrl\+Shift\+V puts a copy/.test(l))||'');
-    await pxp.evaluate(()=>__f.goToPage(3));await pxp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[3].id)?.canvas,null,{timeout:15000});await pxp.waitForTimeout(900);
-    const pxPt=(x,y)=>pxp.evaluate(([x,y])=>{const f=__f,v=f.viewOf(f.App.pages[3]),r=v.wrap.getBoundingClientRect(),z=f.App.z;return [Math.round(r.left+x*z),Math.round(r.top+y*z)];},[x,y]);
-    const pxRect=await pxp.evaluate(()=>{const f=__f,p=f.App.pages[3],c=f.cropOf(p);return {x:c.x,y:c.y,w:c.w,h:c.h,top:f.viewOf(p).wrap.getBoundingClientRect().top};});
-    const pxIn=await pxp.evaluate(()=>{const f=__f,p=f.App.pages[3],r=f.viewOf(p).wrap.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect();return r.top<d.top||r.bottom>d.bottom;});
-    await pxp.evaluate(()=>__f.setGroup('edit'));await pxp.waitForTimeout(150);await pxp.keyboard.press('t');await pxp.waitForTimeout(150);
-    const pxA1=await pxp.evaluate(()=>{const f=__f,v=f.viewOf(f.App.pages[3]),r=v.wrap.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect(),z=f.App.z;
-      const y=Math.max(r.top,d.top)+(Math.min(r.bottom,d.bottom)-Math.max(r.top,d.top))*0.8;return [Math.round(r.left+60*z),Math.round(y)];});
-    await pxp.mouse.click(pxA1[0],pxA1[1]);await pxp.waitForSelector('textarea',{timeout:5000});await pxp.keyboard.type('Hello');await pxp.keyboard.press('Escape');await pxp.waitForTimeout(200);await pxp.keyboard.press('v');await pxp.waitForTimeout(150);
-    const pxTx=()=>pxp.evaluate(()=>{const f=__f,p=f.App.pages[3];return p.objs.filter(o=>o.type==='text'&&!o.from).map(o=>({id:o.id,x:o.x,y:o.y,w:o.w,h:o.h,t:o.text||''}));});
-    const px0=await pxTx();
-    const pxDbg=await pxp.evaluate(()=>({sel:__f.Sel.objs().length,tool:__f.App.tool,ae:document.activeElement.tagName+'#'+document.activeElement.id}));
-    await pxp.keyboard.press('Control+c');await pxp.waitForTimeout(250);
-    const pxA2=[pxA1[0]+300,pxA1[1]-250];await pxp.mouse.move(pxA2[0],pxA2[1]);await pxp.waitForTimeout(100);
-    const pxN=await pxp.evaluate(([cx,cy])=>{const f=__f,n=f.clientToNative(f.viewOf(f.App.pages[3]),cx,cy);return {x:n.x,y:n.y};},pxA2);
-    await pxp.keyboard.press('Control+v');await pxp.waitForTimeout(400);
-    const px1=await pxTx();
-    await pxp.keyboard.press('Control+Shift+v');await pxp.waitForTimeout(500);
-    const px2=await pxTx();
-    const pxCen=o=>o?{x:o.x+o.w/2,y:o.y+o.h/2}:null;
-    const pxO=px0[0],pxP=px1.find(o=>!px0.some(q=>q.id===o.id)),pxQ=px2.find(o=>!px1.some(q=>q.id===o.id));
-    ok('the tour’s paste step works as written on the Edit page: Ctrl+V lands the copy at the pointer, Ctrl+Shift+V puts another over the original, no stray v in the text',
-      /Escape/.test(pxStep)&&/V for Select/.test(pxStep)&&/Ctrl\+C/.test(pxStep)&&px0.length===1&&px0[0].t==='Hello'&&px1.length===2&&!!pxP&&px1.every(o=>o.t==='Hello')&&!!pxCen(pxP)&&near(pxCen(pxP).x,pxN.x,pxP.w/2+2)&&near(pxCen(pxP).y,pxN.y,pxP.h/2+2)&&!(near(pxP.x,pxO.x,1)&&near(pxP.y,pxO.y,1))&&px2.length===3&&!!pxQ&&near(pxQ.x,pxO.x,0.5)&&near(pxQ.y,pxO.y,0.5)&&px2.every(o=>o.t==='Hello'),[pxStep,px0,px1,px2,pxN,pxIn,pxDbg,await pxp.evaluate(()=>[!!__f.Clip.items,__f.Clip.items&&__f.Clip.items.length])]);
-    await pxp.evaluate(()=>{__f.Sel.clear();});await pxp.mouse.move(5,5);await pxp.waitForTimeout(200);
-    await SHOT(pxp,'shot-tour-edit-paste.png');
     await pxp.close({runBeforeUnload:false}).catch(()=>{});
   }
 
@@ -4559,14 +4531,13 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     ok('the shortcut sheet lists Bring to front and Send to back with their Shift combinations',/Bring to front, send to back/.test(hs)&&/Shift\+\]/.test(hs)&&/Shift\+\[/.test(hs),hs.slice(hs.indexOf('Bring forward')-20,hs.indexOf('Bring forward')+200));
     await ps.close({runBeforeUnload:false}).catch(()=>{});
   }
-  {/* the tour's Arrange step, followed literally: Add text (T), click the picture, write BEHIND, Escape, V, Ctrl+Shift+[ (the text goes to the back zone), Ctrl+Shift+] (front again) */
+  {/* text behind a picture, as a user does it: Add text (T), click the picture, write BEHIND, Escape, V, Ctrl+Shift+[ (the text goes to the back zone), Ctrl+Shift+] (front again) */
     const tsp=await b.newPage({viewport:{width:1400,height:900}});tsp.on('pageerror',e=>errs.push(e.message));
     await tsp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
     await tsp.goto('http://127.0.0.1:'+HP+'/index.html');await tsp.waitForFunction(()=>window.__f);
     const [tsf]=await Promise.all([tsp.waitForEvent('filechooser'),tsp.click('#hmain .tile[data-act="open"]')]);
     await tsf.setFiles(path.join(D7,'images.pdf'));await tsp.waitForFunction(()=>__f.App.pages.length>=1&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:15000});
     await tsp.evaluate(async()=>{const f=__f,p=f.App.pages[0];await f.ImgEdit.at({v:f.Viewer.views.get(p.id),p,x:180,y:260},true);f.History.push('Prepare');f.setGroup('edit');f.setTool('select');f.Sel.clear();});
-    const tsStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/write BEHIND on it/.test(l))||'');
     await tsp.keyboard.press('t');await tsp.waitForTimeout(150);
     const tsAt=await tsp.evaluate(()=>{const f=__f,r=f.Viewer.views.get(f.App.pages[0].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+180*z,r.top+260*z];});
     await tsp.mouse.click(tsAt[0],tsAt[1]);await tsp.waitForSelector('textarea',{timeout:5000});await tsp.keyboard.type('BEHIND');await tsp.keyboard.press('Escape');await tsp.waitForTimeout(150);
@@ -4577,42 +4548,9 @@ const ok=(n,c,g)=>{if(Object.prototype.hasOwnProperty.call(KNOWN,n)){if(c){fail+
     const ts1=await tsState();
     await tsp.keyboard.press('Control+Shift+]');await tsp.waitForTimeout(300);
     const ts2=await tsState();
-    ok('the tour’s Arrange step works as written: after Escape and V the text is selected, Ctrl+Shift+[ sends it to the back zone and Ctrl+Shift+] brings it forward again',
-      /Escape/.test(tsStep)&&/V for Select/.test(tsStep)&&ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[tsStep,ts0,ts1,ts2]);
+    ok('text written on a picture can go behind it: after Escape and V the text is selected, Ctrl+Shift+[ sends it to the back zone and Ctrl+Shift+] brings it forward again',
+      ts0.has&&ts0.tool==='select'&&ts0.sel&&ts1.z==='back'&&/z-back/.test(ts1.cls)&&ts2.z!=='back'&&!/z-back/.test(ts2.cls),[ts0,ts1,ts2]);
     await tsp.close({runBeforeUnload:false}).catch(()=>{});
-  }
-  {/* the tour's Send to back step, followed on the tour's own Annotate page: R, draw a rectangle over the sentence, the quick bar's Fill (yellow, as the step says), Ctrl+Shift+[ (no V: the shape stays selected after drawing) */
-    const tfp=await b.newPage({viewport:{width:1400,height:900}});tfp.on('pageerror',e=>errs.push(e.message));
-    await tfp.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
-    await tfp.goto('http://127.0.0.1:'+HP+'/index.html');await tfp.waitForFunction(()=>window.__f);
-    await tfp.evaluate(()=>{__f.Tour.fresh();});
-    await tfp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
-    const tfStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Send to back/.test(l)&&/Fill/.test(l)&&/Ctrl\+Shift\+\[/.test(l))||'');
-    await tfp.evaluate(()=>__f.goToPage(2));await tfp.waitForFunction(()=>!!__f.Viewer.views.get(__f.App.pages[2].id)?.canvas,null,{timeout:15000});await tfp.waitForTimeout(900);
-    /* the sentence's place on the tour's page, from its text layer (page points from the top-left) */
-    const tfSn=await tfp.evaluate(async()=>{const f=__f,p=f.App.pages[2],pg=await [...f.App.sources.values()][0].pdf.getPage(3),it=(await pg.getTextContent()).items.find(i=>/Highlight this sentence/.test(i.str));
-      return it?{x:it.transform[4]-p.view[0],y:p.view[3]-it.transform[5],w:it.width}:null;});
-    await tfp.evaluate(y=>{const f=__f,w=f.Viewer.views.get(f.App.pages[2].id).wrap;let e=w.parentElement;while(e&&!(e.scrollHeight>e.clientHeight+5&&/auto|scroll/.test(getComputedStyle(e).overflowY))) e=e.parentElement;
-      if(e) e.scrollTop+=w.getBoundingClientRect().top+y*f.App.z-e.getBoundingClientRect().top-e.clientHeight*0.4;},tfSn?tfSn.y:0);await tfp.waitForTimeout(500);
-    const tfAt=(x,y)=>tfp.evaluate(([x,y])=>{const f=__f,r=f.Viewer.views.get(f.App.pages[2].id).wrap.getBoundingClientRect(),z=f.App.z;return [r.left+x*z,r.top+y*z];},[x,y]);
-    const [tfa,tfb]=tfSn?[await tfAt(tfSn.x-4,tfSn.y-15),await tfAt(tfSn.x+tfSn.w+4,tfSn.y+6)]:[[0,0],[0,0]];
-    await tfp.evaluate(()=>__f.setGroup('comment'));await tfp.waitForTimeout(150);await tfp.keyboard.press('r');await tfp.waitForTimeout(150);
-    await tfp.mouse.move(tfa[0],tfa[1]);await tfp.mouse.down();await tfp.mouse.move((tfa[0]+tfb[0])/2,(tfa[1]+tfb[1])/2,{steps:4});await tfp.mouse.move(tfb[0],tfb[1],{steps:4});await tfp.mouse.up();await tfp.waitForTimeout(250);
-    const tfAnn=await tfp.evaluate(()=>{const o=__f.Sel.objs()[0];return o?{shape:o.shape,ann:!!o.ann,tool:__f.App.tool,page:__f.App.pages.indexOf(__f.Sel.p)}:null;});
-    await tfp.click('.so-bar [aria-label="Fill color"]',{timeout:4000}).catch(()=>{});
-    const tfY=await tfp.evaluate(()=>{const s=[...document.querySelectorAll('.sw-grid .sw:not(.none)')].find(x=>{const c=(x.getAttribute('data-c')||'').replace('#','');if(c.length!==6) return false;const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);return r>200&&g>150&&b<100;});if(!s) return null;s.click();return s.getAttribute('data-c');});
-    await tfp.waitForTimeout(200);
-    const tfFill=await tfp.evaluate(()=>__f.Sel.objs()[0]?.fill);
-    await tfp.keyboard.press('Control+Shift+[');await tfp.waitForTimeout(500);
-    const tfO=await tfp.evaluate(()=>{const f=__f,p=f.App.pages[2],o=f.Sel.objs()[0]||p.objs.find(x=>x.type==='shape');return {flat:o?.flat===true,z:o?.z,ann:'ann' in (o||{}),fill:o?.fill,cls:f.Viewer.views.get(p.id).pg.querySelector('.ob[data-oid="'+(o&&o.id)+'"]')?.className||'',toast:[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | ')};});
-    /* the sentence is still readable through the multiplied rectangle: dark pixels in a screenshot of its box */
-    const tfClip=tfSn?{x:tfa[0]+4,y:tfa[1]+2,width:tfb[0]-tfa[0]-8,height:tfb[1]-tfa[1]-4}:null;
-    const tfDark=tfClip?await (async()=>{await tfp.mouse.move(5,5);await tfp.waitForTimeout(200);const buf=await tfp.screenshot({clip:tfClip});
-      return tfp.evaluate(async b64=>{const im=new Image();im.src='data:image/png;base64,'+b64;await im.decode();const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
-        const d=x.getImageData(0,0,c.width,c.height).data;let dark=0,yel=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]<240)dark++;if(d[i]>200&&d[i+1]>150&&d[i+2]<190)yel++;}return {dark,yel,n:d.length/4};},buf.toString('base64'));})():null;
-    ok('the tour’s Send to back step works as written on the tour’s own Annotate page: a rectangle drawn over the sentence, given the yellow Fill in the quick bar, goes to the back zone as page content and the sentence stays readable',/part of the page/.test(tfStep)&&!!tfSn&&tfAnn&&tfAnn.shape==='rect'&&tfAnn.ann&&tfAnn.tool==='select'&&tfAnn.page===2&&!!tfY&&String(tfFill).toLowerCase()===tfY&&tfO.flat&&tfO.z==='back'&&!tfO.ann&&tfO.fill===tfFill&&/z-back/.test(tfO.cls)&&!/cm/.test(tfO.cls)&&/Now part of the page/.test(tfO.toast)&&!!tfDark&&tfDark.dark>tfDark.n*0.01&&tfDark.yel>tfDark.n*0.2,[tfStep,tfSn,tfAnn,tfY,tfFill,tfO,tfDark]);
-    if(process.env.SHOTS){await tfp.setViewportSize({width:2600,height:900});await tfp.waitForTimeout(900);await SHOT(tfp,'shot-tour-send-back-wide.png');}
-    await tfp.close({runBeforeUnload:false}).catch(()=>{});
   }
   {/* the screen and the file agree after a sequence that crosses the zones: a shape sent backward (front -> back zone), the photo brought forward (in place -> front), the shape brought forward again */
     const arSeq=async(pg,steps)=>{for(const [id,m] of steps){await pg.evaluate(([id,m])=>{const f=__f,p=f.App.pages[0],o=id==='photo'?p.objs.find(x=>x.type==='image'&&x.from):p.objs.find(x=>x.id===id);f.Sel.set(p.id,[o.id]);f.arrange(m);},[id,m]);await pg.waitForTimeout(150);}};
@@ -10841,33 +10779,131 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   await p42.click('.t-tour');
   await p42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000}).catch(()=>{});await p42.waitForTimeout(500);
   const tr42=await e42(async()=>{const s=[...__f.App.sources.values()][0],pdf=s.pdf,txt=async n=>(await (await pdf.getPage(n)).getTextContent()).items.map(i=>i.str).join(' ');
-    const an5=await (await pdf.getPage(5)).getAnnotations(),an3=await (await pdf.getPage(3)).getAnnotations();
-    return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t2:/pelican/.test(await txt(2)),widgets:an5.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an3.some(a=>a.subtype==='Text'),rot8:(await pdf.getPage(8)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
-  ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.t1&&tr42.t2&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot8===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
-  for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
-  /* the practice box ends 23 pt under the 10 m label: the line is drawn 14 pt above the box's bottom edge and the label 9 pt above the line (src/tour.js, TOUR_PRACTICE.annotate); the footer text sits at y=30, size 8, so its top is 38 */
-  const ER_BOXGAP=14+9;
-  const ta42=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(3)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
-    return {eraser:it.map(i=>i.str).join(' ').replace(/\s+/g,' ').includes('Press E for the Eraser'),step:y(/Press E for the Eraser/),pen:y(/Choose Pen/),stamp:y(/Press M for Stamp/),practice:y(/Highlight this sentence/),scale:y(/^10 m$/),low:Math.min(...it.filter(i=>!/^(Folio tour|3)$/.test(i.str)).map(i=>i.transform[5]))};});
-  /* v1.9.0: the Edit page's new step on math, after the paste step, and its practice area still ends above the footer (M21) */
-  await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
-  const mxt=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(4)).getTextContent()).items.filter(i=>i.str.trim()),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
-    return {all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),math:y(/Folio typesets it as math|type \$x\^2\$/),paste:y(/Ctrl\+Shift\+V puts a copy/)||y(/Ctrl\+V: the copy lands/),draft:y(/^DRAFT$/)};});
-  ok('the tour’s Edit page has the math step after the paste step, and its practice area ends above the footer (v1.9.0)',/type \$x\^2\$ and press Escape: Folio typesets it as math/.test(mxt.all)&&mxt.paste>mxt.math&&mxt.draft-108>38+8,mxt);
-  /* v1.8.1: the Export page's new step on flattening comes after the Download options step and before the save-pages step, and its closing box still ends above the footer (top at y 38) with 8 pt to spare; the 34 is TOUR_PRACTICE.export's tourBox(c,84,''), whose line sits at b.top-50 */
-  const fltTourGap=84-50;
-  const fltTour=await e42(async()=>{const it=(await (await [...__f.App.sources.values()][0].pdf.getPage(11)).getTextContent()).items.filter(i=>i.str.trim()&&!/^(Folio tour|11)$/.test(i.str)),y=re=>{const m=it.find(i=>re.test(i.str));return m?m.transform[5]:null;};
-    return {n:it.length,all:it.map(i=>i.str).join(' ').replace(/\s+/g,' '),dl:y(/The arrow beside Download PDF/),fl:y(/flatten pages to images/),sv:y(/In Export, save pages/),closing:y(/That’s the tour/)};});
-  ok('the tour’s Export page has the flatten step after the Download options step and before the save-pages step, and the closing box ends above the footer with 8 pt to spare (v1.8.1)',fltTour.n>10&&/flatten pages to images: each page of the downloaded file becomes one picture/.test(fltTour.all)&&fltTour.dl>fltTour.fl&&fltTour.fl>fltTour.sv&&fltTour.closing-fltTourGap>38+8,fltTour);
+    const an3=await (await pdf.getPage(3)).getAnnotations(),an4=await (await pdf.getPage(4)).getAnnotations();
+    const p10=await pdf.getPage(10),ol=await p10.getOperatorList(),O=pdfjsLib.OPS,imgs10=ol.fnArray.filter(f=>f===O.paintImageXObject||f===O.paintJpegXObject||f===O.paintInlineImageXObject).length;
+    return {chars10:(await txt(10)).replace(/\s/g,'').length,imgs10,n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t6:/pelican/.test(await txt(6)),widgets:an3.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an4.some(a=>a.subtype==='Text'),rot6:(await pdf.getPage(6)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
+  ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page, a scanned letter that is one picture with no text of its own (user request; v2.0.0)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.chars10<20&&tr42.imgs10===1&&tr42.t1&&tr42.t6&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot6===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
+  for(const n of [1,3,9,10,11]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
+  /* v2.0.0: every page's content keeps clear of the footer and of the side margins, measured from pixels: each page drawn by PDF.js at scale 1 (612x792, so canvas row = 792 - PDF y). The footer's text sits at y 30, size 8, so its top is y 38 (row 754), and the 8 pt above it (rows 746 to 754) stay empty. The accent bar is rows 0 to 6. The upside-down page is left out, and so is the scanned letter: it is a scan's picture over the whole page, with no footer and no margins to keep clear. */
+  const tl42=await e42(async()=>{const pdf=[...__f.App.sources.values()][0].pdf,out=[];
+    for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);if(pg.rotate===180||__fi.TOUR_PAGES[i-1].scan) continue;
+      const vp=pg.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:cx,viewport:vp}).promise;
+      const d=cx.getImageData(0,0,cv.width,cv.height).data;let ink=0,band=0,below=0,side=0;
+      for(let y=0;y<cv.height;y++) for(let x=0;x<cv.width;x++){const k=(y*cv.width+x)*4;
+        if(d[k]>=250&&d[k+1]>=250&&d[k+2]>=250) continue;
+        ink++;
+        if(y<=6) continue;
+        if(x<55||x>=557) side++;
+        const footer=y>=754&&y<764&&((x>=55&&x<100)||(x>=545&&x<557));
+        if(y>=746&&y<754) band++;else if(y>=754&&!footer) below++;
+      }
+      out.push({i,w:cv.width,h:cv.height,ink,band,below,side});}
+    return out;});
+  ok('the tour’s pages keep clear of the footer and the side margins: nothing in the 8 pt above the footer, below it only the footer’s text, nothing outside x 56 to 556 (v2.0.0)',tl42.length===9&&tl42.every(p=>p.w===612&&p.h===792&&p.ink>1000&&p.band===0&&p.below===0&&p.side===0),tl42);
+  /* v2.0.0: every tool the steps name is in its page's group, with the key the step gives */
+  const tn42=await e42(()=>{const f=__f,looked=[],bad=[],bare=t=>t.replace(/…$/,''),
+      plain={edit:['Header & footer','Watermark'],annotate:['Scale'],organize:['Insert','Extract','Split','Delete'],export:['Download PDF','Download options','Password','Print','Page images'],redact:['Apply redactions','Remove hidden info'],ocr:['Recognize text','Straighten pages'],forms:['Fill in']},
+      entry=id=>{const t=f.Tools.get(id),a=f.Actions.m[id];return t?{label:bare(t.label),key:t.key}:a?{label:bare(a.label)}:null;};
+    for(const P of __fi.TOUR_PAGES){if(!P.p) continue;
+      const g=f.Groups.find(g=>g.id===(P.p==='annotate'?'comment':P.p)),items=[],text=P.s.join(' ');
+      for(const it of g.items){
+        if(typeof it==='string'){const e=entry(it);if(e) items.push(e);}
+        else{items.push({label:bare(it.label)});for(const m of it.items){const e=entry(m);if(e) items.push(e);}}
+      }
+      for(const [,name,key] of text.matchAll(/([A-Z][A-Za-z&]*(?: [a-z&][A-Za-z]*)*) \(([A-Z])\)/g)){looked.push(`${P.p}: ${name} (${key})`);
+        if(!items.some(e=>e.label===name&&(e.key||'').toUpperCase()===key)) bad.push([P.p,name,key,items]);}
+      for(const name of plain[P.p]||[]){looked.push(`${P.p}: ${name}`);
+        /* the whole name: "Watermarks" or "Scales" is not the button's */
+        if(!new RegExp('(?<![A-Za-z])'+name+'(?![A-Za-z])').test(text)||!items.some(e=>e.label===name)) bad.push([P.p,name,items]);}
+    }
+    return {looked,bad};});
+  console.log('the tour names '+tn42.looked.length+' tools: '+tn42.looked.join(', '));
+  ok('every tool the tour’s steps name is in that page’s group, under that name and with that key (v2.0.0)',tn42.looked.length>=25&&!tn42.bad.length,tn42.bad);
+  /* v2.0.0: what TOUR_PAGES says is drawn: every page's own words are on that page, its title as an item of its own, the cover's list has the right page numbers, the closing line is on the last page, and the practice words the steps point at are there as the page's own items */
+  const tt42=await e42(async()=>{const pdf=[...__f.App.sources.values()][0].pdf,P=__fi.TOUR_PAGES,miss=[],sp=s=>s.replace(/\s+/g,' ').trim(),
+      own={edit:['Folio is a friendly PDF editer.','DRAFT'],sign:['Name','Signature','Date'],annotate:['10 m'],redact:['Card number','Phone','Signature'],forms:['Company','Send me updates','Size']};
+    for(let i=0;i<P.length;i++){const q=P[i];if(q.scan) continue;
+      const it=(await (await pdf.getPage(i+1)).getTextContent()).items.map(x=>x.str),all=sp(it.join(' '));
+      const want=[q.t,q.i,q.how,...(q.s||[]),...(q.free||[]),...(q.good||[])].filter(Boolean);
+      if(q.cover) P.forEach((r,k)=>{if(r.c) want.push(`${k+1} ${r.t}: ${r.c}`);});
+      if(i===P.length-1) want.push('That’s the tour. Enjoy Folio: it’s free, always.');
+      for(const w of want) if(!all.includes(sp(w))) miss.push([i+1,w]);
+      if(!it.some(x=>x.trim()===q.t)) miss.push([i+1,'title: '+q.t]);
+      for(const w of own[q.p]||[]) if(!it.some(x=>x.trim()===w)) miss.push([i+1,'practice: '+w]);}
+    return miss;});
+  ok('the tour’s pages show what TOUR_PAGES says: each page’s title and words, the cover’s list with its page numbers, the practice words the steps point at, and the closing line on the last page (v2.0.0)',!tt42.length,tt42);
+  /* v2.0.0: the OCR page's steps, followed on the scanned letter with the dialog's defaults. tess-stub.js stands in for tesseract.js: its words are those of ocr-scan.json whatever the picture, so this shows that the run isn't refused (no text of the page's own) and that words are kept, not that the letter is read. Straighten pages is real: it measures the letter as drawn. The defaults straighten first, so the run is then undone and Straighten pages tried alone, as step 4 has it. */
+  {
+    const to42=await b.newPage({viewport:{width:1600,height:900}});to42.on('pageerror',e=>errs.push(e.message));
+    await to42.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await to42.route('**/tesseract.min.js',r=>r.fulfill({path:path.join(process.argv[2],'tess-stub.js'),contentType:'text/javascript'}));
+    await to42.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(process.argv[2],'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+    await to42.goto('http://127.0.0.1:'+HP+'/index.html');await to42.waitForFunction(()=>window.__f);await to42.waitForTimeout(1500);
+    await to42.click('.t-tour');await to42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await to42.waitForTimeout(500);
+    const own42=await to42.evaluate(async()=>[await __fi.ocrOwnText(__f.App.pages[8]),await __fi.ocrOwnText(__f.App.pages[9])]);
+    await to42.evaluate(()=>__f.goToPage(9));await to42.waitForTimeout(900);
+    const toasts42=()=>to42.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const cur42=await to42.evaluate(()=>__f.App.cur);
+    await to42.click('#rail [data-group="ocr"]');await to42.click('#strip [data-act="ocr"]');await to42.waitForSelector('.dlg .ocr-dlg');
+    await to42.locator('.dlg footer .btn.primary').click();
+    await to42.waitForFunction(()=>!document.querySelector('.ocr-run')&&[...document.querySelectorAll('.toast')].some(t=>/recogni[sz]ed/i.test(t.textContent)),null,{timeout:40000}).catch(()=>{});
+    const rec42={toast:await toasts42(),words:await to42.evaluate(()=>(__f.App.pages[9].ocr?.lines||[]).reduce((n,l)=>n+l.w.length,0))};
+    await SHOT(to42,'shot-tour-scan-read.png');
+    /* back to the page as it came: the recognition, then the straightening it did first */
+    await to42.click('#desk',{position:{x:5,y:5}});await to42.keyboard.press('Control+z');await to42.waitForTimeout(500);await to42.keyboard.press('Control+z');await to42.waitForTimeout(900);
+    const back42=await to42.evaluate(()=>({objs:__f.App.pages[9].objs.length,ocr:!!__f.App.pages[9].ocr}));
+    await to42.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.goToPage(9);});await to42.waitForTimeout(600);
+    await to42.click('#strip [data-act="ocrstraight"]');await to42.waitForSelector('.dlg footer .btn.primary');await to42.locator('.dlg footer .btn.primary').click();
+    await to42.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/straight|text of its own|scanned image/i.test(t.textContent)),null,{timeout:30000}).catch(()=>{});
+    const str42=await toasts42();
+    ok('the tour’s OCR steps work on its scanned letter with the defaults: the page has no text of its own (the OCR page has), Recognize text levels and reads it (a stand-in for tesseract.js) and Straighten pages alone levels it (v2.0.0)',own42[0]===true&&own42[1]===false&&cur42===9&&rec42.words>0&&/Straightened 1 page; recognized \d+ words/.test(rec42.toast)&&!/no page was recognized|already had text/i.test(rec42.toast)&&back42.objs===0&&!back42.ocr&&/Straightened the page by 2\.[3-7]°/.test(str42)&&!/text of its own/.test(str42),[own42,cur42,rec42,back42,str42]);
+    await to42.close();
+  }
+  /* v2.0.0: Fill in's message stays in the status line when the Sign group's own hint is ready after the field models; choosing Sign from the rail still shows the hint. On a document with fields (the tour) and on one without (test.pdf). */
+  {
+    const fi42=await b.newPage({viewport:{width:1600,height:900}});fi42.on('pageerror',e=>errs.push(e.message));
+    await fi42.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await fi42.goto('http://127.0.0.1:'+HP+'/index.html');await fi42.waitForFunction(()=>window.__f);await fi42.waitForTimeout(1500);
+    const status42=()=>fi42.evaluate(async()=>{await Promise.all([...__f.Viewer.views.values()].filter(v=>v.visible&&v.p.src!=null).map(v=>__f.FieldModel.get(v.p)));return {t:document.querySelector('#status').textContent,group:__f.App.group};});
+    const try42=async()=>{
+      await fi42.waitForTimeout(2600);/* any earlier message has gone */
+      await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);
+      await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(500);
+      const fill=await status42();
+      await fi42.waitForTimeout(2600);
+      await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);
+      await fi42.click('#rail [data-group="sign"]');await fi42.waitForTimeout(500);
+      return {fill,rail:await status42()};
+    };
+    await fi42.click('.t-tour');await fi42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await fi42.waitForTimeout(500);
+    await fi42.evaluate(()=>__f.goToPage(2));await fi42.waitForTimeout(900);
+    const with42=await try42();
+    const [fc42]=await Promise.all([fi42.waitForEvent('filechooser'),fi42.click('#top [data-act="open"]')]);await fc42.setFiles(path.join(process.argv[2],'test.pdf'));
+    await fi42.waitForFunction(()=>__f.App.docName==='test.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await fi42.waitForTimeout(900);
+    const without42=await try42();
+    /* a message that runs out while the field models load leaves the line empty, and the hint takes it */
+    const exp42=await fi42.evaluate(async()=>{const f=__f,s=document.querySelector('#status');f.setGroup('forms');s.textContent='An older message';f.setGroup('sign');s.textContent='';await new Promise(r=>setTimeout(r,400));return {t:s.textContent,group:f.App.group};});
+    /* Fill in chosen again while its message still shows (Forms, then Fill in, within the message's 2.4 s): the message stays */
+    await fi42.waitForTimeout(2600);
+    await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(300);
+    await fi42.click('#rail [data-group="forms"]');await fi42.waitForTimeout(300);await fi42.click('#strip [data-act="formpreview"]');await fi42.waitForTimeout(500);
+    const twice42=await status42();
+    const filled=x=>x.fill.group==='sign'&&x.fill.t==='Fill in your form here. Go back to Forms to keep editing it.';
+    ok('Fill in’s message stays in the status line, with fields and without, and Sign chosen from the rail still shows its hint (v2.0.0)',filled(with42)&&filled(without42)&&/^Click a highlighted field/.test(with42.rail.t)&&/^Use Text, Date and marks/.test(without42.rail.t),[with42,without42]);
+    ok('the Sign hint still shows when an older message runs out while the field models load (v2.0.0)',exp42.group==='sign'&&/^Use Text, Date and marks/.test(exp42.t),exp42);
+    ok('Fill in chosen again while its message still shows keeps the message (v2.0.0)',twice42.group==='sign'&&twice42.t==='Fill in your form here. Go back to Forms to keep editing it.',twice42);
+    await fi42.close();
+  }
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
-  await e42(()=>__f.goToPage(2));await p42.waitForTimeout(900);
-  const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[2],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
+  await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
+  const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[3],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
     if(!n||!cv) return {n:!!n,cv:!!cv};
     const vb=p.view,r=n.rect,a=f.nativeToClient(v,(r[0]+r[2])/2-vb[0]-6,vb[3]-(r[1]+r[3])/2-3),b=cv.getBoundingClientRect(),
       px=cv.getContext('2d').getImageData(Math.round((a.x-b.left)/b.width*cv.width),Math.round((a.y-b.top)/b.height*cv.height),1,1).data;
     return {rgb:[px[0],px[1],px[2]]};});
   ok('the tour’s note is drawn on its page in the note’s yellow (it has an appearance stream)',!!nd42.rgb&&nd42.rgb[0]>220&&nd42.rgb[1]>170&&nd42.rgb[1]<230&&nd42.rgb[2]<110,nd42);
-  ok('the tour’s Annotate page has a step for the Eraser after the Pen’s, in order, and its practice area still ends above the footer (v1.2.2)',ta42.eraser&&ta42.pen>ta42.step&&ta42.step>ta42.stamp&&ta42.stamp>ta42.practice&&ta42.scale-ER_BOXGAP>38+8&&ta42.low>45,ta42);
   await e42(()=>{const p=__f.App.pages[0];__f.History.push('Add');p.objs.push({id:'tz1',type:'shape',shape:'rect',fill:'#aa3366',x:80,y:80,w:50,h:30,rot:0});__f.objsChanged(p);});
   await p42.waitForFunction(()=>__f.Lib.st==='saved'&&__f.Lib.ver===__f.Lib.saved&&!__f.Lib.busy,null,{timeout:12000}).catch(()=>{});
   const old42=await e42(()=>__f.App.docId);
@@ -15943,7 +15979,7 @@ print(json.dumps(out))
     if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(700);await SHOT(q,'v191-r12r-tour-redact-wide.png');}
     await q.close();
     ok('R r12 (c): the tour’s Redact page says redaction deletes the text and pictures underneath, and step 2 says to drag a box around the whole signature',
-      !!t&&t.t.includes('A black box on top isn’t enough: redaction deletes the text and pictures underneath.')&&t.t.includes('Choose Mark area and drag a box around the whole signature.'),t);
+      !!t&&t.t.includes('A black box on top isn’t enough: redaction deletes the text and pictures underneath.')&&t.t.includes('Choose Mark area (A) and drag a box around the whole signature.'),t);
     ok('R r12 (c): the Redaction panel’s note for a mark says it removes the text and pictures underneath',
       note==='Marked, not yet removed. Choose Apply redactions to black it out and remove the text and pictures underneath.',note);
   }
@@ -18421,9 +18457,9 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await pdp.keyboard.press('Control+c');await pdp.waitForTimeout(300);await pdp.keyboard.press('Control+v');
     await pdp.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:8000}).catch(()=>{});
     const pdN1=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,ids:__f.App.pages.map(p=>p.id)}));
-    ok('the tour’s Organize step works as written: Ctrl+C then Ctrl+V adds one page right after the selected one, as one undo step',/Ctrl\+V: the copy lands after it/.test(pdStep)&&/Copy to document/.test(pdStep)&&pdN1.n===pdN0.n+1&&pdN1.h===pdN0.h+1&&pdN1.ids[8]===pdN0.id&&pdN1.ids[9]!==pdN0.id,[pdStep,pdN0,pdN1]);
+    ok('the tour’s Organize step works as written: Ctrl+C then Ctrl+V adds one page right after the selected one, as one undo step',/Select a page and press Ctrl\+C/.test(pdStep)&&/Ctrl\+V: the copy lands after it/.test(pdStep)&&/between open documents/.test(pdStep)&&pdN1.n===pdN0.n+1&&pdN1.h===pdN0.h+1&&pdN1.ids[8]===pdN0.id&&pdN1.ids[9]!==pdN0.id,[pdStep,pdN0,pdN1]);
     await pdp.keyboard.press('Control+z');await pdp.waitForTimeout(300);
-    await pdp.evaluate(()=>{const f=__f;f.setGroup('edit');f.goToPage(6);});await pdp.waitForTimeout(1200);
+    await pdp.evaluate(()=>{const f=__f;f.setGroup('edit');f.goToPage(4);});await pdp.waitForTimeout(1200);
     await SHOT(pdp,'pageclip-tour-organize.png');
     await pdp.setViewportSize({width:2400,height:1000});await pdp.waitForTimeout(700);await SHOT(pdp,'pageclip-tour-organize-2400.png');
     await pdp.close({runBeforeUnload:false}).catch(()=>{});
