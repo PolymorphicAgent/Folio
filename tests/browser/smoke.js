@@ -14275,7 +14275,8 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       ok('T2: a press beside a locked kept edit with Edit text flashes that it is locked and changes nothing',/This text is locked/.test(st)&&s.text===a.text&&s.pw===a.pw&&s.undo===a.undo&&s.ta===null,[st,a,s]);
       await q.close();}
     /* T4: with autosave on, a session left open past the autosave delay, then Esc: the library ends up holding the narrow edit */
-    {const {q}=await v94tKept();
+    if(BN==='webkit') skips.push('round 2 T4: the library after a kept-edit session with autosave on (WebKit cannot store a Blob in IndexedDB)');
+    else{const {q}=await v94tKept();
       await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();});await q.waitForTimeout(600);/* round 3 T4: no selection handle over the press point */
       const c=await v94tCenter(q);/* after the autosave chip may have moved the layout */
       const id=(await v94tObj(q)).id,hitsEdit=await q.evaluate(([x,y,id])=>!!document.elementFromPoint(x,y)?.closest('.ob[data-oid="'+id+'"]'),[c.x,c.y,id]);
@@ -14356,7 +14357,8 @@ c=canvas.Canvas(d+'/v9b-tab.pdf',pagesize=(792,1224));c.setFont('Helvetica',24);
       ok('T1 (round 3): a press into a kept edit '+(how==='turned'?'that was turned (its inl is stale)':'from before v1.1.4 (inlS missing)')+', then Esc, leaves inl, inlS and inlA as they were',ready&&hit&&ta===v95tWHOLE&&k1===k0,[ready,hit,ta,k0,k1]);
       await q.close();}
     /* T2: Esc while the autosave is writing the rebuilt line: another save stores the restored edit */
-    {const {q}=await v95tKept();
+    if(BN==='webkit') skips.push('round 3 T2: Esc during an autosave write (WebKit cannot store a Blob in IndexedDB)');
+    else{const {q}=await v95tKept();
       const auto=await q.evaluate(()=>__f.Lib.on());
       await q.evaluate(async()=>{await __f.Lib.setAuto(true);__f.Sel.clear();await __f.Lib.flush();});await q.waitForTimeout(600);
       /* hold the next write's storing, after it has packed the state */
@@ -15818,13 +15820,17 @@ print(json.dumps(out))
     /* every other way of editing the field: one toast each, the query as it was */
     const tries={},one=async(name,act)=>{await v104rNoToasts(q);await q.evaluate(()=>{const i=__f.Find.inp;i.focus();i.setSelectionRange(0,i.value.length);});await act();await q.waitForTimeout(100);const s=await v104rState(q);tries[name]=[s.wait,s.q];};
     await q.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+    /* Playwright's Windows WebKit goes back a page on Backspace in a read-only field (round 15 wk.1); this runs after Folio's own handlers on the field */
+    if(BN==='webkit') await q.evaluate(()=>__f.Find.inp.addEventListener('keydown',e=>{if(e.key==='Backspace'&&e.target.readOnly) e.preventDefault();}));
     for(const [name,key] of [['backspace','Backspace'],['delete','Delete'],['paste','Control+v'],['cut','Control+x'],['undo','Control+z'],['redo','Control+y']]) await one(name,()=>q.keyboard.press(key));
-    await one('drop',async()=>{await q.evaluate(()=>{const d=document.createElement('div');d.id='v104rdrag';d.draggable=true;d.textContent='Margaret';d.style.cssText='position:fixed;left:20px;top:300px;z-index:5000;background:#fff';document.body.append(d);});await q.dragAndDrop('#v104rdrag','.findbar input');await q.evaluate(()=>document.querySelector('#v104rdrag').remove());});
+    /* the press comes before the drop: after a drag Playwright's WebKit sends the next click without a pointerdown (round 15 wk.1) */
     await one('press',async()=>{const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);});
-    await v104rNoToasts(q);await q.keyboard.press('Enter');const nav=await v104rState(q);
+    await one('drop',async()=>{await q.evaluate(()=>{const d=document.createElement('div');d.id='v104rdrag';d.draggable=true;d.textContent='Margaret';d.style.cssText='position:fixed;left:20px;top:300px;z-index:5000;background:#fff';document.body.append(d);});await q.dragAndDrop('#v104rdrag','.findbar input');await q.evaluate(()=>document.querySelector('#v104rdrag').remove());});
+    /* the drag's press on its source takes the focus from the field: Enter must reach the field (round 15's re-review) */
+    await v104rNoToasts(q);await q.focus('.findbar input');const navAt=await q.evaluate(()=>document.activeElement===__f.Find.inp);await q.keyboard.press('Enter');const nav=await v104rState(q);
     await v104rRelease(q);const end=await v104rState(q);await q.close();
     ok('R r11 (e): Backspace, Delete, paste, cut, undo, redo, a drop and a press on the field each give one wait toast and leave the query; Enter does not',
-      Object.values(tries).every(([w,v])=>w===1&&v===n)&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,nav,end]);
+      Object.values(tries).every(([w,v])=>w===1&&v===n)&&navAt&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,navAt,nav,end]);
   }
   if(BN==='chromium'){
     const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);
@@ -17225,8 +17231,9 @@ print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.Acro
     const q=await v93gOpen('g-plain.pdf');
     const big=await q.evaluate(async()=>{
       const c=document.createElement('canvas');c.width=c.height=1400;const x=c.getContext('2d');
-      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble: black strokes at random */
-      x.lineWidth=2;for(let k=0;k<60;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble (black strokes at random) and a band of random grey pixels: noise doesn't compress, so the data URL is over the cap whatever the engine's PNG encoder (round 15 ff.1) */
+      x.lineWidth=2;for(let k=0;k<30;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      const noise=x.createImageData(1400,160);for(let i=0;i<noise.data.length;i+=4){noise.data[i]=noise.data[i+1]=noise.data[i+2]=rnd()*256|0;noise.data[i+3]=255;}x.putImageData(noise,0,0);
       const url=c.toDataURL('image/png');
       __f.Prefs.set('sigs',[{kind:'sig',url,w:1400,h:1400,at:1}]);
       return url.length;
@@ -17815,7 +17822,8 @@ make('v99g-one.pdf',1)`,v99gD]);
     return at==='signhere'&&pick&&placed;
   };
   /* a link on the page after the last field */
-  {
+  if(BN==='webkit') skips.push('G1 r6: the three rows where Tab goes to a link (WebKit\u2019s Tab passes over links, as Safari does by default)');
+  else{
     const q=await v99gOpen('v99g-two.pdf',2);
     const up=await v99gSign(q),fw=[],bk=[];
     if(up){
@@ -17827,7 +17835,7 @@ make('v99g-one.pdf',1)`,v99gD]);
     await v99gDone(q);
   }
   /* a link on the page before its first field */
-  {
+  if(BN!=='webkit'){
     const q=await v99gOpen('v99g-one.pdf',1);
     const up=await v99gSign(q),bk=[];
     let bar=null;
@@ -18500,6 +18508,8 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
       ok('and with the × pressed by keyboard the focus stays in the list, after Cancel and after Don’t save (v1.9.1 fix round 2, D1)',c4f&&d4f,[c4f,d4f]);
       await ev(()=>__f.Home.hide());
       /* D5: a parked document that asks for a password gets no thumbnail from its library write */
+      if(BN==='webkit') skips.push('D5: a parked document with a password gets no thumbnail (WebKit cannot store a Blob in IndexedDB)');
+      else{
       await ev(async()=>{await __f.newBlank();await new Promise(r=>setTimeout(r,500));});
       await v93dedit(pp,'v93d5');
       await ev(async()=>{await __f.Lib.saveNow();});
@@ -18509,6 +18519,7 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
       const l5=await ev(async()=>{const e=__f.Docs.list.find(x=>x.parked&&x.parked.protect),d=e&&(await __f.Lib.list()).find(x=>x.id===e.id);return d?{thumb:!!d.thumb,locked:!!d.locked}:null;});
       ok('a parked document with a password has no thumbnail and shows the lock after its library write (v1.9.1 fix round 1, D5)',l5&&!l5.thumb&&l5.locked,l5);
       await ev(()=>__f.Lib.setAuto(true));
+      }
       await cx.close();
     }
   }
