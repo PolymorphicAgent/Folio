@@ -590,8 +590,12 @@ function pasteObjs(target,at,mode){
   const foreign=!!Clip.doc&&Clip.doc!==App.docId,inPlace=mode==='inPlace';
   let p=inPlace?(!foreign&&App.pages.find(q=>q.id===Clip.page))||App.pages[App.cur]:target||App.pages[App.cur];
   if(!p) return;
-  const list=foreign?clipIn(Clip.items):Clip.items;
+  let list=foreign?clipIn(Clip.items):Clip.items;
   if(!list.length) return;
+  /* a redaction mark's lines, its kept estimate and its anchor describe the text it was made from. On another page (or in another document) it would
+     lie at the same coordinates and still count as placed there, so the writer could keep text under its box: it is pasted without them and judged by
+     its shape, like a moved mark. New objects: the clipboard keeps the data for a paste back on the copied page */
+  if(foreign||p.id!==Clip.page) list=list.map(o=>{if(o.type!=='redact') return o;const {ln,lb,fq,fl,an,...r}=o;return r;});
   if(inPlace){
     Clip.last=null;
     addObjs(p,list,'Paste',{});

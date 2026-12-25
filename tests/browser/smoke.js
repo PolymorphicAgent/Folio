@@ -15897,14 +15897,14 @@ print(json.dumps(out))
     return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),
       J:v105rJ(JSON.parse(PYX([v105rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join(''))};
   };
-  /* (a) matcher.n1: Find marks on a sloping page at 1.0 em leading take their words and nothing of the line above */
+  /* (a) matcher.n1: Find marks on a sloping page at 0.97 em leading take their words and nothing of the line above */
   {
     const L=v105rI.slope.lines,want=L.map(l=>l.filter(w=>w!=='the').join('')).join(''),the=L.flat().filter(w=>w==='the').length;
     const q=await v105rOpen('r12r-slope.pdf'),m=await v105rFind(q,'the');
     await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});await v105rApply(q);
     const s=await v105rSave(q,'out-a.pdf');await q.close();
     let k=0;while(k<want.length&&s.J[k]===want[k]) k++;
-    ok('R r12 (a): every found word on a sloping page at 1.0 em leading goes, the lines above keep every letter, and the page is not a picture',
+    ok('R r12 (a): every found word on a sloping page at 0.97 em leading goes, the lines above keep every letter, and the page is not a picture',
       the>20&&m.n===the&&!s.pic&&s.J===want,[m,the,s.pic,want.length,s.J.length,k,want.slice(Math.max(0,k-20),k+20),s.J.slice(Math.max(0,k-20),k+20)]);
   }
   /* (b) find.2: after a Mark text drag over a right-to-left word, the neighbour whose estimate drifts under the box is still listed */
@@ -15942,6 +15942,73 @@ print(json.dumps(out))
       note==='Marked, not yet removed. Choose Apply redactions to black it out and remove the text and pictures underneath.',note);
   }
   fs.rmSync(v105rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 13, group R: redaction (a mark pasted on another page or in another document loses its line data) ----- */
+  {
+  const v106rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r13r-fx-')),v106rChk=path.join(__dirname,'mk_r3r.py'),v106rMk=path.join(__dirname,'mk_r13r.py'),v106rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v106rMk,'make',v106rD],{stdio:['ignore','pipe','pipe']});
+  const v106rReady=q=>q.waitForFunction(()=>__f.App.pages.length>0&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+  const v106rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    if(CHROMIUM) await q.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v106rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+    await c.setFiles(path.join(v106rD,file));await v106rReady(q);await q.waitForTimeout(500);
+    return q;
+  };
+  /* Find 'Margaret Quill', Mark for redaction, then select the mark with a click */
+  const v106rMark=async q=>{
+    await q.evaluate(async()=>{const F=__f.Find;__f.setGroup('redact');F.open();F.inp.value='Margaret Quill';await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+      await __f.Redact.markHits();F.close();});
+    await q.keyboard.press('v');await q.waitForTimeout(200);
+    const pt=await q.evaluate(()=>{const p=__f.App.pages[0],o=p.objs.find(o=>o.type==='redact'),r=__f.Viewer.views.get(p.id).canvas.getBoundingClientRect(),k=r.width/p.w;return [r.left+(o.x+o.w/2)*k,r.top+(o.y+o.h/2)*k];});
+    await q.mouse.click(pt[0],pt[1]);await q.waitForTimeout(200);
+  };
+  const v106rMarks=q=>q.evaluate(()=>__f.App.pages.flatMap((p,i)=>p.objs.filter(o=>o.type==='redact').map(o=>({i,x:o.x,y:o.y,w:o.w,h:o.h,keys:['ln','lb','fq','fl','an'].filter(k=>k in o)}))));
+  const v106rApplySave=async(q,out)=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Sel.clear();__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v106rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),
+      J:JSON.parse(PYX([v106rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join('').normalize('NFKC').replace(/\s/g,'')};
+  };
+  const v106rKept=['Thisletterwaspostedtotheoffice','Pleasesendtheanswer'];
+  /* (a) writer.1: a Find mark pasted in place into another document, whose text stands 4.2 pt higher, is judged by its shape */
+  {
+    const q=await v106rOpen('r13r-a.pdf');await v106rMark(q);
+    const sel=await q.evaluate(()=>__f.Sel.objs().map(o=>({type:o.type,fq:!!o.fq,lb:!!o.lb}))),from=await v106rMarks(q);
+    await q.keyboard.press('Control+c');await q.waitForTimeout(200);
+    const id0=await q.evaluate(()=>__f.App.docId);
+    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.keyboard.press('Control+o')]);await c.setFiles(path.join(v106rD,'r13r-b.pdf'));
+    await q.waitForFunction(i=>__f.App.docId!==i,id0,{timeout:30000});await v106rReady(q);await q.waitForTimeout(700);
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q),s=await v106rApplySave(q,'out-a.pdf');await q.close();
+    ok('R r13 (a): a Find mark pasted in place into another document has no line data, and the found name under it is gone from the download',
+      sel.length===1&&sel[0].fq&&from.length===1&&from[0].keys.includes('ln')&&mk.length===1&&mk[0].keys.length===0&&Math.abs(mk[0].x-from[0].x)<0.01&&Math.abs(mk[0].y-from[0].y)<0.01
+      &&!s.pic&&!/Marg|gare|Quil/.test(s.J)&&v106rKept.every(w=>s.J.includes(w)),[sel,from,mk,s.pic,s.J]);
+  }
+  /* (b) guard: cut and pasted in place on its own page, the mark keeps its lines and takes the name only */
+  {
+    const q=await v106rOpen('r13r-a.pdf');await v106rMark(q);
+    await q.keyboard.press('Control+x');await q.waitForFunction(()=>!__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q),s=await v106rApplySave(q,'out-b.pdf');await q.close();
+    ok('R r13 (b): a Find mark cut and pasted in place on its own page keeps its lines and estimate; the name goes and the words beside it stay',
+      mk.length===1&&['ln','lb','fq'].every(k=>mk[0].keys.includes(k))&&!s.pic&&!/Marg|Quil/.test(s.J)&&s.J.includes('NameofHaifa')&&v106rKept.every(w=>s.J.includes(w)),[mk,s.pic,s.J]);
+  }
+  /* (c) the copied page is gone: the mark is pasted on the current page without its line data */
+  {
+    const q=await v106rOpen('r13r-two.pdf');await v106rMark(q);
+    await q.keyboard.press('Control+c');await q.waitForTimeout(200);
+    const gone=await q.evaluate(()=>{const id=__f.App.pages[0].id;__f.Sel.clear();__f.Pages.remove([__f.App.pages[0]]);return !__f.App.pages.some(p=>p.id===id);});await q.waitForTimeout(500);
+    await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
+    const mk=await v106rMarks(q);await q.close();
+    ok('R r13 (c): after the copied page is deleted, the pasted mark has none of its line data',gone&&mk.length===1&&mk[0].keys.length===0,[gone,mk]);
+  }
+  fs.rmSync(v106rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});
