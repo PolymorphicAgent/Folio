@@ -10780,12 +10780,13 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
   await p42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000}).catch(()=>{});await p42.waitForTimeout(500);
   const tr42=await e42(async()=>{const s=[...__f.App.sources.values()][0],pdf=s.pdf,txt=async n=>(await (await pdf.getPage(n)).getTextContent()).items.map(i=>i.str).join(' ');
     const an3=await (await pdf.getPage(3)).getAnnotations(),an4=await (await pdf.getPage(4)).getAnnotations();
-    return {n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t6:/pelican/.test(await txt(6)),widgets:an3.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an4.some(a=>a.subtype==='Text'),rot6:(await pdf.getPage(6)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
-  ok('on a first visit a doodled arrow points at Take a tour, which opens a 10-page tour: real text, form fields, a note, an upside-down page (user request)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===10&&tr42.t1&&tr42.t6&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot6===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
-  for(const n of [1,3,10]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
-  /* v2.0.0: every page's content keeps clear of the footer and of the side margins, measured from pixels: each page drawn by PDF.js at scale 1 (612x792, so canvas row = 792 - PDF y). The footer's text sits at y 30, size 8, so its top is y 38 (row 754), and the 8 pt above it (rows 746 to 754) stay empty. The accent bar is rows 0 to 6, and the upside-down page is left out. */
+    const p10=await pdf.getPage(10),ol=await p10.getOperatorList(),O=pdfjsLib.OPS,imgs10=ol.fnArray.filter(f=>f===O.paintImageXObject||f===O.paintJpegXObject||f===O.paintInlineImageXObject).length;
+    return {chars10:(await txt(10)).replace(/\s/g,'').length,imgs10,n:__f.App.pages.length,t1:/Welcome to Folio/.test(await txt(1)),t6:/pelican/.test(await txt(6)),widgets:an3.filter(a=>a.subtype==='Widget').map(a=>a.fieldName).sort(),note:an4.some(a=>a.subtype==='Text'),rot6:(await pdf.getPage(6)).rotate,tourId:__f.Prefs.get('tourId',''),docId:__f.App.docId,seen:__f.Prefs.get('tourSeen',false)};});
+  ok('on a first visit a doodled arrow points at Take a tour, which opens an 11-page tour: real text, form fields, a note, an upside-down page, a scanned letter that is one picture with no text of its own (user request; v2.0.0)',fv42.hint&&fv42.right&&/Take a tour/.test(fv42.label)&&tr42.n===11&&tr42.chars10<20&&tr42.imgs10===1&&tr42.t1&&tr42.t6&&JSON.stringify(tr42.widgets)==='["tour.agree","tour.color","tour.email","tour.name"]'&&tr42.note&&tr42.rot6===180&&tr42.tourId===tr42.docId&&tr42.seen,[fv42,tr42]);
+  for(const n of [1,3,9,10,11]){await e42(n=>__f.goToPage(n),n-1);await p42.waitForTimeout(700);await SHOT(p42,`s-tour-p${n}.png`);}
+  /* v2.0.0: every page's content keeps clear of the footer and of the side margins, measured from pixels: each page drawn by PDF.js at scale 1 (612x792, so canvas row = 792 - PDF y). The footer's text sits at y 30, size 8, so its top is y 38 (row 754), and the 8 pt above it (rows 746 to 754) stay empty. The accent bar is rows 0 to 6. The upside-down page is left out, and so is the scanned letter: it is a scan's picture over the whole page, with no footer and no margins to keep clear. */
   const tl42=await e42(async()=>{const pdf=[...__f.App.sources.values()][0].pdf,out=[];
-    for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);if(pg.rotate===180) continue;
+    for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);if(pg.rotate===180||__fi.TOUR_PAGES[i-1].scan) continue;
       const vp=pg.getViewport({scale:1}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
       const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
       await pg.render({canvasContext:cx,viewport:vp}).promise;
@@ -10820,6 +10821,33 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
     return {looked,bad};});
   console.log('the tour names '+tn42.looked.length+' tools: '+tn42.looked.join(', '));
   ok('every tool the tour’s steps name is in that page’s group, under that name and with that key (v2.0.0)',tn42.looked.length>=25&&!tn42.bad.length,tn42.bad);
+  /* v2.0.0: the OCR page's steps, followed on the scanned letter with the dialog's defaults. tess-stub.js stands in for tesseract.js: its words are those of ocr-scan.json whatever the picture, so this shows that the run isn't refused (no text of the page's own) and that words are kept, not that the letter is read. Straighten pages is real: it measures the letter as drawn. The defaults straighten first, so the run is then undone and Straighten pages tried alone, as step 4 has it. */
+  {
+    const to42=await b.newPage({viewport:{width:1600,height:900}});to42.on('pageerror',e=>errs.push(e.message));
+    await to42.route('**/pdf-lib.min.js',r=>r.fulfill({path:PL,contentType:'text/javascript'}));
+    await to42.route('**/tesseract.min.js',r=>r.fulfill({path:path.join(process.argv[2],'tess-stub.js'),contentType:'text/javascript'}));
+    await to42.route('**/eng.traineddata.gz',r=>r.fulfill({path:path.join(process.argv[2],'eng.traineddata.gz'),contentType:'application/gzip',headers:{'Access-Control-Allow-Origin':'*'}}));
+    await to42.goto('http://127.0.0.1:'+HP+'/index.html');await to42.waitForFunction(()=>window.__f);await to42.waitForTimeout(1500);
+    await to42.click('.t-tour');await to42.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!document.querySelector('#pages .pw canvas'),null,{timeout:20000});await to42.waitForTimeout(500);
+    const own42=await to42.evaluate(async()=>[await __fi.ocrOwnText(__f.App.pages[8]),await __fi.ocrOwnText(__f.App.pages[9])]);
+    await to42.evaluate(()=>__f.goToPage(9));await to42.waitForTimeout(900);
+    const toasts42=()=>to42.evaluate(()=>[...document.querySelectorAll('.toast')].map(t=>t.textContent).join(' | '));
+    const cur42=await to42.evaluate(()=>__f.App.cur);
+    await to42.click('#rail [data-group="ocr"]');await to42.click('#strip [data-act="ocr"]');await to42.waitForSelector('.dlg .ocr-dlg');
+    await to42.locator('.dlg footer .btn.primary').click();
+    await to42.waitForFunction(()=>!document.querySelector('.ocr-run')&&[...document.querySelectorAll('.toast')].some(t=>/recogni[sz]ed/i.test(t.textContent)),null,{timeout:40000}).catch(()=>{});
+    const rec42={toast:await toasts42(),words:await to42.evaluate(()=>(__f.App.pages[9].ocr?.lines||[]).reduce((n,l)=>n+l.w.length,0))};
+    await SHOT(to42,'shot-tour-scan-read.png');
+    /* back to the page as it came: the recognition, then the straightening it did first */
+    await to42.click('#desk',{position:{x:5,y:5}});await to42.keyboard.press('Control+z');await to42.waitForTimeout(500);await to42.keyboard.press('Control+z');await to42.waitForTimeout(900);
+    const back42=await to42.evaluate(()=>({objs:__f.App.pages[9].objs.length,ocr:!!__f.App.pages[9].ocr}));
+    await to42.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.goToPage(9);});await to42.waitForTimeout(600);
+    await to42.click('#strip [data-act="ocrstraight"]');await to42.waitForSelector('.dlg footer .btn.primary');await to42.locator('.dlg footer .btn.primary').click();
+    await to42.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/straight|text of its own|scanned image/i.test(t.textContent)),null,{timeout:30000}).catch(()=>{});
+    const str42=await toasts42();
+    ok('the tour’s OCR steps work on its scanned letter with the defaults: the page has no text of its own (the OCR page has), Recognize text reads it (a stand-in for tesseract.js) and Straighten pages levels it (v2.0.0)',own42[0]===true&&own42[1]===false&&cur42===9&&rec42.words>0&&/recognized \d+ words/i.test(rec42.toast)&&!/no page was recognized|already had text/i.test(rec42.toast)&&back42.objs===0&&!back42.ocr&&/Straightened the page by 2\.[3-7]°/.test(str42)&&!/text of its own/.test(str42),[own42,cur42,rec42,back42,str42]);
+    await to42.close();
+  }
   /* EB3: the tour's own note is drawn on its page (it has an appearance stream) */
   await e42(()=>__f.goToPage(3));await p42.waitForTimeout(900);
   const nd42=await e42(()=>{const f=__f,n=f.FileCm.list.find(e=>e.sub==='Text'),p=f.App.pages[3],v=f.Viewer.views.get(p.id),cv=v&&v.canvas;
@@ -15633,7 +15661,7 @@ print(json.dumps(out))
   {
     const q=await v103rOpen();
     await q.evaluate(()=>{__f.Tour.fresh();});
-    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===10&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
     const step=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;let t='';for(let i=1;i<=s.numPages;i++) t+=(await (await s.getPage(i)).getTextContent()).items.map(it=>it.str).join(' ')+' ';return t.replace(/\s+/g,' ');});
     await q.evaluate(()=>{__f.setGroup('redact');});
     await q.keyboard.press('Control+f');await q.keyboard.type('(555) 014-2297');
@@ -15807,7 +15835,7 @@ print(json.dumps(out))
   {
     const q=await v104rOpen();
     await q.evaluate(()=>{__f.Tour.fresh();});
-    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===10&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
     const at=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ');if(t.includes('Account holder')){const ol=await pg.getOperatorList();return {i:i-1,images:ol.fnArray.filter(f=>f===pdfjsLib.OPS.paintImageXObject).length};}}return null;});
     const s0=await v104rSave(q,'out-g-tour.pdf'),r0=v104rPage(s0.f,at.i);
     const box=r0.box||[189,400,303,423];
@@ -15891,7 +15919,7 @@ print(json.dumps(out))
   {
     const q=await v105rOpen();
     await q.evaluate(()=>{__f.Tour.fresh();});
-    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===10&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
     const t=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ').replace(/\s+/g,' ');if(t.includes('Account holder')) return {i:i-1,t};}return null;});
     await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redarea');
     await q.evaluate(i=>{__f.goToPage(i);},t.i);await q.waitForTimeout(700);
@@ -18373,13 +18401,13 @@ print(json.dumps({'n':len(q.pages),'att':sorted(q.attachments.keys()),'js':bool(
     await pdp.setViewportSize({width:1400,height:900});await pdp.keyboard.press('Escape');await pdp.waitForTimeout(300);
     /* the tour's Organize step, followed literally: select a page, Ctrl+C, Ctrl+V */
     await pdp.evaluate(()=>{__f.Tour.fresh();});
-    await pdp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===10&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    await pdp.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
     const pdStep=(fs.readFileSync(path.join(__dirname,'..','..','src','tour.js'),'utf8').split(String.fromCharCode(10)).find(l=>/Select a page and press Ctrl\+C/.test(l))||'');
     await pdp.evaluate(()=>{const f=__f;f.setGroup('organize');});await pdp.waitForTimeout(600);
     await pdp.evaluate(()=>{const f=__f,p=f.App.pages[8];f.PageSel.set([p.id],p.id);f.Org.focus(f.Org.views.get(p.id));});
     const pdN0=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,id:__f.App.pages[8].id}));
     await pdp.keyboard.press('Control+c');await pdp.waitForTimeout(300);await pdp.keyboard.press('Control+v');
-    await pdp.waitForFunction(()=>__f.App.pages.length===11,null,{timeout:8000}).catch(()=>{});
+    await pdp.waitForFunction(()=>__f.App.pages.length===12,null,{timeout:8000}).catch(()=>{});
     const pdN1=await pdp.evaluate(()=>({n:__f.App.pages.length,h:__f.History.undo.length,ids:__f.App.pages.map(p=>p.id)}));
     ok('the tour’s Organize step works as written: Ctrl+C then Ctrl+V adds one page right after the selected one, as one undo step',/Select a page and press Ctrl\+C/.test(pdStep)&&/Ctrl\+V: the copy lands after it/.test(pdStep)&&/between open documents/.test(pdStep)&&pdN1.n===pdN0.n+1&&pdN1.h===pdN0.h+1&&pdN1.ids[8]===pdN0.id&&pdN1.ids[9]!==pdN0.id,[pdStep,pdN0,pdN1]);
     await pdp.keyboard.press('Control+z');await pdp.waitForTimeout(300);

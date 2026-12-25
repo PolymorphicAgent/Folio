@@ -205,6 +205,7 @@ Remove the rows for the steps that left the tour:
 
 ## Checklist
 
+- [x] R2-1: the scanned letter on a page of its own (tour, unit and browser rows, docs)
 - [x] tour.js: TOUR_PAGES, TOUR_END, the cover from data, closing box on the last page, view/export drawers removed
 - [x] unit rows replaced
 - [x] smoke.js: counts, removed tests, first-visit row, layout row, names-and-keys row, R r12 (c), Organize step
@@ -230,17 +231,13 @@ Remove the rows for the steps that left the tour:
 
 ## Deviations
 
-From the design's text, after the walkthrough in a real build (33 of 36 steps worked as written). The OCR page has 20 characters or more of its own text (its heading and steps), so `ocrOwnText` counts it as having text.
+Round 2 (the main session's decisions, helpers/v200_r2.md). The first fix round had told the reader to tick Also pages that already have text, because the OCR page has 20 or more characters of its own (`ocrOwnText`), so OCR skipped it and Straighten pages refused it. The tick is replaced: with it, real OCR would also read the page's heading and steps and lay copies over them (Find would list them twice). The scanned letter now has a page of its own (page 10, `scan:true`), the scan alone, so the OCR steps say "The next page", and the line 'Then try Straighten pages to level the scan.' is back in the picture. 11 pages, `TOUR_PRACTICE.ocr` gone.
 
-- OCR step 2 is now 'Open OCR, choose Recognize text, tick Also pages that already have text, then Recognize.' With the defaults the run said the page already had text and read nothing. The download sentence went so the step is shorter than before; the dialog itself says Folio downloads the engine and the language data the first time.
-- OCR step 3 is unchanged: it works once step 2 does.
-- OCR step 4 is now 'Straighten pages levels a scanned page that went in at an angle.' 'Like this one' was false: Straighten pages refuses a page with text of its own.
-- The scan's picture text lost 'Then try Straighten pages to level the scan.' for the same reason (not a step, but it asked for the same thing).
-- A unit row holds step 2 and step 4.
+Seen in round 2: Straighten tilted pages first is on by default, so step 2 already levels the letter (toast 'Straightened 1 page; recognized 23 words.' in the test), and Straighten pages after it says 'This page is already straight'. Step 4's text is kept as given; for the main session to judge.
 
 Left open (not the tour's text):
 
-- With the box ticked, real Tesseract reads the whole rendered page, the heading and steps included, and nothing filters recognized words against the page's own text (`ocrPage`, `ocrOwn`). So on page 9 Find may count words in the heading and steps twice, and selecting there may pick up both layers. The suite's stub can't show this and nothing was downloaded to check it.
+- With Also pages that already have text ticked, nothing filters recognized words against the page's own text (`ocrPage`, `ocrOwn`), so Find could count such words twice (app behaviour; the tour no longer sends the reader there). Not checked with real Tesseract.
 - Fill in's hint flash is replaced in the status line by the Sign group's hint (app behaviour, seen beside the walkthrough; the step works).
 
 - After the walkthrough's fixes: build.sh, node --check, the unit suite and the trimmed Stage 7 part 4 with After part 4 (modes 3 and 5: 11 passed each).

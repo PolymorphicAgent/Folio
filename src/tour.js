@@ -1,7 +1,7 @@
 
 /* ===== Stage 7 part 4: the tour =====
    A tutorial document, a short page per group of tools, the most useful first, written by pdf-lib in the page: real text in the standard fonts, real
-   form fields, a sticky note, a picture, an upside-down page and a tilted scan drawn on a canvas. It's opened like any PDF
+   form fields, a sticky note, a picture, an upside-down page and a page that is a tilted scan drawn on a canvas. It's opened like any PDF
    and kept in the library like any document (its id in Prefs tourId). The home page's Take a tour tile opens it (making
    it the first time); Reset tour in its menus brings a fresh copy. On a first visit (Prefs tourSeen) a doodled arrow
    points at the tile (user request). */
@@ -67,10 +67,11 @@ const TOUR_PAGES=[
     'Choose Apply redactions, then download: what you marked is gone from the file, not just hidden.',
     'Remove hidden info clears the document’s properties and other things people might not notice.']},
   {t:'OCR',c:'turn scans into text',i:'Turn a scan into text you can select, copy and search.',p:'ocr',s:[
-    'The letter below is a picture: you can’t select its words yet.',
-    'Open OCR, choose Recognize text, tick Also pages that already have text, then Recognize.',
+    'The next page is a scanned letter: a picture, so you can’t select its words yet.',
+    'On that page, open OCR, choose Recognize text, then Recognize. The first time, Folio downloads the English language data.',
     'Now select and copy its words, or press Ctrl+F to find the pelican.',
-    'Straighten pages levels a scanned page that went in at an angle.']},
+    'Straighten pages levels a scan that went in at an angle, like this one.']},
+  {t:'A scanned letter',scan:true},
   {t:'Forms',c:'make forms others can fill in',i:'Turn any page into a form people can fill in, in Folio or any PDF app.',p:'forms',s:[
     'Choose Text field (T) and drag a box over the line after Company.',
     'Add a Checkbox (C) on the square by Send me updates, and a Dropdown (D) after Size.',
@@ -92,13 +93,14 @@ const tourPicture=()=>tourCanvas(400,250,(g,w,hh)=>{
   g.fillStyle='#4BA66A';g.beginPath();g.moveTo(0,190);g.quadraticCurveTo(120,110,240,180);g.quadraticCurveTo(320,222,400,168);g.lineTo(400,250);g.lineTo(0,250);g.fill();
   g.fillStyle='#2F7F4A';g.beginPath();g.moveTo(0,222);g.quadraticCurveTo(170,168,400,232);g.lineTo(400,250);g.lineTo(0,250);g.fill();
 },'image/png');
-const tourScan=()=>tourCanvas(1275,900,(g,w,hh)=>{
+/* a letter-sized page at 150 dpi: the scan page is this picture alone, so it has no text of its own (OCR and Straighten pages take it) */
+const tourScan=()=>tourCanvas(1275,1650,(g,w,hh)=>{
   g.fillStyle='#F6F4EE';g.fillRect(0,0,w,hh);
   let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
-  for(let i=0;i<2600;i++){g.fillStyle=`rgba(80,70,50,${(rnd()*0.12).toFixed(3)})`;g.fillRect(rnd()*w,rnd()*hh,1+rnd()*2,1+rnd()*2);}
+  for(let i=0;i<4800;i++){g.fillStyle=`rgba(80,70,50,${(rnd()*0.12).toFixed(3)})`;g.fillRect(rnd()*w,rnd()*hh,1+rnd()*2,1+rnd()*2);}
   g.save();g.translate(w/2,hh/2);g.rotate(2.5*Math.PI/180);g.translate(-w/2,-hh/2);
   g.fillStyle='#1E1E1E';g.font='34px Georgia, "Times New Roman", serif';
-  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,110,120+i*58));
+  ['Hello from the scanner!','','This letter went through a scanner at a slight angle.','Folio can read it: OCR turns the picture into words','you can select, copy and search.','','Somewhere in this letter there is a pelican.','Once the text is recognized, press Ctrl+F to find it.','Then try Straighten pages to level the scan.','','Best wishes,','The Folio tour'].forEach((t,i)=>g.fillText(t,150,220+i*58));
   g.restore();
 },'image/jpeg',0.86);
 /* the Redact page's practice signature: a picture, so a box over it takes it out of the file (lines the page draws are only hidden). In points, the
@@ -178,8 +180,7 @@ Q
     for(const [k,v] of [['Account holder','Jordan Avery'],['Card number','4000 1234 5678 9010'],['Phone','(555) 014-2297'],['Office','(555) 018-6630']]){pg.drawText(k,{x,y:yy,size:11,font:F.r,color:C.ink2});pg.drawText(v,{x:x+120,y:yy,size:11,font:F.b,color:C.ink});yy-=24;}
     pg.drawImage(c.imgs.sign,{x:x+120+TOUR_SIGN.x,y:yy-2-TOUR_SIGN.y-TOUR_SIGN.h,width:TOUR_SIGN.w,height:TOUR_SIGN.h});
     pg.drawText('Signature',{x,y:yy-18,size:11,font:F.r,color:C.ink2});
-  },
-  ocr(c){const im=c.imgs.scan,w=c.W-2*c.M,hh=w*im.height/im.width,top=c.y-4;c.pg.drawImage(im,{x:c.M,y:top-hh,width:w,height:hh});c.y=top-hh;}
+  }
 };
 const Tour={
   name:'Folio tour.pdf',
@@ -195,6 +196,8 @@ const Tour={
       const P=TOUR_PAGES[n],pg=doc.addPage([W,H]),c={doc,pg,F,C,M,W,H,form,imgs,L,y:H-M};
       const T=(s,o={})=>{const f=F[o.f||'r'],sz=o.size||11,lh=o.lh||sz*1.45,x=o.x??M,max=o.max??(W-M-x);for(const l of wrapLines(tourText(s),t=>f.widthOfTextAtSize(t,sz),max)){pg.drawText(l,{x,y:c.y-sz,size:sz,font:f,color:o.color||C.ink});c.y-=lh;}c.y-=o.after??0;};
       const mid=(s,yy,f,sz,col)=>{s=tourText(s);pg.drawText(s,{x:(W-F[f].widthOfTextAtSize(s,sz))/2,y:yy,size:sz,font:F[f],color:col});};
+      /* the scanned letter is the scan alone: a real scan has no header or page number, and the page must have no text of its own */
+      if(P.scan){pg.drawImage(imgs.scan,{x:0,y:0,width:W,height:H});continue;}
       pg.drawRectangle({x:0,y:H-6,width:W,height:6,color:C.acc});
       pg.drawText('Folio tour',{x:M,y:30,size:8,font:F.b,color:C.ink3});
       pg.drawText(String(n+1),{x:W-M-F.r.widthOfTextAtSize(String(n+1),8),y:30,size:8,font:F.r,color:C.ink3});
