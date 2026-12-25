@@ -205,8 +205,8 @@ Remove the rows for the steps that left the tour:
 
 ## Checklist
 
-- [ ] tour.js: TOUR_PAGES, TOUR_END, the cover from data, closing box on the last page, view/export drawers removed
-- [ ] unit rows replaced
+- [x] tour.js: TOUR_PAGES, TOUR_END, the cover from data, closing box on the last page, view/export drawers removed
+- [x] unit rows replaced
 - [ ] smoke.js: counts, removed tests, first-visit row, layout row, names-and-keys row, R r12 (c), Organize step
 - [ ] page.py: TOUR_PAGES in __fi
 - [ ] docs
@@ -216,8 +216,9 @@ Remove the rows for the steps that left the tour:
 
 ## Done
 
-(nothing yet)
+- tour.js: the note's TOUR_PAGES and TOUR_END, the cover drawn from the data (the box height follows the text), closing box keyed to the last page, view and export drawers removed (`TOUR_PRACTICE[P.p]?.(c)` since Export has none). TOUR_ANNO_BOX stays (the Annotate drawer uses it). build.sh passes.
+- Unit rows replaced (7 rows); unit 1354 passed, 0 failed.
 
 ## Next step
 
-Implement tour.js.
+smoke.js and page.py (edited, to be run), then docs.
