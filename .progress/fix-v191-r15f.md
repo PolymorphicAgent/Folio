@@ -15,6 +15,7 @@ Suites at 2d618b0, part 3: Chromium mode 3 881 passed, 0 failed (1460 s); mode 5
 
 - [x] Opus re-review: RR15-1 (should-fix) the press-before-drop reorder left the focus on the page, so the row's Enter never reached the Find field and 'Enter does not' could not fail; RR15-2 (nit) an untracked tests/browser/undefined/ (scratch PDFs) was deleted
 - [x] RR15-1 fixed by the main session: the row focuses the field before Enter and asserts the focus is there (navAt)
+- [x] testing.md (the main session): 'Where it stands' has the final Firefox and WebKit numbers (parts 1 and 2 from the release's run at 5c1490d, part 3 from this round) and 'How long it takes' the measured times, within the 5400 s default
 - [ ] Check of the fix: the section 'v1.9.1 fix round 11, group R' in Chromium (mode 3), Firefox and WebKit, and a mutated build (Enter in the field during marking shows the wait toast) that the row must catch; then an Opus re-check
 
 Next step: the check of the RR15-1 fix (workflow run by the main session); then the merge into chore/final-review.
