@@ -10813,7 +10813,9 @@ print(json.dumps([[d['name'],sorted((json.loads(z.read(d['state'])).get('math') 
       }
       for(const [,name,key] of text.matchAll(/([A-Z][A-Za-z&]*(?: [a-z&][A-Za-z]*)*) \(([A-Z])\)/g)){looked.push(`${P.p}: ${name} (${key})`);
         if(!items.some(e=>e.label===name&&(e.key||'').toUpperCase()===key)) bad.push([P.p,name,key,items]);}
-      for(const name of plain[P.p]||[]){looked.push(`${P.p}: ${name}`);if(!text.includes(name)||!items.some(e=>e.label===name)) bad.push([P.p,name,items]);}
+      for(const name of plain[P.p]||[]){looked.push(`${P.p}: ${name}`);
+        /* the whole name: "Watermarks" or "Scales" is not the button's */
+        if(!new RegExp('(?<![A-Za-z])'+name+'(?![A-Za-z])').test(text)||!items.some(e=>e.label===name)) bad.push([P.p,name,items]);}
     }
     return {looked,bad};});
   console.log('the tour names '+tn42.looked.length+' tools: '+tn42.looked.join(', '));

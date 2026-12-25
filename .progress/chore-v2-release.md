@@ -223,6 +223,11 @@ Remove the rows for the steps that left the tour:
 - Mutation proofs of the two new browser rows (a bar drawn in the footer band on page 2; 'Mark area (Z)'): both fail, mode 3.
 - Docs done. README's 'What it does' was read against status.md: nothing missing.
 
+## Independent check (beside the walkthrough)
+
+- Fixed: the names-and-keys row matched a keyless name as a substring ('Watermarks' and 'Scales' passed); it now wants the whole word. Stale lines: status.md's 'Copy to document… can't be practised in the tour', documents.md's 'its intro ... say Folio is completely free' (only the cover box does now), testing.md's 'The tour's Edit step is followed literally'.
+- Mutation proofs done on scratch copies: the unit tour rows, both new browser rows (modes 3 and 5 for the layout row), the first-visit, Organize step, R r12 (c) and text-behind rows.
+
 ## Next step
 
 The walkthrough in a real build, then the full suites (unit, server, browser mode 3 and 5, Firefox, WebKit).
