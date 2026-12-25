@@ -214,7 +214,8 @@ Remove the rows for the steps that left the tour:
 - [x] docs
 - [x] walkthrough in a real build: every step works as written (OCR steps fixed, see Deviations)
 - [x] mutation proofs of the new rows
-- [ ] suites: unit, server, browser mode 3, mode 5, Firefox, WebKit
+- [x] suites: unit, server, browser mode 3, mode 5, Firefox, WebKit (round 2, at 6f89809)
+- [ ] round 3: the review's fixes, its re-check and the suites again
 
 ## Done
 
@@ -248,6 +249,18 @@ Left open (not the tour's text):
 
 - R2-1 and R2-2. Unit 1355 passed. Trimmed Chromium run (Stage 7 part 4, After part 4, R r10 to r12, Page clipboard step 4, group H2) in mode 3 and mode 5: 58 passed each. Pages 9 to 11 rendered with pdfium and looked at.
 
+## Round 2's suites (at 6f89809)
+
+Unit 1355, server 64, deploy 117, browser mode 3 2452, mode 5 2451, Firefox 2394, WebKit 2153: no failures.
+
+## Round 3 (the main session, from round 2's Opus review)
+
+- The cover's `how` says to open each page's group in the rail first, since a tool's key works only while its group is open: 'Each page is about one group of tools: open the group in the rail on the left, then try the steps.'
+- OCR step 4 is 'To only level a crooked scan like this one, use Straighten pages.' The review found 'Recognize or Straighten pages levels…' hard to parse.
+- fillsign.js: an empty status line after the field models load takes the Sign hint, so an older message that ran out no longer keeps it away. A message set meanwhile (Fill in's) still stays.
+- Tests: a browser row reads every page's text against TOUR_PAGES (the cover's list and page numbers, the practice words, the closing line). The OCR row wants 'Straightened 1 page; recognized N words', and the unit OCR row wants step 4's 'only level'. A Fill in row covers the message that runs out. page.py's `__fi` drops TOUR_ANNO_BOX, which no test uses.
+- Docs: status.md's 11 pages, testing.md's pointers and tour bullet, decisions.md's 'Left the tour', notes/documents.md's practice boxes, files.md, extending.md's limits, and roadmap.md's README rule.
+
 ## Next step
 
-The full suites (unit, server, browser mode 3 and 5, Firefox, WebKit).
+Round 3's re-check (Opus) and the full suites again, then the main session's browser check and the release.

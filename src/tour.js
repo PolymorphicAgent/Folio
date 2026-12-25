@@ -25,7 +25,7 @@ const tourText=s=>String(s).replace(/[^\x20-\x7e\xa0-\xff\u2018\u2019\u201c\u201
 const TOUR_PAGES=[
   {t:'Welcome to Folio',i:'Folio edits, signs and organizes PDFs right in your browser. Your files never leave this device.',cover:true,
     free:['Completely free','No account, no subscription, no ads and no limits. Nothing is ever added to your files.'],
-    how:'Each page shows a group of tools from the rail on the left, the most useful first, with something to try on the page. This copy is yours to change: to start over, choose Reset tour in its menu on the home page.',
+    how:'Each page is about one group of tools: open the group in the rail on the left, then try the steps. This copy is yours to change: to start over, choose Reset tour in its menu on the home page.',
     good:['Press Ctrl+E to download your work as a PDF.',
       'Everything you open is kept in this browser: click the Folio logo for the home page.',
       'Press Ctrl+F to find words: there’s a pelican on several pages of this tour.',
@@ -70,7 +70,7 @@ const TOUR_PAGES=[
     'The next page is a scanned letter: a picture, so you can’t select its words yet.',
     'On that page, open OCR, choose Recognize text, then Recognize. The first time, Folio downloads the English language data.',
     'Now select and copy its words, or press Ctrl+F to find the pelican.',
-    'Recognize or Straighten pages levels a crooked scan like this one.']},
+    'To only level a crooked scan like this one, use Straighten pages.']},
   {t:'A scanned letter',scan:true},
   {t:'Forms',c:'make forms others can fill in',i:'Turn any page into a form people can fill in, in Folio or any PDF app.',p:'forms',s:[
     'Choose Text field (T) and drag a box over the line after Company.',
