@@ -15982,7 +15982,8 @@ print(json.dumps(out))
     const sel=await q.evaluate(()=>__f.Sel.objs().map(o=>({type:o.type,fq:!!o.fq,lb:!!o.lb}))),from=await v106rMarks(q);
     await q.keyboard.press('Control+c');await q.waitForTimeout(200);
     const id0=await q.evaluate(()=>__f.App.docId);
-    const [c]=await Promise.all([q.waitForEvent('filechooser'),q.keyboard.press('Control+o')]);await c.setFiles(path.join(v106rD,'r13r-b.pdf'));
+    /* a round trip between the two: Playwright intercepts a file chooser only once its listener is in place, and a key press makes no round trip to the page first */
+    const w=q.waitForEvent('filechooser');await q.evaluate(()=>0);await q.keyboard.press('Control+o');const c=await w;await c.setFiles(path.join(v106rD,'r13r-b.pdf'));
     await q.waitForFunction(i=>__f.App.docId!==i,id0,{timeout:30000});await v106rReady(q);await q.waitForTimeout(700);
     await q.keyboard.press('Control+Shift+v');await q.waitForFunction(()=>__f.App.pages[0].objs.some(o=>o.type==='redact'),null,{timeout:10000});
     const mk=await v106rMarks(q),s=await v106rApplySave(q,'out-a.pdf');await q.close();
