@@ -15826,10 +15826,11 @@ print(json.dumps(out))
     /* the press comes before the drop: after a drag Playwright's WebKit sends the next click without a pointerdown (round 15 wk.1) */
     await one('press',async()=>{const bx=await q.locator('.findbar input').boundingBox();await q.mouse.click(bx.x+bx.width-20,bx.y+bx.height/2);});
     await one('drop',async()=>{await q.evaluate(()=>{const d=document.createElement('div');d.id='v104rdrag';d.draggable=true;d.textContent='Margaret';d.style.cssText='position:fixed;left:20px;top:300px;z-index:5000;background:#fff';document.body.append(d);});await q.dragAndDrop('#v104rdrag','.findbar input');await q.evaluate(()=>document.querySelector('#v104rdrag').remove());});
-    await v104rNoToasts(q);await q.keyboard.press('Enter');const nav=await v104rState(q);
+    /* the drag's press on its source takes the focus from the field: Enter must reach the field (round 15's re-review) */
+    await v104rNoToasts(q);await q.focus('.findbar input');const navAt=await q.evaluate(()=>document.activeElement===__f.Find.inp);await q.keyboard.press('Enter');const nav=await v104rState(q);
     await v104rRelease(q);const end=await v104rState(q);await q.close();
     ok('R r11 (e): Backspace, Delete, paste, cut, undo, redo, a drop and a press on the field each give one wait toast and leave the query; Enter does not',
-      Object.values(tries).every(([w,v])=>w===1&&v===n)&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,nav,end]);
+      Object.values(tries).every(([w,v])=>w===1&&v===n)&&navAt&&nav.wait===0&&nav.q===n&&end.marks===6&&!end.marking&&!end.ro,[tries,navAt,nav,end]);
   }
   if(BN==='chromium'){
     const n='482-91-5533',q=await v104rOpen('r8r-many.pdf',6);

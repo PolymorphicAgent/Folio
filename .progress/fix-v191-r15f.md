@@ -11,4 +11,10 @@ G5 measured (data URL characters, original / the 800 px copy): before (60 stroke
 
 Checker: G5's row logic passes on the real build and fails with Sigs.shrink returning false, in all three engines; the changed sections pass in WebKit (98) and Firefox (122); testing.md's sentence on the skips that aren't about the library now names the bracket rows too.
 
-Next step: none; the suites stage runs the full WebKit part 3.
+Suites at 2d618b0, part 3: Chromium mode 3 881 passed, 0 failed (1460 s); mode 5 880/0; Firefox 877/0; WebKit 722/0, ran to the end in 1917 s (four runs side by side).
+
+- [x] Opus re-review: RR15-1 (should-fix) the press-before-drop reorder left the focus on the page, so the row's Enter never reached the Find field and 'Enter does not' could not fail; RR15-2 (nit) an untracked tests/browser/undefined/ (scratch PDFs) was deleted
+- [x] RR15-1 fixed by the main session: the row focuses the field before Enter and asserts the focus is there (navAt)
+- [ ] Check of the fix: the section 'v1.9.1 fix round 11, group R' in Chromium (mode 3), Firefox and WebKit, and a mutated build (Enter in the field during marking shows the wait toast) that the row must catch; then an Opus re-check
+
+Next step: the check of the RR15-1 fix (workflow run by the main session); then the merge into chore/final-review.
