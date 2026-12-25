@@ -14740,10 +14740,10 @@ print(json.dumps(out))
       const q=await v93rOpen('r1r-latin.pdf'),id=await v93rMark(q,mk);
       await q.evaluate(act,id);await v93rApply(q);const f=await v93rSave(q,nm),T=v93rChk(f).text[0].split(/\r?\n/).map(s=>s.replace(/\s/g,''));await q.close();return T;
     };
-    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);});
-    ok('R2: a mark made twice as tall takes the text it covers on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
-    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=7;f.objsChanged(p);});
-    ok('R2: a mark moved down by half an em takes every glyph whose centre is under it, on both lines',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
+    const T1=await run('r1r-out-tall.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h+=0.5;f.objsChanged(p);});
+    ok('R2: a mark made half a point taller takes the text it covers a third of on both lines, not just what its old line held',T1[0]==='AAAACCCC'&&T1[1]==='DDDDFFFF',T1);
+    const T2=await run('r1r-out-moved.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Move');o.y+=0.5;f.objsChanged(p);});
+    ok('R2: a mark moved down half a point takes the text it covers a third of on both lines, not just what its old line held',T2[0]==='AAAACCCC'&&T2[1]==='DDDDFFFF',T2);
     const T3=await run('r1r-out-undone.pdf',id=>{const f=__f,p=f.App.pages[0],o=p.objs.find(x=>x.id===id);f.History.push('Resize');o.h*=2;f.objsChanged(p);f.History.undoNow();});
     ok('R2: undo back to the original box brings the line test back: the line below stays',T3[0]==='AAAACCCC'&&T3[1]==='DDDDEPSIFFFF',T3);
   }
@@ -15752,7 +15752,7 @@ print(json.dumps(out))
     await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
     await v104rDrag(q,await v104rXY(q,0,I.x+0.6,703),await v104rXY(q,0,I.x+I.w-0.6,703));
     const n=await v104rMarks(q);await v104rApply(q);const s=await v104rSave(q,'out-b-tall.pdf');await q.close();
-    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 1.0 em leading takes that line and leaves the next ones whole',
+    ok('R r11 (b): a Mark text drag over one line of a font 1.5 em tall at 0.75 em leading takes that line and leaves the next ones whole',
       n===1&&!s.pic&&!s.J.includes('Alpha')&&!s.J.includes('echo')&&s.J.includes(v104rJ(I.lines[1]))&&s.J.includes(v104rJ(I.lines[2])),[n,s.J]);
   }
   /* (c) find.2: an estimate of a recognized word that reaches over a box in the gap after it */
@@ -15865,6 +15865,83 @@ print(json.dumps(out))
       dlg.includes('(text, images, comments, links and form fields)')&&dlg.includes('The PDF’s own drawings under a mark are hidden but stay in the file.'),dlg);
   }
   fs.rmSync(v104rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  /* ----- v1.9.1 fix round 12, group R: redaction (a found word on a sloping, tightly set page keeps the line above; Find after a Mark text drag for right-to-left words; the tour's and the panel's words) ----- */
+  {
+  const v105rD=fs.mkdtempSync(path.join(os.tmpdir(),'v191-r12r-fx-')),v105rChk=path.join(__dirname,'mk_r3r.py'),v105rMk=path.join(__dirname,'mk_r12r.py'),v105rPL=path.join(E.HERE,'node_modules','pdf-lib','dist','pdf-lib.min.js');
+  PYX([v105rMk,'make',v105rD],{stdio:['ignore','pipe','pipe']});
+  const v105rI=JSON.parse(fs.readFileSync(path.join(v105rD,'r12r.json'),'utf8'));
+  const v105rJ=t=>t.normalize('NFKC').replace(/[\sـ]/g,'');
+  const v105rHas=(J,w)=>J.includes(v105rJ(w))||J.includes(v105rJ([...w].reverse().join('')));
+  const v105rOpen=async file=>{
+    const q=await b.newPage({viewport:{width:1400,height:900}});q.on('pageerror',e=>errs.push(e.message));
+    await q.route('**/pdf-lib.min.js',r=>r.fulfill({path:v105rPL,contentType:'text/javascript'}));
+    await q.goto('http://127.0.0.1:'+HP+'/index.html');await q.waitForFunction(()=>window.__f);
+    if(file){
+      const [c]=await Promise.all([q.waitForEvent('filechooser'),q.click('#hmain .tile[data-act="open"]')]);
+      await c.setFiles(path.join(v105rD,file));
+      await q.waitForFunction(()=>__f.App.pages.length===1,null,{timeout:30000});
+    }
+    return q;
+  };
+  const v105rFind=(q,t)=>q.evaluate(async t=>{const F=__f.Find;F.open();F.inp.value=t;await F.run();for(let k=0;k<200&&(F.busy||F.stale);k++) await new Promise(r=>setTimeout(r,50));
+    return {n:F.hits.length,count:F.count.textContent};},t);
+  const v105rApply=async q=>{
+    await q.evaluate(()=>{document.querySelectorAll('.toast').forEach(t=>t.remove());__f.Redact.apply();});await q.waitForSelector('.dlg footer .btn.danger');
+    await q.click('.dlg footer .btn.danger');await q.waitForFunction(()=>!__f.App.pages.some(p=>p.objs.some(o=>o.type==='redact')),null,{timeout:60000});
+    await q.waitForFunction(()=>[...document.querySelectorAll('.toast')].some(t=>/^Redacted/.test(t.textContent)),null,{timeout:60000});
+  };
+  const v105rSave=async(q,out)=>{
+    await q.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
+    const [d]=await Promise.all([q.waitForEvent('download',{timeout:90000}),q.click('#top [data-act="save"]')]);const f=path.join(v105rD,out);await d.saveAs(f);await q.waitForTimeout(500);
+    return {f,pic:await q.evaluate(()=>[...document.querySelectorAll('.toast')].some(t=>/saved as a picture/.test(t.textContent))),
+      J:v105rJ(JSON.parse(PYX([v105rChk,'check',f,'{}'],{stdio:['ignore','pipe','pipe']}).toString()).text.join(''))};
+  };
+  /* (a) matcher.n1: Find marks on a sloping page at 1.0 em leading take their words and nothing of the line above */
+  {
+    const L=v105rI.slope.lines,want=L.map(l=>l.filter(w=>w!=='the').join('')).join(''),the=L.flat().filter(w=>w==='the').length;
+    const q=await v105rOpen('r12r-slope.pdf'),m=await v105rFind(q,'the');
+    await q.evaluate(async()=>{await __f.Redact.markHits();__f.Find.close();});await v105rApply(q);
+    const s=await v105rSave(q,'out-a.pdf');await q.close();
+    let k=0;while(k<want.length&&s.J[k]===want[k]) k++;
+    ok('R r12 (a): every found word on a sloping page at 1.0 em leading goes, the lines above keep every letter, and the page is not a picture',
+      the>20&&m.n===the&&!s.pic&&s.J===want,[m,the,s.pic,want.length,s.J.length,k,want.slice(Math.max(0,k-20),k+20),s.J.slice(Math.max(0,k-20),k+20)]);
+  }
+  /* (b) find.2: after a Mark text drag over a right-to-left word, the neighbour whose estimate drifts under the box is still listed */
+  {
+    const I=v105rI.drift,q=await v105rOpen('r12r-drift.pdf');
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redtext');await q.waitForTimeout(400);
+    const xy=x=>q.evaluate(x=>{const r=document.querySelector('#pages .pw').getBoundingClientRect(),s=r.width/612;return [r.left+x*s,r.top+(792-703)*s];},x);
+    const a=await xy(I.bx+1),z=await xy(I.bx+I.bw-1);
+    await q.mouse.move(a[0],a[1]);await q.mouse.down();await q.mouse.move(z[0],z[1],{steps:10});await q.mouse.up();await q.waitForTimeout(200);
+    const mk=await q.evaluate(()=>__f.App.pages[0].objs.filter(o=>o.type==='redact').map(o=>({x:o.x,w:o.w,ln:!!o.ln,fq:!!o.fq,an:!!o.an})));
+    await v105rApply(q);const after=await v105rFind(q,I.N);
+    const est=await q.evaluate(()=>__f.Find.hits[0]?.quads[0]);await q.evaluate(()=>__f.Find.close());
+    const s=await v105rSave(q,'out-b.pdf');await q.close();
+    ok('R r12 (b): after a Mark text drag over a right-to-left word, Find still lists the neighbour whose estimate lies under the box, and the neighbour is whole in the download',
+      mk.length===1&&mk[0].ln&&!mk[0].fq&&!mk[0].an&&after.n===1&&est&&est[0]<I.bx+I.bw&&!s.pic&&v105rHas(s.J,I.N)&&!v105rHas(s.J,I.B)&&I.others.every(w=>v105rHas(s.J,w)),[mk,after,est,I.bx,I.bw,s.pic,s.J]);
+  }
+  /* (c) docs-user.n2, n3: the tour's Redact page and the panel's note say text and pictures */
+  {
+    const q=await v105rOpen();
+    await q.evaluate(()=>{__f.Tour.fresh();});
+    await q.waitForFunction(()=>__f.App.docName==='Folio tour.pdf'&&__f.App.pages.length===11&&!!__f.Viewer.views.get(__f.App.pages[0].id)?.canvas,null,{timeout:30000});
+    const t=await q.evaluate(async()=>{const s=[...__f.App.sources.values()][0].pdf;for(let i=1;i<=s.numPages;i++){const pg=await s.getPage(i),t=(await pg.getTextContent()).items.map(it=>it.str).join(' ').replace(/\s+/g,' ');if(t.includes('Account holder')) return {i:i-1,t};}return null;});
+    await q.evaluate(()=>{__f.setGroup('redact');});await pickTool(q,'redarea');
+    await q.evaluate(i=>{__f.goToPage(i);},t.i);await q.waitForTimeout(700);
+    const pt=await q.evaluate(i=>{const el=document.querySelectorAll('#pages .pw')[i],r=el.getBoundingClientRect(),d=document.querySelector('#desk').getBoundingClientRect(),s=r.width/612;return [r.left+300*s,Math.max(r.top,d.top)+80,s];},t.i);
+    await q.mouse.move(pt[0],pt[1]);await q.mouse.down();await q.mouse.move(pt[0]+60*pt[2],pt[1]+20*pt[2],{steps:8});await q.mouse.up();await q.waitForTimeout(300);
+    await q.keyboard.press('v');await q.click('#pages .ob-red');await q.waitForSelector('.op-note');
+    const note=await q.evaluate(()=>document.querySelector('.op-note').textContent);
+    await SHOT(q,'v191-r12r-tour-redact.png');
+    if(process.env.SHOTS){await q.setViewportSize({width:2560,height:900});await q.waitForTimeout(700);await SHOT(q,'v191-r12r-tour-redact-wide.png');}
+    await q.close();
+    ok('R r12 (c): the tour’s Redact page says redaction deletes the text and pictures underneath, and step 2 says to drag a box around the whole signature',
+      !!t&&t.t.includes('A black box on top isn’t enough: redaction deletes the text and pictures underneath.')&&t.t.includes('Choose Mark area and drag a box around the whole signature.'),t);
+    ok('R r12 (c): the Redaction panel’s note for a mark says it removes the text and pictures underneath',
+      note==='Marked, not yet removed. Choose Apply redactions to black it out and remove the text and pictures underneath.',note);
+  }
+  fs.rmSync(v105rD,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   /* ----- Page clipboard (v1.5.1), step 1: the field names follow an inserted PDF (S-clip-23); a page stamp is never text ----- */
   for(const c of b.contexts()) await c.close().catch(()=>{});

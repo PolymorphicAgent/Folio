@@ -119,14 +119,16 @@ const redLineAt=(o,l)=>{const [x,y]=boxPt(o,l[2],l[3]);return [l[0]+(o.rot||0),l
 /* A mark's lines in page space, one per quad (null for a mark without them, or one whose box is no longer the one they were made for, so it is judged by geometry alone) */
 const redLines=o=>o.ln?.length===(o.q||FULLQ).length&&!redMoved(o)?o.ln.map(l=>redLineAt(o,l)):(o.q||FULLQ).map(()=>null);
 /* What a black box gives Find to compare a hit with: [{q, ln (in page space, or null)}]. A mark placed from the glyphs has Find's own estimate (fq, fl),
-   which is used while the box is the one it was made for, so estimate meets estimate; otherwise the box's quads and lines. */
+   which is used while the box is the one it was made for, so estimate meets estimate; otherwise the box's quads and lines, marked own when the box has no
+   anchor (an): a Mark text drag, or a Find mark from an earlier version. Its box lies where the pointer went, over the real glyphs, not over Find's
+   estimate of them (redHides). */
 function redFindQ(o){
   if(o.fq&&o.lb&&!redMoved(o)){
     const L=o.fl?.length===o.fq.length?o.fl:null;
     return redQuads({...o,q:o.fq}).map((q,i)=>({q,ln:L?redLineAt(o,L[i]):null}));
   }
   const L=redLines(o);
-  return redQuads(o).map((q,i)=>({q,ln:L[i]}));
+  return redQuads(o).map((q,i)=>({q,ln:L[i],...(o.an?{}:{own:true})}));
 }
 /* a line's quad drawn in a little from its ends: a mark's own rounding (it is padded by 0.0001 of its size) mustn't count as touching the next character */
 function redInQ(q){const L=Math.hypot(q[2]-q[0],q[3]-q[1])||1,e=Math.min(0.25,0.5/L);return [q[0]+(q[2]-q[0])*e,q[1]+(q[3]-q[1])*e,q[2]-(q[2]-q[0])*e,q[3]-(q[3]-q[1])*e,q[4]+(q[6]-q[4])*e,q[5]+(q[7]-q[5])*e,q[6]-(q[6]-q[4])*e,q[7]-(q[7]-q[5])*e];}
@@ -142,14 +144,16 @@ function redBandQ(q,l){
    text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a mark
    drawn as an area: Mark area, or a drag that starts off text; one on a text object's part; or one moved, resized or turned before Apply) takes a hit as the
    writer takes a glyph (redGlyphHit: its middle, or a third of it both along and across), measured with the writer's band (redBandQ). The estimate drifts
-   along right-to-left runs, so for a hit in such text pageHits passes spans (redSpan, one per item of the hit): a box without a line hides it only when it
-   holds every one of them from end to end. A listed word that is gone is harmless; a missed word that stays in the file is not. */
+   along right-to-left runs, so for a hit in such text pageHits passes spans (redSpan, one per item of the hit): a box without a line, or a drag's box with one
+   (own: the writer took the words standing under it, not under the estimate), hides it only when it holds every one of them from end to end; the drag's
+   box is then not tried by its line. Find's own marks (fq or an) are judged by their lines as before. A listed word that is gone is harmless; a missed
+   word that stays in the file is not. */
 function redHides(M,quads,lines,spans){
   const at=(m,x,y)=>redGlyphMid([x,y,x,y,x,y,x,y],m);
-  if(spans&&M.some(m=>!m.ln&&spans.every(([x0,y0,x1,y1])=>at(m.q,x0,y0)&&at(m.q,x1,y1)))) return true;
+  if(spans&&M.some(m=>(!m.ln||m.own)&&spans.every(([x0,y0,x1,y1])=>at(m.q,x0,y0)&&at(m.q,x1,y1)))) return true;
   return quads.some((q,i)=>{
     const l=lines?.[i],r=l?l.ang*Math.PI/180:0;
-    return M.some(m=>m.ln?quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):!spans&&redGlyphHit(l?redBandQ(q,l):q,m.q));
+    return M.some(m=>m.ln?!(spans&&m.own)&&quadsHit(q,redInQ(m.q))&&!!l&&redOnLine(m.ln,l.bx,l.by,Math.cos(r),Math.sin(r)):!spans&&redGlyphHit(l?redBandQ(q,l):q,m.q));
   });
 }
 const objQuad=o=>[...boxPt(o,0,0),...boxPt(o,1,0),...boxPt(o,0,1),...boxPt(o,1,1)];
@@ -183,8 +187,10 @@ function polyClip(P,x0,y0,x1,y1){
 }
 const quadPoly=q=>[[q[0],q[1]],[q[2],q[3]],[q[6],q[7]],[q[4],q[5]]];
 /* Whether a mark's quad M covers the middle of the glyph box G (a quad; a point when it has no width or height, taken with 0.01 around it). The writer's test
-   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of): the box's middle is 0.3 em above the
-   baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em */
+   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of), when Find didn't place the mark: the
+   box's middle is 0.3 em above the baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em. That holds for a
+   box level with the glyph's own baseline: a drag's box stays level with a sloping run's start, so it can sit nearer the line above or below, and then
+   takes what it visibly covers there (it shows on screen). A Find mark's box can stand 0.35 em off its word on a sloping line, so it gets no middle test */
 function redGlyphMid(G,M){
   const cx=(G[0]+G[2]+G[4]+G[6])/4,cy=(G[1]+G[3]+G[5]+G[7])/4;
   if(Math.abs((G[2]-G[0])*(G[5]-G[1])-(G[3]-G[1])*(G[4]-G[0]))<1e-9) return quadsHit(M,[cx-0.01,cy-0.01,cx+0.01,cy-0.01,cx-0.01,cy+0.01,cx+0.01,cy+0.01]);
@@ -986,7 +992,7 @@ ObjTypes.redact={
     s.innerHTML=(o.q||FULLQ).map(q=>`<polygon points="${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}"/>`).join('');
   },
   panel(o){return h('section','sec',h('h2',null,'Redaction'),o.txt?h('p','cm-quote',o.txt):null,
-    h('p','op-note','Marked, not yet removed. Choose Apply redactions to black it out and remove what’s underneath.'));}
+    h('p','op-note','Marked, not yet removed. Choose Apply redactions to black it out and remove the text and pictures underneath.'));}
 };
 /* Mark text: drag across it, like the highlight tool; anywhere else (or with Mark area) a rectangle */
 function redDown(e,hit,area){

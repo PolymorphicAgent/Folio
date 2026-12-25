@@ -69,9 +69,9 @@ const TOUR_PAGES=[
     'Select a page and press Ctrl+C, then Ctrl+V: the copy lands after it. To send pages to another open document, right-click them and choose Copy to document…',
     'Insert blank pages, another PDF or images. Extract makes a new PDF of the pages you select; Split cuts the document into parts.']},
   {t:'Turn me the right way up',flip:true},
-  {t:'Redact',c:'remove private information for good',i:'Remove private information for good. A black box on top isn’t enough: redaction deletes what’s underneath.',p:'redact',s:[
+  {t:'Redact',c:'remove private information for good',i:'Remove private information for good. A black box on top isn’t enough: redaction deletes the text and pictures underneath.',p:'redact',s:[
     'Choose Mark text and drag over the card number below.',
-    'Choose Mark area and drag a box over the signature.',
+    'Choose Mark area and drag a box around the whole signature.',
     'Press Ctrl+F, type the whole number beside Phone, brackets included, then choose Mark it for redaction. Only what you search for is marked, not the rest of a number.',
     'Choose Apply redactions. When you download the document, the text and pictures you marked are gone from the file, not just hidden.',
     'Remove hidden info clears the document’s properties and other things people might not notice.']},

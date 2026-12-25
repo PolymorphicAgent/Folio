@@ -76,7 +76,8 @@ def stepped(out, deg, lead):
 
 
 def tall(out):
-    """Carlito in a Type0 font whose descriptor says ascent 1200 and descent -300 (1.5 em), three lines 11 pt apart at 11 pt"""
+    """Carlito in a Type0 font whose descriptor says ascent 1200 and descent -300 (1.5 em), three lines 8.2 pt apart at 11 pt (0.75 em
+    leading), so a mark over one line covers over a third of the next but not its middle"""
     lines = ['Alpha bravo charlie delta echo', 'Foxtrot golf hotel india juliett', 'Kilo lima mike november oscar']
     t = TTFont(testenv.font('Carlito-Regular.ttf'))
     cm, order, hm, upm = t.getBestCmap(), t.getGlyphOrder(), t['hmtx'], t['head'].unitsPerEm
@@ -101,7 +102,7 @@ def tall(out):
     font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type0, BaseFont=Name('/AAAAAA+Tall'), Encoding=Name('/Identity-H'),
                                         DescendantFonts=Array([cid]), ToUnicode=pdf.make_stream(cmap.encode())))
     h = lambda s: '<' + ''.join('%04X' % gid[ch] for ch in s) + '>'
-    pdf.pages[0].Contents = pdf.make_stream(('BT /F1 11 Tf\n' + ''.join('1 0 0 1 45 %d Tm %s Tj\n' % (700 - 11 * i, h(s)) for i, s in enumerate(lines)) + 'ET').encode())
+    pdf.pages[0].Contents = pdf.make_stream(('BT /F1 11 Tf\n' + ''.join('1 0 0 1 45 %.1f Tm %s Tj\n' % (700 - 8.2 * i, h(s)) for i, s in enumerate(lines)) + 'ET').encode())
     pdf.pages[0].Resources = Dictionary(Font=Dictionary(F1=font))
     pdf.save(out)
     return {'x': 45, 'w': sum(wid[chars.index(ch)] for ch in lines[0]) * 11 / 1000, 'lines': lines}
