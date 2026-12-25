@@ -142,7 +142,8 @@ function redBandQ(q,l){
 /* Whether Find leaves out a hit (its estimated quads and their lines, from quadsOf) as under a black box: M is what the page's black boxes give (redFindQ).
    A quad of M with a line hides a hit quad that has that line (redOnLine) and overlaps it drawn in at its ends (redInQ: the kept quads are rounded, and
    text that only touches them is still found; text on the line above or below a box, whose tall quads overlap it, is found too). One without a line (a mark
-   drawn as an area: Mark area, or a drag that starts off text; one on a text object's part; or one moved, resized or turned before Apply) takes a hit as the
+   drawn as an area: Mark area, or a drag that starts off text; one on a text object's part; one moved, resized or turned before Apply; or one kept from
+   v1.8.1 or earlier, or pasted on another page) takes a hit as the
    writer takes a glyph (redGlyphHit: its middle, or a third of it both along and across), measured with the writer's band (redBandQ). The estimate drifts
    along right-to-left runs, so for a hit in such text pageHits passes spans (redSpan, one per item of the hit): a box without a line, or a drag's box with one
    (own: the writer took the words standing under it, not under the estimate), hides it only when it holds every one of them from end to end; the drag's
