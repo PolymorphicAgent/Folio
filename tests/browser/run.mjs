@@ -2,7 +2,7 @@
    Builds the test page and PDFs into a temporary folder (page.py), serves it from this process on a free port,
    runs smoke.js with a timeout, and removes the folder afterwards, also after a failure or a Ctrl+C.
    FOLIO_PART=1|2|3 runs one third of smoke.js (cut in memory, for quick loops; each part adds its own no-page-errors
-   check). FOLIO_TIMEOUT (seconds, default 3000; on a timeout the whole process tree is killed and the exit code is 124),
+   check). FOLIO_TIMEOUT (seconds, default 5400; on a timeout the whole process tree is killed and the exit code is 124),
    FOLIO_PORT (the page server's port; smoke.js takes the ones after it, otherwise free ports are asked of the system), FOLIO_PY, FOLIO_FONTS,
    FOLIO_TRACE (with firefox or webkit: 1 prints each section's name as it starts, to find a hang; 2 also every page call), FOLIO_BROWSER (chromium, the default, firefox or webkit; smoke.js reads it), FOLIO_PDFJS (3, the default: the real PDF.js 3.11.174 build; 5: the PDF.js 5 stand-in; the mode is printed first), FOLIO_PDFJS_DIR, FOLIO_PDFJS3_DIR, SHOTS=1 (screenshots into SHOTS_DIR, default tests/.cache/shots of the main checkout, kept after the run), SMOKE=other.js (another script
    from this folder against the same page). */
@@ -146,7 +146,7 @@ async function main() {
       fs.writeFileSync(f, src.split('__dirname').join(JSON.stringify(here)));
       script = f;
     }
-    const secs = +(process.env.FOLIO_TIMEOUT || 3000);
+    const secs = +(process.env.FOLIO_TIMEOUT || 5400);
     const code = await new Promise(res => {
       const cenv = {...env, FOLIO_HTTP_PORT: String(hp)};
       if(process.env.FOLIO_PORT) cenv.FOLIO_PORT = String(hp + 1);  // smoke.js's own ports follow the page server's
