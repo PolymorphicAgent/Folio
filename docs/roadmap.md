@@ -54,8 +54,8 @@ The plan from v1.0.0 (the claude.ai handoff, set up for Claude Code) to v2.0.0: 
 | v1.8.1 | done | feat/flatten | Flatten pages to images | v1.8.0 | v1.7.1 | M |
 | v1.9.0 | done | feat/math | Inline LaTeX: `$...$` in text, on screen and in saved files | v1.7.2 | v1.7.0, v1.7.1, v1.8.x | XL |
 | v1.9.1 | done | chore/final-review | The final review and test (the first half of v2.0.0's) | all of the above | | L |
-| **Final checkpoint** | | | The user's last checklist | | | |
-| v2.0.0 | | chore/v2-release | What the final checkpoint found; the release; tag v2.0.0 | the final checkpoint | | S–M |
+| **Final checkpoint** | in progress | | The user's last checklist | | | |
+| v2.0.0 | next | chore/v2-release | What the final checkpoint found; the release; tag v2.0.0 | the final checkpoint | | S–M |
 
 Status: done is merged to main; in progress is being built, reviewed or prepared for release on its branch; next starts when its lane frees up; blank is later. The main session keeps it current. "CP1" and "CP2" in later versions' Needs include their fix versions (v1.3.2, v1.6.1), which come first. Sizes: S under about 150 changed lines, M up to about 400, L more, XL more than about 1000 (built in steps). The lanes: before CP1, v1.1.0, v1.1.1, v1.1.5 and v1.2.x in one, and v1.1.2, then v1.1.3, v1.1.4 and v1.3.0 in the other (v1.1.3 starts once v1.1.0 is merged); before CP2, v1.4.x in one, and v1.5.x, then v1.6.0, in the other; before the final review, v1.7.0 and v1.7.1 in one, and v1.7.2, v1.9.0 and v1.8.x in the other (v1.8.x moved there once v1.9.0 merged, so v1.8.0 runs beside v1.7.1).
 
