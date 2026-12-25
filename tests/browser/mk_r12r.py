@@ -1,4 +1,4 @@
-"""Fixtures for v1.9.1 fix round 12, group R (redaction): a sloping page at 1.0 em leading with one upright Tm per word, where a found word's box
+"""Fixtures for v1.9.1 fix round 12, group R (redaction): a sloping page at 0.97 em leading with one upright Tm per word, where a found word's box
 covers the middle of letters of the line above; and round 11's drifting right-to-left line.
 Usage: python mk_r12r.py make outdir   (writes the PDFs and r12r.json, what the browser test uses)"""
 import json, math, os, random, sys
@@ -15,9 +15,9 @@ WORDS = 'the May applicant was with of in by and held a hall bill told kind lady
 
 
 def slope(out):
-    """Carlito 10 pt on 10 pt leading, 14 lines, each word placed upright on a line 0.5 degrees down to the right (a skewed scan's text layer), so
+    """Carlito 10 pt on 9.7 pt leading (0.97 em), 14 lines, each word placed upright on a line 0.5 degrees down to the right (a skewed scan's text layer), so
     PDF.js keeps a line in one run and a word 0.35 em below the run's start has its box that far above it. The words and their order are fixed by the
-    seed; with round 11's middle test on Find's marks, four letters of lines above a found 'the' left the file too."""
+    seed; with round 11's middle test on Find's marks, fourteen letters of lines above a found 'the' left the file too."""
     r, deg, lines = random.Random(12), .5, []
     c = canvas.Canvas(out, pagesize=(612, 792), pageCompression=0)
     c.setFont('C', 10)
@@ -25,7 +25,7 @@ def slope(out):
         x, L = 45, []
         while x < 520:
             t = r.choice(WORDS + ['the'] * 5)
-            c.drawString(x, round(700 - 10 * j - (x - 45) * math.tan(math.radians(deg)), 2), t + ' ')
+            c.drawString(x, round(700 - 9.7 * j - (x - 45) * math.tan(math.radians(deg)), 2), t + ' ')
             L.append(t)
             x += pdfmetrics.stringWidth(t + ' ', 'C', 10)
         lines.append(L)

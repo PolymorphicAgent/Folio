@@ -120,8 +120,8 @@ const redLineAt=(o,l)=>{const [x,y]=boxPt(o,l[2],l[3]);return [l[0]+(o.rot||0),l
 const redLines=o=>o.ln?.length===(o.q||FULLQ).length&&!redMoved(o)?o.ln.map(l=>redLineAt(o,l)):(o.q||FULLQ).map(()=>null);
 /* What a black box gives Find to compare a hit with: [{q, ln (in page space, or null)}]. A mark placed from the glyphs has Find's own estimate (fq, fl),
    which is used while the box is the one it was made for, so estimate meets estimate; otherwise the box's quads and lines, marked own when the box has no
-   anchor (an): a Mark text drag, or a Find mark from an earlier version. Its box lies where the pointer went, over the real glyphs, not over Find's
-   estimate of them (redHides). */
+   anchor (an): a Mark text drag, whose box lies where the pointer went, over the real glyphs, not over Find's estimate of them (redHides). A mark kept
+   from v1.8.1 or earlier, or pasted on another page, has no line and is judged by its shape. */
 function redFindQ(o){
   if(o.fq&&o.lb&&!redMoved(o)){
     const L=o.fl?.length===o.fq.length?o.fl:null;
@@ -187,8 +187,9 @@ function polyClip(P,x0,y0,x1,y1){
 }
 const quadPoly=q=>[[q[0],q[1]],[q[2],q[3]],[q[6],q[7]],[q[4],q[5]]];
 /* Whether a mark's quad M covers the middle of the glyph box G (a quad; a point when it has no width or height, taken with 0.01 around it). The writer's test
-   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of), when Find didn't place the mark: the
-   box's middle is 0.3 em above the baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em. That holds for a
+   for a glyph off the line its mark was made from (a word stepped up or down that the box visibly covers most of), when Find didn't place the mark (a
+   Mark text drag: a mark with a line and without fq or an; a mark kept from v1.8.1 or earlier, or pasted on another page, has no line and is judged by
+   its shape): the box's middle is 0.3 em above the baseline, so a mark as tall as a line reaches it on the next line only under a leading of about 0.5 em. That holds for a
    box level with the glyph's own baseline: a drag's box stays level with a sloping run's start, so it can sit nearer the line above or below, and then
    takes what it visibly covers there (it shows on screen). A Find mark's box can stand 0.35 em off its word on a sloping line, so it gets no middle test */
 function redGlyphMid(G,M){
