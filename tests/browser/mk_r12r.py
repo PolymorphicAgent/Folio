@@ -17,7 +17,7 @@ WORDS = 'the May applicant was with of in by and held a hall bill told kind lady
 def slope(out):
     """Carlito 10 pt on 9.7 pt leading (0.97 em), 14 lines, each word placed upright on a line 0.5 degrees down to the right (a skewed scan's text layer), so
     PDF.js keeps a line in one run and a word 0.35 em below the run's start has its box that far above it. The words and their order are fixed by the
-    seed; with round 11's middle test on Find's marks, four letters of lines above a found 'the' left the file too."""
+    seed; with round 11's middle test on Find's marks, fourteen letters of lines above a found 'the' left the file too."""
     r, deg, lines = random.Random(12), .5, []
     c = canvas.Canvas(out, pagesize=(612, 792), pageCompression=0)
     c.setFont('C', 10)
