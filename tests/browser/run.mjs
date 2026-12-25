@@ -60,7 +60,7 @@ function cutPart(src, n) {
   return parts[n - 1].join('\n');
 }
 
-/* Firefox and WebKit (FOLIO_BROWSER): a first run must go on after a section crashes, so each section (the lines between two
+/* Firefox and WebKit (FOLIO_BROWSER): a run must go on after a section crashes, so each section (the lines between two
    "/* ----- " headers) runs in its own try block, a crash counts as a failure named after the section, and the sections' top-level
    const and let become var, so a later section still sees (possibly undefined) what an earlier one declared. A crash can cascade into
    the sections after it: the first FAIL or CRASH line of a run is the one to read. Chromium runs the script as it is. */
@@ -70,9 +70,9 @@ wrapT(pg);const npT=b.newPage.bind(b);b.newPage=async(...a)=>wrapT(await npT(...
 const ncT=b.newContext.bind(b);b.newContext=async(...a)=>{const c=await ncT(...a);const cpT=c.newPage.bind(c);c.newPage=async(...x)=>wrapT(await cpT(...x));return c;};}`;
 
 /* WebKit (Playwright's Windows build) fails to store a Blob in IndexedDB (a request error; plain objects and Uint8Arrays are fine), so Folio's
-   library writes fail and anything that parks or flushes a document (opening another one, a blank one) never finishes. A first run turns
+   library writes fail and anything that parks or flushes a document (opening another one, a blank one) never finishes. A WebKit run turns
    Save documents automatically off in every page (the pref 'folio:autosave'), so the sections that do not depend on the library can run;
-   the library sections (stage 7) fail on WebKit here and are listed as such in docs/testing.md. Safari itself is the user's to test. */
+   the sections that need the library are skipped on WebKit (WEBKIT_SKIP below; docs/testing.md). Safari itself is the user's to test. */
 const NO_AUTOSAVE = `{const initT=${JSON.stringify("try{if(localStorage.getItem('folio:autosave')===null) localStorage.setItem('folio:autosave','false');}catch(e){}")};
 const offT=async p=>{await p.addInitScript(initT);return p;};
 await pg.evaluate(()=>{try{localStorage.setItem('folio:autosave','false');}catch(e){}});await offT(pg);
