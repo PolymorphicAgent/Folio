@@ -17225,8 +17225,9 @@ print(json.dumps(sorted([str(x.get('/T')),str(x.get('/V'))] for x in q.Root.Acro
     const q=await v93gOpen('g-plain.pdf');
     const big=await q.evaluate(async()=>{
       const c=document.createElement('canvas');c.width=c.height=1400;const x=c.getContext('2d');
-      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble: black strokes at random */
-      x.lineWidth=2;for(let k=0;k<60;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;/* a scribble (black strokes at random) and a band of random grey pixels: noise doesn't compress, so the data URL is over the cap whatever the engine's PNG encoder (round 15 ff.1) */
+      x.lineWidth=2;for(let k=0;k<30;k++){x.beginPath();x.moveTo(rnd()*1400,rnd()*1400);x.lineTo(rnd()*1400,rnd()*1400);x.stroke();}
+      const noise=x.createImageData(1400,160);for(let i=0;i<noise.data.length;i+=4){noise.data[i]=noise.data[i+1]=noise.data[i+2]=rnd()*256|0;noise.data[i+3]=255;}x.putImageData(noise,0,0);
       const url=c.toDataURL('image/png');
       __f.Prefs.set('sigs',[{kind:'sig',url,w:1400,h:1400,at:1}]);
       return url.length;
